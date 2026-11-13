@@ -162,7 +162,7 @@ with no continuous latent site with the method's sentence.
   three runs of 31, six cases). New: `omai-engine/probprog/variational/params` (`GuideSpec`, `GuideParams`, `guideSpec`, `fromRecord`,
   `toRecord`, `constrain`, `unconstrain`, `OptimiserState`, `typedOptimiser`, `checkDraw`, `Constrained` and `Unconstrained`). A guide's parameters
   are declared once as a spec (a family per site: `meanField`, `delta`, `fullRank`, `lowRank`, `laplace`, `structured`, `flow`, `mixture`,
-  `encoder`, or `free`; its support, its shape, the key of each tensor) and held as one typed record per site; a tensor that is not floating
+  `encoder`, `discrete`, `count`, or `free`; its support, its shape, the key of each tensor) and held as one typed record per site; a tensor that is not floating
   point, or whose shape disagrees with its family or with the site the guide declares, is an `OmaiError` with code `shape` that names the site
   when the run starts (`initParams` of the wrong shape included), where it used to surface in an operation or not at all. `SviState.params`,
   `.good` and `.averaged` are `GuideParams<'unconstrained'>` and `GaussianNaturalState.params` is `GuideParams<'constrained'>`; `SviState.optState`

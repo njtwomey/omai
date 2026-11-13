@@ -23,6 +23,8 @@ export type GuideParamsKind =
   | 'flow'
   | 'mixture'
   | 'encoder'
+  | 'discrete'
+  | 'count'
   | 'free'
 
 /** Every kind, in a fixed order (for tables and tests). */
@@ -36,6 +38,8 @@ export const guideParamsKinds: readonly GuideParamsKind[] = [
   'flow',
   'mixture',
   'encoder',
+  'discrete',
+  'count',
   'free',
 ]
 
@@ -179,6 +183,18 @@ export interface EncoderParams<L> extends SiteBase {
   readonly weights: readonly L[]
 }
 
+/** The logits of a discrete site: a Bernoulli's (`[...batch]`) or a categorical's (`[...batch, states]`). */
+export interface DiscreteParams<L> extends SiteBase {
+  readonly family: 'discrete'
+  readonly logits: L
+}
+
+/** The rate of a count site (a Poisson), positive. */
+export interface CountParams<L> extends SiteBase {
+  readonly family: 'count'
+  readonly rate: L
+}
+
 /** A parameter of a guide written by hand (or of the model) that belongs to no family: one tensor under its own name. */
 export interface FreeParams<L> extends SiteBase {
   readonly family: 'free'
@@ -201,6 +217,8 @@ export type SiteParams<L = Tensor> =
   | FlowParams<L>
   | MixtureParams<L>
   | EncoderParams<L>
+  | DiscreteParams<L>
+  | CountParams<L>
   | FreeParams<L>
 
 /** One parameter tensor of the spec: its key in the string-keyed record, its name in the family's record, its support and shapes. */
@@ -333,6 +351,14 @@ function groupKeys(entries: ReadonlyMap<string, Entry>, kind: GuideParamsKind | 
         })
         .sort((a, b) => a.i - b.i)
       add({ family: 'encoder', site, parts: mine.map((e, n) => [String(n), e.k] as const) })
+    }
+    for (const key of keys) {
+      const logits = /^(.+)_auto_logits$/.exec(key)
+      if (logits !== null && !used.has(key))
+        add({ family: 'discrete', site: logits[1] as string, parts: [['logits', key]] })
+      const rate = /^(.+)_auto_rate$/.exec(key)
+      if (rate !== null && !used.has(key) && kindOf(key) === 'positive')
+        add({ family: 'count', site: rate[1] as string, parts: [['rate', key]] })
     }
     const has = (k: string): boolean => entries.has(k) && !used.has(k)
     const parts = (names: readonly (readonly [string, string])[]): Group['parts'] => names
@@ -543,7 +569,11 @@ export function guideSpec(
   const declares = context.kind
   if (declares !== undefined && declares !== 'free') {
     const allowed = new Set<GuideParamsKind>(
-      declares === 'encoder' ? ['encoder', 'meanField', 'free'] : [declares, 'free'],
+      declares === 'encoder'
+        ? ['encoder', 'meanField', 'free']
+        : declares === 'discrete'
+          ? ['discrete', 'count', 'meanField', 'free']
+          : [declares, 'free'],
     )
     const stray = groups.filter((g) => !allowed.has(g.family))
     if (stray.length > 0)

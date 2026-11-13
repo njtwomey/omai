@@ -327,17 +327,17 @@ The variational inference methods, on the common convention of the inference met
 The typed parameters of a guide. A guide's parameters used to be a record of untyped tensors keyed by strings (`x_auto_loc`, `auto_flow_0_u`, `x_enc_1`), the same type before and after the optimiser's transform, with the shapes found out at the first step. Here a `GuideSpec` declares them once for a guide on a model (the family of each site, its support and shape, the key of each tensor), a `GuideParams` holds them as one typed record per site, built and checked against the spec, and `toRecord` and `fromRecord` convert to and from the string-keyed form that every public function, tape path and stored state keeps. `Constrained` and `Unconstrained` tag a tensor's scale in the type, `OptimiserState` types what an optimiser keeps between steps, and `checkDraw` validates a draw's event shape and plate sizes at the boundary of the ELBO. It is the import path `omai-engine/probprog/variational/params`.
 
 - function `checkDraw`: Check a guide draw's event shape and plate sizes against the model site that takes it. `src/lib/probprog/variational/params/draws.ts:45` `omai-engine/probprog/params`
-- function `constrain`: Map a guide's unconstrained parameters through the bijectors of their supports. `src/lib/probprog/variational/params/guide-params.ts:355` `omai-engine/probprog/params`
-- function `fromRecord`: Bind a string-keyed record of guide parameters to its spec, checked, as a typed value. `src/lib/probprog/variational/params/guide-params.ts:171` `omai-engine/probprog/params`
-- function `guideSpec`: The spec of a guide's parameters, built and checked from the values of its param sites. `src/lib/probprog/variational/params/spec.ts:534` `omai-engine/probprog/params`
-- function `toRecord`: The string-keyed record of a typed guide-parameter value, as the tape uses it. `src/lib/probprog/variational/params/guide-params.ts:217` `omai-engine/probprog/params`
+- function `constrain`: Map a guide's unconstrained parameters through the bijectors of their supports. `src/lib/probprog/variational/params/guide-params.ts:365` `omai-engine/probprog/params`
+- function `fromRecord`: Bind a string-keyed record of guide parameters to its spec, checked, as a typed value. `src/lib/probprog/variational/params/guide-params.ts:181` `omai-engine/probprog/params`
+- function `guideSpec`: The spec of a guide's parameters, built and checked from the values of its param sites. `src/lib/probprog/variational/params/spec.ts:560` `omai-engine/probprog/params`
+- function `toRecord`: The string-keyed record of a typed guide-parameter value, as the tape uses it. `src/lib/probprog/variational/params/guide-params.ts:227` `omai-engine/probprog/params`
 - function `typedOptimiser`: An optimiser with its state typed as a tree of tensors. `src/lib/probprog/variational/params/optimiser-state.ts:82` `omai-engine/probprog/params`
-- function `unconstrain`: Map a guide's constrained parameters through the inverse bijectors of their supports. `src/lib/probprog/variational/params/guide-params.ts:375` `omai-engine/probprog/params`
+- function `unconstrain`: Map a guide's constrained parameters through the inverse bijectors of their supports. `src/lib/probprog/variational/params/guide-params.ts:385` `omai-engine/probprog/params`
 
 - structure `GuideParams`: A guide's parameters as typed per-site records bound to a spec, constrained or unconstrained. `src/lib/probprog/variational/params/guide-params.ts:21` `omai-engine/probprog/params`
-- structure `GuideSpec`: The declaration of a guide's parameters: families, sites, supports, shapes and record keys. `src/lib/probprog/variational/params/spec.ts:236` `omai-engine/probprog/params`
+- structure `GuideSpec`: The declaration of a guide's parameters: families, sites, supports, shapes and record keys. `src/lib/probprog/variational/params/spec.ts:254` `omai-engine/probprog/params`
 - structure `OptimiserState`: The state of an optimiser as a tree of tensors, numbers and empty links. `src/lib/probprog/variational/params/optimiser-state.ts:18` `omai-engine/probprog/params`
-- structure `SiteParams`: The typed parameters of one guide site, one record per guide family. `src/lib/probprog/variational/params/spec.ts:194` `omai-engine/probprog/params`
+- structure `SiteParams`: The typed parameters of one guide site, one record per guide family. `src/lib/probprog/variational/params/spec.ts:210` `omai-engine/probprog/params`
 
 ## probprog/variational/registry
 

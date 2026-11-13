@@ -65,6 +65,10 @@ function recordOf<L>(s: SiteSpec, at: (i: number) => L): SiteParams<L> {
       return { ...base, family: 'mixture', logits: f('logits'), locs: f('locs'), scales: f('scales') }
     case 'encoder':
       return { ...base, family: 'encoder', weights: s.fields.map((_, i) => at(i)) }
+    case 'discrete':
+      return { ...base, family: 'discrete', logits: f('logits') }
+    case 'count':
+      return { ...base, family: 'count', rate: f('rate') }
     case 'free':
       return { ...base, family: 'free', value: at(0) }
   }
@@ -99,6 +103,12 @@ function tensorsOf<L>(site: SiteParams<L>, s: SiteSpec): L[] {
         break
       case 'encoder':
         out.push(site.weights[Number(x.name)] as L)
+        break
+      case 'discrete':
+        out.push(site.logits)
+        break
+      case 'count':
+        out.push(site.rate)
         break
       case 'free':
         out.push(site.value)

@@ -3,7 +3,7 @@
 // initial parameters.
 import { describe, expect, it } from 'vitest'
 import { OmaiError } from '../../../base/index.ts'
-import { dirichlet, gamma, normal } from '../../../dists/index.ts'
+import { bernoulli, dirichlet, gamma, normal, poisson } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
 import { add, item, mul, tensor, toFlat, zeros } from '../../../tensor/index.ts'
 import { type Model, observe, plate, sample } from '../../primitives.ts'
@@ -38,9 +38,18 @@ const model: Model = () => {
   observe('c', normal(mul(w, tensor([1, 2, 3])), 0.3), tensor([0.5, 1.4, 1.3]))
 }
 
+// The automatic discrete guide covers the discrete latents as well, which the others refuse.
+const withDiscrete: Model = () => {
+  const m = sample('m', normal(0, 1))
+  const c = sample('c', bernoulli({ probs: 0.4 }))
+  const k = sample('k', poisson(3))
+  observe('y', normal(add(add(m, c), mul(k, 0.1)), 1), 1.5)
+}
+
 const specOf = (name: string): ReturnType<typeof guideSpecOf> => {
-  const guide = guides.get(name).make(model, {}) as never
-  return guideSpecOf(guide, undefined, initialParams(key(0), model, guide, undefined))
+  const program = name === 'autoDiscrete' ? withDiscrete : model
+  const guide = guides.get(name).make(program, {}) as never
+  return guideSpecOf(guide, undefined, initialParams(key(0), program, guide, undefined))
 }
 
 describe('the spec of every guide of the registry', () => {
@@ -58,6 +67,7 @@ describe('the spec of every guide of the registry', () => {
       'mixture',
       'laplace',
       'encoder',
+      'discrete',
     ])
     for (const g of guides.entries) expect(guideParamsKinds).toContain(g.params)
   })
@@ -67,8 +77,9 @@ describe('the spec of every guide of the registry', () => {
       const spec = specOf(entry.name)
       const kinds = new Set(spec.sites.map((s) => s.family))
       expect(kinds.has(entry.params as GuideParamsKind)).toBe(true)
-      // Nothing is left free: every parameter of an automatic guide belongs to its family.
-      expect([...kinds]).toEqual([entry.params])
+      // Nothing is left free: every parameter of an automatic guide belongs to its family (the discrete guide's also make a
+      // normal per continuous site and the rate of a count).
+      expect([...kinds]).toEqual(entry.params === 'discrete' ? ['meanField', 'discrete', 'count'] : [entry.params])
     })
   }
 

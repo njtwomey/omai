@@ -3651,7 +3651,7 @@ the model layer, the inference methods, validation and the benchmark models.
     `estimators/`.
   - `params/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/params`): the typed parameters of
     a guide. `spec.ts`: the families of parameters (`GuideParamsKind`: `meanField`, `delta`, `fullRank`, `lowRank`, `laplace`,
-    `structured`, `flow`, `mixture`, `encoder`, `free`), the typed record of each (`SiteParams`: the site, its support, its shape
+    `structured`, `flow`, `mixture`, `encoder`, `discrete`, `count`, `free`), the typed record of each (`SiteParams`: the site, its support, its shape
     and the named tensors) and `guideSpec`, which groups the keys of a guide's `param` sites into sites and checks them (floating
     point, the family's shapes, the shapes the guide's own sites declare) into a `GuideSpec`; the tags `Constrained`,
     `Unconstrained` and `Gradient`, which exist only in the type. `guide-params.ts`: `GuideParams` (a spec and one record per
