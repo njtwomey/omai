@@ -35,6 +35,7 @@ import { conjugateData } from '../../engines/conjugate.ts'
 import type { Model } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { type AutoGuide, autoMultivariateNormal, autoNormal } from '../guides/guides.ts'
+import { blowsUp, look, type Monitor, startMonitor } from './_monitor.ts'
 import { initialParams } from './svi.ts'
 
 /** The step size of a natural-gradient step at step `t`: `rate0 (t + delay)^-forgetting` (Robbins-Monro for `forgetting` in (0.5, 1]). */
@@ -386,10 +387,24 @@ export interface GaussianNaturalState {
   readonly params: Readonly<Record<string, Value>>
   readonly elboState: unknown
   readonly elbo: number
+  /** An exponential moving average of the ELBO with weight 0.1 on a new estimate (the tape's `svi/smoothed`). */
   readonly smoothed: number
   readonly previous: number
+  /** The step size of the last step: the scheduled rate, halved as often as the line search had to (0: the step was refused). */
   readonly rate: number
   readonly naturalGradNorm: number
+  /** Steps taken. */
+  readonly tick: number
+  /** Steps whose natural step the line search cut or refused. */
+  readonly cut: number
+  /** What the driver watches of the objective (see `sviSignals`, which reads it the same way for `svi`). */
+  readonly monitor: Monitor
+  /** The parameters at the last healthy estimate, which a diverged run is rolled back to (null before the first). */
+  readonly good: Readonly<Record<string, Value>> | null
+  /** Why the run diverged, or null. */
+  readonly failure: string | null
+  /** The stopping rule has fired. */
+  readonly stopped: boolean
 }
 
 /** Options of {@link gaussianNaturalGradientAlgorithm}. */
@@ -398,8 +413,25 @@ export interface GaussianNaturalOptions extends NaturalRate {
   readonly family?: GaussianFamily
   /** The ELBO estimator whose gradient is preconditioned (default `traceElbo`; the guide must be reparameterised). */
   readonly elbo?: ElboEstimator
-  /** Stop `converged` when the smoothed ELBO settles by this relative amount (default 0: off). */
+  /**
+   * Stop `converged` when the moving average of the ELBO changes by less than this relative amount between two checks,
+   * `patience` checks in a row and not before `minSteps` (default 0: off).
+   */
   readonly tol?: number
+  /** The quiet checks in a row that stop a run when `tol > 0` (default 3). */
+  readonly patience?: number
+  /** No stop by `tol` before this many steps (default 100). */
+  readonly minSteps?: number
+  /** The time scale of the moving average and the spacing of its checks, in steps (default 50). */
+  readonly window?: number
+  /** How far below the recent median an estimate may fall, in units of the objective's scale, before the run is diverged (default 100). */
+  readonly blowUp?: number
+  /**
+   * The line search that keeps the step from diverging: the step is made only if the ELBO at the new parameters, on the same
+   * draws, is not below the ELBO now, and its size is halved up to this many times until it is; when it never is, the
+   * parameters stay (default 8; 0 takes the step as scheduled).
+   */
+  readonly lineSearch?: number
   /** Initial guide parameters (constrained), over the guide's own starting values. */
   readonly initParams?: Readonly<Record<string, Tensor>>
   /** The initial scale of the guide (default 0.5: a small scale makes the first steps' curvature estimates noisy). */
@@ -407,6 +439,15 @@ export interface GaussianNaturalOptions extends NaturalRate {
   /** The share of the precision a diagonal step keeps at least (default 0.05). */
   readonly floor?: number
 }
+
+/** A natural-gradient step: the new parameters and the length of the natural gradient. */
+interface NaturalCandidate {
+  readonly params: Record<string, Value>
+  readonly norm: number
+}
+
+const finiteTree = (tree: Readonly<Record<string, Value>>): boolean =>
+  Object.values(tree).every((v) => toFlat(primalOf(v)).every(Number.isFinite))
 
 /**
  * Natural-gradient SVI with a Gaussian guide on the unconstrained scale, for any differentiable model. Each step takes the
@@ -416,9 +457,15 @@ export interface GaussianNaturalOptions extends NaturalRate {
  * the same gradient in the guide's own parameters. The guide is `autoNormal` or `autoMultivariateNormal`, so its posterior reads as
  * theirs. Records the ELBO, the natural gradient's length and the rate.
  *
+ * A step of size one is the exact update only where the model is conjugate to the guide: elsewhere the curvature it reads is
+ * that of one draw and the step can overshoot, which without a check grew the scales to 1e16 on gamma-Poisson and Poisson
+ * regression. The step is therefore a line search on the sampled objective: it is made when the ELBO on the same draws does not
+ * fall, and its size is halved (`lineSearch` times at most) until it does not; when no size works the parameters stay and the
+ * recorded rate is zero. The run ends `diverged` on the same signals as {@link sviAlgorithm}.
+ *
  * @param model - The model.
  * @param data - Its data.
- * @param options - The family, estimator, rate schedule and tolerance.
+ * @param options - The family, estimator, rate schedule, line search and stopping rule.
  * @returns The algorithm; the guide is `family === 'fullRank' ? autoMultivariateNormal(model) : autoNormal(model)`.
  * @concept variational-inference
  * @index algorithm Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters.
@@ -439,9 +486,19 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
   const family = options.family ?? 'meanField'
   const estimator = options.elbo ?? traceElbo()
   const tol = options.tol ?? 0
+  const rules = { tol, patience: options.patience ?? 3, minSteps: options.minSteps ?? 100 }
+  const window = options.window ?? 50
+  const blowUp = options.blowUp ?? 100
+  const lineSearch = options.lineSearch ?? 8
   const guideOptions = { initScale: options.initScale ?? 0.5 }
   const guide: AutoGuide<D> =
     family === 'fullRank' ? autoMultivariateNormal(model, guideOptions) : autoNormal(model, guideOptions)
+  /** A run that diverged: rolled back to the last healthy parameters, with the reason. */
+  const failed = (s: GaussianNaturalState, reason: string): GaussianNaturalState => ({
+    ...s,
+    params: s.good ?? s.params,
+    failure: reason,
+  })
   return {
     name: 'svi-natural',
     config: {
@@ -474,90 +531,143 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
         previous: Number.NaN,
         rate: Number.NaN,
         naturalGradNorm: Number.NaN,
+        tick: 0,
+        cut: 0,
+        monitor: startMonitor(window),
+        good: null,
+        failure: null,
+        stopped: false,
       }
     },
     step: (s, ctx) => {
-      const rho = naturalRate({ delay: 5, ...options }, ctx.t)
+      const scheduled = naturalRate({ delay: 5, ...options }, ctx.t)
       let est: { readonly elbo: number; readonly state: unknown } = { elbo: Number.NaN, state: s.elboState }
-      const params: Record<string, Value> = {}
-      if (family === 'fullRank') {
-        const L = s.params['auto_scale_tril'] as Value
-        const cov = primalOf(matmul(L, transpose(L)))
-        const { grad } = valueAndGrad((p: Record<string, Value>) => {
-          const r = estimator.estimate(
-            ctx.key,
-            model,
-            guide,
-            data,
-            { auto_loc: p['auto_loc'] as Value, auto_scale_tril: cholesky(p['cov'] as Value) },
-            s.elboState,
-          )
-          est = r
-          return r.loss
-        })({ auto_loc: s.params['auto_loc'] as Value, cov })
-        const g = grad as Record<string, Value>
-        const step = naturalStepFullRank(
-          s.params['auto_loc'] as Tensor,
-          cov,
-          mul(g['auto_loc'] as Value, -1) as Tensor,
-          mul(g['cov'] as Value, -1) as Tensor,
-          rho,
+      let candidate: (rate: number) => NaturalCandidate
+      try {
+        if (family === 'fullRank') {
+          const L = s.params['auto_scale_tril'] as Value
+          const cov = primalOf(matmul(L, transpose(L)))
+          const { grad } = valueAndGrad((p: Record<string, Value>) => {
+            const r = estimator.estimate(
+              ctx.key,
+              model,
+              guide,
+              data,
+              { auto_loc: p['auto_loc'] as Value, auto_scale_tril: cholesky(p['cov'] as Value) },
+              s.elboState,
+            )
+            est = r
+            return r.loss
+          })({ auto_loc: s.params['auto_loc'] as Value, cov })
+          const g = grad as Record<string, Value>
+          const D = s.params['auto_loc']?.shape[0] ?? 0
+          candidate = (rate) => {
+            const step = naturalStepFullRank(
+              s.params['auto_loc'] as Tensor,
+              cov,
+              mul(g['auto_loc'] as Value, -1) as Tensor,
+              mul(g['cov'] as Value, -1) as Tensor,
+              rate,
+            )
+            return {
+              params: {
+                auto_loc: fromStorage(step.loc, [D], 'float64'),
+                auto_scale_tril: primalOf(cholesky(fromStorage(step.scale, [D, D], 'float64'))),
+              },
+              norm: step.naturalGradNorm,
+            }
+          }
+          if (!finiteTree(g)) return failed(s, 'the gradient is not finite')
+        } else {
+          const { grad } = valueAndGrad((p: Record<string, Value>) => {
+            const r = estimator.estimate(ctx.key, model, guide, data, p, s.elboState)
+            est = r
+            return r.loss
+          })(s.params as Record<string, Value>)
+          const g = grad as Record<string, Value>
+          candidate = (rate) => {
+            const params: Record<string, Value> = {}
+            let norm2 = 0
+            for (const name of Object.keys(s.params)) {
+              if (!name.endsWith('_auto_loc')) continue
+              const base = name.slice(0, -'_auto_loc'.length)
+              const loc = s.params[name] as Value
+              const scaleName = `${base}_auto_scale`
+              const step = naturalStepDiagonal(
+                toFlat(primalOf(loc)),
+                toFlat(primalOf(s.params[scaleName] as Value)),
+                toFlat(primalOf(mul(g[name] as Value, -1))),
+                toFlat(primalOf(mul(g[scaleName] as Value, -1))),
+                rate,
+                options.floor ?? 0.05,
+              )
+              norm2 += step.naturalGradNorm ** 2
+              params[name] = fromStorage(step.loc, [...loc.shape], 'float64')
+              params[scaleName] = fromStorage(step.scale, [...loc.shape], 'float64')
+            }
+            return { params, norm: Math.sqrt(norm2) }
+          }
+          if (!finiteTree(g)) return failed(s, 'the gradient is not finite')
+        }
+      } catch (e) {
+        // A run that has never had a healthy estimate has a model or a guide that does not work: an error, not a divergence.
+        if (s.monitor.count === 0) throw e
+        return failed(
+          s,
+          `the ELBO could not be evaluated: ${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`,
         )
-        const D = s.params['auto_loc']?.shape[0] ?? 0
-        params['auto_loc'] = fromStorage(step.loc, [D], 'float64')
-        params['auto_scale_tril'] = primalOf(cholesky(fromStorage(step.scale, [D, D], 'float64')))
-        return finish(s, params, est, rho, step.naturalGradNorm)
       }
-      const { grad } = valueAndGrad((p: Record<string, Value>) => {
-        const r = estimator.estimate(ctx.key, model, guide, data, p, s.elboState)
-        est = r
-        return r.loss
-      })(s.params as Record<string, Value>)
-      const g = grad as Record<string, Value>
-      let norm2 = 0
-      for (const name of Object.keys(s.params)) {
-        if (!name.endsWith('_auto_loc')) continue
-        const base = name.slice(0, -'_auto_loc'.length)
-        const loc = s.params[name] as Value
-        const scaleName = `${base}_auto_scale`
-        const step = naturalStepDiagonal(
-          toFlat(primalOf(loc)),
-          toFlat(primalOf(s.params[scaleName] as Value)),
-          toFlat(primalOf(mul(g[name] as Value, -1))),
-          toFlat(primalOf(mul(g[scaleName] as Value, -1))),
-          rho,
-          options.floor ?? 0.05,
-        )
-        norm2 += step.naturalGradNorm ** 2
-        params[name] = fromStorage(step.loc, [...loc.shape], 'float64')
-        params[scaleName] = fromStorage(step.scale, [...loc.shape], 'float64')
+      if (!Number.isFinite(est.elbo)) return failed(s, 'the ELBO is not finite')
+      if (blowsUp(s.monitor, est.elbo, blowUp))
+        return failed(s, `the ELBO fell to ${est.elbo}, far below its recent median`)
+      const looked = look(s.monitor, est.elbo, rules)
+      // The step, cut until the ELBO on the same draws does not fall; refused when no size of it works.
+      const atNew = (params: Record<string, Value>): number => {
+        try {
+          return estimator.estimate(ctx.key, model, guide, data, params, s.elboState).elbo
+        } catch {
+          return Number.NaN
+        }
       }
-      return finish(s, params, est, rho, Math.sqrt(norm2))
+      let rate = scheduled
+      let step = candidate(rate)
+      if (lineSearch > 0) {
+        const slack = 1e-12 * Math.max(1, Math.abs(est.elbo))
+        let k = 0
+        while (!(finiteTree(step.params) && atNew(step.params) >= est.elbo - slack) && k < lineSearch) {
+          rate /= 2
+          step = candidate(rate)
+          k += 1
+        }
+        if (!(finiteTree(step.params) && atNew(step.params) >= est.elbo - slack)) {
+          step = { params: s.params as Record<string, Value>, norm: step.norm }
+          rate = 0
+        }
+      } else if (!finiteTree(step.params)) return failed(s, 'the natural step is not finite')
+      return {
+        params: step.params,
+        elboState: est.state,
+        elbo: est.elbo,
+        smoothed: Number.isNaN(s.smoothed) ? est.elbo : 0.9 * s.smoothed + 0.1 * est.elbo,
+        previous: s.smoothed,
+        rate,
+        naturalGradNorm: step.norm,
+        tick: s.tick + 1,
+        cut: rate < scheduled ? s.cut + 1 : s.cut,
+        monitor: looked.monitor,
+        good: s.params,
+        failure: null,
+        stopped: looked.stop,
+      }
     },
     done: (s) => {
+      if (s.failure !== null) return 'diverged'
       if (Number.isNaN(s.elbo)) return undefined
       if (!Number.isFinite(s.elbo)) return 'diverged'
-      if (
-        tol > 0 &&
-        Number.isFinite(s.previous) &&
-        Math.abs(s.smoothed - s.previous) <= tol * Math.max(1, Math.abs(s.smoothed))
-      )
-        return 'converged'
-      return undefined
+      return s.stopped ? 'converged' : undefined
     },
     observe: (s) => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },
     }),
   }
-}
-
-function finish(
-  s: GaussianNaturalState,
-  params: Record<string, Value>,
-  est: { readonly elbo: number; readonly state: unknown },
-  rate: number,
-  naturalGradNorm: number,
-): GaussianNaturalState {
-  const smoothed = Number.isNaN(s.smoothed) ? est.elbo : 0.9 * s.smoothed + 0.1 * est.elbo
-  return { params, elboState: est.state, elbo: est.elbo, smoothed, previous: s.smoothed, rate, naturalGradNorm }
 }

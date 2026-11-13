@@ -150,7 +150,29 @@ export function naturalGradientSviMethod(
       tol: real(0, 1, {
         default: 0,
         label: 'tolerance',
-        description: 'stop when the smoothed ELBO settles by this much (0: off)',
+        description:
+          'stop when the moving average of the ELBO changes by less than this share between two checks, `patience` checks in a row (0: off)',
+      }),
+      patience: int(1, 1000, {
+        default: 3,
+        label: 'patience',
+        description: 'quiet checks in a row that stop a run (read when the tolerance is above zero)',
+      }),
+      minSteps: int(0, 1_000_000, {
+        default: 100,
+        label: 'minimum steps',
+        description: 'no stop by the tolerance before this many steps',
+      }),
+      window: int(2, 10_000, {
+        default: 50,
+        label: 'window',
+        description: 'the time scale in steps of the moving average the tolerance reads and the spacing of its checks',
+      }),
+      lineSearch: int(0, 30, {
+        default: 8,
+        label: 'line search',
+        description:
+          'the natural step is made only if the ELBO on the same draws does not fall; it is halved up to this many times until it does, and refused if it never does (0: the step as scheduled)',
       }),
     }),
     check,
@@ -185,6 +207,10 @@ export function naturalGradientSviMethod(
           delay: num(config, 'delay'),
           forgetting: num(config, 'forgetting'),
           tol: num(config, 'tol'),
+          ...(typeof config['patience'] === 'number' ? { patience: config['patience'] } : {}),
+          ...(typeof config['minSteps'] === 'number' ? { minSteps: config['minSteps'] } : {}),
+          ...(typeof config['window'] === 'number' ? { window: config['window'] } : {}),
+          ...(typeof config['lineSearch'] === 'number' ? { lineSearch: config['lineSearch'] } : {}),
         }),
         foldIn(key, 0),
       )
