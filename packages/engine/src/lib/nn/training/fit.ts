@@ -45,9 +45,10 @@ export interface FitOptions {
   /**
    * A regulariser of the parameters added to the minibatch loss (and so to the gradients), for penalties that belong to
    * the model rather than to the predictions: weight decay as a loss term, a smoothness penalty on spline coefficients.
-   * Validation reports the data loss alone.
+   * It is given the step as well, for a weight that changes during training (the KL term of a variational network,
+   * annealed). Validation reports the data loss alone.
    */
-  readonly penalty?: (params: Params) => Value
+  readonly penalty?: (params: Params, step: number) => Value
   /** Clip the gradient's global norm before the optimiser. */
   readonly clipNorm?: number
   /** Sum gradients over this many minibatches per update (default 1); the epoch's last update takes what is left. */
@@ -200,6 +201,7 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
           : undefined
       const r = lossAndGrads(model, s.params, s.buffers, batch.x, (y) => options.loss(y, batch.y), {
         key: foldIn(foldIn(base, 1), s.step),
+        step: s.step,
         ...(taps === undefined ? {} : { taps }),
         ...(options.penalty === undefined ? {} : { penalty: options.penalty }),
       })

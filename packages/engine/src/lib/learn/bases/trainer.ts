@@ -121,9 +121,10 @@ export interface TrainerParticular<H extends object, K extends string = string> 
   objective(hyper: H, data: LearnData): (prediction: Value, target: Value) => Value
   /**
    * A regulariser of the model's parameters, added to every minibatch loss (weight decay, a smoothness penalty on
-   * spline coefficients). `train/loss` then includes it; `eval/loss` is the objective alone.
+   * spline coefficients, the KL term of a variational network). It is given the step, for a weight that changes during
+   * training (KL annealing). `train/loss` then includes it; `eval/loss` is the objective alone.
    */
-  penalty?(hyper: H, data: LearnData, model: Module): (params: Params) => Value
+  penalty?(hyper: H, data: LearnData, model: Module): (params: Params, step: number) => Value
   /** The optimiser, given the learning rate (a number, or the schedule the settings asked for). */
   optimiser(learningRate: LearningRate, hyper: H): GradientTransformation
   settings(hyper: H, data: LearnData): TrainerSettings

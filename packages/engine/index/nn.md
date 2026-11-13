@@ -61,4 +61,22 @@ PyTorch-shaped modules, part of `omai-engine/nn`: the `Module` base class over a
 
 Training loops for modules, part of `omai-engine/nn`: the functional train step and its state, the traced `fit` loop over a dataset, Lightning-style callbacks for logging, early stopping and checkpoints, and saving and loading module state (including PyTorch state dicts).
 
-- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:321` `omai-engine/nn`
+- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:323` `omai-engine/nn`
+
+## nn/variational
+
+Variational Bayesian neural networks, part of `omai-engine/nn`: `BayesLinear`, a linear layer with a mean-field Gaussian posterior over its weights and a closed-form KL to a Gaussian prior; the forward estimators that draw its randomness (weight sampling, local reparameterisation, flipout; the `bayesEstimators` slot); networks of such layers and a learned noise head; the ELBO of Bayes by Backprop with likelihoods for regression and classification and the pieces that plug into `fit`; the Monte Carlo predictive; and the last-layer Laplace approximation of an already trained network.
+
+- function `bayesianElbo`: Minibatch ELBO of a variational network: scaled data term and closed-form KL. `src/lib/nn/variational/elbo.ts:224` `omai-engine/nn`
+- function `bayesianMlp`: Multilayer perceptron of Bayesian linear layers (mean-field Gaussian weights). `src/lib/nn/variational/bayes-network.ts:75` `omai-engine/nn`
+- function `categoricalLikelihood`: Categorical likelihood of class labels for a variational network. `src/lib/nn/variational/elbo.ts:140` `omai-engine/nn`
+- function `gaussianLikelihood`: Gaussian regression likelihood for a variational network, known or learned noise. `src/lib/nn/variational/elbo.ts:94` `omai-engine/nn`
+- function `klPenalty`: KL penalty per training row for fit: weight(step) * KL(q || prior) / N. `src/lib/nn/variational/elbo.ts:276` `omai-engine/nn`
+- function `mcPredictive`: Monte Carlo predictive of a variational network: mean, epistemic and aleatoric variance, class probabilities. `src/lib/nn/variational/predictive.ts:135` `omai-engine/nn`
+- function `networkKl`: Closed-form KL(q || prior) summed over the variational layers of a network. `src/lib/nn/variational/bayes-network.ts:41` `omai-engine/nn`
+
+- estimator `lastLayerLaplace`: Last-layer Laplace of a trained network: Gauss-Newton posterior, linearised or sampled predictive, marginal likelihood. `src/lib/nn/variational/laplace.ts:182` `omai-engine/nn`
+
+- table `bayesEstimators`: Forward estimators of a Bayesian linear layer: weight sampling, local reparameterisation, flipout. `src/lib/nn/variational/forward.ts:142` `omai-engine/nn`
+
+- module `BayesLinear`: Fully connected layer with a mean-field Gaussian posterior over weights, with closed-form KL. `src/lib/nn/variational/bayes-linear.ts:82` `omai-engine/nn`

@@ -4194,6 +4194,13 @@ modAL for active learning, diffprivlib and opacus for privacy
   base's `penalty`; derived paths `kan/curves` (every edge on a grid with its magnitude), `kan/edge/<l>/<i>/<j>`,
   `kan/grids`, `kan/penalty`, `kan/l1`, `kan/entropy`, `kan/coef`, `kan/sparsity`, `kan/scales`; the fitted value adds
   `edgeCurve`, `curves`, `grids`, `edgeScales`, `sparsity`, `prune`, `symbolic` and `formula`.
+- `bayes-by-backprop.ts`: `bayesByBackpropRegressor` and `bayesByBackpropClassifier`, Bayesian neural networks
+  (`nn/variational`) on the trainer base: hidden widths, activation, the forward estimator (`bayesEstimators`), prior scale,
+  initial posterior scale, a known or learned noise, the KL weight and its warm-up, the optimiser and schedule as slots;
+  the objective is the negative ELBO per row (`meanNll` plus `klPenalty` through the base's `penalty`); derived paths
+  `bnn/kl`, `bnn/nll`, `bnn/elbo`, `bnn/klWeight`, `bnn/posteriorScale`, `bnn/noise`, `bnn/predictive` (the predictive on a
+  grid, one input); the fitted value adds `predictive` (Monte Carlo, with the epistemic and aleatoric variances), `kl`,
+  `posterior` and, for the classifier, `predictProba` as the average over weight draws.
 - `kan-progressive.ts`: `progressiveKan`, the paper's loop (train with the sparsification penalties, prune, refine the grid
   by refitting every edge, train again, down a list of grid sizes) as a staged `Algorithm` on the iterative base; the state
   (a `KanSpec`, the training state, the phase) serialises, a step is a minibatch or one structural change, the first
@@ -4577,6 +4584,23 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
   deviation matrix on the tape), `swagUnravel`, `swagPredictive`. Lives here, not in `training/callbacks.ts`, so it
   works with any trajectory.
+- `variational/`: variational Bayesian neural networks (Blundell et al. 2015, Kingma et al. 2015, Wen et al. 2018, Daxberger
+  et al. 2021). `bayes-linear.ts`: `BayesLinear`, a linear layer with a mean-field Gaussian posterior over its weights and
+  biases (parameters `weight_mu`, `weight_rho`, `bias_mu`, `bias_rho`; the scale is `softplus(rho)` or `exp(rho)`; a
+  Gaussian prior of configurable scale and mean; `kl(params)` in closed form; training mode draws with the layer's forward
+  estimator from `ctx.key`, evaluation mode uses the means). `forward.ts`: the forward estimators `weightSampling` (one draw
+  of the weights per pass), `localReparameterisation` (sample the pre-activations, exact mean and variance, independent per
+  example) and `flipout` (one perturbation made pseudo-independent across examples by random signs), and `bayesEstimators`,
+  the option table of the three; same expected output and gradient, different gradient variance. `bayes-network.ts`:
+  `bayesianMlp`, `networkKl` (the sum of `kl` over the variational layers of any module tree), `GaussianNoiseHead` (a learned
+  observation noise, log standard deviations appended to the output). `elbo.ts`: `Likelihood`, `gaussianLikelihood` (known
+  noise, or learned through the head), `categoricalLikelihood`, `bayesianElbo` (the minibatch ELBO with the data term scaled
+  to the whole set: `nll`, `kl`, `loss`, `elbo`), and the pieces for `fit`: `meanNll`, `klPenalty` (the `penalty`, given the
+  step) and `klWarmup` (annealing). `predictive.ts`: `mcPredictive` and `summarisePredictions` (mean, epistemic and
+  aleatoric variance; class probabilities, entropy and mutual information). `laplace.ts`: `lastLayerLaplace`, a
+  last-layer Laplace approximation of a trained `Sequential` that ends in a `Linear` (Gauss-Newton Hessian, prior
+  precision, linearised or sampled predictive, probit for classes, `logMarginalLikelihood`, `optimisePriorPrecision`).
+  The estimators on the trainer base are in `learn/bayes-by-backprop.ts`.
 - `describe.ts`: `describe` (a module to a `Structure`: blocks, tensor shapes, repeats, skip connections into `add`
   nodes, parallel branches, parameter counts, FLOPs, optionally composite blocks' parts), `describeFunction` (any
   functional model, by its computation graph), `layerTable`, `summary` (torchinfo-style, with trainable and frozen
@@ -4591,7 +4615,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `training/state.ts`: `TrainState` (params, optimiser state, buffers, step and update counts, key, update scale,
   accumulation window), `trainState`, `lossAndGrads`, `applyGradients` (masking frozen parameters), `trainStep` (the
   functional step), `accumulate`, `hasFrozen`.
-- `training/fit.ts`: `fitAlgorithm` and `fit` (a `penalty` on the parameters added to the loss, minibatch epochs, buffers carried, gradient clipping and accumulation,
+- `training/fit.ts`: `fitAlgorithm` and `fit` (a `penalty` on the parameters and the step added to the loss, minibatch epochs, buffers carried, gradient clipping and accumulation,
   frozen parameters, early stopping, validation metrics, divergence detection); records loss, metrics, learning rate
   and, by policy roles, per-layer gradient and parameter norms, gradients and tapped activations.
 - `training/callbacks.ts`: Lightning-style hooks without Lightning's machinery: a `Callback` implements any of
