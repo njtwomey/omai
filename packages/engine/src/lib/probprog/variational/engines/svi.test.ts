@@ -141,7 +141,7 @@ describe('SVI', () => {
       observe('k', poisson(mul(r, 1e300)), 3)
     }
     const r = svi(model, undefined, { key: key(9), numSteps: 50, optimizer: decaying(10) })
-    expect(['diverged', 'completed']).toContain(r.status)
+    expect(['diverged', 'stopped']).toContain(r.status)
     expect(r.steps).toBeLessThanOrEqual(50)
   })
 })

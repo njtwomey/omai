@@ -7,17 +7,37 @@
 import { valueAndGrad } from '../../../autodiff/index.ts'
 import { type Json, OmaiError } from '../../../base/index.ts'
 import { bijectors, type Support } from '../../../dists/index.ts'
-import { adam, applyUpdates, type GradientTransformation } from '../../../optim/index.ts'
-import { foldIn, type Key } from '../../../random/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, type Value } from '../../../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm } from '../../../trace/index.ts'
-import type { ProgramAnalysis } from '../../analysis.ts'
+import {
+  adam,
+  applyUpdates,
+  chain,
+  clipByGlobalNorm,
+  type GradientTransformation,
+  incrementalUpdate,
+} from '../../../optim/index.ts'
+import { foldIn, type Key, normal } from '../../../random/index.ts'
+import {
+  add,
+  concat,
+  fromStorage,
+  mul,
+  primalOf,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  treeMap,
+  type Value,
+} from '../../../tensor/index.ts'
+import { type Algorithm, channels, type RunStatus, runAlgorithm } from '../../../trace/index.ts'
+import { analyse, type ProgramAnalysis } from '../../analysis.ts'
 import { type EngineRunOptions, feasibility, type InferenceEngine } from '../../engines/engine.ts'
 import { enumerate, replay, seed, substitute, traceOf } from '../../handlers.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { type AutoGuide, autoNormal } from '../guides/guides.ts'
+import { blowsUp, isSettled, look, type Monitor, recentMedian, startMonitor } from './_monitor.ts'
 
 /** A learnable parameter: its support and its value on the unconstrained scale. */
 interface ParamEntry {
@@ -25,15 +45,56 @@ interface ParamEntry {
   readonly bijector: bijectors.Bijector
 }
 
-/** The state of {@link sviAlgorithm}: unconstrained parameters, optimiser and estimator states, the last ELBO. */
-export interface SviState {
-  readonly params: Readonly<Record<string, Value>>
+/** The parameters of a guide on the unconstrained scale, by name. */
+export type SviParams = Readonly<Record<string, Value>>
+
+/** Everything of a run that belongs to one start: the parameters, the optimiser and estimator states and what is watched. */
+export interface SviRun {
+  readonly params: SviParams
   readonly optState: unknown
   readonly elboState: unknown
+  /** The last ELBO estimate (NaN before the first). */
   readonly elbo: number
-  /** An exponential moving average of the ELBO (for the convergence test). */
+  /** An exponential moving average of the ELBO with weight 0.1 on a new estimate (the tape's `svi/smoothed`). */
   readonly smoothed: number
   readonly previous: number
+  /** Steps this start has taken (the warm-up and a restart's pilot count from it). */
+  readonly tick: number
+  /** What the driver watches of the objective: recent estimates, the moving average, block means. */
+  readonly monitor: Monitor
+  /** The parameters at the last estimate that was healthy, which a diverged run is rolled back to (null before the first). */
+  readonly good: SviParams | null
+  /** Why the run diverged (a sentence), or null while it has not. */
+  readonly failure: string | null
+  /** The stopping rule has fired (`tol`, `patience`, `minSteps`, `window`). */
+  readonly stopped: boolean
+  /** The running average of the parameters over the last `average` steps, or null when averaging is off. */
+  readonly averaged: SviParams | null
+}
+
+/** The bookkeeping of a run with restarts: the pilots of the starts, then the best of them continues. */
+export interface SviRestarts {
+  /** The number of starts in all (the restarts plus the first). */
+  readonly starts: number
+  /** The start in progress; equal to `starts` once the pilots are over. */
+  readonly index: number
+  /** The start the run continues after the pilots (-1 while they are not over). */
+  readonly winner: number
+  /** The score of each finished pilot: the median of its last 31 ELBO estimates (NaN for a pilot that diverged). */
+  readonly scores: Tensor
+  /** The best pilot so far (null before the first finished), its start and its score. */
+  readonly best: SviRun | null
+  readonly bestIndex: number
+  readonly bestScore: number
+}
+
+/**
+ * The state of {@link sviAlgorithm}: the run of the start in progress and the bookkeeping of the restarts. The signals a
+ * caller reads from it (`status` words, the number of restarts, the final smoothed ELBO) are `sviSignals`.
+ */
+export interface SviState extends SviRun {
+  /** The restarts, or null for a run with one start (the default). */
+  readonly restart: SviRestarts | null
 }
 
 /** Options of {@link sviAlgorithm} and {@link svi}. */
@@ -47,10 +108,52 @@ export interface SviOptions<D> {
   readonly optimizer?: GradientTransformation
   /** Steps (default 2000). */
   readonly numSteps?: number
-  /** Stop with `converged` when the smoothed ELBO changes by less than this relative amount over a step (default 0). */
+  /**
+   * Stop with `converged` when the moving average of the ELBO changes by less than this relative amount between two checks
+   * (default 0: never). The average has a time scale of `window` steps and a check is made every `window` steps; the rule fires
+   * after `patience` quiet checks in a row and not before `minSteps` steps.
+   */
   readonly tol?: number
+  /** The quiet checks in a row that stop a run when `tol > 0` (default 3). */
+  readonly patience?: number
+  /** No stop by `tol` before this many steps (default 100). */
+  readonly minSteps?: number
+  /** The time scale of the moving average the stopping rule reads and the spacing of its checks, in steps (default 50). */
+  readonly window?: number
   /** Initial parameter values (constrained) by name, overriding the programs' initialisers. */
   readonly initParams?: Readonly<Record<string, TensorLike>>
+  /**
+   * The largest absolute value a parameter may take on the unconstrained scale; a step that takes one beyond it is not made and the
+   * run ends `diverged` (default 1e6).
+   */
+  readonly maxParam?: number
+  /**
+   * How far below the recent median an ELBO estimate may fall, in units of the objective's scale, before the run is called
+   * diverged (default 100; the scale is the larger of the median's magnitude, the robust spread and one).
+   */
+  readonly blowUp?: number
+  /** Clip the global norm of the gradient to this before the optimiser (default 0: off). */
+  readonly clipNorm?: number
+  /** Scale the updates by `min(1, (t + 1) / warmup)` over the first `warmup` steps of a start (default 0: off). */
+  readonly warmup?: number
+  /**
+   * Average the parameters over a window of this many steps (an exponential moving average, started as the plain mean) and
+   * read the posterior at the average (default 0: off).
+   */
+  readonly average?: number
+  /**
+   * Starts beyond the first (default 0). Each start runs a pilot of `restartSteps` steps from its own initial parameters; the
+   * one with the best score (the median of its last 31 ELBO estimates) continues for the rest of the budget. The pilots count
+   * towards the budget.
+   */
+  readonly restarts?: number
+  /** Steps of each pilot (default 100). */
+  readonly restartSteps?: number
+  /**
+   * The size of the noise added to the unconstrained values of `initParams` at each restart (default 0.5); random starts are
+   * independent draws and need none.
+   */
+  readonly restartPerturbation?: number
 }
 
 /**
@@ -91,15 +194,51 @@ export function initialParams<D = void>(
   return { values, supports }
 }
 
+/** Every number of a parameter tree finite. */
+function allFinite(tree: SviParams): boolean {
+  for (const v of Object.values(tree)) for (const x of toFlat(primalOf(v))) if (!Number.isFinite(x)) return false
+  return true
+}
+
+/** Whether every number of a parameter tree is finite and no larger in magnitude than `limit`. */
+function withinLimit(tree: SviParams, limit: number): boolean {
+  for (const v of Object.values(tree)) for (const x of toFlat(primalOf(v))) if (!(Math.abs(x) <= limit)) return false
+  return true
+}
+
+/** The sentence for the first parameter of a tree that is not finite or beyond the limit. */
+function leaving(tree: SviParams, limit: number): string {
+  for (const [name, v] of Object.entries(tree)) {
+    for (const x of toFlat(primalOf(v)))
+      if (!(Math.abs(x) <= limit))
+        return Number.isFinite(x)
+          ? `parameter ${name} reached ${x}, beyond ${limit}`
+          : `parameter ${name} is not finite`
+  }
+  return 'a parameter left its limit'
+}
+
+const firstSentence = (e: unknown): string => (e instanceof Error ? e.message : String(e)).split('\n')[0] ?? ''
+
 /**
  * Stochastic variational inference as a traced algorithm (NumPyro's `SVI`): each step estimates the ELBO's gradient
  * with respect to the unconstrained parameters (constrained parameters are their images through the bijectors of
- * their supports) and applies the optimiser. Records the ELBO, the loss and the gradient norm; stops with `diverged`
- * when the loss is not finite and `converged` when the smoothed ELBO settles (with `tol`).
+ * their supports) and applies the optimiser. Records the ELBO, the loss and the gradient norm.
+ *
+ * The run watches itself and says how it ended. It stops with `diverged`, with the state rolled back to the last parameters
+ * whose ELBO estimate was healthy, when an estimate or a gradient is not finite, when an estimate falls far below the recent
+ * median (`blowUp`), when a step would take a parameter beyond `maxParam`, or when the estimator throws after the run has
+ * started (a parameter that reaches a distribution constructor as a zero scale or a NaN). It stops with `converged` when
+ * the moving average of the ELBO stays within `tol` for `patience` checks (never before `minSteps`). A run that uses its
+ * budget is judged by `sviSignals`: it has converged when the ELBO is no longer rising significantly.
+ *
+ * The knobs `clipNorm`, `warmup` and `average` clip the gradient, ramp the step size up over the first steps and read the
+ * parameters at their running average; `restarts` starts the run from several independent initial parameters for a pilot of
+ * `restartSteps` steps each and continues the best. All are off by default, and the run is then the plain loop.
  *
  * @param model - The model.
  * @param data - The data.
- * @param options - Guide, estimator, optimiser, tolerance and initial parameters.
+ * @param options - Guide, estimator, optimiser, stopping rule, safeguards and initial parameters.
  * @returns The algorithm (run it with `runAlgorithm` and a step budget).
  * @concept variational-inference
  * @example
@@ -114,8 +253,19 @@ export function initialParams<D = void>(
 export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOptions<D> = {}): Algorithm<SviState> {
   const guide = options.guide ?? autoNormal(model)
   const estimator = options.elbo ?? traceElbo()
-  const optimizer = options.optimiser ?? options.optimizer ?? adam({ learningRate: 0.01 })
+  const base = options.optimiser ?? options.optimizer ?? adam({ learningRate: 0.01 })
+  const clipNorm = options.clipNorm ?? 0
+  const optimizer: GradientTransformation = clipNorm > 0 ? chain(clipByGlobalNorm(clipNorm), base) : base
   const tol = options.tol ?? 0
+  const rules = { tol, patience: options.patience ?? 3, minSteps: options.minSteps ?? 100 }
+  const window = options.window ?? 50
+  const maxParam = options.maxParam ?? 1e6
+  const blowUp = options.blowUp ?? 100
+  const warmup = options.warmup ?? 0
+  const average = options.average ?? 0
+  const starts = (options.restarts ?? 0) + 1
+  const pilot = options.restartSteps ?? 100
+  const perturbation = options.restartPerturbation ?? 0.5
   let entries: Record<string, ParamEntry> = {}
   const constrain = (u: Readonly<Record<string, Value>>): Record<string, Value> => {
     const out: Record<string, Value> = {}
@@ -125,10 +275,103 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
     }
     return out
   }
+  /** A start: the guide's initial parameters at a key (the given ones, perturbed, for a restart) and a fresh optimiser state. */
+  const startAt = (key: Key, restart: boolean): SviRun => {
+    const init = initialParams(key, model, guide, data)
+    entries = {}
+    const params: Record<string, Value> = {}
+    for (const [name, v0] of Object.entries(init.values)) {
+      const support = init.supports[name] ?? { kind: 'real' }
+      const bijector = bijectors.bijectorForSupport(support)
+      entries[name] = { support, bijector }
+      const given = options.initParams?.[name]
+      const u = primalOf(bijector.inverse(given === undefined ? v0 : given))
+      params[name] =
+        restart && given !== undefined && perturbation > 0
+          ? add(u, mul(normal(foldIn(key, 0x9e7), [...u.shape]), perturbation))
+          : u
+    }
+    return {
+      params,
+      optState: optimizer.init(params),
+      elboState: estimator.init(),
+      elbo: Number.NaN,
+      smoothed: Number.NaN,
+      previous: Number.NaN,
+      tick: 0,
+      monitor: startMonitor(window),
+      good: null,
+      failure: null,
+      stopped: false,
+      averaged: null,
+    }
+  }
+  /** A run that diverged: rolled back to the last healthy parameters, with the reason. */
+  const failed = (s: SviRun, reason: string): SviRun => ({ ...s, params: s.good ?? s.params, failure: reason })
+  /** One step of the run in progress. `first` says that no start has had a healthy estimate yet, so an error is the model's. */
+  const advance = (s: SviRun, key: Key, first: boolean, final: boolean): SviRun => {
+    let est: { readonly elbo: number; readonly state: unknown } = { elbo: Number.NaN, state: s.elboState }
+    let grad: Record<string, Value>
+    try {
+      grad = valueAndGrad((u: Record<string, Value>) => {
+        const r = estimator.estimate(key, model, guide, data, constrain(u), s.elboState)
+        est = r
+        return r.loss
+      })(s.params as Record<string, Value>).grad as Record<string, Value>
+    } catch (e) {
+      // A run that has never had a healthy estimate has a model or a guide that does not work: that is an error, not a divergence.
+      if (first && s.monitor.count === 0) throw e
+      return failed(s, `the ELBO could not be evaluated: ${firstSentence(e)}`)
+    }
+    if (!Number.isFinite(est.elbo)) return failed(s, 'the ELBO is not finite')
+    if (blowsUp(s.monitor, est.elbo, blowUp))
+      return failed(s, `the ELBO fell to ${est.elbo}, far below its recent median`)
+    if (!allFinite(grad)) return failed(s, 'the gradient is not finite')
+    const looked = look(s.monitor, est.elbo, rules)
+    const seen: SviRun = {
+      ...s,
+      elbo: est.elbo,
+      smoothed: Number.isNaN(s.smoothed) ? est.elbo : 0.9 * s.smoothed + 0.1 * est.elbo,
+      previous: s.smoothed,
+      elboState: est.state,
+      tick: s.tick + 1,
+      monitor: looked.monitor,
+      good: s.params,
+      stopped: looked.stop && final,
+    }
+    const { updates, state } = optimizer.update(grad, s.optState, s.params)
+    const ramp = warmup > 0 ? Math.min(1, (s.tick + 1) / warmup) : 1
+    const params = applyUpdates(s.params, ramp === 1 ? updates : treeMap((u) => mul(u, ramp), updates)) as SviParams
+    if (!withinLimit(params, maxParam)) return { ...seen, failure: leaving(params, maxParam) }
+    const averaged =
+      average > 0
+        ? s.averaged === null
+          ? params
+          : (incrementalUpdate(params, s.averaged, 1 / Math.min(s.tick + 1, average)) as SviParams)
+        : null
+    return { ...seen, params, optState: state, averaged }
+  }
+  /** The state after the pilot of start `r.index` has ended: the next pilot, or the best pilot continued. */
+  const afterPilot = (done: SviRun, r: SviRestarts, key: Key): SviState => {
+    const score = done.failure === null ? recentMedian(done.monitor) : Number.NaN
+    const scores = concat([r.scores, tensor([score])]) as Tensor
+    const better = Number.isFinite(score) && (r.best === null || score > r.bestScore)
+    const bookkeeping = better
+      ? { best: done, bestIndex: r.index, bestScore: score }
+      : { best: r.best, bestIndex: r.bestIndex, bestScore: r.bestScore }
+    const next = r.index + 1
+    if (next < r.starts) {
+      const fresh = startAt(foldIn(key, 0x5a17 + next), true)
+      return { ...fresh, elbo: done.elbo, restart: { ...r, ...bookkeeping, index: next, scores } }
+    }
+    const over = { ...r, ...bookkeeping, index: next, scores, winner: bookkeeping.bestIndex }
+    if (bookkeeping.best === null) return { ...done, failure: 'every start diverged', restart: over }
+    return { ...bookkeeping.best, restart: over }
+  }
   return {
     name: 'svi',
     // The key keeps its old spelling: it is on every recorded run, and tapes and pages read it.
-    config: { elbo: estimator.name, optimizer: optimizer.name, tol } as Json,
+    config: { elbo: estimator.name, optimizer: base.name, tol } as Json,
     schema: channels({
       metrics: {
         elbo: { description: 'estimated evidence lower bound', direction: 'higher' },
@@ -136,49 +379,34 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
       },
       tensors: { params: { role: 'param', description: 'unconstrained parameters' } },
     }),
-    init: (key) => {
-      const init = initialParams(key, model, guide, data)
-      entries = {}
-      const params: Record<string, Value> = {}
-      for (const [name, v0] of Object.entries(init.values)) {
-        const support = init.supports[name] ?? { kind: 'real' }
-        const bijector = bijectors.bijectorForSupport(support)
-        entries[name] = { support, bijector }
-        const given = options.initParams?.[name]
-        params[name] = primalOf(bijector.inverse(given === undefined ? v0 : given))
-      }
-      return {
-        params,
-        optState: optimizer.init(params),
-        elboState: estimator.init(),
-        elbo: Number.NaN,
-        smoothed: Number.NaN,
-        previous: Number.NaN,
-      }
-    },
+    init: (key) => ({
+      ...startAt(key, false),
+      restart:
+        starts > 1
+          ? {
+              starts,
+              index: 0,
+              winner: -1,
+              scores: tensor([] as number[]),
+              best: null,
+              bestIndex: -1,
+              bestScore: Number.NaN,
+            }
+          : null,
+    }),
     step: (s, ctx) => {
-      let est: { readonly elbo: number; readonly state: unknown } = { elbo: Number.NaN, state: s.elboState }
-      const { grad } = valueAndGrad((u: Record<string, Value>) => {
-        const r = estimator.estimate(ctx.key, model, guide, data, constrain(u), s.elboState)
-        est = r
-        return r.loss
-      })(s.params as Record<string, Value>)
-      const { updates, state } = optimizer.update(grad, s.optState, s.params)
-      const params = applyUpdates(s.params, updates) as Record<string, Value>
-      const smoothed = Number.isNaN(s.smoothed) ? est.elbo : 0.9 * s.smoothed + 0.1 * est.elbo
-      return { params, optState: state, elboState: est.state, elbo: est.elbo, smoothed, previous: s.smoothed }
+      const r = s.restart
+      const piloting = r !== null && r.index < r.starts
+      const next = advance(s, ctx.key, r === null || r.index === 0, !piloting)
+      if (!piloting) return { ...next, restart: r }
+      return next.failure !== null || next.tick >= pilot ? afterPilot(next, r, ctx.key) : { ...next, restart: r }
     },
     done: (s) => {
+      if (s.failure !== null) return 'diverged'
       if (Number.isNaN(s.elbo)) return undefined
       if (!Number.isFinite(s.elbo)) return 'diverged'
       for (const v of Object.values(s.params)) if (toFlat(v).some((x) => !Number.isFinite(x))) return 'diverged'
-      if (
-        tol > 0 &&
-        Number.isFinite(s.previous) &&
-        Math.abs(s.smoothed - s.previous) <= tol * Math.max(1, Math.abs(s.smoothed))
-      )
-        return 'converged'
-      return undefined
+      return s.stopped ? 'converged' : undefined
     },
     observe: (s) => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, loss: -s.elbo },
@@ -189,25 +417,119 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
   }
 }
 
+/** Why a run ended: its stopping rule fired, it diverged, or it used its budget. */
+export type SviReason = 'converged' | 'diverged' | 'budget'
+
+/** What a run says about how it ended, for the posterior's status and the tape (see {@link sviSignals}). */
+export interface SviSignals {
+  /**
+   * `diverged`; `converged` when the stopping rule fired; at the budget, `completed` when the convergence criterion holds and
+   * `stopped` when it does not (the objective was still rising).
+   */
+  readonly status: RunStatus
+  readonly reason: SviReason
+  /** The convergence criterion: enough estimates, and the ELBO is not still rising significantly. */
+  readonly settled: boolean
+  /** The restarts begun beyond the first start (0 for a run without restarts). */
+  readonly restarts: number
+  /** The start the run is on, or after the pilots the one that won (0 without restarts). */
+  readonly start: number
+  /** The moving average of the ELBO at the end of the run (time scale `window` steps; NaN before the first estimate). */
+  readonly smoothedElbo: number
+  /** Why the run diverged, or null. */
+  readonly failure: string | null
+}
+
+/**
+ * What a state of {@link sviAlgorithm} says about how its run ended: the status, the reason, whether the convergence
+ * criterion holds, the number of restarts and the start that won, the final smoothed ELBO and the failure of a diverged run.
+ * The criterion is a trend test on block means of the whole run: it holds when the run has had at least four windows of
+ * estimates and the mean of the last quarter is not above the mean of the quarter before by more than three standard errors
+ * and 0.2 percent of the objective's size.
+ *
+ * @param state - A state (the last one of a run, or any state along it).
+ * @param status - How the driver ended the run: `completed` when it used its budget (the default), `converged` or `diverged`.
+ * @returns The signals.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { observe, sample, sviAlgorithm, sviSignals } from 'omai-engine/probprog'
+ * import { normal } from 'omai-engine/dists'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
+ * const run = runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 20 })
+ * const signals = sviSignals(run.state, run.status)
+ * [signals.status, signals.reason] // => ['stopped', 'budget']
+ * ```
+ */
+export function sviSignals(state: SviState, status: RunStatus = 'completed'): SviSignals {
+  const settled = isSettled(state.monitor)
+  const r = state.restart
+  const diverged = state.failure !== null || status === 'diverged'
+  const reason: SviReason = diverged ? 'diverged' : status === 'converged' ? 'converged' : 'budget'
+  const word: RunStatus = diverged
+    ? 'diverged'
+    : reason === 'converged'
+      ? 'converged'
+      : settled
+        ? 'completed'
+        : 'stopped'
+  return {
+    status: word,
+    reason,
+    settled,
+    restarts: r === null ? 0 : Math.min(r.index, r.starts - 1),
+    start: r === null ? 0 : r.index >= r.starts ? r.winner : r.index,
+    smoothedElbo: state.monitor.fast,
+    failure: state.failure,
+  }
+}
+
+/**
+ * The parameters a state reports: their running average when the run averages (`average`), else the current ones, on the
+ * unconstrained scale.
+ *
+ * @param state - A state.
+ * @returns The parameters by name.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { observe, sample, sviAlgorithm, sviParams } from 'omai-engine/probprog'
+ * import { normal } from 'omai-engine/dists'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
+ * Object.keys(sviParams(runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 2 }).state)) // => ['m_auto_loc', 'm_auto_scale']
+ * ```
+ */
+export function sviParams(state: SviRun): SviParams {
+  return state.averaged ?? state.params
+}
+
 /** The result of {@link svi}. */
-export interface SviResult {
-  /** Fitted parameters on the constrained scale. */
+export interface SviResult extends Omit<SviSignals, 'status'> {
+  /** Fitted parameters on the constrained scale (at their running average when the run averages). */
   readonly params: Record<string, Tensor>
-  /** The ELBO estimate at every step. */
+  /** The ELBO estimate at every step that had one (the pilots of restarts included). */
   readonly elbos: readonly number[]
+  /** How the run ended: see {@link SviSignals}. */
   readonly status: Posterior['status']
   readonly steps: number
   readonly posterior: Posterior
 }
 
+const NO_CONTINUOUS = 'no continuous latent sites'
+
 /**
  * Fit a guide by stochastic variational inference and return the fitted parameters, the ELBO trace and the
- * variational posterior (from the automatic guide, or Monte Carlo runs of a custom guide).
+ * variational posterior (from the automatic guide, or Monte Carlo runs of a custom guide). With the automatic guide a model
+ * with no continuous latent site is refused, as the method refuses it (there is nothing to fit); a guide written by hand is
+ * the caller's own.
  *
  * @param model - The model.
  * @param data - The data.
  * @param options - SVI options, key and tracing.
- * @returns Parameters, ELBOs, status and posterior.
+ * @returns Parameters, ELBOs, the status and its signals, and the posterior.
+ * @throws OmaiError with code `value` when the model has no continuous latent site and no guide is given.
  * @concept variational-inference
  * @index function Stochastic variational inference for a model and a guide.
  * @example
@@ -222,6 +544,8 @@ export interface SviResult {
  * ```
  */
 export function svi<D = void>(model: Model<D>, data: D, options: SviOptions<D> & EngineRunOptions): SviResult {
+  if (options.guide === undefined && analyse(model, data).continuous.length === 0)
+    throw new OmaiError('value', `svi: ${NO_CONTINUOUS}`)
   const guide = options.guide ?? autoNormal(model)
   const alg = sviAlgorithm(model, data, { ...options, guide })
   const elbos: number[] = []
@@ -229,7 +553,7 @@ export function svi<D = void>(model: Model<D>, data: D, options: SviOptions<D> &
     ...alg,
     step: (s, ctx) => {
       const next = alg.step(s, ctx)
-      elbos.push(next.elbo)
+      if (next.failure === null && Number.isFinite(next.elbo)) elbos.push(next.elbo)
       return next
     },
   }
@@ -241,15 +565,18 @@ export function svi<D = void>(model: Model<D>, data: D, options: SviOptions<D> &
     ...(options.parent === undefined ? {} : { parent: options.parent }),
   })
   const init = initialParams(options.key, model, guide, data)
-  const params = constrainParams(r.state.params, init.supports)
-  const status = r.status
+  const params = constrainParams(sviParams(r.state), init.supports)
+  const { status, ...signals } = sviSignals(r.state, r.status)
   const diagnostics: Record<string, Json> = {
     steps: r.steps,
     finalElbo: elbos[elbos.length - 1] ?? null,
     guide: isAutoGuide(guide) ? guide.kind : 'custom',
+    reason: signals.reason,
+    settled: signals.settled,
+    restarts: signals.restarts,
   }
   const posterior = sviPosterior(guide, data, params, { key: options.key, status, diagnostics })
-  return { params, elbos, status, steps: r.steps, posterior }
+  return { params, elbos, status, steps: r.steps, posterior, ...signals }
 }
 
 /**
@@ -399,7 +726,7 @@ export function sviEngine(options: SviEngineOptions = {}): InferenceEngine {
     description: 'stochastic variational inference with an automatic guide',
     applies: (a: ProgramAnalysis) => {
       if (!a.hasLikelihood) return feasibility(false, 'approximate', 0, 'observed sites have no likelihood')
-      if (a.continuous.length === 0) return feasibility(false, 'approximate', 0, 'no continuous latent sites')
+      if (a.continuous.length === 0) return feasibility(false, 'approximate', 0, NO_CONTINUOUS)
       if (a.discrete.unbounded.length > 0)
         return feasibility(false, 'approximate', 0, `unbounded discrete sites (${a.discrete.unbounded.join(', ')})`)
       if (!a.differentiable) return feasibility(false, 'approximate', 0, 'the log density is not differentiable')
