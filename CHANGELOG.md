@@ -14,7 +14,9 @@ the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the progra
   the component site, so the objective is an unbiased estimate of E_q[log p(z, x) - log q(z)] with the same enumeration and
   gradients: at the optimum it is below the evidence for every K (-0.022 at K = 2, 3, 4) and a skewed two-mode target still gets
   its weights and modes. The registry declares `bound: 'lower'` for the guide, without the note. Values of every other
-  guide and estimator are unchanged; the mixture guide's numbers change by design.
+  guide and estimator are unchanged; the mixture guide's numbers change by design. The guide's own log density is now the marginal
+  one, so `guideRatios` (the diagnostics of wave 2d) reads it directly and no longer sums the component out itself, and the
+  diagnostics find the bound of the mixture guide valid where they found it violated.
 - Wave 2b, gap 2: `traceMeanFieldElbo` sums out the model's finite discrete latents. It traced the model without enumeration, so
   the assignments of a mixture were drawn from the prior and the objective was wrong (ordered mixture: mean error 8.04 reference
   sd, ELBO gap -87.3; clutter problem gap -22.6). It now runs the particle of `traceElbo` (the model under enumeration, its joint

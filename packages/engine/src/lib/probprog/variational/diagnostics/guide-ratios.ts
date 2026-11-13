@@ -1,9 +1,10 @@
 /**
  * The draws every importance check of a fitted guide starts from: S draws of the guide at fixed parameters, the model's and
  * the guide's log density at each, and the log importance ratios log p(x, z) - log q(z) between them. The ratios are what the
- * Pareto k-hat (`psisKhat`) and the importance-weighted evidence (`importanceBound`) read. Where the guide has a discrete
- * site that is summed out (the component of the mixture guide), q is the marginal over it, so the ratios are those of the
- * guide's own distribution of the latents and not of the augmented one.
+ * Pareto k-hat (`psisKhat`) and the importance-weighted evidence (`importanceBound`) read. q is the guide's own log density
+ * at the draw: a guide with an auxiliary discrete site that it enumerates (the component of the mixture guide) scores the
+ * marginal density of its latents, so the ratios are those of the distribution the guide gives the latents and not of the
+ * augmented one.
  */
 
 import { OmaiError } from '../../../base/index.ts'
@@ -11,10 +12,8 @@ import { foldIn, type Key } from '../../../random/index.ts'
 import {
   abs,
   arange,
-  cast,
   div,
   item,
-  logsumexp,
   max,
   maximum,
   mean,
@@ -25,13 +24,11 @@ import {
   sub,
   type Tensor,
   type TensorLike,
-  tensor,
   toFlat,
   type Value,
 } from '../../../tensor/index.ts'
-import { traceLogJoint } from '../../density.ts'
 import { stackSiteValues } from '../../engines/importance.ts'
-import { isFiniteDiscrete, type ProgramTrace, substitute, traceOf } from '../../handlers.ts'
+import type { ProgramTrace } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
 import { type Particle, particle } from '../estimators/elbo.ts'
 
@@ -53,7 +50,7 @@ export interface GuideRatios {
   readonly draws: number
   /** log p(x, z_s) of the model at each draw, `[S]`, with its own discrete latents summed out. */
   readonly logP: Tensor
-  /** log q(z_s) of the guide at each draw, `[S]` (the marginal over a discrete guide site that is summed out). */
+  /** log q(z_s) of the guide at each draw, `[S]` (a guide with an auxiliary enumerated site scores the marginal over it). */
   readonly logQ: Tensor
   /** The log importance ratios log p - log q, `[S]`: the log weights of importance sampling from the guide. */
   readonly logRatios: Tensor
@@ -80,71 +77,11 @@ function latentNames(trace: ProgramTrace): string[] {
   return names
 }
 
-/** One discrete guide site the guide enumerates: its name, dtype, lowest value and number of states. */
-interface Enumerated {
-  readonly name: string
-  readonly dtype: Value['dtype']
-  readonly low: number
-  readonly states: number
-}
-
-/** The guide's enumerated sites in a trace (the component of a mixture guide): scalar sites on a finite discrete support. */
-function enumeratedSites(trace: ProgramTrace): Enumerated[] {
-  const out: Enumerated[] = []
-  for (const s of trace.sites.values()) {
-    if (s.type !== 'sample' || s.isObserved || s.infer.enumerate === undefined) continue
-    const support = s.fn.support
-    if (!isFiniteDiscrete(support) || s.value.shape.length > 0)
-      throw new OmaiError(
-        'value',
-        `guideRatios: the enumerated guide site ${s.name} must be a scalar on a finite discrete support`,
-        { site: s.name },
-      )
-    const [low, high] =
-      support.kind === 'boolean' ? [0, 1] : support.kind === 'integerInterval' ? [support.low, support.high] : [0, 0]
-    out.push({ name: s.name, dtype: s.value.dtype, low, states: high - low + 1 })
-  }
-  return out
-}
-
-/** The values of the enumerated sites at joint state `index` (the last site's value varies fastest). */
-function cellValues(sites: readonly Enumerated[], index: number): Record<string, Value> {
-  const out: Record<string, Value> = {}
-  let rest = index
-  for (let i = sites.length - 1; i >= 0; i--) {
-    const e = sites[i] as Enumerated
-    out[e.name] = cast(tensor(e.low + (rest % e.states)), e.dtype)
-    rest = Math.floor(rest / e.states)
-  }
-  return out
-}
-
-/**
- * log q at a draw with the guide's enumerated sites summed out: the guide's log density at the draw's other values for each
- * joint state of the enumerated sites, and the log of the sum of their exponentials.
- */
-function marginalLogQ<D>(
-  guide: Model<D>,
-  params: Readonly<Record<string, TensorLike>>,
-  data: D,
-  drawn: ProgramTrace,
-  sites: readonly Enumerated[],
-): Value {
-  const values: Record<string, Value> = {}
-  for (const s of drawn.sites.values())
-    if (s.type === 'sample' && !s.isObserved && s.infer.enumerate === undefined) values[s.name] = s.value
-  const cells = sites.reduce((a, e) => a * e.states, 1)
-  const logQs = toFlat(arange(cells)).map((c) =>
-    traceLogJoint(traceOf(substitute(guide, { ...params, ...values, ...cellValues(sites, c) }), data)),
-  )
-  return logsumexp(stack(logQs), 0)
-}
-
 /**
  * Draw a guide S times at fixed parameters and evaluate the model and the guide at each draw: the log importance ratios
  * log p(x, z) - log q(z) and the draws themselves. The model's finite discrete latents are summed out, as in every ELBO
- * estimator, and so is a discrete site of the guide that the guide enumerates, so the ratios are those of the distribution the
- * guide gives the latents. A model whose plates are subsampled gives noisy ratios (the likelihood is a minibatch estimate).
+ * estimator, and the guide's log density is the one it declares, which for a guide with an auxiliary enumerated site is the
+ * marginal over it, so the ratios are those of the distribution the guide gives the latents. A model whose plates are subsampled gives noisy ratios (the likelihood is a minibatch estimate).
  *
  * @param guide - An automatic guide or a guide written by hand.
  * @param model - The model (the program, closed over its data or given `data`).
@@ -173,13 +110,8 @@ export function guideRatios<D = void>(guide: Model<D>, model: Model<D>, options:
     particle(foldIn(options.key, i), model, guide, data, options.params),
   )
   const first = draws[0] as Particle
-  const enumerated = enumeratedSites(first.guideTrace)
   const logP = stack(draws.map((p) => p.logP))
-  const logQ = stack(
-    draws.map((p) =>
-      enumerated.length > 0 ? marginalLogQ(guide, options.params, data, p.guideTrace, enumerated) : p.logQ,
-    ),
-  )
+  const logQ = stack(draws.map((p) => p.logQ))
   const values = stackSiteValues(
     draws.map((p) => p.guideTrace),
     latentNames(first.guideTrace),
