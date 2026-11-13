@@ -25,6 +25,7 @@ import {
   tensor,
 } from '../../../trace/index.ts'
 import {
+  flag,
   guard,
   type MethodModel,
   type ModelAnalysis,
@@ -46,7 +47,7 @@ import { estimators } from '../registry/estimators.ts'
 import { type GuideSelection, guides, selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { guideKnobNames, guideKnobs, initKnob, optimiserKnobs } from '../registry/knobs.ts'
-import { primeKey, variationalPosterior } from './variational-posterior.ts'
+import { boundOf, diagnoseKnobs, primeKey, variationalPosterior } from './variational-posterior.ts'
 
 /** The paths the variational methods log (`svi/diag/*` carries what the estimator reports about itself). */
 export type VariationalPath =
@@ -114,7 +115,7 @@ const choiceOf = (option: string | EstimatorChoice): EstimatorChoice =>
 
 /**
  * The `Space` of a method: the guide choice and the knobs of the guide families (when the spec offers guides), the `init`
- * knob (when it has one), the method's own knobs, and the optimiser knobs, in that order.
+ * knob (when it has one), the method's own knobs, the diagnosis knobs and the optimiser knobs, in that order.
  *
  * @param spec - The method's spec.
  * @returns The knobs.
@@ -150,6 +151,7 @@ export function variationalKnobs(spec: VariationalSpec): DictSpace {
     ...(names === undefined ? {} : guideKnobs(names)),
     ...(spec.init === true ? initKnob : {}),
     ...spec.knobs,
+    ...diagnoseKnobs,
     ...optimiserKnobs,
   })
 }
@@ -236,7 +238,21 @@ export function variationalMethod(
       supports = initialParams(primeKey, program, g as Model, undefined).supports
       supportsOf.set(cacheKey, supports)
     }
-    return variationalPosterior(g, constrainParams(state.params, supports) as Record<string, Tensor>, state.elbo)
+    return variationalPosterior(g, constrainParams(state.params, supports) as Record<string, Tensor>, state.elbo, {
+      program,
+      bound: boundOfConfig(g, config),
+      signals: state,
+      tol: num(config, 'tol'),
+      ...(flag(config, 'diagnose') ? { diagnose: num(config, 'diagnoseDraws') } : {}),
+    })
+  }
+  /** What the number of this configuration is (a bound or not): the guide's and the estimator's declarations. */
+  const boundOfConfig = (g: AutoGuide<void> | Model, config: Config) => {
+    try {
+      return boundOf((g as Partial<AutoGuide<void>>).kind ?? 'custom', estimatorOf(spec, config).name, config)
+    } catch {
+      return 'none' as const
+    }
   }
   // A guide written by hand is the user's own: the method needs only a likelihood.
   const check = (a: ModelAnalysis) => (custom ? yes('a guide written by hand') : latentsVerdict(a))

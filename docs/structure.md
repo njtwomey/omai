@@ -3594,7 +3594,10 @@ the model layer, the inference methods, validation and the benchmark models.
   - `methods/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by
     `omai-engine/probprog/inference`): the methods on the common convention. `variational-method.ts`: `variationalMethod`
     and `VariationalSpec` (the one factory: which guides, which estimator, the knobs), `variationalKnobs`.
-    `variational-posterior.ts`: `variationalPosterior` and `failedPosterior`, the one posterior builder. `svi-method.ts`
+    `variational-posterior.ts`: `variationalPosterior` and `failedPosterior`, the one posterior builder (the posterior says
+    what happened: `fitStatus` maps the run to `converged`, `diverged` or `completed` with a reason, `diagnostics.finalElbo` is
+    the averaged bound, `logEvidence` carries it when the objective is a bound (`boundOf`, from the registry), and the
+    importance checks of the guide are computed on request: the `diagnose` knob or `diagnoseFit(posterior)`). `svi-method.ts`
     (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
     `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
     `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
@@ -3602,8 +3605,18 @@ the model layer, the inference methods, validation and the benchmark models.
     `laplace-method.ts` (`laplaceMethod`) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
     says which entries of the tables every kind reads). Each method has its own `Space` and tape and takes a hand-written
     guide as well as the automatic ones.
-  - `diagnostics/`, `params/`, `suite/`: empty, for the later waves of the programme (checks of a fit, the typed parameters
-    of a guide, the targets and settings that test it).
+  - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`
+    (S draws of the guide with log p and log q at each; q is the marginal over an enumerated guide site, the mixture's
+    component). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
+    importance-corrected means and sds), `psisOfRatios`, `khatLevel`, `khatThresholds`. `importance-bound.ts`:
+    `importanceBound` (the importance-weighted log evidence, the ELBO and the gap between them), `boundOfRatios`.
+    `fit-diagnostics.ts`: `diagnoseGuide` (all of it from one set of draws, with a verdict in plain language and a `flagged`
+    flag) and `diagnosticsJson`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
+    draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
+    symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in
+    `estimators/`.
+  - `params/`, `suite/`: empty, for the later waves of the programme (the typed parameters of a guide, the targets and
+    settings that test it).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,

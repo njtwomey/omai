@@ -238,6 +238,15 @@ The reference answers the expectation-propagation atoms are checked against, one
 - function `mixtureGibbs`: Gibbs sampler for a Gaussian mixture, the gate atoms' reference. `src/lib/probprog/validation/references/sampler.ts:80` `omai-engine/probprog/validation`
 - function `outlierMixturePosterior`: Exact outlier-mixture posterior with unknown centre, precision and share. `src/lib/probprog/validation/references/clutter.ts:181` `omai-engine/probprog/validation`
 
+## probprog/variational/diagnostics
+
+Checks of a fitted variational guide, which say how far it is from the posterior and not only how well the optimiser did: the Pareto k-hat of the guide as an importance proposal (`psisKhat`, Yao et al. 2018) with the importance ESS and the importance-corrected moments, the importance-weighted evidence next to the ELBO and the gap between them (`importanceBound`), all of them from one set of draws (`diagnoseGuide`, with a verdict in plain language), and variational simulation-based calibration over simulated data sets (`variationalSbc`: uniformity and symmetry of each marginal's ranks). They take a guide, its parameters and the model, so they apply to any guide of `guides`; the posteriors of the variational methods run them on request (`diagnoseFit`). The ELBO trace diagnostics are in `estimators` (`gradientMoments`).
+
+- function `diagnoseGuide`: Importance checks of a fitted guide in one call, with a verdict. `src/lib/probprog/variational/diagnostics/fit-diagnostics.ts:85` `omai-engine/probprog`
+- function `importanceBound`: Importance-weighted evidence of a fitted guide, its ELBO, the gap between them and the ESS. `src/lib/probprog/variational/diagnostics/importance-bound.ts:137` `omai-engine/probprog`
+- function `psisKhat`: Pareto k-hat of a fitted guide, with the importance ESS and importance-corrected moments. `src/lib/probprog/variational/diagnostics/psis.ts:287` `omai-engine/probprog`
+- function `variationalSbc`: Variational SBC: calibration and symmetry of a guide's marginals over simulated data sets. `src/lib/probprog/variational/diagnostics/vsbc.ts:152` `omai-engine/probprog`
+
 ## probprog/variational/engines
 
 The loops that fit a variational answer, each an `Algorithm` run by `runAlgorithm` with a one-call function and the planner's engine on top: stochastic variational inference (`sviAlgorithm`, `svi`, `sviEngine`, `sviPosterior`), natural-gradient SVI (conjugate CAVI by natural parameters, and natural steps for a Gaussian guide), Pathfinder (L-BFGS path, normals along it, importance weights with Pareto smoothing) and the Laplace approximation of the unconstrained posterior. They were in `probprog/engines`, and are exported from `omai-engine/probprog` as they always were. The inference methods that wrap them are in `methods`.
@@ -271,13 +280,14 @@ The guides of variational inference: the approximate posterior q as a program ov
 
 The variational inference methods, on the common convention of the inference methods (knobs as a `Space`, a typed tape, a state that serialises, anytime posteriors): `sviMethod`, `naturalGradientSviMethod`, `pathfinderMethod`, `laplaceMethod` and the methods of the other estimators and guides, each the thin face of an engine of `engines`. The methods of the family with a guide are one factory, `variationalMethod`, given a `VariationalSpec` (`sviSpec`, `stlSpec`, ...) that reads its guides, estimators and starts from the registry tables, and they share one posterior builder (`variationalPosterior`). `svi-kinds.ts` is the table merged into `methodKinds`, and `variationalKinds` says which entries of the tables each kind reads. `omai-engine/probprog/inference` re-exports the methods, as it always has. The folder is a namespace of `omai-engine/probprog/variational` and not flat into it: the engines and the methods both have a `PathfinderPath`, and the engines must stay flat in `omai-engine/probprog`.
 
-- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:194` `omai-engine/probprog/methods`
+- function `diagnoseFit`: Importance checks of a variational method's posterior: k-hat, ESS, evidence, gap and a verdict. `src/lib/probprog/variational/methods/variational-posterior.ts:282` `omai-engine/probprog/methods`
+- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:196` `omai-engine/probprog/methods`
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:170` `omai-engine/probprog/methods`
-- estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:244` `omai-engine/probprog/methods`
+- estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:252` `omai-engine/probprog/methods`
 - estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/variational/methods/laplace-method.ts:120` `omai-engine/probprog/methods`
 - estimator `mixtureSviMethod`: Variational inference with a mixture guide whose component is enumerated, for multimodal posteriors. `src/lib/probprog/variational/methods/svi-guide-methods.ts:135` `omai-engine/probprog/methods`
-- estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/variational/methods/svi-natural-method.ts:110` `omai-engine/probprog/methods`
+- estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/variational/methods/svi-natural-method.ts:111` `omai-engine/probprog/methods`
 - estimator `pathfinderMethod`: Pathfinder: L-BFGS path of normal approximations, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/methods/pathfinder-method.ts:62` `omai-engine/probprog/methods`
 - estimator `renyiSviMethod`: Variational inference on the Renyi alpha-divergence bound. `src/lib/probprog/variational/methods/svi-extra-methods.ts:209` `omai-engine/probprog/methods`
 - estimator `stickingTheLandingMethod`: Variational inference with sticking-the-landing and doubly reparameterised gradients. `src/lib/probprog/variational/methods/svi-extra-methods.ts:186` `omai-engine/probprog/methods`
