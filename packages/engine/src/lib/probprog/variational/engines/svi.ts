@@ -761,7 +761,13 @@ const NO_CONTINUOUS = 'no continuous latent sites'
  * ```
  */
 export function svi<D = void>(model: Model<D>, data: D, options: SviOptions<D> & EngineRunOptions): SviResult {
-  if ((options.guide === undefined || isAutoGuide(options.guide)) && analyse(model, data).continuous.length === 0)
+  // The discrete guide covers the discrete latents, so a model with only those has something to fit.
+  const covers = options.guide !== undefined && isAutoGuide(options.guide) && options.guide.kind === 'autoDiscrete'
+  if (
+    !covers &&
+    (options.guide === undefined || isAutoGuide(options.guide)) &&
+    analyse(model, data).continuous.length === 0
+  )
     throw new OmaiError('value', `svi: ${NO_CONTINUOUS}`)
   const guide = options.guide ?? autoNormal(model)
   const alg = sviAlgorithm(model, data, { ...options, guide })

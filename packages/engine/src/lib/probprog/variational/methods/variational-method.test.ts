@@ -9,6 +9,7 @@ import { key } from '../../../random/index.ts'
 import { completeOption } from '../../../space/index.ts'
 import { item, primalOf, toFlat, type Value } from '../../../tensor/index.ts'
 import { Log, metricSeries, session } from '../../../trace/index.ts'
+import { analyse } from '../../analysis.ts'
 import { type Model, observe, param, sample } from '../../primitives.ts'
 import { svi } from '../engines/svi.ts'
 import type { GaussianNaturalState } from '../engines/svi-natural.ts'
@@ -73,6 +74,11 @@ describe('the plain method has what the family has', () => {
       if (kind === 'svi-amortised') continue
       const method = variationalMethod(model, spec)
       expect(method.name, kind).toBe(kind)
+      // The methods that relax a discrete latent have nothing to relax in a model with none, and say so.
+      if (method.check?.(analyse(model, undefined))?.applies === false) {
+        expect(() => session(method, { steps: 5, mode: 'eager' }), kind).toThrow(/no discrete latent/)
+        continue
+      }
       const s = session(method, { steps: 5, mode: 'eager' })
       expect(s.status, kind).toBe('completed')
     }

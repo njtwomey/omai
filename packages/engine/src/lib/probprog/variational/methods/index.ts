@@ -13,6 +13,7 @@
 export * from './laplace-method.ts'
 export * from './pathfinder-method.ts'
 export * from './svi-deterministic-method.ts'
+export * from './svi-discrete-methods.ts'
 export * from './svi-divergence-methods.ts'
 export * from './svi-extra-methods.ts'
 export * from './svi-guide-methods.ts'

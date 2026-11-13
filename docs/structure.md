@@ -3555,8 +3555,12 @@ the model layer, the inference methods, validation and the benchmark models.
     default). `estimators.ts`: the table `estimators` (`trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`,
     `traceEnum`, `stl`, `dreg`, then the entries of `estimators-divergence.ts`: `forwardKl`, `cubo`, `fDivergence`,
     `tailAdaptive`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
+    `traceEnum`, `stl`, `dreg`, then `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
-    `autoLaplace`, `amortised`), `selectGuides` (the guides a method offers, by group), `guideMakers`. `inits.ts`: the table
+    `autoLaplace`, `amortised`, `autoDiscrete`), `selectGuides` (the guides a method offers, by group), `guideMakers`.
+    `discrete-entries.ts`: the entries for discrete latents (`autoDiscrete`, `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`),
+    joined to the tables by `estimators.ts` and `guides.ts`; `checks-discrete.ts`: their verdicts (`anyLatentVerdict`,
+    `discreteGuideVerdict`, `relaxableVerdict`, and `relaxedProgramVerdict`, which runs the program with relaxed values). `inits.ts`: the table
     `inits` (`random`, `laplace`). `knobs.ts`: `guideKnobs`, `initKnob`, `optimiserKnobs`, read from the tables and from
     `optim`. `checks.ts`: the verdicts the entries and the methods share. Every entry declares its name, summary, `check`
     (a `Verdict` on a model), knobs as a `Space`, `bound` (`lower`, `upper`, `surrogate`, `none`), `discrete` (`none`,
@@ -3576,6 +3580,14 @@ the model layer, the inference methods, validation and the benchmark models.
     (`forwardKlElbo`, the wake-phi step of reweighted wake-sleep: the forward KL by self-normalised importance weighting of
     held draws, with an optional wake-theta step; not a bound) and `elbo-diagnostics.ts` (`gradientMoments`, the mean and
     per-coordinate variance of an estimator's gradient over repeated draws).
+    importance-weighted gradient: they change how the gradient is formed and not what the bound is) and `elbo-diagnostics.ts`
+    (`gradientMoments`, the mean and per-coordinate variance of an estimator's gradient over repeated draws). For discrete
+    guide sites: `elbo-vimco.ts` (`vimcoElbo`, VIMCO: the importance-weighted bound of K draws, the score function with a
+    leave-one-out baseline per draw; `vimcoBaselines`), `elbo-relaxed.ts` (`relaxedElbo`, the Concrete relaxation with an
+    annealed temperature, `straightThroughElbo`, and `discreteElbo`, which sums over the cells when they fit and scores
+    otherwise), `relaxation.ts` (`relaxSites`, `relaxedDistribution`: the handler that relaxes the named sites of a program),
+    `relaxation-check.ts` (`relaxationReport`: which operations read a discrete value as an index or through a step) and
+    `_discrete-reference.ts` (the exact enumeration the tests compare with; not exported).
   - `guides/`: `guides.ts` (automatic guides `autoDelta`, `autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoLaplace` and the normalising-flow guide `autoIafNormal`, `guideSites`; a vector
     support over a plated scalar site (ordered means) is the site's event, so the guides draw it outside the plate),
@@ -3586,7 +3598,9 @@ the model layer, the inference methods, validation and the benchmark models.
     encoder of a variational autoencoder for the local latents of a plate, mean-field normals for the global sites, and
     `amortisationGap`), `guides-flow.ts` (`autoFlowNormal`: planar, radial and RealNVP coupling flows) and
     `guides-mixture.ts` (`autoMixtureNormal`, a mixture-of-Gaussians guide whose component is a discrete guide site,
-    enumerated by `traceEnumElbo`).
+    enumerated by `traceEnumElbo`) and `guides-discrete.ts` (`autoDiscrete`: a normal per continuous site and a categorical,
+    Bernoulli or Poisson with learned logits or rate per discrete site, in the plates of the model's sites;
+    `discreteGuideSites`).
   - `engines/`: the loops, each an `Algorithm` with a one-call function. `svi.ts`: stochastic variational inference
     (`sviAlgorithm`, `svi`): automatic or custom guides, any ELBO estimator, optimisers on unconstrained parameters
     (`optimiser`, and `optimizer` as the older spelling), subsampling over plates. `svi-natural.ts`: natural-gradient SVI
@@ -3619,6 +3633,9 @@ the model layer, the inference methods, validation and the benchmark models.
     `laplace-method.ts` (`laplaceMethod`), `svi-deterministic-method.ts` (`deterministicSviMethod`, deterministic ADVI as a
     steppable method: L-BFGS iterations on the fixed-draw objective, then the fit record and, on request, the linear-response
     covariance; it reads the Gaussian guides of the registry and no estimator) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
+    `laplace-method.ts` (`laplaceMethod`) and `svi-discrete-methods.ts` (`discreteSviMethod`, `vimcoSviMethod`, `relaxedSviMethod`,
+    `straightThroughSviMethod` and their specs: the automatic discrete guide with the estimators for it; the relaxed ones refuse
+    a model that reads a discrete value as an index) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
     says which entries of the tables every kind reads). Each method has its own `Space` and tape and takes a hand-written
     guide as well as the automatic ones.
   - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`

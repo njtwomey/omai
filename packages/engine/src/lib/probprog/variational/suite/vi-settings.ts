@@ -50,6 +50,7 @@ export const viFamilyOfGuide: Readonly<Record<string, ViFamily>> = {
   autoMixtureNormal: 'mixture',
   autoLaplace: 'laplace',
   amortised: 'amortised',
+  autoDiscrete: 'mean-field',
 }
 
 /** How a setting is run: a guide, an estimator and an optimiser through the SVI loop, or a method kind through a session. */
