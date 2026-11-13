@@ -72,10 +72,10 @@ omai-engine/pgm	616	b69a79c516e4
 omai-engine/pgm/causal	59	1dc2cc4bcf4f
 omai-engine/pgm/learning	123	a9e76fe66003
 omai-engine/problems	55	af621d373b9a
-omai-engine/probprog	462	95c9979284dd
+omai-engine/probprog	491	c0ac15333b06
 omai-engine/probprog/ep	68	3e9bedc20e6a
 omai-engine/probprog/inference	179	f4162c2f7188
-omai-engine/probprog/methods	54	f928e42f2e94
+omai-engine/probprog/methods	67	a0cfecf83879
 omai-engine/probprog/model	166	3fa8e69f6299
 omai-engine/probprog/model/dists	43	104c99efc22b
 omai-engine/probprog/models	171	d8da49db38db
@@ -128,4 +128,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	20513	37984dc9e80e
+total	20555	96584f401433

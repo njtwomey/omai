@@ -3553,7 +3553,8 @@ the model layer, the inference methods, validation and the benchmark models.
   - `registry/`: the three tables the methods are built from and their constructors. `define.ts`: `defineEstimator`,
     `defineGuide`, `defineInit`, `defineTable`, `refine` and `exposeKnobs` (an entry's knob offered by a method with its own
     default). `estimators.ts`: the table `estimators` (`trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`,
-    `traceEnum`, `stl`, `dreg`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
+    `traceEnum`, `stl`, `dreg`, then the entries of `estimators-divergence.ts`: `forwardKl`, `cubo`, `fDivergence`,
+    `tailAdaptive`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
     `autoLaplace`, `amortised`), `selectGuides` (the guides a method offers, by group), `guideMakers`. `inits.ts`: the table
     `inits` (`random`, `laplace`). `knobs.ts`: `guideKnobs`, `initKnob`, `optimiserKnobs`, read from the tables and from
@@ -3568,8 +3569,13 @@ the model layer, the inference methods, validation and the benchmark models.
     learned by recursive least squares), `elbo-enum.ts` (`traceEnumElbo`, Pyro's `TraceEnum_ELBO`: discrete model sites the
     guide does not draw are summed out by plated contraction inside every particle, finite discrete guide sites are
     enumerated and weighted), `elbo-extra.ts` (`stlElbo`, sticking the landing, and `dregElbo`, the doubly reparameterised
-    importance-weighted gradient: they change how the gradient is formed and not what the bound is) and `elbo-diagnostics.ts`
-    (`gradientMoments`, the mean and per-coordinate variance of an estimator's gradient over repeated draws).
+    importance-weighted gradient: they change how the gradient is formed and not what the bound is), `elbo-divergence.ts`
+    (objectives other than the ELBO from the K log importance weights of reparameterised draws: `cuboElbo`, the chi upper
+    bound of Dieng et al. 2017 in the log-sum-exp form; `fDivergenceElbo` with the table of generators `fDivergences`,
+    Wan et al. 2020; `tailAdaptiveElbo`, Wang, Liu and Liu 2018, with rank or Pareto-smoothed weights), `elbo-forward-kl.ts`
+    (`forwardKlElbo`, the wake-phi step of reweighted wake-sleep: the forward KL by self-normalised importance weighting of
+    held draws, with an optional wake-theta step; not a bound) and `elbo-diagnostics.ts` (`gradientMoments`, the mean and
+    per-coordinate variance of an estimator's gradient over repeated draws).
   - `guides/`: `guides.ts` (automatic guides `autoDelta`, `autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoLaplace` and the normalising-flow guide `autoIafNormal`, `guideSites`; a vector
     support over a plated scalar site (ordered means) is the site's event, so the guides draw it outside the plate),
@@ -3591,6 +3597,13 @@ the model layer, the inference methods, validation and the benchmark models.
     `pathfinderAlgorithm` and `pathfinderPosterior`. `laplace.ts`: the Laplace approximation at the MAP estimate
     (`laplaceFit`), with the Laplace evidence; `laplaceAt` is its curvature stage, and a mode that is not a point of the
     posterior is reported with the coordinates that ran off.
+    `dadvi.ts`: deterministic ADVI (Giordano, Ingram and Broderick 2024): the sample-average ELBO of a mean-field or full-rank
+    Gaussian on the unconstrained scale with its base draws fixed (`dadviProblem`, `baseDraws` with optional moment matching),
+    maximised by L-BFGS (`dadvi`), with the fit record (`dadviFit`: the objective, its standard error, the ELBO on fresh draws and
+    the finite-S bias) and the Gaussian posterior of a fit (`dadviPosterior`). `linear-response.ts`: the linear-response
+    covariance of a Gaussian fit (`linearResponseCovariance`, `linearResponseOf`: the mean block of the inverse of minus the
+    Hessian of the objective, Giordano, Broderick and Jordan 2018) and `gaussianFitOf`, which turns the parameters of an `svi` fit
+    of `autoNormal` or `autoMultivariateNormal` into a fit record to correct.
   - `methods/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by
     `omai-engine/probprog/inference`): the methods on the common convention. `variational-method.ts`: `variationalMethod`
     and `VariationalSpec` (the one factory: which guides, which estimator, the knobs), `variationalKnobs`.
@@ -3599,10 +3612,13 @@ the model layer, the inference methods, validation and the benchmark models.
     the averaged bound, `logEvidence` carries it when the objective is a bound (`boundOf`, from the registry), and the
     importance checks of the guide are computed on request: the `diagnose` knob or `diagnoseFit(posterior)`). `svi-method.ts`
     (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
-    `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
+    `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-divergence-methods.ts` (`forwardKlSviMethod`,
+    `cuboSviMethod`, `fDivergenceSviMethod`, `tailAdaptiveSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
     `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
     `guide` and the older `family`, and `conjugateNaturalSviMethod`), `pathfinder-method.ts` (`pathfinderMethod`),
-    `laplace-method.ts` (`laplaceMethod`) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
+    `laplace-method.ts` (`laplaceMethod`), `svi-deterministic-method.ts` (`deterministicSviMethod`, deterministic ADVI as a
+    steppable method: L-BFGS iterations on the fixed-draw objective, then the fit record and, on request, the linear-response
+    covariance; it reads the Gaussian guides of the registry and no estimator) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
     says which entries of the tables every kind reads). Each method has its own `Space` and tape and takes a hand-written
     guide as well as the automatic ones.
   - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`
@@ -3610,6 +3626,7 @@ the model layer, the inference methods, validation and the benchmark models.
     component). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
     importance-corrected means and sds), `psisOfRatios`, `khatLevel`, `khatThresholds`. `importance-bound.ts`:
     `importanceBound` (the importance-weighted log evidence, the ELBO and the gap between them), `boundOfRatios`.
+    `chi-bound.ts`: `chiUpperBound` (the CUBO of a fitted guide from its draws, the upper end of the sandwich of the log evidence).
     `fit-diagnostics.ts`: `diagnoseGuide` (all of it from one set of draws, with a verdict in plain language and a `flagged`
     flag) and `diagnosticsJson`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for

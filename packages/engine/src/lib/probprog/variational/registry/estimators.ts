@@ -16,6 +16,7 @@ import { dregElbo, stlElbo } from '../estimators/elbo-extra.ts'
 import { traceGraphElbo } from '../estimators/elbo-graph.ts'
 import { latentsVerdict } from './checks.ts'
 import { defineEstimator, defineTable, type EstimatorEntry, type Table } from './define.ts'
+import { divergenceEntries } from './estimators-divergence.ts'
 
 const numberOf = (c: Config, name: string, fallback: number): number => {
   const v = c[name]
@@ -178,8 +179,8 @@ const entries: readonly EstimatorEntry[] = [
 ]
 
 /**
- * The ELBO estimators by name: `trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`, `traceEnum`, `stl`
- * and `dreg`, each with its `bound`, `discrete` handling, `reparameterised` requirement, knobs and `check`. The variational
+ * The estimators by name: the ELBO's `trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`, `traceEnum`, `stl`
+ * and `dreg`, then the forward-KL family `forwardKl`, `cubo`, `fDivergence` and `tailAdaptive`, each with its `bound`, `discrete` handling, `reparameterised` requirement, knobs and `check`. The variational
  * methods read their estimator from here, so adding an estimator is one `defineEstimator` entry.
  *
  * @concept variational-inference
@@ -187,7 +188,7 @@ const entries: readonly EstimatorEntry[] = [
  * @example
  * ```ts
  * import { estimators } from 'omai-engine/probprog/variational'
- * [estimators.names.length, estimators.get('dreg').bound, estimators.get('traceEnum').discrete] // => [8, 'surrogate', 'enumerate']
+ * [estimators.names.length, estimators.get('dreg').bound, estimators.get('traceEnum').discrete] // => [12, 'surrogate', 'enumerate']
  * ```
  */
-export const estimators: Table<EstimatorEntry> = defineTable('estimator', entries)
+export const estimators: Table<EstimatorEntry> = defineTable('estimator', [...entries, ...divergenceEntries])
