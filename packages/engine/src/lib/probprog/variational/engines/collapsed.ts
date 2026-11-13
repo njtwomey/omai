@@ -647,7 +647,7 @@ function collapsedUpdate(collapse: 'weights' | 'all'): (p: Problem, gamma: Value
  * @param options - `collapse` (default `all`), the start, the damping, the tolerance, whether to evaluate the bound.
  * @returns The algorithm; the state is the label probabilities.
  * @concept variational-inference
- * @index algorithm Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model: weights and emission parameters integrated out.
+ * @index algorithm Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model.
  * @example
  * ```ts
  * import { collapsedMixtureAlgorithm } from 'omai-engine/probprog'

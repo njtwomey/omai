@@ -270,7 +270,7 @@ function carry(g: CompiledGraph, messages: number[][], variable: number, belief:
  * @returns The algorithm.
  * @throws ParameterError for a bad partition (see {@link partitionGraph}), a batch that is not a count of rows, a rate outside its range, or a global variable that no global factor gives a belief to (a prior).
  * @concept variational-message-passing
- * @index algorithm Stochastic natural-gradient VI over a factor graph: exact local messages on a minibatch, global steps by Robbins-Monro rate.
+ * @index algorithm Stochastic natural-gradient VI over a factor graph: minibatch rows, global rate steps.
  * @example
  * ```ts
  * import { compileGraph, defaultOperators, marginalsOf, stochasticVmpAlgorithm } from 'omai-engine/message-passing'
