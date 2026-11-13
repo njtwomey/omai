@@ -112,6 +112,27 @@ sampled ELBO (`lineSearch`, 8 halvings) and no longer diverges silently on model
 400 steps); its check is unchanged. The index draw of a subsampled plate is `random.subsample`, in time proportional to the batch (0.97 ms per step at n = 20,000
 with batches of 200 became 0.14 ms; seeded runs of subsampled plates draw other batches), and `subsample` is a knob of the variational methods. `svi()` refuses a model
 with no continuous latent site with the method's sentence.
+- Wave 3a, gaps 21 and 22: typed parameters of a guide and the tensor sweep of the variational files; no number moves. The wave-1 baseline
+  script (205 method runs, 68 plain `svi()` runs, the amortised guide and VMP; 143,708 values) and an extra baseline for what it does not reach
+  (the loop's knobs, restarts, averaging, a serialised and resumed state, the natural-gradient algorithm, a simplex point mass, a subsampled
+  plate, the structured guide's 25 structures, the learned baseline with a parent; 8,790 values) give the same numbers, tape paths and
+  refusal sentences before and after, compared with `Object.is`; the plain `svi` runs take within -1.6 to +2.8 percent of the time (minimum of
+  three runs of 31, six cases). New: `omai-engine/probprog/variational/params` (`GuideSpec`, `GuideParams`, `guideSpec`, `fromRecord`,
+  `toRecord`, `constrain`, `unconstrain`, `OptimiserState`, `typedOptimiser`, `checkDraw`, `Constrained` and `Unconstrained`). A guide's parameters
+  are declared once as a spec (a family per site: `meanField`, `delta`, `fullRank`, `lowRank`, `laplace`, `structured`, `flow`, `mixture`,
+  `encoder`, or `free`; its support, its shape, the key of each tensor) and held as one typed record per site; a tensor that is not floating
+  point, or whose shape disagrees with its family or with the site the guide declares, is an `OmaiError` with code `shape` that names the site
+  when the run starts (`initParams` of the wrong shape included), where it used to surface in an operation or not at all. `SviState.params`,
+  `.good` and `.averaged` are `GuideParams<'unconstrained'>` and `GaussianNaturalState.params` is `GuideParams<'constrained'>`; `SviState.optState`
+  is `OptimiserState`; `SviResult.params`, `sviParams`, the tape (`svi/params/*`) and the serialised state keep the string-keyed form, so a stored
+  state restores; `sviGuideParams` and `guideSpecOf` are new. The guides declare `paramsKind` and the registry entries `params`. `particle`
+  checks each draw of the guide against the event shape and the plates of the model site that takes it, and when the model fails on a draw it
+  names the draw that does not fit. The methods read the constrained parameters of a state from the spec, not from a second run of the guide.
+  The sweep: the hand-built numeric arrays of the variational files became tensor operations where they were data (the diagonal natural step,
+  the digits of an enumerated cell, the learned baseline's recursive least squares, the masks and initial parameters of the structured guide,
+  the marginals of the Laplace fit, the draws of a hand-written guide, the Pathfinder weights, the argmax of the mixture guide) and the rest is
+  classified in the report of the wave. API: `naturalStepDiagonal`, `laplaceFit`, `laplaceAt`, `renyiBound` and the Gaussian of
+  `structuredInitialParams` take tensor-likes; `GaussianStep` and the `mean` and `variance` of `gradientMoments` are tensors, not typed arrays.
 
 ## 0.1.13
 

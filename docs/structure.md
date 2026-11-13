@@ -3560,7 +3560,7 @@ the model layer, the inference methods, validation and the benchmark models.
     `optim`. `checks.ts`: the verdicts the entries and the methods share. Every entry declares its name, summary, `check`
     (a `Verdict` on a model), knobs as a `Space`, `bound` (`lower`, `upper`, `surrogate`, `none`), `discrete` (`none`,
     `enumerate`, `score`, `relaxed`) and `reparameterised`, and an optional `note`; a guide adds its `groups`, what it
-    `needs`, the starts that apply and its natural-gradient family.
+    `needs`, the starts that apply, its natural-gradient family and the family of parameters it produces (`params`).
   - `estimators/`: `elbo.ts` (`traceElbo`: reparameterised with score-function terms and baselines; `traceMeanFieldElbo`:
     analytic KL; `renyiElbo`; `importanceWeightedElbo`; `particle`, `elboAt` (fixed draws), `renyiBound`), `elbo-graph.ts`
     (`traceGraphElbo`, the Rao-Blackwellised score-function ELBO, Pyro's `TraceGraph_ELBO`: a non-reparameterised guide
