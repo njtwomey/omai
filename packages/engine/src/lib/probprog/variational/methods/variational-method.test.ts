@@ -153,7 +153,8 @@ describe('the posterior builder', () => {
     const method = sviMethod(model)
     const s = session(method, { steps: 5, mode: 'eager' })
     const p = method.posterior?.(s.state, s.config)
-    expect(p?.status).toBe('completed')
+    // Five steps are too few to call the fit settled: the budget ran out first (gap 6, wave 2c).
+    expect(p?.status).toBe('stopped')
     expect(p?.diagnostics).toMatchObject({ guide: 'autoNormal' })
   })
 })

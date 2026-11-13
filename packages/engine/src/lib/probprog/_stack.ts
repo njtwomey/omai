@@ -3,8 +3,8 @@
 // program is running. Like the transform depth in `autodiff/_level.ts`, this is internal bookkeeping: it never
 // changes a result and nothing outside a running program can observe it.
 import { OmaiError } from '../base/index.ts'
-import { permutation } from '../random/index.ts'
-import { arange, cast, slice, type Tensor } from '../tensor/index.ts'
+import { subsample } from '../random/index.ts'
+import { arange, cast } from '../tensor/index.ts'
 import type { Message, Messenger } from './primitives.ts'
 
 const STACK: Messenger[] = []
@@ -62,7 +62,9 @@ function defaultProcess(msg: Message): void {
       }
       if (msg.key === undefined)
         throw new OmaiError('value', `plate ${msg.name}: subsampling needs a key; run under seed(model, key)`)
-      msg.value = slice(permutation(msg.key, size), [0], [sub]) as Tensor<'int32'>
+      // A uniform random subset of `sub` of the `size` indices in time and memory proportional to `sub` (Floyd's algorithm, in
+      // increasing order), not the head of a permutation of all `size`: the draw costs the same however large the plate is.
+      msg.value = subsample(msg.key, size, sub)
       return
     }
     default:

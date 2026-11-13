@@ -54,7 +54,7 @@ describe('the tables', () => {
       'autoLaplace',
       'amortised',
     ])
-    expect(inits.names).toEqual(['random', 'laplace'])
+    expect(inits.names).toEqual(['random', 'laplace', 'median', 'mean', 'prior'])
   })
 
   it('name an unknown entry with the names that exist', () => {
@@ -207,7 +207,10 @@ describe('the guide knobs and the selections', () => {
     expect(guideKnobNames).toEqual(['guide', 'rank', 'numFlows', 'flow', 'dependencies', 'within', 'components'])
     expect(Object.keys(guideKnobs(['autoNormal']))).toEqual([...guideKnobNames])
     expect(guideKnobs(['autoMixtureNormal'])['guide']).toMatchObject({ default: 'autoMixtureNormal' })
-    expect(initKnob['init']).toMatchObject({ options: ['random', 'laplace'], default: 'random' })
+    expect(initKnob['init']).toMatchObject({
+      options: ['random', 'laplace', 'median', 'mean', 'prior'],
+      default: 'random',
+    })
   })
 
   it('reproduce the five lists that were kept by hand', () => {

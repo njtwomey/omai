@@ -38,16 +38,31 @@ import {
 } from '../../inference/_support.ts'
 import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
 import type { Model } from '../../primitives.ts'
-import { constrainParams, initialParams, type SviState, sviAlgorithm } from '../engines/svi.ts'
+import { subsampled } from '../engines/_subsample.ts'
+import {
+  constrainParams,
+  initialParams,
+  type SviState,
+  sviAlgorithm,
+  sviFitSignals,
+  sviParams,
+} from '../engines/svi.ts'
 import type { ElboEstimator } from '../estimators/elbo.ts'
 import { gradientMoments } from '../estimators/elbo-diagnostics.ts'
 import type { AutoGuide } from '../guides/guides.ts'
 import { latentsVerdict } from '../registry/checks.ts'
-import type { Bound, EstimatorEntry, GuideEntry } from '../registry/define.ts'
+import type { Bound, EstimatorEntry, GuideBuildOptions, GuideEntry } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import { type GuideSelection, guides, selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
-import { guideKnobNames, guideKnobs, initKnob, optimiserKnobs } from '../registry/knobs.ts'
+import {
+  guideBuildKnobNames,
+  guideKnobNames,
+  guideKnobs,
+  initKnob,
+  loopKnobs,
+  optimiserKnobs,
+} from '../registry/knobs.ts'
 import { boundOf, diagnoseKnobs, primeKey, variationalPosterior } from './variational-posterior.ts'
 
 /** The paths the variational methods log (`svi/diag/*` carries what the estimator reports about itself). */
@@ -58,6 +73,7 @@ export type VariationalPath =
   | 'svi/smoothed'
   | 'svi/gradNorm'
   | 'svi/gradVariance'
+  | 'svi/start'
   | `svi/diag/${string}`
   | `svi/params/${string}`
   | 'svi/snapshot'
@@ -97,7 +113,7 @@ export interface VariationalSpec {
    * `init` knob (when `init`) and the optimiser knobs are put around them.
    */
   readonly knobs: Readonly<Record<string, Space>>
-  /** Whether the method offers the `init` knob: the starts of the `inits` table that the configured guide lists. */
+  /** Whether the method offers the `init` knob, the starts of the `inits` table (default true; `false` leaves it out). */
   readonly init?: boolean
   /** For a guide made by a function of the configuration: the knobs it reads (they key the guide's cache). */
   readonly guideKnobs?: readonly string[]
@@ -110,6 +126,12 @@ export interface VariationalOptions {
   readonly guide?: Model
   /** A function of the configuration that builds a guide (an amortised guide whose encoder's size is a knob). */
   readonly guideFrom?: (config: Config) => Model
+}
+
+/** A numeric knob that an older configuration may lack: its value, else the fallback (which is the knob's default). */
+const knob = (config: Config, name: string, fallback: number): number => {
+  const v = config[name]
+  return typeof v === 'number' ? v : fallback
 }
 
 const choiceOf = (option: string | EstimatorChoice): EstimatorChoice =>
@@ -151,8 +173,9 @@ export function variationalKnobs(spec: VariationalSpec): DictSpace {
   const names = 'own' in spec.guides ? undefined : selectGuides(spec.guides).map((g) => g.name)
   return dict({
     ...(names === undefined ? {} : guideKnobs(names)),
-    ...(spec.init === true ? initKnob : {}),
+    ...(spec.init === false ? {} : initKnob),
     ...spec.knobs,
+    ...loopKnobs,
     ...diagnoseKnobs,
     ...optimiserKnobs,
   })
@@ -239,7 +262,27 @@ export function variationalMethod(
   const knobs = variationalKnobs(spec)
   const cached = new Map<string, AutoGuide<void> | Model>()
   const custom = options.guide !== undefined || options.guideFrom !== undefined
-  const keyNames = spec.guideKnobs ?? guideKnobNames
+  // The program the run draws its minibatches from: the one given, with every plate larger than `subsample` subsampled.
+  const programs = new Map<number, Model>()
+  const programFor = (config: Config): Model => {
+    const size = knob(config, 'subsample', 0)
+    let p = programs.get(size)
+    if (p === undefined) {
+      p = subsampled(program, size)
+      programs.set(size, p)
+    }
+    return p
+  }
+  /** What the guide is built with beyond the program: the initial scale and the initialisation strategy the `init` knob names. */
+  const buildOptions = (config: Config): GuideBuildOptions => {
+    const initName = config['init']
+    const strategy = typeof initName === 'string' && inits.has(initName) ? inits.get(initName).strategy : undefined
+    return {
+      ...(typeof config['initScale'] === 'number' ? { initScale: config['initScale'] } : {}),
+      ...(strategy === undefined ? {} : { init: strategy() }),
+    }
+  }
+  const keyNames = spec.guideKnobs ?? [...guideKnobNames, ...guideBuildKnobNames]
   const keyOf = (config: Config): string => JSON.stringify(keyNames.map((k) => config[k] ?? null))
   const guideFor = (config: Config): AutoGuide<void> | Model => {
     const cacheKey = keyOf(config)
@@ -249,14 +292,14 @@ export function variationalMethod(
     else if (options.guide !== undefined) g = options.guide
     else if ('own' in spec.guides)
       throw new OmaiError('value', `${name}: the method needs a guide given in its options`)
-    else g = guides.get(pick(config, 'guide')).make(program, config)
+    else g = guides.get(pick(config, 'guide')).make(programFor(config), config, buildOptions(config))
     cached.set(cacheKey, g)
     return g
   }
   const startCache = new Map<string, Record<string, Tensor> | undefined>()
   /** The start the `init` knob asks for (computed once per guide configuration), or none where the guide cannot start there. */
   const startOf = (config: Config): Record<string, Tensor> | undefined => {
-    const initName = pick(config, 'init')
+    const initName = typeof config['init'] === 'string' ? config['init'] : 'random'
     if (custom || initName === 'random') return undefined
     const guide = guides.get(pick(config, 'guide'))
     if (!guide.starts.includes(initName)) return undefined
@@ -271,13 +314,13 @@ export function variationalMethod(
     const cacheKey = keyOf(config)
     let supports = supportsOf.get(cacheKey)
     if (supports === undefined) {
-      supports = initialParams(primeKey, program, g as Model, undefined).supports
+      supports = initialParams(primeKey, programFor(config), g as Model, undefined).supports
       supportsOf.set(cacheKey, supports)
     }
-    return variationalPosterior(g, constrainParams(state.params, supports) as Record<string, Tensor>, state.elbo, {
+    return variationalPosterior(g, constrainParams(sviParams(state), supports) as Record<string, Tensor>, state.elbo, {
       program,
       bound: boundOfConfig(g, config),
-      signals: state,
+      signals: sviFitSignals(state),
       tol: num(config, 'tol'),
       ...(flag(config, 'diagnose') ? { diagnose: num(config, 'diagnoseDraws') } : {}),
     })
@@ -323,6 +366,10 @@ export function variationalMethod(
           description: 'the total variance of the gradient estimator at the current state, over repeated estimates',
           direction: 'lower',
         }),
+        'svi/start': scalar({
+          description:
+            'the start the run is on: its pilot while the restarts run, then the one that won (logged when restarts > 0)',
+        }),
         'svi/diag/*': scalar({
           description: 'what the estimator reports about its last estimate (baselines, costs, cells, weights)',
         }),
@@ -362,13 +409,25 @@ export function variationalMethod(
         },
       }
       const guide = guideFor(config)
-      const initParams = spec.init === true ? startOf(config) : undefined
-      const inner = sviAlgorithm(program, undefined, {
+      const initParams = spec.init === false ? undefined : startOf(config)
+      const runProgram = programFor(config)
+      const inner = sviAlgorithm(runProgram, undefined, {
         ...(initParams === undefined ? {} : { initParams }),
         guide: guide as Model,
         elbo: watched,
         optimiser,
         tol: num(config, 'tol'),
+        patience: knob(config, 'patience', 3),
+        minSteps: knob(config, 'minSteps', 100),
+        window: knob(config, 'window', 50),
+        maxParam: knob(config, 'maxParam', 1e6),
+        blowUp: knob(config, 'blowUp', 100),
+        clipNorm: knob(config, 'clipNorm', 0),
+        warmup: knob(config, 'warmup', 0),
+        average: knob(config, 'average', 0),
+        restarts: knob(config, 'restarts', 0),
+        restartSteps: knob(config, 'restartSteps', 100),
+        restartPerturbation: knob(config, 'restartPerturbation', 0.5),
       })
       const alg = restorable(inner, foldIn(key, 0))
       const varianceEvery = num(config, 'varianceEvery')
@@ -388,6 +447,8 @@ export function variationalMethod(
           if (Number.isFinite(surrogate) && ctx.wants('svi/surrogate')) ctx.log('svi/surrogate', surrogate)
           if (Number.isFinite(next.smoothed)) ctx.log('svi/smoothed', next.smoothed)
           if (Number.isFinite(gradNorm)) ctx.log('svi/gradNorm', gradNorm)
+          const r = s.restart
+          if (r !== null) ctx.log('svi/start', r.index < r.starts ? r.index : r.winner)
           for (const [k, v] of Object.entries(last)) if (Number.isFinite(v)) ctx.log(`svi/diag/${k}`, v)
           for (const [k, value] of Object.entries(next.params)) {
             const path = `svi/params/${k}` as const
@@ -397,12 +458,12 @@ export function variationalMethod(
             const g = guide
             const params = Object.fromEntries(
               Object.entries(
-                constrainParams(next.params, initialParams(primeKey, program, g as Model, undefined).supports),
+                constrainParams(next.params, initialParams(primeKey, runProgram, g as Model, undefined).supports),
               ),
             )
             const m = gradientMoments({
               estimator: estimator,
-              model: program,
+              model: runProgram,
               guide: g as Model,
               data: undefined,
               params,
