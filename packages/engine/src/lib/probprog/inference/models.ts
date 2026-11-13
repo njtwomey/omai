@@ -13,6 +13,9 @@ import { OmaiError } from '../../base/index.ts'
 import type { Config } from '../../trace/index.ts'
 import type { BindOptions, BoundModel, DataInput } from '../model/bind.ts'
 import type { ModelDefinition } from '../model/definition.ts'
+import { laplaceMethod } from '../variational/methods/laplace-method.ts'
+import { sviExtraKinds } from '../variational/methods/svi-kinds.ts'
+import { sviMethod } from '../variational/methods/svi-method.ts'
 import type { MethodModel } from './_support.ts'
 import { abcRejectionMethod, abcSmcMethod } from './abc-methods.ts'
 import { cheesMethod } from './chees-method.ts'
@@ -23,7 +26,6 @@ import { epMultiStartMethod } from './ep-multistart.ts'
 import { chainMethod, conjugateMethod, enumerationMethod, gaussianMethod } from './exact-methods.ts'
 import { gibbsMethod } from './gibbs-method.ts'
 import { importanceMethod } from './importance-method.ts'
-import { laplaceMethod } from './laplace-method.ts'
 import {
   barkerMethod,
   ellipticalSliceMethod,
@@ -39,8 +41,6 @@ import type { InferenceMethod } from './method.ts'
 import { bpSpecMethod, epSpecMethod, vmpSpecMethod } from './mp.ts'
 import { nutsMethod } from './nuts-method.ts'
 import { particleFilterMethod, temperedSmcMethod } from './smc-methods.ts'
-import { sviExtraKinds } from './svi-kinds.ts'
-import { sviMethod } from './svi-method.ts'
 import { temperingMethod } from './tempering-method.ts'
 
 /** A model a registry holds: the definition (spec and custom functions) and the data it is bound to by default. */

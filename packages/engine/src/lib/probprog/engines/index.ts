@@ -1,7 +1,8 @@
 /**
  * The inference engines, part of `omai-engine/probprog`: exact ones (enumeration, conjugate updates,
  * linear-Gaussian conditioning, chain forward-backward), MCMC (NUTS, Gibbs), weighting (importance sampling, SMC, ABC)
- * and approximations (SVI, Laplace, EM), each with the contract that lets the planner choose between them.
+ * and the approximation EM, each with the contract that lets the planner choose between them. The variational engines (SVI,
+ * natural-gradient SVI, Pathfinder, Laplace) are in `variational/methods`, and are exported from this entry point too.
  *
  * @inline
  */
@@ -15,10 +16,6 @@ export * from './enumeration.ts'
 export * from './gaussian.ts'
 export * from './gibbs.ts'
 export * from './importance.ts'
-export * from './laplace.ts'
 export * from './mcmc-options.ts'
 export * from './nuts.ts'
-export * from './pathfinder.ts'
 export * from './smc.ts'
-export * from './svi-natural.ts'
-export * from './svi.ts'

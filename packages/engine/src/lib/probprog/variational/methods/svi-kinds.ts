@@ -1,0 +1,136 @@
+/**
+ * The variational methods beyond `sviMethod` by kind, as a table merged into `methodKinds`: a way to say which of them an
+ * app offers on its registered models (`['svi-stl', 'pathfinder']`), never a way for the library to pick one. The amortised
+ * method is not a kind: it needs the features of the data and the sites to encode, which are values and not knobs, so it is
+ * reached by `amortisedSviMethod(model, { sites, input })`. Beside the kinds, `variationalSpecs` holds the spec of every method
+ * built by `variationalMethod` (the amortised one included) and `variationalKinds` says, for every variational kind, which
+ * entries of the registry tables it reads: the data behind the test that every entry is reachable and every kind's guide and
+ * estimator is in a table.
+ */
+
+import type { MethodModel } from '../../inference/_support.ts'
+import type { InferenceMethod } from '../../inference/method.ts'
+import { selectGuides } from '../registry/guides.ts'
+import { inits } from '../registry/inits.ts'
+import { pathfinderMethod } from './pathfinder-method.ts'
+import {
+  renyiSpec,
+  renyiSviMethod,
+  stickingTheLandingMethod,
+  stlSpec,
+  traceEnumSpec,
+  traceEnumSviMethod,
+  traceGraphSpec,
+  traceGraphSviMethod,
+} from './svi-extra-methods.ts'
+import {
+  amortisedSpec,
+  mixtureSpec,
+  mixtureSviMethod,
+  structuredSpec,
+  structuredSviMethod,
+} from './svi-guide-methods.ts'
+import { sviSpec } from './svi-method.ts'
+import { conjugateNaturalSviMethod, naturalGradientSviMethod, naturalUse } from './svi-natural-method.ts'
+import type { EstimatorSpec, VariationalSpec } from './variational-method.ts'
+
+// biome-ignore lint/suspicious/noExplicitAny: a table of methods is generic over their states and paths
+type AnyMethod = InferenceMethod<any, any, any, any>
+
+/** A function that makes a variational method for a model. */
+export type VariationalKind = (model: MethodModel, options?: { readonly name?: string }) => AnyMethod
+
+/**
+ * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
+ * `svi-mixture`, `svi-natural`, `svi-conjugate-natural` and `pathfinder`.
+ *
+ * @example
+ * ```ts
+ * import { sviExtraKinds } from 'omai-engine/probprog/inference'
+ * Object.keys(sviExtraKinds).includes('pathfinder') // => true
+ * ```
+ */
+export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
+  'svi-trace-graph': traceGraphSviMethod,
+  'svi-trace-enum': traceEnumSviMethod,
+  'svi-stl': stickingTheLandingMethod,
+  'svi-renyi': renyiSviMethod,
+  'svi-structured': structuredSviMethod,
+  'svi-mixture': mixtureSviMethod,
+  'svi-natural': naturalGradientSviMethod,
+  'svi-conjugate-natural': conjugateNaturalSviMethod,
+  pathfinder: pathfinderMethod,
+}
+
+/**
+ * The spec of every method that `variationalMethod` builds, by kind: `svi`, `svi-trace-graph`, `svi-trace-enum`, `svi-stl`,
+ * `svi-renyi`, `svi-structured`, `svi-mixture` and `svi-amortised` (which is not in `methodKinds`).
+ *
+ * @concept variational-inference
+ * @index table The specs of the stochastic variational methods by kind: guides, estimator and knobs as data.
+ * @example
+ * ```ts
+ * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-amortised']
+ * ```
+ */
+export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
+  svi: sviSpec,
+  'svi-trace-graph': traceGraphSpec,
+  'svi-trace-enum': traceEnumSpec,
+  'svi-stl': stlSpec,
+  'svi-renyi': renyiSpec,
+  'svi-structured': structuredSpec,
+  'svi-mixture': mixtureSpec,
+  'svi-amortised': amortisedSpec,
+}
+
+/** The entries of the registry tables a method reads, by name. */
+export interface RegistryUse {
+  readonly guides: readonly string[]
+  readonly estimators: readonly string[]
+  readonly inits: readonly string[]
+}
+
+const estimatorsOf = (e: EstimatorSpec): readonly string[] =>
+  typeof e === 'string' ? [e] : Object.values(e.options).map((o) => (typeof o === 'string' ? o : o.entry))
+
+/**
+ * The entries of the registry tables a spec reads: the guides it offers, the estimators its knob can pick and the starts it
+ * offers.
+ *
+ * @param spec - A spec.
+ * @returns The names.
+ * @example
+ * ```ts
+ * import { registryUse, variationalSpecs } from 'omai-engine/probprog/variational/methods'
+ * registryUse(variationalSpecs['svi-mixture'] as never) // => { guides: ['autoMixtureNormal'], estimators: ['traceEnum'], inits: [] }
+ * ```
+ */
+export function registryUse(spec: VariationalSpec): RegistryUse {
+  return {
+    guides: 'own' in spec.guides ? [spec.guides.own] : selectGuides(spec.guides).map((g) => g.name),
+    estimators: estimatorsOf(spec.estimator),
+    inits: spec.init === true ? [...inits.names] : [],
+  }
+}
+
+/**
+ * What every variational kind reads from the registry tables: the specs' (`svi`, `svi-trace-graph`, ... and the amortised
+ * method), the natural-gradient method's (the Gaussian guides and the plain estimator), and nothing for the conjugate
+ * natural-gradient method, Pathfinder and Laplace, which have no guide or estimator of the tables.
+ *
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { variationalKinds } from 'omai-engine/probprog/variational/methods'
+ * [variationalKinds['svi-natural']?.guides, variationalKinds['laplace']?.estimators] // => [['autoNormal', 'autoMultivariateNormal'], []]
+ * ```
+ */
+export const variationalKinds: Readonly<Record<string, RegistryUse>> = {
+  ...Object.fromEntries(Object.entries(variationalSpecs).map(([kind, spec]) => [kind, registryUse(spec)])),
+  'svi-natural': { guides: naturalUse.guides, estimators: naturalUse.estimators, inits: [] },
+  'svi-conjugate-natural': { guides: [], estimators: [], inits: [] },
+  pathfinder: { guides: [], estimators: [], inits: [] },
+  laplace: { guides: [], estimators: [], inits: [] },
+}

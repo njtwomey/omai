@@ -10,10 +10,10 @@ import { importanceEss, logEvidence, paretoSmoothedWeights } from '../../samplin
 import { fromStorage, item, primalOf, type Tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { observedLogProb } from '../_contract.ts'
 import type { ProgramAnalysis } from '../analysis.ts'
-import { particle } from '../elbo.ts'
 import { type ProgramTrace, seed, traceOf } from '../handlers.ts'
 import { type Posterior, weightedPosterior } from '../posterior.ts'
 import type { Model } from '../primitives.ts'
+import { particle } from '../variational/estimators/elbo.ts'
 import { type EngineRunOptions, feasibility, type InferenceEngine } from './engine.ts'
 
 /** Options of {@link importanceInference}. */
