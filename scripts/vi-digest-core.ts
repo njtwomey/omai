@@ -310,3 +310,71 @@ export function compareVi(
         : 'bits'
   return { level, moves, compared: keys.length }
 }
+
+/** What a digest keeps of a cell, as the report and the gap markers read it. */
+interface CellParts {
+  readonly exact: {
+    readonly verdict: ViCell['verdict']
+    readonly reason: string | null
+    readonly steps: number
+    readonly status: string
+    readonly quantities: number
+    readonly worst: string | null
+    readonly surprise?: boolean
+  }
+  readonly num: {
+    readonly meanError?: number
+    readonly sdRatioMin?: number
+    readonly sdRatioMax?: number
+    readonly elboGap?: number
+    readonly drift?: number
+  }
+}
+
+/** The members of `{ [name]: Number(x) }` for a number the digest has (it writes a non-finite one as a word), none otherwise. */
+const optional = (name: string, x: number | undefined): Record<string, number> =>
+  x === undefined ? {} : { [name]: Number(x) }
+
+/**
+ * The cells of a digest as the matrix reports them (the fields the report and the gap markers read; no seconds, and no sentence
+ * for a measured failure, which the digest keeps as numbers only): the status page is written from these, so it needs no matrix run.
+ *
+ * @param digest - The committed digest.
+ * @returns The cells, in the digest's order.
+ * @throws Error when the digest has a cell of a target or setting the suite does not have.
+ */
+export function digestCells(digest: ViDigest): readonly ViCell[] {
+  const settings = new Map([...viSettings('all'), ...viSettings('default')].map((s) => [s.name, s]))
+  const targets = new Map(viTargets.map((t) => [t.name, t]))
+  return Object.entries(digest.items).map(([key, item]) => {
+    const rest = key.slice('cell/'.length)
+    const slash = rest.indexOf('/')
+    const target = targets.get(rest.slice(0, slash))
+    const setting = settings.get(rest.slice(slash + 1))
+    if (target === undefined || setting === undefined)
+      throw new Error(`the digest has a cell the suite does not: ${key}`)
+    const { exact, num } = item as unknown as CellParts
+    return {
+      target: target.name,
+      difficulty: target.difficulty,
+      setting: setting.name,
+      family: setting.family,
+      ...(setting.guide === undefined ? {} : { guide: setting.guide }),
+      ...(setting.estimator === undefined ? {} : { estimator: setting.estimator }),
+      ...(setting.kind === undefined ? {} : { kind: setting.kind }),
+      verdict: exact.verdict,
+      reason: exact.reason ?? '',
+      ...optional('meanError', num.meanError),
+      ...optional('sdRatioMin', num.sdRatioMin),
+      ...optional('sdRatioMax', num.sdRatioMax),
+      ...(exact.worst === null ? {} : { worst: exact.worst }),
+      quantities: exact.quantities,
+      ...optional('elboGap', num.elboGap),
+      ...optional('drift', num.drift),
+      steps: exact.steps,
+      status: exact.status,
+      seconds: 0,
+      ...(exact.surprise === true ? { surprise: true } : {}),
+    }
+  })
+}

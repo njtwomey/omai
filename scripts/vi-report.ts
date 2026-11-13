@@ -1,14 +1,17 @@
 /**
  * The VI status report: what the variational suite measures, from the code, so the page cannot go stale. It writes
- * `docs/probprog/vi-status.md` from the library's own measurements: the registry (the estimators, guides and initialisations
- * and what each declares), the targets by difficulty, the settings, the matrix of the default grid (the verdict of every cell,
- * as tables by difficulty and setting family) and the gaps with the cells each claims (`viGapsRefusing`).
+ * `docs/probprog/vi-status.md`: the registry (the estimators, guides and initialisations and what each declares), the targets by
+ * difficulty, the settings, the matrix of the default grid (the verdict of every cell, as tables by difficulty and setting family)
+ * and the gaps with the cells each claims (`viGapsRefusing`). The registry, the targets and the settings are read from the code;
+ * the matrix is read from the committed digest `docs/probprog/vi-digest.json`, which `make vi-digest-check` keeps equal to what the
+ * code measures, so the report takes seconds; `--live` runs the whole matrix instead (several minutes, niced) and so measures
+ * what the digest only records.
  *
- *   make vi-report         write docs/probprog/vi-status.md
- *   make vi-report-check   fail (exit 1) when the status file is out of date, or a failing cell is claimed by no gap
+ *   make vi-report                 write docs/probprog/vi-status.md
+ *   make vi-report-check           fail (exit 1) when the status file is out of date, or a failing cell is claimed by no gap
+ *   make vi-report ARGS="--live"   measure the matrix again instead of reading the digest
  *
- * The report holds counts and tables only, no clocks and no random source, so two runs of the same code give the same text. It
- * runs the whole matrix (several minutes, niced); `make vi-digest-check` is the faster proof that nothing moved.
+ * The report holds counts and tables only, no clocks and no random source, so two runs of the same code give the same text.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,9 +32,12 @@ import {
   viTargets,
   viVerdicts,
 } from '../packages/engine/src/lib/probprog/variational/index.ts'
+import { digestCells, type ViDigest } from './vi-digest-core.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const STATUS = join(ROOT, 'docs/probprog/vi-status.md')
+const DIGEST = join(ROOT, 'docs/probprog/vi-digest.json')
+const live = process.argv.includes('--live')
 
 /** A markdown table from a header and rows. */
 function table(header: readonly string[], rows: readonly (readonly (string | number)[])[]): string {
@@ -215,7 +221,7 @@ function gapSection(cells: readonly ViCell[]): string {
 }
 
 function report(): { readonly text: string; readonly orphans: readonly string[] } {
-  const cells = viMatrix()
+  const cells = live ? viMatrix() : digestCells(JSON.parse(readFileSync(DIGEST, 'utf8')) as ViDigest)
   const text = [
     '# VI status',
     '',

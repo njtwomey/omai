@@ -34,7 +34,14 @@ const gaussian50: ViTarget = defineViTarget({
     'loose',
     'a guide with a full covariance contains the target, but fifty coordinates with a condition number of about 150 are not reached by a short stochastic fit: the audit pass criterion',
   ),
-  expect: [meanFieldNarrow(covariance50, 'fifty neighbouring coordinates are strongly dependent', ['mean-field', 'mixture'], 0.8)],
+  expect: [
+    meanFieldNarrow(
+      covariance50,
+      'fifty neighbouring coordinates are strongly dependent',
+      ['mean-field', 'mixture'],
+      0.8,
+    ),
+  ],
   reference: {
     kind: 'exact',
     source: 'the marginals of a Gaussian are normal with the diagonal of the covariance as their variances',

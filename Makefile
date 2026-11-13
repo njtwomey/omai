@@ -147,12 +147,12 @@ vi-digest-check: ## Compare the VI digest to docs/probprog/vi-digest.json and sa
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-digest.ts --check $(ARGS)
 
 .PHONY: vi-report
-vi-report: ## Write docs/probprog/vi-status.md from the code (registry counts, targets, the matrix of the default grid, the gaps); several minutes
-	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts
+vi-report: ## Write docs/probprog/vi-status.md from the code and the committed digest (registry counts, targets, the matrix of the default grid, the gaps; ARGS="--live" measures the matrix again, several minutes)
+	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts $(ARGS)
 
 .PHONY: vi-report-check
-vi-report-check: ## Fail when docs/probprog/vi-status.md is out of date, or a failing cell of the matrix is claimed by no gap
-	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts --check
+vi-report-check: ## Fail when docs/probprog/vi-status.md is out of date, or a failing cell of the matrix is claimed by no gap (ARGS="--live" measures the matrix again)
+	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts --check $(ARGS)
 
 .PHONY: ep-perf
 ep-perf: ## Measure the EP performance (grid integrator, operators per call, ~26 runs end to end, time share per operator, calibration) and write docs/probprog/ep-perf.json and ep-perf.md; about 10 minutes, heavy and periodic, run it on a quiet machine (ARGS="--survey" times every item once, ARGS="--only <keys>" measures a part and writes nothing)

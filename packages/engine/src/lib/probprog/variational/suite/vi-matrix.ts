@@ -222,7 +222,10 @@ function runMethod(
   }
   const verdict = method.check?.(ctx.analysis)
   if (verdict !== undefined && !verdict.applies) return { refused: verdict.reason }
-  const steps = Math.max(1, Math.round(setting.steps * (variationalSpecs[run.kind] === undefined ? 1 : (target.budget ?? 1))))
+  const steps = Math.max(
+    1,
+    Math.round(setting.steps * (variationalSpecs[run.kind] === undefined ? 1 : (target.budget ?? 1))),
+  )
   const s = session(method, { config: run.config, steps, mode: 'eager', seed })
   const posterior = method.posterior?.(s.state, s.config)
   if (posterior === undefined) return { refused: `the ${run.kind} method gives no posterior` }

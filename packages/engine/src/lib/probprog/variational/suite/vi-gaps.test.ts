@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { add, arange, toFlat } from '../../../../tensor/index.ts'
+import { add, arange, toFlat } from '../../../tensor/index.ts'
 import { unclaimedFailures, viGaps, viGapsRefusing } from './vi-gaps.ts'
 import type { ViCell, ViVerdict } from './vi-matrix.ts'
 import { viSettings } from './vi-settings.ts'
@@ -14,10 +14,13 @@ function cellsOfDigest(): readonly ViCell[] {
   const digest = JSON.parse(readFileSync(DIGEST, 'utf8')) as {
     items: Record<
       string,
-      { exact: { verdict: ViVerdict; reason: string | null; steps: number; status: string; quantities: number } }
+      {
+        exact: { verdict: ViVerdict; reason: string | null; steps: number; status: string; quantities: number }
+        num: { meanError?: number; sdRatioMin?: number; sdRatioMax?: number }
+      }
     >
   }
-  const settings = new Map(viSettings('all').map((s) => [s.name, s]))
+  const settings = new Map([...viSettings('all'), ...viSettings('default')].map((s) => [s.name, s]))
   const targets = new Map(viTargets.map((t) => [t.name, t]))
   return Object.entries(digest.items).map(([key, item]) => {
     const rest = key.slice('cell/'.length)
@@ -40,6 +43,9 @@ function cellsOfDigest(): readonly ViCell[] {
       steps: item.exact.steps,
       status: item.exact.status,
       seconds: 0,
+      ...(item.num.meanError === undefined ? {} : { meanError: Number(item.num.meanError) }),
+      ...(item.num.sdRatioMin === undefined ? {} : { sdRatioMin: Number(item.num.sdRatioMin) }),
+      ...(item.num.sdRatioMax === undefined ? {} : { sdRatioMax: Number(item.num.sdRatioMax) }),
     }
   })
 }
@@ -77,8 +83,8 @@ describe('the gaps of variational inference', () => {
     const status = (audit: number): string | undefined => viGaps.find((g) => g.audit === audit)?.status
     for (const n of [12, 13, 14, 29]) expect(status(n), `gap ${n}`).toBe('closed')
     expect(viGaps.find((g) => g.audit === 3)?.plan).toMatch(/Wave 2c/)
-    expect(viGaps.find((g) => g.audit === 1)?.plan).toMatch(/Wave 2b/)
-    expect(viGaps.find((g) => g.audit === 8)?.plan).toMatch(/Wave 2d/)
+    expect(viGaps.find((g) => g.audit === 1)?.plan).toMatch(/wave 2b/i)
+    expect(viGaps.find((g) => g.audit === 8)?.plan).toMatch(/wave 2d/i)
     expect(viGaps.find((g) => g.audit === 21)?.plan).toMatch(/Wave 3a/)
   })
 
@@ -92,20 +98,24 @@ describe('the gaps of variational inference', () => {
     ])
     // a marker is a conjunction of `field:phrase` conditions
     expect(
-      viGapsRefusing([cell({ kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]).every((g) => g.claims.length === 0),
+      viGapsRefusing([cell({ kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]).every(
+        (g) => g.claims.length === 0,
+      ),
     ).toBe(true)
     // the exported list names nothing: `claims` are derived
     expect(viGaps.every((g) => g.claims.length === 0)).toBe(true)
   })
 
   it('see a failure nobody has written down: a failing cell no marker matches is unclaimed', () => {
-    expect(
-      unclaimedFailures([cell({ kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]),
-    ).toEqual(['poisson-regression / method:svi-trace-graph'])
+    expect(unclaimedFailures([cell({ kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })])).toEqual([
+      'poisson-regression / method:svi-trace-graph',
+    ])
     expect(unclaimedFailures([cell({})])).toEqual([])
     // an agreement, a declared difference and a refusal are not failures
     for (const verdict of ['agrees', 'differs as declared', 'refused'] as const)
-      expect(unclaimedFailures([cell({ verdict, kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })])).toEqual([])
+      expect(
+        unclaimedFailures([cell({ verdict, kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]),
+      ).toEqual([])
   })
 
   it.runIf(existsSync(DIGEST))(
