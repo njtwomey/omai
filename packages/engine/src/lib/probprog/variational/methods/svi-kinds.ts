@@ -104,8 +104,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
  * @example
  * ```ts
  * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
- * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
- * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised']
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
  * ```
  */
 export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {

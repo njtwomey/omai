@@ -228,7 +228,7 @@ export function defineGuide(declaration: GuideDeclaration): GuideEntry {
  * @example
  * ```ts
  * import { inits } from 'omai-engine/probprog/variational'
- * inits.names // => ['random', 'laplace']
+ * inits.names // => ['random', 'laplace', 'median', 'mean', 'prior']
  * ```
  */
 export function defineInit(declaration: InitDeclaration): InitEntry {
