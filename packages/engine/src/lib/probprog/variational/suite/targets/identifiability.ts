@@ -1,0 +1,36 @@
+/**
+ * The target whose posterior is over parameters that are not identified: a Bayesian neural network with three tanh units, whose
+ * weights have a mode for every permutation and sign flip of the hidden units. The weights have no single-mode marginals, so
+ * the target asks about what they determine, the network's output at five test inputs, and compares it with a stored long run of
+ * NUTS. A guide over the weights fits one mode of many and is overconfident away from the data.
+ */
+
+import { BNN_TEST_INPUTS, bayesianNeuralNetwork } from '../../../models/neural-network.ts'
+import { defineViTarget, type ViTarget } from '../vi-target-types.ts'
+import { viTolerance } from '../vi-tolerance.ts'
+import { coordinates } from './_shared.ts'
+
+const network: ViTarget = defineViTarget({
+  name: 'bayesian-neural-network',
+  difficulty: 'identifiability',
+  title: 'Bayesian neural network, three tanh units',
+  summary:
+    'A one-input network with three tanh units and N(0, 1) weights fitted to sixteen points of a noisy sine with a gap: the weights are not identified (every permutation and sign flip of the units is a mode), so only the output at five test inputs is compared.',
+  tags: ['identifiability', 'neural-network', 'multimodal', 'non-identifiable', 'stored-run'],
+  model: bayesianNeuralNetwork,
+  quantities: coordinates('fstar', BNN_TEST_INPUTS.length),
+  dimension: 10,
+  tolerance: viTolerance(
+    'coarse',
+    'the outputs are functions of weights with many symmetric modes: a guide in one mode is overconfident away from the data (the audit measured mean errors of 1.1 to 2.5 reference sds for the plain guides)',
+  ),
+  expect: [],
+  reference: {
+    kind: 'reference',
+    source:
+      'a stored long run of NUTS (4 chains, 1000 warm-up and 2500 draws each, seed 7, target acceptance 0.9: bnnReferenceRun), compared on the five function values',
+  },
+})
+
+/** The targets of the `identifiability` difficulty. */
+export const identifiabilityTargets: readonly ViTarget[] = [network]

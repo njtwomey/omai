@@ -138,6 +138,22 @@ ep-digest: ## Compute the EP digest (every atom, benchmark model and program: co
 ep-digest-check: ## Compare the EP digest to docs/probprog/ep-digest.json and say what moved; exit 1 on a change (ARGS="--exact", "--bits", "--only <name>", "--accept" for a deliberate change)
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/ep-digest.ts --check $(ARGS)
 
+.PHONY: vi-digest
+vi-digest: ## Compute the VI digest (every target of the variational suite against every setting of the registry's default grid: verdicts and numbers, and the registry) into .cache/vi-digest/ (ARGS="--only gaussian-2d")
+	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-digest.ts $(ARGS)
+
+.PHONY: vi-digest-check
+vi-digest-check: ## Compare the VI digest to docs/probprog/vi-digest.json and say what moved; exit 1 on a change (ARGS="--exact", "--bits", "--only <name>", "--all", "--accept" for a deliberate change); several minutes
+	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-digest.ts --check $(ARGS)
+
+.PHONY: vi-report
+vi-report: ## Write docs/probprog/vi-status.md from the code and the committed digest (registry counts, targets, the matrix of the default grid, the gaps; ARGS="--live" measures the matrix again, several minutes)
+	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts $(ARGS)
+
+.PHONY: vi-report-check
+vi-report-check: ## Fail when docs/probprog/vi-status.md is out of date, or a wrong or diverged cell of the matrix is claimed by no gap (ARGS="--live" measures the matrix again)
+	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts --check $(ARGS)
+
 .PHONY: ep-perf
 ep-perf: ## Measure the EP performance (grid integrator, operators per call, ~26 runs end to end, time share per operator, calibration) and write docs/probprog/ep-perf.json and ep-perf.md; about 10 minutes, heavy and periodic, run it on a quiet machine (ARGS="--survey" times every item once, ARGS="--only <keys>" measures a part and writes nothing)
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/ep-perf.ts $(ARGS)

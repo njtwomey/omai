@@ -3632,8 +3632,29 @@ the model layer, the inference methods, validation and the benchmark models.
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
     symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in
     `estimators/`.
-  - `params/`, `suite/`: empty, for the later waves of the programme (the typed parameters of a guide, the targets and
-    settings that test it).
+  - `params/`: empty, for a later wave of the programme (the typed parameters of a guide).
+  - `suite/` (wave 2a; the shape of the EP suite, organised by the difficulty of the posterior; the generated page is
+    `docs/probprog/vi-status.md`, the proof that a change moved nothing `make vi-digest-check`): the verified problems of
+    variational inference. `vi-target-types.ts`: `ViTarget` and `defineViTarget` (a model with a reference that is independent of
+    the method under test, an exact closed form, a quadrature, an analytic marginal or a stored run of a sampler with its
+    provenance and never a variational fit; the difficulty tags, a tolerance and the `expect`ations: which settings are declared
+    to differ from the reference, by what, and why), `ViDifficulty`, `viUniversalExpectations` (a point mass has no spread).
+    `vi-tolerance.ts`: the rungs of the tolerance ladder (`family`, `gaussian-like`, `skewed`, `loose`, `coarse`, `measured`:
+    the largest mean error in reference sds and the band of the sd ratio), `viTolerance`, `withinTolerance`. `targets/`: one
+    file per difficulty, each ending with its own array (`conjugate`, `correlated`, `funnel`, `heavy-tails`, `multimodal`,
+    `discrete-latent`, `non-conjugate`, `constrained`, `high-dimensional`, `hierarchical`, `nonparametric`, `identifiability`),
+    `_shared.ts` (a Gaussian density as a model, its oracles, the exact width of the best mean-field fit) and
+    `_logistic-features.ts` (the thirty-feature logistic regression and the stored NUTS moments with their provenance).
+    `vi-target-list.ts`: `viTargets`, `viTarget(name)`, `viTargetsOf(difficulty)`. `vi-settings.ts`: `viSettings('default' |
+    'all')`, read from the registry by rules and never listed (every estimator with the mean-field guide, every other automatic
+    guide with the estimator its declaration prefers, the other optimisers, the Laplace start, the method kinds that are not a
+    pair; `all` is every pair of an automatic guide and an estimator), `viSettingRefusal` (what the declarations say about a
+    pair), `viFamilyOfGuide`, `viBudget`. `vi-matrix.ts`: `viMatrix(options)` (targets against settings, serial, keyed: a cell
+    has a verdict `agrees`, `differs as declared`, `refused` with the registry's reason, `diverged`, `unconverged` or `wrong`, and the
+    mean error, sd ratio, ELBO gap and drift behind it), `viCell`, `viCoverage` (counts per verdict, setting, difficulty and
+    target). `vi-gaps.ts`: `viGaps` (the thirty gaps of the audit and what the suite found beyond them, with kind, size, status, wave,
+    plan and `markers` that identify their cells), `viGapsRefusing(cells)`, `unclaimedFailures(cells)` (no `wrong` or
+    `diverged` cell without a gap; a test and `make vi-report-check` hold it).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,
@@ -8866,7 +8887,7 @@ library for the same computation. They do not set a higher bar than that library
 
 - `Makefile` and `mk/*.mk`: `help`, `setup`, `dev`, `dev-docs`, `docs-catalogue`, `build`, `lint`, `format`, `typecheck`,
   `test`, `test-browser`, `coverage`, `docs`, `concepts`, `barrels`, `layers`, `fixtures`, `fixtures-check`,
-  `manifest`, `datasets`, `pack`, `smoke`, `verify`, `check`, `clean`, `release`, `probprog-validate`, `ep-digest`, `ep-digest-check`, `ep-perf`, `ep-perf-check`, `ep-report`, `ep-report-check`, `ep-check`.
+  `manifest`, `datasets`, `pack`, `smoke`, `verify`, `check`, `clean`, `release`, `probprog-validate`, `ep-digest`, `ep-digest-check`, `ep-perf`, `ep-perf-check`, `ep-report`, `ep-report-check`, `vi-digest`, `vi-digest-check`, `vi-report`, `vi-report-check`, `ep-check`.
 - Two gates: `make verify` for every commit and merge (whole-repo checks that take seconds, among them the public API
   surface digest `make api-surface-check`, which fails on any export added, removed or retyped until `make api-surface`
   is run on purpose, then only the tests,
@@ -8961,6 +8982,27 @@ library for the same computation. They do not set a higher bar than that library
   against the code (`scripts/ep-atlas.ts`, with its test): each row's `ran by` column names the atom or test that runs it (or says
   `not yet`), the `status` column is written from the code, and the check fails on a status word or a reference that has drifted.
   About half a minute.
+- `scripts/digest-common.ts`: what the two digests share (canonical JSON, sha256, rounding to 12 digits, the choice of items by
+  `--only`, the walk that lists where two plain values differ, the readable difference of two graphs); `ep-digest-core.ts`
+  re-exports it, and a change to it must keep the EP digest bit for bit.
+- `scripts/vi-digest.ts` (with `vi-digest-core.ts` and its test `vi-digest.test.ts`; `make vi-digest`, `make vi-digest-check`, run niced):
+  the proof that a change to variational inference moved, or did not move, what the suite measures. It runs, serially in one
+  process, every target of the suite (`viTargets`) against every setting of the default grid (`viSettings('default')`) at the
+  suite's small fixed budgets and seeds, and records per cell the verdict, the status, the steps, the counts and the numbers behind
+  the verdict (the worst mean error in reference sds, the extremes of the sd ratio, the ELBO gap to the reference log evidence, the
+  drift of the ELBO; never the seconds), plus the registry (the three tables with what each entry declares and its knob spaces, the
+  settings, the targets with their tolerances, declared differences and references). The committed baseline is
+  `docs/probprog/vi-digest.json` (numbers to 12 significant digits, a `bits` hash per cell). `make vi-digest-check` compares and
+  exits 1 on a difference, printing cell, field, old and new value (`ARGS="--only <target, setting, family or difficulty>"` for
+  part of it, `--exact` and `--bits` for the stricter levels, `--all` for every move, `--accept` rewrites the baseline, in a
+  commit of its own with the reason). Levels, from the strictest: BITS (every number identical), EXACT (every verdict, status, count and
+  word identical, numbers equal to 12 digits), TOLERANT (numbers within 1e-6 relative, bounds within 1e-4 nats, every verdict
+  identical). Not part of `make verify` or `make check`.
+- `scripts/vi-report.ts` (`make vi-report`, `make vi-report-check`): writes `docs/probprog/vi-status.md` (the registry counts, the
+  targets by difficulty, the settings, the matrix of the default grid as tables by difficulty and setting family, the gaps with the
+  cells each claims) and fails the check when the file is stale or a failing cell is claimed by no gap. The registry, targets and
+  settings are read from the code and the matrix from the committed digest (`digestCells` of `vi-digest-core.ts`), which
+  `make vi-digest-check` keeps equal to what the code measures, so it takes seconds; `ARGS="--live"` runs the whole matrix instead.
 - `scripts/concepts.ts`: concept-taxonomy coverage report against `docs/concepts.yaml`.
 - `scripts/version.ts`: `base/version.ts` and equal package versions (changesets fixed group).
 - `scripts/pack.ts`: build and pack the three packages; collect release assets with a manifest.
