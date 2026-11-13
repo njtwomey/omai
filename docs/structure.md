@@ -623,7 +623,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `vision`          | classical computer vision: colour, histograms, contours, features and matching, multi-view geometry, calibration, stereo, tracking, denoising, segmentation, detection                                                                                                                                                        |
 | `timeseries`      | ARMA and ARIMA theory, estimators and forecasts, exponential smoothing, decomposition, the matrix profile, online detectors, vector autoregression, volatility and reconciliation                                                                                                                                             |
 | `svm`             | support vector classification and regression (C and nu forms, one-versus-one, Platt probabilities) and novelty detection (one-class, SVDD) as stepped estimators over the SMO duals                                                                                                                                           |
-| `gp`              | Gaussian-process regression and classification (Laplace, EP), sparse approximations, the relevance vector machine, as stepped estimators                                                                                                                                                                                      |
+| `gp`              | Gaussian-process regression and classification (Laplace, EP), sparse approximations, the stochastic variational GP, the relevance vector machine, as stepped estimators                                                                                                                                                          |
 | `trees`           | decision trees: the tree structure, split criteria, the stepped grower, pruning, ID3, C4.5 and CHAID, the Hoeffding tree, CART estimators                                                                                                                                                                                     |
 | `ensembles`       | bagging, random forests and extra trees, AdaBoost, gradient and histogram boosting, the cyclic booster of explainable boosting, voting and stacking, the balanced ensembles                                                                                                                                                   |
 | `kernel-methods`  | kernel ridge regression with exact leave-one-out, online kernel recursive least squares (ALD, coherence, sliding window) and NORMA                                                                                                                                                                                            |
@@ -5777,6 +5777,18 @@ gradient, so any `optim` minimiser could use it).
   approximation or quadrature.
 - `sparse.ts`: `sparseGp` (`sor`, `dtc`, `fitc`, `vfe`; the kernel, the noise and the inducing inputs optimised together by
   autodiff of the Woodbury form; logs `gp/bound`, `gp/hyper`, `gp/inducing`), `sparseBound`.
+- `svgp-likelihood.ts`: `svgpLikelihoods` (the table of observation models of the variational GP: Gaussian with a closed-form
+  expectation, Bernoulli probit and logit, Poisson, Student-t, ordinal probit; each with the parameters it learns), `expectedLogLik`
+  (closed form, or Gauss-Hermite over each point's marginal), `observationMoments` (the predictive of a new observation),
+  `svgpLikelihoodConfig`, `svgpQuadrature`.
+- `svgp-bound.ts`: the bound of the stochastic variational GP as tensors, differentiable in everything: `svgpTerms` (the bound, its
+  expected-log-likelihood and KL parts on a batch scaled by N / B, whitened or plain), `svgpFullBound` (chunked, as a number),
+  `svgpElbo` (from arrays), `svgpMarginals` (the latent mean and variance under q), `svgpInducingFactor`, `sqrtVariational`, and
+  `svgpOptimalQ` (Titsias's closed-form q for a Gaussian likelihood, the reference of the tests).
+- `svgp.ts`: `svgpAlgorithm` (one minibatch per step; the optimiser slot on Z, theta, the likelihood and the factor of S, or natural-gradient
+  steps on (m, S) through `naturalStepFullRank` of `probprog/engines/svi-natural.ts`) and the estimator `svgp` on the iterative base; logs
+  `svgp/elbo`, `svgp/expectedLogLik`, `svgp/kl`, `svgp/hyper`, `svgp/likelihood`, `svgp/inducing`, probe `model/posterior`; verbs
+  `predict`, `latent`, `predictWithStd`, `observation`, `bound`. `_grid.ts` (internal): the posterior over the first feature.
 - `relevance-vector.ts`: `relevanceVectorMachine`, the evidence updates of `ARDRegression` on the kernel columns, pruning
   at a precision threshold; logs `solver/precisions`, `solver/relevant`, `solver/logEvidence`.
   tests: goldens against scikit-learn (fixed kernels to 1e-8 for the likelihood, gradient, mean, std and covariance; the
