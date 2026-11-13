@@ -252,7 +252,7 @@ Checks of a fitted variational guide, which say how far it is from the posterior
 
 The loops that fit a variational answer, each an `Algorithm` run by `runAlgorithm` with a one-call function and the planner's engine on top: stochastic variational inference (`sviAlgorithm`, `svi`, `sviEngine`, `sviPosterior`), natural-gradient SVI (conjugate CAVI by natural parameters, and natural steps for a Gaussian guide), Pathfinder (L-BFGS path, normals along it, importance weights with Pareto smoothing) and the Laplace approximation of the unconstrained posterior. They were in `probprog/engines`, and are exported from `omai-engine/probprog` as they always were. The inference methods that wrap them are in `methods`.
 
-- function `dadvi`: Deterministic ADVI: L-BFGS on a fixed-draw sample-average ELBO of a Gaussian guide, with bias and standard error. `src/lib/probprog/variational/engines/dadvi.ts:447` `omai-engine/probprog`
+- function `dadvi`: Deterministic ADVI: L-BFGS on a fixed-draw ELBO of a Gaussian guide. `src/lib/probprog/variational/engines/dadvi.ts:447` `omai-engine/probprog`
 - function `linearResponseCovariance`: Linear-response covariance correction of a Gaussian variational fit, exact for a Gaussian target. `src/lib/probprog/variational/engines/linear-response.ts:88` `omai-engine/probprog`
 - function `svi`: Stochastic variational inference for a model and a guide. `src/lib/probprog/variational/engines/svi.ts:626` `omai-engine/probprog`
 

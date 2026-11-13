@@ -431,7 +431,7 @@ export interface DadviOptions {
  * @throws OmaiError with code `value` when no starting point with a finite log density is found.
  * @concept variational-inference
  * @reference R. Giordano, M. Ingram and T. Broderick, Black box variational inference with a deterministic objective: faster, more accurate, and even more black box (JMLR 25, 2024, arXiv:2304.05527).
- * @index function Deterministic ADVI: L-BFGS on a fixed-draw sample-average ELBO of a Gaussian guide, with bias and standard error.
+ * @index function Deterministic ADVI: L-BFGS on a fixed-draw ELBO of a Gaussian guide.
  * @example
  * ```ts
  * import { dadvi, observe, sample } from 'omai-engine/probprog'
