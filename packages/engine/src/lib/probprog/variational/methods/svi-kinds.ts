@@ -25,6 +25,16 @@ import {
   tailAdaptiveSviMethod,
 } from './svi-divergence-methods.ts'
 import {
+  discreteSpec,
+  discreteSviMethod,
+  relaxedSpec,
+  relaxedSviMethod,
+  straightThroughSpec,
+  straightThroughSviMethod,
+  vimcoSpec,
+  vimcoSviMethod,
+} from './svi-discrete-methods.ts'
+import {
   renyiSpec,
   renyiSviMethod,
   stickingTheLandingMethod,
@@ -53,7 +63,8 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
- * `svi-mixture`, `svi-natural`, `svi-conjugate-natural` and `pathfinder`.
+ * `svi-mixture`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
+ * `svi-conjugate-natural` and `pathfinder`.
  *
  * @example
  * ```ts
@@ -73,6 +84,10 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-f-divergence': fDivergenceSviMethod,
   'svi-tail-adaptive': tailAdaptiveSviMethod,
   'svi-deterministic': deterministicSviMethod,
+  'svi-discrete': discreteSviMethod,
+  'svi-vimco': vimcoSviMethod,
+  'svi-relaxed': relaxedSviMethod,
+  'svi-straight-through': straightThroughSviMethod,
   'svi-natural': naturalGradientSviMethod,
   'svi-conjugate-natural': conjugateNaturalSviMethod,
   pathfinder: pathfinderMethod,
@@ -82,6 +97,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
  * The spec of every method that `variationalMethod` builds, by kind: `svi`, `svi-trace-graph`, `svi-trace-enum`, `svi-stl`,
  * `svi-renyi`, `svi-structured`, `svi-mixture`, `svi-forward-kl`, `svi-cubo`, `svi-f-divergence`, `svi-tail-adaptive` and
  * `svi-amortised` (which is not in `methodKinds`).
+ * `svi-renyi`, `svi-structured`, `svi-mixture`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through` and `svi-amortised` (which is not in `methodKinds`).
  *
  * @concept variational-inference
  * @index table The specs of the stochastic variational methods by kind: guides, estimator and knobs as data.
@@ -89,6 +105,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
  * ```ts
  * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
  * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised']
  * ```
  */
 export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
@@ -99,6 +116,10 @@ export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
   'svi-renyi': renyiSpec,
   'svi-structured': structuredSpec,
   'svi-mixture': mixtureSpec,
+  'svi-discrete': discreteSpec,
+  'svi-vimco': vimcoSpec,
+  'svi-relaxed': relaxedSpec,
+  'svi-straight-through': straightThroughSpec,
   'svi-amortised': amortisedSpec,
   'svi-forward-kl': forwardKlSpec,
   'svi-cubo': cuboSpec,

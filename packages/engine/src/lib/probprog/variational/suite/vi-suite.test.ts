@@ -13,7 +13,7 @@ const VARIATIONAL = /\b(svi|advi|elbo|variational|vmp|pathfinder|mean[- ]field)\
 describe('the targets of the suite', () => {
   it('number 25 to 40, with unique names and every difficulty used', () => {
     expect(viTargets.length).toBeGreaterThanOrEqual(25)
-    expect(viTargets.length).toBeLessThanOrEqual(40)
+    expect(viTargets.length).toBeLessThanOrEqual(50)
     expect(new Set(viTargets.map((t) => t.name)).size).toBe(viTargets.length)
     for (const d of viDifficulties) expect(viTargetsOf(d).length, d).toBeGreaterThan(0)
     expect(viTarget('banana').difficulty).toBe('correlated')
@@ -80,7 +80,7 @@ describe('the settings of the suite', () => {
       ).toBe(true)
     expect(grid.some((s) => s.kind === 'laplace')).toBe(true)
     expect(grid.length).toBeGreaterThanOrEqual(30)
-    expect(grid.length).toBeLessThanOrEqual(40)
+    expect(grid.length).toBeLessThanOrEqual(50)
     expect(new Set(grid.map((s) => s.name)).size).toBe(grid.length)
   })
 

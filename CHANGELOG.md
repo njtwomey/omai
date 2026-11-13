@@ -155,6 +155,47 @@ with no continuous latent site with the method's sentence.
   maximum of the objective is refused with the reason. `svi/elbo` of the method is the sample-average ELBO, described on the contract as not a
   bound; the paths of its own are `dadvi/*`. No existing number changed.
 
+- Wave 3b-ii, gap 18: an automatic guide for discrete latents, and the ways to fit it. `autoDiscrete` (registry guide, group `discrete`,
+  `discrete: 'score'`, `bound: 'lower'`) is mean field over every latent site: a normal on the unconstrained scale for each continuous
+  site, and for each discrete one a Bernoulli, a categorical (any finite integer range, shifted to its lowest value), a one-hot
+  categorical or a Poisson (the integers from some value up, which `guideSites` refused) with learned logits or rate per element of the
+  site's plates, so a subsampled plate subsamples them. `traceDiscrete` (`discreteElbo`) sums over the joint states of the guide's discrete
+  sites when they fit in `maxCells` and otherwise scores them with the Rao-Blackwellised score function and a baseline, the choice made once
+  from the cells of the guide (`svi/diag/enumerated`). `relaxed` (`relaxedElbo`) is the Concrete / Gumbel-softmax relaxation (Maddison et
+  al. and Jang et al. 2017) of the Bernoulli and one-hot sites of the guide and of the model, with a temperature and an annealing schedule
+  (`temperature`, `temperatureEnd`, `annealSteps`, `anneal`): the model is evaluated on the relaxed values, its prior at the site replaced by
+  the Concrete one, and the objective is the ELBO of the relaxed model, so the entry declares `discrete: 'relaxed'` and `bound: 'none'`.
+  `straightThrough` (`straightThroughElbo`) draws exactly hard values and passes the gradient of the relaxed draw, the model scoring the
+  hard value under its own discrete density, so its number is the ELBO of the discrete guide (`bound: 'lower'`, with a biased gradient).
+  Validity: a relaxed value stands for a discrete one only where the model reads it through a smooth function (a `oneHotCategorical`
+  contracted with a matrix, a `bernoulli` used as a number). `relaxationReport` runs the program with a tagged interior value at each site
+  and records the operations that read it as an index (`take`, a cast to an integer) or through a step (a comparison): the methods
+  `svi-relaxed` and `svi-straight-through` refuse an integer `categorical` site, an index use (both) and a step use (the Concrete one), naming the
+  site and the operation, where the straight-through form evaluates only the hard values and accepts the step. The kinds are `svi-discrete`
+  (`estimator`: `auto`, `score`, `enumerate`), `svi-relaxed` and `svi-straight-through`, on a `VariationalSpec.check` hook (a method for
+  discrete latents has no use for a continuous one: the other SVI methods still refuse a model with none), and `svi()` accepts `autoDiscrete`
+  on a model with only discrete latents. Verified against references that do not use the code: on a mixture of three rows and three components
+  (27 joint states) the exact ELBO and its gradient by enumeration, which the score-function estimators match (the plain one, the
+  Rao-Blackwellised one with each baseline: every coordinate within 2 standard errors), and the fit by enumeration recovers the exact
+  posterior marginals to 0.02 with an ELBO within 0.01 of the log evidence; a coupled model whose mean-field optimum, from coordinate ascent
+  written in plain numbers, is reached to 0.01 with an ELBO 0.026 below the evidence; the best Poisson on an unbounded site found by search; the
+  Concrete ELBO of one binary site by quadrature (its estimates average to the integral, its fit reaches the integral's optimum, whose
+  logit error against the exact posterior falls 0.395, 0.275, 0.215, 0.175 over temperatures 2, 1, 0.5, 0.25) and the reparameterised
+  gradient against finite differences (1.3e-9); the straight-through value is the exact ELBO in expectation. On the ordered mixture benchmark
+  `svi-discrete` gives the means -1.83 and 2.28 of `svi` (-1.86 and 2.29). The suite's `viFamilyOfGuide` has
+  `autoDiscrete: 'mean-field'` (the one line of the suite this change needed), and the default grid has five settings more (33 to 38:
+  `autoNormal/traceDiscrete`, `autoNormal/vimco`, `autoNormal/relaxed`, `autoNormal/straightThrough`, `autoDiscrete/trace`), so
+  `make vi-digest-check` lists their cells as new until the digest is accepted.
+- Wave 3b-ii: VIMCO (Mnih and Rezende 2016). `vimcoElbo` (registry `vimco`, `bound: 'lower'`, `discrete: 'score'`; method `svi-vimco`) is the
+  importance-weighted bound of K draws with the score function for the guide's non-reparameterised sites and, for each draw, the bound
+  recomputed with that draw's weight replaced by the geometric mean of the others' as its baseline (`vimcoBaselines`), the reparameterised sites
+  keeping their pathwise gradient. Against the exact bound of the 27-state guide (the sum over all 27^K tuples of states) its gradient is
+  unbiased at K = 2 and 3, with and without the baseline; the baseline cuts the total variance 13.9-fold at K = 3 (34.7 against 481.5), and
+  it is below the plain score-function ELBO averaging the same three draws (124). The same point measured for the library's other control
+  variates (total variance of the gradient, one draw): plain 370, moving average 72, Rao-Blackwellised 50, with a moving average 16, learned
+  linear 16. REBAR and RELAX are not built, nor the input-dependent network baseline of NVIL; the learned linear baseline of `traceGraphElbo`
+  regresses on the site's parents only.
+
 ## 0.1.13
 
 Released 2026-11-13. This release covers the whole probabilistic-programming increment: the inference methods, the message-passing
