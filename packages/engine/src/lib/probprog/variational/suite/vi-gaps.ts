@@ -13,7 +13,7 @@
  * (`verdict`, `setting`, `guide`, `estimator`, `kind`, `target`, `difficulty`, `family`, `miss`, `reason`; `miss` is `absurd`, `near`,
  * `gross` or `none`, from the numbers of the cell): `kind:svi-natural & verdict:wrong` claims every wrong cell of the natural-gradient method.
  *
- * @index module The gaps of variational inference in omai, each with kind, size, wave, plan and the cells it claims.
+ * @index module The gaps of variational inference: kind, size, wave, plan, claimed cells.
  */
 
 import type { ViCell } from './vi-matrix.ts'
@@ -546,7 +546,7 @@ function rows(): readonly Row[] {
  * The gaps, in the order of the audit's table. `claims` is empty here: it is derived from the matrix by `viGapsRefusing`.
  *
  * @concept variational-inference
- * @index table The gaps of variational inference, from the audit, with wave, plan, size and markers for the cells they claim.
+ * @index table The VI gaps: audit rows and suite findings, with wave, plan, markers.
  * @example
  * ```ts
  * import { viGaps } from 'omai-engine/probprog/variational'

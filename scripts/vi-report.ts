@@ -148,7 +148,7 @@ function matrixSection(cells: readonly ViCell[]): string {
   const families = [...new Set(viSettings('default').map((s) => s.family))]
   const total = (v: ViVerdict): number => count(cells, (c) => c.verdict === v)
   const lines: string[] = [
-    `**${cells.length}** cells (${new Set(cells.map((c) => c.target)).size} targets by ${new Set(cells.map((c) => c.setting)).size} settings), budgets small and fixed, seeds fixed. ${viVerdicts.map((v) => `${total(v)} ${v}`).join(', ')}.`,
+    `**${cells.length}** cells (${new Set(cells.map((c) => c.target)).size} targets by ${new Set(cells.map((c) => c.setting)).size} settings), budgets small and fixed, seeds fixed. ${viVerdicts.map((v) => `${total(v)} ${v}`).join(', ')}. ${count(cells, (c) => c.surprise === true)} cells agree with the reference although a declared difference covers their setting.`,
     '',
     'Each entry is the count of cells with a verdict: `a` agrees, `d` differs as declared, `r` refused, `x` diverged, `u` unconverged, `w` wrong.',
     '',

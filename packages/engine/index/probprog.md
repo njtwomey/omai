@@ -309,3 +309,15 @@ The registry of the variational family: three tables, `estimators` (the ways to 
 - table `estimators`: The ELBO estimators by name, with bound, discrete handling, knobs and checks. `src/lib/probprog/variational/registry/estimators.ts:193` `omai-engine/probprog`
 - table `guides`: The guide families by name, each with its bound, groups, knobs, discrete handling and starts. `src/lib/probprog/variational/registry/guides.ts:270` `omai-engine/probprog`
 - table `inits`: The guide initialisations by name: random and Laplace. `src/lib/probprog/variational/registry/inits.ts:93` `omai-engine/probprog`
+
+## probprog/variational/suite
+
+The suite that tests variational inference: targets (posteriors with a reference answer that is independent of the method under test and a stated difficulty, one file per difficulty under `targets/`), settings (one choice of estimator, guide, optimiser and initialisation, or one method kind, read from the registry by rules and never listed by hand), the matrix of the one against the other (`viMatrix`, each cell a verdict with the numbers behind it, `viCoverage` its counts) and the gaps kept as data (`vi-gaps.ts`: the thirty gaps of the audit and what the suite found beyond them, each with the cells it claims, and the check that no failing cell is left without one). The proof that a change moved nothing is `make vi-digest-check`, the generated page `docs/probprog/vi-status.md`; the plan is `docs/probprog/svi.md`. The shape follows the suite of expectation propagation (`probprog/ep`), organised by the difficulty of the posterior instead of the factor.
+
+- module `vi-gaps.ts` (file): The gaps of variational inference: kind, size, wave, plan, claimed cells. `src/lib/probprog/variational/suite/vi-gaps.ts:1` `omai-engine/probprog`
+
+- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:494` `omai-engine/probprog`
+- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:428` `omai-engine/probprog`
+
+- table `viGaps`: The VI gaps: audit rows and suite findings, with wave, plan, markers. `src/lib/probprog/variational/suite/vi-gaps.ts:556` `omai-engine/probprog`
+- table `viTargets`: The VI suite's targets: posteriors with a reference answer, a difficulty and declared differences. `src/lib/probprog/variational/suite/vi-target-list.ts:49` `omai-engine/probprog`

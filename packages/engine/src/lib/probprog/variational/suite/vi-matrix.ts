@@ -417,7 +417,7 @@ export function viCell(
  * @returns The cells, in the order targets then settings.
  * @throws OmaiError with code `value` when `targets` names nothing the suite has.
  * @concept variational-inference
- * @index function Run every target of the VI suite against every setting; each cell has a verdict and its numbers.
+ * @index function Run VI suite targets against settings: a verdict and numbers per cell.
  * @example
  * ```ts
  * import { viMatrix } from 'omai-engine/probprog/variational'

@@ -11,11 +11,11 @@ the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the progra
   funnel, heavy tails, multimodal, discrete latent, non-conjugate, constrained, high-dimensional, hierarchical, nonparametric,
   identifiability), each a model with a reference that is not a variational fit (closed forms, quadratures, analytic marginals, two stored
   NUTS runs with their provenance), a named tolerance rung with its reason and the settings declared to differ from it (`defineViTarget`,
-  `viTargets`, `viTolerance`); settings read from the registry by rules (`viSettings`: the default grid of 34 and the `all` grid of every
+  `viTargets`, `viTolerance`); settings read from the registry by rules (`viSettings`: the default grid of 33 and the `all` grid of 97, every
   guide and estimator pair); the matrix `viMatrix` and `viCoverage` (a verdict per cell: agrees, differs as declared, refused with the
   registry's reason, diverged, unconverged, wrong, and the mean error, sd ratio, ELBO gap and drift behind it); `vi-gaps.ts` (the thirty
-  gaps of the audit and six found by the suite, each with the cells it claims, `viGapsRefusing`, `unclaimedFailures`); `make vi-digest` and
-  `make vi-digest-check` against `docs/probprog/vi-digest.json`, `make vi-report` and `make vi-report-check` for the generated
+  gaps of the audit and four found by the suite, each with the cells it claims, `viGapsRefusing`, `unclaimedFailures`); `make vi-digest` and
+  `make vi-digest-check` against `docs/probprog/vi-digest.json` (1,056 cells, bit-identical across processes), `make vi-report` and `make vi-report-check` for the generated
   `docs/probprog/vi-status.md`; `scripts/digest-common.ts` holds what the EP digest and the VI digest share.
 - Wave 2b, gap 1: the objective of `autoMixtureNormal` is now the ELBO of the mixture. The guide scored the joint density of
   component and latent, log pi_c + log q_c(z), which leaves out the entropy of the component given the latent, so with K
