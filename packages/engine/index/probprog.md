@@ -292,7 +292,7 @@ The variational inference methods, on the common convention of the inference met
 - estimator `renyiSviMethod`: Variational inference on the Renyi alpha-divergence bound. `src/lib/probprog/variational/methods/svi-extra-methods.ts:209` `omai-engine/probprog/methods`
 - estimator `stickingTheLandingMethod`: Variational inference with sticking-the-landing and doubly reparameterised gradients. `src/lib/probprog/variational/methods/svi-extra-methods.ts:186` `omai-engine/probprog/methods`
 - estimator `structuredSviMethod`: Variational inference with structured, full-rank, low-rank or flow guides, optionally Laplace-started. `src/lib/probprog/variational/methods/svi-guide-methods.ts:110` `omai-engine/probprog/methods`
-- estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/variational/methods/svi-method.ts:92` `omai-engine/probprog/methods`
+- estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/variational/methods/svi-method.ts:96` `omai-engine/probprog/methods`
 - estimator `traceEnumSviMethod`: Variational inference with discrete latents summed out exactly (TraceEnum). `src/lib/probprog/variational/methods/svi-extra-methods.ts:161` `omai-engine/probprog/methods`
 - estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/variational/methods/svi-extra-methods.ts:133` `omai-engine/probprog/methods`
 

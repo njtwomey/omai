@@ -132,6 +132,11 @@ export function blowsUp(m: Monitor, elbo: number, factor: number): boolean {
   return c.centre - elbo > factor * Math.max(Math.abs(c.centre), c.spread, 1)
 }
 
+/** The mean of the recent estimates (the last 31, or all of them before that): the run's ELBO at the end, or NaN before any estimate. */
+export function recentMean(m: Monitor): number {
+  return (m.recent.shape[0] ?? 0) === 0 ? Number.NaN : item(mean(m.recent))
+}
+
 /** The median of the recent estimates (a start's score at the end of its pilot), or NaN before any. */
 export function recentMedian(m: Monitor): number {
   return (m.recent.shape[0] ?? 0) === 0 ? Number.NaN : medianOf(m.recent)

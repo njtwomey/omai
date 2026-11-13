@@ -37,7 +37,7 @@ import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { type AutoGuide, autoNormal } from '../guides/guides.ts'
-import { blowsUp, isSettled, look, type Monitor, recentMedian, startMonitor } from './_monitor.ts'
+import { blowsUp, isSettled, look, type Monitor, recentMean, recentMedian, startMonitor } from './_monitor.ts'
 
 /** A learnable parameter: its support and its value on the unconstrained scale. */
 interface ParamEntry {
@@ -436,7 +436,7 @@ export interface SviSignals {
   readonly restarts: number
   /** The start the run is on, or after the pilots the one that won (0 without restarts). */
   readonly start: number
-  /** The moving average of the ELBO at the end of the run (time scale `window` steps; NaN before the first estimate). */
+  /** The ELBO at the end of the run, smoothed: the mean of the last 31 estimates (all of them before that; NaN before the first). */
   readonly smoothedElbo: number
   /** Why the run diverged, or null. */
   readonly failure: string | null
@@ -498,7 +498,7 @@ export function sviSignals(
     settled,
     restarts: r === null ? 0 : Math.min(r.index, r.starts - 1),
     start: r === null ? 0 : r.index >= r.starts ? r.winner : r.index,
-    smoothedElbo: state.monitor.fast,
+    smoothedElbo: recentMean(state.monitor),
     failure: state.failure,
   }
 }
@@ -533,7 +533,7 @@ export interface SviFitSignals {
   /** The driver's verdict: `budget` when the run used its steps with the ELBO no longer rising, `stopped` when it was still rising. */
   readonly status: 'diverged' | 'converged' | 'budget' | 'stopped'
   readonly reason: string
-  /** The final smoothed ELBO: the moving average of the estimates (the last estimate's moving average before ten of them). */
+  /** The final smoothed ELBO: the mean of the last 31 estimates of the run (the moving average `smoothed` before the first). */
   readonly finalElbo: number
 }
 
