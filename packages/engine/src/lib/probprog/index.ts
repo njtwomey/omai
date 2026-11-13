@@ -1,8 +1,11 @@
 /**
  * Probabilistic programming, NumPyro style: programs written with `sample` and `observe`, effect handlers (including
  * `reparam`, `collapse`, `lift`, `scope` and Gen-style trace operations), log densities, model analysis, inference engines
- * (MCMC, variational, SMC, exact enumeration) and a planner that can choose among them (one way in, not the only one),
- * posteriors, predictive distributions and model criticism. The engines folder is part of this entry point. Beside the
+ * (MCMC, SMC, exact enumeration) and a planner that can choose among them (one way in, not the only one),
+ * posteriors, predictive distributions and model criticism. The engines folder is part of this entry point, and so is
+ * `variational`: the ELBO estimators, the guides, the SVI, natural-gradient, Pathfinder and Laplace engines and methods and
+ * the registry of estimators, guides and initialisations that the methods are built from (also the import path
+ * `omai-engine/probprog/variational`). Beside the
  * programs, `model` is the model layer (a builder producing a JSON-able spec with named dimensions, data binding,
  * static analysis, structure reports and drawing, compiled to programs and to factor graphs), `inference` holds the
  * inference methods (each with its own knobs, typed tape, budget and anytime snapshots, and no universal entry point),
@@ -14,18 +17,7 @@ export * from './analysis.ts'
 export * from './collapse.ts'
 export * from './criticism.ts'
 export * from './density.ts'
-export * from './elbo-diagnostics.ts'
-export * from './elbo-enum.ts'
-export * from './elbo-extra.ts'
-export * from './elbo-graph.ts'
-export * from './elbo.ts'
 export * from './graph.ts'
-export * from './guides-amortised.ts'
-export * from './guides-flow.ts'
-export * from './guides-init.ts'
-export * from './guides-mixture.ts'
-export * from './guides-structured.ts'
-export * from './guides.ts'
 export * from './handlers.ts'
 export * from './infer.ts'
 export * from './lift.ts'
@@ -42,3 +34,4 @@ export * as inference from './inference/index.ts'
 export * as model from './model/index.ts'
 export * as models from './models/index.ts'
 export * as validation from './validation/index.ts'
+export * from './variational/index.ts'

@@ -37,6 +37,7 @@ variational/
   registry/      one table each for estimators, guides and initialisations; defineEstimator, defineGuide, defineInit
   estimators/    the ELBO family (plain, mean-field, graph, enumerated, Renyi, importance-weighted, STL, DReG, ...)
   guides/        the guide families and the automatic construction
+  engines/       the loops: SVI, natural-gradient SVI, Pathfinder, Laplace (flat in omai-engine/probprog, as they were)
   methods/       the inference methods on the common convention (one wrapper, one posterior builder)
   params/        the typed parameter spec of a guide (section 4)
   diagnostics/   ELBO trace, PSIS k-hat of the guide, importance-weighted evaluation, variational SBC
@@ -92,5 +93,38 @@ a number reports at least EXACT; a deliberate change is accepted in a commit of 
 
 ## 7. Status
 
-Wave 1 to wave 5: not started (2026-11-13). The audit's measurements (666 runs at seed 0) are the starting point for the matrix; its
-scripts are in the author's scratchpad and are not part of the repository.
+**Wave 1 is done (2026-11-13): the structure.** No behaviour changed: a baseline script ran every method kind, the plain `svi()` function with every guide
+and estimator, an amortised guide and VMP on small models with fixed seeds before the move and after it, and every number, tape path and refusal sentence was
+identical (117,663 compared values; the differences are the declared gains of the plain `svi` method and the new `guide` knob of `svi-natural`).
+
+What moved (42 files, `git mv`, tests with them): `probprog/elbo*.ts` to `variational/estimators/`; `probprog/guides*.ts` to `variational/guides/`;
+`probprog/engines/{svi,svi-natural,pathfinder,laplace}.ts` to `variational/engines/` (a folder of its own, not `methods/`: the engines are exported flat from
+`omai-engine/probprog` as they always were, and the engine and the method of Pathfinder both export a `PathfinderPath`, so the methods cannot be flat beside them);
+`probprog/inference/{svi-*,pathfinder-method,laplace-method}.ts` and `_variational.ts` (now `variational-method.ts`, public) to `variational/methods/`, which is a
+namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by `omai-engine/probprog/inference`. Everything else of
+the folder is flat into `omai-engine/probprog`, and `omai-engine/probprog/variational` is an import path of its own. `diagnostics/`, `params/` and `suite/` exist
+and are empty. The oracle cases and fixtures keep their paths (`oracle/cases/probprog/elbo.py`, `fixtures/probprog/engines/*.json`): the golden tests load them by name.
+
+The registry (`variational/registry/`): `defineEstimator`, `defineGuide`, `defineInit`, `defineTable`, the tables `estimators` (`trace`, `traceMeanField`,
+`importanceWeighted`, `renyi`, `traceGraph`, `traceEnum`, `stl`, `dreg`), `guides` (`autoNormal`, `autoMultivariateNormal`, `autoLowRankMultivariateNormal`,
+`autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`, `autoLaplace`, `amortised`) and `inits` (`random`, `laplace`). Every entry
+has `name`, `summary`, `check(analysis)`, `knobs` (a `Space`), `bound`, `discrete`, `reparameterised` and an optional `note`; an estimator has `factory` and
+`make(config)`; a guide has `factory`, `groups` (with its place in each: what a method kind selects by), `needs` (the inputs beyond a program, for `amortised`),
+`starts`, `naturalFamily` and `make(program, config, options)`; an init has `start(program, guide, config)`. What the tables say that the code does not hide:
+`autoDelta` and `autoLaplace` have `bound: 'none'`; `autoMixtureNormal` has `bound: 'none'` with a note that it is documented as a lower bound and measured above
+the log evidence (gap 1, wave 2b); `renyi` has `bound` as a function of its alpha (`upper` below 0); `traceMeanField` has `discrete: 'none'` and a `check` that
+refuses a model with a discrete latent (gap 2, wave 2b), which the method kinds do not consult yet (their `check` is unchanged); `stl` and `dreg` are `surrogate`.
+The method kinds read the tables: `selectGuides` gives the guides of a kind by group, `guideKnobs` is the union of the guides' knobs, `initKnob` the `inits` names.
+`variationalKinds` says which entries each kind reads, and `registry.test.ts` checks that every entry is reachable from a kind and every kind reads only entries
+that exist. The amortised method is not in `methodKinds` (it needs `sites` and `input`, which are values): it is `amortisedSviMethod(model, { sites, input })`, and
+its guide is the `amortised` entry (`make` refuses without them).
+
+The methods: `sviMethod` and the six others are specs given to `variationalMethod`; the natural-gradient Gaussian, Pathfinder and Laplace methods have their own
+state and tape, and share the posterior builder (`variationalPosterior`, `failedPosterior`). The plain `svi` method gained the guides `autoLowRankMultivariateNormal`,
+`autoIafNormal` and `autoLaplace`, the guide knobs, `schedule`, `varianceEvery`, `varianceRepeats`, `svi/gradNorm` and a hand-written guide in its options.
+`SviOptions` accepts `optimiser` (`optimizer` is a deprecated alias; the algorithm's recorded config keeps the key `optimizer`); `svi-natural` accepts `guide`
+(`autoNormal`, `autoMultivariateNormal`) and keeps `family`.
+
+Not done in wave 1, by design: the mathematics of the estimators (waves 2b, 2c), the suite, the digest (wave 2a), the typed parameters and the tensor sweep (wave 3a).
+The audit's measurements (666 runs at seed 0) are the starting point for the matrix; its scripts are in the author's scratchpad and are not part of the repository.
+Waves 2 to 5: not started.

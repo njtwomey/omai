@@ -3470,7 +3470,7 @@ unchanged and is one way in, not the only one: there is no universal entry point
 engine (and the algorithms beside them) is also an inference method of its own in `inference/`, with its own knobs, typed
 tape, capability check, budget and anytime snapshots, which the user chooses; message passing (EP, VMP) lives in its
 own domain, `message-passing/` (4.32a), and runs on a spec through `model/factors.ts`. Adding an engine is adding a file
-to `engines/` (inlined into `omai-engine/probprog`); the folders `model/`, `inference/`, `models/` and `validation/` are
+to `engines/` (inlined into `omai-engine/probprog`), a variational estimator or guide is one entry of the tables of `variational/registry`; the folders `model/`, `inference/`, `models/` and `validation/` are
 namespaces (`omai-engine/probprog/model`, `/inference`, `/models`, `/validation`, with `/model/dists`). The handler stack
 (`_stack.ts`) is internal bookkeeping like the transform depth of `autodiff`: pushed and popped by try/finally around one
 call, empty whenever no program runs.
@@ -3539,20 +3539,6 @@ the model layer, the inference methods, validation and the benchmark models.
   recovered by `inferDiscrete`; `mcmcAlgorithm` (the driver: a starting point per chain, one step that samples all chains, a
   step per draw to recover enumerated sites; `mcmc/` paths; `mcmcPosterior` reads the state) and `inferDiscreteAlgorithm`
   (a site per step); `engines/mcmc-options.ts`: `mcmcKernels`, `initStrategies`.
-- `engines/svi.ts`: stochastic variational inference (`sviAlgorithm`, `svi`): automatic or custom guides, any ELBO
-  estimator, optimisers on unconstrained parameters, subsampling over plates.
-- `engines/svi-natural.ts`: natural-gradient SVI (Hoffman et al. 2013): `conjugateNaturalGradientAlgorithm` (minibatch
-  updates in natural parameters for programs whose latents are conjugate priors of their observations, from `dists`'
-  conjugate pairs and `exponentialFamily`; batch CAVI at rate one, `naturalRate`) and `gaussianNaturalGradientAlgorithm`
-  (any model with a mean-field or full-rank Gaussian guide, steps in the mean parameters: `naturalStepDiagonal`,
-  `naturalStepFullRank`).
-- `engines/pathfinder.ts`: Pathfinder (Zhang et al. 2022) as `pathfinderAlgorithm` (one L-BFGS iteration of every path per
-  step; the best-ELBO normal, several paths as a mixture, importance draws with Pareto-smoothed weights and the k-hat) and
-  `pathfinderPosterior`.
-- `engines/laplace.ts`: Laplace approximation at the MAP estimate (`laplaceFit`), with the Laplace evidence;
-  `laplaceAt` is its curvature stage (the Hessian at a point an optimiser reached), and a mode that is not a point of
-  the posterior (a scale run off to the boundary, an ill-conditioned or non-finite curvature) is reported with the
-  coordinates that ran off.
 - `engines/smc.ts`: sequential Monte Carlo: a bootstrap particle filter for programs with `markov` structure, and
   adaptive tempering for static programs, with evidence estimates.
 - `engines/importance.ts`: likelihood weighting and importance sampling with a guide, marginal-likelihood estimates,
@@ -3562,32 +3548,62 @@ the model layer, the inference methods, validation and the benchmark models.
 - `infer.ts`: `defaultEngines`, `plan(model, data)` (ranked engines with reasons: quality first, then cost, within a
   budget), `infer(model, data, { engine: 'auto' | name | engine, budget })` with fallback when an engine fails,
   `explainPlan`, `withDiagnostics`.
-- `guides.ts`: automatic guides (`autoDelta`, `autoNormal`, `autoMultivariateNormal`, `autoLowRankMultivariateNormal`,
-  `autoLaplace`, and the normalising-flow guide `autoIafNormal`), `guideSites`. A vector support over a plated scalar
-  site (ordered means) is the site's event, so the guides draw it outside the plate.
-- `guides-structured.ts`: `autoStructured`, a Gaussian over the flat unconstrained latent vector that follows the model's
-  graph (blocks with full or diagonal covariance, each block's mean a learned linear function of its parents, its Markov
-  blanket or every earlier block; `guideStructure`, `structuredInitialParams`): between mean field and full rank.
-- `guides-init.ts`: `laplaceInitialParams`, the starting parameters of an automatic guide set from a Laplace fit.
-- `guides-amortised.ts`: `amortisedGuide`, the encoder of a variational autoencoder for the local latents of a plate (the
-  library's `mlp` maps each data point's features to its latent's location and scale), mean-field normals for the global
-  sites, and `amortisationGap`.
-- `guides-flow.ts`: `autoFlowNormal`, planar, radial and RealNVP coupling flows over the flat latent vector.
-- `guides-mixture.ts`: `autoMixtureNormal`, a mixture-of-Gaussians guide whose component is a discrete guide site
-  (`auto_component`), enumerated by `traceEnumElbo`, for posteriors with several modes.
-- `elbo.ts`: ELBO estimators (`traceElbo`: reparameterised with score-function terms and baselines;
-  `traceMeanFieldElbo`: analytic KL; `renyiElbo`; `importanceWeightedElbo`), `particle`, `elboAt` (fixed draws),
-  `renyiBound`.
-- `elbo-graph.ts`: `traceGraphElbo`, the Rao-Blackwellised score-function ELBO (Pyro's `TraceGraph_ELBO`): a
-  non-reparameterised guide site is credited only with the cost of the sites that depend on it (`dependencyGraph`, costs
-  kept per plate element), with a baseline (moving average, leave-one-out, or learned by recursive least squares).
-- `elbo-enum.ts`: `traceEnumElbo` (Pyro's `TraceEnum_ELBO`): discrete model sites the guide does not draw are summed out
-  by plated contraction inside every particle, finite discrete guide sites are enumerated and weighted, so their
-  parameters get exact gradients.
-- `elbo-extra.ts`: `stlElbo` (sticking the landing) and `dregElbo` (the doubly reparameterised importance-weighted
-  gradient), which change how the gradient is formed and not what the bound is.
-- `elbo-diagnostics.ts`: `gradientMoments`, the mean and per-coordinate variance of an estimator's gradient over repeated
-  draws, its signal-to-noise ratio (a method puts `svi/gradVariance` on its tape with it).
+- `variational/` (flat into `omai-engine/probprog`, and the import path `omai-engine/probprog/variational`; the plan and its
+  status are `docs/probprog/svi.md`, the audit `docs/probprog/svi-audit.md`): variational inference, in folders of its own.
+  - `registry/`: the three tables the methods are built from and their constructors. `define.ts`: `defineEstimator`,
+    `defineGuide`, `defineInit`, `defineTable`, `refine` and `exposeKnobs` (an entry's knob offered by a method with its own
+    default). `estimators.ts`: the table `estimators` (`trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`,
+    `traceEnum`, `stl`, `dreg`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
+    `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
+    `autoLaplace`, `amortised`), `selectGuides` (the guides a method offers, by group), `guideMakers`. `inits.ts`: the table
+    `inits` (`random`, `laplace`). `knobs.ts`: `guideKnobs`, `initKnob`, `optimiserKnobs`, read from the tables and from
+    `optim`. `checks.ts`: the verdicts the entries and the methods share. Every entry declares its name, summary, `check`
+    (a `Verdict` on a model), knobs as a `Space`, `bound` (`lower`, `upper`, `surrogate`, `none`), `discrete` (`none`,
+    `enumerate`, `score`, `relaxed`) and `reparameterised`, and an optional `note`; a guide adds its `groups`, what it
+    `needs`, the starts that apply and its natural-gradient family.
+  - `estimators/`: `elbo.ts` (`traceElbo`: reparameterised with score-function terms and baselines; `traceMeanFieldElbo`:
+    analytic KL; `renyiElbo`; `importanceWeightedElbo`; `particle`, `elboAt` (fixed draws), `renyiBound`), `elbo-graph.ts`
+    (`traceGraphElbo`, the Rao-Blackwellised score-function ELBO, Pyro's `TraceGraph_ELBO`: a non-reparameterised guide
+    site is credited only with the cost of the sites that depend on it, with a baseline: moving average, leave-one-out, or
+    learned by recursive least squares), `elbo-enum.ts` (`traceEnumElbo`, Pyro's `TraceEnum_ELBO`: discrete model sites the
+    guide does not draw are summed out by plated contraction inside every particle, finite discrete guide sites are
+    enumerated and weighted), `elbo-extra.ts` (`stlElbo`, sticking the landing, and `dregElbo`, the doubly reparameterised
+    importance-weighted gradient: they change how the gradient is formed and not what the bound is) and `elbo-diagnostics.ts`
+    (`gradientMoments`, the mean and per-coordinate variance of an estimator's gradient over repeated draws).
+  - `guides/`: `guides.ts` (automatic guides `autoDelta`, `autoNormal`, `autoMultivariateNormal`,
+    `autoLowRankMultivariateNormal`, `autoLaplace` and the normalising-flow guide `autoIafNormal`, `guideSites`; a vector
+    support over a plated scalar site (ordered means) is the site's event, so the guides draw it outside the plate),
+    `guides-structured.ts` (`autoStructured`, a Gaussian over the flat unconstrained latent vector that follows the model's
+    graph, blocks with full or diagonal covariance, each block's mean a learned linear function of its parents, its Markov
+    blanket or every earlier block; `guideStructure`, `structuredInitialParams`), `guides-init.ts` (`laplaceInitialParams`,
+    the starting parameters of an automatic guide set from a Laplace fit), `guides-amortised.ts` (`amortisedGuide`, the
+    encoder of a variational autoencoder for the local latents of a plate, mean-field normals for the global sites, and
+    `amortisationGap`), `guides-flow.ts` (`autoFlowNormal`: planar, radial and RealNVP coupling flows) and
+    `guides-mixture.ts` (`autoMixtureNormal`, a mixture-of-Gaussians guide whose component is a discrete guide site,
+    enumerated by `traceEnumElbo`).
+  - `engines/`: the loops, each an `Algorithm` with a one-call function. `svi.ts`: stochastic variational inference
+    (`sviAlgorithm`, `svi`): automatic or custom guides, any ELBO estimator, optimisers on unconstrained parameters
+    (`optimiser`, and `optimizer` as the older spelling), subsampling over plates. `svi-natural.ts`: natural-gradient SVI
+    (Hoffman et al. 2013): `conjugateNaturalGradientAlgorithm` (minibatch updates in natural parameters for programs whose
+    latents are conjugate priors of their observations; batch CAVI at rate one, `naturalRate`) and
+    `gaussianNaturalGradientAlgorithm` (any model with a mean-field or full-rank Gaussian guide, steps in the mean
+    parameters: `naturalStepDiagonal`, `naturalStepFullRank`). `pathfinder.ts`: Pathfinder (Zhang et al. 2022) as
+    `pathfinderAlgorithm` and `pathfinderPosterior`. `laplace.ts`: the Laplace approximation at the MAP estimate
+    (`laplaceFit`), with the Laplace evidence; `laplaceAt` is its curvature stage, and a mode that is not a point of the
+    posterior is reported with the coordinates that ran off.
+  - `methods/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by
+    `omai-engine/probprog/inference`): the methods on the common convention. `variational-method.ts`: `variationalMethod`
+    and `VariationalSpec` (the one factory: which guides, which estimator, the knobs), `variationalKnobs`.
+    `variational-posterior.ts`: `variationalPosterior` and `failedPosterior`, the one posterior builder. `svi-method.ts`
+    (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
+    `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
+    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
+    `guide` and the older `family`, and `conjugateNaturalSviMethod`), `pathfinder-method.ts` (`pathfinderMethod`),
+    `laplace-method.ts` (`laplaceMethod`) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
+    says which entries of the tables every kind reads). Each method has its own `Space` and tape and takes a hand-written
+    guide as well as the automatic ones.
+  - `diagnostics/`, `params/`, `suite/`: empty, for the later waves of the programme (checks of a fit, the typed parameters
+    of a guide, the targets and settings that test it).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,
@@ -3779,12 +3795,8 @@ end, never what a run computes.
 - `ep-route.ts`: `epRoute(bound)`, the one place that chooses how EP runs a model (`ep`, `ep-grid` or `none`, with the verdict and the
   method); `ep-knobs.ts`: the run knobs of the three EP methods declared once (`epRunKnobs(method)` with per-method defaults, `EpKnobs`,
   `checkKnobKeys`, `atPower`, `epRunSettings`).
-- Variational methods beside `sviMethod`: `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
-  `stickingTheLandingMethod`, `renyiSviMethod`), `svi-guide-methods.ts` (`structuredSviMethod`, `mixtureSviMethod`,
-  `amortisedSviMethod`), `svi-natural-method.ts` (`naturalGradientSviMethod`, `conjugateNaturalSviMethod`),
-  `pathfinder-method.ts` (`pathfinderMethod`), built on `_variational.ts` (guide table, common knobs, gradient-variance
-  estimates); each has its own `Space` and tape and takes a hand-written guide as well as the automatic ones.
-  `svi-kinds.ts`: `sviExtraKinds`.
+- Variational methods (`sviMethod`, `traceGraphSviMethod`, `pathfinderMethod`, `laplaceMethod`, ...): in `variational/methods`, and
+  re-exported by this folder's `variational-methods.ts`, so `omai-engine/probprog/inference` exports what it always did.
 - Particle and evidence methods: `pmcmc-methods.ts` (`pmmhMethod` and `particleGibbsMethod` for a `StateSpaceFamily` with
   its observations, not a spec), `state-space-methods.ts` (`stateSpaceFilterMethod`: a numeric state-space model with the
   particle count, resampling scheme, ESS threshold and proposal (bootstrap, auxiliary, guided) as knobs, one observation
@@ -9019,7 +9031,7 @@ library for the same computation. They do not set a higher bar than that library
 | ArviZ                             | `lib/sampling/diagnostics.ts`, `lib/probprog/criticism.ts`                                        |
 | Infer.NET, libDAI                 | `lib/message-passing/` (EP and VMP as one engine; BP rules for four operators), `lib/pgm/`        |
 | PyMC, Stan (blocks)               | `lib/probprog/model/` (a spec with named dimensions; no text front end)                           |
-| BlackJAX                          | `lib/sampling/` (kernels), `lib/probprog/engines/pathfinder.ts`                                   |
+| BlackJAX                          | `lib/sampling/` (kernels), `lib/probprog/variational/engines/pathfinder.ts`                                   |
 | pgmpy                             | `lib/pgm/`                                                                                        |
 | DoWhy, EconML, causal-learn       | `lib/causal/`, `lib/pgm/causal/`, `methods/causal/`                                               |
 | NetworkX                          | `lib/graph/`                                                                                      |

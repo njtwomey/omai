@@ -2,38 +2,23 @@
 
 # probprog
 
-Probabilistic programming, NumPyro style: programs written with `sample` and `observe`, effect handlers (including `reparam`, `collapse`, `lift`, `scope` and Gen-style trace operations), log densities, model analysis, inference engines (MCMC, variational, SMC, exact enumeration) and a planner that can choose among them (one way in, not the only one), posteriors, predictive distributions and model criticism. The engines folder is part of this entry point. Beside the programs, `model` is the model layer (a builder producing a JSON-able spec with named dimensions, data binding, static analysis, structure reports and drawing, compiled to programs and to factor graphs), `inference` holds the inference methods (each with its own knobs, typed tape, budget and anytime snapshots, and no universal entry point), `models` the benchmark models with their truth, and `validation` the grid oracles, agreement tables, simulation-based calibration and the campaigns that check the engines.
+Probabilistic programming, NumPyro style: programs written with `sample` and `observe`, effect handlers (including `reparam`, `collapse`, `lift`, `scope` and Gen-style trace operations), log densities, model analysis, inference engines (MCMC, SMC, exact enumeration) and a planner that can choose among them (one way in, not the only one), posteriors, predictive distributions and model criticism. The engines folder is part of this entry point, and so is `variational`: the ELBO estimators, the guides, the SVI, natural-gradient, Pathfinder and Laplace engines and methods and the registry of estimators, guides and initialisations that the methods are built from (also the import path `omai-engine/probprog/variational`). Beside the programs, `model` is the model layer (a builder producing a JSON-able spec with named dimensions, data binding, static analysis, structure reports and drawing, compiled to programs and to factor graphs), `inference` holds the inference methods (each with its own knobs, typed tape, budget and anytime snapshots, and no universal entry point), `models` the benchmark models with their truth, and `validation` the grid oracles, agreement tables, simulation-based calibration and the campaigns that check the engines.
 
 - function `analysis.ts` (file): Static analysis of a program from one traced run. `src/lib/probprog/analysis.ts:1` `omai-engine/probprog`
 - function `handlers.ts` (file): Effect handlers (trace, condition, substitute, scale) that give programs meaning. `src/lib/probprog/handlers.ts:1` `omai-engine/probprog`
 - function `primitives.ts` (file): sample, observe and param: the vocabulary programs are written in. `src/lib/probprog/primitives.ts:1` `omai-engine/probprog`
 - function `reparam.ts` (file): Reparameterise a site into an auxiliary draw plus a transform. `src/lib/probprog/reparam.ts:1` `omai-engine/probprog`
 
-- function `amortisedGuide`: Guide whose local latents come from a neural encoder of each data point (amortised inference). `src/lib/probprog/guides-amortised.ts:103` `omai-engine/probprog`
-- function `autoFlowNormal`: Normalising-flow guide with planar, radial or RealNVP coupling layers. `src/lib/probprog/guides-flow.ts:67` `omai-engine/probprog`
-- function `autoMixtureNormal`: Mixture-of-Gaussians guide whose component is an enumerated guide site, for multimodal posteriors. `src/lib/probprog/guides-mixture.ts:48` `omai-engine/probprog`
-- function `autoStructured`: Structured Gaussian guide following the model's graph: parents, Markov blanket or full. `src/lib/probprog/guides-structured.ts:279` `omai-engine/probprog`
 - function `collapse`: Integrate conjugate latent sites out of a program (delayed sampling) with recover. `src/lib/probprog/collapse.ts:199` `omai-engine/probprog`
-- function `laplaceInitialParams`: Initial parameters of an automatic guide from a Laplace fit of the model. `src/lib/probprog/guides-init.ts:105` `omai-engine/probprog`
 - function `lift`: Turn param sites into sample sites with priors (Pyro's lift). `src/lib/probprog/lift.ts:40` `omai-engine/probprog`
 - function `posteriorChains`: MCMC posterior draws by chain and coordinate, with divergences and energy. `src/lib/probprog/posterior-chains.ts:50` `omai-engine/probprog`
 - function `regenerate`: Redraw selected sites from the program given the rest, with the MH weight (Gen's regenerate). `src/lib/probprog/trace-ops.ts:259` `omai-engine/probprog`
 
-- estimator `dregElbo`: Importance-weighted ELBO with the doubly reparameterised (DReG) gradient. `src/lib/probprog/elbo-extra.ts:126` `omai-engine/probprog`
-- estimator `stlElbo`: Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide. `src/lib/probprog/elbo-extra.ts:84` `omai-engine/probprog`
-- estimator `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/elbo-enum.ts:119` `omai-engine/probprog`
-- estimator `traceGraphElbo`: Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites. `src/lib/probprog/elbo-graph.ts:241` `omai-engine/probprog`
-
 ## probprog/engines
 
-The inference engines, part of `omai-engine/probprog`: exact ones (enumeration, conjugate updates, linear-Gaussian conditioning, chain forward-backward), MCMC (NUTS, Gibbs), weighting (importance sampling, SMC, ABC) and approximations (SVI, Laplace, EM), each with the contract that lets the planner choose between them.
+The inference engines, part of `omai-engine/probprog`: exact ones (enumeration, conjugate updates, linear-Gaussian conditioning, chain forward-backward), MCMC (NUTS, Gibbs), weighting (importance sampling, SMC, ABC) and the approximation EM, each with the contract that lets the planner choose between them. The variational engines (SVI, natural-gradient SVI, Pathfinder, Laplace) are in `variational/methods`, and are exported from this entry point too.
 
 - function `mcmc`: Run MCMC on a program and return a posterior. `src/lib/probprog/engines/nuts.ts:497` `omai-engine/probprog`
-- function `svi`: Stochastic variational inference for a model and a guide. `src/lib/probprog/engines/svi.ts:221` `omai-engine/probprog`
-
-- algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/engines/svi-natural.ts:122` `omai-engine/probprog`
-- algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/engines/svi-natural.ts:434` `omai-engine/probprog`
-- algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/engines/pathfinder.ts:173` `omai-engine/probprog`
 
 - table `mcmcKernels`: The MCMC kernels as one slot. `src/lib/probprog/engines/mcmc-options.ts:40` `omai-engine/probprog`
 
@@ -78,14 +63,12 @@ The shared convention of the inference methods of the probabilistic layer, avail
 - estimator `abcRejectionMethod`: Rejection ABC with summary statistics, as a one-step method. `src/lib/probprog/inference/abc-methods.ts:242` `omai-engine/probprog/inference`
 - estimator `abcSmcMethod`: ABC-SMC, one generation per step, with the tolerance shrinking on the tape. `src/lib/probprog/inference/abc-methods.ts:109` `omai-engine/probprog/inference`
 - estimator `aiesMethod`: Affine-invariant ensemble sampler (stretch and differential moves) as a steppable method. `src/lib/probprog/inference/ensemble-methods.ts:67` `omai-engine/probprog/inference`
-- estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/inference/svi-guide-methods.ts:158` `omai-engine/probprog/inference`
 - estimator `barkerMethod`: Barker's proposal with window-adapted step size as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:228` `omai-engine/probprog/inference`
 - estimator `bpSpecMethod`: Belief propagation on a model spec of Bernoulli nodes, posterior by site. `src/lib/probprog/inference/mp.ts:390` `omai-engine/probprog/inference`
 - estimator `bridgeSamplingMethod`: Bridge sampling evidence: slice-sampling posterior draws and a fitted Gaussian, one pair per step. `src/lib/probprog/inference/evidence-methods.ts:364` `omai-engine/probprog/inference`
 - estimator `chainMethod`: Forward-backward, FFBS and Viterbi on a discrete chain, as a one-step method. `src/lib/probprog/inference/exact-methods.ts:196` `omai-engine/probprog/inference`
 - estimator `cheesMethod`: ChEES-HMC: jittered HMC over many chains with an adapted trajectory length, as a steppable method. `src/lib/probprog/inference/chees-method.ts:54` `omai-engine/probprog/inference`
 - estimator `conjugateMethod`: Conjugate posteriors in closed form, as a one-step method. `src/lib/probprog/inference/exact-methods.ts:38` `omai-engine/probprog/inference`
-- estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/inference/svi-natural-method.ts:217` `omai-engine/probprog/inference`
 - estimator `ellipticalSliceMethod`: Elliptical slice sampling for Gaussian-prior latents as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:388` `omai-engine/probprog/inference`
 - estimator `emMethod`: Expectation maximisation, one iteration per step, with exact E-steps. `src/lib/probprog/inference/em-method.ts:101` `omai-engine/probprog/inference`
 - estimator `ensembleSliceMethod`: Ensemble slice sampling with a tuned direction scale as a steppable method. `src/lib/probprog/inference/ensemble-methods.ts:125` `omai-engine/probprog/inference`
@@ -99,32 +82,22 @@ The shared convention of the inference methods of the probabilistic layer, avail
 - estimator `hybridMethod`: The user's plan of blocks, each with its own kernel, run as one sampler. `src/lib/probprog/inference/hybrid.ts:291` `omai-engine/probprog/inference`
 - estimator `importanceEvidenceMethod`: Importance-sampling evidence with a pilot-fitted Gaussian proposal and Pareto k-hat. `src/lib/probprog/inference/evidence-methods.ts:613` `omai-engine/probprog/inference`
 - estimator `importanceMethod`: Importance sampling in batches, with evidence, ESS and Pareto k-hat as it goes. `src/lib/probprog/inference/importance-method.ts:96` `omai-engine/probprog/inference`
-- estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/inference/laplace-method.ts:129` `omai-engine/probprog/inference`
 - estimator `malaMethod`: MALA with window-adapted step size and preconditioner as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:188` `omai-engine/probprog/inference`
 - estimator `mclmcMethod`: Microcanonical Langevin Monte Carlo with three-phase tuning as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:645` `omai-engine/probprog/inference`
-- estimator `mixtureSviMethod`: Variational inference with a mixture guide whose component is enumerated, for multimodal posteriors. `src/lib/probprog/inference/svi-guide-methods.ts:107` `omai-engine/probprog/inference`
-- estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/inference/svi-natural-method.ts:90` `omai-engine/probprog/inference`
 - estimator `nestedMethod`: Nested sampling, one live-point replacement per step, with the evidence and its error. `src/lib/probprog/inference/nested-method.ts:94` `omai-engine/probprog/inference`
 - estimator `nutsMethod`: NUTS and HMC as a steppable, cancellable, resumable method with anytime snapshots. `src/lib/probprog/inference/nuts-method.ts:300` `omai-engine/probprog/inference`
 - estimator `particleFilterMethod`: Bootstrap particle filter over a markov loop, one time step per step. `src/lib/probprog/inference/smc-methods.ts:256` `omai-engine/probprog/inference`
 - estimator `particleGibbsMethod`: Particle Gibbs with ancestor sampling: conditional SMC paths and parameter moves. `src/lib/probprog/inference/pmcmc-methods.ts:410` `omai-engine/probprog/inference`
-- estimator `pathfinderMethod`: Pathfinder: L-BFGS path of normal approximations, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/inference/pathfinder-method.ts:61` `omai-engine/probprog/inference`
 - estimator `pmmhMethod`: Particle marginal Metropolis-Hastings: random walk on state-space parameters with a particle filter. `src/lib/probprog/inference/pmcmc-methods.ts:250` `omai-engine/probprog/inference`
-- estimator `renyiSviMethod`: Variational inference on the Renyi alpha-divergence bound. `src/lib/probprog/inference/svi-extra-methods.ts:231` `omai-engine/probprog/inference`
 - estimator `rwmMethod`: Random-walk Metropolis with an adapted covariance as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:98` `omai-engine/probprog/inference`
 - estimator `sghmcMethod`: Stochastic-gradient Hamiltonian Monte Carlo with friction as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:579` `omai-engine/probprog/inference`
 - estimator `sgldMethod`: Stochastic-gradient Langevin dynamics on a program with subsampled plates, as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:528` `omai-engine/probprog/inference`
 - estimator `sliceMethod`: Coordinate-wise slice sampling as a steppable method. `src/lib/probprog/inference/mcmc-methods.ts:320` `omai-engine/probprog/inference`
 - estimator `stateSpaceFilterMethod`: Particle filter of a state-space model: bootstrap, auxiliary or guided proposal, one observation per step. `src/lib/probprog/inference/state-space-methods.ts:86` `omai-engine/probprog/inference`
 - estimator `steppingStoneMethod`: Stepping-stone evidence over the adaptive tempering ladder, one temperature per step. `src/lib/probprog/inference/evidence-methods.ts:244` `omai-engine/probprog/inference`
-- estimator `stickingTheLandingMethod`: Variational inference with sticking-the-landing and doubly reparameterised gradients. `src/lib/probprog/inference/svi-extra-methods.ts:184` `omai-engine/probprog/inference`
-- estimator `structuredSviMethod`: Variational inference with structured, full-rank, low-rank or flow guides, optionally Laplace-started. `src/lib/probprog/inference/svi-guide-methods.ts:60` `omai-engine/probprog/inference`
-- estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/inference/svi-method.ts:94` `omai-engine/probprog/inference`
 - estimator `temperedSmcMethod`: Adaptive-tempering SMC, one temperature per step, with the evidence. `src/lib/probprog/inference/smc-methods.ts:101` `omai-engine/probprog/inference`
 - estimator `temperingMethod`: Parallel tempering (replica exchange) over HMC, NUTS, MALA, Barker or a random walk, with swap diagnostics. `src/lib/probprog/inference/tempering-method.ts:64` `omai-engine/probprog/inference`
 - estimator `thermodynamicIntegrationMethod`: Thermodynamic integration of the mean log likelihood over the tempering ladder. `src/lib/probprog/inference/evidence-methods.ts:279` `omai-engine/probprog/inference`
-- estimator `traceEnumSviMethod`: Variational inference with discrete latents summed out exactly (TraceEnum). `src/lib/probprog/inference/svi-extra-methods.ts:130` `omai-engine/probprog/inference`
-- estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/inference/svi-extra-methods.ts:71` `omai-engine/probprog/inference`
 - estimator `vmpSpecMethod`: Variational message passing on a model spec's factor graph, posterior by site. `src/lib/probprog/inference/mp.ts:358` `omai-engine/probprog/inference`
 
 - table `blockKernels`: Kernels a hybrid block can have: hmc, nuts, mala, barker, rwm, slice, gibbs, custom. `src/lib/probprog/inference/hybrid.ts:120` `omai-engine/probprog/inference`
@@ -264,3 +237,65 @@ The reference answers the expectation-propagation atoms are checked against, one
 - function `clutterPosterior`: Exact clutter posterior with unknown centre, precisions and weight, by quadrature. `src/lib/probprog/validation/references/clutter.ts:52` `omai-engine/probprog/validation`
 - function `mixtureGibbs`: Gibbs sampler for a Gaussian mixture, the gate atoms' reference. `src/lib/probprog/validation/references/sampler.ts:80` `omai-engine/probprog/validation`
 - function `outlierMixturePosterior`: Exact outlier-mixture posterior with unknown centre, precision and share. `src/lib/probprog/validation/references/clutter.ts:181` `omai-engine/probprog/validation`
+
+## probprog/variational/engines
+
+The loops that fit a variational answer, each an `Algorithm` run by `runAlgorithm` with a one-call function and the planner's engine on top: stochastic variational inference (`sviAlgorithm`, `svi`, `sviEngine`, `sviPosterior`), natural-gradient SVI (conjugate CAVI by natural parameters, and natural steps for a Gaussian guide), Pathfinder (L-BFGS path, normals along it, importance weights with Pareto smoothing) and the Laplace approximation of the unconstrained posterior. They were in `probprog/engines`, and are exported from `omai-engine/probprog` as they always were. The inference methods that wrap them are in `methods`.
+
+- function `svi`: Stochastic variational inference for a model and a guide. `src/lib/probprog/variational/engines/svi.ts:224` `omai-engine/probprog`
+
+- algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/variational/engines/svi-natural.ts:122` `omai-engine/probprog`
+- algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:434` `omai-engine/probprog`
+- algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/engines/pathfinder.ts:173` `omai-engine/probprog`
+
+## probprog/variational/estimators
+
+The estimators of the evidence lower bound: a loss from a draw of the guide whose gradient estimates minus the gradient of a bound. The plain ELBO with score-function terms (`traceElbo`), its closed-form-KL and importance-weighted and Renyi variants, the Rao-Blackwellised score-function estimator with control variates (`traceGraphElbo`), the one that sums discrete latents out (`traceEnumElbo`), sticking the landing and the doubly reparameterised gradient, and `gradientMoments`, which measures the mean and variance of any estimator's gradient. Each is registered in the `estimators` table of `registry`.
+
+- estimator `dregElbo`: Importance-weighted ELBO with the doubly reparameterised (DReG) gradient. `src/lib/probprog/variational/estimators/elbo-extra.ts:126` `omai-engine/probprog`
+- estimator `stlElbo`: Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide. `src/lib/probprog/variational/estimators/elbo-extra.ts:84` `omai-engine/probprog`
+- estimator `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/variational/estimators/elbo-enum.ts:119` `omai-engine/probprog`
+- estimator `traceGraphElbo`: Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites. `src/lib/probprog/variational/estimators/elbo-graph.ts:250` `omai-engine/probprog`
+
+## probprog/variational/guides
+
+The guides of variational inference: the approximate posterior q as a program over the model's latent sites with learnable parameters. The automatic families (`autoNormal`, `autoDelta`, full-rank, low-rank, `autoLaplace`, inverse autoregressive flow), the flow, mixture and structured guides, the amortised guide whose local latents come from an encoder, the Laplace start of any of them, and the site discovery they share. Each is registered in the `guides` table of `registry`.
+
+- function `amortisedGuide`: Guide whose local latents come from a neural encoder of each data point (amortised inference). `src/lib/probprog/variational/guides/guides-amortised.ts:103` `omai-engine/probprog`
+- function `autoFlowNormal`: Normalising-flow guide with planar, radial or RealNVP coupling layers. `src/lib/probprog/variational/guides/guides-flow.ts:67` `omai-engine/probprog`
+- function `autoMixtureNormal`: Mixture-of-Gaussians guide whose component is an enumerated guide site, for multimodal posteriors. `src/lib/probprog/variational/guides/guides-mixture.ts:48` `omai-engine/probprog`
+- function `autoStructured`: Structured Gaussian guide following the model's graph: parents, Markov blanket or full. `src/lib/probprog/variational/guides/guides-structured.ts:279` `omai-engine/probprog`
+- function `laplaceInitialParams`: Initial parameters of an automatic guide from a Laplace fit of the model. `src/lib/probprog/variational/guides/guides-init.ts:105` `omai-engine/probprog`
+
+## probprog/variational/methods
+
+The variational inference methods, on the common convention of the inference methods (knobs as a `Space`, a typed tape, a state that serialises, anytime posteriors): `sviMethod`, `naturalGradientSviMethod`, `pathfinderMethod`, `laplaceMethod` and the methods of the other estimators and guides, each the thin face of an engine of `engines`. The methods of the family with a guide are one factory, `variationalMethod`, given a `VariationalSpec` (`sviSpec`, `stlSpec`, ...) that reads its guides, estimators and starts from the registry tables, and they share one posterior builder (`variationalPosterior`). `svi-kinds.ts` is the table merged into `methodKinds`, and `variationalKinds` says which entries of the tables each kind reads. `omai-engine/probprog/inference` re-exports the methods, as it always has. The folder is a namespace of `omai-engine/probprog/variational` and not flat into it: the engines and the methods both have a `PathfinderPath`, and the engines must stay flat in `omai-engine/probprog`.
+
+- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:194` `omai-engine/probprog/methods`
+
+- estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:170` `omai-engine/probprog/methods`
+- estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:244` `omai-engine/probprog/methods`
+- estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/variational/methods/laplace-method.ts:120` `omai-engine/probprog/methods`
+- estimator `mixtureSviMethod`: Variational inference with a mixture guide whose component is enumerated, for multimodal posteriors. `src/lib/probprog/variational/methods/svi-guide-methods.ts:135` `omai-engine/probprog/methods`
+- estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/variational/methods/svi-natural-method.ts:110` `omai-engine/probprog/methods`
+- estimator `pathfinderMethod`: Pathfinder: L-BFGS path of normal approximations, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/methods/pathfinder-method.ts:62` `omai-engine/probprog/methods`
+- estimator `renyiSviMethod`: Variational inference on the Renyi alpha-divergence bound. `src/lib/probprog/variational/methods/svi-extra-methods.ts:209` `omai-engine/probprog/methods`
+- estimator `stickingTheLandingMethod`: Variational inference with sticking-the-landing and doubly reparameterised gradients. `src/lib/probprog/variational/methods/svi-extra-methods.ts:186` `omai-engine/probprog/methods`
+- estimator `structuredSviMethod`: Variational inference with structured, full-rank, low-rank or flow guides, optionally Laplace-started. `src/lib/probprog/variational/methods/svi-guide-methods.ts:108` `omai-engine/probprog/methods`
+- estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/variational/methods/svi-method.ts:89` `omai-engine/probprog/methods`
+- estimator `traceEnumSviMethod`: Variational inference with discrete latents summed out exactly (TraceEnum). `src/lib/probprog/variational/methods/svi-extra-methods.ts:161` `omai-engine/probprog/methods`
+- estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/variational/methods/svi-extra-methods.ts:133` `omai-engine/probprog/methods`
+
+- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:77` `omai-engine/probprog/methods`
+
+## probprog/variational/registry
+
+The registry of the variational family: three tables, `estimators` (the ways to form a loss from a draw of the guide), `guides` (the approximate-posterior families) and `inits` (how a guide's parameters start), each entry a declaration made by `defineEstimator`, `defineGuide` or `defineInit`: its name, a summary, a verdict on a model, its knobs as a `Space`, what its objective is (`bound`), how it treats discrete latents and whether it needs or has reparameterised draws. The methods are built from the tables (the guide choice, the estimator choice, the guide knobs and the starts are reads of them), so adding an estimator or a guide is one entry. The shape follows the factor-operator registry of `message-passing`.
+
+- function `defineEstimator`: Declare an ELBO estimator for the registry: its bound, discrete handling and knobs as data. `src/lib/probprog/variational/registry/define.ts:171` `omai-engine/probprog`
+- function `defineGuide`: Declare a guide family for the registry: its bound, groups, knobs and starts as data. `src/lib/probprog/variational/registry/define.ts:199` `omai-engine/probprog`
+- function `defineInit`: Declare how a guide's parameters start for the registry (random, Laplace). `src/lib/probprog/variational/registry/define.ts:227` `omai-engine/probprog`
+
+- table `estimators`: The ELBO estimators by name, with bound, discrete handling, knobs and checks. `src/lib/probprog/variational/registry/estimators.ts:201` `omai-engine/probprog`
+- table `guides`: The guide families by name, each with its bound, groups, knobs, discrete handling and starts. `src/lib/probprog/variational/registry/guides.ts:271` `omai-engine/probprog`
+- table `inits`: The guide initialisations by name: random and Laplace. `src/lib/probprog/variational/registry/inits.ts:60` `omai-engine/probprog`

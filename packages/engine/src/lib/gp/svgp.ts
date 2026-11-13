@@ -17,7 +17,7 @@ import { type IterativeEstimator, iterative, type LearnData, matrixView, targetV
 import { cholesky } from '../numerics/linalg/index.ts'
 import { gaussHermite, type QuadratureRule } from '../numerics/quadrature/index.ts'
 import { applyUpdates, globalNorm, optimisers, schedules } from '../optim/index.ts'
-import { naturalStepFullRank } from '../probprog/engines/svi-natural.ts'
+import { naturalStepFullRank } from '../probprog/variational/engines/svi-natural.ts'
 import { foldIn, subsample } from '../random/index.ts'
 import { bool, completeOption, dict, int, real, type SpaceValue } from '../space/index.ts'
 import {

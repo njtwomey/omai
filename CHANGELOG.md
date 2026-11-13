@@ -28,6 +28,19 @@ Student-t and ordinal probit, the others by Gauss-Hermite quadrature over each p
 1e-8 for Z = X, the predictions agree to 1e-6), the sparse VFE bound, the unbiasedness of the minibatch bound, EP and NUTS on a Bernoulli problem, and
 finite differences of the bound in every parameter.
 
+Wave 1, the structure (omai-engine, `probprog/variational`, new; no change of behaviour, proved by a baseline of 205 method runs, 68 runs of `svi()`, an
+amortised guide, VMP and the check verdicts of every kind on the 27 benchmark models, identical to the last bit before and after): the variational code is one
+folder, `omai-engine/probprog/variational` (`registry/`, `estimators/`, `guides/`, `engines/`, `methods/`, and `diagnostics/`, `params/`, `suite/` empty for
+the next waves), moved with `git mv`; `omai-engine/probprog` and `omai-engine/probprog/inference` export every name they exported. New: a registry of three
+tables, `estimators` (8 entries), `guides` (10) and `inits` (2), built with `defineEstimator`, `defineGuide` and `defineInit`, each entry declaring its summary,
+a `check` verdict, its knobs as a `Space`, `bound` (`lower`, `upper`, `surrogate`, `none`), `discrete` and `reparameterised`; the guide choice, the guide knobs,
+the estimator choice and the Laplace start of every method are reads of the tables, not of lists kept in five places. One factory, `variationalMethod`, builds
+`svi`, `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`, `svi-mixture` and the amortised method from a `VariationalSpec`, with one
+posterior builder (`variationalPosterior`); `variationalMethod`, `guideMakers`, `guideKnobs` and `optimiserKnobs` are public. The plain `svi` method gains
+what the family has (the low-rank, flow and Laplace guides, `schedule`, the gradient variance, `svi/gradNorm`, a hand-written guide through its options)
+with defaults that reproduce its old runs; `autoLaplace` is reachable from a method; `optimiser` is accepted by `SviOptions` (`optimizer` stays as an alias) and
+`svi-natural` takes `guide` as well as `family`.
+
 ## 0.1.13
 
 Released 2026-11-13. This release covers the whole probabilistic-programming increment: the inference methods, the message-passing

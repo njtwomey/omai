@@ -6,10 +6,12 @@ import { bernoulli, beta, categorical, gamma, multivariateNormal, normal, poisso
 import { adam } from '../../optim/index.ts'
 import { normal as drawNormal, foldIn, key as makeKey } from '../../random/index.ts'
 import { item, sum, take, tensor, type Value } from '../../tensor/index.ts'
-import { conjugateInference, laplaceApproximation, mcmc, svi } from '../engines/index.ts'
-import { autoDelta, autoNormal } from '../guides.ts'
+import { conjugateInference, mcmc } from '../engines/index.ts'
 import { randomWalkKernel, resimulationKernel } from '../inference/index.ts'
 import { type Model, observe, plate, sample } from '../primitives.ts'
+import { laplaceApproximation } from '../variational/engines/laplace.ts'
+import { svi } from '../variational/engines/svi.ts'
+import { autoDelta, autoNormal } from '../variational/guides/guides.ts'
 import {
   agree,
   agreementMarkdown,

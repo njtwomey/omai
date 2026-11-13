@@ -18,12 +18,12 @@ import { enumerationEngine } from './engines/enumeration.ts'
 import { gaussianEngine } from './engines/gaussian.ts'
 import { gibbsEngine } from './engines/gibbs.ts'
 import { importanceEngine } from './engines/importance.ts'
-import { laplaceEngine } from './engines/laplace.ts'
 import { nutsEngine } from './engines/nuts.ts'
 import { smcEngine } from './engines/smc.ts'
-import { sviEngine } from './engines/svi.ts'
 import type { Posterior } from './posterior.ts'
 import type { Model } from './primitives.ts'
+import { laplaceEngine } from './variational/engines/laplace.ts'
+import { sviEngine } from './variational/engines/svi.ts'
 
 /**
  * Every engine the library has, with default options: exact engines (enumeration, conjugate, Gaussian, chain), MCMC

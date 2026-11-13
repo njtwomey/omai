@@ -30,8 +30,8 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { findInitialParams, type LatentLayout, potentialEnergy } from '../density.ts'
-import { laplaceFit } from '../engines/laplace.ts'
 import type { Model } from '../primitives.ts'
+import { laplaceFit } from '../variational/engines/laplace.ts'
 import type { MarginalOracle } from './oracle.ts'
 
 /** Options of {@link gridPosterior}. */
