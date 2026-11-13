@@ -13,6 +13,7 @@ import type { InferenceMethod } from '../../inference/method.ts'
 import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
+import { collapsedSviMethod } from './svi-collapsed-method.ts'
 import { deterministicSviMethod, deterministicUse } from './svi-deterministic-method.ts'
 import {
   discreteSpec,
@@ -65,7 +66,7 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
  * `svi-mixture`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
- * `svi-conjugate-natural`, `svi-graph` and `pathfinder`.
+ * `svi-conjugate-natural`, `svi-graph`, `svi-collapsed` and `pathfinder`.
  *
  * @example
  * ```ts
@@ -92,6 +93,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-natural': naturalGradientSviMethod,
   'svi-conjugate-natural': conjugateNaturalSviMethod,
   'svi-graph': graphSviMethod,
+  'svi-collapsed': collapsedSviMethod,
   pathfinder: pathfinderMethod,
 }
 
@@ -176,6 +178,7 @@ export const variationalKinds: Readonly<Record<string, RegistryUse>> = {
   'svi-deterministic': { guides: deterministicUse.guides, estimators: deterministicUse.estimators, inits: [] },
   'svi-conjugate-natural': { guides: [], estimators: [], inits: [] },
   'svi-graph': { guides: [], estimators: [], inits: [] },
+  'svi-collapsed': { guides: [], estimators: [], inits: [] },
   pathfinder: { guides: [], estimators: [], inits: [] },
   laplace: { guides: [], estimators: [], inits: [] },
 }

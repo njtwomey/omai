@@ -9,6 +9,7 @@
 
 export * from '../variational/methods/laplace-method.ts'
 export * from '../variational/methods/pathfinder-method.ts'
+export * from '../variational/methods/svi-collapsed-method.ts'
 export * from '../variational/methods/svi-conjugate-verdict.ts'
 export * from '../variational/methods/svi-deterministic-method.ts'
 export * from '../variational/methods/svi-discrete-methods.ts'
