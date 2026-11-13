@@ -7,6 +7,16 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+- The suite of the variational programme (wave 2a): `probprog/variational/suite` with 32 targets in 12 difficulties (conjugate, correlated,
+  funnel, heavy tails, multimodal, discrete latent, non-conjugate, constrained, high-dimensional, hierarchical, nonparametric,
+  identifiability), each a model with a reference that is not a variational fit (closed forms, quadratures, analytic marginals, two stored
+  NUTS runs with their provenance), a named tolerance rung with its reason and the settings declared to differ from it (`defineViTarget`,
+  `viTargets`, `viTolerance`); settings read from the registry by rules (`viSettings`: the default grid of 33 and the `all` grid of 97, every
+  guide and estimator pair); the matrix `viMatrix` and `viCoverage` (a verdict per cell: agrees, differs as declared, refused with the
+  registry's reason, diverged, unconverged, wrong, and the mean error, sd ratio, ELBO gap and drift behind it); `vi-gaps.ts` (the thirty
+  gaps of the audit and four found by the suite, each with the cells it claims, `viGapsRefusing`, `unclaimedFailures`); `make vi-digest` and
+  `make vi-digest-check` against `docs/probprog/vi-digest.json` (1,056 cells, bit-identical across processes), `make vi-report` and `make vi-report-check` for the generated
+  `docs/probprog/vi-status.md`; `scripts/digest-common.ts` holds what the EP digest and the VI digest share.
 - Wave 2b, gap 1: the objective of `autoMixtureNormal` is now the ELBO of the mixture. The guide scored the joint density of
   component and latent, log pi_c + log q_c(z), which leaves out the entropy of the component given the latent, so with K
   components the ELBO ended above the log evidence by about ln K on a unimodal posterior (normal-normal: +0.670, +1.075, +1.363
@@ -140,7 +150,10 @@ with no continuous latent site with the method's sentence.
   Concrete ELBO of one binary site by quadrature (its estimates average to the integral, its fit reaches the integral's optimum, whose
   logit error against the exact posterior falls 0.395, 0.275, 0.215, 0.175 over temperatures 2, 1, 0.5, 0.25) and the reparameterised
   gradient against finite differences (1.3e-9); the straight-through value is the exact ELBO in expectation. On the ordered mixture benchmark
-  `svi-discrete` gives the means -1.83 and 2.28 of `svi` (-1.86 and 2.29).
+  `svi-discrete` gives the means -1.83 and 2.28 of `svi` (-1.86 and 2.29). The suite's `viFamilyOfGuide` has
+  `autoDiscrete: 'mean-field'` (the one line of the suite this change needed), and the default grid has five settings more (33 to 38:
+  `autoNormal/traceDiscrete`, `autoNormal/vimco`, `autoNormal/relaxed`, `autoNormal/straightThrough`, `autoDiscrete/trace`), so
+  `make vi-digest-check` lists their cells as new until the digest is accepted.
 - Wave 3b-ii: VIMCO (Mnih and Rezende 2016). `vimcoElbo` (registry `vimco`, `bound: 'lower'`, `discrete: 'score'`; method `svi-vimco`) is the
   importance-weighted bound of K draws with the score function for the guide's non-reparameterised sites and, for each draw, the bound
   recomputed with that draw's weight replaced by the geometric mean of the others' as its baseline (`vimcoBaselines`), the reparameterised sites
