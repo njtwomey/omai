@@ -7,6 +7,14 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+- Wave 2b, gap 1: the objective of `autoMixtureNormal` is now the ELBO of the mixture. The guide scored the joint density of
+  component and latent, log pi_c + log q_c(z), which leaves out the entropy of the component given the latent, so with K
+  components the ELBO ended above the log evidence by about ln K on a unimodal posterior (normal-normal: +0.670, +1.075, +1.363
+  for K = 2, 3, 4, with the components lying on each other). The latent now scores log q(z) = log sum_c pi_c q_c(z), through
+  the component site, so the objective is an unbiased estimate of E_q[log p(z, x) - log q(z)] with the same enumeration and
+  gradients: at the optimum it is below the evidence for every K (-0.022 at K = 2, 3, 4) and a skewed two-mode target still gets
+  its weights and modes. The registry declares `bound: 'lower'` for the guide, without the note. Values of every other
+  guide and estimator are unchanged; the mixture guide's numbers change by design.
 - Variational Bayesian neural networks (programme wave 3d, built early): `nn/variational` with `BayesLinear` (mean-field Gaussian
   weights and biases, a Gaussian prior, KL to the prior in closed form), the three forward estimators of its pass (weight
   sampling, local reparameterisation, flipout; the `bayesEstimators` table), `bayesianMlp`, `networkKl`, `GaussianNoiseHead`, the

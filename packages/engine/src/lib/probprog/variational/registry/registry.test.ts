@@ -84,10 +84,10 @@ describe('the tables', () => {
       'lower',
     ])
     expect(guides.get('autoDelta').bound).toBe('none')
-    // The mixture guide is documented as a lower bound; the audit measured it above the log evidence, so the table says what
-    // the code does and carries a note until the estimator mathematics is fixed.
-    expect(guides.get('autoMixtureNormal').bound).toBe('none')
-    expect(guides.get('autoMixtureNormal').note).toMatch(/ln K/)
+    // The mixture guide scores the density of its mixture, so its objective is a lower bound (it was measured above the log
+    // evidence by about ln K while it scored the joint of component and latent).
+    expect(guides.get('autoMixtureNormal').bound).toBe('lower')
+    expect(guides.get('autoMixtureNormal').note).toBeUndefined()
   })
 
   it('say how each estimator and guide treats discrete latents', () => {

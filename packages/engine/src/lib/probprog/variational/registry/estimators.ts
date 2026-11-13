@@ -151,7 +151,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: 'lower',
     discrete: 'enumerate',
     reparameterised: false,
-    note: 'a valid bound for a guide whose discrete sites are enumerated as a joint with the model; the mixture guide is not one (see its entry)',
+    note: 'each enumerated guide site is weighted by its probability and the cell is scored with the guide density the guide declares; the mixture guide declares the density of its mixture, so the objective is the ELBO of the mixture',
     make: (c) =>
       traceEnumElbo({
         guide: choiceOf(c, 'enumerateGuide', 'all'),
