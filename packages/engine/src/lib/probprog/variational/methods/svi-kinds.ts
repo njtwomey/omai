@@ -13,6 +13,7 @@ import type { InferenceMethod } from '../../inference/method.ts'
 import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
+import { deterministicSviMethod, deterministicUse } from './svi-deterministic-method.ts'
 import {
   cuboSpec,
   cuboSviMethod,
@@ -71,6 +72,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-cubo': cuboSviMethod,
   'svi-f-divergence': fDivergenceSviMethod,
   'svi-tail-adaptive': tailAdaptiveSviMethod,
+  'svi-deterministic': deterministicSviMethod,
   'svi-natural': naturalGradientSviMethod,
   'svi-conjugate-natural': conjugateNaturalSviMethod,
   pathfinder: pathfinderMethod,
@@ -149,6 +151,7 @@ export function registryUse(spec: VariationalSpec): RegistryUse {
 export const variationalKinds: Readonly<Record<string, RegistryUse>> = {
   ...Object.fromEntries(Object.entries(variationalSpecs).map(([kind, spec]) => [kind, registryUse(spec)])),
   'svi-natural': { guides: naturalUse.guides, estimators: naturalUse.estimators, inits: [] },
+  'svi-deterministic': { guides: deterministicUse.guides, estimators: deterministicUse.estimators, inits: [] },
   'svi-conjugate-natural': { guides: [], estimators: [], inits: [] },
   pathfinder: { guides: [], estimators: [], inits: [] },
   laplace: { guides: [], estimators: [], inits: [] },

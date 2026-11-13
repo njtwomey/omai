@@ -3597,6 +3597,13 @@ the model layer, the inference methods, validation and the benchmark models.
     `pathfinderAlgorithm` and `pathfinderPosterior`. `laplace.ts`: the Laplace approximation at the MAP estimate
     (`laplaceFit`), with the Laplace evidence; `laplaceAt` is its curvature stage, and a mode that is not a point of the
     posterior is reported with the coordinates that ran off.
+    `dadvi.ts`: deterministic ADVI (Giordano, Ingram and Broderick 2024): the sample-average ELBO of a mean-field or full-rank
+    Gaussian on the unconstrained scale with its base draws fixed (`dadviProblem`, `baseDraws` with optional moment matching),
+    maximised by L-BFGS (`dadvi`), with the fit record (`dadviFit`: the objective, its standard error, the ELBO on fresh draws and
+    the finite-S bias) and the Gaussian posterior of a fit (`dadviPosterior`). `linear-response.ts`: the linear-response
+    covariance of a Gaussian fit (`linearResponseCovariance`, `linearResponseOf`: the mean block of the inverse of minus the
+    Hessian of the objective, Giordano, Broderick and Jordan 2018) and `gaussianFitOf`, which turns the parameters of an `svi` fit
+    of `autoNormal` or `autoMultivariateNormal` into a fit record to correct.
   - `methods/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by
     `omai-engine/probprog/inference`): the methods on the common convention. `variational-method.ts`: `variationalMethod`
     and `VariationalSpec` (the one factory: which guides, which estimator, the knobs), `variationalKnobs`.
@@ -3609,7 +3616,9 @@ the model layer, the inference methods, validation and the benchmark models.
     `cuboSviMethod`, `fDivergenceSviMethod`, `tailAdaptiveSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
     `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
     `guide` and the older `family`, and `conjugateNaturalSviMethod`), `pathfinder-method.ts` (`pathfinderMethod`),
-    `laplace-method.ts` (`laplaceMethod`) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
+    `laplace-method.ts` (`laplaceMethod`), `svi-deterministic-method.ts` (`deterministicSviMethod`, deterministic ADVI as a
+    steppable method: L-BFGS iterations on the fixed-draw objective, then the fit record and, on request, the linear-response
+    covariance; it reads the Gaussian guides of the registry and no estimator) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
     says which entries of the tables every kind reads). Each method has its own `Space` and tape and takes a hand-written
     guide as well as the automatic ones.
   - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`
