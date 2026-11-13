@@ -9,6 +9,7 @@
  * refused by name, with what to run instead.
  */
 
+import { OmaiError } from '../../../base/index.ts'
 import {
   type CompiledGraph,
   type GraphPartition,
@@ -203,9 +204,9 @@ export function graphSviMethod(
   const check = (a: ModelAnalysis): Verdict => verdictOf(prepared, 'auto', a)
   const ensure = guard(name, model, check)
   const structureFor = (config: Config): Structure => {
-    if (prepared?.graph === undefined) throw new Error(`${name}: ${verdictOf(prepared, 'auto').reason}`)
+    if (prepared?.graph === undefined) throw new OmaiError('value', `${name}: ${verdictOf(prepared, 'auto').reason}`)
     const s = structureOf(prepared, prepared.graph, String(config['plate'] ?? 'auto'))
-    if (typeof s === 'string') throw new Error(`${name}: ${s}`)
+    if (typeof s === 'string') throw new OmaiError('value', `${name}: ${s}`)
     return s
   }
   const optionsOf = (config: Config, s: Structure, key: Key) => ({

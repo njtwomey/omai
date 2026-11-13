@@ -8,6 +8,7 @@
  * with what is missing.
  */
 
+import { OmaiError } from '../../../base/index.ts'
 import {
   type CompiledGraph,
   klqpProjection,
@@ -200,7 +201,7 @@ export function collapsedSviMethod(
   const ensure = guard(name, model, check)
   const found = (): Recognised => {
     const r = prepared?.graph === undefined ? 'a closure program has no factor graph' : recognise(prepared.graph)
-    if (typeof r === 'string') throw new Error(`${name}: ${r}`)
+    if (typeof r === 'string') throw new OmaiError('value', `${name}: ${r}`)
     return r
   }
   const posterior = (state: MixtureState, config: Config): Posterior => {
