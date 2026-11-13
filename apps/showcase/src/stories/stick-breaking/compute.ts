@@ -15,11 +15,16 @@ import { beta, foldIn, key, uniform } from 'omai-engine/random'
 import {
   add,
   argsort,
+  arange,
+  cast,
   concat,
   cumprod,
   div,
   exp,
+  equal,
+  greater,
   linspace,
+  mean,
   maximum,
   mul,
   ones,
@@ -49,6 +54,10 @@ export interface Result {
   /** The spread (standard deviation) of the belief about each weight and about each centre. */
   readonly spread: readonly number[]
   readonly centreSpread: readonly number[]
+  /** EP posterior probability that each piece carries more than five percent of the mass. */
+  readonly activeProbability: readonly number[]
+  /** EP posterior probability of one through eight pieces each carrying more than five percent. */
+  readonly effectiveCountProbability: readonly number[]
   /** The grid the curves are drawn on, the curve of each piece (its weight times its bell curve) on it, and their sum. */
   readonly grid: readonly number[]
   readonly curves: readonly (readonly number[])[]
@@ -134,6 +143,13 @@ export function fit(seed: number, say: Say = () => {}, size: Size = DEFAULT_SIZE
   const spread = sqrt(maximum(sub(second, square(weights)), 0))
   const centres = beliefs.mean('centres')
   const centreSpread = beliefs.stddev('centres')
+  // Draw from the fitted beta marginals, then apply the model's stick-breaking transform.
+  // These are posterior summaries, not a count of pieces above a plug-in mean weight.
+  const weightDraws = stickWeights(beliefs.marginal('shares').sample(foldIn(key(seed), 4), [2000]))
+  const activeDraws = cast(greater(weightDraws, 0.05), 'float64')
+  const activeProbability = mean(activeDraws, 0)
+  const effectiveCount = sum(activeDraws, 1)
+  const effectiveCountProbability = div(sum(cast(equal(reshape(effectiveCount, [-1, 1]), arange(1, PIECES + 1)), 'float64'), 0), 2000)
   // each piece is its weight times a bell curve at its centre, evaluated along a grid
   const grid = linspace(RANGE[0], RANGE[1], size.grid)
   const z = div(sub(reshape(grid, [-1, 1]), reshape(centres, [1, -1])), WIDTH)
@@ -147,6 +163,8 @@ export function fit(seed: number, say: Say = () => {}, size: Size = DEFAULT_SIZE
     spread: toFlat(spread),
     centres: toFlat(centres),
     centreSpread: toFlat(centreSpread),
+    activeProbability: toFlat(activeProbability),
+    effectiveCountProbability: toFlat(effectiveCountProbability),
     grid: toFlat(grid),
     curves: toArray(transpose(curves)) as number[][],
     total: toFlat(total),
