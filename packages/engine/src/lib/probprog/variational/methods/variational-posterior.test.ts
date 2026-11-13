@@ -150,7 +150,10 @@ describe('the posterior of a variational method', () => {
     })
     const post = nat.posterior?.(b.state, b.config) ?? failedPosterior('svi', 'none')
     expect((post.diagnostics['fit'] as Record<string, unknown>)['khatLevel']).toBeDefined()
-    expect(post.status).toBe('completed')
+    // Sixty steps are too few for the driver to call the ELBO settled (it needs four windows of estimates): the budget ran out
+    // before it could be called converged, which is `stopped` (gap 6, wave 2c).
+    expect(post.status).toBe('stopped')
+    expect(post.diagnostics['statusReason']).toMatch(/before the ELBO had stopped rising/)
   })
 
   it('finds the bound of the mixture guide valid, as the audit did not (gap 1, fixed in wave 2b), by comparing it with the importance-weighted evidence', () => {

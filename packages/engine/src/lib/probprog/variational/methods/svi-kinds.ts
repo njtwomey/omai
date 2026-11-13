@@ -111,7 +111,7 @@ export function registryUse(spec: VariationalSpec): RegistryUse {
   return {
     guides: 'own' in spec.guides ? [spec.guides.own] : selectGuides(spec.guides).map((g) => g.name),
     estimators: estimatorsOf(spec.estimator),
-    inits: spec.init === true ? [...inits.names] : [],
+    inits: spec.init === false ? [] : [...inits.names],
   }
 }
 

@@ -93,6 +93,26 @@ what the family has (the low-rank, flow and Laplace guides, `schedule`, the grad
 with defaults that reproduce its old runs; `autoLaplace` is reachable from a method; `optimiser` is accepted by `SviOptions` (`optimizer` stays as an alias) and
 `svi-natural` takes `guide` as well as `family`.
 
+Wave 2c, the driver and its safety (omai-engine, `probprog/variational/engines` and `methods`; gaps 3, 4, 5, 6, 7, 17, 19 and 25 of the audit; every number
+it quotes was measured before and after, the audit's 666 runs being the starting point). A run of `svi` that goes wrong now ends `diverged`, with the state rolled
+back to the last parameters whose ELBO estimate was healthy, instead of ending `completed` or throwing from a distribution constructor: a non-finite estimate
+or gradient, an estimate far below the running median of the last 31 (`blowUp`, default 100 scales), a step that would take a parameter beyond `maxParam` (1e6
+on the unconstrained scale), and an estimator that throws once the run has started (five runs of the audit threw "scale must be positive"; the RealNVP flow that
+reached an ELBO of -2.4e17, an sd ratio of 9e29 and a mean error of 9e9 is flagged at step 384 to 977 with its reason). The `tol` rule reads a moving average of the
+ELBO (time scale `window`, 50 steps), checks every `window` steps, needs `patience` quiet checks (3) and `minSteps` (100): it stopped at step 2 with sd ratios of 0.007
+and mean errors up to 7.7 before, and stops at 350 to 450 steps with errors up to 0.3 at `tol` 1e-2. A run that used its budget is judged by a trend test on block
+means of the whole ELBO trace: `completed` when it is no longer rising significantly, `stopped` (reason `budget`) when it was (Poisson regression at the default
+learning rate, mean error 1.42, and the Gaussian process at 9.5 and 8.4 now say so; `svi()` of 25 to 40 steps says `stopped`). `restarts` runs independent starts for a
+pilot of `restartSteps` and continues the best by the median of its last 31 estimates (the Gaussian-process regression at seed 3, 244 nats under the evidence from one
+start, is within 8 with eight; the tape logs `svi/start`). `clipNorm`, `warmup`, `average` (a running average of the parameters read by the posterior), `initScale`
+and an `init` strategy (`median`, `mean`, `prior` beside `random` and `laplace`) are knobs, all defaulting to the old behaviour. `sviSignals` and `sviParams` give
+a state's status, reason, whether it settled, the restarts, the winning start and the final smoothed ELBO. `svi-natural` takes its step by a line search on the
+sampled ELBO (`lineSearch`, 8 halvings) and no longer diverges silently on models that are not conjugate to a Gaussian guide (mean errors of 1e16 on gamma-Poisson,
+3e5 on the ordered mixture, 253 on Poisson regression, 2.5e4 on radon, 4e6 on the network and 1.5e7 on the Gaussian process became 0.02, 0.03, 2.0, 0.31, 1.4 and 3.1 at
+400 steps); its check is unchanged. The index draw of a subsampled plate is `random.subsample`, in time proportional to the batch (0.97 ms per step at n = 20,000
+with batches of 200 became 0.14 ms; seeded runs of subsampled plates draw other batches), and `subsample` is a knob of the variational methods. `svi()` refuses a model
+with no continuous latent site with the method's sentence.
+
 ## 0.1.13
 
 Released 2026-11-13. This release covers the whole probabilistic-programming increment: the inference methods, the message-passing

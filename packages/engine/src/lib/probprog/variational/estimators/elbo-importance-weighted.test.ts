@@ -19,8 +19,8 @@ import {
   sub,
   tensor,
 } from '../../../tensor/index.ts'
-import { autoNormal } from '../guides/guides.ts'
 import { type Model, observe, sample } from '../../primitives.ts'
+import { autoNormal } from '../guides/guides.ts'
 import { importanceWeightedElbo } from './elbo.ts'
 import { gradientMoments } from './elbo-diagnostics.ts'
 import { dregElbo } from './elbo-extra.ts'

@@ -69,7 +69,11 @@ export const sviKnobs: DictSpace = variationalKnobs(sviSpec)
  * SVI on a model as a method with a fine step: one gradient step of the guide's parameters per step, the ELBO and the
  * parameters on the tape, the state serialisable. `posterior(state)` is the variational posterior of the parameters at
  * that step, so an anytime snapshot shows the approximation sharpen while the fit runs. The run ends `converged` when the
- * smoothed ELBO settles (with `tol`) and `diverged` on a non-finite ELBO; otherwise the session's `steps` or a budget stops it.
+ * moving average of the ELBO stays within `tol` for `patience` checks (`window`, `minSteps`), and `diverged`, rolled back to
+ * the last healthy parameters, on a non-finite or blown-up ELBO, a non-finite gradient, a parameter beyond `maxParam` or an
+ * estimator that throws; otherwise the session's `steps` or a budget stops it, and the posterior's status says `completed`
+ * when the ELBO had stopped rising by then and `stopped` when it had not. `restarts`, `clipNorm`, `warmup`, `average`,
+ * `initScale`, `init` and `subsample` are knobs, all off at their defaults.
  *
  * @param model - A bound spec, or a program closed over its data.
  * @param options - A name and, in place of the automatic guide the `guide` knob names, a guide written by hand.

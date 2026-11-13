@@ -56,6 +56,7 @@ export const mixtureSpec: VariationalSpec = {
   name: 'svi-mixture',
   description: 'SVI with a mixture-of-Gaussians guide whose component is enumerated',
   guides: { groups: ['mixture'] },
+  init: false,
   estimator: 'traceEnum',
   knobs: {
     maxCells: int(1, 4096, { default: 64, label: 'most joint states' }),
@@ -74,6 +75,7 @@ export const amortisedSpec: VariationalSpec = {
   name: 'svi-amortised',
   description: 'SVI with a neural encoder for the local latents',
   guides: { own: 'amortised' },
+  init: false,
   guideKnobs: Object.keys(guides.get('amortised').knobs.spaces),
   estimator: { knob: 'estimator', options: AMORTISED },
   knobs: {
