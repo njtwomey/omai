@@ -50,10 +50,10 @@ describe('fitStatus', () => {
 })
 
 describe('boundOf', () => {
-  it('reads the registry: a point mass and the mixture guide have no bound, the estimators have theirs', () => {
+  it('reads the registry: a point mass has no bound, the mixture guide (since wave 2b) and the estimators have theirs', () => {
     expect(boundOf('autoNormal', 'traceElbo', {})).toBe('lower')
     expect(boundOf('autoDelta', 'traceElbo', {})).toBe('none')
-    expect(boundOf('autoMixtureNormal', 'traceEnumElbo', {})).toBe('none')
+    expect(boundOf('autoMixtureNormal', 'traceEnumElbo', {})).toBe('lower')
     expect(boundOf('autoNormal', 'stlElbo', {})).toBe('surrogate')
     expect(boundOf('autoNormal', 'renyiElbo', { alpha: -1 })).toBe('upper')
     expect(boundOf('custom', 'traceElbo', {})).toBe('lower')
@@ -153,7 +153,7 @@ describe('the posterior of a variational method', () => {
     expect(post.status).toBe('completed')
   })
 
-  it('finds that the mixture guide reports a bound above the evidence (audit gap 1) by comparing it with the importance-weighted evidence', () => {
+  it('finds the bound of the mixture guide valid, as the audit did not (gap 1, fixed in wave 2b), by comparing it with the importance-weighted evidence', () => {
     const method = mixtureSviMethod(model)
     const s = session(method, {
       steps: 1500,
@@ -162,12 +162,10 @@ describe('the posterior of a variational method', () => {
     })
     const post = method.posterior?.(s.state, s.config) ?? failedPosterior('svi', 'none')
     const check = post.diagnostics['fit'] as Record<string, unknown>
-    expect(post.diagnostics['bound']).toBe('none')
-    expect(post.logEvidence?.method).toMatch(/importance-weighted/)
+    expect(post.diagnostics['bound']).toBe('lower')
     expect(Math.abs((post.logEvidence?.value ?? 0) - LOG_EVIDENCE)).toBeLessThan(0.1)
-    expect(check['boundViolated']).toBe(true)
-    expect(check['boundExcess'] as number).toBeGreaterThan(0.3)
-    expect(check['verdict']).toMatch(/not a lower bound/)
+    expect(check['boundViolated']).toBe(false)
+    expect(check['verdict']).not.toMatch(/not a lower bound/)
   })
 
   it('does not call a valid bound a violation', () => {

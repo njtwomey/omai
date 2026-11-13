@@ -84,16 +84,16 @@ describe('the tables', () => {
       'lower',
     ])
     expect(guides.get('autoDelta').bound).toBe('none')
-    // The mixture guide is documented as a lower bound; the audit measured it above the log evidence, so the table says what
-    // the code does and carries a note until the estimator mathematics is fixed.
-    expect(guides.get('autoMixtureNormal').bound).toBe('none')
-    expect(guides.get('autoMixtureNormal').note).toMatch(/ln K/)
+    // The mixture guide scores the density of its mixture, so its objective is a lower bound (it was measured above the log
+    // evidence by about ln K while it scored the joint of component and latent).
+    expect(guides.get('autoMixtureNormal').bound).toBe('lower')
+    expect(guides.get('autoMixtureNormal').note).toBeUndefined()
   })
 
   it('say how each estimator and guide treats discrete latents', () => {
     expect(Object.fromEntries(estimators.entries.map((e) => [e.name, e.discrete]))).toEqual({
       trace: 'score',
-      traceMeanField: 'none',
+      traceMeanField: 'enumerate',
       importanceWeighted: 'none',
       renyi: 'none',
       traceGraph: 'score',
@@ -128,15 +128,14 @@ describe('the tables', () => {
     )
   })
 
-  it('give the verdict of the checks on a model: the latents the methods need, and no discrete latent for a closed-form mean field', () => {
+  it('give the verdict of the checks on a model: the latents the methods need, discrete ones included', () => {
     const program = analyse(continuous, undefined)
     const discrete = analyse(withDiscrete, undefined)
     for (const e of [...estimators.entries, ...guides.entries, ...inits.entries])
       expect(e.check(program).applies, e.name).toBe(true)
     expect(estimators.get('trace').check(discrete).applies).toBe(true)
-    const meanField = estimators.get('traceMeanField').check(discrete)
-    expect(meanField.applies).toBe(false)
-    expect(meanField.reason).toMatch(/does not sum over the discrete latents \(z\)/)
+    // The closed-form mean field sums the discrete latents out (it used to refuse such a model).
+    expect(estimators.get('traceMeanField').check(discrete).applies).toBe(true)
   })
 })
 
@@ -319,7 +318,9 @@ describe('the method kinds and the tables', () => {
       high: 256,
       default: 1,
       label: 'particles',
-      description: 'draws of the guide per ELBO estimate',
+      description: expect.stringMatching(
+        /^draws of the guide per estimate; with `importanceWeighted` the K of the K-sample bound/,
+      ),
     })
     expect(spaces['learningRate']).toMatchObject({ kind: 'real', low: 1e-5, high: 1, log: true, default: 0.01 })
     expect(spaces['tol']).toMatchObject({ kind: 'real', default: 0 })

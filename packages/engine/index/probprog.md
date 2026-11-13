@@ -263,7 +263,7 @@ The estimators of the evidence lower bound: a loss from a draw of the guide whos
 
 - estimator `dregElbo`: Importance-weighted ELBO with the doubly reparameterised (DReG) gradient. `src/lib/probprog/variational/estimators/elbo-extra.ts:126` `omai-engine/probprog`
 - estimator `stlElbo`: Sticking-the-landing ELBO: pathwise gradient without the zero-mean score of the guide. `src/lib/probprog/variational/estimators/elbo-extra.ts:84` `omai-engine/probprog`
-- estimator `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/variational/estimators/elbo-enum.ts:119` `omai-engine/probprog`
+- estimator `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/variational/estimators/elbo-enum.ts:122` `omai-engine/probprog`
 - estimator `traceGraphElbo`: Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites. `src/lib/probprog/variational/estimators/elbo-graph.ts:250` `omai-engine/probprog`
 
 ## probprog/variational/guides
@@ -272,7 +272,7 @@ The guides of variational inference: the approximate posterior q as a program ov
 
 - function `amortisedGuide`: Guide whose local latents come from a neural encoder of each data point (amortised inference). `src/lib/probprog/variational/guides/guides-amortised.ts:103` `omai-engine/probprog`
 - function `autoFlowNormal`: Normalising-flow guide with planar, radial or RealNVP coupling layers. `src/lib/probprog/variational/guides/guides-flow.ts:67` `omai-engine/probprog`
-- function `autoMixtureNormal`: Mixture-of-Gaussians guide whose component is an enumerated guide site, for multimodal posteriors. `src/lib/probprog/variational/guides/guides-mixture.ts:48` `omai-engine/probprog`
+- function `autoMixtureNormal`: Mixture-of-Gaussians guide whose component is an enumerated guide site, for multimodal posteriors. `src/lib/probprog/variational/guides/guides-mixture.ts:81` `omai-engine/probprog`
 - function `autoStructured`: Structured Gaussian guide following the model's graph: parents, Markov blanket or full. `src/lib/probprog/variational/guides/guides-structured.ts:279` `omai-engine/probprog`
 - function `laplaceInitialParams`: Initial parameters of an automatic guide from a Laplace fit of the model. `src/lib/probprog/variational/guides/guides-init.ts:105` `omai-engine/probprog`
 
@@ -281,7 +281,7 @@ The guides of variational inference: the approximate posterior q as a program ov
 The variational inference methods, on the common convention of the inference methods (knobs as a `Space`, a typed tape, a state that serialises, anytime posteriors): `sviMethod`, `naturalGradientSviMethod`, `pathfinderMethod`, `laplaceMethod` and the methods of the other estimators and guides, each the thin face of an engine of `engines`. The methods of the family with a guide are one factory, `variationalMethod`, given a `VariationalSpec` (`sviSpec`, `stlSpec`, ...) that reads its guides, estimators and starts from the registry tables, and they share one posterior builder (`variationalPosterior`). `svi-kinds.ts` is the table merged into `methodKinds`, and `variationalKinds` says which entries of the tables each kind reads. `omai-engine/probprog/inference` re-exports the methods, as it always has. The folder is a namespace of `omai-engine/probprog/variational` and not flat into it: the engines and the methods both have a `PathfinderPath`, and the engines must stay flat in `omai-engine/probprog`.
 
 - function `diagnoseFit`: Importance checks of a variational method's posterior: k-hat, ESS, evidence, gap and a verdict. `src/lib/probprog/variational/methods/variational-posterior.ts:282` `omai-engine/probprog/methods`
-- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:196` `omai-engine/probprog/methods`
+- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:232` `omai-engine/probprog/methods`
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:170` `omai-engine/probprog/methods`
 - estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:252` `omai-engine/probprog/methods`
@@ -292,7 +292,7 @@ The variational inference methods, on the common convention of the inference met
 - estimator `renyiSviMethod`: Variational inference on the Renyi alpha-divergence bound. `src/lib/probprog/variational/methods/svi-extra-methods.ts:209` `omai-engine/probprog/methods`
 - estimator `stickingTheLandingMethod`: Variational inference with sticking-the-landing and doubly reparameterised gradients. `src/lib/probprog/variational/methods/svi-extra-methods.ts:186` `omai-engine/probprog/methods`
 - estimator `structuredSviMethod`: Variational inference with structured, full-rank, low-rank or flow guides, optionally Laplace-started. `src/lib/probprog/variational/methods/svi-guide-methods.ts:108` `omai-engine/probprog/methods`
-- estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/variational/methods/svi-method.ts:89` `omai-engine/probprog/methods`
+- estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/variational/methods/svi-method.ts:92` `omai-engine/probprog/methods`
 - estimator `traceEnumSviMethod`: Variational inference with discrete latents summed out exactly (TraceEnum). `src/lib/probprog/variational/methods/svi-extra-methods.ts:161` `omai-engine/probprog/methods`
 - estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/variational/methods/svi-extra-methods.ts:133` `omai-engine/probprog/methods`
 
@@ -306,6 +306,6 @@ The registry of the variational family: three tables, `estimators` (the ways to 
 - function `defineGuide`: Declare a guide family for the registry: its bound, groups, knobs and starts as data. `src/lib/probprog/variational/registry/define.ts:199` `omai-engine/probprog`
 - function `defineInit`: Declare how a guide's parameters start for the registry (random, Laplace). `src/lib/probprog/variational/registry/define.ts:227` `omai-engine/probprog`
 
-- table `estimators`: The ELBO estimators by name, with bound, discrete handling, knobs and checks. `src/lib/probprog/variational/registry/estimators.ts:201` `omai-engine/probprog`
-- table `guides`: The guide families by name, each with its bound, groups, knobs, discrete handling and starts. `src/lib/probprog/variational/registry/guides.ts:271` `omai-engine/probprog`
+- table `estimators`: The ELBO estimators by name, with bound, discrete handling, knobs and checks. `src/lib/probprog/variational/registry/estimators.ts:193` `omai-engine/probprog`
+- table `guides`: The guide families by name, each with its bound, groups, knobs, discrete handling and starts. `src/lib/probprog/variational/registry/guides.ts:270` `omai-engine/probprog`
 - table `inits`: The guide initialisations by name: random and Laplace. `src/lib/probprog/variational/registry/inits.ts:60` `omai-engine/probprog`
