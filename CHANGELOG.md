@@ -22,6 +22,15 @@ the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the progra
   ordered mixture 0.09 and -0.6, clutter -1.3, the numbers of the plain estimator. A model with no discrete latent takes the old
   code path and its values are bit-identical. The registry declares `discrete: 'enumerate'` and `reparameterised: true` for the
   entry (the gradient is pathwise only), and its `check` no longer refuses a model with a discrete latent.
+- Wave 2b, gap 10: the over-dispersion of `importanceWeightedElbo` is explained and documented, not changed (no defect in the
+  bound or its gradient). Two causes, measured: the pathwise gradient keeps a score term with mean zero and a signal-to-noise
+  ratio that falls with K, so a constant-step fit is wider than the optimum of its own bound (normal-normal, whose optimum is the
+  posterior: sd ratio 1.12 at K = 5, 1.26 at 20, 1.94 at 50, against 1.013 for `dregElbo` at 5 and 20 and for sticking the
+  landing; logistic regression 1.09 to 1.48 against 0.98 to 1.03), and the guide that maximises the K-sample bound is wider than the
+  ELBO's where the posterior is not Gaussian (ordered mixture: up to 2.2 at K = 5 with DReG too; Bayesian network 3.0). The
+  TSDoc of the estimator, the registry notes of `importanceWeighted`, `renyi` and `dreg`, and the description of the `numParticles`
+  knob of `svi` say that the number is the K-sample bound (tighter than the ELBO of the same guide), and that `dregElbo` (the
+  `svi-stl` method with `estimator: 'dreg'`) is the way to the tight gradient of the same bound.
 - Variational Bayesian neural networks (programme wave 3d, built early): `nn/variational` with `BayesLinear` (mean-field Gaussian
   weights and biases, a Gaussian prior, KL to the prior in closed form), the three forward estimators of its pass (weight
   sampling, local reparameterisation, flipout; the `bayesEstimators` table), `bayesianMlp`, `networkKl`, `GaussianNoiseHead`, the

@@ -318,7 +318,9 @@ describe('the method kinds and the tables', () => {
       high: 256,
       default: 1,
       label: 'particles',
-      description: 'draws of the guide per ELBO estimate',
+      description: expect.stringMatching(
+        /^draws of the guide per estimate; with `importanceWeighted` the K of the K-sample bound/,
+      ),
     })
     expect(spaces['learningRate']).toMatchObject({ kind: 'real', low: 1e-5, high: 1, log: true, default: 0.01 })
     expect(spaces['tol']).toMatchObject({ kind: 'real', default: 0 })

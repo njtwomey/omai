@@ -71,7 +71,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: 'lower',
     discrete: 'none',
     reparameterised: true,
-    note: 'its gradient is the plain pathwise one, which loses signal as particles grow; it over-disperses the fit (audit gap 10)',
+    note: 'the number is the K-sample bound, tighter than the ELBO of the same guide, so it is not the ELBO of the fitted guide; the guide that maximises it is wider than the ELBO optimum where the posterior is not Gaussian, and the pathwise gradient (its score part loses signal as K grows) widens the fit further, so use dreg for the tight gradient of the same bound (audit gap 10)',
     make: (c) => importanceWeightedElbo(particles(c)),
   }),
   defineEstimator({
@@ -90,7 +90,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: (c) => (numberOf(c, 'alpha', 0) < 0 ? 'upper' : 'lower'),
     discrete: 'none',
     reparameterised: true,
-    note: 'for a negative alpha the bound lies above the log evidence, so it is declared `upper` there',
+    note: 'the number is the K-sample Renyi bound, which is tighter than the ELBO of the same guide for alpha at or below 0 and not the ELBO of the fitted guide; for a negative alpha it lies above the log evidence, so it is declared `upper` there',
     make: (c) => renyiElbo({ alpha: numberOf(c, 'alpha', 0), ...particles(c) }),
   }),
   defineEstimator({
@@ -112,6 +112,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: 'lower',
     discrete: 'score',
     reparameterised: false,
+    note: 'the number is the ELBO estimate; the surrogate adds baselined score-function terms for the guide sites without a reparameterised sampler, so svi/surrogate differs from minus svi/elbo then',
     make: (c) =>
       traceGraphElbo({
         baseline: choiceOf(c, 'baseline', 'decay'),
@@ -142,7 +143,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: 'lower',
     discrete: 'enumerate',
     reparameterised: false,
-    note: 'each enumerated guide site is weighted by its probability and the cell is scored with the guide density the guide declares; the mixture guide declares the density of its mixture, so the objective is the ELBO of the mixture',
+    note: 'the number is the ELBO estimate with the guide sites enumerated (each cell weighted by its probability and scored with the guide density the guide declares; the mixture guide declares that of its mixture, so the objective is the ELBO of the mixture); the surrogate adds score terms for any guide site left to sampling, so svi/surrogate differs from minus svi/elbo then',
     make: (c) =>
       traceEnumElbo({
         guide: choiceOf(c, 'enumerateGuide', 'all'),
@@ -159,7 +160,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: 'surrogate',
     discrete: 'none',
     reparameterised: true,
-    note: 'the value it reports is the ELBO estimate; the loss is a surrogate whose gradient is the ELBO gradient without the score of the guide',
+    note: 'the number is the ELBO estimate; the loss is a surrogate whose gradient is the ELBO gradient without the score of the guide, and whose value is the same',
     make: (c) => stlElbo(particles(c)),
   }),
   defineEstimator({
@@ -171,7 +172,7 @@ const entries: readonly EstimatorEntry[] = [
     bound: 'surrogate',
     discrete: 'none',
     reparameterised: true,
-    note: 'the value it reports is the importance-weighted bound; the loss is a surrogate with the doubly reparameterised gradient',
+    note: 'the number is the K-sample importance-weighted bound (as importanceWeighted), the loss is a surrogate with the doubly reparameterised gradient: the tight gradient of that bound, without the score noise that widens the pathwise fit',
     make: (c) => dregElbo(particles(c)),
   }),
 ]

@@ -338,7 +338,22 @@ export function renyiElbo(options: RenyiElboOptions = {}): ElboEstimator<null> {
 
 /**
  * The importance-weighted bound (Burda, Grosse and Salakhutdinov 2016): logsumexp(w) - log K over K particles, a
- * tighter bound than the ELBO that tends to log p(x) as K grows.
+ * tighter bound than the ELBO of the same guide that tends to log p(x) as K grows. What is reported (`elbo` of the estimate,
+ * `svi/elbo` on a tape) is this K-sample bound, not the ELBO of the fitted guide.
+ *
+ * Two properties make a fit with it wider than the posterior, and neither is a defect of the bound. (1) The guide that
+ * maximises the K-sample bound is not the ELBO's: for a Gaussian posterior it is the posterior itself for every K (the
+ * weights are then constant and the bound equals log p(x)), but where the posterior is not Gaussian the optimum is wider
+ * (a heavy-tailed target: the best normal has a scale 1.25 for K = 1 and 1.5 for K = 5; the ordered mixture, K = 5: standard
+ * deviations up to 2.2 times the reference even with the doubly reparameterised gradient, the K-sample bound 0.09 nats
+ * above the ELBO fit's and the ELBO 0.85 below it; the Bayesian network, K = 5: up to 3.0 times). (2) The gradient is the
+ * plain pathwise one, whose score part -sum_k w_k d log q(z_k) / d phi has mean zero and a signal-to-noise ratio that falls
+ * as K grows (Rainforth et al. 2018), so a constant-step fit wanders wider than the optimum of its own bound: on the
+ * normal-normal model, where the optimum is the posterior, the standard deviation is 1.12 times the exact one at K = 5, 1.26 at
+ * K = 20 and 1.94 at K = 50 (1.013 with `dregElbo` at K = 5 and 20, and with sticking the landing), and the K = 5 bound of the
+ * pathwise fit is below that of the others; logistic regression, K = 5: 1.09 to 1.48 against 0.98 to 1.03 for `dregElbo`; the
+ * ordered mixture at K = 20: up to 5.3 and at K = 50 up to 29. `dregElbo` optimises the same bound with the gradient from which that
+ * term is removed, and is the way to get its tight gradient; this estimator is the plain one, kept for the comparison.
  *
  * @param options - Particles K (default 5).
  * @returns The estimator.
