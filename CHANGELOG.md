@@ -8,6 +8,17 @@ mdml-engine, mdml-render and mdml-meta.
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
 
+Stochastic variational Gaussian processes (omai-engine, `gp`, wave 3c of the programme built ahead of the restructuring; gap 27 of the audit): `svgp`
+(an estimator on the iterative base) and `svgpAlgorithm` fit q(u) = N(m, S) over the values at M inducing inputs, whitened or not, by minibatches of
+the bound scaled by N / B, with the optimiser slot (`optimisers`, `schedules`; Adam by default) on the inducing inputs, the kernel's hyperparameters,
+the likelihood's parameters and the Cholesky factor of S, or with natural-gradient steps on (m, S) (Salimbeni et al. 2018; the step is
+`naturalStepFullRank`). `svgpLikelihoods` is the table of likelihoods: Gaussian (closed-form expectation), Bernoulli (probit or logit), Poisson,
+Student-t and ordinal probit, the others by Gauss-Hermite quadrature over each point's marginal. `svgpElbo`, `svgpTerms`, `svgpFullBound`,
+`svgpMarginals` and `svgpOptimalQ` (Titsias's closed-form optimum) expose the bound; the tape logs `svgp/elbo`, `svgp/expectedLogLik`, `svgp/kl`,
+`svgp/hyper`, `svgp/likelihood` and `svgp/inducing`. Checked against the exact GP (the bound at the optimal q is the exact log marginal likelihood to
+1e-8 for Z = X, the predictions agree to 1e-6), the sparse VFE bound, the unbiasedness of the minibatch bound, EP and NUTS on a Bernoulli problem, and
+finite differences of the bound in every parameter.
+
 ## 0.1.13
 
 Released 2026-11-13. This release covers the whole probabilistic-programming increment: the inference methods, the message-passing
