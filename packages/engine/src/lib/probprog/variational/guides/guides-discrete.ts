@@ -6,7 +6,7 @@
  * non-negative integers (a Poisson, a geometric, a negative binomial) a Poisson with a learned rate per element. The sites sit
  * inside the plates of the model's sites, so a subsampled plate subsamples the logits. The discrete draws have no
  * reparameterised sampler: the estimators that fit this guide are the score-function ones (with baselines), the one that
- * enumerates the cells and the two that relax the sites
+ * enumerates the cells, the multi-sample one with the leave-one-out baseline (VIMCO) and the two that relax the sites
  * (Concrete, straight-through). Until this guide a discrete site of the model that the estimator did not sum out had to be
  * given a guide by hand, and a site on the unbounded integers was refused outright.
  */
@@ -265,7 +265,7 @@ function cachedDiscreteSites<D>(model: Model<D>): (data: D) => DiscreteGuideSite
  *
  * Its discrete draws have no reparameterised sampler, so the estimator decides how the gradient of their parameters is
  * formed: score-function terms with baselines (`traceGraphElbo`, `traceElbo`), the sum over the cells (`traceEnumElbo`, exact
- * while the cells fit), or a relaxation of the site
+ * while the cells fit), the multi-sample bound with leave-one-out baselines (`vimcoElbo`), or a relaxation of the site
  * (`relaxedElbo`, `straightThroughElbo`). The posterior reads the fitted guide: the marginal of a discrete site is its
  * categorical, Bernoulli or Poisson, the draws are independent across sites.
  *

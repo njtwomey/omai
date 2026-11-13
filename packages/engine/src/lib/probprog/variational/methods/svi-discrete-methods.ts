@@ -3,7 +3,7 @@
  * beside `sviMethod`, all on the automatic discrete guide (`autoDiscrete`: a normal per continuous site, a categorical,
  * Bernoulli or Poisson with learned parameters per discrete site). `discreteSviMethod` forms the gradient of the discrete
  * parameters by summing over their joint states when they fit and by the Rao-Blackwellised score function with baselines otherwise,
- * `relaxedSviMethod` by the Concrete
+ * `vimcoSviMethod` by the multi-sample score function with the leave-one-out baseline of VIMCO, `relaxedSviMethod` by the Concrete
  * relaxation and `straightThroughSviMethod` by the straight-through estimator. The relaxed methods refuse a model that uses a
  * discrete value as an index or through a step, naming the operation. A guide written by hand is accepted by all of them.
  */
@@ -59,6 +59,22 @@ export const discreteSpec: VariationalSpec = {
     }),
     ...exposeKnobs(estimators.get('traceDiscrete'), ['numParticles', 'maxCells', 'baseline', 'baselineDecay']),
   },
+  check: (a, _program, custom) => (custom ? yes('a guide written by hand') : discreteGuideVerdict(a)),
+}
+
+/**
+ * The spec of `svi-vimco`: the discrete guide and the `vimco` estimator with its particles and baseline.
+ *
+ * @concept variational-inference
+ */
+export const vimcoSpec: VariationalSpec = {
+  name: 'svi-vimco',
+  description:
+    'SVI on the K-sample importance-weighted bound with the score function and a leave-one-out baseline (VIMCO) for the discrete latents',
+  guides: { groups: ['discrete'] },
+  init: false,
+  estimator: 'vimco',
+  knobs: exposeKnobs(estimators.get('vimco'), ['numParticles', 'baseline']),
   check: (a, _program, custom) => (custom ? yes('a guide written by hand') : discreteGuideVerdict(a)),
 }
 
@@ -145,6 +161,34 @@ export const straightThroughSpec: VariationalSpec = {
  */
 export function discreteSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
   return variationalMethod(model, discreteSpec, options)
+}
+
+/**
+ * SVI on the K-sample importance-weighted bound with the score function and the leave-one-out baseline of VIMCO (Mnih and
+ * Rezende 2016) for the discrete latents of the automatic discrete guide: each draw's learning signal has the bound with that
+ * draw's weight replaced by the geometric mean of the others' subtracted, so the gradient is unbiased and needs no learned
+ * baseline. `svi/elbo` is the K-sample bound, tighter than the ELBO of the same guide and a lower bound on the log evidence. The
+ * tape adds `svi/diag/ess`, `svi/diag/maxWeight` and `svi/diag/signal`.
+ *
+ * @param model - A bound spec, or a program closed over its data.
+ * @param options - A name and a guide written by hand.
+ * @returns The method.
+ * @concept variational-inference
+ * @index estimator Variational inference with VIMCO: multi-sample bound with leave-one-out baselines for discrete latents.
+ * @example
+ * ```ts
+ * import { vimcoSviMethod } from 'omai-engine/probprog/inference'
+ * import { bernoulli, normal } from 'omai-engine/dists'
+ * import { observe, sample } from 'omai-engine/probprog'
+ * import { mul } from 'omai-engine/tensor'
+ * import { session } from 'omai-engine/trace'
+ * const model = () => { const c = sample('c', bernoulli({ probs: 0.4 })); observe('y', normal(mul(c, 3), 1), 2.5) }
+ * const s = session(vimcoSviMethod(model), { steps: 100, mode: 'eager', config: { learningRate: 0.1 } })
+ * s.status // => 'completed'
+ * ```
+ */
+export function vimcoSviMethod(model: MethodModel, options: VariationalOptions = {}): Made {
+  return variationalMethod(model, vimcoSpec, options)
 }
 
 /**

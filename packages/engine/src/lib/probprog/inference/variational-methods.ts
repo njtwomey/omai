@@ -2,7 +2,7 @@
  * The variational inference methods, where the methods of the other families are: `sviMethod`, the methods of the other
  * estimators and guides (`traceGraphSviMethod`, `traceEnumSviMethod`, `stickingTheLandingMethod`, `renyiSviMethod`,
  * `structuredSviMethod`, `mixtureSviMethod`, `amortisedSviMethod`, and for discrete latents `discreteSviMethod`,
- * `relaxedSviMethod`, `straightThroughSviMethod`), natural-gradient SVI, Pathfinder and Laplace, and the
+ * `vimcoSviMethod`, `relaxedSviMethod`, `straightThroughSviMethod`), natural-gradient SVI, Pathfinder and Laplace, and the
  * table `sviExtraKinds` that `methodKinds` merges. The code is in `probprog/variational/methods`; this file keeps the import
  * path `omai-engine/probprog/inference` exporting what it always did.
  */

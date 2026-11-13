@@ -268,6 +268,7 @@ The estimators of the evidence lower bound: a loss from a draw of the guide whos
 - estimator `straightThroughElbo`: Straight-through estimator: hard Bernoulli and one-hot draws forward, the relaxed gradient backward. `src/lib/probprog/variational/estimators/elbo-relaxed.ts:192` `omai-engine/probprog`
 - estimator `traceEnumElbo`: ELBO with finite discrete latents summed out exactly: the model's by contraction, the guide's by cells. `src/lib/probprog/variational/estimators/elbo-enum.ts:122` `omai-engine/probprog`
 - estimator `traceGraphElbo`: Rao-Blackwellised score-function ELBO with baselines for non-reparameterised sites. `src/lib/probprog/variational/estimators/elbo-graph.ts:250` `omai-engine/probprog`
+- estimator `vimcoElbo`: VIMCO: multi-sample importance-weighted bound with leave-one-out score-function baselines for discrete sites. `src/lib/probprog/variational/estimators/elbo-vimco.ts:112` `omai-engine/probprog`
 
 ## probprog/variational/guides
 
@@ -289,21 +290,22 @@ The variational inference methods, on the common convention of the inference met
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:172` `omai-engine/probprog/methods`
 - estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:284` `omai-engine/probprog/methods`
-- estimator `discreteSviMethod`: Variational inference with an automatic categorical or Bernoulli guide for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:146` `omai-engine/probprog/methods`
+- estimator `discreteSviMethod`: Variational inference with an automatic categorical or Bernoulli guide for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:162` `omai-engine/probprog/methods`
 - estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/variational/methods/laplace-method.ts:120` `omai-engine/probprog/methods`
 - estimator `mixtureSviMethod`: Variational inference with a mixture guide whose component is enumerated, for multimodal posteriors. `src/lib/probprog/variational/methods/svi-guide-methods.ts:137` `omai-engine/probprog/methods`
 - estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/variational/methods/svi-natural-method.ts:115` `omai-engine/probprog/methods`
 - estimator `pathfinderMethod`: Pathfinder: L-BFGS path of normal approximations, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/methods/pathfinder-method.ts:62` `omai-engine/probprog/methods`
-- estimator `relaxedSviMethod`: Variational inference on the Concrete (Gumbel-softmax) relaxation of discrete latents with an annealed temperature. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:176` `omai-engine/probprog/methods`
+- estimator `relaxedSviMethod`: Variational inference on the Concrete (Gumbel-softmax) relaxation of discrete latents with an annealed temperature. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:220` `omai-engine/probprog/methods`
 - estimator `renyiSviMethod`: Variational inference on the Renyi alpha-divergence bound. `src/lib/probprog/variational/methods/svi-extra-methods.ts:209` `omai-engine/probprog/methods`
 - estimator `stickingTheLandingMethod`: Variational inference with sticking-the-landing and doubly reparameterised gradients. `src/lib/probprog/variational/methods/svi-extra-methods.ts:186` `omai-engine/probprog/methods`
-- estimator `straightThroughSviMethod`: Variational inference with the straight-through estimator: hard discrete draws, relaxed gradient. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:204` `omai-engine/probprog/methods`
+- estimator `straightThroughSviMethod`: Variational inference with the straight-through estimator: hard discrete draws, relaxed gradient. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:248` `omai-engine/probprog/methods`
 - estimator `structuredSviMethod`: Variational inference with structured, full-rank, low-rank or flow guides, optionally Laplace-started. `src/lib/probprog/variational/methods/svi-guide-methods.ts:110` `omai-engine/probprog/methods`
 - estimator `sviMethod`: Stochastic variational inference as a steppable, resumable method with anytime posteriors. `src/lib/probprog/variational/methods/svi-method.ts:96` `omai-engine/probprog/methods`
 - estimator `traceEnumSviMethod`: Variational inference with discrete latents summed out exactly (TraceEnum). `src/lib/probprog/variational/methods/svi-extra-methods.ts:161` `omai-engine/probprog/methods`
 - estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/variational/methods/svi-extra-methods.ts:133` `omai-engine/probprog/methods`
+- estimator `vimcoSviMethod`: Variational inference with VIMCO: multi-sample bound with leave-one-out baselines for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:190` `omai-engine/probprog/methods`
 
-- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:89` `omai-engine/probprog/methods`
+- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:92` `omai-engine/probprog/methods`
 
 ## probprog/variational/registry
 

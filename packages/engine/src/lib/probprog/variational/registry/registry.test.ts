@@ -42,6 +42,7 @@ describe('the tables', () => {
       'stl',
       'dreg',
       'traceDiscrete',
+      'vimco',
       'relaxed',
       'straightThrough',
     ])
@@ -81,6 +82,7 @@ describe('the tables', () => {
       stl: 'surrogate',
       dreg: 'surrogate',
       traceDiscrete: 'lower',
+      vimco: 'lower',
       // The relaxed model is another model: its ELBO is a bound on its own evidence and not on the original one.
       relaxed: 'none',
       // The draws are exactly hard and scored under the discrete densities: the value is the discrete guide's ELBO.
@@ -110,6 +112,7 @@ describe('the tables', () => {
       stl: 'none',
       dreg: 'none',
       traceDiscrete: 'enumerate',
+      vimco: 'score',
       relaxed: 'relaxed',
       straightThrough: 'relaxed',
     })
@@ -155,6 +158,7 @@ describe('the tables', () => {
     // The discrete guide and the relaxations apply to a Bernoulli latent that the model reads as a number.
     expect(guides.get('autoDiscrete').check(discrete).applies).toBe(true)
     expect(estimators.get('relaxed').check(discrete).applies).toBe(true)
+    expect(estimators.get('vimco').check(discrete).applies).toBe(true)
   })
 })
 

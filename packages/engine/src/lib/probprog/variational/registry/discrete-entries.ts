@@ -1,6 +1,7 @@
 /**
  * The entries of the `estimators` and `guides` tables for discrete latents: the automatic discrete guide (`autoDiscrete`), the
- * estimator that chooses between summing the discrete sites out and the score function (`traceDiscrete`), the Concrete relaxation (`relaxed`) and the straight-through
+ * estimator that chooses between summing the discrete sites out and the score function (`traceDiscrete`), the multi-sample
+ * score-function estimator with leave-one-out baselines (`vimco`), the Concrete relaxation (`relaxed`) and the straight-through
  * estimator (`straightThrough`). Each says what its objective is (`bound`) and how it treats the discrete sites
  * (`discrete`): the relaxed objective is the ELBO of a different model, so it is declared `none`, and the straight-through one
  * reports the ELBO of the discrete guide with a biased gradient, so it is declared `lower` with a note. They are kept in a file of their
@@ -10,6 +11,7 @@
 import { choice, dict, int, real } from '../../../space/index.ts'
 import type { Config } from '../../../trace/index.ts'
 import { discreteElbo, relaxedElbo, straightThroughElbo } from '../estimators/elbo-relaxed.ts'
+import { vimcoElbo } from '../estimators/elbo-vimco.ts'
 import { autoDiscrete } from '../guides/guides-discrete.ts'
 import { anyLatentVerdict, discreteGuideVerdict, relaxableVerdict } from './checks-discrete.ts'
 import { defineEstimator, defineGuide, type EstimatorEntry, type GuideEntry } from './define.ts'
@@ -95,6 +97,27 @@ export const discreteEstimatorEntries: readonly EstimatorEntry[] = [
       }),
   }),
   defineEstimator({
+    name: 'vimco',
+    summary:
+      'the importance-weighted bound of K draws with the score function for discrete sites and a leave-one-out baseline per draw (VIMCO)',
+    factory: 'vimcoElbo',
+    knobs: dict({
+      numParticles: int(2, 256, { default: 5, label: 'particles', description: 'K of the K-sample bound' }),
+      baseline: choice(['vimco', 'none'], {
+        default: 'vimco',
+        label: 'baseline',
+        description:
+          'vimco: the bound with the draw replaced by the geometric mean of the others; none: the plain multi-sample score function',
+      }),
+    }),
+    check: anyLatentVerdict,
+    bound: 'lower',
+    discrete: 'score',
+    reparameterised: false,
+    note: 'the number is the K-sample importance-weighted bound, tighter than the ELBO of the same guide; the baseline of each draw is computed from the other draws, so there is nothing to learn and no bias; the signal is that of the whole joint, so the variance grows with the number of discrete elements (traceGraph credits each element with its own costs)',
+    make: (c) => vimcoElbo({ ...particles(c), baseline: choiceOf(c, 'baseline', 'vimco') }),
+  }),
+  defineEstimator({
     name: 'relaxed',
     summary:
       'the pathwise ELBO of the Concrete (Gumbel-softmax) relaxation of the Bernoulli and one-hot guide sites, with an annealed temperature',
@@ -137,7 +160,7 @@ export const discreteGuideEntries: readonly GuideEntry[] = [
     groups: { discrete: 0 },
     needs: [],
     starts: [],
-    note: 'the discrete draws have no reparameterised sampler: fit it with traceDiscrete (summed over the cells when they fit, else the score function), traceGraph, or the relaxed and straightThrough estimators; it covers every discrete latent, including those a model-side enumeration would sum out and those on an unbounded support',
+    note: 'the discrete draws have no reparameterised sampler: fit it with traceDiscrete (summed over the cells when they fit, else the score function), traceGraph, vimco, or the relaxed and straightThrough estimators; it covers every discrete latent, including those a model-side enumeration would sum out and those on an unbounded support',
     make: (m, _c, o) => autoDiscrete(m, o),
   }),
 ]

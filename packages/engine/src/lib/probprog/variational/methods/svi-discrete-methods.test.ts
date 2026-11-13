@@ -13,7 +13,12 @@ import type { InferenceMethod } from '../../inference/method.ts'
 import { methodKinds } from '../../inference/models.ts'
 import { type Model, observe, sample } from '../../primitives.ts'
 import { exactMarginals, mixtureProgram, REFERENCE } from '../estimators/_discrete-reference.ts'
-import { discreteSviMethod, relaxedSviMethod, straightThroughSviMethod } from './svi-discrete-methods.ts'
+import {
+  discreteSviMethod,
+  relaxedSviMethod,
+  straightThroughSviMethod,
+  vimcoSviMethod,
+} from './svi-discrete-methods.ts'
 import { variationalSpecs } from './svi-kinds.ts'
 
 // A binary latent with one observation: P(c = 1 | y) is known, so the fitted guide can be checked.
@@ -48,7 +53,7 @@ const fitted = <S>(
 
 describe('the kinds', () => {
   it('are in the table of method kinds and the table of specs, on the discrete guide alone', () => {
-    for (const kind of ['svi-discrete', 'svi-relaxed', 'svi-straight-through']) {
+    for (const kind of ['svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through']) {
       expect(Object.keys(methodKinds), kind).toContain(kind)
       expect(Object.keys(variationalSpecs), kind).toContain(kind)
       const m = (methodKinds[kind] as (m: Model) => InferenceMethod<unknown, Config, string, ModelAnalysis>)(binary)
@@ -68,6 +73,12 @@ describe('the methods fit a binary latent to its posterior', () => {
     expect(Math.abs(fitted(m, { estimator: 'score', learningRate: 0.05, numParticles: 4 }, 1500) - post1)).toBeLessThan(
       0.08,
     )
+  })
+
+  it('with VIMCO, whose bound is tighter than the ELBO and whose fit is the same up to its noise', () => {
+    expect(
+      Math.abs(fitted(vimcoSviMethod(binary), { learningRate: 0.05, numParticles: 5 }, 1500) - post1),
+    ).toBeLessThan(0.1)
   })
 
   it('with the straight-through estimator, a biased gradient that points the right way', () => {
@@ -107,6 +118,7 @@ describe('the tape', () => {
     expect(scored.has('svi/diag/enumerated')).toBe(true)
     expect(scored.has('svi/diag/cells')).toBe(false)
     expect(scored.has('svi/diag/baseline.z')).toBe(true)
+    expect(names(vimcoSviMethod(binary) as never).has('svi/diag/ess')).toBe(true)
     expect(names(relaxedSviMethod(binary) as never).has('svi/diag/temperature')).toBe(true)
     expect(names(straightThroughSviMethod(binary) as never).has('svi/diag/temperature')).toBe(true)
   })
@@ -120,6 +132,7 @@ describe('the tape', () => {
       return JSON.stringify(spec ?? {})
     }
     expect(description(relaxedSviMethod(binary) as never)).toMatch(/not a bound on the log evidence/)
+    expect(description(vimcoSviMethod(binary) as never)).toMatch(/lower bound/)
     expect(description(straightThroughSviMethod(binary) as never)).toMatch(/lower bound/)
   })
 })
@@ -127,7 +140,7 @@ describe('the tape', () => {
 describe('what each method says about a model', () => {
   it('applies to a model whose only latents are discrete, which the other SVI methods refuse', () => {
     const a = analyse(binary, undefined)
-    for (const make of [discreteSviMethod, relaxedSviMethod, straightThroughSviMethod])
+    for (const make of [discreteSviMethod, vimcoSviMethod, relaxedSviMethod, straightThroughSviMethod])
       expect(make(binary).check?.(a)?.applies, make.name).toBe(true)
   })
 
@@ -138,6 +151,7 @@ describe('what each method says about a model', () => {
     expect(v?.hint).toMatch(/oneHotCategorical.*score function, VIMCO or enumeration/)
     // The score-function methods have no such condition.
     expect(discreteSviMethod(integerMixture).check?.(analyse(integerMixture, undefined))?.applies).toBe(true)
+    expect(vimcoSviMethod(integerMixture).check?.(analyse(integerMixture, undefined))?.applies).toBe(true)
   })
 
   it('refuses a Bernoulli that the model uses as an index, in both relaxations, naming the operation', () => {
@@ -203,6 +217,7 @@ describe('the acceptance criteria of a method', () => {
       30,
       17,
     ],
+    ['vimco', vimcoSviMethod(binary), { learningRate: 0.05, numParticles: 3 }, 30, 11],
     ['relaxed', relaxedSviMethod(oneHotMixture), { learningRate: 0.05, numParticles: 2 }, 30, 19],
     ['straight-through', straightThroughSviMethod(binary), { learningRate: 0.05, numParticles: 2 }, 30, 23],
   ] as const
