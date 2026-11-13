@@ -1,0 +1,176 @@
+import { describe, expect, it } from 'vitest'
+import { estimators } from '../registry/estimators.ts'
+import { guides } from '../registry/guides.ts'
+import { viCell, viCoverage, viMatrix } from './vi-matrix.ts'
+import { viFamilyOfGuide, viOptimisers, viSelects, viSettingRefusal, viSettings } from './vi-settings.ts'
+import { viTarget, viTargets, viTargetsOf } from './vi-target-list.ts'
+import { defineViTarget, viDifficulties } from './vi-target-types.ts'
+import { viTolerance, withinTolerance } from './vi-tolerance.ts'
+
+/** Words that mark a reference as the answer of a variational method, which a reference never is. */
+const VARIATIONAL = /\b(svi|advi|elbo|variational|vmp|pathfinder|mean[- ]field)\b/i
+
+describe('the targets of the suite', () => {
+  it('number 25 to 40, with unique names and every difficulty used', () => {
+    expect(viTargets.length).toBeGreaterThanOrEqual(25)
+    expect(viTargets.length).toBeLessThanOrEqual(40)
+    expect(new Set(viTargets.map((t) => t.name)).size).toBe(viTargets.length)
+    for (const d of viDifficulties) expect(viTargetsOf(d).length, d).toBeGreaterThan(0)
+    expect(viTarget('banana').difficulty).toBe('correlated')
+    expect(() => viTarget('no-such-target')).toThrow(/no target called/)
+  })
+
+  it('has a reference that is not variational: a closed form, a quadrature, an analytic marginal or a stored run with its provenance', () => {
+    for (const t of viTargets) {
+      expect(['exact', 'quadrature', 'analytic', 'reference'], t.name).toContain(t.reference.kind)
+      expect(t.reference.source, t.name).not.toMatch(VARIATIONAL)
+      expect(t.model.truth(undefined, 'fast').source, t.name).not.toMatch(VARIATIONAL)
+      // the kind the target declares is the kind of the truth of its model
+      expect(t.model.truth(undefined, 'fast').kind, t.name).toBe(t.reference.kind)
+      if (t.reference.kind === 'reference') expect(t.reference.source, t.name).toMatch(/seed \d+/)
+    }
+  })
+
+  it('refuses a declaration whose reference names a variational method, a stored run without provenance, or an expectation without a reason', () => {
+    const normal = viTarget('normal-normal-mean')
+    const parts = { ...normal, truth: undefined }
+    expect(() =>
+      defineViTarget({ ...parts, reference: { kind: 'exact', source: 'the mean-field fit of the model' } }),
+    ).toThrow(/variational/)
+    expect(() => defineViTarget({ ...parts, reference: { kind: 'reference', source: 'a long run' } })).toThrow(
+      /provenance/,
+    )
+    expect(() =>
+      defineViTarget({
+        ...parts,
+        expect: [{ settings: { families: ['point'] }, deviation: { shows: { sdRatioBelow: 0.1 } }, reason: 'short' }],
+      }),
+    ).toThrow(/says why/)
+    expect(() => defineViTarget({ ...parts, name: 'Not Lower Case' })).toThrow(/lower case/)
+  })
+
+  it('says why each tolerance is what it is, and holds a fit to its two numbers', () => {
+    for (const t of viTargets) {
+      expect(t.tolerance.reason.length, t.name).toBeGreaterThan(20)
+      expect(t.summary.length, t.name).toBeGreaterThan(40)
+    }
+    const family = viTolerance('family', 'a Gaussian target')
+    expect(withinTolerance(family, { meanError: 0.1, sdRatioMin: 0.94, sdRatioMax: 1.1 })).toBe(true)
+    expect(withinTolerance(family, { meanError: 0.5, sdRatioMin: 0.94, sdRatioMax: 1.1 })).toBe(false)
+    expect(withinTolerance(family, { meanError: 0.1, sdRatioMin: 0.3, sdRatioMax: 1.1 })).toBe(false)
+    expect(withinTolerance(family, { meanError: Number.NaN, sdRatioMin: 1, sdRatioMax: 1 })).toBe(false)
+    expect(() => viTolerance('measured', 'x')).toThrow(/measured/)
+    expect(viTolerance('measured', 'its own', { meanError: 2, sdRatio: [0.1, 3] }).meanError).toBe(2)
+  })
+})
+
+describe('the settings of the suite', () => {
+  const grid = viSettings('default')
+
+  it('are read from the registry: every estimator is fitted with the mean-field guide, and every automatic guide appears', () => {
+    for (const e of estimators.entries)
+      expect(
+        grid.some((s) => s.guide === 'autoNormal' && s.estimator === e.name && s.run.how === 'pair'),
+        e.name,
+      ).toBe(true)
+    for (const g of guides.entries.filter((x) => x.needs.length === 0 && x.name !== 'autoLaplace'))
+      expect(
+        grid.some((s) => s.guide === g.name),
+        g.name,
+      ).toBe(true)
+    expect(grid.some((s) => s.kind === 'laplace')).toBe(true)
+    expect(grid.length).toBeGreaterThanOrEqual(30)
+    expect(grid.length).toBeLessThanOrEqual(40)
+    expect(new Set(grid.map((s) => s.name)).size).toBe(grid.length)
+  })
+
+  it('give every guide of the table a family, and name only optimisers and method kinds that exist', () => {
+    for (const g of guides.entries) expect(viFamilyOfGuide[g.name], g.name).toBeDefined()
+    expect(Object.keys(viOptimisers).length).toBeGreaterThan(0)
+    expect(grid.filter((s) => s.run.how === 'method').map((s) => s.kind)).toContain('pathfinder')
+  })
+
+  it('make the `all` grid every pair of an automatic guide and an estimator, the refused pairs included', () => {
+    const all = viSettings('all')
+    const automatic = guides.entries.filter((g) => g.needs.length === 0)
+    const pairs = all.filter((s) => s.run.how === 'pair')
+    expect(pairs.length).toBeGreaterThanOrEqual(automatic.length * estimators.entries.length)
+    expect(all.length).toBeGreaterThan(grid.length)
+    expect(new Set(all.map((s) => s.name)).size).toBe(all.length)
+    // what the declarations say about a pair
+    expect(viSettingRefusal('autoMixtureNormal', 'stl')).toMatch(/discrete site of its own/)
+    expect(viSettingRefusal('autoDelta', 'trace')).toBeUndefined()
+    const refused = pairs.filter((s) => viSettingRefusal(s.guide as string, s.estimator as string) !== undefined)
+    expect(refused.length).toBeGreaterThan(0)
+  })
+
+  it('select by name, family, guide, estimator and kind', () => {
+    const point = grid.filter((s) => viSelects({ families: ['point'] }, s))
+    expect(point.map((s) => s.guide)).toEqual(['autoDelta'])
+    expect(grid.filter((s) => viSelects({ estimators: ['stl'], families: ['full-rank'] }, s)).length).toBeGreaterThan(0)
+    expect(grid.filter((s) => viSelects({ kinds: ['vmp'] }, s))).toHaveLength(1)
+  })
+})
+
+describe('the matrix', () => {
+  const targets = ['normal-normal-mean', 'gaussian-2d-correlated']
+  const only = ['autoNormal/trace', 'autoMultivariateNormal/stl', 'method:svi-conjugate-natural']
+
+  it('gives a verdict and its numbers for two targets against three settings, and says why a setting is refused', () => {
+    const cells = viMatrix({ targets, only: [...only] })
+    expect(cells).toHaveLength(6)
+    const verdict = (t: string, s: string): string | undefined =>
+      cells.find((c) => c.target === t && c.setting === s)?.verdict
+    // a normal posterior: both guides contain it; a conjugate model: the exact method applies
+    expect(verdict('normal-normal-mean', 'autoNormal/trace')).toBe('agrees')
+    expect(verdict('normal-normal-mean', 'autoMultivariateNormal/stl')).toBe('agrees')
+    expect(verdict('normal-normal-mean', 'method:svi-conjugate-natural')).toBe('agrees')
+    // a correlated Gaussian: the full-rank fit is exact, the diagonal one is narrower by the declared amount, a density has no likelihood to be conjugate with
+    expect(verdict('gaussian-2d-correlated', 'autoMultivariateNormal/stl')).toBe('agrees')
+    expect(verdict('gaussian-2d-correlated', 'autoNormal/trace')).toBe('differs as declared')
+    const refused = cells.find(
+      (c) => c.target === 'gaussian-2d-correlated' && c.setting === 'method:svi-conjugate-natural',
+    )
+    expect(refused?.verdict).toBe('refused')
+    expect(refused?.reason.length).toBeGreaterThan(10)
+    const narrow = cells.find((c) => c.target === 'gaussian-2d-correlated' && c.setting === 'autoNormal/trace')
+    expect(narrow?.sdRatioMax).toBeLessThan(0.6)
+    expect(narrow?.meanError).toBeLessThan(0.3)
+    const exact = cells.find((c) => c.target === 'normal-normal-mean' && c.setting === 'autoNormal/trace')
+    expect(exact?.elboGap).toBeLessThan(0.3)
+    expect(exact?.quantities).toBe(1)
+    expect(exact?.steps).toBe(400)
+  }, 120_000)
+
+  it('is deterministic: the same cells to the bit when run again, and a different seed gives a different fit', () => {
+    const strip = (cs: ReturnType<typeof viMatrix>) => cs.map((c) => ({ ...c, seconds: 0 }))
+    const a = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'] })
+    const b = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'] })
+    expect(strip(a)).toEqual(strip(b))
+    const c = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'], seed: 1 })
+    expect(c[0]?.meanError).not.toBe(a[0]?.meanError)
+  }, 60_000)
+
+  it('counts the verdicts per setting, difficulty and target, and lists an agreement that was declared to differ', () => {
+    const cells = viMatrix({ targets, only: [...only] })
+    const coverage = viCoverage(cells)
+    expect(coverage.cells).toBe(6)
+    expect(coverage.total.agrees + coverage.total['differs as declared'] + coverage.total.refused).toBe(6)
+    expect(coverage.bySetting['autoNormal/trace']?.agrees).toBe(1)
+    expect(coverage.byDifficulty['conjugate']?.agrees).toBe(3)
+    expect(coverage.byTarget['gaussian-2d-correlated']?.refused).toBe(1)
+    expect(coverage.targets).toBe(2)
+    expect(coverage.settings).toBe(3)
+    expect(coverage.surprises).toEqual([])
+  }, 120_000)
+
+  it('refuses a setting through the declarations of the registry before it runs, with their reason', () => {
+    const mixture = viSettings('all').find((s) => s.name === 'autoMixtureNormal/stl')
+    expect(mixture).toBeDefined()
+    const cell = viCell(viTarget('normal-normal-mean'), mixture as never)
+    expect(cell.verdict).toBe('refused')
+    expect(cell.reason).toMatch(/discrete site of its own/)
+    expect(cell.steps).toBe(0)
+    expect(() => viMatrix({ targets: ['no-such'] })).toThrow(/no target matches/)
+  })
+})
