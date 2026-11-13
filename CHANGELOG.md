@@ -17,6 +17,39 @@ the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the progra
   gaps of the audit and six found by the suite, each with the cells it claims, `viGapsRefusing`, `unclaimedFailures`); `make vi-digest` and
   `make vi-digest-check` against `docs/probprog/vi-digest.json`, `make vi-report` and `make vi-report-check` for the generated
   `docs/probprog/vi-status.md`; `scripts/digest-common.ts` holds what the EP digest and the VI digest share.
+- Wave 2b, gap 1: the objective of `autoMixtureNormal` is now the ELBO of the mixture. The guide scored the joint density of
+  component and latent, log pi_c + log q_c(z), which leaves out the entropy of the component given the latent, so with K
+  components the ELBO ended above the log evidence by about ln K on a unimodal posterior (normal-normal: +0.670, +1.075, +1.363
+  for K = 2, 3, 4, with the components lying on each other). The latent now scores log q(z) = log sum_c pi_c q_c(z), through
+  the component site, so the objective is an unbiased estimate of E_q[log p(z, x) - log q(z)] with the same enumeration and
+  gradients: at the optimum it is below the evidence for every K (-0.022 at K = 2, 3, 4) and a skewed two-mode target still gets
+  its weights and modes. The registry declares `bound: 'lower'` for the guide, without the note. Values of every other
+  guide and estimator are unchanged; the mixture guide's numbers change by design. The guide's own log density is now the marginal
+  one, so `guideRatios` (the diagnostics of wave 2d) reads it directly and no longer sums the component out itself, and the
+  diagnostics find the bound of the mixture guide valid where they found it violated.
+- Wave 2b, gap 2: `traceMeanFieldElbo` sums out the model's finite discrete latents. It traced the model without enumeration, so
+  the assignments of a mixture were drawn from the prior and the objective was wrong (ordered mixture: mean error 8.04 reference
+  sd, ELBO gap -87.3; clutter problem gap -22.6). It now runs the particle of `traceElbo` (the model under enumeration, its joint
+  contracted) and keeps the closed-form KL for each continuous site whose model density does not vary with a discrete latent:
+  ordered mixture 0.09 and -0.6, clutter -1.3, the numbers of the plain estimator. A model with no discrete latent takes the old
+  code path and its values are bit-identical. The registry declares `discrete: 'enumerate'` and `reparameterised: true` for the
+  entry (the gradient is pathwise only), and its `check` no longer refuses a model with a discrete latent.
+- Wave 2b, gap 10: the over-dispersion of `importanceWeightedElbo` is explained and documented, not changed (no defect in the
+  bound or its gradient). Two causes, measured: the pathwise gradient keeps a score term with mean zero and a signal-to-noise
+  ratio that falls with K, so a constant-step fit is wider than the optimum of its own bound (normal-normal, whose optimum is the
+  posterior: sd ratio 1.12 at K = 5, 1.26 at 20, 1.94 at 50, against 1.013 for `dregElbo` at 5 and 20 and for sticking the
+  landing; logistic regression 1.09 to 1.48 against 0.98 to 1.03), and the guide that maximises the K-sample bound is wider than the
+  ELBO's where the posterior is not Gaussian (ordered mixture: up to 2.2 at K = 5 with DReG too; Bayesian network 3.0). The
+  TSDoc of the estimator, the registry notes of `importanceWeighted`, `renyi` and `dreg`, and the description of the `numParticles`
+  knob of `svi` say that the number is the K-sample bound (tighter than the ELBO of the same guide), and that `dregElbo` (the
+  `svi-stl` method with `estimator: 'dreg'`) is the way to the tight gradient of the same bound.
+- Wave 2b, gaps 11 and 16: the tape of the variational methods says what its numbers are. The description of `svi/elbo` is built
+  from the `bound` of the registry entries the configuration is made of: for `autoDelta` and `autoLaplace` it is the log joint at the
+  mode and not a bound on the log evidence (it was +25.5 nats on the centred eight schools, +18.9 on radon), otherwise the estimator's
+  own bound with its note (the K-sample bound for `importanceWeighted`, `renyi` and `dreg`). `svi/loss` is declared as minus `svi/elbo`,
+  which is what it always logged, and no longer as the surrogate; the surrogate's own value is a new path, `svi/surrogate` (logged
+  when asked for: it equals `svi/loss` for the plain estimators and sticking the landing, and differs for `dreg`, and for the graph
+  and enumerating estimators with a guide site that is sampled). No existing path or series changed.
 - Diagnostics of a fitted guide (programme wave 2d; gaps 8, 9 and 15 of the audit; omai-engine, `probprog/variational/diagnostics` and the posterior
   builder of `variational/methods`): `psisKhat` (the Pareto k-hat of the importance ratios p(x, z) / q(z) at draws of the guide, Yao et al. 2018, with the
   importance ESS and the importance-corrected means and standard deviations next to the guide's), `importanceBound` (the importance-weighted log evidence

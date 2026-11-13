@@ -112,10 +112,10 @@ export function structuredSviMethod(model: MethodModel, options: VariationalOpti
 /**
  * SVI with a mixture-of-Gaussians guide whose component is a guide site summed out exactly (`traceEnumElbo`), for
  * posteriors with several modes. Knobs: the number of components, the most joint states, the particles of the continuous
- * draws, the optimiser. The bound is that of the guide's joint of component and latent, below the mixture's own by the
- * information the latent carries about the component. That is the documented bound; the audit measured the objective above
- * the log evidence by about ln K on a unimodal posterior (`docs/probprog/svi-audit.md` gap 1), so the guide's entry in the
- * registry declares `bound: 'none'` until the estimator mathematics is fixed. The tape adds `svi/diag/cells` and `svi/diag/maxWeight`.
+ * draws, the optimiser. The guide scores the density of its mixture, log q(z) = log sum_c pi_c q_c(z), so `svi/elbo` is an
+ * estimate of the ELBO of the mixture and a lower bound on the log evidence for every number of components (until wave 2b it
+ * scored the joint of component and latent and ended above the evidence by about ln K; `docs/probprog/svi-audit.md` gap 1).
+ * The tape adds `svi/diag/cells` and `svi/diag/maxWeight`.
  *
  * @param model - A bound spec, or a program closed over its data.
  * @param options - A name.
