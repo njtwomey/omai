@@ -13,6 +13,7 @@ import { OmaiError } from '../../../base/index.ts'
 import { contains, type DictSpace, defaults, type Space } from '../../../space/index.ts'
 import type { Tensor, TensorLike } from '../../../tensor/index.ts'
 import type { Config } from '../../../trace/index.ts'
+import type { InitStrategy } from '../../density.ts'
 import type { Verdict } from '../../inference/method.ts'
 import type { ModelAnalysis } from '../../inference/model-input.ts'
 import type { Model } from '../../primitives.ts'
@@ -112,6 +113,12 @@ export interface InitDeclaration extends EntryCommon {
    * own initialisers put it. Called for a guide that lists the entry in its `starts`.
    */
   readonly start: (program: Model, guide: GuideEntry, config: Config) => Readonly<Record<string, Tensor>> | undefined
+  /**
+   * A way to place the guide's locations, which the method hands to the guide it builds (`AutoGuideOptions.init`): where it is
+   * given, the guide starts each location at what the strategy returns for the site, and the scales at `initScale`. Read by the
+   * automatic guides that take it; a guide that does not start as it always did.
+   */
+  readonly strategy?: () => InitStrategy
 }
 
 /** An initialisation entry: the declaration, frozen. */
