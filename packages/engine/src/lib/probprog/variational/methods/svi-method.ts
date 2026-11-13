@@ -48,7 +48,10 @@ export const sviSpec: VariationalSpec = {
   knobs: {
     elbo: choice(Object.keys(ELBO), { default: 'trace', label: 'ELBO estimator' }),
     ...exposeKnobs(estimators.get('trace'), ['numParticles'], {
-      numParticles: { description: 'draws of the guide per ELBO estimate' },
+      numParticles: {
+        description:
+          'draws of the guide per estimate; with `importanceWeighted` the K of the K-sample bound, which a larger K tightens but whose pathwise gradient gets noisier (svi-stl with `dreg` has the same bound with the tight gradient)',
+      },
     }),
   },
 }

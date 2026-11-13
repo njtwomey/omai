@@ -22,9 +22,9 @@ import {
   tensor,
   type Value,
 } from '../../../tensor/index.ts'
-import { maskedLogProb } from '../../_contract.ts'
+import { hasEnumerated, maskedLogProb, maxPlateNesting } from '../../_contract.ts'
 import { logJoint, traceLogJoint } from '../../density.ts'
-import { enumerate, type ProgramTrace, replay, seed, substitute, traceOf } from '../../handlers.ts'
+import { enumerate, type ProgramTrace, replay, type SampleSite, seed, substitute, traceOf } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
 
 /** One estimate of an ELBO: a differentiable surrogate loss, the ELBO's value, and the estimator's next state. */
@@ -201,10 +201,70 @@ export function traceElbo(options: TraceElboOptions = {}): ElboEstimator<{ reado
   }
 }
 
+/** The closed-form KL of a guide site to its model site, or undefined where the pair has none (then the draw is used). */
+function closedFormKl(q: SampleSite, site: SampleSite): Value | undefined {
+  try {
+    return sum(klDivergence(q.fn, site.fn))
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether a model site's log density varies over an enumerated site (a batch axis to the left of the plates). */
+function dependsOnEnumeration(site: SampleSite, plateDepth: number): boolean {
+  const shape = maskedLogProb(site).shape
+  return shape.some((size, a) => size > 1 && a - shape.length < -plateDepth)
+}
+
+/** The mean-field term of a particle of a model with no enumerated site: each shared latent contributes its KL in closed form. */
+function closedFormTerm(p: Particle): Value {
+  let term: Value = tensor(0)
+  for (const site of p.modelTrace.sites.values()) {
+    if (site.type !== 'sample') continue
+    const q = p.guideTrace.sites.get(site.name)
+    if (site.isObserved || q?.type !== 'sample') {
+      term = add(term, mul(sum(maskedLogProb(site)), site.scale))
+      continue
+    }
+    const kl = closedFormKl(q, site) ?? sub(sum(maskedLogProb(q)), sum(maskedLogProb(site)))
+    term = sub(term, mul(kl, site.scale))
+  }
+  for (const q of p.guideTrace.sites.values()) {
+    if (q.type !== 'sample' || p.modelTrace.sites.has(q.name)) continue
+    term = sub(term, mul(sum(maskedLogProb(q)), q.scale))
+  }
+  return term
+}
+
+/**
+ * The mean-field term of a particle of a model whose discrete latents are summed out: the enumerated estimate
+ * log p(z, x) - log q(z), the joint contracted over the discrete latents, with the draw's contribution log p - log q of each
+ * shared continuous site replaced by minus its closed-form KL. A site whose model density varies with a discrete latent (a
+ * continuous latent drawn from a distribution chosen by one) is a factor of the contraction and keeps its value at the draw.
+ */
+function enumeratedTerm(p: Particle): Value {
+  const depth = maxPlateNesting(p.modelTrace)
+  let term = sub(p.logP, p.logQ)
+  for (const site of p.modelTrace.sites.values()) {
+    if (site.type !== 'sample' || site.isObserved) continue
+    const q = p.guideTrace.sites.get(site.name)
+    if (q?.type !== 'sample' || dependsOnEnumeration(site, depth)) continue
+    const kl = closedFormKl(q, site)
+    if (kl === undefined) continue
+    const atDraw = sub(mul(sum(maskedLogProb(site)), site.scale), mul(sum(maskedLogProb(q)), q.scale))
+    term = add(term, sub(neg(mul(kl, site.scale)), atDraw))
+  }
+  return term
+}
+
 /**
  * The mean-field ELBO (NumPyro's `TraceMeanField_ELBO`): like {@link traceElbo}, but each latent site contributes
  * -KL(q || p) in closed form where the pair has one (normals, matching families), and log p - log q at the draw
- * otherwise; lower variance for mean-field guides.
+ * otherwise; lower variance for mean-field guides. The model's finite discrete latents are summed out, as in
+ * {@link traceElbo} (the model is run under enumeration and its joint contracted), so a mixture's assignments are marginalised
+ * and only its continuous latents get a closed-form KL; until wave 2b of the variational programme the assignments were
+ * sampled from the prior and the objective was wrong on such a model. The gradient is pathwise: the guide's sites must have
+ * reparameterised samplers (a discrete guide site gets no score-function term).
  *
  * @param options - Particles.
  * @returns The estimator.
@@ -223,31 +283,8 @@ export function traceMeanFieldElbo(options: { readonly numParticles?: number } =
     estimate: (key, model, guide, data, params) => {
       let total: Value = tensor(0)
       for (let i = 0; i < n; i++) {
-        const guideTrace = traceOf(seed(substitute(guide, params), foldIn(key, i)), data)
-        const modelTrace = traceOf(
-          seed(replay(substitute(model, params), guideTrace), foldIn(foldIn(key, i), 1 << 30)),
-          data,
-        )
-        let term: Value = tensor(0)
-        for (const site of modelTrace.sites.values()) {
-          if (site.type !== 'sample') continue
-          const q = guideTrace.sites.get(site.name)
-          if (site.isObserved || q?.type !== 'sample') {
-            term = add(term, mul(sum(maskedLogProb(site)), site.scale))
-            continue
-          }
-          let kl: Value
-          try {
-            kl = sum(klDivergence(q.fn, site.fn))
-          } catch {
-            kl = sub(sum(maskedLogProb(q)), sum(maskedLogProb(site)))
-          }
-          term = sub(term, mul(kl, site.scale))
-        }
-        for (const q of guideTrace.sites.values()) {
-          if (q.type !== 'sample' || modelTrace.sites.has(q.name)) continue
-          term = sub(term, mul(sum(maskedLogProb(q)), q.scale))
-        }
+        const p = particle(foldIn(key, i), model, guide, data, params)
+        const term = hasEnumerated(p.modelTrace) ? enumeratedTerm(p) : closedFormTerm(p)
         total = add(total, mul(term, 1 / n))
       }
       return { loss: neg(total), elbo: num(total), state: null }
@@ -301,7 +338,22 @@ export function renyiElbo(options: RenyiElboOptions = {}): ElboEstimator<null> {
 
 /**
  * The importance-weighted bound (Burda, Grosse and Salakhutdinov 2016): logsumexp(w) - log K over K particles, a
- * tighter bound than the ELBO that tends to log p(x) as K grows.
+ * tighter bound than the ELBO of the same guide that tends to log p(x) as K grows. What is reported (`elbo` of the estimate,
+ * `svi/elbo` on a tape) is this K-sample bound, not the ELBO of the fitted guide.
+ *
+ * Two properties make a fit with it wider than the posterior, and neither is a defect of the bound. (1) The guide that
+ * maximises the K-sample bound is not the ELBO's: for a Gaussian posterior it is the posterior itself for every K (the
+ * weights are then constant and the bound equals log p(x)), but where the posterior is not Gaussian the optimum is wider
+ * (a heavy-tailed target: the best normal has a scale 1.25 for K = 1 and 1.5 for K = 5; the ordered mixture, K = 5: standard
+ * deviations up to 2.2 times the reference even with the doubly reparameterised gradient, the K-sample bound 0.09 nats
+ * above the ELBO fit's and the ELBO 0.85 below it; the Bayesian network, K = 5: up to 3.0 times). (2) The gradient is the
+ * plain pathwise one, whose score part -sum_k w_k d log q(z_k) / d phi has mean zero and a signal-to-noise ratio that falls
+ * as K grows (Rainforth et al. 2018), so a constant-step fit wanders wider than the optimum of its own bound: on the
+ * normal-normal model, where the optimum is the posterior, the standard deviation is 1.12 times the exact one at K = 5, 1.26 at
+ * K = 20 and 1.94 at K = 50 (1.013 with `dregElbo` at K = 5 and 20, and with sticking the landing), and the K = 5 bound of the
+ * pathwise fit is below that of the others; logistic regression, K = 5: 1.09 to 1.48 against 0.98 to 1.03 for `dregElbo`; the
+ * ordered mixture at K = 20: up to 5.3 and at K = 50 up to 29. `dregElbo` optimises the same bound with the gradient from which that
+ * term is removed, and is the way to get its tight gradient; this estimator is the plain one, kept for the comparison.
  *
  * @param options - Particles K (default 5).
  * @returns The estimator.

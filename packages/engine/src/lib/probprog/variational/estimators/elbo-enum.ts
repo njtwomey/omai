@@ -100,7 +100,10 @@ function cellValues(sites: readonly Enumerated[], index: number): Record<string,
  * assignments under plates cost nothing like their joint count. Guide sites that are finite and discrete are enumerated
  * (every joint state of them is run, weighted by the guide's probability): the ELBO is then
  * sum_c q(c) (log p(c, z, x) - log q(c) - log q(z | c)) estimated over the continuous draws z only, and the gradient with
- * respect to the discrete sites' parameters is exact. The number of joint states is the product of the sites' sizes, so a
+ * respect to the discrete sites' parameters is exact. The density of a cell is the guide's own: a guide site that is not a site
+ * of the model (an auxiliary component, as in `autoMixtureNormal`) enters the bound as log q(c, z) and the objective then
+ * exceeds the ELBO of the marginal q(z) by the entropy of the site given the latents, unless the guide scores the marginal
+ * density of z, which `autoMixtureNormal` does. The number of joint states is the product of the sites' sizes, so a
  * discrete guide site under a plate of N elements has K^N of them and is refused above `maxCells`: leave such a site to the
  * model (the guide then does not draw it, and the model sums it out).
  *

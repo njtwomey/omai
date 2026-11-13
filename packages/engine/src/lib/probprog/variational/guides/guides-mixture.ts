@@ -1,13 +1,21 @@
 /**
  * A mixture-of-Gaussians guide over the flat unconstrained latent vector, for posteriors with several modes that no single
- * Gaussian covers. The component is a discrete site of the guide (`auto_component`), so the bound it optimises is that of the
- * joint of the component and the latent; with `traceEnumElbo` the component is enumerated and its weights, the components'
- * means and scales get exact gradients in the weights and pathwise gradients in the rest. The augmented bound is below the
- * ELBO of the mixture's marginal by the information the latent carries about its component, and exact when the components
- * do not overlap.
+ * Gaussian covers. The guide's density is the mixture's own, q(z) = sum_c pi_c q_c(z): a draw picks a component `c` at the
+ * guide site `auto_component` (enumerated by `traceEnumElbo`, sampled by the other estimators) and then z from that component,
+ * reparameterised, and the density the estimator scores is log q(z) of the whole mixture, not the joint log q(c, z). The
+ * objective is therefore an unbiased estimate of the ELBO of the mixture, E_q[log p(z, x) - log q(z)], a lower bound on
+ * the log evidence that no number of components can push above it. With `traceEnumElbo` the components are summed out exactly
+ * (their weights get exact gradients, the means and scales pathwise ones).
  */
 
-import { categorical, compose, normal, type Support } from '../../../dists/index.ts'
+import {
+  categorical,
+  compose,
+  type Distribution,
+  defineDistribution,
+  normal,
+  type Support,
+} from '../../../dists/index.ts'
 import { foldIn, uniform } from '../../../random/index.ts'
 import { full, mean, mul, primalOf, stack, sub, take, toFlat, type Value, zeros } from '../../../tensor/index.ts'
 import { type Model, param, sample } from '../../primitives.ts'
@@ -25,11 +33,36 @@ export interface AutoMixtureOptions extends AutoGuideOptions {
 }
 
 /**
+ * The latent of a mixture guide given its component: sampled from the component, reparameterised, and scored by the
+ * density of the whole mixture less the log weight of that component. The component site scores log pi_c, so the two
+ * sites together score log q(z) = log sum_k pi_k q_k(z), the marginal density of the draw (and not log pi_c + log q_c(z),
+ * the density of the pair (c, z), which leaves out the entropy of c given z and lets the objective exceed the evidence).
+ * This is not a normalised density of z given c: it is the share of log q(z) that the component site leaves unscored.
+ */
+function throughComponent(component: Distribution, mixture: Distribution, logWeight: Value): Distribution {
+  return defineDistribution({
+    name: 'mixtureThroughComponent',
+    params: component.params,
+    support: component.support,
+    batchShape: component.batchShape,
+    eventShape: component.eventShape,
+    logProb: (z) => sub(mixture.logProb(z), logWeight),
+    rsample: (key, shape) => component.rsample(key, shape),
+    mean: () => component.mean(),
+    variance: () => component.variance(),
+    mode: () => component.mode(),
+    entropy: () => component.entropy(),
+  })
+}
+
+/**
  * A mixture-of-Gaussians guide (diagonal components) over the unconstrained latent vector, with the component drawn at a
  * guide site `auto_component` marked for enumeration: fit it with `traceEnumElbo`, which sums the components out exactly
- * (a component's probability multiplies its bound), or with any estimator, which samples the component with a
- * score-function gradient. Parameters: `auto_logits` (`[K]`), `auto_locs` (`[K, D]`), `auto_scales` (`[K, D]`). The
- * components start at different random points.
+ * (a component's probability multiplies its term of the bound), or with any estimator, which samples the component with a
+ * score-function gradient. The density scored is the mixture's, log q(z) = log sum_c pi_c q_c(z), so the objective is the
+ * ELBO of the mixture: a lower bound on the log evidence for every number of components, equal to the diagonal normal's at
+ * one component, and above it where the posterior has several modes. Parameters: `auto_logits` (`[K]`), `auto_locs`
+ * (`[K, D]`), `auto_scales` (`[K, D]`). The components start at different random points.
  *
  * @param model - The model.
  * @param options - The number of components, initialisation and initial scale.
@@ -65,7 +98,12 @@ export function autoMixtureNormal<D = void>(model: Model<D>, options: AutoMixtur
         })
         const scales = param('auto_scales', full([K, D], s0), { support: positive })
         const c = sample('auto_component', categorical({ logits }), { infer: { enumerate: 'parallel' } })
-        return compose.independent(normal(take(locs, c), take(scales, c)), 1)
+        const mixture = compose.mixtureSameFamily({ logits }, compose.independent(normal(locs, scales), 1))
+        return throughComponent(
+          compose.independent(normal(take(locs, c), take(scales, c)), 1),
+          mixture,
+          take(mixture.logWeights, c),
+        )
       },
       fitted: (params) => {
         const locs = params['auto_locs'] as Value

@@ -149,6 +149,36 @@ describe('the loop knobs of the variational methods', () => {
   })
 })
 
+describe('the posterior of a method says how the run ended (gaps 4 and 6, through the signals of the driver)', () => {
+  const status = (config: Record<string, unknown>, steps: number) => {
+    const { method, s } = run(config, steps)
+    const post = method.posterior?.(s.state, s.config)
+    return { status: post?.status, reason: post?.diagnostics['statusReason'], session: s.status }
+  }
+
+  it('says completed once the ELBO has stopped rising, and stopped while it was still rising', () => {
+    expect(status({}, 600)).toMatchObject({ status: 'completed', reason: expect.stringMatching(/no longer rising/) })
+    const slow = status({ learningRate: 0.0005 }, 300)
+    expect(slow.status).toBe('completed')
+    const short = status({}, 20)
+    expect(short).toMatchObject({
+      status: 'stopped',
+      reason: expect.stringMatching(/before the ELBO had stopped rising/),
+    })
+  })
+
+  it('says diverged, with the reason the run gave, after a divergence', () => {
+    const r = status({ optimiser: completeOption(optimisers, { kind: 'sgd' }), learningRate: 1 }, 100)
+    expect(r.status).toBe('diverged')
+    expect(r.session).toBe('diverged')
+    expect(String(r.reason).length).toBeGreaterThan(10)
+  })
+
+  it('says converged when the stopping rule fired', () => {
+    expect(status({ tol: 1e-2 }, 2000)).toMatchObject({ status: 'converged' })
+  })
+})
+
 describe('the natural-gradient method reads the same stopping rule', () => {
   it('offers the tolerance with its patience, minimum steps and window', () => {
     const method = naturalGradientSviMethod(model)

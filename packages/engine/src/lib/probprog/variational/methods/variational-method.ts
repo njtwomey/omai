@@ -25,6 +25,7 @@ import {
   tensor,
 } from '../../../trace/index.ts'
 import {
+  flag,
   guard,
   type MethodModel,
   type ModelAnalysis,
@@ -38,12 +39,19 @@ import {
 import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
 import type { Model } from '../../primitives.ts'
 import { subsampled } from '../engines/_subsample.ts'
-import { constrainParams, initialParams, type SviState, sviAlgorithm, sviParams } from '../engines/svi.ts'
+import {
+  constrainParams,
+  initialParams,
+  type SviState,
+  sviAlgorithm,
+  sviFitSignals,
+  sviParams,
+} from '../engines/svi.ts'
 import type { ElboEstimator } from '../estimators/elbo.ts'
 import { gradientMoments } from '../estimators/elbo-diagnostics.ts'
 import type { AutoGuide } from '../guides/guides.ts'
 import { latentsVerdict } from '../registry/checks.ts'
-import type { GuideBuildOptions } from '../registry/define.ts'
+import type { Bound, EstimatorEntry, GuideBuildOptions, GuideEntry } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
 import { type GuideSelection, guides, selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
@@ -55,12 +63,13 @@ import {
   loopKnobs,
   optimiserKnobs,
 } from '../registry/knobs.ts'
-import { primeKey, variationalPosterior } from './variational-posterior.ts'
+import { boundOf, diagnoseKnobs, primeKey, variationalPosterior } from './variational-posterior.ts'
 
 /** The paths the variational methods log (`svi/diag/*` carries what the estimator reports about itself). */
 export type VariationalPath =
   | 'svi/elbo'
   | 'svi/loss'
+  | 'svi/surrogate'
   | 'svi/smoothed'
   | 'svi/gradNorm'
   | 'svi/gradVariance'
@@ -130,7 +139,7 @@ const choiceOf = (option: string | EstimatorChoice): EstimatorChoice =>
 
 /**
  * The `Space` of a method: the guide choice and the knobs of the guide families (when the spec offers guides), the `init`
- * knob (when it has one), the method's own knobs, and the optimiser knobs, in that order.
+ * knob (when it has one), the method's own knobs, the diagnosis knobs and the optimiser knobs, in that order.
  *
  * @param spec - The method's spec.
  * @returns The knobs.
@@ -167,13 +176,17 @@ export function variationalKnobs(spec: VariationalSpec): DictSpace {
     ...(spec.init === false ? {} : initKnob),
     ...spec.knobs,
     ...loopKnobs,
+    ...diagnoseKnobs,
     ...optimiserKnobs,
   })
 }
 
-/** The estimator of a configuration, from the entry the spec names (or the one the estimator knob picks). */
-function estimatorOf(spec: VariationalSpec, config: Config): ElboEstimator {
-  if (typeof spec.estimator === 'string') return estimators.get(spec.estimator).make(config)
+/** The entry of the `estimators` table a configuration makes its estimator from (the one the spec names, or the knob picks). */
+function estimatorEntry(
+  spec: VariationalSpec,
+  config: Config,
+): { readonly entry: EstimatorEntry; readonly given: Config } {
+  if (typeof spec.estimator === 'string') return { entry: estimators.get(spec.estimator), given: config }
   const { knob, options } = spec.estimator
   const value = pick(config, knob)
   const option = options[value]
@@ -181,7 +194,38 @@ function estimatorOf(spec: VariationalSpec, config: Config): ElboEstimator {
   const { entry, reads } = choiceOf(option)
   const given: Record<string, unknown> =
     reads === undefined ? { ...config } : Object.fromEntries(reads.map((k) => [k, config[k]]))
-  return estimators.get(entry).make(given as Config)
+  return { entry: estimators.get(entry), given: given as Config }
+}
+
+/** The estimator of a configuration, from the entry the spec names (or the one the estimator knob picks). */
+function estimatorOf(spec: VariationalSpec, config: Config): ElboEstimator {
+  const { entry, given } = estimatorEntry(spec, config)
+  return entry.make(given)
+}
+
+// What the number an estimator reports is, by the `bound` its entry declares.
+const BOUND_TEXT: Readonly<Record<Bound, string>> = {
+  lower: 'an estimate of a lower bound on the log evidence',
+  upper: 'an estimate of an upper bound on the log evidence',
+  surrogate:
+    'an estimate of a lower bound on the log evidence; the gradient is taken of a surrogate loss, whose value is svi/surrogate',
+  none: 'not a bound on the log evidence',
+}
+
+/**
+ * What `svi/elbo` is for a configuration, said from the `bound` of the entries it is made of: a guide that is not a bound
+ * (the point mass of `autoDelta`, the mode of `autoLaplace`) makes the number the log joint at its fit whatever the estimator;
+ * otherwise it is the estimator's own bound, with the entry's note about what it targets.
+ */
+function elboDescription(spec: VariationalSpec, config: Config, custom: boolean): string {
+  const { entry, given } = estimatorEntry(spec, config)
+  const guideName = 'own' in spec.guides ? spec.guides.own : custom ? undefined : config['guide']
+  const guide: GuideEntry | undefined =
+    typeof guideName === 'string' && guides.has(guideName) ? guides.get(guideName) : undefined
+  if (guide !== undefined && guide.bound === 'none')
+    return `the objective of the ${guide.name} fit, which is not a bound on the log evidence: ${guide.note ?? guide.summary}`
+  const bound = typeof entry.bound === 'function' ? entry.bound(given) : entry.bound
+  return `${entry.name} estimator: ${BOUND_TEXT[bound]}${entry.note === undefined ? '' : `; ${entry.note}`}`
 }
 
 /**
@@ -273,7 +317,21 @@ export function variationalMethod(
       supports = initialParams(primeKey, programFor(config), g as Model, undefined).supports
       supportsOf.set(cacheKey, supports)
     }
-    return variationalPosterior(g, constrainParams(sviParams(state), supports) as Record<string, Tensor>, state.elbo)
+    return variationalPosterior(g, constrainParams(sviParams(state), supports) as Record<string, Tensor>, state.elbo, {
+      program,
+      bound: boundOfConfig(g, config),
+      signals: sviFitSignals(state),
+      tol: num(config, 'tol'),
+      ...(flag(config, 'diagnose') ? { diagnose: num(config, 'diagnoseDraws') } : {}),
+    })
+  }
+  /** What the number of this configuration is (a bound or not): the guide's and the estimator's declarations. */
+  const boundOfConfig = (g: AutoGuide<void> | Model, config: Config) => {
+    try {
+      return boundOf((g as Partial<AutoGuide<void>>).kind ?? 'custom', estimatorOf(spec, config).name, config)
+    } catch {
+      return 'none' as const
+    }
   }
   // A guide written by hand is the user's own: the method needs only a likelihood.
   const check = (a: ModelAnalysis) => (custom ? yes('a guide written by hand') : latentsVerdict(a))
@@ -288,11 +346,17 @@ export function variationalMethod(
     defaults: { 'svi/elbo': Log(), 'svi/loss': Log() },
     contract: (config): Contract<SviState, VariationalPath> =>
       defineContract({
-        'svi/elbo': scalar({
-          description: 'the estimated evidence lower bound (or the bound the estimator targets)',
-          direction: 'higher',
+        'svi/elbo': scalar({ description: elboDescription(spec, config, custom), direction: 'higher' }),
+        'svi/loss': scalar({
+          description:
+            'minus svi/elbo, the number the fit lowers (for the estimators whose gradient is taken of a surrogate it is not that surrogate: svi/surrogate is)',
+          direction: 'lower',
         }),
-        'svi/loss': scalar({ description: 'the surrogate loss, minus the ELBO', direction: 'lower' }),
+        'svi/surrogate': scalar({
+          description:
+            'the value of the surrogate loss whose gradient the optimiser follows: minus svi/elbo for the plain estimators, not for those with score-function terms or stopped gradients',
+          direction: 'lower',
+        }),
         'svi/smoothed': scalar({
           description: 'the ELBO as a moving average (what the tolerance reads)',
           direction: 'higher',
@@ -322,12 +386,14 @@ export function variationalMethod(
     make: (config, key) => {
       const estimator = estimatorOf(spec, config)
       let last: Readonly<Record<string, number>> = {}
+      let surrogate = Number.NaN
       // The estimator and the optimiser are seen through wrappers that keep what the tape wants of one step.
       const watched: ElboEstimator = {
         ...estimator,
         estimate: (k, m, g, d, p, s) => {
           const r = estimator.estimate(k, m, g, d, p, s)
           last = r.diagnostics ?? {}
+          surrogate = item(primalOf(r.loss))
           return r
         },
       }
@@ -378,6 +444,7 @@ export function variationalMethod(
             ctx.log('svi/elbo', next.elbo)
             ctx.log('svi/loss', -next.elbo)
           }
+          if (Number.isFinite(surrogate) && ctx.wants('svi/surrogate')) ctx.log('svi/surrogate', surrogate)
           if (Number.isFinite(next.smoothed)) ctx.log('svi/smoothed', next.smoothed)
           if (Number.isFinite(gradNorm)) ctx.log('svi/gradNorm', gradNorm)
           const r = s.restart

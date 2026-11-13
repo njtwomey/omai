@@ -11,6 +11,7 @@ import { choice, dict, int, real } from '../../../space/index.ts'
 import { primalOf, type Tensor, toFlat, type Value } from '../../../tensor/index.ts'
 import { type Config, type Contract, defineContract, derived, Log, scalar, tensor } from '../../../trace/index.ts'
 import {
+  flag,
   guard,
   type MethodModel,
   type ModelAnalysis,
@@ -24,6 +25,7 @@ import { conjugateMethod } from '../../inference/exact-methods.ts'
 import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
+import { sviFitSignals } from '../engines/svi.ts'
 import {
   type ConjugateNaturalState,
   conjugateNaturalGradientAlgorithm,
@@ -34,7 +36,7 @@ import {
 import { latentsVerdict } from '../registry/checks.ts'
 import { estimators } from '../registry/estimators.ts'
 import { guides } from '../registry/guides.ts'
-import { variationalPosterior } from './variational-posterior.ts'
+import { diagnoseKnobs, variationalPosterior } from './variational-posterior.ts'
 
 type Family = NonNullable<(typeof guides.entries)[number]['naturalFamily']>
 
@@ -125,7 +127,13 @@ export function naturalGradientSviMethod(
     return family !== 'meanField' ? family : familyOf(pick(config, 'guide'))
   }
   const posterior = (state: GaussianNaturalState, config: Config): Posterior =>
-    variationalPosterior(built[familyIn(config)] as Model, state.params as Record<string, Tensor>, state.elbo)
+    variationalPosterior(built[familyIn(config)] as Model, state.params as Record<string, Tensor>, state.elbo, {
+      program,
+      bound: 'lower',
+      signals: sviFitSignals(state),
+      tol: num(config, 'tol'),
+      ...(flag(config, 'diagnose') ? { diagnose: num(config, 'diagnoseDraws') } : {}),
+    })
   return defineInferenceMethod<GaussianNaturalState, Config, NaturalPath, ModelAnalysis>({
     name,
     family: 'variational',
@@ -177,6 +185,7 @@ export function naturalGradientSviMethod(
         description:
           'the natural step is made only if the ELBO on the same draws does not fall; it is halved up to this many times until it does, and refused if it never does (0: the step as scheduled)',
       }),
+      ...diagnoseKnobs,
     }),
     check,
     posterior,

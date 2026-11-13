@@ -428,6 +428,8 @@ export interface SviSignals {
    */
   readonly status: RunStatus
   readonly reason: SviReason
+  /** The reason as a sentence (for the posterior's diagnostics): the failure of a diverged run, else what ended or stopped it. */
+  readonly detail: string
   /** The convergence criterion: enough estimates, and the ELBO is not still rising significantly. */
   readonly settled: boolean
   /** The restarts begun beyond the first start (0 for a run without restarts). */
@@ -464,13 +466,17 @@ export interface SviSignals {
  * ```
  */
 export function sviSignals(
-  state: Pick<SviRun, 'monitor' | 'failure'> & { readonly restart?: SviRestarts | null },
+  state: Pick<SviRun, 'monitor' | 'failure'> & { readonly restart?: SviRestarts | null; readonly stopped?: boolean },
   status: RunStatus = 'completed',
 ): SviSignals {
   const settled = isSettled(state.monitor)
   const r = state.restart ?? null
   const diverged = state.failure !== null || status === 'diverged'
-  const reason: SviReason = diverged ? 'diverged' : status === 'converged' ? 'converged' : 'budget'
+  const reason: SviReason = diverged
+    ? 'diverged'
+    : status === 'converged' || state.stopped === true
+      ? 'converged'
+      : 'budget'
   const word: RunStatus = diverged
     ? 'diverged'
     : reason === 'converged'
@@ -478,9 +484,17 @@ export function sviSignals(
       : settled
         ? 'completed'
         : 'stopped'
+  const detail = diverged
+    ? (state.failure ?? 'the run diverged')
+    : reason === 'converged'
+      ? 'the moving average of the ELBO stayed within the tolerance'
+      : settled
+        ? 'the step budget ran out with the ELBO no longer rising'
+        : 'the step budget ran out before the ELBO had stopped rising'
   return {
     status: word,
     reason,
+    detail,
     settled,
     restarts: r === null ? 0 : Math.min(r.index, r.starts - 1),
     start: r === null ? 0 : r.index >= r.starts ? r.winner : r.index,
@@ -505,8 +519,70 @@ export function sviSignals(
  * Object.keys(sviParams(runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 2 }).state)) // => ['m_auto_loc', 'm_auto_scale']
  * ```
  */
-export function sviParams(state: SviRun): SviParams {
+export function sviParams(state: Pick<SviRun, 'params' | 'averaged'>): SviParams {
   return state.averaged ?? state.params
+}
+
+/** What the posterior builder reads of a run: the state's numbers and the driver's verdict (see {@link sviFitSignals}). */
+export interface SviFitSignals {
+  /** The parameters the posterior is read at (the running average when the run averages). */
+  readonly params: SviParams
+  readonly elbo: number
+  readonly smoothed: number
+  readonly previous: number
+  /** The driver's verdict: `budget` when the run used its steps with the ELBO no longer rising, `stopped` when it was still rising. */
+  readonly status: 'diverged' | 'converged' | 'budget' | 'stopped'
+  readonly reason: string
+  /** The final smoothed ELBO: the moving average of the estimates (the last estimate's moving average before ten of them). */
+  readonly finalElbo: number
+}
+
+/**
+ * The signals of a state in the form the posterior builder of the methods reads: the driver's verdict (`diverged` with the
+ * failure, `converged` when the stopping rule fired, otherwise `budget` or, while the ELBO is still rising, `stopped`), its
+ * reason as a sentence, and the final smoothed ELBO. A state of {@link sviAlgorithm} or of the natural-gradient algorithm.
+ *
+ * @param state - A state.
+ * @returns The signals.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { observe, sample, sviAlgorithm, sviFitSignals } from 'omai-engine/probprog'
+ * import { normal } from 'omai-engine/dists'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
+ * sviFitSignals(runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 20 }).state).status // => 'stopped'
+ * ```
+ */
+export function sviFitSignals(
+  state: Pick<SviRun, 'monitor' | 'failure' | 'params' | 'elbo' | 'smoothed' | 'previous'> & {
+    readonly averaged?: SviParams | null
+    readonly restart?: SviRestarts | null
+    readonly stopped?: boolean
+  },
+): SviFitSignals {
+  const s = sviSignals(state)
+  // A state whose bound or parameters are not finite is diverged whatever the driver says (a state read from outside the run).
+  const notFinite =
+    (!Number.isNaN(state.elbo) && !Number.isFinite(state.elbo)) ||
+    Object.values(state.params).some((v) => toFlat(primalOf(v)).some((x) => !Number.isFinite(x)))
+  const status =
+    s.reason === 'diverged' || notFinite
+      ? 'diverged'
+      : s.reason === 'converged'
+        ? 'converged'
+        : s.settled
+          ? 'budget'
+          : 'stopped'
+  return {
+    params: sviParams({ params: state.params, averaged: state.averaged ?? null }),
+    elbo: state.elbo,
+    smoothed: state.smoothed,
+    previous: state.previous,
+    status,
+    reason: s.reason !== 'diverged' && notFinite ? 'the bound or a parameter is not finite' : s.detail,
+    finalElbo: Number.isNaN(s.smoothedElbo) ? state.smoothed : s.smoothedElbo,
+  }
 }
 
 /** The result of {@link svi}. */
