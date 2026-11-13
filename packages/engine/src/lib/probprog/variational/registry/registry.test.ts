@@ -93,7 +93,7 @@ describe('the tables', () => {
   it('say how each estimator and guide treats discrete latents', () => {
     expect(Object.fromEntries(estimators.entries.map((e) => [e.name, e.discrete]))).toEqual({
       trace: 'score',
-      traceMeanField: 'none',
+      traceMeanField: 'enumerate',
       importanceWeighted: 'none',
       renyi: 'none',
       traceGraph: 'score',
@@ -128,15 +128,14 @@ describe('the tables', () => {
     )
   })
 
-  it('give the verdict of the checks on a model: the latents the methods need, and no discrete latent for a closed-form mean field', () => {
+  it('give the verdict of the checks on a model: the latents the methods need, discrete ones included', () => {
     const program = analyse(continuous, undefined)
     const discrete = analyse(withDiscrete, undefined)
     for (const e of [...estimators.entries, ...guides.entries, ...inits.entries])
       expect(e.check(program).applies, e.name).toBe(true)
     expect(estimators.get('trace').check(discrete).applies).toBe(true)
-    const meanField = estimators.get('traceMeanField').check(discrete)
-    expect(meanField.applies).toBe(false)
-    expect(meanField.reason).toMatch(/does not sum over the discrete latents \(z\)/)
+    // The closed-form mean field sums the discrete latents out (it used to refuse such a model).
+    expect(estimators.get('traceMeanField').check(discrete).applies).toBe(true)
   })
 })
 

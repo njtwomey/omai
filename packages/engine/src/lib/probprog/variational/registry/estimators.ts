@@ -8,13 +8,13 @@
 
 import { choice, dict, int, real } from '../../../space/index.ts'
 import type { Config } from '../../../trace/index.ts'
-import { type ModelAnalysis, no } from '../../inference/_support.ts'
+import type { ModelAnalysis } from '../../inference/_support.ts'
 import type { Verdict } from '../../inference/method.ts'
 import { importanceWeightedElbo, renyiElbo, traceElbo, traceMeanFieldElbo } from '../estimators/elbo.ts'
 import { traceEnumElbo } from '../estimators/elbo-enum.ts'
 import { dregElbo, stlElbo } from '../estimators/elbo-extra.ts'
 import { traceGraphElbo } from '../estimators/elbo-graph.ts'
-import { discreteLatents, latentsVerdict } from './checks.ts'
+import { latentsVerdict } from './checks.ts'
 import { defineEstimator, defineTable, type EstimatorEntry, type Table } from './define.ts'
 
 const numberOf = (c: Config, name: string, fallback: number): number => {
@@ -55,20 +55,11 @@ const entries: readonly EstimatorEntry[] = [
     summary: 'the ELBO with the closed-form KL of each site where one exists (NumPyro `TraceMeanField_ELBO`)',
     factory: 'traceMeanFieldElbo',
     knobs: dict({ numParticles: numParticles(1, 1) }),
-    check: (a) => {
-      const base = latentsVerdict(a)
-      const discrete = discreteLatents(a)
-      if (!base.applies || discrete.length === 0) return base
-      return no(
-        `traceMeanFieldElbo does not sum over the discrete latents (${discrete.join(', ')}), so its objective is wrong on this model`,
-        ['no finite discrete latents'],
-        'use the traceEnum or the trace estimator',
-      )
-    },
+    check: anyModel,
     bound: 'lower',
-    discrete: 'none',
-    reparameterised: false,
-    note: 'it traces the model without enumeration, so on a model with a discrete latent it is silently wrong (audit gap 2, wave 2b); the method kinds still accept that model, and their check does not consult this verdict yet',
+    discrete: 'enumerate',
+    reparameterised: true,
+    note: 'the discrete latents of the model are summed out as in trace and the continuous ones keep their closed-form KL; the gradient is pathwise only, so the guide sites must be reparameterised',
     make: (c) => traceMeanFieldElbo(particles(c)),
   }),
   defineEstimator({

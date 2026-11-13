@@ -15,6 +15,13 @@ the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the progra
   gradients: at the optimum it is below the evidence for every K (-0.022 at K = 2, 3, 4) and a skewed two-mode target still gets
   its weights and modes. The registry declares `bound: 'lower'` for the guide, without the note. Values of every other
   guide and estimator are unchanged; the mixture guide's numbers change by design.
+- Wave 2b, gap 2: `traceMeanFieldElbo` sums out the model's finite discrete latents. It traced the model without enumeration, so
+  the assignments of a mixture were drawn from the prior and the objective was wrong (ordered mixture: mean error 8.04 reference
+  sd, ELBO gap -87.3; clutter problem gap -22.6). It now runs the particle of `traceElbo` (the model under enumeration, its joint
+  contracted) and keeps the closed-form KL for each continuous site whose model density does not vary with a discrete latent:
+  ordered mixture 0.09 and -0.6, clutter -1.3, the numbers of the plain estimator. A model with no discrete latent takes the old
+  code path and its values are bit-identical. The registry declares `discrete: 'enumerate'` and `reparameterised: true` for the
+  entry (the gradient is pathwise only), and its `check` no longer refuses a model with a discrete latent.
 - Variational Bayesian neural networks (programme wave 3d, built early): `nn/variational` with `BayesLinear` (mean-field Gaussian
   weights and biases, a Gaussian prior, KL to the prior in closed form), the three forward estimators of its pass (weight
   sampling, local reparameterisation, flipout; the `bayesEstimators` table), `bayesianMlp`, `networkKl`, `GaussianNoiseHead`, the
