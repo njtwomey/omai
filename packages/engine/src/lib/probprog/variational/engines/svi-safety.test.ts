@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { normal } from '../../../dists/index.ts'
+import { bernoulli, normal } from '../../../dists/index.ts'
 import { adam, sgd } from '../../../optim/index.ts'
 import { key } from '../../../random/index.ts'
-import { type Tensor, toFlat } from '../../../tensor/index.ts'
+import { mul, type Tensor, tensor, toFlat } from '../../../tensor/index.ts'
 import { runAlgorithm } from '../../../trace/index.ts'
+import { analyse } from '../../analysis.ts'
 import { benchmarkModel } from '../../models/index.ts'
-import { type Model, observe, plate, sample } from '../../primitives.ts'
+import { type Model, observe, param, plate, sample } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
+import { autoMultivariateNormal } from '../guides/guides.ts'
+import { sviMethod } from '../methods/svi-method.ts'
 import { finalElbo, svi, sviAlgorithm, sviParams, sviSignals } from './svi.ts'
 
 // A normal mean with five observations: a posterior of mean about 0.95 and sd about 0.22.
@@ -310,5 +313,30 @@ describe('svi: restarts run several starts for a pilot and continue the best (ga
     // Seed 3 from one start stops 244 nats under the log evidence; the best of eight pilots is within about 8.
     expect(finalElbo(multi)).toBeGreaterThan(finalElbo(single) + 50)
     expect(multi.start).toBeGreaterThan(0)
+  })
+})
+
+describe('svi: a model with no continuous latent is refused as the method refuses it (gap 25)', () => {
+  const hmm = benchmarkModel('gaussian-hmm')
+
+  it('refuses with the sentence of the method, for the default guide and for an automatic one', () => {
+    const reason = sviMethod(hmm.program()).check?.(analyse(hmm.program(), undefined)).reason ?? ''
+    expect(reason).toBe('no continuous latent sites')
+    expect(() => svi(hmm.program(), undefined, { key: key(0), numSteps: 5 })).toThrow(reason)
+    // This one used to throw 'concat: need at least one value' from deep inside.
+    expect(() =>
+      svi(hmm.program(), undefined, { key: key(0), numSteps: 5, guide: autoMultivariateNormal(hmm.program()) }),
+    ).toThrow(reason)
+  })
+
+  it('still runs a guide written by hand on a model with only a discrete latent', () => {
+    const discrete: Model = () => {
+      const c = sample('c', bernoulli({ probs: 0.4 }))
+      observe('y', normal(mul(c, 2), 1), 1.5)
+    }
+    const guide: Model = () => {
+      sample('c', bernoulli({ logits: param('q_logit', tensor(0)) }))
+    }
+    expect(() => svi(discrete, undefined, { key: key(0), numSteps: 5, guide })).not.toThrow()
   })
 })

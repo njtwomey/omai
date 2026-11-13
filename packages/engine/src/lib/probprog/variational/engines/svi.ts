@@ -521,9 +521,9 @@ const NO_CONTINUOUS = 'no continuous latent sites'
 
 /**
  * Fit a guide by stochastic variational inference and return the fitted parameters, the ELBO trace and the
- * variational posterior (from the automatic guide, or Monte Carlo runs of a custom guide). With the automatic guide a model
- * with no continuous latent site is refused, as the method refuses it (there is nothing to fit); a guide written by hand is
- * the caller's own.
+ * variational posterior (from the automatic guide, or Monte Carlo runs of a custom guide). With an automatic guide (given or
+ * not) a model with no continuous latent site is refused, as the method refuses it (there is nothing to fit); a guide written
+ * by hand is the caller's own.
  *
  * @param model - The model.
  * @param data - The data.
@@ -544,7 +544,7 @@ const NO_CONTINUOUS = 'no continuous latent sites'
  * ```
  */
 export function svi<D = void>(model: Model<D>, data: D, options: SviOptions<D> & EngineRunOptions): SviResult {
-  if (options.guide === undefined && analyse(model, data).continuous.length === 0)
+  if ((options.guide === undefined || isAutoGuide(options.guide)) && analyse(model, data).continuous.length === 0)
     throw new OmaiError('value', `svi: ${NO_CONTINUOUS}`)
   const guide = options.guide ?? autoNormal(model)
   const alg = sviAlgorithm(model, data, { ...options, guide })
