@@ -7,6 +7,15 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+- Variational Bayesian neural networks (programme wave 3d, built early): `nn/variational` with `BayesLinear` (mean-field Gaussian
+  weights and biases, a Gaussian prior, KL to the prior in closed form), the three forward estimators of its pass (weight
+  sampling, local reparameterisation, flipout; the `bayesEstimators` table), `bayesianMlp`, `networkKl`, `GaussianNoiseHead`, the
+  ELBO of Bayes by Backprop (`bayesianElbo`, `meanNll`, `klPenalty`, `klWarmup`, Gaussian and categorical likelihoods), the Monte
+  Carlo predictive (`mcPredictive`) and a last-layer Laplace approximation of a trained network (`lastLayerLaplace`); the
+  estimators `bayesByBackpropRegressor` and `bayesByBackpropClassifier` on the trainer base; the `penalty` of `fit` and of the
+  trainer base now receives the training step. Verified against Bayesian linear regression (exact posterior mean and diagonal
+  precision standard deviations, exact Laplace predictive and evidence), with gradient checks and sampling checks of the
+  three estimators.
 
 Stochastic variational Gaussian processes (omai-engine, `gp`, wave 3c of the programme built ahead of the restructuring; gap 27 of the audit): `svgp`
 (an estimator on the iterative base) and `svgpAlgorithm` fit q(u) = N(m, S) over the values at M inducing inputs, whitened or not, by minibatches of
