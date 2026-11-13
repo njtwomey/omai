@@ -36,7 +36,7 @@ import {
   restorable,
   yes,
 } from '../../inference/_support.ts'
-import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
+import { defineInferenceMethod, type InferenceMethod, type Verdict } from '../../inference/method.ts'
 import type { Model } from '../../primitives.ts'
 import { subsampled } from '../engines/_subsample.ts'
 import {
@@ -117,6 +117,12 @@ export interface VariationalSpec {
   readonly init?: boolean
   /** For a guide made by a function of the configuration: the knobs it reads (they key the guide's cache). */
   readonly guideKnobs?: readonly string[]
+  /**
+   * The method's own verdict on a model, in place of the one every method of the family has (a continuous latent site): given
+   * the analysis, the program and whether the guide is written by hand. A method for discrete latents has no use for a continuous
+   * one, and one that relaxes them reads the program.
+   */
+  readonly check?: (analysis: ModelAnalysis, program: Model, custom: boolean) => Verdict
 }
 
 /** Options of a variational method's factory. */
@@ -334,7 +340,12 @@ export function variationalMethod(
     }
   }
   // A guide written by hand is the user's own: the method needs only a likelihood.
-  const check = (a: ModelAnalysis) => (custom ? yes('a guide written by hand') : latentsVerdict(a))
+  const check = (a: ModelAnalysis) =>
+    spec.check !== undefined
+      ? spec.check(a, program, custom)
+      : custom
+        ? yes('a guide written by hand')
+        : latentsVerdict(a)
   const ensure = guard(name, model, check)
   return defineInferenceMethod<SviState, Config, VariationalPath, ModelAnalysis>({
     name,

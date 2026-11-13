@@ -41,6 +41,9 @@ describe('the tables', () => {
       'traceEnum',
       'stl',
       'dreg',
+      'traceDiscrete',
+      'relaxed',
+      'straightThrough',
     ])
     expect(guides.names).toEqual([
       'autoNormal',
@@ -53,6 +56,7 @@ describe('the tables', () => {
       'autoMixtureNormal',
       'autoLaplace',
       'amortised',
+      'autoDiscrete',
     ])
     expect(inits.names).toEqual(['random', 'laplace', 'median', 'mean', 'prior'])
   })
@@ -76,6 +80,11 @@ describe('the tables', () => {
       traceEnum: 'lower',
       stl: 'surrogate',
       dreg: 'surrogate',
+      traceDiscrete: 'lower',
+      // The relaxed model is another model: its ELBO is a bound on its own evidence and not on the original one.
+      relaxed: 'none',
+      // The draws are exactly hard and scored under the discrete densities: the value is the discrete guide's ELBO.
+      straightThrough: 'lower',
     })
     const renyi = estimators.get('renyi').bound
     expect(typeof renyi === 'function' && [renyi({ alpha: -1 }), renyi({ alpha: 0 }), renyi({ alpha: 0.5 })]).toEqual([
@@ -100,7 +109,11 @@ describe('the tables', () => {
       traceEnum: 'enumerate',
       stl: 'none',
       dreg: 'none',
+      traceDiscrete: 'enumerate',
+      relaxed: 'relaxed',
+      straightThrough: 'relaxed',
     })
+    expect(guides.get('autoDiscrete').discrete).toBe('score')
     expect(guides.get('autoMixtureNormal').discrete).toBe('enumerate')
     expect(guides.get('autoNormal').discrete).toBe('none')
   })
@@ -131,11 +144,17 @@ describe('the tables', () => {
   it('give the verdict of the checks on a model: the latents the methods need, discrete ones included', () => {
     const program = analyse(continuous, undefined)
     const discrete = analyse(withDiscrete, undefined)
+    // The relaxations need a discrete latent to relax: a model with none is refused, with the reason.
+    const relaxations = ['relaxed', 'straightThrough']
     for (const e of [...estimators.entries, ...guides.entries, ...inits.entries])
-      expect(e.check(program).applies, e.name).toBe(true)
+      expect(e.check(program).applies, e.name).toBe(!relaxations.includes(e.name))
+    expect(estimators.get('relaxed').check(program).reason).toMatch(/no discrete latent/)
     expect(estimators.get('trace').check(discrete).applies).toBe(true)
     // The closed-form mean field sums the discrete latents out (it used to refuse such a model).
     expect(estimators.get('traceMeanField').check(discrete).applies).toBe(true)
+    // The discrete guide and the relaxations apply to a Bernoulli latent that the model reads as a number.
+    expect(guides.get('autoDiscrete').check(discrete).applies).toBe(true)
+    expect(estimators.get('relaxed').check(discrete).applies).toBe(true)
   })
 })
 

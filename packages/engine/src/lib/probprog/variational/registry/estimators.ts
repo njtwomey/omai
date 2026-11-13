@@ -1,5 +1,5 @@
 /**
- * The `estimators` table: the eight ways the library forms a loss from a draw of the guide, one entry each, with what
+ * The `estimators` table: the eleven ways the library forms a loss from a draw of the guide, one entry each, with what
  * the number it reports is (`bound`), how it treats discrete latents, whether it needs reparameterised guide sites, its
  * knobs and a verdict on a model. A method offers an estimator by the name of its entry; nothing else lists them. The
  * defaults of the knobs are those of the estimator's own factory, and a method that offers a knob with another default
@@ -16,6 +16,7 @@ import { dregElbo, stlElbo } from '../estimators/elbo-extra.ts'
 import { traceGraphElbo } from '../estimators/elbo-graph.ts'
 import { latentsVerdict } from './checks.ts'
 import { defineEstimator, defineTable, type EstimatorEntry, type Table } from './define.ts'
+import { discreteEstimatorEntries } from './discrete-entries.ts'
 
 const numberOf = (c: Config, name: string, fallback: number): number => {
   const v = c[name]
@@ -175,11 +176,12 @@ const entries: readonly EstimatorEntry[] = [
     note: 'the number is the K-sample importance-weighted bound (as importanceWeighted), the loss is a surrogate with the doubly reparameterised gradient: the tight gradient of that bound, without the score noise that widens the pathwise fit',
     make: (c) => dregElbo(particles(c)),
   }),
+  ...discreteEstimatorEntries,
 ]
 
 /**
  * The ELBO estimators by name: `trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`, `traceEnum`, `stl`
- * and `dreg`, each with its `bound`, `discrete` handling, `reparameterised` requirement, knobs and `check`. The variational
+ * and `dreg`, then `traceDiscrete`, `relaxed` and `straightThrough` (the ones for discrete latents), each with its `bound`, `discrete` handling, `reparameterised` requirement, knobs and `check`. The variational
  * methods read their estimator from here, so adding an estimator is one `defineEstimator` entry.
  *
  * @concept variational-inference
@@ -187,7 +189,7 @@ const entries: readonly EstimatorEntry[] = [
  * @example
  * ```ts
  * import { estimators } from 'omai-engine/probprog/variational'
- * [estimators.names.length, estimators.get('dreg').bound, estimators.get('traceEnum').discrete] // => [8, 'surrogate', 'enumerate']
+ * [estimators.names.length, estimators.get('dreg').bound, estimators.get('traceEnum').discrete] // => [11, 'surrogate', 'enumerate']
  * ```
  */
 export const estimators: Table<EstimatorEntry> = defineTable('estimator', entries)

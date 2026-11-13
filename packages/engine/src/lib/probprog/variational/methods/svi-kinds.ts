@@ -14,6 +14,14 @@ import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
 import {
+  discreteSpec,
+  discreteSviMethod,
+  relaxedSpec,
+  relaxedSviMethod,
+  straightThroughSpec,
+  straightThroughSviMethod,
+} from './svi-discrete-methods.ts'
+import {
   renyiSpec,
   renyiSviMethod,
   stickingTheLandingMethod,
@@ -42,7 +50,8 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
- * `svi-mixture`, `svi-natural`, `svi-conjugate-natural` and `pathfinder`.
+ * `svi-mixture`, `svi-discrete`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
+ * `svi-conjugate-natural` and `pathfinder`.
  *
  * @example
  * ```ts
@@ -57,6 +66,9 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-renyi': renyiSviMethod,
   'svi-structured': structuredSviMethod,
   'svi-mixture': mixtureSviMethod,
+  'svi-discrete': discreteSviMethod,
+  'svi-relaxed': relaxedSviMethod,
+  'svi-straight-through': straightThroughSviMethod,
   'svi-natural': naturalGradientSviMethod,
   'svi-conjugate-natural': conjugateNaturalSviMethod,
   pathfinder: pathfinderMethod,
@@ -64,14 +76,14 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
 
 /**
  * The spec of every method that `variationalMethod` builds, by kind: `svi`, `svi-trace-graph`, `svi-trace-enum`, `svi-stl`,
- * `svi-renyi`, `svi-structured`, `svi-mixture` and `svi-amortised` (which is not in `methodKinds`).
+ * `svi-renyi`, `svi-structured`, `svi-mixture`, `svi-discrete`, `svi-relaxed`, `svi-straight-through` and `svi-amortised` (which is not in `methodKinds`).
  *
  * @concept variational-inference
  * @index table The specs of the stochastic variational methods by kind: guides, estimator and knobs as data.
  * @example
  * ```ts
  * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
- * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-amortised']
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-discrete', 'svi-relaxed', 'svi-straight-through', 'svi-amortised']
  * ```
  */
 export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
@@ -82,6 +94,9 @@ export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
   'svi-renyi': renyiSpec,
   'svi-structured': structuredSpec,
   'svi-mixture': mixtureSpec,
+  'svi-discrete': discreteSpec,
+  'svi-relaxed': relaxedSpec,
+  'svi-straight-through': straightThroughSpec,
   'svi-amortised': amortisedSpec,
 }
 
