@@ -3636,8 +3636,8 @@ the model layer, the inference methods, validation and the benchmark models.
     has a verdict `agrees`, `differs as declared`, `refused` with the registry's reason, `diverged`, `unconverged` or `wrong`, and the
     mean error, sd ratio, ELBO gap and drift behind it), `viCell`, `viCoverage` (counts per verdict, setting, difficulty and
     target). `vi-gaps.ts`: `viGaps` (the thirty gaps of the audit and what the suite found beyond them, with kind, size, status, wave,
-    plan and `markers` that identify their cells), `viGapsRefusing(cells)`, `unclaimedFailures(cells)` (no `wrong`, `diverged` or
-    `unconverged` cell without a gap; a test and `make vi-report-check` hold it).
+    plan and `markers` that identify their cells), `viGapsRefusing(cells)`, `unclaimedFailures(cells)` (no `wrong` or
+    `diverged` cell without a gap; a test and `make vi-report-check` hold it).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,
@@ -8981,10 +8981,11 @@ library for the same computation. They do not set a higher bar than that library
   commit of its own with the reason). Levels, from the strictest: BITS (every number identical), EXACT (every verdict, status, count and
   word identical, numbers equal to 12 digits), TOLERANT (numbers within 1e-6 relative, bounds within 1e-4 nats, every verdict
   identical). Not part of `make verify` or `make check`.
-- `scripts/vi-report.ts` (`make vi-report`, `make vi-report-check`): writes `docs/probprog/vi-status.md` from the code (the registry
-  counts, the targets by difficulty, the settings, the matrix of the default grid as tables by difficulty and setting family, the
-  gaps with the cells each claims) and fails the check when the file is stale or a failing cell is claimed by no gap. It runs the
-  whole matrix, so it takes several minutes.
+- `scripts/vi-report.ts` (`make vi-report`, `make vi-report-check`): writes `docs/probprog/vi-status.md` (the registry counts, the
+  targets by difficulty, the settings, the matrix of the default grid as tables by difficulty and setting family, the gaps with the
+  cells each claims) and fails the check when the file is stale or a failing cell is claimed by no gap. The registry, targets and
+  settings are read from the code and the matrix from the committed digest (`digestCells` of `vi-digest-core.ts`), which
+  `make vi-digest-check` keeps equal to what the code measures, so it takes seconds; `ARGS="--live"` runs the whole matrix instead.
 - `scripts/concepts.ts`: concept-taxonomy coverage report against `docs/concepts.yaml`.
 - `scripts/version.ts`: `base/version.ts` and equal package versions (changesets fixed group).
 - `scripts/pack.ts`: build and pack the three packages; collect release assets with a manifest.

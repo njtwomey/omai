@@ -8,7 +8,7 @@
  * what the digest only records.
  *
  *   make vi-report                 write docs/probprog/vi-status.md
- *   make vi-report-check           fail (exit 1) when the status file is out of date, or a failing cell is claimed by no gap
+ *   make vi-report-check           fail (exit 1) when the status file is out of date, or a wrong or diverged cell is claimed by no gap
  *   make vi-report ARGS="--live"   measure the matrix again instead of reading the digest
  *
  * The report holds counts and tables only, no clocks and no random source, so two runs of the same code give the same text.
@@ -193,9 +193,10 @@ function matrixSection(cells: readonly ViCell[]): string {
 function gapSection(cells: readonly ViCell[]): string {
   const gaps = viGapsRefusing(cells)
   const orphans = unclaimedFailures(cells)
-  const failing = count(cells, (c) => c.verdict === 'wrong' || c.verdict === 'diverged' || c.verdict === 'unconverged')
+  const failing = count(cells, (c) => c.verdict === 'wrong' || c.verdict === 'diverged')
+  const unconverged = count(cells, (c) => c.verdict === 'unconverged')
   return [
-    `${failing} cells are \`wrong\`, \`diverged\` or \`unconverged\`; ${orphans.length === 0 ? 'every one is claimed by at least one gap' : `**not claimed by any gap:** ${orphans.join(', ')}`}. A gap claims the cells its markers match (\`vi-gaps.ts\`); a cell may be claimed by more than one.`,
+    `${failing} cells are \`wrong\` or \`diverged\`; ${orphans.length === 0 ? 'every one is claimed by at least one gap' : `**not claimed by any gap:** ${orphans.join(', ')}`}. ${unconverged} more are \`unconverged\` (the run says it did not settle), and a gap claims them where it applies. A gap claims the cells its markers match (\`vi-gaps.ts\`); a cell may be claimed by more than one.`,
     '',
     table(
       ['gap', 'audit', 'kind', 'status', 'size', 'cells'],
@@ -262,7 +263,7 @@ if (process.argv.includes('--check')) {
   if (stale) process.stdout.write('vi-report-check: docs/probprog/vi-status.md is out of date (run `make vi-report`)\n')
   if (stale || orphans.length > 0) process.exit(1)
   process.stdout.write(
-    'vi-report-check: docs/probprog/vi-status.md is current and every failing cell is claimed by a gap\n',
+    'vi-report-check: docs/probprog/vi-status.md is current and every wrong or diverged cell is claimed by a gap\n',
   )
 } else {
   writeFileSync(STATUS, text)

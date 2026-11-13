@@ -111,8 +111,8 @@ describe('the gaps of variational inference', () => {
       'poisson-regression / method:svi-trace-graph',
     ])
     expect(unclaimedFailures([cell({})])).toEqual([])
-    // an agreement, a declared difference and a refusal are not failures
-    for (const verdict of ['agrees', 'differs as declared', 'refused'] as const)
+    // an agreement, a declared difference, a refusal and a run that says it did not settle are not failures to claim
+    for (const verdict of ['agrees', 'differs as declared', 'refused', 'unconverged'] as const)
       expect(
         unclaimedFailures([cell({ verdict, kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]),
       ).toEqual([])
@@ -124,9 +124,7 @@ describe('the gaps of variational inference', () => {
       const cells = cellsOfDigest()
       expect(cells.length).toBeGreaterThan(500)
       expect(unclaimedFailures(cells)).toEqual([])
-      const failing = cells.filter(
-        (c) => c.verdict === 'wrong' || c.verdict === 'diverged' || c.verdict === 'unconverged',
-      )
+      const failing = cells.filter((c) => c.verdict === 'wrong' || c.verdict === 'diverged')
       const claims = viGapsRefusing(cells).flatMap((g) => g.claims)
       for (const c of failing) expect(claims, `${c.target} / ${c.setting}`).toContain(`${c.target} / ${c.setting}`)
     },

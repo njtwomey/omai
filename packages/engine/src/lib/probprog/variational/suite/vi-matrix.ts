@@ -4,7 +4,7 @@
  * apply, with their reason; `diverged` when the run was flagged, threw or produced a value that is not finite; otherwise its
  * fit is compared with the reference of the target (a draw-based mean error in reference standard deviations and the ratio of
  * standard deviations, per quantity): within the tolerance it `agrees`, outside it but as an expectation of the target declares
- * it `differs as declared`, outside it with the ELBO still moving it is `unconverged`, and otherwise it is `wrong`. Runs are
+ * it `differs as declared`, outside it with the ELBO still moving (or the run's own status saying it stopped at the budget) it is `unconverged`, and otherwise it is `wrong`. Runs are
  * keyed (fixed seeds) and run serially in the calling process, so the numbers repeat bit for bit on one machine; a clock for the
  * seconds is given by the caller, since the library reads none. `viCoverage` counts the verdicts, as `epCoverage` does for EP.
  */
@@ -33,7 +33,7 @@ import { withinTolerance } from './vi-tolerance.ts'
 /**
  * What became of one run: `agrees` (within the tolerance), `differs as declared` (outside it as an expectation of the target
  * declares), `refused` (the registry or the method says the setting does not apply, with its reason), `diverged` (flagged, threw
- * or not finite), `unconverged` (outside the tolerance with the ELBO still moving) or `wrong` (ran, finished, outside the
+ * or not finite), `unconverged` (outside the tolerance with the ELBO still moving, or the run's own status `stopped`) or `wrong` (ran, finished, outside the
  * tolerance and not declared).
  */
 export type ViVerdict = 'agrees' | 'differs as declared' | 'refused' | 'diverged' | 'unconverged' | 'wrong'
@@ -395,6 +395,12 @@ export function viCell(
   const hit = covering.find((e) => declared(e, m))
   if (hit !== undefined) return finish({ verdict: 'differs as declared', reason: hit.reason, ...numbers })
   const what = `mean error ${fmt(m.meanError)} (${m.worst}), sd ratio ${fmt(m.sdRatioMin)} to ${fmt(m.sdRatioMax)}`
+  if (run.status === 'stopped')
+    return finish({
+      verdict: 'unconverged',
+      reason: `${what}; the run's own status says it stopped at the budget with the ELBO still rising`,
+      ...numbers,
+    })
   if (run.drift !== undefined && Math.abs(run.drift) > DRIFT_NATS)
     return finish({
       verdict: 'unconverged',

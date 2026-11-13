@@ -251,7 +251,13 @@ export function viSettingRefusal(guide: string, estimator: string): string | und
 /** The estimator an automatic guide is fitted with in the default grid, from its declaration. */
 function preferredEstimator(guide: string): string {
   const g = guides.get(guide)
-  if (g.discrete === 'enumerate') return estimators.entries.find((e) => e.discrete === 'enumerate')?.name ?? 'traceEnum'
+  // a guide with a discrete site of its own needs an estimator that enumerates, and one its declaration allows (the mean-field
+  // estimator enumerates the model's latents and needs reparameterised guide sites, which a mixture guide does not have)
+  if (g.discrete === 'enumerate')
+    return (
+      estimators.entries.find((e) => e.discrete === 'enumerate' && viSettingRefusal(guide, e.name) === undefined)
+        ?.name ?? 'traceEnum'
+    )
   const family = viFamilyOfGuide[guide]
   if (family === 'flow' || family === 'structured') return 'stl'
   return 'trace'

@@ -151,7 +151,7 @@ vi-report: ## Write docs/probprog/vi-status.md from the code and the committed d
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts $(ARGS)
 
 .PHONY: vi-report-check
-vi-report-check: ## Fail when docs/probprog/vi-status.md is out of date, or a failing cell of the matrix is claimed by no gap (ARGS="--live" measures the matrix again)
+vi-report-check: ## Fail when docs/probprog/vi-status.md is out of date, or a wrong or diverged cell of the matrix is claimed by no gap (ARGS="--live" measures the matrix again)
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts --check $(ARGS)
 
 .PHONY: ep-perf

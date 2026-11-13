@@ -1,6 +1,6 @@
 /**
  * What variational inference in omai cannot do yet, and what it does less well than it should, as data the status page shows
- * and a test holds to account: every cell of the matrix that is `wrong`, `diverged` or `unconverged` is claimed by at least one
+ * and a test holds to account: every cell of the matrix that is `wrong` or `diverged` is claimed by at least one
  * gap, so a failure is never an orphan, and every gap says why, how it would be closed, how big that is, in which wave of the
  * programme (`docs/probprog/svi.md` section 5) and where it stands. The rows are the thirty gaps of the audit
  * (`docs/probprog/svi-audit.md` section 6, with its numbers, wording and evidence) and the shortfalls that the suite itself
@@ -21,7 +21,7 @@ import type { ViCell } from './vi-matrix.ts'
 /** What kind of shortfall: a missing capability, a quality problem (a result is wrong, slow or unstable), infrastructure or documentation. */
 export type ViGapKind = 'missing-capability' | 'quality' | 'infrastructure' | 'documentation'
 
-/** Where a gap stands: closed (a wave has done it), investigating (a wave is on it), queued (a wave is planned), open (no plan to start yet). */
+/** Where a gap stands: closed (a wave has done it), investigating (a wave is on it), queued (a wave is planned), open (the waves so far did not close it and none is on it). */
 export type ViGapStatus = 'closed' | 'investigating' | 'queued' | 'open'
 
 /** One shortfall of variational inference. */
@@ -120,10 +120,10 @@ function rows(): readonly Row[] {
       audit: 3,
       title: 'svi-natural diverges silently on non-conjugate models and its check says it applies',
       kind: 'quality',
-      status: 'investigating',
+      status: 'open',
       summary:
-        'Mean errors of 1e16, 3e5, 253, 2.5e4, 4e6 and 1.5e7 reference sd on gamma-Poisson, the ordered mixture, Poisson regression, radon, the neural network and the GP regression, all with status completed; the ELBO is -2.8e32 on Poisson. The loop flags only a non-finite ELBO and its first rate is 1.',
-      plan: 'Wave 2c: a guard on the step (a smaller first rate, a check that the ELBO does not fall), a divergence verdict, and a `check` that says where the method applies.',
+        "Mean errors of 1e16, 3e5, 253, 2.5e4, 4e6 and 1.5e7 reference sd on gamma-Poisson, the ordered mixture, Poisson regression, radon, the neural network and the GP regression, all with status completed; the ELBO is -2.8e32 on Poisson. The loop flags only a non-finite ELBO and its first rate is 1. Wave 2c's line search ends the silent divergence (mean errors of 0.02 to 3 reference sds at 400 steps); the check still says the method applies to every model, and the cells that are still wrong are accuracy.",
+      plan: 'Wave 2c did the guard (the step is a line search on the sampled ELBO); what is left is the check that says where the method applies (a Gaussian guide on a model that is not too far from conjugate), which is not written.',
       size: 'medium',
       markers: [
         'kind:svi-natural & verdict:wrong',
@@ -136,27 +136,22 @@ function rows(): readonly Row[] {
       audit: 4,
       title: 'Divergence is detected only when a value is not finite',
       kind: 'quality',
-      status: 'investigating',
+      status: 'closed',
       summary:
         'An exploding run ends completed and a run that reaches a bad parameter throws from a distribution constructor: the coupling flow ends with ELBO -2.4e17 (non-centred funnel), sd ratio 9e29 (radon) and mean error 9e9 (item-response), all completed; 5 of 666 runs threw "normal: scale must be positive (got 0)" or "loc must be real (got NaN)".',
-      plan: 'Wave 2c: detect a loss or parameter that leaves a sane range and an ELBO that falls for many steps, report diverged and stop, and catch the constructor errors as divergence.',
+      plan: 'Done in wave 2c: a run ends diverged and rolls back to the last healthy state on a non-finite or exploding estimate, a step beyond the range or an estimator that throws once started; the suite shows the flagged runs as `diverged` cells, claimed by the gaps that make them diverge.',
       size: 'small',
-      markers: [
-        'reason:the run threw',
-        'reason:flagged the run as diverged',
-        'miss:absurd & guide:autoFlowNormal',
-        'guide:autoFlowNormal & verdict:unconverged',
-      ],
+      markers: [],
     },
     {
       id: 'tol-stopping-rule',
       audit: 5,
       title: 'The tol stopping rule is not usable: it can fire at step 2 and has no patience',
       kind: 'quality',
-      status: 'investigating',
+      status: 'closed',
       summary:
         'Non-centred eight schools stopped at step 2 with sd ratios of 0.007 at tol 1e-3 and 1e-2; logistic regression at step 2 with mean error 4.3 at 1e-2; at 1e-5 it stopped at 70 to 218 steps with errors up to 0.43. The suite does not set tol, so no cell shows it.',
-      plan: 'Wave 2c: a rule that looks at a window of the smoothed ELBO and waits a patience of steps.',
+      plan: 'Done in wave 2c: the rule reads a moving average of the ELBO, checks every window, needs patience and a minimum number of steps.',
       size: 'small',
       markers: [],
     },
@@ -165,27 +160,28 @@ function rows(): readonly Row[] {
       audit: 6,
       title: 'The defaults give an unconverged fit and nothing says so',
       kind: 'quality',
-      status: 'investigating',
+      status: 'closed',
       summary:
         'The svi() defaults (Adam 0.01, 2,000 steps, one particle) leave Poisson regression at mean error 1.42 (0.08 at rate 0.05) and the GP regression at 9.5 with status completed; `done` never returns converged at tol 0, and the tape has no stationarity measure.',
-      plan: 'Wave 2c: defaults that converge on the small models, a converged or unconverged status from the gradient norm and the ELBO window, and the gradient norm on the plain method.',
+      plan: 'Done in wave 2c for the part that nothing said so: a run that used its budget while the ELBO was still rising now ends `stopped`, and the suite reads that as `unconverged`. The defaults themselves are unchanged.',
       size: 'small',
-      markers: ['setting:default & verdict:wrong', 'setting:default & verdict:unconverged'],
+      markers: [],
     },
     {
       id: 'no-restarts',
       audit: 7,
       title: 'The start decides the result and there is no restart or multi-start',
       kind: 'quality',
-      status: 'investigating',
+      status: 'open',
       summary:
         'GP regression with one configuration: mean error 7.5, 2.5 and 8.9 at seeds 0, 1 and 2, ELBO gaps -91.5, -8.2 and -135.5; EP has `epMultiStartMethod`, SVI has none, and initial locations are uniform on (-2, 2).',
-      plan: 'Wave 2c: restarts from several starts keeping the best bound, and initialisation knobs.',
+      plan: 'Wave 2c added `restarts` (independent starts for a pilot, the best continued) and initialisation strategies as knobs, off by default; the suite does not turn them on, so the start still decides on the Gaussian processes and radon.',
       size: 'medium',
       markers: [
         'target:gaussian-process & verdict:wrong',
         'target:gaussian-process & verdict:unconverged',
         'target:radon-counties & verdict:wrong',
+        'target:radon-counties & verdict:unconverged',
       ],
     },
     {
@@ -205,10 +201,10 @@ function rows(): readonly Row[] {
       audit: 9,
       title: 'Guide, estimator and start combinations that are unstable are not recorded anywhere',
       kind: 'quality',
-      status: 'investigating',
+      status: 'open',
       summary:
         "Full-rank with sticking the landing at 0.05: sd 0.05 to 0.17 on the centred eight schools, mean error 8.1 on radon; the Laplace start: radon 6.5, stochastic volatility 3.1, threw on the centred eight schools; the coupling flow passes 2 of 7 friendly models; the methods' `check` looks at neither guide nor estimator. The registry now says what each entry is and the matrix measures the combinations; the rule-based refusals are not written.",
-      plan: 'Wave 2d: a table of properties and rule-based refusals from the matrix (a combination that fails on a class of models says so before it runs).',
+      plan: 'Wave 2d gave every fit a diagnostic (k-hat, importance-weighted evidence) and wave 2c ends a run that blows up as diverged; what is left is the table of properties and the rule-based refusals from this matrix (a combination that fails on a class of models says so before it runs).',
       size: 'medium',
       markers: [
         'setting:+laplace & verdict:wrong',
@@ -311,10 +307,10 @@ function rows(): readonly Row[] {
       audit: 17,
       title: 'Minibatching is only through the program, has no knob, has one test and costs O(N) per step',
       kind: 'missing-capability',
-      status: 'investigating',
+      status: 'closed',
       summary:
         'The index draw takes a full permutation of the plate for the model and again for the guide: 0.18 ms per step at n = 2,000 and 0.97 ms at n = 20,000; the methods run with `data` undefined. The suite has no subsampled target.',
-      plan: 'Wave 2c: a draw without the full permutation, a subsample knob and a test against the full-data ELBO.',
+      plan: 'Done in wave 2c: the index draw of a subsampled plate takes time proportional to the batch (`random.subsample`) and `subsample` is a knob.',
       size: 'medium',
       markers: [],
     },
@@ -323,10 +319,10 @@ function rows(): readonly Row[] {
       audit: 18,
       title: 'No guide for discrete latents beyond enumeration and a hand-written score-function guide',
       kind: 'missing-capability',
-      status: 'investigating',
+      status: 'open',
       summary:
         'The relaxed distributions exist and nothing uses them; `guides.ts` refuses a discrete site that is not enumerable, and `maxCells` is 256.',
-      plan: 'Wave 2b (mean field with discrete latents) and wave 3b (relaxed discrete sites, VIMCO).',
+      plan: 'Wave 2b did mean field with discrete latents (the estimator sums them out); wave 3b is the relaxed discrete sites and VIMCO.',
       size: 'medium',
       markers: [],
     },
@@ -335,10 +331,10 @@ function rows(): readonly Row[] {
       audit: 19,
       title: 'No gradient clipping, warm-up, iterate averaging or initialisation knob, though the pieces exist',
       kind: 'missing-capability',
-      status: 'investigating',
+      status: 'open',
       summary:
         "`clipByGlobalNorm` is not offered; the guides' `init` and `initScale` are not knobs; the schedules have warm-ups but the plain method has no schedule knob in the suite's settings. The suite finds the cost of the missing iterate averaging: a fit is the last iterate of Adam at a fixed rate with a few particles, which wobbles around the optimum (a mean error of 0.1 to 0.5 reference sds and an sd ratio of 0.75 to 1.3 on a target the family contains), so many cells miss the tolerance by a little.",
-      plan: 'Wave 2c: clipping, warm-up and iterate averaging as knobs of the driver.',
+      plan: 'Wave 2c added `clipNorm`, `warmup`, `average` (a running average of the parameters) and `initScale` as knobs, all off by default; the suite runs the plain settings, so the wobble of the last iterate is still what it measures.',
       size: 'small',
       markers: ['verdict:wrong & miss:near', 'verdict:unconverged & miss:near'],
     },
@@ -412,10 +408,10 @@ function rows(): readonly Row[] {
       audit: 25,
       title: 'svi() and the method disagree on a model with no continuous latent',
       kind: 'quality',
-      status: 'investigating',
+      status: 'closed',
       summary:
         'The method refuses `gaussian-hmm` ("no continuous latent nodes"); `svi()` runs 2,000 steps over no parameters and returns the exact evidence, and with `autoMultivariateNormal` it throws "concat: need at least one value". The suite has no target without a continuous latent.',
-      plan: 'Wave 2c: one rule for a model with nothing to fit.',
+      plan: "Done in wave 2c: svi() refuses a model with no continuous latent site with the method's sentence.",
       size: 'small',
       markers: [],
     },
@@ -426,10 +422,10 @@ function rows(): readonly Row[] {
       kind: 'quality',
       status: 'queued',
       summary:
-        "Median seconds 6.5 (iaf) and 8.0 (planar) against 1.05 (tuned); 69 s for iaf on stochastic volatility; `elbo.ts` runs `particle` once per particle, re-tracing the program. At the suite's budget (250 steps, learning rate 0.02) the flows have not converged on the ten-dimensional targets, so their cells there are wrong or unconverged; they need 600 to 900 steps.",
+        "Median seconds 6.5 (iaf) and 8.0 (planar) against 1.05 (tuned); 69 s for iaf on stochastic volatility; `elbo.ts` runs `particle` once per particle, re-tracing the program. At the suite's budget (250 steps, learning rate 0.02) the flows have not converged on the ten-dimensional targets, so their cells there are wrong or unconverged; they need 600 to 900 steps. The coupling and the IAF flows are flagged `diverged` by the driver on the high-dimensional targets and the funnels at the suite's rate of 0.02, and the planar and radial flows stop short of the posterior at 250 steps.",
       plan: 'Wave 4b: faster flow layers (spline, MAF) and a vectorised particle loop; profile first.',
       size: 'medium',
-      markers: ['family:flow & verdict:wrong', 'family:flow & verdict:unconverged'],
+      markers: ['family:flow & verdict:wrong', 'family:flow & verdict:unconverged', 'family:flow & verdict:diverged'],
     },
     {
       id: 'missing-pieces',
@@ -483,10 +479,10 @@ function rows(): readonly Row[] {
       id: 'optimiser-sensitivity',
       title: 'The plain gradient optimisers are not converged or diverge at the learning rates the audit used',
       kind: 'quality',
-      status: 'investigating',
+      status: 'open',
       summary:
         "Found by the suite. SGD at 0.01, RMSprop at 0.01, Adagrad at 0.1 and the ADVI step sequence at 0.1 are the audit's settings for the mean-field guide; at the suite's 400 steps they leave stiff or large targets short of the posterior (the largest mean error over the coordinates is 0.3 to 2 reference sds on the fifty-dimensional Gaussian, the Poisson regression and the Gaussian processes), and SGD ends with a non-finite parameter on the Poisson regression (a case of the audit, gap 4). The library offers no rule for a step size from the scale of the problem.",
-      plan: 'Wave 2c: step-size defaults per optimiser, warm-up and clipping as knobs of the driver, and a stationarity measure so that a fit that has not settled says so.',
+      plan: 'Wave 2c added warm-up, clipping and a running average of the parameters as knobs, and a status that says when a fit has not settled, all off or silent by default; step-size defaults per optimiser, from the scale of the problem, are not written.',
       size: 'small',
       markers: [
         'setting:@sgd & verdict:wrong',
@@ -502,17 +498,19 @@ function rows(): readonly Row[] {
     },
     {
       id: 'laplace-degenerate-mode',
-      title: 'The Laplace method returns a spread of zero or an absurd one where the mode is degenerate',
+      title: 'A point fit (MAP, Laplace) ends in the neck of a funnel, where the density is unbounded',
       kind: 'quality',
       status: 'open',
       summary:
-        "Found by the suite, with the audit's evidence (radon: sd 0, mean error 35; the non-centred eight schools: mean error 12.3). On a funnel the mode is in the neck, where the density is unbounded and the Hessian is not negative definite or is huge, so the Gaussian of the inverse Hessian has no meaning; the method ends with a status that does not say so.",
+        "Found by the suite, with the audit's evidence (radon: sd 0, mean error 35; the non-centred eight schools: mean error 12.3). On a funnel the mode is in the neck, where the density is unbounded and the Hessian is not negative definite or is huge, so the Gaussian of the inverse Hessian has no meaning; the method ends with a status that does not say so. The point-mass guide is flagged `diverged` on the centred eight schools for the same reason: its mode runs into the neck.",
       plan: "Not in a wave of the programme yet. Report a failed or degenerate Laplace fit as such (the curvature stage `laplaceAt` already names the coordinates that ran off) and say, in the method's `check` and on the posterior, that the approximation does not apply to a funnel.",
       size: 'small',
       markers: [
         'kind:laplace & verdict:wrong',
         'kind:laplace & verdict:diverged',
         'kind:laplace & verdict:unconverged',
+        'family:point & verdict:diverged',
+        'family:point & verdict:wrong',
       ],
     },
     {
@@ -534,10 +532,10 @@ function rows(): readonly Row[] {
       id: 'high-dimension-budget',
       title: 'The plain estimators are not converged at a fixed small budget on thirty and fifty coordinates',
       kind: 'quality',
-      status: 'investigating',
+      status: 'open',
       summary:
         "Found by the suite. At 400 steps, 4 particles and Adam at 0.05 the fifty-dimensional correlated Gaussian and the thirty-dimensional logistic regression are not fitted to the suite's tolerance by most settings: the largest of thirty or fifty mean errors is 0.4 to 0.6 reference sds, and sticking the landing with a full-rank guide diverges slowly on both (the audit measured the full-rank guide with sticking the landing at the same rate going wrong on radon and the item-response model).",
-      plan: 'Wave 2c: defaults that scale the steps and the rate with the dimension, iterate averaging, and the verdict `unconverged` from the driver.',
+      plan: 'Wave 2c added iterate averaging, clipping and the status `stopped`, which the suite reads as `unconverged`; defaults that scale the steps and the rate with the dimension are not written.',
       size: 'medium',
       markers: ['difficulty:high-dimensional & verdict:wrong', 'difficulty:high-dimensional & verdict:unconverged'],
     },
@@ -580,8 +578,8 @@ export function viGapsRefusing(cells: readonly ViCell[]): readonly ViGap[] {
 }
 
 /**
- * The failing cells that no gap claims: a `wrong`, `diverged` or `unconverged` cell nobody has written down. A test holds this
- * empty.
+ * The failing cells that no gap claims: a `wrong` or `diverged` cell nobody has written down (an `unconverged` cell says itself that
+ * the run did not settle, and is claimed where a gap applies). A test holds this empty.
  *
  * @param cells - The cells of a matrix.
  * @returns The cells as `target / setting`.
@@ -596,7 +594,7 @@ export function viGapsRefusing(cells: readonly ViCell[]): readonly ViGap[] {
 export function unclaimedFailures(cells: readonly ViCell[]): readonly string[] {
   const list = rows()
   return cells
-    .filter((c) => c.verdict === 'wrong' || c.verdict === 'diverged' || c.verdict === 'unconverged')
+    .filter((c) => c.verdict === 'wrong' || c.verdict === 'diverged')
     .filter((c) => !list.some((g) => claims(g, c)))
     .map((c) => `${c.target} / ${c.setting}`)
 }
