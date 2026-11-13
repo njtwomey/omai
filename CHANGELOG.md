@@ -7,6 +7,25 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+- Diagnostics of a fitted guide (programme wave 2d; gaps 8, 9 and 15 of the audit; omai-engine, `probprog/variational/diagnostics` and the posterior
+  builder of `variational/methods`): `psisKhat` (the Pareto k-hat of the importance ratios p(x, z) / q(z) at draws of the guide, Yao et al. 2018, with the
+  importance ESS and the importance-corrected means and standard deviations next to the guide's), `importanceBound` (the importance-weighted log evidence
+  with its standard error, the ELBO from the same draws and the gap between them), `diagnoseGuide` (both from one set of draws, with a one-line verdict
+  in plain language, `flagged` for k-hat above 0.7 and `warned` for the band between and for a guide the correction finds too narrow, too wide or off in a mean),
+  `guideRatios` (the draws and the ratios, with q the marginal over the mixture guide's enumerated component) and `variationalSbc` (variational SBC after
+  Yao et al.: the ranks of the truth among draws of the guide fitted to each simulated data set, tested for uniformity by `sbc` of `probprog/validation` and for
+  symmetry by a randomisation test, with a verdict per marginal: calibrated, biased, too narrow, too wide). Checked against the closed-form posterior and
+  evidence of a normal model (exact guide: k-hat 0, no gap; ELBO below the evidence by the closed-form KL; corrected moments recover N(1, 1/2) from a wide
+  guide), against `paretoSmoothedWeights` on the same ratios, against Pareto-tailed ratios of known shape, and against the closed-form mixture density.
+  The posterior of every variational method now says what happened: `status` is the run's (`converged` when the tolerance is met, `diverged` on a
+  non-finite bound or parameter, `completed` at the budget; `fitStatus` is the one mapping, and takes the driver's own signals where it gives them),
+  `diagnostics.finalElbo`, `diagnostics.bound` (what the number is, from the registry: `lower`, `upper`, `surrogate`, `none`) and `diagnostics.statusReason`,
+  and `logEvidence` is the averaged bound for an objective that is a bound, its kind stated in its `method` (never for a point mass or the mixture guide).
+  New knobs `diagnose` (default off: nothing else changes) and `diagnoseDraws` run the importance checks on the posterior (`diagnostics.fit`: k-hat, ESS,
+  evidence, gap, the verdict, and whether the reported bound exceeds the importance-weighted evidence, which it does for the mixture guide, audit gap 1),
+  and set `logEvidence` to the importance-weighted estimate; `diagnoseFit(posterior)` does the same for a posterior already built. Existing runs are
+  unchanged: the baseline of 205 method runs and 68 `svi()` runs differs only in the new fields, the two new knobs and one status (`converged` for a run whose
+  `tol` was met).
 - Variational Bayesian neural networks (programme wave 3d, built early): `nn/variational` with `BayesLinear` (mean-field Gaussian
   weights and biases, a Gaussian prior, KL to the prior in closed form), the three forward estimators of its pass (weight
   sampling, local reparameterisation, flipout; the `bayesEstimators` table), `bayesianMlp`, `networkKl`, `GaussianNoiseHead`, the
