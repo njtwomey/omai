@@ -31,6 +31,13 @@ the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the progra
   TSDoc of the estimator, the registry notes of `importanceWeighted`, `renyi` and `dreg`, and the description of the `numParticles`
   knob of `svi` say that the number is the K-sample bound (tighter than the ELBO of the same guide), and that `dregElbo` (the
   `svi-stl` method with `estimator: 'dreg'`) is the way to the tight gradient of the same bound.
+- Wave 2b, gaps 11 and 16: the tape of the variational methods says what its numbers are. The description of `svi/elbo` is built
+  from the `bound` of the registry entries the configuration is made of: for `autoDelta` and `autoLaplace` it is the log joint at the
+  mode and not a bound on the log evidence (it was +25.5 nats on the centred eight schools, +18.9 on radon), otherwise the estimator's
+  own bound with its note (the K-sample bound for `importanceWeighted`, `renyi` and `dreg`). `svi/loss` is declared as minus `svi/elbo`,
+  which is what it always logged, and no longer as the surrogate; the surrogate's own value is a new path, `svi/surrogate` (logged
+  when asked for: it equals `svi/loss` for the plain estimators and sticking the landing, and differs for `dreg`, and for the graph
+  and enumerating estimators with a guide site that is sampled). No existing path or series changed.
 - Variational Bayesian neural networks (programme wave 3d, built early): `nn/variational` with `BayesLinear` (mean-field Gaussian
   weights and biases, a Gaussian prior, KL to the prior in closed form), the three forward estimators of its pass (weight
   sampling, local reparameterisation, flipout; the `bayesEstimators` table), `bayesianMlp`, `networkKl`, `GaussianNoiseHead`, the
