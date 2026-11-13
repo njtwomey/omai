@@ -3,6 +3,11 @@
 Versions are released in lockstep for omai-engine, omai-render and omai-meta. Up to 0.1.3 the packages were published as
 mdml-engine, mdml-render and mdml-meta.
 
+## 0.1.14
+
+Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
+the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+
 ## 0.1.13
 
 Released 2026-11-13. This release covers the whole probabilistic-programming increment: the inference methods, the message-passing
