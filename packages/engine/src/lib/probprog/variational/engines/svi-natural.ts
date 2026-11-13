@@ -15,19 +15,30 @@ import { cholesky, inv } from '../../../numerics/linalg/index.ts'
 import { foldIn, permutation } from '../../../random/index.ts'
 import {
   add,
-  fromStorage,
+  asTensor,
+  concat,
+  div,
+  greater,
+  item,
   matmul,
+  minimum,
   mul,
   primalOf,
+  reshape,
   sliceAxis,
+  sqrt,
+  square,
   sub,
+  sum,
   type Tensor,
+  type TensorLike,
   take,
   toFlat,
   transpose,
   type Value,
+  where,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels } from '../../../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../../../trace/index.ts'
 import { unexpanded } from '../../_expand.ts'
 import { analyse, type ProgramAnalysis } from '../../analysis.ts'
 import { logJoint } from '../../density.ts'
@@ -35,8 +46,10 @@ import { conjugateData } from '../../engines/conjugate.ts'
 import type { Model } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { type AutoGuide, autoMultivariateNormal, autoNormal } from '../guides/guides.ts'
+import { fieldKeys, fromRecord, fromSites, type GuideParams, sitesOf, toRecord } from '../params/guide-params.ts'
+import { asConstrained, type GuideSpec, type Leaf, type SiteParams } from '../params/spec.ts'
 import { blowsUp, look, type Monitor, startMonitor } from './_monitor.ts'
-import { initialParams } from './svi.ts'
+import { guideSpecOf, initialParams } from './svi.ts'
 
 /** The step size of a natural-gradient step at step `t`: `rate0 (t + delay)^-forgetting` (Robbins-Monro for `forgetting` in (0.5, 1]). */
 export interface NaturalRate {
@@ -262,9 +275,9 @@ export function conjugateNaturalMarginals<D = void>(
 
 /** The result of a Gaussian natural-gradient step. */
 export interface GaussianStep {
-  readonly loc: Float64Array
-  /** The new scales (diagonal guide) or the covariance matrix row by row (full-rank guide). */
-  readonly scale: Float64Array
+  readonly loc: Tensor
+  /** The new scales (diagonal guide) or the covariance matrix (full-rank guide, `[D, D]`). */
+  readonly scale: Tensor
   /** The length of the natural gradient (the gradient in the mean parameters). */
   readonly naturalGradNorm: number
 }
@@ -288,40 +301,37 @@ export interface GaussianStep {
  * @example
  * ```ts
  * import { naturalStepDiagonal } from 'omai-engine/probprog'
+ * import { toFlat } from 'omai-engine/tensor'
  * // E[f'] = -a (mu - c), E[f''] = -a for a conjugate normal factor with a = 4, c = 0.5: the first step lands on N(c, 1 / a).
  * const mu = 0.1, sigma = 0.8, a = 4, c = 0.5
  * const gMu = -a * (mu - c)
  * const gSigma = 2 * sigma * (0.5 * -a + 0.5 / (sigma * sigma))
  * const r = naturalStepDiagonal([mu], [sigma], [gMu], [gSigma], 1)
- * [Math.round((r.loc[0] ?? 0) * 1e9) / 1e9, Math.round((r.scale[0] ?? 0) * 1e9) / 1e9] // => [0.5, 0.5]
+ * toFlat(r.loc).concat(toFlat(r.scale)).map((v) => Math.round(v * 1e9) / 1e9) // => [0.5, 0.5]
  * ```
  */
 export function naturalStepDiagonal(
-  loc: ArrayLike<number>,
-  scale: ArrayLike<number>,
-  gradLoc: ArrayLike<number>,
-  gradScale: ArrayLike<number>,
+  loc: TensorLike,
+  scale: TensorLike,
+  gradLoc: TensorLike,
+  gradScale: TensorLike,
   rate: number,
   floor = 0.05,
 ): GaussianStep {
-  const n = loc.length
-  const newLoc = new Float64Array(n)
-  const newScale = new Float64Array(n)
-  let norm2 = 0
-  for (let i = 0; i < n; i++) {
-    const mu = loc[i] ?? 0
-    const sigma = scale[i] ?? 1
-    const P = 1 / (sigma * sigma)
-    // dL / d(sigma^2) and the gradient in the first mean parameter.
-    const g2 = (gradScale[i] ?? 0) / (2 * sigma)
-    const g1 = (gradLoc[i] ?? 0) - 2 * mu * g2
-    norm2 += g1 * g1 + g2 * g2
-    const rho = g2 > 0 ? Math.min(rate, ((1 - floor) * P) / (2 * g2)) : rate
-    const P2 = P - 2 * rho * g2
-    newLoc[i] = (mu * P + rho * g1) / P2
-    newScale[i] = 1 / Math.sqrt(P2)
+  const mu = asTensor(loc)
+  const sigma = asTensor(scale)
+  const P = div(1, mul(sigma, sigma))
+  // dL / d(sigma^2) and the gradient in the first mean parameter.
+  const g2 = div(asTensor(gradScale), mul(sigma, 2))
+  const g1 = sub(asTensor(gradLoc), mul(mul(mu, 2), g2))
+  const norm2 = sum(add(mul(g1, g1), mul(g2, g2)))
+  const rho = where(greater(g2, 0), minimum(div(mul(P, 1 - floor), mul(g2, 2)), rate), rate)
+  const P2 = sub(P, mul(mul(rho, 2), g2))
+  return {
+    loc: primalOf(div(add(mul(mu, P), mul(rho, g1)), P2)),
+    scale: primalOf(div(1, sqrt(P2))),
+    naturalGradNorm: Math.sqrt(item(norm2)),
   }
-  return { loc: newLoc, scale: newScale, naturalGradNorm: Math.sqrt(norm2) }
 }
 
 /**
@@ -334,19 +344,19 @@ export function naturalStepDiagonal(
  * @param gradLoc - The gradient of the ELBO in the mean.
  * @param gradCovariance - The gradient of the ELBO in the covariance (symmetric), `[D, D]`.
  * @param rate - The step size.
- * @returns The new mean and covariance (row by row) and the natural gradient's length.
+ * @returns The new mean and covariance and the natural gradient's length.
  * @concept variational-inference
  * @example
  * ```ts
  * import { naturalStepFullRank } from 'omai-engine/probprog'
- * import { tensor } from 'omai-engine/tensor'
+ * import { tensor, toFlat } from 'omai-engine/tensor'
  * // E[f'] = -A (mu - c), E[f''] = -A: the first step of rate one lands on N(c, A^-1) for the Gaussian factor with precision A.
  * const A = [[2, 0.5], [0.5, 1]], c = [1, -1], mu = [0, 0], Sigma = [[1, 0], [0, 1]]
  * const gMu = [-(A[0][0] * (mu[0] - c[0]) + A[0][1] * (mu[1] - c[1])), -(A[1][0] * (mu[0] - c[0]) + A[1][1] * (mu[1] - c[1]))]
  * // dL/dSigma = (-A + Sigma^-1) / 2
  * const gS = tensor([[(-2 + 1) / 2, -0.25], [-0.25, (-1 + 1) / 2]])
  * const r = naturalStepFullRank(tensor(mu), tensor(Sigma), tensor(gMu), gS, 1)
- * [Math.round((r.loc[0] ?? 0) * 1e9) / 1e9, Math.round((r.loc[1] ?? 0) * 1e9) / 1e9] // => [1, -1]
+ * toFlat(r.loc).map((v) => Math.round(v * 1e9) / 1e9) // => [1, -1]
  * ```
  */
 export function naturalStepFullRank(
@@ -356,7 +366,6 @@ export function naturalStepFullRank(
   gradCovariance: Tensor,
   rate: number,
 ): GaussianStep {
-  const D = loc.shape[0] ?? 0
   const S = mul(add(gradCovariance, transpose(gradCovariance)), 0.5)
   const P = primalOf(inv(covariance))
   const g1 = sub(gradLoc, mul(matmul(S, loc), 2))
@@ -373,10 +382,10 @@ export function naturalStepFullRank(
     const cov2 = primalOf(inv(P2))
     const sym = primalOf(mul(add(cov2, transpose(cov2)), 0.5))
     const mean2 = primalOf(matmul(sym, add(lam1, mul(g1, rho))))
-    const norm = Math.sqrt([...toFlat(g1), ...toFlat(S)].reduce((a, x) => a + x * x, 0))
-    return { loc: Float64Array.from(toFlat(mean2)), scale: Float64Array.from(toFlat(sym)), naturalGradNorm: norm }
+    const norm = Math.sqrt(item(sum(square(concat([reshape(g1, [-1]), reshape(S, [-1])])))))
+    return { loc: mean2, scale: sym, naturalGradNorm: norm }
   }
-  return { loc: Float64Array.from(toFlat(loc)), scale: Float64Array.from(toFlat(covariance)), naturalGradNorm: 0 * D }
+  return { loc, scale: covariance, naturalGradNorm: 0 }
 }
 
 /** The family of Gaussian guide a natural-gradient run fits. */
@@ -384,7 +393,8 @@ export type GaussianFamily = 'meanField' | 'fullRank'
 
 /** The state of {@link gaussianNaturalGradientAlgorithm}: the guide's parameters on the constrained scale. */
 export interface GaussianNaturalState {
-  readonly params: Readonly<Record<string, Value>>
+  /** The guide's parameters on the constrained scale, typed per site (`toRecord` gives them by name). */
+  readonly params: GuideParams<'constrained'>
   readonly elboState: unknown
   readonly elbo: number
   /** An exponential moving average of the ELBO with weight 0.1 on a new estimate (the tape's `svi/smoothed`). */
@@ -400,11 +410,29 @@ export interface GaussianNaturalState {
   /** What the driver watches of the objective (see `sviSignals`, which reads it the same way for `svi`). */
   readonly monitor: Monitor
   /** The parameters at the last healthy estimate, which a diverged run is rolled back to (null before the first). */
-  readonly good: Readonly<Record<string, Value>> | null
+  readonly good: GuideParams<'constrained'> | null
   /** Why the run diverged, or null. */
   readonly failure: string | null
   /** The stopping rule has fired. */
   readonly stopped: boolean
+}
+
+/**
+ * {@link gaussianNaturalGradientAlgorithm}'s algorithm, with the codec of its state: `to` writes the parameters as the string-keyed
+ * records they have always been and `from` binds them to the guide's spec again (which exists once `init` has run). A method that
+ * makes the run resumable gives the codec to `restorable`; the algorithm itself has no `serialise`.
+ */
+export type GaussianNaturalAlgorithm = Algorithm<GaussianNaturalState> & {
+  readonly codec: {
+    readonly to: (state: GaussianNaturalState) => Json
+    readonly from: (json: Json) => GaussianNaturalState
+  }
+}
+
+/** A state as it is stored: the parameters (and those of the rollback) by name. */
+type WireNatural = Omit<GaussianNaturalState, 'params' | 'good'> & {
+  readonly params: Readonly<Record<string, Value>>
+  readonly good: Readonly<Record<string, Value>> | null
 }
 
 /** Options of {@link gaussianNaturalGradientAlgorithm}. */
@@ -442,12 +470,14 @@ export interface GaussianNaturalOptions extends NaturalRate {
 
 /** A natural-gradient step: the new parameters and the length of the natural gradient. */
 interface NaturalCandidate {
-  readonly params: Record<string, Value>
+  readonly params: GuideParams<'constrained'>
   readonly norm: number
 }
 
 const finiteTree = (tree: Readonly<Record<string, Value>>): boolean =>
   Object.values(tree).every((v) => toFlat(primalOf(v)).every(Number.isFinite))
+
+const finiteParams = (params: GuideParams): boolean => params.tensors.every((v) => toFlat(v).every(Number.isFinite))
 
 /**
  * Natural-gradient SVI with a Gaussian guide on the unconstrained scale, for any differentiable model. Each step takes the
@@ -482,7 +512,7 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
   model: Model<D>,
   data: D,
   options: GaussianNaturalOptions = {},
-): Algorithm<GaussianNaturalState> {
+): GaussianNaturalAlgorithm {
   const family = options.family ?? 'meanField'
   const estimator = options.elbo ?? traceElbo()
   const tol = options.tol ?? 0
@@ -493,6 +523,8 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
   const guideOptions = { initScale: options.initScale ?? 0.5 }
   const guide: AutoGuide<D> =
     family === 'fullRank' ? autoMultivariateNormal(model, guideOptions) : autoNormal(model, guideOptions)
+  /** What the guide's parameters are, declared when a run starts. */
+  let spec: GuideSpec | undefined
   /** A run that diverged: rolled back to the last healthy parameters, with the reason. */
   const failed = (s: GaussianNaturalState, reason: string): GaussianNaturalState => ({
     ...s,
@@ -520,11 +552,13 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
       },
     }),
     init: (key) => {
-      const init = initialParams(key, model, guide, data).values
-      const params: Record<string, Value> = {}
-      for (const [k, v] of Object.entries(init)) params[k] = options.initParams?.[k] ?? v
+      const init = initialParams(key, model, guide, data)
+      const declared = guideSpecOf(guide, data, init)
+      spec = declared
+      const start: Record<string, TensorLike> = {}
+      for (const [k, v] of Object.entries(init.values)) start[k] = options.initParams?.[k] ?? v
       return {
-        params,
+        params: fromRecord('constrained', declared, start),
         elboState: estimator.init(),
         elbo: Number.NaN,
         smoothed: Number.NaN,
@@ -544,36 +578,51 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
       let est: { readonly elbo: number; readonly state: unknown } = { elbo: Number.NaN, state: s.elboState }
       let candidate: (rate: number) => NaturalCandidate
       try {
+        const declared = s.params.spec
         if (family === 'fullRank') {
-          const L = s.params['auto_scale_tril'] as Value
+          const site = sitesOf(s.params, 'fullRank')[0]
+          if (site === undefined) throw new OmaiError('value', 'svi-natural: the guide has no full-rank parameters')
+          const keys = fieldKeys(declared, site.site)
+          const L = site.scaleTril
           const cov = primalOf(matmul(L, transpose(L)))
+          const rest = toRecord(s.params)
           const { grad } = valueAndGrad((p: Record<string, Value>) => {
             const r = estimator.estimate(
               ctx.key,
               model,
               guide,
               data,
-              { auto_loc: p['auto_loc'] as Value, auto_scale_tril: cholesky(p['cov'] as Value) },
+              {
+                ...rest,
+                [keys['loc'] as string]: p['loc'] as Value,
+                [keys['scaleTril'] as string]: cholesky(p['cov'] as Value),
+              },
               s.elboState,
             )
             est = r
             return r.loss
-          })({ auto_loc: s.params['auto_loc'] as Value, cov })
+          })({ loc: site.loc, cov })
           const g = grad as Record<string, Value>
-          const D = s.params['auto_loc']?.shape[0] ?? 0
+          const D = site.loc.shape[0] ?? 0
           candidate = (rate) => {
             const step = naturalStepFullRank(
-              s.params['auto_loc'] as Tensor,
+              site.loc,
               cov,
-              mul(g['auto_loc'] as Value, -1) as Tensor,
+              mul(g['loc'] as Value, -1) as Tensor,
               mul(g['cov'] as Value, -1) as Tensor,
               rate,
             )
+            const moved: SiteParams<Leaf<'constrained'>> = {
+              ...site,
+              loc: asConstrained(primalOf(reshape(step.loc, [D]))),
+              scaleTril: asConstrained(primalOf(cholesky(reshape(step.scale, [D, D])))),
+            }
             return {
-              params: {
-                auto_loc: fromStorage(step.loc, [D], 'float64'),
-                auto_scale_tril: primalOf(cholesky(fromStorage(step.scale, [D, D], 'float64'))),
-              },
+              params: fromSites(
+                'constrained',
+                declared,
+                s.params.sites.map((x) => (x === site ? moved : x)),
+              ),
               norm: step.naturalGradNorm,
             }
           }
@@ -583,29 +632,30 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
             const r = estimator.estimate(ctx.key, model, guide, data, p, s.elboState)
             est = r
             return r.loss
-          })(s.params as Record<string, Value>)
+          })(toRecord(s.params))
           const g = grad as Record<string, Value>
           candidate = (rate) => {
-            const params: Record<string, Value> = {}
+            const grads = fromRecord('gradient', declared, g)
             let norm2 = 0
-            for (const name of Object.keys(s.params)) {
-              if (!name.endsWith('_auto_loc')) continue
-              const base = name.slice(0, -'_auto_loc'.length)
-              const loc = s.params[name] as Value
-              const scaleName = `${base}_auto_scale`
+            const sites = s.params.sites.map((site, i): SiteParams<Leaf<'constrained'>> => {
+              const own = grads.sites[i]
+              if (site.family !== 'meanField' || own?.family !== 'meanField') return site
               const step = naturalStepDiagonal(
-                toFlat(primalOf(loc)),
-                toFlat(primalOf(s.params[scaleName] as Value)),
-                toFlat(primalOf(mul(g[name] as Value, -1))),
-                toFlat(primalOf(mul(g[scaleName] as Value, -1))),
+                primalOf(site.loc),
+                primalOf(site.scale),
+                primalOf(mul(own.loc, -1)),
+                primalOf(mul(own.scale, -1)),
                 rate,
                 options.floor ?? 0.05,
               )
               norm2 += step.naturalGradNorm ** 2
-              params[name] = fromStorage(step.loc, [...loc.shape], 'float64')
-              params[scaleName] = fromStorage(step.scale, [...loc.shape], 'float64')
-            }
-            return { params, norm: Math.sqrt(norm2) }
+              return {
+                ...site,
+                loc: asConstrained(primalOf(reshape(step.loc, [...site.loc.shape]))),
+                scale: asConstrained(primalOf(reshape(step.scale, [...site.loc.shape]))),
+              }
+            })
+            return { params: fromSites('constrained', declared, sites), norm: Math.sqrt(norm2) }
           }
           if (!finiteTree(g)) return failed(s, 'the gradient is not finite')
         }
@@ -622,9 +672,9 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
         return failed(s, `the ELBO fell to ${est.elbo}, far below its recent median`)
       const looked = look(s.monitor, est.elbo, rules)
       // The step, cut until the ELBO on the same draws does not fall; refused when no size of it works.
-      const atNew = (params: Record<string, Value>): number => {
+      const atNew = (params: GuideParams<'constrained'>): number => {
         try {
-          return estimator.estimate(ctx.key, model, guide, data, params, s.elboState).elbo
+          return estimator.estimate(ctx.key, model, guide, data, toRecord(params), s.elboState).elbo
         } catch {
           return Number.NaN
         }
@@ -634,16 +684,16 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
       if (lineSearch > 0) {
         const slack = 1e-12 * Math.max(1, Math.abs(est.elbo))
         let k = 0
-        while (!(finiteTree(step.params) && atNew(step.params) >= est.elbo - slack) && k < lineSearch) {
+        while (!(finiteParams(step.params) && atNew(step.params) >= est.elbo - slack) && k < lineSearch) {
           rate /= 2
           step = candidate(rate)
           k += 1
         }
-        if (!(finiteTree(step.params) && atNew(step.params) >= est.elbo - slack)) {
-          step = { params: s.params as Record<string, Value>, norm: step.norm }
+        if (!(finiteParams(step.params) && atNew(step.params) >= est.elbo - slack)) {
+          step = { params: s.params, norm: step.norm }
           rate = 0
         }
-      } else if (!finiteTree(step.params)) return failed(s, 'the natural step is not finite')
+      } else if (!finiteParams(step.params)) return failed(s, 'the natural step is not finite')
       return {
         params: step.params,
         elboState: est.state,
@@ -669,5 +719,26 @@ export function gaussianNaturalGradientAlgorithm<D = void>(
     observe: (s) => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, naturalGradNorm: s.naturalGradNorm, rate: s.rate },
     }),
+    codec: {
+      to: (s) =>
+        stateToJson({
+          ...s,
+          params: toRecord(s.params),
+          good: s.good === null ? null : toRecord(s.good),
+        } satisfies WireNatural),
+      from: (j) => {
+        if (spec === undefined)
+          throw new OmaiError(
+            'value',
+            'svi-natural: a state cannot be restored before the algorithm has started a run (it has no guide spec yet)',
+          )
+        const w = stateFromJson(j) as WireNatural
+        return {
+          ...w,
+          params: fromRecord('constrained', spec, w.params),
+          good: w.good === null ? null : fromRecord('constrained', spec, w.good),
+        }
+      },
+    },
   }
 }

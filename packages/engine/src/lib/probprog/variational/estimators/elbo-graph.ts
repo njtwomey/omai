@@ -11,17 +11,25 @@ import { OmaiError } from '../../../base/index.ts'
 import { foldIn, type Key } from '../../../random/index.ts'
 import {
   add,
+  div,
+  eye,
   item,
+  mean,
   mul,
   neg,
   primalOf,
+  reshape,
+  sizeOf,
+  stack,
   stopGradient,
   sub,
   sum,
   type TensorLike,
   tensor,
+  toArray,
   toFlat,
   type Value,
+  zeros,
 } from '../../../tensor/index.ts'
 import { hasEnumerated, maskedLogProb, plateScale } from '../../_contract.ts'
 import { provenanceTrace } from '../../_provenance.ts'
@@ -183,10 +191,7 @@ function alignedTo(lp: Value, dims: ReadonlySet<number>): Value {
   return axes.length === 0 ? lp : sum(lp, axes, true)
 }
 
-const meanOf = (v: Value): number => {
-  const x = toFlat(primalOf(v))
-  return x.length === 0 ? 0 : x.reduce((a, b) => a + b, 0) / x.length
-}
+const meanOf = (v: Value): number => (sizeOf(v.shape) === 0 ? 0 : item(mean(primalOf(v))))
 
 /** One draw: the traces, the per-site cost terms and the pathwise surrogate. */
 interface Draw {
@@ -297,13 +302,13 @@ export function traceGraphElbo(options: TraceGraphOptions = {}): ElboEstimator<T
         return out
       })
       const baselines: Record<string, number> = { ...state.baselines }
-      const learned: Record<string, { w: number[]; p: number[][] }> = Object.fromEntries(
-        Object.entries(state.learned).map(([k, v]) => [k, { w: [...v.w], p: v.p.map((r) => [...r]) }]),
-      )
+      const learned: Record<string, { readonly w: readonly number[]; readonly p: readonly (readonly number[])[] }> = {
+        ...state.learned,
+      }
       const diagnostics: Record<string, number> = {}
       let loss: Value = tensor(0)
       let elbo = 0
-      const seen = new Map<string, number[]>()
+      const seen = new Map<string, { total: number; count: number }>()
       draws.forEach((d, i) => {
         elbo += num(sub(d.logP, d.logQ)) / n
         // The pathwise surrogate: log p - log q, without the density of a score site's own draw (which enters through its
@@ -321,40 +326,39 @@ export function traceGraphElbo(options: TraceGraphOptions = {}): ElboEstimator<T
             for (let j = 0; j < n; j++) if (j !== i) others = add(others, costs[j]?.get(z.name) as Value)
             b = mul(others, 1 / (n - 1))
           } else if (kind === 'learned') {
+            // The regression of the cost on the mean value of the site's parents (and a constant), by recursive least squares.
             const parents = deps.parents[z.name] ?? []
-            const phi = [
-              1,
+            const phi = stack([
+              tensor(1),
               ...parents.map((p) => {
                 const s = d.guideTrace.sites.get(p)
-                return s?.type === 'sample' ? meanOf(s.value) : 0
+                return tensor(s?.type === 'sample' ? meanOf(s.value) : 0)
               }),
-            ]
-            let fit = learned[z.name]
-            if (fit === undefined) {
-              fit = { w: phi.map(() => 0), p: phi.map((_, r) => phi.map((__, c) => (r === c ? 100 : 0))) }
-              learned[z.name] = fit
-            }
+            ])
+            const fit = learned[z.name]
+            const w = fit === undefined ? zeros(phi.shape) : tensor(fit.w)
+            const P = fit === undefined ? mul(eye(phi.shape[0] ?? 1), 100) : tensor(fit.p)
             // Predict first (from earlier steps only), then update with this draw's cost.
-            b = fit.w.reduce((a, wk, k) => a + wk * (phi[k] ?? 0), 0)
-            const pphi = fit.p.map((row) => row.reduce((a, pk, k) => a + pk * (phi[k] ?? 0), 0))
-            const denom = forgetting + phi.reduce((a, f, k) => a + f * (pphi[k] ?? 0), 0)
-            const err = mean - (b as number)
-            fit.w = fit.w.map((wk, k) => wk + ((pphi[k] ?? 0) / denom) * err)
-            const phiP = phi.map((_, c) => fit.p.reduce((a, row, r) => a + (phi[r] ?? 0) * (row[c] ?? 0), 0))
-            fit.p = fit.p.map((row, r) =>
-              row.map((pk, c) => (pk - ((pphi[r] ?? 0) * (phiP[c] ?? 0)) / denom) / forgetting),
-            )
+            const prediction = item(sum(mul(w, phi)))
+            b = prediction
+            const pphi = sum(mul(P, phi), 1)
+            const denom = forgetting + item(sum(mul(phi, pphi)))
+            const err = mean - prediction
+            const phiP = sum(mul(reshape(phi, [-1, 1]), P), 0)
+            learned[z.name] = {
+              w: toFlat(add(w, mul(div(pphi, denom), err))),
+              p: toArray(div(sub(P, div(mul(reshape(pphi, [-1, 1]), phiP), denom)), forgetting)) as number[][],
+            }
           }
           const signal = stopGradient(sub(q, b))
           surrogate = add(surrogate, mul(sum(mul(maskedLogProb(z), signal)), outer))
-          const arr = seen.get(z.name) ?? []
-          arr.push(mean)
-          seen.set(z.name, arr)
+          const acc = seen.get(z.name) ?? { total: 0, count: 0 }
+          seen.set(z.name, { total: acc.total + mean, count: acc.count + 1 })
         }
         loss = add(loss, mul(neg(surrogate), 1 / n))
       })
-      for (const [site, means] of seen) {
-        const m = means.reduce((a, b) => a + b, 0) / means.length
+      for (const [site, { total, count }] of seen) {
+        const m = total / count
         if (kind === 'decay')
           baselines[site] = baselines[site] === undefined ? m : decay * (baselines[site] as number) + (1 - decay) * m
         diagnostics[`baseline.${site}`] = kind === 'decay' ? (baselines[site] as number) : m

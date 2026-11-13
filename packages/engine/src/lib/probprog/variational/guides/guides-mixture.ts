@@ -17,7 +17,7 @@ import {
   type Support,
 } from '../../../dists/index.ts'
 import { foldIn, uniform } from '../../../random/index.ts'
-import { full, mean, mul, primalOf, stack, sub, take, toFlat, type Value, zeros } from '../../../tensor/index.ts'
+import { argmax, full, mean, mul, primalOf, stack, sub, take, type Value, zeros } from '../../../tensor/index.ts'
 import { type Model, param, sample } from '../../primitives.ts'
 import { type AutoGuide, type AutoGuideOptions, jointGuide } from './guides.ts'
 
@@ -87,6 +87,7 @@ export function autoMixtureNormal<D = void>(model: Model<D>, options: AutoMixtur
     model,
     'autoMixtureNormal',
     {
+      params: 'mixture',
       latent: (D) => {
         const logits = param('auto_logits', zeros([K]))
         const locs = param('auto_locs', (k) => {
@@ -117,9 +118,7 @@ export function autoMixtureNormal<D = void>(model: Model<D>, options: AutoMixtur
         const locs = params['auto_locs'] as Value
         const logits = params['auto_logits'] as Value
         // The location of the heaviest component.
-        const w = Array.from(toFlat(primalOf(logits)))
-        const best = w.indexOf(Math.max(...w))
-        return take(locs, best)
+        return take(locs, argmax(primalOf(logits)))
       },
     },
     options,

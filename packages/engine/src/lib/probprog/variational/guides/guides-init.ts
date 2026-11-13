@@ -12,9 +12,9 @@ import { lbfgs } from '../../../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../../random/index.ts'
 import {
   arange,
+  asTensor,
   diagonal,
   eye,
-  fromStorage,
   full,
   maximum,
   mul,
@@ -28,7 +28,6 @@ import {
   sum,
   type Tensor,
   take,
-  toFlat,
   type Value,
   zeros,
 } from '../../../tensor/index.ts'
@@ -77,8 +76,6 @@ export interface LaplaceInit {
   readonly fit: LaplaceFit | undefined
 }
 
-const asArray = (t: Tensor): Float64Array => Float64Array.from(toFlat(t))
-
 /**
  * The parameters that start an automatic guide at the Laplace approximation: find the mode of the model's unconstrained
  * log density by L-BFGS, take the inverse Hessian there, and write that Gaussian in the guide's parameters. When the
@@ -122,19 +119,14 @@ export function laplaceInitialParams<D = void>(
   } catch (e) {
     // The curvature at the mode is unusable; the mode itself is still the better start.
     reason = e instanceof Error ? e.message : String(e)
-    const r = lbfgs(
-      (u: Value) => neg(um.fn(u)),
-      fromStorage(Float64Array.from(start.unconstrained), [um.dim], 'float64'),
-      {
-        maxIterations: options.maxIterations ?? 1000,
-        gradTol: 1e-8,
-      },
-    )
+    const r = lbfgs((u: Value) => neg(um.fn(u)), reshape(asTensor(start.unconstrained), [um.dim]), {
+      maxIterations: options.maxIterations ?? 1000,
+      gradTol: 1e-8,
+    })
     mode = primalOf(r.x as Value)
   }
   const D = um.dim
   const covariance = fit?.covariance
-  const modeFlat = asArray(mode)
   // The variance of each coordinate: the covariance's diagonal, or the fallback's square where there is no covariance.
   const variances: Value = covariance === undefined ? full([D], fallback ** 2) : diagonal(covariance)
   const sites = isolated(() => cachedGuideSites(model)(data))
@@ -174,7 +166,7 @@ export function laplaceInitialParams<D = void>(
     const cov = covariance ?? (mul(eye(D), fallback ** 2) as Tensor)
     Object.assign(
       params,
-      structuredInitialParams(model, data, { mean: modeFlat, covariance: cov }, options.structured ?? {}),
+      structuredInitialParams(model, data, { mean: mode, covariance: cov }, options.structured ?? {}),
     )
   } else {
     // The flows start at the identity: the mean and the scales are the Gaussian's, the correlations are left to the flows.

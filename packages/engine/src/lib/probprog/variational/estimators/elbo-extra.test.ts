@@ -6,7 +6,7 @@ import { MODELS, Y4 } from '../../../../testing/probprog.ts'
 import { valueAndGrad } from '../../../autodiff/index.ts'
 import { bernoulli } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
-import { add, log, mul, primalOf, square, sub, tensor, toFlat, type Value } from '../../../tensor/index.ts'
+import { add, log, mul, primalOf, square, sub, type Tensor, tensor, toFlat, type Value } from '../../../tensor/index.ts'
 import { conjugateInference } from '../../engines/conjugate.ts'
 import { type Model, param, sample } from '../../primitives.ts'
 import { autoNormal } from '../guides/guides.ts'
@@ -50,8 +50,8 @@ describe('sticking the landing', () => {
     })
     for (const k of ['mu_auto_loc', 'mu_auto_scale'] as const) {
       const exactGrad = -(toFlat(primalOf(g[k] as Value))[0] ?? 0)
-      const se = Math.sqrt((stl.variance[k]?.[0] ?? 0) / 1500)
-      expect(Math.abs((stl.mean[k]?.[0] ?? 0) - exactGrad), k).toBeLessThan(4.5 * se)
+      const se = Math.sqrt((toFlat(stl.variance[k] as Tensor)[0] ?? 0) / 1500)
+      expect(Math.abs((toFlat(stl.mean[k] as Tensor)[0] ?? 0) - exactGrad), k).toBeLessThan(4.5 * se)
     }
   })
 
@@ -112,8 +112,13 @@ describe('the importance-weighted bound', () => {
       repeats,
     })
     for (const k of ['mu_auto_loc', 'mu_auto_scale'] as const) {
-      const se = Math.sqrt(((plain.variance[k]?.[0] ?? 0) + (dreg.variance[k]?.[0] ?? 0)) / repeats)
-      expect(Math.abs((plain.mean[k]?.[0] ?? 0) - (dreg.mean[k]?.[0] ?? 0)), k).toBeLessThan(4.5 * se)
+      const se = Math.sqrt(
+        ((toFlat(plain.variance[k] as Tensor)[0] ?? 0) + (toFlat(dreg.variance[k] as Tensor)[0] ?? 0)) / repeats,
+      )
+      expect(
+        Math.abs((toFlat(plain.mean[k] as Tensor)[0] ?? 0) - (toFlat(dreg.mean[k] as Tensor)[0] ?? 0)),
+        k,
+      ).toBeLessThan(4.5 * se)
     }
     expect(dreg.totalVariance).toBeLessThan(plain.totalVariance)
     // At the exact posterior the doubly reparameterised gradient has no noise at all.

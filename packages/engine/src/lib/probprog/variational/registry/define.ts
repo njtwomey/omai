@@ -19,6 +19,7 @@ import type { ModelAnalysis } from '../../inference/model-input.ts'
 import type { Model } from '../../primitives.ts'
 import type { ElboEstimator } from '../estimators/elbo.ts'
 import type { AutoGuide, AutoGuideOptions } from '../guides/guides.ts'
+import type { GuideParamsKind } from '../params/spec.ts'
 
 /**
  * What an estimator's objective is, so the tape never calls a non-bound a bound: `lower` (a lower bound on the log evidence
@@ -76,6 +77,12 @@ export interface GuideBuildOptions extends AutoGuideOptions {
 export interface GuideDeclaration extends EntryCommon {
   /** The exported function that makes the guide (`autoNormal`). */
   readonly factory: string
+  /**
+   * The family of parameters the guide produces (`meanField`, `fullRank`, ..., `encoder`): the kind of typed record its `param`
+   * sites make, which `guideSpec` checks them against, so a guide whose parameters do not come out as declared fails when the run
+   * starts.
+   */
+  readonly params?: GuideParamsKind
   /**
    * What the objective is when the guide is fitted with an estimator of its family: `lower` for the families whose draws
    * and log density are exact, `none` for a point mass (its number is the log joint at the mode).

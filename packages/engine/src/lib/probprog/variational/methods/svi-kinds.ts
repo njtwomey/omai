@@ -15,16 +15,6 @@ import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
 import { deterministicSviMethod, deterministicUse } from './svi-deterministic-method.ts'
 import {
-  cuboSpec,
-  cuboSviMethod,
-  fDivergenceSpec,
-  fDivergenceSviMethod,
-  forwardKlSpec,
-  forwardKlSviMethod,
-  tailAdaptiveSpec,
-  tailAdaptiveSviMethod,
-} from './svi-divergence-methods.ts'
-import {
   discreteSpec,
   discreteSviMethod,
   relaxedSpec,
@@ -34,6 +24,16 @@ import {
   vimcoSpec,
   vimcoSviMethod,
 } from './svi-discrete-methods.ts'
+import {
+  cuboSpec,
+  cuboSviMethod,
+  fDivergenceSpec,
+  fDivergenceSviMethod,
+  forwardKlSpec,
+  forwardKlSviMethod,
+  tailAdaptiveSpec,
+  tailAdaptiveSviMethod,
+} from './svi-divergence-methods.ts'
 import {
   renyiSpec,
   renyiSviMethod,

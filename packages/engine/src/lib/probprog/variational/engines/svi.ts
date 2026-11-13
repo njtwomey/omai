@@ -18,18 +18,27 @@ import {
 import { foldIn, type Key, normal } from '../../../random/index.ts'
 import {
   add,
+  cast,
   concat,
-  fromStorage,
   mul,
   primalOf,
+  stack,
   type Tensor,
   type TensorLike,
   tensor,
   toFlat,
   treeMap,
   type Value,
+  zeros,
 } from '../../../tensor/index.ts'
-import { type Algorithm, channels, type RunStatus, runAlgorithm } from '../../../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  type RunStatus,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../../../trace/index.ts'
 import { analyse, type ProgramAnalysis } from '../../analysis.ts'
 import { type EngineRunOptions, feasibility, type InferenceEngine } from '../../engines/engine.ts'
 import { enumerate, replay, seed, substitute, traceOf } from '../../handlers.ts'
@@ -37,21 +46,27 @@ import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { type AutoGuide, autoNormal } from '../guides/guides.ts'
+import {
+  constrain,
+  constrainRecord,
+  fromRecord,
+  type GuideParams,
+  mapTensors,
+  toRecord,
+} from '../params/guide-params.ts'
+import { type OptimiserState, optimiserState, typedOptimiser } from '../params/optimiser-state.ts'
+import { type GuideSpec, guideSpec, type Phase } from '../params/spec.ts'
 import { blowsUp, isSettled, look, type Monitor, recentMean, recentMedian, startMonitor } from './_monitor.ts'
 
-/** A learnable parameter: its support and its value on the unconstrained scale. */
-interface ParamEntry {
-  readonly support: Support
-  readonly bijector: bijectors.Bijector
-}
-
-/** The parameters of a guide on the unconstrained scale, by name. */
+/** The parameters of a guide on the unconstrained scale, by name: the string-keyed form of a `GuideParams<'unconstrained'>`. */
 export type SviParams = Readonly<Record<string, Value>>
 
 /** Everything of a run that belongs to one start: the parameters, the optimiser and estimator states and what is watched. */
 export interface SviRun {
-  readonly params: SviParams
-  readonly optState: unknown
+  /** The guide's parameters on the unconstrained scale, typed per site (`sviParams` gives them as a record by name). */
+  readonly params: GuideParams<'unconstrained'>
+  /** The optimiser's state: a tree of tensors shaped by the parameters (see `OptimiserState`). */
+  readonly optState: OptimiserState
   readonly elboState: unknown
   /** The last ELBO estimate (NaN before the first). */
   readonly elbo: number
@@ -63,13 +78,13 @@ export interface SviRun {
   /** What the driver watches of the objective: recent estimates, the moving average, block means. */
   readonly monitor: Monitor
   /** The parameters at the last estimate that was healthy, which a diverged run is rolled back to (null before the first). */
-  readonly good: SviParams | null
+  readonly good: GuideParams<'unconstrained'> | null
   /** Why the run diverged (a sentence), or null while it has not. */
   readonly failure: string | null
   /** The stopping rule has fired (`tol`, `patience`, `minSteps`, `window`). */
   readonly stopped: boolean
   /** The running average of the parameters over the last `average` steps, or null when averaging is off. */
-  readonly averaged: SviParams | null
+  readonly averaged: GuideParams<'unconstrained'> | null
 }
 
 /** The bookkeeping of a run with restarts: the pilots of the starts, then the best of them continues. */
@@ -95,6 +110,63 @@ export interface SviRestarts {
 export interface SviState extends SviRun {
   /** The restarts, or null for a run with one start (the default). */
   readonly restart: SviRestarts | null
+}
+
+/** A run as it is stored: the parameters (and those of the rollback and the average) as string-keyed records, as they have always been. */
+interface WireRun extends Omit<SviRun, 'params' | 'optState' | 'good' | 'averaged'> {
+  readonly params: SviParams
+  readonly optState: unknown
+  readonly good: SviParams | null
+  readonly averaged: SviParams | null
+  /** Set on the state, and (as a leftover of the step that made it) on the runs the restarts keep. */
+  readonly restart?: WireRestarts | null
+}
+
+interface WireRestarts extends Omit<SviRestarts, 'best'> {
+  readonly best: WireRun | null
+}
+
+/** A state, or a run a state holds, with its parameters as records: the form the state's codec writes, and the form every state stored before the typed spec has. */
+function wireOf(s: SviRun & { readonly restart?: SviRestarts | null }): WireRun {
+  const { restart: r, ...run } = s
+  return {
+    ...run,
+    params: toRecord(s.params),
+    good: s.good === null ? null : toRecord(s.good),
+    averaged: s.averaged === null ? null : toRecord(s.averaged),
+    ...(r === undefined
+      ? {}
+      : { restart: r === null ? null : { ...r, best: r.best === null ? null : wireOf(r.best) } }),
+  }
+}
+
+/** The inverse of {@link wireOf}: the records bound to the guide's spec again. */
+function fromWire(w: WireRun, spec: GuideSpec | undefined): SviRun & { readonly restart?: SviRestarts | null } {
+  if (spec === undefined)
+    throw new OmaiError(
+      'value',
+      'svi: a state cannot be restored before the algorithm has started a run (it has no guide spec yet)',
+    )
+  const { restart: r, ...run } = w
+  return {
+    ...run,
+    params: fromRecord('unconstrained', spec, w.params),
+    optState: optimiserState(w.optState),
+    good: w.good === null ? null : fromRecord('unconstrained', spec, w.good),
+    averaged: w.averaged === null ? null : fromRecord('unconstrained', spec, w.averaged),
+    ...(r === undefined
+      ? {}
+      : { restart: r === null ? null : { ...r, best: r.best === null ? null : fromWire(r.best, spec) } }),
+  }
+}
+
+/**
+ * {@link sviAlgorithm}'s algorithm, with the codec of its state: `to` writes the parameters as the string-keyed records they have
+ * always been and `from` binds them to the guide's spec again (which exists once `init` has run). A method that makes the run
+ * resumable gives the codec to `restorable`; the algorithm itself has no `serialise`, so a plain run records no checkpoints.
+ */
+export type SviAlgorithm = Algorithm<SviState> & {
+  readonly codec: { readonly to: (state: SviState) => Json; readonly from: (json: Json) => SviState }
 }
 
 /** Options of {@link sviAlgorithm} and {@link svi}. */
@@ -194,6 +266,40 @@ export function initialParams<D = void>(
   return { values, supports }
 }
 
+/**
+ * The spec of the parameters of a guide on a model: what {@link initialParams} found, grouped into the typed sites of the
+ * guide's family and checked against the guide's own declaration (its `paramsKind` and its sites), so a parameter of the wrong
+ * shape is an `OmaiError` with code `shape` that names the site when the run starts.
+ *
+ * @param guide - The guide.
+ * @param data - The data.
+ * @param init - The initial values and supports of the guide's parameters (`initialParams`).
+ * @returns The spec.
+ * @throws OmaiError as {@link guideSpec} does.
+ * @concept variational-inference
+ * @index function The typed spec of a guide's parameters on a model, from its initial values.
+ * @example
+ * ```ts
+ * import { autoNormal, guideSpecOf, initialParams, sample } from 'omai-engine/probprog'
+ * import { normal } from 'omai-engine/dists'
+ * import { key } from 'omai-engine/random'
+ * const model = () => { sample('x', normal(0, 1)) }
+ * const guide = autoNormal(model)
+ * guideSpecOf(guide, undefined, initialParams(key(0), model, guide, undefined)).sites.map((s) => s.family) // => ['meanField']
+ * ```
+ */
+export function guideSpecOf<D = void>(
+  guide: Model<D>,
+  data: D,
+  init: { readonly values: Readonly<Record<string, Value>>; readonly supports: Readonly<Record<string, Support>> },
+): GuideSpec {
+  const auto = isAutoGuide(guide)
+  return guideSpec(init.values, init.supports, {
+    ...(auto && guide.paramsKind !== undefined ? { kind: guide.paramsKind } : {}),
+    ...(auto ? { sites: guide.sites(data) } : {}),
+  })
+}
+
 /** Every number of a parameter tree finite. */
 function allFinite(tree: SviParams): boolean {
   for (const v of Object.values(tree)) for (const x of toFlat(primalOf(v))) if (!Number.isFinite(x)) return false
@@ -250,12 +356,14 @@ const firstSentence = (e: unknown): string => (e instanceof Error ? e.message : 
  * runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 5 }).steps // => 5
  * ```
  */
-export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOptions<D> = {}): Algorithm<SviState> {
+export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOptions<D> = {}): SviAlgorithm {
   const guide = options.guide ?? autoNormal(model)
   const estimator = options.elbo ?? traceElbo()
   const base = options.optimiser ?? options.optimizer ?? adam({ learningRate: 0.01 })
   const clipNorm = options.clipNorm ?? 0
-  const optimizer: GradientTransformation = clipNorm > 0 ? chain(clipByGlobalNorm(clipNorm), base) : base
+  const optimizer: GradientTransformation<OptimiserState> = typedOptimiser(
+    clipNorm > 0 ? chain(clipByGlobalNorm(clipNorm), base) : base,
+  )
   const tol = options.tol ?? 0
   const rules = { tol, patience: options.patience ?? 3, minSteps: options.minSteps ?? 100 }
   const window = options.window ?? 50
@@ -266,34 +374,25 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
   const starts = (options.restarts ?? 0) + 1
   const pilot = options.restartSteps ?? 100
   const perturbation = options.restartPerturbation ?? 0.5
-  let entries: Record<string, ParamEntry> = {}
-  const constrain = (u: Readonly<Record<string, Value>>): Record<string, Value> => {
-    const out: Record<string, Value> = {}
-    for (const [name, v] of Object.entries(u)) {
-      const e = entries[name]
-      out[name] = e === undefined ? v : e.bijector.forward(v)
-    }
-    return out
-  }
+  /** What the guide's parameters are, declared at the first start (the same at every start of a run: the guide is one). */
+  let spec: GuideSpec | undefined
   /** A start: the guide's initial parameters at a key (the given ones, perturbed, for a restart) and a fresh optimiser state. */
   const startAt = (key: Key, restart: boolean): SviRun => {
     const init = initialParams(key, model, guide, data)
-    entries = {}
-    const params: Record<string, Value> = {}
-    for (const [name, v0] of Object.entries(init.values)) {
-      const support = init.supports[name] ?? { kind: 'real' }
-      const bijector = bijectors.bijectorForSupport(support)
-      entries[name] = { support, bijector }
-      const given = options.initParams?.[name]
-      const u = primalOf(bijector.inverse(given === undefined ? v0 : given))
-      params[name] =
-        restart && given !== undefined && perturbation > 0
-          ? add(u, mul(normal(foldIn(key, 0x9e7), [...u.shape]), perturbation))
-          : u
-    }
+    const declared = guideSpecOf(guide, data, init)
+    spec = declared
+    // The values the run starts from, on the constrained scale: the guide's own, over which the given ones stand.
+    const start: Record<string, TensorLike> = {}
+    for (const [name, v0] of Object.entries(init.values)) start[name] = options.initParams?.[name] ?? v0
+    const unconstrained = mapTensors(fromRecord('constrained', declared, start), 'unconstrained', (v, f) => {
+      const u = primalOf(f.bijector.inverse(v))
+      return restart && options.initParams?.[f.key] !== undefined && perturbation > 0
+        ? primalOf(add(u, mul(normal(foldIn(key, 0x9e7), [...u.shape]), perturbation)))
+        : u
+    })
     return {
-      params,
-      optState: optimizer.init(params),
+      params: unconstrained,
+      optState: optimizer.init(toRecord(unconstrained)),
       elboState: estimator.init(),
       elbo: Number.NaN,
       smoothed: Number.NaN,
@@ -312,12 +411,14 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
   const advance = (s: SviRun, key: Key, first: boolean, final: boolean): SviRun => {
     let est: { readonly elbo: number; readonly state: unknown } = { elbo: Number.NaN, state: s.elboState }
     let grad: Record<string, Value>
+    const declared = s.params.spec
+    const current = toRecord(s.params)
     try {
       grad = valueAndGrad((u: Record<string, Value>) => {
-        const r = estimator.estimate(key, model, guide, data, constrain(u), s.elboState)
+        const r = estimator.estimate(key, model, guide, data, constrainRecord(declared, u), s.elboState)
         est = r
         return r.loss
-      })(s.params as Record<string, Value>).grad as Record<string, Value>
+      })(current).grad as Record<string, Value>
     } catch (e) {
       // A run that has never had a healthy estimate has a model or a guide that does not work: that is an error, not a divergence.
       if (first && s.monitor.count === 0) throw e
@@ -339,15 +440,20 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
       good: s.params,
       stopped: looked.stop && final,
     }
-    const { updates, state } = optimizer.update(grad, s.optState, s.params)
+    const { updates, state } = optimizer.update(grad, s.optState, current)
     const ramp = warmup > 0 ? Math.min(1, (s.tick + 1) / warmup) : 1
-    const params = applyUpdates(s.params, ramp === 1 ? updates : treeMap((u) => mul(u, ramp), updates)) as SviParams
-    if (!withinLimit(params, maxParam)) return { ...seen, failure: leaving(params, maxParam) }
+    const moved = applyUpdates(current, ramp === 1 ? updates : treeMap((u) => mul(u, ramp), updates)) as SviParams
+    if (!withinLimit(moved, maxParam)) return { ...seen, failure: leaving(moved, maxParam) }
+    const params = fromRecord('unconstrained', declared, moved)
     const averaged =
       average > 0
         ? s.averaged === null
           ? params
-          : (incrementalUpdate(params, s.averaged, 1 / Math.min(s.tick + 1, average)) as SviParams)
+          : fromRecord(
+              'unconstrained',
+              declared,
+              incrementalUpdate(moved, toRecord(s.averaged), 1 / Math.min(s.tick + 1, average)) as SviParams,
+            )
         : null
     return { ...seen, params, optState: state, averaged }
   }
@@ -387,7 +493,7 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
               starts,
               index: 0,
               winner: -1,
-              scores: tensor([] as number[]),
+              scores: zeros([0]),
               best: null,
               bestIndex: -1,
               bestScore: Number.NaN,
@@ -405,15 +511,19 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
       if (s.failure !== null) return 'diverged'
       if (Number.isNaN(s.elbo)) return undefined
       if (!Number.isFinite(s.elbo)) return 'diverged'
-      for (const v of Object.values(s.params)) if (toFlat(v).some((x) => !Number.isFinite(x))) return 'diverged'
+      for (const v of s.params.tensors) if (toFlat(v).some((x) => !Number.isFinite(x))) return 'diverged'
       return s.stopped ? 'converged' : undefined
     },
     observe: (s) => ({
       metrics: Number.isNaN(s.elbo) ? {} : { elbo: s.elbo, loss: -s.elbo },
       tensors: Object.fromEntries(
-        Object.entries(s.params).map(([k, v]) => [`params.${k}`, { role: 'param' as const, value: v }]),
+        Object.entries(toRecord(s.params)).map(([k, v]) => [`params.${k}`, { role: 'param' as const, value: v }]),
       ),
     }),
+    codec: {
+      to: (s) => stateToJson(wireOf(s)),
+      from: (j) => fromWire(stateFromJson(j) as WireRun, spec) as SviState,
+    },
   }
 }
 
@@ -519,8 +629,34 @@ export function sviSignals(
  * Object.keys(sviParams(runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 2 }).state)) // => ['m_auto_loc', 'm_auto_scale']
  * ```
  */
-export function sviParams(state: Pick<SviRun, 'params' | 'averaged'>): SviParams {
+export function sviParams<P extends Phase = 'unconstrained'>(state: ParamsOf<P>): SviParams {
+  return toRecord(sviGuideParams(state))
+}
+
+/**
+ * The typed parameters a state reports: their running average when the run averages (`average`), else the current ones, on the
+ * unconstrained scale. {@link sviParams} is the same by name.
+ *
+ * @param state - A state.
+ * @returns The parameters, one record per site.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { observe, sample, sviAlgorithm, sviGuideParams } from 'omai-engine/probprog'
+ * import { normal } from 'omai-engine/dists'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const model = () => { const m = sample('m', normal(0, 1)); observe('y', normal(m, 1), 1) }
+ * sviGuideParams(runAlgorithm(sviAlgorithm(model, undefined), { seed: 0, maxSteps: 2 }).state).sites[0]?.site // => 'm'
+ * ```
+ */
+export function sviGuideParams<P extends Phase = 'unconstrained'>(state: ParamsOf<P>): GuideParams<P> {
   return state.averaged ?? state.params
+}
+
+/** What the parameters a state reports are read from: the current parameters and, when the run averages, their average. */
+interface ParamsOf<P extends Phase> {
+  readonly params: GuideParams<P>
+  readonly averaged: GuideParams<P> | null
 }
 
 /** What the posterior builder reads of a run: the state's numbers and the driver's verdict (see {@link sviFitSignals}). */
@@ -555,8 +691,9 @@ export interface SviFitSignals {
  * ```
  */
 export function sviFitSignals(
-  state: Pick<SviRun, 'monitor' | 'failure' | 'params' | 'elbo' | 'smoothed' | 'previous'> & {
-    readonly averaged?: SviParams | null
+  state: Pick<SviRun, 'monitor' | 'failure' | 'elbo' | 'smoothed' | 'previous'> & {
+    readonly params: GuideParams
+    readonly averaged?: GuideParams | null
     readonly restart?: SviRestarts | null
     readonly stopped?: boolean
   },
@@ -565,7 +702,7 @@ export function sviFitSignals(
   // A state whose bound or parameters are not finite is diverged whatever the driver says (a state read from outside the run).
   const notFinite =
     (!Number.isNaN(state.elbo) && !Number.isFinite(state.elbo)) ||
-    Object.values(state.params).some((v) => toFlat(primalOf(v)).some((x) => !Number.isFinite(x)))
+    state.params.tensors.some((v) => toFlat(v).some((x) => !Number.isFinite(x)))
   const status =
     s.reason === 'diverged' || notFinite
       ? 'diverged'
@@ -575,7 +712,7 @@ export function sviFitSignals(
           ? 'budget'
           : 'stopped'
   return {
-    params: sviParams({ params: state.params, averaged: state.averaged ?? null }),
+    params: toRecord(state.averaged ?? state.params),
     elbo: state.elbo,
     smoothed: state.smoothed,
     previous: state.previous,
@@ -650,8 +787,7 @@ export function svi<D = void>(model: Model<D>, data: D, options: SviOptions<D> &
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),
   })
-  const init = initialParams(options.key, model, guide, data)
-  const params = constrainParams(sviParams(r.state), init.supports)
+  const params = toRecord(constrain(sviGuideParams(r.state)))
   const { status, ...signals } = sviSignals(r.state, r.status)
   const diagnostics: Record<string, Json> = {
     steps: r.steps,
@@ -759,22 +895,16 @@ export function sviPosterior<D = void>(
       status,
       diagnostics,
       sampler: (k, n) => {
-        const out: Record<string, number[]> = {}
-        const shapes: Record<string, readonly number[]> = {}
-        for (let i = 0; i < n; i++) {
-          const t = traceOf(seed(substitute(guide, params), foldIn(k, i)), data)
-          for (const name of sites) {
-            const s = t.sites.get(name)
-            if (s?.type !== 'sample') continue
-            shapes[name] = s.value.shape
-            out[name] = [...(out[name] ?? []), ...toFlat(primalOf(s.value))]
-          }
-        }
+        // One trace per draw; each site's draws are stacked along a new leading axis.
+        const traces = Array.from({ length: n }, (_, i) => traceOf(seed(substitute(guide, params), foldIn(k, i)), data))
         return Object.fromEntries(
-          sites.map((name) => [
-            name,
-            fromStorage(Float64Array.from(out[name] ?? []), [n, ...(shapes[name] ?? [])], 'float64'),
-          ]),
+          sites.map((name) => {
+            const values = traces.flatMap((t) => {
+              const s = t.sites.get(name)
+              return s?.type === 'sample' ? [primalOf(s.value)] : []
+            })
+            return [name, values.length === 0 ? zeros([n]) : primalOf(cast(stack(values), 'float64'))]
+          }),
         )
       },
     })

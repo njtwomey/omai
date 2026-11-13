@@ -170,6 +170,7 @@ export const discreteGuideEntries: readonly GuideEntry[] = [
     summary:
       'a normal per continuous site and a categorical, Bernoulli or Poisson with learned logits or rate per element for each discrete site (mean field)',
     factory: 'autoDiscrete',
+    params: 'discrete',
     knobs: dict({}),
     check: discreteGuideVerdict,
     bound: 'lower',

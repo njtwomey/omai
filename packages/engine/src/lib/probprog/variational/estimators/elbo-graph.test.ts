@@ -14,6 +14,7 @@ import {
   primalOf,
   sigmoid,
   sub,
+  type Tensor,
   take,
   tensor,
   toFlat,
@@ -112,8 +113,10 @@ describe('the gradient is unbiased', () => {
         state,
       })
       for (const k of ['la', 'lb'] as const) {
-        const se = Math.sqrt((m.variance[k]?.[0] ?? 0) / draws)
-        expect(Math.abs((m.mean[k]?.[0] ?? 0) - (exact[k] ?? 0)), `${name}: d ${k}`).toBeLessThan(4.5 * se + 1e-9)
+        const se = Math.sqrt((toFlat(m.variance[k] as Tensor)[0] ?? 0) / draws)
+        expect(Math.abs((toFlat(m.mean[k] as Tensor)[0] ?? 0) - (exact[k] ?? 0)), `${name}: d ${k}`).toBeLessThan(
+          4.5 * se + 1e-9,
+        )
       }
     })
   }
@@ -195,8 +198,8 @@ describe('under plates', () => {
       repeats: 1500,
     })
     for (let i = 0; i < N; i++) {
-      const se = Math.sqrt((m.variance['l']?.[i] ?? 0) / 1500)
-      expect(Math.abs((m.mean['l']?.[i] ?? 0) - (e[i] ?? 0))).toBeLessThan(4.5 * se + 1e-9)
+      const se = Math.sqrt((toFlat(m.variance['l'] as Tensor)[i] ?? 0) / 1500)
+      expect(Math.abs((toFlat(m.mean['l'] as Tensor)[i] ?? 0) - (e[i] ?? 0))).toBeLessThan(4.5 * se + 1e-9)
     }
     // Against crediting each element with the whole ELBO, the per-element signal is far quieter.
     const whole = gradientMoments({

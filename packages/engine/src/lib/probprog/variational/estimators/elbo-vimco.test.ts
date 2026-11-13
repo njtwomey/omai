@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { valueAndGrad } from '../../../autodiff/index.ts'
 import { bernoulli, normal } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
-import { mul, primalOf, take, tensor, toFlat, type Value } from '../../../tensor/index.ts'
+import { mul, primalOf, type Tensor, take, tensor, toFlat, type Value } from '../../../tensor/index.ts'
 import { type Model, observe, param, sample } from '../../primitives.ts'
 import { autoDiscrete } from '../guides/guides-discrete.ts'
 import { exactBound, mixtureProgram, REFERENCE, REFERENCE_LOGITS } from './_discrete-reference.ts'
@@ -29,8 +29,8 @@ function exact(draws: number): { readonly bound: number; readonly lossGradient: 
 
 /** The z-scores of the mean estimated gradient against the exact one, coordinate by coordinate. */
 function scores(m: GradientMoments, reference: Float64Array, repeats: number): number[] {
-  const mean = m.mean['z_auto_logits'] as Float64Array
-  const variance = m.variance['z_auto_logits'] as Float64Array
+  const mean = toFlat(m.mean['z_auto_logits'] as Tensor)
+  const variance = toFlat(m.variance['z_auto_logits'] as Tensor)
   return Array.from(mean, (x, i) => (x - (reference[i] as number)) / Math.sqrt((variance[i] as number) / repeats))
 }
 
@@ -155,9 +155,14 @@ describe('with a continuous site beside the discrete one', () => {
     const a = run('vimco')
     const b = run('none')
     for (const k of ['l', 'loc', 'scale'] as const)
-      for (let i = 0; i < (a.mean[k]?.length ?? 0); i++) {
-        const se = Math.sqrt(((a.variance[k]?.[i] ?? 0) + (b.variance[k]?.[i] ?? 0)) / repeats)
-        expect(Math.abs((a.mean[k]?.[i] ?? 0) - (b.mean[k]?.[i] ?? 0)), `${k}[${i}]`).toBeLessThan(4.5 * se + 1e-9)
+      for (let i = 0; i < (toFlat(a.mean[k] as Tensor).length ?? 0); i++) {
+        const se = Math.sqrt(
+          ((toFlat(a.variance[k] as Tensor)[i] ?? 0) + (toFlat(b.variance[k] as Tensor)[i] ?? 0)) / repeats,
+        )
+        expect(
+          Math.abs((toFlat(a.mean[k] as Tensor)[i] ?? 0) - (toFlat(b.mean[k] as Tensor)[i] ?? 0)),
+          `${k}[${i}]`,
+        ).toBeLessThan(4.5 * se + 1e-9)
       }
     expect(a.totalVariance).toBeLessThan(b.totalVariance)
   })

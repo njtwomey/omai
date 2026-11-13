@@ -16,8 +16,8 @@ import { dregElbo, stlElbo } from '../estimators/elbo-extra.ts'
 import { traceGraphElbo } from '../estimators/elbo-graph.ts'
 import { latentsVerdict } from './checks.ts'
 import { defineEstimator, defineTable, type EstimatorEntry, type Table } from './define.ts'
-import { divergenceEntries } from './estimators-divergence.ts'
 import { discreteEstimatorEntries } from './discrete-entries.ts'
+import { divergenceEntries } from './estimators-divergence.ts'
 
 const numberOf = (c: Config, name: string, fallback: number): number => {
   const v = c[name]
@@ -194,4 +194,8 @@ const entries: readonly EstimatorEntry[] = [
  * [estimators.names.length, estimators.get('dreg').bound, estimators.get('traceEnum').discrete] // => [16, 'surrogate', 'enumerate']
  * ```
  */
-export const estimators: Table<EstimatorEntry> = defineTable('estimator', [...entries, ...divergenceEntries, ...discreteEstimatorEntries])
+export const estimators: Table<EstimatorEntry> = defineTable('estimator', [
+  ...entries,
+  ...divergenceEntries,
+  ...discreteEstimatorEntries,
+])

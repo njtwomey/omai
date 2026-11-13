@@ -12,7 +12,8 @@ import { lbfgs } from '../../../optim/index.ts'
 import { foldIn, type Key } from '../../../random/index.ts'
 import {
   add,
-  arange,
+  asTensor,
+  diagonal,
   fromStorage,
   item,
   mul,
@@ -20,8 +21,10 @@ import {
   primalOf,
   reshape,
   sliceAxis,
+  sqrt,
   sum,
   type Tensor,
+  type TensorLike,
   toFlat,
   transpose,
   type Value,
@@ -74,14 +77,14 @@ export interface LaplaceFit {
  */
 export function laplaceFit(
   um: UnconstrainedModel,
-  start: ArrayLike<number>,
+  start: TensorLike,
   options: Pick<EngineRunOptions, 'tracer' | 'policy'> & {
     readonly maxIterations?: number
     readonly gradTol?: number
   } = {},
 ): LaplaceFit {
   const f = (u: Value): Value => neg(um.fn(u))
-  const r = lbfgs(f, fromStorage(Float64Array.from(start), [um.dim], 'float64'), {
+  const r = lbfgs(f, reshape(asTensor(start), [um.dim]), {
     maxIterations: options.maxIterations ?? 1000,
     gradTol: options.gradTol ?? 1e-10,
     // Stop on the gradient, not on a small relative decrease: the mode feeds the Hessian.
@@ -120,10 +123,10 @@ export function laplaceFit(
  */
 export function laplaceAt(
   um: UnconstrainedModel,
-  point: ArrayLike<number>,
+  point: TensorLike,
   run: Pick<LaplaceFit, 'logDensity' | 'gradNorm' | 'iterations' | 'converged'>,
 ): LaplaceFit {
-  const mode = fromStorage(Float64Array.from(point), [um.dim], 'float64')
+  const mode = primalOf(reshape(asTensor(point), [um.dim]))
   const H = primalOf(hessian((u: Value) => um.fn(u))(mode))
   const precision = primalOf(neg(H))
   try {
@@ -326,21 +329,8 @@ export function laplacePosterior(um: UnconstrainedModel, fit: LaplaceFit): Poste
   const marginals: Record<string, ReturnType<typeof normal>> = {}
   for (const l of um.layout) {
     if (l.support.kind !== 'real') continue
-    const idx = toFlat(add(arange(l.size), l.offset))
-    const cov = toFlat(fit.covariance)
-    const m = toFlat(fit.mode)
-    const sd = idx.map((i) => Math.sqrt(cov[i * um.dim + i] ?? Number.NaN))
-    marginals[l.name] = normal(
-      reshape(
-        fromStorage(
-          Float64Array.from(idx, (i) => m[i] ?? 0),
-          [l.size],
-          'float64',
-        ),
-        l.shape,
-      ),
-      reshape(fromStorage(Float64Array.from(sd), [l.size], 'float64'), l.shape),
-    )
+    const span = (v: Value): Value => reshape(sliceAxis(v, 0, l.offset, l.offset + l.size), l.shape)
+    marginals[l.name] = normal(span(fit.mode), span(sqrt(diagonal(fit.covariance))))
   }
   const mode = diagnoseMode(um, fit)
   return definePosterior({

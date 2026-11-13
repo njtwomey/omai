@@ -330,6 +330,7 @@ export function autoDiscrete<D = void>(model: Model<D>, options: AutoGuideOption
   }
   return Object.assign(program, {
     kind: 'autoDiscrete',
+    paramsKind: 'discrete' as const,
     model,
     sites: (data: D): readonly GuideSite[] => continuousOf(data),
     median,

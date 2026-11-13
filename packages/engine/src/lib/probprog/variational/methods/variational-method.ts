@@ -39,17 +39,11 @@ import {
 import { defineInferenceMethod, type InferenceMethod, type Verdict } from '../../inference/method.ts'
 import type { Model } from '../../primitives.ts'
 import { subsampled } from '../engines/_subsample.ts'
-import {
-  constrainParams,
-  initialParams,
-  type SviState,
-  sviAlgorithm,
-  sviFitSignals,
-  sviParams,
-} from '../engines/svi.ts'
+import { type SviState, sviAlgorithm, sviFitSignals, sviGuideParams } from '../engines/svi.ts'
 import type { ElboEstimator } from '../estimators/elbo.ts'
 import { gradientMoments } from '../estimators/elbo-diagnostics.ts'
 import type { AutoGuide } from '../guides/guides.ts'
+import { constrain, toRecord } from '../params/guide-params.ts'
 import { latentsVerdict } from '../registry/checks.ts'
 import type { Bound, EstimatorEntry, GuideBuildOptions, GuideEntry } from '../registry/define.ts'
 import { estimators } from '../registry/estimators.ts'
@@ -63,7 +57,7 @@ import {
   loopKnobs,
   optimiserKnobs,
 } from '../registry/knobs.ts'
-import { boundOf, diagnoseKnobs, primeKey, variationalPosterior } from './variational-posterior.ts'
+import { boundOf, diagnoseKnobs, variationalPosterior } from './variational-posterior.ts'
 
 /** The paths the variational methods log (`svi/diag/*` carries what the estimator reports about itself). */
 export type VariationalPath =
@@ -314,16 +308,9 @@ export function variationalMethod(
       startCache.set(cacheKey, inits.get(initName).start(program, guide, config) as Record<string, Tensor> | undefined)
     return startCache.get(cacheKey)
   }
-  const supportsOf = new Map<string, ReturnType<typeof initialParams>['supports']>()
   const posterior = (state: SviState, config: Config) => {
     const g = guideFor(config)
-    const cacheKey = keyOf(config)
-    let supports = supportsOf.get(cacheKey)
-    if (supports === undefined) {
-      supports = initialParams(primeKey, programFor(config), g as Model, undefined).supports
-      supportsOf.set(cacheKey, supports)
-    }
-    return variationalPosterior(g, constrainParams(sviParams(state), supports) as Record<string, Tensor>, state.elbo, {
+    return variationalPosterior(g, toRecord(constrain(sviGuideParams(state))), state.elbo, {
       program,
       bound: boundOfConfig(g, config),
       signals: sviFitSignals(state),
@@ -440,7 +427,10 @@ export function variationalMethod(
         restartSteps: knob(config, 'restartSteps', 100),
         restartPerturbation: knob(config, 'restartPerturbation', 0.5),
       })
-      const alg = restorable(inner, foldIn(key, 0))
+      const alg = restorable(inner, foldIn(key, 0), {
+        to: inner.codec.to,
+        from: inner.codec.from,
+      })
       const varianceEvery = num(config, 'varianceEvery')
       const repeats = num(config, 'varianceRepeats')
       return {
@@ -461,17 +451,13 @@ export function variationalMethod(
           const r = s.restart
           if (r !== null) ctx.log('svi/start', r.index < r.starts ? r.index : r.winner)
           for (const [k, v] of Object.entries(last)) if (Number.isFinite(v)) ctx.log(`svi/diag/${k}`, v)
-          for (const [k, value] of Object.entries(next.params)) {
+          for (const [k, value] of Object.entries(toRecord(next.params))) {
             const path = `svi/params/${k}` as const
             if (ctx.wants(path)) ctx.log(path, value)
           }
           if (varianceEvery > 0 && ctx.wants('svi/gradVariance') && ctx.t % varianceEvery === 0) {
             const g = guide
-            const params = Object.fromEntries(
-              Object.entries(
-                constrainParams(next.params, initialParams(primeKey, runProgram, g as Model, undefined).supports),
-              ),
-            )
+            const params = toRecord(constrain(next.params))
             const m = gradientMoments({
               estimator: estimator,
               model: runProgram,

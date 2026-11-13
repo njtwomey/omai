@@ -33,6 +33,7 @@ import {
   type GaussianNaturalState,
   gaussianNaturalGradientAlgorithm,
 } from '../engines/svi-natural.ts'
+import { toRecord } from '../params/guide-params.ts'
 import { latentsVerdict } from '../registry/checks.ts'
 import { estimators } from '../registry/estimators.ts'
 import { guides } from '../registry/guides.ts'
@@ -127,7 +128,7 @@ export function naturalGradientSviMethod(
     return family !== 'meanField' ? family : familyOf(pick(config, 'guide'))
   }
   const posterior = (state: GaussianNaturalState, config: Config): Posterior =>
-    variationalPosterior(built[familyIn(config)] as Model, state.params as Record<string, Tensor>, state.elbo, {
+    variationalPosterior(built[familyIn(config)] as Model, toRecord(state.params), state.elbo, {
       program,
       bound: 'lower',
       signals: sviFitSignals(state),
@@ -213,21 +214,22 @@ export function naturalGradientSviMethod(
         }),
       }),
     make: (config, key) => {
-      const alg = restorable(
-        gaussianNaturalGradientAlgorithm(program, undefined, {
-          family: familyIn(config),
-          elbo: estimators.get(NATURAL_ESTIMATOR).make(config),
-          rate0: num(config, 'rate0'),
-          delay: num(config, 'delay'),
-          forgetting: num(config, 'forgetting'),
-          tol: num(config, 'tol'),
-          ...(typeof config['patience'] === 'number' ? { patience: config['patience'] } : {}),
-          ...(typeof config['minSteps'] === 'number' ? { minSteps: config['minSteps'] } : {}),
-          ...(typeof config['window'] === 'number' ? { window: config['window'] } : {}),
-          ...(typeof config['lineSearch'] === 'number' ? { lineSearch: config['lineSearch'] } : {}),
-        }),
-        foldIn(key, 0),
-      )
+      const inner = gaussianNaturalGradientAlgorithm(program, undefined, {
+        family: familyIn(config),
+        elbo: estimators.get(NATURAL_ESTIMATOR).make(config),
+        rate0: num(config, 'rate0'),
+        delay: num(config, 'delay'),
+        forgetting: num(config, 'forgetting'),
+        tol: num(config, 'tol'),
+        ...(typeof config['patience'] === 'number' ? { patience: config['patience'] } : {}),
+        ...(typeof config['minSteps'] === 'number' ? { minSteps: config['minSteps'] } : {}),
+        ...(typeof config['window'] === 'number' ? { window: config['window'] } : {}),
+        ...(typeof config['lineSearch'] === 'number' ? { lineSearch: config['lineSearch'] } : {}),
+      })
+      const alg = restorable(inner, foldIn(key, 0), {
+        to: inner.codec.to,
+        from: inner.codec.from,
+      })
       return {
         ...alg,
         init: (k) => {
@@ -243,7 +245,7 @@ export function naturalGradientSviMethod(
           if (Number.isFinite(next.smoothed)) ctx.log('svi/smoothed', next.smoothed)
           if (Number.isFinite(next.naturalGradNorm)) ctx.log('svi/naturalGradNorm', next.naturalGradNorm)
           ctx.log('svi/rate', next.rate)
-          for (const [k, value] of Object.entries(next.params)) {
+          for (const [k, value] of Object.entries(toRecord(next.params))) {
             const path = `svi/params/${k}` as const
             if (ctx.wants(path)) ctx.log(path, value)
           }

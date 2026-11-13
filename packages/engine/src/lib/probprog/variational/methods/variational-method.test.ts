@@ -12,6 +12,8 @@ import { Log, metricSeries, session } from '../../../trace/index.ts'
 import { analyse } from '../../analysis.ts'
 import { type Model, observe, param, sample } from '../../primitives.ts'
 import { svi } from '../engines/svi.ts'
+import type { GaussianNaturalState } from '../engines/svi-natural.ts'
+import { toRecord } from '../params/guide-params.ts'
 import { variationalSpecs } from './svi-kinds.ts'
 import { sviMethod } from './svi-method.ts'
 import { naturalGradientSviMethod } from './svi-natural-method.ts'
@@ -117,10 +119,7 @@ describe('the natural-gradient method takes `guide` for the older `family`', () 
       mode: 'eager',
       config: { numParticles: 4, ...config },
     })
-    return Object.entries((s.state as { params: Record<string, unknown> }).params).map(([k, v]) => [
-      k.length,
-      ...flat(v),
-    ])
+    return Object.entries(toRecord((s.state as GaussianNaturalState).params)).map(([k, v]) => [k.length, ...flat(v)])
   }
 
   it('fits the same with the new name as with the old', () => {

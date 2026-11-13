@@ -377,12 +377,7 @@ export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {})
           return terms.elbo
         })({ m: s.m, S })
         const step = naturalStepFullRank(s.m, S, g.grad.m as Tensor, g.grad.S as Tensor, h.naturalRate)
-        const size = s.m.shape[0] ?? 0
-        next = {
-          ...s,
-          m: fromStorage(step.loc, [size], 'float64'),
-          L: primalOf(cholesky(fromStorage(step.scale, [size, size], 'float64'))) as Tensor,
-        }
+        next = { ...s, m: step.loc, L: primalOf(cholesky(step.scale)) as Tensor }
         gradNorm = step.naturalGradNorm
       }
       const tree = trainable(next)

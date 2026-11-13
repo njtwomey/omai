@@ -9,7 +9,7 @@ import { completeOption } from '../../../space/index.ts'
 import { item, toFlat, type Value } from '../../../tensor/index.ts'
 import { Log, metricSeries, session } from '../../../trace/index.ts'
 import { type Model, observe, plate, sample } from '../../primitives.ts'
-import { sviSignals } from '../engines/svi.ts'
+import { type SviState, sviSignals } from '../engines/svi.ts'
 import { sviKnobs, sviMethod } from './svi-method.ts'
 import { naturalGradientSviMethod } from './svi-natural-method.ts'
 
@@ -126,12 +126,16 @@ describe('the loop knobs of the variational methods', () => {
   it('changes the start with the initial scale and an initialisation strategy', () => {
     const first = (config: Record<string, unknown>) => {
       const { s } = run(config, 1)
-      return toFlat((s.state as { params: Record<string, Value> }).params['m_auto_scale'] as Value)[0]
+      return toFlat(
+        (s.state as SviState).params.sites.flatMap((x) => (x.family === 'meanField' ? [x.scale] : []))[0] as Value,
+      )[0]
     }
     expect(first({})).not.toBe(first({ initScale: 1 }))
     const loc = (config: Record<string, unknown>) => {
       const { s } = run(config, 1)
-      return toFlat((s.state as { params: Record<string, Value> }).params['m_auto_loc'] as Value)[0]
+      return toFlat(
+        (s.state as SviState).params.sites.flatMap((x) => (x.family === 'meanField' ? [x.loc] : []))[0] as Value,
+      )[0]
     }
     // The prior is N(0, 1): its mean is 0, so the first location is within a step of 0, where the default start is uniform on (-2, 2).
     expect(Math.abs(loc({ init: 'mean' }) ?? 9)).toBeLessThan(0.06)

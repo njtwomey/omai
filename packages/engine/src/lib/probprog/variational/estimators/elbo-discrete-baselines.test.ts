@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { valueAndGrad } from '../../../autodiff/index.ts'
 import { key } from '../../../random/index.ts'
-import { primalOf, toFlat, type Value } from '../../../tensor/index.ts'
+import { primalOf, type Tensor, toFlat, type Value } from '../../../tensor/index.ts'
 import { autoDiscrete } from '../guides/guides-discrete.ts'
 import { exactBound, mixtureProgram, REFERENCE, REFERENCE_LOGITS } from './_discrete-reference.ts'
 import { traceElbo } from './elbo.ts'
@@ -30,8 +30,8 @@ const measure = (estimator: Parameters<typeof gradientMoments>[0]['estimator']):
   gradientMoments({ estimator, model: program, guide, data: undefined, params, key: key(3), repeats })
 
 const worst = (m: GradientMoments, reference: Float64Array): number => {
-  const mean = m.mean['z_auto_logits'] as Float64Array
-  const variance = m.variance['z_auto_logits'] as Float64Array
+  const mean = toFlat(m.mean['z_auto_logits'] as Tensor)
+  const variance = toFlat(m.variance['z_auto_logits'] as Tensor)
   return Math.max(
     ...Array.from(
       mean,

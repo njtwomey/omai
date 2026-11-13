@@ -3565,7 +3565,7 @@ the model layer, the inference methods, validation and the benchmark models.
     `optim`. `checks.ts`: the verdicts the entries and the methods share. Every entry declares its name, summary, `check`
     (a `Verdict` on a model), knobs as a `Space`, `bound` (`lower`, `upper`, `surrogate`, `none`), `discrete` (`none`,
     `enumerate`, `score`, `relaxed`) and `reparameterised`, and an optional `note`; a guide adds its `groups`, what it
-    `needs`, the starts that apply and its natural-gradient family.
+    `needs`, the starts that apply, its natural-gradient family and the family of parameters it produces (`params`).
   - `estimators/`: `elbo.ts` (`traceElbo`: reparameterised with score-function terms and baselines; `traceMeanFieldElbo`:
     analytic KL; `renyiElbo`; `importanceWeightedElbo`; `particle`, `elboAt` (fixed draws), `renyiBound`), `elbo-graph.ts`
     (`traceGraphElbo`, the Rao-Blackwellised score-function ELBO, Pyro's `TraceGraph_ELBO`: a non-reparameterised guide
@@ -3649,7 +3649,19 @@ the model layer, the inference methods, validation and the benchmark models.
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
     symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in
     `estimators/`.
-  - `params/`: empty, for a later wave of the programme (the typed parameters of a guide).
+  - `params/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/params`): the typed parameters of
+    a guide. `spec.ts`: the families of parameters (`GuideParamsKind`: `meanField`, `delta`, `fullRank`, `lowRank`, `laplace`,
+    `structured`, `flow`, `mixture`, `encoder`, `discrete`, `count`, `free`), the typed record of each (`SiteParams`: the site, its support, its shape
+    and the named tensors) and `guideSpec`, which groups the keys of a guide's `param` sites into sites and checks them (floating
+    point, the family's shapes, the shapes the guide's own sites declare) into a `GuideSpec`; the tags `Constrained`,
+    `Unconstrained` and `Gradient`, which exist only in the type. `guide-params.ts`: `GuideParams` (a spec and one record per
+    site, constrained or unconstrained), `fromRecord` and `toRecord` (the string-keyed form every public function, tape path and
+    stored state keeps), `constrain` and `unconstrain`, `constrainRecord` (the same on traced values, for the gradient),
+    `fromSites`, `sitesOf`, `mapTensors`, `fieldKeys`. `optimiser-state.ts`: `OptimiserState` (a tree of tensors, numbers and
+    empty links) and `typedOptimiser`. `draws.ts`: `checkDraw` and `checkDraws`, the check of a guide's draw against the event
+    shape and plate sizes of the model site that takes it, which `particle` runs. The loops (`sviAlgorithm`,
+    `gaussianNaturalGradientAlgorithm`) carry a `GuideParams` in their state and write it as records when they serialise; a guide
+    entry of `registry/` declares the family it produces (`params`).
   - `suite/` (wave 2a; the shape of the EP suite, organised by the difficulty of the posterior; the generated page is
     `docs/probprog/vi-status.md`, the proof that a change moved nothing `make vi-digest-check`): the verified problems of
     variational inference. `vi-target-types.ts`: `ViTarget` and `defineViTarget` (a model with a reference that is independent of
