@@ -1,4 +1,5 @@
-import { type ReactNode, useId } from 'react'
+import { type ReactNode } from 'react'
+import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group.tsx'
 
 /** One option of a {@link Choice}: the value it stands for, a short label and a one-line plain description. */
 export interface ChoiceOption<T extends string | number> {
@@ -24,40 +25,28 @@ export function Choice<T extends string | number>(props: {
   readonly onChange: (value: T) => void
 }): ReactNode {
   const { label, options, value, onChange } = props
-  const name = useId()
   return (
-    <fieldset className="story-block m-0 min-w-0 border-0 p-0 font-sans" data-testid="choice">
-      <legend className="mb-2 p-0 text-sm font-semibold text-fg">{label}</legend>
-      <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9.5rem, 1fr))' }}>
+    <div className="story-block m-0 min-w-0 font-sans" data-testid="choice">
+      <p className="mb-2 p-0 text-sm font-semibold text-fg">{label}</p>
+      <RadioGroup aria-label={label} value={String(value)} onValueChange={next => { const option = options.find(o => String(o.value) === next); if (option !== undefined) onChange(option.value) }} className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(9.5rem, 1fr))' }}>
         {options.map((option) => {
-          const id = `${name}-${String(option.value)}`
           const chosen = option.value === value
           return (
-            <label
+            <RadioGroupItem
               key={String(option.value)}
-              htmlFor={id}
+              value={String(option.value)}
               className={`flex cursor-pointer flex-col gap-0.5 rounded-lg border px-3.5 py-2.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent ${
                 chosen ? 'border-accent bg-surface' : 'border-line bg-bg hover:border-muted'
               }`}
             >
-              <input
-                id={id}
-                type="radio"
-                name={name}
-                value={String(option.value)}
-                checked={chosen}
-                onChange={() => onChange(option.value)}
-                aria-describedby={`${id}-description`}
-                className="sr-only"
-              />
               <span className={`text-[0.95rem] font-medium ${chosen ? 'text-fg' : 'text-muted'}`}>{option.label}</span>
-              <span id={`${id}-description`} className="text-[0.8rem] leading-snug text-muted">
+              <span className="text-[0.8rem] leading-snug text-muted">
                 {option.description}
               </span>
-            </label>
+            </RadioGroupItem>
           )
         })}
-      </div>
-    </fieldset>
+      </RadioGroup>
+    </div>
   )
 }

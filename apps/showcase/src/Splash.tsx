@@ -1,46 +1,17 @@
-import type { ReactNode } from 'react'
-import { Link } from '../../site/src/shell/Link.tsx'
-import { STORIES } from './registry.ts'
-import { bySection, storyHref } from './story.ts'
+import { Link } from './kit/LessonLink.tsx'
+import { CURRICULUM } from './curriculum.ts'
+import { buttonVariants } from './components/ui/button.tsx'
+import { Badge } from './components/ui/badge.tsx'
+import { Card } from './components/ui/card.tsx'
 
-/**
- * The splash page at `/`: a line about what omai is, then the stories as a plain list under their category (the order of
- * `sections.ts`; a category without a story is left out).
- *
- * @returns The page.
- */
-export function Splash(): ReactNode {
-  const groups = bySection(STORIES)
-  return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-24 font-sans sm:px-6">
-      <section className="pt-14 pb-10 sm:pt-20 sm:pb-12">
-        <h1 className="m-0 text-balance text-[2.25rem] font-bold leading-[1.1] tracking-tight sm:text-5xl">
-          omai showcase
-        </h1>
-        <p className="mt-5 max-w-2xl text-balance text-lg leading-relaxed text-muted">
-          omai is a TypeScript library for tensors, probability, inference and learning. Each page below shows one thing
-          it does. Nothing runs until you press play. Then the work runs in the background of your browser, and the
-          figures appear when it is done.
-        </p>
-      </section>
-      {groups.length === 0 ? <p className="text-muted">No stories yet.</p> : null}
-      {groups.map((g) => (
-        <section key={g.id} aria-labelledby={`section-${g.id}`} className="mb-10">
-          <h2 id={`section-${g.id}`} className="m-0 text-xl font-semibold tracking-tight">
-            {g.title}
-          </h2>
-          <ul className="mt-3 list-none space-y-2 p-0">
-            {g.stories.map((e) => (
-              <li key={e.slug} className="m-0">
-                <Link to={storyHref(e.slug)} className="font-medium text-fg underline-offset-4 hover:underline">
-                  {e.title}
-                </Link>
-                <span className="text-muted"> — {e.hook ?? e.standfirst}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  )
+const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']
+
+export function Splash() {
+  const runnable = CURRICULUM.flatMap(c => c.lessons).filter(l => l.route !== undefined).length
+  return <main className="curriculum-page">
+    <section className="curriculum-hero"><div><p className="eyebrow">omai · interactive curriculum</p><h1>See inference<br/><em>happen.</em></h1><p className="hero-lede">A progressive, executable guide to probabilistic programming. Start with one message. Follow evidence into models, hidden structure, time and decisions.</p><Link to="/lab/ep/1" className={buttonVariants({ size: 'lg' })}>▶ Begin with EP <span>Foundations</span></Link></div><div className="hero-orbit" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/><div className="orbit-centre">q(x)</div><div className="orbit-label label-one">factor</div><div className="orbit-label label-two">message</div><div className="orbit-label label-three">belief</div></div></section>
+    <div className="curriculum-stats"><div><strong>100</strong><span>demonstrations in the curriculum</span></div><div><strong>10</strong><span>chapters with one idea added at a time</span></div><div><strong>{runnable}</strong><span>lessons in the new lab format</span></div></div>
+    <section className="chapter-browser"><div className="browser-head"><p className="eyebrow">The learning path</p><h2>From one message to a complete system.</h2><p>Read down the chapters in order. Each introduces something the previous one made possible. Existing model code is retained as source material; only lessons converted to the lab format open here.</p></div><nav className="chapter-jump" aria-label="Jump to a chapter">{CURRICULUM.map((c,i) => <a href={`#chapter-${i+1}`} key={c.title}>{roman[i]} <span>{c.title}</span></a>)}</nav><div className="chapter-sequence">{CURRICULUM.map((chapter,i) => <section className="chapter-section" id={`chapter-${i+1}`} key={chapter.title}><div className="chapter-side"><span>{roman[i]}</span><p>Chapter {i+1} / 10</p><small>{chapter.lessons.length} lessons</small></div><Card className="lesson-list"><div className="lesson-heading"><span>{i < 2 ? 'How inference works' : i < 4 ? 'Learning from data' : i < 6 ? 'Structured uncertainty' : i < 8 ? 'Functions and time' : 'Larger systems'}</span><h3>{chapter.title}</h3><p>{i === 0 ? 'Start with one message and build the complete EP update.' : i === 1 ? 'Study factor families and the behaviour of an iterative engine.' : 'Carry the ideas from earlier chapters into richer probabilistic models.'}</p></div>{chapter.lessons.map(l => l.route === undefined ? <div className="lesson-row" key={l.id}><span className="lesson-number" aria-hidden="true">•</span><span className="lesson-name">{l.title}</span><Badge className="lesson-status">{l.status === 'existing model' ? 'Model ready · lab pending' : 'Planned'}</Badge></div> : <Link className="lesson-row lesson-row-link" key={l.id} to={l.route}><span className="lesson-number" aria-hidden="true">•</span><span className="lesson-name">{l.title}</span><span className="lesson-open">Open lab ↗</span></Link>)}</Card></section>)}</div></section>
+    <section className="curriculum-outro"><p className="eyebrow">Built on the library itself</p><h2>Watch the computation, then inspect it.</h2><p>Figures use omai’s rendering system. The EP lessons use recorded factor updates, and the complete-model lesson connects those messages to the source code that defines their graph.</p></section>
+  </main>
 }

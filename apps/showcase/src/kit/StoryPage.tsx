@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext } from 'react'
 import { Link } from '../../../site/src/shell/Link.tsx'
 import { type StoryEntry, storyHref } from '../story.ts'
+import { adjacentRunnable } from '../curriculum.ts'
 
 /** What the app tells a story page about where it is: its own entry and its neighbours in reading order. */
 export interface StoryContextValue {
@@ -39,8 +40,9 @@ export function StoryPage(props: { readonly children: ReactNode }): ReactNode {
   const context = useContext(StoryContext)
   if (context === undefined) throw new Error('StoryPage is rendered by the story route, which provides its context')
   const { entry, prev, next } = context
+  const curriculum = adjacentRunnable(storyHref(entry.slug))
   return (
-    <article className="mx-auto w-full max-w-[42.5rem] px-4 pt-10 pb-24 sm:px-6 sm:pt-16">
+    <article className="showcase-story mx-auto w-full max-w-[78rem] px-4 pt-10 pb-24 sm:px-8 sm:pt-16">
       <header className="mb-12 font-sans">
         <p className="mb-4 text-sm text-muted">
           <time dateTime={entry.date}>{entry.date}</time>
@@ -52,9 +54,9 @@ export function StoryPage(props: { readonly children: ReactNode }): ReactNode {
         <p className="mt-5 text-balance text-xl leading-snug text-muted sm:text-[1.35rem]">{entry.standfirst}</p>
       </header>
       <div className="story-prose">{props.children}</div>
-      <nav aria-label="More stories" className="mt-20 grid gap-3 font-sans sm:grid-cols-2">
-        <Neighbour entry={prev} direction="prev" />
-        <Neighbour entry={next} direction="next" />
+      <nav aria-label="Continue learning" className="mt-20 grid gap-3 font-sans sm:grid-cols-2">
+        {curriculum.prev === undefined ? <Neighbour entry={prev} direction="prev" /> : <Link to={curriculum.prev.route as string} className="rounded-lg border border-line p-4 hover:border-accent"><span className="block text-xs uppercase text-muted">Previous lesson · {curriculum.prev.number}</span><strong>{curriculum.prev.title}</strong></Link>}
+        {curriculum.next === undefined ? <Neighbour entry={next} direction="next" /> : <Link to={curriculum.next.route as string} className="rounded-lg border border-line p-4 text-right hover:border-accent"><span className="block text-xs uppercase text-muted">Next lesson · {curriculum.next.number}</span><strong>{curriculum.next.title}</strong></Link>}
       </nav>
     </article>
   )

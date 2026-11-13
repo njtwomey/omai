@@ -1,10 +1,6 @@
 import type { ReactNode } from 'react'
 import type { StoryRun } from './useStoryRun.ts'
-
-const BUTTON =
-  'inline-flex items-center gap-2.5 rounded-full border border-line bg-bg px-5 py-2.5 font-sans text-[0.95rem] font-medium ' +
-  'text-fg transition-colors hover:border-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 ' +
-  'focus-visible:outline-accent'
+import { Button } from '../components/ui/button.tsx'
 
 function PlayGlyph(): ReactNode {
   return (
@@ -63,10 +59,10 @@ export function Play<R>(props: {
     >
       {phase === 'idle' ? (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <button type="button" onClick={run.start} className={BUTTON}>
+          <Button type="button" onClick={run.start} variant="outline" size="lg">
             <PlayGlyph />
             {label}
-          </button>
+          </Button>
           <p className="m-0 text-sm text-muted">
             Takes {estimate}. {note}
           </p>
@@ -86,10 +82,10 @@ export function Play<R>(props: {
       ) : null}
       {phase === 'done' ? (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <button type="button" onClick={run.again} className={BUTTON}>
+          <Button type="button" onClick={run.again} variant="outline" size="lg">
             <RepeatGlyph />
             Run again
-          </button>
+          </Button>
           <p className="m-0 text-sm text-muted">
             Done in {seconds}. Running again uses a new seed, so the numbers below change a little.
           </p>
@@ -97,10 +93,10 @@ export function Play<R>(props: {
       ) : null}
       {phase === 'error' ? (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2" role="alert">
-          <button type="button" onClick={run.start} className={BUTTON}>
+          <Button type="button" onClick={run.start} variant="outline" size="lg">
             <RepeatGlyph />
             Try again
-          </button>
+          </Button>
           <p className="m-0 text-sm text-danger">It did not finish: {run.error}</p>
         </div>
       ) : null}

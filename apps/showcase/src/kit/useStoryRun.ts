@@ -41,6 +41,7 @@ export function useStoryRun<R>(createWorker: () => Worker, firstSeed = 1): Story
   const stop = useCallback((): void => {
     worker.current?.terminate()
     worker.current = undefined
+    going.current = false
   }, [])
 
   const run = useCallback(
