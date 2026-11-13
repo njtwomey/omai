@@ -20,6 +20,13 @@ import { guideFamilyOf } from '../guides/guides-discrete.ts'
  *
  * @param a - The analysis of a spec or of a program.
  * @returns Applies when the model has a latent site.
+ * @example
+ * ```ts
+ * import { analyse, sample } from 'omai-engine/probprog'
+ * import { anyLatentVerdict } from 'omai-engine/probprog/variational'
+ * import { normal } from 'omai-engine/dists'
+ * anyLatentVerdict(analyse(() => { sample('m', normal(0, 1)) }, undefined)).applies // => true
+ * ```
  */
 export const anyLatentVerdict = (a: ModelAnalysis): Verdict =>
   a.latent.length > 0
@@ -33,6 +40,13 @@ export const anyLatentVerdict = (a: ModelAnalysis): Verdict =>
  *
  * @param a - The analysis of a spec or of a program.
  * @returns The verdict, naming the first site with no family.
+ * @example
+ * ```ts
+ * import { analyse, sample } from 'omai-engine/probprog'
+ * import { discreteGuideVerdict } from 'omai-engine/probprog/variational'
+ * import { bernoulli } from 'omai-engine/dists'
+ * discreteGuideVerdict(analyse(() => { sample('c', bernoulli({ probs: 0.3 })) }, undefined)).applies // => true
+ * ```
  */
 export function discreteGuideVerdict(a: ModelAnalysis): Verdict {
   if (a.latent.length === 0) return no('no latent sites', ['latent sites'], 'there is nothing to fit')
@@ -58,6 +72,13 @@ const NO_RELAXATION =
  *
  * @param a - The analysis of a spec or of a program.
  * @returns The verdict.
+ * @example
+ * ```ts
+ * import { analyse, sample } from 'omai-engine/probprog'
+ * import { relaxableVerdict } from 'omai-engine/probprog/variational'
+ * import { categorical } from 'omai-engine/dists'
+ * relaxableVerdict(analyse(() => { sample('z', categorical({ probs: [0.5, 0.5] })) }, undefined)).reason // => 'the discrete site z is a categorical'
+ * ```
  */
 export function relaxableVerdict(a: ModelAnalysis): Verdict {
   if (isProgramAnalysis(a)) {
@@ -100,6 +121,15 @@ export function relaxableVerdict(a: ModelAnalysis): Verdict {
  * @param program - The program, closed over its data.
  * @param mode - `concrete` or `straightThrough`.
  * @returns The verdict, naming the site and the operation.
+ * @example
+ * ```ts
+ * import { observe, sample } from 'omai-engine/probprog'
+ * import { relaxedProgramVerdict } from 'omai-engine/probprog/variational'
+ * import { bernoulli, normal } from 'omai-engine/dists'
+ * import { take, tensor } from 'omai-engine/tensor'
+ * const gathers = () => { const z = sample('z', bernoulli({ probs: 0.3 })); observe('y', normal(take(tensor([0, 2]), z), 1), 1) }
+ * relaxedProgramVerdict(gathers, 'concrete').reason // => 'the model reads the value of z as an index (take), which a relaxed value cannot stand for'
+ * ```
  */
 export function relaxedProgramVerdict(program: Model, mode: Relaxation): Verdict {
   const r = relaxationReport(program)

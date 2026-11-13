@@ -62,7 +62,16 @@ const schedule = (c: Config): Parameters<typeof relaxedElbo>[0] => ({
   numParticles: numberOf(c, 'numParticles', 4),
 })
 
-/** The estimator entries for discrete latents. */
+/**
+ * The estimator entries for discrete latents, which `estimators` appends to its own.
+ *
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { discreteEstimatorEntries } from 'omai-engine/probprog/variational'
+ * discreteEstimatorEntries.map((e) => e.name) // => ['traceDiscrete', 'vimco', 'relaxed', 'straightThrough']
+ * ```
+ */
 export const discreteEstimatorEntries: readonly EstimatorEntry[] = [
   defineEstimator({
     name: 'traceDiscrete',
@@ -145,7 +154,16 @@ export const discreteEstimatorEntries: readonly EstimatorEntry[] = [
   }),
 ]
 
-/** The guide entries for discrete latents. */
+/**
+ * The guide entries for discrete latents, which `guides` appends to its own.
+ *
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { discreteGuideEntries } from 'omai-engine/probprog/variational'
+ * discreteGuideEntries.map((e) => e.name) // => ['autoDiscrete']
+ * ```
+ */
 export const discreteGuideEntries: readonly GuideEntry[] = [
   defineGuide({
     name: 'autoDiscrete',

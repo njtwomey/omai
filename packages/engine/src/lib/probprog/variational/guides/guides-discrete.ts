@@ -173,7 +173,20 @@ function shifted(base: Distribution, low: number): Distribution {
   })
 }
 
-/** The name of the parameter of a discrete site's guide: its logits, or the rate of a count site. */
+/**
+ * The name of the parameter of a discrete site's guide: its logits, or the rate of a count site.
+ *
+ * @param site - The discrete guide site.
+ * @returns `<site>_auto_logits`, or `<site>_auto_rate` for a count site.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { discreteGuideSites, discreteParamName, sample } from 'omai-engine/probprog'
+ * import { bernoulli, poisson } from 'omai-engine/dists'
+ * const sites = discreteGuideSites(() => { sample('c', bernoulli({ probs: 0.3 })); sample('k', poisson(2)) }, undefined)
+ * sites.map(discreteParamName) // => ['c_auto_logits', 'k_auto_rate']
+ * ```
+ */
 export const discreteParamName = (site: DiscreteGuideSite): string =>
   `${site.name}${site.family === 'counts' ? '_auto_rate' : '_auto_logits'}`
 
@@ -346,7 +359,20 @@ export function autoDiscrete<D = void>(model: Model<D>, options: AutoGuideOption
   })
 }
 
-/** The number of joint states of the discrete sites of a guide for a model, or Infinity when one is unbounded. */
+/**
+ * The number of joint states of the discrete sites of a guide for a model: the product over the sites of their states to the
+ * power of their elements.
+ *
+ * @param sites - The discrete guide sites.
+ * @returns The cells, Infinity when a site is unbounded.
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { discreteCells, discreteGuideSites, plate, sample } from 'omai-engine/probprog'
+ * import { categorical } from 'omai-engine/dists'
+ * discreteCells(discreteGuideSites(() => plate('n', 3, () => { sample('z', categorical({ probs: [0.2, 0.3, 0.5] })) }), undefined)) // => 27
+ * ```
+ */
 export function discreteCells(sites: readonly DiscreteGuideSite[]): number {
   return sites.reduce(
     (cells, s) => cells * (s.family === 'counts' ? Number.POSITIVE_INFINITY : s.states ** product(s.batchShape)),

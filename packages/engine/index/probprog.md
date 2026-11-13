@@ -275,7 +275,7 @@ The estimators of the evidence lower bound: a loss from a draw of the guide whos
 The guides of variational inference: the approximate posterior q as a program over the model's latent sites with learnable parameters. The automatic families (`autoNormal`, `autoDelta`, full-rank, low-rank, `autoLaplace`, inverse autoregressive flow), the flow, mixture and structured guides, the amortised guide whose local latents come from an encoder, the Laplace start of any of them, and the site discovery they share. Each is registered in the `guides` table of `registry`.
 
 - function `amortisedGuide`: Guide whose local latents come from a neural encoder of each data point (amortised inference). `src/lib/probprog/variational/guides/guides-amortised.ts:103` `omai-engine/probprog`
-- function `autoDiscrete`: Mean-field guide with learned logits per discrete site and normals for the rest. `src/lib/probprog/variational/guides/guides-discrete.ts:288` `omai-engine/probprog`
+- function `autoDiscrete`: Mean-field guide with learned logits per discrete site and normals for the rest. `src/lib/probprog/variational/guides/guides-discrete.ts:301` `omai-engine/probprog`
 - function `autoFlowNormal`: Normalising-flow guide with planar, radial or RealNVP coupling layers. `src/lib/probprog/variational/guides/guides-flow.ts:67` `omai-engine/probprog`
 - function `autoMixtureNormal`: Mixture-of-Gaussians guide whose component is an enumerated guide site, for multimodal posteriors. `src/lib/probprog/variational/guides/guides-mixture.ts:81` `omai-engine/probprog`
 - function `autoStructured`: Structured Gaussian guide following the model's graph: parents, Markov blanket or full. `src/lib/probprog/variational/guides/guides-structured.ts:279` `omai-engine/probprog`

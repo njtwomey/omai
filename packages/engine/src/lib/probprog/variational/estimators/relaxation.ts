@@ -29,10 +29,34 @@ import type { Model } from '../../primitives.ts'
 /** How a discrete site is relaxed. */
 export type Relaxation = 'concrete' | 'straightThrough'
 
-/** The families of discrete site that have a relaxation. */
+/**
+ * The families of discrete site that have a relaxation.
+ *
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { RELAXABLE } from 'omai-engine/probprog'
+ * RELAXABLE // => ['bernoulli', 'oneHotCategorical']
+ * ```
+ */
 export const RELAXABLE: readonly string[] = ['bernoulli', 'oneHotCategorical']
 
-/** The family of a site's distribution under any plate broadcasting. */
+/**
+ * The family of a site's distribution under any plate broadcasting.
+ *
+ * @param site - A recorded sample site.
+ * @returns The name of the family (`bernoulli`, `categorical`, ...).
+ * @concept variational-inference
+ * @example
+ * ```ts
+ * import { familyOfSite, plate, sample, seed, traceOf } from 'omai-engine/probprog'
+ * import { bernoulli } from 'omai-engine/dists'
+ * import { key } from 'omai-engine/random'
+ * const t = traceOf(seed(() => plate('n', 3, () => sample('c', bernoulli({ probs: 0.3 }))), key(0)), undefined)
+ * const site = t.sites.get('c')
+ * site?.type === 'sample' ? familyOfSite(site) : '' // => 'bernoulli'
+ * ```
+ */
 export const familyOfSite = (site: Pick<SampleSite, 'fn'>): string => unexpanded(site.fn).name
 
 /**
