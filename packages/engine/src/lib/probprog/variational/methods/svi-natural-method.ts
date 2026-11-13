@@ -87,8 +87,11 @@ const rateKnobs = (delay: number) => ({
 /**
  * Natural-gradient SVI with a mean-field or full-rank Gaussian guide on the unconstrained scale: the step is the ordinary
  * gradient in the guide's mean parameters, with a Robbins-Monro rate (`rate0 (t + delay)^-forgetting`). On a conjugate Gaussian
- * model it reaches the posterior in a few steps where the plain gradient takes hundreds. Knobs: the family, the estimator's
- * particles, the rate, the tolerance. The tape adds `svi/naturalGradNorm` and `svi/rate`.
+ * model it reaches the posterior in a few steps where the plain gradient takes hundreds. Elsewhere a step of size one overshoots,
+ * so each step is a line search on the sampled ELBO (`lineSearch`): made only if the ELBO on the same draws does not fall,
+ * halved until it does, refused when no size does; the run ends `diverged` when the ELBO or the gradient is not finite, the
+ * ELBO blows up or the estimator throws. Knobs: the family, the estimator's particles, the rate, the line search, the stopping
+ * rule (`tol`, `patience`, `minSteps`, `window`). The tape adds `svi/naturalGradNorm` and `svi/rate`.
  *
  * @param model - A bound spec, or a program closed over its data.
  * @returns The method.
@@ -187,7 +190,9 @@ export function naturalGradientSviMethod(
           description: 'the length of the natural gradient (the gradient in the mean parameters)',
           direction: 'lower',
         }),
-        'svi/rate': scalar({ description: 'the step size of the natural-gradient step' }),
+        'svi/rate': scalar({
+          description: 'the step size the natural-gradient step was made with (0: the line search refused it)',
+        }),
         'svi/params/*': tensor({
           role: 'param',
           description: 'a guide parameter (location and scale or Cholesky factor), constrained scale',

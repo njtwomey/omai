@@ -447,7 +447,8 @@ export interface SviSignals {
  * estimates and the mean of the last quarter is not above the mean of the quarter before by more than three standard errors
  * and 0.2 percent of the objective's size.
  *
- * @param state - A state (the last one of a run, or any state along it).
+ * @param state - A state (the last one of a run, or any state along it) of `sviAlgorithm`, or of the natural-gradient algorithm, which
+ *   has no restarts.
  * @param status - How the driver ended the run: `completed` when it used its budget (the default), `converged` or `diverged`.
  * @returns The signals.
  * @concept variational-inference
@@ -462,9 +463,12 @@ export interface SviSignals {
  * [signals.status, signals.reason] // => ['stopped', 'budget']
  * ```
  */
-export function sviSignals(state: SviState, status: RunStatus = 'completed'): SviSignals {
+export function sviSignals(
+  state: Pick<SviRun, 'monitor' | 'failure'> & { readonly restart?: SviRestarts | null },
+  status: RunStatus = 'completed',
+): SviSignals {
   const settled = isSettled(state.monitor)
-  const r = state.restart
+  const r = state.restart ?? null
   const diverged = state.failure !== null || status === 'diverged'
   const reason: SviReason = diverged ? 'diverged' : status === 'converged' ? 'converged' : 'budget'
   const word: RunStatus = diverged

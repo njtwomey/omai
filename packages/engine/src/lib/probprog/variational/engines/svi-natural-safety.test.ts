@@ -14,6 +14,7 @@ import { type Model, observe, plate, sample } from '../../primitives.ts'
 import { agree, fromPosterior } from '../../validation/index.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { naturalGradientSviMethod } from '../methods/svi-natural-method.ts'
+import { sviSignals } from './svi.ts'
 import { gaussianNaturalGradientAlgorithm } from './svi-natural.ts'
 
 const gammaPoisson = MODELS['gammaPoisson'] as Model
@@ -123,5 +124,24 @@ describe('the natural-gradient run ends diverged and waits before it stops', () 
     })
     expect(run.status).toBe('converged')
     expect(run.steps).toBeGreaterThanOrEqual(100)
+  })
+
+  it('reads its signals the way svi does: status, reason, whether it settled, the final smoothed ELBO', () => {
+    const run = runAlgorithm(gaussianNaturalGradientAlgorithm(toy, undefined, { forgetting: 0.7 }), {
+      seed: 1,
+      maxSteps: 600,
+    })
+    const signals = sviSignals(run.state, run.status)
+    expect(signals).toMatchObject({
+      status: 'completed',
+      reason: 'budget',
+      settled: true,
+      restarts: 0,
+      start: 0,
+      failure: null,
+    })
+    expect(Number.isFinite(signals.smoothedElbo)).toBe(true)
+    const short = runAlgorithm(gaussianNaturalGradientAlgorithm(toy, undefined), { seed: 1, maxSteps: 20 })
+    expect(sviSignals(short.state, short.status).status).toBe('stopped')
   })
 })
