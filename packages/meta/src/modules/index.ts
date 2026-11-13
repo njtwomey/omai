@@ -102,6 +102,7 @@ export const moduleLoaders: Readonly<Record<string, ModuleLoader>> = {
   'omai-engine/nn/kan': () => import('omai-engine/nn/kan'),
   'omai-engine/nn/module': () => import('omai-engine/nn/module'),
   'omai-engine/nn/training': () => import('omai-engine/nn/training'),
+  'omai-engine/nn/variational': () => import('omai-engine/nn/variational'),
   'omai-engine/numerics': () => import('omai-engine/numerics'),
   'omai-engine/numerics/approximation': () => import('omai-engine/numerics/approximation'),
   'omai-engine/numerics/convolution': () => import('omai-engine/numerics/convolution'),

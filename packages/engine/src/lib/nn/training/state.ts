@@ -136,8 +136,8 @@ export interface LossAndGrads {
  * @param buffers - The buffers to read.
  * @param x - The minibatch input.
  * @param loss - The objective of the output.
- * @param options - The dropout key, the training flag (default true), a tap context for activations and a penalty on
- *   the parameters added to the loss.
+ * @param options - The dropout key, the training flag (default true), a tap context for activations, a penalty on
+ *   the parameters added to the loss (given the step) and that step.
  * @returns The loss, gradients and buffers.
  * @example
  * ```ts
@@ -157,8 +157,13 @@ export function lossAndGrads<I>(
     readonly key?: Key
     readonly train?: boolean
     readonly taps?: TapContext
-    /** A regulariser of the parameters, added to the loss (weight decay, a smoothness penalty). */
-    readonly penalty?: (params: Params) => Value
+    /**
+     * A regulariser of the parameters, added to the loss (weight decay, a smoothness penalty, a KL term). It is given the
+     * step too, for a weight that changes during training (KL annealing).
+     */
+    readonly penalty?: (params: Params, step: number) => Value
+    /** The step the penalty is evaluated at (default 0). */
+    readonly step?: number
   } = {},
 ): LossAndGrads {
   let next = buffers
@@ -174,7 +179,7 @@ export function lossAndGrads<I>(
         ...(options.taps === undefined ? {} : { taps: options.taps }),
       }),
     )
-    return options.penalty === undefined ? data : add(data, options.penalty(p))
+    return options.penalty === undefined ? data : add(data, options.penalty(p, options.step ?? 0))
   }
   const { value, grad } = valueAndGrad(objective)(params)
   return { loss: item(value), grads: grad, buffers: concreteTree(next) }
