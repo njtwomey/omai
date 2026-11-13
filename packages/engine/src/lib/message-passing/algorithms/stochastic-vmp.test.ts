@@ -69,9 +69,21 @@ describe('the graph is split into a global and rows', () => {
   it('refuses what it cannot split', () => {
     expect(() => partitionGraph(graph, ['nope'])).toThrow(/is not a variable of the graph/)
     expect(() => partitionGraph(graph, ['y0_0'])).toThrow(/is observed/)
-    expect(() =>
-      partitionGraph(graph, ['mu', ...graph.variables.filter((v) => v.observed === undefined).map((v) => v.name)]),
-    ).toThrow(/no rows to sample/)
+  })
+  it('with every latent global the observations are the rows: one data factor each, the links among globals stay global', () => {
+    const all = partitionGraph(graph, ['mu', ...[...Array(GROUPS).keys()].map((j) => `theta${j}`)])
+    expect(all.rows.length).toBe(GROUPS * PER)
+    expect(all.rows.every((r) => r.variables.length === 0 && r.factors.length === 1)).toBe(true)
+    // the prior of mu and the GROUPS factors theta_j | mu
+    expect(all.globalFactors.length).toBe(1 + GROUPS)
+    const noData = compileGraph(
+      {
+        variables: [{ name: 'm', family: { kind: 'gaussian' } }],
+        factors: [{ operator: 'prior', args: ['m'], params: { eta: [0, 1] } }],
+      },
+      ops,
+    )
+    expect(() => partitionGraph(noData, ['m'])).toThrow(/no rows to sample/)
   })
 })
 

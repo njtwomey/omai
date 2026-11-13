@@ -13,8 +13,8 @@
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
-import { foldIn, type Key, permutation } from '../../random/index.ts'
-import { toFlat } from '../../tensor/index.ts'
+import { foldIn, type Key, normal, permutation } from '../../random/index.ts'
+import { mul, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
 import { ParameterError } from '../core/errors.ts'
 import type { CompiledGraph } from '../core/graph.ts'
@@ -26,7 +26,7 @@ import { beliefOf, marginalsOf } from '../engine/cavity.ts'
 import { evidenceOf } from '../engine/evidence.ts'
 import { klqpProjection } from '../engine/projections.ts'
 import { messagePassingAlgorithm } from '../engine/run.ts'
-import type { MpState } from '../engine/state.ts'
+import type { InitialMessage, MpState } from '../engine/state.ts'
 import { messagePassingSettings, vmpDefaults } from './named.ts'
 
 /** How the global beliefs move toward the minibatch estimate of their target. */
@@ -36,6 +36,11 @@ export type SviGraphSchedule = 'robbins-monro' | 'constant' | 'unit'
 export interface StochasticVmpOptions {
   /** The names of the global variables of the graph (see {@link partitionGraph}). */
   readonly globals: readonly string[]
+  /**
+   * The globals given are all of them (default false): a defined variable among them follows its inputs, and no other defined variable is
+   * taken for a global because its inputs are. A compiler that knows which site each variable belongs to says so.
+   */
+  readonly complete?: boolean
   /** Rows per step; 0 (default) or the number of rows is the whole data. */
   readonly batch?: number
   /** The delay `tau` of the rate `(t + tau)^(-kappa)` (default 1: the first rate is one). */
@@ -48,6 +53,8 @@ export interface StochasticVmpOptions {
   readonly localSweeps?: number
   /** The full-data bound is evaluated every this many steps, from a local pass over every row (default 10; 0: never). */
   readonly elboEvery?: number
+  /** Messages to start from instead of the flat ones (see {@link randomLocalStart}: the random start of the discrete local variables). */
+  readonly initial?: readonly InitialMessage[]
   /** Stop `converged` when no global belief moves more than this in a step (default 0: never; meaningful with the whole data as the batch). */
   readonly tol?: number
 }
@@ -58,7 +65,10 @@ export interface GraphPartition {
   readonly globals: readonly number[]
   /** Of those, the ones defined as a function of global variables alone: they follow their inputs, they are not stepped. */
   readonly derived: readonly number[]
-  /** The rows: the connected components of the local variables, each with its variables and the factors that read them. */
+  /**
+   * The rows: the connected components of the local variables, each with its variables and the factors that read them, and, after them,
+   * every data factor that reads no local variable (an observation of the globals) as a row of its own with no variable.
+   */
   readonly rows: readonly { readonly variables: readonly number[]; readonly factors: readonly number[] }[]
   /** The factors that read no local variable (the priors and the links among globals). */
   readonly globalFactors: readonly number[]
@@ -70,12 +80,14 @@ export interface GraphPartition {
  * The split of a graph into global variables and rows: given the names of the global variables, every other variable that is
  * neither observed nor a function of globals alone is local, and the rows are the connected components of the local variables
  * (two local variables are connected when a factor reads both). A factor that reads a local variable belongs to its row; a factor
- * that reads none is a global factor.
+ * that reads none but reads an observed variable is a row of its own (a model whose latents are all global has the observations as
+ * its rows); a factor that reads neither is a global factor.
  *
  * @param g - The compiled graph.
  * @param globals - The names of the global variables.
+ * @param options - `complete`: the names are all the global variables (a defined variable among them is allowed, and none is promoted).
  * @returns The partition.
- * @throws ParameterError for a name that is not a variable, an observed or a defined one, or when there is no local variable.
+ * @throws ParameterError for a name that is not a variable, an observed one, a defined one (unless `complete`) or a defined one with local inputs, or when there is no row.
  * @concept variational-message-passing
  * @example
  * ```ts
@@ -98,24 +110,49 @@ export interface GraphPartition {
  * [p.rows.length, p.globalFactors, p.rows.map((r) => r.factors)] // => [2, [0], [[1, 2], [3, 4]]]
  * ```
  */
-export function partitionGraph(g: CompiledGraph, globals: readonly string[]): GraphPartition {
+export function partitionGraph(
+  g: CompiledGraph,
+  globals: readonly string[],
+  options: { readonly complete?: boolean } = {},
+): GraphPartition {
+  const complete = options.complete === true
   const isGlobal = new Set<number>()
+  const named: number[] = []
   for (const name of globals) {
     const i = g.index.get(name)
     const v = i === undefined ? undefined : g.variables[i]
     if (i === undefined || v === undefined)
       throw new ParameterError(`stochastic vmp: the global ${name} is not a variable of the graph`)
     if (v.observed !== undefined) throw new ParameterError(`stochastic vmp: the global ${name} is observed`)
-    if (v.definer !== undefined)
+    if (v.definer !== undefined && !complete)
       throw new ParameterError(
         `stochastic vmp: the global ${name} is defined by a deterministic factor, which makes it follow its inputs`,
       )
     isGlobal.add(i)
+    named.push(i)
   }
   const free = (i: number): boolean => (g.variables[i] as CompiledGraph['variables'][number]).observed === undefined
   // A defined variable whose inputs are all global or observed follows them: it is global too, and is refreshed, not stepped.
   const derived: number[] = []
-  let grew = true
+  if (complete) {
+    // The caller named every global variable: a defined one among them must be a function of globals alone, and none is promoted.
+    for (const i of named) {
+      const v = g.variables[i] as CompiledGraph['variables'][number]
+      if (v.definer === undefined) continue
+      const f = g.factors[
+        (g.edges[v.definer] as CompiledGraph['edges'][number]).factor
+      ] as CompiledGraph['factors'][number]
+      const stray = f.ports.filter(
+        (p) => p.variable !== undefined && p.edge >= 0 && p.variable !== i && !isGlobal.has(p.variable),
+      )
+      if (stray.length > 0)
+        throw new ParameterError(
+          `stochastic vmp: the global ${v.name} is defined by ${f.id} from ${stray.map((p) => (g.variables[p.variable as number] as CompiledGraph['variables'][number]).name).join(', ')}, which are not global`,
+        )
+      derived.push(i)
+    }
+  }
+  let grew = !complete
   while (grew) {
     grew = false
     for (const f of g.factors) {
@@ -131,8 +168,6 @@ export function partitionGraph(g: CompiledGraph, globals: readonly string[]): Gr
     }
   }
   const locals = g.variables.flatMap((_, i) => (free(i) && !isGlobal.has(i) ? [i] : []))
-  if (locals.length === 0)
-    throw new ParameterError('stochastic vmp: every variable is global, so there are no rows to sample')
   const parent = new Map(locals.map((i) => [i, i] as const))
   const find = (i: number): number => {
     let r = i
@@ -159,13 +194,22 @@ export function partitionGraph(g: CompiledGraph, globals: readonly string[]): Gr
   const globalFactors: number[] = []
   for (const f of g.factors) {
     const vs = localPorts(f)
-    if (vs.length === 0) globalFactors.push(f.index)
+    // A factor that reads no local variable but reads an observed one is a data factor: a row of its own (the observations of a model
+    // whose latents are all global are the rows a minibatch takes). One that reads neither is a prior or a link among globals.
+    if (vs.length === 0 && f.ports.some((p) => p.variable !== undefined && p.value !== undefined)) {
+      rowOf[f.index] = rows.length
+      rows.push({ variables: [], factors: [f.index] })
+    } else if (vs.length === 0) globalFactors.push(f.index)
     else {
       const r = rowIndex.get(find(vs[0] as number)) as number
       rowOf[f.index] = r
       rows[r]?.factors.push(f.index)
     }
   }
+  if (rows.length === 0)
+    throw new ParameterError(
+      'stochastic vmp: there is no local variable and no data factor, so there are no rows to sample',
+    )
   return { globals: [...isGlobal].sort((a, b) => a - b), derived, rows, globalFactors, rowOf }
 }
 
@@ -255,7 +299,7 @@ function carry(g: CompiledGraph, messages: number[][], variable: number, belief:
  * ```
  */
 export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpOptions): Algorithm<StochasticVmpState> {
-  const partition = partitionGraph(g, options.globals)
+  const partition = partitionGraph(g, options.globals, { complete: options.complete === true })
   const N = partition.rows.length
   const batchOption = options.batch ?? 0
   if (!Number.isInteger(batchOption) || batchOption < 0)
@@ -283,7 +327,11 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
         `stochastic vmp: the global variable ${v.name} has no factor of its own (a prior): its belief would start flat`,
       )
   }
-  const settings = messagePassingSettings(klqpProjection, vmpDefaults, {})
+  const settings = messagePassingSettings(
+    klqpProjection,
+    vmpDefaults,
+    options.initial === undefined ? {} : { initial: options.initial },
+  )
   const base = messagePassingAlgorithm(g, settings)
   const edgeOf = (f: number, q: number): number =>
     (g.factors[f] as CompiledGraph['factors'][number]).ports[q]?.edge ?? -1
@@ -316,6 +364,29 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
     ),
   )
 
+  // The target of a global variable: the messages of its global factors and of the rows `include` takes (scaled by `scale`), or nothing
+  // when one of them could not be computed.
+  const targetOf = (
+    messages: readonly (readonly number[])[],
+    i: number,
+    include: (row: number) => boolean,
+    scale: number,
+  ): Eta | undefined => {
+    const v = g.variables[i] as CompiledGraph['variables'][number]
+    const family = v.family
+    let target: Eta = family.flat
+    for (const e of v.edges) {
+      const edge = g.edges[e] as CompiledGraph['edges'][number]
+      const row = partition.rowOf[edge.factor] as number
+      if (row !== -1 && !include(row)) continue
+      const p = propose(g, settings, messages, e)
+      if (p.kind === 'blocked' || p.kind === 'failed') return undefined
+      const m: Eta = p.kind === 'flat' ? family.flat : p.eta
+      target = family.product(target, row === -1 || scale === 1 ? m : family.power(m, scale))
+    }
+    return target
+  }
+
   const init = (key: Key): StochasticVmpState => {
     const s0 = base.init(key)
     let s: MpState = s0
@@ -324,6 +395,14 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
       s = advancerOf(g, settings, { groups: [globalOrder], size: globalOrder.length }).advance(s0)
     const messages = copyOf(s.messages)
     for (const i of stepped) carry(g, messages, i, beliefOf(g, messages, i))
+    // A start of the local variables is used first: the global beliefs are the messages of every row under it (the M step of EM from
+    // the starting responsibilities), or the local start would be overwritten by the first local sweep from flat global beliefs.
+    if ((options.initial?.length ?? 0) > 0)
+      for (const i of stepped) {
+        const family = (g.variables[i] as CompiledGraph['variables'][number]).family
+        const target = targetOf(messages, i, () => true, 1)
+        if (target !== undefined && family.isProper(target)) carry(g, messages, i, target)
+      }
     refreshDefined(
       g,
       klqpProjection,
@@ -363,20 +442,8 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
     for (const i of stepped) {
       const v = g.variables[i] as CompiledGraph['variables'][number]
       const family = v.family
-      let target: Eta = family.flat
-      let complete = true
-      for (const e of v.edges) {
-        const edge = g.edges[e] as CompiledGraph['edges'][number]
-        const row = partition.rowOf[edge.factor] as number
-        if (row !== -1 && !inBatch.has(row)) continue
-        const p = propose(g, settings, messages, e)
-        if (p.kind === 'blocked' || p.kind === 'failed') {
-          complete = false
-          break
-        }
-        const m: Eta = p.kind === 'flat' ? family.flat : p.eta
-        target = family.product(target, row === -1 || scale === 1 ? m : family.power(m, scale))
-      }
+      const target = targetOf(messages, i, (row) => inBatch.has(row), scale)
+      const complete = target !== undefined
       const old = beliefOf(g, messages, i)
       if (!complete) {
         unresolved++
@@ -384,7 +451,7 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
         counts.skipped++
         continue
       }
-      const next = rho === 1 ? target : family.product(family.power(old, 1 - rho), family.power(target, rho))
+      const next = rho === 1 ? target : family.product(family.power(old, 1 - rho), family.power(target as Eta, rho))
       if (!family.isProper(next) && family.isProper(old)) {
         counts.events++
         counts.skipped++
@@ -458,7 +525,7 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
  * of the model reads this.
  *
  * @param g - The compiled graph.
- * @param globals - The names of the global variables (as given to {@link stochasticVmpAlgorithm}).
+ * @param globals - The names of the global variables (as given to {@link stochasticVmpAlgorithm}), or the partition ({@link partitionGraph}).
  * @param state - A state of the run.
  * @param sweeps - Local sweeps (default 10).
  * @returns The state with every row's local beliefs.
@@ -488,11 +555,13 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
  */
 export function stochasticVmpLocals(
   g: CompiledGraph,
-  globals: readonly string[],
+  globals: readonly string[] | GraphPartition,
   state: StochasticVmpState,
   sweeps = 10,
 ): StochasticVmpState {
-  const partition = partitionGraph(g, globals)
+  const partition = Array.isArray(globals)
+    ? partitionGraph(g, globals as readonly string[])
+    : (globals as GraphPartition)
   const globalSet = new Set(partition.globals)
   const settings = messagePassingSettings(klqpProjection, vmpDefaults, {})
   const order = g.factors.flatMap((f) =>
@@ -502,4 +571,60 @@ export function stochasticVmpLocals(
   let s: MpState = state
   for (let k = 0; k < sweeps; k++) s = advancerOf(g, settings, { groups: [order], size: order.length }).advance(s)
   return { ...state, messages: s.messages, start: s.start }
+}
+
+/**
+ * A random start for the discrete local variables: a message of independent normal log weights on the last edge of each (the one
+ * of the factor that reads its data, so it is the starting responsibility the first sweep sees), the usual way to break the symmetry
+ * of a mixture or a topic model, where the flat start has every component alike. Pass the result as `initial` to
+ * {@link stochasticVmpAlgorithm} or to `vmpAlgorithm`, which gives the batch run the same start.
+ *
+ * @param g - The compiled graph.
+ * @param partition - The split of the graph ({@link partitionGraph}).
+ * @param key - The key the log weights are drawn from.
+ * @param scale - The standard deviation of the log weights (default 1).
+ * @returns The start messages, none when no local variable is discrete.
+ * @concept variational-message-passing
+ * @example
+ * ```ts
+ * import { compileGraph, defaultOperators, partitionGraph, randomLocalStart } from 'omai-engine/message-passing'
+ * import { key } from 'omai-engine/random'
+ * const g = compileGraph(
+ *   {
+ *     variables: [
+ *       { name: 'p', family: { kind: 'dirichlet', size: 2 } }, { name: 'z', family: { kind: 'discrete', size: 2 } },
+ *       { name: 'y', family: { kind: 'discrete', size: 2 }, observed: 1 },
+ *     ],
+ *     factors: [
+ *       { operator: 'prior', args: ['p'], params: { eta: [0, 0] } },
+ *       { operator: 'discrete', args: ['z', 'p'] },
+ *       { operator: 'table', args: ['y', 'z'], params: { states: [2, 2], values: [0.8, 0.2, 0.3, 0.7] } },
+ *     ],
+ *   },
+ *   defaultOperators(),
+ * )
+ * randomLocalStart(g, partitionGraph(g, ['p']), key(0)).map((m) => [m.factor, m.port, m.eta.length]) // => [[2, 1, 2]]
+ * ```
+ */
+export function randomLocalStart(
+  g: CompiledGraph,
+  partition: GraphPartition,
+  key: Key,
+  scale = 1,
+): readonly InitialMessage[] {
+  const out: InitialMessage[] = []
+  const locals = partition.rows.flatMap((r) => r.variables)
+  for (const [k, i] of locals.entries()) {
+    const v = g.variables[i] as CompiledGraph['variables'][number]
+    if (v.family.kind !== 'discrete' && v.family.kind !== 'bernoulli') continue
+    const e = v.edges[v.edges.length - 1]
+    if (e === undefined) continue
+    const edge = g.edges[e] as CompiledGraph['edges'][number]
+    out.push({
+      factor: edge.factor,
+      port: edge.port,
+      eta: toFlat(mul(normal(foldIn(key, k), [v.family.size]), scale)),
+    })
+  }
+  return out
 }

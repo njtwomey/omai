@@ -70,7 +70,7 @@ function breakerOfSpec(a: SpecAnalysis, latent: string): string {
  *   const theta = b.latent('theta', normal(mu, 1))
  *   b.observe('y', normal(theta, 1), b.data('y', { dims: ['row'] }))
  * })
- * conjugateNaturalVerdict(analyseSpec(m)).reason.slice(0, 74) // => "no usable conjugate structure for mu: the latent 'theta' (normal) is built o"
+ * conjugateNaturalVerdict(analyseSpec(m)).reason.includes("the latent 'theta' (normal) is built on 'mu' (normal)") // => true
  * ```
  */
 export function conjugateNaturalVerdict(a: ModelAnalysis): Verdict {
