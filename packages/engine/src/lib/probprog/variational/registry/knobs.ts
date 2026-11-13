@@ -142,7 +142,7 @@ export const loopKnobs: Record<string, Space> = {
     default: 0,
     label: 'minibatch',
     description:
-      'draw this many of the elements of every larger plate at each step, scaling their log densities (0: the program as written)',
+      'draw this many of the elements of every larger plate at each step, scaling their log densities (0: the program as written); the plate bodies must read their data by the plate indices',
   }),
   initScale,
 }
