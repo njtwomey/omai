@@ -16,10 +16,16 @@ import {
   add,
   arange,
   asTensor,
+  cast,
+  concat,
   diagonal,
+  equal,
   eye,
-  fromStorage,
-  full,
+  greaterEqual,
+  less,
+  lessEqual,
+  logicalAnd,
+  logicalOr,
   matmul,
   maximum,
   mul,
@@ -31,9 +37,9 @@ import {
   type Tensor,
   type TensorLike,
   take,
-  toFlat,
   transpose,
   type Value,
+  where,
   zeros,
 } from '../../../tensor/index.ts'
 import { isolated } from '../../_stack.ts'
@@ -166,22 +172,29 @@ function masksOf(
     return { sites: names, within: withinOf(names), parents: [...wanted].sort((a, b2) => a - b2), size }
   })
   const D = sites.reduce((a, s) => a + s.size, 0)
-  // The flat positions of the ones of the two masks: which coordinates a block reads, and which entries its factor learns.
-  const depAt: number[] = []
-  const lamAt: number[] = []
   const spans = blocks.map((b) => {
     const first = byName.get(b.sites[0] as string) as GuideSite
     return { start: first.offset, end: first.offset + b.size }
   })
+  // The two masks as comparisons of index grids (row i, column j): which coordinates a block reads (the columns of its parents'
+  // spans), and which entries its factor learns (the lower triangle inside the block, or its diagonal).
+  const rows = reshape(arange(D), [D, 1])
+  const cols = reshape(arange(D), [1, D])
+  const within = (index: Value, span: { start: number; end: number }): Value =>
+    logicalAnd(greaterEqual(index, span.start), less(index, span.end))
+  let depMask: Value = zeros([D, D])
+  let lamMask: Value = zeros([D, D])
   let parameters = 0
   blocks.forEach((b, bi) => {
-    const { start, end } = spans[bi] as { start: number; end: number }
-    for (let i = start; i < end; i++) {
-      for (let j = start; j <= i; j++) if (b.within === 'full' || i === j) lamAt.push(i * D + j)
-      for (const c of b.parents) {
-        const sp = spans[c] as { start: number; end: number }
-        for (let j = sp.start; j < sp.end; j++) depAt.push(i * D + j)
-      }
+    const span = spans[bi] as { start: number; end: number }
+    const inRows = within(rows, span)
+    const learns = b.within === 'full' ? logicalAnd(within(cols, span), lessEqual(cols, rows)) : equal(cols, rows)
+    lamMask = add(lamMask, where(logicalAnd(inRows, learns), 1, 0))
+    if (b.parents.length > 0) {
+      const reads = b.parents
+        .map((c) => within(cols, spans[c] as { start: number; end: number }))
+        .reduce((a, c) => logicalOr(a, c))
+      depMask = add(depMask, where(logicalAnd(inRows, reads), 1, 0))
     }
     parameters += b.within === 'full' ? (b.size * (b.size + 1)) / 2 : b.size
     parameters += b.parents.reduce(
@@ -194,15 +207,10 @@ function masksOf(
   })
   return {
     structure: { blocks, size: D, parameters },
-    dep: maskOf(depAt, D),
-    lam: maskOf(lamAt, D),
+    dep: primalOf(cast(depMask, 'float64')),
+    lam: primalOf(cast(lamMask, 'float64')),
     spans,
   }
-}
-
-/** A `[D, D]` matrix of ones at the given flat positions and zeros elsewhere. */
-function maskOf(at: readonly number[], D: number): Tensor {
-  return reshape(scatterAdd([D * D], at, full([at.length], 1), 0), [D, D]) as Tensor
 }
 
 /** The covariance factor L = (I - B)^-1 Lambda of the sequential linear-Gaussian conditionals, from the parameters. */
@@ -362,47 +370,59 @@ export function autoStructured<D = void>(
 export function structuredInitialParams<D = void>(
   model: Model<D>,
   data: D,
-  gaussian: { readonly mean: ArrayLike<number>; readonly covariance: TensorLike },
+  gaussian: { readonly mean: TensorLike; readonly covariance: TensorLike },
   options: AutoStructuredOptions = {},
 ): Record<string, Tensor> {
   const sites = cachedGuideSites(model)(data)
   const m = isolated(() => masksOf(sites, analyse(model, data), options))
   const D = m.structure.size
   const cov = primalOf(asTensor(gaussian.covariance))
-  const depAt: number[] = []
-  const depValues: number[] = []
-  const scaleAt: number[] = []
-  const scaleValues: number[] = []
-  const matrix = (rows: readonly number[], cols: readonly number[]): Value => take(take(cov, rows, 0), cols, 1)
-  m.structure.blocks.forEach((b, bi) => {
+  const matrix = (rows: Value, cols: Value): Value => take(take(cov, rows, 0), cols, 1)
+  // The flat positions (row * D + column) of a block of rows by a set of columns: where its values go in the `[D, D]` matrix.
+  const positions = (rows: Value, cols: Value): Value =>
+    reshape(add(mul(reshape(rows, [-1, 1]), D), reshape(cols, [1, -1])), [-1])
+  const placed = (at: readonly Value[], values: readonly Value[]): Tensor =>
+    at.length === 0
+      ? zeros([D, D])
+      : (primalOf(reshape(scatterAdd([D * D], concat(at), concat(values), 0), [D, D])) as Tensor)
+  const blocks = m.structure.blocks.map((b, bi) => {
     const span = m.spans[bi] as { start: number; end: number }
-    const rows = toFlat(arange(span.start, span.end))
-    const parents = b.parents.flatMap((c) => {
-      const sp = m.spans[c] as { start: number; end: number }
-      return toFlat(arange(sp.start, sp.end))
-    })
+    const rows = arange(span.start, span.end)
+    const parents =
+      b.parents.length === 0
+        ? undefined
+        : concat(
+            b.parents.map((c) =>
+              arange(
+                (m.spans[c] as { start: number; end: number }).start,
+                (m.spans[c] as { start: number; end: number }).end,
+              ),
+            ),
+          )
     let conditional: Value = matrix(rows, rows)
-    if (parents.length > 0) {
+    let dep: { at: Value; values: Value } | undefined
+    if (parents !== undefined) {
       const sbp = matrix(rows, parents)
       const spp = matrix(parents, parents)
       // B = S_bp S_pp^-1, through the symmetric solve S_pp B^T = S_pb.
       const bmat = transpose(solve(spp, transpose(sbp)))
-      depAt.push(...rows.flatMap((i) => parents.map((j) => i * D + j)))
-      depValues.push(...toFlat(primalOf(bmat)))
+      dep = { at: positions(rows, parents), values: reshape(primalOf(bmat), [-1]) }
       conditional = sub(conditional, matmul(bmat, transpose(sbp)))
     }
     const sym = mul(add(conditional, transpose(conditional)), 0.5)
-    const n = rows.length
-    scaleAt.push(...rows.flatMap((i) => rows.map((j) => i * D + j)))
-    scaleValues.push(
-      ...toFlat(primalOf(b.within === 'full' ? cholesky(sym) : mul(eye(n), sqrt(maximum(diagonal(sym), 1e-12))))),
-    )
+    const n = span.end - span.start
+    const factor = primalOf(b.within === 'full' ? cholesky(sym) : mul(eye(n), sqrt(maximum(diagonal(sym), 1e-12))))
+    return { dep, scale: { at: positions(rows, rows), values: reshape(factor, [-1]) } }
   })
-  const placed = (at: readonly number[], values: readonly number[]): Tensor =>
-    reshape(scatterAdd([D * D], at, values, 0), [D, D]) as Tensor
   return {
-    auto_loc: fromStorage(Float64Array.from(gaussian.mean), [D], 'float64'),
-    auto_dep: placed(depAt, depValues),
-    auto_scale_tril: placed(scaleAt, scaleValues),
+    auto_loc: reshape(asTensor(gaussian.mean), [D]) as Tensor,
+    auto_dep: placed(
+      blocks.flatMap((b) => (b.dep === undefined ? [] : [b.dep.at])),
+      blocks.flatMap((b) => (b.dep === undefined ? [] : [b.dep.values])),
+    ),
+    auto_scale_tril: placed(
+      blocks.map((b) => b.scale.at),
+      blocks.map((b) => b.scale.values),
+    ),
   }
 }

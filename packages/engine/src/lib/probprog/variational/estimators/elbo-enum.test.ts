@@ -5,7 +5,19 @@ import { describe, expect, it } from 'vitest'
 import { valueAndGrad } from '../../../autodiff/index.ts'
 import { bernoulli, categorical, normal } from '../../../dists/index.ts'
 import { foldIn, key } from '../../../random/index.ts'
-import { add, log, mul, primalOf, sigmoid, sub, take, tensor, toFlat, type Value } from '../../../tensor/index.ts'
+import {
+  add,
+  log,
+  mul,
+  primalOf,
+  sigmoid,
+  sub,
+  type Tensor,
+  take,
+  tensor,
+  toFlat,
+  type Value,
+} from '../../../tensor/index.ts'
 import { seed, substitute, traceOf } from '../../handlers.ts'
 import { type Model, observe, param, plate, sample } from '../../primitives.ts'
 import { traceElbo } from './elbo.ts'
@@ -43,7 +55,7 @@ describe('enumerating a discrete guide site', () => {
     const m = gradientMoments({ estimator: est, model, guide, data: undefined, params: p, key: key(0), repeats: 5 })
     expect(Math.abs(m.elboMean - (toFlat(primalOf(value as Value))[0] ?? 0))).toBeLessThan(1e-12)
     expect(m.elboSd).toBeLessThan(1e-12)
-    expect(Math.abs((m.mean['l']?.[0] ?? 0) - exactGrad)).toBeLessThan(1e-12)
+    expect(Math.abs((toFlat(m.mean['l'] as Tensor)[0] ?? 0) - exactGrad)).toBeLessThan(1e-12)
     expect(m.totalVariance).toBeLessThan(1e-20)
     const noisy = gradientMoments({
       estimator: traceElbo({ baselineDecay: 0 }),
@@ -99,11 +111,14 @@ describe('enumerating a discrete guide site', () => {
     const enumd = run(traceEnumElbo(), { baseline: 0 })
     const graph = run(traceGraphElbo({ baseline: 'none' }))
     for (const k of ['l', 'loc', 'scale'] as const)
-      for (let i = 0; i < (enumd.mean[k]?.length ?? 0); i++) {
-        const se = Math.sqrt(((enumd.variance[k]?.[i] ?? 0) + (graph.variance[k]?.[i] ?? 0)) / repeats)
-        expect(Math.abs((enumd.mean[k]?.[i] ?? 0) - (graph.mean[k]?.[i] ?? 0)), `${k}[${i}]`).toBeLessThan(
-          4.5 * se + 1e-9,
+      for (let i = 0; i < (toFlat(enumd.mean[k] as Tensor).length ?? 0); i++) {
+        const se = Math.sqrt(
+          ((toFlat(enumd.variance[k] as Tensor)[i] ?? 0) + (toFlat(graph.variance[k] as Tensor)[i] ?? 0)) / repeats,
         )
+        expect(
+          Math.abs((toFlat(enumd.mean[k] as Tensor)[i] ?? 0) - (toFlat(graph.mean[k] as Tensor)[i] ?? 0)),
+          `${k}[${i}]`,
+        ).toBeLessThan(4.5 * se + 1e-9)
       }
     expect(enumd.totalVariance).toBeLessThan(graph.totalVariance)
   })

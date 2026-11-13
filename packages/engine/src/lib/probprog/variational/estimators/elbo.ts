@@ -9,6 +9,7 @@ import { klDivergence } from '../../../dists/index.ts'
 import { foldIn, type Key } from '../../../random/index.ts'
 import {
   add,
+  asTensor,
   item,
   logsumexp,
   mul,
@@ -383,7 +384,7 @@ export function importanceWeightedElbo(options: { readonly numParticles?: number
  * The bound of an estimator at fixed log weights, as Renyi and importance-weighted estimators compute it (for checks
  * against other libraries).
  *
- * @param logWeights - log p - log q per particle.
+ * @param logWeights - log p - log q per particle, as a vector.
  * @param alpha - The Renyi order (0 for the importance-weighted bound).
  * @returns The bound.
  * @example
@@ -392,7 +393,8 @@ export function importanceWeightedElbo(options: { readonly numParticles?: number
  * renyiBound([0, 0], 0) // => 0
  * ```
  */
-export function renyiBound(logWeights: readonly number[], alpha: number): number {
-  const v = stopGradient(tensor(logWeights.map((x) => x * (1 - alpha))))
-  return (item(logsumexp(v)) - Math.log(logWeights.length)) / (1 - alpha)
+export function renyiBound(logWeights: TensorLike, alpha: number): number {
+  const w = asTensor(logWeights)
+  const v = stopGradient(mul(w, 1 - alpha))
+  return (item(logsumexp(v)) - Math.log(w.shape[0] ?? 0)) / (1 - alpha)
 }

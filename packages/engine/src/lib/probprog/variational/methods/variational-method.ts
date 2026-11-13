@@ -417,8 +417,8 @@ export function variationalMethod(
         restartPerturbation: knob(config, 'restartPerturbation', 0.5),
       })
       const alg = restorable(inner, foldIn(key, 0), {
-        to: (s) => inner.serialise(s),
-        from: (j) => inner.deserialise(j),
+        to: inner.codec.to,
+        from: inner.codec.from,
       })
       const varianceEvery = num(config, 'varianceEvery')
       const repeats = num(config, 'varianceRepeats')

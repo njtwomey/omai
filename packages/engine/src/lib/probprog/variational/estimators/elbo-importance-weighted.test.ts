@@ -17,7 +17,9 @@ import {
   sliceAxis,
   square,
   sub,
+  type Tensor,
   tensor,
+  toFlat,
 } from '../../../tensor/index.ts'
 import { type Model, observe, sample } from '../../primitives.ts'
 import { autoNormal } from '../guides/guides.ts'
@@ -50,13 +52,15 @@ describe('the gradient of the importance-weighted bound at the exact posterior',
     expect(m.elboSd).toBeLessThan(1e-12)
     // The score part of the gradient, -sum_k w_k d log q(z_k) / d phi, is noise with mean zero.
     expect(m.totalVariance).toBeGreaterThan(1e-3)
-    expect(Math.abs(m.mean['z_auto_loc']?.[0] ?? Number.NaN)).toBeLessThan(5 * Math.sqrt(m.totalVariance / 200))
+    expect(Math.abs(toFlat(m.mean['z_auto_loc'] as Tensor)[0] ?? Number.NaN)).toBeLessThan(
+      5 * Math.sqrt(m.totalVariance / 200),
+    )
   })
 
   it('has no variance for the doubly reparameterised estimator of the same bound', () => {
     const m = moments(dregElbo({ numParticles: 5 }))
     expect(m.totalVariance).toBeLessThan(1e-20)
-    expect(Math.abs(m.mean['z_auto_loc']?.[0] ?? Number.NaN)).toBeLessThan(1e-9)
+    expect(Math.abs(toFlat(m.mean['z_auto_loc'] as Tensor)[0] ?? Number.NaN)).toBeLessThan(1e-9)
   })
 })
 

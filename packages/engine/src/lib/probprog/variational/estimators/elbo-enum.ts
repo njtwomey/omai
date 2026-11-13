@@ -10,11 +10,16 @@ import { OmaiError } from '../../../base/index.ts'
 import { foldIn, type Key } from '../../../random/index.ts'
 import {
   add,
+  arange,
   cast,
+  div,
   exp,
+  floor,
   item,
+  mod,
   mul,
   neg,
+  pow,
   primalOf,
   reshape,
   stopGradient,
@@ -84,12 +89,11 @@ function cellValues(sites: readonly Enumerated[], index: number): Record<string,
   let rest = index
   for (let s = sites.length - 1; s >= 0; s--) {
     const e = sites[s] as Enumerated
-    const digits: number[] = []
-    for (let j = 0; j < e.size; j++) {
-      digits.unshift(e.low + (rest % e.states))
-      rest = Math.floor(rest / e.states)
-    }
-    out[e.name] = cast(reshape(tensor(digits), e.shape), e.dtype)
+    // Element j of the site is the digit of weight states^(size - 1 - j) in what is left of the index: the last varies fastest.
+    const weights = pow(e.states, arange(e.size - 1, -1, -1))
+    const digits = add(mod(floor(div(rest, weights)), e.states), e.low)
+    rest = Math.floor(rest / e.states ** e.size)
+    out[e.name] = cast(reshape(digits, e.shape), e.dtype)
   }
   return out
 }

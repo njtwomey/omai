@@ -8,25 +8,30 @@
  */
 
 import { type Json, OmaiError } from '../../../base/index.ts'
-import { cholesky, solveTriangular } from '../../../numerics/linalg/index.ts'
+import { cholesky, ddot, solveTriangular } from '../../../numerics/linalg/index.ts'
 import { bfgsInverseUpdate, type LbfgsState, lbfgsAlgorithm, twoLoopRecursion } from '../../../optim/index.ts'
 import { choice, foldIn, type Key, key as makeKey, normal as normalDraws } from '../../../random/index.ts'
 import { importanceEss, paretoSmoothedWeights } from '../../../sampling/index.ts'
 import {
   add,
+  asTensor,
   concat,
   diagonal,
+  div,
+  exp,
   fromStorage,
   item,
   log,
   logsumexp,
   matmul,
+  max,
   mul,
   neg,
   primalOf,
   reshape,
   sub,
   sum,
+  type Tensor,
   take,
   toFlat,
   transpose,
@@ -104,20 +109,14 @@ export interface PathfinderOptions {
   readonly ftol?: number
 }
 
-const dotted = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
-  let s = 0
-  for (let i = 0; i < a.length; i++) s += (a[i] ?? 0) * (b[i] ?? 0)
-  return s
-}
-
 /** The inverse Hessian estimate of an L-BFGS history as a dense matrix: the scaled identity updated by each pair, oldest first. */
 function inverseHessian(s: readonly Float64Array[], y: readonly Float64Array[], n: number): Float64Array {
   const newest = s.length - 1
   const gamma =
     newest < 0
       ? 1
-      : dotted(s[newest] as Float64Array, y[newest] as Float64Array) /
-        dotted(y[newest] as Float64Array, y[newest] as Float64Array)
+      : ddot(s[newest] as Float64Array, y[newest] as Float64Array) /
+        ddot(y[newest] as Float64Array, y[newest] as Float64Array)
   let h: Float64Array = new Float64Array(n * n)
   for (let i = 0; i < n; i++) h[i * n + i] = gamma
   for (let i = 0; i < s.length; i++) h = bfgsInverseUpdate(h, s[i] as Float64Array, y[i] as Float64Array)
@@ -329,7 +328,7 @@ export function pathfinderAlgorithm<D = void>(
         }
         let finalDraws = Float64Array.from(rows)
         if (mode === 'resample' && !Number.isNaN(paretoK)) {
-          const idx = choice(foldIn(ctx.key, 1 << 20), total, total, { weights: Array.from(normaliseExp(logWeights)) })
+          const idx = choice(foldIn(ctx.key, 1 << 20), total, total, { weights: normaliseExp(logWeights) })
           finalDraws = Float64Array.from(toFlat(primalOf(take(reshape(draws, [total, D]), idx, 0))))
           logWeights = new Float64Array(total)
         }
@@ -348,12 +347,10 @@ export function pathfinderAlgorithm<D = void>(
   }
 }
 
-const normaliseExp = (lw: Float64Array): Float64Array => {
-  let m = Number.NEGATIVE_INFINITY
-  for (const v of lw) if (v > m) m = v
-  const w = Float64Array.from(lw, (v) => Math.exp(v - m))
-  const total = w.reduce((a, b) => a + b, 0)
-  return w.map((v) => v / total)
+/** The weights exp(lw - max) / sum of the same, for log weights `lw`. */
+const normaliseExp = (lw: Float64Array): Tensor => {
+  const w = exp(sub(asTensor(lw), max(asTensor(lw))))
+  return primalOf(div(w, sum(w)))
 }
 
 /**

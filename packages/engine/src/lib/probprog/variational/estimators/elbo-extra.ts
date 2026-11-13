@@ -12,6 +12,7 @@ import {
   exp,
   item,
   logsumexp,
+  max,
   mul,
   neg,
   primalOf,
@@ -21,7 +22,6 @@ import {
   sum,
   type TensorLike,
   tensor,
-  toFlat,
   type Value,
 } from '../../../tensor/index.ts'
 import { logJoint, traceLogJoint } from '../../density.ts'
@@ -137,15 +137,15 @@ export function dregElbo(options: DregElboOptions = {}): ElboEstimator<null> {
       const w = stack(logw)
       const bound = sub(logsumexp(stopGradient(w)), Math.log(k))
       const normalised = exp(sub(stopGradient(w), logsumexp(stopGradient(w))))
-      const weights = toFlat(primalOf(normalised))
+      const weights = primalOf(normalised)
       // The surrogate: the squared normalised weights times the log weights; its value is not the bound's, its gradient is.
       const surrogate = sum(mul(mul(normalised, normalised), w))
-      const ess = 1 / weights.reduce((a, x) => a + x * x, 0)
+      const ess = 1 / item(sum(mul(weights, weights)))
       return {
         loss: neg(surrogate),
         elbo: num(bound),
         state: null,
-        diagnostics: { ess, maxWeight: Math.max(...weights) },
+        diagnostics: { ess, maxWeight: item(max(weights)) },
       }
     },
   }

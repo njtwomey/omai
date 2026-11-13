@@ -18,16 +18,18 @@ import {
 import { foldIn, type Key, normal } from '../../../random/index.ts'
 import {
   add,
+  cast,
   concat,
-  fromStorage,
   mul,
   primalOf,
+  stack,
   type Tensor,
   type TensorLike,
   tensor,
   toFlat,
   treeMap,
   type Value,
+  zeros,
 } from '../../../tensor/index.ts'
 import {
   type Algorithm,
@@ -124,7 +126,7 @@ interface WireRestarts extends Omit<SviRestarts, 'best'> {
   readonly best: WireRun | null
 }
 
-/** A state, or a run a state holds, with its parameters as records: the form `serialise` writes, and the form every state stored before the typed spec has. */
+/** A state, or a run a state holds, with its parameters as records: the form the state's codec writes, and the form every state stored before the typed spec has. */
 function wireOf(s: SviRun & { readonly restart?: SviRestarts | null }): WireRun {
   const { restart: r, ...run } = s
   return {
@@ -159,10 +161,13 @@ function fromWire(w: WireRun, spec: GuideSpec | undefined): SviRun & { readonly 
 }
 
 /**
- * {@link sviAlgorithm}'s algorithm: it serialises its own state, with the parameters written as the string-keyed records they have
- * always been (the typed spec is rebuilt from the algorithm's guide when a state is restored, after `init` has run once).
+ * {@link sviAlgorithm}'s algorithm, with the codec of its state: `to` writes the parameters as the string-keyed records they have
+ * always been and `from` binds them to the guide's spec again (which exists once `init` has run). A method that makes the run
+ * resumable gives the codec to `restorable`; the algorithm itself has no `serialise`, so a plain run records no checkpoints.
  */
-export type SviAlgorithm = Algorithm<SviState> & Required<Pick<Algorithm<SviState>, 'serialise' | 'deserialise'>>
+export type SviAlgorithm = Algorithm<SviState> & {
+  readonly codec: { readonly to: (state: SviState) => Json; readonly from: (json: Json) => SviState }
+}
 
 /** Options of {@link sviAlgorithm} and {@link svi}. */
 export interface SviOptions<D> {
@@ -488,7 +493,7 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
               starts,
               index: 0,
               winner: -1,
-              scores: tensor([] as number[]),
+              scores: zeros([0]),
               best: null,
               bestIndex: -1,
               bestScore: Number.NaN,
@@ -515,8 +520,10 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
         Object.entries(toRecord(s.params)).map(([k, v]) => [`params.${k}`, { role: 'param' as const, value: v }]),
       ),
     }),
-    serialise: (s) => stateToJson(wireOf(s)),
-    deserialise: (j) => fromWire(stateFromJson(j) as WireRun, spec) as SviState,
+    codec: {
+      to: (s) => stateToJson(wireOf(s)),
+      from: (j) => fromWire(stateFromJson(j) as WireRun, spec) as SviState,
+    },
   }
 }
 
@@ -882,22 +889,16 @@ export function sviPosterior<D = void>(
       status,
       diagnostics,
       sampler: (k, n) => {
-        const out: Record<string, number[]> = {}
-        const shapes: Record<string, readonly number[]> = {}
-        for (let i = 0; i < n; i++) {
-          const t = traceOf(seed(substitute(guide, params), foldIn(k, i)), data)
-          for (const name of sites) {
-            const s = t.sites.get(name)
-            if (s?.type !== 'sample') continue
-            shapes[name] = s.value.shape
-            out[name] = [...(out[name] ?? []), ...toFlat(primalOf(s.value))]
-          }
-        }
+        // One trace per draw; each site's draws are stacked along a new leading axis.
+        const traces = Array.from({ length: n }, (_, i) => traceOf(seed(substitute(guide, params), foldIn(k, i)), data))
         return Object.fromEntries(
-          sites.map((name) => [
-            name,
-            fromStorage(Float64Array.from(out[name] ?? []), [n, ...(shapes[name] ?? [])], 'float64'),
-          ]),
+          sites.map((name) => {
+            const values = traces.flatMap((t) => {
+              const s = t.sites.get(name)
+              return s?.type === 'sample' ? [primalOf(s.value)] : []
+            })
+            return [name, values.length === 0 ? zeros([n]) : primalOf(cast(stack(values), 'float64'))]
+          }),
         )
       },
     })

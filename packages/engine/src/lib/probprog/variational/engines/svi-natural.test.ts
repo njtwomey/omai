@@ -69,8 +69,8 @@ describe('the natural-gradient step is the CAVI update on a conjugate model', ()
       const g = grad as Record<string, Value>
       // The gradient of the (maximised) ELBO is minus that of its negative.
       const r = naturalStepDiagonal([m], [s], [item(g['m'] as Value)], [item(g['s'] as Value)], 1)
-      expect(Math.abs((r.loc[0] ?? 0) - m0), `from ${m}, ${s}`).toBeLessThan(1e-9)
-      expect(Math.abs((r.scale[0] ?? 0) - s0), `from ${m}, ${s}`).toBeLessThan(1e-9)
+      expect(Math.abs((toFlat(r.loc)[0] ?? 0) - m0), `from ${m}, ${s}`).toBeLessThan(1e-9)
+      expect(Math.abs((toFlat(r.scale)[0] ?? 0) - s0), `from ${m}, ${s}`).toBeLessThan(1e-9)
     }
   })
 
@@ -91,15 +91,15 @@ describe('the natural-gradient step is the CAVI update on a conjugate model', ()
     const gSigma = mul(sub(primalOf(inv(sigma)), lambda), 0.5)
     const r = naturalStepFullRank(mu as Tensor, sigma as Tensor, gMu as Tensor, gSigma as Tensor, 1)
     const cov = toFlat(post.covariance)
-    expect(Math.abs((r.loc[0] ?? 0) - (toFlat(post.mean)[0] ?? 0))).toBeLessThan(1e-9)
-    for (let i = 0; i < 4; i++) expect(Math.abs((r.scale[i] ?? 0) - (cov[i] ?? 0))).toBeLessThan(1e-9)
+    expect(Math.abs((toFlat(r.loc)[0] ?? 0) - (toFlat(post.mean)[0] ?? 0))).toBeLessThan(1e-9)
+    for (let i = 0; i < 4; i++) expect(Math.abs((toFlat(r.scale)[i] ?? 0) - (cov[i] ?? 0))).toBeLessThan(1e-9)
     expect(Math.abs(transpose(sigma).shape[0] ?? 0)).toBe(2)
   })
 
   it('cuts the rate so the precision stays positive', () => {
     const r = naturalStepDiagonal([0], [1], [0], [6], 1)
-    expect(r.scale[0]).toBeGreaterThan(0)
-    expect(Number.isFinite(r.loc[0])).toBe(true)
+    expect(toFlat(r.scale)[0]).toBeGreaterThan(0)
+    expect(Number.isFinite(toFlat(r.loc)[0])).toBe(true)
   })
 
   it('has a Robbins-Monro rate that starts at one and falls', () => {

@@ -20,6 +20,7 @@ import {
   type Tensor,
   tensor,
   toFlat,
+  zeros,
 } from '../../../tensor/index.ts'
 
 /** How many recent estimates the blow-up rule and the score of a start look at. */
@@ -69,7 +70,7 @@ export interface Look {
   readonly stop: boolean
 }
 
-const empty = (): Tensor => tensor([] as number[])
+const empty = (): Tensor => zeros([0])
 
 /**
  * A monitor that has seen nothing.

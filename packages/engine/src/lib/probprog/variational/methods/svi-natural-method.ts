@@ -227,8 +227,8 @@ export function naturalGradientSviMethod(
         ...(typeof config['lineSearch'] === 'number' ? { lineSearch: config['lineSearch'] } : {}),
       })
       const alg = restorable(inner, foldIn(key, 0), {
-        to: (s) => inner.serialise(s),
-        from: (j) => inner.deserialise(j),
+        to: inner.codec.to,
+        from: inner.codec.from,
       })
       return {
         ...alg,

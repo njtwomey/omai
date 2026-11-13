@@ -25,6 +25,7 @@ import {
   square,
   sub,
   sum,
+  type Tensor,
   take,
   tensor,
   toFlat,
@@ -162,7 +163,7 @@ describe('the objective of the mixture guide is the ELBO of the mixture', () => 
       for (let i = 0; i < 2; i++) {
         const fd = (mixtureElbo(moved(overlap, name, i, h)) - mixtureElbo(moved(overlap, name, i, -h))) / (2 * h)
         // The loss is minus the ELBO.
-        expect(Math.abs(-(m.mean[name]?.[i] ?? Number.NaN) - fd)).toBeLessThan(0.08)
+        expect(Math.abs(-(toFlat(m.mean[name] as Tensor)[i] ?? Number.NaN) - fd)).toBeLessThan(0.08)
       }
     }
   }, 120_000)

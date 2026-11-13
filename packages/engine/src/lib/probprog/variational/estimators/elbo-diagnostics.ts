@@ -19,8 +19,8 @@ import {
   stack,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
-  toFlat,
   type Value,
 } from '../../../tensor/index.ts'
 import type { Model } from '../../primitives.ts'
@@ -29,9 +29,9 @@ import type { ElboEstimator } from './elbo.ts'
 /** What {@link gradientMoments} measured. */
 export interface GradientMoments {
   /** The mean gradient of the loss (minus the ELBO's gradient) per parameter, flattened. */
-  readonly mean: Readonly<Record<string, Float64Array>>
+  readonly mean: Readonly<Record<string, Tensor>>
   /** The unbiased sample variance of each coordinate of the gradient. */
-  readonly variance: Readonly<Record<string, Float64Array>>
+  readonly variance: Readonly<Record<string, Tensor>>
   /** The sum of the coordinates' variances: the expected squared distance of one gradient from the mean. */
   readonly totalVariance: number
   /** The squared norm of the mean gradient over the total variance (large: the gradient is mostly signal). */
@@ -97,8 +97,8 @@ export function gradientMoments<D = void>(options: GradientMomentsOptions<D>): G
     for (const k of names) grads[k]?.push(reshape(primalOf((grad as Record<string, Value>)[k] as Value), [-1]))
     elbos.push(elbo)
   }
-  const mean: Record<string, Float64Array> = {}
-  const variance: Record<string, Float64Array> = {}
+  const mean: Record<string, Tensor> = {}
+  const variance: Record<string, Tensor> = {}
   const variances: Value[] = []
   const means: Value[] = []
   for (const k of names) {
@@ -108,8 +108,8 @@ export function gradientMoments<D = void>(options: GradientMomentsOptions<D>): G
     const v = div(sum(square(sub(g, m)), 0), repeats - 1)
     means.push(m)
     variances.push(v)
-    mean[k] = Float64Array.from(toFlat(m))
-    variance[k] = Float64Array.from(toFlat(v))
+    mean[k] = primalOf(m)
+    variance[k] = primalOf(v)
   }
   // The totals run over every coordinate of every parameter, in order.
   const total = names.length === 0 ? 0 : item(sum(concat(variances)))
