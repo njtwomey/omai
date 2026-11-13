@@ -88,8 +88,9 @@ Waves run in sequence; inside a wave the pieces touch different files and run in
 As for EP: `make vi-digest-check` records the cell verdicts and the numbers of a small, fast matrix (the targets of the suite against the
 settings of the registry, at small budgets, fixed seeds) and compares them with a committed `vi-digest.json`. A step that must not move
 a number reports at least EXACT; a deliberate change is accepted in a commit of its own, with the reason. `make vi-report` writes
-`vi-status.md` from the code (the registry counts, the matrix, the gaps), and `make vi-report-check` fails on drift. Neither is part of
-`make verify`.
+[`vi-status.md`](vi-status.md) from the code (the registry counts, the targets, the matrix by difficulty and setting family, the gaps with the
+cells each claims), and `make vi-report-check` fails on drift or on a failing cell that no gap claims. Neither is part of `make verify`. The
+baseline is [`vi-digest.json`](vi-digest.json); `ARGS="--only <target, setting, family or difficulty>"` limits a check to what a change can reach.
 
 ## 7. Status
 
@@ -127,4 +128,24 @@ state and tape, and share the posterior builder (`variationalPosterior`, `failed
 
 Not done in wave 1, by design: the mathematics of the estimators (waves 2b, 2c), the suite, the digest (wave 2a), the typed parameters and the tensor sweep (wave 3a).
 The audit's measurements (666 runs at seed 0) are the starting point for the matrix; its scripts are in the author's scratchpad and are not part of the repository.
-Waves 2 to 5: not started.
+
+**Wave 2a is done (2026-11-13): the suite.** `variational/suite/` holds 32 targets in 12 difficulties (conjugate 3, correlated 4, funnel 4, heavy tails 3, multimodal 2,
+discrete latent 3, non-conjugate 3, constrained 3, high-dimensional 3, hierarchical 1, nonparametric 2, identifiability 1), each a model with a reference that is not a
+variational fit (closed forms, quadratures, analytic marginals, and two stored NUTS runs with seed, chains and draws), a named tolerance rung with its reason and the
+settings declared to differ from it (a mean-field guide on a Gaussian is narrower by the exact factor `1 / sqrt(Lambda_ii)`; a point mass has no spread; a funnel and two
+modes defeat every Gaussian). The settings are read from the registry by rules: the default grid has 33 (the library defaults, every estimator with the mean-field guide,
+every other automatic guide with the estimator its declaration allows, the full-rank guide with sticking the landing, four more optimisers, the Laplace start and nine
+method kinds) and the `all` grid 97 (every pair of an automatic guide and an estimator, refusals included). `viMatrix` runs a target against a setting at fixed budgets
+(400 steps, 250 for the flows, four particles, seed 0, a target may scale the steps) and gives a verdict: `agrees`, `differs as declared`, `refused` (with the registry's
+reason), `diverged`, `unconverged` (outside the tolerance with the run's own status `stopped` or the ELBO still moving) or `wrong`, with the mean error in reference sds,
+the sd ratio, the ELBO gap and the drift. The matrix of the default grid has 1,056 cells: 548 agree, 263 differ as declared, 42 are refused, 92 are unconverged, 101 are
+wrong and 10 diverged. Each `wrong` or `diverged` cell is claimed by a gap of `vi-gaps.ts` (the thirty gaps of the audit with their wave, and four that the suite found:
+the plain optimisers' step sizes, the Laplace and MAP fits in the neck of a funnel, Pathfinder on many dependent coordinates, the fixed budget on thirty and fifty
+coordinates); a test and `make vi-report-check` hold that. `make vi-digest-check` (the baseline is accepted on the merged state of waves 2b to 2d; about 13 to 16 minutes
+niced on the shared machine, the serial run being the bound) repeats to the bit in another process; `ARGS="--only <target, setting, family or difficulty>"` takes a part of
+it. `make vi-report` writes [`vi-status.md`](vi-status.md) from the code and the committed digest in seconds. What the matrix says about the waves already merged: the
+mixture guide and the mean-field estimator now run on the ordered mixture and the clutter problem and agree with the reference or differ as declared (wave 2b; the
+estimator's cells are 18 agree, 11 declared, 2 unconverged, 1 wrong); the natural-gradient step no longer reaches mean errors of 1e16 (wave 2c; the mean-field method
+agrees on 18 of 32 targets and the full-rank one on 26); five flow cells are flagged `diverged` instead of ending `completed` (wave 2c); the status `stopped` is read as
+`unconverged` (wave 2c). Not done here: the matrix does not turn on the knobs of wave 2c (restarts, averaging, clipping), and the suite has no subsampled target.
+Waves 2b to 5: see their own entries.

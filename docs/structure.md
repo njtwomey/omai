@@ -3553,7 +3553,8 @@ the model layer, the inference methods, validation and the benchmark models.
   - `registry/`: the three tables the methods are built from and their constructors. `define.ts`: `defineEstimator`,
     `defineGuide`, `defineInit`, `defineTable`, `refine` and `exposeKnobs` (an entry's knob offered by a method with its own
     default). `estimators.ts`: the table `estimators` (`trace`, `traceMeanField`, `importanceWeighted`, `renyi`, `traceGraph`,
-    `traceEnum`, `stl`, `dreg`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
+    `traceEnum`, `stl`, `dreg`, then the entries of `estimators-divergence.ts`: `forwardKl`, `cubo`, `fDivergence`,
+    `tailAdaptive`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
     `autoLaplace`, `amortised`), `selectGuides` (the guides a method offers, by group), `guideMakers`. `inits.ts`: the table
     `inits` (`random`, `laplace`). `knobs.ts`: `guideKnobs`, `initKnob`, `optimiserKnobs`, read from the tables and from
@@ -3568,8 +3569,13 @@ the model layer, the inference methods, validation and the benchmark models.
     learned by recursive least squares), `elbo-enum.ts` (`traceEnumElbo`, Pyro's `TraceEnum_ELBO`: discrete model sites the
     guide does not draw are summed out by plated contraction inside every particle, finite discrete guide sites are
     enumerated and weighted), `elbo-extra.ts` (`stlElbo`, sticking the landing, and `dregElbo`, the doubly reparameterised
-    importance-weighted gradient: they change how the gradient is formed and not what the bound is) and `elbo-diagnostics.ts`
-    (`gradientMoments`, the mean and per-coordinate variance of an estimator's gradient over repeated draws).
+    importance-weighted gradient: they change how the gradient is formed and not what the bound is), `elbo-divergence.ts`
+    (objectives other than the ELBO from the K log importance weights of reparameterised draws: `cuboElbo`, the chi upper
+    bound of Dieng et al. 2017 in the log-sum-exp form; `fDivergenceElbo` with the table of generators `fDivergences`,
+    Wan et al. 2020; `tailAdaptiveElbo`, Wang, Liu and Liu 2018, with rank or Pareto-smoothed weights), `elbo-forward-kl.ts`
+    (`forwardKlElbo`, the wake-phi step of reweighted wake-sleep: the forward KL by self-normalised importance weighting of
+    held draws, with an optional wake-theta step; not a bound) and `elbo-diagnostics.ts` (`gradientMoments`, the mean and
+    per-coordinate variance of an estimator's gradient over repeated draws).
   - `guides/`: `guides.ts` (automatic guides `autoDelta`, `autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoLaplace` and the normalising-flow guide `autoIafNormal`, `guideSites`; a vector
     support over a plated scalar site (ordered means) is the site's event, so the guides draw it outside the plate),
@@ -3591,6 +3597,13 @@ the model layer, the inference methods, validation and the benchmark models.
     `pathfinderAlgorithm` and `pathfinderPosterior`. `laplace.ts`: the Laplace approximation at the MAP estimate
     (`laplaceFit`), with the Laplace evidence; `laplaceAt` is its curvature stage, and a mode that is not a point of the
     posterior is reported with the coordinates that ran off.
+    `dadvi.ts`: deterministic ADVI (Giordano, Ingram and Broderick 2024): the sample-average ELBO of a mean-field or full-rank
+    Gaussian on the unconstrained scale with its base draws fixed (`dadviProblem`, `baseDraws` with optional moment matching),
+    maximised by L-BFGS (`dadvi`), with the fit record (`dadviFit`: the objective, its standard error, the ELBO on fresh draws and
+    the finite-S bias) and the Gaussian posterior of a fit (`dadviPosterior`). `linear-response.ts`: the linear-response
+    covariance of a Gaussian fit (`linearResponseCovariance`, `linearResponseOf`: the mean block of the inverse of minus the
+    Hessian of the objective, Giordano, Broderick and Jordan 2018) and `gaussianFitOf`, which turns the parameters of an `svi` fit
+    of `autoNormal` or `autoMultivariateNormal` into a fit record to correct.
   - `methods/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by
     `omai-engine/probprog/inference`): the methods on the common convention. `variational-method.ts`: `variationalMethod`
     and `VariationalSpec` (the one factory: which guides, which estimator, the knobs), `variationalKnobs`.
@@ -3599,10 +3612,13 @@ the model layer, the inference methods, validation and the benchmark models.
     the averaged bound, `logEvidence` carries it when the objective is a bound (`boundOf`, from the registry), and the
     importance checks of the guide are computed on request: the `diagnose` knob or `diagnoseFit(posterior)`). `svi-method.ts`
     (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
-    `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
+    `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-divergence-methods.ts` (`forwardKlSviMethod`,
+    `cuboSviMethod`, `fDivergenceSviMethod`, `tailAdaptiveSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
     `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
     `guide` and the older `family`, and `conjugateNaturalSviMethod`), `pathfinder-method.ts` (`pathfinderMethod`),
-    `laplace-method.ts` (`laplaceMethod`) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
+    `laplace-method.ts` (`laplaceMethod`), `svi-deterministic-method.ts` (`deterministicSviMethod`, deterministic ADVI as a
+    steppable method: L-BFGS iterations on the fixed-draw objective, then the fit record and, on request, the linear-response
+    covariance; it reads the Gaussian guides of the registry and no estimator) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
     says which entries of the tables every kind reads). Each method has its own `Space` and tape and takes a hand-written
     guide as well as the automatic ones.
   - `diagnostics/`: checks of a fitted guide against the model, for any guide of `guides`. `guide-ratios.ts`: `guideRatios`
@@ -3610,6 +3626,7 @@ the model layer, the inference methods, validation and the benchmark models.
     component). `psis.ts`: `psisKhat` (the Pareto k-hat of the importance ratios, Yao et al. 2018, with the ESS and the
     importance-corrected means and sds), `psisOfRatios`, `khatLevel`, `khatThresholds`. `importance-bound.ts`:
     `importanceBound` (the importance-weighted log evidence, the ELBO and the gap between them), `boundOfRatios`.
+    `chi-bound.ts`: `chiUpperBound` (the CUBO of a fitted guide from its draws, the upper end of the sandwich of the log evidence).
     `fit-diagnostics.ts`: `diagnoseGuide` (all of it from one set of draws, with a verdict in plain language and a `flagged`
     flag) and `diagnosticsJson`. `vsbc.ts`: `variationalSbc` (variational SBC after Yao et al.: the ranks of the truth among
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
@@ -3628,7 +3645,28 @@ the model layer, the inference methods, validation and the benchmark models.
     shape and plate sizes of the model site that takes it, which `particle` runs. The loops (`sviAlgorithm`,
     `gaussianNaturalGradientAlgorithm`) carry a `GuideParams` in their state and write it as records when they serialise; a guide
     entry of `registry/` declares the family it produces (`params`).
-  - `suite/`: empty, for a later wave of the programme (the targets and settings that test the family).
+  - `suite/` (wave 2a; the shape of the EP suite, organised by the difficulty of the posterior; the generated page is
+    `docs/probprog/vi-status.md`, the proof that a change moved nothing `make vi-digest-check`): the verified problems of
+    variational inference. `vi-target-types.ts`: `ViTarget` and `defineViTarget` (a model with a reference that is independent of
+    the method under test, an exact closed form, a quadrature, an analytic marginal or a stored run of a sampler with its
+    provenance and never a variational fit; the difficulty tags, a tolerance and the `expect`ations: which settings are declared
+    to differ from the reference, by what, and why), `ViDifficulty`, `viUniversalExpectations` (a point mass has no spread).
+    `vi-tolerance.ts`: the rungs of the tolerance ladder (`family`, `gaussian-like`, `skewed`, `loose`, `coarse`, `measured`:
+    the largest mean error in reference sds and the band of the sd ratio), `viTolerance`, `withinTolerance`. `targets/`: one
+    file per difficulty, each ending with its own array (`conjugate`, `correlated`, `funnel`, `heavy-tails`, `multimodal`,
+    `discrete-latent`, `non-conjugate`, `constrained`, `high-dimensional`, `hierarchical`, `nonparametric`, `identifiability`),
+    `_shared.ts` (a Gaussian density as a model, its oracles, the exact width of the best mean-field fit) and
+    `_logistic-features.ts` (the thirty-feature logistic regression and the stored NUTS moments with their provenance).
+    `vi-target-list.ts`: `viTargets`, `viTarget(name)`, `viTargetsOf(difficulty)`. `vi-settings.ts`: `viSettings('default' |
+    'all')`, read from the registry by rules and never listed (every estimator with the mean-field guide, every other automatic
+    guide with the estimator its declaration prefers, the other optimisers, the Laplace start, the method kinds that are not a
+    pair; `all` is every pair of an automatic guide and an estimator), `viSettingRefusal` (what the declarations say about a
+    pair), `viFamilyOfGuide`, `viBudget`. `vi-matrix.ts`: `viMatrix(options)` (targets against settings, serial, keyed: a cell
+    has a verdict `agrees`, `differs as declared`, `refused` with the registry's reason, `diverged`, `unconverged` or `wrong`, and the
+    mean error, sd ratio, ELBO gap and drift behind it), `viCell`, `viCoverage` (counts per verdict, setting, difficulty and
+    target). `vi-gaps.ts`: `viGaps` (the thirty gaps of the audit and what the suite found beyond them, with kind, size, status, wave,
+    plan and `markers` that identify their cells), `viGapsRefusing(cells)`, `unclaimedFailures(cells)` (no `wrong` or
+    `diverged` cell without a gap; a test and `make vi-report-check` hold it).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,
@@ -8861,7 +8899,7 @@ library for the same computation. They do not set a higher bar than that library
 
 - `Makefile` and `mk/*.mk`: `help`, `setup`, `dev`, `dev-docs`, `docs-catalogue`, `build`, `lint`, `format`, `typecheck`,
   `test`, `test-browser`, `coverage`, `docs`, `concepts`, `barrels`, `layers`, `fixtures`, `fixtures-check`,
-  `manifest`, `datasets`, `pack`, `smoke`, `verify`, `check`, `clean`, `release`, `probprog-validate`, `ep-digest`, `ep-digest-check`, `ep-perf`, `ep-perf-check`, `ep-report`, `ep-report-check`, `ep-check`.
+  `manifest`, `datasets`, `pack`, `smoke`, `verify`, `check`, `clean`, `release`, `probprog-validate`, `ep-digest`, `ep-digest-check`, `ep-perf`, `ep-perf-check`, `ep-report`, `ep-report-check`, `vi-digest`, `vi-digest-check`, `vi-report`, `vi-report-check`, `ep-check`.
 - Two gates: `make verify` for every commit and merge (whole-repo checks that take seconds, among them the public API
   surface digest `make api-surface-check`, which fails on any export added, removed or retyped until `make api-surface`
   is run on purpose, then only the tests,
@@ -8956,6 +8994,27 @@ library for the same computation. They do not set a higher bar than that library
   against the code (`scripts/ep-atlas.ts`, with its test): each row's `ran by` column names the atom or test that runs it (or says
   `not yet`), the `status` column is written from the code, and the check fails on a status word or a reference that has drifted.
   About half a minute.
+- `scripts/digest-common.ts`: what the two digests share (canonical JSON, sha256, rounding to 12 digits, the choice of items by
+  `--only`, the walk that lists where two plain values differ, the readable difference of two graphs); `ep-digest-core.ts`
+  re-exports it, and a change to it must keep the EP digest bit for bit.
+- `scripts/vi-digest.ts` (with `vi-digest-core.ts` and its test `vi-digest.test.ts`; `make vi-digest`, `make vi-digest-check`, run niced):
+  the proof that a change to variational inference moved, or did not move, what the suite measures. It runs, serially in one
+  process, every target of the suite (`viTargets`) against every setting of the default grid (`viSettings('default')`) at the
+  suite's small fixed budgets and seeds, and records per cell the verdict, the status, the steps, the counts and the numbers behind
+  the verdict (the worst mean error in reference sds, the extremes of the sd ratio, the ELBO gap to the reference log evidence, the
+  drift of the ELBO; never the seconds), plus the registry (the three tables with what each entry declares and its knob spaces, the
+  settings, the targets with their tolerances, declared differences and references). The committed baseline is
+  `docs/probprog/vi-digest.json` (numbers to 12 significant digits, a `bits` hash per cell). `make vi-digest-check` compares and
+  exits 1 on a difference, printing cell, field, old and new value (`ARGS="--only <target, setting, family or difficulty>"` for
+  part of it, `--exact` and `--bits` for the stricter levels, `--all` for every move, `--accept` rewrites the baseline, in a
+  commit of its own with the reason). Levels, from the strictest: BITS (every number identical), EXACT (every verdict, status, count and
+  word identical, numbers equal to 12 digits), TOLERANT (numbers within 1e-6 relative, bounds within 1e-4 nats, every verdict
+  identical). Not part of `make verify` or `make check`.
+- `scripts/vi-report.ts` (`make vi-report`, `make vi-report-check`): writes `docs/probprog/vi-status.md` (the registry counts, the
+  targets by difficulty, the settings, the matrix of the default grid as tables by difficulty and setting family, the gaps with the
+  cells each claims) and fails the check when the file is stale or a failing cell is claimed by no gap. The registry, targets and
+  settings are read from the code and the matrix from the committed digest (`digestCells` of `vi-digest-core.ts`), which
+  `make vi-digest-check` keeps equal to what the code measures, so it takes seconds; `ARGS="--live"` runs the whole matrix instead.
 - `scripts/concepts.ts`: concept-taxonomy coverage report against `docs/concepts.yaml`.
 - `scripts/version.ts`: `base/version.ts` and equal package versions (changesets fixed group).
 - `scripts/pack.ts`: build and pack the three packages; collect release assets with a manifest.

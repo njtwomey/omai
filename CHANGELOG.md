@@ -7,6 +7,16 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+- The suite of the variational programme (wave 2a): `probprog/variational/suite` with 32 targets in 12 difficulties (conjugate, correlated,
+  funnel, heavy tails, multimodal, discrete latent, non-conjugate, constrained, high-dimensional, hierarchical, nonparametric,
+  identifiability), each a model with a reference that is not a variational fit (closed forms, quadratures, analytic marginals, two stored
+  NUTS runs with their provenance), a named tolerance rung with its reason and the settings declared to differ from it (`defineViTarget`,
+  `viTargets`, `viTolerance`); settings read from the registry by rules (`viSettings`: the default grid of 33 and the `all` grid of 97, every
+  guide and estimator pair); the matrix `viMatrix` and `viCoverage` (a verdict per cell: agrees, differs as declared, refused with the
+  registry's reason, diverged, unconverged, wrong, and the mean error, sd ratio, ELBO gap and drift behind it); `vi-gaps.ts` (the thirty
+  gaps of the audit and four found by the suite, each with the cells it claims, `viGapsRefusing`, `unclaimedFailures`); `make vi-digest` and
+  `make vi-digest-check` against `docs/probprog/vi-digest.json` (1,056 cells, bit-identical across processes), `make vi-report` and `make vi-report-check` for the generated
+  `docs/probprog/vi-status.md`; `scripts/digest-common.ts` holds what the EP digest and the VI digest share.
 - Wave 2b, gap 1: the objective of `autoMixtureNormal` is now the ELBO of the mixture. The guide scored the joint density of
   component and latent, log pi_c + log q_c(z), which leaves out the entropy of the component given the latent, so with K
   components the ELBO ended above the log evidence by about ln K on a unimodal posterior (normal-normal: +0.670, +1.075, +1.363
@@ -112,6 +122,38 @@ sampled ELBO (`lineSearch`, 8 halvings) and no longer diverges silently on model
 400 steps); its check is unchanged. The index draw of a subsampled plate is `random.subsample`, in time proportional to the batch (0.97 ms per step at n = 20,000
 with batches of 200 became 0.14 ms; seeded runs of subsampled plates draw other batches), and `subsample` is a knob of the variational methods. `svi()` refuses a model
 with no continuous latent site with the method's sentence.
+- Wave 3b, forward-KL family (gap 27, part): four estimators in the `estimators` table and four method kinds. `forwardKl` (`forwardKlElbo`,
+  kind `svi-forward-kl`) is the wake-phi step of reweighted wake-sleep (Bornschein and Bengio 2015): the guide is fitted to the forward KL
+  by self-normalised importance weighting of its own held draws, so it needs no reparameterised sampler and works for discrete guide sites;
+  `bound: 'none'`, and the reported number is the importance estimate of the log evidence; `modelStep: 'wake'` adds the wake-theta gradient of
+  the model's own parameters. A Gaussian guide fitted this way matches the posterior moments (conjugate normal: mean 0.9955 and sd 0.7043
+  against 1 and 0.7071), and on a bimodal posterior it covers both modes (mean -0.006, sd 1.99, the grid's moments 0 and about 2.0) where the
+  ELBO fit from the same start picks one (mean 1.91, sd 0.17). `cubo` (`cuboElbo`, `svi-cubo`) is the chi upper bound of Dieng et al. 2017 in
+  the log-sum-exp form, `bound: 'upper'` (`svi/elbo` is minus the estimate, so `svi/loss` is the bound); `chiUpperBound` evaluates it on the draws
+  of a fitted guide, next to `importanceBound`'s lower estimate. `fDivergence` (`fDivergenceElbo`, `svi-f-divergence`) is the f-VI objective of
+  Wan, Li and Hovakimyan 2020 with the generator table `fDivergences` (reverse and forward KL, Hellinger, chi-square, Jensen-Shannon, total
+  variation, alpha): the reverse-KL generator has the gradient of `traceElbo` at a fixed key to 1e-10, the forward-KL generator the closed-form
+  gradient of KL(posterior || q) in expectation; `bound: 'none'`. `tailAdaptive` (`tailAdaptiveElbo`, `svi-tail-adaptive`) is the tail-adaptive
+  gradient of Wang, Liu and Liu 2018 with the paper's rank weights or Pareto-smoothed weights of a tail-limited power (k-hat from
+  `paretoSmoothedWeights`); `bound: 'surrogate'`. The mass-covering objectives are estimated from the guide's own draws and have no signal where
+  the guide has no mass: from a narrow start far from the posterior the f-divergence and CUBO fits ran away, from a broad one (`initScale` 1)
+  they recover the posterior, and the entries and the methods say so. No existing number changed.
+- Wave 3b, deterministic ADVI and linear-response covariances (gap 27, part): `dadvi` (kind `svi-deterministic`, `deterministicSviMethod`) fits
+  a mean-field or full-rank Gaussian on the unconstrained scale by maximising the sample-average ELBO over S base draws held fixed
+  (Giordano, Ingram and Broderick 2024) with the library's L-BFGS: a smooth deterministic objective, no step size, a gradient at rounding
+  level at the end (a correlated Gaussian: 13 to 18 iterations, 0.1 s). The knobs are `guide` (the Gaussian guides of the registry), `draws`
+  (S, default 30), `matchMoments` (centre and whiten the draws, which makes the objective exact for a Gaussian target), `seed`, `optimiser`
+  (`lbfgs`), `maxIterations`, `gradTol`, `initScale`, `init`, `checkDraws` and `linearResponse`. The fit record reports the objective at the
+  solution, its standard error (sd / sqrt(S) of the S terms), the ELBO of the same Gaussian on fresh draws and the finite-S bias, the
+  optimism of the optimum on its own draws (Poisson-normal target against a quadrature ELBO: 0.13 nats on average at S = 6, 0.02 at S = 100).
+  Against closed forms: the mean-field sd of a correlated Gaussian is sqrt(1 - rho^2) and the full-rank factor the Cholesky factor of the target, to
+  1e-8. `linearResponseCovariance(model, fit)` (Giordano, Broderick and Jordan 2018, and its deterministic-ADVI form) corrects the covariance
+  by the mean block of the inverse of minus the Hessian of the objective over all variational parameters: the exact covariance of a Gaussian
+  target to 1e-6 (rho = 0.95 and a three-dimensional case with unequal variances, for both families, even from the parameters of a stochastic
+  `svi` fit through `gaussianFitOf`), and on the logistic regression benchmark standard deviations within 1.5% of the grid quadrature
+  (0.3423, 0.3729, 0.3114 against 0.3454, 0.3723, 0.3157; the mean-field fit has 0.3298, 0.3786, 0.3076). A point that is not a
+  maximum of the objective is refused with the reason. `svi/elbo` of the method is the sample-average ELBO, described on the contract as not a
+  bound; the paths of its own are `dadvi/*`. No existing number changed.
 - Wave 3a, gaps 21 and 22: typed parameters of a guide and the tensor sweep of the variational files; no number moves. The wave-1 baseline
   script (205 method runs, 68 plain `svi()` runs, the amortised guide and VMP; 143,708 values) and an extra baseline for what it does not reach
   (the loop's knobs, restarts, averaging, a serialised and resumed state, the natural-gradient algorithm, a simplex point mass, a subsampled

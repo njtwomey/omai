@@ -147,6 +147,7 @@ export const moduleLoaders: Readonly<Record<string, ModuleLoader>> = {
   'omai-engine/probprog/variational/params': () => import('omai-engine/probprog/variational/params'),
   'omai-engine/probprog/variational/registry': () => import('omai-engine/probprog/variational/registry'),
   'omai-engine/probprog/variational/suite': () => import('omai-engine/probprog/variational/suite'),
+  'omai-engine/probprog/variational/suite/targets': () => import('omai-engine/probprog/variational/suite/targets'),
   'omai-engine/random': () => import('omai-engine/random'),
   'omai-engine/rl': () => import('omai-engine/rl'),
   'omai-engine/rules': () => import('omai-engine/rules'),
