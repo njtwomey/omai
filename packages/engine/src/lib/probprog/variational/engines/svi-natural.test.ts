@@ -31,6 +31,7 @@ import { seed, traceOf } from '../../handlers.ts'
 import { type Model, observe, plate, sample } from '../../primitives.ts'
 import { traceElbo } from '../estimators/elbo.ts'
 import { autoNormal } from '../guides/guides.ts'
+import { toRecord } from '../params/guide-params.ts'
 import { svi } from './svi.ts'
 import {
   conjugateNaturalGradientAlgorithm,
@@ -117,7 +118,7 @@ describe('Gaussian natural-gradient SVI with sampled gradients', () => {
         seed: 3,
         maxSteps: 250,
       })
-      const p = r.state.params
+      const p = toRecord(r.state.params)
       const loc = item((p['mu_auto_loc'] ?? p['auto_loc']) as Value)
       const scale =
         family === 'fullRank' ? Math.abs(item(p['auto_scale_tril'] as Value)) : item(p['mu_auto_scale'] as Value)
@@ -134,8 +135,8 @@ describe('Gaussian natural-gradient SVI with sampled gradients', () => {
       maxSteps: steps,
     })
     const natError = error(
-      item(nat.state.params['mu_auto_loc'] as Value),
-      item(nat.state.params['mu_auto_scale'] as Value),
+      item(toRecord(nat.state.params)['mu_auto_loc'] as Value),
+      item(toRecord(nat.state.params)['mu_auto_scale'] as Value),
     )
     // The plain gradient, with each learning rate that is a sensible choice for Adam on this problem (best taken).
     let plain = Number.POSITIVE_INFINITY

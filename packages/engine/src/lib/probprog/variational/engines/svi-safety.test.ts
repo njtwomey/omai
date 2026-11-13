@@ -10,7 +10,7 @@ import { type Model, observe, param, plate, sample } from '../../primitives.ts'
 import { type ElboEstimator, traceElbo } from '../estimators/elbo.ts'
 import { autoMultivariateNormal } from '../guides/guides.ts'
 import { sviMethod } from '../methods/svi-method.ts'
-import { finalElbo, svi, sviAlgorithm, sviParams, sviSignals } from './svi.ts'
+import { finalElbo, svi, sviAlgorithm, sviGuideParams, sviParams, sviSignals } from './svi.ts'
 
 // A normal mean with five observations: a posterior of mean about 0.95 and sd about 0.22.
 const toy: Model = () => {
@@ -209,12 +209,14 @@ describe('svi: clipping, warm-up, averaging, defaults that change nothing (gap 1
         seed: 4,
         maxSteps: 1,
       })
-      return toFlat(r.state.params['m_auto_loc'] as Tensor)[0] ?? 0
+      return toFlat(sviParams(r.state)['m_auto_loc'] as Tensor)[0] ?? 0
     }
     const start =
       toFlat(
-        runAlgorithm(sviAlgorithm(toy, undefined, { optimiser: sgd({ learningRate: 0 }) }), { seed: 4, maxSteps: 1 })
-          .state.params['m_auto_loc'] as Tensor,
+        runAlgorithm(sviAlgorithm(toy, undefined, { optimiser: sgd({ learningRate: 0 }) }), {
+          seed: 4,
+          maxSteps: 1,
+        }).state.params.sites.flatMap((x) => (x.family === 'meanField' ? [x.loc] : []))[0] as Tensor,
       )[0] ?? 0
     const full = Math.abs(at({}) - start)
     const warm = Math.abs(at({ warmup: 100 }) - start)
@@ -233,7 +235,7 @@ describe('svi: clipping, warm-up, averaging, defaults that change nothing (gap 1
       seed: 5,
       maxSteps: 50,
     }).state
-    expect(sviParams(state)).toBe(state.averaged)
+    expect(sviGuideParams(state)).toBe(state.averaged)
   })
 })
 

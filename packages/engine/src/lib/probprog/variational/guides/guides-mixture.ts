@@ -87,6 +87,7 @@ export function autoMixtureNormal<D = void>(model: Model<D>, options: AutoMixtur
     model,
     'autoMixtureNormal',
     {
+      params: 'mixture',
       latent: (D) => {
         const logits = param('auto_logits', zeros([K]))
         const locs = param('auto_locs', (k) => {

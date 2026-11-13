@@ -49,6 +49,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoNormal',
     summary: "a normal per site on the unconstrained scale, pushed onto the site's support (mean field)",
     factory: 'autoNormal',
+    params: 'meanField',
     knobs: none,
     check: latentsVerdict,
     bound: 'lower',
@@ -64,6 +65,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoMultivariateNormal',
     summary: 'one full-rank normal over all the latent sites on the unconstrained scale',
     factory: 'autoMultivariateNormal',
+    params: 'fullRank',
     knobs: none,
     check: latentsVerdict,
     bound: 'lower',
@@ -79,6 +81,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoLowRankMultivariateNormal',
     summary: 'a normal with a diagonal plus low-rank covariance over all the latent sites',
     factory: 'autoLowRankMultivariateNormal',
+    params: 'lowRank',
     knobs: dict({
       rank: int(0, 64, {
         default: 0,
@@ -103,6 +106,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoDelta',
     summary: 'a point mass at the parameters: MAP estimation',
     factory: 'autoDelta',
+    params: 'delta',
     knobs: none,
     check: latentsVerdict,
     bound: 'none',
@@ -118,6 +122,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoIafNormal',
     summary: 'a normal pushed through inverse autoregressive flow layers',
     factory: 'autoIafNormal',
+    params: 'flow',
     knobs: dict({ numFlows }),
     check: latentsVerdict,
     bound: 'lower',
@@ -132,6 +137,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoFlowNormal',
     summary: 'a normal pushed through planar, radial or coupling (RealNVP) flow layers',
     factory: 'autoFlowNormal',
+    params: 'flow',
     knobs: dict({
       numFlows,
       flow: choice(['planar', 'radial', 'coupling'], {
@@ -160,6 +166,7 @@ const entries: readonly GuideEntry[] = [
     summary:
       'blocks of the latent sites that follow the moral graph of the model, each normal given the ones it depends on',
     factory: 'autoStructured',
+    params: 'structured',
     knobs: dict({
       dependencies: choice(['none', 'parents', 'markov', 'full'], {
         default: 'markov',
@@ -193,6 +200,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoMixtureNormal',
     summary: 'a mixture of diagonal normals whose component is a discrete guide site, enumerated',
     factory: 'autoMixtureNormal',
+    params: 'mixture',
     knobs: dict({
       components: int(1, 16, { default: 2, label: 'components', description: 'Gaussians of autoMixtureNormal' }),
     }),
@@ -209,6 +217,7 @@ const entries: readonly GuideEntry[] = [
     name: 'autoLaplace',
     summary: 'a point mass during the fit and the normal of the inverse Hessian at the fitted point after',
     factory: 'autoLaplace',
+    params: 'laplace',
     knobs: none,
     check: latentsVerdict,
     bound: 'none',
@@ -224,6 +233,7 @@ const entries: readonly GuideEntry[] = [
     name: 'amortised',
     summary: 'a neural encoder maps the features of each element of a plate to its local latent',
     factory: 'amortisedGuide',
+    params: 'encoder',
     knobs: dict({
       hiddenLayers: int(0, 4, { default: 1, label: 'hidden layers', description: 'of the encoder (0: linear)' }),
       hiddenWidth: int(1, 256, { default: 16, label: 'hidden width' }),

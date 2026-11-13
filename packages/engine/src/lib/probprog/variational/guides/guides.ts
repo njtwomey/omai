@@ -50,6 +50,7 @@ import { type InitStrategy, potentialEnergy } from '../../density.ts'
 import { enumerate, isDiscrete, type SampleSite, seed, traceOf } from '../../handlers.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import { type Model, type PlateFrame, param, plate, sample } from '../../primitives.ts'
+import type { GuideParamsKind } from '../params/spec.ts'
 
 /** One continuous latent site a guide covers, at full plate size. */
 export interface GuideSite {
@@ -83,6 +84,11 @@ export interface GuideSite {
 export interface AutoGuide<D> {
   (data: D): unknown
   readonly kind: string
+  /**
+   * The family of parameters the guide produces (the `params` of its registry entry): what `GuideSpec` checks its `param` sites
+   * against. Absent for a guide that declares none, whose parameters are then grouped by their names alone.
+   */
+  readonly paramsKind?: GuideParamsKind
   readonly model: Model<D>
   /** The sites the guide covers, from the prototype run on `data`. */
   sites(data: D): readonly GuideSite[]
@@ -384,6 +390,7 @@ export function autoNormal<D = void>(model: Model<D>, options: AutoGuideOptions 
     )
   return Object.assign(program, {
     kind: 'autoNormal',
+    paramsKind: 'meanField' as const,
     model,
     sites: sitesOf,
     median,
@@ -460,6 +467,7 @@ export function autoDelta<D = void>(model: Model<D>, options: AutoGuideOptions =
     Object.fromEntries(sitesOf(data).map((s) => [s.name, paramOf(params, `${s.name}_auto_loc`)]))
   return Object.assign(program, {
     kind: 'autoDelta',
+    paramsKind: 'delta' as const,
     model,
     sites: sitesOf,
     median,
@@ -487,6 +495,8 @@ export function autoDelta<D = void>(model: Model<D>, options: AutoGuideOptions =
  * distribution of the flat vector inside a run, at fitted parameters, and its centre.
  */
 export interface JointFamily {
+  /** The family of parameters of the guide (`fullRank`, `lowRank`, `laplace`, `structured`, `flow`, `mixture`). */
+  readonly params?: GuideParamsKind
   /** The distribution of the flat latent `[D]` at the current params (inside a guide run). */
   readonly latent: (D: number, sites: readonly GuideSite[], init: (k: Key) => Value) => Distribution
   /** The same at fitted params, outside a run (given the data, for families that need the model there). */
@@ -555,6 +565,7 @@ export function jointGuide<D = void>(
   }
   return Object.assign(program, {
     kind,
+    ...(family.params === undefined ? {} : { paramsKind: family.params }),
     model,
     sites: sitesOf,
     median,
@@ -597,6 +608,7 @@ export function autoMultivariateNormal<D = void>(model: Model<D>, options: AutoG
     model,
     'autoMultivariateNormal',
     {
+      params: 'fullRank',
       latent: (D, _sites, init) => {
         const loc = param('auto_loc', init)
         const L = param('auto_scale_tril', mul(eye(D), s0), { support: { kind: 'lowerCholesky' } })
@@ -636,6 +648,7 @@ export function autoLowRankMultivariateNormal<D = void>(
     model,
     'autoLowRankMultivariateNormal',
     {
+      params: 'lowRank',
       latent: (D, _sites, init) => {
         const r = options.rank ?? Math.ceil(Math.sqrt(D))
         const loc = param('auto_loc', init)
@@ -679,6 +692,7 @@ export function autoLaplace<D = void>(model: Model<D>, options: AutoGuideOptions
     model,
     'autoLaplace',
     {
+      params: 'laplace',
       latent: (_D, _sites, init) => compose.deterministic(param('auto_loc', init), 1),
       fitted: (params, _D, data) => {
         const loc = paramOf(params, 'auto_loc')
@@ -753,6 +767,7 @@ export function autoIafNormal<D = void>(model: Model<D>, options: AutoIafOptions
     model,
     'autoIafNormal',
     {
+      params: 'flow',
       latent: (D, _sites, init) => {
         const loc = param('auto_loc', init)
         const scale = param('auto_scale', full([D], s0), { support: { kind: 'positive' } })

@@ -132,6 +132,7 @@ export function autoFlowNormal<D = void>(model: Model<D>, options: AutoFlowOptio
     model,
     `autoFlowNormal`,
     {
+      params: 'flow',
       latent: (D, _sites, init) => {
         const loc = param('auto_loc', init)
         const scale = param('auto_scale', full([D], s0), { support: { kind: 'positive' } })

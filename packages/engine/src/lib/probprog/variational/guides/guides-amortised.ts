@@ -218,6 +218,7 @@ export function amortisedGuide<D = void>(model: Model<D>, options: AmortisedGuid
   }
   return Object.assign(program, {
     kind: 'amortisedGuide',
+    paramsKind: 'encoder' as const,
     model,
     sites: sitesOf,
     median,

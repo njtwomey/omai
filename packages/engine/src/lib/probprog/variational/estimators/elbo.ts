@@ -26,6 +26,7 @@ import { hasEnumerated, maskedLogProb, maxPlateNesting } from '../../_contract.t
 import { logJoint, traceLogJoint } from '../../density.ts'
 import { enumerate, type ProgramTrace, replay, type SampleSite, seed, substitute, traceOf } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
+import { checkDraws, diagnoseDraws } from '../params/draws.ts'
 
 /** One estimate of an ELBO: a differentiable surrogate loss, the ELBO's value, and the estimator's next state. */
 export interface ElboEstimate<S> {
@@ -99,7 +100,16 @@ export function particle<D = void>(
 ): Particle {
   const guideTrace = traceOf(seed(substitute(guide, params), key), data)
   // The model is seeded too: plates the guide does not have draw their own subsamples.
-  const r = logJoint(seed(replay(substitute(enumerate(model), params), guideTrace), foldIn(key, 1 << 30)), data)
+  let r: ReturnType<typeof logJoint>
+  try {
+    r = logJoint(seed(replay(substitute(enumerate(model), params), guideTrace), foldIn(key, 1 << 30)), data)
+  } catch (e) {
+    // The model could not take the guide's draws: say which draw does not fit its site, where one does not, before the model's own error.
+    diagnoseDraws(guideTrace, model, data)
+    throw e
+  }
+  // The guide's draws are what the model's sites take: their event shapes and plate sizes are checked where both are known.
+  checkDraws(guideTrace, r.trace)
   return { guideTrace, modelTrace: r.trace, logP: r.logJoint, logQ: traceLogJoint(guideTrace) }
 }
 

@@ -299,6 +299,7 @@ export function autoStructured<D = void>(
     model,
     'autoStructured',
     {
+      params: 'structured',
       latent: (D, _sites, init): Distribution => {
         const m = current as Masks
         const loc = param('auto_loc', init)
@@ -326,6 +327,7 @@ export function autoStructured<D = void>(
   }
   return Object.assign(program, {
     kind: inner.kind,
+    paramsKind: 'structured' as const,
     model,
     sites: inner.sites,
     median: inner.median,

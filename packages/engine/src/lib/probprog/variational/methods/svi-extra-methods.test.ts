@@ -14,6 +14,8 @@ import type { ModelAnalysis } from '../../inference/_support.ts'
 import type { InferenceMethod } from '../../inference/method.ts'
 import type { Model } from '../../primitives.ts'
 import { observe, param, sample } from '../../primitives.ts'
+import type { SviState } from '../engines/svi.ts'
+import { toRecord } from '../params/guide-params.ts'
 import {
   renyiSviMethod,
   stickingTheLandingMethod,
@@ -100,7 +102,7 @@ describe('the discrete latent, with a guide written by hand', () => {
       [traceEnumSviMethod(binaryModel, { guide: binaryGuide }), { learningRate: 0.1 }],
     ] as const) {
       const s = session(method as never, { config: config as Config, steps: 700, seed: 2, mode: 'eager' })
-      const l = item((s.state as { params: Record<string, never> }).params['l'] as never)
+      const l = item(toRecord((s.state as SviState).params)['l'] as never)
       expect(Math.abs(1 / (1 + Math.exp(-l)) - post1), method.name).toBeLessThan(0.08)
     }
   })

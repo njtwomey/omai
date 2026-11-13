@@ -114,7 +114,7 @@ describe('the natural-gradient run ends diverged and waits before it stops', () 
     })
     expect(run.status).toBe('diverged')
     expect(run.state.failure).toContain('scale must be positive')
-    expect(Object.values(run.state.params).every((v) => Number.isFinite(item(v as never)))).toBe(true)
+    expect(run.state.params.tensors.every((v) => Number.isFinite(item(v)))).toBe(true)
   })
 
   it('does not stop before minSteps, and then stops converged', () => {
