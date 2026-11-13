@@ -41,6 +41,10 @@ describe('the tables', () => {
       'traceEnum',
       'stl',
       'dreg',
+      'forwardKl',
+      'cubo',
+      'fDivergence',
+      'tailAdaptive',
     ])
     expect(guides.names).toEqual([
       'autoNormal',
@@ -76,6 +80,10 @@ describe('the tables', () => {
       traceEnum: 'lower',
       stl: 'surrogate',
       dreg: 'surrogate',
+      forwardKl: 'none',
+      cubo: 'upper',
+      fDivergence: 'none',
+      tailAdaptive: 'surrogate',
     })
     const renyi = estimators.get('renyi').bound
     expect(typeof renyi === 'function' && [renyi({ alpha: -1 }), renyi({ alpha: 0 }), renyi({ alpha: 0.5 })]).toEqual([
@@ -100,6 +108,10 @@ describe('the tables', () => {
       traceEnum: 'enumerate',
       stl: 'none',
       dreg: 'none',
+      forwardKl: 'score',
+      cubo: 'none',
+      fDivergence: 'none',
+      tailAdaptive: 'none',
     })
     expect(guides.get('autoMixtureNormal').discrete).toBe('enumerate')
     expect(guides.get('autoNormal').discrete).toBe('none')

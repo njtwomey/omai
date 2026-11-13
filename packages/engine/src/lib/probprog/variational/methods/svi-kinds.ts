@@ -14,6 +14,16 @@ import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
 import {
+  cuboSpec,
+  cuboSviMethod,
+  fDivergenceSpec,
+  fDivergenceSviMethod,
+  forwardKlSpec,
+  forwardKlSviMethod,
+  tailAdaptiveSpec,
+  tailAdaptiveSviMethod,
+} from './svi-divergence-methods.ts'
+import {
   renyiSpec,
   renyiSviMethod,
   stickingTheLandingMethod,
@@ -57,6 +67,10 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-renyi': renyiSviMethod,
   'svi-structured': structuredSviMethod,
   'svi-mixture': mixtureSviMethod,
+  'svi-forward-kl': forwardKlSviMethod,
+  'svi-cubo': cuboSviMethod,
+  'svi-f-divergence': fDivergenceSviMethod,
+  'svi-tail-adaptive': tailAdaptiveSviMethod,
   'svi-natural': naturalGradientSviMethod,
   'svi-conjugate-natural': conjugateNaturalSviMethod,
   pathfinder: pathfinderMethod,
@@ -64,14 +78,15 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
 
 /**
  * The spec of every method that `variationalMethod` builds, by kind: `svi`, `svi-trace-graph`, `svi-trace-enum`, `svi-stl`,
- * `svi-renyi`, `svi-structured`, `svi-mixture` and `svi-amortised` (which is not in `methodKinds`).
+ * `svi-renyi`, `svi-structured`, `svi-mixture`, `svi-forward-kl`, `svi-cubo`, `svi-f-divergence`, `svi-tail-adaptive` and
+ * `svi-amortised` (which is not in `methodKinds`).
  *
  * @concept variational-inference
  * @index table The specs of the stochastic variational methods by kind: guides, estimator and knobs as data.
  * @example
  * ```ts
  * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
- * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-amortised']
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
  * ```
  */
 export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
@@ -83,6 +98,10 @@ export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
   'svi-structured': structuredSpec,
   'svi-mixture': mixtureSpec,
   'svi-amortised': amortisedSpec,
+  'svi-forward-kl': forwardKlSpec,
+  'svi-cubo': cuboSpec,
+  'svi-f-divergence': fDivergenceSpec,
+  'svi-tail-adaptive': tailAdaptiveSpec,
 }
 
 /** The entries of the registry tables a method reads, by name. */

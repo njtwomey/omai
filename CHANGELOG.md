@@ -112,6 +112,22 @@ sampled ELBO (`lineSearch`, 8 halvings) and no longer diverges silently on model
 400 steps); its check is unchanged. The index draw of a subsampled plate is `random.subsample`, in time proportional to the batch (0.97 ms per step at n = 20,000
 with batches of 200 became 0.14 ms; seeded runs of subsampled plates draw other batches), and `subsample` is a knob of the variational methods. `svi()` refuses a model
 with no continuous latent site with the method's sentence.
+- Wave 3b, forward-KL family (gap 27, part): four estimators in the `estimators` table and four method kinds. `forwardKl` (`forwardKlElbo`,
+  kind `svi-forward-kl`) is the wake-phi step of reweighted wake-sleep (Bornschein and Bengio 2015): the guide is fitted to the forward KL
+  by self-normalised importance weighting of its own held draws, so it needs no reparameterised sampler and works for discrete guide sites;
+  `bound: 'none'`, and the reported number is the importance estimate of the log evidence; `modelStep: 'wake'` adds the wake-theta gradient of
+  the model's own parameters. A Gaussian guide fitted this way matches the posterior moments (conjugate normal: mean 0.9955 and sd 0.7043
+  against 1 and 0.7071), and on a bimodal posterior it covers both modes (mean -0.006, sd 1.99, the grid's moments 0 and about 2.0) where the
+  ELBO fit from the same start picks one (mean 1.91, sd 0.17). `cubo` (`cuboElbo`, `svi-cubo`) is the chi upper bound of Dieng et al. 2017 in
+  the log-sum-exp form, `bound: 'upper'` (`svi/elbo` is minus the estimate, so `svi/loss` is the bound); `chiUpperBound` evaluates it on the draws
+  of a fitted guide, next to `importanceBound`'s lower estimate. `fDivergence` (`fDivergenceElbo`, `svi-f-divergence`) is the f-VI objective of
+  Wan, Li and Hovakimyan 2020 with the generator table `fDivergences` (reverse and forward KL, Hellinger, chi-square, Jensen-Shannon, total
+  variation, alpha): the reverse-KL generator has the gradient of `traceElbo` at a fixed key to 1e-10, the forward-KL generator the closed-form
+  gradient of KL(posterior || q) in expectation; `bound: 'none'`. `tailAdaptive` (`tailAdaptiveElbo`, `svi-tail-adaptive`) is the tail-adaptive
+  gradient of Wang, Liu and Liu 2018 with the paper's rank weights or Pareto-smoothed weights of a tail-limited power (k-hat from
+  `paretoSmoothedWeights`); `bound: 'surrogate'`. The mass-covering objectives are estimated from the guide's own draws and have no signal where
+  the guide has no mass: from a narrow start far from the posterior the f-divergence and CUBO fits ran away, from a broad one (`initScale` 1)
+  they recover the posterior, and the entries and the methods say so. No existing number changed.
 
 ## 0.1.13
 

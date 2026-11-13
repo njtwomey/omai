@@ -8,6 +8,7 @@
 
 export * from '../variational/methods/laplace-method.ts'
 export * from '../variational/methods/pathfinder-method.ts'
+export * from '../variational/methods/svi-divergence-methods.ts'
 export * from '../variational/methods/svi-extra-methods.ts'
 export * from '../variational/methods/svi-guide-methods.ts'
 export * from '../variational/methods/svi-kinds.ts'
