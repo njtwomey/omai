@@ -216,6 +216,25 @@ with no continuous latent site with the method's sentence.
   variates (total variance of the gradient, one draw): plain 370, moving average 72, Rao-Blackwellised 50, with a moving average 16, learned
   linear 16. REBAR and RELAX are not built, nor the input-dependent network baseline of NVIL; the learned linear baseline of `traceGraphElbo`
   regresses on the site's parents only.
+- Wave 4b, gap 26 and the flow findings of the audit: two flow guides built on the library's bijectors, both numerically safe, as entries
+  of the `guides` table (group `structured`, `bound: 'lower'`, reparameterised, parameters of family `flow`) and so offered by `svi-structured`.
+  `autoMafNormal` is the masked autoregressive flow (Papamakarios, Pavlakou and Murray 2017): a standard normal pushed through layers
+  z_i = u_i exp(s_i(z_<i)) + m_i(z_<i) with a MADE conditioner, the coordinates reversed between layers; a draw takes D passes of the
+  conditioner and the log-determinant is read from the last of them (`mafLayer`, half the cost of `bijectors.autoregressive`).
+  `autoSplineFlowNormal` is the neural spline flow (Durkan et al. 2019): rational-quadratic spline coupling layers
+  (`bijectors.rationalQuadraticCoupling`) on [-bound, bound] with identity tails, an unconditional spline for a one-dimensional latent. What
+  makes them safe where the RealNVP `coupling` flow of `autoFlowNormal` was not (ELBO -2.4e17 on the non-centred funnel): every layer
+  starts at the identity (zero output weights; the spline's output bias at equal bins and slope one), the log-scale of a MAF layer is
+  `bound tanh(raw / bound)` so a layer scales a coordinate by at most exp(3), a spline layer maps its interval onto itself with floors on
+  bin sizes and slopes so its output cannot grow, the conditioner's output is divided by its width (without it a width of 32 at learning
+  rate 0.02 sent the scale of a spline guide to 0.005 in 200 steps), and the log-determinant is a sum of the logarithms of bounded or
+  positive quantities. Checked against the Jacobian of the forward map: the log-determinant of every layer (random parameters, random
+  inputs, inside and beyond the spline's interval) equals the log absolute determinant of the autodiff Jacobian to 1e-11 and of a
+  five-point finite-difference Jacobian to 1e-8, and the inverse recovers the input to 1e-8; at parameters a thousand times too large both
+  stay finite while an affine coupling layer overflows. On Haario's banana (a normalised density, log evidence 0, 3,000 steps, 4,000 fresh
+  draws for the bound): full-rank Gaussian -0.568 nats, MAF -0.336, spline flow -0.182 (seeds 2 and 3: -0.142 and -0.247), and the
+  correlation of x0^2 with x1, 0.943 by quadrature, is -0.01 for the Gaussian, 0.71 for MAF and 0.70 for the spline flow. The spline flow
+  is slow (about eight times an inverse autoregressive flow per step) and needs a few thousand steps on a curved ridge.
 
 ## 0.1.13
 

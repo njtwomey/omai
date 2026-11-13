@@ -3557,7 +3557,8 @@ the model layer, the inference methods, validation and the benchmark models.
     `tailAdaptive`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `traceEnum`, `stl`, `dreg`, then `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
-    `autoLaplace`, `amortised`, `autoDiscrete`), `selectGuides` (the guides a method offers, by group), `guideMakers`.
+    `autoLaplace`, `amortised`, `autoDiscrete`, `autoMafNormal`, `autoSplineFlowNormal`), `selectGuides` (the guides a method offers, by group),
+    `guideMakers`. `flow-entries.ts`: the entries of the masked autoregressive and spline flow guides (`flowGuideEntries`).
     `discrete-entries.ts`: the entries for discrete latents (`autoDiscrete`, `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`),
     joined to the tables by `estimators.ts` and `guides.ts`; `checks-discrete.ts`: their verdicts (`anyLatentVerdict`,
     `discreteGuideVerdict`, `relaxableVerdict`, and `relaxedProgramVerdict`, which runs the program with relaxed values). `inits.ts`: the table
@@ -3598,7 +3599,10 @@ the model layer, the inference methods, validation and the benchmark models.
     encoder of a variational autoencoder for the local latents of a plate, mean-field normals for the global sites, and
     `amortisationGap`), `guides-flow.ts` (`autoFlowNormal`: planar, radial and RealNVP coupling flows) and
     `guides-mixture.ts` (`autoMixtureNormal`, a mixture-of-Gaussians guide whose component is a discrete guide site,
-    enumerated by `traceEnumElbo`) and `guides-discrete.ts` (`autoDiscrete`: a normal per continuous site and a categorical,
+    enumerated by `traceEnumElbo`), `guides-maf.ts` (`autoMafNormal`, the masked autoregressive flow with bounded log-scales; `mafLayer`,
+    `mafFlowLayers`, `boundedLogScale`), `guides-spline.ts` (`autoSplineFlowNormal`, the neural spline flow: rational-quadratic
+    coupling layers on a bounded interval; `splineFlowLayers`), `guides-flow-parts.ts` (`flowGuide`, the joint guide of a stack of
+    layers, `affineVector`, `flowReader`) and `guides-discrete.ts` (`autoDiscrete`: a normal per continuous site and a categorical,
     Bernoulli or Poisson with learned logits or rate per discrete site, in the plates of the model's sites;
     `discreteGuideSites`).
   - `engines/`: the loops, each an `Algorithm` with a one-call function. `svi.ts`: stochastic variational inference

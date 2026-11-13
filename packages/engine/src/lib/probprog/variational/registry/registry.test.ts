@@ -62,6 +62,8 @@ describe('the tables', () => {
       'autoLaplace',
       'amortised',
       'autoDiscrete',
+      'autoMafNormal',
+      'autoSplineFlowNormal',
     ])
     expect(inits.names).toEqual(['random', 'laplace', 'median', 'mean', 'prior'])
   })
@@ -239,7 +241,17 @@ describe('the constructors', () => {
 
 describe('the guide knobs and the selections', () => {
   it('are the union of the knobs of the automatic guides, in the order the methods have always had them', () => {
-    expect(guideKnobNames).toEqual(['guide', 'rank', 'numFlows', 'flow', 'dependencies', 'within', 'components'])
+    expect(guideKnobNames).toEqual([
+      'guide',
+      'rank',
+      'numFlows',
+      'flow',
+      'dependencies',
+      'within',
+      'components',
+      'bins',
+      'splineBound',
+    ])
     expect(Object.keys(guideKnobs(['autoNormal']))).toEqual([...guideKnobNames])
     expect(guideKnobs(['autoMixtureNormal'])['guide']).toMatchObject({ default: 'autoMixtureNormal' })
     expect(initKnob['init']).toMatchObject({
@@ -269,6 +281,8 @@ describe('the guide knobs and the selections', () => {
       'autoFlowNormal',
       'autoIafNormal',
       'autoNormal',
+      'autoMafNormal',
+      'autoSplineFlowNormal',
     ])
     expect(names(selectGuides({ groups: ['mixture'] }))).toEqual(['autoMixtureNormal'])
     expect(names(selectGuides({ groups: ['standard', 'laplace'], first: 'autoDelta' }))[0]).toBe('autoDelta')
