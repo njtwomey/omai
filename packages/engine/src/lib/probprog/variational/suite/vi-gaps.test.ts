@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { add, arange, toFlat } from '../../../../tensor/index.ts'
 import { unclaimedFailures, viGaps, viGapsRefusing } from './vi-gaps.ts'
 import type { ViCell, ViVerdict } from './vi-matrix.ts'
 import { viSettings } from './vi-settings.ts'
@@ -62,7 +63,7 @@ describe('the gaps of variational inference', () => {
   it('are the thirty rows of the audit, each saying why, how it would be closed, how big that is and in which wave', () => {
     expect(new Set(viGaps.map((g) => g.id)).size).toBe(viGaps.length)
     const audit = viGaps.flatMap((g) => (g.audit === undefined ? [] : [g.audit])).sort((a, b) => a - b)
-    expect(audit).toEqual(Array.from({ length: 30 }, (_, i) => i + 1))
+    expect(audit).toEqual(Array.from(toFlat(add(arange(30), 1))))
     for (const g of viGaps) {
       expect(g.title.length, g.id).toBeGreaterThan(15)
       expect(g.summary.length, g.id).toBeGreaterThan(40)
@@ -91,7 +92,7 @@ describe('the gaps of variational inference', () => {
     ])
     // a marker is a conjunction of `field:phrase` conditions
     expect(
-      viGapsRefusing([cell({ kind: 'pathfinder', setting: 'method:pathfinder' })]).every((g) => g.claims.length === 0),
+      viGapsRefusing([cell({ kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]).every((g) => g.claims.length === 0),
     ).toBe(true)
     // the exported list names nothing: `claims` are derived
     expect(viGaps.every((g) => g.claims.length === 0)).toBe(true)
@@ -99,12 +100,12 @@ describe('the gaps of variational inference', () => {
 
   it('see a failure nobody has written down: a failing cell no marker matches is unclaimed', () => {
     expect(
-      unclaimedFailures([cell({ kind: 'pathfinder', setting: 'method:pathfinder', family: 'pathfinder' })]),
-    ).toEqual(['poisson-regression / method:pathfinder'])
+      unclaimedFailures([cell({ kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })]),
+    ).toEqual(['poisson-regression / method:svi-trace-graph'])
     expect(unclaimedFailures([cell({})])).toEqual([])
     // an agreement, a declared difference and a refusal are not failures
     for (const verdict of ['agrees', 'differs as declared', 'refused'] as const)
-      expect(unclaimedFailures([cell({ verdict, kind: 'pathfinder', setting: 'method:pathfinder' })])).toEqual([])
+      expect(unclaimedFailures([cell({ verdict, kind: 'svi-trace-graph', setting: 'method:svi-trace-graph' })])).toEqual([])
   })
 
   it.runIf(existsSync(DIGEST))(

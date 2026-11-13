@@ -235,7 +235,7 @@ const METHODS: readonly {
  * @example
  * ```ts
  * import { viSettingRefusal } from 'omai-engine/probprog/variational'
- * viSettingRefusal('autoMixtureNormal', 'stl') // => 'autoMixtureNormal has a discrete site of its own and stl does not enumerate guide sites'
+ * viSettingRefusal('autoMixtureNormal', 'trace') // => 'autoMixtureNormal has a discrete site of its own and trace does not enumerate guide sites'
  * ```
  */
 export function viSettingRefusal(guide: string, estimator: string): string | undefined {
@@ -265,7 +265,7 @@ const particlesOf = (estimator: string): number => {
 
 /** The knobs of a guide family beyond the defaults, as the audit ran it (flows: four layers of the planar and coupling flows, two of IAF). */
 const guideConfig = (guide: string, variant?: string): Config => {
-  if (guide === 'autoFlowNormal') return { flow: variant ?? 'planar', numFlows: variant === 'coupling' ? 4 : 4 }
+  if (guide === 'autoFlowNormal') return { flow: variant ?? 'planar', numFlows: 4 }
   if (guide === 'autoIafNormal') return { numFlows: 2 }
   if (guide === 'autoMixtureNormal') return { components: 2 }
   return {}
@@ -382,7 +382,8 @@ export function viSettings(mode: 'default' | 'all' = 'default'): readonly ViSett
           pairSetting(g.name, preferredEstimator(g.name), variant === undefined ? {} : { variant }),
         ),
       )
-      .filter((s) => s.guide !== 'autoLaplace'),
+      // the Laplace guide is a point fit followed by a Hessian: its entry in the default grid is the method kind `laplace`
+      .filter((s) => s.family !== 'laplace'),
     ...automatic.filter((g) => viFamilyOfGuide[g.name] === 'full-rank').map((g) => pairSetting(g.name, 'stl')),
     ...Object.entries(viOptimisers).map(([optimiser, learningRate]) =>
       pairSetting(first.name, 'trace', { optimiser, learningRate }),

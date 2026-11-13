@@ -10,8 +10,8 @@
  * counts and dates do not belong in the prose (`docs/probprog/vi-status.md` is generated from the matrix).
  *
  * A marker is one or more conditions joined by ` & `, each `field:phrase`, matched as a substring of that field of the cell
- * (`verdict`, `setting`, `guide`, `estimator`, `kind`, `target`, `difficulty`, `family`, `reason`): `kind:svi-natural & verdict:wrong`
- * claims every wrong cell of the natural-gradient method.
+ * (`verdict`, `setting`, `guide`, `estimator`, `kind`, `target`, `difficulty`, `family`, `miss`, `reason`; `miss` is `absurd`, `near`,
+ * `gross` or `none`, from the numbers of the cell): `kind:svi-natural & verdict:wrong` claims every wrong cell of the natural-gradient method.
  *
  * @index module The gaps of variational inference in omai, each with kind, size, wave, plan and the cells it claims.
  */
@@ -58,8 +58,21 @@ function fieldsOf(c: ViCell): Readonly<Record<string, string>> {
     target: c.target,
     difficulty: c.difficulty,
     family: c.family,
+    miss: missOf(c),
     reason: c.reason,
   }
+}
+
+/**
+ * How far a failing cell is from the reference, as a word markers can read: `absurd` (a mean error or an sd ratio of hundreds, or a
+ * spread of nothing: an explosion), `near` (a mean error of at most one reference sd and an sd ratio between 0.4 and 2: the
+ * wobble of the last iterate of a stochastic fit), `gross` (anything else), `none` (the run gave no numbers).
+ */
+function missOf(c: ViCell): 'absurd' | 'near' | 'gross' | 'none' {
+  if (c.meanError === undefined || c.sdRatioMin === undefined || c.sdRatioMax === undefined) return 'none'
+  if (c.meanError > 100 || c.sdRatioMax > 100 || c.sdRatioMin < 1e-3) return 'absurd'
+  if (c.meanError <= 1 && c.sdRatioMin >= 0.4 && c.sdRatioMax <= 2) return 'near'
+  return 'gross'
 }
 
 /** Whether one marker matches a cell: every `field:phrase` condition holds. */
@@ -128,11 +141,7 @@ function rows(): readonly Row[] {
         'An exploding run ends completed and a run that reaches a bad parameter throws from a distribution constructor: the coupling flow ends with ELBO -2.4e17 (non-centred funnel), sd ratio 9e29 (radon) and mean error 9e9 (item-response), all completed; 5 of 666 runs threw "normal: scale must be positive (got 0)" or "loc must be real (got NaN)".',
       plan: 'Wave 2c: detect a loss or parameter that leaves a sane range and an ELBO that falls for many steps, report diverged and stop, and catch the constructor errors as divergence.',
       size: 'small',
-      markers: [
-        'reason:the run threw',
-        'guide:autoFlowNormal & verdict:wrong',
-        'guide:autoFlowNormal & verdict:unconverged',
-      ],
+      markers: ['reason:the run threw', 'reason:flagged the run as diverged', 'miss:absurd & guide:autoFlowNormal', 'guide:autoFlowNormal & verdict:unconverged'],
     },
     {
       id: 'tol-stopping-rule',
@@ -168,7 +177,7 @@ function rows(): readonly Row[] {
         'GP regression with one configuration: mean error 7.5, 2.5 and 8.9 at seeds 0, 1 and 2, ELBO gaps -91.5, -8.2 and -135.5; EP has `epMultiStartMethod`, SVI has none, and initial locations are uniform on (-2, 2).',
       plan: 'Wave 2c: restarts from several starts keeping the best bound, and initialisation knobs.',
       size: 'medium',
-      markers: ['target:gaussian-process & verdict:wrong', 'target:gaussian-process & verdict:unconverged'],
+      markers: ['target:gaussian-process & verdict:wrong', 'target:gaussian-process & verdict:unconverged', 'target:radon-counties & verdict:wrong'],
     },
     {
       id: 'no-fit-diagnostics',
@@ -192,11 +201,7 @@ function rows(): readonly Row[] {
         "Full-rank with sticking the landing at 0.05: sd 0.05 to 0.17 on the centred eight schools, mean error 8.1 on radon; the Laplace start: radon 6.5, stochastic volatility 3.1, threw on the centred eight schools; the coupling flow passes 2 of 7 friendly models; the methods' `check` looks at neither guide nor estimator. The registry now says what each entry is and the matrix measures the combinations; the rule-based refusals are not written.",
       plan: 'Wave 2d: a table of properties and rule-based refusals from the matrix (a combination that fails on a class of models says so before it runs).',
       size: 'medium',
-      markers: [
-        'setting:+laplace & verdict:wrong',
-        'setting:+laplace & verdict:unconverged',
-        'estimator:stl & guide:autoMultivariateNormal & verdict:wrong',
-      ],
+      markers: ['setting:+laplace & verdict:wrong', 'setting:+laplace & verdict:unconverged', 'setting:+laplace & verdict:diverged', 'estimator:stl & guide:autoMultivariateNormal & verdict:wrong', 'estimator:stl & guide:autoMultivariateNormal & verdict:unconverged', 'estimator:stl & guide:autoMultivariateNormal & verdict:diverged'],
     },
     {
       id: 'importance-weighted-over-dispersion',
@@ -316,10 +321,10 @@ function rows(): readonly Row[] {
       kind: 'missing-capability',
       status: 'investigating',
       summary:
-        "`clipByGlobalNorm` is not offered; the guides' `init` and `initScale` are not knobs; the schedules have warm-ups but the plain method has no schedule knob in the suite's settings.",
+        "`clipByGlobalNorm` is not offered; the guides' `init` and `initScale` are not knobs; the schedules have warm-ups but the plain method has no schedule knob in the suite's settings. The suite finds the cost of the missing iterate averaging: a fit is the last iterate of Adam at a fixed rate with a few particles, which wobbles around the optimum (a mean error of 0.1 to 0.5 reference sds and an sd ratio of 0.75 to 1.3 on a target the family contains), so many cells miss the tolerance by a little.",
       plan: 'Wave 2c: clipping, warm-up and iterate averaging as knobs of the driver.',
       size: 'small',
-      markers: [],
+      markers: ['verdict:wrong & miss:near', 'verdict:unconverged & miss:near'],
     },
     {
       id: 'validation-thin',
@@ -457,6 +462,60 @@ function rows(): readonly Row[] {
       plan: 'Wave 4a: natural-gradient VI and message-passing VI joined (collapsed VI, structured VMP).',
       size: 'medium',
       markers: [],
+    },
+    {
+      id: 'optimiser-sensitivity',
+      title: 'The plain gradient optimisers are not converged or diverge at the learning rates the audit used',
+      kind: 'quality',
+      status: 'investigating',
+      summary:
+        'Found by the suite. SGD at 0.01, RMSprop at 0.01, Adagrad at 0.1 and the ADVI step sequence at 0.1 are the audit\'s settings for the mean-field guide; at the suite\'s 400 steps they leave stiff or large targets short of the posterior (the largest mean error over the coordinates is 0.3 to 2 reference sds on the fifty-dimensional Gaussian, the Poisson regression and the Gaussian processes), and SGD ends with a non-finite parameter on the Poisson regression (a case of the audit, gap 4). The library offers no rule for a step size from the scale of the problem.',
+      plan: 'Wave 2c: step-size defaults per optimiser, warm-up and clipping as knobs of the driver, and a stationarity measure so that a fit that has not settled says so.',
+      size: 'small',
+      markers: [
+        'setting:@sgd & verdict:wrong',
+        'setting:@sgd & verdict:unconverged',
+        'setting:@sgd & verdict:diverged',
+        'setting:@rmsprop & verdict:wrong',
+        'setting:@rmsprop & verdict:unconverged',
+        'setting:@adagrad & verdict:wrong',
+        'setting:@adagrad & verdict:unconverged',
+        'setting:@advi & verdict:wrong',
+        'setting:@advi & verdict:unconverged',
+      ],
+    },
+    {
+      id: 'laplace-degenerate-mode',
+      title: 'The Laplace method returns a spread of zero or an absurd one where the mode is degenerate',
+      kind: 'quality',
+      status: 'open',
+      summary:
+        'Found by the suite, with the audit\'s evidence (radon: sd 0, mean error 35; the non-centred eight schools: mean error 12.3). On a funnel the mode is in the neck, where the density is unbounded and the Hessian is not negative definite or is huge, so the Gaussian of the inverse Hessian has no meaning; the method ends with a status that does not say so.',
+      plan: 'Report a failed or degenerate Laplace fit as such (the curvature stage `laplaceAt` already names the coordinates that ran off) and say, in the method\'s `check` and on the posterior, that the approximation does not apply to a funnel.',
+      size: 'small',
+      markers: ['kind:laplace & verdict:wrong', 'kind:laplace & verdict:diverged', 'kind:laplace & verdict:unconverged'],
+    },
+    {
+      id: 'pathfinder-quality',
+      title: 'Pathfinder is too narrow or off in the mean where the posterior has many strongly dependent coordinates',
+      kind: 'quality',
+      status: 'open',
+      summary:
+        'Found by the suite. On the fifty-dimensional correlated Gaussian its sd ratios go down to 0.29 and the largest mean error is 0.43 reference sds, and on the Gaussian processes and the funnels it misses part of the spread; its importance weights are logged (`pathfinder/paretoK`) but not acted on.',
+      plan: 'Use the importance weights it already computes to correct the draws, more paths and a longer history for many coordinates, and report the k-hat on the posterior (wave 2d gives every guide one).',
+      size: 'medium',
+      markers: ['kind:pathfinder & verdict:wrong', 'kind:pathfinder & verdict:diverged', 'kind:pathfinder & verdict:unconverged'],
+    },
+    {
+      id: 'high-dimension-budget',
+      title: 'The plain estimators are not converged at a fixed small budget on thirty and fifty coordinates',
+      kind: 'quality',
+      status: 'investigating',
+      summary:
+        'Found by the suite. At 400 steps, 4 particles and Adam at 0.05 the fifty-dimensional correlated Gaussian and the thirty-dimensional logistic regression are not fitted to the suite\'s tolerance by most settings: the largest of thirty or fifty mean errors is 0.4 to 0.6 reference sds, and sticking the landing with a full-rank guide diverges slowly on both (the audit measured the full-rank guide with sticking the landing at the same rate going wrong on radon and the item-response model).',
+      plan: 'Wave 2c: defaults that scale the steps and the rate with the dimension, iterate averaging, and the verdict `unconverged` from the driver.',
+      size: 'medium',
+      markers: ['difficulty:high-dimensional & verdict:wrong', 'difficulty:high-dimensional & verdict:unconverged'],
     },
   ]
 }

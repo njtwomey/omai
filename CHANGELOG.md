@@ -7,6 +7,16 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
+- The suite of the variational programme (wave 2a): `probprog/variational/suite` with 32 targets in 12 difficulties (conjugate, correlated,
+  funnel, heavy tails, multimodal, discrete latent, non-conjugate, constrained, high-dimensional, hierarchical, nonparametric,
+  identifiability), each a model with a reference that is not a variational fit (closed forms, quadratures, analytic marginals, two stored
+  NUTS runs with their provenance), a named tolerance rung with its reason and the settings declared to differ from it (`defineViTarget`,
+  `viTargets`, `viTolerance`); settings read from the registry by rules (`viSettings`: the default grid of 34 and the `all` grid of every
+  guide and estimator pair); the matrix `viMatrix` and `viCoverage` (a verdict per cell: agrees, differs as declared, refused with the
+  registry's reason, diverged, unconverged, wrong, and the mean error, sd ratio, ELBO gap and drift behind it); `vi-gaps.ts` (the thirty
+  gaps of the audit and six found by the suite, each with the cells it claims, `viGapsRefusing`, `unclaimedFailures`); `make vi-digest` and
+  `make vi-digest-check` against `docs/probprog/vi-digest.json`, `make vi-report` and `make vi-report-check` for the generated
+  `docs/probprog/vi-status.md`; `scripts/digest-common.ts` holds what the EP digest and the VI digest share.
 - Diagnostics of a fitted guide (programme wave 2d; gaps 8, 9 and 15 of the audit; omai-engine, `probprog/variational/diagnostics` and the posterior
   builder of `variational/methods`): `psisKhat` (the Pareto k-hat of the importance ratios p(x, z) / q(z) at draws of the guide, Yao et al. 2018, with the
   importance ESS and the importance-corrected means and standard deviations next to the guide's), `importanceBound` (the importance-weighted log evidence

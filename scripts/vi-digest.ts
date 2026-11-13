@@ -10,6 +10,7 @@
  *   make vi-digest-check ARGS="--bits"              fail unless every number is identical at full precision
  *   make vi-digest-check ARGS="--only gaussian-2d"  one target, setting, family or difficulty (a name or prefix); several with commas
  *   make vi-digest-check ARGS="--all"               print every move instead of the first 25
+ *   make vi-digest ARGS="--grid all"                compute every pair of an automatic guide and an estimator (not compared; no baseline)
  *   make vi-digest-check ARGS="--accept"            rewrite the baseline: only for a deliberate change, in a commit of its own
  *
  * Levels reached by a comparison, from the strictest: `bits` (every number identical at full precision), `exact` (verdicts,
@@ -51,7 +52,13 @@ const out = (s: string): void => void process.stdout.write(`${s}\n`)
 const t0 = Date.now()
 let done = 0
 out(`vi-digest: computing${only === undefined ? ' every cell' : ` ${only.join(', ')}`} (serial, in this process)`)
+const grid = option('grid') === 'all' ? 'all' : 'default'
+if (grid === 'all' && (flag('check') || flag('accept'))) {
+  out('vi-digest: the baseline is the default grid; --grid all only computes (into .cache/vi-digest/)')
+  process.exit(2)
+}
 const digest = computeViDigest({
+  grid,
   ...(only === undefined ? {} : { only }),
   ...(flag('quiet')
     ? {}

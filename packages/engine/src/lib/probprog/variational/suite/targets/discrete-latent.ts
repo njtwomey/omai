@@ -21,8 +21,8 @@ const orderedMixture: ViTarget = defineViTarget({
   model: gaussianMixtureOrdered,
   dimension: 2,
   tolerance: viTolerance(
-    'gaussian-like',
-    'the posterior of the two ordered means is unimodal and close to a normal; the audit measured sd ratios of 0.6 to 1.4 for the guides that sum the labels out',
+    'loose',
+    'the posterior of the two ordered means is unimodal and close to a normal, but the sd ratios of the guides that sum the labels out are 0.6 to 1.4 (the audit measured 0.63 to 1.36 at 1500 steps)',
   ),
   expect: [],
   reference: {

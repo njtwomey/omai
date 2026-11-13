@@ -88,8 +88,9 @@ Waves run in sequence; inside a wave the pieces touch different files and run in
 As for EP: `make vi-digest-check` records the cell verdicts and the numbers of a small, fast matrix (the targets of the suite against the
 settings of the registry, at small budgets, fixed seeds) and compares them with a committed `vi-digest.json`. A step that must not move
 a number reports at least EXACT; a deliberate change is accepted in a commit of its own, with the reason. `make vi-report` writes
-`vi-status.md` from the code (the registry counts, the matrix, the gaps), and `make vi-report-check` fails on drift. Neither is part of
-`make verify`.
+[`vi-status.md`](vi-status.md) from the code (the registry counts, the targets, the matrix by difficulty and setting family, the gaps with the
+cells each claims), and `make vi-report-check` fails on drift or on a failing cell that no gap claims. Neither is part of `make verify`. The
+baseline is [`vi-digest.json`](vi-digest.json); `ARGS="--only <target, setting, family or difficulty>"` limits a check to what a change can reach.
 
 ## 7. Status
 

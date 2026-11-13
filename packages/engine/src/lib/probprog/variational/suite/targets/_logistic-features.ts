@@ -2,7 +2,7 @@
  * The logistic regression with thirty features of the high-dimensional targets, as a benchmark model with no truth of its own
  * (a posterior in thirty dimensions has no closed form and no grid): the data are generated from known weights at a fixed key,
  * and the reference is the stored moments of a long NUTS run (`LOGISTIC_FEATURES_RUN`, with the seed, chains and draws that made
- * them). `logisticFeaturesReferenceRun` repeats the run; nothing runs it by itself (it takes about a minute).
+ * them). `logisticFeaturesReferenceRun` repeats the run; nothing runs it by itself (it takes about a minute and a half).
  */
 
 import { OmaiError } from '../../../../base/index.ts'

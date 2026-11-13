@@ -33,7 +33,7 @@ describe('the targets of the suite', () => {
 
   it('refuses a declaration whose reference names a variational method, a stored run without provenance, or an expectation without a reason', () => {
     const normal = viTarget('normal-normal-mean')
-    const parts = { ...normal, truth: undefined }
+    const parts = { ...normal }
     expect(() =>
       defineViTarget({ ...parts, reference: { kind: 'exact', source: 'the mean-field fit of the model' } }),
     ).toThrow(/variational/)
@@ -98,7 +98,8 @@ describe('the settings of the suite', () => {
     expect(all.length).toBeGreaterThan(grid.length)
     expect(new Set(all.map((s) => s.name)).size).toBe(all.length)
     // what the declarations say about a pair
-    expect(viSettingRefusal('autoMixtureNormal', 'stl')).toMatch(/discrete site of its own/)
+    expect(viSettingRefusal('autoMixtureNormal', 'trace')).toMatch(/discrete site of its own/)
+    expect(viSettingRefusal('autoMixtureNormal', 'stl')).toMatch(/needs reparameterised guide sites/)
     expect(viSettingRefusal('autoDelta', 'trace')).toBeUndefined()
     const refused = pairs.filter((s) => viSettingRefusal(s.guide as string, s.estimator as string) !== undefined)
     expect(refused.length).toBeGreaterThan(0)
@@ -114,10 +115,12 @@ describe('the settings of the suite', () => {
 
 describe('the matrix', () => {
   const targets = ['normal-normal-mean', 'gaussian-2d-correlated']
-  const only = ['autoNormal/trace', 'autoMultivariateNormal/stl', 'method:svi-conjugate-natural']
+  const settings = viSettings('default').filter((s) =>
+    ['autoNormal/trace', 'autoMultivariateNormal/stl', 'method:svi-conjugate-natural'].includes(s.name),
+  )
 
   it('gives a verdict and its numbers for two targets against three settings, and says why a setting is refused', () => {
-    const cells = viMatrix({ targets, only: [...only] })
+    const cells = viMatrix({ targets, settings })
     expect(cells).toHaveLength(6)
     const verdict = (t: string, s: string): string | undefined =>
       cells.find((c) => c.target === t && c.setting === s)?.verdict
@@ -144,15 +147,15 @@ describe('the matrix', () => {
 
   it('is deterministic: the same cells to the bit when run again, and a different seed gives a different fit', () => {
     const strip = (cs: ReturnType<typeof viMatrix>) => cs.map((c) => ({ ...c, seconds: 0 }))
-    const a = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'] })
-    const b = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'] })
+    const a = viMatrix({ targets: ['normal-normal-mean'], settings: settings.slice(0, 1) })
+    const b = viMatrix({ targets: ['normal-normal-mean'], settings: settings.slice(0, 1) })
     expect(strip(a)).toEqual(strip(b))
-    const c = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'], seed: 1 })
+    const c = viMatrix({ targets: ['normal-normal-mean'], settings: settings.slice(0, 1), seed: 1 })
     expect(c[0]?.meanError).not.toBe(a[0]?.meanError)
   }, 60_000)
 
   it('counts the verdicts per setting, difficulty and target, and lists an agreement that was declared to differ', () => {
-    const cells = viMatrix({ targets, only: [...only] })
+    const cells = viMatrix({ targets, settings })
     const coverage = viCoverage(cells)
     expect(coverage.cells).toBe(6)
     expect(coverage.total.agrees + coverage.total['differs as declared'] + coverage.total.refused).toBe(6)
@@ -169,7 +172,7 @@ describe('the matrix', () => {
     expect(mixture).toBeDefined()
     const cell = viCell(viTarget('normal-normal-mean'), mixture as never)
     expect(cell.verdict).toBe('refused')
-    expect(cell.reason).toMatch(/discrete site of its own/)
+    expect(cell.reason).toMatch(/needs reparameterised guide sites and autoMixtureNormal has none/)
     expect(cell.steps).toBe(0)
     expect(() => viMatrix({ targets: ['no-such'] })).toThrow(/no target matches/)
   })

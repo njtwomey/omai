@@ -21,6 +21,7 @@ import type { Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 import { type AgreementRow, agree, fromPosterior } from '../../validation/index.ts'
 import { finalElbo, svi } from '../engines/svi.ts'
+import { variationalSpecs } from '../methods/svi-kinds.ts'
 import { estimators } from '../registry/estimators.ts'
 import { guides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
@@ -221,7 +222,7 @@ function runMethod(
   }
   const verdict = method.check?.(ctx.analysis)
   if (verdict !== undefined && !verdict.applies) return { refused: verdict.reason }
-  const steps = Math.max(1, Math.round(setting.steps * (run.kind === 'svi' ? (target.budget ?? 1) : 1)))
+  const steps = Math.max(1, Math.round(setting.steps * (variationalSpecs[run.kind] === undefined ? 1 : (target.budget ?? 1))))
   const s = session(method, { config: run.config, steps, mode: 'eager', seed })
   const posterior = method.posterior?.(s.state, s.config)
   if (posterior === undefined) return { refused: `the ${run.kind} method gives no posterior` }
@@ -411,7 +412,7 @@ export function viCell(
  * @example
  * ```ts
  * import { viMatrix } from 'omai-engine/probprog/variational'
- * const cells = viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'] })
+ * const cells = viMatrix({ targets: ['normal-normal-mean'], only: ['method:laplace'] })
  * cells.map((c) => c.verdict) // => ['agrees']
  * ```
  */
@@ -478,7 +479,7 @@ export interface ViCoverage {
  * @example
  * ```ts
  * import { viCoverage, viMatrix } from 'omai-engine/probprog/variational'
- * viCoverage(viMatrix({ targets: ['normal-normal-mean'], only: ['autoNormal/trace'] })).total.agrees // => 1
+ * viCoverage(viMatrix({ targets: ['normal-normal-mean'], only: ['method:laplace'] })).total.agrees // => 1
  * ```
  */
 export function viCoverage(cells: readonly ViCell[]): ViCoverage {

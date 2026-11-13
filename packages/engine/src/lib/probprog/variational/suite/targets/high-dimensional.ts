@@ -75,7 +75,14 @@ const volatility: ViTarget = defineViTarget({
     'loose',
     'thirty correlated states: neighbours are dependent, so a diagonal guide is narrow, and the likelihood is not Gaussian in the state',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['mean-field', 'mixture'] },
+      deviation: { shows: { sdRatioBelow: 0.6 }, within: { meanErrorBelow: 1, sdRatioFloor: 0.15 } },
+      reason:
+        'neighbouring log-variances are strongly correlated (an autoregression with coefficient 0.95), so independent coordinates have an sd of 0.3 to 0.7 of the reference (the suite measured 0.28 to 0.6 for the mean-field guide)',
+    },
+  ],
   reference: {
     kind: 'quadrature',
     source: 'a point-mass smoother: the filtering and smoothing recursions on a grid of 800 points per state',

@@ -18,6 +18,7 @@ const radonTarget: ViTarget = defineViTarget({
   tags: ['hierarchical', 'regression', 'varying-intercepts', 'quadrature'],
   model: radon,
   dimension: 10,
+  budget: 2,
   tolerance: viTolerance(
     'loose',
     'a scale parameter and the effects tied to it: the audit measured mean errors of 0.4 to 0.7 and sd ratios of 0.5 to 1.2 for the guides that fit it',
