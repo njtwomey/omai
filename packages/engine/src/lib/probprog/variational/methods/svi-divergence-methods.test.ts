@@ -75,9 +75,26 @@ describe('the kinds', () => {
     expect(described(fDivergenceSviMethod(normalMean) as unknown as Any)).toMatch(/not a bound on the log evidence/)
     expect(described(cuboSviMethod(normalMean) as unknown as Any)).toMatch(/upper bound on the log evidence/)
     expect(described(cuboSviMethod(normalMean) as unknown as Any)).toMatch(/minus that estimate/)
+    expect(described(cuboSviMethod(normalMean) as unknown as Any)).toMatch(/svi\/loss is the estimate of the bound/)
     expect(described(tailAdaptiveSviMethod(normalMean) as unknown as Any)).toMatch(
       /surrogate loss, whose value is svi\/surrogate/,
     )
+  })
+
+  it('give the CUBO posterior the bound itself as its evidence: svi/elbo is minus the bound, so the sign is changed', () => {
+    const method = cuboSviMethod(normalMean)
+    const config = { numParticles: 24, learningRate: 0.02, initScale: 1, average: 300 } as unknown as Config
+    const s = session(method as unknown as Any, { config, steps: 600, seed: 5, mode: 'eager' })
+    const post = method.posterior?.(s.state as never, s.config)
+    const final = post?.diagnostics['finalElbo'] as number
+    const evidence = post?.logEvidence
+    expect(post?.diagnostics['bound']).toBe('upper')
+    expect(evidence?.value).toBeCloseTo(-final, 12)
+    expect(evidence?.method).toMatch(/upper bound/)
+    // The evidence of the conjugate model: an upper bound is above it up to the bias of the K-sample estimate, and near it at the fit.
+    const logZ = exact.logEvidence?.value ?? Number.NaN
+    expect(evidence?.value).toBeGreaterThan(logZ - 0.2)
+    expect(evidence?.value).toBeLessThan(logZ + 0.5)
   })
 
   it('put the weights diagnostics and the gradient norm on the tape', () => {

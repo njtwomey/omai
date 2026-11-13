@@ -23,8 +23,11 @@ import type { GuideParamsKind } from '../params/spec.ts'
 
 /**
  * What an estimator's objective is, so the tape never calls a non-bound a bound: `lower` (a lower bound on the log evidence
- * in expectation), `upper` (an upper bound), `surrogate` (a loss whose gradient is the ELBO's but whose value is not a bound),
- * `none` (the number is not a bound: the log joint at a mode).
+ * in expectation), `upper` (an upper bound on the log evidence that the fit LOWERS: `svi/loss` is the estimate of the bound and
+ * `svi/elbo` is minus it, so that larger is better for the loop and its checks, as for every other estimator; the posterior's
+ * `logEvidence` is the bound itself, minus the averaged `svi/elbo`), `surrogate` (a loss whose gradient is the ELBO's but whose
+ * value is not a bound), `none` (the number is not a bound: the log joint at a mode, a divergence, the Renyi estimate that is
+ * maximised for a negative order).
  */
 export type Bound = 'lower' | 'upper' | 'surrogate' | 'none'
 

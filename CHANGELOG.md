@@ -216,6 +216,17 @@ with no continuous latent site with the method's sentence.
   variates (total variance of the gradient, one draw): plain 370, moving average 72, Rao-Blackwellised 50, with a moving average 16, learned
   linear 16. REBAR and RELAX are not built, nor the input-dependent network baseline of NVIL; the learned linear baseline of `traceGraphElbo`
   regresses on the site's parents only.
+- The sign of the upper bounds (found by the waves of 3b, checked against closed forms). `Bound: 'upper'` now means what the loop does with it:
+  the fit LOWERS an upper bound, `svi/loss` is the estimate and `svi/elbo` is minus it; the description of `svi/elbo` says so for every
+  estimator with it, and the posterior of `svi-cubo` carries as `logEvidence` the bound itself (minus the averaged `svi/elbo`; it was the
+  averaged `svi/elbo` with the sign it has on the tape, about +7.6 against an evidence of -7.6 on the normal-mean model). `renyi` for a negative
+  alpha is declared `none` instead of `upper`: against the closed form of the exact bound of a normal guide on the normal-mean model, the
+  exact L_alpha is an upper bound that the posterior minimises (alpha = -1: -7.5276 at a guide 1.4 times as wide and 0.3 sds off, against the
+  evidence -7.6116; infinite at 0.7 times as wide), the library's loss is minus the K-sample estimate for every alpha as in Li and Turner 2016
+  and NumPyro, which maximises it, and the estimate is below the evidence at small K (K = 2: -7.6954, 0.08 nats below, where the exact bound is
+  infinite) and rises towards the exact bound as K grows (K = 50: -7.5282 against -7.5276); its maximum is near the posterior at K = 2 and moves
+  to wider guides at K = 20. So the loss is not inverted (it follows the paper), but the number is not a bound; the doc of `renyiElbo` says so
+  and `cuboElbo` is the upper bound that is minimised. New test `estimators/elbo-renyi.test.ts`.
 
 ## 0.1.13
 

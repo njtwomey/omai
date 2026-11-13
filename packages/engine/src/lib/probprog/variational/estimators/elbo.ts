@@ -314,7 +314,13 @@ export interface RenyiElboOptions {
 /**
  * The Renyi divergence bound (Li and Turner 2016; NumPyro's `RenyiELBO`): with log weights w_k = log p - log q of K
  * particles, 1 / (1 - alpha) (logsumexp((1 - alpha) w) - log K), which is the importance-weighted bound at alpha = 0
- * and tends to the ELBO as alpha tends to 1.
+ * and tends to the ELBO as alpha tends to 1. The loss is minus the estimate for every alpha, so the loop maximises it. For
+ * alpha below 0 the exact bound L_alpha = 1 / (1 - alpha) log E_q[(p / q)^(1 - alpha)] is an upper bound on the log evidence
+ * that the posterior minimises (Li and Turner 2016, Theorem 1), and maximising it would run away from the posterior; what is
+ * maximised is the K-sample estimate, whose expectation lies below L_alpha (and below the log evidence for small K: on the
+ * normal-mean model at alpha = -1 and K = 2 it is 0.08 nats below it at a guide 0.7 times as wide as the posterior and 0.3 of its sds off,
+ * where the exact bound is infinite), so its maximum is finite and, for K = 2, close to the posterior, and for larger K it moves to wider guides. The
+ * number is therefore not a bound for a negative alpha (the registry declares `none`); `cuboElbo` minimises an upper bound.
  *
  * @param options - Alpha and the number of particles.
  * @returns The estimator.
