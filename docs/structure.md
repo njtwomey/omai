@@ -3615,8 +3615,20 @@ the model layer, the inference methods, validation and the benchmark models.
     draws of the guide fitted to simulated data sets, tested for uniformity by `probprog/validation`'s `sbc` and for
     symmetry by a randomisation test, with a verdict per marginal). The ELBO-trace diagnostics (`gradientMoments`) stay in
     `estimators/`.
-  - `params/`, `suite/`: empty, for the later waves of the programme (the typed parameters of a guide, the targets and
-    settings that test it).
+  - `params/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/params`): the typed parameters of
+    a guide. `spec.ts`: the families of parameters (`GuideParamsKind`: `meanField`, `delta`, `fullRank`, `lowRank`, `laplace`,
+    `structured`, `flow`, `mixture`, `encoder`, `free`), the typed record of each (`SiteParams`: the site, its support, its shape
+    and the named tensors) and `guideSpec`, which groups the keys of a guide's `param` sites into sites and checks them (floating
+    point, the family's shapes, the shapes the guide's own sites declare) into a `GuideSpec`; the tags `Constrained`,
+    `Unconstrained` and `Gradient`, which exist only in the type. `guide-params.ts`: `GuideParams` (a spec and one record per
+    site, constrained or unconstrained), `fromRecord` and `toRecord` (the string-keyed form every public function, tape path and
+    stored state keeps), `constrain` and `unconstrain`, `constrainRecord` (the same on traced values, for the gradient),
+    `fromSites`, `sitesOf`, `mapTensors`, `fieldKeys`. `optimiser-state.ts`: `OptimiserState` (a tree of tensors, numbers and
+    empty links) and `typedOptimiser`. `draws.ts`: `checkDraw` and `checkDraws`, the check of a guide's draw against the event
+    shape and plate sizes of the model site that takes it, which `particle` runs. The loops (`sviAlgorithm`,
+    `gaussianNaturalGradientAlgorithm`) carry a `GuideParams` in their state and write it as records when they serialise; a guide
+    entry of `registry/` declares the family it produces (`params`).
+  - `suite/`: empty, for a later wave of the programme (the targets and settings that test the family).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,
