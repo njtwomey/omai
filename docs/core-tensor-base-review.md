@@ -96,8 +96,8 @@ the reproductions is `tensor([...], { dtype: 'int32' })`; `t(...)` is a float64 
 `tensor/ops/math.ts:438`: `where(greater(v, 0), v, 0)`; `greater(NaN, 0)` is false, so the zero branch is taken.
 
 ```ts
-relu(t([NaN, -1, 2]))        // observed [0, 0, 2]; numpy np.maximum(x, 0) = [nan, 0, 2]
-maximum(t([NaN]), t([0]))    // NaN, so the TSDoc "returns max(x, 0)" is not what relu computes
+relu(t([NaN, -1, 2])) // observed [0, 0, 2]; numpy np.maximum(x, 0) = [nan, 0, 2]
+maximum(t([NaN]), t([0])) // NaN, so the TSDoc "returns max(x, 0)" is not what relu computes
 ```
 
 Why it matters: a diverged network or a NaN input flows through every ReLU as a clean zero, so the NaN guard further down never
@@ -113,11 +113,11 @@ Fix: `where(lessEqual(v, 0), 0, v)` (NaN fails the comparison and is kept) or `m
 double and stored through an `Int32Array`, which wraps modulo 2^32 correctly only while the double is exact (below 2^53).
 
 ```ts
-mul(I([2147483647]), I([2147483647]))   // observed [0]; numpy int32 [1]  (4611686014132420609 rounds to ...608 in a double)
-mul(I([46341]), I([46341]))             // [-2147479015] correct (the product is below 2^53)
-prod(I([2147483647, 2147483647]))        // [0]; numpy [1]
-cumprod(I([2147483647, 2147483647]))     // [2147483647, 0]; numpy [2147483647, 1]
-matmul(I([[2147483647]]), I([[2147483647]]))   // [[0]]; numpy [[1]]
+mul(I([2147483647]), I([2147483647])) // observed [0]; numpy int32 [1]  (4611686014132420609 rounds to ...608 in a double)
+mul(I([46341]), I([46341])) // [-2147479015] correct (the product is below 2^53)
+prod(I([2147483647, 2147483647])) // [0]; numpy [1]
+cumprod(I([2147483647, 2147483647])) // [2147483647, 0]; numpy [2147483647, 1]
+matmul(I([[2147483647]]), I([[2147483647]])) // [[0]]; numpy [[1]]
 // batch 1: 2 of the 25 `int32 * int32` cases (INT_MAX-sized operands in broadcast shapes) differ
 ```
 
@@ -128,11 +128,11 @@ Fix: for int32 use `Math.imul(a, b)` in the mul loops, the matmul inner loop (`o
 `base/numbers.ts:359`: `for (let i = lo; i < hi; i += step)`.
 
 ```ts
-range(0, 1, 0.1).length            // 11; numpy arange(0, 1, 0.1) has 10 elements
-range(0, 1, 0.1).slice(-2)         // [0.8999999999999999, 0.9999999999999999]; the last value is below 1 only by rounding
-range(1, 0, -0.1).length           // 11 (numpy 10)
-range(0, 0.3, 0.1).length          // 3 (correct by luck of rounding)
-range(NaN)                         // [] silently; numpy raises
+range(0, 1, 0.1).length // 11; numpy arange(0, 1, 0.1) has 10 elements
+range(0, 1, 0.1).slice(-2) // [0.8999999999999999, 0.9999999999999999]; the last value is below 1 only by rounding
+range(1, 0, -0.1).length // 11 (numpy 10)
+range(0, 0.3, 0.1).length // 3 (correct by luck of rounding)
+range(NaN) // [] silently; numpy raises
 ```
 
 The tensor `arange` uses `ceil((hi - lo) / step)` and `lo + i * step` and is right (23 of 24 batch-3 cases bit-equal, the 24th is a sign of zero). A loop that
@@ -151,7 +151,7 @@ is rounded to float32. `sum`, `mean`, `cumsum` and `scan` accumulate in a double
 // library    2.5e-7       6.0e-8       3.7e-6      (matmul and dot give the same)
 // numpy      6.0e-8       6.0e-8       1.2e-7      (np.dot and @)
 // float32 sum, library:  3e-8 at every k (double accumulator)
-matmul(full([1, 1e6], 0.1, f32), ones([1e6, 1], f32))   // observed 100958.34; exact 100000.0015 (error 0.96%)
+matmul(full([1, 1e6], 0.1, f32), ones([1e6, 1], f32)) // observed 100958.34; exact 100000.0015 (error 0.96%)
 ```
 
 The second case is the worst kind: once the partial sum passes 2^24 / 10 the increments are smaller than half an ulp of the sum.
@@ -165,10 +165,10 @@ Fix: for float32 (and int32, see F02) accumulate each output row in a `Float64Ar
 `tensor/ops/reduce.ts:687`: `exp(sub(v, logsumexp(v, axis, true)))`; the TSDoc says "computed stably", which it is against overflow but not against rounding, because `logsumexp = max + log(sum)` is rounded at the size of the max.
 
 ```ts
-softmax(t([1000, 1000]))              // [0.5000000000000275, ...] (exact 0.5), relative error 5.5e-14
-softmax(t([1e5, 1e5]))                // 0.5000000000008233, 1.6e-12
-softmax(t([1e8, 1e8, 1e8 - 1]))       // 0.4223187987187879; exact 0.4223187982515182, relative error 1.1e-9
-softmax(t([1e4, 1e4], f32))           // 0.4998939; exact 0.5, relative error 2.1e-4
+softmax(t([1000, 1000])) // [0.5000000000000275, ...] (exact 0.5), relative error 5.5e-14
+softmax(t([1e5, 1e5])) // 0.5000000000008233, 1.6e-12
+softmax(t([1e8, 1e8, 1e8 - 1])) // 0.4223187987187879; exact 0.4223187982515182, relative error 1.1e-9
+softmax(t([1e4, 1e4], f32)) // 0.4998939; exact 0.5, relative error 2.1e-4
 ```
 
 scipy's `softmax` is `exp(x - max) / sum(exp(x - max))` and gives 0.5 exactly in all four. `logSoftmax` is `x - lse`, whose absolute error is inherent and fine.
@@ -183,8 +183,8 @@ Fix: `const e = exp(x - stopGradient(max)); return e / sum(e)` (the derivative r
 cast(t([3e9, Infinity, -Infinity, 2147483648, NaN, 1e10]), 'int32')
 // observed [-1294967296, 0, 0, -2147483648, 0, 1410065408]
 // numpy 2.5 (arm64): [2147483647, 2147483647, -2147483648, 2147483647, 0, 2147483647]  (saturating; x86 gives INT_MIN, platform-defined)
-full([3], 3e9, { dtype: 'int32' })      // [-1294967296, ...]
-tensor([2 ** 31, 2 ** 32 + 5], { dtype: 'int32' })   // [-2147483648, 5]
+full([3], 3e9, { dtype: 'int32' }) // [-1294967296, ...]
+tensor([2 ** 31, 2 ** 32 + 5], { dtype: 'int32' }) // [-2147483648, 5]
 ```
 
 A value that overflows is turned into an unrelated number, and Infinity (which always means "too big") becomes 0, the smallest possible answer. JAX and XLA saturate; C and numpy leave it undefined. Whichever is chosen it should be the same everywhere and written down. The same wrap applies to `Int32Array.from` in `indexTensor` (F07). `linspace` and `arange` with `dtype: 'int32'` truncate where numpy floors (`linspace(-1, 1, 4, int32)` is `[-1, 0, 0, 1]`, numpy `[-1, -1, 0, 1]`).
@@ -196,13 +196,13 @@ Fix: one `toInt32(v)` helper in `dtype.ts` (saturate, NaN to 0) used by cast, fu
 `tensor/ops/indexing.ts:294` (`indexTensor`: `Int32Array.from(indices)` or `asDtype(..., 'int32')`), used by `take`, `segmentSum`, `bincount`, `oneHot`, `scatterAdd` and `gather`.
 
 ```ts
-take(t([1, 2, 3]), [1.7])             // [2]       numpy: IndexError (indices must be integers)
-take(t([1, 2, 3]), [NaN])             // [1]       index 0
-take(t([1, 2, 3]), [4294967297])      // [2]       4294967297 wraps to 1 in an Int32Array; numpy: error
-take(t([1, 2, 3]), t([true, false, true], bool))   // [2, 1, 2]  the mask is read as the indices 1, 0, 1 (numpy `np.take` does the same; numpy indexing `x[mask]` would select)
-take(t([1, 2, 3]), [-5])              // message says "index -2 out of range": the wrapped index, not the one the caller wrote
-bincount(t([1.7, 2.2]))               // [0, 1, 1]   numpy: TypeError
-oneHot(I([5, -1, 1]), 3)              // out-of-range labels give an all-zero row (documented?), float label 1.7 gives class 1
+take(t([1, 2, 3]), [1.7]) // [2]       numpy: IndexError (indices must be integers)
+take(t([1, 2, 3]), [NaN]) // [1]       index 0
+take(t([1, 2, 3]), [4294967297]) // [2]       4294967297 wraps to 1 in an Int32Array; numpy: error
+take(t([1, 2, 3]), t([true, false, true], bool)) // [2, 1, 2]  the mask is read as the indices 1, 0, 1 (numpy `np.take` does the same; numpy indexing `x[mask]` would select)
+take(t([1, 2, 3]), [-5]) // message says "index -2 out of range": the wrapped index, not the one the caller wrote
+bincount(t([1.7, 2.2])) // [0, 1, 1]   numpy: TypeError
+oneHot(I([5, -1, 1]), 3) // out-of-range labels give an all-zero row (documented?), float label 1.7 gives class 1
 ```
 
 Batch 3: 3 of the 15 `take` cases per dtype (float 1.7, NaN, 2^32 + 1) are accepted where numpy raises. A gather index that is off by a rounding error silently reads a neighbour.
@@ -214,9 +214,9 @@ Fix: one `toIndexTensor` that accepts int32 and bool-as-int only when asked, rej
 `tensor/ops/indexing.ts:255` (`normaliseSlice` clamps but never rounds or checks) and the kernel `tensor/_cpu/structure.ts` (`slice`: the fractional offset reads `data[1.5]`, which is `undefined`, and `?? 0` turns it into 0).
 
 ```ts
-slice(t([1, 2, 3, 4, 5, 6]), [0.5])                     // [0, 0, 0, 0, 0, 0]; numpy: TypeError
-slice(x, [1], [5], [1.5])                               // 3 elements, one of them 0 (values at fractional offsets are read as 0)
-slice(x, [NaN])                                         // OmaiError "data of length 0 does not fill shape [NaN]" (right outcome, wrong message)
+slice(t([1, 2, 3, 4, 5, 6]), [0.5]) // [0, 0, 0, 0, 0, 0]; numpy: TypeError
+slice(x, [1], [5], [1.5]) // 3 elements, one of them 0 (values at fractional offsets are read as 0)
+slice(x, [NaN]) // OmaiError "data of length 0 does not fill shape [NaN]" (right outcome, wrong message)
 ```
 
 Fix: validate `Number.isInteger` for start, stop and step in `normaliseSlice` (throw `OmaiError('value', 'slice: ...')`). The `?? 0` fallback in the kernels hides this whole class of bug (see Improvements).
@@ -226,10 +226,10 @@ Fix: validate `Number.isInteger` for start, stop and step in `normaliseSlice` (t
 `tensor/ops/shape.ts:485-491`: `size = Math.ceil(len / n)` is negative or 0 and `for (c = size; c < len; c += size)` never reaches `len`.
 
 ```ts
-chunk(t([1, 2, 3, 4, 5]), -1)           // Node out-of-memory abort (the loop pushes forever; run with a 300 MB heap cap and a 6 s timeout)
-chunk(t([1, 2, 3, 4, 5]), Infinity)     // same
-chunk(t([1, 2, 3, 4, 5]), 0)            // [one chunk of 5]; numpy array_split raises
-chunk(t([1, 2, 3, 4, 5]), 2.5)          // 3 chunks [2, 2, 1]
+chunk(t([1, 2, 3, 4, 5]), -1) // Node out-of-memory abort (the loop pushes forever; run with a 300 MB heap cap and a 6 s timeout)
+chunk(t([1, 2, 3, 4, 5]), Infinity) // same
+chunk(t([1, 2, 3, 4, 5]), 0) // [one chunk of 5]; numpy array_split raises
+chunk(t([1, 2, 3, 4, 5]), 2.5) // 3 chunks [2, 2, 1]
 ```
 
 Fix: require an integer n >= 1 (`OmaiError('value')`), and in the loop guard `size >= 1`.
@@ -239,9 +239,9 @@ Fix: require an integer n >= 1 (`OmaiError('value')`), and in the loop guard `si
 `base/numbers.ts:236` (and `argminOf` at 260): `x > m` is false for NaN, so a NaN after the first element never wins, while a NaN at index 0 is never replaced.
 
 ```ts
-argmaxOf([1, NaN, 3])    // 2   numpy argmax: 1 (the first NaN); maxOf([1, NaN, 3]) is NaN, so xs[argmaxOf(xs)] !== maxOf(xs)
-argmaxOf([NaN, 1, 3])    // 0   (right, but only because it is first)
-argminOf([3, NaN, 1])    // 2   numpy 1
+argmaxOf([1, NaN, 3]) // 2   numpy argmax: 1 (the first NaN); maxOf([1, NaN, 3]) is NaN, so xs[argmaxOf(xs)] !== maxOf(xs)
+argmaxOf([NaN, 1, 3]) // 0   (right, but only because it is first)
+argminOf([3, NaN, 1]) // 2   numpy 1
 ```
 
 The tensor `argmax`/`argmin` follow numpy (first NaN wins; 284 of the 312 batch-2 cases per op are bit-equal, the other 28 are F30), so the scalar helper and the tensor op disagree. 67 non-base, non-test files import one of the two. The TSDoc does not mention NaN.
@@ -253,10 +253,16 @@ Fix: return the first NaN index (the tensor kernel's rule), or document that NaN
 `tensor/ops/indexing.ts:592-602`: `m < x` (or `m <= x`) is false for every `m` when `x` is NaN, so the search collapses to 0.
 
 ```ts
-searchsorted(t([1, 2, 3]), t([NaN]))               // [0]; numpy [3] (NaN sorts last, same as sort and argsort here)
+searchsorted(t([1, 2, 3]), t([NaN])) // [0]; numpy [3] (NaN sorts last, same as sort and argsort here)
 searchsorted(t([1, 2, NaN]), t([5, NaN]), 'right') // [2, 0]; numpy [2, 3]
-searchsorted(t([[1, 2], [3, 4]]), t([2.5]))        // [2]: a 2-D `sorted` is flattened, numpy raises
-searchsorted(t([1, 2]), t([1.5]), 'middle')        // [1]: an invalid `side` is accepted as 'right'
+searchsorted(
+  t([
+    [1, 2],
+    [3, 4],
+  ]),
+  t([2.5]),
+) // [2]: a 2-D `sorted` is flattened, numpy raises
+searchsorted(t([1, 2]), t([1.5]), 'middle') // [1]: an invalid `side` is accepted as 'right'
 ```
 
 `sort`, `argsort` and `topk` here put NaN last, so the order `searchsorted` assumes (NaN greatest) is consistent with them; only the NaN needle is wrong. 1 of 24 random batch-3 cases failed (the one with a NaN).
@@ -268,8 +274,8 @@ Fix: treat a NaN needle as greater than every number (`isNaN(x) ? (left ? firstN
 `tensor/_cpu/reduce.ts` (the accumulator is a double, the result is stored through an `Int32Array`), same for `scan`.
 
 ```ts
-sum(I([2 ** 30, 2 ** 30, 2 ** 30]))    // int32 [-1073741824]; numpy int64 3221225472
-mean(I([2 ** 30, 2 ** 30, 2 ** 30]))   // float64 1073741824 (correct, because mean goes through float64)
+sum(I([2 ** 30, 2 ** 30, 2 ** 30])) // int32 [-1073741824]; numpy int64 3221225472
+mean(I([2 ** 30, 2 ** 30, 2 ** 30])) // float64 1073741824 (correct, because mean goes through float64)
 cumsum(I([2 ** 30, 2 ** 30, 2 ** 30])) // [1073741824, -2147483648, -1073741824]; numpy int64 [..., 2147483648, 3221225472]
 ```
 
@@ -280,8 +286,8 @@ Batch 2: 14 of 184 int32 `sum`, 22 of 184 `prod`, 8 of 78 `cumsum`, 5 of 78 `cum
 `tensor/ops/shape.ts:535-540`: `((shift % n) + n) % n` with `n = 0` is NaN, which then reaches `sliceAxis`.
 
 ```ts
-roll(zeros([0]), 1, 0)          // OmaiError "data of length 0 does not fill shape [NaN]"; numpy returns an empty array
-roll(t([1, 2, 3, 4, 5]), 1.5, 0)  // float64[6] [0, 0, 1, 2, 3, 4]: six elements from five, one of them a made-up 0; numpy: TypeError
+roll(zeros([0]), 1, 0) // OmaiError "data of length 0 does not fill shape [NaN]"; numpy returns an empty array
+roll(t([1, 2, 3, 4, 5]), 1.5, 0) // float64[6] [0, 0, 1, 2, 3, 4]: six elements from five, one of them a made-up 0; numpy: TypeError
 ```
 
 Batch 2: 8 of 44 roll cases throw, 4 return the wrong shape. Fix: return `v` when `n === 0` and require an integer shift.
@@ -291,8 +297,8 @@ Batch 2: 8 of 44 roll cases throw, 4 return the wrong shape. Fix: return `v` whe
 `tensor/ops/linear.ts:187`: `reshape(ma, [-1, k])` with `k = 0` has an unresolvable `-1` (0 / 0).
 
 ```ts
-tensordot(zeros([2, 0]), zeros([0, 3]), 1)   // OmaiError "reshape: cannot view [2, 0] as [-1, 0]"; numpy zeros([2, 3])
-matmul(zeros([2, 0]), zeros([0, 3]))         // zeros [2, 3] (right), so `tensordot`, `inner`, `dot` of this shape are inconsistent with `matmul`
+tensordot(zeros([2, 0]), zeros([0, 3]), 1) // OmaiError "reshape: cannot view [2, 0] as [-1, 0]"; numpy zeros([2, 3])
+matmul(zeros([2, 0]), zeros([0, 3])) // zeros [2, 3] (right), so `tensordot`, `inner`, `dot` of this shape are inconsistent with `matmul`
 ```
 
 An empty batch or an empty feature set in a contraction therefore crashes. Fix: compute the free sizes explicitly (`sizeOf(freeA shape)`) instead of `-1`.
@@ -302,8 +308,8 @@ An empty batch or an empty feature set in a contraction therefore crashes. Fix: 
 `tensor/ops/shape.ts:218-222`: `p.every((a, i) => a === i)` only looks at the entries given.
 
 ```ts
-transpose(zeros([2, 3]), [0]).shape      // [2, 3]; numpy: ValueError "axes don't match array"
-transpose(zeros([2, 3]), [0, 0])         // throws correctly (the kernel checks)
+transpose(zeros([2, 3]), [0]).shape // [2, 3]; numpy: ValueError "axes don't match array"
+transpose(zeros([2, 3]), [0, 0]) // throws correctly (the kernel checks)
 ```
 
 Fix: check `p.length === rank` before the identity shortcut.
@@ -313,9 +319,9 @@ Fix: check `p.length === rank` before the identity shortcut.
 `tensor/ops/indexing.ts:484`: k goes to `slice` as a stop, and a negative stop counts from the end.
 
 ```ts
-topk(t([1, 3, 2]), -1).values    // [3, 2]; numpy and torch: error
-topk(t([1, 3, 2]), 10).values    // [3, 2, 1]: k above the length returns everything (this one is documented and tested, indexing.test.ts:73)
-topk(t([1, NaN, 2]), 2).values   // [2, 1]: NaN is never "largest" (it sorts last in both directions); torch ranks NaN largest
+topk(t([1, 3, 2]), -1).values // [3, 2]; numpy and torch: error
+topk(t([1, 3, 2]), 10).values // [3, 2, 1]: k above the length returns everything (this one is documented and tested, indexing.test.ts:73)
+topk(t([1, NaN, 2]), 2).values // [2, 1]: NaN is never "largest" (it sorts last in both directions); torch ranks NaN largest
 ```
 
 Fix: reject k < 0 and non-integer k; document the NaN placement.
@@ -325,9 +331,9 @@ Fix: reject k < 0 and non-integer k; document the NaN placement.
 `tensor/_cpu/structure.ts:169`: `out.fill(value)` on a `Uint8Array`; the rest of the library keeps bool storage at exactly 0 or 1.
 
 ```ts
-pad(t([true], bool), [[1, 1]], 5)     // bool [5, 1, 5]  numpy [True, True, True]
-pad(t([true], bool), [[1, 1]], NaN)   // bool [0, 1, 0]  numpy True (NaN is truthy there, here and in cast)
-sum(pad(t([true], bool), [[1, 1]], 5))  // 11, not 3
+pad(t([true], bool), [[1, 1]], 5) // bool [5, 1, 5]  numpy [True, True, True]
+pad(t([true], bool), [[1, 1]], NaN) // bool [0, 1, 0]  numpy True (NaN is truthy there, here and in cast)
+sum(pad(t([true], bool), [[1, 1]], 5)) // 11, not 3
 ```
 
 Batch 2: 4 of 44 pad cases differ for bool (all of them this). Fix: normalise `value` per dtype once in `pad` (the helper from F06 and `x !== 0` for bool).
@@ -337,7 +343,7 @@ Batch 2: 4 of 44 pad cases differ for bool (all of them this). Fix: normalise `v
 `tensor/create.ts:53` and `tensor/ops/_coerce.ts:16-18`: `value ? 1 : 0` is false for NaN; `cast` and `tensor()` use `x !== 0`.
 
 ```ts
-full([3], NaN, { dtype: 'bool' })   // [0, 0, 0]; numpy [True, True, True]; cast(t([NaN]), 'bool') is [1] here
+full([3], NaN, { dtype: 'bool' }) // [0, 0, 0]; numpy [True, True, True]; cast(t([NaN]), 'bool') is [1] here
 ```
 
 Fix: `value !== 0` in both places (this is also the `scalar` helper behind every weak Python scalar).
@@ -347,10 +353,10 @@ Fix: `value !== 0` in both places (this is also the `scalar` helper behind every
 `tensor/ops/shape.ts:584`:
 
 ```ts
-repeat(t([1, 2, 3]), [1, 2])     // [1, 2, 2]: a counts list of the wrong length is truncated; numpy ValueError
-repeat(t([1, 2]), [1, 1, 1])     // OmaiError from take ("index 2 out of range"), an indirect message
-repeat(t([1, 2]), -1)            // empty; numpy ValueError (repeats may not contain negative values)
-repeat(t([1, 2]), 1.5)           // [1, 1, 2, 2]; numpy casts to 1
+repeat(t([1, 2, 3]), [1, 2]) // [1, 2, 2]: a counts list of the wrong length is truncated; numpy ValueError
+repeat(t([1, 2]), [1, 1, 1]) // OmaiError from take ("index 2 out of range"), an indirect message
+repeat(t([1, 2]), -1) // empty; numpy ValueError (repeats may not contain negative values)
+repeat(t([1, 2]), 1.5) // [1, 1, 2, 2]; numpy casts to 1
 ```
 
 Fix: require `counts.length === n`, integer counts >= 0.
@@ -360,9 +366,9 @@ Fix: require `counts.length === n`, integer counts >= 0.
 `tensor/ops/indexing.ts:429` (segmentSum), `scatterAdd` just above it, `bincount` at 656 (through segmentSum); kernels `tensor/_cpu/structure.ts:225` and `:294`.
 
 ```ts
-segmentSum(t([1, 2]), I([0, 1, 1]), 2)             // [1, NaN]   (the third id reads data[2], which is undefined)
-scatterAdd([3], I([0, 1, 2]), t([1, 2]), 0)        // [1, 2, NaN]
-bincount(I([0, 1, 1]), 0, t([1, 2]))               // [1, NaN]
+segmentSum(t([1, 2]), I([0, 1, 1]), 2) // [1, NaN]   (the third id reads data[2], which is undefined)
+scatterAdd([3], I([0, 1, 2]), t([1, 2]), 0) // [1, 2, NaN]
+bincount(I([0, 1, 1]), 0, t([1, 2])) // [1, NaN]
 ```
 
 NaN appears silently with no error. Fix: check `updates.shape` against the index shape in the ops (the kernels assume it).
@@ -372,10 +378,10 @@ NaN appears silently with no error. Fix: check `updates.shape` against the index
 `base/results.ts:93,137-160`: a private copy of Acklam's rational approximation (relative error up to 1.15e-9). `numerics` has an accurate `ndtri` (the "no local copies of generic helpers" rule).
 
 ```ts
-estimate(0, 1, 0.95).interval[1]   // 1.959963986120195; exact 1.959963984540054, relative error 8.1e-10
-estimate(0, 1, 0.99).interval[1]   // 2.5758293064439264; exact 2.5758293035489004, 1.1e-9
-estimate(1, -1)                    // interval [2.96, -0.96]: a negative standard error gives a reversed interval, not an error
-estimate(1, NaN)                   // interval [NaN, NaN]
+estimate(0, 1, 0.95).interval[1] // 1.959963986120195; exact 1.959963984540054, relative error 8.1e-10
+estimate(0, 1, 0.99).interval[1] // 2.5758293064439264; exact 2.5758293035489004, 1.1e-9
+estimate(1, -1) // interval [2.96, -0.96]: a negative standard error gives a reversed interval, not an error
+estimate(1, NaN) // interval [NaN, NaN]
 ```
 
 Harmless for practical use, wrong for a test that compares an interval to scipy at 1e-12 (the repository's own tolerance tiers). `base` cannot import `numerics` (layer order), so the fix is to move a short, accurate `ndtri` (or one Newton step on `erfc`) into `base/numbers.ts` and have `numerics` re-export it.
@@ -396,12 +402,12 @@ Not a bug, but `base` ships `pairwiseSum` and `kahanSum` and the tensor sum uses
 `tensor/_cpu/_util.ts:8` (`wrap` only compares `data.length` with `sizeOf(shape)`), `tensor/create.ts`.
 
 ```ts
-fromStorage(new Float64Array(5), [-1, -5], 'float64').shape   // [-1, -5]: a tensor with negative dimensions
-eye(-1)                      // float64[-1, -1] with one element
-zeros([-1])                  // RangeError "Invalid typed array length: -1" (not an OmaiError)
-zeros([1e16]), arange(0, Infinity)   // RangeError; arange(NaN) -> OmaiError "data of length 0 does not fill shape [NaN]"
-oneHot(I([0]), -1)           // RangeError
-zeros([2.5])                 // OmaiError "data of length 2 does not fill shape [2.5]" (right outcome, odd message)
+fromStorage(new Float64Array(5), [-1, -5], 'float64').shape // [-1, -5]: a tensor with negative dimensions
+eye(-1) // float64[-1, -1] with one element
+zeros([-1]) // RangeError "Invalid typed array length: -1" (not an OmaiError)
+zeros([1e16]), arange(0, Infinity) // RangeError; arange(NaN) -> OmaiError "data of length 0 does not fill shape [NaN]"
+oneHot(I([0]), -1) // RangeError
+zeros([2.5]) // OmaiError "data of length 2 does not fill shape [2.5]" (right outcome, odd message)
 ```
 
 Fix: one `checkShape(shape)` in `wrap` and in the creation functions: every dimension a non-negative safe integer, else `OmaiError('shape', 'invalid shape [..]')`.
@@ -411,8 +417,24 @@ Fix: one `checkShape(shape)` in `wrap` and in the creation functions: every dime
 `tensor/_cpu/structure.ts:225` (`takeScatter`) and `:294` (`putAlongAxisAdd`): the ops validate the indices (`wrapIndices` with an op name) but the backend interface is public (`cpu.takeScatter`), and in the last-axis loop an index equal to `size` or -1 writes into the neighbouring row.
 
 ```ts
-cpu.takeScatter(t([[1, 2], [3, 4]]), Int32Array.from([3, 0]), 1, 3)   // [[2,0,0],[5,0,0]]: the 1 landed in row 1 (flat position 3), the 3 was dropped
-cpu.takeScatter(t([[1, 2], [3, 4]]), Int32Array.from([-1, 5]), 1, 3)  // [[0,0,3],[0,0,2]]: 1 and 4 dropped, 3 and 2 moved to the other row
+cpu.takeScatter(
+  t([
+    [1, 2],
+    [3, 4],
+  ]),
+  Int32Array.from([3, 0]),
+  1,
+  3,
+) // [[2,0,0],[5,0,0]]: the 1 landed in row 1 (flat position 3), the 3 was dropped
+cpu.takeScatter(
+  t([
+    [1, 2],
+    [3, 4],
+  ]),
+  Int32Array.from([-1, 5]),
+  1,
+  3,
+) // [[0,0,3],[0,0,2]]: 1 and 4 dropped, 3 and 2 moved to the other row
 ```
 
 `take`, `takeAlongAxis` and the fast `take` loop do check. Fix: check in the kernels (one comparison per index, as `take` does with `>>> 0`).
@@ -422,7 +444,13 @@ cpu.takeScatter(t([[1, 2], [3, 4]]), Int32Array.from([-1, 5]), 1, 3)  // [[0,0,3
 `tensor/ops/shape.ts:357`: it only reduces axes that are 1 in the target; anything else falls through to `reshape`.
 
 ```ts
-sumToShape(t([[1, 2, 3], [4, 5, 6]]), [3, 2])   // [[1,2],[3,4],[5,6]]: a reshape, no error
+sumToShape(
+  t([
+    [1, 2, 3],
+    [4, 5, 6],
+  ]),
+  [3, 2],
+) // [[1,2],[3,4],[5,6]]: a reshape, no error
 ```
 
 It is an internal helper of the derivative rules (autodiff F05 covers a wrong-shape cotangent) but it is exported. Fix: verify that `broadcastShapes(shape, v.shape)` equals `v.shape`.
@@ -430,7 +458,6 @@ It is an internal helper of the derivative rules (autodiff F05 covers a wrong-sh
 ### F26 Several functions accept invalid arguments that numpy rejects (fragile)
 
 Each was reproduced (203 of the 18,627 cases are "the library returns a value where numpy raises"; 88 of them are the F29 integer-power, bool-subtract and 3e9 cases, the rest are these and F07, F08, F11, F17, F19):
-
 - `diagonal(x, 0, 1, 1)` (axis1 = axis2) returns the diagonal `[1, 4]` of `[[1,2],[3,4]]`; numpy raises.
 - `split(x, -1)` returns the whole array; `split(x, 0)` throws correctly. `squeeze(x, [0, 0])` and `flip(x, [0, 0])` accept repeated axes.
 - `pad` with a width that crops (`[[-1, 0]]`) works as a crop; `[[-2, -2]]` on 3 elements is a `RangeError`.
@@ -443,9 +470,9 @@ Fix: validate once at the op boundary; these are one-line checks.
 `tensor/_cpu/elementwise.ts:45` (`pyMod`), `unaryKernels.sign`, `tensor/_cpu/reduce.ts` (identity 0).
 
 ```ts
-mod(t([-1, 0]), t([1, -5]))    // [-0, 0]; numpy [0, -0]  (a zero result takes the sign of the divisor)
-sign(t([-0]))                  // [-0]; numpy sign(-0.0) is 0.0
-sum(t([-0]))                   // 0; numpy -0.0
+mod(t([-1, 0]), t([1, -5])) // [-0, 0]; numpy [0, -0]  (a zero result takes the sign of the divisor)
+sign(t([-0])) // [-0]; numpy sign(-0.0) is 0.0
+sum(t([-0])) // 0; numpy -0.0
 ```
 
 137 batch-1 cases and 5 batch-2 cases differ only by the sign of a zero. It matters for `1 / x` and `atan2`, nowhere else. Low.
@@ -467,23 +494,23 @@ sum(t([-0]))                   // 0; numpy -0.0
 
 Measured; none is a defect on its own, but they are the source of nearly all remaining batch-1 differences and should be one table in the tensor docs.
 
-| Case | Library | numpy 2.5 |
-| ---- | ------- | --------- |
-| bool op bool (`add`, `mul`, `maximum`, `minimum`, `floorDiv`, `mod`, `square`, `matmul`, `clip`) | int32 | bool or int8 |
-| `sub(bool, bool)`, `neg(bool)`, `sign(bool)` | accepted (int32 result) | TypeError |
-| `pow(int, int)` | float64, negative exponents allowed (`pow(I([0]), I([-4]))` is Infinity) | int dtype, ValueError for a negative exponent |
-| `floor`, `ceil`, `round`, `trunc` of int32 or bool | float64 | same dtype (2.1 and later) |
-| `add(int32, 2.0)` | int32 (a JavaScript 2.0 is the integer 2) | float64 (Python float) |
-| `add(int32, 3e9)` | float64 | OverflowError |
-| `where(c, 1, 0)` | float64 | int64 |
-| `meshgrid` of int32 inputs | float64 | int32 |
-| `arange`, `linspace`, `logspace`, `eye`, `tri` | float64 unless `dtype` is given | int64 for int arguments |
-| `tril`, `triu` of a vector | shape `[1, n]` | `[n, n]` |
-| `variance`, `std` with `n - ddof <= 0` | `OmaiError` | NaN with a warning (340 of 1,104 batch-2 cases for each of var and std) |
-| `argmax(x, undefined, true)` | keepDims ignored, shape `[]` | shape `[1, ...]` (28 cases in each of argmax and argmin) |
-| `linspace(.., num = 0)`, `geomspace(0, 1, n)` | OmaiError | empty array, nan values |
-| `diag` of a matrix, `kron` of non-matrices, `dot` above 2-D, `inner` of a scalar, `einsum` without `->` or with `...` (autodiff F28) | OmaiError | supported |
-| `takeAlongAxis` with a negative index | OmaiError | wraps (and `take` here does wrap) |
+| Case                                                                                                                                 | Library                                                                  | numpy 2.5                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| bool op bool (`add`, `mul`, `maximum`, `minimum`, `floorDiv`, `mod`, `square`, `matmul`, `clip`)                                     | int32                                                                    | bool or int8                                                            |
+| `sub(bool, bool)`, `neg(bool)`, `sign(bool)`                                                                                         | accepted (int32 result)                                                  | TypeError                                                               |
+| `pow(int, int)`                                                                                                                      | float64, negative exponents allowed (`pow(I([0]), I([-4]))` is Infinity) | int dtype, ValueError for a negative exponent                           |
+| `floor`, `ceil`, `round`, `trunc` of int32 or bool                                                                                   | float64                                                                  | same dtype (2.1 and later)                                              |
+| `add(int32, 2.0)`                                                                                                                    | int32 (a JavaScript 2.0 is the integer 2)                                | float64 (Python float)                                                  |
+| `add(int32, 3e9)`                                                                                                                    | float64                                                                  | OverflowError                                                           |
+| `where(c, 1, 0)`                                                                                                                     | float64                                                                  | int64                                                                   |
+| `meshgrid` of int32 inputs                                                                                                           | float64                                                                  | int32                                                                   |
+| `arange`, `linspace`, `logspace`, `eye`, `tri`                                                                                       | float64 unless `dtype` is given                                          | int64 for int arguments                                                 |
+| `tril`, `triu` of a vector                                                                                                           | shape `[1, n]`                                                           | `[n, n]`                                                                |
+| `variance`, `std` with `n - ddof <= 0`                                                                                               | `OmaiError`                                                              | NaN with a warning (340 of 1,104 batch-2 cases for each of var and std) |
+| `argmax(x, undefined, true)`                                                                                                         | keepDims ignored, shape `[]`                                             | shape `[1, ...]` (28 cases in each of argmax and argmin)                |
+| `linspace(.., num = 0)`, `geomspace(0, 1, n)`                                                                                        | OmaiError                                                                | empty array, nan values                                                 |
+| `diag` of a matrix, `kron` of non-matrices, `dot` above 2-D, `inner` of a scalar, `einsum` without `->` or with `...` (autodiff F28) | OmaiError                                                                | supported                                                               |
+| `takeAlongAxis` with a negative index                                                                                                | OmaiError                                                                | wraps (and `take` here does wrap)                                       |
 
 ### F30 `argmax`/`argmin` ignore `keepDims` when the axis is undefined (API)
 
@@ -492,7 +519,6 @@ Measured; none is a defect on its own, but they are the source of nearly all rem
 ### F31 Mutation, aliasing and identity (API; all behave as documented, written down here because the contract is by convention)
 
 Reproduced; these are the ops that return their input unchanged or share its buffer:
-
 - Same object returned (each checked with `===`): `reshape` to the same shape, `cast` to the same dtype, `concat` of one tensor, `sum(x, [])` (and any reduction with an empty axis list), `transpose` that is the identity, `broadcastTo` to the same shape, `asTensor(tensor)`, `stopGradient`, `roll(x, 0, axis)`, `squeeze(x, [])`.
 - Shared buffer: `reshape` (a view, documented: "tensors are immutable, so sharing storage is safe"), and `fromStorage(typed, shape, dtype)` keeps the typed array you pass (`new Float64Array([1,2,3])` then `typed[0] = 7` changes the tensor; `fromVector`, `asTensor(Float64Array)` and `clone` copy). `slice`, `flip`, `take`, `transpose` (non-identity), `broadcastTo` (non-trivial) and `concat` of two or more copy (checked by mutating the input); `pad` copies (from the kernel).
 - The tensor object is not frozen (`Object.isFrozen` is false) and `tensor.data[i] = v` works, so the immutability promise (`tensor/tensor.ts:19`) is by contract only; `toFlat` and `toArray` return copies; `reshape` copies the shape array (a later change of the caller's array does not alter it).
@@ -509,36 +535,36 @@ Reproduced; these are the ops that return their input unchanged or share its buf
 
 Compared with numpy (value, shape and dtype; counts are cases, "match" includes int64-versus-int32 as a policy):
 
-| Area | Cases | Result |
-| ---- | ----- | ------ |
-| `add`, `sub`, `mul`, `div`, `maximum`, `minimum`, `floorDiv`, `mod`, `pow`, `arctan2`: all 16 dtype pairs, 24 shape pairs each, specials (NaN, +-Infinity, +-0, 1e308, 5e-324, INT_MIN, INT_MAX) | 4,000 | identical, including floor-division and modulo with negative operands, mixed int/float promotion (`int32 + float32` is float64 in both), NaN propagation, 0 / 0, Infinity / Infinity, `pow(1, NaN)`; the only differences are F02, F27, F29 |
-| the six comparisons and `logicalAnd`/`Or`/`Xor` (all dtype pairs and shapes) | 2,448 | identical (NaN compares false, -0 equals 0) |
-| weak Python scalars (`x + 2`, `x * 0.5`, `x // 3`, `2 ** x`, 3e9, 1e10, -3, 0) | 896 | identical apart from F29 (`2.0`, 3e9) |
-| 33 unary functions: `exp`, `log`, `sqrt`, trig, hyperbolic, inverse, `floor`, `ceil`, `trunc`, `round` (half to even), `abs`, `neg`, `sign`, `square`, `reciprocal`, `relu`, `isnan`, `isfinite`, `isinf`, `logicalNot` on random data (4 dtypes) and the special sweep (float64 and float32) | 726 (660 + 66) | float64 within 2 ulp (and mostly 0); float32 within 2 ulp; round half to even right at 0.5, 1.5, 2.5, -0.5 (`-0`), 0.49999999999999994, 4503599627370497; no mismatch except F01, F27 |
-| `cast` among float64, float32, int32, bool | 36 + 2 edge vectors | identical apart from F06 (overflow, NaN and Infinity to int); float to float32 overflow gives Infinity, subnormals survive, -0 survives |
-| `where` (3 condition dtypes x 4 x 4, five shape combinations including zero-size) | 240 | identical |
-| `sum`, `prod`, `max`, `min`, `mean`, `any`, `all` over every axis, negative axes, tuples, `[]`, keepdims, ten shapes including `[]`, `[0]`, `[2,0,3]` | 4,416 | identical (floats within 2 ulp for sum and mean on at most 120 elements); `max` of an empty axis raises on both sides; `mean` of an empty array is NaN on both |
-| `variance`, `std` (ddof 0, 1, 2) | 2,208 | of the 1,528 cases with `n - ddof > 0`, 1,502 agree (float64 within 2 ulp, float32 within 3 ulp); the other 26 are `std` of data containing +-1e308, where the library now returns a finite value and numpy overflows to Infinity (the scaled `variance` and `norm` that main gained from the autodiff review); the 680 remaining cases are the F29 throw |
-| `argmax`, `argmin` (ties, NaN, all dtypes, keepdims) | 624 | identical (first extreme, first NaN) apart from F30 |
-| `cumsum`, `cumprod`, forward and reverse | 624 | identical up to the F12 overflow cases |
-| `logsumexp` against scipy over the same axes grid | 552 | within 3 ulp where the result is not near zero (the 3,200 ulp figure is a result of about 1e-3 with an absolute error of 1e-16 from the shift, not a defect) |
-| `reshape` (including `-1`), `transpose`, `swapaxes`, `moveaxis`, `expand_dims`, `squeeze`, `concat` (also mixed dtypes), `stack`, `tile`, `broadcast_to`, `flip`, `trace` | 404 | identical, errors agree except F15, F26 |
-| `matmul` (17 shape pairs, 16 dtype pairs, batch broadcast, vector cases, zero-length contraction), `dot`, `vdot`, `outer`, `inner`, `kron`, `tensordot`, `einsum` (28 specs) | 434 | identical up to summation order (float64 within 5 ulp; mixed float32/float64 within 18 ulp, because of the float32 accumulation of F04); errors agree except F14 and the F29 limits |
-| `sort`, `argsort` (ascending and descending, stable ties, NaN last, 0-size) | 208 | identical |
-| `searchsorted`, `unique`, `nonzero`, `maskedSelect`, `bincount`, `slice` (integer arguments, negative and out-of-range bounds and steps), `take`, `takeAlongAxis` (valid indices) | 238 | identical (every failure is F07, F08, F11 or F29) |
-| `zeros`, `ones`, `full` (finite values), `arange` (24 triples), `linspace` (13 of 14), `logspace`, `geomspace`, `eye`, `tri`, `diag`, `indices`, `meshgrid` (float) | 203 | identical (`arange` differs from numpy by 1 to 4 ulp because numpy computes `start + i * ((start + step) - start)`; the library's `lo + i * step` is the more accurate one) |
+| Area                                                                                                                                                                                                                                                                                          | Cases               | Result                                                                                                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add`, `sub`, `mul`, `div`, `maximum`, `minimum`, `floorDiv`, `mod`, `pow`, `arctan2`: all 16 dtype pairs, 24 shape pairs each, specials (NaN, +-Infinity, +-0, 1e308, 5e-324, INT_MIN, INT_MAX)                                                                                              | 4,000               | identical, including floor-division and modulo with negative operands, mixed int/float promotion (`int32 + float32` is float64 in both), NaN propagation, 0 / 0, Infinity / Infinity, `pow(1, NaN)`; the only differences are F02, F27, F29                                                                                                               |
+| the six comparisons and `logicalAnd`/`Or`/`Xor` (all dtype pairs and shapes)                                                                                                                                                                                                                  | 2,448               | identical (NaN compares false, -0 equals 0)                                                                                                                                                                                                                                                                                                               |
+| weak Python scalars (`x + 2`, `x * 0.5`, `x // 3`, `2 ** x`, 3e9, 1e10, -3, 0)                                                                                                                                                                                                                | 896                 | identical apart from F29 (`2.0`, 3e9)                                                                                                                                                                                                                                                                                                                     |
+| 33 unary functions: `exp`, `log`, `sqrt`, trig, hyperbolic, inverse, `floor`, `ceil`, `trunc`, `round` (half to even), `abs`, `neg`, `sign`, `square`, `reciprocal`, `relu`, `isnan`, `isfinite`, `isinf`, `logicalNot` on random data (4 dtypes) and the special sweep (float64 and float32) | 726 (660 + 66)      | float64 within 2 ulp (and mostly 0); float32 within 2 ulp; round half to even right at 0.5, 1.5, 2.5, -0.5 (`-0`), 0.49999999999999994, 4503599627370497; no mismatch except F01, F27                                                                                                                                                                     |
+| `cast` among float64, float32, int32, bool                                                                                                                                                                                                                                                    | 36 + 2 edge vectors | identical apart from F06 (overflow, NaN and Infinity to int); float to float32 overflow gives Infinity, subnormals survive, -0 survives                                                                                                                                                                                                                   |
+| `where` (3 condition dtypes x 4 x 4, five shape combinations including zero-size)                                                                                                                                                                                                             | 240                 | identical                                                                                                                                                                                                                                                                                                                                                 |
+| `sum`, `prod`, `max`, `min`, `mean`, `any`, `all` over every axis, negative axes, tuples, `[]`, keepdims, ten shapes including `[]`, `[0]`, `[2,0,3]`                                                                                                                                         | 4,416               | identical (floats within 2 ulp for sum and mean on at most 120 elements); `max` of an empty axis raises on both sides; `mean` of an empty array is NaN on both                                                                                                                                                                                            |
+| `variance`, `std` (ddof 0, 1, 2)                                                                                                                                                                                                                                                              | 2,208               | of the 1,528 cases with `n - ddof > 0`, 1,502 agree (float64 within 2 ulp, float32 within 3 ulp); the other 26 are `std` of data containing +-1e308, where the library now returns a finite value and numpy overflows to Infinity (the scaled `variance` and `norm` that main gained from the autodiff review); the 680 remaining cases are the F29 throw |
+| `argmax`, `argmin` (ties, NaN, all dtypes, keepdims)                                                                                                                                                                                                                                          | 624                 | identical (first extreme, first NaN) apart from F30                                                                                                                                                                                                                                                                                                       |
+| `cumsum`, `cumprod`, forward and reverse                                                                                                                                                                                                                                                      | 624                 | identical up to the F12 overflow cases                                                                                                                                                                                                                                                                                                                    |
+| `logsumexp` against scipy over the same axes grid                                                                                                                                                                                                                                             | 552                 | within 3 ulp where the result is not near zero (the 3,200 ulp figure is a result of about 1e-3 with an absolute error of 1e-16 from the shift, not a defect)                                                                                                                                                                                              |
+| `reshape` (including `-1`), `transpose`, `swapaxes`, `moveaxis`, `expand_dims`, `squeeze`, `concat` (also mixed dtypes), `stack`, `tile`, `broadcast_to`, `flip`, `trace`                                                                                                                     | 404                 | identical, errors agree except F15, F26                                                                                                                                                                                                                                                                                                                   |
+| `matmul` (17 shape pairs, 16 dtype pairs, batch broadcast, vector cases, zero-length contraction), `dot`, `vdot`, `outer`, `inner`, `kron`, `tensordot`, `einsum` (28 specs)                                                                                                                  | 434                 | identical up to summation order (float64 within 5 ulp; mixed float32/float64 within 18 ulp, because of the float32 accumulation of F04); errors agree except F14 and the F29 limits                                                                                                                                                                       |
+| `sort`, `argsort` (ascending and descending, stable ties, NaN last, 0-size)                                                                                                                                                                                                                   | 208                 | identical                                                                                                                                                                                                                                                                                                                                                 |
+| `searchsorted`, `unique`, `nonzero`, `maskedSelect`, `bincount`, `slice` (integer arguments, negative and out-of-range bounds and steps), `take`, `takeAlongAxis` (valid indices)                                                                                                             | 238                 | identical (every failure is F07, F08, F11 or F29)                                                                                                                                                                                                                                                                                                         |
+| `zeros`, `ones`, `full` (finite values), `arange` (24 triples), `linspace` (13 of 14), `logspace`, `geomspace`, `eye`, `tri`, `diag`, `indices`, `meshgrid` (float)                                                                                                                           | 203                 | identical (`arange` differs from numpy by 1 to 4 ulp because numpy computes `start + i * ((start + step) - start)`; the library's `lo + i * step` is the more accurate one)                                                                                                                                                                               |
 
 Fast paths against the generic routes, 55,900 comparisons in the runs with the structured shape generator (an earlier run of 12,900 with unstructured shapes also had none; bit for bit, `Object.is` with any NaN equal, shapes of rank 0 to 8 with size-1 axes, zero-size axes, patterns that need more than four merged axes (39 of the 1,500 (shape pair, dtype) evaluations in the larger run had no plan and took the general path), float64, float32 and int32, NaN, +-Infinity, +-0, 1e308, 5e-324):
 
-| Fast path | Comparisons | Mismatches |
-| --------- | ----------- | ---------- |
-| `binary` (10 ops) against `map2Indexed` with the scalar kernels | 3 x 10 x 650 = 19,500 | 0 |
-| `compare` (6 ops) against `map2Indexed` | 11,700 | 0 |
-| `where` against `whereIndexed` | 1,950 | 0 |
-| `broadcastTo` against `broadcastToIndexed` | 1,950 | 0 |
-| `reduce` (sum, prod, max, min; random axis subsets, keepdims on and off) against an ascending-order reference loop | 15,600 | 0 |
-| `take`, `takeAlongAxis`, `takeScatter`, `putAlongAxisAdd` (float64 and int32) against naive loops | 5,200 | 0 |
-| fused `logsumexp` against the composition (a backend without the fused kernel), random float64 cases with NaN and infinities, adjacent axes | 1,500 | 0 |
+| Fast path                                                                                                                                   | Comparisons           | Mismatches |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------- |
+| `binary` (10 ops) against `map2Indexed` with the scalar kernels                                                                             | 3 x 10 x 650 = 19,500 | 0          |
+| `compare` (6 ops) against `map2Indexed`                                                                                                     | 11,700                | 0          |
+| `where` against `whereIndexed`                                                                                                              | 1,950                 | 0          |
+| `broadcastTo` against `broadcastToIndexed`                                                                                                  | 1,950                 | 0          |
+| `reduce` (sum, prod, max, min; random axis subsets, keepdims on and off) against an ascending-order reference loop                          | 15,600                | 0          |
+| `take`, `takeAlongAxis`, `takeScatter`, `putAlongAxisAdd` (float64 and int32) against naive loops                                           | 5,200                 | 0          |
+| fused `logsumexp` against the composition (a backend without the fused kernel), random float64 cases with NaN and infinities, adjacent axes | 1,500                 | 0          |
 
 The fast paths are not bit-identical to numpy for sums (nor claimed to be): the summation order is the storage order. Measured spread against numpy for sums is in F22 and the table above.
 
@@ -551,7 +577,6 @@ Shape validation: broadcast, matmul, reshape, concat, stack, squeeze, transpose 
 ## 4. Test gaps
 
 The domain has 29 source files and 17 test files (about 3,100 lines of test, mostly `degenerate.test.ts`, `kernels.test.ts`, `indexing.test.ts`, the golden test and five property tests). Behaviour with no test, by file:
-
 - `tensor/tensor.ts` (no test file): `tensor()` of nested arrays (ragged errors, bool coercion, int32 wrap, `[]` and `[[], []]`), `fromStorage` aliasing, `asTensor` of other typed arrays, `toArray` of a bool and a 0-d tensor, `item`.
 - `tensor/shape.ts` (no test file): `normaliseAxes` with negative, repeated and NaN axes, `broadcastShapes` with zero-size dimensions.
 - `tensor/ops/arithmetic.ts`: int32 overflow of add, mul, neg and abs; integer division and modulo by zero (they give 0, as numpy does); weak-scalar typing (`add(int32, 2.0)`); `mod` and `floorDiv` signs of zero; bool arithmetic dtypes.
