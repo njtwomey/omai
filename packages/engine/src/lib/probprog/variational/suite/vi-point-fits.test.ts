@@ -1,5 +1,5 @@
-// The matrix cells of the point fits and of plain SGD that a gap of the suite was about (the Laplace and point-mass fits in the
-// neck of a funnel), as the cells measure them: the run's own status, the verdict, and the reason the library
+// The matrix cells of the point fits and of plain SGD that two gaps of the suite were about (the Laplace and point-mass fits in the
+// neck of a funnel, SGD at a fixed rate), as the cells measure them: the run's own status, the verdict, and the reason the library
 // gives.
 import { describe, expect, it } from 'vitest'
 import { type ViCell, viCell } from './vi-matrix.ts'
@@ -51,5 +51,24 @@ describe('Laplace and MAP at the neck of a funnel', () => {
       const short = cell(target, 'method:laplace', { steps: 50 })
       expect([short.verdict, short.status], target).toEqual(['unconverged', 'stopped'])
     }
+  })
+})
+
+describe('plain SGD at a fixed rate', () => {
+  it('is flagged diverged within a few steps where the gradient is large, and declared', () => {
+    for (const target of ['poisson-regression', 'bayesian-neural-network']) {
+      const c = cell(target, 'autoNormal/trace@sgd')
+      expect([c.verdict, c.status], target).toEqual(['differs as declared', 'diverged'])
+      expect(c.steps, target).toBeLessThan(10)
+      expect(c.reason, target).toMatch(/no step size of its own/)
+    }
+  })
+
+  it('is slow where the problem is stiff, and declared with the size of the miss', () => {
+    const c = cell('gaussian-mixture-ordered', 'autoNormal/trace@sgd')
+    expect(c.verdict).toBe('differs as declared')
+    expect(c.meanError).toBeGreaterThan(1.5)
+    // the adaptive optimiser at the same rate needs no such tuning
+    expect(cell('gaussian-mixture-ordered', 'autoNormal/trace').verdict).toBe('agrees')
   })
 })

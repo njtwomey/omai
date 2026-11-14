@@ -97,6 +97,8 @@ export interface ViSettingSelector {
   readonly guides?: readonly string[]
   readonly estimators?: readonly string[]
   readonly kinds?: readonly string[]
+  /** The optimiser of a pair (`sgd`, `adam`, ...); a method kind has none and is not selected by it. */
+  readonly optimisers?: readonly string[]
 }
 
 /**
@@ -119,7 +121,8 @@ export function viSelects(selector: ViSettingSelector, setting: ViSetting): bool
     has(selector.families, setting.family) &&
     has(selector.guides, setting.guide) &&
     has(selector.estimators, setting.estimator) &&
-    has(selector.kinds, setting.kind)
+    has(selector.kinds, setting.kind) &&
+    has(selector.optimisers, setting.run.how === 'pair' ? setting.run.optimiser : undefined)
   )
 }
 

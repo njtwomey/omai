@@ -50,6 +50,12 @@ const poisson: ViTarget = defineViTarget({
       reason:
         'the intercept and the slope of a log-linear model are strongly correlated, so independent coordinates are too narrow (the audit measured sd ratios of 0.34 to 0.46 for the mean-field guide)',
     },
+    {
+      settings: { optimisers: ['sgd'] },
+      ends: 'diverged',
+      reason:
+        'plain SGD has no step size of its own: the gradient of the summed log density of a log-linear model is large, so a rate of 0.01 is beyond twice the inverse curvature and the run is flagged diverged within two steps (a rate of 3e-4 converges, with a mean error of 0.01, and is the wrong rate for the other targets); an adaptive optimiser needs no such tuning',
+    },
   ],
   reference: { kind: 'quadrature', source: 'the posterior of the two coefficients on a two-dimensional grid' },
 })

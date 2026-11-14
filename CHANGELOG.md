@@ -227,6 +227,11 @@ with no continuous latent site with the method's sentence.
   point estimate of an optimiser still climbing (sd 0): it is now 1002 (the method's own cap and the Hessian; it ends when the optimiser
   converges), and a partial posterior is read as `stopped`, so such a run is `unconverged`. The six cells that are a mode against a mean (a
   joint mode is not the mode of a marginal, a hump is not the posterior) are declared by their targets with the reason.
+- Wave 2e, gap `optimiser-sensitivity`: decided, not defaulted. Plain SGD at 0.01, 0.003, 0.001, 3e-4 and 1e-4 on the Poisson regression, the
+  network, the ordered mixture and the Gaussian process: 0.01 is flagged diverged within two to four steps where the gradient is large, 3e-4
+  converges on the Poisson regression only, and none of the rates settles the others, so a per-optimiser default would diverge on one target
+  or not settle on another (and Adam's numbers must not move). The `learningRate` knob's description says so, and the four SGD cells are
+  declared by their targets (`optimisers` is a new field of a setting selector). RMSprop, Adagrad and ADVI at fixed rates stay open.
 
 ## 0.1.13
 

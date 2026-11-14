@@ -55,6 +55,12 @@ const nonCentred: ViTarget = defineViTarget({
   ),
   expect: [
     {
+      settings: { optimisers: ['sgd'] },
+      deviation: { shows: { meanErrorAbove: 0.8 }, within: { meanErrorBelow: 3 } },
+      reason:
+        'plain SGD has no step size of its own: at 0.01 the length scale (stiff, since the function values depend on it through the Cholesky factor) ends about one reference sd off at the budget with spreads of 0.3 to 1.7 of the reference, and a smaller rate is slower still; an adaptive optimiser needs no such tuning',
+    },
+    {
       settings: { families: ['laplace'] },
       deviation: {
         shows: { meanErrorAbove: 0.8, sdRatioAbove: 1.5 },

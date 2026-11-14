@@ -26,6 +26,12 @@ const network: ViTarget = defineViTarget({
   ),
   expect: [
     {
+      settings: { optimisers: ['sgd'] },
+      ends: 'diverged',
+      reason:
+        'plain SGD has no step size of its own: the gradient of a network is large where the units are steep, so a rate of 0.01 is beyond twice the inverse curvature and the run is flagged diverged within four steps (rates of 1e-3 and below do not diverge and are still 1.1 to 1.6 reference sds off at the budget); an adaptive optimiser needs no such tuning',
+    },
+    {
       settings: { families: ['laplace'] },
       deviation: { shows: { sdRatioAbove: 1.5 }, within: { meanErrorBelow: 3, sdRatioCeiling: 15 } },
       reason:

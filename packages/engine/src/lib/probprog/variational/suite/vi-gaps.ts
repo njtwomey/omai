@@ -477,12 +477,13 @@ function rows(): readonly Row[] {
     },
     {
       id: 'optimiser-sensitivity',
-      title: 'The plain gradient optimisers are not converged or diverge at the learning rates the audit used',
+      title:
+        'The plain gradient optimisers at a fixed rate are not converged, or diverge, where the problem is not at the scale the rate suits',
       kind: 'quality',
       status: 'open',
       summary:
-        "Found by the suite. SGD at 0.01, RMSprop at 0.01, Adagrad at 0.1 and the ADVI step sequence at 0.1 are the audit's settings for the mean-field guide; at the suite's 400 steps they leave stiff or large targets short of the posterior (the largest mean error over the coordinates is 0.3 to 2 reference sds on the fifty-dimensional Gaussian, the Poisson regression and the Gaussian processes), and SGD ends with a non-finite parameter on the Poisson regression (a case of the audit, gap 4). The library offers no rule for a step size from the scale of the problem.",
-      plan: 'Wave 2c added warm-up, clipping and a running average of the parameters as knobs, and a status that says when a fit has not settled, all off or silent by default; step-size defaults per optimiser, from the scale of the problem, are not written.',
+        "Found by the suite. SGD at 0.01, RMSprop at 0.01, Adagrad at 0.1 and the ADVI step sequence at 0.1 are the audit's settings for the mean-field guide; at the suite's 400 steps they leave stiff or large targets short of the posterior (the largest mean error over the coordinates is 0.3 to 2 reference sds on the fifty-dimensional Gaussian, the Poisson regression and the Gaussian processes). Measured for SGD at 0.01, 0.003, 0.001, 3e-4 and 1e-4: no rate suits the targets together. 0.01 is flagged diverged within two to four steps on the Poisson regression and the neural network (the wave 2c monitor does that), 3e-4 converges on the Poisson regression (mean error 0.01) and not on the network (1.2), and the ordered mixture and the Gaussian process want 3e-3 to 1e-3 and settle at none of them within 400 steps.",
+      plan: "Decided against a default rate per optimiser: the step size of plain SGD is set by the curvature of the model, not by the optimiser, so any constant either diverges on one target or does not settle on another, and Adam's numbers must not move. Declared instead: the targets whose SGD cell diverges or misses name it (`expect` with the optimiser selector, the divergence as `ends: 'diverged'`), the knob text of `learningRate` says so and names the choice (an adaptive optimiser, or a rate from the curvature). What stays open is the other fixed-rate optimisers (RMSprop, Adagrad, ADVI), whose cells say `unconverged` or sit a fraction of a standard deviation off: not in a wave of the programme yet is a step size from the scale of the problem (a rate finder, or a step-size sequence from the first gradients).",
       size: 'small',
       markers: [
         'setting:@sgd & verdict:wrong',

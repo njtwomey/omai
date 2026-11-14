@@ -24,7 +24,14 @@ const orderedMixture: ViTarget = defineViTarget({
     'loose',
     'the posterior of the two ordered means is unimodal and close to a normal, but the sd ratios of the guides that sum the labels out are 0.6 to 1.4 (the audit measured 0.63 to 1.36 at 1500 steps)',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { optimisers: ['sgd'] },
+      deviation: { shows: { meanErrorAbove: 1.5 }, within: { meanErrorBelow: 12 } },
+      reason:
+        'plain SGD has no step size of its own: at 0.01 the steps are too large for the stiff direction of the two means and the fit ends 8 reference sds off at the budget (a rate of 3e-3 ends 1.6 off and 1e-3 has not settled), so a fixed rate of 0.01 measures that rate; an adaptive optimiser needs no such tuning',
+    },
+  ],
   reference: {
     kind: 'quadrature',
     source: 'the posterior of the two ordered means on a two-dimensional grid with the labels summed out',
