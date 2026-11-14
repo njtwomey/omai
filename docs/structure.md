@@ -3627,7 +3627,13 @@ the model layer, the inference methods, validation and the benchmark models.
     the finite-S bias) and the Gaussian posterior of a fit (`dadviPosterior`). `linear-response.ts`: the linear-response
     covariance of a Gaussian fit (`linearResponseCovariance`, `linearResponseOf`: the mean block of the inverse of minus the
     Hessian of the objective, Giordano, Broderick and Jordan 2018) and `gaussianFitOf`, which turns the parameters of an `svi` fit
-    of `autoNormal` or `autoMultivariateNormal` into a fit record to correct.
+    of `autoNormal` or `autoMultivariateNormal` into a fit record to correct. `collapsed.ts`: collapsed variational inference for a
+    Dirichlet-categorical latent (a mixture, a topic model: a label per token, Dirichlet weights per group, a categorical or
+    known-variance Gaussian emission with its conjugate prior; Teh, Newman and Welling 2006, Asuncion et al. 2009):
+    `collapsedMixtureAlgorithm` (CVB0, the weights or everything integrated out) and `meanFieldMixtureAlgorithm` (coordinate-ascent VB,
+    the uncollapsed reference), `mixtureBounds` (the mean-field, weights-collapsed and fully collapsed bounds of one set of label
+    probabilities, exact: the counts are Poisson-binomial), `mixtureExactPosterior` (the labels by enumeration) and `mixtureLogJoint`
+    (the collapsed log joint).
   - `methods/` (a namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by
     `omai-engine/probprog/inference`): the methods on the common convention. `variational-method.ts`: `variationalMethod`
     and `VariationalSpec` (the one factory: which guides, which estimator, the knobs), `variationalKnobs`.
@@ -3638,8 +3644,13 @@ the model layer, the inference methods, validation and the benchmark models.
     (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
     `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-divergence-methods.ts` (`forwardKlSviMethod`,
     `cuboSviMethod`, `fDivergenceSviMethod`, `tailAdaptiveSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
-    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-semi-implicit-method.ts` (`semiImplicitSviMethod`), `svi-boosted-method.ts` (`boostedSviMethod`), `svgd-method.ts` (`svgdMethod`), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
-    `guide` and the older `family`, and `conjugateNaturalSviMethod`), `pathfinder-method.ts` (`pathfinderMethod`),
+    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-semi-implicit-method.ts` (`semiImplicitSviMethod`), `svi-boosted-method.ts`
+    (`boostedSviMethod`), `svgd-method.ts` (`svgdMethod`), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
+    `guide` and the older `family`, and `conjugateNaturalSviMethod`, whose `check` is `conjugateNaturalVerdict` of
+    `svi-conjugate-verdict.ts`: the first latent that is not a conjugate prior, what breaks it and what to run instead),
+    `svi-graph-method.ts` (`graphSviMethod`, the kind `svi-graph`: stochastic natural-gradient VI over the compiled factor graph of a
+    spec, the plate's rows as minibatches) and `svi-collapsed-method.ts` (`collapsedSviMethod`, the kind `svi-collapsed`: CVB0 on a
+    spec whose graph is a Dirichlet-categorical latent), `pathfinder-method.ts` (`pathfinderMethod`),
     `laplace-method.ts` (`laplaceMethod`), `svi-deterministic-method.ts` (`deterministicSviMethod`, deterministic ADVI as a
     steppable method: L-BFGS iterations on the fixed-draw objective, then the fit record and, on request, the linear-response
     covariance; it reads the Gaussian guides of the registry and no estimator) and `svi-kinds.ts` (`sviExtraKinds`, `variationalSpecs`, `variationalKinds`, which
@@ -4113,7 +4124,12 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   a Gaussian times one-dimensional sites as EP with parallel updates; `expectationConsistentGraph`, `ecAlgorithm`) and
   `amp.ts` (approximate message passing for `y = A x + w` with iid priors, with the state evolution beside it: Gaussian
   and Bernoulli-Gaussian denoisers; `ampStateEvolution`, `ampAlgorithm`; `ampProblem`, a compressed-sensing problem with its
-  truth: a Gaussian matrix, a sparse signal, noise).
+  truth: a Gaussian matrix, a sparse signal, noise), `structured.ts` (structured variational message passing: Gaussian groups updated
+  jointly, found from the `gaussian-joint` factors or named; the cross precisions of a group are read from the operators' own
+  variational rules by probing; `structuredVmpAlgorithm`, `gaussianBlocks`, `structuredMarginals`) and `stochastic-vmp.ts`
+  (stochastic natural-gradient VI over a factor graph: the variables are split into globals and rows, `partitionGraph`; the rows of a
+  minibatch update their local messages and the globals take a Robbins-Monro step toward the prior messages plus N / B row messages;
+  `stochasticVmpAlgorithm`, `stochasticVmpLocals`, `randomLocalStart`, `sviGraphRate`).
 - `clutter.ts`: Minka's clutter problem for `alphaEpMethod` and `epMethod`: `clutterProblem` (a seeded generator that keeps its
   truth), `clutterGraph` (each point a `numericOperator` factor on the one variable), `clutterPosterior` (the exact posterior on
   a fine grid, with the two Kullback-Leibler divergences of a Gaussian from it, so a sweep of alpha is judged against the truth).
