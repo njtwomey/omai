@@ -56,13 +56,14 @@ export const zeroInflatedModel = defineModel('zero-inflated-poisson', (m) => {
 export async function infer(data: ReturnType<typeof simulate>, damping = 0.5, hooks: EpHooks = {}) {
   const bound = zeroInflatedModel.bind({ x: data.x, y: data.y, on: [1, 0] })
   const method = epSpecMethod(bound)
-  const config = { tol: 1e-8, damping }
+  const tol = 1e-8
+  const config = { tol, damping }
   const cap = 300
   const run = session(method, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

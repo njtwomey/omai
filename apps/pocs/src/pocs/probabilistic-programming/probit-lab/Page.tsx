@@ -19,7 +19,7 @@ import { DEFAULT_METHODS, METHODS } from './methods.ts'
 import { PairPlots } from './PairPlots.tsx'
 import { DATASETS, makeProblem } from './problem.ts'
 import { CoefficientTable, MethodTable } from './Results.tsx'
-import { chainsAt, colourOf, column, frameAt, gridAt, marginalsAt, visibleRows } from './shown.ts'
+import { chainsAt, colourOf, frameAt, gridAt, marginalsAt, visibleRows } from './shown.ts'
 import type { DatasetId, MethodResult, Problem, ProblemSettings } from './types.ts'
 
 const BUDGETS = [3, 10, 30, 60] as const

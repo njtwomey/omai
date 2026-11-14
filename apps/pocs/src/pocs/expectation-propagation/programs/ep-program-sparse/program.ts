@@ -95,17 +95,19 @@ export function sparseModel(likelihood: 'gaussian' | 'student-t', noise: number)
 
 // region infer
 type Data = ReturnType<typeof simulate>
+type Model = ReturnType<typeof sparseModel>
 
-export async function infer(model: ReturnType<typeof sparseModel>, data: Data, damping = 0.5, hooks: EpHooks = {}) {
+export async function infer(model: Model, data: Data, damping = 0.5, hooks: EpHooks = {}) {
   const bound = model.bind({ X: data.X, y: data.y })
   const method = epSpecMethod(bound)
-  const config = { tol: 1e-8, damping }
+  const tol = 1e-8
+  const config = { tol, damping }
   const cap = 300
   const run = session(method, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

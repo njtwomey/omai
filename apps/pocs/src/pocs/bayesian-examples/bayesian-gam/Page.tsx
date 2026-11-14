@@ -182,6 +182,23 @@ const START = {
   budget: defaults(BUDGET) as unknown as Budget,
 }
 
+/**
+ * The method's value after a change. Choosing another method opens it on its own defaults: the knobs the two methods
+ * share by name (a `schedule`, a `tol`, a `restarts`, a `warmup`) are not carried over, because a value of one method's
+ * knob is often outside the other's (EP's `schedule: 'serial'` is not a learning-rate schedule).
+ */
+function settledMethod(
+  space: ReturnType<typeof bayesianGamMethods>['space'],
+  before: Record<string, SpaceValue>,
+  after: Record<string, SpaceValue>,
+): Record<string, SpaceValue> {
+  if (after['method'] === before['method']) return after
+  const own = space.options[String(after['method'])]
+  return own === undefined
+    ? after
+    : { ...(defaults(own) as Record<string, SpaceValue>), method: after['method'] as SpaceValue }
+}
+
 export default function BayesianGamPage(): ReactNode {
   const [selection, setSelection] = useState<DatasetSelection>(() => selectEntry(DATA, 'sineCurve'))
   const [model, setModel] = useState<Model>(START.model)
@@ -211,7 +228,7 @@ export default function BayesianGamPage(): ReactNode {
           <SpaceControls
             space={offer.space}
             value={method}
-            onChange={(v) => setMethod(v as unknown as Record<string, SpaceValue>)}
+            onChange={(v) => setMethod(settledMethod(offer.space, method, v as unknown as Record<string, SpaceValue>))}
             segmentedUpTo={0}
             admissible={(_, option) => !(String(option) in offer.unavailable)}
             why={(_, option) => offer.unavailable[String(option)]}
@@ -288,8 +305,9 @@ function Fit(props: {
         ? Number(config['numWarmup'] ?? 0) + Number(config['numDraws']) + 10
         : 3000
   // region gam:run
-  // The time budget: the worker is stopped when it is spent (what is on the tape stays). It is counted from the first
-  // step, so that the worker starting up (loading the engine) is not charged to the method.
+  // The time budget: the worker is stopped when it is spent (what is on the tape stays).
+  // It is counted from the first step, so that the worker starting up (loading the engine)
+  // is not charged to the method.
   const [spent, setSpent] = useState(false)
   const [started, setStarted] = useState(false)
   // endregion

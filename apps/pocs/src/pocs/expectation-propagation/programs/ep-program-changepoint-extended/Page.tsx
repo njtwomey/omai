@@ -123,7 +123,7 @@ export default function Page(): ReactNode {
 
 function Figures(props: { readonly made: Made; readonly stay: number }): ReactNode {
   const { made, stay } = props
-  const { sim, regimes, rates, gibbs, summary, result } = made
+  const { sim, regimes, rates, gibbs, summary } = made
   const t = useMemo(() => sim.y.map((_, i) => i), [sim])
   const A = useMemo(() => transitions(stay), [stay])
 
@@ -268,7 +268,7 @@ function Figures(props: { readonly made: Made; readonly stay: number }): ReactNo
 
 function Check(props: { readonly made: Made }): ReactNode {
   const { made } = props
-  const { sim, regimes, rates, gibbs, summary, result } = made
+  const { sim, gibbs, rates, result } = made
   const accuracy = result.accuracy
   const gibbsAccuracy = gibbs.regimes.filter((p, i) => argmax(p) === sim.z[i]).length / sim.z.length
   const inside = result.ep.rows.filter((r) => r.covered).length

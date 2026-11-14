@@ -65,8 +65,9 @@ export function simulate(seed: number, truth: TruthName, draws: number): number[
  * A mixture of `components` normals for clock times, one sd shared by all (a gamma precision).
  *
  * ignore: a plain Gaussian mixture, 23:50 and 00:10 are 23 h 40 apart.
- * means: the paper. Each reading may come from any of three copies of its component, a period early,
- *   on time or late (the mean is shifted), the central mean held inside [0, 24).
+ * means: the paper. Each reading may come from any of three copies of its component,
+ *   a period early, on time or late (the mean is shifted), the central mean held
+ *   inside [0, 24).
  * data: the post. The same, with the shift put on the reading instead of the mean.
  * rows: wrong. The three copies of every reading are three separate readings.
  */
@@ -82,28 +83,32 @@ export function model(variant: Variant, components: number) {
     // Where each component starts, spread evenly round the day.
     const start = m.data('start', { dims: [comp] })
     // Except for the plain mixture, the central mean is held inside one period.
-    const held = variant === 'ignore' ? { dims: [comp] } : { dims: [comp], constraint: { lower: 0, upper: PERIOD } }
+    const dims = [comp]
+    const constraint = { lower: 0, upper: PERIOD }
+    const held = variant === 'ignore' ? { dims } : { dims, constraint }
     const mean = m.latent('mean', d.normal(start, 8), held)
     // The shared precision: sd 3 hours, broadly.
     const tau = m.latent('tau', d.gamma(2, 18))
     const sd = ops.div(1, ops.sqrt(tau))
     // The component of each reading, with Dirichlet weights (a single component needs neither).
     const first = m.data('first', { dims: [row] })
-    const weight = components > 1 ? m.latent('weight', d.dirichlet(ones([components]))) : undefined
-    const z = weight === undefined ? first : m.latent('z', d.categorical({ probs: weight }), { dims: [row] })
+    const mix = components > 1 ? m.latent('weight', d.dirichlet(ones([components]))) : undefined
+    const rowDims = { dims: [row] }
+    const z = mix === undefined ? first : m.latent('z', d.categorical({ probs: mix }), rowDims)
     if (variant === 'ignore' || variant === 'rows') {
       m.observe('hours', d.normal(ops.at(mean, z), sd), hours)
       return
     }
     // The copy: given the component, the three copies are equally likely.
     const copies = m.const(rowsOfCopies(components), ['comp'])
-    const probs = weight === undefined ? [1 / 3, 1 / 3, 1 / 3] : ops.at(copies, z)
-    const j = m.latent('copy', d.categorical({ probs }), { dims: [row] })
+    const probs = mix === undefined ? [1 / 3, 1 / 3, 1 / 3] : ops.at(copies, z)
+    const j = m.latent('copy', d.categorical({ probs }), rowDims)
     if (variant === 'means') {
       const shifted = ops.add(ops.at(mean, compOf), shiftOf)
       m.observe('hours', d.normal(ops.at(shifted, j), sd), hours)
     } else {
-      // The one normal stays; the reading is copied a period early and late, and the copy picks which is scored.
+      // The one normal stays; the reading is copied a period early and late,
+      // and the copy picks which is scored.
       const copy = ops.sub(hours, ops.at(shiftOf, j))
       m.observe('hours', d.normal(ops.at(ops.at(mean, compOf), j), sd), copy)
     }
@@ -132,17 +137,23 @@ export function dataOf(variant: Variant, components: number, hours: readonly num
 }
 
 // region infer
-/** Expectation propagation on the factor graph: the means, the sd, the weights and the copy of each reading. */
-export async function infer(variant: Variant, components: number, hours: readonly number[], hooks: EpHooks = {}) {
-  const bound = model(variant, components).bind(dataOf(variant, components, hours))
+type Hours = readonly number[]
+
+/**
+ * Expectation propagation on the factor graph: the means, the sd, the weights and
+ * the copy of each reading.
+ */
+export async function infer(variant: Variant, count: number, hours: Hours, hooks: EpHooks = {}) {
+  const bound = model(variant, count).bind(dataOf(variant, count, hours))
   const ep = epSpecMethod(bound)
-  const config = { tol: 1e-4, damping: 0.5 }
+  const tol = 1e-4
+  const config = { tol, damping: 0.5 }
   const cap = 150
   const run = session(ep, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

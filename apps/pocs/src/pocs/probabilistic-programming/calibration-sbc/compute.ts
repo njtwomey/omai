@@ -16,7 +16,8 @@ const X = [1, 2, 3, 4, 5, 6]
 export const REPLICATIONS = 60
 
 // region sbc
-// y_i = a + b x_i + noise, a and b with N(0, 1) priors: the model the data are drawn from and the one fitted.
+// y_i = a + b x_i + noise, a and b with N(0, 1) priors:
+// the model the data are drawn from and the one fitted.
 const MODEL = defineModel('line', (m) => {
   const n = m.range('row')
   const x = m.data('x', { dims: [n], role: 'covariate' })

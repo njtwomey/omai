@@ -61,17 +61,20 @@ export function model({ sd, outliers }: Noise, robust = true) {
 // endregion
 
 // region infer
+type Readings = readonly number[]
+
 /** Expectation propagation on the chain: the state at each step, with 90% intervals. */
-export async function infer(y: readonly number[], noise: Noise, robust = true, hooks: EpHooks = {}) {
+export async function infer(y: Readings, noise: Noise, robust = true, hooks: EpHooks = {}) {
   const bound = model(noise, robust).bind({ y })
   const ep = epSpecMethod(bound)
-  const config = { tol: 1e-9 }
+  const tol = 1e-9
+  const config = { tol }
   const cap = 300
   const run = session(ep, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

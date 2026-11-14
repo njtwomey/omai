@@ -74,13 +74,14 @@ export async function infer(data: ReturnType<typeof simulate>, hooks: EpHooks = 
   const games = { a: data.a, b: data.b, win: data.win }
   const bound = tournamentModel.bind(games, { sizes: { player: data.players } })
   const method = epSpecMethod(bound)
-  const config = { tol: 1e-8 }
+  const tol = 1e-8
+  const config = { tol }
   const cap = 300
   const run = session(method, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

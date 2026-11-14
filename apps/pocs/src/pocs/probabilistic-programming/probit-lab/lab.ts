@@ -115,7 +115,7 @@ export async function runLab(request: LabRequest, host: LabHost): Promise<Method
   const posteriorOf = (state: unknown): Posterior | undefined => {
     try {
       const post = method.posterior?.(state as never, s.config as never)
-      return post !== undefined && post.sites.includes('w') ? post : undefined
+      return post?.sites.includes('w') ? post : undefined
     } catch {
       return undefined
     }
