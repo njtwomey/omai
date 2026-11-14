@@ -216,6 +216,52 @@ with no continuous latent site with the method's sentence.
   variates (total variance of the gradient, one draw): plain 370, moving average 72, Rao-Blackwellised 50, with a moving average 16, learned
   linear 16. REBAR and RELAX are not built, nor the input-dependent network baseline of NVIL; the learned linear baseline of `traceGraphElbo`
   regresses on the site's parents only.
+- Wave 4a, gap 30: the refusal of `svi-conjugate-natural` names its cause. `conjugateNaturalVerdict` (`svi-conjugate-verdict.ts`) is its `check`: it applies
+  where every latent is a conjugate prior of observed nodes (the three conjugate benchmark models, as before) and otherwise starts
+  "no usable conjugate structure for <the latents>" and goes on with the first one in the model and what breaks it: a likelihood that
+  reads it in no conjugate pair ("'y' (bernoulli) reads 'w' (normal) in no conjugate pair of the library" on the logistic regression), a latent built on
+  it (a hierarchy: "the latent 'theta' (normal) is built on 'mu' (normal): two levels of latents have no single conjugate step"), a derived node
+  (the non-centred eight schools), a recurrence (the state-space models), or, where a pair exists, the condition that fails (a scale
+  that depends on a latent, a prior with a latent parameter); the hint says `use svi-natural (any differentiable model, a Gaussian guide) or
+  svi`. The models with no observed node say so ("observed nodes have no likelihood: ..."). 24 of the 27 benchmark models are refused as before,
+  with these sentences; `conjugateMethod`'s own sentence is unchanged.
+- Wave 4a, gap 23, structured variational message passing: `structuredVmpAlgorithm` (`omai-engine/message-passing`) keeps groups of Gaussian
+  variables together in a mean-field run. The groups are name lists or the blocks of `gaussian-joint` factors (`gaussianBlocks`); each sweep
+  sends the variational messages outside the groups and then updates each group at once from the expected logs of its factors, whose cross
+  precisions are read from the operators' variational rules by probing (the message to a port is affine in the means of the group's other
+  ports, with slope minus the cross precision, checked at three points), so the Gaussian operators need no new rule. A factor that ties two
+  variables of a group and reads another random variable outside it is refused by name (its message there needs their covariance). On a
+  correlated bivariate Gaussian mean-field message passing has the exact means and sds of `sqrt(1 - rho^2)` times the true ones (rho 0.3, 0.8, -0.95: to
+  1e-8), one group recovers the covariance to 1e-8, and on a chain of three the grouping of the first two has the closed-form block variances
+  (the inverse of the top-left block of the precision matrix, between the mean-field and the exact ones). There is no bound on its tape: the
+  expected log of an operator assumes independent ports.
+- Wave 4a, gap 23, stochastic natural-gradient VI over a factor graph: `stochasticVmpAlgorithm` and the method kind `svi-graph` (`graphSviMethod`).
+  The variables of a compiled graph are split into globals (the sites without the chosen plate's dimension) and rows (the connected components
+  of the rest; with every latent global, the observations are the rows); each step updates the local messages of a minibatch of rows by their
+  variational rules and takes a natural-gradient step of the globals, `lambda <- (1 - rho) lambda + rho (prior messages + N / B row messages)`,
+  `rho = (t + tau)^(-kappa)` (Hoffman et al. 2013). Knobs `plate`, `batch`, `tau`, `kappa`, `schedule`, `localSweeps`, `start`, `elboEvery`, `tol`.
+  With the whole data as the batch, rate one and one local sweep a step equals one sweep of batch `vmpAlgorithm` in the same order bit for bit
+  (a Gaussian hierarchy, tested with `toEqual`). Against batch variational message passing: the hierarchy's global mean (12 groups) is within 1.1%
+  in its information vector and exact in its precision on minibatches of 3 after 4,000 steps at kappa 0.75 (0.3% at kappa 1); a Dirichlet,
+  categorical, Gaussian mixture of 60 points from the same random start reaches the batch coordinate-ascent fixed point within 0.9% in every global
+  natural parameter (minibatches of 12, kappa 0.8, 3,000 steps; 0.4% at kappa 1); on LDA-lite whole-data steps equal batch VB to 1e-6 in the topics,
+  the mixtures and the labels, and minibatches of one document are within 0.009 in the topic and mixture means with the bound -25.170 against batch
+  -25.167 (the exact log evidence is -22.653). `check` accepts 11 of the 27 benchmark models (the three conjugate ones, the logistic and probit
+  regressions, the Gaussian mixture, TrueSkill, LDA-lite, item response, stick-breaking and clutter) and refuses the rest by name: a factor with only a numeric variational
+  rule ("the factor factor:tau#0 (prior-site) has only a numeric variational rule ..."), with none (`greater-than`), a graph that does not compile, a
+  recurrence, or no observed node. Mixtures need the random start (`start: 'random'`, `randomLocalStart`): from flat messages they stay on the symmetric point.
+- Wave 4a, gap 23, collapsed variational inference: `collapsedMixtureAlgorithm` (CVB0, Teh, Newman and Welling 2006; Asuncion et al. 2009) and
+  `meanFieldMixtureAlgorithm` (the uncollapsed reference) for a Dirichlet-categorical latent (a mixture, a topic model) with a categorical
+  or a known-variance Gaussian emission, `mixtureBounds` (the mean-field, weights-collapsed and fully collapsed bounds of one set of label
+  probabilities, with exact expectations: the counts are Poisson-binomial, checked against the sum over all 2^15 labellings to 1e-9),
+  `mixtureExactPosterior` (the labels by enumeration, with the probability that two tokens share a component) and `mixtureLogJoint`, and the method
+  kind `svi-collapsed` (`collapsedSviMethod`), which reads a spec's compiled graph for the structure and accepts LDA-lite alone of the 27 models.
+  On LDA-lite (15 tokens, 2^15 labellings) the mean absolute error of the probability of topic 1 against the exact posterior is 0.230 for
+  coordinate-ascent VB, 0.190 with the weights collapsed and 0.113 with everything collapsed, and of the probability that two tokens share
+  a topic 0.312, 0.229 and 0.104; on a Gaussian mixture of ten points the last is 0.088, 0.070 and 0.028. The bounds are ordered for every label
+  probability tried, mean field <= weights collapsed <= collapsed <= the log evidence (-22.653 on LDA-lite): at the VB labels -25.167 <= -25.097 <= -24.822,
+  and at the CVB0 labels the collapsed bound is -23.675. The spec method's posterior has the labels, the Dirichlet posteriors of the weights
+  and of the topics in the spec's shapes, and the collapsed bound as its log evidence.
 - The sign of the upper bounds (found by the waves of 3b, checked against closed forms). `Bound: 'upper'` now means what the loop does with it:
   the fit LOWERS an upper bound, `svi/loss` is the estimate and `svi/elbo` is minus it; the description of `svi/elbo` says so for every
   estimator with it, and the posterior of `svi-cubo` carries as `logEvidence` the bound itself (minus the averaged `svi/elbo`; it was the
@@ -228,9 +274,9 @@ with no continuous latent site with the method's sentence.
   to wider guides at K = 20. So the loss is not inverted (it follows the paper), but the number is not a bound; the doc of `renyiElbo` says so
   and `cuboElbo` is the upper bound that is minimised. New test `estimators/elbo-renyi.test.ts`.
 - Wave 2e-i, the suite follows the library (gaps 19, 7, 18, 24, 28 and the gap table). **Settings** by rules from the registry: the default grid
-  is 70 settings (the `all` grid 229): 33 pairs, twelve variants that turn on a knob of the loop (`~restarts` four more starts of 40 steps,
-  `~average` over 100 steps, `~clip` at 10, `~warmup` over 50) on mean-field/trace, full-rank/trace and structured/stl, 23 method rows (one
-  for every variational kind of `variationalKinds`, so a kind added to it appears without a line; deterministic ADVI with and without linear
+  is 72 settings (the `all` grid 231): 33 pairs, twelve variants that turn on a knob of the loop (`~restarts` four more starts of 40 steps,
+  `~average` over 100 steps, `~clip` at 10, `~warmup` over 50) on mean-field/trace, full-rank/trace and structured/stl, 25 method rows (one
+  for every variational kind of `variationalKinds`, so a kind added to it appears without a line, as `svi-graph` and `svi-collapsed` of wave 4a did; deterministic ADVI with and without linear
   response, forward KL, CUBO, f-divergence, tail-adaptive, discrete, VIMCO, relaxed and straight-through among them) and two rows for the methods
   that are not programs (`svgp`, `bayes-by-backprop`, `viExternalMethods`). The mass-covering estimators (`forwardKl`, `cubo`, `fDivergence`,
   `viBroadStart`) start from a guide of scale one, as their entries say. **Targets**: 35 in 13 difficulties (a new one, `subsampled`):
@@ -240,22 +286,23 @@ with no continuous latent site with the method's sentence.
   Bayes by Backprop. **The minimum extension for methods that are not programs**: `ViTarget.external` (the kinds a target carries data for),
   `viApplies` (an external setting has a cell only there) and `ViMatrixOptions.fitters`, the function of each kind from the target's data to normal
   marginals (`svgpViFitter` in `gp`, `bayesByBackpropViFitter` in `learn`, `scripts/vi-fitters.ts`), because `gp` and `learn` import `probprog`; the
-  matrix builds the posterior and gives the verdict as for any cell. **What the matrix shows**: 2,382 cells (from 1,056): 1,147 agree, 508 differ as
-  declared, 182 refused, 238 unconverged, 270 wrong, 37 diverged, none unclaimed. Averaging brings the radon model for the mean-field guide (mean
+  matrix builds the posterior and gives the verdict as for any cell. **What the matrix shows**: 2,452 cells (from 1,056): 1,148 agree, 511 differ as
+  declared, 240 refused, 238 unconverged, 273 wrong, 42 diverged, none unclaimed. Averaging brings the radon model for the mean-field guide (mean
   error 0.6 to 0.3 reference sds) and the subsampled regression for all three guides (1.1 to 1.2 to 0.1 to 0.3) inside the tolerance, restarts bring the
   centred GP regression from 8.3 to 2.3 (not inside it), clipping and warm-up gain nothing; `svi-deterministic` with the linear-response covariance
   agrees on 26 of 35 targets (21 without it); CUBO, and in part the f-divergences, the forward KL and the tail-adaptive weights, are unstable (the
   CUBO fit collapses on 31 of 35 targets through the method kind). **The gaps**: `ViGapStatus` has `partly`; of the 30 of the audit 19 are closed,
-  8 partly and 3 being investigated; 16 rows of `vi-gaps-found.ts` record what the waves left (REBAR and RELAX, the NVIL baseline, the sleep phase
+  10 partly and 1 being investigated; 18 rows of `vi-gaps-found.ts` record what the waves left (REBAR and RELAX, the NVIL baseline, the sleep phase
   of wake-sleep, deterministic ADVI on a subsampled plate and on a smooth GP prior, VOGN and Vadam, full-network and Kronecker Laplace, Bayesian
   convolutions, DAIS guides, the multi-output variational GP, the second variational calibration check, the tape path of the k-hat, the silent
-  `initParams`, the pgm mean-field arrays, the Laplace start on a subsampled plate, the mass-covering objectives). `algorithms.md` section C,
+  `initParams`, the pgm mean-field arrays, the Laplace start on a subsampled plate, the mass-covering objectives, `svi-graph` on a model with no local edge, no target for collapsed VI). `algorithms.md` section C,
   `inventory.md` and `svi.md` section 7 (now a status table) are brought up to date.
 - The VI digest in two sizes. `make vi-digest-check ARGS="--fast"` runs every setting on twelve cheap targets (`fastTargetNames`: one of almost every
-  difficulty, the batch and the two external methods) and compares the registry, a quarter of the time of the full grid (the 2,382 cells took 30 minutes
+  difficulty, the batch and the two external methods) and compares the registry, a quarter of the time of the full grid (the 2,382 cells measured first took 30 minutes
   on a shared machine; stochastic volatility 317 s, the fifty-dimensional Gaussian 146 s, the subsampled regression 115 s); `make vi-report
   ARGS="--digest <file>"` writes the status page from a digest that is not yet accepted. The baseline `vi-digest.json` is not changed: it lists the cells of
   the new settings and targets as new until the main session accepts it after the last merge.
+||||||| b671fcbe
 
 ## 0.1.13
 

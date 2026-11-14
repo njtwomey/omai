@@ -111,30 +111,30 @@ the rows of `vi-gaps.ts`, and the full account of each wave is its entry under `
 | 3b-ii | automatic discrete guides, exact-or-score discrete ELBO, Concrete and straight-through relaxations, VIMCO | done | 2026-11-13 | `1fc7bcee` | 18 partly |
 | 3c | stochastic variational Gaussian processes (`gp/svgp`) | done | 2026-11-13 | `8455d938` | 27 partly |
 | 3d | variational layers: Bayes by Backprop, local reparameterisation, flipout, last-layer Laplace | done | 2026-11-13 | `b39bda9c` | 24 partly, 27 partly |
-| 4a | natural-gradient VI over factor graphs, structured VMP, collapsed VI | running | - | - | 23, 30 |
-| 4b | the rarer guides: flows, semi-implicit, boosted, SVGD | running | - | - | 26, 27 |
+| 4a | natural-gradient VI over factor graphs (`svi-graph`), structured VMP, collapsed VI (`svi-collapsed`), refusals that name the factor | done | 2026-11-13 | `080778af` | 23, 30 partly |
+| 4b | the rarer guides: flows, semi-implicit, boosted, SVGD | running | - | - | 26 (investigating), 27 |
 | 5 | the documents and the full gate | documents done (2e-i); the full gate not started | - | - | 28 closed |
 
-**The matrix (from `vi-status.md`, the digest of wave 2e-i, not yet accepted).** 2,382 cells: 35 targets in 13 difficulties against 70 settings of the default grid (229 in the
-`all` grid). 1,147 agree with the reference, 508 differ as declared, 182 are refused (with the registry's reason), 238 are unconverged, 270 are wrong and 37 diverged; every wrong or
+**The matrix (from `vi-status.md`, the digest of wave 2e-i, not yet accepted).** 2,452 cells: 35 targets in 13 difficulties against 72 settings of the default grid (231 in the
+`all` grid). 1,148 agree with the reference, 511 differ as declared, 240 are refused (with the registry's reason), 238 are unconverged, 273 are wrong and 42 diverged; every wrong or
 diverged cell is claimed by a gap, none is an orphan. At the end of wave 2a the matrix had 1,056 cells (32 targets by 33 settings): 548 agree, 263 differ as declared, 42 refused, 92
-unconverged, 101 wrong, 10 diverged. The committed baseline `vi-digest.json` is still that one of 2a; the main session accepts the new one after the last merge, because waves 4a, 4b
-and 2e-ii change cells.
+unconverged, 101 wrong, 10 diverged. The committed baseline `vi-digest.json` is still that one of 2a; the main session accepts the new one after the last merge, because waves 4b
+and 2e-ii change cells (wave 4a's two kinds are in the grid already, by the rule over `variationalKinds`).
 
 ### What the table means by closed
 
 A gap of the audit is `closed` when a wave did what its row asks and either a test of the wave or the matrix shows it; `partly` when a wave did part of it and the rest is
-written in the row's plan; `investigating` when a wave is running on it. Of the 30 gaps of the audit, 19 are closed (1, 2, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 25, 28, 29), 8 partly (3, 7, 9, 10, 18, 19, 24, 27) and 3 are being investigated (23, 26, 30);
-with the 20 rows the waves and the suite added, 19 of 50 are closed and 20 are open. The shortfalls the waves left open or found, which the audit did not know (REBAR and RELAX, the
+written in the row's plan; `investigating` when a wave is running on it. Of the 30 gaps of the audit, 19 are closed (1, 2, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 25, 28, 29), 10 partly (3, 7, 9, 10, 18, 19, 23, 24, 27, 30) and 1 is being investigated (26);
+with the 22 rows the waves and the suite added, 19 of 52 are closed and 22 are open. The shortfalls the waves left open or found, which the audit did not know (REBAR and RELAX, the
 network baseline of NVIL, the sleep phase of wake-sleep, deterministic ADVI on a subsampled plate, VOGN and Vadam, full-network and Kronecker Laplace, Bayesian convolutions, DAIS
 guides, the multi-output variational GP, the second variational calibration check, the tape path of the k-hat, the silent `initParams`, the pgm mean-field arrays, the Laplace start on
 a subsampled plate, deterministic ADVI on a smooth GP prior), are rows of `vi-gaps-found.ts`.
 
 ### What the suite measures now (wave 2e-i)
 
-- **Settings** (read from the registry by rules). The default grid has 70 settings: 33 pairs read from the registry (the library defaults, every estimator with the mean-field guide, every other
+- **Settings** (read from the registry by rules). The default grid has 72 settings: 33 pairs read from the registry (the library defaults, every estimator with the mean-field guide, every other
   automatic guide with its preferred estimator, the optimisers, the Laplace start), twelve variants that turn on a knob of the loop on one base setting per family
-  (`~restarts`, `~average`, `~clip`, `~warmup` on mean-field/trace, full-rank/trace and structured/stl), a method setting for every variational kind of `variationalKinds` (23 rows for 21 kinds, among them deterministic ADVI with and without linear response, forward KL, CUBO, f-divergence, tail-adaptive weights, the discrete, VIMCO, relaxed and straight-through kinds), and two
+  (`~restarts`, `~average`, `~clip`, `~warmup` on mean-field/trace, full-rank/trace and structured/stl), a method setting for every variational kind of `variationalKinds` (25 rows for 23 kinds, among them deterministic ADVI with and without linear response, forward KL, CUBO, f-divergence, tail-adaptive weights, the discrete, VIMCO, relaxed and straight-through kinds), and two
   rows for the methods that are not programs (`svgp`, `bayes-by-backprop`). A kind added to `variationalKinds` appears in the grid without a line written for it. The mass-covering
   estimators start from a guide of scale one, as their entries say.
 - **Targets.** Three were added and one extended: `linear-regression-large-data` (a new difficulty, `subsampled`: two thousand rows, batches of a hundred, the reference the exact posterior of all of them),
@@ -150,7 +150,7 @@ a subsampled plate, deterministic ADVI on a smooth GP prior), are rows of `vi-ga
   linear-response covariance agrees on 26 of 35 targets against 21 without it and restores the sd where the mean-field one is too narrow (0.32 to 1.01 on the correlated Gaussian); the discrete guides
   agree on 16 to 18 of the targets of the matrix and on the labels of `mixture-labels` up to the straight-through bias; SVGP differs from the exact GP as declared (a sparse variance above the exact
   one); Bayes by Backprop on the network target is wrong as the plain guides are; CUBO, and in part the f-divergences, the forward KL and the tail-adaptive weights, are unstable (a new gap).
-- **The digest** takes 30 minutes for the 2,382 cells on a shared machine (about 0.75 s a cell; stochastic volatility 317 s, the fifty-dimensional Gaussian 146 s, the subsampled
+- **The digest** took 30 minutes for the 2,382 cells that were measured first (2,452 now) on a shared machine (about 0.75 s a cell; stochastic volatility 317 s, the fifty-dimensional Gaussian 146 s, the subsampled
   regression 115 s, the radon model 96 s, the tail-adaptive pair 128 s over its 35 cells). `make vi-digest-check ARGS="--fast"` runs every setting on twelve cheap targets and compares the
   registry: about a quarter of the time. `make vi-report ARGS="--digest <file>"` writes the status page from a digest that is not accepted yet.
 

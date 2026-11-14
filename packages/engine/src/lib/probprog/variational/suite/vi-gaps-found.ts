@@ -52,6 +52,28 @@ export const foundRows: readonly ViGapRow[] = [
     ],
   },
   {
+    id: 'svi-graph-no-local-edge',
+    title: 'The check of svi-graph accepts a model whose graph has no local edge, and the run throws',
+    kind: 'quality',
+    status: 'open',
+    summary:
+      'Wave 4a (stochastic natural-gradient VI over a compiled factor graph) refuses a model with no local variable by throwing "the graph has no local edge" when the posterior is read, after its `check` said it applies: on the conjugate pairs with one latent (the normal mean, the gamma rate, the Dirichlet, the coin, the collinear regression) the matrix reads the throw as a diverged run.',
+    plan: "Not in a wave of the programme yet (it follows wave 4a): the method's `check` reads the partition of the graph and refuses with the same sentence before the run.",
+    size: 'small',
+    markers: ['kind:svi-graph & verdict:diverged'],
+  },
+  {
+    id: 'collapsed-vi-has-no-target',
+    title: 'The suite has no target on which collapsed variational inference applies',
+    kind: 'infrastructure',
+    status: 'open',
+    summary:
+      'Wave 4a built `svi-collapsed` (CVB0 for a Dirichlet-categorical latent, with exact bounds and the exact posterior by enumeration); its check refuses all 35 targets of the matrix, none of which has a Dirichlet row read by a categorical label, so its cells say nothing about it.',
+    plan: 'Not in a wave of the programme yet: a small topic or mixture target of the `discrete-latent` difficulty (the latent Dirichlet allocation of `models/topics.ts` has an exact posterior by enumeration) whose labels are the quantities.',
+    size: 'small',
+    markers: [],
+  },
+  {
     id: 'rebar-relax',
     title: 'REBAR and RELAX are not built',
     kind: 'missing-capability',

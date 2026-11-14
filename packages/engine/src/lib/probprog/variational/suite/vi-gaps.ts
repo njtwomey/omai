@@ -400,10 +400,10 @@ function auditRows(): readonly Row[] {
       title:
         'VMP runs on a spec only, is poor on mixtures, scale mixtures and hierarchies, and 10 of 102 atoms are refused',
       kind: 'quality',
-      status: 'investigating',
+      status: 'partly',
       summary:
         'Radon mean error 53.8 with sd ratio up to 4.2; clutter 4.4; `spike-and-slab-learned` mean error 77,413 reference sd; 5 of 91 atoms above 2 reference sd; 39 with an sd ratio below 0.8; refusals: hard comparisons, opaque functions, `mvn-sd-corr`, the Weibull, the ordinal cut points.',
-      plan: 'Wave 4a: SVI over a compiled factor graph, structured VMP and collapsed VI (and the gap `variational-rules` of the EP list).',
+      plan: 'Wave 4a built stochastic natural-gradient VI over a compiled factor graph (`svi-graph`), structured VMP and collapsed VI (`svi-collapsed`); the matrix runs the first on the 35 targets (six agree, 23 are refused by its check, five conjugate pairs throw: gap svi-graph-no-local-edge) and the second on none (it needs a Dirichlet-categorical latent that no target has: gap collapsed-vi-has-no-target). The plain `vmp` method is as it was (19 agree, 7 are wrong on the mixtures, the scale mixtures and the network); a method kind that reads a program, not only a spec, is not built.',
       size: 'medium',
       markers: ['kind:vmp & verdict:wrong', 'kind:vmp & verdict:diverged', 'kind:vmp & verdict:unconverged'],
     },
@@ -488,10 +488,10 @@ function auditRows(): readonly Row[] {
       audit: 30,
       title: 'svi-conjugate-natural is the only SVI method with an exact result and applies to 3 of 27 models',
       kind: 'missing-capability',
-      status: 'investigating',
+      status: 'partly',
       summary:
         'It refuses 24 with "no usable conjugate structure for ...", and the reason does not say which factor breaks the conjugacy.',
-      plan: 'Wave 4a: natural-gradient VI and message-passing VI joined (collapsed VI, structured VMP).',
+      plan: 'Wave 4a gave the refusal of `svi-conjugate-natural` its cause (`conjugateNaturalVerdict` names the factor that breaks the conjugacy) and added `svi-graph`, which applies where the natural-gradient step is not conjugate (six more targets agree); `svi-conjugate-natural` applies to five of the 35 targets and refuses 30. The coverage of an exact method beyond conjugate-exponential models is not wider.',
       size: 'medium',
       markers: [],
     },

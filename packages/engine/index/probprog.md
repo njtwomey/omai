@@ -255,10 +255,13 @@ The loops that fit a variational answer, each an `Algorithm` run by `runAlgorith
 - function `dadvi`: Deterministic ADVI: L-BFGS on a fixed-draw ELBO of a Gaussian guide. `src/lib/probprog/variational/engines/dadvi.ts:447` `omai-engine/probprog`
 - function `guideSpecOf`: The typed spec of a guide's parameters on a model, from its initial values. `src/lib/probprog/variational/engines/svi.ts:291` `omai-engine/probprog`
 - function `linearResponseCovariance`: Linear-response covariance correction of a Gaussian variational fit, exact for a Gaussian target. `src/lib/probprog/variational/engines/linear-response.ts:88` `omai-engine/probprog`
+- function `mixtureBounds`: The mean-field, weights-collapsed and fully collapsed lower bounds of label probabilities of a Dirichlet mixture. `src/lib/probprog/variational/engines/collapsed.ts:426` `omai-engine/probprog`
 - function `svi`: Stochastic variational inference for a model and a guide. `src/lib/probprog/variational/engines/svi.ts:763` `omai-engine/probprog`
 
+- algorithm `collapsedMixtureAlgorithm`: Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model. `src/lib/probprog/variational/engines/collapsed.ts:659` `omai-engine/probprog`
 - algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/variational/engines/svi-natural.ts:136` `omai-engine/probprog`
 - algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:511` `omai-engine/probprog`
+- algorithm `meanFieldMixtureAlgorithm`: Coordinate-ascent mean-field VB for a Dirichlet mixture or topic model, the uncollapsed reference. `src/lib/probprog/variational/engines/collapsed.ts:577` `omai-engine/probprog`
 - algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/engines/pathfinder.ts:172` `omai-engine/probprog`
 
 ## probprog/variational/estimators
@@ -299,12 +302,14 @@ The variational inference methods, on the common convention of the inference met
 - function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:256` `omai-engine/probprog/methods`
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:172` `omai-engine/probprog/methods`
+- estimator `collapsedSviMethod`: Collapsed variational inference (CVB0) on a spec's Dirichlet-categorical latent: weights and word distributions integrated out. `src/lib/probprog/variational/methods/svi-collapsed-method.ts:194` `omai-engine/probprog/methods`
 - estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:286` `omai-engine/probprog/methods`
 - estimator `cuboSviMethod`: Variational inference by minimising the chi upper bound CUBO (CHIVI). `src/lib/probprog/variational/methods/svi-divergence-methods.ts:132` `omai-engine/probprog/methods`
 - estimator `deterministicSviMethod`: Deterministic ADVI: fixed-draw sample-average ELBO of a Gaussian guide, L-BFGS, bias and standard error, linear response. `src/lib/probprog/variational/methods/svi-deterministic-method.ts:191` `omai-engine/probprog/methods`
 - estimator `discreteSviMethod`: Variational inference with an automatic categorical or Bernoulli guide for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:162` `omai-engine/probprog/methods`
 - estimator `fDivergenceSviMethod`: Variational inference on an f-divergence of the posterior from the guide, for a table of generators. `src/lib/probprog/variational/methods/svi-divergence-methods.ts:158` `omai-engine/probprog/methods`
 - estimator `forwardKlSviMethod`: Variational inference on the forward KL by importance weighting (reweighted wake-sleep, wake-phi). `src/lib/probprog/variational/methods/svi-divergence-methods.ts:108` `omai-engine/probprog/methods`
+- estimator `graphSviMethod`: Stochastic natural-gradient VI over a spec's factor graph: exact local messages, global Robbins-Monro steps. `src/lib/probprog/variational/methods/svi-graph-method.ts:197` `omai-engine/probprog/methods`
 - estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/variational/methods/laplace-method.ts:120` `omai-engine/probprog/methods`
 - estimator `mixtureSviMethod`: Variational inference with a mixture guide whose component is enumerated, for multimodal posteriors. `src/lib/probprog/variational/methods/svi-guide-methods.ts:137` `omai-engine/probprog/methods`
 - estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/variational/methods/svi-natural-method.ts:116` `omai-engine/probprog/methods`
@@ -320,7 +325,7 @@ The variational inference methods, on the common convention of the inference met
 - estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/variational/methods/svi-extra-methods.ts:133` `omai-engine/probprog/methods`
 - estimator `vimcoSviMethod`: Variational inference with VIMCO: multi-sample bound with leave-one-out baselines for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:190` `omai-engine/probprog/methods`
 
-- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:110` `omai-engine/probprog/methods`
+- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:114` `omai-engine/probprog/methods`
 
 ## probprog/variational/params
 

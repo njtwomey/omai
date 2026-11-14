@@ -7,7 +7,7 @@ the numbers a change must not move in [`vi-digest.json`](vi-digest.json) (`make 
 
 ## Registry
 
-The registry (`probprog/variational/registry`) holds **16** estimators of the bound, **11** guide families and **5** initialisations; the methods read them. The optimiser table has 12 optimisers and the schedule table 12 schedules; 21 method kinds are variational (`variationalKinds`).
+The registry (`probprog/variational/registry`) holds **16** estimators of the bound, **11** guide families and **5** initialisations; the methods read them. The optimiser table has 12 optimisers and the schedule table 12 schedules; 23 method kinds are variational (`variationalKinds`).
 
 | table | entry | bound | discrete | reparameterised | note |
 | --- | --- | --- | --- | --- | --- |
@@ -104,7 +104,7 @@ The registry (`probprog/variational/registry`) holds **16** estimators of the bo
 
 ## Settings
 
-The default grid has **70** settings and the `all` grid **229** (every pair of an automatic guide and an estimator, and the method kinds). Both are read from the registry by rules (`viSettings`), never listed by hand. By family: mean-field 44, full-rank 9, low-rank 1, point 1, flow 3, structured 6, mixture 2, pathfinder 1, laplace 1, variational-gp 1, variational-layers 1.
+The default grid has **72** settings and the `all` grid **231** (every pair of an automatic guide and an estimator, and the method kinds). Both are read from the registry by rules (`viSettings`), never listed by hand. By family: mean-field 46, full-rank 9, low-rank 1, point 1, flow 3, structured 6, mixture 2, pathfinder 1, laplace 1, variational-gp 1, variational-layers 1.
 
 | setting | family | steps | what |
 | --- | --- | --- | --- |
@@ -173,6 +173,8 @@ The default grid has **70** settings and the `all` grid **229** (every pair of a
 | `method:svi-deterministic` | mean-field | 300 | deterministic ADVI: a mean-field Gaussian on fixed base draws, L-BFGS |
 | `method:svi-deterministic+linearResponse` | full-rank | 300 | deterministic ADVI with the covariance corrected by the Hessian of the objective (linear response), which is not diagonal |
 | `method:svi-conjugate-natural` | mean-field | 5 | batch coordinate ascent on a conjugate-exponential model |
+| `method:svi-graph` | mean-field | 300 | the svi-graph method |
+| `method:svi-collapsed` | mean-field | 300 | the svi-collapsed method |
 | `method:pathfinder` | pathfinder | 200 | Pathfinder: Gaussians along an L-BFGS path with importance weights |
 | `method:laplace` | laplace | 50 | the Laplace approximation of the unconstrained posterior |
 | `method:vmp` | mean-field | 300 | variational message passing on the compiled factor graph |
@@ -181,7 +183,7 @@ The default grid has **70** settings and the `all` grid **229** (every pair of a
 
 ## The matrix
 
-**2382** cells (35 targets by 70 settings), budgets small and fixed, seeds fixed. 1147 agrees, 508 differs as declared, 182 refused, 37 diverged, 238 unconverged, 270 wrong. 28 cells agree with the reference although a declared difference covers their setting.
+**2452** cells (35 targets by 72 settings), budgets small and fixed, seeds fixed. 1148 agrees, 511 differs as declared, 240 refused, 42 diverged, 238 unconverged, 273 wrong. 27 cells agree with the reference although a declared difference covers their setting.
 
 Each entry is the count of cells with a verdict: `a` agrees, `d` differs as declared, `r` refused, `x` diverged, `u` unconverged, `w` wrong.
 
@@ -189,19 +191,19 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 
 | difficulty | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| conjugate | 80a 28d 13r 2u 9w | 27a | 3a | 3d | 4a 2r 3w | 12a 6d | 4a 2d | 3a | 3a | - | - | 136a 39d 15r 2u 12w |
-| correlated | 32a 101d 20r 7u 16w | 24a 9d 1u 2w | 3a 1d | 4d | 3a 2u 7w | 14a 6d 3u 1w | 1a 5d 2w | 4a | 3a 1d | - | - | 84a 127d 20r 13u 28w |
-| funnel | 65a 70d 20r 3x 4u 14w | 15a 16d 1x 3u 1w | 2a 2d | 3d 1x | 5a 5d 1x 1w | 9a 12d 3w | 4a 4d | 2a 2d | 1a 1d 2w | - | - | 103a 115d 20r 6x 7u 21w |
-| heavy-tails | 112a 17r 2u 1w | 27a | 3a | 3d | 6a 3r | 18a | 6a | 3a | 2a 1w | - | - | 177a 3d 20r 2u 2w |
-| multimodal | 29a 37d 10r 3u 9w | 9a 9d | 1a 1d | 2d | 4a 2d | 6a 6d | 4a | 2a | 1a 1d | - | - | 56a 58d 10r 3u 9w |
-| discrete-latent | 101a 37d 15r 7u 16w | 28a 8d | 2a 1d 1w | 4d | 6a 2d 2r 2u | 17a 6d 1w | 6a 2d | 4a | 3a 1d | - | - | 167a 61d 17r 9u 18w |
-| non-conjugate | 67a 20d 15r 3x 12u 15w | 24a 1u 2w | 3a | 3d | 6a 3u | 18a | 4a 2d | 3a | 3a | - | - | 128a 25d 15r 3x 16u 17w |
-| constrained | 114a 13r 1x 2u 2w | 27a | 3a | 3d | 7a 2r | 18a | 6a | 3a | 3a | - | - | 181a 3d 15r 1x 2u 2w |
-| high-dimensional | 30a 64d 15r 4x 8u 11w | 16a 10u 1w | 2a 1w | 3d | 2a 4x 1u 2w | 9a 8u 1w | 2a 3d 1w | 2a 1w | 3w | - | - | 63a 70d 15r 8x 27u 21w |
-| subsampled | 4a 7r 4x 19u 10w | 3a 1r 5u | 1u | 1d | 1u 2w | 1a 4u 1w | 1u 1w | 1a | 1a | - | - | 10a 1d 8r 4x 31u 14w |
-| hierarchical | 16a 5r 4x 1u 18w | 7a 2u | 1a | 1d | 2a 1u | 6a | 1a 1w | 1a | 1w | - | - | 34a 1d 5r 4x 4u 20w |
-| nonparametric | 2a 2d 17r 8x 60u 43w | 2a 14u 11w | 2u 1w | 1d 2u | 9u | 14u 4w | 3u 3w | 3w | 3w | 1d | - | 4a 4d 17r 8x 104u 68w |
-| identifiability | 5r 3x 3u 33w | 1a 7u 1w | 1u | 1d | 3u | 2a 3u 1w | 1u 1w | 1a | 1w | - | 1w | 4a 1d 5r 3x 18u 38w |
+| conjugate | 78a 28d 16r 3x 2u 11w | 27a | 3a | 3d | 4a 2r 3w | 12a 6d | 4a 2d | 3a | 3a | - | - | 134a 39d 18r 3x 2u 14w |
+| correlated | 31a 103d 28r 7u 15w | 24a 9d 1u 2w | 3a 1d | 4d | 3a 2u 7w | 14a 6d 3u 1w | 1a 5d 2w | 4a | 3a 1d | - | - | 83a 129d 28r 13u 27w |
+| funnel | 65a 70d 28r 3x 4u 14w | 15a 16d 1x 3u 1w | 2a 2d | 3d 1x | 5a 5d 1x 1w | 9a 12d 3w | 4a 4d | 2a 2d | 1a 1d 2w | - | - | 103a 115d 28r 6x 7u 21w |
+| heavy-tails | 111a 23r 2u 2w | 27a | 3a | 3d | 6a 3r | 18a | 6a | 3a | 2a 1w | - | - | 176a 3d 26r 2u 3w |
+| multimodal | 30a 37d 13r 3u 9w | 9a 9d | 1a 1d | 2d | 4a 2d | 6a 6d | 4a | 2a | 1a 1d | - | - | 57a 58d 13r 3u 9w |
+| discrete-latent | 103a 38d 20r 7u 16w | 28a 8d | 2a 1d 1w | 4d | 6a 2d 2r 2u | 17a 6d 1w | 6a 2d | 4a | 3a 1d | - | - | 169a 62d 22r 9u 18w |
+| non-conjugate | 68a 20d 19r 3x 12u 16w | 24a 1u 2w | 3a | 3d | 6a 3u | 18a | 4a 2d | 3a | 3a | - | - | 129a 25d 19r 3x 16u 18w |
+| constrained | 113a 17r 3x 2u 3w | 27a | 3a | 3d | 7a 2r | 18a | 6a | 3a | 3a | - | - | 180a 3d 19r 3x 2u 3w |
+| high-dimensional | 32a 64d 20r 4x 8u 10w | 16a 10u 1w | 2a 1w | 3d | 2a 4x 1u 2w | 9a 8u 1w | 2a 3d 1w | 2a 1w | 3w | - | - | 65a 70d 20r 8x 27u 20w |
+| subsampled | 4a 9r 4x 19u 10w | 3a 1r 5u | 1u | 1d | 1u 2w | 1a 4u 1w | 1u 1w | 1a | 1a | - | - | 10a 1d 10r 4x 31u 14w |
+| hierarchical | 16a 7r 4x 1u 18w | 7a 2u | 1a | 1d | 2a 1u | 6a | 1a 1w | 1a | 1w | - | - | 34a 1d 7r 4x 4u 20w |
+| nonparametric | 2a 2d 23r 8x 60u 43w | 2a 14u 11w | 2u 1w | 1d 2u | 9u | 14u 4w | 3u 3w | 3w | 3w | 1d | - | 4a 4d 23r 8x 104u 68w |
+| identifiability | 7r 3x 3u 33w | 1a 7u 1w | 1u | 1d | 3u | 2a 3u 1w | 1u 1w | 1a | 1w | - | 1w | 4a 1d 7r 3x 18u 38w |
 
 ### By setting
 
@@ -260,7 +262,7 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 | `method:svi-structured` | structured | 23 | 6 | 0 | 0 | 0 | 6 |
 | `method:svi-mixture` | mixture | 19 | 8 | 0 | 0 | 0 | 8 |
 | `method:svi-discrete` | mean-field | 17 | 11 | 0 | 0 | 0 | 7 |
-| `method:svi-vimco` | mean-field | 14 | 7 | 0 | 0 | 0 | 14 |
+| `method:svi-vimco` | mean-field | 9 | 9 | 0 | 0 | 0 | 17 |
 | `method:svi-relaxed` | mean-field | 0 | 0 | 35 | 0 | 0 | 0 |
 | `method:svi-straight-through` | mean-field | 0 | 1 | 33 | 0 | 0 | 1 |
 | `method:svi-forward-kl` | mean-field | 14 | 6 | 0 | 0 | 0 | 15 |
@@ -272,6 +274,8 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 | `method:svi-deterministic` | mean-field | 21 | 11 | 0 | 0 | 0 | 3 |
 | `method:svi-deterministic+linearResponse` | full-rank | 26 | 4 | 0 | 0 | 0 | 5 |
 | `method:svi-conjugate-natural` | mean-field | 5 | 0 | 30 | 0 | 0 | 0 |
+| `method:svi-graph` | mean-field | 6 | 1 | 23 | 5 | 0 | 0 |
+| `method:svi-collapsed` | mean-field | 0 | 0 | 35 | 0 | 0 | 0 |
 | `method:pathfinder` | pathfinder | 29 | 2 | 0 | 0 | 0 | 4 |
 | `method:laplace` | laplace | 20 | 4 | 0 | 0 | 0 | 11 |
 | `method:vmp` | mean-field | 19 | 3 | 6 | 0 | 0 | 7 |
@@ -282,107 +286,107 @@ Each entry is the count of cells with a verdict: `a` agrees, `d` differs as decl
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `normal-normal-mean` | 39a 4r 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 61a 1d 5r 1w |
-| `gamma-poisson-rate` | 39a 4r 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 61a 1d 5r 1w |
-| `linear-regression-collinear` | 2a 28d 5r 2u 7w | 9a | 1a | 1d | 3w | 6d | 2d | 1a | 1a | - | - | 14a 37d 5r 2u 10w |
+| `normal-normal-mean` | 38a 5r 1x 2w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 60a 1d 6r 1x 2w |
+| `gamma-poisson-rate` | 38a 5r 1x 2w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 60a 1d 6r 1x 2w |
+| `linear-regression-collinear` | 2a 28d 6r 1x 2u 7w | 9a | 1a | 1d | 3w | 6d | 2d | 1a | 1a | - | - | 14a 37d 6r 1x 2u 10w |
 
 ### correlated
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gaussian-2d-correlated` | 3a 32d 5r 1u 3w | 9a | 1a | 1d | 2a 1w | 6a | 2d | 1a | 1a | - | - | 23a 35d 5r 1u 4w |
-| `gaussian-10d-correlated` | 1a 35d 5r 1u 2w | 8a 1w | 1a | 1d | 1u 2w | 3a 2u 1w | 1d 1w | 1a | 1a | - | - | 15a 37d 5r 4u 7w |
-| `banana` | 2a 34d 5r 1u 2w | 9d | 1d | 1d | 1u 2w | 6d | 2d | 1a | 1d | - | - | 3a 54d 5r 2u 4w |
-| `ar1-state-space` | 26a 5r 4u 9w | 7a 1u 1w | 1a | 1d | 1a 2w | 5a 1u | 1a 1w | 1a | 1a | - | - | 43a 1d 5r 6u 13w |
+| `gaussian-2d-correlated` | 3a 33d 7r 1u 2w | 9a | 1a | 1d | 2a 1w | 6a | 2d | 1a | 1a | - | - | 23a 36d 7r 1u 3w |
+| `gaussian-10d-correlated` | 1a 35d 7r 1u 2w | 8a 1w | 1a | 1d | 1u 2w | 3a 2u 1w | 1d 1w | 1a | 1a | - | - | 15a 37d 7r 4u 7w |
+| `banana` | 1a 35d 7r 1u 2w | 9d | 1d | 1d | 1u 2w | 6d | 2d | 1a | 1d | - | - | 2a 55d 7r 2u 4w |
+| `ar1-state-space` | 26a 7r 4u 9w | 7a 1u 1w | 1a | 1d | 1a 2w | 5a 1u | 1a 1w | 1a | 1a | - | - | 43a 1d 7r 6u 13w |
 
 ### funnel
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `eight-schools-centred` | 35d 5r 3x 1w | 8d 1x | 1d | 1x | 1a 2d | 6d | 2d | 1d | 1d | - | - | 1a 56d 5r 5x 1w |
-| `eight-schools-non-centred` | 28a 5r 1u 10w | 7a 1u 1w | 1a | 1d | 1a 1x 1w | 4a 2w | 2a | 1a | 1w | - | - | 44a 1d 5r 1x 2u 15w |
-| `neal-funnel-centred` | 1a 35d 5r 2u 1w | 8d 1u | 1d | 1d | 3d | 6d | 2d | 1d | 1w | - | - | 1a 57d 5r 3u 2w |
-| `neal-funnel-non-centred` | 36a 5r 1u 2w | 8a 1u | 1a | 1d | 3a | 5a 1w | 2a | 1a | 1a | - | - | 57a 1d 5r 2u 3w |
+| `eight-schools-centred` | 35d 7r 3x 1w | 8d 1x | 1d | 1x | 1a 2d | 6d | 2d | 1d | 1d | - | - | 1a 56d 7r 5x 1w |
+| `eight-schools-non-centred` | 28a 7r 1u 10w | 7a 1u 1w | 1a | 1d | 1a 1x 1w | 4a 2w | 2a | 1a | 1w | - | - | 44a 1d 7r 1x 2u 15w |
+| `neal-funnel-centred` | 1a 35d 7r 2u 1w | 8d 1u | 1d | 1d | 3d | 6d | 2d | 1d | 1w | - | - | 1a 57d 7r 3u 2w |
+| `neal-funnel-non-centred` | 36a 7r 1u 2w | 8a 1u | 1a | 1d | 3a | 5a 1w | 2a | 1a | 1a | - | - | 57a 1d 7r 2u 3w |
 
 ### heavy-tails
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `student-t-location` | 39a 5r | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 61a 1d 6r |
-| `cauchy-location` | 36a 6r 1u 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1w | - | - | 57a 1d 7r 1u 2w |
-| `student-t-density` | 37a 6r 1u | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 59a 1d 7r 1u |
+| `student-t-location` | 38a 7r 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 60a 1d 8r 1w |
+| `cauchy-location` | 36a 8r 1u 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1w | - | - | 57a 1d 9r 1u 2w |
+| `student-t-density` | 37a 8r 1u | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 59a 1d 9r 1u |
 
 ### multimodal
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `two-modes-2d` | 37d 5r 1u 1w | 9d | 1d | 1d | 1a 2d | 6d | 2a | 1a | 1d | - | - | 4a 57d 5r 1u 1w |
-| `gaussian-mixture-sorted-means` | 29a 5r 2u 8w | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 52a 1d 5r 2u 8w |
+| `two-modes-2d` | 37d 7r 1u 1w | 9d | 1d | 1d | 1a 2d | 6d | 2a | 1a | 1d | - | - | 4a 57d 7r 1u 1w |
+| `gaussian-mixture-sorted-means` | 30a 6r 2u 8w | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 53a 1d 6r 2u 8w |
 
 ### discrete-latent
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gaussian-mixture-ordered` | 21a 6r 5u 12w | 9a | 1w | 1d | 1a 2u | 5a 1w | 2a | 1a | 1a | - | - | 40a 1d 6r 7u 14w |
-| `clutter-problem` | 3a 37d 2r 2w | 1a 8d | 1d | 1d | 2d 1r | 6d | 2d | 1a | 1d | - | - | 5a 58d 3r 2w |
-| `stick-breaking-mixture` | 37a 5r 1u 1w | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 60a 1d 5r 1u 1w |
-| `mixture-labels` | 40a 2r 1u 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 62a 1d 3r 1u 1w |
+| `gaussian-mixture-ordered` | 21a 8r 5u 12w | 9a | 1w | 1d | 1a 2u | 5a 1w | 2a | 1a | 1a | - | - | 40a 1d 8r 7u 14w |
+| `clutter-problem` | 3a 38d 3r 2w | 1a 8d | 1d | 1d | 2d 1r | 6d | 2d | 1a | 1d | - | - | 5a 59d 4r 2w |
+| `stick-breaking-mixture` | 38a 6r 1u 1w | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 61a 1d 6r 1u 1w |
+| `mixture-labels` | 41a 3r 1u 1w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 63a 1d 4r 1u 1w |
 
 ### non-conjugate
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `logistic-regression` | 34a 5r 1u 4w | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 57a 1d 5r 1u 4w |
-| `poisson-regression` | 2a 20d 5r 3x 8u 6w | 7a 2w | 1a | 1d | 1a 2u | 6a | 2d | 1a | 1a | - | - | 19a 23d 5r 3x 10u 8w |
-| `item-response-scoring` | 31a 5r 3u 5w | 8a 1u | 1a | 1d | 2a 1u | 6a | 2a | 1a | 1a | - | - | 52a 1d 5r 5u 5w |
+| `logistic-regression` | 35a 6r 1u 4w | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 58a 1d 6r 1u 4w |
+| `poisson-regression` | 1a 20d 7r 3x 8u 7w | 7a 2w | 1a | 1d | 1a 2u | 6a | 2d | 1a | 1a | - | - | 18a 23d 7r 3x 10u 9w |
+| `item-response-scoring` | 32a 6r 3u 5w | 8a 1u | 1a | 1d | 2a 1u | 6a | 2a | 1a | 1a | - | - | 53a 1d 6r 5u 5w |
 
 ### constrained
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `beta-bernoulli-coin` | 39a 4r 1u | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 61a 1d 5r 1u |
-| `positive-scale` | 37a 5r 2w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 59a 1d 6r 2w |
-| `simplex-dirichlet` | 38a 4r 1x 1u | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 61a 1d 4r 1x 1u |
+| `beta-bernoulli-coin` | 39a 5r 1x 1u | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 61a 1d 6r 1x 1u |
+| `positive-scale` | 36a 7r 3w | 9a | 1a | 1d | 2a 1r | 6a | 2a | 1a | 1a | - | - | 58a 1d 8r 3w |
+| `simplex-dirichlet` | 38a 5r 2x 1u | 9a | 1a | 1d | 3a | 6a | 2a | 1a | 1a | - | - | 61a 1d 5r 2x 1u |
 
 ### high-dimensional
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gaussian-50d-autoregressive` | 1a 34d 5r 2u 2w | 8a 1u | 1a | 1d | 2x 1w | 5u 1w | 1d 1w | 1w | 1w | - | - | 10a 36d 5r 2x 8u 7w |
-| `logistic-thirty-features` | 29a 5r 3u 7w | 3a 5u 1w | 1a | 1d | 2a 1x | 6a | 2a | 1a | 1w | - | - | 44a 1d 5r 1x 8u 9w |
-| `stochastic-volatility` | 30d 5r 4x 3u 2w | 5a 4u | 1w | 1d | 1x 1u 1w | 3a 3u | 2d | 1a | 1w | - | - | 9a 33d 5r 5x 11u 5w |
+| `gaussian-50d-autoregressive` | 1a 34d 7r 2u 2w | 8a 1u | 1a | 1d | 2x 1w | 5u 1w | 1d 1w | 1w | 1w | - | - | 10a 36d 7r 2x 8u 7w |
+| `logistic-thirty-features` | 31a 6r 3u 6w | 3a 5u 1w | 1a | 1d | 2a 1x | 6a | 2a | 1a | 1w | - | - | 46a 1d 6r 1x 8u 8w |
+| `stochastic-volatility` | 30d 7r 4x 3u 2w | 5a 4u | 1w | 1d | 1x 1u 1w | 3a 3u | 2d | 1a | 1w | - | - | 9a 33d 7r 5x 11u 5w |
 
 ### subsampled
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `linear-regression-large-data` | 4a 7r 4x 19u 10w | 3a 1r 5u | 1u | 1d | 1u 2w | 1a 4u 1w | 1u 1w | 1a | 1a | - | - | 10a 1d 8r 4x 31u 14w |
+| `linear-regression-large-data` | 4a 9r 4x 19u 10w | 3a 1r 5u | 1u | 1d | 1u 2w | 1a 4u 1w | 1u 1w | 1a | 1a | - | - | 10a 1d 10r 4x 31u 14w |
 
 ### hierarchical
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `radon-counties` | 16a 5r 4x 1u 18w | 7a 2u | 1a | 1d | 2a 1u | 6a | 1a 1w | 1a | 1w | - | - | 34a 1d 5r 4x 4u 20w |
+| `radon-counties` | 16a 7r 4x 1u 18w | 7a 2u | 1a | 1d | 2a 1u | 6a | 1a 1w | 1a | 1w | - | - | 34a 1d 7r 4x 4u 20w |
 
 ### nonparametric
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `gaussian-process-regression` | 7r 4x 18u 15w | 6u 3w | 1u | 1u | 3u | 5u 1w | 1u 1w | 1w | 1w | - | - | 7r 4x 35u 22w |
-| `gaussian-process-non-centred` | 6r 21u 17w | 1a 1u 7w | 1w | 1d | 3u | 4u 2w | 1u 1w | 1w | 1w | - | - | 1a 1d 6r 30u 30w |
-| `gaussian-process-fixed-kernel` | 2a 2d 4r 4x 21u 11w | 1a 7u 1w | 1u | 1u | 3u | 5u 1w | 1u 1w | 1w | 1w | 1d | - | 3a 3d 4r 4x 39u 16w |
+| `gaussian-process-regression` | 9r 4x 18u 15w | 6u 3w | 1u | 1u | 3u | 5u 1w | 1u 1w | 1w | 1w | - | - | 9r 4x 35u 22w |
+| `gaussian-process-non-centred` | 8r 21u 17w | 1a 1u 7w | 1w | 1d | 3u | 4u 2w | 1u 1w | 1w | 1w | - | - | 1a 1d 8r 30u 30w |
+| `gaussian-process-fixed-kernel` | 2a 2d 6r 4x 21u 11w | 1a 7u 1w | 1u | 1u | 3u | 5u 1w | 1u 1w | 1w | 1w | 1d | - | 3a 3d 6r 4x 39u 16w |
 
 ### identifiability
 
 | target | mean-field | full-rank | low-rank | point | flow | structured | mixture | pathfinder | laplace | variational-gp | variational-layers | all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `bayesian-neural-network` | 5r 3x 3u 33w | 1a 7u 1w | 1u | 1d | 3u | 2a 3u 1w | 1u 1w | 1a | 1w | - | 1w | 4a 1d 5r 3x 18u 38w |
+| `bayesian-neural-network` | 7r 3x 3u 33w | 1a 7u 1w | 1u | 1d | 3u | 2a 3u 1w | 1u 1w | 1a | 1w | - | 1w | 4a 1d 7r 3x 18u 38w |
 
 ## Gaps
 
-Of the 30 gaps of the audit 19 are closed, 8 partly, 3 being investigated, 0 queued and 0 open; with the 20 found since, 19 of 50 are closed, 8 partly, 3 being investigated, 0 queued and 20 open.
+Of the 30 gaps of the audit 19 are closed, 10 partly, 1 being investigated, 0 queued and 0 open; with the 22 found since, 19 of 52 are closed, 10 partly, 1 being investigated, 0 queued and 22 open.
 
-307 cells are `wrong` or `diverged`; every one is claimed by at least one gap. 238 more are `unconverged` (the run says it did not settle), and a gap claims them where it applies. A gap claims the cells its markers match (`vi-gaps.ts`); a cell may be claimed by more than one.
+315 cells are `wrong` or `diverged`; every one is claimed by at least one gap. 238 more are `unconverged` (the run says it did not settle), and a gap claims them where it applies. A gap claims the cells its markers match (`vi-gaps.ts`); a cell may be claimed by more than one.
 
 | gap | audit | kind | status | size | cells |
 | --- | --- | --- | --- | --- | --- |
@@ -395,7 +399,7 @@ Of the 30 gaps of the audit 19 are closed, 8 partly, 3 being investigated, 0 que
 | no-restarts: The start decides the result and there is no restart or multi-start | 7 | quality | partly | medium | 196 |
 | no-fit-diagnostics: Nothing tells a user that a variational posterior is too narrow or poor | 8 | missing-capability | closed | medium | - |
 | unstable-combinations-unrecorded: Guide, estimator and start combinations that are unstable are not recorded anywhere | 9 | quality | partly | medium | 27 |
-| importance-weighted-over-dispersion: importanceWeightedElbo is a choice of the plain svi method and over-disperses | 10 | quality | partly | small | 41 |
+| importance-weighted-over-dispersion: importanceWeightedElbo is a choice of the plain svi method and over-disperses | 10 | quality | partly | small | 44 |
 | delta-guide-bound-label: The point-mass guide's "ELBO" is on the tape as the bound | 11 | documentation | closed | small | - |
 | two-wrappers: Two wrappers and four posterior builders for one job | 12 | infrastructure | closed | medium | - |
 | no-tables: No table for guides or estimators | 13 | infrastructure | closed | medium | - |
@@ -404,23 +408,25 @@ Of the 30 gaps of the audit 19 are closed, 8 partly, 3 being investigated, 0 que
 | loss-label: svi/loss is declared the surrogate loss and logged as minus the ELBO | 16 | documentation | closed | small | - |
 | minibatch-index-draw: Minibatching is only through the program, has no knob, has one test and costs O(N) per step | 17 | missing-capability | closed | medium | - |
 | discrete-guides: No guide for discrete latents beyond enumeration and a hand-written score-function guide | 18 | missing-capability | partly | medium | 2 |
-| no-clipping-warmup: No gradient clipping, warm-up, iterate averaging or initialisation knob, though the pieces exist | 19 | missing-capability | partly | small | 162 |
+| no-clipping-warmup: No gradient clipping, warm-up, iterate averaging or initialisation knob, though the pieces exist | 19 | missing-capability | partly | small | 164 |
 | validation-thin: Validation of SVI is thin | 20 | infrastructure | closed | large | - |
 | hand-built-arrays: Hand-built arrays in VI code, which no scan reports | 21 | infrastructure | closed | medium | - |
 | untyped-parameters: No typed structure for a guide's parameters | 22 | infrastructure | closed | large | - |
-| vmp-quality: VMP runs on a spec only, is poor on mixtures, scale mixtures and hierarchies, and 10 of 102 atoms are refused | 23 | quality | investigating | medium | 7 |
+| vmp-quality: VMP runs on a spec only, is poor on mixtures, scale mixtures and hierarchies, and 10 of 102 atoms are refused | 23 | quality | partly | medium | 7 |
 | network-accepted: SVI accepts the Bayesian neural network and gives a wrong answer without a warning | 24 | quality | partly | small | 59 |
 | no-latent-model-disagreement: svi() and the method disagree on a model with no continuous latent | 25 | quality | closed | small | - |
 | flow-cost: Flow guides cost 6 to 8 times a Gaussian guide and the particle loop is in JavaScript | 26 | quality | investigating | medium | 42 |
 | missing-pieces: Wanted pieces of the variational family do not exist | 27 | missing-capability | partly | large | - |
 | documents-stale: The documents that describe SVI are out of date, and there was no generated status file | 28 | documentation | closed | small | - |
 | naming: Naming inside the family is inconsistent | 29 | documentation | closed | small | - |
-| conjugate-natural-coverage: svi-conjugate-natural is the only SVI method with an exact result and applies to 3 of 27 models | 30 | missing-capability | investigating | medium | - |
+| conjugate-natural-coverage: svi-conjugate-natural is the only SVI method with an exact result and applies to 3 of 27 models | 30 | missing-capability | partly | medium | - |
 | optimiser-sensitivity: The plain gradient optimisers are not converged or diverge at the learning rates the audit used | - | quality | open | small | 33 |
 | laplace-degenerate-mode: A point fit (MAP, Laplace) ends in the neck of a funnel, where the density is unbounded | - | quality | open | small | 12 |
 | pathfinder-quality: Pathfinder is too narrow or off in the mean where the posterior has many strongly dependent coordinates | - | quality | open | medium | 4 |
-| high-dimension-budget: The plain estimators are not converged at a fixed small budget on thirty and fifty coordinates | - | quality | open | medium | 48 |
+| high-dimension-budget: The plain estimators are not converged at a fixed small budget on thirty and fifty coordinates | - | quality | open | medium | 47 |
 | mass-covering-fits-unstable: The mass-covering objectives (CUBO, f-divergences, forward KL, tail-adaptive weights) are unstable on many targets | - | quality | open | large | 124 |
+| svi-graph-no-local-edge: The check of svi-graph accepts a model whose graph has no local edge, and the run throws | - | quality | open | small | 5 |
+| collapsed-vi-has-no-target: The suite has no target on which collapsed variational inference applies | - | infrastructure | open | small | - |
 | rebar-relax: REBAR and RELAX are not built | - | missing-capability | open | large | - |
 | nvil-baseline: The input-dependent network baseline of NVIL is not built | - | missing-capability | open | medium | - |
 | wake-sleep-sleep-phase: The sleep phase of wake-sleep and inference compilation are not built | - | missing-capability | open | medium | - |
@@ -445,11 +451,11 @@ Of the 30 gaps of the audit 19 are closed, 8 partly, 3 being investigated, 0 que
 
 **unstable-combinations-unrecorded** (27): ar1-state-space / autoMultivariateNormal/stl; bayesian-neural-network / autoMultivariateNormal/stl; bayesian-neural-network / autoMultivariateNormal/stl+laplace; bayesian-neural-network / autoNormal/trace+laplace; eight-schools-centred / autoMultivariateNormal/stl+laplace; eight-schools-centred / autoNormal/trace+laplace; eight-schools-non-centred / autoMultivariateNormal/stl; gaussian-50d-autoregressive / autoMultivariateNormal/stl; gaussian-process-fixed-kernel / autoMultivariateNormal/stl; gaussian-process-fixed-kernel / autoMultivariateNormal/stl+laplace; gaussian-process-non-centred / autoMultivariateNormal/stl; gaussian-process-non-centred / autoMultivariateNormal/stl+laplace; and 15 more
 
-**importance-weighted-over-dispersion** (41): ar1-state-space / autoNormal/importanceWeighted; ar1-state-space / autoNormal/vimco; ar1-state-space / method:svi-vimco; bayesian-neural-network / autoNormal/dreg; bayesian-neural-network / autoNormal/importanceWeighted; bayesian-neural-network / autoNormal/renyi; bayesian-neural-network / autoNormal/vimco; bayesian-neural-network / method:svi-vimco; eight-schools-non-centred / autoNormal/dreg; eight-schools-non-centred / autoNormal/importanceWeighted; eight-schools-non-centred / autoNormal/renyi; eight-schools-non-centred / autoNormal/vimco; and 29 more
+**importance-weighted-over-dispersion** (44): ar1-state-space / autoNormal/importanceWeighted; ar1-state-space / autoNormal/vimco; ar1-state-space / method:svi-vimco; bayesian-neural-network / autoNormal/dreg; bayesian-neural-network / autoNormal/importanceWeighted; bayesian-neural-network / autoNormal/renyi; bayesian-neural-network / autoNormal/vimco; bayesian-neural-network / method:svi-vimco; eight-schools-non-centred / autoNormal/dreg; eight-schools-non-centred / autoNormal/importanceWeighted; eight-schools-non-centred / autoNormal/renyi; eight-schools-non-centred / autoNormal/vimco; and 32 more
 
 **discrete-guides** (2): mixture-labels / autoNormal/cubo; mixture-labels / method:svi-straight-through
 
-**no-clipping-warmup** (162): ar1-state-space / autoFlowNormal[coupling]/stl; ar1-state-space / autoIafNormal/stl; ar1-state-space / autoMixtureNormal/traceEnum; ar1-state-space / autoMultivariateNormal/trace~clip; ar1-state-space / autoNormal/fDivergence; ar1-state-space / autoNormal/forwardKl; ar1-state-space / autoNormal/importanceWeighted; ar1-state-space / autoNormal/trace@advi; ar1-state-space / autoNormal/trace@rmsprop; ar1-state-space / autoNormal/vimco; ar1-state-space / autoStructured/stl~average; ar1-state-space / method:svi-forward-kl; and 150 more
+**no-clipping-warmup** (164): ar1-state-space / autoFlowNormal[coupling]/stl; ar1-state-space / autoIafNormal/stl; ar1-state-space / autoMixtureNormal/traceEnum; ar1-state-space / autoMultivariateNormal/trace~clip; ar1-state-space / autoNormal/fDivergence; ar1-state-space / autoNormal/forwardKl; ar1-state-space / autoNormal/importanceWeighted; ar1-state-space / autoNormal/trace@advi; ar1-state-space / autoNormal/trace@rmsprop; ar1-state-space / autoNormal/vimco; ar1-state-space / autoStructured/stl~average; ar1-state-space / method:svi-forward-kl; and 152 more
 
 **vmp-quality** (7): banana / method:vmp; bayesian-neural-network / method:vmp; clutter-problem / method:vmp; eight-schools-non-centred / method:vmp; gaussian-mixture-sorted-means / method:vmp; poisson-regression / method:vmp; radon-counties / method:vmp
 
@@ -463,9 +469,11 @@ Of the 30 gaps of the audit 19 are closed, 8 partly, 3 being investigated, 0 que
 
 **pathfinder-quality** (4): gaussian-50d-autoregressive / method:pathfinder; gaussian-process-fixed-kernel / method:pathfinder; gaussian-process-non-centred / method:pathfinder; gaussian-process-regression / method:pathfinder
 
-**high-dimension-budget** (48): gaussian-50d-autoregressive / autoFlowNormal[planar]/stl; gaussian-50d-autoregressive / autoMultivariateNormal/stl; gaussian-50d-autoregressive / autoNormal/cubo; gaussian-50d-autoregressive / autoNormal/forwardKl; gaussian-50d-autoregressive / autoStructured/stl; gaussian-50d-autoregressive / autoStructured/stl~average; gaussian-50d-autoregressive / autoStructured/stl~clip; gaussian-50d-autoregressive / autoStructured/stl~restarts; gaussian-50d-autoregressive / autoStructured/stl~warmup; gaussian-50d-autoregressive / method:laplace; gaussian-50d-autoregressive / method:pathfinder; gaussian-50d-autoregressive / method:svi-cubo; and 36 more
+**high-dimension-budget** (47): gaussian-50d-autoregressive / autoFlowNormal[planar]/stl; gaussian-50d-autoregressive / autoMultivariateNormal/stl; gaussian-50d-autoregressive / autoNormal/cubo; gaussian-50d-autoregressive / autoNormal/forwardKl; gaussian-50d-autoregressive / autoStructured/stl; gaussian-50d-autoregressive / autoStructured/stl~average; gaussian-50d-autoregressive / autoStructured/stl~clip; gaussian-50d-autoregressive / autoStructured/stl~restarts; gaussian-50d-autoregressive / autoStructured/stl~warmup; gaussian-50d-autoregressive / method:laplace; gaussian-50d-autoregressive / method:pathfinder; gaussian-50d-autoregressive / method:svi-cubo; and 35 more
 
 **mass-covering-fits-unstable** (124): ar1-state-space / autoNormal/cubo; ar1-state-space / autoNormal/fDivergence; ar1-state-space / autoNormal/forwardKl; ar1-state-space / method:svi-cubo; ar1-state-space / method:svi-forward-kl; banana / autoNormal/cubo; banana / method:svi-cubo; bayesian-neural-network / autoNormal/cubo; bayesian-neural-network / autoNormal/fDivergence; bayesian-neural-network / autoNormal/forwardKl; bayesian-neural-network / autoNormal/tailAdaptive; bayesian-neural-network / method:svi-cubo; and 112 more
+
+**svi-graph-no-local-edge** (5): beta-bernoulli-coin / method:svi-graph; gamma-poisson-rate / method:svi-graph; linear-regression-collinear / method:svi-graph; normal-normal-mean / method:svi-graph; simplex-dirichlet / method:svi-graph
 
 **deterministic-advi-ill-conditioned** (1): gaussian-process-fixed-kernel / method:svi-deterministic+linearResponse
 

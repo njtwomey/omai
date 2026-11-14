@@ -92,9 +92,9 @@ describe('the gaps of variational inference', () => {
     const status = (audit: number): string | undefined => viGaps.find((g) => g.audit === audit)?.status
     for (const n of [1, 2, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 25, 28, 29])
       expect(status(n), `gap ${n}`).toBe('closed')
-    for (const n of [3, 7, 9, 10, 18, 19, 24, 27]) expect(status(n), `gap ${n}`).toBe('partly')
-    // the waves that are running
-    for (const n of [23, 26, 30]) expect(status(n), `gap ${n}`).toBe('investigating')
+    for (const n of [3, 7, 9, 10, 18, 19, 23, 24, 27, 30]) expect(status(n), `gap ${n}`).toBe('partly')
+    // the wave that is running
+    expect(status(26)).toBe('investigating')
   })
 
   it('keep the shortfalls the waves left open apart from the audit: what was not built, and what a built piece does not do', () => {
@@ -113,6 +113,8 @@ describe('the gaps of variational inference', () => {
       'khat-tape-path',
       'init-params-unknown-name',
       'pgm-mean-field-arrays',
+      'collapsed-vi-has-no-target',
+      'svi-graph-no-local-edge',
     ])
       expect(found, id).toContain(id)
     for (const g of viGaps.filter((x) => x.audit === undefined && x.status !== 'closed'))

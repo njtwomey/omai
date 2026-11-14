@@ -278,13 +278,16 @@ export const viBroadStart: readonly string[] = ['forwardKl', 'cubo', 'fDivergenc
 
 /**
  * The row of a variational kind that reads the registry: a guide of its own family at the suite's rate, and the particles of
- * its estimator (the suite's four, or its default where that is more: the tail-adaptive weights need twenty-five).
+ * its estimator where the kind is made of one (the suite's four, or its default where that is more: the tail-adaptive weights
+ * need twenty-five).
  */
 function defaultRow(kind: string): Omit<MethodRow, 'kind'> {
   const guide = variationalKinds[kind]?.guides[0]
   const family = guide === undefined ? undefined : viFamilyOfGuide[guide]
   const spec = variationalSpecs[kind]
-  const particles = Math.max(viBudget.particles, ...(variationalKinds[kind]?.estimators ?? []).map(particlesOf))
+  // the particles of the estimator a kind is made of (a kind that offers several keeps the suite's four)
+  const made = variationalKinds[kind]?.estimators ?? []
+  const particles = made.length === 1 ? particlesOf(made[0] as string) : viBudget.particles
   const broad = (variationalKinds[kind]?.estimators ?? []).some((e) => viBroadStart.includes(e))
   return {
     config: { learningRate: 0.05, numParticles: particles, ...(broad ? { initScale: 1 } : {}) },
