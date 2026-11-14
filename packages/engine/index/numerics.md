@@ -82,14 +82,14 @@ Polynomials as coefficient arrays, numpy.polynomial style: the power basis (eval
 Numerical integration, scipy.integrate style: adaptive quadrature (Gauss-Kronrod, Simpson, tanh-sinh), Gaussian rules for the classical weights, rules for sampled data (trapezoid, Simpson, Romberg), iterated and cubature methods in several dimensions, and Monte Carlo and quasi-Monte Carlo integration.
 
 - function `nquad`: Iterated adaptive integration over several variables. `src/lib/numerics/quadrature/multidim.ts:44` `omai-engine/numerics/quadrature`
-- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:277` `omai-engine/numerics/quadrature`
+- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:300` `omai-engine/numerics/quadrature`
 
 ## numerics/roots
 
 Root finding: scalar methods with brackets or derivatives, solvers for systems of nonlinear equations with Jacobians from autodiff, continuation methods that follow solutions along a parameter, and roots that are differentiable in their parameters through the implicit function theorem.
 
 - function `brentq`: Brent's bracketing root finder for a scalar function. `src/lib/numerics/roots/scalar.ts:58` `omai-engine/numerics/roots`
-- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:599` `omai-engine/numerics/roots`
+- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:603` `omai-engine/numerics/roots`
 
 - table `rootFinders`: The scalar root finders as one named slot. `src/lib/numerics/roots/scalar-options.ts:116` `omai-engine/numerics/roots`
 
@@ -116,8 +116,8 @@ Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage
 
 Special functions as differentiable elementwise operations, scipy.special style: gamma and beta, incomplete gamma and beta, the error function, normal and other distribution functions, logistic and log-domain helpers, Bessel functions, elliptic integrals, and zeta and exponential integrals.
 
-- function `betainc`: Regularised incomplete beta function, the CDF of a beta distribution. `src/lib/numerics/special/incomplete.ts:180` `omai-engine/numerics/special`
+- function `betainc`: Regularised incomplete beta function, the CDF of a beta distribution. `src/lib/numerics/special/incomplete.ts:184` `omai-engine/numerics/special`
 - function `erf`: Error function family: erf, erfc, erfinv. `src/lib/numerics/special/erf.ts:38` `omai-engine/numerics/special`
 - function `gamma`: Gamma function, differentiable; its log, digamma and beta live beside it. `src/lib/numerics/special/gamma.ts:54` `omai-engine/numerics/special`
 - function `gammainc`: Regularised lower incomplete gamma function. `src/lib/numerics/special/incomplete.ts:75` `omai-engine/numerics/special`
-- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:58` `omai-engine/numerics/special`
+- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:60` `omai-engine/numerics/special`

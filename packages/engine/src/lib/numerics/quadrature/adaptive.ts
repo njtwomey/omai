@@ -11,6 +11,7 @@ import {
   add,
   div,
   fromStorage,
+  isfinite,
   item,
   mul,
   neg,
@@ -20,6 +21,7 @@ import {
   sum,
   toFlat,
   type Value,
+  where,
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -53,6 +55,16 @@ const G7_WEIGHTS: readonly number[] = K15_NODES.map((_, i) => {
   return k % 2 === 1 ? (WG[(k - 1) / 2] ?? 0) : 0
 })
 
+/**
+ * Whether the nodes of the Kronrod rule on [l, r] have rounded onto an end point or onto each other: the interval is at the
+ * roundoff floor, and bisecting it further (or evaluating the integrand there) has no meaning.
+ */
+function collapsed(l: number, r: number): boolean {
+  const half = (r - l) / 2
+  const mid = (l + r) / 2
+  return K15_NODES.some((x) => !(mid + half * x > l && mid + half * x < r))
+}
+
 /** One subinterval of an adaptive quadrature, for figures. */
 export interface QuadInterval {
   readonly a: number
@@ -70,7 +82,11 @@ export interface QuadResult {
   readonly intervals: readonly QuadInterval[]
   readonly evaluations: number
   readonly converged: boolean
-  /** `converged`; `stopped` when bisecting made no progress; `completed` when the subinterval limit was reached. */
+  /**
+   * `converged`; `stopped` when bisecting made no progress (a subinterval is down to the roundoff floor, as next to an
+   * integrable singularity at a tolerance below what the rule can resolve there); `completed` when the subinterval limit
+   * was reached.
+   */
   readonly status: RunStatus
 }
 
@@ -80,7 +96,10 @@ export interface QuadOptions {
   readonly epsrel?: number
   /** The maximum number of subintervals (default 50, as scipy). */
   readonly limit?: number
-  /** Points inside (a, b) where the integrand is irregular: the initial subdivision. */
+  /**
+   * Points inside (a, b) where the integrand is irregular: the initial subdivision. A peak narrower than the node spacing of
+   * the first interval (15 nodes) can be missed entirely (QUADPACK has the same weakness): put such a feature's position here.
+   */
   readonly points?: readonly number[]
 }
 
@@ -181,7 +200,11 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
     const half = (r - l) / 2
     const mid = (l + r) / 2
     const xs = K15_NODES.map((x) => mid + half * x)
-    const fx = g(fromStorage(Float64Array.from(xs), [15], 'float64'))
+    const raw = g(fromStorage(Float64Array.from(xs), [15], 'float64'))
+    // At the roundoff floor of an interval next to an integrable singularity a node lands on the singular point itself,
+    // where the integrand is Infinity: such a value is dropped (the interval's weight is then below what can be resolved)
+    // instead of making the whole integral Infinity.
+    const fx = collapsed(l, r) ? where(isfinite(raw), raw, 0) : raw
     const kronrod = mul(sum(mul(fx, fromStorage(Float64Array.from(K15_WEIGHTS), [15], 'float64'))), half)
     const values = toFlat(primalOf(fx))
     const gauss = half * values.reduce((s, v, i) => s + v * (G7_WEIGHTS[i] ?? 0), 0)
@@ -228,7 +251,7 @@ export function quadAlgorithm(f: (x: Value) => Value, a: number, b: number, opti
       const iv = s.intervals[worst] as QuadInterval
       const mid = (iv.a + iv.b) / 2
       const next =
-        mid <= iv.a || mid >= iv.b
+        mid <= iv.a || mid >= iv.b || collapsed(iv.a, iv.b)
           ? summarise(s.intervals, s.evaluations, [iv.a, iv.b], true)
           : summarise(
               [...s.intervals.slice(0, worst), piece(iv.a, mid), piece(mid, iv.b), ...s.intervals.slice(worst + 1)],
