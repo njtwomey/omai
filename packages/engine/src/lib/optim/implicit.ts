@@ -14,6 +14,7 @@ import {
   asTensor,
   bind,
   definePrimitive,
+  isTraced,
   neg,
   type Primitive,
   primalOf,
@@ -119,6 +120,8 @@ const implicitPrimitive: Primitive<ImplicitParams> = definePrimitive<ImplicitPar
  * @param solver - Computes the root from concrete parameters.
  * @param options - The linear solver for the adjoint and tangent systems.
  * @returns x*(...thetas), usable inside and outside transformations.
+ * @throws OmaiError with code `not-differentiable` when `F` closes over a value that an enclosing transform is
+ *   differentiating (pass it as one of the `thetas`: a captured constant is fine).
  * @concept implicit-differentiation
  * @example
  * ```ts
@@ -139,7 +142,18 @@ export function implicitRoot(
   return (...thetas) => {
     const concrete = thetas.map((t) => primalOf(promoteFloat(t)[0] as Value) as Tensor)
     const x = primalOf(promoteFloat(solver(...concrete))[0] as Value) as Tensor
-    const out = primalOf(F(x, ...concrete))
+    // The residual runs here on concrete values, so a traced result can only come from a value it captured by closure
+    // (a `grad` or `jvp` variable of an enclosing transform): its derivative with respect to that value would be
+    // dropped, so it is refused. Pass such a value as one of the `thetas`.
+    const residual = F(x, ...concrete)
+    if (isTraced(residual)) {
+      throw new OmaiError(
+        'not-differentiable',
+        'implicitRoot: the residual closes over a value that is being differentiated by an enclosing transform, ' +
+          'whose derivative the implicit function theorem cannot account for; pass it as one of the parameters instead',
+      )
+    }
+    const out = primalOf(residual)
     if (sizeOf(out.shape) !== sizeOf(x.shape))
       throw new OmaiError('shape', 'implicitRoot: F(x, theta) must have as many entries as x')
     return arg(bind(implicitPrimitive, [x, ...thetas.map((t) => promoteFloat(t)[0] as Value)], params), 0)

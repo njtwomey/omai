@@ -12,12 +12,12 @@ import { batchedAxis } from '../batching.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
 import type { TensorLike } from '../tensor.ts'
-import { isTraced, type Value } from '../traced.ts'
+import { isTraced, primalOf, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
-import { abs, add, cast, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
-import { equal, isfinite, where } from './compare.ts'
-import { exp, log, sqrt } from './math.ts'
-import { broadcastTo, reshape } from './shape.ts'
+import { abs, add, cast, clip, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
+import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
+import { exp, floor, log, log2, sqrt } from './math.ts'
+import { broadcastTo, concat, flip, reshape, sliceAxis, transpose } from './shape.ts'
 
 interface ReduceParams {
   readonly axes: readonly number[]
@@ -37,23 +37,153 @@ function expandBack(g: Value, shape: readonly number[], axes: readonly number[])
   return broadcastTo(reshape(g, keptShape(shape, axes)), shape)
 }
 
+// Whether `x` has a zero entry, by reading its concrete value: `true` or `false`, and `null` when the value cannot be
+// read (inside `vmap`). A choice of formula only: both formulas give the same function.
+function containsZero(x: Value): boolean | null {
+  let v: Value
+  try {
+    v = primalOf(x)
+  } catch {
+    return null
+  }
+  return (v.data as Float64Array).some((e) => e === 0)
+}
+
+/** `v` moved one step along `axis` with a one at the start: `[1, v_0, ..., v_{n-2}]`. */
+function shiftRight(v: Value, axis: number): Value {
+  const n = v.shape[axis] as number
+  if (n === 0) return v
+  const one = cast(
+    broadcastTo(
+      1,
+      v.shape.map((m, a) => (a === axis ? 1 : m)),
+    ),
+    v.dtype,
+  )
+  return n === 1 ? one : concat([one, sliceAxis(v, axis, 0, n - 1)], axis)
+}
+
+/**
+ * The linear recurrence `y_k = a_k y_{k-1} + b_k` along an axis, with `y_{-1} = 0`: a scan with a multiplier and no
+ * division, so it is exact where a division by `a` is not (the derivatives of `cumprod` at a zero). Written with
+ * operations, so it differentiates to every order.
+ */
+function affineScan(a: Value, b: Value, axis: number): Value {
+  const n = a.shape[axis] as number
+  if (n === 0) return b
+  const ys: Value[] = []
+  let previous: Value | null = null
+  for (let k = 0; k < n; k++) {
+    const bk = sliceAxis(b, axis, k, k + 1)
+    previous = previous === null ? bk : add(mul(sliceAxis(a, axis, k, k + 1), previous), bk)
+    ys.push(previous)
+  }
+  return concat(ys, axis)
+}
+
+/**
+ * The product of all the other elements of each reduced group, at every position, by prefix and suffix products
+ * (`prod_{j<i} x_j * prod_{j>i} x_j`): no division, so it is exact and differentiable at zeros, to every order.
+ */
+function prodOfOthersExact(x: Value, axes: readonly number[]): Value {
+  const rank = x.shape.length
+  const kept = Array.from({ length: rank }, (_, a) => a).filter((a) => !axes.includes(a))
+  const perm = [...kept, ...axes]
+  const keptSizes = kept.map((a) => x.shape[a] as number)
+  const reducedSizes = axes.map((a) => x.shape[a] as number)
+  const last = kept.length
+  const lanes = reshape(transpose(x, perm), [...keptSizes, sizeOf(reducedSizes)])
+  const before = shiftRight(cumprod(lanes, last), last)
+  const after = flip(shiftRight(cumprod(flip(lanes, last), last), last), last)
+  const others = reshape(mul(before, after), [...keptSizes, ...reducedSizes])
+  const inverse = perm.map((_, a) => perm.indexOf(a))
+  return transpose(others, inverse)
+}
+
 /**
  * The product of all the other elements of each reduced group, at every position: `out / x` where the group has no
  * zero, the product of the rest where it has exactly one (at the zero itself), and 0 everywhere else. Built from
- * safe divisions, so there is no 0/0 and the rule stays differentiable.
+ * safe divisions, so there is no 0/0 and the rule stays differentiable. At a point with a zero the entries are the
+ * prefix-and-suffix products instead ({@link prodOfOthersExact}): the safe-division form is a constant where the zero is,
+ * so it is right at first order but has the wrong Hessian there.
  */
 function prodOfOthers(x: Value, axes: readonly number[]): Value {
+  if (containsZero(x) === true) return prodOfOthersExact(x, axes)
   const isZero = equal(x, 0)
   const safe = where(isZero, 1, x)
   const nonZeroProduct = prod(safe, axes, true)
-  const zeros = sum(isZero, axes, true)
-  return where(isZero, where(equal(zeros, 1), nonZeroProduct, 0), where(equal(zeros, 0), div(nonZeroProduct, safe), 0))
+  const zeroCount = sum(isZero, axes, true)
+  return where(
+    isZero,
+    where(equal(zeroCount, 1), nonZeroProduct, 0),
+    where(equal(zeroCount, 0), div(nonZeroProduct, safe), 0),
+  )
+}
+
+/** The numbers a value stands for, through any eager traces; undefined for an abstract trace that holds none. */
+function concreteData(v: Value): ArrayLike<number> | undefined {
+  let x: Value = v
+  while (isTraced(x)) {
+    const primal = (x as { primal?: Value }).primal
+    if (primal === undefined) return undefined
+    x = primal
+  }
+  return x.data
+}
+
+/**
+ * The power of two (one per reduced group, with the reduced axes kept as length 1) by which the entries of each group are
+ * divided so that their squares (their p-th powers) stay in range, or undefined when every entry is of ordinary scale. The
+ * squares of entries beyond 1e154 or below 1e-154 (1e19 and 1e-19 in float32) leave the range of the dtype: the norm
+ * overflowed to Infinity or underflowed to 0 and its gradient was flattened to 0. The scale is a constant (no gradient), a
+ * power of two (so dividing by it is exact), and ordinary groups get 1; the value is then s f(x / s) and the gradient the
+ * exact f'(x / s).
+ */
+function rescaleFor(v: Value, axes: readonly number[], p: number): Value | undefined {
+  // Entries 2^-band .. 2^band have p-th powers well inside the range of the dtype.
+  const float32 = v.dtype === 'float32'
+  const band = Math.min(float32 ? 100 : 200, (float32 ? 100 : 500) / Math.max(p, 1))
+  const data = concreteData(v)
+  if (data !== undefined) {
+    const hi = 2 ** band
+    const lo = 2 ** -band
+    let ordinary = true
+    for (let i = 0; i < data.length && ordinary; i++) {
+      const a = Math.abs(data[i] ?? 0)
+      if (a !== 0 && Number.isFinite(a) && (a > hi || a < lo)) ordinary = false
+    }
+    if (ordinary) return undefined
+  }
+  const m = stopGradient(max(abs(v), axes, true))
+  const outside = logicalAnd(
+    isfinite(m),
+    logicalOr(greater(m, 2 ** band), logicalAnd(less(m, 2 ** -band), greater(m, 0))),
+  )
+  const limit = float32 ? 120 : 1000
+  const exponent = clip(floor(log2(where(outside, m, 1))), -limit, limit)
+  return where(outside, pow(2, exponent), 1)
+}
+
+/** A scale with the reduced axes kept (as {@link rescaleFor} returns it) shaped like the reduced result. */
+function reducedLike(s: Value, shape: readonly number[], axes: readonly number[], keepDims: boolean): Value {
+  return keepDims
+    ? s
+    : reshape(
+        s,
+        shape.filter((_, a) => !axes.includes(a)),
+      )
 }
 
 /** `sqrt` with a zero gradient at zero (the subgradient of a norm) instead of 0 * Infinity; NaN still propagates. */
 function sqrtZeroGradient(s: Value): Value {
   const isZero = equal(s, 0)
   return where(isZero, 0, sqrt(where(isZero, 1, s)))
+}
+
+/** `s ** exponent` with a zero gradient at `s = 0` (the subgradient of a norm) instead of 0 * Infinity. */
+function powZeroGradient(s: Value, exponent: number): Value {
+  const isZero = equal(s, 0)
+  return where(isZero, 0, pow(where(isZero, 1, s), exponent))
 }
 
 function reducePrimitive(op: ReduceKernel): Primitive<ReduceParams> {
@@ -152,17 +282,49 @@ const cumsumPrimitive: Primitive<ScanParams> = definePrimitive<ScanParams>({
   batch: (xs, ds, p) => scanBatch(cumsumPrimitive, xs, ds, p),
 })
 
+// The scan of the rules below runs forward along the axis; a reverse cumprod is a forward one on the flipped axis.
+const oriented = (v: Value, p: ScanParams): Value => (p.reverse ? flip(v, p.axis) : v)
+
+// d out_k = x_k d out_{k-1} + out_{k-1} t_k: the tangent of the recurrence out_k = x_k out_{k-1}, with no division.
+function cumprodTangent(x: Value, t: Value, out: Value, p: ScanParams): Value {
+  const previous = shiftRight(oriented(out, p), p.axis)
+  return oriented(affineScan(oriented(x, p), mul(previous, oriented(t, p)), p.axis), p)
+}
+
+// The adjoint of that recurrence: c_k = g_k + x_{k+1} c_{k+1} (a scan from the end), and the cotangent of x_k is
+// c_k out_{k-1}. No division, so it is exact at zeros.
+function cumprodCotangent(g: Value, x: Value, out: Value, p: ScanParams): Value {
+  const xs = oriented(x, p)
+  const n = xs.shape[p.axis] as number
+  if (n === 0) return g
+  const one = cast(
+    broadcastTo(
+      0,
+      xs.shape.map((m, a) => (a === p.axis ? 1 : m)),
+    ),
+    xs.dtype,
+  )
+  const next = n === 1 ? one : concat([sliceAxis(xs, p.axis, 1, n), one], p.axis)
+  const c = flip(affineScan(flip(next, p.axis), flip(oriented(g, p), p.axis), p.axis), p.axis)
+  return oriented(mul(c, shiftRight(oriented(out, p), p.axis)), p)
+}
+
 const cumprodPrimitive: Primitive<ScanParams> = definePrimitive<ScanParams>({
   name: 'cumprod',
   abstractEval: (xs) => [arg(xs, 0)],
   impl: (xs, p) => [arg(xs, 0).backend.scan('prod', arg(xs, 0), p.axis, p.reverse)],
+  // The usual formulas divide by the input, which is fast and exact away from zeros; at a zero (or where the input
+  // cannot be read, inside `vmap`) the divisions are replaced by the recurrences above.
   jvp: (xs, ts, p, outs) => {
     const t = arg(ts, 0)
-    return [t === null ? null : mul(arg(outs, 0), bind1(cumsumPrimitive, [div(t, arg(xs, 0))], p))]
+    if (t === null) return [null]
+    if (containsZero(arg(xs, 0)) !== false) return [cumprodTangent(arg(xs, 0), t, arg(outs, 0), p)]
+    return [mul(arg(outs, 0), bind1(cumsumPrimitive, [div(t, arg(xs, 0))], p))]
   },
   vjp: (gs, xs, p, outs) => {
     const g = arg(gs, 0)
     if (g === null) return [null]
+    if (containsZero(arg(xs, 0)) !== false) return [cumprodCotangent(g, arg(xs, 0), arg(outs, 0), p)]
     const back = bind1(cumsumPrimitive, [mul(g, arg(outs, 0))], { axis: p.axis, reverse: !p.reverse })
     return [div(back, arg(xs, 0))]
   },
@@ -191,7 +353,9 @@ function reduceWith(
 }
 
 /**
- * Sum over axes (all axes by default). Bool sums count as int32.
+ * Sum over axes (all axes by default). Bool sums count as int32. An int32 sum wraps modulo 2^32 (numpy widens to int64, and
+ * there is no int64 dtype here): cast to float64 first, or use {@link mean}, which goes through float64, when the total can
+ * pass 2^31.
  *
  * @param x - Input.
  * @param axis - An axis or list of axes; negative values count from the end.
@@ -210,7 +374,9 @@ export function sum(x: TensorLike, axis?: number | readonly number[], keepDims =
 }
 
 /**
- * Product over axes (all axes by default).
+ * Product over axes (all axes by default). The derivatives are exact at zeros too, to every order: the gradient at a
+ * point with one zero is the product of the others at that entry and 0 elsewhere, and the Hessian is the symmetric
+ * matrix of products of all but two entries.
  *
  * @param x - Input.
  * @param axis - An axis or list of axes.
@@ -220,6 +386,12 @@ export function sum(x: TensorLike, axis?: number | readonly number[], keepDims =
  * ```ts
  * import { prod, tensor, toArray } from 'omai-engine/tensor'
  * toArray(prod(tensor([2, 3, 4]))) // => 24
+ * ```
+ * @example
+ * ```ts
+ * import { hessian } from 'omai-engine/autodiff'
+ * import { prod, tensor, toArray, type Value } from 'omai-engine/tensor'
+ * toArray(hessian((x: Value) => prod(x))(tensor([0, 2, 3]))) // => [[0, 3, 2], [3, 0, 0], [2, 0, 0]]
  * ```
  */
 export function prod(x: TensorLike, axis?: number | readonly number[], keepDims = false): Value {
@@ -307,6 +479,8 @@ export function variance(x: TensorLike, axis?: number | readonly number[], optio
   const ddof = options.ddof ?? 0
   if (n - ddof <= 0) throw new OmaiError('value', `variance: ${n} values leave no degrees of freedom with ddof ${ddof}`)
   const centred = sub(v, mean(v, axes, true))
+  // Not rescaled: where the squares leave the range so does the variance, and the gradient 2 (x - mean) / (n - ddof) is
+  // computed without squares, so it is right at every scale. Only the standard deviation, whose value stays in range, is.
   return div(sum(square(centred), axes, options.keepDims ?? false), n - ddof)
 }
 
@@ -322,10 +496,23 @@ export function variance(x: TensorLike, axis?: number | readonly number[], optio
  * ```ts
  * import { std, tensor, toArray } from 'omai-engine/tensor'
  * toArray(std(tensor([2, 4, 4, 4, 5, 5, 7, 9]))) // => 2
+ * toArray(std(tensor([1e200, -1e200]))) // => 1e200
  * ```
  */
 export function std(x: TensorLike, axis?: number | readonly number[], options: VarianceOptions = {}): Value {
-  return sqrtZeroGradient(variance(x, axis, options))
+  const v = floatify(x)
+  const axes = normaliseAxes(axis, v.shape.length)
+  const n = sizeOf(axes.map((a) => v.shape[a] ?? 1))
+  const ddof = options.ddof ?? 0
+  if (n - ddof <= 0) throw new OmaiError('value', `variance: ${n} values leave no degrees of freedom with ddof ${ddof}`)
+  const keepDims = options.keepDims ?? false
+  const centred = sub(v, mean(v, axes, true))
+  // At ordinary scale the variance (the bits are unchanged); beyond it s sqrt(sum((x / s)^2) / n), whose value and gradient
+  // stay in range where the squares of the plain formula do not.
+  const s = rescaleFor(centred, axes, 2)
+  if (s === undefined) return sqrtZeroGradient(div(sum(square(centred), axes, keepDims), n - ddof))
+  const scaled = div(sum(square(div(centred, s)), axes, keepDims), n - ddof)
+  return mul(sqrtZeroGradient(scaled), reducedLike(s, v.shape, axes, keepDims))
 }
 
 /**
@@ -333,7 +520,7 @@ export function std(x: TensorLike, axis?: number | readonly number[], options: V
  *
  * @param x - Input.
  * @param axis - The axis (default: over the flattened input).
- * @param keepDims - Keep the reduced axis with length 1.
+ * @param keepDims - Keep the reduced axis with length 1 (with no axis, every axis becomes 1, as numpy's `keepdims`).
  * @returns int32 indices.
  * @example
  * ```ts
@@ -343,7 +530,15 @@ export function std(x: TensorLike, axis?: number | readonly number[], options: V
  */
 export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
   const v = val(x)
-  if (axis === undefined) return bind1(argmaxPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+  if (axis === undefined) {
+    const index = bind1(argmaxPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+    return keepDims
+      ? reshape(
+          index,
+          v.shape.map(() => 1),
+        )
+      : index
+  }
   return bind1(argmaxPrimitive, [v], { axis: normaliseAxis(axis, v.shape.length), keepDims })
 }
 
@@ -352,7 +547,7 @@ export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
  *
  * @param x - Input.
  * @param axis - The axis (default: over the flattened input).
- * @param keepDims - Keep the reduced axis with length 1.
+ * @param keepDims - Keep the reduced axis with length 1 (with no axis, every axis becomes 1, as numpy's `keepdims`).
  * @returns int32 indices.
  * @example
  * ```ts
@@ -362,7 +557,15 @@ export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
  */
 export function argmin(x: TensorLike, axis?: number, keepDims = false): Value {
   const v = val(x)
-  if (axis === undefined) return bind1(argminPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+  if (axis === undefined) {
+    const index = bind1(argminPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+    return keepDims
+      ? reshape(
+          index,
+          v.shape.map(() => 1),
+        )
+      : index
+  }
   return bind1(argminPrimitive, [v], { axis: normaliseAxis(axis, v.shape.length), keepDims })
 }
 
@@ -394,8 +597,9 @@ export function cumsum(x: TensorLike, axis?: number, reverse = false): Value {
 }
 
 /**
- * Cumulative product along an axis (flattened when no axis is given). Bool input counts as int32. Its derivative
- * divides by the input, so it is exact away from zeros.
+ * Cumulative product along an axis (flattened when no axis is given). Bool input counts as int32. Its derivatives
+ * are exact everywhere, also with zeros in the input: away from zeros they divide by the input, at a zero they run
+ * the recurrence `out_k = x_k out_{k-1}` forward (tangent) and backward (cotangent) without dividing.
  *
  * @param x - Input.
  * @param axis - The axis.
@@ -416,9 +620,40 @@ export function cumprod(x: TensorLike, axis?: number, reverse = false): Value {
   })
 }
 
+// Whether a concrete look at `v` finds +Infinity (`false` where the value cannot be read, inside `vmap`).
+function hasPositiveInfinity(v: Value): boolean {
+  try {
+    return (primalOf(v).data as Float64Array).some((e) => e === Number.POSITIVE_INFINITY)
+  } catch {
+    return false
+  }
+}
+
+// `logsumexp` for lanes that contain +Infinity: the value is +Infinity and the gradient the limit of the softmax, which
+// shares the weight equally among the +Infinity entries (the shifted form would be exp(inf) / exp(inf) = NaN). A lane
+// with one is replaced by the sum of `v / k` over its k infinite entries, whose value is +Infinity and whose gradient is
+// 1 / k there and 0 elsewhere; the other lanes take the usual form, which never sees an infinity (the infinite lanes are
+// made finite first, so the unselected branch cannot leak a NaN into the gradient).
+function logsumexpWithInfinity(v: Value, axes: readonly number[], keepDims: boolean): Value {
+  const infinite = equal(v, Number.POSITIVE_INFINITY)
+  const count = sum(cast(infinite, v.dtype), axes, true)
+  const lane = greater(count, 0)
+  const usual = logsumexp(where(lane, 0, v), axes, true)
+  // A NaN in the lane still makes the result NaN, as in the shifted form.
+  const limit = sum(where(infinite, div(v, where(lane, count, 1)), where(isnan(v), v, 0)), axes, true)
+  const out = where(lane, limit, usual)
+  return keepDims
+    ? out
+    : reshape(
+        out,
+        v.shape.filter((_, a) => !axes.includes(a)),
+      )
+}
+
 /**
  * `log(sum(exp(x)))` over axes, computed stably by shifting by the maximum (the shift carries no gradient, so the
- * gradient is the softmax).
+ * gradient is the softmax). A lane with `+Infinity` has the value `+Infinity` and the limit of the softmax as gradient
+ * (the weight shared equally by the infinite entries); a lane of only `-Infinity` has a NaN gradient.
  *
  * @param x - Input.
  * @param axis - An axis or axes (default: all).
@@ -442,6 +677,7 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
   // Rows that are entirely -Infinity (or contain +Infinity) are shifted by 0 so the result stays exact, and so are
   // empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy).
   const empty = axes.some((a) => v.shape[a] === 0)
+  if (!empty && hasPositiveInfinity(v)) return logsumexpWithInfinity(v, axes, keepDims)
   const m = empty ? undefined : stopGradient(max(v, axes, true))
   const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
   const out = add(log(sum(exp(sub(v, shift)), axes, true)), shift)
@@ -454,7 +690,10 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
 }
 
 /**
- * Softmax along an axis, computed stably through {@link logsumexp}.
+ * Softmax along an axis: `exp(x - max) / sum(exp(x - max))`, as scipy computes it. Dividing by the sum keeps the
+ * probabilities exact where `exp(x - logsumexp(x))` would carry the rounding error of the shifted logarithm (a pair of
+ * logits at 1e4 in float32 gives 0.5 and 0.5 here, 0.4999 and 0.4999 through the logarithm). The maximum is not
+ * differentiated (the result does not depend on the shift).
  *
  * @param x - Logits.
  * @param axis - The axis (default -1).
@@ -464,11 +703,18 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
  * ```ts
  * import { softmax, tensor, toArray } from 'omai-engine/tensor'
  * toArray(softmax(tensor([0, Math.log(3)]))) // => [0.25, 0.75]
+ * toArray(softmax(tensor([1e5, 1e5]))) // => [0.5, 0.5]
  * ```
  */
 export function softmax(x: TensorLike, axis = -1): Value {
   const v = floatify(x)
-  return exp(sub(v, logsumexp(v, axis, true)))
+  const axes = normaliseAxes(axis, v.shape.length)
+  // A zero-length axis has no maximum and no elements: the result is the empty tensor, as before.
+  if (axes.some((a) => v.shape[a] === 0)) return exp(sub(v, logsumexp(v, axis, true)))
+  const m = stopGradient(max(v, axes, true))
+  // Rows with no finite maximum (all -Infinity, or an Infinity) are not shifted, as in `logsumexp`.
+  const e = exp(sub(v, where(isfinite(m), m, 0)))
+  return div(e, sum(e, axes, true))
 }
 
 /**
@@ -490,7 +736,8 @@ export function logSoftmax(x: TensorLike, axis = -1): Value {
 
 /**
  * Vector norm over axes (all by default): `ord` 2 (Euclidean, the default), 1, `Infinity`, `-Infinity` or any p > 0.
- * The gradient of the 2-norm at the zero vector is 0. Matrix norms other than Frobenius are in `numerics/linalg`.
+ * The gradient of the 2-norm at the zero vector is 0. Entries whose squares (p-th powers) leave the range of the dtype are
+ * scaled by a power of two per reduced group, so the value and the gradient are right at 1e-200 and 1e200. Matrix norms other than Frobenius are in `numerics/linalg`.
  *
  * @param x - Input.
  * @param ord - The order (default 2).
@@ -502,14 +749,29 @@ export function logSoftmax(x: TensorLike, axis = -1): Value {
  * import { norm, tensor, toArray } from 'omai-engine/tensor'
  * toArray(norm(tensor([3, 4]))) // => 5
  * toArray(norm(tensor([3, -4]), 1)) // => 7
+ * // Squares beyond the double range are avoided by an exact power-of-two scaling (the gradient stays x / |x|).
+ * toArray(norm(tensor([1e200, 1e200]))) // => 1.4142135623730951e200
  * ```
  */
 export function norm(x: TensorLike, ord = 2, axis?: number | readonly number[], keepDims = false): Value {
   const v = floatify(x)
-  if (ord === 2) return sqrtZeroGradient(sum(square(v), axis, keepDims))
   if (ord === 1) return sum(abs(v), axis, keepDims)
   if (ord === Infinity) return max(abs(v), axis, keepDims)
   if (ord === -Infinity) return min(abs(v), axis, keepDims)
-  if (!(ord > 0)) throw new OmaiError('value', `norm: order must be positive, got ${ord}`)
-  return pow(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
+  if (ord !== 2 && !(ord > 0)) throw new OmaiError('value', `norm: order must be positive, got ${ord}`)
+  const axes = normaliseAxes(axis, v.shape.length)
+  const s = rescaleFor(v, axes, ord)
+  if (s === undefined) {
+    return ord === 2
+      ? sqrtZeroGradient(sum(square(v), axis, keepDims))
+      : powZeroGradient(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
+  }
+  const scale = reducedLike(s, v.shape, axes, keepDims)
+  const scaled = div(v, s)
+  return mul(
+    ord === 2
+      ? sqrtZeroGradient(sum(square(scaled), axes, keepDims))
+      : powZeroGradient(sum(pow(abs(scaled), ord), axes, keepDims), 1 / ord),
+    scale,
+  )
 }

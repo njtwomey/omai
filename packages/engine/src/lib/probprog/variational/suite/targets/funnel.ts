@@ -67,6 +67,12 @@ const nonCentredSchools: ViTarget = defineViTarget({
       reason:
         "the mode of the joint density over (mu, tau, z) is not the mode of the marginal of tau: with the effects free to follow tau the log density is nearly flat in log tau towards large tau (the joint mode is at tau of about 28 against a posterior mean of 3.6), so the Gaussian in log tau is wide and exp of it is a lognormal with a mean and an sd far above the posterior's",
     },
+    {
+      settings: { kinds: ['svgd'] },
+      deviation: { shows: { meanErrorAbove: 3 }, within: { meanErrorBelow: 10, sdRatioCeiling: 20 } },
+      reason:
+        'the joint density over (mu, log tau, z) has its mode at tau of about 28 (a posterior mean of 3.6), and fifty particles in ten dimensions repel too weakly to spread over the marginal: at 600 steps they sit around that mode (tau has a mean of 17 and an sd of 28 against 3.6 and 3.2; one particle is the mode, tau of 29), and three hundred particles come to a mean of 7 and an sd of 14 with mu right to a tenth of a reference sd, so more particles help and the cell is a property of the method at the matrix budget',
+    },
   ],
   reference: {
     kind: 'quadrature',
@@ -103,6 +109,12 @@ const centredFunnel: ViTarget = defineViTarget({
       ends: 'diverged',
       reason:
         'the mode of a funnel is in the neck: the log density is unbounded (or a spike of vanishing width) towards small v, so the curvature at the point the optimiser reaches is singular and the Laplace fit has no Gaussian to give; the library flags the run instead of giving a covariance of 1e-30',
+    },
+    {
+      settings: { kinds: ['svgd'] },
+      deviation: { shows: { sdRatioBelow: 0.05 }, within: { meanErrorBelow: 3 } },
+      reason:
+        'the particles of Stein variational gradient descent run into the neck, where the density is highest, and the median heuristic sets the bandwidth from their own spread, which shrinks with them (a squared length scale of 1.7 at the end): v has a mean of -5.7 and an sd of 2.6 against 0 and 3, and the coordinates an sd of 0.13 against 9.5 (a ratio of 0.013); with the bandwidth fixed at 20 the same fit has a mean error of 0.43 and sd ratios of 0.06 to 0.36, the funnel deviation of the other fits, and more particles (300 at 600 steps) do not change it (mean error 1.3, sd ratio 0.02)',
     },
   ],
   reference: {

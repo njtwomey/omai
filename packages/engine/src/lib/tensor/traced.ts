@@ -25,6 +25,12 @@ export interface Aval {
  */
 export interface Trace {
   readonly level: number
+  /**
+   * Set when the transformation that created the trace has returned (or thrown). A value of a finished trace that is
+   * used afterwards (a tracer leaked through a closure or a return value) is an error in {@link bind}, not a constant
+   * of whichever trace happens to reuse its level.
+   */
+  finished?: boolean
   /** Turn a lower-level value into a value of this trace (a constant with respect to it). */
   lift(x: Value): Traced
   /** Apply a primitive to values of this trace. */

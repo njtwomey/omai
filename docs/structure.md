@@ -623,7 +623,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `vision`          | classical computer vision: colour, histograms, contours, features and matching, multi-view geometry, calibration, stereo, tracking, denoising, segmentation, detection                                                                                                                                                        |
 | `timeseries`      | ARMA and ARIMA theory, estimators and forecasts, exponential smoothing, decomposition, the matrix profile, online detectors, vector autoregression, volatility and reconciliation                                                                                                                                             |
 | `svm`             | support vector classification and regression (C and nu forms, one-versus-one, Platt probabilities) and novelty detection (one-class, SVDD) as stepped estimators over the SMO duals                                                                                                                                           |
-| `gp`              | Gaussian-process regression and classification (Laplace, EP), sparse approximations, the stochastic variational GP, the relevance vector machine, as stepped estimators                                                                                                                                                          |
+| `gp`              | Gaussian-process regression and classification (Laplace, EP), sparse approximations, the stochastic variational GP, the relevance vector machine, as stepped estimators                                                                                                                                                       |
 | `trees`           | decision trees: the tree structure, split criteria, the stepped grower, pruning, ID3, C4.5 and CHAID, the Hoeffding tree, CART estimators                                                                                                                                                                                     |
 | `ensembles`       | bagging, random forests and extra trees, AdaBoost, gradient and histogram boosting, the cyclic booster of explainable boosting, voting and stacking, the balanced ensembles                                                                                                                                                   |
 | `kernel-methods`  | kernel ridge regression with exact leave-one-out, online kernel recursive least squares (ALD, coherence, sliding window) and NORMA                                                                                                                                                                                            |
@@ -1059,8 +1059,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `funmSymmetric`.
 - `equations.ts`: `solveSylvester`, `solveContinuousLyapunov`, `solveDiscreteLyapunov`, `solveCare`, `solveDare` (and `solveDareAlgorithm`, one doubling per step),
   `signm` (the matrix sign function, for the Riccati solver and spectral projectors).
-- `structured.ts`: `solveTridiagonal`, `solveBanded`, `toeplitz`, `solveToeplitz`, `circulant`, `hankel`, `blockDiag`,
-  `kroneckerSolve`.
+- `structured.ts`: `solveTridiagonal`, `solveBanded` (a primitive: banded LU with partial pivoting, O(n l (l + u)), cotangents in
+  the band), `toeplitz`, `solveToeplitz` (a primitive: Levinson, O(n^2), dense LU when a leading minor is near zero),
+  `circulant`, `hankel`, `blockDiag`, `kroneckerSolve`.
+- `_banded.ts`: the kernels of those two solves (`bandedSolveKernel`, `toeplitzSolveKernel`).
 - `randomized.ts`: `randomizedSvd`, `randomizedRangeFinder`, `randomProjectionMatrix`, `johnsonLindenstraussDim`,
   `hutchinsonTrace`, `stochasticLogdet`, `haarOrthogonal` (a Haar-distributed orthogonal matrix or orthonormal frame:
   the QR of a Gaussian with the signs of `R`'s diagonal; here and not in `random`, which `numerics` imports).
@@ -9172,7 +9174,7 @@ library for the same computation. They do not set a higher bar than that library
 | ArviZ                             | `lib/sampling/diagnostics.ts`, `lib/probprog/criticism.ts`                                        |
 | Infer.NET, libDAI                 | `lib/message-passing/` (EP and VMP as one engine; BP rules for four operators), `lib/pgm/`        |
 | PyMC, Stan (blocks)               | `lib/probprog/model/` (a spec with named dimensions; no text front end)                           |
-| BlackJAX                          | `lib/sampling/` (kernels), `lib/probprog/variational/engines/pathfinder.ts`                                   |
+| BlackJAX                          | `lib/sampling/` (kernels), `lib/probprog/variational/engines/pathfinder.ts`                       |
 | pgmpy                             | `lib/pgm/`                                                                                        |
 | DoWhy, EconML, causal-learn       | `lib/causal/`, `lib/pgm/causal/`, `methods/causal/`                                               |
 | NetworkX                          | `lib/graph/`                                                                                      |

@@ -97,6 +97,8 @@ export function erfinv(y: TensorLike): Value {
  * import { erfcinv } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(erfcinv(1)) // => 0
+ * // Next to 1 the quantile keeps its relative accuracy (mpmath: -0.0008862271574664545).
+ * Math.abs(item(erfcinv(1.001)) / -0.0008862271574664545 - 1) < 1e-14 // => true
  * ```
  */
 export function erfcinv(y: TensorLike): Value {

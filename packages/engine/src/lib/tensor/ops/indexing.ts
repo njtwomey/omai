@@ -15,7 +15,7 @@ import { arg, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { formatShape, normaliseAxis, type Shape, sizeOf } from '../shape.ts'
 import { isTensor, type Tensor, type TensorLike } from '../tensor.ts'
 import { concreteOrThrow, primalOf, type Value } from '../traced.ts'
-import { asDtype, coerce2, val } from './_coerce.ts'
+import { asDtype, coerce2, integerOrThrow, val } from './_coerce.ts'
 import { add, cast, mul } from './arithmetic.ts'
 import { equal, where } from './compare.ts'
 import { broadcastTo, expandDims, moveaxis, reshape } from './shape.ts'
@@ -258,7 +258,17 @@ function normaliseSlice(
   stop: number | undefined,
   step: number,
 ): [number, number] {
+  if (!Number.isFinite(step) || !Number.isInteger(step)) integerOrThrow('slice', 'step', step)
   if (step === 0) throw new OmaiError('value', 'slice: step must be non-zero')
+  // A bound is an integer, or undefined, or an infinity (clamped to the ends, as a huge integer is in numpy); NaN and
+  // fractions are errors (numpy: TypeError "slice indices must be integers or None"), not silent zeros.
+  for (const [what, bound] of [
+    ['start', start],
+    ['stop', stop],
+  ] as const) {
+    if (bound !== undefined && Number.isNaN(bound)) integerOrThrow('slice', what, bound)
+    if (bound !== undefined && Number.isFinite(bound)) integerOrThrow('slice', what, bound)
+  }
   const clampIndex = (i: number, lo: number, hi: number): number => Math.min(Math.max(i < 0 ? i + n : i, lo), hi)
   if (step > 0)
     return [start === undefined ? 0 : clampIndex(start, 0, n), stop === undefined ? n : clampIndex(stop, 0, n)]
@@ -291,10 +301,28 @@ function wrapIndices(idx: Value, n: number, op?: string): Value {
   return cpu.wrap('int32', idx.shape, wrapped)
 }
 
-function indexTensor(indices: TensorLike): Value {
-  if (Array.isArray(indices) && indices.every((i) => typeof i === 'number'))
+/**
+ * An index argument as an int32 value. Integers pass; a fractional, NaN, infinite or beyond-int32 number is an error naming
+ * the caller (numpy raises TypeError or IndexError; the old `Int32Array.from` truncated 1.7 to 1, read NaN as 0 and wrapped
+ * 4294967297 to 1). Floats holding whole numbers are accepted (numpy would refuse a float array: this is the one leniency),
+ * and bool reads as 0 and 1, as `np.take` does.
+ */
+function indexTensor(indices: TensorLike, op: string): Value {
+  const check = (data: ArrayLike<number>): void => {
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i] as number
+      if (!Number.isInteger(v) || v < -2147483648 || v > 2147483647) {
+        throw new OmaiError('value', `${op}: index ${v} is not an integer in the int32 range`, { index: v })
+      }
+    }
+  }
+  if (Array.isArray(indices) && indices.every((i) => typeof i === 'number')) {
+    check(indices as readonly number[])
     return cpu.wrap('int32', [indices.length], Int32Array.from(indices as readonly number[]))
-  return asDtype(val(indices), 'int32')
+  }
+  const v = val(indices)
+  if (isTensor(v) && (v.dtype === 'float64' || v.dtype === 'float32')) check(v.data)
+  return asDtype(v, 'int32')
 }
 
 /**
@@ -353,8 +381,8 @@ export function take(x: TensorLike, indices: TensorLike, axis = 0): Value {
   const v = val(x)
   const a = normaliseAxis(axis, v.shape.length)
   const n = v.shape[a] ?? 0
-  const idx = indexTensor(indices)
-  const fixed = wrapIndices(idx, n)
+  const idx = indexTensor(indices, 'take')
+  const fixed = wrapIndices(idx, n, 'take')
   if (fixed.shape.length !== 1) {
     const out = bind1(takePrimitive, [v, reshape(fixed, [-1])], { axis: a })
     return reshape(out, [...v.shape.slice(0, a), ...fixed.shape, ...v.shape.slice(a + 1)])
@@ -378,7 +406,7 @@ export function take(x: TensorLike, indices: TensorLike, axis = 0): Value {
 export function takeAlongAxis(x: TensorLike, indices: TensorLike, axis: number): Value {
   const v = val(x)
   const a = normaliseAxis(axis, v.shape.length)
-  const idx = asDtype(val(indices), 'int32')
+  const idx = indexTensor(indices, 'takeAlongAxis')
   if (idx.shape.length !== v.shape.length || idx.shape.some((n, i) => i !== a && n !== v.shape[i])) {
     throw new OmaiError(
       'shape',
@@ -407,7 +435,15 @@ export function takeAlongAxis(x: TensorLike, indices: TensorLike, axis: number):
 export function scatterAdd(shape: Shape, indices: TensorLike, updates: TensorLike, axis: number): Value {
   const u = val(updates)
   const a = normaliseAxis(axis, shape.length)
-  const idx = wrapIndices(asDtype(val(indices), 'int32'), shape[a] ?? 0, 'scatterAdd')
+  const raw = indexTensor(indices, 'scatterAdd')
+  // One update per index, in the layout of the indices: `scatterAdd([3], [0, 1, 2], [1, 2], 0)` used to put NaN in the result.
+  if (raw.shape.length !== u.shape.length || raw.shape.some((n, i) => n !== u.shape[i])) {
+    throw new OmaiError(
+      'shape',
+      `scatterAdd: indices ${formatShape(raw.shape)} do not match updates ${formatShape(u.shape)}`,
+    )
+  }
+  const idx = wrapIndices(raw, shape[a] ?? 0, 'scatterAdd')
   return bind1(putAlongPrimitive, [u, idx], { axis: a, shape: [...shape] })
 }
 
@@ -427,8 +463,20 @@ export function scatterAdd(shape: Shape, indices: TensorLike, updates: TensorLik
  * ```
  */
 export function segmentSum(data: TensorLike, segmentIds: TensorLike, numSegments: number): Value {
-  const ids = wrapIndices(indexTensor(segmentIds), numSegments, 'segmentSum')
-  return bind1(takeScatterPrimitive, [val(data), ids], { axis: 0, size: numSegments })
+  const d = val(data)
+  const raw = indexTensor(segmentIds, 'segmentSum')
+  if (!Number.isInteger(numSegments) || numSegments < 0) {
+    throw new OmaiError('value', `segmentSum: numSegments must be a non-negative integer, got ${numSegments}`)
+  }
+  const rows = d.shape[0] ?? 1
+  if (d.shape.length === 0 || sizeOf(raw.shape) !== rows) {
+    throw new OmaiError(
+      'shape',
+      `segmentSum: ${sizeOf(raw.shape)} segment ids for ${d.shape.length === 0 ? 'a scalar' : `${rows} rows`}`,
+    )
+  }
+  const ids = wrapIndices(raw, numSegments, 'segmentSum')
+  return bind1(takeScatterPrimitive, [d, ids], { axis: 0, size: numSegments })
 }
 
 /**
@@ -468,13 +516,16 @@ export function sort(x: TensorLike, axis = -1, descending = false): Value {
 }
 
 /**
- * The `k` largest (or smallest) values along an axis and their indices.
+ * The `k` largest (or smallest) values along an axis and their indices. NaN is never "largest" nor "smallest": it sorts
+ * last in both directions, as in {@link sort} (torch ranks NaN as the largest value). A `k` above the length returns
+ * everything.
  *
  * @param x - Input.
- * @param k - How many.
+ * @param k - How many (a non-negative integer).
  * @param axis - The axis (default -1).
  * @param largest - Largest first (default) or smallest first.
  * @returns `{ values, indices }`.
+ * @throws OmaiError with code `value` unless `k` is a non-negative integer.
  * @example
  * ```ts
  * import { topk, tensor, toArray } from 'omai-engine/tensor'
@@ -487,6 +538,7 @@ export function topk(
   axis = -1,
   largest = true,
 ): { readonly values: Value; readonly indices: Value } {
+  if (!Number.isInteger(k) || k < 0) throw new OmaiError('value', `topk: k must be a non-negative integer, got ${k}`)
   const v = val(x)
   const a = normaliseAxis(axis, v.shape.length)
   const order = argsort(v, a, largest)
@@ -511,7 +563,8 @@ export function topk(
  * ```
  */
 export function oneHot(labels: TensorLike, n: number): Value {
-  const l = indexTensor(labels)
+  if (!Number.isInteger(n) || n < 0) throw new OmaiError('value', `oneHot: n must be a non-negative integer, got ${n}`)
+  const l = indexTensor(labels, 'oneHot')
   if (isTensor(l)) {
     // Concrete labels: a zero array with a one at each label (a label outside [0, n) gives a row of zeros, as the comparison below does).
     const ids = l.data as Int32Array
@@ -590,16 +643,26 @@ export function maskedSelect(x: TensorLike, mask: TensorLike): Value {
  * ```
  */
 export function searchsorted(sorted: TensorLike, values: TensorLike, side: 'left' | 'right' = 'left'): Tensor<'int32'> {
+  if (side !== 'left' && side !== 'right') {
+    throw new OmaiError('value', `searchsorted: side must be 'left' or 'right', got '${String(side)}'`)
+  }
   const s = concreteOrThrow(val(sorted), 'searchsorted')
   const v = concreteOrThrow(val(values), 'searchsorted')
+  if (s.shape.length !== 1) {
+    throw new OmaiError('shape', `searchsorted: the sorted array must be 1-D, got shape ${formatShape(s.shape)}`)
+  }
   const out = new Int32Array(v.data.length)
+  // NaN is the largest value (it sorts last in `sort`, `argsort` and numpy), so a NaN needle lands after every number.
+  const before =
+    side === 'left'
+      ? (m: number, x: number): boolean => (Number.isNaN(m) ? false : Number.isNaN(x) ? true : m < x)
+      : (m: number, x: number): boolean => (Number.isNaN(x) ? true : Number.isNaN(m) ? false : m <= x)
   v.data.forEach((x, i) => {
     let lo = 0
     let hi = s.data.length
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      const m = s.data[mid] ?? 0
-      if (side === 'left' ? m < x : m <= x) lo = mid + 1
+      if (before(s.data[mid] ?? 0, x)) lo = mid + 1
       else hi = mid
     }
     out[i] = lo
@@ -654,7 +717,7 @@ export function unique(x: TensorLike): { readonly values: Tensor; readonly count
  * ```
  */
 export function bincount(x: TensorLike, minLength = 0, weights?: TensorLike): Value {
-  const t = concreteOrThrow(indexTensor(x), 'bincount')
+  const t = concreteOrThrow(indexTensor(x, 'bincount'), 'bincount')
   let size = minLength
   for (const v of t.data) {
     if (v < 0) throw new OmaiError('value', 'bincount: values must be non-negative')
@@ -665,7 +728,11 @@ export function bincount(x: TensorLike, minLength = 0, weights?: TensorLike): Va
     for (const v of t.data) out[v] = (out[v] ?? 0) + 1
     return cpu.wrap('int32', [size], out)
   }
-  return segmentSum(cast(weights, 'float64'), t, size)
+  const w = val(weights)
+  if (sizeOf(w.shape) !== t.data.length || w.shape.length !== 1) {
+    throw new OmaiError('shape', `bincount: ${sizeOf(w.shape)} weights for ${t.data.length} values`)
+  }
+  return segmentSum(cast(w, 'float64'), t, size)
 }
 
 /** Row-major linear indices into the leading axes of `shape` from an index array `[..., k]`. */
@@ -674,7 +741,7 @@ function leadingIndices(
   indices: TensorLike,
   where: string,
 ): { readonly flat: Int32Array; readonly batch: Shape; readonly lead: number; readonly rest: Shape } {
-  const idx = concreteOrThrow(asDtype(val(indices), 'int32'), where) as Tensor<'int32'>
+  const idx = concreteOrThrow(indexTensor(indices, where), where) as Tensor<'int32'>
   if (idx.shape.length === 0) throw new OmaiError('shape', `${where}: indices need a last axis of coordinates`)
   const k = idx.shape[idx.shape.length - 1] ?? 0
   if (k > shape.length)

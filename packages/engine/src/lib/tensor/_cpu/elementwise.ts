@@ -1,6 +1,6 @@
 import { roundHalfEven } from '../../base/index.ts'
 import type { BinaryKernel, CompareKernel, PredicateKernel, UnaryKernel } from '../backend.ts'
-import { allocate, type DType, type Storage } from '../dtype.ts'
+import { allocate, type DType, type Storage, toInt32 } from '../dtype.ts'
 import { broadcastShapes, sizeOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
 import { assertSameDtype, broadcastIndex, wrap } from './_util.ts'
@@ -19,7 +19,8 @@ import {
 type LoopKernel = 'neg' | 'abs' | 'exp' | 'log' | 'sqrt' | 'log1p' | 'tanh' | 'sigmoid'
 
 const unaryKernels: Record<Exclude<UnaryKernel, LoopKernel>, (x: number) => number> = {
-  sign: (x) => (x > 0 ? 1 : x < 0 ? -1 : x),
+  // numpy: the sign of -0 is +0 (and NaN stays NaN).
+  sign: (x) => (x > 0 ? 1 : x < 0 ? -1 : x === 0 ? 0 : x),
   expm1: Math.expm1,
   log2: Math.log2,
   log10: Math.log10,
@@ -44,7 +45,9 @@ const unaryKernels: Record<Exclude<UnaryKernel, LoopKernel>, (x: number) => numb
 /** Python's `%`: the exact remainder of `a % b` moved to the sign of the divisor (numpy `mod`, no `a / b` rounding). */
 function pyMod(a: number, b: number): number {
   const r = a % b
-  return r !== 0 && r < 0 !== b < 0 ? r + b : r
+  // A zero result takes the sign of the divisor (numpy: copysign(0, b)); `-1 % 1` is -0 in JavaScript.
+  if (r === 0) return b < 0 || Object.is(b, -0) ? -0 : 0
+  return r < 0 !== b < 0 ? r + b : r
 }
 
 /** Python's `//` as numpy computes it: `(a - fmod(a, b)) / b`, corrected for the sign and rounded to the nearest whole. */
@@ -247,6 +250,9 @@ const fieldLoops: Partial<
 
 export function binary<D extends DType>(op: BinaryKernel, a: Tensor<D>, b: Tensor<D>): Tensor<D> {
   assertSameDtype(a, b, op)
+  // An int32 product is formed in 32 bits (`Math.imul`): a double holds it exactly only below 2^53, and the low bits of a
+  // larger one are lost before the store wraps it (numpy's same-dtype int32 multiplication wraps modulo 2^32).
+  if (op === 'mul' && a.dtype === 'int32') return map2(a, b, Math.imul, a.dtype)
   const loop = fieldLoops[op]
   const shape = broadcastShapes(a.shape, b.shape)
   const size = sizeOf(shape)
@@ -309,7 +315,7 @@ export function whereIndexed<D extends DType>(condition: Tensor<'bool'>, a: Tens
 
 export function cast<D extends DType>(x: Tensor, dtype: D): Tensor<D> {
   const out = allocate(dtype, x.data.length)
-  if (dtype === 'int32') for (let i = 0; i < out.length; i++) out[i] = Math.trunc(x.data[i] ?? 0)
+  if (dtype === 'int32') for (let i = 0; i < out.length; i++) out[i] = toInt32(x.data[i] ?? 0)
   else if (dtype === 'bool') for (let i = 0; i < out.length; i++) out[i] = x.data[i] !== 0 ? 1 : 0
   else out.set(x.data)
   return wrap(dtype, x.shape, out)

@@ -13,23 +13,27 @@ import {
   div,
   fromStorage,
   item,
+  lessEqual,
   matmul,
   max,
   mul,
   primalOf,
   promoteFloat,
   sliceAxis,
+  sqrt,
   sub,
   sum,
   type Tensor,
   type TensorLike,
   toFlat,
   type Value,
+  where,
   zeros,
 } from '../../tensor/index.ts'
 import { complexOps as C, type ComplexNumber } from '../differentiate/index.ts'
 import { identity, mT, namingSingular, squareSize } from './_matrix.ts'
 import { schurKernel } from './_schur.ts'
+import { isSymmetric } from './basics.ts'
 import { eigh } from './eigh.ts'
 import { inv, solve } from './lu.ts'
 
@@ -73,6 +77,8 @@ const THETA13 = 5.371920351148152
 export function expm(a: TensorLike): Value {
   const [m] = promoteFloat(a) as [Value]
   const n = squareSize(m.shape, 'expm')
+  // The exponential of the empty matrix is the empty matrix (`inv`, `eigh`, `svd` and `det` answer it too).
+  if (n === 0) return m
   const eye = identity(n, m)
   const nrm = norm1(m)
   // An infinite entry has no exponential (the squaring count below would be infinite, a loop that never ends).
@@ -148,24 +154,32 @@ export interface MatrixIterationOptions {
 /**
  * The principal matrix square root by the Denman-Beavers iteration (for matrices with no eigenvalues on the closed
  * negative real axis), built from inverses and so differentiable: Y <- (Y + Z^{-1}) / 2, Z <- (Z + Y^{-1}) / 2 from
- * Y = A, Z = I, with Y converging to sqrt(A).
+ * Y = A, Z = I, with Y converging to sqrt(A). A singular symmetric positive semidefinite matrix (a rank-deficient
+ * covariance), for which the iteration has no invertible iterates, takes the root through its eigendecomposition.
  *
  * @param a - Square matrix.
  * @param options - Iteration cap and tolerance.
  * @returns sqrt(A).
  * @throws OmaiError with code `convergence` when the iteration does not converge.
+ * @throws OmaiError with code `value` when an iterate is singular and the matrix is not a symmetric positive semidefinite one.
  * @concept matrix-functions
  * @example
  * ```ts
  * import { sqrtm } from 'omai-engine/numerics/linalg'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(sqrtm([[4, 0], [0, 9]])) // => [[2, 0], [0, 3]]
+ * toArray(sqrtm([[2, 0], [0, 0]])).map((r) => r.map((v) => Math.round(v * 1e9) / 1e9)) // => [[1.414213562, 0], [0, 0]]
  * ```
  */
 export function sqrtm(a: TensorLike, options: MatrixIterationOptions = {}): Value {
   const [m] = promoteFloat(a) as [Value]
   const n = squareSize(m.shape, 'sqrtm')
   if (toFlat(primalOf(m)).every((x) => x === 0)) return m
+  // A singular symmetric positive semidefinite matrix (a rank-deficient covariance) has no invertible iterates, and the iteration
+  // either throws or converges to a few digits: its principal root is taken through the eigendecomposition, sqrt of the
+  // eigenvalues (the rounding-level negative ones as 0).
+  const floor = singularPsdFloor(m, n)
+  if (floor !== undefined) return funmSymmetric(m, (w) => sqrt(where(lessEqual(w, floor), 0, w)))
   let y = m
   let z = identity(n, m)
   const tol = options.tol ?? 1e-14
@@ -185,6 +199,18 @@ export function sqrtm(a: TensorLike, options: MatrixIterationOptions = {}): Valu
       throw new OmaiError('convergence', 'sqrtm: the Denman-Beavers iteration did not converge')
     },
   )
+}
+
+/**
+ * The eigenvalue floor n eps max |w| of a symmetric matrix that is positive semidefinite to rounding and singular to rounding
+ * (some eigenvalue at or below the floor, none below minus it), or `undefined` for any other matrix.
+ */
+function singularPsdFloor(m: Value, n: number): number | undefined {
+  if (!isSymmetric(m)) return undefined
+  const w = toFlat(eigh(primalOf(m)).eigenvalues)
+  const largest = w.reduce((p, v) => Math.max(p, Math.abs(v)), 0)
+  const floor = n * Number.EPSILON * largest
+  return w.every((v) => v >= -floor) && w.some((v) => v <= floor) ? floor : undefined
 }
 
 // Gauss-Legendre nodes and weights on [0, 1] (8 points), for log(I + X) = sum_j w_j X (I + t_j X)^{-1}.

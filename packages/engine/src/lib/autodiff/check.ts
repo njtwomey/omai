@@ -8,6 +8,7 @@ import { maxOf, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
 import {
   asTensor,
+  cast,
   fromStorage,
   isTensor,
   mul,
@@ -92,6 +93,25 @@ export interface CheckOptions {
    * Use it on smooth primitives; a rule that calls a kernel or reads `primalOf` instead of operations fails it.
    */
   readonly order?: 1 | 2
+}
+
+// A random draw in the dtype of the value it is a direction or a cotangent for (float64 draws, rounded for float32).
+function asDtype(x: Tensor<'float64'>, dtype: Tensor['dtype']): Tensor {
+  return dtype === 'float32' ? fromStorage(Float32Array.from(x.data), x.shape, 'float32') : x
+}
+
+// A description of how `got` differs in shape or dtype from `want`, or `null` when it has the same.
+function mismatch(
+  what: string,
+  got: Tensor,
+  want: { readonly shape: readonly number[]; readonly dtype: string },
+): string | null {
+  const show = (s: readonly number[]): string => `[${s.join(', ')}]`
+  if (got.shape.length !== want.shape.length || got.shape.some((n, k) => n !== want.shape[k])) {
+    return `${what} has shape ${show(got.shape)}, expected ${show(want.shape)}`
+  }
+  if (got.dtype !== want.dtype) return `${what} has dtype ${got.dtype}, expected ${want.dtype}`
+  return null
 }
 
 // Collects comparisons against a reference with one tolerance, tracking the largest errors.
@@ -183,7 +203,12 @@ function secondOrder(
   compare: (what: string, got: number, want: number) => void,
   failures: string[],
 ): void {
-  const gradAt = (v: Value): Value => vjp(fi, v).pullback(g)
+  // The differences are taken in float64, so a float32 input is checked at its float64 copy; the cotangent follows
+  // the dtype of the output that the function gives there.
+  const gradAt = (v: Value): Value => {
+    const run = vjp(fi, v)
+    return run.pullback(run.out.dtype === g.dtype ? g : (cast(g, run.out.dtype) as Value))
+  }
   // A five-point stencil with a wide step: the gradient of a special function carries about 1e-10 of error, which a
   // two-point difference at a small step would amplify into the second derivative.
   const h = 100 * eps
@@ -237,9 +262,9 @@ export function dotProductTest(f: (x: Value) => Value, x: TensorLike, options: C
   const point = concrete(asTensor(x), 'dotProductTest')
   const baseKey = options.key ?? makeKey(0)
   const { compare, report } = comparer(options.rtol ?? 1e-10, options.atol ?? 1e-12)
-  const v = normal(foldIn(baseKey, 2), point.shape)
+  const v = asDtype(normal(foldIn(baseKey, 2), point.shape), point.dtype)
   const { out, tangent } = jvp(f, point as Value, v as Value)
-  const u = normal(foldIn(baseKey, 3), out.shape)
+  const u = asDtype(normal(foldIn(baseKey, 3), out.shape), out.dtype)
   const back = concrete(vjp(f, point as Value).pullback(u), 'dotProductTest')
   compare('<u, J v> against <J^T u, v>', dotFlat(u, tangent), dotFlat(back, v))
   return report()
@@ -289,7 +314,8 @@ export function checkPrimitive(
   const { compare, failures, report } = comparer(rtol, atol)
 
   const out = concrete(f(...xs), 'checkPrimitive')
-  const g = normal(foldIn(baseKey, 1), out.shape)
+  // The random cotangent has the dtype of the output (a float32 output takes a float32 cotangent).
+  const g = asDtype(normal(foldIn(baseKey, 1), out.shape), out.dtype)
   const fOf =
     (i: number) =>
     (v: Value): Value =>
@@ -298,8 +324,21 @@ export function checkPrimitive(
   for (const i of wrt) {
     const xi = xs[i] as Tensor
     // 1. reverse mode against finite differences of <g, f>
-    const { pullback } = vjp((v: Value) => fOf(i)(v), xi as Value)
-    const gradRev = concrete(pullback(g), 'checkPrimitive')
+    let gradRev: Tensor
+    try {
+      const { pullback } = vjp((v: Value) => fOf(i)(v), xi as Value)
+      gradRev = concrete(pullback(g), 'checkPrimitive')
+    } catch (e) {
+      failures.push(`vjp input ${i} threw: ${e instanceof Error ? e.message : String(e)}`)
+      continue
+    }
+    // The cotangent of an input has its shape and dtype; a rule that returns another shape is wrong even where the
+    // values it holds are the right ones.
+    const avalFailure = mismatch(`vjp input ${i}: the gradient`, gradRev, xi)
+    if (avalFailure !== null) {
+      failures.push(avalFailure)
+      continue
+    }
     const scalar = (v: Value): Value => fromStorage(new Float64Array([dotFlat(fOf(i)(v), g)]), [], 'float64')
     const gradFd = numericalGradient(scalar, xi, eps)
     const rev = toFlat(gradRev)
@@ -307,8 +346,19 @@ export function checkPrimitive(
     for (let k = 0; k < fd.length; k++) compare(`vjp input ${i}[${k}]`, rev[k] ?? Number.NaN, fd[k] ?? Number.NaN)
 
     // 2. forward mode against finite differences along a random tangent
-    const t = normal(foldIn(baseKey, 100 + i), xi.shape)
-    const tangent = concrete(jvp((v: Value) => fOf(i)(v), xi as Value, t as Value).tangent, 'checkPrimitive')
+    const t = asDtype(normal(foldIn(baseKey, 100 + i), xi.shape), xi.dtype)
+    let tangent: Tensor
+    try {
+      tangent = concrete(jvp((v: Value) => fOf(i)(v), xi as Value, t as Value).tangent, 'checkPrimitive')
+    } catch (e) {
+      failures.push(`jvp input ${i} threw: ${e instanceof Error ? e.message : String(e)}`)
+      continue
+    }
+    const tangentFailure = mismatch(`jvp input ${i}: the tangent`, tangent, out)
+    if (tangentFailure !== null) {
+      failures.push(tangentFailure)
+      continue
+    }
     const h = eps * Math.max(1, maxOf(Array.from(xi.data, Math.abs)))
     const step = (s: number): Value =>
       fromStorage(
@@ -328,7 +378,9 @@ export function checkPrimitive(
 
     // 6. second order: Hessian-vector products against finite differences of the gradient
     if (options.order === 2) {
-      secondOrder(fOf(i), xi, g, normal(foldIn(baseKey, 200 + i), xi.shape) as Tensor, i, eps, compare, failures)
+      const direction = asDtype(normal(foldIn(baseKey, 200 + i), xi.shape), xi.dtype)
+      const x64 = xi.dtype === 'float64' ? xi : fromStorage(Float64Array.from(xi.data), xi.shape, 'float64')
+      secondOrder(fOf(i), x64, g, direction, i, eps, compare, failures)
     }
   }
 

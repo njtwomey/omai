@@ -125,10 +125,10 @@ and 2e-ii change cells (wave 4a's two kinds are in the grid already, by the rule
 
 A gap of the audit is `closed` when a wave did what its row asks and either a test of the wave or the matrix shows it; `partly` when a wave did part of it and the rest is
 written in the row's plan; `investigating` when a wave is running on it. Of the 30 gaps of the audit, 19 are closed (1, 2, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 25, 28, 29), 10 partly (3, 7, 9, 10, 18, 19, 23, 24, 27, 30) and 1 is being investigated (26);
-with the 22 rows the waves and the suite added, 19 of 52 are closed and 22 are open. The shortfalls the waves left open or found, which the audit did not know (REBAR and RELAX, the
+with the 23 rows the waves and the suite added, 22 of 53 are closed, 10 partly, 1 is being investigated and 20 are open. The shortfalls the waves left open or found, which the audit did not know (REBAR and RELAX, the
 network baseline of NVIL, the sleep phase of wake-sleep, deterministic ADVI on a subsampled plate, VOGN and Vadam, full-network and Kronecker Laplace, Bayesian convolutions, DAIS
 guides, the multi-output variational GP, the second variational calibration check, the tape path of the k-hat, the silent `initParams`, the pgm mean-field arrays, the Laplace start on
-a subsampled plate, deterministic ADVI on a smooth GP prior), are rows of `vi-gaps-found.ts`.
+a subsampled plate, deterministic ADVI on a smooth GP prior, the semi-implicit guide's blow-up on the centred GP regression), are rows of `vi-gaps-found.ts`.
 
 ### What the suite measures now (wave 2e-i)
 

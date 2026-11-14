@@ -8,11 +8,11 @@
 
 import { bind1, type Primitive } from '../primitive.ts'
 import type { TensorLike } from '../tensor.ts'
-import type { Value } from '../traced.ts'
+import { primalOf, type Value } from '../traced.ts'
 import { coerce2, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, unaryPrimitive } from './_factories.ts'
 import { add, cast, div, mul, neg, square, sub } from './arithmetic.ts'
-import { greater, where } from './compare.ts'
+import { greater, lessEqual, where } from './compare.ts'
 
 /** The names of the elementwise math primitives. */
 type MathPrimitiveName =
@@ -41,6 +41,22 @@ type MathPrimitiveName =
   | 'round'
   | 'trunc'
 
+// The slope of tanh, 1 - tanh^2, cancels for a large |x|: tanh rounds to 1 and the slope to exactly 0 beyond about 19 in
+// float64 (and loses its digits well before), where the value is 4 e^{-2|x|}. For such inputs (read from the concrete
+// value; the ordinary range keeps the cheap form, bit for bit) the slope is 4 sigmoid(2x) sigmoid(-2x), which does not
+// cancel.
+function tanhSlope(x: Value, out: Value): Value {
+  let saturated = false
+  try {
+    const bound = x.dtype === 'float32' ? 4 : 8
+    saturated = (primalOf(x).data as Float64Array).some((e) => Math.abs(e) > bound)
+  } catch {
+    saturated = false
+  }
+  if (!saturated) return sub(1, square(out))
+  return mul(mul(sigmoid(mul(x, 2)), sigmoid(mul(x, -2))), 4)
+}
+
 /** The elementwise math primitives by name (the Taylor-mode rules are keyed by them). @internal */
 export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
   exp: unaryPrimitive('exp', (t, _x, out) => mul(t, out)),
@@ -58,7 +74,7 @@ export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
   atan: unaryPrimitive('atan', (t, x) => div(t, add(square(x), 1))),
   sinh: unaryPrimitive('sinh', (t, x) => mul(t, cosh(x))),
   cosh: unaryPrimitive('cosh', (t, x) => mul(t, sinh(x))),
-  tanh: unaryPrimitive('tanh', (t, _x, out) => mul(t, sub(1, square(out)))),
+  tanh: unaryPrimitive('tanh', (t, x, out) => mul(t, tanhSlope(x, out))),
   asinh: unaryPrimitive('asinh', (t, x) => div(t, sqrt(add(square(x), 1)))),
   acosh: unaryPrimitive('acosh', (t, x) => div(t, sqrt(sub(square(x), 1)))),
   atanh: unaryPrimitive('atanh', (t, x) => div(t, sub(1, square(x)))),
@@ -409,19 +425,22 @@ export function softplus(x: TensorLike): Value {
 }
 
 /**
- * Elementwise rectified linear unit (subgradient 0 at 0).
+ * Elementwise rectified linear unit (subgradient 0 at 0). NaN propagates, as in numpy's `maximum(x, 0)`, torch and JAX
+ * (a diverged network must not turn into a clean zero).
  *
  * @param x - Input.
- * @returns `max(x, 0)`.
+ * @returns `max(x, 0)`, NaN where `x` is NaN.
  * @example
  * ```ts
  * import { relu, tensor, toArray } from 'omai-engine/tensor'
  * toArray(relu(tensor([-1, 2]))) // => [0, 2]
+ * relu(tensor([Number.NaN])).data[0] // => NaN
  * ```
  */
 export function relu(x: TensorLike): Value {
   const v = val(x)
-  return where(greater(v, 0), v, 0)
+  // NaN fails `x <= 0` and so keeps its own value (`greater(x, 0)` is false for NaN and would have chosen the zero).
+  return where(lessEqual(v, 0), 0, v)
 }
 
 /**

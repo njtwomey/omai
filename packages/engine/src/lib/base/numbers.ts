@@ -73,7 +73,7 @@ export function allClose(a: ArrayLike<number>, b: ArrayLike<number>, rtol = 1e-9
 }
 
 /**
- * Clamp a number to an interval.
+ * Clamp a number to an interval. With `lo` above `hi` the result is `hi`, as numpy's `clip` gives (`min(max(x, lo), hi)`).
  *
  * @param x - The number.
  * @param lo - Lower bound.
@@ -86,7 +86,16 @@ export function allClose(a: ArrayLike<number>, b: ArrayLike<number>, rtol = 1e-9
  * ```
  */
 export function clamp(x: number, lo: number, hi: number): number {
-  return x < lo ? lo : Math.min(x, hi)
+  // `min(max(x, lo), hi)` as numpy's `clip`: with lo above hi the result is hi (NaN passes through).
+  return x < lo ? Math.min(lo, hi) : Math.min(x, hi)
+}
+
+// 2^-64: a list scaled by it cannot overflow in a partial sum unless the true sum does, and the scaling is exact.
+const SUM_SCALE = 2 ** -64
+
+/** The sum of finite numbers whose partial sum overflowed: summed after an exact scaling by 2^-64 and scaled back. */
+function rescaledSum(xs: ArrayLike<number>, sum: (ys: ArrayLike<number>) => number): number {
+  return sum(Array.from(xs, (x) => x * SUM_SCALE)) / SUM_SCALE
 }
 
 /**
@@ -111,6 +120,7 @@ export function kahanSum(xs: ArrayLike<number>): number {
     if (Number.isFinite(t)) c += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum
     sum = t
   }
+  if (!Number.isFinite(sum) && allFinite(xs)) return rescaledSum(xs, kahanSum)
   return Number.isFinite(sum) ? sum + c : sum
 }
 
@@ -135,7 +145,8 @@ export function pairwiseSum(xs: ArrayLike<number>): number {
     const mid = (lo + hi) >> 1
     return sumRange(lo, mid) + sumRange(mid, hi)
   }
-  return sumRange(0, xs.length)
+  const sum = sumRange(0, xs.length)
+  return !Number.isFinite(sum) && allFinite(xs) ? rescaledSum(xs, pairwiseSum) : sum
 }
 
 /**
@@ -190,6 +201,8 @@ export function minOf(xs: ArrayLike<number>): number {
  * ```ts
  * import { logSumExpOf } from 'omai-engine/base'
  * logSumExpOf([1000, 1000]) === 1000 + Math.LN2 // => true
+ * // log(1 + exp(-40)) keeps its relative accuracy.
+ * Math.abs(logSumExpOf([0, -40]) / 4.248354255291589e-18 - 1) < 1e-12 // => true
  * ```
  */
 export function logSumExpOf(xs: ArrayLike<number>): number {
@@ -197,12 +210,22 @@ export function logSumExpOf(xs: ArrayLike<number>): number {
   if (Number.isNaN(m) || m === -Infinity) return m
   if (m === Infinity) return Infinity
   let s = 0
-  for (let i = 0; i < xs.length; i++) s += Math.exp((xs[i] ?? 0) - m)
-  return m + Math.log(s)
+  // The terms other than the first maximum (which is exp(0) = 1): when they are small, log1p of their sum keeps the
+  // relative accuracy of a result next to m, where log(1 + tiny) is 0.
+  let others = 0
+  let seenMax = false
+  for (let i = 0; i < xs.length; i++) {
+    const e = Math.exp((xs[i] ?? 0) - m)
+    s += e
+    if (!seenMax && xs[i] === m) seenMax = true
+    else others += e
+  }
+  return others < 0.01 ? m + Math.log1p(others) : m + Math.log(s)
 }
 
 /**
- * Index of the first maximum of a list.
+ * Index of the first maximum of a list. A NaN wins, as in {@link maxOf} and numpy's `argmax`: the index of the first NaN
+ * is returned, so `xs[argmaxOf(xs)]` is always `maxOf(xs)`.
  *
  * @param xs - The numbers.
  * @returns The index, or -1 for an empty list.
@@ -217,6 +240,7 @@ export function argmaxOf(xs: ArrayLike<number>): number {
   let m = -Infinity
   for (let i = 0; i < xs.length; i++) {
     const x = xs[i] ?? -Infinity
+    if (Number.isNaN(x)) return i
     if (best === -1 || x > m) {
       best = i
       m = x
@@ -226,7 +250,8 @@ export function argmaxOf(xs: ArrayLike<number>): number {
 }
 
 /**
- * Index of the first minimum of a list.
+ * Index of the first minimum of a list. A NaN wins, as in {@link minOf} and numpy's `argmin`: the index of the first NaN
+ * is returned.
  *
  * @param xs - The numbers.
  * @returns The index, or -1 for an empty list.
@@ -241,6 +266,7 @@ export function argminOf(xs: ArrayLike<number>): number {
   let m = Infinity
   for (let i = 0; i < xs.length; i++) {
     const x = xs[i] ?? Infinity
+    if (Number.isNaN(x)) return i
     if (best === -1 || x < m) {
       best = i
       m = x
@@ -249,11 +275,17 @@ export function argminOf(xs: ArrayLike<number>): number {
   return best
 }
 
+// The exact integer product in a BigInt, converted once: `Number(bigint)` rounds to nearest, so every entry is the correctly
+// rounded n! (a running product of doubles was off by up to 7.7e-16 relative above 22!).
 const FACTORIALS: number[] = [1]
-for (let i = 1; i <= 170; i++) FACTORIALS.push((FACTORIALS[i - 1] ?? 1) * i)
+for (let i = 1, exact = 1n; i <= 170; i++) {
+  exact *= BigInt(i)
+  FACTORIALS.push(Number(exact))
+}
 
 /**
- * n! as a double, by the running product (exact up to 22!, rounded after that).
+ * n! as a double, correctly rounded (exact up to 22!; the table is the exact integer product converted to the nearest
+ * double).
  *
  * @param n - A non-negative integer.
  * @returns n!, `Infinity` above 170 and `NaN` for a negative or non-integer argument.
@@ -321,13 +353,14 @@ export function allFinite(xs: ArrayLike<number>): boolean {
 }
 
 /**
- * The integers `start, start + step, ...` below `stop`.
+ * The numbers `start, start + step, ...` below `stop` (above it for a negative step): `ceil((stop - start) / step)` of them, each
+ * computed as `start + i * step`, as numpy's `arange` does.
  *
  * @param start - First value (or the stop when it is the only argument).
  * @param stop - Exclusive end.
  * @param step - Spacing (default 1).
  * @returns The list.
- * @throws OmaiError with code `value` for a zero or NaN `step` (the tensor `arange` does the same).
+ * @throws OmaiError with code `value` for a zero or NaN `step` or a non-finite bound (the tensor `arange` does the same).
  * @example
  * ```ts
  * import { range } from 'omai-engine/base'
@@ -338,9 +371,14 @@ export function allFinite(xs: ArrayLike<number>): boolean {
 export function range(start: number, stop?: number, step = 1): number[] {
   if (step === 0 || Number.isNaN(step)) throw new OmaiError('value', `range: step must be non-zero, got ${step}`)
   const [lo, hi] = stop === undefined ? [0, start] : [start, stop]
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || !Number.isFinite(step)) {
+    throw new OmaiError('value', `range: start and stop must be finite, got ${lo} and ${hi} (and a finite step)`)
+  }
+  // The count as numpy's `arange` takes it, and the values as `lo + i * step` (a loop that adds the step accumulates rounding
+  // and, for `range(0, 1, 0.1)`, returned 11 values with the last just below 1).
+  const count = Math.max(0, Math.ceil((hi - lo) / step))
   const out: number[] = []
-  if (step > 0) for (let i = lo; i < hi; i += step) out.push(i)
-  else if (step < 0) for (let i = lo; i > hi; i += step) out.push(i)
+  for (let i = 0; i < count; i++) out.push(lo + i * step)
   return out
 }
 
@@ -358,7 +396,10 @@ export function range(start: number, stop?: number, step = 1): number[] {
  * ```
  */
 export function linspaceNumbers(start: number, stop: number, n = 50): number[] {
-  if (n <= 0) return []
+  if (!Number.isInteger(n) || n < 0) {
+    throw new OmaiError('value', `linspaceNumbers: n must be a non-negative integer, got ${n}`)
+  }
+  if (n === 0) return []
   if (n === 1) return [start]
   const step = (stop - start) / (n - 1)
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? stop : start + i * step))
@@ -394,6 +435,7 @@ export function softmaxOf(xs: ArrayLike<number>): number[] {
  * import { quantileOf } from 'omai-engine/base'
  * quantileOf([4, 1, 3, 2], 0.5) // => 2.5
  * quantileOf([1, 2, 3, 4, 5], 0.25) // => 2
+ * quantileOf([1, 2, Infinity], 0.5) // => 2
  * ```
  */
 export function quantileOf(xs: ArrayLike<number>, q: number): number {
@@ -408,7 +450,14 @@ export function quantileOf(xs: ArrayLike<number>, q: number): number {
   const hi = Math.min(n - 1, lo + 1)
   const a = sorted[lo] ?? Number.NaN
   const b = sorted[hi] ?? Number.NaN
-  return a + (h - lo) * (b - a)
+  const t = h - lo
+  if (t === 0 || a === b) return a
+  // Next to an infinity the difference b - a is not a step (0 * Infinity and Infinity - Infinity are NaN): the quantile
+  // between -Infinity and a number is -Infinity, and between a number and Infinity it is Infinity.
+  if (!Number.isFinite(a) || !Number.isFinite(b))
+    return a === -Infinity && b === Infinity ? Number.NaN : a === -Infinity ? a : b
+  const d = b - a
+  return Number.isFinite(d) ? a + t * d : a * (1 - t) + b * t
 }
 
 /**
@@ -458,10 +507,16 @@ export function toRows(flat: ArrayLike<number>, n: number, d: number): number[][
  * ```ts
  * import { meanOf } from 'omai-engine/base'
  * meanOf([1, 2, 6]) // => 3
+ * meanOf([1e308, 1e308]) // => 1e308
  * ```
  */
 export function meanOf(xs: ArrayLike<number>): number {
-  return xs.length === 0 ? Number.NaN : pairwiseSum(xs) / xs.length
+  if (xs.length === 0) return Number.NaN
+  const sum = pairwiseSum(xs)
+  // The sum of finite numbers can overflow although their mean cannot: sum the halves scaled by 2^-64 instead.
+  if (!Number.isFinite(sum) && allFinite(xs))
+    return pairwiseSum(Array.from(xs, (x) => x * SUM_SCALE)) / xs.length / SUM_SCALE
+  return sum / xs.length
 }
 
 /**

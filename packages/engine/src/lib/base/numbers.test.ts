@@ -74,13 +74,19 @@ describe('numbers at degenerate arguments', () => {
     expect(toRows([], 2, 0)).toEqual([[], []])
   })
 
-  it('factorialOf is the running product (the loops it replaces) and gcdOf is Euclid on absolute values', () => {
+  it('factorialOf is the correctly rounded factorial and gcdOf is Euclid on absolute values', () => {
+    // Up to 22! the running product of the loops it replaces is exact, so it is the reference there. Beyond it the loop rounds at
+    // every step (this test used to compare with it, which pinned errors of up to 7.7e-16); the references are Python's exact
+    // math.factorial converted to a double: float(math.factorial(n)).
     const loop = (n: number): number => {
       let r = 1
       for (let i = 2; i <= n; i++) r *= i
       return r
     }
-    for (const n of [0, 1, 2, 5, 10, 20, 22, 23, 50, 100, 170]) expect(factorialOf(n)).toBe(loop(n))
+    for (const n of [0, 1, 2, 5, 10, 20, 22]) expect(factorialOf(n)).toBe(loop(n))
+    expect([23, 50, 100, 147, 170].map(factorialOf)).toEqual([
+      2.585201673888498e22, 3.0414093201713376e64, 9.332621544394415e157, 1.727245890454639e256, 7.257415615307999e306,
+    ])
     expect([factorialOf(171), factorialOf(-1), factorialOf(2.5)]).toEqual([Infinity, Number.NaN, Number.NaN])
     expect([gcdOf(12, 18), gcdOf(12, -18), gcdOf(0, 5), gcdOf(7, 0), gcdOf(0, 0), gcdOf(17, 5)]).toEqual([
       6, 6, 5, 7, 0, 1,
@@ -254,5 +260,37 @@ describe('the number helpers agree with numpy and scipy', () => {
         wrong.push(`${name}: got ${got}, expected ${ref}`)
     }
     expect(wrong).toEqual([])
+  })
+})
+
+describe('numbers with infinities and at the edges of the double range (numerics review F07, F30)', () => {
+  // numpy.quantile(..., method='linear') and mpmath 50 digits.
+  it('quantileOf interpolates next to an infinity without NaN', () => {
+    expect(quantileOf([1, 2, Infinity], 0.5)).toBe(2)
+    expect(quantileOf([1, Infinity], 0)).toBe(1)
+    expect(quantileOf([Infinity, Infinity], 0.5)).toBe(Infinity)
+    expect(quantileOf([-Infinity, -Infinity], 0.3)).toBe(-Infinity)
+    expect(quantileOf([1, Infinity], 0.25)).toBe(Infinity)
+    expect(quantileOf([1, Infinity], 1)).toBe(Infinity)
+    expect(quantileOf([-Infinity, 1], 0.75)).toBe(-Infinity)
+    expect(quantileOf([-Infinity, 1], 1)).toBe(1)
+    expect(quantileOf([-Infinity, Infinity], 0.5)).toBeNaN()
+    expect(quantileOf([-1e308, 1e308], 0.5)).toBe(0)
+    expect(quantileOf([3], 0.7)).toBe(3)
+  })
+  it('kahanSum, pairwiseSum and meanOf do not overflow in a partial sum that is not the answer', () => {
+    expect(kahanSum([1e308, 1e308, -1e308])).toBe(1e308)
+    expect(pairwiseSum([1e308, 1e308, -1e308])).toBe(1e308)
+    expect(kahanSum([1e308, 1e308])).toBe(Infinity)
+    expect(kahanSum([1e308, Infinity, 1])).toBe(Infinity)
+    expect(meanOf([1e308, 1e308])).toBe(1e308)
+    expect(meanOf([1.5e308, 1.5e308, -1.5e308])).toBe(5e307)
+    expect(meanOf([Infinity, 1])).toBe(Infinity)
+  })
+  it('logSumExpOf keeps its relative accuracy when the result is tiny', () => {
+    // log(1 + exp(-40)) = 4.248354255291589e-18 and log(1 + exp(-50) + exp(-60)) = 1.9288374130715447e-22 (mpmath).
+    expect(Math.abs(logSumExpOf([0, -40]) / 4.248354255291589e-18 - 1)).toBeLessThan(1e-12)
+    expect(Math.abs(logSumExpOf([-50, 0, -60]) / 1.9288374130715447e-22 - 1)).toBeLessThan(1e-12)
+    expect(logSumExpOf([5, -25])).toBeCloseTo(5.000000000000093, 14)
   })
 })

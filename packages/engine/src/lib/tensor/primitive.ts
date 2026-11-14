@@ -97,6 +97,8 @@ export function definePrimitive<P>(spec: Primitive<P>): Primitive<P> {
  * Apply a primitive. With concrete inputs it runs the kernel; with traced inputs it hands the operation to the trace of
  * the highest level among them, lifting the other inputs into that trace.
  *
+ * @throws OmaiError with code `not-differentiable` when an input is a traced value whose transformation has finished
+ *   (a tracer that escaped it).
  * @param primitive - The primitive.
  * @param inputs - Its inputs.
  * @param params - Its static parameters.
@@ -111,7 +113,19 @@ export function definePrimitive<P>(spec: Primitive<P>): Primitive<P> {
  */
 export function bind<P>(primitive: Primitive<P>, inputs: readonly Value[], params: P): readonly Value[] {
   let top: Trace | null = null
-  for (const x of inputs) if (isTraced(x) && (top === null || x.trace.level > top.level)) top = x.trace
+  for (const x of inputs) {
+    if (!isTraced(x)) continue
+    if (x.trace.finished === true) {
+      throw new OmaiError(
+        'not-differentiable',
+        `primitive ${primitive.name}: a traced value was used after the transformation that created it had finished ` +
+          '(an escaped tracer: a value from inside grad, jvp or vmap was stored or returned instead of being part of ' +
+          'the result)',
+        { primitive: primitive.name },
+      )
+    }
+    if (top === null || x.trace.level > top.level) top = x.trace
+  }
   if (top === null) return primitive.impl(inputs as readonly Tensor[], params)
   const trace = top
   const lifted: Traced[] = inputs.map((x) => lift(trace, x))

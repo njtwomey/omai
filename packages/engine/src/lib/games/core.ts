@@ -147,9 +147,10 @@ export function corePoint(
  *
  * @param game - The game.
  * @param options - `pre` for the prenucleolus, and options for the linear programs.
- * @returns The nucleolus.
- * @throws OmaiError with code `value` when there are no imputations (`v(N) < sum of v(i)`), `convergence` when a
- * linear program fails.
+ * @returns The nucleolus (when a later program is below the resolution of the solver, as for a grand coalition worth 1e-300 beside a
+ * coalition worth 2, the refinement ends and the allocation of the last stage is returned).
+ * @throws OmaiError with code `value` when there are no imputations (`v(N) < sum of v(i)`), `convergence` when the first linear
+ * program fails.
  * @concept nucleolus
  * @example
  * ```ts
@@ -169,7 +170,11 @@ export function nucleolus(game: CoalitionalGame, options: LinprogOptions & { rea
   const bounds = Array.from({ length: n }, (_, i) => [pre ? null : (values[1 << i] ?? 0), null] as const)
   const free = new Set<number>()
   for (let m = 1; m < full; m++) free.add(m)
+  // A settled coalition keeps the surplus t it was settled at, and the share x(S) the program gave it: the equality row of later
+  // stages is the share, because `v(S) + t` cancels (a worth of 1 and a surplus of -1 + 5e-14 leave 1e-16 of 5e-14) and then
+  // contradicts the other rows by more than the solver's tolerance.
   const fixed = new Map<number, number>()
+  const sharesAt = new Map<number, number>()
   let x: number[] = []
   // Each stage settles at least one coalition, so 2^n stages bound the loop.
   for (let stage = 0; stage < values.length && free.size > 0; stage++) {
@@ -177,7 +182,7 @@ export function nucleolus(game: CoalitionalGame, options: LinprogOptions & { rea
     const eqRhs = [values[full] ?? 0]
     for (const [m, s] of fixed) {
       eqRows.push(indicator(n, m))
-      eqRhs.push((values[m] ?? 0) + s)
+      eqRhs.push(sharesAt.get(m) ?? (values[m] ?? 0) + s)
     }
     const coalitions = [...free]
     // Variables (x, t): maximise t subject to x(S) - v(S) >= t for every free S.
@@ -192,7 +197,13 @@ export function nucleolus(game: CoalitionalGame, options: LinprogOptions & { rea
       },
       lp,
     )
-    if (!r.success) throw new OmaiError('convergence', `nucleolus: the linear program ended with '${r.status}'`)
+    // The first program has a solution for every game with imputations. A later one can be one the solver cannot resolve: the settled
+    // rows differ from the data by less than its tolerance (a game whose grand coalition is worth 1e-300 beside a coalition worth 2).
+    // The refinement then ends, and the allocation of the last stage, lexicographically minimal to that resolution, is the answer.
+    if (!r.success) {
+      if (stage > 0 && x.length === n && x.every(Number.isFinite)) break
+      throw new OmaiError('convergence', `nucleolus: the linear program ended with '${r.status}'`)
+    }
     const z = toFlat(r.x)
     const t = z[n] ?? 0
     x = z.slice(0, n)
@@ -217,6 +228,7 @@ export function nucleolus(game: CoalitionalGame, options: LinprogOptions & { rea
     for (const m of settle.length > 0 ? settle : tight) {
       free.delete(m)
       fixed.set(m, t)
+      sharesAt.set(m, share(x, m))
     }
     const rows = [new Array<number>(n).fill(1), ...[...fixed.keys()].map((m) => indicator(n, m))]
     if (matrixRank(rows) >= n) break

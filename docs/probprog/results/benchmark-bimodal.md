@@ -2,7 +2,7 @@
 
 Two Gaussian modes: the planned inference methods against the exact, quadrature or analytic truth.
 
-Run on 2026-11-13 at commit 2cabaeb2; seed 0, budget scale 1 (plans 3, rows 6, scalePercent 100), 3.1 s.
+Run on 2026-11-14 at commit c0d668fe; seed 0, budget scale 1 (plans 3, rows 6, scalePercent 100), 3.0 s.
 
 **Passed**: 1 method(s) agree with the analytic truth, 1 differ as expected; 1 reported
 
@@ -12,7 +12,7 @@ An equal mixture of two unit Gaussians at (-3, -3) and (3, 3): the target whose 
 
 Truth (analytic): each coordinate is the even mixture of N(-3, 1) and N(3, 1): a closed-form normal mixture CDF.
 
-Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, ep-multistart, vmp, gibbs, laplace, importance, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-natural, pathfinder. Not applicable: elliptical-slice (the prior of z is categorical, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); bp (belief propagation sums over finite discrete variables, and 'x' is continuous); em (observed nodes have no likelihood); tempered-smc (discrete latent nodes (z) prevent tempering); particle-filter (the model has no single scan); abc-smc (no observed nodes); conjugate (observed nodes have no likelihood); gaussian ('z' is categorical, not Gaussian); enumeration (observed nodes have no likelihood); chain (the model has no single scan); abc-rejection (no observed nodes); svi-conjugate-natural (observed nodes have no likelihood).
+Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, ep-multistart, vmp, gibbs, laplace, importance, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-semi-implicit, svi-boosted, svi-forward-kl, svi-cubo, svi-f-divergence, svi-tail-adaptive, svi-deterministic, svi-discrete, svi-vimco, svi-natural, pathfinder, svgd. Not applicable: elliptical-slice (the prior of z is categorical, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); bp (belief propagation sums over finite discrete variables, and 'x' is continuous); em (observed nodes have no likelihood); tempered-smc (discrete latent nodes (z) prevent tempering); particle-filter (the model has no single scan); abc-smc (no observed nodes); conjugate (observed nodes have no likelihood); gaussian ('z' is categorical, not Gaussian); enumeration (observed nodes have no likelihood); chain (the model has no single scan); abc-rejection (no observed nodes); svi-relaxed (the discrete site z is a categorical); svi-straight-through (the discrete site z is a categorical); svi-conjugate-natural (observed nodes have no likelihood: the natural-gradient step needs observations to update a conjugate prior with (a density with no data has no posterior to find)); svi-graph (the model has no observed node: it is a density with no data, so there are no rows to take a minibatch of); svi-collapsed (the factor factor:x[0] is a gate that does not choose a categorical word by a discrete label (the Dirichlet rows of the components)).
 
 | method | expectation | run | diagnostics | why |
 | --- | --- | --- | --- | --- |

@@ -9,15 +9,19 @@
 import { OmaiError } from '../base/index.ts'
 import type { Backend } from './backend.ts'
 import { cpu } from './cpu.ts'
-import { allocate, type DType, type Storage } from './dtype.ts'
+import { allocate, type DType, type Storage, toBool, toInt32 } from './dtype.ts'
 import { formatShape, type Shape, sizeOf } from './shape.ts'
 import { isTraced, type Value } from './traced.ts'
 
 /**
  * An n-dimensional array: a dtype, a shape and contiguous row-major storage, plus the backend that owns it.
  *
- * Tensors are immutable by contract: no operation writes into an existing tensor's `data`. Outside a transformation a
- * tensor is just an array, with no gradient machinery attached.
+ * Tensors are immutable by contract: no operation writes into an existing tensor's `data` (the object is not frozen, so
+ * the contract is the only guard). Outside a transformation a tensor is just an array, with no gradient machinery attached.
+ * Several operations return their input itself or share its buffer: `reshape` shares the buffer (a view), `fromStorage`
+ * keeps the typed array it is given, and `reshape` to the same shape, `cast` to the same dtype, `concat` of one tensor,
+ * `transpose` by the identity, `broadcastTo` to the same shape, `roll` by 0 and an empty-axes reduction return the same
+ * object; `slice`, `flip`, `take`, `pad` and the other gathers copy.
  *
  * @concept tensor
  */
@@ -72,7 +76,8 @@ function inferDType(values: NestedArray): DType {
 
 /**
  * Create a tensor from a number or nested arrays (like `numpy.array`). Numbers give float64, booleans give bool; a
- * `bool` dtype stores 0 or 1 whatever the numbers (nonzero and NaN are true).
+ * `bool` dtype stores 0 or 1 whatever the numbers (nonzero and NaN are true), and an `int32` dtype truncates towards zero and
+ * saturates at the ends of the range with NaN as 0 (see {@link toInt32}).
  *
  * @param values - A scalar or rectangular nested array.
  * @param options - The dtype (inferred by default) and backend (default the CPU backend).
@@ -97,7 +102,7 @@ export function tensor<D extends DType = 'float64'>(values: NestedArray, options
   for (let i = 0; i < flat.length; i++) {
     const v = flat[i] ?? 0
     // Bool storage is 0 or 1 (nonzero and NaN are true, as numpy and `cast`), never a raw byte.
-    data[i] = dtype === 'int32' ? Math.trunc(v) : dtype === 'bool' ? (v !== 0 ? 1 : 0) : v
+    data[i] = dtype === 'int32' ? toInt32(v) : dtype === 'bool' ? toBool(v) : v
   }
   return (options.backend ?? cpu).wrap(dtype, shape, data)
 }
@@ -199,6 +204,12 @@ export function asTensor(x: TensorLike, dtype?: DType): Value {
       [x.length],
       x.map((v) => (v === 0 ? 0 : 1)),
     )
+  if (ArrayBuffer.isView(x)) {
+    throw new OmaiError(
+      'dtype',
+      `asTensor: ${x.constructor.name} has no dtype (use Float64Array, Float32Array, Int32Array or Uint8Array)`,
+    )
+  }
   return dtype === undefined ? tensor(x as NestedArray) : tensor(x as NestedArray, { dtype })
 }
 

@@ -87,6 +87,8 @@ export function gammainc(a: TensorLike, x: TensorLike): Value {
  * import { gammaincc } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(gammaincc(1, 2)) - Math.exp(-2)) < 1e-15 // => true
+ * // A small shape keeps its digits (mpmath: 2.9356390501013525e-9).
+ * Math.abs(item(gammaincc(1e-10, 1e-13)) / 2.9356390501013525e-9 - 1) < 1e-12 // => true
  * ```
  */
 export function gammaincc(a: TensorLike, x: TensorLike): Value {
@@ -138,6 +140,8 @@ export function logGammaincc(a: TensorLike, x: TensorLike): Value {
  * import { gammaincinv } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(gammaincinv(1, 0.5)) - Math.LN2) < 1e-15 // => true
+ * // Deep in the lower tail P(2, x) = x^2 / 2, so the root is sqrt(2 p).
+ * Math.abs(item(gammaincinv(2, 1e-300)) / Math.sqrt(2e-300) - 1) < 1e-12 // => true
  * ```
  */
 export function gammaincinv(a: TensorLike, p: TensorLike): Value {
@@ -193,6 +197,8 @@ export function betainc(a: TensorLike, b: TensorLike, x: TensorLike): Value {
  * import { betaincinv } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(betaincinv(2, 2, 0.5)) - 0.5) < 1e-15 // => true
+ * // Next to p = 1 the root is still accurate (mpmath: 0.031710390280707546).
+ * Math.abs(item(betaincinv(0.5, 1000, 0.999999999999999)) / 0.031710390280707546 - 1) < 1e-12 // => true
  * ```
  */
 export function betaincinv(a: TensorLike, b: TensorLike, p: TensorLike): Value {

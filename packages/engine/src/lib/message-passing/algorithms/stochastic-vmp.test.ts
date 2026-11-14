@@ -215,6 +215,32 @@ describe('stochastic variational message passing over a Gaussian hierarchy', () 
     expect(stateFromJson(stateToJson(a))).toBeDefined()
   })
 
+  it('a graph whose latents are all global has no local pass: the locals of a run are the run itself, and its belief is exact', () => {
+    const allGlobal = compileGraph(
+      {
+        variables: [
+          { name: 'm', family: { kind: 'gaussian' } },
+          { name: 'y1', family: { kind: 'gaussian' }, observed: 1 },
+          { name: 'y2', family: { kind: 'gaussian' }, observed: 3 },
+        ],
+        factors: [
+          { operator: 'prior', args: ['m'], params: { eta: [0, 0.05] } },
+          { operator: 'gaussian', args: ['y1', 'm'], params: { precision: 1 } },
+          { operator: 'gaussian', args: ['y2', 'm'], params: { precision: 1 } },
+        ],
+      },
+      ops,
+    )
+    const r = runAlgorithm(
+      stochasticVmpAlgorithm(allGlobal, { globals: ['m'], batch: 0, schedule: 'unit', elboEvery: 0 }),
+      { maxSteps: 5, seed: 0 },
+    )
+    expect(stochasticVmpLocals(allGlobal, ['m'], r.state)).toBe(r.state)
+    const belief = marginalsOf(allGlobal, r.state)['m']
+    expect(belief?.['mean'] as number).toBeCloseTo(4 / 2.05, 10)
+    expect(belief?.['variance'] as number).toBeCloseTo(1 / 2.05, 10)
+  })
+
   it('refuses a global with no prior and a bad batch', () => {
     const noPrior = compileGraph(
       {

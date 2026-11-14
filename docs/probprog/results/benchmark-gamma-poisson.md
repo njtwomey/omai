@@ -2,7 +2,7 @@
 
 Gamma-Poisson rate: the planned inference methods against the exact, quadrature or analytic truth.
 
-Run on 2026-11-13 at commit 2cabaeb2; seed 0, budget scale 1 (plans 7, rows 7, scalePercent 100), 3.2 s.
+Run on 2026-11-14 at commit c0d668fe; seed 0, budget scale 1 (plans 7, rows 7, scalePercent 100), 3.2 s.
 
 **Passed**: 5 method(s) agree with the exact truth; 2 reported
 
@@ -12,7 +12,7 @@ The rate of Poisson counts under a Gamma(2, 0.5) prior: conjugate, a Gamma poste
 
 Truth (exact): the Gamma(a + sum k, b + n) posterior and its closed-form evidence (probprog/validation/exact.ts). Log evidence -30.5610.
 
-Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, vmp, gibbs, laplace, importance, tempered-smc, abc-smc, conjugate, abc-rejection, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-natural, svi-conjugate-natural, pathfinder. Not applicable: elliptical-slice (the prior of rate is gamma, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); ep-multistart (ep-multistart starts the discrete messages of the graph from different values, and the model has no discrete or Bernoulli variable); bp (belief propagation sums over finite discrete variables, and 'rate' is continuous); em (no params to estimate); particle-filter (the model has no single scan); gaussian ('rate' is gamma, not Gaussian); enumeration (continuous latent nodes (rate)); chain (the model has no single scan).
+Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, vmp, gibbs, laplace, importance, tempered-smc, abc-smc, conjugate, abc-rejection, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-semi-implicit, svi-boosted, svi-forward-kl, svi-cubo, svi-f-divergence, svi-tail-adaptive, svi-deterministic, svi-discrete, svi-vimco, svi-natural, svi-conjugate-natural, svi-graph, pathfinder, svgd. Not applicable: elliptical-slice (the prior of rate is gamma, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); ep-multistart (ep-multistart starts the discrete messages of the graph from different values, and the model has no discrete or Bernoulli variable); bp (belief propagation sums over finite discrete variables, and 'rate' is continuous); em (no params to estimate); particle-filter (the model has no single scan); gaussian ('rate' is gamma, not Gaussian); enumeration (continuous latent nodes (rate)); chain (the model has no single scan); svi-relaxed (no discrete latent sites); svi-straight-through (no discrete latent sites); svi-collapsed (the model has no Dirichlet, categorical latent: no label whose word is a lookup of a Dirichlet row (a `gate` over discrete branches), so there is nothing to collapse).
 
 | method | expectation | run | diagnostics | why |
 | --- | --- | --- | --- | --- |

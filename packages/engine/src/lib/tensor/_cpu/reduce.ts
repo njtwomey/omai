@@ -119,7 +119,13 @@ export function reduce<D extends DType>(
   const trailing = inRange && axes.every((a) => a >= rank - k)
   const leading = inRange && axes.every((a) => a < k)
   const block = reducedBlock(x.shape, axes)
-  if (block !== null && !(op === 'sum' && (trailing || leading))) {
+  if (op === 'prod' && x.dtype === 'int32') {
+    // An int32 product wraps modulo 2^32 at every step (`Math.imul`): a double accumulator would lose the low bits past 2^53.
+    const strides = stridesOf(keptShape).map((s, axis) => (reduced.has(axis) ? 0 : s))
+    walkStrided(x.shape, strides, (i, offset) => {
+      acc[offset] = Math.imul(acc[offset] ?? 1, x.data[i] ?? 0)
+    })
+  } else if (block !== null && !(op === 'sum' && (trailing || leading))) {
     // Adjacent reduced axes: plain loops per operation (the sums over the first or last axes below are already such loops).
     reduceLanes(op, x.data, block.outer, block.n, block.inner, acc)
   } else if (rank > 0 && (trailing || leading)) {
@@ -285,7 +291,9 @@ export function scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: nu
       for (let step = 0; step < n; step++) {
         const i = reverse ? n - 1 - step : step
         const idx = (o * n + i) * inner + k
-        acc = op === 'sum' ? acc + (x.data[idx] ?? 0) : acc * (x.data[idx] ?? 0)
+        const v = x.data[idx] ?? 0
+        // int32 products wrap modulo 2^32 at every step (see `reduce`).
+        acc = op === 'sum' ? acc + v : x.dtype === 'int32' ? Math.imul(acc, v) : acc * v
         out[idx] = acc
       }
     }
