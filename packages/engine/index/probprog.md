@@ -259,7 +259,7 @@ The loops that fit a variational answer, each an `Algorithm` run by `runAlgorith
 
 - algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/variational/engines/svi-natural.ts:136` `omai-engine/probprog`
 - algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:511` `omai-engine/probprog`
-- algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/engines/pathfinder.ts:172` `omai-engine/probprog`
+- algorithm `pathfinderAlgorithm`: Pathfinder: normal approximations along an L-BFGS path, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/engines/pathfinder.ts:182` `omai-engine/probprog`
 
 ## probprog/variational/estimators
 
@@ -305,7 +305,7 @@ The variational inference methods, on the common convention of the inference met
 - estimator `discreteSviMethod`: Variational inference with an automatic categorical or Bernoulli guide for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:162` `omai-engine/probprog/methods`
 - estimator `fDivergenceSviMethod`: Variational inference on an f-divergence of the posterior from the guide, for a table of generators. `src/lib/probprog/variational/methods/svi-divergence-methods.ts:158` `omai-engine/probprog/methods`
 - estimator `forwardKlSviMethod`: Variational inference on the forward KL by importance weighting (reweighted wake-sleep, wake-phi). `src/lib/probprog/variational/methods/svi-divergence-methods.ts:108` `omai-engine/probprog/methods`
-- estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/variational/methods/laplace-method.ts:120` `omai-engine/probprog/methods`
+- estimator `laplaceMethod`: The Laplace approximation, optimiser iterations then the Hessian, as a steppable method. `src/lib/probprog/variational/methods/laplace-method.ts:133` `omai-engine/probprog/methods`
 - estimator `mixtureSviMethod`: Variational inference with a mixture guide whose component is enumerated, for multimodal posteriors. `src/lib/probprog/variational/methods/svi-guide-methods.ts:137` `omai-engine/probprog/methods`
 - estimator `naturalGradientSviMethod`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide. `src/lib/probprog/variational/methods/svi-natural-method.ts:116` `omai-engine/probprog/methods`
 - estimator `pathfinderMethod`: Pathfinder: L-BFGS path of normal approximations, best ELBO, PSIS importance draws, multi-path. `src/lib/probprog/variational/methods/pathfinder-method.ts:62` `omai-engine/probprog/methods`
@@ -357,8 +357,8 @@ The suite that tests variational inference: targets (posteriors with a reference
 
 - module `vi-gaps.ts` (file): The gaps of variational inference: kind, size, wave, plan, claimed cells. `src/lib/probprog/variational/suite/vi-gaps.ts:1` `omai-engine/probprog`
 
-- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:494` `omai-engine/probprog`
-- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:428` `omai-engine/probprog`
+- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:519` `omai-engine/probprog`
+- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:453` `omai-engine/probprog`
 
-- table `viGaps`: The VI gaps: audit rows and suite findings, with wave, plan, markers. `src/lib/probprog/variational/suite/vi-gaps.ts:556` `omai-engine/probprog`
+- table `viGaps`: The VI gaps: audit rows and suite findings, with wave, plan, markers. `src/lib/probprog/variational/suite/vi-gaps.ts:557` `omai-engine/probprog`
 - table `viTargets`: The VI suite's targets: posteriors with a reference answer, a difficulty and declared differences. `src/lib/probprog/variational/suite/vi-target-list.ts:49` `omai-engine/probprog`
