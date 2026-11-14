@@ -471,15 +471,16 @@ export function betaincinv(a: number, b: number, p: number): number {
   if (!(a > 0 && b > 0) || Number.isNaN(p) || p < 0 || p > 1) return Number.NaN
   if (p === 0 || p === 1) return p
   // Solve with whichever of p and 1 - p is smaller (the given probability keeps its relative precision); when that
-  // puts the answer below 1/2 after all, solve again directly so that it is not formed as 1 - (a number near 1).
+  // puts the answer below 1/2 after all, polish it by Newton in x on the upper tail, I_{1-x}(b, a) = 1 - p, whose
+  // residual keeps the relative accuracy of 1 - p (the residual I_x(a, b) - p near p = 1 has an absolute error of 1e-16,
+  // which is a relative error of 1e-16 / (1 - p) in the tail probability and was the error of x).
   if (p <= 0.5) return betaInverseLower(a, b, p)
-  const x = 1 - betaInverseLower(b, a, 1 - p)
-  return x < 0.5 ? betaInverseLower(a, b, p) : x
+  const q = 1 - p
+  const x = 1 - betaInverseLower(b, a, q)
+  return x < 0.5 ? betaNewton(a, b, x, (u) => q - betaincXY(b, a, 1 - u, u)) : x
 }
 
 function betaInverseLower(a: number, b: number, p: number): number {
-  const a1 = a - 1
-  const b1 = b - 1
   let x: number
   if (a >= 1 && b >= 1) {
     const t = Math.sqrt(-2 * Math.log(p))
@@ -496,11 +497,19 @@ function betaInverseLower(a: number, b: number, p: number): number {
     const w = t + u
     x = p < t / w ? (a * w * p) ** (1 / a) : 1 - (b * w * (1 - p)) ** (1 / b)
   }
+  return betaNewton(a, b, x, (u) => betainc(a, b, u) - p)
+}
+
+/** Halley steps from x on the root of `residual`, which is I_x(a, b) minus the target (however it is formed). */
+function betaNewton(a: number, b: number, start: number, residual: (x: number) => number): number {
+  const a1 = a - 1
+  const b1 = b - 1
   const afac = -lbeta(a, b)
+  let x = start
   for (let j = 0; j < 200; j++) {
     if (!(x > 0)) x = Number.MIN_VALUE
     if (x >= 1) x = 1 - EPS
-    const err = betainc(a, b, x) - p
+    const err = residual(x)
     const density = Math.exp(a1 * Math.log(x) + b1 * Math.log1p(-x) + afac)
     if (density === 0 || !Number.isFinite(density)) break
     const u = err / density
@@ -526,7 +535,16 @@ export function stdtrit(df: number, p: number): number {
     const z = betaincinv(0.5, df / 2, Math.abs(2 * p - 1))
     return sign * Math.sqrt((df * z) / (1 - z))
   }
-  const x = betaincinv(df / 2, 0.5, 2 * Math.min(p, 1 - p))
+  const q2 = 2 * Math.min(p, 1 - p)
+  const x = betaincinv(df / 2, 0.5, q2)
+  if (x < 1e-200) {
+    // For df < 2 and tiny p the root x ~ q2^(2 / df) underflows although t ~ p^(-1 / df) is representable. Below 1e-200
+    // I_x(a, 1/2) = x^a (1 + O(x)) / (a B(a, 1/2)) holds to the double precision, so log x is known in closed form and
+    // t = sqrt(df (1 - x) / x) = exp((log df - log x) / 2).
+    const a = df / 2
+    const logX = (Math.log(a) + Math.log(q2) + lbeta(a, 0.5)) / a
+    return sign * Math.exp(0.5 * (Math.log(df) - logX))
+  }
   return sign * Math.sqrt((df * (1 - x)) / x)
 }
 
