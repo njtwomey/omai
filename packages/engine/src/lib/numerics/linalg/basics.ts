@@ -36,7 +36,17 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { detKernel, scaleExponent, slogdetKernel } from './_kernels.ts'
-import { assemble, identity, matrices, matrixShape, mT, namingNonFinite, squareSize, sym } from './_matrix.ts'
+import {
+  assemble,
+  identity,
+  matrices,
+  matrixShape,
+  mT,
+  namingNonFinite,
+  relativeAsymmetry,
+  squareSize,
+  sym,
+} from './_matrix.ts'
 import { cholesky } from './cholesky.ts'
 import { inv } from './lu.ts'
 import { svdvals } from './svd.ts'
@@ -366,22 +376,7 @@ export function isSymmetric(a: TensorLike, tol = 1e-10): boolean {
   const [v] = promoteFloat(a) as [Value]
   const { m, n } = matrixShape(v.shape, 'isSymmetric')
   if (m !== n) return false
-  return matrices(primalOf(v) as Tensor).every((x) => asymmetryOf(x, n) <= tol)
-}
-
-/** max |a_ij - a_ji| / max |a| of one n x n matrix (0 for the zero matrix, NaN for a non-finite entry). */
-function asymmetryOf(x: Float64Array, n: number): number {
-  let largest = 0
-  let gap = 0
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      const aij = x[i * n + j] ?? 0
-      if (!Number.isFinite(aij)) return Number.NaN
-      largest = Math.max(largest, Math.abs(aij))
-      if (j > i) gap = Math.max(gap, Math.abs(aij - (x[j * n + i] ?? 0)))
-    }
-  }
-  return largest === 0 ? 0 : gap / largest
+  return matrices(primalOf(v) as Tensor).every((x) => relativeAsymmetry(x, n).value <= tol)
 }
 
 /**

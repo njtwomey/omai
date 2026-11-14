@@ -82,3 +82,66 @@ describe('choleskyJitter on a matrix that is singular to working precision', () 
     expect(L.choleskyJitter(hilbert).jitter).toBe(0)
   })
 })
+
+describe('cholesky and eigh refuse a matrix that is not symmetric (numerics review, section 6)', () => {
+  const upperOnly = [
+    [4, 2],
+    [0, 3],
+  ]
+  it('refuses an upper triangle given as a matrix, with the position and size of the gap', () => {
+    // numpy reads the lower triangle ([[2, 0], [0, 1.732]]); the symmetric part is [[4, 1], [1, 3]]: neither is what a caller who
+    // passed the upper triangle means, so it is an error.
+    expect(() => L.cholesky(upperOnly)).toThrow(/not symmetric \(entries \[0, 1\] and \[1, 0\] differ by 5\.0e-1/)
+    expect(() => L.eigh(upperOnly)).toThrow(/eigh: the matrix is not symmetric/)
+    expect(() => L.choleskyJitter(upperOnly)).toThrow(/not symmetric/)
+  })
+  it('reads the symmetric part when asked, and gives the result the documentation promised', () => {
+    const sym = toArray(L.cholesky(upperOnly, { symmetrise: true }))
+    expect(sym).toEqual(
+      toArray(
+        L.cholesky([
+          [4, 1],
+          [1, 3],
+        ]),
+      ),
+    )
+    // The eigenvalues of [[1, 1], [1, 1]], the symmetric part of [[1, 2], [0, 1]], are 0 and 2.
+    const w = toArray(
+      L.eigh(
+        [
+          [1, 2],
+          [0, 1],
+        ],
+        { symmetrise: true },
+      ).eigenvalues,
+    ) as number[]
+    expect(w[0]).toBeCloseTo(0, 14)
+    expect(w[1]).toBeCloseTo(2, 14)
+  })
+  it('accepts rounding-level asymmetry, a 1e-5 finite-difference perturbation, and scale', () => {
+    expect(() =>
+      L.cholesky([
+        [4, 2 + 1e-15],
+        [2, 3],
+      ]),
+    ).not.toThrow()
+    expect(() =>
+      L.eigh([
+        [4, 2 + 1e-5],
+        [2, 3],
+      ]),
+    ).not.toThrow()
+    expect(() =>
+      L.cholesky([
+        [4e200, 2e200 * (1 + 1e-12)],
+        [2e200, 3e200],
+      ]),
+    ).not.toThrow()
+    expect(() =>
+      L.cholesky([
+        [4e-200, 0],
+        [2e-200, 3e-200],
+      ]),
+    ).toThrow(/not symmetric/)
+  })
+})

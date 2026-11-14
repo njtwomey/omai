@@ -41,10 +41,15 @@ import {
   identity,
   matrices,
   mT,
+  requireSymmetric,
   squareSize,
   sym,
 } from './_matrix.ts'
 import { triangularSolve } from './triangular.ts'
+
+interface CholeskyParams {
+  readonly symmetrise: boolean
+}
 
 const lowerSolve = (l: Value, b: Value, transpose = false): Value =>
   triangularSolve(l, b, { lower: true, transpose, unitDiagonal: false })
@@ -52,13 +57,16 @@ const lowerSolve = (l: Value, b: Value, transpose = false): Value =>
 // Phi(X): the lower triangle with the diagonal halved.
 const phi = (x: Value): Value => sub(tril(x), mul(diagEmbed(diagPart(x)), 0.5))
 
-const choleskyPrimitive: Primitive<null> = definePrimitive<null>({
+const choleskyPrimitive: Primitive<CholeskyParams> = definePrimitive<CholeskyParams>({
   name: 'cholesky',
   abstractEval: (xs) => [arg(xs, 0)],
-  impl: ([a]) => {
+  impl: ([a], { symmetrise }) => {
     const x = a as NonNullable<typeof a>
     const n = squareSize(x.shape, 'cholesky')
-    const parts = matrices(x, 'cholesky').map((m) => choleskyKernel(m, n))
+    const parts = matrices(x, 'cholesky').map((m) => {
+      if (!symmetrise) requireSymmetric(m, n, 'cholesky')
+      return choleskyKernel(m, n)
+    })
     return [assemble(x, x.dtype as FloatDType, x.shape.slice(0, -2), [n, n], parts)]
   },
   // dL = L Phi(L^{-1} sym(dA) L^{-T}) (Murray 2016), with the input tangent symmetrised.
@@ -80,14 +88,22 @@ const choleskyPrimitive: Primitive<null> = definePrimitive<null>({
   batch: (xs, ds, p, n) => batchLeading(choleskyPrimitive, xs, ds, p, n),
 })
 
+/** Options of {@link cholesky}. */
+export interface CholeskyOptions {
+  /** Factor the symmetric part `(A + A^T) / 2` of whatever is given, without the symmetry check (default false). */
+  readonly symmetrise?: boolean
+}
+
 /**
- * The Cholesky factor L of a symmetric positive-definite matrix, A = L L^T (numpy.linalg.cholesky). A is used through
- * its symmetric part (A + A^T) / 2, the same as numpy for symmetric input.
+ * The Cholesky factor L of a symmetric positive-definite matrix, A = L L^T (numpy.linalg.cholesky). A symmetric input is factored
+ * as it is; one whose asymmetry exceeds 1e-2 of its largest entry is refused (it is not what the caller means: numpy reads the lower
+ * triangle, and this reads the symmetric part), unless `symmetrise` asks for the symmetric part (A + A^T) / 2.
  *
  * @param a - Symmetric positive-definite matrix `[..., n, n]`.
+ * @param options - `symmetrise`.
  * @returns Lower-triangular L, differentiable (the derivative treats A as symmetric).
  * @throws OmaiError with code `value` when the input has a NaN or infinite entry.
- * @throws OmaiError with code `value` when A is not positive definite.
+ * @throws OmaiError with code `value` when A is not positive definite, or not symmetric to 1e-2 of its largest entry (without `symmetrise`).
  * @concept linear-algebra
  * @index function Cholesky factor of a symmetric positive-definite matrix.
  * @example
@@ -97,9 +113,9 @@ const choleskyPrimitive: Primitive<null> = definePrimitive<null>({
  * toArray(cholesky([[4, 2], [2, 2]])) // => [[2, 0], [1, 1]]
  * ```
  */
-export function cholesky(a: TensorLike): Value {
+export function cholesky(a: TensorLike, options: CholeskyOptions = {}): Value {
   const [av] = promoteFloat(a) as [Value]
-  return bind1(choleskyPrimitive, [av], null)
+  return bind1(choleskyPrimitive, [av], { symmetrise: options.symmetrise ?? false })
 }
 
 /**
@@ -166,6 +182,8 @@ export function choleskyJitter(a: TensorLike, maxJitter = 1e-4): JitteredCholesk
   const [av] = promoteFloat(a) as [Value]
   const n = squareSize(av.shape, 'choleskyJitter')
   assertFinite('choleskyJitter', toFlat(primalOf(av)))
+  // A jitter does not repair asymmetry either, so the ladder is not walked for it.
+  if (av.shape.length === 2) requireSymmetric(toFlat(primalOf(av)), n, 'choleskyJitter')
   try {
     const l = cholesky(av)
     // A pivot below eps^2 of the largest diagonal entry is a matrix that is singular to working precision whatever its

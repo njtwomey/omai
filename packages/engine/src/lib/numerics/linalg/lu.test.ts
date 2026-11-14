@@ -33,7 +33,7 @@ describe('solve with assume', () => {
     upper: (n: number) => matrixOf(n, (i, j) => (i === j ? 3 + rnd() : j > i ? rnd() : 0)),
     spd: (n: number) => {
       const g = matrixOf(n, () => rnd())
-      return matrixOf(n, (i, j) => (i === j ? 1 : 0) + g[i]?.reduce((s, v, k) => s + v * (g[j]?.[k] ?? 0), 0))
+      return matrixOf(n, (i, j) => (i === j ? 1 : 0) + (g[i] ?? []).reduce((s, v, k) => s + v * (g[j]?.[k] ?? 0), 0))
     },
   } as const
   for (const assume of ['diagonal', 'lower', 'upper', 'spd'] as const) {
