@@ -216,6 +216,17 @@ with no continuous latent site with the method's sentence.
   variates (total variance of the gradient, one draw): plain 370, moving average 72, Rao-Blackwellised 50, with a moving average 16, learned
   linear 16. REBAR and RELAX are not built, nor the input-dependent network baseline of NVIL; the learned linear baseline of `traceGraphElbo`
   regresses on the site's parents only.
+- Wave 2e, gap `laplace-degenerate-mode`: the Laplace method says when there is no mode. The log density of a centred hierarchy grows without
+  bound as a scale goes to 0 (into a spike of vanishing width for Neal's funnel), so MAP and Laplace are ill-posed there, and the method
+  ended `completed` with a normal of covariance 1e-30. It now reads `diagnoseMode` at the Hessian and ends `diverged` with a posterior that has
+  no draws, the reason (`degenerateReason`: the density is unbounded towards a scale of 0, use the non-centred parameterisation or a sampler),
+  the findings and the mode it reached (`degeneratePosterior`, exported with the reason); the one-call `laplaceApproximation` keeps its report
+  in the diagnostics. The suite's targets declare it with a new expectation field, `ends: 'diverged'` (the centred eight schools, Neal's funnel
+  and radon under Laplace, the point-mass guide on the centred eight schools), and the matrix gives the cell the library's reason; the
+  non-centred forms are unchanged. The Laplace setting's budget was 50 steps, which left fifty coordinates and the volatility model with the
+  point estimate of an optimiser still climbing (sd 0): it is now 1002 (the method's own cap and the Hessian; it ends when the optimiser
+  converges), and a partial posterior is read as `stopped`, so such a run is `unconverged`. The six cells that are a mode against a mean (a
+  joint mode is not the mode of a marginal, a hump is not the posterior) are declared by their targets with the reason.
 
 ## 0.1.13
 

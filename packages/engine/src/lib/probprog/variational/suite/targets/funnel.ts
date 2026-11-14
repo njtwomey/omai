@@ -32,6 +32,12 @@ const centredSchools: ViTarget = defineViTarget({
       reason:
         'a funnel: the spread of the effects depends on tau, so no Gaussian is wide where tau is large and narrow where it is small; every fit has the mean of mu or tau about one reference sd off and some sd a fraction of the reference (the audit measured mean errors of 0.9 to 1.0 and sd ratios of 0.1 to 1.1)',
     },
+    {
+      settings: { families: ['point', 'laplace'] },
+      ends: 'diverged',
+      reason:
+        'the mode of the centred hierarchy is at tau = 0: as tau goes to 0 the effects are tied to mu and the log density grows without bound, so a point mass or a Laplace fit has no mode to find; the fit runs into the neck and the library flags it instead of giving a point',
+    },
   ],
   reference: {
     kind: 'quadrature',
@@ -54,7 +60,14 @@ const nonCentredSchools: ViTarget = defineViTarget({
     'loose',
     'tau is positive and skewed, so a Gaussian on its logarithm is close and not exact (the audit measured mean errors up to 0.3 and sd ratios of 0.65 to 0.93)',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      deviation: { shows: { meanErrorAbove: 3 }, within: { meanErrorBelow: 30, sdRatioCeiling: 40 } },
+      reason:
+        "the mode of the joint density over (mu, tau, z) is not the mode of the marginal of tau: with the effects free to follow tau the log density is nearly flat in log tau towards large tau (the joint mode is at tau of about 28 against a posterior mean of 3.6), so the Gaussian in log tau is wide and exp of it is a lognormal with a mean and an sd far above the posterior's",
+    },
+  ],
   reference: {
     kind: 'quadrature',
     source:
@@ -84,6 +97,12 @@ const centredFunnel: ViTarget = defineViTarget({
       deviation: { shows: { sdRatioBelow: 0.05 }, within: { meanErrorBelow: 5 } },
       reason:
         'the mode of a funnel is in the neck, where the density is unbounded, so a point mass runs to small v (a mode is not a mean)',
+    },
+    {
+      settings: { families: ['laplace'] },
+      ends: 'diverged',
+      reason:
+        'the mode of a funnel is in the neck: the log density is unbounded (or a spike of vanishing width) towards small v, so the curvature at the point the optimiser reaches is singular and the Laplace fit has no Gaussian to give; the library flags the run instead of giving a covariance of 1e-30',
     },
   ],
   reference: {

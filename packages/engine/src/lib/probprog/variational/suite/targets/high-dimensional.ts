@@ -57,11 +57,19 @@ const logistic30: ViTarget = defineViTarget({
   tags: ['high-dimensional', 'glm', 'classification', 'non-conjugate', 'stored-run'],
   model: logisticManyFeatures,
   dimension: 30,
+  budget: 3,
   tolerance: viTolerance(
     'loose',
     'thirty weights fitted by a short stochastic run: the posterior is near Gaussian, and the largest of thirty errors is held to the audit pass criterion',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      deviation: { shows: { meanErrorAbove: 0.6 }, within: { meanErrorBelow: 2.5, sdRatioFloor: 0.5 } },
+      reason:
+        'the Laplace mean is the mode, and the mode of a logistic posterior is not its mean: in thirty dimensions the largest of the thirty shifts is about one reference sd, while the sds are right (0.87 to 0.95 of the reference)',
+    },
+  ],
   reference: {
     kind: 'reference',
     source:

@@ -25,7 +25,14 @@ const centred: ViTarget = defineViTarget({
     'loose',
     'the function values are tied to the length scale as in a funnel; the guides that fit it are within the audit pass criterion only when the length scale is found',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      deviation: { shows: { meanErrorAbove: 1.5 }, within: { meanErrorBelow: 12 } },
+      reason:
+        'the function values are tied to the length scale as in a funnel: the mode of the joint density over (ell, f) is at a long length scale where the kernel is nearly singular, and the optimiser ends there with a small gradient and a covariance of condition number 1e5, so the length scale is several reference sds off (the mode of the joint density is not the mode of the marginal of ell)',
+    },
+  ],
   reference: {
     kind: 'quadrature',
     source:
@@ -46,7 +53,17 @@ const nonCentred: ViTarget = defineViTarget({
     'loose',
     'a non-centred Gaussian process: the length scale is skewed and the function values depend on it through the transform',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      deviation: {
+        shows: { meanErrorAbove: 0.8, sdRatioAbove: 1.5 },
+        within: { meanErrorBelow: 5, sdRatioCeiling: 6 },
+      },
+      reason:
+        'the length scale is positive and skewed and the mode of the joint density over (ell, z) is not the mode of its marginal: the Gaussian in log ell is centred off the posterior and is wider than it, and the function values inherit both',
+    },
+  ],
   reference: {
     kind: 'quadrature',
     source:

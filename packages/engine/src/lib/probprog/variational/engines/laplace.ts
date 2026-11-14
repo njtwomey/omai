@@ -236,6 +236,65 @@ export function diagnoseMode(um: UnconstrainedModel, fit: LaplaceFit): ModeDiagn
   return { degenerate: messages.length > 0, boundary, conditionNumber, nonFinite, messages }
 }
 
+/**
+ * What to say when a Laplace fit sits at a mode that is not a point of the posterior ({@link diagnoseMode}): the findings and
+ * what to do about them, in one sentence. The log density of a centred hierarchical model increases without bound (or into a
+ * spike of vanishing width) as a scale goes to 0, so MAP and Laplace are ill-posed there, not merely inaccurate.
+ *
+ * @param diagnosis - The diagnosis of the fit.
+ * @returns The reason, empty when the mode is a point of the posterior.
+ * @concept laplace-approximation
+ * @example
+ * ```ts
+ * import { degenerateReason } from 'omai-engine/probprog'
+ * degenerateReason({ degenerate: false, boundary: [], conditionNumber: 1, nonFinite: false, messages: [] }) // => ''
+ * ```
+ */
+export function degenerateReason(diagnosis: ModeDiagnosis): string {
+  if (!diagnosis.degenerate) return ''
+  return `laplace: the posterior mode is degenerate, so there is no Gaussian to take at it: the log density increases without bound (or into a spike of vanishing width) towards a scale of 0, as in the neck of a funnel, and the Hessian there is not a covariance (${diagnosis.messages.join('; ')}); use the non-centred parameterisation, or a sampler`
+}
+
+/**
+ * The posterior of a Laplace fit whose mode is degenerate ({@link diagnoseMode}): no sites and no draws, since the normal
+ * of the inverse Hessian at such a point (a covariance of about 1e-30, or an enormous one) describes nothing, status
+ * `diverged` (the optimiser ran off to the neck of the funnel) and the reason, the findings and the point it reached in the
+ * diagnostics, so that the MAP point is still there to read.
+ *
+ * @param fit - The fit.
+ * @param diagnosis - Its diagnosis, which must be degenerate.
+ * @returns The posterior.
+ * @concept laplace-approximation
+ * @example
+ * ```ts
+ * import { degeneratePosterior, diagnoseMode, laplaceFit, potentialEnergy, sample } from 'omai-engine/probprog'
+ * import { normal } from 'omai-engine/dists'
+ * const um = potentialEnergy(() => { sample('m', normal(0, 1)) }, undefined)
+ * const fit = laplaceFit(um, [0])
+ * degeneratePosterior({ ...fit, converged: false }, { ...diagnoseMode(um, fit), degenerate: true, messages: ['a spike'] }).status // => 'diverged'
+ * ```
+ */
+export function degeneratePosterior(fit: LaplaceFit, diagnosis: ModeDiagnosis): Posterior {
+  return definePosterior({
+    form: 'variational',
+    engine: 'laplace',
+    sites: [],
+    status: 'diverged',
+    draws: {},
+    diagnostics: {
+      reason: degenerateReason(diagnosis),
+      degenerateMode: true,
+      boundary: [...diagnosis.boundary],
+      conditionNumber: Number.isFinite(diagnosis.conditionNumber) ? diagnosis.conditionNumber : null,
+      messages: [...diagnosis.messages],
+      logDensityAtMode: fit.logDensity,
+      gradNorm: fit.gradNorm,
+      iterations: fit.iterations,
+      mode: toFlat(fit.mode),
+    },
+  })
+}
+
 /** Options of {@link laplaceApproximation}. */
 export interface LaplaceOptions {
   readonly init?: InitStrategy

@@ -23,7 +23,14 @@ const radonTarget: ViTarget = defineViTarget({
     'loose',
     'a scale parameter and the effects tied to it: the audit measured mean errors of 0.4 to 0.7 and sd ratios of 0.5 to 1.2 for the guides that fit it',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      ends: 'diverged',
+      reason:
+        'the centred hierarchy has no mode: as the scale of the county intercepts goes to 0 they are tied to their mean and the log density grows without bound, so the optimiser runs to a log scale of about -14 and the curvature there is singular; the library flags the run instead of giving a covariance of 1e-30',
+    },
+  ],
   reference: {
     kind: 'quadrature',
     source:

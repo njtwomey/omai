@@ -2,8 +2,8 @@
  * The Laplace approximation as an inference method in two stages: the optimiser's iterations to the MAP point of the
  * unconstrained log density (L-BFGS, one iteration per step, with the log density and the gradient norm on the tape),
  * then one step for the Hessian and the evidence. While it optimises, `posterior` is the point estimate at the current
- * iterate; after the Hessian it is the normal approximation of the one-call `laplaceApproximation` (unchanged, with its
- * planner entry). The state serialises, so a run resumes and forks.
+ * iterate; after the Hessian it is the normal approximation of the one-call `laplaceApproximation` (with its planner entry),
+ * or, where the mode is degenerate, a posterior that says so and carries no draws. The state serialises, so a run resumes and forks.
  */
 
 import type { Json } from '../../../base/index.ts'
@@ -49,7 +49,15 @@ import {
 } from '../../inference/_support.ts'
 import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
-import { type LaplaceFit, laplaceAt, laplaceEngine, laplacePosterior } from '../engines/laplace.ts'
+import {
+  degeneratePosterior,
+  degenerateReason,
+  diagnoseMode,
+  type LaplaceFit,
+  laplaceAt,
+  laplaceEngine,
+  laplacePosterior,
+} from '../engines/laplace.ts'
 import { failedPosterior } from './variational-posterior.ts'
 
 /** The paths the Laplace method logs. */
@@ -70,6 +78,8 @@ export interface LaplaceRunState {
   readonly iteration: number
   readonly fit: LaplaceFit | null
   readonly failure: string | null
+  /** The fit's mode is degenerate (the density is unbounded towards a scale of 0): `fit` is kept, `failure` says so, the run ends `diverged`. */
+  readonly degenerate: boolean
 }
 
 /** The knobs of {@link laplaceMethod} (the budget and snapshot knobs are added to them). */
@@ -95,10 +105,13 @@ const initFor = (name: string): InitStrategy =>
 /**
  * The Laplace approximation on a model as a method with a fine step: L-BFGS to the MAP point of the unconstrained density
  * one iteration per step, then one step for the Hessian. The run ends `converged` (or `completed` at the iteration cap) after
- * the Hessian and `failed` when no starting point is valid or minus the Hessian is not positive definite. `posterior(state)`
- * is the point estimate at the current iterate while optimising and the normal approximation, with the Laplace evidence, after,
- * and its diagnostics say whether the mode is one (`degenerateMode`, `boundary`, `conditionNumber`, `messages`: a scale that ran
- * to the boundary, an ill-conditioned curvature).
+ * the Hessian, `failed` when no starting point is valid or minus the Hessian is not positive definite, and `diverged` when
+ * the mode is degenerate (a scale ran to the boundary, or the curvature is singular: the log density is unbounded towards a
+ * scale of 0, as in the neck of a funnel, so MAP and Laplace are ill-posed there and no Gaussian is given). `posterior(state)`
+ * is the point estimate at the current iterate while optimising (status `stopped`: the iteration cap or the step budget
+ * ended the run before the Hessian) and the normal approximation, with the Laplace evidence, after; a degenerate mode gives a
+ * posterior with no draws, the status `diverged` and `diagnostics.reason` (use the non-centred parameterisation, or a
+ * sampler), `degenerateMode`, `boundary`, `conditionNumber`, `messages` and the `mode` it reached.
  *
  * @param model - A bound spec, or a program closed over its data.
  * @returns The method, with `check` (a likelihood, continuous latent sites and a differentiable density) and `posterior`.
@@ -128,6 +141,8 @@ export function laplaceMethod(
     return umCache
   }
   const posterior = (state: LaplaceRunState): Posterior => {
+    if (state.degenerate && state.fit !== null)
+      return degeneratePosterior(state.fit, diagnoseMode(unconstrained(), state.fit))
     if (state.failure !== null) return failedPosterior('laplace', state.failure)
     if (state.fit !== null) return laplacePosterior(unconstrained(), state.fit)
     if (state.opt === null) return failedPosterior('laplace', 'no starting point yet')
@@ -157,9 +172,9 @@ export function laplaceMethod(
         ['finite discrete latents'],
         'bound them',
       )
-    // A centred hierarchy has a density that is unbounded as a scale goes to 0: the fit then reports a degenerate mode.
+    // A centred hierarchy has a density that is unbounded as a scale goes to 0: the run then ends `diverged` with the reason.
     const hierarchical = a.features.includes('hierarchical')
-      ? '; a hierarchical scale can run to the boundary, which the fit reports as a degenerate mode (diagnostics.degenerateMode)'
+      ? '; a centred hierarchical scale can run to the boundary, where the run ends diverged with a degenerate mode (use the non-centred parameterisation, or a sampler)'
       : ''
     return yes(
       `continuous latents with a differentiable density (the Hessian must be negative definite at the mode)${priorOnly(a)}${hierarchical}`,
@@ -213,7 +228,7 @@ export function laplaceMethod(
         config: { maxIterations, gradTol },
         init: () => {
           ensure()
-          return { stage: 'init', opt: null, iteration: 0, fit: null, failure: null }
+          return { stage: 'init', opt: null, iteration: 0, fit: null, failure: null, degenerate: false }
         },
         step: (s, ctx) => {
           if (s.stage === 'init') {
@@ -251,6 +266,10 @@ export function laplaceMethod(
               iterations: s.iteration,
               converged: opt.stop?.status === 'converged',
             })
+            // A mode that is not a point of the posterior (the density unbounded towards a scale of 0) has no Gaussian: the run says so.
+            const diagnosis = diagnoseMode(um, fit)
+            if (diagnosis.degenerate)
+              return { ...s, stage: 'done', fit, degenerate: true, failure: degenerateReason(diagnosis) }
             const evidence = laplacePosterior(um, fit).logEvidence?.value
             if (evidence !== undefined && Number.isFinite(evidence)) ctx.log('laplace/logEvidence', evidence)
             return { ...s, stage: 'done', fit }
@@ -261,15 +280,18 @@ export function laplaceMethod(
         done: (s) =>
           s.stage !== 'done'
             ? undefined
-            : s.failure !== null
-              ? 'failed'
-              : s.fit?.converged === true
-                ? 'converged'
-                : 'completed',
+            : s.degenerate
+              ? 'diverged'
+              : s.failure !== null
+                ? 'failed'
+                : s.fit?.converged === true
+                  ? 'converged'
+                  : 'completed',
         serialise: (s) => ({
           stage: s.stage,
           iteration: s.iteration,
           failure: s.failure,
+          degenerate: s.degenerate,
           opt: s.opt === null ? null : stateToJson({ ...s.opt, lineSearch: undefined, curvature: undefined }),
           fit: s.fit === null ? null : stateToJson(s.fit),
         }),
@@ -278,6 +300,7 @@ export function laplaceMethod(
             stage: LaplaceRunState['stage']
             iteration: number
             failure: string | null
+            degenerate?: boolean
             opt: Json | null
             fit: Json | null
           }
@@ -285,6 +308,7 @@ export function laplaceMethod(
             stage: o.stage,
             iteration: o.iteration,
             failure: o.failure,
+            degenerate: o.degenerate ?? false,
             opt: o.opt === null ? null : (stateFromJson(o.opt) as LbfgsState),
             fit: o.fit === null ? null : (stateFromJson(o.fit) as LaplaceFit),
           }

@@ -212,7 +212,10 @@ const METHODS: readonly {
     config: {},
     family: 'laplace',
     label: 'laplace',
-    steps: 50,
+    // one step is one iteration of the optimiser: the knob's default of 1000 iterations, the start and the Hessian (the method
+    // ends as soon as the optimiser converges, so the cap costs nothing where it is not needed; at 50 steps a target of fifty
+    // coordinates, or a funnel, was still climbing and the posterior was the point estimate)
+    steps: 1002,
     summary: 'the Laplace approximation of the unconstrained posterior',
   },
   {

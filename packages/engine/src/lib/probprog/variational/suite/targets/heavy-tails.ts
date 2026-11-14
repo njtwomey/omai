@@ -107,7 +107,14 @@ const cauchyTarget: ViTarget = defineViTarget({
     'coarse',
     'a posterior with several humps: one Gaussian can match its location and spread only roughly',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      deviation: { shows: { sdRatioBelow: 0.5 }, within: { meanErrorBelow: 4, sdRatioFloor: 0.03 } },
+      reason:
+        'the likelihood is not log-concave, so the posterior has a hump at each cluster: the mode the optimiser reaches is the top of one hump, and the Gaussian of its curvature (an sd ratio of 0.12) describes that hump only',
+    },
+  ],
   reference: { kind: 'quadrature', source: 'the posterior density of the location on a grid of 401 points' },
 })
 
