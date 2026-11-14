@@ -21,15 +21,15 @@ import {
 import { special } from './_elementwise.ts'
 import * as k from './_kernels.ts'
 import * as misc from './_misc.ts'
-import { erf } from './erf.ts'
+import { erf, erfcx } from './erf.ts'
 import { log1mexp } from './logistic.ts'
 
 const phi = (x: Value): Value => exp(sub(mul(square(x), -0.5), k.LOG_SQRT_2PI))
 
 const ndtrP = special('ndtr', k.ndtr, [([x]) => phi(x as Value)])
-const logNdtrP = special('logNdtr', k.logNdtr, [
-  ([x], out) => exp(sub(sub(mul(square(x as Value), -0.5), k.LOG_SQRT_2PI), out)),
-])
+// d log Phi(x) / dx = phi(x) / Phi(x) = sqrt(2 / pi) / erfcx(-x / sqrt 2): the quotient of the exponentials, not the exponential
+// of a difference of two numbers near -x^2 / 2 (which cost 1.3e-6 at x = -1e5).
+const logNdtrP = special('logNdtr', k.logNdtr, [([x]) => div(Math.sqrt(2 / Math.PI), erfcx(mul(x as Value, -Math.SQRT1_2)))])
 const ndtriP = special('ndtri', k.ndtri, [(_, out) => exp(add(mul(square(out), 0.5), k.LOG_SQRT_2PI))])
 const owensTP = special('owensT', misc.owensT, [
   // dT/dh = -phi(h) erf(a h / sqrt 2) / 2.

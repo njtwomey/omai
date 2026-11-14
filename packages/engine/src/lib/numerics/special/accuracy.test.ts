@@ -4,7 +4,8 @@
 //   /Users/nialltwomey/workspace/whitebox-js/.venv/bin/python -c "import mpmath as m; m.mp.dps = 50; print(m.beta(-0.5, 3.5))"
 
 import { describe, expect, it } from 'vitest'
-import { item } from '../../tensor/index.ts'
+import { grad } from '../../autodiff/index.ts'
+import { item, tensor, type Value } from '../../tensor/index.ts'
 import * as inc from './_incomplete.ts'
 import * as S from './index.ts'
 
@@ -669,6 +670,44 @@ describe('F22: ndtri and erfcinv next to p = 1/2', () => {
   ]
   it('erfcinv matches mpmath to 1e-14 around 1', () => {
     for (const [y, ref] of erfcinvRows) expectClose(`erfcinv(${y})`, item(S.erfcinv(y)), ref, 1e-14)
+  })
+})
+
+describe('F38: xlogy and xlog1py do not swallow a NaN y (scipy.special.xlogy(0, nan) is nan)', () => {
+  it('returns NaN for x = 0 and y = NaN, and 0 for x = 0 and any other y', () => {
+    expect(item(S.xlogy(0, Number.NaN))).toBeNaN()
+    expect(item(S.xlog1py(0, Number.NaN))).toBeNaN()
+    expect(item(S.xlogy(0, 0))).toBe(0)
+    expect(item(S.xlogy(0, -1))).toBe(0)
+    expect(item(S.xlogy(0, Infinity))).toBe(0)
+    expect(item(S.xlog1py(0, -1))).toBe(0)
+    expect(item(S.xlogy(2, 3))).toBeCloseTo(2 * Math.log(3), 15)
+  })
+})
+
+describe('F25: the derivative of logNdtr in the far tail', () => {
+  // [x, phi(x) / Phi(x)]: mpmath.npdf(x) / mpmath.ncdf(x) at 60 digits.
+  const rows: readonly (readonly [number, number])[] = [
+    [-100000.0, 100000.00001],
+    [-1000.0, 1000.000999998],
+    [-300.0, 300.0033332592634],
+    [-40.0, 40.02496884720726],
+    [-10.0, 10.098093233962512],
+    [-5.0, 5.186503967125842],
+    [-1.0, 1.525135276160981],
+    [-0.1, 0.8626174715309362],
+    [0.0, 0.7978845608028654],
+    [0.5, 0.5091604338370335],
+    [1.0, 0.2875999709391784],
+    [5.0, 1.4867199409049056e-6],
+    [10.0, 7.694598626706419e-23],
+    [30.0, 1.4736461348785476e-196],
+  ]
+  it('grad(logNdtr) matches mpmath to 1e-13 (it was 1.3e-6 at -1e5)', () => {
+    for (const [x, ref] of rows) {
+      const g = grad((v: Value) => S.logNdtr(v))(tensor(x)) as Value
+      expectClose(`d logNdtr(${x})`, item(g), ref, 1e-13)
+    }
   })
 })
 
