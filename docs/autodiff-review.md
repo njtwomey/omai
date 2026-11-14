@@ -35,7 +35,6 @@ section "Shapes, specialised behaviours and typed tensors" (after "Improvements"
 shapes and structure.
 
 Top ten, most severe first:
-
 1. F01: `customVjp`, `customJvp`, `checkpoint` (and `implicitRoot`) whose function closes over a differentiated value give
    a wrong result: `grad` returns an escaped tracer, a zero gradient, or silently skips the custom rule.
 2. F02: `checkpoint` with policy `everything`, `matmuls` or a predicate gives a wrong Hessian (`hessian`, `hvp`, grad of
@@ -204,7 +203,7 @@ File: `tensor/ops/reduce.ts:507-514` (`norm` ord 2 is `sqrt(sum(square(x)))`; `s
 
 ```ts
 grad((x: Value) => norm(x))(tensor([1e-200, 1e-200])) // observed [0, 0]     expected [0.7071, 0.7071]
-grad((x: Value) => norm(x))(tensor([1e200, 1e200]))   // observed [0, 0]     expected [0.7071, 0.7071]
+grad((x: Value) => norm(x))(tensor([1e200, 1e200])) // observed [0, 0]     expected [0.7071, 0.7071]
 grad((x: Value) => norm(x))(tensor([1e20, 1e20], { dtype: 'float32' })) // observed [0, 0]
 ```
 
@@ -222,7 +221,7 @@ File: `autodiff/transforms.ts:267` (`outShape = n === 0 ? [0] : ...`).
 
 ```ts
 jacfwd((x: Value) => sum(x))(zeros([0, 3])).shape // observed [0, 0, 3]  expected [0, 3]  (scalar output, input [0, 3])
-jacfwd((x: Value) => sum(x))(zeros([0])).shape    // observed [0, 0]     expected [0]
+jacfwd((x: Value) => sum(x))(zeros([0])).shape // observed [0, 0]     expected [0]
 ```
 
 `jacrev` is right in both. `hessian` goes through `jacfwd`, so a Hessian of an empty parameter vector has the wrong shape.
@@ -235,8 +234,18 @@ Files: `numerics/linalg/basics.ts:76-84` (`slogdet` rules use `inv(a)`), `:127` 
 
 ```ts
 import { det } from 'omai-engine/numerics/linalg'
-det(tensor([[1, 2], [2, 4]]))                       // 0 (fine)
-grad((a: Value) => det(a))(tensor([[1, 2], [2, 4]])) // throws "solve: matrix is singular". Expected [[4, -2], [-2, 1]] (the cofactors).
+det(
+  tensor([
+    [1, 2],
+    [2, 4],
+  ]),
+) // 0 (fine)
+grad((a: Value) => det(a))(
+  tensor([
+    [1, 2],
+    [2, 4],
+  ]),
+) // throws "solve: matrix is singular". Expected [[4, -2], [-2, 1]] (the cofactors).
 ```
 
 A rank n-1 matrix has a non-zero cofactor gradient and a rank below n-1 has a zero one; neither is NaN-prone in the
@@ -253,9 +262,9 @@ Fix: give `det` its own rule using the adjugate computed from the SVD (or from t
 Files: `tensor/ops/reduce.ts:514`, `numerics/linalg/basics.ts:154-` (`'fro'`).
 
 ```ts
-grad((x: Value) => norm(x, 3))(tensor([0, 0]))   // observed [NaN, NaN]   expected [0, 0] (the p-norm is C1 for p > 1)
+grad((x: Value) => norm(x, 3))(tensor([0, 0])) // observed [NaN, NaN]   expected [0, 0] (the p-norm is C1 for p > 1)
 grad((x: Value) => norm(x, 1.5))(tensor([0, 0])) // observed [NaN, NaN]
-grad((x: Value) => norm(x, 3))(tensor([0, 2]))   // [0, 1]: fine, only the all-zero case fails (0 * Infinity)
+grad((x: Value) => norm(x, 3))(tensor([0, 2])) // [0, 1]: fine, only the all-zero case fails (0 * Infinity)
 import { norm as laNorm } from 'omai-engine/numerics/linalg'
 grad((a: Value) => laNorm(a, 'fro'))(zeros([2, 2])) // [NaN, ...]   while tensor norm(a) at zero gives [0, ...]
 ```
@@ -291,7 +300,7 @@ Files: `numerics/linalg/eigh.ts:88-105`, `numerics/linalg/svd.ts:100-130` (the e
 
 ```ts
 // f(A) = sum(W * V diag(exp(w)) V^T): an analytic matrix function, so finite everywhere
-grad(matfun)(diag([1, 1, 2]))  // observed all NaN;  reference grad of sum(W * expm(sym A)) is finite: [0.815, -0.136, 1.635, ...]
+grad(matfun)(diag([1, 1, 2])) // observed all NaN;  reference grad of sum(W * expm(sym A)) is finite: [0.815, -0.136, 1.635, ...]
 // same with svd at the identity (repeated singular values)
 ```
 
@@ -345,7 +354,10 @@ new trace and the result is a nested tracer or garbage rather than an error.
 
 ```ts
 let leaked: Value
-grad((x: Value) => { leaked = x; return sum(x) })(tensor([1, 2]))
+grad((x: Value) => {
+  leaked = x
+  return sum(x)
+})(tensor([1, 2]))
 const r = grad((y: Value) => sum(mul(y, leaked)))(tensor([3, 4])) // no error; r is a traced value
 toArray(r) // throws "toFlat needs a concrete tensor, not a traced value"
 ```
@@ -460,9 +472,9 @@ asymptotics are the same as JAX's, the constants are about a batched-matmul fact
 Files: `autodiff/transforms.ts:69-75` (`cts[i] ?? null`), `:197-201` (`tleaves[i] ?? null`).
 
 ```ts
-jvp((x: Value) => mul(x, x), tensor([1, 2]), tensor(1)).tangent                       // [2, 4]: a scalar tangent broadcasts, no error
+jvp((x: Value) => mul(x, x), tensor([1, 2]), tensor(1)).tangent // [2, 4]: a scalar tangent broadcasts, no error
 jvp((x: Value) => mul(x, x), tensor([1, 2]), tensor([1, 1], { dtype: 'float32' })).tangent // accepted
-vjp((x: Value) => [mul(x, x), sum(x)], tensor([1, 2])).pullback([tensor([1, 1])] as any)  // accepted: the missing cotangent is zero
+vjp((x: Value) => [mul(x, x), sum(x)], tensor([1, 2])).pullback([tensor([1, 1])] as any) // accepted: the missing cotangent is zero
 ```
 
 A tangent of the wrong shape that does not broadcast fails later with a message about broadcasting, not about tangents. JAX
@@ -541,23 +553,22 @@ Worst errors measured over random inputs of several shapes (scalar, 1-D, 2-D, `[
 central differences, "dot" is the adjoint identity, "hvp" is the Hessian-vector product by both orders against a difference of
 the gradient. The gradient had the input's shape and dtype in every case.
 
-| Family | Checks | vjp | jvp | dot | hvp |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Unary elementwise (exp, expm1, log, log1p, log2, log10, sqrt, trig and inverse trig, hyperbolic and inverse, sigmoid, softplus, relu, abs, square, reciprocal, clip; the float32 round trip `cast` is excluded, its finite difference is noise) | 174 | 8e-11 | 3e-11 | 3e-16 | 2e-10 |
-| Binary elementwise with broadcasting (add, sub, mul, div, pow, atan2, maximum, minimum, mod; 7 shape pairs each; the checks of `maximum`, `minimum` and `mod` are first order) | 70 | 3e-11 | 1e-10 | 4e-16 | 3e-10 (second-order checks only) |
-| Reductions with axis and keepdims, scans, softmax and friends (sum, mean, prod, max, min, logsumexp, variance, std, norms, cumsum, cumprod, softmax, logSoftmax) | 123 | 4e-10 | 2e-9 | 4e-16 | 3e-8 |
-| matmul (batch, broadcast batch, vector, transposed), dot, vdot, outer, inner, tensordot, einsum (18 specs), kron, trace, diagonal | 38 | 3e-13 | 9e-13 | 1e-15 | 6e-13 |
-| Shape ops (reshape, transpose, swapaxes, moveaxis, squeeze, broadcastTo, sumToShape, concat, stack, slice with steps and negative steps, split, flip, roll, tile, repeat, pad, slidingWindowView) | 23 | 3e-13 | 2e-13 | 4e-16 | 1e-13 |
-| Indexing, scatter in 5 modes, segmentSum, maskedSelect, sort, topk, oneHot, bincount | 18 | 3e-13 | 2e-13 | 2e-16 | 2e-13 |
-| Special functions (lgamma, digamma, polygamma, erf family, ndtr, logNdtr, ndtri, Bessel, elliptic, gammainc, betainc and their shape parameters, hurwitzZeta, owensT, stdtr, lambertW, others) | 127 | 1e-8 | 3e-8 | 9e-16 | 1e-4 (order of a Bessel function) |
-| Linear algebra (cholesky, solve, inv, det, slogdet, triangular solves, eigh, eigvalsh, svd, svdvals, qr, lu, pinv, lstsq, expm, sqrtm, logm, matrixPower, norms, cond, polar, batched) | 50 | 1e-10 | 6e-11 | 6e-16 | 8e-10 |
-| Distributions (logProb, cdf, ppf, entropy, mean, variance of 25 continuous families, in all parameters and in x) | 170 | 6e-10 | 2e-9 | 1e-15 | 8e-11 |
-| nn: conv1d and conv2d (stride, dilation, groups, padding modes), transposed conv, depthwise, pooling, layerNorm, rmsNorm, groupNorm, batchNorm, attention, crossEntropy, fft, rfft, irfft, fft2, convolve, correlate, fftConvolve | 37 | 1e-12 | 1e-12 | 1e-15 | 6e-12 |
-| Activations (22; those with kinks are first order, at points away from the kink) and losses (17), including logits of 800 and logCosh at 900 | 40 | 4e-12 | 8e-12 | 3e-16 | 1e-11 |
-| iir (in b, a and x), charpoly, proxTv1d, squaredDistances | 7 | 2e-12 | 3e-13 | 7e-16 | 5e-13 |
+| Family                                                                                                                                                                                                                                          | Checks |   vjp |   jvp |   dot |                               hvp |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----: | ----: | ----: | ----: | --------------------------------: |
+| Unary elementwise (exp, expm1, log, log1p, log2, log10, sqrt, trig and inverse trig, hyperbolic and inverse, sigmoid, softplus, relu, abs, square, reciprocal, clip; the float32 round trip `cast` is excluded, its finite difference is noise) |    174 | 8e-11 | 3e-11 | 3e-16 |                             2e-10 |
+| Binary elementwise with broadcasting (add, sub, mul, div, pow, atan2, maximum, minimum, mod; 7 shape pairs each; the checks of `maximum`, `minimum` and `mod` are first order)                                                                  |     70 | 3e-11 | 1e-10 | 4e-16 |  3e-10 (second-order checks only) |
+| Reductions with axis and keepdims, scans, softmax and friends (sum, mean, prod, max, min, logsumexp, variance, std, norms, cumsum, cumprod, softmax, logSoftmax)                                                                                |    123 | 4e-10 |  2e-9 | 4e-16 |                              3e-8 |
+| matmul (batch, broadcast batch, vector, transposed), dot, vdot, outer, inner, tensordot, einsum (18 specs), kron, trace, diagonal                                                                                                               |     38 | 3e-13 | 9e-13 | 1e-15 |                             6e-13 |
+| Shape ops (reshape, transpose, swapaxes, moveaxis, squeeze, broadcastTo, sumToShape, concat, stack, slice with steps and negative steps, split, flip, roll, tile, repeat, pad, slidingWindowView)                                               |     23 | 3e-13 | 2e-13 | 4e-16 |                             1e-13 |
+| Indexing, scatter in 5 modes, segmentSum, maskedSelect, sort, topk, oneHot, bincount                                                                                                                                                            |     18 | 3e-13 | 2e-13 | 2e-16 |                             2e-13 |
+| Special functions (lgamma, digamma, polygamma, erf family, ndtr, logNdtr, ndtri, Bessel, elliptic, gammainc, betainc and their shape parameters, hurwitzZeta, owensT, stdtr, lambertW, others)                                                  |    127 |  1e-8 |  3e-8 | 9e-16 | 1e-4 (order of a Bessel function) |
+| Linear algebra (cholesky, solve, inv, det, slogdet, triangular solves, eigh, eigvalsh, svd, svdvals, qr, lu, pinv, lstsq, expm, sqrtm, logm, matrixPower, norms, cond, polar, batched)                                                          |     50 | 1e-10 | 6e-11 | 6e-16 |                             8e-10 |
+| Distributions (logProb, cdf, ppf, entropy, mean, variance of 25 continuous families, in all parameters and in x)                                                                                                                                |    170 | 6e-10 |  2e-9 | 1e-15 |                             8e-11 |
+| nn: conv1d and conv2d (stride, dilation, groups, padding modes), transposed conv, depthwise, pooling, layerNorm, rmsNorm, groupNorm, batchNorm, attention, crossEntropy, fft, rfft, irfft, fft2, convolve, correlate, fftConvolve               |     37 | 1e-12 | 1e-12 | 1e-15 |                             6e-12 |
+| Activations (22; those with kinks are first order, at points away from the kink) and losses (17), including logits of 800 and logCosh at 900                                                                                                    |     40 | 4e-12 | 8e-12 | 3e-16 |                             1e-11 |
+| iir (in b, a and x), charpoly, proxTv1d, squaredDistances                                                                                                                                                                                       |      7 | 2e-12 | 3e-13 | 7e-16 |                             5e-13 |
 
 Beyond the first derivative:
-
 - Taylor mode: `taylorCoefficients` to order 5 agrees with five nested `jvp`s to 2e-15 for 20 functions, including functions
   that go through the generic jvp fallback (`lgamma`, `erf`), `det`, `solve`, `cholesky`, `cumprod`, `logsumexp`.
 - Nesting and perturbation confusion: grad of grad of grad of `x^3`; the classic `x * d/dy(x y)` in all four mixes of
@@ -635,7 +646,6 @@ Beyond the first derivative:
 ## Improvements
 
 Ideas beyond the findings, in rough order of value.
-
 1. Closure conversion for `checkpoint`, `customVjp`, `customJvp` and the implicit-function and ODE wrappers (F01); with it
    the library has the full JAX behaviour for "functions that close over parameters", which is how neural-network code
    is usually written.
@@ -687,17 +697,17 @@ tag with no runtime property, which is a working precedent for phantom types her
 
 **Ranks.**
 
-| Case | What happens |
-| --- | --- |
-| rank 0 (scalar) | elementwise ops and reductions work; a number operand is a weak scalar of the other operand's dtype (`coerce2`); `matmul` and `dot` of a scalar throw (`dot` multiplies, `matmul` rejects) |
-| vector . vector | `dot`/`matmul`: both are padded with `expandDims` to `[1,k]` and `[k,1]`, one `matmul` primitive, then `squeeze` (3 to 4 primitive binds, the general matmul loop with `m = n = 1`) |
-| matrix . vector | `matmul` pads the vector to `[k,1]`, runs the general loop with `n = 1` (inner loop of length 1 per element), squeezes |
-| vector . matrix | padded to `[1,k]`; the loop is the efficient case (`j` runs over the row) |
-| matrix . matrix | one `matmul` primitive, loop order `i, p, j`, accumulating into the output row; no blocking; 1.00x a plain `ikj` loop |
-| batched, batch-broadcast | the batch axes broadcast through a `broadcastIndex` table (allocated even when the batch is empty); same kernel per batch |
-| `outer` | `reshape`, two `expandDims`, then a broadcast `mul`; no matmul |
+| Case                           | What happens                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| rank 0 (scalar)                | elementwise ops and reductions work; a number operand is a weak scalar of the other operand's dtype (`coerce2`); `matmul` and `dot` of a scalar throw (`dot` multiplies, `matmul` rejects)                                                                                                   |
+| vector . vector                | `dot`/`matmul`: both are padded with `expandDims` to `[1,k]` and `[k,1]`, one `matmul` primitive, then `squeeze` (3 to 4 primitive binds, the general matmul loop with `m = n = 1`)                                                                                                          |
+| matrix . vector                | `matmul` pads the vector to `[k,1]`, runs the general loop with `n = 1` (inner loop of length 1 per element), squeezes                                                                                                                                                                       |
+| vector . matrix                | padded to `[1,k]`; the loop is the efficient case (`j` runs over the row)                                                                                                                                                                                                                    |
+| matrix . matrix                | one `matmul` primitive, loop order `i, p, j`, accumulating into the output row; no blocking; 1.00x a plain `ikj` loop                                                                                                                                                                        |
+| batched, batch-broadcast       | the batch axes broadcast through a `broadcastIndex` table (allocated even when the batch is empty); same kernel per batch                                                                                                                                                                    |
+| `outer`                        | `reshape`, two `expandDims`, then a broadcast `mul`; no matmul                                                                                                                                                                                                                               |
 | `tensordot`, `inner`, `einsum` | transposes to put the contracted axes together (copies), reshape (view), one `matmul`; `einsum` contracts pairwise left to right through `matmul` when every output letter is present, else a broadcast product and a `sum`; no contraction-order search; repeated letters take a `diagonal` |
-| rank 3 and above | elementwise ops: general broadcasting; matmul: leading axes are batch axes |
+| rank 3 and above               | elementwise ops: general broadcasting; matmul: leading axes are batch axes                                                                                                                                                                                                                   |
 
 **Views and copies.** `reshape` is a view: the impl wraps the same `data` buffer in a new shape (`tensor/ops/shape.ts:25`), safe because
 tensors are immutable by contract. `transpose`, `swapaxes`, `moveaxis`, `slice`, `flip`, `roll`, `pad`, `concat`, `take`, `broadcastTo` and
@@ -716,7 +726,6 @@ raw loop 0.03 us; the shape handling and one allocation are the whole difference
 0.36 us forward (2.9x for recording and the reverse sweep).
 
 **Structure-aware paths today: none by detection, several by name.**
-
 - Diagonal: `diag`, `eye`, `diagEmbed` build dense `n x n` arrays. `diag(d) @ y` is a dense matmul; nothing turns it into `d * y`.
   `solve` and `inv` of a diagonal matrix run the full LU.
 - Triangular: `solveTriangular`, `invTriangular`, `triangularSolve` (`numerics/linalg/triangular.ts`) exist as a separate primitive with its own
@@ -737,40 +746,39 @@ themselves (`d * y`).
 
 Ratios, library over reference (larger means more to gain). n is the matrix size.
 
-| Case | Size | Library | Reference | Ratio |
-| --- | --- | ---: | ---: | ---: |
-| `dot` | n = 100 / 1e3 / 1e5 | 1.04 / 4.3 / 365 us | 0.11 / 1.0 / 99 us (plain loop) | 9.6x / 4.3x / 3.7x |
-| `dot` | n = 3 | 0.69 us | 0.01 us | 87x (call overhead, not arithmetic) |
-| gemv `A @ x` | 100x100 / 500x500 / 2000x500 | 38 / 928 / 3712 us | 7.1 / 253 / 1006 us (plain loop) | 5.3x / 3.7x / 3.7x |
-| `matmul` | 32 / 128 / 256 | 43 / 2574 / 20162 us | 43 / 2566 / 20070 us (plain `ikj`) | 1.01x / 1.00x / 1.00x |
-| batched `[64,32,32]@[64,32,32]` | | 2830 us | 2760 us (loop of 64) | 1.03x |
-| 64 tiny `[4,4]` products | one batched call vs 64 calls | 9.8 us | 53 us | 0.18x (batching wins 5.4x) |
-| `outer` | 1000 x 1000 / 3000 x 3000 | 1972 / 16958 us | 2084 / 18517 us | 0.95x / 0.92x |
-| `norm` (2) | n = 100 / 1e5 / 1e6 | 2.2 / 281 / 2833 us | 0.07 / 99 / 997 us (fused loop) | 30x / 2.8x / 2.8x |
-| `sum` | n = 1e5 / 1e6 | 99.5 / 994 us | 98 / 999 us | 1.0x |
-| `A^T y` | 300x300 | 1128 us | 361 us (`A y`) | 3.1x (the transpose copy) |
-| `grad` of `sum(A @ x)` wrt `x` | 500x500 | 4242 us | 998 us (forward) | 4.3x |
-| `A^T B` as transpose copy + matmul | 32 / 128 / 256 | 48 / 2669 / 20537 us | 42 / 2871 / 20474 us (stride kernel) | 1.1x / 0.93x / 1.0x (the copy is O(n^2), the product O(n^3)) |
+| Case                               | Size                         |              Library |                            Reference |                                                        Ratio |
+| ---------------------------------- | ---------------------------- | -------------------: | -----------------------------------: | -----------------------------------------------------------: |
+| `dot`                              | n = 100 / 1e3 / 1e5          |  1.04 / 4.3 / 365 us |      0.11 / 1.0 / 99 us (plain loop) |                                           9.6x / 4.3x / 3.7x |
+| `dot`                              | n = 3                        |              0.69 us |                              0.01 us |                          87x (call overhead, not arithmetic) |
+| gemv `A @ x`                       | 100x100 / 500x500 / 2000x500 |   38 / 928 / 3712 us |     7.1 / 253 / 1006 us (plain loop) |                                           5.3x / 3.7x / 3.7x |
+| `matmul`                           | 32 / 128 / 256               | 43 / 2574 / 20162 us |   43 / 2566 / 20070 us (plain `ikj`) |                                        1.01x / 1.00x / 1.00x |
+| batched `[64,32,32]@[64,32,32]`    |                              |              2830 us |                 2760 us (loop of 64) |                                                        1.03x |
+| 64 tiny `[4,4]` products           | one batched call vs 64 calls |               9.8 us |                                53 us |                                   0.18x (batching wins 5.4x) |
+| `outer`                            | 1000 x 1000 / 3000 x 3000    |      1972 / 16958 us |                      2084 / 18517 us |                                                0.95x / 0.92x |
+| `norm` (2)                         | n = 100 / 1e5 / 1e6          |  2.2 / 281 / 2833 us |      0.07 / 99 / 997 us (fused loop) |                                            30x / 2.8x / 2.8x |
+| `sum`                              | n = 1e5 / 1e6                |        99.5 / 994 us |                          98 / 999 us |                                                         1.0x |
+| `A^T y`                            | 300x300                      |              1128 us |                       361 us (`A y`) |                                    3.1x (the transpose copy) |
+| `grad` of `sum(A @ x)` wrt `x`     | 500x500                      |              4242 us |                     998 us (forward) |                                                         4.3x |
+| `A^T B` as transpose copy + matmul | 32 / 128 / 256               | 48 / 2669 / 20537 us | 42 / 2871 / 20474 us (stride kernel) | 1.1x / 0.93x / 1.0x (the copy is O(n^2), the product O(n^3)) |
 
 Structured against dense, same machine, `n x n` with `n x n` right-hand side `Y` and vector right-hand side `y`:
 
-| Case | n = 100 | n = 300 | Specialised route |
-| --- | ---: | ---: | --- |
-| `diag(d) @ Y` | 46x | 183x | `d[:, None] * Y` |
-| `diag(d) @ y` | 62x | 366x | `d * y` |
-| `solve(diag(d), y)` | 779x | 11 950x | `y / d` |
-| `inv(diag(d))` | 3 409x | 61 500x | `1 / d` |
-| `solve(L, y)`, `L` lower triangular | 18x | 57x | `solveTriangular` |
-| `solve(L, Y)` | 2.2x | 2.0x | `solveTriangular` (n^3 against 2 n^3 / 3 + 2 n^3 for LU and two sweeps) |
-| `tril(A) @ B` | up to 2.0x | 2.0x | a triangular kernel (half the flops; not implemented, 2.0x is the flop ratio, measured as dense against half of dense) |
-| `A^T A` | up to 2.1x | 2.1x | a symmetric rank-k kernel (half the flops; same caveat) |
-| `solve(S, Y)`, `S` SPD | 1.0x | 0.9x | `cholesky` + `choSolve`: no gain, `choSolve` is two unblocked triangular sweeps at about 1 GFLOP/s |
-| `inv(S)`, `det(S)` | 1.0x / 1.0x | 0.9x / 1.4x | Cholesky route |
-| `grad` of `sum(solve(S, Y))` wrt `S` | 0.5x | 0.5x | the Cholesky route is twice as slow under `grad` (its vjp does more work) |
-| `solve` of a tridiagonal as dense | 0.8x | 0.9x | `solveTridiagonal` is the same dense solve plus building the matrix (F29); an O(n) kernel would be about 10^4x at n = 300 |
+| Case                                 |     n = 100 |     n = 300 | Specialised route                                                                                                         |
+| ------------------------------------ | ----------: | ----------: | ------------------------------------------------------------------------------------------------------------------------- |
+| `diag(d) @ Y`                        |         46x |        183x | `d[:, None] * Y`                                                                                                          |
+| `diag(d) @ y`                        |         62x |        366x | `d * y`                                                                                                                   |
+| `solve(diag(d), y)`                  |        779x |     11 950x | `y / d`                                                                                                                   |
+| `inv(diag(d))`                       |      3 409x |     61 500x | `1 / d`                                                                                                                   |
+| `solve(L, y)`, `L` lower triangular  |         18x |         57x | `solveTriangular`                                                                                                         |
+| `solve(L, Y)`                        |        2.2x |        2.0x | `solveTriangular` (n^3 against 2 n^3 / 3 + 2 n^3 for LU and two sweeps)                                                   |
+| `tril(A) @ B`                        |  up to 2.0x |        2.0x | a triangular kernel (half the flops; not implemented, 2.0x is the flop ratio, measured as dense against half of dense)    |
+| `A^T A`                              |  up to 2.1x |        2.1x | a symmetric rank-k kernel (half the flops; same caveat)                                                                   |
+| `solve(S, Y)`, `S` SPD               |        1.0x |        0.9x | `cholesky` + `choSolve`: no gain, `choSolve` is two unblocked triangular sweeps at about 1 GFLOP/s                        |
+| `inv(S)`, `det(S)`                   | 1.0x / 1.0x | 0.9x / 1.4x | Cholesky route                                                                                                            |
+| `grad` of `sum(solve(S, Y))` wrt `S` |        0.5x |        0.5x | the Cholesky route is twice as slow under `grad` (its vjp does more work)                                                 |
+| `solve` of a tridiagonal as dense    |        0.8x |        0.9x | `solveTridiagonal` is the same dense solve plus building the matrix (F29); an O(n) kernel would be about 10^4x at n = 300 |
 
 Reading of the tables:
-
 1. The biggest wins are exact-structure cases that a user would normally write another way: a diagonal (two to four orders of magnitude, because the
    dense route is O(n^3) or O(n^2) against O(n)) and a triangular solve with a vector right-hand side (57x at n = 300). These are worth having.
 2. The vector routes (`dot`, gemv, `norm`) are 2.8x to 3.7x off a plain loop at large sizes and 10x to 90x at tiny sizes. That is a rank dispatch, not structure.
@@ -833,7 +841,6 @@ meaning is a contract, not a computation. `Value` and `TensorLike` stay the inpu
 ### Recommendation
 
 Do the runtime work first and keep the type system as it is; add structure by detection and by explicit operators, and do not add a tag to `Tensor` until a use case needs it.
-
 1. **Rank dispatch inside the existing ops (no type, no API change, bit-identical results).** `dot` and `vdot` (plain loop, no padding binds), `matmul` with a vector operand (gemv and
    vector-matrix kernels), a fused sum of squares for `norm`/`std`/`variance`, a blocked `transpose`, and a stride-aware `matmul` flag so the vjp's `swapaxes` is not a copy. Measure with
    `b1.ts`-style benchmarks: targets are `dot` 3.7x, gemv 3.7x, `norm` 2.8x, tiny `dot` 10x to 90x, `A^T y` 3x, the matvec gradient 4x. The existing property tests compare against the
