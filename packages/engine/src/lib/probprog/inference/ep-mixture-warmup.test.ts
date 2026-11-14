@@ -33,10 +33,13 @@ function clusters(rows: number, seed: number, separation = 3) {
 const data = clusters(150, 1)
 const bound = (ordered: boolean) => gaussianMixtureModel({ components: 2, ordered }).bind({ y: data.y })
 
-/** The posterior summary of a run of `epSpecMethod`: the means, sorted, and the spread. */
+/**
+ * The posterior summary of a run of `epSpecMethod`: the means, sorted, and the spread. The tolerance is 1e-3: the assertions
+ * are a sd of the truth (0.1 to 0.2), and the run at 1e-6 (177 sweeps, 5.6 s) differs from this one (72 sweeps, 2.3 s) by 4e-4.
+ */
 function fit(ordered: boolean, config: Record<string, unknown>) {
   const method = epSpecMethod(bound(ordered))
-  const run = session(method, { steps: 200, mode: 'eager', config: { tol: 1e-6, ...config } })
+  const run = session(method, { steps: 200, mode: 'eager', config: { tol: 1e-3, ...config } })
   const rows = method.posterior?.(run.state, run.config).summary() ?? []
   return {
     mu: rows

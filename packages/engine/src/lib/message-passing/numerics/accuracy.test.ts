@@ -741,60 +741,63 @@ describe('the error of the numeric rules against a high-order reference', () => 
     }
   })
 
-  it('likelihood-triple: a Student-t with a random location, scale and degrees of freedom, an ordinal outcome with random cut points', () => {
-    const cases: [string, number, Record<string, number>, [number, number][]][] = [
+  // A Student-t with a random location, scale and degrees of freedom, and an ordinal outcome with random cut points. One test per
+  // case: each is a three-dimensional reference of two million nodes (0.3 to 2.5 s, the ordinal probit ones the slowest), and all
+  // five in one test took 6.7 s.
+  const tripleCases: [string, number, Record<string, number>, [number, number][]][] = [
+    [
+      'student-t-full',
+      2.4,
+      {},
       [
-        'student-t-full',
-        2.4,
-        {},
-        [
-          [0.3, 1],
-          [-0.2, 0.4],
-          [1.2, 0.5],
-        ],
+        [0.3, 1],
+        [-0.2, 0.4],
+        [1.2, 0.5],
       ],
+    ],
+    [
+      'student-t-full',
+      -0.5,
+      {},
       [
-        'student-t-full',
-        -0.5,
-        {},
-        [
-          [0.5, 0.3],
-          [0, 0.2],
-          [1.8, 0.3],
-        ],
+        [0.5, 0.3],
+        [0, 0.2],
+        [1.8, 0.3],
       ],
+    ],
+    [
+      'ordinal-probit-cuts',
+      1,
+      { categories: 4 },
       [
-        'ordinal-probit-cuts',
-        1,
-        { categories: 4 },
-        [
-          [0.4, 1],
-          [-0.8, 0.5],
-          [0.7, 0.6],
-        ],
+        [0.4, 1],
+        [-0.8, 0.5],
+        [0.7, 0.6],
       ],
+    ],
+    [
+      'ordinal-logit-cuts',
+      2,
+      { categories: 4 },
       [
-        'ordinal-logit-cuts',
-        2,
-        { categories: 4 },
-        [
-          [-0.5, 1.5],
-          [0.2, 0.8],
-          [1.1, 0.4],
-        ],
+        [-0.5, 1.5],
+        [0.2, 0.8],
+        [1.1, 0.4],
       ],
+    ],
+    [
+      'ordinal-probit-cuts',
+      1,
+      { categories: 3 },
       [
-        'ordinal-probit-cuts',
-        1,
-        { categories: 3 },
-        [
-          [0, 4],
-          [-1, 3],
-          [1, 3],
-        ],
+        [0, 4],
+        [-1, 3],
+        [1, 3],
       ],
-    ]
-    for (const [likelihood, y, extra, cavities] of cases) {
+    ],
+  ]
+  for (const [likelihood, y, extra, cavities] of tripleCases)
+    it(`likelihood-triple: ${likelihood} y=${y} ${cavities.map(([m, v]) => `N(${m},${v})`).join(' ')}`, () => {
       const params = { likelihood, y, ...extra }
       const density = tripleLikelihoods()[likelihood]?.density(y, params) as (a: number, b: number, c: number) => number
       const args = cavities.map(([m, v]) => gaussianArg(m, v))
@@ -822,8 +825,7 @@ describe('the error of the numeric rules against a high-order reference', () => 
           params,
           r.gauss((a, b, c) => [a, b, c][to] as number),
         )
-    }
-  })
+    })
 
   it('negative-binomial-dispersion', () => {
     for (const [y, mu, vu, ms, vs] of [

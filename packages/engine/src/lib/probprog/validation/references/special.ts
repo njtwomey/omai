@@ -3,11 +3,13 @@
  * function (the library's `ndtr`, and a fast approximation for a grid that calls it millions of times).
  */
 
-import { lgamma, ndtr } from '../../../numerics/special/index.ts'
-import { item } from '../../../tensor/index.ts'
+import { lgamma, ndtr } from '../../../numerics/special/_kernels.ts'
+
+// The kernels of the tensor functions `lgamma` and `ndtr` (the same numbers, without a tensor made and read back for every call: the
+// references call them millions of times).
 
 /** `log Gamma(x)` of a number. */
-export const lg = (x: number): number => item(lgamma(x))
+export const lg = (x: number): number => lgamma(x)
 
 /** The sum of a list of numbers, left to right. */
 export const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
@@ -41,7 +43,7 @@ export function normalPdf(x: number, mean: number, sd: number): number {
  * ```
  */
 export function normalCdf(x: number): number {
-  return item(ndtr(Math.max(-40, Math.min(40, x))))
+  return ndtr(Math.max(-40, Math.min(40, x)))
 }
 
 /**

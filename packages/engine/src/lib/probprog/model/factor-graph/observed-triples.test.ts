@@ -148,7 +148,8 @@ describe('an ordinal outcome with random cut points', () => {
         [-3, 1.5],
         [-0.5, 4.5],
       ],
-      70,
+      // 40 cells per coordinate: the grid of 70 (3.8 s against 0.9 s) gives the same means and sds to 2e-6
+      40,
     )
     // the slope and the cuts share every row (a loop): the means are right and the spreads are 0.75 to 0.95 of the exact ones
     agree(post(marginals, 'slope'), ref.mean[0] as number, ref.sd[0] as number, 0.3, 0.35, 'slope')

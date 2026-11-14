@@ -170,7 +170,7 @@ The Gaussian operators: the prior, the Gaussian factor, the product, equality, t
 
 What several operator folders share: the numeric variational message (`numericMessage`, `numericExpectedLog`) that gives an operator a variational rule from a quadrature of its log density. Part of `omai-engine/message-passing`.
 
-- function `numericMessage`: The non-conjugate variational message to a port by quadrature: natural gradient of the expected log. `src/lib/message-passing/operators/kernel/variational-numeric.ts:250` `omai-engine/message-passing`
+- function `numericMessage`: The non-conjugate variational message to a port by quadrature: natural gradient of the expected log. `src/lib/message-passing/operators/kernel/variational-numeric.ts:268` `omai-engine/message-passing`
 
 ### message-passing/operators/lifts
 

@@ -28,6 +28,16 @@ const fitOf = (kind: string, model: ReturnType<typeof bayesianGam>, config = {})
   return s.probe(s.t, 'gam/fit') as unknown as ReturnType<typeof bayesianGamFit>
 }
 
+/** The ARD form at k = 6 and its EP fit, which two of the tests below compare variational message passing with: made once. */
+let ardSixed: { model: ReturnType<typeof bayesianGam>; ep: ReturnType<typeof fitOf> } | undefined
+const ardSix = (): NonNullable<typeof ardSixed> => {
+  if (ardSixed === undefined) {
+    const model = bayesianGam(x, y, { k: 6, prior: 'ard' })
+    ardSixed = { model, ep: fitOf('ep', model) }
+  }
+  return ardSixed
+}
+
 describe('expectation propagation on the Bayesian GAM', () => {
   const priors = ['penalty', 'spikeSlab', 'ard'] as const
   const hypers = ['logNormal', 'gammaNoise', 'fixed', 'gammaSmooth'] as const
@@ -188,12 +198,17 @@ describe('variational message passing on the non-centred Bayesian GAM', () => {
     expect(lam[1]).toBeGreaterThan(0.7 * reference.hyper.logLambda[1])
   })
 
-  it('runs ARD (each coefficient an apply-product, assembled into one vector): the curve of EP, a band a fifth wider, the noise of EP', () => {
+  // Measured 5.1 s alone (after the speed-ups of the quadrature average of variational-numeric.ts; 8.5 s before), 100 million
+  // evaluations of the density of the 60 noise factors: the 60 sweeps are the fixed point (40 stop short of it: the curve error 0.069
+  // against 0.080), and k = 6 is the least that settles (at k = 5 and 4 the mean field collapses the noise), so the case cannot be made
+  // smaller without testing another run.
+  it('runs ARD (each coefficient an apply-product, assembled into one vector): the curve of EP, a band a fifth wider, the noise of EP', {
+    timeout: 30_000,
+  }, () => {
     // k = 6 keeps the quadrature of the scalar products quick, and 60 sweeps are at the fixed point (the curve moves less than 1e-3 after 50).
-    const model = bayesianGam(x, y, { k: 6, prior: 'ard' })
+    const { model, ep } = ardSix()
     expect(bayesianGamMethods('ard').applicable).toContain('vmp')
     expect(bayesianGamMethods('ard').unavailable['vmp']).toBeUndefined()
-    const ep = fitOf('ep', model)
     const vmp = fitOf('vmp', model, { damping: 0.3, tol: 1e-9, maxSweeps: 60 })
     const sd = model.standardisation.sd
     const worst = Math.max(...vmp.mean.map((m, i) => Math.abs(m - (ep.mean[i] ?? 0)) / sd))
@@ -221,8 +236,7 @@ describe('variational message passing on the non-centred Bayesian GAM', () => {
   it('runs ARD under VMP with no knobs given to the curve of EP and a finite noise, where the undamped run does not reach it', {
     timeout: 120_000,
   }, () => {
-    const model = bayesianGam(x, y, { k: 6, prior: 'ard' })
-    const ep = fitOf('ep', model)
+    const { model, ep } = ardSix()
     // no config: the form's starting knobs are the method's defaults
     const damped = session(bayesianGamMethod('vmp', model, { fit: { gridSize: 20 } }), { steps: 3000, mode: 'eager' })
     expect(damped.t).toBeLessThanOrEqual(60)

@@ -54,8 +54,13 @@ export function dpotrf(a: ArrayLike<number>, n: number): { readonly factor: Floa
  * ```
  */
 export function dpotrs(u: ArrayLike<number>, b: ArrayLike<number>, n: number): Float64Array {
-  const uf = Float64Array.from(u)
-  const y = triangularKernel(uf, Float64Array.from(b), n, 1, { lower: false, transpose: true, unitDiagonal: false })
+  // The kernel copies the right-hand side and never writes the factor, so a typed array goes in as it is.
+  const uf = u instanceof Float64Array ? u : Float64Array.from(u)
+  const y = triangularKernel(uf, b instanceof Float64Array ? b : Float64Array.from(b), n, 1, {
+    lower: false,
+    transpose: true,
+    unitDiagonal: false,
+  })
   return triangularKernel(uf, y, n, 1, { lower: false, transpose: false, unitDiagonal: false })
 }
 

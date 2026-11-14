@@ -219,7 +219,8 @@ describe('epGridMethod on an ARD kernel: a plated vector of length scales beside
         }),
     )
     const method = epGridMethod(bound)
-    const run = session(method, { steps: 5000, mode: 'eager', config: { tol: 1e-10 } })
+    // No checkpoints (this test never seeks): each one is a JSON copy of every node so far, 0.6 s over the run.
+    const run = session(method, { steps: 5000, mode: 'eager', checkpointEvery: 5000, config: { tol: 1e-10 } })
     const post = method.posterior?.(run.state, run.config)
     if (post === undefined) throw new Error('no posterior')
     expect(post.diagnostics?.['hyperparameters']).toEqual(['ell[0]', 'ell[1]', 'variance'])

@@ -81,9 +81,20 @@ describe('the extended atoms', () => {
         expect(bad).toEqual([])
         expect(c.pass).toBe(true)
       }, 300_000)
+      // Reproducibility does not depend on the size of the data, and the run is done twice. The three atoms whose runs are slow at their
+      // default number of observations (mixture-components-learned 3.0 s, clutter-mixture-learned 2.3 s, student-t-full-learned 4.8 s per
+      // run, a three-dimensional numeric site) run on fewer, so both runs together take under 3 s each.
       it('is the same run for the same seed (a calibration is reproducible)', () => {
-        const a = calibrationSample(atom, 3)
-        const b = calibrationSample(atom, 3)
+        const observations: Record<string, number> = {
+          'mixture-components-learned': 8,
+          'clutter-mixture-learned': 8,
+          'student-t-full-learned': 3,
+        }
+        const n = observations[atom.name]
+        const knobs = n === undefined ? {} : { n }
+        const a = calibrationSample(atom, 3, knobs)
+        const b = calibrationSample(atom, 3, knobs)
+        expect(a.rows.length).toBeGreaterThan(0)
         expect(a.rows.map((r) => r.mean)).toEqual(b.rows.map((r) => r.mean))
       })
     } else {

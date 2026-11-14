@@ -43,6 +43,8 @@ function brute(
   ] as const
   const steps = box.map((b) => (b[1] - b[0]) / n)
   const nodes: { l: [number, number, number]; w: number }[] = []
+  // The log partition of the cavity is one number for the whole grid.
+  const cavityLogPartition = W.logPartition(cavity)
   let total = 0
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++)
@@ -52,7 +54,7 @@ function brute(
         const l22 = box[2][0] + (k + 0.5) * (steps[2] as number)
         const det = l11 * l22 - l12 * l12
         if (det <= 0) continue
-        const lq = W.pair(cavity, [Math.log(det), l11, l12, l12, l22]) - W.logPartition(cavity)
+        const lq = W.pair(cavity, [Math.log(det), l11, l12, l12, l22]) - cavityLogPartition
         const w = Math.exp(lq) * integrand(l11, l12, l22)
         nodes.push({ l: [l11, l12, l22], w })
         total += w

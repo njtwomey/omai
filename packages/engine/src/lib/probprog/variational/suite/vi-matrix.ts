@@ -148,13 +148,22 @@ const contexts = new WeakMap<ViTarget, Context>()
 function contextOf(target: ViTarget): Context {
   let c = contexts.get(target)
   if (c === undefined) {
-    const truth = target.truth()
-    const names = target.quantities ?? Object.keys(truth.marginals)
+    // The truth is the costly part (a grid or a quadrature, seconds for a hierarchy) and a cell that is refused, or whose run the
+    // library flags as diverged, never reads it: it is made on the first read, once per target.
+    let truth: BenchmarkTruth | undefined
+    const truthOf = (): BenchmarkTruth => {
+      truth ??= target.truth()
+      return truth
+    }
     c = {
       program: target.model.program(),
       analysis: analysisOf(target.model.methodModel()),
-      truth,
-      quantities: names,
+      get truth(): BenchmarkTruth {
+        return truthOf()
+      },
+      get quantities(): readonly string[] {
+        return target.quantities ?? Object.keys(truthOf().marginals)
+      },
     }
     contexts.set(target, c)
   }
