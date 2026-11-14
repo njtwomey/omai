@@ -220,7 +220,9 @@ describe('vmap against a loop', () => {
     agrees((a, i) => takeAlongAxis(a, i, 0), [rand([3], 11), reshape(idx, [4, 1])], [null, 0])
     agrees((a, i) => segmentSum(a, i, 3), [rand([4, 2, 2], 12), perEx], [0, 0])
     agrees((a, i) => segmentSum(a, i, 3), [rand([2, 2], 12), perEx], [null, 0])
-    agrees((a, i) => segmentSum(a, i, 3), [rand([4, 2, 2], 12), tensor([0, 2], { dtype: 'int32' })], [1, null])
+    // One segment id per row of the mapped value (4 rows): this call passed 2 ids for 4 rows, whose last two rows were dropped
+    // silently (numpy's np.add.at raises ValueError for that), and `segmentSum` now checks the length.
+    agrees((a, i) => segmentSum(a, i, 3), [rand([4, 2, 2], 12), tensor([0, 2, 1, 2], { dtype: 'int32' })], [1, null])
     agrees((u, i) => scatterAdd([3], i, u, 0), [rand([4, 2], 13), perEx], [0, 0])
     agrees((a) => sort(a, 0), [m], [1])
     agrees((a) => cast(argsort(a, -1, true), 'float64'), [m], [0])

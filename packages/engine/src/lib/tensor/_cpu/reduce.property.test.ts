@@ -42,7 +42,12 @@ function reference(op: keyof typeof identity, x: Tensor, axes: readonly number[]
   for (let i = 0; i < x.data.length; i++) {
     let cell = 0
     for (let a = 0; a < rank; a++) cell += reduced.has(a) ? 0 : (index[a] ?? 0) * (strides[a] ?? 0)
-    acc[cell] = combine[op](acc[cell] ?? 0, x.data[i] ?? 0)
+    // An int32 product wraps modulo 2^32 at every step, as numpy's int32 `prod` does (the double product this reference used loses
+    // the low bits past 2^53: prod([2147483647, 2147483647]) is 1 in numpy, not 0); every other case folds as before.
+    acc[cell] =
+      op === 'prod' && x.dtype === 'int32'
+        ? Math.imul(acc[cell] ?? 1, x.data[i] ?? 0)
+        : combine[op](acc[cell] ?? 0, x.data[i] ?? 0)
     for (let a = rank - 1; a >= 0; a--) {
       index[a] = (index[a] ?? 0) + 1
       if ((index[a] ?? 0) < (x.shape[a] ?? 1)) break
