@@ -116,13 +116,17 @@ describe('massaging, preferential sampling, label mapping and fair representatio
 
     it('reproduces the L-BFGS fit of the default solver', () => {
       const fit = learnFairRepresentation(x, labels, groups, options)
-      // The values the function returned before the solver became a slot (a direct L-BFGS call).
-      expect(fit.prototypes[0]?.[0]).toBeCloseTo(2.842811404, 5)
-      expect(fit.prototypes[0]?.[1]).toBeCloseTo(5.387308486, 5)
-      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.062942225, 5)
-      expect(fit.labels[0]).toBeCloseTo(0.54266024, 6)
-      expect(fit.losses.reconstruction).toBeCloseTo(1.48865967, 6)
-      expect(fit.losses.prediction).toBeCloseTo(0.69314749, 6)
+      // The L-BFGS fit of the default solver. The parity term is smoothed (sqrt(t^2 + 1e-12) for |t|) because it sits
+      // at its kink at the optimum, where a plain abs stalled the line search after a few steps or after fifty,
+      // depending on the last bit of the softmax. The fit now converges, and its objective (0.01 reconstruction +
+      // prediction + parity) is 0.708001, below the 0.708101 of the stalled fit pinned before.
+      expect(fit.prototypes[0]?.[0]).toBeCloseTo(3.548045268, 5)
+      expect(fit.prototypes[0]?.[1]).toBeCloseTo(5.140388505, 5)
+      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.04781405, 5)
+      expect(fit.labels[0]).toBeCloseTo(0.63834385, 6)
+      expect(fit.losses.reconstruction).toBeCloseTo(1.48473, 5)
+      expect(fit.losses.prediction).toBeCloseTo(0.69314805, 6)
+      expect(0.01 * fit.losses.reconstruction + fit.losses.prediction + fit.losses.parity).toBeLessThan(0.7081005)
     })
 
     it('reaches a loss within 0.02 of the default (the objective is not convex) with BFGS and with Newton', () => {

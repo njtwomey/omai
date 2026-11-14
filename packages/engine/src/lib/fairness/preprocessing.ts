@@ -19,7 +19,6 @@ import {
 import { type Key, key as makeKey, permutation } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
-  abs,
   add,
   clip,
   fromStorage,
@@ -32,6 +31,7 @@ import {
   sigmoid,
   sliceAxis,
   softmax,
+  sqrt,
   square,
   sub,
   sum,
@@ -510,7 +510,9 @@ export function fairRepresentationProblem(
     const recon = mean(sum(square(sub(X, matmul(M, V))), 1))
     const prob = clip(matmul(M, sigmoid(w)), 1e-6, 1 - 1e-6)
     const pred = neg(mean(add(mul(y, log(prob)), mul(sub(1, y), log(sub(1, prob))))))
-    const parity = sum(abs(matmul(signed, M)))
+    // |t| smoothed to sqrt(t^2 + 1e-12): the parity term sits at its kink at the optimum, where a plain abs stalls L-BFGS.
+    const gap = matmul(signed, M)
+    const parity = sum(sqrt(add(square(gap), 1e-12)))
     return { recon, pred, parity }
   }
   const objective = (p: Value): Value => {
