@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
-import { abs, exp, item, mul, neg, sin, sqrt, square, tensor } from '../../tensor/index.ts'
+import { abs, exp, item, mul, neg, pow, sin, sqrt, square, sub, tensor } from '../../tensor/index.ts'
 import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import { quad, quadAlgorithm, quadContract } from './adaptive.ts'
 
@@ -36,6 +36,38 @@ describe('quad is a run of quadAlgorithm', () => {
   it('stays differentiable in what the integrand closes over', () => {
     const d = grad((t: ReturnType<typeof tensor>) => quad((x) => mul(t, square(x)), 0, 1).value)(tensor(2))
     expect(item(d)).toBeCloseTo(1 / 3, 10)
+  })
+})
+
+describe('numerics review F03: an integrable endpoint singularity at a tight tolerance', () => {
+  // Bisection continues until the nodes of a subinterval round onto the singular point, where the integrand is Infinity:
+  // the sum was Infinity (with error NaN). The integrals are sqrt(pi) = 1.7724538509055160 and 2 (sqrt(0.3) + sqrt(0.7)) =
+  // 2.7687651680784832 (mpmath, 30 digits); the best finite estimate is returned and the run does not claim to converge.
+  it('x^-1/2 e^-x on [0, Infinity) returns a finite value near sqrt(pi)', () => {
+    const r = quad((x) => mul(pow(x, -0.5), exp(neg(x))), 0, Number.POSITIVE_INFINITY, {
+      epsabs: 1e-12,
+      epsrel: 1e-12,
+      limit: 200,
+    })
+    expect(Number.isFinite(item(r.value))).toBe(true)
+    expect(Math.abs(item(r.value) - 1.772453850905516)).toBeLessThan(1e-6)
+    expect(Number.isFinite(r.error)).toBe(true)
+  })
+  it('1 / sqrt|x - 0.3| on [0, 1] with the breakpoint 0.3', () => {
+    const r = quad((x) => pow(abs(sub(x, 0.3)), -0.5), 0, 1, {
+      points: [0.3],
+      epsabs: 1e-12,
+      epsrel: 1e-12,
+      limit: 200,
+    })
+    expect(Number.isFinite(item(r.value))).toBe(true)
+    expect(Math.abs(item(r.value) - 2.7687651680784832)).toBeLessThan(1e-6)
+    expect(Number.isFinite(r.error)).toBe(true)
+  })
+  it('the default tolerance is unchanged and still converges', () => {
+    const r = quad((x) => mul(pow(x, -0.5), exp(neg(x))), 0, Number.POSITIVE_INFINITY)
+    expect(r.converged).toBe(true)
+    expect(Math.abs(item(r.value) - 1.772453850905516)).toBeLessThan(1e-7)
   })
 })
 
