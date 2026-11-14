@@ -92,7 +92,7 @@ function Figures(props: {
   readonly onContrast: (v: boolean) => void
 }): ReactNode {
   const { made, contrast, onContrast: setContrast } = props
-  const { sim, rows, plain, gibbs } = made
+  const { sim, rows, plain } = made
   const t = useMemo(() => sim.y.map((_, i) => i), [sim])
   const bands = useMemo(
     () => [

@@ -8,7 +8,6 @@ import {
   FigurePanel,
   ModelRunPlayer,
   Player,
-  SeedInput,
   SpaceControls,
   StructureView,
   usePanels,
@@ -70,7 +69,7 @@ export function EpAtomPage(props: { readonly atom: EpAtom }): ReactNode {
     numbers: atom.extends === undefined ? 'The numbers' : 'EP against the exact posterior',
   })
   const state = useAtom(atom, knobs, ep)
-  const { problem, run, reference, check } = state
+  const { problem, run, reference } = state
   const ran = run?.status === 'ran' ? run : undefined
   const frames = ran?.history ?? []
   const playback = usePlayback(Math.max(1, frames.length), { fps: 3 })
