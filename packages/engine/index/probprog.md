@@ -302,6 +302,7 @@ The variational inference methods, on the common convention of the inference met
 - function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:255` `omai-engine/probprog/methods`
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:172` `omai-engine/probprog/methods`
+- estimator `boostedSviMethod`: Boosted variational inference: a mixture of Gaussians grown one fitted component at a time. `src/lib/probprog/variational/methods/svi-boosted-method.ts:56` `omai-engine/probprog/methods`
 - estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:286` `omai-engine/probprog/methods`
 - estimator `cuboSviMethod`: Variational inference by minimising the chi upper bound CUBO (CHIVI). `src/lib/probprog/variational/methods/svi-divergence-methods.ts:132` `omai-engine/probprog/methods`
 - estimator `deterministicSviMethod`: Deterministic ADVI: fixed-draw sample-average ELBO of a Gaussian guide, L-BFGS, bias and standard error, linear response. `src/lib/probprog/variational/methods/svi-deterministic-method.ts:191` `omai-engine/probprog/methods`
@@ -324,7 +325,7 @@ The variational inference methods, on the common convention of the inference met
 - estimator `traceGraphSviMethod`: Variational inference with a Rao-Blackwellised score-function ELBO and baselines (TraceGraph). `src/lib/probprog/variational/methods/svi-extra-methods.ts:133` `omai-engine/probprog/methods`
 - estimator `vimcoSviMethod`: Variational inference with VIMCO: multi-sample bound with leave-one-out baselines for discrete latents. `src/lib/probprog/variational/methods/svi-discrete-methods.ts:190` `omai-engine/probprog/methods`
 
-- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:112` `omai-engine/probprog/methods`
+- table `variationalSpecs`: The specs of the stochastic variational methods by kind: guides, estimator and knobs as data. `src/lib/probprog/variational/methods/svi-kinds.ts:114` `omai-engine/probprog/methods`
 
 ## probprog/variational/params
 

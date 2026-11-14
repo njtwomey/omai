@@ -249,6 +249,21 @@ with no continuous latent site with the method's sentence.
   a 0.3 / 0.7 mixture the fit also finds both modes but splits the mass about 0.5 / 0.5 (0.506 and 0.509 at two seeds and K = 50 and 300; the
   ELBO of the equal split is 0.09 nats below the exact one, less than the bias of the surrogate); with 20 inner draws, 8 particles and no
   iterate averaging a start of the mixing map at 0.3 (`mixingScale`) ended in one mode, with 50 inner draws and 16 particles it did not.
+- Wave 4b (boosted variational inference): `boostedAlgorithm` (`probprog/variational/engines/boosted.ts`) and the method kind `svi-boosted`
+  (`boostedSviMethod`; knobs `components`, `stepSchedule`, `inner`, `weight`, `numParticles`, `learningRate`, `candidates`, `elboDraws`; tape
+  `boost/elbo`, `boost/weight`, `boost/components`): a mixture of Gaussians over the unconstrained latent vector grown one component per step
+  after Guo et al. 2016 (arXiv:1611.05559), Miller, Foti and Adams 2016 (arXiv:1611.06585) and Locatello et al. 2018 (arXiv:1806.02185).
+  Each stage is the plain `svi` on the `autoMixtureNormal` guide of t components with the components found so far held fixed (an optimiser
+  wrapper zeroes their gradient rows), the components summed out exactly by `traceEnumElbo`, so it fits the new component, and with the
+  `learned` schedule its weight, to the ELBO of the grown mixture, whose gradient is the residual log p - log q_{t-1}; `frankWolfe` fixes the
+  weight at 2 / (t + 2) and `constant` at a given value. The new component starts at the candidate with the largest residual among those
+  plausible under p (the residual alone is largest in the far tail, where q falls faster than p). The ELBO of the mixture after each component
+  is estimated at fresh draws and is a lower bound on the log evidence. Checked on an even mixture of N(-3, 0.5^2) and N(3, 0.5^2) (the
+  log evidence is 0): ELBO -0.708, -0.014, -0.004 for one, two and three components (the third has nothing to add, and does not lower
+  it beyond the noise); two components sit at -3.02 and 2.95 with weights 0.455 and 0.498 against 0.5 and 0.5 from a grid; on a 0.3 / 0.7
+  mixture the weights are 0.282 and 0.718 (seed 1) and 0.302 and 0.698 (seed 2) against 0.3 and 0.7; Frank-Wolfe gives weights 1/3 and 2/3 and
+  an ELBO of -0.062 against -0.014 for the learned weight; on a Gaussian posterior with a closed-form evidence (-1.949) one component
+  is at -1.976 and two more do not change it (-1.979, -1.971).
 
 ## 0.1.13
 

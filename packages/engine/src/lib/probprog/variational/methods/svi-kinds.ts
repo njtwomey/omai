@@ -13,6 +13,7 @@ import type { InferenceMethod } from '../../inference/method.ts'
 import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
+import { boostedSviMethod } from './svi-boosted-method.ts'
 import { deterministicSviMethod, deterministicUse } from './svi-deterministic-method.ts'
 import {
   discreteSpec,
@@ -64,7 +65,7 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
- * `svi-mixture`, `svi-semi-implicit`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
+ * `svi-mixture`, `svi-semi-implicit`, `svi-boosted`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
  * `svi-conjugate-natural` and `pathfinder`.
  *
  * @example
@@ -81,6 +82,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-structured': structuredSviMethod,
   'svi-mixture': mixtureSviMethod,
   'svi-semi-implicit': semiImplicitSviMethod,
+  'svi-boosted': boostedSviMethod,
   'svi-forward-kl': forwardKlSviMethod,
   'svi-cubo': cuboSviMethod,
   'svi-f-divergence': fDivergenceSviMethod,
@@ -175,6 +177,7 @@ export const variationalKinds: Readonly<Record<string, RegistryUse>> = {
   ...Object.fromEntries(Object.entries(variationalSpecs).map(([kind, spec]) => [kind, registryUse(spec)])),
   'svi-natural': { guides: naturalUse.guides, estimators: naturalUse.estimators, inits: [] },
   'svi-deterministic': { guides: deterministicUse.guides, estimators: deterministicUse.estimators, inits: [] },
+  'svi-boosted': { guides: ['autoMixtureNormal'], estimators: ['traceEnum'], inits: [] },
   'svi-conjugate-natural': { guides: [], estimators: [], inits: [] },
   pathfinder: { guides: [], estimators: [], inits: [] },
   laplace: { guides: [], estimators: [], inits: [] },
