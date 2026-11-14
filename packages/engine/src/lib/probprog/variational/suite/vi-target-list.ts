@@ -17,6 +17,7 @@ import { identifiabilityTargets } from './targets/identifiability.ts'
 import { multimodalTargets } from './targets/multimodal.ts'
 import { nonConjugateTargets } from './targets/non-conjugate.ts'
 import { nonparametricTargets } from './targets/nonparametric.ts'
+import { subsampledTargets } from './targets/subsampled.ts'
 import type { ViDifficulty, ViTarget } from './vi-target-types.ts'
 import { viDifficulties } from './vi-target-types.ts'
 
@@ -30,6 +31,7 @@ const all: readonly ViTarget[] = [
   ...nonConjugateTargets,
   ...constrainedTargets,
   ...highDimensionalTargets,
+  ...subsampledTargets,
   ...hierarchicalTargets,
   ...nonparametricTargets,
   ...identifiabilityTargets,

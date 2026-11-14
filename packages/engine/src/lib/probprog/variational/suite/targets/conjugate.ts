@@ -6,29 +6,14 @@
  * its evidence.
  */
 
-import { inv } from '../../../../numerics/linalg/index.ts'
 import { normal as drawNormal, foldIn, type Key } from '../../../../random/index.ts'
-import {
-  add,
-  concat,
-  div,
-  eye,
-  matmul,
-  mul,
-  ones,
-  reshape,
-  take,
-  toArray,
-  toFlat,
-  transpose,
-  type Value,
-} from '../../../../tensor/index.ts'
+import { add, concat, matmul, mul, ones, reshape, take, toArray, toFlat, type Value } from '../../../../tensor/index.ts'
 import { dists as d, defineModel } from '../../../model/index.ts'
 import { defineBenchmark } from '../../../models/benchmark.ts'
 import { gammaPoisson, normalNormal } from '../../../models/conjugate.ts'
 import { defineViTarget, type ViTarget } from '../vi-target-types.ts'
 import { viTolerance } from '../vi-tolerance.ts'
-import { gaussianOracles, meanFieldNarrow } from './_shared.ts'
+import { gaussianOracles, gaussianRegressionPosterior, meanFieldNarrow } from './_shared.ts'
 
 const normalMean: ViTarget = defineViTarget({
   name: 'normal-normal-mean',
@@ -84,12 +69,8 @@ function collinearDesign(key: Key): ReturnType<typeof concat> {
 }
 
 /** The Gaussian posterior of the regression for given data: the covariance `(X^T X / s^2 + I / t^2)^-1` and the mean `covariance X^T y / s^2`. */
-function regressionPosterior(X: number[][], y: number[]): { readonly covariance: Value; readonly mean: Value } {
-  const Xt = transpose(X as never)
-  const precision = add(div(matmul(Xt, X), NOISE ** 2), mul(eye(3), 1 / PRIOR_SD ** 2))
-  const covariance = inv(precision)
-  return { covariance, mean: matmul(covariance, div(matmul(Xt, y), NOISE ** 2)) }
-}
+const regressionPosterior = (X: number[][], y: number[]): { readonly covariance: Value; readonly mean: Value } =>
+  gaussianRegressionPosterior(X, y, NOISE, PRIOR_SD)
 
 const regressionModel = defineBenchmark({
   name: 'linear-regression-collinear-model',

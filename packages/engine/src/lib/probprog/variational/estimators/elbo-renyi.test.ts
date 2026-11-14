@@ -112,8 +112,7 @@ describe('the loop on a negative alpha', () => {
       numSteps: 800,
       initParams: { mu_auto_loc: tensor(m0 + 1), mu_auto_scale: tensor(0.4 * s0) },
     })
-    const mean = (from: number, to: number): number =>
-      r.elbos.slice(from, to).reduce((a, b) => a + b, 0) / (to - from)
+    const mean = (from: number, to: number): number => r.elbos.slice(from, to).reduce((a, b) => a + b, 0) / (to - from)
     // The loss is minus the estimate: it falls, so the estimate rises from the poor start.
     expect(mean(740, 800)).toBeGreaterThan(mean(0, 60) + 0.05)
     expect(Math.abs(item(r.params['mu_auto_loc'] ?? tensor(0)) - m0)).toBeLessThan(0.3 * s0)

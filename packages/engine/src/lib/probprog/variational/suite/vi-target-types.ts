@@ -9,6 +9,8 @@
  */
 
 import { OmaiError } from '../../../base/index.ts'
+import type { Tensor } from '../../../tensor/index.ts'
+import type { Config } from '../../../trace/index.ts'
 import type { BenchmarkModel, BenchmarkTruth, TruthKind } from '../../models/benchmark.ts'
 import type { ViSettingSelector } from './vi-settings.ts'
 import type { ViTolerance } from './vi-tolerance.ts'
@@ -17,7 +19,8 @@ import type { ViTolerance } from './vi-tolerance.ts'
  * The difficulty a target stands for: what makes the posterior hard for a variational fit. `conjugate` (a closed form: every
  * guide that can represent the posterior must be exact), `correlated` (strong dependence a diagonal guide cannot hold),
  * `funnel` (a scale that depends on a location), `heavy-tails`, `multimodal`, `discrete-latent`, `non-conjugate`, `constrained`
- * (a support the guide must respect), `high-dimensional`, `hierarchical`, `nonparametric` (a Gaussian process) and
+ * (a support the guide must respect), `high-dimensional`, `subsampled` (a plate so large that the fit draws batches from it, with
+ * the full-data posterior as the reference), `hierarchical`, `nonparametric` (a Gaussian process) and
  * `identifiability` (a posterior over weights that determine a function but are not themselves identified).
  */
 export type ViDifficulty =
@@ -30,6 +33,7 @@ export type ViDifficulty =
   | 'non-conjugate'
   | 'constrained'
   | 'high-dimensional'
+  | 'subsampled'
   | 'hierarchical'
   | 'nonparametric'
   | 'identifiability'
@@ -45,6 +49,7 @@ export const viDifficulties: readonly ViDifficulty[] = [
   'non-conjugate',
   'constrained',
   'high-dimensional',
+  'subsampled',
   'hierarchical',
   'nonparametric',
   'identifiability',
@@ -95,6 +100,43 @@ export interface ViExpectation {
   readonly reason: string
 }
 
+/**
+ * What a fit by a method that is not a program hands back to the matrix: the method's belief about each quantity it fits as
+ * independent normal marginals (a mean and a standard deviation per element of the site; the matrix makes the posterior from
+ * them), and what the loop knows about itself.
+ */
+export interface ViFit {
+  /** The name of the method (the posterior's `engine`). */
+  readonly engine: string
+  /** The marginals by site: `{ f: { mean, sd } }` is the normal over `f[0]`, `f[1]`, ... with these means and sds. */
+  readonly marginals: Readonly<Record<string, { readonly mean: Tensor; readonly sd: Tensor }>>
+  /** The loop's own status word (`completed`, `converged`, `stopped`, `diverged`). */
+  readonly status: string
+  readonly steps: number
+  /** The bound the fit reports, where it has one (compared with the reference's log evidence). */
+  readonly elbo?: number
+  /** The last fifth of the bound's trace minus the fifth before it, where the fit has a trace. */
+  readonly drift?: number
+}
+
+/** What a fitter is asked: the steps of the setting scaled by the target, the seed of the run and the setting's configuration. */
+export interface ViFitRequest {
+  readonly steps: number
+  readonly seed: number
+  readonly config: Config
+}
+
+/**
+ * The fit of a target by a method that is not a program (a variational Gaussian process, Bayes by Backprop): it reads the data of
+ * the target's model (`target.model.data`) and gives a posterior over the quantities the target compares, or says why it does not
+ * apply. The functions live where those methods do (`gp`, `learn`), which this folder may not import; the caller of the matrix
+ * gives them (`ViFitters`).
+ */
+export type ViFitter = (target: ViTarget, request: ViFitRequest) => ViFit | { readonly refused: string }
+
+/** The fitters of the external methods by kind (`svgp`, `bayes-by-backprop`). */
+export type ViFitters = Readonly<Record<string, ViFitter>>
+
 /** One target of the suite. */
 export interface ViTarget {
   /** Unique, lower case with dashes (`gaussian-2d-correlated`). */
@@ -121,6 +163,17 @@ export interface ViTarget {
   readonly budget?: number
   /** Draws of the fit compared with the reference (default 2000). */
   readonly draws?: number
+  /**
+   * The batch size of a target whose plate is so large that the fits that can draw minibatches do (the `subsample` knob of the
+   * variational methods, which wraps every plate larger than it); the reference is the posterior of all the data, and the settings
+   * that cannot draw batches fit the program as written.
+   */
+  readonly subsample?: number
+  /**
+   * The kinds of the external methods (`svgp`, `bayes-by-backprop`: `viExternalMethods`) that this target carries the data for. A
+   * cell of an external setting exists only for a target that lists its kind, and runs when the caller gives the kind's fitter.
+   */
+  readonly external?: readonly string[]
   /** What the reference is, without computing it. */
   readonly reference: Omit<ViReference, 'logEvidence'>
   /** The reference, computed on the first call and kept: the model's truth. */

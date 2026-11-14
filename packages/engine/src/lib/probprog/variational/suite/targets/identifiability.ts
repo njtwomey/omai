@@ -2,7 +2,9 @@
  * The target whose posterior is over parameters that are not identified: a Bayesian neural network with three tanh units, whose
  * weights have a mode for every permutation and sign flip of the hidden units. The weights have no single-mode marginals, so
  * the target asks about what they determine, the network's output at five test inputs, and compares it with a stored long run of
- * NUTS. A guide over the weights fits one mode of many and is overconfident away from the data.
+ * NUTS. A guide over the weights fits one mode of many and is overconfident away from the data. The target also carries the data
+ * of Bayes by Backprop (`external`), which fits the same network (three tanh units, N(0, 1) weights and biases, the known noise)
+ * with a mean-field Gaussian on the weights and local reparameterisation, and is compared on the same function values.
  */
 
 import { BNN_TEST_INPUTS, bayesianNeuralNetwork } from '../../../models/neural-network.ts'
@@ -20,6 +22,7 @@ const network: ViTarget = defineViTarget({
   model: bayesianNeuralNetwork,
   quantities: coordinates('fstar', BNN_TEST_INPUTS.length),
   dimension: 10,
+  external: ['bayes-by-backprop'],
   tolerance: viTolerance(
     'coarse',
     'the outputs are functions of weights with many symmetric modes: a guide in one mode is overconfident away from the data (the audit measured mean errors of 1.1 to 2.5 reference sds for the plain guides)',

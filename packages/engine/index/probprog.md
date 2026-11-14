@@ -295,8 +295,8 @@ The guides of variational inference: the approximate posterior q as a program ov
 
 The variational inference methods, on the common convention of the inference methods (knobs as a `Space`, a typed tape, a state that serialises, anytime posteriors): `sviMethod`, `naturalGradientSviMethod`, `pathfinderMethod`, `laplaceMethod` and the methods of the other estimators and guides, each the thin face of an engine of `engines`. The methods of the family with a guide are one factory, `variationalMethod`, given a `VariationalSpec` (`sviSpec`, `stlSpec`, ...) that reads its guides, estimators and starts from the registry tables, and they share one posterior builder (`variationalPosterior`). `svi-kinds.ts` is the table merged into `methodKinds`, and `variationalKinds` says which entries of the tables each kind reads. `omai-engine/probprog/inference` re-exports the methods, as it always has. The folder is a namespace of `omai-engine/probprog/variational` and not flat into it: the engines and the methods both have a `PathfinderPath`, and the engines must stay flat in `omai-engine/probprog`.
 
-- function `diagnoseFit`: Importance checks of a variational method's posterior: k-hat, ESS, evidence, gap and a verdict. `src/lib/probprog/variational/methods/variational-posterior.ts:282` `omai-engine/probprog/methods`
-- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:255` `omai-engine/probprog/methods`
+- function `diagnoseFit`: Importance checks of a variational method's posterior: k-hat, ESS, evidence, gap and a verdict. `src/lib/probprog/variational/methods/variational-posterior.ts:287` `omai-engine/probprog/methods`
+- function `variationalMethod`: Build a variational method from a spec: guides and estimators read from the registry tables. `src/lib/probprog/variational/methods/variational-method.ts:256` `omai-engine/probprog/methods`
 
 - estimator `amortisedSviMethod`: Variational inference with a neural encoder for the local latents (amortised inference). `src/lib/probprog/variational/methods/svi-guide-methods.ts:172` `omai-engine/probprog/methods`
 - estimator `conjugateNaturalSviMethod`: Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate. `src/lib/probprog/variational/methods/svi-natural-method.ts:286` `omai-engine/probprog/methods`
@@ -343,9 +343,9 @@ The typed parameters of a guide. A guide's parameters used to be a record of unt
 
 The registry of the variational family: three tables, `estimators` (the ways to form a loss from a draw of the guide), `guides` (the approximate-posterior families) and `inits` (how a guide's parameters start), each entry a declaration made by `defineEstimator`, `defineGuide` or `defineInit`: its name, a summary, a verdict on a model, its knobs as a `Space`, what its objective is (`bound`), how it treats discrete latents and whether it needs or has reparameterised draws. The methods are built from the tables (the guide choice, the estimator choice, the guide knobs and the starts are reads of them), so adding an estimator or a guide is one entry. The shape follows the factor-operator registry of `message-passing`.
 
-- function `defineEstimator`: Declare an ELBO estimator for the registry: its bound, discrete handling and knobs as data. `src/lib/probprog/variational/registry/define.ts:185` `omai-engine/probprog`
-- function `defineGuide`: Declare a guide family for the registry: its bound, groups, knobs and starts as data. `src/lib/probprog/variational/registry/define.ts:213` `omai-engine/probprog`
-- function `defineInit`: Declare how a guide's parameters start for the registry (random, Laplace). `src/lib/probprog/variational/registry/define.ts:241` `omai-engine/probprog`
+- function `defineEstimator`: Declare an ELBO estimator for the registry: its bound, discrete handling and knobs as data. `src/lib/probprog/variational/registry/define.ts:188` `omai-engine/probprog`
+- function `defineGuide`: Declare a guide family for the registry: its bound, groups, knobs and starts as data. `src/lib/probprog/variational/registry/define.ts:216` `omai-engine/probprog`
+- function `defineInit`: Declare how a guide's parameters start for the registry (random, Laplace). `src/lib/probprog/variational/registry/define.ts:244` `omai-engine/probprog`
 
 - table `estimators`: The ELBO estimators by name, with bound, discrete handling, knobs and checks. `src/lib/probprog/variational/registry/estimators.ts:197` `omai-engine/probprog`
 - table `guides`: The guide families by name, each with its bound, groups, knobs, discrete handling and starts. `src/lib/probprog/variational/registry/guides.ts:282` `omai-engine/probprog`
@@ -357,8 +357,9 @@ The suite that tests variational inference: targets (posteriors with a reference
 
 - module `vi-gaps.ts` (file): The gaps of variational inference: kind, size, wave, plan, claimed cells. `src/lib/probprog/variational/suite/vi-gaps.ts:1` `omai-engine/probprog`
 
-- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:494` `omai-engine/probprog`
-- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:428` `omai-engine/probprog`
+- function `viApplies`: Whether a VI setting has a cell on a target. `src/lib/probprog/variational/suite/vi-matrix.ts:132` `omai-engine/probprog`
+- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:593` `omai-engine/probprog`
+- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:525` `omai-engine/probprog`
 
-- table `viGaps`: The VI gaps: audit rows and suite findings, with wave, plan, markers. `src/lib/probprog/variational/suite/vi-gaps.ts:556` `omai-engine/probprog`
-- table `viTargets`: The VI suite's targets: posteriors with a reference answer, a difficulty and declared differences. `src/lib/probprog/variational/suite/vi-target-list.ts:49` `omai-engine/probprog`
+- table `viGaps`: The VI gaps: audit rows and suite findings, with wave, plan, markers. `src/lib/probprog/variational/suite/vi-gaps.ts:579` `omai-engine/probprog`
+- table `viTargets`: The VI suite's targets: posteriors with a reference answer, a difficulty and declared differences. `src/lib/probprog/variational/suite/vi-target-list.ts:51` `omai-engine/probprog`

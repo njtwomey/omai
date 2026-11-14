@@ -6,20 +6,25 @@
  * standard deviations, per quantity): within the tolerance it `agrees`, outside it but as an expectation of the target declares
  * it `differs as declared`, outside it with the ELBO still moving (or the run's own status saying it stopped at the budget) it is `unconverged`, and otherwise it is `wrong`. Runs are
  * keyed (fixed seeds) and run serially in the calling process, so the numbers repeat bit for bit on one machine; a clock for the
- * seconds is given by the caller, since the library reads none. `viCoverage` counts the verdicts, as `epCoverage` does for EP.
+ * seconds is given by the caller, since the library reads none. A target with a large plate has its batches drawn from it
+ * (`ViTarget.subsample`), and a method that is not a program (a variational Gaussian process, Bayes by Backprop) has a cell on a
+ * target that carries its data (`viApplies`), run by the fitter the caller gives (`ViMatrixOptions.fitters`: this folder may not
+ * import `gp` or `learn`, which import it). `viCoverage` counts the verdicts, as `epCoverage` does for EP.
  */
 
 import { OmaiError } from '../../../base/index.ts'
+import { normal } from '../../../dists/index.ts'
 import { optimisers } from '../../../optim/index.ts'
 import { key as makeKey } from '../../../random/index.ts'
 import type { Tensor } from '../../../tensor/index.ts'
-import { session } from '../../../trace/index.ts'
+import { type Config, session } from '../../../trace/index.ts'
 import { methodKinds } from '../../inference/index.ts'
 import { analysisOf, type ModelAnalysis } from '../../inference/model-input.ts'
 import type { BenchmarkTruth } from '../../models/benchmark.ts'
-import type { Posterior } from '../../posterior.ts'
+import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
 import { type AgreementRow, agree, fromPosterior } from '../../validation/index.ts'
+import { subsampled } from '../engines/_subsample.ts'
 import { finalElbo, svi } from '../engines/svi.ts'
 import { variationalSpecs } from '../methods/svi-kinds.ts'
 import { estimators } from '../registry/estimators.ts'
@@ -27,7 +32,13 @@ import { guides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { type ViSetting, viSelects, viSettingRefusal, viSettings } from './vi-settings.ts'
 import { viTargets } from './vi-target-list.ts'
-import { type ViDifficulty, type ViExpectation, type ViTarget, viUniversalExpectations } from './vi-target-types.ts'
+import {
+  type ViDifficulty,
+  type ViExpectation,
+  type ViFitters,
+  type ViTarget,
+  viUniversalExpectations,
+} from './vi-target-types.ts'
 import { withinTolerance } from './vi-tolerance.ts'
 
 /**
@@ -98,6 +109,28 @@ export interface ViMatrixOptions {
   readonly clock?: () => number
   /** Told each cell as it finishes. */
   readonly progress?: (cell: ViCell, index: number, total: number) => void
+  /** The fitters of the external methods (`svgp`, `bayes-by-backprop`), which this folder may not import (default none: their cells are refused). */
+  readonly fitters?: ViFitters
+}
+
+/**
+ * Whether a setting has a cell on a target: every setting does, except an external one (a method that is not a program), which
+ * has one only on a target that carries its data (`ViTarget.external` lists its kind).
+ *
+ * @param target - The target.
+ * @param setting - The setting.
+ * @returns `false` for an external setting whose kind the target does not list.
+ * @concept variational-inference
+ * @index function Whether a VI setting has a cell on a target.
+ * @example
+ * ```ts
+ * import { viApplies, viSettings, viTarget } from 'omai-engine/probprog/variational'
+ * const svgp = viSettings('default').find((s) => s.kind === 'svgp')
+ * viApplies(viTarget('normal-normal-mean'), svgp as never) // => false
+ * ```
+ */
+export function viApplies(target: ViTarget, setting: ViSetting): boolean {
+  return setting.external !== true || (setting.kind !== undefined && target.external?.includes(setting.kind) === true)
 }
 
 /** The ELBO drift (nats, last fifth against the fifth before) beyond which a fit counts as still moving. */
@@ -166,6 +199,27 @@ function refusal(setting: ViSetting, ctx: Context): string | undefined {
   return undefined
 }
 
+/** The knobs of the loop of a variant (`viLoopVariants`) as the options of `svi`, the numbers it carries. */
+function loopOptions(loop: Config | undefined): {
+  readonly restarts?: number
+  readonly restartSteps?: number
+  readonly clipNorm?: number
+  readonly warmup?: number
+  readonly average?: number
+} {
+  const number = (name: string): { readonly [k: string]: number } => {
+    const v = loop?.[name]
+    return typeof v === 'number' ? { [name]: v } : {}
+  }
+  return {
+    ...number('restarts'),
+    ...number('restartSteps'),
+    ...number('clipNorm'),
+    ...number('warmup'),
+    ...number('average'),
+  }
+}
+
 function runPair(setting: ViSetting, target: ViTarget, ctx: Context, seed: number): Run | { readonly refused: string } {
   const run = setting.run
   if (run.how !== 'pair') throw new OmaiError('value', 'runPair: a pair setting')
@@ -173,12 +227,17 @@ function runPair(setting: ViSetting, target: ViTarget, ctx: Context, seed: numbe
   const estimator = estimators.get(run.estimator)
   const config = run.config
   const message = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+  // A target with a large plate has its batches drawn from it; the guide is built from the program the batches are drawn from.
+  const program = target.subsample === undefined ? ctx.program : subsampled(ctx.program, target.subsample)
+  // the scale the guide starts at, where the setting gives one (the mass-covering objectives start from a broad guide)
+  const buildOptions = typeof config['initScale'] === 'number' ? { initScale: config['initScale'] } : {}
   const options = (numSteps: number, guideModel: Model, initParams: Readonly<Record<string, Tensor>> | undefined) => ({
     key: makeKey(seed),
     guide: guideModel,
     elbo: estimator.make(config),
     optimiser: optimisers.make({ kind: run.optimiser })(run.learningRate),
     numSteps,
+    ...loopOptions(run.loop),
     ...(initParams === undefined ? {} : { initParams }),
   })
   // The guide, the start and the first step are the setting's construction: a throw there says the setting cannot be built on
@@ -186,14 +245,14 @@ function runPair(setting: ViSetting, target: ViTarget, ctx: Context, seed: numbe
   let guideModel: Model
   let initParams: Readonly<Record<string, Tensor>> | undefined
   try {
-    guideModel = guide.make(ctx.program, config) as Model
-    initParams = run.init === 'random' ? undefined : inits.get(run.init).start(ctx.program, guide, config)
-    svi(ctx.program, undefined, options(1, guideModel, initParams))
+    guideModel = guide.make(program, config, buildOptions) as Model
+    initParams = run.init === 'random' ? undefined : inits.get(run.init).start(program, guide, config)
+    svi(program, undefined, options(1, guideModel, initParams))
   } catch (e) {
     return { refused: `${guide.name}: ${message(e)}` }
   }
   const steps = Math.max(5, Math.round(setting.steps * (target.budget ?? 1)))
-  const fit = svi(ctx.program, undefined, options(steps, guideModel, initParams))
+  const fit = svi(program, undefined, options(steps, guideModel, initParams))
   const drift = driftOf(fit.elbos)
   return {
     posterior: fit.posterior,
@@ -204,14 +263,44 @@ function runPair(setting: ViSetting, target: ViTarget, ctx: Context, seed: numbe
   }
 }
 
+/** A method that is not a program: the target's data and the caller's fitter of its kind. */
+function runExternal(
+  setting: ViSetting,
+  target: ViTarget,
+  seed: number,
+  fitters: ViFitters | undefined,
+): Run | { readonly refused: string } {
+  const run = setting.run
+  if (run.how !== 'method') throw new OmaiError('value', 'runExternal: a method setting')
+  const fitter = fitters?.[run.kind]
+  if (fitter === undefined) return { refused: `no fitter for '${run.kind}' was given to the matrix` }
+  const steps = Math.max(5, Math.round(setting.steps * (target.budget ?? 1)))
+  const fit = fitter(target, { steps, seed, config: run.config })
+  if ('refused' in fit) return fit
+  return {
+    posterior: definePosterior({
+      form: 'variational',
+      engine: fit.engine,
+      sites: Object.keys(fit.marginals),
+      marginals: Object.fromEntries(Object.entries(fit.marginals).map(([site, m]) => [site, normal(m.mean, m.sd)])),
+    }),
+    status: fit.status,
+    steps: fit.steps,
+    ...(fit.elbo === undefined ? {} : { elbo: fit.elbo }),
+    ...(fit.drift === undefined ? {} : { drift: fit.drift }),
+  }
+}
+
 function runMethod(
   setting: ViSetting,
   target: ViTarget,
   ctx: Context,
   seed: number,
+  fitters: ViFitters | undefined,
 ): Run | { readonly refused: string } {
   const run = setting.run
   if (run.how !== 'method') throw new OmaiError('value', 'runMethod: a method setting')
+  if (setting.external === true) return runExternal(setting, target, seed, fitters)
   const make = methodKinds[run.kind]
   if (make === undefined) return { refused: `no inference method of kind '${run.kind}'` }
   let method: ReturnType<typeof make>
@@ -226,7 +315,12 @@ function runMethod(
     1,
     Math.round(setting.steps * (variationalSpecs[run.kind] === undefined ? 1 : (target.budget ?? 1))),
   )
-  const s = session(method, { config: run.config, steps, mode: 'eager', seed })
+  // The methods that draw minibatches take the target's batch size as their `subsample` knob; the others fit the program as written.
+  const config: Config =
+    target.subsample !== undefined && variationalSpecs[run.kind] !== undefined
+      ? { ...run.config, subsample: target.subsample }
+      : run.config
+  const s = session(method, { config, steps, mode: 'eager', seed })
   const posterior = method.posterior?.(s.state, s.config)
   if (posterior === undefined) return { refused: `the ${run.kind} method gives no posterior` }
   const e = posterior.diagnostics['elbo']
@@ -296,7 +390,7 @@ const fmt = (x: number): string =>
  *
  * @param target - The target.
  * @param setting - The setting.
- * @param options - The seed and a clock for the seconds.
+ * @param options - The seed, a clock for the seconds and the fitters of the external methods.
  * @returns The cell.
  * @example
  * ```ts
@@ -308,7 +402,7 @@ const fmt = (x: number): string =>
 export function viCell(
   target: ViTarget,
   setting: ViSetting,
-  options: { readonly seed?: number; readonly clock?: () => number } = {},
+  options: { readonly seed?: number; readonly clock?: () => number; readonly fitters?: ViFitters } = {},
 ): ViCell {
   const seed = options.seed ?? 0
   const clock = options.clock ?? ((): number => 0)
@@ -336,7 +430,10 @@ export function viCell(
   if (refused !== undefined) return finish({ verdict: 'refused', reason: refused, status: 'refused' })
   let run: Run | { readonly refused: string }
   try {
-    run = setting.run.how === 'pair' ? runPair(setting, target, ctx, seed) : runMethod(setting, target, ctx, seed)
+    run =
+      setting.run.how === 'pair'
+        ? runPair(setting, target, ctx, seed)
+        : runMethod(setting, target, ctx, seed, options.fitters)
   } catch (e) {
     return finish({
       verdict: 'diverged',
@@ -439,12 +536,14 @@ export function viMatrix(options: ViMatrixOptions = {}): readonly ViCell[] {
   const all = typeof grid === 'string' ? viSettings(grid) : grid
   const settings = all.filter((s) => chosen(s.name, options.only))
   const cells: ViCell[] = []
-  const total = targets.length * settings.length
+  const total = targets.reduce((n, t) => n + settings.filter((s) => viApplies(t, s)).length, 0)
   for (const target of targets)
     for (const setting of settings) {
+      if (!viApplies(target, setting)) continue
       const cell = viCell(target, setting, {
         ...(options.seed === undefined ? {} : { seed: options.seed }),
         ...(options.clock === undefined ? {} : { clock: options.clock }),
+        ...(options.fitters === undefined ? {} : { fitters: options.fitters }),
       })
       cells.push(cell)
       options.progress?.(cell, cells.length, total)
