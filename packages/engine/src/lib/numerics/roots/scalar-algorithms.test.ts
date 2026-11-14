@@ -175,3 +175,15 @@ describe('rootFinders: the slot', () => {
     expect(() => R.rootAlgorithm({ kind: 'halley' }, { f: f1, x0: 1, fprime: d1 })).toThrow(/fprime2/)
   })
 })
+
+describe('numerics review F29: the bracketing methods reject a negative or NaN tolerance', () => {
+  const f = (x: number): number => x - 0.25
+  for (const method of ['bisect', 'brentq', 'ridder', 'toms748'] as const) {
+    it(`${method} throws a value error for xtol < 0, rtol < 0 and NaN`, () => {
+      for (const options of [{ xtol: -1 }, { rtol: -1 }, { xtol: Number.NaN }, { rtol: Number.NaN }]) {
+        expect(() => R[method](f, 0, 1, options)).toThrow(expect.objectContaining({ code: 'value' }))
+      }
+      expect(R[method](f, 0, 1, { xtol: 0, rtol: 1e-12 }).root).toBeCloseTo(0.25, 10)
+    })
+  }
+})
