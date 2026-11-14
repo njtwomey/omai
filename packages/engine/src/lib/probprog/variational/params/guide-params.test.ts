@@ -68,6 +68,10 @@ describe('the spec of every guide of the registry', () => {
       'laplace',
       'encoder',
       'discrete',
+      'flow',
+      'flow',
+      'flow',
+      'structured',
     ])
     for (const g of guides.entries) expect(guideParamsKinds).toContain(g.params)
   })
@@ -79,7 +83,14 @@ describe('the spec of every guide of the registry', () => {
       expect(kinds.has(entry.params as GuideParamsKind)).toBe(true)
       // Nothing is left free: every parameter of an automatic guide belongs to its family (the discrete guide's also make a
       // normal per continuous site and the rate of a count).
-      expect([...kinds]).toEqual(entry.params === 'discrete' ? ['meanField', 'discrete', 'count'] : [entry.params])
+      // The hierarchical guide's matrix of log-scale dependences, auto_scale_dep, is the one free parameter beside its family.
+      const expected =
+        entry.params === 'discrete'
+          ? ['meanField', 'discrete', 'count']
+          : entry.name === 'autoHierarchical'
+            ? ['structured', 'free']
+            : [entry.params]
+      expect([...kinds]).toEqual(expected)
     })
   }
 
