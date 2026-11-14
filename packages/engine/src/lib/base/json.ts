@@ -49,8 +49,9 @@ export function encodeNumber(x: number): number | string {
 /**
  * Decode a number written by {@link encodeNumber}.
  *
- * @param x - A number or one of `'inf'`, `'-inf'`, `'nan'`.
+ * @param x - A number or one of `'inf'`, `'-inf'`, `'nan'` (also `'Infinity'`, `'-Infinity'`, `'NaN'`).
  * @returns The number.
+ * @throws OmaiError with code `schema` for any other string.
  * @example
  * ```ts
  * import { decodeNumber } from 'omai-engine/base'
@@ -61,7 +62,12 @@ export function decodeNumber(x: number | string): number {
   if (typeof x === 'number') return x
   if (x === 'inf') return Infinity
   if (x === '-inf') return -Infinity
-  return Number.NaN
+  if (x === 'nan') return Number.NaN
+  // The JavaScript spellings are accepted too; anything else used to decode to NaN without a word.
+  if (x === 'Infinity') return Infinity
+  if (x === '-Infinity') return -Infinity
+  if (x === 'NaN') return Number.NaN
+  throw new OmaiError('schema', `decodeNumber: unknown number token ${JSON.stringify(x)}`)
 }
 
 /** The typed-array classes {@link toJson} encodes. */
@@ -116,7 +122,7 @@ function encodeTagged(x: number): Json {
  *
  * @param x - The value.
  * @returns Its JSON encoding.
- * @throws OmaiError with code `value` for functions, symbols and class instances other than typed arrays.
+ * @throws OmaiError with code `value` for functions, symbols, class instances other than typed arrays and cyclic structures.
  * @example
  * ```ts
  * import { toJson } from 'omai-engine/base'
@@ -125,25 +131,38 @@ function encodeTagged(x: number): Json {
  * ```
  */
 export function toJson(x: Encodable): Json {
-  if (x === null || x === undefined) return null
-  if (typeof x === 'boolean' || typeof x === 'string') return x
-  if (typeof x === 'number') return encodeTagged(x)
-  if (typeof x === 'bigint') return { $bigint: x.toString() }
-  if (Array.isArray(x)) return (x as readonly Encodable[]).map(toJson)
-  if (typeof x !== 'object') throw new OmaiError('value', `toJson: cannot encode a ${typeof x}`)
-  const typed = typedArrayName(x)
-  if (typed !== undefined) return { $typed: typed, values: Array.from(x as ArrayLike<number>, encodeTagged) }
-  const proto = Object.getPrototypeOf(x) as unknown
-  if (proto !== Object.prototype && proto !== null)
-    throw new OmaiError('value', 'toJson: cannot encode a class instance')
-  const out: Record<string, Json> = {}
-  let tagLike = false
-  for (const [k, v] of Object.entries(x as { readonly [key: string]: Encodable })) {
-    if (v === undefined) continue
-    if (k.startsWith('$')) tagLike = true
-    setOwn(out, k, toJson(v))
+  // The objects and arrays being encoded, outermost first: meeting one again is a cycle (it used to overflow the stack).
+  const active = new Set<object>()
+  const encode = (v: Encodable): Json => {
+    if (v === null || v === undefined) return null
+    if (typeof v === 'boolean' || typeof v === 'string') return v
+    if (typeof v === 'number') return encodeTagged(v)
+    if (typeof v === 'bigint') return { $bigint: v.toString() }
+    if (typeof v !== 'object') throw new OmaiError('value', `toJson: cannot encode a ${typeof v}`)
+    const typed = typedArrayName(v)
+    if (typed !== undefined) return { $typed: typed, values: Array.from(v as ArrayLike<number>, encodeTagged) }
+    if (!Array.isArray(v)) {
+      const proto = Object.getPrototypeOf(v) as unknown
+      if (proto !== Object.prototype && proto !== null)
+        throw new OmaiError('value', 'toJson: cannot encode a class instance')
+    }
+    if (active.has(v)) throw new OmaiError('value', 'toJson: cannot encode a cyclic structure')
+    active.add(v)
+    try {
+      if (Array.isArray(v)) return (v as readonly Encodable[]).map((item) => encode(item))
+      const out: Record<string, Json> = {}
+      let tagLike = false
+      for (const [k, item] of Object.entries(v as { readonly [key: string]: Encodable })) {
+        if (item === undefined) continue
+        if (k.startsWith('$')) tagLike = true
+        setOwn(out, k, encode(item))
+      }
+      return tagLike ? { $object: out } : out
+    } finally {
+      active.delete(v)
+    }
   }
-  return tagLike ? { $object: out } : out
+  return encode(x)
 }
 
 /** Values {@link fromJson} returns. */
@@ -197,7 +216,11 @@ export function fromJson(x: Json): Decoded {
   if (keys.length === 1 && keys[0] === '$bigint') {
     const v = o['$bigint']
     if (typeof v !== 'string') throw new OmaiError('schema', 'fromJson: $bigint must be a string')
-    return BigInt(v)
+    try {
+      return BigInt(v)
+    } catch (error) {
+      throw new OmaiError('schema', `fromJson: $bigint ${JSON.stringify(v)} is not an integer`, {}, { cause: error })
+    }
   }
   if (keys.length === 2 && '$typed' in o && 'values' in o) {
     const name = o['$typed']

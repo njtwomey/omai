@@ -353,7 +353,9 @@ function reduceWith(
 }
 
 /**
- * Sum over axes (all axes by default). Bool sums count as int32.
+ * Sum over axes (all axes by default). Bool sums count as int32. An int32 sum wraps modulo 2^32 (numpy widens to int64, and
+ * there is no int64 dtype here): cast to float64 first, or use {@link mean}, which goes through float64, when the total can
+ * pass 2^31.
  *
  * @param x - Input.
  * @param axis - An axis or list of axes; negative values count from the end.
@@ -518,7 +520,7 @@ export function std(x: TensorLike, axis?: number | readonly number[], options: V
  *
  * @param x - Input.
  * @param axis - The axis (default: over the flattened input).
- * @param keepDims - Keep the reduced axis with length 1.
+ * @param keepDims - Keep the reduced axis with length 1 (with no axis, every axis becomes 1, as numpy's `keepdims`).
  * @returns int32 indices.
  * @example
  * ```ts
@@ -528,7 +530,15 @@ export function std(x: TensorLike, axis?: number | readonly number[], options: V
  */
 export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
   const v = val(x)
-  if (axis === undefined) return bind1(argmaxPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+  if (axis === undefined) {
+    const index = bind1(argmaxPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+    return keepDims
+      ? reshape(
+          index,
+          v.shape.map(() => 1),
+        )
+      : index
+  }
   return bind1(argmaxPrimitive, [v], { axis: normaliseAxis(axis, v.shape.length), keepDims })
 }
 
@@ -537,7 +547,7 @@ export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
  *
  * @param x - Input.
  * @param axis - The axis (default: over the flattened input).
- * @param keepDims - Keep the reduced axis with length 1.
+ * @param keepDims - Keep the reduced axis with length 1 (with no axis, every axis becomes 1, as numpy's `keepdims`).
  * @returns int32 indices.
  * @example
  * ```ts
@@ -547,7 +557,15 @@ export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
  */
 export function argmin(x: TensorLike, axis?: number, keepDims = false): Value {
   const v = val(x)
-  if (axis === undefined) return bind1(argminPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+  if (axis === undefined) {
+    const index = bind1(argminPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+    return keepDims
+      ? reshape(
+          index,
+          v.shape.map(() => 1),
+        )
+      : index
+  }
   return bind1(argminPrimitive, [v], { axis: normaliseAxis(axis, v.shape.length), keepDims })
 }
 
@@ -672,7 +690,10 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
 }
 
 /**
- * Softmax along an axis, computed stably through {@link logsumexp}.
+ * Softmax along an axis: `exp(x - max) / sum(exp(x - max))`, as scipy computes it. Dividing by the sum keeps the
+ * probabilities exact where `exp(x - logsumexp(x))` would carry the rounding error of the shifted logarithm (a pair of
+ * logits at 1e4 in float32 gives 0.5 and 0.5 here, 0.4999 and 0.4999 through the logarithm). The maximum is not
+ * differentiated (the result does not depend on the shift).
  *
  * @param x - Logits.
  * @param axis - The axis (default -1).
@@ -682,11 +703,18 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
  * ```ts
  * import { softmax, tensor, toArray } from 'omai-engine/tensor'
  * toArray(softmax(tensor([0, Math.log(3)]))) // => [0.25, 0.75]
+ * toArray(softmax(tensor([1e5, 1e5]))) // => [0.5, 0.5]
  * ```
  */
 export function softmax(x: TensorLike, axis = -1): Value {
   const v = floatify(x)
-  return exp(sub(v, logsumexp(v, axis, true)))
+  const axes = normaliseAxes(axis, v.shape.length)
+  // A zero-length axis has no maximum and no elements: the result is the empty tensor, as before.
+  if (axes.some((a) => v.shape[a] === 0)) return exp(sub(v, logsumexp(v, axis, true)))
+  const m = stopGradient(max(v, axes, true))
+  // Rows with no finite maximum (all -Infinity, or an Infinity) are not shifted, as in `logsumexp`.
+  const e = exp(sub(v, where(isfinite(m), m, 0)))
+  return div(e, sum(e, axes, true))
 }
 
 /**
