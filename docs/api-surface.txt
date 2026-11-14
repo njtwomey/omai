@@ -59,10 +59,10 @@ omai-engine/numerics/fourier	32	87d0ad7d8443
 omai-engine/numerics/geometry	61	2a74e99e3422
 omai-engine/numerics/interpolate	47	d0870a91cb2e
 omai-engine/numerics/inverse	22	721ab692c288
-omai-engine/numerics/linalg	156	575702ff9936
+omai-engine/numerics/linalg	159	95c894a8a5ed
 omai-engine/numerics/polynomial	31	6b24d8692a9b
-omai-engine/numerics/quadrature	40	17a43fa0c603
-omai-engine/numerics/roots	55	3d31f879c533
+omai-engine/numerics/quadrature	40	d9a2fa1393e0
+omai-engine/numerics/roots	55	4ca0cee48512
 omai-engine/numerics/sparse	72	bf1f1575c648
 omai-engine/numerics/spatial	45	0979524cbbc7
 omai-engine/numerics/special	77	cd8034800153
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	20738	35daf337a68d
+total	20741	8ea99bf75215
