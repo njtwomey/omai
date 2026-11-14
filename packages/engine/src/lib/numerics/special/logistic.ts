@@ -13,9 +13,11 @@ import {
   expm1,
   greater,
   greaterEqual,
+  isnan,
   log,
   log1p,
   logicalAnd,
+  logicalNot,
   maximum,
   mul,
   neg,
@@ -150,7 +152,7 @@ export function logaddexp(a: TensorLike, b: TensorLike): Value {
 }
 
 /**
- * x log(y), defined as 0 when x = 0 (whatever y is).
+ * x log(y), defined as 0 when x = 0 (whatever y is, except NaN, which is kept).
  *
  * @param x - Multiplier.
  * @param y - Argument of the logarithm.
@@ -160,16 +162,18 @@ export function logaddexp(a: TensorLike, b: TensorLike): Value {
  * import { xlogy } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(xlogy(0, 0)) // => 0
+ * item(xlogy(0, NaN)) // => NaN
  * ```
  */
 export function xlogy(x: TensorLike, y: TensorLike): Value {
   const [a, b] = promoteFloat(x, y) as [Value, Value]
-  const zero = equal(a, 0)
+  // A NaN y is kept (scipy: xlogy(0, nan) is nan): the zero is only taken where y is a number.
+  const zero = logicalAnd(equal(a, 0), logicalNot(isnan(b)))
   return where(zero, 0, mul(a, log(where(zero, 1, b))))
 }
 
 /**
- * x log(1 + y), defined as 0 when x = 0.
+ * x log(1 + y), defined as 0 when x = 0 (a NaN y is kept).
  *
  * @param x - Multiplier.
  * @param y - Argument.
@@ -183,7 +187,7 @@ export function xlogy(x: TensorLike, y: TensorLike): Value {
  */
 export function xlog1py(x: TensorLike, y: TensorLike): Value {
   const [a, b] = promoteFloat(x, y) as [Value, Value]
-  const zero = equal(a, 0)
+  const zero = logicalAnd(equal(a, 0), logicalNot(isnan(b)))
   return where(zero, 0, mul(a, log1p(where(zero, 0, b))))
 }
 

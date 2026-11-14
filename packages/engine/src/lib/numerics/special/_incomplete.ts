@@ -3,7 +3,7 @@
 // term (forward mode through the recurrences, as in Moore 1982 and Boik and Robison-Cox 1998), so they are as accurate
 // as the values themselves, including in the tails; implicit reparameterisation of gamma, beta and Dirichlet samples
 // depends on them.
-import { digamma, digammaDiff, EPS, lbeta, lgamma, stirlingCorrection, TINY } from './_kernels.ts'
+import { digamma, digammaDiff, EPS, lbeta, lgamma, lgamma1p, stirlingCorrection, TINY } from './_kernels.ts'
 
 const MAXIT = 100000
 const BIG = 4.503599627370496e15
@@ -23,6 +23,14 @@ function log1pmx(u: number): number {
     if (Math.abs(term) <= 1e-18 * Math.abs(sum)) break
   }
   return sum
+}
+
+/**
+ * log1pmx(u) for a caller that has r = 1 + u to better precision than the sum gives: for u below -1/2 the rounding of
+ * 1 + u (eps / (1 + u) relative, a eps / (1 + u) in a prefix) is replaced by log(r) - u.
+ */
+function log1pmxRatio(u: number, r: number): number {
+  return u < -0.5 ? Math.log(r) - u : log1pmx(u)
 }
 
 /** The exact product of two numbers as an unevaluated sum p + e (Dekker's splitting; there is no fused multiply-add). */
@@ -48,7 +56,7 @@ const STIRLING_BETA = 10000
 function gammaPrefix(a: number, x: number): number {
   if (a < STIRLING_GAMMA) return a * Math.log(x) - x - lgamma(a)
   // Gamma(a) = sqrt(2 pi) a^(a - 1/2) e^-a e^corr, so the prefix is a (ln(1 + u) - u) + (1/2) ln(a / 2 pi) - corr.
-  return a * log1pmx((x - a) / a) + 0.5 * Math.log(a) - LOG_SQRT_2PI - stirlingCorrection(a)
+  return a * log1pmxRatio((x - a) / a, x / a) + 0.5 * Math.log(a) - LOG_SQRT_2PI - stirlingCorrection(a)
 }
 
 /** log (x^a y^b / B(a, b)) with y = 1 - x given accurately (the caller may know it better than 1 - x), for large a or b. */
@@ -63,7 +71,13 @@ function betaPrefix(a: number, b: number, x: number, y: number): number {
     const u = (px - a + ex) / a
     const v = (py - b + ey) / b
     const corr = stirlingCorrection(a) + stirlingCorrection(b) - stirlingCorrection(s)
-    return a * log1pmx(u) + b * log1pmx(v) + 0.5 * Math.log((a * b) / s) - LOG_SQRT_2PI - corr
+    return (
+      a * log1pmxRatio(u, (px + ex) / a) +
+      b * log1pmxRatio(v, (py + ey) / b) +
+      0.5 * Math.log((a * b) / s) -
+      LOG_SQRT_2PI -
+      corr
+    )
   }
   // One parameter small: the terms are of order one except a ln x or b ln y, formed from the better of x and y.
   const lx = x < 0.5 ? Math.log(x) : Math.log1p(-y)
@@ -87,18 +101,50 @@ function gammaPSeries(a: number, x: number): { logP: number; dlogP: number } {
   let c = 1
   let dc = 0
   let ans = 1
+  let tail = 0
   let dans = 0
   for (let n = 0; n < MAXIT; n++) {
     r += 1
     dc = (x / r) * (dc - c / r)
     c *= x / r
     ans += c
+    tail += c
     dans += dc
     if (c <= EPS * ans && Math.abs(dc) <= EPS * Math.abs(dans) + EPS * EPS) break
   }
+  // P = x^a e^-x / Gamma(a + 1) ans; d log P / da = ln x - psi(a + 1) + dans / ans. For small a, lgamma(a) and log a (and
+  // psi(a) and 1 / a) are large and agree to the last digits: Gamma(a + 1) and psi(a + 1) are formed directly instead.
+  if (a <= 0.25) {
+    return {
+      logP: a * Math.log(x) - x - lgamma1p(a) + Math.log1p(tail),
+      dlogP: Math.log(x) - digamma(1 + a) + dans / ans,
+    }
+  }
   const logax = gammaPrefix(a, x)
-  // P = (ax / a) ans; d log P / da = ln x - psi(a) - 1/a + dans / ans.
   return { logP: logax - Math.log(a) + Math.log(ans), dlogP: Math.log(x) - digamma(a) - 1 / a + dans / ans }
+}
+
+/**
+ * Q(a, x) = 1 - P(a, x) for a <= 1/4 and x <= 1, without forming P near 1: P = x^a / Gamma(a + 1) (1 + a S) with the
+ * alternating sum S = sum_{k >= 1} (-x)^k / (k! (a + k)), so Q = -expm1(u) - e^u a S with u = a ln x - ln Gamma(a + 1).
+ * Both parts are of order a (neither is a difference of numbers near 1), where 1 - exp(log P) lost 8 digits at a = 1e-10.
+ */
+function gammaQSmallA(a: number, x: number): number {
+  const u = a * Math.log(x) - lgamma1p(a)
+  let term = 1
+  let s = 0
+  for (let k = 1; k < 200; k++) {
+    term *= -x / k
+    const t = term / (a + k)
+    s += t
+    if (Math.abs(t) <= EPS * Math.abs(s)) break
+  }
+  return -Math.expm1(u) - Math.exp(u) * a * s
+}
+
+/** log(1 - exp(l)) for l <= 0, by whichever of log(-expm1(l)) and log1p(-exp(l)) keeps its digits. */
+function log1mexp(l: number): number {
+  return l > -Math.LN2 ? Math.log(-Math.expm1(l)) : Math.log1p(-Math.exp(l))
 }
 
 /** Q(a, x) and dQ/da from the continued fraction (with derivatives carried through the recurrences). */
@@ -180,7 +226,7 @@ export function gammaincc(a: number, x: number): number {
   if (invalidGamma(a, x)) return Number.NaN
   if (x === 0) return 1
   if (x === Infinity) return 0
-  if (x <= 1 || x <= a) return -Math.expm1(gammaPSeries(a, x).logP)
+  if (x <= 1 || x <= a) return a <= 0.25 ? gammaQSmallA(a, x) : -Math.expm1(gammaPSeries(a, x).logP)
   return Math.exp(gammaQFraction(a, x).logQ)
 }
 
@@ -197,7 +243,7 @@ export function logGammainc(a: number, x: number): number {
 export function logGammaincc(a: number, x: number): number {
   if (invalidGamma(a, x)) return Number.NaN
   if (x === 0) return 0
-  if (x <= 1 || x <= a) return Math.log1p(-Math.exp(gammaPSeries(a, x).logP))
+  if (x <= 1 || x <= a) return a <= 0.25 ? Math.log(gammaQSmallA(a, x)) : log1mexp(gammaPSeries(a, x).logP)
   return gammaQFraction(a, x).logQ
 }
 
@@ -275,6 +321,12 @@ function gammaInverse(a: number, p: number, q: number): number {
   // Newton-Halley on whichever of P and Q is smaller, so the residual keeps relative accuracy in both tails. Deep in
   // a tail the probability is exponential in x, so Newton runs on its logarithm instead, which is nearly linear.
   const useQ = q < p
+  if (a > 1 && !useQ && p < 1e-6) {
+    // Deep in the lower tail P(a, x) = x^a / Gamma(a + 1) (1 + O(x)), so the root starts at (p Gamma(a + 1))^(1 / a); the
+    // clamp above (x >= 1e-3) would stop the iteration 200 halvings short of roots below 1e-60.
+    const x0 = Math.exp((Math.log(p) + lgamma(a + 1)) / a)
+    if (x0 < 1e-3) x = Math.max(x0, Number.MIN_VALUE)
+  }
   if (Math.min(p, q) < 1e-6) return logTailNewton(a, x, useQ, Math.log(useQ ? q : p))
   for (let j = 0; j < 200; j++) {
     if (!(x > 0)) x = Number.MIN_VALUE
@@ -419,6 +471,18 @@ function betaDual(a: number, b: number, x: number, y: number = 1 - x): Dual {
   const f = betaFraction(b, a, y, x)
   const front = Math.exp(betaPrefix(a, b, x, y)) / b
   const w = front * f.v
+  if (w > 0.9999) {
+    // The complement is within 1e-4 of 1 (a tiny b puts the mass next to 1): 1 - w would carry its absolute error of 1e-16
+    // as a relative error of 1e-16 / (1 - w). The fraction of the value itself is slower here but still converges.
+    const g = betaFraction(a, b, x, y)
+    const front2 = Math.exp(betaPrefix(a, b, x, y)) / a
+    const v = front2 * g.v
+    return {
+      v,
+      da: v * (Math.log(x) + digammaDiff(a, b) - 1 / a) + front2 * g.da,
+      db: v * (Math.log1p(-x) + digammaDiff(b, a)) + front2 * g.db,
+    }
+  }
   // f.da is d/d(first parameter of the swapped fraction) = d/db here, and f.db = d/da.
   return {
     v: 1 - w,
@@ -471,15 +535,16 @@ export function betaincinv(a: number, b: number, p: number): number {
   if (!(a > 0 && b > 0) || Number.isNaN(p) || p < 0 || p > 1) return Number.NaN
   if (p === 0 || p === 1) return p
   // Solve with whichever of p and 1 - p is smaller (the given probability keeps its relative precision); when that
-  // puts the answer below 1/2 after all, solve again directly so that it is not formed as 1 - (a number near 1).
+  // puts the answer below 1/2 after all, polish it by Newton in x on the upper tail, I_{1-x}(b, a) = 1 - p, whose
+  // residual keeps the relative accuracy of 1 - p (the residual I_x(a, b) - p near p = 1 has an absolute error of 1e-16,
+  // which is a relative error of 1e-16 / (1 - p) in the tail probability and was the error of x).
   if (p <= 0.5) return betaInverseLower(a, b, p)
-  const x = 1 - betaInverseLower(b, a, 1 - p)
-  return x < 0.5 ? betaInverseLower(a, b, p) : x
+  const q = 1 - p
+  const x = 1 - betaInverseLower(b, a, q)
+  return x < 0.5 ? betaNewton(a, b, x, (u) => q - betaincXY(b, a, 1 - u, u)) : x
 }
 
 function betaInverseLower(a: number, b: number, p: number): number {
-  const a1 = a - 1
-  const b1 = b - 1
   let x: number
   if (a >= 1 && b >= 1) {
     const t = Math.sqrt(-2 * Math.log(p))
@@ -496,11 +561,19 @@ function betaInverseLower(a: number, b: number, p: number): number {
     const w = t + u
     x = p < t / w ? (a * w * p) ** (1 / a) : 1 - (b * w * (1 - p)) ** (1 / b)
   }
+  return betaNewton(a, b, x, (u) => betainc(a, b, u) - p)
+}
+
+/** Halley steps from x on the root of `residual`, which is I_x(a, b) minus the target (however it is formed). */
+function betaNewton(a: number, b: number, start: number, residual: (x: number) => number): number {
+  const a1 = a - 1
+  const b1 = b - 1
   const afac = -lbeta(a, b)
+  let x = start
   for (let j = 0; j < 200; j++) {
     if (!(x > 0)) x = Number.MIN_VALUE
     if (x >= 1) x = 1 - EPS
-    const err = betainc(a, b, x) - p
+    const err = residual(x)
     const density = Math.exp(a1 * Math.log(x) + b1 * Math.log1p(-x) + afac)
     if (density === 0 || !Number.isFinite(density)) break
     const u = err / density
@@ -526,7 +599,16 @@ export function stdtrit(df: number, p: number): number {
     const z = betaincinv(0.5, df / 2, Math.abs(2 * p - 1))
     return sign * Math.sqrt((df * z) / (1 - z))
   }
-  const x = betaincinv(df / 2, 0.5, 2 * Math.min(p, 1 - p))
+  const q2 = 2 * Math.min(p, 1 - p)
+  const x = betaincinv(df / 2, 0.5, q2)
+  if (x < 1e-200) {
+    // For df < 2 and tiny p the root x ~ q2^(2 / df) underflows although t ~ p^(-1 / df) is representable. Below 1e-200
+    // I_x(a, 1/2) = x^a (1 + O(x)) / (a B(a, 1/2)) holds to the double precision, so log x is known in closed form and
+    // t = sqrt(df (1 - x) / x) = exp((log df - log x) / 2).
+    const a = df / 2
+    const logX = (Math.log(a) + Math.log(q2) + lbeta(a, 0.5)) / a
+    return sign * Math.exp(0.5 * (Math.log(df) - logX))
+  }
   return sign * Math.sqrt((df * (1 - x)) / x)
 }
 

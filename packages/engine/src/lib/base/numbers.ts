@@ -89,6 +89,14 @@ export function clamp(x: number, lo: number, hi: number): number {
   return x < lo ? lo : Math.min(x, hi)
 }
 
+// 2^-64: a list scaled by it cannot overflow in a partial sum unless the true sum does, and the scaling is exact.
+const SUM_SCALE = 2 ** -64
+
+/** The sum of finite numbers whose partial sum overflowed: summed after an exact scaling by 2^-64 and scaled back. */
+function rescaledSum(xs: ArrayLike<number>, sum: (ys: ArrayLike<number>) => number): number {
+  return sum(Array.from(xs, (x) => x * SUM_SCALE)) / SUM_SCALE
+}
+
 /**
  * Kahan-compensated sum, accurate to a few ulps whatever the length.
  *
@@ -111,6 +119,7 @@ export function kahanSum(xs: ArrayLike<number>): number {
     if (Number.isFinite(t)) c += Math.abs(sum) >= Math.abs(x) ? sum - t + x : x - t + sum
     sum = t
   }
+  if (!Number.isFinite(sum) && allFinite(xs)) return rescaledSum(xs, kahanSum)
   return Number.isFinite(sum) ? sum + c : sum
 }
 
@@ -135,7 +144,8 @@ export function pairwiseSum(xs: ArrayLike<number>): number {
     const mid = (lo + hi) >> 1
     return sumRange(lo, mid) + sumRange(mid, hi)
   }
-  return sumRange(0, xs.length)
+  const sum = sumRange(0, xs.length)
+  return !Number.isFinite(sum) && allFinite(xs) ? rescaledSum(xs, pairwiseSum) : sum
 }
 
 /**
@@ -190,6 +200,8 @@ export function minOf(xs: ArrayLike<number>): number {
  * ```ts
  * import { logSumExpOf } from 'omai-engine/base'
  * logSumExpOf([1000, 1000]) === 1000 + Math.LN2 // => true
+ * // log(1 + exp(-40)) keeps its relative accuracy.
+ * Math.abs(logSumExpOf([0, -40]) / 4.248354255291589e-18 - 1) < 1e-12 // => true
  * ```
  */
 export function logSumExpOf(xs: ArrayLike<number>): number {
@@ -197,8 +209,17 @@ export function logSumExpOf(xs: ArrayLike<number>): number {
   if (Number.isNaN(m) || m === -Infinity) return m
   if (m === Infinity) return Infinity
   let s = 0
-  for (let i = 0; i < xs.length; i++) s += Math.exp((xs[i] ?? 0) - m)
-  return m + Math.log(s)
+  // The terms other than the first maximum (which is exp(0) = 1): when they are small, log1p of their sum keeps the
+  // relative accuracy of a result next to m, where log(1 + tiny) is 0.
+  let others = 0
+  let seenMax = false
+  for (let i = 0; i < xs.length; i++) {
+    const e = Math.exp((xs[i] ?? 0) - m)
+    s += e
+    if (!seenMax && xs[i] === m) seenMax = true
+    else others += e
+  }
+  return others < 0.01 ? m + Math.log1p(others) : m + Math.log(s)
 }
 
 /**
@@ -394,6 +415,7 @@ export function softmaxOf(xs: ArrayLike<number>): number[] {
  * import { quantileOf } from 'omai-engine/base'
  * quantileOf([4, 1, 3, 2], 0.5) // => 2.5
  * quantileOf([1, 2, 3, 4, 5], 0.25) // => 2
+ * quantileOf([1, 2, Infinity], 0.5) // => 2
  * ```
  */
 export function quantileOf(xs: ArrayLike<number>, q: number): number {
@@ -408,7 +430,14 @@ export function quantileOf(xs: ArrayLike<number>, q: number): number {
   const hi = Math.min(n - 1, lo + 1)
   const a = sorted[lo] ?? Number.NaN
   const b = sorted[hi] ?? Number.NaN
-  return a + (h - lo) * (b - a)
+  const t = h - lo
+  if (t === 0 || a === b) return a
+  // Next to an infinity the difference b - a is not a step (0 * Infinity and Infinity - Infinity are NaN): the quantile
+  // between -Infinity and a number is -Infinity, and between a number and Infinity it is Infinity.
+  if (!Number.isFinite(a) || !Number.isFinite(b))
+    return a === -Infinity && b === Infinity ? Number.NaN : a === -Infinity ? a : b
+  const d = b - a
+  return Number.isFinite(d) ? a + t * d : a * (1 - t) + b * t
 }
 
 /**
@@ -458,10 +487,16 @@ export function toRows(flat: ArrayLike<number>, n: number, d: number): number[][
  * ```ts
  * import { meanOf } from 'omai-engine/base'
  * meanOf([1, 2, 6]) // => 3
+ * meanOf([1e308, 1e308]) // => 1e308
  * ```
  */
 export function meanOf(xs: ArrayLike<number>): number {
-  return xs.length === 0 ? Number.NaN : pairwiseSum(xs) / xs.length
+  if (xs.length === 0) return Number.NaN
+  const sum = pairwiseSum(xs)
+  // The sum of finite numbers can overflow although their mean cannot: sum the halves scaled by 2^-64 instead.
+  if (!Number.isFinite(sum) && allFinite(xs))
+    return pairwiseSum(Array.from(xs, (x) => x * SUM_SCALE)) / xs.length / SUM_SCALE
+  return sum / xs.length
 }
 
 /**
