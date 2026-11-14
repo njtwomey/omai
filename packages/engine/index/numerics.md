@@ -66,10 +66,10 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
 - function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:163` `omai-engine/numerics/linalg`
 - function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:180` `omai-engine/numerics/linalg`
-- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:209` `omai-engine/numerics/linalg`
+- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:255` `omai-engine/numerics/linalg`
 - function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:133` `omai-engine/numerics/linalg`
 - function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:124` `omai-engine/numerics/linalg`
-- function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:187` `omai-engine/numerics/linalg`
+- function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:190` `omai-engine/numerics/linalg`
 
 ## numerics/polynomial
 
