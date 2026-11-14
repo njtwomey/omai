@@ -6,11 +6,12 @@
  * @index function JAX-style grad, vjp, jvp, Jacobians and Hessians.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { isOmaiError, OmaiError } from '../base/index.ts'
 import {
   asTensor,
   isFloat,
   isTraced,
+  isValue,
   mul,
   ones,
   reshape,
@@ -24,8 +25,9 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { withLevel } from './_level.ts'
+import { expectSameAval } from './_validate.ts'
 import { type ForwardValue, forwardTrace } from './forward.ts'
-import { backward, isReverseValueOf, type ReverseValue, reverseTrace } from './reverse.ts'
+import { backward, isReverseValueOf, type ReverseTrace, type ReverseValue, reverseTrace } from './reverse.ts'
 
 function checkFloatLeaves(leaves: readonly Value[], where: string): void {
   for (const leaf of leaves) {
@@ -35,13 +37,57 @@ function checkFloatLeaves(leaves: readonly Value[], where: string): void {
   }
 }
 
+// Flatten what a transformed function returned, with a message that says what was wrong with it: a Promise (an async
+// function) is a record with no keys and would otherwise read as an empty tree.
+function flattenOutput(result: unknown, where: string): ReturnType<typeof treeFlatten> {
+  if (typeof result === 'object' && result !== null && typeof (result as { then?: unknown }).then === 'function') {
+    throw new OmaiError('value', `${where}: the function must return a value (or a pytree of values), got a Promise`)
+  }
+  try {
+    return treeFlatten(result)
+  } catch (e) {
+    if (isOmaiError(e, 'value')) {
+      throw new OmaiError('value', `${where}: the function must return a value (or a pytree of values): ${e.message}`)
+    }
+    throw e
+  }
+}
+
+// Replace the values of one reverse trace inside any nesting of arrays and plain records by their primals, the way the
+// output of a transform is unwrapped; everything else (numbers, strings, class instances) is returned as it is.
+function unwrapOwn(tree: unknown, trace: ReverseTrace): unknown {
+  if (isReverseValueOf(tree, trace)) return tree.primal
+  if (Array.isArray(tree)) return tree.map((child) => unwrapOwn(child, trace))
+  if (typeof tree === 'object' && tree !== null && !isValue(tree)) {
+    const proto = Object.getPrototypeOf(tree) as unknown
+    if (proto === Object.prototype || proto === null) {
+      return Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, unwrapOwn(v, trace)]))
+    }
+  }
+  return tree
+}
+
+/** Options for {@link vjp}. */
+export interface VjpOptions {
+  /** The function returns `[out, aux]`; `aux` is returned beside the output and is not differentiated. */
+  readonly hasAux?: boolean
+}
+
 /**
  * Run a function and return its output with a function that maps output cotangents to input cotangents (like
- * `jax.vjp`). Inputs and outputs may be pytrees.
+ * `jax.vjp`). Inputs and outputs may be pytrees. A cotangent must have the shape and dtype of the output it belongs to,
+ * and the cotangents must have the structure of the output; anything else is an error, not a silent broadcast.
+ *
+ * With `hasAux` the function returns `[out, aux]`: `aux` (any data, including values that depend on the input) is
+ * returned unchanged beside the output, as concrete values at the top level and still carrying an outer transform's
+ * trace inside a nested one.
  *
  * @param f - The function.
  * @param primals - Its input (a value or a pytree of values).
- * @returns The output and the pullback.
+ * @param options - `hasAux`.
+ * @returns The output, the pullback and (with `hasAux`) the auxiliary data.
+ * @throws OmaiError with code `value` when `f` returns something that is not a value or a pytree of values, `shape`
+ *   or `dtype` when a cotangent does not match its output.
  * @concept reverse-mode-autodiff
  * @example
  * ```ts
@@ -54,26 +100,51 @@ function checkFloatLeaves(leaves: readonly Value[], where: string): void {
 export function vjp<P, O>(
   f: (primals: P) => O,
   primals: P,
-): { readonly out: O; readonly pullback: (cotangents: O) => P } {
+): { readonly out: O; readonly pullback: (cotangents: O) => P }
+export function vjp<P, O, A>(
+  f: (primals: P) => readonly [O, A],
+  primals: P,
+  options: { readonly hasAux: true },
+): { readonly out: O; readonly pullback: (cotangents: O) => P; readonly aux: A }
+export function vjp<P, O>(
+  f: (primals: P) => unknown,
+  primals: P,
+  options: VjpOptions = {},
+): { readonly out: O; readonly pullback: (cotangents: O) => P; readonly aux?: unknown } {
   const { leaves, def } = treeFlatten(primals)
   checkFloatLeaves(leaves, 'vjp')
   return withLevel((level) => {
     const trace = reverseTrace(level)
     const traced = leaves.map((l) => trace.leafOf(l))
-    const result = f(treeUnflatten(def, traced) as P)
-    const { leaves: outLeaves, def: outDef } = treeFlatten(result)
+    const returned = f(treeUnflatten(def, traced) as P)
+    if (options.hasAux === true && !(Array.isArray(returned) && returned.length === 2)) {
+      throw new OmaiError('value', 'vjp: with hasAux the function must return [out, aux]')
+    }
+    const result = options.hasAux === true ? (returned as readonly [unknown, unknown])[0] : returned
+    const { leaves: outLeaves, def: outDef } = flattenOutput(result, 'vjp')
     const out = treeUnflatten(
       outDef,
       outLeaves.map((o) => (isReverseValueOf(o, trace) ? o.primal : o)),
     ) as O
     const pullback = (cotangents: O): P => {
       const cts = treeFlatten(cotangents).leaves
+      if (cts.length !== outLeaves.length) {
+        throw new OmaiError(
+          'value',
+          `vjp: the pullback needs one cotangent per output value (${outLeaves.length}), got ${cts.length}`,
+        )
+      }
+      outLeaves.forEach((o, i) => {
+        expectSameAval(cts[i] as Value, o, `vjp: the cotangent for output ${i}`)
+      })
       const tracked = outLeaves.map((o) => (isReverseValueOf(o, trace) ? o : null))
       const outputs = tracked.filter((o): o is ReverseValue => o !== null)
       const seeds = tracked.map((o, i) => (o === null ? null : (cts[i] ?? null))).filter((_, i) => tracked[i] !== null)
       return treeUnflatten(def, backward(outputs, seeds, traced)) as P
     }
-    return { out, pullback }
+    return options.hasAux === true
+      ? { out, pullback, aux: unwrapOwn((returned as readonly [unknown, unknown])[1], trace) }
+      : { out, pullback }
   })
 }
 
@@ -108,16 +179,13 @@ export function valueAndGrad<P>(
   options: GradOptions = {},
 ): (params: P) => { readonly value: Value; readonly grad: P; readonly aux: unknown } {
   return (params) => {
-    let aux: unknown
-    const { out, pullback } = vjp((p: P) => {
-      const r = f(p)
-      if (options.hasAux === true) {
-        const [v, a] = r as readonly [Value, unknown]
-        aux = a
-        return v
-      }
-      return r as Value
-    }, params)
+    const { out, pullback, aux } =
+      options.hasAux === true
+        ? vjp((p: P) => f(p) as readonly [Value, unknown], params, { hasAux: true })
+        : { ...vjp((p: P) => f(p) as Value, params), aux: undefined }
+    if (!isValue(out)) {
+      throw new OmaiError('value', 'grad: the function must return a value (a scalar tensor)')
+    }
     if (sizeOf(out.shape) !== 1) {
       throw new OmaiError('shape', `grad: function must return a single value, got shape [${out.shape.join(', ')}]`)
     }
@@ -196,11 +264,20 @@ export function jvp<P, O>(f: (primals: P) => O, primals: P, tangents: P): { read
   const { leaves, def } = treeFlatten(primals)
   const tleaves = treeFlatten(tangents).leaves
   checkFloatLeaves(leaves, 'jvp')
+  if (tleaves.length !== leaves.length) {
+    throw new OmaiError(
+      'value',
+      `jvp: the tangents must have the structure of the primals (${leaves.length} values), got ${tleaves.length}`,
+    )
+  }
+  leaves.forEach((l, i) => {
+    expectSameAval(tleaves[i] as Value, l, `jvp: the tangent for input ${i}`)
+  })
   return withLevel((level) => {
     const trace = forwardTrace(level)
     const traced = leaves.map((l, i) => trace.dual(l, tleaves[i] ?? null))
     const result = f(treeUnflatten(def, traced) as P)
-    const { leaves: outLeaves, def: outDef } = treeFlatten(result)
+    const { leaves: outLeaves, def: outDef } = flattenOutput(result, 'jvp')
     const ours = (o: Value): o is ForwardValue => isTraced(o) && o.trace === trace
     const out = treeUnflatten(
       outDef,
@@ -263,8 +340,10 @@ export function jacfwd(f: (x: Value) => Value): (x: TensorLike) => Value {
   return (input) => {
     const x = asTensor(input)
     const n = sizeOf(x.shape)
-    const columns = Array.from({ length: n }, (_, i) => reshape(jvp(f, x, basis(x.shape, x.dtype, i)).tangent, [-1]))
-    const outShape = n === 0 ? [0] : jvp(f, x, zeros(x.shape, { dtype: x.dtype })).out.shape
+    const results = Array.from({ length: n }, (_, i) => jvp(f, x, basis(x.shape, x.dtype, i)))
+    // The output's shape comes from a forward pass; an input with no elements has no column to read it from.
+    const outShape = (results[0] ?? jvp(f, x, zeros(x.shape, { dtype: x.dtype }))).out.shape
+    const columns = results.map((r) => reshape(r.tangent, [-1]))
     // Columns are d out / d x_i; stack them on the last axis.
     const jac = n === 0 ? zeros([...outShape, 0]) : stack(columns, -1)
     return reshape(jac, [...outShape, ...x.shape])

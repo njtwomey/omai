@@ -5,6 +5,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { bind, type MaybeZero, type Primitive, type Trace, type Traced, type Value } from '../tensor/index.ts'
+import { expectSameAval } from './_validate.ts'
 
 /** A value inside a forward-mode trace: a primal and its tangent (`null` for a zero tangent). */
 export interface ForwardValue extends Traced {
@@ -53,7 +54,13 @@ export function forwardTrace(level: number): ForwardTrace {
         })
       }
       const outTangents = rule(primals, tangents, params, outputs)
-      return outputs.map((o, i) => make(o, outTangents[i] ?? null))
+      return outputs.map((o, i) => {
+        const t = outTangents[i] ?? null
+        // A tangent has the shape and dtype of its output; see `backward` for the same check on cotangents.
+        if (t !== null)
+          expectSameAval(t, o, `primitive ${primitive.name}: the jvp rule returned a tangent for output ${i}`)
+        return make(o, t)
+      })
     },
   }
   function make(primal: Value, tangent: MaybeZero): ForwardValue {

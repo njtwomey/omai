@@ -16,6 +16,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import { expectSameAval } from './_validate.ts'
 
 /** A recorded application of a primitive inside a reverse-mode trace. */
 export interface TapeNode {
@@ -109,6 +110,8 @@ function topological(outputs: readonly ReverseValue[]): TapeNode[] {
  * @param leaves - The leaves to return cotangents for.
  * @returns One cotangent per leaf (zeros when the outputs do not depend on it).
  * @throws OmaiError with code `not-differentiable` when a cotangent reaches a primitive without derivative rules.
+ * @throws OmaiError with code `shape` or `dtype` when a primitive's vjp rule returns a cotangent whose shape or dtype
+ *   is not that of its input (the error names the primitive and the input).
  * @concept reverse-mode-autodiff
  * @example
  * ```ts
@@ -156,7 +159,11 @@ export function backward(
     )
     node.inputs.forEach((x, j) => {
       const g = ins[j] ?? null
-      if (g !== null && needs[j] === true) accumulate(x, g)
+      if (g === null || needs[j] !== true) return
+      // A cotangent has the shape and dtype of its input; a rule that returns anything else is reported here, with the
+      // primitive and the input, instead of being summed in by broadcasting.
+      expectSameAval(g, x, `primitive ${node.primitive.name}: the vjp rule returned a cotangent for input ${j}`)
+      accumulate(x, g)
     })
   }
   return leaves.map((leaf) => cts.get(leaf) ?? zeros(leaf.shape, { dtype: leaf.dtype }))
