@@ -3616,7 +3616,9 @@ the model layer, the inference methods, validation and the benchmark models.
     (`laplaceFit`), with the Laplace evidence; `laplaceAt` is its curvature stage, and a mode that is not a point of the
     posterior is reported with the coordinates that ran off. `boosted.ts`: boosted variational inference (`boostedAlgorithm`,
     `boostedParams`): a mixture of Gaussians grown one component per step, each fitted by `svi` on the ELBO of the grown mixture
-    with the earlier components held fixed.
+    with the earlier components held fixed. `svgd.ts`: Stein variational gradient descent on a program (`svgdProgramAlgorithm`,
+    `svgdPosterior`, `svgdTensorDirection`): particles in the unconstrained latent space, a stationary kernel of `kernels`, the median
+    heuristic, an optimiser of the table; the posterior is the particles as draws.
     `dadvi.ts`: deterministic ADVI (Giordano, Ingram and Broderick 2024): the sample-average ELBO of a mean-field or full-rank
     Gaussian on the unconstrained scale with its base draws fixed (`dadviProblem`, `baseDraws` with optional moment matching),
     maximised by L-BFGS (`dadvi`), with the fit record (`dadviFit`: the objective, its standard error, the ELBO on fresh draws and
@@ -3634,7 +3636,7 @@ the model layer, the inference methods, validation and the benchmark models.
     (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
     `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-divergence-methods.ts` (`forwardKlSviMethod`,
     `cuboSviMethod`, `fDivergenceSviMethod`, `tailAdaptiveSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
-    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-semi-implicit-method.ts` (`semiImplicitSviMethod`), `svi-boosted-method.ts` (`boostedSviMethod`), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
+    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-semi-implicit-method.ts` (`semiImplicitSviMethod`), `svi-boosted-method.ts` (`boostedSviMethod`), `svgd-method.ts` (`svgdMethod`), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
     `guide` and the older `family`, and `conjugateNaturalSviMethod`), `pathfinder-method.ts` (`pathfinderMethod`),
     `laplace-method.ts` (`laplaceMethod`), `svi-deterministic-method.ts` (`deterministicSviMethod`, deterministic ADVI as a
     steppable method: L-BFGS iterations on the fixed-draw objective, then the fit record and, on request, the linear-response

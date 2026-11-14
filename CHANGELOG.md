@@ -264,6 +264,19 @@ with no continuous latent site with the method's sentence.
   mixture the weights are 0.282 and 0.718 (seed 1) and 0.302 and 0.698 (seed 2) against 0.3 and 0.7; Frank-Wolfe gives weights 1/3 and 2/3 and
   an ELBO of -0.062 against -0.014 for the learned weight; on a Gaussian posterior with a closed-form evidence (-1.949) one component
   is at -1.976 and two more do not change it (-1.979, -1.971).
+- Wave 4b (SVGD as a method on programs): `svgdProgramAlgorithm` and `svgdPosterior` (`probprog/variational/engines/svgd.ts`) and the method kind
+  `svgd` (`svgdMethod`; knobs `particles`, `kernel`, `bandwidth`, `spread`, `optimiser`, `schedule`, `learningRate`, `tol`; tape `svgd/logDensity`,
+  `svgd/bandwidth`, `svgd/change`, `svgd/particles`): Stein variational gradient descent (Liu and Wang 2016, arXiv:1608.04471) with the particles in
+  the unconstrained space of the program's continuous latent sites, the Stein direction on tensors (`svgdTensorDirection`, for any stationary
+  kernel of `omai-engine/kernels`, here `rbfKernel` and `rationalQuadraticKernel`; the repulsion is the gradient of the Gram matrix's column sums,
+  which equals the gradient of the kernel in the sending particle for a stationary kernel) with the median heuristic for the length scale
+  (`medianBandwidth` of `omai-engine/sampling`), the step taken by an optimiser of the `optimisers` table (Adam by default, Adagrad as in the paper) and
+  the posterior the particles mapped back to the sites' supports as equally weighted draws (form `samples`, no density, no evidence:
+  `bound: none`). Checked: the tensor direction equals `svgdDirection` of the sampling domain to 2e-16 (RBF, three bandwidths) and a hand-written
+  direction to 1e-12 (rational quadratic); one particle is MAP (1.2 to 1e-5 on the conjugate normal); fifty particles on that posterior (N(1.2, 0.8))
+  give mean 1.20 and variance 0.75 (the usual under-dispersion of a finite particle set); on a Gaussian with correlation 0.9 the particles have
+  correlation 0.899 and variances 0.906 and 0.907 (exact 1) where the mean-field SVI fit has correlation 0 (asserted below 0.1) and a standard deviation below 0.6 (sqrt(1 - rho^2) = 0.44 in theory); on an
+  even mixture at -3 and 3 the particles sit on both modes (62 % on the right one at seed 1, asserted between 30 and 70 %, and at least 95 % within 1.5 of a mode).
 
 ## 0.1.13
 

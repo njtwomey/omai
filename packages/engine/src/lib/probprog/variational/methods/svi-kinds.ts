@@ -13,6 +13,7 @@ import type { InferenceMethod } from '../../inference/method.ts'
 import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
+import { svgdMethod } from './svgd-method.ts'
 import { boostedSviMethod } from './svi-boosted-method.ts'
 import { deterministicSviMethod, deterministicUse } from './svi-deterministic-method.ts'
 import {
@@ -66,7 +67,7 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
  * `svi-mixture`, `svi-semi-implicit`, `svi-boosted`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
- * `svi-conjugate-natural` and `pathfinder`.
+ * `svi-conjugate-natural`, `pathfinder` and `svgd`.
  *
  * @example
  * ```ts
@@ -95,6 +96,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-natural': naturalGradientSviMethod,
   'svi-conjugate-natural': conjugateNaturalSviMethod,
   pathfinder: pathfinderMethod,
+  svgd: svgdMethod,
 }
 
 /**
@@ -180,5 +182,6 @@ export const variationalKinds: Readonly<Record<string, RegistryUse>> = {
   'svi-boosted': { guides: ['autoMixtureNormal'], estimators: ['traceEnum'], inits: [] },
   'svi-conjugate-natural': { guides: [], estimators: [], inits: [] },
   pathfinder: { guides: [], estimators: [], inits: [] },
+  svgd: { guides: [], estimators: [], inits: [] },
   laplace: { guides: [], estimators: [], inits: [] },
 }
