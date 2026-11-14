@@ -21,7 +21,6 @@ import {
   programOf,
   restorable,
 } from '../../inference/_support.ts'
-import { conjugateMethod } from '../../inference/exact-methods.ts'
 import { defineInferenceMethod, type InferenceMethod } from '../../inference/method.ts'
 import { definePosterior, type Posterior } from '../../posterior.ts'
 import type { Model } from '../../primitives.ts'
@@ -37,6 +36,7 @@ import { toRecord } from '../params/guide-params.ts'
 import { latentsVerdict } from '../registry/checks.ts'
 import { estimators } from '../registry/estimators.ts'
 import { guides } from '../registry/guides.ts'
+import { conjugateNaturalVerdict } from './svi-conjugate-verdict.ts'
 import { diagnoseKnobs, variationalPosterior } from './variational-posterior.ts'
 
 type Family = NonNullable<(typeof guides.entries)[number]['naturalFamily']>
@@ -267,7 +267,7 @@ export type ConjugateNaturalPath = 'svi/elbo' | 'svi/naturalGradNorm' | 'svi/rat
  * the natural gradient's length and the rate.
  *
  * @param model - A bound spec, or a program closed over its data.
- * @returns The method; its `check` is the conjugate method's (every latent node a conjugate prior).
+ * @returns The method; its `check` is `conjugateNaturalVerdict` (every latent node a conjugate prior, and where one is not, the sentence names it, what breaks it and what to run instead).
  * @concept variational-inference
  * @index estimator Natural-gradient SVI on conjugate models, minibatch CAVI with a Robbins-Monro rate.
  * @example
@@ -289,7 +289,7 @@ export function conjugateNaturalSviMethod(
 ): InferenceMethod<ConjugateNaturalState, Config, ConjugateNaturalPath, ModelAnalysis> {
   const program = programOf(model)
   const name = options.name ?? 'svi-conjugate-natural'
-  const check = conjugateMethod(model).check
+  const check = conjugateNaturalVerdict
   const ensure = guard(name, model, check)
   const posterior = (state: ConjugateNaturalState): Posterior => {
     const marginals = conjugateNaturalMarginals(program, undefined, state)
@@ -329,7 +329,7 @@ export function conjugateNaturalSviMethod(
         description: 'stop when the natural gradient is this short (0: off)',
       }),
     }),
-    ...(check === undefined ? {} : { check }),
+    check,
     posterior,
     defaults: { 'svi/elbo': Log(), 'svi/naturalGradNorm': Log() },
     contract: (): Contract<ConjugateNaturalState, ConjugateNaturalPath> =>
