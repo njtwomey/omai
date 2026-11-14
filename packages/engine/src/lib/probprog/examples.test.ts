@@ -10,6 +10,7 @@ import * as base from '../base/index.ts'
 import * as data from '../data/index.ts'
 import * as dists from '../dists/index.ts'
 import * as dynamics from '../dynamics/index.ts'
+import * as kernels from '../kernels/index.ts'
 import * as messagePassing from '../message-passing/index.ts'
 import * as linalg from '../numerics/linalg/index.ts'
 import * as optim from '../optim/index.ts'
@@ -30,6 +31,9 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/probprog/inference': probprog.inference,
   'omai-engine/probprog/variational': probprog,
   'omai-engine/probprog/variational/methods': probprog.methods,
+  'omai-engine/probprog/variational/params': probprog.params,
+  'omai-engine/probprog/variational/guides': probprog,
+  'omai-engine/kernels': kernels,
   'omai-engine/probprog/ep': probprog.ep,
   'omai-engine/probprog/models': probprog.models,
   'omai-engine/probprog/validation': probprog.validation,
@@ -90,6 +94,7 @@ function compileExample(code: readonly string[]): string {
         .split(',')
         .map((s) => s.trim())
         .filter((s) => s.length > 0 && !s.startsWith('type '))
+        .map((s) => s.replace(/\s+as\s+/, ': '))
       body.push(`const {${names.join(', ')}} = __mods[${JSON.stringify(imp[2])}];`)
       continue
     }
