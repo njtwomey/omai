@@ -19,8 +19,21 @@ describe('float32 matmul and dot accumulate in float64 and round once', () => {
 
   it('a small product is the float32 rounding of the exact sum of float32 products', () => {
     // math.fsum over p of float64(A[i,p]) * float64(B[p,j]), then np.float32
-    const A = T.tensor([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], { dtype: 'float32' })
-    const B = T.tensor([[0.7, 0.8], [0.9, 1.0], [1.1, 1.2]], { dtype: 'float32' })
+    const A = T.tensor(
+      [
+        [0.1, 0.2, 0.3],
+        [0.4, 0.5, 0.6],
+      ],
+      { dtype: 'float32' },
+    )
+    const B = T.tensor(
+      [
+        [0.7, 0.8],
+        [0.9, 1.0],
+        [1.1, 1.2],
+      ],
+      { dtype: 'float32' },
+    )
     const out = T.matmul(A, B)
     expect(out.dtype).toBe('float32')
     expect(T.toArray(out)).toEqual([
@@ -48,21 +61,44 @@ describe('softmax divides by the sum, as scipy does', () => {
   })
 
   it('logits of 1e8 (scipy.special.softmax)', () => {
-    expect(flat(T.softmax(t([1e8, 1e8, 1e8 - 1])))).toEqual([0.4223187982515182, 0.4223187982515182, 0.15536240349696362])
+    expect(flat(T.softmax(t([1e8, 1e8, 1e8 - 1])))).toEqual([
+      0.4223187982515182, 0.4223187982515182, 0.15536240349696362,
+    ])
   })
 
   it('along either axis of a matrix', () => {
-    expect(T.toArray(T.softmax(T.tensor([[1, 2, 3], [1000, 1000, 999]]), 1))).toEqual([
+    expect(
+      T.toArray(
+        T.softmax(
+          T.tensor([
+            [1, 2, 3],
+            [1000, 1000, 999],
+          ]),
+          1,
+        ),
+      ),
+    ).toEqual([
       [0.09003057317038046, 0.24472847105479764, 0.6652409557748218],
       [0.4223187982515182, 0.4223187982515182, 0.15536240349696362],
     ])
-    const col = T.toArray(T.softmax(T.tensor([[1, 2], [3, 5], [7, 11]]), 0)) as number[][]
+    const col = T.toArray(
+      T.softmax(
+        T.tensor([
+          [1, 2],
+          [3, 5],
+          [7, 11],
+        ]),
+        0,
+      ),
+    ) as number[][]
     const ref = [
       [0.0024282580295913376, 0.00012308950525587303],
       [0.017942534803329194, 0.0024723188026737402],
       [0.9796292071670796, 0.9974045916920704],
     ]
-    col.forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(ref[i]?.[j] as number, 15)))
+    for (const [i, row] of col.entries()) {
+      for (const [j, v] of row.entries()) expect(v).toBeCloseTo(ref[i]?.[j] as number, 15)
+    }
   })
 
   it('a -Infinity logit gets probability 0 and an all -Infinity row is NaN, as in scipy', () => {

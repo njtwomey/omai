@@ -12,6 +12,7 @@ import {
   minOf,
   OmaiError,
   range,
+  toJson,
 } from './index.ts'
 
 const nan = Number.NaN
@@ -53,7 +54,12 @@ describe('argmaxOf and argminOf agree with maxOf, minOf and numpy: the first NaN
     expect(argminOf([nan, 1, 3])).toBe(0)
   })
   it('the element at the index is the maximum or minimum the library reports', () => {
-    for (const xs of [[1, nan, 3], [nan, 2], [2, 7, nan], [4, 4, 1]]) {
+    for (const xs of [
+      [1, nan, 3],
+      [nan, 2],
+      [2, 7, nan],
+      [4, 4, 1],
+    ]) {
       const m = maxOf(xs)
       const at = xs[argmaxOf(xs)] as number
       expect(Object.is(m, at) || m === at).toBe(true)
@@ -75,7 +81,7 @@ describe('argmaxOf and argminOf agree with maxOf, minOf and numpy: the first NaN
 describe('estimate uses an accurate normal quantile', () => {
   it('intervals match scipy.special.ndtri to 1e-14 relative', () => {
     // ndtri(0.975) = 1.959963984540054, ndtri(0.995) = 2.5758293035489004, ndtri(0.9995) = 3.290526731491926
-    const half = (level: number): number => ((estimate(0, 1, level).interval as readonly [number, number])[1])
+    const half = (level: number): number => (estimate(0, 1, level).interval as readonly [number, number])[1]
     expect(half(0.95)).toBeCloseTo(1.959963984540054, 14)
     expect(Math.abs(half(0.95) / 1.959963984540054 - 1)).toBeLessThan(1e-14)
     expect(Math.abs(half(0.99) / 2.5758293035489004 - 1)).toBeLessThan(1e-14)
@@ -136,6 +142,16 @@ describe('json and errors', () => {
     expect(decodeNumber(2.5)).toBe(2.5)
     expect(() => decodeNumber('INF')).toThrow(OmaiError)
     expect(() => decodeNumber('abc')).toThrow(/decodeNumber/)
+  })
+  it('toJson of a cyclic structure is an OmaiError (it used to overflow the stack); shared, non-cyclic references are fine', () => {
+    const a: Record<string, unknown> = { k: 1 }
+    a['self'] = a
+    expect(() => toJson(a as never)).toThrow(/cyclic/)
+    const list: unknown[] = []
+    list.push(list)
+    expect(() => toJson(list as never)).toThrow(OmaiError)
+    const shared = { v: [1, 2] }
+    expect(toJson({ x: shared, y: shared })).toEqual({ x: { v: [1, 2] }, y: { v: [1, 2] } })
   })
   it('OmaiError carries a cause', () => {
     const original = new Error('inner')

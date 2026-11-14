@@ -40,14 +40,31 @@ describe('index arguments are validated (numpy raises TypeError or IndexError)',
   it('an out of range index is reported as the caller wrote it, not as the wrapped one', () => {
     expect(failure(() => T.take(x, [-5])).message).toMatch(/take: index -5 out of range for length 3/)
     expect(failure(() => T.take(x, [3])).message).toMatch(/take: index 3 out of range for length 3/)
-    expect(failure(() => T.take(T.tensor([[1, 2], [3, 4]]), [-4], 1)).message).toMatch(/index -4 out of range for length 2/)
+    expect(
+      failure(() =>
+        T.take(
+          T.tensor([
+            [1, 2],
+            [3, 4],
+          ]),
+          [-4],
+          1,
+        ),
+      ).message,
+    ).toMatch(/index -4 out of range for length 2/)
   })
 
   it('bincount, segmentSum, scatterAdd, takeAlongAxis and oneHot take the same rule', () => {
     expect(failure(() => T.bincount(t([1.7, 2.2]))).message).toMatch(/bincount: index 1\.7 is not an integer/)
-    expect(failure(() => T.segmentSum(t([1, 2]), [0, nan], 2)).message).toMatch(/segmentSum: index NaN is not an integer/)
-    expect(failure(() => T.scatterAdd([3], [0, 0.5], t([1, 2]), 0)).message).toMatch(/scatterAdd: index 0\.5 is not an integer/)
-    expect(failure(() => T.takeAlongAxis(t([[1, 2]]), [[0.5]], 1)).message).toMatch(/takeAlongAxis: index 0\.5 is not an integer/)
+    expect(failure(() => T.segmentSum(t([1, 2]), [0, nan], 2)).message).toMatch(
+      /segmentSum: index NaN is not an integer/,
+    )
+    expect(failure(() => T.scatterAdd([3], [0, 0.5], t([1, 2]), 0)).message).toMatch(
+      /scatterAdd: index 0\.5 is not an integer/,
+    )
+    expect(failure(() => T.takeAlongAxis(t([[1, 2]]), [[0.5]], 1)).message).toMatch(
+      /takeAlongAxis: index 0\.5 is not an integer/,
+    )
     expect(failure(() => T.oneHot(t([1.7]), 3)).message).toMatch(/oneHot: index 1\.7 is not an integer/)
     expect(failure(() => T.gather(t([1, 2]), [[0.5]])).message).toMatch(/gather: index 0\.5 is not an integer/)
   })
@@ -83,7 +100,17 @@ describe('searchsorted places NaN last, as numpy and sort do', () => {
     expect(flat(T.searchsorted(t([1, 2, Infinity]), t([Infinity, -Infinity]), 'right'))).toEqual([3, 0])
   })
   it('a matrix as the sorted array and an unknown side are errors (numpy: ValueError)', () => {
-    expect(failure(() => T.searchsorted(t([[1, 2], [3, 4]]), t([2.5]))).message).toMatch(/searchsorted: .*1-D/)
+    expect(
+      failure(() =>
+        T.searchsorted(
+          t([
+            [1, 2],
+            [3, 4],
+          ]),
+          t([2.5]),
+        ),
+      ).message,
+    ).toMatch(/searchsorted: .*1-D/)
     expect(failure(() => T.searchsorted(t([1, 2]), t([1.5]), 'middle' as 'left')).message).toMatch(/side/)
   })
 })
@@ -167,12 +194,20 @@ describe('tensordot, inner and dot over a zero-length axis are zeros (numpy), no
 
 describe('segmentSum, scatterAdd and bincount check the length of their data (numpy ValueError)', () => {
   it('shorter data used to give NaN silently', () => {
-    expect(failure(() => T.segmentSum(t([1, 2]), I([0, 1, 1]), 2)).message).toMatch(/segmentSum: 3 segment ids for 2 rows/)
-    expect(failure(() => T.scatterAdd([3], I([0, 1, 2]), t([1, 2]), 0)).message).toMatch(/scatterAdd: indices \[3\] do not match updates \[2\]/)
-    expect(failure(() => T.bincount(I([0, 1, 1]), 0, t([1, 2]))).message).toMatch(/segmentSum: 3 segment ids for 2 rows|bincount: .*weights/)
+    expect(failure(() => T.segmentSum(t([1, 2]), I([0, 1, 1]), 2)).message).toMatch(
+      /segmentSum: 3 segment ids for 2 rows/,
+    )
+    expect(failure(() => T.scatterAdd([3], I([0, 1, 2]), t([1, 2]), 0)).message).toMatch(
+      /scatterAdd: indices \[3\] do not match updates \[2\]/,
+    )
+    expect(failure(() => T.bincount(I([0, 1, 1]), 0, t([1, 2]))).message).toMatch(
+      /segmentSum: 3 segment ids for 2 rows|bincount: .*weights/,
+    )
   })
   it('longer data too, and matching data is unchanged', () => {
-    expect(failure(() => T.segmentSum(t([1, 2, 3, 4]), I([0, 1, 1]), 2)).message).toMatch(/segmentSum: 3 segment ids for 4 rows/)
+    expect(failure(() => T.segmentSum(t([1, 2, 3, 4]), I([0, 1, 1]), 2)).message).toMatch(
+      /segmentSum: 3 segment ids for 4 rows/,
+    )
     expect(flat(T.segmentSum(t([1, 2, 3]), I([0, 1, 1]), 2))).toEqual([1, 5])
     expect(flat(T.bincount(I([0, 1, 1]), 0, t([1, 2, 3])))).toEqual([1, 5])
     expect(flat(T.scatterAdd([3], I([0, 2, 0]), t([1, 2, 3]), 0))).toEqual([4, 0, 2])
@@ -181,7 +216,17 @@ describe('segmentSum, scatterAdd and bincount check the length of their data (nu
 
 describe('sumToShape refuses shapes that are not a reduction of the input', () => {
   it('numpy cannot broadcast (3, 2) to (2, 3) either', () => {
-    expect(failure(() => T.sumToShape(t([[1, 2, 3], [4, 5, 6]]), [3, 2])).message).toMatch(/sumToShape/)
+    expect(
+      failure(() =>
+        T.sumToShape(
+          t([
+            [1, 2, 3],
+            [4, 5, 6],
+          ]),
+          [3, 2],
+        ),
+      ).message,
+    ).toMatch(/sumToShape/)
     expect(failure(() => T.sumToShape(t([1, 2, 3]), [2])).message).toMatch(/sumToShape/)
   })
   it('real reductions are unchanged', () => {
@@ -193,7 +238,19 @@ describe('sumToShape refuses shapes that are not a reduction of the input', () =
 
 describe('other arguments numpy rejects', () => {
   it('diagonal with equal axes, repeated axes in squeeze and flip, a negative split', () => {
-    expect(failure(() => T.diagonal(t([[1, 2], [3, 4]]), 0, 1, 1)).message).toMatch(/diagonal: axis1 and axis2 must differ/)
+    expect(
+      failure(() =>
+        T.diagonal(
+          t([
+            [1, 2],
+            [3, 4],
+          ]),
+          0,
+          1,
+          1,
+        ),
+      ).message,
+    ).toMatch(/diagonal: axis1 and axis2 must differ/)
     expect(failure(() => T.squeeze(T.zeros([1, 1]), [0, 0])).message).toMatch(/squeeze: repeated axis/)
     expect(failure(() => T.flip(T.zeros([2, 2]), [0, 0])).message).toMatch(/flip: repeated axis/)
   })

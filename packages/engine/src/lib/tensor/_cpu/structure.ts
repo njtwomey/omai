@@ -50,7 +50,8 @@ export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>): Tensor<D> {
         for (let p = 0; p < k; p++) {
           const aip = a.data[offA + i * k + p] ?? 0
           const rowB = offB + p * n
-          if (wrapInt) for (let j = 0; j < n; j++) rowSum[j] = ((rowSum[j] as number) + Math.imul(aip, b.data[rowB + j] ?? 0)) | 0
+          if (wrapInt)
+            for (let j = 0; j < n; j++) rowSum[j] = ((rowSum[j] as number) + Math.imul(aip, b.data[rowB + j] ?? 0)) | 0
           else for (let j = 0; j < n; j++) rowSum[j] = (rowSum[j] as number) + aip * (b.data[rowB + j] ?? 0)
         }
         const rowC = offC + i * n

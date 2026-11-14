@@ -21,7 +21,8 @@ export function scalar(x: number, dtype: DType, like?: Value): Value {
 
 /** `value` itself when it is an integer, else an `OmaiError('value')` naming the operation and the argument (`op: what value is not an integer`). */
 export function integerOrThrow(op: string, what: string, value: number): number {
-  if (!Number.isInteger(value)) throw new OmaiError('value', `${op}: ${what} ${value} is not an integer`, { [what]: value })
+  if (!Number.isInteger(value))
+    throw new OmaiError('value', `${op}: ${what} ${value} is not an integer`, { [what]: value })
   return value
 }
 

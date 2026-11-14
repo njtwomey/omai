@@ -19,7 +19,8 @@ import {
 type LoopKernel = 'neg' | 'abs' | 'exp' | 'log' | 'sqrt' | 'log1p' | 'tanh' | 'sigmoid'
 
 const unaryKernels: Record<Exclude<UnaryKernel, LoopKernel>, (x: number) => number> = {
-  sign: (x) => (x > 0 ? 1 : x < 0 ? -1 : x),
+  // numpy: the sign of -0 is +0 (and NaN stays NaN).
+  sign: (x) => (x > 0 ? 1 : x < 0 ? -1 : x === 0 ? 0 : x),
   expm1: Math.expm1,
   log2: Math.log2,
   log10: Math.log10,
@@ -44,7 +45,9 @@ const unaryKernels: Record<Exclude<UnaryKernel, LoopKernel>, (x: number) => numb
 /** Python's `%`: the exact remainder of `a % b` moved to the sign of the divisor (numpy `mod`, no `a / b` rounding). */
 function pyMod(a: number, b: number): number {
   const r = a % b
-  return r !== 0 && r < 0 !== b < 0 ? r + b : r
+  // A zero result takes the sign of the divisor (numpy: copysign(0, b)); `-1 % 1` is -0 in JavaScript.
+  if (r === 0) return b < 0 || Object.is(b, -0) ? -0 : 0
+  return r < 0 !== b < 0 ? r + b : r
 }
 
 /** Python's `//` as numpy computes it: `(a - fmod(a, b)) / b`, corrected for the sign and rounded to the nearest whole. */

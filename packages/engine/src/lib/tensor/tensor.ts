@@ -16,8 +16,12 @@ import { isTraced, type Value } from './traced.ts'
 /**
  * An n-dimensional array: a dtype, a shape and contiguous row-major storage, plus the backend that owns it.
  *
- * Tensors are immutable by contract: no operation writes into an existing tensor's `data`. Outside a transformation a
- * tensor is just an array, with no gradient machinery attached.
+ * Tensors are immutable by contract: no operation writes into an existing tensor's `data` (the object is not frozen, so
+ * the contract is the only guard). Outside a transformation a tensor is just an array, with no gradient machinery attached.
+ * Several operations return their input itself or share its buffer: `reshape` shares the buffer (a view), `fromStorage`
+ * keeps the typed array it is given, and `reshape` to the same shape, `cast` to the same dtype, `concat` of one tensor,
+ * `transpose` by the identity, `broadcastTo` to the same shape, `roll` by 0 and an empty-axes reduction return the same
+ * object; `slice`, `flip`, `take`, `pad` and the other gathers copy.
  *
  * @concept tensor
  */
@@ -200,6 +204,12 @@ export function asTensor(x: TensorLike, dtype?: DType): Value {
       [x.length],
       x.map((v) => (v === 0 ? 0 : 1)),
     )
+  if (ArrayBuffer.isView(x)) {
+    throw new OmaiError(
+      'dtype',
+      `asTensor: ${x.constructor.name} has no dtype (use Float64Array, Float32Array, Int32Array or Uint8Array)`,
+    )
+  }
   return dtype === undefined ? tensor(x as NestedArray) : tensor(x as NestedArray, { dtype })
 }
 

@@ -353,7 +353,9 @@ function reduceWith(
 }
 
 /**
- * Sum over axes (all axes by default). Bool sums count as int32.
+ * Sum over axes (all axes by default). Bool sums count as int32. An int32 sum wraps modulo 2^32 (numpy widens to int64, and
+ * there is no int64 dtype here): cast to float64 first, or use {@link mean}, which goes through float64, when the total can
+ * pass 2^31.
  *
  * @param x - Input.
  * @param axis - An axis or list of axes; negative values count from the end.
@@ -518,7 +520,7 @@ export function std(x: TensorLike, axis?: number | readonly number[], options: V
  *
  * @param x - Input.
  * @param axis - The axis (default: over the flattened input).
- * @param keepDims - Keep the reduced axis with length 1.
+ * @param keepDims - Keep the reduced axis with length 1 (with no axis, every axis becomes 1, as numpy's `keepdims`).
  * @returns int32 indices.
  * @example
  * ```ts
@@ -528,7 +530,15 @@ export function std(x: TensorLike, axis?: number | readonly number[], options: V
  */
 export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
   const v = val(x)
-  if (axis === undefined) return bind1(argmaxPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+  if (axis === undefined) {
+    const index = bind1(argmaxPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+    return keepDims
+      ? reshape(
+          index,
+          v.shape.map(() => 1),
+        )
+      : index
+  }
   return bind1(argmaxPrimitive, [v], { axis: normaliseAxis(axis, v.shape.length), keepDims })
 }
 
@@ -537,7 +547,7 @@ export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
  *
  * @param x - Input.
  * @param axis - The axis (default: over the flattened input).
- * @param keepDims - Keep the reduced axis with length 1.
+ * @param keepDims - Keep the reduced axis with length 1 (with no axis, every axis becomes 1, as numpy's `keepdims`).
  * @returns int32 indices.
  * @example
  * ```ts
@@ -547,7 +557,15 @@ export function argmax(x: TensorLike, axis?: number, keepDims = false): Value {
  */
 export function argmin(x: TensorLike, axis?: number, keepDims = false): Value {
   const v = val(x)
-  if (axis === undefined) return bind1(argminPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+  if (axis === undefined) {
+    const index = bind1(argminPrimitive, [reshape(v, [-1])], { axis: 0, keepDims: false })
+    return keepDims
+      ? reshape(
+          index,
+          v.shape.map(() => 1),
+        )
+      : index
+  }
   return bind1(argminPrimitive, [v], { axis: normaliseAxis(axis, v.shape.length), keepDims })
 }
 

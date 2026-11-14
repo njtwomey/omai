@@ -32,7 +32,17 @@ describe('int32 arithmetic wraps modulo 2^32 exactly (numpy same-dtype int32)', 
     expect(flat(T.prod(I([2147483647, 2147483647, 5])))).toEqual([5])
     expect(flat(T.cumprod(I([2147483647, 2147483647, 3])))).toEqual([2147483647, 1, 3])
     // numpy: np.prod([[2147483647, 2147483647], [3, 4]], axis=0, dtype=np.int32) -> [2147483645, -4]
-    expect(flat(T.prod(I([[2147483647, 2147483647], [3, 4]]), 0))).toEqual([2147483645, -4])
+    expect(
+      flat(
+        T.prod(
+          I([
+            [2147483647, 2147483647],
+            [3, 4],
+          ]),
+          0,
+        ),
+      ),
+    ).toEqual([2147483645, -4])
   })
 
   it('matmul wraps the accumulated products', () => {
@@ -64,7 +74,9 @@ describe('int32 arithmetic wraps modulo 2^32 exactly (numpy same-dtype int32)', 
 describe('float to int32 conversion saturates, truncates towards zero and sends NaN to 0 (numpy on arm64, JAX)', () => {
   // numpy: np.array([3e9, inf, -inf, 2**31, nan, 1e10, -3e9, 2.9, -2.9, 2147483647.5, -2147483648.5]).astype(np.int32)
   const input = [3e9, Infinity, -Infinity, 2147483648, Number.NaN, 1e10, -3e9, 2.9, -2.9, 2147483647.5, -2147483648.5]
-  const expected = [2147483647, 2147483647, -2147483648, 2147483647, 0, 2147483647, -2147483648, 2, -2, 2147483647, -2147483648]
+  const expected = [
+    2147483647, 2147483647, -2147483648, 2147483647, 0, 2147483647, -2147483648, 2, -2, 2147483647, -2147483648,
+  ]
 
   it('cast', () => {
     expect(flat(T.cast(t(input), 'int32'))).toEqual(expected)
@@ -96,7 +108,9 @@ describe('bool storage holds exactly 0 and 1 whatever the value written', () => 
   })
 
   it('a weak NaN scalar combined with a bool array keeps the numpy truthiness', () => {
-    expect(flat(T.logicalAnd(T.tensor([true, false], { dtype: 'bool' }), T.full([2], Number.NaN, { dtype: 'bool' })))).toEqual([1, 0])
+    expect(
+      flat(T.logicalAnd(T.tensor([true, false], { dtype: 'bool' }), T.full([2], Number.NaN, { dtype: 'bool' }))),
+    ).toEqual([1, 0])
   })
 
   it('pad into bool writes 0 or 1 (numpy np.pad(np.array([True]), 1, constant_values=5) is [True, True, True])', () => {

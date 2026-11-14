@@ -262,7 +262,10 @@ function normaliseSlice(
   if (step === 0) throw new OmaiError('value', 'slice: step must be non-zero')
   // A bound is an integer, or undefined, or an infinity (clamped to the ends, as a huge integer is in numpy); NaN and
   // fractions are errors (numpy: TypeError "slice indices must be integers or None"), not silent zeros.
-  for (const [what, bound] of [['start', start], ['stop', stop]] as const) {
+  for (const [what, bound] of [
+    ['start', start],
+    ['stop', stop],
+  ] as const) {
     if (bound !== undefined && Number.isNaN(bound)) integerOrThrow('slice', what, bound)
     if (bound !== undefined && Number.isFinite(bound)) integerOrThrow('slice', what, bound)
   }
@@ -435,7 +438,10 @@ export function scatterAdd(shape: Shape, indices: TensorLike, updates: TensorLik
   const raw = indexTensor(indices, 'scatterAdd')
   // One update per index, in the layout of the indices: `scatterAdd([3], [0, 1, 2], [1, 2], 0)` used to put NaN in the result.
   if (raw.shape.length !== u.shape.length || raw.shape.some((n, i) => n !== u.shape[i])) {
-    throw new OmaiError('shape', `scatterAdd: indices ${formatShape(raw.shape)} do not match updates ${formatShape(u.shape)}`)
+    throw new OmaiError(
+      'shape',
+      `scatterAdd: indices ${formatShape(raw.shape)} do not match updates ${formatShape(u.shape)}`,
+    )
   }
   const idx = wrapIndices(raw, shape[a] ?? 0, 'scatterAdd')
   return bind1(putAlongPrimitive, [u, idx], { axis: a, shape: [...shape] })
@@ -464,7 +470,10 @@ export function segmentSum(data: TensorLike, segmentIds: TensorLike, numSegments
   }
   const rows = d.shape[0] ?? 1
   if (d.shape.length === 0 || sizeOf(raw.shape) !== rows) {
-    throw new OmaiError('shape', `segmentSum: ${sizeOf(raw.shape)} segment ids for ${d.shape.length === 0 ? 'a scalar' : `${rows} rows`}`)
+    throw new OmaiError(
+      'shape',
+      `segmentSum: ${sizeOf(raw.shape)} segment ids for ${d.shape.length === 0 ? 'a scalar' : `${rows} rows`}`,
+    )
   }
   const ids = wrapIndices(raw, numSegments, 'segmentSum')
   return bind1(takeScatterPrimitive, [d, ids], { axis: 0, size: numSegments })
@@ -507,13 +516,16 @@ export function sort(x: TensorLike, axis = -1, descending = false): Value {
 }
 
 /**
- * The `k` largest (or smallest) values along an axis and their indices.
+ * The `k` largest (or smallest) values along an axis and their indices. NaN is never "largest" nor "smallest": it sorts
+ * last in both directions, as in {@link sort} (torch ranks NaN as the largest value). A `k` above the length returns
+ * everything.
  *
  * @param x - Input.
- * @param k - How many.
+ * @param k - How many (a non-negative integer).
  * @param axis - The axis (default -1).
  * @param largest - Largest first (default) or smallest first.
  * @returns `{ values, indices }`.
+ * @throws OmaiError with code `value` unless `k` is a non-negative integer.
  * @example
  * ```ts
  * import { topk, tensor, toArray } from 'omai-engine/tensor'

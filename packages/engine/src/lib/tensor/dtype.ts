@@ -55,7 +55,8 @@ export function allocate<D extends DType>(dtype: D, size: number): Storage<D> {
         return new Uint8Array(size) as Storage<D>
     }
   } catch (error) {
-    if (error instanceof RangeError) throw new OmaiError('shape', `cannot allocate ${size} elements of ${dtype}`, { size })
+    if (error instanceof RangeError)
+      throw new OmaiError('shape', `cannot allocate ${size} elements of ${dtype}`, { size })
     throw error
   }
   throw new OmaiError('dtype', `unknown dtype ${String(dtype)}`)

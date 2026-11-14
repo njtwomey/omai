@@ -41,9 +41,13 @@ export function sizeOf(shape: Shape): number {
 export function checkShape(shape: Shape): Shape {
   for (const n of shape) {
     if (!Number.isSafeInteger(n) || n < 0) {
-      throw new OmaiError('shape', `invalid shape [${shape.join(', ')}]: every axis length must be a non-negative integer`, {
-        shape,
-      })
+      throw new OmaiError(
+        'shape',
+        `invalid shape [${shape.join(', ')}]: every axis length must be a non-negative integer`,
+        {
+          shape,
+        },
+      )
     }
   }
   return shape
