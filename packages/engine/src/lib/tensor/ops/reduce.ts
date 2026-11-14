@@ -12,12 +12,12 @@ import { batchedAxis } from '../batching.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
 import type { TensorLike } from '../tensor.ts'
-import { isTraced, type Value } from '../traced.ts'
+import { isTraced, primalOf, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
 import { abs, add, cast, clip, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
-import { equal, greater, isfinite, less, logicalAnd, logicalOr, where } from './compare.ts'
+import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
 import { exp, floor, log, log2, sqrt } from './math.ts'
-import { broadcastTo, reshape } from './shape.ts'
+import { broadcastTo, concat, flip, reshape, sliceAxis, transpose } from './shape.ts'
 
 interface ReduceParams {
   readonly axes: readonly number[]
@@ -37,17 +37,87 @@ function expandBack(g: Value, shape: readonly number[], axes: readonly number[])
   return broadcastTo(reshape(g, keptShape(shape, axes)), shape)
 }
 
+// Whether `x` has a zero entry, by reading its concrete value: `true` or `false`, and `null` when the value cannot be
+// read (inside `vmap`). A choice of formula only: both formulas give the same function.
+function containsZero(x: Value): boolean | null {
+  let v: Value
+  try {
+    v = primalOf(x)
+  } catch {
+    return null
+  }
+  return (v.data as Float64Array).some((e) => e === 0)
+}
+
+/** `v` moved one step along `axis` with a one at the start: `[1, v_0, ..., v_{n-2}]`. */
+function shiftRight(v: Value, axis: number): Value {
+  const n = v.shape[axis] as number
+  if (n === 0) return v
+  const one = cast(
+    broadcastTo(
+      1,
+      v.shape.map((m, a) => (a === axis ? 1 : m)),
+    ),
+    v.dtype,
+  )
+  return n === 1 ? one : concat([one, sliceAxis(v, axis, 0, n - 1)], axis)
+}
+
+/**
+ * The linear recurrence `y_k = a_k y_{k-1} + b_k` along an axis, with `y_{-1} = 0`: a scan with a multiplier and no
+ * division, so it is exact where a division by `a` is not (the derivatives of `cumprod` at a zero). Written with
+ * operations, so it differentiates to every order.
+ */
+function affineScan(a: Value, b: Value, axis: number): Value {
+  const n = a.shape[axis] as number
+  if (n === 0) return b
+  const ys: Value[] = []
+  let previous: Value | null = null
+  for (let k = 0; k < n; k++) {
+    const bk = sliceAxis(b, axis, k, k + 1)
+    previous = previous === null ? bk : add(mul(sliceAxis(a, axis, k, k + 1), previous), bk)
+    ys.push(previous)
+  }
+  return concat(ys, axis)
+}
+
+/**
+ * The product of all the other elements of each reduced group, at every position, by prefix and suffix products
+ * (`prod_{j<i} x_j * prod_{j>i} x_j`): no division, so it is exact and differentiable at zeros, to every order.
+ */
+function prodOfOthersExact(x: Value, axes: readonly number[]): Value {
+  const rank = x.shape.length
+  const kept = Array.from({ length: rank }, (_, a) => a).filter((a) => !axes.includes(a))
+  const perm = [...kept, ...axes]
+  const keptSizes = kept.map((a) => x.shape[a] as number)
+  const reducedSizes = axes.map((a) => x.shape[a] as number)
+  const last = kept.length
+  const lanes = reshape(transpose(x, perm), [...keptSizes, sizeOf(reducedSizes)])
+  const before = shiftRight(cumprod(lanes, last), last)
+  const after = flip(shiftRight(cumprod(flip(lanes, last), last), last), last)
+  const others = reshape(mul(before, after), [...keptSizes, ...reducedSizes])
+  const inverse = perm.map((_, a) => perm.indexOf(a))
+  return transpose(others, inverse)
+}
+
 /**
  * The product of all the other elements of each reduced group, at every position: `out / x` where the group has no
  * zero, the product of the rest where it has exactly one (at the zero itself), and 0 everywhere else. Built from
- * safe divisions, so there is no 0/0 and the rule stays differentiable.
+ * safe divisions, so there is no 0/0 and the rule stays differentiable. At a point with a zero the entries are the
+ * prefix-and-suffix products instead ({@link prodOfOthersExact}): the safe-division form is a constant where the zero is,
+ * so it is right at first order but has the wrong Hessian there.
  */
 function prodOfOthers(x: Value, axes: readonly number[]): Value {
+  if (containsZero(x) === true) return prodOfOthersExact(x, axes)
   const isZero = equal(x, 0)
   const safe = where(isZero, 1, x)
   const nonZeroProduct = prod(safe, axes, true)
-  const zeros = sum(isZero, axes, true)
-  return where(isZero, where(equal(zeros, 1), nonZeroProduct, 0), where(equal(zeros, 0), div(nonZeroProduct, safe), 0))
+  const zeroCount = sum(isZero, axes, true)
+  return where(
+    isZero,
+    where(equal(zeroCount, 1), nonZeroProduct, 0),
+    where(equal(zeroCount, 0), div(nonZeroProduct, safe), 0),
+  )
 }
 
 /** The numbers a value stands for, through any eager traces; undefined for an abstract trace that holds none. */
@@ -108,6 +178,12 @@ function reducedLike(s: Value, shape: readonly number[], axes: readonly number[]
 function sqrtZeroGradient(s: Value): Value {
   const isZero = equal(s, 0)
   return where(isZero, 0, sqrt(where(isZero, 1, s)))
+}
+
+/** `s ** exponent` with a zero gradient at `s = 0` (the subgradient of a norm) instead of 0 * Infinity. */
+function powZeroGradient(s: Value, exponent: number): Value {
+  const isZero = equal(s, 0)
+  return where(isZero, 0, pow(where(isZero, 1, s), exponent))
 }
 
 function reducePrimitive(op: ReduceKernel): Primitive<ReduceParams> {
@@ -206,17 +282,49 @@ const cumsumPrimitive: Primitive<ScanParams> = definePrimitive<ScanParams>({
   batch: (xs, ds, p) => scanBatch(cumsumPrimitive, xs, ds, p),
 })
 
+// The scan of the rules below runs forward along the axis; a reverse cumprod is a forward one on the flipped axis.
+const oriented = (v: Value, p: ScanParams): Value => (p.reverse ? flip(v, p.axis) : v)
+
+// d out_k = x_k d out_{k-1} + out_{k-1} t_k: the tangent of the recurrence out_k = x_k out_{k-1}, with no division.
+function cumprodTangent(x: Value, t: Value, out: Value, p: ScanParams): Value {
+  const previous = shiftRight(oriented(out, p), p.axis)
+  return oriented(affineScan(oriented(x, p), mul(previous, oriented(t, p)), p.axis), p)
+}
+
+// The adjoint of that recurrence: c_k = g_k + x_{k+1} c_{k+1} (a scan from the end), and the cotangent of x_k is
+// c_k out_{k-1}. No division, so it is exact at zeros.
+function cumprodCotangent(g: Value, x: Value, out: Value, p: ScanParams): Value {
+  const xs = oriented(x, p)
+  const n = xs.shape[p.axis] as number
+  if (n === 0) return g
+  const one = cast(
+    broadcastTo(
+      0,
+      xs.shape.map((m, a) => (a === p.axis ? 1 : m)),
+    ),
+    xs.dtype,
+  )
+  const next = n === 1 ? one : concat([sliceAxis(xs, p.axis, 1, n), one], p.axis)
+  const c = flip(affineScan(flip(next, p.axis), flip(oriented(g, p), p.axis), p.axis), p.axis)
+  return oriented(mul(c, shiftRight(oriented(out, p), p.axis)), p)
+}
+
 const cumprodPrimitive: Primitive<ScanParams> = definePrimitive<ScanParams>({
   name: 'cumprod',
   abstractEval: (xs) => [arg(xs, 0)],
   impl: (xs, p) => [arg(xs, 0).backend.scan('prod', arg(xs, 0), p.axis, p.reverse)],
+  // The usual formulas divide by the input, which is fast and exact away from zeros; at a zero (or where the input
+  // cannot be read, inside `vmap`) the divisions are replaced by the recurrences above.
   jvp: (xs, ts, p, outs) => {
     const t = arg(ts, 0)
-    return [t === null ? null : mul(arg(outs, 0), bind1(cumsumPrimitive, [div(t, arg(xs, 0))], p))]
+    if (t === null) return [null]
+    if (containsZero(arg(xs, 0)) !== false) return [cumprodTangent(arg(xs, 0), t, arg(outs, 0), p)]
+    return [mul(arg(outs, 0), bind1(cumsumPrimitive, [div(t, arg(xs, 0))], p))]
   },
   vjp: (gs, xs, p, outs) => {
     const g = arg(gs, 0)
     if (g === null) return [null]
+    if (containsZero(arg(xs, 0)) !== false) return [cumprodCotangent(g, arg(xs, 0), arg(outs, 0), p)]
     const back = bind1(cumsumPrimitive, [mul(g, arg(outs, 0))], { axis: p.axis, reverse: !p.reverse })
     return [div(back, arg(xs, 0))]
   },
@@ -264,7 +372,9 @@ export function sum(x: TensorLike, axis?: number | readonly number[], keepDims =
 }
 
 /**
- * Product over axes (all axes by default).
+ * Product over axes (all axes by default). The derivatives are exact at zeros too, to every order: the gradient at a
+ * point with one zero is the product of the others at that entry and 0 elsewhere, and the Hessian is the symmetric
+ * matrix of products of all but two entries.
  *
  * @param x - Input.
  * @param axis - An axis or list of axes.
@@ -274,6 +384,12 @@ export function sum(x: TensorLike, axis?: number | readonly number[], keepDims =
  * ```ts
  * import { prod, tensor, toArray } from 'omai-engine/tensor'
  * toArray(prod(tensor([2, 3, 4]))) // => 24
+ * ```
+ * @example
+ * ```ts
+ * import { hessian } from 'omai-engine/autodiff'
+ * import { prod, tensor, toArray, type Value } from 'omai-engine/tensor'
+ * toArray(hessian((x: Value) => prod(x))(tensor([0, 2, 3]))) // => [[0, 3, 2], [3, 0, 0], [2, 0, 0]]
  * ```
  */
 export function prod(x: TensorLike, axis?: number | readonly number[], keepDims = false): Value {
@@ -463,8 +579,9 @@ export function cumsum(x: TensorLike, axis?: number, reverse = false): Value {
 }
 
 /**
- * Cumulative product along an axis (flattened when no axis is given). Bool input counts as int32. Its derivative
- * divides by the input, so it is exact away from zeros.
+ * Cumulative product along an axis (flattened when no axis is given). Bool input counts as int32. Its derivatives
+ * are exact everywhere, also with zeros in the input: away from zeros they divide by the input, at a zero they run
+ * the recurrence `out_k = x_k out_{k-1}` forward (tangent) and backward (cotangent) without dividing.
  *
  * @param x - Input.
  * @param axis - The axis.
@@ -485,9 +602,40 @@ export function cumprod(x: TensorLike, axis?: number, reverse = false): Value {
   })
 }
 
+// Whether a concrete look at `v` finds +Infinity (`false` where the value cannot be read, inside `vmap`).
+function hasPositiveInfinity(v: Value): boolean {
+  try {
+    return (primalOf(v).data as Float64Array).some((e) => e === Number.POSITIVE_INFINITY)
+  } catch {
+    return false
+  }
+}
+
+// `logsumexp` for lanes that contain +Infinity: the value is +Infinity and the gradient the limit of the softmax, which
+// shares the weight equally among the +Infinity entries (the shifted form would be exp(inf) / exp(inf) = NaN). A lane
+// with one is replaced by the sum of `v / k` over its k infinite entries, whose value is +Infinity and whose gradient is
+// 1 / k there and 0 elsewhere; the other lanes take the usual form, which never sees an infinity (the infinite lanes are
+// made finite first, so the unselected branch cannot leak a NaN into the gradient).
+function logsumexpWithInfinity(v: Value, axes: readonly number[], keepDims: boolean): Value {
+  const infinite = equal(v, Number.POSITIVE_INFINITY)
+  const count = sum(cast(infinite, v.dtype), axes, true)
+  const lane = greater(count, 0)
+  const usual = logsumexp(where(lane, 0, v), axes, true)
+  // A NaN in the lane still makes the result NaN, as in the shifted form.
+  const limit = sum(where(infinite, div(v, where(lane, count, 1)), where(isnan(v), v, 0)), axes, true)
+  const out = where(lane, limit, usual)
+  return keepDims
+    ? out
+    : reshape(
+        out,
+        v.shape.filter((_, a) => !axes.includes(a)),
+      )
+}
+
 /**
  * `log(sum(exp(x)))` over axes, computed stably by shifting by the maximum (the shift carries no gradient, so the
- * gradient is the softmax).
+ * gradient is the softmax). A lane with `+Infinity` has the value `+Infinity` and the limit of the softmax as gradient
+ * (the weight shared equally by the infinite entries); a lane of only `-Infinity` has a NaN gradient.
  *
  * @param x - Input.
  * @param axis - An axis or axes (default: all).
@@ -511,6 +659,7 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
   // Rows that are entirely -Infinity (or contain +Infinity) are shifted by 0 so the result stays exact, and so are
   // empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy).
   const empty = axes.some((a) => v.shape[a] === 0)
+  if (!empty && hasPositiveInfinity(v)) return logsumexpWithInfinity(v, axes, keepDims)
   const m = empty ? undefined : stopGradient(max(v, axes, true))
   const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
   const out = add(log(sum(exp(sub(v, shift)), axes, true)), shift)
@@ -587,14 +736,14 @@ export function norm(x: TensorLike, ord = 2, axis?: number | readonly number[], 
   if (s === undefined) {
     return ord === 2
       ? sqrtZeroGradient(sum(square(v), axis, keepDims))
-      : pow(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
+      : powZeroGradient(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
   }
   const scale = reducedLike(s, v.shape, axes, keepDims)
   const scaled = div(v, s)
   return mul(
     ord === 2
       ? sqrtZeroGradient(sum(square(scaled), axes, keepDims))
-      : pow(sum(pow(abs(scaled), ord), axes, keepDims), 1 / ord),
+      : powZeroGradient(sum(pow(abs(scaled), ord), axes, keepDims), 1 / ord),
     scale,
   )
 }

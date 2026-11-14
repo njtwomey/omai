@@ -294,6 +294,10 @@ function count(a: TensorLike, b: TensorLike): Value {
  * Choose elements from `a` where `condition` holds, otherwise from `b` (like `numpy.where`), with broadcasting.
  * The gradient flows to the chosen branch only.
  *
+ * The unchosen branch is still evaluated, and where its own derivative is infinite (`sqrt` or `1 / x` at 0) the zero
+ * cotangent it receives gives `0 * Infinity = NaN`, which leaks into the gradient (as in JAX). Guard the argument as
+ * well as the result, the "double where": `where(x > 0, sqrt(where(x > 0, x, 1)), 0)` has the gradient 0 at `x = 0`.
+ *
  * @param condition - A condition (tested for non-zero).
  * @param a - Values where true.
  * @param b - Values where false.
@@ -303,6 +307,14 @@ function count(a: TensorLike, b: TensorLike): Value {
  * import { where, greater, tensor, toArray } from 'omai-engine/tensor'
  * const x = tensor([-1, 2])
  * toArray(where(greater(x, 0), x, 0)) // => [0, 2]
+ * ```
+ * @example
+ * ```ts
+ * import { grad } from 'omai-engine/autodiff'
+ * import { where, greater, sqrt, sum, tensor, toArray, type Value } from 'omai-engine/tensor'
+ * // The double where: the argument of sqrt is guarded too, so the gradient at 0 is 0 and not NaN.
+ * const f = (x: Value) => sum(where(greater(x, 0), sqrt(where(greater(x, 0), x, 1)), 0))
+ * toArray(grad(f)(tensor([0, 4]))) // => [0, 0.25]
  * ```
  */
 export function where(condition: TensorLike, a: TensorLike, b: TensorLike): Value {

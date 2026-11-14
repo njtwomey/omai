@@ -25,7 +25,7 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { fitShapes, linearSeries, RULES, type Series } from './_jet-rules.ts'
-import { withLevel } from './_level.ts'
+import { claimTrace, withLevel } from './_level.ts'
 
 /**
  * A value inside a Taylor-mode trace: its primal and the normalised Taylor coefficients `x_1..x_K` of a curve through it
@@ -148,7 +148,7 @@ export function jetTrace(level: number, order: number): JetTrace {
   function make(primal: Value, terms: readonly MaybeZero[]): JetValue {
     return { kind: 'traced', dtype: primal.dtype, shape: primal.shape, trace, primal, terms }
   }
-  return trace
+  return claimTrace(trace)
 }
 
 /** Propagate normalised coefficients (x_k = x^(k)(0) / k!) through `f`. */

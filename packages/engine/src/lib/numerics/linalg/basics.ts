@@ -7,10 +7,12 @@
 import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   abs,
+  add,
   arg,
   batchLeading,
   bind,
   bind1,
+  concat,
   definePrimitive,
   div,
   equal,
@@ -18,6 +20,7 @@ import {
   type FloatDType,
   full,
   greater,
+  isTraced,
   matmul,
   max,
   min,
@@ -26,8 +29,12 @@ import {
   pow,
   primalOf,
   promoteFloat,
+  reshape,
+  sliceAxis,
   sqrt,
   square,
+  stopGradient,
+  sub,
   sum,
   type Tensor,
   type TensorLike,
@@ -170,7 +177,8 @@ const detPrimitive: Primitive<null> = definePrimitive<null>({
  * determinant outside the double range.
  *
  * @param a - Square matrix `[..., n, n]`.
- * @returns det A, differentiable for non-singular A.
+ * @returns det A, differentiable everywhere: at a non-singular matrix the gradient is `det A A^{-T}`, at a singular one
+ *   (any batch member, for orders up to 6) the cofactor matrix.
  * @example
  * ```ts
  * import { det } from 'omai-engine/numerics/linalg'
@@ -181,7 +189,45 @@ const detPrimitive: Primitive<null> = definePrimitive<null>({
  */
 export function det(a: TensorLike): Value {
   const [av] = promoteFloat(a) as [Value]
+  const n = av.shape[av.shape.length - 1] ?? 0
+  if (isTraced(av) && n >= 1 && n <= MAX_COFACTOR_ORDER && hasSingularMatrix(av)) {
+    // A singular matrix in the input (any member of a batch): `inv` has no value there, but the gradient of det is the
+    // cofactor matrix, which exists. The value is the usual one, computed from the input without its derivative; the
+    // derivative is that of the cofactor expansion, added as a term that is exactly zero in value.
+    const expansion = cofactorDet(av, n)
+    return add(bind1(detPrimitive, [stopGradient(av)], null), sub(expansion, stopGradient(expansion)))
+  }
   return bind1(detPrimitive, [av], null)
+}
+
+// Orders up to which the gradient of det at a singular matrix is available (the cofactor expansion has n! terms).
+const MAX_COFACTOR_ORDER = 6
+
+// Whether a concrete look at the matrices finds a zero determinant (false where the value cannot be read, inside `vmap`).
+function hasSingularMatrix(a: Value): boolean {
+  try {
+    return (primalOf(bind1(detPrimitive, [primalOf(a)], null)).data as Float64Array).some((e) => e === 0)
+  } catch {
+    return false
+  }
+}
+
+// The determinant by Laplace expansion along the first row, written with operations: exact and differentiable to every
+// order at any matrix, singular or not. `a` is `[..., n, n]`.
+function cofactorDet(a: Value, n: number): Value {
+  const batch = a.shape.slice(0, -2)
+  if (n === 1) return reshape(a, batch)
+  const rest = sliceAxis(a, -2, 1, n)
+  let total: Value | null = null
+  for (let j = 0; j < n; j++) {
+    const entry = reshape(sliceAxis(sliceAxis(a, -2, 0, 1), -1, j, j + 1), batch)
+    const left = j > 0 ? sliceAxis(rest, -1, 0, j) : null
+    const right = j < n - 1 ? sliceAxis(rest, -1, j + 1, n) : null
+    const minor = left !== null && right !== null ? concat([left, right], -1) : (left ?? (right as Value))
+    const term = mul(entry, cofactorDet(minor, n - 1))
+    total = total === null ? term : j % 2 === 0 ? add(total, term) : sub(total, term)
+  }
+  return total as Value
 }
 
 /** Matrix and vector norm orders (numpy.linalg.norm `ord`). */
