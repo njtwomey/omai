@@ -94,58 +94,75 @@ baseline is [`vi-digest.json`](vi-digest.json); `ARGS="--only <target, setting, 
 
 ## 7. Status
 
-**Wave 1 is done (2026-11-13): the structure.** No behaviour changed: a baseline script ran every method kind, the plain `svi()` function with every guide
-and estimator, an amortised guide and VMP on small models with fixed seeds before the move and after it, and every number, tape path and refusal sentence was
-identical (117,663 compared values; the differences are the declared gains of the plain `svi` method and the new `guide` knob of `svi-natural`).
+Kept up to date by the work that changes it. The numbers of the matrix are those of [`vi-status.md`](vi-status.md) (generated: `make vi-report`), the gaps are
+the rows of `vi-gaps.ts`, and the full account of each wave is its entry under `## 0.1.14` of `CHANGELOG.md`. Dates are of the merge into `main`.
 
-What moved (42 files, `git mv`, tests with them): `probprog/elbo*.ts` to `variational/estimators/`; `probprog/guides*.ts` to `variational/guides/`;
-`probprog/engines/{svi,svi-natural,pathfinder,laplace}.ts` to `variational/engines/` (a folder of its own, not `methods/`: the engines are exported flat from
-`omai-engine/probprog` as they always were, and the engine and the method of Pathfinder both export a `PathfinderPath`, so the methods cannot be flat beside them);
-`probprog/inference/{svi-*,pathfinder-method,laplace-method}.ts` and `_variational.ts` (now `variational-method.ts`, public) to `variational/methods/`, which is a
-namespace of `variational`, the import path `omai-engine/probprog/variational/methods`, and re-exported by `omai-engine/probprog/inference`. Everything else of
-the folder is flat into `omai-engine/probprog`, and `omai-engine/probprog/variational` is an import path of its own. `diagnostics/`, `params/` and `suite/` exist
-and are empty. The oracle cases and fixtures keep their paths (`oracle/cases/probprog/elbo.py`, `fixtures/probprog/engines/*.json`): the golden tests load them by name.
+| wave | what | state | date | merge | gaps of the audit |
+| --- | --- | --- | --- | --- | --- |
+| 1 | the structure: `probprog/variational` with the registry, one method factory, one posterior builder; no change of behaviour | done | 2026-11-13 | `d089b1d9` | 12, 13, 14, 29 closed |
+| 2a | the suite: targets, settings, matrix, gaps as data, digest, generated status | done | 2026-11-13 | `42574bf9` | 20 closed |
+| 2b | the mathematics: the mixture guide is a lower bound, mean field sums out discrete latents, the IWAE over-dispersion explained, the tape says what it logs | done | 2026-11-13 | `d8a8c8c0` | 1, 2, 11, 16 closed; 10 partly |
+| 2c | the driver: divergence detection, a stopping rule with patience, an honest status, restarts, minibatch draw in O(B), clipping, warm-up, averaging, initial scale | done | 2026-11-13 | `bd15e9c8` | 4, 5, 6, 17, 25 closed; 3, 7, 19 partly |
+| 2d | the diagnostics: PSIS k-hat, importance-weighted bound, variational SBC, the posterior says what happened | done | 2026-11-13 | `9ad44331` | 8, 15 closed; 9 partly |
+| 2e-i | the suite follows the library (this wave, with the two small fixes of the upper bounds): settings by rules for the loop knobs, every variational kind and the methods that are not programs; four new targets; the gaps brought up to date; the digest in two sizes; the documents | done, to merge | 2026-11-13 | - | 28 closed |
+| 2e-ii | Laplace and Pathfinder quality, optimiser defaults | running | - | - | its four gap rows |
+| 3a | typed parameters and the tensor sweep | done | 2026-11-13 | `b671fcbe` | 21, 22 closed |
+| 3b-i | deterministic ADVI with linear response, forward KL, CUBO, f-divergences, tail-adaptive weights | done | 2026-11-13 | `ac5f3cc9` | 27 partly |
+| 3b-ii | automatic discrete guides, exact-or-score discrete ELBO, Concrete and straight-through relaxations, VIMCO | done | 2026-11-13 | `1fc7bcee` | 18 partly |
+| 3c | stochastic variational Gaussian processes (`gp/svgp`) | done | 2026-11-13 | `8455d938` | 27 partly |
+| 3d | variational layers: Bayes by Backprop, local reparameterisation, flipout, last-layer Laplace | done | 2026-11-13 | `b39bda9c` | 24 partly, 27 partly |
+| 4a | natural-gradient VI over factor graphs, structured VMP, collapsed VI | running | - | - | 23, 30 |
+| 4b | the rarer guides: flows, semi-implicit, boosted, SVGD | running | - | - | 26, 27 |
+| 5 | the documents and the full gate | documents done (2e-i); the full gate not started | - | - | 28 closed |
 
-The registry (`variational/registry/`): `defineEstimator`, `defineGuide`, `defineInit`, `defineTable`, the tables `estimators` (`trace`, `traceMeanField`,
-`importanceWeighted`, `renyi`, `traceGraph`, `traceEnum`, `stl`, `dreg`), `guides` (`autoNormal`, `autoMultivariateNormal`, `autoLowRankMultivariateNormal`,
-`autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`, `autoLaplace`, `amortised`) and `inits` (`random`, `laplace`). Every entry
-has `name`, `summary`, `check(analysis)`, `knobs` (a `Space`), `bound`, `discrete`, `reparameterised` and an optional `note`; an estimator has `factory` and
-`make(config)`; a guide has `factory`, `groups` (with its place in each: what a method kind selects by), `needs` (the inputs beyond a program, for `amortised`),
-`starts`, `naturalFamily` and `make(program, config, options)`; an init has `start(program, guide, config)`. What the tables say that the code does not hide:
-`autoDelta` and `autoLaplace` have `bound: 'none'`; `autoMixtureNormal` has `bound: 'none'` with a note that it is documented as a lower bound and measured above
-the log evidence (gap 1, wave 2b); `renyi` has `bound` as a function of its alpha (`upper` below 0); `traceMeanField` has `discrete: 'none'` and a `check` that
-refuses a model with a discrete latent (gap 2, wave 2b), which the method kinds do not consult yet (their `check` is unchanged); `stl` and `dreg` are `surrogate`.
-The method kinds read the tables: `selectGuides` gives the guides of a kind by group, `guideKnobs` is the union of the guides' knobs, `initKnob` the `inits` names.
-`variationalKinds` says which entries each kind reads, and `registry.test.ts` checks that every entry is reachable from a kind and every kind reads only entries
-that exist. The amortised method is not in `methodKinds` (it needs `sites` and `input`, which are values): it is `amortisedSviMethod(model, { sites, input })`, and
-its guide is the `amortised` entry (`make` refuses without them).
+**The matrix (from `vi-status.md`, the digest of wave 2e-i, not yet accepted).** 2,382 cells: 35 targets in 13 difficulties against 70 settings of the default grid (229 in the
+`all` grid). 1,147 agree with the reference, 508 differ as declared, 182 are refused (with the registry's reason), 238 are unconverged, 270 are wrong and 37 diverged; every wrong or
+diverged cell is claimed by a gap, none is an orphan. At the end of wave 2a the matrix had 1,056 cells (32 targets by 33 settings): 548 agree, 263 differ as declared, 42 refused, 92
+unconverged, 101 wrong, 10 diverged. The committed baseline `vi-digest.json` is still that one of 2a; the main session accepts the new one after the last merge, because waves 4a, 4b
+and 2e-ii change cells.
 
-The methods: `sviMethod` and the six others are specs given to `variationalMethod`; the natural-gradient Gaussian, Pathfinder and Laplace methods have their own
-state and tape, and share the posterior builder (`variationalPosterior`, `failedPosterior`). The plain `svi` method gained the guides `autoLowRankMultivariateNormal`,
-`autoIafNormal` and `autoLaplace`, the guide knobs, `schedule`, `varianceEvery`, `varianceRepeats`, `svi/gradNorm` and a hand-written guide in its options.
-`SviOptions` accepts `optimiser` (`optimizer` is a deprecated alias; the algorithm's recorded config keeps the key `optimizer`); `svi-natural` accepts `guide`
-(`autoNormal`, `autoMultivariateNormal`) and keeps `family`.
+### What the table means by closed
 
-Not done in wave 1, by design: the mathematics of the estimators (waves 2b, 2c), the suite, the digest (wave 2a), the typed parameters and the tensor sweep (wave 3a).
-The audit's measurements (666 runs at seed 0) are the starting point for the matrix; its scripts are in the author's scratchpad and are not part of the repository.
+A gap of the audit is `closed` when a wave did what its row asks and either a test of the wave or the matrix shows it; `partly` when a wave did part of it and the rest is
+written in the row's plan; `investigating` when a wave is running on it. Of the 30 gaps of the audit, 19 are closed (1, 2, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 25, 28, 29), 8 partly (3, 7, 9, 10, 18, 19, 24, 27) and 3 are being investigated (23, 26, 30);
+with the 20 rows the waves and the suite added, 19 of 50 are closed and 20 are open. The shortfalls the waves left open or found, which the audit did not know (REBAR and RELAX, the
+network baseline of NVIL, the sleep phase of wake-sleep, deterministic ADVI on a subsampled plate, VOGN and Vadam, full-network and Kronecker Laplace, Bayesian convolutions, DAIS
+guides, the multi-output variational GP, the second variational calibration check, the tape path of the k-hat, the silent `initParams`, the pgm mean-field arrays, the Laplace start on
+a subsampled plate, deterministic ADVI on a smooth GP prior), are rows of `vi-gaps-found.ts`.
 
-**Wave 2a is done (2026-11-13): the suite.** `variational/suite/` holds 32 targets in 12 difficulties (conjugate 3, correlated 4, funnel 4, heavy tails 3, multimodal 2,
-discrete latent 3, non-conjugate 3, constrained 3, high-dimensional 3, hierarchical 1, nonparametric 2, identifiability 1), each a model with a reference that is not a
-variational fit (closed forms, quadratures, analytic marginals, and two stored NUTS runs with seed, chains and draws), a named tolerance rung with its reason and the
-settings declared to differ from it (a mean-field guide on a Gaussian is narrower by the exact factor `1 / sqrt(Lambda_ii)`; a point mass has no spread; a funnel and two
-modes defeat every Gaussian). The settings are read from the registry by rules: the default grid has 33 (the library defaults, every estimator with the mean-field guide,
-every other automatic guide with the estimator its declaration allows, the full-rank guide with sticking the landing, four more optimisers, the Laplace start and nine
-method kinds) and the `all` grid 97 (every pair of an automatic guide and an estimator, refusals included). `viMatrix` runs a target against a setting at fixed budgets
-(400 steps, 250 for the flows, four particles, seed 0, a target may scale the steps) and gives a verdict: `agrees`, `differs as declared`, `refused` (with the registry's
-reason), `diverged`, `unconverged` (outside the tolerance with the run's own status `stopped` or the ELBO still moving) or `wrong`, with the mean error in reference sds,
-the sd ratio, the ELBO gap and the drift. The matrix of the default grid has 1,056 cells: 548 agree, 263 differ as declared, 42 are refused, 92 are unconverged, 101 are
-wrong and 10 diverged. Each `wrong` or `diverged` cell is claimed by a gap of `vi-gaps.ts` (the thirty gaps of the audit with their wave, and four that the suite found:
-the plain optimisers' step sizes, the Laplace and MAP fits in the neck of a funnel, Pathfinder on many dependent coordinates, the fixed budget on thirty and fifty
-coordinates); a test and `make vi-report-check` hold that. `make vi-digest-check` (the baseline is accepted on the merged state of waves 2b to 2d; about 13 to 16 minutes
-niced on the shared machine, the serial run being the bound) repeats to the bit in another process; `ARGS="--only <target, setting, family or difficulty>"` takes a part of
-it. `make vi-report` writes [`vi-status.md`](vi-status.md) from the code and the committed digest in seconds. What the matrix says about the waves already merged: the
-mixture guide and the mean-field estimator now run on the ordered mixture and the clutter problem and agree with the reference or differ as declared (wave 2b; the
-estimator's cells are 18 agree, 11 declared, 2 unconverged, 1 wrong); the natural-gradient step no longer reaches mean errors of 1e16 (wave 2c; the mean-field method
-agrees on 18 of 32 targets and the full-rank one on 26); five flow cells are flagged `diverged` instead of ending `completed` (wave 2c); the status `stopped` is read as
-`unconverged` (wave 2c). Not done here: the matrix does not turn on the knobs of wave 2c (restarts, averaging, clipping), and the suite has no subsampled target.
-Waves 2b to 5: see their own entries.
+### What the suite measures now (wave 2e-i)
+
+- **Settings** (read from the registry by rules). The default grid has 70 settings: 33 pairs read from the registry (the library defaults, every estimator with the mean-field guide, every other
+  automatic guide with its preferred estimator, the optimisers, the Laplace start), twelve variants that turn on a knob of the loop on one base setting per family
+  (`~restarts`, `~average`, `~clip`, `~warmup` on mean-field/trace, full-rank/trace and structured/stl), a method setting for every variational kind of `variationalKinds` (23 rows for 21 kinds, among them deterministic ADVI with and without linear response, forward KL, CUBO, f-divergence, tail-adaptive weights, the discrete, VIMCO, relaxed and straight-through kinds), and two
+  rows for the methods that are not programs (`svgp`, `bayes-by-backprop`). A kind added to `variationalKinds` appears in the grid without a line written for it. The mass-covering
+  estimators start from a guide of scale one, as their entries say.
+- **Targets.** Three were added and one extended: `linear-regression-large-data` (a new difficulty, `subsampled`: two thousand rows, batches of a hundred, the reference the exact posterior of all of them),
+  `gaussian-process-fixed-kernel` (the exact GP posterior is the reference of the program fits and of `svgp`), `mixture-labels` (a small mixture whose labels have exact probabilities, the
+  reference of `autoDiscrete`) and the existing `bayesian-neural-network` now carries the data of Bayes by Backprop (the stored NUTS run is its reference).
+- **Non-program methods in the matrix: the minimum extension.** A target lists the kinds it carries data for (`ViTarget.external`); `viApplies(target, setting)` gives an external setting a
+  cell only there; the caller of `viMatrix`/`computeViDigest` gives the fitter of each kind (`ViMatrixOptions.fitters`, `scripts/vi-fitters.ts`), a function from the target's data to normal
+  marginals of the quantities it compares, because `gp` and `learn` import `probprog` and the suite may not import them back (`svgpViFitter` in `gp/`, `bayesByBackpropViFitter` in `learn/`).
+  The matrix builds the posterior from the marginals and gives the verdict as for any cell. A target with `subsample` has its batches drawn by the pair settings and by the variational method kinds
+  (the `subsample` knob), and the reference stays the posterior of all the data.
+- **What the matrix now shows of the waves.** Averaging closes gap 19 where the last iterate wobbled (the radon model for the mean-field guide; the subsampled regression for the three
+  guides); restarts bring the centred GP regression from 8.3 to 2.3 reference sds for the mean-field guide and not inside the tolerance (gap 7 stays partly); `svi-deterministic` with the
+  linear-response covariance agrees on 26 of 35 targets against 21 without it and restores the sd where the mean-field one is too narrow (0.32 to 1.01 on the correlated Gaussian); the discrete guides
+  agree on 16 to 18 of the targets of the matrix and on the labels of `mixture-labels` up to the straight-through bias; SVGP differs from the exact GP as declared (a sparse variance above the exact
+  one); Bayes by Backprop on the network target is wrong as the plain guides are; CUBO, and in part the f-divergences, the forward KL and the tail-adaptive weights, are unstable (a new gap).
+- **The digest** takes 30 minutes for the 2,382 cells on a shared machine (about 0.75 s a cell; stochastic volatility 317 s, the fifty-dimensional Gaussian 146 s, the subsampled
+  regression 115 s, the radon model 96 s, the tail-adaptive pair 128 s over its 35 cells). `make vi-digest-check ARGS="--fast"` runs every setting on twelve cheap targets and compares the
+  registry: about a quarter of the time. `make vi-report ARGS="--digest <file>"` writes the status page from a digest that is not accepted yet.
+
+### Decisions that still bind
+
+- The engines stay flat in `omai-engine/probprog`; the methods are the namespace `omai-engine/probprog/variational/methods`; the amortised method is not in `methodKinds`
+  (it needs the sites and the features, which are values), it is `amortisedSviMethod(model, { sites, input })`.
+- `Bound` says what the loop does with a number. `lower`: the number is a lower bound and the fit raises it. `upper`: the number on the tape (`svi/elbo`) is MINUS the estimate of an
+  upper bound, which the fit lowers (`svi/loss` is the estimate), and the posterior's `logEvidence` is the bound itself. `surrogate`: the loss is not the number. `none`: the number is
+  not a bound (a point mass, a divergence, the Renyi estimate for a negative order, which the loop maximises as Li and Turner 2016 do: its exact bound is an upper bound that the
+  posterior minimises, and it is the bias of the K-sample estimate that makes the maximum finite).
+- A method that is not a program (`svgp`, `bayes-by-backprop`) is a row of the matrix through `viExternalMethods`, a list of the kinds a target carries data for (`ViTarget.external`)
+  and a fitter that the caller of the matrix gives (`ViMatrixOptions.fitters`), because `gp` and `learn` import `probprog` and the suite may not import them back.
+- `make vi-digest-check` is the proof that a change moved nothing. The baseline is accepted by the main session after a batch of merges, in a commit of its own. `ARGS="--fast"`
+  checks every setting on the cheapest target of each difficulty and the registry; the full grid is the check before an acceptance.
