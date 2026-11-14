@@ -356,11 +356,6 @@ export function digamma(x: number): number {
 // (2k)! / B_2k for the Euler-Maclaurin tail of the Hurwitz zeta function (Cephes zeta.c).
 const ZETA_A: number[] = BERNOULLI.map((b, k) => factorial(2 * k + 2) / b)
 
-/** floor(log2 |x|) + 1 for finite non-zero x (the exponent of its frexp up to one unit). */
-function exponentOf(x: number): number {
-  return Math.floor(Math.log2(Math.abs(x))) + 1
-}
-
 /** x 2^e for any integer e, stepwise so that an intermediate never overflows or underflows when the result is finite. */
 function ldexp(x: number, e: number): number {
   let r = x
@@ -391,7 +386,7 @@ function hurwitzParts(s: number, q: number): [number, number] {
   const scaled = kk !== 0
   const pw = (a: number): number => {
     if (!scaled) return a ** -s
-    let f = (a ** (-s / 2 ** j)) * 2 ** kk
+    let f = a ** (-s / 2 ** j) * 2 ** kk
     for (let i = 0; i < j; i++) f *= f
     return f
   }
@@ -658,7 +653,16 @@ const INV_E_LO = -1.2428753672788363e-17
 
 // Coefficients of W(x) = -1 + p - p^2 / 3 + 11 p^3 / 72 - ... with p = sqrt(2 (e x + 1)) (Corless et al. 1996, eq. 4.22).
 const LAMBERT_BRANCH = [
-  -1, 1, -1 / 3, 11 / 72, -43 / 540, 769 / 17280, -221 / 8505, 680863 / 43545600, -1963 / 204120, 226287557 / 37623398400,
+  -1,
+  1,
+  -1 / 3,
+  11 / 72,
+  -43 / 540,
+  769 / 17280,
+  -221 / 8505,
+  680863 / 43545600,
+  -1963 / 204120,
+  226287557 / 37623398400,
 ] as const
 
 /** Lambert W on the principal branch (W >= -1), by Halley iteration (the series in p next to the branch point -1/e). */

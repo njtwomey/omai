@@ -42,7 +42,7 @@ describe('quad is a run of quadAlgorithm', () => {
 describe('numerics review F03: an integrable endpoint singularity at a tight tolerance', () => {
   // Bisection continues until the nodes of a subinterval round onto the singular point, where the integrand is Infinity:
   // the sum was Infinity (with error NaN). The integrals are sqrt(pi) = 1.7724538509055160 and 2 (sqrt(0.3) + sqrt(0.7)) =
-  // 2.7687651680784832 (mpmath, 30 digits); the best finite estimate is returned and the run does not claim to converge.
+  // 2.7687651680784833 (mpmath, 30 digits); the best finite estimate is returned and the run does not claim to converge.
   it('x^-1/2 e^-x on [0, Infinity) returns a finite value near sqrt(pi)', () => {
     const r = quad((x) => mul(pow(x, -0.5), exp(neg(x))), 0, Number.POSITIVE_INFINITY, {
       epsabs: 1e-12,
@@ -61,7 +61,7 @@ describe('numerics review F03: an integrable endpoint singularity at a tight tol
       limit: 200,
     })
     expect(Number.isFinite(item(r.value))).toBe(true)
-    expect(Math.abs(item(r.value) - 2.7687651680784832)).toBeLessThan(1e-6)
+    expect(Math.abs(item(r.value) - 2.7687651680784833)).toBeLessThan(1e-6)
     expect(Number.isFinite(r.error)).toBe(true)
   })
   it('the default tolerance is unchanged and still converges', () => {
