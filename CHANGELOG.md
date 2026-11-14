@@ -277,6 +277,20 @@ with no continuous latent site with the method's sentence.
   give mean 1.20 and variance 0.75 (the usual under-dispersion of a finite particle set); on a Gaussian with correlation 0.9 the particles have
   correlation 0.899 and variances 0.906 and 0.907 (exact 1) where the mean-field SVI fit has correlation 0 (asserted below 0.1) and a standard deviation below 0.6 (sqrt(1 - rho^2) = 0.44 in theory); on an
   even mixture at -3 and 3 the particles sit on both modes (62 % on the right one at seed 1, asserted between 30 and 70 %, and at least 95 % within 1.5 of a mode).
+- Wave 4b (hierarchical guide): what `autoStructured` already covers of a hierarchy, and `autoHierarchical` for what it does not. On the centred
+  eight schools `autoStructured` has the blocks mu, tau (depending on mu, a co-parent of theta) and theta (diagonal, depending on mu and tau), so
+  each local mean is a learned linear function of the globals; its conditionals have a constant variance, so it cannot follow a funnel,
+  where the spread of the local effects shrinks with the global scale. `autoHierarchical` (`guides/guides-hierarchical.ts`, an entry of the
+  `guides` table in the `structured` group with its own verdict, `no hierarchy` for a model without a latent site outside every plate and
+  one inside) is a full-rank Gaussian over the global latents (the sites outside every plate) and, for each local coordinate, a Gaussian
+  whose mean and log-scale are both learned linear functions of the global deviations, u_i = loc_i + sum_j B_ij z_j + exp(sum_j C_ij z_j) l_i e_i
+  (hierarchical variational models, Ranganath, Tran and Blei 2016, arXiv:1511.02386; the conditional guides of Pyro's
+  `AutoHierarchicalNormalMessenger` and ASVI, arXiv:2002.00643). The density is exact (a triangular map: `hierarchicalNormal` integrates to one on a
+  grid to 1e-3 and its mean log density is minus its closed-form entropy to 0.02), the bound is a lower bound, and the parameters are the
+  structured family (`auto_loc`, `auto_dep`, `auto_scale_tril`) plus the free `auto_scale_dep`. Measured on the centred eight schools against the exact
+  grid (2,500 steps, sticking the landing, iterate average 300), the sd ratio of tau at seeds 0, 1 and 2: `autoHierarchical` 0.67, 0.68, 0.77;
+  `autoStructured` 0.16, 0.32, 0.33; full-rank 0.11, 0.26, 0.37; mean-field 0.43, 0.45, 0.43; on the radon counties the guide is no worse than the structured one (tau
+  sd ratio 0.75 against 0.71, mean error 0.01 against 0.11 reference sd). The sd ratios of the eight effects are 0.76 to 0.87 against 0.65 to 0.76.
 
 ## 0.1.13
 

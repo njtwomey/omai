@@ -3557,8 +3557,9 @@ the model layer, the inference methods, validation and the benchmark models.
     `tailAdaptive`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `traceEnum`, `stl`, `dreg`, then `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
-    `autoLaplace`, `amortised`, `autoDiscrete`, `autoMafNormal`, `autoSplineFlowNormal`, `autoSemiImplicit`), `selectGuides` (the guides a method offers, by group),
-    `guideMakers`. `flow-entries.ts`: the entries of the masked autoregressive and spline flow guides (`flowGuideEntries`), `semi-implicit-entries.ts`: the entry of the semi-implicit guide (`semiImplicitGuideEntries`).
+    `autoLaplace`, `amortised`, `autoDiscrete`, `autoMafNormal`, `autoSplineFlowNormal`, `autoSemiImplicit`, `autoHierarchical`), `selectGuides` (the guides a method offers, by group),
+    `guideMakers`. `flow-entries.ts`: the entries of the masked autoregressive and spline flow guides (`flowGuideEntries`), `semi-implicit-entries.ts`: the entry of the semi-implicit guide (`semiImplicitGuideEntries`), `hierarchical-entries.ts`: the entry of the
+    hierarchical guide with its own verdict (`hierarchicalGuideEntries`).
     `discrete-entries.ts`: the entries for discrete latents (`autoDiscrete`, `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`),
     joined to the tables by `estimators.ts` and `guides.ts`; `checks-discrete.ts`: their verdicts (`anyLatentVerdict`,
     `discreteGuideVerdict`, `relaxableVerdict`, and `relaxedProgramVerdict`, which runs the program with relaxed values). `inits.ts`: the table
@@ -3601,7 +3602,8 @@ the model layer, the inference methods, validation and the benchmark models.
     `guides-mixture.ts` (`autoMixtureNormal`, a mixture-of-Gaussians guide whose component is a discrete guide site,
     enumerated by `traceEnumElbo`), `guides-maf.ts` (`autoMafNormal`, the masked autoregressive flow with bounded log-scales; `mafLayer`,
     `mafFlowLayers`, `boundedLogScale`), `guides-spline.ts` (`autoSplineFlowNormal`, the neural spline flow: rational-quadratic
-    coupling layers on a bounded interval; `splineFlowLayers`), `guides-semi-implicit.ts` (`autoSemiImplicit`: a Gaussian with a learned mixture of means, scored by the K-sample semi-implicit
+    coupling layers on a bounded interval; `splineFlowLayers`), `guides-hierarchical.ts` (`autoHierarchical`: globals full-rank, locals with mean and log-scale linear in them; `hierarchicalNormal`),
+    `guides-semi-implicit.ts` (`autoSemiImplicit`: a Gaussian with a learned mixture of means, scored by the K-sample semi-implicit
     bound), `guides-flow-parts.ts` (`flowGuide`, the joint guide of a stack of layers, `affineVector`, `flowReader`) and `guides-discrete.ts` (`autoDiscrete`: a normal per continuous site and a categorical,
     Bernoulli or Poisson with learned logits or rate per discrete site, in the plates of the model's sites;
     `discreteGuideSites`).

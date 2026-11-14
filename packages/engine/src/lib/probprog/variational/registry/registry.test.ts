@@ -65,6 +65,7 @@ describe('the tables', () => {
       'autoMafNormal',
       'autoSplineFlowNormal',
       'autoSemiImplicit',
+      'autoHierarchical',
     ])
     expect(inits.names).toEqual(['random', 'laplace', 'median', 'mean', 'prior'])
   })
@@ -162,11 +163,13 @@ describe('the tables', () => {
   it('give the verdict of the checks on a model: the latents the methods need, discrete ones included', () => {
     const program = analyse(continuous, undefined)
     const discrete = analyse(withDiscrete, undefined)
-    // The relaxations need a discrete latent to relax: a model with none is refused, with the reason.
-    const relaxations = ['relaxed', 'straightThrough']
+    // The relaxations need a discrete latent to relax, and the hierarchical guide a global and a local latent: a model with none is
+    // refused, with the reason.
+    const refused = ['relaxed', 'straightThrough', 'autoHierarchical']
     for (const e of [...estimators.entries, ...guides.entries, ...inits.entries])
-      expect(e.check(program).applies, e.name).toBe(!relaxations.includes(e.name))
+      expect(e.check(program).applies, e.name).toBe(!refused.includes(e.name))
     expect(estimators.get('relaxed').check(program).reason).toMatch(/no discrete latent/)
+    expect(guides.get('autoHierarchical').check(program).reason).toMatch(/no hierarchy/)
     expect(estimators.get('trace').check(discrete).applies).toBe(true)
     // The closed-form mean field sums the discrete latents out (it used to refuse such a model).
     expect(estimators.get('traceMeanField').check(discrete).applies).toBe(true)
@@ -287,6 +290,7 @@ describe('the guide knobs and the selections', () => {
       'autoNormal',
       'autoMafNormal',
       'autoSplineFlowNormal',
+      'autoHierarchical',
     ])
     expect(names(selectGuides({ groups: ['mixture'] }))).toEqual(['autoMixtureNormal'])
     expect(names(selectGuides({ groups: ['semiImplicit'] }))).toEqual(['autoSemiImplicit'])
