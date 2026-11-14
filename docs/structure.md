@@ -1059,8 +1059,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `funmSymmetric`.
 - `equations.ts`: `solveSylvester`, `solveContinuousLyapunov`, `solveDiscreteLyapunov`, `solveCare`, `solveDare` (and `solveDareAlgorithm`, one doubling per step),
   `signm` (the matrix sign function, for the Riccati solver and spectral projectors).
-- `structured.ts`: `solveTridiagonal`, `solveBanded`, `toeplitz`, `solveToeplitz`, `circulant`, `hankel`, `blockDiag`,
-  `kroneckerSolve`.
+- `structured.ts`: `solveTridiagonal`, `solveBanded` (a primitive: banded LU with partial pivoting, O(n l (l + u)), cotangents in
+  the band), `toeplitz`, `solveToeplitz` (a primitive: Levinson, O(n^2), dense LU when a leading minor is near zero),
+  `circulant`, `hankel`, `blockDiag`, `kroneckerSolve`.
+- `_banded.ts`: the kernels of those two solves (`bandedSolveKernel`, `toeplitzSolveKernel`).
 - `randomized.ts`: `randomizedSvd`, `randomizedRangeFinder`, `randomProjectionMatrix`, `johnsonLindenstraussDim`,
   `hutchinsonTrace`, `stochasticLogdet`, `haarOrthogonal` (a Haar-distributed orthogonal matrix or orthonormal frame:
   the QR of a Gaussian with the signs of `R`'s diagonal; here and not in `random`, which `numerics` imports).
