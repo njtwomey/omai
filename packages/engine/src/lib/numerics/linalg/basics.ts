@@ -35,7 +35,7 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
-import { detKernel, scaleByPow2, scaleExponent, slogdetKernel } from './_kernels.ts'
+import { detKernel, scaleExponent, slogdetKernel } from './_kernels.ts'
 import { assemble, identity, matrices, matrixShape, mT, namingNonFinite, squareSize, sym } from './_matrix.ts'
 import { cholesky } from './cholesky.ts'
 import { inv } from './lu.ts'
