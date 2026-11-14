@@ -81,10 +81,11 @@ export function pathfinderMethod(
     config: dict({
       paths: int(1, 64, { default: 1, label: 'paths', description: 'independent L-BFGS paths from different starts' }),
       maxIterations: int(1, 1000, { default: 50, label: 'iterations', description: 'L-BFGS iterations per path' }),
-      memory: int(1, 100, {
-        default: 10,
+      memory: int(0, 100, {
+        default: 0,
         label: 'memory',
-        description: 'curvature pairs kept (the rank of the covariance correction)',
+        description:
+          'curvature pairs kept (the rank of the covariance correction); 0: the larger of 10 and the number of coordinates, at most 100, since a shorter history cannot describe the dependence of many coordinates',
       }),
       elboDraws: int(2, 1000, {
         default: 50,

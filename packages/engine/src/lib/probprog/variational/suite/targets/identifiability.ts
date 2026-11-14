@@ -24,7 +24,20 @@ const network: ViTarget = defineViTarget({
     'coarse',
     'the outputs are functions of weights with many symmetric modes: a guide in one mode is overconfident away from the data (the audit measured mean errors of 1.1 to 2.5 reference sds for the plain guides)',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { optimisers: ['sgd'] },
+      ends: 'diverged',
+      reason:
+        'plain SGD has no step size of its own: the gradient of a network is large where the units are steep, so a rate of 0.01 is beyond twice the inverse curvature and the run is flagged diverged within four steps (rates of 1e-3 and below do not diverge and are still 1.1 to 1.6 reference sds off at the budget); an adaptive optimiser needs no such tuning',
+    },
+    {
+      settings: { families: ['laplace'] },
+      deviation: { shows: { sdRatioAbove: 1.5 }, within: { meanErrorBelow: 3, sdRatioCeiling: 15 } },
+      reason:
+        'the weights are not identified: the curvature at one mode is nearly flat along directions in which the function barely changes, so the Gaussian of the inverse Hessian is far too wide for the function values away from the data (an sd of up to 6 times the reference)',
+    },
+  ],
   reference: {
     kind: 'reference',
     source:

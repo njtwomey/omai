@@ -30,6 +30,9 @@ const gaussian50: ViTarget = defineViTarget({
     covariance: covariance50,
   }),
   dimension: 50,
+  // no budget: three times the steps was measured and moves no cell of the grid to agreement (the cells that are not at the
+  // tolerance are the sticking-the-landing fits of the full-rank and structured guides, which get wider as they run, the flows and
+  // the divergence measures: a problem of those settings in fifty coordinates, not of the number of steps)
   tolerance: viTolerance(
     'loose',
     'a guide with a full covariance contains the target, but fifty coordinates with a condition number of about 150 are not reached by a short stochastic fit: the audit pass criterion',
@@ -57,11 +60,22 @@ const logistic30: ViTarget = defineViTarget({
   tags: ['high-dimensional', 'glm', 'classification', 'non-conjugate', 'stored-run'],
   model: logisticManyFeatures,
   dimension: 30,
+  // measured: at three times the steps five cells that were wrong or unconverged agree (the defaults, importance weighted, Renyi,
+  // VIMCO and Adagrad), and two unconverged cells settle as wrong (the full-rank guide, forward KL); the cost is two and a half
+  // times the seconds of the target
+  budget: 3,
   tolerance: viTolerance(
     'loose',
     'thirty weights fitted by a short stochastic run: the posterior is near Gaussian, and the largest of thirty errors is held to the audit pass criterion',
   ),
-  expect: [],
+  expect: [
+    {
+      settings: { families: ['laplace'] },
+      deviation: { shows: { meanErrorAbove: 0.6 }, within: { meanErrorBelow: 2.5, sdRatioFloor: 0.5 } },
+      reason:
+        'the Laplace mean is the mode, and the mode of a logistic posterior is not its mean: in thirty dimensions the largest of the thirty shifts is about one reference sd, while the sds are right (0.87 to 0.95 of the reference)',
+    },
+  ],
   reference: {
     kind: 'reference',
     source:
@@ -78,6 +92,9 @@ const volatility: ViTarget = defineViTarget({
   tags: ['high-dimensional', 'state-space', 'time-series', 'non-gaussian', 'quadrature'],
   model: stochasticVolatility,
   dimension: 30,
+  // measured: at twice the steps the low-rank and structured guides agree, where at the plain budget they were wrong and unconverged;
+  // three times the steps adds little more and costs half as much again; the cost of twice is about twice the seconds of the target
+  budget: 2,
   tolerance: viTolerance(
     'loose',
     'thirty correlated states: neighbours are dependent, so a diagonal guide is narrow, and the likelihood is not Gaussian in the state',

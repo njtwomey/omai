@@ -216,6 +216,34 @@ with no continuous latent site with the method's sentence.
   variates (total variance of the gradient, one draw): plain 370, moving average 72, Rao-Blackwellised 50, with a moving average 16, learned
   linear 16. REBAR and RELAX are not built, nor the input-dependent network baseline of NVIL; the learned linear baseline of `traceGraphElbo`
   regresses on the site's parents only.
+- Wave 2e, gap `laplace-degenerate-mode`: the Laplace method says when there is no mode. The log density of a centred hierarchy grows without
+  bound as a scale goes to 0 (into a spike of vanishing width for Neal's funnel), so MAP and Laplace are ill-posed there, and the method
+  ended `completed` with a normal of covariance 1e-30. It now reads `diagnoseMode` at the Hessian and ends `diverged` with a posterior that has
+  no draws, the reason (`degenerateReason`: the density is unbounded towards a scale of 0, use the non-centred parameterisation or a sampler),
+  the findings and the mode it reached (`degeneratePosterior`, exported with the reason); the one-call `laplaceApproximation` keeps its report
+  in the diagnostics. The suite's targets declare it with a new expectation field, `ends: 'diverged'` (the centred eight schools, Neal's funnel
+  and radon under Laplace, the point-mass guide on the centred eight schools), and the matrix gives the cell the library's reason; the
+  non-centred forms are unchanged. The Laplace setting's budget was 50 steps, which left fifty coordinates and the volatility model with the
+  point estimate of an optimiser still climbing (sd 0): it is now 1002 (the method's own cap and the Hessian; it ends when the optimiser
+  converges), and a partial posterior is read as `stopped`, so such a run is `unconverged`. The six cells that are a mode against a mean (a
+  joint mode is not the mode of a marginal, a hump is not the posterior) are declared by their targets with the reason.
+- Wave 2e, gap `optimiser-sensitivity`: decided, not defaulted. Plain SGD at 0.01, 0.003, 0.001, 3e-4 and 1e-4 on the Poisson regression, the
+  network, the ordered mixture and the Gaussian process: 0.01 is flagged diverged within two to four steps where the gradient is large, 3e-4
+  converges on the Poisson regression only, and none of the rates settles the others, so a per-optimiser default would diverge on one target
+  or not settle on another (and Adam's numbers must not move). The `learningRate` knob's description says so, and the four SGD cells are
+  declared by their targets (`optimisers` is a new field of a setting selector). RMSprop, Adagrad and ADVI at fixed rates stay open.
+- Wave 2e, gap `pathfinder-quality`: the default history of Pathfinder's L-BFGS paths is the larger of 10 and the number of coordinates (at
+  most 100; `memory: 0` is that rule, in `pathfinderAlgorithm` and the method). A history of 10 cannot describe the dependence of fifty
+  coordinates: the sds of the fifty-dimensional correlated Gaussian were 0.30 to 0.85 of the target's after 150 iterations, and are 0.89 to 1.19
+  with the new default (mean error 0.22 against 0.29). With at most 10 coordinates the draws are bit for bit what they were.
+- Wave 2e, gap `high-dimension-budget`: the budget of the thirty- and fifty-coordinate targets from measurement. Three times the steps of the
+  default grid gives the thirty-feature logistic regression five agreeing cells more (`budget: 3`), twice the steps gives the volatility model the
+  low-rank and structured guides (`budget: 2`), and the fifty-dimensional Gaussian gains none (the full-rank and structured fits with sticking the
+  landing get wider as they run, on all three targets). The digest of the default grid (1,344 cells) takes 1,261 s against 1,101 s before. Over the grid the four gaps moved 88 cells and left 1,256
+  identical: wrong 123 to 107, diverged 13 to 10, unconverged 142 to 135, agrees 639 to 649, differs as declared 323 to 339, refused 104 to 104; the
+  moved cells are the gaps' own, the budget of the two targets (57 cells with the same verdict and different numbers) and the new history of
+  Pathfinder on the 12-coordinate state-space target (one cell, sd ratio 1.02 to 1.03) and the reason of Laplace on the centred eight schools
+  (one cell, same verdict). The digest baseline is not accepted.
 - Wave 4a, gap 30: the refusal of `svi-conjugate-natural` names its cause. `conjugateNaturalVerdict` (`svi-conjugate-verdict.ts`) is its `check`: it applies
   where every latent is a conjugate prior of observed nodes (the three conjugate benchmark models, as before) and otherwise starts
   "no usable conjugate structure for <the latents>" and goes on with the first one in the model and what breaks it: a likelihood that

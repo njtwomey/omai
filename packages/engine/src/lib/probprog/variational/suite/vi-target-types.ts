@@ -85,12 +85,20 @@ export interface ViDeviation {
   }
 }
 
-/** A declared difference: the settings it covers, what a fit of them shows against the reference, and why. */
+/**
+ * A declared difference: the settings it covers, what a fit of them shows against the reference (`deviation`), or that the run
+ * ends flagged by the library instead of giving a fit (`ends`), or both, and why. A fit that has numbers is compared with
+ * `deviation`; a run flagged `diverged` is declared by `ends: 'diverged'` (the library says why: the point-mass guide and the
+ * Laplace approximation have no mode in the neck of a funnel, where the density is unbounded; plain SGD at a rate too large
+ * for the curvature).
+ */
 export interface ViExpectation {
   /** The settings that are declared to differ. */
   readonly settings: ViSettingSelector
-  /** What they show. */
-  readonly deviation: ViDeviation
+  /** What they show, when the run gives a fit. */
+  readonly deviation?: ViDeviation
+  /** The run is declared to end with this status of its own (the library flags it and says why), so there is no fit to compare. */
+  readonly ends?: 'diverged'
   /** Why, in a sentence (the mechanism, with its size where it is known exactly). */
   readonly reason: string
 }
@@ -190,8 +198,11 @@ export function defineViTarget(parts: ViTargetParts): ViTarget {
       'value',
       `target '${parts.name}': a stored run states its provenance (the sampler, seed, chains and draws)`,
     )
-  for (const e of parts.expect)
+  for (const e of parts.expect) {
     if (e.reason.trim().length < 20) throw new OmaiError('value', `target '${parts.name}': an expectation says why`)
+    if (e.deviation === undefined && e.ends === undefined)
+      throw new OmaiError('value', `target '${parts.name}': an expectation declares a deviation, an ends, or both`)
+  }
   const { truth: compute, ...rest } = parts
   let memo: BenchmarkTruth | undefined
   return Object.freeze({

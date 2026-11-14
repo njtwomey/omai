@@ -148,6 +148,8 @@ interface Run {
   readonly steps: number
   readonly elbo?: number
   readonly drift?: number
+  /** What the library says about a run it flagged (the posterior's `diagnostics.reason`), when it says. */
+  readonly reason?: string
 }
 
 /** A refusal of the setting on this model, as the declarations say it, or `undefined` when it applies. */
@@ -230,7 +232,17 @@ function runMethod(
   const posterior = method.posterior?.(s.state, s.config)
   if (posterior === undefined) return { refused: `the ${run.kind} method gives no posterior` }
   const e = posterior.diagnostics['elbo']
-  return { posterior, status: s.status ?? 'running', steps: s.t, ...(typeof e === 'number' ? { elbo: e } : {}) }
+  const why = posterior.diagnostics['reason']
+  // A partial posterior is the point estimate of a method that the budget ended before its last stage (the Laplace method before
+  // its Hessian): the run stopped at the budget, as the SVI loop's `stopped`, whatever the session says.
+  const status = posterior.diagnostics['partial'] === true ? 'stopped' : (s.status ?? 'running')
+  return {
+    posterior,
+    status,
+    steps: s.t,
+    ...(typeof e === 'number' ? { elbo: e } : {}),
+    ...(typeof why === 'string' ? { reason: why } : {}),
+  }
 }
 
 /** The measured agreement of a posterior with the reference: the worst mean error and the extremes of the sd ratio. */
@@ -275,6 +287,7 @@ function declared(
   e: ViExpectation,
   m: { readonly meanError: number; readonly sdRatioMin: number; readonly sdRatioMax: number },
 ): boolean {
+  if (e.deviation === undefined) return false
   const s = e.deviation.shows
   const shows =
     (s.sdRatioBelow !== undefined && m.sdRatioMin < s.sdRatioBelow) ||
@@ -345,13 +358,26 @@ export function viCell(
     })
   }
   if ('refused' in run) return finish({ verdict: 'refused', reason: run.refused, status: 'refused' })
-  if (run.status === 'diverged')
+  const covering = [...target.expect, ...viUniversalExpectations].filter((e) => viSelects(e.settings, setting))
+  if (run.status === 'diverged') {
+    // The library flagged the run. A target may declare that it does (the mode of a funnel's neck is not a point), with the
+    // library's own reason beside the declared one.
+    const says = run.reason === undefined || run.reason === 'diverged' ? '' : `; the library says: ${run.reason}`
+    const flagged = covering.find((e) => e.ends === 'diverged')
+    if (flagged !== undefined)
+      return finish({
+        verdict: 'differs as declared',
+        reason: `${flagged.reason}${says}`,
+        status: run.status,
+        steps: run.steps,
+      })
     return finish({
       verdict: 'diverged',
-      reason: 'the library flagged the run as diverged',
+      reason: `the library flagged the run as diverged${says}`,
       status: run.status,
       steps: run.steps,
     })
+  }
   let m: ReturnType<typeof measure>
   try {
     m = measure(run.posterior, target, ctx, seed)
@@ -382,7 +408,6 @@ export function viCell(
     return finish({ verdict: 'diverged', reason: 'the fit has a value that is not finite', ...numbers })
   // The tolerance of the worst quantity: a target may give one quantity another.
   const tolerance = target.quantityTolerance?.[m.worst] ?? target.tolerance
-  const covering = [...target.expect, ...viUniversalExpectations].filter((e) => viSelects(e.settings, setting))
   if (withinTolerance(tolerance, m)) {
     const surprise = covering.some((e) => declared(e, m)) ? false : covering.length > 0
     return finish({

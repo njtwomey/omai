@@ -156,7 +156,13 @@ export const loopKnobs: Record<string, Space> = {
 export const optimiserKnobs: Record<string, Space> = {
   optimiser: { ...optimisers.space, default: 'adam' },
   schedule: { ...schedules.space, default: 'constant' },
-  learningRate: real(1e-5, 1, { log: true, default: 0.01, label: 'learning rate' }),
+  learningRate: real(1e-5, 1, {
+    log: true,
+    default: 0.01,
+    label: 'learning rate',
+    description:
+      'the step size, whatever the optimiser: the default of 0.01 suits Adam; plain SGD has no scale of its own, so the rate that suits one model is beyond twice the inverse curvature of another (0.01 is flagged diverged within a few steps on a Poisson regression and a small network, where 3e-4 converges on the first and 1e-3 or less is still short of the posterior on the second), and RMSprop, Adagrad and ADVI at a fixed rate are not tuned to the scale of the problem either; choose an adaptive optimiser, or set the rate from the curvature',
+  }),
   tol: real(0, 1, {
     default: 0,
     label: 'tolerance',

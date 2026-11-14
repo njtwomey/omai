@@ -92,7 +92,11 @@ export interface PathfinderOptions {
   readonly paths?: number
   /** L-BFGS iterations per path (default 50). */
   readonly maxIterations?: number
-  /** Curvature pairs the L-BFGS history keeps, which is the rank of the covariance's correction (default 10). */
+  /**
+   * Curvature pairs the L-BFGS history keeps, which is the rank of the covariance's correction (default, or 0: the larger of 10
+   * and the number of coordinates, at most 100). A history shorter than the number of coordinates cannot describe their
+   * dependence: on fifty coordinates with a correlation of 0.9 a history of 10 gave sds of 0.3 to 0.9 of the posterior's.
+   */
   readonly memory?: number
   /** Draws for each iterate's ELBO estimate (default 50). */
   readonly elboDraws?: number
@@ -141,10 +145,16 @@ function normalLogDensity(z: Value, mean: Float64Array, L: Value): Value {
   return sub(mul(quad, -0.5), add(sum(log(diagonal(L))), 0.5 * D * Math.log(2 * Math.PI)))
 }
 
+/** The history of the paths when none is given: at least this many curvature pairs, as many as coordinates up to the cap. */
+const MIN_AUTO_MEMORY = 10
+const MAX_AUTO_MEMORY = 100
+
 interface Parts {
   readonly um: UnconstrainedModel
   readonly objective: (u: Value) => Value
   readonly stepper: Algorithm<LbfgsState>
+  /** The history length of the L-BFGS paths. */
+  readonly memory: number
 }
 
 /**
@@ -176,7 +186,7 @@ export function pathfinderAlgorithm<D = void>(
 ): Algorithm<PathfinderState> {
   const nPaths = options.paths ?? 1
   const maxIterations = options.maxIterations ?? 50
-  const memory = options.memory ?? 10
+  const memoryGiven = options.memory ?? 0
   const elboDraws = options.elboDraws ?? 50
   const numDraws = options.numDraws ?? 400
   const mode = options.weights ?? 'psis'
@@ -187,12 +197,13 @@ export function pathfinderAlgorithm<D = void>(
     if (cached !== undefined) return cached
     const um = isolated(() => potentialEnergy(model, data))
     const objective = (u: Value): Value => neg(um.fn(u))
+    const memory = memoryGiven > 0 ? memoryGiven : Math.min(MAX_AUTO_MEMORY, Math.max(MIN_AUTO_MEMORY, um.dim))
     const stepper = lbfgsAlgorithm(objective, new Float64Array(um.dim), {
       memory,
       ftol: options.ftol ?? 1e-9,
       gradTol: 1e-8,
     })
-    cached = { um, objective, stepper }
+    cached = { um, objective, stepper, memory }
     return cached
   }
   /** The normal at an iterate, with its ELBO from `elboDraws` draws at `key`. */
@@ -226,7 +237,7 @@ export function pathfinderAlgorithm<D = void>(
     paths.reduce((m, p) => Math.max(m, p.best?.elbo ?? Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY)
   return {
     name: 'pathfinder',
-    config: { paths: nPaths, maxIterations, memory, elboDraws, numDraws, weights: mode } as Json,
+    config: { paths: nPaths, maxIterations, memory: memoryGiven, elboDraws, numDraws, weights: mode } as Json,
     schema: channels({
       metrics: {
         elbo: { description: 'the best ELBO over every path and iterate so far', direction: 'higher' },
@@ -238,7 +249,7 @@ export function pathfinderAlgorithm<D = void>(
       },
     }),
     init: (key) => {
-      const { um, objective } = partsOf()
+      const { um, objective, memory } = partsOf()
       const paths: PathfinderPath[] = []
       for (let p = 0; p < nPaths; p++) {
         const start = findInitialParams(um, model, data, {
