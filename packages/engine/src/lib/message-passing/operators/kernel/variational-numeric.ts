@@ -174,38 +174,56 @@ export function quadraturePorts(
   )
 }
 
-/** The average of `logf` over the product of the ports' quadratures, the coordinate of `fixed` set to a node. */
+/** The average of `logf` over the product of the ports' quadratures, the coordinate of `skip` left as it is in `x`. */
 function average(
   ports: readonly QuadPort[],
   skip: number,
   x: number[],
   logf: (x: readonly number[]) => number,
 ): number {
+  return averager(ports, skip, x, logf)()
+}
+
+/**
+ * {@link average} as a function to call again: the ports to run over, their nodes and weights and the odometer over them are set up
+ * once, and every call (the port `skip` at another node of `x`) starts from the same zeros the previous one ended on.
+ */
+function averager(
+  ports: readonly QuadPort[],
+  skip: number,
+  x: number[],
+  logf: (x: readonly number[]) => number,
+): () => number {
   const others: number[] = []
   for (let i = 0; i < ports.length; i++) if (i !== skip) others.push(i)
+  // The nodes and weights of the other ports, looked up once: the loop below runs over their product, thousands of points.
+  const coords = others.map((i) => (ports[i] as QuadPort).coords)
+  const weights = others.map((i) => (ports[i] as QuadPort).weights)
   const counter = zeroArray(others.length)
-  let total = 0
-  for (;;) {
-    let weight = 1
-    for (const [k, i] of others.entries()) {
-      const p = ports[i] as QuadPort
-      x[i] = p.coords[counter[k] as number] as number
-      weight *= p.weights[counter[k] as number] as number
+  return () => {
+    let total = 0
+    for (;;) {
+      let weight = 1
+      for (let k = 0; k < others.length; k++) {
+        const at = counter[k] as number
+        x[others[k] as number] = (coords[k] as Float64Array)[at] as number
+        weight *= (weights[k] as Float64Array)[at] as number
+      }
+      const v = logf(x)
+      if (!Number.isFinite(v)) {
+        if (weight > 1e-14)
+          throw new ImproperMessageError('the log density is not finite on the support of the beliefs')
+      } else total += weight * v
+      let k = 0
+      for (; k < others.length; k++) {
+        counter[k] = (counter[k] as number) + 1
+        if ((counter[k] as number) < (coords[k] as Float64Array).length) break
+        counter[k] = 0
+      }
+      if (k === others.length) break
     }
-    const v = logf(x)
-    if (!Number.isFinite(v)) {
-      if (weight > 1e-14) throw new ImproperMessageError('the log density is not finite on the support of the beliefs')
-    } else total += weight * v
-    let k = 0
-    for (; k < others.length; k++) {
-      const p = ports[others[k] as number] as QuadPort
-      counter[k] = (counter[k] as number) + 1
-      if ((counter[k] as number) < p.coords.length) break
-      counter[k] = 0
-    }
-    if (k === others.length) break
+    return total
   }
-  return total
 }
 
 /**
@@ -253,9 +271,10 @@ export function numericMessage(ports: readonly QuadPort[], to: number, logf: (x:
   const n = target.coords.length
   const x = zeroArray(ports.length)
   const g = new Float64Array(n)
+  const averageOthers = averager(ports, to, x, logf)
   for (let i = 0; i < n; i++) {
     x[to] = target.coords[i] as number
-    g[i] = average(ports, to, x, logf)
+    g[i] = averageOthers()
   }
   return naturalGradientMessage(target, g)
 }

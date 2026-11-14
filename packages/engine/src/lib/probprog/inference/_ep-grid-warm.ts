@@ -74,9 +74,11 @@ export function nearestSettled<N extends WarmNode>(nodes: readonly N[], index: r
   let best: N | undefined
   let bestDistance = Number.POSITIVE_INFINITY
   for (const n of nodes) {
-    if (!n.converged || !Number.isFinite(n.logEvidence) || !finiteMessages(n.messages)) continue
-    const dist = n.index.reduce((s, v, k) => s + Math.abs(v - (index[k] ?? 0)), 0)
-    if (dist < bestDistance) {
+    if (!n.converged || !Number.isFinite(n.logEvidence)) continue
+    let dist = 0
+    for (let k = 0; k < n.index.length; k++) dist += Math.abs((n.index[k] as number) - (index[k] ?? 0))
+    // The messages are scanned only for a node that would be the new best: scanning every node's messages made a run over many nodes quadratic.
+    if (dist < bestDistance && finiteMessages(n.messages)) {
       best = n
       bestDistance = dist
     }

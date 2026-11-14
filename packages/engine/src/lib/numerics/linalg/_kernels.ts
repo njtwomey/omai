@@ -66,12 +66,15 @@ export function triangularKernel(
   o: TriangularOptions,
 ): Float64Array {
   const x = Float64Array.from(b)
-  const at = (i: number, j: number): number => (o.transpose ? (t[j * n + i] ?? 0) : (t[i * n + j] ?? 0))
+  // Entry (i, j) of op(T) is t[i * rowStride + j * colStride]: the same element, read without a call per entry.
+  const rowStride = o.transpose ? 1 : n
+  const colStride = o.transpose ? n : 1
+  const diagonal = rowStride + colStride
   // Solving with the transpose of a lower triangle is an upper-triangular solve, and vice versa.
   const forward = o.lower !== o.transpose
   if (!o.unitDiagonal)
     for (let i = 0; i < n; i++)
-      if (at(i, i) === 0)
+      if ((t[i * diagonal] ?? 0) === 0)
         throw new OmaiError(
           'value',
           `solveTriangular: the triangular factor is singular (zero on the diagonal at ${i})`,
@@ -80,10 +83,11 @@ export function triangularKernel(
   for (let c = 0; c < k; c++) {
     for (let step = 0; step < n; step++) {
       const i = forward ? step : n - 1 - step
+      const row = i * rowStride
       let s = x[i * k + c] ?? 0
-      if (forward) for (let j = 0; j < i; j++) s -= at(i, j) * (x[j * k + c] ?? 0)
-      else for (let j = i + 1; j < n; j++) s -= at(i, j) * (x[j * k + c] ?? 0)
-      const value = o.unitDiagonal ? s : s / at(i, i)
+      if (forward) for (let j = 0; j < i; j++) s -= (t[row + j * colStride] ?? 0) * (x[j * k + c] ?? 0)
+      else for (let j = i + 1; j < n; j++) s -= (t[row + j * colStride] ?? 0) * (x[j * k + c] ?? 0)
+      const value = o.unitDiagonal ? s : s / (t[i * diagonal] ?? 0)
       x[i * k + c] = value
       if (!Number.isFinite(value)) {
         finiteInputs ??= !hasNonFinite(t) && !hasNonFinite(b)

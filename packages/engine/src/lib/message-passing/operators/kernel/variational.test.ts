@@ -428,11 +428,13 @@ describe('the variational messages are conjugate where the factor is', () => {
 
 describe('the softmax over class scores', () => {
   it('multiclass-site: three Gaussian scores, the observed class is the second', () => {
+    // Eight panels of the brute-force rule per score, as the three-Gaussian case below does: the product grid is 25 bound evaluations
+    // of 128^3 nodes (16 panels took 7.8 s); the integrand is smooth, so the reference does not change at the tolerances.
     expectStationary({
       free: [
-        { name: 'z0', kind: 'gaussian', prior: g(0.3, 1.2) },
-        { name: 'z1', kind: 'gaussian', prior: g(-0.2, 0.8) },
-        { name: 'z2', kind: 'gaussian', prior: g(0.1, 1.5) },
+        { name: 'z0', kind: 'gaussian', prior: g(0.3, 1.2), panels: 8 },
+        { name: 'z1', kind: 'gaussian', prior: g(-0.2, 0.8), panels: 8 },
+        { name: 'z2', kind: 'gaussian', prior: g(0.1, 1.5), panels: 8 },
       ],
       operator: 'multiclass-site',
       args: ['z0', 'z1', 'z2'],

@@ -40,7 +40,11 @@ describe('the budget of the plain estimators on thirty coordinates', () => {
     expect([scaled.verdict, scaled.steps]).toEqual(['agrees', 1200])
   })
 
-  it('gives the low-rank guide the steps it needs on the volatility model', () => {
+  // 8 s alone, 14 s under load: the claim is the contrast of two budgets, 400 steps that end wrong and 800 that agree, so it is two
+  // autodiff fits of the 30-step volatility model at those lengths (2.8 s and 5.1 s) that cannot be made smaller without changing the
+  // budgets it is about; the cost is the per-step tensor work of a reverse-mode gradient (the tape sort and the backward sweep are
+  // 10% of it, with no waste found).
+  it('gives the low-rank guide the steps it needs on the volatility model', { timeout: 60_000 }, () => {
     expect(cell('stochastic-volatility', 'autoLowRankMultivariateNormal/trace', true).verdict).toBe('wrong')
     const scaled = cell('stochastic-volatility', 'autoLowRankMultivariateNormal/trace')
     expect([scaled.verdict, scaled.steps]).toEqual(['agrees', 800])

@@ -37,9 +37,10 @@ describe('the targets of the suite', () => {
     for (const t of viTargets) {
       expect(['exact', 'quadrature', 'analytic', 'reference'], t.name).toContain(t.reference.kind)
       expect(t.reference.source, t.name).not.toMatch(VARIATIONAL)
-      expect(t.model.truth(undefined, 'fast').source, t.name).not.toMatch(VARIATIONAL)
+      const truth = t.model.truth(undefined, 'fast')
+      expect(truth.source, t.name).not.toMatch(VARIATIONAL)
       // the kind the target declares is the kind of the truth of its model
-      expect(t.model.truth(undefined, 'fast').kind, t.name).toBe(t.reference.kind)
+      expect(truth.kind, t.name).toBe(t.reference.kind)
       if (t.reference.kind === 'reference') expect(t.reference.source, t.name).toMatch(/seed \d+/)
     }
   })

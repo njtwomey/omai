@@ -44,30 +44,30 @@ describe('the natural step on a model that is not conjugate to a Gaussian guide'
     expect(off.s.status === 'diverged' || !(Math.abs(mean / item(exact.mean('rate')) - 1) < 0.1)).toBe(true)
   })
 
-  it('fits the ordered mixture, Poisson regression and radon to within a few reference standard deviations', () => {
-    for (const [name, bound] of [
-      ['gaussian-mixture-ordered', 0.5],
-      ['poisson-regression', 3],
-      ['radon', 1],
-    ] as const) {
-      const bm = benchmarkModel(name)
-      const method = naturalGradientSviMethod(bm.program())
-      const s = session(method, { steps: 400, mode: 'eager', seed: 0, config: { numParticles: 8, forgetting: 0.6 } })
-      const post = method.posterior?.(s.state, s.config)
-      const draws = fromPosterior('x', post as never, { key: key(100), numDraws: 2000 })
-      const approx = { ...draws, draws: { ...draws.draws, ...(bm.summarise?.(draws.draws) ?? {}) } }
-      const truth = bm.truth(undefined, 'full')
-      const quantities = Object.keys(truth.marginals).filter(
-        (q) => (approx.draws as Record<string, unknown>)[q] !== undefined,
-      )
-      const table = agree([approx], {
-        oracle: Object.fromEntries(quantities.map((q) => [q, truth.marginals[q] as never])),
-        quantities,
-        quantilePoints: 200,
-      })
-      const worst = Math.max(...table.rows.map((r) => Math.abs(r.meanError)))
-      expect(worst, name).toBeLessThan(bound)
-    }
+  // One test per model (each fit takes 1 to 2 s), against the references of quality 'fast'. The full ones (1.3, 2.0 and 3.1 s) give the same worst errors to 1e-6 reference sd
+  // (0.00767, 1.99214 and 0.34987).
+  it.each([
+    ['gaussian-mixture-ordered', 0.5],
+    ['poisson-regression', 3],
+    ['radon', 1],
+  ] as const)('fits %s to within %s reference standard deviations', (name, bound) => {
+    const bm = benchmarkModel(name)
+    const method = naturalGradientSviMethod(bm.program())
+    const s = session(method, { steps: 400, mode: 'eager', seed: 0, config: { numParticles: 8, forgetting: 0.6 } })
+    const post = method.posterior?.(s.state, s.config)
+    const draws = fromPosterior('x', post as never, { key: key(100), numDraws: 2000 })
+    const approx = { ...draws, draws: { ...draws.draws, ...(bm.summarise?.(draws.draws) ?? {}) } }
+    const truth = bm.truth(undefined, 'fast')
+    const quantities = Object.keys(truth.marginals).filter(
+      (q) => (approx.draws as Record<string, unknown>)[q] !== undefined,
+    )
+    const table = agree([approx], {
+      oracle: Object.fromEntries(quantities.map((q) => [q, truth.marginals[q] as never])),
+      quantities,
+      quantilePoints: 200,
+    })
+    const worst = Math.max(...table.rows.map((r) => Math.abs(r.meanError)))
+    expect(worst, name).toBeLessThan(bound)
   })
 
   it('still reaches the exact posterior of a conjugate Gaussian model', () => {

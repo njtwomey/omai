@@ -34,7 +34,13 @@ describe('stochastic volatility with inferred parameters', () => {
     })
   })
 
-  it('compiles to product, precision and log-scale factors, and EP agrees with NUTS on the parameters and the states', () => {
+  // 4.7 s alone: the damped EP takes its 200 sweeps (the change per sweep is 1e-3 at the end, 4e-2 at 100, and the parameters are not
+  // at their values before about 100), and a sweep is 40 precision factors, each a grid of 801 nodes laid up to three times. The
+  // data are the ones the stored NUTS means belong to, so the case does not shrink; a looser tolerance or fewer sweeps would
+  // test an unfinished run.
+  it('compiles to product, precision and log-scale factors, and EP agrees with NUTS on the parameters and the states', {
+    timeout: 30_000,
+  }, () => {
     const c = toFactorGraph(model.bind({ y: ys }))
     expect(c.issues).toEqual([])
     const operators = new Set(c.graph?.factors.map((f) => f.operator))

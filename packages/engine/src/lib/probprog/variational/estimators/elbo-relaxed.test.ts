@@ -154,9 +154,11 @@ describe('the Concrete relaxation of the reference mixture (one-hot sites, a smo
         key: key(1),
         guide,
         elbo: relaxedElbo({ temperature: tau, numParticles: 8 }),
-        numSteps: 800,
+        // 400 steps, averaged over the last 100: the errors of the ladder are the same to 0.005 as with 800 and 200 (0.535, 0.473, 0.360
+        // against 0.531, 0.470, 0.361), at half the time (3.2 s to 1.5 s).
+        numSteps: 400,
         optimiser: adam({ learningRate: 0.05 }),
-        average: 200,
+        average: 100,
       })
       const p = flat(softmax(r.params['z_auto_logits'] as Value, -1))
       return max(p.map((x, i) => Math.abs(x - (exact[i] as number))))

@@ -307,7 +307,11 @@ describe('svi: restarts run several starts for a pilot and continue the best (ga
     expect(r.status).toBe('diverged')
   })
 
-  it('finds the good optimum of a Gaussian-process posterior that a single start misses', () => {
+  // 5.0 s under vitest (3.7 s as plain node): 1500 steps of a single start and of the multi-start's best, 3 000 steps of an
+  // autodiff ELBO of a 12-point Gaussian process. It is not made smaller because this landscape is chaotic in the budget: at 800
+  // steps the multi-start ends at -25 647 and at 500 at -600 (the single start is -277 and -287), so a shorter run tests another
+  // trajectory, not this claim; the cost per step is the tensor library's (a tenth of it is array allocation).
+  it('finds the good optimum of a Gaussian-process posterior that a single start misses', { timeout: 30_000 }, () => {
     const program = benchmarkModel('gaussian-process-regression').program()
     const config = { key: key(3), numSteps: 1500, elbo: traceElbo({ numParticles: 4 }), optimiser: adamFast }
     const single = svi(program, undefined, config)

@@ -6,14 +6,14 @@
  * from a target whose sampler is exact.
  */
 
-import { ndtr } from '../../numerics/special/index.ts'
-import { add, arange, div, item, mul, toFlat } from '../../tensor/index.ts'
+import { add, arange, div, mul, toFlat } from '../../tensor/index.ts'
 import type { Model } from '../primitives.ts'
 import {
   type GridOptions,
   type GridPosterior,
   gridPosterior,
   type MarginalOracle,
+  normalCdf,
   weightedOracle,
 } from '../validation/index.ts'
 import type { BenchmarkTruth } from './benchmark.ts'
@@ -51,7 +51,7 @@ export function gridTruth(
 }
 
 /** The standard normal CDF at a number, the argument clamped to [-40, 40] (where it is 0 or 1 to double precision). */
-const phi = (z: number): number => item(ndtr(Math.max(-40, Math.min(40, z))))
+const phi = normalCdf
 
 /**
  * An oracle from a CDF that is costly to evaluate: the CDF is tabulated once on `points` values between `lo` and `hi`
@@ -225,22 +225,32 @@ export function conditionalOracle(
   conditional: (u: Float64Array) => { readonly mean: number; readonly sd: number },
   options: { readonly points?: number; readonly width?: number } = {},
 ): MarginalOracle {
-  const mean = grid.expectation((u) => conditional(u).mean)
-  const second = grid.expectation((u) => {
-    const c = conditional(u)
-    return c.sd * c.sd + c.mean * c.mean
-  })
+  // The grid expectation visits the cells in the same order every time, and the table of the CDF is one expectation per point (hundreds):
+  // the conditional of a cell is found the first time it is visited and read back after, by the order of the visit.
+  const cells: { readonly mean: number; readonly sd: number }[] = []
+  let visited = 0
+  const cell = (u: Float64Array): { readonly mean: number; readonly sd: number } => {
+    let c = cells[visited]
+    if (c === undefined) {
+      c = conditional(u)
+      cells.push(c)
+    }
+    visited++
+    return c
+  }
+  const expectation = (g: (c: { readonly mean: number; readonly sd: number }) => number): number => {
+    visited = 0
+    return grid.expectation((u) => g(cell(u)))
+  }
+  const mean = expectation((c) => c.mean)
+  const second = expectation((c) => c.sd * c.sd + c.mean * c.mean)
   const sd = Math.sqrt(Math.max(second - mean * mean, 0))
   const width = options.width ?? 10
   return tabulatedOracle(
     name,
     mean,
     sd,
-    (x) =>
-      grid.expectation((u) => {
-        const c = conditional(u)
-        return phi((x - c.mean) / c.sd)
-      }),
+    (x) => expectation((c) => phi((x - c.mean) / c.sd)),
     mean - width * sd,
     mean + width * sd,
     options.points ?? 400,

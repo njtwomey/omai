@@ -2,24 +2,25 @@
 // special functions of numerics/special (messages are number arrays, so the hot loops stay free of tensors).
 
 import { logAddExp } from '../../base/index.ts'
-import { digamma, lgamma, polygamma } from '../../numerics/special/_kernels.ts'
-import { logNdtr, ndtr, normalLogPdf } from '../../numerics/special/index.ts'
-import { item } from '../../tensor/index.ts'
+import { digamma, LOG_SQRT_2PI, lgamma, logNdtr, ndtr, polygamma } from '../../numerics/special/_kernels.ts'
+
+// The normal functions are the kernels of the tensor functions `ndtr`, `logNdtr` and `normalLogPdf` (the same numbers, without a
+// tensor made and read back for every call: an ordinal likelihood on a grid calls `logPhi` millions of times).
 
 /** The standard normal distribution function. */
-export const Phi = (x: number): number => item(ndtr(x))
+export const Phi = (x: number): number => ndtr(x)
 
 /** log of the standard normal distribution function, accurate in the lower tail. */
-export const logPhi = (x: number): number => item(logNdtr(x))
-
-/** The standard normal density. */
-export const phi = (x: number): number => Math.exp(item(normalLogPdf(x)))
+export const logPhi = (x: number): number => logNdtr(x)
 
 /** log of the standard normal density. */
-export const logPhiDensity = (x: number): number => item(normalLogPdf(x))
+export const logPhiDensity = (x: number): number => x * x * -0.5 - LOG_SQRT_2PI
+
+/** The standard normal density. */
+export const phi = (x: number): number => Math.exp(logPhiDensity(x))
 
 /** The ratio phi(z) / Phi(z), stable in the lower tail where both underflow. */
-export const millsRatio = (z: number): number => Math.exp(item(normalLogPdf(z)) - item(logNdtr(z)))
+export const millsRatio = (z: number): number => Math.exp(logPhiDensity(z) - logNdtr(z))
 
 // The scalar kernels of the tensor functions (the same numbers, without the tensor round trip: a Dirichlet projection calls
 // them in a Newton loop for every message).

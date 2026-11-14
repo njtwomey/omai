@@ -34,7 +34,13 @@ describe('Laplace and MAP at the neck of a funnel', () => {
     expect(c.reason).toMatch(/no mode to find/)
   })
 
-  it('leave the non-centred forms as they were: a Gaussian that agrees on the funnel, the joint mode declared on eight schools', () => {
+  // 6.7 s the first time: this is the first test of the file to read the reference of the eight schools (a 61 by 61 grid and a
+  // 300-point table of normal CDFs over its 3 721 cells for each of the 8 schools), which the centred and non-centred targets share and
+  // every later cell reads from the cache. The cells that the library flags as diverged (the test above) no longer make it, and the
+  // reference is needed here: the verdict is the comparison with it.
+  it('leave the non-centred forms as they were: a Gaussian that agrees on the funnel, the joint mode declared on eight schools', {
+    timeout: 30_000,
+  }, () => {
     const funnel = cell('neal-funnel-non-centred', 'method:laplace')
     expect([funnel.verdict, funnel.status]).toEqual(['agrees', 'converged'])
     const schools = cell('eight-schools-non-centred', 'method:laplace')

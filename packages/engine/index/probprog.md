@@ -371,8 +371,8 @@ The suite that tests variational inference: targets (posteriors with a reference
 - module `vi-gaps.ts` (file): The gaps of variational inference: kind, size, wave, plan, claimed cells. `src/lib/probprog/variational/suite/vi-gaps.ts:1` `omai-engine/probprog`
 
 - function `viApplies`: Whether a VI setting has a cell on a target. `src/lib/probprog/variational/suite/vi-matrix.ts:132` `omai-engine/probprog`
-- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:618` `omai-engine/probprog`
-- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:550` `omai-engine/probprog`
+- function `viCoverage`: Count the verdicts of a VI matrix per setting, difficulty and target. `src/lib/probprog/variational/suite/vi-matrix.ts:627` `omai-engine/probprog`
+- function `viMatrix`: Run VI suite targets against settings: a verdict and numbers per cell. `src/lib/probprog/variational/suite/vi-matrix.ts:559` `omai-engine/probprog`
 
 - table `viGaps`: The VI gaps: audit rows and suite findings, with wave, plan, markers. `src/lib/probprog/variational/suite/vi-gaps.ts:580` `omai-engine/probprog`
 - table `viTargets`: The VI suite's targets: posteriors with a reference answer, a difficulty and declared differences. `src/lib/probprog/variational/suite/vi-target-list.ts:51` `omai-engine/probprog`
