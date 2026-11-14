@@ -16,7 +16,7 @@ import { item, type TensorLike } from '../tensor.ts'
 import { isTraced, primalOf, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
 import { abs, add, cast, div, mul, neg, pow, square, stopGradient, sub } from './arithmetic.ts'
-import { any, equal, greater, isfinite, less, logicalAnd, logicalOr, where } from './compare.ts'
+import { any, equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
 import { exp, floor, log, log2, sqrt, trunc } from './math.ts'
 import { broadcastTo, concat, flip, reshape, sliceAxis, transpose } from './shape.ts'
 
@@ -571,9 +571,40 @@ export function cumprod(x: TensorLike, axis?: number, reverse = false): Value {
   })
 }
 
+// Whether a concrete look at `v` finds +Infinity (`false` where the value cannot be read, inside `vmap`).
+function hasPositiveInfinity(v: Value): boolean {
+  try {
+    return (primalOf(v).data as Float64Array).some((e) => e === Number.POSITIVE_INFINITY)
+  } catch {
+    return false
+  }
+}
+
+// `logsumexp` for lanes that contain +Infinity: the value is +Infinity and the gradient the limit of the softmax, which
+// shares the weight equally among the +Infinity entries (the shifted form would be exp(inf) / exp(inf) = NaN). A lane
+// with one is replaced by the sum of `v / k` over its k infinite entries, whose value is +Infinity and whose gradient is
+// 1 / k there and 0 elsewhere; the other lanes take the usual form, which never sees an infinity (the infinite lanes are
+// made finite first, so the unselected branch cannot leak a NaN into the gradient).
+function logsumexpWithInfinity(v: Value, axes: readonly number[], keepDims: boolean): Value {
+  const infinite = equal(v, Number.POSITIVE_INFINITY)
+  const count = sum(cast(infinite, v.dtype), axes, true)
+  const lane = greater(count, 0)
+  const usual = logsumexp(where(lane, 0, v), axes, true)
+  // A NaN in the lane still makes the result NaN, as in the shifted form.
+  const limit = sum(where(infinite, div(v, where(lane, count, 1)), where(isnan(v), v, 0)), axes, true)
+  const out = where(lane, limit, usual)
+  return keepDims
+    ? out
+    : reshape(
+        out,
+        v.shape.filter((_, a) => !axes.includes(a)),
+      )
+}
+
 /**
  * `log(sum(exp(x)))` over axes, computed stably by shifting by the maximum (the shift carries no gradient, so the
- * gradient is the softmax).
+ * gradient is the softmax). A lane with `+Infinity` has the value `+Infinity` and the limit of the softmax as gradient
+ * (the weight shared equally by the infinite entries); a lane of only `-Infinity` has a NaN gradient.
  *
  * @param x - Input.
  * @param axis - An axis or axes (default: all).
@@ -597,6 +628,7 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
   // Rows that are entirely -Infinity (or contain +Infinity) are shifted by 0 so the result stays exact, and so are
   // empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy).
   const empty = axes.some((a) => v.shape[a] === 0)
+  if (!empty && hasPositiveInfinity(v)) return logsumexpWithInfinity(v, axes, keepDims)
   const m = empty ? undefined : stopGradient(max(v, axes, true))
   const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
   const out = add(log(sum(exp(sub(v, shift)), axes, true)), shift)
