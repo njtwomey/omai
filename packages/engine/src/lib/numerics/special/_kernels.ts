@@ -248,7 +248,7 @@ function zetaInt(k: number): number {
 }
 
 /** log Gamma(1 + z) for |z| <= 0.25 by its Taylor series (keeps relative accuracy at the zeros 1 and 2). */
-function lgamma1p(z: number): number {
+export function lgamma1p(z: number): number {
   let sum = -EULER_GAMMA * z
   let pow = -z
   for (let k = 2; k < 64; k++) {

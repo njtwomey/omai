@@ -3,7 +3,7 @@
 // term (forward mode through the recurrences, as in Moore 1982 and Boik and Robison-Cox 1998), so they are as accurate
 // as the values themselves, including in the tails; implicit reparameterisation of gamma, beta and Dirichlet samples
 // depends on them.
-import { digamma, digammaDiff, EPS, lbeta, lgamma, stirlingCorrection, TINY } from './_kernels.ts'
+import { digamma, digammaDiff, EPS, lbeta, lgamma, lgamma1p, stirlingCorrection, TINY } from './_kernels.ts'
 
 const MAXIT = 100000
 const BIG = 4.503599627370496e15
@@ -87,18 +87,50 @@ function gammaPSeries(a: number, x: number): { logP: number; dlogP: number } {
   let c = 1
   let dc = 0
   let ans = 1
+  let tail = 0
   let dans = 0
   for (let n = 0; n < MAXIT; n++) {
     r += 1
     dc = (x / r) * (dc - c / r)
     c *= x / r
     ans += c
+    tail += c
     dans += dc
     if (c <= EPS * ans && Math.abs(dc) <= EPS * Math.abs(dans) + EPS * EPS) break
   }
+  // P = x^a e^-x / Gamma(a + 1) ans; d log P / da = ln x - psi(a + 1) + dans / ans. For small a, lgamma(a) and log a (and
+  // psi(a) and 1 / a) are large and agree to the last digits: Gamma(a + 1) and psi(a + 1) are formed directly instead.
+  if (a <= 0.25) {
+    return {
+      logP: a * Math.log(x) - x - lgamma1p(a) + Math.log1p(tail),
+      dlogP: Math.log(x) - digamma(1 + a) + dans / ans,
+    }
+  }
   const logax = gammaPrefix(a, x)
-  // P = (ax / a) ans; d log P / da = ln x - psi(a) - 1/a + dans / ans.
   return { logP: logax - Math.log(a) + Math.log(ans), dlogP: Math.log(x) - digamma(a) - 1 / a + dans / ans }
+}
+
+/**
+ * Q(a, x) = 1 - P(a, x) for a <= 1/4 and x <= 1, without forming P near 1: P = x^a / Gamma(a + 1) (1 + a S) with the
+ * alternating sum S = sum_{k >= 1} (-x)^k / (k! (a + k)), so Q = -expm1(u) - e^u a S with u = a ln x - ln Gamma(a + 1).
+ * Both parts are of order a (neither is a difference of numbers near 1), where 1 - exp(log P) lost 8 digits at a = 1e-10.
+ */
+function gammaQSmallA(a: number, x: number): number {
+  const u = a * Math.log(x) - lgamma1p(a)
+  let term = 1
+  let s = 0
+  for (let k = 1; k < 200; k++) {
+    term *= -x / k
+    const t = term / (a + k)
+    s += t
+    if (Math.abs(t) <= EPS * Math.abs(s)) break
+  }
+  return -Math.expm1(u) - Math.exp(u) * a * s
+}
+
+/** log(1 - exp(l)) for l <= 0, by whichever of log(-expm1(l)) and log1p(-exp(l)) keeps its digits. */
+function log1mexp(l: number): number {
+  return l > -Math.LN2 ? Math.log(-Math.expm1(l)) : Math.log1p(-Math.exp(l))
 }
 
 /** Q(a, x) and dQ/da from the continued fraction (with derivatives carried through the recurrences). */
@@ -180,7 +212,7 @@ export function gammaincc(a: number, x: number): number {
   if (invalidGamma(a, x)) return Number.NaN
   if (x === 0) return 1
   if (x === Infinity) return 0
-  if (x <= 1 || x <= a) return -Math.expm1(gammaPSeries(a, x).logP)
+  if (x <= 1 || x <= a) return a <= 0.25 ? gammaQSmallA(a, x) : -Math.expm1(gammaPSeries(a, x).logP)
   return Math.exp(gammaQFraction(a, x).logQ)
 }
 
@@ -197,7 +229,7 @@ export function logGammainc(a: number, x: number): number {
 export function logGammaincc(a: number, x: number): number {
   if (invalidGamma(a, x)) return Number.NaN
   if (x === 0) return 0
-  if (x <= 1 || x <= a) return Math.log1p(-Math.exp(gammaPSeries(a, x).logP))
+  if (x <= 1 || x <= a) return a <= 0.25 ? Math.log(gammaQSmallA(a, x)) : log1mexp(gammaPSeries(a, x).logP)
   return gammaQFraction(a, x).logQ
 }
 
