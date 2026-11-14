@@ -1,0 +1,101 @@
+numerics/_vector.ts	54	The helpers the public functions of `numerics` share at their boundary
+numerics/approximation/acceleration.ts	166	Convergence acceleration for sequences and series: Richardson extrapolation of step-size estimates, Aitken's delta-squared process, Wynn's epsilon algorithm and the Shank
+numerics/approximation/approximation-contract.ts	33	What the approximation algorithms log: the Remez exchange (the reference points, the levelled error, the number of alternations found) and the adaptive Chebyshev approxim
+numerics/approximation/approximation-options.ts	82	The slots of the approximation algorithms as option tables: the type of the minimax approximation the Remez exchange computes (a polynomial, or a rational function with a
+numerics/approximation/best.ts	290	Best (minimax) approximation: the Remez exchange algorithm, which finds the polynomial or rational function minimising the maximum error on an interval by repeatedly solv
+numerics/approximation/chebyshev.ts	349	Chebyshev expansions, sums of Chebyshev polynomials on an interval and the standard near-best way to approximate a smooth function: coefficients from values at Chebyshev 
+numerics/approximation/floating-point.ts	355	Floating-point arithmetic made visible: neighbours and gaps of doubles (`nextAfter`, `ulp`, machine epsilon), rounding to float32, float16 and bfloat16 (emulated in doubl
+numerics/approximation/pade.ts	103	Pade approximants and continued fractions: the rational function matching the first terms of a power series (`scipy.interpolate.pade`), and evaluation of continued fracti
+numerics/convolution/n-d.ts	292	Convolution as in deep learning (a cross-correlation, `torch.nn.functional.conv1d/2d/3d`) over any number of spatial axes, with stride, padding, dilation and groups, its 
+numerics/convolution/one-d.ts	289	Linear convolution and cross-correlation of arrays, numpy and scipy.signal style: direct 1-D `convolve` and `correlate` (differentiable in both inputs) with full, same an
+numerics/convolution/padding.ts	162	Padding and border handling: numpy.pad modes (constant, edge, reflect, symmetric, wrap and line statistics), scipy.ndimage border modes and the translation between their 
+numerics/differentiate/finite-differences.ts	458	Numerical differentiation: Ridders' extrapolated central differences for a scalar derivative with an error estimate, numpy.gradient on sampled values, finite-difference J
+numerics/fourier/_kernel.ts	185	FFT kernels on Float64Array pairs: iterative radix-2, and Bluestein's chirp-z algorithm for other lengths.
+numerics/fourier/fft.ts	335	The fast Fourier transform, numpy.fft style: forward and inverse complex transforms along an axis, real-input and Hermitian transforms, and 2-D and N-D transforms, with n
+numerics/fourier/helpers.ts	216	Companions to the FFT: sample frequencies (`fftfreq`, `rfftfreq`), shifting the zero frequency to the centre, fast transform lengths (`nextFastLen`), the explicit DFT mat
+numerics/fourier/nonuniform.ts	368	Fourier transforms off the uniform grid: non-uniform DFTs of type 1 and 2 computed directly and by Gaussian gridding (the NUFFT of Greengard and Lee, as FINUFFT defines t
+numerics/fourier/trig.ts	359	Real trigonometric transforms, scipy.fft style: the discrete cosine and sine transforms of types 1 to 4 and their inverses, computed through FFTs and differentiable, and 
+numerics/geometry/contours.ts	311	Contours of gridded data and of Gaussians: iso-lines of a 2-D array by marching squares (as skimage's `find_contours`), nice contour levels (as matplotlib's `MaxNLocator`
+numerics/geometry/distances.ts	516	Distances between points, scipy.spatial.distance style: `distanceBetween` evaluates any of scipy's metrics (plus haversine) over the coordinate axis of broadcast operands
+numerics/geometry/polygons.ts	478	Polygons and convex hulls: planar hulls by Andrew's monotone chain and 3-D hulls by the incremental algorithm (as scipy's `ConvexHull`), polygon area, centroid and perime
+numerics/geometry/segments.ts	193	Line segments as obstacles: closest points on a segment, where a ray first hits one, when a moving circle first touches one, and whether two segments touch (collinear ove
+numerics/geometry/transforms.ts	678	Geometric transforms and registration: 3-D rotations as unit quaternions (from matrices, rotation vectors and Euler angles, with slerp, as scipy's `Rotation`), affine map
+numerics/geometry/triangulation.ts	461	Planar triangulation and its relatives: the orientation and in-circle predicates, Delaunay triangulation by the Bowyer-Watson algorithm (as scipy's `Delaunay`), barycentr
+numerics/interpolate/grid.ts	416	Interpolation on grids and of scattered data, numpy and scipy.interpolate style: `interp` (piecewise linear), `interp1d` with nearest, previous, next and spline kinds, `r
+numerics/interpolate/piecewise.ts	258	Piecewise polynomials in the power basis (scipy.interpolate `PPoly`): evaluation, derivatives, antiderivatives, definite integrals, roots and extrapolation over breakpoin
+numerics/interpolate/polynomial.ts	300	Polynomial interpolation through points: the stable barycentric form (scipy's `BarycentricInterpolator`) and its weights, the Lagrange power-basis form kept for teaching,
+numerics/interpolate/scattered.ts	382	Interpolation of scattered data in any dimension: radial basis functions with a polynomial tail (scipy's `RBFInterpolator`), Shepard's inverse-distance weighting, and Sib
+numerics/interpolate/shape-preserving.ts	167	Shape-preserving piecewise cubic interpolants: PCHIP (scipy's `PchipInterpolator`), which stays monotone where the data are and never overshoots, and Akima's interpolant,
+numerics/interpolate/smoothing.ts	349	Smoothing splines for noisy data: the cubic smoothing spline that trades fit against curvature by a penalty (scipy's `make_smoothing_spline`, by Reinsch's method), and FI
+numerics/interpolate/splines.ts	547	Interpolating and least-squares splines, scipy.interpolate style: cubic Hermite splines, `cubicSpline` with not-a-knot, natural, clamped and periodic ends, B-splines (`BS
+numerics/inverse/iterative.ts	313	Regularising iterations for ill-posed least-squares problems, where stopping early plays the part of the regularisation parameter: Landweber, CGLS (conjugate gradients on
+numerics/inverse/parameter-choice.ts	254	Rules for choosing the regularisation parameter of an ill-posed problem: the L-curve corner (Hansen), generalised cross-validation, Morozov's discrepancy principle for a 
+numerics/inverse/tikhonov.ts	238	Spectral regularisation of ill-posed linear problems, in the manner of Hansen's Regularization Tools: the SVD with data coefficients, filter factors, Tikhonov solutions i
+numerics/linalg/_banded.ts	199	Kernels of the structured solvers on single matrices (Float64Array): a banded LU with partial pivoting (LAPACK's gbsv, O(n l (l + u)) per matrix and O(n l) per right-hand
+numerics/linalg/_kernels.ts	933	Dense kernels on single row-major matrices (Float64Array): the textbook algorithms, as in Golub and Van Loan
+numerics/linalg/_matrix.ts	177	Helpers shared by the linear-algebra primitives: batching of the kernels over leading axes, and the small matrix operations (transpose of the last two axes, diagonal embe
+numerics/linalg/_schur.ts	403	Hessenberg reduction and the real Schur form by Francis double-shift QR (Golub and Van Loan, algorithms 7.4.2, 7.5.1 and 7.5.2), on single row-major matrices.
+numerics/linalg/basics.ts	470	Basic matrix quantities, numpy.linalg style: determinants and their logarithms (`slogdet`), vector and matrix norms, condition numbers, numerical rank, integer matrix pow
+numerics/linalg/blas.ts	218	Level-1 and level-2 BLAS kernels on plain number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dgemv` and friends), for algorithms that iterate on primal values such as Kry
+numerics/linalg/cholesky.ts	319	The Cholesky factorisation of a symmetric positive-definite matrix, A = L L^T, as a differentiable primitive, with the solves (`choSolve`, scipy's `cho_factor` form) and 
+numerics/linalg/completion.ts	690	Matrix completion from observed entries as traced algorithms with serialisable state: biased factorisation by stochastic gradient descent (one epoch per step), alternatin
+numerics/linalg/eig-options.ts	134	The eigenvalue iterations as one slot: an option table over power iteration (the dominant eigenvalue), inverse iteration with a fixed shift (the eigenvalue nearest the sh
+numerics/linalg/eig.ts	433	Eigenvalues of general (non-symmetric) real matrices: Hessenberg reduction, the real Schur form by Francis double-shift QR, `eig` and `eigvals` as in numpy.linalg (comple
+numerics/linalg/eigh.ts	229	The symmetric eigendecomposition (numpy.linalg `eigh` and `eigvalsh`), by Householder tridiagonalisation and implicit-shift QL or by the cyclic Jacobi method, with deriva
+numerics/linalg/equations.ts	332	Matrix equations, scipy.linalg style: Sylvester and Lyapunov equations (continuous and discrete) through their Kronecker forms, the matrix sign function, and the continuo
+numerics/linalg/functions.ts	433	Functions of matrices, scipy.linalg style: the matrix exponential by Pade scaling and squaring with its Frechet derivative, the principal square root (Denman-Beavers) and
+numerics/linalg/lapack.ts	174	Dense LAPACK-style routines on plain row-major number arrays (`dpotrf`, `dgesv`, `dsyev`, `dgeqrf`, `dgesvd` and friends), for algorithms that iterate on primal values, s
+numerics/linalg/lu.ts	356	LU factorisation with partial pivoting and what is built on it: `solve` and `inv` (numpy.linalg), `lu` with explicit permutation, and the packed `luFactor` and `luSolve` 
+numerics/linalg/orthogonalisation.ts	134	Orthogonalisation: classical and modified Gram-Schmidt (optionally repeated) as a differentiable thin QR factorisation, with per-projection step records for figures, and 
+numerics/linalg/qr.ts	256	The QR factorisation by Householder reflections (numpy.linalg `qr`, reduced) and the least-squares and minimum-norm solutions built on it (`lstsq`), plus the elementary b
+numerics/linalg/randomized.ts	309	Randomised linear algebra: the range finder and truncated SVD of Halko, Martinsson and Tropp (as scikit-learn's `randomized_svd`), random projection matrices with the Joh
+numerics/linalg/structured.ts	446	Structured matrices and their solvers, scipy.linalg style: Toeplitz, circulant, Hankel and block-diagonal constructors, tridiagonal, banded (LAPACK band storage) and Toep
+numerics/linalg/subspace.ts	241	Subspace (block power) iteration for the dominant eigenspace of a symmetric matrix as a traced algorithm: multiply a block of k vectors by the matrix, re-orthonormalise b
+numerics/linalg/svd-steps.ts	262	One-sided Jacobi SVD as a traced algorithm: the columns of A are rotated in pairs until they are mutually orthogonal, when their norms are the singular values, the normal
+numerics/linalg/svd.ts	309	The singular value decomposition (numpy.linalg `svd`, reduced) by one-sided Jacobi rotations, which keeps small singular values accurate, or by Golub-Kahan-Reinsch, as a 
+numerics/linalg/triangular.ts	146	Triangular solves by substitution as a differentiable primitive (scipy.linalg `solve_triangular`, upper or lower, transposed, unit diagonal), and inverses of triangular m
+numerics/polynomial/_power.ts	133	The plain-number kernels behind the power-basis polynomial functions of `power.ts`: trimming, derivative, integral, sum, difference, product, division, the companion matr
+numerics/polynomial/orthogonal.ts	304	Orthogonal polynomial series, numpy.polynomial style, for the Legendre, Chebyshev, Hermite (both conventions), Laguerre and Jacobi families: evaluation by Clenshaw's recu
+numerics/polynomial/power.ts	430	Polynomials in the power basis, as `numpy.polynomial.polynomial`: Horner evaluation (differentiable in points and coefficients), Vandermonde matrices and least-squares fi
+numerics/polynomial/rational.ts	326	Partial fractions of rational functions, scipy.signal style: `residue` expands b(s)/a(s) into poles, residues and a direct term (with repeated poles), `residuez` does the
+numerics/quadrature/adaptive.ts	473	Adaptive quadrature of a function on an interval: globally adaptive Gauss-Kronrod (QUADPACK's qag, the core of `scipy.integrate.quad`), which keeps bisecting the subinter
+numerics/quadrature/gauss.ts	335	Gaussian quadrature rules, nodes and weights exact for polynomials up to degree 2n - 1 against a weight: Gauss-Legendre, Hermite, Laguerre and Jacobi (as numpy and scipy.
+numerics/quadrature/monte-carlo.ts	180	Integration by random sampling: plain Monte Carlo over a box with its standard error, randomised quasi-Monte Carlo with randomly shifted Halton points, and importance sam
+numerics/quadrature/multidim.ts	263	Integration in several dimensions: iterated adaptive quadrature with limits that may depend on outer variables (scipy's `nquad`, `dblquad` and `tplquad`), and cubature ru
+numerics/quadrature/newton-cotes.ts	213	Quadrature of sampled values, numpy and scipy.integrate style: the composite trapezoidal rule and its cumulative form, composite Simpson's rule (with scipy's treatment of
+numerics/roots/continuation.ts	195	Continuation methods for nonlinear equations: the Newton homotopy, which deforms an easy problem into F(x) = 0 and follows the solution with Newton corrections (often rea
+numerics/roots/scalar-algorithms.ts	864	The scalar root finders as steppable algorithms: bisection, Brent's method, Ridders' method, TOMS 748, Newton (with Halley's correction) and the secant method
+numerics/roots/scalar-options.ts	234	The scalar root finders as one slot: an option table over bisection, Brent's method, Ridders' method, TOMS 748, Newton, Halley and the secant method, each with the knobs 
+numerics/roots/scalar.ts	209	Scalar root finding, scipy.optimize style: bracketing methods (bisection, Brent's method, Ridders' method, TOMS 748) and open methods (Newton, secant, Halley), each retur
+numerics/roots/systems.ts	665	Solving systems of nonlinear equations F(x) = 0 with Jacobians from autodiff: damped Newton with a backtracking line search (`fsolve`), Broyden's quasi-Newton method, fix
+numerics/sparse/_finite.ts	22	The NaN rule at the boundary of the sparse solvers and eigensolvers: a matrix given as CSR or dense is scanned once for a non-finite entry and the routine throws `value` 
+numerics/sparse/_rows.ts	78	Row-wise numerics shared by the stationary iterations and multigrid: a CSR matrix as plain arrays with its diagonal, the residual norm, and one Jacobi / Gauss-Seidel / SO
+numerics/sparse/csr.ts	421	Sparse matrices in compressed sparse row form (as `scipy.sparse.csr_array`): construction from arrays, dense matrices or coordinates, conversion to dense, matrix-vector a
+numerics/sparse/eigen-options.ts	57	The slot of the restarted Krylov eigensolvers that varies as an option table: which end of the spectrum is wanted (largest magnitude, largest or smallest algebraic), with
+numerics/sparse/eigen.ts	642	Krylov eigensolvers for large or implicit matrices: the Lanczos process for symmetric operators and the Arnoldi process for general ones (both with reorthogonalisation), 
+numerics/sparse/iterative.ts	797	Krylov solvers for sparse linear systems, scipy.sparse.linalg style: conjugate gradients, BiCGSTAB, restarted GMRES and MINRES, each also available as a traced algorithm,
+numerics/sparse/lanczos-steps.ts	210	The Lanczos process as a traced algorithm, one Krylov vector per step: the tridiagonal matrix grows by a row, the Ritz values (its eigenvalues) converge from the extremes
+numerics/sparse/multigrid.ts	529	Geometric multigrid for model problems: the Poisson matrices on 1-D and 2-D grids, linear and bilinear prolongation between nested grids, and the two-grid, V and W cycles
+numerics/sparse/stationary.ts	299	Stationary iterations for linear systems A x = b: Jacobi (with an optional damping, the smoother of multigrid), Gauss-Seidel and successive over-relaxation (SOR), each on
+numerics/spatial/brute.ts	282	Exact nearest-neighbour search by computing every distance (scikit-learn's brute algorithm): k-nearest and radius neighbours, and the k-nearest-neighbour and radius graph
+numerics/spatial/graphs-options.ts	69	The slot of the HNSW build that varies as an option table: the profile of the graph (how many links each node keeps and how wide the beam is while building) as fast-build
+numerics/spatial/graphs.ts	527	Graph-based approximate nearest-neighbour search: HNSW (hierarchical navigable small-world graphs, Malkov and Yashunin), which searches greedily down layers of ever spars
+numerics/spatial/hashing.ts	411	Locality-sensitive hashing, where similar points are likely to share a hash bucket: random-hyperplane hashing for cosine similarity, p-stable hashing for Lp distances, Mi
+numerics/spatial/quantisation.ts	356	Vector quantisation for compact storage and fast approximate search: k-means codebooks with k-means++ seeding, product quantisation (Jegou, Douze and Schmid), which store
+numerics/spatial/trees.ts	439	Spatial trees for exact neighbour queries, as scikit-learn's: KD trees with axis-aligned median splits, ball trees for any true metric (haversine included), and vantage-p
+numerics/special/_bessel.ts	448	Bessel functions of real order: Temme's series for small arguments, Steed's continued fractions otherwise (Numerical Recipes bessjy and bessik), and the large-argument as
+numerics/special/_elementwise.ts	93	
+numerics/special/_elliptic.ts	181	Elliptic integrals (parameter m = k^2, as in scipy): complete integrals by the arithmetic-geometric mean, incomplete integrals by Carlson's symmetric forms R_F and R_D (C
+numerics/special/_incomplete.ts	628	Regularised incomplete gamma and beta functions with their derivatives with respect to every argument, and their inverses
+numerics/special/_kernels.ts	771	Scalar kernels for the special functions
+numerics/special/_misc.ts	292	Sine and cosine integrals, Fresnel integrals and Dawson's integral (series for small arguments, continued fractions or asymptotic series for large ones, after Numerical R
+numerics/special/_partials.ts	11	Shape-parameter derivatives of the incomplete gamma and beta functions as primitives of their own, shared by the functions built on them
+numerics/special/bessel.ts	242	Bessel functions, scipy.special style: the modified Bessel functions I and K of real order with exponentially scaled forms and an overflow-free log I (the normaliser of v
+numerics/special/cdf.ts	262	Distribution functions in scipy.special's naming: the Student t CDF and its inverse, chi-square and F CDFs and survival functions accurate in the tails, and the Kolmogoro
+numerics/special/elliptic.ts	182	Elliptic integrals and functions, scipy.special style (parameter m = k^2): the complete and incomplete integrals of the first and second kinds, by Carlson's symmetric for
+numerics/special/erf.ts	123	The error function family as differentiable elementwise operations: `erf`, `erfc` (accurate in the far tail), the scaled `erfcx`, the inverses `erfinv` and `erfcinv`, and
+numerics/special/gamma.ts	252	The gamma function family as differentiable elementwise operations, scipy.special style: gamma, its logarithm and reciprocal, digamma, trigamma and polygamma, the beta fu
+numerics/special/incomplete.ts	207	Incomplete gamma and beta functions, the CDFs of the gamma and beta distributions: the regularised lower and upper incomplete gamma functions with log forms that stay fin
+numerics/special/logistic.ts	252	Logistic and log-domain helpers, scipy.special style, computed without overflow: the sigmoid `expit` and `logit`, softplus and log-sigmoid, `log1mexp`, `logaddexp`, and t
+numerics/special/normal.ts	172	Standard normal special functions: the CDF `ndtr` and its logarithm (accurate deep in the tail), the quantile `ndtri`, the density and log density, Owen's T function for 
+numerics/special/zeta.ts	184	Zeta functions and exponential-type integrals: the Riemann and Hurwitz zeta functions, the Lambert W function, the exponential integrals E_n and Ei, the sine and cosine i

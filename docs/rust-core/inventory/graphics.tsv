@@ -1,0 +1,16 @@
+graphics/_ops.ts	6	Private tensor helpers shared by the shading and tone-mapping terms.
+graphics/_vec3.ts	66	Number-level 3-vector kernels on `Vec3` tuples, for the per-ray and per-pixel loops of the renderers (the differentiable forms are the tensor operations and `foundations/
+graphics/bvh.ts	363	Bounding-volume hierarchies: a tree of nested boxes over a scene's shapes, so a ray tests only the few shapes whose boxes it enters instead of every one
+graphics/camera.ts	631	Cameras and projection for 3-D rendering: pinhole and orthographic cameras, the OpenGL-style view and projection matrices (`lookAt`, `perspective`, `orthographic`), proje
+graphics/intersect.ts	608	Ray-surface intersection, the core query of ray tracing: shapes (spheres, planes, triangles, axis-aligned boxes), the intersection tests (quadratic roots, Moller-Trumbore
+graphics/lights.ts	262	Light sources for shading: point lights with inverse-square falloff, directional lights, and rectangular area lights sampled with stratified or jittered samples (which gi
+graphics/outlines.ts	369	Closed outlines from drawings: SVG path data and elements flattened to polylines, several strokes stitched into one closed path, and paths resampled uniformly by arc leng
+graphics/pathtracing.ts	369	Path tracing: rendering by Monte Carlo integration of the light arriving at each pixel, following random paths that bounce through the scene
+graphics/rasterise.ts	460	Triangle rasterisation, the pipeline GPUs use: transform vertices to clip space, cull back faces, clip against the view volume, cover pixels with edge functions under the
+graphics/raycasting.ts	677	Grid ray casting, the technique of early first-person games: rays are marched cell by cell through a 2-D tile world by the DDA of Amanatides and Woo, and each screen colu
+graphics/raytracing.ts	679	Whitted ray tracing: following rays from the camera into a scene and spawning reflection, refraction and shadow rays at each hit
+graphics/rendering.ts	106	Progressive path tracing: render a scene with the graphics core's path tracer and record the tone-mapped image each time the samples per pixel double, with the mean stand
+graphics/scenes.ts	92	Classic test scenes for the ray and path tracers, with the cameras that frame them: the Cornell box (a white room with a red wall on the left, a green wall on the right a
+graphics/shading.ts	554	Surface shading models: how much light a surface reflects towards the viewer
+graphics/textures.ts	574	Images and textures for rendering: linear floating-point images with conversion from and to display pixels, texture wrapping and nearest or bilinear sampling, mipmap chai
+graphics/tonemapping.ts	178	Tone mapping and colour encoding, which turn unbounded linear radiance into displayable values: exposure in stops, Reinhard and ACES filmic curves, gamma encoding and dec

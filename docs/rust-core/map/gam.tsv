@@ -1,0 +1,17 @@
+gam/backfitting.ts	recipes/learn/gam/fit/backfitting.rs	port	
+gam/cox.ts	recipes/learn/gam/family/cox.rs	port	shares the partial likelihood with learn/survival
+gam/derivatives.ts	recipes/learn/gam/infer/derivatives.rs	port	
+gam/diagnostics.ts	recipes/learn/gam/infer/diagnostics.rs	port	
+gam/estimators.ts	recipes/learn/gam/fit/estimator.rs	port	
+gam/extended.ts	recipes/learn/gam/family/extended_model.rs; recipes/learn/gam/family/extended_fit.rs	split	1,267 lines; invertSafely is the Spd policy (X01) and its 12 step halvings the line search (X08)
+gam/gamlss.ts	recipes/learn/gam/family/gamlss.rs	port	the families are math/prob/glm/distributional
+gam/inference.ts	recipes/learn/gam/infer/inference.rs	port	
+gam/neural.ts	recipes/nn/additive/estimator.rs	new-shape	additive networks as estimators on the trainer base: learnable-spline GAMs and GAMLSS belong with the additive networks
+gam/outer.ts	recipes/learn/gam/fit/outer.rs	port	
+gam/penalised.ts	recipes/learn/gam/fit/penalised.rs	port	
+gam/pirls.ts	recipes/learn/gam/fit/pirls.rs	port	the Newton halving it shares is math/optimise/linesearch (X08)
+gam/posterior.ts	recipes/learn/gam/infer/posterior.rs	port	
+gam/profile.ts	recipes/learn/gam/fit/profile.rs	port	
+gam/selection.ts	recipes/learn/gam/infer/selection.rs	port	
+gam/shape.ts	recipes/learn/gam/terms/shape.rs	port	
+gam/terms.ts	recipes/learn/gam/terms/terms.rs	port	smooth bases come from base/numerics/interp/basis

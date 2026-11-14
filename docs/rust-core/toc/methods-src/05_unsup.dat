@@ -1,0 +1,160 @@
+# generative crate
+M | methods/learn/generative/em.rs | EmModel: e-step, m-step, bound and restarts over the one EM driver of infer/family/point | NEW
+D | methods/learn/generative/mixture/ | finite mixtures
+M | methods/learn/generative/mixture/gaussian.rs | Gaussian mixture by EM: four covariance types, k-means or random start, n_init |
+M | methods/learn/generative/mixture/variational.rs | Bayesian Gaussian mixture: Dirichlet and stick-breaking priors by variational inference |
+M | methods/learn/generative/mixture/experts.rs | mixture of linear experts: softmax gating, EM |
+M | methods/learn/generative/mixture/estimator.rs | GaussianMixture and BayesianGaussianMixture estimators |
+D | methods/learn/generative/classify/ | classifiers from class-conditional densities
+M | methods/learn/generative/classify/naive_bayes.rs | Gaussian, multinomial, Bernoulli, categorical and complement naive Bayes; weighted partial fit |
+M | methods/learn/generative/classify/bayes_net.rs | tree-augmented naive Bayes and AODE |
+M | methods/learn/generative/classify/discriminant.rs | LDA and QDA with shrunk covariances; kernel Fisher discriminant |
+T | mixture/gaussian.ts | methods/learn/generative/mixture/gaussian.rs | port | EM through the generative::em adapter; used by perception/vision grabcut
+T | mixture/variational.ts | methods/learn/generative/mixture/variational.rs | port | its special-function wrappers are the special owner (X03)
+T | mixture/experts.ts | methods/learn/generative/mixture/experts.rs | port |
+T | mixture/estimators.ts | methods/learn/generative/mixture/estimator.rs | port |
+T | learn/naive-bayes.ts | methods/learn/generative/classify/naive_bayes.rs;methods/learn/generative/classify/bayes_net.rs | split | its conditional mutual information is math/information (X20)
+T | learn/discriminant.ts | methods/learn/generative/classify/discriminant.rs | port | its covariances are learn/covariance shrinkage
+# neighbours crate
+M | methods/learn/neighbours/knn.rs | k-nearest classifier and regressor: uniform or distance weights, any metric, brute force, KD or ball tree |
+M | methods/learn/neighbours/radius.rs | radius-neighbours classifier and regressor with outlier labels |
+M | methods/learn/neighbours/centroid.rs | nearest centroid and shrunken centroids with their path |
+D | methods/learn/neighbours/metric/ | learning the metric for neighbour search
+M | methods/learn/neighbours/metric/nca.rs | neighbourhood components analysis: value and gradient, solver slot |
+M | methods/learn/neighbours/metric/lmnn.rs | large-margin nearest neighbour |
+T | learn/neighbours.ts | methods/learn/neighbours/knn.rs;methods/learn/neighbours/radius.rs;methods/learn/neighbours/centroid.rs | split | the neighbour index is a thin use of base/numerics/geometry/spatial
+T | learn/metric-learning.ts | methods/learn/neighbours/metric/nca.rs;methods/learn/neighbours/metric/lmnn.rs | split | NCA and LMNN as SmoothProblems with a solver slot
+# anomaly crate
+M | methods/learn/anomaly/detector.rs | outlier verbs: score_samples, decision_function, predict (-1, 1) and the exposition every detector returns |
+M | methods/learn/anomaly/threshold.rs | thresholds: contamination, quantile, peaks over threshold, Tukey fences, robust z-score |
+M | methods/learn/anomaly/combine.rs | score normalisation (z-score, min-max, rank, unification) and combination (average, maximum, AOM, MOA) |
+M | methods/learn/anomaly/isolation.rs | isolation forest and extended isolation forest |
+M | methods/learn/anomaly/local.rs | local outlier factor, connectivity outlier factor and k-nearest-neighbour distance detectors |
+T | anomaly/combine.ts | methods/learn/anomaly/detector.rs;methods/learn/anomaly/threshold.rs;methods/learn/anomaly/combine.rs | split | verbs and exposition, thresholds, normalisation and combination
+T | anomaly/isolation.ts | methods/learn/anomaly/isolation.rs | port | random trees of its own; split search is not shared (random thresholds)
+T | anomaly/neighbours.ts | methods/learn/anomaly/local.rs | port | uses learn/neighbours search
+# decomposition crate
+D | methods/learn/decomposition/linear/ | linear projections and factor models
+M | methods/learn/decomposition/linear/pca.rs | PCA by full or randomised SVD, whitening, incremental PCA, sparse PCA, likelihood |
+M | methods/learn/decomposition/linear/truncated_svd.rs | truncated SVD and latent semantic analysis on term matrices |
+M | methods/learn/decomposition/linear/probabilistic.rs | probabilistic PCA and factor analysis |
+M | methods/learn/decomposition/linear/ica.rs | FastICA: whitening, fixed-point unmixing |
+M | methods/learn/decomposition/linear/kernel_pca.rs | kernel PCA over a Gram matrix |
+M | methods/learn/decomposition/linear/random_projection.rs | Gaussian and sparse random projections |
+M | methods/learn/decomposition/linear/rank_regression.rs | principal-component regression and reduced-rank regression as closed forms |
+M | methods/learn/decomposition/linear/cross.rs | PLS regression and canonical, PLS-SVD, CCA |
+D | methods/learn/decomposition/factor/ | non-negative and count factorisations
+M | methods/learn/decomposition/factor/nmf.rs | non-negative matrix factorisation: multiplicative and coordinate descent |
+M | methods/learn/decomposition/factor/minibatch_nmf.rs | online NMF over minibatches |
+M | methods/learn/decomposition/factor/completion.rs | matrix completion: ALS, SGD, soft-impute |
+M | methods/learn/decomposition/factor/lda.rs | latent Dirichlet allocation by variational Bayes |
+D | methods/learn/decomposition/sparse_coding/ | dictionaries and sparse codes
+M | methods/learn/decomposition/sparse_coding/coder.rs | sparse coding over a fixed dictionary: OMP, lasso, threshold |
+M | methods/learn/decomposition/sparse_coding/dictionary.rs | dictionary learning: alternating atoms and codes; K-SVD, MOD |
+M | methods/learn/decomposition/sparse_coding/online.rs | online dictionary learning over minibatches |
+M | methods/learn/decomposition/sparse_coding/convolutional.rs | convolutional sparse coding and dictionary learning |
+M | methods/learn/decomposition/sparse_coding/shared.rs | coding signals over a dictionary, the objective and its sparsity measures |
+T | decomposition/pca.ts | methods/learn/decomposition/linear/pca.rs | port |
+T | decomposition/truncated-svd.ts | methods/learn/decomposition/linear/truncated_svd.rs | port |
+T | decomposition/probabilistic.ts | methods/learn/decomposition/linear/probabilistic.rs | port | EM through generative::em
+T | decomposition/ica.ts | methods/learn/decomposition/linear/ica.rs | port |
+T | decomposition/random-projection.ts | methods/learn/decomposition/linear/random_projection.rs | port | projection matrices from base/numerics/linalg
+T | decomposition/rank-regression.ts | methods/learn/decomposition/linear/rank_regression.rs | port |
+T | decomposition/cross-decomposition.ts | methods/learn/decomposition/linear/cross.rs | port | its hand Cholesky is the Spd type (X01)
+T | decomposition/nmf.ts | methods/learn/decomposition/factor/nmf.rs | port |
+T | decomposition/minibatch-nmf.ts | methods/learn/decomposition/factor/minibatch_nmf.rs | port |
+T | decomposition/lda.ts | methods/learn/decomposition/factor/lda.rs | port | its lgamma and digamma wrappers are the special owner (X03)
+T | decomposition/sparse-coding.ts | methods/learn/decomposition/sparse_coding/coder.rs | port | the pursuit solvers are math/optimise/composite/pursuit
+T | decomposition/dictionary-learning.ts | methods/learn/decomposition/sparse_coding/dictionary.rs | port | one of the learners that used the trainer base: now a plain Stepper
+T | decomposition/dictionary-learning-online.ts | methods/learn/decomposition/sparse_coding/online.rs | port |
+T | decomposition/_dictionary.ts | methods/learn/decomposition/sparse_coding/shared.rs | port |
+T | decomposition/_linear.ts | - | drop | column means and a thin SVD as row arrays: base/numerics/linalg owns them (X01, X27)
+T | decomposition/convolutional-method.ts | - | drop | a demonstration composing a pulse-train generator with the convolutional fit: becomes an example, not a library module
+X | numerics/linalg/completion.ts | methods/learn/decomposition/factor/completion.rs
+X | optim/dictionary.ts | methods/learn/decomposition/sparse_coding/dictionary.rs
+X | optim/convolutional-sparse.ts | methods/learn/decomposition/sparse_coding/convolutional.rs
+# manifold crate
+D | methods/learn/manifold/classic/ | embeddings from distances and graphs
+M | methods/learn/manifold/classic/isomap.rs | Isomap: geodesic distances through the neighbour graph |
+M | methods/learn/manifold/classic/lle.rs | locally linear embedding |
+M | methods/learn/manifold/classic/spectral.rs | Laplacian eigenmaps and spectral embedding |
+M | methods/learn/manifold/classic/mds.rs | classical and SMACOF multidimensional scaling |
+D | methods/learn/manifold/layout/ | stochastic-gradient layouts
+M | methods/learn/manifold/layout/tsne.rs | t-SNE: perplexity calibration, exact and Barnes-Hut gradients |
+M | methods/learn/manifold/layout/umap.rs | UMAP: fuzzy neighbour graph, curve fitting, layout by SGD |
+M | methods/learn/manifold/layout/pacmap.rs | PaCMAP from three kinds of pairs |
+M | methods/learn/manifold/layout/trimap.rs | TriMap from triplets |
+M | methods/learn/manifold/som.rs | the self-organising map |
+D | methods/learn/manifold/quality/ | how well an embedding preserves its data
+M | methods/learn/manifold/quality/embedding.rs | trustworthiness, continuity, neighbourhood preservation, the co-ranking matrix |
+M | methods/learn/manifold/quality/representation.rs | alignment, uniformity, effective rank and CKA of learned representations |
+T | manifold/isomap.ts | methods/learn/manifold/classic/isomap.rs | port | shortest paths from math/graph/structure
+T | manifold/lle.ts | methods/learn/manifold/classic/lle.rs | port |
+T | manifold/spectral.ts | methods/learn/manifold/classic/spectral.rs | port | Laplacians from math/graph/structure matrix
+T | manifold/mds.ts | methods/learn/manifold/classic/mds.rs | port |
+T | manifold/tsne.ts | methods/learn/manifold/layout/tsne.rs | port | its squared-distance loop is geometry pairwise (X12)
+T | manifold/umap.ts | methods/learn/manifold/layout/umap.rs | port |
+T | manifold/pacmap.ts | methods/learn/manifold/layout/pacmap.rs | port |
+T | manifold/trimap.ts | methods/learn/manifold/layout/trimap.rs | port |
+T | manifold/som.ts | methods/learn/manifold/som.rs | port |
+T | manifold/quality.ts | methods/learn/manifold/quality/embedding.rs | port |
+T | learn/representation.ts | methods/learn/manifold/quality/representation.rs | port | measures of representation quality sit with the embedding quality measures
+T | manifold/_support.ts | methods/learn/estimator/protocol/kinds.rs | merge-into-owner | parameters and verbs of a fitted embedding (transform of training rows)
+T | manifold/_planted.ts | - | drop | planted layouts for tests: generators with truth in workbench/data/generate (X26)
+# covariance crate
+D | methods/learn/covariance/estimate/ | covariance and correlation estimators
+M | methods/learn/covariance/estimate/shrunk.rs | empirical, fixed-shrinkage, Ledoit-Wolf and OAS estimators with fit, score and precision |
+M | methods/learn/covariance/estimate/targets.rs | shrinkage towards non-identity targets with closed-form intensity |
+M | methods/learn/covariance/estimate/nonlinear.rs | analytical nonlinear (quadratic-inverse) shrinkage of the eigenvalues |
+M | methods/learn/covariance/estimate/robust.rs | FastMCD minimum covariance determinant and the elliptic envelope |
+M | methods/learn/covariance/estimate/nearest.rs | nearest valid covariance and correlation matrix: Higham, PSD projections |
+M | methods/learn/covariance/estimate/spectral.rs | random-matrix tools: Marchenko-Pastur edge, noise variance, eigenvalue denoising |
+M | methods/learn/covariance/estimate/select.rs | choosing an estimator by held-out Gaussian log likelihood |
+D | methods/learn/covariance/graphical/ | sparse precision matrices and Gaussian graphs
+M | methods/learn/covariance/graphical/glasso.rs | the graphical lasso: L1-penalised Gaussian likelihood, block coordinate descent |
+M | methods/learn/covariance/graphical/adaptive.rs | the adaptive graphical lasso |
+M | methods/learn/covariance/graphical/neighbourhood.rs | neighbourhood selection: a lasso of each variable on the others |
+M | methods/learn/covariance/graphical/rank.rs | the nonparanormal: rank-based Gaussian copula input |
+M | methods/learn/covariance/graphical/selection.rs | the penalty path and its choice by criteria and stability |
+M | methods/learn/covariance/graphical/evaluation.rs | graphs from precision matrices and recovery scores |
+T | covariance/shrinkage.ts | methods/learn/covariance/estimate/shrunk.rs;math/stats/estimate/covariance.rs | split | the estimator wrappers here; the shrinkage numerics are the stats owner's (duplicate of stats/covariance.ts)
+T | covariance/shrinkage-targets.ts | methods/learn/covariance/estimate/targets.rs | port |
+T | covariance/nonlinear-shrinkage.ts | methods/learn/covariance/estimate/nonlinear.rs | port |
+T | covariance/robust.ts | methods/learn/covariance/estimate/robust.rs | port | the elliptic envelope is listed with learn/anomaly
+T | covariance/nearest.ts | methods/learn/covariance/estimate/nearest.rs | port |
+T | covariance/spectral.ts | methods/learn/covariance/estimate/spectral.rs | port | its quantile helper is math/stats (X10)
+T | covariance/model-selection.ts | methods/learn/covariance/estimate/select.rs | port |
+T | covariance/graphical-lasso.ts | methods/learn/covariance/graphical/glasso.rs | port |
+T | covariance/adaptive-graphical-lasso.ts | methods/learn/covariance/graphical/adaptive.rs | port |
+T | covariance/neighbourhood.ts | methods/learn/covariance/graphical/neighbourhood.rs | port |
+T | covariance/rank.ts | methods/learn/covariance/graphical/rank.rs | port |
+T | covariance/graph-selection.ts | methods/learn/covariance/graphical/selection.rs | port |
+T | covariance/evaluation.ts | methods/learn/covariance/graphical/evaluation.rs | port |
+T | covariance/_matrix.ts | - | drop | eigendecomposition helpers as row arrays: base/numerics/linalg owns them (X01, X27)
+# survival crate
+M | methods/learn/survival/data.rs | right-censored observations validated once and read as typed arrays |
+M | methods/learn/survival/kaplan_meier.rs | Kaplan-Meier and Nelson-Aalen with Greenwood variance and intervals |
+M | methods/learn/survival/log_rank.rs | the log-rank family of tests between survival curves |
+M | methods/learn/survival/cox.rs | Cox proportional hazards by partial likelihood: tie methods, baseline hazard, Schoenfeld and martingale residuals |
+M | methods/learn/survival/aft.rs | accelerated failure time models |
+M | methods/learn/survival/concordance.rs | Harrell's concordance index |
+M | methods/learn/survival/prediction.rs | Brier and integrated Brier scores and time-dependent AUC with censoring weights |
+T | survival/data.ts | methods/learn/survival/data.rs | port |
+T | survival/kaplan-meier.ts | methods/learn/survival/kaplan_meier.rs | port |
+T | survival/log-rank.ts | methods/learn/survival/log_rank.rs | port |
+T | survival/cox.ts | methods/learn/survival/cox.rs | port | a GLM-like objective on the solver slot; gam/family/cox shares the partial likelihood
+T | survival/aft.ts | methods/learn/survival/aft.rs | port |
+T | survival/concordance.ts | methods/learn/survival/concordance.rs | port |
+T | survival/prediction.ts | methods/learn/survival/prediction.rs | port |
+T | survival/_util.ts | - | drop | scalar special-function views and an SPD inverse: special and linalg own them (X01, X03)
+# embedding crate
+M | methods/learn/embedding/word2vec.rs | word2vec: skip-gram and CBOW, negative sampling and hierarchical softmax, fastText buckets |
+M | methods/learn/embedding/glove.rs | GloVe: weighted least squares on log co-occurrence counts |
+M | methods/learn/embedding/count_based.rs | the closed-form route: shifted positive PMI and truncated SVD |
+M | methods/learn/embedding/knowledge_graph.rs | knowledge-graph embeddings: TransE and relatives, scoring and negative sampling |
+M | methods/learn/embedding/evaluation.rs | analogy tests and similarity correlations for word vectors |
+T | embedding/word2vec.ts | methods/learn/embedding/word2vec.rs | port | an objective on a solver slot; its sigmoid is the special owner (X09)
+T | embedding/glove.ts | methods/learn/embedding/glove.rs | port |
+T | embedding/count-based.ts | methods/learn/embedding/count_based.rs | port | co-occurrence and PMI live in perception/text; this is the estimator
+T | embedding/knowledge-graph.ts | methods/learn/embedding/knowledge_graph.rs | port |
+T | embedding/evaluation.ts | methods/learn/embedding/evaluation.rs | port |

@@ -1,0 +1,25 @@
+explain/_outputs.ts	workbench/evaluate/explain/attribute/outputs.rs	port	
+explain/concepts.ts	workbench/evaluate/explain/concept/tcav.rs	port	
+explain/counterfactual-options.ts	workbench/evaluate/explain/example/counterfactual.rs	merge-into-owner	
+explain/counterfactuals.ts	workbench/evaluate/explain/example/counterfactual.rs	port	FISTA copy uses the optimise proximal solver (X08)
+explain/evaluation.ts	workbench/evaluate/explain/quality/evaluation.rs	port	trapezoid and ranks: one owner each (X11)
+explain/examples.ts	workbench/evaluate/explain/example/examples.rs	port	
+explain/glassbox.ts	workbench/evaluate/explain/surrogate/glassbox.rs	port	
+explain/gradients.ts	workbench/evaluate/explain/attribute/gradients.rs	port	
+explain/inspection.ts	workbench/evaluate/explain/global/importance.rs; workbench/evaluate/explain/global/effects.rs	split	permutation loops use stats resampling (X16)
+explain/internal.ts	workbench/evaluate/explain/attribute/internal.rs	port	
+explain/lens.ts	workbench/evaluate/explain/mechanistic/lens.rs	port	hand optimiser loop becomes the shared train step (X17)
+explain/modalities.ts	workbench/evaluate/explain/attribute/modalities.rs	port	
+explain/patching.ts	workbench/evaluate/explain/mechanistic/patching.rs	port	
+explain/permutation-estimates.ts	workbench/evaluate/explain/attribute/permutation_estimates.rs	port	
+explain/perturbation.ts	workbench/evaluate/explain/attribute/perturbation.rs	port	
+explain/planted.ts	workbench/evaluate/explain/mechanistic/planted.rs	port	test support, behind a feature
+explain/probing.ts	workbench/evaluate/explain/concept/probing.rs	port	
+explain/residual.ts	workbench/evaluate/explain/mechanistic/residual.rs	port	
+explain/rules.ts	workbench/evaluate/explain/surrogate/rules.rs	port	
+explain/sae.ts	workbench/evaluate/explain/mechanistic/sae.rs	port	hand optimiser loop becomes the shared train step (X17)
+explain/sanity.ts	workbench/evaluate/explain/quality/sanity.rs	port	
+explain/shapley.ts	workbench/evaluate/explain/attribute/shapley.rs	port	coalition Shapley: owner is game::cooperative, suspected duplicate
+explain/surrogates.ts	workbench/evaluate/explain/surrogate/local.rs; workbench/evaluate/explain/surrogate/anchors.rs; workbench/evaluate/explain/surrogate/global.rs	split	
+explain/valuation.ts	workbench/evaluate/explain/attribute/valuation.rs	port	
+explain/visualisation.ts	workbench/evaluate/explain/mechanistic/visualise.rs	port	

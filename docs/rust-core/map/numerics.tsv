@@ -1,0 +1,101 @@
+numerics/_vector.ts	-	drop	boundary adapters between tensors and number arrays (X27)
+numerics/approximation/acceleration.ts	numeric/calculus/differentiate/extrapolate.rs	port	
+numerics/approximation/approximation-contract.ts	numeric/approximation/interp/approx/remez.rs	new-shape	log contract becomes the Observable derive of the stepper state
+numerics/approximation/approximation-options.ts	numeric/approximation/interp/approx/remez.rs	new-shape	option table becomes a slot enum
+numerics/approximation/best.ts	numeric/approximation/interp/approx/remez.rs	port	duplicate remez of signal/filters/fir is merged here (X22)
+numerics/approximation/chebyshev.ts	numeric/approximation/interp/approx/chebyshev.rs	port	
+numerics/approximation/floating-point.ts	core/base/num/float.rs	port	
+numerics/approximation/pade.ts	numeric/approximation/interp/approx/pade.rs	port	
+numerics/convolution/n-d.ts	numeric/transform/transform/conv_nd.rs; numeric/diff/ad/rules/transform.rs	split	
+numerics/convolution/one-d.ts	numeric/transform/transform/convolve.rs; numeric/diff/ad/rules/transform.rs	split	
+numerics/convolution/padding.ts	numeric/transform/transform/pad.rs	port	
+numerics/differentiate/finite-differences.ts	numeric/calculus/differentiate/finite_diff.rs; numeric/approximation/interp/basis/penalty.rs	split	difference matrices go to the one penalty module (X24)
+numerics/fourier/_kernel.ts	numeric/transform/transform/kernel.rs	port	
+numerics/fourier/fft.ts	numeric/transform/transform/fft.rs; numeric/diff/ad/rules/transform.rs	split	
+numerics/fourier/helpers.ts	numeric/transform/transform/helpers.rs	port	
+numerics/fourier/nonuniform.ts	numeric/transform/transform/nufft.rs	port	
+numerics/fourier/trig.ts	numeric/transform/transform/trig.rs; numeric/diff/ad/rules/transform.rs	split	
+numerics/geometry/contours.ts	numeric/geometry/geometry/shape/contour.rs	port	
+numerics/geometry/distances.ts	numeric/geometry/geometry/distance/metric.rs; numeric/geometry/geometry/distance/pairwise.rs	split	scalar and tensor switches of the same metrics become one (X12)
+numerics/geometry/polygons.ts	numeric/geometry/geometry/shape/polygon.rs	port	one convex hull (the vision hull is merged here, X22)
+numerics/geometry/segments.ts	numeric/geometry/geometry/euclid/segment.rs	port	
+numerics/geometry/transforms.ts	numeric/geometry/geometry/rotation/rotation.rs; numeric/geometry/geometry/rotation/transform.rs; numeric/geometry/geometry/rotation/procrustes.rs	split	
+numerics/geometry/triangulation.ts	numeric/geometry/geometry/shape/triangulation.rs	port	
+numerics/interpolate/grid.ts	numeric/approximation/interp/grid.rs	port	
+numerics/interpolate/piecewise.ts	numeric/approximation/interp/spline/piecewise.rs	port	
+numerics/interpolate/polynomial.ts	numeric/approximation/interp/poly/interpolate.rs	port	
+numerics/interpolate/scattered.ts	numeric/approximation/interp/scatter.rs	port	
+numerics/interpolate/shape-preserving.ts	numeric/approximation/interp/spline/shape.rs	port	
+numerics/interpolate/smoothing.ts	numeric/approximation/interp/spline/smoothing.rs	port	
+numerics/interpolate/splines.ts	numeric/approximation/interp/spline/cubic.rs; numeric/approximation/interp/basis/bspline.rs	split	cubic and Hermite splines; B-spline basis elements
+numerics/inverse/iterative.ts	numeric/linalg/linalg/iterative/lsq.rs	port	
+numerics/inverse/parameter-choice.ts	numeric/linalg/linalg/solve/param_choice.rs	port	
+numerics/inverse/tikhonov.ts	numeric/linalg/linalg/solve/tikhonov.rs	port	its difference operators use interp::basis::penalty
+numerics/linalg/_banded.ts	numeric/linalg/linalg/operator/banded.rs	port	
+numerics/linalg/_kernels.ts	numeric/linalg/linalg/factor/cholesky.rs; numeric/linalg/linalg/factor/lu.rs; numeric/linalg/linalg/factor/qr.rs; numeric/linalg/linalg/factor/eigh.rs; numeric/linalg/linalg/factor/svd.rs; numeric/linalg/linalg/solve/triangular.rs	split	textbook kernels distributed to their factorisations
+numerics/linalg/_matrix.ts	numeric/linalg/linalg/batch.rs; numeric/linalg/linalg/guard.rs	split	
+numerics/linalg/_schur.ts	numeric/linalg/linalg/factor/eig.rs	merge-into-owner	Hessenberg and Schur inside the general eigen module
+numerics/linalg/basics.ts	numeric/linalg/linalg/func/measure.rs	port	
+numerics/linalg/blas.ts	numeric/array/matrix/blas1.rs; numeric/array/matrix/blas2.rs; numeric/array/matrix/blas3.rs	split	levels 1 to 3 on views
+numerics/linalg/cholesky.ts	numeric/linalg/linalg/factor/cholesky.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/completion.ts	recipes/learn/decomposition/completion.rs	port	matrix completion (ALS, SGD, soft-impute) is a learner
+numerics/linalg/eig-options.ts	numeric/linalg/linalg/iterative/power.rs	new-shape	slot table of eigen iterations
+numerics/linalg/eig.ts	numeric/linalg/linalg/factor/eig.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/eigh.ts	numeric/linalg/linalg/factor/eigh.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/equations.ts	numeric/linalg/linalg/solve/equation.rs	port	
+numerics/linalg/functions.ts	numeric/linalg/linalg/func/matfun.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/lapack.ts	-	drop	plain-array facade (dpotrf, dgesv, ...) over the same kernels; Rust factorisations take views (X01, X27)
+numerics/linalg/lu.ts	numeric/linalg/linalg/factor/lu.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/orthogonalisation.ts	numeric/linalg/linalg/factor/orth.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/qr.ts	numeric/linalg/linalg/factor/qr.rs; numeric/linalg/linalg/solve/lstsq.rs; numeric/diff/ad/rules/linalg.rs	split	lstsq becomes the one least-squares owner (X02)
+numerics/linalg/randomized.ts	numeric/random/rand/matrix.rs; numeric/random/rand/lowrank.rs	split	randomised algorithms need keys, so they sit with the samplers (rand is above linalg)
+numerics/linalg/structured.ts	numeric/linalg/linalg/operator/toeplitz.rs; numeric/linalg/linalg/operator/banded.rs; numeric/linalg/linalg/operator/block.rs; numeric/linalg/linalg/operator/kron.rs	split	structured constructors and solvers become operator types
+numerics/linalg/subspace.ts	numeric/linalg/linalg/iterative/power.rs	port	subspace iteration as a Stepper
+numerics/linalg/svd-steps.ts	numeric/linalg/linalg/factor/svd.rs	merge-into-owner	the Jacobi SVD as a Stepper is the algorithm itself
+numerics/linalg/svd.ts	numeric/linalg/linalg/factor/svd.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/linalg/triangular.ts	numeric/linalg/linalg/solve/triangular.rs; numeric/diff/ad/rules/linalg.rs	split	
+numerics/polynomial/_power.ts	numeric/approximation/interp/poly/power.rs	merge-into-owner	plain-number kernels
+numerics/polynomial/orthogonal.ts	numeric/approximation/interp/poly/orthogonal.rs	port	
+numerics/polynomial/power.ts	numeric/approximation/interp/poly/power.rs	port	
+numerics/polynomial/rational.ts	numeric/approximation/interp/poly/rational.rs	port	
+numerics/quadrature/adaptive.ts	numeric/calculus/quad/adaptive.rs	port	
+numerics/quadrature/gauss.ts	numeric/calculus/quad/rules.rs	port	
+numerics/quadrature/monte-carlo.ts	numeric/random/rand/integrate.rs	port	Monte Carlo and randomised QMC need keys, so they live with the sampler
+numerics/quadrature/multidim.ts	numeric/calculus/quad/multi.rs	port	
+numerics/quadrature/newton-cotes.ts	numeric/calculus/quad/newton_cotes.rs	port	
+numerics/roots/continuation.ts	numeric/calculus/roots/continuation.rs	port	
+numerics/roots/scalar-algorithms.ts	numeric/calculus/roots/bracket.rs; numeric/calculus/roots/open.rs	split	the steppable forms are the algorithms themselves
+numerics/roots/scalar-options.ts	numeric/calculus/roots/slot.rs	new-shape	
+numerics/roots/scalar.ts	numeric/calculus/roots/bracket.rs; numeric/calculus/roots/open.rs	split	function forms become run(stepper)
+numerics/roots/systems.ts	numeric/calculus/roots/system.rs	port	
+numerics/sparse/_finite.ts	numeric/linalg/linalg/guard.rs	merge-into-owner	the NaN rule at the boundary
+numerics/sparse/_rows.ts	numeric/linalg/linalg/iterative/stationary.rs	merge-into-owner	CSR sweeps
+numerics/sparse/csr.ts	numeric/linalg/sparse/csr.rs; numeric/linalg/linalg/operator/operator.rs	split	the format; the LinearOperator interface
+numerics/sparse/eigen-options.ts	numeric/linalg/linalg/iterative/eigen.rs	new-shape	
+numerics/sparse/eigen.ts	numeric/linalg/linalg/iterative/eigen.rs	port	
+numerics/sparse/iterative.ts	numeric/linalg/linalg/iterative/cg.rs; numeric/linalg/linalg/iterative/minres.rs; numeric/linalg/linalg/iterative/gmres.rs; numeric/linalg/linalg/iterative/bicgstab.rs; numeric/linalg/linalg/iterative/precond.rs	split	Krylov solvers work over any operator, not only CSR
+numerics/sparse/lanczos-steps.ts	numeric/linalg/linalg/iterative/eigen.rs	merge-into-owner	Lanczos as a Stepper is the algorithm
+numerics/sparse/multigrid.ts	numeric/linalg/linalg/iterative/multigrid.rs	port	
+numerics/sparse/stationary.ts	numeric/linalg/linalg/iterative/stationary.rs	port	
+numerics/spatial/brute.ts	numeric/geometry/geometry/spatial/brute.rs	port	
+numerics/spatial/graphs-options.ts	numeric/geometry/geometry/spatial/hnsw.rs	new-shape	
+numerics/spatial/graphs.ts	numeric/geometry/geometry/spatial/hnsw.rs	port	
+numerics/spatial/hashing.ts	numeric/geometry/geometry/spatial/lsh.rs	port	owner of MinHash and LSH (sketches/similarity merges here, X22)
+numerics/spatial/quantisation.ts	numeric/geometry/geometry/spatial/quantise.rs	port	
+numerics/spatial/trees.ts	numeric/geometry/geometry/spatial/tree.rs	port	
+numerics/special/_bessel.ts	numeric/functions/special/bessel.rs	merge-into-owner	
+numerics/special/_elementwise.ts	numeric/diff/ad/rules/special.rs	new-shape	tensor wrappers of the scalar kernels
+numerics/special/_elliptic.ts	numeric/functions/special/elliptic.rs	merge-into-owner	
+numerics/special/_incomplete.ts	numeric/functions/special/incomplete.rs	merge-into-owner	
+numerics/special/_kernels.ts	numeric/functions/special/erf.rs; numeric/functions/special/normal.rs; numeric/functions/special/gamma.rs	split	the scalar kernels, made public with derivatives (X03)
+numerics/special/_misc.ts	numeric/functions/special/integrals.rs; numeric/calculus/quad/rules.rs	split	its private 48-point Gauss-Legendre merges into quad (X06)
+numerics/special/_partials.ts	numeric/diff/ad/rules/special.rs	new-shape	shape-parameter derivative primitives
+numerics/special/bessel.ts	numeric/functions/special/bessel.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/cdf.ts	numeric/functions/special/cdf.rs	port	
+numerics/special/elliptic.ts	numeric/functions/special/elliptic.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/erf.ts	numeric/functions/special/erf.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/gamma.ts	numeric/functions/special/gamma.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/incomplete.ts	numeric/functions/special/incomplete.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/logistic.ts	numeric/functions/special/logistic.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/normal.ts	numeric/functions/special/normal.rs; numeric/diff/ad/rules/special.rs	split	
+numerics/special/zeta.ts	numeric/functions/special/zeta.rs; numeric/diff/ad/rules/special.rs	split	

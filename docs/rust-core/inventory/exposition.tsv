@@ -1,0 +1,63 @@
+exposition/_check.ts	106	Shape checks shared by the record constructors (private to the domain).
+exposition/agents.ts	82	The exposition record for agents moving in a rectangular world, frame by frame: every agent's position, heading and state (flocking boids, people in an epidemic), with se
+exposition/anomaly.ts	40	The exposition record of an anomaly detector: a score per point, the threshold that flags outliers, and per-point evidence, with the input rows so a view can draw them
+exposition/attributions.ts	196	Exposition records for feature attributions: additive per-row attributions such as SHAP values or LIME weights (a base value plus one contribution per feature), the runni
+exposition/audio.ts	146	The exposition record of an audio clip (`audio`): mono samples with their rate, an optional spectrogram, markers, and the map from tape steps to times in the clip, so tha
+exposition/boards.ts	103	The exposition record of a search, solver or simulation played out on a board: a grid world, maze, chess board, Sudoku, game tree, map, itemset lattice or cellular automa
+exposition/cells.ts	80	The exposition record for values drawn as cells rather than smooth fields: convolution feature maps and filters, images, a recurrent network's hidden states over time, at
+exposition/chain-diagnostics.ts	512	The exposition record of the diagnostics of Markov chains (`chainDiagnostics`): for each quantity (a site, or a coordinate of a vector site), the draws of every chain for
+exposition/clustering.ts	132	Exposition records of clustering: how assignments and centres changed per iteration, the merges of a hierarchy and density labels, must-link and cannot-link constraints w
+exposition/complex-plane.ts	80	The exposition record of the complex plane (`complexPlane`): the poles and zeros of a transfer function, the roots of a polynomial or the eigenvalues of a matrix as point
+exposition/concepts.ts	57	The record of concept-based explanations: TCAV scores of one class for several concepts, each over runs against random sets beside the scores of random directions, with t
+exposition/curves.ts	78	The exposition record for several curves on shared axes: an optimiser race, a comparison of initialisations or normalisations, rating trajectories with deviation bands, c
+exposition/data-bias.ts	86	The data-bias record (`dataBias`): what a dataset holds about a protected attribute before any model is fitted, its groups' representation (against a population when know
+exposition/dependence.ts	104	The global-effect record of explainability: how a model's output depends on one feature (partial dependence with its ICE curves, or accumulated local effects) or on a pai
+exposition/diagrams.ts	53	The exposition record that carries a structure as a diagram with a run: a network's architecture, a computation graph or a graphical model, as a scene graph, with optiona
+exposition/ecdf-band.ts	236	The simultaneous band of an ECDF-difference plot (Säilynoja, Bürkner and Vehtari 2022): for `n` independent uniform values, the band around the ECDF at a grid of points i
+exposition/elbo-run-tape.ts	287	The reader of variational tapes for the `elboRun` record: `elboRunFromTape` turns the tape of a stochastic variational run (`svi/elbo`, `svi/smoothed`, `svi/gradNorm`, `s
+exposition/elbo-run.ts	157	The exposition record of a variational run (`elboRun`): the bound the method maximises at each step (the ELBO of stochastic variational inference, the best ELBO of Pathfi
+exposition/embeddings.ts	93	Exposition records for representations: linear decompositions (PCA, factor analysis, ICA, NMF, PLS) with their components, variance explained and scores, and the steps of
+exposition/ensembles.ts	53	The exposition record of an ensemble: its members and how the combined prediction builds up stage by stage (bagging, boosting, stacking), with a decision surface per stag
+exposition/epicycles.ts	81	The exposition record for a closed curve drawn by its Fourier series: the target curve, the kept coefficients in the order their rotating arrows are chained, the partial 
+exposition/episodes.ts	59	The exposition record of a reinforcement-learning run: the return of each episode, the steps of chosen episodes, and snapshots of the value function or policy as training
+exposition/equation-fit.ts	165	The exposition record of a fitted equation against the truth (`equationFit`): a model that is a sum of named terms with estimated coefficients (sparse regression, symboli
+exposition/evaluation.ts	81	The confusion matrix as an exposition record: how many rows of each true class a classifier predicted as each class on a named split, optionally at recorded steps of trai
+exposition/examples.ts	159	Records of example-based and contrastive explanations: a set of counterfactuals (or pertinent negatives and positives) against the original row, with what changed, how fa
+exposition/explanation-quality.ts	58	The record of the evaluation of explanations: several explainers scored by metrics in Quantus's categories (faithfulness, robustness, localisation, complexity, randomisat
+exposition/fairness.ts	341	The exposition record of a fairness audit of a binary classifier across groups of a protected attribute, in the manner of fairlearn's `MetricFrame`: per group the 2 by 2 
+exposition/fields.ts	112	The exposition record of a vector field on the plane (`vectorField`): a flow, a score field or a phase portrait sampled on a grid, with optional nullclines and classified
+exposition/frontiers.ts	67	The Pareto-front record (`paretoFront`): candidate classifiers as points of accuracy against a fairness violation, in families (how they were made: a grid of multipliers,
+exposition/images.ts	87	The exposition record for small images at recorded steps, in named groups drawn as rows of a mosaic: a generative model's data, its reconstructions and its samples from f
+exposition/landscape-slice.ts	183	The exposition record of a slice through a loss landscape (`landscapeSlice`): the loss along one direction through the current iterate (a 1-D curve, as a line search sees
+exposition/linear.ts	135	Exposition records for linear models: regularisation paths of coefficients along a penalty grid (lasso, ridge, elastic net, GAM smoothness), coefficient tables with stand
+exposition/margins.ts	53	The exposition record of a margin method (support vector machines, SVDD): the support vectors with their dual coefficients, how the dual was solved, and the decision surf
+exposition/model-run-tape.ts	449	Readers of inference tapes for the `modelRun` record: `modelRunFromTape` turns a tape (finished, or still running: the events so far) and any anytime snapshots into the b
+exposition/model-run.ts	276	The exposition record of inference on a model graph (`modelRun`): a `Structure` (a plate diagram from `toStructure`, a factor graph from `graphStructure`) with, at each r
+exposition/neighbours.ts	74	Exposition records for neighbour and generative classifiers: the neighbours found for each query point (k-NN, radius neighbours, LOF), and likelihood tables of how each f
+exposition/pipelines.ts	182	The exposition record of a fitted pipeline, stage by stage: what each stage took in and gave out (columns, sampled rows, per-column statistics), the parameters it learned
+exposition/points-steps.ts	129	The exposition record of a point set that grows or moves over a run (`pointsSteps`), in two or three dimensions: the iterates of a chaos game filling an attractor, the dr
+exposition/populations.ts	85	The exposition record of an evolving population, generation by generation, for genetic algorithms, evolution strategies, CMA-ES and genetic programming: every individual'
+exposition/posterior-comparison.ts	324	The exposition record of a comparison of posterior approximations (`posteriorComparison`): for each quantity the oracle's distribution (a closed form, a grid or a long re
+exposition/posterior-pairs.ts	408	The exposition record of a pair plot of posterior draws from several inference methods (`posteriorPairs`): for a few coordinates of the posterior, each method's draws thi
+exposition/posteriors.ts	104	Exposition records for Bayesian and tuned models: a predictive distribution on a grid of inputs with its mean, bands and samples (Gaussian processes, Bayesian regression)
+exposition/reachability.ts	45	The exposition record of a reachability plot (`reachability`): the points of a density-based clustering in the order OPTICS visits them with each one's reachability dista
+exposition/record.ts	253	The union of every exposition record: the plain, serialisable data a method returns beside its result so a view can explain it
+exposition/rows.ts	53	The input rows behind an exposition record, as a view draws them: two coordinates per row (the two features a surface spans, or a 2-D projection) with their names, colour
+exposition/rules.ts	102	The record of rule-based explanations: a list of conjunctive rules (an anchor, a RuleFit model's terms, a surrogate's rules), each with the statistics that qualify it (pr
+exposition/sample-grid.ts	141	The exposition record of samples over training (`sampleGrid`): what a generative model produces at recorded steps from fixed noise (small images, or strings of text), so 
+exposition/samples.ts	621	One small valid record of every exposition kind, built by the kind's own constructor: the fixtures of the contract test over all kinds, and of the smoke tests of the view
+exposition/sbc-run.ts	205	The exposition record of a simulation-based calibration run (`sbcRun`): for each quantity, the histogram of the ranks of the true value among the posterior draws with the
+exposition/scene-steps.ts	67	The exposition record of a scene per step (`sceneSteps`): a `Scene` (agents on a plane, a plant and its horizon, a point cloud being drawn) recorded at steps of a run, so
+exposition/searches.ts	89	Exposition records for model selection: every trial of a hyperparameter search (grid, random, successive halving, Bayesian, TPE) with its parameters, scores and fate, and
+exposition/sequences.ts	50	The exposition record of a hidden-state model reading a sequence (hidden Markov models, switching models): each state's posterior at each time, the decoded path and, when
+exposition/simplex.ts	92	The exposition record of a probability simplex (`simplex`): the triangle of three strategies (or the unit square of two populations of two strategies each) with the paths
+exposition/stability-region.ts	259	The exposition record of the region of absolute stability of a method for ODEs (`stabilityRegion`): the set of complex numbers `z = h * lambda` for which the method appli
+exposition/strips.ts	132	The exposition record of a position-aligned strip (`strip`): tokens (or positions) along x with per-position values beneath them in tracks (probabilities, an attention ro
+exposition/structure-steps.ts	113	The exposition record of a graph whose appearance follows a run (`structureSteps`): a fixed `Structure` (the nodes and edges) with, at each recorded step, the attributes 
+exposition/subgroups.ts	145	The subgroup report record (`subgroupReport`): a classifier's rates in every intersection of several protected attributes, with the largest gaps, the worst subgroup in ea
+exposition/surfaces.ts	142	The decision surface, the most common exposition record: a model's predictions on a grid over two input features (decision regions, probability maps, regression surfaces)
+exposition/tables.ts	72	The exposition record of a small table (`markedTable`): rows and columns of cells with marks on them (a status colour per cell or row, a highlighted decision), for a prof
+exposition/thresholds.ts	179	The threshold sweep record: a binary classifier's scores cut at every distinct threshold, with the contingency counts, the rates, the misclassification cost and the ROC a
+exposition/transcript.ts	88	The exposition record of a transcript (`transcript`): the tokens of a prompt and of what a model has emitted so far, in turns by role (user, assistant, tool call, tool re
+exposition/trees.ts	114	Exposition records for decision trees (CART, ID3, C4.5, CHAID, and trees inside ensembles): every node with its samples, impurity, prediction and the split candidates it 
+exposition/trust.ts	159	Exposition records for trustworthy predictions: calibration of probabilistic forecasts as reliability curves with expected and maximum calibration errors, and conformal p

@@ -1,0 +1,14 @@
+covariance/_matrix.ts	-	drop	eigendecomposition helpers as row arrays: base/numerics/linalg owns them (X01, X27)
+covariance/adaptive-graphical-lasso.ts	recipes/learn/covariance/graphical/adaptive.rs	port	
+covariance/evaluation.ts	recipes/learn/covariance/graphical/evaluation.rs	port	
+covariance/graph-selection.ts	recipes/learn/covariance/graphical/selection.rs	port	
+covariance/graphical-lasso.ts	recipes/learn/covariance/graphical/glasso.rs	port	
+covariance/model-selection.ts	recipes/learn/covariance/estimate/select.rs	port	
+covariance/nearest.ts	recipes/learn/covariance/estimate/nearest.rs	port	
+covariance/neighbourhood.ts	recipes/learn/covariance/graphical/neighbourhood.rs	port	
+covariance/nonlinear-shrinkage.ts	recipes/learn/covariance/estimate/nonlinear.rs	port	
+covariance/rank.ts	recipes/learn/covariance/graphical/rank.rs	port	
+covariance/robust.ts	recipes/learn/covariance/estimate/robust.rs	port	the elliptic envelope is listed with learn/anomaly
+covariance/shrinkage-targets.ts	recipes/learn/covariance/estimate/targets.rs	port	
+covariance/shrinkage.ts	recipes/learn/covariance/estimate/shrunk.rs; probability/stats/estimate/covariance.rs	split	the estimator wrappers here; the shrinkage numerics are the stats owner's (duplicate of stats/covariance.ts)
+covariance/spectral.ts	recipes/learn/covariance/estimate/spectral.rs	port	its quantile helper is math/stats (X10)

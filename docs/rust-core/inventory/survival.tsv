@@ -1,0 +1,8 @@
+survival/_util.ts	36	Private helpers of the survival domain: scalar views of the special functions that p-values and intervals need, and the symmetric positive-definite inverse the covariance
+survival/aft.ts	460	Accelerated failure time models: `log T = x beta + sigma W`, where the error `W` has a fixed distribution, so a covariate multiplies survival time by `exp(beta)` (the tim
+survival/concordance.ts	84	Harrell's concordance index for survival predictions: among the pairs of subjects whose order of failure is known (the one who failed first was seen to fail), the share t
+survival/cox.ts	634	Cox's proportional hazards regression: the hazard of a subject is a baseline hazard times `exp(x beta)`, and `beta` is fitted by maximising the partial likelihood, which 
+survival/data.ts	120	The shape survival analysis starts from: right-censored observations (a time and whether the event was seen or the subject was lost), validated once and read as typed arr
+survival/kaplan-meier.ts	362	Non-parametric estimation of the survival function and the cumulative hazard from right-censored data: the Kaplan-Meier product-limit estimator with Greenwood's variance 
+survival/log-rank.ts	231	The log-rank family of tests that survival curves differ between two or more groups, with right-censored data: at every distinct event time the observed events of each gr
+survival/prediction.ts	189	Scoring survival predictions at a time horizon when some subjects are censored: the Kaplan-Meier estimate of the censoring distribution that inverse-probability-of-censor

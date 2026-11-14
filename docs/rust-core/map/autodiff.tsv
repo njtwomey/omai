@@ -1,0 +1,11 @@
+autodiff/_jet-rules.ts	numeric/diff/ad/transform/jet.rs	merge-into-owner	jet rules of the core primitives
+autodiff/_level.ts	numeric/diff/ad/core/level.rs	port	
+autodiff/_validate.ts	numeric/diff/ad/core/validate.rs	port	
+autodiff/check.ts	numeric/diff/ad/check.rs	port	
+autodiff/custom.ts	numeric/diff/ad/transform/custom.rs; numeric/diff/ad/transform/checkpoint.rs	split	
+autodiff/forward.ts	numeric/diff/ad/core/dual.rs	port	
+autodiff/graph.ts	numeric/diff/ad/core/graph.rs	port	computation graph as data for display; not an engine
+autodiff/reverse.ts	numeric/diff/ad/core/tape.rs	port	arena of node records instead of closures
+autodiff/taylor.ts	numeric/diff/ad/transform/jet.rs	port	
+autodiff/transforms.ts	numeric/diff/ad/transform/grad.rs; numeric/diff/ad/derivative/jacobian.rs	split	grad, jvp and linearize; Jacobians and Hessians
+autodiff/vmap.ts	numeric/diff/ad/transform/vmap.rs	port	

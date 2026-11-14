@@ -1,0 +1,41 @@
+dists/_numeric.ts	probability/dist/dist/core/numeric.rs	port	
+dists/_sampling.ts	probability/dist/dist/core/sample.rs	port	
+dists/_validate.ts	probability/dist/dist/core/validate.rs	port	
+dists/bijectors/bijector.ts	probability/dist/dist/bijector/bijector.rs	port	
+dists/bijectors/elementwise.ts	probability/dist/dist/bijector/elementwise.rs	port	
+dists/bijectors/flows.ts	probability/dist/dist/bijector/flows.rs	port	
+dists/bijectors/structured.ts	probability/dist/dist/bijector/structured.rs	port	
+dists/bijectors/unconstrain.ts	probability/dist/dist/bijector/unconstrain.rs	port	
+dists/compose/conditional.ts	probability/dist/dist/compose/conditional.rs	port	
+dists/compose/mixture.ts	probability/dist/dist/compose/mixture.rs	port	
+dists/compose/structure.ts	probability/dist/dist/compose/structure.rs	port	
+dists/conjugacy.ts	probability/dist/dist/natural/conjugate.rs	port	the one conjugacy table; probprog and pgm copies merge here
+dists/continuous/bounded.ts	probability/dist/dist/continuous/bounded.rs	port	
+dists/continuous/extreme.ts	probability/dist/dist/continuous/extreme.rs	port	
+dists/continuous/gamma.ts	probability/dist/dist/continuous/gamma.rs	port	
+dists/continuous/heavy-tailed.ts	probability/dist/dist/continuous/heavy.rs	port	
+dists/continuous/normal.ts	probability/dist/dist/continuous/normal.rs	port	
+dists/continuous/random-matrix.ts	probability/dist/dist/continuous/random_matrix.rs	port	
+dists/continuous/sampling-distributions.ts	probability/dist/dist/continuous/sampling.rs	port	
+dists/continuous/studentised-range.ts	probability/dist/dist/continuous/studentised_range.rs	port	
+dists/discrete/_support.ts	probability/dist/dist/discrete/support.rs	port	
+dists/discrete/binary.ts	probability/dist/dist/discrete/binary.rs	port	
+dists/discrete/categorical.ts	probability/dist/dist/discrete/categorical.rs	port	
+dists/discrete/counts.ts	probability/dist/dist/discrete/counts.rs	port	
+dists/distribution.ts	probability/dist/dist/core/distribution.rs	port	
+dists/divergences.ts	probability/dist/dist/divergence.rs	port	five diagonal-Gaussian KL copies merge here (X20)
+dists/exponential-family.ts	probability/dist/dist/natural/family.rs; probability/dist/dist/natural/partition.rs	split	merged with message-passing/core/families into one natural-parameter owner
+dists/families/dispersion.ts	probability/dispersion/dispersion/dispersion.rs; probability/dispersion/dispersion/deviance.rs	split	
+dists/families/distributional.ts	probability/dispersion/dispersion/distributional.rs	port	
+dists/families/extended-distributional.ts	probability/dispersion/dispersion/distributional.rs	merge-into-owner	GAMLSS as extended families
+dists/families/extended.ts	probability/dispersion/dispersion/extended.rs	port	
+dists/families/links.ts	probability/dispersion/dispersion/link.rs	port	
+dists/multivariate/_coordinates.ts	-	drop	one-line coordinate helper; indexing in Rust
+dists/multivariate/archimedean-copulas.ts	probability/dist/dist/copula/archimedean.rs	port	
+dists/multivariate/copula-fitting.ts	probability/dist/dist/copula/fit.rs	port	
+dists/multivariate/copulas.ts	probability/dist/dist/copula/copula.rs	port	
+dists/multivariate/directional.ts	probability/dist/dist/multivariate/directional.rs	port	
+dists/multivariate/matrix.ts	probability/dist/dist/multivariate/matrix.rs	port	
+dists/multivariate/normal.ts	probability/dist/dist/multivariate/normal.rs	port	
+dists/multivariate/simplex.ts	probability/dist/dist/multivariate/simplex.rs	port	
+dists/relaxed.ts	probability/dist/dist/relaxed.rs	port	

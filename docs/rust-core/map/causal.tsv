@@ -1,0 +1,15 @@
+causal/_dense.ts	-	drop	wls, invert, covariance: linalg lstsq and stats robust covariance own them (X01)
+causal/_solve.ts	workbench/evaluate/causal/nuisance.rs	merge-into-owner	the solver slot is the shared smoothSolvers call
+causal/balancing.ts	workbench/evaluate/causal/estimate/balancing.rs	port	
+causal/causal-forest.ts	workbench/evaluate/causal/heterogeneous/forest.rs	port	
+causal/data.ts	workbench/evaluate/causal/data.rs	port	
+causal/designs.ts	workbench/evaluate/causal/design/panel.rs	port	
+causal/discontinuity.ts	workbench/evaluate/causal/design/discontinuity.rs	port	
+causal/estimation.ts	workbench/evaluate/causal/estimate/effects.rs	port	bootstrapEffect uses stats::resample (X16)
+causal/graph.ts	workbench/evaluate/causal/estimate/graph.rs	port	
+causal/heterogeneous.ts	workbench/evaluate/causal/heterogeneous/meta_learners.rs	port	
+causal/instrumental.ts	workbench/evaluate/causal/design/instrumental.rs	port	
+causal/matching.ts	workbench/evaluate/causal/estimate/matching.rs	port	
+causal/nuisance.ts	workbench/evaluate/causal/nuisance.rs	port	
+causal/sensitivity.ts	workbench/evaluate/causal/sensitivity.rs	port	
+causal/uplift-tree.ts	workbench/evaluate/causal/heterogeneous/uplift_tree.rs	port	

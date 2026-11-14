@@ -1,0 +1,17 @@
+gam/backfitting.ts	133	Backfitting (Hastie and Tibshirani) for additive models, as an `Algorithm` with one cycle over the terms per step: each term is re-smoothed against the partial residuals 
+gam/cox.ts	204	Cox proportional hazards with smooth terms: the log hazard ratio is an additive predictor (smooths `s`, tensor products, linear and factor terms, with no intercept since 
+gam/derivatives.ts	290	Functionals of the fitted smooths with their uncertainty: the partial effect of every term at new rows with standard errors and with chosen terms left out (`exclude`, e.g
+gam/diagnostics.ts	345	Diagnostics of a fitted generalised additive model, after mgcv's `gam.check`, `concurvity` and `cooks.distance`: deviance, Pearson, working and response residuals; QQ dat
+gam/estimators.ts	367	Generalised additive models as estimators on the iterative base: `gam` for a numeric response of any exponential family, `gamClassifier` for binary labels (binomial, logi
+gam/extended.ts	1267	Additive models for extended families (Wood, Pya and Saefken 2016): responses whose log-likelihood is known with its derivatives in the linear predictors but is not an ex
+gam/gamlss.ts	485	GAMLSS (Rigby and Stasinopoulos 2005): every parameter of a distribution (location, scale, shape) is an additive predictor with its own smooth terms and smoothing paramet
+gam/inference.ts	689	Inference on a fitted generalised additive model, from the Bayesian posterior covariance `scale (X'WX + S)^(-1)` of the coefficients: the summary table (estimate, effecti
+gam/neural.ts	661	Additive networks as estimators on the trainer base (`learn/bases`): GAMs and GAMLSS whose terms are learnable splines (knots that train with the weights), neural additiv
+gam/outer.ts	668	Outer-iteration smoothing-parameter selection for generalised additive models, as in Wood (2011) and mgcv's `gam(method = "REML")`
+gam/penalised.ts	662	The numerics of penalised least squares for additive models: the penalty `S_lambda = sum_r lambda_r S_r` assembled from the term blocks, the penalised weighted least-squa
+gam/pirls.ts	520	Penalised iteratively reweighted least squares, the fitting algorithm of generalised additive models, as an `Algorithm`: one iteration per step
+gam/posterior.ts	241	Sampling the coefficient posterior of an additive model, in place of the Gaussian approximation of `sampleCoefficients`
+gam/profile.ts	95	Estimating a parameter of the response family together with the smooth terms: the size theta of a negative binomial, the power p of a Tweedie, or any scalar the family is
+gam/selection.ts	218	Comparing and selecting generalised additive models: the log-likelihood, the AIC and BIC with the effective degrees of freedom of the fit and with the smoothing-parameter
+gam/shape.ts	109	Shape constraints on a smooth term as linear inequalities on its coefficients: monotone (increasing or decreasing), convex or concave, and bounded
+gam/terms.ts	607	The terms of a generalised additive model and the penalised design they make: smooths of one or several covariates on any basis of `stats/smoothing` (`s`), tensor-product

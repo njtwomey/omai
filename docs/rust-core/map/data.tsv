@@ -1,0 +1,29 @@
+data/_columns.ts	workbench/data/schema/columns.rs	port	
+data/archives.ts	workbench/data/dataset/loader/archive.rs; workbench/data/dataset/loader/delimited.rs; workbench/data/dataset/loader/npy.rs	split	thin adapters over flate2, tar, zip, csv crates
+data/batching.ts	workbench/data/dataset/loader/batch.rs	port	
+data/generator.ts	workbench/data/dataset/generator.rs	port	
+data/loader.ts	workbench/data/dataset/loader/load.rs	port	the fetch is a host callback; the SHA-256 check is core
+data/modifiers/_shared.ts	workbench/data/dataset/modify/shared.rs	port	
+data/modifiers/features.ts	workbench/data/dataset/modify/features.rs	port	
+data/modifiers/images.ts	workbench/data/dataset/modify/images.rs	port	
+data/modifiers/labels.ts	workbench/data/dataset/modify/labels.rs	port	
+data/modifiers/leaks.ts	workbench/data/dataset/modify/leaks.rs	port	
+data/modifiers/shift.ts	workbench/data/dataset/modify/shift.rs	port	
+data/recipes.ts	workbench/data/dataset/recipe.rs	port	
+data/rows.ts	workbench/data/schema/rows.rs; workbench/evaluate/split/holdout.rs	split	row operations go to schema; train_test_split and three-way splits merge with the hold-out splitters of learn
+data/samplers.ts	workbench/data/dataset/loader/sampler.rs	port	
+data/schema/_coerce.ts	workbench/data/schema/coerce.rs	port	
+data/schema/common.ts	workbench/data/schema/kinds/common.rs	port	
+data/schema/comparisons.ts	workbench/data/schema/kinds/comparisons.rs	port	
+data/schema/corpus.ts	workbench/data/schema/media/corpus.rs	port	
+data/schema/events.ts	workbench/data/schema/kinds/events.rs	port	
+data/schema/graph.ts	workbench/data/schema/media/graph.rs	port	
+data/schema/image.ts	workbench/data/schema/media/image.rs	port	
+data/schema/ranking.ts	workbench/data/schema/kinds/ranking.rs	port	
+data/schema/sequence.ts	workbench/data/schema/media/sequence.rs	port	
+data/schema/tabular.ts	workbench/data/schema/kinds/tabular.rs	port	
+data/schema/timeseries.ts	workbench/data/schema/kinds/timeseries.rs	port	
+data/schema/trajectories.ts	workbench/data/schema/kinds/trajectories.rs	port	
+data/streams.ts	workbench/data/dataset/stream.rs	port	
+data/tensors.ts	workbench/data/schema/construct.rs	new-shape	no tensor-to-array adapters (X27); views instead
+data/truth.ts	workbench/data/schema/truth.rs	port	

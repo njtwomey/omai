@@ -1,0 +1,4 @@
+patterns/association-rules.ts	recipes/learn/rules/mining/association.rs	port	
+patterns/itemsets.ts	recipes/learn/rules/mining/itemsets.rs	port	
+patterns/sequences.ts	recipes/learn/rules/mining/sequences.rs	port	
+patterns/subgroups.ts	recipes/learn/rules/mining/subgroups.rs	port	imports search/refinement (decide/search); see Notes

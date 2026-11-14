@@ -1,0 +1,60 @@
+# estimator crate: the sklearn surface
+D | methods/learn/estimator/protocol/ | the traits every learner implements
+M | methods/learn/estimator/protocol/estimator.rs | Estimator: typed params, fit as a Stepper run, Fitted value, get_params, set_params, clone | |
+M | methods/learn/estimator/protocol/params.rs | hyperparameter struct with Default, builder and knob metadata; unknown fields are errors | |
+M | methods/learn/estimator/protocol/fitted.rs | fitted value: feature and class names, serialise and revive, importances | |
+M | methods/learn/estimator/protocol/fit.rs | fit under the shared lifecycle: partial_fit, warm start, fitted_at(t), live sessions | |
+M | methods/learn/estimator/protocol/kinds.rs | Classifier, Regressor, Clusterer, Transformer, OutlierDetector, DensityEstimator verbs; classifier from per-class scores | |
+M | methods/learn/estimator/protocol/validate.rs | check_array and check_X_y: float matrices, label encoding, sample weights, consistent lengths | |
+D | methods/learn/estimator/compose/ | pipelines and column-wise composition
+M | methods/learn/estimator/compose/pipeline.rs | Pipeline and make_pipeline: transformers then a final estimator, resampling steps, fit cache | |
+M | methods/learn/estimator/compose/union.rs | FeatureUnion and ColumnTransformer | |
+M | methods/learn/estimator/compose/target.rs | TransformedTargetRegressor | |
+M | methods/learn/estimator/compose/stages.rs | what a pipeline records per stage: data, fitted parameters, final-estimator views | |
+D | methods/learn/estimator/wrap/ | meta-estimators over any base estimator
+M | methods/learn/estimator/wrap/multiclass.rs | one-vs-rest, one-vs-one, error-correcting output codes, nested dichotomies | |
+M | methods/learn/estimator/wrap/multilabel.rs | binary relevance and classifier chains | |
+M | methods/learn/estimator/wrap/multioutput.rs | one estimator per output, regressor and classifier chains | |
+M | methods/learn/estimator/wrap/staged.rs | the shared algorithm: one base fit per step, recorded | |
+D | methods/learn/estimator/select/ | feature selection around any estimator
+M | methods/learn/estimator/select/filter.rs | univariate scores (F, chi-squared, mutual information) and the Select* rules | |
+M | methods/learn/estimator/select/wrapper.rs | recursive feature elimination (fixed or fractional step), RFECV, sequential selection | |
+M | methods/learn/estimator/select/mrmr.rs | minimum-redundancy maximum-relevance | |
+M | methods/learn/estimator/select/relief.rs | the Relief family of neighbour-based feature weights | |
+M | methods/learn/estimator/select/knockoffs.rs | knockoff variables with false discovery rate control | |
+M | methods/learn/estimator/select/stability.rs | stability selection with the Meinshausen-Buhlmann bound | |
+M | methods/learn/estimator/select/inference.rs | post-selection inference by the polyhedral lemma (lasso, forward stepwise) | |
+M | methods/learn/estimator/select/synthesis.rs | deep feature synthesis over entity tables | |
+M | methods/learn/estimator/baseline.rs | dummy classifier and regressor | |
+M | methods/learn/estimator/explain.rs | explained estimators: fit returns exposition records, decision surfaces | |
+M | methods/learn/estimator/laws.rs | estimator_laws!: params round trip, fit determinism per key, clone independence, shapes, warm start, describe | NEW |
+# map
+T | learn/estimator.ts | methods/learn/estimator/protocol/estimator.rs;methods/learn/estimator/protocol/params.rs;methods/learn/estimator/protocol/fitted.rs | split | the estimator protocol: spec and clone, hyperparameters, serialise and revive
+T | learn/bases/iterative.ts | methods/learn/estimator/protocol/fit.rs | new-shape | the estimator whose fit is an Algorithm run as a session becomes fit as a Stepper run under the shared lifecycle
+T | learn/bases/kinds.ts | methods/learn/estimator/protocol/kinds.rs | port | the verbs each estimator kind brings and its probes
+T | learn/_classify.ts | methods/learn/estimator/protocol/kinds.rs | merge-into-owner | classifier verbs from per-class scores
+T | learn/validation.ts | methods/learn/estimator/protocol/validate.rs | port | input checking and array plumbing; most of the TypeScript glue (MatrixView, takeRows) vanishes with the Matrix type
+T | learn/_shared.ts | base/numerics/geometry/distance/pairwise.rs;methods/learn/kernel/gram.rs | split | squared distances and rbfGram are the X12 copies (owners geometry and kernel); the option-reading helpers vanish
+T | learn/compose.ts | methods/learn/estimator/compose/pipeline.rs;methods/learn/estimator/compose/union.rs;methods/learn/estimator/compose/target.rs | split | pipeline, FeatureUnion and ColumnTransformer, TransformedTargetRegressor
+T | learn/_stages.ts | methods/learn/estimator/compose/stages.rs | port | stage records of a pipeline
+T | learn/multiclass.ts | methods/learn/estimator/wrap/multiclass.rs | port |
+T | learn/multilabel.ts | methods/learn/estimator/wrap/multilabel.rs | port |
+T | learn/multioutput.ts | methods/learn/estimator/wrap/multioutput.rs | port |
+T | learn/_staged.ts | methods/learn/estimator/wrap/staged.rs | port | one base-estimator fit per step
+T | learn/feature-selection.ts | methods/learn/estimator/select/filter.rs | port | filter selection: univariate tests and mutual information by neighbours
+T | learn/feature-selection-wrappers.ts | methods/learn/estimator/select/wrapper.rs | port | RFE, RFECV and sequential selection
+T | learn/feature-selection-options.ts | methods/learn/estimator/select/wrapper.rs | merge-into-owner | the RFE step option table becomes a typed enum
+T | learn/mrmr.ts | methods/learn/estimator/select/mrmr.rs | port | its private binning goes to math/stats (X10)
+T | learn/relief.ts | methods/learn/estimator/select/relief.rs | port |
+T | learn/knockoffs.ts | methods/learn/estimator/select/knockoffs.rs | port |
+T | learn/stability-selection.ts | methods/learn/estimator/select/stability.rs | port |
+T | learn/selective-inference.ts | methods/learn/estimator/select/inference.rs | port | its truncated normal CDF is the owner's special function (X03)
+T | learn/feature-synthesis.ts | methods/learn/estimator/select/synthesis.rs | port |
+T | learn/dummy.ts | methods/learn/estimator/baseline.rs | port | its quantile helper is math/stats (X10)
+T | learn/explained.ts | methods/learn/estimator/explain.rs | port | explained estimators: fit returns exposition records
+T | learn/bases/_session.ts | - | drop | extendSession delegates session verbs one by one; sessions are a Stepper run in base/foundation/run
+T | learn/bases/agent.ts | - | drop | defineAgentMethod has no adopter outside learn/bases (audit X17); agents are decide/rl engines
+T | learn/bases/_agent.ts | - | drop | tabular-agent maps and episodes of the dead agent base
+T | learn/bases/sweep.ts | - | drop | sweepMethod has no adopter outside learn/bases (X17); a sweep is workbench/evaluate/tune
+T | learn/bases/trainer.ts | methods/nn/train/engine/estimator.rs | new-shape | the trainer base has 4 adopters (kan, bayes-by-backprop, sequence-model, gam/neural) and shrinks to the sklearn adapter of the neural engine
+T | learn/bases/_trainer.ts | methods/nn/train/engine/estimator.rs | merge-into-owner | plan arithmetic, tabular data and default metrics of the trainer base

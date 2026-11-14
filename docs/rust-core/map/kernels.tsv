@@ -1,0 +1,9 @@
+kernels/_distance.ts	recipes/learn/kernel/gram.rs	merge-into-owner	pairwise squared Euclidean distances for stationary kernels (the fast path of X12, owner is geometry pairwise)
+kernels/_safe.ts	recipes/learn/kernel/gram.rs	merge-into-owner	guarded elementwise functions for kernel derivatives
+kernels/dot-product.ts	recipes/learn/kernel/family/dot_product.rs	port	
+kernels/expansion.ts	recipes/learn/kernel/expansion/fourier.rs; recipes/learn/kernel/expansion/nystrom.rs; recipes/learn/kernel/expansion/sketch.rs	split	feature maps by family
+kernels/kernel.ts	recipes/learn/kernel/contract.rs; recipes/learn/kernel/algebra.rs	split	the Kernel contract and the kernel algebra
+kernels/matrices.ts	recipes/learn/kernel/statistics.rs; recipes/learn/decomposition/linear/kernel_pca.rs	split	kernel matrix statistics here, kernel PCA to decomposition
+kernels/named.ts	recipes/learn/kernel/named.rs	port	
+kernels/stationary.ts	recipes/learn/kernel/family/stationary.rs	port	
+kernels/structured.ts	recipes/learn/kernel/family/structured.rs	port	

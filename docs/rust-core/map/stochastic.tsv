@@ -1,0 +1,23 @@
+stochastic/_chains.ts	recipes/time/stochastic/markov/chain.rs	merge-into-owner	validation, classification and linear-algebra blocks of the chain modules
+stochastic/_shared.ts	recipes/time/stochastic/paths/paths.rs	merge-into-owner	validated time grids and step sizes
+stochastic/branching.ts	recipes/time/stochastic/markov/branching.rs	port	
+stochastic/brownian.ts	recipes/time/stochastic/paths/brownian.rs	port	
+stochastic/calculus.ts	recipes/time/stochastic/sde/calculus.rs	port	
+stochastic/ctmc.ts	recipes/time/stochastic/markov/ctmc.rs	port	matrix exponential from base/numerics/linalg
+stochastic/diffusion-models.ts	recipes/nn/generative/diffusion/schedule.rs; recipes/nn/generative/diffusion/process.rs; recipes/nn/generative/diffusion/loss.rs; recipes/nn/generative/diffusion/guidance.rs; recipes/nn/generative/diffusion/train.rs	split	1,116 lines: generative diffusion belongs with networks, not with the stochastic-process library
+stochastic/diffusion-samplers.ts	recipes/nn/generative/diffusion/sampler.rs	port	the reverse process as Steppers
+stochastic/diffusion-training.ts	recipes/nn/generative/diffusion/train.rs	port	builds on nn modules
+stochastic/diffusions.ts	recipes/time/stochastic/sde/diffusions.rs	port	
+stochastic/dpp.ts	recipes/time/stochastic/point/dpp.rs	port	
+stochastic/fractional.ts	recipes/time/stochastic/paths/fractional.rs	port	its Hurst estimators are the ones series/features uses (detrended fluctuation, R/S)
+stochastic/gaussian-processes.ts	recipes/time/stochastic/paths/gaussian.rs	port	its conditioning is the Gaussian conditioning of dist (X18); learn/gp samples posterior paths through it
+stochastic/levy.ts	recipes/time/stochastic/paths/levy.rs	port	
+stochastic/markov-chains.ts	recipes/time/stochastic/markov/chain.rs	port	
+stochastic/paths.ts	recipes/time/stochastic/paths/paths.rs	port	
+stochastic/point-process-options.ts	recipes/time/stochastic/point/temporal.rs	merge-into-owner	the process-family option table becomes an enum
+stochastic/point-processes.ts	recipes/time/stochastic/point/temporal.rs	port	duplicates datasets/events generators (X22): the process is the algorithm, the generator wraps it
+stochastic/queues.ts	recipes/time/stochastic/markov/queues.rs	port	
+stochastic/random-measures.ts	recipes/time/stochastic/point/measures.rs	port	
+stochastic/random-walks.ts	recipes/time/stochastic/markov/walks.rs	port	graph walks use math/graph/structure
+stochastic/sde.ts	recipes/time/stochastic/sde/solve.rs	port	
+stochastic/spatial-processes.ts	recipes/time/stochastic/point/spatial.rs	port	

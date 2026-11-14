@@ -1,0 +1,17 @@
+environments/_mechanics.ts	recipes/decide/env-suite/control/mechanics.rs	port	
+environments/_two-player.ts	recipes/decide/env-suite/board/two_player.rs	port	
+environments/bandits.ts	engines/decide/bandit/arms.rs	port	
+environments/changing-maze.ts	recipes/decide/env-suite/discrete/changing_maze.rs	port	
+environments/classic-control.ts	recipes/decide/env-suite/control/classic.rs	port	
+environments/continuous-control.ts	recipes/decide/env-suite/control/continuous.rs	port	
+environments/games.ts	recipes/decide/env-suite/board/games.rs; recipes/decide/game/extensive/poker.rs	split	Kuhn and Leduc exist twice; the game crate owns them
+environments/go.ts	recipes/decide/env-suite/board/go.rs	port	
+environments/goal-reaching.ts	recipes/decide/env-suite/discrete/goal.rs	port	
+environments/gridworlds.ts	recipes/decide/env-suite/discrete/gridworld.rs	port	overlaps worlds/textbook: built on it
+environments/minatar.ts	recipes/decide/env-suite/arcade.rs	port	
+environments/models.ts	recipes/decide/env-suite/control/models.rs	new-shape	one scalar algebra, no second tensor-op copy
+environments/multi-agent.ts	recipes/decide/env-suite/multi_agent.rs	port	
+environments/prediction.ts	recipes/decide/env-suite/discrete/prediction.rs	port	
+environments/procedural.ts	recipes/decide/env-suite/procedural.rs	port	generateMaze and deadEnds: owner world::generate (X22)
+environments/registry.ts	recipes/decide/env/registry.rs	port	
+environments/toy-text.ts	recipes/decide/env-suite/discrete/toy_text.rs	port	

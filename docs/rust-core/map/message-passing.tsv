@@ -1,0 +1,99 @@
+message-passing/algorithms/alpha.ts	engines/infer/message/projection/alpha.rs	port	alpha-divergence projection (Minka 2005)
+message-passing/algorithms/amp.ts	engines/infer/message/algorithm/amp.rs	port	approximate message passing for y = A x + w
+message-passing/algorithms/anytime.ts	engines/infer_shared/method/anytime.rs	merge-into-owner	the second runAnytime (graph-only, own status words) merges into the one runner
+message-passing/algorithms/clutter.ts	workbench/suites/models/classic/clutter.rs	merge-into-owner	an example problem, not an algorithm; merges with probprog/models/clutter.ts
+message-passing/algorithms/consistent.ts	engines/infer/message/algorithm/consistent.rs	port	expectation consistent and adaptive TAP
+message-passing/algorithms/named.ts	engines/infer/message/algorithm/ep.rs; engines/infer/message/algorithm/vmp.rs; engines/infer/message/algorithm/bp.rs	split	three presets of one MessagePass config (projection moment, klqp, sum-product)
+message-passing/algorithms/numerical.ts	engines/infer/message/projection/numeric_rules.rs	port	EP with numeric operators: which rule the engine selects for each numeric site
+message-passing/algorithms/power.ts	engines/infer/message/projection/power.rs	port	power and fractional EP as a power on the factors
+message-passing/algorithms/regions.ts	engines/infer/message/schedule/regions.rs	port	region graphs and generalised BP: the region graph and a parent-to-child schedule
+message-passing/algorithms/stochastic-vmp.ts	engines/infer/message/algorithm/stochastic_vmp.rs	port	stochastic natural-gradient VI over a compiled graph (SVI-graph)
+message-passing/algorithms/stochastic.ts	engines/infer/message/algorithm/stochastic_ep.rs	port	stochastic and averaged EP
+message-passing/algorithms/structured.ts	engines/infer/message/algorithm/structured_vmp.rs	port	VMP with some Gaussian variables kept together
+message-passing/core/_messages.ts	engines/infer/operator/core/messages.rs	port	conventions every operator repeats: reading arguments, flat message
+message-passing/core/args.ts	engines/infer/operator/core/args.rs	port	what operators read their arguments through
+message-passing/core/define.ts	engines/infer/operator/core/define.rs	port	defineOperator and the two kinds of rule; uses core::registry
+message-passing/core/errors.ts	engines/infer_shared/core/status.rs	merge-into-owner	ImproperMessage and ParameterError become typed Failure variants
+message-passing/core/families-matrix.ts	probability/dist/dist/natural/families/matrix.rs	merge-into-owner	OTHER-TIER: Wishart and matrix families; owner is the natural crate
+message-passing/core/families-vector.ts	probability/dist/dist/natural/families/vector.rs	merge-into-owner	OTHER-TIER: Gaussian in precision form, discrete, Dirichlet
+message-passing/core/families.ts	probability/dist/dist/natural/families/scalar.rs	merge-into-owner	OTHER-TIER: Gaussian, gamma, beta, Bernoulli, normal-gamma
+message-passing/core/graph.ts	engines/infer/factor_graph/graph.rs	port	the FactorGraph type and FactorGraphSpec JSON validated against the operator registry
+message-passing/core/params.ts	engines/infer/operator/core/params.rs	port	declared parameters of an operator
+message-passing/core/priors.ts	engines/infer/operator/core/prior.rs	port	priors as factors with natural parameters from the natural crate
+message-passing/core/truncated.ts	probability/dist/dist/natural/gaussian/truncated.rs	merge-into-owner	OTHER-TIER: moments of a Gaussian truncated to an interval (probit, comparison, step)
+message-passing/core/types.ts	probability/dist/dist/natural/family.rs; engines/infer/operator/core/contract.rs	split	OTHER-TIER: the family contract (product, quotient, moments, divergence) goes to the natural crate; the operator contract stays here
+message-passing/engine/_advance.ts	engines/infer/message/engine/run.rs	merge-into-owner	one step of the Pass: the messages of one group of the plan
+message-passing/engine/_arguments.ts	engines/infer/message/engine/update.rs	merge-into-owner	operator arguments from cavities and values
+message-passing/engine/_cavities.ts	engines/infer/message/engine/cavity.rs	port	cavities and raw beliefs for the evidence
+message-passing/engine/_restart.ts	engines/infer/message/engine/restart.rs	port	stall test and damped restarts
+message-passing/engine/_update.ts	engines/infer/message/engine/update.rs	port	one edge: proposal, damped resolution
+message-passing/engine/cavity.ts	engines/infer/message/engine/belief.rs	port	beliefs, marginals by id, snapshots; builds the BeliefSet
+message-passing/engine/dispatch.ts	engines/infer/message/engine/dispatch.rs	port	closed-form rule of the projection or the numeric fallback
+message-passing/engine/evidence.ts	engines/infer/message/engine/evidence.rs	port	EP and Bethe free energy; variational bound; typed EvidenceKind
+message-passing/engine/projections.ts	engines/infer/message/projection/projection.rs	port	the Projection slot: moment, klqp, sum-product, alpha, numeric
+message-passing/engine/run.ts	engines/infer/message/engine/run.rs	new-shape	the one message-passing stepper: factor graph, cavities, damping; EP, VMP and BP are presets
+message-passing/engine/schedules.ts	engines/infer/message/schedule/schedule.rs	port	serial, flooding, tree, residual; granularity
+message-passing/engine/state.ts	engines/infer/message/engine/state.rs	port	settings, improper policy, messages per edge, cursor
+message-passing/engine/verdict.ts	engines/infer/message/engine/verdict.rs	port	converged, stalled, degenerate, diverged
+message-passing/numerics/_arrays.ts	-	drop	creates plain arrays from the tensor library: a TypeScript artefact
+message-passing/numerics/_bartlett.ts	numeric/array/small/chol.rs	merge-into-owner	OTHER-TIER: small in-place Cholesky, solve and logdet of order 2 to 6
+message-passing/numerics/_dense.ts	numeric/array/small/chol.rs	merge-into-owner	OTHER-TIER: small SPD algebra answering not-positive-definite without throwing
+message-passing/numerics/_grid.ts	numeric/calculus/quad/tilted/panel.rs	merge-into-owner	OTHER-TIER: panelled Gauss-Legendre grids with zoom (one of the four quadrature cores)
+message-passing/numerics/_moments.ts	numeric/calculus/quad/tilted/moments.rs	merge-into-owner	OTHER-TIER: shifted log weights and moments
+message-passing/numerics/_node-grid.ts	numeric/calculus/quad/tilted/panel.rs	merge-into-owner	OTHER-TIER: node grids zoomed onto the weight
+message-passing/numerics/_product.ts	numeric/calculus/quad/tilted/product.rs	merge-into-owner	OTHER-TIER: adaptive Gauss-Hermite on a product grid
+message-passing/numerics/_quadrature.ts	numeric/calculus/quad/normal.rs	merge-into-owner	OTHER-TIER: Hermite rule against a Gaussian message: the one Gaussian expectation
+message-passing/numerics/_scalar.ts	-	drop	thin number wrappers over the tensor special functions; vanish in Rust
+message-passing/numerics/_tilted.ts	numeric/calculus/quad/tilted/moments.rs	merge-into-owner	OTHER-TIER: one-dimensional tilted integral with kink-split panels
+message-passing/numerics/_vector-site.ts	numeric/calculus/quad/tilted/product.rs	merge-into-owner	OTHER-TIER: joint EP site of a smooth factor of a few linear coordinates: the numerics are a product rule; the operators of infer/family/operator call it
+message-passing/numerics/_windows.ts	numeric/calculus/quad/tilted/window.rs	merge-into-owner	OTHER-TIER: where the mass of a cavity lives; window profiles replace per-operator constants
+message-passing/numerics/numeric-rules.ts	numeric/calculus/quad/tilted/rule.rs	merge-into-owner	OTHER-TIER: the TiltedRule slot (quadrature, Hermite, unscented, sample, Laplace) is the integrator side; the engine side is message/projection/numeric_rules.rs
+message-passing/operators/covariance/_group.ts	engines/infer/operator/covariance/group.rs	port	
+message-passing/operators/covariance/_sdcorr.ts	engines/infer/operator/covariance/sdcorr.rs	port	
+message-passing/operators/covariance/_sides.ts	engines/infer/operator/covariance/sides.rs	port	
+message-passing/operators/covariance/correlation-group.ts	engines/infer/operator/covariance/correlation_group.rs	port	
+message-passing/operators/covariance/correlation.ts	engines/infer/operator/covariance/correlation.rs	port	
+message-passing/operators/covariance/covariance.ts	engines/infer/operator/covariance/covariance.rs	port	Wishart-precision Gaussian factors
+message-passing/operators/covariance/hierarchy.ts	engines/infer/operator/covariance/hierarchy.rs	port	
+message-passing/operators/covariance/list.ts	-	drop	array glue for the registry; generated in Rust
+message-passing/operators/discrete/conjugate.ts	engines/infer/operator/discrete/conjugate.rs	port	
+message-passing/operators/discrete/discrete.ts	engines/infer/operator/discrete/table.rs	port	discrete tables as factors (sum-product BP and its mean-field counterpart); uses the log tables of exact/table.rs
+message-passing/operators/discrete/gate.ts	engines/infer/operator/discrete/gate.rs	port	Minka and Winn gates
+message-passing/operators/discrete/list.ts	-	drop	array glue for the registry
+message-passing/operators/gaussian/chain.ts	engines/infer/operator/gaussian/chain.rs	port	
+message-passing/operators/gaussian/extremum.ts	engines/infer/operator/gaussian/extremum.rs	port	
+message-passing/operators/gaussian/gaussian.ts	engines/infer/operator/gaussian/gaussian.rs	port	
+message-passing/operators/gaussian/linear.ts	engines/infer/operator/gaussian/linear.rs	port	802 lines: affine, sum, difference, scaling, projection
+message-passing/operators/gaussian/list.ts	-	drop	array glue for the registry
+message-passing/operators/gaussian/log-scale.ts	engines/infer/operator/gaussian/log_scale.rs	port	
+message-passing/operators/gaussian/transition.ts	engines/infer/operator/gaussian/transition.rs	port	
+message-passing/operators/kernel/variational-numeric.ts	engines/infer/operator/likelihood/vmp_numeric.rs	port	non-conjugate VMP rules (Knowles and Minka)
+message-passing/operators/lifts/list.ts	-	drop	array glue for the registry
+message-passing/operators/lifts/plates.ts	engines/infer/operator/lift/plates.rs	port	one factor for a whole plate of regression rows
+message-passing/operators/lifts/rows.ts	engines/infer/operator/lift/rows.rs	port	
+message-passing/operators/likelihoods/functions.ts	engines/infer/operator/likelihood/functions.rs	port	
+message-passing/operators/likelihoods/gplvm-row.ts	engines/infer/operator/likelihood/gplvm_row.rs	port	
+message-passing/operators/likelihoods/likelihoods.ts	engines/infer/operator/likelihood/likelihoods.rs	port	
+message-passing/operators/likelihoods/list.ts	-	drop	array glue for the registry
+message-passing/operators/likelihoods/numeric.ts	engines/infer/operator/likelihood/numeric.rs	port	
+message-passing/operators/likelihoods/pairs.ts	engines/infer/operator/likelihood/pairs.rs	port	
+message-passing/operators/likelihoods/prior-sites.ts	engines/infer/operator/likelihood/prior_sites.rs	port	
+message-passing/operators/likelihoods/robust.ts	engines/infer/operator/likelihood/robust.rs	port	
+message-passing/operators/likelihoods/triples.ts	engines/infer/operator/likelihood/triples.rs	port	
+message-passing/operators/links/_multiclass-auxiliary.ts	engines/infer/operator/link/multiclass_auxiliary.rs	port	
+message-passing/operators/links/_multiclass-scores.ts	engines/infer/operator/link/multiclass_scores.rs	port	
+message-passing/operators/links/_multiclass-variational.ts	engines/infer/operator/link/multiclass_variational.rs	port	
+message-passing/operators/links/links.ts	engines/infer/operator/link/links.rs	port	
+message-passing/operators/links/list.ts	-	drop	array glue for the registry
+message-passing/operators/links/multiclass-row.ts	engines/infer/operator/link/multiclass_row.rs	port	
+message-passing/operators/links/multiclass.ts	engines/infer/operator/link/multiclass.rs	port	
+message-passing/operators/links/spin.ts	engines/infer/operator/link/spin.rs	port	
+message-passing/operators/links/truncation.ts	engines/infer/operator/link/truncation.rs	port	probit, comparison, interval: use the truncated-Gaussian moments of the dist crate
+message-passing/operators/names.ts	engines/infer/operator/registry.rs	merge-into-owner	the typed tuple of operator names
+message-passing/operators/registry.ts	engines/infer/operator/registry.rs	port	defaultOperators(): one explicit call, no import-time registration
+message-passing/operators/scales/concentration.ts	engines/infer/operator/scale/concentration.rs	port	
+message-passing/operators/scales/function-scale.ts	engines/infer/operator/scale/function_scale.rs	port	
+message-passing/operators/scales/gamma-scale.ts	engines/infer/operator/scale/gamma_scale.rs	port	
+message-passing/operators/scales/list.ts	-	drop	array glue for the registry
+message-passing/operators/scales/scale.ts	engines/infer/operator/scale/scale.rs	port	
+message-passing/operators/scales/stick-breaking.ts	engines/infer/operator/scale/stick_breaking.rs	port	

@@ -1,0 +1,14 @@
+worlds/_carving.ts	recipes/decide/world/generate/mazes.rs	merge-into-owner	union-find from math/graph (X21)
+worlds/_geometry.ts	recipes/decide/world/continuous/motion.rs	merge-into-owner	suspected duplicate of geometry spatial indexes
+worlds/_topology.ts	recipes/decide/world/topology.rs	port	
+worlds/analysis.ts	recipes/decide/world/analysis.rs	port	grid-specific shortest paths kept (audit: justified)
+worlds/ascii.ts	recipes/decide/world/ascii.rs	port	
+worlds/continuous.ts	recipes/decide/world/continuous/motion.rs	port	
+worlds/drawing.ts	recipes/decide/world/describe.rs	port	builds records; drawing them stays host-side
+worlds/generators.ts	recipes/decide/world/generate/mazes.rs	port	
+worlds/levels.ts	recipes/decide/world/generate/levels.rs	port	
+worlds/models.ts	recipes/decide/world/models.rs	port	
+worlds/paths.ts	recipes/decide/world/paths.rs	port	
+worlds/rules.ts	recipes/decide/world/rules.rs	port	
+worlds/textbook.ts	recipes/decide/world/textbook.rs	port	
+worlds/world.ts	recipes/decide/world/world.rs	port	

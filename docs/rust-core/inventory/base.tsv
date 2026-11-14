@@ -1,0 +1,10 @@
+base/complex.ts	110	Arithmetic on complex numbers as `[re, im]` pairs (`Complex`), for the code that works on plain numbers: sums, products, quotients, absolute values, the exponential and t
+base/errors.ts	138	The library's single error type, `OmaiError`, with machine-readable codes that callers branch on instead of message text, and the guards built on it: `invariant`, `assert
+base/heap.ts	87	Priority queues: the `Heap` interface and the `heap` constructor, a binary heap on an array with push, pop and peek in logarithmic time, shared by nearest-neighbour searc
+base/json.ts	242	Lossless JSON for anything that crosses a boundary (files, messages, traces, fixtures): the `Json` type and its schema, number encoding that writes infinities and NaN as 
+base/numbers.ts	565	Small helpers on plain numbers and number lists, used where tensors would be overkill: closeness tests in the numpy sense, clamping, accurate summation (Kahan and pairwis
+base/options.ts	94	The option shapes and defaults shared across the library, so every loss, metric and test reads them the same way: loss and metric reductions, the alternative hypothesis o
+base/registry.ts	154	Registries of named entries, the shape the dataset and environment registries share: a registry is plain data (its entries in registration order, names unique), `register
+base/results.ts	184	The shared result shapes: an `Estimate` (a value with its standard error and interval), the `TestResult` every statistical test returns, and the `MetricSpec` and `MetricR
+base/vectors.ts	22	The canonical fixed-size geometric tuples: `Vec2`, `Vec3` and `Vec4` (readonly tuples of numbers)
+base/version.ts	19	The omai-engine version as a constant, kept equal to the package manifest (a test checks it) and recorded in every traced run so that the run can be reproduced.

@@ -1,0 +1,9 @@
+kernels/_distance.ts	167	Pairwise squared Euclidean distances for the stationary kernels, as a differentiable primitive that avoids the `[m, n, d]` difference tensor of `cdist`
+kernels/_safe.ts	55	Guarded elementwise functions for kernel formulas whose derivatives blow up at points where the kernel itself is smooth or where a subgradient is the sensible choice (the
+kernels/dot-product.ts	429	Dot-product kernels, which depend on inner products rather than distances: the linear, polynomial, sigmoid and cosine-similarity kernels, the arc-cosine kernels of Cho an
+kernels/expansion.ts	653	Explicit feature maps that approximate a kernel by an inner product of finite feature vectors, so kernel methods scale to large data: random Fourier and orthogonal random
+kernels/kernel.ts	742	The `Kernel` contract and kernel algebra: a positive semi-definite kernel with its hyperparameters as data, `defineKernel`, sums, products, scaling and powers of kernels,
+kernels/matrices.ts	406	Statistics and methods on kernel matrices: centring in feature space, kernel and kernel-target alignment (and centred kernel alignment), the Hilbert-Schmidt independence 
+kernels/named.ts	144	Kernels chosen the way scikit-learn's estimators choose them: a metric name (`rbf`, `linear`, `poly`, `sigmoid`, `laplacian`, `cosine`) with `gamma`, `degree` and `coef0`
+kernels/stationary.ts	447	Stationary kernels, which depend only on the difference between points: RBF (squared exponential), Matern, rational quadratic, gamma-exponential, Laplacian, periodic and 
+kernels/structured.ts	649	Kernels for structured or special inputs: white noise and constant kernels, chi-square, histogram-intersection and related kernels for histograms, string kernels (k-spect

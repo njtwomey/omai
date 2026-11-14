@@ -1,0 +1,15 @@
+foundations/_extrapolate.ts	27	Limits of sampled sequences by Richardson extrapolation, shared by calculus.ts (limits) and series.ts (tests).
+foundations/calculus.ts	569	Single-variable calculus computed and shown step by step: numerical limits with Richardson extrapolation, difference quotients and secant tables converging to the derivat
+foundations/combinatorics.ts	557	Counting and enumeration: exact factorials, binomial and multinomial coefficients, permutations and combinations as Python's itertools lists them, ranking and unranking t
+foundations/complex.ts	820	Complex analysis for teaching: polar form, principal logarithms, powers, roots and the trigonometric functions, n-th roots and roots of unity, domain colouring of complex
+foundations/coordinates.ts	442	Coordinate systems and changes of coordinates: conversions between Cartesian, polar, cylindrical, spherical (physics convention) and geographic coordinates; homogeneous c
+foundations/curves.ts	796	Curves in the plane and in space: parametric curves with derivatives by forward-mode autodiff, sampling, speed and arc length, curvature, torsion and the Frenet-Serret fr
+foundations/linear-algebra.ts	1004	Linear algebra the way it is taught, with every step recorded: Gaussian and Gauss-Jordan elimination to row echelon and reduced row echelon form, solving linear systems, 
+foundations/multivariable.ts	656	Multivariable and vector calculus: gradients, directional derivatives, Jacobians and Hessians of fields by automatic differentiation, linear and quadratic approximations 
+foundations/number-theory.ts	685	Elementary number theory with the steps shown: Euclid's algorithm and its extended form with Bezout coefficients, gcd and lcm, modular arithmetic (residues, inverses, squ
+foundations/probability.ts	533	Elementary probability on finite spaces: probability spaces, products and repetitions, events and conditional probability, Bayes' rule over hypotheses and for diagnostic 
+foundations/rotations.ts	702	Rotations in two and three dimensions: rotation matrices, Rodrigues' formula and axis-angle form, Euler angles in all 24 conventions with gimbal-lock detection, quaternio
+foundations/series.ts	607	Sequences and series: partial sums and sum estimates, the classical convergence tests (n-th term, ratio, root, integral, p-series, limit comparison, alternating series) w
+foundations/surfaces.ts	574	Differential geometry of surfaces in space: parametric surfaces with partial derivatives by autodiff, normals and tangent planes, the first and second fundamental forms, 
+foundations/trigonometry.ts	690	Trigonometry: degree and radian conversion, angle wrapping, the unit circle, quadrants and reference angles, quadrant-aware inverses and all solutions of trigonometric eq
+foundations/vectors.ts	648	Vectors and the geometry of lines and planes: dot, cross and triple products, lengths and unit vectors, projections and rejections, angles between vectors by Kahan's stab

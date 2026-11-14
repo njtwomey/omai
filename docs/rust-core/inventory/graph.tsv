@@ -1,0 +1,35 @@
+graph/_build.ts	98	Graph assembly shared by the constructors and transformations of the graph domain (not re-exported).
+graph/_levels.ts	281	Weighted level graphs and the moves shared by Louvain and Leiden (not re-exported)
+graph/_neighbours.ts	15	Neighbour sets of a graph ignoring direction and self-loops, shared by the colouring and clique algorithms
+graph/_residual.ts	79	The residual network of the flow algorithms and the pieces they share: building it from a graph, the net flow per edge, augmenting along a path and the source side of a c
+graph/_run.ts	59	Small helpers shared by the stepped processes of the graph domain (spreading, opinion, percolation, growth): a state codec for checkpoints, the nodes a process starts fro
+graph/centrality.ts	805	Centrality measures, which score how important each node is to a graph's structure, as in NetworkX: degree and closeness, betweenness by Brandes' algorithm (and edge betw
+graph/colouring-algorithms.ts	673	The combinatorial set and colouring algorithms as steppable algorithms: greedy colouring (one node coloured per step, under an ordering strategy of the table {
+graph/colouring.ts	149	Graph colouring and cliques: greedy colourings under NetworkX's ordering strategies with a check that a colouring is proper, maximal independent sets, and maximal cliques
+graph/community.ts	613	Community detection: partitioning a graph's nodes into groups that are densely linked inside and sparsely linked between
+graph/component-algorithms.ts	474	The depth-first connectivity algorithms as steppable algorithms: strongly connected components by Tarjan's lowlink search or Kosaraju's two passes, and the Hopcroft-Tarja
+graph/components.ts	254	Connectivity structure of graphs: connected components (weak or strong for directed graphs, by Tarjan's or Kosaraju's algorithm), the condensation of a directed graph int
+graph/flow-algorithms.ts	535	The flow algorithms as steppable algorithms: maximum flow by augmenting paths (Edmonds-Karp or Dinic, one augmentation per step, with the residual capacities, the path an
+graph/flows.ts	209	Network flows: maximum s-t flow by Dinic's or Edmonds-Karp's algorithm, the minimum cut it certifies (max-flow min-cut theorem), minimum-cost flows meeting node supplies 
+graph/generators.ts	712	Graph generators, NetworkX style
+graph/graph.ts	600	The graph data type, modelled on NetworkX's Graph and DiGraph: nodes with labels and data, weighted edges and sorted compressed-sparse-row adjacency in both directions
+graph/growth.ts	616	Networks grown a step at a time, with what is known about them: Erdos-Renyi graphs edge by edge (the giant component appearing as the mean degree passes 1, connectivity n
+graph/hopcroft-karp.ts	212	Hopcroft-Karp maximum bipartite matching as a steppable algorithm: each step is one phase, which layers the left nodes by alternating-path distance from the free ones and
+graph/influence.ts	387	Influence maximisation: choose k seed nodes whose cascade is expected to reach the most of a network
+graph/isomorphism.ts	612	Graph isomorphism: deciding whether two graphs are the same up to relabelling nodes
+graph/k-shortest-paths.ts	217	Yen's k shortest loopless paths as a steppable algorithm: each step computes the shortest deviation (spur path) from one node of the latest accepted path, with the edges 
+graph/matrices.ts	493	Matrix representations of graphs: dense and sparse adjacency, incidence and degree matrices, the combinatorial, normalised and random-walk Laplacians, transition and modu
+graph/measures.ts	718	Whole-graph and node-level measures, NetworkX style: density, eccentricity, diameter, radius, centre and periphery; triangles, clustering and transitivity; degree, numeri
+graph/opinion.ts	457	Opinion dynamics on a network: the voter model (a node copies a random neighbour, fixation probability known exactly), DeGroot averaging and its Friedkin-Johnsen extensio
+graph/paths-options.ts	241	The slots of the shortest-path algorithms as option tables: the heuristic that guides A* (none, the fewest hops to the target, or distances to landmarks), and the single-
+graph/paths.ts	312	Shortest paths in weighted graphs, following scipy.sparse.csgraph and NetworkX: Dijkstra, Bellman-Ford (negative weights) and A* search from one source, Floyd-Warshall an
+graph/percolation.ts	506	Percolation: sites or bonds of a graph switched on one at a time in a random order, the clusters merged by union-find as they join, the share of the largest cluster jumpi
+graph/resistance.ts	225	Electrical flow on a graph: the effective resistance between two nodes when every edge is a resistor (or, weighted, a conductance), computed from the pseudoinverse of the
+graph/sampling.ts	494	Sampling from a graph, for scale: GraphSAGE's fan-out sampling of a few neighbours per node and hop (with the weights that keep the aggregate unbiased and the variance it
+graph/shortest-paths.ts	526	The shortest-path algorithms as steppable algorithms: Dijkstra and A* (one node settled per step, with the frontier and the distances so far), Bellman-Ford (one round of 
+graph/spanning-trees.ts	393	The spanning-tree algorithms as steppable algorithms: Kruskal's (one edge considered per step, in weight order), Prim's (one node joined to the tree per step) and Boruvka
+graph/spectral.ts	623	Graph signal processing and spectral methods: treating values on nodes as signals and analysing them in the eigenbasis of the graph Laplacian
+graph/spreading.ts	719	Things that spread over a network: an epidemic (SIR, SIS or SEIR) simulated exactly in continuous time by Gillespie's method, one event per step, and the two classical ca
+graph/structures.ts	543	Data structures shared by the graph algorithms: a binary heap class over the base heap, a union-find (disjoint-set) structure with path compression and union by rank for 
+graph/traversal.ts	639	Graph traversal: breadth-first and depth-first search as traced algorithms (BFS by layers with distances and parents, DFS with pre- and postorder and tree, back, forward 
+graph/trees.ts	320	Spanning trees and rooted trees: minimum (or maximum) spanning forests by Kruskal's, Prim's or Boruvka's algorithm, tree and forest tests, rooting a tree with parents, de

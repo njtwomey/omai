@@ -1,0 +1,116 @@
+# time/dynamics
+D | methods/time/dynamics/flow/ | continuous-time systems and their analysis
+M | methods/time/dynamics/flow/named.rs | named vector fields with truth: Lotka-Volterra, Lorenz, van der Pol, damped pendulum, Rossler, Thomas, SIR |
+M | methods/time/dynamics/flow/portrait.rs | phase portraits: Jacobians, divergence and curl by AD, equilibria from many seeds, classification |
+M | methods/time/dynamics/flow/orbits.rs | Poincare sections by event detection, periodic orbits by shooting, Floquet multipliers |
+M | methods/time/dynamics/flow/chaos.rs | Lyapunov spectra and exponents, delay embedding, correlation dimension, recurrence quantification |
+M | methods/time/dynamics/flow/bifurcation.rs | continuation of equilibria and detection of bifurcation points |
+M | methods/time/dynamics/flow/mechanics.rs | Euler-Lagrange equations and Hamiltonian flows derived by AD from L(q, qdot) |
+M | methods/time/dynamics/flow/sync.rs | Kuramoto and other coupled oscillators: order parameter, critical coupling |
+M | methods/time/dynamics/flow/epidemics.rs | the SEIR compartmental model as equations and its basic reproduction number |
+M | methods/time/dynamics/flow/discover.rs | dynamic mode decomposition, extended DMD for the Koopman operator, SINDy |
+D | methods/time/dynamics/map/ | iterated maps and fractals
+M | methods/time/dynamics/map/maps.rs | logistic, tent, Henon, de Jong, Clifford, Ikeda, standard and circle maps; orbits, cobwebs, bifurcation diagrams, Lyapunov exponents |
+M | methods/time/dynamics/map/attractors.rs | strange attractors of planar maps accumulated batch by batch |
+M | methods/time/dynamics/map/escape_time.rs | Mandelbrot, Julia, Burning Ship and multibrot sets |
+M | methods/time/dynamics/map/newton.rs | Newton fractals coloured by root |
+M | methods/time/dynamics/map/ifs.rs | iterated function systems and their attractors |
+M | methods/time/dynamics/map/l_system.rs | Lindenmayer systems and their turtle interpretation |
+M | methods/time/dynamics/map/dimension.rs | box-counting dimension |
+D | methods/time/dynamics/celestial/ | orbital mechanics with truth
+M | methods/time/dynamics/celestial/kepler.rs | Kepler's equation: the anomalies, their conversions and solvers |
+M | methods/time/dynamics/celestial/elements.rs | the six classical orbital elements and state vectors |
+M | methods/time/dynamics/celestial/nbody.rs | the n-body problem as a Hamiltonian system with symplectic steppers |
+M | methods/time/dynamics/celestial/three_body.rs | the circular restricted three-body problem: Lagrange points, Jacobi constant |
+M | methods/time/dynamics/celestial/geodesics.rs | light bending in the Schwarzschild metric |
+M | methods/time/dynamics/celestial/configurations.rs | named n-body configurations with truth: two-body, Pythagorean, figure eight, Lagrange triangle, solar system |
+D | methods/time/dynamics/lattice/ | cellular automata and agent-based models
+M | methods/time/dynamics/lattice/core.rs | state codec for checkpoints, modular indices on a torus, board hashes for period detection |
+D | methods/time/dynamics/lattice/cellular/ | automata on a grid or ring
+M | methods/time/dynamics/lattice/cellular/elementary.rs | Wolfram's 256 elementary cellular automata |
+M | methods/time/dynamics/lattice/cellular/life.rs | Conway's Game of Life and life-like B/S rules |
+M | methods/time/dynamics/lattice/cellular/ant.rs | Langton's ant and its generalisations |
+M | methods/time/dynamics/lattice/cellular/sandpile.rs | the Abelian sandpile and self-organised criticality |
+M | methods/time/dynamics/lattice/cellular/forest_fire.rs | the Drossel-Schwabl forest-fire model |
+M | methods/time/dynamics/lattice/cellular/traffic.rs | the Nagel-Schreckenberg traffic model |
+M | methods/time/dynamics/lattice/cellular/lattice_gas.rs | lattice gases with conserved number and momentum |
+M | methods/time/dynamics/lattice/cellular/boltzmann.rs | the lattice Boltzmann method on D2Q9 with BGK collision |
+D | methods/time/dynamics/lattice/agent/ | agents on a landscape
+M | methods/time/dynamics/lattice/agent/schelling.rs | Schelling's segregation model |
+M | methods/time/dynamics/lattice/agent/sugarscape.rs | Sugarscape: agents with vision and metabolism on a resource landscape |
+M | methods/time/dynamics/lattice/agent/wa_tor.rs | Wa-Tor predator and prey on a torus |
+M | methods/time/dynamics/lattice/agent/flocking.rs | Reynolds' boids: separation, alignment, cohesion |
+T | dynamics/named-systems.ts | methods/time/dynamics/flow/named.rs | port | vector fields for the base/numerics/ode steppers
+T | dynamics/fields.ts | methods/time/dynamics/flow/portrait.rs | port |
+T | dynamics/nonlinear.ts | methods/time/dynamics/flow/orbits.rs;methods/time/dynamics/flow/chaos.rs;methods/time/dynamics/flow/bifurcation.rs | split | 846 lines: orbits, chaos measures, continuation
+T | dynamics/mechanics.ts | methods/time/dynamics/flow/mechanics.rs | port |
+T | dynamics/synchronisation.ts | methods/time/dynamics/flow/sync.rs | port |
+T | dynamics/epidemics.ts | methods/time/dynamics/flow/epidemics.rs | port | the SEIR spreading between agents on a network is math/graph/network/spreading (kept there)
+T | dynamics/maps.ts | methods/time/dynamics/map/maps.rs | port |
+T | dynamics/fractals/attractors.ts | methods/time/dynamics/map/attractors.rs | port |
+T | dynamics/fractals/escape-time.ts | methods/time/dynamics/map/escape_time.rs | port |
+T | dynamics/fractals/newton.ts | methods/time/dynamics/map/newton.rs | port |
+T | dynamics/fractals/ifs.ts | methods/time/dynamics/map/ifs.rs | port |
+T | dynamics/fractals/l-systems.ts | methods/time/dynamics/map/l_system.rs | port |
+T | dynamics/fractals/box-counting.ts | methods/time/dynamics/map/dimension.rs | port |
+T | dynamics/celestial/kepler.ts | methods/time/dynamics/celestial/kepler.rs | port | its root finders are base/numerics/roots (X07)
+T | dynamics/celestial/elements.ts | methods/time/dynamics/celestial/elements.rs | port |
+T | dynamics/celestial/nbody.ts | methods/time/dynamics/celestial/nbody.rs | port |
+T | dynamics/celestial/three-body.ts | methods/time/dynamics/celestial/three_body.rs | port |
+T | dynamics/celestial/geodesics.ts | methods/time/dynamics/celestial/geodesics.rs | port |
+T | dynamics/celestial/configurations.ts | methods/time/dynamics/celestial/configurations.rs | port |
+T | dynamics/automata/_core.ts | methods/time/dynamics/lattice/core.rs | port | its hash is base/random (X14)
+T | dynamics/automata/elementary.ts | methods/time/dynamics/lattice/cellular/elementary.rs | port |
+T | dynamics/automata/life.ts | methods/time/dynamics/lattice/cellular/life.rs | port |
+T | dynamics/automata/ant.ts | methods/time/dynamics/lattice/cellular/ant.rs | port |
+T | dynamics/automata/sandpile.ts | methods/time/dynamics/lattice/cellular/sandpile.rs | port |
+T | dynamics/automata/forest-fire.ts | methods/time/dynamics/lattice/cellular/forest_fire.rs | port |
+T | dynamics/automata/traffic.ts | methods/time/dynamics/lattice/cellular/traffic.rs | port |
+T | dynamics/automata/lattice-gas.ts | methods/time/dynamics/lattice/cellular/lattice_gas.rs | port |
+T | dynamics/automata/boltzmann.ts | methods/time/dynamics/lattice/cellular/boltzmann.rs | port |
+T | dynamics/automata/schelling.ts | methods/time/dynamics/lattice/agent/schelling.rs | port |
+T | dynamics/automata/sugarscape.ts | methods/time/dynamics/lattice/agent/sugarscape.rs | port |
+T | dynamics/automata/wa-tor.ts | methods/time/dynamics/lattice/agent/wa_tor.rs | port |
+T | dynamics/flocking.ts | methods/time/dynamics/lattice/agent/flocking.rs | port |
+# time/stochastic
+D | methods/time/stochastic/markov/ | chains, queues and branching
+M | methods/time/stochastic/markov/chain.rs | discrete-time chains: classes and periods, stationary and n-step laws, hitting and absorption |
+M | methods/time/stochastic/markov/ctmc.rs | continuous-time chains: generator, exp(tQ), uniformisation, embedded chain |
+M | methods/time/stochastic/markov/queues.rs | M/M/1, M/M/c and M/G/1 queues, Erlang B and C, queue simulation, Little's law |
+M | methods/time/stochastic/markov/branching.rs | Galton-Watson processes with generating functions and extinction, birth-death processes, Yule |
+M | methods/time/stochastic/markov/walks.rs | random walks on lattices and graphs, self-avoiding walks |
+D | methods/time/stochastic/paths/ | sample paths on a time grid
+M | methods/time/stochastic/paths/paths.rs | the Paths record, time grids, path algorithms and simulate_paths |
+M | methods/time/stochastic/paths/brownian.rs | Brownian motion with drift, bridges, exact increments |
+M | methods/time/stochastic/paths/fractional.rs | fractional Brownian motion, long-range dependence, Hurst estimators |
+M | methods/time/stochastic/paths/gaussian.rs | Gaussian processes as random functions: Brownian, bridge and OU covariances, Karhunen-Loeve |
+M | methods/time/stochastic/paths/levy.rs | compound Poisson, alpha-stable and variance-gamma processes |
+D | methods/time/stochastic/sde/ | stochastic differential equations
+M | methods/time/stochastic/sde/solve.rs | Euler-Maruyama, Milstein, stochastic Runge-Kutta, Heun schemes as Steppers |
+M | methods/time/stochastic/sde/diffusions.rs | named diffusions with closed forms: OU, Vasicek, geometric Brownian motion, CIR, Bessel, Langevin, jump diffusions |
+M | methods/time/stochastic/sde/calculus.rs | Ito and Stratonovich integrals, checks of Ito's lemma and isometry, Girsanov |
+D | methods/time/stochastic/point/ | random sets and measures
+M | methods/time/stochastic/point/temporal.rs | Poisson (homogeneous, thinned), counting, renewal, Hawkes (with fit), Cox and marked processes, with a family table |
+M | methods/time/stochastic/point/spatial.rs | spatial Poisson, Thomas and Matern cluster processes |
+M | methods/time/stochastic/point/dpp.rs | determinantal point processes: L-ensembles, sampling, inclusion probabilities |
+M | methods/time/stochastic/point/measures.rs | random measures: stick-breaking, Dirichlet and Pitman-Yor, CRP, IBP, beta and gamma processes |
+T | stochastic/markov-chains.ts | methods/time/stochastic/markov/chain.rs | port |
+T | stochastic/_chains.ts | methods/time/stochastic/markov/chain.rs | merge-into-owner | validation, classification and linear-algebra blocks of the chain modules
+T | stochastic/ctmc.ts | methods/time/stochastic/markov/ctmc.rs | port | matrix exponential from base/numerics/linalg
+T | stochastic/queues.ts | methods/time/stochastic/markov/queues.rs | port |
+T | stochastic/branching.ts | methods/time/stochastic/markov/branching.rs | port |
+T | stochastic/random-walks.ts | methods/time/stochastic/markov/walks.rs | port | graph walks use math/graph/structure
+T | stochastic/paths.ts | methods/time/stochastic/paths/paths.rs | port |
+T | stochastic/_shared.ts | methods/time/stochastic/paths/paths.rs | merge-into-owner | validated time grids and step sizes
+T | stochastic/brownian.ts | methods/time/stochastic/paths/brownian.rs | port |
+T | stochastic/fractional.ts | methods/time/stochastic/paths/fractional.rs | port | its Hurst estimators are the ones series/features uses (detrended fluctuation, R/S)
+T | stochastic/gaussian-processes.ts | methods/time/stochastic/paths/gaussian.rs | port | its conditioning is the Gaussian conditioning of dist (X18); learn/gp samples posterior paths through it
+T | stochastic/levy.ts | methods/time/stochastic/paths/levy.rs | port |
+T | stochastic/sde.ts | methods/time/stochastic/sde/solve.rs | port |
+T | stochastic/diffusions.ts | methods/time/stochastic/sde/diffusions.rs | port |
+T | stochastic/calculus.ts | methods/time/stochastic/sde/calculus.rs | port |
+T | stochastic/point-processes.ts | methods/time/stochastic/point/temporal.rs | port | duplicates datasets/events generators (X22): the process is the algorithm, the generator wraps it
+T | stochastic/point-process-options.ts | methods/time/stochastic/point/temporal.rs | merge-into-owner | the process-family option table becomes an enum
+T | stochastic/spatial-processes.ts | methods/time/stochastic/point/spatial.rs | port |
+T | stochastic/dpp.ts | methods/time/stochastic/point/dpp.rs | port |
+T | stochastic/random-measures.ts | methods/time/stochastic/point/measures.rs | port |

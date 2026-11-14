@@ -1,0 +1,42 @@
+timeseries/_arima-model.ts	209	The internals of the ARIMA family: the model specification, the regression columns (trend and exogenous), the layout of the parameter vector, the expansion of seasonal po
+timeseries/_johansen-tables.ts	99	Critical values of the Johansen trace and maximum-eigenvalue statistics (MacKinnon, Haug and Michelis 1999) at the 90%, 95% and 99% levels, for a system of 1 to 12 variab
+timeseries/_matrix-profile.ts	260	The shared parts of the matrix-profile algorithms: the options and the validated setup of a join, the empty profile, the merge of two profiles (STUMPY's top-k merge), one
+timeseries/_matrix.ts	117	Small dense matrices as arrays of rows, for the multivariate time-series models: conversion to and from tensors, products, transposes, inverses, Cholesky factors and log-
+timeseries/_ml.ts	225	Maximum-likelihood fitting shared by the time-series models: a number-level log-likelihood becomes an `Objective` whose derivative is the central difference (a custom vjp
+timeseries/_params.ts	49	Parameter transforms of the time-series fits: partial autocorrelations to and from autoregressive coefficients (the Durbin-Levinson recursion), and the map from unconstra
+timeseries/_profile.ts	309	The shared kernels of the matrix-profile algorithms, private to the matrix-profile methods: STUMPY's preprocessing for diagonal traversal, the z-normalised diagonal kerne
+timeseries/_series.ts	14	Shared by the time-series files: a series argument as a plain Float64Array of primal values.
+timeseries/_volatility.ts	25	Pieces shared by the conditional-variance models: the `arch` backcast of the pre-sample variance and the constant of the Student-t log-density.
+timeseries/acf.ts	184	Sample correlation functions of a series, statsmodels style: the autocovariance, the autocorrelation function with Bartlett confidence bands, the partial autocorrelation 
+timeseries/arima.ts	416	ARIMA and seasonal ARIMA with regression terms (SARIMAX), statsmodels style: the fit by exact Gaussian maximum likelihood (through the state-space form of the differenced
+timeseries/arma-fit.ts	495	Estimators of AR, MA and ARMA models: Yule-Walker, Burg and least squares for autoregressions, the innovations estimator of moving averages, the Hannan-Rissanen regressio
+timeseries/arma.ts	316	The theory of ARMA processes x_t = sum phi_j x_(t-j) + e_t + sum theta_j e_(t-j): the moving-average and autoregressive weights, the exact autocovariance, autocorrelation
+timeseries/asymmetric-volatility.ts	553	Asymmetric volatility models beside GARCH and GJR: EGARCH(p, o, q), where the log variance follows ln s2_t = omega + sum alpha_i (|z_(t-i)| - E|z|) + sum gamma_k z_(t-k) 
+timeseries/bocpd-detector.ts	227	Bayesian online changepoint detection as an estimator on the iterative base: the segment model (the kind of shift to look for, with the knobs of its prior), the hazard (t
+timeseries/box-cox.ts	110	Box-Cox transformed decomposition: the exponent lambda is chosen from the series (Guerrero's method, which makes the spread of the seasonal blocks independent of their le
+timeseries/changepoint-detectors.ts	158	Changepoint detectors behind one interface, so a page can run several on a series and lay their answers over the true changepoints: Bayesian online changepoint detection,
+timeseries/changepoint-scoring.ts	178	Scoring detected changepoints against true ones: precision and recall within a margin of tolerance (each true changepoint is matched to at most one detection, and a maxim
+timeseries/cointegration.ts	375	Tests for cointegration of integrated series, statsmodels style: the Engle-Granger two-step test (regress one series on the others with the chosen deterministic terms, th
+timeseries/decomposition.ts	133	Classical seasonal decomposition by moving averages (statsmodels' `seasonal_decompose`): the trend is a centred moving average over one period, the seasonal component the
+timeseries/differencing.ts	91	Differencing and its inverse: the lag-`k` difference applied `d` times, the polynomial of a mixed regular and seasonal difference (1 - B)^d (1 - B^s)^D, and integration, 
+timeseries/ets-intervals.ts	167	Prediction intervals for ETS models of every type, after Hyndman, Koehler, Ord and Snyder (2008, chapter 6)
+timeseries/features.ts	235	A feature set for a time series, returned as a labelled vector: the summary statistics, autocorrelation structure, entropy measures (sample, approximate, permutation, spe
+timeseries/hierarchy.ts	291	Hierarchical and grouped time series and the reconciliation of their forecasts (Hyndman et al.; Wickramasuriya et al.'s MinT): the summing matrix S of a tree or of groupi
+timeseries/learned-shapelets.ts	444	Learned shapelets (Grabocka, Schilling, Wistuba and Schmidt-Thieme 2014): instead of searching the training series for discriminative subsequences, the shapelets are para
+timeseries/matrix-profile.ts	283	The exact matrix profile and its anytime relatives, as in STUMPY: for every window of a series the distance to its nearest neighbouring windows (z-normalised, or raw p-no
+timeseries/motifs.ts	297	Pattern discovery from a matrix profile, as in stumpy: all matches of a query, the top motifs (repeated patterns, the windows with the closest neighbours) with their matc
+timeseries/multidimensional-profile.ts	395	The multidimensional matrix profile (mSTAMP and mSTOMP, as stumpy's `mstump`): for multichannel series, the distance from each window to its best match using its k most s
+timeseries/online-detection.ts	271	Sequential change detectors for a stream, one observation per step: the two-sided tabular CUSUM of Page, which accumulates standardised deviations beyond an allowance unt
+timeseries/pan-profile.ts	237	The pan matrix profile (stumpy's `stimp`): matrix profiles across a range of window lengths, computed in breadth-first order as an anytime algorithm so a coarse picture o
+timeseries/scrimp.ts	211	The approximate and anytime matrix profiles of the SCRIMP family: PreSCRIMP, which seeds a profile from the exact distance profiles of a sample of rows and propagates eac
+timeseries/segmentation.ts	347	Semantic segmentation of a time series from its matrix profile: FLUSS (as stumpy's `fluss`) counts the nearest-neighbour arcs crossing each position, corrects them agains
+timeseries/shapelets.ts	323	Shapelets, the subsequences that tell classes of series apart (Ye and Keogh): the distance from a series to a shapelet is the smallest (optionally z-normalised) mean squa
+timeseries/smoothing.ts	662	Exponential smoothing as ETS state-space models (Hyndman et al., statsmodels' `ETSModel`): the error is additive or multiplicative, the trend none, additive or multiplica
+timeseries/snippets.ts	313	Summaries of time series by representative windows: MPdist, a matrix-profile distance between series robust to their lengths, snippets (Imani et al., 2018) that cover a s
+timeseries/state-filters.ts	314	Filters of state-space models as estimators on the iterative base
+timeseries/state-space.ts	332	State-space forms of ARMA models and the filters that serve them: the Harvey form of an ARMA(p, q) as a `LinearGaussianModel` (so the library's Kalman filter, smoother an
+timeseries/stl.ts	538	STL, the seasonal-trend decomposition by loess (Cleveland et al
+timeseries/stumpi.ts	246	The incremental matrix profile of a stream (STUMPY's `stumpi`): the state after a series, the O(n) update when one more value arrives (optionally dropping the oldest, so 
+timeseries/var.ts	458	Vector autoregression, statsmodels' `VAR`: the least-squares fit of y_t = c + A_1 y_(t-1) + ... + A_p y_(t-p) + u_t with its covariance, likelihood and information criter
+timeseries/vecm.ts	526	Vector error-correction models, statsmodels' `VECM`: dy_t = alpha beta' y_(t-1) + Gamma_1 dy_(t-1) + ... + deterministic terms + u_t, with the cointegration rank r given
+timeseries/volatility.ts	602	Conditional volatility models in the form of the `arch` package: GARCH(p, o, q) with a constant or zero mean, where the variance follows sigma2_t = omega + sum alpha_i e2

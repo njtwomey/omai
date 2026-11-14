@@ -1,0 +1,19 @@
+rl/agent.ts	118	The agent contract of reinforcement learning: policies, transitions, and agents as pure functions over an explicit learning state (`act` explores, `learn` folds in a tran
+rl/bandits.ts	271	Multi-armed bandits, the simplest reinforcement learning problem: repeatedly choose among arms with unknown reward distributions, balancing exploration against exploitati
+rl/buffers.ts	753	Experience storage for reinforcement learning, as persistent (immutable) values: a replay buffer as in stable-baselines3, a sum tree and prioritised replay with importanc
+rl/env.ts	177	The environment contract, gymnax style: environments as pure functions whose `reset` and `step` take keys and return new states, so episodes are reproducible and can be r
+rl/evaluation.ts	603	Reliable evaluation of reinforcement learning results across runs and tasks, following rliable (Agarwal et al.): the interquartile mean, aggregate mean and median, optima
+rl/exploration.ts	239	Exploration bonuses that reward an agent for visiting novel states: count-based bonuses with visit tables, pseudo-counts from a density model, SimHash codes for continuou
+rl/gym.ts	184	A gymnasium-like front door to the environments: listing the definitions a module exports, `make` (time limits and wrappers applied, as `gymnasium.make`), and `GymEnv`, a
+rl/mdp.ts	758	Tabular Markov decision processes and their exact solutions: MDPs in arrays, built directly or from an environment's model, one-step Bellman backups and greedy policies, 
+rl/models.ts	275	Learned dynamics models for model-based reinforcement learning: ensembles of models that predict the change in observation and the reward, with the split of uncertainty i
+rl/multi-agent.ts	642	Multi-agent environments in PettingZoo's two forms as pure functions: simultaneous-move parallel environments and turn-based agent-environment cycles
+rl/observation-wrappers.ts	305	Environment wrappers that change what the agent observes, as in gymnasium: running normalisation, frame stacking, flattening structured observations, one-hot encoding of 
+rl/off-policy.ts	569	Off-policy evaluation: estimating how well a new policy would do from data logged under a different one
+rl/planning.ts	811	Planning with an environment used as its own model: Monte Carlo tree search (UCT, or PUCT with priors and a value function as in AlphaZero) as a traced algorithm, its ver
+rl/policies.ts	369	Policies and action distributions: epsilon-greedy and Boltzmann (softmax) action selection over values, policy heads for policy-gradient and actor-critic methods (categor
+rl/returns.ts	357	Return and advantage estimators, the targets that value-based and policy-gradient methods learn from: discounted returns, one-step TD targets and errors, n-step and lambd
+rl/rollout.ts	327	Running policies in environments: a rollout as a traced algorithm stepping one environment step at a time, policy evaluation over episodes as stable-baselines3's `evaluat
+rl/training.ts	399	The training loop of reinforcement learning (stable-baselines3's `learn`): an agent acts, the environment steps and the agent learns, as a traced algorithm with periodic 
+rl/vector.ts	216	Vectorised environments: several copies of an environment stepped together with independent keys and automatic resets, as gymnasium's SyncVectorEnv and gymnax's vmap, plu
+rl/wrappers.ts	546	Environment wrappers that change episodes, rewards and actions, as in gymnasium: time limits, episode statistics, running mean and variance, reward normalisation, transfo

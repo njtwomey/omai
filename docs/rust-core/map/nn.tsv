@@ -1,0 +1,103 @@
+nn/additive/additive-model.ts	recipes/nn/additive/model.rs	port	
+nn/additive/bspline.ts	numeric/approximation/interp/basis/bspline.rs	merge-into-owner	the AD form of the Cox-de Boor basis is the one B-spline definition written over differentiable values (X24)
+nn/additive/heads.ts	recipes/nn/additive/heads.rs	port	
+nn/additive/knots.ts	recipes/nn/additive/knots.rs	port	
+nn/additive/spline-layer.ts	recipes/nn/additive/spline_layer.rs	port	
+nn/additive/terms.ts	recipes/nn/additive/terms.rs	port	
+nn/adversarial.ts	recipes/nn/robust/attack/gradient.rs; recipes/nn/robust/attack/optimise.rs; recipes/nn/robust/attack/blackbox.rs; recipes/nn/robust/training.rs	split	1,218 lines: three attack families and adversarial training
+nn/blocks/continuous.ts	recipes/nn/arch/science/continuous.rs	port	solves through base/numerics/ode; sensitivities by the adjoint rule
+nn/blocks/experts.ts	recipes/nn/arch/transformer/experts.rs	port	
+nn/blocks/flow.ts	recipes/nn/generative/flow/continuous.rs	port	FFJORD over base/numerics/ode
+nn/blocks/forecasting.ts	recipes/nn/arch/sequence/forecast.rs	port	a neural forecaster; classical forecasters are methods/time/series
+nn/blocks/generative.ts	recipes/nn/generative/diffusion/unet.rs; recipes/nn/generative/flow/coupling.rs	split	U-Net blocks for diffusion and coupling layers for flows
+nn/blocks/graph.ts	recipes/nn/arch/relational/graph.rs	port	
+nn/blocks/hippo.ts	numeric/functional/init/structured.rs	port	HiPPO-LegS, LegT, LagT, NPLR and S4D eigenvalues are initialisers
+nn/blocks/hopfield.ts	recipes/nn/generative/energy/hopfield.rs	port	
+nn/blocks/linear-attention.ts	recipes/nn/arch/sequence/linear_attention.rs	port	
+nn/blocks/mamba.ts	recipes/nn/arch/sequence/mamba.rs	port	
+nn/blocks/masked.ts	recipes/nn/arch/vision/masked.rs	port	
+nn/blocks/mechanics.ts	recipes/nn/arch/science/mechanics.rs	port	
+nn/blocks/mixer.ts	recipes/nn/arch/sequence/mixer.rs	port	
+nn/blocks/mixers.ts	recipes/nn/arch/sequence/mixers.rs	port	
+nn/blocks/operators.ts	recipes/nn/arch/science/operators.rs	port	
+nn/blocks/rbm.ts	recipes/nn/generative/energy/rbm.rs	port	
+nn/blocks/recommender.ts	recipes/nn/arch/relational/recommender.rs	port	
+nn/blocks/recurrent-mixers.ts	recipes/nn/arch/sequence/recurrent.rs	port	
+nn/blocks/sequence-generation.ts	recipes/nn/arch/sequence/generate.rs	port	
+nn/blocks/sequence-model.ts	recipes/nn/arch/sequence/model.rs	port	
+nn/blocks/sequence.ts	recipes/nn/arch/sequence/blocks.rs	port	
+nn/blocks/state-space.ts	recipes/nn/arch/sequence/state_space.rs	port	
+nn/blocks/transformer.ts	recipes/nn/arch/transformer/block.rs	port	
+nn/blocks/vision.ts	recipes/nn/arch/vision/blocks.rs	port	
+nn/certify.ts	recipes/nn/robust/certify/smoothing.rs; recipes/nn/robust/certify/interval.rs; recipes/nn/robust/certify/lipschitz.rs	split	
+nn/decoding/_shared.ts	recipes/nn/decode/generate.rs	merge-into-owner	shared decoding helpers
+nn/decoding/beam.ts	recipes/nn/decode/beam.rs	port	
+nn/decoding/constraints.ts	recipes/nn/decode/constraints.rs	port	
+nn/decoding/generate.ts	recipes/nn/decode/generate.rs	port	
+nn/decoding/processors.ts	recipes/nn/decode/processors.rs	port	
+nn/decoding/speculative.ts	recipes/nn/decode/speculative.rs	port	
+nn/describe.ts	recipes/nn/module/inspect/describe.rs	port	
+nn/equivariant.ts	recipes/nn/arch/vision/equivariant.rs	port	
+nn/functional/activations.ts	numeric/functional/ops/activation.rs	port	torch.nn.functional style
+nn/functional/attention.ts	numeric/functional/ops/attention.rs	port	
+nn/functional/conv.ts	numeric/functional/ops/spatial/conv.rs	port	the convolution kernel is base/numerics/transform/conv_nd
+nn/functional/coordinate-encodings.ts	numeric/functional/ops/encoding/coordinate.rs	port	its hash mixer is base/random (X14)
+nn/functional/graph.ts	numeric/functional/ops/relational/graph.rs	port	gather and scatter from tensor
+nn/functional/linear-recurrent.ts	numeric/functional/ops/sequence/linear_recurrent.rs	port	
+nn/functional/linear.ts	numeric/functional/ops/linear.rs	port	
+nn/functional/normalisation.ts	numeric/functional/ops/norm.rs	port	
+nn/functional/pooling.ts	numeric/functional/ops/spatial/pool.rs	port	
+nn/functional/positional.ts	numeric/functional/ops/encoding/positional.rs	port	
+nn/functional/recurrent.ts	numeric/functional/ops/sequence/recurrent.rs	port	
+nn/functional/regularisation.ts	numeric/functional/ops/dropout.rs	port	
+nn/functional/sampling.ts	numeric/functional/ops/spatial/resample.rs	port	
+nn/functional/sets.ts	numeric/functional/ops/relational/sets.rs	port	
+nn/functional/state-space.ts	numeric/functional/ops/sequence/state_space.rs	port	844 lines: discretisation, scans, SSD, LRU
+nn/functional/vision.ts	numeric/functional/ops/spatial/image.rs	port	
+nn/init.ts	numeric/functional/init/fan.rs; numeric/functional/init/scheme.rs; numeric/functional/init/fill.rs	split	fans and gains, schemes, fills
+nn/kan/curves.ts	recipes/nn/additive/kan/curves.rs	port	
+nn/kan/edge-bases.ts	recipes/nn/additive/kan/edge_bases.rs	port	
+nn/kan/grid.ts	recipes/nn/additive/kan/grid.rs	port	
+nn/kan/kan-layer.ts	recipes/nn/additive/kan/layer.rs	port	
+nn/kan/kan.ts	recipes/nn/additive/kan/network.rs	port	
+nn/kan/prune.ts	recipes/nn/additive/kan/prune.rs	port	
+nn/kan/sparsity.ts	recipes/nn/additive/kan/sparsity.rs	port	
+nn/kan/symbolic.ts	recipes/nn/additive/kan/symbolic.rs	port	uses reason/symbolic for expression forms
+nn/language-model.ts	recipes/nn/decode/model.rs	port	
+nn/module/activations.ts	recipes/nn/module/layers/activation.rs	port	
+nn/module/adapters.ts	recipes/nn/module/core/adapt.rs	port	
+nn/module/attention.ts	recipes/nn/module/sequence/attention.rs	port	
+nn/module/containers.ts	recipes/nn/module/core/container.rs	port	
+nn/module/conv.ts	recipes/nn/module/spatial/conv.rs	port	
+nn/module/coordinate-encodings.ts	recipes/nn/module/layers/encoding.rs	port	
+nn/module/graph.ts	recipes/nn/module/relational/graph.rs	port	
+nn/module/layers.ts	recipes/nn/module/layers/linear.rs	port	
+nn/module/module.ts	recipes/nn/module/core/module.rs	port	
+nn/module/normalisation.ts	recipes/nn/module/layers/norm.rs	port	
+nn/module/parametrisation.ts	recipes/nn/module/core/parametrise.rs	port	
+nn/module/pooling.ts	recipes/nn/module/spatial/pool.rs	port	
+nn/module/positional.ts	recipes/nn/module/layers/positional.rs	port	
+nn/module/recurrent.ts	recipes/nn/module/sequence/recurrent.rs	port	
+nn/module/regularisation.ts	recipes/nn/module/layers/regularise.rs	port	
+nn/module/sets.ts	recipes/nn/module/relational/sets.rs	port	
+nn/module/siren.ts	recipes/nn/module/layers/siren.rs	port	
+nn/module/transformer.ts	recipes/nn/module/sequence/transformer.rs	port	
+nn/module/vision.ts	recipes/nn/module/spatial/image.rs	port	
+nn/pruning-iterative.ts	recipes/nn/compress/lottery.rs	port	
+nn/pruning-options.ts	recipes/nn/compress/lottery.rs	merge-into-owner	the ranking-scope and rewind option tables become enums
+nn/pruning.ts	recipes/nn/compress/prune.rs	port	
+nn/quantise-options.ts	recipes/nn/compress/gptq.rs	merge-into-owner	the column-order option becomes an enum
+nn/quantise.ts	recipes/nn/compress/quantise.rs; recipes/nn/compress/gptq.rs	split	quantisation parameters and PTQ; the GPTQ procedure
+nn/receptive-field.ts	recipes/nn/module/inspect/receptive_field.rs	port	
+nn/swag.ts	recipes/nn/bayes/swag.rs	port	
+nn/training/alternating.ts	engines/neural/train/engine/alternating.rs	port	
+nn/training/callbacks.ts	engines/neural/train/hooks/controllers.rs; engines/neural/train/hooks/observers.rs	split	early stopping and schedules are controllers; loggers are observers (the old registry of string-named loggers is gone)
+nn/training/fit.ts	engines/neural/train/engine/fit.rs	port	the one training loop; 19 hand loops (X17) call it or the minimizer
+nn/training/serialise.ts	engines/neural/train/checkpoint.rs	port	
+nn/training/state.ts	engines/neural/train/engine/state.rs	port	
+nn/variational/bayes-linear.ts	recipes/nn/bayes/variational/layer.rs	port	
+nn/variational/bayes-network.ts	recipes/nn/bayes/variational/network.rs	port	
+nn/variational/elbo.ts	recipes/nn/bayes/variational/elbo.rs	port	its Gaussian KL is the divergence owner (X20)
+nn/variational/forward.ts	recipes/nn/bayes/variational/forward.rs	port	
+nn/variational/laplace.ts	recipes/nn/bayes/variational/laplace.rs	port	
+nn/variational/predictive.ts	recipes/nn/bayes/variational/predictive.rs	port	

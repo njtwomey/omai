@@ -1,0 +1,40 @@
+vision/_image.ts	121	Plumbing shared by the vision files: images as interleaved float64 rasters (`[H, W]` or `[H, W, C]`, channels last), point lists in OpenCV's (x, y) order, single-precisio
+vision/_refine.ts	90	Shared plumbing of the geometry files: small row-major matrix helpers over the BLAS and LAPACK kernels of `numerics/linalg`, the null vector of a homogeneous system, and 
+vision/algorithm-options.ts	207	The slots of the stepped vision algorithms that vary as option tables: how soft non-maximum suppression decays a score (Gaussian or linear), how strongly seam-carving mas
+vision/background.ts	248	Background subtraction over video frames: the running average (cv2.accumulateWeighted) with a difference threshold, and Stauffer and Grimson's adaptive mixture of Gaussia
+vision/blur.ts	211	Smoothing filters with OpenCV's parameterisation: `getGaussianKernel` (its fixed small kernels and the sigma it derives from the size), `gaussianBlur`, the normalised box
+vision/boxes.ts	571	Axis-aligned boxes for detection, torchvision.ops and OpenCV dnn style: the xyxy, xywh and cxcywh formats and their conversions, areas, clipping, scaling and small-box re
+vision/calibration.ts	352	Camera calibration and stereo rectification, OpenCV style: Zhang's method for planar targets (a homography per view, intrinsics from the image of the absolute conic, extr
+vision/camera.ts	673	The pinhole camera with lens distortion, as OpenCV models it: rotation vectors (`Rodrigues`, over `numerics/geometry` rotations), projection of 3-D points with radial, ta
+vision/colour-balance.ts	177	Tone and colour balance of images in [0, 1]: the sRGB transfer curve both ways, power-law gamma correction (as skimage.exposure.adjust_gamma), white balance by the grey-w
+vision/colour.ts	366	Colour spaces, as OpenCV's `cvtColor` defines them for floating-point images in [0, 1] (channels last, RGB order): grey by the ITU-R BT.601 or BT.709 luma weights, HSV wi
+vision/components.ts	374	Regions of images, OpenCV style: connected components with their statistics (`cv2.connectedComponentsWithStats`, over the labelling of `signal/image`: bounding boxes, are
+vision/contours.ts	790	Contours of binary images, as OpenCV finds and measures them: `findContours` (Suzuki and Abe's border following, with OpenCV's starting points, directions, retrieval mode
+vision/denoise.ts	431	Image denoising and inpainting: non-local means (Buades et al
+vision/descriptors.ts	291	Local descriptors of keypoints: a SIFT-like 128-dimensional gradient-histogram descriptor (4 x 4 cells of 8 orientations over a window rotated to the keypoint's angle, tr
+vision/draw.ts	583	Drawing into images for exposition, OpenCV style but functional (each call returns a new image): lines by OpenCV's Bresenham line iterator (8- or 4-connected) and anti-al
+vision/edges.ts	369	Edges and lines in steps a session can scrub through: the Canny detector as its stages (smoothing, gradient, non-maximum suppression, the double threshold, then hysteresi
+vision/epipolar.ts	310	Calibrated two-view geometry, OpenCV style: the essential matrix of normalised correspondences (the eight-point algorithm projected onto the essential manifold, with RANS
+vision/fast.ts	145	Keypoints and the FAST corner detector (Rosten and Drummond 2006), as OpenCV's FastFeatureDetector runs it on 256 levels: a pixel is a corner when nine contiguous pixels 
+vision/fitting.ts	518	Shapes fitted to point sets, OpenCV style: the minimum-area rotated rectangle by rotating calipers (`minAreaRect`, in OpenCV's single precision and angle convention) and 
+vision/geometry.ts	409	Planar and two-view geometry from point correspondences, OpenCV style: the exact perspective and affine transforms of four and three point pairs, mapping points through a
+vision/grabcut.ts	197	GrabCut-lite (Rother, Kolmogorov and Blake 2004) as a traced algorithm: Gaussian mixture colour models of the foreground and background (fitted by `mixture`'s EM), altern
+vision/greedy-contract.ts	47	What the greedy vision algorithms log: soft non-maximum suppression and Hough peak picking log the box or peak kept and how much they suppressed; region growing logs the 
+vision/haar.ts	487	Haar-like features and Viola-Jones cascades: the five rectangle feature types of scikit-image's haar_like_feature (enumerated in its order and evaluated on an integral im
+vision/histograms.ts	531	Image histograms and the operations built on them, OpenCV and scikit-image style: N-dimensional histograms of chosen channels, histogram equalisation and contrast-limited
+vision/hog-detector.ts	117	Sliding-window detection with HOG features (Dalal and Triggs 2005): the descriptor of each window (signal's hog, scikit-image's) scored by a linear classifier over an ima
+vision/hull.ts	286	Convex hulls of point sets as OpenCV returns them (`cv2.convexHull` by Sklansky's scan over the points sorted by x, with OpenCV's starting vertex, orientation and index o
+vision/lines.ts	239	Line segment detection after LSD (von Gioi, Jakubowicz, Morel and Randall 2012), following OpenCV's LineSegmentDetector at 256 levels: level-line angles from a 2 x 2 grad
+vision/matching.ts	151	Descriptor matching, OpenCV's BFMatcher: brute-force nearest neighbours under the L2, L1 or Hamming distance, the cross-check that keeps only mutual nearest neighbours, t
+vision/moments.ts	293	Moments of shapes, as OpenCV computes them: the spatial, central and normalised moments up to order three of a polygon (by Green's theorem over its edges) or of an image 
+vision/patches.ts	317	Image patches and pixel graphs, scikit-learn's `feature_extraction.image`: `extractPatches2d` cuts every (or a random sample of) overlapping window of an image, `reconstr
+vision/pyramids.ts	229	Image pyramids with OpenCV's 5-tap Burt-Adelson kernel [1, 4, 6, 4, 1] / 16: `pyrDown` (smooth and drop every other row and column), `pyrUp` (insert zeros and smooth, wit
+vision/refinement.ts	83	The stepped form of the jointly refined geometry (calibration, bundle adjustment): `optim`'s Levenberg-Marquardt algorithm wrapped so that each step also decodes the para
+vision/scale-space.ts	274	Scale-invariant keypoints, SIFT style (Lowe 2004): a Gaussian scale space in octaves, its difference-of-Gaussian extrema refined to sub-pixel and sub-scale position by a 
+vision/seams.ts	307	Seam carving (Avidan and Shamir 2007): the gradient energy of an image, the minimum-energy vertical seam by dynamic programming (each row's pixel adjacent to the next's),
+vision/segmentation.ts	668	Region segmentation of images: SLIC superpixels (Achanta et al
+vision/sfm.ts	357	Structure from motion in steps
+vision/snakes.ts	180	Active contours (snakes; Kass, Witkin and Terzopoulos 1988) as a traced algorithm: a closed or open polygon moves under its internal elasticity (alpha) and rigidity (beta
+vision/stereo.ts	331	Stereo correspondence on rectified pairs: block-matching disparity (SAD, SSD or normalised cross-correlation over a window, winner-takes-all with parabolic sub-pixel refi
+vision/thresholds.ts	324	Thresholding, OpenCV and scikit-image style: the five global rules of `cv2.threshold` with a fixed value or one chosen automatically (Otsu and Li from `signal/image`, the
+vision/tracking.ts	696	Tracking objects and points through frames: SORT (Bewley et al

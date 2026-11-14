@@ -1,0 +1,82 @@
+learn/_classify.ts	134	What the classifiers and regressors written on the iterative base share (not exported from the domain): the verbs of a classifier built from per-class scores, the default
+learn/_shared.ts	124	Helpers shared by the learn modules (not exported from the domain).
+learn/_staged.ts	78	Ensembles of base-estimator fits, one fit per step (not exported from the domain): the algorithm the multiclass, multilabel and multi-output wrappers share, and the small
+learn/_stages.ts	229	What a pipeline records of each stage beyond its shapes: the stage's data (rows, classes, column statistics), its fitted parameters in full, and, for the final estimator,
+learn/active-learning-options.ts	69	The slot of stream-based active learning that varies as an option table: the uncertainty measure that decides whether an arriving row is worth a label (least confidence, 
+learn/active-learning.ts	1121	Active learning, where the model chooses which unlabelled examples to have labelled next so it learns from fewer labels, modAL style
+learn/bases/_agent.ts	108	The parts of the agent base that do not depend on a particular: the value and action maps of a tabular agent's state laid out on a grid, and an episode (with the maps at 
+learn/bases/_session.ts	45	Sessions with extra verbs: `extendSession` delegates a session's verbs one by one (`t`, `state` and `status` are getters, so no spread) and adds what a base offers beside
+learn/bases/_trainer.ts	178	The parts of the trainer base that do not depend on a particular: the plan arithmetic, the data to tabular form, the default metrics of a kind, the layers of a network an
+learn/bases/agent.ts	368	The agent base: a method whose run is an agent learning in an environment
+learn/bases/iterative.ts	387	The iterative base: an estimator whose fit is an `Algorithm` of the library run as a session
+learn/bases/kinds.ts	110	The estimator kinds as add-ons to a base: what a classifier, a regressor, a clusterer, a transformer or an outlier detector brings to every method of its kind, whatever w
+learn/bases/sweep.ts	665	The sweep and repeated-fit base: a study that runs an inner `Method` as a `session` over a grid or a sample of some of its knobs, one trial per step, as an `Algorithm` th
+learn/bases/trainer.ts	488	The trainer base: an estimator whose fit is minibatch training of a module from `nn`, run as a session
+learn/bayes-by-backprop-vi-fit.ts	97	Bayes by Backprop as a row of the variational suite (`probprog/variational/suite`): a fitter that takes a target whose model carries the data of a small regression networ
+learn/bayes-by-backprop.ts	484	Bayes by Backprop (Blundell et al
+learn/calibration.ts	1062	Probability calibration, which maps a classifier's scores to probabilities that match observed frequencies
+learn/click-models.ts	560	Click models: what a log of ranked lists and clicks says about which results are relevant when users look at the top of the list more than the bottom
+learn/compose.ts	944	Composing estimators, scikit-learn style: `pipeline` chains transformers and a final estimator (with imbalanced-learn's resampling steps and an optional cache of fitted s
+learn/conformal-options.ts	50	The slot of adaptive conformal inference that varies as an option table: how much of the past residuals the interval is calibrated on, either all of them or the most rece
+learn/conformal.ts	1084	Conformal prediction, which turns any model's point predictions into prediction intervals or label sets with guaranteed coverage under exchangeability, MAPIE style
+learn/coresets.ts	743	Coreset construction and weighted subset selection: Gonzalez's greedy k-center traversal (`kCenterGreedyAlgorithm`, `kCenterGreedy`), Welling's kernel herding in RKHS (`h
+learn/density-ratio.ts	854	Density-ratio estimation `w(x) = p_test(x) / p_train(x)` for covariate shift, three ways: a probabilistic domain classifier of any base estimator (`classifierDensityRatio
+learn/discriminant.ts	667	Discriminant analysis: linear (pooled covariance), quadratic (one covariance per class) and everything between, as one estimator whose covariance is shrunk towards a scal
+learn/dp-sgd.ts	520	Differentially private training by DP-SGD (Abadi et al
+learn/drift.ts	933	Stream concept-drift detection and distribution-monitoring statistics: Gama's Drift Detection Method (`ddmAlgorithm`, `ddm`), Baena-Garcia's Early Drift Detection Method 
+learn/dummy.ts	316	Baselines that ignore the features: `dummyClassifier` (the class prior, the most frequent class, a draw from the prior, a uniform draw, or a constant label) and `dummyReg
+learn/estimator.ts	552	The estimator protocol every learner in the library follows, scikit-learn's ideas in functional form: an `Estimator` has hyperparameters and an optional tuning space, and
+learn/explained.ts	758	Explained estimators: estimators whose `fit` also returns exposition records, the plain data views and sentences use to show how a model was learnt (the exposition contra
+learn/feature-selection-options.ts	54	The slot of recursive feature elimination that varies as an option table: how many features go in a round, either a fixed number (sklearn's integer `step`) or a fraction 
+learn/feature-selection-wrappers.ts	739	Wrapper feature selection, which chooses features by refitting a model on candidate subsets: recursive feature elimination (`rfe`, and `rfecv` with the count chosen by cr
+learn/feature-selection.ts	538	Filter feature selection, scikit-learn style: univariate scores (ANOVA F, correlation and regression F tests, chi-squared, and mutual information by nearest-neighbour est
+learn/feature-synthesis.ts	320	Deep feature synthesis (Kanter and Veeramachaneni 2015), small: given a table of entities and tables of child rows that point at them (orders of customers, sessions of us
+learn/kan-progressive.ts	517	The Kolmogorov-Arnold paper's loop as one staged `Algorithm` on the iterative base: train a small-grid network with the sparsification penalties, prune it to what mattere
+learn/kan.ts	415	Kolmogorov-Arnold networks as estimators on the trainer base (`learn/bases`): `kanRegressor` (squared error) and `kanClassifier` (cross-entropy over a logit per class)
+learn/knockoffs.ts	481	Knockoff variable selection with false discovery rate control (Barber and Candes 2015; Candes, Fan, Janson and Lv 2018)
+learn/metric-learning.ts	744	Metric learning: a linear map `L` such that Euclidean distance after `L` serves nearest-neighbour classification
+learn/model-selection/_state.ts	23	Helpers for the states of the model-selection algorithms: scores may be NaN (a failed fold), which JSON cannot carry.
+learn/model-selection/adaptive.ts	467	Adaptive data analysis: how reusing one holdout set for many adaptively chosen queries overfits to it, and the two mechanisms that keep the answers honest
+learn/model-selection/blocked-splitters.ts	380	Cross-validation splitters for dependent data, where random folds would leak information: time-series splits with expanding, sliding and blocked windows, purged k-fold wi
+learn/model-selection/compare.ts	504	Comparing learning algorithms from cross-validation or resampling scores: the corrected resampled t-test of Nadeau and Bengio (the plain resampled t-test is anti-conserva
+learn/model-selection/criteria.ts	428	Model selection without (or with cheap) refitting: the information criteria AIC, AICc and BIC, Mallows' Cp, generalised cross-validation and exact leave-one-out for linea
+learn/model-selection/cross-validation.ts	921	Cross-validation, scikit-learn style: `crossValidate` and `crossValScore` fit an estimator on each fold's training rows and score it on the held-out rows, `crossValPredic
+learn/model-selection/search-options.ts	68	The candidate design of a hyperparameter search as an option table: the full grid of a set of value lists, or a number of random candidates drawn from a space or from the
+learn/model-selection/search.ts	632	Hyperparameter search with cross-validation, scikit-learn style: grids and random candidates (`parameterGrid`, `parameterSampler`), `gridSearchCV` and `randomizedSearchCV
+learn/model-selection/splitter-options.ts	105	The splitter of a cross-validation as an option table: k-fold, stratified k-fold, their repeated forms, shuffle splits and leave-one-out, each with the knobs of its own (
+learn/model-selection/splitters.ts	868	Cross-validation splitters, scikit-learn style: the `Splitter` contract (folds as a pure function of the data and a key) and the standard schemes: k-fold and its stratifi
+learn/model-selection/threshold.ts	346	Decision-threshold tuning for a binary classifier that gives probabilities or scores: `fixedThresholdClassifier` (scikit-learn's `FixedThresholdClassifier`) cuts the resp
+learn/mrmr.ts	169	Minimum-redundancy maximum-relevance feature selection (Peng, Long and Ding 2005): choose features one at a time that carry the most information about the target while sh
+learn/multiclass.ts	561	Multiclass reductions over any base estimator: one-versus-rest, one-versus-one, error-correcting output codes and (ensembles of) nested dichotomies
+learn/multilabel.ts	224	Multilabel classification over any binary base classifier: binary relevance (one classifier per label, independently), classifier chains (each label's classifier also see
+learn/multioutput.ts	416	Wrappers for several targets at once: `multiOutputRegressor` and `multiOutputClassifier` fit one base estimator per output (independently), `regressorChain` fits them in 
+learn/naive-bayes.ts	1062	Naive Bayes classifiers as one family over sufficient statistics: Gaussian, multinomial, Bernoulli, categorical and complement naive Bayes, each updated one weighted row 
+learn/neighbours.ts	816	Nearest-neighbour learners over the spatial indexes: the k-nearest classifier and regressor with uniform or distance weights and any metric of `distances` (brute force, o
+learn/noisy-labels.ts	325	Training with noisy labels: the loss corrections that use the noise-transition matrix (forward and backward, Patrini et al
+learn/pava-options.ts	42	The slot of the pool-adjacent-violators algorithm that varies as an option table: the direction of the monotone fit (non-decreasing or non-increasing), each with the sign
+learn/pava.ts	191	Pool adjacent violators as a steppable algorithm
+learn/preprocessing/_sampling.ts	145	Private helpers shared by the resamplers: the classes of the data, assembly of a resampled set, nearest neighbours within a matrix, interpolation between neighbours (SMOT
+learn/preprocessing/aggregates.ts	171	Aggregate features over groups and windows, the building blocks of tabular and time-series feature engineering: per-row group statistics (the mean, spread or count of the
+learn/preprocessing/combined.ts	120	Combined samplers, imbalanced-learn style: over-sample the minority with SMOTE, then clean the result, with edited nearest neighbours (`smoteEnn`) or by removing Tomek li
+learn/preprocessing/encoders.ts	736	Encoders for categorical data, scikit-learn style: one-hot and ordinal encoders with handling of unknown and infrequent categories, label encoding and binarisation of tar
+learn/preprocessing/features.ts	641	Feature expansions and transforms, scikit-learn style: polynomial and interaction features, B-spline basis expansions, binning of continuous features by width, quantiles 
+learn/preprocessing/imputation.ts	700	Missing-value imputation, scikit-learn style: missing-value indicators, the simple imputer (mean, median, most frequent or a constant), k-nearest-neighbour imputation wit
+learn/preprocessing/oversampling.ts	510	The SMOTE variants beyond the plain, borderline and ADASYN forms of `resampling.ts`, imbalanced-learn style: SMOTEN for purely categorical features (neighbours by the val
+learn/preprocessing/resampling.ts	636	Resampling for imbalanced classes, imbalanced-learn style: resamplers change the training rows (and are applied only during fit in a pipeline)
+learn/preprocessing/scalers.ts	634	Feature scalers, scikit-learn style: standardisation to zero mean and unit variance, min-max and max-abs scaling, the robust scaler (median and percentile range), row nor
+learn/preprocessing/undersampling.ts	564	Under-sampling by editing and selection, imbalanced-learn style: the edited nearest neighbours family (a sample is dropped when its neighbours disagree with its class: `e
+learn/privacy-attacks.ts	696	Privacy attacks on a trained model, the measuring side of differential privacy: membership inference (is this record in the training set?) by a loss threshold (Yeom et al
+learn/privacy.ts	533	Differential privacy, which bounds how much any single person's data can change a released result, diffprivlib and opacus style
+learn/relief.ts	156	The Relief family of feature weights (Kira and Rendell 1992; Kononenko 1994): features are scored by how well they separate an instance from its nearest neighbours of oth
+learn/representation.ts	195	Measures of the quality of learned representations: the alignment and uniformity of Wang and Isola (2020), the two properties contrastive losses optimise (positive pairs 
+learn/scoring.ts	248	Scorers, scikit-learn style: functions of a fitted estimator and data where higher is better, with losses negated
+learn/selective-inference.ts	531	Post-selection inference by the polyhedral lemma (Lee, Sun, Sun and Taylor 2016; Tibshirani, Taylor, Lockhart and Tibshirani 2016)
+learn/semi-supervised.ts	1744	Semi-supervised classification and regression: a few labelled rows and many unlabelled ones (label `-1`, or NaN, in `y`)
+learn/sequence-model.ts	210	Sequence models as trainers: a language model or sequence-to-sequence predictor over token sequences, whose layers are the mixers of `nn/blocks` (Mamba, state-space layer
+learn/shift.ts	419	Label-shift estimation and correction: the target's class priors without target labels by Lipton's Black-Box Shift Estimation (`blackBoxShiftEstimate`) or the Saerens-Lat
+learn/stability-selection.ts	229	Stability selection with the Meinshausen-Buhlmann error bound (2010)
+learn/stream-active-learning.ts	201	Stream-based active learning: rows arrive one at a time and each is labelled only when the model is unsure of it (Cohn, Atlas and Ladner 1994)
+learn/theory.ts	1515	Statistical learning theory as functions, each with its assumptions stated: PAC sample complexity and generalisation bounds for finite classes (realisable and agnostic), 
+learn/uncertainty.ts	584	Predictive uncertainty quantification by deep ensembles (Lakshminarayanan, Pritzel and Blundell 2017) and Monte Carlo dropout (Gal and Ghahramani 2016): decomposing total
+learn/validation.ts	459	Input checking and array plumbing shared by the learners: reading feature matrices and target vectors as float64 with scikit-learn's errors, encoding class labels, sample
+learn/weak-supervision.ts	2060	Learning from weak labels: votes from noisy sources instead of one clean label

@@ -1,0 +1,78 @@
+pgm/_dense.ts	-	drop	number[][] conveniences over linalg; vanish with the shared matrix types
+pgm/_descent.ts	-	drop	a private copy of the minimizer loop (redundancy X17); use math/optimise
+pgm/_graph.ts	structures/graph/structure/core/graph.rs	merge-into-owner	OTHER-TIER: mutable undirected graph helpers
+pgm/causal/counterfactuals.ts	recipes/graphical/causal/counterfactual.rs	port	abduction, action, prediction in structural causal models
+pgm/causal/discovery.ts	recipes/graphical/causal/discovery.rs	port	GES and functional causal discovery; searches Markov equivalence classes
+pgm/causal/fci.ts	recipes/graphical/causal/fci.rs	port	constraint-based discovery with hidden confounders
+pgm/causal/identification.ts	recipes/graphical/causal/identification.rs	port	back-door, front-door, adjustment sets, adjustment formulas
+pgm/causal/interventions.ts	recipes/graphical/causal/intervention.rs	port	do-operator by graph surgery
+pgm/causal/scm.ts	recipes/graphical/causal/scm.rs	port	structural causal models
+pgm/choice-models.ts	recipes/learn/rating/choice.rs	port	OTHER-TIER: Plackett-Luce and Bradley-Terry are estimators on a SmoothProblem, not inference
+pgm/factor.ts	engines/infer/exact/table.rs	port	named discrete log tables: product, marginalise, reduce, max; the helper shared by enumeration, elimination, junction tree, chain, MAP and the learners
+pgm/gaussian-factor.ts	probability/dist/dist/natural/gaussian/canonical.rs	merge-into-owner	OTHER-TIER: canonical-form Gaussian factors: the information form of the natural crate (X18)
+pgm/graphs.ts	structures/graph/structure/core/graph.rs	merge-into-owner	OTHER-TIER: DAG, undirected, moral and interaction graphs, connectivity
+pgm/inference/_binary-cut.ts	engines/infer/exact/map/graph_cut.rs	merge-into-owner	Kolmogorov-Zabih construction and QPBO on the max-flow of math/graph/structure
+pgm/inference/_compiled.ts	recipes/graphical/pgm/model/factor_graph.rs	merge-into-owner	a discrete model compiled to indexed variables, factors and edges: one compilation, not two
+pgm/inference/_pairwise.ts	engines/infer/exact/map/pairwise.rs	port	pairwise energy form for the cut methods
+pgm/inference/belief-propagation.ts	engines/infer/message/algorithm/bp.rs	merge-into-owner	loopy BP is the Bp preset of the message engine over the discrete family; flooding, sequential, residual are its schedules
+pgm/inference/chain.ts	engines/infer/exact/chain.rs	port	forward-backward, Viterbi, FFBS, linear-chain CRF inference
+pgm/inference/cluster-updates.ts	engines/infer/mcmc/gibbs/cluster.rs	port	Swendsen-Wang and Wolff for the Potts model
+pgm/inference/elimination-options.ts	engines/infer/exact/elimination.rs	merge-into-owner	the semiring as a table: sum, max, others
+pgm/inference/elimination.ts	engines/infer/exact/elimination.rs	port	variable elimination queries on the log tables of exact/table.rs
+pgm/inference/enumerate.ts	engines/infer/exact/enumeration.rs	merge-into-owner	brute force kept as the reference of the junction tree
+pgm/inference/ep.ts	engines/infer/message/algorithm/ep.rs	merge-into-owner	discrete EP and Gaussian EP with quadrature sites: the fourth EP copy, becomes a configuration (X19)
+pgm/inference/gaussian-bp.ts	engines/infer/message/algorithm/bp.rs	merge-into-owner	Gaussian BP is Bp with the Gaussian family; the walk-summability test stays as a check
+pgm/inference/graph-cut-map.ts	engines/infer/exact/map/graph_cut.rs	port	exact for submodular binary models, roof duality otherwise
+pgm/inference/junction-tree.ts	engines/infer/exact/junction_tree.rs	port	junction tree from the tree decomposition of math/graph/structure, collect and distribute calibration
+pgm/inference/lp-relaxation-map.ts	engines/infer/message/algorithm/dual_map.rs	port	MAP by LP relaxation: direct LP and AD3, a dual message-passing method
+pgm/inference/map.ts	engines/infer/exact/map/max_product.rs	port	max-product, MPLP front, iterated conditional modes with restarts
+pgm/inference/sampling.ts	engines/infer/population/importance/likelihood_weighting.rs; engines/infer/mcmc/gibbs/discrete.rs	split	rejection sampling and likelihood weighting; Gibbs on a discrete factor graph
+pgm/inference/variational.ts	engines/infer/message/algorithm/vmp.rs; engines/infer/message/algorithm/bp.rs	split	mean field and VMP on discrete models; tree-reweighted BP as BP with edge-appearance powers
+pgm/irt.ts	recipes/learn/rating/irt.rs	port	OTHER-TIER: item response theory is an estimator on a SmoothProblem
+pgm/learning/_data.ts	recipes/graphical/pgm/learn/data.rs	port	coding of tabular data for the learners
+pgm/learning/baum-welch.ts	recipes/graphical/pgm/hmm/baum_welch.rs	port	EM for HMMs with forward-backward from exact/chain
+pgm/learning/equivalence.ts	recipes/graphical/pgm/learn/equivalence.rs	port	PDAGs, CPDAGs, Meek rules; used by structure learning and by causal discovery
+pgm/learning/factorial-hmm.ts	recipes/graphical/pgm/hmm/factorial.rs	port	
+pgm/learning/gmm-hmm.ts	recipes/graphical/pgm/hmm/gmm_hmm.rs	port	
+pgm/learning/hmm-variants.ts	recipes/graphical/pgm/hmm/variants.rs	port	left-right topology; Viterbi training
+pgm/learning/hsmm.ts	recipes/graphical/pgm/hmm/hsmm.rs	port	
+pgm/learning/independence.ts	recipes/graphical/pgm/learn/independence.rs	port	chi-square, G, Fisher z and partial-correlation tests; the tests come from math/stats
+pgm/learning/io-hmm.ts	recipes/graphical/pgm/hmm/io_hmm.rs	port	
+pgm/learning/parameters.ts	recipes/graphical/pgm/learn/parameters.rs	port	counts, ML and Dirichlet estimates of CPTs
+pgm/learning/scores.ts	recipes/graphical/pgm/learn/scores.rs	port	decomposable scores: BIC, AIC, K2, BDeu, BDs
+pgm/learning/structure.ts	recipes/graphical/pgm/learn/structure.rs	port	Chow-Liu, PC, hill climbing
+pgm/models/bayes-net.ts	recipes/graphical/pgm/model/bayes_net.rs	port	
+pgm/models/dynamic.ts	recipes/graphical/pgm/model/dbn.rs	port	2TBN, unrolling, filtering by the exact engines
+pgm/models/factor-graph.ts	recipes/graphical/pgm/model/factor_graph.rs	new-shape	the discrete factor graph over indexed variables and log tables; owns the compilation of any discrete pgm model
+pgm/models/influence.ts	recipes/graphical/pgm/model/influence.rs	port	influence diagrams solved by elimination with (sum, max)
+pgm/models/linear-gaussian.ts	recipes/graphical/pgm/model/linear_gaussian.rs	port	the model; its posterior comes from exact/gaussian, not elimination over T x n nodes
+pgm/models/markov-network.ts	recipes/graphical/pgm/model/markov_network.rs	port	
+pgm/models/plates.ts	recipes/graphical/pgm/model/plates.rs	port	
+pgm/models/state-space.ts	recipes/graphical/pgm/hmm/hmm.rs; recipes/graphical/pgm/model/linear_gaussian.rs	split	the HMM with categorical or Gaussian emissions; the linear dynamical system as a linear-Gaussian model
+pgm/ratings.ts	recipes/learn/rating/elo_glicko.rs; workbench/suites/models/hierarchical/ranking.rs	split	OTHER-TIER for Elo, Glicko, Glicko-2 (online rating filters); TrueSkill is EP on a model, covered by the ranking benchmark
+pgm/structure.ts	recipes/graphical/pgm/diagram.rs	port	any pgm model as a Structure record for the plate diagram
+pgm/structured/_graph-features.ts	recipes/learn/structured/graph/features.rs	port	OTHER-TIER: CRFs are estimators; inference comes from infer/exact
+pgm/structured/chain-oracle.ts	recipes/learn/structured/chain/oracle.rs	port	OTHER-TIER
+pgm/structured/compiled.ts	recipes/learn/structured/chain/compiled.rs	port	OTHER-TIER
+pgm/structured/crf-estimator.ts	recipes/learn/structured/chain/crf_estimator.rs	port	OTHER-TIER
+pgm/structured/crf-training.ts	recipes/learn/structured/chain/training.rs	port	OTHER-TIER
+pgm/structured/crf.ts	recipes/learn/structured/chain/crf.rs	port	OTHER-TIER
+pgm/structured/decoding.ts	recipes/learn/structured/chain/decoding.rs	port	OTHER-TIER: constrained and n-best decoding
+pgm/structured/features.ts	recipes/learn/structured/chain/features.rs	port	OTHER-TIER
+pgm/structured/general-crf-oracle.ts	recipes/learn/structured/graph/general_oracle.rs	port	OTHER-TIER
+pgm/structured/graph-crf-estimator.ts	recipes/learn/structured/graph/crf_estimator.rs	port	OTHER-TIER
+pgm/structured/graph-crf.ts	recipes/learn/structured/graph/crf.rs	port	OTHER-TIER
+pgm/structured/graph-oracle.ts	recipes/learn/structured/graph/oracle.rs	port	OTHER-TIER: expected feature counts from exact/chain and exact/junction_tree (gradient of log Z)
+pgm/structured/graph-pseudo-likelihood.ts	recipes/learn/structured/graph/pseudo_likelihood.rs	port	OTHER-TIER
+pgm/structured/graph-structures.ts	recipes/learn/structured/graph/structures.rs	port	OTHER-TIER: trees, grids, skip chains
+pgm/structured/latent-crf.ts	recipes/learn/structured/chain/latent_crf.rs	port	OTHER-TIER
+pgm/structured/memm.ts	recipes/learn/structured/chain/memm.rs	port	OTHER-TIER
+pgm/structured/neural-crf.ts	recipes/learn/structured/chain/neural_crf.rs	port	OTHER-TIER: the CRF layer of a neural tagger
+pgm/structured/objective.ts	recipes/learn/structured/objective.rs	port	OTHER-TIER: penalised conditional log-likelihood over a StructuredOracle
+pgm/structured/oracle.ts	recipes/learn/structured/oracle.rs	port	OTHER-TIER: the StructuredOracle contract
+pgm/structured/semi-markov-crf.ts	recipes/learn/structured/chain/semi_markov_crf.rs	port	OTHER-TIER
+pgm/structured/sequence-tagger.ts	recipes/learn/structured/chain/sequence_tagger.rs	port	OTHER-TIER: BiLSTM-CRF; may belong to methods/nn
+pgm/structured/solvers.ts	recipes/learn/structured/solvers.rs	port	OTHER-TIER: the solver slot over a StructuredProblem
+pgm/structured/structured-svm.ts	recipes/learn/structured/structured_svm.rs	port	OTHER-TIER
+pgm/triangulation-options.ts	structures/graph/structure/combinatorial/order.rs	merge-into-owner	OTHER-TIER: elimination criteria (min-degree, min-weight, min-fill) as an option table
+pgm/triangulation.ts	structures/graph/structure/combinatorial/order.rs; structures/graph/structure/combinatorial/clique.rs	split	OTHER-TIER: elimination orders and tree decomposition; the maximal-cliques step merges with graph/colouring.ts (X22)

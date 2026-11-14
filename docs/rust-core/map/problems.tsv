@@ -1,0 +1,8 @@
+problems/classic-puzzles.ts	recipes/decide/problems/puzzles.rs	port	
+problems/grid.ts	recipes/decide/problems/grid.rs	port	
+problems/maps.ts	recipes/decide/problems/maps.rs	port	
+problems/planning-domains.ts	recipes/decide/problems/planning.rs	port	
+problems/puzzles.ts	recipes/reason/constraint/instances/puzzles.rs	port	
+problems/registry.ts	recipes/decide/problems/registry.rs; recipes/reason/constraint/instances/registry.rs	split	one entry table per area, aggregated by surface/registry
+problems/sat-instances.ts	recipes/reason/constraint/instances/sat.rs	port	
+problems/tours.ts	recipes/decide/problems/tours.rs	port	

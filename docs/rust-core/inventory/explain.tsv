@@ -1,0 +1,25 @@
+explain/_outputs.ts	41	Shared by the perturbation explainers (private to lib/explain): reading a model's target output for many rows, and broadcasting a baseline to every row.
+explain/concepts.ts	218	Concept-based explanations (TCAV): a concept activation vector is the direction in a hidden layer that separates examples of a human concept from random examples; a class
+explain/counterfactual-options.ts	67	The slot of Wachter's counterfactual search that varies as an option table: the schedule of lambda, the weight of the prediction loss against the distance, which grows fr
+explain/counterfactuals.ts	1700	Counterfactual and contrastive explanations and recourse: the smallest change to a row that flips a model's decision
+explain/evaluation.ts	582	Evaluating explanations, in Quantus's categories: faithfulness (deletion and insertion curves, faithfulness correlation, monotonicity, ROAR's remove-and-retrain), robustn
+explain/examples.ts	335	Example-based explanations: the data points that represent a dataset (MMD-critic's prototypes) and those it represents badly (its criticisms), the nearest training exampl
+explain/glassbox.ts	89	Glass-box models, interpretable by construction: explainable boosting machines (GA2M: a shape function per feature and a few pairwise terms, learnt by cyclic gradient boo
+explain/gradients.ts	842	Gradient attributions for differentiable models (captum's family): saliency, input times gradient, integrated gradients with their quadrature rules, SmoothGrad and noise 
+explain/inspection.ts	995	Global inspection of fitted models (sklearn.inspection and beyond): permutation, conditional permutation and drop-column importance, partial dependence with ICE curves (c
+explain/internal.ts	340	Attributions inside a network (captum's layer and neuron methods): how much a hidden layer's units carry the target (activation times gradient, internal influence, layer 
+explain/lens.ts	294	Reading a transformer layer by layer: the logit lens (nostalgebraist 2020) pushes the residual stream after every block through the final normalisation and the unembeddin
+explain/modalities.ts	319	Modality helpers: feature masks that group the raw features of text, images and series into the units an explanation speaks of (tokens, superpixels, time windows), and pr
+explain/patching.ts	545	Finding the circuit that computes an answer: activation patching copies one component's activation from a clean run into a corrupted one (or the reverse) and measures how
+explain/permutation-estimates.ts	112	What the permutation-sampling estimators of this domain share: the running mean and standard error of one marginal contribution per feature (or training point) over rando
+explain/perturbation.ts	334	Perturbation attributions (captum's perturbation family and global screening): feature ablation over groups of features with any baseline, occlusion by a sliding window o
+explain/planted.ts	78	A language model built by hand with a known circuit, to test and teach interpretability methods against: a one-layer transformer over six tokens whose head 0 copies the "
+explain/probing.ts	209	Probing classifiers with control tasks (Alain and Bengio 2016, Hewitt and Liang 2019): a linear classifier trained on a layer's activations to read off a property of the 
+explain/residual.ts	290	A transformer language model opened up along its residual stream, the view mechanistic interpretability works in
+explain/rules.ts	330	Rule-based explanations: the conjunctive rules a tree's paths define, RuleFit's sparse linear model over rules and features (Friedman and Popescu 2008) with each rule's s
+explain/sae.ts	397	Sparse autoencoders for the activations of a network (Bricken et al
+explain/sanity.ts	204	Sanity checks for explanations (Adebayo et al
+explain/shapley.ts	1197	The Shapley family of attributions: exact Shapley and interaction values of any coalition game, the interventional and conditional (Gaussian, empirical) value functions o
+explain/surrogates.ts	765	Surrogate explanations: LIME's locally weighted linear models (with its feature selection), anchors (high-precision rules found by a bandit search), and global surrogate 
+explain/valuation.ts	641	Data attribution: which training rows a model owes its behaviour to
+explain/visualisation.ts	311	Feature visualisation by activation maximisation (Erhan et al

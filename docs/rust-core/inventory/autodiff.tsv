@@ -1,0 +1,11 @@
+autodiff/_jet-rules.ts	306	Taylor-mode propagation rules for the core primitives
+autodiff/_level.ts	30	The depth of nested transformations
+autodiff/_validate.ts	41	Checks of the tangents and cotangents that cross a boundary of the transforms: the ones a caller passes in and the ones a derivative rule returns
+autodiff/check.ts	418	The conformance checks for derivative rules: central finite-difference gradients, the dot-product (adjoint) test that forward and reverse mode agree, `gradCheck` for a sc
+autodiff/custom.ts	436	Ways to override or shape differentiation: functions with hand-written reverse or forward rules (`customVjp` and `customJvp`, as in JAX), `stopGradient`, gradient checkpo
+autodiff/forward.ts	76	The forward-mode trace: dual numbers, where each value carries a primal and its tangent and every primitive applies its `jvp` rule as the computation runs
+autodiff/graph.ts	207	Computation graphs as data: `computationGraph` records every primitive a function applies at an input, with shapes, operations, scalar values and gradients, as a structur
+autodiff/reverse.ts	194	The reverse-mode trace: a tape that records each primitive applied inside the trace, and `backward`, the sweep that propagates output cotangents back to the leaves throug
+autodiff/taylor.ts	284	Taylor-mode differentiation (like `jax.experimental.jet`): pushing a truncated power series through a function in one pass to get higher derivatives along a direction
+autodiff/transforms.ts	474	The JAX-style derivative transforms: `vjp`, `grad`, `valueAndGrad` and `gradAndAux` in reverse mode, `jvp` and `linearize` in forward mode, Jacobians by either mode (`jac
+autodiff/vmap.ts	243	Vectorisation (like `jax.vmap`): the batching trace, in which each value carries the axis that indexes its examples, and `vmap`, which maps a function over an axis of its

@@ -1,0 +1,17 @@
+environments/_mechanics.ts	459	Equations of motion and rewards of the continuous-control systems, written once over a scalar algebra so the environments (plain numbers, continuous-control.ts) and their
+environments/_two-player.ts	201	Shared plumbing of the two-player games (private to methods/rl/environments): seats and agent names, the turn-based environment built from a game's rules (with illegal mo
+environments/bandits.ts	425	Multi-armed bandit environments, where each pull of an arm pays a random reward: Bernoulli and Gaussian arms, a contextual linear bandit that shows a feature vector per a
+environments/changing-maze.ts	213	The mazes that change under the agent, Sutton and Barto's tests of Dyna-Q+ (Examples 8.2 and 8.3): the blocking maze, where the only gap in a wall closes and another open
+environments/classic-control.ts	718	The classic control environments of gymnasium, reproduced step for step: CartPole (balance a pole on a cart), MountainCar and its continuous variant (an underpowered car 
+environments/continuous-control.ts	1122	Continuous-control environments with analytic dynamics, in the spirit of the DeepMind control suite and gymnasium's MuJoCo tasks: a point mass reaching a target, a two-li
+environments/games.ts	673	Turn-based two-player games as agent-environment-cycle environments (PettingZoo's AEC model, with OpenSpiel's rules): tic-tac-toe, connect four, Nim, Kuhn poker (one bett
+environments/go.ts	310	Go on small boards under Tromp-Taylor rules (as OpenSpiel's `go`): black and white alternately place stones or pass, groups without liberties are captured, and the game i
+environments/goal-reaching.ts	241	A goal-conditioned reaching task for hindsight experience replay: a point in the unit square moves in small steps towards a goal drawn anew each episode, and the reward i
+environments/gridworlds.ts	532	Grid-world environments, small tabular MDPs with known models on which planners and tabular learners can be compared: gymnasium's FrozenLake (a slippery lake with holes, 
+environments/minatar.ts	992	MinAtar: miniature Atari games on a 10 x 10 grid with one binary channel per kind of object, a small, fast testbed for deep RL. Breakout, Freeway, Asterix, Space Invaders
+environments/models.ts	793	Differentiable models of the control environments, for planners and model-based controllers: each environment's dynamics and per-step cost written with tensor operations 
+environments/multi-agent.ts	691	Simultaneous-move multi-agent environments (PettingZoo's parallel API): repeated two-player matrix games such as the prisoner's dilemma, matching pennies, rock-paper-scis
+environments/prediction.ts	289	The test beds of prediction and off-policy learning, each carrying the truth it is used to check: the random walk of Sutton and Barto (the 5-, 19- and 1000-state chains, 
+environments/procedural.ts	678	Procedurally generated environments for studying generalisation, with Procgen-style control of which levels are played
+environments/registry.ts	516	The tagged environment registry: every environment definition of this domain, and the differentiable control models as environments, as one entry whose tags come from its
+environments/toy-text.ts	618	Small discrete environments from gymnasium's toy-text suite and the exploration literature: Blackjack against a dealer drawing from an infinite deck, Taxi (pick up a pass

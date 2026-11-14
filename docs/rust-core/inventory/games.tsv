@@ -1,0 +1,23 @@
+games/auctions.ts	290	Auction theory: how the rules of an auction shape who wins and what they pay
+games/cooperative.ts	578	Cooperative (transferable-utility) games, where coalitions of players earn a joint worth to be shared
+games/core.ts	238	Stability-based solution concepts for cooperative games
+games/evolutionary.ts	468	Evolutionary game theory: how population shares of strategies change when better-performing strategies grow
+games/extensive-form/_regrets.ts	58	Regret matching, policy averages and the trace channels shared by the CFR family.
+games/extensive-form/_tree.ts	55	Policies and node values over a game tree, private to the extensive-form solvers: the chance and terminal player markers, conversion between tabular policies and per-info
+games/extensive-form/best-response.ts	160	Best responses and exploitability in extensive-form games, as in OpenSpiel: the best response of one player to the others' policy, computed from counterfactual values at 
+games/extensive-form/cfr.ts	229	Counterfactual regret minimisation (CFR), the standard method for solving imperfect-information games such as poker: regrets are accumulated at every information set and 
+games/extensive-form/mccfr.ts	211	Monte Carlo counterfactual regret minimisation: CFR that samples parts of the game tree each iteration instead of walking all of it, so it scales to larger games
+games/extensive-form/poker.ts	198	Small poker games used as benchmarks for imperfect-information solvers, with OpenSpiel's rules and information states: Kuhn poker (three cards, one betting round) with it
+games/extensive-form/sequence-form.ts	209	The sequence form of two-player extensive-form games (von Stengel): strategies as realisation plans over action sequences, which keeps the representation linear in the si
+games/extensive-form/tree.ts	435	The extensive-form game contract and its tree, in OpenSpiel's style: games with players, chance and information sets as immutable states, materialised trees with their in
+games/learning.ts	336	Learning in normal-form games, where players repeatedly adapt to each other's past play rather than computing an equilibrium directly
+games/no-regret.ts	313	No-regret learning in normal-form games, whose average play converges to coarse correlated equilibria (and to Nash equilibria in two-player zero-sum games)
+games/normal-form/_profiles.ts	64	Joint action profiles of a normal-form game: row-major indices over the players' action counts (player 0 slowest).
+games/normal-form/classic.ts	323	The textbook normal-form games: the prisoner's dilemma, matching pennies, rock-paper-scissors, battle of the sexes, stag hunt, chicken, hawk-dove, Shapley's game and pure
+games/normal-form/correlated.ts	224	Correlated equilibria (Aumann): distributions over joint action profiles from which no player wants to deviate when told its recommended action
+games/normal-form/dominance.ts	377	Dominated strategies: actions that some other pure or mixed strategy beats against everything the others might do
+games/normal-form/enumeration.ts	244	Finding all Nash equilibria of two-player games, as in nashpy: support enumeration, which tries every pair of equal-size supports, and vertex enumeration, which walks the
+games/normal-form/game.ts	377	The normal-form game: players choose actions simultaneously and receive payoffs from a tensor indexed by the joint profile
+games/normal-form/lemke-howson.ts	282	The Lemke-Howson algorithm, which finds a Nash equilibrium of a two-player game by complementary pivoting along a path of best-response polytope vertices
+games/normal-form/zero-sum.ts	152	Two-player zero-sum games solved by linear programming through von Neumann's minimax theorem: the row and column players' optimal mixed strategies and the game value, the
+games/voting.ts	417	Social choice: aggregating ranked ballots into a collective choice

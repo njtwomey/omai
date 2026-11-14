@@ -1,0 +1,15 @@
+causal/_dense.ts	232	Private plumbing of the causal domain: the causal data read once as plain arrays, weighted least squares with classical, heteroscedasticity-robust and cluster-robust cova
+causal/_solve.ts	43	Private: run a smooth problem to its optimum with a solver of the slot (`smoothSolvers`), for the causal fits that minimise a smooth objective (the entropy-balancing dual
+causal/balancing.ts	246	Entropy balancing (Hainmueller 2012): reweight one arm so its covariate moments equal a target's exactly, with the weights closest to uniform in relative entropy
+causal/causal-forest.ts	293	Causal forests (Wager and Athey; Athey, Tibshirani and Wager's generalised random forests) for the conditional average treatment effect
+causal/data.ts	129	The shapes the causal estimators share: `CausalData` (covariates, a binary treatment and an outcome), the split of a generated dataset whose treatment is one of its featu
+causal/designs.ts	671	Panel designs for effects of a treatment that switches on at different times: the two-by-two difference in differences, the two-way fixed-effects regression (with cluster
+causal/discontinuity.ts	406	Regression discontinuity: a treatment that switches on at a cutoff of a running variable, estimated by local polynomial fits on each side of the cutoff (sharp), or by the
+causal/estimation.ts	866	Estimators of one average treatment effect from observational data with a binary treatment, each against the same `CausalData`: regression adjustment (a linear model with
+causal/graph.ts	267	Effects from data given a causal graph: the graph (`pgm`) says which variables to adjust for, and the estimators of this domain do the estimating
+causal/heterogeneous.ts	296	Heterogeneous treatment effects by meta-learners: reductions of the conditional average treatment effect (CATE) to ordinary supervised learning with any base estimator of
+causal/instrumental.ts	391	Instrumental variables: the k-class family of estimators of a linear structural equation with endogenous regressors and excluded instruments (ordinary least squares at ka
+causal/matching.ts	242	Matching estimators of the average effect on the treated, the controls or everyone: each unit of the target is paired with its nearest neighbours in the other arm, on the
+causal/nuisance.ts	414	The nuisance-model slot of the causal estimators: a propensity model (the chance of treatment given the covariates) and outcome models (the mean outcome given the covaria
+causal/sensitivity.ts	609	Sensitivity analysis: how strong an unobserved confounder would have to be to explain an estimated effect away
+causal/uplift-tree.ts	289	Uplift trees (Rzepakowski and Jaroszewicz): decision trees whose splits maximise the divergence between the treated and control outcome distributions in the children rath

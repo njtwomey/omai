@@ -1,0 +1,38 @@
+agents/_common.ts	engines/decide/deep-rl/common/setup.rs	new-shape	one optimiser step is the nn train step; tensor adapters vanish (X17, X27)
+agents/_distributional.ts	engines/decide/deep-rl/value/distributional.rs	merge-into-owner	
+agents/_dreamer.ts	engines/decide/deep-rl/model/model_based.rs	merge-into-owner	
+agents/_ensemble.ts	engines/decide/deep-rl/model/ensemble.rs	port	
+agents/_learner.ts	engines/decide/deep-rl/settings/imitation.rs	merge-into-owner	
+agents/_multi-agent.ts	engines/decide/deep-rl/multi/competitive.rs	merge-into-owner	
+agents/_muzero.ts	engines/decide/deep-rl/model/model_based.rs	merge-into-owner	
+agents/_networks.ts	engines/decide/deep-rl/common/networks.rs	port	
+agents/_off-policy.ts	engines/decide/deep-rl/policy/actor_critic.rs	merge-into-owner	
+agents/_offline.ts	engines/decide/deep-rl/offline/offline.rs	merge-into-owner	
+agents/_on-policy-agent.ts	engines/decide/deep-rl/policy/policy_gradient.rs	merge-into-owner	
+agents/_on-policy.ts	engines/decide/deep-rl/policy/policy_gradient.rs	merge-into-owner	
+agents/_tabular.ts	engines/decide/rl/tabular/tables.rs	merge-into-owner	
+agents/actor-critic.ts	engines/decide/deep-rl/policy/actor_critic.rs	port	
+agents/approximation.ts	engines/decide/rl/approx/features.rs; engines/decide/rl/approx/td.rs	split	
+agents/bandits.ts	engines/decide/bandit/stochastic.rs; engines/decide/bandit/adversarial.rs; engines/decide/bandit/contextual.rs; engines/decide/bandit/runner.rs	split	
+agents/best-arm.ts	engines/decide/bandit/best_arm.rs	port	
+agents/control.ts	engines/decide/plan/model_based/control.rs	port	lqr calls time/control (dlqr, ilqr)
+agents/cooperative.ts	engines/decide/deep-rl/multi/cooperative.rs	port	
+agents/decision-transformer.ts	engines/decide/deep-rl/policy/decision_transformer.rs	port	
+agents/distributional.ts	engines/decide/deep-rl/value/distributional.rs	port	
+agents/exploration.ts	engines/decide/deep-rl/settings/intrinsic.rs	port	
+agents/goal-conditioned.ts	engines/decide/deep-rl/settings/goal.rs	port	
+agents/hierarchical.ts	engines/decide/rl/hierarchy/options.rs	port	
+agents/imitation.ts	engines/decide/deep-rl/settings/imitation.rs	port	
+agents/model-based.ts	engines/decide/deep-rl/model/model_based.rs	port	
+agents/multi-agent.ts	engines/decide/deep-rl/multi/competitive.rs	port	
+agents/non-stationary-bandits.ts	engines/decide/bandit/non_stationary.rs	port	
+agents/off-policy-monte-carlo.ts	engines/decide/rl/tabular/monte_carlo.rs	merge-into-owner	
+agents/offline-actor-critic.ts	engines/decide/deep-rl/offline/actor_critic.rs	port	
+agents/offline-q-learning.ts	engines/decide/deep-rl/offline/q_learning.rs	port	
+agents/offline.ts	engines/decide/deep-rl/offline/offline.rs	port	
+agents/planning.ts	engines/decide/rl/dp/planners.rs; engines/decide/search/adversarial/minimax.rs; engines/decide/search/adversarial/mcts.rs; engines/decide/deep-rl/model/alphazero.rs	split	alpha-beta and MCTS agents are thin adapters over search (X22)
+agents/policy-gradient.ts	engines/decide/deep-rl/policy/policy_gradient.rs	port	
+agents/random.ts	engines/decide/rl/core/baseline.rs	port	
+agents/safe.ts	engines/decide/deep-rl/settings/safe.rs	port	
+agents/tabular.ts	engines/decide/rl/tabular/td.rs; engines/decide/rl/tabular/monte_carlo.rs; engines/decide/rl/tabular/dyna.rs; engines/decide/rl/tabular/tables.rs	split	
+agents/value-based.ts	engines/decide/deep-rl/value/dqn.rs	port	

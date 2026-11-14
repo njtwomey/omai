@@ -1,0 +1,93 @@
+dynamics/automata/_core.ts	recipes/time/dynamics/lattice/core.rs	port	its hash is base/random (X14)
+dynamics/automata/ant.ts	recipes/time/dynamics/lattice/cellular/ant.rs	port	
+dynamics/automata/boltzmann.ts	recipes/time/dynamics/lattice/cellular/boltzmann.rs	port	
+dynamics/automata/elementary.ts	recipes/time/dynamics/lattice/cellular/elementary.rs	port	
+dynamics/automata/forest-fire.ts	recipes/time/dynamics/lattice/cellular/forest_fire.rs	port	
+dynamics/automata/lattice-gas.ts	recipes/time/dynamics/lattice/cellular/lattice_gas.rs	port	
+dynamics/automata/life.ts	recipes/time/dynamics/lattice/cellular/life.rs	port	
+dynamics/automata/sandpile.ts	recipes/time/dynamics/lattice/cellular/sandpile.rs	port	
+dynamics/automata/schelling.ts	recipes/time/dynamics/lattice/agent/schelling.rs	port	
+dynamics/automata/sugarscape.ts	recipes/time/dynamics/lattice/agent/sugarscape.rs	port	
+dynamics/automata/traffic.ts	recipes/time/dynamics/lattice/cellular/traffic.rs	port	
+dynamics/automata/wa-tor.ts	recipes/time/dynamics/lattice/agent/wa_tor.rs	port	
+dynamics/celestial/configurations.ts	recipes/time/dynamics/celestial/configurations.rs	port	
+dynamics/celestial/elements.ts	recipes/time/dynamics/celestial/elements.rs	port	
+dynamics/celestial/geodesics.ts	recipes/time/dynamics/celestial/geodesics.rs	port	
+dynamics/celestial/kepler.ts	recipes/time/dynamics/celestial/kepler.rs	port	its root finders are base/numerics/roots (X07)
+dynamics/celestial/nbody.ts	recipes/time/dynamics/celestial/nbody.rs	port	
+dynamics/celestial/three-body.ts	recipes/time/dynamics/celestial/three_body.rs	port	
+dynamics/control/_model.ts	recipes/time/control/optimal/model.rs	port	
+dynamics/control/adaptive.ts	recipes/time/control/classical/adaptive.rs	port	
+dynamics/control/compensators.ts	recipes/time/control/classical/compensators.rs	port	its bracketRoot is base/numerics/roots (X07)
+dynamics/control/control-options.ts	recipes/time/control/classical/pid.rs; recipes/time/control/optimal/predictive.rs	split	the PID anti-windup and the MPC solver option tables become enums
+dynamics/control/indirect.ts	recipes/time/control/optimal/indirect.rs	port	
+dynamics/control/optimal.ts	recipes/time/control/state/optimal.rs	port	the Riccati solvers are linalg; agents/control lqr duplicate is mapped by the decide agent
+dynamics/control/pid.ts	recipes/time/control/classical/pid.rs	port	
+dynamics/control/placement-options.ts	recipes/time/control/state/placement.rs	merge-into-owner	the conditioning-scheme option table becomes an enum
+dynamics/control/placement.ts	recipes/time/control/state/placement.rs	port	
+dynamics/control/predictive.ts	recipes/time/control/optimal/predictive.rs	port	its hand solve is the Spd type (X01); QP from math/optimise/constrained
+dynamics/control/robust.ts	recipes/time/control/state/robust.rs	port	
+dynamics/control/trajectory.ts	recipes/time/control/optimal/trajectory.rs	port	its batched line search over alphas is justified (X08)
+dynamics/epidemics.ts	recipes/time/dynamics/flow/epidemics.rs	port	the SEIR spreading between agents on a network is math/graph/network/spreading (kept there)
+dynamics/fields.ts	recipes/time/dynamics/flow/portrait.rs	port	
+dynamics/filtering/_check.ts	-	drop	argument checks of the hazard and segment files: typed configs validate at construction
+dynamics/filtering/changepoint-options.ts	recipes/time/changepoint/bocpd/segment_model.rs; recipes/time/changepoint/bocpd/hazard.rs	split	the segment-model and hazard option tables become enums
+dynamics/filtering/changepoint.ts	recipes/time/changepoint/bocpd/bocpd.rs; recipes/time/changepoint/offline/pelt.rs; recipes/time/changepoint/offline/binseg.rs	split	BOCPD (Adams and MacKay) and the ruptures-style offline methods; exactBocpd already calls bocpd (D1)
+dynamics/filtering/em.ts	recipes/time/state_space/kalman/em.rs	port	
+dynamics/filtering/guided.ts	engines/infer/population/filter/particle_filter.rs	merge-into-owner	locally optimal Gaussian proposals for the particle filter
+dynamics/filtering/hazards.ts	recipes/time/changepoint/bocpd/hazard.rs	port	
+dynamics/filtering/kalman.ts	probability/dist/dist/natural/gaussian/kalman.rs; recipes/time/state_space/kalman/model.rs; recipes/time/state_space/kalman/filter.rs; recipes/time/state_space/kalman/smoother.rs; recipes/time/state_space/kalman/consistency.rs	split	step arithmetic (predict, update, RTS step) to the natural Gaussian algebra; the model, the filter and smoother drivers and the consistency tests stay here
+dynamics/filtering/nonlinear-options.ts	recipes/time/state_space/nonlinear/model.rs	new-shape	the filter, sigma-point and model option tables become enums and a table of models
+dynamics/filtering/nonlinear.ts	recipes/time/state_space/nonlinear/ekf.rs; recipes/time/state_space/nonlinear/ukf.rs; recipes/time/state_space/nonlinear/enkf.rs	split	
+dynamics/filtering/offline-costs.ts	recipes/time/changepoint/offline/cost.rs	port	
+dynamics/filtering/particle-options.ts	engines/infer/population/filter/particle_filter.rs	merge-into-owner	the resampling, proposal and particle-count option tables
+dynamics/filtering/particle.ts	engines/infer/population/filter/particle_filter.rs	merge-into-owner	bootstrap and auxiliary particle filters: duplicate of the population engine (infer agent request); resampleIndices goes to the one resample owner
+dynamics/filtering/pmcmc.ts	engines/infer/population/filter/pmcmc.rs	merge-into-owner	particle MCMC: one of three copies (infer notes)
+dynamics/filtering/segment-models.ts	recipes/time/changepoint/bocpd/segment_model.rs	port	conjugate updates from math/prob/dist/natural/conjugate
+dynamics/flocking.ts	recipes/time/dynamics/lattice/agent/flocking.rs	port	
+dynamics/fractals/attractors.ts	recipes/time/dynamics/map/attractors.rs	port	
+dynamics/fractals/box-counting.ts	recipes/time/dynamics/map/dimension.rs	port	
+dynamics/fractals/escape-time.ts	recipes/time/dynamics/map/escape_time.rs	port	
+dynamics/fractals/ifs.ts	recipes/time/dynamics/map/ifs.rs	port	
+dynamics/fractals/l-systems.ts	recipes/time/dynamics/map/l_system.rs	port	
+dynamics/fractals/newton.ts	recipes/time/dynamics/map/newton.rs	port	
+dynamics/identification.ts	recipes/time/systems/identify/polynomial.rs; recipes/time/systems/identify/subspace.rs; recipes/time/systems/identify/recursive.rs; recipes/time/dynamics/flow/discover.rs	split	ARX, ARMAX, N4SID and RLS here; dynamic mode decomposition, extended DMD (Koopman) and SINDy go to dynamics
+dynamics/maps.ts	recipes/time/dynamics/map/maps.rs	port	
+dynamics/mechanics.ts	recipes/time/dynamics/flow/mechanics.rs	port	
+dynamics/named-systems.ts	recipes/time/dynamics/flow/named.rs	port	vector fields for the base/numerics/ode steppers
+dynamics/nonlinear.ts	recipes/time/dynamics/flow/orbits.rs; recipes/time/dynamics/flow/chaos.rs; recipes/time/dynamics/flow/bifurcation.rs	split	846 lines: orbits, chaos measures, continuation
+dynamics/ode/_bdf.ts	numeric/calculus/ode/ivp/implicit.rs	merge-into-owner	variable-order BDF
+dynamics/ode/_bvp.ts	numeric/calculus/ode/bvp/collocation.rs	port	
+dynamics/ode/_dop853.ts	numeric/calculus/ode/ivp/adaptive.rs	merge-into-owner	DOP853 coefficients
+dynamics/ode/_newton.ts	numeric/calculus/ode/ivp/implicit.rs	merge-into-owner	Jacobians, LU and Newton shared by the implicit solvers
+dynamics/ode/_radau.ts	numeric/calculus/ode/ivp/implicit.rs	merge-into-owner	
+dynamics/ode/_sparse-lu.ts	numeric/calculus/ode/bvp/collocation.rs	merge-into-owner	block-banded elimination (or sparse::lu)
+dynamics/ode/_step.ts	numeric/calculus/ode/ivp/problem.rs	merge-into-owner	stepper bookkeeping, initial step
+dynamics/ode/_vec.ts	numeric/calculus/ode/ivp/problem.rs	merge-into-owner	state arithmetic; Vector in Rust
+dynamics/ode/adaptive.ts	numeric/calculus/ode/ivp/adaptive.rs	port	
+dynamics/ode/adjoint.ts	numeric/diff/ad/derivative/sensitivity.rs	port	continuous adjoint is a differentiation rule
+dynamics/ode/boundary-options.ts	numeric/calculus/ode/bvp/shooting.rs	new-shape	
+dynamics/ode/boundary.ts	numeric/calculus/ode/bvp/shooting.rs	port	
+dynamics/ode/convergence.ts	numeric/calculus/ode/analysis/convergence.rs	port	
+dynamics/ode/dae.ts	numeric/calculus/ode/ivp/dae.rs	port	
+dynamics/ode/explicit.ts	numeric/calculus/ode/ivp/explicit.rs	port	
+dynamics/ode/exponential.ts	numeric/calculus/ode/ivp/exponential.rs	port	
+dynamics/ode/flow.ts	numeric/calculus/ode/ivp/solve.rs	merge-into-owner	a flow is a Stepper run under the runner
+dynamics/ode/implicit.ts	numeric/calculus/ode/ivp/implicit.rs	port	
+dynamics/ode/multistep.ts	numeric/calculus/ode/ivp/multistep.rs	port	
+dynamics/ode/problem.ts	numeric/calculus/ode/ivp/problem.rs	port	
+dynamics/ode/solve-ivp.ts	numeric/calculus/ode/ivp/solve.rs	port	
+dynamics/ode/symplectic.ts	numeric/calculus/ode/ivp/symplectic.rs	port	
+dynamics/ode/taylor.ts	numeric/calculus/ode/ivp/taylor.rs	port	uses calculus::jet
+dynamics/pde/_linear.ts	numeric/calculus/ode/pde/finite_difference.rs	merge-into-owner	
+dynamics/pde/finite-difference-options.ts	numeric/calculus/ode/pde/finite_difference.rs	new-shape	
+dynamics/pde/finite-difference.ts	numeric/calculus/ode/pde/finite_difference.rs	port	
+dynamics/pde/finite-element.ts	numeric/calculus/ode/pde/finite_element.rs	port	
+dynamics/pde/finite-volume.ts	numeric/calculus/ode/pde/finite_volume.rs	port	
+dynamics/pde/fokker-planck.ts	numeric/calculus/ode/pde/fokker_planck.rs	port	
+dynamics/pde/grids.ts	numeric/calculus/ode/pde/grid.rs	port	
+dynamics/pde/method-of-lines.ts	numeric/calculus/ode/pde/mol.rs	port	
+dynamics/pde/operators.ts	numeric/calculus/ode/pde/operators.rs	port	
+dynamics/pde/spectral.ts	numeric/calculus/ode/pde/spectral.rs	port	
+dynamics/pde/stability.ts	numeric/calculus/ode/analysis/stability.rs	port	
+dynamics/synchronisation.ts	recipes/time/dynamics/flow/sync.rs	port	

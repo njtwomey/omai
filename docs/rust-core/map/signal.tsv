@@ -1,0 +1,67 @@
+signal/_extend.ts	numeric/transform/transform/pad.rs	merge-into-owner	boundary extension modes of PyWavelets and upfirdn are the border modes of pad
+signal/_shared.ts	-	drop	float views, axis handling and small constructors: tensor and typed views in base
+signal/adaptive.ts	recipes/time/signal/filter/adaptive.rs	port	
+signal/audio/_stft.ts	recipes/time/signal/timefreq/stft.rs	merge-into-owner	librosa's STFT conventions (centred frames, periodic Hann) become a profile of the one STFT
+signal/audio/augmentation.ts	recipes/time/signal/audio/augment.rs	port	
+signal/audio/coding.ts	recipes/time/signal/audio/coding.rs	port	
+signal/audio/enhancement.ts	recipes/time/signal/audio/enhance.rs	port	
+signal/audio/features.ts	recipes/time/signal/audio/features.rs	port	
+signal/audio/filterbanks.ts	recipes/time/signal/audio/filterbanks.rs	port	
+signal/audio/pitch.ts	recipes/time/signal/audio/pitch.rs	port	its Viterbi (X21), autocorrelation (X11) are the owners'
+signal/audio/rhythm.ts	recipes/time/signal/audio/rhythm.rs	port	its quantile helper is the stats owner (X10)
+signal/audio/scales.ts	recipes/time/signal/audio/scales.rs	port	
+signal/audio/separation.ts	recipes/time/signal/audio/separate.rs	port	
+signal/cepstrum.ts	recipes/time/signal/spectrum/cepstrum.rs	port	
+signal/constant-q.ts	recipes/time/signal/timefreq/constant_q.rs	port	
+signal/decompositions.ts	recipes/time/signal/decompose/emd.rs; recipes/time/signal/decompose/vmd.rs; recipes/time/signal/decompose/ssa.rs	split	EMD family, VMD, SSA
+signal/detection.ts	recipes/time/signal/detect/detection.rs	port	
+signal/emd-options.ts	recipes/time/signal/decompose/emd.rs	merge-into-owner	the sifting stopping-rule option table becomes an enum
+signal/epicycles.ts	recipes/time/signal/spectrum/epicycles.rs	port	
+signal/estimation.ts	recipes/time/signal/filter/wiener.rs	port	
+signal/filter-banks.ts	recipes/time/signal/multirate/filter_bank.rs	port	
+signal/filters/_iir.ts	recipes/time/signal/filter/apply.rs	merge-into-owner	the one filtering primitive A(z) y = B(z) x
+signal/filters/_numeric.ts	numeric/functions/special/elliptic.rs	merge-into-owner	complete elliptic integral with the complementary parameter; fminbound and secant already delegate to the library
+signal/filters/_remez.ts	numeric/approximation/interp/approx/remez.rs	merge-into-owner	the Parks-McClellan exchange algorithm is the one Remez owner (X22)
+signal/filters/apply.ts	recipes/time/signal/filter/apply.rs	port	its least-squares copy is the lstsq owner (X02)
+signal/filters/fir.ts	recipes/time/signal/filter/design/fir.rs	port	its remez is the interp owner (X22)
+signal/filters/iir.ts	recipes/time/signal/filter/design/iir.rs	port	
+signal/filters/order.ts	recipes/time/signal/filter/design/order.rs	port	
+signal/filters/prototypes.ts	recipes/time/signal/filter/design/prototypes.rs	port	
+signal/filters/response.ts	recipes/time/systems/analysis/frequency.rs	merge-into-owner	frequency response, group delay of sos, zpk, LTI: one owner with systems/frequency
+signal/fourier.ts	recipes/time/signal/spectrum/fourier.rs	port	
+signal/image/_plane.ts	-	drop	a grey image as a row-major plane: the Image view of tensor
+signal/image/correlate.ts	recipes/time/signal/image/correlate.rs	port	
+signal/image/features.ts	recipes/time/signal/image/features.rs	port	overlaps perception/vision/image/edges (Canny): see Notes
+signal/image/filters.ts	recipes/time/signal/image/filters.rs	port	perception/vision builds its blur, edges and histograms on these
+signal/image/geometry.ts	recipes/time/signal/image/geometry.rs	port	spline interpolation from base/numerics/interp
+signal/image/morphology.ts	recipes/time/signal/image/morphology.rs	port	
+signal/image/motion.ts	recipes/time/signal/image/motion.rs	port	
+signal/image/segmentation-options.ts	recipes/time/signal/image/segmentation.rs	merge-into-owner	the coarseness option table becomes an enum
+signal/image/segmentation.ts	recipes/time/signal/image/segmentation.rs	port	its union-find (X21) and heap are the graph owners'
+signal/lomb-scargle.ts	recipes/time/signal/spectrum/lomb_scargle.rs	port	its bisection is base/numerics/roots (X07)
+signal/mass.ts	recipes/time/similarity/distance/mass.rs	port	FFT sliding dot products from base/numerics/transform
+signal/multirate.ts	recipes/time/signal/multirate/resample.rs	port	
+signal/parametric.ts	recipes/time/signal/spectrum/parametric.rs	port	Levinson-Durbin shared with series/arma params
+signal/peaks.ts	recipes/time/signal/detect/peaks.rs	port	
+signal/reassignment.ts	recipes/time/signal/timefreq/reassign.rs	port	
+signal/sampling.ts	recipes/time/signal/multirate/sampling.rs	port	
+signal/signal.ts	recipes/time/signal/signal.rs	port	
+signal/similarity-options.ts	recipes/time/similarity/distance/dtw.rs	merge-into-owner	the step-pattern option table becomes an enum
+signal/similarity.ts	recipes/time/similarity/distance/dtw.rs	port	
+signal/sliding.ts	recipes/time/similarity/distance/sliding.rs	port	rolling statistics and constancy masks
+signal/spectral.ts	recipes/time/signal/spectrum/psd.rs	port	
+signal/time-frequency.ts	recipes/time/signal/timefreq/stft.rs	port	
+signal/wavelets/_filters.ts	recipes/time/signal/wavelet/filters.rs	new-shape	1,426 lines of generated coefficient tables: the generator becomes a build step that emits the tables
+signal/wavelets/cwt.ts	recipes/time/signal/wavelet/cwt.rs	port	
+signal/wavelets/denoise.ts	recipes/time/signal/wavelet/denoise.rs	port	its median is the stats owner (X10)
+signal/wavelets/dwt.ts	recipes/time/signal/wavelet/dwt.rs	port	
+signal/wavelets/families.ts	recipes/time/signal/wavelet/families.rs	port	
+signal/wavelets/swt.ts	recipes/time/signal/wavelet/swt.rs	port	
+signal/wigner.ts	recipes/time/signal/timefreq/wigner.rs	port	
+signal/windows/_build.ts	numeric/transform/transform/window/lookup.rs	merge-into-owner	
+signal/windows/_tridiagonal.ts	numeric/transform/transform/window/dpss.rs	merge-into-owner	
+signal/windows/cosine.ts	numeric/transform/transform/window/cosine.rs	port	
+signal/windows/dpss.ts	numeric/transform/transform/window/dpss.rs	port	
+signal/windows/get-window.ts	numeric/transform/transform/window/lookup.rs	port	
+signal/windows/metrics.ts	numeric/transform/transform/window/metrics.rs	port	
+signal/windows/shapes.ts	numeric/transform/transform/window/shapes.rs	port	

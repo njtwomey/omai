@@ -1,0 +1,27 @@
+linear/_cov.ts	52	Small covariance helpers of the likelihood-style fits of this folder: the inverse of a square matrix (by a pseudo-inverse when it is singular), the sandwich `A^-1 B A^-1`
+linear/_slot.ts	10	The solver slot of the maximum-likelihood fits of this folder (multinomial, ordinal, count and mixed models): each model states its objective as a `SmoothProblem` and a s
+linear/_verbs.ts	35	The verbs of a fitted regression that is a plain affine map (`x . coef + intercept`): prediction, the feature count, the absolute coefficients as importances and the defa
+linear/ard.ts	415	Automatic relevance determination regression (MacKay; Tipping), scikit-learn's `ARDRegression`: a linear model with a Gaussian prior of its own precision on each weight, 
+linear/bayesian-online.ts	365	Bayesian online linear regression as an estimator on the iterative base: a Gaussian prior on the weights, then one observation at a time: the likelihood of the new point 
+linear/bayesian-options.ts	82	The slot of evidence maximisation that varies as an option table: the update that turns the posterior at the current precisions into the next precisions, either MacKay's 
+linear/bayesian.ts	527	Conjugate Bayesian linear regression with a zero-mean Gaussian prior of precision `alpha` on the weights and known noise precision `beta` (Bishop, PRML 3.3): the batch po
+linear/design.ts	105	The design shared by the linear models: features, targets and weights read once, weighted centring, the intercept that goes with centred coefficients, linear prediction, 
+linear/diagnostics.ts	627	Classical regression diagnostics (statsmodels' `OLSInfluence`, `variance_inflation_factor`, `het_breuschpagan` and `het_white`): the hat matrix and leverage, internally a
+linear/errors-in-variables.ts	137	Regression when the features are measured with error too
+linear/expectile.ts	351	Expectile regression (Newey and Powell): the conditional expectile of the target as a linear function of the features
+linear/gls.ts	826	Generalised least squares, for errors that are not independent with a common variance
+linear/group-lasso.ts	807	Structured-sparsity linear models
+linear/inference.ts	279	Statistical inference for linear models, statsmodels style: Wald tables of standard errors, t or z statistics, p-values and confidence intervals, the covariance of GLM es
+linear/lars.ts	597	Least angle regression (Efron, Hastie, Johnstone and Tibshirani): the whole piecewise-linear regularisation path of the lasso, or of plain LARS, one knot per step
+linear/mixed.ts	702	Linear mixed-effects models for grouped data, `y = X beta + Z b_g + e` with group effects `b_g ~ N(0, Psi)` and `e ~ N(0, sigma^2 I)` (statsmodels' `MixedLM`, R's `lme4::
+linear/model.ts	316	The one penalised GLM estimator that every named linear model configures: a response family (Gaussian, binomial, Poisson, gamma, inverse Gaussian, Tweedie, negative binom
+linear/multinomial.ts	477	The multinomial logit (softmax regression) as a generalised linear model for an unordered categorical response: `P(y = c | x) = exp(x w_c + b_c) / sum_k exp(x w_k + b_k)`
+linear/online.ts	854	Online linear learners that look at one example per step: the perceptron family (plain, averaged, voted and pocket, and the kernel perceptron in the dual) and passive-agg
+linear/ordinal.ts	606	Ordinal regression for ordered categories: the cumulative-link family (proportional odds with the logit link, the ordered probit, and the complementary log-log and log-lo
+linear/paths.ts	276	Regularisation paths: coefficients as the penalty varies
+linear/robust.ts	679	Linear regression that tolerates outliers and heavy tails
+linear/solvers.ts	646	The solvers of the penalised GLM core: direct least squares (Cholesky, QR or SVD, including ridge for many penalties from one SVD), elastic-net coordinate descent with du
+linear/subset.ts	377	Variable selection for linear regression by an information criterion: best-subset selection (every subset of each size, exactly), forward selection, backward elimination,
+linear/sur.ts	383	Seemingly unrelated regressions (Zellner): several regression equations, each with its own response and its own subset of the features, whose errors are correlated across
+linear/tobit.ts	461	Censored regression (the Tobit model of Tobin): a latent `y* = x beta + sigma eps` with Gaussian noise is observed only between a lower and an upper limit, and an observa
+linear/zero-inflated.ts	557	Models for counts with too many zeros

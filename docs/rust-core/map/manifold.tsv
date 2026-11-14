@@ -1,0 +1,12 @@
+manifold/_planted.ts	-	drop	planted layouts for tests: generators with truth in workbench/data/generate (X26)
+manifold/_support.ts	recipes/learn/estimator/protocol/kinds.rs	merge-into-owner	parameters and verbs of a fitted embedding (transform of training rows)
+manifold/isomap.ts	recipes/learn/manifold/classic/isomap.rs	port	shortest paths from math/graph/structure
+manifold/lle.ts	recipes/learn/manifold/classic/lle.rs	port	
+manifold/mds.ts	recipes/learn/manifold/classic/mds.rs	port	
+manifold/pacmap.ts	recipes/learn/manifold/layout/pacmap.rs	port	
+manifold/quality.ts	recipes/learn/manifold/quality/embedding.rs	port	
+manifold/som.ts	recipes/learn/manifold/som.rs	port	
+manifold/spectral.ts	recipes/learn/manifold/classic/spectral.rs	port	Laplacians from math/graph/structure matrix
+manifold/trimap.ts	recipes/learn/manifold/layout/trimap.rs	port	
+manifold/tsne.ts	recipes/learn/manifold/layout/tsne.rs	port	its squared-distance loop is geometry pairwise (X12)
+manifold/umap.ts	recipes/learn/manifold/layout/umap.rs	port	

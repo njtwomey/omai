@@ -1,0 +1,16 @@
+tune/_leaves.ts	163	The scalar parameters (leaves) of a search space, private to tune and shared by the samplers, the surrogates and the analysis
+tune/_replay.ts	69	Ask-and-tell for the optimisers of `optim`, which call their objective themselves: to ask for the next point, replay the optimiser from its start, answering its first cal
+tune/analysis.ts	412	Analysis of a finished study, as the data behind Optuna's visualisations: the trials as a table, the optimisation history and running best, intermediate values, parallel 
+tune/bayesian.ts	369	Bayesian optimisation with a Gaussian-process surrogate: the acquisition functions that decide where to evaluate next by trading predicted value against uncertainty (expe
+tune/estimators.ts	211	Objectives for tuning `learn` estimators: `estimatorObjective` scores a configuration by cross-validated performance (each fold's fit a child run of the trial, with inter
+tune/importance.ts	367	Hyperparameter importance from a finished study, which says which parameters mattered for the objective: rank correlation, permutation importance on a Gaussian-process su
+tune/objectives.ts	352	Objectives, the problems a study optimises: a function from a configuration to one or more values, each minimised or maximised, optionally reporting intermediate values f
+tune/parzen.ts	379	The Parzen estimators behind the tree-structured Parzen estimator (TPE): kernel density mixtures over a search space with truncated normal kernels for numbers and categor
+tune/pruners.ts	476	Pruners, which stop unpromising trials early from their intermediate reports, Optuna style: percentile and median pruners, a threshold guard against divergence, a patienc
+tune/samplers.ts	469	Samplers, the strategies that propose a study's next configuration from its finished trials, Optuna style: grid search, random search, quasi-random Sobol', Halton and Lat
+tune/schedules.ts	373	Multi-fidelity schedules as data, which give many configurations a small budget (epochs, samples) and only the best ones more: synchronous successive halving, Hyperband's
+tune/study.ts	311	Studies and trials, the record of a parameter search: a `Study` holds a space, the direction of each objective and its finished trials (complete, pruned or failed, with i
+tune/surrogate.ts	292	The Gaussian-process surrogate of Bayesian optimisation and the importance evaluators: a Matern-5/2 kernel with one length scale per parameter (automatic relevance determ
+tune/tpe.ts	261	The tree-structured Parzen estimator (TPE, Bergstra et al
+tune/tuning.ts	422	Running a parameter search: `tune` runs a study of an objective over a space for a number of trials with a sampler, an optional pruner and multi-fidelity schedule, traced
+tune/wrappers.ts	588	scikit-learn's search estimators built on studies: `gridSearchCv`, `randomizedSearchCv` and the successive-halving `halvingGridSearchCv` and `halvingRandomSearchCv`, each

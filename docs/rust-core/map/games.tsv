@@ -1,0 +1,23 @@
+games/auctions.ts	recipes/decide/game/mechanism/auctions.rs	port	
+games/cooperative.ts	recipes/decide/game/cooperative/transferable.rs	port	explain/shapley reuses it
+games/core.ts	recipes/decide/game/cooperative/core.rs	port	
+games/evolutionary.ts	recipes/decide/game/learning/evolutionary.rs	port	
+games/extensive-form/_regrets.ts	recipes/decide/game/extensive/cfr.rs	merge-into-owner	
+games/extensive-form/_tree.ts	recipes/decide/game/extensive/tree.rs	merge-into-owner	
+games/extensive-form/best-response.ts	recipes/decide/game/extensive/best_response.rs	port	
+games/extensive-form/cfr.ts	recipes/decide/game/extensive/cfr.rs	port	
+games/extensive-form/mccfr.ts	recipes/decide/game/extensive/mccfr.rs	port	
+games/extensive-form/poker.ts	recipes/decide/game/extensive/poker.rs	port	
+games/extensive-form/sequence-form.ts	recipes/decide/game/extensive/sequence_form.rs	port	
+games/extensive-form/tree.ts	recipes/decide/game/extensive/tree.rs	port	its ExtensiveGame contract merges into rules.rs
+games/learning.ts	recipes/decide/game/learning/adaptive.rs	port	
+games/no-regret.ts	recipes/decide/game/learning/no_regret.rs	port	
+games/normal-form/_profiles.ts	recipes/decide/game/normal_form/game.rs	merge-into-owner	
+games/normal-form/classic.ts	recipes/decide/game/normal_form/classic.rs	port	
+games/normal-form/correlated.ts	recipes/decide/game/normal_form/correlated.rs	port	
+games/normal-form/dominance.ts	recipes/decide/game/normal_form/dominance.rs	port	
+games/normal-form/enumeration.ts	recipes/decide/game/normal_form/enumeration.rs	port	
+games/normal-form/game.ts	recipes/decide/game/normal_form/game.rs	port	
+games/normal-form/lemke-howson.ts	recipes/decide/game/normal_form/lemke_howson.rs	port	
+games/normal-form/zero-sum.ts	recipes/decide/game/normal_form/zero_sum.rs	port	
+games/voting.ts	recipes/decide/game/mechanism/voting.rs	port	

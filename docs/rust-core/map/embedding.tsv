@@ -1,0 +1,5 @@
+embedding/count-based.ts	recipes/learn/embedding/count_based.rs	port	co-occurrence and PMI live in perception/text; this is the estimator
+embedding/evaluation.ts	recipes/learn/embedding/evaluation.rs	port	
+embedding/glove.ts	recipes/learn/embedding/glove.rs	port	
+embedding/knowledge-graph.ts	recipes/learn/embedding/knowledge_graph.rs	port	
+embedding/word2vec.ts	recipes/learn/embedding/word2vec.rs	port	an objective on a solver slot; its sigmoid is the special owner (X09)

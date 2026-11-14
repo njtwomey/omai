@@ -1,0 +1,67 @@
+signal/_extend.ts	74	Extension of rows `[batch, n]` beyond their ends, shared by upfirdn and the wavelet transforms (the modes of PyWavelets, which scipy.signal.upfirdn adopted)
+signal/_shared.ts	103	Shared plumbing for the signal domain: float views of inputs, primal number arrays, axis handling and small constructors
+signal/adaptive.ts	215	Adaptive FIR filters whose weights update sample by sample to track a desired signal: least mean squares (LMS), its normalised form (NLMS) and recursive least squares (RL
+signal/audio/_stft.ts	49	librosa's STFT conventions shared by the audio modules: centred frames padded with zeros, a periodic Hann window, no scaling; and its inverse, which keeps the tail of the
+signal/audio/augmentation.ts	236	Audio data augmentation, librosa style: SpecAugment's random frequency and time masks on a spectrogram, the phase vocoder (an STFT resampled in time with phases kept cohe
+signal/audio/coding.ts	194	Perceptual audio coding: the psychoacoustic model of what the ear cannot hear (the absolute threshold of hearing, Schroeder's spreading function over the Bark scale and t
+signal/audio/enhancement.ts	209	Speech enhancement in the short-time Fourier domain: power spectral subtraction of a noise estimate, Wiener-filter denoising with the decision-directed a priori SNR, and 
+signal/audio/features.ts	602	Frame-level audio features, following librosa's conventions and defaults: magnitude, mel and chroma spectrograms, decibel conversions, mel-frequency cepstral coefficients
+signal/audio/filterbanks.ts	282	Auditory filter banks: the triangular mel filter bank and the chroma filter bank that folds frequencies onto the twelve pitch classes (librosa.filters), and the gammatone
+signal/audio/pitch.ts	441	Fundamental-frequency (pitch) estimation: YIN (the first trough of a normalised difference function) and probabilistic YIN, which decodes pitch and voicing with a hidden 
+signal/audio/rhythm.ts	427	Rhythm analysis, librosa style: the onset strength envelope (how sharply the mel spectrum rises at each frame), peak picking and onset detection on it, the autocorrelatio
+signal/audio/scales.ts	255	Perceptual frequency scales and their conversions to and from hertz: the mel scale (Slaney and HTK variants, as librosa), the Bark scale (Traunmüller, Zwicker and Terhard
+signal/audio/separation.ts	204	Mask-based source separation in the short-time Fourier domain: the ideal binary, ideal ratio and phase-sensitive masks computed from known sources, `applyMask` to filter 
+signal/cepstrum.ts	168	The cepstrum, the inverse Fourier transform of a log spectrum, which separates a slowly varying spectral envelope from a periodic excitation: the real cepstrum, the compl
+signal/constant-q.ts	215	The constant-Q transform, a time-frequency analysis whose bins are geometrically spaced (a fixed number per octave) with a bandwidth proportional to frequency, which suit
+signal/decompositions.ts	899	Data-driven decompositions of a signal into oscillatory components that sum back to it: empirical mode decomposition (EMD, sifting out intrinsic mode functions) and its n
+signal/detection.ts	236	Detection of signals in noise with a controlled false-alarm rate: the energy detector (radiometer), the matched-filter detector for a known template, constant false-alarm
+signal/emd-options.ts	58	The stopping rule of empirical mode decomposition as one slot: an option table over Huang's standard-deviation criterion, the S-number criterion and a fixed number of sif
+signal/epicycles.ts	192	Epicycles: a closed curve z(t) = x(t) + i y(t) as its complex Fourier series, a chain of rotating arrows (one per coefficient c_k, of length |c_k|, turning k times per cy
+signal/estimation.ts	231	Optimal linear estimation and prediction of signals: the non-causal frequency-domain Wiener filter, the causal FIR Wiener filter from the Wiener-Hopf equations, scipy's l
+signal/filter-banks.ts	324	Multirate filter banks that split a signal into subbands and put it back together: quadrature-mirror filters, two-channel banks built from wavelets with checks of the per
+signal/filters/_iir.ts	101	The one filtering primitive of the signal domain: a rational filter A(z) y = B(z) x applied to rows `[batch, n]` from rest (zero initial state)
+signal/filters/_numeric.ts	100	Scalar numerics for filter design that the domains below signal do not provide in the form scipy uses: the complete elliptic integral with the complementary parameter (sc
+signal/filters/_remez.ts	239	The Parks-McClellan exchange algorithm, ported from the remez.c of Jake Janovetz that scipy.signal.remez wraps: a dense grid, the alternation theorem by barycentric Lagra
+signal/filters/apply.ts	780	Applying digital filters to signals, scipy.signal style: `lfilter` for a transfer function, `sosfilt` for second-order sections, their steady-state initial conditions, an
+signal/filters/fir.ts	394	Finite impulse response (FIR) filter design, scipy.signal style: the window method (`firwin`) with Kaiser's order and beta estimates, frequency sampling (`firwin2`), the 
+signal/filters/iir.ts	381	Infinite impulse response (IIR) filter design, scipy.signal style: `iirfilter` for any family and band, the named designs (Butterworth, Chebyshev I and II, elliptic, Bess
+signal/filters/order.ts	281	Minimum-order IIR design from a specification (passband and stopband edges, allowed passband loss, required stopband attenuation): the order functions of the Butterworth,
+signal/filters/prototypes.ts	433	The analog lowpass prototypes that IIR design starts from (Butterworth, Chebyshev I and II, elliptic from Jacobi elliptic functions, and Bessel), the frequency transforma
+signal/filters/response.ts	294	What a digital filter does to each frequency: the complex frequency response of second-order sections, zeros-poles-gain or any LTI system, the group delay (computed exact
+signal/fourier.ts	296	Fourier analysis of sampled signals beyond the bare FFT: the discrete-time Fourier transform at arbitrary frequencies (differentiable), zero padding, frequency resolution
+signal/image/_plane.ts	20	A grey image as a row-major plane of numbers, the form the image detectors and motion estimators compute on
+signal/image/correlate.ts	213	N-dimensional correlation and convolution with border handling, as in scipy.ndimage: one-dimensional filters along an axis and full multidimensional kernels, with the inp
+signal/image/features.ts	668	Image feature detectors and descriptors, scikit-image style: the structure tensor and the Harris and Shi-Tomasi corner responses, local peak finding, the Canny edge detec
+signal/image/filters.ts	746	Image filters, scipy.ndimage and scikit-image style: Gaussian smoothing and derivatives, box (uniform) means, rank filters (median, minimum, maximum, percentile), the Sob
+signal/image/geometry.ts	659	Geometric transforms of images and arrays, scipy.ndimage and scikit-image style: spline interpolation at arbitrary coordinates, affine and projective warps, shift, zoom, 
+signal/image/morphology.ts	718	Mathematical morphology, scipy.ndimage and scikit-image style: binary and grey erosion, dilation, opening and closing with a structuring element, the morphological gradie
+signal/image/motion.ts	392	Estimating how images move: template matching by normalised cross-correlation, translation by phase correlation, exhaustive block matching (the motion vectors of video co
+signal/image/segmentation-options.ts	50	The slot of graph-based segmentation that varies as an option table: how coarse the components are, from fine to coarse, each a scale of observation and minimum size with
+signal/image/segmentation.ts	716	Image segmentation: global thresholds by Otsu's method and Li's minimum cross-entropy, marker-based watershed flooding, Felzenszwalb and Huttenlocher's graph-based segmen
+signal/lomb-scargle.ts	307	The Lomb-Scargle periodogram, the least-squares fit of a sinusoid at each frequency, which finds periodicities in unevenly sampled data where the FFT cannot be used: the 
+signal/mass.ts	146	MASS (Mueen's algorithm for similarity search): the z-normalised Euclidean distance from a query to every window of a time series, computed with FFT sliding dot products 
+signal/multirate.ts	466	Multirate signal processing, changing a signal's sampling rate: `upfirdn` (upsample, filter, downsample in one pass), polyphase rational resampling (`resamplePoly`), Four
+signal/parametric.ts	430	Parametric spectral estimation, which fits a model and reads the spectrum from it: autoregressive models by the Levinson-Durbin recursion, Yule-Walker and Burg (as statsm
+signal/peaks.ts	358	Peak finding in one-dimensional signals, scipy.signal style: `findPeaks` with filtering by height, threshold, distance, prominence and width, the prominence and width mea
+signal/reassignment.ts	240	Sharpened time-frequency representations: the reassigned spectrogram, which moves each STFT value to its local instantaneous frequency and group delay (librosa.reassigned
+signal/sampling.ts	298	Sampling and quantisation of signals: band-limited Whittaker-Shannon (sinc) reconstruction, the aliased frequency of an undersampled tone, uniform quantisation, mu-law co
+signal/signal.ts	242	The shared vocabulary of the signal domain: the `Signal` (samples with a sampling rate and start time), `Spectrum` and `TimeFrequency` record types the analyses return, `
+signal/similarity-options.ts	69	The slot of dynamic time warping that varies as an option table: the step pattern (dtw-python's symmetric1, symmetric2 and asymmetric) with the Sakoe-Chiba band as a knob
+signal/similarity.ts	482	Similarity and representation of time series: dynamic time warping (DTW, the cheapest alignment of two series that may run at different speeds, as dtw-python) with its LB
+signal/sliding.ts	467	The sliding-window machinery behind matrix profiles and similarity search, following STUMPY's conventions: rolling means, standard deviations, constancy and finiteness of
+signal/spectral.ts	592	Non-parametric power spectral density estimation, scipy.signal style: detrending, the periodogram, Welch's averaged periodogram and Bartlett's method, the cross spectral 
+signal/time-frequency.ts	494	Time-frequency analysis: the short-time Fourier transform and its inverse by weighted overlap-add, and the spectrogram (scipy.signal.stft, istft, spectrogram), instantane
+signal/wavelets/_filters.ts	1426	Generated from PyWavelets 1.8.0 (pywt.Wavelet(name).filter_bank): decomposition lowpass and reconstruction lowpass filters; the highpass filters follow from the quadratur
+signal/wavelets/cwt.ts	133	The continuous wavelet transform (pywt.cwt): the correlation of a signal with scaled copies of a wavelet such as the Morlet or Mexican hat, giving a scalogram of coeffici
+signal/wavelets/denoise.ts	171	Wavelet denoising: soft, hard and garrote thresholding of coefficients (pywt.threshold), the robust median estimate of the noise level from the finest details, and `wavel
+signal/wavelets/dwt.ts	355	The discrete wavelet transform, which splits a signal into a coarse approximation and details at successive scales by filtering and downsampling, matching pywt: the singl
+signal/wavelets/families.ts	184	The wavelets themselves: the discrete families (Haar, Daubechies, symlets, coiflets, biorthogonal and others) with their four filters by name as pywt.Wavelet, the deepest
+signal/wavelets/swt.ts	132	The stationary (undecimated) wavelet transform and its inverse (pywt.swt, iswt): the DWT without downsampling, upsampling the filters instead, so every level keeps the si
+signal/wigner.ts	210	Quadratic time-frequency distributions: the Wigner-Ville distribution of the analytic signal, perfectly concentrated on linear chirps but with cross terms between compone
+signal/windows/_build.ts	17	Window functions as scipy.signal.windows: every window takes a length M and `sym` (true, the default, for a symmetric window used in filter design; false for a periodic w
+signal/windows/_tridiagonal.ts	122	The largest eigenpairs of a symmetric tridiagonal matrix by Sturm bisection and inverse iteration, for the DPSS tapers (the eigenproblem of Percival and Walden, 1993, as 
+signal/windows/cosine.ts	179	The cosine-sum family of window functions, scipy.signal.windows style: the general cosine and general Hamming forms and the named members (rectangular, Hann, Hamming, Bla
+signal/windows/dpss.ts	123	Discrete prolate spheroidal (Slepian) sequences, the windows of a given length whose energy is most concentrated in a frequency band, as scipy.signal.windows.dpss, comput
+signal/windows/get-window.ts	213	`getWindow`, the window lookup of scipy.signal.get_window: any window of this folder by name, by name with parameters (`['kaiser', 8]`, `['tukey', 0.25]`) or by a Kaiser 
+signal/windows/metrics.ts	131	Figures of merit of a window function (Harris 1978): equivalent noise bandwidth, coherent gain, main-lobe and half-power widths, highest sidelobe level and scalloping los
+signal/windows/shapes.ts	333	The window functions outside the cosine-sum family, scipy.signal.windows style: triangular (Bartlett), Kaiser and Kaiser-Bessel-derived, Gaussian and generalised Gaussian

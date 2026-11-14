@@ -1,0 +1,16 @@
+cluster/_support.ts	63	What the clusterers of this folder share and nobody else needs: rows picked out of a flat matrix, labels renumbered by first appearance, and the prediction verb of a clus
+cluster/bicluster-algorithms.ts	291	The algorithms of spectral biclustering of a data matrix, rows and columns together (scikit-learn's `SpectralCoclustering` and `SpectralBiclustering`)
+cluster/bicluster-normalise.ts	174	The normalisations that spectral biclustering applies before its SVD (Kluger et al
+cluster/bicluster-score.ts	80	Comparing sets of biclusters: the consensus score of Hochreiter et al
+cluster/biclustering.ts	280	The estimators of spectral biclustering (scikit-learn's `SpectralCoclustering` and `SpectralBiclustering`) on the iterative base, over the algorithms of `bicluster-algori
+cluster/constrained.ts	255	Constrained clustering: COP-k-means (Wagstaff et al
+cluster/density-options.ts	49	The slot of HDBSCAN that varies as an option table: how flat clusters are selected from the condensed tree, either by excess of mass (the default: a parent replaces its c
+cluster/density.ts	1384	Density-based clustering as scikit-learn does it: DBSCAN (clusters grown through dense neighbourhoods, other points noise, one cluster per step), OPTICS (a reachability o
+cluster/exemplar.ts	297	Exemplar-based clustering: affinity propagation (Frey and Dueck 2007), where rows pass responsibility and availability messages until a set of exemplars emerges, one damp
+cluster/fuzzy.ts	219	Fuzzy c-means (Bezdek 1981): clustering with soft memberships, where every row belongs to each cluster to a degree set by its relative distances and a fuzzifier `m`
+cluster/hierarchical.ts	739	Agglomerative hierarchical clustering as scipy's `linkage` and scikit-learn's `AgglomerativeClustering` do it: a traced algorithm that takes one merge per step under sing
+cluster/kmeans-variants.ts	653	The k-means variants beside Lloyd's: Elkan's accelerated algorithm (the same iterations, with the triangle inequality skipping distance computations, which the tape count
+cluster/kmeans.ts	477	k-means as algorithms: Lloyd's algorithm (assign each row to its nearest centre, move centres to the means) and mini-batch k-means, both `Algorithm`s for `runAlgorithm` w
+cluster/medoids.ts	350	k-medoids: clustering around actual data rows rather than means
+cluster/spectral.ts	185	Spectral clustering (Ng, Jordan and Weiss 2001; as scikit-learn assembles it): an affinity graph from nearest neighbours or an RBF kernel, the rows embedded by the leadin
+cluster/validity.ts	211	Choosing the number of clusters: the gap statistic (Tibshirani, Walther and Hastie 2001), which compares the within-cluster dispersion with that of uniform reference data

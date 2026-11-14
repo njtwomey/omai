@@ -1,0 +1,82 @@
+# time/similarity
+D | methods/time/similarity/distance/ | comparing subsequences and series
+M | methods/time/similarity/distance/sliding.rs | rolling mean and standard deviation, constancy and finiteness masks, FFT sliding dot products |
+M | methods/time/similarity/distance/mass.rs | MASS: z-normalised distance profile of a query against every window |
+M | methods/time/similarity/distance/dtw.rs | dynamic time warping: step patterns, Sakoe-Chiba band, lower bounds |
+D | methods/time/similarity/profile/ | the matrix profile family
+M | methods/time/similarity/profile/core.rs | options, validated setup, profile merge, diagonal-traversal kernels shared by every profile |
+M | methods/time/similarity/profile/exact.rs | exact matrix profile (STAMP, STOMP), self-joins and AB-joins |
+M | methods/time/similarity/profile/approximate.rs | PreSCRIMP and SCRIMP++ as anytime algorithms |
+M | methods/time/similarity/profile/stream.rs | the incremental profile of a stream (STUMPI) |
+M | methods/time/similarity/profile/multidim.rs | multidimensional profiles (mSTAMP, mSTOMP) |
+M | methods/time/similarity/profile/pan.rs | the pan matrix profile over a range of window lengths |
+D | methods/time/similarity/discover/ | patterns found from a profile
+M | methods/time/similarity/discover/motifs.rs | matches of a query, top motifs and discords |
+M | methods/time/similarity/discover/segment.rs | FLUSS semantic segmentation and regime change |
+M | methods/time/similarity/discover/snippets.rs | MPdist and snippets: representative windows |
+D | methods/time/similarity/shapelet/ | discriminative subsequences
+M | methods/time/similarity/shapelet/search.rs | shapelet search and the shapelet transform |
+M | methods/time/similarity/shapelet/learned.rs | learned shapelets by gradient descent |
+T | signal/sliding.ts | methods/time/similarity/distance/sliding.rs | port | rolling statistics and constancy masks
+T | signal/mass.ts | methods/time/similarity/distance/mass.rs | port | FFT sliding dot products from base/numerics/transform
+T | signal/similarity.ts | methods/time/similarity/distance/dtw.rs | port |
+T | signal/similarity-options.ts | methods/time/similarity/distance/dtw.rs | merge-into-owner | the step-pattern option table becomes an enum
+T | timeseries/_matrix-profile.ts | methods/time/similarity/profile/core.rs | port |
+T | timeseries/_profile.ts | methods/time/similarity/profile/core.rs | merge-into-owner | diagonal-traversal kernels
+T | timeseries/matrix-profile.ts | methods/time/similarity/profile/exact.rs | port |
+T | timeseries/scrimp.ts | methods/time/similarity/profile/approximate.rs | port |
+T | timeseries/stumpi.ts | methods/time/similarity/profile/stream.rs | port |
+T | timeseries/multidimensional-profile.ts | methods/time/similarity/profile/multidim.rs | port |
+T | timeseries/pan-profile.ts | methods/time/similarity/profile/pan.rs | port |
+T | timeseries/motifs.ts | methods/time/similarity/discover/motifs.rs | port |
+T | timeseries/segmentation.ts | methods/time/similarity/discover/segment.rs | port |
+T | timeseries/snippets.ts | methods/time/similarity/discover/snippets.rs | port |
+T | timeseries/shapelets.ts | methods/time/similarity/shapelet/search.rs | port | its entropy is math/information (X20)
+T | timeseries/learned-shapelets.ts | methods/time/similarity/shapelet/learned.rs | port |
+# time/changepoint
+D | methods/time/changepoint/bocpd/ | Bayesian online changepoint detection
+M | methods/time/changepoint/bocpd/bocpd.rs | the run-length posterior as a Stepper whose state serialises; MAP changepoints |
+M | methods/time/changepoint/bocpd/hazard.rs | hazard functions: constant, survival-based, minimum-segment, Weibull, gamma, negative binomial |
+M | methods/time/changepoint/bocpd/segment_model.rs | conjugate segment models with prior knobs, run statistics and the exact run posterior |
+M | methods/time/changepoint/bocpd/estimator.rs | BOCPD as an estimator: segment model, hazard, threshold |
+D | methods/time/changepoint/offline/ | locating changes in a whole series
+M | methods/time/changepoint/offline/pelt.rs | PELT: exact penalised optimal partitioning |
+M | methods/time/changepoint/offline/binseg.rs | binary segmentation |
+M | methods/time/changepoint/offline/cost.rs | segment costs of a stretch of a series under a model, as a table |
+M | methods/time/changepoint/online.rs | two-sided CUSUM and Page-Hinkley detectors for a stream |
+M | methods/time/changepoint/detector.rs | several detectors behind one interface, to lay their answers over the true changepoints |
+M | methods/time/changepoint/score.rs | matching detections to truth within a margin; precision, recall, Hausdorff distance, covering |
+T | dynamics/filtering/changepoint.ts | methods/time/changepoint/bocpd/bocpd.rs;methods/time/changepoint/offline/pelt.rs;methods/time/changepoint/offline/binseg.rs | split | BOCPD (Adams and MacKay) and the ruptures-style offline methods; exactBocpd already calls bocpd (D1)
+T | dynamics/filtering/hazards.ts | methods/time/changepoint/bocpd/hazard.rs | port |
+T | dynamics/filtering/segment-models.ts | methods/time/changepoint/bocpd/segment_model.rs | port | conjugate updates from math/prob/dist/natural/conjugate
+T | dynamics/filtering/changepoint-options.ts | methods/time/changepoint/bocpd/segment_model.rs;methods/time/changepoint/bocpd/hazard.rs | split | the segment-model and hazard option tables become enums
+T | dynamics/filtering/offline-costs.ts | methods/time/changepoint/offline/cost.rs | port |
+T | dynamics/filtering/_check.ts | - | drop | argument checks of the hazard and segment files: typed configs validate at construction
+T | timeseries/bocpd-detector.ts | methods/time/changepoint/bocpd/estimator.rs | port |
+T | timeseries/online-detection.ts | methods/time/changepoint/online.rs | port |
+T | timeseries/changepoint-detectors.ts | methods/time/changepoint/detector.rs | port |
+T | timeseries/changepoint-scoring.ts | methods/time/changepoint/score.rs | port |
+# time/state_space
+D | methods/time/state_space/kalman/ | the Kalman engine: model, data and a filter, with the Gaussian algebra of math/prob/dist/natural
+M | methods/time/state_space/kalman/model.rs | LinearGaussianModel: matrices, missing observations, named model tables |
+M | methods/time/state_space/kalman/filter.rs | filter as a Stepper: predict, Joseph-form update, steady state, log likelihood |
+M | methods/time/state_space/kalman/smoother.rs | the RTS smoother |
+M | methods/time/state_space/kalman/consistency.rs | NIS and NEES consistency tests |
+M | methods/time/state_space/kalman/em.rs | EM for linear-Gaussian state-space models |
+D | methods/time/state_space/nonlinear/ | filters for nonlinear models
+M | methods/time/state_space/nonlinear/ekf.rs | extended Kalman filter, linearised by AD |
+M | methods/time/state_space/nonlinear/ukf.rs | unscented Kalman filter: Van der Merwe and Julier sigma points |
+M | methods/time/state_space/nonlinear/enkf.rs | ensemble Kalman filter |
+M | methods/time/state_space/nonlinear/model.rs | NonlinearModel and the filter, sigma-point and model option tables |
+M | methods/time/state_space/forms.rs | the Harvey state-space form of ARMA models from plain coefficients, and the filters that serve it |
+M | methods/time/state_space/estimator.rs | filters as estimators: fitted_at(t) is the filter after t observations |
+T | dynamics/filtering/kalman.ts | math/prob/dist/natural/gaussian/kalman.rs;methods/time/state_space/kalman/model.rs;methods/time/state_space/kalman/filter.rs;methods/time/state_space/kalman/smoother.rs;methods/time/state_space/kalman/consistency.rs | split | step arithmetic (predict, update, RTS step) to the natural Gaussian algebra; the model, the filter and smoother drivers and the consistency tests stay here
+T | dynamics/filtering/em.ts | methods/time/state_space/kalman/em.rs | port |
+T | dynamics/filtering/nonlinear.ts | methods/time/state_space/nonlinear/ekf.rs;methods/time/state_space/nonlinear/ukf.rs;methods/time/state_space/nonlinear/enkf.rs | split |
+T | dynamics/filtering/nonlinear-options.ts | methods/time/state_space/nonlinear/model.rs | new-shape | the filter, sigma-point and model option tables become enums and a table of models
+T | timeseries/state-space.ts | methods/time/state_space/forms.rs | port | Harvey form of ARMA as a LinearGaussianModel
+T | timeseries/state-filters.ts | methods/time/state_space/estimator.rs | port | the particle filter half is infer/family/population/filter
+T | dynamics/filtering/particle.ts | infer/family/population/filter/particle_filter.rs | merge-into-owner | bootstrap and auxiliary particle filters: duplicate of the population engine (infer agent request); resampleIndices goes to the one resample owner
+T | dynamics/filtering/particle-options.ts | infer/family/population/filter/particle_filter.rs | merge-into-owner | the resampling, proposal and particle-count option tables
+T | dynamics/filtering/guided.ts | infer/family/population/filter/particle_filter.rs | merge-into-owner | locally optimal Gaussian proposals for the particle filter
+T | dynamics/filtering/pmcmc.ts | infer/family/population/filter/pmcmc.rs | merge-into-owner | particle MCMC: one of three copies (infer notes)

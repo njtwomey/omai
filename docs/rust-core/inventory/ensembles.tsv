@@ -1,0 +1,12 @@
+ensembles/_boosting.ts	743	The machinery shared by the gradient-boosting estimators (exact trees and histograms): the losses, the boosting algorithm that adds one stage per step, a stage grower to 
+ensembles/_stages.ts	92	Scores and records shared by the ensembles: the score of a running sum of member outputs, class alignment of a member's probabilities, and the `ensemble/stages` projectio
+ensembles/adaboost.ts	699	AdaBoost (Freund and Schapire 1997; Zhu et al
+ensembles/averaging.ts	247	The core of the averaging ensembles (bagging, random forests, extra trees): a stepped algorithm that adds one member per step, each fitted on a bootstrap sample of the ro
+ensembles/bagging.ts	366	Bagging (bootstrap aggregation, as scikit-learn's `BaggingClassifier` and `BaggingRegressor`) on the iterative base: any estimator of the library as the member (a decisio
+ensembles/balanced.ts	146	The balanced ensembles of imbalanced-learn, built on the ensembles of this folder: each member is fitted on a sample in which every class is cut, by random under-sampling
+ensembles/cyclic-binning.ts	160	The binning and the loss of the cyclic booster
+ensembles/cyclic.ts	527	Cyclic gradient boosting, the booster behind explainable boosting machines (Lou, Caruana and Gehrke 2012 and 2013; InterpretML's EBM): a generalised additive model with a
+ensembles/forest.ts	663	Random forests and extremely randomised trees (as scikit-learn's), and the random trees embedding, on the iterative base: many decision trees, each grown by the library's
+ensembles/gradient-boosting.ts	119	Gradient boosting (Friedman 2001; scikit-learn's `GradientBoostingRegressor` and `GradientBoostingClassifier`) on the iterative base: an additive model built stage by sta
+ensembles/histogram-boosting.ts	395	Histogram gradient boosting (LightGBM's idea; scikit-learn's `HistGradientBoostingRegressor` and `HistGradientBoostingClassifier`): the features are binned once into at m
+ensembles/stacking.ts	614	Voting and stacking over a set of base estimators of the library, on the iterative base, one base estimator per step

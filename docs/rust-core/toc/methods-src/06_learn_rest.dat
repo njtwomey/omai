@@ -1,0 +1,87 @@
+# weak crate
+D | methods/learn/weak/semi/ | a few labels and many unlabelled rows
+M | methods/learn/weak/semi/self_training.rs | self-training with confidence thresholds |
+M | methods/learn/weak/semi/co_training.rs | co-training and tri-training |
+M | methods/learn/weak/semi/graph.rs | label propagation, label spreading, Laplacian regularised least squares |
+M | methods/learn/weak/semi/s3vm.rs | semi-supervised SVM |
+D | methods/learn/weak/label/ | noisy, weak and partial labels
+M | methods/learn/weak/label/label_model.rs | labelling functions, majority vote, Dawid-Skene, the label model |
+M | methods/learn/weak/label/noise.rs | noise-transition estimation, confident learning, label issues, forward and backward loss correction |
+M | methods/learn/weak/label/pu.rs | positive-unlabelled risk and the Elkan-Noto classifier |
+M | methods/learn/weak/label/bags.rs | learning from label proportions and multiple-instance learning |
+D | methods/learn/weak/active/ | choosing what to label next
+M | methods/learn/weak/active/uncertainty.rs | least confidence, margin, entropy, vote entropy and committee disagreement |
+M | methods/learn/weak/active/expected.rs | expected error reduction, expected model change, BALD, BatchBALD, density-weighted |
+M | methods/learn/weak/active/batch.rs | ranked batches, core-set greedy and BADGE selection |
+M | methods/learn/weak/active/pool.rs | the active-learning loop on a pool with its acquisition table |
+M | methods/learn/weak/active/stream.rs | stream-based active learning: label an arriving row only when unsure |
+M | methods/learn/weak/coreset.rs | k-center greedy, kernel herding, leverage and sensitivity coresets, Bayesian coresets |
+D | methods/learn/weak/shift/ | the test distribution differs from the training one
+M | methods/learn/weak/shift/density_ratio.rs | density-ratio estimation: classifier ratio, KLIEP, uLSIF |
+M | methods/learn/weak/shift/label_shift.rs | black-box shift estimation and EM prior adjustment |
+M | methods/learn/weak/shift/drift.rs | stream drift detectors: DDM, EDDM, ADWIN, KSWIN and the population stability index |
+T | learn/semi-supervised.ts | methods/learn/weak/semi/self_training.rs;methods/learn/weak/semi/co_training.rs;methods/learn/weak/semi/graph.rs;methods/learn/weak/semi/s3vm.rs | split | 1,744 lines, four families; label graphs come from math/graph/structure
+T | learn/weak-supervision.ts | methods/learn/weak/label/label_model.rs;methods/learn/weak/label/noise.rs;methods/learn/weak/label/pu.rs;methods/learn/weak/label/bags.rs | split | 2,060 lines; its GLAD M-step uses the solver slot (X08)
+T | learn/noisy-labels.ts | methods/learn/weak/label/noise.rs | merge-into-owner | transition-matrix loss corrections
+T | learn/active-learning.ts | methods/learn/weak/active/uncertainty.rs;methods/learn/weak/active/expected.rs;methods/learn/weak/active/batch.rs;methods/learn/weak/active/pool.rs | split | 1,121 lines, query strategies and the pool loop
+T | learn/active-learning-options.ts | methods/learn/weak/active/stream.rs | merge-into-owner | the uncertainty-measure option table of the stream learner becomes an enum
+T | learn/stream-active-learning.ts | methods/learn/weak/active/stream.rs | port |
+T | learn/coresets.ts | methods/learn/weak/coreset.rs | port |
+T | learn/density-ratio.ts | methods/learn/weak/shift/density_ratio.rs | port | KLIEP and uLSIF as SmoothProblems with a solver slot
+T | learn/shift.ts | methods/learn/weak/shift/label_shift.rs | port |
+T | learn/drift.ts | methods/learn/weak/shift/drift.rs | port |
+# rating crate (placements from pgm and the click models of learn)
+M | methods/learn/rating/choice.rs | Plackett-Luce and Bradley-Terry choice models as estimators on a SmoothProblem |
+M | methods/learn/rating/irt.rs | item response theory: Rasch, 2PL, 3PL as an estimator on a SmoothProblem |
+M | methods/learn/rating/elo_glicko.rs | Elo, Glicko and Glicko-2: online rating filters |
+M | methods/learn/rating/click.rs | click models: position-based, cascade, dynamic Bayesian network |
+T | learn/click-models.ts | methods/learn/rating/click.rs | port | relevance from logs of ranked lists and clicks, by EM
+# guarantees crate
+D | methods/learn/guarantees/theory/ | statistical learning theory as functions, each with its assumptions
+M | methods/learn/guarantees/theory/pac.rs | PAC sample complexity and finite-class bounds: realisable, agnostic, union and Sauer |
+M | methods/learn/guarantees/theory/vc.rs | VC dimension by shattering, growth function, VC bounds |
+M | methods/learn/guarantees/theory/complexity.rs | Rademacher complexity, margin bounds, uniform stability |
+M | methods/learn/guarantees/theory/pac_bayes.rs | KL inversion, McAllester, Seeger and Catoni bounds, Gibbs risk, mutual-information bound |
+M | methods/learn/guarantees/theory/regret.rs | Hedge and online gradient descent regret bounds |
+M | methods/learn/guarantees/theory/bias_variance.rs | bias-variance decompositions, degrees of freedom, covariance penalty |
+D | methods/learn/guarantees/privacy/ | differential privacy and attacks on it
+M | methods/learn/guarantees/privacy/mechanism.rs | Laplace, Gaussian, exponential mechanisms and randomised response |
+M | methods/learn/guarantees/privacy/accounting.rs | basic, advanced and heterogeneous composition; the RDP accountant |
+M | methods/learn/guarantees/privacy/membership.rs | membership inference: loss threshold, shadow models, LiRA, attribute inference |
+M | methods/learn/guarantees/privacy/leakage.rs | model inversion, gradient leakage and extraction attacks |
+T | learn/theory.ts | methods/learn/guarantees/theory/pac.rs;methods/learn/guarantees/theory/vc.rs;methods/learn/guarantees/theory/complexity.rs;methods/learn/guarantees/theory/pac_bayes.rs;methods/learn/guarantees/theory/regret.rs;methods/learn/guarantees/theory/bias_variance.rs | split | 1,515 lines, six topics; its gaussianKl is the divergence owner (X20, X33)
+T | learn/privacy.ts | methods/learn/guarantees/privacy/mechanism.rs;methods/learn/guarantees/privacy/accounting.rs | split | mechanisms and accounting; its logsumexp is the special owner (X09)
+T | learn/privacy-attacks.ts | methods/learn/guarantees/privacy/membership.rs;methods/learn/guarantees/privacy/leakage.rs | split | the measuring side of differential privacy
+T | learn/dp-sgd.ts | methods/nn/train/engine/private.rs | port | DP-SGD is a training-engine variant (per-example gradients, clipping, noise); the accountant is guarantees::privacy
+T | learn/uncertainty.ts | methods/nn/bayes/ensemble.rs;methods/nn/bayes/dropout.rs | split | deep ensembles and Monte Carlo dropout train and run modules
+T | learn/bayes-by-backprop.ts | methods/nn/bayes/estimator.rs | port | an estimator on the trainer base
+T | learn/bayes-by-backprop-vi-fit.ts | methods/nn/bayes/vi_fit.rs | port | a row of the variational suite
+T | learn/kan.ts | methods/nn/additive/kan/estimator.rs | port | KAN classifier and regressor on the trainer base
+T | learn/kan-progressive.ts | methods/nn/additive/kan/progressive.rs | port | the paper's grid-extension, sparsify, prune loop as one staged Stepper
+T | learn/sequence-model.ts | methods/nn/arch/sequence/trainer.rs | port | language-model and sequence-to-sequence trainers over the mixers
+# structured crate: placements from the infer agent (pgm/structured, paths as in map/pgm.tsv)
+M | methods/learn/structured/oracle.rs | the StructuredOracle contract: log partition, expected feature counts, decoding |
+M | methods/learn/structured/objective.rs | penalised conditional log-likelihood over an oracle as a SmoothProblem |
+M | methods/learn/structured/solvers.rs | the solver slot over a StructuredProblem: L-BFGS, OWL-QN, SGD |
+M | methods/learn/structured/structured_svm.rs | structured SVM by cutting planes and subgradient |
+D | methods/learn/structured/chain/ | CRFs over sequences
+M | methods/learn/structured/chain/crf.rs | the linear-chain CRF model |
+M | methods/learn/structured/chain/crf_estimator.rs | the CRF estimator |
+M | methods/learn/structured/chain/training.rs | CRF training: gradients, regularisation, minibatches |
+M | methods/learn/structured/chain/decoding.rs | Viterbi, constrained and n-best decoding |
+M | methods/learn/structured/chain/features.rs | feature functions and templates for sequences |
+M | methods/learn/structured/chain/oracle.rs | the chain oracle over infer/family/exact/chain |
+M | methods/learn/structured/chain/compiled.rs | compiled chain models for fast scoring |
+M | methods/learn/structured/chain/latent_crf.rs | latent-variable CRF |
+M | methods/learn/structured/chain/memm.rs | maximum-entropy Markov model |
+M | methods/learn/structured/chain/neural_crf.rs | the CRF layer of a neural tagger |
+M | methods/learn/structured/chain/semi_markov_crf.rs | semi-Markov CRF |
+M | methods/learn/structured/chain/sequence_tagger.rs | BiLSTM-CRF tagger (may belong to nn/arch) |
+D | methods/learn/structured/graph/ | CRFs over general graphs
+M | methods/learn/structured/graph/crf.rs | the graph CRF model |
+M | methods/learn/structured/graph/crf_estimator.rs | the graph CRF estimator |
+M | methods/learn/structured/graph/features.rs | graph feature functions |
+M | methods/learn/structured/graph/general_oracle.rs | oracle over arbitrary graphs through exact inference |
+M | methods/learn/structured/graph/oracle.rs | expected feature counts from exact/chain and junction tree (gradient of log Z) |
+M | methods/learn/structured/graph/pseudo_likelihood.rs | pseudo-likelihood training |
+M | methods/learn/structured/graph/structures.rs | trees, grids and skip chains |

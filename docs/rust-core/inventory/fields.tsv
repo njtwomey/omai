@@ -1,0 +1,16 @@
+fields/field-method.ts	148	The field fit as a method a session can drive: `fitFieldMethod` composes a signal from the dataset generators (`fieldImage`, `signedDistance`), a field from the encoding 
+fields/field.ts	104	The neural field model: a network from coordinates to a signal's value (an image's colour, a distance, a density), built from two slots, a coordinate encoding and a backb
+fields/fit-field.ts	316	Fitting a neural field to samples of a signal as an `Algorithm`: each step draws a minibatch of coordinates, evaluates the field, takes the loss against the signal's valu
+fields/fit-nerf.ts	487	Fitting a NeRF to posed images as an `Algorithm`: each step draws a batch of pixels from all the training views, casts their rays through the model (stratified samples, t
+fields/fit-splats.ts	672	Fitting 3-D Gaussians to posed images as an `Algorithm`, 3D Gaussian splatting's training loop on the library's pieces: a step renders one training view (or a batch of it
+fields/gaussians.ts	414	The set of 3-D Gaussians of Gaussian splatting (Kerbl et al
+fields/nerf-method.ts	162	The NeRF fit as a method a session can drive: `fitNerfMethod` composes a scene (`multiViewImages`), a radiance field from the encoding slots, an optional fine network for
+fields/nerf.ts	360	The NeRF network and its renderer
+fields/quality.ts	119	Measures and pictures shared by the neural-field fits: the peak signal-to-noise ratio of a mean squared error, and the decoding of a field on a regular grid (`FieldGrid`,
+fields/sampling.ts	205	Where to sample along rays, the first half of volume rendering: stratified samples (one uniform draw per equal bin between the near and far planes, NeRF's coarse pass) an
+fields/splat-export.ts	149	Taking Gaussians out of the library: `gaussianEllipsoids` lists each Gaussian as plain numbers (centre, the three axes of its one-standard-deviation ellipsoid, colour, op
+fields/splat-project.ts	201	Projecting 3-D Gaussians onto an image, as in 3D Gaussian splatting: the covariance `Sigma = R S S^T R^T` is moved to camera space (`W Sigma W^T`) and projected through t
+fields/splat-render.ts	230	Rasterising projected Gaussians by front-to-back alpha compositing, differentiably
+fields/splats-method.ts	185	The Gaussian-splatting fit as a method a session can drive: `fitSplatsMethod` composes a scene (`multiViewImages`, the same views a NeRF fits, so the two can be compared)
+fields/tables.ts	181	The slots of a neural field as option tables: `fieldEncodings` (how a coordinate is lifted to features: none, the NeRF positional encoding, Gaussian random Fourier featur
+fields/volume.ts	107	Differentiable volume rendering, the emission-absorption model of NeRF: along a ray with sample distances `t_i`, densities `sigma_i` and colours `c_i`, the opacity of a s

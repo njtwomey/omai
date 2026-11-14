@@ -1,0 +1,16 @@
+fields/field-method.ts	-	drop	a demonstration composing generators, a field and a fit: becomes an example, not a library module
+fields/field.ts	recipes/nn/fields/field.rs	port	
+fields/fit-field.ts	recipes/nn/fields/fit.rs	port	one of the 19 hand optimiser loops (X17): now the neural engine
+fields/fit-nerf.ts	recipes/nn/fields/nerf/fit.rs	port	hand optimiser loop (X17)
+fields/fit-splats.ts	recipes/nn/fields/splat/fit.rs	port	hand optimiser loop (X17); its sigmoid is the special owner (X09)
+fields/gaussians.ts	recipes/nn/fields/splat/gaussians.rs	port	
+fields/nerf-method.ts	-	drop	a demonstration composing a scene, a radiance field and a fit: becomes an example
+fields/nerf.ts	recipes/nn/fields/nerf/model.rs	port	cameras and rays from perception/graphics
+fields/quality.ts	recipes/nn/fields/quality.rs	port	
+fields/sampling.ts	recipes/nn/fields/nerf/sampling.rs	port	
+fields/splat-export.ts	recipes/nn/fields/splat/export.rs	port	
+fields/splat-project.ts	recipes/nn/fields/splat/project.rs	port	
+fields/splat-render.ts	recipes/nn/fields/splat/render.rs	port	
+fields/splats-method.ts	-	drop	a demonstration composing a scene and a splat fit: becomes an example
+fields/tables.ts	recipes/nn/fields/tables.rs	port	encodings are base/functional/ops/encoding
+fields/volume.ts	recipes/nn/fields/nerf/volume.rs	port	

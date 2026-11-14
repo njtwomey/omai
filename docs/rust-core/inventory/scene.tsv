@@ -1,0 +1,11 @@
+scene/_check.ts	34	Argument checks shared by the scene builders (private to the domain): a drawing with a NaN coordinate or a negative size is a bug where it is made, not a blank in SVG and
+scene/build.ts	457	Constructors for scenes, the engine's drawings as data: the scene itself, shapes (rectangles, circles, ellipses, lines, arrows, paths, polygons), text and TeX labels, ras
+scene/geometry.ts	281	Geometry of scene nodes: bounding boxes, composing, applying and inverting the similarity transforms of groups, and layout helpers that translate, rotate, scale and fit n
+scene/paint.ts	114	Colours for scenes: the light and dark palettes that give theme tokens (`fg`, `bg`, `accent`, `tab0` to `tab9` and the rest) their values, and `parsePaint`, which resolve
+scene/projection.ts	444	Viewing 3-D scenes: an orbit camera with matplotlib's azimuth and elevation conventions, orbiting and fitting the camera to a scene, projection of points, and projection 
+scene/raster.ts	568	A small software rasteriser that draws a scene into RGBA pixels without a browser, used for pixel observations in reinforcement learning, animation frames in Node and ima
+scene/structure.ts	467	Structures: graph-shaped descriptions as data, with typed nodes (roles, ports, badges), edges between ports, groups such as plates and repeated blocks, and annotations
+scene/three-d.ts	296	Small 3-D scenes as data, in world coordinates with z up: points, segments, arrows, polylines, faces and labels, with constructors for each, surfaces `z = f(x, y)` as gri
+scene/timeline.ts	104	Timelines: frames keyed by step, each a scene or a structure with highlights laid over it, the data behind every animation, playback control and GIF or video export.
+scene/types.ts	211	The scene graph types: theme tokens and paints that follow light and dark themes, styles, the node kinds (rectangles, circles, ellipses, lines, paths, text, TeX, images, 
+scene/validation.ts	196	Checking a whole scene: `validateScene` walks a scene assembled by hand or read back from JSON and says where it is not a drawing (a non-finite coordinate, a negative siz

@@ -1,0 +1,25 @@
+information/_deflate.ts	structures/coding/coding/deflate.rs	merge-into-owner	zlib deflate port
+information/_gf2.ts	structures/discrete/discrete/field/gf2.rs	port	
+information/_matrices.ts	probability/information/info/theory/channel.rs	merge-into-owner	
+information/_samples.ts	probability/information/info/measure/estimator.rs	merge-into-owner	
+information/_shared.ts	probability/information/info/measure/discrete.rs	merge-into-owner	
+information/bottleneck.ts	probability/information/info/theory/bottleneck.rs	port	
+information/channels.ts	probability/information/info/theory/channel.rs	port	
+information/complexity.ts	probability/information/info/theory/complexity.rs	port	
+information/convolutional.ts	structures/coding/coding/convolutional.rs	port	
+information/deflate.ts	structures/coding/coding/deflate.rs	port	
+information/dictionary-coding-options.ts	structures/coding/coding/dictionary.rs	new-shape	
+information/dictionary-coding.ts	structures/coding/coding/dictionary.rs	port	
+information/discrete.ts	probability/information/info/measure/discrete.rs	port	owner of entropy and MI from tables (X20)
+information/divergences.ts	probability/information/info/measure/divergence.rs	port	
+information/error-correction.ts	structures/coding/coding/block.rs	port	
+information/estimators.ts	probability/information/info/measure/estimator.rs	port	KDE bandwidth factors now call nonparam::bandwidth (X13)
+information/integer-coding.ts	structures/coding/coding/integer.rs	port	
+information/ldpc.ts	structures/coding/coding/ldpc.rs	port	
+information/mdl.ts	probability/information/info/theory/mdl.rs	port	
+information/neighbour-estimators.ts	probability/information/info/measure/neighbour.rs	port	
+information/rate-distortion.ts	probability/information/info/theory/rate_distortion.rs	port	
+information/reed-solomon.ts	structures/coding/coding/reed_solomon.rs; structures/discrete/discrete/field/gf2m.rs	split	the field goes to discrete
+information/source-coding.ts	structures/coding/coding/prefix.rs	port	
+information/sources.ts	structures/coding/coding/sources.rs	port	
+information/stream-coding.ts	structures/coding/coding/stream.rs	port	

@@ -1,0 +1,32 @@
+logic/_arith.ts	178	Arithmetic evaluation for `is/2` and the comparison built-ins, following SWI-Prolog's defaults (iso false, prefer_rationals false): integer operations stay integers, `/` 
+logic/_builtins.ts	853	Deterministic and nondeterministic built-in predicates of the resolution engine (the control constructs, call/N, findall/bagof/setof and catch/throw live in the engine it
+logic/_cdcl.ts	297	The conflict-driven clause learning core shared by `cdcl` (sat.ts) and the core, enumeration and MaxSAT routines (maxsat.ts): two watched literals, first-UIP learning wit
+logic/_errors.ts	39	Prolog exceptions inside the resolution engine: a ball term thrown by `throw/1` or by a built-in
+logic/_library.ts	160	The standard library of the resolution engine, written in Prolog
+logic/_relations.ts	162	Relations and joins shared by bottom-up Datalog evaluation and answer-set grounding: a fact store, matching of atoms against facts, rule bodies evaluated left to right wi
+logic/algorithm-options.ts	135	The slots of the stepped logic algorithms that vary as option tables: how the prime implicants are covered (Quine-McCluskey: none, exact or greedy), how SampleSAT mixes W
+logic/answer-sets.ts	341	Answer set programming: logic programs with default negation (`not p`) whose meanings are their stable models, the sets of atoms that justify themselves under the Gelfond
+logic/argumentation.ts	322	Dung's abstract argumentation frameworks: arguments and an attack relation, and the sets of arguments that can be accepted together
+logic/datalog.ts	608	Datalog: function-free logic programs evaluated bottom-up to the set of all facts they imply, the basis of deductive databases
+logic/description.ts	460	Description logic ALC (attributive language with complements): concepts built from names, top, bottom, negation, conjunction, disjunction and the quantifiers `some R C` a
+logic/diff-ilp.ts	603	Differentiable inductive logic programming (Evans and Grefenstette 2018, dILP) at small scale
+logic/first-order.ts	990	First-order logic and automated theorem proving by resolution: parsing and printing formulas with quantifiers, conversion to clausal form (negation normal form, Skolemisa
+logic/fuzzy-logic.ts	790	Fuzzy logic over tensors, in the manner of Logic Tensor Networks (Badreddine et al
+logic/ilp/foil.ts	432	FOIL (Quinlan 1990), a top-down inductive logic programming learner: it learns clauses for a target relation from positive and negative tuples and background relations by
+logic/ilp/generalisation.ts	278	Plotkin's generalisation theory, the lattice that inductive logic programming searches: theta-subsumption between clauses and equivalence under it, least general generali
+logic/ilp/meta-interpretive.ts	747	Learning logic programs by searching for the smallest program that proves all positive examples and no negatives
+logic/ilp/progol.ts	521	Progol-style inverse entailment for inductive logic programming: mode declarations describe which literals may appear, each seed example is saturated into its most specif
+logic/ilp/version-spaces.ts	368	Version spaces for concept learning over attribute-value examples (Mitchell): conjunctive hypotheses and their more-general-than order, Find-S, candidate elimination as a
+logic/markov-logic.ts	1435	Markov logic networks (Richardson and Domingos 2006): weighted first-order formulas that, over a finite domain of constants, define a Markov network with one binary varia
+logic/maxsat.ts	444	Beyond plain satisfiability on CNF formulas: enumerating and counting all models, extracting a minimal unsatisfiable core, and weighted partial MaxSAT (satisfy every hard
+logic/mln-learning.ts	783	Weight learning for Markov logic networks
+logic/neural-theorem-prover.ts	626	The neural theorem prover of Rocktaschel and Riedel (2017): backward chaining in which symbols are unified softly
+logic/parse.ts	714	A Prolog reader: a tokeniser for Prolog text, and parsers for terms, clauses, whole programs with directives and `op/3` operator declarations, and queries that keep their
+logic/problog.ts	420	Probabilistic logic programs in the style of ProbLog (De Raedt et al
+logic/production.ts	488	Production systems, the architecture of classical expert systems: a working memory of ground facts and rules that fire when all their conditions match (variables are boun
+logic/propositional.ts	1107	Propositional logic: parsing, printing and evaluating formulas, truth tables and models, satisfiability, validity, entailment and equivalence decided by CDCL on the Tseit
+logic/resolution.ts	1119	A small Prolog engine: programs consulted into a database with built-in and standard library predicates, and queries answered by SLD resolution (depth-first, left-to-righ
+logic/sat.ts	848	Boolean satisfiability (SAT) solvers on CNF formulas in DIMACS form: reading and writing DIMACS, checking assignments, and three solvers as traced algorithms: DPLL with p
+logic/terms.ts	635	First-order terms, the data of logic programming: atoms, variables, numbers, compounds and lists, with clauses built from them
+logic/uncertain.ts	682	Reasoning under uncertainty with the calculi of classical expert systems: MYCIN's certainty factors (combination of evidence for a hypothesis, chaining through rules), De
+logic/unify.ts	815	Unification: finding a substitution that makes two terms identical, the core operation of resolution and Prolog

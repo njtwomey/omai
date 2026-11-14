@@ -1,0 +1,9 @@
+sketches/cardinality.ts	structures/sketch/sketch/cardinality.rs	port	
+sketches/frequency.ts	structures/sketch/sketch/frequency.rs	port	
+sketches/hashing.ts	core/base/key/hash.rs	merge-into-owner	the one set of hash mixers
+sketches/membership.ts	structures/sketch/sketch/membership.rs	port	
+sketches/quantile-options.ts	structures/sketch/sketch/quantile.rs	new-shape	
+sketches/quantiles.ts	structures/sketch/sketch/quantile.rs	port	
+sketches/reservoir.ts	structures/sketch/sketch/reservoir.rs	port	
+sketches/similarity.ts	numeric/geometry/geometry/spatial/lsh.rs	merge-into-owner	MinHash and banded LSH duplicate numerics/spatial/hashing (X22)
+sketches/skiplist.ts	structures/graph/structure/ds/skip_list.rs	port	an ordered-set data structure, not a sketch

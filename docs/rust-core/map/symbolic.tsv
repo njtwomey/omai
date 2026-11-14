@@ -1,0 +1,33 @@
+symbolic/_assume.ts	recipes/reason/symbolic/expr/assume.rs	port	
+symbolic/_budget.ts	recipes/reason/symbolic/number/budget.rs	new-shape	symbolic work units are a step::Budget with a unit
+symbolic/_canon.ts	recipes/reason/symbolic/expr/canon.rs	port	
+symbolic/_expand.ts	recipes/reason/symbolic/algebra/simplify.rs	merge-into-owner	
+symbolic/_factor.ts	recipes/reason/symbolic/poly/factor.rs	port	
+symbolic/_functions.ts	recipes/reason/symbolic/expr/functions.rs	merge-into-owner	
+symbolic/_integrals.ts	recipes/reason/symbolic/calculus/integrate.rs	merge-into-owner	
+symbolic/_latex-parse.ts	recipes/reason/symbolic/io/latex_parse.rs	port	
+symbolic/_measure.ts	recipes/reason/symbolic/algebra/simplify.rs	merge-into-owner	
+symbolic/_node.ts	recipes/reason/symbolic/expr/expr.rs	merge-into-owner	
+symbolic/_numeric.ts	recipes/reason/symbolic/number/numeric.rs	port	
+symbolic/_order.ts	recipes/reason/symbolic/expr/order.rs	port	
+symbolic/_poly.ts	recipes/reason/symbolic/poly/sparse.rs	port	
+symbolic/_rational-functions.ts	recipes/reason/symbolic/poly/rational_functions.rs	port	
+symbolic/_rational.ts	recipes/reason/symbolic/number/rational.rs	port	may be a thin wrapper over numerics/discrete rationals
+symbolic/_series.ts	recipes/reason/symbolic/calculus/series.rs	merge-into-owner	
+symbolic/_trigsimp.ts	recipes/reason/symbolic/algebra/trigsimp.rs	port	
+symbolic/_zpoly.ts	recipes/reason/symbolic/poly/dense.rs	port	
+symbolic/compile.ts	recipes/reason/symbolic/number/compile.rs	port	
+symbolic/conditions.ts	recipes/reason/symbolic/expr/conditions.rs	port	
+symbolic/differentiate.ts	recipes/reason/symbolic/calculus/differentiate.rs	port	
+symbolic/expr.ts	recipes/reason/symbolic/expr/expr.rs	port	
+symbolic/functions.ts	recipes/reason/symbolic/expr/functions.rs	port	
+symbolic/integrate.ts	recipes/reason/symbolic/calculus/integrate.rs	port	
+symbolic/latex.ts	recipes/reason/symbolic/io/print.rs	port	
+symbolic/limits.ts	recipes/reason/symbolic/calculus/limits.rs	port	
+symbolic/matrices.ts	recipes/reason/symbolic/algebra/matrices.rs	port	
+symbolic/parse.ts	recipes/reason/symbolic/io/parse.rs	port	
+symbolic/polynomials.ts	recipes/reason/symbolic/poly/polynomials.rs	port	
+symbolic/series.ts	recipes/reason/symbolic/calculus/series.rs	port	
+symbolic/simplify.ts	recipes/reason/symbolic/algebra/simplify.rs	port	
+symbolic/solve.ts	recipes/reason/symbolic/algebra/solve.rs	port	
+symbolic/trigonometric.ts	recipes/reason/symbolic/expr/trig.rs	port	

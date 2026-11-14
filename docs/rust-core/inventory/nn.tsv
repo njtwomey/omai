@@ -1,0 +1,103 @@
+nn/additive/additive-model.ts	425	`AdditiveModel`: an intercept plus a sum of terms, through a link (generalised additive models in situ in a network)
+nn/additive/bspline.ts	534	The B-spline basis as differentiable tensor operations: the Cox-de Boor recurrence (any degree) and its derivatives written over `tensor` ops, so gradients flow to the ev
+nn/additive/heads.ts	363	Distributional heads (GAMLSS in a network): every parameter of a distribution (location, scale, shape, inflation) has its own additive predictor with its own terms and it
+nn/additive/knots.ts	262	The two slots of a learnable spline: where its knots sit (`splineKnots`: evenly spaced and fixed, at quantiles of the data and fixed, or free and trained with the weights
+nn/additive/spline-layer.ts	410	`SplineLayer`: a layer of learnable univariate splines, the building block of additive networks and of Kolmogorov-Arnold networks
+nn/additive/terms.ts	664	The terms of an additive network, in the manner of `gam/terms.ts`: a list of specifications (`splineTerm`, `netTerm`, `linearTerm`, `interactionTerm`, `subnetTerm`) that 
+nn/adversarial.ts	1218	Adversarial examples and adversarial training for any differentiable classifier (a function from a batch of inputs to logits): the fast gradient sign method, projected gr
+nn/blocks/continuous.ts	397	Continuous-depth blocks: neural ODEs, where a network defines the derivative of a hidden state and the output is the solution of that differential equation at given times
+nn/blocks/experts.ts	405	Mixture-of-experts layers: a router sends each token to a few of many feed-forward experts, so capacity grows without the cost of running every expert
+nn/blocks/flow.ts	254	The continuous normalising flow (FFJORD, Grathwohl et al
+nn/blocks/forecasting.ts	263	Forecasting blocks: N-BEATS (Oreshkin et al
+nn/blocks/generative.ts	593	Building blocks of generative models
+nn/blocks/graph.ts	570	Graph blocks beyond the basic convolutions: the relational graph convolution (`rgcnConv`, `RGCNConv`, one weight per edge type, optionally by basis decomposition), the E(
+nn/blocks/hippo.ts	317	HiPPO, the initialisations of state-space models: the matrices that make a linear system remember its input's history (a projection of the past onto Legendre polynomials 
+nn/blocks/hopfield.ts	477	Associative memories: the classical Hopfield network (patterns stored by the Hebb or pseudo-inverse rule, recalled by asynchronous updates that never raise the energy, as
+nn/blocks/linear-attention.ts	340	Linear-time attention variants as sequence mixers, all with a matrix-valued state that the keys and values are summed into: linear attention with a feature map (Katharopo
+nn/blocks/mamba.ts	465	Mamba, selective state-space models as sequence mixers: the Mamba block (Gu and Dao 2023: an expanding input projection, a causal depthwise convolution, input-dependent s
+nn/blocks/masked.ts	328	Convolutions that only look at the past: causal 1-D convolutions with dilation (left padding, so the output at time t sees inputs up to t), the masked 2-D convolutions of
+nn/blocks/mechanics.ts	209	Blocks that conserve what they learn: the Hamiltonian neural network (Greydanus et al
+nn/blocks/mixer.ts	106	The interface every sequence mixer shares, so that the layers of a sequence model (a state-space layer, Mamba, linear attention, RetNet, RWKV, softmax attention) are inte
+nn/blocks/mixers.ts	288	The mixer slot: every sequence mixer of the library in one option table, so that a sequence model chooses its layer by name and knobs (`mixer: { kind: 'retnet', heads: 4 
+nn/blocks/operators.ts	419	Operator-learning blocks, maps between functions: the DeepONet (a branch network reads the input function at fixed sensors, a trunk network reads the query point, and the
+nn/blocks/rbm.ts	580	Restricted Boltzmann machines: the model (binary or Gaussian visible units, binary hidden units) with its free energy, block Gibbs sampling, the exact log partition funct
+nn/blocks/recommender.ts	754	Recommender blocks over categorical features and ids: the factorisation machine (pairwise interactions through factor vectors, in the linear-time form), its field-aware (
+nn/blocks/recurrent-mixers.ts	505	Gated linear recurrences and long convolutions as sequence mixers: RWKV (token-shifted time mixing with the WKV recurrence, and channel mixing), the minimal GRU and LSTM 
+nn/blocks/sequence-generation.ts	94	Generation from a sequence model as an algorithm: the model as a `LanguageModel` whose cache is the per-layer mixer state (the SSM state, the convolution window, the key-
+nn/blocks/sequence-model.ts	266	Sequence models built from interchangeable mixers: a `MixerBlock` (a pre-norm residual block around any `SequenceMixer`, with an optional gated feed-forward), and `Sequen
+nn/blocks/sequence.ts	418	Convolutional and recurrent blocks for sequences
+nn/blocks/state-space.ts	657	Structured state-space layers as sequence mixers: S4D (a diagonal complex state per channel, HiPPO-inspired eigenvalues, the layer as one long causal convolution for trai
+nn/blocks/transformer.ts	536	Transformer building blocks in the modern pre-norm form: plain and gated (SwiGLU-style) feed-forward blocks, a `TransformerBlock` with grouped-query self-attention, rotar
+nn/blocks/vision.ts	521	Convolutional blocks for vision models: ResNet's basic and bottleneck blocks, squeeze-and-excitation channel gating, the ConvNeXt block, MobileNet and EfficientNet's inve
+nn/certify.ts	585	Certified robustness: guarantees that no perturbation within a radius changes a prediction, as opposed to the attacks in `adversarial.ts`, which can only show that one do
+nn/decoding/_shared.ts	69	
+nn/decoding/beam.ts	157	Beam search for sequence models: keep the most likely partial sequences, extend each by every token, retire the ones that end and rank hypotheses by a length-normalised s
+nn/decoding/constraints.ts	126	Constrained decoding: rules restricting which tokens may come next, applied by masking the forbidden logits to minus infinity
+nn/decoding/generate.ts	189	Autoregressive text generation, one token per step: greedy or sampled decoding with temperature, top-k, top-p and min-p filtering, repetition, frequency and presence pena
+nn/decoding/processors.ts	190	Logit processors, the functions that reshape next-token logits before choosing a token: temperature, top-k, nucleus (top-p) and min-p filtering, CTRL's repetition penalty
+nn/decoding/speculative.ts	210	Speculative decoding (Leviathan et al
+nn/describe.ts	457	Describing a network's architecture: a per-layer table of shapes, parameter counts and estimated FLOPs, memory estimates as torchinfo makes them, a torchinfo-style text `
+nn/equivariant.ts	393	Group-equivariant convolutions for the rotation group p4 (Cohen and Welling 2016): layers whose outputs rotate predictably when the input image is rotated by quarter turn
+nn/functional/activations.ts	539	Activation functions as plain functions of tensors, torch.nn.functional style: ReLU and its variants, ELU, SELU, GELU, SiLU, Mish, softplus, the hard and shrinkage functi
+nn/functional/attention.ts	459	Attention as functions, torch.nn.functional style: scaled dot-product attention softmax(q k^T / sqrt(d)) v with boolean or additive masks, causal, sliding-window and loca
+nn/functional/conv.ts	393	Convolutions as functions over any number of spatial axes (torch.nn.functional style, cross-correlation as in deep learning): `conv1d`, `conv2d` and `conv3d` with stride,
+nn/functional/coordinate-encodings.ts	348	Coordinate encodings for neural fields: the maps that lift a low-dimensional coordinate to features an MLP can use, which is what lets a small network fit fine detail (a 
+nn/functional/graph.ts	584	Graph neural network layers as functions, PyTorch Geometric style: edge lists and message passing (each node aggregates messages from its neighbours), edge softmax, self 
+nn/functional/linear-recurrent.ts	221	Linear recurrences with matrix or per-channel state, the cores of linear attention and its descendants: attention whose keys and values are summed into a state that may d
+nn/functional/linear.ts	228	The linear layers as functions, torch.nn.functional style: the affine map `linear` with PyTorch's `[out, in]` weight layout, the `bilinear` map, `embedding` lookup and `e
+nn/functional/normalisation.ts	445	Normalisation layers as functions, torch.nn.functional style: batch, layer, RMS, group, instance and local response normalisation, Lp normalisation along an axis, and the
+nn/functional/pooling.ts	448	Pooling as functions over any number of spatial axes (torch.nn.functional style): max pooling (optionally with indices, and its partial inverse `maxUnpool`), average and 
+nn/functional/positional.ts	234	Position encodings for attention models, which tell a permutation-blind attention layer where each token sits: the Transformer's sinusoidal encodings, learned absolute po
+nn/functional/recurrent.ts	553	Recurrent networks as functions: single steps of the Elman RNN, LSTM and GRU cells with PyTorch's weight names, a JAX-style `scan` over time, `recurrent` for stacked and 
+nn/functional/regularisation.ts	248	Stochastic regularisers as functions of a key, active only in training: dropout and its channel and alpha variants, drop path (stochastic depth, which skips whole residua
+nn/functional/sampling.ts	415	Differentiable spatial sampling: `affineGrid` and `gridSample` (the pieces of a spatial transformer network, sampling an image at arbitrary locations with bilinear, neare
+nn/functional/sets.ts	228	Layers for sets, where the output must not depend on the order of the elements: masked pooling over padded sets (Deep Sets) and the Set Transformer's attention blocks, `m
+nn/functional/state-space.ts	844	State-space sequence models, the linear recurrences behind S4, Mamba and their relatives: discretising a continuous model (zero-order hold or bilinear), the convolution k
+nn/functional/vision.ts	235	Image-shaped tensor operations, torch.nn.functional style: `interpolate` for resizing (nearest, linear, bicubic and area), pixel shuffle and unshuffle for sub-pixel upsam
+nn/init.ts	477	Weight initialisers, torch.nn.init style: fan computation and the recommended gain per activation, Xavier (Glorot), Kaiming (He) and LeCun schemes in uniform and normal f
+nn/kan/curves.ts	119	What a view of a Kolmogorov-Arnold network needs, as plain data: every edge's function on a grid over its input's range (with its mean magnitude and whether it is switche
+nn/kan/edge-bases.ts	372	The function families an edge of a Kolmogorov-Arnold network can be drawn from, as one slot (`kanBases`): the cubic B-spline of the paper (a `SplineLayer`, so its knots c
+nn/kan/grid.ts	214	The grid of a trained Kolmogorov-Arnold network, changed without changing what it computes
+nn/kan/kan-layer.ts	312	`KanLayer`: one layer of a Kolmogorov-Arnold network (Liu et al
+nn/kan/kan.ts	260	`KAN`: a Kolmogorov-Arnold network, a stack of `KanLayer`s given by its widths `[n_in, h_1, ..., n_out]`
+nn/kan/prune.ts	206	Pruning a Kolmogorov-Arnold network to the part that matters, as in the paper
+nn/kan/sparsity.ts	145	The sparsification of a Kolmogorov-Arnold network, as in the paper
+nn/kan/symbolic.ts	480	Symbolic regression on the edges of a Kolmogorov-Arnold network: what makes a KAN more than a small network is that each edge is a one-dimensional function you can look a
+nn/language-model.ts	253	The language-model contract used by decoding and the NLP methods: a `Tokenizer` and a `LanguageModel` that returns next-token logits for batches of token sequences
+nn/module/activations.ts	324	The activation functions as parameter-free modules in torch.nn's shape (`ReLU`, `GELU`, `SiLU`, `Softmax` and the rest), plus `PReLU` with learnt slopes and `activationMo
+nn/module/adapters.ts	643	Parameter-efficient fine-tuning as module wrappers: LoRA (low-rank updates of chosen weight matrices, with merge and unmerge), bottleneck adapters, prompt tuning (learnt 
+nn/module/attention.ts	391	Attention layers as modules: `MultiheadAttention` with torch.nn.MultiheadAttention's parameter layout (so PyTorch weights load directly), and `GroupedQueryAttention` (Ain
+nn/module/containers.ts	382	Containers that compose modules: `Sequential`, `ModuleList` and `ModuleDict` as in torch.nn, a `Residual` connection, `Parallel` branches combined by sum, concatenation o
+nn/module/conv.ts	437	Convolution layers as modules, torch.nn style: `Conv1d`, `Conv2d` and `Conv3d`, their transposed counterparts for upsampling, and `Unfold` and `Fold`, with PyTorch's weig
+nn/module/coordinate-encodings.ts	196	The coordinate encodings of neural fields as modules: `IdentityEncoding` (the raw coordinates), `FrequencyEncoding` (the NeRF positional encoding), `FourierFeatureEncodin
+nn/module/graph.ts	301	Graph convolution layers as modules, mirroring PyTorch Geometric's parameter names: `GCNConv`, the graph attention layer `GATConv`, GraphSAGE's `SAGEConv` and the graph i
+nn/module/layers.ts	393	The basic layers as modules, torch.nn style: `Linear` and `Bilinear` with PyTorch's initialisation, `Embedding` and `EmbeddingBag` lookup tables, and the shape helpers `F
+nn/module/module.ts	461	The `Module` base class: neural network modules in PyTorch's shape (forward, parameters, buffers, state dicts, train and eval modes) over a pure functional core, where `a
+nn/module/normalisation.ts	430	Normalisation layers as modules, torch.nn style: batch normalisation in one, two and three dimensions with running statistics updated in training and used in evaluation, 
+nn/module/parametrisation.ts	235	Weight reparametrisations that wrap a module, as torch.nn.utils does: `WeightNorm`, which splits a weight into a direction and a magnitude, and `SpectralNorm`, which divi
+nn/module/pooling.ts	403	Pooling layers as modules, torch.nn style: max, average and Lp pooling in one, two and three dimensions, adaptive average and max pooling to a fixed output size, Keras-st
+nn/module/positional.ts	157	Position encodings as modules: the original Transformer's sinusoidal encoding, BERT and GPT-2's learned absolute position embeddings, and `RotaryEmbedding`, which rotates
+nn/module/recurrent.ts	435	Recurrent networks as modules, torch.nn style: `RNN`, `LSTM` and `GRU` (stacked, optionally bidirectional, with PyTorch's weight names and initialisation, accepting padde
+nn/module/regularisation.ts	225	Stochastic regularisation layers as modules, active only in training mode and drawing from the apply context's key: dropout and its channel and alpha variants, `DropPath`
+nn/module/sets.ts	230	The Set Transformer's blocks as modules, for inputs that are sets of vectors with optional padding masks: `SetAttentionBlock` (self-attention among elements), `InducedSet
+nn/module/siren.ts	127	SIREN (Sitzmann et al
+nn/module/transformer.ts	593	The transformer layers of torch.nn: encoder and decoder layers (self-attention, cross-attention and a feed-forward block, each with a residual connection and layer normal
+nn/module/vision.ts	360	Image layers as modules, torch.nn style: upsampling by interpolation, pixel shuffle and unshuffle, the zero, constant, reflection, replication and circular padding layers
+nn/pruning-iterative.ts	186	Iterative magnitude pruning with rewinding (Frankle and Carbin 2019) as a stepped algorithm: each step is one train-prune-rewind round, with where the smallest weights ar
+nn/pruning-options.ts	122	The slots of iterative magnitude pruning as option tables: where the smallest weights are ranked (`pruneScopes`: the whole network together, so layers lose different frac
+nn/pruning.ts	346	Pruning, which zeroes weights to make a network sparse: unstructured magnitude masks per tensor or ranked globally, structured masks that remove whole channels, N:M semi-
+nn/quantise-options.ts	47	The slot of GPTQ that varies as an option table: the order in which the columns of a layer are quantised, either as they come (`natural`) or by decreasing diagonal of the
+nn/quantise.ts	699	Quantisation, which stores weights as low-bit integers with a scale and zero point: quantisation parameters per tensor or per channel, quantise, dequantise and fake quant
+nn/receptive-field.ts	197	Receptive-field analysis for stacks of convolution and pooling layers: the theoretical receptive field (its size, the spacing of its centres, where the first one sits) co
+nn/swag.ts	343	SWAG, stochastic weight averaging Gaussian (Maddox et al
+nn/training/alternating.ts	446	Training several modules against one another: `alternatingAlgorithm` steps any list of players (a module, its optimiser and its loss, which may read every player's parame
+nn/training/callbacks.ts	404	Training callbacks in the spirit of PyTorch Lightning's hooks: loggers of gradient norms, parameter norms, full tensors, learning rates and tapped activations into the ru
+nn/training/fit.ts	377	Minibatch training of a module: `fitAlgorithm` runs the loop as a traced `Algorithm` (loss on each minibatch in training mode, gradients, optimiser update, optional valid
+nn/training/serialise.ts	156	Saving and loading a module's parameters and buffers: a JSON form with dtype and shape per tensor, text round trips, and `loadTorchStateDict`, which loads a PyTorch state
+nn/training/state.ts	256	The functional training step, Flax style: a `TrainState` holding parameters, optimiser state, buffers, the step and its key, and the pieces of one step: loss and gradient
+nn/variational/bayes-linear.ts	200	`BayesLinear`, a fully connected layer with a mean-field Gaussian posterior over its weights and biases (Blundell et al
+nn/variational/bayes-network.ts	142	Networks of variational layers: `bayesianMlp` builds a multilayer perceptron of `BayesLinear` layers, `networkKl` sums the closed-form KL of every variational layer of a 
+nn/variational/elbo.ts	284	The evidence lower bound of a variational network (Bayes by Backprop, Blundell et al
+nn/variational/forward.ts	165	The forward estimators of a linear layer whose weights have a factorised Gaussian posterior: how one pass through the layer draws its randomness
+nn/variational/laplace.ts	273	Last-layer Laplace for networks (Daxberger et al
+nn/variational/predictive.ts	150	The Monte Carlo predictive distribution of a variational network: run `S` forward passes, each with its own draw of the weights, and summarise the outputs

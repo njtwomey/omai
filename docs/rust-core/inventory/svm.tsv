@@ -1,0 +1,9 @@
+svm/_dual.ts	339	The six duals of the support vector machines as one interface over the library's SMO states: the algorithm to step, the kernel expansion a state stands for, the dual obje
+svm/_linear.ts	307	The problems and the solver slots of the linear support vector machines (`linearSvc`, `linearSvr`, liblinear's models)
+svm/_squared-slack.ts	483	The squared-slack (L2) support vector machines with a smooth primal, and the solver slots of the two estimators that have them: the squared epsilon-insensitive regressor 
+svm/_squared.ts	300	The squared-hinge (L2-loss) support vector classifier and the solver slot of the support vector classifier
+svm/classifier.ts	655	Support vector classification (scikit-learn's `SVC` and `NuSVC`, libsvm's C-SVC and nu-SVC) as estimators on the iterative base: the maximum-margin classifier in a kernel
+svm/linear.ts	539	Linear support vector machines in the primal (scikit-learn's `LinearSVC` and `LinearSVR`, liblinear's models) as estimators on the iterative base: a linear function of th
+svm/one-class.ts	360	Novelty detection by support vector machines as estimators on the iterative base: the one-class machine (scikit-learn's `OneClassSVM`, libsvm's ONE_CLASS), which separate
+svm/probability.ts	68	Class probabilities from one-versus-one machines: Platt scaling of each pair's decision values and the coupling of the pairwise probabilities into one distribution over t
+svm/regressor.ts	356	Support vector regression (scikit-learn's `SVR` and `NuSVR`, libsvm's epsilon-SVR and nu-SVR) as estimators on the iterative base: the epsilon-insensitive tube around the

@@ -1,0 +1,33 @@
+symbolic/_assume.ts	177	Three-valued assumption queries (true, false or unknown), a small version of SymPy's `is_positive` and friends.
+symbolic/_budget.ts	113	Work budgets: every public symbolic operation runs inside a frame holding a number of work units, which the inner loops spend (one unit is roughly one exact rational oper
+symbolic/_canon.ts	748	Canonicalising constructors, following SymPy's automatic evaluation: sums and products are flattened, numeric coefficients combined, like terms collected, equal bases mer
+symbolic/_expand.ts	104	Expansion (SymPy's `expand` with its default hints: mul, multinomial, power_exp, log with assumptions, deep).
+symbolic/_factor.ts	498	Factorisation over the rationals
+symbolic/_functions.ts	475	Automatic evaluation of known functions on construction, as SymPy's `eval` class methods do: special values at rational multiples of π, odd and even symmetry, shifts by m
+symbolic/_integrals.ts	484	Integration rules that need no search: the table of elementary antiderivatives (with linear arguments a*x + b), Gaussian integrals, quadratic radicals, rational functions
+symbolic/_latex-parse.ts	507	The LaTeX subset parser behind `parseLatex` (see parse.ts for the accepted syntax).
+symbolic/_measure.ts	79	Expression size measures used to choose between rewrites (a version of SymPy's `count_ops`), and a numeric equivalence check at fixed sample points used to guard heuristi
+symbolic/_node.ts	163	Raw expression nodes: construction without canonicalisation, the structural key, and small accessors
+symbolic/_numeric.ts	395	Numeric evaluation of symbolic expressions, private to symbolic: real (double) and complex values of an expression under an environment of numbers, with caller-supplied i
+symbolic/_order.ts	328	SymPy's printing order: `default_sort_key`, `as_ordered_terms` (lex order of monomials over sorted generators) and `as_ordered_factors`, plus `could_extract_minus_sign`
+symbolic/_poly.ts	698	Sparse multivariate polynomials over the rationals (lex order, highest term first), dense univariate helpers, and the conversion between expressions and polynomials over 
+symbolic/_rational-functions.ts	272	Rational-function rewrites: numerator/denominator splitting, `together`, `cancel` and partial fractions (`apart`, by undetermined coefficients over the rationals extended
+symbolic/_rational.ts	218	Exact rational arithmetic on bigints: the number field of symbolic expressions
+symbolic/_series.ts	340	Truncated Laurent series in a variable t at 0, as exact coefficient lists with a known absolute order, composed node by node (sums, products, inverses, powers, exp, log, 
+symbolic/_trigsimp.ts	303	Trigonometric simplification in the spirit of SymPy's Fu-style `trigsimp`: a small beam search over rewrites (to sin and cos, Pythagorean matching, power reduction, produ
+symbolic/_zpoly.ts	205	Dense univariate polynomials over the integers and modulo a prime (constant term first), shared by the factoriser and by the modular shortcuts of the rational gcds: an im
+symbolic/compile.ts	296	Turning symbolic expressions into numbers: `compile` builds a numeric function over tensors from an expression (SymPy's `lambdify`), with implementations for special func
+symbolic/conditions.ts	167	Conditions and piecewise expressions: equations and inequalities (SymPy's `Eq`, `Lt` and friends), which evaluate to true or false when they can, the logical connectives 
+symbolic/differentiate.ts	381	Symbolic differentiation, as SymPy's `diff`: derivatives with respect to one or more variables and to any order, gradients, Jacobians and Hessians as symbolic matrices, a
+symbolic/expr.ts	598	Symbolic expressions: the immutable expression tree in canonical form (exact rationals, floats, symbols with assumptions, constants, sums, products, powers, function appl
+symbolic/functions.ts	218	Elementary and special functions on symbolic expressions: exponentials, logarithms (to any base), roots, absolute value, sign, floor and ceiling, exact factorials and gam
+symbolic/integrate.ts	504	Symbolic integration, as SymPy's `integrate`: a bounded heuristic integrator for antiderivatives (linearity, a table of elementary integrals, partial fractions for ration
+symbolic/latex.ts	661	Rendering expressions as text: `toText` writes SymPy's `str()` form (`x**2 + 2*x + 1`), `toLatex` writes LaTeX matching SymPy's `latex()` for expressions and matrices, an
+symbolic/limits.ts	326	Symbolic limits, as SymPy's `limit`: by direct substitution where an expression is continuous, otherwise from the leading term of its series, from either side or both
+symbolic/matrices.ts	333	Symbolic matrices: rows of expressions with transposes, products, determinants (Berkowitz's algorithm), characteristic polynomials, inverses by the adjugate, null spaces,
+symbolic/parse.ts	433	Parsing text into symbolic expressions: `parse` reads infix notation (`x^2 + sin(x)`) and `parseLatex` reads a useful subset of LaTeX (fractions, roots, powers and subscr
+symbolic/polynomials.ts	718	Polynomials over the rationals in one or more generators: conversion to and from expressions, degrees, coefficients, division, greatest common divisors and least common m
+symbolic/series.ts	356	Series expansions, as SymPy's `series`: Taylor and Laurent series about a point with a big-O remainder, Taylor polynomials and coefficients, residues, Pade approximants (
+symbolic/simplify.ts	438	Simplification and rewriting, as SymPy's `simplify`: expanding, collecting, factoring over the rationals, combining over a common denominator, cancelling, partial fractio
+symbolic/solve.ts	406	Equation solving, as SymPy's `solve`: one equation in one unknown (polynomial equations through exact roots, rational equations, products, polynomials in one function of 
+symbolic/trigonometric.ts	251	Trigonometric and hyperbolic functions on symbolic expressions, with their inverses and `atan2`: sine, cosine and tangent are exact at rational multiples of pi with small

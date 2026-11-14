@@ -1,0 +1,94 @@
+optim/_catch.ts	-	drop	failures are Result values in Rust
+optim/_knobs.ts	core/params/knob.rs	merge-into-owner	typed tolerance knobs
+optim/_line-search.ts	engines/optimise/linesearch/common.rs	port	
+optim/_lp.ts	engines/optimise/constrained/lp/problem.rs	merge-into-owner	
+optim/_pareto.ts	engines/optimise/global/multi/pareto.rs	merge-into-owner	
+optim/_programming.ts	-	drop	dense conversions and local solves (X01, X27); linalg and views replace them
+optim/_smo-problems.ts	engines/optimise/constrained/dual/problems.rs	port	
+optim/_smo-update.ts	engines/optimise/constrained/dual/smo.rs	merge-into-owner	
+optim/_vector.ts	-	drop	tensor-like readers (X27)
+optim/adaptive.ts	engines/optimise/firstorder/transform/adaptive.rs	port	
+optim/admm.ts	engines/optimise/composite/admm.rs	port	
+optim/analytic.ts	engines/optimise/problem/analytic.rs	port	
+optim/assignment.ts	engines/optimise/combinatorial/assignment.rs; structures/graph/structure/flow/matching.rs	split	stable matching goes to graph
+optim/bounded-solvers.ts	engines/optimise/problem/negotiate.rs	new-shape	the bounded solver table
+optim/conic.ts	engines/optimise/constrained/conic.rs	port	
+optim/convolutional-sparse.ts	recipes/learn/decomposition/sparse_coding/convolutional.rs	port	convolutional sparse coding and dictionary learning are learners
+optim/dictionary.ts	recipes/learn/decomposition/sparse_coding/dictionary.rs; engines/optimise/composite/pursuit.rs	split	K-SVD, MOD, online dictionary learning to methods; coherence bounds to pursuit
+optim/dual-cd-svr.ts	engines/optimise/constrained/dual/dual_cd.rs	merge-into-owner	
+optim/dual-cd.ts	engines/optimise/constrained/dual/dual_cd.rs	port	
+optim/first-order.ts	engines/optimise/firstorder/transform/first_order.rs	port	
+optim/glm.ts	engines/optimise/smooth/irls.rs; recipes/learn/linear/glm/fit.rs	split	IRLS is a solver mode; the GLM objective and fit belong to the model
+optim/gromov.ts	probability/information/info/transport/gromov.rs	port	
+optim/implicit.ts	numeric/diff/ad/derivative/implicit.rs	port	implicit root, fixed point, argmin
+optim/integer.ts	engines/optimise/combinatorial/integer.rs	port	
+optim/landscape.ts	engines/optimise/problem/landscape.rs	port	
+optim/line-search-algorithms.ts	engines/optimise/linesearch/backtrack.rs; engines/optimise/linesearch/interval.rs	split	the steppable forms are the algorithms themselves
+optim/line-search-interval.ts	engines/optimise/linesearch/interval.rs	port	
+optim/line-search-options.ts	engines/optimise/linesearch/table.rs	new-shape	
+optim/line-search.ts	engines/optimise/linesearch/backtrack.rs; engines/optimise/linesearch/wolfe.rs	split	
+optim/linear-programming.ts	engines/optimise/constrained/lp/problem.rs	port	
+optim/lp-interior-point.ts	engines/optimise/constrained/lp/interior.rs	port	
+optim/lp-simplex.ts	engines/optimise/constrained/lp/simplex.rs	port	
+optim/lp-standard-form.ts	engines/optimise/constrained/lp/problem.rs	merge-into-owner	
+optim/minimize/_bounds.ts	engines/optimise/global/common.rs	merge-into-owner	
+optim/minimize/_budget.ts	core/step/budget.rs	merge-into-owner	
+optim/minimize/_least-squares.ts	engines/optimise/lsq/robust.rs; engines/optimise/lsq/gauss_newton.rs	split	robust losses and the common state
+optim/minimize/_local.ts	engines/optimise/global/common.rs	merge-into-owner	
+optim/minimize/_shared.ts	engines/optimise/problem/objective.rs	new-shape	vector state, schema and runner replaced by Stepper and the state view
+optim/minimize/_trstlp.ts	engines/optimise/constrained/cobyla.rs	merge-into-owner	
+optim/minimize/cmaes.ts	engines/optimise/global/population/cmaes.rs	port	
+optim/minimize/cobyla.ts	engines/optimise/constrained/cobyla.rs	port	
+optim/minimize/constrained.ts	engines/optimise/constrained/projected.rs	port	
+optim/minimize/convex.ts	engines/optimise/composite/convex.rs	port	
+optim/minimize/derivative-free.ts	engines/optimise/global/local/nelder_mead.rs	port	
+optim/minimize/differential-evolution.ts	engines/optimise/global/population/differential_evolution.rs	port	
+optim/minimize/dual-annealing.ts	engines/optimise/global/anneal/dual_annealing.rs	port	
+optim/minimize/frank-wolfe.ts	engines/optimise/composite/frank_wolfe.rs	port	
+optim/minimize/global.ts	engines/optimise/global/anneal/annealing.rs; engines/optimise/global/anneal/basin.rs	split	
+optim/minimize/gradient.ts	engines/optimise/smooth/gradient.rs; engines/optimise/smooth/cg.rs; engines/optimise/smooth/coordinate.rs	split	
+optim/minimize/lbfgsb.ts	engines/optimise/constrained/bounded.rs	port	
+optim/minimize/least-squares-bounded.ts	engines/optimise/lsq/dogbox.rs	port	
+optim/minimize/least-squares-linear.ts	engines/optimise/lsq/linear.rs	port	
+optim/minimize/least-squares-trf.ts	engines/optimise/lsq/trf.rs	port	
+optim/minimize/least-squares.ts	engines/optimise/lsq/gauss_newton.rs	port	
+optim/minimize/levenberg-marquardt.ts	engines/optimise/lsq/levenberg_marquardt.rs	port	
+optim/minimize/minimizer.ts	engines/optimise/firstorder/loop/minimizer.rs	port	the one loop (X08, X17)
+optim/minimize/newton.ts	engines/optimise/smooth/newton.rs; numeric/linalg/linalg/factor/policy.rs	split	modified Cholesky belongs to the SPD policy
+optim/minimize/objective.ts	engines/optimise/problem/objective.rs	port	
+optim/minimize/owlqn.ts	engines/optimise/composite/owlqn.rs	port	
+optim/minimize/particle-swarm.ts	engines/optimise/global/population/particle_swarm.rs	port	
+optim/minimize/pattern-search.ts	engines/optimise/global/local/pattern.rs	port	
+optim/minimize/penalty.ts	engines/optimise/constrained/penalty.rs	port	
+optim/minimize/powell.ts	engines/optimise/global/local/powell.rs	port	
+optim/minimize/quasi-newton.ts	engines/optimise/smooth/quasi_newton.rs	port	
+optim/minimize/slsqp.ts	engines/optimise/constrained/sqp.rs	port	
+optim/minimize/sr1.ts	engines/optimise/smooth/sr1.rs	port	
+optim/minimize/trust-region.ts	engines/optimise/smooth/trust_region.rs	port	
+optim/minimize/trust-subproblems.ts	engines/optimise/smooth/trust_subproblem.rs	port	
+optim/multiobjective.ts	engines/optimise/global/multi/pareto.rs	port	
+optim/nsga2.ts	engines/optimise/global/multi/nsga2.rs	port	its mutable Generator becomes Key
+optim/online-experts.ts	engines/optimise/firstorder/online/experts.rs	port	
+optim/online.ts	engines/optimise/firstorder/online/online.rs	port	
+optim/optimiser-table.ts	engines/optimise/firstorder/transform/table.rs	new-shape	
+optim/preconditioned.ts	engines/optimise/firstorder/transform/precondition.rs	port	Fisher from dist::natural for families
+optim/proximal.ts	engines/optimise/composite/prox.rs	port	
+optim/qp-active-set.ts	engines/optimise/constrained/qp/active_set.rs	port	
+optim/qp-interior-point.ts	engines/optimise/constrained/qp/interior.rs	port	
+optim/quadratic.ts	engines/optimise/constrained/qp/problem.rs	port	
+optim/scalar.ts	numeric/calculus/roots/minimise1d.rs	port	1-D minimisers sit with the root finders so numerics and stats can use them
+optim/schedule-table.ts	engines/optimise/firstorder/schedule.rs	merge-into-owner	
+optim/schedules.ts	engines/optimise/firstorder/schedule.rs	port	
+optim/slot.ts	engines/optimise/problem/negotiate.rs	new-shape	the solver slot of models outside linear
+optim/smo-nu.ts	engines/optimise/constrained/dual/smo.rs	merge-into-owner	
+optim/smo.ts	engines/optimise/constrained/dual/smo.rs	port	
+optim/solvers.ts	engines/optimise/problem/negotiate.rs	port	smoothSolvers extended to every problem type
+optim/sparse-updates.ts	engines/optimise/firstorder/transform/sparse.rs	port	
+optim/sparse.ts	engines/optimise/composite/pursuit.rs	port	
+optim/splitting.ts	engines/optimise/composite/splitting.rs	port	
+optim/stochastic.ts	engines/optimise/firstorder/loop/batch.rs	port	
+optim/total-variation.ts	engines/optimise/composite/tv.rs	port	
+optim/transform.ts	engines/optimise/firstorder/transform/chain.rs	port	
+optim/transport.ts	engines/optimise/combinatorial/transport.rs	port	owner of sinkhorn (losses/divergence copy merges, X22)
+optim/variance-reduced.ts	engines/optimise/firstorder/loop/variance_reduced.rs	port	
+optim/wasserstein.ts	probability/information/info/transport/wasserstein.rs	port	owner of 1-D Wasserstein (X20)

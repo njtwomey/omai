@@ -1,0 +1,24 @@
+search/_best-first.ts	166	The engine behind every best-first search (uniform cost, greedy, A* and their relatives), private to search: a priority-queue frontier with configurable tie-breaking, the
+search/_csp-model.ts	80	
+search/_draw.ts	44	
+search/_engine.ts	215	
+search/adversarial.ts	792	Adversarial search for two-player and chance games, AIMA style: the game contract (and a stochastic variant with chance nodes), minimax, alpha-beta pruning, negamax and e
+search/csp.ts	998	Constraint satisfaction problems (AIMA chapter 6): variables with domains and constraints of any arity, with helpers such as all-different
+search/evolutionary/genetic.ts	564	Genetic algorithms and evolution strategies: population-based search that breeds better solutions by selection, recombination and mutation
+search/evolutionary/neat.ts	458	NEAT, NeuroEvolution of Augmenting Topologies (Stanley and Miikkulainen 2002), at a compact scale: genomes of nodes and connection genes that carry innovation numbers, so
+search/evolutionary/operators.ts	708	The variation and selection operators of evolutionary algorithms: tournament, roulette, stochastic universal, rank and truncation selection; crossovers for fixed-length g
+search/evolutionary/programming.ts	489	Genetic programming (Koza): evolving programs represented as expression trees
+search/evolutionary/quality-diversity.ts	376	Quality-diversity search, which seeks many good solutions that behave differently rather than one best
+search/informed.ts	729	Informed (heuristic) search, AIMA style: best-first search on an evaluation function, greedy best-first, A* and weighted A*, IDA*, recursive best-first search and beam se
+search/local.ts	959	Local search, which improves a single complete state by moving between neighbours instead of building paths: hill climbing (with sideways moves and random restarts), simu
+search/planning/_relaxed.ts	149	
+search/planning/graphplan.ts	411	GraphPlan (Blum and Furst): a planner that grows a planning graph of alternating fact and action levels with mutual-exclusion relations, then extracts a shortest parallel
+search/planning/heuristics.ts	102	Delete-relaxation heuristics for classical planning, which estimate the distance to the goal by ignoring the facts actions delete: the additive heuristic h-add and the ad
+search/planning/htn.ts	254	Hierarchical task network planning: compound tasks are decomposed by methods into subtasks until only primitive STRIPS actions remain
+search/planning/partial-order.ts	226	Partial-order planning (AIMA 10.4.4, POP): a least-commitment planner that searches over partial plans of steps, ordering constraints and causal links, adding steps for o
+search/planning/pddl.ts	364	A reader for PDDL, the standard language of planning problems, in its STRIPS subset (typing and equality): s-expression parsing, domain and problem parsers, and grounding
+search/planning/strips.ts	349	STRIPS planning (Fikes and Nilsson): actions with preconditions, add and delete lists over ground facts
+search/problem.ts	391	The search problem contract shared by the state-space searches, AIMA style: problems with actions, transitions, goal tests, step costs and heuristics; search nodes, resul
+search/refinement.ts	640	Refinement search: exploring a lattice of patterns from most general to more specific, the search form of rule learning, subgroup discovery and ILP. Top-k result sets wit
+search/swarm.ts	436	Swarm intelligence: search by many simple agents sharing information
+search/uninformed.ts	666	Uninformed (blind) search, AIMA style: breadth-first, depth-first, depth-limited, iterative deepening, uniform-cost and bidirectional search, each as a traced algorithm t

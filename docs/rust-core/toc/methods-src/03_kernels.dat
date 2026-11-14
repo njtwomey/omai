@@ -1,0 +1,97 @@
+# kernel crate (LOW)
+M | methods/learn/kernel/contract.rs | the Kernel trait: hyperparameters as data with constraints, PSD flag, Gram, cross-Gram, Gram gradient |
+M | methods/learn/kernel/algebra.rs | sum, product, scale and power of kernels, on_dimensions, ARD, fixed hyperparameters |
+M | methods/learn/kernel/gram.rs | Gram builders on pairwise distances: fused squared distance as a differentiable primitive, guarded elementwise functions |
+M | methods/learn/kernel/named.rs | scikit-learn kernel names with gamma, degree, coef0: rbf, linear, poly, sigmoid, laplacian, cosine |
+D | methods/learn/kernel/family/ | the kernel functions
+M | methods/learn/kernel/family/stationary.rs | RBF, Matern, rational quadratic, gamma-exponential, Laplacian, periodic, spectral mixture |
+M | methods/learn/kernel/family/dot_product.rs | linear, polynomial, sigmoid, cosine similarity, arc-cosine, neural tangent and empirical NTK kernels |
+M | methods/learn/kernel/family/structured.rs | white noise, constant, chi-square, histogram intersection, string, set, Jaccard, diffusion and graph kernels |
+D | methods/learn/kernel/expansion/ | explicit feature maps that approximate a kernel
+M | methods/learn/kernel/expansion/fourier.rs | random Fourier and orthogonal random features |
+M | methods/learn/kernel/expansion/nystrom.rs | Nystroem map over landmarks, approximate Gram, approximation error |
+M | methods/learn/kernel/expansion/sketch.rs | tensor sketch, polynomial count sketch, additive and skewed chi-square samplers |
+M | methods/learn/kernel/statistics.rs | feature-space centring, kernel and target alignment, HSIC, MMD, effective dimension, pairwise kernel metrics |
+T | kernels/kernel.ts | methods/learn/kernel/contract.rs;methods/learn/kernel/algebra.rs | split | the Kernel contract and the kernel algebra
+T | kernels/_distance.ts | methods/learn/kernel/gram.rs | merge-into-owner | pairwise squared Euclidean distances for stationary kernels (the fast path of X12, owner is geometry pairwise)
+T | kernels/_safe.ts | methods/learn/kernel/gram.rs | merge-into-owner | guarded elementwise functions for kernel derivatives
+T | kernels/named.ts | methods/learn/kernel/named.rs | port |
+T | kernels/stationary.ts | methods/learn/kernel/family/stationary.rs | port |
+T | kernels/dot-product.ts | methods/learn/kernel/family/dot_product.rs | port |
+T | kernels/structured.ts | methods/learn/kernel/family/structured.rs | port |
+T | kernels/expansion.ts | methods/learn/kernel/expansion/fourier.rs;methods/learn/kernel/expansion/nystrom.rs;methods/learn/kernel/expansion/sketch.rs | split | feature maps by family
+T | kernels/matrices.ts | methods/learn/kernel/statistics.rs;methods/learn/decomposition/linear/kernel_pca.rs | split | kernel matrix statistics here, kernel PCA to decomposition
+# kernel_methods crate
+D | methods/learn/kernel_methods/ridge/ | regularised least squares in a feature space
+M | methods/learn/kernel_methods/ridge/kernel_ridge.rs | kernel ridge regression: the closed-form dual solve and the same optimum by a solver |
+M | methods/learn/kernel_methods/ridge/feature_ridge.rs | ridge in a Nystroem or random Fourier feature space, solved in the primal |
+M | methods/learn/kernel_methods/ridge/selection.rs | kernel and ridge choice by log evidence, leave-one-out and GCV as differentiable functions |
+M | methods/learn/kernel_methods/ridge/quantile.rs | kernel expectile and quantile regression |
+M | methods/learn/kernel_methods/classify.rs | kernel logistic regression, import vector machine, LS-SVM, kernel ridge classifier |
+M | methods/learn/kernel_methods/slot.rs | the solver slot of the smooth-objective estimators, the closed form as one more option; shared classification setup |
+M | methods/learn/kernel_methods/multivariate.rs | regularised kernel CCA and kernel PLS |
+M | methods/learn/kernel_methods/multiple.rs | multiple kernel learning: a convex combination chosen from the data |
+M | methods/learn/kernel_methods/embedding.rs | mean embeddings, MMD witness, conditional embeddings, kernel Bayes rule, kernel Stein discrepancy |
+D | methods/learn/kernel_methods/online/ | one observation per step
+M | methods/learn/kernel_methods/online/krls.rs | kernel recursive least squares (ALD or coherence test) and NORMA |
+M | methods/learn/kernel_methods/online/budgeted.rs | KLMS, quantised KLMS, kernel perceptron and passive-aggressive with a budget on the expansion |
+T | kernel-methods/kernel-ridge.ts | methods/learn/kernel_methods/ridge/kernel_ridge.rs | port | its hand Cholesky is the Spd type (X01)
+T | kernel-methods/feature-ridge.ts | methods/learn/kernel_methods/ridge/feature_ridge.rs | port | its weighted ridge is the lstsq owner (X02)
+T | kernel-methods/kernel-selection.ts | methods/learn/kernel_methods/ridge/selection.rs | port |
+T | kernel-methods/kernel-quantile.ts | methods/learn/kernel_methods/ridge/quantile.rs | port |
+T | kernel-methods/kernel-classifiers.ts | methods/learn/kernel_methods/classify.rs | port | the dual IRLS of kernelLogisticIrls is justified (X29)
+T | kernel-methods/_slot.ts | methods/learn/kernel_methods/slot.rs | port | closed form and solver as two ways to one optimum
+T | kernel-methods/_classifier.ts | methods/learn/kernel_methods/slot.rs | merge-into-owner | its private sigmoid and softplus are special functions (X09)
+T | kernel-methods/kernel-multivariate.ts | methods/learn/kernel_methods/multivariate.rs | port |
+T | kernel-methods/multiple-kernel.ts | methods/learn/kernel_methods/multiple.rs | port | its softmax is the special owner (X09)
+T | kernel-methods/mean-embedding.ts | methods/learn/kernel_methods/embedding.rs | port | its bootstrap loop is math/stats resampling (X16)
+T | kernel-methods/online-kernel.ts | methods/learn/kernel_methods/online/krls.rs | port | KRLS and NORMA; hand Cholesky is the Spd type (X01)
+T | kernel-methods/online-learners.ts | methods/learn/kernel_methods/online/budgeted.rs | port | owner of the kernel perceptron, which linear/online.ts also carries
+T | kernel-methods/_testdata.ts | - | drop | private test builder (X26); generators with truth in workbench/data
+# svm crate
+M | methods/learn/svm/dual.rs | the six SVM duals as one interface over the SMO states: C-SVC, nu-SVC, SVR, nu-SVR, one-class, SVDD |
+M | methods/learn/svm/classifier.rs | SVC and NuSVC: kernel expansion, one-vs-one pairs, decision values |
+M | methods/learn/svm/regressor.rs | SVR and NuSVR: the epsilon-insensitive tube |
+M | methods/learn/svm/one_class.rs | one-class SVM and SVDD for novelty detection |
+M | methods/learn/svm/probability.rs | Platt scaling of pair margins and pairwise coupling into class probabilities |
+D | methods/learn/svm/linear/ | liblinear's models in the primal
+M | methods/learn/svm/linear/problem.rs | LinearSVC and LinearSVR primal problems, losses, penalties and solver slots |
+M | methods/learn/svm/linear/estimator.rs | LinearSVC and LinearSVR estimators |
+D | methods/learn/svm/squared/ | squared-loss variants with a smooth primal
+M | methods/learn/svm/squared/hinge.rs | squared-hinge classifier: smooth primal, SMO dual, solver slot |
+M | methods/learn/svm/squared/slack.rs | squared epsilon-insensitive regressor and squared-slack SVDD |
+T | svm/_dual.ts | methods/learn/svm/dual.rs | port | the SMO solver itself is math/optimise/constrained/dual (X-owner `smo.rs`)
+T | svm/classifier.ts | methods/learn/svm/classifier.rs | port |
+T | svm/regressor.ts | methods/learn/svm/regressor.rs | port |
+T | svm/one-class.ts | methods/learn/svm/one_class.rs | port |
+T | svm/probability.ts | methods/learn/svm/probability.rs | port |
+T | svm/_linear.ts | methods/learn/svm/linear/problem.rs | port | its squared-hinge copy is the loss owner (X25)
+T | svm/linear.ts | methods/learn/svm/linear/estimator.rs | port | the dual coordinate descent is math/optimise/constrained/dual/dual_cd
+T | svm/_squared.ts | methods/learn/svm/squared/hinge.rs | port |
+T | svm/_squared-slack.ts | methods/learn/svm/squared/slack.rs | port |
+# gp crate
+M | methods/learn/gp/likelihood.rs | exact log marginal likelihood and its gradient in the log hyperparameters |
+M | methods/learn/gp/search.rs | hyperparameter search: bounded L-BFGS on a differentiable objective of a flat parameter vector |
+M | methods/learn/gp/regression.rs | GaussianProcessRegressor over any kernel, structured solves, posterior sampling |
+M | methods/learn/gp/classification.rs | GaussianProcessClassifier: binary and one-vs-rest, Laplace or EP |
+M | methods/learn/gp/approximate.rs | Laplace and expectation-propagation posteriors of a latent GP under a non-Gaussian likelihood |
+M | methods/learn/gp/sparse.rs | inducing-point regression: SoR, DTC, FITC, variational free energy |
+M | methods/learn/gp/rvm.rs | relevance vector machine: sparse Bayesian regression over kernel bases |
+M | methods/learn/gp/view.rs | the posterior over a grid along the first feature: the probe every GP estimator offers |
+D | methods/learn/gp/svgp/ | stochastic variational GP
+M | methods/learn/gp/svgp/bound.rs | the SVGP evidence lower bound as a differentiable function, optimal q |
+M | methods/learn/gp/svgp/likelihood.rs | SVGP likelihood table: Gaussian closed form, quadrature for the rest |
+M | methods/learn/gp/svgp/fit.rs | SVGP as an algorithm and an estimator: minibatches, whitening, natural or Adam updates |
+M | methods/learn/gp/svgp/vi_fit.rs | SVGP as a row of the variational suite: a fitter for a target that carries the data |
+T | gp/likelihood.ts | methods/learn/gp/likelihood.rs | port | differentiated through cholesky, solve and logdet (plan 6.4)
+T | gp/_search.ts | methods/learn/gp/search.rs | port | L-BFGS-B from math/optimise/constrained/bounded
+T | gp/regression.ts | methods/learn/gp/regression.rs | port | its Gaussian conditioning is the dist owner (X18)
+T | gp/classification.ts | methods/learn/gp/classification.rs | port | its Gauss-Hermite rescale is quad::normal (X04)
+T | gp/approximations.ts | methods/learn/gp/approximate.rs | port | the GP EP is a configuration of the one EP in infer/family/message (X19), a thin adapter here; probit tilted moments are natural/gaussian/truncated
+T | gp/sparse.ts | methods/learn/gp/sparse.rs | port |
+T | gp/relevance-vector.ts | methods/learn/gp/rvm.rs | port |
+T | gp/_grid.ts | methods/learn/gp/view.rs | port |
+T | gp/svgp-bound.ts | methods/learn/gp/svgp/bound.rs | port |
+T | gp/svgp-likelihood.ts | methods/learn/gp/svgp/likelihood.rs | port | its Gauss-Hermite rescale is quad::normal (X04)
+T | gp/svgp.ts | methods/learn/gp/svgp/fit.rs | port |
+T | gp/svgp-vi-fit.ts | methods/learn/gp/svgp/vi_fit.rs | port | adapter row of infer/suite/vi_suite

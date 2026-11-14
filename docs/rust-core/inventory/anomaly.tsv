@@ -1,0 +1,3 @@
+anomaly/combine.ts	527	The shared machinery of the outlier detectors: the score-and-label verbs (scores higher for more anomalous, labels -1 outlier and 1 inlier), thresholds by contamination f
+anomaly/isolation.ts	601	The isolation forest (Liu, Ting and Zhou 2008; as in scikit-learn's `IsolationForest`) and the extended isolation forest (Hariri, Kind and Brunner 2019): random trees gro
+anomaly/neighbours.ts	875	Neighbour-based outlier detectors over the neighbour search of `learn` (any metric of `distances`, brute force or a KD or ball tree): the local outlier factor (Breunig, K

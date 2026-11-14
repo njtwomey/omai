@@ -1,0 +1,7 @@
+rules/_table.ts	recipes/learn/rules/table.rs	port	its binning is math/stats (X10)
+rules/covering.ts	recipes/learn/rules/learn/covering.rs	port	
+rules/estimators.ts	recipes/learn/rules/learn/covering.rs; recipes/learn/rules/view.rs	split	the CN2 and PRISM estimators and the derived model/rules view
+rules/lists.ts	recipes/learn/rules/learn/lists.rs	port	
+rules/ripper.ts	recipes/learn/rules/learn/ripper.rs	port	
+rules/rule.ts	recipes/learn/rules/rule.rs	port	
+rules/sets.ts	recipes/learn/rules/learn/sets.rs	port	its discretisation is math/stats binning (X10)

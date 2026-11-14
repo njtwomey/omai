@@ -1,0 +1,18 @@
+systems/_points.ts	52	Evaluation of rational functions at points of the complex plane, shared by the frequency-response files.
+systems/_shared.ts	124	Shared plumbing for the systems domain: number views of values, complex lists and highest-first polynomials
+systems/_staircase.ts	133	Orthogonal staircase reductions and subspace bases for controllability, observability, minimal realisations and the Kalman decomposition
+systems/analysis.ts	197	Structural analysis of state-space systems, python-control style: the controllability and observability matrices (differentiable) and the reliable staircase tests of whet
+systems/conversions.ts	307	Conversions between the representations of a linear system as plain coefficient data, scipy.signal style: transfer-function normalisation, transfer function to state spac
+systems/discretise.ts	221	Turning a continuous-time system into a discrete-time one for a given sample time (scipy.signal.cont2discrete, python-control sample_system): zero- and first-order hold, 
+systems/filters.ts	116	The frequency responses of filters given by coefficients, as scipy.signal: `freqs` for an analog filter b(s) / a(s) and `freqz` for a digital filter in powers of z^-1 (th
+systems/frequency.ts	406	Frequency-domain analysis of linear systems: frequency responses and automatic frequency grids (scipy.signal freqresp), evaluation at a point and the DC gain, Bode magnit
+systems/interconnect.ts	347	Block-diagram algebra for linear systems, python-control style: systems in series, in parallel and in a feedback loop, stacking systems side by side with `append`, and wi
+systems/margins.ts	292	Stability margins of a single-loop feedback system, the classical measures of how far a loop is from instability: gain, phase, stability and delay margins with their cros
+systems/norms.ts	186	System norms, which measure a system's size as an operator: the H2 norm (output energy under white-noise input, from a Gramian) and the H-infinity norm (the peak gain ove
+systems/pairs.ts	273	Tables of standard Laplace and z-transform pairs (a time function or sequence with its rational transform), as data with evaluators and written-out forms, and `pairToTf`,
+systems/reduction.ts	235	Model reduction by balanced truncation: the Hankel singular values that say how much each state contributes to the input-output behaviour, a balanced realisation in which
+systems/representations.ts	461	The four representations of a linear time-invariant (LTI) system as one `Lti` type, as scipy.signal and python-control: state space (`ss`), transfer function (`tf`), zero
+systems/responses.ts	532	Time-domain responses of linear systems, scipy.signal style: `lsim` (and `dlsim`) simulation of the response to any input by exact discretisation, also as a traced algori
+systems/sections.ts	295	Second-order sections, the cascade of biquad filters that is the numerically safe way to realise a high-order filter: `zpk2sos` with scipy's pairing of poles and zeros, a
+systems/stability.ts	371	Poles, zeros and stability of linear systems: poles and (invariant) zeros, the test that every pole lies in the stable region, the Routh-Hurwitz array for continuous-time
+systems/transforms.ts	243	Moving between equations and transfer functions: difference and differential equations to and from transfer functions (with LaTeX of each equation), and inverse Laplace a

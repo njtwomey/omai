@@ -1,0 +1,11 @@
+scene/_check.ts	core/scene/build.rs	merge-into-owner	argument checks of the builders
+scene/build.ts	core/scene/build.rs	port	
+scene/geometry.ts	core/scene/geometry.rs	port	
+scene/paint.ts	core/scene/paint.rs	port	
+scene/projection.ts	core/scene/projection.rs	port	
+scene/raster.ts	core/scene/raster.rs	port	
+scene/structure.ts	core/scene/structure.rs	port	
+scene/three-d.ts	core/scene/three_d.rs	port	
+scene/timeline.ts	core/scene/timeline.rs	port	
+scene/types.ts	core/scene/types.rs	port	
+scene/validation.ts	core/scene/validation.rs	port	

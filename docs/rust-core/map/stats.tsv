@@ -1,0 +1,48 @@
+stats/_linear.ts	numeric/linalg/linalg/solve/lstsq.rs	merge-into-owner	ols with covariances (classical, HC0, HC1, cluster) merges into the one least-squares owner; the covariance types go to methods/learn/linear
+stats/_optimise.ts	numeric/calculus/roots/minimise1d.rs	merge-into-owner	grid scan plus Brent
+stats/_ranks.ts	probability/stats/describe/summary/rank.rs	merge-into-owner	
+stats/_util.ts	-	drop	readers and scalar views of special CDFs (X03, X27)
+stats/concentration.ts	probability/stats/hypothesis/concentration.rs	port	
+stats/correlation.ts	probability/stats/describe/association/correlation.rs	port	
+stats/covariance.ts	probability/stats/estimate/covariance.rs	port	
+stats/density.ts	probability/stats/nonparam/kde.rs; probability/stats/nonparam/bandwidth.rs	split	
+stats/descriptive.ts	probability/stats/describe/summary/descriptive.rs	port	
+stats/design.ts	probability/stats/design/randomisation.rs; probability/stats/design/factorial.rs; probability/stats/hypothesis/compare/anova.rs	split	the ANOVA tables go with the tests
+stats/effect-size.ts	probability/stats/hypothesis/effect.rs	port	
+stats/experiments.ts	probability/stats/design/experiment.rs	port	
+stats/extremes.ts	probability/stats/estimate/extremes.rs	port	
+stats/fit.ts	probability/stats/estimate/fit.rs	port	uses the solver slot of optimise
+stats/histograms.ts	probability/stats/describe/summary/histogram.rs	port	
+stats/missing.ts	probability/stats/estimate/missing.rs	port	
+stats/periodic.ts	probability/stats/describe/summary/periodic.rs	port	
+stats/power.ts	probability/stats/design/power.rs	port	
+stats/quantiles.ts	probability/stats/describe/summary/quantile.rs	port	the one quantile (18 copies merge here, X10)
+stats/ranks.ts	probability/stats/describe/summary/rank.rs	port	
+stats/resampling.ts	probability/stats/describe/resample/bootstrap.rs; probability/stats/describe/resample/permutation.rs; probability/stats/describe/resample/jackknife.rs	split	the one bootstrap and permutation loop (X16)
+stats/robust.ts	probability/stats/describe/summary/robust.rs	port	
+stats/running.ts	probability/stats/describe/summary/running.rs	port	
+stats/shrinkage.ts	probability/stats/estimate/shrinkage.rs	port	
+stats/smoothing/bases.ts	numeric/approximation/interp/basis/penalised.rs	port	penalised regression bases for smooth terms
+stats/smoothing/basis-derivatives.ts	numeric/approximation/interp/basis/bspline.rs	merge-into-owner	exact B-spline derivatives
+stats/smoothing/penalties.ts	numeric/approximation/interp/basis/penalty.rs	port	the one set of difference penalties (X24)
+stats/smoothing/smoothers.ts	probability/stats/nonparam/local.rs; probability/stats/nonparam/kernel_reg.rs; numeric/approximation/interp/spline/smoothing.rs	split	smoothing spline goes to interp
+stats/tests/_cvm.ts	probability/stats/hypothesis/null/cvm.rs	port	
+stats/tests/_kolmogorov.ts	probability/stats/hypothesis/null/kolmogorov.rs	port	
+stats/tests/_mackinnon.ts	probability/stats/hypothesis/null/mackinnon.rs	port	
+stats/tests/_shapiro.ts	probability/stats/hypothesis/null/shapiro.rs	port	
+stats/tests/bayesian.ts	probability/stats/hypothesis/bayesian.rs	port	
+stats/tests/contingency.ts	probability/stats/hypothesis/compare/contingency.rs	port	
+stats/tests/distribution.ts	probability/stats/hypothesis/gof/distribution.rs	port	
+stats/tests/equivalence.ts	probability/stats/hypothesis/compare/equivalence.rs	port	
+stats/tests/independence.ts	probability/information/info/measure/dependence.rs	port	tests that need mutual information sit above information (X13: stats imports information)
+stats/tests/kernel.ts	probability/stats/hypothesis/gof/kernel.rs	port	
+stats/tests/means.ts	probability/stats/hypothesis/compare/means.rs	port	
+stats/tests/multiple.ts	probability/stats/hypothesis/adjust/multiple.rs	port	
+stats/tests/multivariate.ts	probability/stats/hypothesis/compare/multivariate.rs	port	
+stats/tests/nonparametric.ts	probability/stats/hypothesis/compare/nonparametric.rs	port	
+stats/tests/proportions.ts	probability/stats/hypothesis/compare/proportions.rs	port	
+stats/tests/result.ts	probability/stats/hypothesis/result.rs	port	
+stats/tests/sequential.ts	probability/stats/hypothesis/adjust/sequential.rs	port	
+stats/tests/timeseries.ts	probability/stats/hypothesis/gof/timeseries.rs	port	its private acf merges into describe::association::acf
+stats/tests/two-sample.ts	probability/stats/hypothesis/compare/two_sample.rs	port	1-D Wasserstein merges into info::transport (X20)
+stats/transforms.ts	probability/stats/describe/summary/transform.rs	port	

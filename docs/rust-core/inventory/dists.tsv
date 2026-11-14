@@ -1,0 +1,41 @@
+dists/_numeric.ts	405	Numerical fallbacks shared by the families: quantiles by safeguarded Newton iteration, modes by search, and moments and entropies by double-exponential quadrature over a 
+dists/_sampling.ts	140	Sampling as primitives: the kernel draws from concrete parameter values (under any trace), and the derivative rule says how a sample moves with the parameters
+dists/_validate.ts	85	Relational parameter checks that a one-parameter constraint cannot say (low < high, mode inside the range, a symmetric covariance), and the one place that reads a possibl
+dists/bijectors/bijector.ts	197	The `Bijector` contract: an invertible, differentiable map with a tractable log-Jacobian determinant, as TensorFlow Probability's Bijector and torch.distributions.Transfo
+dists/bijectors/elementwise.ts	297	Elementwise bijectors, applied to each coordinate independently: identity, exponential, softplus, sigmoid, tanh, affine, power and the standard normal CDF, the Jones-Pews
+dists/bijectors/flows.ts	765	The layers of normalising flows beyond affine coupling: planar and radial flows (Rezende and Mohamed), activation normalisation (ActNorm) and Glow's invertible linear lay
+dists/bijectors/structured.ts	463	Bijectors onto structured spaces and the building blocks of normalising flows: maps onto ordered vectors, the probability simplex (stick-breaking), Cholesky factors of co
+dists/bijectors/unconstrain.ts	110	Moving between a distribution's constrained support and unconstrained reals, as NumPyro's `biject_to`: `bijectorForSupport` picks the bijector onto a support, and `transf
+dists/compose/conditional.ts	406	Conditional distributions p(y | x), functions from inputs to distributions: the linear-Gaussian conditional with its closed-form marginals and posteriors, generalised lin
+dists/compose/mixture.ts	346	Finite mixture distributions, p(x) = sum_k w_k p_k(x): a mixture of arbitrary components (scipy.stats.Mixture), a mixture of one batched family (torch.distributions.Mixtu
+dists/compose/structure.ts	561	Distributions built from other distributions: `independent` (batch axes treated as one event), `transformed` (the law of f(X) under a bijector), `truncated` and `censored
+dists/conjugacy.ts	314	Conjugate prior and likelihood pairs, where the posterior stays in the prior's family and has a closed form: the table `CONJUGATES` (beta for Bernoulli and binomial proba
+dists/continuous/bounded.ts	344	Continuous distributions on a bounded interval: uniform, beta, Kumaraswamy (a beta-like family with a closed-form CDF), triangular and logit-normal, each with densities, 
+dists/continuous/extreme.ts	299	The distributions of extremes: the Gumbel law of maxima, the generalised extreme value (GEV) distribution, which unites the Gumbel, Frechet and Weibull limit laws of bloc
+dists/continuous/gamma.ts	365	The gamma family and its relatives on the positive reals: gamma, Erlang, exponential, inverse gamma, chi-square, Weibull and inverse Gaussian (Wald), with scipy.stats par
+dists/continuous/heavy-tailed.ts	564	Heavy-tailed and flexible-shape continuous distributions: Student's t, Cauchy and half-Cauchy, Laplace, the asymmetric Laplace of quantile regression, logistic, Pareto, J
+dists/continuous/normal.ts	300	The normal distribution and its direct relatives: normal, half-normal, log-normal, truncated normal and Azzalini's skew-normal, each with densities, CDFs, quantiles, mome
+dists/continuous/random-matrix.ts	137	Limiting spectral laws of random matrices, part of `omai-engine/dists`: the Marchenko-Pastur law of the eigenvalues of a sample covariance matrix when the dimension grows
+dists/continuous/sampling-distributions.ts	464	The sampling distributions of test statistics: Snedecor's F and the noncentral chi-square, F and t distributions (scipy.stats f, ncx2, ncf, nct), whose noncentral forms g
+dists/continuous/studentised-range.ts	190	The studentised range distribution (scipy.stats.studentized_range): the range of k standard normals divided by an independent chi-based estimate of their scale, the refer
+dists/discrete/_support.ts	87	
+dists/discrete/binary.ts	213	Discrete distributions of successes: the Bernoulli on {0, 1} (from probabilities or logits), the binomial count of successes in n trials and the overdispersed beta-binomi
+dists/discrete/categorical.ts	309	Distributions over a finite set of categories: the categorical and one-hot categorical (from probabilities or logits), the discrete uniform on a range of integers, and or
+dists/discrete/counts.ts	379	Count distributions on the non-negative integers: Poisson, geometric, negative binomial and hypergeometric (as scipy.stats), and zero-inflated versions of a count distrib
+dists/distribution.ts	505	The `Distribution` contract every family implements: a plain object of parameters (which may be traced, so everything differentiates with respect to them) with pure metho
+dists/divergences.ts	454	Divergences and distances between distributions: the Kullback-Leibler divergence in closed form for many pairs of families (as torch.distributions.kl_divergence) with a d
+dists/exponential-family.ts	482	The exponential-family form p(x) = h(x) exp(eta . T(x) - A(eta)) of the distributions that have one: natural parameters, sufficient statistics, log-partition function and
+dists/families/dispersion.ts	442	Exponential dispersion families for generalised linear models, as statsmodels.genmod.families: Gaussian, binomial, Poisson, gamma, inverse Gaussian, negative binomial and
+dists/families/distributional.ts	324	Distributional regression families in the GAMLSS style (Rigby and Stasinopoulos), where every parameter of a distribution (location, scale, shape) has its own link and ca
+dists/families/extended-distributional.ts	98	The distributional (GAMLSS) families as extended families: every parameter of the distribution is a linear predictor with its own link, the log-likelihood is the family's
+dists/families/extended.ts	569	Extended families: a response whose log-likelihood is given with its derivatives in the linear predictors, one predictor for most families and several for the families wi
+dists/families/links.ts	410	Link functions for generalised linear models, which map a distribution's mean to the scale of the linear predictor, as statsmodels' links: identity, log, logit, probit, c
+dists/multivariate/_coordinates.ts	5	
+dists/multivariate/archimedean-copulas.ts	272	The Archimedean copulas, dependence structures generated by a single function of one parameter: Clayton (lower-tail dependence), Gumbel (upper-tail dependence) and Frank 
+dists/multivariate/copula-fitting.ts	172	Fitting copulas to data: pseudo-observations (column ranks scaled into the unit cube, so marginals need not be assumed), the matrix of pairwise Kendall's tau, and `fitCop
+dists/multivariate/copulas.ts	331	Copulas, distributions on the unit cube with uniform marginals that describe dependence separately from the marginal distributions (Sklar's theorem): the `Copula` contrac
+dists/multivariate/directional.ts	278	Distributions for directions, on the circle and the sphere: the von Mises distribution of angles, the von Mises-Fisher distribution on the unit sphere (as scipy.stats), a
+dists/multivariate/matrix.ts	359	Distributions over matrices: the Wishart and inverse Wishart distributions on positive-definite matrices (the conjugate priors of a normal precision and covariance, as sc
+dists/multivariate/normal.ts	292	The multivariate normal distribution, parameterised by a covariance, a precision or a Cholesky factor (scipy.stats and torch.distributions), with Gaussian conditioning an
+dists/multivariate/simplex.ts	344	Distributions on the probability simplex and over category counts: the Dirichlet, the multinomial, the overdispersed Dirichlet-multinomial and Aitchison's logistic-normal
+dists/relaxed.ts	217	Continuous relaxations of discrete distributions, so that sampling categorical outcomes can be differentiated: the relaxed Bernoulli (binary Concrete) and the relaxed one

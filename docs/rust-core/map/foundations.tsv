@@ -1,0 +1,15 @@
+foundations/_extrapolate.ts	numeric/calculus/differentiate/extrapolate.rs	merge-into-owner	Richardson limits shared by calculus and series
+foundations/calculus.ts	numeric/calculus/differentiate/single.rs	port	worked single-variable calculus
+foundations/combinatorics.ts	structures/discrete/discrete/combinatorics.rs	port	
+foundations/complex.ts	numeric/calculus/differentiate/complex.rs	port	complex analysis
+foundations/coordinates.ts	numeric/geometry/geometry/euclid/coord.rs	port	
+foundations/curves.ts	numeric/geometry/geometry/diffgeom/curve.rs; numeric/approximation/interp/spline/bezier.rs	split	Bezier and Bernstein go to interp
+foundations/linear-algebra.ts	numeric/linalg/linalg/elementary/elimination.rs; numeric/linalg/linalg/elementary/subspaces.rs; numeric/linalg/linalg/elementary/quadratic.rs	split	gridTransformation and linearMapScene are scene builders and stay host-side
+foundations/multivariable.ts	numeric/calculus/differentiate/vector.rs	port	derivatives through the Differentiable trait
+foundations/number-theory.ts	structures/discrete/discrete/number_theory.rs	port	
+foundations/probability.ts	probability/dist/dist/compose/finite.rs	port	finite probability spaces
+foundations/rotations.ts	numeric/geometry/geometry/rotation/rotation.rs	merge-into-owner	duplicate of numerics/geometry/transforms rotations
+foundations/series.ts	numeric/calculus/differentiate/series.rs	port	
+foundations/surfaces.ts	numeric/geometry/geometry/diffgeom/surface.rs	port	
+foundations/trigonometry.ts	numeric/geometry/geometry/euclid/trig.rs	port	
+foundations/vectors.ts	numeric/geometry/geometry/euclid/vector.rs	port	

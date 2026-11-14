@@ -1,0 +1,16 @@
+trees/bayesian/enumerate.ts	recipes/learn/tree/bayes/enumerate.rs	port	
+trees/bayesian/grow.ts	recipes/learn/tree/bayes/grow.rs	port	
+trees/bayesian/leaf.ts	recipes/learn/tree/bayes/leaf.rs	port	
+trees/bayesian/prior.ts	recipes/learn/tree/bayes/prior.rs	port	
+trees/bayesian/sampler.ts	recipes/learn/tree/bayes/sampler.rs	port	a Metropolis-Hastings kernel over structures: a custom kernel of infer/family/mcmc
+trees/bayesian/search.ts	recipes/learn/tree/bayes/search.rs	port	
+trees/bayesian/space.ts	recipes/learn/tree/bayes/space.rs	port	
+trees/bayesian/stream.ts	recipes/learn/tree/bayes/stream.rs	port	
+trees/bayesian/tree.ts	recipes/learn/tree/bayes/tree.rs	port	
+trees/classic.ts	recipes/learn/tree/grow/classic.rs	port	its private erf and bisection quantile are the special owner (X03)
+trees/criteria.ts	recipes/learn/tree/core/criteria.rs; recipes/learn/tree/core/split.rs	split	impurities and the split search; its private entropy and quantile are math/information and stats (X10, X20)
+trees/decision-tree.ts	recipes/learn/tree/grow/estimator.rs	port	
+trees/grow.ts	recipes/learn/tree/grow/grow.rs	port	
+trees/hoeffding.ts	recipes/learn/tree/grow/hoeffding.rs	port	its own normal CDF is the special owner (X03)
+trees/prune.ts	recipes/learn/tree/grow/prune.rs	port	
+trees/tree.ts	recipes/learn/tree/core/tree.rs	port	

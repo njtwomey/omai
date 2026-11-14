@@ -1,0 +1,302 @@
+probprog/_contract.ts	494	Exact summation over enumerated discrete sites (Pyro's TraceEnum machinery, funsor's `partial_sum_product`): site log densities become named log factors over enumerated v
+probprog/_discrete.ts	49	Shared pieces of the discrete engines: posterior marginals on integer supports that need not start at zero, and flat batch indices of plated sites.
+probprog/_expand.ts	122	Broadcasting a distribution to a larger batch shape (torch's and NumPyro's `Distribution.expand`), which plates use to give every element of a plate its own independent d
+probprog/_provenance.ts	55	Provenance tracking for model analysis (NumPyro's `get_dependencies`, which traces provenance through jaxprs): values tagged with site names flow through every primitive,
+probprog/_stack.ts	101	The effect-handler stack of probabilistic programs (NumPyro's `_PYRO_STACK` and `apply_stack`)
+probprog/analysis.ts	737	Static analysis of a probabilistic program from one traced run: every site with its role, support, shapes, plates and markov step, the dependency graph between sites (by 
+probprog/collapse.ts	263	Collapsing conjugate latent sites, the delayed sampling of Murray et al
+probprog/criticism.ts	324	Model criticism and comparison, ArviZ style: WAIC and Pareto-smoothed importance-sampling leave-one-out cross-validation (PSIS-LOO) as estimates of out-of-sample predicti
+probprog/density.ts	893	Log densities of probabilistic programs, NumPyro style: the log joint at given latent values (with enumerated discrete sites summed out) and per-site log probabilities, t
+probprog/engines/abc.ts	609	Approximate Bayesian computation (ABC), likelihood-free inference for models that can be simulated but whose likelihood cannot be evaluated: parameters are kept when the 
+probprog/engines/chain.ts	257	Exact inference for discrete-state chain programs (hidden Markov models written as a markov loop): the program is turned into a chain of potentials, and forward-backward 
+probprog/engines/conjugate.ts	314	Closed-form inference for conjugate programs, where every latent site is a conjugate prior of its observed children (beta-Bernoulli, normal-normal, gamma-Poisson and the 
+probprog/engines/em.ts	878	Expectation maximisation on probabilistic programs: point estimates of the parameters (and MAP values of the remaining sites) with discrete or linear-Gaussian latent site
+probprog/engines/engine.ts	102	The inference-engine contract the planner works with: an engine names the posterior form it produces, says whether it applies to an analysed program (with an estimated co
+probprog/engines/enumeration.ts	361	Exact inference for programs whose latent sites are all finite and discrete (Pyro's `TraceEnum` and `infer_discrete`): the program is grounded into a factor graph from `p
+probprog/engines/gaussian.ts	640	Exact inference for linear-Gaussian programs, where every site is Gaussian with a mean linear in earlier sites: the program is read off as one linear system by differenti
+probprog/engines/gibbs.ts	789	Gibbs sampling on probabilistic programs, which updates one site at a time from its conditional distribution given the rest: exact conditionals for discrete sites by enum
+probprog/engines/importance.ts	227	Importance sampling on probabilistic programs: likelihood weighting by default (draws from the prior weighted by the likelihood of the observations, Pyro's `Importance`),
+probprog/engines/mcmc-options.ts	78	The slots of the MCMC driver that vary as option tables: the kernel (NUTS, or HMC with a fixed number of leapfrog steps) with the warm-up, draws, chains and target accept
+probprog/engines/nuts.ts	538	Hamiltonian Monte Carlo with the No-U-Turn Sampler on probabilistic programs (NumPyro's `MCMC(NUTS(model))`): sampling the unconstrained density with Jacobian corrections
+probprog/engines/smc.ts	497	Sequential Monte Carlo on probabilistic programs: a bootstrap particle filter over a program's markov loop (weighted particle paths and an evidence estimate) and adaptive
+probprog/ep/_atoms/composed-chain.ts	274	The composed setups of expectation propagation: small models that put several pieces together, each checked against a brute-force reference
+probprog/ep/_atoms/composed-gates.ts	250	Gates composed with other pieces of the model language, each a small setup that shows several elements working together: a switch per observation that chooses between lik
+probprog/ep/_atoms/composed-pairs.ts	276	A mixture whose groups have a mean and a precision of their own, composed in one small setup: a label per row, a gamma precision and a centre as wide as its precision all
+probprog/ep/_atoms/composed.ts	250	The atoms that compose several pieces of the suite in one small model: a softmax over many classes with linear scores, a coefficient for each of two groups drawn around a
+probprog/ep/_atoms/conjugate.ts	559	The conjugate setups of expectation propagation, bare and with their unknowns learned: a Gaussian mean, a beta with Bernoulli flips, a gamma with Poisson counts, and the 
+probprog/ep/_atoms/counts.ts	132	The setups of expectation propagation for counts with structure: a hurdle regression, a count that is zero with probability `zero` and otherwise a zero-truncated Poisson 
+probprog/ep/_atoms/covariance.ts	1176	The atoms of a learned covariance matrix: a multivariate normal whose precision matrix is a Wishart latent (the conjugate case, exact when the mean is known), a bivariate
+probprog/ep/_atoms/functions.ts	252	The setups of expectation propagation with a function of a random value: an exponential, a hyperbolic tangent, a Gaussian whose scale is the exponential of a latent (the 
+probprog/ep/_atoms/gates.ts	1829	The setups of expectation propagation that are a switch between components, each written as the gate it is, with an explicit switch so that EP reports the probability of 
+probprog/ep/_atoms/kernels.ts	458	The setups of expectation propagation with a kernel hyperparameter: a Gaussian process whose length scale is a random value, so its Gram matrix is a function of it that t
+probprog/ep/_atoms/likelihoods.ts	1811	The likelihood setups of expectation propagation, basic and learned: a Student-t, a Laplace, a probit, a logistic and a Poisson-log observation, a Weibull and the degrees
+probprog/ep/_atoms/nonparametric.ts	273	The setups of expectation propagation with discrete assignments under Dirichlet-type weights: a truncated Dirichlet-process mixture, whose weights are the stick-breaking 
+probprog/ep/_atoms/ordinal.ts	1183	The categorical and ordinal likelihood setups of expectation propagation: softmax regression over three classes, an ordinal probit with cut points, a quantile regression,
+probprog/ep/_atoms/priors.ts	1095	The prior atlas of expectation propagation, one setup per prior: a prior on one parameter of a distribution, with the hyperprior above it where the prior has parameters o
+probprog/ep/_atoms/scales.ts	573	The setups of expectation propagation with a random scale: a Gaussian with an unknown precision, a shared precision over a population, a precision multiplied by a known f
+probprog/ep/_atoms/weights.ts	449	The setups of expectation propagation where the gate itself has parameters to learn: a mixture of known components whose mixing weight has a prior (a beta for two compone
+probprog/ep/_define.ts	60	Declaring an atom: `defineAtom` checks what an atom says of itself (a name and its factors, an `ep` made of EP knobs, `extends` together with `recovery`) and gives it its
+probprog/ep/_tolerance.ts	139	The named tolerance tiers of the atoms
+probprog/ep/_util.ts	11	The small helpers the atoms of this folder share: a value computed once
+probprog/ep/atom-types.ts	306	The records of the expectation propagation atoms: a declared atom (`EpAtom`), what its knobs make (`AtomProblem`, composed of the build, the reference and the presentatio
+probprog/ep/ep-atom-list.ts	196	The registry of the expectation propagation atoms: the arrays of the family files (`_atoms/`, one file per family with the basic atoms and their learned twins together), 
+probprog/ep/ep-atoms.ts	312	The functions of the expectation propagation atoms: the reference answer of an atom (closed-form marginals, or the grid posterior of the model written as a program, as cu
+probprog/ep/ep-coverage.ts	233	The measurement of what expectation propagation covers today: every EP atom (run, not only compiled: the atoms are milliseconds) and every benchmark model of the suite (c
+probprog/ep/ep-extended.ts	276	The recovery of the extended EP atoms
+probprog/ep/ep-gaps.ts	493	What expectation propagation cannot do yet, and what it does less well than it should, as data the coverage page shows and a test holds to account: every setup and benchm
+probprog/ep/ep-recovery.ts	157	What it takes to say that an approximate posterior recovered the truth a program was simulated from: the 90% interval of a quantity that is a mixture of Gaussians (a gate
+probprog/ep/run.ts	233	Run expectation propagation on a bound model: `runEp` compiles the model, asks `epRoute` which method applies (plain EP, or EP in a grid over the hyperparameters a covari
+probprog/graph.ts	111	A probabilistic program drawn as a graphical model: `toStructure` turns a program (or its analysis) into a `Structure` with a node per site, its role (latent, observed, f
+probprog/handlers.ts	724	Effect handlers, the mechanism that gives a probabilistic program its meanings, NumPyro style: each handler intercepts the messages a program's sites send and rewrites or
+probprog/infer.ts	269	Automatic inference for probabilistic programs: `plan` analyses a program, asks every engine whether it applies and at what cost and quality, and ranks them; `explainPlan
+probprog/inference/_ep-grid-walk.ts	107	The walk of `ep-grid`'s `order: 'walk'`: which lattice node to run next
+probprog/inference/_ep-grid-warm.ts	88	The warm starts of `ep-grid`: a node keeps the final messages of its EP run when it settled, and the next node starts from those of the settled node nearest to it on the 
+probprog/inference/_mcmc-driver.ts	793	The driver the kernel methods share: it turns a kernel family of the sampling library (random-walk Metropolis, MALA, Barker, HMC, slice, the stochastic-gradient and micro
+probprog/inference/_mcmc-families.ts	206	The pieces the kernel families are built from: the window-adapted plan of the kernels whose tuned parameters are a step size and an inverse mass matrix (Hamiltonian, Lang
+probprog/inference/_relabel.ts	221	Relabelling the components of an EP fixed point: the permutations of a set of categories, the same permutation applied to the discrete messages that start a run and to th
+probprog/inference/_site-mixture.ts	229	The posterior of a set of runs of message passing weighted by their evidence, as the library's `Posterior`: each run keeps what it believes of every site (its mean and va
+probprog/inference/_support.ts	219	What the per-engine inference methods share, and nothing that chooses between them: the capability verdict over either analysis, the wrapper that makes an engine's algori
+probprog/inference/abc-methods.ts	266	Likelihood-free inference as two methods
+probprog/inference/chees-method.ts	142	ChEES-HMC as an inference method: Hamiltonian Monte Carlo for an ensemble of chains with a jittered trajectory, whose trajectory length is adapted in warm-up by ascent on
+probprog/inference/em-method.ts	214	Expectation maximisation as an inference method: one EM iteration per step (SQUAREM-accelerated by default), the objective and the estimates on the tape, a state that ser
+probprog/inference/ensemble-methods.ts	189	The ensemble samplers as inference methods: the affine-invariant stretch (and differential evolution) move of NumPyro's `AIES` (`aiesMethod`) and ensemble slice sampling 
+probprog/inference/ep-grid.ts	748	Expectation propagation inside a grid over the hyperparameters, as an inference method on a model spec: the scalar latents that a `custom` function reads (the length scal
+probprog/inference/ep-knobs.ts	178	The knobs of expectation propagation, declared once
+probprog/inference/ep-multistart.ts	595	Expectation propagation from several starts, the runs weighted by their evidence, as an inference method on a model spec
+probprog/inference/ep-route.ts	70	The one place that chooses how expectation propagation runs a model: plain EP on the model as it is when every factor has a message rule (`ep`), else EP inside a grid ove
+probprog/inference/evidence-methods.ts	814	Marginal-likelihood estimators as inference methods, each its own estimator with its own knobs and tape (`evidence/estimate` and `evidence/se` beside what is particular t
+probprog/inference/exact-methods.ts	234	The exact inference engines as methods, each honestly one step (they are one computation, not an iteration): conjugate updates, linear-Gaussian conditioning (dense, Kalma
+probprog/inference/gibbs-method.ts	209	Gibbs sampling as an inference method: one sweep per step over the blocks the program's structure gives (exact discrete conditionals by enumeration, conjugate and mixture
+probprog/inference/hybrid.ts	772	The explicit `hybrid` plan: a user-written assignment of blocks of latent sites to kernels, run as one sampler with a composite state (NIMBLE's sampler assignment, Turing
+probprog/inference/importance-method.ts	199	Importance sampling as an inference method: batches of draws, each step one batch (keyed by the draw's index, so a run taken in batches draws what the one-call `importanc
+probprog/inference/kernel.ts	394	Writing your own sampler on the handler layer: `defineKernel` takes a few lines, a `step` that moves a program's trace (using the trace operations `regenerate` and `updat
+probprog/inference/mcmc-methods.ts	703	The kernels of the sampling library as inference methods on programs and bound specs, one method each with its own knobs and its own tape: random-walk Metropolis with an 
+probprog/inference/method-space.ts	108	Every inference method of the library that can run on a model, as one choice with each method's own knobs: for a bound model, `methodSpace` asks every kind of `methodKind
+probprog/inference/method.ts	379	The small convention every inference method of the probabilistic layer follows, and nothing more: there is no universal `infer` and no automatic choice here
+probprog/inference/model-input.ts	30	What a method is made for, and how a model is read: a method takes a bound spec (compiled with `toProgram`) or a program closed over its data, and its capability check re
+probprog/inference/models.ts	227	How a model reaches a method that is run by name, for instance in a worker
+probprog/inference/mp.ts	396	Message passing as inference methods on model specs: expectation propagation (`epSpecMethod`), variational message passing (`vmpSpecMethod`) and belief propagation (`bpSp
+probprog/inference/nested-method.ts	187	Nested sampling as an inference method: the evidence and the posterior of a model from a population of live points squeezed towards higher likelihood (`nestedAlgorithm` o
+probprog/inference/nuts-method.ts	699	Hamiltonian Monte Carlo and the No-U-Turn Sampler as an inference method with a fine step: one iteration of every chain (a transition, in warm-up an adapted one), so a ru
+probprog/inference/one-step.ts	106	The method of an inference that is one computation and not an iteration (conjugate updates, linear-Gaussian conditioning, junction-tree enumeration, forward-backward, rej
+probprog/inference/pmcmc-methods.ts	550	Particle MCMC as two inference methods for state-space models whose parameters are unknown: particle marginal Metropolis-Hastings (a random walk on the parameters with a 
+probprog/inference/smc-methods.ts	362	Sequential Monte Carlo as two inference methods
+probprog/inference/state-space-methods.ts	166	The particle filter of a numeric state-space model as an inference method with the slots of the particle machine as knobs: the number of particles, the resampling scheme 
+probprog/inference/tempering-method.ts	170	Parallel tempering as an inference method on programs and bound specs: replicas of a chain at a ladder of inverse temperatures (the model's density raised to the power be
+probprog/inference/variational-methods.ts	27	The variational inference methods, where the methods of the other families are: `sviMethod`, the methods of the other estimators and guides (`traceGraphSviMethod`, `trace
+probprog/lift.ts	73	Lifting parameters to random variables, Pyro and NumPyro's `lift` handler: a program written with `param` sites (a maximum likelihood or point-estimate program) becomes a
+probprog/model/analysis-conjugacy.ts	549	Conjugacy found in a spec, as records a person can read and a tool can act on: for each latent, whether the nodes that depend on it use it in a conjugate form (the parame
+probprog/model/analysis-exprs.ts	149	What the static analyses of a spec read from its expressions: the operators an expression applies, whether it holds a `custom` call, the distribution and expressions of a
+probprog/model/analysis-graph.ts	379	The graph side of a spec's structure: the Markov blanket of each latent (its parents, children and the other parents of its children, so what a single-site update must re
+probprog/model/analysis-linear-gaussian.ts	222	The linear-Gaussian sub-models of a spec: the largest sets of Gaussian latents that, given every other latent, are jointly Gaussian with their observed children, because 
+probprog/model/analysis.ts	479	Static analysis of a model spec, with nothing run: every node with its kind, dimensions, family and parents, the dependency edges, the dimensions (plates) and the nodes o
+probprog/model/bind.ts	451	Binding data to a model: `bind` checks the arrays given for a spec's data nodes against what the spec declares (every required node present, the rank each node's dimensio
+probprog/model/builder.ts	746	The model builder: `defineModel(name, (m) => { ... })` runs a function against a `ModelBuilder` whose verbs declare the model in the shape of Stan's blocks and PyMC's nam
+probprog/model/check.ts	269	Checking a spec from the outside: the shape of an expression from its parts (so a spec read from JSON, or rewritten by `include` and `condition`, is verified the way the 
+probprog/model/collapse-plan.ts	229	Collapse planning as a tool the user invokes: `collapsePlan` reads a model's structure and says which conjugate latent sites the `collapse` handler can integrate out, wha
+probprog/model/compile.ts	443	Compiling a bound model to the existing probabilistic-program layer: `toProgram` returns a `Model` that runs the spec's nodes in order with `sample`, `observe`, `determin
+probprog/model/compose.ts	188	Models from models, as pure transformations of specs: `conditionSpec` turns latent nodes into observed ones with given values (PyMC's `observe`), `doSpec` turns them into
+probprog/model/definition.ts	95	A model as a value you hold: `ModelDefinition` pairs a `ModelSpec` (pure JSON) with the `custom` functions the spec names (kept beside it because functions are not data),
+probprog/model/dists/builders.ts	380	The distribution constructors of the model layer: `normal(0, 5)`, `normal(theta, sigma)` and the rest, taking numbers or `Var`s and returning a `DistExpr`, a distribution
+probprog/model/dists/families.ts	645	The distribution families a model spec can name, as a closed table: for each family its parameter names (those of the library's constructors), defaults, alternative param
+probprog/model/event-dims.ts	117	A vector written as one event (`f ~ MultivariateNormal(0, K)` with no named dimension, observed through `y ~ MultivariateNormal(f, sigma^2 I)` with the data `y` an event 
+probprog/model/expr-text.ts	67	Specs and their parts as text: an expression as infix arithmetic and calls, a distribution as `Normal(0, 2)`
+probprog/model/factor-graph/_builder.ts	439	The graph under construction: the variables and factors a compilation has made, the names it gave them (auxiliary variables `y#0[3]` count up per site, so their ids depen
+probprog/model/factor-graph/_cells.ts	239	The symbolic values the model compiler computes with: tensors (`Sym`) of cells, each cell an affine form over the graph's random scalars (`Aff` over `Atom`s) or one of th
+probprog/model/factor-graph/_chains.ts	143	The chains of an unrolled scan: the steps `h[t] ~ N(a h[t-1] + c . u + d, 1 / (scale tau + offset))` of one series, with known coefficients, Gaussian drivers `u` that eve
+probprog/model/factor-graph/_context.ts	251	The state of one compilation, shared by the evaluator of expressions and the mappings of nodes: the graph being built, the issues and site layouts reported so far, what i
+probprog/model/factor-graph/_doc.ts	72	The page that lists what the compiler maps, written from the mapping tables of `_table.ts` (`docs/probprog/compiler-mappings.md`): one table per table of the compiler, on
+probprog/model/factor-graph/_fuse.ts	242	The conjugate pairs inside gates
+probprog/model/factor-graph/_gplvm.ts	174	The detection of a latent variable model with random Fourier features in the spec of a model (the form `gplvmFourierModel` writes), made once before any node is mapped: a
+probprog/model/factor-graph/_idioms.ts	268	The recognisers of the model compiler: pure functions that read the shape of an expression (the precision idiom of a Gaussian scale `1 / sqrt(tau)`, the known multiple of
+probprog/model/factor-graph/_known.ts	148	What the compiler knows before it maps a node: the constants of a model
+probprog/model/factor-graph/_mapping.ts	115	What a mapping is: one entry of an ordered table (`_table.ts`) that recognises a pattern of the model and emits its part of the graph
+probprog/model/factor-graph/_mappings/derived.ts	171	Derived nodes: the arithmetic of the value algebra evaluated for a node, kept as a symbolic value, a known constant, a lazy expression over discrete variables or a record
+probprog/model/factor-graph/_mappings/latent-discrete.ts	251	
+probprog/model/factor-graph/_mappings/latent-gaussian.ts	561	Gaussian latents: a normal with a known or random mean and scale (non-centred `x = loc + scale z` for a random scale), grouped scalars, the precision idioms (shared, rand
+probprog/model/factor-graph/_mappings/latent-positive.ts	264	
+probprog/model/factor-graph/_mappings/matrix.ts	486	
+probprog/model/factor-graph/_mappings/observed-conjugate.ts	200	Observations whose parameter must be a latent of a conjugate family: a Bernoulli with a beta probability, a gamma or exponential with a gamma rate, a mixture weight, fail
+probprog/model/factor-graph/_mappings/observed-gate-families.ts	150	An observation whose likelihood is chosen by an index among branches of different families (`gate(poisson,negativeBinomial)`, model operator `d.gate`): one engine `gate` 
+probprog/model/factor-graph/_mappings/observed-gates.ts	409	
+probprog/model/factor-graph/_mappings/observed-gaussian.ts	274	Observed Gaussians and their relatives: a known scale (`observedGaussian`), a scale that is `exp` of a Gaussian (the stochastic volatility observation), a random scale, a
+probprog/model/factor-graph/_mappings/observed-gplvm.ts	109	The observations of a latent variable model with random Fourier features (`gplvmFourierModel`): the observed matrix `y[point, output]` whose mean is `sum over feature of 
+probprog/model/factor-graph/_mappings/observed-numeric.ts	561	Observations with a numeric likelihood of the registries (`likelihoods()`, `pairLikelihoods()`): a name, a predictor in the coordinate the rule reads, and one factor (`ob
+probprog/model/factor-graph/_mappings/plates.ts	154	
+probprog/model/factor-graph/_params.ts	162	The parameters of a node as the mappings read them: a distribution parameter as a symbolic value (with the family's default where the model gives none), as known numbers 
+probprog/model/factor-graph/_plan.ts	431	The layout plan of the model compiler: the decisions about how the latents of a model are laid out on the graph that are made from the shape of the whole spec before any 
+probprog/model/factor-graph/_reasons.ts	699	The catalogue of the reasons the compiler gives for refusing a node: one function per reason, taking the facts the sentence names (the node, the family, a value, a parame
+probprog/model/factor-graph/_refusal.ts	51	The refusal of the model compiler: the error a mapping throws when a node cannot be put on a factor graph
+probprog/model/factor-graph/_symbolic/_affine.ts	349	The evaluator of expressions: an expression as a tensor of affine forms (`evalSym`), by the registry where it is known and symbolically where it is random
+probprog/model/factor-graph/_symbolic/_dims.ts	86	The named dimensions of the symbolic values: sizes of dimensions, the shape of a tensor over some, the cell of a value at an index of a larger set of dimensions (broadcas
+probprog/model/factor-graph/_symbolic/_functions.ts	161	The graph structure that arithmetic on random Gaussian values makes: the `product` factor of two random values, a unary function as an `apply` factor (with the chain of s
+probprog/model/factor-graph/_symbolic/_gates.ts	265	Values chosen by a discrete variable: a known index picks a component, an index that is a known function of a discrete variable is a lookup of the components, a categoric
+probprog/model/factor-graph/_table.ts	842	The ordered mapping tables of the compiler: which mapping takes a node, in what order
+probprog/model/factor-graph/readback.ts	322	Reading a run back in the spec's shapes: `factorGraphPosterior` builds the library's `Posterior`, keyed by site name, from a message-passing state and the compilation's s
+probprog/model/factor-graph/types.ts	120	What a compilation of a model to a factor graph reports: the issues (the reasons a node could not be mapped), the layout of each site in the graph and the compilation rec
+probprog/model/factor-graph/verdict.ts	278	The verdict of a compilation for a message-passing method: `factorGraphVerdict` says whether a bound model has a factor graph that `ep`, `vmp` or `bp` can run and exactly
+probprog/model/factors.ts	252	Compiling a bound model spec to a factor graph for message passing: `toFactorGraph` expands the spec's named dimensions (plates) into the scalar and vector variables the 
+probprog/model/from-program.ts	387	Lifting a program to a spec, as a best effort that says what it keeps: `fromProgram` runs a `sample` and `observe` program under a trace several times, at different rando
+probprog/model/ids.ts	152	The id convention of a model spec, one place for every consumer: the drawing (`toStructure`), the analysis (`analyseSpec`), the message-passing factor graph (`probprog/mo
+probprog/model/operators.ts	501	The operator registry of the model layer: a closed set of named operators over named dimensions (arithmetic, links, reductions, `matmul`, `at` for group lookups, `where`)
+probprog/model/scan.ts	246	What the rest of the model layer needs to know about a `scan` node (the recurrence of `spec.ts`) beyond compiling it: the emissions as the observed nodes they are (`emiss
+probprog/model/spec.ts	345	The model specification: `ModelSpec`, a JSON-able description of a probabilistic model as a graph of nodes (data, latent, observed, derived, generated, factor, param, sca
+probprog/model/structure-report.ts	408	The structure report of a spec: what its structure lets a method exploit, as records and as text
+probprog/model/structure.ts	275	A model spec drawn as a graphical model in plate notation: `toStructure` turns a spec (or a bound model, which adds the plate sizes) into the library's `Structure` record
+probprog/model/var.ts	333	The values a model is written with: `Var`, a handle on an expression with its named dimensions and event rank known, so `X.matmul(w).add(b)` builds a checked expression t
+probprog/models/additional-campaigns.ts	107	The periodic campaigns of the benchmark models added after the first suite: `additionalCampaigns` returns their `benchmark/<model>` agreement campaigns (the same as `benc
+probprog/models/additional.ts	43	The benchmark models added after the first suite, as a list of their own: `additionalBenchmarkModels` returns them in the order of their campaigns, so the periodic valida
+probprog/models/agreement.ts	193	Running a benchmark model's plans and comparing them with its truth: `runPlan` makes the method of a plan on the model, runs it as a session of the trace library and read
+probprog/models/ar1-parameters.ts	96	The AR(1) state-space benchmark with an unknown autoregression coefficient, as a family for particle MCMC: the data are those of `ar1StateSpace` (a stationary AR(1) state
+probprog/models/bayesian-gam.ts	1142	A Bayesian additive model of one covariate: `y = f(x) + noise` with `f` a penalised regression spline (the basis and the wiggliness penalty of `omai-engine/gam`), the smo
+probprog/models/benchmark.ts	335	What a benchmark model is, and how one is registered: a `BenchmarkModel` is a model (a spec written with `defineModel`, or a program where the spec layer cannot say it ye
+probprog/models/campaigns.ts	123	The cross-engine agreement of the benchmark suite as campaigns of the periodic validation: one `benchmark/<model>` campaign per model that runs the model's planned method
+probprog/models/clutter.ts	190	Minka's clutter problem (2001): observations are draws of a hidden location `theta` (a standard normal around it) mixed with clutter (a wider normal around zero), `y_i ~ 
+probprog/models/conjugate.ts	235	The conjugate benchmarks, whose posterior and evidence are closed forms: a beta probability with Bernoulli flips, a normal mean with normal observations, and a gamma rate
+probprog/models/discrete-truth.ts	141	Truths for discrete quantities and for models whose exact posterior is a weighted enumeration: `pmfOracle` is the marginal oracle of a quantity on a finite set of values 
+probprog/models/evidence-campaigns.ts	524	The campaigns of the periodic validation for the particle machine and the evidence estimators: every evidence estimator against the closed-form evidence of the conjugate 
+probprog/models/gaussian-process.ts	388	Gaussian process regression as a spec: twelve noisy observations of a smooth function, a squared-exponential kernel with an unknown length scale (a `LogNormal(0, 0.5)` pr
+probprog/models/geometry.ts	302	The geometry benchmarks, targets with no data whose difficulty is their shape: Neal's funnel (centred and non-centred), Haario's banana and an equal two-mode Gaussian mix
+probprog/models/glm.ts	284	The generalised linear model benchmarks: Bayesian logistic and probit regression with an intercept and two covariates, and Poisson and negative binomial regression with a
+probprog/models/gplvm.ts	233	A Gaussian process latent variable model (GPLVM) as a model that expectation propagation can run: the observations `y` (N points, D dimensions) are smooth functions of a 
+probprog/models/hierarchical.ts	326	The radon-style hierarchical regression: log radon in houses nested in counties, a varying intercept per county (`alpha_j ~ N(mu, tau²)`) and a common floor effect, on ba
+probprog/models/irt-hierarchical.ts	230	Item response theory with population priors on the abilities and the item parameters: students answer questions right or wrong, the chance of a right answer is `sigmoid(a
+probprog/models/irt.ts	154	Item response theory scoring as a spec: twelve respondents answer eight items of known difficulty and discrimination (the 2PL model, `P(correct) = sigmoid(a_j (theta_p - 
+probprog/models/kernel-campaigns.ts	552	The periodic validation of the kernel methods (`omai-engine/probprog/inference`): Geweke joint-distribution tests of the kernels of the sampling library on a two-paramete
+probprog/models/mixture.ts	309	The two-component Gaussian mixture with unknown means, known weights (one half each) and known unit noise: a finite discrete latent per row (the component label) and the 
+probprog/models/neural-network.ts	189	A small Bayesian neural network: one input, three tanh hidden units and a linear output, `N(0, 1)` priors on every weight and bias, sixteen noisy samples of `sin(1.5 x)` 
+probprog/models/nonparametric.ts	161	A truncated stick-breaking mixture, the weights of a Dirichlet-process mixture cut at four components: `v_k ~ Beta(1, alpha)` for the first three sticks, weights `pi_k = 
+probprog/models/plans.ts	224	Method plans for the benchmark models: `nutsPlan`, `sviPlan`, `laplacePlan`, `importancePlan`, `temperedPlan`, `gibbsPlan` and `exactPlan` build a `MethodPlan` (a kind, J
+probprog/models/probit-classification.ts	251	Bayesian probit classification on any two-dimensional labelled point set: the model of `probitRegression` written for a design matrix of any width with the scale of the p
+probprog/models/radon-counties.ts	245	The radon regression with counties of unequal size: log radon in houses nested in counties, the houses given as a flat list with the county of each (an index), so a count
+probprog/models/ranking.ts	212	A TrueSkill-style rating model written with the operator set: each player has a skill `s_i ~ N(0, 1)`, a game between `a` and `b` is won by `a` with probability `Phi((s_a
+probprog/models/schools.ts	363	Rubin's eight schools, the standard hierarchical benchmark, in its two parametrisations: centred (`theta_j ~ N(mu, tau²)`, the funnel that defeats a sampler when `tau` is
+probprog/models/series.ts	323	Two time-series benchmarks written as `scan` nodes
+probprog/models/state-space.ts	157	A linear-Gaussian state-space model written as a spec with a `scan` node: the stationary AR(1) state with Gaussian observations
+probprog/models/structure-campaigns.ts	367	The structure of the benchmark suite as periodic campaigns: `structure/benchmarks` reads every model's structure report (what is conjugate and what the collapse handler c
+probprog/models/suite.ts	111	The benchmark suite as a list: `benchmarkModels` returns every model of the folder, in the order the documents use, and `whereBenchmarks` selects by tags or text the way 
+probprog/models/svi-plans.ts	216	The variational methods beyond `sviMethod` against the benchmark models' truths, as campaigns of the periodic validation of their own (`svi/<model>`): Pathfinder, stickin
+probprog/models/topics.ts	317	A tiny latent Dirichlet allocation model (LDA-lite): three documents of five words over a vocabulary of four, two topics, with Dirichlet priors on the document-topic mixt
+probprog/models/truth.ts	307	Truths built from the validation kernel's oracles: `gridTruth` runs `gridPosterior` on a program and returns its marginals and evidence as a `BenchmarkTruth`; `mixtureOra
+probprog/posterior-chains.ts	73	The draws of a sampler's posterior regrouped by chain: each scalar coordinate (`mu`, `theta[3]`) as one row of draws per chain, with the divergent flags and the energy of
+probprog/posterior.ts	416	The posterior interface every inference engine returns, whatever its form (exact distributions, equally weighted or weighted draws, a variational approximation or a point
+probprog/predictive.ts	243	Predictive distributions of probabilistic programs, NumPyro style: draws from the prior predictive and the posterior predictive, and per-observation log-likelihoods under
+probprog/primitives.ts	554	The primitives probabilistic programs are written with, NumPyro style: `sample` and `observe` for random variables, `param` for learnable parameters, `deterministic` for 
+probprog/reparam.ts	275	Reparameterisers, NumPyro's `reparam` handler and the set of `numpyro.infer.reparam` that matter: a latent site is replaced by an auxiliary site with an easier geometry p
+probprog/trace-ops.ts	333	Trace operations, Gen's generative-function interface as small pure functions over a program's `ProgramTrace`: `assess` (the log density of a full assignment), `generate`
+probprog/truth.ts	174	A dataset's generating program: `generatingProgram` wraps a probabilistic program over rows of features and targets so a synthetic dataset can carry its ground truth, giv
+probprog/validation/agree.ts	317	The agreement harness: compare any set of posterior approximations with an oracle (a closed form, a grid, a long reference run) or with each other, per quantity, and retu
+probprog/validation/campaigns.ts	336	The campaigns of the periodic validation: calibration of NUTS, of variational guides (and of deliberately wrong ones, which must fail), agreement of methods with the grid
+probprog/validation/enumeration.ts	485	Oracles that sum out a discrete part by enumeration: the exact posterior of a spike and slab linear regression with Gaussian noise, every subset of the coefficients in th
+probprog/validation/exact.ts	157	Closed-form posteriors and evidence of the conjugate models, as oracles: a normal mean with normal observations, a beta probability with Bernoulli or binomial trials, a g
+probprog/validation/geweke.ts	125	Geweke's joint distribution test (Geweke 2004) of a posterior sampler
+probprog/validation/grid.ts	407	The grid posterior, the most reusable oracle of the validation kernel: the unconstrained density of a program (Jacobians included, so its integral is the evidence) evalua
+probprog/validation/oracle.ts	117	What a posterior is compared with: a `MarginalOracle` is the one-dimensional marginal of a quantity (its mean, standard deviation, CDF and quantile function), whether it 
+probprog/validation/references/clutter.ts	241	The exact posterior of the clutter problem with unknown precisions by quadrature over its four continuous unknowns (the switches summed out one by one), and of a sparse s
+probprog/validation/references/conjugate.ts	180	The closed forms of the conjugate and prior setups as reference marginals: a gamma, an inverse gamma, a Student t and a beta (moments, density, the range to draw), the no
+probprog/validation/references/gate.ts	113	The exact posterior of a switch between Gaussian components observed through noise: the posterior of the switch is the ratio of the branches' evidence, each branch is the
+probprog/validation/references/grid.ts	281	The references by grid: the marginal of a one-dimensional density known up to a constant (midpoint rule), of a positive hyperparameter on a log-spaced grid with what hang
+probprog/validation/references/grid3.ts	292	The reference of the covariance atoms: the posterior of three coordinates (the three entries of a 2 by 2 precision matrix, or two precisions and a correlation) on a grid 
+probprog/validation/references/marginal.ts	274	The shape of a reference answer for one number, `ExactMarginal` (moments, density, the range to draw it on), and the closed forms that make one: a finite mixture of norma
+probprog/validation/references/sampler.ts	161	The Gibbs sampler that is the reference of the gate atoms whose posterior has no closed form and is too wide for a grid: a mixture of Gaussians with a normal prior on eac
+probprog/validation/references/special.ts	67	The scalar functions the reference answers are written with: the log-gamma of a number, a plain sum, the normal density and distribution function (the library's `ndtr`, a
+probprog/validation/runner.ts	129	The runner of the periodic validation: a `Campaign` is a named check (a calibration run, an agreement table, a Geweke test) with a budget that scales, and `runCampaigns` 
+probprog/validation/sbc-method.ts	108	Simulation-based calibration as a method: one replication per step (draw the parameters and the data, fit, rank the truth), the ranks so far as the state, so a page can r
+probprog/validation/sbc.ts	306	Simulation-based calibration (Talts, Betancourt, Simpson, Vehtari and Gelman 2018): draw parameters from the prior and data from the model, fit the data with the method u
+probprog/variational/diagnostics/chi-bound.ts	91	The chi upper bound CUBO of a fitted guide, the upper counterpart of the importance-weighted evidence of `importanceBound`: S draws of the guide give (1/n) log mean (p(x,
+probprog/variational/diagnostics/fit-diagnostics.ts	151	One call that reads everything the importance checks say about a fitted guide from one set of draws: the Pareto k-hat and its reading, the importance ESS, the importance-
+probprog/variational/diagnostics/guide-ratios.ts	136	The draws every importance check of a fitted guide starts from: S draws of the guide at fixed parameters, the model's and the guide's log density at each, and the log imp
+probprog/variational/diagnostics/importance-bound.ts	145	Importance-weighted evaluation of a fitted guide: the log evidence estimated as the log of the mean importance ratio (the guide is the proposal), next to the ELBO estimat
+probprog/variational/diagnostics/psis.ts	291	The Pareto k-hat of a fitted guide (Yao, Vehtari, Simpson and Gelman 2018, "Yes, but did it work?"): the guide is used as the proposal of importance sampling for the post
+probprog/variational/diagnostics/vsbc.ts	193	Variational simulation-based calibration, after Yao et al
+probprog/variational/engines/_monitor.ts	211	What the driver of a stochastic variational run watches about its own objective, shared by `svi` and `svi-natural`: a short window of recent ELBO estimates (for the blow-
+probprog/variational/engines/_subsample.ts	26	The `subsample` knob of the variational methods: a program run so that every plate larger than a given size draws a random subset of that size per run (the minibatch), wh
+probprog/variational/engines/boosted.ts	321	Boosted variational inference: a mixture of Gaussians grown one component at a time, the way gradient boosting grows an ensemble (Guo, Wang, Fan, Zhou and Blei 2016, "Boo
+probprog/variational/engines/collapsed.ts	678	Collapsed variational inference for a Dirichlet-categorical latent: a mixture (or a topic model) whose tokens carry a component label, with a Dirichlet prior on the weigh
+probprog/variational/engines/dadvi.ts	473	Deterministic ADVI (DADVI, Giordano, Ingram and Broderick 2024): the Gaussian variational family on the unconstrained scale (mean-field or full-rank) fitted to a program'
+probprog/variational/engines/laplace.ts	465	The Laplace approximation of a program's posterior: find the MAP point of the unconstrained log density with L-BFGS, take the Hessian there, and use the normal with the i
+probprog/variational/engines/linear-response.ts	228	Linear-response covariances for a Gaussian variational fit (LRVB, Giordano, Broderick and Jordan 2018; its deterministic-ADVI form, Giordano, Ingram and Broderick 2024)
+probprog/variational/engines/pathfinder.ts	436	Pathfinder (Zhang, Carpenter, Gelman and Vehtari 2022): variational inference from the path of a quasi-Newton optimiser
+probprog/variational/engines/svgd.ts	259	Stein variational gradient descent (Liu and Wang 2016, arXiv:1608.04471) on a program: a set of particles in the unconstrained space of the program's continuous latent si
+probprog/variational/engines/svi-natural.ts	745	Natural-gradient stochastic variational inference
+probprog/variational/engines/svi.ts	987	Stochastic variational inference on probabilistic programs (NumPyro's `SVI`): fit a guide's parameters by stochastic gradient ascent on the ELBO, as a traced `sviAlgorith
+probprog/variational/estimators/_discrete-reference.ts	136	The exact answers the tests of the discrete estimators are compared with, by full enumeration: a mixture of N rows with K components of known means, weights and spread (s
+probprog/variational/estimators/elbo-diagnostics.ts	130	Variance tooling for ELBO gradient estimators: the mean and the per-coordinate variance of an estimator's gradient over repeated draws, the total variance and the signal-
+probprog/variational/estimators/elbo-divergence.ts	390	Estimators for objectives other than the ELBO that still take their draws from the guide and differentiate through them (the guide's sites must be reparameterised): the c
+probprog/variational/estimators/elbo-enum.ts	183	The ELBO with discrete latents summed out exactly (Pyro's `TraceEnum_ELBO`)
+probprog/variational/estimators/elbo-extra.ts	153	ELBO estimators that change how the gradient of a reparameterised bound is formed, not what it is the bound of: sticking the landing (Roeder, Wu and Duvenaud 2017), which
+probprog/variational/estimators/elbo-forward-kl.ts	135	The forward-KL estimator: the wake-phi step of reweighted wake-sleep (Bornschein and Bengio 2015), which fits the guide q by minimising KL(p(z | x) || q(z)), the other wa
+probprog/variational/estimators/elbo-graph.ts	371	The Rao-Blackwellised score-function ELBO (Pyro's `TraceGraph_ELBO`) with baselines: for each guide site that has no reparameterised sampler (a discrete site, a gamma or 
+probprog/variational/estimators/elbo-relaxed.ts	287	The ELBO estimators for a guide with discrete sites that do not use the score function over the draws: the Concrete relaxation (`relaxedElbo`), the straight-through estim
+probprog/variational/estimators/elbo-vimco.ts	144	VIMCO (Mnih and Rezende 2016, arXiv 1602.06725): the multi-sample score-function estimator of the importance-weighted bound, the discrete counterpart of `importanceWeight
+probprog/variational/estimators/elbo.ts	407	Variational objectives, which score how well a guide (an approximate posterior) fits a model: the standard ELBO estimator with reparameterised and score-function gradient
+probprog/variational/estimators/relaxation-check.ts	150	Whether a program can take a relaxed value at its discrete sites, found by running it
+probprog/variational/estimators/relaxation.ts	157	Relaxing the discrete sites of a program: the continuous relaxations of Bernoulli and one-hot categorical sites that make a discrete draw differentiable in its logits (Ma
+probprog/variational/guides/guides-amortised.ts	318	Amortised guides, the encoder of a variational autoencoder for the local latents of a model: a neural network (the library's `mlp`) maps each data point's features to the
+probprog/variational/guides/guides-discrete.ts	383	The automatic guide for models with discrete latent sites (`autoDiscrete`): mean field over every latent site, a normal on the unconstrained scale for each continuous one
+probprog/variational/guides/guides-flow-parts.ts	137	What the normalising-flow guides built on the library's bijectors share: the affine map that ends every flow (a learned location and scale per coordinate), the way a guid
+probprog/variational/guides/guides-flow.ts	157	Normalising-flow guides beyond the inverse autoregressive flow of `autoIafNormal`: planar flows (Rezende and Mohamed 2015), radial flows and RealNVP affine coupling layer
+probprog/variational/guides/guides-hierarchical.ts	213	A hierarchical guide for models with global latents and local latents under plates (eight schools, radon, any varying-effects model), in the manner of hierarchical variat
+probprog/variational/guides/guides-init.ts	178	Laplace-initialised guides: the starting parameters of an automatic guide set from a Laplace fit of the model (the MAP point of its unconstrained log density and the inve
+probprog/variational/guides/guides-maf.ts	206	The masked autoregressive flow (MAF, Papamakarios, Pavlakou and Murray 2017, arXiv:1705.07057) as a guide: a standard normal over the flat unconstrained latent vector pus
+probprog/variational/guides/guides-mixture.ts	127	A mixture-of-Gaussians guide over the flat unconstrained latent vector, for posteriors with several modes that no single Gaussian covers
+probprog/variational/guides/guides-semi-implicit.ts	193	The semi-implicit variational family (Yin and Zhou 2018, arXiv:1805.11183) as a guide: the density of the flat unconstrained latent vector is a mixture of Gaussians with 
+probprog/variational/guides/guides-spline.ts	165	The neural spline flow (Durkan, Bekasov, Murray and Papamakarios 2019, arXiv:1906.04032) as a guide: a standard normal over the flat unconstrained latent vector pushed th
+probprog/variational/guides/guides-structured.ts	429	Structured and hierarchical guides, after Pyro's `AutoStructured` and `AutoGaussian` and TFP's structured surrogate posteriors: a Gaussian over the flat unconstrained lat
+probprog/variational/guides/guides.ts	791	Automatic guides, the approximate posteriors fitted by variational inference, NumPyro style: mean-field normal, point mass (MAP), full-rank and low-rank multivariate norm
+probprog/variational/methods/laplace-method.ts	320	The Laplace approximation as an inference method in two stages: the optimiser's iterations to the MAP point of the unconstrained log density (L-BFGS, one iteration per st
+probprog/variational/methods/pathfinder-method.ts	171	Pathfinder as an inference method: one L-BFGS iteration of every path per step, the best ELBO and each path's latest on the tape, a state that serialises (so a run resume
+probprog/variational/methods/svgd-method.ts	160	Stein variational gradient descent as an inference method on programs: one move of every particle per step, the mean log density, the kernel's bandwidth and the largest m
+probprog/variational/methods/svi-boosted-method.ts	179	Boosted variational inference as an inference method: one component of a growing mixture of Gaussians per step, each fitted by the plain SVI loop to what the components s
+probprog/variational/methods/svi-collapsed-method.ts	340	`svi-collapsed`: collapsed variational inference (Teh, Newman and Welling 2006) on the factor graph of a spec with a Dirichlet, categorical latent: a label per token whos
+probprog/variational/methods/svi-conjugate-verdict.ts	117	The capability check of `svi-conjugate-natural`, with a reason that names the thing that breaks conjugacy
+probprog/variational/methods/svi-deterministic-method.ts	405	Deterministic ADVI as an inference method (`svi-deterministic`): the sample-average ELBO of a Gaussian guide (mean-field or full-rank, the guides of the registry that nam
+probprog/variational/methods/svi-discrete-methods.ts	251	Stochastic variational inference for models with discrete latent sites, each as its own method with its own knobs and tape beside `sviMethod`, all on the automatic discre
+probprog/variational/methods/svi-divergence-methods.ts	186	Stochastic variational inference on objectives other than the ELBO, each a spec given to `variationalMethod` and so a steppable, resumable method with the guide choice, t
+probprog/variational/methods/svi-extra-methods.ts	212	Stochastic variational inference with another way of forming the gradient, each as its own method with its own knobs and tape beside `sviMethod`: the Rao-Blackwellised sc
+probprog/variational/methods/svi-graph-method.ts	338	`svi-graph`: stochastic natural-gradient variational inference over the factor graph a model spec compiles to
+probprog/variational/methods/svi-guide-methods.ts	180	Stochastic variational inference with a guide that follows the model, each as its own method with its own knobs and tape beside `sviMethod`: structured and flow guides, o
+probprog/variational/methods/svi-kinds.ts	194	The variational methods beyond `sviMethod` by kind, as a table merged into `methodKinds`: a way to say which of them an app offers on its registered models (`['svi-stl', 
+probprog/variational/methods/svi-method.ts	102	Stochastic variational inference as an inference method: one optimiser step per step, with the ELBO and the guide's parameters on the tape, a state that serialises (so a 
+probprog/variational/methods/svi-natural-method.ts	379	Natural-gradient stochastic variational inference as methods, each with its own knobs and tape: `naturalGradientSviMethod` fits a mean-field or full-rank Gaussian guide t
+probprog/variational/methods/svi-semi-implicit-method.ts	65	Stochastic variational inference with a semi-implicit guide (Yin and Zhou 2018), as a method of its own: the guide of the `semiImplicit` group (a Gaussian whose mean is a
+probprog/variational/methods/variational-method.ts	480	`variationalMethod`, the one factory of the stochastic variational methods: it builds a method from a `VariationalSpec`, a declaration of which guides it offers (a select
+probprog/variational/methods/variational-posterior.ts	344	The one posterior builder of the variational methods: the guide's `Posterior` at the parameters of a state, and the `failed` posterior that carries a reason when the guid
+probprog/variational/params/draws.ts	122	The rank check at the boundary of the ELBO. A guide's draw of a latent site is replayed into the model, where its batch, event and plate dimensions are known: the event d
+probprog/variational/params/guide-params.ts	409	`GuideParams`, the typed value that holds a guide's parameters: per site a record of named tensors (`loc`, `scale`, flow layers, encoder weights) of one family, bound to 
+probprog/variational/params/optimiser-state.ts	92	The type of an optimiser's state in the variational loops
+probprog/variational/params/spec.ts	622	The declaration of a guide's parameters
+probprog/variational/registry/checks-discrete.ts	173	The verdicts of the entries and methods for discrete latents
+probprog/variational/registry/checks.ts	50	The verdicts the registry's entries and the variational methods share
+probprog/variational/registry/define.ts	327	The constructors of the variational registry, `defineEstimator`, `defineGuide` and `defineInit`, and the table they fill
+probprog/variational/registry/discrete-entries.ts	186	The entries of the `estimators` and `guides` tables for discrete latents: the automatic discrete guide (`autoDiscrete`), the estimator that chooses between summing the di
+probprog/variational/registry/estimators-divergence.ts	148	The estimator entries of the forward-KL family and the objectives other than the ELBO: `forwardKl` (the wake-phi step of reweighted wake-sleep), `cubo` (the chi upper bou
+probprog/variational/registry/estimators.ts	202	The `estimators` table: the twelve ways the library forms a loss from a draw of the guide, one entry each, with what the number it reports is (`bound`), how it treats dis
+probprog/variational/registry/flow-entries.ts	96	The entries of the `guides` table for the normalising flows built on the library's autoregressive and spline bijectors: the masked autoregressive flow (`autoMafNormal`) a
+probprog/variational/registry/guides.ts	349	The `guides` table: the approximate-posterior families of `probprog/variational/guides`, one entry each, with the knobs that choose their shape, what the objective is whe
+probprog/variational/registry/hierarchical-entries.ts	58	The entry of the `guides` table for the hierarchical guide (`autoHierarchical`): global latents with a full-rank Gaussian and local latents whose mean and log-scale are l
+probprog/variational/registry/inits.ts	94	The `inits` table: how the parameters of a guide start
+probprog/variational/registry/knobs.ts	184	The knobs the variational methods share, read from the tables: the guide choice and the knobs of the guide families (`guideKnobs`: the union of the knobs the automatic gu
+probprog/variational/registry/semi-implicit-entries.ts	74	The entry of the `guides` table for the semi-implicit family (Yin and Zhou 2018): `autoSemiImplicit`, a Gaussian whose mean is a learned map of noise
+probprog/variational/suite/targets/_logistic-features.ts	173	The logistic regression with thirty features of the high-dimensional targets, as a benchmark model with no truth of its own (a posterior in thirty dimensions has no close
+probprog/variational/suite/targets/_shared.ts	193	What the target files share: a Gaussian density written as a model (a latent vector with a known covariance, whose marginals and whose mean-field optimum are closed forms
+probprog/variational/suite/targets/conjugate.ts	138	The targets with a closed-form posterior: a normal mean with known noise, a gamma rate with Poisson counts and a Bayesian linear regression with known noise and two nearl
+probprog/variational/suite/targets/constrained.ts	129	The targets with a constrained parameter, whose support the guide must respect: a probability on the unit interval (the coin), a positive scale (the sd of normal readings
+probprog/variational/suite/targets/correlated.ts	119	The targets whose difficulty is dependence between the coordinates: a two-dimensional and a ten-dimensional Gaussian with a strong correlation (their marginals are closed
+probprog/variational/suite/targets/discrete-latent.ts	199	The targets with a discrete latent variable the guide must sum out or enumerate: the Gaussian mixture with ordered means (a label per row, the labels summed out exactly b
+probprog/variational/suite/targets/funnel.ts	144	The targets whose posterior is a funnel: a scale that depends on a location, so the density is wide where the scale is large and a needle where it is small
+probprog/variational/suite/targets/heavy-tails.ts	142	The targets with heavy tails: the location of Student t readings with outliers (a unimodal posterior with a heavier tail than a normal), the location of Cauchy readings f
+probprog/variational/suite/targets/hierarchical.ts	43	The hierarchical target: the radon regression, log radon in houses nested in counties with a varying intercept per county, a common floor effect and two scales (ten coord
+probprog/variational/suite/targets/high-dimensional.ts	118	The targets with many coordinates: a fifty-dimensional Gaussian with the correlation of a first-order autoregression (the marginals are closed forms, and so is the width 
+probprog/variational/suite/targets/identifiability.ts	53	The target whose posterior is over parameters that are not identified: a Bayesian neural network with three tanh units, whose weights have a mode for every permutation an
+probprog/variational/suite/targets/multimodal.ts	63	The targets with several modes: two equal Gaussian modes in two dimensions and the Gaussian mixture with exchangeable components, where the likelihood does not tell the l
+probprog/variational/suite/targets/non-conjugate.ts	86	The targets with a likelihood that is not conjugate to its prior: Bayesian logistic regression (three coefficients), Poisson regression with a log link (two coefficients)
+probprog/variational/suite/targets/nonparametric.ts	227	The Gaussian process targets: regression with a squared-exponential kernel and an unknown length scale, written once with the function values as the latent vector (a corr
+probprog/variational/suite/targets/subsampled.ts	90	The target whose likelihood is a plate too large to read at every step: a linear regression with known noise on two thousand rows, written as a program that reads its dat
+probprog/variational/suite/vi-gaps-found.ts	257	The gaps that the waves of the programme left open or found, kept apart from the audit's rows (`vi-gaps.ts`) because they come from the work and not from the audit: what 
+probprog/variational/suite/vi-gaps.ts	625	What variational inference in omai cannot do yet, and what it does less well than it should, as data the status page shows and a test holds to account: every cell of the 
+probprog/variational/suite/vi-matrix.ts	656	The matrix of the variational suite: every target against every setting, one run per cell, each with a verdict and the numbers behind it
+probprog/variational/suite/vi-settings.ts	587	The settings of the variational suite: one choice of estimator, guide, optimiser and initialisation with its knobs and its budget, or one method kind (natural-gradient SV
+probprog/variational/suite/vi-target-list.ts	88	The targets of the variational suite as one list, with the lookup by name and by difficulty: `viTargets` (every target, in the order of the difficulties), `viTarget(name)
+probprog/variational/suite/vi-target-types.ts	269	What a target of the variational suite is, and how one is declared
+probprog/variational/suite/vi-tolerance.ts	97	The named tolerance rungs of the variational suite

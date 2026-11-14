@@ -1,0 +1,9 @@
+svm/_dual.ts	recipes/learn/svm/dual.rs	port	the SMO solver itself is math/optimise/constrained/dual (X-owner `smo.rs`)
+svm/_linear.ts	recipes/learn/svm/linear/problem.rs	port	its squared-hinge copy is the loss owner (X25)
+svm/_squared-slack.ts	recipes/learn/svm/squared/slack.rs	port	
+svm/_squared.ts	recipes/learn/svm/squared/hinge.rs	port	
+svm/classifier.ts	recipes/learn/svm/classifier.rs	port	
+svm/linear.ts	recipes/learn/svm/linear/estimator.rs	port	the dual coordinate descent is math/optimise/constrained/dual/dual_cd
+svm/one-class.ts	recipes/learn/svm/one_class.rs	port	
+svm/probability.ts	recipes/learn/svm/probability.rs	port	
+svm/regressor.ts	recipes/learn/svm/regressor.rs	port	
