@@ -518,10 +518,10 @@ function rows(): readonly Row[] {
       id: 'pathfinder-quality',
       title: 'Pathfinder is too narrow or off in the mean where the posterior has many strongly dependent coordinates',
       kind: 'quality',
-      status: 'open',
+      status: 'closed',
       summary:
-        'Found by the suite. On the fifty-dimensional correlated Gaussian its sd ratios go down to 0.29 and the largest mean error is 0.43 reference sds, and on the Gaussian processes and the funnels it misses part of the spread; its importance weights are logged (`pathfinder/paretoK`) but not acted on.',
-      plan: 'Not in a wave of the programme yet. Use the importance weights it already computes to correct the draws, more paths and a longer history for many coordinates, and report the k-hat on the posterior (wave 2d gives every guide one).',
+        'Found by the suite. On the fifty-dimensional correlated Gaussian its sd ratios went down to 0.29 and the largest mean error was 0.43 reference sds. The cause is the history of the L-BFGS paths: the covariance of each normal is the scaled identity updated by the curvature pairs the optimiser keeps, ten by default, so it can describe ten directions of the dependence of fifty coordinates (a history of 25 gave 0.38, of 50 gave 0.54 at 40 iterations; 150 iterations with a history of 50 gave sd ratios of 0.89 to 1.19 and a mean error of 0.22). The importance weights are logged and applied (Pareto-smoothed), which corrects a normal that is close, not one that misses most of the correlation. The two Gaussian processes are a different thing: the length scale is positive and skewed and the centred form is funnel-like.',
+      plan: 'Closed in wave 2e. The default history is now the larger of 10 and the number of coordinates, at most 100 (`memory: 0` is that rule, in the engine and the method), which is the whole of the dependence a path of that many iterations can see; with at most 10 coordinates it is the 10 it was, bit for bit. On the fifty-dimensional target the cell agrees (40 iterations: mean error 0.59, sd ratios 0.54 to 1.00; 150 iterations: 0.22 and 0.89 to 1.19), and the volatility model and the thirty-feature logistic regression move closer to the reference. The two Gaussian-process cells are declared by their targets (the centred one is funnel-like, off by two sds in the length scale at any history; the non-centred one sits 0.6 to 0.7 sds off, at the edge of the tolerance). The markers stay so that the cells of an older digest are still claimed.',
       size: 'medium',
       markers: [
         'kind:pathfinder & verdict:wrong',

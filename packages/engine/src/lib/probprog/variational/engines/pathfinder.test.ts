@@ -2,13 +2,16 @@
 // weights, and against BlackJAX's `pathfinder.approximate` (moments of the unconstrained draws, from the oracle).
 import { describe, expect, it } from 'vitest'
 import { MODELS, weightedMoments } from '../../../../testing/probprog.ts'
+import { multivariateNormal } from '../../../dists/index.ts'
 import { key } from '../../../random/index.ts'
-import { item, primalOf, toFlat, type Value } from '../../../tensor/index.ts'
+import { item, primalOf, toFlat, type Value, zeros } from '../../../tensor/index.ts'
 import { runAlgorithm } from '../../../trace/index.ts'
 import { conjugateInference } from '../../engines/conjugate.ts'
 import { gaussianCondition, linearGaussianForm } from '../../engines/gaussian.ts'
 import { seed, traceOf } from '../../handlers.ts'
 import type { Model } from '../../primitives.ts'
+import { sample } from '../../primitives.ts'
+import { autoregressiveCovariance } from '../suite/targets/_shared.ts'
 import { type PathfinderOptions, type PathfinderState, pathfinderAlgorithm, pathfinderPosterior } from './pathfinder.ts'
 
 const run = (model: Model, options: PathfinderOptions = {}, steps = 400, seedNo = 0) =>
@@ -74,5 +77,44 @@ describe('Pathfinder', () => {
     const post = pathfinderPosterior(model, undefined, r.state)
     expect(post.status).toBe('stopped')
     expect(Number.isFinite(item(primalOf(post.mean('alpha')) as Value))).toBe(true)
+  })
+
+  // Fifty coordinates with correlation 0.9 to the power of the distance (condition number about 150, unit marginals): a covariance
+  // built from a history of 10 curvature pairs cannot describe the dependence of fifty, so its sds were 0.3 to 0.9 of the target's.
+  describe('on many dependent coordinates', () => {
+    const covariance = autoregressiveCovariance(50, 0.9)
+    const model: Model = () => {
+      sample('x', multivariateNormal(zeros([50]), { covariance }))
+    }
+    const fit = (
+      options: PathfinderOptions,
+    ): { readonly worstMean: number; readonly sdMin: number; readonly sdMax: number } => {
+      const r = run(model, { maxIterations: 150, numDraws: 2000, ...options })
+      const { mean, sd } = momentsOf(r.state, 50)
+      return {
+        worstMean: Math.max(...Array.from(mean, Math.abs)),
+        sdMin: Math.min(...sd),
+        sdMax: Math.max(...sd),
+      }
+    }
+
+    it('keeps a history as long as the coordinates by default, and fits them within the audit tolerance', () => {
+      const f = fit({})
+      expect(f.worstMean).toBeLessThan(0.35)
+      expect(f.sdMin).toBeGreaterThan(0.7)
+      expect(f.sdMax).toBeLessThan(1.3)
+    })
+
+    it('is too narrow with the history of 10 that it used to keep', () => {
+      const f = fit({ memory: 10 })
+      expect(f.sdMin).toBeLessThan(0.5)
+    })
+
+    it('is unchanged where the history of 10 already holds every coordinate', () => {
+      const small = MODELS['mvn'] as Model
+      const a = run(small, { maxIterations: 40 }).state.draws as Float64Array
+      const b = run(small, { maxIterations: 40, memory: 10 }).state.draws as Float64Array
+      expect(Array.from(a)).toEqual(Array.from(b))
+    })
   })
 })

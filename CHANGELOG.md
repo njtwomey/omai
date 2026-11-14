@@ -232,6 +232,10 @@ with no continuous latent site with the method's sentence.
   converges on the Poisson regression only, and none of the rates settles the others, so a per-optimiser default would diverge on one target
   or not settle on another (and Adam's numbers must not move). The `learningRate` knob's description says so, and the four SGD cells are
   declared by their targets (`optimisers` is a new field of a setting selector). RMSprop, Adagrad and ADVI at fixed rates stay open.
+- Wave 2e, gap `pathfinder-quality`: the default history of Pathfinder's L-BFGS paths is the larger of 10 and the number of coordinates (at
+  most 100; `memory: 0` is that rule, in `pathfinderAlgorithm` and the method). A history of 10 cannot describe the dependence of fifty
+  coordinates: the sds of the fifty-dimensional correlated Gaussian were 0.30 to 0.85 of the target's after 150 iterations, and are 0.89 to 1.19
+  with the new default (mean error 0.22 against 0.29). With at most 10 coordinates the draws are bit for bit what they were.
 
 ## 0.1.13
 

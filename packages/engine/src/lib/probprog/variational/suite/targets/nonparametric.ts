@@ -27,6 +27,12 @@ const centred: ViTarget = defineViTarget({
   ),
   expect: [
     {
+      settings: { families: ['pathfinder'] },
+      deviation: { shows: { meanErrorAbove: 1.5 }, within: { meanErrorBelow: 6, sdRatioFloor: 0.1 } },
+      reason:
+        'the function values are tied to the length scale as in a funnel: the paths climb towards the long length scales where the kernel is nearly singular, and the best normal along them is narrow in ell and off its mean by about two reference sds (a history of every coordinate and 100 iterations leave it at 1.9)',
+    },
+    {
       settings: { families: ['laplace'] },
       deviation: { shows: { meanErrorAbove: 1.5 }, within: { meanErrorBelow: 12 } },
       reason:
@@ -54,6 +60,12 @@ const nonCentred: ViTarget = defineViTarget({
     'a non-centred Gaussian process: the length scale is skewed and the function values depend on it through the transform',
   ),
   expect: [
+    {
+      settings: { families: ['pathfinder'] },
+      deviation: { shows: { meanErrorAbove: 0.6 }, within: { meanErrorBelow: 1.5, sdRatioFloor: 0.5 } },
+      reason:
+        'the length scale is positive and skewed: the best normal along the path is a Gaussian in log ell, and its mean is 0.6 to 0.7 reference sds off the posterior mean, at the edge of the tolerance for any history length (0.4 to 0.7 for 14 to 20 pairs and 40 to 100 iterations)',
+    },
     {
       settings: { optimisers: ['sgd'] },
       deviation: { shows: { meanErrorAbove: 0.8 }, within: { meanErrorBelow: 3 } },
