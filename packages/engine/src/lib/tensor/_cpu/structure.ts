@@ -252,6 +252,12 @@ export function takeScatter<D extends DType>(
   const shape = updates.shape.map((s, a) => (a === axis ? size : s))
   const { outer, inner } = lanes(shape, axis)
   const out = allocate(updates.dtype, sizeOf(shape))
+  // One comparison per index (a negative index is a huge unsigned one): an index equal to `size` or -1 would write into the
+  // neighbouring row of the last-axis loop.
+  for (let t = 0; t < indices.length; t++) {
+    const index = indices[t] as number
+    if (index >>> 0 >= size) throw new OmaiError('value', `takeScatter: index ${index} out of range for size ${size}`)
+  }
   if (inner === 1) {
     // Scattering along the last axis (segment sums of a vector): the accumulation order is that of the loop below.
     const m = indices.length
@@ -321,6 +327,11 @@ export function putAlongAxisAdd<D extends DType>(
   const { outer, n, inner } = lanes(shape, axis)
   const m = indices.shape[axis] ?? 0
   const out = allocate(updates.dtype, sizeOf(shape))
+  const picked = indices.data
+  for (let t = 0; t < picked.length; t++) {
+    const index = picked[t] as number
+    if (index >>> 0 >= n) throw new OmaiError('value', `putAlongAxisAdd: index ${index} out of range for length ${n}`)
+  }
   if (inner === 1) {
     const data = updates.data
     const picks = indices.data

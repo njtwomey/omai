@@ -27,6 +27,7 @@ export type ErrorCode =
  * @param code - The category of the failure.
  * @param message - A human-readable explanation that names the offending values.
  * @param details - Structured context, such as the shapes involved.
+ * @param options - `{ cause }`, the error this one wraps (kept as the standard `cause`).
  * @returns The error (use with `throw`).
  * @concept errors
  * @index structure The library's single error type with machine-readable codes.
@@ -40,8 +41,13 @@ export class OmaiError extends Error {
   readonly code: ErrorCode
   readonly details: Readonly<Record<string, unknown>>
 
-  constructor(code: ErrorCode, message: string, details: Readonly<Record<string, unknown>> = {}) {
-    super(message)
+  constructor(
+    code: ErrorCode,
+    message: string,
+    details: Readonly<Record<string, unknown>> = {},
+    options?: { readonly cause?: unknown },
+  ) {
+    super(message, options)
     this.name = 'OmaiError'
     this.code = code
     this.details = details

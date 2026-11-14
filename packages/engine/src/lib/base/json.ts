@@ -49,8 +49,9 @@ export function encodeNumber(x: number): number | string {
 /**
  * Decode a number written by {@link encodeNumber}.
  *
- * @param x - A number or one of `'inf'`, `'-inf'`, `'nan'`.
+ * @param x - A number or one of `'inf'`, `'-inf'`, `'nan'` (also `'Infinity'`, `'-Infinity'`, `'NaN'`).
  * @returns The number.
+ * @throws OmaiError with code `schema` for any other string.
  * @example
  * ```ts
  * import { decodeNumber } from 'omai-engine/base'
@@ -61,7 +62,12 @@ export function decodeNumber(x: number | string): number {
   if (typeof x === 'number') return x
   if (x === 'inf') return Infinity
   if (x === '-inf') return -Infinity
-  return Number.NaN
+  if (x === 'nan') return Number.NaN
+  // The JavaScript spellings are accepted too; anything else used to decode to NaN without a word.
+  if (x === 'Infinity') return Infinity
+  if (x === '-Infinity') return -Infinity
+  if (x === 'NaN') return Number.NaN
+  throw new OmaiError('schema', `decodeNumber: unknown number token ${JSON.stringify(x)}`)
 }
 
 /** The typed-array classes {@link toJson} encodes. */
@@ -197,7 +203,11 @@ export function fromJson(x: Json): Decoded {
   if (keys.length === 1 && keys[0] === '$bigint') {
     const v = o['$bigint']
     if (typeof v !== 'string') throw new OmaiError('schema', 'fromJson: $bigint must be a string')
-    return BigInt(v)
+    try {
+      return BigInt(v)
+    } catch (error) {
+      throw new OmaiError('schema', `fromJson: $bigint ${JSON.stringify(v)} is not an integer`, {}, { cause: error })
+    }
   }
   if (keys.length === 2 && '$typed' in o && 'values' in o) {
     const name = o['$typed']
