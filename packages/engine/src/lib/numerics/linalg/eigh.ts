@@ -122,6 +122,9 @@ export interface EighResult {
  * @param a - Symmetric matrix `[..., n, n]`.
  * @param options - The method.
  * @returns `{ eigenvalues, eigenvectors }`, differentiable (eigenvectors only where eigenvalues are distinct).
+ *   At a repeated eigenvalue the gradient through the eigenvectors is NaN (their derivative is undefined there), even for
+ *   a function such as `V diag(f(w)) V^T` whose derivative is finite: for a matrix function use `expm`, `sqrtm`, `logm` or
+ *   `matrixPower`, whose derivatives are exact at repeated eigenvalues, or `eigvalsh` when only eigenvalues are needed.
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry (a routine that decides rejects it at
  *   its boundary; elementwise operations propagate).
  * @throws OmaiError with code `convergence` when the implicit QL iteration of the default method needs more than 60

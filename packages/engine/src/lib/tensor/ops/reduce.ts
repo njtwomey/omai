@@ -118,8 +118,20 @@ function prodOfOthers(x: Value, axes: readonly number[]): Value {
   )
 }
 
-/** `sqrt` with a zero gradient at zero (the subgradient of a norm) instead of 0 * Infinity; NaN still propagates. */
-function sqrtZeroGradient(s: Value): Value {
+/**
+ * `sqrt` with a zero gradient at zero (the subgradient of a norm) instead of 0 * Infinity; NaN still propagates. For
+ * norms and standard deviations built from a sum of squares, which is 0 only where every entry is.
+ *
+ * @param s - A non-negative value.
+ * @returns Its square root, differentiable with derivative 0 at 0.
+ * @example
+ * ```ts
+ * import { grad } from 'omai-engine/autodiff'
+ * import { sqrtZeroGradient, tensor, toArray, type Value } from 'omai-engine/tensor'
+ * toArray(grad((x: Value) => sqrtZeroGradient(x))(tensor(0))) // => 0
+ * ```
+ */
+export function sqrtZeroGradient(s: Value): Value {
   const isZero = equal(s, 0)
   return where(isZero, 0, sqrt(where(isZero, 1, s)))
 }

@@ -139,6 +139,7 @@ export function backward(
     if (g !== null) accumulate(o, g)
   })
   const order = topological(outputs)
+  const keep = new Set<ReverseValue>(leaves)
   for (let i = order.length - 1; i >= 0; i--) {
     const node = order[i] as TapeNode
     const gs = node.results.map((r) => cts.get(r) ?? null)
@@ -166,6 +167,9 @@ export function backward(
       expectSameAval(g, x, `primitive ${node.primitive.name}: the vjp rule returned a cotangent for input ${j}`)
       accumulate(x, g)
     })
+    // The cotangents of this node's results are dead once its rule has run (every consumer comes earlier in the sweep),
+    // so they are released here instead of being held until the sweep returns; a requested leaf is kept.
+    for (const r of node.results) if (!keep.has(r)) cts.delete(r)
   }
   return leaves.map((leaf) => cts.get(leaf) ?? zeros(leaf.shape, { dtype: leaf.dtype }))
 }

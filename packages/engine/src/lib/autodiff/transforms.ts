@@ -82,6 +82,9 @@ export interface VjpOptions {
  * returned unchanged beside the output, as concrete values at the top level and still carrying an outer transform's
  * trace inside a nested one.
  *
+ * The primal values are kept by reference, not copied, so a tensor must not be modified in place between the call and
+ * the pullback (tensors are immutable by contract; an in-place write changes the gradient silently).
+ *
  * @param f - The function.
  * @param primals - Its input (a value or a pytree of values).
  * @param options - `hasAux`.
