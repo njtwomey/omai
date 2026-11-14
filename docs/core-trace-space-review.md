@@ -31,7 +31,6 @@ something throws, what a fork carries over, and what happens to the tape in extr
 ## What is solid
 
 Properties checked for each subject (13 for a session, 10 for a raw algorithm) and held, except where a finding says so:
-
 - tape structure: first event `run`, last `end`, `end.steps == t`, steps monotone, no event beyond `t`;
 - determinism: the same run twice gives the same final state and the same tape (identical digests in two processes, forward and reversed subject order, 119 subjects);
 - modes: `eager`, `live` + `advance()`, `{ eager: 3 }` + `advance()`, slices of 1 and of 5: same state, same status, same tape;
@@ -55,8 +54,12 @@ Properties checked for each subject (13 for a session, 10 for a raw algorithm) a
 ignores every other key (it also accepts inherited keys through `in`, and keys of an inactive conditional child).
 
 ```ts
-const m = defineMethod({ name: 'm', config: dict({ rate: real(0, 1, { default: 0.5 }) }),
-  make: (c) => ({ name: 'm', config: {}, init: () => 0, step: (s: number) => s + (c['rate'] as number) }), contract: { x: scalar() } })
+const m = defineMethod({
+  name: 'm',
+  config: dict({ rate: real(0, 1, { default: 0.5 }) }),
+  make: (c) => ({ name: 'm', config: {}, init: () => 0, step: (s: number) => s + (c['rate'] as number) }),
+  contract: { x: scalar() },
+})
 const s = session(m, { steps: 2, mode: 'eager', config: { rte: 0.9 } })
 // observed: state 1 (rate 0.5), s.config = { rate: 0.5, rte: 0.9 }, no error
 // expected: OmaiError "unknown knob 'rte' (known: rate)"
@@ -95,7 +98,9 @@ algorithm that updates its state in place has already moved it.
 ```ts
 // step: (s, ctx) => { ctx.log('n', s.n); s.n += 1; if (s.n === 3 && boom) { boom = false; throw new Error('boom') } return s }
 const s = session(m, { steps: 6, logs: 'all' })
-try { s.advance() } catch {}
+try {
+  s.advance()
+} catch {}
 // observed: s.t === 0, s.state.n === 3; after s.advance() the tape metrics are steps 0:0 1:1 2:2 0:3 1:4 2:5 3:6 4:7 5:8 and final n = 9 (should be 6)
 // a hook that throws in `ctx.emit` leaves t = 0 in the same way
 ```
@@ -113,8 +118,14 @@ Infinity become `null`, and `parseRun` throws for the whole run. A real case: th
 
 ```ts
 const rec = recorder()
-runAlgorithm(smoothSolvers.make({ objective: rosen, x0: [-1.2, 1] },
-  { kind: 'gradient', optimiser: { kind: 'sgd' }, learningRate: 5 }, key(0)), { maxSteps: 25, tracer: rec, policy: policies.debug })
+runAlgorithm(
+  smoothSolvers.make(
+    { objective: rosen, x0: [-1.2, 1] },
+    { kind: 'gradient', optimiser: { kind: 'sgd' }, learningRate: 5 },
+    key(0),
+  ),
+  { maxSteps: 25, tracer: rec, policy: policies.debug },
+)
 parseRun(JSON.parse(exportRun(rec.run())))
 // observed: OmaiError invalid run: expected "number" at events[1].value   (status 'diverged' is the case the tape is most needed for)
 // expected: the run round-trips (as `stateToJson` does with encodeNumber), or `isRun` is true after `exportRun`
@@ -149,9 +160,9 @@ when an early-stopping hook fires. The `stepsOf` list of a fork also starts empt
 fallback in all 74 option tables of the library.
 
 ```ts
-optimisers.make({ kind: 'adamm' })(0.1).name          // 'chain(addDecayedWeights, scaleByLearningRate)'  (that is sgd)
-completeOption(optimisers, { kind: 'adamm' })          // { momentum: 0, nesterov: false, weightDecay: 0, kind: 'sgd' }
-optimisers.make({ kind: 'adam', b11: 0.1 })            // runs adam on b1 = 0.9, no error
+optimisers.make({ kind: 'adamm' })(0.1).name // 'chain(addDecayedWeights, scaleByLearningRate)'  (that is sgd)
+completeOption(optimisers, { kind: 'adamm' }) // { momentum: 0, nesterov: false, weightDecay: 0, kind: 'sgd' }
+optimisers.make({ kind: 'adam', b11: 0.1 }) // runs adam on b1 = 0.9, no error
 // expected: OmaiError "unknown optimiser 'adamm' (known: sgd, rmsprop, ...)"
 ```
 
@@ -186,7 +197,9 @@ shares the object with its parent.
 
 ```ts
 // step: (s, ctx) => { s.open.push(ctx.t); return s }   (serialise copies the array)
-p.advance({ steps: 3 }); const f = p.fork(3); f.advance({ steps: 4 })
+p.advance({ steps: 3 })
+const f = p.fork(3)
+f.advance({ steps: 4 })
 // observed: p.t === 3 but p.state.open is [0,1,2,3,4,5,6]; p.state === f.state; stateAt(3) is the live object too
 // forking at an earlier step (a checkpoint copy) is independent, as documented
 ```
@@ -201,7 +214,8 @@ with in-place states must define `snapshot`.
 is read after `spent()` was false; if the budget ran out in between, `ms <= 0` goes to `advance`, and `runFor` throws.
 
 ```ts
-let now = 0; const clock = () => (now += 3)
+let now = 0
+const clock = () => (now += 3)
 runAnytime(session(m, { steps: 30 }), { budget: { ms: 40 }, snapshot: { everyMs: 5 }, clock })
 // observed: OmaiError runFor: the step and time budgets must be positive   (a real performance.now() hits it rarely)
 // expected: the call returns with reason 'budget'
@@ -214,7 +228,6 @@ reproduced). Fix: `if (ms <= 0) break` (or recheck `spent()`), and call `s.stop?
 ### F10. Invalid numbers and settings are not rejected (API)
 
 All reproduced:
-
 - `session(m, { steps: NaN })` or `Infinity` with `mode: 'eager'` never ends (`t >= NaN` is never true; the default `advance` budget is infinite). `steps: 2.5` takes 3 steps, `steps: -3` takes 0.
 - `checkpointEvery: 0 | -1 | NaN` stores no checkpoint at all (not even step 0), so `stateAt` throws later with "no checkpoint at or before step 3"; `0.5` stores every step, `2.5` stores `[0, 5]`. (`session.ts:238`; `checkpointEvery()` in `checkpoint.ts` does validate.)
 - `stateAt(0.5)` returns the state of step 1; `fork(0.5)` gives a session at `t = 0.5` whose step keys are `foldIn(key, 0.5)`.
@@ -230,7 +243,6 @@ of a value against the path's kind in `emitValue`.
 ### F11. Space constructors accept spaces that contradict themselves (API)
 
 `space/types.ts:164-196` and `operations.ts` `defaults`/`sample`/`clip`/`encode`. Reproduced:
-
 - `real(0, 1, { default: 5 })`, `int(0, 10, { default: 2.5 })`, `int(0, 10, { default: 50 })`, `choice(['a','b'], { default: 'c' })`, `discrete(3, { default: 9 })`, `box(0, 1, [2], { default: [5, 5] })`: `defaults(space)` is outside `contains`. None of the 545 library spaces does this (the sweep found zero), so the constructors are the only guard missing.
 - `real(0, Infinity)`: default `Infinity`, sample `Infinity`, `encode` NaN. `real(-Infinity, Infinity)`: default NaN.
 - `real(0, 1, { step: 0 })`: sample and default are NaN; a negative step gives a sample of 0.9.
@@ -254,13 +266,12 @@ duplicate options and a dangling `when`.
 ## The harness (what I wrote, in the scratchpad)
 
 `scratchpad/coretrace/harness.ts` (`check(subject)`), 13 properties per session subject:
-
 1. baseline: eager run with `logs: 'all'` (falls back to `defaults` and reports F2 when `all` throws);
 2. tape structure; 3. determinism (second identical run, `canon` string with `Object.is` semantics for numbers, typed arrays, Maps, Sets, sorted keys);
-4. modes (4 variants); 5. log policy (`off`, `defaults`, every-other-path subscription);
-6-7. resume from memory and from a JSON text round trip, into a fresh `session` with `start`, comparing the final state and the tape after `k` (`runId` removed: a fork's run id carries `@k` by design);
-8. fork independence; 9. fork equals a fresh run; 10. fork of a fork (current step and inside its past); 11. parent continues;
-12. seek (every-step checkpoints and every-5); 13. copy semantics (checkpoint vs state at the step, `stateAt` result stepped in place).
+3. modes (4 variants); 5. log policy (`off`, `defaults`, every-other-path subscription);
+   6-7. resume from memory and from a JSON text round trip, into a fresh `session` with `start`, comparing the final state and the tape after `k` (`runId` removed: a fork's run id carries `@k` by design);
+4. fork independence; 9. fork equals a fresh run; 10. fork of a fork (current step and inside its past); 11. parent continues;
+5. seek (every-step checkpoints and every-5); 13. copy semantics (checkpoint vs state at the step, `stateAt` result stepped in place).
 
 `alg.ts` does the same for raw `Algorithm`s with `runAlgorithm`, `iterate`, `runFor`, `resume` and `seek`.
 `probes.ts` (purity of derived paths), `defaults.ts` and `tables.ts` (sweeps of every exported space and option table),
