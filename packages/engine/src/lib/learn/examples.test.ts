@@ -13,6 +13,7 @@ import * as losses from '../losses/index.ts'
 import * as metrics from '../metrics/index.ts'
 import * as nn from '../nn/index.ts'
 import * as optim from '../optim/index.ts'
+import * as variational from '../probprog/variational/index.ts'
 import * as random from '../random/index.ts'
 import * as space from '../space/index.ts'
 import * as stats from '../stats/index.ts'
@@ -32,6 +33,7 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/metrics': metrics,
   'omai-engine/nn': nn,
   'omai-engine/optim': optim,
+  'omai-engine/probprog/variational': variational,
   'omai-engine/random': random,
   'omai-engine/space': space,
   'omai-engine/stats': stats,
