@@ -64,6 +64,7 @@ describe('the tables', () => {
       'autoDiscrete',
       'autoMafNormal',
       'autoSplineFlowNormal',
+      'autoSemiImplicit',
     ])
     expect(inits.names).toEqual(['random', 'laplace', 'median', 'mean', 'prior'])
   })
@@ -251,6 +252,9 @@ describe('the guide knobs and the selections', () => {
       'components',
       'bins',
       'splineBound',
+      'mixing',
+      'inner',
+      'mixingScale',
     ])
     expect(Object.keys(guideKnobs(['autoNormal']))).toEqual([...guideKnobNames])
     expect(guideKnobs(['autoMixtureNormal'])['guide']).toMatchObject({ default: 'autoMixtureNormal' })
@@ -285,6 +289,7 @@ describe('the guide knobs and the selections', () => {
       'autoSplineFlowNormal',
     ])
     expect(names(selectGuides({ groups: ['mixture'] }))).toEqual(['autoMixtureNormal'])
+    expect(names(selectGuides({ groups: ['semiImplicit'] }))).toEqual(['autoSemiImplicit'])
     expect(names(selectGuides({ groups: ['standard', 'laplace'], first: 'autoDelta' }))[0]).toBe('autoDelta')
     expect(() => selectGuides({ groups: ['nope'] })).toThrow(/no guide in the groups nope/)
   })

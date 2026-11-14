@@ -53,6 +53,7 @@ import {
 } from './svi-guide-methods.ts'
 import { sviSpec } from './svi-method.ts'
 import { conjugateNaturalSviMethod, naturalGradientSviMethod, naturalUse } from './svi-natural-method.ts'
+import { semiImplicitSpec, semiImplicitSviMethod } from './svi-semi-implicit-method.ts'
 import type { EstimatorSpec, VariationalSpec } from './variational-method.ts'
 
 // biome-ignore lint/suspicious/noExplicitAny: a table of methods is generic over their states and paths
@@ -63,7 +64,7 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
- * `svi-mixture`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
+ * `svi-mixture`, `svi-semi-implicit`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
  * `svi-conjugate-natural` and `pathfinder`.
  *
  * @example
@@ -79,6 +80,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-renyi': renyiSviMethod,
   'svi-structured': structuredSviMethod,
   'svi-mixture': mixtureSviMethod,
+  'svi-semi-implicit': semiImplicitSviMethod,
   'svi-forward-kl': forwardKlSviMethod,
   'svi-cubo': cuboSviMethod,
   'svi-f-divergence': fDivergenceSviMethod,
@@ -104,7 +106,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
  * @example
  * ```ts
  * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
- * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-semi-implicit', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
  * ```
  */
 export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
@@ -115,6 +117,7 @@ export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
   'svi-renyi': renyiSpec,
   'svi-structured': structuredSpec,
   'svi-mixture': mixtureSpec,
+  'svi-semi-implicit': semiImplicitSpec,
   'svi-discrete': discreteSpec,
   'svi-vimco': vimcoSpec,
   'svi-relaxed': relaxedSpec,

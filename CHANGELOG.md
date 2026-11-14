@@ -235,6 +235,20 @@ with no continuous latent site with the method's sentence.
   draws for the bound): full-rank Gaussian -0.568 nats, MAF -0.336, spline flow -0.182 (seeds 2 and 3: -0.142 and -0.247), and the
   correlation of x0^2 with x1, 0.943 by quadrature, is -0.01 for the Gaussian, 0.71 for MAF and 0.70 for the spline flow. The spline flow
   is slow (about eight times an inverse autoregressive flow per step) and needs a few thousand steps on a curved ridge.
+- Wave 4b, gap 27 (the semi-implicit family): `autoSemiImplicit`, semi-implicit variational inference (Yin and Zhou 2018, arXiv:1805.11183), a
+  guide whose density is q(z) = E over psi ~ q(psi) of N(z; mu(psi), Sigma) with psi a learned map of noise (`mixing`: `mlp`, one tanh hidden
+  layer, or `linear`, which makes q a Gaussian with a full-rank covariance), as an entry of the `guides` table (group `semiImplicit`,
+  `bound: 'lower'`, reparameterised, family `flow`) and the method kind `svi-semi-implicit` (the guide, the plain `trace` estimator, not
+  sticking the landing, whose dropped term is not zero in mean for a mixture). The guide scores the K-sample surrogate: the draw z comes from
+  psi_0 and its log density is the log of the mean of the Gaussian densities of psi_0 and `inner` (K) further draws, so the objective
+  E[log p - log q_K] is below the ELBO of the guide for every K, rises with K and reaches it as K grows (stated in the registry note and
+  on the tape). Checked against closed forms with the linear map, where q is a Gaussian: E log q_K at K = 0, 1, 4, 16, 64, 400 is -1.786, -2.270,
+  -2.710, -3.055, -3.178, -3.230, between minus the entropy of the conditional Gaussian (-1.788, K = 0) and of the whole Gaussian (-3.240,
+  K -> infinity), and the bound is below the closed-form ELBO at every K. On an even mixture of two Gaussians at -3 and 3 (K = 50, 6,000 steps)
+  the guide puts 0.506 of its mass above zero where the grid says 0.5, and a mean-field normal puts 0.000 on one side. Measured limit: on
+  a 0.3 / 0.7 mixture the fit also finds both modes but splits the mass about 0.5 / 0.5 (0.506 and 0.509 at two seeds and K = 50 and 300; the
+  ELBO of the equal split is 0.09 nats below the exact one, less than the bias of the surrogate); with 20 inner draws, 8 particles and no
+  iterate averaging a start of the mixing map at 0.3 (`mixingScale`) ended in one mode, with 50 inner draws and 16 particles it did not.
 
 ## 0.1.13
 

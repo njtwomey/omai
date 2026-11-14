@@ -28,6 +28,7 @@ import { latentsVerdict } from './checks.ts'
 import { defineGuide, defineTable, type GuideEntry, type Table } from './define.ts'
 import { discreteGuideEntries } from './discrete-entries.ts'
 import { flowGuideEntries } from './flow-entries.ts'
+import { semiImplicitGuideEntries } from './semi-implicit-entries.ts'
 
 const numberOf = (c: Config, name: string, fallback: number): number => {
   const v = c[name]
@@ -266,11 +267,12 @@ const entries: readonly GuideEntry[] = [
   }),
   ...discreteGuideEntries,
   ...flowGuideEntries,
+  ...semiImplicitGuideEntries,
 ]
 
 /**
  * The guide families by name: `autoNormal`, `autoMultivariateNormal`, `autoLowRankMultivariateNormal`, `autoDelta`,
- * `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`, `autoLaplace`, `amortised`, `autoDiscrete`, `autoMafNormal` and `autoSplineFlowNormal`. The guide choice,
+ * `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`, `autoLaplace`, `amortised`, `autoDiscrete`, `autoMafNormal`, `autoSplineFlowNormal` and `autoSemiImplicit`. The guide choice,
  * the guide knobs, the Laplace start and the natural-gradient families of the methods are reads of this table.
  *
  * @concept variational-inference
@@ -278,7 +280,7 @@ const entries: readonly GuideEntry[] = [
  * @example
  * ```ts
  * import { guides } from 'omai-engine/probprog/variational'
- * [guides.names.length, guides.get('autoMixtureNormal').discrete, guides.get('amortised').needs] // => [13, 'enumerate', ['sites', 'input']]
+ * [guides.names.length, guides.get('autoMixtureNormal').discrete, guides.get('amortised').needs] // => [14, 'enumerate', ['sites', 'input']]
  * ```
  */
 export const guides: Table<GuideEntry> = defineTable('guide', entries)
