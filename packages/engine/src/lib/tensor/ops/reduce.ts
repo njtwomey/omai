@@ -9,7 +9,6 @@
 import { OmaiError } from '../../base/index.ts'
 import type { ReduceKernel } from '../backend.ts'
 import { batchedAxis } from '../batching.ts'
-import { ones, zeros } from '../create.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
 import { item, type TensorLike } from '../tensor.ts'
@@ -54,9 +53,12 @@ function containsZero(x: Value): boolean | null {
 function shiftRight(v: Value, axis: number): Value {
   const n = v.shape[axis] as number
   if (n === 0) return v
-  const one = ones(
-    v.shape.map((m, a) => (a === axis ? 1 : m)),
-    { dtype: v.dtype },
+  const one = cast(
+    broadcastTo(
+      1,
+      v.shape.map((m, a) => (a === axis ? 1 : m)),
+    ),
+    v.dtype,
   )
   return n === 1 ? one : concat([one, sliceAxis(v, axis, 0, n - 1)], axis)
 }
@@ -292,9 +294,12 @@ function cumprodCotangent(g: Value, x: Value, out: Value, p: ScanParams): Value 
   const xs = oriented(x, p)
   const n = xs.shape[p.axis] as number
   if (n === 0) return g
-  const one = zeros(
-    xs.shape.map((m, a) => (a === p.axis ? 1 : m)),
-    { dtype: xs.dtype },
+  const one = cast(
+    broadcastTo(
+      0,
+      xs.shape.map((m, a) => (a === p.axis ? 1 : m)),
+    ),
+    xs.dtype,
   )
   const next = n === 1 ? one : concat([sliceAxis(xs, p.axis, 1, n), one], p.axis)
   const c = flip(affineScan(flip(next, p.axis), flip(oriented(g, p), p.axis), p.axis), p.axis)
