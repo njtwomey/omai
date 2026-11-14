@@ -235,6 +235,8 @@ export function orthoToPower(
  * ```ts
  * import { powerToOrtho } from 'omai-engine/numerics/polynomial'
  * powerToOrtho('chebyshev', [0, -3, 0, 4]) // => [0, 0, 0, 1]
+ * // Small coefficients are kept (the residue is cleaned relative to the largest).
+ * powerToOrtho('legendre', [1e-20, 2e-20]) // => [1e-20, 2e-20]
  * ```
  */
 export function powerToOrtho(
@@ -255,7 +257,9 @@ export function powerToOrtho(
       rest[j] = (rest[j] ?? 0) - coefficient * v
     })
   }
-  return vectorOf(out.map((v) => (Math.abs(v) < 1e-14 ? 0 : v)))
+  // The rounding residue of the back substitution scales with the largest coefficient, not with 1e-14.
+  const cutoff = 1e-14 * power.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+  return vectorOf(out.map((v) => (Math.abs(v) < cutoff ? 0 : v)))
 }
 
 /** P_0..P_deg in power coefficients, by the recurrence. */

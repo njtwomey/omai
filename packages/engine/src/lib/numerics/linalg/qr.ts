@@ -25,6 +25,7 @@ import {
 import { assertFinite } from '../_vector.ts'
 import { qrKernel } from './_kernels.ts'
 import { asColumns, assemble, broadcastBatch, matrices, matrixShape, mT, namingNonFinite } from './_matrix.ts'
+import { dnrm2 } from './blas.ts'
 import { pinv } from './svd.ts'
 import { triangularSolve } from './triangular.ts'
 
@@ -216,12 +217,23 @@ export function householderReflector(x: readonly number[]): {
 } {
   const x0 = x[0] ?? 0
   const tail = x.slice(1)
-  const tailNorm = Math.sqrt(tail.reduce((s, v) => s + v * v, 0))
+  const tailNorm = dnrm2(tail)
   if (tailNorm === 0) return { v: [1, ...tail.map(() => 0)], tau: 0, alpha: x0 }
   const norm = Math.hypot(x0, tailNorm)
+  // The vector is scaled by a power of two to unit size (exact), as qrKernel does: a norm of 1e200 or 1e-200 would otherwise
+  // overflow or underflow in `x0 - alpha` and in the reciprocal. tau is a ratio, so it does not move, and alpha scales back.
+  const k = -Math.round(Math.log2(norm))
+  const s1 = 2 ** Math.trunc(k / 2)
+  const s2 = 2 ** (k - Math.trunc(k / 2))
   const alpha = x0 >= 0 ? -norm : norm
-  const scale = 1 / (x0 - alpha)
-  return { v: [1, ...tail.map((t) => t * scale)], tau: (alpha - x0) / alpha, alpha }
+  const x0s = x0 * s1 * s2
+  const alphas = alpha * s1 * s2
+  const scale = 1 / (x0s - alphas)
+  return {
+    v: [1, ...tail.map((t) => t * s1 * s2 * scale)],
+    tau: (alphas - x0s) / alphas,
+    alpha,
+  }
 }
 
 /**

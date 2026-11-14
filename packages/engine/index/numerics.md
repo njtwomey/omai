@@ -59,16 +59,16 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `blas.ts` (file): BLAS-style vector kernels on plain arrays: ddot, dnrm2, daxpy, dgemv. `src/lib/numerics/linalg/blas.ts:1` `omai-engine/numerics/linalg`
 - function `randomized.ts` (file): Randomised SVD, range finder and random projections. `src/lib/numerics/linalg/randomized.ts:1` `omai-engine/numerics/linalg`
 
-- function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:100` `omai-engine/numerics/linalg`
+- function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:116` `omai-engine/numerics/linalg`
 - function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:120` `omai-engine/numerics/linalg`
-- function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:140` `omai-engine/numerics/linalg`
-- function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:73` `omai-engine/numerics/linalg`
+- function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:156` `omai-engine/numerics/linalg`
+- function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:77` `omai-engine/numerics/linalg`
 - function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
-- function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:118` `omai-engine/numerics/linalg`
-- function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:179` `omai-engine/numerics/linalg`
-- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:154` `omai-engine/numerics/linalg`
-- function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:132` `omai-engine/numerics/linalg`
-- function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:96` `omai-engine/numerics/linalg`
+- function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:163` `omai-engine/numerics/linalg`
+- function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:180` `omai-engine/numerics/linalg`
+- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:209` `omai-engine/numerics/linalg`
+- function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:133` `omai-engine/numerics/linalg`
+- function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:124` `omai-engine/numerics/linalg`
 - function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:187` `omai-engine/numerics/linalg`
 
 ## numerics/polynomial
@@ -82,14 +82,14 @@ Polynomials as coefficient arrays, numpy.polynomial style: the power basis (eval
 Numerical integration, scipy.integrate style: adaptive quadrature (Gauss-Kronrod, Simpson, tanh-sinh), Gaussian rules for the classical weights, rules for sampled data (trapezoid, Simpson, Romberg), iterated and cubature methods in several dimensions, and Monte Carlo and quasi-Monte Carlo integration.
 
 - function `nquad`: Iterated adaptive integration over several variables. `src/lib/numerics/quadrature/multidim.ts:44` `omai-engine/numerics/quadrature`
-- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:277` `omai-engine/numerics/quadrature`
+- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:300` `omai-engine/numerics/quadrature`
 
 ## numerics/roots
 
 Root finding: scalar methods with brackets or derivatives, solvers for systems of nonlinear equations with Jacobians from autodiff, continuation methods that follow solutions along a parameter, and roots that are differentiable in their parameters through the implicit function theorem.
 
 - function `brentq`: Brent's bracketing root finder for a scalar function. `src/lib/numerics/roots/scalar.ts:58` `omai-engine/numerics/roots`
-- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:599` `omai-engine/numerics/roots`
+- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:603` `omai-engine/numerics/roots`
 
 - table `rootFinders`: The scalar root finders as one named slot. `src/lib/numerics/roots/scalar-options.ts:116` `omai-engine/numerics/roots`
 
@@ -116,8 +116,8 @@ Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage
 
 Special functions as differentiable elementwise operations, scipy.special style: gamma and beta, incomplete gamma and beta, the error function, normal and other distribution functions, logistic and log-domain helpers, Bessel functions, elliptic integrals, and zeta and exponential integrals.
 
-- function `betainc`: Regularised incomplete beta function, the CDF of a beta distribution. `src/lib/numerics/special/incomplete.ts:180` `omai-engine/numerics/special`
+- function `betainc`: Regularised incomplete beta function, the CDF of a beta distribution. `src/lib/numerics/special/incomplete.ts:184` `omai-engine/numerics/special`
 - function `erf`: Error function family: erf, erfc, erfinv. `src/lib/numerics/special/erf.ts:38` `omai-engine/numerics/special`
 - function `gamma`: Gamma function, differentiable; its log, digamma and beta live beside it. `src/lib/numerics/special/gamma.ts:54` `omai-engine/numerics/special`
 - function `gammainc`: Regularised lower incomplete gamma function. `src/lib/numerics/special/incomplete.ts:75` `omai-engine/numerics/special`
-- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:58` `omai-engine/numerics/special`
+- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:60` `omai-engine/numerics/special`

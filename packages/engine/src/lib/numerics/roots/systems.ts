@@ -58,8 +58,12 @@ export interface SystemResult {
 
 /** Options of the system solvers. */
 export interface SystemOptions {
-  /** Stop when the step is below xtol (|x| + xtol) or the residual norm below ftol. */
+  /** Stop when the step is below xtol (|x| + xtol) ... */
   readonly xtol?: number
+  /**
+   * ... or the residual norm is below `ftol` (default 1e-14), taken relative to the starting residual norm when that is below 1,
+   * so that a problem scaled by 1e-20 is not met after one step at the wrong point.
+   */
   readonly ftol?: number
   readonly maxIterations?: number
   /** The Jacobian; by default reverse- or forward-mode autodiff of F. */
@@ -256,7 +260,7 @@ export function fsolveAlgorithm(
         stepLength: search.t,
         backtracks: search.backtracks,
         jacobianAge: 0,
-        converged: fnorm <= ftol || moved <= xtol * (norm(nx) + xtol),
+        converged: fnorm <= ftol * Math.min(1, s.history[0] ?? 1) || moved <= xtol * (norm(nx) + xtol),
       }
       logSystem(ctx, next)
       return next
@@ -367,7 +371,7 @@ export function broydenAlgorithm(
         stepLength: search.t,
         backtracks: search.backtracks,
         jacobianAge: s.jacobianAge + 1,
-        converged: fnorm <= ftol || Math.sqrt(denom) <= xtol * (norm(nx) + xtol),
+        converged: fnorm <= ftol * Math.min(1, s.history[0] ?? 1) || Math.sqrt(denom) <= xtol * (norm(nx) + xtol),
       }
       logSystem(ctx, next)
       return next

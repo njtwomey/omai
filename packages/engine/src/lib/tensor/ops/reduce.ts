@@ -11,12 +11,12 @@ import type { ReduceKernel } from '../backend.ts'
 import { batchedAxis } from '../batching.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
-import { item, type TensorLike } from '../tensor.ts'
+import type { TensorLike } from '../tensor.ts'
 import { isTraced, primalOf, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
-import { abs, add, cast, div, mul, neg, pow, square, stopGradient, sub } from './arithmetic.ts'
-import { any, equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
-import { exp, floor, log, log2, sqrt, trunc } from './math.ts'
+import { abs, add, cast, clip, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
+import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
+import { exp, floor, log, log2, sqrt } from './math.ts'
 import { broadcastTo, concat, flip, reshape, sliceAxis, transpose } from './shape.ts'
 
 interface ReduceParams {
@@ -120,20 +120,62 @@ function prodOfOthers(x: Value, axes: readonly number[]): Value {
   )
 }
 
+/** The numbers a value stands for, through any eager traces; undefined for an abstract trace that holds none. */
+function concreteData(v: Value): ArrayLike<number> | undefined {
+  let x: Value = v
+  while (isTraced(x)) {
+    const primal = (x as { primal?: Value }).primal
+    if (primal === undefined) return undefined
+    x = primal
+  }
+  return x.data
+}
+
 /**
- * `sqrt` with a zero gradient at zero (the subgradient of a norm) instead of 0 * Infinity; NaN still propagates. For
- * norms and standard deviations built from a sum of squares, which is 0 only where every entry is.
- *
- * @param s - A non-negative value.
- * @returns Its square root, differentiable with derivative 0 at 0.
- * @example
- * ```ts
- * import { grad } from 'omai-engine/autodiff'
- * import { sqrtZeroGradient, tensor, toArray, type Value } from 'omai-engine/tensor'
- * toArray(grad((x: Value) => sqrtZeroGradient(x))(tensor(0))) // => 0
- * ```
+ * The power of two (one per reduced group, with the reduced axes kept as length 1) by which the entries of each group are
+ * divided so that their squares (their p-th powers) stay in range, or undefined when every entry is of ordinary scale. The
+ * squares of entries beyond 1e154 or below 1e-154 (1e19 and 1e-19 in float32) leave the range of the dtype: the norm
+ * overflowed to Infinity or underflowed to 0 and its gradient was flattened to 0. The scale is a constant (no gradient), a
+ * power of two (so dividing by it is exact), and ordinary groups get 1; the value is then s f(x / s) and the gradient the
+ * exact f'(x / s).
  */
-export function sqrtZeroGradient(s: Value): Value {
+function rescaleFor(v: Value, axes: readonly number[], p: number): Value | undefined {
+  // Entries 2^-band .. 2^band have p-th powers well inside the range of the dtype.
+  const float32 = v.dtype === 'float32'
+  const band = Math.min(float32 ? 100 : 200, (float32 ? 100 : 500) / Math.max(p, 1))
+  const data = concreteData(v)
+  if (data !== undefined) {
+    const hi = 2 ** band
+    const lo = 2 ** -band
+    let ordinary = true
+    for (let i = 0; i < data.length && ordinary; i++) {
+      const a = Math.abs(data[i] ?? 0)
+      if (a !== 0 && Number.isFinite(a) && (a > hi || a < lo)) ordinary = false
+    }
+    if (ordinary) return undefined
+  }
+  const m = stopGradient(max(abs(v), axes, true))
+  const outside = logicalAnd(
+    isfinite(m),
+    logicalOr(greater(m, 2 ** band), logicalAnd(less(m, 2 ** -band), greater(m, 0))),
+  )
+  const limit = float32 ? 120 : 1000
+  const exponent = clip(floor(log2(where(outside, m, 1))), -limit, limit)
+  return where(outside, pow(2, exponent), 1)
+}
+
+/** A scale with the reduced axes kept (as {@link rescaleFor} returns it) shaped like the reduced result. */
+function reducedLike(s: Value, shape: readonly number[], axes: readonly number[], keepDims: boolean): Value {
+  return keepDims
+    ? s
+    : reshape(
+        s,
+        shape.filter((_, a) => !axes.includes(a)),
+      )
+}
+
+/** `sqrt` with a zero gradient at zero (the subgradient of a norm) instead of 0 * Infinity; NaN still propagates. */
+function sqrtZeroGradient(s: Value): Value {
   const isZero = equal(s, 0)
   return where(isZero, 0, sqrt(where(isZero, 1, s)))
 }
@@ -142,45 +184,6 @@ export function sqrtZeroGradient(s: Value): Value {
 function powZeroGradient(s: Value, exponent: number): Value {
   const isZero = equal(s, 0)
   return where(isZero, 0, pow(where(isZero, 1, s), exponent))
-}
-
-// An exact power-of-two scale for each lane of a reduction whose squares would leave the dtype's range (a lane whose
-// largest magnitude is beyond 2^100 or below 2^-100, in float32 2^50): `down` brings the lane to about 1 and `up` takes
-// a result back by the same factor, in two halves so neither factor overflows. Powers of two scale exactly, so the
-// values are those of the unscaled computation where that does not overflow, and the derivatives follow by the chain
-// rule (the factors are constants). `null` at ordinary scale (the plain computation runs, bit for bit as before) and
-// where the value cannot be read (inside `vmap`).
-interface RangeScale {
-  readonly down: (x: Value) => Value
-  readonly up: (r: Value) => Value
-}
-
-function rangeScale(v: Value, axes: readonly number[]): RangeScale | null {
-  let a: Value
-  try {
-    a = primalOf(v)
-  } catch {
-    return null
-  }
-  if (sizeOf(a.shape) === 0) return null
-  const bound = a.dtype === 'float32' ? 50 : 100
-  const largest = max(abs(a), axes, true)
-  const usable = logicalAnd(isfinite(largest), greater(largest, 0))
-  const outside = logicalAnd(usable, logicalOr(less(largest, 2 ** -bound), greater(largest, 2 ** bound)))
-  if (item(any(outside)) === 0) return null
-  const e = where(usable, floor(log2(largest)), 0)
-  const half = trunc(div(e, 2))
-  const power = (t: Value): Value => cast(pow(2, t), v.dtype)
-  const [toHalf, toRest, fromHalf, fromRest] = [neg(half), sub(half, e), half, sub(e, half)].map(power) as [
-    Value,
-    Value,
-    Value,
-    Value,
-  ]
-  return {
-    down: (x) => mul(mul(x, toHalf), toRest),
-    up: (r) => mul(mul(r, reshape(fromHalf, r.shape)), reshape(fromRest, r.shape)),
-  }
 }
 
 function reducePrimitive(op: ReduceKernel): Primitive<ReduceParams> {
@@ -474,13 +477,14 @@ export function variance(x: TensorLike, axis?: number | readonly number[], optio
   const ddof = options.ddof ?? 0
   if (n - ddof <= 0) throw new OmaiError('value', `variance: ${n} values leave no degrees of freedom with ddof ${ddof}`)
   const centred = sub(v, mean(v, axes, true))
+  // Not rescaled: where the squares leave the range so does the variance, and the gradient 2 (x - mean) / (n - ddof) is
+  // computed without squares, so it is right at every scale. Only the standard deviation, whose value stays in range, is.
   return div(sum(square(centred), axes, options.keepDims ?? false), n - ddof)
 }
 
 /**
  * Standard deviation over axes (the square root of {@link variance}; its gradient is 0, not NaN, where the variance
- * is 0). It does not overflow or underflow for entries of any ordinary magnitude, with the right gradient (see
- * {@link norm}).
+ * is 0).
  *
  * @param x - Input.
  * @param axis - An axis or list of axes.
@@ -490,13 +494,23 @@ export function variance(x: TensorLike, axis?: number | readonly number[], optio
  * ```ts
  * import { std, tensor, toArray } from 'omai-engine/tensor'
  * toArray(std(tensor([2, 4, 4, 4, 5, 5, 7, 9]))) // => 2
+ * toArray(std(tensor([1e200, -1e200]))) // => 1e200
  * ```
  */
 export function std(x: TensorLike, axis?: number | readonly number[], options: VarianceOptions = {}): Value {
   const v = floatify(x)
-  const scale = rangeScale(v, normaliseAxes(axis, v.shape.length))
-  const root = (y: Value): Value => sqrtZeroGradient(variance(y, axis, options))
-  return scale === null ? root(v) : scale.up(root(scale.down(v)))
+  const axes = normaliseAxes(axis, v.shape.length)
+  const n = sizeOf(axes.map((a) => v.shape[a] ?? 1))
+  const ddof = options.ddof ?? 0
+  if (n - ddof <= 0) throw new OmaiError('value', `variance: ${n} values leave no degrees of freedom with ddof ${ddof}`)
+  const keepDims = options.keepDims ?? false
+  const centred = sub(v, mean(v, axes, true))
+  // At ordinary scale the variance (the bits are unchanged); beyond it s sqrt(sum((x / s)^2) / n), whose value and gradient
+  // stay in range where the squares of the plain formula do not.
+  const s = rescaleFor(centred, axes, 2)
+  if (s === undefined) return sqrtZeroGradient(div(sum(square(centred), axes, keepDims), n - ddof))
+  const scaled = div(sum(square(div(centred, s)), axes, keepDims), n - ddof)
+  return mul(sqrtZeroGradient(scaled), reducedLike(s, v.shape, axes, keepDims))
 }
 
 /**
@@ -694,9 +708,8 @@ export function logSoftmax(x: TensorLike, axis = -1): Value {
 
 /**
  * Vector norm over axes (all by default): `ord` 2 (Euclidean, the default), 1, `Infinity`, `-Infinity` or any p > 0.
- * The gradient at the zero vector is the subgradient 0 for the 2-norm and for every p > 1. The 2-norm neither overflows
- * nor underflows (a lane with entries beyond 2^100 or below 2^-100, in float32 2^50, is scaled by an exact power of two),
- * and neither does its gradient. Matrix norms other than Frobenius are in `numerics/linalg`.
+ * The gradient of the 2-norm at the zero vector is 0. Entries whose squares (p-th powers) leave the range of the dtype are
+ * scaled by a power of two per reduced group, so the value and the gradient are right at 1e-200 and 1e200. Matrix norms other than Frobenius are in `numerics/linalg`.
  *
  * @param x - Input.
  * @param ord - The order (default 2).
@@ -708,18 +721,29 @@ export function logSoftmax(x: TensorLike, axis = -1): Value {
  * import { norm, tensor, toArray } from 'omai-engine/tensor'
  * toArray(norm(tensor([3, 4]))) // => 5
  * toArray(norm(tensor([3, -4]), 1)) // => 7
+ * // Squares beyond the double range are avoided by an exact power-of-two scaling (the gradient stays x / |x|).
+ * toArray(norm(tensor([1e200, 1e200]))) // => 1.4142135623730951e200
  * ```
  */
 export function norm(x: TensorLike, ord = 2, axis?: number | readonly number[], keepDims = false): Value {
   const v = floatify(x)
-  if (ord === 2) {
-    const scale = rangeScale(v, normaliseAxes(axis, v.shape.length))
-    const root = (y: Value): Value => sqrtZeroGradient(sum(square(y), axis, keepDims))
-    return scale === null ? root(v) : scale.up(root(scale.down(v)))
-  }
   if (ord === 1) return sum(abs(v), axis, keepDims)
   if (ord === Infinity) return max(abs(v), axis, keepDims)
   if (ord === -Infinity) return min(abs(v), axis, keepDims)
-  if (!(ord > 0)) throw new OmaiError('value', `norm: order must be positive, got ${ord}`)
-  return powZeroGradient(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
+  if (ord !== 2 && !(ord > 0)) throw new OmaiError('value', `norm: order must be positive, got ${ord}`)
+  const axes = normaliseAxes(axis, v.shape.length)
+  const s = rescaleFor(v, axes, ord)
+  if (s === undefined) {
+    return ord === 2
+      ? sqrtZeroGradient(sum(square(v), axis, keepDims))
+      : powZeroGradient(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
+  }
+  const scale = reducedLike(s, v.shape, axes, keepDims)
+  const scaled = div(v, s)
+  return mul(
+    ord === 2
+      ? sqrtZeroGradient(sum(square(scaled), axes, keepDims))
+      : powZeroGradient(sum(pow(abs(scaled), ord), axes, keepDims), 1 / ord),
+    scale,
+  )
 }

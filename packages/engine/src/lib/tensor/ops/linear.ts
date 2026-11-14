@@ -355,7 +355,9 @@ export function diagonal(x: TensorLike, offset = 0, axis1 = 0, axis2 = 1): Value
   const rank = v.shape.length
   const a1 = normaliseAxis(axis1, rank)
   const a2 = normaliseAxis(axis2, rank)
-  const moved = moveaxis(moveaxis(v, a1, -1), a2 > a1 ? a2 - 1 : a2, -1)
+  // The last two axes, in order, are the ones read already: no copy to move them there (the diagonal is then a strided read of n
+  // entries, where moving the axes copies all n * m).
+  const moved = a1 === rank - 2 && a2 === rank - 1 ? v : moveaxis(moveaxis(v, a1, -1), a2 > a1 ? a2 - 1 : a2, -1)
   const n = moved.shape[rank - 2] ?? 0
   const m = moved.shape[rank - 1] ?? 0
   const flat = reshape(moved, [...moved.shape.slice(0, -2), n * m])
