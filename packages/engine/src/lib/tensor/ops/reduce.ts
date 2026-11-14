@@ -12,12 +12,12 @@ import { batchedAxis } from '../batching.ts'
 import { ones, zeros } from '../create.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
-import type { TensorLike } from '../tensor.ts'
+import { item, type TensorLike } from '../tensor.ts'
 import { isTraced, primalOf, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
-import { abs, add, cast, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
-import { equal, isfinite, where } from './compare.ts'
-import { exp, log, sqrt } from './math.ts'
+import { abs, add, cast, div, mul, neg, pow, square, stopGradient, sub } from './arithmetic.ts'
+import { any, equal, greater, isfinite, less, logicalAnd, logicalOr, where } from './compare.ts'
+import { exp, floor, log, log2, sqrt, trunc } from './math.ts'
 import { broadcastTo, concat, flip, reshape, sliceAxis, transpose } from './shape.ts'
 
 interface ReduceParams {
@@ -122,6 +122,51 @@ function prodOfOthers(x: Value, axes: readonly number[]): Value {
 function sqrtZeroGradient(s: Value): Value {
   const isZero = equal(s, 0)
   return where(isZero, 0, sqrt(where(isZero, 1, s)))
+}
+
+/** `s ** exponent` with a zero gradient at `s = 0` (the subgradient of a norm) instead of 0 * Infinity. */
+function powZeroGradient(s: Value, exponent: number): Value {
+  const isZero = equal(s, 0)
+  return where(isZero, 0, pow(where(isZero, 1, s), exponent))
+}
+
+// An exact power-of-two scale for each lane of a reduction whose squares would leave the dtype's range (a lane whose
+// largest magnitude is beyond 2^100 or below 2^-100, in float32 2^50): `down` brings the lane to about 1 and `up` takes
+// a result back by the same factor, in two halves so neither factor overflows. Powers of two scale exactly, so the
+// values are those of the unscaled computation where that does not overflow, and the derivatives follow by the chain
+// rule (the factors are constants). `null` at ordinary scale (the plain computation runs, bit for bit as before) and
+// where the value cannot be read (inside `vmap`).
+interface RangeScale {
+  readonly down: (x: Value) => Value
+  readonly up: (r: Value) => Value
+}
+
+function rangeScale(v: Value, axes: readonly number[]): RangeScale | null {
+  let a: Value
+  try {
+    a = primalOf(v)
+  } catch {
+    return null
+  }
+  if (sizeOf(a.shape) === 0) return null
+  const bound = a.dtype === 'float32' ? 50 : 100
+  const largest = max(abs(a), axes, true)
+  const usable = logicalAnd(isfinite(largest), greater(largest, 0))
+  const outside = logicalAnd(usable, logicalOr(less(largest, 2 ** -bound), greater(largest, 2 ** bound)))
+  if (item(any(outside)) === 0) return null
+  const e = where(usable, floor(log2(largest)), 0)
+  const half = trunc(div(e, 2))
+  const power = (t: Value): Value => cast(pow(2, t), v.dtype)
+  const [toHalf, toRest, fromHalf, fromRest] = [neg(half), sub(half, e), half, sub(e, half)].map(power) as [
+    Value,
+    Value,
+    Value,
+    Value,
+  ]
+  return {
+    down: (x) => mul(mul(x, toHalf), toRest),
+    up: (r) => mul(mul(r, reshape(fromHalf, r.shape)), reshape(fromRest, r.shape)),
+  }
 }
 
 function reducePrimitive(op: ReduceKernel): Primitive<ReduceParams> {
@@ -417,7 +462,8 @@ export function variance(x: TensorLike, axis?: number | readonly number[], optio
 
 /**
  * Standard deviation over axes (the square root of {@link variance}; its gradient is 0, not NaN, where the variance
- * is 0).
+ * is 0). It does not overflow or underflow for entries of any ordinary magnitude, with the right gradient (see
+ * {@link norm}).
  *
  * @param x - Input.
  * @param axis - An axis or list of axes.
@@ -430,7 +476,10 @@ export function variance(x: TensorLike, axis?: number | readonly number[], optio
  * ```
  */
 export function std(x: TensorLike, axis?: number | readonly number[], options: VarianceOptions = {}): Value {
-  return sqrtZeroGradient(variance(x, axis, options))
+  const v = floatify(x)
+  const scale = rangeScale(v, normaliseAxes(axis, v.shape.length))
+  const root = (y: Value): Value => sqrtZeroGradient(variance(y, axis, options))
+  return scale === null ? root(v) : scale.up(root(scale.down(v)))
 }
 
 /**
@@ -596,7 +645,9 @@ export function logSoftmax(x: TensorLike, axis = -1): Value {
 
 /**
  * Vector norm over axes (all by default): `ord` 2 (Euclidean, the default), 1, `Infinity`, `-Infinity` or any p > 0.
- * The gradient of the 2-norm at the zero vector is 0. Matrix norms other than Frobenius are in `numerics/linalg`.
+ * The gradient at the zero vector is the subgradient 0 for the 2-norm and for every p > 1. The 2-norm neither overflows
+ * nor underflows (a lane with entries beyond 2^100 or below 2^-100, in float32 2^50, is scaled by an exact power of two),
+ * and neither does its gradient. Matrix norms other than Frobenius are in `numerics/linalg`.
  *
  * @param x - Input.
  * @param ord - The order (default 2).
@@ -612,10 +663,14 @@ export function logSoftmax(x: TensorLike, axis = -1): Value {
  */
 export function norm(x: TensorLike, ord = 2, axis?: number | readonly number[], keepDims = false): Value {
   const v = floatify(x)
-  if (ord === 2) return sqrtZeroGradient(sum(square(v), axis, keepDims))
+  if (ord === 2) {
+    const scale = rangeScale(v, normaliseAxes(axis, v.shape.length))
+    const root = (y: Value): Value => sqrtZeroGradient(sum(square(y), axis, keepDims))
+    return scale === null ? root(v) : scale.up(root(scale.down(v)))
+  }
   if (ord === 1) return sum(abs(v), axis, keepDims)
   if (ord === Infinity) return max(abs(v), axis, keepDims)
   if (ord === -Infinity) return min(abs(v), axis, keepDims)
   if (!(ord > 0)) throw new OmaiError('value', `norm: order must be positive, got ${ord}`)
-  return pow(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
+  return powZeroGradient(sum(pow(abs(v), ord), axis, keepDims), 1 / ord)
 }
