@@ -8,7 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { cpu } from './cpu.ts'
-import { allocate, type DType, type Storage } from './dtype.ts'
+import { allocate, type DType, type Storage, toBool, toInt32 } from './dtype.ts'
 import { cast } from './ops/arithmetic.ts'
 import { equal, where } from './ops/compare.ts'
 import { type Shape, sizeOf } from './shape.ts'
@@ -50,7 +50,7 @@ export function full<D extends DType = 'float64'>(
 ): Tensor<D> {
   const dtype = (options.dtype ?? 'float64') as D
   const data = allocate(dtype, sizeOf(shape))
-  data.fill(dtype === 'int32' ? Math.trunc(value) : dtype === 'bool' ? (value ? 1 : 0) : value)
+  data.fill(dtype === 'int32' ? toInt32(value) : dtype === 'bool' ? toBool(value) : value)
   return (options.backend ?? cpu).wrap(dtype, shape, data)
 }
 
@@ -170,12 +170,13 @@ export function arange<D extends DType = 'float64'>(
  * @param start - First value.
  * @param stop - Last value.
  * @param num - Number of values (at least 1).
- * @param options - The dtype (default float64) and backend.
+ * @param options - The dtype (default float64; an integer dtype floors the values, as numpy does) and backend.
  * @returns A 1-D tensor.
  * @example
  * ```ts
  * import { linspace, toArray } from 'omai-engine/tensor'
  * toArray(linspace(0, 1, 5)) // => [0, 0.25, 0.5, 0.75, 1]
+ * toArray(linspace(-1, 1, 4, { dtype: 'int32' })) // => [-1, -1, 0, 1]
  * ```
  */
 export function linspace<D extends DType = 'float64'>(
@@ -188,6 +189,8 @@ export function linspace<D extends DType = 'float64'>(
   const data = new Float64Array(num)
   const step = num === 1 ? 0 : (stop - start) / (num - 1)
   for (let i = 0; i < num; i++) data[i] = i === num - 1 && num > 1 ? stop : start + i * step
+  // numpy floors (not truncates) when the dtype is an integer: linspace(-1, 1, 4, int32) is [-1, -1, 0, 1].
+  if (options.dtype === 'int32') for (let i = 0; i < num; i++) data[i] = Math.floor(data[i] as number)
   return finish('float64', [num], data, options)
 }
 

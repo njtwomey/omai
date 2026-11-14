@@ -60,13 +60,14 @@ describe('matmul of a matrix and a vector', () => {
     expect(toArray(matmul(zeros([3, 0]), zeros([0])))).toEqual([0, 0, 0])
   })
 
-  it('rounds a float32 product at every step, as the general loop does', () => {
-    // 1 + 2^-24 is not representable in float32: the running sum rounds back to 1 after every added 2^-24, so the sum is 1, where a
-    // double accumulator would give 1 + 2^-24 * 4 = 1.00000024.
+  it('accumulates a float32 product in float64 and rounds once (it used to round the running sum at every step)', () => {
+    // 1 + 4 * 2^-24 = 1.00000024 is representable in float32. A float32 running sum rounds back to 1 after every added 2^-24 (this test
+    // used to pin that result); the exact sum (math.fsum) is 1.000000238418579 and numpy's blocked float32 dot gives 1.0000001192092896,
+    // so the old answer matched neither reference (the review of 2026-11-14, finding F04).
     const tiny = 2 ** -24
     const a = cast(tensor([[1, tiny, tiny, tiny, tiny]]), 'float32')
     const v = cast(tensor([1, 1, 1, 1, 1]), 'float32')
-    expect(toArray(matmul(a, v))).toEqual([1])
+    expect(toArray(matmul(a, v))).toEqual([1.000000238418579])
   })
 })
 

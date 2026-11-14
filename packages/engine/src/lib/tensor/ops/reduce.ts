@@ -672,7 +672,10 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
 }
 
 /**
- * Softmax along an axis, computed stably through {@link logsumexp}.
+ * Softmax along an axis: `exp(x - max) / sum(exp(x - max))`, as scipy computes it. Dividing by the sum keeps the
+ * probabilities exact where `exp(x - logsumexp(x))` would carry the rounding error of the shifted logarithm (a pair of
+ * logits at 1e4 in float32 gives 0.5 and 0.5 here, 0.4999 and 0.4999 through the logarithm). The maximum is not
+ * differentiated (the result does not depend on the shift).
  *
  * @param x - Logits.
  * @param axis - The axis (default -1).
@@ -682,11 +685,18 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
  * ```ts
  * import { softmax, tensor, toArray } from 'omai-engine/tensor'
  * toArray(softmax(tensor([0, Math.log(3)]))) // => [0.25, 0.75]
+ * toArray(softmax(tensor([1e5, 1e5]))) // => [0.5, 0.5]
  * ```
  */
 export function softmax(x: TensorLike, axis = -1): Value {
   const v = floatify(x)
-  return exp(sub(v, logsumexp(v, axis, true)))
+  const axes = normaliseAxes(axis, v.shape.length)
+  // A zero-length axis has no maximum and no elements: the result is the empty tensor, as before.
+  if (axes.some((a) => v.shape[a] === 0)) return exp(sub(v, logsumexp(v, axis, true)))
+  const m = stopGradient(max(v, axes, true))
+  // Rows with no finite maximum (all -Infinity, or an Infinity) are not shifted, as in `logsumexp`.
+  const e = exp(sub(v, where(isfinite(m), m, 0)))
+  return div(e, sum(e, axes, true))
 }
 
 /**

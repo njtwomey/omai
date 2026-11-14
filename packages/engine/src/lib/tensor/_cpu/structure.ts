@@ -1,5 +1,5 @@
 import { OmaiError } from '../../base/index.ts'
-import { allocate, type DType } from '../dtype.ts'
+import { allocate, type DType, toBool, toInt32 } from '../dtype.ts'
 import { broadcastShapes, formatShape, type Shape, sizeOf, stridesOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
 import { assertSameDtype, broadcastIndex, lanes, walkStrided, wrap } from './_util.ts'
@@ -36,6 +36,25 @@ export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>): Tensor<D> {
         let s = 0
         for (let p = 0; p < k; p++) s += (a.data[rowA + p] ?? 0) * (b.data[offB + p] ?? 0)
         out[offC + i] = s
+      }
+      continue
+    }
+    if (a.dtype === 'float32' || a.dtype === 'int32') {
+      // A narrow dtype accumulates each output row in a float64 buffer and rounds once at the end, as BLAS and numpy do for
+      // float32 (a float32 running sum loses 1% on a dot of 1e6 values of 0.1 with ones). The float32 products are exact in a
+      // double. An int32 product is formed with `Math.imul` and the sum wraps modulo 2^32, as numpy's int32 `matmul` does.
+      const wrapInt = a.dtype === 'int32'
+      const rowSum = new Float64Array(n)
+      for (let i = 0; i < m; i++) {
+        rowSum.fill(0)
+        for (let p = 0; p < k; p++) {
+          const aip = a.data[offA + i * k + p] ?? 0
+          const rowB = offB + p * n
+          if (wrapInt) for (let j = 0; j < n; j++) rowSum[j] = ((rowSum[j] as number) + Math.imul(aip, b.data[rowB + j] ?? 0)) | 0
+          else for (let j = 0; j < n; j++) rowSum[j] = (rowSum[j] as number) + aip * (b.data[rowB + j] ?? 0)
+        }
+        const rowC = offC + i * n
+        for (let j = 0; j < n; j++) out[rowC + j] = rowSum[j] as number
       }
       continue
     }
@@ -166,7 +185,9 @@ export function pad<D extends DType>(
 ): Tensor<D> {
   const shape = x.shape.map((n, a) => n + (widths[a]?.[0] ?? 0) + (widths[a]?.[1] ?? 0))
   const out = allocate(x.dtype, sizeOf(shape))
-  if (value !== 0) out.fill(value)
+  // The fill goes through the dtype's own conversion: a bool tensor holds exactly 0 or 1, an int32 one the saturated integer.
+  const fill = x.dtype === 'bool' ? toBool(value) : x.dtype === 'int32' ? toInt32(value) : value
+  if (fill !== 0) out.fill(fill)
   const strides = stridesOf(shape)
   const base = widths.reduce((acc, [before], a) => acc + before * (strides[a] ?? 0), 0)
   walkStrided(

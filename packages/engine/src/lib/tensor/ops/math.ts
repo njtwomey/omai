@@ -12,7 +12,7 @@ import { primalOf, type Value } from '../traced.ts'
 import { coerce2, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, unaryPrimitive } from './_factories.ts'
 import { add, cast, div, mul, neg, square, sub } from './arithmetic.ts'
-import { greater, where } from './compare.ts'
+import { greater, lessEqual, where } from './compare.ts'
 
 /** The names of the elementwise math primitives. */
 type MathPrimitiveName =
@@ -425,19 +425,22 @@ export function softplus(x: TensorLike): Value {
 }
 
 /**
- * Elementwise rectified linear unit (subgradient 0 at 0).
+ * Elementwise rectified linear unit (subgradient 0 at 0). NaN propagates, as in numpy's `maximum(x, 0)`, torch and JAX
+ * (a diverged network must not turn into a clean zero).
  *
  * @param x - Input.
- * @returns `max(x, 0)`.
+ * @returns `max(x, 0)`, NaN where `x` is NaN.
  * @example
  * ```ts
  * import { relu, tensor, toArray } from 'omai-engine/tensor'
  * toArray(relu(tensor([-1, 2]))) // => [0, 2]
+ * relu(tensor([Number.NaN])).data[0] // => NaN
  * ```
  */
 export function relu(x: TensorLike): Value {
   const v = val(x)
-  return where(greater(v, 0), v, 0)
+  // NaN fails `x <= 0` and so keeps its own value (`greater(x, 0)` is false for NaN and would have chosen the zero).
+  return where(lessEqual(v, 0), 0, v)
 }
 
 /**

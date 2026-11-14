@@ -9,7 +9,7 @@
 import { OmaiError } from '../base/index.ts'
 import type { Backend } from './backend.ts'
 import { cpu } from './cpu.ts'
-import { allocate, type DType, type Storage } from './dtype.ts'
+import { allocate, type DType, type Storage, toBool, toInt32 } from './dtype.ts'
 import { formatShape, type Shape, sizeOf } from './shape.ts'
 import { isTraced, type Value } from './traced.ts'
 
@@ -72,7 +72,8 @@ function inferDType(values: NestedArray): DType {
 
 /**
  * Create a tensor from a number or nested arrays (like `numpy.array`). Numbers give float64, booleans give bool; a
- * `bool` dtype stores 0 or 1 whatever the numbers (nonzero and NaN are true).
+ * `bool` dtype stores 0 or 1 whatever the numbers (nonzero and NaN are true), and an `int32` dtype truncates towards zero and
+ * saturates at the ends of the range with NaN as 0 (see {@link toInt32}).
  *
  * @param values - A scalar or rectangular nested array.
  * @param options - The dtype (inferred by default) and backend (default the CPU backend).
@@ -97,7 +98,7 @@ export function tensor<D extends DType = 'float64'>(values: NestedArray, options
   for (let i = 0; i < flat.length; i++) {
     const v = flat[i] ?? 0
     // Bool storage is 0 or 1 (nonzero and NaN are true, as numpy and `cast`), never a raw byte.
-    data[i] = dtype === 'int32' ? Math.trunc(v) : dtype === 'bool' ? (v !== 0 ? 1 : 0) : v
+    data[i] = dtype === 'int32' ? toInt32(v) : dtype === 'bool' ? toBool(v) : v
   }
   return (options.backend ?? cpu).wrap(dtype, shape, data)
 }

@@ -1,5 +1,5 @@
 import { cpu } from '../cpu.ts'
-import { allocate, type DType, isFloat, resultType, weakResultType } from '../dtype.ts'
+import { allocate, type DType, isFloat, resultType, toBool, toInt32, weakResultType } from '../dtype.ts'
 import type { MaybeZero } from '../primitive.ts'
 import { asTensor, isTensor, type TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
@@ -14,7 +14,7 @@ export function val(x: TensorLike): Value {
 export function scalar(x: number, dtype: DType, like?: Value): Value {
   const backend = like !== undefined && isTensor(like) ? like.backend : cpu
   const data = allocate(dtype, 1)
-  data[0] = dtype === 'int32' ? Math.trunc(x) : dtype === 'bool' ? (x ? 1 : 0) : x
+  data[0] = dtype === 'int32' ? toInt32(x) : dtype === 'bool' ? toBool(x) : x
   return backend.wrap(dtype, [], data)
 }
 

@@ -52,6 +52,48 @@ export function allocate<D extends DType>(dtype: D, size: number): Storage<D> {
 }
 
 /**
+ * A number as an `int32` element, the one rule every conversion of the library follows (`cast`, `tensor`, `full`, weak
+ * scalars, `pad`, the index arguments): truncate towards zero, saturate at the ends of the range (`+-Infinity` and
+ * anything beyond 2^31 - 1 or below -2^31 become the nearest end) and send NaN to 0. This is what numpy does on arm64 and
+ * what JAX and XLA do everywhere; C leaves it undefined and numpy on x86 gives -2^31 for an overflow, so a program that
+ * needs the same answer on every machine should not rely on the platform's cast. Arithmetic is not a conversion: int32
+ * `add`, `mul` and the like wrap modulo 2^32 as numpy's same-dtype arithmetic does.
+ *
+ * @param value - Any number.
+ * @returns An integer in `[-2147483648, 2147483647]`.
+ * @example
+ * ```ts
+ * import { toInt32 } from 'omai-engine/tensor'
+ * toInt32(-2.9) // => -2
+ * toInt32(3e9) // => 2147483647
+ * toInt32(-Infinity) // => -2147483648
+ * toInt32(Number.NaN) // => 0
+ * ```
+ */
+export function toInt32(value: number): number {
+  const v = Math.trunc(value)
+  // NaN fails both comparisons and falls through to 0 (Math.trunc(NaN) is NaN, and `| 0` maps it to 0).
+  return v >= 2147483647 ? 2147483647 : v <= -2147483648 ? -2147483648 : v | 0
+}
+
+/**
+ * A number as a `bool` element: 0 for 0 and -0, 1 for everything else including NaN (numpy: `bool(nan)` is true).
+ *
+ * @param value - Any number.
+ * @returns `0` or `1`.
+ * @example
+ * ```ts
+ * import { toBool } from 'omai-engine/tensor'
+ * toBool(0.5) // => 1
+ * toBool(Number.NaN) // => 1
+ * toBool(-0) // => 0
+ * ```
+ */
+export function toBool(value: number): 0 | 1 {
+  return value !== 0 ? 1 : 0
+}
+
+/**
  * Whether a dtype is floating point.
  *
  * @param dtype - The element type.
