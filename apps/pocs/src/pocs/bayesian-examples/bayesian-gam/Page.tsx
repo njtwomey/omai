@@ -288,8 +288,9 @@ function Fit(props: {
         ? Number(config['numWarmup'] ?? 0) + Number(config['numDraws']) + 10
         : 3000
   // region gam:run
-  // The time budget: the worker is stopped when it is spent (what is on the tape stays). It is counted from the first
-  // step, so that the worker starting up (loading the engine) is not charged to the method.
+  // The time budget: the worker is stopped when it is spent (what is on the tape stays).
+  // It is counted from the first step, so that the worker starting up (loading the engine)
+  // is not charged to the method.
   const [spent, setSpent] = useState(false)
   const [started, setStarted] = useState(false)
   // endregion

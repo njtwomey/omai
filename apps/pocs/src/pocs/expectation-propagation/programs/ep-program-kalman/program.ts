@@ -36,7 +36,8 @@ export function simulate({ seed, steps, readingSd, push }: Setup) {
   const [kx, kw, ke] = split(key(seed), 3) as [Key, Key, Key]
   const start = normal(kx, [2])
   const w = normal(kw, [steps, 2])
-  // The push is correlated between the position and the velocity: its Cholesky factor mixes two standard normals.
+  // The push is correlated between the position and the velocity:
+  // its Cholesky factor mixes two standard normals.
   const q = stepCovariance(push)
   const l00 = Math.sqrt(q[0]?.[0] as number)
   const l10 = (q[1]?.[0] as number) / l00
@@ -62,7 +63,10 @@ export function simulate({ seed, steps, readingSd, push }: Setup) {
 // endregion
 
 // region model
-/** A position and a velocity, a scan over time with a vector state; each reading is the position plus noise. */
+/**
+ * A position and a velocity, a scan over time with a vector state;
+ * each reading is the position plus noise.
+ */
 export function model({ readingSd, push }: Pick<Setup, 'readingSd' | 'push'>) {
   return defineModel('tracker-2d', (m) => {
     const y = m.data('y', { dims: ['time'] })
@@ -79,10 +83,11 @@ export function model({ readingSd, push }: Pick<Setup, 'readingSd' | 'push'>) {
         [0, START.sd[1] ** 2],
       ],
     })
+    const covariance = stepCovariance(push)
     m.scan('x', {
       over: 'time',
       init: start,
-      step: ({ prev }) => d.multivariateNormal(ops.matvec(step, prev), { covariance: stepCovariance(push) }),
+      step: ({ prev }) => d.multivariateNormal(ops.matvec(step, prev), { covariance }),
       emit: ({ state, observe }) => observe('y', d.normal(ops.dot(position, state), readingSd), y),
     })
   })
@@ -90,17 +95,21 @@ export function model({ readingSd, push }: Pick<Setup, 'readingSd' | 'push'>) {
 // endregion
 
 // region infer
-/** Expectation propagation on the chain: the position and the velocity at each step, with 90% intervals. */
+/**
+ * Expectation propagation on the chain: the position and the velocity at each step,
+ * with 90% intervals.
+ */
 export async function infer(y: readonly number[], setup: Setup, hooks: EpHooks = {}) {
   const bound = model(setup).bind({ y })
   const ep = epSpecMethod(bound)
-  const config = { tol: 1e-10 }
+  const tol = 1e-10
+  const config = { tol }
   const cap = 300
   const run = session(ep, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

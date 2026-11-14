@@ -47,19 +47,21 @@ export const model = (prior: Prior) =>
 
 // region infer
 /**
- * Expectation propagation on the factor graph: the posterior of f by bin, with 90% intervals. `hooks` are the page's and
- * optional: each sweep is reported (the bar) and the run can be stopped, keeping the sweeps done.
+ * Expectation propagation on the factor graph: the posterior of f by bin, with 90% intervals.
+ * `hooks` are the page's and optional: each sweep is reported (the bar) and the run can be
+ * stopped, keeping the sweeps done.
  */
 export async function infer(counts: readonly number[], prior: Prior, hooks: EpHooks = {}) {
   const bound = model(prior).bind({ counts })
   const ep = epSpecMethod(bound)
-  const config = { tol: 1e-9 }
+  const tol = 1e-9
+  const config = { tol }
   const cap = 300
   const run = session(ep, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each, and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })

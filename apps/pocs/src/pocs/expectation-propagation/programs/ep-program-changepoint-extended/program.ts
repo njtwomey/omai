@@ -55,7 +55,8 @@ const transitionMatrix = (stay: number): Value =>
 
 // region simulate
 /**
- * A sticky chain over three regimes with its own transition matrix, then a Poisson count at each regime's rate.
+ * A sticky chain over three regimes with its own transition matrix,
+ * then a Poisson count at each regime's rate.
  */
 export function simulate(seed: number, stay = 0.93, steps = 150) {
   const [kz, ky] = split(key(seed), 2) as [ReturnType<typeof key>, ReturnType<typeof key>]
@@ -107,19 +108,21 @@ export function model() {
 
 // region infer
 /**
- * Expectation propagation on the factor graph: the regime per step, the rates and the transition matrix. Damped by half:
- * undamped, EP sometimes settles on the labelling in which the low and middle regimes are swapped.
+ * Expectation propagation on the factor graph: the regime per step, the rates and the
+ * transition matrix. Damped by half: undamped, EP sometimes settles on the labelling
+ * in which the low and middle regimes are swapped.
  */
 export async function infer(y: readonly number[], damping = 0.5, hooks: EpHooks = {}) {
   const bound = model().bind({ y })
   const ep = epSpecMethod(bound)
-  const config = { tol: 1e-9, damping }
+  const tol = 1e-9
+  const config = { tol, damping }
   const cap = 300
   const run = session(ep, { config, seed: 1, steps: cap, mode: 'live', logs: 'all' })
   // One sweep at a time: the page hears of each (the bar), and may stop the run.
   await runAnytimeAsync(run, {
     snapshot: { everySteps: 1 },
-    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol: config.tol }),
+    onSnapshot: ({ t, state }) => hooks.onSweep?.({ sweep: t, cap, change: state.change, tol }),
     shouldStop: () => hooks.stopped?.() === true,
     yieldToPage: hooks.yieldToPage ?? (() => Promise.resolve()),
   })
