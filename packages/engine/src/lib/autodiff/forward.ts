@@ -5,6 +5,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { bind, type MaybeZero, type Primitive, type Trace, type Traced, type Value } from '../tensor/index.ts'
+import { claimTrace } from './_level.ts'
 import { expectSameAval } from './_validate.ts'
 
 /** A value inside a forward-mode trace: a primal and its tangent (`null` for a zero tangent). */
@@ -70,5 +71,5 @@ export function forwardTrace(level: number): ForwardTrace {
   function make(primal: Value, tangent: MaybeZero): ForwardValue {
     return { kind: 'traced', dtype: primal.dtype, shape: primal.shape, trace, primal, tangent }
   }
-  return trace
+  return claimTrace(trace)
 }

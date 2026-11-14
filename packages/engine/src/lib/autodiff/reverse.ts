@@ -16,6 +16,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import { claimTrace } from './_level.ts'
 import { expectSameAval } from './_validate.ts'
 
 /** A recorded application of a primitive inside a reverse-mode trace. */
@@ -78,7 +79,7 @@ export function reverseTrace(level: number): ReverseTrace {
   function make(primal: Value, node: TapeNode | null, leaf: boolean): ReverseValue {
     return { kind: 'traced', dtype: primal.dtype, shape: primal.shape, trace, primal, node, leaf }
   }
-  return trace
+  return claimTrace(trace)
 }
 
 function topological(outputs: readonly ReverseValue[]): TapeNode[] {

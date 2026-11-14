@@ -23,7 +23,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { withLevel } from './_level.ts'
+import { claimTrace, withLevel } from './_level.ts'
 
 /**
  * A value inside a batching trace: the underlying value (one level down) holding every example, and the axis that
@@ -115,7 +115,7 @@ export function batchTrace(level: number, size: number): BatchTrace {
     const shape = dim === null ? value.shape : value.shape.filter((_, a) => a !== dim)
     return { kind: 'traced', dtype: value.dtype, shape, trace, value, dim }
   }
-  return trace
+  return claimTrace(trace)
 }
 
 /** Which axis of each argument holds the examples: one axis for every argument, or one per argument (`null`: shared). */

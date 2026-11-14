@@ -25,7 +25,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { withLevel } from './_level.ts'
+import { claimTrace, withLevel } from './_level.ts'
 import { jvp as jvpTransform, vjp as vjpTransform } from './transforms.ts'
 
 // The functions these primitives run (`forward`, the checkpointed `f`) execute inside the kernel, on concrete tensors. If
@@ -293,7 +293,7 @@ function residualTrace(
   function make(primal: Value): ResidualValue {
     return { kind: 'traced', dtype: primal.dtype, shape: primal.shape, trace, primal }
   }
-  return trace
+  return claimTrace(trace)
 }
 
 /**
