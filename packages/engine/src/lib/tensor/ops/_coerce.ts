@@ -1,3 +1,4 @@
+import { OmaiError } from '../../base/index.ts'
 import { cpu } from '../cpu.ts'
 import { allocate, type DType, isFloat, resultType, toBool, toInt32, weakResultType } from '../dtype.ts'
 import type { MaybeZero } from '../primitive.ts'
@@ -16,6 +17,12 @@ export function scalar(x: number, dtype: DType, like?: Value): Value {
   const data = allocate(dtype, 1)
   data[0] = dtype === 'int32' ? toInt32(x) : dtype === 'bool' ? toBool(x) : x
   return backend.wrap(dtype, [], data)
+}
+
+/** `value` itself when it is an integer, else an `OmaiError('value')` naming the operation and the argument (`op: what value is not an integer`). */
+export function integerOrThrow(op: string, what: string, value: number): number {
+  if (!Number.isInteger(value)) throw new OmaiError('value', `${op}: ${what} ${value} is not an integer`, { [what]: value })
+  return value
 }
 
 /** Cast a value to a dtype when it differs. */

@@ -30,6 +30,7 @@ const BY_RANK: readonly DType[] = ['bool', 'int32', 'float32', 'float64']
  * @param dtype - The element type.
  * @param size - Number of elements.
  * @returns A zero-filled typed array of the matching class.
+ * @throws OmaiError with code `shape` for a negative or non-integer size, or one too large to allocate.
  * @example
  * ```ts
  * import { allocate } from 'omai-engine/tensor'
@@ -37,18 +38,27 @@ const BY_RANK: readonly DType[] = ['bool', 'int32', 'float32', 'float64']
  * ```
  */
 export function allocate<D extends DType>(dtype: D, size: number): Storage<D> {
-  switch (dtype) {
-    case 'float64':
-      return new Float64Array(size) as Storage<D>
-    case 'float32':
-      return new Float32Array(size) as Storage<D>
-    case 'int32':
-      return new Int32Array(size) as Storage<D>
-    case 'bool':
-      return new Uint8Array(size) as Storage<D>
-    default:
-      throw new OmaiError('dtype', `unknown dtype ${String(dtype)}`)
+  // A size that is negative, fractional or NaN, or too large for a typed array, is a shape error of the library (it used to
+  // escape as a RangeError from the typed array constructor).
+  if (!(size >= 0) || !Number.isSafeInteger(size)) {
+    throw new OmaiError('shape', `cannot allocate ${size} elements: the size must be a non-negative integer`, { size })
   }
+  try {
+    switch (dtype) {
+      case 'float64':
+        return new Float64Array(size) as Storage<D>
+      case 'float32':
+        return new Float32Array(size) as Storage<D>
+      case 'int32':
+        return new Int32Array(size) as Storage<D>
+      case 'bool':
+        return new Uint8Array(size) as Storage<D>
+    }
+  } catch (error) {
+    if (error instanceof RangeError) throw new OmaiError('shape', `cannot allocate ${size} elements of ${dtype}`, { size })
+    throw error
+  }
+  throw new OmaiError('dtype', `unknown dtype ${String(dtype)}`)
 }
 
 /**

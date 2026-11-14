@@ -27,6 +27,29 @@ export function sizeOf(shape: Shape): number {
 }
 
 /**
+ * Check that a shape is valid: every axis length a non-negative safe integer (a zero-length axis is fine).
+ *
+ * @param shape - The shape.
+ * @returns The same shape.
+ * @throws OmaiError with code `shape` for a negative, fractional, NaN, infinite or unsafe axis length.
+ * @example
+ * ```ts
+ * import { checkShape } from 'omai-engine/tensor'
+ * checkShape([2, 0, 3]) // => [2, 0, 3]
+ * ```
+ */
+export function checkShape(shape: Shape): Shape {
+  for (const n of shape) {
+    if (!Number.isSafeInteger(n) || n < 0) {
+      throw new OmaiError('shape', `invalid shape [${shape.join(', ')}]: every axis length must be a non-negative integer`, {
+        shape,
+      })
+    }
+  }
+  return shape
+}
+
+/**
  * Row-major strides of a shape (elements to skip per step along each axis).
  *
  * @param shape - The shape.

@@ -11,7 +11,7 @@ import { cpu } from './cpu.ts'
 import { allocate, type DType, type Storage, toBool, toInt32 } from './dtype.ts'
 import { cast } from './ops/arithmetic.ts'
 import { equal, where } from './ops/compare.ts'
-import { type Shape, sizeOf } from './shape.ts'
+import { checkShape, type Shape, sizeOf } from './shape.ts'
 import type { CreateOptions, Tensor, TensorLike } from './tensor.ts'
 import { asTensor } from './tensor.ts'
 import type { Value } from './traced.ts'
@@ -49,7 +49,7 @@ export function full<D extends DType = 'float64'>(
   options: CreateOptions<D> = {},
 ): Tensor<D> {
   const dtype = (options.dtype ?? 'float64') as D
-  const data = allocate(dtype, sizeOf(shape))
+  const data = allocate(dtype, sizeOf(checkShape(shape)))
   data.fill(dtype === 'int32' ? toInt32(value) : dtype === 'bool' ? toBool(value) : value)
   return (options.backend ?? cpu).wrap(dtype, shape, data)
 }
@@ -157,9 +157,12 @@ export function arange<D extends DType = 'float64'>(
   options: CreateOptions<D> = {},
 ): Tensor<D> {
   const [lo, hi] = stop === undefined ? [0, start] : [start, stop]
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || !Number.isFinite(step)) {
+    throw new OmaiError('value', `arange: start, stop and step must be finite, got ${lo}, ${hi} and ${step}`)
+  }
   if (step === 0) throw new OmaiError('value', 'arange: step must be non-zero')
   const n = Math.max(0, Math.ceil((hi - lo) / step))
-  const data = new Float64Array(n)
+  const data = allocate('float64', n)
   for (let i = 0; i < n; i++) data[i] = lo + i * step
   return finish('float64', [n], data, options)
 }
@@ -275,7 +278,7 @@ export function eye<D extends DType = 'float64'>(
   k = 0,
   options: CreateOptions<D> = {},
 ): Tensor<D> {
-  const data = new Float64Array(n * m)
+  const data = allocate('float64', sizeOf(checkShape([n, m])))
   for (let i = 0; i < n; i++) if (i + k >= 0 && i + k < m) data[i * m + i + k] = 1
   return finish('float64', [n, m], data, options)
 }
@@ -324,7 +327,7 @@ export function tri<D extends DType = 'float64'>(
   k = 0,
   options: CreateOptions<D> = {},
 ): Tensor<D> {
-  const data = new Float64Array(n * m)
+  const data = allocate('float64', sizeOf(checkShape([n, m])))
   for (let i = 0; i < n; i++) for (let j = 0; j <= Math.min(m - 1, i + k); j++) data[i * m + j] = 1
   return finish('float64', [n, m], data, options)
 }

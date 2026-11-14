@@ -14,7 +14,7 @@ import { arg, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { broadcastShapes, formatShape, normaliseAxis, type Shape, shapesEqual, sizeOf } from '../shape.ts'
 import type { Tensor, TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
-import { asDtype, coerce2, val } from './_coerce.ts'
+import { asDtype, coerce2, integerOrThrow, val } from './_coerce.ts'
 import { slice, take } from './indexing.ts'
 import { sum } from './reduce.ts'
 
@@ -218,6 +218,10 @@ export function flatten(x: TensorLike): Value {
 export function transpose(x: TensorLike, perm?: readonly number[]): Value {
   const v = val(x)
   const rank = v.shape.length
+  // numpy: ValueError "axes don't match array" (a short permutation that starts with the identity used to return x unchanged).
+  if (perm !== undefined && perm.length !== rank) {
+    throw new OmaiError('shape', `transpose: [${perm.join(', ')}] is not a permutation of ${rank} axes`)
+  }
   const p = (perm ?? v.shape.map((_, i) => rank - 1 - i)).map((a) => normaliseAxis(a, rank))
   if (p.every((a, i) => a === i)) return v
   return bind1(transposePrimitive, [v], { perm: p })
@@ -310,6 +314,7 @@ export function squeeze(x: TensorLike, axis?: number | readonly number[]): Value
     axis === undefined
       ? v.shape.map((n, i) => (n === 1 ? i : -1)).filter((i) => i >= 0)
       : (typeof axis === 'number' ? [axis] : axis).map((a) => normaliseAxis(a, rank))
+  if (new Set(axes).size !== axes.length) throw new OmaiError('shape', `squeeze: repeated axis in [${axes.join(', ')}]`)
   for (const a of axes) {
     if (v.shape[a] !== 1) throw new OmaiError('shape', `squeeze: axis ${a} has length ${v.shape[a]}, not 1`)
   }
@@ -357,6 +362,16 @@ export function broadcastTo(x: TensorLike, shape: Shape): Value {
 export function sumToShape(x: TensorLike, shape: Shape): Value {
   const v = val(x)
   if (shapesEqual(v.shape, shape)) return v
+  // The input must be a broadcast of `shape` (the adjoint of broadcasting); anything else used to be reshaped silently.
+  let broadcast: Shape | undefined
+  try {
+    broadcast = broadcastShapes(shape, v.shape)
+  } catch {
+    broadcast = undefined
+  }
+  if (broadcast === undefined || !shapesEqual(broadcast, v.shape)) {
+    throw new OmaiError('shape', `sumToShape: ${formatShape(v.shape)} is not a broadcast of ${formatShape(shape)}`)
+  }
   const lead = v.shape.length - shape.length
   const axes: number[] = []
   for (let axis = 0; axis < v.shape.length; axis++) {
@@ -462,6 +477,9 @@ export function split(x: TensorLike, sections: number | readonly number[], axis 
   const n = v.shape[a] ?? 0
   let cuts: number[]
   if (typeof sections === 'number') {
+    if (!Number.isInteger(sections) || sections < 1) {
+      throw new OmaiError('value', `split: sections must be a positive integer, got ${sections}`)
+    }
     if (n % sections !== 0) throw new OmaiError('shape', `split: ${sections} sections do not divide length ${n}`)
     cuts = Array.from({ length: sections - 1 }, (_, i) => ((i + 1) * n) / sections)
   } else cuts = [...sections]
@@ -483,6 +501,7 @@ export function split(x: TensorLike, sections: number | readonly number[], axis 
  * ```
  */
 export function chunk(x: TensorLike, n: number, axis = 0): Value[] {
+  if (!Number.isInteger(n) || n < 1) throw new OmaiError('value', `chunk: n must be a positive integer, got ${n}`)
   const v = val(x)
   const a = normaliseAxis(axis, v.shape.length)
   const len = v.shape[a] ?? 0
@@ -511,6 +530,7 @@ export function flip(x: TensorLike, axis?: number | readonly number[]): Value {
     axis === undefined
       ? v.shape.map((_, i) => i)
       : (typeof axis === 'number' ? [axis] : axis).map((a) => normaliseAxis(a, rank))
+  if (new Set(axes).size !== axes.length) throw new OmaiError('shape', `flip: repeated axis in [${axes.join(', ')}]`)
   return slice(
     v,
     v.shape.map(() => undefined),
@@ -534,9 +554,12 @@ export function flip(x: TensorLike, axis?: number | readonly number[]): Value {
  */
 export function roll(x: TensorLike, shift: number, axis?: number): Value {
   const v = val(x)
+  integerOrThrow('roll', 'shift', shift)
   if (axis === undefined) return reshape(roll(reshape(v, [-1]), shift, 0), v.shape)
   const a = normaliseAxis(axis, v.shape.length)
   const n = v.shape[a] ?? 0
+  // Nothing to move along an empty axis (numpy returns it as it is; `shift % 0` is NaN).
+  if (n === 0) return v
   const s = ((shift % n) + n) % n
   if (s === 0) return v
   return concat([sliceAxis(v, a, n - s, n), sliceAxis(v, a, 0, n - s)], a)
@@ -586,6 +609,14 @@ export function repeat(x: TensorLike, repeats: number | readonly number[], axis?
   const a = axis === undefined ? 0 : normaliseAxis(axis, v.shape.length)
   const n = v.shape[a] ?? 0
   const counts = typeof repeats === 'number' ? new Array<number>(n).fill(repeats) : repeats
+  // numpy: ValueError for a list of the wrong length and for a negative count; a fractional count is refused here (numpy
+  // would truncate it).
+  if (typeof repeats !== 'number' && repeats.length !== n) {
+    throw new OmaiError('shape', `repeat: ${repeats.length} counts for an axis of length ${n}`)
+  }
+  if (counts.some((c) => !Number.isInteger(c) || c < 0)) {
+    throw new OmaiError('value', 'repeat: counts must be non-negative integers')
+  }
   const indices: number[] = []
   counts.forEach((c, i) => {
     for (let k = 0; k < c; k++) indices.push(i)
@@ -610,6 +641,9 @@ export function pad(x: TensorLike, widths: readonly (readonly [number, number])[
   const v = val(x)
   const all = widths.length === 1 ? v.shape.map(() => widths[0] as readonly [number, number]) : widths
   if (all.length !== v.shape.length) throw new OmaiError('shape', `pad: need ${v.shape.length} width pairs`)
+  if (all.some((w) => w.length !== 2 || !Number.isInteger(w[0]) || !Number.isInteger(w[1]) || w[0] < 0 || w[1] < 0)) {
+    throw new OmaiError('value', 'pad: widths must be non-negative integers (a crop is a slice)')
+  }
   return bind1(padPrimitive, [v], { widths: all, value })
 }
 
