@@ -143,11 +143,11 @@ vi-digest: ## Compute the VI digest (every target of the variational suite again
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-digest.ts $(ARGS)
 
 .PHONY: vi-digest-check
-vi-digest-check: ## Compare the VI digest to docs/probprog/vi-digest.json and say what moved; exit 1 on a change (ARGS="--exact", "--bits", "--only <name>", "--all", "--accept" for a deliberate change); several minutes
+vi-digest-check: ## Compare the VI digest to docs/probprog/vi-digest.json and say what moved; exit 1 on a change (ARGS="--exact", "--bits", "--only <name>", "--fast" for the cheapest target of each difficulty with every setting, "--all", "--accept" for a deliberate change); the full grid takes tens of minutes
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-digest.ts --check $(ARGS)
 
 .PHONY: vi-report
-vi-report: ## Write docs/probprog/vi-status.md from the code and the committed digest (registry counts, targets, the matrix of the default grid, the gaps; ARGS="--live" measures the matrix again, several minutes)
+vi-report: ## Write docs/probprog/vi-status.md from the code and the committed digest (registry counts, targets, the matrix of the default grid, the gaps; ARGS="--live" measures the matrix again, several minutes; ARGS="--digest <file>" reads a digest that is not yet accepted)
 	nice -n 15 $(NODE) --conditions=source --experimental-transform-types --no-warnings scripts/vi-report.ts $(ARGS)
 
 .PHONY: vi-report-check

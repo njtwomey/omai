@@ -9,6 +9,8 @@
  *   make vi-digest-check ARGS="--exact"             fail unless every verdict, count and word is identical and numbers equal to 12 digits
  *   make vi-digest-check ARGS="--bits"              fail unless every number is identical at full precision
  *   make vi-digest-check ARGS="--only gaussian-2d"  one target, setting, family or difficulty (a name or prefix); several with commas
+ *   make vi-digest-check ARGS="--fast"              every setting on the cheapest target of each difficulty and the targets with a batch or an
+ *                                                   external method, and the registry: a fraction of the time (`fastTargets` in vi-digest-core.ts)
  *   make vi-digest-check ARGS="--all"               print every move instead of the first 25
  *   make vi-digest ARGS="--grid all"                compute every pair of an automatic guide and an estimator (not compared; no baseline)
  *   make vi-digest-check ARGS="--accept"            rewrite the baseline: only for a deliberate change, in a commit of its own
@@ -27,9 +29,11 @@ import {
   compareVi,
   computeViDigest,
   defaultViTolerances,
+  fastTargets,
   type ViDigest,
   viDigestText,
 } from './vi-digest-core.ts'
+import { viFitters } from './vi-fitters.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const BASELINE = join(ROOT, 'docs/probprog/vi-digest.json')
@@ -39,7 +43,9 @@ const option = (name: string): string | undefined => {
   const i = args.indexOf(`--${name}`)
   return i >= 0 ? args[i + 1] : undefined
 }
-const only = option('only')?.split(',')
+// `--fast` is `--only` on the cells of the fast targets, with the registry compared as well (it has every setting on it)
+const fast = flag('fast')
+const only = fast ? fastTargets().map((t) => `cell/${t.name}/`) : option('only')?.split(',')
 const cache = resolve(ROOT, option('cache') ?? '.cache/vi-digest')
 const baselinePath = resolve(ROOT, option('baseline') ?? BASELINE)
 const tolerances = {
@@ -51,7 +57,9 @@ const tolerances = {
 const out = (s: string): void => void process.stdout.write(`${s}\n`)
 const t0 = Date.now()
 let done = 0
-out(`vi-digest: computing${only === undefined ? ' every cell' : ` ${only.join(', ')}`} (serial, in this process)`)
+out(
+  `vi-digest: computing${only === undefined ? ' every cell' : fast ? ` the ${only.length} fast targets` : ` ${only.join(', ')}`} (serial, in this process)`,
+)
 const grid = option('grid') === 'all' ? 'all' : 'default'
 if (grid === 'all' && (flag('check') || flag('accept'))) {
   out('vi-digest: the baseline is the default grid; --grid all only computes (into .cache/vi-digest/)')
@@ -59,6 +67,7 @@ if (grid === 'all' && (flag('check') || flag('accept'))) {
 }
 const digest = computeViDigest({
   grid,
+  fitters: viFitters,
   ...(only === undefined ? {} : { only }),
   ...(flag('quiet')
     ? {}
@@ -105,7 +114,7 @@ if (!existsSync(baselinePath)) {
   process.exit(2)
 }
 const base = JSON.parse(readFileSync(baselinePath, 'utf8')) as ViDigest
-const { level, moves, compared } = compareVi(base, kept, tolerances, only)
+const { level, moves, compared } = compareVi(base, kept, tolerances, only, { registry: fast || only === undefined })
 
 const worst = moves.filter((m) => m.level === 'exact' || m.level === 'number')
 const noted = moves.filter((m) => m.level === 'rounded' || m.level === 'bits')

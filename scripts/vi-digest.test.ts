@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { viSettings, viTargets } from '../packages/engine/src/lib/probprog/variational/index.ts'
+import { viApplies, viSettings, viTargets } from '../packages/engine/src/lib/probprog/variational/index.ts'
 import { canonical } from './digest-common.ts'
 import {
   cellChosen,
@@ -8,6 +8,8 @@ import {
   compareVi,
   computeViDigest,
   defaultViTolerances,
+  fastTargetNames,
+  fastTargets,
   type ViDigest,
   type ViItem,
   viDigestText,
@@ -126,6 +128,25 @@ describe('vi-digest', () => {
     expect(cellChosen(['correlated'], target, setting)).toBe(true)
     expect(cellChosen(['cell/gaussian-2d-correlated/autoMultivariateNormal/stl'], target, setting)).toBe(true)
     expect(cellChosen(['funnel', 'banana'], target, setting)).toBe(false)
+  })
+
+  it('keeps a fast subset that reaches every setting, every external method and the batch, and most difficulties', () => {
+    const fast = fastTargets()
+    expect(fast.map((t) => t.name)).toHaveLength(fastTargetNames.length)
+    const difficulties = new Set(fast.map((t) => t.difficulty))
+    expect(difficulties.size).toBeGreaterThanOrEqual(11)
+    for (const t of viTargets.filter((x) => x.subsample !== undefined || x.external !== undefined))
+      expect(
+        fast.some((f) => f.name === t.name),
+        t.name,
+      ).toBe(true)
+    // every setting of the grid has at least one cell on the fast targets, and the subset is a third of the suite at most
+    for (const s of viSettings('default'))
+      expect(
+        fast.some((t) => viApplies(t, s)),
+        s.name,
+      ).toBe(true)
+    expect(fast.length).toBeLessThanOrEqual(viTargets.length / 3 + 1)
   })
 
   it('leaves the seconds out of a cell and the reason of a measured failure (a formatted number)', () => {
