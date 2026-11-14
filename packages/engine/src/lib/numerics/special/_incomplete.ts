@@ -25,6 +25,14 @@ function log1pmx(u: number): number {
   return sum
 }
 
+/**
+ * log1pmx(u) for a caller that has r = 1 + u to better precision than the sum gives: for u below -1/2 the rounding of
+ * 1 + u (eps / (1 + u) relative, a eps / (1 + u) in a prefix) is replaced by log(r) - u.
+ */
+function log1pmxRatio(u: number, r: number): number {
+  return u < -0.5 ? Math.log(r) - u : log1pmx(u)
+}
+
 /** The exact product of two numbers as an unevaluated sum p + e (Dekker's splitting; there is no fused multiply-add). */
 function twoProd(a: number, b: number): [number, number] {
   const p = a * b
@@ -48,7 +56,7 @@ const STIRLING_BETA = 10000
 function gammaPrefix(a: number, x: number): number {
   if (a < STIRLING_GAMMA) return a * Math.log(x) - x - lgamma(a)
   // Gamma(a) = sqrt(2 pi) a^(a - 1/2) e^-a e^corr, so the prefix is a (ln(1 + u) - u) + (1/2) ln(a / 2 pi) - corr.
-  return a * log1pmx((x - a) / a) + 0.5 * Math.log(a) - LOG_SQRT_2PI - stirlingCorrection(a)
+  return a * log1pmxRatio((x - a) / a, x / a) + 0.5 * Math.log(a) - LOG_SQRT_2PI - stirlingCorrection(a)
 }
 
 /** log (x^a y^b / B(a, b)) with y = 1 - x given accurately (the caller may know it better than 1 - x), for large a or b. */
@@ -63,7 +71,13 @@ function betaPrefix(a: number, b: number, x: number, y: number): number {
     const u = (px - a + ex) / a
     const v = (py - b + ey) / b
     const corr = stirlingCorrection(a) + stirlingCorrection(b) - stirlingCorrection(s)
-    return a * log1pmx(u) + b * log1pmx(v) + 0.5 * Math.log((a * b) / s) - LOG_SQRT_2PI - corr
+    return (
+      a * log1pmxRatio(u, (px + ex) / a) +
+      b * log1pmxRatio(v, (py + ey) / b) +
+      0.5 * Math.log((a * b) / s) -
+      LOG_SQRT_2PI -
+      corr
+    )
   }
   // One parameter small: the terms are of order one except a ln x or b ln y, formed from the better of x and y.
   const lx = x < 0.5 ? Math.log(x) : Math.log1p(-y)
@@ -457,6 +471,18 @@ function betaDual(a: number, b: number, x: number, y: number = 1 - x): Dual {
   const f = betaFraction(b, a, y, x)
   const front = Math.exp(betaPrefix(a, b, x, y)) / b
   const w = front * f.v
+  if (w > 0.9999) {
+    // The complement is within 1e-4 of 1 (a tiny b puts the mass next to 1): 1 - w would carry its absolute error of 1e-16
+    // as a relative error of 1e-16 / (1 - w). The fraction of the value itself is slower here but still converges.
+    const g = betaFraction(a, b, x, y)
+    const front2 = Math.exp(betaPrefix(a, b, x, y)) / a
+    const v = front2 * g.v
+    return {
+      v,
+      da: v * (Math.log(x) + digammaDiff(a, b) - 1 / a) + front2 * g.da,
+      db: v * (Math.log1p(-x) + digammaDiff(b, a)) + front2 * g.db,
+    }
+  }
   // f.da is d/d(first parameter of the swapped fraction) = d/db here, and f.db = d/da.
   return {
     v: 1 - w,
