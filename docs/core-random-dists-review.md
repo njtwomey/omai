@@ -53,14 +53,14 @@ exponential-family), `B` bijectors.
 
 33 findings.
 
-| Severity                                                            | Count |
-| ------------------------------------------------------------------- | ----- |
-| wrong result                                                        | 7     |
-| silent inaccuracy                                                   | 11    |
-| crash or NaN (non-finite or thrown where the answer is finite)      | 3     |
-| fragile                                                             | 5     |
-| performance                                                         | 1     |
-| API                                                                 | 6     |
+| Severity                                                       | Count |
+| -------------------------------------------------------------- | ----- |
+| wrong result                                                   | 7     |
+| silent inaccuracy                                              | 11    |
+| crash or NaN (non-finite or thrown where the answer is finite) | 3     |
+| fragile                                                        | 5     |
+| performance                                                    | 1     |
+| API                                                            | 6     |
 
 The generator and the key discipline are in very good shape: Philox4x32-10 passed every statistical test at 1e7 words, every
 avalanche and sibling-stream test, and the integer samplers (Poisson, binomial, categorical, permutation, subsample, choice) are
@@ -114,8 +114,8 @@ Severity: API (crash). `random/discrete.ts:70-80` (`cumulative`), `:118-123` (`c
 which is `NaN` for `x = max = Infinity`.
 
 ```ts
-categorical(key(0), [1e308, 1e308], [4])                    // throws value "weights must be non-negative with a positive finite sum"; the distribution (0.5, 0.5) is valid
-categorical(key(0), [Infinity, 0], [4], { logits: true })   // throws; a logit of +Infinity is a point mass on category 0
+categorical(key(0), [1e308, 1e308], [4]) // throws value "weights must be non-negative with a positive finite sum"; the distribution (0.5, 0.5) is valid
+categorical(key(0), [Infinity, 0], [4], { logits: true }) // throws; a logit of +Infinity is a point mass on category 0
 categorical(key(0), [-Infinity, -Infinity], [4], { logits: true }) // throws (correct: no mass)
 ```
 
@@ -130,9 +130,9 @@ Severity: wrong result. `random/discrete.ts:14-23` (`ints` checks only `v <= INT
 `Int32Array` directly), `random/permutation.ts:155-157` (`subsample`).
 
 ```ts
-randint(key(2024), [4], -3e9, -2e9).data     // [1898657169, -2015401266, 1641251502, -2102103551]   every value is outside [-3e9, -2e9)
-subsample(key(2024), 3e9, 5).data            // [-1601277948, -1341171097, 1038852618, 1725805924, 1811069618]  negative "indices"
-multinomial(key(2024), 3e9, [1], 1).data     // [-1294967296]   (3e9 mod 2^32 as a signed int)
+randint(key(2024), [4], -3e9, -2e9).data // [1898657169, -2015401266, 1641251502, -2102103551]   every value is outside [-3e9, -2e9)
+subsample(key(2024), 3e9, 5).data // [-1601277948, -1341171097, 1038852618, 1725805924, 1811069618]  negative "indices"
+multinomial(key(2024), 3e9, [1], 1).data // [-1294967296]   (3e9 mod 2^32 as a signed int)
 ```
 
 Reference: arithmetic. `poisson`, `binomial` and `geometric` go through `ints` and throw for a draw above `2147483647`
@@ -149,7 +149,7 @@ of a name does too.
 
 ```ts
 // over all 4-character names from [a-z0-9_] (1,874,161 names): 580 collide with an earlier name
-keyFromPath(7, 'gv_u').words   // same words as ...
+keyFromPath(7, 'gv_u').words // same words as ...
 keyFromPath(7, '15xa').words
 ```
 
@@ -168,8 +168,8 @@ Severity: wrong result (probability 2^-53 per draw in the generic case; certain 
 representable and rounds to even: `2`.
 
 ```ts
-1 + (2 - 1) * (1 - 2 ** -53)                    // 2            (high is excluded by the documentation)
-100 + 2 ** -46 * (1 - 2 ** -53) === 100 + 2 ** -46   // true
+1 + (2 - 1) * (1 - 2 ** -53) // 2            (high is excluded by the documentation)
+100 + 2 ** -46 * (1 - 2 ** -53) === 100 + 2 ** -46 // true
 ```
 
 Reference: arithmetic. numpy and JAX have the same property and handle it with a `max`/`nextafter` clamp.
@@ -181,9 +181,9 @@ Severity: performance (and API). `random/permutation.ts:93` (hand-built `new Arr
 `:97-99`, `:100-110`.
 
 ```ts
-choice(key(0), 2e7, 2, { replace: false })    // 6.2 s, 80 MB: a full permutation of 2e7 for 2 indices. subsample(key(0), 2e7, 2) takes < 1 ms
-choice(key(0), 3, 2, { replace: false, weights: [1, NaN, 1] }).data   // [2, 0]: the NaN weight is silently treated as zero
-choice(key(0), 3, 2, { replace: true,  weights: [1, NaN, 1] })        // throws value (correct); a weight of -1 behaves the same way
+choice(key(0), 2e7, 2, { replace: false }) // 6.2 s, 80 MB: a full permutation of 2e7 for 2 indices. subsample(key(0), 2e7, 2) takes < 1 ms
+choice(key(0), 3, 2, { replace: false, weights: [1, NaN, 1] }).data // [2, 0]: the NaN weight is silently treated as zero
+choice(key(0), 3, 2, { replace: true, weights: [1, NaN, 1] }) // throws value (correct); a weight of -1 behaves the same way
 ```
 
 Reference: timing, and the two calls above. The weighted Efraimidis-Spirakis path is correct (ordered pairs of `[1, 2, 3, 4, 0.5]`
@@ -196,11 +196,11 @@ branches (`!(w >= 0)` throws).
 Severity: API. `random/permutation.ts:26-28` (`permutation`), `random/discrete.ts` (`poisson`, `binomial`, `geometric`).
 
 ```ts
-permutation(key(0), -1)    // RangeError "Invalid typed array length: -1" (not an OmaiError)
-permutation(key(0), 2.5)   // OmaiError shape "data of length 2 does not fill shape [2.5]"
-permutation(key(0), NaN)   // OmaiError shape "data of length 0 does not fill shape [NaN]"
-choice(key(0), 0, 0)       // throws categorical "weights must be non-negative with a positive finite sum" (an empty selection from an empty population)
-poisson(key(0), 3e9, [1])  // throws "a draw of 3000000000 does not fit an int32" (correct, but undocumented: rates above about 2.1e9 cannot be drawn)
+permutation(key(0), -1) // RangeError "Invalid typed array length: -1" (not an OmaiError)
+permutation(key(0), 2.5) // OmaiError shape "data of length 2 does not fill shape [2.5]"
+permutation(key(0), NaN) // OmaiError shape "data of length 0 does not fill shape [NaN]"
+choice(key(0), 0, 0) // throws categorical "weights must be non-negative with a positive finite sum" (an empty selection from an empty population)
+poisson(key(0), 3e9, [1]) // throws "a draw of 3000000000 does not fit an int32" (correct, but undocumented: rates above about 2.1e9 cannot be drawn)
 ```
 
 Fix: validate `n` as a non-negative integer with code `value` in `permutation`, `choice`, `shuffle`; return an empty tensor for `choice(key, 0, 0)`;
@@ -231,10 +231,10 @@ Severity: fragile (the limit is the double format; the behaviour is undocumented
 The boost `exp(log(Gamma(alpha + 1)) + log(1 - u) / alpha)` underflows to 0 when `-log(1 - u) / alpha > 745`:
 
 ```ts
-gamma(key(1), [1e5], 1e-3)        // KS statistic 0.474: about 47 percent of draws are exactly 0 (true P(X < 5e-324) = 0.475)
-chisquare(key(1), [1e5], 0.01)    // 2.4 percent exact zeros (true 2.4 percent)
-studentT(key(2), [20000], 0.01)   // 519 draws (2.6 percent) are +-Infinity (z / sqrt(0))
-beta(key(1), [1e5], 0.1, 0.1)     // 1.3 percent of draws are exactly 1.0 (1 - 1e-17 rounds to 1)
+gamma(key(1), [1e5], 1e-3) // KS statistic 0.474: about 47 percent of draws are exactly 0 (true P(X < 5e-324) = 0.475)
+chisquare(key(1), [1e5], 0.01) // 2.4 percent exact zeros (true 2.4 percent)
+studentT(key(2), [20000], 0.01) // 519 draws (2.6 percent) are +-Infinity (z / sqrt(0))
+beta(key(1), [1e5], 0.1, 0.1) // 1.3 percent of draws are exactly 1.0 (1 - 1e-17 rounds to 1)
 ```
 
 Reference: the true probabilities are derived from `P(X < t) = t^alpha / Gamma(alpha + 1)` for small `t`. The draws are correct up to
@@ -254,12 +254,12 @@ Severity: wrong result. `dists/continuous/normal.ts:198-202` (`ppf`): `ndtri(ndt
 
 ```ts
 const d = truncatedNormal(0, 1, 8, 9)
-d.sample(key(4), [20000])   // 3505 of 20000 draws are Infinity or outside [8, 9]; the mean of the finite draws is 8.0829 (true mean 8.12119, exact `(phi(8) - phi(9)) / (Phi(9) - Phi(8))` in mpmath)
-truncatedNormal(0, 1, 30, 31).sample(key(3), [5]).data        // [Infinity, Infinity, Infinity, Infinity, Infinity]
-truncatedNormal(0, 1, -40, -39).sample(key(3), [5]).data      // all -Infinity
-truncatedNormal(0, 1, 30, 40).ppf(0.5)                        // Infinity       mpmath: 30.02307046782731 (root of the exact interval CDF)
-truncatedNormal(0, 1, 5, 9).ppf(0.999999999999999)            // Infinity       mpmath: 8.99972150
-truncatedNormal(0, 1, 5, 9).isf(1e-15)                        // Infinity       mpmath: 8.99972150
+d.sample(key(4), [20000]) // 3505 of 20000 draws are Infinity or outside [8, 9]; the mean of the finite draws is 8.0829 (true mean 8.12119, exact `(phi(8) - phi(9)) / (Phi(9) - Phi(8))` in mpmath)
+truncatedNormal(0, 1, 30, 31).sample(key(3), [5]).data // [Infinity, Infinity, Infinity, Infinity, Infinity]
+truncatedNormal(0, 1, -40, -39).sample(key(3), [5]).data // all -Infinity
+truncatedNormal(0, 1, 30, 40).ppf(0.5) // Infinity       mpmath: 30.02307046782731 (root of the exact interval CDF)
+truncatedNormal(0, 1, 5, 9).ppf(0.999999999999999) // Infinity       mpmath: 8.99972150
+truncatedNormal(0, 1, 5, 9).isf(1e-15) // Infinity       mpmath: 8.99972150
 ```
 
 Reference: mpmath `erfc`-based interval CDF at 60 digits, root by `findroot`. The same intervals through the lower layer
@@ -279,11 +279,11 @@ Severity: crash or NaN. `dists/continuous/bounded.ts:132-136` (beta `rsample`: `
 The gamma draws underflow to 0 when the shape is small (R08), so the ratio is `0 / 0`.
 
 ```ts
-beta(1e-3, 1e-3).sample(key(1), [20000])                     // 4533 NaN (22.7 percent)
-dirichlet([1e-3, 1e-3, 1e-3]).sample(key(77), [20000])       // 6246 NaN entries; 2082 rows (10.4 percent) are all NaN or do not sum to 1
-dirichlet([1e-5, 1e-5]).sample(key(77), [20000])             // 39406 NaN of 40000 entries (98.5 percent)
-dirichlet([0.01, 0.01, 0.01]).sample(key(77), [20000])       // no NaN, but 9620 of 60000 entries are exactly 1 and 30 exactly 0
-random.dirichlet(key(77), [1e-3, 1e-3, 1e-3], 20000)         // 0 NaN: the lower layer forms the ratio from logarithms
+beta(1e-3, 1e-3).sample(key(1), [20000]) // 4533 NaN (22.7 percent)
+dirichlet([1e-3, 1e-3, 1e-3]).sample(key(77), [20000]) // 6246 NaN entries; 2082 rows (10.4 percent) are all NaN or do not sum to 1
+dirichlet([1e-5, 1e-5]).sample(key(77), [20000]) // 39406 NaN of 40000 entries (98.5 percent)
+dirichlet([0.01, 0.01, 0.01]).sample(key(77), [20000]) // no NaN, but 9620 of 60000 entries are exactly 1 and 30 exactly 0
+random.dirichlet(key(77), [1e-3, 1e-3, 1e-3], 20000) // 0 NaN: the lower layer forms the ratio from logarithms
 ```
 
 Reference: `random.beta` / `random.dirichlet` (which use `logGammaOne` and a softmax) on the same parameters, and the derived
@@ -300,11 +300,11 @@ Severity: wrong result. `dists/continuous/sampling-distributions.ts:116-121` (`c
 `m v / (n (1 - v))` with `v = betaincinv(...)`, which is `Infinity` when `v` rounds to 1.
 
 ```ts
-fDistribution(3, 0.1).cdf(6.053012694828571e18)        // 1                       mpmath betainc: 0.9    (rel 0.11)
-fDistribution(3, 0.1).sf(6.053012694828571e18)         // 0.09999999999999995     (correct: sf uses the complement)
-fDistribution(3, 0.1).ppf(0.9)                         // Infinity                mpmath: 6.0530126948286e18
-fDistribution(1, 1).ppf(0.999999999999999)             // Infinity                mpmath: 4.052847345693503e29
-fDistribution(0.5, 0.5).ppf(0.99999999)                // Infinity                scipy: 8.46e30
+fDistribution(3, 0.1).cdf(6.053012694828571e18) // 1                       mpmath betainc: 0.9    (rel 0.11)
+fDistribution(3, 0.1).sf(6.053012694828571e18) // 0.09999999999999995     (correct: sf uses the complement)
+fDistribution(3, 0.1).ppf(0.9) // Infinity                mpmath: 6.0530126948286e18
+fDistribution(1, 1).ppf(0.999999999999999) // Infinity                mpmath: 4.052847345693503e29
+fDistribution(0.5, 0.5).ppf(0.99999999) // Infinity                scipy: 8.46e30
 ```
 
 Reference: mpmath `betainc(d1/2, d2/2, 0, d1 x / (d1 x + d2), regularized=True)` at 60 digits and `findroot` for the quantiles.
@@ -320,15 +320,15 @@ says "a family used in its tails should supply `sf`, `logSf` and `isf` itself, a
 Reproduced (reference mpmath unless noted):
 
 ```ts
-skewNormal(0, 1, 0).isf(1e-15)       // 7.937924142553753      true 7.941345326170997 (the normal quantile; rel 4.3e-4);  .sf(7.9413453) is 1e-15 (accurate), so only isf is lossy
-skewNormal(0, 1, 0).isf(1e-300)      // Infinity               true 37.0471
-inverseGaussian(1, 1).isf(1e-15)     // 58.32581727019881      true 58.31447889802011 (mpmath root of sf; rel 1.9e-4)
-inverseGaussian(1, 1).ppf(0.999999999999999)   // 58.3258      true 58.3145
-truncatedNormal(0, 1, 5, 9).isf(1e-300)        // Infinity     true 8.9998
-laplace(0, 1).isf(1e-300)            // Infinity               true 690.0824
-noncentralChi2(3, 1).isf(1e-300)     // Infinity               true ~1455 (scipy)
-noncentralChi2(50, 1000).logCdf(1439.5262807813306)   // -1.0000191502698953e-8   true -1.0000001316e-8 (rel 1.9e-5; log(cdf) with cdf = 1 - 1e-8)
-uniform(-3, 7).sf(6.999999999999989)           // 1.0658e-15    true 1.1102e-15 (rel 4 percent; 1 - cdf)
+skewNormal(0, 1, 0).isf(1e-15) // 7.937924142553753      true 7.941345326170997 (the normal quantile; rel 4.3e-4);  .sf(7.9413453) is 1e-15 (accurate), so only isf is lossy
+skewNormal(0, 1, 0).isf(1e-300) // Infinity               true 37.0471
+inverseGaussian(1, 1).isf(1e-15) // 58.32581727019881      true 58.31447889802011 (mpmath root of sf; rel 1.9e-4)
+inverseGaussian(1, 1).ppf(0.999999999999999) // 58.3258      true 58.3145
+truncatedNormal(0, 1, 5, 9).isf(1e-300) // Infinity     true 8.9998
+laplace(0, 1).isf(1e-300) // Infinity               true 690.0824
+noncentralChi2(3, 1).isf(1e-300) // Infinity               true ~1455 (scipy)
+noncentralChi2(50, 1000).logCdf(1439.5262807813306) // -1.0000191502698953e-8   true -1.0000001316e-8 (rel 1.9e-5; log(cdf) with cdf = 1 - 1e-8)
+uniform(-3, 7).sf(6.999999999999989) // 1.0658e-15    true 1.1102e-15 (rel 4 percent; 1 - cdf)
 ```
 
 Families whose `sf`/`logSf`/`logCdf`/`isf` fall back, by measurement on the grid: `uniform`, `triangular`, `frechet` (`logSf`),
@@ -349,9 +349,9 @@ Severity: silent inaccuracy, then wrong result. `dists/continuous/heavy-tailed.t
 the logarithm is `-Infinity`.
 
 ```ts
-laplace(0, 1).ppf(1e-15)     // -33.84642881178094    exact log(2e-15) = -33.84562921435074 (rel 2.4e-5)
-laplace(0, 1).ppf(1e-16)     // -36.04365338911715    exact -36.14821430734479 (rel 2.9e-3)
-laplace(0, 1).ppf(1e-17)     // -Infinity             exact -38.45079940033883
+laplace(0, 1).ppf(1e-15) // -33.84642881178094    exact log(2e-15) = -33.84562921435074 (rel 2.4e-5)
+laplace(0, 1).ppf(1e-16) // -36.04365338911715    exact -36.14821430734479 (rel 2.9e-3)
+laplace(0, 1).ppf(1e-17) // -Infinity             exact -38.45079940033883
 ```
 
 Reference: the closed form `log(2 q)` for `q < 1/2` (and `-log(2 (1 - q))` above), evaluated in double.
@@ -364,11 +364,11 @@ Severity: silent inaccuracy. `dists/continuous/heavy-tailed.ts:89-91` (`lgamma((
 The two `lgamma` values are about `nu log nu / 2` each, so their difference carries an absolute error of `1e-16 * nu log nu`.
 
 ```ts
-studentT(1e12).logProb(0)    // -0.919125500888974     mpmath -0.9189385332049227 (normal limit -0.9189385332046727); rel 2.0e-4
-studentT(1e8).logProb(0)     // -0.9189385254645419    mpmath -0.9189385357046727 ...  rel 1.1e-8
-studentT(1e6).logProb(0)     // -0.9189387828200424    mpmath -0.9189387832046727 ...  rel 4.2e-10
-studentT(1e12).ppf(0.1)      // -1.28154317926892      mpmath root of the exact cdf -1.281551565545447 (rel 6.5e-6)
-studentT(1e12).entropy()     // 1.4180948050768922     numeric integration of the engine's density 1.41886020; normal limit 1.418938533
+studentT(1e12).logProb(0) // -0.919125500888974     mpmath -0.9189385332049227 (normal limit -0.9189385332046727); rel 2.0e-4
+studentT(1e8).logProb(0) // -0.9189385254645419    mpmath -0.9189385357046727 ...  rel 1.1e-8
+studentT(1e6).logProb(0) // -0.9189387828200424    mpmath -0.9189387832046727 ...  rel 4.2e-10
+studentT(1e12).ppf(0.1) // -1.28154317926892      mpmath root of the exact cdf -1.281551565545447 (rel 6.5e-6)
+studentT(1e12).entropy() // 1.4180948050768922     numeric integration of the engine's density 1.41886020; normal limit 1.418938533
 ```
 
 Reference: mpmath `loggamma` at 60 digits.
@@ -380,12 +380,12 @@ Fix: use `lgamma(x + 1/2) - lgamma(x) = 1/2 log x - 1/(8 x) + 1/(192 x^3) ...` f
 Severity: crash or NaN. `dists/continuous/gamma.ts:84-89` (the `(alpha - 1) log x` term at `x = 0` is `0 * -Infinity`), the same pattern in `weibull`.
 
 ```ts
-gamma(1, 1).logProb(0)       // NaN     true 0
-gamma(1, 2).logProb(0)       // NaN     true log 2 = 0.693
-chi2(2).logProb(0)           // NaN     true log 0.5 = -0.693
-erlang(1, 3).logProb(0)      // NaN     true log 3 = 1.099
-weibull(1, 2).logProb(0)     // NaN     true log 0.5
-gamma(1, 1).prob(0)          // NaN
+gamma(1, 1).logProb(0) // NaN     true 0
+gamma(1, 2).logProb(0) // NaN     true log 2 = 0.693
+chi2(2).logProb(0) // NaN     true log 0.5 = -0.693
+erlang(1, 3).logProb(0) // NaN     true log 3 = 1.099
+weibull(1, 2).logProb(0) // NaN     true log 0.5
+gamma(1, 1).prob(0) // NaN
 ```
 
 Reference: the density at 0 is `rate` for shape 1 (limit of the continuous density; scipy returns `1`).
@@ -397,15 +397,15 @@ Fix: use `xlogy(alpha - 1, x)` (zero where the first argument is zero) in both.
 Severity: crash or NaN. Root in `numerics/special/_incomplete.ts:168` (`gammainc`) and `betainc` (not in `docs/numerics-review.md`).
 
 ```ts
-gammainc(2, 1e100)             // 1             (correct)
-gammainc(2, 1e150)             // NaN           true 1
-gammaincc(2, 1e200)            // NaN           true 0
-gamma(2, 1).cdf(1e200)         // NaN
-chi2(2).cdf(1e150)             // NaN
-gamma(0.5, 1).logSf(1e300)     // NaN           true -1e300
-betainc(3, 1e308, 0.4)         // NaN           true 1
-negativeBinomial(3, 0.4).cdf(1e308)      // NaN
-negativeBinomial(3, 0.4).logProb(1e308)  // NaN   true -Infinity
+gammainc(2, 1e100) // 1             (correct)
+gammainc(2, 1e150) // NaN           true 1
+gammaincc(2, 1e200) // NaN           true 0
+gamma(2, 1).cdf(1e200) // NaN
+chi2(2).cdf(1e150) // NaN
+gamma(0.5, 1).logSf(1e300) // NaN           true -1e300
+betainc(3, 1e308, 0.4) // NaN           true 1
+negativeBinomial(3, 0.4).cdf(1e308) // NaN
+negativeBinomial(3, 0.4).logProb(1e308) // NaN   true -Infinity
 ```
 
 Reference: the limit, and `gammainc(2, 1e100) = 1` from the same function. Suspected cause: an intermediate square of `x` in the
@@ -417,8 +417,8 @@ Fix: return 1 (or 0) when `x > a + 1e3 * sqrt(a) + 1e3` before the series or con
 Severity: silent inaccuracy / wrong result. `dists/continuous/bounded.ts:127-128` (`sf` as `betainc(q, p, 1 - x)`).
 
 ```ts
-beta(0.001, 50).sf(1.0594069230028433e-303)     // 1             mpmath 0.5 (1 - 1e-303 rounds to 1)
-beta(0.001, 50).cdf(5e-324)                     // 0.4771321995688694    mpmath 0.47713789641998788 (rel 1.2e-5)
+beta(0.001, 50).sf(1.0594069230028433e-303) // 1             mpmath 0.5 (1 - 1e-303 rounds to 1)
+beta(0.001, 50).cdf(5e-324) // 0.4771321995688694    mpmath 0.47713789641998788 (rel 1.2e-5)
 ```
 
 Reference: mpmath `betainc(a, b, 0, x, regularized=True)` at 40 digits. The relative error of `cdf` is the incomplete beta's own
@@ -430,16 +430,16 @@ Fix: `sf = 1 - cdf` when `x < 1/2` (cheap, accurate there), `betainc(q, p, 1 - x
 Severity: API (silent wrong). `dists/distribution.ts:200-203` (the `ppf` wrapper passes any non-NaN `q` through); family `ppf`s.
 
 ```ts
-exponential(1).ppf(-0.1)            // -0.0953      a negative waiting time (scipy: NaN)
-uniform(0, 1).ppf(1.1)              // 1.1          (scipy: NaN)
-pareto(2, 1).ppf(-0.1)              // 0.9535       below the scale
-discreteUniform(0, 5).ppf(1.1)      // 6            outside the support
-bernoulli({ probs: 0.3 }).ppf(1.1)  // 1
-generalisedPareto(0, 1, 0.5).ppf(-0.1)   // -0.0931
-truncatedNormal(0, 1, -1, 2).ppf(-0.1)   // -1.427    outside [-1, 2]
-halfNormal(1).ppf(-0.1)             // -0.1257    a negative half-normal
-weibull(0.5, 1).ppf(-0.1)           // 0.0091     (scipy NaN)
-normal(0, 1).ppf(1.5)               // NaN  (correct)   gamma, studentT, laplace: NaN as well
+exponential(1).ppf(-0.1) // -0.0953      a negative waiting time (scipy: NaN)
+uniform(0, 1).ppf(1.1) // 1.1          (scipy: NaN)
+pareto(2, 1).ppf(-0.1) // 0.9535       below the scale
+discreteUniform(0, 5).ppf(1.1) // 6            outside the support
+bernoulli({ probs: 0.3 }).ppf(1.1) // 1
+generalisedPareto(0, 1, 0.5).ppf(-0.1) // -0.0931
+truncatedNormal(0, 1, -1, 2).ppf(-0.1) // -1.427    outside [-1, 2]
+halfNormal(1).ppf(-0.1) // -0.1257    a negative half-normal
+weibull(0.5, 1).ppf(-0.1) // 0.0091     (scipy NaN)
+normal(0, 1).ppf(1.5) // NaN  (correct)   gamma, studentT, laplace: NaN as well
 ```
 
 Fix: in the wrapper, `where(q >= 0 && q <= 1, ..., NaN)`, once, for every family.
@@ -454,13 +454,13 @@ Reference: `-integral p log p` computed with 16-node Gauss-Legendre in 4000 pane
 `logProb` (which agrees with scipy):
 
 ```ts
-inverseGaussian(1, 1000).entropy()      // -7.004782514109304    numeric -2.03568873   (normal approx 0.5 log(2 pi e 1e-3) = -2.0357)
-inverseGaussian(1000, 1).entropy()      // 3.3045491969736056    numeric 3.23476190
-inverseGaussian(50, 0.5).entropy()      // 2.499830567730735     numeric 2.45114025
-noncentralChi2(50, 1000).entropy()      // 4.834316526555906     numeric 5.57735134   (normal approx 0.5 log(2 pi e 4100) = 5.58)
-johnsonSU(-2, 0.5, 3, 4).entropy()      // 4.294864263662535     numeric 6.86348092
-skewNormal(0, 1, 50).entropy()          // 0.7426056910815558    numeric 0.74020116   (rel 3.2e-3)
-studentT(1e12).entropy()                // 1.4180948050768922    numeric 1.41886020   (D06)
+inverseGaussian(1, 1000).entropy() // -7.004782514109304    numeric -2.03568873   (normal approx 0.5 log(2 pi e 1e-3) = -2.0357)
+inverseGaussian(1000, 1).entropy() // 3.3045491969736056    numeric 3.23476190
+inverseGaussian(50, 0.5).entropy() // 2.499830567730735     numeric 2.45114025
+noncentralChi2(50, 1000).entropy() // 4.834316526555906     numeric 5.57735134   (normal approx 0.5 log(2 pi e 4100) = 5.58)
+johnsonSU(-2, 0.5, 3, 4).entropy() // 4.294864263662535     numeric 6.86348092
+skewNormal(0, 1, 50).entropy() // 0.7426056910815558    numeric 0.74020116   (rel 3.2e-3)
+studentT(1e12).entropy() // 1.4180948050768922    numeric 1.41886020   (D06)
 ```
 
 The cases where the bulk is well sized are exact to 1e-8 (`inverseGaussian(1, 1)`, `noncentralChi2(3, 1)`, `johnsonSU(1, 2, 0, 1)`,
@@ -478,11 +478,11 @@ Severity: wrong result (variance), silent inaccuracy (cdf). `dists/continuous/ex
 `(Gamma(1 - 2 xi) - Gamma(1 - xi)^2) / xi^2` cancels to `xi^2` out of order-1 terms, so `xi = 1e-9` loses all digits.
 
 ```ts
-generalisedExtremeValue(2, 3, 1e-9).variance()   // 9992.007221626409    true pi^2 / 6 * 9 = 14.804406601634037 (xi = 0 gives exactly that)
-generalisedExtremeValue(2, 3, 1e-5).variance()   // 14.804957260139416   (rel 3.7e-5)
-generalisedExtremeValue(2, 3, 1e-9).cdf(3.0995387619464907)   // 0.4999999651502087   exp(-(1 + xi z)^(-1/xi)) at 60 digits: 0.5 (rel 7e-8)
-generalisedExtremeValue(2, 3, 1e-9).mean()      // 3.7316454936633363   3.7316469947045987 (rel 4e-7)
-generalisedPareto(0, 1, 1e-9).variance()        // 1.000000004          (fine)
+generalisedExtremeValue(2, 3, 1e-9).variance() // 9992.007221626409    true pi^2 / 6 * 9 = 14.804406601634037 (xi = 0 gives exactly that)
+generalisedExtremeValue(2, 3, 1e-5).variance() // 14.804957260139416   (rel 3.7e-5)
+generalisedExtremeValue(2, 3, 1e-9).cdf(3.0995387619464907) // 0.4999999651502087   exp(-(1 + xi z)^(-1/xi)) at 60 digits: 0.5 (rel 7e-8)
+generalisedExtremeValue(2, 3, 1e-9).mean() // 3.7316454936633363   3.7316469947045987 (rel 4e-7)
+generalisedPareto(0, 1, 1e-9).variance() // 1.000000004          (fine)
 ```
 
 Fix: take `log1p(xi * z)` directly in `logT`, and use the Gumbel value for the moments when `|xi| < 1e-3`, with a series in `xi`
@@ -493,11 +493,11 @@ Fix: take `log1p(xi * z)` directly in `logT`, and use the Gumbel value for the m
 Severity: silent inaccuracy, performance. `dists/continuous/sampling-distributions.ts:154-463`.
 
 ```ts
-noncentralT(1, 0.5).sf(55676109.69343018)       // 1.0160957408800186e-8    mpmath integral of the exact mixture: 1.00000000502e-8 (rel 1.6e-2)
-noncentralT(1, 0.5).ppf(0.99999999)             // 48999671.51              exact 55676109.69 (rel 0.12)
-noncentralChi2(50, 1000).logCdf(1439.5262807813306)   // -1.0000191502698953e-8   -1.0000001316e-8 (rel 1.9e-5; log of cdf near 1, D04)
-noncentralChi2(50, 1000).sf(1913.4128455383775)       // 9.999483955733477e-31    1e-30 (rel 5e-5)
-noncentralF(10, 50, 30).sf(26.15734591482004)         // 1.0000001937626735e-8    1.0000000000000151e-8 mpmath series (rel 1.9e-7)
+noncentralT(1, 0.5).sf(55676109.69343018) // 1.0160957408800186e-8    mpmath integral of the exact mixture: 1.00000000502e-8 (rel 1.6e-2)
+noncentralT(1, 0.5).ppf(0.99999999) // 48999671.51              exact 55676109.69 (rel 0.12)
+noncentralChi2(50, 1000).logCdf(1439.5262807813306) // -1.0000191502698953e-8   -1.0000001316e-8 (rel 1.9e-5; log of cdf near 1, D04)
+noncentralChi2(50, 1000).sf(1913.4128455383775) // 9.999483955733477e-31    1e-30 (rel 5e-5)
+noncentralF(10, 50, 30).sf(26.15734591482004) // 1.0000001937626735e-8    1.0000000000000151e-8 mpmath series (rel 1.9e-7)
 ```
 
 Evaluating `noncentralChi2(10, 100)` with the ten calls of the grid (about 40 points each) took 29 s (the quantile is by bisection over a series cdf), and
@@ -510,9 +510,9 @@ for the upper tail, and evaluate quantiles with a bracketed secant on the cdf fr
 Severity: silent inaccuracy. `dists/discrete/_support.ts:61-70` (`cdfBySum`: `cumsum(exp(logPmf))`), used by `hypergeometric` and the like.
 
 ```ts
-hypergeometric(1000, 500, 100).sf(75)                  // 2.0283161150658202e-8    exact (sum of mpmath binomials) 2.0283130696331938e-8 (rel 1.5e-6)
-hypergeometric(1000, 500, 100).ppf(0.999999999999999)  // 100                      scipy 86 (the cumulative sum never reaches 1 - 1e-15)
-hypergeometric(1000000, 1000, 10000).logSf(31)         // -17.782705635468087      -17.782760505563324 (rel 3.1e-6)
+hypergeometric(1000, 500, 100).sf(75) // 2.0283161150658202e-8    exact (sum of mpmath binomials) 2.0283130696331938e-8 (rel 1.5e-6)
+hypergeometric(1000, 500, 100).ppf(0.999999999999999) // 100                      scipy 86 (the cumulative sum never reaches 1 - 1e-15)
+hypergeometric(1000000, 1000, 10000).logSf(31) // -17.782705635468087      -17.782760505563324 (rel 3.1e-6)
 ```
 
 Fix: sum the smaller tail directly (from `x` upward for `sf`) with `logsumexp` of the log pmf, and take `ppf` from the tail
@@ -524,10 +524,10 @@ Severity: silent inaccuracy. `dists/continuous/studentised-range.ts` (the quadra
 the tail beyond 40 "is only rounding").
 
 ```ts
-studentisedRange(3, 10).sf(80)     // 3.081302990537438e-10    scipy 1.976e-13 (the true tail falls like x^-10)
-studentisedRange(3, 10).sf(40)     // 4.990178270602996e-10    scipy 1.951e-10
-studentisedRange(3, 10).sf(20)     // 1.6867327368164098e-7    scipy 1.6835e-7 (rel 1.9e-3)
-studentisedRange(3, 10).cdf(3.5)   // 0.9228966888536287       scipy 0.9228966891615896 (rel 3e-10; bulk is fine)
+studentisedRange(3, 10).sf(80) // 3.081302990537438e-10    scipy 1.976e-13 (the true tail falls like x^-10)
+studentisedRange(3, 10).sf(40) // 4.990178270602996e-10    scipy 1.951e-10
+studentisedRange(3, 10).sf(20) // 1.6867327368164098e-7    scipy 1.6835e-7 (rel 1.9e-3)
+studentisedRange(3, 10).cdf(3.5) // 0.9228966888536287       scipy 0.9228966891615896 (rel 3e-10; bulk is fine)
 ```
 
 The bulk is accurate (3e-10) and fast (16 ms), the quantile is fast too (0.1 to 1.3 s for `q` down to 1e-30), but `sf` flattens
@@ -539,8 +539,8 @@ Fix: integrate the complementary function `P(R > x)` directly in the upper tail 
 Severity: silent inaccuracy. `dists/continuous/normal.ts:219-220` (`logUpper` as `logIntervalProbability(clip(z), b)` of nearly equal arguments).
 
 ```ts
-truncatedNormal(0, 1, -1, 2).logSf(1.9999999999999998)     // -Infinity      mpmath -38.866986546
-truncatedNormal(0, 1, -9, -5).sf(-5.000000000000001)       // 5.329e-15      mpmath 5.1865e-15 (rel 2.7e-2)
+truncatedNormal(0, 1, -1, 2).logSf(1.9999999999999998) // -Infinity      mpmath -38.866986546
+truncatedNormal(0, 1, -9, -5).sf(-5.000000000000001) // 5.329e-15      mpmath 5.1865e-15 (rel 2.7e-2)
 ```
 
 Fix: use the same tail-first evaluation as D01 for `logUpper`, and the difference `Phi(b) - Phi(x)` through `ndtr` of the nearer
@@ -556,7 +556,7 @@ At temperature `t` the logit of a draw is `(l + L) / t`, which exceeds 36.7 (the
 ```ts
 // relaxedBernoulli(t, { logits: l }).sample(key(9), [20000]): number of draws that are exactly 1
 // t = 0.05, l = 0: 2705 (13.5 percent), KS against the exact cdf rejects (D = 0.135, p ~ 0); t = 0.1, l = -2: 73; t = 0.5 or above: 0
-relaxedBernoulli(0.05, { logits: 0 }).logProb(1)        // -Infinity   (the sample's own log density)
+relaxedBernoulli(0.05, { logits: 0 }).logProb(1) // -Infinity   (the sample's own log density)
 ```
 
 Reference: the analytic cdf `sigmoid(t logit y - l)` (KS p = 0.34 for `t >= 0.5`). The densities (relaxed Bernoulli, relaxed one-hot
@@ -570,9 +570,9 @@ Fix: return the logit-space draw (`(l + L) / t`) and the softmax log-space draw 
 Severity: silent inaccuracy. `dists/continuous/heavy-tailed.ts:152` (`log1p(square(z))`), `:89-91`.
 
 ```ts
-cauchy(0, 1).logProb(-3.183098861837907e299)   // -Infinity     true -1380.4063259105778
-studentT(3).logProb(1e200)                     // -Infinity     true -1842
-normal(0, 1).logProb(1e200)                    // -Infinity     (correct: -5e399 is below the double range)
+cauchy(0, 1).logProb(-3.183098861837907e299) // -Infinity     true -1380.4063259105778
+studentT(3).logProb(1e200) // -Infinity     true -1842
+normal(0, 1).logProb(1e200) // -Infinity     (correct: -5e399 is below the double range)
 ```
 
 Fix: `log1p(z^2) = 2 log|z| + log1p(1 / z^2)` for `|z| > 1e8`.
@@ -582,7 +582,7 @@ Fix: `log1p(z^2) = 2 log|z| + log1p(1 / z^2)` for `|z| > 1e8`.
 Severity: silent inaccuracy. `dists/_numeric.ts:176` (`discretePpf`), `dists/discrete/counts.ts` (`negativeBinomial` `ppf`).
 
 ```ts
-negativeBinomial(3, 0.5).ppf(0.5)     // 3     the pmf is 0.125, 0.1875, 0.1875, so F(2) = 0.5 exactly and the smallest k with F(k) >= 0.5 is 2 (scipy: 2)
+negativeBinomial(3, 0.5).ppf(0.5) // 3     the pmf is 0.125, 0.1875, 0.1875, so F(2) = 0.5 exactly and the smallest k with F(k) >= 0.5 is 2 (scipy: 2)
 ```
 
 `betainc` returns `0.49999999999999994` at `k = 2`.
@@ -593,10 +593,10 @@ Fix: accept `F(k) >= q (1 - 4 eps)` in `discretePpf` (scipy does the same).
 Severity: wrong result / crash or NaN / silent inaccuracy. `dists/divergences.ts` (`binomial/binomial`, `geometric/geometric`, `gamma/gamma`).
 
 ```ts
-klDivergence(binomial(10, 0.3), binomial(12, 0.3))        // 0         true Infinity (the supports differ); the rule multiplies by n_p and ignores n_q
-klDivergence(geometric(1.0), geometric(0.5))              // NaN       true log 2 = 0.6931 (0 * log 0)
-klDivergence(gamma(1e4, 1), gamma(10100, 1.01))           // 2.48353834564341e-5     scipy.integrate.quad 2.48353842463e-5 (rel 3.2e-8)
-klDivergence(gamma(1e8, 1), gamma(100010000, 1))          // 0.4999835232156329      quad 0.4999834500304254 (rel 1.5e-7)
+klDivergence(binomial(10, 0.3), binomial(12, 0.3)) // 0         true Infinity (the supports differ); the rule multiplies by n_p and ignores n_q
+klDivergence(geometric(1.0), geometric(0.5)) // NaN       true log 2 = 0.6931 (0 * log 0)
+klDivergence(gamma(1e4, 1), gamma(10100, 1.01)) // 2.48353834564341e-5     scipy.integrate.quad 2.48353842463e-5 (rel 3.2e-8)
+klDivergence(gamma(1e8, 1), gamma(100010000, 1)) // 0.4999835232156329      quad 0.4999834500304254 (rel 1.5e-7)
 ```
 
 Everything else I tested agrees with an independent value to 1e-10 or better (61 pairs against `scipy.integrate.quad` or direct summation: normal,
@@ -617,10 +617,10 @@ Severity: fragile. `dists/conjugacy.ts` (`categorical`, `bernoulli`, `pareto` an
 The posterior parameters themselves are exact for the 18 pairs tested (section 5). The observations are not checked:
 
 ```ts
-conjugatePosterior(dirichlet([2, 3, 4]), 'categorical', 'probs', [0, 1, 5, -1, 0.5]).params.concentration   // [3, 4, 4]: the three invalid observations are ignored
-conjugatePosterior(beta(1, 1), 'bernoulli', 'probs', [1, 2, 0]).params                                  // Beta(4, 1): the 2 counts as success
-conjugatePosterior(gamma(1, 1), 'pareto', 'b', [0.5, 2], { scale: 1 }).params                           // a posterior; the observation 0.5 has zero likelihood
-conjugatePosterior(gamma(1, 1), 'poisson', 'rate', [1, -2, 0])                                          // throws "gamma: concentration must be positive (got 0)", not a message about the data
+conjugatePosterior(dirichlet([2, 3, 4]), 'categorical', 'probs', [0, 1, 5, -1, 0.5]).params.concentration // [3, 4, 4]: the three invalid observations are ignored
+conjugatePosterior(beta(1, 1), 'bernoulli', 'probs', [1, 2, 0]).params // Beta(4, 1): the 2 counts as success
+conjugatePosterior(gamma(1, 1), 'pareto', 'b', [0.5, 2], { scale: 1 }).params // a posterior; the observation 0.5 has zero likelihood
+conjugatePosterior(gamma(1, 1), 'poisson', 'rate', [1, -2, 0]) // throws "gamma: concentration must be positive (got 0)", not a message about the data
 ```
 
 The `uniform` / `high` entry has no `low` among its `fixed` parameters, so it is valid only for `uniform(0, theta)` (derived from the
@@ -653,10 +653,10 @@ quote the user's `df`.
 Severity: API. Several `logProb` at a support edge.
 
 ```ts
-beta(1, 1).logProb(0)           // -Infinity    true 0 (density 1 on [0, 1])
-beta(1, 3).logProb(0)           // -Infinity    true log 3 = 1.0986
-beta(0.5, 0.5).logProb(0)       // -Infinity    true +Infinity; weibull(0.5, 1).logProb(0) = +Infinity is consistent with that
-transformed(normal(0, 3), sigmoid()).logProb(0)   // NaN (and at 1); other families return -Infinity outside the support
+beta(1, 1).logProb(0) // -Infinity    true 0 (density 1 on [0, 1])
+beta(1, 3).logProb(0) // -Infinity    true log 3 = 1.0986
+beta(0.5, 0.5).logProb(0) // -Infinity    true +Infinity; weibull(0.5, 1).logProb(0) = +Infinity is consistent with that
+transformed(normal(0, 3), sigmoid()).logProb(0) // NaN (and at 1); other families return -Infinity outside the support
 ```
 
 The documented contract ("-Infinity outside the support") holds outside; the edge itself is where it differs. 24 families
@@ -670,8 +670,8 @@ Fix: state the edge convention (closed support, density by continuity) and imple
 Severity: silent inaccuracy. `dists/bijectors/elementwise.ts:283-296` (`log1p(neg(xPowA(x)))` with `xPowA = exp(a log x)`).
 
 ```ts
-kumaraswamyCdf(0.3, 5).forwardLogDetJacobian(1 - 1e-15)    // -142.1472880159278    mpmath -142.5687300785591 (0.3 percent)
-kumaraswamyCdf(2, 3).forwardLogDetJacobian(0.99999999)     // -33.6633076686095     mpmath -33.66330766750727 (rel 3.3e-11)
+kumaraswamyCdf(0.3, 5).forwardLogDetJacobian(1 - 1e-15) // -142.1472880159278    mpmath -142.5687300785591 (0.3 percent)
+kumaraswamyCdf(2, 3).forwardLogDetJacobian(0.99999999) // -33.6633076686095     mpmath -33.66330766750727 (rel 3.3e-11)
 ```
 
 Fix: `log(-expm1(a log x))` instead of `log1p(-exp(a log x))`.
@@ -681,7 +681,10 @@ Fix: `log(-expm1(a log x))` instead of `log1p(-exp(a log x))`.
 Severity: API. `dists/bijectors/structured.ts` (`lowerCholesky` `inverse`).
 
 ```ts
-bijectors.lowerCholesky().inverse([[1, 0], [1, -1]])    // [0, 1, NaN]: the log of a negative diagonal, without an error
+bijectors.lowerCholesky().inverse([
+  [1, 0],
+  [1, -1],
+]) // [0, 1, NaN]: the log of a negative diagonal, without an error
 ```
 
 Fix: a `value` error (or NaN by contract, documented) for a non-positive diagonal; `correlationCholesky.inverse` already returns finite values
@@ -695,19 +698,19 @@ Measured by perturbing `Math.exp`, `log`, `sin`, `cos`, `tan`, `pow`, `log1p`, `
 calls (`perturb.ts`), same key, 20,000 draws per row (6,000 for the `dists` rows): the fraction of outputs that differ in at
 least one bit, and the largest relative difference.
 
-| Sampler (library) | Depends on | Fraction of draws that differ | Largest relative difference |
-| ----------------- | ---------- | ----------------------------- | --------------------------- |
-| `uniform`, `randint`, `bernoulli`, `categorical` (probabilities and logits), `aliasSample`, `permutation`, `subsample`, `choice` (weighted too), `reservoir`, `scrambledSobol` | bits, `+ - * /` | 0 | 0 |
-| `poisson` (rates 3, 50, 1e6), `binomial` (waiting and BTPE), `multinomial`, `geometric` | `exp`/`log` inside a comparison | 0 of 20,000 each | 0 |
-| `normal` (Box-Muller: `log`, `sqrt`, `cos`, `sin`) | transcendental | 12.5 percent | 5.6e-16 |
-| `exponential`, `laplace`, `logistic`, `cauchy` | `log`, `tan` | 9.9, 9.9, 10.4, 10.2 percent | 2.2e-16 |
-| `gumbel` | double `log` | 17.7 percent | 4.1e-13 |
-| `truncatedNormal` (Robert) | `exp`, `log`, polar normal | 0 to 11 percent by interval | 3e-15 |
-| `gamma` (Marsaglia-Tsang) | `log` in the polar normal and the check | 0.2 percent (shape 100) to 1.5 percent (shape 1); 20 percent (shape 0.5, `exp`/`log` boost) | 1.3e-14 |
-| `beta`, `chisquare`, `studentT` | gamma plus `exp` | 13, 1, 12 percent | 7e-15 |
-| `dirichlet`, `multivariateNormal`, `vonMises` | gamma / normal plus softmax, matrix product, `atan2` | 20, 13, 17 percent | 3e-15, 8e-13, 8e-11 |
-| `dists.normal`, `studentT`, `exponential`, `laplace`, `weibull`, `gamma`, `beta`, `dirichlet`, `mvn`, `wishart`, `lkj`, `vonMises` `.sample` | as above | 0.8 to 15 percent | 1.4e-14 (wishart), 1.1e-10 (von Mises) |
-| `dists.poisson`, `binomial`, `negativeBinomial`, `categorical`, `hypergeometric` `.sample` | as above | 0 | 0 |
+| Sampler (library)                                                                                                                                                              | Depends on                                           | Fraction of draws that differ                                                               | Largest relative difference            |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `uniform`, `randint`, `bernoulli`, `categorical` (probabilities and logits), `aliasSample`, `permutation`, `subsample`, `choice` (weighted too), `reservoir`, `scrambledSobol` | bits, `+ - * /`                                      | 0                                                                                           | 0                                      |
+| `poisson` (rates 3, 50, 1e6), `binomial` (waiting and BTPE), `multinomial`, `geometric`                                                                                        | `exp`/`log` inside a comparison                      | 0 of 20,000 each                                                                            | 0                                      |
+| `normal` (Box-Muller: `log`, `sqrt`, `cos`, `sin`)                                                                                                                             | transcendental                                       | 12.5 percent                                                                                | 5.6e-16                                |
+| `exponential`, `laplace`, `logistic`, `cauchy`                                                                                                                                 | `log`, `tan`                                         | 9.9, 9.9, 10.4, 10.2 percent                                                                | 2.2e-16                                |
+| `gumbel`                                                                                                                                                                       | double `log`                                         | 17.7 percent                                                                                | 4.1e-13                                |
+| `truncatedNormal` (Robert)                                                                                                                                                     | `exp`, `log`, polar normal                           | 0 to 11 percent by interval                                                                 | 3e-15                                  |
+| `gamma` (Marsaglia-Tsang)                                                                                                                                                      | `log` in the polar normal and the check              | 0.2 percent (shape 100) to 1.5 percent (shape 1); 20 percent (shape 0.5, `exp`/`log` boost) | 1.3e-14                                |
+| `beta`, `chisquare`, `studentT`                                                                                                                                                | gamma plus `exp`                                     | 13, 1, 12 percent                                                                           | 7e-15                                  |
+| `dirichlet`, `multivariateNormal`, `vonMises`                                                                                                                                  | gamma / normal plus softmax, matrix product, `atan2` | 20, 13, 17 percent                                                                          | 3e-15, 8e-13, 8e-11                    |
+| `dists.normal`, `studentT`, `exponential`, `laplace`, `weibull`, `gamma`, `beta`, `dirichlet`, `mvn`, `wishart`, `lkj`, `vonMises` `.sample`                                   | as above                                             | 0.8 to 15 percent                                                                           | 1.4e-14 (wishart), 1.1e-10 (von Mises) |
+| `dists.poisson`, `binomial`, `negativeBinomial`, `categorical`, `hypergeometric` `.sample`                                                                                     | as above                                             | 0                                                                                           | 0                                      |
 
 The key functions are exempt: `split`, `foldIn`, `keyFromPath` and `randomBits` use only `Math.imul`, `>>> 0` and exact float64
 products, and are bit-identical on every platform. So are `uniform`, the integer draws and the permutations.
@@ -715,7 +718,6 @@ products, and are bit-identical on every platform. So are `uniform`, the integer
 ## 4. Scipy errors that are not engine errors
 
 Checked with mpmath or by integrating the engine's density; recorded so nobody "fixes" the engine toward scipy.
-
 - `scipy.stats.poisson(1e6).entropy()` is 2.769 and `binom(1e6, 0.5).entropy()` is 3.614; the correct values are 8.3267 and 7.6335
   (`0.5 log(2 pi e variance)`), which the engine returns. `nbinom(10, 1e-4).entropy()` 0.148 (engine 11.746, correct), and
   `poisson(1e4).entropy()` 6.0216 (engine 6.0241, correct).
@@ -764,25 +766,25 @@ interior whose tail probability is at least 1e-8 (the shallow-tail grid; 8,200 c
 counts as off by one in relative-to-`max(|ref|, 1)` terms). Where the worst value belongs to a scipy error it says so. Every call on the
 grid returned a value (no throws).
 
-| Family | Checks | Worst | Family | Checks | Worst |
-| ------ | ------ | ----- | ------ | ------ | ----- |
-| normal | 200 | 5.5e-15 | exponential | 142 | 8.7e-16 |
-| logistic | 122 | 4.7e-16 | gumbel | 142 | 5.6e-16 |
-| weibull | 279 | 7.5e-16 | log-normal | 205 | 1.2e-14 |
-| Johnson SU | 161 | 8.6e-15 | erlang | 132 | 3.0e-14 |
-| inverse gamma | 218 | 1.6e-13 | generalised Pareto | 279 | 1.1e-13 |
-| Laplace | 152 | 6.8e-11 | geometric | 236 | 1.2e-15 |
-| discrete uniform | 166 | 5.0e-11 | binomial | 263 | 2.9e-10 |
-| beta-binomial | 191 | 1.2e-9 | chi-square | 269 | 1.5e-9 (df 1e6, `cdf`) |
-| inverse Gaussian | 225 | 6.1e-9 (`logSf` tail, D04) | skew-normal | 186 | 3.3e-8 (`logCdf`) |
-| gamma | 372 | 6.3e-6 at shape 1e8: scipy's `ppf` (the engine's cdf there matches mpmath to 3e-12) | Poisson | 394 | 1.4e-6 at rate 1e6: scipy's `sf` (the engine's matches mpmath to 3e-15) |
-| half-normal | 117 | 6.1e-9 (`ppf` at 1e-8: scipy; engine right) | uniform, triangular | 127, 166 | 5e-9 (`logSf`, D04 default) |
-| Fréchet | 201 | 5e-9 (`logSf`, D04 default) | Cauchy, half-Cauchy | 157, 162 | 1.1e-8, 6.1e-9 (`logCdf`, D04 default) |
-| Pareto | 253 | 2.6e-8 (`logSf` near the scale, D04) | asymmetric Laplace | 196 | 2.4e-5 (`isf` at 1e-15, D04; after mapping the scale as the documentation says) |
-| generalised extreme value | 274 | 6.4e-7 (xi = 1e-9, D12) | Student t | 402 | 2.0e-4 (df 1e12, D06) |
-| truncated normal | 236 | 1.1e-4 (`ppf`, D01) | beta | 308 | 1 (D09, small `a`) |
-| F | 250 | 1 (D03) | non-central chi-square, F, t | 235, 130, 171 | 1.9e-5, 2.4e-4, 1.2e-1 (D13) |
-| negative binomial | 354 | D19 (`ppf` by one at an exact boundary) | hypergeometric | 245 | 5.5e-5 (D14) |
+| Family                    | Checks | Worst                                                                               | Family                       | Checks        | Worst                                                                           |
+| ------------------------- | ------ | ----------------------------------------------------------------------------------- | ---------------------------- | ------------- | ------------------------------------------------------------------------------- |
+| normal                    | 200    | 5.5e-15                                                                             | exponential                  | 142           | 8.7e-16                                                                         |
+| logistic                  | 122    | 4.7e-16                                                                             | gumbel                       | 142           | 5.6e-16                                                                         |
+| weibull                   | 279    | 7.5e-16                                                                             | log-normal                   | 205           | 1.2e-14                                                                         |
+| Johnson SU                | 161    | 8.6e-15                                                                             | erlang                       | 132           | 3.0e-14                                                                         |
+| inverse gamma             | 218    | 1.6e-13                                                                             | generalised Pareto           | 279           | 1.1e-13                                                                         |
+| Laplace                   | 152    | 6.8e-11                                                                             | geometric                    | 236           | 1.2e-15                                                                         |
+| discrete uniform          | 166    | 5.0e-11                                                                             | binomial                     | 263           | 2.9e-10                                                                         |
+| beta-binomial             | 191    | 1.2e-9                                                                              | chi-square                   | 269           | 1.5e-9 (df 1e6, `cdf`)                                                          |
+| inverse Gaussian          | 225    | 6.1e-9 (`logSf` tail, D04)                                                          | skew-normal                  | 186           | 3.3e-8 (`logCdf`)                                                               |
+| gamma                     | 372    | 6.3e-6 at shape 1e8: scipy's `ppf` (the engine's cdf there matches mpmath to 3e-12) | Poisson                      | 394           | 1.4e-6 at rate 1e6: scipy's `sf` (the engine's matches mpmath to 3e-15)         |
+| half-normal               | 117    | 6.1e-9 (`ppf` at 1e-8: scipy; engine right)                                         | uniform, triangular          | 127, 166      | 5e-9 (`logSf`, D04 default)                                                     |
+| Fréchet                   | 201    | 5e-9 (`logSf`, D04 default)                                                         | Cauchy, half-Cauchy          | 157, 162      | 1.1e-8, 6.1e-9 (`logCdf`, D04 default)                                          |
+| Pareto                    | 253    | 2.6e-8 (`logSf` near the scale, D04)                                                | asymmetric Laplace           | 196           | 2.4e-5 (`isf` at 1e-15, D04; after mapping the scale as the documentation says) |
+| generalised extreme value | 274    | 6.4e-7 (xi = 1e-9, D12)                                                             | Student t                    | 402           | 2.0e-4 (df 1e12, D06)                                                           |
+| truncated normal          | 236    | 1.1e-4 (`ppf`, D01)                                                                 | beta                         | 308           | 1 (D09, small `a`)                                                              |
+| F                         | 250    | 1 (D03)                                                                             | non-central chi-square, F, t | 235, 130, 171 | 1.9e-5, 2.4e-4, 1.2e-1 (D13)                                                    |
+| negative binomial         | 354    | D19 (`ppf` by one at an exact boundary)                                             | hypergeometric               | 245           | 5.5e-5 (D14)                                                                    |
 
 At deeper tails (1e-300 to 1e-8) the same families have the failures listed in D01 to D16, and the families not named in those findings
 (normal, gumbel, logistic, Weibull, exponential, Erlang, inverse gamma, generalised Pareto, log-normal, Johnson SU, beta-binomial, discrete uniform,
@@ -817,13 +819,13 @@ forward to 2e-16, log-determinant to 4e-16 relative (the tails of `sigmoid` at +
 the representation limit of the output: `sigmoid(30)` carries 3 significant digits of `1 - y`). Structured, log-determinant against central
 finite differences of the Jacobian (step 1e-5), `x ~ N(0, 0.7^2)`:
 
-| Transform | Dimensions | Largest difference |
-| --------- | ---------- | ------------------ |
-| `stickBreaking` (R^d to the simplex of d + 1, first d coordinates) | 1 to 12 | 1.2e-10 (log-determinants between -1.4 and -39) |
-| `correlationCholesky` (strictly lower entries of L) | 2 to 12 | 6.0e-10 |
-| `correlationCholesky` then `choleskyOuterProduct('correlation')` (strictly lower entries of R) | 2 to 12 | 4.7e-9 (FD error, d = 9) |
-| `lowerCholesky` and then `choleskyOuterProduct('covariance')` | 1 to 8 | 5.5e-10 |
-| `ordered` | 1, 2, 5, 12 | exact |
+| Transform                                                                                      | Dimensions  | Largest difference                              |
+| ---------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------- |
+| `stickBreaking` (R^d to the simplex of d + 1, first d coordinates)                             | 1 to 12     | 1.2e-10 (log-determinants between -1.4 and -39) |
+| `correlationCholesky` (strictly lower entries of L)                                            | 2 to 12     | 6.0e-10                                         |
+| `correlationCholesky` then `choleskyOuterProduct('correlation')` (strictly lower entries of R) | 2 to 12     | 4.7e-9 (FD error, d = 9)                        |
+| `lowerCholesky` and then `choleskyOuterProduct('covariance')`                                  | 1 to 8      | 5.5e-10                                         |
+| `ordered`                                                                                      | 1, 2, 5, 12 | exact                                           |
 
 Round trips at dimension 12: 4.4e-16 (`correlationCholesky`), 7.8e-16 (`stickBreaking`, simplex sums to 1 to 2e-16). `correlationCholesky`
 stays finite at `x = [30, -30, 800]` (log-determinant -1745), round-trips `[20, 20, 20]` and `[12, -15, 20]` exactly; batch shapes follow the leading
