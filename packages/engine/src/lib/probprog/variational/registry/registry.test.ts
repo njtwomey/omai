@@ -62,6 +62,10 @@ describe('the tables', () => {
       'autoLaplace',
       'amortised',
       'autoDiscrete',
+      'autoMafNormal',
+      'autoSplineFlowNormal',
+      'autoSemiImplicit',
+      'autoHierarchical',
     ])
     expect(inits.names).toEqual(['random', 'laplace', 'median', 'mean', 'prior'])
   })
@@ -159,11 +163,13 @@ describe('the tables', () => {
   it('give the verdict of the checks on a model: the latents the methods need, discrete ones included', () => {
     const program = analyse(continuous, undefined)
     const discrete = analyse(withDiscrete, undefined)
-    // The relaxations need a discrete latent to relax: a model with none is refused, with the reason.
-    const relaxations = ['relaxed', 'straightThrough']
+    // The relaxations need a discrete latent to relax, and the hierarchical guide a global and a local latent: a model with none is
+    // refused, with the reason.
+    const refused = ['relaxed', 'straightThrough', 'autoHierarchical']
     for (const e of [...estimators.entries, ...guides.entries, ...inits.entries])
-      expect(e.check(program).applies, e.name).toBe(!relaxations.includes(e.name))
+      expect(e.check(program).applies, e.name).toBe(!refused.includes(e.name))
     expect(estimators.get('relaxed').check(program).reason).toMatch(/no discrete latent/)
+    expect(guides.get('autoHierarchical').check(program).reason).toMatch(/no hierarchy/)
     expect(estimators.get('trace').check(discrete).applies).toBe(true)
     // The closed-form mean field sums the discrete latents out (it used to refuse such a model).
     expect(estimators.get('traceMeanField').check(discrete).applies).toBe(true)
@@ -239,7 +245,20 @@ describe('the constructors', () => {
 
 describe('the guide knobs and the selections', () => {
   it('are the union of the knobs of the automatic guides, in the order the methods have always had them', () => {
-    expect(guideKnobNames).toEqual(['guide', 'rank', 'numFlows', 'flow', 'dependencies', 'within', 'components'])
+    expect(guideKnobNames).toEqual([
+      'guide',
+      'rank',
+      'numFlows',
+      'flow',
+      'dependencies',
+      'within',
+      'components',
+      'bins',
+      'splineBound',
+      'mixing',
+      'inner',
+      'mixingScale',
+    ])
     expect(Object.keys(guideKnobs(['autoNormal']))).toEqual([...guideKnobNames])
     expect(guideKnobs(['autoMixtureNormal'])['guide']).toMatchObject({ default: 'autoMixtureNormal' })
     expect(initKnob['init']).toMatchObject({
@@ -269,8 +288,12 @@ describe('the guide knobs and the selections', () => {
       'autoFlowNormal',
       'autoIafNormal',
       'autoNormal',
+      'autoMafNormal',
+      'autoSplineFlowNormal',
+      'autoHierarchical',
     ])
     expect(names(selectGuides({ groups: ['mixture'] }))).toEqual(['autoMixtureNormal'])
+    expect(names(selectGuides({ groups: ['semiImplicit'] }))).toEqual(['autoSemiImplicit'])
     expect(names(selectGuides({ groups: ['standard', 'laplace'], first: 'autoDelta' }))[0]).toBe('autoDelta')
     expect(() => selectGuides({ groups: ['nope'] })).toThrow(/no guide in the groups nope/)
   })

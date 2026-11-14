@@ -3557,7 +3557,9 @@ the model layer, the inference methods, validation and the benchmark models.
     `tailAdaptive`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `traceEnum`, `stl`, `dreg`, then `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`). `guides.ts`: the table `guides` (`autoNormal`, `autoMultivariateNormal`,
     `autoLowRankMultivariateNormal`, `autoDelta`, `autoIafNormal`, `autoFlowNormal`, `autoStructured`, `autoMixtureNormal`,
-    `autoLaplace`, `amortised`, `autoDiscrete`), `selectGuides` (the guides a method offers, by group), `guideMakers`.
+    `autoLaplace`, `amortised`, `autoDiscrete`, `autoMafNormal`, `autoSplineFlowNormal`, `autoSemiImplicit`, `autoHierarchical`), `selectGuides` (the guides a method offers, by group),
+    `guideMakers`. `flow-entries.ts`: the entries of the masked autoregressive and spline flow guides (`flowGuideEntries`), `semi-implicit-entries.ts`: the entry of the semi-implicit guide (`semiImplicitGuideEntries`), `hierarchical-entries.ts`: the entry of the
+    hierarchical guide with its own verdict (`hierarchicalGuideEntries`).
     `discrete-entries.ts`: the entries for discrete latents (`autoDiscrete`, `traceDiscrete`, `vimco`, `relaxed`, `straightThrough`),
     joined to the tables by `estimators.ts` and `guides.ts`; `checks-discrete.ts`: their verdicts (`anyLatentVerdict`,
     `discreteGuideVerdict`, `relaxableVerdict`, and `relaxedProgramVerdict`, which runs the program with relaxed values). `inits.ts`: the table
@@ -3598,7 +3600,11 @@ the model layer, the inference methods, validation and the benchmark models.
     encoder of a variational autoencoder for the local latents of a plate, mean-field normals for the global sites, and
     `amortisationGap`), `guides-flow.ts` (`autoFlowNormal`: planar, radial and RealNVP coupling flows) and
     `guides-mixture.ts` (`autoMixtureNormal`, a mixture-of-Gaussians guide whose component is a discrete guide site,
-    enumerated by `traceEnumElbo`) and `guides-discrete.ts` (`autoDiscrete`: a normal per continuous site and a categorical,
+    enumerated by `traceEnumElbo`), `guides-maf.ts` (`autoMafNormal`, the masked autoregressive flow with bounded log-scales; `mafLayer`,
+    `mafFlowLayers`, `boundedLogScale`), `guides-spline.ts` (`autoSplineFlowNormal`, the neural spline flow: rational-quadratic
+    coupling layers on a bounded interval; `splineFlowLayers`), `guides-hierarchical.ts` (`autoHierarchical`: globals full-rank, locals with mean and log-scale linear in them; `hierarchicalNormal`),
+    `guides-semi-implicit.ts` (`autoSemiImplicit`: a Gaussian with a learned mixture of means, scored by the K-sample semi-implicit
+    bound), `guides-flow-parts.ts` (`flowGuide`, the joint guide of a stack of layers, `affineVector`, `flowReader`) and `guides-discrete.ts` (`autoDiscrete`: a normal per continuous site and a categorical,
     Bernoulli or Poisson with learned logits or rate per discrete site, in the plates of the model's sites;
     `discreteGuideSites`).
   - `engines/`: the loops, each an `Algorithm` with a one-call function. `svi.ts`: stochastic variational inference
@@ -3610,7 +3616,11 @@ the model layer, the inference methods, validation and the benchmark models.
     parameters: `naturalStepDiagonal`, `naturalStepFullRank`). `pathfinder.ts`: Pathfinder (Zhang et al. 2022) as
     `pathfinderAlgorithm` and `pathfinderPosterior`. `laplace.ts`: the Laplace approximation at the MAP estimate
     (`laplaceFit`), with the Laplace evidence; `laplaceAt` is its curvature stage, and a mode that is not a point of the
-    posterior is reported with the coordinates that ran off.
+    posterior is reported with the coordinates that ran off. `boosted.ts`: boosted variational inference (`boostedAlgorithm`,
+    `boostedParams`): a mixture of Gaussians grown one component per step, each fitted by `svi` on the ELBO of the grown mixture
+    with the earlier components held fixed. `svgd.ts`: Stein variational gradient descent on a program (`svgdProgramAlgorithm`,
+    `svgdPosterior`, `svgdTensorDirection`): particles in the unconstrained latent space, a stationary kernel of `kernels`, the median
+    heuristic, an optimiser of the table; the posterior is the particles as draws.
     `dadvi.ts`: deterministic ADVI (Giordano, Ingram and Broderick 2024): the sample-average ELBO of a mean-field or full-rank
     Gaussian on the unconstrained scale with its base draws fixed (`dadviProblem`, `baseDraws` with optional moment matching),
     maximised by L-BFGS (`dadvi`), with the fit record (`dadviFit`: the objective, its standard error, the ELBO on fresh draws and
@@ -3634,7 +3644,8 @@ the model layer, the inference methods, validation and the benchmark models.
     (`sviMethod`, `sviSpec`, `sviKnobs`), `svi-extra-methods.ts` (`traceGraphSviMethod`, `traceEnumSviMethod`,
     `stickingTheLandingMethod`, `renyiSviMethod` and their specs), `svi-divergence-methods.ts` (`forwardKlSviMethod`,
     `cuboSviMethod`, `fDivergenceSviMethod`, `tailAdaptiveSviMethod` and their specs), `svi-guide-methods.ts` (`structuredSviMethod`,
-    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
+    `mixtureSviMethod`, `amortisedSviMethod` and their specs), `svi-semi-implicit-method.ts` (`semiImplicitSviMethod`), `svi-boosted-method.ts`
+    (`boostedSviMethod`), `svgd-method.ts` (`svgdMethod`), `svi-natural-method.ts` (`naturalGradientSviMethod`, with
     `guide` and the older `family`, and `conjugateNaturalSviMethod`, whose `check` is `conjugateNaturalVerdict` of
     `svi-conjugate-verdict.ts`: the first latent that is not a conjugate prior, what breaks it and what to run instead),
     `svi-graph-method.ts` (`graphSviMethod`, the kind `svi-graph`: stochastic natural-gradient VI over the compiled factor graph of a

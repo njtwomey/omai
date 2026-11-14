@@ -51,6 +51,11 @@ export const viFamilyOfGuide: Readonly<Record<string, ViFamily>> = {
   autoLaplace: 'laplace',
   amortised: 'amortised',
   autoDiscrete: 'mean-field',
+  autoMafNormal: 'flow',
+  autoSplineFlowNormal: 'flow',
+  autoHierarchical: 'structured',
+  // The semi-implicit guide scores its own K-sample surrogate: the plain estimator is the one the guide's note asks for.
+  autoSemiImplicit: 'mixture',
 }
 
 /** How a setting is run: a guide, an estimator and an optimiser through the SVI loop, or a method kind through a session. */

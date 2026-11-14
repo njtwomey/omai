@@ -13,6 +13,8 @@ import type { InferenceMethod } from '../../inference/method.ts'
 import { selectGuides } from '../registry/guides.ts'
 import { inits } from '../registry/inits.ts'
 import { pathfinderMethod } from './pathfinder-method.ts'
+import { svgdMethod } from './svgd-method.ts'
+import { boostedSviMethod } from './svi-boosted-method.ts'
 import { collapsedSviMethod } from './svi-collapsed-method.ts'
 import { deterministicSviMethod, deterministicUse } from './svi-deterministic-method.ts'
 import {
@@ -55,6 +57,7 @@ import {
 } from './svi-guide-methods.ts'
 import { sviSpec } from './svi-method.ts'
 import { conjugateNaturalSviMethod, naturalGradientSviMethod, naturalUse } from './svi-natural-method.ts'
+import { semiImplicitSpec, semiImplicitSviMethod } from './svi-semi-implicit-method.ts'
 import type { EstimatorSpec, VariationalSpec } from './variational-method.ts'
 
 // biome-ignore lint/suspicious/noExplicitAny: a table of methods is generic over their states and paths
@@ -65,8 +68,8 @@ export type VariationalKind = (model: MethodModel, options?: { readonly name?: s
 
 /**
  * The variational methods by kind: `svi-trace-graph`, `svi-trace-enum`, `svi-stl`, `svi-renyi`, `svi-structured`,
- * `svi-mixture`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
- * `svi-conjugate-natural`, `svi-graph`, `svi-collapsed` and `pathfinder`.
+ * `svi-mixture`, `svi-semi-implicit`, `svi-boosted`, `svi-discrete`, `svi-vimco`, `svi-relaxed`, `svi-straight-through`, `svi-natural`,
+ * `svi-conjugate-natural`, `svi-graph`, `svi-collapsed`, `pathfinder` and `svgd`.
  *
  * @example
  * ```ts
@@ -81,6 +84,8 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-renyi': renyiSviMethod,
   'svi-structured': structuredSviMethod,
   'svi-mixture': mixtureSviMethod,
+  'svi-semi-implicit': semiImplicitSviMethod,
+  'svi-boosted': boostedSviMethod,
   'svi-forward-kl': forwardKlSviMethod,
   'svi-cubo': cuboSviMethod,
   'svi-f-divergence': fDivergenceSviMethod,
@@ -95,6 +100,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
   'svi-graph': graphSviMethod,
   'svi-collapsed': collapsedSviMethod,
   pathfinder: pathfinderMethod,
+  svgd: svgdMethod,
 }
 
 /**
@@ -108,7 +114,7 @@ export const sviExtraKinds: Readonly<Record<string, VariationalKind>> = {
  * @example
  * ```ts
  * import { variationalSpecs } from 'omai-engine/probprog/variational/methods'
- * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
+ * Object.keys(variationalSpecs) // => ['svi', 'svi-trace-graph', 'svi-trace-enum', 'svi-stl', 'svi-renyi', 'svi-structured', 'svi-mixture', 'svi-semi-implicit', 'svi-discrete', 'svi-vimco', 'svi-relaxed', 'svi-straight-through', 'svi-amortised', 'svi-forward-kl', 'svi-cubo', 'svi-f-divergence', 'svi-tail-adaptive']
  * ```
  */
 export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
@@ -119,6 +125,7 @@ export const variationalSpecs: Readonly<Record<string, VariationalSpec>> = {
   'svi-renyi': renyiSpec,
   'svi-structured': structuredSpec,
   'svi-mixture': mixtureSpec,
+  'svi-semi-implicit': semiImplicitSpec,
   'svi-discrete': discreteSpec,
   'svi-vimco': vimcoSpec,
   'svi-relaxed': relaxedSpec,
@@ -176,9 +183,11 @@ export const variationalKinds: Readonly<Record<string, RegistryUse>> = {
   ...Object.fromEntries(Object.entries(variationalSpecs).map(([kind, spec]) => [kind, registryUse(spec)])),
   'svi-natural': { guides: naturalUse.guides, estimators: naturalUse.estimators, inits: [] },
   'svi-deterministic': { guides: deterministicUse.guides, estimators: deterministicUse.estimators, inits: [] },
+  'svi-boosted': { guides: ['autoMixtureNormal'], estimators: ['traceEnum'], inits: [] },
   'svi-conjugate-natural': { guides: [], estimators: [], inits: [] },
   'svi-graph': { guides: [], estimators: [], inits: [] },
   'svi-collapsed': { guides: [], estimators: [], inits: [] },
   pathfinder: { guides: [], estimators: [], inits: [] },
+  svgd: { guides: [], estimators: [], inits: [] },
   laplace: { guides: [], estimators: [], inits: [] },
 }

@@ -244,6 +244,81 @@ with no continuous latent site with the method's sentence.
   moved cells are the gaps' own, the budget of the two targets (57 cells with the same verdict and different numbers) and the new history of
   Pathfinder on the 12-coordinate state-space target (one cell, sd ratio 1.02 to 1.03) and the reason of Laplace on the centred eight schools
   (one cell, same verdict). The digest baseline is not accepted.
+- Wave 4b, gap 26 and the flow findings of the audit: two flow guides built on the library's bijectors, both numerically safe, as entries
+  of the `guides` table (group `structured`, `bound: 'lower'`, reparameterised, parameters of family `flow`) and so offered by `svi-structured`.
+  `autoMafNormal` is the masked autoregressive flow (Papamakarios, Pavlakou and Murray 2017): a standard normal pushed through layers
+  z_i = u_i exp(s_i(z_<i)) + m_i(z_<i) with a MADE conditioner, the coordinates reversed between layers; a draw takes D passes of the
+  conditioner and the log-determinant is read from the last of them (`mafLayer`, half the cost of `bijectors.autoregressive`).
+  `autoSplineFlowNormal` is the neural spline flow (Durkan et al. 2019): rational-quadratic spline coupling layers
+  (`bijectors.rationalQuadraticCoupling`) on [-bound, bound] with identity tails, an unconditional spline for a one-dimensional latent. What
+  makes them safe where the RealNVP `coupling` flow of `autoFlowNormal` was not (ELBO -2.4e17 on the non-centred funnel): every layer
+  starts at the identity (zero output weights; the spline's output bias at equal bins and slope one), the log-scale of a MAF layer is
+  `bound tanh(raw / bound)` so a layer scales a coordinate by at most exp(3), a spline layer maps its interval onto itself with floors on
+  bin sizes and slopes so its output cannot grow, the conditioner's output is divided by its width (without it a width of 32 at learning
+  rate 0.02 sent the scale of a spline guide to 0.005 in 200 steps), and the log-determinant is a sum of the logarithms of bounded or
+  positive quantities. Checked against the Jacobian of the forward map: the log-determinant of every layer (random parameters, random
+  inputs, inside and beyond the spline's interval) equals the log absolute determinant of the autodiff Jacobian to 1e-11 and of a
+  five-point finite-difference Jacobian to 1e-8, and the inverse recovers the input to 1e-8; at parameters a thousand times too large both
+  stay finite while an affine coupling layer overflows. On Haario's banana (a normalised density, log evidence 0, 3,000 steps, 4,000 fresh
+  draws for the bound): full-rank Gaussian -0.568 nats, MAF -0.336, spline flow -0.182 (seeds 2 and 3: -0.142 and -0.247), and the
+  correlation of x0^2 with x1, 0.943 by quadrature, is -0.01 for the Gaussian, 0.71 for MAF and 0.70 for the spline flow. The spline flow
+  is slow (about eight times an inverse autoregressive flow per step) and needs a few thousand steps on a curved ridge.
+- Wave 4b, gap 27 (the semi-implicit family): `autoSemiImplicit`, semi-implicit variational inference (Yin and Zhou 2018, arXiv:1805.11183), a
+  guide whose density is q(z) = E over psi ~ q(psi) of N(z; mu(psi), Sigma) with psi a learned map of noise (`mixing`: `mlp`, one tanh hidden
+  layer, or `linear`, which makes q a Gaussian with a full-rank covariance), as an entry of the `guides` table (group `semiImplicit`,
+  `bound: 'lower'`, reparameterised, family `flow`) and the method kind `svi-semi-implicit` (the guide, the plain `trace` estimator, not
+  sticking the landing, whose dropped term is not zero in mean for a mixture). The guide scores the K-sample surrogate: the draw z comes from
+  psi_0 and its log density is the log of the mean of the Gaussian densities of psi_0 and `inner` (K) further draws, so the objective
+  E[log p - log q_K] is below the ELBO of the guide for every K, rises with K and reaches it as K grows (stated in the registry note and
+  on the tape). Checked against closed forms with the linear map, where q is a Gaussian: E log q_K at K = 0, 1, 4, 16, 64, 400 is -1.786, -2.270,
+  -2.710, -3.055, -3.178, -3.230, between minus the entropy of the conditional Gaussian (-1.788, K = 0) and of the whole Gaussian (-3.240,
+  K -> infinity), and the bound is below the closed-form ELBO at every K. On an even mixture of two Gaussians at -3 and 3 (K = 50, 6,000 steps)
+  the guide puts 0.506 of its mass above zero where the grid says 0.5, and a mean-field normal puts 0.000 on one side. Measured limit: on
+  a 0.3 / 0.7 mixture the fit also finds both modes but splits the mass about 0.5 / 0.5 (0.506 and 0.509 at two seeds and K = 50 and 300; the
+  ELBO of the equal split is 0.09 nats below the exact one, less than the bias of the surrogate); with 20 inner draws, 8 particles and no
+  iterate averaging a start of the mixing map at 0.3 (`mixingScale`) ended in one mode, with 50 inner draws and 16 particles it did not.
+- Wave 4b (boosted variational inference): `boostedAlgorithm` (`probprog/variational/engines/boosted.ts`) and the method kind `svi-boosted`
+  (`boostedSviMethod`; knobs `components`, `stepSchedule`, `inner`, `weight`, `numParticles`, `learningRate`, `candidates`, `elboDraws`; tape
+  `boost/elbo`, `boost/weight`, `boost/components`): a mixture of Gaussians over the unconstrained latent vector grown one component per step
+  after Guo et al. 2016 (arXiv:1611.05559), Miller, Foti and Adams 2016 (arXiv:1611.06585) and Locatello et al. 2018 (arXiv:1806.02185).
+  Each stage is the plain `svi` on the `autoMixtureNormal` guide of t components with the components found so far held fixed (an optimiser
+  wrapper zeroes their gradient rows), the components summed out exactly by `traceEnumElbo`, so it fits the new component, and with the
+  `learned` schedule its weight, to the ELBO of the grown mixture, whose gradient is the residual log p - log q_{t-1}; `frankWolfe` fixes the
+  weight at 2 / (t + 2) and `constant` at a given value. The new component starts at the candidate with the largest residual among those
+  plausible under p (the residual alone is largest in the far tail, where q falls faster than p). The ELBO of the mixture after each component
+  is estimated at fresh draws and is a lower bound on the log evidence. Checked on an even mixture of N(-3, 0.5^2) and N(3, 0.5^2) (the
+  log evidence is 0): ELBO -0.708, -0.014, -0.004 for one, two and three components (the third has nothing to add, and does not lower
+  it beyond the noise); two components sit at -3.02 and 2.95 with weights 0.455 and 0.498 against 0.5 and 0.5 from a grid; on a 0.3 / 0.7
+  mixture the weights are 0.282 and 0.718 (seed 1) and 0.302 and 0.698 (seed 2) against 0.3 and 0.7; Frank-Wolfe gives weights 1/3 and 2/3 and
+  an ELBO of -0.062 against -0.014 for the learned weight; on a Gaussian posterior with a closed-form evidence (-1.949) one component
+  is at -1.976 and two more do not change it (-1.979, -1.971).
+- Wave 4b (SVGD as a method on programs): `svgdProgramAlgorithm` and `svgdPosterior` (`probprog/variational/engines/svgd.ts`) and the method kind
+  `svgd` (`svgdMethod`; knobs `particles`, `kernel`, `bandwidth`, `spread`, `optimiser`, `schedule`, `learningRate`, `tol`; tape `svgd/logDensity`,
+  `svgd/bandwidth`, `svgd/change`, `svgd/particles`): Stein variational gradient descent (Liu and Wang 2016, arXiv:1608.04471) with the particles in
+  the unconstrained space of the program's continuous latent sites, the Stein direction on tensors (`svgdTensorDirection`, for any stationary
+  kernel of `omai-engine/kernels`, here `rbfKernel` and `rationalQuadraticKernel`; the repulsion is the gradient of the Gram matrix's column sums,
+  which equals the gradient of the kernel in the sending particle for a stationary kernel) with the median heuristic for the length scale
+  (`medianBandwidth` of `omai-engine/sampling`), the step taken by an optimiser of the `optimisers` table (Adam by default, Adagrad as in the paper) and
+  the posterior the particles mapped back to the sites' supports as equally weighted draws (form `samples`, no density, no evidence:
+  `bound: none`). Checked: the tensor direction equals `svgdDirection` of the sampling domain to 2e-16 (RBF, three bandwidths) and a hand-written
+  direction to 1e-12 (rational quadratic); one particle is MAP (1.2 to 1e-5 on the conjugate normal); fifty particles on that posterior (N(1.2, 0.8))
+  give mean 1.20 and variance 0.75 (the usual under-dispersion of a finite particle set); on a Gaussian with correlation 0.9 the particles have
+  correlation 0.899 and variances 0.906 and 0.907 (exact 1) where the mean-field SVI fit has correlation 0 (asserted below 0.1) and a standard deviation below 0.6 (sqrt(1 - rho^2) = 0.44 in theory); on an
+  even mixture at -3 and 3 the particles sit on both modes (62 % on the right one at seed 1, asserted between 30 and 70 %, and at least 95 % within 1.5 of a mode).
+- Wave 4b (hierarchical guide): what `autoStructured` already covers of a hierarchy, and `autoHierarchical` for what it does not. On the centred
+  eight schools `autoStructured` has the blocks mu, tau (depending on mu, a co-parent of theta) and theta (diagonal, depending on mu and tau), so
+  each local mean is a learned linear function of the globals; its conditionals have a constant variance, so it cannot follow a funnel,
+  where the spread of the local effects shrinks with the global scale. `autoHierarchical` (`guides/guides-hierarchical.ts`, an entry of the
+  `guides` table in the `structured` group with its own verdict, `no hierarchy` for a model without a latent site outside every plate and
+  one inside) is a full-rank Gaussian over the global latents (the sites outside every plate) and, for each local coordinate, a Gaussian
+  whose mean and log-scale are both learned linear functions of the global deviations, u_i = loc_i + sum_j B_ij z_j + exp(sum_j C_ij z_j) l_i e_i
+  (hierarchical variational models, Ranganath, Tran and Blei 2016, arXiv:1511.02386; the conditional guides of Pyro's
+  `AutoHierarchicalNormalMessenger` and ASVI, arXiv:2002.00643). The density is exact (a triangular map: `hierarchicalNormal` integrates to one on a
+  grid to 1e-3 and its mean log density is minus its closed-form entropy to 0.02), the bound is a lower bound, and the parameters are the
+  structured family (`auto_loc`, `auto_dep`, `auto_scale_tril`) plus the free `auto_scale_dep`. Measured on the centred eight schools against the exact
+  grid (2,500 steps, sticking the landing, iterate average 300), the sd ratio of tau at seeds 0, 1 and 2: `autoHierarchical` 0.67, 0.68, 0.77;
+  `autoStructured` 0.16, 0.32, 0.33; full-rank 0.11, 0.26, 0.37; mean-field 0.43, 0.45, 0.43; on the radon counties the guide is no worse than the structured one (tau
+  sd ratio 0.75 against 0.71, mean error 0.01 against 0.11 reference sd). The sd ratios of the eight effects are 0.76 to 0.87 against 0.65 to 0.76.
 - Wave 4a, gap 30: the refusal of `svi-conjugate-natural` names its cause. `conjugateNaturalVerdict` (`svi-conjugate-verdict.ts`) is its `check`: it applies
   where every latent is a conjugate prior of observed nodes (the three conjugate benchmark models, as before) and otherwise starts
   "no usable conjugate structure for <the latents>" and goes on with the first one in the model and what breaks it: a likelihood that
