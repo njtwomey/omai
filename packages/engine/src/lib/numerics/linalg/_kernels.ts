@@ -5,11 +5,15 @@ import { dnrm2 } from './blas.ts'
 
 const EPS = Number.EPSILON
 
-/** (A + A^T) / 2 of an n x n matrix: the factorisations of symmetric matrices read A through this. */
+/**
+ * (A + A^T) / 2 of an n x n matrix: the factorisations of symmetric matrices read A through this. Each entry is
+ * `0.5 a_ij + 0.5 a_ji` (the sum of the halves is the half of the sum, exactly, in the normal range), so that two
+ * entries near the largest double do not overflow in their sum.
+ */
 function symmetrised(a: Float64Array, n: number): Float64Array {
   const s = new Float64Array(n * n)
   for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) s[i * n + j] = 0.5 * ((a[i * n + j] ?? 0) + (a[j * n + i] ?? 0))
+    for (let j = 0; j < n; j++) s[i * n + j] = 0.5 * (a[i * n + j] ?? 0) + 0.5 * (a[j * n + i] ?? 0)
   return s
 }
 
@@ -19,6 +23,16 @@ function symmetrised(a: Float64Array, n: number): Float64Array {
  * definite.
  */
 export function choleskyKernel(input: Float64Array, n: number): Float64Array {
+  // A matrix far from unit scale is scaled by an even power of two (so that the factor scales by its square root, exactly) and
+  // the factor scaled back: the pivots of entries near 1e308 or in the subnormals then keep their digits.
+  const e = 2 * Math.floor(scaleExponent(input) / 2)
+  if (e !== 0) {
+    const l = choleskyKernel(
+      input.map((x) => scaleByPow2(x, -e)),
+      n,
+    )
+    return l.map((x) => scaleByPow2(x, e / 2))
+  }
   const a = symmetrised(input, n)
   const l = new Float64Array(n * n)
   for (let j = 0; j < n; j++) {
@@ -62,16 +76,32 @@ export function triangularKernel(
           'value',
           `solveTriangular: the triangular factor is singular (zero on the diagonal at ${i})`,
         )
+  let finiteInputs: boolean | undefined
   for (let c = 0; c < k; c++) {
     for (let step = 0; step < n; step++) {
       const i = forward ? step : n - 1 - step
       let s = x[i * k + c] ?? 0
       if (forward) for (let j = 0; j < i; j++) s -= at(i, j) * (x[j * k + c] ?? 0)
       else for (let j = i + 1; j < n; j++) s -= at(i, j) * (x[j * k + c] ?? 0)
-      x[i * k + c] = o.unitDiagonal ? s : s / at(i, i)
+      const value = o.unitDiagonal ? s : s / at(i, i)
+      x[i * k + c] = value
+      if (!Number.isFinite(value)) {
+        finiteInputs ??= !hasNonFinite(t) && !hasNonFinite(b)
+        if (finiteInputs)
+          throw new OmaiError(
+            'value',
+            `solveTriangular: the solution overflows the double range (a diagonal entry of the factor is too small for the right-hand side: the matrix is numerically singular, row ${i})`,
+          )
+      }
     }
   }
   return x
+}
+
+/** Whether any entry is NaN or infinite (read only on the rare path where a result is already non-finite). */
+function hasNonFinite(a: ArrayLike<number>): boolean {
+  for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i] ?? 0)) return true
+  return false
 }
 
 /** LU with partial pivoting: P A = L U, returned packed (unit L below the diagonal, U on and above) with the row order. */
@@ -141,6 +171,47 @@ export function slogdetKernel(a: Float64Array, n: number): { sign: number; logab
     log += Math.log(Math.abs(d))
   }
   return { sign: s, logabsdet: log }
+}
+
+/**
+ * The determinant from LU, as the product of the pivots carried as a mantissa in [1/4, 1) and a binary exponent, so that
+ * the product neither overflows nor underflows on the way and is correctly scaled at the end (it is the exact product of the
+ * pivots rounded once per step, where `sign * exp(log |det|)` carries an error of about `|log det| eps`). 0 for a singular
+ * matrix, 1 for the empty one.
+ */
+export function detKernel(a: Float64Array, n: number): number {
+  const { lu, sign } = luKernel(a, n)
+  let mantissa = sign
+  let exponent = 0
+  for (let i = 0; i < n; i++) {
+    const d = lu[i * n + i] ?? 0
+    if (d === 0) return 0
+    if (!Number.isFinite(d)) return mantissa * d
+    const [m, e] = frexp(d)
+    mantissa *= m
+    exponent += e
+    const [m2, e2] = frexp(mantissa)
+    mantissa = m2
+    exponent += e2
+  }
+  return scaleByPow2(mantissa, exponent)
+}
+
+/** x = m 2^e with 1/2 <= |m| < 1 (m = x, e = 0 for 0, which does not reach here). */
+function frexp(x: number): [number, number] {
+  if (x === 0 || !Number.isFinite(x)) return [x, 0]
+  // Math.log2 may be off by one at the edges of a binade: correct the exponent after scaling.
+  let e = Math.floor(Math.log2(Math.abs(x))) + 1
+  let m = scaleByPow2(x, -e)
+  while (Math.abs(m) >= 1) {
+    m /= 2
+    e += 1
+  }
+  while (Math.abs(m) < 0.5) {
+    m *= 2
+    e -= 1
+  }
+  return [m, e]
 }
 
 /** Reduced QR by Householder reflections: Q (m x k, orthonormal columns) and R (k x n, upper), k = min(m, n). */
@@ -219,6 +290,18 @@ export function eighKernel(
   onRotation?: (p: number, q: number, c: number, s: number) => void,
   onSweep?: (offDiagonalNorm: number) => void,
 ): { w: Float64Array; v: Float64Array } {
+  // The convergence test sums squares, which leave the double range for entries beyond about 1e154 or below 1e-154: a matrix far
+  // from unit scale is scaled by an exact power of two and the eigenvalues (and the reported norms) scaled back.
+  const e = scaleExponent(a)
+  if (e !== 0) {
+    const scaled = eighKernel(
+      a.map((x) => scaleByPow2(x, -e)),
+      n,
+      onRotation,
+      onSweep === undefined ? undefined : (off) => onSweep(scaleByPow2(off, e)),
+    )
+    return { w: scaled.w.map((x) => scaleByPow2(x, e)), v: scaled.v }
+  }
   const s = symmetrised(a, n)
   const v = new Float64Array(n * n)
   for (let i = 0; i < n; i++) v[i * n + i] = 1
@@ -291,6 +374,15 @@ function sortedEigen(values: Float64Array, vectors: Float64Array, n: number): { 
  * route.
  */
 export function eighQlKernel(input: Float64Array, n: number): { w: Float64Array; v: Float64Array } {
+  // The reduction sums absolute values and the shifts hypot: scaled by an exact power of two outside the ordinary band, as above.
+  const shift = scaleExponent(input)
+  if (shift !== 0) {
+    const scaled = eighQlKernel(
+      input.map((x) => scaleByPow2(x, -shift)),
+      n,
+    )
+    return { w: scaled.w.map((x) => scaleByPow2(x, shift)), v: scaled.v }
+  }
   const a = symmetrised(input, n)
   const at = (i: number, j: number): number => a[i * n + j] ?? 0
   const set = (i: number, j: number, x: number): void => {
@@ -787,7 +879,7 @@ function svdGolubKahan(
 }
 
 /** x * 2^k exactly, in two halves so that neither factor overflows (k reaches +-1074 for denormals). */
-function scaleByPow2(x: number, k: number): number {
+export function scaleByPow2(x: number, k: number): number {
   const half = Math.trunc(k / 2)
   return x * 2 ** half * 2 ** (k - half)
 }
