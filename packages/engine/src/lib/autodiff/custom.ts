@@ -44,6 +44,30 @@ function rejectClosedOver(outputs: readonly Value[], owner: unknown, what: strin
   )
 }
 
+// The forward-mode rule of a `customVjp` that has none of its own. The reverse rule is the linear map g -> J^T g (it is
+// written with operations, so it can be differentiated with respect to g), and the tangent J t is its transpose: the
+// pullback of the input tangents through it. This is how the function stays differentiable in forward mode, under
+// `hessian` (forward over reverse) and `jvp`, from the one rule the author wrote; it agrees with the reverse rule by
+// construction, as the rule defines the derivative.
+function transposedTangent(
+  spec: CustomVjpSpec,
+  inputs: readonly Value[],
+  tangents: readonly MaybeZero[],
+  out: Value,
+): MaybeZero {
+  const wrt = floatIndices(inputs).filter((i) => tangents[i] !== null && tangents[i] !== undefined)
+  if (wrt.length === 0) return null
+  const cotangents = (g: Value): Value[] => {
+    const cts = spec.vjp(g, inputs, out)
+    return wrt.map((i) => {
+      const input = arg(inputs, i)
+      return cts[i] ?? zeros(input.shape, { dtype: input.dtype })
+    })
+  }
+  const { pullback } = vjpTransform(cotangents, zeros(out.shape, { dtype: out.dtype }))
+  return pullback(wrt.map((i) => arg(tangents, i) as Value)) as Value
+}
+
 /** The definition of a function with a hand-written reverse-mode rule. */
 export interface CustomVjpSpec {
   readonly name: string
@@ -51,7 +75,11 @@ export interface CustomVjpSpec {
   readonly forward: (...inputs: Value[]) => Value
   /** Cotangents of the inputs, given the output cotangent, the inputs and the output. `null` means zero. */
   readonly vjp: (cotangent: Value, inputs: readonly Value[], output: Value) => readonly MaybeZero[]
-  /** An optional forward-mode rule; without it the function supports reverse mode only. */
+  /**
+   * An optional forward-mode rule. Without it the forward-mode derivative is the transpose of `vjp` (the pullback of the
+   * input tangents through the reverse rule, which must then be written with operations, linear in the cotangent), so
+   * `jvp`, `jacfwd`, `hessian` and `hvp` work through the function.
+   */
   readonly jvp?: (inputs: readonly Value[], tangents: readonly MaybeZero[], output: Value) => MaybeZero
 }
 
@@ -99,13 +127,9 @@ export function customVjp(spec: CustomVjpSpec): (...inputs: Value[]) => Value {
       const g = arg(gs, 0)
       return g === null ? inputs.map(() => null) : spec.vjp(g, inputs, arg(outs, 0))
     },
-    ...(spec.jvp === undefined
-      ? {}
-      : {
-          jvp: (inputs: readonly Value[], ts: readonly MaybeZero[], _p: null, outs: readonly Value[]) => [
-            (spec.jvp as NonNullable<CustomVjpSpec['jvp']>)(inputs, ts, arg(outs, 0)),
-          ],
-        }),
+    jvp: (inputs, ts, _p, outs) => [
+      spec.jvp === undefined ? transposedTangent(spec, inputs, ts, arg(outs, 0)) : spec.jvp(inputs, ts, arg(outs, 0)),
+    ],
   })
   return (...inputs) => arg(bind(primitive, inputs, null), 0)
 }

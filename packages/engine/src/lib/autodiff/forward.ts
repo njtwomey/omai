@@ -49,9 +49,13 @@ export function forwardTrace(level: number): ForwardTrace {
         return outputs.map((o) => make(o, null))
       const rule = primitive.jvp
       if (rule === undefined) {
-        throw new OmaiError('not-differentiable', `primitive ${primitive.name} has no derivative rule`, {
-          primitive: primitive.name,
-        })
+        throw new OmaiError(
+          'not-differentiable',
+          `primitive ${primitive.name} has no derivative rule (jvp): forward mode, jacfwd, hessian and hvp need one`,
+          {
+            primitive: primitive.name,
+          },
+        )
       }
       const outTangents = rule(primals, tangents, params, outputs)
       return outputs.map((o, i) => {

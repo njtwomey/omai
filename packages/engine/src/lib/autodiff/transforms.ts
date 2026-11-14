@@ -371,10 +371,22 @@ export function jacobian(f: (x: Value) => Value): (x: TensorLike) => Value {
   }
 }
 
+/** Options for {@link hessian}. */
+export interface HessianOptions {
+  /**
+   * `'forward'` (the default) is forward over reverse: one forward pass per input element through the gradient;
+   * `'reverse'` is reverse over reverse: one backward pass per input element through the gradient, which needs no
+   * forward-mode rule anywhere in the function.
+   */
+  readonly mode?: 'forward' | 'reverse'
+}
+
 /**
- * The Hessian of a scalar function of one value, by forward mode over reverse mode.
+ * The Hessian of a scalar function of one value, by forward mode over reverse mode (or reverse over reverse with
+ * `mode: 'reverse'`).
  *
  * @param f - A scalar function of one value.
+ * @param options - `mode`.
  * @returns A function returning the Hessian with shape `[...inShape, ...inShape]`.
  * @concept hessian
  * @index function Hessian of a scalar function, forward over reverse.
@@ -385,8 +397,9 @@ export function jacobian(f: (x: Value) => Value): (x: TensorLike) => Value {
  * toArray(hessian((x: Value) => sum(mul(mul(x, x), x)))(tensor([1, 2]))) // => [[6, 0], [0, 12]]
  * ```
  */
-export function hessian(f: (x: Value) => Value): (x: TensorLike) => Value {
-  return jacfwd(grad(f) as (x: Value) => Value)
+export function hessian(f: (x: Value) => Value, options: HessianOptions = {}): (x: TensorLike) => Value {
+  const gradient = grad(f) as (x: Value) => Value
+  return options.mode === 'reverse' ? jacrev(gradient) : jacfwd(gradient)
 }
 
 /**

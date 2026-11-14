@@ -192,10 +192,9 @@ describe('customVjp', () => {
     expect(toArray(vjp(reverseOnly, x).pullback(tensor([0, 0, 0])))).toEqual([0, 0, 0])
   })
 
-  it('has no forward mode without a jvp rule, and stopGradient is the identity with a zero derivative', () => {
-    expect(() => jvp(reverseOnly, x, tensor([1, 1, 1]))).toThrow(
-      expect.objectContaining({ code: 'not-differentiable' }),
-    )
+  it('derives the forward mode from the reverse rule when it has no jvp rule, and stopGradient is the identity with a zero derivative', () => {
+    // The forward mode is the transpose of the reverse rule (see custom.derived.test.ts), here sigmoid(x) t.
+    expectClose(jvp(reverseOnly, x, tensor([1, 1, 1])).tangent, sigmoid(x))
     expectClose(stopGradient(x), x, 0)
     expect(toArray(grad((v: Value) => sum(stopGradient(v)))(x))).toEqual([0, 0, 0])
     expect(toArray(jvp(stopGradient, x, tensor([1, 1, 1])).tangent)).toEqual([0, 0, 0])
