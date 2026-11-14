@@ -5,6 +5,7 @@
  * and other piecewise-constant steps.
  */
 
+import { isOmaiError, OmaiError } from '../base/index.ts'
 import {
   add,
   arg,
@@ -27,6 +28,22 @@ import {
 import { withLevel } from './_level.ts'
 import { jvp as jvpTransform, vjp as vjpTransform } from './transforms.ts'
 
+// The functions these primitives run (`forward`, the checkpointed `f`) execute inside the kernel, on concrete tensors. If
+// one of them reads a value of a transform that is still running (a `grad`, `jvp` or `vmap` variable captured by
+// closure), the operation lands in that transform, the result is a traced value, and it would leave the primitive as if
+// it were data: the derivative with respect to the captured value is dropped or an escaped tracer is returned. Inputs
+// are always concrete here, so a traced result can only come from a captured value. `closedOver` marks the error so
+// `checkpoint` can recognise its own.
+function rejectClosedOver(outputs: readonly Value[], owner: unknown, what: string, name: string): void {
+  if (!outputs.some((o) => isTraced(o))) return
+  throw new OmaiError(
+    'not-differentiable',
+    `${what} ${name}: its function closes over a value that is being differentiated (or batched) by an enclosing ` +
+      'transform, so the result would not depend on it correctly; pass that value as an input of the function instead',
+    { primitive: name, closedOver: owner },
+  )
+}
+
 /** The definition of a function with a hand-written reverse-mode rule. */
 export interface CustomVjpSpec {
   readonly name: string
@@ -43,8 +60,14 @@ export interface CustomVjpSpec {
  * differentiated, the given rule replaces differentiation through its internals. This is how factorisations, solvers
  * and numerically delicate functions get exact, stable derivatives.
  *
+ * The rule says how the output depends on the function's *inputs* only. The forward function must therefore not close
+ * over a value that an enclosing `grad`, `jvp` or `vmap` is differentiating or batching (JAX has the same restriction):
+ * the derivative with respect to such a value is not specified by the rule, so the call throws `not-differentiable`
+ * instead of returning a wrong result. Pass the value as an input. Constants captured by closure are fine.
+ *
  * @param spec - Name, forward function, vjp rule and optional jvp rule.
  * @returns The function, usable inside and outside transformations.
+ * @throws OmaiError with code `not-differentiable` when the forward function closes over a differentiated value.
  * @concept custom-derivatives
  * @index function Define a function with a hand-written reverse rule.
  * @example
@@ -64,9 +87,14 @@ export function customVjp(spec: CustomVjpSpec): (...inputs: Value[]) => Value {
     name: spec.name,
     abstractEval: (avals) => {
       const out = spec.forward(...avals.map((a) => zeros(a.shape, { dtype: a.dtype })))
+      rejectClosedOver([out], primitive, 'customVjp', spec.name)
       return [{ shape: out.shape, dtype: out.dtype }]
     },
-    impl: (inputs) => [spec.forward(...inputs) as never],
+    impl: (inputs) => {
+      const out = spec.forward(...inputs)
+      rejectClosedOver([out], primitive, 'customVjp', spec.name)
+      return [out as never]
+    },
     vjp: (gs, inputs, _p, outs) => {
       const g = arg(gs, 0)
       return g === null ? inputs.map(() => null) : spec.vjp(g, inputs, arg(outs, 0))
@@ -122,8 +150,12 @@ function floatIndices(xs: readonly Value[]): number[] {
  * is the vector-Jacobian product. One rule gives both modes, and higher orders, as long as it is written with
  * operations.
  *
+ * As for {@link customVjp}, the forward function must not close over a value that an enclosing transform is
+ * differentiating or batching; the call throws `not-differentiable` instead of dropping that dependence.
+ *
  * @param spec - Name, forward function and jvp rule.
  * @returns The function, usable inside and outside transformations.
+ * @throws OmaiError with code `not-differentiable` when the forward function closes over a differentiated value.
  * @concept custom-derivatives
  * @example
  * ```ts
@@ -143,9 +175,14 @@ export function customJvp(spec: CustomJvpSpec): (...inputs: Value[]) => Value {
     name: spec.name,
     abstractEval: (avals) => {
       const out = spec.forward(...zerosOf(avals))
+      rejectClosedOver([out], primitive, 'customJvp', spec.name)
       return [{ shape: out.shape, dtype: out.dtype }]
     },
-    impl: (inputs) => [spec.forward(...inputs) as never],
+    impl: (inputs) => {
+      const out = spec.forward(...inputs)
+      rejectClosedOver([out], primitive, 'customJvp', spec.name)
+      return [out as never]
+    },
     jvp: (inputs, ts, _p, outs) => [spec.jvp(inputs, ts, arg(outs, 0))],
     vjp: (gs, inputs, _p, outs) => {
       const g = arg(gs, 0)
@@ -239,7 +276,12 @@ function residualTrace(
  * Rematerialisation (gradient checkpointing, like `jax.checkpoint`): the forward pass keeps only the inputs and the
  * output of `f`, plus whatever the policy saves, and the backward pass recomputes `f` to differentiate it. Memory falls
  * from every intermediate of `f` to its inputs, for the cost of a second forward pass; values and derivatives are
- * unchanged. Forward mode differentiates `f` directly.
+ * unchanged. Forward mode differentiates `f` directly. The derivatives of derivatives are right under every policy.
+ *
+ * `f` should take what it differentiates as inputs. If it closes over a value that an enclosing `grad`, `jvp` or
+ * `vmap` is differentiating or batching (parameters captured by a layer function, say), it cannot be rematerialised
+ * from its inputs alone, so the call is evaluated directly instead: the same values and derivatives, without the
+ * memory saving.
  *
  * @param f - The function to rematerialise.
  * @param options - The policy for what to save, and a name.
@@ -274,24 +316,51 @@ export function checkpoint(
       const k = wrt.indexOf(i)
       return k < 0 ? x : (xs[k] ?? x)
     })
+  const name = options.name ?? 'checkpoint'
   const primitive: Primitive<null> = definePrimitive<null>({
-    name: options.name ?? 'checkpoint',
-    abstractEval: (avals) => record(zerosOf(avals)).map((v) => ({ shape: v.shape, dtype: v.dtype })),
-    impl: (inputs) => record(inputs) as never,
+    name,
+    abstractEval: (avals) => {
+      const outs = record(zerosOf(avals))
+      rejectClosedOver(outs, primitive, 'checkpoint', name)
+      return outs.map((v) => ({ shape: v.shape, dtype: v.dtype }))
+    },
+    impl: (inputs) => {
+      const outs = record(inputs)
+      rejectClosedOver(outs, primitive, 'checkpoint', name)
+      return outs as never
+    },
+    // Forward mode differentiates the whole forward pass, `[output, ...saved]`, so the values the policy saves carry
+    // their own tangents. (Taking them as constants would be wrong at second order: under an outer transform the saved
+    // values are functions of the input, and the recomputation reads them.)
     jvp: (inputs, ts, _p, outs) => {
       const wrt = floatIndices(inputs).filter((i) => ts[i] !== null && ts[i] !== undefined)
       if (wrt.length === 0) return outs.map(() => null)
-      const tangent = jvpTransform(
-        (xs: readonly Value[]) => f(...withInputs(inputs, wrt, xs)),
+      return jvpTransform(
+        (xs: readonly Value[]) => record(withInputs(inputs, wrt, xs)),
         wrt.map((i) => arg(inputs, i)),
         wrt.map((i) => arg(ts, i) as Value),
       ).tangent
-      return [tangent, ...outs.slice(1).map(() => null)]
     },
     vjp: (gs, inputs, _p, outs) => {
-      const g = arg(gs, 0)
-      if (g === null) return inputs.map(() => null)
+      if (gs.every((g) => g === null)) return inputs.map(() => null)
       const wrt = floatIndices(inputs)
+      const pick = (cts: readonly Value[]): MaybeZero[] =>
+        inputs.map((_, i) => {
+          const k = wrt.indexOf(i)
+          return k < 0 ? null : (cts[k] ?? null)
+        })
+      // A cotangent on a saved value means something downstream reads it: at second order the first-order rule
+      // recomputes from the saved values, and the outer transform differentiates that. Their dependence on the inputs
+      // must be differentiated too, so differentiate the whole forward pass `[output, ...saved]` (nothing is saved on
+      // the way: this path is for derivatives of derivatives).
+      if (gs.slice(1).some((g) => g !== null)) {
+        const { pullback } = vjpTransform(
+          (xs: readonly Value[]) => record(withInputs(inputs, wrt, xs)),
+          wrt.map((i) => arg(inputs, i)),
+        )
+        return pick(pullback(outs.map((o, k) => gs[k] ?? zeros(o.shape, { dtype: o.dtype }))))
+      }
+      const g = arg(gs, 0) as Value
       return withLevel((level) => {
         const trace = residualTrace(level, saveable, outs.slice(1), 'replay')
         const lifted = inputs.map((x) => trace.lift(x))
@@ -300,16 +369,21 @@ export function checkpoint(
           wrt.map((i) => arg(lifted, i)),
         )
         trace.replaying = false
-        const cts = pullback(g)
-        return inputs.map((_, i) => {
-          const k = wrt.indexOf(i)
-          const c = k < 0 ? undefined : cts[k]
-          return c === undefined ? null : trace.unwrap(c)
-        })
+        return pick(pullback(g).map((c) => trace.unwrap(c)))
       })
     },
   })
-  return (...inputs) => arg(bind(primitive, inputs, null), 0)
+  // A function that closes over a value being differentiated cannot be rematerialised from its inputs alone: the
+  // captured value would be a second, hidden input. Then the call is made directly (the same value and derivatives, no
+  // memory saved), which is also what happens when the captured value is a constant of every transform.
+  return (...inputs) => {
+    try {
+      return arg(bind(primitive, inputs, null), 0)
+    } catch (e) {
+      if (isOmaiError(e, 'not-differentiable') && e.details['closedOver'] === primitive) return f(...inputs)
+      throw e
+    }
+  }
 }
 
 /**
