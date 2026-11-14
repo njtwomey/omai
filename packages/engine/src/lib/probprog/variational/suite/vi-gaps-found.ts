@@ -55,12 +55,26 @@ export const foundRows: readonly ViGapRow[] = [
     id: 'svi-graph-no-local-edge',
     title: 'The check of svi-graph accepts a model whose graph has no local edge, and the run throws',
     kind: 'quality',
+    status: 'closed',
+    summary:
+      'Wave 4a (stochastic natural-gradient VI over a compiled factor graph) threw "the graph has no local edge" when the posterior was read, after its `check` had said it applies: on the conjugate pairs with one latent (the normal mean, the gamma rate, the Dirichlet, the coin, the collinear regression) the matrix read the throw as a diverged run. The run itself was fine: with every latent global the observations are the rows, the global beliefs are stepped as documented, and only the pass that settles the local messages of the posterior had nothing to do and refused.',
+    plan: 'Done: `stochasticVmpLocals` returns the state when the graph has no local variable (there is nothing to settle), so the method handles these models; the five cells agree with the exact posteriors (mean errors of 0.002 to 0.03 reference sds, sd ratios of 0.98 to 1.03), and a test holds it on three of them.',
+    size: 'small',
+    markers: [],
+  },
+  {
+    id: 'semi-implicit-blowup-singular-kernel',
+    title: 'The semi-implicit guide is flagged diverged on the centred Gaussian process regression',
+    kind: 'quality',
     status: 'open',
     summary:
-      'Wave 4a (stochastic natural-gradient VI over a compiled factor graph) refuses a model with no local variable by throwing "the graph has no local edge" when the posterior is read, after its `check` said it applies: on the conjugate pairs with one latent (the normal mean, the gamma rate, the Dirichlet, the coin, the collinear regression) the matrix reads the throw as a diverged run.',
-    plan: "Not in a wave of the programme yet (it follows wave 4a): the method's `check` reads the partition of the graph and refuses with the same sentence before the run.",
+      'Wave 4b: on the thirteen function values and the length scale of `gaussian-process-regression` both the pair (`autoSemiImplicit/trace`) and the method kind (`svi-semi-implicit`) end `diverged`, at step 69 and step 20 ("the ELBO fell to -94277.6, far below its recent median"). The guide starts with a mixing map of unit scale, so its draws of the log length scale reach values where the kernel is nearly singular and the estimates of the bound are -1e5 to -5e6; the run climbs to about -150 and one draw of a long length scale then falls under the blow-up rule of the loop. Neither a smaller rate nor a narrower start is cleanly the cause: at a rate of 0.01 the pair completes and ends unconverged (mean error 9.8 reference sds, the bound still moving 492 nats over its last fifth) and the method ends wrong (mean error 14.6, sd ratios 0.36 to 4.6, ELBO gap -645); with a mixing scale of 0.2 the method ends wrong too (mean error 3.1 on the length scale, sd ratios 0.25 to 2.2, ELBO gap -14).',
+    plan: 'Not in a wave of the programme yet: a start of the mixing map that keeps the first draws where the kernel is well conditioned (the Laplace or prior start of the length scale), and a heavier-tailed blow-up rule or a clipped estimate for a bound whose single draws span six orders of magnitude; the other guides on this target are wrong by the funnel-like geometry (the rows of `no-restarts`), which this row does not claim.',
     size: 'small',
-    markers: ['kind:svi-graph & verdict:diverged'],
+    markers: [
+      'target:gaussian-process-regression & guide:autoSemiImplicit & verdict:diverged',
+      'target:gaussian-process-regression & kind:svi-semi-implicit & verdict:diverged',
+    ],
   },
   {
     id: 'collapsed-vi-has-no-target',
