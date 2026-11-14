@@ -38,7 +38,9 @@ const rows: readonly (readonly [string, readonly number[], number])[] = [
   ['lgamma', [-0.5], 1.2655121234846454],
   ['lgamma', [-10.5], -15.147270590717842],
   ['lgamma', [-100.5], -364.9009683094273],
-  ['lgamma', [5e-324], INF],
+  // scipy's gammaln(5e-324) is inf (its reflection overflows); log Gamma(5e-324) = 744.4400719213812 (mpmath, 50 digits)
+  // is the finite value, which numerics-review F16 fixed here: the one row that does not follow scipy.
+  ['lgamma', [5e-324], 744.4400719213812],
   ['lgamma', [1e308], INF],
   ['rgamma', [-3.5], 3.702494142032151],
   ['rgamma', [0.5], 0.5641895835477563],

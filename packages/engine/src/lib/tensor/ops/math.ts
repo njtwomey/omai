@@ -8,7 +8,7 @@
 
 import { bind1, type Primitive } from '../primitive.ts'
 import type { TensorLike } from '../tensor.ts'
-import type { Value } from '../traced.ts'
+import { primalOf, type Value } from '../traced.ts'
 import { coerce2, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, unaryPrimitive } from './_factories.ts'
 import { add, cast, div, mul, neg, square, sub } from './arithmetic.ts'
@@ -41,6 +41,22 @@ type MathPrimitiveName =
   | 'round'
   | 'trunc'
 
+// The slope of tanh, 1 - tanh^2, cancels for a large |x|: tanh rounds to 1 and the slope to exactly 0 beyond about 19 in
+// float64 (and loses its digits well before), where the value is 4 e^{-2|x|}. For such inputs (read from the concrete
+// value; the ordinary range keeps the cheap form, bit for bit) the slope is 4 sigmoid(2x) sigmoid(-2x), which does not
+// cancel.
+function tanhSlope(x: Value, out: Value): Value {
+  let saturated = false
+  try {
+    const bound = x.dtype === 'float32' ? 4 : 8
+    saturated = (primalOf(x).data as Float64Array).some((e) => Math.abs(e) > bound)
+  } catch {
+    saturated = false
+  }
+  if (!saturated) return sub(1, square(out))
+  return mul(mul(sigmoid(mul(x, 2)), sigmoid(mul(x, -2))), 4)
+}
+
 /** The elementwise math primitives by name (the Taylor-mode rules are keyed by them). @internal */
 export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
   exp: unaryPrimitive('exp', (t, _x, out) => mul(t, out)),
@@ -58,7 +74,7 @@ export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
   atan: unaryPrimitive('atan', (t, x) => div(t, add(square(x), 1))),
   sinh: unaryPrimitive('sinh', (t, x) => mul(t, cosh(x))),
   cosh: unaryPrimitive('cosh', (t, x) => mul(t, sinh(x))),
-  tanh: unaryPrimitive('tanh', (t, _x, out) => mul(t, sub(1, square(out)))),
+  tanh: unaryPrimitive('tanh', (t, x, out) => mul(t, tanhSlope(x, out))),
   asinh: unaryPrimitive('asinh', (t, x) => div(t, sqrt(add(square(x), 1)))),
   acosh: unaryPrimitive('acosh', (t, x) => div(t, sqrt(sub(square(x), 1)))),
   atanh: unaryPrimitive('atanh', (t, x) => div(t, sub(1, square(x)))),

@@ -192,10 +192,13 @@ export function toBfloat16(x: number): number {
  * ```ts
  * import { twoSum } from 'omai-engine/numerics/approximation'
  * twoSum(1, 1e-16) // => [1, 1e-16]
+ * twoSum(1e308, 1e308) // => [Infinity, 0]
  * ```
  */
 export function twoSum(a: number, b: number): [number, number] {
   const s = a + b
+  // An overflow (or an infinite or NaN term) has no rounding error to recover: the error terms would be Infinity - Infinity.
+  if (!Number.isFinite(s)) return [s, 0]
   const bb = s - a
   return [s, a - (s - bb) + (b - bb)]
 }
@@ -205,6 +208,14 @@ function split(a: number): [number, number] {
   const c = 134217729 * a
   const hi = c - (c - a)
   return [hi, a - hi]
+}
+
+const LARGE_FACTOR = 2 ** 996
+
+/** twoProduct with the large factor `big` scaled by 2^-100, the pair scaled back by 2^100 (all exact without underflow). */
+function scaledProduct(big: number, other: number): [number, number] {
+  const [p, e] = twoProduct(big * 2 ** -100, other)
+  return [p * 2 ** 100, e * 2 ** 100]
 }
 
 /**
@@ -218,10 +229,16 @@ function split(a: number): [number, number] {
  * import { twoProduct } from 'omai-engine/numerics/approximation'
  * const [p, e] = twoProduct(0.1, 0.1)
  * e !== 0 // => true
+ * twoProduct(1e301, 1) // => [1e301, 0]
  * ```
  */
 export function twoProduct(a: number, b: number): [number, number] {
   const p = a * b
+  if (!Number.isFinite(p)) return [p, 0]
+  // The splitting multiplies by 2^27 + 1 and overflows above 6.7e299: scale such a factor down by 2^-100 (exact) and the
+  // result back up.
+  if (Math.abs(a) > LARGE_FACTOR) return scaledProduct(a, b)
+  if (Math.abs(b) > LARGE_FACTOR) return scaledProduct(b, a)
   const [ah, al] = split(a)
   const [bh, bl] = split(b)
   return [p, al * bl - (p - ah * bh - al * bh - ah * bl)]
@@ -260,7 +277,8 @@ export function compensatedSum(xs: ArrayLike<number>, method: SumMethod = 'neuma
       for (let i = 0; i < xs.length; i++) {
         const y = (xs[i] ?? 0) - c
         const t = sum + y
-        c = t - sum - y
+        // An infinite sum has no error to carry (Infinity - Infinity would poison every later term with NaN).
+        c = Number.isFinite(t) ? t - sum - y : 0
         sum = t
       }
       return sum

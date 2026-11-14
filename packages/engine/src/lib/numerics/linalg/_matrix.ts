@@ -130,3 +130,47 @@ export function asColumns(_a: Value, b: Value): { b: Value; vector: boolean } {
 export function identity(n: number, like: Value): Value {
   return like.dtype === 'float64' ? eye(n) : cast(eye(n), like.dtype)
 }
+
+/**
+ * The relative asymmetry max |a_ij - a_ji| / max |a| of one n x n matrix (0 for the zero matrix, NaN when an entry is not finite),
+ * with the position of the largest gap.
+ */
+export function relativeAsymmetry(x: ArrayLike<number>, n: number): { value: number; i: number; j: number } {
+  let largest = 0
+  let gap = 0
+  let at = [0, 0] as [number, number]
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const aij = x[i * n + j] ?? 0
+      if (!Number.isFinite(aij)) return { value: Number.NaN, i, j }
+      largest = Math.max(largest, Math.abs(aij))
+      if (j > i) {
+        const d = Math.abs(aij - (x[j * n + i] ?? 0))
+        if (d > gap) {
+          gap = d
+          at = [i, j]
+        }
+      }
+    }
+  }
+  return { value: largest === 0 ? 0 : gap / largest, i: at[0], j: at[1] }
+}
+
+/** The relative asymmetry above which `cholesky` and `eigh` refuse a matrix instead of reading its symmetric part. */
+export const SYMMETRY_TOLERANCE = 1e-2
+
+/**
+ * Throw `value` when the matrix is not symmetric to {@link SYMMETRY_TOLERANCE} of its largest entry: the factorisations of symmetric
+ * matrices answer for the symmetric part `(A + A^T) / 2`, which for an input that is meant to be symmetric but is not (an upper triangle
+ * only, a matrix built wrongly) is a different matrix from the one the caller has in mind, silently. Rounding-level
+ * asymmetry and the 1e-4 perturbations of a finite-difference check pass (the tolerance is deliberately wide: a caller that has
+ * drifted further than 1% is wrong, one that has drifted by 1e-3 can ask `isSymmetric`); `{ symmetrise: true }` at the call skips the check.
+ */
+export function requireSymmetric(x: ArrayLike<number>, n: number, name: string): void {
+  const r = relativeAsymmetry(x, n)
+  if (r.value > SYMMETRY_TOLERANCE)
+    throw new OmaiError(
+      'value',
+      `${name}: the matrix is not symmetric (entries [${r.i}, ${r.j}] and [${r.j}, ${r.i}] differ by ${r.value.toExponential(1)} of the largest entry, above ${SYMMETRY_TOLERANCE}); ${name} reads the symmetric part (A + A^T) / 2 only when called with { symmetrise: true }`,
+    )
+}

@@ -16,6 +16,8 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import { claimTrace } from './_level.ts'
+import { expectSameAval } from './_validate.ts'
 
 /** A recorded application of a primitive inside a reverse-mode trace. */
 export interface TapeNode {
@@ -77,7 +79,7 @@ export function reverseTrace(level: number): ReverseTrace {
   function make(primal: Value, node: TapeNode | null, leaf: boolean): ReverseValue {
     return { kind: 'traced', dtype: primal.dtype, shape: primal.shape, trace, primal, node, leaf }
   }
-  return trace
+  return claimTrace(trace)
 }
 
 function topological(outputs: readonly ReverseValue[]): TapeNode[] {
@@ -109,6 +111,8 @@ function topological(outputs: readonly ReverseValue[]): TapeNode[] {
  * @param leaves - The leaves to return cotangents for.
  * @returns One cotangent per leaf (zeros when the outputs do not depend on it).
  * @throws OmaiError with code `not-differentiable` when a cotangent reaches a primitive without derivative rules.
+ * @throws OmaiError with code `shape` or `dtype` when a primitive's vjp rule returns a cotangent whose shape or dtype
+ *   is not that of its input (the error names the primitive and the input).
  * @concept reverse-mode-autodiff
  * @example
  * ```ts
@@ -135,6 +139,7 @@ export function backward(
     if (g !== null) accumulate(o, g)
   })
   const order = topological(outputs)
+  const keep = new Set<ReverseValue>(leaves)
   for (let i = order.length - 1; i >= 0; i--) {
     const node = order[i] as TapeNode
     const gs = node.results.map((r) => cts.get(r) ?? null)
@@ -156,8 +161,15 @@ export function backward(
     )
     node.inputs.forEach((x, j) => {
       const g = ins[j] ?? null
-      if (g !== null && needs[j] === true) accumulate(x, g)
+      if (g === null || needs[j] !== true) return
+      // A cotangent has the shape and dtype of its input; a rule that returns anything else is reported here, with the
+      // primitive and the input, instead of being summed in by broadcasting.
+      expectSameAval(g, x, `primitive ${node.primitive.name}: the vjp rule returned a cotangent for input ${j}`)
+      accumulate(x, g)
     })
+    // The cotangents of this node's results are dead once its rule has run (every consumer comes earlier in the sweep),
+    // so they are released here instead of being held until the sweep returns; a requested leaf is kept.
+    for (const r of node.results) if (!keep.has(r)) cts.delete(r)
   }
   return leaves.map((leaf) => cts.get(leaf) ?? zeros(leaf.shape, { dtype: leaf.dtype }))
 }

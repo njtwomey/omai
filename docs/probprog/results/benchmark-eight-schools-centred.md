@@ -2,7 +2,7 @@
 
 Eight schools, centred: the planned inference methods against the exact, quadrature or analytic truth.
 
-Run on 2026-11-13 at commit 2cabaeb2; seed 0, budget scale 1 (plans 4, rows 40, scalePercent 100), 25.4 s.
+Run on 2026-11-14 at commit c0d668fe; seed 0, budget scale 1 (plans 4, rows 30, scalePercent 100), 24.6 s.
 
 **Passed**: 0 method(s) agree with the quadrature truth, 2 differ as expected; 2 reported
 
@@ -12,13 +12,13 @@ Rubin's eight schools with theta_j ~ N(mu, tau²): the centred hierarchy, whose 
 
 Truth (quadrature): grid quadrature of the posterior of (mu, tau) with the school effects integrated out in closed form (121 points per axis, evidence error 1.5e-5); each theta_j is the grid mixture of its conditional normals. Log evidence -31.3113.
 
-Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, vmp, gibbs, laplace, importance, tempered-smc, abc-smc, abc-rejection, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-natural, pathfinder. Not applicable: elliptical-slice (the prior of tau is halfCauchy, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); ep-multistart (ep-multistart starts the discrete messages of the graph from different values, and the model has no discrete or Bernoulli variable); bp (belief propagation sums over finite discrete variables, and 'mu', 'tau', 'theta' are continuous); em (no params to estimate); particle-filter (the model has no single scan); conjugate (no usable conjugate structure for mu, tau, theta); gaussian ('tau' is halfCauchy, not Gaussian); enumeration (continuous latent nodes (mu, tau, theta)); chain (the model has no single scan); svi-conjugate-natural (no usable conjugate structure for mu, tau, theta).
+Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, vmp, gibbs, laplace, importance, tempered-smc, abc-smc, abc-rejection, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-semi-implicit, svi-boosted, svi-forward-kl, svi-cubo, svi-f-divergence, svi-tail-adaptive, svi-deterministic, svi-discrete, svi-vimco, svi-natural, pathfinder, svgd. Not applicable: elliptical-slice (the prior of tau is halfCauchy, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); ep-multistart (ep-multistart starts the discrete messages of the graph from different values, and the model has no discrete or Bernoulli variable); bp (belief propagation sums over finite discrete variables, and 'mu', 'tau', 'theta' are continuous); em (no params to estimate); particle-filter (the model has no single scan); conjugate (no usable conjugate structure for mu, tau, theta); gaussian ('tau' is halfCauchy, not Gaussian); enumeration (continuous latent nodes (mu, tau, theta)); chain (the model has no single scan); svi-relaxed (no discrete latent sites); svi-straight-through (no discrete latent sites); svi-conjugate-natural (no usable conjugate structure for mu, tau, theta: the latent 'theta' (normal) is built on 'mu' (normal): two levels of latents have no single conjugate step); svi-graph (the factor factor:tau#0 (prior-site) has only a numeric variational rule (a quadrature of its expected log): it is not a conjugate-exponential factor, so a step of the natural parameters from a minibatch is not exact); svi-collapsed (the model has no Dirichlet, categorical latent: no label whose word is a lookup of a Dirichlet row (a `gate` over discrete branches), so there is nothing to collapse).
 
 | method | expectation | run | diagnostics | why |
 | --- | --- | --- | --- | --- |
 | nuts | reported | converged (1001 steps) | 8 divergences; R-hat high: mu, theta[6]; ESS low: tau | divergent transitions near tau = 0 and a tau that is too large: the funnel (the non-centred model has none) |
 | tempered-smc | reported | converged (2 steps) | weights ESS 1051 | particles with MCMC moves in the funnel: noisier tau than the non-centred model |
-| laplace | expected to differ | completed (75 steps) | degenerate mode (on the boundary of a scale, or an ill-conditioned Hessian) | the mode of the centred density is at tau -> 0 (the density is unbounded there): the fit is not a posterior |
+| laplace | expected to differ | diverged (75 steps) | laplace: the posterior mode is degenerate, so there is no Gaussian to take at it: the log density increases without bound (or into a spike of vanishing width) towards a scale of 0, as in the neck of a funnel, and the Hessian there is not a covariance (the mode is on a boundary of the support, not a point of the posterior: tau (unconstrained -13.8) ran off to an extreme (the density is unbounded towards it, as the centred hierarchical posterior is as its scale goes to 0); the covariance is ill-conditioned (condition number infinite): the Hessian is singular in some direction, so the normal approximation does not describe the posterior); use the non-centred parameterisation, or a sampler; degenerate mode (on the boundary of a scale, or an ill-conditioned Hessian) | the mode of the centred density is at tau -> 0 (the density is unbounded there): the fit is not a posterior |
 | svi | expected to differ | completed (1500 steps) | - | a mean-field normal on log tau: underestimates the spread of tau and of every effect |
 
 | method | quantity | mean | sd | mean error (sd) | mean z | sd ratio | KS | W1 (sd) | KL | ESS |
@@ -43,16 +43,6 @@ Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, 
 | tempered-smc | theta[5] | 3.96 | 4.67 | -0.0172 | -0.689 | 0.968 | 0.036 | 0.0532 | 0.0184 | 1500 |
 | tempered-smc | theta[6] | 6.59 | 5.13 | 0.0578 | 2.21 | 1.01 | 0.0354 | 0.0589 | 0.00897 | 1500 |
 | tempered-smc | theta[7] | 5.11 | 5.44 | 0.0478 | 1.8 | 1.03 | 0.0441 | 0.0618 | 0.0183 | 1500 |
-| laplace | mu | 1.36 | 3.13 | -0.915 | -61.4 | 0.942 | 0.372 | 0.915 | 0.468 | 4000 |
-| laplace | tau | Infinity | NaN | Infinity | NaN | NaN | 0.51 | NaN | 5.16 | 4000 |
-| laplace | theta[0] | 1.36 | 3.13 | -0.867 | -98.1 | 0.559 | 0.449 | 0.869 | 1.14 | 4000 |
-| laplace | theta[1] | 1.36 | 3.13 | -0.765 | -72.4 | 0.669 | 0.384 | 0.774 | 0.77 | 4000 |
-| laplace | theta[2] | 1.36 | 3.13 | -0.487 | -51.9 | 0.594 | 0.318 | 0.565 | 0.547 | 4000 |
-| laplace | theta[3] | 1.36 | 3.13 | -0.71 | -68.7 | 0.654 | 0.37 | 0.725 | 0.735 | 4000 |
-| laplace | theta[4] | 1.36 | 3.13 | -0.484 | -45.6 | 0.671 | 0.29 | 0.537 | 0.401 | 4000 |
-| laplace | theta[5] | 1.36 | 3.13 | -0.555 | -54.2 | 0.647 | 0.322 | 0.6 | 0.502 | 4000 |
-| laplace | theta[6] | 1.36 | 3.13 | -0.972 | -99.9 | 0.615 | 0.468 | 0.972 | 1.2 | 4000 |
-| laplace | theta[7] | 1.36 | 3.13 | -0.66 | -70.7 | 0.591 | 0.372 | 0.69 | 0.768 | 4000 |
 | svi | mu | 3.82 | 2.09 | -0.174 | -17.5 | 0.629 | 0.174 | 0.329 | 0.302 | 4000 |
 | svi | tau | 6.48 | 1.7 | 0.894 | 107 | 0.529 | 0.614 | 0.963 | 2.9 | 4000 |
 | svi | theta[0] | 6.7 | 5.25 | 0.0879 | 5.92 | 0.939 | 0.0967 | 0.169 | 0.0371 | 4000 |
@@ -63,3 +53,7 @@ Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, 
 | svi | theta[5] | 3.11 | 4.27 | -0.193 | -13.8 | 0.885 | 0.109 | 0.228 | 0.0388 | 4000 |
 | svi | theta[6] | 7.28 | 4.51 | 0.195 | 13.9 | 0.887 | 0.137 | 0.248 | 0.0543 | 4000 |
 | svi | theta[7] | 4.22 | 4.84 | -0.119 | -8.23 | 0.915 | 0.0609 | 0.135 | 0.0165 | 4000 |
+
+Notes:
+
+- laplace: no draws of mu, tau, theta[0], theta[1], theta[2], theta[3], theta[4], theta[5], theta[6], theta[7] (its posterior does not hold those sites)

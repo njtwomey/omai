@@ -41,10 +41,15 @@ import {
   identity,
   matrices,
   mT,
+  requireSymmetric,
   squareSize,
   sym,
 } from './_matrix.ts'
 import { triangularSolve } from './triangular.ts'
+
+interface CholeskyParams {
+  readonly symmetrise: boolean
+}
 
 const lowerSolve = (l: Value, b: Value, transpose = false): Value =>
   triangularSolve(l, b, { lower: true, transpose, unitDiagonal: false })
@@ -52,13 +57,16 @@ const lowerSolve = (l: Value, b: Value, transpose = false): Value =>
 // Phi(X): the lower triangle with the diagonal halved.
 const phi = (x: Value): Value => sub(tril(x), mul(diagEmbed(diagPart(x)), 0.5))
 
-const choleskyPrimitive: Primitive<null> = definePrimitive<null>({
+const choleskyPrimitive: Primitive<CholeskyParams> = definePrimitive<CholeskyParams>({
   name: 'cholesky',
   abstractEval: (xs) => [arg(xs, 0)],
-  impl: ([a]) => {
+  impl: ([a], { symmetrise }) => {
     const x = a as NonNullable<typeof a>
     const n = squareSize(x.shape, 'cholesky')
-    const parts = matrices(x, 'cholesky').map((m) => choleskyKernel(m, n))
+    const parts = matrices(x, 'cholesky').map((m) => {
+      if (!symmetrise) requireSymmetric(m, n, 'cholesky')
+      return choleskyKernel(m, n)
+    })
     return [assemble(x, x.dtype as FloatDType, x.shape.slice(0, -2), [n, n], parts)]
   },
   // dL = L Phi(L^{-1} sym(dA) L^{-T}) (Murray 2016), with the input tangent symmetrised.
@@ -80,14 +88,22 @@ const choleskyPrimitive: Primitive<null> = definePrimitive<null>({
   batch: (xs, ds, p, n) => batchLeading(choleskyPrimitive, xs, ds, p, n),
 })
 
+/** Options of {@link cholesky}. */
+export interface CholeskyOptions {
+  /** Factor the symmetric part `(A + A^T) / 2` of whatever is given, without the symmetry check (default false). */
+  readonly symmetrise?: boolean
+}
+
 /**
- * The Cholesky factor L of a symmetric positive-definite matrix, A = L L^T (numpy.linalg.cholesky). A is used through
- * its symmetric part (A + A^T) / 2, the same as numpy for symmetric input.
+ * The Cholesky factor L of a symmetric positive-definite matrix, A = L L^T (numpy.linalg.cholesky). A symmetric input is factored
+ * as it is; one whose asymmetry exceeds 1e-2 of its largest entry is refused (it is not what the caller means: numpy reads the lower
+ * triangle, and this reads the symmetric part), unless `symmetrise` asks for the symmetric part (A + A^T) / 2.
  *
  * @param a - Symmetric positive-definite matrix `[..., n, n]`.
+ * @param options - `symmetrise`.
  * @returns Lower-triangular L, differentiable (the derivative treats A as symmetric).
  * @throws OmaiError with code `value` when the input has a NaN or infinite entry.
- * @throws OmaiError with code `value` when A is not positive definite.
+ * @throws OmaiError with code `value` when A is not positive definite, or not symmetric to 1e-2 of its largest entry (without `symmetrise`).
  * @concept linear-algebra
  * @index function Cholesky factor of a symmetric positive-definite matrix.
  * @example
@@ -97,9 +113,9 @@ const choleskyPrimitive: Primitive<null> = definePrimitive<null>({
  * toArray(cholesky([[4, 2], [2, 2]])) // => [[2, 0], [1, 1]]
  * ```
  */
-export function cholesky(a: TensorLike): Value {
+export function cholesky(a: TensorLike, options: CholeskyOptions = {}): Value {
   const [av] = promoteFloat(a) as [Value]
-  return bind1(choleskyPrimitive, [av], null)
+  return bind1(choleskyPrimitive, [av], { symmetrise: options.symmetrise ?? false })
 }
 
 /**
@@ -166,8 +182,13 @@ export function choleskyJitter(a: TensorLike, maxJitter = 1e-4): JitteredCholesk
   const [av] = promoteFloat(a) as [Value]
   const n = squareSize(av.shape, 'choleskyJitter')
   assertFinite('choleskyJitter', toFlat(primalOf(av)))
+  // A jitter does not repair asymmetry either, so the ladder is not walked for it.
+  if (av.shape.length === 2) requireSymmetric(toFlat(primalOf(av)), n, 'choleskyJitter')
   try {
-    return { l: cholesky(av), jitter: 0 }
+    const l = cholesky(av)
+    // A pivot below eps^2 of the largest diagonal entry is a matrix that is singular to working precision whatever its
+    // factorisation says (a solve with it divides by that pivot twice and overflows): it takes the ladder as well.
+    if (pivotsAdequate(l, av, n)) return { l, jitter: 0 }
   } catch {
     // Not positive definite as given: walk up the ladder.
   }
@@ -181,6 +202,21 @@ export function choleskyJitter(a: TensorLike, maxJitter = 1e-4): JitteredCholesk
     }
   }
   throw new OmaiError('value', `choleskyJitter: not positive definite even with relative jitter ${maxJitter}`)
+}
+
+/** Whether every pivot of the factor satisfies l_jj^2 >= eps^2 max_j a_jj (about 5e-32 of the largest diagonal entry). */
+function pivotsAdequate(l: Value, a: Value, n: number): boolean {
+  if (a.shape.length !== 2) return true
+  const factor = toFlat(primalOf(l))
+  const input = toFlat(primalOf(a))
+  let largest = 0
+  for (let j = 0; j < n; j++) largest = Math.max(largest, input[j * n + j] ?? 0)
+  const floor = Number.EPSILON * Number.EPSILON * largest
+  for (let j = 0; j < n; j++) {
+    const p = factor[j * n + j] ?? 0
+    if (p * p < floor || !(p > 0)) return false
+  }
+  return true
 }
 
 function sumDiagonal(a: Value): number {
@@ -204,15 +240,37 @@ export function choFactor(a: TensorLike): { readonly c: Value; readonly lower: t
 
 function rankOne(l: TensorLike, x: TensorLike, sign: 1 | -1, name: string): Tensor {
   const factor = concreteOrThrow(promoteFloat(l)[0] as Tensor, name)
-  const n = factor.shape[0] ?? 0
+  if (factor.shape.length !== 2)
+    throw new OmaiError('shape', `${name}: expected a matrix, got ${factor.shape.length} axes`)
+  const n = squareSize(factor.shape, name)
+  const update = concreteOrThrow(promoteFloat(x)[0] as Tensor, name)
+  if (update.data.length !== n)
+    throw new OmaiError(
+      'shape',
+      `${name}: the vector must have ${n} entries (the size of the factor), got ${update.data.length}`,
+    )
   const lv = Float64Array.from(factor.data)
-  const v = Float64Array.from(concreteOrThrow(promoteFloat(x)[0] as Tensor, name).data)
+  const v = Float64Array.from(update.data)
+  // A diagonal entry or vector entry beyond about 1e150 (or below 1e-150) has a square outside the double range: such an
+  // entry takes the form without squares. At ordinary scale the plain formula runs, and its bits are unchanged.
+  const wide = (a: number, b: number): boolean => {
+    const m = Math.max(Math.abs(a), Math.abs(b))
+    return m > 1e150 || (m < 1e-150 && m > 0)
+  }
   for (let k = 0; k < n; k++) {
     const lkk = lv[k * n + k] ?? 0
     const xk = v[k] ?? 0
-    const r2 = lkk * lkk + sign * xk * xk
-    if (!(r2 > 0)) throw new OmaiError('value', `${name}: the result is not positive definite`)
-    const r = Math.sqrt(r2)
+    let r: number
+    if (!wide(lkk, xk)) {
+      const r2 = lkk * lkk + sign * xk * xk
+      if (!(r2 > 0)) throw new OmaiError('value', `${name}: the result is not positive definite`)
+      r = Math.sqrt(r2)
+    } else if (sign === 1) r = Math.hypot(lkk, xk)
+    else {
+      // sqrt(lkk^2 - xk^2) = sqrt(lkk - |xk|) sqrt(lkk + |xk|), positive only when |xk| < lkk.
+      if (!(Math.abs(xk) < lkk)) throw new OmaiError('value', `${name}: the result is not positive definite`)
+      r = Math.sqrt(lkk - Math.abs(xk)) * Math.sqrt(lkk + Math.abs(xk))
+    }
     const c = r / lkk
     const s = xk / lkk
     lv[k * n + k] = r

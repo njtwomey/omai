@@ -68,6 +68,25 @@ describe('polynomials against numpy and scipy', () => {
   }
 })
 
+describe('numerics review F06: powerToOrtho cleans the rounding residue relative to the coefficients, not to 1e-14', () => {
+  // The Legendre series of 1e-20 (1 + 2 x) is 1e-20 [1, 2]: P_0 = 1 and P_1 = x, so a power basis [1e-20, 2e-20] is the series.
+  it('keeps coefficients of any scale', () => {
+    for (const scale of [1e-300, 1e-100, 1e-20, 1, 1e100]) {
+      const got = toFlat(P.powerToOrtho('legendre', [scale, 2 * scale]))
+      expect(Math.abs((got[0] as number) / scale - 1)).toBeLessThan(1e-15)
+      expect(Math.abs((got[1] as number) / (2 * scale) - 1)).toBeLessThan(1e-15)
+    }
+    // x^2 = (2 P_2 + P_0) / 3 and 1e-20 x^2 likewise.
+    const got = toFlat(P.powerToOrtho('legendre', [0, 0, 3e-20]))
+    expect(Math.abs((got[2] as number) / 2e-20 - 1)).toBeLessThan(1e-14)
+    expect(Math.abs((got[0] as number) / 1e-20 - 1)).toBeLessThan(1e-14)
+    expect(got[1]).toBe(0)
+  })
+  it('still cleans the residue: the Chebyshev series of 4 x^3 - 3 x is exactly T_3', () => {
+    expect(toFlat(P.powerToOrtho('chebyshev', [0, -3, 0, 4]))).toEqual([0, 0, 0, 1])
+  })
+})
+
 describe('polynomial properties', () => {
   it('polyval is differentiable in points and coefficients', () => {
     expect(item(grad((x: Value) => P.polyval(x, [1, 2, 3]))(tensor(2)) as Value)).toBe(14)

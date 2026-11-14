@@ -7,21 +7,38 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   add,
+  arg,
+  batchLeading,
+  bind1,
   concat,
+  definePrimitive,
   expandDims,
-  eye,
+  type FloatDType,
   flip,
+  type MaybeZero,
+  matmul,
+  moveaxis,
   mul,
+  neg,
+  type Primitive,
   pad,
   promoteFloat,
   reshape,
+  sizeOf,
   sliceAxis,
+  squeeze,
+  stack,
+  sub,
+  sum,
   swapaxes,
   type TensorLike,
   take,
   type Value,
   zeros,
 } from '../../tensor/index.ts'
+import { assertFinite } from '../_vector.ts'
+import { bandedSolveKernel, toeplitzSolveKernel } from './_banded.ts'
+import { asColumns, assemble, broadcastBatch, matrices, matrixShape, mT } from './_matrix.ts'
 import { solve } from './lu.ts'
 
 const indexMatrix = (rows: number, cols: number, f: (i: number, j: number) => number): number[] =>
@@ -140,14 +157,110 @@ export function blockDiag(...blocks: readonly TensorLike[]): Value {
   return concat(rows, 0)
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Banded solves: a primitive with its own derivative rules, in the band storage of the inputs.
+
+/** `x` moved along `axis`: entry i of the result is entry i + shift of `x`, and 0 where that falls outside. */
+function shifted(x: Value, shift: number, axis: number): Value {
+  const rank = x.shape.length
+  const a = axis < 0 ? rank + axis : axis
+  const n = x.shape[a] ?? 0
+  if (shift === 0) return x
+  if (Math.abs(shift) >= n) return mul(x, 0)
+  const widths = x.shape.map(() => [0, 0] as [number, number])
+  if (shift > 0) {
+    widths[a] = [0, shift]
+    return pad(sliceAxis(x, a, shift, n), widths)
+  }
+  widths[a] = [-shift, 0]
+  return pad(sliceAxis(x, a, 0, n + shift), widths)
+}
+
+/** Band row `r` of `ab` (`[..., l + u + 1, n]`) as `[..., n]`. */
+function bandRow(ab: Value, r: number): Value {
+  return squeeze(sliceAxis(ab, -2, r, r + 1), -2)
+}
+
+/** The product A X of the banded matrix in band storage with X `[..., n, k]`, from tensor operations (differentiable). */
+function bandedProduct(ab: Value, x: Value, lower: number, upper: number): Value {
+  let y: Value | undefined
+  for (let r = 0; r <= lower + upper; r++) {
+    // A[i, j] = ab[u + i - j, j]: row r holds the diagonal j - i = u - r, and contributes ab[r, j] x[j] to row i = j - (u - r).
+    const term = shifted(mul(expandDims(bandRow(ab, r), -1), x), upper - r, -2)
+    y = y === undefined ? term : add(y, term)
+  }
+  return y as Value
+}
+
+/** The band storage of A^T from that of A (bandwidths swapped): row r' is row l + u - r' of `ab` moved along the columns. */
+function bandedTranspose(ab: Value, lower: number, upper: number): Value {
+  const rows: Value[] = []
+  for (let r = 0; r <= lower + upper; r++) rows.push(shifted(bandRow(ab, lower + upper - r), -(lower - r), -1))
+  return stack(rows, -2)
+}
+
+/** The cotangent of the band storage, -(G X^T) restricted to the band: entry [r, c] is -sum_k G[c + r - u, k] X[c, k]. */
+function bandedCotangent(g: Value, x: Value, lower: number, upper: number): Value {
+  const rows: Value[] = []
+  for (let r = 0; r <= lower + upper; r++) rows.push(neg(sum(mul(shifted(g, r - upper, -2), x), -1)))
+  return stack(rows, -2)
+}
+
+interface BandParams {
+  readonly lower: number
+  readonly upper: number
+}
+
+const bandedPrimitive: Primitive<BandParams> = definePrimitive<BandParams>({
+  name: 'solveBanded',
+  abstractEval: (xs) => [arg(xs, 1)],
+  impl: ([ab, b], { lower, upper }) => {
+    const band = ab as NonNullable<typeof ab>
+    const rhs = b as NonNullable<typeof b>
+    const { m: rows, n } = matrixShape(band.shape, 'solveBanded')
+    if (rows !== lower + upper + 1) throw new OmaiError('shape', `solveBanded: ab needs ${lower + upper + 1} rows`)
+    const { batch, m: rhsRows, n: k } = matrixShape(rhs.shape, 'solveBanded')
+    if (rhsRows !== n) throw new OmaiError('shape', `solveBanded: b has ${rhsRows} rows, the matrix has ${n}`)
+    const bs = matrices(rhs, 'solveBanded')
+    const parts = matrices(band, 'solveBanded').map((m, i) =>
+      bandedSolveKernel(m, lower, upper, n, bs[i] as Float64Array, k),
+    )
+    return [assemble(rhs, rhs.dtype as FloatDType, batch, [n, k], parts)]
+  },
+  // X = A^{-1} B: dX = A^{-1} (dB - dA X), with dA in band storage.
+  jvp: ([ab], [tab, tb], p, [x]) => {
+    let rhs: MaybeZero = tb ?? null
+    if (tab !== null && tab !== undefined) {
+      const term = bandedProduct(tab, x as Value, p.lower, p.upper)
+      rhs = rhs === null ? neg(term) : sub(rhs, term)
+    }
+    return [rhs === null ? null : bind1(bandedPrimitive, [ab as Value, rhs], p)]
+  },
+  // dB = A^{-T} dX (a banded solve with the transposed band), dA = -dB X^T on the band.
+  vjp: ([g], [ab], p, [x]) => {
+    if (g === null || g === undefined) return [null, null]
+    const gb = bind1(bandedPrimitive, [bandedTranspose(ab as Value, p.lower, p.upper), g], {
+      lower: p.upper,
+      upper: p.lower,
+    })
+    return [bandedCotangent(gb, x as Value, p.lower, p.upper), gb]
+  },
+  batch: (xs, ds, p, n) => batchLeading(bandedPrimitive, xs, ds, p, n),
+  describe: (p) => `${p.lower} sub- and ${p.upper} super-diagonals`,
+})
+
 /**
- * Solve a tridiagonal system (the matrix built from its three diagonals, then an LU solve).
+ * Solve a tridiagonal system by the banded LU with partial pivoting, O(n) in time and memory (the dense matrix is never built;
+ * the solver is {@link solveBanded} with one sub- and one super-diagonal, and so as stable as the dense LU, not the unpivoted
+ * Thomas algorithm). A zero pivot throws as the dense `solve` does.
  *
  * @param lower - Sub-diagonal `[n - 1]`.
  * @param diagonal - Diagonal `[n]`.
  * @param upper - Super-diagonal `[n - 1]`.
  * @param b - Right-hand side `[n]` or `[n, k]`.
- * @returns The solution, differentiable in every argument.
+ * @returns The solution, differentiable in every argument (a banded solve, with cotangents in the three bands).
+ * @throws OmaiError with code `value` when the matrix is exactly singular or an input is not finite.
+ * @throws OmaiError with code `shape` when the bands do not fit the diagonal.
  * @example
  * ```ts
  * import { solveTridiagonal } from 'omai-engine/numerics/linalg'
@@ -158,20 +271,34 @@ export function blockDiag(...blocks: readonly TensorLike[]): Value {
 export function solveTridiagonal(lower: TensorLike, diagonal: TensorLike, upper: TensorLike, b: TensorLike): Value {
   const [l, d, u] = promoteFloat(lower, diagonal, upper) as [Value, Value, Value]
   const n = d.shape[0] ?? 0
-  const matrix = add(
-    add(mul(expandDims(d, -1), eye(n)), mul(expandDims(pad(u, [[0, 1]]), -1), eye(n, n, 1))),
-    mul(expandDims(pad(l, [[1, 0]]), -1), eye(n, n, -1)),
+  const bands = Math.max(n - 1, 0)
+  if (
+    d.shape.length !== 1 ||
+    l.shape.length !== 1 ||
+    u.shape.length !== 1 ||
+    l.shape[0] !== bands ||
+    u.shape[0] !== bands
   )
-  return solve(matrix, b)
+    throw new OmaiError(
+      'shape',
+      `solveTridiagonal: the sub- and super-diagonal need ${bands} entries for a diagonal of ${n}`,
+    )
+  // Band storage with l = u = 1: ab[0, j] = A[j - 1, j], ab[1, j] = A[j, j], ab[2, j] = A[j + 1, j].
+  const ab = n === 0 ? zeros([3, 0]) : stack([pad(u, [[1, 0]]), d, pad(l, [[0, 1]])], 0)
+  return solveBanded([1, 1], ab, b)
 }
 
 /**
- * Solve a banded system given in LAPACK's band storage (scipy.linalg.solve_banded): `ab[u + i - j, j] = A[i, j]`.
+ * Solve a banded system given in LAPACK's band storage (scipy.linalg.solve_banded): `ab[u + i - j, j] = A[i, j]`, by LU with
+ * partial pivoting over the band (LAPACK's gbsv): O(n l (l + u)) time and O(n (l + u)) memory, where a dense solve is O(n^3) and
+ * O(n^2). The pivots and the order of the operations are those of the dense LU, so the result is the same to the last bit.
  *
  * @param bandwidths - `[l, u]`, the numbers of sub- and super-diagonals.
- * @param ab - Band storage `[l + u + 1, n]`.
+ * @param ab - Band storage `[l + u + 1, n]` (a leading batch is allowed).
  * @param b - Right-hand side `[n]` or `[n, k]`.
- * @returns The solution, differentiable.
+ * @returns The solution, differentiable in `ab` and `b` (the cotangent of `ab` is a band).
+ * @throws OmaiError with code `value` when the matrix is exactly singular or an input is not finite.
+ * @throws OmaiError with code `shape` when `ab` has not `l + u + 1` rows.
  * @example
  * ```ts
  * import { solveBanded } from 'omai-engine/numerics/linalg'
@@ -180,23 +307,95 @@ export function solveTridiagonal(lower: TensorLike, diagonal: TensorLike, upper:
  * ```
  */
 export function solveBanded(bandwidths: readonly [number, number], ab: TensorLike, b: TensorLike): Value {
-  const [band] = promoteFloat(ab) as [Value]
   const [l, u] = bandwidths
-  const n = band.shape[1] ?? 0
-  if ((band.shape[0] ?? 0) !== l + u + 1) throw new OmaiError('shape', `solveBanded: ab needs ${l + u + 1} rows`)
-  const flat = concat([reshape(band, [(l + u + 1) * n]), zeros([1])])
-  const zero = (l + u + 1) * n
-  const idx = indexMatrix(n, n, (i, j) => (i - j > l || j - i > u ? zero : (u + i - j) * n + j))
-  return solve(reshape(take(flat, idx), [n, n]), b)
+  if (!Number.isInteger(l) || !Number.isInteger(u) || l < 0 || u < 0)
+    throw new OmaiError('value', 'solveBanded: the bandwidths must be non-negative integers')
+  const [band, rhs] = promoteFloat(ab, b) as [Value, Value]
+  if (band.shape.length < 2 || (band.shape[band.shape.length - 2] ?? 0) !== l + u + 1)
+    throw new OmaiError('shape', `solveBanded: ab needs ${l + u + 1} rows`)
+  const cols = asColumns(band, rhs)
+  const [bandB, rhsB] = broadcastBatch(band, cols.b)
+  const x = bind1(bandedPrimitive, [bandB, rhsB], { lower: l, upper: u })
+  return cols.vector ? squeeze(x, -1) : x
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Toeplitz solves: Levinson's recursion, with the derivative rules of a general solve on the two defining vectors.
+
+/** The sums along the diagonals of a square matrix `[n, n]`: entry `(i - j) + n - 1` is the sum of the entries with that i - j. */
+function diagonalSums(m: Value): Value {
+  const n = m.shape[0] ?? 0
+  // Each row flipped and padded to 2n, flattened and cut to rows of 2n - 1: entry (i, j) lands in column i + (n - 1 - j).
+  const padded = pad(flip(m, 1), [
+    [0, 0],
+    [0, n],
+  ])
+  const cut = sliceAxis(reshape(padded, [2 * n * n]), 0, 0, n * (2 * n - 1))
+  return sum(reshape(cut, [n, 2 * n - 1]), 0)
+}
+
+const toeplitzPrimitive: Primitive<null> = definePrimitive<null>({
+  name: 'solveToeplitz',
+  abstractEval: (xs) => [arg(xs, 2)],
+  impl: ([c, r, b]) => {
+    const col = c as NonNullable<typeof c>
+    const row = r as NonNullable<typeof r>
+    const rhs = b as NonNullable<typeof b>
+    const n = col.shape[0] ?? 0
+    const k = rhs.shape[1] ?? 1
+    assertFinite('solveToeplitz', col.data, 'c')
+    assertFinite('solveToeplitz', row.data, 'r')
+    assertFinite('solveToeplitz', rhs.data, 'b')
+    const x = toeplitzSolveKernel(
+      Float64Array.from(col.data),
+      Float64Array.from(row.data),
+      n,
+      Float64Array.from(rhs.data),
+      k,
+    )
+    return [assemble(rhs, rhs.dtype as FloatDType, [], [n, k], [x])]
+  },
+  // X = T^{-1} B: dX = T^{-1} (dB - dT X), dT the Toeplitz matrix of the tangents of c and r.
+  jvp: ([c, r], [tc, tr, tb], _p, [x]) => {
+    const cv = c as Value
+    const rv = r as Value
+    let rhs: MaybeZero = tb ?? null
+    if ((tc !== null && tc !== undefined) || (tr !== null && tr !== undefined)) {
+      const dt = toeplitz(tc ?? mul(cv, 0), tr ?? mul(rv, 0))
+      const term = matmul(dt, x as Value)
+      rhs = rhs === null ? neg(term) : sub(rhs, term)
+    }
+    return [rhs === null ? null : bind1(toeplitzPrimitive, [cv, rv, rhs], null)]
+  },
+  // dB = T^{-T} dX, and dT = -dB X^T: the entry at i - j = k belongs to c[k] (i >= j) or r[-k] (j > i).
+  vjp: ([g], [c, r], _p, [x]) => {
+    if (g === null || g === undefined) return [null, null, null]
+    const cv = c as Value
+    const rv = r as Value
+    const n = cv.shape[0] ?? 0
+    // T^T has the first column [c[0], r[1], ...] and the first row c.
+    const transposedColumn = concat([sliceAxis(cv, 0, 0, 1), sliceAxis(rv, 0, 1, n)])
+    const gb = bind1(toeplitzPrimitive, [transposedColumn, cv, g], null)
+    const sums = diagonalSums(neg(matmul(gb, mT(x as Value))))
+    // sums[(i - j) + n - 1] is the sum of the cotangent along the diagonal i - j.
+    const gc = sliceAxis(sums, 0, n - 1, 2 * n - 1)
+    const gr = n > 1 ? concat([mul(sliceAxis(sums, 0, 0, 1), 0), flip(sliceAxis(sums, 0, 0, n - 1))]) : mul(gc, 0)
+    return [gc, gr, gb]
+  },
+})
+
 /**
- * Solve a Toeplitz system T x = b (scipy.linalg.solve_toeplitz).
+ * Solve a Toeplitz system T x = b (scipy.linalg.solve_toeplitz) by Levinson's recursion, O(n^2) time and O(n) memory per column (a
+ * dense LU is O(n^3) and O(n^2)). The recursion needs every leading principal minor to be non-zero and is less accurate than
+ * the LU when one is small: such a system (a zero or tiny leading element, a nearly singular minor) is solved by the dense LU with
+ * partial pivoting instead, so the answer and the failure on a singular matrix are those of `solve(toeplitz(c, r), b)`.
  *
- * @param c - First column.
- * @param r - First row (defaults to `c`).
- * @param b - Right-hand side.
- * @returns The solution, differentiable.
+ * @param c - First column `[n]`.
+ * @param r - First row `[n]` (defaults to `c`; `r[0]` is ignored).
+ * @param b - Right-hand side `[n]`, `[n, k]`, or with leading batch axes.
+ * @returns The solution, differentiable in `c`, `r` and `b`.
+ * @throws OmaiError with code `value` when the matrix is exactly singular or an input is not finite.
+ * @throws OmaiError with code `shape` when `c` and `r` are not vectors of one length, or `b` does not fit.
  * @example
  * ```ts
  * import { solveToeplitz } from 'omai-engine/numerics/linalg'
@@ -205,7 +404,20 @@ export function solveBanded(bandwidths: readonly [number, number], ab: TensorLik
  * ```
  */
 export function solveToeplitz(c: TensorLike, r: TensorLike | undefined, b: TensorLike): Value {
-  return solve(toeplitz(c, r), b)
+  const [col, row, rhs] = promoteFloat(c, r ?? c, b) as [Value, Value, Value]
+  const n = col.shape[0] ?? 0
+  if (col.shape.length !== 1 || row.shape.length !== 1 || row.shape[0] !== n)
+    throw new OmaiError('shape', 'solveToeplitz: c and r must be vectors of the same length')
+  const vector = rhs.shape.length === 1
+  const cols = vector ? expandDims(rhs, -1) : rhs
+  const rows = cols.shape[cols.shape.length - 2] ?? 0
+  if (rows !== n) throw new OmaiError('shape', `solveToeplitz: b has ${rows} rows, the matrix has ${n}`)
+  // The batch axes of b are folded into the columns: the rows go first, the rest is one axis of columns.
+  const moved = moveaxis(cols, -2, 0)
+  const folded = reshape(moved, [n, sizeOf(moved.shape.slice(1))])
+  const x = bind1(toeplitzPrimitive, [col, row, folded], null)
+  const unfolded = moveaxis(reshape(x, moved.shape), 0, -2)
+  return vector ? squeeze(unfolded, -1) : unfolded
 }
 
 /**

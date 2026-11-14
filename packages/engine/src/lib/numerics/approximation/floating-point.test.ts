@@ -1,6 +1,43 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { FLOAT_FORMATS, type FloatFormatName, machineEpsilon, roundToFormat, toBfloat16, toFloat16 } from './index.ts'
+import {
+  compensatedSum,
+  FLOAT_FORMATS,
+  type FloatFormatName,
+  machineEpsilon,
+  roundToFormat,
+  toBfloat16,
+  toFloat16,
+  twoProduct,
+  twoSum,
+} from './index.ts'
+
+describe('numerics review F19: error-free transformations at the edges of the range', () => {
+  it('twoSum and twoProduct return a zero error term where the result overflows, not NaN', () => {
+    expect(twoSum(1e308, 1e308)).toEqual([Infinity, 0])
+    expect(twoProduct(1e308, 10)).toEqual([Infinity, 0])
+    expect(twoProduct(1e301, 1)).toEqual([1e301, 0])
+  })
+  it('twoProduct above 6.7e299 equals the exact power-of-two scaling of the ordinary case', () => {
+    const k = 2 ** 1000
+    for (const [a, b] of [
+      [0.1, 0.3],
+      [1 / 3, 7],
+      [Math.PI, Math.E],
+    ] as const) {
+      const [p0, e0] = twoProduct(a, b)
+      expect(e0).not.toBe(0)
+      expect(twoProduct(a * k, b)).toEqual([p0 * k, e0 * k])
+      expect(twoProduct(b, a * k)).toEqual([p0 * k, e0 * k])
+    }
+  })
+  it("compensatedSum 'kahan' is Infinity, not NaN, when a term is infinite", () => {
+    expect(compensatedSum([1, Infinity, 1], 'kahan')).toBe(Infinity)
+    expect(compensatedSum([1, Infinity, 1], 'neumaier')).toBe(Infinity)
+    expect(compensatedSum([1, -Infinity, 1], 'kahan')).toBe(-Infinity)
+    expect(compensatedSum([1, 1e100, 1, -1e100], 'kahan')).toBe(0)
+  })
+})
 
 /** bfloat16 by its bit definition: the top 16 bits of the float32, rounded to nearest even on the lower 16. */
 function bfloat16ByBits(x: number): number {

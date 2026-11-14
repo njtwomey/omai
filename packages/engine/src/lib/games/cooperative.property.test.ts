@@ -21,20 +21,10 @@ import {
 
 const RUNS = 30
 
-/**
- * A worth of a coalition. A double below 1e-9 counts as zero: the generator otherwise draws subnormal numbers (a worth of 1e-310 has
- * been drawn), which are not games and on which the interior-point program of the nucleolus returns NaN (a known weakness of the
- * solver on degenerate input, found by CI on 2026-11-13 with a random seed).
- */
-const worth: fc.Arbitrary<number> = fc.oneof(
-  fc.double({ min: 0, max: 1, noNaN: true }).map((x) => (x < 1e-9 ? 0 : x)),
-  fc.integer({ min: 0, max: 2 }),
-)
-
 /** A random game with worths in [0, 1) (integers sometimes, to produce ties and symmetric players). */
 const game: fc.Arbitrary<CoalitionalGame> = fc.integer({ min: 2, max: 5 }).chain((n) =>
   fc
-    .array(worth, {
+    .array(fc.oneof(fc.double({ min: 0, max: 1, noNaN: true }), fc.integer({ min: 0, max: 2 })), {
       minLength: 2 ** n - 1,
       maxLength: 2 ** n - 1,
     })
@@ -224,5 +214,31 @@ describe('the Shapley interaction index (property)', () => {
     const g = coalitionalGame(4, (s) => s.reduce((a, i) => a + i + 1, 0))
     const index = shapleyInteractionIndex(g)
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if (i !== j) expect(index[i]?.[j]).toBeCloseTo(0, 14)
+  })
+})
+
+describe('the nucleolus of games with subnormal and tiny worths (counterexamples found with the unrestricted worth generator)', () => {
+  it('returns an imputation, not NaN, for worths of 2.7e-310 beside a worth of 2 (the interior point failed on these)', () => {
+    // Found on 2026-11-13 by CI with a random seed: the program of the second stage had equality rows that differed from the data by
+    // the rounding of v(S) + t, and its solution came back NaN.
+    const g = coalitionalGame(
+      3,
+      [
+        0, 3.5e-323, 0, 4.580241615493178e-134, 7.675895905417721e-200, 1, 3.100438559060484e-212,
+        5.382245978519281e-14,
+      ],
+    )
+    const x = nucleolus(g)
+    expect(x.every(Number.isFinite)).toBe(true)
+    let total = 0
+    for (const v of x) total += v
+    expect(total).toBeCloseTo(5.382245978519281e-14, 12)
+  })
+  it('returns finite allocations for 4-player games with worths of 2.7e-310 and 5e-324', () => {
+    const tiny = [
+      2.7e-310, 5e-324, 2.7e-310, 1e-300, 2.7e-310, 3e-305, 2.7e-310, 2.7e-310, 1e-323, 2, 2.7e-310, 2.7e-310, 2.7e-310,
+      2.7e-310, 1e-299,
+    ]
+    expect(nucleolus(coalitionalGame(4, [0, ...tiny])).every(Number.isFinite)).toBe(true)
   })
 })

@@ -25,7 +25,17 @@ import {
   where,
 } from '../../tensor/index.ts'
 import { eighKernel, eighQlKernel } from './_kernels.ts'
-import { assemble, diagEmbed, diagPart, matrices, mT, namingNonFinite, squareSize, sym } from './_matrix.ts'
+import {
+  assemble,
+  diagEmbed,
+  diagPart,
+  matrices,
+  mT,
+  namingNonFinite,
+  requireSymmetric,
+  squareSize,
+  sym,
+} from './_matrix.ts'
 
 /**
  * F_ij = 1 / (w_j - w_i) off the diagonal and 0 on it (infinite for repeated eigenvalues, where V is not unique): the
@@ -53,6 +63,7 @@ export type EighMethod = 'ql' | 'jacobi'
 
 interface EighParams {
   readonly method: EighMethod
+  readonly symmetrise: boolean
 }
 
 const eighPrimitive: Primitive<EighParams> = definePrimitive<EighParams>({
@@ -61,11 +72,14 @@ const eighPrimitive: Primitive<EighParams> = definePrimitive<EighParams>({
     const a = arg(xs, 0)
     return [{ shape: a.shape.slice(0, -1), dtype: a.dtype }, a]
   },
-  impl: ([a], { method }) => {
+  impl: ([a], { method, symmetrise }) => {
     const av = a as NonNullable<typeof a>
     const n = squareSize(av.shape, 'eigh')
     const batch = av.shape.slice(0, -2)
-    const results = matrices(av, 'eigh').map((m) => (method === 'jacobi' ? eighKernel(m, n) : eighQlKernel(m, n)))
+    const results = matrices(av, 'eigh').map((m) => {
+      if (!symmetrise) requireSymmetric(m, n, 'eigh')
+      return method === 'jacobi' ? eighKernel(m, n) : eighQlKernel(m, n)
+    })
     const dtype = av.dtype as FloatDType
     return [
       assemble(
@@ -115,13 +129,15 @@ export interface EighResult {
 }
 
 /**
- * Eigendecomposition of a symmetric matrix (numpy.linalg.eigh), of its symmetric part: by Householder reduction to
+ * Eigendecomposition of a symmetric matrix (numpy.linalg.eigh): by Householder reduction to
  * tridiagonal form and the implicit-shift QL algorithm (default), or by the cyclic Jacobi method. Eigenvector signs are
  * fixed (largest-magnitude entry positive), where LAPACK leaves them arbitrary.
  *
  * @param a - Symmetric matrix `[..., n, n]`.
- * @param options - The method.
+ * @param options - The method, and `symmetrise` to decompose the symmetric part (A + A^T) / 2 of a matrix whose asymmetry exceeds 1e-2 of
+ *   its largest entry, which is otherwise refused.
  * @returns `{ eigenvalues, eigenvectors }`, differentiable (eigenvectors only where eigenvalues are distinct).
+ * @throws OmaiError with code `value` when the matrix is not symmetric to 1e-2 of its largest entry (without `symmetrise`).
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry (a routine that decides rejects it at
  *   its boundary; elementwise operations propagate).
  * @throws OmaiError with code `convergence` when the implicit QL iteration of the default method needs more than 60
@@ -137,9 +153,15 @@ export interface EighResult {
  * toArray(eigh([[2, 1], [1, 2]]).eigenvalues) // => [1, 3]
  * ```
  */
-export function eigh(a: TensorLike, options: { readonly method?: EighMethod } = {}): EighResult {
+export function eigh(
+  a: TensorLike,
+  options: { readonly method?: EighMethod; readonly symmetrise?: boolean } = {},
+): EighResult {
   const [av] = promoteFloat(a) as [Value]
-  const [eigenvalues, eigenvectors] = bind(eighPrimitive, [av], { method: options.method ?? 'ql' }) as [Value, Value]
+  const [eigenvalues, eigenvectors] = bind(eighPrimitive, [av], {
+    method: options.method ?? 'ql',
+    symmetrise: options.symmetrise ?? false,
+  }) as [Value, Value]
   return { eigenvalues, eigenvectors }
 }
 

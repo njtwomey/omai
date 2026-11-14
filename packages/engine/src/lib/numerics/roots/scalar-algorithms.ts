@@ -45,7 +45,13 @@ export interface RootResult {
 
 /** Tolerances of the bracketing methods (scipy's defaults: xtol 2e-12, rtol 4 eps, maxiter 100). */
 export interface BracketOptions {
+  /**
+   * Absolute tolerance on x (default 2e-12, as scipy), not negative. It is absolute: a root below about 1e-11 may be returned
+   * with a large relative error (`brentq` finds 0 for the root 1e-15) and flag `converged`; pass `xtol: 0` with an `rtol`
+   * (default 4 eps) for a relative-only stop.
+   */
   readonly xtol?: number
+  /** Relative tolerance on x (default 4 eps), not negative. */
   readonly rtol?: number
   readonly maxIterations?: number
 }
@@ -239,6 +245,12 @@ export function rootResultOf(s: RootState): RootResult {
   }
 }
 
+/** The tolerances of a bracketing method must be numbers that are not negative (a negative one is never met). */
+function checkTolerances(name: string, xtol: number, rtol: number): void {
+  if (!(xtol >= 0)) throw new OmaiError('value', `${name}: xtol must be at least 0, got ${xtol}`)
+  if (!(rtol >= 0)) throw new OmaiError('value', `${name}: rtol must be at least 0, got ${rtol}`)
+}
+
 /**
  * Run a root finder's algorithm to its end (at most `maxIterations` steps) and return the result.
  *
@@ -282,6 +294,7 @@ export function bisectAlgorithm(
 ): Algorithm<RootState, RootPath> {
   const xtol = options.xtol ?? 2e-12
   const rtol = options.rtol ?? 4 * EPS
+  checkTolerances('bisect', xtol, rtol)
   const max = options.maxIterations ?? 100
   return assemble(
     'bisect',
@@ -347,6 +360,7 @@ export function brentqAlgorithm(
 ): Algorithm<RootState, RootPath> {
   const xtol = options.xtol ?? 2e-12
   const rtol = options.rtol ?? 4 * EPS
+  checkTolerances('brentq', xtol, rtol)
   const max = options.maxIterations ?? 100
   return assemble(
     'brentq',
@@ -464,6 +478,7 @@ export function ridderAlgorithm(
 ): Algorithm<RootState, RootPath> {
   const xtol = options.xtol ?? 2e-12
   const rtol = options.rtol ?? 4 * EPS
+  checkTolerances('ridder', xtol, rtol)
   const max = options.maxIterations ?? 100
   return assemble(
     'ridder',
@@ -554,6 +569,7 @@ export function toms748Algorithm(
 ): Algorithm<RootState, RootPath> {
   const xtol = options.xtol ?? 2e-12
   const rtol = options.rtol ?? 4 * EPS
+  checkTolerances('toms748', xtol, rtol)
   const max = options.maxIterations ?? 100
   const pick = (a: number, fa: number, b: number, fb: number): number => (Math.abs(fa) < Math.abs(fb) ? a : b)
   return assemble(

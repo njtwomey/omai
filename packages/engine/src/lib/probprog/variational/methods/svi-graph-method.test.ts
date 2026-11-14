@@ -322,3 +322,24 @@ describe('svi-graph on LDA-lite, against batch variational Bayes', () => {
     for (const [i, v] of a.entries()) expect(Math.abs(v - (b[i] as number)), `phi[${i}]`).toBeLessThan(0.03)
   })
 })
+
+describe('svi-graph on a model whose latents are all global (no local variable: the observations are the rows)', () => {
+  const sites: readonly (readonly [string, string])[] = [
+    ['normal-normal', 'mu'],
+    ['gamma-poisson', 'rate'],
+    ['beta-bernoulli', 'p'],
+  ]
+  for (const [name, site] of sites)
+    it(`${name}: the posterior is read, with nothing local to settle, and agrees with the exact one`, () => {
+      const model = benchmarkModels().find((x) => x.name === name)
+      if (model === undefined) throw new Error(`no benchmark model ${name}`)
+      const m = graphSviMethod(model.bound())
+      expect(m.check?.(analysisOf(model.bound())).applies).toBe(true)
+      const s = session(m, { steps: 300, mode: 'eager', config: { elboEvery: 0 } })
+      const p = m.posterior?.(s.state, s.config)
+      const truth = model.truth().marginals[site]
+      if (truth === undefined) throw new Error(`no truth for ${site}`)
+      expect(Math.abs((meanOf(p, site)[0] as number) - truth.mean)).toBeLessThan(0.1 * truth.sd)
+      expect(Math.sqrt(varianceOf(p, site)[0] as number) / truth.sd).toBeGreaterThan(0.9)
+    })
+})

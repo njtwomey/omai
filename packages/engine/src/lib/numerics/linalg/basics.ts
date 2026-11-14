@@ -7,16 +7,20 @@
 import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   abs,
-  allclose,
+  add,
   arg,
   batchLeading,
   bind,
+  bind1,
+  concat,
   definePrimitive,
   div,
-  exp,
+  equal,
   expandDims,
   type FloatDType,
+  full,
   greater,
+  isTraced,
   matmul,
   max,
   min,
@@ -25,15 +29,31 @@ import {
   pow,
   primalOf,
   promoteFloat,
+  reshape,
+  sliceAxis,
   sqrt,
   square,
+  stopGradient,
+  sub,
   sum,
+  type Tensor,
   type TensorLike,
   toFlat,
   type Value,
+  where,
 } from '../../tensor/index.ts'
-import { scaleExponent, slogdetKernel } from './_kernels.ts'
-import { assemble, identity, matrices, matrixShape, mT, namingNonFinite, squareSize, sym } from './_matrix.ts'
+import { detKernel, scaleExponent, slogdetKernel } from './_kernels.ts'
+import {
+  assemble,
+  identity,
+  matrices,
+  matrixShape,
+  mT,
+  namingNonFinite,
+  relativeAsymmetry,
+  squareSize,
+  sym,
+} from './_matrix.ts'
 import { cholesky } from './cholesky.ts'
 import { inv } from './lu.ts'
 import { svdvals } from './svd.ts'
@@ -112,21 +132,102 @@ export function slogdet(a: TensorLike): SlogdetResult {
   return { sign, logabsdet }
 }
 
+const detPrimitive: Primitive<null> = definePrimitive<null>({
+  name: 'det',
+  abstractEval: (xs) => {
+    const a = arg(xs, 0)
+    return [{ shape: a.shape.slice(0, -2), dtype: a.dtype }]
+  },
+  impl: ([a]) => {
+    const av = a as NonNullable<typeof a>
+    const n = squareSize(av.shape, 'det')
+    const batch = av.shape.slice(0, -2)
+    // The determinant of a 0 x 0 matrix is 1 (numpy), and `matrices` yields no matrices for it.
+    const results =
+      n === 0
+        ? Array.from({ length: batch.reduce((p, d) => p * d, 1) }, () => 1)
+        : matrices(av).map((m) => detKernel(m, n))
+    return [
+      assemble(
+        av,
+        av.dtype as FloatDType,
+        batch,
+        [],
+        results.map((r) => [r]),
+      ),
+    ]
+  },
+  // d det A = det A tr(A^{-1} dA).
+  jvp: ([a], [ta], _p, [d]) => {
+    if (ta === null || ta === undefined) return [null]
+    return [mul(d as Value, sum(sum(mul(mT(inv(a as Value)), ta), -1), -1))]
+  },
+  vjp: ([g], [a], _p, [d]) => {
+    if (g === null || g === undefined) return [null]
+    return [mul(expandDims(expandDims(mul(g, d as Value), -1), -1), mT(inv(a as Value)))]
+  },
+  // Factorisations and solves already map over leading batch axes.
+  batch: (xs, ds, p, n) => batchLeading(detPrimitive, xs, ds, p, n),
+})
+
 /**
- * The determinant (numpy.linalg.det), as sign exp(log |det|).
+ * The determinant (numpy.linalg.det), as the product of the LU pivots carried with a running power-of-two scale: it is
+ * exact in the sense that the rounding error does not grow with the size of the determinant (`det(2 I_50)` is 2^50, where
+ * `sign * exp(log |det|)` is off by 3e-14), and the product does not overflow on the way. Use {@link slogdet} for a
+ * determinant outside the double range.
  *
  * @param a - Square matrix `[..., n, n]`.
- * @returns det A, differentiable for non-singular A.
+ * @returns det A, differentiable everywhere: at a non-singular matrix the gradient is `det A A^{-T}`, at a singular one
+ *   (any batch member, for orders up to 6) the cofactor matrix.
  * @example
  * ```ts
  * import { det } from 'omai-engine/numerics/linalg'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(det([[1, 2], [3, 4]])) + 2) < 1e-14 // => true
+ * item(det([[2, 0], [0, 2]])) // => 4
  * ```
  */
 export function det(a: TensorLike): Value {
-  const { sign, logabsdet } = slogdet(a)
-  return mul(sign, exp(logabsdet))
+  const [av] = promoteFloat(a) as [Value]
+  const n = av.shape[av.shape.length - 1] ?? 0
+  if (isTraced(av) && n >= 1 && n <= MAX_COFACTOR_ORDER && hasSingularMatrix(av)) {
+    // A singular matrix in the input (any member of a batch): `inv` has no value there, but the gradient of det is the
+    // cofactor matrix, which exists. The value is the usual one, computed from the input without its derivative; the
+    // derivative is that of the cofactor expansion, added as a term that is exactly zero in value.
+    const expansion = cofactorDet(av, n)
+    return add(bind1(detPrimitive, [stopGradient(av)], null), sub(expansion, stopGradient(expansion)))
+  }
+  return bind1(detPrimitive, [av], null)
+}
+
+// Orders up to which the gradient of det at a singular matrix is available (the cofactor expansion has n! terms).
+const MAX_COFACTOR_ORDER = 6
+
+// Whether a concrete look at the matrices finds a zero determinant (false where the value cannot be read, inside `vmap`).
+function hasSingularMatrix(a: Value): boolean {
+  try {
+    return (primalOf(bind1(detPrimitive, [primalOf(a)], null)).data as Float64Array).some((e) => e === 0)
+  } catch {
+    return false
+  }
+}
+
+// The determinant by Laplace expansion along the first row, written with operations: exact and differentiable to every
+// order at any matrix, singular or not. `a` is `[..., n, n]`.
+function cofactorDet(a: Value, n: number): Value {
+  const batch = a.shape.slice(0, -2)
+  if (n === 1) return reshape(a, batch)
+  const rest = sliceAxis(a, -2, 1, n)
+  let total: Value | null = null
+  for (let j = 0; j < n; j++) {
+    const entry = reshape(sliceAxis(sliceAxis(a, -2, 0, 1), -1, j, j + 1), batch)
+    const left = j > 0 ? sliceAxis(rest, -1, 0, j) : null
+    const right = j < n - 1 ? sliceAxis(rest, -1, j + 1, n) : null
+    const minor = left !== null && right !== null ? concat([left, right], -1) : (left ?? (right as Value))
+    const term = mul(entry, cofactorDet(minor, n - 1))
+    total = total === null ? term : j % 2 === 0 ? add(total, term) : sub(total, term)
+  }
+  return total as Value
 }
 
 /** Matrix and vector norm orders (numpy.linalg.norm `ord`). */
@@ -173,7 +274,13 @@ export function norm(x: TensorLike, ord?: NormOrder): Value {
  * scaled back; at ordinary scale nothing is scaled and the bits are those of the plain sum.
  */
 function euclidean(v: Value, axes: 1 | 2): Value {
-  const rootSumSquares = (x: Value): Value => sqrt(axes === 1 ? sum(square(x), -1) : sum(sum(square(x), -1), -1))
+  // The root of an exact zero is taken as 0 with derivative 0 (the subgradient of the norm at the origin, as PyTorch and JAX
+  // return), where the derivative of sqrt at 0 is infinite and times the zero of the squares gives NaN.
+  const rootSumSquares = (x: Value): Value => {
+    const total = axes === 1 ? sum(square(x), -1) : sum(sum(square(x), -1), -1)
+    const isZero = equal(total, 0)
+    return where(isZero, 0, sqrt(where(isZero, 1, total)))
+  }
   const e = scaleExponent(toFlat(primalOf(v)))
   if (e === 0) return rootSumSquares(v)
   // Two factors, so that neither 2^-e nor 2^e overflows when the exponent reaches +-1074.
@@ -192,7 +299,18 @@ function vectorNorm(v: Value, ord: NormOrder): Value {
 }
 
 function powNorm(a: Value, p: number): Value {
-  return pow(sum(pow(a, p), -1), 1 / p)
+  // |x|^p leaves the double range when p log10 |x| is beyond about +-290 (1e200 cubed, 1e-200 cubed): then the vector is scaled by
+  // an exact power of two to a largest entry in [1, 2), and the root scaled back. Inside the range nothing is scaled (the bits are
+  // those of the plain formula).
+  const largest = Math.max(0, maxOf(toFlat(primalOf(a)).map(Math.abs)))
+  const e =
+    largest > 0 && Number.isFinite(largest) && Math.abs(p * Math.log10(largest)) > 290
+      ? Math.floor(Math.log2(largest))
+      : 0
+  if (e === 0) return pow(sum(pow(a, p), -1), 1 / p)
+  const half = Math.trunc(e / 2)
+  const scaled = mul(mul(a, 2 ** -half), 2 ** (half - e))
+  return mul(mul(pow(sum(pow(scaled, p), -1), 1 / p), 2 ** half), 2 ** (e - half))
 }
 
 /**
@@ -217,7 +335,19 @@ export function cond(a: TensorLike, p: NormOrder = 2): Value {
       const s = svdvals(v)
       return p === 2 ? div(max(s, -1), min(s, -1)) : div(min(s, -1), max(s, -1))
     }
-    return mul(norm(v, p), norm(inv(v), p))
+    // A singular matrix has an infinite condition number in every norm (numpy returns inf), not the error of the inverse.
+    try {
+      return mul(norm(v, p), norm(inv(v), p))
+    } catch (error) {
+      if (
+        error instanceof OmaiError &&
+        error.code === 'value' &&
+        error.message.includes('singular') &&
+        v.shape.length === 2
+      )
+        return full([], Number.POSITIVE_INFINITY, { dtype: v.dtype })
+      throw error
+    }
   })
 }
 
@@ -273,21 +403,26 @@ export function matrixPower(a: TensorLike, k: number): Value {
 }
 
 /**
- * Whether a matrix equals its transpose within a tolerance.
+ * Whether a matrix equals its transpose within a relative tolerance: every pair satisfies
+ * `|a_ij - a_ji| <= tol * max |a|`, with the largest entry of the matrix as the scale, so the answer does not depend on
+ * the units of the matrix (`1e8 [[2, 0.3], [0.1 + 0.2, 2]]` is symmetric and `1e-12 [[1, 2], [3, 1]]` is not). A matrix
+ * with a NaN or infinite entry is not symmetric. A batch is symmetric when every matrix is.
  *
- * @param a - Matrix `[n, n]`.
- * @param tol - Absolute tolerance (default 1e-10).
+ * @param a - Matrix `[..., n, n]`.
+ * @param tol - Relative tolerance (default 1e-10).
  * @returns `true` when symmetric.
  * @example
  * ```ts
  * import { isSymmetric } from 'omai-engine/numerics/linalg'
  * isSymmetric([[1, 2], [2, 1]]) // => true
+ * isSymmetric([[1e-12, 2e-12], [3e-12, 1e-12]]) // => false
  * ```
  */
 export function isSymmetric(a: TensorLike, tol = 1e-10): boolean {
   const [v] = promoteFloat(a) as [Value]
   const { m, n } = matrixShape(v.shape, 'isSymmetric')
-  return m === n && allclose(v, mT(v), 0, tol)
+  if (m !== n) return false
+  return matrices(primalOf(v) as Tensor).every((x) => relativeAsymmetry(x, n).value <= tol)
 }
 
 /**
