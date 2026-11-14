@@ -496,9 +496,34 @@ export function lbeta(a: number, b: number): number {
   return lgamma(a) + lgamma(b) - lgamma(a + b)
 }
 
+/** The sign of Gamma(x): positive above 0, and (-1)^ceil(-x) between the poles below it (x not a non-positive integer). */
+function gammaSign(x: number): number {
+  return x > 0 || Math.ceil(-x) % 2 === 0 ? 1 : -1
+}
+
+const isGammaPole = (x: number): boolean => x <= 0 && Number.isInteger(x)
+
+/**
+ * The beta function B(a, b) = Gamma(a) Gamma(b) / Gamma(a + b), signed: for a negative non-integer argument B is negative
+ * between some poles, which exp(lbeta) (the log of |B|) does not carry. A product of gammas that would overflow is
+ * reordered (Gamma(hi) / Gamma(a + b) first) for positive arguments, and beyond that B is sign * exp(lbeta).
+ */
 export function beta(a: number, b: number): number {
-  if (a > 0 && b > 0 && a + b < 171) return (gamma(a) * gamma(b)) / gamma(a + b)
-  return Math.exp(lbeta(a, b))
+  const s = a + b
+  if (a > 0 && b > 0 && s < 171) {
+    const direct = gamma(a) * gamma(b)
+    if (Number.isFinite(direct)) return direct / gamma(s)
+    return (gamma(Math.max(a, b)) / gamma(s)) * gamma(Math.min(a, b))
+  }
+  if (a > 0 && b > 0) return Math.exp(lbeta(a, b))
+  // A pole of an argument (B infinite or undefined) or of a + b (B = 0), and the non-finite arguments, keep the value of
+  // the log route.
+  if (isGammaPole(a) || isGammaPole(b) || isGammaPole(s) || !Number.isFinite(s)) return Math.exp(lbeta(a, b))
+  if (Math.abs(a) <= 100 && Math.abs(b) <= 100 && Math.abs(s) <= 100) {
+    const direct = (gamma(a) * gamma(b)) / gamma(s)
+    if (Number.isFinite(direct) && direct !== 0) return direct
+  }
+  return gammaSign(a) * gammaSign(b) * gammaSign(s) * Math.exp(lbeta(a, b))
 }
 
 export function lbinom(n: number, k: number): number {

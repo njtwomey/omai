@@ -154,6 +154,8 @@ export function trigamma(x: TensorLike): Value {
  * import { beta } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(beta(1, 1)) // => 1
+ * // The sign is kept for negative non-integer arguments.
+ * item(beta(-0.5, 3.5)) // => -5.89049
  * ```
  */
 export function beta(a: TensorLike, b: TensorLike): Value {
@@ -220,6 +222,7 @@ export function lfactorial(n: TensorLike): Value {
  * import { binom } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(binom(5, 2)) // => 10
+ * item(binom(1, 2.5)) // => -0.0848826
  * ```
  */
 export function binom(n: TensorLike, k: TensorLike): Value {
