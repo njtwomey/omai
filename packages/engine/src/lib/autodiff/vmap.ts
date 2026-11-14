@@ -23,7 +23,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { withLevel } from './_level.ts'
+import { claimTrace, withLevel } from './_level.ts'
 
 /**
  * A value inside a batching trace: the underlying value (one level down) holding every example, and the axis that
@@ -115,7 +115,7 @@ export function batchTrace(level: number, size: number): BatchTrace {
     const shape = dim === null ? value.shape : value.shape.filter((_, a) => a !== dim)
     return { kind: 'traced', dtype: value.dtype, shape, trace, value, dim }
   }
-  return trace
+  return claimTrace(trace)
 }
 
 /** Which axis of each argument holds the examples: one axis for every argument, or one per argument (`null`: shared). */
@@ -146,7 +146,9 @@ function isConcreteValueError(e: unknown): boolean {
  * at once through each primitive's batch rule (primitives without one loop over the examples). It is a trace like
  * `grad` and `jvp`, so the transformations compose in any order: `vmap(grad(f))` gives per-example gradients, the
  * gradient of a vectorised function works, and vmaps nest. A function that needs the concrete value of a batched
- * argument (data-dependent control flow) is mapped by a loop over the examples instead.
+ * argument (data-dependent control flow) is mapped by a loop over the examples instead: `f` is then run once as a
+ * batch trace until it throws and once per example, so a function with side effects (a counter, a log, a draw from an
+ * external generator) runs more than `n` times.
  *
  * @param f - The function; its arguments and output may be pytrees.
  * @param inAxes - The example axis of every argument, or one per argument (`null` passes an argument unchanged to

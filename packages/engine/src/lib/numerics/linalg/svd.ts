@@ -171,6 +171,9 @@ export interface SvdResult {
  * @param a - Matrix `[..., m, n]`.
  * @param options - The method.
  * @returns `{ u, s, vh }`, differentiable (singular vectors only where singular values are distinct and non-zero).
+ *   At repeated singular values the gradient through the singular vectors is NaN, even for a function of the whole
+ *   decomposition whose derivative is finite (`U f(s) Vh`): use `svdvals` for functions of the singular values alone, or
+ *   the dedicated functions (`pinv`, `polar`, `lowRankApproximation`) where they apply.
  * @throws OmaiError with code `value` when the input has a NaN or infinite entry.
  * @throws OmaiError with code `convergence` for `method: 'golub-kahan'` when the implicit QR sweeps do not deflate
  *   within 75 iterations of one singular value. The result is a bare value of a differentiable primitive, with no

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { add, concat, cos, exp, sliceAxis, square, sub, toFlat, type Value } from '../../tensor/index.ts'
+import { add, concat, cos, exp, mul, pow, sliceAxis, square, sub, toFlat, type Value } from '../../tensor/index.ts'
 import { policies, recorder, runAlgorithm, stateToJson } from '../../trace/index.ts'
 import * as R from './index.ts'
 
@@ -133,4 +133,21 @@ describe('the system algorithms: state, paths, invariants', () => {
     }
     expect(Object.keys(R.fixedPointContract)).toContain('fixed-point/residual')
   })
+})
+
+describe('numerics review F04: ftol is relative to the starting residual, so a rescaled problem is solved alike', () => {
+  // The root of x^3 = 2 is 1.2599210498948732 (mpmath 2 ** (1/3)); the residual of a problem scaled by 1e-20 is below the
+  // old absolute ftol = 1e-14 after one Newton step, at x = 1.3333333333333335.
+  const root = 1.2599210498948732
+  for (const scale of [1, 1e-20, 1e-8, 1e-300]) {
+    it(`fsolve and broyden on (x^3 - 2) * ${scale} reach the root`, () => {
+      const f = (v: Value): Value => mul(sub(pow(v, 3), 2), scale)
+      for (const solver of [R.fsolve, R.broyden]) {
+        const r = solver(f, [1])
+        expect(r.converged).toBe(true)
+        expect(Math.abs((toFlat(r.x)[0] as number) / root - 1)).toBeLessThan(1e-8)
+        expect(r.iterations).toBeGreaterThan(2)
+      }
+    })
+  }
 })

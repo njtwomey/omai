@@ -12,7 +12,7 @@
  * variables are taken out, so the model needs no plate language: whatever the compiler expanded.
  */
 
-import { type Json, OmaiError } from '../../base/index.ts'
+import type { Json } from '../../base/index.ts'
 import { foldIn, type Key, normal, permutation } from '../../random/index.ts'
 import { mul, toFlat } from '../../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../../trace/index.ts'
@@ -528,7 +528,8 @@ export function stochasticVmpAlgorithm(g: CompiledGraph, options: StochasticVmpO
  * @param globals - The names of the global variables (as given to {@link stochasticVmpAlgorithm}), or the partition ({@link partitionGraph}).
  * @param state - A state of the run.
  * @param sweeps - Local sweeps (default 10).
- * @returns The state with every row's local beliefs.
+ * @returns The state with every row's local beliefs; the state itself when the graph has no local variable (every latent is
+ *   global and the rows are observations of them), where there is nothing to settle.
  * @concept variational-message-passing
  * @example
  * ```ts
@@ -567,7 +568,7 @@ export function stochasticVmpLocals(
   const order = g.factors.flatMap((f) =>
     f.ports.flatMap((p): number[] => (p.edge >= 0 && !globalSet.has(p.variable as number) ? [p.edge] : [])),
   )
-  if (order.length === 0) throw new OmaiError('value', 'stochastic vmp: the graph has no local edge')
+  if (order.length === 0) return state
   let s: MpState = state
   for (let k = 0; k < sweeps; k++) s = advancerOf(g, settings, { groups: [order], size: order.length }).advance(s)
   return { ...state, messages: s.messages, start: s.start }

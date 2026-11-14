@@ -55,9 +55,64 @@ function legendre(n: number, x: number): [number, number] {
   return [p1, (n * (x * p1 - p0)) / (x * x - 1)]
 }
 
+/** P_n(x) and P_n'(x) into `out[0]` and `out[1]` by the three-term recurrence, without allocating (the inner loop of the Newton iteration). */
+function legendreInto(n: number, x: number, out: Float64Array): void {
+  let p0 = 1
+  let p1 = x
+  for (let k = 2; k <= n; k++) {
+    const p2 = ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
+    p0 = p1
+    p1 = p2
+  }
+  out[0] = p1
+  out[1] = (n * (x * p1 - p0)) / (x * x - 1)
+}
+
+/** The largest order solved through the eigenproblem (Golub-Welsch); beyond it the Newton iteration on the recurrence takes over. */
+const LEGENDRE_EIGEN_MAX = 64
+
+/**
+ * The Gauss-Legendre rule of order n by Newton's method on the three-term recurrence, O(n^2): each positive node starts from
+ * Tricomi's asymptotic formula for the zeros, `cos(theta) (1 - (n - 1) / (8 n^3) - (39 - 28 / sin^2 theta) / (384 n^4))` with
+ * `theta = pi (4 k - 1) / (4 n + 2)`, which is within about 1e-3 / n^2 of the zero, so three or four steps converge. The positive
+ * half is computed and mirrored, so the nodes are exactly symmetric and the weights equal in pairs (the eigenproblem route differs
+ * by 5e-13 at n = 1000), and the middle node of an odd order is exactly 0.
+ */
+function legendreByNewton(n: number): QuadratureRule {
+  const nodes = new Float64Array(n)
+  const weights = new Float64Array(n)
+  const half = Math.floor(n / 2)
+  const pd = new Float64Array(2)
+  for (let k = 1; k <= half; k++) {
+    const theta = (Math.PI * (4 * k - 1)) / (4 * n + 2)
+    let x = (1 - (n - 1) / (8 * n ** 3) - (39 - 28 / Math.sin(theta) ** 2) / (384 * n ** 4)) * Math.cos(theta)
+    for (let it = 0; it < 12; it++) {
+      legendreInto(n, x, pd)
+      const step = (pd[0] ?? 0) / (pd[1] ?? 1)
+      x -= step
+      if (Math.abs(step) <= 2 * Number.EPSILON * Math.abs(x)) break
+    }
+    legendreInto(n, x, pd)
+    const dp = pd[1] ?? 1
+    const w = 2 / ((1 - x * x) * dp * dp)
+    nodes[n - k] = x
+    nodes[k - 1] = -x
+    weights[n - k] = w
+    weights[k - 1] = w
+  }
+  if (n % 2 === 1) {
+    legendreInto(n, 0, pd)
+    nodes[half] = 0
+    weights[half] = 2 / ((pd[1] ?? 1) * (pd[1] ?? 1))
+  }
+  return { nodes: fromStorage(nodes, [n], 'float64'), weights: fromStorage(weights, [n], 'float64') }
+}
+
 /**
  * Gauss-Legendre nodes and weights on [-1, 1] (numpy.polynomial.legendre.leggauss): exact for polynomials of degree
- * 2n - 1. Nodes come from Golub-Welsch, polished by Newton steps on the recurrence, with weights 2 / ((1 - x^2) P'(x)^2).
+ * 2n - 1. Up to 64 points the nodes come from Golub-Welsch, polished by Newton steps on the recurrence, with weights
+ * 2 / ((1 - x^2) P'(x)^2); beyond that, from Newton's method on the recurrence started at Tricomi's asymptotic zeros, O(n^2)
+ * where the eigenproblem is O(n^3) (n = 1000 took 10 s) and with exactly symmetric nodes and weights.
  *
  * @param n - Number of points.
  * @returns The rule.
@@ -66,9 +121,11 @@ function legendre(n: number, x: number): [number, number] {
  * ```ts
  * import { gaussLegendre } from 'omai-engine/numerics/quadrature'
  * Array.from(gaussLegendre(2).nodes.data).map((x) => Math.round(x * 1e12) / 1e12) // => [-0.57735026919, 0.57735026919]
+ * Math.round(Array.from(gaussLegendre(200).weights.data).reduce((a, b) => a + b) * 1e12) / 1e12 // => 2
  * ```
  */
 export function gaussLegendre(n: number): QuadratureRule {
+  if (n > LEGENDRE_EIGEN_MAX && Number.isInteger(n)) return legendreByNewton(n)
   const rule = golubWelsch(
     n,
     () => 0,
