@@ -74,6 +74,8 @@ export function zeta(s: TensorLike): Value {
  * import { hurwitzZeta } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(hurwitzZeta(2, 2)) - (Math.PI ** 2 / 6 - 1)) < 1e-15 // => true
+ * // The first term q^-s underflows here; the answer 1e-200 does not.
+ * Math.abs(item(hurwitzZeta(2, 1e200)) / 1e-200 - 1) < 1e-12 // => true
  * ```
  */
 export function hurwitzZeta(s: TensorLike, q: TensorLike): Value {
@@ -90,6 +92,8 @@ export function hurwitzZeta(s: TensorLike, q: TensorLike): Value {
  * import { lambertW } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(lambertW(Math.E)) - 1) < 1e-15 // => true
+ * // Next to the overflow threshold (mpmath: 701.9492004242667).
+ * Math.abs(item(lambertW(5e307)) / 701.9492004242667 - 1) < 1e-12 // => true
  * ```
  */
 export function lambertW(x: TensorLike): Value {
@@ -135,6 +139,8 @@ export function expn(n: number, x: TensorLike): Value {
  * import { expi } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(expi(0)) // => -Infinity
+ * // Ei(710) = 3.1509156882062014e305 (mpmath), although exp(710) overflows.
+ * Math.abs(item(expi(710)) / 3.1509156882062014e305 - 1) < 1e-12 // => true
  * ```
  */
 export function expi(x: TensorLike): Value {

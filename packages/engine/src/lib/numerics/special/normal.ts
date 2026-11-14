@@ -85,6 +85,8 @@ export function logNdtr(x: TensorLike): Value {
  * import { ndtri } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(ndtri(0.5)) // => 0
+ * // Next to 1/2 the quantile keeps its relative accuracy (mpmath: 0.002506630899571766).
+ * Math.abs(item(ndtri(0.501)) / 0.002506630899571766 - 1) < 1e-14 // => true
  * ```
  */
 export function ndtri(p: TensorLike): Value {

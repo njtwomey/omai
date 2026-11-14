@@ -169,9 +169,12 @@ export function ndtri(p: number): number {
     for (let i = 0; i < 2; i++) x -= (logNdtr(x) - logP) / (Math.sqrt(2 / Math.PI) / erfcx(-x / Math.SQRT2))
     return x
   }
-  // Halley steps on the residual in the tail that is computed accurately.
+  // Halley steps on the residual in the tail that is computed accurately. Within 1/4 of 1/2 the residual is formed as
+  // erf(x / sqrt 2) / 2 - (p - 1/2): p - 1/2 is exact and erf of a small argument keeps its relative accuracy, where
+  // ndtr(x) - p carried an absolute error of 1e-16 (a relative error of 1e-16 / |p - 1/2| in x, 1e-9 at the middle).
+  const central = Math.abs(p - 0.5) < 0.25
   for (let i = 0; i < 2; i++) {
-    const e = p < 0.5 ? ndtr(x) - p : -(ndtr(-x) - (1 - p))
+    const e = central ? 0.5 * erf(x / Math.SQRT2) - (p - 0.5) : p < 0.5 ? ndtr(x) - p : -(ndtr(-x) - (1 - p))
     const u = e * SQRT_2PI * Math.exp((x * x) / 2)
     x -= u / (1 + (x * u) / 2)
   }
@@ -267,6 +270,8 @@ export function lgamma(x: number): number {
   // |Gamma| tends to 0 towards -Infinity (scipy.special.gammaln gives -inf).
   if (x === -Infinity) return -Infinity
   if (x <= 0 && Number.isInteger(x)) return Infinity
+  // pi / |sin(pi x)| overflows below 1.4e-308 although Gamma(x) = 1 / x (1 + O(x)) has a finite log there.
+  if (Math.abs(x) < 1e-290) return -Math.log(Math.abs(x))
   if (x < 0.5) return Math.log(Math.PI / Math.abs(sinpi(x))) - lgamma(1 - x)
   if (x === 1 || x === 2) return 0
   if (Math.abs(x - 1) <= 0.25) return lgamma1p(x - 1)
@@ -287,7 +292,14 @@ export function gamma(x: number): number {
     if (x < 0) return Number.NaN
     return x <= 171 ? factorial(x - 1) : Infinity
   }
-  if (x < 0.5) return Math.PI / (sinpi(x) * gamma(1 - x))
+  if (x < 0.5) {
+    const g = gamma(1 - x)
+    if (g === Infinity) {
+      // Gamma(1 - x) overflows below x = -170.6 but Gamma(x) is a subnormal down to -183.4: through the logs.
+      return gammaSign(x) * Math.exp(Math.log(Math.PI / Math.abs(sinpi(x))) - lgamma(1 - x))
+    }
+    return Math.PI / (sinpi(x) * g)
+  }
   if (x > 171.62) return Infinity
   const z = x - 1
   const t = z + 7.5
@@ -344,32 +356,65 @@ export function digamma(x: number): number {
 // (2k)! / B_2k for the Euler-Maclaurin tail of the Hurwitz zeta function (Cephes zeta.c).
 const ZETA_A: number[] = BERNOULLI.map((b, k) => factorial(2 * k + 2) / b)
 
-/** Hurwitz zeta function zeta(s, q) = sum_{k >= 0} (k + q)^{-s}, for s > 1 and q > 0 (Euler-Maclaurin). */
-export function hurwitzZeta(s: number, q: number): number {
-  if (s === 1) return Infinity
-  // The poles of the first term, and the limit of the sum as s grows (its smallest term q^-s wins).
-  if (s > 1 && q <= 0 && Number.isInteger(q)) return Infinity
-  if (s === Infinity) return q > 1 ? 0 : q === 1 ? 1 : q > 0 ? Infinity : Number.NaN
-  if (s < 1 || q <= 0) return Number.NaN
-  let sum = q ** -s
+/** floor(log2 |x|) + 1 for finite non-zero x (the exponent of its frexp up to one unit). */
+function exponentOf(x: number): number {
+  return Math.floor(Math.log2(Math.abs(x))) + 1
+}
+
+/** x 2^e for any integer e, stepwise so that an intermediate never overflows or underflows when the result is finite. */
+function ldexp(x: number, e: number): number {
+  let r = x
+  let k = e
+  while (k < -1000) {
+    r *= 2 ** -1000
+    k += 1000
+  }
+  while (k > 1000) {
+    r *= 2 ** 1000
+    k -= 1000
+  }
+  return r * 2 ** k
+}
+
+/**
+ * zeta(s, q) as [m, K] with zeta(s, q) = m 2^-K, for s > 1 and q > 0. K is 0 unless q^-s underflows (q^-s below 1e-300:
+ * the first terms are then formed as (a^(-s/2^j) 2^k)^(2^j), each factor in range, with the exponents s / 2^j exact), so
+ * that the Euler-Maclaurin tail q^(1-s) / (s - 1) is not lost although it is representable.
+ */
+function hurwitzParts(s: number, q: number): [number, number] {
+  let j = 0
+  let kk = 0
+  if (Number.isFinite(q) && s * Math.log(q) > 690) {
+    while ((s * Math.log(q)) / 2 ** j > 690) j += 1
+    kk = Math.round((s * Math.log2(q)) / 2 ** j)
+  }
+  const scaled = kk !== 0
+  const pw = (a: number): number => {
+    if (!scaled) return a ** -s
+    let f = (a ** (-s / 2 ** j)) * 2 ** kk
+    for (let i = 0; i < j; i++) f *= f
+    return f
+  }
+  const parts = (sum: number): [number, number] => [sum, kk * 2 ** j]
+  let sum = pw(q)
   let a = q
   let b = 0
   let i = 0
   while (i < 9 || a <= 9) {
     i += 1
     a += 1
-    b = a ** -s
+    b = pw(a)
     sum += b
-    if (Math.abs(b / sum) < EPS) return sum
+    if (Math.abs(b / sum) < EPS) return parts(sum)
   }
   const w = a
   sum += (b * w) / (s - 1) - 0.5 * b
   let fac = 1
   let k = 0
-  for (let j = 0; j < 12; j++) {
+  for (let jj = 0; jj < 12; jj++) {
     fac *= s + k
     b /= w
-    const t = (fac * b) / (ZETA_A[j] ?? Infinity)
+    const t = (fac * b) / (ZETA_A[jj] ?? Infinity)
     sum += t
     if (Math.abs(t / sum) < EPS) break
     k += 1
@@ -377,7 +422,18 @@ export function hurwitzZeta(s: number, q: number): number {
     b /= w
     k += 1
   }
-  return sum
+  return parts(sum)
+}
+
+/** Hurwitz zeta function zeta(s, q) = sum_{k >= 0} (k + q)^{-s}, for s > 1 and q > 0 (Euler-Maclaurin). */
+export function hurwitzZeta(s: number, q: number): number {
+  if (s === 1) return Infinity
+  // The poles of the first term, and the limit of the sum as s grows (its smallest term q^-s wins).
+  if (s > 1 && q <= 0 && Number.isInteger(q)) return Infinity
+  if (s === Infinity) return q > 1 ? 0 : q === 1 ? 1 : q > 0 ? Infinity : Number.NaN
+  if (s < 1 || q <= 0) return Number.NaN
+  const [m, e] = hurwitzParts(s, q)
+  return e === 0 ? m : ldexp(m, -e)
 }
 
 /** d/ds of the Hurwitz zeta function, by differentiating its Euler-Maclaurin evaluation term by term. */
@@ -424,11 +480,46 @@ export function hurwitzZetaDs(s: number, q: number): number {
   return dsum
 }
 
+// Coefficients (lowest degree first) of R_n(c) = Q_n(c) / n!, where c = cot z and Q_n(c) = d^n cot z / dz^n:
+// Q_0 = c and Q_(n+1) = -(1 + c^2) Q_n'(c), so R_(n+1) = -(1 + c^2) R_n'(c) / (n + 1) (the Taylor coefficients of cot).
+const cotPolynomials: (readonly number[])[] = [[0, 1]]
+
+function cotPolynomial(n: number): readonly number[] {
+  for (let m = cotPolynomials.length; m <= n; m++) {
+    const prev = cotPolynomials[m - 1] ?? []
+    const d = prev.slice(1).map((c, i) => c * (i + 1))
+    cotPolynomials.push([...d, 0, 0].map((_, j) => -((d[j] ?? 0) + (d[j - 2] ?? 0)) / m))
+  }
+  return cotPolynomials[n] ?? []
+}
+
+/**
+ * psi^(n)(x) for even n >= 2 and negative non-integer x by the reflection psi^(n)(x) = psi^(n)(1 - x) - pi d^n/dx^n cot(pi x)
+ * (n even), with the derivative of the cotangent a polynomial in cot(pi x): the cancellation between the poles around x
+ * is then inside a polynomial that is small at the points between the poles.
+ */
+function polygammaReflected(n: number, x: number): number {
+  const c = cospi(x) / sinpi(x)
+  const poly = cotPolynomial(n)
+  let r = 0
+  for (let j = poly.length - 1; j >= 0; j--) r = r * c + (poly[j] ?? 0)
+  // pi d^n/dx^n cot(pi x) = pi^(n+1) n! R_n(c); beyond the double range (n above 140) through the logs.
+  if (r === 0) return polygamma(n, 1 - x)
+  const direct = Math.PI ** (n + 1) * factorial(n) * r
+  const cot = Number.isFinite(direct)
+    ? direct
+    : Math.sign(r) * Math.exp((n + 1) * Math.log(Math.PI) + lgamma(n + 1) + Math.log(Math.abs(r)))
+  return polygamma(n, 1 - x) - cot
+}
+
 export function polygamma(n: number, x: number): number {
   if (!Number.isInteger(n) || n < 0 || Number.isNaN(x)) return Number.NaN
   if (n === 0) return digamma(x)
   // At the poles: +Infinity from both sides for odd n; for even n only the limit from the right (x = 0) exists.
   if (x <= 0 && Number.isInteger(x)) return n % 2 === 1 ? Infinity : x === 0 ? -Infinity : Number.NaN
+  // Even n at negative x: the recurrence below adds terms n! / y^(n+1) of both signs around the neighbouring poles, which
+  // cancel to the last digits between the poles (wrong from n = 4, the sign wrong from n = 20, NaN at n = 170).
+  if (x < 0 && n % 2 === 0) return polygammaReflected(n, x)
   // psi^(n)(x) = psi^(n)(x + 1) - (-1)^n n! / x^(n+1), applied until the argument is positive.
   let shift = 0
   let y = x
@@ -437,7 +528,15 @@ export function polygamma(n: number, x: number): number {
     y += 1
   }
   if (y !== x) return polygamma(n, y) + shift
-  return (n % 2 === 1 ? 1 : -1) * factorial(n) * hurwitzZeta(n + 1, x)
+  const sign = n % 2 === 1 ? 1 : -1
+  const fact = factorial(n)
+  const [m, e] = hurwitzParts(n + 1, x)
+  if (e === 0 && Number.isFinite(fact)) return sign * fact * m
+  // n! zeta(n + 1, x) with a factor out of range (zeta below 1e-300, or n! above 170!): combine the exponents first.
+  const logFact = Number.isFinite(fact) ? Math.log(fact) : lgamma(n + 1)
+  const ef = Math.floor(logFact / Math.LN2) + 1
+  const mf = Math.exp(logFact - ef * Math.LN2)
+  return sign * ldexp(mf * m, ef - e)
 }
 
 // Stirling series: lgamma(x) = (x - 1/2) ln x - x + ln sqrt(2 pi) + correction(x), for x >= 10.
@@ -552,17 +651,43 @@ export function zeta(s: number): number {
   return hurwitzZeta(s, 1)
 }
 
-/** Lambert W on the principal branch (W >= -1), by Halley iteration. */
+// 1/e as the sum of the double nearest to it and a correction: x + 1/e is then formed without the cancellation that costs
+// 16 digits next to the branch point.
+const INV_E_HI = 0.36787944117144233
+const INV_E_LO = -1.2428753672788363e-17
+
+// Coefficients of W(x) = -1 + p - p^2 / 3 + 11 p^3 / 72 - ... with p = sqrt(2 (e x + 1)) (Corless et al. 1996, eq. 4.22).
+const LAMBERT_BRANCH = [
+  -1, 1, -1 / 3, 11 / 72, -43 / 540, 769 / 17280, -221 / 8505, 680863 / 43545600, -1963 / 204120, 226287557 / 37623398400,
+] as const
+
+/** Lambert W on the principal branch (W >= -1), by Halley iteration (the series in p next to the branch point -1/e). */
 export function lambertW(x: number): number {
-  if (x < -1 / Math.E) return Number.NaN
+  if (x < -INV_E_HI) return Number.NaN
   if (x === Infinity) return Infinity
-  if (x === -1 / Math.E) return -1
+  if (x === -INV_E_HI) return -1
   if (x === 0) return 0
-  let w = x < 1 ? (x < -0.25 ? -1 + Math.sqrt(2 * (1 + Math.E * x)) : x) : Math.log(x) - Math.log(Math.log(x) + 1)
+  let w: number
+  if (x < -0.25) {
+    // e x + 1 = e (x + 1/e), with x + 1/e exact: x + INV_E_HI is exact (Sterbenz), INV_E_LO the rest of 1/e.
+    const p = Math.sqrt(2 * Math.E * (x + INV_E_HI + INV_E_LO))
+    if (p < 0.02) {
+      let sum = 0
+      for (let k = LAMBERT_BRANCH.length - 1; k >= 0; k--) sum = sum * p + (LAMBERT_BRANCH[k] ?? 0)
+      return sum
+    }
+    w = -1 + p
+  } else if (x < 1) w = x
+  else w = Math.log(x) - Math.log(Math.log(x) + 1)
   for (let i = 0; i < 100; i++) {
     const ew = Math.exp(w)
     const f = w * ew - x
-    const step = f / (ew * (w + 1) - ((w + 2) * f) / (2 * w + 2))
+    let step = f / (ew * (w + 1) - ((w + 2) * f) / (2 * w + 2))
+    // (w + 2) f overflows for x above 3e307: divide through by exp(w) first.
+    if (step === 0 && f !== 0) {
+      const r = w - x / ew
+      step = r / (w + 1 - ((w + 2) * r) / (2 * w + 2))
+    }
     w -= step
     if (Math.abs(step) <= EPS * (1 + Math.abs(w))) break
   }
@@ -635,5 +760,7 @@ export function expi(x: number): number {
     }
     sum += term
   }
+  // exp(x) overflows from 709.78 although Ei(x) is representable to 716.3: split it, dividing in between.
+  if (x > 700) return Math.exp(x / 2) * ((1 + sum) / x) * Math.exp(x / 2)
   return (Math.exp(x) * (1 + sum)) / x
 }

@@ -65,6 +65,8 @@ export function gamma(x: TensorLike): Value {
  * import { lgamma } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * item(lgamma(1)) // => 0
+ * // A subnormal argument: log Gamma(1e-310) = -log(1e-310) (mpmath: 713.8013788281542).
+ * Math.abs(item(lgamma(1e-310)) / 713.8013788281542 - 1) < 1e-12 // => true
  * ```
  */
 export function lgamma(x: TensorLike): Value {
@@ -115,6 +117,8 @@ export function digamma(x: TensorLike): Value {
  * import { polygamma } from 'omai-engine/numerics/special'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(polygamma(1, 1)) - Math.PI ** 2 / 6) < 1e-15 // => true
+ * // Even order at a negative argument, by the reflection formula (mpmath: -42.17265738445786).
+ * Math.abs(item(polygamma(12, -2.5)) / -42.17265738445786 - 1) < 1e-12 // => true
  * ```
  */
 export function polygamma(n: number, x: TensorLike): Value {
