@@ -127,9 +127,10 @@ describe('the iterative methods match closed forms', () => {
   })
 
   it('SVI logs the ELBO, the loss and the parameters, and stops converged on a tolerance', () => {
+    // The rule reads a moving average of the ELBO (wave 2c): a tolerance below the one-particle noise never fires, so 1e-2.
     const m = sviMethod(normalMean)
     const s = session(m, {
-      config: { learningRate: 0.1, tol: 1e-5 },
+      config: { learningRate: 0.1, tol: 1e-2 },
       steps: 3000,
       mode: 'eager',
       logs: { 'svi/elbo': Log(), 'svi/loss': Log(), 'svi/smoothed': Log(), 'svi/params/*': Log() },
