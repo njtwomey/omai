@@ -85,7 +85,40 @@ describe('the gaps of variational inference', () => {
     expect(viGaps.find((g) => g.audit === 3)?.plan).toMatch(/Wave 2c/)
     expect(viGaps.find((g) => g.audit === 1)?.plan).toMatch(/wave 2b/i)
     expect(viGaps.find((g) => g.audit === 8)?.plan).toMatch(/wave 2d/i)
-    expect(viGaps.find((g) => g.audit === 21)?.plan).toMatch(/Wave 3a/)
+    expect(viGaps.find((g) => g.audit === 21)?.plan).toMatch(/wave 3a/i)
+  })
+
+  it('say honestly where each gap of the audit stands after the waves that merged: closed, partly, being investigated or open', () => {
+    const status = (audit: number): string | undefined => viGaps.find((g) => g.audit === audit)?.status
+    for (const n of [1, 2, 4, 5, 6, 8, 11, 12, 13, 14, 15, 16, 17, 20, 21, 22, 25, 28, 29])
+      expect(status(n), `gap ${n}`).toBe('closed')
+    for (const n of [3, 7, 9, 10, 18, 19, 23, 24, 27, 30]) expect(status(n), `gap ${n}`).toBe('partly')
+    // the wave that is running
+    expect(status(26)).toBe('investigating')
+  })
+
+  it('keep the shortfalls the waves left open apart from the audit: what was not built, and what a built piece does not do', () => {
+    const found = viGaps.filter((g) => g.audit === undefined).map((g) => g.id)
+    for (const id of [
+      'rebar-relax',
+      'nvil-baseline',
+      'wake-sleep-sleep-phase',
+      'dadvi-subsampled',
+      'vogn-vadam',
+      'laplace-networks',
+      'bayesian-convolution',
+      'dais-guides',
+      'svgp-multi-output',
+      'variational-sbc-ana',
+      'khat-tape-path',
+      'init-params-unknown-name',
+      'pgm-mean-field-arrays',
+      'collapsed-vi-has-no-target',
+      'svi-graph-no-local-edge',
+    ])
+      expect(found, id).toContain(id)
+    for (const g of viGaps.filter((x) => x.audit === undefined && x.status !== 'closed'))
+      expect(g.plan, g.id).toMatch(/wave|Wave|decision/)
   })
 
   it('derive the cells a gap claims from the matrix by its markers, and only the failing and refused ones', () => {

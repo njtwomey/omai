@@ -185,11 +185,16 @@ export function failedPosterior(engine: string, reason: string): Posterior {
   })
 }
 
-/** The averaged bound as the posterior's log evidence, with the kind of bound in its `method`; none for a number that is not a bound. */
+/**
+ * The averaged bound as the posterior's log evidence, with the kind of bound in its `method`; none for a number that is not a
+ * bound. The loop's number is the bound for a lower bound and minus the bound for an upper one (the fit lowers it), so the
+ * evidence of an upper bound is the averaged number with its sign changed.
+ */
 function boundEstimate(bound: Bound, value: number): Estimate | undefined {
   if (!Number.isFinite(value) || (bound !== 'lower' && bound !== 'upper')) return undefined
-  const kind = bound === 'lower' ? 'lower bound' : 'upper bound'
-  return { value, method: `ELBO: smoothed estimate of a ${kind} on the log evidence (not an estimate of it)` }
+  return bound === 'lower'
+    ? { value, method: 'ELBO: smoothed estimate of a lower bound on the log evidence (not an estimate of it)' }
+    : { value: -value, method: 'CUBO: smoothed estimate of an upper bound on the log evidence (not an estimate of it)' }
 }
 
 /**

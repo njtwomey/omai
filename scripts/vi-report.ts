@@ -10,6 +10,7 @@
  *   make vi-report                 write docs/probprog/vi-status.md
  *   make vi-report-check           fail (exit 1) when the status file is out of date, or a wrong or diverged cell is claimed by no gap
  *   make vi-report ARGS="--live"   measure the matrix again instead of reading the digest
+ *   make vi-report ARGS="--digest .cache/vi-digest/digest.json"   read the matrix from another digest (a fresh `make vi-digest`, not yet accepted)
  *
  * The report holds counts and tables only, no clocks and no random source, so two runs of the same code give the same text.
  */
@@ -25,6 +26,7 @@ import {
   type ViCell,
   type ViFamily,
   type ViVerdict,
+  viApplies,
   viDifficulties,
   viGapsRefusing,
   viMatrix,
@@ -33,11 +35,14 @@ import {
   viVerdicts,
 } from '../packages/engine/src/lib/probprog/variational/index.ts'
 import { digestCells, type ViDigest } from './vi-digest-core.ts'
+import { viFitters } from './vi-fitters.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const STATUS = join(ROOT, 'docs/probprog/vi-status.md')
 const DIGEST = join(ROOT, 'docs/probprog/vi-digest.json')
 const live = process.argv.includes('--live')
+const digestOption = process.argv.indexOf('--digest')
+const digestPath = digestOption >= 0 ? join(ROOT, process.argv[digestOption + 1] ?? '') : DIGEST
 
 /** A markdown table from a header and rows. */
 function table(header: readonly string[], rows: readonly (readonly (string | number)[])[]): string {
@@ -147,8 +152,18 @@ function settingSection(): string {
 function matrixSection(cells: readonly ViCell[]): string {
   const families = [...new Set(viSettings('default').map((s) => s.family))]
   const total = (v: ViVerdict): number => count(cells, (c) => c.verdict === v)
+  // The cells the suite has now: a digest taken before a setting or a target was added lacks its cells, and the page says so.
+  const expected = viTargets.reduce((n, t) => n + count(viSettings('default'), (s) => viApplies(t, s)), 0)
+  const have = new Set(cells.map((c) => `${c.target}/${c.setting}`))
+  const missing = viTargets
+    .flatMap((t) =>
+      viSettings('default')
+        .filter((s) => viApplies(t, s))
+        .map((s) => `${t.name}/${s.name}`),
+    )
+    .filter((k) => !have.has(k)).length
   const lines: string[] = [
-    `**${cells.length}** cells (${new Set(cells.map((c) => c.target)).size} targets by ${new Set(cells.map((c) => c.setting)).size} settings), budgets small and fixed, seeds fixed. ${viVerdicts.map((v) => `${total(v)} ${v}`).join(', ')}. ${count(cells, (c) => c.surprise === true)} cells agree with the reference although a declared difference covers their setting.`,
+    `**${cells.length}** cells (${new Set(cells.map((c) => c.target)).size} targets by ${new Set(cells.map((c) => c.setting)).size} settings), budgets small and fixed, seeds fixed. ${viVerdicts.map((v) => `${total(v)} ${v}`).join(', ')}. ${count(cells, (c) => c.surprise === true)} cells agree with the reference although a declared difference covers their setting.${missing === 0 ? '' : ` The suite now has ${expected} cells in the default grid: the digest this page is read from lacks ${missing} of them (a setting or a target added after it was accepted), which \`make vi-digest-check\` lists as new.`}`,
     '',
     'Each entry is the count of cells with a verdict: `a` agrees, `d` differs as declared, `r` refused, `x` diverged, `u` unconverged, `w` wrong.',
     '',
@@ -195,7 +210,12 @@ function gapSection(cells: readonly ViCell[]): string {
   const orphans = unclaimedFailures(cells)
   const failing = count(cells, (c) => c.verdict === 'wrong' || c.verdict === 'diverged')
   const unconverged = count(cells, (c) => c.verdict === 'unconverged')
+  const status = (s: string): number => count(gaps, (g) => g.status === s)
+  const audit = gaps.filter((g) => g.audit !== undefined)
+  const auditStatus = (s: string): number => count(audit, (g) => g.status === s)
   return [
+    `Of the ${audit.length} gaps of the audit ${auditStatus('closed')} are closed, ${auditStatus('partly')} partly, ${auditStatus('investigating')} being investigated, ${auditStatus('queued')} queued and ${auditStatus('open')} open; with the ${gaps.length - audit.length} found since, ${status('closed')} of ${gaps.length} are closed, ${status('partly')} partly, ${status('investigating')} being investigated, ${status('queued')} queued and ${status('open')} open.`,
+    '',
     `${failing} cells are \`wrong\` or \`diverged\`; ${orphans.length === 0 ? 'every one is claimed by at least one gap' : `**not claimed by any gap:** ${orphans.join(', ')}`}. ${unconverged} more are \`unconverged\` (the run says it did not settle), and a gap claims them where it applies. A gap claims the cells its markers match (\`vi-gaps.ts\`); a cell may be claimed by more than one.`,
     '',
     table(
@@ -222,7 +242,9 @@ function gapSection(cells: readonly ViCell[]): string {
 }
 
 function report(): { readonly text: string; readonly orphans: readonly string[] } {
-  const cells = live ? viMatrix() : digestCells(JSON.parse(readFileSync(DIGEST, 'utf8')) as ViDigest)
+  const cells = live
+    ? viMatrix({ fitters: viFitters })
+    : digestCells(JSON.parse(readFileSync(digestPath, 'utf8')) as ViDigest)
   const text = [
     '# VI status',
     '',

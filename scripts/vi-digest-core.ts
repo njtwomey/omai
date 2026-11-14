@@ -15,8 +15,10 @@ import {
   guides,
   inits,
   type ViCell,
+  type ViFitters,
   type ViSetting,
   type ViTarget,
+  viApplies,
   viCell,
   viSettings,
   viTargets,
@@ -40,6 +42,42 @@ export interface ViDigest {
   readonly items: { readonly [key: string]: ViItem }
   /** The tables, the settings and the targets: what each declares, with the knob spaces. */
   readonly registry: J
+}
+
+/**
+ * The targets of the fast subset of the digest (`--fast`): one cheap target of almost every difficulty, chosen from the seconds the
+ * full grid spent on each (about a quarter of the 30 minutes of the 2,382 cells measured on a shared machine), and the targets
+ * that carry something the others do not (the batch of the subsampled target, the data of the two external methods). Every setting
+ * of the grid has cells on them, so a change to any entry of a table, to the driver or to a method kind moves a cell of the subset;
+ * what it leaves out is the other targets of each difficulty (the same settings on harder or larger posteriors) and the
+ * hierarchical and the other high-dimensional ones, which `make vi-digest-check` without `--fast` covers. A test holds that every
+ * name is a target, every setting has a cell on them and every external kind and the batch are reached.
+ */
+export const fastTargetNames: readonly string[] = [
+  'normal-normal-mean',
+  'gaussian-2d-correlated',
+  'neal-funnel-centred',
+  'student-t-location',
+  'two-modes-2d',
+  'mixture-labels',
+  'logistic-regression',
+  'positive-scale',
+  'logistic-thirty-features',
+  'linear-regression-large-data',
+  'gaussian-process-fixed-kernel',
+  'bayesian-neural-network',
+]
+
+/**
+ * The targets of the fast subset.
+ *
+ * @returns The targets of {@link fastTargetNames}, in the order of the suite.
+ * @throws Error when a name is not a target of the suite.
+ */
+export function fastTargets(): readonly ViTarget[] {
+  for (const name of fastTargetNames)
+    if (!viTargets.some((t) => t.name === name)) throw new Error(`the fast subset names no target '${name}'`)
+  return viTargets.filter((t) => fastTargetNames.includes(t.name))
 }
 
 /** The key of a cell: `cell/<target>/<setting>`. */
@@ -142,6 +180,8 @@ export function registryDigest(): J {
       expect: t.expect.map((e) => ({ settings: e.settings, deviation: e.deviation })),
       budget: t.budget ?? 1,
       draws: t.draws ?? 2000,
+      ...(t.subsample === undefined ? {} : { subsample: t.subsample }),
+      ...(t.external === undefined ? {} : { external: t.external }),
     })
   return plain({
     estimators: estimators.entries.map((e) => entryJson(e as never)),
@@ -161,6 +201,8 @@ export interface ViDigestOptions {
   readonly grid?: 'default' | 'all'
   /** Told each cell as it finishes, with the seconds it took. */
   readonly progress?: (key: string, ms: number) => void
+  /** The fitters of the external methods (a variational Gaussian process, Bayes by Backprop): `viFitters` of `scripts/vi-fitters.ts`. */
+  readonly fitters?: ViFitters
 }
 
 /**
@@ -174,9 +216,11 @@ export function computeViDigest(options: ViDigestOptions = {}): ViDigest {
   const items: Record<string, ViItem> = {}
   for (const target of viTargets)
     for (const setting of settings) {
-      if (!cellChosen(options.only, target, setting)) continue
+      if (!viApplies(target, setting) || !cellChosen(options.only, target, setting)) continue
       const t0 = Date.now()
-      items[cellKey(target.name, setting.name)] = cellItem(viCell(target, setting))
+      items[cellKey(target.name, setting.name)] = cellItem(
+        viCell(target, setting, options.fitters === undefined ? {} : { fitters: options.fitters }),
+      )
       options.progress?.(cellKey(target.name, setting.name), Date.now() - t0)
     }
   const sorted = Object.fromEntries(
@@ -248,6 +292,7 @@ export type ViLevel = 'bits' | 'exact' | 'tolerant' | 'none'
  * @param now - The fresh digest, compacted the same way.
  * @param tol - The tolerances.
  * @param only - The cells compared (by the same names `--only` takes); the registry is compared when there is none.
+ * @param options - `registry`: compare the registry as well as the cells (default: when `only` is not given).
  * @returns Every move, the cells compared and the level reached: `bits` (everything identical, full precision), `exact` (everything
  *   but the last digits of numbers identical), `tolerant` (numbers within tolerance, every verdict identical) or `none`.
  */
@@ -256,6 +301,7 @@ export function compareVi(
   now: ViDigest,
   tol: ViTolerances = defaultViTolerances,
   only?: readonly string[],
+  options: { readonly registry?: boolean } = {},
 ): { readonly level: ViLevel; readonly moves: ViMove[]; readonly compared: number } {
   const moves: ViMove[] = []
   const targets = new Map(viTargets.map((t) => [t.name, t]))
@@ -297,7 +343,7 @@ export function compareVi(
     if (a.bits !== b.bits && !moves.some((m) => m.item === k))
       moves.push({ item: k, path: 'bits', was: a.bits.slice(0, 12), now: b.bits.slice(0, 12), level: 'bits' })
   }
-  if (only === undefined)
+  if (options.registry ?? only === undefined)
     walk(base.registry, now.registry, 'registry', (path, x, y) =>
       moves.push({ item: 'registry', path, was: short(x), now: short(y), level: 'exact' }),
     )

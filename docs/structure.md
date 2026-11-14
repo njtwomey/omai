@@ -3692,19 +3692,27 @@ the model layer, the inference methods, validation and the benchmark models.
     `vi-tolerance.ts`: the rungs of the tolerance ladder (`family`, `gaussian-like`, `skewed`, `loose`, `coarse`, `measured`:
     the largest mean error in reference sds and the band of the sd ratio), `viTolerance`, `withinTolerance`. `targets/`: one
     file per difficulty, each ending with its own array (`conjugate`, `correlated`, `funnel`, `heavy-tails`, `multimodal`,
-    `discrete-latent`, `non-conjugate`, `constrained`, `high-dimensional`, `hierarchical`, `nonparametric`, `identifiability`),
-    `_shared.ts` (a Gaussian density as a model, its oracles, the exact width of the best mean-field fit) and
-    `_logistic-features.ts` (the thirty-feature logistic regression and the stored NUTS moments with their provenance).
+    `discrete-latent`, `non-conjugate`, `constrained`, `high-dimensional`, `subsampled`, `hierarchical`, `nonparametric`,
+    `identifiability`), `_shared.ts` (a Gaussian density as a model, its oracles, the exact width of the best mean-field fit, the
+    exact posterior of a linear regression) and `_logistic-features.ts` (the thirty-feature logistic regression and the stored NUTS
+    moments with their provenance). A target may carry `subsample` (the batch size of a plate too large to read at each step: the
+    fits that can draw batches do, the reference is the posterior of all the data) and `external` (the kinds of the methods that
+    are not programs, `svgp` and `bayes-by-backprop`, that it carries the data for).
     `vi-target-list.ts`: `viTargets`, `viTarget(name)`, `viTargetsOf(difficulty)`. `vi-settings.ts`: `viSettings('default' |
     'all')`, read from the registry by rules and never listed (every estimator with the mean-field guide, every other automatic
-    guide with the estimator its declaration prefers, the other optimisers, the Laplace start, the method kinds that are not a
-    pair; `all` is every pair of an automatic guide and an estimator), `viSettingRefusal` (what the declarations say about a
-    pair), `viFamilyOfGuide`, `viBudget`. `vi-matrix.ts`: `viMatrix(options)` (targets against settings, serial, keyed: a cell
-    has a verdict `agrees`, `differs as declared`, `refused` with the registry's reason, `diverged`, `unconverged` or `wrong`, and the
-    mean error, sd ratio, ELBO gap and drift behind it), `viCell`, `viCoverage` (counts per verdict, setting, difficulty and
-    target). `vi-gaps.ts`: `viGaps` (the thirty gaps of the audit and what the suite found beyond them, with kind, size, status, wave,
-    plan and `markers` that identify their cells), `viGapsRefusing(cells)`, `unclaimedFailures(cells)` (no `wrong` or
-    `diverged` cell without a gap; a test and `make vi-report-check` hold it).
+    guide with the estimator its declaration prefers, the other optimisers, the Laplace start, the variants that turn on a knob of
+    the loop (`viLoopVariants`: restarts, averaging, clipping, warm-up, on one base setting per family), every variational method
+    kind of `variationalKinds` (`PINNED` where a kind needs a configuration of its own, such as deterministic ADVI with and without
+    linear response), and the rows of the methods that are not programs (`viExternalMethods`); `all` is every pair of an automatic
+    guide and an estimator, with the same variants, kinds and rows), `viSettingRefusal` (what the declarations say about a pair),
+    `viFamilyOfGuide`, `viBudget`. `vi-matrix.ts`: `viMatrix(options)` (targets against settings, serial, keyed: a cell has a verdict
+    `agrees`, `differs as declared`, `refused` with the registry's reason, `diverged`, `unconverged` or `wrong`, and the mean
+    error, sd ratio, ELBO gap and drift behind it; the `fitters` option gives the functions of the external methods, which this
+    folder may not import), `viCell`, `viApplies` (an external setting has a cell only on a target that lists its kind), `viCoverage`
+    (counts per verdict, setting, difficulty and target). `vi-gaps.ts`: `viGaps` (the thirty gaps of the audit and what the suite found
+    beyond them, with kind, size, status, wave, plan and `markers` that identify their cells; `vi-gaps-found.ts` has the rows the waves
+    left open), `viGapsRefusing(cells)`, `unclaimedFailures(cells)` (no `wrong` or `diverged` cell without a gap; a test and
+    `make vi-report-check` hold it).
 - `posterior.ts`: `Posterior` (exact distributions, variational approximations, point estimates, equally weighted or
   weighted draws behind one interface: `marginal(site)`, `sample`, `mean`, `variance`, `quantiles`, `logProb` where
   available, `summary` with ESS and R-hat for chains), `definePosterior`, `samplePosterior`, `weightedPosterior`,
@@ -4319,6 +4327,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   `bnn/kl`, `bnn/nll`, `bnn/elbo`, `bnn/klWeight`, `bnn/posteriorScale`, `bnn/noise`, `bnn/predictive` (the predictive on a
   grid, one input); the fitted value adds `predictive` (Monte Carlo, with the epistemic and aleatoric variances), `kl`,
   `posterior` and, for the classifier, `predictProba` as the average over weight draws.
+- `bayes-by-backprop-vi-fit.ts`: `bayesByBackpropViFitter`, the fitter of the kind `bayes-by-backprop` of the variational suite: it
+  fits `bayesByBackpropRegressor` to a target that carries the data of a small regression network and gives the output at the test
+  inputs as normal marginals (written against the shape of a target, since `probprog` imports `learn`).
 - `kan-progressive.ts`: `progressiveKan`, the paper's loop (train with the sparsification penalties, prune, refine the grid
   by refitting every edge, train again, down a list of grid sizes) as a staged `Algorithm` on the iterative base; the state
   (a `KanSpec`, the training state, the phase) serialises, a step is a minibatch or one structural change, the first
@@ -5907,6 +5918,9 @@ gradient, so any `optim` minimiser could use it).
   steps on (m, S) through `naturalStepFullRank` of `probprog/engines/svi-natural.ts`) and the estimator `svgp` on the iterative base; logs
   `svgp/elbo`, `svgp/expectedLogLik`, `svgp/kl`, `svgp/hyper`, `svgp/likelihood`, `svgp/inducing`, probe `model/posterior`; verbs
   `predict`, `latent`, `predictWithStd`, `observation`, `bound`. `_grid.ts` (internal): the posterior over the first feature.
+- `svgp-vi-fit.ts`: `svgpViFitter`, the fitter of the kind `svgp` of the variational suite (`probprog/variational/suite`): it fits `svgp`
+  to a target that carries the data of a Gaussian process regression, with the kernel and the noise held fixed, and gives the function
+  values at the inputs as normal marginals with the bound on all the points.
 - `relevance-vector.ts`: `relevanceVectorMachine`, the evidence updates of `ARDRegression` on the kernel columns, pruning
   at a precision threshold; logs `solver/precisions`, `solver/relevant`, `solver/logEvidence`.
   tests: goldens against scikit-learn (fixed kernels to 1e-8 for the likelihood, gradient, mean, std and covariance; the

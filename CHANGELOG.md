@@ -365,6 +365,47 @@ with no continuous latent site with the method's sentence.
   probability tried, mean field <= weights collapsed <= collapsed <= the log evidence (-22.653 on LDA-lite): at the VB labels -25.167 <= -25.097 <= -24.822,
   and at the CVB0 labels the collapsed bound is -23.675. The spec method's posterior has the labels, the Dirichlet posteriors of the weights
   and of the topics in the spec's shapes, and the collapsed bound as its log evidence.
+- The sign of the upper bounds (found by the waves of 3b, checked against closed forms). `Bound: 'upper'` now means what the loop does with it:
+  the fit LOWERS an upper bound, `svi/loss` is the estimate and `svi/elbo` is minus it; the description of `svi/elbo` says so for every
+  estimator with it, and the posterior of `svi-cubo` carries as `logEvidence` the bound itself (minus the averaged `svi/elbo`; it was the
+  averaged `svi/elbo` with the sign it has on the tape, about +7.6 against an evidence of -7.6 on the normal-mean model). `renyi` for a negative
+  alpha is declared `none` instead of `upper`: against the closed form of the exact bound of a normal guide on the normal-mean model, the
+  exact L_alpha is an upper bound that the posterior minimises (alpha = -1: -7.5276 at a guide 1.4 times as wide and 0.3 sds off, against the
+  evidence -7.6116; infinite at 0.7 times as wide), the library's loss is minus the K-sample estimate for every alpha as in Li and Turner 2016
+  and NumPyro, which maximises it, and the estimate is below the evidence at small K (K = 2: -7.6954, 0.08 nats below, where the exact bound is
+  infinite) and rises towards the exact bound as K grows (K = 50: -7.5282 against -7.5276); its maximum is near the posterior at K = 2 and moves
+  to wider guides at K = 20. So the loss is not inverted (it follows the paper), but the number is not a bound; the doc of `renyiElbo` says so
+  and `cuboElbo` is the upper bound that is minimised. New test `estimators/elbo-renyi.test.ts`.
+- Wave 2e-i, the suite follows the library (gaps 19, 7, 18, 24, 28 and the gap table). **Settings** by rules from the registry: the default grid
+  is 72 settings (the `all` grid 231): 33 pairs, twelve variants that turn on a knob of the loop (`~restarts` four more starts of 40 steps,
+  `~average` over 100 steps, `~clip` at 10, `~warmup` over 50) on mean-field/trace, full-rank/trace and structured/stl, 25 method rows (one
+  for every variational kind of `variationalKinds`, so a kind added to it appears without a line, as `svi-graph` and `svi-collapsed` of wave 4a did; deterministic ADVI with and without linear
+  response, forward KL, CUBO, f-divergence, tail-adaptive, discrete, VIMCO, relaxed and straight-through among them) and two rows for the methods
+  that are not programs (`svgp`, `bayes-by-backprop`, `viExternalMethods`). The mass-covering estimators (`forwardKl`, `cubo`, `fDivergence`,
+  `viBroadStart`) start from a guide of scale one, as their entries say. **Targets**: 35 in 13 difficulties (a new one, `subsampled`):
+  `linear-regression-large-data` (two thousand rows, batches of a hundred by `ViTarget.subsample`, the reference the exact posterior of all of
+  them), `gaussian-process-fixed-kernel` (the exact GP posterior is the reference of the program fits and of `svgp`), `mixture-labels` (six
+  observations, the label probabilities by quadrature are the reference of `autoDiscrete`) and `bayesian-neural-network` now carries the data of
+  Bayes by Backprop. **The minimum extension for methods that are not programs**: `ViTarget.external` (the kinds a target carries data for),
+  `viApplies` (an external setting has a cell only there) and `ViMatrixOptions.fitters`, the function of each kind from the target's data to normal
+  marginals (`svgpViFitter` in `gp`, `bayesByBackpropViFitter` in `learn`, `scripts/vi-fitters.ts`), because `gp` and `learn` import `probprog`; the
+  matrix builds the posterior and gives the verdict as for any cell. **What the matrix shows**: 2,452 cells (from 1,056): 1,148 agree, 511 differ as
+  declared, 240 refused, 238 unconverged, 273 wrong, 42 diverged, none unclaimed. Averaging brings the radon model for the mean-field guide (mean
+  error 0.6 to 0.3 reference sds) and the subsampled regression for all three guides (1.1 to 1.2 to 0.1 to 0.3) inside the tolerance, restarts bring the
+  centred GP regression from 8.3 to 2.3 (not inside it), clipping and warm-up gain nothing; `svi-deterministic` with the linear-response covariance
+  agrees on 26 of 35 targets (21 without it); CUBO, and in part the f-divergences, the forward KL and the tail-adaptive weights, are unstable (the
+  CUBO fit collapses on 31 of 35 targets through the method kind). **The gaps**: `ViGapStatus` has `partly`; of the 30 of the audit 19 are closed,
+  10 partly and 1 being investigated; 18 rows of `vi-gaps-found.ts` record what the waves left (REBAR and RELAX, the NVIL baseline, the sleep phase
+  of wake-sleep, deterministic ADVI on a subsampled plate and on a smooth GP prior, VOGN and Vadam, full-network and Kronecker Laplace, Bayesian
+  convolutions, DAIS guides, the multi-output variational GP, the second variational calibration check, the tape path of the k-hat, the silent
+  `initParams`, the pgm mean-field arrays, the Laplace start on a subsampled plate, the mass-covering objectives, `svi-graph` on a model with no local edge, no target for collapsed VI). `algorithms.md` section C,
+  `inventory.md` and `svi.md` section 7 (now a status table) are brought up to date.
+- The VI digest in two sizes. `make vi-digest-check ARGS="--fast"` runs every setting on twelve cheap targets (`fastTargetNames`: one of almost every
+  difficulty, the batch and the two external methods) and compares the registry, a quarter of the time of the full grid (the 2,382 cells measured first took 30 minutes
+  on a shared machine; stochastic volatility 317 s, the fifty-dimensional Gaussian 146 s, the subsampled regression 115 s); `make vi-report
+  ARGS="--digest <file>"` writes the status page from a digest that is not yet accepted. The baseline `vi-digest.json` is not changed: it lists the cells of
+  the new settings and targets as new until the main session accepts it after the last merge.
+||||||| b671fcbe
 
 ## 0.1.13
 

@@ -102,7 +102,7 @@ describe('the tables', () => {
     })
     const renyi = estimators.get('renyi').bound
     expect(typeof renyi === 'function' && [renyi({ alpha: -1 }), renyi({ alpha: 0 }), renyi({ alpha: 0.5 })]).toEqual([
-      'upper',
+      'none',
       'lower',
       'lower',
     ])

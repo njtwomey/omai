@@ -206,7 +206,8 @@ function estimatorOf(spec: VariationalSpec, config: Config): ElboEstimator {
 // What the number an estimator reports is, by the `bound` its entry declares.
 const BOUND_TEXT: Readonly<Record<Bound, string>> = {
   lower: 'an estimate of a lower bound on the log evidence',
-  upper: 'an estimate of an upper bound on the log evidence',
+  upper:
+    'an estimate of an upper bound on the log evidence that the fit lowers: svi/loss is the estimate of the bound and svi/elbo is minus it',
   surrogate:
     'an estimate of a lower bound on the log evidence; the gradient is taken of a surrogate loss, whose value is svi/surrogate',
   none: 'not a bound on the log evidence',

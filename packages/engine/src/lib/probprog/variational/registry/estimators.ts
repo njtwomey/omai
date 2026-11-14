@@ -89,10 +89,10 @@ const entries: readonly EstimatorEntry[] = [
       numParticles: numParticles(2, 2),
     }),
     check: anyModel,
-    bound: (c) => (numberOf(c, 'alpha', 0) < 0 ? 'upper' : 'lower'),
+    bound: (c) => (numberOf(c, 'alpha', 0) < 0 ? 'none' : 'lower'),
     discrete: 'none',
     reparameterised: true,
-    note: 'the number is the K-sample Renyi bound, which is tighter than the ELBO of the same guide for alpha at or below 0 and not the ELBO of the fitted guide; for a negative alpha it lies above the log evidence, so it is declared `upper` there',
+    note: 'the number is the K-sample Renyi estimate, which is tighter than the ELBO of the same guide for alpha at or below 0 and not the ELBO of the fitted guide; the loop maximises it for every alpha (as Li and Turner 2016 and NumPyro do). For a negative alpha the exact Renyi bound is an upper bound on the log evidence, but it is minimised by the posterior and it is the bias of the K-sample estimate (which lies below it, and below the log evidence at small K) that makes the maximum finite and near the posterior, so the number is not a bound there and is declared `none`; use cubo for an upper bound that the fit lowers',
     make: (c) => renyiElbo({ alpha: numberOf(c, 'alpha', 0), ...particles(c) }),
   }),
   defineEstimator({

@@ -14,6 +14,7 @@ import {
   div,
   eye,
   item,
+  matmul,
   max,
   min,
   mul,
@@ -24,6 +25,7 @@ import {
   sub,
   type Tensor,
   toFlat,
+  transpose,
   type Value,
   zeros,
 } from '../../../../tensor/index.ts'
@@ -67,6 +69,29 @@ export const equicorrelation = (n: number, rho: number): Tensor =>
 export function autoregressiveCovariance(n: number, rho: number): Tensor {
   const lag = abs(sub(reshape(arange(n), [n, 1]), arange(n)))
   return pow(rho, lag) as Tensor
+}
+
+/**
+ * The Gaussian posterior of Bayesian linear regression with known noise and independent normal priors on the weights: the
+ * covariance `(X^T X / s^2 + I / t^2)^-1` and the mean `covariance X^T y / s^2`.
+ *
+ * @param X - The design, one row per observation.
+ * @param y - The responses.
+ * @param noise - The known noise sd `s`.
+ * @param priorSd - The prior sd `t` of every weight.
+ * @returns The posterior covariance and mean.
+ */
+export function gaussianRegressionPosterior(
+  X: number[][],
+  y: number[],
+  noise: number,
+  priorSd: number,
+): { readonly covariance: Value; readonly mean: Value } {
+  const Xt = transpose(X as never)
+  const size = X[0]?.length ?? 0
+  const precision = add(div(matmul(Xt, X), noise ** 2), mul(eye(size), 1 / priorSd ** 2))
+  const covariance = inv(precision)
+  return { covariance, mean: matmul(covariance, div(matmul(Xt, y), noise ** 2)) }
 }
 
 /**
