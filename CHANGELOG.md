@@ -405,7 +405,14 @@ with no continuous latent site with the method's sentence.
   on a shared machine; stochastic volatility 317 s, the fifty-dimensional Gaussian 146 s, the subsampled regression 115 s); `make vi-report
   ARGS="--digest <file>"` writes the status page from a digest that is not yet accepted. The baseline `vi-digest.json` is not changed: it lists the cells of
   the new settings and targets as new until the main session accepts it after the last merge.
-||||||| b671fcbe
+- The failing cells of the matrix are claimed again (`make vi-report-check` is green). `svi-graph` on the five conjugate models whose latents are all global
+  (the normal mean, the gamma rate, the Dirichlet, the coin, the collinear regression) threw "the graph has no local edge" when the posterior was read
+  and the matrix read it as diverged: `stochasticVmpLocals` now returns the state when there is no local variable (nothing to settle), and the five cells
+  agree (mean errors of 0.002 to 0.03 reference sds). Stein variational gradient descent on the non-centred eight schools (the particles sit around the
+  joint mode in log tau; 300 particles come much closer) and on the centred funnel (the median-heuristic bandwidth shrinks with the particles that run into
+  the neck) is declared by those targets with the measured reasons, and the semi-implicit guide's divergence on the centred Gaussian process regression is a
+  gap of its own (`semi-implicit-blowup-singular-kernel`). Seven cells of `vi-digest.json` changed (five diverged to agrees, two wrong to differs as declared);
+  the registry section of it carries the two new declarations.
 
 ## 0.1.13
 
