@@ -275,6 +275,12 @@ function gammaInverse(a: number, p: number, q: number): number {
   // Newton-Halley on whichever of P and Q is smaller, so the residual keeps relative accuracy in both tails. Deep in
   // a tail the probability is exponential in x, so Newton runs on its logarithm instead, which is nearly linear.
   const useQ = q < p
+  if (a > 1 && !useQ && p < 1e-6) {
+    // Deep in the lower tail P(a, x) = x^a / Gamma(a + 1) (1 + O(x)), so the root starts at (p Gamma(a + 1))^(1 / a); the
+    // clamp above (x >= 1e-3) would stop the iteration 200 halvings short of roots below 1e-60.
+    const x0 = Math.exp((Math.log(p) + lgamma(a + 1)) / a)
+    if (x0 < 1e-3) x = Math.max(x0, Number.MIN_VALUE)
+  }
   if (Math.min(p, q) < 1e-6) return logTailNewton(a, x, useQ, Math.log(useQ ? q : p))
   for (let j = 0; j < 200; j++) {
     if (!(x > 0)) x = Number.MIN_VALUE
