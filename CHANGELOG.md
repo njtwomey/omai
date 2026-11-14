@@ -236,6 +236,14 @@ with no continuous latent site with the method's sentence.
   most 100; `memory: 0` is that rule, in `pathfinderAlgorithm` and the method). A history of 10 cannot describe the dependence of fifty
   coordinates: the sds of the fifty-dimensional correlated Gaussian were 0.30 to 0.85 of the target's after 150 iterations, and are 0.89 to 1.19
   with the new default (mean error 0.22 against 0.29). With at most 10 coordinates the draws are bit for bit what they were.
+- Wave 2e, gap `high-dimension-budget`: the budget of the thirty- and fifty-coordinate targets from measurement. Three times the steps of the
+  default grid gives the thirty-feature logistic regression five agreeing cells more (`budget: 3`), twice the steps gives the volatility model the
+  low-rank and structured guides (`budget: 2`), and the fifty-dimensional Gaussian gains none (the full-rank and structured fits with sticking the
+  landing get wider as they run, on all three targets). The digest of the default grid (1,344 cells) takes 1,261 s against 1,101 s before. Over the grid the four gaps moved 88 cells and left 1,256
+  identical: wrong 123 to 107, diverged 13 to 10, unconverged 142 to 135, agrees 639 to 649, differs as declared 323 to 339, refused 104 to 104; the
+  moved cells are the gaps' own, the budget of the two targets (57 cells with the same verdict and different numbers) and the new history of
+  Pathfinder on the 12-coordinate state-space target (one cell, sd ratio 1.02 to 1.03) and the reason of Laplace on the centred eight schools
+  (one cell, same verdict). The digest baseline is not accepted.
 
 ## 0.1.13
 
