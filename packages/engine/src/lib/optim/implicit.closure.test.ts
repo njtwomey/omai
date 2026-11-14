@@ -31,7 +31,12 @@ describe('implicit differentiation with a residual that closes over a differenti
   it('rejects the same for implicitFixedPoint and implicitArgmin', () => {
     expect(() =>
       grad((v: Value) =>
-        sum(O.implicitFixedPoint((x, th) => div(mul(v, th as Value), x), (th) => sqrt(mul(w, th)))(theta)),
+        sum(
+          O.implicitFixedPoint(
+            (x, th) => div(mul(v, th as Value), x),
+            (th) => sqrt(mul(w, th)),
+          )(theta),
+        ),
       )(w),
     ).toThrow(/closes over/)
     expect(() =>
