@@ -271,11 +271,14 @@ export function ExamplePage(props: {
   )
 }
 
-/** What to say while a panel has nothing to draw: still computing, or the budget ended before the first draws. */
+/**
+ * What to say while a panel has nothing to draw: still computing, or the run ended before the first draws (the budget
+ * was spent, or the method ended with none, as the Laplace method does on a funnel: the player's status line says which).
+ */
 export const Waiting = (props: { readonly done: boolean }): ReactNode => (
   <p className="text-sm text-muted">
     {props.done
-      ? 'The budget ended before the first draw: raise the time budget or shorten the warm-up.'
+      ? 'The run ended before the first draw: if it ran out of time, raise the time budget or shorten the warm-up (the status line under the player says how it ended).'
       : 'Waiting for the first draws...'}
   </p>
 )
