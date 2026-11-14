@@ -2,7 +2,7 @@
 
 LDA on a tiny corpus: the planned inference methods against the exact, quadrature or analytic truth.
 
-Run on 2026-11-13 at commit 2cabaeb2; seed 0, budget scale 1 (plans 4, rows 59, scalePercent 100), 54.1 s.
+Run on 2026-11-14 at commit c0d668fe; seed 0, budget scale 1 (plans 4, rows 59, scalePercent 100), 56.4 s.
 
 **Passed**: 2 method(s) agree with the exact truth; 2 reported
 
@@ -12,7 +12,7 @@ Latent Dirichlet allocation with three documents, two topics and four words: Dir
 
 Truth (exact): enumeration of the 2^15 topic assignments with the mixtures and topics integrated out (Dirichlet-multinomial marginals, written out here): the evidence is their sum, each assignment marginal a weighted count, and each mixture or topic probability a mixture of Betas over the counts. Log evidence -22.6532.
 
-Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, ep-multistart, vmp, gibbs, laplace, importance, abc-rejection, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-natural, pathfinder. Not applicable: elliptical-slice (the prior of theta is dirichlet, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); bp (belief propagation sums over finite discrete variables, and 'theta', 'phi' are continuous); em (no params to estimate); tempered-smc (discrete latent nodes (z) prevent tempering); particle-filter (the model has no single scan); abc-smc (discrete latent nodes are not supported by ABC-SMC); conjugate (no usable conjugate structure for theta, z); gaussian ('theta' is dirichlet, not Gaussian); enumeration (continuous latent nodes (theta, phi)); chain (the model has no single scan); svi-conjugate-natural (no usable conjugate structure for theta, z).
+Methods whose own `check` says they apply: nuts, hmc, rwm, mala, barker, slice, sgld, sghmc, mclmc, aies, chees, parallel-tempering, ensemble-slice, svi, ep, ep-multistart, vmp, gibbs, laplace, importance, abc-rejection, svi-trace-graph, svi-trace-enum, svi-stl, svi-renyi, svi-structured, svi-mixture, svi-semi-implicit, svi-boosted, svi-forward-kl, svi-cubo, svi-f-divergence, svi-tail-adaptive, svi-deterministic, svi-discrete, svi-vimco, svi-natural, svi-graph, svi-collapsed, pathfinder, svgd. Not applicable: elliptical-slice (the prior of theta is dirichlet, not normal or multivariateNormal); ep-grid (ep-grid needs scalar latents that a custom function reads (the hyperparameters to put on a grid), and the model has none); bp (belief propagation sums over finite discrete variables, and 'theta', 'phi' are continuous); em (no params to estimate); tempered-smc (discrete latent nodes (z) prevent tempering); particle-filter (the model has no single scan); abc-smc (discrete latent nodes are not supported by ABC-SMC); conjugate (no usable conjugate structure for theta, z); gaussian ('theta' is dirichlet, not Gaussian); enumeration (continuous latent nodes (theta, phi)); chain (the model has no single scan); svi-relaxed (the discrete site z is a categorical); svi-straight-through (the discrete site z is a categorical); svi-conjugate-natural (no usable conjugate structure for theta, z: the latent 'z' (categorical) is built on 'theta' (dirichlet): two levels of latents have no single conjugate step).
 
 | method | expectation | run | diagnostics | why |
 | --- | --- | --- | --- | --- |
