@@ -283,33 +283,40 @@ interface ProblemIndex {
 }
 
 /**
- * The index of every feature matrix searched, with a copy of its values: problems over the same matrix (the stages of
+ * The index of every feature matrix searched, with a hash of its values: problems over the same matrix (the stages of
  * gradient boosting) share one index while the values are unchanged.
  */
-const BY_MATRIX = new WeakMap<MatrixView, { readonly values: Float64Array; readonly index: ProblemIndex }>()
+const BY_MATRIX = new WeakMap<MatrixView, { readonly hash: string; readonly index: ProblemIndex }>()
 const BY_PROBLEM = new WeakMap<SplitProblem, ProblemIndex>()
 
-function sameValues(a: Float64Array, b: ArrayLike<number>): boolean {
-  if (a.length !== b.length) return false
-  for (let i = 0; i < a.length; i++) {
-    const u = a[i] ?? 0
-    const v = b[i] ?? 0
-    if (u !== v && !(Number.isNaN(u) && Number.isNaN(v))) return false
+/**
+ * A hash of the bits of a matrix's values, two 32-bit halves of FNV-1a over its words. Each step is a bijection of the
+ * running hash, so a change to any one word always changes it; a change to several is missed with odds of 2^-64.
+ */
+function hashValues(data: Float64Array): string {
+  const words = new Uint32Array(data.buffer, data.byteOffset, 2 * data.length)
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i] ?? 0
+    a = Math.imul(a ^ w, 0x01000193) >>> 0
+    b = Math.imul(b ^ w, 0x5bd1e995) >>> 0
   }
-  return true
+  return `${a}:${b}`
 }
 
 function indexOf(problem: SplitProblem): ProblemIndex {
   let index = BY_PROBLEM.get(problem)
   if (index !== undefined) return index
   const { x } = problem
+  const hash = hashValues(x.data)
   const shared = BY_MATRIX.get(x)
-  if (shared !== undefined && sameValues(shared.values, x.data)) index = shared.index
+  if (shared !== undefined && shared.hash === hash) index = shared.index
   else {
     const missing = new Uint8Array(x.d)
     for (let i = 0; i < x.n * x.d; i++) if (Number.isNaN(x.data[i] ?? 0)) missing[i % x.d] = 1
     index = { missing, orders: new Array<FeatureOrder | undefined>(x.d) }
-    BY_MATRIX.set(x, { values: Float64Array.from(x.data), index })
+    BY_MATRIX.set(x, { hash, index })
   }
   BY_PROBLEM.set(problem, index)
   return index
