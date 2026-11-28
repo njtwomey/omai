@@ -19,7 +19,7 @@ export default function DecisionTreeRecipe(): ReactNode {
   const [flip, setFlip] = useState(0.05)
   const [seed, setSeed] = useState(1)
   const record = useMemo(() => {
-    const fitted = decisionTreeClassifier({ maxDepth: depth, criterion }).fit(crescents(seed, 120, flip))
+    const fitted = decisionTreeClassifier({ maxDepth: depth, criterion, record: 'all', recordRows: true }).fit(crescents(seed, 120, flip))
     return recordsOf(fitted.exposition, 'tree')[0]
   }, [depth, criterion, flip, seed])
   return (
