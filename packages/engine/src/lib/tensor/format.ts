@@ -8,7 +8,7 @@ import { decodeNumber, encodeNumber, OmaiError } from '../base/index.ts'
 import { cpu } from './cpu.ts'
 import { allocate, type DType } from './dtype.ts'
 import { sizeOf } from './shape.ts'
-import type { Tensor } from './tensor.ts'
+import { type Tensor, toFlat } from './tensor.ts'
 import { isTraced, type Value } from './traced.ts'
 
 /** Options for {@link formatTensor}. */
@@ -86,7 +86,7 @@ export interface TensorJson {
  */
 export function tensorToJson(t: Value): TensorJson {
   if (isTraced(t)) throw new OmaiError('not-differentiable', 'tensorToJson needs a concrete tensor')
-  return { dtype: t.dtype, shape: [...t.shape], data: Array.from(t.data, encodeNumber) }
+  return { dtype: t.dtype, shape: [...t.shape], data: toFlat(t).map(encodeNumber) }
 }
 
 /**

@@ -72,11 +72,7 @@ export interface MetricOptions {
 }
 
 function zeroMask(x: Value, isZero: (v: number) => boolean): Tensor {
-  return fromStorage(
-    Uint8Array.from(toFlat(primalOf(x)), (v) => (isZero(v) ? 1 : 0)),
-    x.shape,
-    'bool',
-  )
+  return fromStorage(Uint8Array.from(toFlat(primalOf(x)).map((v) => (isZero(v) ? 1 : 0))), x.shape, 'bool')
 }
 
 function safeSqrt(x: Value): Value {
