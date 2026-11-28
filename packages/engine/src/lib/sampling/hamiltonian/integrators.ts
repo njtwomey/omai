@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { ddot, dgemv } from '../../numerics/linalg/index.ts'
+import { daxpy, ddot, dgemv, dlascl2 } from '../../numerics/linalg/index.ts'
 import { type Key, normal } from '../../random/index.ts'
 import { asTensor, reshape, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { inverse, lowerCholesky, squareMatrix, vectorOf } from '../_linear.ts'
@@ -72,15 +72,14 @@ export function euclideanMetric(inverseMassMatrix: TensorLike | number = 1, dim:
     throw new OmaiError('value', 'euclideanMetric: the inverse mass matrix diagonal must be positive and finite')
   }
   const scale = diag.map((v) => 1 / Math.sqrt(v))
-  const velocity = (p: ArrayLike<number>): Float64Array =>
-    Float64Array.from({ length: dim }, (_, i) => (diag[i] ?? 1) * (p[i] ?? 0))
+  const velocity = (p: ArrayLike<number>): Float64Array => dlascl2(diag, p)
   return {
     dim,
     dense: false,
     inverseMassMatrix: diag,
     velocity,
     kineticEnergy: (p) => 0.5 * ddot(velocity(p), p),
-    sampleMomentum: (key) => normal(key, [dim]).data.map((z, i) => z * (scale[i] ?? 1)),
+    sampleMomentum: (key) => dlascl2(scale, normal(key, [dim]).data),
     isTurning: (l, r, s) => turning(velocity(l), velocity(r), l, r, s),
   }
 }
@@ -92,11 +91,15 @@ function turning(
   right: ArrayLike<number>,
   sum: ArrayLike<number>,
 ): boolean {
-  const rho = Float64Array.from(
-    { length: vLeft.length },
-    (_, i) => (sum[i] ?? 0) - ((right[i] ?? 0) + (left[i] ?? 0)) / 2,
-  )
-  return !(ddot(vLeft, rho) > 0) || !(ddot(vRight, rho) > 0)
+  // Both dot products with rho in one pass, each summed from zero in the order of ddot, without forming rho.
+  let towardsLeft = 0
+  let towardsRight = 0
+  for (let i = 0; i < vLeft.length; i++) {
+    const rho = (sum[i] ?? 0) - ((right[i] ?? 0) + (left[i] ?? 0)) / 2
+    towardsLeft += (vLeft[i] ?? 0) * rho
+    towardsRight += (vRight[i] ?? 0) * rho
+  }
+  return !(towardsLeft > 0) || !(towardsRight > 0)
 }
 
 /** A point of phase space with the log density and its gradient at the position. */
@@ -181,29 +184,30 @@ export function integrator(
   if (!target.hasGradient) throw new OmaiError('value', 'integrator: the target has no gradient')
   const coefficients = typeof scheme === 'string' ? INTEGRATOR_COEFFICIENTS[scheme] : scheme
   if (coefficients.length % 2 !== 1) throw new OmaiError('value', 'integrator: need an odd number of coefficients')
-  const dim = target.dim
   return (state, eps) => {
     let x = state.position
     let p = state.momentum
     let logDensity = state.logDensity
     let grad = state.grad
+    // The first momentum update makes a new array and the later ones update it in place, so the state passed in is
+    // never written. Each position update makes a new array: the target may keep the point it was evaluated at.
+    let copied = false
+    const kick = (c: number): void => {
+      p = copied ? daxpy(eps * c, grad, p, p) : daxpy(eps * c, grad, p)
+      copied = true
+    }
     const last = coefficients.length - 1
     for (let i = 0; i < last; i++) {
       const c = coefficients[i] ?? 0
-      if (i % 2 === 0) {
-        const g = grad
-        p = p.map((v, j) => v + eps * c * (g[j] ?? 0))
-      } else {
-        const v = metric.velocity(p)
-        x = Float64Array.from({ length: dim }, (_, j) => (x[j] ?? 0) + eps * c * (v[j] ?? 0))
+      if (i % 2 === 0) kick(c)
+      else {
+        x = daxpy(eps * c, metric.velocity(p), x)
         const r = target.valueAndGrad(x)
         logDensity = r.value
         grad = r.grad
       }
     }
-    const c = coefficients[last] ?? 0
-    const g = grad
-    p = p.map((v, j) => v + eps * c * (g[j] ?? 0))
+    kick(coefficients[last] ?? 0)
     return { position: x, momentum: p, logDensity, grad }
   }
 }

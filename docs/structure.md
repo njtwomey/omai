@@ -1042,8 +1042,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
 
 `linalg/` (numpy.linalg, scipy.linalg; custom rules for every factorisation and solve)
-- `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dgemv`), shared by every
-  algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root finders).
+- `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dlascl2` for a diagonal,
+  `dgemv`), shared by every algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root
+  finders, the Hamiltonian samplers' vector updates).
 - `basics.ts`: `norm`, `cond`, `matrixRank`, `matrixPower`, `det`, `slogdet`, `isSymmetric` (`trace` is the tensor op),
   `symmetricPart` (`(A + A^T) / 2`), `isPositiveDefinite`.
 - `triangular.ts`: `solveTriangular`, `invTriangular`.

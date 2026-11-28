@@ -9,6 +9,7 @@
 import { isOmaiError, OmaiError } from '../base/index.ts'
 import {
   asTensor,
+  eye,
   isFloat,
   isTraced,
   isValue,
@@ -24,10 +25,11 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { withLevel } from './_level.ts'
+import { insideReverse, withLevel } from './_level.ts'
 import { expectSameAval } from './_validate.ts'
 import { type ForwardValue, forwardTrace } from './forward.ts'
 import { backward, isReverseValueOf, type ReverseTrace, type ReverseValue, reverseTrace } from './reverse.ts'
+import { vmap } from './vmap.ts'
 
 function checkFloatLeaves(leaves: readonly Value[], where: string): void {
   for (const leaf of leaves) {
@@ -297,6 +299,17 @@ export function jvp<P, O>(f: (primals: P) => O, primals: P, tangents: P): { read
   })
 }
 
+// The unit vectors e_1, ..., e_n of a shape with n elements as one batch `[n, ...shape]`: the directions a Jacobian's
+// columns (or rows) are pushed along, all at once.
+function basisBatch(shape: readonly number[], dtype: Value['dtype']): Value {
+  const n = sizeOf(shape)
+  return reshape(eye(n, n, 0, { dtype }), [n, ...shape])
+}
+
+// The unit vector e_i alone, for the Jacobians taken one column (or row) at a time. That is the form inside a
+// reverse-mode transform (the gradient of a function that takes a Jacobian): there the batched form would share one
+// forward pass between the columns, and the outer gradient would add its terms in another order than one pass per
+// column does, which moves the last bits.
 function basis(shape: readonly number[], dtype: Value['dtype'], i: number): Value {
   const e = zeros(shape, { dtype })
   ;(e.data as Float64Array)[i] = 1
@@ -304,7 +317,9 @@ function basis(shape: readonly number[], dtype: Value['dtype'], i: number): Valu
 }
 
 /**
- * The Jacobian by reverse mode: one pullback per output element (efficient when outputs are few).
+ * The Jacobian by reverse mode: one pullback per output element (efficient when outputs are few). The pullbacks run as
+ * one batch (`vmap` over the unit cotangents, as `jax.jacrev`): the reverse sweep runs once and each rule once for all
+ * rows, with the same values as one sweep per row.
  *
  * @param f - A function of one value.
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
@@ -321,13 +336,18 @@ export function jacrev(f: (x: Value) => Value): (x: TensorLike) => Value {
     const x = asTensor(input)
     const { out, pullback } = vjp(f, x)
     const n = sizeOf(out.shape)
-    const rows = Array.from({ length: n }, (_, i) => reshape(pullback(basis(out.shape, out.dtype, i)), [-1]))
-    return reshape(n === 0 ? zeros([0]) : stack(rows), [...out.shape, ...x.shape])
+    if (n === 0) return reshape(zeros([0]), [...out.shape, ...x.shape])
+    const rows = insideReverse()
+      ? stack(Array.from({ length: n }, (_, i) => reshape(pullback(basis(out.shape, out.dtype, i)), [-1])))
+      : vmap(pullback)(basisBatch(out.shape, out.dtype))
+    return reshape(rows, [...out.shape, ...x.shape])
   }
 }
 
 /**
- * The Jacobian by forward mode: one tangent per input element (efficient when inputs are few).
+ * The Jacobian by forward mode: one tangent per input element (efficient when inputs are few). The tangents run as one
+ * batch (`vmap` of `jvp` over the unit vectors, as `jax.jacfwd`): `f` runs once and each rule once for all columns,
+ * with the same values as one pass per column.
  *
  * @param f - A function of one value.
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
@@ -343,13 +363,20 @@ export function jacfwd(f: (x: Value) => Value): (x: TensorLike) => Value {
   return (input) => {
     const x = asTensor(input)
     const n = sizeOf(x.shape)
-    const results = Array.from({ length: n }, (_, i) => jvp(f, x, basis(x.shape, x.dtype, i)))
-    // The output's shape comes from a forward pass; an input with no elements has no column to read it from.
-    const outShape = (results[0] ?? jvp(f, x, zeros(x.shape, { dtype: x.dtype }))).out.shape
-    const columns = results.map((r) => reshape(r.tangent, [-1]))
-    // Columns are d out / d x_i; stack them on the last axis.
-    const jac = n === 0 ? zeros([...outShape, 0]) : stack(columns, -1)
-    return reshape(jac, [...outShape, ...x.shape])
+    if (n === 0) {
+      // The output's shape comes from a forward pass; an input with no elements has no column to read it from.
+      const outShape = jvp(f, x, zeros(x.shape, { dtype: x.dtype })).out.shape
+      return reshape(zeros([...outShape, 0]), [...outShape, ...x.shape])
+    }
+    if (insideReverse()) {
+      const results = Array.from({ length: n }, (_, i) => jvp(f, x, basis(x.shape, x.dtype, i)))
+      const outShape = (results[0] as { readonly out: Value }).out.shape
+      const columns = results.map((r) => reshape(r.tangent, [-1]))
+      return reshape(stack(columns, -1), [...outShape, ...x.shape])
+    }
+    // Columns are d out / d x_i: the batch axis goes last.
+    const columns = vmap((t: Value) => jvp(f, x, t).tangent, 0, -1)(basisBatch(x.shape, x.dtype))
+    return reshape(columns, [...columns.shape.slice(0, -1), ...x.shape])
   }
 }
 
@@ -377,9 +404,9 @@ export function jacobian(f: (x: Value) => Value): (x: TensorLike) => Value {
 /** Options for {@link hessian}. */
 export interface HessianOptions {
   /**
-   * `'forward'` (the default) is forward over reverse: one forward pass per input element through the gradient;
-   * `'reverse'` is reverse over reverse: one backward pass per input element through the gradient, which needs no
-   * forward-mode rule anywhere in the function.
+   * `'forward'` (the default) is forward over reverse: the gradient pushed forward along every input direction, all
+   * directions in one batched pass; `'reverse'` is reverse over reverse: the gradient pulled back along every input
+   * direction in one batched backward pass, which needs no forward-mode rule anywhere in the function.
    */
   readonly mode?: 'forward' | 'reverse'
 }
