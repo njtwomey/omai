@@ -1,15 +1,75 @@
 /**
  * The restarts of a run that stalls: the damping of the k-th restart, whether a restart could do anything, whether a state
- * is one that has stalled, and the state after a restart. Internal to message passing.
+ * is one that has stalled, and the state after a restart; with the two questions every verdict asks of a state (are the messages
+ * finite, how large is the largest residual), answered from what each step changed rather than by a scan of every edge.
+ * Internal to message passing.
  */
 
 import type { CompiledGraph } from '../core/graph.ts'
 import { residualUnresolved } from './_cavities.ts'
 import type { EngineSettings, MpState } from './state.ts'
 
-/** Whether no message is NaN or +Infinity. */
-export const allFinite = (messages: readonly (readonly number[])[]): boolean =>
-  !messages.some((m) => m.some((v) => Number.isNaN(v) || v === Number.POSITIVE_INFINITY))
+/** Whether one message has no NaN and no +Infinity. */
+function finiteMessage(m: readonly number[] | undefined): boolean {
+  if (m === undefined) return true
+  for (let i = 0; i < m.length; i++) {
+    const v = m[i] as number
+    if (Number.isNaN(v) || v === Number.POSITIVE_INFINITY) return false
+  }
+  return true
+}
+
+/**
+ * The arrays of messages known to hold no NaN and no +Infinity: those a scan found so, and those a step made from one of them by
+ * writing finite messages to some of its edges (`carryFinite`). The arrays of a state are never written once the state is made,
+ * so what was true of one stays true, and a step costs a check of the messages it wrote instead of a scan of every edge. A weak
+ * set: an array is forgotten with its state.
+ */
+const knownFinite = new WeakSet<object>()
+
+/** Whether no message is NaN or +Infinity: a scan, unless the array is known to be finite. */
+export function allFinite(messages: readonly (readonly number[])[]): boolean {
+  if (knownFinite.has(messages)) return true
+  for (const m of messages) if (!finiteMessage(m)) return false
+  knownFinite.add(messages)
+  return true
+}
+
+/**
+ * Record that `next`, made from `previous` by writing the messages of the edges `written` and nothing else, is finite: when
+ * `previous` is known to be and the messages written are. Otherwise nothing is recorded, and the next question scans.
+ *
+ * @param previous - The messages the step started from.
+ * @param next - The messages it made.
+ * @param written - Every edge whose message it wrote.
+ */
+export function carryFinite(
+  previous: readonly (readonly number[])[],
+  next: readonly (readonly number[])[],
+  written: Iterable<number>,
+): void {
+  if (!knownFinite.has(previous)) return
+  for (const e of written) if (!finiteMessage(next[e])) return
+  knownFinite.add(next)
+}
+
+/**
+ * The largest value of the arrays of residuals the residual schedule made, read off its priority queue: the first of the largest
+ * (where a scan would stop on it) and whether any is NaN. A weak map, like `knownFinite`.
+ */
+const knownLargest = new WeakMap<object, { readonly top: number | undefined; readonly nan: boolean }>()
+
+/**
+ * Record the largest of an array of residuals: `top`, the value of the first of the largest that are not NaN (undefined for an
+ * empty array), and whether any is NaN. `largestOf` then answers without a scan.
+ *
+ * @param values - The residuals (never written afterwards).
+ * @param top - The first of the largest values that are not NaN.
+ * @param nan - Whether some value is NaN.
+ */
+export function recordLargest(values: readonly number[], top: number | undefined, nan: boolean): void {
+  knownLargest.set(values, { top, nan })
+}
 
 /**
  * The damping of the `k`-th automatic restart of a run damped by `damping`: at least a half, then a step of 0.3 more for each
@@ -33,6 +93,12 @@ export function restartDiffers(damping: number, k: number): boolean {
  * edge overflows the call stack at about 120 000 of them.
  */
 export function largestOf(values: ArrayLike<number>, floor?: number): number {
+  const known = knownLargest.get(values)
+  if (known !== undefined) {
+    if (known.nan) return Number.NaN
+    const least = floor ?? Number.NEGATIVE_INFINITY
+    return known.top !== undefined && known.top > least ? known.top : least
+  }
   let top = floor ?? Number.NEGATIVE_INFINITY
   for (let i = 0; i < values.length; i++) {
     const v = values[i] as number

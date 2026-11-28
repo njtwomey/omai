@@ -4063,8 +4063,8 @@ Messages are exponential-family natural parameters; a factor is a registry opera
 arguments; one engine with slots (projection, schedule, damping, improper handling) runs expectation propagation
 and variational message passing as settings of itself, and the sum-product rule for the four operators that have one (belief propagation on discrete trees and regions is `regions.ts` and `pgm/`). A run is a steppable, resumable `Algorithm`
 whose state is plain numbers (the message on every edge), so it serialises, cancels between any two steps and reports its
-marginals at any time. Imports: `base`, `trace`, `tensor`, `numerics`, `space`, `random`, `dists`, `scene` and `pgm`
-(discrete tables and the factor-graph drawing); `probprog` imports this domain, never the reverse. Everything a run
+marginals at any time. Imports: `base`, `trace`, `tensor`, `numerics`, `space`, `random`, `dists`, `scene`, `pgm`
+(discrete tables and the factor-graph drawing) and `graph` (`IndexedQueue`, the priority queue of the residual schedule); `probprog` imports this domain, never the reverse. Everything a run
 reports is addressed by ids, the same as the picture of the model (`types.ts`; for a spec, `probprog/model/ids.ts`): a
 variable is its name, a factor its `id` (`factor:<site>` from the spec compiler) or `f<i>`, an edge `<factor>><variable>`.
 - Layout (by concern, every folder an inlined part of `omai-engine/message-passing`; the file names below are unchanged,

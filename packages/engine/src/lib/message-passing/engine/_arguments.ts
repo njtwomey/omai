@@ -39,15 +39,16 @@ function pulledCavity(
  * Re-send the output message of every deterministic factor whose inputs moved (and, transitively, the factors reading
  * the outputs that changed), so that under the variational rule a defined variable's belief is at all times the
  * pushforward of the current beliefs of its inputs, whatever the schedule. The message to a defined output depends on the
- * inputs' beliefs alone, so the output port is shown no cavity.
+ * inputs' beliefs alone, so the output port is shown no cavity. Returns the edges whose message it wrote.
  */
 export function refreshDefined(
   g: CompiledGraph,
   projection: Projection,
   messages: (readonly number[])[],
   edges: readonly number[],
-): void {
-  if (projection.hook !== 'vmp' || !g.hasDefined) return
+): number[] {
+  const written: number[] = []
+  if (projection.hook !== 'vmp' || !g.hasDefined) return written
   const moved = new Set(edges.map((e) => (g.edges[e] as CompiledGraph['edges'][number]).variable))
   for (const f of g.factors) {
     const k = f.operator.defines
@@ -56,9 +57,13 @@ export function refreshDefined(
     if (!f.ports.some((p, i) => i !== k && p.variable !== undefined && moved.has(p.variable))) continue
     const args = argsOf(g, messages, f.index, projection, true)
     const proposal = operatorMessage(f, projection, k, args)
-    if (proposal.kind === 'message') messages[out.edge] = proposal.eta
+    if (proposal.kind === 'message') {
+      messages[out.edge] = proposal.eta
+      written.push(out.edge)
+    }
     moved.add(out.variable as number)
   }
+  return written
 }
 
 /** The arguments of a factor's operator: the cavity or the belief of each variable, the value of each observed one. */

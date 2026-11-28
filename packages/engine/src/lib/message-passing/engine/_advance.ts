@@ -1,13 +1,17 @@
 /**
  * The advance of a run by one step: the messages of one group of the plan sent from the current ones (a sweep, a factor or a
  * message; flooding from the messages frozen at the start of the sweep), or, for the residual schedule, the one message whose
- * recomputed candidate has moved most, with the candidates of the edges it touches recomputed. Internal to message passing.
+ * recomputed candidate has moved most, with the candidates of the edges it touches recomputed. The residual schedule finds that
+ * message in a priority queue of the edges by residual, and each step records what the verdict asks of the state it makes (the
+ * messages finite, the largest residual) from what it wrote, so neither needs a scan of every edge. Internal to message passing.
  */
 
+import { IndexedQueue } from '../../graph/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
 import { refreshDefined } from './_arguments.ts'
 import { isPulled } from './_cavities.ts'
+import { carryFinite, recordLargest } from './_restart.ts'
 import { propose, resolve, sweepChange } from './_update.ts'
 import type { Plan } from './schedules.ts'
 import type { EngineSettings, ImproperCounts, MpState } from './state.ts'
@@ -29,6 +33,26 @@ export function advancerOf(
   const memo = new Map<string, unknown>()
   const residual = settings.schedule === 'residual'
   const flooding = settings.schedule === 'flooding'
+  // The residual schedule's edges by residual, largest first and ties to the lower edge (the edge a scan in edge order finds first),
+  // with NaN last (a scan never takes one): kept for the residuals of the state this advancer made last, and rebuilt for any other
+  // (the first state, a restart, a resumed or branched run). `nans` counts the NaN residuals it holds.
+  let queue: IndexedQueue | undefined
+  let queued: readonly number[] | undefined
+  let nans = 0
+  const rank = (r: number): number => (Number.isNaN(r) ? Number.POSITIVE_INFINITY : -r)
+  const queueOf = (residuals: readonly number[]): IndexedQueue => {
+    if (queue !== undefined && queued === residuals) return queue
+    const q = new IndexedQueue(residuals.length)
+    nans = 0
+    for (let e = 0; e < residuals.length; e++) {
+      const r = residuals[e] as number
+      if (Number.isNaN(r)) nans++
+      q.push(e, rank(r))
+    }
+    queue = q
+    queued = residuals
+    return q
+  }
   const candidateOf = (messages: readonly (readonly number[])[], e: number): { eta: number[] | null; r: number } => {
     const p = propose(g, settings, messages, e, memo)
     if (p.kind === 'blocked' || p.kind === 'failed') return { eta: null, r: 0 }
@@ -78,18 +102,14 @@ export function advancerOf(
     const s = damping === settings.damping ? settings : { ...settings, damping }
     if (residual) {
       const messages = state.messages.slice()
-      let best = -1
-      let bestR = 0
-      for (let e = 0; e < state.residuals.length; e++) {
-        const r = state.residuals[e] ?? 0
-        if (r > bestR) {
-          bestR = r
-          best = e
-        }
-      }
+      // The message that would move most: the top of the queue, when its residual is positive.
+      const q = queueOf(state.residuals)
+      const top = q.peek()
+      const best = top !== undefined && (state.residuals[top] ?? 0) > 0 ? top : -1
       const candidates = state.candidates.slice()
       const residuals = state.residuals.slice()
       const sent: number[] = []
+      const written: number[] = []
       if (best >= 0) {
         const c = state.candidates[best]
         messages[best] = resolve(
@@ -101,7 +121,7 @@ export function advancerOf(
           counts,
         )
         sent.push(best)
-        refreshDefined(g, settings.projection, messages, [best])
+        written.push(best, ...refreshDefined(g, settings.projection, messages, [best]))
         const edge = g.edges[best] as CompiledGraph['edges'][number]
         const touched = new Set<number>()
         for (const e2 of (g.variables[edge.variable] as CompiledGraph['variables'][number]).edges) {
@@ -111,10 +131,18 @@ export function advancerOf(
         for (const e2 of touched) {
           const c2 = candidateOf(messages, e2)
           candidates[e2] = c2.eta
+          if (Number.isNaN(residuals[e2] as number)) nans--
+          if (Number.isNaN(c2.r)) nans++
           residuals[e2] = c2.r
+          q.push(e2, rank(c2.r))
         }
         candidates[best] = candidates[best] ?? null
       }
+      // The queue now ranks the new residuals; what the verdict asks of the new state is known without a scan.
+      queued = residuals
+      const first = q.peek()
+      recordLargest(residuals, first === undefined ? undefined : residuals[first], nans > 0)
+      carryFinite(state.messages, messages, written)
       const cursor = state.cursor + 1
       const updates = state.updates + sent.length
       if (cursor >= plan.size) return endOfSweep(state, messages, counts, sent, updates, candidates, residuals, 0)
@@ -136,7 +164,8 @@ export function advancerOf(
       )
         unresolved++
     }
-    refreshDefined(g, settings.projection, messages, group)
+    const refreshed = refreshDefined(g, settings.projection, messages, group)
+    carryFinite(state.messages, messages, refreshed.length === 0 ? group : [...group, ...refreshed])
     const cursor = state.cursor + 1
     const updates = state.updates + group.length
     const pending = state.pending + unresolved
