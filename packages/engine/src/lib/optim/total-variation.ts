@@ -10,16 +10,21 @@ import {
   add,
   arg,
   asTensor,
+  batchRows,
   bind,
+  bind1,
   concreteOrThrow,
   definePrimitive,
   div,
+  expandDims,
   fromStorage,
   mul,
   type Primitive,
   primalOf,
   promoteFloat,
+  reshape,
   segmentSum,
+  sizeOf,
   sum,
   type Tensor,
   type TensorLike,
@@ -114,56 +119,95 @@ function condat(input: ArrayLike<number>, lambda: number): Float64Array {
   }
 }
 
-/** The constant runs of a TV solution: segment ids, sizes, and d x / d lambda per entry. */
-function segments(x: ArrayLike<number>): { ids: Int32Array; count: number; dLambda: Float64Array } {
-  const n = x.length
-  const ids = new Int32Array(n)
-  const starts: number[] = []
-  for (let i = 0; i < n; i++) {
-    if (i === 0 || x[i] !== x[i - 1]) starts.push(i)
-    ids[i] = starts.length - 1
+/**
+ * The constant runs of a TV solution, row by row (`n` entries a row): segment ids (numbered on across the rows, a run
+ * never crossing into the next row), their count, and d x / d lambda per entry.
+ */
+function segments(x: ArrayLike<number>, n = x.length): { ids: Int32Array; count: number; dLambda: Float64Array } {
+  const ids = new Int32Array(x.length)
+  const dLambda = new Float64Array(x.length)
+  let count = 0
+  for (let o = 0; o < x.length; o += n) {
+    const starts: number[] = []
+    for (let i = 0; i < n; i++) {
+      if (i === 0 || x[o + i] !== x[o + i - 1]) starts.push(i)
+      ids[o + i] = count + starts.length - 1
+    }
+    for (const [s, a] of starts.entries()) {
+      const b = (starts[s + 1] ?? n) - 1
+      const left = a === 0 ? 0 : Math.sign((x[o + a] ?? 0) - (x[o + a - 1] ?? 0))
+      const right = b === n - 1 ? 0 : Math.sign((x[o + b + 1] ?? 0) - (x[o + b] ?? 0))
+      const d = -(left - right) / (b - a + 1)
+      for (let i = a; i <= b; i++) dLambda[o + i] = d
+    }
+    count += starts.length
   }
-  const dLambda = new Float64Array(n)
-  for (const [s, a] of starts.entries()) {
-    const b = (starts[s + 1] ?? n) - 1
-    const left = a === 0 ? 0 : Math.sign((x[a] ?? 0) - (x[a - 1] ?? 0))
-    const right = b === n - 1 ? 0 : Math.sign((x[b + 1] ?? 0) - (x[b] ?? 0))
-    const d = -(left - right) / (b - a + 1)
-    for (let i = a; i <= b; i++) dLambda[i] = d
-  }
-  return { ids, count: starts.length, dLambda }
+  return { ids, count, dLambda }
 }
 
-/** The derivative of the TV prox along y: averaging over each constant run. */
+/** The derivative of the TV prox along y: averaging over each constant run (of each row). */
 function averageOverRuns(g: Value, x: Tensor): Value {
-  const { ids, count } = segments(x.data as Float64Array)
+  const n = x.shape[x.shape.length - 1] ?? 0
+  const { ids, count } = segments(x.data as Float64Array, n)
   const idx = fromStorage(ids, [ids.length], 'int32')
   const sizes = segmentSum(fromStorage(new Float64Array(ids.length).fill(1), [ids.length], 'float64'), idx, count)
-  return take(div(segmentSum(g, idx, count), sizes), idx)
+  const flat = x.shape.length === 1 ? g : reshape(g, [ids.length])
+  const averaged = take(div(segmentSum(flat, idx, count), sizes), idx)
+  return x.shape.length === 1 ? averaged : reshape(averaged, x.shape)
 }
 
+/**
+ * The TV prox of a signal `[n]` with a weight (its first entry). For the batch rule the signal may be a stack of rows
+ * `[..., n]`, with one weight `[]` for all of them or one per row (`[...]`).
+ */
 const tv1dPrimitive: Primitive<null> = definePrimitive<null>({
   name: 'proxTv1d',
   abstractEval: ([y]) => [{ shape: (y as { shape: readonly number[] }).shape, dtype: 'float64' }],
   impl: ([y, lam]) => {
     const yy = y as Tensor
-    return [fromStorage(condat(yy.data as Float64Array, toFlat(lam as Tensor)[0] ?? 0), yy.shape, 'float64')]
+    const weights = toFlat(lam as Tensor)
+    if (yy.shape.length === 1)
+      return [fromStorage(condat(yy.data as Float64Array, weights[0] ?? 0), yy.shape, 'float64')]
+    const n = yy.shape[yy.shape.length - 1] ?? 0
+    const data = yy.data as Float64Array
+    const out = new Float64Array(data.length)
+    const perRow = (lam as Tensor).shape.length > 0
+    for (let r = 0, o = 0; o < data.length; r++, o += n) {
+      out.set(condat(data.subarray(o, o + n), (perRow ? weights[r] : weights[0]) ?? 0), o)
+    }
+    return [fromStorage(out, yy.shape, 'float64')]
   },
-  vjp: (gs, _inputs, _p, outs) => {
+  // The weight's cotangent sums each row first and then the rows in order, as a loop over the rows would.
+  vjp: (gs, [, lam], _p, outs) => {
     const g = arg(gs, 0)
     if (g === null) return [null, null]
     const x = primalOf(arg(outs, 0))
-    const { dLambda } = segments(x.data as Float64Array)
-    return [averageOverRuns(g, x), sum(mul(g, fromStorage(dLambda, x.shape, 'float64')))]
+    const { dLambda } = segments(x.data as Float64Array, x.shape[x.shape.length - 1] ?? 0)
+    const terms = mul(g, fromStorage(dLambda, x.shape, 'float64'))
+    const gl =
+      x.shape.length === 1 ? sum(terms) : (lam as Value).shape.length === 0 ? sum(sum(terms, -1)) : sum(terms, -1)
+    return [averageOverRuns(g, x), gl]
   },
-  jvp: (_inputs, ts, _p, outs) => {
+  jvp: ([, lam], ts, _p, outs) => {
     const x = primalOf(arg(outs, 0))
     const [ty, tl] = ts
-    const { dLambda } = segments(x.data as Float64Array)
+    const { dLambda } = segments(x.data as Float64Array, x.shape[x.shape.length - 1] ?? 0)
     const fromY = ty === null || ty === undefined ? null : averageOverRuns(ty, x)
-    const fromL = tl === null || tl === undefined ? null : mul(fromStorage(dLambda, x.shape, 'float64'), tl)
+    const perRow = x.shape.length > 1 && (lam as Value).shape.length > 0
+    const fromL =
+      tl === null || tl === undefined
+        ? null
+        : mul(fromStorage(dLambda, x.shape, 'float64'), perRow ? expandDims(tl, -1) : tl)
     if (fromY === null) return [fromL]
     return [fromL === null ? fromY : add(fromY, fromL)]
+  },
+  // The signals of a batch are rows; a weight shared by the examples stays one number.
+  batch: ([y, lam], [dy, dl], _p, size) => {
+    const yv = y as Value
+    const lv = lam as Value
+    const shared = (dl ?? null) === null && sizeOf(lv.shape) === 1
+    const [rows, weights] = batchRows([yv, shared ? reshape(lv, []) : lv], [dy ?? null, dl ?? null], size, [1, 0])
+    return { outputs: [bind1(tv1dPrimitive, [rows as Value, weights as Value], null)], dims: [0] }
   },
 })
 

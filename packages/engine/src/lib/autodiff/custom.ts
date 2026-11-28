@@ -10,15 +10,19 @@ import {
   add,
   arg,
   asTensor,
+  type BatchDim,
+  type BatchResult,
   bind,
   definePrimitive,
   isFloat,
   isTraced,
   type MaybeZero,
   matmulPrimitive,
+  moveBatchAxis,
   type Primitive,
   stopGradient as stopGradientOp,
   sub,
+  sum,
   type TensorLike,
   type Trace,
   type Traced,
@@ -27,6 +31,7 @@ import {
 } from '../tensor/index.ts'
 import { claimTrace, withLevel } from './_level.ts'
 import { jvp as jvpTransform, vjp as vjpTransform } from './transforms.ts'
+import { vmap } from './vmap.ts'
 
 // The functions these primitives run (`forward`, the checkpointed `f`) execute inside the kernel, on concrete tensors. If
 // one of them reads a value of a transform that is still running (a `grad`, `jvp` or `vmap` variable captured by
@@ -66,6 +71,55 @@ function transposedTangent(
   }
   const { pullback } = vjpTransform(cotangents, zeros(out.shape, { dtype: out.dtype }))
   return pullback(wrt.map((i) => arg(tangents, i) as Value)) as Value
+}
+
+// Which inputs of a batched call carry the batch (on axis 0 once moved there), as `vmap`'s in-axes.
+type BatchAxes = readonly (0 | null)[]
+
+// The batch rule of a function with a custom rule (`customVjp`, `customJvp`): the same kind of function of whole batches,
+// whose forward function and rules are the originals mapped by `vmap` over axis 0, built once per pattern of batched
+// inputs. A forward function written with operations then runs once for the whole batch through their batch rules; one
+// that reads concrete values (a solver, a kernel on plain arrays) is mapped by `vmap`'s loop over the examples, which is
+// what the per-example fallback did. The batched function has the custom rules too, so the derivatives of a vectorised
+// call (`grad` of a `vmap`) use them.
+function customBatch(
+  inputs: readonly Value[],
+  dims: readonly BatchDim[],
+  size: number,
+  built: Map<string, (...inputs: Value[]) => Value>,
+  build: (axes: BatchAxes) => (...inputs: Value[]) => Value,
+): BatchResult {
+  const axes: BatchAxes = dims.map((d) => (d === null ? null : 0))
+  const pattern = axes.map((a) => (a === null ? '-' : 'b')).join('')
+  let batched = built.get(pattern)
+  if (batched === undefined) {
+    batched = build(axes)
+    built.set(pattern, batched)
+  }
+  const front = inputs.map((x, i) => {
+    const d = dims[i] ?? null
+    return d === null ? x : moveBatchAxis(x, d, 0, size)
+  })
+  return { outputs: [batched(...front)], dims: [0] }
+}
+
+// A custom jvp rule mapped over a batch: tangents of shared inputs are shared too, and a zero tangent stays `null`.
+function batchedJvp(
+  jvpRule: (inputs: readonly Value[], tangents: readonly MaybeZero[], output: Value) => MaybeZero,
+  axes: BatchAxes,
+): (inputs: readonly Value[], tangents: readonly MaybeZero[], output: Value) => MaybeZero {
+  return (inputs, tangents, output) => {
+    const given = inputs.map((_, i) => tangents[i] !== null && tangents[i] !== undefined)
+    if (!given.some((g) => g)) return null
+    const m = inputs.length
+    const rule = (out: Value, ...rest: Value[]): Value => {
+      let k = m
+      const ts = given.map((g) => (g ? (rest[k++] as Value) : null))
+      return jvpRule(rest.slice(0, m), ts, out) ?? zeros(out.shape, { dtype: out.dtype })
+    }
+    const ts = tangents.filter((t): t is Value => t !== null && t !== undefined)
+    return vmap(rule, [0, ...axes, ...axes.filter((_, i) => given[i])])(output, ...inputs, ...ts)
+  }
 }
 
 /** The definition of a function with a hand-written reverse-mode rule. */
@@ -111,6 +165,32 @@ export interface CustomVjpSpec {
  * ```
  */
 export function customVjp(spec: CustomVjpSpec): (...inputs: Value[]) => Value {
+  const built = new Map<string, (...inputs: Value[]) => Value>()
+  // The cotangents of a batched call: the rule mapped over the examples, summed over them for a shared input.
+  const batchedVjp =
+    (axes: BatchAxes): CustomVjpSpec['vjp'] =>
+    (g, inputs, output) => {
+      let present: readonly boolean[] = []
+      const rule = (gi: Value, out: Value, ...xs: Value[]): Value[] => {
+        const cts = spec.vjp(gi, xs, out)
+        present = xs.map((_, i) => cts[i] !== null && cts[i] !== undefined)
+        return cts.filter((c): c is Value => c !== null && c !== undefined)
+      }
+      const cts = vmap(rule, [0, 0, ...axes])(g, output, ...inputs)
+      let k = 0
+      return inputs.map((_, i) => {
+        if (present[i] !== true) return null
+        const c = cts[k++] as Value
+        return axes[i] === null ? sum(c, 0) : c
+      })
+    }
+  const batched = (axes: BatchAxes): ((...inputs: Value[]) => Value) =>
+    customVjp({
+      name: spec.name,
+      forward: vmap(spec.forward, axes),
+      vjp: batchedVjp(axes),
+      ...(spec.jvp === undefined ? {} : { jvp: batchedJvp(spec.jvp, axes) }),
+    })
   const primitive: Primitive<null> = definePrimitive<null>({
     name: spec.name,
     abstractEval: (avals) => {
@@ -130,6 +210,7 @@ export function customVjp(spec: CustomVjpSpec): (...inputs: Value[]) => Value {
     jvp: (inputs, ts, _p, outs) => [
       spec.jvp === undefined ? transposedTangent(spec, inputs, ts, arg(outs, 0)) : spec.jvp(inputs, ts, arg(outs, 0)),
     ],
+    batch: (inputs, dims, _p, size) => customBatch(inputs, dims, size, built, batched),
   })
   return (...inputs) => arg(bind(primitive, inputs, null), 0)
 }
@@ -195,6 +276,9 @@ function floatIndices(xs: readonly Value[]): number[] {
  * ```
  */
 export function customJvp(spec: CustomJvpSpec): (...inputs: Value[]) => Value {
+  const built = new Map<string, (...inputs: Value[]) => Value>()
+  const batched = (axes: BatchAxes): ((...inputs: Value[]) => Value) =>
+    customJvp({ name: spec.name, forward: vmap(spec.forward, axes), jvp: batchedJvp(spec.jvp, axes) })
   const primitive: Primitive<null> = definePrimitive<null>({
     name: spec.name,
     abstractEval: (avals) => {
@@ -226,6 +310,7 @@ export function customJvp(spec: CustomJvpSpec): (...inputs: Value[]) => Value {
         return k < 0 ? null : (cts[k] ?? null)
       })
     },
+    batch: (inputs, dims, _p, size) => customBatch(inputs, dims, size, built, batched),
   })
   return (...inputs) => arg(bind(primitive, inputs, null), 0)
 }

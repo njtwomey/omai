@@ -68,11 +68,17 @@ export const wherePrimitive: Primitive<null> = definePrimitive<null>({
     const c = arg(xs, 0)
     return [where(c, ta === null ? 0 : toShape(ta, shape), tb === null ? 0 : toShape(tb, shape))]
   },
-  vjp: (gs, xs) => {
+  // Only the branches that something tracked depends on get a cotangent (`needs`): the constant 0 of `relu`, `clip` and
+  // loss masks would otherwise cost a full selection and a reduction each.
+  vjp: (gs, xs, _p, _outs, needs) => {
     const g = arg(gs, 0)
     if (g === null) return [null, null, null]
     const c = arg(xs, 0)
-    return [null, sumToShape(where(c, g, 0), arg(xs, 1).shape), sumToShape(where(c, 0, g), arg(xs, 2).shape)]
+    return [
+      null,
+      needs?.[1] === false ? null : sumToShape(where(c, g, 0), arg(xs, 1).shape),
+      needs?.[2] === false ? null : sumToShape(where(c, 0, g), arg(xs, 2).shape),
+    ]
   },
   batch: (xs, ds) => batchElementwise(wherePrimitive, xs, ds, null),
 })

@@ -10,18 +10,22 @@ import {
   add,
   allocate,
   arg,
+  batchRows,
   bind1,
   concat,
   concreteOrThrow,
   definePrimitive,
   fromStorage,
   matmul,
+  moveaxis,
   mul,
   type Primitive,
   primalOf,
   promoteFloat,
   reshape,
   segmentSum,
+  sizeOf,
+  sumToShape,
   swapaxes,
   type Tensor,
   type TensorLike,
@@ -185,37 +189,68 @@ interface SpmvParams {
 
 /**
  * y = A x for a CSR structure, with the stored values and x as inputs: a loop over the typed arrays, summing each row in
- * stored order. Bilinear in (values, x), so its derivative rules are the same product and the gather/scatter pair.
+ * stored order. Bilinear in (values, x), so its derivative rules are the same product and the gather/scatter pair. For
+ * the batch rule, an input may carry leading axes (a stack of products with one structure); the other then has the same
+ * leading axes or none (one matrix, or one vector, for every product).
  */
 const spmvPrimitive: Primitive<SpmvParams> = definePrimitive<SpmvParams>({
   name: 'spmv',
-  abstractEval: (xs, p) => [{ shape: [p.indptr.length - 1], dtype: arg(xs, 0).dtype }],
-  impl: ([values, x], { indptr, indices }) => {
+  abstractEval: (xs, p) => [{ shape: [...leadOf(xs), p.indptr.length - 1], dtype: arg(xs, 0).dtype }],
+  impl: ([values, x], { indptr, indices, cols }) => {
     const vt = values as NonNullable<typeof values>
     const xt = x as NonNullable<typeof x>
     const v = vt.data
     const xd = xt.data
     const m = indptr.length - 1
-    const out = allocate(vt.dtype, m)
-    for (let i = 0; i < m; i++) {
-      let s = 0
-      for (let k = indptr[i] ?? 0, end = indptr[i + 1] ?? 0; k < end; k++) s += (v[k] ?? 0) * (xd[indices[k] ?? 0] ?? 0)
-      out[i] = s
+    const lead = leadOf([vt, xt])
+    const rows = sizeOf(lead)
+    const vs = vt.shape.length > 1 ? indices.length : 0
+    const xs = xt.shape.length > 1 ? cols : 0
+    const out = allocate(vt.dtype, rows * m)
+    for (let r = 0; r < rows; r++) {
+      const vo = r * vs
+      const xo = r * xs
+      const oo = r * m
+      for (let i = 0; i < m; i++) {
+        let s = 0
+        for (let k = indptr[i] ?? 0, end = indptr[i + 1] ?? 0; k < end; k++)
+          s += (v[vo + k] ?? 0) * (xd[xo + (indices[k] ?? 0)] ?? 0)
+        out[oo + i] = s
+      }
     }
-    return [vt.backend.wrap(vt.dtype, [m], out)]
+    return [vt.backend.wrap(vt.dtype, [...lead, m], out)]
   },
   jvp: ([values, x], [tv, tx], p) => {
     const dv = tv === null || tv === undefined ? null : bind1(spmvPrimitive, [tv, x as Value], p)
     const dx = tx === null || tx === undefined ? null : bind1(spmvPrimitive, [values as Value, tx], p)
     return [dv === null ? dx : dx === null ? dv : add(dv, dx)]
   },
-  vjp: ([g], [values, x], p) => {
+  // An input nothing tracked depends on (`needs`) gets no cotangent. With leading axes the gather and the scatter run
+  // along the last axis (the scatter with the entries first, so each sum still takes its terms in stored order), and an
+  // input shared by every product gets the sum of their cotangents.
+  vjp: ([g], [values, x], p, _outs, needs) => {
     if (g === null || g === undefined) return [null, null]
-    const gRows = take(g, fromStorage(p.rows, [p.rows.length], 'int32'), 0)
+    const vv = values as Value
+    const xv = x as Value
+    const last = g.shape.length - 1
+    const gRows = take(g, fromStorage(p.rows, [p.rows.length], 'int32'), last)
     const idx = fromStorage(p.indices, [p.indices.length], 'int32')
-    return [mul(gRows, take(x as Value, idx, 0)), segmentSum(mul(values as Value, gRows), idx, p.cols)]
+    const dv = needs?.[0] === false ? null : sumToShape(mul(gRows, take(xv, idx, xv.shape.length - 1)), vv.shape)
+    if (needs?.[1] === false) return [dv, null]
+    const terms = mul(vv, gRows)
+    const dx =
+      last === 0 ? segmentSum(terms, idx, p.cols) : moveaxis(segmentSum(moveaxis(terms, -1, 0), idx, p.cols), 0, -1)
+    return [dv, sumToShape(dx, xv.shape)]
   },
+  // The examples of a batch are products with one structure; a matrix or a vector shared by them is not copied.
+  batch: (xs, ds, p, size) => ({ outputs: [bind1(spmvPrimitive, batchRows(xs, ds, size), p)], dims: [0] }),
 })
+
+// The leading (row) axes of a batched call: those of whichever input has any.
+function leadOf(xs: readonly { readonly shape: readonly number[] }[]): number[] {
+  const withLead = xs.find((x) => x.shape.length > 1)
+  return withLead === undefined ? [] : withLead.shape.slice(0, -1)
+}
 
 /**
  * The sparse matrix-vector product y = A x (differentiable in A's values and in x): a loop over the stored entries

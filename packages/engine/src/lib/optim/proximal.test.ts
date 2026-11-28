@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive, grad } from '../autodiff/index.ts'
+import { checkPrimitive, grad, vmap } from '../autodiff/index.ts'
 import { isOmaiError } from '../base/index.ts'
 import { key, normal } from '../random/index.ts'
 import {
@@ -12,7 +12,11 @@ import {
   linspace,
   mul,
   notEqual,
+  sin,
+  sliceAxis,
   square,
+  squeeze,
+  stack,
   sub,
   sum,
   type Tensor,
@@ -250,5 +254,48 @@ describe('non-convex thresholding: SCAD, MCP and hard thresholding', () => {
     expect(toFlat(O.proxHardThreshold([0.9, 1, 1.1, -2], 1, 1))).toEqual([0, 0, 1.1, -2])
     expect(() => O.proxScad([1], 3, 1, 3.7)).toThrow(/a > 1 \+ t/)
     expect(() => O.proxMcp([1], 3, 1, 3)).toThrow(/gamma > t/)
+  })
+})
+
+// The gradients of the examples added in order from zero, as the per-example loop of vmap added them.
+function inOrder(vs: readonly Value[]): number[] {
+  const acc = new Float64Array(toFlat(vs[0] as Value).length)
+  for (const v of vs)
+    toFlat(v).forEach((x, j) => {
+      acc[j] = (acc[j] as number) + x
+    })
+  return Array.from(acc)
+}
+
+// The batch rule of the 1-D TV prox (autodiff review AT-9): the signals of a batch as rows of one call, with one weight
+// for all or one per example, and the values and gradients of the per-example loop, bit for bit.
+describe('proxTv1d under vmap', () => {
+  const ys = tensor([
+    [0, 0.1, 4, 4.2, 3.9, -1, -1.1, 2],
+    [1, 1, 1, 5, 5, 5, 0, 0],
+    [-2, 3, -2, 3, -2, 3, -2, 3],
+  ])
+  const lam = tensor(0.7)
+  const lams = tensor([0.1, 0.5, 2])
+  const row = (v: Value, i: number): Value => squeeze(sliceAxis(v, 0, i, i + 1), 0)
+  const each = (f: (i: number) => Value): Value[] => [0, 1, 2].map(f)
+  it('denoises a batch of signals as the loop did', () => {
+    expect(toFlat(vmap((y: Value) => O.proxTv1d(y, lam))(ys))).toEqual(
+      toFlat(stack(each((i) => O.proxTv1d(row(ys, i), lam)))),
+    )
+    expect(toFlat(vmap((y: Value, l: Value) => O.proxTv1d(y, l))(ys, lams))).toEqual(
+      toFlat(stack(each((i) => O.proxTv1d(row(ys, i), row(lams, i))))),
+    )
+  })
+  it('gives the gradients of the loop, for the signals and for a shared weight', () => {
+    const loss = (y: Value, l: Value): Value => sum(sin(O.proxTv1d(y, l)))
+    const gy = grad((m: Value) => sum(vmap((y: Value) => loss(y, lam))(m)))(ys)
+    expect(toFlat(gy)).toEqual(toFlat(stack(each((i) => grad((y: Value) => loss(y, lam))(row(ys, i))))))
+    const gl = grad((l: Value) => sum(vmap((y: Value) => loss(y, l))(ys)))(lam)
+    expect(Array.from(toFlat(gl))).toEqual(inOrder(each((i) => grad((l: Value) => loss(row(ys, i), l))(lam))))
+    const perExample = grad((l: Value) => sum(vmap((y: Value, w: Value) => loss(y, w))(ys, l)))(lams)
+    expect(toFlat(perExample)).toEqual(
+      toFlat(stack(each((i) => grad((l: Value) => loss(row(ys, i), l))(row(lams, i))))),
+    )
   })
 })

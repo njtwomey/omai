@@ -16,13 +16,16 @@ import {
   round,
   sigmoid,
   sin,
+  stack,
   sum,
+  swapaxes,
   type Tensor,
   tanh,
   tensor,
   toArray,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import { checkPrimitive } from './check.ts'
 import { checkpoint, customJvp, customVjp, stopGradient, straightThrough } from './custom.ts'
@@ -205,5 +208,106 @@ describe('customVjp', () => {
       [9, 1],
       [6, -4],
     ])
+  })
+})
+
+// Printed from the engine before custom-rule functions had a batch rule (vmap looped over the examples); a customVjp and a
+// customJvp of the same function gave the same values.
+const UNDER_VMAP = {
+  values: [4.212911373673128, 2.948661423183221, 1.568095548536588, 4.173298780924022],
+  perExample: [
+    0.2687149226718748, -0.8489733739692412, 1.8004990217606296, 2.1328485078750115, -0.4579794254619165,
+    0.06679011795866308, -0.8020532520615175, 0.43357574606249405, 0.14207999586956202, 0.4945944041212124,
+    -2.5744468052985368, 0.7502601055951177,
+  ],
+  shared: [2.0941045826065814, -3.4478238586672, 2.7596292411839727],
+  batched: [
+    0.16122895360312486, -0.4075072195052358, 0.9902744619683463, 0.21328485078750117, -0.3663835403695332,
+    0.5877530380362351, 0.09624639024738209, -0.17343029842499763, 0.6251519818260729, 0.16957522427012997,
+    -0.5148893610597074, 0.8252861161546295,
+  ],
+  tangent: [-3.2297308470272372, 1.1500995389925155, -0.07698175580609137, -5.404559312070979],
+}
+
+// vmap of a function with a custom rule runs its forward function and its rules once for the whole batch, through vmap of
+// them (autodiff review AT-9), with the values the per-example loop gave.
+describe('custom rules under vmap', () => {
+  const xs = tensor([
+    [0.5, -1.25, 2],
+    [3, -0.75, 0.125],
+    [-2.5, 1.5, 0.25],
+    [0.875, -3, 1],
+  ])
+  const w = tensor([0.3, -0.6, 1.1])
+  const softplusDot = (x: Value, v: Value): Value => sum(log1p(exp(mul(x, v))))
+  let calls = 0
+  const byVjp = customVjp({
+    name: 'softplusDot',
+    forward: (x, v) => {
+      calls += 1
+      return softplusDot(x, v)
+    },
+    vjp: (g, [x, v]) => {
+      const s = mul(g, sigmoid(mul(x as Value, v as Value)))
+      return [mul(s, v as Value), mul(s, x as Value)]
+    },
+  })
+  const byJvp = customJvp({
+    name: 'softplusDotJ',
+    forward: (x, v) => {
+      calls += 1
+      return softplusDot(x, v)
+    },
+    jvp: ([x, v], [tx, tv]) => {
+      const s = sigmoid(mul(x as Value, v as Value))
+      const a = tx === null || tx === undefined ? null : sum(mul(mul(s, v as Value), tx))
+      const b = tv === null || tv === undefined ? null : sum(mul(mul(s, x as Value), tv))
+      return a === null ? b : b === null ? a : add(a, b)
+    },
+  })
+
+  it.each([
+    ['customVjp', byVjp],
+    ['customJvp', byJvp],
+  ] as const)('%s: one forward call for the batch, the values and derivatives of the loop', (_name, f) => {
+    calls = 0
+    expect(Array.from(toFlat(vmap(f, [0, null])(xs, w)))).toEqual(UNDER_VMAP.values)
+    expect(calls).toBe(1)
+    expect(Array.from(toFlat(vmap((x: Value) => grad((v: Value) => f(x, v))(w))(xs)))).toEqual(UNDER_VMAP.perExample)
+    expect(Array.from(toFlat(grad((v: Value) => sum(vmap(f, [0, null])(xs, v)))(w)))).toEqual(UNDER_VMAP.shared)
+    expect(Array.from(toFlat(grad((m: Value) => sum(vmap(f, [0, null])(m, w)))(xs)))).toEqual(UNDER_VMAP.batched)
+    const tangent = jvp((v: Value) => vmap(f, [0, null])(xs, v), w, tensor([1, 2, -1])).tangent
+    expect(Array.from(toFlat(tangent))).toEqual(UNDER_VMAP.tangent)
+  })
+
+  it('nests, keeps the batch axis where it was asked for, and maps an empty batch', () => {
+    const grid = stack([xs, mul(xs, 2)])
+    const nested = vmap(vmap(byVjp, [0, null]), [0, null])(grid, w)
+    expect(nested.shape).toEqual([2, 4])
+    expect(Array.from(toFlat(nested)).slice(0, 4)).toEqual(UNDER_VMAP.values)
+    const columns = vmap(byVjp, [1, null])(swapaxes(xs, 0, 1), w)
+    expect(Array.from(toFlat(columns))).toEqual(UNDER_VMAP.values)
+    expect(vmap(byVjp, [0, null])(zeros([0, 3]), w).shape).toEqual([0])
+  })
+
+  it('maps a forward function that reads concrete values by a loop, as before', () => {
+    // A kernel on plain numbers cannot be traced as a batch: vmap of the forward function loops over the examples.
+    const kernel = customVjp({
+      name: 'sumOfSquaresKernel',
+      forward: (x) => tensor(Array.from(toFlat(primalOf(x))).reduce((s, v) => s + v * v, 0)),
+      vjp: (g, [x]) => [mul(mul(g, 2), x as Value)],
+    })
+    expect(toArray(vmap(kernel)(xs))).toEqual([
+      0.25 + 1.5625 + 4,
+      9 + 0.5625 + 0.015625,
+      6.25 + 2.25 + 0.0625,
+      0.765625 + 9 + 1,
+    ])
+    expect(toArray(grad((m: Value) => sum(vmap(kernel)(m)))(xs))).toEqual(toArray(mul(xs, 2)))
+  })
+
+  it('still refuses a forward function that closes over the batched value', () => {
+    const f = (x: Value): Value => customVjp({ name: 'closesOver', forward: (v) => mul(v, x), vjp: (g) => [g] })(x)
+    expect(() => vmap(f)(xs)).toThrow(/closes over a value/)
   })
 })

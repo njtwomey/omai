@@ -16,40 +16,70 @@ import { coerce2, val } from './_coerce.ts'
 import { add, mul } from './arithmetic.ts'
 import { take } from './indexing.ts'
 import { sum } from './reduce.ts'
-import { expandDims, moveaxis, reshape, squeeze, sumToShape, swapaxes, transpose } from './shape.ts'
+import { expandDims, moveaxis, reshape, squeeze, sumToShape, transpose } from './shape.ts'
 
-/** Batched matrix product of operands with rank at least 2 (batch axes broadcast). @internal */
-export const matmulPrimitive: Primitive<null> = definePrimitive<null>({
+/**
+ * Which operands of a matrix product are read transposed: `null` (the plain product) or flags for `A^T B`, `A B^T` and
+ * `A^T B^T`. The derivative rules use the flags so that `G B^T` and `A^T G` are computed without a transposed copy.
+ * @internal
+ */
+export type MatmulParams = { readonly transA: boolean; readonly transB: boolean } | null
+
+// The product op(a) op(b) as a primitive, with `null` parameters for the plain product.
+function transposedProduct(a: Value, b: Value, transA: boolean, transB: boolean): Value {
+  return bind1(matmulPrimitive, [a, b], transA || transB ? { transA, transB } : null)
+}
+
+/**
+ * Batched matrix product of operands with rank at least 2 (batch axes broadcast), either operand read transposed when
+ * its flag is set. @internal
+ */
+export const matmulPrimitive: Primitive<MatmulParams> = definePrimitive<MatmulParams>({
   name: 'matmul',
-  abstractEval: (xs) => {
+  abstractEval: (xs, p) => {
     const a = arg(xs, 0)
     const b = arg(xs, 1)
     const batch = broadcastShapes(a.shape.slice(0, -2), b.shape.slice(0, -2))
-    return [{ shape: [...batch, a.shape[a.shape.length - 2] ?? 1, b.shape[b.shape.length - 1] ?? 1], dtype: a.dtype }]
+    const ra = a.shape.length
+    const rb = b.shape.length
+    const m = (p?.transA === true ? a.shape[ra - 1] : a.shape[ra - 2]) ?? 1
+    const n = (p?.transB === true ? b.shape[rb - 2] : b.shape[rb - 1]) ?? 1
+    return [{ shape: [...batch, m, n], dtype: a.dtype }]
   },
-  impl: (xs) => [arg(xs, 0).backend.matmul(arg(xs, 0), arg(xs, 1))],
-  jvp: (xs, ts) => {
+  impl: (xs, p) =>
+    p === null
+      ? [arg(xs, 0).backend.matmul(arg(xs, 0), arg(xs, 1))]
+      : [arg(xs, 0).backend.matmul(arg(xs, 0), arg(xs, 1), p.transA, p.transB)],
+  // Bilinear: each tangent goes through the same product, with the same flags.
+  jvp: (xs, ts, p) => {
     const a = arg(xs, 0)
     const b = arg(xs, 1)
     const ta = arg(ts, 0)
     const tb = arg(ts, 1)
-    const da = ta === null ? null : bind1(matmulPrimitive, [ta, b], null)
-    const db = tb === null ? null : bind1(matmulPrimitive, [a, tb], null)
+    const da = ta === null ? null : bind1(matmulPrimitive, [ta, b], p)
+    const db = tb === null ? null : bind1(matmulPrimitive, [a, tb], p)
     return [da === null ? db : db === null ? da : add(da, db)]
   },
-  vjp: (gs, xs, _p, _outs, needs) => {
+  // For C = op(A) op(B): the cotangent of op(A) is G op(B)^T and that of op(B) is op(A)^T G, each transposed back where
+  // the operand was read transposed. Every case is one product with flags (no transposed copy), whose entries take their
+  // terms in the same order as a product with a copied transpose, so the cotangents are the same to the bit.
+  vjp: (gs, xs, p, _outs, needs) => {
     const g = arg(gs, 0)
     if (g === null) return [null, null]
     const a = arg(xs, 0)
     const b = arg(xs, 1)
-    const ga = needs?.[0] === false ? null : bind1(matmulPrimitive, [g, swapaxes(b, -1, -2)], null)
-    const gb = needs?.[1] === false ? null : bind1(matmulPrimitive, [swapaxes(a, -1, -2), g], null)
+    const tA = p?.transA === true
+    const tB = p?.transB === true
+    const ga =
+      needs?.[0] === false ? null : tA ? transposedProduct(b, g, tB, true) : transposedProduct(g, b, false, !tB)
+    const gb =
+      needs?.[1] === false ? null : tB ? transposedProduct(g, a, true, tA) : transposedProduct(a, g, !tA, false)
     return [ga === null ? null : sumToShape(ga, a.shape), gb === null ? null : sumToShape(gb, b.shape)]
   },
   // Batch axes of a product broadcast, so a batched operand only needs its batch in front of its own batch axes.
-  batch: (xs, ds) => {
+  batch: (xs, ds, p) => {
     const { values, dim } = alignBatched(xs, ds, 2)
-    return { outputs: [bind1(matmulPrimitive, values, null)], dims: [dim] }
+    return { outputs: [bind1(matmulPrimitive, values, p)], dims: [dim] }
   },
 })
 

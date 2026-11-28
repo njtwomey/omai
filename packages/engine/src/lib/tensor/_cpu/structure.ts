@@ -5,16 +5,27 @@ import type { Tensor } from '../tensor.ts'
 import { assertSameDtype, broadcastIndex, lanes, walkStrided, wrap } from './_util.ts'
 import { planBroadcast, runCopy } from './broadcast.ts'
 
-export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>): Tensor<D> {
+/**
+ * The batched product `op(A) op(B)` of the last two axes, where `op` is the identity or, with `transA` or `transB`, the
+ * transpose of that operand, read in place: the vjp of a product needs `G B^T` and `A^T G`, and a transposed copy of a
+ * constant design matrix cost more than the product itself. Every entry of the result is accumulated from 0 over the
+ * contracted axis in ascending order, as the product of a transposed copy is, so the bits are the same.
+ */
+export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>, transA = false, transB = false): Tensor<D> {
   assertSameDtype(a, b, 'matmul')
   const ra = a.shape.length
   const rb = b.shape.length
-  const m = a.shape[ra - 2] ?? 1
-  const k = a.shape[ra - 1] ?? 1
-  const k2 = b.shape[rb - 2] ?? 1
-  const n = b.shape[rb - 1] ?? 1
+  const rowsA = a.shape[ra - 2] ?? 1
+  const colsA = a.shape[ra - 1] ?? 1
+  const rowsB = b.shape[rb - 2] ?? 1
+  const colsB = b.shape[rb - 1] ?? 1
+  const m = transA ? colsA : rowsA
+  const k = transA ? rowsA : colsA
+  const k2 = transB ? colsB : rowsB
+  const n = transB ? rowsB : colsB
   if (ra < 2 || rb < 2 || k !== k2) {
-    throw new OmaiError('shape', `matmul: shapes ${formatShape(a.shape)} and ${formatShape(b.shape)} do not align`)
+    const show = (s: readonly number[], t: boolean): string => (t ? `${formatShape(s)}^T` : formatShape(s))
+    throw new OmaiError('shape', `matmul: shapes ${show(a.shape, transA)} and ${show(b.shape, transB)} do not align`)
   }
   const batchA = a.shape.slice(0, -2)
   const batchB = b.shape.slice(0, -2)
@@ -27,6 +38,10 @@ export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>): Tensor<D> {
     const offA = (ia[t] ?? 0) * m * k
     const offB = (ib[t] ?? 0) * k * n
     const offC = t * m * n
+    if (transA || transB) {
+      productTransposed(a.dtype, a.data, b.data, out, offA, offB, offC, m, k, n, transA, transB)
+      continue
+    }
     if (n === 1 && a.dtype === 'float64') {
       // A matrix times a vector (or a column): one dot product per row, walking A along its rows. The terms are added in the
       // same order (from 0, over p) as the general loop below, so the result is bit for bit the same, about 4 times faster (in
@@ -70,6 +85,150 @@ export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>): Tensor<D> {
     }
   }
   return wrap(a.dtype, [...batch, m, n], out)
+}
+
+// One product of a batch with a transposed operand (see `matmul`). Entry (i, p) of op(A) is at offA + i * sai + p * sap
+// and entry (p, j) of op(B) at offB + p * sbp + j * sbj. float64 has a loop per case that reads both operands along their
+// rows; the other dtypes repeat the arithmetic of the plain product (a float64 row buffer rounded once for float32,
+// `Math.imul` wrapping modulo 2^32 for int32, a store per step otherwise) with strided reads.
+function productTransposed(
+  dtype: DType,
+  a: ArrayLike<number>,
+  b: ArrayLike<number>,
+  out: { [i: number]: number },
+  offA: number,
+  offB: number,
+  offC: number,
+  m: number,
+  k: number,
+  n: number,
+  transA: boolean,
+  transB: boolean,
+): void {
+  if (dtype === 'float64') {
+    if (!transA) {
+      // A B^T: entry (i, j) is the dot product of row i of A and row j of B. Four rows of B at a time keep four sums
+      // going at once (each still adds its terms in the order of p from 0); one contracted term is an outer product.
+      for (let i = 0; i < m; i++) {
+        const rowA = offA + i * k
+        const rowC = offC + i * n
+        if (k === 1) {
+          const x = a[rowA] as number
+          for (let j = 0; j < n; j++) out[rowC + j] = 0 + x * (b[offB + j] as number)
+          continue
+        }
+        let j = 0
+        for (; j + 3 < n; j += 4) {
+          const b0 = offB + j * k
+          const b1 = b0 + k
+          const b2 = b1 + k
+          const b3 = b2 + k
+          let s0 = 0
+          let s1 = 0
+          let s2 = 0
+          let s3 = 0
+          for (let p = 0; p < k; p++) {
+            const x = a[rowA + p] as number
+            s0 += x * (b[b0 + p] as number)
+            s1 += x * (b[b1 + p] as number)
+            s2 += x * (b[b2 + p] as number)
+            s3 += x * (b[b3 + p] as number)
+          }
+          out[rowC + j] = s0
+          out[rowC + j + 1] = s1
+          out[rowC + j + 2] = s2
+          out[rowC + j + 3] = s3
+        }
+        for (; j < n; j++) {
+          const rowB = offB + j * k
+          let s = 0
+          for (let p = 0; p < k; p++) s += (a[rowA + p] as number) * (b[rowB + p] as number)
+          out[rowC + j] = s
+        }
+      }
+      return
+    }
+    if (!transB) {
+      // A^T B: rows p of A and B add their outer product to the result, p ascending, four rows at a time (one load and
+      // store of an entry for four terms, added left to right), so every entry takes its terms in the order of p from 0.
+      let p = 0
+      for (; p + 3 < k; p += 4) {
+        const a0 = offA + p * m
+        const a1 = a0 + m
+        const a2 = a1 + m
+        const a3 = a2 + m
+        const b0 = offB + p * n
+        const b1 = b0 + n
+        const b2 = b1 + n
+        const b3 = b2 + n
+        for (let i = 0; i < m; i++) {
+          const x0 = a[a0 + i] as number
+          const x1 = a[a1 + i] as number
+          const x2 = a[a2 + i] as number
+          const x3 = a[a3 + i] as number
+          const rowC = offC + i * n
+          for (let j = 0; j < n; j++) {
+            out[rowC + j] =
+              (out[rowC + j] as number) +
+              x0 * (b[b0 + j] as number) +
+              x1 * (b[b1 + j] as number) +
+              x2 * (b[b2 + j] as number) +
+              x3 * (b[b3 + j] as number)
+          }
+        }
+      }
+      for (; p < k; p++) {
+        const rowA = offA + p * m
+        const rowB = offB + p * n
+        for (let i = 0; i < m; i++) {
+          const aip = a[rowA + i] as number
+          const rowC = offC + i * n
+          for (let j = 0; j < n; j++) out[rowC + j] = (out[rowC + j] as number) + aip * (b[rowB + j] as number)
+        }
+      }
+      return
+    }
+    // A^T B^T: column i of A against row j of B.
+    for (let i = 0; i < m; i++) {
+      const rowC = offC + i * n
+      for (let j = 0; j < n; j++) {
+        const rowB = offB + j * k
+        let s = 0
+        for (let p = 0; p < k; p++) s += (a[offA + p * m + i] as number) * (b[rowB + p] as number)
+        out[rowC + j] = s
+      }
+    }
+    return
+  }
+  const sai = transA ? 1 : k
+  const sap = transA ? m : 1
+  const sbp = transB ? 1 : n
+  const sbj = transB ? k : 1
+  if (dtype === 'float32' || dtype === 'int32') {
+    const wrapInt = dtype === 'int32'
+    const rowSum = new Float64Array(n)
+    for (let i = 0; i < m; i++) {
+      rowSum.fill(0)
+      for (let p = 0; p < k; p++) {
+        const aip = a[offA + i * sai + p * sap] ?? 0
+        const rowB = offB + p * sbp
+        if (wrapInt)
+          for (let j = 0; j < n; j++) rowSum[j] = ((rowSum[j] as number) + Math.imul(aip, b[rowB + j * sbj] ?? 0)) | 0
+        else for (let j = 0; j < n; j++) rowSum[j] = (rowSum[j] as number) + aip * (b[rowB + j * sbj] ?? 0)
+      }
+      const rowC = offC + i * n
+      for (let j = 0; j < n; j++) out[rowC + j] = rowSum[j] as number
+    }
+    return
+  }
+  for (let i = 0; i < m; i++) {
+    for (let p = 0; p < k; p++) {
+      const aip = a[offA + i * sai + p * sap] ?? 0
+      const rowB = offB + p * sbp
+      const rowC = offC + i * n
+      for (let j = 0; j < n; j++) out[rowC + j] = (out[rowC + j] ?? 0) + aip * (b[rowB + j * sbj] ?? 0)
+    }
+  }
 }
 
 export function transpose<D extends DType>(x: Tensor<D>, perm: readonly number[]): Tensor<D> {
