@@ -1,6 +1,6 @@
 import { OmaiError } from '../../base/index.ts'
 import type { ReduceKernel } from '../backend.ts'
-import { allocate, type DType } from '../dtype.ts'
+import { allocate, type DType, type Storage } from '../dtype.ts'
 import { sizeOf, stridesOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
 import { lanes, walkStrided, wrap } from './_util.ts'
@@ -90,6 +90,73 @@ function reduceLanes(
   }
 }
 
+/** {@link reduceLanes} again, for float64 storage only (see `broadcast.ts` for why a copy). */
+function reduceLanes64(
+  op: ReduceKernel,
+  data: Float64Array,
+  outer: number,
+  n: number,
+  inner: number,
+  acc: Float64Array,
+): void {
+  if (inner === 1) {
+    for (let o = 0; o < outer; o++) {
+      const base = o * n
+      if (op === 'sum') {
+        let a = 0
+        for (let j = 0; j < n; j++) a += data[base + j] as number
+        acc[o] = a
+      } else if (op === 'prod') {
+        let a = 1
+        for (let j = 0; j < n; j++) a *= data[base + j] as number
+        acc[o] = a
+      } else if (op === 'max') {
+        let a = -Infinity
+        let b = -Infinity
+        let c = -Infinity
+        let d = -Infinity
+        let j = 0
+        for (; j + 3 < n; j += 4) {
+          a = Math.max(a, data[base + j] as number)
+          b = Math.max(b, data[base + j + 1] as number)
+          c = Math.max(c, data[base + j + 2] as number)
+          d = Math.max(d, data[base + j + 3] as number)
+        }
+        for (; j < n; j++) a = Math.max(a, data[base + j] as number)
+        acc[o] = Math.max(Math.max(a, b), Math.max(c, d))
+      } else {
+        let a = Infinity
+        let b = Infinity
+        let c = Infinity
+        let d = Infinity
+        let j = 0
+        for (; j + 3 < n; j += 4) {
+          a = Math.min(a, data[base + j] as number)
+          b = Math.min(b, data[base + j + 1] as number)
+          c = Math.min(c, data[base + j + 2] as number)
+          d = Math.min(d, data[base + j + 3] as number)
+        }
+        for (; j < n; j++) a = Math.min(a, data[base + j] as number)
+        acc[o] = Math.min(Math.min(a, b), Math.min(c, d))
+      }
+    }
+    return
+  }
+  for (let o = 0; o < outer; o++) {
+    const dst = o * inner
+    for (let i = 0; i < n; i++) {
+      const src = (o * n + i) * inner
+      if (op === 'sum')
+        for (let k = 0; k < inner; k++) acc[dst + k] = (acc[dst + k] as number) + (data[src + k] as number)
+      else if (op === 'prod')
+        for (let k = 0; k < inner; k++) acc[dst + k] = (acc[dst + k] as number) * (data[src + k] as number)
+      else if (op === 'max')
+        for (let k = 0; k < inner; k++) acc[dst + k] = Math.max(acc[dst + k] as number, data[src + k] as number)
+      else for (let k = 0; k < inner; k++) acc[dst + k] = Math.min(acc[dst + k] as number, data[src + k] as number)
+    }
+  }
+}
+
 const identity: Record<ReduceKernel, number> = { sum: 0, prod: 1, max: -Infinity, min: Infinity }
 const combine: Record<ReduceKernel, (acc: number, x: number) => number> = {
   sum: (acc, x) => acc + x,
@@ -114,10 +181,6 @@ export function reduce<D extends DType>(
   // Accumulate in float64: integer storage cannot hold the +-Infinity identities of max and min.
   const acc = new Float64Array(sizeOf(outShape)).fill(identity[op])
   const rank = x.shape.length
-  const k = reduced.size
-  const inRange = axes.every((a) => a >= 0 && a < rank)
-  const trailing = inRange && axes.every((a) => a >= rank - k)
-  const leading = inRange && axes.every((a) => a < k)
   const block = reducedBlock(x.shape, axes)
   if (op === 'prod' && x.dtype === 'int32') {
     // An int32 product wraps modulo 2^32 at every step (`Math.imul`): a double accumulator would lose the low bits past 2^53.
@@ -125,31 +188,14 @@ export function reduce<D extends DType>(
     walkStrided(x.shape, strides, (i, offset) => {
       acc[offset] = Math.imul(acc[offset] ?? 1, x.data[i] ?? 0)
     })
-  } else if (block !== null && !(op === 'sum' && (trailing || leading))) {
-    // Adjacent reduced axes: plain loops per operation (the sums over the first or last axes below are already such loops).
-    reduceLanes(op, x.data, block.outer, block.n, block.inner, acc)
-  } else if (rank > 0 && (trailing || leading)) {
-    // The reduced axes are the last k or the first k: each accumulator takes its elements in the same ascending order
-    // as the strided walk below, so the results are identical; only the offset arithmetic goes.
-    const split = trailing ? rank - k : k
-    const head = sizeOf(x.shape.slice(0, split))
-    const tail = sizeOf(x.shape.slice(split))
-    const data = x.data
-    if (trailing) {
-      for (let o = 0; o < head; o++) {
-        let a = identity[op]
-        const base = o * tail
-        if (op === 'sum') for (let j = 0; j < tail; j++) a += data[base + j] ?? 0
-        else for (let j = 0; j < tail; j++) a = combine[op](a, data[base + j] ?? 0)
-        acc[o] = a
-      }
-    } else {
-      for (let o = 0; o < head; o++) {
-        const base = o * tail
-        if (op === 'sum') for (let j = 0; j < tail; j++) acc[j] = (acc[j] ?? 0) + (data[base + j] ?? 0)
-        else for (let j = 0; j < tail; j++) acc[j] = combine[op](acc[j] ?? 0, data[base + j] ?? 0)
-      }
-    }
+  } else if (block !== null) {
+    // Adjacent reduced axes (the first k, the last k, or a block in the middle): plain loops per operation.
+    if (x.data instanceof Float64Array) reduceLanes64(op, x.data, block.outer, block.n, block.inner, acc)
+    else reduceLanes(op, x.data, block.outer, block.n, block.inner, acc)
+  } else if (rank > 0 && axes.length === 0) {
+    // No reduced axes: every output is its one element folded into the identity (a sum turns -0 into 0 + -0 = +0).
+    const f = combine[op]
+    for (let i = 0; i < acc.length; i++) acc[i] = f(identity[op], x.data[i] ?? 0)
   } else {
     // Walk the input with the output's strides on kept axes and zero on reduced axes.
     const strides = stridesOf(keptShape).map((s, axis) => (reduced.has(axis) ? 0 : s))
@@ -158,6 +204,8 @@ export function reduce<D extends DType>(
       acc[offset] = f(acc[offset] ?? 0, x.data[i] ?? 0)
     })
   }
+  // A float64 result is the accumulator itself; other dtypes store it into their own storage.
+  if (x.dtype === 'float64') return wrap(x.dtype, outShape, acc as Storage<D>)
   const out = allocate(x.dtype, acc.length)
   for (let i = 0; i < acc.length; i++) out[i] = acc[i] ?? 0
   return wrap(x.dtype, outShape, out)
@@ -282,21 +330,84 @@ export function argReduce(op: 'max' | 'min', x: Tensor, axis: number, keepDims: 
   return wrap('int32', shape, out)
 }
 
+/**
+ * Cumulative sums and products along an axis. Every lane runs from the identity in scan order (`reverse` from the end), so
+ * the first output is `0 + x` or `1 * x` and each later one the previous running value combined with its element. The loops go
+ * row by row through the storage (a lane's step `i` is a whole row of `inner` running values), one loop per operation.
+ * Float64 reads the running values back from the previous output row, which holds them exactly; float32, int32 and bool
+ * storage rounds or wraps what it stores, so they keep the running values in a float64 row (an int32 product wraps at every
+ * step, as in `reduce`).
+ */
 export function scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D> {
   const { outer, n, inner } = lanes(x.shape, axis)
   const out = allocate(x.dtype, x.data.length)
-  for (let o = 0; o < outer; o++) {
-    for (let k = 0; k < inner; k++) {
-      let acc = op === 'sum' ? 0 : 1
-      for (let step = 0; step < n; step++) {
-        const i = reverse ? n - 1 - step : step
-        const idx = (o * n + i) * inner + k
-        const v = x.data[idx] ?? 0
-        // int32 products wrap modulo 2^32 at every step (see `reduce`).
-        acc = op === 'sum' ? acc + v : x.dtype === 'int32' ? Math.imul(acc, v) : acc * v
-        out[idx] = acc
+  if (n === 0 || inner === 0) return wrap(x.dtype, x.shape, out)
+  // The offset of a lane's first row in scan order, and the step from one row to the next.
+  const start = reverse ? (n - 1) * inner : 0
+  const step = reverse ? -inner : inner
+  if (x.dtype === 'float64') scan64(op, x.data as Float64Array, out as Float64Array, outer, n, inner, start, step)
+  else {
+    const data = x.data
+    const imul = op === 'prod' && x.dtype === 'int32'
+    const acc = new Float64Array(inner)
+    for (let o = 0; o < outer; o++) {
+      const first = o * n * inner + start
+      acc.fill(op === 'sum' ? 0 : 1)
+      for (let i = 0, at = first; i < n; i++, at += step) {
+        if (op === 'sum')
+          for (let k = 0; k < inner; k++) {
+            acc[k] = (acc[k] as number) + (data[at + k] as number)
+            out[at + k] = acc[k] as number
+          }
+        else if (imul)
+          for (let k = 0; k < inner; k++) {
+            acc[k] = Math.imul(acc[k] as number, data[at + k] as number)
+            out[at + k] = acc[k] as number
+          }
+        else
+          for (let k = 0; k < inner; k++) {
+            acc[k] = (acc[k] as number) * (data[at + k] as number)
+            out[at + k] = acc[k] as number
+          }
       }
     }
   }
   return wrap(x.dtype, x.shape, out)
+}
+
+/** The float64 loops of {@link scan}: the running values are the previous output row. */
+function scan64(
+  op: 'sum' | 'prod',
+  data: Float64Array,
+  out: Float64Array,
+  outer: number,
+  n: number,
+  inner: number,
+  start: number,
+  step: number,
+): void {
+  for (let o = 0; o < outer; o++) {
+    const first = o * n * inner + start
+    if (inner === 1) {
+      let a = op === 'sum' ? 0 : 1
+      if (op === 'sum')
+        for (let i = 0, at = first; i < n; i++, at += step) {
+          a += data[at] as number
+          out[at] = a
+        }
+      else
+        for (let i = 0, at = first; i < n; i++, at += step) {
+          a *= data[at] as number
+          out[at] = a
+        }
+    } else if (op === 'sum') {
+      for (let k = 0; k < inner; k++) out[first + k] = 0 + (data[first + k] as number)
+      for (let i = 1, at = first + step; i < n; i++, at += step)
+        for (let k = 0; k < inner; k++) out[at + k] = (out[at - step + k] as number) + (data[at + k] as number)
+    } else {
+      for (let k = 0; k < inner; k++) out[first + k] = 1 * (data[first + k] as number)
+      for (let i = 1, at = first + step; i < n; i++, at += step)
+        for (let k = 0; k < inner; k++) out[at + k] = (out[at - step + k] as number) * (data[at + k] as number)
+    }
+  }
 }

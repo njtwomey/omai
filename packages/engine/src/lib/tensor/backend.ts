@@ -101,4 +101,10 @@ export interface Backend {
   where<D extends DType>(condition: Tensor<'bool'>, a: Tensor<D>, b: Tensor<D>): Tensor<D>
   cast<D extends DType>(x: Tensor, dtype: D): Tensor<D>
   argsort(x: Tensor, axis: number, descending: boolean): Tensor<'int32'>
+  /**
+   * The first `k` indices along an axis in the order of {@link Backend.argsort} (`largest`: descending), without sorting the
+   * whole axis (optional: a backend without it gets `argsort` and a slice). The axis of the result has `min(k, n)` entries,
+   * and they must equal the first ones of `argsort` exactly, ties and NaN included.
+   */
+  argtopk?(x: Tensor, k: number, axis: number, largest: boolean): Tensor<'int32'>
 }

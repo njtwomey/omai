@@ -184,6 +184,7 @@ page of the site composes from library estimators; the code of the old layer is 
 lead back to `stats`. There is no total order of the domains, but three tiers with explicit facts, kept as a small table
 in `scripts/layers-rules.ts` and enforced by `make layers` (`scripts/layers.ts`), which fails with the path of any cycle
 and with the file and import of any violation; the package rules of section 1 hold too:
+
 - the foundation (`base`, `scene`, `exposition`, `tensor`, `random`, `space`, `trace`, `autodiff`, `context`) imports only
   the domains listed for it there: `base` none; `scene` `base`; `exposition` `base`, `scene`; `tensor` `base`; `random`
   `base`, `tensor`; `space` those and `random`; `trace` those and `space`; `autodiff` `base`, `random`, `scene`, `tensor`;
@@ -199,6 +200,7 @@ and with the file and import of any violation; the package rules of section 1 ho
   allowed ones. The rules have a small test, `scripts/layers-rules.test.ts` (the `scripts` Vitest project).
 
 **Summaries live in the code.** The source explains itself, with no metadata files beside it:
+
 - A folder's summary is the doc comment that opens its `index.ts`: a short paragraph on what the folder is and what
   you will find in it (not an index of its files). The barrel generator keeps it and writes the exports below it. A
   subfolder re-exported flat into its parent's entry point (`tensor/ops` into `omai-engine/tensor`) carries the
@@ -214,6 +216,7 @@ and with the file and import of any violation; the package rules of section 1 ho
 of `packages/engine/src/lib` and of `packages/render/src` (the packages in `AGENT_INDEX_PACKAGES`; a package's domains
 are the top-level folders of that source folder): short, never complete, growing as things are indexed. The place for
 an entry is the TSDoc of the thing itself, as one tag, `@index <kind> <description>`:
+
 - The first word is the kind, from a closed vocabulary (anything else is an error): `function` (also metrics, losses,
   tests, autodiff transforms), `estimator` (fit and predict objects, on the iterative, trainer, agent and sweep bases;
   the estimator is the entry, not the `Algorithm` it wraps), `algorithm` (a stepped routine you drive or watch, where
@@ -561,6 +564,7 @@ graphs all describe themselves as structures; omai-render lays out and draws any
 ### 3.14 One worked path
 
 A reader trains a classifier and sees every contract in turn:
+
 1. `moons.generate(ctx.key('data'), { n: 400, noise: 0.2 })` returns `{ data, truth }`; its knobs are a `Space`.
 2. `mlpClassifier({ hidden: [16, 16] })` is an `Estimator` with a `hyperSpace`.
 3. `fit` runs a training `Algorithm`; the `TracePolicy` records loss every step and gradient norms every ten steps.
@@ -571,6 +575,7 @@ A reader trains a classifier and sees every contract in turn:
 6. `describe(fitted)` gives a `Structure` of the network; omai-render draws it, plots the trace, and exports the
    training animation as a GIF.
 7. Every function used has a docstring example, checked by the build and shown live in the docs app.
+
 ## 4. omai-engine core, `packages/engine/src/lib/`
 
 The core has 60 domains, roughly from the most basic to the most composite; a domain imports the domains it needs, and
@@ -651,7 +656,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
 - `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum`, `maxOf`, `minOf`, `argmaxOf`,
   `argminOf` (loops, never spreading arrays into `Math.max`), `argTopKOf` (the indices of the k largest in one pass, ties
-  to the smaller index), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
+  to the smaller index), `quantileOf` and `quantilesOf` (several levels from one sort), `range`, `linspaceNumbers`,
+  `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
@@ -670,6 +676,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 ### 4.2 `scene/`: pictures and structures as data
 
 It uses `base` (errors, `clamp`, `maxOf`) and nothing else, so every other domain can describe pictures.
+
 - `types.ts`: `Scene`, `SceneNode` (rect, circle, ellipse, line (an arrow is a line with a head), path (a polygon is a
   closed path), text, tex, image, group, `layer3d`: a 3-D scene and camera drawn into a box), `Style` (with the default
   fill and stroke rules every renderer follows), `ThemeToken` (`fg`, `bg`, `surface`, `muted`, `grid`, `accent`,
@@ -707,6 +714,7 @@ compose, projections are affine or perspective-consistent, painter's order, exac
 ### 4.3 `tensor/`: arrays and differentiable primitives (numpy, torch.Tensor, jax.numpy)
 
 oracle: numpy, jax for derivative rules
+
 - `dtype.ts`: `DType` (float64, float32, int32, bool; complex values are pairs, see `complex.ts`), `Storage<D>`,
   `allocate`, `isFloat`, `resultType` (explicit promotion table), `weakResultType`, `finfo`, `iinfo`.
 - `shape.ts`: `Shape`, `sizeOf`, `stridesOf`, `broadcastShapes`, `normaliseAxis`, `normaliseAxes`, `shapesEqual`,
@@ -729,8 +737,9 @@ oracle: numpy, jax for derivative rules
   `isTraced`, `lift` (a value into a trace, as a constant when it belongs to a lower one), `concreteOrThrow` (clear
   errors where a concrete value is required), `primalOf`.
 - `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul (either operand read
-  transposed in place, for the derivative rules), transpose, slice,
-  concat, pad, take and take-along-axis gathers with their scatter-add adjoints, where, cast, sort). Every tensor
+  transposed in place, for the derivative rules), transpose, slice, concat, pad, take and take-along-axis gathers with their
+  scatter-add adjoints, where, cast, sort, and the optional fused kernels a backend may skip: `logsumexp` and `argtopk`, the
+  first k of a sort by selection). Every tensor
   carries its backend and the primitives dispatch through it. The interface declares no capabilities and the context
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
   Convolutions are composed in `numerics/convolution` (im2col and matmul), so a backend needs no conv kernel; WASM and
@@ -762,6 +771,7 @@ oracle: numpy, jax for derivative rules
 
 oracle: Random123 known-answer vectors; scipy.stats.qmc for the sequences (unscrambled Sobol' and Halton exactly; mean
 discrepancy and fill counts for the randomised ones); scipy.stats quantiles for distributional checks of every sampler
+
 - `philox.ts`: `philox4x32`.
 - `key.ts`: `Key`, `key(seed)`, `split`, `foldIn`, `keyFromPath(seed, ...names)` (named derivation), `randomBits`,
   `isKey`.
@@ -802,6 +812,7 @@ equality is a key comparison. Printing follows SymPy's term and factor order, so
 
 oracle: sympy (canonical forms, printed text and LaTeX, values at sample points), numpy and scipy (roots, Pade,
 lambdify values)
+
 - `expr.ts`: `Expr` (rationals, floats, symbols with assumptions, constants pi, E, I, oo, zoo, nan, sums, products,
   powers, function applications, piecewise, relations, connectives, big-O, unevaluated derivatives and integrals),
   `ExprLike`, `Step`, `Derivation`, `isExpr`, `asExpr`, `sym`, `symbols`, `num`, `rational`, operator helpers (`add`,
@@ -881,6 +892,7 @@ lambdify values)
 ### 4.6 `autodiff/`: differentiation transforms (jax, torch.func)
 
 oracle: jax and torch for derivative values; finite differences in property tests
+
 - `reverse.ts`: the reverse-mode trace (one node per traced value, recorded by the values themselves), `backward` (the
   reverse sweep: nodes marked in a depth-first sort, cotangents in integer slots), `pullbackOf` (the same sweep with the
   graph sorted once, for a pullback called many times), higher-order reverse mode by nesting.
@@ -1016,6 +1028,7 @@ oracle: none; checked by properties (samples, neighbours and decoded values stay
   is harmless; the other module state (the autodiff level, caches) is per copy on purpose.
 - `resolve.ts`: `resolveKey(options, name)`, `resolveTracer(options)`, `resolvePolicy(options)`: the uniform rules every
   high-level function uses.
+
 ### 4.10 `numerics/`: numerical methods (scipy, numpy.linalg)
 
 oracle: numpy, scipy
@@ -1029,6 +1042,7 @@ A function that reads its input as plain numbers (the polynomial, interpolation,
 there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 `special/` (scipy.special; each function is a primitive with an analytic derivative)
+
 - `erf.ts`: `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `dawsn`.
 - `gamma.ts`: `gamma`, `lgamma`, `digamma`, `trigamma`, `polygamma`, `beta`, `lbeta`, `factorial`, `lfactorial`,
   `binom`, `lbinom`, `rgamma`.
@@ -1045,6 +1059,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
 
 `linalg/` (numpy.linalg, scipy.linalg; custom rules for every factorisation and solve)
+
 - `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dlascl2` for a diagonal,
   `dgemv`), shared by every algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root
   finders, the Hamiltonian samplers' vector updates).
@@ -1086,6 +1101,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   soft-thresholded SVD), `softImputeLambdaMax`, `predictEntry`, `factorsToMatrix`.
 
 `sparse/` (scipy.sparse)
+
 - `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `diagCsr`, `csrAdd`,
   `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator`.
 - `iterative.ts`: `cg`, `bicgstab`, `gmres` (restarted), `minres`, each also an `Algorithm` (`cgAlgorithm`, ...) with
@@ -1103,6 +1119,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `multigridCycle` (the iterate after each stage, for the error by frequency), `multigridSolve`.
 
 `polynomial/` (numpy.polynomial; composed)
+
 - `power.ts` (lowest degree first, as numpy.polynomial): `polyval`, `polyvander`, `polyfit`, `polyder`, `polyint`,
   `polyadd`, `polysub`, `polymul`, `polydiv`, `polytrim`, `polyroots`, `polyFromRoots`, `companion`, `charpoly`
   (numpy.poly of a matrix, with an exact derivative rule).
@@ -1113,6 +1130,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `rational.ts`: `residue`, `residuez`, `invres`, partial fractions.
 
 `quadrature/` (scipy.integrate; differentiable in the integrand's parameters)
+
 - `newton-cotes.ts`: `trapezoid`, `simpson`, `cumulativeTrapezoid`, `romberg` (step records).
 - `gauss.ts`: `gaussLegendre`, `gaussHermite`, `gaussLaguerre`, `gaussJacobi`, `fixedQuad`, `normalExpectation`.
 - `adaptive.ts`: `quad` (Gauss-Kronrod G7-K15, globally adaptive, infinite limits, breakpoints, traced intervals; a run
@@ -1123,6 +1141,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `importanceIntegral`.
 
 `roots/` (scipy.optimize root finding; custom rules by the implicit function theorem)
+
 - `scalar.ts`: `bisect`, `brentq`, `ridder`, `newton`, `secant`, `halley`, `toms748`, with evaluation histories (each
   is `solveRoot` over the Algorithm below); `scalarRootOf` (implicit-function-theorem derivatives).
 - `scalar-algorithms.ts`: the steppable Algorithms `bisectAlgorithm`, `brentqAlgorithm`, `ridderAlgorithm`,
@@ -1139,6 +1158,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `continuation.ts`: `homotopy`, `arcLengthContinuation`, fold and branch-point detection.
 
 `interpolate/` (scipy.interpolate; differentiable in data values and query points)
+
 - `piecewise.ts`: `ppoly` (`PPoly`: evaluate, derivative, antiderivative, integrate, roots; periodic extrapolation).
 - `splines.ts`: `cubicSpline` (natural, clamped, not-a-knot, periodic, explicit), `cubicHermiteSpline`, `bspline`,
   `bsplineBasisElement`, `makeInterpSpline`, `makeLsqSpline`, `notAKnot`.
@@ -1152,10 +1172,12 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `inverseDistanceWeighting`.
 
 `differentiate/`
+
 - `finite-differences.ts`: `derivative` (with Richardson extrapolation), `gradient` (numpy), `jacobianFd`, `hessianFd`,
   `finiteDifferenceWeights` (Fornberg), complex-step derivatives, `differenceMatrix`.
 
 `approximation/` (numerical analysis foundations; chebfun ideas)
+
 - `chebyshev.ts`: `chebfun` (adaptive Chebyshev approximation: construct, evaluate, differentiate, `cumsum`, `sum`,
   roots by the colleague matrix with subdivision, extrema), `chebyshev`, `chebyshevCoefficients`, coefficient decay.
 - `best.ts`: `remez` (minimax approximation by the Remez exchange algorithm, polynomial and rational types),
@@ -1170,18 +1192,21 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   (naive, Kahan, and base's Neumaier and pairwise sums), `propagateError`, `conditionNumber`, `significantDigits`.
 
 `fourier/` (numpy.fft, scipy.fft; linear, so differentiable; complex pairs come from `tensor/complex.ts`)
+
 - `fft.ts`: `fft`, `ifft`, `rfft`, `irfft`, `hfft`, `fftn`, `ifftn`, `fft2`, `ifft2` (radix 2 and Bluestein).
 - `helpers.ts`: `fftfreq`, `rfftfreq`, `fftshift`, `ifftshift`, `nextFastLen`, `dft`, `dftMatrix`.
 - `trig.ts`: `dct`, `idct`, `dst`, `idst` (types I to IV), `mdct`, `imdct`.
 - `nonuniform.ts`: non-uniform DFTs (types 1 and 2), Gaussian-gridding NUFFTs, the chirp-z transform and `zoomFft`.
 
 `convolution/` (numpy, scipy.signal, scipy.ndimage; differentiable)
+
 - `one-d.ts`: `convolve`, `correlate`, `fftConvolve`, `oaConvolve`, `correlationLags`.
 - `n-d.ts`: `convNd` (stride, dilation, groups, padding), `convTranspose`, `convOutputSize`, `im2col`, `col2im`.
 - `padding.ts`: `padArray` (numpy.pad modes: constant, edge, reflect, symmetric, wrap, maximum, minimum, mean),
   `ndimage` border modes (`padModeOf`), `extendIndex`.
 
 `geometry/` (scipy.spatial)
+
 - `polygons.ts`: `convexHull` (2-D), `convexHull3` (3-D, incremental), `polygonArea`, `polygonCentroid`,
   `polygonPerimeter` (differentiable in the vertices), `isConvex`, `windingNumber`, `pointInPolygon`,
   `segmentIntersection`, `polygonClip` (Sutherland-Hodgman), `minkowskiSum` (convex).
@@ -1207,6 +1232,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   coordinates), `contourLevels`, `isolines`, `covarianceEllipse` (differentiable).
 
 `spatial/` (scipy.spatial, sklearn.neighbors, faiss ideas)
+
 - `brute.ts`: `kNearest` (differentiable distances), `radiusNeighbours`, `kNeighboursGraph`, `radiusNeighboursGraph`,
   `nearestColumns` (the k smallest columns of each row of a distance matrix by a bounded heap, ties by column).
 - `trees.ts`: `kdTree`, `ballTree`, `vpTree` (exact k-NN, radius and count queries; any true metric for ball and VP
@@ -1220,6 +1246,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `ivfIndex` (IVF and IVF-PQ).
 
 `inverse/` (ill-posed problems)
+
 - `tikhonov.ts`: `spectralData`, `tikhonov` (standard form by the SVD), `tsvd`, `tikhonovGeneral` (general form with a
   regulariser L, as stacked least squares), `secondDifference`, `filterFactors`, `tikhonovPath`.
 - `iterative.ts`: `landweberAlgorithm`, `cglsAlgorithm`, `lsqrAlgorithm` (traced residual, solution and error norms,
@@ -1233,6 +1260,7 @@ One schema per task kind. Each schema declares its per-row fields, so one `take`
 Every schema file also has a validating constructor that fills defaults (names, metadata). `schema/` and `modifiers/`
 are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modifier` (`labelNoiseModifier`,
 `missingModifier`, and so on).
+
 - `schema/common.ts`: `DatasetMeta` (name, description, task, source, url, licence, citation, sha256, recipe, key),
   `DatasetKind`, `Dataset` (the union of every schema), `RecipeStamp`, `perRowFields`, `rowCount`.
 - `schema/tabular.ts`: `RegressionData`, `ClassificationData`, `MultilabelData`, `MultiOutputData`, `TableData` (named
@@ -1312,6 +1340,7 @@ procedures on small exact data take plain numbers, and exact counts are BigInts.
 `Scene`/`Scene3D` nodes or `Pixels`.
 
 oracle: sympy, numpy, scipy (and scipy.spatial.transform, sympy.geometry, sympy.stats, sympy.ntheory)
+
 - `trigonometry.ts`: `degrees`, `radians`, `wrapAngle`, `unitCirclePoint`, `quadrant`, `referenceAngle`; quadrant-aware
   inverses (`directionAngle`, `inverseInQuadrant`, `trigSolutions` over an interval); `trigIdentities` (Pythagorean,
   double, half and triple angle, sum and difference, product to sum) and `checkIdentity` (grid evidence or a
@@ -1402,6 +1431,7 @@ order. Iterative methods (traversals, power iterations, multilevel community sea
 Girvan-Newman, Weisfeiler-Lehman, subspace iteration) are `Algorithm`s run by `runAlgorithm`. Matrix and spectral
 functions take a graph or a dense (possibly traced, possibly batched) matrix and are differentiable and vectorisable
 in it (`checkPrimitive`).
+
 - `graph.ts`: `Graph` (nodes with labels and data, weighted edges with data, directedness, attributes, CSR adjacency
   `out`/`in`), `graph`, `digraph` (repeated edges: last, sum, min, max or error), `isGraph`, `nodeIndex`, `neighbours`,
   `successors`, `predecessors`, `degree`, `inDegree`, `outDegree`, `edgeWeight`, `hasEdge`, `edgeList`, `subgraph`,
@@ -1530,6 +1560,7 @@ shapes, so densities differentiate with respect to parameters and broadcast over
 `rsample(key, shape)` draws samples that are differentiable functions of the parameters (pathwise gradients), and
 `hasRsample` says whether a distribution supports it. `sample` is always `stopGradient(rsample)` where `rsample` exists.
 Reparameterisation comes in three forms:
+
 - Location-scale and transforms: `loc + scale * eps` (normal, laplace, logistic, cauchy, gumbel), or the inverse CDF
   applied to uniform noise (exponential, weibull, pareto, kumaraswamy). Transformed distributions inherit `rsample`
   from their base.
@@ -1635,6 +1666,7 @@ Reparameterisation comes in three forms:
 oracle: scipy.stats.entropy, scipy.special (rel_entr, kl_div), sklearn mutual information, pyitlib (plug-in
 conditional and co-information), npeet for k-NN estimators, zlib and gzip (byte-exact DEFLATE), bitarray (Huffman),
 reedsolo (Reed-Solomon), scikit-commpy (convolutional encoding), antropy (Lempel-Ziv, approximate and sample entropy)
+
 - `discrete.ts`: entropy (any base, scipy.stats.entropy semantics), binary entropy, joint and conditional entropy,
   cross-entropy, KL (`relativeEntropy`; `dists.klDivergence` is the one for distribution objects), Jensen-Shannon
   (weighted divergence and distance), total variation, mutual information from tables, conditional and interaction
@@ -1696,6 +1728,7 @@ oracle: scipy.signal, python-control
 Systems carry a sample time (0 continuous, positive discrete, as python-control); polynomials are highest degree
 first, as scipy.signal. State-space and transfer-function values are differentiable in their matrices and
 coefficients, and so are the conversions between them, the responses and the discretisations.
+
 - `representations.ts`: transfer functions, zero-pole-gain, state space and second-order sections (`tf`, `zpk`, `ss`,
   `sos`); continuous and discrete; conversions between them (`toTf`, `toZpk`, `toSs`, `toSos`), `dimensions`,
   `isDiscrete`; minimal realisation (`minreal`: staircase reductions, pole-zero cancellation); `pade` (the rational
@@ -1743,6 +1776,7 @@ maximum likelihood, RANSAC, SPRT) are traced `Algorithm`s; randomness comes from
 linear algebra over LAPACK), `_optimise.ts` (bounded one-dimensional maximisation), `_ranks.ts` (the plain-number ranking and tie-count kernels
 of the rank tests); `tests/_shapiro.ts`,
 `tests/_kolmogorov.ts`, `tests/_cvm.ts` (null distributions).
+
 - `descriptive.ts`: `mean`, `variance` (two-pass, `ddof`), `std`, `skewness`, `kurtosis`, `moment`, weighted versions,
   `describe`, `zscore`, `sem`, `mode`, `geometricMean`, `harmonicMean`, `gini`.
 - `periodic.ts`: periodic data (clock times, angles) without a circular distribution: `wrapToPeriod`, `periodicCopies` (a value
@@ -1841,6 +1875,7 @@ of the rank tests); `tests/_shapiro.ts`,
   `mcDiarmidBound` and the `dkwBand`.
 
 TODO (deferred, esoteric):
+
 - `tests/bayesian.ts`: the Gauss hypergeometric series behind `bayesFactorPearson` is private; move it to
   `numerics/special` when that domain gains hypergeometric functions.
 - `tests/bayesian.ts`: `highestDensityInterval` should alias `sampling`'s HDI once that domain has one
@@ -1856,6 +1891,7 @@ oracle: torch.optim, optax, scipy.optimize, cvxpy for small LPs and QPs, pot for
 
 Objectives are plain functions of values; gradients come from `autodiff`. Every iterative method is a traced algorithm
 that records the objective, gradient norm, step size and (by policy) the iterates.
+
 - `transform.ts`: `GradientTransformation`, `applyUpdates`, `chain`, `scaleByLearningRate`, `clipByGlobalNorm`,
   `clipByValue`, `addDecayedWeights`, `masked`, `multiTransform` (different optimisers per parameter group),
   `globalNorm`, `identity`, `setToZero`, `scale`, `scaleByTrustRatio`, and the scalings `traceMomentum` (dampening),
@@ -2122,6 +2158,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 
 oracle: scikit-learn, gpytorch, scipy, networkx (numpy closed forms for arc-cosine and NTK: neural-tangents does not
 import with the installed jax)
+
 - `kernel.ts`: `Kernel` (`k(x, y)`, `diag`, `withParams`, hyperparameters as a differentiable pytree with per-leaf
   constraints), `defineKernel`, `asRows`, `gram`, `crossGram`, `sumKernel`, `productKernel`, `scaleKernel`,
   `powerKernel`, `onDimensions` (active dimensions), `ard`, log-parameterisation (`theta`, `withTheta`,
@@ -2152,6 +2189,7 @@ oracle: scipy.signal, scipy.ndimage, pywt, librosa, scikit-image, stumpy
 
 The files follow the encyclopedia's signal-processing chapters. LTI system representations are in `systems`; sparse
 representations are in `optim/sparse.ts`.
+
 - `signal.ts`: `Signal` (samples, sampling rate, start, units, channels), `Spectrum`, `TimeFrequency`, `sampleTimes`,
   `magnitudeDb`, `unwrap`.
 - `sampling.ts`: sampling and reconstruction (sinc interpolation), aliasing, quantisation (uniform, mu-law, dither),
@@ -2254,6 +2292,7 @@ representations are in `optim/sparse.ts`.
 
 oracle: HF tokenizers, tiktoken's patterns (with the `regex` module), nltk, scikit-learn, rapidfuzz, datasketch, gensim,
 jellyfish, Biopython, pyphen
+
 - `normalise.ts`: Unicode normalisation, case folding, accent stripping, whitespace collapsing, `AlignedText` (offsets
   back to the original).
 - `tokenise.ts`: regex (nltk RegexpTokenizer, with gaps), whitespace, word (sklearn pattern), word-punct, character
@@ -2369,6 +2408,7 @@ algorithms that record the frontier and explored set, so every search can be ani
 (one expansion, move, generation or level per step) with an expansion, node or iteration budget, so it terminates on
 unsolvable and infinite spaces. Searches over explicit graphs are `graph`'s; `graphProblem` adapts a `Graph`, and the
 frontiers reuse `graph`'s `BinaryHeap`.
+
 - `problem.ts`: `SearchProblem`, `SearchNode`, `rootNode`, `childNode`, `expand`, path reconstruction (`pathNodes`,
   `solutionPath`, `solutionActions`, `replay`), `SearchResult` and `SearchStats` (expanded, generated, goal tests,
   largest frontier, explored), `effectiveBranchingFactor`, `stateKeyOf`, `graphProblem`, `searchTree` (a `Structure`).
@@ -2426,6 +2466,7 @@ oracle: closed-form moments and transition densities (scipy.stats); sdeint with 
 for chains; scikit-learn for GP regression; nolds for Hurst estimators; astropy for Ripley's K; DPPy for DPPs. Simulated
 paths are checked statistically (moments, convergence orders), and pathwise derivatives with `checkPrimitive` (implicit
 reparameterisations, which finite differences cannot see, by the unbiasedness of the mean gradient).
+
 - `paths.ts`: the `Paths` shape every simulator returns (`[paths, times, ...state]`), time grids, the traced Markov
   path simulation (`pathAlgorithm`, `simulatePaths`), persistent histories for long event simulations, and increment
   utilities (coarsening for convergence studies).
@@ -2497,6 +2538,7 @@ discrete targets) for the kernels themselves; the Barker, MCLMC, SGHMC and ensem
 `probprog/inference` against NumPyro's and BlackJAX's samplers (4.32). Every kernel is a BlackJAX-style `MCMCKernel` (`init`,
 `step(key, state)`) traced through `samplerAlgorithm`; every loop has an iteration or depth cap and degenerate targets (NaN densities, zero
 gradients, infinite step sizes) end in rejections or divergences, never hangs.
+
 - `target.ts`: `LogDensity` (log density, gradient by autodiff or by hand, dimension, names, constraints,
   `constrain`/`unconstrain`), `target`, `numericTarget`, `targetFromDistribution` (unconstrained through
   `bijectorForSupport`), `unconstrainedTarget` (per-coordinate supports or a bijector), `ChainProposal`, `proposal`,
@@ -2601,6 +2643,7 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
   quantile and as the draws accumulate, ArviZ's `plot_ess` kinds `quantile` and `evolution`, in the `EssCurves` shape of the
   `chainDiagnostics` record, which `exposition` cannot compute). TODO: multimodal HDI of continuous draws needs a density estimate
   (ArviZ uses an ISJ-bandwidth KDE, which lives in `stats`), and circular MCSE.
+
 ### 4.25 `logic/`: logic programming, satisfiability and ILP
 
 oracle: python-sat (Glucose satisfiability, model counts by enumeration, MUSX cores, RC2 MaxSAT optima); clingo
@@ -2616,6 +2659,7 @@ Every solver, prover and learner is an `Algorithm` (resolution steps in Byrd's p
 DPLL/CDCL decisions, propagations, conflicts and learned clauses, WalkSAT flips, Datalog rounds, guesses of answer sets,
 given clauses, FOIL literals, Progol candidates, Metagol programs, tested hypotheses) with step, conflict, depth or
 size budgets and a clear status on unsatisfiable or infinite inputs.
+
 - `terms.ts`: atoms, variables, compounds, lists, numbers, groundness, term variables, equality, the standard order,
   printing (operator-aware `writeq`, `write_canonical`) that reads back.
 - `parse.ts`: Prolog syntax for clauses and queries (operators and `op/3`, lists, curly terms, quoted atoms, character
@@ -2711,6 +2755,7 @@ nolds; numpy for DMD and the PDE references. Tests never run Python.
 
 Every solver works on traced values, so solutions are differentiable: by differentiating through the solver steps, or
 by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/scientific/` are built on this folder.
+
 - `ode/problem.ts`: `OdeProblem` (vector field, initial state, time span, parameters, mass matrix), solution type with
   dense output, event specification.
 - `ode/explicit.ts`: fixed-step explicit Runge-Kutta methods by order: Euler (1), Heun and midpoint and Ralston (2),
@@ -2956,6 +3001,7 @@ deterministic, decision, utility; plates and slices), and inference algorithms e
 a model can animate its inference. The `probprog` engines reuse these algorithms. Every discrete model (Bayes network,
 Markov network, factor graph) is accepted by every discrete inference routine. `models`, `inference` and `structured` are
 inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
+
 - `factor.ts`: discrete factors in log space (`factor`, `logFactor`, `unitFactor`, `DiscreteVariable`): product
   (`factorProduct`, `factorProductAll`), sum and max marginalisation (`marginalise`, `maxMarginalise`,
   `factorMarginal`), reduction by evidence (`reduceFactor`), normalisation, division (`factorDivide`, 0/0 = 0), powers,
@@ -3190,6 +3236,7 @@ weights where the reference does, and metrics over rows of samples (targets, pre
 interval (`withInterval`). Metrics that need a pretrained network (LPIPS, DISTS, FID, KID, CLIPScore, BERTScore,
 Inception score) take its features, embeddings or outputs, and DNSMOS takes the networks as functions; omai ships
 none of those weights. Each file builds its specs with `specOf(category, inputs, concept)` of `_spec.ts` (private).
+
 - `foundations.ts`: choosing a metric for a decision (`expectedCost`, `expectedUtility`, `bayesDecision`,
   `costThreshold`), `withInterval` (bootstrap: percentile, basic and BCa; analytic (Wald); Wilson; DeLong, with
   `delongVariance`), paired comparisons of two models on one test set (`pairedBootstrap`, `mcnemarTest`,
@@ -3306,6 +3353,7 @@ oracle: torch.nn.functional, optax, MONAI, POT, torchvision, scikit-learn, scipy
 
 Training objectives with a uniform `reduction` option. Evaluation metrics live in `metrics`; where a loss and a metric
 share a concept they share a definition but not a name.
+
 - `regression.ts`: `mse`, `mae`, `huber`, `smoothL1`, `logCosh`, `pinball`, `expectile`, `poissonNll`, `gaussianNll`,
   `tweedieDeviance`.
 - `classification.ts`: binary and categorical cross-entropy (`binaryCrossEntropy`, `binaryCrossEntropyWithLogits`,
@@ -3365,6 +3413,7 @@ share a concept they share a definition but not a name.
 ### 4.30 `rl/`: reinforcement learning infrastructure (gymnasium, PettingZoo, stable-baselines3 building blocks)
 
 oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and advantages, rliable for aggregate metrics
+
 - `env.ts`: `Env<S, O, A>` (spec, observation and action spaces, `reset`, `step`, `render` required, optional `model`
   (the tabular `P` table: states, actions, initial distribution, outcomes) for planning, `oracle` for regret,
   `resetFrom` for state that persists across episodes, `observe`), `EnvSpec`, `EnvDefinition` (factory with an
@@ -3415,6 +3464,7 @@ equilibria), textbook cooperative games (Shapley values, the core, the nucleolus
 its zero-sum stage games (minimax-Q), matrix-game payoffs and Kuhn/Leduc rules from here.
 
 `normal-form/` (inlined into `games`):
+
 - `game.ts`: `NormalFormGame` (any number of players, payoffs row-major over profiles), `normalFormGame`,
   `bimatrixGame`, `payoffMatrices`, `profilePayoffs`, `expectedPayoffs`, `actionValues`, `bestResponses`,
   `deviationGains`, `nashConv`, `isNash`, `pureNashEquilibria`, `isConstantSum`, `uniformProfile`, `Equilibrium`,
@@ -3434,6 +3484,7 @@ its zero-sum stage games (minimax-Q), matrix-game payoffs and Kuhn/Leduc rules f
   `correlatedGains` (swap and external regret), `isCorrelatedEquilibrium`, `jointDistribution`.
 
 Learning in normal-form games (every routine is a traced algorithm with an iteration cap):
+
 - `learning.ts`: fictitious play (simultaneous or alternating, nashpy's counts), stochastic fictitious play (logit
   responses), best-response dynamics (stops at a pure equilibrium or a detected cycle).
 - `no-regret.ts`: regret matching (OpenSpiel's, with regret matching+ and linear averaging) and multiplicative weights
@@ -3443,6 +3494,7 @@ Learning in normal-form games (every routine is a traced algorithm with an itera
   the slot `replicatorIntegrators`), projected replicator dynamics (OpenSpiel's, n players).
 
 `extensive-form/` (inlined into `games`):
+
 - `tree.ts`: `ExtensiveGame` (OpenSpiel-style states: current player, `CHANCE` or `TERMINAL`, legal actions, chance
   outcomes, information-state keys, returns), `treeGame` (games from literal trees), `gameTree` and `treeOf` (the
   materialised tree with information sets), `TabularPolicy`, `uniformPolicy`, `expectedReturns`, `backwardInduction`
@@ -3458,6 +3510,7 @@ Learning in normal-form games (every routine is a traced algorithm with an itera
   one-parameter family of equilibria).
 
 Cooperative games and mechanisms:
+
 - `cooperative.ts`: coalitional games (characteristic functions over bitmasks, `coalitionValue`, `membersOf`),
   weighted voting, glove, bankruptcy and unanimity games, Shapley values (exact, and by permutation sampling with
   standard errors for worths given as functions: `sampledShapleyAlgorithm`, one order per step, `shapleyContract`, the
@@ -3500,6 +3553,7 @@ call, empty whenever no program runs.
 
 The sections below follow the folder: the program layer (primitives to criticism, the engines, the ELBOs and guides), then
 the model layer, the inference methods, validation and the benchmark models.
+
 - `primitives.ts`: `sample` (observed with `obs`, sample shapes, inference hints), `observe`, `deterministic`, `param`
   (with a support), `plate` (dimensions allocated as NumPyro, subsampling with scaling, param slicing), `factor`,
   `markov` (sequential dependence, with a history), the `Model` type, and the extension points `Message`, `Messenger`,
@@ -3722,7 +3776,7 @@ the model layer, the inference methods, validation and the benchmark models.
     fits that can draw batches do, the reference is the posterior of all the data) and `external` (the kinds of the methods that
     are not programs, `svgp` and `bayes-by-backprop`, that it carries the data for).
     `vi-target-list.ts`: `viTargets`, `viTarget(name)`, `viTargetsOf(difficulty)`. `vi-settings.ts`: `viSettings('default' |
-    'all')`, read from the registry by rules and never listed (every estimator with the mean-field guide, every other automatic
+'all')`, read from the registry by rules and never listed (every estimator with the mean-field guide, every other automatic
     guide with the estimator its declaration prefers, the other optimisers, the Laplace start, the variants that turn on a knob of
     the loop (`viLoopVariants`: restarts, averaging, clipping, warm-up, on one base setting per family), every variational method
     kind of `variationalKinds` (`PINNED` where a kind needs a configuration of its own, such as deterministic ADVI with and without
@@ -3763,6 +3817,7 @@ no tensors (the escape is a `custom` expression naming a function the receiving 
 serialised, sent to a worker and analysed without running anything. The conventions every consumer relies on (node and
 dimension order, ids, site names, expressions, the hooks for factor graphs) are the opening comments of `spec.ts` and
 `ids.ts`.
+
 - `spec.ts`: `ModelSpec` (schema `omai.model/1`): nodes `data`, `latent`, `observed`, `derived`, `generated`, `factor`
   and `param` in declaration order, `DimSpec`, `ExprSpec`, `DistSpec`, `ConstraintSpec`, missing-value policies;
   `isSiteNode`, `exprRefs`, `nodeRefs`. The `scan` node is a recurrence over a named dimension (`ScanNode`: an initial
@@ -3883,6 +3938,7 @@ does the same in slices of at most `sliceMs` that hand the thread back to the pa
 every slice. The library reads no clock: a time budget needs a `clock` injected by the caller, and only moves where slices
 end, never what a run computes.
 `model-input.ts` takes a bound spec or a program closed over its data (`programOf`, `analysisOf`).
+
 - One method per engine, each made from a spec or a program: `nutsMethod` (one iteration of every chain per step, warm-up
   by `windowAdaptationAlgorithm`, enumerated discrete sites recovered), `sviMethod`, `gibbsMethod`, `laplaceMethod` (the
   optimiser's iterations, then one step for the Hessian), `emMethod`, `importanceMethod` (batches), `temperedSmcMethod`,
@@ -3949,6 +4005,7 @@ end, never what a run computes.
 
 **Validation (`validation/`, `omai-engine/probprog/validation`).** The kernel of the periodic heavy validation, pure
 library code with no clock and no file system.
+
 - `grid.ts`: `gridPosterior`, the unconstrained density of a program on a tensor-product grid around the Laplace mode,
   widened and refined until the evidence stops changing: evidence, marginals, moments and CDFs for up to about four
   latent coordinates. `exact.ts`: the conjugate models' closed-form posteriors and log evidence (`normalNormal`,
@@ -4013,6 +4070,7 @@ has a reference run, not a closed form. `truth.ts`: truths from the
 validation oracles (`gridTruth`, `mixtureOracle`, `samplesOracle`). `plans.ts`: `nutsPlan`, `sviPlan`, `laplacePlan`,
 `importancePlan`, `temperedPlan`, `gibbsPlan`, `exactPlan`, `particleFilterPlan`, with budgets that scale.
 `agreement.ts`: `runPlan`, `benchmarkAgreement`.
+
 - Campaigns of the periodic validation: `campaigns.ts` (`benchmark/<model>`: each model's planned methods against its truth;
   a campaign passes when every method that must agree does and every method expected to differ differs),
   `evidence-campaigns.ts` (`evidence/conjugate`, `evidence/harmonic-mean`, `evidence/nested-gaussian`,
@@ -4074,6 +4132,7 @@ marginals at any time. Imports: `base`, `trace`, `tensor`, `numerics`, `space`, 
 (discrete tables and the factor-graph drawing) and `graph` (`IndexedQueue`, the priority queue of the residual schedule); `probprog` imports this domain, never the reverse. Everything a run
 reports is addressed by ids, the same as the picture of the model (`types.ts`; for a spec, `probprog/model/ids.ts`): a
 variable is its name, a factor its `id` (`factor:<site>` from the spec compiler) or `f<i>`, an edge `<factor>><variable>`.
+
 - Layout (by concern, every folder an inlined part of `omai-engine/message-passing`; the file names below are unchanged,
   only their folders are new). `core/`: `types.ts`, `define.ts` (`defineOperator`, `siteRule`, `messageRule`, `projectSite`: what an operator is built from and the one place a site is projected), `errors.ts` (`ImproperMessageError`, a numerical failure the engine repairs and
   counts, and `ParameterError`, a misconfiguration that is never swallowed: the engine catches only the first), `params.ts` (the
@@ -4223,7 +4282,7 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   Algorithm, the contract); an estimator whose algorithm logs only through the solver's channels (`observe`) is
   `K = never`. To type an estimator: write `export type FooPath = ...`, return `Contract<S, FooPath>` from `contract`
   (`defineContract`), return `Algorithm<S, FooPath>` from `algorithm`, and give the estimator its `IterativeEstimator<...,
-  FooPath>` type (the recipe is in `IterativeParticular`'s TSDoc). Migrated: `svm/` (`SvmPath`: `svc`, `nuSvc`, `svr`, `nuSvr`, `oneClassSvm`, `svdd`), `trees/` (`GrowPath` and `TreePath` for the
+FooPath>` type (the recipe is in `IterativeParticular`'s TSDoc). Migrated: `svm/` (`SvmPath`: `svc`, `nuSvc`, `svr`, `nuSvr`, `oneClassSvm`, `svdd`), `trees/` (`GrowPath` and `TreePath` for the
   CART family, `ClassicPath` for ID3, C4.5 and CHAID, `HoeffdingPath`, `PrunePath` for the two pruning algorithms),
   `linear/lars.ts` (`never`), in `kernel-methods/` `kernelRidge` and `norma` (`never`) and `krls` (`KrlsPath`), in
   `ensembles/` (`AveragingPath` and the path of each family: `ForestPath`, `EmbeddingPath`, `BaggingPath`, `CyclicPath`,
@@ -4265,6 +4324,7 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
 
 oracle: scikit-learn, statsmodels, imbalanced-learn, mapie for conformal, captum and shap for explanations, lime,
 modAL for active learning, diffprivlib and opacus for privacy
+
 - `estimator.ts`: the estimator contract (`name`, `hyper`, `hyperSpace`, `fit`, optional `fitTransform` for cross-fitted
   outputs), `defineEstimator`, `Fitted` (parameters as data, verbs as methods, `revive` after deserialisation,
   `serialiseFitted`), capability guards (`can`, `requireVerb`, `isClassifier`, `isEstimator`), `cloneEstimator`,
@@ -4537,6 +4597,7 @@ oracle: PyTorch in float64 with exported weights (forward values and gradients)
 Two equal forms. Functional: `init(key, ...) -> params` and `apply(params, x, ctx) -> y` over pytrees. Module:
 PyTorch-shaped classes (`nn.Linear`, `nn.Sequential`, `forward`, `parameters`, `stateDict`) that hold params and call
 the functional form. `ctx` carries the train flag, the dropout key, taps and buffer updates, all returned as data.
+
 - `functional/activations.ts`: ReLU, ReLU6, leaky ReLU, ELU, CELU, SELU, GELU, SiLU, Mish, softplus, softsign,
   log-sigmoid, hard tanh, sigmoid and swish, PReLU, shrinkage functions, threshold, GLU, SwiGLU, GeGLU, ReGLU,
   `activation(name)`.
@@ -4874,6 +4935,7 @@ with epochs as fidelity, agents in environments, probabilistic programs (evidenc
 samplers, pruners and schedules work for all of them. A study is a traced algorithm whose steps are trials, each a
 child run. Samplers and pruners are pure functions of the study (what they remember lives on the trials), so a study
 resumed at trial t draws exactly what an uninterrupted run would.
+
 - `study.ts`: `Study`, `Trial` (params, values, intermediate values, state, source, budget, bracket and rung),
   `createStudy`, `bestTrial`, `bestTrials` (Pareto front), `studyHypervolume`, `exportTrials` (trials as rows),
   `studyToJson` and `studyFromJson` (store and resume).
@@ -4935,6 +4997,7 @@ resumed at trial t draws exactly what an uninterrupted run would.
 - `importance.ts`: parameter importance: correlation based, permutation based (on a GP surrogate), functional ANOVA of a
   GP surrogate, and PED-ANOVA as Optuna's evaluator. TODO(methods/trees): fANOVA on random forests as Optuna's default
   evaluator, once regression forests exist.
+
 ### 4.36 `worlds/`: discrete worlds shared by search, reinforcement learning and graphics
 
 One representation of a map, used by every application of it: a maze solved by breadth-first search, A* or a learned
@@ -4948,6 +5011,7 @@ shortest paths on the cell graph and for spanning-tree counts (the matrix-tree t
 Wilson's and the Aldous-Broder algorithms); gymnasium for the FrozenLake, CliffWalking and Taxi transition tables;
 scipy.ndimage for distance transforms; shapely for continuous distances and sight. MiniGrid is not an oracle
 dependency, so its layouts are checked structurally (TODO: golden-test them against minigrid if it joins `oracle-rl`).
+
 - `world.ts`: `World` (cells on a square or hexagonal grid, or nodes of a graph; walls between cells or blocking cells;
   per-cell terrain with costs; items, doors, keys, goals, hazards; start and goal sets; landmarks), `world`,
   `setWalls`, `setTerrain`, cell and coordinate conversions (`cellIndex`, `cellCoords`, `cellCentre`, `cellAtPoint`,
@@ -5001,6 +5065,7 @@ reference renders by independent straightforward implementations (a brute-force 
 intersects every wall face, a per-pixel rasteriser solving for barycentrics). The path tracer is checked by the white
 furnace test (exact for a convex object), agreement with Whitted where there is no indirect light, and convergence to
 stratified area-light estimates.
+
 - `camera.ts`: pinhole and orthographic cameras (`pinholeCamera`, `orthographicCamera`, `fromSceneCamera` for the
   orbit camera of 3-D scene layers, `cameraBasis`), view and projection matrices (`lookAt`, `perspective`,
   `orthographic`, `viewMatrix`, `projectionMatrix`, `viewProjection`, `transformPoint`), projection (`projectToPixel`,
@@ -5055,6 +5120,7 @@ coverage of shap, Captum, Alibi, LIME, InterpretML and Quantus together.
 oracle: shap (exact, kernel, tree, linear, permutation, partition), captum (gradient, perturbation, layer and neuron
 methods), alibi (anchors, CEM, counterfactuals, ALE, trust scores), lime, interpret (EBM), sklearn.inspection, quantus
 (metrics on fixed attributions); goldens where cheap
+
 - Attributions, perturbation-based (`perturbation.ts`): occlusion and feature ablation (with feature masks and
   baselines), RISE for images, Morris elementary effects, LIME (tabular, text tokens, image superpixels;
   `surrogates.ts`).
@@ -5196,6 +5262,7 @@ Round one also built the first pass of `preprocessing` (`reweighingWeights`, `re
 oracle: fairlearn (metrics, MetricFrame, ExponentiatedGradient, GridSearch, ThresholdOptimizer), AIF360 (metrics,
 Reweighing, DisparateImpactRemover, LFR, OptimPreproc, PrejudiceRemover, CalibratedEqOdds, RejectOptionClassification),
 Aequitas (group bias); goldens where cheap
+
 - Group metrics for classification (`group-metrics.ts`): selection, true- and false-positive, true- and false-negative,
   precision, negative predictive value, false discovery and omission rates per group (`groupRates`); demographic
   parity, equal opportunity, equalised odds, predictive parity, predictive equality, treatment equality
@@ -5275,6 +5342,7 @@ Aequitas (group bias); goldens where cheap
   rankings, causal decompositions, dynamics of repeated decisions) are TODO while render work is paused.
 
 Left in 4.39 after round two (one line each):
+
 - TODO: error-rate parity moment for the reductions (fairlearn's ErrorRateParity).
 - TODO: bounded group loss reduction for regression (fairlearn's BoundedGroupLoss with exponentiated gradient).
 - TODO: FA*IR's multiple-test adjustment of alpha (`fairMinimumTable` uses the unadjusted test).
@@ -5289,6 +5357,7 @@ metrics and the `state` tensors (`labels` `[n]`, `centres` `[k, d]`, ...) declar
 the history; every state serialises (`stateToJson`). Estimators are `iterative(...)` values (`kind: 'clusterer'`), so
 `.method(data)`, `.session(data)` and `fittedAt(t)` exist and the standard `model/assignments` probe works at any step;
 the distance-based ones take a `metric` from `distances` (or `'precomputed'`, through `distanceMatrix`).
+
 - `kmeans.ts`: Lloyd's algorithm and mini-batch k-means, the initial centres (k-means++, random rows or given) and the
   nearest-centre assignment, `kmeansPlusPlus` (scikit-learn's greedy seeding as a function: centres and the rows they
   came from) and the estimators `kMeans` and `miniBatchKMeans` (`KMeans`, `MiniBatchKMeans` and `k_means`: `nInit`
@@ -5335,12 +5404,14 @@ checked against Elkan's and the `kMeans` estimator), DBSCAN, OPTICS and HDBSCAN 
 leaf-chain order and labels (`cluster/birch`), mean shift centres, labels and bandwidth (`cluster/mean_shift`),
 the three normalisations, the consensus score and the partitions of co-clustering and biclustering on planted data where
 scikit-learn is stable under its random state, as labels up to permutation (`cluster/biclustering`)
+
 ### 4.40a `decomposition/`: linear and factor decompositions (scikit-learn decomposition, cross_decomposition, random_projection)
 
 Decompositions as transformers: each iterative routine is a traced `Algorithm` with a serialising state, each model an
 estimator on the iterative base (`kind: 'transformer'`, so the standard `model/embedding` probe exists at every step and
 `fittedAt(t)` is the model so far). `_linear.ts` (private) holds the matrix helpers they share: column means, centring, a
 thin SVD with scikit-learn's sign convention, projection and reconstruction.
+
 - `pca.ts`: `pcaSvdAlgorithm` (one step finds every component; exact or the randomised SVD of `numerics/linalg`),
   `powerPcaAlgorithm` (power iteration, one component per step, kept orthogonal to those found), `incrementalPcaAlgorithm`
   (one batch folded into the running mean, variance and SVD per step), `sparsePcaAlgorithm` (a penalised rank-one
@@ -5379,7 +5450,7 @@ thin SVD with scikit-learn's sign convention, projection and reconstruction.
   proportions, and the stopping rule on the perplexity lives in the state), `ldaBound`, and the estimator
   `latentDirichletAllocation` (`componentsInit` and `docInit: 'constant'` make a run deterministic; `transform`,
   `perplexity`, `score`; the `lda/topics` path and the final record are a `ComponentsRecord` with `space:
-  'vocabulary'`). The test bed is `datasets#topicCorpus` and `text#topicCoherence`.
+'vocabulary'`). The test bed is `datasets#topicCorpus` and `text#topicCoherence`.
 - `convolutional-method.ts`: `convolutionalDictionaryMethod` (a session over a `pulseTrain` signal and
   `convolutionalDictionaryLearningAlgorithm` of `optim`, with `cdl/planted` and `cdl/recovery` probes beside the
   learner's contract) and `convolutionalDictionaryProblem`. It is here and not in `optim` because `datasets` reaches
@@ -5422,6 +5493,7 @@ closed-form out-of-sample map; the exact Isomap and LLE extensions are TODO). `_
 verbs, `pcaStart` (the PCA start, scaled), `scaledNeighbours` (each row's nearest rows with the local scale sigma, the
 mean distance to the 4th to 6th nearest, and the scaled squared distance that PaCMAP and TriMap rank neighbours by) and
 `drawIndices` (a keyed stream of random rows); `_planted.ts` (private) holds the planted layouts of the tests.
+
 - `mds.ts`: `classicalMds`, `classicalMdsAlgorithm`, `smacofAlgorithm` (a Guttman transform per step; metric, or
   non-metric with disparities by isotonic regression through `learn`'s `poolAdjacentViolators`), estimator `mds`.
 - `isomap.ts`: `neighbourEdges`, `geodesicDistances` (Floyd-Warshall over the neighbour graph), `isomap`. `lle.ts`:
@@ -5623,8 +5695,9 @@ precisions for every covariance type and compares the parameters, responsibiliti
 AIC (`mixture/gaussian_estimator` fixture)
 (params), declared in the schema. The estimator factories, the Bayesian mixture, component selection and the density
 helpers stay parked. The golden keeps its fixture under `methods/mixture/gaussian`.
+
 - `experts.ts`: the mixture of linear experts (Jacobs and Jordan) by EM: `mixtureOfExpertsAlgorithm(x, y, { nExperts,
-  ... }, key)` has a softmax gate of linear functions with a bias (the last expert's row held at zero) over
+... }, key)` has a softmax gate of linear functions with a bias (the last expert's row held at zero) over
   linear-Gaussian experts, each with its own noise variance. The E-step is the posterior responsibility of each expert
   for each row; the M-step is weighted least squares per expert (`linear`'s `leastSquaresSolve`) and a few damped,
   line-searched Newton steps on the ridge-penalised weighted multinomial logistic objective for the gate. The start is
@@ -5648,6 +5721,7 @@ references); goldens per module under `fixtures/vision/`
 built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/geometry`, `optim`
 (Levenberg-Marquardt, linear sum assignment), `stats` (RANSAC, quantiles), `dynamics/filtering`, `mixture`, `cluster`,
 `graph` (min cut), `metrics` (box IoU), `random`, `trace`
+
 - `_image.ts` (private): rasters, 256-level views, float32 and fused multiply-add emulation, OpenCV's fastAtan2.
 - `colour.ts`: `cvtColor` and its conversions between RGB, grey (BT.601 and BT.709), HSV, XYZ, Lab (D65 or another
   white) and YCrCb, golden against OpenCV. `colour-balance.ts`: sRGB linearisation, gamma, grey-world and white-patch
@@ -5738,6 +5812,7 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 One entry point for distances and similarities between points, so that a page, a clusterer or a nearest-neighbour
 index picks a metric by name and a control can draw its knobs. Every computation is `numerics/geometry`'s
 `distanceBetween` (section 4.10); this domain names them under one vocabulary and arranges them as registries.
+
 - `distances.ts`: `DistanceEntry` (`{ name, description, metric, parameters, compute, pairwise, scalar }`: whether the
   triangle inequality holds, the knobs as a `DictSpace`, the differentiable `compute` over the coordinate axis of
   broadcast operands, the `[m, n]` matrix `pairwise` through `cdist`, and the plain-number `scalar` form from
@@ -5757,7 +5832,7 @@ index picks a metric by name and a control can draw its knobs. Every computation
   normalised kernel).
 - `evaluate.ts`: `distance(a, b, name, options)` and `similarity(a, b, name, options)` between corresponding rows, two
   points, or a point and rows; `pairwiseDistances(a, b?, name, options)` and `pairwiseSimilarities(a, b?, name,
-  options)` for the `[m, n]` matrix (`b` omitted: among the rows of `a`); shapes checked once, scipy's defaults for
+options)` for the `[m, n]` matrix (`b` omitted: among the rows of `a`); shapes checked once, scipy's defaults for
   seuclidean and mahalanobis filled from the points. `distanceMatrix(x, metric, options)` is the flat `n x n` form
   for algorithms that work on distances (clusterers, embeddings, outlier factors), with `'precomputed'` as a metric
   (the input is the matrix). An unknown name is a `value` error, mismatched points a `shape` error.
@@ -5778,6 +5853,7 @@ Kalman filter, BOCPD), `optim` (BFGS), `stats` and `numerics`. Every iterative r
 serialises (`stateToJson`), and every fitted model is plain JSON data with pure functions over it, so it serialises.
 Series are `TensorLike` or number arrays; AR coefficients follow `x_t = sum phi_j x_(t-j) + e_t + sum theta_j e_(t-j)`
 throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
+
 - `differencing.ts`: `difference(y, order, lag)`, `differencePolynomial(d, D, s)` (the coefficients of
   `(1 - B)^d (1 - B^s)^D`), `integrate(z, initial, order, lag)`, the inverse.
 - `acf.ts`: `autocovariance` (biased or adjusted), `acf` (with Bartlett bands), `pacf` (Yule-Walker adjusted or biased,
@@ -5924,17 +6000,18 @@ objective, to be maximised), `solver/gap` (the primal-dual gap, at least zero an
 `model/support-vectors` (a `marginRecord` of the model at that step); the base adds `model/params`, `model/predictions`
 and the decision surface. Parameters are plain JSON (the support vectors, their coefficients, the intercepts and the
 resolved kernel), so `revive` rebuilds the verbs and `fittedAt(t)` gives the model at any step.
+
 - `_dual.ts` (private): the six duals behind one interface (`Dual`: the algorithm, the kernel expansion of a state, the
   dual, the gap, the margins, the tube): `cSvcDual`, `nuSvcDual`, `svrDual`, `nuSvrDual`, `oneClassDual`, `svddDual`. The
   gap of each is its primal at the best slack threshold (`hingeMinimum`) minus the dual.
 - `_squared.ts` (private, `svcSolvers` and `SvcLoss` re-exported from `classifier.ts`): the solver slot of `svc`. `loss:
-  'squaredHinge'` (the L2-loss SVM, C form) has a smooth primal over the kernel-expansion coefficients and the intercept
+'squaredHinge'` (the L2-loss SVM, C form) has a smooth primal over the kernel-expansion coefficients and the intercept
   (`squaredHingePrimal`), so every solver of `smoothSolvers` minimises it; `smo` (the default, for both losses) solves its
   dual (the C-SVC dual with `1 / (2C)` on the diagonal, no upper bound). The generic solvers are seen as duals
   (`smoothSvcDual`) so the tape keeps `solver/dual` and `solver/gap`. The hinge is not smooth: it admits `smo` only.
 - `_squared-slack.ts` (private; `svrSolvers`/`SvrLoss` re-exported from `regressor.ts`, `svddSolvers`/`SvddLoss` from `one-class.ts`):
   the same slot for `svr` and `svdd`. `loss: 'squaredEpsilonInsensitive'` (L2-loss SVR, epsilon form) and `loss:
-  'squaredSlack'` (L2-SVDD) have smooth primals (`squaredSvrPrimal`, `squaredSvddPrimal`) that every solver of
+'squaredSlack'` (L2-SVDD) have smooth primals (`squaredSvrPrimal`, `squaredSvddPrimal`) that every solver of
   `smoothSolvers` minimises (seen as duals by `smoothSvrDual`, `smoothSvddDual`, via `smoothAlgorithm` of `_squared.ts`);
   `smo` (default) solves the dual with `1 / (2C)` on the diagonal and no upper bound. The linear losses admit `smo` only.
   `oneClassSvm` has no slot: its nu form has no standard smooth variant (a squared slack is the squared-slack SVDD).
@@ -5978,6 +6055,7 @@ oracle: scikit-learn (`GaussianProcessRegressor`, `GaussianProcessClassifier`, `
 Estimators on the iterative base. The hyperparameter fits are one stepped L-BFGS-B search (`_search.ts`: one iteration per
 step, restarts in turn, the best run kept; the objective is a `customVjp` function whose derivative is the analytic
 gradient, so any `optim` minimiser could use it).
+
 - `likelihood.ts`: `logMarginalLikelihood` (value and gradient in theta through `gramGradient`, scikit-learn's
   `log_marginal_likelihood(theta, eval_gradient=True)`), `negativeLogMarginalLikelihood`, `hyperparameterCount`.
 - `regression.ts`: `gpRegression` over any `Kernel` (alpha noise, `normalizeY`, `restarts`, bounds as scikit-learn's): logs
@@ -6575,6 +6653,7 @@ entropy-balancing dual. Planted truth (the effect of the generators, with the na
 recovery.
 built from: `learn` (the estimator contract, neighbour search, splitters), `linear` (default nuisance models), `trees`
 (causal forests), `pgm` (graph queries), `optim` (`smoothSolvers`, `quadprog`), `numerics`, `random`, `trace`, `space`, `tensor`
+
 ### 4.57 `embedding/`: embeddings learned from data (word2vec, fastText, GloVe, knowledge-graph embeddings)
 
 oracle: numpy (the GloVe loss and gradient from the definition, `oracle/cases/embedding/glove.py`; the four knowledge-graph
@@ -6593,6 +6672,7 @@ schedule and batch) beside the model's own algorithm as a named mode: word2vec's
 touching only the rows involved (`word2vecSgd`), GloVe's AdaGrad (`gloveAdaGrad`). The named modes are `Algorithm`s with
 serialisable states; their per-example updates are the exact gradient of the problem's loss, which the tests check
 against autodiff.
+
 - `word2vec.ts`: `word2vecVocabulary`, `word2vecExamples` (skip-gram pairs or CBOW windows, a dynamic window, frequent
   word subsampling, unigram^0.75 negatives), `word2vecProblem` (negative sampling, or the hierarchical softmax over a
   Huffman tree through `losses`' `hierarchicalSoftmax`; fastText's hashed character n-gram rows as an input option),
@@ -6612,6 +6692,7 @@ against autodiff.
   (Spearman against judged similarity), `neighbourPurity`.
   built from: `losses`, `optim` (`smoothSolvers`), `text` (co-occurrence, PPMI, SVD, analogies, fastText hashing), `stats`,
   `trace`, `random`, `space`, `tensor`
+
 ### 4.58 `patterns/`: pattern mining (mlxtend, SPMF, pysubgroup)
 
 `itemsets.ts` mines frequent itemsets from baskets of item ids three ways that return the same itemsets with the same
@@ -6736,6 +6817,7 @@ Gaussians, shares its data, cameras and renderer with the NeRF). The domain comp
 encodings and SIREN), `optim` (the optimiser is a slot), `autodiff`, `trace` (algorithms, contracts, sessions) and
 `graphics` (cameras, rays, the ground-truth renderers); it adds the field model, the fits and, in later files, volume
 rendering and splatting. The model is an objective and the optimiser a slot, as everywhere.
+
 - `tables.ts`: the two slots of a field as option tables: `fieldEncodings` (none, frequency, fourier, hash) and
   `fieldBackbones` (mlp with relu, gelu, silu or tanh; siren), each option with its knobs and properties.
 - `field.ts`: `neuralField` / `NeuralField` (a `Sequential` of an encoding and a backbone, optionally a sigmoid head).
@@ -6812,6 +6894,7 @@ arranges views; a figure that does not exist yet becomes a new render view, avai
 
 **Exposition records.** `lib/exposition/` (a core domain low in the import graph, types and small constructors only) defines the
 record kinds methods return, each a plain, serialisable value with a `kind` tag:
+
 - `RegularisationPath` (penalty grid, coefficients per penalty, active sets, duality gaps), `CoefficientTable`
   (estimates with errors and intervals), `CrossValidationCurve` (scores per parameter with standard-error bands);
 - `TreeRecord` (per node: every candidate split evaluated with impurities, the chosen split, the training-row indices
@@ -7032,6 +7115,7 @@ always hands back the data an explanation needs.
 
 **Exposition contract.** Every fitted method returns, beside its predictions, the intermediate quantities a figure or a
 sentence of explanation would use, as plain data (and as trace events where they evolve), for example:
+
 - linear models: coefficients, the whole regularisation path over a lambda grid (coefficients, active set, duality
   gap per lambda), cross-validation curves with their standard-error bands, solver iterations (IRLS, coordinate steps),
   residuals and leverage;
@@ -7073,6 +7157,7 @@ kinds derived from each definition's spaces; omai-render's `DatasetSelector` and
 controls over them.
 
 **Phases** (first pass; later phases follow the same contract):
+
 1. Supervised: `linear/` (model, solvers, regression with paths and CV, classification, the GLM families, robust
    regression, Bayesian ridge and ARD), `trees/` (tree, criteria, growth, pruning), `ensemble/` (bagging, forests,
    AdaBoost, gradient and histogram boosting, stacking), `svm/` (SVC, SVR, linear, one-class SVM and SVDD),
@@ -7107,6 +7192,7 @@ oracle: scikit-learn, statsmodels, mgcv and pygam (recorded once), lifelines, xg
 
 `linear/` (linear and generalised linear models on one core; sklearn.linear_model, statsmodels)
 built from: `optim` (solvers), `losses`, `dists/families`, `numerics/linalg`, `stats`, `learn`
+
 - `model.ts`: `linearModel({ family, link, penalty, solver })`, the one penalised GLM estimator every named model below
   configures; `predictDistribution` from the family, and `predictProba` `[n, 2]` with `classes` for the binomial family.
 - `solvers.ts`: normal equations (Cholesky), QR, SVD, IRLS (traced), coordinate descent with duality gaps (traced),
@@ -7137,6 +7223,7 @@ built from: `optim` (solvers), `losses`, `dists/families`, `numerics/linalg`, `s
 
 `gam/` (generalised additive models; mgcv, pygam, gratia)
 built from: `linear` (the GLM core), `stats/smoothing`, `optim`, `numerics/linalg`, `probprog` (fully Bayesian GAMs)
+
 - `terms.ts`: `s` with every basis of `stats/smoothing/bases.ts` (`tp`, `ts`, `cr`, `cs`, `cc`, `ps`, `bs`, `ns`, `re`,
   `fs`, `gp`, `ad`), `by` variables, `te` and `ti` tensor products, linear, factor and random-effect terms,
   shape-constrained smooths (monotone, convex).
@@ -7154,6 +7241,7 @@ built from: `linear` (the GLM core), `stats/smoothing`, `optim`, `numerics/linal
 
 `covariance/` (sklearn.covariance)
 built from: `stats/covariance.ts`, `anomaly` (outlier verbs), `learn`, `optim` (lasso), `numerics/linalg`
+
 - `shrinkage.ts`: the empirical, shrunk, Ledoit-Wolf and OAS estimators on the iterative base, Mahalanobis distances,
   the Gaussian log likelihood.
 - `robust.ts`: the C-step, FastMCD, `minCovDet`, the elliptic envelope.
@@ -7161,12 +7249,14 @@ built from: `stats/covariance.ts`, `anomaly` (outlier verbs), `learn`, `optim` (
 
 `anomaly/` (sklearn.ensemble.IsolationForest, sklearn.neighbors.LocalOutlierFactor, PyOD)
 built from: `learn` (neighbour index, iterative base), `distances`, `stats`, `random`
+
 - `isolation.ts`: isolation trees and forests, the extended variant, isolation paths.
 - `neighbours.ts`: the local and connectivity-based outlier factors, the k-nearest-neighbour distance.
 - `combine.ts`: outlier verbs and exposition, thresholds, score normalisation and combination.
 
 `svm/` (sklearn.svm, LIBSVM, LIBLINEAR)
 built from: `optim/smo.ts`, `optim/quadratic.ts`, `kernels`, `learn/calibration.ts`
+
 - `classifier.ts`: SVC and nu-SVC (one-versus-one multiclass, Platt probabilities), decision functions, support
   vectors, margins.
 - `regressor.ts`: SVR and nu-SVR.
@@ -7175,6 +7265,7 @@ built from: `optim/smo.ts`, `optim/quadratic.ts`, `kernels`, `learn/calibration.
 
 `kernel-methods/`
 built from: `kernels`, `numerics/linalg`, `optim`, `learn`
+
 - `kernel-ridge.ts`: kernel ridge regression, its equivalence to the GP posterior mean.
 - `kernel-classifiers.ts`: kernel logistic regression, kernel Fisher discriminant.
 - `random-features.ts`: random-feature models (and their link to double descent).
@@ -7182,6 +7273,7 @@ built from: `kernels`, `numerics/linalg`, `optim`, `learn`
 
 `trees/` (sklearn.tree)
 built from: `learn`, `metrics`, `scene` (tree structures)
+
 - `tree.ts`: the `FittedTree` data structure, prediction, `apply`, decision paths, node regions, `toStructure`, text export.
 - `criteria.ts`: Gini, entropy, log loss, squared error (two-pass), absolute error and Poisson criteria; exact and
   histogram split search; surrogate splits.
@@ -7191,6 +7283,7 @@ built from: `learn`, `metrics`, `scene` (tree structures)
 
 `ensemble/` (sklearn.ensemble, XGBoost and LightGBM ideas)
 built from: `trees`, `learn`, `losses`
+
 - `bagging.ts`: bagging classifiers and regressors, out-of-bag estimates.
 - `forest.ts`: random forests, extra trees, random trees embedding, importances.
 - `adaboost.ts`: AdaBoost (SAMME, R2), staged predictions.
@@ -7201,23 +7294,27 @@ built from: `trees`, `learn`, `losses`
 
 `neighbours/` (sklearn.neighbors)
 built from: `numerics/spatial`, `learn`
+
 - `knn.ts`: k-nearest-neighbour and radius classifiers and regressors.
 - `centroid.ts`: nearest centroids, kernel-density classifiers.
 - `metric-learning.ts`: neighbourhood components analysis, LMNN.
 
 `naive-bayes/` (sklearn.naive_bayes, pgmpy classifiers)
 built from: `pgm` (models and parameter learning), `dists`, `learn`
+
 - `naive-bayes.ts`: Gaussian, multinomial, Bernoulli, complement and categorical naive Bayes (as Bayes networks, so
   they draw).
 - `bayes-net-classifiers.ts`: tree-augmented naive Bayes (Chow-Liu), AODE, k-dependence Bayes classifiers.
 
 `discriminant/` (sklearn.discriminant_analysis)
 built from: `numerics/linalg`, `stats/covariance.ts`, `learn`
+
 - `discriminant.ts`: linear, quadratic and regularised discriminant analysis, Fisher's discriminant, shrinkage, LDA as
   a transformer.
 
 `gp/` (sklearn.gaussian_process, GPyTorch)
 built from: `kernels`, `numerics/linalg` (differentiable Cholesky), `optim`, `dists`, `probprog`, `stochastic`
+
 - `regression.ts`: priors and posteriors, log marginal likelihood and its gradient, hyperparameter fitting with
   restarts, posterior samples.
 - `classification.ts`: Laplace and EP approximations, predictive probabilities.
@@ -7228,12 +7325,14 @@ built from: `kernels`, `numerics/linalg` (differentiable Cholesky), `optim`, `di
 
 `multiclass/` (sklearn.multiclass, sklearn.multioutput)
 built from: `learn`
+
 - `reductions.ts`: one-versus-rest, one-versus-one, output codes, nested dichotomies.
 - `multilabel.ts`: binary relevance, classifier chains, label powerset.
 - `multioutput.ts`: multi-output regressors, regressor chains.
 
 `survival/` (lifelines, scikit-survival)
 built from: `optim`, `stats`, `dists`, `metrics`
+
 - `nonparametric.ts`: Kaplan-Meier, Nelson-Aalen, log-rank tests, median survival.
 - `cox.ts`: Cox proportional hazards (Breslow and Efron ties), baseline hazards, survival curves, concordance.
 - `parametric.ts`: accelerated failure time models (Weibull, log-normal, log-logistic).
@@ -7241,6 +7340,7 @@ built from: `optim`, `stats`, `dists`, `metrics`
 
 `rules/` (rule learners; wittgenstein, imodels)
 built from: `search/refinement.ts`, `learn`, `metrics`
+
 - `covering.ts`: CN2, RIPPER (traced), sequential covering, rule-quality measures.
 - `tree-rules.ts`: rules from trees (C4.5 rules), RuleFit.
 - `rule-lists.ts`: Bayesian rule lists, certifiably optimal rule lists (small), falling rule lists.
@@ -7252,6 +7352,7 @@ oracle: scikit-learn, umap-learn, hdbscan, pacmap, gensim, pykeen
 
 `cluster/` (sklearn.cluster)
 built from: `numerics/spatial`, `numerics/linalg`, `graph`, `learn`, `metrics/clustering.ts`
+
 - `kmeans.ts`: k-means (k-means++, Lloyd and Elkan, traced; seeding and Lloyd steps from
   `lib/numerics/spatial/quantisation.ts`), mini-batch, bisecting, kernel k-means, elbow data.
 - `medoids.ts`: PAM (build and swap, traced), CLARA.
@@ -7265,6 +7366,7 @@ built from: `numerics/spatial`, `numerics/linalg`, `graph`, `learn`, `metrics/cl
 
 `mixture/` (sklearn.mixture, as programs)
 built from: `probprog` (programs and engines), `dists`, `learn`
+
 - `programs.ts`: mixture models as probabilistic programs (Gaussian with full, tied, diagonal or spherical covariance;
   Bernoulli; multinomial; Student-t; mixtures of regressions).
 - `gaussian.ts`: `gaussianMixture` (the familiar estimator; traced EM with closed-form M-steps for full, tied, diagonal
@@ -7277,6 +7379,7 @@ built from: `probprog` (programs and engines), `dists`, `learn`
 
 `decomposition/` (sklearn.decomposition, cross_decomposition, random_projection)
 built from: `numerics/linalg`, `optim`, `probprog` (latent-variable programs), `learn`
+
 - `pca.ts`: PCA (SVD, randomised, whitening, inverse transform), incremental PCA, sparse PCA.
 - `probabilistic.ts`: probabilistic PCA and factor analysis as programs (EM through the EM engine), rotations
   (varimax, quartimax).
@@ -7289,6 +7392,7 @@ built from: `numerics/linalg`, `optim`, `probprog` (latent-variable programs), `
 
 `manifold/` (sklearn.manifold, umap-learn)
 built from: `numerics/spatial`, `graph`, `numerics/linalg`, `optim` (embedding updates as gradient transformations)
+
 - `mds.ts`: classical, metric (SMACOF, traced stress) and non-metric MDS.
 - `isomap.ts`: Isomap.
 - `lle.ts`: locally linear embedding (standard, modified, Hessian, LTSA).
@@ -7301,6 +7405,7 @@ built from: `numerics/spatial`, `graph`, `numerics/linalg`, `optim` (embedding u
 
 `embedding/` (gensim, fastText, node2vec, PyKEEN)
 built from: `text/shingles.ts`, `text/vocabulary.ts`, `graph`, `optim`, `losses`, `nn`
+
 - `word2vec.ts`: skip-gram and CBOW with negative sampling and hierarchical softmax (traced), subsampling of frequent
   words.
 - `fasttext.ts`: fastText: subword skip-gram and CBOW over hashed character n-grams (the same extractor as shingle
@@ -7313,6 +7418,7 @@ built from: `text/shingles.ts`, `text/vocabulary.ts`, `graph`, `optim`, `losses`
 
 `anomaly/` (sklearn outlier detection, PyOD)
 built from: `trees`, `numerics/spatial`, `stats`, `svm/one-class.ts`
+
 - `isolation.ts`: isolation forests and extended isolation forests.
 - `neighbours.ts`: local outlier factor, k-NN distances, connectivity-based outlier factor.
 - `statistical.ts`: elliptic envelope (minimum covariance determinant), Mahalanobis and PCA reconstruction scores,
@@ -7322,14 +7428,17 @@ built from: `trees`, `numerics/spatial`, `stats`, `svm/one-class.ts`
 
 `covariance/` (sklearn.covariance)
 built from: `stats/covariance.ts`, `optim`
+
 - `shrinkage.ts`: the empirical, shrunk, Ledoit-Wolf and OAS estimators of `stats/covariance.ts` as estimators
   (Mahalanobis distances, Gaussian log likelihood).
 - `robust.ts`: minimum covariance determinant (fast MCD, traced).
 - `graphical-lasso.ts`: graphical lasso (traced), cross-validated selection, precision-matrix graphs as structures.
+
 ### 5.3 Learning paradigms
 
 `semi-supervised/` (sklearn.semi_supervised)
 built from: `learn`, `graph`, `svm`, `optim`
+
 - `self-training.ts`: self-training, co-training, tri-training.
 - `graph-based.ts`: label propagation, label spreading, harmonic functions.
 - `labels.ts`: the unlabelled marker (-1), stratified label hiding for demos, semi-supervised label codes.
@@ -7337,6 +7446,7 @@ built from: `learn`, `graph`, `svm`, `optim`
 
 `weak-supervision/` (Snorkel, cleanlab)
 built from: `learn`, `probprog` (label models as programs), `metrics`
+
 - `label-models.ts`: majority vote, Dawid-Skene (EM, traced), data-programming label models, worker confusion
   estimates.
 - `noisy-labels.ts`: confident learning, noise-transition estimation, forward and backward loss correction.
@@ -7346,6 +7456,7 @@ built from: `learn`, `probprog` (label models as programs), `metrics`
 
 `active-learning/` (modAL, ALiPy)
 built from: `learn/active-learning.ts`, `learn`, `neural` (for Bayesian query strategies), `numerics/spatial`
+
 - `strategies.ts`: the core's strategies by name (`queryStrategy`: uncertainty sampling by least confidence, margin
   and entropy; query by committee by vote entropy, consensus entropy and maximum disagreement; expected error
   reduction; ranked batch; random) and `subsampled` (a strategy over a random subset of the pool, for expected error
@@ -7357,6 +7468,7 @@ built from: `learn/active-learning.ts`, `learn`, `neural` (for Bayesian query st
 
 `transfer/`
 built from: `learn`, `nn`, `losses`, `kernels`
+
 - `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training.
 - `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting.
 - `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics.
@@ -7364,12 +7476,14 @@ built from: `learn`, `nn`, `losses`, `kernels`
 
 `federated/` (Flower, FedML ideas)
 built from: `nn`, `optim`, `learn/privacy.ts`
+
 - `algorithms.ts`: FedAvg, FedProx, SCAFFOLD, FedAdam, personalised federated learning.
 - `simulation.ts`: client heterogeneity (non-IID partitions), stragglers, secure aggregation simulation, differentially
   private federated training.
 
 `fairness/` (fairlearn, AIF360)
 built from: `learn`, `fairness`, `optim`
+
 - `preprocessing.ts`: reweighing, disparate-impact removal, fair representations.
 - `in-processing.ts`: reductions (exponentiated gradient, grid search), adversarial debiasing, constrained learning.
 - `post-processing.ts`: threshold optimisation for equalised odds, reject-option classification.
@@ -7377,6 +7491,7 @@ built from: `learn`, `fairness`, `optim`
 
 `privacy/` (Opacus, ML Privacy Meter)
 built from: `learn/privacy.ts`, `nn`, `stats`
+
 - `dp-training.ts`: DP-SGD (per-example clipping, noise, accounting) studies.
 - `dp-statistics.ts`: differentially private means, histograms, quantiles and synthetic data.
 - `attacks.ts`: membership inference (shadow models, likelihood-ratio attacks), model inversion, attribute inference.
@@ -7384,6 +7499,7 @@ built from: `learn/privacy.ts`, `nn`, `stats`
 
 `adversarial/` (Foolbox, ART)
 built from: `nn`, `autodiff`, `optim`, `stats`
+
 - `attacks.ts`: FGSM, PGD, Carlini-Wagner, DeepFool, square and boundary attacks.
 - `defences.ts`: adversarial training, input transformations, randomised smoothing with certified radii.
 - `evaluation.ts`: robust accuracy curves, attack success against budget.
@@ -7396,6 +7512,7 @@ Each model is a probabilistic program plus the estimator users expect; its fast 
 `probprog/engines` or an inference routine in `pgm`.
 
 built from: `probprog`, `pgm`, `dists`, `learn`
+
 - `hmm.ts`: hidden Markov models (`categoricalHMM`, `gaussianHMM`; mixture emissions later): Baum-Welch over the pgm
   forward-backward (traced; through the EM engine on the program later), Viterbi, posterior states; the dishonest
   casino (`dishonestCasino`, `casinoStudy`).
@@ -7429,6 +7546,7 @@ built from: `probprog`, `pgm`, `dists`, `learn`
 `causal/` (DoWhy, EconML, causalml)
 oracle: dowhy and econml on fixed synthetic data
 built from: `pgm/causal`, `learn`, `linear`, `ensemble`, `stats`
+
 - `estimation.ts`: average treatment effects: regression adjustment, inverse propensity weighting, AIPW, matching
   (propensity and nearest neighbour), stratification, double machine learning.
 - `heterogeneous.ts`: CATE estimators (S, T, X, R and DR learners), causal forests.
@@ -7440,6 +7558,7 @@ built from: `pgm/causal`, `learn`, `linear`, `ensemble`, `stats`
 `experimentation/` (A/B testing)
 oracle: statsmodels and scipy
 built from: `stats`, `metrics`, `linear`, `rl/bandits.ts`
+
 - `ab-testing.ts`: frequentist and Bayesian A/B tests, ratio metrics (delta method), sample-ratio mismatch checks.
 - `variance-reduction.ts`: CUPED, stratification, regression adjustment.
 - `sequential.ts`: sequential tests, always-valid inference, alpha spending in practice.
@@ -7452,6 +7571,7 @@ built from: `stats`, `metrics`, `linear`, `rl/bandits.ts`
 `patterns/` (pattern mining; mlxtend, SPMF, pysubgroup)
 oracle: mlxtend, pysubgroup, spmf outputs recorded once
 built from: `search/refinement.ts`, `stats/tests`, `information`, `learn`
+
 - `itemsets.ts`: Apriori, FP-growth and Eclat; closed and maximal itemsets (so far `apriori`, played level by level
   over the candidate lattice, and `fpGrowth`, played as its FP-tree grows and each item is mined, both as
   `BoardSteps`; `TEXTBOOK_BASKETS`, `marketBaskets`; TODO Eclat, closed and maximal itemsets).
@@ -7469,6 +7589,7 @@ built from: `search/refinement.ts`, `stats/tests`, `information`, `learn`
 `gofai/` (classical AI)
 oracle: hand-checked fixtures (AIMA examples)
 built from: `search`, `logic`, `stats`
+
 - `production-systems.ts`: forward and backward chaining over rules, conflict resolution strategies, a small Rete
   network, explanation traces ("why" and "how").
 - `expert-systems.ts`: certainty factors (MYCIN style), rule-based diagnosis with explanations.
@@ -7498,6 +7619,7 @@ built from: `search`, `logic`, `stats`
 
 `evolutionary/` (DEAP ideas)
 built from: `search/evolutionary/`, `symbolic`, `nn`, `rl`
+
 - `genetic-algorithms.ts`: studies on OneMax, knapsack and travelling-salesman problems (`oneMax`, `knapsack`,
   `evolveBitStrings` with the population as `BoardSteps`; `evolveOnPlane`, a real-coded GA over an objective's
   contours as `PopulationSteps`; TODO the travelling salesman).
@@ -7511,17 +7633,20 @@ built from: `search/evolutionary/`, `symbolic`, `nn`, `rl`
 
 `complex-systems/`
 built from: `stochastic`, `graph`, `dynamics`, `scene`
+
 - `cellular-automata.ts`: elementary automata (Wolfram rules), Game of Life, Langton's ant (so far
   `elementaryAutomaton` and `gameOfLife`, played as `BoardSteps`; TODO Langton's ant).
 - `agent-based.ts`: Schelling segregation, boids, predator-prey and Sugarscape-style models (so far `schelling`,
   played round by round with unhappy agents marked; TODO the rest).
 - `networks.ts`: epidemics on networks, threshold cascades, influence maximisation, small-world and scale-free studies.
 - `criticality.ts`: sandpiles, percolation, forest-fire models.
+
 ### 5.7 Domains
 
 `timeseries/` (statsmodels.tsa, sktime basics)
 oracle: statsmodels, sktime, stumpy
 built from: `stats`, `dynamics/filtering`, `optim`, `signal`, `metrics/forecasting.ts`
+
 - `features.ts`: ACF, PACF, CCF, seasonal strength, differencing and lags, time-series feature sets.
 - `arima.ts`: ARMA processes (roots, impulse responses, theoretical ACF), ARIMA and SARIMAX (CSS and exact likelihood by
   Kalman filtering, traced fits), forecasts with intervals, automatic order selection.
@@ -7552,6 +7677,7 @@ built from: `stats`, `dynamics/filtering`, `optim`, `signal`, `metrics/forecasti
 `text/` (nltk, spaCy-like pipelines)
 oracle: nltk, kenlm on small corpora
 built from: `text` (core), `models/hmm.ts`, `models/crf.ts`, `linear`, `naive-bayes`
+
 - `language-models.ts`: n-gram language models (add-k, Kneser-Ney, Witten-Bell), perplexity, generation.
 - `tagging.ts`: part-of-speech and named-entity tagging with HMMs and CRFs, chunking.
 - `classification.ts`: text-classification pipelines (TF-IDF with naive Bayes, logistic regression, linear SVM;
@@ -7564,6 +7690,7 @@ built from: `text` (core), `models/hmm.ts`, `models/crf.ts`, `linear`, `naive-ba
 `llm/` (wrappers around language models)
 oracle: Hugging Face transformers for scoring and watermark detection on a small model
 built from: `nn/language-model.ts`, `nn/decoding.ts`, `text`, `retrieval`, `models/rating.ts`, `stats`
+
 - `adapters.ts`: `LanguageModel` implementations: local omai models, a deterministic mock for tests, and HTTP
   adapters for OpenAI-compatible and Anthropic-style APIs that take caller-supplied credentials and `fetch` (the library
   stores no keys).
@@ -7596,6 +7723,7 @@ The classical parts of this plan now live in the core `lib/vision` (4.43, with H
 boxes, non-maximum suppression, anchors, box coding and anchor matching; contours, keypoints, descriptors and matching,
 line segments, Haar cascades and HOG detection; two-view geometry, calibration and stereo; segmentation, tracking and
 background subtraction. Only what needs a trained network remains for methods:
+
 - `detection.ts`: detection heads and their targets (FCOS centre-ness and regression targets, feature-pyramid level
   assignment, focal-loss classification), decoded through the core's `boxes.ts`.
 - When the methods layer restarts, thin wrappers (a summary and a smoke test each) turning the core's classical
@@ -7605,12 +7733,14 @@ background subtraction. Only what needs a trained network remains for methods:
 `audio/`
 oracle: librosa
 built from: `signal/audio`, `signal`, `neighbours`, `decomposition`, `models/hmm.ts`
+
 - `speech.ts`: keyword spotting (MFCC and DTW), voice activity detection, speaker features.
 - `music.ts`: pitch tracking, chord recognition from chroma templates, beat tracking.
 - `enhancement.ts`: denoising and source separation (NMF and ICA through `decomposition`).
 
 `signal/` (signal-processing studies)
 built from: `signal`, `optim/sparse.ts`, `stochastic`, `metrics`
+
 - `spectral-estimation.ts`: periodogram, Welch, multitaper, parametric and Lomb-Scargle estimates compared on known
   spectra, including uneven sampling.
 - `filter-design.ts`: FIR and IIR design comparisons against specifications.
@@ -7622,6 +7752,7 @@ built from: `signal`, `optim/sparse.ts`, `stochastic`, `metrics`
 `dynamics/` (named systems and studies)
 oracle: scipy.integrate
 built from: `dynamics`, `stochastic`, `systems`
+
 - `odeSystems.ts` (built, on the log contract): a dataset-free `Method` that integrates a named system of
   `lib/dynamics/named-systems.ts` (Lotka-Volterra, Lorenz, Van der Pol, damped pendulum, SIR) with `RK45`, `RK23` or
   `DOP853` at a chosen `rtol`, one accepted step per step; plain `{ t, y, h, evaluations }` state, rebuilding the
@@ -7646,6 +7777,7 @@ oracle: torchdiffeq and torchsde (gradients and solutions), DeepXDE (PINN refere
 built from: `nn`, `dynamics`, `stochastic`, `optim`, `losses/physics.ts`, `dists`, `symbolic`
 
 `scientific/neural-odes/`
+
 - `node.ts`: neural ODEs for classification and regression (ODE blocks with a solver choice), function counts per step
   as trace events.
 - `augmented.ts`: augmented neural ODEs (ANODE) and second-order neural ODEs, with the failure cases they fix.
@@ -7658,6 +7790,7 @@ built from: `nn`, `dynamics`, `stochastic`, `optim`, `losses/physics.ts`, `dists
   cost, the ODE block as an infinitely deep ResNet.
 
 `scientific/pinns/`
+
 - `problem.ts`: the physics-informed problem contract: PDE residual (from `dynamics/pde/operators.ts`), domain, initial
   and boundary conditions, observed data, unknown coefficients.
 - `catalogue.ts`: problems with reference solutions: Burgers, heat, wave, Poisson, Helmholtz, Allen-Cahn, Schrodinger,
@@ -7670,17 +7803,20 @@ built from: `nn`, `dynamics`, `stochastic`, `optim`, `losses/physics.ts`, `dists
 - `variants.ts`: domain decomposition (XPINN), variational PINNs, gradient-enhanced PINNs.
 
 `scientific/operators/`
+
 - `deeponet.ts`: DeepONet (branch and trunk networks).
 - `fno.ts`: Fourier neural operators.
 - `studies.ts`: operators against dense baselines and classical solvers.
 
 `scientific/discovery/`
+
 - `sindy.ts`: SINDy with library construction (polynomial, trigonometric), sequential thresholding, PDE-FIND.
 - `symbolic-regression.ts`: symbolic regression over `symbolic` expressions (genetic programming and sparse regression).
 - `universal-de.ts`: universal differential equations (known terms plus a network), followed by sparse regression on the
   learned term.
 
 `scientific/surrogates/`
+
 - `emulators.ts`: neural and GP emulators of simulators, multi-fidelity surrogates, active sampling of simulations.
 
 ### 5.9 Reinforcement learning (`rl/`)
@@ -7690,6 +7826,7 @@ curves as loose references
 built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `scene`
 
 `rl/environments/` (each file exports `EnvDefinition`s; every environment has `render`)
+
 - `bandits.ts`: Bernoulli, Gaussian (the 10-armed testbed), contextual linear, adversarial and non-stationary bandits,
   with oracles for regret.
 - `gridworlds.ts`: grid world (AIMA 4 x 3 by default), cliff walking (and slippery), frozen lake (4 x 4, 8 x 8, random
@@ -7731,6 +7868,7 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
   step), `linearize`, trajectory derivatives and rollouts, for LQR, MPC and model-based agents.
 
 `rl/agents/` (each file exports agents implementing the `Agent` contract)
+
 - `random.ts`: random and constant agents.
 - `bandits.ts`: epsilon-greedy, UCB1, KL-UCB, Thompson sampling (Bernoulli and Gaussian), EXP3, LinUCB, linear Thompson
   sampling, gradient bandits, and the run of an agent on a bandit: `banditAlgorithm` (one pull per step, regret against the
@@ -7777,10 +7915,12 @@ and returns the returns and lengths per episode with an `EpisodeRecord` (chosen 
 last always; value and policy snapshots of tabular agents; frames beside the record on request);
 `playgroundSession` is the same run as a steppable `Algorithm` (over `lib/rl`'s `trainingAlgorithm`) with the record
 of any intermediate state, and `onEpisode` reports progress for live pages.
+
 ### 5.10 Generative models (`generative/`)
 
 oracle: PyTorch (losses and single steps with fixed weights), diffusers schedules
 built from: `nn`, `losses/generative.ts`, `dists`, `stochastic` (SDEs and score dynamics), `sampling`, `probprog`
+
 - `autoencoders.ts`: autoencoders, VAEs (beta-VAE; Gaussian and Bernoulli likelihoods), conditional VAEs, ELBO terms
   traced separately.
 - `vector-quantised.ts`: VQ-VAE (straight-through estimators, codebook and commitment losses, EMA codebooks), residual
@@ -7825,6 +7965,7 @@ with initialisation schemes, normalisation and dropout, snapshot predictors and 
 `_records.ts` (curves, representation steps, mosaics, progress).
 
 `neural/foundations/`
+
 - `perceptron.ts`: Rosenblatt's perceptron as a study of its rule (every update, the surface after geometric updates
   with the row that triggered each, Novikoff's bound); the multiclass estimator is `linear/`'s `perceptron`.
 - `approximation.ts`: universal approximation in one dimension (one hidden layer of growing width on one curve, the
@@ -7837,6 +7978,7 @@ with initialisation schemes, normalisation and dropout, snapshot predictors and 
   structure with forward-value and delta overlays per step).
 
 `neural/vision/`
+
 - `lenet.ts`: a LeNet for small images given as rows (the 8 by 8 digits trains in seconds), with the feature maps of
   each convolution and the first filters at geometric steps.
 - `alexnet.ts` (reduced), `vgg.ts` (reduced), `resnet.ts` (CIFAR-style), `mobilenet.ts`, `convnext.ts`
@@ -7848,6 +7990,7 @@ with initialisation schemes, normalisation and dropout, snapshot predictors and 
 - `autoencoders.ts`: convolutional autoencoders for images.
 
 `neural/sequence/`
+
 - `rnn.ts`: `recurrentTagger`, an Elman RNN, GRU or LSTM on the toy sequence tasks of `lib/datasets` (a prediction per
   position, or from the last one), with the hidden states and predictions of one sequence at geometric steps and the
   accuracy by position. TODO: character-level RNN, LSTM and GRU language models.
@@ -7857,6 +8000,7 @@ with initialisation schemes, normalisation and dropout, snapshot predictors and 
 - `state-space.ts`: S4, Mamba and linear-attention models; associative-recall studies.
 
 `neural/language/`
+
 - `gpt.ts`: decoder-only GPT (learned, sinusoidal, RoPE or ALiBi positions; tied embeddings), next-token training,
   generation, KV caching.
 - `bert.ts`: encoder-only masked language models and classification heads.
@@ -7864,17 +8008,20 @@ with initialisation schemes, normalisation and dropout, snapshot predictors and 
 - `pipeline.ts`: corpus to trained tokenizer to trained model to generation, as one traced pipeline.
 
 `neural/graph/`
+
 - `node-classification.ts`: GCN, GAT and GraphSAGE models.
 - `graph-classification.ts`: GIN with pooling, graph transformers.
 - `link-prediction.ts`: graph autoencoders and VGAEs.
 - `studies.ts`: oversmoothing, oversquashing and expressivity (WL) studies.
 
 `neural/representation/`
+
 - `contrastive.ts`: SimCLR, CLIP-style two-tower models, alignment and uniformity, zero-shot classification.
 - `self-supervised.ts`: BYOL, DINO, VICReg, masked autoencoders, collapse diagnostics.
 - `metric-learning.ts`: siamese and triplet networks, ArcFace heads.
 
 `neural/training/`
+
 - `optimisers.ts`: `optimiserRace` (SGD, momentum, Nesterov, RMSprop, Adagrad, Adam, AdamW from the same weights on the
   same minibatches) and `learningRateFinder` (Smith's range test).
 - `initialisation.ts`: `initialisationStudy` (activation spread and gradient size by layer at initialisation, then
@@ -7905,6 +8052,7 @@ autoencoders, toy models of superposition, feature visualisation.
 oracle: rank_bm25, datasketch and rapidfuzz (matching), recordlinkage (linkage), faiss (indexes), implicit (ALS),
 scikit-learn
 built from: `text`, `numerics/spatial`, `embedding`, `learn`, `losses/ranking.ts`, `metrics/ranking.ts`, `nn`
+
 - `approximate-matching.ts`: approximate search, matching and scoring with shingles. Index a corpus by shingles (from
   `text/shingles.ts`: character k-grams, word n-grams, hashed n-grams); dispatch a query by breaking it into the same
   shingles; generate candidates through an inverted shingle index or MinHash-LSH bands; score candidates by Jaccard,
@@ -7931,6 +8079,7 @@ built from: `text`, `numerics/spatial`, `embedding`, `learn`, `losses/ranking.ts
 ### 5.13 Information and coding studies (`information/`)
 
 built from: `information`, `stats`, `neighbours`
+
 - `compression.ts`: comparing codes on sources against entropy bounds; the cost of model mismatch.
 - `compression-classification.ts`: classification by normalised compression distance (the gzip k-NN classifier).
 - `channel-coding.ts`: bit-error-rate curves of codes over binary symmetric and Gaussian channels.
@@ -7940,6 +8089,7 @@ built from: `information`, `stats`, `neighbours`
 ### 5.14 Algorithms and data structures (`algorithms/`)
 
 built from: `search`, `graph`, `random`
+
 - `dynamic-programming.ts`: knapsack, longest common subsequence, edit distance, matrix-chain order, optimal binary search
   trees, coin change; tables and tracebacks as trace events.
 - `sorting.ts`: classic sorting algorithms with comparison and swap traces.
@@ -7952,6 +8102,7 @@ built from: `search`, `graph`, `random`
 ### 5.15 Mathematical foundations studies (`foundations/`)
 
 built from: `foundations`, `symbolic`, `numerics`, `autodiff`, `random`, `dists`, `scene`
+
 - `calculus.ts`: Riemann sums converging, Taylor approximations and their error, Newton's method basins (Newton
   fractals), Euler's method accuracy.
 - `probability.ts`: Monty Hall, birthday problem, Buffon's needle, Galton board, law of large numbers, central limit
@@ -7966,6 +8117,7 @@ built from: `foundations`, `symbolic`, `numerics`, `autodiff`, `random`, `dists`
 
 `optimisation/`
 built from: `optim`, `datasets/objectives.ts`
+
 - `races.ts`: optimiser races on test functions (paths over contours, convergence rates).
 - `conditioning.ts`: the effect of conditioning, preconditioning and momentum.
 - `constraints.ts`: KKT geometry, the simplex path on a polytope, interior-point central paths.
@@ -7973,6 +8125,7 @@ built from: `optim`, `datasets/objectives.ts`
 
 `monte-carlo/`
 built from: `sampling`, `probprog`, `datasets/densities.ts`
+
 - `races.ts`: sampler comparisons on standard targets (effective samples per gradient, mixing).
 - `hmc.ts`: step size and trajectory-length effects, divergences in funnels.
 - `importance.ts`: importance-sampling failure modes and Pareto diagnostics.
@@ -7982,6 +8135,7 @@ built from: `sampling`, `probprog`, `datasets/densities.ts`
 
 built from: `learn`, `linear`, `kernel-methods`, `neural`, `stats`, `optim`
 Each file is a reproducible study that returns data and traces for figures.
+
 - `pac.ts`: PAC learning of finite classes, realisable and agnostic sample complexity.
 - `vc.ts`: shattering, growth functions, VC dimension, VC bounds against learning curves.
 - `rademacher.ts`: empirical Rademacher complexity and the bounds it gives.
@@ -8015,6 +8169,7 @@ Gaussian-mixture class generator (`blobs`, `moons`, `circles`, `spirals` and `un
 generators, which give exact `truth.logProb` and `truth.posterior` functions.
 
 built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`, `scene`
+
 - `regression.ts`: `makeRegression` (several targets, low-rank designs with an effective rank, column shuffling),
   Friedman 1 to 3, `sparseUncorrelated`, with regression functions and joint log densities.
 - `regression-curves.ts`: `curve` (any function on a range, uniform, sorted, grid or gapped design, Gaussian noise; the
@@ -8194,6 +8349,7 @@ Model-based samplers and schedulers for `lib/tune`.
 
 oracle: scikit-optimize and optuna (statistical agreement), closed-form acquisitions
 built from: `tune`, `gp`, `ensemble`, `kernels`, `optim`
+
 - `search.ts`: `tuneEstimator` (phase 4): cross-validated search over an estimator's hyperparameters with `tune`'s
   grid, random, TPE or Gaussian-process samplers and its median or successive-halving pruners (fold by fold), as
   `studyAlgorithm` through `runAlgorithm` with a per-trial callback for live pages; it returns the study and best
@@ -8214,6 +8370,7 @@ built from: `tune`, `gp`, `ensemble`, `kernels`, `optim`
 - `multi-objective.ts`: ParEGO, MOTPE, expected hypervolume improvement.
 - `portfolios.ts`: portfolios and warm starting across tasks.
 - `importance.ts`: fANOVA hyperparameter importance.
+
 ### 5.20 Explainability, fairness and trustworthiness (`explain/`, `fairness/`, `trust/`, `privacy/`, `adversarial/`)
 
 The core domains `lib/explain/` (4.38) and `lib/fairness/` (4.39) compute the quantities (`lib/explain/`: exact, kernel, sampling and tree SHAP and interaction
@@ -8244,8 +8401,9 @@ ROC with thresholds), reliability diagrams, conformal bands and set sizes.
 
 `explain/` (shap, lime, alibi, interpret, sklearn.inspection)
 built from: `explain`, `learn`, `metrics`
+
 - `attributions.ts`: `explainPrediction(model, data, row, { method: 'tree' | 'kernel' | 'exact' | 'sampling' |
-  'lime' | 'linear' | 'partition' | 'conditional' })` and `explainDataset` (attributions for many rows: summary and beeswarm, with each feature's strongest
+'lime' | 'linear' | 'partition' | 'conditional' })` and `explainDataset` (attributions for many rows: summary and beeswarm, with each feature's strongest
   interaction partner), with the sampling estimate's convergence recorded (and as a `curves` record); `_models.ts`
   picks the output explained (prediction, probability, a booster's log odds) and reads trees, forests and gradient
   boosting as Tree SHAP models.
@@ -8287,6 +8445,7 @@ built from: `explain`, `learn`, `metrics`
 
 `fairness/` (fairlearn, AIF360)
 built from: `fairness`, `learn`, `metrics`, `optim`, `datasets` (with protected attributes)
+
 - `groups.ts`: `sensitiveGroups` (a column by name or index, labels per row, or the dataset's `meta.sensitive`),
   `withoutColumns` (fit unaware), `positiveScores`, `binaryLabels`.
 - `audit.ts`: `fairnessAudit(model, data, { sensitive, threshold })`: a `groupReport` with the scored rows (so views
@@ -8313,6 +8472,7 @@ built from: `fairness`, `learn`, `metrics`, `optim`, `datasets` (with protected 
 
 `trust/` (MAPIE, netcal, uncertainty and robustness)
 built from: `fairness`, `learn` (calibration, conformal), `metrics`, `stats`
+
 - `calibration.ts`: `reliabilityCurve`, `calibrateClassifier` (Platt, isotonic and temperature scaling fitted on
   calibration rows, measured on held-out ones; per group optionally): a `calibration` record.
 - `conformal.ts`: `conformalRegression` (split, normalised, CV+), `conformalClassification` (LAC, APS, by class),
@@ -8377,6 +8537,7 @@ field in `controls/numeric/NumberField.tsx` with `useNumberDraft`, the MathJax m
 improve it as below; its player (`controls/playback/Player.tsx`) is replaced, not ported.
 
 Design rules:
+
 - **Figures have a default size and aspect**, as a matplotlib figure does: every figure is a fixed area with a default
   width and aspect ratio, and only changes shape when its properties say so. Content never resizes the frame.
 - **Layouts are grids.** Axes are placed on a grid of rows and columns with spans (gridspec), may share x or y axes and
@@ -8393,6 +8554,7 @@ Design rules:
 - **Mechanisms, not layouts.** Pages own their design; the package provides the pieces to specify it.
 
 `theme/`
+
 - `tokens.ts`: light and dark design tokens (`fg`, `bg`, `surface`, `muted`, `grid`, `accent`, semantic colours,
   `tab0`..`tab9`), `tokens(mode)`, `cssVariables(mode)`, and a host's restyling: `TokenOverride` (`tokensWith`,
   `resolveTokenOverride`, `tokenVariant`), `tokenVariables`, `mappedVariables` (token name to the host's CSS variable).
@@ -8402,6 +8564,7 @@ Design rules:
 - `format.ts`: number formatting, nice ticks, log ticks, time formatting.
 
 `charts/` (ECharts option builders; each returns an `EChartsOption`, built from layers)
+
 - `plot.ts`: `Layer` (series with their data extent, colour bar and categories; every builder returns layers so they
   combine), `cartesian(layers, options)` (axes from limit policies and the data aspect, legend, tooltip, zoom),
   `panelParts` and `chartFrame` (shared with `compose.ts`); a legend too long for one line pushes the plot area down. A colour bar is calculable (draggable handles, clickable
@@ -8442,6 +8605,7 @@ Design rules:
 - `downsample.ts`: LTTB and min-max decimation.
 
 `figure/` (the figure model; headless)
+
 - `figure.ts`: `Figure` (default size and box aspect, padding, title, theme), defaults per medium (page, blog, slide);
   `squarePlot` makes the plotting area (not the figure) square.
 - `grid.ts`: grid specifications (rows, columns, spans, ratios, gaps down to zero), shared and linked axes, text and
@@ -8451,6 +8615,7 @@ Design rules:
 - `linking.ts`: linked brushing and hover across figures, shared selections.
 
 `layout/` (positions only; no layout dependency)
+
 - `graph.ts`: the shared shapes: a graph to lay out (nodes with sizes and groups, edges with optional waypoints) and a
   layout (node boxes, edge routes marked straight or orthogonal, group boxes), with boundary clipping, straight routes,
   group boxes, normalisation, the manual layout (positions by hand, straight or orthogonal edges, an `origin` that pins
@@ -8472,6 +8637,7 @@ Design rules:
 - `grids.ts`: grid, bipartite and lattice layouts.
 
 `structures/` (any `Structure` to a diagram)
+
 - `diagram.ts`: `diagram(structure, layout, options)` to a `Scene`: node shapes by role (latent and observed variables,
   factors, operations, tensors, decisions, utilities, states), edge routing (straight by default; `route: 'orthogonal'`
   for right-angled edges, through the rank channels of a layered layout), arrowheads, edge labels (several lines, TeX
@@ -8506,6 +8672,7 @@ Design rules:
   the `TreeRecord` view in `views/`.
 
 `trace/` (figures from runs)
+
 - `metrics.ts`: metric curves (smoothing, log scales, runs overlaid, run trees).
 - `tensors.ts`: parameter trajectories, gradient and weight histograms over time, per-layer norm heatmaps.
 - `messages.ts`: message-passing timelines and convergence plots; frames for animating structures from `message` events.
@@ -8514,12 +8681,14 @@ Design rules:
 - `tables.ts`: run summaries as table data.
 
 `gym/`
+
 - `frames.ts`: filmstrips of an environment's rendered frames.
 - `worlds.ts`: one way to draw any `worlds` world (`worldView`: the engine's top-down map with search frontiers and
   explored cells, policies as arrows sized by probability, values and numbers on cells, agent paths), and the
   first-person ray-cast view from `graphics` with its top-down view cone (`raycastViews`).
 
 `maths/`
+
 - `tex.ts`: typesetting through KaTeX for HTML and MathJax for SVG (used by `tex` scene nodes and SVG export).
   `texExtent` measures typeset TeX from KaTeX's own layout (a tree of glyph widths and spacing, no DOM), so diagrams size
   a node or a label by the formula as drawn, not by its source text.
@@ -8531,6 +8700,7 @@ Design rules:
 - `derivations.ts`: step lists from `symbolic` and `foundations` as aligned equations.
 
 `animation/`
+
 - `timeline.ts`: building `Timeline`s from runs (any event channel), from structure overlays
   and from parameter sweeps; easing and interpolation between frames.
 - `svg.ts`: `animatedSvg`, every frame of a timeline in one SVG shown in turn by CSS keyframes.
@@ -8541,6 +8711,7 @@ Design rules:
   engine's rasteriser in Node, which leaves out text) and `timelineFrames`.
 
 `svg/`
+
 - `svg.ts`: `sceneToSvg` (tokens resolved for a theme, 3-D layers projected).
 - `paths.ts`: SVG path data (straight and smooth) and arrow heads, shared by `sceneToSvg` and `SceneView`.
 - `png.ts`: `encodePng` (dependency-free PNG: filtered rows, a small synchronous deflate in `_deflate.ts`),
@@ -8549,6 +8720,7 @@ Design rules:
   cells as one SVG), `svgDataUrl`, `svgToPng` (canvas), `exportSize` for slides and blogs.
 
 `views/` (headless: one builder per exposition record kind, from `lib/exposition`)
+
 - `paths.ts` (`RegularisationPath`, `CrossValidationCurve`, `LearningCurve`, `PruningPath`), `trees.ts` (`TreeRecord`
   as a structure with split candidates and row counts), `stages.ts` (`EnsembleStages`, `PipelineStages`: the steps
   of a pipeline, the panel each step's output suits (`pipelinePanelOf`: scatter, table, projection or the final
@@ -8599,6 +8771,7 @@ Design rules:
   beside the record; views that play return `ViewFrames` (a frame count, a label and the option of each frame).
 
 `producer/` (headless: the computing half of a live session, behind one interface; a worker bundles only this and the engine)
+
 - `producer.ts`: `Producer` (the sessions the consumer reads, `advance`, `start`/`stop`, `follow` the cursor, `probeAsync`, `subscribe`,
   `dispose`) and `ProducerFactory`; `inline.ts` is the main-thread producer (slices in the spare time of each frame),
   `make.ts` makes the sessions of a comparison (the one place, shared with the worker), `step.ts` keeps variants in step.
@@ -8626,6 +8799,7 @@ Design rules:
   `replaySessions`. `_fake.ts`: an in-memory worker wire for tests (left out of the published package).
 
 `react/` (React 19; React and ECharts are peer dependencies)
+
 - `Chart.tsx`: an ECharts option as a live chart (theme from mode, resizing, disposal, events); its container is an image
   with a label (the `label` prop, else the option's `aria` description, else its title), and the theme turns ECharts'
   own description on.
@@ -8810,6 +8984,7 @@ Turns the source into documentation data, runs examples and links functions to c
 `omai-meta/worker`, `omai-meta/react`, and the generated `omai-meta/catalogue.json`.
 
 `schema/`
+
 - `catalogue.ts`: `SymbolDoc` (id, package, module, name, kind, signature, summary, description, params, returns,
   throws, examples, concepts, references, `index`, canonical home and aliases, source location), `ModuleDoc` (with its
   folder's summary), `FolderDoc` (each folder with the summary that opens its `index.ts`, flat subfolders included),
@@ -8821,12 +8996,14 @@ Turns the source into documentation data, runs examples and links functions to c
   figures).
 
 `concepts/`
+
 - `taxonomy.ts`: the concept tree schema (domain, chapter, note; ids such as `signal-processing/spectral-estimation/welch`),
   loaded from `docs/concepts.yaml`, which mirrors the encyclopedia's table of contents.
 - `concepts.ts`: `conceptIndex`, concept to symbols and symbol to concepts from the `@concept` tags; coverage of the
   taxonomy (notes without an implementation, symbols without a concept) once the taxonomy exists.
 
 `extract/` (Node only; ts-morph)
+
 - `catalogue.ts`: `extractCatalogue({ root, packages })`, the whole catalogue in one call (about two seconds for the
   engine: syntax trees only, no type checker).
 - `project.ts`: load the packages, enumerate entry points from `exports` and barrels (a namespaced subfolder is its own
@@ -8850,6 +9027,7 @@ Turns the source into documentation data, runs examples and links functions to c
   `make examples ARGS=--coverage` reports it.
 
 `runner/` (browser and Node)
+
 - `parse.ts`: statements and expectation markers.
 - `transform.ts`: type stripping and import rewriting (sucrase), expectation instrumentation.
 - `execute.ts`: execution with a module resolver, console capture, time limits, errors mapped to example lines.
@@ -8860,13 +9038,16 @@ Turns the source into documentation data, runs examples and links functions to c
 - `run.ts`: `runExample`, `runExamples` with a report.
 
 `modules/`
+
 - `index.ts`: `moduleLoaders` (generated lazy imports for every public entry point).
 
 `worker/`
+
 - `protocol.ts`, `worker.ts`, `client.ts`: running examples and calling exports off the main thread, streaming trace
   events, latest-wins cancellation.
 
 `react/`
+
 - `live-example.ts`: `useLiveExample`, the state of an editable example (code, latest result, run on demand and on
   first view); the site draws it (`apps/site/src/docs/LiveExample.tsx`: highlighted editor, outcomes beside each
   `// =>` line). Figures and traces rendered with omai-render come later.
@@ -8899,6 +9080,7 @@ and a thumbnail of one recipe of each gallery section (`Thumbnail`, from `public
 `.github/workflows/pages.yml` publishes the build (`make site`, with `OMAI_SITE_BASE` set to the Pages path) on each push to main.
 
 `src/gallery/` (hand-written: what omai-render can show and how its pieces interact)
+
 - Pages: the index of sections, a section, an entry (a figure with its source and export menu).
 - `registry.ts`: the recipes from their `recipe` metadata alone (an eager glob with `?recipe`, which
   `plugins/recipe-meta.ts` serves as just the file's `recipe` literal), each with a loader for its code and source (lazy
@@ -8979,6 +9161,7 @@ a Stop that keeps what was computed); an EP program's `infer` takes optional `Ep
 a calibration check).
 
 `src/docs/` (generated from `omai-meta`'s catalogue of the engine's TSDoc)
+
 - Navigation mirrors the source tree exactly (`lib/<domain>/<subfolder>/<file>`, `methods/<area>/...`, then the
   symbols of each file), as aifn-engine's docs: collapsed by default, only the current path expanded, a filter on
   top. Folder pages show the folder's summary (from its `index.ts`) and file cards each file's opening paragraph.
@@ -9016,6 +9199,7 @@ rouge-score, jiwer, rapidfuzz, datasketch, gensim), `oracle-rl` (gymnasium, mina
 (opencv-python-headless),
 `oracle-misc` (lifelines, mlxtend, pysubgroup, umap-learn, hdbscan, dowhy, econml, causal-learn, pysindy, faiss-cpu,
 implicit, optuna).
+
 - `oracle/omai_oracle/settings.py`: `OracleSettings` (reads the root `.env`; output paths; selection by path prefix
   or group).
 - `oracle/omai_oracle/fixture.py`: `Case` and `Fixture` (inputs, outputs, tolerances, reference library and version,
@@ -9036,6 +9220,7 @@ group.
 
 **The fixture standard.** Fixtures are a safeguard: they show that omai agrees with the established Python
 library for the same computation. They do not set a higher bar than that library.
+
 1. Reference: the prebuilt numpy, scipy, scikit-learn, statsmodels (and so on) function itself, called as a user
    would. No arbitrary-precision references, and no reimplementations when a library function exists.
 2. Inputs: the typical range of each function plus a few edges (0, infinities, NaN, domain boundaries); no extreme tails
@@ -9178,6 +9363,7 @@ library for the same computation. They do not set a higher bar than that library
   to a GitHub release), `oracle.yml` (scheduled fixture checks per group), `dependabot.yml`.
 - `docs/`: `structure.md`, `decisions.md`, `extending.md`, `conventions.md`, `concepts.yaml`, `history/`.
 - `CLAUDE.md`.
+
 ## 11. Where familiar things live
 
 ### scikit-learn
@@ -9304,6 +9490,7 @@ library for the same computation. They do not set a higher bar than that library
 
 Bottom up, following the import graph; a domain is finished (documented, tested against the oracle, traced) before the
 ones that import it rely on it. The first pass is a thin vertical slice that proves the whole pipeline (values to traces to figures to docs):
+
 1. `base`, `scene` (types, structure, timeline), `tensor` (primitives, core operations, CPU backend), `random`.
 2. `autodiff` (reverse mode, `grad`, `valueAndGrad`, `computationGraph`, `checkPrimitive`), `trace` (schema, policy,
    algorithm, recorder, replay), `space`, `context`.

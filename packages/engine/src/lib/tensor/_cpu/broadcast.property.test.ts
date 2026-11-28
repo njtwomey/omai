@@ -114,6 +114,73 @@ describe('broadcast fast paths against the general path', () => {
   })
 })
 
+describe('row blocks: narrow rows by column, wide rows by row, every dtype in one process', () => {
+  // Every layout of the plan at row lengths on both sides of the narrow-row switch (8), with every dtype run in turn so the
+  // shared loops have seen all storage types, against the general path element by element.
+  const cases: [Shape, Shape][] = []
+  for (const k of [1, 2, 3, 5, 8, 9, 12, 17]) {
+    cases.push([[11, k], [k]])
+    cases.push([
+      [11, 1],
+      [1, k],
+    ])
+    cases.push([
+      [k, 11],
+      [k, 1],
+    ])
+    cases.push([
+      [3, 1, k],
+      [1, 4, k],
+    ])
+    cases.push([
+      [3, 4, k],
+      [3, 1, 1],
+    ])
+    cases.push([[k], [13, k]])
+    cases.push([
+      [2, 3, 1, k],
+      [2, 1, 5, k],
+    ])
+  }
+  for (const dtype of ['float64', 'float32', 'int32', 'float64'] as const) {
+    it(`binary ops and comparisons in ${dtype}`, () => {
+      for (const [sa, sb] of cases) {
+        for (const [p, q] of [
+          [sa, sb],
+          [sb, sa],
+        ] as const) {
+          const a = make(dtype, p, 1)
+          const b = make(dtype, q, 4)
+          for (const op of ARITHMETIC) {
+            const want = map2Indexed(a, b, binaryKernels[op], dtype)
+            same(cpu.binary(op, a, b).data, want.data, `${op} ${JSON.stringify([p, q])}`)
+          }
+          for (const op of COMPARISONS) {
+            const want = map2Indexed(a, b, compareKernels[op], 'bool')
+            same(cpu.compare(op, a, b).data, want.data, `${op} ${JSON.stringify([p, q])}`)
+          }
+        }
+      }
+    })
+  }
+  for (const dtype of ['float64', 'int32', 'bool', 'float64'] as const) {
+    it(`where in ${dtype}`, () => {
+      for (const [sa, sb] of cases) {
+        for (const [shapeC, shapeA, shapeB] of [
+          [sa, sb, sa],
+          [sb, sa, sb],
+          [sa, sa, sb],
+        ] as const) {
+          const c = make('bool', shapeC, 2) as Tensor<'bool'>
+          const a = make(dtype, shapeA, 3)
+          const b = make(dtype, shapeB, 5)
+          same(cpu.where(c, a, b).data, whereIndexed(c, a, b).data, `where ${JSON.stringify([shapeC, shapeA, shapeB])}`)
+        }
+      }
+    })
+  }
+})
+
 describe('the layout plan', () => {
   // The layouts the fast path exists for have a plan; shapes of five or more alternating axes do not (they fall back).
   const planned: readonly (readonly [string, Shape, Shape])[] = [

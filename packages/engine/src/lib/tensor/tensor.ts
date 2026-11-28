@@ -72,9 +72,26 @@ function flatten(values: NestedArray, shape: Shape, depth: number, out: { [i: nu
     throw new OmaiError('shape', `ragged nested array at depth ${depth}: expected length ${shape[depth]}`)
   }
   const items = values as readonly NestedArray[]
-  if (depth === shape.length - 1) {
+  const last = shape.length - 1
+  if (depth === last) {
     for (let i = 0; i < items.length; i++) out[at + i] = leaf(items[i] as NestedArray)
     return at + items.length
+  }
+  if (depth === last - 1) {
+    // The last two levels in one loop (a call per row of a matrix of many short rows was the cost): each row is checked where
+    // the recursive walk would check it, with the same message.
+    const m = shape[last] as number
+    let next = at
+    for (let r = 0; r < items.length; r++) {
+      const row = items[r] as NestedArray
+      if (!Array.isArray(row) || row.length !== m) {
+        throw new OmaiError('shape', `ragged nested array at depth ${last}: expected length ${m}`)
+      }
+      const leaves = row as readonly NestedArray[]
+      for (let j = 0; j < m; j++) out[next + j] = leaf(leaves[j] as NestedArray)
+      next += m
+    }
+    return next
   }
   let next = at
   for (const v of items) next = flatten(v, shape, depth + 1, out, next)
