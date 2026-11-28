@@ -3,12 +3,12 @@
  * design, a Gaussian-process surrogate (the Matern-5/2 surrogate of `surrogate.ts`, fitted with the noise fitted or
  * fixed, or a kernel given by hand), and an acquisition (expected improvement, probability of improvement, the lower
  * confidence bound on Srinivas et al.'s schedule, Thompson sampling, max-value entropy search) maximised on a grid or
- * from it by L-BFGS-B. Each state holds the observations, the posterior mean and standard deviation on the grid, the
- * acquisition there, the next point and the best so far, so a player can step through a run and show why each point
- * was chosen.
+ * from it by L-BFGS-B, one point per step or a batch (the kriging believer, constant liars, Thompson draws). Each
+ * state holds the observations, the posterior mean and standard deviation on the grid, the acquisition there, the
+ * next point (or batch) and the best so far, so a player can step through a run and show why each point was chosen.
  */
 
-import { argmaxOf, argminOf, OmaiError } from '../base/index.ts'
+import { argmaxOf, argminOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, scrambledSobol } from '../random/index.ts'
 import {
@@ -80,7 +80,25 @@ export interface BayesianOptimisationOptions {
   readonly kernel?: GpHyperparameters
   /** L-BFGS-B iterations of each hyperparameter fit (default 50). */
   readonly maxIterations?: number
+  /**
+   * Propose several points per step: `size` of them, the first as above and the rest on the grid by a strategy (see
+   * {@link BatchStrategy}; default the kriging believer, or independent draws for Thompson sampling).
+   */
+  readonly batch?: { readonly size: number; readonly strategy?: BatchStrategy }
 }
+
+/**
+ * How a batch is filled after its first point. The kriging believer and the constant liars pretend the points chosen so
+ * far were observed (at the posterior mean, or at the smallest, mean or largest value observed), condition the
+ * surrogate on those fantasies with its hyperparameters kept, and maximise the acquisition again (Ginsbourger et al.
+ * 2010); `'thompson'` takes the minimisers of independent posterior draws.
+ */
+export type BatchStrategy =
+  | 'kriging-believer'
+  | 'constant-liar-min'
+  | 'constant-liar-mean'
+  | 'constant-liar-max'
+  | 'thompson'
 
 /** A state of {@link bayesianOptimisationAlgorithm}: what has been seen and what the surrogate makes of it. */
 export interface BayesianOptimisationState {
@@ -118,6 +136,11 @@ export interface BayesianOptimisationState {
   readonly draw?: readonly number[]
   /** The samples of the minimum the acquisition used (max-value entropy search only). */
   readonly maxValues?: readonly number[]
+  /** A batch: the points to evaluate next (`next` is the first), their grid indices (-1 off the grid), the acquisition on the grid before each pick, [q, m], and the values pretended for the points already picked. */
+  readonly batch?: readonly (readonly number[])[]
+  readonly batchIndices?: readonly number[]
+  readonly batchAcquisition?: readonly (readonly number[])[]
+  readonly fantasies?: readonly number[]
 }
 
 /** The largest grid Thompson sampling draws on jointly (its covariance is [m, m]: 2048 points are 33 MB). */
@@ -197,6 +220,12 @@ export function bayesianOptimisationAlgorithm(
   const search = options.search ?? 'grid'
   if (kind === 'thompson' && search === 'lbfgsb')
     throw new OmaiError('value', 'bayesianOptimisationAlgorithm: Thompson sampling proposes on the grid only')
+  const q = options.batch?.size ?? 1
+  const strategy: BatchStrategy = options.batch?.strategy ?? (kind === 'thompson' ? 'thompson' : 'kriging-believer')
+  if (!(Number.isInteger(q) && q >= 1))
+    throw new OmaiError('value', 'bayesianOptimisationAlgorithm: a batch needs a positive integer size')
+  if (strategy === 'thompson' && kind !== 'thompson')
+    throw new OmaiError('value', 'bayesianOptimisationAlgorithm: the thompson batch strategy needs Thompson sampling')
   const given = options.grid
   const grid = typeof given === 'object' ? given.map((p) => [...p]) : regularGrid(box, given ?? defaultSide(d))
   if (grid.length === 0 || grid.some((p) => p.length !== d))
@@ -233,7 +262,41 @@ export function bayesianOptimisationAlgorithm(
     return v
   }
 
-  /** The posterior given the observations, the acquisition and the next point. */
+  /** A joint draw of the posterior on the grid: mean + L z with L the Cholesky factor of the posterior covariance. */
+  const drawOn = (surrogate: GpSurrogate, mean: readonly number[], key: Key): number[] => {
+    const cov = surrogate.covariance(gridUnit)
+    const scale = Math.max(...toFlat(diagonal(cov)), 1e-300)
+    const l = choleskyJitter(div(cov, scale)).l
+    const z = normal(key, [grid.length, 1])
+    return toFlat(add(asTensor(mean), mul(reshape(matmul(l, z), [-1]), Math.sqrt(scale))))
+  }
+
+  /**
+   * The surrogate conditioned on more points with its hyperparameters kept: a fitted one in the units of the objective
+   * (its scale and noise times the variance it standardised by, its mean added back), a given kernel as it is.
+   */
+  const conditioned = (
+    fitted: GpSurrogate,
+    y0: readonly number[],
+    x: readonly (readonly number[])[],
+    y: readonly number[],
+  ): { readonly surrogate: GpSurrogate; readonly offset: number } => {
+    if (unitKernel !== undefined) return { surrogate: gpSurrogate(toUnit(x), y, unitKernel), offset: 0 }
+    const mu = meanOf(y0)
+    const v = varianceOf(y0) || 1
+    const h = fitted.hyper
+    const hyper = { lengthScales: h.lengthScales, kernelScale: h.kernelScale * v, noise: h.noise * v }
+    return {
+      surrogate: gpSurrogate(
+        toUnit(x),
+        y.map((value) => value - mu),
+        hyper,
+      ),
+      offset: mu,
+    }
+  }
+
+  /** The posterior given the observations, the acquisition and the next point (or batch). */
   const propose = (
     t: number,
     x: readonly (readonly number[])[],
@@ -250,11 +313,7 @@ export function bayesianOptimisationAlgorithm(
     let acquire: Acquisition | undefined
     let acquisition: number[]
     if (kind === 'thompson') {
-      const cov = surrogate.covariance(gridUnit)
-      const scale = Math.max(...toFlat(diagonal(cov)), 1e-300)
-      const l = choleskyJitter(div(cov, scale)).l
-      const z = normal(foldIn(key, 0), [grid.length, 1])
-      draw = toFlat(add(asTensor(mean), mul(reshape(matmul(l, z), [-1]), Math.sqrt(scale))))
+      draw = drawOn(surrogate, mean, foldIn(key, 0))
       acquisition = toFlat(neg(asTensor(draw)))
     } else {
       if (kind === 'ucb') {
@@ -281,8 +340,51 @@ export function bayesianOptimisationAlgorithm(
         nextIndex = -1
       }
     }
+    let extra: Pick<BayesianOptimisationState, 'batch' | 'batchIndices' | 'batchAcquisition' | 'fantasies'> = {}
+    if (q > 1) {
+      const batch = [next]
+      const batchIndices = [nextIndex]
+      const batchAcquisition = [acquisition]
+      const fantasies: number[] = []
+      const xs = [...x]
+      const ys = [...y]
+      let current = { surrogate, offset: 0 }
+      for (let j = 1; j < q; j++) {
+        let scores: number[]
+        if (strategy === 'thompson') {
+          scores = toFlat(neg(asTensor(drawOn(surrogate, mean, foldIn(foldIn(key, 2), j)))))
+        } else {
+          const last = batch.at(-1) as number[]
+          const believed = (current.surrogate.predict(toUnit([last])).mean[0] ?? 0) + current.offset
+          const lie =
+            strategy === 'kriging-believer'
+              ? believed
+              : strategy === 'constant-liar-min'
+                ? Math.min(...y)
+                : strategy === 'constant-liar-max'
+                  ? Math.max(...y)
+                  : meanOf(y)
+          xs.push(last)
+          ys.push(lie)
+          fantasies.push(lie)
+          current = conditioned(surrogate, y, xs, ys)
+          const p = current.surrogate.predict(gridUnit)
+          const m = p.mean.map((v) => v + current.offset)
+          scores =
+            kind === 'thompson'
+              ? toFlat(neg(asTensor(drawOn(current.surrogate, m, foldIn(foldIn(key, 2), j)))))
+              : toFlat((acquire as Acquisition)(asTensor(m), asTensor(p.std), Math.min(...ys)))
+        }
+        const index = argmaxOf(scores)
+        batch.push(grid[index] as number[])
+        batchIndices.push(index)
+        batchAcquisition.push(scores)
+      }
+      extra = { batch, batchIndices, batchAcquisition, fantasies }
+    }
     const h = surrogate.hyper
     return {
+      ...extra,
       t,
       x,
       y,
@@ -324,6 +426,8 @@ export function bayesianOptimisationAlgorithm(
       noise: kernel === undefined ? noise : 'kernel',
       xi,
       beta: options.beta ?? 4,
+      batch: q,
+      batchStrategy: q > 1 ? strategy : null,
     },
     schema: channels({
       metrics: {
@@ -344,8 +448,9 @@ export function bayesianOptimisationAlgorithm(
       return propose(0, x, y, foldIn(key, 2))
     },
     step: (s, ctx) => {
-      const value = evaluate(s.next, foldIn(ctx.key, 0))
-      return propose(s.t + 1, [...s.x, s.next], [...s.y, value], foldIn(ctx.key, 1))
+      const points = s.batch ?? [s.next]
+      const values = points.map((p, j) => evaluate(p, j === 0 ? foldIn(ctx.key, 0) : foldIn(foldIn(ctx.key, 0), j)))
+      return propose(s.t + 1, [...s.x, ...points], [...s.y, ...values], foldIn(ctx.key, 1))
     },
     observe: (s) => ({
       metrics: {

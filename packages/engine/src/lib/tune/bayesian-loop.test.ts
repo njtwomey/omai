@@ -6,6 +6,7 @@ import {
   type BayesianOptimisationState,
   bayesianOptimisationAlgorithm,
   expectedImprovement,
+  fitGpSurrogate,
   gpSurrogate,
   lowerConfidenceBound,
   ucbBeta,
@@ -102,6 +103,74 @@ describe('bayesianOptimisationAlgorithm', () => {
     const s = last(bayesianOptimisationAlgorithm(branin, { lo: [-5, 0], hi: [10, 15] }, { grid: 21 }), 12)
     expect(s.grid).toHaveLength(441)
     expect(s.best).toBeLessThan(1.5)
+  })
+
+  it('fills a batch by the kriging believer: the fantasy is the posterior mean, the surrogate conditioned on it', () => {
+    const kernel = { lengthScales: [0.15], kernelScale: 20, noise: 1e-6 }
+    const alg = bayesianOptimisationAlgorithm(forrester, unit, { init: 4, grid: 101, kernel, batch: { size: 3 } })
+    const [s0, s1] = Array.from(iterate(alg, { maxSteps: 1, seed: 0 }), (x) => x.state) as BayesianOptimisationState[]
+    const batch = s0?.batch ?? []
+    expect(batch).toHaveLength(3)
+    expect(new Set(s0?.batchIndices).size).toBe(3)
+    expect(s0?.next).toEqual(batch[0])
+    expect(s0?.fantasies?.[0]).toBeCloseTo(s0?.mean[s0.batchIndices?.[0] ?? 0] ?? 0, 10)
+    // The second pick maximises expected improvement under the surrogate conditioned on the first point's fantasy.
+    const xs = [...(s0?.x ?? []), batch[0] as number[]]
+    const ys = [...(s0?.y ?? []), s0?.fantasies?.[0] as number]
+    const p = gpSurrogate(xs, ys, kernel).predict(s0?.grid ?? [])
+    const ei = toFlat(expectedImprovement(asTensor(p.mean), asTensor(p.std), Math.min(...ys)))
+    const second = s0?.batchAcquisition?.[1] ?? []
+    expect(second.map((v, i) => Math.abs(v - (ei[i] ?? 0))).every((d) => d < 1e-9)).toBe(true)
+    // A step evaluates the whole batch.
+    expect(s1?.evaluations).toBe(7)
+    expect(s1?.x.slice(4)).toEqual(batch)
+  })
+
+  it('conditions a fitted surrogate on fantasies as a zero-mean process in the units of the objective', () => {
+    // What the batch strategies rely on: the fitted posterior is gpSurrogate with the scale and noise times the variance
+    // the fit standardised by, and its mean added back.
+    const x = [[0.1], [0.3], [0.45], [0.8], [0.95]]
+    const y = x.map((p) => forrester(p))
+    const fitted = fitGpSurrogate(x, y)
+    const mu = y.reduce((a, b) => a + b, 0) / y.length
+    const v = varianceOf(y)
+    const h = fitted.hyper
+    const same = gpSurrogate(
+      x,
+      y.map((value) => value - mu),
+      { lengthScales: h.lengthScales, kernelScale: h.kernelScale * v, noise: h.noise * v },
+    )
+    const at = [[0.2], [0.6], [0.77]]
+    const a = fitted.predict(at)
+    const b = same.predict(at)
+    for (const [i, m] of a.mean.entries()) {
+      expect((b.mean[i] ?? 0) + mu).toBeCloseTo(m, 8)
+      expect(b.std[i] ?? 0).toBeCloseTo(a.std[i] ?? 0, 8)
+    }
+  })
+
+  it('fills a batch by a constant liar, or by independent posterior draws', () => {
+    const liar = last(
+      bayesianOptimisationAlgorithm(forrester, unit, {
+        init: 4,
+        grid: 51,
+        batch: { size: 3, strategy: 'constant-liar-min' },
+      }),
+      0,
+    )
+    expect(liar.fantasies).toEqual([Math.min(...liar.y), Math.min(...liar.y)])
+    const thompson = last(
+      bayesianOptimisationAlgorithm(forrester, unit, {
+        init: 4,
+        grid: 51,
+        acquisition: 'thompson',
+        batch: { size: 3 },
+      }),
+      0,
+    )
+    expect(thompson.batch).toHaveLength(3)
+    expect(thompson.fantasies).toEqual([])
+    expect(() => bayesianOptimisationAlgorithm(forrester, unit, { batch: { size: 2, strategy: 'thompson' } })).toThrow()
   })
 
   it('refuses a malformed box and Thompson sampling off the grid', () => {

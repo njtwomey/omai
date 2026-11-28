@@ -4861,7 +4861,8 @@ resumed at trial t draws exactly what an uninterrupted run would.
   holds the observations, the posterior mean and standard deviation on a grid, the acquisition (EI, PI, the confidence
   bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
   noise fitted or fixed, or a kernel given by hand (`gpSurrogate` of `surrogate.ts`); the next point on the grid or
-  refined by L-BFGS-B. Batch proposals, constraints and forest surrogates are not there yet.
+  refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
+  fantasies and the acquisition before each pick in the state. Constraints and forest surrogates are not there yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
