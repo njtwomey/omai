@@ -55,17 +55,30 @@ function inferShape(values: NestedArray): number[] {
   return shape
 }
 
-function flatten(values: NestedArray, shape: Shape, depth: number, out: number[]): void {
-  if (depth === shape.length) {
-    if (typeof values === 'number') out.push(values)
-    else if (typeof values === 'boolean') out.push(values ? 1 : 0)
-    else throw new OmaiError('shape', 'ragged nested array: expected a number')
-    return
-  }
+/** A leaf of a nested array as a number (a boolean as 1 or 0); throws for anything else. */
+function leaf(v: NestedArray): number {
+  if (typeof v === 'number') return v
+  if (typeof v === 'boolean') return v ? 1 : 0
+  throw new OmaiError('shape', 'ragged nested array: expected a number')
+}
+
+/**
+ * Write the numbers of a nested array of rank `shape.length` (at least 1) into `out` in row-major order from `at`, the
+ * innermost level by a plain loop; returns the index after the last. The checks meet a ragged array where a depth-first
+ * walk meets it.
+ */
+function flatten(values: NestedArray, shape: Shape, depth: number, out: { [i: number]: number }, at: number): number {
   if (!Array.isArray(values) || values.length !== shape[depth]) {
     throw new OmaiError('shape', `ragged nested array at depth ${depth}: expected length ${shape[depth]}`)
   }
-  for (const v of values as readonly NestedArray[]) flatten(v, shape, depth + 1, out)
+  const items = values as readonly NestedArray[]
+  if (depth === shape.length - 1) {
+    for (let i = 0; i < items.length; i++) out[at + i] = leaf(items[i] as NestedArray)
+    return at + items.length
+  }
+  let next = at
+  for (const v of items) next = flatten(v, shape, depth + 1, out, next)
+  return next
 }
 
 function inferDType(values: NestedArray): DType {
@@ -96,14 +109,18 @@ function inferDType(values: NestedArray): DType {
 export function tensor<D extends DType = 'float64'>(values: NestedArray, options: CreateOptions<D> = {}): Tensor<D> {
   const dtype = (options.dtype ?? inferDType(values)) as D
   const shape = inferShape(values)
-  const flat: number[] = []
-  flatten(values, shape, 0, flat)
-  const data = allocate(dtype, flat.length)
-  for (let i = 0; i < flat.length; i++) {
-    const v = flat[i] ?? 0
-    // Bool storage is 0 or 1 (nonzero and NaN are true, as numpy and `cast`), never a raw byte.
-    data[i] = dtype === 'int32' ? toInt32(v) : dtype === 'bool' ? toBool(v) : v
-  }
+  const data = allocate(dtype, sizeOf(shape))
+  // Float storage takes the numbers as they come (a float32 array rounds each as it is stored); int32 and bool convert.
+  const direct = dtype === 'float64' || dtype === 'float32'
+  const flat = direct ? data : new Float64Array(data.length)
+  if (shape.length === 0) flat[0] = leaf(values)
+  else flatten(values, shape, 0, flat, 0)
+  if (!direct)
+    for (let i = 0; i < flat.length; i++) {
+      const v = flat[i] ?? 0
+      // Bool storage is 0 or 1 (nonzero and NaN are true, as numpy and `cast`), never a raw byte.
+      data[i] = dtype === 'int32' ? toInt32(v) : toBool(v)
+    }
   return (options.backend ?? cpu).wrap(dtype, shape, data)
 }
 

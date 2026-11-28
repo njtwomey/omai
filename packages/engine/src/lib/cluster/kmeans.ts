@@ -180,9 +180,9 @@ export function lloydAlgorithm(
     },
     step: (s) => {
       const book = kmeansCodebook(data, k, { init: s.centres as number[][], maxIterations: 1 })
-      const centres = toRows(toFlat(book.centroids), k, m.d)
+      const centres = toRows(book.centroids.data, k, m.d)
       const shift = squaredShift(centres, s.centres)
-      const labels = Array.from(book.assignments)
+      const labels = toFlat(fromStorage(book.assignments, [m.n], 'int32'))
       return {
         centres,
         labels,

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
-import { foldIn, key } from '../random/index.ts'
+import { foldIn, key, normal } from '../random/index.ts'
 import { toArray } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import {
@@ -152,5 +153,22 @@ describe('kMeans and miniBatchKMeans estimators', () => {
     const f = miniBatchKMeans.with({ nClusters: 3, batchSize: 30, maxIter: 40 }).fit(data, { key: key(2) })
     expect(ari(f.params.labels)).toBeGreaterThan(0.9)
     expect((toArray(f.transform(data.x)) as number[][])[0]?.length).toBe(3)
+  })
+})
+
+describe('k-means is pinned bit for bit', () => {
+  // Taken before the Lloyd step stopped copying its data, its centres and its labels through plain arrays.
+  // Unstructured points, so that Lloyd takes many steps to settle.
+  const cloud = normal(key(9), [150, 2])
+
+  it('every state of Lloyd from k-means++, and its tape', () => {
+    const init = initialCentres(cloud, 6, 'k-means++', key(1))
+    expect(trajectoryPin(lloydAlgorithm(cloud, init, { tol: 0 }), 100)).toBe('16 converged 61a75636ad16d6aa')
+    expect(tapePin(lloydAlgorithm(cloud, init), 100)).toBe('16 converged bf32fde552670583')
+  })
+
+  it('the fit with restarts', () => {
+    const f = kMeans.with({ nClusters: 6, nInit: 3 }).fit({ x: cloud })
+    expect(hashOf(JSON.stringify(f.params))).toBe('ebb01a5ee3170974')
   })
 })

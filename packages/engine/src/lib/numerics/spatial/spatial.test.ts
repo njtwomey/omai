@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../../testing/golden.ts'
+import { hashOf } from '../../../testing/pins.ts'
+import { toJson } from '../../base/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { type Tensor, tensor, toFlat } from '../../tensor/index.ts'
 import type { DistanceMetric } from '../geometry/index.ts'
@@ -159,5 +161,48 @@ describe('approximate indexes', () => {
     expect(r4).toBeGreaterThan(r1)
     const ivfpq = S.ivfIndex(data, { lists: 8, key: key(10), pq: { m: 4, k: 16 } })
     expect(ivfpq.search(rows(1), 3, { nprobe: 8 }).indices.length).toBe(3)
+  })
+})
+
+describe('the k-means codebook is pinned bit for bit', () => {
+  // Taken before the trainer read the data without copying it and found the final nearest centroid without a list per row.
+  const bits = (book: S.Codebook): string =>
+    hashOf(JSON.stringify(toJson([book.centroids.data, book.assignments, book.inertia, book.history, book.iterations])))
+  const x = normal(key(4), [200, 3])
+
+  it('from k-means++ seeding and from given centroids', () => {
+    expect(bits(S.kmeansCodebook(x, 6, { key: key(2) }))).toBe('e45d14481e59d0a8')
+    expect(
+      bits(
+        S.kmeansCodebook(x, 3, {
+          init: [
+            [0, 0, 0],
+            [1, 1, 1],
+            [-1, 0, 1],
+          ],
+          maxIterations: 4,
+        }),
+      ),
+    ).toBe('7daec14cd30fde5a')
+  })
+
+  it('a NaN distance is the nearest, as argminOf has it', () => {
+    const withNaN = tensor([
+      [0, 0],
+      [Number.NaN, 1],
+      [5, 5],
+      [5, 6],
+    ])
+    const book = S.kmeansCodebook(withNaN, 2, {
+      init: [
+        [0, 0],
+        [5, 5],
+      ],
+      maxIterations: 3,
+    })
+    // The NaN row pulls centroid 0 to NaN, whose distance to every row is NaN: every row ends at centroid 0.
+    expect(Array.from(book.assignments)).toEqual([0, 0, 0, 0])
+    expect(book.inertia).toBeNaN()
+    expect(bits(book)).toBe('d7a9c0843b801718')
   })
 })
