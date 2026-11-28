@@ -127,7 +127,8 @@ omai/
   oracle/        Python ground truth: golden fixtures and dataset vendoring (uv, pydantic)
   scripts/       repository tooling in TypeScript
   docs/          structure.md (this file), decisions.md, extending.md, conventions.md, concepts.yaml, history/,
-                 perf/ (measurements of the library's speed and the decisions they back)
+                 perf/ (measurements of the library's speed and the decisions they back),
+                 design/ (designs of changes that cut across domains, with their decisions)
   Makefile, mk/  the single interface for routine work
   CLAUDE.md
 ```
@@ -975,7 +976,9 @@ oracle: jax and torch for derivative values; finite differences in property test
   added here); `numberToJson`/`numbersToJson` and their inverses keep `NaN` and infinities through a JSON round trip
   (as the strings of `encodeNumber`; the strings `Infinity`, `-Infinity` and `NaN` still read).
 - `replay.ts`: `exportRun`, `parseRun`, `replay`, `mergeRuns`, `isRun`.
-- `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `episodes`, `frames`, `runTree`, `summary`, `diffRuns`.
+- `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
+  within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
+  `diffRuns`.
 
 oracle: numpy for `summaries.ts` (moments, norms, `np.histogram`); the rest by unit and property tests
 

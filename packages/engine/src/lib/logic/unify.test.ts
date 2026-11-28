@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messages, policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { messages, policies, recorder, runAlgorithm, subSteps, tracePolicy } from '../trace/index.ts'
 import {
   applySubstitution,
   Bindings,
@@ -15,7 +15,9 @@ import {
   type Substitution,
   substitutionToString,
   type Term,
+  termToString,
   termVariables,
+  type UnificationEvent,
   unificationAlgorithm,
   unify,
 } from './index.ts'
@@ -76,5 +78,56 @@ describe('unification', () => {
       'decompose',
       'eliminate',
     ])
+  })
+
+  it('records what happened inside each step as sub-step events, in order', () => {
+    const rec = recorder()
+    const equations = [{ left: t('f(X, g(X), Z)'), right: t('f(a, Y, Y)') }]
+    runAlgorithm(unificationAlgorithm(equations), {
+      maxSteps: 20,
+      tracer: rec,
+      policy: tracePolicy({ messages: true }),
+    })
+    const events = subSteps<UnificationEvent>(rec.run())
+    const at = (step: number): string[] =>
+      events
+        .filter((e) => e.step === step)
+        .map((e) =>
+          e.event.event === 'rule'
+            ? `${e.event.rule} ${e.event.equation}`
+            : e.event.event === 'equation'
+              ? `+ ${e.event.equation}`
+              : `${e.event.before} -> ${e.event.after}`,
+        )
+    // Step 0 decomposes into three equations; step 1 eliminates X and rewrites g(X) = Y.
+    expect(at(0)).toEqual(['decompose f(X,g(X),Z) = f(a,Y,Y)', '+ X = a', '+ g(X) = Y', '+ Z = Y'])
+    expect(at(1)).toEqual(['eliminate X = a', 'g(X) = Y -> g(a) = Y'])
+    expect(events.filter((e) => e.step === 1).map((e) => e.index)).toEqual([0, 1])
+    // Only the rules, by path.
+    expect(subSteps(rec.run(), { kind: 'rule' }).length).toBe(events.filter((e) => e.kind === 'rule').length)
+  })
+
+  it('without the occurs check eliminates X = t with X in t, as Prolog =/2 (ST-7)', () => {
+    const on = martelliMontanari(t('f(X, g(X))'), t('f(Y, Y)'))
+    expect(on.status).toBe('occurs')
+    const off = martelliMontanari(t('f(X, g(X))'), t('f(Y, Y)'), { occursCheck: false })
+    expect(off.status).toBe('unified')
+    expect(substitutionToString(off.unifier)).toBe('{X/g(Y), Y/g(Y)}')
+    expect(off.steps.map((s) => s.rule)).toEqual(['decompose', 'eliminate', 'swap', 'eliminate', 'solved'])
+    // The same binding as the unification of the resolution engine without the check.
+    const prolog = unify(t('f(X, g(X))'), t('f(Y, Y)'))
+    expect(termToString(applySubstitution(t('Y'), prolog ?? new Map()))).toBe('g(Y)')
+    const rec = recorder()
+    runAlgorithm(unificationAlgorithm([{ left: t('Y'), right: t('g(Y)') }], { occursCheck: false }), {
+      maxSteps: 5,
+      tracer: rec,
+      policy: tracePolicy({ messages: true }),
+    })
+    expect(subSteps<UnificationEvent>(rec.run(), { kind: 'rule' })[0]?.event).toEqual({
+      event: 'rule',
+      rule: 'eliminate',
+      equation: 'Y = g(Y)',
+      occurs: true,
+    })
   })
 })
