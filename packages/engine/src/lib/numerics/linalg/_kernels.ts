@@ -57,6 +57,13 @@ export interface TriangularOptions {
   readonly unitDiagonal: boolean
 }
 
+/**
+ * Below this many right-hand sides a triangular solve runs column by column (one running sum per entry, in a register);
+ * from it on, row by row, so that the inner loop reads the rows of X in order (measured on 100 to 300 right-hand sides:
+ * 1.3 to 1.5x).
+ */
+const ROW_ORDER_FROM = 4
+
 /** X with op(T) X = B, T the given triangle of an n x n matrix, B n x k; throws when a diagonal entry (not taken as 1) is 0. */
 export function triangularKernel(
   t: Float64Array,
@@ -65,13 +72,7 @@ export function triangularKernel(
   k: number,
   o: TriangularOptions,
 ): Float64Array {
-  const x = Float64Array.from(b)
-  // Entry (i, j) of op(T) is t[i * rowStride + j * colStride]: the same element, read without a call per entry.
-  const rowStride = o.transpose ? 1 : n
-  const colStride = o.transpose ? n : 1
-  const diagonal = rowStride + colStride
-  // Solving with the transpose of a lower triangle is an upper-triangular solve, and vice versa.
-  const forward = o.lower !== o.transpose
+  const diagonal = n + 1
   if (!o.unitDiagonal)
     for (let i = 0; i < n; i++)
       if ((t[i * diagonal] ?? 0) === 0)
@@ -79,6 +80,57 @@ export function triangularKernel(
           'value',
           `solveTriangular: the triangular factor is singular (zero on the diagonal at ${i})`,
         )
+  if (k < ROW_ORDER_FROM) return triangularByColumns(t, b, n, k, o)
+  const x = Float64Array.from(b)
+  // Entry (i, j) of op(T) is t[i * rowStride + j * colStride]: the same element, read without a call per entry.
+  const rowStride = o.transpose ? 1 : n
+  const colStride = o.transpose ? n : 1
+  // Solving with the transpose of a lower triangle is an upper-triangular solve, and vice versa.
+  const forward = o.lower !== o.transpose
+  let finiteInputs: boolean | undefined
+  // Row i of X is its row of B less the rows already solved, each scaled by its entry of op(T), taken in the order of j
+  // as the column loop takes them: every entry gets the same subtractions in the same order, so the same bits.
+  for (let step = 0; step < n; step++) {
+    const i = forward ? step : n - 1 - step
+    const row = i * rowStride
+    const xi = i * k
+    const from = forward ? 0 : i + 1
+    const to = forward ? i : n
+    for (let j = from; j < to; j++) {
+      const tij = t[row + j * colStride] ?? 0
+      const xj = j * k
+      for (let c = 0; c < k; c++) x[xi + c] = (x[xi + c] ?? 0) - tij * (x[xj + c] ?? 0)
+    }
+    if (!o.unitDiagonal) {
+      const tii = t[i * diagonal] ?? 0
+      for (let c = 0; c < k; c++) x[xi + c] = (x[xi + c] ?? 0) / tii
+    }
+    // A value out of the double range from finite inputs is an error, raised by the column loop with its own order of
+    // checks and its message; from inputs that hold a NaN or an infinity it is the answer.
+    if (finiteInputs !== false)
+      for (let c = 0; c < k; c++) {
+        if (Number.isFinite(x[xi + c] ?? 0)) continue
+        finiteInputs = !hasNonFinite(t) && !hasNonFinite(b)
+        if (finiteInputs) return triangularByColumns(t, b, n, k, o)
+        break
+      }
+  }
+  return x
+}
+
+/** The triangular solve one column of B at a time (see {@link triangularKernel}; the diagonal is already checked). */
+function triangularByColumns(
+  t: Float64Array,
+  b: Float64Array,
+  n: number,
+  k: number,
+  o: TriangularOptions,
+): Float64Array {
+  const x = Float64Array.from(b)
+  const rowStride = o.transpose ? 1 : n
+  const colStride = o.transpose ? n : 1
+  const diagonal = rowStride + colStride
+  const forward = o.lower !== o.transpose
   let finiteInputs: boolean | undefined
   for (let c = 0; c < k; c++) {
     for (let step = 0; step < n; step++) {
@@ -223,10 +275,12 @@ export function qrKernel(a: Float64Array, m: number, n: number): { q: Float64Arr
   const k = Math.min(m, n)
   const work = Float64Array.from(a)
   const vs: Float64Array[] = []
+  const dots = new Float64Array(Math.max(n, k))
   for (let j = 0; j < k; j++) {
     const v = new Float64Array(m - j)
     // Norms by the scaled dnrm2, so that tiny columns do not underflow when squared.
-    const column = Float64Array.from({ length: m - j }, (_, i) => work[(i + j) * n + j] ?? 0)
+    const column = new Float64Array(m - j)
+    for (let i = j; i < m; i++) column[i - j] = work[i * n + j] ?? 0
     const norm = dnrm2(column)
     const x0 = work[j * n + j] ?? 0
     // As LAPACK's dlarfg: no reflection when the entries below the diagonal are exactly zero (this keeps the sign of
@@ -247,11 +301,7 @@ export function qrKernel(a: Float64Array, m: number, n: number): { q: Float64Arr
     v[0] = (v[0] ?? 0) - alpha * s1 * s2
     const vn = dnrm2(v)
     for (let i = 0; i < v.length; i++) v[i] = (v[i] ?? 0) / vn
-    for (let c = j; c < n; c++) {
-      let d = 0
-      for (let i = j; i < m; i++) d += (v[i - j] ?? 0) * (work[i * n + c] ?? 0)
-      for (let i = j; i < m; i++) work[i * n + c] = (work[i * n + c] ?? 0) - 2 * (v[i - j] ?? 0) * d
-    }
+    reflectRows(work, v, j, m, j, n, n, dots)
     vs.push(v)
   }
   const r = new Float64Array(k * n)
@@ -259,15 +309,37 @@ export function qrKernel(a: Float64Array, m: number, n: number): { q: Float64Arr
   // Q = H_0 H_1 ... H_{k-1} applied to the first k columns of the identity.
   const q = new Float64Array(m * k)
   for (let i = 0; i < k; i++) q[i * k + i] = 1
-  for (let j = k - 1; j >= 0; j--) {
-    const v = vs[j] as Float64Array
-    for (let c = 0; c < k; c++) {
-      let d = 0
-      for (let i = j; i < m; i++) d += (v[i - j] ?? 0) * (q[i * k + c] ?? 0)
-      for (let i = j; i < m; i++) q[i * k + c] = (q[i * k + c] ?? 0) - 2 * (v[i - j] ?? 0) * d
-    }
-  }
+  for (let j = k - 1; j >= 0; j--) reflectRows(q, vs[j] as Float64Array, j, m, 0, k, k, dots)
   return { q, r }
+}
+
+/**
+ * Apply the Householder reflection I - 2 v v^T (v of unit length, acting on rows `r0` to `m - 1`) to columns `c0` to
+ * `c1 - 1` of a row-major matrix with `cols` columns, in place: first w = v^T A (in `dots`), then A -= 2 v w^T, both
+ * by rows. Each entry of w sums its products in the order of the rows, from 0, as a column loop would, and each entry of
+ * A gets the same `a - 2 v_i w_c`: the same bits as the reflection applied column by column.
+ */
+function reflectRows(
+  a: Float64Array,
+  v: Float64Array,
+  r0: number,
+  m: number,
+  c0: number,
+  c1: number,
+  cols: number,
+  dots: Float64Array,
+): void {
+  dots.fill(0, c0, c1)
+  for (let i = r0; i < m; i++) {
+    const vi = v[i - r0] ?? 0
+    const ri = i * cols
+    for (let c = c0; c < c1; c++) dots[c] = (dots[c] ?? 0) + vi * (a[ri + c] ?? 0)
+  }
+  for (let i = r0; i < m; i++) {
+    const twoVi = 2 * (v[i - r0] ?? 0)
+    const ri = i * cols
+    for (let c = c0; c < c1; c++) a[ri + c] = (a[ri + c] ?? 0) - twoVi * (dots[c] ?? 0)
+  }
 }
 
 /** Flip each column so that its entry of largest magnitude is positive (a fixed sign convention for vectors). */
@@ -388,69 +460,93 @@ export function eighQlKernel(input: Float64Array, n: number): { w: Float64Array;
     return { w: scaled.w.map((x) => scaleByPow2(x, shift)), v: scaled.v }
   }
   const a = symmetrised(input, n)
-  const at = (i: number, j: number): number => a[i * n + j] ?? 0
-  const set = (i: number, j: number, x: number): void => {
-    a[i * n + j] = x
-  }
   const d = new Float64Array(n)
   const e = new Float64Array(n)
-  // tred2: A = Q T Q^T, Q accumulated in a.
+  // tred2: A = Q T Q^T, Q accumulated in a. The loops that the textbook writes down a column are written along the rows,
+  // with each sum still taken in its own order (the same bits): row-major storage is read in order.
   for (let i = n - 1; i >= 1; i--) {
     const l = i - 1
+    const ri = i * n
     let h = 0
     if (l > 0) {
       let scale = 0
-      for (let k = 0; k <= l; k++) scale += Math.abs(at(i, k))
-      if (scale === 0) e[i] = at(i, l)
+      for (let k = 0; k <= l; k++) scale += Math.abs(a[ri + k] ?? 0)
+      if (scale === 0) e[i] = a[ri + l] ?? 0
       else {
         for (let k = 0; k <= l; k++) {
-          set(i, k, at(i, k) / scale)
-          h += at(i, k) ** 2
+          const x = (a[ri + k] ?? 0) / scale
+          a[ri + k] = x
+          h += x ** 2
         }
-        let f = at(i, l)
-        let g = f >= 0 ? -Math.sqrt(h) : Math.sqrt(h)
+        let f = a[ri + l] ?? 0
+        const g = f >= 0 ? -Math.sqrt(h) : Math.sqrt(h)
         e[i] = scale * g
         h -= f * g
-        set(i, l, f - g)
+        a[ri + l] = f - g
+        // e_j = (sum over k <= j of a_jk u_k + sum over j < k <= l of a_kj u_k) / h, u row i: the first sums by the rows j,
+        // then the terms of the second added row k by row k, which keeps the order of k in every e_j.
+        for (let j = 0; j <= l; j++) {
+          a[j * n + i] = (a[ri + j] ?? 0) / h
+          const rj = j * n
+          let s = 0
+          for (let k = 0; k <= j; k++) s += (a[rj + k] ?? 0) * (a[ri + k] ?? 0)
+          e[j] = s
+        }
+        for (let k = 1; k <= l; k++) {
+          const rk = k * n
+          const uk = a[ri + k] ?? 0
+          for (let j = 0; j < k; j++) e[j] = (e[j] ?? 0) + (a[rk + j] ?? 0) * uk
+        }
         f = 0
         for (let j = 0; j <= l; j++) {
-          set(j, i, at(i, j) / h)
-          g = 0
-          for (let k = 0; k <= j; k++) g += at(j, k) * at(i, k)
-          for (let k = j + 1; k <= l; k++) g += at(k, j) * at(i, k)
-          e[j] = g / h
-          f += (e[j] ?? 0) * at(i, j)
+          const ej = (e[j] ?? 0) / h
+          e[j] = ej
+          f += ej * (a[ri + j] ?? 0)
         }
         const hh = f / (h + h)
         for (let j = 0; j <= l; j++) {
-          f = at(i, j)
-          g = (e[j] ?? 0) - hh * f
-          e[j] = g
-          for (let k = 0; k <= j; k++) set(j, k, at(j, k) - (f * (e[k] ?? 0) + g * at(i, k)))
+          const fj = a[ri + j] ?? 0
+          const gj = (e[j] ?? 0) - hh * fj
+          e[j] = gj
+          const rj = j * n
+          for (let k = 0; k <= j; k++) a[rj + k] = (a[rj + k] ?? 0) - (fj * (e[k] ?? 0) + gj * (a[ri + k] ?? 0))
         }
       }
-    } else e[i] = at(i, l)
+    } else e[i] = a[ri + l] ?? 0
     d[i] = h
   }
   d[0] = 0
   e[0] = 0
+  // The accumulation of Q: for each i, g_j = sum over k of a_ik a_kj (row k by row k, the order of k kept), then the
+  // rank-one update a_kj -= g_j a_ki row by row (column j of the textbook loop is read before it is written, so the g are
+  // the same when taken first).
+  const gs = new Float64Array(n)
   for (let i = 0; i < n; i++) {
     const l = i - 1
+    const ri = i * n
     if (d[i] !== 0) {
-      for (let j = 0; j <= l; j++) {
-        let g = 0
-        for (let k = 0; k <= l; k++) g += at(i, k) * at(k, j)
-        for (let k = 0; k <= l; k++) set(k, j, at(k, j) - g * at(k, i))
+      gs.fill(0, 0, i)
+      for (let k = 0; k <= l; k++) {
+        const aik = a[ri + k] ?? 0
+        const rk = k * n
+        for (let j = 0; j <= l; j++) gs[j] = (gs[j] ?? 0) + aik * (a[rk + j] ?? 0)
+      }
+      for (let k = 0; k <= l; k++) {
+        const rk = k * n
+        const aki = a[rk + i] ?? 0
+        for (let j = 0; j <= l; j++) a[rk + j] = (a[rk + j] ?? 0) - (gs[j] ?? 0) * aki
       }
     }
-    d[i] = at(i, i)
-    set(i, i, 1)
+    d[i] = a[ri + i] ?? 0
+    a[ri + i] = 1
     for (let j = 0; j <= l; j++) {
-      set(j, i, 0)
-      set(i, j, 0)
+      a[j * n + i] = 0
+      a[ri + j] = 0
     }
   }
-  // tql2: implicit-shift QL on the tridiagonal (d, e), rotations applied to the columns of a.
+  // tql2: implicit-shift QL on the tridiagonal (d, e), rotations applied to the columns of Q, which are the rows of its
+  // transpose z (read in order), transposed back at the end.
+  const z = transposed(a, n, n)
   for (let i = 1; i < n; i++) e[i - 1] = e[i] ?? 0
   if (n > 0) e[n - 1] = 0
   // Deflate when an off-diagonal is negligible relative to its neighbours (Numerical Recipes' tqli) or to the norm of
@@ -496,10 +592,13 @@ export function eighQlKernel(input: Float64Array, n: number): { w: Float64Array;
           p = s2 * r
           d[i + 1] = g + p
           g = c * r - b
+          const zi = i * n
+          const zi1 = zi + n
           for (let k = 0; k < n; k++) {
-            const zf = at(k, i + 1)
-            set(k, i + 1, s2 * at(k, i) + c * zf)
-            set(k, i, c * at(k, i) - s2 * zf)
+            const zf = z[zi1 + k] ?? 0
+            const zk = z[zi + k] ?? 0
+            z[zi1 + k] = s2 * zk + c * zf
+            z[zi + k] = c * zk - s2 * zf
           }
         }
         if (underflow && i >= l) continue
@@ -509,7 +608,14 @@ export function eighQlKernel(input: Float64Array, n: number): { w: Float64Array;
       }
     } while (m !== l)
   }
-  return sortedEigen(d, a, n)
+  return sortedEigen(d, transposed(z, n, n), n)
+}
+
+/** The transpose of a row-major rows x cols matrix (a copy). */
+function transposed(a: Float64Array, rows: number, cols: number): Float64Array {
+  const t = new Float64Array(rows * cols)
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) t[j * rows + i] = a[i * cols + j] ?? 0
+  return t
 }
 
 /**
