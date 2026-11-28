@@ -19,7 +19,7 @@ import {
   transpose,
   type Value,
 } from '../tensor/index.ts'
-import { bitsBlock } from './_bits.ts'
+import { bitsBlockInto } from './_bits.ts'
 import { assertPositive, assertScale } from './_check.ts'
 import { unitDouble, unitDoubles } from './_unit.ts'
 import { gammaOne, logGammaOne, truncatedOne } from './_variates.ts'
@@ -97,6 +97,7 @@ export function uniformStream(k: Key, block = 256, from = 0): () => number {
   let pair = -1
   let even = 0
   let odd = 0
+  const w = new Uint32Array(4)
   return () => {
     if (i >= block) {
       b += 1
@@ -106,9 +107,9 @@ export function uniformStream(k: Key, block = 256, from = 0): () => number {
     }
     const j = Math.floor(i / 2)
     if (j !== pair) {
-      const w = bitsBlock(blockKey.words, j)
-      even = unitDouble(w[0], w[1])
-      odd = unitDouble(w[2], w[3])
+      bitsBlockInto(blockKey.words, j, w, 0, 4)
+      even = unitDouble(w[0] as number, w[1] as number)
+      odd = unitDouble(w[2] as number, w[3] as number)
       pair = j
     }
     return i++ % 2 === 0 ? even : odd

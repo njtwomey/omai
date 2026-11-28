@@ -2,7 +2,23 @@
 // lazily: for a given key the draws must never change. Each row is a checksum of the whole array (see `checksum`) and its first value.
 import { describe, expect, it } from 'vitest'
 import { toFlat } from '../tensor/index.ts'
-import { beta, binomial, dirichlet, gamma, gammaVariates, key, poisson, studentT, uniformStream } from './index.ts'
+import {
+  beta,
+  binomial,
+  dirichlet,
+  foldIn,
+  gamma,
+  gammaVariates,
+  type Key,
+  key,
+  keyFromPath,
+  philox4x32,
+  poisson,
+  randomBits,
+  split,
+  studentT,
+  uniformStream,
+} from './index.ts'
 
 /**
  * The checksum of a sample: FNV-1a over the 32-bit words of its float64 values. The raw stream and integer-valued draws
@@ -155,5 +171,90 @@ describe('sample streams are bit-for-bit stable', () => {
     if (rounded) expect(values[0]).toBeCloseTo(first, 10)
     else expect(values[0]).toBe(first)
     expect(checksum(values, rounded)).toBe(hash)
+  })
+})
+
+// Pins of the raw words, recorded from the code before `randomBits` wrote its Philox blocks in place and `mulhi` took two
+// multiplications: the stream of every key, the derived keys and the block function itself must never change.
+describe('the raw bit stream, key derivation and the block function are pinned', () => {
+  const wordsChecksum = (words: ArrayLike<number>): string => {
+    let h = 0x811c9dc5
+    for (let i = 0; i < words.length; i++) h = Math.imul(h ^ (words[i] as number), 0x01000193) >>> 0
+    return h.toString(16).padStart(8, '0')
+  }
+  const keys: Readonly<Record<string, Key>> = {
+    'key(0)': key(0),
+    'key(1)': key(1),
+    'key(42)': key(42),
+    'key(2^40 + 3)': key(2 ** 40 + 3),
+    'key(2^53 - 1)': key(2 ** 53 - 1),
+    'foldIn(key(0), 7)': foldIn(key(0), 7),
+    'split(key(5), 3)[2]': split(key(5), 3)[2] as Key,
+    "keyFromPath(0, 'init')": keyFromPath(0, 'init'),
+  }
+  // [key, words, checksum, first word, last word]; 4099 words end in a part of a block.
+  const BITS: readonly (readonly [string, number, string, number, number])[] = [
+    ['key(0)', 3, '8645a391', 1713891541, 3159862348],
+    ['key(0)', 4096, '2efc8d28', 1713891541, 1767101464],
+    ['key(0)', 4099, 'e0f01629', 1713891541, 160906722],
+    ['key(1)', 4099, '477745d7', 3823634032, 2308596036],
+    ['key(42)', 4099, '55e2c1bb', 2632642643, 3643490473],
+    ['key(2^40 + 3)', 4099, '6e9f1930', 1440152241, 3638205555],
+    ['key(2^53 - 1)', 4096, '7fe21062', 1386848353, 2917644291],
+    ['foldIn(key(0), 7)', 4099, '14b0024e', 237028162, 426854985],
+    ['split(key(5), 3)[2]', 4099, '5a0cd3a1', 1205823592, 3421463647],
+    ["keyFromPath(0, 'init')", 1, 'c8a7d47b', 2233388988, 2233388988],
+    ["keyFromPath(0, 'init')", 4099, '621edd65', 2233388988, 393516698],
+  ]
+
+  it.each(BITS)('randomBits(%s, %i)', (name, n, sum, first, lastWord) => {
+    const words = randomBits(keys[name] as Key, n)
+    expect([wordsChecksum(words), words[0], words[n - 1]]).toEqual([sum, first, lastWord])
+  })
+
+  it('derives the same keys by foldIn and split', () => {
+    let k = key(3)
+    const folded: number[] = []
+    for (let i = 0; i < 500; i++) {
+      k = foldIn(k, i * 7919)
+      folded.push(...k.words)
+    }
+    expect(wordsChecksum(folded)).toBe('41f01110')
+    let s = key(11)
+    const parts: number[] = []
+    for (let i = 0; i < 200; i++) {
+      const children = split(s, 3)
+      s = children[1] as Key
+      for (const c of children) parts.push(...c.words)
+    }
+    expect(wordsChecksum(parts)).toBe('3e4056fc')
+  })
+
+  it('agrees with an exact BigInt Philox4x32-10 at the edges of the counter and the key', () => {
+    // The block function written with exact 64-bit products (Salmon et al. 2011), the reference for the float64 one.
+    const reference = (counter: readonly number[], k: readonly number[]): number[] => {
+      let [c0, c1, c2, c3] = counter.map(BigInt) as [bigint, bigint, bigint, bigint]
+      let [k0, k1] = k.map(BigInt) as [bigint, bigint]
+      const mask = 0xffffffffn
+      for (let round = 0; round < 10; round++) {
+        const p0 = 0xd2511f53n * c0
+        const p1 = 0xcd9e8d57n * c2
+        ;[c0, c1, c2, c3] = [((p1 >> 32n) ^ c1 ^ k0) & mask, p1 & mask, ((p0 >> 32n) ^ c3 ^ k1) & mask, p0 & mask]
+        k0 = (k0 + 0x9e3779b9n) & mask
+        k1 = (k1 + 0xbb67ae85n) & mask
+      }
+      return [c0, c1, c2, c3].map(Number)
+    }
+    const edge: number[] = []
+    for (const c of [0, 1, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff, 0x12345678, 0xdeadbeef]) {
+      for (const kk of [0, 0xffffffff, 0x9e3779b9]) {
+        const counter = [c, c ^ 0x5555, ~c >>> 0, c] as const
+        const k = [kk, ~kk >>> 0] as const
+        const got = philox4x32(counter, k)
+        expect(got).toEqual(reference(counter, k))
+        edge.push(...got)
+      }
+    }
+    expect(wordsChecksum(edge)).toBe('7b3fea38')
   })
 })
