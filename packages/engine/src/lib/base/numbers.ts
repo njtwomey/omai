@@ -275,6 +275,42 @@ export function argminOf(xs: ArrayLike<number>): number {
   return best
 }
 
+/**
+ * Indices of the `k` largest entries of a list, largest first, ties to the smaller index (the order of a stable sort by
+ * decreasing value), in one pass that keeps the best `k` so far: O(n k) where sorting all the indices is O(n log n). A NaN
+ * ranks above every number, as in {@link argmaxOf}, so the first index is always `argmaxOf(xs)`.
+ *
+ * @param xs - The numbers.
+ * @param k - How many indices (at most the length of the list).
+ * @returns The indices, best first.
+ * @example
+ * ```ts
+ * import { argTopKOf } from 'omai-engine/base'
+ * argTopKOf([3, 9, 2, 9, 5], 3) // => [1, 3, 4]
+ * ```
+ */
+export function argTopKOf(xs: ArrayLike<number>, k: number): number[] {
+  const count = Math.max(0, Math.min(Math.floor(k), xs.length))
+  const top: number[] = []
+  if (count === 0) return top
+  // x ranks before y (y at a smaller index): larger, or NaN over a number.
+  const before = (x: number, y: number): boolean => x > y || (Number.isNaN(x) && !Number.isNaN(y))
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i] as number
+    let at = top.length
+    if (at === count) {
+      if (!before(x, xs[top[count - 1] as number] as number)) continue
+      at = count - 1
+    }
+    while (at > 0 && before(x, xs[top[at - 1] as number] as number)) {
+      top[at] = top[at - 1] as number
+      at--
+    }
+    top[at] = i
+  }
+  return top
+}
+
 // The exact integer product in a BigInt, converted once: `Number(bigint)` rounds to nearest, so every entry is the correctly
 // rounded n! (a running product of doubles was off by up to 7.7e-16 relative above 22!).
 const FACTORIALS: number[] = [1]

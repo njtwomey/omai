@@ -8,12 +8,13 @@
  * next point (or batch) and the best so far, so a player can step through a run and show why each point was chosen.
  */
 
-import { argmaxOf, argminOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { argmaxOf, argminOf, argTopKOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { choleskyJitter } from '../numerics/linalg/index.ts'
-import { foldIn, type Key, normal, scrambledSobol } from '../random/index.ts'
+import { foldIn, type Key, key as makeKey, normal, scrambledSobol } from '../random/index.ts'
 import {
   add,
   asTensor,
+  concat,
   diagonal,
   div,
   linspace,
@@ -26,6 +27,7 @@ import {
   sub,
   toArray,
   toFlat,
+  transpose,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { maxValueEntropySearch, maxValueSamples, ucbBeta } from './acquisitions.ts'
@@ -52,8 +54,12 @@ export interface BayesianOptimisationOptions {
   /** The initial design: how many scrambled Sobol' points in the box (default 2 (d + 1)), or the points themselves. */
   readonly init?: number | readonly (readonly number[])[]
   /**
-   * Where the posterior and the acquisition are shown: points per side of a regular grid over the box (default 201 in
-   * one dimension, 41 in two, fewer above), or the points themselves.
+   * Where the posterior and the acquisition are shown: points per side of a regular grid over the box, or the points
+   * themselves. The default is a regular grid of 201 points in one dimension, 41 a side in two and about 4096 points
+   * above (at least 3 a side); when that grid is over the acquisition's limit (2048 points for Thompson sampling,
+   * 100,000 for the others) the largest side whose grid is within it; and when not even 3 a side fit (Thompson sampling
+   * from 7 dimensions, the others from 11), scrambled Sobol' points over the box instead, 2048 for Thompson sampling and
+   * 4096 for the others, drawn with a fixed key so that every run has the same ones.
    */
   readonly grid?: number | readonly (readonly number[])[]
   /** How the next point is chosen: the best grid point (default), or L-BFGS-B started from the best grid points. */
@@ -108,7 +114,10 @@ export interface BayesianOptimisationState {
   readonly x: readonly (readonly number[])[]
   /** Their objective values. */
   readonly y: readonly number[]
-  /** The grid the posterior and the acquisition are given on (the same array in every state). */
+  /**
+   * The grid the posterior and the acquisition are given on (the same array in every state): a regular grid, the points
+   * given, or the default Sobol' points where no regular grid fits.
+   */
   readonly grid: readonly (readonly number[])[]
   /** The posterior mean of the objective at the grid points. */
   readonly mean: readonly number[]
@@ -147,11 +156,34 @@ export interface BayesianOptimisationState {
 const MAX_THOMPSON_GRID = 2048
 /** The largest grid of any acquisition (its predictions are [observations, m]). */
 const MAX_GRID = 100_000
+/** About how many points the default grid has above two dimensions, and the Sobol' points where no grid fits. */
+const DEFAULT_POINTS = 4096
 
-function defaultSide(d: number): number {
-  if (d === 1) return 201
-  if (d === 2) return 41
-  return Math.max(3, Math.floor(4096 ** (1 / d)))
+/** side^d by integer multiplication, or Infinity as soon as it passes `limit`. */
+function gridSize(side: number, d: number, limit: number): number {
+  let points = 1
+  for (let j = 0; j < d; j++) {
+    points *= side
+    if (points > limit) return Number.POSITIVE_INFINITY
+  }
+  return points
+}
+
+/**
+ * The default points per side: 201 in one dimension, 41 in two, about 4096 points above (at least 3 a side); when that
+ * grid has more points than `limit`, the largest side whose grid is within it; undefined when not even 3 a side fit.
+ */
+function defaultSide(d: number, limit: number): number | undefined {
+  const side = d === 1 ? 201 : d === 2 ? 41 : Math.max(3, Math.floor(DEFAULT_POINTS ** (1 / d)))
+  for (let s = side; s >= 3; s--) if (gridSize(s, d, limit) <= limit) return s
+  return undefined
+}
+
+/** `count` scrambled Sobol' points over the box, from a fixed key: the default candidates where no regular grid fits. */
+function sobolCandidates(box: Box, count: number): number[][] {
+  const lo = asTensor(box.lo)
+  const width = sub(asTensor(box.hi), lo)
+  return toArray(add(lo, mul(scrambledSobol(makeKey(0), count, box.lo.length), width))) as number[][]
 }
 
 /** A regular grid over the box with `side` points per coordinate, the first coordinate varying slowest. */
@@ -188,9 +220,9 @@ function checkBox(box: Box): void {
  * @param box - The bounds of the search.
  * @param options - Initial design, grid, search, acquisition and its parameters, noise or a fixed kernel.
  * @returns The algorithm.
- * @throws OmaiError with code `shape` or `value` for a malformed box, design or grid, a grid too large (over 100,000
- *   points, or 2048 for Thompson sampling), Thompson sampling with L-BFGS-B, or an objective that returns a value that is
- *   not finite.
+ * @throws OmaiError with code `shape` or `value` for a malformed box, design or grid, a grid given that is too large
+ *   (over 100,000 points, or 2048 for Thompson sampling), Thompson sampling with L-BFGS-B, or an objective that returns a
+ *   value that is not finite.
  * @concept bayesian-optimisation
  * @reference Jones, Schonlau and Welch (1998); Srinivas et al. (2010); Wang and Jegelka (2017); Shahriari et al.
  *   (2016), Taking the human out of the loop: a review of Bayesian optimization.
@@ -226,11 +258,17 @@ export function bayesianOptimisationAlgorithm(
     throw new OmaiError('value', 'bayesianOptimisationAlgorithm: a batch needs a positive integer size')
   if (strategy === 'thompson' && kind !== 'thompson')
     throw new OmaiError('value', 'bayesianOptimisationAlgorithm: the thompson batch strategy needs Thompson sampling')
+  const limit = kind === 'thompson' ? MAX_THOMPSON_GRID : MAX_GRID
   const given = options.grid
-  const grid = typeof given === 'object' ? given.map((p) => [...p]) : regularGrid(box, given ?? defaultSide(d))
+  const side = typeof given === 'object' ? undefined : (given ?? defaultSide(d, limit))
+  const grid =
+    typeof given === 'object'
+      ? given.map((p) => [...p])
+      : side === undefined
+        ? sobolCandidates(box, Math.min(DEFAULT_POINTS, limit))
+        : regularGrid(box, side)
   if (grid.length === 0 || grid.some((p) => p.length !== d))
     throw new OmaiError('shape', `bayesianOptimisationAlgorithm: the grid needs points of ${d} coordinates`)
-  const limit = kind === 'thompson' ? MAX_THOMPSON_GRID : MAX_GRID
   if (grid.length > limit)
     throw new OmaiError('value', `bayesianOptimisationAlgorithm: a grid of ${grid.length} points is over ${limit}`)
   const toUnit = (rows: readonly (readonly number[])[]): number[][] =>
@@ -262,13 +300,21 @@ export function bayesianOptimisationAlgorithm(
     return v
   }
 
-  /** A joint draw of the posterior on the grid: mean + L z with L the Cholesky factor of the posterior covariance. */
-  const drawOn = (surrogate: GpSurrogate, mean: readonly number[], key: Key): number[] => {
+  /**
+   * Joint draws of the posterior on the grid, one for each key: mean + L z with L the Cholesky factor of the posterior
+   * covariance, which is built and factored once for all of them. Column j of z is `normal(keys[j], [m, 1])`, so each
+   * draw is the one a draw of its key alone gives.
+   */
+  const drawsOn = (surrogate: GpSurrogate, mean: readonly number[], keys: readonly Key[]): number[][] => {
     const cov = surrogate.covariance(gridUnit)
     const scale = Math.max(...toFlat(diagonal(cov)), 1e-300)
     const l = choleskyJitter(div(cov, scale)).l
-    const z = normal(key, [grid.length, 1])
-    return toFlat(add(asTensor(mean), mul(reshape(matmul(l, z), [-1]), Math.sqrt(scale))))
+    const z = concat(
+      keys.map((k) => normal(k, [grid.length, 1])),
+      1,
+    )
+    const draws = add(reshape(asTensor(mean), [-1, 1]), mul(matmul(l, z), Math.sqrt(scale)))
+    return toArray(transpose(draws)) as number[][]
   }
 
   /**
@@ -312,8 +358,14 @@ export function bayesianOptimisationAlgorithm(
     let minima: number[] | undefined
     let acquire: Acquisition | undefined
     let acquisition: number[]
+    // Batch member j of the thompson strategy draws with foldIn(foldIn(key, 2), j) from the same surrogate as the first
+    // point, so all of them come from one factor of its covariance.
+    let batchDraws: number[][] = []
     if (kind === 'thompson') {
-      draw = drawOn(surrogate, mean, foldIn(key, 0))
+      const memberKeys =
+        strategy === 'thompson' ? Array.from({ length: q - 1 }, (_, i) => foldIn(foldIn(key, 2), i + 1)) : []
+      batchDraws = drawsOn(surrogate, mean, [foldIn(key, 0), ...memberKeys])
+      draw = batchDraws[0] as number[]
       acquisition = toFlat(neg(asTensor(draw)))
     } else {
       if (kind === 'ucb') {
@@ -332,8 +384,7 @@ export function bayesianOptimisationAlgorithm(
     let nextIndex = argmaxOf(acquisition)
     let next = grid[nextIndex] as number[]
     if (search === 'lbfgsb' && acquire !== undefined) {
-      const order = acquisition.map((_, i) => i).sort((a, b) => (acquisition[b] ?? 0) - (acquisition[a] ?? 0) || a - b)
-      const seeds = order.slice(0, 3).map((i) => gridUnit[i] as number[])
+      const seeds = argTopKOf(acquisition, 3).map((i) => gridUnit[i] as number[])
       const found = maximizeAcquisition(surrogate, acquire, best, foldIn(key, 1), { seeds, nCandidates: 64 })
       if (found.value > (acquisition[nextIndex] ?? Number.NEGATIVE_INFINITY)) {
         next = toFlat(add(lo, mul(asTensor(found.point), width)))
@@ -352,7 +403,7 @@ export function bayesianOptimisationAlgorithm(
       for (let j = 1; j < q; j++) {
         let scores: number[]
         if (strategy === 'thompson') {
-          scores = toFlat(neg(asTensor(drawOn(surrogate, mean, foldIn(foldIn(key, 2), j)))))
+          scores = toFlat(neg(asTensor(batchDraws[j] as number[])))
         } else {
           const last = batch.at(-1) as number[]
           const believed = (current.surrogate.predict(toUnit([last])).mean[0] ?? 0) + current.offset
@@ -372,7 +423,7 @@ export function bayesianOptimisationAlgorithm(
           const m = p.mean.map((v) => v + current.offset)
           scores =
             kind === 'thompson'
-              ? toFlat(neg(asTensor(drawOn(current.surrogate, m, foldIn(foldIn(key, 2), j)))))
+              ? toFlat(neg(asTensor(drawsOn(current.surrogate, m, [foldIn(foldIn(key, 2), j)])[0] as number[])))
               : toFlat((acquire as Acquisition)(asTensor(m), asTensor(p.std), Math.min(...ys)))
         }
         const index = argmaxOf(scores)

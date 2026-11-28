@@ -650,8 +650,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   (statistic, p-value, degrees of freedom, effect size, alternative, method, assumptions), `MetricResult` (estimate,
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
 - `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum`, `maxOf`, `minOf`, `argmaxOf`,
-  `argminOf` (loops, never spreading arrays into `Math.max`), `range`, `linspaceNumbers`, `popcount` (subset sizes of
-  bitmasks).
+  `argminOf` (loops, never spreading arrays into `Math.max`), `argTopKOf` (the indices of the k largest in one pass, ties
+  to the smaller index), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
@@ -4908,7 +4908,9 @@ resumed at trial t draws exactly what an uninterrupted run would.
   bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
   noise fitted or fixed, or a kernel given by hand (`gpSurrogate` of `surrogate.ts`); the next point on the grid or
   refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
-  fantasies and the acquisition before each pick in the state. Constraints and forest surrogates are not there yet.
+  fantasies and the acquisition before each pick in the state; Thompson draws of one surrogate share one factor of its
+  covariance. The default grid fits the acquisition's limit (the largest side within it, scrambled Sobol' points where
+  not even 3 a side fit). Constraints and forest surrogates are not there yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),

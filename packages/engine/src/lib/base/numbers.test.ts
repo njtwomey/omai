@@ -4,6 +4,7 @@ import {
   allFinite,
   argmaxOf,
   argminOf,
+  argTopKOf,
   clamp,
   factorialOf,
   gcdOf,
@@ -292,5 +293,34 @@ describe('numbers with infinities and at the edges of the double range (numerics
     expect(Math.abs(logSumExpOf([0, -40]) / 4.248354255291589e-18 - 1)).toBeLessThan(1e-12)
     expect(Math.abs(logSumExpOf([-50, 0, -60]) / 1.9288374130715447e-22 - 1)).toBeLessThan(1e-12)
     expect(logSumExpOf([5, -25])).toBeCloseTo(5.000000000000093, 14)
+  })
+})
+
+describe('argTopKOf', () => {
+  // The reference: every index sorted by decreasing value, ties to the smaller index (numpy's stable argsort of -x).
+  const bySort = (xs: readonly number[], k: number): number[] =>
+    xs
+      .map((_, i) => i)
+      .sort((a, b) => (xs[b] ?? 0) - (xs[a] ?? 0) || a - b)
+      .slice(0, k)
+
+  it('gives the indices of a stable descending sort, ties to the smaller index', () => {
+    const lists = [
+      [3, 9, 2, 9, 5],
+      [1, 1, 1, 1],
+      [0, -0, 0, -0, 1],
+      [-Infinity, 2, Infinity, Infinity, -1],
+      [5, 4, 3, 2, 1],
+      [1, 2, 3, 4, 5],
+      Array.from({ length: 500 }, (_, i) => ((i * 7919) % 97) / 7),
+    ]
+    for (const xs of lists) for (const k of [0, 1, 2, 3, 7, xs.length]) expect(argTopKOf(xs, k)).toEqual(bySort(xs, k))
+  })
+
+  it('ranks a NaN first, as argmaxOf does, and takes at most the length of the list', () => {
+    expect(argTopKOf([1, Number.NaN, 3, Number.NaN], 3)).toEqual([1, 3, 2])
+    expect(argTopKOf([2, Number.NaN], 1)[0]).toBe(argmaxOf([2, Number.NaN]))
+    expect(argTopKOf([4, 1], 5)).toEqual([0, 1])
+    expect(argTopKOf([], 3)).toEqual([])
   })
 })
