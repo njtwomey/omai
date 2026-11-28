@@ -20,3 +20,54 @@ maintainer's yes). Times are local.
 | D-013 | 2026-11-07 | Finish the readings before more fix waves: Phase 1 clusters run first (they are light), then the synthesis (P2.1) with the maintainer, then the fixes in the order it sets; a behaviour-changing fix always waits for the synthesis; a behaviour-preserving fix from a Phase 0 scan may run alongside a reading only if it touches nothing the reader is reading                                                                                                                                                                                                                                                                                                     | fix waves started before the readings were done (P3.1, P3.3, P3.11 came from Phase 0 and were independent), and the foundations reader saw files change under it; the plan puts the ranked list before the fixes | in force; proposed by the main session, open to the maintainer overruling                                                                                                          |
 | D-014 | 2026-11-07 | No push, tag or release without the maintainer saying so for that work: everything stays local (commits, merges of agent branches, the full local gate) until they say the job is done                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | the maintainer: "i never said push", "don't push until we're done locally"; four pushes on 2026-11-07 had been made on the strength of "carry on autonomously"                                                   | in force; supersedes the habit of pushing after each gate; the Linux runner finds things the Mac gate misses (F-045), so a push is the maintainer's call when they want that check |
 | D-015 | 2026-11-07 | The maintainer said to crack on without asking for more information: my recommendations in `synthesis.md` are adopted as the decisions. Wave B yes (all of it); failure convention (a): one `status` vocabulary, no throw for non-convergence, invalid arguments throw `OmaiError('value')`; NaN rule (a): elementwise propagate, anything that summarises or decides rejects non-finite input at its boundary; native arrays: start with `random` and `data` only; layering: a check forbidding only clear violations, no total order; the test count may grow by about 0.2%; `numerics/spatial` stays where it is; `@example` and TSDoc gaps folded into the items | the maintainer: "ffs. i said crack on without asking for additional information"                                                                                                                                 | in force; supersedes the wait in D-013; D-014 (no push) stands                                                                                                                     |
+
+## 2026-11-28: decisions from the efficiency audit and the core reviews (open)
+
+From `docs/perf/core-efficiency-audit.md` and the three reviews in `findings/core-*-efficiency.md`, and the questions the fixing
+agents raised. Each has a recommendation; nothing below is done until the maintainer says yes.
+
+**Changes of results in the last bits (one decision for all of them).** Recommendation: accept, where the fixtures' tolerance tiers
+hold (they are set against scipy, numpy and PyTorch, not against omai's own last bits), and regenerate pinned trajectories in the
+same change.
+
+- Faster `erf` and `ndtr` (audit G), the tall SVD and kernel ridge (audit 11, 12).
+- Fused derivative rules with the standard formulas (tensor TB-4, TB-20, TB-21: softplus, relu, softmax family).
+- `solve`'s gradient reusing the forward LU (autodiff AT-8 / numerics NE-5), SPD routes, B-splines, `svdvals`, the real FFT and
+  mixed radix, the matrix equations (numerics batches B, C, D, F, G).
+- Gradients through Jacobians batched too (about 6e-14 relative) and a traced pairwise-distance primitive.
+
+**Summation order** (tensor TB-22). Recommendation: yes, numpy's blocked pairwise sum (1.8x and more accurate), but as its own change
+at the end, because every sum's last bits move and fixtures and pins are regenerated with it.
+
+**Interfaces and defaults.**
+
+1. Fits that pass `past: false` keep no checkpoints (audit 1; tree and forest fits 2x, tens of MB less); `seek` on such a run
+   replays from the start. Recommendation: yes.
+2. Tree records keep the best few candidate splits per feature by default, `record: 'all'` for every one (audit 4). Recommendation: yes.
+3. Checkpoints kept as structured copies and encoded to JSON only on export (autodiff AT-6b; changes what `serialise` returns).
+   Recommendation: yes, as a design change after the batches.
+4. `inv` and `slogdet` take `assume` like `solve`; the inverse from a Cholesky factor is named `choInverse` (numerics NE-6).
+   Recommendation: yes.
+5. `Backend`'s `matmul` gains optional transpose flags (tensor TB-9). Recommendation: yes.
+6. A `-0` in a gradient stays `-0` when a vector is split (autodiff AT-5). Recommendation: yes.
+7. `linprog` settles an infeasible verdict when its two simplex variants agree, without the interior point. Recommendation: yes.
+8. The group lasso solves on the Gram form (changes `GroupLassoState.residual`). Recommendation: yes.
+9. The neighbour search's `auto` rule picks brute force where it is now faster (tie order may change). Recommendation: yes.
+
+**Design items (larger; after the batches).**
+
+- Allocation (autodiff X-1 / tensor TB-23): an arena scoped to `grad`, `vjp` and `vmap` that copies outputs out on return, not a
+  global slab. Recommendation: prototype after tensor batches A to C.
+- A live run that is not copied, with an index per path (autodiff AT-10; session and render). Recommendation: design note first.
+- A staged `linearize` with per-rule residuals (autodiff AT-11, AT-12). Recommendation: not now.
+- Scalar paths for the dynamics maps (fixes agent). Recommendation: not now; the site keeps its loops.
+- The EP message store with structural sharing (passing agent). Recommendation: with the live-run design.
+
+**Smaller questions from the agents.** Recommendation: accept as they did it.
+
+- `kstest`/`ks2samp` return `KsResult`; the binomial `linearModel` reports `classes`; the Bayesian optimisation loop's default
+  grids (15^3 at d = 3 kept); `NaN` for unscored rows in self-training's `confidence`; the four-product `mulhi` kept; the stale
+  changepoint baseline of the EP digest accepted; trainer readouts declared in the trainer base's contract; `mlpRegressor` added;
+  an optional cap on the beam-search tree record.
+- The `beta` of the Bayesian optimisation loop (Srinivas) against `lowerConfidenceBound`'s width: rename the latter's parameter to
+  `kappa` (scikit-optimize's name for the width).
