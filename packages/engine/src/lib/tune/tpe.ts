@@ -7,12 +7,13 @@
 
 import { argmaxOf, type Json } from '../base/index.ts'
 import { hypervolume, nonDominatedSort } from '../optim/index.ts'
-import { foldIn } from '../random/index.ts'
-import { sample } from '../space/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
+import { type SpaceValue, sample } from '../space/index.ts'
 import { assemble, type Leaf, leavesOf, nativeOf } from './_leaves.ts'
 import {
   defaultGamma,
   defaultGammaMultiObjective,
+  type ParzenEstimator,
   type ParzenOptions,
   parzenEstimator,
   parzenSample,
@@ -202,17 +203,9 @@ function observationsOf(study: Study, trials: readonly Trial[], columns: readonl
  * ```
  */
 export function tpeSampler(options: TpeOptions = {}): StudySampler {
-  const nStartup = options.nStartupTrials ?? 10
-  const nCandidates = options.nEiCandidates ?? 24
-  const parzen: ParzenOptions = {
-    ...(options.priorWeight === undefined ? {} : { priorWeight: options.priorWeight }),
-    ...(options.considerMagicClip === undefined ? {} : { considerMagicClip: options.considerMagicClip }),
-    ...(options.considerEndpoints === undefined ? {} : { considerEndpoints: options.considerEndpoints }),
-    ...(options.weights === undefined ? {} : { weights: options.weights }),
-  }
   const config: Json = {
-    nStartupTrials: nStartup,
-    nEiCandidates: nCandidates,
+    nStartupTrials: options.nStartupTrials ?? 10,
+    nEiCandidates: options.nEiCandidates ?? 24,
     priorWeight: options.priorWeight ?? 1,
     considerMagicClip: options.considerMagicClip ?? true,
     considerEndpoints: options.considerEndpoints ?? false,
@@ -222,39 +215,99 @@ export function tpeSampler(options: TpeOptions = {}): StudySampler {
     name: 'tpe',
     config,
     multiObjective: true,
-    ask: (study, key) => {
-      const finished = study.trials.filter((t) => t.state !== 'failed')
-      if (finished.length < nStartup) return sample(study.space, key)
-      const multi = study.directions.length > 1
-      const gamma = options.gamma ?? (multi ? defaultGammaMultiObjective : defaultGamma)
-      const split = splitTrials(study, finished, gamma(finished.length))
-      const leaves = leavesOf(study.space)
-      const natives = finished.map((t) => nativeOf(study.space, t.params))
-      const varying = leaves.map((l) => l.low < l.high)
-      const everywhere = leaves.map(
-        (_, j) => varying[j] === true && natives.every((r) => !Number.isNaN(r[j] ?? Number.NaN)),
-      )
-      const multivariate = options.multivariate ?? !multi
-      const groups: number[][] = []
-      const joint = leaves.flatMap((_, j) => (multivariate && everywhere[j] === true ? [j] : []))
-      if (joint.length > 0) groups.push(joint)
-      for (const [j] of leaves.entries()) if (varying[j] === true && !joint.includes(j)) groups.push([j])
-      const out = leaves.map((l) => (l.low < l.high ? Number.NaN : l.low))
-      for (const [g, columns] of groups.entries()) {
-        const covered = columns.map((c) => leaves[c] as Leaf)
-        const below = observationsOf(study, split.below, columns)
-        const above = observationsOf(study, split.above, columns)
-        const l = parzenEstimator(
-          covered,
-          below,
-          multi ? { ...parzen, predeterminedWeights: below.map(() => 1) } : parzen,
-        )
-        const gEst = parzenEstimator(covered, above, parzen)
-        const candidates = parzenSample(l, foldIn(key, g), nCandidates)
-        const best = candidates[argmaxOf(tpeAcquisition(l, gEst, candidates))] as number[]
-        for (const [i, c] of columns.entries()) out[c] = best[i] as number
-      }
-      return assemble(study.space, leaves, out)
-    },
+    ask: (study, key) => tpeProposal(study, key, options)?.params ?? sample(study.space, key),
   }
+}
+
+/** One group of leaves that TPE models together: its two densities and the candidates it scored. */
+export interface TpeGroup {
+  /** The leaves of the group, as indices into the space's leaves. */
+  readonly columns: readonly number[]
+  /** The density l(x) of the good group and g(x) of the rest, over the group's leaves. */
+  readonly below: ParzenEstimator
+  readonly above: ParzenEstimator
+  /** The candidates drawn from l, as flat numbers of the group's leaves, and their log density ratios. */
+  readonly candidates: readonly (readonly number[])[]
+  readonly scores: readonly number[]
+  /** The index of the candidate taken (the largest ratio). */
+  readonly pick: number
+}
+
+/** What TPE proposes and why: the split, the leaves, each group's densities and candidates, and the configuration. */
+export interface TpeProposal {
+  readonly params: SpaceValue
+  readonly split: TpeSplit
+  readonly leaves: readonly Leaf[]
+  readonly groups: readonly TpeGroup[]
+}
+
+/**
+ * The proposal of the tree-structured Parzen estimator for a study, with everything behind it (what
+ * {@link tpeSampler} asks, opened up for a view): the split of the finished trials into the good group and the rest,
+ * the Parzen estimators l and g of each group of leaves (one joint group of the leaves every trial has in the
+ * multivariate mode, one per leaf otherwise), the candidates drawn from l with their log density ratios, and the
+ * configuration made of each group's best candidate. Undefined while fewer than `nStartupTrials` trials have finished
+ * (the sampler then draws at random).
+ *
+ * @param study - The study.
+ * @param key - The key of the candidates (group g draws from `foldIn(key, g)`).
+ * @param options - The sampler's options.
+ * @returns The proposal, or undefined during the start-up trials.
+ * @concept tree-structured-parzen-estimator
+ * @example
+ * ```ts
+ * import { createStudy, tpeProposal } from 'omai-engine/tune'
+ * import { real } from 'omai-engine/space'
+ * import { key } from 'omai-engine/random'
+ * const trial = (number: number, x: number) =>
+ *   ({ number, params: x, state: 'complete', values: [(x - 0.3) ** 2], intermediate: [], source: 'x' }) as const
+ * const study = createStudy(real(0, 1), { trials: [0.1, 0.25, 0.5, 0.7, 0.9].map((x, i) => trial(i, x)) })
+ * const p = tpeProposal(study, key(0), { nStartupTrials: 3 })
+ * [p?.split.below.length, p?.groups[0]?.candidates.length] // => [1, 24]
+ * ```
+ */
+export function tpeProposal(study: Study, key: Key, options: TpeOptions = {}): TpeProposal | undefined {
+  const nStartup = options.nStartupTrials ?? 10
+  const nCandidates = options.nEiCandidates ?? 24
+  const parzen: ParzenOptions = {
+    ...(options.priorWeight === undefined ? {} : { priorWeight: options.priorWeight }),
+    ...(options.considerMagicClip === undefined ? {} : { considerMagicClip: options.considerMagicClip }),
+    ...(options.considerEndpoints === undefined ? {} : { considerEndpoints: options.considerEndpoints }),
+    ...(options.weights === undefined ? {} : { weights: options.weights }),
+  }
+  const finished = study.trials.filter((t) => t.state !== 'failed')
+  if (finished.length < nStartup) return undefined
+  const multi = study.directions.length > 1
+  const gamma = options.gamma ?? (multi ? defaultGammaMultiObjective : defaultGamma)
+  const split = splitTrials(study, finished, gamma(finished.length))
+  const leaves = leavesOf(study.space)
+  const natives = finished.map((t) => nativeOf(study.space, t.params))
+  const varying = leaves.map((l) => l.low < l.high)
+  const everywhere = leaves.map(
+    (_, j) => varying[j] === true && natives.every((r) => !Number.isNaN(r[j] ?? Number.NaN)),
+  )
+  const multivariate = options.multivariate ?? !multi
+  const columnsOf: number[][] = []
+  const joint = leaves.flatMap((_, j) => (multivariate && everywhere[j] === true ? [j] : []))
+  if (joint.length > 0) columnsOf.push(joint)
+  for (const [j] of leaves.entries()) if (varying[j] === true && !joint.includes(j)) columnsOf.push([j])
+  const out = leaves.map((l) => (l.low < l.high ? Number.NaN : l.low))
+  const groups: TpeGroup[] = columnsOf.map((columns, g) => {
+    const covered = columns.map((c) => leaves[c] as Leaf)
+    const belowRows = observationsOf(study, split.below, columns)
+    const aboveRows = observationsOf(study, split.above, columns)
+    const below = parzenEstimator(
+      covered,
+      belowRows,
+      multi ? { ...parzen, predeterminedWeights: belowRows.map(() => 1) } : parzen,
+    )
+    const above = parzenEstimator(covered, aboveRows, parzen)
+    const candidates = parzenSample(below, foldIn(key, g), nCandidates)
+    const scores = tpeAcquisition(below, above, candidates)
+    const pick = argmaxOf(scores)
+    const best = candidates[pick] as number[]
+    for (const [i, c] of columns.entries()) out[c] = best[i] as number
+    return { columns, below, above, candidates, scores, pick }
+  })
+  return { params: assemble(study.space, leaves, out), split, leaves, groups }
 }

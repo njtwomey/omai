@@ -4832,7 +4832,15 @@ resumed at trial t draws exactly what an uninterrupted run would.
 - `parzen.ts`: Optuna's Parzen estimators (bandwidths, prior, weights; truncated normals, stepped and log leaves,
   options), their densities and draws, gamma and weight functions, the TPE acquisition log l(x) - log g(x).
 - `tpe.ts`: the tree-structured Parzen estimator sampler as Optuna's: the good/bad split (with pruned trials, and for
-  several objectives non-dominated ranks with hypervolume subset selection), multivariate and independent modes.
+  several objectives non-dominated ranks with hypervolume subset selection), multivariate and independent modes;
+  `tpeProposal`, the sampler's proposal opened up (the split, each group's densities, candidates and scores).
+- `tpe-loop.ts`: `tpeAlgorithm`, TPE minimisation as an `Algorithm` with Optuna's defaults whose states hold the
+  observations, the good group and its threshold, the good and bad densities and their ratio along each parameter, the
+  candidates with their scores and the next configuration.
+- `simulation.ts`: `simulateSchedule`, successive halving, Hyperband and ASHA run over learning curves (a table or a
+  function) by one or several workers in simulated time, one finished evaluation per step, recording every evaluation
+  (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent. BOHB and
+  population-based training are not there yet.
 - `surrogate.ts`: the Gaussian-process surrogate of Bayesian optimisation (Matern 5/2 with ARD and Hamming distance
   for options, MAP hyperparameters with Optuna's priors, the noise fitted or held fixed; from `kernels`, `stochastic`
   and `optim`), its posterior covariance for joint draws, `gpSurrogate` (fixed hyperparameters) and `gpPosterior`.
@@ -4850,7 +4858,8 @@ resumed at trial t draws exactly what an uninterrupted run would.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
-  `nextAssignment` (samples and promotions that a study runs, with budgets), and `halvingPlan` (scikit-learn's halving
+  `nextAssignment` (samples and promotions that a study runs, with budgets), `nextParallelAssignment` (the same with
+  evaluations still running: a synchronous rung waits for the one below it), and `halvingPlan` (scikit-learn's halving
   iterations).
 - `wrappers.ts`: familiar entry points built on studies: `gridSearchCv`, `randomizedSearchCv`, `halvingGridSearchCv`,
   `halvingRandomSearchCv`. Each is a `learn` estimator (fitted values revive and carry the best model's verbs), so
