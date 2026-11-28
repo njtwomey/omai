@@ -39,8 +39,8 @@ import {
   diagEmbed,
   diagPart,
   identity as identityOf,
-  matrices,
   matrixShape,
+  matrixViews,
   mT,
   namingNonFinite,
 } from './_matrix.ts'
@@ -70,7 +70,8 @@ const svdPrimitive: Primitive<SvdParams> = definePrimitive<SvdParams>({
     const av = a as NonNullable<typeof a>
     const { batch, m, n } = matrixShape(av.shape, 'svd')
     const k = Math.min(m, n)
-    const results = matrices(av, 'svd').map((x) => svdKernel(x, m, n, method))
+    // The kernel copies what it writes, so float64 data is read in place.
+    const results = matrixViews(av, 'svd').map((x) => svdKernel(x, m, n, method))
     const dtype = av.dtype as FloatDType
     const vh = results.map((r) => {
       const t = new Float64Array(k * n)
