@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { policies, recorder, runAlgorithm, snapshotOf, stateToJson } from '../trace/index.ts'
 import {
   ceemdan,
   ceemdanAlgorithm,
@@ -12,6 +12,7 @@ import {
   emdContract,
   fixedSiftStop,
   sdStop,
+  vmdAlgorithm,
 } from './decompositions.ts'
 import { siftStops } from './emd-options.ts'
 
@@ -132,5 +133,34 @@ describe('siftStops: the slot', () => {
     expect(steps).toBe(3)
     expect(sdStop(0.2).name).toBe('sd')
     expect(siftStops.where((p) => p.fixedCount)).toEqual(['fixed'])
+  })
+})
+
+describe('the VMD algorithm grows nothing per step and keeps the Algorithm contract', () => {
+  const signal = Array.from(
+    { length: 120 },
+    (_, i) => Math.cos(2 * Math.PI * 0.05 * i) + Math.cos(2 * Math.PI * 0.25 * i),
+  )
+
+  it('resumes from a serialised state to the same iterate, and leaves the stored state as it was', () => {
+    const alg = vmdAlgorithm(signal, { k: 2 })
+    const whole = runAlgorithm(alg, { maxSteps: 40 })
+    const stored = JSON.parse(JSON.stringify(alg.serialise?.(runAlgorithm(alg, { maxSteps: 15 }).state)))
+    const copy = JSON.stringify(stored)
+    const rest = runAlgorithm(alg, { maxSteps: 25, start: { state: stored, step: 15, serialised: true } })
+    expect(stateToJson(rest.state)).toEqual(stateToJson(whole.state))
+    expect(JSON.stringify(stored)).toBe(copy)
+  })
+
+  it('a snapshot is not changed by later steps, the live state is', () => {
+    const alg = vmdAlgorithm(signal, { k: 2 })
+    const ctx = { t: 0, wants: () => false, log: () => undefined, emit: () => undefined } as never
+    let s = alg.init(undefined as never)
+    s = alg.step(s, ctx)
+    const kept = snapshotOf(alg, s)
+    const before = stateToJson(kept)
+    alg.step(alg.step(s, ctx), ctx)
+    expect(stateToJson(kept)).toEqual(before)
+    expect(stateToJson(s)).not.toEqual(before)
   })
 })

@@ -609,7 +609,11 @@ export interface VmdOptions {
   readonly maxIter?: number
 }
 
-/** The ADMM state of VMD: mode spectra on the mirrored half-plane, centre frequencies and the multiplier. */
+/**
+ * The ADMM state of VMD: mode spectra on the mirrored half-plane, centre frequencies and the multiplier. A step writes
+ * the new spectra over the buffers of the iterate before the previous one and updates the multiplier and the running
+ * sum in place (copying every spectrum each step was most of the cost of a run); keep a state through `snapshotOf`.
+ */
 export interface VmdState {
   readonly uRe: Float64Array[]
   readonly uIm: Float64Array[]
@@ -683,6 +687,9 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
   const tau = options.tau ?? 0
   const dc = options.dc ?? false
   const half = Math.floor(t / 2)
+  // Scratch for the change of a spectrum in one step, filled before every use.
+  const changeRe = new Float64Array(t)
+  const changeIm = new Float64Array(t)
   return {
     name: 'vmd',
     config: { k, alpha, tau, dc, init: options.init ?? 'uniform' } as Json,
@@ -702,11 +709,12 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
       prevOmega: new Float64Array(k),
     }),
     step: (st) => {
-      const uRe = st.uRe.map((u) => Float64Array.from(u))
-      const uIm = st.uIm.map((u) => Float64Array.from(u))
+      // The new spectra go into the buffers of the iterate two steps back: this step reads only the last iterate.
+      const uRe = st.prevRe
+      const uIm = st.prevIm
       const omega = Float64Array.from(st.omega)
-      const sumRe = Float64Array.from(st.sumRe)
-      const sumIm = Float64Array.from(st.sumIm)
+      const sumRe = st.sumRe
+      const sumIm = st.sumIm
       for (let m = 0; m < k; m++) {
         const prevLast = m === 0 ? (st.uRe[k - 1] as Float64Array) : (uRe[m - 1] as Float64Array)
         const prevLastIm = m === 0 ? (st.uIm[k - 1] as Float64Array) : (uIm[m - 1] as Float64Array)
@@ -730,8 +738,8 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
         }
         if (!(dc && m === 0)) omega[m] = num / den
       }
-      const lambdaRe = Float64Array.from(st.lambdaRe)
-      const lambdaIm = Float64Array.from(st.lambdaIm)
+      const lambdaRe = st.lambdaRe
+      const lambdaIm = st.lambdaIm
       let diff = Number.EPSILON
       for (let i = 0; i < t; i++) {
         let sr = 0
@@ -746,9 +754,13 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
       for (let m = 0; m < k; m++) {
         const ur = uRe[m] as Float64Array
         const ui = uIm[m] as Float64Array
-        const dr = Float64Array.from(ur, (v, i) => v - (st.uRe[m]?.[i] ?? 0))
-        const di = Float64Array.from(ui, (v, i) => v - (st.uIm[m]?.[i] ?? 0))
-        diff += (ddot(dr, dr) + ddot(di, di)) / t
+        const oldRe = st.uRe[m] as Float64Array
+        const oldIm = st.uIm[m] as Float64Array
+        for (let i = 0; i < t; i++) {
+          changeRe[i] = (ur[i] ?? 0) - (oldRe[i] ?? 0)
+          changeIm[i] = (ui[i] ?? 0) - (oldIm[i] ?? 0)
+        }
+        diff += (ddot(changeRe, changeRe) + ddot(changeIm, changeIm)) / t
       }
       return {
         uRe,
@@ -769,6 +781,26 @@ export function vmdAlgorithm(x: TensorLike, options: VmdOptions): Algorithm<VmdS
       metrics: { update: st.diff },
       tensors: { omega: { role: 'state', value: st.omega } },
     }),
+    snapshot: (st) => copyVmdState(st),
+    serialise: (st) => stateToJson(st),
+    deserialise: (j) => stateFromJson(j) as VmdState,
+  }
+}
+
+function copyVmdState(st: VmdState): VmdState {
+  const copies = (us: readonly Float64Array[]): Float64Array[] => us.map((u) => Float64Array.from(u))
+  return {
+    uRe: copies(st.uRe),
+    uIm: copies(st.uIm),
+    omega: Float64Array.from(st.omega),
+    lambdaRe: Float64Array.from(st.lambdaRe),
+    lambdaIm: Float64Array.from(st.lambdaIm),
+    sumRe: Float64Array.from(st.sumRe),
+    sumIm: Float64Array.from(st.sumIm),
+    diff: st.diff,
+    prevRe: copies(st.prevRe),
+    prevIm: copies(st.prevIm),
+    prevOmega: Float64Array.from(st.prevOmega),
   }
 }
 
