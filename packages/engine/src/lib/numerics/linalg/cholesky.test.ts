@@ -2,10 +2,22 @@
 // subnormal worth (numerics review, 2026-11-14): `choSolve(cholesky(diag(2.7e-310, 1)), [1, 1])` divided by the pivot
 // 1.64e-155 twice and returned [Infinity, 1], and the Infinity times a 0 further on was NaN.
 import { describe, expect, it } from 'vitest'
-import { grad } from '../../autodiff/index.ts'
+import { grad, vmap } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { add, cast, eye, matmul, mul, sum, toArray, transpose, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  cast,
+  eye,
+  matmul,
+  mul,
+  reshape,
+  sum,
+  tensor,
+  toArray,
+  transpose,
+  type Value,
+} from '../../tensor/index.ts'
 import * as L from './index.ts'
 
 const subnormal = [
@@ -184,5 +196,96 @@ describe('choleskyJitter reads its input in place and factors it once', () => {
     const viaJitter = grad((m: Value) => sum(L.choleskyJitter(m).l))(a)
     const direct = grad((m: Value) => sum(L.cholesky(m)))(a)
     expect(toArray(viaJitter)).toEqual(toArray(direct))
+  })
+})
+
+/** Every entry equal as by Object.is (the same bits, the sign of zero included). */
+function expectSameBits(actual: unknown, expected: unknown): void {
+  const a = [actual].flat(4) as number[]
+  const e = [expected].flat(4) as number[]
+  expect(a.length).toBe(e.length)
+  for (const [i, v] of a.entries()) expect(Object.is(v, e[i]), `entry ${i}: ${v} against ${e[i]}`).toBe(true)
+}
+
+describe('choSolve with one factor for a batch of right-hand sides (numerics efficiency review, NE-4)', () => {
+  const l = L.cholesky([
+    [4, 2, 0.5],
+    [2, 3, -1],
+    [0.5, -1, 5],
+  ])
+  const b = tensor([
+    [[1], [0], [0]],
+    [[0], [1], [0]],
+    [[0], [0], [1]],
+    [[1], [-2], [0.25]],
+  ])
+
+  it('gives the bits of the member-by-member solves, directly, under vmap and in the gradient', () => {
+    const batched = toArray(L.choSolve(l, b))
+    const members = (toArray(b) as number[][][]).map((m) => toArray(L.choSolve(l, tensor(m))))
+    expectSameBits(batched, members)
+    expectSameBits(
+      toArray(vmap((v: Value) => L.choSolve(l, v))(reshape(b, [4, 3]))),
+      (members as number[][][]).map((m) => m.map((r) => r[0])),
+    )
+    const loss = (x: Value): Value => sum(mul(x, L.choSolve(l, x)))
+    expectSameBits(
+      toArray(grad(loss)(b)),
+      (toArray(b) as number[][][]).map((m) => toArray(grad(loss)(tensor(m)))),
+    )
+  })
+
+  it('is the inverse on the identity columns (numpy.linalg.inv of the matrix, to 1e-12)', () => {
+    // inv([[4, 2, 0.5], [2, 3, -1], [0.5, -1, 5]]) from numpy.linalg.inv.
+    const inverse = [
+      [0.42105263157894735, -0.3157894736842105, -0.10526315789473684],
+      [-0.3157894736842105, 0.5939849624060151, 0.15037593984962405],
+      [-0.10526315789473684, 0.15037593984962405, 0.24060150375939848],
+    ]
+    const x = toArray(L.choSolve(l, b)) as number[][][]
+    for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) expect(x[c]?.[r]?.[0]).toBeCloseTo(inverse[r]?.[c] ?? 0, 12)
+  })
+})
+
+describe('cholesky measures its input in one pass (numerics efficiency review, NE-11)', () => {
+  const spd = [
+    [4, 2, 0.5],
+    [2, 3, -1],
+    [0.5, -1, 5],
+  ]
+
+  it('reports in the order of separate checks: a non-finite entry anywhere, then each matrix in turn', () => {
+    const asymmetric = spd.map((row, i) => row.map((v, j) => (i === 0 && j === 1 ? v + 40 : v)))
+    const withNaN = spd.map((row, i) => row.map((v, j) => (i === 1 && j === 2 ? Number.NaN : v)))
+    // The NaN is entry 14 of the batch (matrix 1, row 1, column 2), and wins over the asymmetry of matrix 0.
+    expect(() => L.cholesky([asymmetric, withNaN])).toThrow(
+      'cholesky: input has a non-finite entry (NaN at index 14); the routine needs finite numbers',
+    )
+    const indefinite = spd.map((row, i) => row.map((v, j) => (i === 0 && j === 0 ? -1 : v)))
+    expect(() => L.cholesky([indefinite, asymmetric])).toThrow('cholesky: matrix is not positive definite')
+    expect(() => L.cholesky([spd, asymmetric])).toThrow(
+      /cholesky: the matrix is not symmetric \(entries \[0, 1\] and \[1, 0\]/,
+    )
+  })
+
+  it('reads the symmetric part 0.5 a_ij + 0.5 a_ji entry by entry, with its bits', () => {
+    // Half of the smallest subnormal rounds to 0, so the symmetric part of [[1, 0], [5e-324, 1]] is the identity, where the
+    // lower triangle alone (numpy) would keep 5e-324.
+    expect(
+      toArray(
+        L.cholesky([
+          [1, 0],
+          [5e-324, 1],
+        ]),
+      ),
+    ).toEqual([
+      [1, 0],
+      [0, 1],
+    ])
+    // At scale 1e-200 the matrix is scaled by a power of two first: the factor is that of the unit-scale matrix times 1e-100.
+    const small = toArray(L.cholesky(spd.map((row) => row.map((v) => v * 1e-200)))) as number[][]
+    const unit = toArray(L.cholesky(spd)) as number[][]
+    for (const [i, row] of unit.entries())
+      for (const [j, v] of row.entries()) expect(small[i]?.[j]).toBeCloseTo(v * 1e-100, 112)
   })
 })

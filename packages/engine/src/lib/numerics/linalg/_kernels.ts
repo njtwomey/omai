@@ -20,29 +20,34 @@ function symmetrised(a: Float64Array, n: number): Float64Array {
 /**
  * Cholesky factor L (lower, A = L L^T) of the symmetric part of an n x n matrix (identical to reading the lower triangle
  * when A is symmetric, and consistent with the derivative rule, which treats A as symmetric); throws when not positive
- * definite.
+ * definite. The input is only read (a view into a tensor's storage is safe). `exponent` is {@link scaleExponent} of the
+ * input, for a caller that has measured it already in its own pass over the matrix.
  */
-export function choleskyKernel(input: Float64Array, n: number): Float64Array {
+export function choleskyKernel(input: Float64Array, n: number, exponent: number = scaleExponent(input)): Float64Array {
   // A matrix far from unit scale is scaled by an even power of two (so that the factor scales by its square root, exactly) and
-  // the factor scaled back: the pivots of entries near 1e308 or in the subnormals then keep their digits.
-  const e = 2 * Math.floor(scaleExponent(input) / 2)
+  // the factor scaled back: the pivots of entries near 1e308 or in the subnormals then keep their digits. The scaled matrix
+  // has its largest entry in [1, 4), so its own exponent is 0.
+  const e = 2 * Math.floor(exponent / 2)
   if (e !== 0) {
     const l = choleskyKernel(
       input.map((x) => scaleByPow2(x, -e)),
       n,
+      0,
     )
     return l.map((x) => scaleByPow2(x, e / 2))
   }
-  const a = symmetrised(input, n)
+  // Each entry is read as the symmetric part's `0.5 a_ij + 0.5 a_ji` (the expression of `symmetrised`, so the same bits)
+  // where it is needed, the diagonal and the lower triangle, instead of from a symmetrised copy of the whole matrix.
   const l = new Float64Array(n * n)
   for (let j = 0; j < n; j++) {
-    let d = a[j * n + j] ?? 0
+    const ajj = input[j * n + j] ?? 0
+    let d = 0.5 * ajj + 0.5 * ajj
     for (let k = 0; k < j; k++) d -= (l[j * n + k] ?? 0) ** 2
     if (!(d > 0)) throw new OmaiError('value', 'cholesky: matrix is not positive definite')
     const ljj = Math.sqrt(d)
     l[j * n + j] = ljj
     for (let i = j + 1; i < n; i++) {
-      let s = a[i * n + j] ?? 0
+      let s = 0.5 * (input[i * n + j] ?? 0) + 0.5 * (input[j * n + i] ?? 0)
       for (let k = 0; k < j; k++) s -= (l[i * n + k] ?? 0) * (l[j * n + k] ?? 0)
       l[i * n + j] = s / ljj
     }
@@ -64,13 +69,19 @@ export interface TriangularOptions {
  */
 const ROW_ORDER_FROM = 4
 
-/** X with op(T) X = B, T the given triangle of an n x n matrix, B n x k; throws when a diagonal entry (not taken as 1) is 0. */
+/**
+ * X with op(T) X = B, T the given triangle of an n x n matrix, B n x k; throws when a diagonal entry (not taken as 1) is 0.
+ * Neither input is written to (views into a tensor's storage are safe). `columns` is the width of the independent systems
+ * that B holds side by side (the members of a batch solved with one matrix): a solution that overflows from finite inputs is
+ * an error, and the inputs that count are T and the columns of that system only, as if each had been solved alone.
+ */
 export function triangularKernel(
   t: Float64Array,
   b: Float64Array,
   n: number,
   k: number,
   o: TriangularOptions,
+  columns: number = k,
 ): Float64Array {
   const diagonal = n + 1
   if (!o.unitDiagonal)
@@ -80,14 +91,14 @@ export function triangularKernel(
           'value',
           `solveTriangular: the triangular factor is singular (zero on the diagonal at ${i})`,
         )
-  if (k < ROW_ORDER_FROM) return triangularByColumns(t, b, n, k, o)
-  const x = Float64Array.from(b)
+  if (k < ROW_ORDER_FROM) return triangularByColumns(t, b, n, k, o, columns)
+  const x = b.slice()
   // Entry (i, j) of op(T) is t[i * rowStride + j * colStride]: the same element, read without a call per entry.
   const rowStride = o.transpose ? 1 : n
   const colStride = o.transpose ? n : 1
   // Solving with the transpose of a lower triangle is an upper-triangular solve, and vice versa.
   const forward = o.lower !== o.transpose
-  let finiteInputs: boolean | undefined
+  let finite: ((c: number) => boolean) | undefined
   // Row i of X is its row of B less the rows already solved, each scaled by its entry of op(T), taken in the order of j
   // as the column loop takes them: every entry gets the same subtractions in the same order, so the same bits.
   for (let step = 0; step < n; step++) {
@@ -107,13 +118,11 @@ export function triangularKernel(
     }
     // A value out of the double range from finite inputs is an error, raised by the column loop with its own order of
     // checks and its message; from inputs that hold a NaN or an infinity it is the answer.
-    if (finiteInputs !== false)
-      for (let c = 0; c < k; c++) {
-        if (Number.isFinite(x[xi + c] ?? 0)) continue
-        finiteInputs = !hasNonFinite(t) && !hasNonFinite(b)
-        if (finiteInputs) return triangularByColumns(t, b, n, k, o)
-        break
-      }
+    for (let c = 0; c < k; c++) {
+      if (Number.isFinite(x[xi + c] ?? 0)) continue
+      finite ??= finiteSystems(t, b, n, k, columns)
+      if (finite(c)) return triangularByColumns(t, b, n, k, o, columns)
+    }
   }
   return x
 }
@@ -125,13 +134,14 @@ function triangularByColumns(
   n: number,
   k: number,
   o: TriangularOptions,
+  columns: number,
 ): Float64Array {
-  const x = Float64Array.from(b)
+  const x = b.slice()
   const rowStride = o.transpose ? 1 : n
   const colStride = o.transpose ? n : 1
   const diagonal = rowStride + colStride
   const forward = o.lower !== o.transpose
-  let finiteInputs: boolean | undefined
+  let finite: ((c: number) => boolean) | undefined
   for (let c = 0; c < k; c++) {
     for (let step = 0; step < n; step++) {
       const i = forward ? step : n - 1 - step
@@ -142,8 +152,8 @@ function triangularByColumns(
       const value = o.unitDiagonal ? s : s / (t[i * diagonal] ?? 0)
       x[i * k + c] = value
       if (!Number.isFinite(value)) {
-        finiteInputs ??= !hasNonFinite(t) && !hasNonFinite(b)
-        if (finiteInputs)
+        finite ??= finiteSystems(t, b, n, k, columns)
+        if (finite(c))
           throw new OmaiError(
             'value',
             `solveTriangular: the solution overflows the double range (a diagonal entry of the factor is too small for the right-hand side: the matrix is numerically singular, row ${i})`,
@@ -160,12 +170,41 @@ function hasNonFinite(a: ArrayLike<number>): boolean {
   return false
 }
 
+/**
+ * Whether the inputs of the system that holds column c are all finite: T, and the columns of B (n x k) that belong to the
+ * same system of `columns` columns. Read only on the rare path where a result is already non-finite; each answer is kept.
+ */
+function finiteSystems(
+  t: Float64Array,
+  b: Float64Array,
+  n: number,
+  k: number,
+  columns: number,
+): (c: number) => boolean {
+  const matrix = !hasNonFinite(t)
+  // 0: not looked at yet, 1: finite, 2: holds a NaN or an infinity.
+  const known = new Uint8Array(columns > 0 ? Math.ceil(k / columns) : 0)
+  return (c) => {
+    if (!matrix) return false
+    const system = Math.floor(c / columns)
+    if (known[system] === 0) {
+      const from = system * columns
+      const to = Math.min(k, from + columns)
+      let finite = true
+      for (let i = 0; i < n && finite; i++)
+        for (let q = from; q < to && finite; q++) finite = Number.isFinite(b[i * k + q] ?? 0)
+      known[system] = finite ? 1 : 2
+    }
+    return known[system] === 1
+  }
+}
+
 /** LU with partial pivoting: P A = L U, returned packed (unit L below the diagonal, U on and above) with the row order. */
 export function luKernel(
   a: Float64Array,
   n: number,
 ): { lu: Float64Array; perm: Int32Array; piv: Int32Array; sign: number } {
-  const lu = Float64Array.from(a)
+  const lu = a.slice()
   const perm = Int32Array.from({ length: n }, (_, i) => i)
   // LAPACK's pivot indices: row j was interchanged with row piv[j] at step j.
   const piv = Int32Array.from({ length: n }, (_, i) => i)
@@ -273,7 +312,7 @@ function frexp(x: number): [number, number] {
 /** Reduced QR by Householder reflections: Q (m x k, orthonormal columns) and R (k x n, upper), k = min(m, n). */
 export function qrKernel(a: Float64Array, m: number, n: number): { q: Float64Array; r: Float64Array } {
   const k = Math.min(m, n)
-  const work = Float64Array.from(a)
+  const work = a.slice()
   const vs: Float64Array[] = []
   const dots = new Float64Array(Math.max(n, k))
   for (let j = 0; j < k; j++) {
@@ -696,7 +735,7 @@ function completeColumns(u: Float64Array, m: number, k: number, filled: readonly
 
 /** Reduced SVD of a tall or square matrix (m >= n) by one-sided Jacobi: U (m x n), s (n, descending), V (n x n). */
 function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: Float64Array; v: Float64Array } {
-  const u = Float64Array.from(a)
+  const u = a.slice()
   const v = new Float64Array(n * n)
   for (let i = 0; i < n; i++) v[i * n + i] = 1
   for (let sweep = 0; sweep < 100; sweep++) {
@@ -768,7 +807,7 @@ function svdGolubKahan(
   m: number,
   n: number,
 ): { u: Float64Array; s: Float64Array; v: Float64Array } {
-  const a = Float64Array.from(input)
+  const a = input.slice()
   const v = new Float64Array(n * n)
   const w = new Float64Array(n)
   const rv1 = new Float64Array(n)
@@ -1001,12 +1040,25 @@ export function scaleByPow2(x: number, k: number): number {
  * The Euclidean norm of `norm` squares the entries and needs less, so it takes the same exponent.
  */
 export function scaleExponent(a: ArrayLike<number>): number {
-  let largest = 0
-  for (let i = 0; i < a.length; i++) {
+  // The largest and the smallest entry, and x - x summed (0 while every entry is finite, NaN after a NaN or an infinity),
+  // in a loop without calls or early exits: max(hi, -lo) is the largest magnitude, the value a loop of Math.max(|x|) gives,
+  // at about 1 ns an entry where that loop ran at 5 to 12 ns in most call patterns.
+  let hi = 0
+  let lo = 0
+  let check = 0
+  const size = a.length
+  for (let i = 0; i < size; i++) {
     const x = a[i] ?? 0
-    if (!Number.isFinite(x)) return 0
-    largest = Math.max(largest, Math.abs(x))
+    check += x - x
+    if (x > hi) hi = x
+    else if (x < lo) lo = x
   }
+  if (check !== 0) return 0
+  return scaleExponentOf(Math.max(hi, -lo))
+}
+
+/** {@link scaleExponent} of a matrix of finite entries whose largest magnitude is `largest`, for a caller that has scanned it already. */
+export function scaleExponentOf(largest: number): number {
   if (largest === 0 || (largest >= 2 ** -100 && largest <= 2 ** 100)) return 0
   return Math.floor(Math.log2(largest))
 }

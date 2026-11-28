@@ -24,7 +24,7 @@ import {
 } from '../../tensor/index.ts'
 import { assertFinite } from '../_vector.ts'
 import { qrKernel } from './_kernels.ts'
-import { asColumns, assemble, broadcastBatch, matrices, matrixShape, mT, namingNonFinite } from './_matrix.ts'
+import { asColumns, assemble, broadcastBatch, matrixShape, matrixViews, mT, namingNonFinite } from './_matrix.ts'
 import { dnrm2 } from './blas.ts'
 import { pinv } from './svd.ts'
 import { triangularSolve } from './triangular.ts'
@@ -56,7 +56,8 @@ const qrPrimitive: Primitive<null> = definePrimitive<null>({
     const av = a as NonNullable<typeof a>
     const { batch, m, n } = matrixShape(av.shape, 'qr')
     const k = Math.min(m, n)
-    const results = matrices(av, 'qr').map((x) => qrKernel(x, m, n))
+    // The kernel copies the matrix it reduces, so float64 data is read in place.
+    const results = matrixViews(av, 'qr').map((x) => qrKernel(x, m, n))
     const dtype = av.dtype as FloatDType
     return [
       assemble(

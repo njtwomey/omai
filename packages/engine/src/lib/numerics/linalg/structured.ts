@@ -8,7 +8,6 @@ import { OmaiError } from '../../base/index.ts'
 import {
   add,
   arg,
-  batchLeading,
   bind1,
   concat,
   definePrimitive,
@@ -38,7 +37,18 @@ import {
 } from '../../tensor/index.ts'
 import { assertFinite } from '../_vector.ts'
 import { bandedSolveKernel, toeplitzSolveKernel } from './_banded.ts'
-import { asColumns, assemble, broadcastBatch, matrices, matrixShape, mT } from './_matrix.ts'
+import {
+  asColumns,
+  assemble,
+  batchSolve,
+  broadcastSolve,
+  float64Of,
+  matrixShape,
+  matrixViews,
+  mT,
+  pairMatrices,
+  solveColumns,
+} from './_matrix.ts'
 import { solve } from './lu.ts'
 
 const indexMatrix = (rows: number, cols: number, f: (i: number, j: number) => number): number[] =>
@@ -221,11 +231,19 @@ const bandedPrimitive: Primitive<BandParams> = definePrimitive<BandParams>({
     if (rows !== lower + upper + 1) throw new OmaiError('shape', `solveBanded: ab needs ${lower + upper + 1} rows`)
     const { batch, m: rhsRows, n: k } = matrixShape(rhs.shape, 'solveBanded')
     if (rhsRows !== n) throw new OmaiError('shape', `solveBanded: b has ${rhsRows} rows, the matrix has ${n}`)
-    const bs = matrices(rhs, 'solveBanded')
-    const parts = matrices(band, 'solveBanded').map((m, i) =>
-      bandedSolveKernel(m, lower, upper, n, bs[i] as Float64Array, k),
-    )
-    return [assemble(rhs, rhs.dtype as FloatDType, batch, [n, k], parts)]
+    // The kernel reads the band and copies the right-hand side, so float64 operands are read in place.
+    const bs = matrixViews(rhs, 'solveBanded')
+    const bands = matrixViews(band, 'solveBanded')
+    const dtype = rhs.dtype as FloatDType
+    if (pairMatrices('solveBanded', bands.length, bs.length) === 'shared') {
+      // One band for a batch of right-hand sides: one elimination over all their columns.
+      const out = solveColumns(bs, n, k, dtype, (columns, width) =>
+        bandedSolveKernel(bands[0] as Float64Array, lower, upper, n, columns, width),
+      )
+      return [rhs.backend.wrap(dtype, [...rhs.shape], out)]
+    }
+    const parts = bands.map((m, i) => bandedSolveKernel(m, lower, upper, n, bs[i] as Float64Array, k))
+    return [assemble(rhs, dtype, batch, [n, k], parts)]
   },
   // X = A^{-1} B: dX = A^{-1} (dB - dA X), with dA in band storage.
   jvp: ([ab], [tab, tb], p, [x]) => {
@@ -245,7 +263,7 @@ const bandedPrimitive: Primitive<BandParams> = definePrimitive<BandParams>({
     })
     return [bandedCotangent(gb, x as Value, p.lower, p.upper), gb]
   },
-  batch: (xs, ds, p, n) => batchLeading(bandedPrimitive, xs, ds, p, n),
+  batch: (xs, ds, p, n) => batchSolve(bandedPrimitive, xs, ds, p, n),
   describe: (p) => `${p.lower} sub- and ${p.upper} super-diagonals`,
 })
 
@@ -314,7 +332,7 @@ export function solveBanded(bandwidths: readonly [number, number], ab: TensorLik
   if (band.shape.length < 2 || (band.shape[band.shape.length - 2] ?? 0) !== l + u + 1)
     throw new OmaiError('shape', `solveBanded: ab needs ${l + u + 1} rows`)
   const cols = asColumns(band, rhs)
-  const [bandB, rhsB] = broadcastBatch(band, cols.b)
+  const [bandB, rhsB] = broadcastSolve(band, cols.b)
   const x = bind1(bandedPrimitive, [bandB, rhsB], { lower: l, upper: u })
   return cols.vector ? squeeze(x, -1) : x
 }
@@ -346,13 +364,8 @@ const toeplitzPrimitive: Primitive<null> = definePrimitive<null>({
     assertFinite('solveToeplitz', col.data, 'c')
     assertFinite('solveToeplitz', row.data, 'r')
     assertFinite('solveToeplitz', rhs.data, 'b')
-    const x = toeplitzSolveKernel(
-      Float64Array.from(col.data),
-      Float64Array.from(row.data),
-      n,
-      Float64Array.from(rhs.data),
-      k,
-    )
+    // The kernel only reads its inputs.
+    const x = toeplitzSolveKernel(float64Of(col.data), float64Of(row.data), n, float64Of(rhs.data), k)
     return [assemble(rhs, rhs.dtype as FloatDType, [], [n, k], [x])]
   },
   // X = T^{-1} B: dX = T^{-1} (dB - dT X), dT the Toeplitz matrix of the tangents of c and r.

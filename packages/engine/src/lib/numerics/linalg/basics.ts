@@ -47,8 +47,8 @@ import { detKernel, scaleExponent, slogdetKernel } from './_kernels.ts'
 import {
   assemble,
   identity,
-  matrices,
   matrixShape,
+  matrixViews,
   mT,
   namingNonFinite,
   relativeAsymmetry,
@@ -74,7 +74,7 @@ const slogdetPrimitive: Primitive<null> = definePrimitive<null>({
     const results =
       n === 0
         ? Array.from({ length: batch.reduce((p, d) => p * d, 1) }, () => ({ sign: 1, logabsdet: 0 }))
-        : matrices(av).map((m) => slogdetKernel(m, n))
+        : matrixViews(av).map((m) => slogdetKernel(m, n))
     const dtype = av.dtype as FloatDType
     return [
       assemble(
@@ -147,7 +147,7 @@ const detPrimitive: Primitive<null> = definePrimitive<null>({
     const results =
       n === 0
         ? Array.from({ length: batch.reduce((p, d) => p * d, 1) }, () => 1)
-        : matrices(av).map((m) => detKernel(m, n))
+        : matrixViews(av).map((m) => detKernel(m, n))
     return [
       assemble(
         av,
@@ -314,7 +314,8 @@ function euclidean(v: Value, axes: 1 | 2): Value {
     const isZero = equal(total, 0)
     return where(isZero, 0, sqrt(where(isZero, 1, total)))
   }
-  const e = scaleExponent(toFlat(primalOf(v)))
+  // The scan reads the primal's storage where it is, without copying it.
+  const e = scaleExponent(primalOf(v).data)
   if (e === 0) return rootSumSquares(v)
   // Two factors, so that neither 2^-e nor 2^e overflows when the exponent reaches +-1074.
   const half = Math.trunc(e / 2)
@@ -335,7 +336,8 @@ function powNorm(a: Value, p: number): Value {
   // |x|^p leaves the double range when p log10 |x| is beyond about +-290 (1e200 cubed, 1e-200 cubed): then the vector is scaled by
   // an exact power of two to a largest entry in [1, 2), and the root scaled back. Inside the range nothing is scaled (the bits are
   // those of the plain formula).
-  const largest = Math.max(0, maxOf(toFlat(primalOf(a)).map(Math.abs)))
+  // `a` holds absolute values already: the largest is read from its storage without copying it.
+  const largest = Math.max(0, maxOf(primalOf(a).data))
   const e =
     largest > 0 && Number.isFinite(largest) && Math.abs(p * Math.log10(largest)) > 290
       ? Math.floor(Math.log2(largest))
@@ -455,7 +457,7 @@ export function isSymmetric(a: TensorLike, tol = 1e-10): boolean {
   const [v] = promoteFloat(a) as [Value]
   const { m, n } = matrixShape(v.shape, 'isSymmetric')
   if (m !== n) return false
-  return matrices(primalOf(v) as Tensor).every((x) => relativeAsymmetry(x, n).value <= tol)
+  return matrixViews(primalOf(v) as Tensor).every((x) => relativeAsymmetry(x, n).value <= tol)
 }
 
 /**

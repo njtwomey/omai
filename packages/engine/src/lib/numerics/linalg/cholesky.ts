@@ -30,17 +30,19 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { assertFinite } from '../_vector.ts'
-import { choleskyKernel } from './_kernels.ts'
+import { choleskyKernel, scaleExponentOf } from './_kernels.ts'
 import {
   asColumns,
   assemble,
-  broadcastBatch,
+  broadcastSolve,
+  checkSymmetry,
   diagEmbed,
   diagPart,
   identity,
-  matrices,
   matrixViews,
   mT,
+  relativeAsymmetry,
+  requireRows,
   requireSymmetric,
   squareSize,
   sym,
@@ -64,12 +66,21 @@ const choleskyPrimitive: Primitive<CholeskyParams> = definePrimitive<CholeskyPar
     const x = a as NonNullable<typeof a>
     const n = squareSize(x.shape, 'cholesky')
     // The kernel reads its input without writing to it, so float64 matrices are read in place rather than copied.
-    const parts = (x.data instanceof Float64Array ? matrixViews(x.data, n, 'cholesky') : matrices(x, 'cholesky')).map(
-      (m) => {
-        if (!symmetrise) requireSymmetric(m, n, 'cholesky')
-        return choleskyKernel(m, n)
-      },
-    )
+    let parts: Float64Array[]
+    if (symmetrise) parts = matrixViews(x, 'cholesky').map((m) => choleskyKernel(m, n))
+    else {
+      // One pass over each matrix finds a non-finite entry, the asymmetry and the scale, which the kernel would otherwise
+      // measure again. The errors come in the order of separate checks: a non-finite entry anywhere first (named by its
+      // index in the whole input), then matrix by matrix the asymmetry and the factorisation.
+      const ms = matrixViews(x)
+      const scans = ms.map((m) => relativeAsymmetry(m, n))
+      for (const r of scans) if (Number.isNaN(r.value)) assertFinite('cholesky', x.data)
+      parts = ms.map((m, i) => {
+        const r = scans[i] as (typeof scans)[number]
+        checkSymmetry(r, 'cholesky')
+        return choleskyKernel(m, n, scaleExponentOf(r.largest))
+      })
+    }
     if (parts.length === 1 && x.dtype === 'float64')
       return [x.backend.wrap('float64', [...x.shape], parts[0] as Float64Array)]
     return [assemble(x, x.dtype as FloatDType, x.shape.slice(0, -2), [n, n], parts)]
@@ -124,11 +135,13 @@ export function cholesky(a: TensorLike, options: CholeskyOptions = {}): Value {
 }
 
 /**
- * Solve A x = b given the Cholesky factor L of A (scipy.linalg.cho_solve), by two triangular solves.
+ * Solve A x = b given the Cholesky factor L of A (scipy.linalg.cho_solve), by two triangular solves. Batches broadcast, and
+ * a factor without a batch of its own serves a whole batch of right-hand sides in one pass; a 1-D right-hand side is a vector.
  *
  * @param l - Lower Cholesky factor `[..., n, n]`.
  * @param b - Right-hand side `[..., n, k]` or `[n]`.
  * @returns The solution, differentiable in both arguments.
+ * @throws OmaiError with code `shape` when `b` has not n rows (n entries for a vector): a batch of vectors is `[..., n, 1]`.
  * @example
  * ```ts
  * import { cholesky, choSolve } from 'omai-engine/numerics/linalg'
@@ -138,8 +151,9 @@ export function cholesky(a: TensorLike, options: CholeskyOptions = {}): Value {
  */
 export function choSolve(l: TensorLike, b: TensorLike): Value {
   const [lv, bv] = promoteFloat(l, b) as [Value, Value]
+  requireRows('choSolve', lv.shape, bv.shape)
   const cols = asColumns(lv, bv)
-  const [lb, bb] = broadcastBatch(lv, cols.b)
+  const [lb, bb] = broadcastSolve(lv, cols.b)
   const x = lowerSolve(lb, lowerSolve(lb, bb), true)
   return cols.vector ? squeeze(x, -1) : x
 }

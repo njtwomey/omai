@@ -30,6 +30,7 @@ import {
   diagEmbed,
   diagPart,
   matrices,
+  matrixViews,
   mT,
   namingNonFinite,
   requireSymmetric,
@@ -76,7 +77,8 @@ const eighPrimitive: Primitive<EighParams> = definePrimitive<EighParams>({
     const av = a as NonNullable<typeof a>
     const n = squareSize(av.shape, 'eigh')
     const batch = av.shape.slice(0, -2)
-    const results = matrices(av, 'eigh').map((m) => {
+    // The kernels symmetrise into a copy of their own, so float64 data is read in place.
+    const results = matrixViews(av, 'eigh').map((m) => {
       if (!symmetrise) requireSymmetric(m, n, 'eigh')
       return method === 'jacobi' ? eighKernel(m, n) : eighQlKernel(m, n)
     })

@@ -5,7 +5,6 @@
 
 import {
   arg,
-  batchLeading,
   bind1,
   cast,
   definePrimitive,
@@ -24,7 +23,19 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { type TriangularOptions, triangularKernel } from './_kernels.ts'
-import { asColumns, assemble, broadcastBatch, matrices, matrixShape, mT, squareSize } from './_matrix.ts'
+import {
+  asColumns,
+  assemble,
+  batchSolve,
+  broadcastSolve,
+  matrixShape,
+  matrixViews,
+  mT,
+  pairMatrices,
+  requireRows,
+  solveColumns,
+  squareSize,
+} from './_matrix.ts'
 
 /** The part of A a triangular solve reads: its triangle, without the diagonal when the diagonal is taken as ones. */
 function usedTriangle(x: Value, o: TriangularOptions): Value {
@@ -34,15 +45,29 @@ function usedTriangle(x: Value, o: TriangularOptions): Value {
 
 const triangularPrimitive: Primitive<TriangularOptions> = definePrimitive<TriangularOptions>({
   name: 'solveTriangular',
-  abstractEval: (xs) => [arg(xs, 1)],
+  abstractEval: (xs) => {
+    requireRows('solveTriangular', arg(xs, 0).shape, arg(xs, 1).shape)
+    return [arg(xs, 1)]
+  },
   impl: ([a, b], o) => {
     const t = a as NonNullable<typeof a>
     const rhs = b as NonNullable<typeof b>
     const n = squareSize(t.shape, 'solveTriangular')
     const { batch, n: k } = matrixShape(rhs.shape, 'solveTriangular')
-    const bs = matrices(rhs)
-    const parts = matrices(t).map((m, i) => triangularKernel(m, bs[i] as Float64Array, n, k, o))
-    return [assemble(rhs, rhs.dtype as FloatDType, batch, [n, k], parts)]
+    requireRows('solveTriangular', t.shape, rhs.shape)
+    // The kernel reads both operands without writing to them (it copies the right-hand side), so float64 data is read in place.
+    const ts = matrixViews(t)
+    const bs = matrixViews(rhs)
+    const dtype = rhs.dtype as FloatDType
+    if (pairMatrices('solveTriangular', ts.length, bs.length) === 'shared') {
+      // One triangle for a batch of right-hand sides: one solve over all their columns, each member a system of its own.
+      const out = solveColumns(bs, n, k, dtype, (columns, width) =>
+        triangularKernel(ts[0] as Float64Array, columns, n, width, o, k),
+      )
+      return [rhs.backend.wrap(dtype, [...rhs.shape], out)]
+    }
+    const parts = ts.map((m, i) => triangularKernel(m, bs[i] as Float64Array, n, k, o))
+    return [assemble(rhs, dtype, batch, [n, k], parts)]
   },
   // X = op(T)^{-1} B: dX = op(T)^{-1} (dB - op(dT) X).
   jvp: ([a, ,], [ta, tb], o, [x]) => {
@@ -62,8 +87,8 @@ const triangularPrimitive: Primitive<TriangularOptions> = definePrimitive<Triang
     const outer = neg(matmul(gb, mT(x as Value)))
     return [usedTriangle(o.transpose ? mT(outer) : outer, o), gb]
   },
-  // Factorisations and solves already map over leading batch axes.
-  batch: (xs, ds, p, n) => batchLeading(triangularPrimitive, xs, ds, p, n),
+  // Solves map over leading batch axes; a shared triangle against a batched right-hand side is not copied along the batch.
+  batch: (xs, ds, p, n) => batchSolve(triangularPrimitive, xs, ds, p, n),
   describe: (o) =>
     `${o.lower ? 'lower' : 'upper'}${o.transpose ? ', transposed' : ''}${o.unitDiagonal ? ', unit' : ''}`,
 })
@@ -86,6 +111,7 @@ export interface SolveTriangularOptions {
  * @param b - Right-hand side `[n, k]`.
  * @param options - Triangle, transpose and unit diagonal.
  * @returns The solution `[n, k]`.
+ * @throws OmaiError with code `shape` when `b` has not n rows.
  * @example
  * ```ts
  * import { triangularSolve } from 'omai-engine/numerics/linalg'
@@ -99,12 +125,14 @@ export function triangularSolve(a: Value, b: Value, options: TriangularOptions):
 
 /**
  * Solve a triangular system `a x = b` by substitution (scipy.linalg.solve_triangular). Only the chosen triangle of `a`
- * is read. Batches broadcast; a 1-D right-hand side is a vector.
+ * is read. Batches broadcast, and a triangle without a batch of its own serves a whole batch of right-hand sides in one
+ * pass; a 1-D right-hand side is a vector.
  *
  * @param a - Triangular matrix `[..., n, n]`.
  * @param b - Right-hand side `[..., n, k]` or `[n]`.
  * @param options - Triangle, transpose and unit diagonal.
  * @returns The solution, with the shape of `b`; differentiable in both arguments.
+ * @throws OmaiError with code `shape` when `b` has not n rows (n entries for a vector): a batch of vectors is `[..., n, 1]`.
  * @concept linear-algebra
  * @example
  * ```ts
@@ -115,8 +143,9 @@ export function triangularSolve(a: Value, b: Value, options: TriangularOptions):
  */
 export function solveTriangular(a: TensorLike, b: TensorLike, options: SolveTriangularOptions = {}): Value {
   const [av, bv] = promoteFloat(a, b) as [Value, Value]
+  requireRows('solveTriangular', av.shape, bv.shape)
   const cols = asColumns(av, bv)
-  const [ab, bb] = broadcastBatch(av, cols.b)
+  const [ab, bb] = broadcastSolve(av, cols.b)
   const x = triangularSolve(ab, bb, {
     lower: options.lower ?? false,
     transpose: options.transpose ?? false,

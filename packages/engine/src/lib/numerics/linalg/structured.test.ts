@@ -1,7 +1,7 @@
 // The tridiagonal, banded and Toeplitz solvers (numerics review F33): O(n) banded LU and O(n^2) Levinson in place of a dense matrix
 // and an O(n^3) LU. The references are the dense routes, `solve` of the matrix built from the bands, and the closed forms below.
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive } from '../../autodiff/index.ts'
+import { checkPrimitive, vmap } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { tensor, toArray, toFlat, type Value, zeros } from '../../tensor/index.ts'
 import * as L from './index.ts'
@@ -342,5 +342,25 @@ describe('solveToeplitz', () => {
     )
     expect(performance.now() - start).toBeLessThan(3000)
     expect(x.length).toBe(n)
+  })
+})
+
+describe('solveBanded with one band for a batch of right-hand sides (numerics efficiency review, NE-4)', () => {
+  it('gives the bits of the member-by-member solves, directly and under vmap, and the dense solve to 1e-12', () => {
+    const rnd = sequence(41)
+    const n = 7
+    // A band that is not diagonally dominant, so that the elimination pivots.
+    const ab = randomBand(rnd, 2, 1, n, false)
+    const members = Array.from({ length: 4 }, () => Array.from({ length: n }, () => [rnd(), rnd()]))
+    const batched = toArray(L.solveBanded([2, 1], ab, members)) as number[][][]
+    const one = members.map((m) => toArray(L.solveBanded([2, 1], ab, m)) as number[][])
+    const same = batched.flat(2).every((v, i) => Object.is(v, one.flat(2)[i]))
+    expect(same).toBe(true)
+    const vectors = members.flatMap((m) => [m.map((r) => r[0] ?? 0), m.map((r) => r[1] ?? 0)])
+    const mapped = toFlat(vmap((v: Value) => L.solveBanded([2, 1], ab, v))(tensor(vectors)))
+    const alone = vectors.flatMap((v) => toFlat(L.solveBanded([2, 1], ab, v)))
+    expect(mapped.every((v, i) => Object.is(v, alone[i]))).toBe(true)
+    const dense = toFlat(L.solve(denseOf(ab, 2, 1, n), members))
+    expect(Math.max(...dense.map((v, i) => Math.abs(v - (batched.flat(2)[i] ?? 0))))).toBeLessThan(1e-12)
   })
 })

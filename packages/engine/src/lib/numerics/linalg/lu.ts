@@ -37,13 +37,18 @@ import { luKernel, solveKernel, triangularKernel } from './_kernels.ts'
 import {
   asColumns,
   assemble,
-  broadcastBatch,
+  batchSolve,
+  broadcastSolve,
   diagPart,
+  float64Of,
   identity,
-  matrices,
   matrixShape,
+  matrixViews,
   mT,
   namingNonFinite,
+  pairMatrices,
+  requireRows,
+  solveColumns,
   squareSize,
 } from './_matrix.ts'
 import { cholesky, choSolve } from './cholesky.ts'
@@ -54,15 +59,29 @@ import { solveTriangular, triangularSolve } from './triangular.ts'
 
 const solvePrimitive: Primitive<null> = definePrimitive<null>({
   name: 'solve',
-  abstractEval: (xs) => [arg(xs, 1)],
+  abstractEval: (xs) => {
+    requireRows('solve', arg(xs, 0).shape, arg(xs, 1).shape)
+    return [arg(xs, 1)]
+  },
   impl: ([a, b]) => {
     const av = a as NonNullable<typeof a>
     const bv = b as NonNullable<typeof b>
     const n = squareSize(av.shape, 'solve')
     const { batch, n: k } = matrixShape(bv.shape, 'solve')
-    const bs = matrices(bv, 'solve')
-    const parts = matrices(av, 'solve').map((m, i) => solveKernel(m, bs[i] as Float64Array, n, k))
-    return [assemble(bv, bv.dtype as FloatDType, batch, [n, k], parts)]
+    requireRows('solve', av.shape, bv.shape)
+    // The kernel copies what it writes (the LU and the permuted right-hand side), so float64 operands are read in place.
+    const bs = matrixViews(bv, 'solve')
+    const as = matrixViews(av, 'solve')
+    const dtype = bv.dtype as FloatDType
+    if (pairMatrices('solve', as.length, bs.length) === 'shared') {
+      // One matrix for a batch of right-hand sides: one LU, and the two triangular passes over all their columns.
+      const out = solveColumns(bs, n, k, dtype, (columns, width) =>
+        solveKernel(as[0] as Float64Array, columns, n, width),
+      )
+      return [bv.backend.wrap(dtype, [...bv.shape], out)]
+    }
+    const parts = as.map((m, i) => solveKernel(m, bs[i] as Float64Array, n, k))
+    return [assemble(bv, dtype, batch, [n, k], parts)]
   },
   // X = A^{-1} B: dX = A^{-1} (dB - dA X).
   jvp: ([a], [ta, tb], _p, [x]) => {
@@ -79,8 +98,8 @@ const solvePrimitive: Primitive<null> = definePrimitive<null>({
     const gb = bind1(solvePrimitive, [mT(a as Value), g], null)
     return [neg(matmul(gb, mT(x as Value))), gb]
   },
-  // Factorisations and solves already map over leading batch axes.
-  batch: (xs, ds, p, n) => batchLeading(solvePrimitive, xs, ds, p, n),
+  // Solves map over leading batch axes; a shared matrix against a batched right-hand side is not copied along the batch.
+  batch: (xs, ds, p, n) => batchSolve(solvePrimitive, xs, ds, p, n),
 })
 
 /** What `solve` may assume about its matrix instead of finding out (scipy's `assume_a`, with the two triangles and the diagonal). */
@@ -99,8 +118,8 @@ export interface SolveOptions {
 }
 
 /**
- * Solve a square linear system A x = b by LU with partial pivoting (numpy.linalg.solve). Batches broadcast; a
- * 1-D right-hand side is a vector. With `assume` the structure is taken as known and the matching route runs instead: Cholesky for
+ * Solve a square linear system A x = b by LU with partial pivoting (numpy.linalg.solve). Batches broadcast, and a matrix
+ * without a batch of its own is factored once for a whole batch of right-hand sides; a 1-D right-hand side is a vector. With `assume` the structure is taken as known and the matching route runs instead: Cholesky for
  * `'spd'` (1.6 times faster than LU at n = 200, 1.4 at n = 100), substitution for a triangle (40 times at n = 200) and a division
  * for a diagonal (O(n): 320 times at n = 200).
  *
@@ -110,6 +129,7 @@ export interface SolveOptions {
  * @returns The solution, differentiable in both arguments.
  * @throws OmaiError with code `value` when A is exactly singular (or, with `assume`, violates it: not positive definite, or a zero on the
  *   diagonal), or when `a` or `b` has a NaN or infinite entry.
+ * @throws OmaiError with code `shape` when `b` has not n rows (n entries for a vector): a batch of vectors is `[..., n, 1]`.
  * @concept linear-algebra
  * @index function Solve a square linear system by LU, like numpy.linalg.solve.
  * @example
@@ -124,6 +144,7 @@ export interface SolveOptions {
 export function solve(a: TensorLike, b: TensorLike, options: SolveOptions = {}): Value {
   const [av, bv] = promoteFloat(a, b) as [Value, Value]
   const assume = options.assume ?? 'general'
+  requireRows('solve', av.shape, bv.shape)
   if (assume === 'spd') return choSolve(cholesky(av), bv)
   if (assume === 'lower' || assume === 'upper') return solveTriangular(av, bv, { lower: assume === 'lower' })
   const cols = asColumns(av, bv)
@@ -141,7 +162,7 @@ export function solve(a: TensorLike, b: TensorLike, options: SolveOptions = {}):
     const x = div(cols.b, expandDims(d, -1))
     return cols.vector ? squeeze(x, -1) : x
   }
-  const [ab, bb] = broadcastBatch(av, cols.b)
+  const [ab, bb] = broadcastSolve(av, cols.b)
   const x = bind1(solvePrimitive, [ab, bb], null)
   return cols.vector ? squeeze(x, -1) : x
 }
@@ -188,7 +209,8 @@ const luPrimitive: Primitive<null> = definePrimitive<null>({
     const ps: Float64Array[] = []
     const ls: Float64Array[] = []
     const us: Float64Array[] = []
-    for (const m of matrices(av, 'lu')) {
+    // The kernel copies the matrix it factors, so float64 data is read in place.
+    for (const m of matrixViews(av, 'lu')) {
       const { lu, perm } = luKernel(m, n)
       const l = new Float64Array(n * n)
       const u = new Float64Array(n * n)
@@ -223,7 +245,7 @@ const luPrimitive: Primitive<null> = definePrimitive<null>({
     if (xbar === null) return [null]
     return [matmul(p as Value, adjointSandwich(l as Value, u as Value, xbar))]
   },
-  // Factorisations and solves already map over leading batch axes.
+  // Factorisations already map over leading batch axes.
   batch: (xs, ds, p, n) => batchLeading(luPrimitive, xs, ds, p, n),
 })
 
@@ -294,7 +316,8 @@ export function luFactor(a: TensorLike): LuFactorisation {
   const t = concreteOrThrow(promoteFloat(a)[0] as Tensor, 'luFactor')
   const n = squareSize(t.shape, 'luFactor')
   assertFinite('luFactor', t.data)
-  const { lu: packed, piv } = luKernel(Float64Array.from(t.data), n)
+  // The kernel copies the matrix it factors.
+  const { lu: packed, piv } = luKernel(float64Of(t.data), n)
   return { lu: fromStorage(packed, [n, n], 'float64'), piv: fromStorage(piv, [n], 'int32') }
 }
 
@@ -321,7 +344,7 @@ export function luSolve(
   const n = packed.shape[0] ?? 0
   const rhs = concreteOrThrow(promoteFloat(b)[0] as Tensor, 'luSolve')
   const k = rhs.shape.length === 1 ? 1 : (rhs.shape[1] ?? 1)
-  const x = Float64Array.from(rhs.data)
+  const x = rhs.data instanceof Float64Array ? rhs.data.slice() : new Float64Array(rhs.data)
   const swap = (j: number, p: number): void => {
     for (let c = 0; c < k; c++) {
       const tmp = x[j * k + c] ?? 0
@@ -330,7 +353,8 @@ export function luSolve(
     }
   }
   const piv = factorisation.piv.data
-  const lu = Float64Array.from(packed.data)
+  // The triangular kernel only reads the factors.
+  const lu = float64Of(packed.data)
   let out: Float64Array
   if (options.transpose === true) {
     // A^T = U^T L^T P: solve U^T y = b, L^T z = y, then undo the interchanges in reverse.
