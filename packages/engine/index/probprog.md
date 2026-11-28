@@ -10,6 +10,7 @@ Probabilistic programming, NumPyro style: programs written with `sample` and `ob
 - function `reparam.ts` (file): Reparameterise a site into an auxiliary draw plus a transform. `src/lib/probprog/reparam.ts:1` `omai-engine/probprog`
 
 - function `collapse`: Integrate conjugate latent sites out of a program (delayed sampling) with recover. `src/lib/probprog/collapse.ts:199` `omai-engine/probprog`
+- function `dic`: Deviance information criterion with p_D and p_V. `src/lib/probprog/criticism.ts:300` `omai-engine/probprog`
 - function `lift`: Turn param sites into sample sites with priors (Pyro's lift). `src/lib/probprog/lift.ts:40` `omai-engine/probprog`
 - function `posteriorChains`: MCMC posterior draws by chain and coordinate, with divergences and energy. `src/lib/probprog/posterior-chains.ts:50` `omai-engine/probprog`
 - function `regenerate`: Redraw selected sites from the program given the rest, with the MH weight (Gen's regenerate). `src/lib/probprog/trace-ops.ts:259` `omai-engine/probprog`

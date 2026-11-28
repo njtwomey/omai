@@ -31,6 +31,7 @@ Univariate continuous distributions, scipy.stats and torch.distributions style, 
 - distribution `asymmetricLaplace`: The asymmetric Laplace distribution of quantile regression. `src/lib/dists/continuous/heavy-tailed.ts:291` `omai-engine/dists`
 - distribution `beta`: Beta distribution. `src/lib/dists/continuous/bounded.ts:109` `omai-engine/dists`
 - distribution `gamma`: Gamma distribution with shape and rate. `src/lib/dists/continuous/gamma.ts:72` `omai-engine/dists`
+- distribution `kstwo`: The exact law of the one-sample Kolmogorov-Smirnov statistic (kstwo). `src/lib/dists/continuous/sampling-distributions.ts:497` `omai-engine/dists`
 - distribution `marchenkoPastur`: Marchenko-Pastur law of sample covariance eigenvalues, by aspect ratio. `src/lib/dists/continuous/random-matrix.ts:83` `omai-engine/dists`
 - distribution `normal`: Normal distribution, scipy.stats.norm and torch Normal in one. `src/lib/dists/continuous/normal.ts:69` `omai-engine/dists`
 - distribution `studentT`: Student's t distribution. `src/lib/dists/continuous/heavy-tailed.ts:77` `omai-engine/dists`

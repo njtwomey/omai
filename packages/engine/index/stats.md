@@ -25,7 +25,7 @@ Hypothesis tests, scipy.stats, statsmodels and pingouin style, available as `oma
 - function `result.ts` (file): testResult builder and options shared by hypothesis tests; TestResult is in base. `src/lib/stats/tests/result.ts:1` `omai-engine/stats/tests`
 
 - function `chi2Contingency`: Chi-square test of independence on a contingency table. `src/lib/stats/tests/contingency.ts:87` `omai-engine/stats/tests`
-- function `ks2samp`: Two-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/two-sample.ts:36` `omai-engine/stats/tests`
+- function `ks2samp`: Two-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/two-sample.ts:38` `omai-engine/stats/tests`
 - function `mannWhitneyU`: Mann-Whitney U rank test. `src/lib/stats/tests/nonparametric.ts:80` `omai-engine/stats/tests`
-- function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:373` `omai-engine/stats/tests`
+- function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:404` `omai-engine/stats/tests`
 - function `ttestInd`: Independent two-sample t test. `src/lib/stats/tests/means.ts:109` `omai-engine/stats/tests`

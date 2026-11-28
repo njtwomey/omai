@@ -35,7 +35,7 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 Minimisation of functions of parameter trees, scipy.optimize style: the `minimize` front end and objective types, gradient, quasi-Newton, Newton and trust-region methods, nonlinear and linear least squares, constrained methods (projected gradient, penalties, SLSQP, COBYLA), derivative-free and global methods (Nelder-Mead, Powell, CMA-ES, differential evolution, annealing, swarms), and convex first-order methods. Each method is a traced algorithm. Part of `omai-engine/optim`.
 
 - function `bfgs`: BFGS minimisation, a port of scipy's, gradients by autodiff. `src/lib/optim/minimize/quasi-newton.ts:261` `omai-engine/optim`
-- function `cmaes`: Covariance matrix adaptation evolution strategy. `src/lib/optim/minimize/cmaes.ts:311` `omai-engine/optim`
+- function `cmaes`: Covariance matrix adaptation evolution strategy. `src/lib/optim/minimize/cmaes.ts:327` `omai-engine/optim`
 - function `curveFit`: Fit a parametric curve to data by nonlinear least squares. `src/lib/optim/minimize/least-squares.ts:319` `omai-engine/optim`
 - function `differentialEvolution`: Population-based global minimiser. `src/lib/optim/minimize/differential-evolution.ts:454` `omai-engine/optim`
 - function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:486` `omai-engine/optim`

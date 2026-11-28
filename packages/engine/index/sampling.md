@@ -50,5 +50,5 @@ MCMC diagnostics, as ArviZ, part of `omai-engine/sampling`: autocorrelation, R-h
 Hamiltonian Monte Carlo, BlackJAX and Stan style, part of `omai-engine/sampling`: symplectic integrators and Euclidean metrics, the HMC, NUTS and Riemannian HMC kernels, and Stan's windowed adaptation of step size and mass matrix, with ready-made multi-chain runners.
 
 - function `cheesKernel`: Jittered HMC for an ensemble of chains with a shared step size and trajectory length. `src/lib/sampling/hamiltonian/chees.ts:94` `omai-engine/sampling`
-- function `hmc`: Hamiltonian Monte Carlo chains. `src/lib/sampling/hamiltonian/hmc.ts:178` `omai-engine/sampling`
+- function `hmc`: Hamiltonian Monte Carlo chains. `src/lib/sampling/hamiltonian/hmc.ts:260` `omai-engine/sampling`
 - function `nuts`: No-U-Turn sampler chains. `src/lib/sampling/hamiltonian/nuts.ts:265` `omai-engine/sampling`

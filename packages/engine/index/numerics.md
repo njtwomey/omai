@@ -42,7 +42,7 @@ Computational geometry: distances and metrics (scipy.spatial.distance), convex h
 
 Interpolation, scipy.interpolate style: polynomial interpolation in barycentric form, piecewise polynomials, cubic, B- and smoothing splines, shape-preserving PCHIP and Akima interpolants, gridded interpolation in any dimension, and scattered-data methods (radial basis functions, inverse distance, natural neighbour).
 
-- function `cubicSpline`: Cubic spline with not-a-knot, natural, clamped or periodic ends. `src/lib/numerics/interpolate/splines.ts:127` `omai-engine/numerics/interpolate`
+- function `cubicSpline`: Cubic spline with not-a-knot, natural, clamped or periodic ends. `src/lib/numerics/interpolate/splines.ts:128` `omai-engine/numerics/interpolate`
 - function `interp1d`: 1-D interpolation: linear, nearest, previous, next or spline. `src/lib/numerics/interpolate/grid.ts:216` `omai-engine/numerics/interpolate`
 - function `rbfInterpolator`: Radial-basis interpolation of scattered data. `src/lib/numerics/interpolate/scattered.ts:134` `omai-engine/numerics/interpolate`
 
@@ -66,7 +66,7 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
 - function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:163` `omai-engine/numerics/linalg`
 - function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:180` `omai-engine/numerics/linalg`
-- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:255` `omai-engine/numerics/linalg`
+- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:265` `omai-engine/numerics/linalg`
 - function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:133` `omai-engine/numerics/linalg`
 - function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:124` `omai-engine/numerics/linalg`
 - function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:190` `omai-engine/numerics/linalg`

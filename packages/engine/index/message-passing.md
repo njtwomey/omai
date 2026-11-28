@@ -47,6 +47,7 @@ The named methods and the variants of the engine: `epAlgorithm`, `vmpAlgorithm` 
 - algorithm `stochasticEpAlgorithm`: Stochastic (averaged) EP: one averaged site for N data factors, memory independent of N. `src/lib/message-passing/algorithms/stochastic.ts:291` `omai-engine/message-passing`
 - algorithm `stochasticVmpAlgorithm`: Stochastic natural-gradient VI over a factor graph: minibatch rows, global rate steps. `src/lib/message-passing/algorithms/stochastic-vmp.ts:301` `omai-engine/message-passing`
 - algorithm `structuredVmpAlgorithm`: Structured variational message passing: Gaussian groups updated jointly, keeping their correlation. `src/lib/message-passing/algorithms/structured.ts:309` `omai-engine/message-passing`
+- algorithm `trueskillThroughTimeAlgorithm`: TrueSkill through time: drifting skills over a match history by EP, one match per step. `src/lib/message-passing/algorithms/skills.ts:343` `omai-engine/message-passing`
 - algorithm `vmpAlgorithm`: Variational message passing on a factor graph of exponential families. `src/lib/message-passing/algorithms/named.ts:293` `omai-engine/message-passing`
 
 - dataset `ampProblem`: A compressed-sensing problem (Gaussian matrix, sparse signal, noise) with its truth, for AMP. `src/lib/message-passing/algorithms/amp.ts:211` `omai-engine/message-passing`
