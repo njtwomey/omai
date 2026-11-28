@@ -47,6 +47,22 @@ describe('toJson and fromJson', () => {
     expect(Array.from(back.a)).toEqual([Infinity, -Infinity, Number.NaN])
   })
 
+  it('encodes typed arrays entry by entry and decodes them with the class conversion', () => {
+    expect(toJson(new Float64Array([1, -0, Number.NaN, -Infinity]))).toEqual({
+      $typed: 'Float64Array',
+      values: [1, { $number: '-0' }, { $number: 'nan' }, { $number: '-inf' }],
+    })
+    expect(fromJson({ $typed: 'Uint8ClampedArray', values: [300, -5, 1.5] })).toEqual(
+      new Uint8ClampedArray([255, 0, 2]),
+    )
+    expect(fromJson({ $typed: 'Int8Array', values: [200, -1, { $number: 'nan' }] })).toEqual(
+      new Int8Array([-56, -1, 0]),
+    )
+    expect(() => fromJson({ $typed: 'Float64Array', values: [1, 'x', null] })).toThrow(
+      'fromJson: expected a number, got "x"',
+    )
+  })
+
   it('drops undefined fields and rejects what JSON cannot hold', () => {
     expect(toJson({ a: 1, b: undefined })).toEqual({ a: 1 })
     expect(() => toJson(new Map() as unknown as Encodable)).toThrow(/class instance/)

@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../testing/golden.ts'
+import { trajectoryPin } from '../../testing/pins.ts'
 import { key, normal } from '../random/index.ts'
 import {
   add,
   arange,
   cos,
   div,
+  eye,
   fromStorage,
   item,
   matmul,
   mul,
   norm,
+  ones,
   outer,
   sub,
   type Tensor,
@@ -222,5 +225,26 @@ describe('dictionaries', () => {
     expect(rip.delta).toBeGreaterThan(0)
     expect(rip.delta).toBeLessThan(1.5)
     expect(() => O.ripEstimate(g, 0)).toThrow()
+  })
+})
+
+describe('the pursuits are pinned bit for bit', () => {
+  // Taken before the top-k selections of CoSaMP and IHT ran in one pass (argTopKOf) for up to 32 indices.
+  it('CoSaMP and IHT on a Gaussian dictionary: every state', () => {
+    const { d, y } = compressed(11, 40, 120, 6)
+    expect(trajectoryPin(O.cosampAlgorithm(d, y, 6), 100)).toBe('2 converged 1181c5c7f72d8373')
+    expect(trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 6), 300)).toBe('40 converged 92caf3dc17f54cda')
+    expect(
+      trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 6, { normalized: false, stepSize: 0.5 }), 300),
+    ).toBe('95 converged b13590022dad86f4')
+  })
+
+  it('ties to the smaller index, with more than 32 indices too', () => {
+    // Every correlation equal: CoSaMP keeps 40 candidates (sorted) and 20 atoms (one pass), the first ones each time.
+    const d = eye(70)
+    const y = ones([70])
+    expect(trajectoryPin(O.cosampAlgorithm(d, y, 20), 50)).toBe('2 converged 20402065227cda09')
+    expect(trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 20), 50)).toBe('2 converged 20402065227cda09')
+    expect(trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 40), 50)).toBe('2 converged 504e6743296e278f')
   })
 })

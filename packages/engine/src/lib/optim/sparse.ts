@@ -5,7 +5,7 @@
  * as traced algorithms.
  */
 
-import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
+import { argmaxOf, argTopKOf, type Json, OmaiError } from '../base/index.ts'
 import { cholesky, choSolve, daxpy, ddot, dgemv, dnrm2, lstsq } from '../numerics/linalg/index.ts'
 import {
   asTensor,
@@ -53,8 +53,26 @@ function supportLeastSquares(d: DenseMatrix, y: Float64Array, support: readonly 
   return x
 }
 
+/**
+ * Up to this many indices are chosen by one pass that keeps the best so far (`argTopKOf`, O(n k)); more by sorting all of
+ * them (O(n log n)), which costs less once k is large.
+ */
+const TOP_BY_PASS = 32
+
 /** The indices of the `k` largest |v| (ties to the smaller index). */
 function topK(v: ArrayLike<number>, k: number): number[] {
+  if (k <= TOP_BY_PASS) {
+    const magnitudes = new Float64Array(v.length)
+    let nan = false
+    for (let i = 0; i < v.length; i++) {
+      const a = Math.abs(v[i] ?? 0)
+      magnitudes[i] = a
+      if (Number.isNaN(a)) nan = true
+    }
+    // argTopKOf has the order of the sort below (larger first, ties to the smaller index) for every number; a NaN compares
+    // equal to everything in that sort, an order of its own that the sort keeps deciding.
+    if (!nan) return argTopKOf(magnitudes, Math.max(0, k))
+  }
   return Array.from({ length: v.length }, (_, i) => i)
     .sort((a, b) => Math.abs(v[b] ?? 0) - Math.abs(v[a] ?? 0) || a - b)
     .slice(0, Math.max(0, k))

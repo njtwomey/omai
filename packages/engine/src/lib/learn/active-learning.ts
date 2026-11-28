@@ -6,7 +6,7 @@
  * loop of fit, query and label (the stream-based case is in `stream-active-learning.ts`).
  */
 
-import { OmaiError } from '../base/index.ts'
+import { argTopKOf, OmaiError } from '../base/index.ts'
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import {
   bootstrapIndices,
@@ -76,8 +76,18 @@ export function leastConfidence(proba: TensorLike): number[] {
 export function classMargin(proba: TensorLike): number[] {
   const m = matrixView(proba, 'classMargin')
   return Array.from({ length: m.n }, (_, i) => {
-    const row = Array.from(m.data.subarray(i * m.d, (i + 1) * m.d)).sort((a, b) => b - a)
-    return (row[0] ?? 0) - (row[1] ?? 0)
+    // The two largest of the (finite) row in one pass, equal values in row order as a stable sort keeps them (so -0 and 0
+    // keep their places), without a sorted copy of the row.
+    let first = Number.NEGATIVE_INFINITY
+    let second = Number.NEGATIVE_INFINITY
+    for (let c = 0; c < m.d; c++) {
+      const p = m.data[i * m.d + c] ?? 0
+      if (p > first) {
+        second = first
+        first = p
+      } else if (p > second) second = p
+    }
+    return (m.d > 0 ? first : 0) - (m.d > 1 ? second : 0)
   })
 }
 
@@ -128,6 +138,9 @@ export interface QueryStrategy {
 
 /** The n best indices of scores (highest first; ties by index). */
 function topIndices(scores: readonly number[], n: number): number[] {
+  // A few in one pass (argTopKOf, the order of the sort below for every number); many, a count the slice reads its own way
+  // (negative), or a NaN score (equal to everything in the sort) by the sort.
+  if (n >= 0 && n <= 32 && !scores.some(Number.isNaN)) return argTopKOf(scores, n)
   return scores
     .map((s, i) => ({ s, i }))
     .sort((a, b) => b.s - a.s || a.i - b.i)

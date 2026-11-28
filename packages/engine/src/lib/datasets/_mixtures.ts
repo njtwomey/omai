@@ -13,6 +13,7 @@ import {
   logsumexp,
   matmul,
   mul,
+  oneHot,
   reshape,
   softmax,
   square,
@@ -140,11 +141,7 @@ export function mixtureProgram(model: MixtureModel): GeneratingProgram | undefin
   const means = tensor(iso.means as number[][])
   const sigmas = tensor(iso.means.map((_, j) => [sigmaOf(iso.sigma, j)]))
   const weights = model.logWeights.map(Math.exp)
-  const onehot = tensor(
-    Array.from({ length: c }, (_, j) =>
-      Array.from({ length: model.nClasses }, (_, k) => (model.classOf[j] === k ? 1 : 0)),
-    ),
-  )
+  const onehot = oneHot(model.classOf.slice(0, c), model.nClasses)
   const program = (data: RowsData): void => {
     plate('rows', data.n, () => {
       const j = sample('component', categorical({ probs: weights }))

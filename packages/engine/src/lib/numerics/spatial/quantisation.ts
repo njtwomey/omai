@@ -4,7 +4,7 @@
  * (IVF) indexes as in faiss, which search only the lists nearest the query.
  */
 
-import { argminOf, heap, OmaiError } from '../../base/index.ts'
+import { heap, OmaiError } from '../../base/index.ts'
 import { foldIn, type Key, uniform } from '../../random/index.ts'
 import { concreteOrThrow, fromStorage, promoteFloat, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 
@@ -55,12 +55,13 @@ export function kmeansCodebook(
   } = {},
 ): Codebook {
   const t = concreteOrThrow(promoteFloat(data)[0] as Tensor, 'kmeansCodebook')
-  const x = toFlat(t)
+  // The storage itself, read and never written: a Lloyd step calls this once per step.
+  const x = t.data
   const [n = 0, d = 0] = t.shape
   if (k < 1 || k > n) throw new OmaiError('value', `kmeansCodebook: k must be in [1, ${n}]`)
   const c = new Float64Array(k * d)
   if (options.init !== undefined) {
-    const init = toFlat(concreteOrThrow(promoteFloat(options.init)[0] as Tensor, 'kmeansCodebook init'))
+    const init = concreteOrThrow(promoteFloat(options.init)[0] as Tensor, 'kmeansCodebook init').data
     if (init.length !== k * d) throw new OmaiError('shape', 'kmeansCodebook: init must be [k, d]')
     c.set(init)
   } else {
@@ -68,7 +69,8 @@ export function kmeansCodebook(
     const u = uniform(options.key, [k]).data
     const first = Math.min(n - 1, Math.floor((u[0] ?? 0) * n))
     c.set(x.slice(first * d, first * d + d), 0)
-    const nearest = Float64Array.from({ length: n }, (_, i) => squared(x, i * d, c, 0, d))
+    const nearest = new Float64Array(n)
+    for (let i = 0; i < n; i++) nearest[i] = squared(x, i * d, c, 0, d)
     for (let j = 1; j < k; j++) {
       // Sample proportionally to the squared distance to the nearest chosen centroid.
       let total = 0
@@ -123,10 +125,18 @@ export function kmeansCodebook(
   // Final assignment against the final centroids.
   let inertia = 0
   for (let i = 0; i < n; i++) {
-    const ds = Array.from({ length: k }, (_, j) => squared(x, i * d, c, j * d, d))
-    const j = argminOf(ds)
+    // The nearest centroid by argminOf's rule (the first NaN, else the first smallest), without a list per row.
+    let j = 0
+    let best = squared(x, i * d, c, 0, d)
+    for (let q = 1; q < k && !Number.isNaN(best); q++) {
+      const dd = squared(x, i * d, c, q * d, d)
+      if (Number.isNaN(dd) || dd < best) {
+        best = dd
+        j = q
+      }
+    }
     assignments[i] = j
-    inertia += ds[j] ?? 0
+    inertia += best
   }
   return { centroids: fromStorage(c, [k, d], 'float64'), assignments, inertia, history, iterations }
 }

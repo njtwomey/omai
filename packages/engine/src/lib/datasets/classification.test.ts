@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { hashOf } from '../../testing/pins.ts'
+import { toJson } from '../base/index.ts'
 import {
   bayesPredict,
   type ClassificationData,
@@ -304,5 +306,30 @@ describe('blobs at given centres, Gaussian classes and labelled shapes', () => {
     const noisy = withLabelNoise(wide, { rate: 0.1, key: key(6) })
     expect(noisy.truth.latents?.['flipped']).toBeDefined()
     expect(() => gaussianClasses(key(0), { means: [[0], [1], [2]], prevalence: 0.3 })).toThrow(/two classes/)
+  })
+})
+
+describe('mixture generators are pinned bit for bit', () => {
+  // Taken before the mixture program built its one-hot table with oneHot and `tensor` stopped flattening through a list.
+  const pin = (g: DatasetGenerator<ClassificationData>, knobs: Record<string, number | string>): string => {
+    const { data, truth } = generate(g, { key: key(7), knobs })
+    const program = truth.program
+    const drawn = program?.sample(key(8), 5)
+    const parts = [
+      data.x,
+      data.y,
+      truth.posterior?.(data.x) ?? data.y,
+      program?.logProb(data.x, data.y) ?? data.y,
+      drawn?.x ?? data.y,
+      drawn?.y ?? data.y,
+    ]
+    return hashOf(JSON.stringify(toJson(parts.map((t) => toFlat(t)))))
+  }
+
+  it('moons, circles and pinwheel: data, posterior, program density and program draws', () => {
+    expect(pin(moons, { n: 40, noise: 0.2 })).toBe('a27592acc499c0a6')
+    expect(pin(moons, { n: 30, noise: 0.1, spacing: 'random' })).toBe('017f7bdeefb3581e')
+    expect(pin(circles, { n: 40, noise: 0.1, factor: 0.5 })).toBe('c256d0bd0f0dfab7')
+    expect(pin(pinwheel, { n: 40, arms: 3 })).toBe('c47ce0d8e6767e4c')
   })
 })

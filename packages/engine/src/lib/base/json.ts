@@ -114,6 +114,13 @@ function encodeTagged(x: number): Json {
   return Number.isFinite(x) ? x : { $number: encodeNumber(x) }
 }
 
+// The entries of a typed array by index (`Array.from` over a typed array walks its iterator, several times slower).
+function encodeTyped(v: ArrayLike<number>): Json[] {
+  const out: Json[] = []
+  for (let i = 0; i < v.length; i++) out.push(encodeTagged(v[i] as number))
+  return out
+}
+
 /**
  * Encode a value as JSON without loss. Plain JSON passes through; non-finite numbers and -0 become `{ $number: 'inf' }`
  * (also `'-inf'`, `'nan'`, `'-0'`), typed arrays `{ $typed: 'Float64Array', values: [...] }`, bigints
@@ -140,7 +147,7 @@ export function toJson(x: Encodable): Json {
     if (typeof v === 'bigint') return { $bigint: v.toString() }
     if (typeof v !== 'object') throw new OmaiError('value', `toJson: cannot encode a ${typeof v}`)
     const typed = typedArrayName(v)
-    if (typed !== undefined) return { $typed: typed, values: Array.from(v as ArrayLike<number>, encodeTagged) }
+    if (typed !== undefined) return { $typed: typed, values: encodeTyped(v as ArrayLike<number>) }
     if (!Array.isArray(v)) {
       const proto = Object.getPrototypeOf(v) as unknown
       if (proto !== Object.prototype && proto !== null)
@@ -227,7 +234,10 @@ export function fromJson(x: Json): Decoded {
     const values = o['values']
     if (typeof name !== 'string' || !(name in TYPED_ARRAYS) || !Array.isArray(values))
       throw new OmaiError('schema', `fromJson: bad typed array ${JSON.stringify(name)}`)
-    return TYPED_ARRAYS[name as TypedArrayName].from((values as readonly Json[]).map(decodeTagged))
+    // Decoded straight into the array, entry by entry (the same conversion as `from`, the first bad entry the same).
+    const out = new TYPED_ARRAYS[name as TypedArrayName](values.length)
+    for (let i = 0; i < values.length; i++) out[i] = decodeTagged(values[i] as Json)
+    return out
   }
   const body = keys.length === 1 && keys[0] === '$object' ? o['$object'] : o
   if (typeof body !== 'object' || body === null || Array.isArray(body))
