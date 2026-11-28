@@ -1050,6 +1050,11 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 `special/` (scipy.special; each function is a primitive with an analytic derivative)
 
+- `_elementwise.ts` (private): `special`, the primitive every function here is built with (a scalar kernel and one
+  partial per argument, a closed form or a finite difference; only the partials of the arguments a derivative is taken in
+  are computed, and partials that share work can be given together), and `specialPair` (two outputs of one computation,
+  the two shape derivatives of `betainc`). `_kernels.ts` (private) holds the scalar kernels (`erf`, `erfc` and `ndtr` by
+  FDLIBM's rational forms).
 - `erf.ts`: `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `dawsn`.
 - `gamma.ts`: `gamma`, `lgamma`, `digamma`, `trigamma`, `polygamma`, `beta`, `lbeta`, `factorial`, `lfactorial`,
   `binom`, `lbinom`, `rgamma`.
@@ -1140,6 +1145,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 - `newton-cotes.ts`: `trapezoid`, `simpson`, `cumulativeTrapezoid`, `romberg` (step records).
 - `gauss.ts`: `gaussLegendre`, `gaussHermite`, `gaussLaguerre`, `gaussJacobi`, `fixedQuad`, `normalExpectation`.
+- `_rules.ts` (private): the Gauss rules as plain arrays (Golub-Welsch, Newton for Legendre beyond 64 points) in one bounded
+  cache keyed by family, order and parameters; `gauss.ts` hands out copies, the message-passing numerics read the arrays.
 - `adaptive.ts`: `quad` (Gauss-Kronrod G7-K15, globally adaptive, infinite limits, breakpoints, traced intervals; a run
   of `quadAlgorithm`, whose step bisects the worst interval, with the `quadContract` paths `quad/estimate`, `quad/error`,
   `quad/intervals`, `quad/split`), `adaptiveSimpson`, `tanhSinh`.

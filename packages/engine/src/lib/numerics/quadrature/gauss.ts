@@ -2,14 +2,14 @@
  * Gaussian quadrature rules, nodes and weights exact for polynomials up to degree 2n - 1 against a weight:
  * Gauss-Legendre, Hermite, Laguerre and Jacobi (as numpy and scipy.special), fixed double-exponential rules for
  * integrating many integrands at once, fixed-order quadrature over an interval, and normal expectations by
- * Gauss-Hermite.
+ * Gauss-Hermite. Each Gauss rule is made once per order and parameters and kept in a small shared cache (`_rules.ts`);
+ * every call hands out a copy.
  */
 
 import { OmaiError } from '../../base/index.ts'
 import {
   add,
   fromStorage,
-  item,
   mul,
   promoteFloat,
   sum,
@@ -17,8 +17,7 @@ import {
   type TensorLike,
   type Value,
 } from '../../tensor/index.ts'
-import { eigh } from '../linalg/index.ts'
-import { lbeta, lgamma } from '../special/gamma.ts'
+import { hermiteRule, jacobiRule, laguerreRule, legendreRule, type RuleArrays } from './_rules.ts'
 
 /** Nodes and weights of a quadrature rule. */
 export interface QuadratureRule {
@@ -26,86 +25,13 @@ export interface QuadratureRule {
   readonly weights: Tensor
 }
 
-/**
- * The Golub-Welsch algorithm: the nodes are the eigenvalues of the symmetric tridiagonal Jacobi matrix of the
- * orthogonal polynomials' recurrence, and the weights mu0 times the squared first components of its eigenvectors.
- */
-function golubWelsch(n: number, a: (k: number) => number, b: (k: number) => number, mu0: number): QuadratureRule {
-  if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'quadrature rules need n >= 1')
-  const j = new Float64Array(n * n)
-  for (let k = 0; k < n; k++) {
-    j[k * n + k] = a(k)
-    if (k + 1 < n) {
-      j[k * n + k + 1] = b(k + 1)
-      j[(k + 1) * n + k] = b(k + 1)
-    }
+/** A copy of a shared rule as tensors, so a caller that writes into them cannot change the rule others are handed. */
+function copyOf(rule: RuleArrays): QuadratureRule {
+  const n = rule.nodes.length
+  return {
+    nodes: fromStorage(rule.nodes.slice(), [n], 'float64'),
+    weights: fromStorage(rule.weights.slice(), [n], 'float64'),
   }
-  const { eigenvalues, eigenvectors } = eigh(fromStorage(j, [n, n], 'float64'))
-  const v = (eigenvectors as Tensor).data
-  const weights = Float64Array.from({ length: n }, (_, k) => mu0 * (v[k] ?? 0) ** 2)
-  return { nodes: eigenvalues as Tensor, weights: fromStorage(weights, [n], 'float64') }
-}
-
-/** Legendre polynomial P_n and its derivative at x, by the three-term recurrence. */
-function legendre(n: number, x: number): [number, number] {
-  let p0 = 1
-  let p1 = x
-  if (n === 0) return [1, 0]
-  for (let k = 2; k <= n; k++) [p0, p1] = [p1, ((2 * k - 1) * x * p1 - (k - 1) * p0) / k]
-  return [p1, (n * (x * p1 - p0)) / (x * x - 1)]
-}
-
-/** P_n(x) and P_n'(x) into `out[0]` and `out[1]` by the three-term recurrence, without allocating (the inner loop of the Newton iteration). */
-function legendreInto(n: number, x: number, out: Float64Array): void {
-  let p0 = 1
-  let p1 = x
-  for (let k = 2; k <= n; k++) {
-    const p2 = ((2 * k - 1) * x * p1 - (k - 1) * p0) / k
-    p0 = p1
-    p1 = p2
-  }
-  out[0] = p1
-  out[1] = (n * (x * p1 - p0)) / (x * x - 1)
-}
-
-/** The largest order solved through the eigenproblem (Golub-Welsch); beyond it the Newton iteration on the recurrence takes over. */
-const LEGENDRE_EIGEN_MAX = 64
-
-/**
- * The Gauss-Legendre rule of order n by Newton's method on the three-term recurrence, O(n^2): each positive node starts from
- * Tricomi's asymptotic formula for the zeros, `cos(theta) (1 - (n - 1) / (8 n^3) - (39 - 28 / sin^2 theta) / (384 n^4))` with
- * `theta = pi (4 k - 1) / (4 n + 2)`, which is within about 1e-3 / n^2 of the zero, so three or four steps converge. The positive
- * half is computed and mirrored, so the nodes are exactly symmetric and the weights equal in pairs (the eigenproblem route differs
- * by 5e-13 at n = 1000), and the middle node of an odd order is exactly 0.
- */
-function legendreByNewton(n: number): QuadratureRule {
-  const nodes = new Float64Array(n)
-  const weights = new Float64Array(n)
-  const half = Math.floor(n / 2)
-  const pd = new Float64Array(2)
-  for (let k = 1; k <= half; k++) {
-    const theta = (Math.PI * (4 * k - 1)) / (4 * n + 2)
-    let x = (1 - (n - 1) / (8 * n ** 3) - (39 - 28 / Math.sin(theta) ** 2) / (384 * n ** 4)) * Math.cos(theta)
-    for (let it = 0; it < 12; it++) {
-      legendreInto(n, x, pd)
-      const step = (pd[0] ?? 0) / (pd[1] ?? 1)
-      x -= step
-      if (Math.abs(step) <= 2 * Number.EPSILON * Math.abs(x)) break
-    }
-    legendreInto(n, x, pd)
-    const dp = pd[1] ?? 1
-    const w = 2 / ((1 - x * x) * dp * dp)
-    nodes[n - k] = x
-    nodes[k - 1] = -x
-    weights[n - k] = w
-    weights[k - 1] = w
-  }
-  if (n % 2 === 1) {
-    legendreInto(n, 0, pd)
-    nodes[half] = 0
-    weights[half] = 2 / ((pd[1] ?? 1) * (pd[1] ?? 1))
-  }
-  return { nodes: fromStorage(nodes, [n], 'float64'), weights: fromStorage(weights, [n], 'float64') }
 }
 
 /**
@@ -125,26 +51,7 @@ function legendreByNewton(n: number): QuadratureRule {
  * ```
  */
 export function gaussLegendre(n: number): QuadratureRule {
-  if (n > LEGENDRE_EIGEN_MAX && Number.isInteger(n)) return legendreByNewton(n)
-  const rule = golubWelsch(
-    n,
-    () => 0,
-    (k) => k / Math.sqrt(4 * k * k - 1),
-    2,
-  )
-  const nodes = Float64Array.from(rule.nodes.data)
-  const weights = new Float64Array(n)
-  nodes.forEach((x0, i) => {
-    let x = x0
-    for (let it = 0; it < 3; it++) {
-      const [p, dp] = legendre(n, x)
-      if (dp !== 0) x -= p / dp
-    }
-    const [, dp] = legendre(n, x)
-    nodes[i] = x
-    weights[i] = 2 / ((1 - x * x) * dp * dp)
-  })
-  return { nodes: fromStorage(nodes, [n], 'float64'), weights: fromStorage(weights, [n], 'float64') }
+  return copyOf(legendreRule(n))
 }
 
 /**
@@ -159,12 +66,7 @@ export function gaussLegendre(n: number): QuadratureRule {
  * ```
  */
 export function gaussHermite(n: number): QuadratureRule {
-  return golubWelsch(
-    n,
-    () => 0,
-    (k) => Math.sqrt(k / 2),
-    Math.sqrt(Math.PI),
-  )
+  return copyOf(hermiteRule(n))
 }
 
 /**
@@ -184,13 +86,7 @@ export function gaussHermite(n: number): QuadratureRule {
  * ```
  */
 export function gaussLaguerre(n: number, alpha = 0): QuadratureRule {
-  if (!(alpha > -1)) throw new OmaiError('value', 'gaussLaguerre: alpha must exceed -1')
-  return golubWelsch(
-    n,
-    (k) => 2 * k + alpha + 1,
-    (k) => Math.sqrt(k * (k + alpha)),
-    Math.exp(item(lgamma(alpha + 1))),
-  )
+  return copyOf(laguerreRule(n, alpha))
 }
 
 /**
@@ -207,26 +103,7 @@ export function gaussLaguerre(n: number, alpha = 0): QuadratureRule {
  * ```
  */
 export function gaussJacobi(n: number, alpha: number, beta: number): QuadratureRule {
-  if (!(alpha > -1 && beta > -1)) throw new OmaiError('value', 'gaussJacobi: alpha and beta must exceed -1')
-  const ab = alpha + beta
-  const a = (k: number): number => {
-    const d = (2 * k + ab) * (2 * k + ab + 2)
-    return d === 0 ? (beta - alpha) / (ab + 2) : (beta * beta - alpha * alpha) / d
-  }
-  const b = (k: number): number => {
-    const s = 2 * k + ab
-    const num = 4 * k * (k + alpha) * (k + beta) * (k + ab)
-    const den = s * s * (s + 1) * (s - 1)
-    return k === 1 && ab === -1
-      ? Math.sqrt((4 * (1 + alpha) * (1 + beta)) / ((2 + ab) ** 2 * (3 + ab)))
-      : Math.sqrt(num / den)
-  }
-  const mu0 = Math.exp((ab + 1) * Math.LN2 + lbetaNumber(alpha + 1, beta + 1))
-  return golubWelsch(n, a, b, mu0)
-}
-
-function lbetaNumber(a: number, b: number): number {
-  return item(lbeta(a, b))
+  return copyOf(jacobiRule(n, alpha, beta))
 }
 
 /** The range a double-exponential rule integrates over: [-1, 1], [0, inf) or the real line. */

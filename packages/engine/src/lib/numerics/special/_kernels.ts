@@ -12,19 +12,6 @@ export const TINY = 1e-300
 // ---------------------------------------------------------------------------------------------------------------------
 // Error function family
 
-/** erf by the everywhere-positive series 2/sqrt(pi) e^{-x^2} sum 2^n x^{2n+1} / (2n+1)!! (no cancellation). */
-function erfSeries(x: number): number {
-  const x2 = x * x
-  let term = x
-  let total = x
-  for (let n = 1; n < 500; n++) {
-    term *= (2 * x2) / (2 * n + 1)
-    total += term
-    if (term < EPS * total) break
-  }
-  return (2 / SQRT_PI) * Math.exp(-x2) * total
-}
-
 /**
  * The Laplace continued fraction K(x) = x + (1/2) / (x + 1 / (x + (3/2) / (x + ...))) with erfc(x) = e^{-x^2} /
  * (sqrt(pi) K(x)), evaluated by modified Lentz. `start` skips the first terms: the fraction from the term with
@@ -48,45 +35,154 @@ function erfcFraction(x: number, start = 1): number {
   return f
 }
 
-/**
- * exp(-x^2 / 2^e) with x^2 formed exactly: x = m + f with m a multiple of 1/128, so m^2 is exact and only the small
- * part 2 m f + f^2 is rounded (Cephes expx2). Rounding x^2 directly would cost a relative error of x^2 eps. Beyond the
- * underflow of the exponential the result is 0: forming the two factors there would give 0 * Infinity = NaN whenever the
- * small part is negative (x = 1e10 gave `ndtr` NaN).
- */
-export function expMinusSquare(x: number, halve = false): number {
-  const ax = Math.abs(x)
-  const m = Math.floor(128 * ax + 0.5) / 128
-  const f = ax - m
-  const u = m * m
-  if (u > (halve ? 2 : 1) * EXP_UNDERFLOW) return 0
-  const u1 = 2 * m * f + f * f
-  return halve ? Math.exp(-u / 2) * Math.exp(-u1 / 2) : Math.exp(-u) * Math.exp(-u1)
+// The error function by the rational approximations of FDLIBM's s_erf.c (Sun Microsystems, 1993; the erf of glibc, musl,
+// FreeBSD and Go), each with an error below 2^-57 against its target: on [0, 0.84375) erf(x) = x + x R(x^2); on
+// [0.84375, 1.25) erf(1 + s) = c + P(s) / Q(s) with c = 0.845062911510467529297 (24 bits, so 1 - c is exact); above,
+// erfc(x) = exp(-x^2 - 0.5625 + R(1 / x^2) / S(1 / x^2)) / x with one fit on [1.25, 1 / 0.35) and one on [1 / 0.35, 28).
+const ERX = 0.8450629115104675
+const EFX = 0.1283791670955126
+const EFX8 = 1.0270333367641007
+const PP0 = 0.12837916709551256
+const PP1 = -0.3250421072470015
+const PP2 = -0.02848174957559851
+const PP3 = -0.005770270296489442
+const PP4 = -0.000023763016656650163
+const QQ1 = 0.39791722395915535
+const QQ2 = 0.0650222499887673
+const QQ3 = 0.005081306281875766
+const QQ4 = 0.00013249473800432164
+const QQ5 = -0.000003960228278775368
+const PA0 = -0.0023621185607526594
+const PA1 = 0.41485611868374833
+const PA2 = -0.3722078760357013
+const PA3 = 0.31834661990116175
+const PA4 = -0.11089469428239668
+const PA5 = 0.035478304325618236
+const PA6 = -0.002166375594868791
+const QA1 = 0.10642088040084423
+const QA2 = 0.540397917702171
+const QA3 = 0.07182865441419627
+const QA4 = 0.12617121980876164
+const QA5 = 0.01363708391202905
+const QA6 = 0.011984499846799107
+const RA0 = -0.009864944034847148
+const RA1 = -0.6938585727071818
+const RA2 = -10.558626225323291
+const RA3 = -62.375332450326006
+const RA4 = -162.39666946257347
+const RA5 = -184.60509290671104
+const RA6 = -81.2874355063066
+const RA7 = -9.814329344169145
+const SA1 = 19.651271667439257
+const SA2 = 137.65775414351904
+const SA3 = 434.56587747522923
+const SA4 = 645.3872717332679
+const SA5 = 429.00814002756783
+const SA6 = 108.63500554177944
+const SA7 = 6.570249770319282
+const SA8 = -0.0604244152148581
+const RB0 = -0.0098649429247001
+const RB1 = -0.799283237680523
+const RB2 = -17.757954917754752
+const RB3 = -160.63638485582192
+const RB4 = -637.5664433683896
+const RB5 = -1025.0951316110772
+const RB6 = -483.5191916086514
+const SB1 = 30.33806074348246
+const SB2 = 325.7925129965739
+const SB3 = 1536.729586084437
+const SB4 = 3199.8582195085955
+const SB5 = 2553.0504064331644
+const SB6 = 474.52854120695537
+const SB7 = -22.44095244658582
+// Below 2^-28 erf(x) = (2 / sqrt(pi)) x to the double precision; below 2^-1015 (the smallest normal number times 2^7)
+// EFX x would lose bits to underflow, so it is formed as (8 x + 8 EFX x) / 8.
+const ERF_TINY = 2 ** -28
+const ERF_DENORMAL = 2 ** -1015
+const ERF_TAIL = 1 / 0.35
+
+/** R(x^2) of erf(x) = x + x R(x^2) on [0, 0.84375). */
+function erfSmallRatio(x: number): number {
+  const z = x * x
+  const r = PP0 + z * (PP1 + z * (PP2 + z * (PP3 + z * PP4)))
+  const s = 1 + z * (QQ1 + z * (QQ2 + z * (QQ3 + z * (QQ4 + z * QQ5))))
+  return r / s
 }
 
-const CF_THRESHOLD = 1.5
+/** P(s) / Q(s) of erf(1 + s) = ERX + P / Q, for s = |x| - 1 in [-0.15625, 0.25). */
+function erfNearOne(s: number): number {
+  const p = PA0 + s * (PA1 + s * (PA2 + s * (PA3 + s * (PA4 + s * (PA5 + s * PA6)))))
+  const q = 1 + s * (QA1 + s * (QA2 + s * (QA3 + s * (QA4 + s * (QA5 + s * QA6)))))
+  return p / q
+}
+
+/** R(1 / x^2) / S(1 / x^2) of erfc(x) = exp(-x^2 - 0.5625 + R / S) / x, for x in [1.25, 28). */
+function erfcTailRatio(x: number): number {
+  const s = 1 / (x * x)
+  if (x < ERF_TAIL) {
+    const r = RA0 + s * (RA1 + s * (RA2 + s * (RA3 + s * (RA4 + s * (RA5 + s * (RA6 + s * RA7))))))
+    const q = 1 + s * (SA1 + s * (SA2 + s * (SA3 + s * (SA4 + s * (SA5 + s * (SA6 + s * (SA7 + s * SA8)))))))
+    return r / q
+  }
+  const r = RB0 + s * (RB1 + s * (RB2 + s * (RB3 + s * (RB4 + s * (RB5 + s * RB6)))))
+  const q = 1 + s * (SB1 + s * (SB2 + s * (SB3 + s * (SB4 + s * (SB5 + s * (SB6 + s * SB7))))))
+  return r / q
+}
+
 // exp(-u) is 0 in doubles from u = 745.2 on; a margin above it keeps the exact-square split for every argument that matters.
 const EXP_UNDERFLOW = 750
+
+/**
+ * exp(-h x^2 - 0.5625 + c) for h = 1 or 1/2, with x^2 formed exactly: z = fround(x) has 24 bits, so z^2 and
+ * h z^2 + 0.5625 are exact, and only the small part h (z - x)(z + x) is rounded (FDLIBM splits x the same way, at 21
+ * bits). Rounding x^2 directly would cost a relative error of x^2 eps. Beyond the underflow of the exponential the
+ * result is 0: forming the two factors there would give 0 * Infinity = NaN whenever the small part is negative.
+ */
+function expMinusSquare(x: number, h: number, c: number): number {
+  const z = Math.fround(x)
+  const u = h * (z * z)
+  if (u > EXP_UNDERFLOW) return 0
+  return Math.exp(-u - 0.5625) * Math.exp(h * ((z - x) * (z + x)) + c)
+}
+
+/** erfc(x) for x in [1.25, 28): exp(-x^2) erfcx(x), with erfcx(x) = exp(-0.5625 + R / S) / x folded into the exponential. */
+function erfcTail(x: number): number {
+  return expMinusSquare(x, 1, erfcTailRatio(x)) / x
+}
 
 export function erf(x: number): number {
   if (Number.isNaN(x)) return Number.NaN
   const a = Math.abs(x)
-  if (a === Infinity) return x < 0 ? -1 : 1
-  const v = a < CF_THRESHOLD ? erfSeries(a) : 1 - expMinusSquare(a) / (SQRT_PI * erfcFraction(a))
+  let v: number
+  if (a < 0.84375) {
+    if (a < ERF_TINY) return a < ERF_DENORMAL ? 0.125 * (8 * x + EFX8 * x) : x + EFX * x
+    return x + x * erfSmallRatio(x)
+  }
+  if (a < 1.25) v = ERX + erfNearOne(a - 1)
+  else if (a >= 6) v = 1
+  else v = 1 - erfcTail(a)
   return x < 0 ? -v : v
 }
 
-// erfc switches to the continued fraction earlier than erf, so 1 - erf(x) never cancels.
-const ERFC_THRESHOLD = 0.5
-
 export function erfc(x: number): number {
   if (Number.isNaN(x)) return Number.NaN
-  if (x === Number.POSITIVE_INFINITY) return 0
-  if (x === Number.NEGATIVE_INFINITY) return 2
-  if (x >= ERFC_THRESHOLD) return expMinusSquare(x) / (SQRT_PI * erfcFraction(x))
-  if (x <= -CF_THRESHOLD) return 2 - expMinusSquare(x) / (SQRT_PI * erfcFraction(-x))
-  return 1 - (x < 0 ? -erfSeries(-x) : erfSeries(x))
+  const a = Math.abs(x)
+  if (a < 0.84375) {
+    // Below 1/4 erf(x) is small; above, 1/2 - (x - 1/2 + x R) keeps the digits that 1 - (x + x R) would lose.
+    const xr = x * erfSmallRatio(x)
+    return x < 0.25 ? 1 - (x + xr) : 0.5 - (xr + (x - 0.5))
+  }
+  if (a < 1.25) {
+    const pq = erfNearOne(a - 1)
+    return x > 0 ? 1 - ERX - pq : 1 + (ERX + pq)
+  }
+  if (x > 0) return x < 28 ? erfcTail(x) : 0
+  return a < 6 ? 2 - erfcTail(a) : 2
 }
+
+// erfcx switches to the continued fraction at 1/2, where it converges in a few hundred terms; below, e^{x^2} erfc(x) is
+// formed directly.
+const ERFC_THRESHOLD = 0.5
 
 /** Scaled complementary error function e^{x^2} erfc(x), stable for large positive x. */
 export function erfcx(x: number): number {
@@ -110,12 +206,12 @@ export function erfcxPrime(x: number): number {
 }
 
 export function ndtr(x: number): number {
-  if (x === Number.NEGATIVE_INFINITY) return 0
-  // In the lower tail, exp(-x^2 / 2) is formed from x itself (not from x / sqrt 2, whose rounding the exponential
-  // would amplify by x^2); the continued fraction is insensitive to that rounding.
-  if (x <= -ERFC_THRESHOLD * Math.SQRT2)
-    return (0.5 * expMinusSquare(x, true)) / (SQRT_PI * erfcFraction(-x / Math.SQRT2))
-  return 0.5 * erfc(-x / Math.SQRT2)
+  if (Number.isNaN(x)) return Number.NaN
+  const t = -x / Math.SQRT2
+  // In the lower tail, exp(-x^2 / 2) is formed from x itself (not from t = -x / sqrt 2, whose rounding the exponential
+  // would amplify by x^2); the rational part is insensitive to that rounding.
+  if (t >= 1.25) return t < 40 ? (0.5 * expMinusSquare(x, 0.5, erfcTailRatio(t))) / t : 0
+  return 0.5 * erfc(t)
 }
 
 /** log of the normal CDF, accurate in the far lower tail through erfcx. */

@@ -522,6 +522,14 @@ export function betaincDb(a: number, b: number, x: number): number {
   return betaDual(a, b, x).db
 }
 
+/** dI_x(a, b)/da and dI_x(a, b)/db together, from the one continued fraction that gives both. */
+export function betaincDab(a: number, b: number, x: number): readonly [number, number] {
+  if (invalidBeta(a, b, x)) return [Number.NaN, Number.NaN]
+  if (x === 0 || x === 1) return [0, 0]
+  const d = betaDual(a, b, x)
+  return [d.da, d.db]
+}
+
 /** dI_x(a, b)/dx, the beta density. */
 export function betaincDx(a: number, b: number, x: number): number {
   if (invalidBeta(a, b, x)) return Number.NaN

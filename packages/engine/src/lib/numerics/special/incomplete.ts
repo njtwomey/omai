@@ -4,10 +4,22 @@
  * incomplete beta function with its inverse.
  */
 
-import { add, div, exp, log, log1p, mul, neg, sub, type TensorLike, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  div,
+  exp,
+  log,
+  log1p,
+  type MaybeZero,
+  mul,
+  neg,
+  sub,
+  type TensorLike,
+  type Value,
+} from '../../tensor/index.ts'
 import { special } from './_elementwise.ts'
 import * as inc from './_incomplete.ts'
-import { betaincDa, betaincDb, gammaincDa, logGammainccDa, logGammaincDa } from './_partials.ts'
+import { betaincDa, betaincDab, betaincDb, gammaincDa, logGammainccDa, logGammaincDa } from './_partials.ts'
 import { lbeta, lgamma } from './gamma.ts'
 
 // Densities written with operations, so their own derivatives are exact.
@@ -41,16 +53,25 @@ const gammainccinvP = special('gammainccinv', inc.gammainccinv, [
   ([a], x) => neg(div(gammaincDa(a as Value, x), gammaDensity(a as Value, x))),
   ([a], x) => neg(div(1, gammaDensity(a as Value, x))),
 ])
-const betaincP = special('betainc', inc.betainc, [
-  ([a, b, x]) => betaincDa(a as Value, b as Value, x as Value),
-  ([a, b, x]) => betaincDb(a as Value, b as Value, x as Value),
-  ([a, b, x]) => betaDensity(a as Value, b as Value, x as Value),
-])
-const betaincinvP = special('betaincinv', inc.betaincinv, [
-  ([a, b], x) => neg(div(betaincDa(a as Value, b as Value, x), betaDensity(a as Value, b as Value, x))),
-  ([a, b], x) => neg(div(betaincDb(a as Value, b as Value, x), betaDensity(a as Value, b as Value, x))),
-  ([a, b], x) => div(1, betaDensity(a as Value, b as Value, x)),
-])
+// dI/da and dI/db, each only when asked, and both from one continued fraction when both are.
+const betaincShape = (a: Value, b: Value, x: Value, needs: readonly boolean[]): readonly MaybeZero[] => {
+  if (needs[0] === true && needs[1] === true) return betaincDab(a, b, x)
+  return [needs[0] === true ? betaincDa(a, b, x) : null, needs[1] === true ? betaincDb(a, b, x) : null]
+}
+const betaincP = special('betainc', inc.betainc, ([a, b, x], _out, needs) => {
+  const [da, db] = betaincShape(a as Value, b as Value, x as Value, needs)
+  return [da ?? null, db ?? null, needs[2] === true ? betaDensity(a as Value, b as Value, x as Value) : null]
+})
+// The density is formed for each partial (as each partial's own expression), which keeps second derivatives unchanged.
+const betaincinvP = special('betaincinv', inc.betaincinv, ([a, b], x, needs) => {
+  const [da, db] = betaincShape(a as Value, b as Value, x, needs)
+  const density = (): Value => betaDensity(a as Value, b as Value, x)
+  return [
+    da === null || da === undefined ? null : neg(div(da, density())),
+    db === null || db === undefined ? null : neg(div(db, density())),
+    needs[2] === true ? div(1, density()) : null,
+  ]
+})
 
 /**
  * The regularised lower incomplete gamma function P(a, x) = gamma(a, x) / Gamma(a), the CDF of a unit-scale gamma
