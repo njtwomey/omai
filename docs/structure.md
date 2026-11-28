@@ -6023,10 +6023,12 @@ extraction read; moved from `explain/shapley.ts`, which re-exports them). `crite
 as log loss), squared error, Friedman's improvement, absolute error, Poisson deviance and C4.5's gain ratio, and
 `searchSplits`: every threshold between consecutive values (or one random threshold, for extra trees), the best subset of
 the codes of a categorical feature, missing values sent to the better side, sample weights and leaf-size limits, with
-every candidate evaluated and recorded. `grow.ts` is the grower as an `Algorithm`, one node decided per step, depth-first
+every candidate evaluated and the best few per feature (or every one) recorded; each feature is sorted once per feature
+matrix and a node orders its rows by their ranks. `grow.ts` is the grower as an `Algorithm`, one node decided per step, depth-first
 (ids in preorder, as scikit-learn), breadth-first or best-first under a leaf limit, with depth, samples, minimum impurity
 decrease and a per-split feature subset (`maxFeatures`, for forests); a state, even a partial one, gives a `FittedTree`
-(`treeOfState`) and a `TreeRecord` with every node's candidates (`treeRecordOf`); `growTree` runs it. `prune.ts` has
+(`treeOfState`) and a `TreeRecord` (`treeRecordOf`) with every node's candidates, the best five per feature unless
+`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. `prune.ts` has
 minimal cost-complexity pruning as an algorithm (the weakest link per step; `costComplexityPath` is the `PruningPath`
 record, `pruneTree` stops at an alpha) and reduced-error pruning on held-out rows (also an algorithm).
 `classic.ts` is ID3, C4.5 (gain ratio, continuous thresholds, pessimistic error pruning) and CHAID (chi-square merging of
@@ -6812,8 +6814,8 @@ arranges views; a figure that does not exist yet becomes a new render view, avai
 record kinds methods return, each a plain, serialisable value with a `kind` tag:
 - `RegularisationPath` (penalty grid, coefficients per penalty, active sets, duality gaps), `CoefficientTable`
   (estimates with errors and intervals), `CrossValidationCurve` (scores per parameter with standard-error bands);
-- `TreeRecord` (per node: every candidate split evaluated with impurities, the chosen split, the training-row indices
-  reaching the node, counts or values, growth order) and `PruningPath`;
+- `TreeRecord` (per node: the candidate splits kept with their impurities, the chosen split, the number of training
+  rows reaching the node and, when asked, their indices, counts or values, growth order) and `PruningPath`;
 - `EnsembleStages` (members, staged predictions, out-of-bag curves, per-round weights or residuals);
 - `MarginRecord` (support vectors, dual coefficients, margins, SMO working-set steps, dual objective);
 - `NeighbourRecord` (indices and distances per query) and `LikelihoodTable` (per-class, per-feature contributions);
@@ -7033,9 +7035,9 @@ sentence of explanation would use, as plain data (and as trace events where they
 - linear models: coefficients, the whole regularisation path over a lambda grid (coefficients, active set, duality
   gap per lambda), cross-validation curves with their standard-error bands, solver iterations (IRLS, coordinate steps),
   residuals and leverage;
-- trees: for every node, every candidate split evaluated (feature, threshold, impurity before and after, decrease), the
-  chosen split, the indices of the training rows that reach it, its class counts or value, the order of growth, and the
-  cost-complexity pruning path;
+- trees: for every node, the best candidate splits of each feature (every one on request: feature, threshold, impurity
+  before and after, decrease), the chosen split, the number of training rows that reach it (their indices on request),
+  its class counts or value, the order of growth, and the cost-complexity pruning path;
 - ensembles: every member, staged predictions, out-of-bag curves, per-round sample weights (AdaBoost) and residuals
   (gradient boosting);
 - SVMs: support vectors and their dual coefficients, margins, the decision function on a grid, the working-set trace

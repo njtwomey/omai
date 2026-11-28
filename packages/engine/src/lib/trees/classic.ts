@@ -677,6 +677,7 @@ export function classicRecordOf(
     id: n.id,
     parent: n.parent < 0 ? null : n.parent,
     depth: n.depth,
+    samples: n.rows.length,
     rows: Array.from(n.rows),
     value: [...n.value],
     impurity: n.impurity,

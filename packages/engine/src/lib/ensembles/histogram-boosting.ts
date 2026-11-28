@@ -97,13 +97,6 @@ export function binFeatures(m: MatrixView, maxBins = 255): Binning {
   return { edges, codes }
 }
 
-/** Per-bin sums over a node's rows: gradient, hessian and count, for every feature. */
-interface Histogram {
-  readonly g: Float64Array[]
-  readonly h: Float64Array[]
-  readonly n: Float64Array[]
-}
-
 interface BestSplit {
   readonly feature: number
   /** Split after this bin: bins up to it go left. */
@@ -112,17 +105,25 @@ interface BestSplit {
   readonly gain: number
 }
 
+/**
+ * A node of a stage's tree. Its rows are `order[start, end)` of the stage's row order, which every split partitions in
+ * place (stably: each side keeps the order the rows had). Its histogram is one flat array, per feature and bin the
+ * sums of gradient, hessian and count side by side; it is handed back to the pool once the node's children have theirs.
+ */
 interface HNode {
   readonly id: number
   readonly depth: number
-  readonly rows: readonly number[]
-  readonly hist: Histogram
+  readonly start: number
+  readonly end: number
+  hist: Float64Array | undefined
   readonly g: number
   readonly h: number
   readonly best: BestSplit | undefined
   left: number
   right: number
   split: BestSplit | undefined
+  /** Whether a row of the node had a missing value on the split's feature. */
+  missingSeen: boolean
   leftCount: number
   rightCount: number
 }
@@ -138,45 +139,55 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
   const minHessian = h.minHessian ?? 1e-3
   const maxLeaves = h.maxLeafNodes ?? 31
   const refit = h.loss === 'absolute_error' || h.loss === 'quantile' || h.loss === 'huber'
-  const sizes = Array.from({ length: d }, (_, j) => missingBin(j) + 1)
-  const emptyHistogram = (): Histogram => ({
-    g: sizes.map((s) => new Float64Array(s)),
-    h: sizes.map((s) => new Float64Array(s)),
-    n: sizes.map((s) => new Float64Array(s)),
-  })
+  // Feature j's bins (its values' bins and the missing bin) start at bin offset[j] of a histogram; each bin holds three
+  // sums, so its gradient sum is at 3 (offset[j] + b), its hessian sum next and its count after that.
+  const offset = new Int32Array(d + 1)
+  for (let j = 0; j < d; j++) offset[j + 1] = (offset[j] ?? 0) + missingBin(j) + 1
+  const width = 3 * (offset[d] ?? 0)
+  // Histograms freed by split nodes, reused by later nodes and stages.
+  const pool: Float64Array[] = []
+  const take = (): Float64Array => pool.pop() ?? new Float64Array(width)
   return ({ c, bag, residual, column }) => {
     const hess = loss.hessian?.(column, c)
     // scikit-learn keeps gradients and hessians in single precision.
     const grad = Float64Array.from(residual, (r, i) => Math.fround(-r * (w[i] ?? 0)))
     const hessian = Float64Array.from(w, (wi, i) => Math.fround(wi * (hess?.[i] ?? 1)))
-    const build = (rows: readonly number[]): Histogram => {
-      const hist = emptyHistogram()
-      for (const r of rows)
+    // The stage's rows; each split partitions its node's stretch of them.
+    const order = Int32Array.from(bag)
+    const scratch = new Int32Array(order.length)
+    // The sums of a node's rows, row by row (so each bin adds its rows in their order).
+    const build = (start: number, end: number): Float64Array => {
+      const hist = take()
+      hist.fill(0)
+      for (let i = start; i < end; i++) {
+        const r = order[i] ?? 0
+        const gr = grad[r] ?? 0
+        const hr = hessian[r] ?? 0
         for (let j = 0; j < d; j++) {
-          const b = codes[r * d + j] ?? 0
-          ;(hist.g[j] as Float64Array)[b] = ((hist.g[j] as Float64Array)[b] ?? 0) + (grad[r] ?? 0)
-          ;(hist.h[j] as Float64Array)[b] = ((hist.h[j] as Float64Array)[b] ?? 0) + (hessian[r] ?? 0)
-          ;(hist.n[j] as Float64Array)[b] = ((hist.n[j] as Float64Array)[b] ?? 0) + 1
+          const at = 3 * ((offset[j] ?? 0) + (codes[r * d + j] ?? 0))
+          hist[at] = (hist[at] ?? 0) + gr
+          hist[at + 1] = (hist[at + 1] ?? 0) + hr
+          hist[at + 2] = (hist[at + 2] ?? 0) + 1
         }
+      }
       return hist
     }
-    const bestSplit = (hist: Histogram, total: { g: number; h: number; n: number }): BestSplit | undefined => {
+    const bestSplit = (hist: Float64Array, total: { g: number; h: number; n: number }): BestSplit | undefined => {
       let best: BestSplit | undefined
       const current = (total.g * total.g) / (total.h + lambda)
       for (let j = 0; j < d; j++) {
-        const gj = hist.g[j] as Float64Array
-        const hj = hist.h[j] as Float64Array
-        const nj = hist.n[j] as Float64Array
+        const base = 3 * (offset[j] ?? 0)
         const real = missingBin(j) // bins 0 .. real - 1 hold values
-        const hasMissing = (nj[real] ?? 0) > 0
+        const hasMissing = (hist[base + 3 * real + 2] ?? 0) > 0
         let gl = 0
         let hl = 0
         let nl = 0
         // Missing values go right: scan the bins left to right.
         for (let b = 0; b < real - 1; b++) {
-          gl += gj[b] ?? 0
-          hl += hj[b] ?? 0
-          nl += nj[b] ?? 0
+          const at = base + 3 * b
+          gl += hist[at] ?? 0
+          hl += hist[at + 1] ?? 0
+          nl += hist[at + 2] ?? 0
           if (nl < minLeaf || hl < minHessian) continue
           const nr = total.n - nl
           const hr = total.h - hl
@@ -191,9 +202,10 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         let hr = 0
         let nr = 0
         for (let b = real - 1; b >= 1; b--) {
-          gr += gj[b] ?? 0
-          hr += hj[b] ?? 0
-          nr += nj[b] ?? 0
+          const at = base + 3 * b
+          gr += hist[at] ?? 0
+          hr += hist[at + 1] ?? 0
+          nr += hist[at + 2] ?? 0
           if (nr < minLeaf || hr < minHessian) continue
           const nl2 = total.n - nr
           const hl2 = total.h - hr
@@ -206,18 +218,20 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
       }
       return best !== undefined && best.gain > 0 ? best : undefined
     }
-    const make = (id: number, depth: number, rows: readonly number[], hist: Histogram): HNode => {
+    const make = (id: number, depth: number, start: number, end: number, hist: Float64Array): HNode => {
       let g = 0
       let hh = 0
-      for (const r of rows) {
+      for (let i = start; i < end; i++) {
+        const r = order[i] ?? 0
         g += grad[r] ?? 0
         hh += hessian[r] ?? 0
       }
-      const best = depth >= h.maxDepth ? undefined : bestSplit(hist, { g, h: hh, n: rows.length })
+      const best = depth >= h.maxDepth ? undefined : bestSplit(hist, { g, h: hh, n: end - start })
       return {
         id,
         depth,
-        rows,
+        start,
+        end,
         hist,
         g,
         h: hh,
@@ -225,11 +239,12 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
         left: -1,
         right: -1,
         split: undefined,
+        missingSeen: false,
         leftCount: 0,
         rightCount: 0,
       }
     }
-    const nodes: HNode[] = [make(0, 0, bag, build(bag))]
+    const nodes: HNode[] = [make(0, 0, 0, order.length, build(0, order.length))]
     const open: number[] = nodes[0]?.best === undefined ? [] : [0]
     let leaves = 1
     while (open.length > 0 && leaves < maxLeaves) {
@@ -239,34 +254,45 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
       const id = open.splice(pick, 1)[0] ?? 0
       const node = nodes[id] as HNode
       const split = node.best as BestSplit
+      const parentHist = node.hist as Float64Array
       const miss = missingBin(split.feature)
-      const goesLeft = (r: number): boolean => {
+      // A stable partition of the node's rows: the left ones stay in front, the right ones follow in their order.
+      let mid = node.start
+      let nRight = 0
+      for (let i = node.start; i < node.end; i++) {
+        const r = order[i] ?? 0
         const b = codes[r * d + split.feature] ?? 0
-        return b === miss ? split.missingLeft : b <= split.bin
+        if (b === miss ? split.missingLeft : b <= split.bin) order[mid++] = r
+        else scratch[nRight++] = r
       }
-      const leftRows = node.rows.filter(goesLeft)
-      const rightRows = node.rows.filter((r) => !goesLeft(r))
+      order.set(scratch.subarray(0, nRight), mid)
+      const leftCount = mid - node.start
+      const rightCount = node.end - mid
       // The histogram subtraction trick: scan the smaller child, subtract it from the parent for the other.
-      const small = leftRows.length <= rightRows.length ? leftRows : rightRows
-      const smallHist = build(small)
-      const bigHist = emptyHistogram()
-      for (let j = 0; j < d; j++)
-        for (let b = 0; b < (sizes[j] ?? 0); b++) {
-          ;(bigHist.g[j] as Float64Array)[b] = (node.hist.g[j]?.[b] ?? 0) - (smallHist.g[j]?.[b] ?? 0)
-          ;(bigHist.h[j] as Float64Array)[b] = (node.hist.h[j]?.[b] ?? 0) - (smallHist.h[j]?.[b] ?? 0)
-          ;(bigHist.n[j] as Float64Array)[b] = (node.hist.n[j]?.[b] ?? 0) - (smallHist.n[j]?.[b] ?? 0)
-        }
-      const left = make(nodes.length, node.depth + 1, leftRows, small === leftRows ? smallHist : bigHist)
-      const right = make(nodes.length + 1, node.depth + 1, rightRows, small === leftRows ? bigHist : smallHist)
+      const smallLeft = leftCount <= rightCount
+      const smallHist = smallLeft ? build(node.start, mid) : build(mid, node.end)
+      const bigHist = take()
+      for (let i = 0; i < width; i++) bigHist[i] = (parentHist[i] ?? 0) - (smallHist[i] ?? 0)
+      const left = make(nodes.length, node.depth + 1, node.start, mid, smallLeft ? smallHist : bigHist)
+      const right = make(nodes.length + 1, node.depth + 1, mid, node.end, smallLeft ? bigHist : smallHist)
       node.split = split
+      node.missingSeen = (parentHist[3 * ((offset[split.feature] ?? 0) + miss) + 2] ?? 0) > 0
       node.left = left.id
       node.right = right.id
-      node.leftCount = leftRows.length
-      node.rightCount = rightRows.length
+      node.leftCount = leftCount
+      node.rightCount = rightCount
+      node.hist = undefined
+      pool.push(parentHist)
       nodes.push(left, right)
       leaves++
       for (const k of [left, right]) if (k.best !== undefined) open.push(k.id)
     }
+    // The stage is grown: every histogram still held goes back to the pool for the next stage.
+    for (const node of nodes)
+      if (node.hist !== undefined) {
+        pool.push(node.hist)
+        node.hist = undefined
+      }
     // Leaves of every training row, walking the bins.
     const leafOf = new Int32Array(m.n)
     for (let r = 0; r < m.n; r++) {
@@ -298,13 +324,12 @@ function histogramGrower({ m, w, loss, h }: BoostEnv): StageGrower {
       right: nodes.map((n) => n.right),
       value,
       impurity: nodes.map(() => 0),
-      nSamples: nodes.map((n) => n.rows.length),
-      weightedNSamples: nodes.map((n) => n.rows.length),
+      nSamples: nodes.map((n) => n.end - n.start),
+      weightedNSamples: nodes.map((n) => n.end - n.start),
       // With no missing value seen at a split, future ones follow the child with more samples.
       missingLeft: nodes.map((n) => {
         if (n.split === undefined) return false
-        const seen = (n.hist.n[n.split.feature]?.[missingBin(n.split.feature)] ?? 0) > 0
-        return seen ? n.split.missingLeft : n.leftCount > n.rightCount
+        return n.missingSeen ? n.split.missingLeft : n.leftCount > n.rightCount
       }),
       categories: nodes.map(() => []),
     }

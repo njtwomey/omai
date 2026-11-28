@@ -70,7 +70,7 @@ describe('exposition records', () => {
   })
 
   it('reject node lists that are not trees', () => {
-    const node = { id: 0, parent: null, depth: 0, rows: [], value: [1], impurity: 0, candidates: [], order: 0 }
+    const node = { id: 0, parent: null, depth: 0, samples: 0, value: [1], impurity: 0, candidates: [], order: 0 }
     expect(() => E.treeRecord({ criterion: 'gini', features: [], nodes: [node, { ...node, id: 1 }] })).toThrow(
       /one root/,
     )

@@ -18,13 +18,30 @@ const moons = classificationSet('moons', { n: 150, noise: 0.2 }, 1)
 const sine = regressionSet('sineCurve', { n: 80 }, 2)
 
 describe('decision tree estimators', () => {
-  it('a classifier fits iris and records its growth with every candidate split', () => {
+  it('a classifier fits iris and records its growth with the best candidate splits, or every one', () => {
     const f = decisionTreeClassifier({ maxDepth: 3 }).fit(flowers)
     expect(f.score?.(flowers)).toBeGreaterThan(0.95)
     const record = recordsOf(f.exposition, 'tree')[0]
-    expect(record?.nodes[0]?.rows).toHaveLength(150)
-    expect(record?.nodes[0]?.candidates.length).toBeGreaterThan(20)
+    // By default a node keeps the best five candidates of each of the four features and the number of its rows.
+    expect(record?.nodes[0]?.samples).toBe(150)
+    expect(record?.nodes[0]?.rows).toBeUndefined()
+    expect(record?.nodes[0]?.candidates).toHaveLength(20)
     expect(record?.nodes[0]?.split?.feature).toBeDefined()
+    const full = decisionTreeClassifier({ maxDepth: 3, record: 'all', recordRows: true }).fit(flowers)
+    expect(full.params).toEqual(f.params)
+    const every = recordsOf(full.exposition, 'tree')[0]
+    expect(every?.nodes[0]?.rows).toHaveLength(150)
+    expect(every?.nodes[0]?.candidates.length).toBeGreaterThan(20)
+    for (const [i, node] of (record?.nodes ?? []).entries()) {
+      const all = every?.nodes[i]?.candidates ?? []
+      const best = [0, 1, 2, 3].flatMap((j) =>
+        all
+          .filter((c) => c.feature === j)
+          .sort((a, b) => b.decrease - a.decrease)
+          .slice(0, 5),
+      )
+      expect(node.candidates).toEqual(best)
+    }
     expect(record?.classes).toEqual(['setosa', 'versicolor', 'virginica'])
     expect(recordsOf(f.exposition, 'pruningPath')[0]?.leaves.at(-1)).toBe(1)
     expect(f.exportText()).toContain('|---')

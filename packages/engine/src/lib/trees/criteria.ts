@@ -3,7 +3,8 @@
  * as log loss) and regression (squared error, Friedman's improvement, absolute error, Poisson deviance), node values,
  * and `searchSplits`, which scores every threshold between consecutive sorted values (scikit-learn's best splitter) or
  * one random threshold per feature (the extra-trees splitter), splits categorical features by the best subset of codes
- * and sends missing values (NaN) to whichever side does better. The candidates evaluated are kept for explanation.
+ * and sends missing values (NaN) to whichever side does better. The candidates evaluated are kept for explanation
+ * (every one, the best few per feature, or none).
  */
 
 import { maxOf } from '../base/index.ts'
@@ -98,13 +99,16 @@ function weightedMedian(values: readonly number[], weights: readonly number[]): 
 /** Running sufficient statistics of a set of rows. */
 class Stats {
   readonly counts: Float64Array
+  /** Whether to keep the sum of y log y (only the Poisson impurity reads it). */
+  readonly poisson: boolean
   weight = 0
   n = 0
   sum = 0
   sum2 = 0
   sumYlogY = 0
-  constructor(k: number) {
+  constructor(k: number, poisson: boolean) {
     this.counts = new Float64Array(Math.max(k, 0))
+    this.poisson = poisson
   }
   add(problem: SplitProblem, r: number, sign: 1 | -1 = 1): void {
     const wi = (problem.w[r] ?? 0) * sign
@@ -115,7 +119,7 @@ class Stats {
     else {
       this.sum += wi * v
       this.sum2 += wi * v * v
-      if (v > 0) this.sumYlogY += wi * v * Math.log(v)
+      if (this.poisson && v > 0) this.sumYlogY += wi * v * Math.log(v)
     }
   }
   merge(other: Stats, sign: 1 | -1 = 1): void {
@@ -127,15 +131,27 @@ class Stats {
     for (let c = 0; c < this.counts.length; c++) this.counts[c] = (this.counts[c] ?? 0) + sign * (other.counts[c] ?? 0)
   }
   copy(): Stats {
-    const s = new Stats(this.counts.length)
+    const s = new Stats(this.counts.length, this.poisson)
     s.merge(this)
     return s
   }
-  impurity(problem: SplitProblem, rows: () => ArrayLike<number>): number {
+  /** Become the sum of two statistics with the same additions as `a.copy()` merged with `b`, without allocating. */
+  setSum(a: Stats, b: Stats): void {
+    this.weight = 0
+    this.n = 0
+    this.sum = 0
+    this.sum2 = 0
+    this.sumYlogY = 0
+    this.counts.fill(0)
+    this.merge(a)
+    this.merge(b)
+  }
+  /** The impurity; `rows` is read only by the absolute error, which needs the rows themselves. */
+  impurity(problem: SplitProblem, rows?: () => ArrayLike<number>): number {
     if (problem.k > 0) return classImpurity(this.counts, this.weight, problem.criterion)
     if (this.weight <= 0) return 0
     const mean = this.sum / this.weight
-    if (problem.criterion === 'absolute_error') return absoluteImpurity(problem, rows())
+    if (problem.criterion === 'absolute_error') return absoluteImpurity(problem, rows?.() ?? [])
     if (problem.criterion === 'poisson') {
       if (mean <= 0) return Number.POSITIVE_INFINITY
       return Math.max((this.sumYlogY - this.sum * Math.log(mean)) / this.weight, 0)
@@ -154,7 +170,7 @@ function absoluteImpurity(problem: SplitProblem, rows: ArrayLike<number>): numbe
 }
 
 function statsOf(problem: SplitProblem, rows: ArrayLike<number>): Stats {
-  const s = new Stats(problem.k)
+  const s = new Stats(problem.k, problem.criterion === 'poisson')
   for (let i = 0; i < rows.length; i++) s.add(problem, rows[i] ?? 0)
   return s
 }
@@ -224,13 +240,11 @@ export interface SearchOptions {
   /** 'best' sweeps every threshold; 'random' draws one threshold per feature (extra trees). */
   readonly splitter: 'best' | 'random'
   readonly key?: Key
-  /** Candidates kept per feature for the record: all (default), the best few, or none (0, faster). */
-  readonly record?: number
-}
-
-interface Evaluated {
-  readonly candidate: SplitCandidate
-  readonly score: number
+  /**
+   * Candidates kept per feature: every one ('all', the default here), the best few by impurity decrease (a number), or
+   * none (0, the fastest).
+   */
+  readonly record?: number | 'all'
 }
 
 /**
@@ -245,49 +259,307 @@ function friedman(left: Stats, right: Stats): number {
 function splitInfo(left: Stats, right: Stats): number {
   const total = left.weight + right.weight
   let s = 0
-  for (const side of [left, right]) {
-    const p = side.weight / total
-    if (p > 0) s -= (p * Math.log(p)) / LOG2
-  }
+  const pl = left.weight / total
+  if (pl > 0) s -= (pl * Math.log(pl)) / LOG2
+  const pr = right.weight / total
+  if (pr > 0) s -= (pr * Math.log(pr)) / LOG2
   return s
 }
 
-/** Everything a search over one node shares: the totals and the parent's impurity. */
-interface Node {
-  readonly problem: SplitProblem
-  readonly rows: Int32Array
-  readonly parent: number
-  readonly wNode: number
+/**
+ * Per feature of a problem, sorted once: the rows with a value by increasing value (ties by row, the order a stable
+ * sort of a node's ascending rows gives) and each row's rank in that order. A node then sorts its rows by their ranks,
+ * integers with no comparator, and gets exactly the order a comparator sort of its own values would.
+ */
+interface FeatureOrder {
+  readonly order: Int32Array
+  readonly rank: Int32Array
 }
 
-function evaluate(
-  node: Node,
-  base: Pick<SplitCandidate, 'feature' | 'threshold'> & Partial<Pick<SplitCandidate, 'categories' | 'missingLeft'>>,
-  left: Stats,
-  right: Stats,
-  leftRows: () => ArrayLike<number>,
-  rightRows: () => ArrayLike<number>,
-): Evaluated | undefined {
-  const { problem } = node
-  if (left.n < problem.minSamplesLeaf || right.n < problem.minSamplesLeaf) return undefined
-  if (left.weight < problem.minWeightLeaf || right.weight < problem.minWeightLeaf) return undefined
-  if (left.weight <= 0 || right.weight <= 0) return undefined
-  if (problem.criterion === 'poisson' && (left.sum <= 1e-12 || right.sum <= 1e-12)) return undefined
-  const il = left.impurity(problem, leftRows)
-  const ir = right.impurity(problem, rightRows)
-  const decrease =
-    (node.wNode / problem.totalWeight) *
-    (node.parent - (left.weight / node.wNode) * il - (right.weight / node.wNode) * ir)
-  const gain = node.parent - (left.weight / node.wNode) * il - (right.weight / node.wNode) * ir
-  let score = decrease
-  if (problem.criterion === 'friedman_mse') score = friedman(left, right)
-  else if (problem.criterion === 'gain_ratio') {
-    const info = splitInfo(left, right)
-    if (!(info > 1e-12)) return undefined
-    score = gain / info
+/** What a problem's searches share: per feature, whether any value is missing and, once sorted, its order. */
+interface ProblemIndex {
+  readonly missing: Uint8Array
+  readonly orders: (FeatureOrder | undefined)[]
+}
+
+/**
+ * The index of every feature matrix searched, with a copy of its values: problems over the same matrix (the stages of
+ * gradient boosting) share one index while the values are unchanged.
+ */
+const BY_MATRIX = new WeakMap<MatrixView, { readonly values: Float64Array; readonly index: ProblemIndex }>()
+const BY_PROBLEM = new WeakMap<SplitProblem, ProblemIndex>()
+
+function sameValues(a: Float64Array, b: ArrayLike<number>): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const u = a[i] ?? 0
+    const v = b[i] ?? 0
+    if (u !== v && !(Number.isNaN(u) && Number.isNaN(v))) return false
   }
-  const candidate: SplitCandidate = { ...base, impurityLeft: il, impurityRight: ir, decrease }
-  return { candidate: score === decrease ? candidate : { ...candidate, score }, score }
+  return true
+}
+
+function indexOf(problem: SplitProblem): ProblemIndex {
+  let index = BY_PROBLEM.get(problem)
+  if (index !== undefined) return index
+  const { x } = problem
+  const shared = BY_MATRIX.get(x)
+  if (shared !== undefined && sameValues(shared.values, x.data)) index = shared.index
+  else {
+    const missing = new Uint8Array(x.d)
+    for (let i = 0; i < x.n * x.d; i++) if (Number.isNaN(x.data[i] ?? 0)) missing[i % x.d] = 1
+    index = { missing, orders: new Array<FeatureOrder | undefined>(x.d) }
+    BY_MATRIX.set(x, { values: Float64Array.from(x.data), index })
+  }
+  BY_PROBLEM.set(problem, index)
+  return index
+}
+
+/** The comparator sort of rows by their values on feature j (stable, so ties keep the rows' order). */
+function sortByValue(x: MatrixView, j: number, rows: ArrayLike<number>): Int32Array {
+  return Int32Array.from(rows).sort((a, b) => (x.data[a * x.d + j] ?? 0) - (x.data[b * x.d + j] ?? 0))
+}
+
+/**
+ * A node's rows with a value on feature j (`present`), by increasing value with ties in the rows' order: a comparator
+ * sort of the node's own values, or, for rows in increasing order (as a grown tree's always are), the same order from
+ * the feature's ranks, sorting integers with no comparator, and the feature's order itself at a node that holds every
+ * row with a value (the root).
+ */
+function sortedPresent(problem: SplitProblem, index: ProblemIndex, j: number, present: ArrayLike<number>): Int32Array {
+  const { x } = problem
+  for (let i = 1; i < present.length; i++)
+    if ((present[i] ?? 0) <= (present[i - 1] ?? 0)) return sortByValue(x, j, present)
+  let feature = index.orders[j]
+  if (feature === undefined) {
+    // Sorting every row pays only when the node holds a fair share of them (the root does).
+    if (present.length * 4 < x.n) return sortByValue(x, j, present)
+    const withValue: number[] = []
+    for (let r = 0; r < x.n; r++) if (!Number.isNaN(x.data[r * x.d + j] ?? 0)) withValue.push(r)
+    const order = sortByValue(x, j, withValue)
+    const rank = new Int32Array(x.n).fill(-1)
+    for (let p = 0; p < order.length; p++) rank[order[p] ?? 0] = p
+    feature = { order, rank }
+    index.orders[j] = feature
+  }
+  if (present.length === feature.order.length) return feature.order
+  const out = new Int32Array(present.length)
+  for (let i = 0; i < present.length; i++) out[i] = feature.rank[present[i] ?? 0] ?? 0
+  out.sort()
+  for (let i = 0; i < out.length; i++) out[i] = feature.order[out[i] ?? 0] ?? 0
+  return out
+}
+
+/** Which side of a split also takes the rows with a missing value (for the absolute error's row lists). */
+type MissingSide = 'none' | 'left' | 'right'
+
+/**
+ * The split search over one node: the node's totals, the best split so far (as numbers, so that a candidate object is
+ * built only when it is kept or wins) and the candidates kept for the feature being searched.
+ */
+class NodeSearch {
+  readonly problem: SplitProblem
+  readonly parent: number
+  readonly wNode: number
+  /** Only the absolute error reads the rows of each side. */
+  readonly needRows: boolean
+  /** Candidates kept per feature: -1 every one, otherwise at most this many (the best by decrease). */
+  readonly limit: number
+  /** A `record` that is neither 'all' nor a count (a fraction, a negative number): kept, then sorted and sliced. */
+  readonly legacy: number | undefined
+  readonly candidates: SplitCandidate[] = []
+  /** The current feature's candidates kept so far (best first when limited). */
+  kept: SplitCandidate[] = []
+  /** The current feature's missing rows, their statistics and whether there are any. */
+  missingRows: ArrayLike<number> = []
+  miss: Stats
+  hasMissing = false
+  /** A scratch for a side plus the missing rows. */
+  readonly plus: Stats
+  hasBest = false
+  bestScore = 0
+  bestFeature = 0
+  bestThreshold = 0
+  bestCategories: readonly number[] | undefined = undefined
+  bestMissingLeft: boolean | undefined = undefined
+  bestLeft = 0
+  bestRight = 0
+  bestDecrease = 0
+
+  constructor(problem: SplitProblem, all: Stats, parent: number, record: number | 'all' | undefined) {
+    this.problem = problem
+    this.parent = parent
+    this.wNode = all.weight
+    this.needRows = problem.criterion === 'absolute_error'
+    const poisson = problem.criterion === 'poisson'
+    this.miss = new Stats(problem.k, poisson)
+    this.plus = new Stats(problem.k, poisson)
+    if (record === undefined || record === 'all') {
+      this.limit = -1
+      this.legacy = undefined
+    } else if (Number.isInteger(record) && record >= 0) {
+      this.limit = record
+      this.legacy = undefined
+    } else {
+      this.limit = -1
+      this.legacy = record
+    }
+  }
+
+  /** Start a feature: its rows with a missing value. */
+  startFeature(missing: ArrayLike<number>): void {
+    this.missingRows = missing
+    this.hasMissing = missing.length > 0
+    this.miss = this.hasMissing ? statsOf(this.problem, missing) : this.miss
+    this.kept = []
+  }
+
+  /** End a feature: its kept candidates go to the record. */
+  endFeature(): void {
+    if (this.legacy !== undefined)
+      this.candidates.push(...[...this.kept].sort((a, b) => b.decrease - a.decrease).slice(0, this.legacy))
+    else if (this.limit !== 0) this.candidates.push(...this.kept)
+  }
+
+  /**
+   * A split of the present rows, tried with the missing rows on each side in turn (right first) when there are any.
+   * `leftRows` and `rightRows` are read only by the absolute error.
+   */
+  split(
+    feature: number,
+    threshold: number,
+    categories: readonly number[] | undefined,
+    left: Stats,
+    right: Stats,
+    leftRows?: () => ArrayLike<number>,
+    rightRows?: () => ArrayLike<number>,
+  ): void {
+    if (!this.hasMissing) {
+      this.consider(feature, threshold, categories, undefined, left, right, leftRows, rightRows, 'none')
+      return
+    }
+    this.plus.setSum(right, this.miss)
+    this.consider(feature, threshold, categories, false, left, this.plus, leftRows, rightRows, 'right')
+    this.plus.setSum(left, this.miss)
+    this.consider(feature, threshold, categories, true, this.plus, right, leftRows, rightRows, 'left')
+  }
+
+  /** Score a split; keep its candidate when the record wants it and remember it when it is the best so far. */
+  consider(
+    feature: number,
+    threshold: number,
+    categories: readonly number[] | undefined,
+    missingLeft: boolean | undefined,
+    left: Stats,
+    right: Stats,
+    leftRows: (() => ArrayLike<number>) | undefined,
+    rightRows: (() => ArrayLike<number>) | undefined,
+    withMissing: MissingSide,
+  ): void {
+    const { problem } = this
+    if (left.n < problem.minSamplesLeaf || right.n < problem.minSamplesLeaf) return
+    if (left.weight < problem.minWeightLeaf || right.weight < problem.minWeightLeaf) return
+    if (left.weight <= 0 || right.weight <= 0) return
+    if (problem.criterion === 'poisson' && (left.sum <= 1e-12 || right.sum <= 1e-12)) return
+    let il: number
+    let ir: number
+    if (this.needRows) {
+      const missing = this.missingRows
+      const l = leftRows ?? (() => [])
+      const r = rightRows ?? (() => [])
+      il = left.impurity(problem, withMissing === 'left' ? () => [...Array.from(l()), ...Array.from(missing)] : l)
+      ir = right.impurity(problem, withMissing === 'right' ? () => [...Array.from(r()), ...Array.from(missing)] : r)
+    } else {
+      il = left.impurity(problem)
+      ir = right.impurity(problem)
+    }
+    const gain = this.parent - (left.weight / this.wNode) * il - (right.weight / this.wNode) * ir
+    const decrease = (this.wNode / problem.totalWeight) * gain
+    let score = decrease
+    if (problem.criterion === 'friedman_mse') score = friedman(left, right)
+    else if (problem.criterion === 'gain_ratio') {
+      const info = splitInfo(left, right)
+      if (!(info > 1e-12)) return
+      score = gain / info
+    }
+    if (this.limit !== 0) this.keep(feature, threshold, categories, missingLeft, il, ir, decrease, score)
+    if (!this.hasBest || score > this.bestScore) {
+      this.hasBest = true
+      this.bestScore = score
+      this.bestFeature = feature
+      this.bestThreshold = threshold
+      this.bestCategories = categories
+      this.bestMissingLeft = missingLeft
+      this.bestLeft = il
+      this.bestRight = ir
+      this.bestDecrease = decrease
+    }
+  }
+
+  /**
+   * Keep a candidate: every one, or the best `limit` by decrease with ties in the order evaluated (what a stable sort
+   * by decreasing decrease, then the first `limit`, gives).
+   */
+  keep(
+    feature: number,
+    threshold: number,
+    categories: readonly number[] | undefined,
+    missingLeft: boolean | undefined,
+    il: number,
+    ir: number,
+    decrease: number,
+    score: number,
+  ): void {
+    const kept = this.kept
+    if (this.limit < 0) {
+      kept.push(candidateOf(feature, threshold, categories, missingLeft, il, ir, decrease, score))
+      return
+    }
+    // The first kept candidate this one beats (as the sort's comparator b.decrease - a.decrease sees it).
+    let at = kept.length
+    while (at > 0 && (kept[at - 1] as SplitCandidate).decrease - decrease < 0) at--
+    if (at >= this.limit) return
+    kept.splice(at, 0, candidateOf(feature, threshold, categories, missingLeft, il, ir, decrease, score))
+    if (kept.length > this.limit) kept.pop()
+  }
+
+  /** The best split's candidate, if any split was valid. */
+  best(): SplitCandidate | undefined {
+    if (!this.hasBest) return undefined
+    return candidateOf(
+      this.bestFeature,
+      this.bestThreshold,
+      this.bestCategories,
+      this.bestMissingLeft,
+      this.bestLeft,
+      this.bestRight,
+      this.bestDecrease,
+      this.bestScore,
+    )
+  }
+}
+
+/** A candidate, its fields in the order the record has always had them. */
+function candidateOf(
+  feature: number,
+  threshold: number,
+  categories: readonly number[] | undefined,
+  missingLeft: boolean | undefined,
+  impurityLeft: number,
+  impurityRight: number,
+  decrease: number,
+  score: number,
+): SplitCandidate {
+  const base =
+    categories === undefined
+      ? missingLeft === undefined
+        ? { feature, threshold }
+        : { feature, threshold, missingLeft }
+      : missingLeft === undefined
+        ? { feature, threshold, categories }
+        : { feature, threshold, categories, missingLeft }
+  const candidate: SplitCandidate = { ...base, impurityLeft, impurityRight, decrease }
+  return score === decrease ? candidate : { ...candidate, score }
 }
 
 /**
@@ -297,7 +569,8 @@ function evaluate(
  * prefix, or all subsets for few categories of a multiclass problem). Splits leaving fewer than `minSamplesLeaf` rows
  * or `minWeightLeaf` weight on a side are invalid. Rows with a missing value (NaN) are sent to the side that scores
  * better, and a split of the present values from the missing ones is also tried. Each valid candidate records the
- * children's impurities and the weighted impurity decrease (node weight / total weight times the decrease).
+ * children's impurities and the weighted impurity decrease (node weight / total weight times the decrease). Each
+ * feature is sorted once per problem: a node orders its rows by their ranks in that order.
  *
  * @param problem - The data, criterion and limits.
  * @param rows - The node's rows.
@@ -319,90 +592,59 @@ export function searchSplits(
   options: SearchOptions,
 ): SplitSearch {
   const { x } = problem
+  const index = indexOf(problem)
   const all = statsOf(problem, rows)
-  const node: Node = {
+  const search = new NodeSearch(
     problem,
-    rows,
-    parent: all.impurity(problem, () => rows),
-    wNode: all.weight,
-  }
-  const keepAll = options.record !== 0
-  const candidates: SplitCandidate[] = []
-  let best: Evaluated | undefined
+    all,
+    all.impurity(problem, () => rows),
+    options.record,
+  )
+  const { needRows } = search
+  const poisson = problem.criterion === 'poisson'
   for (const [fi, j] of features.entries()) {
-    const kept: SplitCandidate[] = []
-    const consider = (e: Evaluated | undefined): void => {
-      if (e === undefined) return
-      if (keepAll) kept.push(e.candidate)
-      if (best === undefined || e.score > best.score) best = e
-    }
-    const present: number[] = []
+    // A feature with no missing value anywhere has every row of the node present.
+    let present: ArrayLike<number> = rows
     const missing: number[] = []
-    for (const r of rows) (Number.isNaN(x.data[r * x.d + j] ?? 0) ? missing : present).push(r)
-    const miss = statsOf(problem, missing)
-    const hasMissing = missing.length > 0
-    const value = (r: number): number => x.data[r * x.d + j] ?? 0
-    // A split with the missing rows on each side in turn.
-    const withMissing = (
-      base: Pick<SplitCandidate, 'feature' | 'threshold'> & Partial<Pick<SplitCandidate, 'categories'>>,
-      left: Stats,
-      right: Stats,
-      leftRows: () => ArrayLike<number>,
-      rightRows: () => ArrayLike<number>,
-    ): void => {
-      if (!hasMissing) {
-        consider(evaluate(node, base, left, right, leftRows, rightRows))
-        return
-      }
-      const rightPlus = right.copy()
-      rightPlus.merge(miss)
-      consider(
-        evaluate(node, { ...base, missingLeft: false }, left, rightPlus, leftRows, () => [
-          ...asArray(rightRows()),
-          ...missing,
-        ]),
-      )
-      const leftPlus = left.copy()
-      leftPlus.merge(miss)
-      consider(
-        evaluate(
-          node,
-          { ...base, missingLeft: true },
-          leftPlus,
-          right,
-          () => [...asArray(leftRows()), ...missing],
-          rightRows,
-        ),
-      )
+    if (index.missing[j] === 1) {
+      const p: number[] = []
+      for (const r of rows) (Number.isNaN(x.data[r * x.d + j] ?? 0) ? missing : p).push(r)
+      present = p
     }
+    search.startFeature(missing)
+    const value = (r: number): number => x.data[r * x.d + j] ?? 0
     if (present.length >= 2 && problem.categorical?.[j] === true) {
-      searchCategorical(node, j, present, options, fi, withMissing)
+      searchCategorical(search, j, present, options, fi)
     } else if (present.length >= 2 && options.splitter === 'random') {
       let lo = Number.POSITIVE_INFINITY
       let hi = Number.NEGATIVE_INFINITY
-      for (const r of present) {
-        lo = Math.min(lo, value(r))
-        hi = Math.max(hi, value(r))
+      for (let i = 0; i < present.length; i++) {
+        const v = value(present[i] ?? 0)
+        lo = Math.min(lo, v)
+        hi = Math.max(hi, v)
       }
       if (hi > lo + FEATURE_THRESHOLD) {
         const u = options.key === undefined ? 0.5 : (toFlat(uniform(foldIn(options.key, fi), []))[0] ?? 0.5)
         let threshold = lo + u * (hi - lo)
         if (threshold >= hi) threshold = lo
-        const left = new Stats(problem.k)
-        const right = new Stats(problem.k)
+        const left = new Stats(problem.k, poisson)
+        const right = new Stats(problem.k, poisson)
         const l: number[] = []
         const rr: number[] = []
-        for (const r of present) {
+        for (let i = 0; i < present.length; i++) {
+          const r = present[i] ?? 0
           if (value(r) <= threshold) {
             left.add(problem, r)
-            l.push(r)
+            if (needRows) l.push(r)
           } else {
             right.add(problem, r)
-            rr.push(r)
+            if (needRows) rr.push(r)
           }
         }
-        withMissing(
-          { feature: j, threshold },
+        search.split(
+          j,
+          threshold,
+          undefined,
           left,
           right,
           () => l,
@@ -410,53 +652,62 @@ export function searchSplits(
         )
       }
     } else if (present.length >= 2) {
-      const sorted = Int32Array.from(present).sort((a, b) => value(a) - value(b))
-      const left = new Stats(problem.k)
+      const sorted = sortedPresent(problem, index, j, present)
+      const left = new Stats(problem.k, poisson)
       const right = statsOf(problem, sorted)
+      let b = value(sorted[0] ?? 0)
       for (let p = 1; p < sorted.length; p++) {
         const prev = sorted[p - 1] ?? 0
         left.add(problem, prev)
         right.add(problem, prev, -1)
-        const a = value(prev)
-        const b = value(sorted[p] ?? 0)
+        const a = b
+        b = value(sorted[p] ?? 0)
         if (b <= a + FEATURE_THRESHOLD) continue
         let threshold = a / 2 + b / 2
         if (threshold === b || !Number.isFinite(threshold)) threshold = a
-        withMissing(
-          { feature: j, threshold },
-          left,
-          right,
-          () => sorted.subarray(0, p),
-          () => sorted.subarray(p),
-        )
+        if (needRows)
+          search.split(
+            j,
+            threshold,
+            undefined,
+            left,
+            right,
+            () => sorted.subarray(0, p),
+            () => sorted.subarray(p),
+          )
+        else search.split(j, threshold, undefined, left, right)
       }
     }
     // Every present value left, only the missing ones right.
-    if (hasMissing && present.length > 0 && problem.categorical?.[j] !== true)
-      consider(
-        evaluate(
-          node,
-          { feature: j, threshold: ALL_PRESENT, missingLeft: false },
-          statsOf(problem, present),
-          miss,
-          () => present,
-          () => missing,
-        ),
+    if (search.hasMissing && present.length > 0 && problem.categorical?.[j] !== true)
+      search.consider(
+        j,
+        ALL_PRESENT,
+        undefined,
+        false,
+        statsOf(problem, present),
+        search.miss,
+        () => present,
+        () => missing,
+        'none',
       )
-    const limit = options.record
-    candidates.push(...(limit === undefined ? kept : [...kept].sort((a, b) => b.decrease - a.decrease).slice(0, limit)))
+    search.endFeature()
   }
-  const found = best as Evaluated | undefined
-  if (found === undefined) return { candidates }
-  const chosen = found.candidate
+  const { candidates } = search
+  const chosen = search.best()
+  if (chosen === undefined) return { candidates }
   const { leftRows, rightRows } = partitionRows(problem, rows, chosen, chosen.missingLeft === true)
-  const noMissing = !rows.some((r) => Number.isNaN(x.data[r * x.d + chosen.feature] ?? 0))
+  let noMissing = true
+  if (index.missing[chosen.feature] === 1)
+    for (let i = 0; i < rows.length; i++)
+      if (Number.isNaN(x.data[(rows[i] ?? 0) * x.d + chosen.feature] ?? 0)) {
+        noMissing = false
+        break
+      }
   // With no missing values seen, future ones follow the child with more samples (scikit-learn's rule).
   const missingLeft = noMissing ? leftRows.length > rightRows.length : chosen.missingLeft === true
   return { best: { ...chosen, leftRows, rightRows, missingLeft }, candidates }
 }
-
-const asArray = (r: ArrayLike<number>): number[] => Array.from(r)
 
 /**
  * Send rows left or right by a split: a numeric split sends `x <= threshold` left, a categorical one the codes
@@ -483,14 +734,18 @@ export function partitionRows(
 ): { readonly leftRows: Int32Array; readonly rightRows: Int32Array } {
   const { x } = problem
   const cats = split.categories ?? []
-  const l: number[] = []
-  const r: number[] = []
-  for (const row of rows) {
+  const l = new Int32Array(rows.length)
+  const r = new Int32Array(rows.length)
+  let nl = 0
+  let nr = 0
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i] ?? 0
     const v = x.data[row * x.d + split.feature] ?? 0
     const left = Number.isNaN(v) ? missingLeft : cats.length > 0 ? cats.includes(v) : v <= split.threshold
-    ;(left ? l : r).push(row)
+    if (left) l[nl++] = row
+    else r[nr++] = row
   }
-  return { leftRows: Int32Array.from(l), rightRows: Int32Array.from(r) }
+  return { leftRows: l.slice(0, nl), rightRows: r.slice(0, nr) }
 }
 
 /** Subsets of `0..m-1` that contain element 0 (so each partition is listed once), except the whole set. */
@@ -505,23 +760,17 @@ function subsetsOf(m: number): number[][] {
 }
 
 function searchCategorical(
-  node: Node,
+  search: NodeSearch,
   j: number,
-  present: readonly number[],
+  present: ArrayLike<number>,
   options: SearchOptions,
   fi: number,
-  withMissing: (
-    base: Pick<SplitCandidate, 'feature' | 'threshold'> & Partial<Pick<SplitCandidate, 'categories'>>,
-    left: Stats,
-    right: Stats,
-    leftRows: () => ArrayLike<number>,
-    rightRows: () => ArrayLike<number>,
-  ) => void,
 ): void {
-  const { problem } = node
+  const { problem } = search
   const { x } = problem
   const byCode = new Map<number, number[]>()
-  for (const r of present) {
+  for (let i = 0; i < present.length; i++) {
+    const r = present[i] ?? 0
     const c = x.data[r * x.d + j] ?? 0
     const list = byCode.get(c)
     if (list === undefined) byCode.set(c, [r])
@@ -533,18 +782,22 @@ function searchCategorical(
   const rowsOf = (members: readonly number[]): number[] => members.flatMap((i) => byCode.get(codes[i] ?? 0) ?? [])
   const total = statsOf(problem, present)
   const emit = (leftIdx: readonly number[]): void => {
-    const left = new Stats(problem.k)
+    const left = new Stats(problem.k, problem.criterion === 'poisson')
     for (const i of leftIdx) left.merge(stats[i] as Stats)
     const right = total.copy()
     right.merge(left, -1)
-    const inLeft = new Set(leftIdx)
-    const rightIdx = codes.map((_, i) => i).filter((i) => !inLeft.has(i))
-    withMissing(
-      { feature: j, threshold: -2, categories: leftIdx.map((i) => codes[i] ?? 0).sort((a, b) => a - b) },
+    const rightIdx = (): number[] => {
+      const inLeft = new Set(leftIdx)
+      return codes.map((_, i) => i).filter((i) => !inLeft.has(i))
+    }
+    search.split(
+      j,
+      -2,
+      leftIdx.map((i) => codes[i] ?? 0).sort((a, b) => a - b),
       left,
       right,
       () => rowsOf(leftIdx),
-      () => rowsOf(rightIdx),
+      () => rowsOf(rightIdx()),
     )
   }
   if (options.splitter === 'random') {
