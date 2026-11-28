@@ -160,13 +160,15 @@ export function smoothedProbabilities(counts: ArrayLike<number>): number[] {
 }
 
 /** The rule quality measures a covering search can maximise. */
-export type RuleHeuristic = 'entropy' | 'laplace' | 'accuracy' | 'm-estimate' | 'wracc'
+export type RuleHeuristic = 'entropy' | 'laplace' | 'precision' | 'rule-accuracy' | 'm-estimate' | 'wracc'
 
 /**
- * A rule's quality from the class counts of the rows it covers (higher is better): `entropy` is minus the entropy of
- * the covered distribution in bits (CN2's original), `laplace` the Laplace accuracy `(p + 1) / (n + k)` of the target
- * class, `accuracy` the precision `p / n`, `m-estimate` `(p + m * prior) / (n + m)`, and `wracc` weighted relative
- * accuracy `(n / N) (p / n - P / N)`.
+ * A rule's quality from the class counts of the rows it covers (higher is better). With p of the n covered rows in the
+ * target class, and P of the N rows in play: `entropy` is minus the entropy of the covered distribution in bits (CN2's
+ * original), `laplace` the Laplace accuracy `(p + 1) / (n + k)` of the target class, `precision` `p / n`,
+ * `rule-accuracy` the share of rows in play the rule classifies right, `(p + (N - P) - (n - p)) / N` (Fürnkranz and
+ * Flach's `(p + N - n) / (P + N)` with their N the negatives and n the covered negatives), `m-estimate`
+ * `(p + m * prior) / (n + m)`, and `wracc` weighted relative accuracy `(n / N) (p / n - P / N)`.
  *
  * @param measure - Which measure.
  * @param covered - Class counts among the covered rows.
@@ -177,7 +179,8 @@ export type RuleHeuristic = 'entropy' | 'laplace' | 'accuracy' | 'm-estimate' | 
  * @example
  * ```ts
  * import { ruleQuality } from 'omai-engine/rules'
- * [ruleQuality('laplace', [8, 0], 0, [10, 10]), ruleQuality('accuracy', [8, 2], 0, [10, 10])] // => [0.9, 0.8]
+ * [ruleQuality('laplace', [8, 0], 0, [10, 10]), ruleQuality('precision', [8, 2], 0, [10, 10])] // => [0.9, 0.8]
+ * ruleQuality('rule-accuracy', [8, 2], 0, [10, 30]) // => 0.9
  * ```
  */
 export function ruleQuality(
@@ -208,8 +211,10 @@ export function ruleQuality(
     }
     case 'laplace':
       return (p + 1) / (n + k)
-    case 'accuracy':
+    case 'precision':
       return p / n
+    case 'rule-accuracy':
+      return (p + (N - P) - (n - p)) / N
     case 'm-estimate':
       return (p + (m * P) / N) / (n + m)
     case 'wracc':

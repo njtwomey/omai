@@ -5,9 +5,10 @@
  */
 
 import { batchElementwise } from '../batching.ts'
+import { cpu } from '../cpu.ts'
 import { type DType, isFloat } from '../dtype.ts'
 import { arg, bind1, definePrimitive, type Primitive } from '../primitive.ts'
-import type { TensorLike } from '../tensor.ts'
+import { isTensor, type Tensor, type TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
 import { coerce2, coerceFloat, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, toShape, unaryPrimitive } from './_factories.ts'
@@ -146,6 +147,32 @@ export const stopGradientPrimitive: Primitive<null> = definePrimitive<null>({
 })
 
 /**
+ * A field operation of a concrete float64 CPU tensor and a plain number, computed here: through `bind` the number
+ * becomes a 0-d tensor and the CPU kernel runs the same IEEE operation per element in the same order, so the result
+ * is bit-identical, at half the cost of a scalar operation (about 120 ns to 60 ns; see docs/perf/small-tensor-overhead.md).
+ * `undefined` when the operands do not qualify: a traced value, another dtype or backend, no number or two.
+ */
+function withNumber(op: 'add' | 'sub' | 'mul' | 'div', a: TensorLike, b: TensorLike): Tensor<'float64'> | undefined {
+  const numberRight = typeof b === 'number'
+  if (numberRight === (typeof a === 'number')) return undefined
+  const x = numberRight ? a : b
+  if (!isTensor(x) || x.dtype !== 'float64' || x.backend !== cpu) return undefined
+  const c = (numberRight ? b : a) as number
+  const d = x.data as Float64Array
+  const n = d.length
+  const out = new Float64Array(n)
+  // Addition and multiplication commute exactly in IEEE arithmetic; subtraction and division keep the operand order.
+  if (op === 'add') for (let i = 0; i < n; i++) out[i] = (d[i] as number) + c
+  else if (op === 'mul') for (let i = 0; i < n; i++) out[i] = (d[i] as number) * c
+  else if (op === 'sub') {
+    if (numberRight) for (let i = 0; i < n; i++) out[i] = (d[i] as number) - c
+    else for (let i = 0; i < n; i++) out[i] = c - (d[i] as number)
+  } else if (numberRight) for (let i = 0; i < n; i++) out[i] = (d[i] as number) / c
+  else for (let i = 0; i < n; i++) out[i] = c / (d[i] as number)
+  return cpu.wrap('float64', x.shape, out)
+}
+
+/**
  * Elementwise sum with broadcasting. Plain numbers are weak: they adopt the other operand's dtype.
  *
  * @param a - Left operand.
@@ -159,7 +186,7 @@ export const stopGradientPrimitive: Primitive<null> = definePrimitive<null>({
  * ```
  */
 export function add(a: TensorLike, b: TensorLike): Value {
-  return bind1(addPrimitive, coerce2(a, b), null)
+  return withNumber('add', a, b) ?? bind1(addPrimitive, coerce2(a, b), null)
 }
 
 /**
@@ -175,7 +202,7 @@ export function add(a: TensorLike, b: TensorLike): Value {
  * ```
  */
 export function sub(a: TensorLike, b: TensorLike): Value {
-  return bind1(subPrimitive, coerce2(a, b), null)
+  return withNumber('sub', a, b) ?? bind1(subPrimitive, coerce2(a, b), null)
 }
 
 /**
@@ -191,7 +218,7 @@ export function sub(a: TensorLike, b: TensorLike): Value {
  * ```
  */
 export function mul(a: TensorLike, b: TensorLike): Value {
-  return bind1(mulPrimitive, coerce2(a, b), null)
+  return withNumber('mul', a, b) ?? bind1(mulPrimitive, coerce2(a, b), null)
 }
 
 /**
@@ -207,7 +234,7 @@ export function mul(a: TensorLike, b: TensorLike): Value {
  * ```
  */
 export function div(a: TensorLike, b: TensorLike): Value {
-  return bind1(divPrimitive, coerce2(a, b, 'float'), null)
+  return withNumber('div', a, b) ?? bind1(divPrimitive, coerce2(a, b, 'float'), null)
 }
 
 /**

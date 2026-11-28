@@ -88,6 +88,57 @@ export function messages(run: Run, kind?: string): MessageEvent[] {
   return run.events.filter((e): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind))
 }
 
+/** One event of what happened inside a step: its step, its position within the step, its path and its payload. */
+export interface SubStep<E extends Json = Json> {
+  readonly step: number
+  /** The position among the recorded events of its step, from 0. */
+  readonly index: number
+  readonly kind: string
+  readonly event: E
+}
+
+/**
+ * What happened inside the steps of a run: the message events an algorithm emitted during its steps
+ * (`ctx.emit(path, payload)`), in the order they were emitted, numbered within each step. The payload type is the
+ * algorithm's own event type (see `docs/design/sub-step-events.md`); the run must have been recorded with messages
+ * kept (`tracePolicy({ messages: true })` or a session subscribing to the paths).
+ *
+ * @param run - The trace.
+ * @param options - Only the events of one step, of some paths (kinds) or of one run.
+ * @returns The events in order.
+ * @concept algorithm-protocol
+ * @example
+ * ```ts
+ * import { subSteps } from 'omai-engine/trace'
+ * const run = { schema: 'omai.run/1' as const, events: [
+ *   { type: 'message' as const, runId: 'r', step: 0, kind: 'rule', payload: { rule: 'decompose' } },
+ *   { type: 'message' as const, runId: 'r', step: 0, kind: 'equation', payload: { equation: 'X = a' } },
+ *   { type: 'message' as const, runId: 'r', step: 1, kind: 'rule', payload: { rule: 'eliminate' } },
+ * ] }
+ * subSteps(run, { step: 0 }).map((e) => [e.index, e.kind]) // => [[0, 'rule'], [1, 'equation']]
+ * ```
+ */
+export function subSteps<E extends Json = Json>(
+  run: Run,
+  options: { readonly step?: number; readonly kind?: string | readonly string[]; readonly runId?: string } = {},
+): SubStep<E>[] {
+  const kinds =
+    options.kind === undefined ? undefined : typeof options.kind === 'string' ? [options.kind] : options.kind
+  const seen = new Map<string, number>()
+  const out: SubStep<E>[] = []
+  for (const e of run.events) {
+    if (e.type !== 'message' || !inRun(e, options.runId)) continue
+    // The index counts every message of the step and run, so it does not change with the filters.
+    const slot = `${e.runId}:${e.step}`
+    const index = seen.get(slot) ?? 0
+    seen.set(slot, index + 1)
+    if (options.step !== undefined && e.step !== options.step) continue
+    if (kinds !== undefined && !kinds.includes(e.kind)) continue
+    out.push({ step: e.step, index, kind: e.kind, event: e.payload as E })
+  }
+  return out
+}
+
 /**
  * The episodes of a trace.
  *

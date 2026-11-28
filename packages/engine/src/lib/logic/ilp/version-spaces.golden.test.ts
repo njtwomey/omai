@@ -14,9 +14,8 @@ describe('version spaces against brute-force enumeration', () => {
       const vs = candidateElimination(examples, domains)
       expect(show(vs.specific).sort(sortKey)).toEqual((p['specific'] as string[][]).sort(sortKey))
       expect(show(vs.general).sort(sortKey)).toEqual((p['general'] as string[][]).sort(sortKey))
-      // The brute-force count includes the empty hypothesis when no positive has been seen.
-      const members = versionSpaceMembers(vs).length + (vs.specific.some((h) => h.some((x) => x === null)) ? 1 : 0)
-      expect(members).toBe(p['size'])
+      // The brute-force count includes the empty hypothesis when no positive has been seen, and so do the members.
+      expect(versionSpaceMembers(vs).length).toBe(p['size'])
       expect(findS(examples)).toEqual(p['findS'])
     })
   }

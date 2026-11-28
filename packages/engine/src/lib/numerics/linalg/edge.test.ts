@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../../autodiff/index.ts'
-import { tensor, toArray, type Value } from '../../tensor/index.ts'
+import { arange, reshape, tensor, toArray, type Value } from '../../tensor/index.ts'
 import * as L from './index.ts'
 
 // Matrices at the awkward places of the factorisations (rank deficiency, ill conditioning, clustered or repeated
@@ -775,5 +775,42 @@ describe('eigh, expm, sqrtm and logm against scipy on clustered, defective and l
       ).toBeLessThan(1e-12)
       expect(L.choleskyJitter(spd3).jitter).toBe(0)
     }
+  })
+})
+
+describe('norm follows numpy.linalg.norm on axes (B-6)', () => {
+  // numpy 2.5: x = arange(24).reshape(2, 3, 4).
+  const x = reshape(arange(24), [2, 3, 4])
+  it('with no axis and no ord is the 2-norm of all the entries, at any rank', () => {
+    // norm(x) = sqrt(sum k^2, k < 24) = sqrt(4324)
+    expect(num(L.norm(x))).toBeCloseTo(Math.sqrt(4324), 12)
+    expect(num(L.norm(reshape(arange(8), [2, 2, 2])))).toBeCloseTo(Math.sqrt(140), 12)
+    expect(num(L.norm(tensor(-3)))).toBe(3)
+  })
+  it('an ord on more than two dimensions needs an axis', () => {
+    expect(() => L.norm(x, 'fro')).toThrow(/needs an axis/)
+  })
+  it('an integer axis gives vector norms along it', () => {
+    // norm(x, axis=1) and norm(x, ord=1, axis=-1)
+    const along = toArray(L.norm(x, undefined, 1)) as number[][]
+    expect(along[0]?.[0]).toBeCloseTo(Math.sqrt(0 + 16 + 64), 12)
+    expect(along[1]?.[3]).toBeCloseTo(Math.sqrt(15 ** 2 + 19 ** 2 + 23 ** 2), 12)
+    expect(toArray(L.norm(x, 1, -1))).toEqual([
+      [6, 22, 38],
+      [54, 70, 86],
+    ])
+  })
+  it('two axes give matrix norms batched over the rest', () => {
+    // norm(x, 'fro', axis=(-2, -1)) and norm(x, 1, axis=(-2, -1)) (largest column sum)
+    expect(vec(L.norm(x, 'fro', [-2, -1])).map((v) => Math.round(v * 1e9) / 1e9)).toEqual([
+      Math.round(Math.sqrt(506) * 1e9) / 1e9,
+      Math.round(Math.sqrt(3818) * 1e9) / 1e9,
+    ])
+    expect(vec(L.norm(x, 1, [-2, -1]))).toEqual([21, 57])
+    // norm(x, 1, axis=(2, 1)): rows along axis 2, so the largest sum along axis 2 (the inf-norm of each matrix).
+    expect(vec(L.norm(x, 1, [2, 1]))).toEqual([38, 86])
+    expect(vec(L.norm(x, Number.POSITIVE_INFINITY, [-2, -1]))).toEqual([38, 86])
+    expect(() => L.norm(x, 'fro', [1, 1])).toThrow(/must differ/)
+    expect(() => L.norm(x, 'fro', [0, 3])).toThrow(/out of range/)
   })
 })

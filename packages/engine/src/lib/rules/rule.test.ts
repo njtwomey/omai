@@ -76,13 +76,16 @@ describe('prediction', () => {
 describe('rule quality measures', () => {
   const prior = [10, 10]
   it('match their definitions', () => {
-    expect(ruleQuality('accuracy', [8, 2], 0, prior)).toBeCloseTo(0.8, 12)
+    expect(ruleQuality('precision', [8, 2], 0, prior)).toBeCloseTo(0.8, 12)
+    // Fürnkranz and Flach: p = 8 and n = 2 covered of P = 10 and N = 30, (p + N - n) / (P + N).
+    expect(ruleQuality('rule-accuracy', [8, 2], 0, [10, 30])).toBeCloseTo((8 + 30 - 2) / 40, 12)
+    expect(ruleQuality('rule-accuracy', [8, 2, 1], 0, [10, 20, 10])).toBeCloseTo((8 + 30 - 3) / 40, 12)
     expect(ruleQuality('laplace', [8, 2], 0, prior)).toBeCloseTo(9 / 12, 12)
     expect(ruleQuality('m-estimate', [8, 2], 0, prior, 2)).toBeCloseTo((8 + 2 * 0.5) / 12, 12)
     expect(ruleQuality('wracc', [8, 2], 0, prior)).toBeCloseTo((10 / 20) * (0.8 - 0.5), 12)
     // minus the entropy in bits of (0.8, 0.2)
     expect(ruleQuality('entropy', [8, 2], 0, prior)).toBeCloseTo(0.8 * Math.log2(0.8) + 0.2 * Math.log2(0.2), 12)
-    expect(ruleQuality('accuracy', [0, 0], 0, prior)).toBe(Number.NEGATIVE_INFINITY)
+    expect(ruleQuality('precision', [0, 0], 0, prior)).toBe(Number.NEGATIVE_INFINITY)
   })
 
   it('support, confidence, lift, Laplace accuracy and WRAcc of a rule on data', () => {

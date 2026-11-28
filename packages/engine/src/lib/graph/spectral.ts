@@ -19,25 +19,30 @@ import {
   eye,
   fromStorage,
   greater,
+  isTraced,
   matmul,
   mul,
   neg,
+  primalOf,
   promoteFloat,
+  reshape,
   sliceAxis,
   sqrt,
+  square,
   stack,
   sub,
   sum,
   swapaxes,
   type Tensor,
   type TensorLike,
+  take,
   toFlat,
   type Value,
   where,
 } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
 import { type Graph, type GraphRunOptions, isGraph } from './graph.ts'
-import { laplacian, laplacianCsr, normalisedAdjacency, normalisedLaplacian } from './matrices.ts'
+import { adjacencyMatrix, laplacian, laplacianCsr, normalisedAdjacency, normalisedLaplacian } from './matrices.ts'
 
 /**
  * A graph shift operator: a graph (its combinatorial Laplacian, or the symmetric normalised one with `normalised`) or a
@@ -375,26 +380,118 @@ export function propagate(
   return back(h, vector)
 }
 
+/** Options of {@link dirichletEnergy}. */
+export interface DirichletEnergyOptions extends LaplacianChoice {
+  /**
+   * `'gcn'`: the energy under the propagation of a graph convolutional network, (1/2) sum_ij Ã_ij |h_i / sqrt(d̃_i) -
+   * h_j / sqrt(d̃_j)|^2 with Ã = A + I and d̃ its row sums, which is the trace of H^T (I - Â) H for the GCN operator Â
+   * (Cai and Wang 2020). Needs a graph.
+   */
+  readonly normalisation?: 'gcn'
+}
+
 /**
  * The Dirichlet energy x^T L x (summed over columns for `[n, f]`): with the combinatorial Laplacian, the sum over
- * edges of w_ij (x_i - x_j)^2, a signal's roughness and the quantity graph regularisers penalise. Differentiable in
- * both arguments.
+ * edges of w_ij (x_i - x_j)^2, a signal's roughness and the quantity graph regularisers penalise. It is computed as that
+ * edge sum (of the scaled signal x_i / sqrt(d_i) for the normalised Laplacian), so it is non-negative and keeps its
+ * relative accuracy at any scale: the quadratic form loses every digit once the energy falls below about 1e-16 of
+ * |x|^2, as it does for features smoothed by many rounds of propagation. A Laplacian given as a matrix uses the
+ * identity x^T L x = sum_i r_i |x_i|^2 + sum_{i<j} (-L_ij) |x_i - x_j|^2 with r the row sums of its symmetric part
+ * (zero for a Laplacian), and the quadratic form while it is being differentiated. Differentiable in both arguments.
  *
- * @param l - A graph or a Laplacian `[n, n]`.
+ * @param l - A graph or a Laplacian `[..., n, n]`.
  * @param x - A signal `[n]` or `[n, f]`.
- * @param options - Which Laplacian of a graph.
+ * @param options - Which Laplacian of a graph, or the GCN normalisation.
  * @returns A scalar.
+ * @throws OmaiError with code `value` for `normalisation: 'gcn'` without a graph.
  * @concept graph-signal-processing
+ * @reference C. Cai and Y. Wang, A note on over-smoothing for graph neural networks (ICML GRL+ workshop 2020).
  * @example
  * ```ts
  * import { dirichletEnergy, pathGraph } from 'omai-engine/graph'
  * import { item } from 'omai-engine/tensor'
  * item(dirichletEnergy(pathGraph(3), [0, 1, 3])) // => 5
+ * item(dirichletEnergy(pathGraph(2), [1, 1], { normalisation: 'gcn' })) // => 0
  * ```
  */
-export function dirichletEnergy(l: ShiftOperator, x: TensorLike, options: LaplacianChoice = {}): Value {
+export function dirichletEnergy(l: ShiftOperator, x: TensorLike, options: DirichletEnergyOptions = {}): Value {
   const { columns } = asColumns(x)
-  return sum(mul(columns, matmul(operator(l, options), columns)), [-2, -1])
+  const { normalisation, ...choice } = options
+  if (isGraph(l) && !l.directed)
+    return graphEnergy(l, columns, choice.weighted ?? true, normalisation, choice.normalised)
+  if (normalisation === 'gcn') throw new OmaiError('value', "dirichletEnergy: normalisation 'gcn' needs a graph")
+  const op = operator(l, choice)
+  // An operator being differentiated keeps the quadratic form, whose gradient covers every entry (the edge sum below
+  // reads the pattern of non-zeros from the values).
+  if (isTraced(op)) return sum(mul(columns, matmul(op, columns)), [-2, -1])
+  const n = op.shape[op.shape.length - 1] ?? 0
+  const s = mul(add(op, swapaxes(op, -1, -2)), 0.5)
+  // The off-diagonal pattern, the union over a batch of operators.
+  const values = toFlat(primalOf(s))
+  const pairs: number[] = []
+  for (let b = 0; b < values.length; b += n * n)
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (values[b + i * n + j] !== 0) pairs.push(i * n + j)
+  const pattern = [...new Set(pairs)].sort((p, q) => p - q)
+  const rowTerm = sum(mul(sum(s, -1), sum(square(columns), -1)), -1)
+  if (pattern.length === 0) return rowTerm
+  const weights = neg(take(reshape(s, [...s.shape.slice(0, -2), n * n]), pattern, -1))
+  return add(
+    rowTerm,
+    edgeSum(
+      columns,
+      pattern.map((p) => Math.floor(p / n)),
+      pattern.map((p) => p % n),
+      weights,
+    ),
+  )
+}
+
+/** The Dirichlet energy of an undirected graph as its edge sum, of x or of x_i / sqrt(d_i) when normalised. */
+function graphEnergy(
+  g: Graph,
+  columns: Value,
+  weighted: boolean,
+  normalisation: 'gcn' | undefined,
+  normalised: boolean | undefined,
+): Value {
+  const n = g.n
+  const a = toFlat(adjacencyMatrix(g, { weighted }))
+  const from: number[] = []
+  const to: number[] = []
+  const weights: number[] = []
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const w = a[i * n + j] ?? 0
+      if (w === 0) continue
+      from.push(i)
+      to.push(j)
+      weights.push(w)
+    }
+  }
+  let h = columns
+  if (normalisation === 'gcn' || normalised === true) {
+    const selfLoop = normalisation === 'gcn' ? 1 : 0
+    const scale = rowSums(a, n).map((d) => (d + selfLoop > 0 ? 1 / Math.sqrt(d + selfLoop) : 0))
+    h = mul(columns, expandDims(fromStorage(Float64Array.from(scale), [n], 'float64'), -1))
+  }
+  if (from.length === 0) return mul(sum(h, [-2, -1]), 0)
+  return edgeSum(h, from, to, fromStorage(Float64Array.from(weights), [weights.length], 'float64'))
+}
+
+function rowSums(a: readonly number[], n: number): number[] {
+  const out: number[] = []
+  for (let i = 0; i < n; i++) {
+    let s = 0
+    for (let j = 0; j < n; j++) s += a[i * n + j] ?? 0
+    out.push(s)
+  }
+  return out
+}
+
+/** sum over the listed pairs of w_ij |h_i - h_j|^2, the differences taken before squaring (no cancellation). */
+function edgeSum(h: Value, from: readonly number[], to: readonly number[], weights: Value): Value {
+  const differences = sub(take(h, from, -2), take(h, to, -2))
+  return sum(mul(weights, sum(square(differences), -1)), -1)
 }
 
 /**

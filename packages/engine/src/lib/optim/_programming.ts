@@ -2,7 +2,7 @@
 // row-major number arrays and dense solves on them through the public linear-algebra routines. Not exported from the
 // barrel.
 import { OmaiError } from '../base/index.ts'
-import { choleskyJitter, choSolve, dgemv, luFactor, luSolve } from '../numerics/linalg/index.ts'
+import { dgemv, dpotrf, dpotrs, luFactor, luSolve } from '../numerics/linalg/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { flatOf } from './_vector.ts'
 
@@ -88,11 +88,45 @@ export function solveDenseTransposed(a: Float64Array, b: Float64Array, n: number
   )
 }
 
-/** Solve S x = b for a symmetric positive (semi)definite S, by Cholesky with a jitter ladder for near-singular S. */
+/**
+ * Solve S x = b for a symmetric positive (semi)definite S, by Cholesky with a jitter ladder for near-singular S: the
+ * ladder of `choleskyJitter` up to a relative jitter of 1e-2, on the plain arrays (`dpotrf`, `dpotrs`). The interior-point
+ * and active-set solvers call it every iteration on small systems, where wrapping the matrix as a tensor, checking it
+ * and catching the error of each failed rung cost more than the factorisation. The factor and the two triangular solves
+ * do the operations of the tensor routines in the same order.
+ */
 export function solveSpd(s: Float64Array, b: Float64Array, n: number): Float64Array {
   if (n === 0) return new Float64Array(0)
-  const { l } = choleskyJitter(fromStorage(Float64Array.from(s), [n, n], 'float64'), 1e-2)
-  return flatOf(choSolve(l, fromStorage(Float64Array.from(b), [n], 'float64')))
+  for (const v of s)
+    if (!Number.isFinite(v)) throw new OmaiError('value', 'solveSpd: the matrix has a NaN or infinite entry')
+  // The symmetric part, entry by entry as the Cholesky kernel reads it (the matrix itself when it is symmetric).
+  const a = new Float64Array(n * n)
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) a[i * n + j] = 0.5 * (s[i * n + j] ?? 0) + 0.5 * (s[j * n + i] ?? 0)
+  let trace = 0
+  let largest = 0
+  for (let j = 0; j < n; j++) {
+    trace += s[j * n + j] ?? 0
+    largest = Math.max(largest, s[j * n + j] ?? 0)
+  }
+  const first = dpotrf(a, n)
+  // A pivot below eps^2 of the largest diagonal entry is singular to working precision: it takes the ladder as well.
+  const floor = Number.EPSILON * Number.EPSILON * largest
+  let adequate = first.info === 0
+  for (let j = 0; adequate && j < n; j++) {
+    const p = first.factor[j * n + j] ?? 0
+    if (p * p < floor || !(p > 0)) adequate = false
+  }
+  if (adequate) return dpotrs(first.factor, b, n)
+  const scale = Math.abs(trace) / Math.max(1, n) || 1
+  for (let rel = 1e-10; rel <= 1e-2 * (1 + 1e-12); rel *= 10) {
+    const jitter = rel * scale
+    const shifted = Float64Array.from(a)
+    for (let j = 0; j < n; j++) shifted[j * n + j] = (shifted[j * n + j] ?? 0) + jitter
+    const f = dpotrf(shifted, n)
+    if (f.info === 0) return dpotrs(f.factor, b, n)
+  }
+  throw new OmaiError('value', 'solveSpd: not positive definite even with relative jitter 0.01')
 }
 
 /** y = A x (or A^T x) for a dense matrix, by BLAS dgemv. */

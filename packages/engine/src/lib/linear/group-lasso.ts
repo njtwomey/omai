@@ -19,9 +19,18 @@ import {
 import { ddot, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
-import { centre, type Design, designOf, interceptFor, linearPredictor, vectorTensor } from './design.ts'
+import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Centred,
+  centre,
+  type Design,
+  designOf,
+  interceptFor,
+  linearPredictor,
+  logGrid,
+  vectorTensor,
+} from './design.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Groups
@@ -102,6 +111,8 @@ export interface GroupLassoOptions {
   readonly solver?: 'bcd' | 'fista'
   /** Stop when the KKT violation falls below this (default 1e-9). */
   readonly tol?: number
+  /** Starting coefficients (default zero): a warm start, as a path takes from the previous penalty. */
+  readonly start?: TensorLike
 }
 
 /** The state of {@link groupLassoAlgorithm}. */
@@ -163,17 +174,29 @@ function subGram(x: Float64Array, n: number, d: number, cols: readonly number[],
  * ```
  */
 export function groupLassoAlgorithm(design: Design, options: GroupLassoOptions = {}): Algorithm<GroupLassoState> {
+  return groupLassoWith(groupLassoSetup(design, options), options)
+}
+
+/** What a group lasso computes once for any penalty: the groups, the centred design and the Lipschitz constants. */
+interface GroupLassoSetup {
+  readonly n: number
+  readonly d: number
+  readonly structure: GroupStructure
+  readonly c: Centred
+  readonly scale: number
+  readonly lipschitz: readonly number[]
+  readonly lipschitzAll: number
+}
+
+function groupLassoSetup(design: Design, options: GroupLassoOptions): GroupLassoSetup {
   const { n, d } = design.x
-  const alpha = options.alpha ?? 0.1
   const ridge = options.ridge ?? 0
   const solver = options.solver ?? 'bcd'
-  const tol = options.tol ?? 1e-9
-  if (!(alpha >= 0) || !(ridge >= 0)) throw new OmaiError('value', 'groupLasso: alpha and ridge must be >= 0')
+  if (!(ridge >= 0)) throw new OmaiError('value', 'groupLasso: alpha and ridge must be >= 0')
   const structure = groupStructure(d, options.groups, options.groupWeights, options.scaleByGroupSize ?? true)
   const c = centre(design, options.fitIntercept ?? true)
   const x = c.x
   const scale = design.w.reduce((a, b) => a + b, 0)
-  const nGroups = structure.members.length
   // Group Lipschitz constants for the block steps, the global one for FISTA.
   const lipschitz =
     solver === 'bcd'
@@ -195,6 +218,19 @@ export function groupLassoAlgorithm(design: Design, options: GroupLassoOptions =
           EPS,
         )
       : 1
+  return { n, d, structure, c, scale, lipschitz, lipschitzAll }
+}
+
+/** The group lasso at one penalty from its setup, started from `options.start` (zero by default). */
+function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Algorithm<GroupLassoState> {
+  const { n, d, structure, c, scale, lipschitz, lipschitzAll } = setup
+  const x = c.x
+  const nGroups = structure.members.length
+  const alpha = options.alpha ?? 0.1
+  const ridge = options.ridge ?? 0
+  const solver = options.solver ?? 'bcd'
+  const tol = options.tol ?? 1e-9
+  if (!(alpha >= 0)) throw new OmaiError('value', 'groupLasso: alpha and ridge must be >= 0')
   const residualOf = (coef: ArrayLike<number>): Float64Array => {
     const fit = dgemv(x, n, d, coef)
     return Float64Array.from(c.y, (v, i) => v - (fit[i] ?? 0))
@@ -232,7 +268,8 @@ export function groupLassoAlgorithm(design: Design, options: GroupLassoOptions =
     }
     return { objective: rss / (2 * scale) + penalty + (ridge * sq) / 2, kkt, active }
   }
-  const zero = new Array<number>(d).fill(0)
+  const first = options.start === undefined ? new Array<number>(d).fill(0) : [...toVector(options.start, 'groupLasso')]
+  if (first.length !== d) throw new OmaiError('shape', `groupLasso: the start needs ${d} coefficients`)
   return {
     name: `group-lasso-${solver}`,
     config: { alpha, ridge, solver, tol, groups: structure.labels, positions: structure.positions },
@@ -245,9 +282,9 @@ export function groupLassoAlgorithm(design: Design, options: GroupLassoOptions =
       tensors: { coefficients: { role: 'param', description: 'the coefficients', shape: [d] } },
     }),
     init: () => {
-      const residual = Array.from(c.y)
-      const e = evaluate(zero, residual)
-      return { coef: zero, z: zero, momentum: 1, residual, objective: e.objective, kkt: e.kkt, sweeps: 0 }
+      const residual = options.start === undefined ? Array.from(c.y) : Array.from(residualOf(first))
+      const e = evaluate(first, residual)
+      return { coef: first, z: first, momentum: 1, residual, objective: e.objective, kkt: e.kkt, sweeps: 0 }
     },
     step: (s) => {
       let coef = s.coef
@@ -467,6 +504,82 @@ export function groupLassoAlphaMax(
     const norm = Math.sqrt(m.reduce((a, j) => a + (grad[j] ?? 0) ** 2, 0))
     return Math.max(best, norm / (scale * w))
   }, 0)
+}
+
+/** Options of {@link groupLassoPath}: those of the group lasso but the penalty, and the grid. */
+export interface GroupLassoPathOptions extends Omit<GroupLassoOptions, 'alpha' | 'start'> {
+  /** The penalties, decreasing (default a log grid from alpha_max down to eps alpha_max). */
+  readonly alphas?: readonly number[]
+  /** Grid size (default 100). */
+  readonly nAlphas?: number
+  /** The grid's lower end relative to alpha_max (default 1e-3). */
+  readonly eps?: number
+  /** Sweeps at each penalty (default 5000). */
+  readonly maxIter?: number
+}
+
+/** The group lasso along a penalty grid. */
+export interface GroupLassoPath {
+  readonly alphas: readonly number[]
+  /** coefs[i][j]: feature j at alphas[i]. */
+  readonly coefs: readonly (readonly number[])[]
+  readonly intercepts: readonly number[]
+  /** The sorted group labels and, per penalty, the labels of the groups with a non-zero block. */
+  readonly groupLabels: readonly number[]
+  readonly activeGroups: readonly (readonly number[])[]
+  /** The largest violation of the optimality conditions at each penalty. */
+  readonly kkt: readonly number[]
+  readonly iterations: readonly number[]
+}
+
+/**
+ * The group lasso path: the coefficients along a decreasing penalty grid, each fit warm-started from the last and the
+ * centring and Lipschitz constants computed once, as the coordinate-descent paths of scikit-learn (and the
+ * `gglasso` and `grpreg` paths of R) do. Singleton groups give the lasso path.
+ *
+ * @param data - Features, targets and weights.
+ * @param options - Groups, weights, ridge, solver, tolerance, the grid and the sweeps per penalty.
+ * @returns The path.
+ * @reference M. Yuan and Y. Lin, Model selection and estimation in regression with grouped variables, JRSS B 68 (2006).
+ * @example
+ * ```ts
+ * import { groupLassoPath } from 'omai-engine/linear'
+ * const x = [[1, 0.9, 5], [2, 2.1, 1], [3, 2.8, 4], [4, 4.2, 2], [5, 4.9, 6], [6, 6.1, 3]]
+ * const path = groupLassoPath({ x, y: [1.1, 2.0, 3.2, 3.9, 5.1, 6.0] }, { groups: [0, 0, 1], nAlphas: 5 })
+ * path.activeGroups // => [[], [0], [0, 1], [0, 1], [0, 1]]
+ * ```
+ */
+export function groupLassoPath(data: LearnData, options: GroupLassoPathOptions = {}): GroupLassoPath {
+  const design = designOf(data, 'groupLassoPath')
+  const fitIntercept = options.fitIntercept ?? true
+  const alphas =
+    options.alphas === undefined
+      ? logGrid(groupLassoAlphaMax(data, options), options.eps ?? 1e-3, options.nAlphas ?? 100)
+      : [...options.alphas]
+  const setup = groupLassoSetup(design, options)
+  const { structure } = setup
+  const coefs: number[][] = []
+  const intercepts: number[] = []
+  const activeGroups: number[][] = []
+  const kkt: number[] = []
+  const iterations: number[] = []
+  let start: readonly number[] | undefined
+  for (const alpha of alphas) {
+    const algorithm = groupLassoWith(setup, {
+      ...options,
+      alpha,
+      ...(start === undefined ? {} : { start: [...start] }),
+    })
+    const r = runAlgorithm(algorithm, { maxSteps: options.maxIter ?? 5000 })
+    const coef = r.state.coef
+    start = coef
+    coefs.push([...coef])
+    intercepts.push(fitIntercept ? interceptFor(setup.c, coef) : 0)
+    activeGroups.push(structure.labels.filter((_, g) => (structure.members[g] ?? []).some((j) => (coef[j] ?? 0) !== 0)))
+    kkt.push(r.state.kkt)
+    iterations.push(r.state.sweeps)
+  }
+  return { alphas, coefs, intercepts, groupLabels: structure.labels, activeGroups, kkt, iterations }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

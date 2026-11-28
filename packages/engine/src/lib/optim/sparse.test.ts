@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../testing/golden.ts'
 import { key, normal } from '../random/index.ts'
-import { div, fromStorage, matmul, type Tensor, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  cos,
+  div,
+  fromStorage,
+  item,
+  matmul,
+  mul,
+  norm,
+  outer,
+  sub,
+  type Tensor,
+  toFlat,
+} from '../tensor/index.ts'
 import { messages, metricSeries, recorder, tracePolicy } from '../trace/index.ts'
 import * as O from './index.ts'
 
@@ -61,7 +75,32 @@ describe('sparse approximation against sklearn and linprog', () => {
       const [d, y] = c.inputs as [Tensor, Tensor]
       const r = O.basisPursuit(d, y)
       expect(r.converged).toBe(true)
+      expect(r.message).toMatch(/^ADMM converged/)
       expectMatches(r.coef, c.output, c.rtol, c.atol, c.name)
+      const lp = O.basisPursuit(d, y, { method: 'linprog' })
+      expect(lp.converged).toBe(true)
+      expectMatches(lp.coef, c.output, c.rtol, c.atol, c.name)
+    })
+  }
+  for (const c of cases('basisPursuitDct')) {
+    it(`${c.name}: the linear program reaches the optimum where ADMM stops short and says so (B-7)`, () => {
+      const [y] = c.inputs as [Tensor]
+      const m = c.params['m'] as number
+      const k = c.params['k'] as number
+      // The overcomplete DCT dictionary cos(pi (i + 1/2) j / k), its columns scaled to unit length.
+      const raw = cos(mul(outer(add(arange(m), 0.5), arange(k)), Math.PI / k))
+      const d = div(raw, norm(raw, 2, 0, true)) as Tensor
+      const lp = O.basisPursuit(d, y, { method: 'linprog' })
+      expect(lp.converged).toBe(true)
+      expectMatches(lp.objective, c.output, c.rtol, c.atol, c.name)
+      // A vertex: at most m non-zeros, and D x = y.
+      expect(toFlat(lp.coef).filter((v) => Math.abs(v) > 1e-9).length).toBeLessThanOrEqual(m)
+      expect(item(norm(sub(matmul(d, lp.coef), y)))).toBeLessThan(1e-9)
+      const admm = O.basisPursuit(d, y, { maxIterations: 300 })
+      expect(admm.converged).toBe(false)
+      expect(admm.status).toBe('completed')
+      expect(admm.message).toMatch(/^ADMM did not converge in 300 iterations: primal residual/)
+      expect(admm.objective).toBeGreaterThan(lp.objective)
     })
   }
 })

@@ -35,3 +35,23 @@ describe('regularisers', () => {
     expect(() => L.groupLasso([1, 2], [0])).toThrow()
   })
 })
+
+describe('SCAD and MCP penalties', () => {
+  it('follow Fan and Li and Zhang, continuous at their knots', () => {
+    // SCAD with lambda = 2, a = 3: 2|w| to 2, (12 |w| - w^2 - 4) / 4 to 6, 8 beyond.
+    expect(item(L.scadPenalty([1], { strength: 2, a: 3 }))).toBeCloseTo(2, 14)
+    expect(item(L.scadPenalty([-4], { strength: 2, a: 3 }))).toBeCloseTo((48 - 16 - 4) / 4, 14)
+    expect(item(L.scadPenalty([9], { strength: 2, a: 3 }))).toBeCloseTo(8, 14)
+    for (const knot of [2, 6])
+      expect(item(L.scadPenalty([knot - 1e-9], { strength: 2, a: 3 }))).toBeCloseTo(
+        item(L.scadPenalty([knot + 1e-9], { strength: 2, a: 3 })),
+        7,
+      )
+    // MCP with lambda = 2, gamma = 3: 2|w| - w^2 / 6 to 6, 6 beyond.
+    expect(item(L.mcpPenalty([3], { strength: 2, gamma: 3 }))).toBeCloseTo(6 - 9 / 6, 14)
+    expect(item(L.mcpPenalty([-7], { strength: 2, gamma: 3 }))).toBeCloseTo(6, 14)
+    expect(item(L.mcpPenalty([6 - 1e-9], { strength: 2, gamma: 3 }))).toBeCloseTo(6, 7)
+    expect(() => L.scadPenalty([1], { a: 2 })).toThrow(/a > 2/)
+    expect(() => L.mcpPenalty([1], { gamma: 1 })).toThrow(/gamma > 1/)
+  })
+})

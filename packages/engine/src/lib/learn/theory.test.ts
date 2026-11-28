@@ -3,6 +3,7 @@ import { klDivergence, normal as normalDist } from '../dists/index.ts'
 import { hedge, linearLosses, onlineGradientDescent, runOnline } from '../optim/index.ts'
 import { foldIn, key, normal, randint, uniform } from '../random/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
+import { runAlgorithm, snapshotOf } from '../trace/index.ts'
 import {
   biasVariance,
   biasVarianceZeroOne,
@@ -29,6 +30,7 @@ import {
   ogdRegretBound,
   pacFiniteBound,
   pacSampleComplexity,
+  rademacherAlgorithm,
   rademacherBoundFinite,
   rademacherBoundLinear,
   rademacherGeneralisationBound,
@@ -181,6 +183,24 @@ describe('VC dimension', () => {
 })
 
 describe('Rademacher complexity', () => {
+  it('grows its suprema in place and keeps the Algorithm contract: resume, snapshot, the stored state untouched', () => {
+    const preds = [
+      [1, 1, -1, -1, 1],
+      [-1, 1, 1, -1, 1],
+    ]
+    const alg = rademacherAlgorithm(preds, { draws: 30 })
+    const whole = runAlgorithm(alg, { maxSteps: 30, key: key(5) })
+    const stored = JSON.parse(JSON.stringify(alg.serialise?.(runAlgorithm(alg, { maxSteps: 12, key: key(5) }).state)))
+    const rest = runAlgorithm(alg, { maxSteps: 18, key: key(5), start: { state: stored, step: 12, serialised: true } })
+    expect(rest.state).toEqual(whole.state)
+    expect(stored.values).toHaveLength(12)
+    expect(whole.state.total).toBe(whole.state.values.reduce((a, b) => a + b, 0))
+    const kept = snapshotOf(alg, runAlgorithm(alg, { maxSteps: 3, key: key(5) }).state)
+    const live = runAlgorithm(alg, { maxSteps: 3, key: key(5) }).state
+    alg.step(live, { t: 3, key: key(6), wants: () => false, log: () => undefined, emit: () => undefined } as never)
+    expect([kept.values.length, live.values.length]).toEqual([3, 4])
+  })
+
   it('is zero for a single predictor and E|mean of signs| for a predictor and its negation', () => {
     const one = empiricalRademacher([new Array(100).fill(1)], { draws: 3000, key: key(1) })
     expect(Math.abs(one.estimate)).toBeLessThan(4 * one.standardError + 1e-12)

@@ -1835,6 +1835,14 @@
       "cases": 8
     },
     {
+      "fixture": "linear/paths.json",
+      "source": "oracle/cases/linear/paths.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "linear/robust.json",
       "source": "oracle/cases/linear/robust.py",
       "reference": {
@@ -3661,7 +3669,7 @@
         "sklearn": "1.9.1",
         "scipy": "1.18.1"
       },
-      "cases": 7
+      "cases": 8
     },
     {
       "fixture": "optim/sparse_updates.json",
@@ -4386,7 +4394,7 @@
       "reference": {
         "scipy": "1.18.1"
       },
-      "cases": 5
+      "cases": 6
     },
     {
       "fixture": "signal/fourier.json",
@@ -4489,7 +4497,7 @@
         "librosa": "1.0.0",
         "dtw-python": "1.9.0"
       },
-      "cases": 62
+      "cases": 64
     },
     {
       "fixture": "signal/reassignment.json",

@@ -33,12 +33,22 @@ export interface DtwOptions {
   readonly stepPattern?: StepPattern
   /** Sakoe-Chiba band: only cells with |i - j| <= window (default none). */
   readonly window?: number
+  /**
+   * The local cost of matching two samples: `'euclidean'` (default, as dtw-python) or `'squared'`, the squared
+   * Euclidean distance, accumulated and reported as the square root of the total (tslearn's `dtw` and the UCR suite,
+   * with `stepPattern: 'symmetric1'`).
+   */
+  readonly cost?: 'euclidean' | 'squared'
 }
 
 /** A warping: the cumulative distance, its normalised value and the alignment path. */
 export interface DtwResult {
+  /** The cumulative cost of the path; with the squared cost, its square root. */
   readonly distance: number
-  /** distance / (n + m) for symmetric2, / n for asymmetric, NaN for symmetric1 (as dtw-python). */
+  /**
+   * The cumulative cost / (n + m) for symmetric2, / n for asymmetric, NaN for symmetric1 (as dtw-python); with the
+   * squared cost, the square root of that.
+   */
   readonly normalizedDistance: number
   /** Matched indices into the first and second series, from (0, 0) to (n - 1, m - 1). */
   readonly index1: number[]
@@ -79,6 +89,8 @@ export interface DtwState {
   readonly n: number
   readonly m: number
   readonly pattern: StepPattern
+  /** The local cost (the accumulated costs of `'squared'` are sums of squares). */
+  readonly cost: 'euclidean' | 'squared'
   /** The accumulated costs, row-major `n * m`. */
   readonly g: Float64Array
   /** The step into each cell: 0 diagonal, 1 along the second series, 2 along the first, 3 the (1, 2) step, -1 none. */
@@ -89,8 +101,8 @@ export interface DtwState {
 
 /**
  * Dynamic time warping as a stepped algorithm, one row of the cost matrix per step: each cell takes the cheapest of
- * the pattern's steps from already-filled cells plus its local Euclidean distance (the diagonal doubled for
- * symmetric2), within the Sakoe-Chiba band if given. It logs the row, its cheapest cost and, at the last row, the warping
+ * the pattern's steps from already-filled cells plus its local cost (the Euclidean distance, or its square with
+ * `cost: 'squared'`; the diagonal doubled for symmetric2), within the Sakoe-Chiba band if given. It logs the row, its cheapest cost and, at the last row, the warping
  * path. It is done (`converged`) when every row is filled, `failed` if the corner is unreachable. The state
  * serialises; read the alignment with {@link dtwAlignment}.
  *
@@ -116,18 +128,20 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
   const m = b.n
   const pattern = options.stepPattern ?? 'symmetric2'
   const w = options.window ?? Number.POSITIVE_INFINITY
+  const cost = options.cost ?? 'euclidean'
   const local = (i: number, j: number): number => {
     let s = 0
     for (let k = 0; k < a.d; k++) s += ((a.data[i * a.d + k] ?? 0) - (b.data[j * b.d + k] ?? 0)) ** 2
-    return Math.sqrt(s)
+    return cost === 'squared' ? s : Math.sqrt(s)
   }
   return {
     name: 'signal/dtw',
-    config: { n, m, stepPattern: pattern, window: Number.isFinite(w) ? w : null },
+    config: { n, m, stepPattern: pattern, window: Number.isFinite(w) ? w : null, cost },
     init: () => ({
       n,
       m,
       pattern,
+      cost,
       g: new Float64Array(n * m).fill(Number.POSITIVE_INFINITY),
       dir: new Int8Array(n * m).fill(-1),
       row: 0,
@@ -192,6 +206,7 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
       n: s.n,
       m: s.m,
       pattern: s.pattern,
+      cost: s.cost,
       g: numbersToJson(s.g),
       dir: Array.from(s.dir),
       row: s.row,
@@ -202,6 +217,7 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
         n: o['n'] as number,
         m: o['m'] as number,
         pattern: o['pattern'] as StepPattern,
+        cost: o['cost'] === 'squared' ? 'squared' : 'euclidean',
         g: Float64Array.from(numbersFromJson(o['g'])),
         dir: Int8Array.from(o['dir'] as number[]),
         row: o['row'] as number,
@@ -227,9 +243,8 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
  */
 export function dtwAlignment(state: DtwState): DtwResult {
   const { n, m, pattern, g, dir } = state
-  const distance = n === 0 || m === 0 ? Number.POSITIVE_INFINITY : (g[n * m - 1] ?? Number.POSITIVE_INFINITY)
-  if (!Number.isFinite(distance))
-    throw new OmaiError('value', 'dtw: no alignment satisfies the window and step pattern')
+  const total = n === 0 || m === 0 ? Number.POSITIVE_INFINITY : (g[n * m - 1] ?? Number.POSITIVE_INFINITY)
+  if (!Number.isFinite(total)) throw new OmaiError('value', 'dtw: no alignment satisfies the window and step pattern')
   const index1: number[] = []
   const index2: number[] = []
   let i = n - 1
@@ -252,16 +267,22 @@ export function dtwAlignment(state: DtwState): DtwResult {
   }
   index1.reverse()
   index2.reverse()
-  const normalizedDistance =
-    pattern === 'symmetric2' ? distance / (n + m) : pattern === 'asymmetric' ? distance / n : Number.NaN
-  return { distance, normalizedDistance, index1, index2 }
+  const normalised = pattern === 'symmetric2' ? total / (n + m) : pattern === 'asymmetric' ? total / n : Number.NaN
+  const root = state.cost === 'squared'
+  return {
+    distance: root ? Math.sqrt(total) : total,
+    normalizedDistance: root ? Math.sqrt(normalised) : normalised,
+    index1,
+    index2,
+  }
 }
 
 /**
  * Dynamic time warping (dtw-python's dtw): the alignment of two series minimising the cumulative Euclidean distance
  * under a step pattern (symmetric2 weights diagonal steps 2, symmetric1 counts every cell once, asymmetric steps
  * through the first series), optionally within a Sakoe-Chiba band, with the warping path. Ties go to the first step
- * of the pattern, as dtw-python. {@link dtwAlgorithm} run to the end.
+ * of the pattern, as dtw-python. With `cost: 'squared'` and `stepPattern: 'symmetric1'` it is tslearn's `dtw` (the
+ * square root of the cheapest sum of squared differences). {@link dtwAlgorithm} run to the end.
  *
  * @param x - First series `[n]` or `[n, d]`.
  * @param y - Second series `[m]` or `[m, d]`.
@@ -273,6 +294,7 @@ export function dtwAlignment(state: DtwState): DtwResult {
  * ```ts
  * import { dtw } from 'omai-engine/signal'
  * dtw([0, 1, 2], [0, 1, 1, 2]).distance // => 0
+ * dtw([0, 1, 2], [0, 2], { cost: 'squared', stepPattern: 'symmetric1' }).distance // => 1
  * ```
  */
 export function dtw(x: TensorLike, y: TensorLike, options: DtwOptions = {}): DtwResult {

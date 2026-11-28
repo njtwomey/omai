@@ -372,9 +372,12 @@ export const pca: IterativeEstimator<PcaHyper, PcaState, PcaParams, ProjectionVe
   name: 'decomposition/pca',
   kind: 'transformer',
   defaults: { nComponents: null, whiten: false, solver: 'full' },
+  // With `nComponents: null` (keep min(n, d), the default) the count is not a knob of the space.
   hyperSpace: (h) =>
     dict({
-      nComponents: int(1, 50, { default: h.nComponents ?? 2, label: 'components' }),
+      ...(h.nComponents === null
+        ? {}
+        : { nComponents: int(1, Math.max(50, h.nComponents), { default: h.nComponents, label: 'components' }) }),
       whiten: bool({ default: h.whiten, label: 'whiten' }),
       solver: choice(['full', 'randomized', 'power'] as const, { default: h.solver, label: 'solver' }),
     }),
@@ -540,10 +543,13 @@ export const incrementalPca: IterativeEstimator<IncrementalPcaHyper, Incremental
     name: 'decomposition/incremental-pca',
     kind: 'transformer',
     defaults: { nComponents: 2, batchSize: null, whiten: false },
+    // With `batchSize: null` (5 d rows, the default) the batch size is not a knob of the space.
     hyperSpace: (h) =>
       dict({
         nComponents: int(1, 50, { default: h.nComponents, label: 'components' }),
-        batchSize: int(2, 1000, { default: h.batchSize ?? 20, label: 'batch size' }),
+        ...(h.batchSize === null
+          ? {}
+          : { batchSize: int(2, Math.max(1000, h.batchSize), { default: h.batchSize, label: 'batch size' }) }),
       }),
     algorithm: (data, h) => {
       const m = matrixView(data.x, 'incrementalPca', { minSamples: 2 })

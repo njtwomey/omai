@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { complexOps as C } from '../../numerics/differentiate/index.ts'
+import { complexOps as C, type ComplexNumber } from '../../numerics/differentiate/index.ts'
 import {
   type FrequencyResponse,
   type FreqzOptions,
@@ -112,8 +112,11 @@ export interface DelayResponse {
 }
 
 /**
- * The group delay -d phase / d omega of a digital filter in samples (scipy.signal.group_delay), by the derivative
- * of the polynomial B(z) A*(1/z) (no numerical differentiation). Singular frequencies get 0.
+ * The group delay -d phase / d omega of a digital filter in samples (scipy.signal.group_delay), exactly from the
+ * polynomials: Re(sum n b_n e^{-i omega n} / B) - Re(sum n a_n e^{-i omega n} / A), numerator and denominator evaluated
+ * apart (no numerical differentiation). scipy forms the one polynomial b * reverse(a) instead, which loses the delay of
+ * high-order narrow filters whose poles crowd the unit circle (a Chebyshev II low-pass of order 10 at 0.05 pi: 1.3
+ * samples at omega = 0 where the pole-zero sum gives 22.5). Singular frequencies get 0.
  *
  * @param b - Numerator.
  * @param a - Denominator (default 1).
@@ -137,23 +140,23 @@ export function groupDelay(
   const bv = toFlat(primalOf(float(b)))
   const av = toFlat(primalOf(float(a)))
   const { w, rad } = gridOf(worN, options)
-  // c = b convolved with reversed a; cr = c * n.
-  const c = new Array<number>(bv.length + av.length - 1).fill(0)
-  for (const [i, bi] of bv.entries())
-    for (const [j, aj] of [...av].reverse().entries()) c[i + j] = (c[i + j] ?? 0) + bi * aj
   const delay = rad.map((t) => {
     const z = C.of(Math.cos(t), -Math.sin(t))
-    // polyval of the reversed coefficients at z: sum_n c_n z^n.
-    let num = C.of(0)
-    let den = C.of(0)
-    for (let n = c.length - 1; n >= 0; n--) {
-      num = C.add(C.mul(num, z), n * (c[n] ?? 0))
-      den = C.add(C.mul(den, z), c[n] ?? 0)
-    }
-    const gd = C.div(num, den).re - av.length + 1
+    const gd = polynomialDelay(bv, z) - polynomialDelay(av, z)
     return Number.isFinite(gd) ? gd : 0
   })
   return { w: constant(w), delay: constant(delay) }
+}
+
+/** Re(sum n c_n z^n / sum c_n z^n) by Horner's rule: one polynomial's share of the group delay at z = e^{-i omega}. */
+function polynomialDelay(c: readonly number[], z: ComplexNumber): number {
+  let num = C.of(0)
+  let den = C.of(0)
+  for (let n = c.length - 1; n >= 0; n--) {
+    num = C.add(C.mul(num, z), n * (c[n] ?? 0))
+    den = C.add(C.mul(den, z), c[n] ?? 0)
+  }
+  return C.div(num, den).re
 }
 
 /**

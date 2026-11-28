@@ -5,7 +5,7 @@
  * rules as a traced algorithm that shows each step.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -651,18 +651,54 @@ const MM_SCHEMA: TraceSchema = channels({
   },
   messages: {
     rule: {
-      description: 'the rule applied to an equation',
-      payload: { rule: 'delete, decompose, conflict, swap, eliminate or check', equation: 'the equation' },
+      description: 'the rule applied in the step, first of its sub-step events',
+      payload: {
+        rule: 'delete, decompose, conflict, swap, eliminate or check',
+        equation: 'the equation',
+        occurs: 'true for an elimination whose variable occurs in its term (occurs check off)',
+      },
+    },
+    equation: { description: 'an equation a decomposition adds', payload: { equation: 'the equation' } },
+    substitute: {
+      description: 'an equation an elimination rewrites',
+      payload: { variable: 'the variable', term: 'its term', before: 'the equation before', after: 'and after' },
     },
   },
 })
+
+/**
+ * The sub-step events of a Martelli-Montanari step, in the order they are emitted: the rule applied, then the
+ * equations a decomposition adds or the equations an elimination rewrites. Read them with `subSteps` of
+ * `omai-engine/trace` (path `rule`, `equation` or `substitute`).
+ */
+export type UnificationEvent =
+  | { readonly event: 'rule'; readonly rule: MMRule; readonly equation: string; readonly occurs?: boolean }
+  | { readonly event: 'equation'; readonly equation: string }
+  | {
+      readonly event: 'substitute'
+      readonly variable: string
+      readonly term: string
+      readonly before: string
+      readonly after: string
+    }
+
+/** Options of {@link unificationAlgorithm} and {@link martelliMontanari}. */
+export interface MMOptions {
+  /**
+   * Fail on X = t when X occurs in t (default true, the algorithm as published); false makes it an elimination that
+   * binds X to a term containing it, as Prolog's `=/2` does (`f(X, g(X)) = f(Y, Y)` binds Y to g(Y)).
+   */
+  readonly occursCheck?: boolean
+}
 
 function substituteEq(e: Equation, name: string, t: Term): Equation {
   const s = new Map([[name, t]])
   return { left: applySubstitution(e.left, s), right: applySubstitution(e.right, s) }
 }
 
-function mmStep(state: MMState): MMState {
+const showEquation = (e: Equation): string => `${termToString(e.left)} = ${termToString(e.right)}`
+
+function mmStep(state: MMState, occursCheck: boolean, emit: (event: UnificationEvent) => void): MMState {
   const [e, ...rest] = state.pending
   if (e === undefined) return { ...state, status: 'unified', last: { rule: 'solved', equation: null, equations: [] } }
   const { left: l, right: r } = e
@@ -671,25 +707,43 @@ function mmStep(state: MMState): MMState {
     pending: Equation[],
     solved: readonly Equation[],
     status: MMState['status'],
-  ): MMState => ({
-    pending,
-    solved,
-    status,
-    last: { rule, equation: e, equations: [...pending, ...solved] },
-  })
+    occurs = false,
+  ): MMState => {
+    emit({ event: 'rule', rule, equation: showEquation(e), ...(occurs ? { occurs } : {}) })
+    return { pending, solved, status, last: { rule, equation: e, equations: [...pending, ...solved] } }
+  }
   if (l.kind === 'var' && r.kind === 'var' && l.name === r.name) return done('delete', rest, state.solved, 'running')
   if (l.kind !== 'var' && r.kind === 'var')
     return done('swap', [{ left: r, right: l }, ...rest], state.solved, 'running')
   if (l.kind === 'var') {
-    if (occursIn(l.name, r)) return done('check', rest, state.solved, 'occurs')
-    const pending = rest.map((x) => substituteEq(x, l.name, r))
-    const solved = [...state.solved.map((x) => substituteEq(x, l.name, r)), e]
-    return done('eliminate', pending, solved, 'running')
+    const occurs = occursIn(l.name, r)
+    if (occurs && occursCheck) return done('check', rest, state.solved, 'occurs')
+    const rewrite = (x: Equation): Equation => substituteEq(x, l.name, r)
+    const pending = rest.map(rewrite)
+    const solved = [...state.solved.map(rewrite), e]
+    const next = done('eliminate', pending, solved, 'running', occurs)
+    const before = [...rest, ...state.solved]
+    const after = [...pending, ...solved]
+    for (const [i, x] of before.entries()) {
+      const y = after[i] as Equation
+      if (y.left !== x.left || y.right !== x.right) {
+        emit({
+          event: 'substitute',
+          variable: l.name,
+          term: termToString(r),
+          before: showEquation(x),
+          after: showEquation(y),
+        })
+      }
+    }
+    return next
   }
   if (l.kind === 'compound' && r.kind === 'compound') {
     if (l.functor !== r.functor || l.args.length !== r.args.length) return done('conflict', rest, state.solved, 'clash')
     const args = l.args.map((a, i) => ({ left: a, right: r.args[i] as Term }))
-    return done('decompose', [...args, ...rest], state.solved, 'running')
+    const next = done('decompose', [...args, ...rest], state.solved, 'running')
+    for (const a of args) emit({ event: 'equation', equation: showEquation(a) })
+    return next
   }
   const same =
     (l.kind === 'atom' && r.kind === 'atom' && l.name === r.name) ||
@@ -700,40 +754,35 @@ function mmStep(state: MMState): MMState {
 /**
  * The Martelli-Montanari unification algorithm as a traced {@link Algorithm}: each step applies one rule (delete,
  * decompose, conflict, swap, eliminate, occurs check) to the first pending equation, so a figure can animate how a
- * set of equations reaches solved form. The occurs check is part of the algorithm: `X = f(X)` fails with `occurs`.
+ * set of equations reaches solved form. Each step emits its sub-step events (`UnificationEvent`: the rule, then the
+ * equations a decomposition adds or those an elimination rewrites), read back with `subSteps` of
+ * `omai-engine/trace` from a run recorded with messages. With the occurs check (the default) `X = f(X)` fails with
+ * `occurs`; without it, it is eliminated as Prolog's `=/2` would bind it.
  *
  * @param equations - The equations to solve.
+ * @param options - The occurs check (default true).
  * @returns The algorithm.
  * @concept unification
  * @example
  * ```ts
  * import { parseTerm, unificationAlgorithm } from 'omai-engine/logic'
- * unificationAlgorithm([{ left: parseTerm('f(X)'), right: parseTerm('f(a)') }]).name // => 'martelli-montanari'
+ * import { recorder, runAlgorithm, subSteps, tracePolicy } from 'omai-engine/trace'
+ * const rec = recorder()
+ * const equations = [{ left: parseTerm('f(X, b)'), right: parseTerm('f(a, Y)') }]
+ * runAlgorithm(unificationAlgorithm(equations), { maxSteps: 10, tracer: rec, policy: tracePolicy({ messages: true }) })
+ * subSteps(rec.run(), { step: 0 }).map((e) => e.kind) // => ['rule', 'equation', 'equation']
  * ```
  */
-export function unificationAlgorithm(equations: readonly Equation[]): Algorithm<MMState> {
+export function unificationAlgorithm(equations: readonly Equation[], options: MMOptions = {}): Algorithm<MMState> {
+  const occursCheck = options.occursCheck ?? true
   return {
     name: 'martelli-montanari',
-    config: { equations: equations.length },
+    config: { equations: equations.length, occursCheck },
     schema: MM_SCHEMA,
     init: () => ({ pending: [...equations], solved: [], status: 'running', last: null }),
-    step: (s) => mmStep(s),
+    step: (s, ctx) => mmStep(s, occursCheck, (event) => ctx.emit(event.event, event)),
     done: (s) => (s.status === 'unified' ? 'converged' : s.status === 'running' ? undefined : 'stopped'),
-    observe: (s) => ({
-      metrics: { pending: s.pending.length, solved: s.solved.length },
-      messages:
-        s.last === null || s.last.equation === null
-          ? []
-          : [
-              {
-                kind: 'rule',
-                payload: {
-                  rule: s.last.rule,
-                  equation: `${termToString(s.last.equation.left)} = ${termToString(s.last.equation.right)}`,
-                } as Json,
-              },
-            ],
-    }),
+    observe: (s) => ({ metrics: { pending: s.pending.length, solved: s.solved.length } }),
   }
 }
 
@@ -751,7 +800,7 @@ export interface MMResult {
  *
  * @param a - A term, or a list of equations.
  * @param b - The other term (when `a` is a term).
- * @param options - A step budget (default 10000).
+ * @param options - A step budget (default 10000) and the occurs check (default true).
  * @returns The unifier, the status and the steps.
  * @throws OmaiError with code `value` when a term is given without its partner.
  * @concept unification
@@ -762,12 +811,13 @@ export interface MMResult {
  * substitutionToString(r.unifier) // => '{X/a, Y/g(a)}'
  * r.steps.map((s) => s.rule) // => ['decompose', 'eliminate', 'swap', 'eliminate', 'solved']
  * martelliMontanari(parseTerm('X'), parseTerm('f(X)')).status // => 'occurs'
+ * substitutionToString(martelliMontanari(parseTerm('f(X, g(X))'), parseTerm('f(Y, Y)'), { occursCheck: false }).unifier) // => '{X/g(Y), Y/g(Y)}'
  * ```
  */
 export function martelliMontanari(
   a: Term | readonly Equation[],
   b?: Term,
-  options: { readonly maxSteps?: number } = {},
+  options: { readonly maxSteps?: number } & MMOptions = {},
 ): MMResult {
   let equations: readonly Equation[]
   if (Array.isArray(a)) equations = a as readonly Equation[]
@@ -776,7 +826,10 @@ export function martelliMontanari(
     equations = [{ left: a as Term, right: b }]
   }
   const steps: MMStep[] = []
-  const algorithm = unificationAlgorithm(equations)
+  const algorithm = unificationAlgorithm(
+    equations,
+    options.occursCheck === undefined ? {} : { occursCheck: options.occursCheck },
+  )
   const recording: Algorithm<MMState> = {
     ...algorithm,
     step: (s, ctx) => {

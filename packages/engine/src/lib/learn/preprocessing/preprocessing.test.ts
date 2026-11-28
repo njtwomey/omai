@@ -19,6 +19,39 @@ describe('feature construction edge cases', () => {
     expect(() => splineFeatures({ extrapolation: 'periodic', nKnots: 3, degree: 3 }).fit({ x: [[0], [1]] })).toThrow()
   })
 
+  it('extrapolates constantly by the basis at the clamped value, degree 0 included (B-3)', () => {
+    // scikit-learn 1.9 SplineTransformer(n_knots=3) fitted on [0, 2], at [-1, 0, 0.5, 2, 3]. Its 'constant' mode fails
+    // at degree 0; there the reference is its 'linear' mode, which for a piecewise-constant basis is the same rule.
+    const at = [[-1], [0], [0.5], [2], [3]]
+    const basis = (degree: number): number[][] =>
+      rows(
+        splineFeatures({ nKnots: 3, degree, extrapolation: 'constant' })
+          .fit({ x: [[0], [2]] })
+          .transform(at),
+      ).map((r) => r.map((v) => Math.round(v * 1e12) / 1e12 + 0))
+    expect(basis(0)).toEqual([
+      [1, 0],
+      [1, 0],
+      [1, 0],
+      [0, 1],
+      [0, 1],
+    ])
+    expect(basis(1)).toEqual([
+      [1, 0, 0],
+      [1, 0, 0],
+      [0.5, 0.5, 0],
+      [0, 0, 1],
+      [0, 0, 1],
+    ])
+    expect(basis(2)).toEqual([
+      [0.5, 0.5, 0, 0],
+      [0.5, 0.5, 0, 0],
+      [0.125, 0.75, 0.125, 0],
+      [0, 0, 0.5, 0.5],
+      [0, 0, 0.5, 0.5],
+    ])
+  })
+
   it('bins a constant feature into one bin', () => {
     const b = kBinsDiscretizer({ nBins: 3, encode: 'onehot' }).fit({
       x: [

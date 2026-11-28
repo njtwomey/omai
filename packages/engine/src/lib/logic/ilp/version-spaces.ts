@@ -308,7 +308,9 @@ export function candidateElimination(
 
 /**
  * Every hypothesis of a version space: those at least as general as some member of S and at most as general as some
- * member of G (enumerated over the attribute domains; exponential in the number of attributes).
+ * member of G (enumerated over the attribute domains; exponential in the number of attributes). While no positive has
+ * been seen, S = {∅} and the empty hypothesis (every attribute `null`, matching nothing) is a member, listed first; the
+ * hypotheses with only some attributes `null` match nothing as well and are that one member, not counted again.
  *
  * @param vs - The version space.
  * @returns The hypotheses.
@@ -316,11 +318,14 @@ export function candidateElimination(
  * ```ts
  * import { versionSpaceMembers } from 'omai-engine/logic/ilp'
  * versionSpaceMembers({ specific: [['a', 'x']], general: [['?', '?']], domains: [['a', 'b'], ['x', 'y']], collapsed: false }).length // => 4
+ * versionSpaceMembers({ specific: [[null, null]], general: [['?', '?']], domains: [['a', 'b'], ['x', 'y']], collapsed: false }).length // => 10
  * ```
  */
 export function versionSpaceMembers(vs: VersionSpace): Hypothesis[] {
   if (vs.collapsed) return []
   const out: Hypothesis[] = []
+  const empty: Hypothesis = vs.domains.map(() => null)
+  if (vs.specific.some((s) => moreGeneral(empty, s)) && vs.general.some((g) => moreGeneral(g, empty))) out.push(empty)
   const options = vs.domains.map((d) => ['?', ...d])
   const total = options.reduce((p, o) => p * o.length, 1)
   for (let m = 0; m < total; m++) {

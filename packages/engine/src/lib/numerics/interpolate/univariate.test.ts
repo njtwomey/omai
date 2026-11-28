@@ -2,7 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../../testing/golden.ts'
 import { grad } from '../../autodiff/index.ts'
 import { maxOf } from '../../base/index.ts'
-import { exp, item, sum, type Tensor, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  arange,
+  exp,
+  item,
+  linspace,
+  mul,
+  sin,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import * as I from './index.ts'
 
 const BOUNDARIES: Readonly<Record<string, I.SplineBoundary>> = {
@@ -91,6 +105,34 @@ describe('interpolant properties', () => {
     for (let i = 1; i < p.length; i++) expect(p[i] ?? 0).toBeGreaterThanOrEqual((p[i - 1] ?? 0) - 1e-12)
     const s = toFlat(I.cubicSpline(x, y).evaluate(fine))
     expect(s.some((v, i) => i > 0 && v < (s[i - 1] ?? 0) - 1e-6)).toBe(true)
+  })
+
+  it('cubic splines on many knots solve their banded system: exact on cubics, every end condition', () => {
+    // 2,000 knots (the dense solve took seconds and 64 MB here). Not-a-knot reproduces a cubic exactly; clamped ends
+    // with the cubic's end slopes do too; natural ends with its end curvatures as well.
+    const n = 2000
+    const knotsAt = toFlat(add(linspace(-2, 2, n), mul(sin(mul(arange(n), 7.3)), 0.4 / n)))
+    const cubic = (v: number): number => v ** 3 - 2 * v
+    const values = knotsAt.map(cubic)
+    const query = toFlat(linspace(-1.99, 1.99, 333))
+    const truth = query.map(cubic)
+    const first = knotsAt[0] ?? 0
+    const last = knotsAt[n - 1] ?? 0
+    const ends: I.SplineBoundary[] = [
+      'not-a-knot',
+      [
+        [1, 3 * first ** 2 - 2],
+        [1, 3 * last ** 2 - 2],
+      ],
+      [
+        [2, 6 * first],
+        [2, 6 * last],
+      ],
+    ]
+    for (const bc of ends) {
+      const got = toFlat(I.cubicSpline(knotsAt, values, bc).evaluate(query))
+      for (const [i, v] of got.entries()) expect(Math.abs(v - (truth[i] ?? 0)), JSON.stringify(bc)).toBeLessThan(1e-9)
+    }
   })
 
   it('splines are differentiable in the data and the query point', () => {

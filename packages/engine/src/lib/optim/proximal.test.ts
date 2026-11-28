@@ -5,9 +5,13 @@ import { key, normal } from '../random/index.ts'
 import {
   abs,
   add,
+  cast,
   div,
   fromStorage,
+  lessEqual,
+  linspace,
   mul,
+  notEqual,
   square,
   sub,
   sum,
@@ -15,6 +19,7 @@ import {
   tensor,
   toFlat,
   type Value,
+  where,
 } from '../tensor/index.ts'
 import { metricSeries, recorder, tracePolicy } from '../trace/index.ts'
 import * as O from './index.ts'
@@ -200,5 +205,50 @@ describe('proximal and splitting methods', () => {
     )
     const tv = toFlat(O.proxTv2d(img, lambda, { maxIterations: 20000, tol: 1e-14 }))
     expect(round(toFlat(r.x as Value), 5)).toEqual(round(tv, 5))
+  })
+})
+
+describe('non-convex thresholding: SCAD, MCP and hard thresholding', () => {
+  // Each prox against the minimiser of t p(u) + (u - x)^2 / 2 over a grid of u (step 1e-3), with the penalties of
+  // Fan and Li (2001) and Zhang (2010) written out entry by entry, and the l0 penalty (lambda^2 / 2) 1[u != 0].
+  const grid = linspace(-8, 8, 16001)
+  const brute = (x: number, t: number, penalty: (u: Value) => Value): number => {
+    const objective = toFlat(add(mul(penalty(grid), t), div(square(sub(grid, x)), 2)))
+    let best = 0
+    for (let i = 1; i < objective.length; i++) if ((objective[i] ?? 0) < (objective[best] ?? 0)) best = i
+    return toFlat(grid)[best] ?? Number.NaN
+  }
+  // The penalties entry by entry with lambda = 1 (the summed forms are scadPenalty and mcpPenalty of omai-engine/losses).
+  const scad = (u: Value): Value =>
+    where(
+      lessEqual(abs(u), 1),
+      abs(u),
+      where(lessEqual(abs(u), 3.7), div(sub(sub(mul(abs(u), 2 * 3.7), square(u)), 1), 2 * 2.7), (1 * 4.7) / 2),
+    )
+  const mcp = (u: Value): Value => where(lessEqual(abs(u), 3), sub(abs(u), div(square(u), 6)), 1.5)
+  const xs = [-6, -3.1, -2.2, -1.3, -0.4, 0, 0.7, 1.6, 2.5, 3.4, 5.5]
+  it('each is the minimiser of its penalised distance, at unit and smaller steps', () => {
+    for (const t of [1, 0.5]) {
+      const l0 = (u: Value): Value => mul(cast(notEqual(u, 0), 'float64'), 0.5)
+      const got = {
+        scad: toFlat(O.proxScad(xs, t, 1, 3.7)),
+        mcp: toFlat(O.proxMcp(xs, t, 1, 3)),
+        hard: toFlat(O.proxHardThreshold(xs, t, 1)),
+      }
+      for (const [i, x] of xs.entries()) {
+        expect(Math.abs((got.scad[i] ?? 0) - brute(x, t, scad)), `scad t=${t} x=${x}`).toBeLessThan(2e-3)
+        expect(Math.abs((got.mcp[i] ?? 0) - brute(x, t, mcp)), `mcp t=${t} x=${x}`).toBeLessThan(2e-3)
+        expect(Math.abs((got.hard[i] ?? 0) - brute(x, t, l0)), `hard t=${t} x=${x}`).toBeLessThan(2e-3)
+      }
+    }
+  })
+  it('are the published rules at unit step and refuse a step beyond convexity', () => {
+    // Fan and Li (2.8) with a = 3.7, lambda = 1: soft below 2, ((a - 1) x - a sign x) / (a - 2) to a, x beyond.
+    expect(round(toFlat(O.proxScad([1.5, 3, -5], 1, 1)))).toEqual(round([0.5, (2.7 * 3 - 3.7) / 1.7, -5]))
+    // Zhang's firm thresholding with gamma = 3: (|x| - 1)_+ / (1 - 1 / 3) to 3, x beyond.
+    expect(round(toFlat(O.proxMcp([0.5, 2.5, 3.5], 1, 1)))).toEqual(round([0, 1.5 / (2 / 3), 3.5]))
+    expect(toFlat(O.proxHardThreshold([0.9, 1, 1.1, -2], 1, 1))).toEqual([0, 0, 1.1, -2])
+    expect(() => O.proxScad([1], 3, 1, 3.7)).toThrow(/a > 1 \+ t/)
+    expect(() => O.proxMcp([1], 3, 1, 3)).toThrow(/gamma > t/)
   })
 })

@@ -7,11 +7,25 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { cholesky, choSolve, daxpy, ddot, dgemv, dnrm2, lstsq } from '../numerics/linalg/index.ts'
-import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import {
+  asTensor,
+  concat,
+  fromStorage,
+  neg,
+  ones,
+  primalOf,
+  sliceAxis,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+} from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { type DenseMatrix, flatOf } from './_vector.ts'
 import { admmAlgorithm } from './admm.ts'
+import { linprog } from './linear-programming.ts'
 
 function matrix(a: TensorLike, name: string): DenseMatrix {
   const t = primalOf(asTensor(a)) as Tensor
@@ -531,15 +545,36 @@ export interface L1Result {
   readonly converged: boolean
   /** How the run ended in the one vocabulary: `converged`, or `completed` when the iteration cap was reached. */
   readonly status: RunStatus
+  /** How the run ended, in words: the stopping test met, or what was still above its tolerance at the cap. */
+  readonly message: string
+}
+
+/** Options of {@link basisPursuit}. */
+export interface BasisPursuitOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'start'>> {
+  /**
+   * `'admm'` (the default): ADMM, cheap per iteration, slow to reach a vertex on a coherent dictionary. `'linprog'`:
+   * the linear program min 1^T (u + v) subject to D (u - v) = y, u, v >= 0 by {@link linprog}, an exact basic solution
+   * (at most m non-zeros).
+   */
+  readonly method?: 'admm' | 'linprog'
+  /** The ADMM penalty (default 1). */
+  readonly rho?: number
+  /** The ADMM tolerances (default 1e-10). */
+  readonly tol?: number
+  /** The iteration cap (default 20000 for ADMM, the linear program's own otherwise). */
+  readonly maxIterations?: number
 }
 
 /**
- * Basis pursuit min |x|_1 subject to D x = y (Chen, Donoho and Saunders 1998), by ADMM: the x-update projects onto
- * {D x = y} (a cached factor of D D^T), the z-update soft-thresholds.
+ * Basis pursuit min |x|_1 subject to D x = y (Chen, Donoho and Saunders 1998). By ADMM (the default): the x-update
+ * projects onto {D x = y} (a cached factor of D D^T), the z-update soft-thresholds; the result is that projection of
+ * the last z, feasible but only as sparse as the run got. On a coherent dictionary (an overcomplete DCT of a generic
+ * signal) ADMM can stop at the cap far from a vertex: `converged` is then false and `message` names the residuals
+ * still above tolerance. `method: 'linprog'` solves the linear program instead, exactly, at a vertex.
  *
  * @param dictionary - The matrix `[m, k]`, m < k, of full row rank.
  * @param y - The measurements.
- * @param options - Penalty (default 1), tolerances (default 1e-10), iteration cap (default 20000) and run options.
+ * @param options - The method; for ADMM the penalty, tolerances and iteration cap; run options.
  * @returns The minimum-L1 solution.
  * @concept compressed-sensing
  * @example
@@ -547,16 +582,12 @@ export interface L1Result {
  * import { basisPursuit } from 'omai-engine/optim'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(basisPursuit([[1, 1, 2]], [2]).coef).map((v) => Math.round(v * 1e6) / 1e6) // => [0, 0, 1]
+ * toArray(basisPursuit([[1, 1, 2]], [2], { method: 'linprog' }).coef) // => [0, 0, 1]
  * ```
  */
-export function basisPursuit(
-  dictionary: TensorLike,
-  y: TensorLike,
-  options: { readonly rho?: number; readonly tol?: number; readonly maxIterations?: number } & Partial<
-    Omit<RunOptions, 'maxSteps' | 'start'>
-  > = {},
-): L1Result {
-  const { rho, tol, maxIterations, ...run } = options
+export function basisPursuit(dictionary: TensorLike, y: TensorLike, options: BasisPursuitOptions = {}): L1Result {
+  const { method, rho, tol, maxIterations, ...run } = options
+  if (method === 'linprog') return basisPursuitByLinprog(dictionary, y, maxIterations, run)
   const d = matrix(dictionary, 'basisPursuit')
   const yv = vector(y)
   const ddt = new Float64Array(d.rows * d.rows)
@@ -587,14 +618,48 @@ export function basisPursuit(
       relTol: tol ?? 1e-10,
     },
   )
-  const result = runAlgorithm(alg, { ...run, maxSteps: maxIterations ?? 20000 })
-  const x = project(result.state.z)
+  const cap = maxIterations ?? 20000
+  const result = runAlgorithm(alg, { ...run, maxSteps: cap })
+  const s = result.state
+  const x = project(s.z)
+  const residuals = `primal residual ${s.primalResidual.toExponential(2)} (tolerance ${s.epsPrimal.toExponential(2)}), dual residual ${s.dualResidual.toExponential(2)} (tolerance ${s.epsDual.toExponential(2)})`
   return {
     coef: fromStorage(x, [x.length], 'float64'),
     objective: x.reduce((a, b) => a + Math.abs(b), 0),
     iterations: result.steps,
     converged: result.status === 'converged',
     status: result.status,
+    message:
+      result.status === 'converged'
+        ? `ADMM converged: ${residuals}`
+        : result.status === 'completed'
+          ? `ADMM did not converge in ${cap} iterations: ${residuals}; try method 'linprog'`
+          : `ADMM stopped (${result.status}): ${residuals}`,
+  }
+}
+
+/** Basis pursuit as the linear program min 1^T (u + v) subject to D (u - v) = y, u, v >= 0. */
+function basisPursuitByLinprog(
+  dictionary: TensorLike,
+  y: TensorLike,
+  maxIterations: number | undefined,
+  run: Partial<Omit<RunOptions, 'maxSteps' | 'start'>>,
+): L1Result {
+  const d = primalOf(asTensor(dictionary)) as Tensor
+  if (d.shape.length !== 2) throw new OmaiError('shape', 'basisPursuit: the dictionary must be a matrix')
+  const k = d.shape[1] ?? 0
+  const r = linprog(
+    { c: ones([2 * k]), aEq: concat([d, neg(d)], -1), bEq: y },
+    { ...run, ...(maxIterations === undefined ? {} : { maxIterations }) },
+  )
+  const x = sub(sliceAxis(r.x, 0, 0, k), sliceAxis(r.x, 0, k, 2 * k)) as Tensor
+  return {
+    coef: x,
+    objective: toFlat(x).reduce((a, b) => a + Math.abs(b), 0),
+    iterations: r.iterations,
+    converged: r.converged,
+    status: r.runStatus,
+    message: `linear program: ${r.message}`,
   }
 }
 
@@ -648,7 +713,13 @@ export function lassoCoordinateDescentAlgorithm(
   const l2 = options.l2 ?? 0
   const positive = options.positive ?? false
   const tol = (options.tol ?? 1e-4) * ddot(yv, yv)
-  const norms = Float64Array.from({ length: d.cols }, (_, j) => ddot(column(d, j), column(d, j)))
+  // The squared column norms in one pass over the rows, each summed in row order (as ddot of the column with itself).
+  const norms = new Float64Array(d.cols)
+  for (let i = 0; i < d.rows; i++)
+    for (let j = 0; j < d.cols; j++) {
+      const v = d.data[i * d.cols + j] ?? 0
+      norms[j] = (norms[j] ?? 0) + v * v
+    }
   const objective = (x: Float64Array, r: Float64Array): number => {
     let l1 = 0
     for (const v of x) l1 += Math.abs(v)
@@ -722,6 +793,128 @@ export function lassoCoordinateDescentAlgorithm(
   }
 }
 
+/** State of {@link lassoCoordinateDescentGramAlgorithm}: the coefficients and Q x, kept up to date coordinate by coordinate. */
+export interface LassoCoordinateDescentGramState {
+  readonly x: Float64Array
+  readonly qx: Float64Array
+  readonly gap: number
+  readonly maxUpdate: number
+  readonly objective: number
+}
+
+/**
+ * Cyclic coordinate descent for the lasso and elastic net on the Gram form, as sklearn's
+ * `enet_coordinate_descent_gram`: given Q = D^T D, q = D^T y and |y|^2, min |D x - y|^2 / 2 + lambda |x|_1 +
+ * (l2 / 2) |x|^2 is solved without the design, each coordinate update costing O(k) (O(m) in the residual form of
+ * {@link lassoCoordinateDescentAlgorithm}). It is what scikit-learn's paths use when there are more samples than
+ * features: Q is formed once for every penalty. The duality gap, from Q x, is the stopping test.
+ *
+ * @param gram - Q = D^T D `[k, k]`.
+ * @param xty - q = D^T y `[k]`.
+ * @param yty - |y|^2.
+ * @param lambda - The L1 weight.
+ * @param options - Tolerance (relative to |y|^2, default 1e-4), warm start, L2 weight and non-negativity.
+ * @returns The algorithm.
+ * @throws OmaiError with code `shape` unless Q is square and q matches it.
+ * @concept lasso
+ * @example
+ * ```ts
+ * import { lassoCoordinateDescentGramAlgorithm } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * // D the identity and y = [3, 0.5]: Q = I, q = y, |y|^2 = 9.25; lambda = 1 soft-thresholds y.
+ * const alg = lassoCoordinateDescentGramAlgorithm([[1, 0], [0, 1]], [3, 0.5], 9.25, 1)
+ * Array.from(runAlgorithm(alg, { maxSteps: 10 }).state.x) // => [2, 0]
+ * ```
+ */
+export function lassoCoordinateDescentGramAlgorithm(
+  gram: TensorLike,
+  xty: TensorLike,
+  yty: number,
+  lambda: number,
+  options: LassoCoordinateDescentOptions = {},
+): Algorithm<LassoCoordinateDescentGramState> {
+  const q = matrix(gram, 'lassoCoordinateDescentGram')
+  const b = vector(xty)
+  const k = q.rows
+  if (q.cols !== k || b.length !== k)
+    throw new OmaiError('shape', 'lassoCoordinateDescentGram: Q must be square and q of its size')
+  const l2 = options.l2 ?? 0
+  const positive = options.positive ?? false
+  const tol = (options.tol ?? 1e-4) * yty
+  const l1Of = (x: Float64Array): number => {
+    let l1 = 0
+    for (const v of x) l1 += Math.abs(v)
+    return l1
+  }
+  // |r|^2 = |y|^2 - 2 x^T q + x^T Q x, from the kept Q x.
+  const residual2 = (x: Float64Array, qx: Float64Array): number => yty - 2 * ddot(x, b) + ddot(x, qx)
+  const objective = (x: Float64Array, qx: Float64Array): number =>
+    residual2(x, qx) / 2 + lambda * l1Of(x) + (l2 / 2) * ddot(x, x)
+  const dualityGap = (x: Float64Array, qx: Float64Array): number => {
+    // As the residual form, with D^T r = q - Q x and r^T y = |y|^2 - x^T q.
+    let dualNorm = 0
+    for (let j = 0; j < k; j++) {
+      const v = (b[j] ?? 0) - (qx[j] ?? 0) - l2 * (x[j] ?? 0)
+      dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
+    }
+    const rNorm2 = residual2(x, qx)
+    let constant = 1
+    let gap: number
+    if (dualNorm > lambda) {
+      constant = lambda / dualNorm
+      gap = 0.5 * rNorm2 * (1 + constant * constant)
+    } else gap = rNorm2
+    gap += lambda * l1Of(x) - constant * (yty - ddot(x, b)) + 0.5 * l2 * (1 + constant * constant) * ddot(x, x)
+    return gap
+  }
+  return {
+    name: 'lassoCdGram',
+    config: { lambda, l2, tol, positive } as Json,
+    schema: channels({
+      metrics: {
+        objective: { description: 'lasso objective', direction: 'lower' },
+        gap: { description: 'duality gap' },
+        maxUpdate: { description: 'largest coordinate change in the sweep' },
+      },
+      tensors: { x: { role: 'param', description: 'coefficients' } },
+    }),
+    init: () => {
+      const x = Float64Array.from(options.x0 === undefined ? new Float64Array(k) : toVector(options.x0, 'lasso'))
+      const qx = dgemv(q.data, k, k, x)
+      return { x, qx, gap: Infinity, maxUpdate: Infinity, objective: objective(x, qx) }
+    },
+    step: (s) => {
+      const x = Float64Array.from(s.x)
+      const qx = Float64Array.from(s.qx)
+      let maxUpdate = 0
+      let maxW = 0
+      for (let j = 0; j < k; j++) {
+        const qjj = q.data[j * k + j] ?? 0
+        if (qjj === 0) continue
+        const old = x[j] ?? 0
+        // Take coordinate j out of Q x, update it, put it back (scikit-learn's order of operations).
+        if (old !== 0) for (let i = 0; i < k; i++) qx[i] = (qx[i] ?? 0) - old * (q.data[j * k + i] ?? 0)
+        const rho = (b[j] ?? 0) - (qx[j] ?? 0)
+        const next = positive
+          ? Math.max(rho - lambda, 0) / (qjj + l2)
+          : (Math.sign(rho) * Math.max(Math.abs(rho) - lambda, 0)) / (qjj + l2)
+        if (next !== 0) for (let i = 0; i < k; i++) qx[i] = (qx[i] ?? 0) + next * (q.data[j * k + i] ?? 0)
+        x[j] = next
+        maxUpdate = Math.max(maxUpdate, Math.abs(next - old))
+        maxW = Math.max(maxW, Math.abs(next))
+      }
+      const small = maxW === 0 || maxUpdate / maxW < (options.tol ?? 1e-4)
+      const gap = small ? dualityGap(x, qx) : Infinity
+      return { x, qx, gap, maxUpdate, objective: objective(x, qx) }
+    },
+    done: (s) => (s.gap <= tol ? 'converged' : undefined),
+    observe: (s) => ({
+      metrics: { objective: s.objective, gap: s.gap, maxUpdate: s.maxUpdate },
+      tensors: { x: { role: 'param', value: s.x } },
+    }),
+  }
+}
+
 /**
  * The lasso by coordinate descent (sklearn.linear_model.Lasso with alpha = lambda / m and no intercept).
  *
@@ -756,6 +949,10 @@ export function lassoCoordinateDescent(
     iterations: result.steps,
     converged: result.status === 'converged',
     status: result.status,
+    message:
+      result.status === 'converged'
+        ? `coordinate descent converged: duality gap ${s.gap.toExponential(2)}`
+        : `coordinate descent ${result.status === 'completed' ? 'reached the iteration cap' : `stopped (${result.status})`} with duality gap ${s.gap.toExponential(2)}`,
   }
 }
 

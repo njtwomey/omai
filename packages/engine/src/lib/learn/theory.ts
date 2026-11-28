@@ -449,9 +449,15 @@ export interface MonteCarloOptions {
   readonly key?: Key
 }
 
-/** State of {@link rademacherAlgorithm}: the supremum correlation found for each sign vector drawn so far. */
+/**
+ * State of {@link rademacherAlgorithm}: the supremum correlation found for each sign vector drawn so far, and their
+ * running sum. The list grows in place (copying it every step made a run quadratic in the draws); keep a state through
+ * `snapshotOf`.
+ */
 export interface RademacherState {
   readonly values: readonly number[]
+  /** The sum of `values`, added in order. */
+  readonly total: number
 }
 
 /** The result of {@link empiricalRademacher}. */
@@ -472,6 +478,15 @@ function matrixOf(
   const t = asTensor(x)
   if (t.shape.length !== 2) throw new OmaiError('shape', `${who}: expects a matrix`)
   return { rows: t.shape[0] ?? 0, cols: t.shape[1] ?? 0, data: Float64Array.from(toFlat(t)) }
+}
+
+/**
+ * A state of per-draw values from its JSON: a fresh list (the stored checkpoint must not grow with a run resumed from
+ * it) and the running sum (recomputed in order for a checkpoint written without it).
+ */
+function runningValues(j: Json): { values: number[]; total: number } {
+  const o = j as { readonly values: readonly number[]; readonly total?: number }
+  return { values: [...o.values], total: o.total ?? o.values.reduce((a, b) => a + b, 0) }
 }
 
 /**
@@ -510,7 +525,7 @@ export function rademacherAlgorithm(
         estimate: { description: 'running mean of the suprema' },
       },
     }),
-    init: () => ({ values: [] }),
+    init: () => ({ values: [], total: 0 }),
     step: (s, ctx) => {
       const sigma = Float64Array.from(toFlat(randint(ctx.key, [n], 0, 2)), (v) => 2 * v - 1)
       let sup: number
@@ -530,17 +545,19 @@ export function rademacherAlgorithm(
           sup = Math.max(sup, a / n)
         }
       }
-      return { values: [...s.values, sup] }
+      ;(s.values as number[]).push(sup)
+      return { values: s.values, total: s.total + sup }
     },
     done: (s) => (s.values.length >= draws ? 'completed' : undefined),
     observe: (s) => ({
       metrics: {
         supremum: s.values[s.values.length - 1] ?? Number.NaN,
-        estimate: s.values.reduce((a, b) => a + b, 0) / Math.max(1, s.values.length),
+        estimate: s.total / Math.max(1, s.values.length),
       },
     }),
-    serialise: (s) => ({ values: [...s.values] }),
-    deserialise: (j) => j as unknown as RademacherState,
+    snapshot: (s) => ({ values: [...s.values], total: s.total }),
+    serialise: (s) => ({ values: [...s.values], total: s.total }),
+    deserialise: (j) => runningValues(j),
   }
 }
 
@@ -568,7 +585,7 @@ export function empiricalRademacher(
     key: options.key ?? makeKey(0),
   })
   const v = result.state.values
-  const mean = v.reduce((a, b) => a + b, 0) / v.length
+  const mean = result.state.total / v.length
   const variance = v.length > 1 ? v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1) : 0
   return { estimate: mean, standardError: Math.sqrt(variance / v.length), draws: v.length, values: v }
 }
@@ -1343,10 +1360,15 @@ export function monteCarloBiasVariance(study: BiasVarianceStudy): BiasVariance {
   return biasVariance(result.state.predictions as number[][], study.truth, study.noiseVariance ?? 0)
 }
 
-/** State of {@link degreesOfFreedomAlgorithm}: the sum over draws of sum_i yhat_i eps_i. */
+/**
+ * State of {@link degreesOfFreedomAlgorithm}: the per-draw values and their running sum. The list grows in place; keep
+ * a state through `snapshotOf`.
+ */
 export interface DegreesOfFreedomState {
   /** The per-draw values (1/sigma) sum_i yhat_i eps_i. */
   readonly values: readonly number[]
+  /** The sum of `values`, added in order. */
+  readonly total: number
 }
 
 /**
@@ -1382,19 +1404,22 @@ export function degreesOfFreedomAlgorithm(
     name: 'degrees-of-freedom',
     config: { draws, n, sigma } as Json,
     schema: channels({ metrics: { df: { description: 'running estimate of the degrees of freedom' } } }),
-    init: () => ({ values: [] }),
+    init: () => ({ values: [], total: 0 }),
     step: (s, ctx) => {
       const eps = toFlat(normal(ctx.key, [n]))
       const y = Float64Array.from(eps, (e, i) => (mu[i] ?? 0) + sigma * e)
       const yhat = fit(y)
       let acc = 0
       for (let i = 0; i < n; i++) acc += (yhat[i] ?? 0) * (eps[i] ?? 0)
-      return { values: [...s.values, acc / sigma] }
+      const value = acc / sigma
+      ;(s.values as number[]).push(value)
+      return { values: s.values, total: s.total + value }
     },
     done: (s) => (s.values.length >= draws ? 'completed' : undefined),
-    observe: (s) => ({ metrics: { df: s.values.reduce((a, b) => a + b, 0) / Math.max(1, s.values.length) } }),
-    serialise: (s) => ({ values: [...s.values] }),
-    deserialise: (j) => j as unknown as DegreesOfFreedomState,
+    observe: (s) => ({ metrics: { df: s.total / Math.max(1, s.values.length) } }),
+    snapshot: (s) => ({ values: [...s.values], total: s.total }),
+    serialise: (s) => ({ values: [...s.values], total: s.total }),
+    deserialise: (j) => runningValues(j),
   }
 }
 
@@ -1426,7 +1451,7 @@ export function effectiveDegreesOfFreedom(
     key: options.key ?? makeKey(0),
   })
   const v = r.state.values
-  const mean = v.reduce((a, b) => a + b, 0) / v.length
+  const mean = r.state.total / v.length
   const variance = v.length > 1 ? v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1) : 0
   return { estimate: mean, standardError: Math.sqrt(variance / v.length) }
 }

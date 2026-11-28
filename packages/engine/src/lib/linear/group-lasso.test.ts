@@ -7,12 +7,14 @@ import {
   groupLasso,
   groupLassoAlgorithm,
   groupLassoAlphaMax,
+  groupLassoPath,
   groupStructure,
   multiTaskDesign,
   multiTaskLasso,
   multiTaskLassoAlgorithm,
 } from './group-lasso.ts'
 import { linearModel } from './model.ts'
+import { enetPath } from './paths.ts'
 
 // Six features in three groups of two; only the first group matters, the third is noise.
 const n = 40
@@ -183,5 +185,32 @@ describe('multi-task lasso', () => {
       objectives.push(s.objective)
     }
     expect(objectives.every((v, i) => i === 0 || v <= (objectives[i - 1] ?? 0) + 1e-12)).toBe(true)
+  })
+})
+
+describe('the group lasso path', () => {
+  const groups = [0, 0, 1, 1, 2, 2]
+  it('warm-starts along the grid to the fits at each penalty, from no group in to the signal groups', () => {
+    const path = groupLassoPath({ x, y }, { groups, nAlphas: 12, eps: 1e-2 })
+    expect(path.alphas[0]).toBeCloseTo(groupLassoAlphaMax({ x, y }, { groups }), 14)
+    expect(path.activeGroups[0]).toEqual([])
+    expect(path.activeGroups[11]).toEqual([0, 1])
+    for (const i of [3, 7, 11]) {
+      const fit = groupLasso({ groups, alpha: path.alphas[i] ?? 0 }).fit({ x, y }).params
+      path.coefs[i]?.forEach((v, j) => {
+        expect(v).toBeCloseTo(fit.coef[j] ?? 0, 7)
+      })
+      expect(path.intercepts[i]).toBeCloseTo(fit.intercept, 7)
+    }
+    expect(path.kkt.every((k) => k <= 1e-9)).toBe(true)
+  })
+
+  it('with singleton groups is the lasso path (scikit-learn enet_path through enetPath)', () => {
+    const alphas = [0.5, 0.2, 0.05, 0.01]
+    const lasso = enetPath({ x, y }, { alphas, tol: 1e-14, maxIter: 100_000 })
+    const grouped = groupLassoPath({ x, y }, { alphas })
+    for (const [i, row] of grouped.coefs.entries()) {
+      for (const [j, v] of row.entries()) expect(v).toBeCloseTo(lasso.coefs[i]?.[j] ?? 0, 7)
+    }
   })
 })

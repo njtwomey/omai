@@ -26,6 +26,21 @@ const column = (
 }
 
 describe('PCA', () => {
+  it('keeps min(n, d) components by default, as scikit-learn with n_components=None (B-5)', () => {
+    const f = pca.fit(data)
+    expect(f.params.components.length).toBe(4)
+    expect(f.params.explainedVarianceRatio.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
+    const wide = pca.fit({
+      x: [
+        [1, 2, 3],
+        [2, 1, 0],
+      ],
+    })
+    expect(wide.params.components.length).toBe(2)
+    // Incremental PCA's default batch size (null: 5 d rows) fits as well.
+    expect(incrementalPca.fit(data).params.components.length).toBe(2)
+  })
+
   it('whitened scores have unit variance; the inverse transform of all components reconstructs', () => {
     const f = pca.with({ nComponents: 4, whiten: true }).fit(data)
     const z = f.transform(data.x)

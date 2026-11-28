@@ -22,13 +22,14 @@ import {
   swapaxes,
   type Tensor,
   type TensorLike,
+  take,
   toFlat,
   toVector,
   type Value,
   where,
 } from '../../tensor/index.ts'
 import { vectorOf } from '../_vector.ts'
-import { solve } from '../linalg/index.ts'
+import { solve, solveBanded } from '../linalg/index.ts'
 import { type Extrapolate, type PPoly, ppoly } from './piecewise.ts'
 
 function knots(x: TensorLike, name: string): number[] {
@@ -145,18 +146,19 @@ export function cubicSpline(
       }
     }
   }
-  // The knot slopes s solve A s = B y + e; A and B depend only on x.
-  const a = new Float64Array(n * n)
-  const b = new Float64Array(n * n)
+  // The knot slopes s solve A s = B y + e, where A and B depend only on x. A is tridiagonal (with corner entries for
+  // periodic ends) and row r of B y combines at most two secant slopes (y_{i+1} - y_i) / dx_i, so the system is kept
+  // as bands and solved by the banded LU in O(n), as scipy does (the dense A^-1 B took O(n^3) time and O(n^2) memory:
+  // 3 s at n = 1,024).
+  const entries: { readonly r: number; readonly c: number; readonly v: number }[] = []
+  const terms: { readonly row: number; readonly interval: number; readonly coef: number }[] = []
   const e = new Float64Array(n)
   const A = (r: number, c: number, v: number): void => {
-    a[r * n + c] = (a[r * n + c] ?? 0) + v
+    entries.push({ r, c, v })
   }
-  // B y adds coef * slope_i, slope_i = (y_{i+1} - y_i) / dx_i.
+  // Row r of B y gains coef times the secant slope of interval i.
   const S = (r: number, i: number, coef: number): void => {
-    const w = coef / (dx[i] ?? 1)
-    b[r * n + i + 1] = (b[r * n + i + 1] ?? 0) + w
-    b[r * n + i] = (b[r * n + i] ?? 0) - w
+    terms.push({ row: r, interval: i, coef })
   }
   const conditions: readonly [SplineCondition, SplineCondition] | 'not-a-knot' | 'periodic' =
     boundary === 'natural'
@@ -255,11 +257,31 @@ export function cubicSpline(
       e[n - 1] = 0.5 * end[1] * hn * hn
     }
   }
-  const am = fromStorage(a, [n, n], 'float64')
-  const map = solve(am, fromStorage(b, [n, n], 'float64'))
-  const offset = toFlat(solve(am, fromStorage(e, [n], 'float64')))
-  let slopes = matmul(map, yv)
-  if (offset.some((v) => v !== 0)) slopes = add(slopes, column(offset, yv.shape.length))
+  const rank = yv.shape.length
+  const secants = div(sub(sliceAxis(yv, 0, 1, n), sliceAxis(yv, 0, 0, n - 1)), column(dx, rank))
+  const byRow: { readonly interval: number; readonly coef: number }[][] = Array.from({ length: n }, () => [])
+  for (const t of terms) byRow[t.row]?.push(t)
+  let rhs: Value = mul(yv, 0)
+  const width = byRow.reduce((m, ts) => Math.max(m, ts.length), 0)
+  for (let k = 0; k < width; k++) {
+    const index = byRow.map((ts) => ts[k]?.interval ?? 0)
+    const weight = byRow.map((ts) => ts[k]?.coef ?? 0)
+    rhs = add(rhs, mul(take(secants, index, 0), column(weight, rank)))
+  }
+  if (e.some((v) => v !== 0)) rhs = add(rhs, column(Array.from(e), rank))
+  const flatRhs = rank <= 2 ? rhs : reshape(rhs, [n, -1])
+  let slopes: Value
+  if (entries.every(({ r, c }) => Math.abs(r - c) <= 1)) {
+    // LAPACK band storage with one sub- and one super-diagonal: ab[1 + r - c, c] = A[r, c].
+    const ab = new Float64Array(3 * n)
+    for (const { r, c, v } of entries) ab[(1 + r - c) * n + c] = (ab[(1 + r - c) * n + c] ?? 0) + v
+    slopes = solveBanded([1, 1], fromStorage(ab, [3, n], 'float64'), flatRhs)
+  } else {
+    const a = new Float64Array(n * n)
+    for (const { r, c, v } of entries) a[r * n + c] = (a[r * n + c] ?? 0) + v
+    slopes = solve(fromStorage(a, [n, n], 'float64'), flatRhs)
+  }
+  if (rank > 2) slopes = reshape(slopes, yv.shape)
   return cubicHermiteSpline(xs, yv, slopes, extrapolate)
 }
 

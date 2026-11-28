@@ -49,5 +49,18 @@ def basis_pursuit_cases() -> list[Case]:
     return [case("basisPursuit/0", "basisPursuit", [d, y], x, rtol=1e-6, atol=1e-7)]
 
 
+def basis_pursuit_dct_cases() -> list[Case]:
+    """The optimal |x|_1 for a generic signal on the 64 x 128 overcomplete DCT dictionary (unit columns
+    cos(pi (i + 1/2) j / 128)), where ADMM stalls far from a vertex. The test builds the dictionary from the formula;
+    the minimum is unique where the minimiser need not be, so the case holds the value."""
+    m, k = 64, 128
+    rows = np.arange(m)[:, None] + 0.5
+    d = np.cos(np.pi * rows * np.arange(k)[None, :] / k)
+    d = d / np.linalg.norm(d, axis=0)
+    y = np.random.default_rng(64).standard_normal(m)
+    res = linprog(np.ones(2 * k), A_eq=np.hstack([d, -d]), b_eq=y, bounds=(0, None), method="highs")
+    return [case("basisPursuitDct/0", "basisPursuitDct", [y], np.float64(res.fun), rtol=1e-8, atol=1e-10, m=m, k=k)]
+
+
 def cases() -> list[Case]:
-    return omp_cases() + lasso_cases() + basis_pursuit_cases()
+    return omp_cases() + lasso_cases() + basis_pursuit_cases() + basis_pursuit_dct_cases()
