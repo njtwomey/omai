@@ -250,9 +250,16 @@ export function trueskillThroughTimeGraph(
       blocks.push({ kind: 'match', match: m, player: -1, time, factors: [...out, ...outcomes, ...[...out].reverse()] })
     }
   }
-  // The backward pass: the periods last to first, each period's matches last to first and then its priors and drifts.
+  // The backward pass: the periods last to first, each period's matches last to first and then its priors and drifts (the
+  // blocks of each period found in one pass over the forward ones).
+  const blocksAt = new Map<number, SkillBlock[]>()
+  for (const b of blocks) {
+    const mine = blocksAt.get(b.time)
+    if (mine === undefined) blocksAt.set(b.time, [b])
+    else mine.push(b)
+  }
   const backward = [...periods].reverse().flatMap((period) => {
-    const mine = blocks.filter((b) => b.time === timeOf(period[0] as number))
+    const mine = blocksAt.get(timeOf(period[0] as number)) ?? []
     return [...mine.filter((b) => b.kind === 'match').reverse(), ...mine.filter((b) => b.kind === 'link')]
   })
   const forward = blocks.length
@@ -297,18 +304,23 @@ export interface SkillHistoryState {
   readonly converged: boolean
 }
 
-function estimates(h: SkillHistoryGraph, mp: MpState): SkillEstimate[] {
+/** The belief of the `k`-th skill of the graph under the messages of a state. */
+function estimateOf(h: SkillHistoryGraph, mp: MpState, k: number): SkillEstimate {
   const g = h.graph
-  return h.skills.map((s) => {
-    const i = g.index.get(s.variable) as number
-    const summary = (g.variables[i] as CompiledGraph['variables'][number]).family.summary(beliefOf(g, mp.messages, i))
-    return {
-      player: s.player,
-      time: s.time,
-      mean: summary['mean'] as number,
-      sd: Math.sqrt(summary['variance'] as number),
-    }
-  })
+  const s = h.skills[k] as SkillSlot
+  const i = g.index.get(s.variable) as number
+  const summary = (g.variables[i] as CompiledGraph['variables'][number]).family.summary(beliefOf(g, mp.messages, i))
+  return {
+    player: s.player,
+    time: s.time,
+    mean: summary['mean'] as number,
+    sd: Math.sqrt(summary['variance'] as number),
+  }
+}
+
+/** Every skill's belief under the messages of a state. */
+function estimates(h: SkillHistoryGraph, mp: MpState): SkillEstimate[] {
+  return h.skills.map((_, k) => estimateOf(h, mp, k))
 }
 
 /**
@@ -345,14 +357,25 @@ export function trueskillThroughTimeAlgorithm(
   options: SkillHistoryOptions = {},
 ): Algorithm<SkillHistoryState> & { readonly history: SkillHistoryGraph } {
   const history = trueskillThroughTimeGraph(matches, options)
-  const inner = epAlgorithm(history.graph, {
+  const g = history.graph
+  const inner = epAlgorithm(g, {
     schedule: 'custom',
     order: history.order,
     granularity: 'factor',
     tol: options.tol ?? 1e-6,
     maxSweeps: options.maxSweeps ?? 100,
   })
-  const stateOf = (mp: MpState, position: number, status: RunStatus | undefined): SkillHistoryState => {
+  // The skill each variable of the graph is, by variable index: a step recomputes only the skills whose messages it sent.
+  const skillAt = new Map<number, number>()
+  for (const [k, s] of history.skills.entries()) skillAt.set(g.index.get(s.variable) as number, k)
+  // The verdict of each engine state a step made, so that `done` reads it instead of judging the same state again.
+  const verdicts = new WeakMap<MpState, RunStatus | undefined>()
+  const stateOf = (
+    mp: MpState,
+    position: number,
+    status: RunStatus | undefined,
+    skills: readonly SkillEstimate[],
+  ): SkillHistoryState => {
     const block = position < 0 ? undefined : history.blocks[position]
     return {
       mp,
@@ -361,7 +384,7 @@ export function trueskillThroughTimeAlgorithm(
       direction: block === undefined ? undefined : position < history.forward ? 'forward' : 'backward',
       match: block?.match ?? -1,
       player: block?.player ?? -1,
-      skills: estimates(history, mp),
+      skills,
       change: mp.change,
       converged: status === 'converged',
     }
@@ -384,15 +407,37 @@ export function trueskillThroughTimeAlgorithm(
         match: { description: 'the match just updated (-1 for a prior or a drift)' },
       },
     }),
-    init: (key) => stateOf(inner.init(key), -1, undefined),
+    init: (key) => {
+      const mp = inner.init(key)
+      return stateOf(mp, -1, undefined, estimates(history, mp))
+    },
     step: (s, ctx) => {
       const block = history.blockOf[s.mp.cursor] as number
       let mp = s.mp
-      do mp = inner.step(mp, ctx)
-      while (mp.cursor !== 0 && history.blockOf[mp.cursor] === block)
-      return stateOf(mp, block, inner.done?.(mp, ctx.t + 1))
+      // The skills whose messages the block sent (all of them after a restart, which sets every message back to its start).
+      const moved = new Set<number>()
+      let restarted = false
+      do {
+        const before = mp.restarts
+        mp = inner.step(mp, ctx)
+        if (mp.restarts !== before) restarted = true
+        for (const e of mp.sent) {
+          const k = skillAt.get((g.edges[e] as CompiledGraph['edges'][number]).variable)
+          if (k !== undefined) moved.add(k)
+        }
+      } while (mp.cursor !== 0 && history.blockOf[mp.cursor] === block)
+      let skills: readonly SkillEstimate[]
+      if (restarted) skills = estimates(history, mp)
+      else {
+        const next = s.skills.slice()
+        for (const k of moved) next[k] = estimateOf(history, mp, k)
+        skills = next
+      }
+      const status = inner.done?.(mp, ctx.t + 1)
+      verdicts.set(mp, status)
+      return stateOf(mp, block, status, skills)
     },
-    done: (s, t) => inner.done?.(s.mp, t),
+    done: (s, t) => (verdicts.has(s.mp) ? verdicts.get(s.mp) : inner.done?.(s.mp, t)),
     observe: (s) => ({
       metrics: { sweep: s.sweep, match: s.match, ...(Number.isFinite(s.change) ? { change: s.change } : {}) },
     }),
@@ -444,6 +489,8 @@ export function trueskillThroughTime(matches: readonly SkillMatch[], options: Sk
   const r = runAlgorithm(alg, { maxSteps: maxSweeps + 1 })
   const skills = estimates(history, r.state)
   const players = skills.reduce((m, s) => Math.max(m, s.player + 1), options.players ?? 0)
-  const curves = Array.from({ length: players }, (_, p) => skills.filter((s) => s.player === p))
+  // Each player's skills in the order of the periods, in one pass.
+  const curves: SkillEstimate[][] = Array.from({ length: players }, () => [])
+  for (const s of skills) curves[s.player]?.push(s)
   return { skills, curves, sweeps: r.state.sweeps, status: r.status }
 }

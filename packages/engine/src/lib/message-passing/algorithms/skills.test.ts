@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { hashOf, tapePin, trajectoryPin } from '../../../testing/pins.ts'
 import { trueskillUpdate } from '../../pgm/index.ts'
 import { iterate, runAlgorithm } from '../../trace/index.ts'
 import {
+  type SkillHistoryOptions,
   type SkillHistoryState,
+  type SkillMatch,
   trueskillThroughTime,
   trueskillThroughTimeAlgorithm,
   trueskillThroughTimeGraph,
@@ -125,5 +128,75 @@ describe('trueskillThroughTime', () => {
     const matches = [{ teams: [0, 1] }, { teams: [1, 2] }]
     const r = runAlgorithm(trueskillThroughTimeAlgorithm(matches), { maxSteps: 2000 })
     expect(r.status).toBe('converged')
+  })
+})
+
+describe('TrueSkill through time is pinned bit for bit', () => {
+  // The schedule, every state of the stepped run, its tape and the fit, as they were before the speed work (the skills recomputed
+  // only where a step moved them, the verdict taken once per step, the blocks grouped by time and the skills by player in one pass).
+  const timed: SkillMatch[] = [
+    { teams: [0, 1], time: 1 },
+    { teams: [2, 0], time: 2 },
+    { teams: [1, 2], time: 2 },
+    { teams: [0, 1], time: 4 },
+    { teams: [[0, 2], [1]], time: 5 },
+  ]
+  // Untimed, with a three-team match, teams of two and draws.
+  const mixed: SkillMatch[] = [
+    { teams: [0, 1] },
+    { teams: [2, 3] },
+    {
+      teams: [
+        [0, 4],
+        [1, 2],
+      ],
+    },
+    { teams: [3, 0], scores: [1, 1] },
+    { teams: [1, 4, 2] },
+    { teams: [4, 3] },
+    { teams: [2, 0], scores: [2, 2] },
+    { teams: [1, 3], scores: [0, 2] },
+  ]
+  // Forty matches over nine times given out of order, several per time, so periods have many blocks and players skip periods.
+  const shuffled: SkillMatch[] = Array.from({ length: 40 }, (_, i) => ({
+    teams: [i % 7, (3 * i + 1 + (i % 7 === (3 * i + 1) % 7 ? 1 : 0)) % 7],
+    time: (5 * i) % 9,
+  }))
+  const scheduleOf = (matches: readonly SkillMatch[], options: SkillHistoryOptions): string => {
+    const h = trueskillThroughTimeGraph(matches, options)
+    return hashOf(JSON.stringify([h.skills, h.blocks, h.forward, h.order, h.blockOf]))
+  }
+
+  it('the graph and the schedule of a sweep', () => {
+    expect(scheduleOf(timed, { gamma: 0.5 })).toBe('23590b4b2fe81fa7')
+    expect(scheduleOf(mixed, { drawProbability: 0.1 })).toBe('4bd8ec383aacc77a')
+    expect(scheduleOf(shuffled, {})).toBe('d821c0ec789732b2')
+    expect(scheduleOf(shuffled, { gamma: 0 })).toBe('dbf8aa8a10ae12ac')
+  })
+
+  it('every state of the stepped run', () => {
+    expect(trajectoryPin(trueskillThroughTimeAlgorithm(timed, { gamma: 0.5, tol: 1e-10 }), 5000)).toBe(
+      '1230 converged dd96e7081f9f1bca',
+    )
+    expect(trajectoryPin(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), 5000)).toBe(
+      '5000 completed 9777cf7627850a36',
+    )
+    expect(trajectoryPin(trueskillThroughTimeAlgorithm(shuffled, { tol: 1e-8 }), 3000)).toBe(
+      '3000 completed 5a14f51e398afdc6',
+    )
+  })
+
+  it('the tape of the stepped run', () => {
+    expect(tapePin(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), 5000)).toBe(
+      '5000 completed 0da09b726d189fe0',
+    )
+  })
+
+  it('the fit and the learning curves', () => {
+    expect(hashOf(JSON.stringify(trueskillThroughTime(mixed, { drawProbability: 0.1, tol: 1e-10 })))).toBe(
+      'df5a37425d296644',
+    )
+    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { tol: 1e-10 })))).toBe('80ea40145a91a568')
+    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { gamma: 0, players: 9 })))).toBe('57382ada6395c82c')
   })
 })
