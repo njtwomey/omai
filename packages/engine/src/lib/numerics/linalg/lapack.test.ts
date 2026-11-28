@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dasum, ddot, dgemm, dgemv, idamax } from './blas.ts'
+import { dasum, daxpy, ddot, dgemm, dgemv, dlascl2, idamax } from './blas.ts'
 import { dgeqrf, dgesv, dgesvd, dpotrf, dpotrs, dsyev, dtrsv } from './lapack.ts'
 
 const A = [4, 1, 0.5, 1, 3, -0.5, 0.5, -0.5, 2]
@@ -53,6 +53,15 @@ describe('number-array LAPACK routines', () => {
     expect(idamax([1, -5, 5])).toBe(1)
     expect(dasum([1, -2, 3])).toBe(6)
     expect(ddot([1, 2], [3, 4])).toBe(11)
+  })
+  it('daxpy into a new array or in place, and dlascl2 scales by a diagonal', () => {
+    const y = [1, 2, 3]
+    const fresh = daxpy(0.5, [2, 4, -6], y)
+    expect(Array.from(fresh)).toEqual([2, 4, 0])
+    expect(y).toEqual([1, 2, 3])
+    expect(daxpy(2, [1, 1, 1], fresh, fresh)).toBe(fresh)
+    expect(Array.from(fresh)).toEqual([4, 6, 2])
+    expect(Array.from(dlascl2([2, 0.5, -1], [3, 4, 5]))).toEqual([6, 2, -5])
   })
   it('dgemm multiplies with either factor transposed', () => {
     const a = [1, 2, 3, 4, 5, 6] // 2 x 3

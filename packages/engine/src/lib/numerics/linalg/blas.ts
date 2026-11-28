@@ -102,20 +102,28 @@ export function dnrm2(x: ArrayLike<number>): number {
 }
 
 /**
- * y + alpha x as a new array (BLAS daxpy, without overwriting y).
+ * y + alpha x (BLAS daxpy) as a new array, or written into `out`, which may be `y` itself for the update in place.
  *
  * @param alpha - Scale of x.
  * @param x - Vector.
  * @param y - Vector (same length).
- * @returns y + alpha x.
+ * @param out - Where to write the result, of the length of y (default a new array, so y is not overwritten).
+ * @returns y + alpha x (`out` when given).
  * @example
  * ```ts
  * import { daxpy } from 'omai-engine/numerics/linalg'
  * Array.from(daxpy(2, [1, 1], [1, 2])) // => [3, 4]
+ * const y = daxpy(1, [0, 0], [1, 2])
+ * daxpy(2, [1, 1], y, y) === y // => true
+ * Array.from(y) // => [3, 4]
  * ```
  */
-export function daxpy(alpha: number, x: ArrayLike<number>, y: ArrayLike<number>): Float64Array {
-  const out = new Float64Array(y.length)
+export function daxpy(
+  alpha: number,
+  x: ArrayLike<number>,
+  y: ArrayLike<number>,
+  out: Float64Array = new Float64Array(y.length),
+): Float64Array {
   for (let i = 0; i < y.length; i++) out[i] = (y[i] ?? 0) + alpha * (x[i] ?? 0)
   return out
 }
@@ -135,6 +143,25 @@ export function daxpy(alpha: number, x: ArrayLike<number>, y: ArrayLike<number>)
 export function dscal(alpha: number, x: ArrayLike<number>): Float64Array {
   const out = new Float64Array(x.length)
   for (let i = 0; i < x.length; i++) out[i] = alpha * (x[i] ?? 0)
+  return out
+}
+
+/**
+ * The product D x of a diagonal matrix, given as its diagonal d, and a vector: d_i x_i as a new array (LAPACK dlascl2,
+ * without overwriting x). The scaling by a vector beside {@link dscal}'s scaling by a number.
+ *
+ * @param d - The diagonal.
+ * @param x - The vector (same length).
+ * @returns D x.
+ * @example
+ * ```ts
+ * import { dlascl2 } from 'omai-engine/numerics/linalg'
+ * Array.from(dlascl2([2, 0.5], [1, 2])) // => [2, 1]
+ * ```
+ */
+export function dlascl2(d: ArrayLike<number>, x: ArrayLike<number>): Float64Array {
+  const out = new Float64Array(x.length)
+  for (let i = 0; i < x.length; i++) out[i] = (d[i] ?? 0) * (x[i] ?? 0)
   return out
 }
 

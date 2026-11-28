@@ -5,6 +5,7 @@
  */
 
 import { logAddExp, OmaiError } from '../../base/index.ts'
+import { daxpy } from '../../numerics/linalg/index.ts'
 import { foldIn, uniformStream } from '../../random/index.ts'
 import { checkStepSize } from '../_mcmc.ts'
 import { type Adaptation, type Chains, type MCMCKernel, type SampleChainsOptions, sampleChains } from '../chains.ts'
@@ -45,25 +46,32 @@ interface Subtree {
   readonly turning: boolean
 }
 
-function addVectors(a: Float64Array, b: Float64Array): Float64Array {
-  return a.map((v, i) => v + (b[i] ?? 0))
-}
-
+// Momentum sums are never written once made (a merge makes a new one), so a trajectory of one state uses the state's
+// own momentum as its sum.
 function merge(left: Trajectory, right: Trajectory): Trajectory {
   return {
     left: left.left,
     right: right.right,
-    momentumSum: addVectors(left.momentumSum, right.momentumSum),
+    momentumSum: daxpy(1, right.momentumSum, left.momentumSum),
     numStates: left.numStates + right.numStates,
   }
 }
 
-/** The U-turn criterion on a merged trajectory, with Stan's extra checks across the two halves. */
-function turnsAcross(metric: EuclideanMetric, left: Trajectory, right: Trajectory, merged: Trajectory): boolean {
+/**
+ * The U-turn criterion on a merged trajectory, with Stan's extra checks across the two halves. The sums across the halves
+ * are written into `scratch` and read by the criterion at once.
+ */
+function turnsAcross(
+  metric: EuclideanMetric,
+  left: Trajectory,
+  right: Trajectory,
+  merged: Trajectory,
+  scratch: Float64Array,
+): boolean {
   if (metric.isTurning(merged.left.momentum, merged.right.momentum, merged.momentumSum)) return true
-  const sumLeft = addVectors(left.momentumSum, right.left.momentum)
+  const sumLeft = daxpy(1, right.left.momentum, left.momentumSum, scratch)
   if (metric.isTurning(left.left.momentum, right.left.momentum, sumLeft)) return true
-  const sumRight = addVectors(right.momentumSum, left.right.momentum)
+  const sumRight = daxpy(1, left.right.momentum, right.momentumSum, scratch)
   return metric.isTurning(left.right.momentum, right.right.momentum, sumRight)
 }
 
@@ -110,6 +118,7 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
   const metric = euclideanMetric(options.inverseMassMatrix ?? 1, target.dim)
   const step: Integrator = integrator(target, metric, options.integrator ?? 'velocityVerlet')
   const threshold = options.divergenceThreshold ?? 1000
+  const scratch = new Float64Array(target.dim)
 
   const candidate = (state: IntegratorState, h0: number): Candidate => {
     const energy = hamiltonian(state, metric)
@@ -124,7 +133,7 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
       const c = candidate(next, h0)
       return {
         candidate: c,
-        trajectory: { left: next, right: next, momentumSum: Float64Array.from(next.momentum), numStates: 1 },
+        trajectory: { left: next, right: next, momentumSum: next.momentum, numStates: 1 },
         diverging: -c.weight > threshold,
         turning: false,
       }
@@ -135,7 +144,7 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
     const second = build(from, direction, depth - 1, h0, rand)
     const [left, right] = direction > 0 ? [first.trajectory, second.trajectory] : [second.trajectory, first.trajectory]
     const merged = merge(left, right)
-    const turning = second.turning || (!second.diverging && turnsAcross(metric, left, right, merged))
+    const turning = second.turning || (!second.diverging && turnsAcross(metric, left, right, merged, scratch))
     // Uniform progressive sampling inside a subtree: the new half's state with probability w_new / (w_old + w_new).
     const a = first.candidate
     const b = second.candidate
@@ -173,7 +182,7 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
       let trajectory: Trajectory = {
         left: initial,
         right: initial,
-        momentumSum: Float64Array.from(momentum),
+        momentumSum: momentum,
         numStates: 0,
       }
       let depth = 0
@@ -198,7 +207,7 @@ export function nutsKernel(target: LogDensity, options: NUTSOptions): MCMCKernel
         const merged = merge(left, right)
         depth += 1
         diverging = sub.diverging
-        const stop = sub.diverging || sub.turning || turnsAcross(metric, left, right, merged)
+        const stop = sub.diverging || sub.turning || turnsAcross(metric, left, right, merged, scratch)
         trajectory = merged
         if (stop) break
       }
