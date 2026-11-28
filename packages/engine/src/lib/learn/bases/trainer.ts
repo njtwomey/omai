@@ -2,10 +2,10 @@
  * The trainer base: an estimator whose fit is minibatch training of a module from `nn`, run as a session. A particular
  * declares the model, the objective, the optimiser (given the learning rate, which the settings' `schedule` shapes from
  * the `schedules` table), the data source (rows, or a stream drawn into the rows the budget needs), the batch size and
- * budget, and optionally validation data and metrics; the base owns the loop (an `Algorithm` over `fitAlgorithm`, one
- * step an optimiser step or, as an option, one epoch), the standard paths, the parameter checkpoints that let a probe
- * run at any step, the kind's probes, the scikit-learn `fit` surface, and `method` and `session` like the iterative
- * base. One module and one optimiser: a trainer with several (a GAN's two) writes its own step over `trainState`.
+ * budget, and optionally validation data, metrics and readouts; the base owns the loop (an `Algorithm` over
+ * `fitAlgorithm`, one step an optimiser step or, as an option, one epoch), the standard paths and those of the readouts,
+ * the parameter checkpoints that let a probe run at any step, the kind's probes, the scikit-learn `fit` surface, and
+ * `method` and `session` like the iterative base. One module and one optimiser: a trainer with several (a GAN's two) writes its own step over `trainState`.
  *
  * @index structure Trainer base: minibatch training of an nn module as a session.
  */
