@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive, grad, hessian, jvp } from '../../autodiff/index.ts'
+import { checkPrimitive, computationGraph, grad, graphStats, hessian, jvp } from '../../autodiff/index.ts'
 import {
   add,
   clip,
+  concat,
   exp,
   fromStorage,
   greater,
@@ -163,6 +164,30 @@ describe('relu as one primitive', () => {
     expect(flat(grad((v: Value) => sum(relu(v)))(tensor([-1, -0, 0, 2, Number.NaN])))).toEqual([0, 0, 0, 1, 1])
     expect(flat(jvp(relu, tensor([-1, 0, 2]), tensor([5, 5, 5])).tangent)).toEqual([0, 0, 5])
     expect(checkPrimitive(relu, [tensor([-3, -0.4, 0.2, 1.5])], { order: 2 }).failures).toEqual([])
+  })
+})
+
+// Tensor review TB-8: a selection gives no cotangent to a branch that nothing tracked depends on (the constant 0 of a mask),
+// and concat gives no slice to a constant piece. The graph of a function that takes a gradient records every operation of the
+// backward pass that depends on the input; the cotangent flowing into the selection is the input itself, so a cotangent for
+// the constant branch would show as a third selection.
+describe('no cotangents for constants', () => {
+  const x = tensor([-1, 2, 0.5, -3])
+  const counts = (f: (v: Value) => Value): Record<string, number> =>
+    graphStats(computationGraph(f, x)).operationCounts as Record<string, number>
+
+  it('where: one selection forward and one backward, for the tracked branch only', () => {
+    const f = (v: Value): Value => grad((u: Value) => sum(mul(where(greater(u, 0), u, 0), u)))(v)
+    expect(counts(f)['where']).toBe(2)
+    const r = (v: Value): Value => grad((u: Value) => sum(mul(relu(u), u)))(v)
+    expect(counts(r)['where']).toBe(1)
+    expect(counts(r)['relu']).toBe(1)
+  })
+
+  it('concat: a slice of the cotangent for the tracked piece only', () => {
+    const f = (v: Value): Value =>
+      grad((u: Value) => sum(mul(concat([u, tensor([1, 2])]), concat([tensor([3, 4]), u]))))(v)
+    expect(counts(f)['slice']).toBe(2)
   })
 })
 
