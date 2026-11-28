@@ -180,7 +180,7 @@ describe('bayesianOptimisationAlgorithm', () => {
     const bowl = (x: readonly number[]): number => x.reduce((a, b) => a + (b - 0.3) ** 2, 0)
     const cube = (d: number) => ({ lo: toFlat(zeros([d])), hi: toFlat(ones([d])) })
     const points = (d: number, acquisition: 'ei' | 'thompson'): number =>
-      bayesianOptimisationAlgorithm(bowl, cube(d), { acquisition }).config.grid as number
+      (bayesianOptimisationAlgorithm(bowl, cube(d), { acquisition }).config as { readonly grid: number }).grid
     // The regular grids of the other acquisitions are as before (15^3, 8^4, 3^8, 3^10 points).
     expect([3, 4, 8, 10].map((d) => points(d, 'ei'))).toEqual([3375, 4096, 6561, 59049])
     // Thompson sampling takes the largest side within 2048 points: 12^3, 6^4, 4^5.
