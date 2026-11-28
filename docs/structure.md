@@ -1043,6 +1043,11 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 `special/` (scipy.special; each function is a primitive with an analytic derivative)
 
+- `_elementwise.ts` (private): `special`, the primitive every function here is built with (a scalar kernel and one
+  partial per argument, a closed form or a finite difference; only the partials of the arguments a derivative is taken in
+  are computed, and partials that share work can be given together), and `specialPair` (two outputs of one computation,
+  the two shape derivatives of `betainc`). `_kernels.ts` (private) holds the scalar kernels (`erf`, `erfc` and `ndtr` by
+  FDLIBM's rational forms).
 - `erf.ts`: `erf`, `erfc`, `erfcx`, `erfinv`, `erfcinv`, `dawsn`.
 - `gamma.ts`: `gamma`, `lgamma`, `digamma`, `trigamma`, `polygamma`, `beta`, `lbeta`, `factorial`, `lfactorial`,
   `binom`, `lbinom`, `rgamma`.
