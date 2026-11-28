@@ -16,9 +16,12 @@ import {
 } from '../exposition/index.ts'
 import { featureNamesOf, type LearnData, takeRows } from '../learn/index.ts'
 import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
-import { ddot } from '../numerics/linalg/index.ts'
+import { ddot, dgemm, dgemv } from '../numerics/linalg/index.ts'
+import { lassoCoordinateDescentGramAlgorithm } from '../optim/index.ts'
 import { key as makeKey } from '../random/index.ts'
-import { centre, type Design, designOf, logGrid } from './design.ts'
+import { fromStorage } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
+import { centre, type Design, designOf, interceptFor, logGrid } from './design.ts'
 import { coordinateDescentSolve, svdRidge } from './solvers.ts'
 
 /** Options of {@link enetPath}. */
@@ -35,6 +38,11 @@ export interface EnetPathOptions {
   /** Coordinate-descent tolerance (default 1e-4). */
   readonly tol?: number
   readonly maxIter?: number
+  /**
+   * Solve on the Gram matrix X^T X, formed once for the whole path (scikit-learn's `precompute`): `'auto'` (the
+   * default) when there are more samples than features, where it makes each coordinate update O(d) instead of O(n).
+   */
+  readonly precompute?: boolean | 'auto'
 }
 
 /** The coefficients of an elastic net along a penalty grid. */
@@ -62,8 +70,11 @@ export function alphaMax(design: Design, l1Ratio: number, fitIntercept: boolean)
   return best / (sw * Math.max(l1Ratio, 1e-3))
 }
 
-/** The elastic-net path on a design, warm-started along the penalties. */
+/** The elastic-net path on a design, warm-started along the penalties (on the Gram matrix when it pays). */
 export function pathOn(design: Design, alphas: readonly number[], options: EnetPathOptions): EnetPath {
+  const precompute = options.precompute ?? 'auto'
+  if (precompute === true || (precompute === 'auto' && design.x.n > design.x.d))
+    return gramPathOn(design, alphas, options)
   const l1Ratio = options.l1Ratio ?? 1
   const fitIntercept = options.fitIntercept ?? true
   const coefs: number[][] = []
@@ -82,6 +93,40 @@ export function pathOn(design: Design, alphas: readonly number[], options: EnetP
     intercepts.push(s.intercept)
     gaps.push(s.gap ?? Number.NaN)
     iterations.push(s.iterations)
+  }
+  return { alphas, coefs, intercepts, gaps, iterations }
+}
+
+/**
+ * The path by coordinate descent on the Gram form: the design is centred and Q = X^T X, q = X^T y and |y|^2 formed once,
+ * then each penalty warm-starts from the last (scikit-learn's `enet_path` with `precompute=True`).
+ */
+function gramPathOn(design: Design, alphas: readonly number[], options: EnetPathOptions): EnetPath {
+  const l1Ratio = options.l1Ratio ?? 1
+  const fitIntercept = options.fitIntercept ?? true
+  const { n, d } = design.x
+  const c = centre(design, fitIntercept)
+  const s = design.w.reduce((a, b) => a + b, 0)
+  const gram = fromStorage(dgemm(c.x, c.x, d, n, d, { transposeA: true }), [d, d], 'float64')
+  const xty = fromStorage(dgemv(c.x, n, d, c.y, true), [d], 'float64')
+  const yty = ddot(c.y, c.y)
+  const coefs: number[][] = []
+  const intercepts: number[] = []
+  const gaps: number[] = []
+  const iterations: number[] = []
+  let start: Float64Array | undefined
+  for (const alpha of alphas) {
+    const algorithm = lassoCoordinateDescentGramAlgorithm(gram, xty, yty, alpha * l1Ratio * s, {
+      tol: options.tol ?? 1e-4,
+      l2: alpha * (1 - l1Ratio) * s,
+      ...(start === undefined ? {} : { x0: start }),
+    })
+    const r = runAlgorithm(algorithm, { maxSteps: options.maxIter ?? 1000 })
+    start = r.state.x
+    coefs.push(Array.from(r.state.x))
+    intercepts.push(fitIntercept ? interceptFor(c, r.state.x) : 0)
+    gaps.push(r.state.gap / s)
+    iterations.push(r.steps)
   }
   return { alphas, coefs, intercepts, gaps, iterations }
 }

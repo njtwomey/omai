@@ -205,19 +205,21 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
     count += 1
     tracer.emit(event)
   }
-  emit(
-    {
-      type: 'run',
-      runId,
-      name: info.name,
-      seed: info.seed,
-      version: VERSION,
-      config: info.config,
-      ...(info.parent === undefined ? {} : { parent: info.parent }),
-      ...(info.schema === undefined ? {} : { channels: schemaToJson(info.schema) }),
-    },
-    true,
-  )
+  // The run event (with the schema as JSON) is built only for a tracer that records: a run with no tracer pays nothing.
+  if (enabled)
+    emit(
+      {
+        type: 'run',
+        runId,
+        name: info.name,
+        seed: info.seed,
+        version: VERSION,
+        config: info.config,
+        ...(info.parent === undefined ? {} : { parent: info.parent }),
+        ...(info.schema === undefined ? {} : { channels: schemaToJson(info.schema) }),
+      },
+      true,
+    )
   const handle: RunHandle = {
     runId,
     enabled,

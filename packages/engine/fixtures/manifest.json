@@ -1835,6 +1835,14 @@
       "cases": 8
     },
     {
+      "fixture": "linear/paths.json",
+      "source": "oracle/cases/linear/paths.py",
+      "reference": {
+        "scikit-learn": "1.9.1"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "linear/robust.json",
       "source": "oracle/cases/linear/robust.py",
       "reference": {

@@ -71,6 +71,32 @@ loop itself takes 0.35 µs.
    and a QR factorisation per step, about 10 µs a step, 360 times the 0.14 ms of the closed-form loop the figures used.
    As the brief says, the numbers are reported here and no scalar path was added.
 
+## Paths and small linear programs (P-8, P-3)
+
+Measured the same way after the changes above.
+
+| Path | Before | After |
+| --- | --- | --- |
+| four elastic-net paths on the diabetes data (l1 ratios 1, 0.7, 0.5, 0.1; 100 penalties each) | 327 ms | 15 ms |
+| group lasso on a Gaussian design (n = 100, d = 12, 4 groups), 71 penalties: independent fits / one warm-started path | 27.5 ms | 10.7 ms |
+| `solveSpd` (the Cholesky solve of the interior-point and active-set solvers), 11 x 11 | 13.3 µs | 2.7 µs |
+| `linprog` on the 256 separability programs of 8 points in the plane (3 variables, 8 rows) | 98 to 160 ms | 78 to 92 ms |
+
+- The elastic-net path already warm-started along the penalties (`enetPath`, `lassoPath`, `cvPath`); its time went to the
+  sweeps over the 442 rows. With more samples than features it now solves on the Gram matrix, formed once for the path
+  (`lassoCoordinateDescentGramAlgorithm`, scikit-learn's `precompute`), so a coordinate update costs O(d), not O(n). The
+  iterations are the same and the coefficients agree with scikit-learn's `enet_path` (fixture `linear/paths`).
+- The group lasso had no path. `groupLassoPath` computes the centring and the Lipschitz constants once and warm-starts
+  each penalty from the last; on the Gaussian design it agrees with the independent fits to 3e-9. On the diabetes data
+  (strongly correlated features) the block coordinate descent needs thousands of sweeps per penalty at its tolerance of
+  1e-9, and the warm start saves little (122,000 sweeps against 125,000, 4.3 s against 6.4 s); the cost there is the
+  convergence of the solver, not the path.
+- A small linear program spends little on setup: the run event of a run with no tracer (now not built), the standard
+  form, the result. The cost is the rule that an infeasible verdict needs two methods to agree: `linprog` runs the simplex,
+  the simplex with Bland's rule and then the interior point on every infeasible program. On the 256 programs (200 of them
+  infeasible) the simplex alone takes 16 ms and the interior point alone 59 ms. A caller that only needs a separability
+  test can call `linprogSimplex`; changing the rule is a decision for the owner.
+
 ## Decisions
 
 **D1. Read storage out by a loop into a sized array.**

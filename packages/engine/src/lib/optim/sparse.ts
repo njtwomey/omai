@@ -713,7 +713,13 @@ export function lassoCoordinateDescentAlgorithm(
   const l2 = options.l2 ?? 0
   const positive = options.positive ?? false
   const tol = (options.tol ?? 1e-4) * ddot(yv, yv)
-  const norms = Float64Array.from({ length: d.cols }, (_, j) => ddot(column(d, j), column(d, j)))
+  // The squared column norms in one pass over the rows, each summed in row order (as ddot of the column with itself).
+  const norms = new Float64Array(d.cols)
+  for (let i = 0; i < d.rows; i++)
+    for (let j = 0; j < d.cols; j++) {
+      const v = d.data[i * d.cols + j] ?? 0
+      norms[j] = (norms[j] ?? 0) + v * v
+    }
   const objective = (x: Float64Array, r: Float64Array): number => {
     let l1 = 0
     for (const v of x) l1 += Math.abs(v)
@@ -778,6 +784,128 @@ export function lassoCoordinateDescentAlgorithm(
       const small = maxW === 0 || maxUpdate / maxW < (options.tol ?? 1e-4)
       const gap = small ? dualityGap(x, r) : Infinity
       return { x, residual: r, gap, maxUpdate, objective: objective(x, r) }
+    },
+    done: (s) => (s.gap <= tol ? 'converged' : undefined),
+    observe: (s) => ({
+      metrics: { objective: s.objective, gap: s.gap, maxUpdate: s.maxUpdate },
+      tensors: { x: { role: 'param', value: s.x } },
+    }),
+  }
+}
+
+/** State of {@link lassoCoordinateDescentGramAlgorithm}: the coefficients and Q x, kept up to date coordinate by coordinate. */
+export interface LassoCoordinateDescentGramState {
+  readonly x: Float64Array
+  readonly qx: Float64Array
+  readonly gap: number
+  readonly maxUpdate: number
+  readonly objective: number
+}
+
+/**
+ * Cyclic coordinate descent for the lasso and elastic net on the Gram form, as sklearn's
+ * `enet_coordinate_descent_gram`: given Q = D^T D, q = D^T y and |y|^2, min |D x - y|^2 / 2 + lambda |x|_1 +
+ * (l2 / 2) |x|^2 is solved without the design, each coordinate update costing O(k) (O(m) in the residual form of
+ * {@link lassoCoordinateDescentAlgorithm}). It is what scikit-learn's paths use when there are more samples than
+ * features: Q is formed once for every penalty. The duality gap, from Q x, is the stopping test.
+ *
+ * @param gram - Q = D^T D `[k, k]`.
+ * @param xty - q = D^T y `[k]`.
+ * @param yty - |y|^2.
+ * @param lambda - The L1 weight.
+ * @param options - Tolerance (relative to |y|^2, default 1e-4), warm start, L2 weight and non-negativity.
+ * @returns The algorithm.
+ * @throws OmaiError with code `shape` unless Q is square and q matches it.
+ * @concept lasso
+ * @example
+ * ```ts
+ * import { lassoCoordinateDescentGramAlgorithm } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * // D the identity and y = [3, 0.5]: Q = I, q = y, |y|^2 = 9.25; lambda = 1 soft-thresholds y.
+ * const alg = lassoCoordinateDescentGramAlgorithm([[1, 0], [0, 1]], [3, 0.5], 9.25, 1)
+ * Array.from(runAlgorithm(alg, { maxSteps: 10 }).state.x) // => [2, 0]
+ * ```
+ */
+export function lassoCoordinateDescentGramAlgorithm(
+  gram: TensorLike,
+  xty: TensorLike,
+  yty: number,
+  lambda: number,
+  options: LassoCoordinateDescentOptions = {},
+): Algorithm<LassoCoordinateDescentGramState> {
+  const q = matrix(gram, 'lassoCoordinateDescentGram')
+  const b = vector(xty)
+  const k = q.rows
+  if (q.cols !== k || b.length !== k)
+    throw new OmaiError('shape', 'lassoCoordinateDescentGram: Q must be square and q of its size')
+  const l2 = options.l2 ?? 0
+  const positive = options.positive ?? false
+  const tol = (options.tol ?? 1e-4) * yty
+  const l1Of = (x: Float64Array): number => {
+    let l1 = 0
+    for (const v of x) l1 += Math.abs(v)
+    return l1
+  }
+  // |r|^2 = |y|^2 - 2 x^T q + x^T Q x, from the kept Q x.
+  const residual2 = (x: Float64Array, qx: Float64Array): number => yty - 2 * ddot(x, b) + ddot(x, qx)
+  const objective = (x: Float64Array, qx: Float64Array): number =>
+    residual2(x, qx) / 2 + lambda * l1Of(x) + (l2 / 2) * ddot(x, x)
+  const dualityGap = (x: Float64Array, qx: Float64Array): number => {
+    // As the residual form, with D^T r = q - Q x and r^T y = |y|^2 - x^T q.
+    let dualNorm = 0
+    for (let j = 0; j < k; j++) {
+      const v = (b[j] ?? 0) - (qx[j] ?? 0) - l2 * (x[j] ?? 0)
+      dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
+    }
+    const rNorm2 = residual2(x, qx)
+    let constant = 1
+    let gap: number
+    if (dualNorm > lambda) {
+      constant = lambda / dualNorm
+      gap = 0.5 * rNorm2 * (1 + constant * constant)
+    } else gap = rNorm2
+    gap += lambda * l1Of(x) - constant * (yty - ddot(x, b)) + 0.5 * l2 * (1 + constant * constant) * ddot(x, x)
+    return gap
+  }
+  return {
+    name: 'lassoCdGram',
+    config: { lambda, l2, tol, positive } as Json,
+    schema: channels({
+      metrics: {
+        objective: { description: 'lasso objective', direction: 'lower' },
+        gap: { description: 'duality gap' },
+        maxUpdate: { description: 'largest coordinate change in the sweep' },
+      },
+      tensors: { x: { role: 'param', description: 'coefficients' } },
+    }),
+    init: () => {
+      const x = Float64Array.from(options.x0 === undefined ? new Float64Array(k) : toVector(options.x0, 'lasso'))
+      const qx = dgemv(q.data, k, k, x)
+      return { x, qx, gap: Infinity, maxUpdate: Infinity, objective: objective(x, qx) }
+    },
+    step: (s) => {
+      const x = Float64Array.from(s.x)
+      const qx = Float64Array.from(s.qx)
+      let maxUpdate = 0
+      let maxW = 0
+      for (let j = 0; j < k; j++) {
+        const qjj = q.data[j * k + j] ?? 0
+        if (qjj === 0) continue
+        const old = x[j] ?? 0
+        // Take coordinate j out of Q x, update it, put it back (scikit-learn's order of operations).
+        if (old !== 0) for (let i = 0; i < k; i++) qx[i] = (qx[i] ?? 0) - old * (q.data[j * k + i] ?? 0)
+        const rho = (b[j] ?? 0) - (qx[j] ?? 0)
+        const next = positive
+          ? Math.max(rho - lambda, 0) / (qjj + l2)
+          : (Math.sign(rho) * Math.max(Math.abs(rho) - lambda, 0)) / (qjj + l2)
+        if (next !== 0) for (let i = 0; i < k; i++) qx[i] = (qx[i] ?? 0) + next * (q.data[j * k + i] ?? 0)
+        x[j] = next
+        maxUpdate = Math.max(maxUpdate, Math.abs(next - old))
+        maxW = Math.max(maxW, Math.abs(next))
+      }
+      const small = maxW === 0 || maxUpdate / maxW < (options.tol ?? 1e-4)
+      const gap = small ? dualityGap(x, qx) : Infinity
+      return { x, qx, gap, maxUpdate, objective: objective(x, qx) }
     },
     done: (s) => (s.gap <= tol ? 'converged' : undefined),
     observe: (s) => ({
