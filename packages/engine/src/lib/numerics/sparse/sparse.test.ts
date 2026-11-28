@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../../testing/golden.ts'
-import { checkPrimitive, grad } from '../../autodiff/index.ts'
-import { item, sum, type Tensor, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { checkPrimitive, grad, vmap } from '../../autodiff/index.ts'
+import {
+  item,
+  mul,
+  sin,
+  sliceAxis,
+  squeeze,
+  stack,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import { runAlgorithm } from '../../trace/index.ts'
 import { solve } from '../linalg/index.ts'
 import * as S from './index.ts'
@@ -140,5 +153,46 @@ describe('sparse properties', () => {
       toFlat(S.lanczos(a, 4, { v0, deflate: [Array.from(e0)] }).alpha),
     )
     expect(() => S.lanczos(a, 4, { v0, deflate: tensor([1, 2]) })).toThrow(expect.objectContaining({ code: 'shape' }))
+  })
+})
+
+// The gradients of the examples added in order from zero, as the per-example loop of vmap added them.
+function inOrder(vs: readonly Value[]): number[] {
+  const acc = new Float64Array(toFlat(vs[0] as Value).length)
+  for (const v of vs)
+    toFlat(v).forEach((x, j) => {
+      acc[j] = (acc[j] as number) + x
+    })
+  return Array.from(acc)
+}
+
+// The batch rule of the sparse product (autodiff review AT-9): one call for a batch of vectors (or of value sets) with
+// one structure, a shared matrix read without a copy, and the values and gradients of the per-example loop, bit for bit.
+describe('spmv under vmap', () => {
+  const a = S.csr([
+    [1.5, 0, -2, 0],
+    [0, 0.25, 0, 3],
+    [-0.5, 0, 0, 0],
+  ])
+  const xs = tensor([
+    [0.5, -1.25, 2, 3],
+    [-2.5, 1.5, 0.25, 0.875],
+    [1e-3, 40, -0.5, 7],
+  ])
+  const row = (v: Value, i: number): Value => squeeze(sliceAxis(v, 0, i, i + 1), 0)
+  const each = (f: (i: number) => Value): Value[] => [0, 1, 2].map(f)
+  const product = (values: Value, x: Value): Value => S.spmv({ ...a, values }, x)
+  it('maps vectors and value sets, with the gradients of the loop', () => {
+    expect(toFlat(vmap((x: Value) => S.spmv(a, x))(xs))).toEqual(toFlat(stack(each((i) => S.spmv(a, row(xs, i))))))
+    const sets = stack([a.values, mul(a.values, 2), mul(a.values, -0.5)])
+    const x0 = row(xs, 0)
+    expect(toFlat(vmap((v: Value) => product(v, x0))(sets))).toEqual(
+      toFlat(stack(each((i) => product(row(sets, i), x0)))),
+    )
+    const loss = (values: Value, x: Value): Value => sum(sin(product(values, x)))
+    const shared = grad((v: Value) => sum(vmap((x: Value) => loss(v, x))(xs)))(a.values)
+    expect(Array.from(toFlat(shared))).toEqual(inOrder(each((i) => grad((v: Value) => loss(v, row(xs, i)))(a.values))))
+    const perRow = vmap((x: Value) => grad((u: Value) => loss(a.values, u))(x))(xs)
+    expect(toFlat(perRow)).toEqual(toFlat(stack(each((i) => grad((u: Value) => loss(a.values, u))(row(xs, i))))))
   })
 })

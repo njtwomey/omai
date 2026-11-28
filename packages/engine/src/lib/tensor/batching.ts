@@ -77,6 +77,51 @@ export function batchAtFront(inputs: readonly Value[], dims: readonly BatchDim[]
 }
 
 /**
+ * Bring the inputs of a primitive that works row by row to one stack of rows for a batch, for primitives whose kernel
+ * loops over leading (row) axes: each input has `coreRanks[i]` trailing axes per row (1 by default) and either the
+ * leading axes of the stack or none. A batched input gets the batch in front; an input shared by every example that
+ * has no leading axes stays as it is (the kernel reads it for every row, with nothing copied, and its cotangent is the
+ * sum over the rows); any other input is broadcast to the rows of the stack.
+ *
+ * @param inputs - The underlying inputs.
+ * @param dims - Their batch axes.
+ * @param size - The batch size.
+ * @param coreRanks - The number of trailing axes of one row of each input (default 1 for every input).
+ * @returns The inputs, the batched ones with the batch on axis 0.
+ * @concept vectorisation
+ * @example
+ * ```ts
+ * import { batchRows, zeros } from 'omai-engine/tensor'
+ * batchRows([zeros([5, 3]), zeros([4])], [1, null], 3).map((x) => x.shape) // => [[3, 5], [4]]
+ * batchRows([zeros([2, 5]), zeros([3, 4])], [null, 0], 3).map((x) => x.shape) // => [[3, 2, 5], [3, 2, 4]]
+ * ```
+ */
+export function batchRows(
+  inputs: readonly Value[],
+  dims: readonly BatchDim[],
+  size: number,
+  coreRanks: readonly number[] = [],
+): Value[] {
+  const core = (i: number): number => coreRanks[i] ?? 1
+  // The row axes of one example: those of the input that has the most (the others have the same or none).
+  let rows: readonly number[] = []
+  inputs.forEach((x, i) => {
+    const d = dims[i] ?? null
+    const shape = d === null ? x.shape : x.shape.filter((_, a) => a !== d)
+    if (shape.length - core(i) > rows.length) rows = shape.slice(0, shape.length - core(i))
+  })
+  return inputs.map((x, i) => {
+    const d = dims[i] ?? null
+    if (d === null && x.shape.length === core(i)) return x
+    const front = moveBatchAxis(x, d, 0, size)
+    const tail = front.shape.slice(front.shape.length - core(i))
+    const want = [size, ...rows, ...tail]
+    if (front.shape.length === want.length) return front
+    return broadcastTo(reshape(front, [size, ...rows.map(() => 1), ...tail]), want)
+  })
+}
+
+/**
  * Align the operands of a broadcasting operation: batched operands get their batch axis in front and length-1 axes
  * so that their example axes line up with the shared operands', which broadcast unchanged. When every operand is
  * already batched on the same axis with the same rank, nothing moves.

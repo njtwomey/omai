@@ -9,6 +9,7 @@ import {
   add,
   allocate,
   arg,
+  batchRows,
   bind1,
   cMul,
   definePrimitive,
@@ -17,7 +18,9 @@ import {
   type Primitive,
   pad,
   promoteFloat,
+  sizeOf,
   sliceAxis,
+  sumToShape,
   type TensorLike,
   type Value,
   zeros,
@@ -59,26 +62,38 @@ interface ConvolveParams {
  * The direct convolution y_t = sum_i x_i k_(t - i) for t in `[start, stop)`, with i ascending (the order of the
  * matrix product of sliding windows this replaced, so the results are bit-identical). Time O(n m), memory O(n + m). Linear in each input, so its derivative rules are
  * convolutions of the same kind: the cotangent is embedded in the full-length output and correlated with the other input.
+ * For the batch rule, an input may carry leading axes (a stack of rows, each convolved as one vector); the other then
+ * has the same leading axes or none (one vector for every row).
  */
 const convolvePrimitive: Primitive<ConvolveParams> = definePrimitive<ConvolveParams>({
   name: 'convolve',
-  abstractEval: (xs, { start, stop }) => [{ shape: [stop - start], dtype: arg(xs, 0).dtype }],
+  abstractEval: (xs, { start, stop }) => [{ shape: [...leadOf(xs), stop - start], dtype: arg(xs, 0).dtype }],
   impl: ([x, k], { start, stop }) => {
     const xt = x as NonNullable<typeof x>
     const kt = k as NonNullable<typeof k>
     const xd = xt.data
     const kd = kt.data
-    const n = xd.length
-    const m = kd.length
-    const out = allocate(xt.dtype, stop - start)
-    for (let t = start; t < stop; t++) {
-      let s = 0
-      const lo = Math.max(0, t - m + 1)
-      const hi = Math.min(n - 1, t)
-      for (let i = lo; i <= hi; i++) s += (xd[i] ?? 0) * (kd[t - i] ?? 0)
-      out[t - start] = s
+    const n = xt.shape[xt.shape.length - 1] ?? 0
+    const m = kt.shape[kt.shape.length - 1] ?? 0
+    const len = stop - start
+    const lead = leadOf([xt, kt])
+    const rows = sizeOf(lead)
+    const xs = xt.shape.length > 1 ? n : 0
+    const ks = kt.shape.length > 1 ? m : 0
+    const out = allocate(xt.dtype, rows * len)
+    for (let r = 0; r < rows; r++) {
+      const xo = r * xs
+      const ko = r * ks
+      const oo = r * len - start
+      for (let t = start; t < stop; t++) {
+        let s = 0
+        const lo = Math.max(0, t - m + 1)
+        const hi = Math.min(n - 1, t)
+        for (let i = lo; i <= hi; i++) s += (xd[xo + i] ?? 0) * (kd[ko + t - i] ?? 0)
+        out[oo + t] = s
+      }
     }
-    return [xt.backend.wrap(xt.dtype, [stop - start], out)]
+    return [xt.backend.wrap(xt.dtype, [...lead, len], out)]
   },
   jvp: ([x, k], [tx, tk], p) => [
     sumOf(
@@ -87,20 +102,33 @@ const convolvePrimitive: Primitive<ConvolveParams> = definePrimitive<ConvolvePar
     ),
   ],
   // With g embedded at [start, stop) of the full output, dx_i = sum_t g_t k_(t - i) and dk_j = sum_t g_t x_(t - j):
-  // full convolutions of g with the reversed other input, cropped.
-  vjp: ([g], [x, k], { start, stop }) => {
+  // full convolutions of g with the reversed other input, cropped. An input nothing tracked depends on (`needs`) gets none.
+  // A vector shared by every row gets the sum of the rows' cotangents.
+  vjp: ([g], [x, k], { start, stop }, _outs, needs) => {
     if (g === null || g === undefined) return [null, null]
     const xv = x as Value
     const kv = k as Value
-    const n = xv.shape[0] ?? 0
-    const m = kv.shape[0] ?? 0
-    const embedded = pad(g, [[start, n + m - 1 - stop]])
+    const last = g.shape.length - 1
+    const n = xv.shape[xv.shape.length - 1] ?? 0
+    const m = kv.shape[kv.shape.length - 1] ?? 0
+    const widths = g.shape.map((_, a): [number, number] => (a === last ? [start, n + m - 1 - stop] : [0, 0]))
+    const embedded = pad(g, widths)
+    const back = (other: Value, params: ConvolveParams, shape: readonly number[]): Value =>
+      sumToShape(bind1(convolvePrimitive, [embedded, flip(other, other.shape.length - 1)], params), shape)
     return [
-      bind1(convolvePrimitive, [embedded, flip(kv, 0)], { start: m - 1, stop: m - 1 + n }),
-      bind1(convolvePrimitive, [embedded, flip(xv, 0)], { start: n - 1, stop: n - 1 + m }),
+      needs?.[0] === false ? null : back(kv, { start: m - 1, stop: m - 1 + n }, xv.shape),
+      needs?.[1] === false ? null : back(xv, { start: n - 1, stop: n - 1 + m }, kv.shape),
     ]
   },
+  // The rows of a batch are independent convolutions; a vector shared by the examples stays one vector.
+  batch: (xs, ds, p, size) => ({ outputs: [bind1(convolvePrimitive, batchRows(xs, ds, size), p)], dims: [0] }),
 })
+
+// The leading (row) axes of a batched call: those of whichever input has any.
+function leadOf(xs: readonly { readonly shape: readonly number[] }[]): number[] {
+  const withLead = xs.find((x) => x.shape.length > 1)
+  return withLead === undefined ? [] : withLead.shape.slice(0, -1)
+}
 
 function sumOf(a: MaybeZero, b: MaybeZero): MaybeZero {
   return a === null ? b : b === null ? a : add(a, b)
