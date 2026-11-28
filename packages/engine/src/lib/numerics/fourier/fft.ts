@@ -1,8 +1,8 @@
 /**
  * The fast Fourier transform, numpy.fft style: forward and inverse complex transforms along an axis, real-input and
- * Hermitian transforms, and 2-D and N-D transforms, with numpy's normalisation options. Lengths whose factors are 2, 3, 5
- * and small primes use mixed-radix passes, lengths with a large prime factor Bluestein's algorithm, so all lengths cost
- * O(N log N); real transforms of even length run as a complex transform of half the length.
+ * Hermitian transforms, and 2-D and N-D transforms, with numpy's normalisation options. Lengths whose factors are 2, 3,
+ * 5 and small primes use mixed-radix passes, lengths with a large prime factor Bluestein's algorithm, so all lengths
+ * cost O(N log N); real transforms of even length run as a complex transform of half the length.
  */
 
 import { OmaiError } from '../../base/index.ts'
@@ -16,10 +16,12 @@ import {
   complex,
   definePrimitive,
   fromStorage,
+  isComplex,
   type MaybeZero,
   neg,
   type Primitive,
   pad,
+  promoteFloat,
   sliceAxis,
   type Tensor,
   type Value,
@@ -227,8 +229,9 @@ function run(x: ComplexLike, n: number | undefined, axis: number, norm: FftNorm,
 }
 
 /**
- * The discrete Fourier transform along an axis (numpy.fft.fft): X_k = sum_n x_n exp(-2 pi i k n / N), by radix-2 for
- * powers of two and Bluestein's algorithm otherwise (O(N log N) for every length). Differentiable.
+ * The discrete Fourier transform along an axis (numpy.fft.fft): X_k = sum_n x_n exp(-2 pi i k n / N), by mixed-radix
+ * passes when the prime factors of N are small and Bluestein's algorithm when one is large (O(N log N) for every
+ * length). Differentiable.
  *
  * @param x - Real or complex input.
  * @param n - Transform length (crop or zero-pad; default the axis length).
@@ -268,7 +271,8 @@ export function ifft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
 }
 
 /**
- * The DFT of real input, non-negative frequencies only (numpy.fft.rfft): n / 2 + 1 terms.
+ * The DFT of real input, non-negative frequencies only (numpy.fft.rfft): n / 2 + 1 terms. An even length costs a
+ * complex transform of half the length. Differentiable.
  *
  * @param x - Real input.
  * @param n - Transform length.
@@ -283,11 +287,12 @@ export function ifft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
  * ```
  */
 export function rfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'backward'): ComplexValue {
-  const z = complex(x)
-  const a = normaliseAxis(axis, z.re.shape.length)
-  const len = n ?? z.re.shape[a] ?? 0
+  // The real part of a complex input, as numpy (which warns that it discards the imaginary part).
+  const [v] = promoteFloat(isComplex(x) ? x.re : x) as [Value]
+  const a = normaliseAxis(axis, v.shape.length)
+  const len = n ?? v.shape[a] ?? 0
   if (len < 1) throw new OmaiError('value', 'rfft: the transform length must be positive')
-  const [re, im] = bind(rfftPrimitive, [resize(z.re, a, len)], {
+  const [re, im] = bind(rfftPrimitive, [resize(v, a, len)], {
     axis: a,
     n: len,
     sign: -1,
@@ -299,7 +304,8 @@ export function rfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
 
 /**
  * The inverse of {@link rfft} (numpy.fft.irfft): the real signal of length n (default 2 (m - 1)) whose spectrum has
- * the given non-negative half, extended by Hermitian symmetry.
+ * the given non-negative half, extended by Hermitian symmetry. An even length costs a complex transform of half the
+ * length. Differentiable.
  *
  * @param x - Half spectrum.
  * @param n - Output length.
@@ -320,7 +326,7 @@ export function irfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'ba
   const len = n ?? 2 * (m - 1)
   if (len < 1) throw new OmaiError('value', 'irfft: the output length must be positive')
   const half = Math.floor(len / 2) + 1
-  // The imaginary parts at DC and Nyquist only add purely imaginary terms, so the transform ignores them, as numpy does.
+  // The imaginary parts at DC and Nyquist only add purely imaginary terms, so the transform ignores them as numpy does.
   return bind1(irfftPrimitive, [resize(z.re, a, half), resize(z.im, a, half)], {
     axis: a,
     n: len,

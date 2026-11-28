@@ -67,17 +67,25 @@ interface Chirp {
   readonly ai: Float64Array
 }
 
-/** Everything a complex transform of one length needs: its passes or its Bluestein chirp, and a scratch pair. */
+/**
+ * Everything a complex transform of one length needs: its passes or its Bluestein chirp, a scratch pair for the passes
+ * and a line pair for the drivers below (a line gathered from a strided axis).
+ */
 interface Plan {
   readonly n: number
   readonly passes: readonly Pass[]
   readonly chirp: Chirp | undefined
   readonly sr: Float64Array
   readonly si: Float64Array
+  readonly lr: Float64Array
+  readonly li: Float64Array
   readonly size: number
 }
 
-/** A real transform of even length n: the complex plan of n / 2, the roots exp(2 pi i k / n) for k < n / 2, scratch. */
+/**
+ * A real transform of even length n: the complex plan of n / 2, the roots exp(2 pi i k / n) for k < n / 2, the packed
+ * line z (n / 2), and a half spectrum (n / 2 + 1) for the inverse driver below.
+ */
 interface RealPlan {
   readonly n: number
   readonly half: Plan
@@ -85,6 +93,8 @@ interface RealPlan {
   readonly s: Float64Array
   readonly zr: Float64Array
   readonly zi: Float64Array
+  readonly gr: Float64Array
+  readonly gi: Float64Array
   readonly size: number
 }
 
@@ -122,7 +132,7 @@ function costGuess(n: number): number {
   return cost * n
 }
 
-/** Whether Bluestein's algorithm is cheaper than the generic pass for the large prime factors of n (pocketfft's rule). */
+/** Whether Bluestein's algorithm beats the generic pass for the large prime factors of n (pocketfft's rule). */
 function useChirp(n: number): boolean {
   if (n < 50) return false
   const factors = factorise(n)
@@ -186,11 +196,13 @@ function makeChirp(n: number): Chirp {
 function makePlan(n: number): Plan {
   if (n > 1 && useChirp(n)) {
     const chirp = makeChirp(n)
-    return { n, passes: [], chirp, sr: EMPTY, si: EMPTY, size: 6 * chirp.m + 2 * n }
+    const lr = new Float64Array(n)
+    const li = new Float64Array(n)
+    return { n, passes: [], chirp, sr: EMPTY, si: EMPTY, lr, li, size: 6 * chirp.m + 4 * n }
   }
   const passes: Pass[] = []
   let l1 = 1
-  let size = 2 * n
+  let size = 4 * n
   for (const radix of factorise(n)) {
     const ido = n / (l1 * radix)
     const pass = makePass(radix, l1, ido, n)
@@ -198,7 +210,8 @@ function makePlan(n: number): Plan {
     size += pass.wr.length * 2
     l1 *= radix
   }
-  return { n, passes, chirp: undefined, sr: new Float64Array(n), si: new Float64Array(n), size }
+  const scratch = { sr: new Float64Array(n), si: new Float64Array(n), lr: new Float64Array(n), li: new Float64Array(n) }
+  return { n, passes, chirp: undefined, ...scratch, size }
 }
 
 // Plans by length, dropped all at once past a budget of entries or of float64 values held (about 32 MB).
@@ -228,7 +241,17 @@ function realPlanFor(n: number): RealPlan {
   const c = new Float64Array(half)
   const s = new Float64Array(half)
   for (let k = 0; k < half; k++) unitRootInto(k, n, c, s, k)
-  const plan = { n, half: planFor(half), c, s, zr: new Float64Array(half), zi: new Float64Array(half), size: 4 * half }
+  const plan = {
+    n,
+    half: planFor(half),
+    c,
+    s,
+    zr: new Float64Array(half),
+    zi: new Float64Array(half),
+    gr: new Float64Array(half + 1),
+    gi: new Float64Array(half + 1),
+    size: 6 * half,
+  }
   return remember(realPlans, n, plan)
 }
 
@@ -527,7 +550,7 @@ function passGeneric(
 /** Bluestein: X_k = w_k sum_j (x_j w_j) conj(w_(k - j)), w_j = exp(-i pi j^2 / n), as a convolution of length m. */
 function bluestein(chirp: Chirp, re: Float64Array, im: Float64Array, sign: number): void {
   const { m, inner, wr, wi, br, bi, ar, ai } = chirp
-  const n = re.length
+  const n = wr.length
   // The inverse transform is the conjugate of the forward transform of the conjugate.
   const flip = sign < 0 ? 1 : -1
   for (let k = 0; k < n; k++) {
@@ -606,7 +629,7 @@ function around(shape: readonly number[], axis: number): { outer: number; inner:
 
 /**
  * The complex DFT along one axis of row-major data: X_k = scale sum_j x_j exp(sign 2 pi i k j / n), into new arrays
- * (the inputs are only read).
+ * (the inputs are only read). Lines along the last axis are transformed where they lie in the output.
  */
 export function complexAxis(
   re: ArrayLike<number>,
@@ -621,19 +644,33 @@ export function complexAxis(
   const outRe = new Float64Array(re.length)
   const outIm = new Float64Array(re.length)
   const plan = planFor(n)
-  const lr = new Float64Array(n)
-  const li = new Float64Array(n)
+  if (inner === 1) {
+    for (let k = 0; k < re.length; k++) {
+      outRe[k] = re[k] ?? 0
+      outIm[k] = im[k] ?? 0
+    }
+    if (outer === 1) transform(plan, outRe, outIm, sign, scale)
+    else {
+      for (let o = 0; o < outer; o++) {
+        const lineRe = outRe.subarray(o * n, o * n + n)
+        const lineIm = outIm.subarray(o * n, o * n + n)
+        transform(plan, lineRe, lineIm, sign, scale)
+      }
+    }
+    return { re: outRe, im: outIm }
+  }
+  const { lr, li } = plan
   for (let o = 0; o < outer; o++) {
     for (let i = 0; i < inner; i++) {
       const base = o * n * inner + i
-      for (let k = 0; k < n; k++) {
-        lr[k] = re[base + k * inner] ?? 0
-        li[k] = im[base + k * inner] ?? 0
+      for (let k = 0, at = base; k < n; k++, at += inner) {
+        lr[k] = re[at] ?? 0
+        li[k] = im[at] ?? 0
       }
       transform(plan, lr, li, sign, scale)
-      for (let k = 0; k < n; k++) {
-        outRe[base + k * inner] = lr[k] ?? 0
-        outIm[base + k * inner] = li[k] ?? 0
+      for (let k = 0, at = base; k < n; k++, at += inner) {
+        outRe[at] = lr[k] ?? 0
+        outIm[at] = li[k] ?? 0
       }
     }
   }
@@ -641,24 +678,37 @@ export function complexAxis(
 }
 
 /**
- * The half spectrum of a real line of even length n into `yr`, `yi` (n / 2 + 1 bins, forward sign, unscaled): the
- * complex transform of z_j = x_2j + i x_2j+1 (n / 2 points), untangled into the even and odd parts.
+ * The half spectrum of a real line of even length n, read from `x` at `base` with `stride`, written to `yr`, `yi` from
+ * `out` with `step` (n / 2 + 1 bins, forward sign): the complex transform of z_j = x_2j + i x_2j+1 (n / 2 points),
+ * untangled into the even and odd parts. The zero and Nyquist bins are scaled by `edge`, the others by `sr` (real
+ * parts) and `si` (imaginary parts).
  */
-function realForwardLine(plan: RealPlan, x: Float64Array, yr: Float64Array, yi: Float64Array): void {
+function realForwardLine(
+  plan: RealPlan,
+  x: ArrayLike<number>,
+  base: number,
+  stride: number,
+  yr: Float64Array,
+  yi: Float64Array,
+  out: number,
+  step: number,
+  scales: { readonly edge: number; readonly sr: number; readonly si: number },
+): void {
   const { half, c, s, zr, zi } = plan
   const h = zr.length
-  for (let j = 0; j < h; j++) {
-    zr[j] = x[2 * j] ?? 0
-    zi[j] = x[2 * j + 1] ?? 0
+  for (let j = 0, at = base; j < h; j++, at += 2 * stride) {
+    zr[j] = x[at] ?? 0
+    zi[j] = x[at + stride] ?? 0
   }
   transform(half, zr, zi, -1, 1)
+  const { edge, sr, si } = scales
   const z0r = zr[0] ?? 0
   const z0i = zi[0] ?? 0
-  yr[0] = z0r + z0i
-  yi[0] = 0
-  yr[h] = z0r - z0i
-  yi[h] = 0
-  for (let k = 1; k < h; k++) {
+  yr[out] = edge * (z0r + z0i)
+  yi[out] = 0
+  yr[out + h * step] = edge * (z0r - z0i)
+  yi[out + h * step] = 0
+  for (let k = 1, at = out + step; k < h; k++, at += step) {
     // E = (Z_k + conj Z_(h - k)) / 2, O = (Z_k - conj Z_(h - k)) / 2i, X_k = E + exp(-2 pi i k / n) O.
     const ar = zr[k] ?? 0
     const ai = zi[k] ?? 0
@@ -670,16 +720,25 @@ function realForwardLine(plan: RealPlan, x: Float64Array, yr: Float64Array, yi: 
     const oi = -0.5 * (ar - br)
     const wc = c[k] ?? 1
     const ws = s[k] ?? 0
-    yr[k] = er + (or * wc + oi * ws)
-    yi[k] = ei + (oi * wc - or * ws)
+    yr[at] = sr * (er + (or * wc + oi * ws))
+    yi[at] = si * (ei + (oi * wc - or * ws))
   }
 }
 
 /**
  * The real line of even length n whose Hermitian spectrum has the half `xr`, `xi` (n / 2 + 1 bins, imaginary parts
- * of the first and last ignored), unscaled: one inverse complex transform of n / 2 points.
+ * of the first and last ignored), times `scale`, written to `y` from `base` with `stride`: one inverse complex
+ * transform of n / 2 points.
  */
-function realInverseLine(plan: RealPlan, xr: Float64Array, xi: Float64Array, y: Float64Array): void {
+function realInverseLine(
+  plan: RealPlan,
+  xr: Float64Array,
+  xi: Float64Array,
+  y: Float64Array,
+  base: number,
+  stride: number,
+  scale: number,
+): void {
   const { half, c, s, zr, zi } = plan
   const h = zr.length
   for (let k = 0; k < h; k++) {
@@ -698,16 +757,22 @@ function realInverseLine(plan: RealPlan, xr: Float64Array, xi: Float64Array, y: 
     zi[k] = ai + bi + or
   }
   transform(half, zr, zi, 1, 1)
-  for (let j = 0; j < h; j++) {
-    y[2 * j] = zr[j] ?? 0
-    y[2 * j + 1] = zi[j] ?? 0
+  for (let j = 0, at = base; j < h; j++, at += 2 * stride) {
+    y[at] = scale * (zr[j] ?? 0)
+    y[at + stride] = scale * (zi[j] ?? 0)
   }
 }
 
-/** Which bins a real forward transform returns: `half` (n / 2 + 1), `doubled` (those with a mirror counted twice), `full`. */
+/**
+ * Which bins a real forward transform returns: `half` (the n / 2 + 1 non-negative frequencies), `doubled` (the same
+ * with the bins that have a mirror counted twice) or `full` (all n).
+ */
 export type RealForwardMode = 'half' | 'doubled' | 'full'
 
-/** How a real inverse transform reads its input: `half` (irfft), `halved` (bins with a mirror halved), `full` (n bins). */
+/**
+ * How a real inverse transform reads its input: `half` (numpy's irfft), `halved` (the bins that have a mirror halved)
+ * or `full` (n bins).
+ */
 export type RealInverseMode = 'half' | 'halved' | 'full'
 
 /** Whether bin k of a length-n real spectrum has a distinct mirror n - k (not the zero or the Nyquist bin). */
@@ -732,36 +797,32 @@ export function realForwardAxis(
   const { outer, inner } = around(shape, axis)
   const outRe = new Float64Array(outer * width * inner)
   const outIm = new Float64Array(outer * width * inner)
-  const even = n % 2 === 0
-  const realPlan = even ? realPlanFor(n) : undefined
-  const plan = even ? undefined : planFor(n)
-  const line = new Float64Array(n)
-  const lr = new Float64Array(n)
-  const li = new Float64Array(n)
-  const conj = sign > 0 ? -1 : 1
+  const realPlan = n % 2 === 0 ? realPlanFor(n) : undefined
+  const plan = realPlan === undefined ? planFor(n) : undefined
+  // The forward sign gives the spectrum, the inverse sign its conjugate (the input is real); bins with a mirror count
+  // twice when `doubled`.
+  const twice = mode === 'doubled' ? 2 : 1
+  const scales = { edge: scale, sr: twice * scale, si: twice * (sign > 0 ? -scale : scale) }
   for (let o = 0; o < outer; o++) {
     for (let i = 0; i < inner; i++) {
       const base = o * n * inner + i
-      if (realPlan !== undefined) {
-        for (let k = 0; k < n; k++) line[k] = x[base + k * inner] ?? 0
-        realForwardLine(realPlan, line, lr, li)
-      } else if (plan !== undefined) {
-        for (let k = 0; k < n; k++) lr[k] = x[base + k * inner] ?? 0
+      const out = o * width * inner + i
+      if (realPlan !== undefined) realForwardLine(realPlan, x, base, inner, outRe, outIm, out, inner, scales)
+      else if (plan !== undefined) {
+        const { lr, li } = plan
+        for (let k = 0, at = base; k < n; k++, at += inner) lr[k] = x[at] ?? 0
         li.fill(0)
         transform(plan, lr, li, -1, 1)
-        li[0] = 0
-      }
-      const out = o * width * inner + i
-      for (let k = 0; k < width; k++) {
-        const w = mode === 'doubled' && mirrored(k, n) ? 2 * scale : scale
-        const at = out + k * inner
-        if (k < h) {
-          outRe[at] = w * (lr[k] ?? 0)
-          outIm[at] = conj * w * (li[k] ?? 0)
-        } else {
-          outRe[at] = w * (lr[n - k] ?? 0)
-          outIm[at] = -conj * w * (li[n - k] ?? 0)
+        outRe[out] = scales.edge * (lr[0] ?? 0)
+        for (let k = 1, at = out + inner; k < h; k++, at += inner) {
+          outRe[at] = scales.sr * (lr[k] ?? 0)
+          outIm[at] = scales.si * (li[k] ?? 0)
         }
+      }
+      // The Hermitian extension X_(n - k) = conj X_k.
+      for (let k = h, at = out + h * inner; k < width; k++, at += inner) {
+        outRe[at] = outRe[out + (n - k) * inner] ?? 0
+        outIm[at] = -(outIm[out + (n - k) * inner] ?? 0)
       }
     }
   }
@@ -790,22 +851,22 @@ export function realInverseAxis(
   const h = (n >> 1) + 1
   const { outer, inner } = around(shape, axis)
   const out = new Float64Array(outer * n * inner)
-  const even = n % 2 === 0
-  const realPlan = even ? realPlanFor(n) : undefined
-  const plan = even ? undefined : planFor(n)
-  const gr = new Float64Array(h)
-  const gi = new Float64Array(h)
-  const lr = new Float64Array(n)
-  const li = new Float64Array(n)
+  const realPlan = n % 2 === 0 ? realPlanFor(n) : undefined
+  const plan = realPlan === undefined ? planFor(n) : undefined
   const conj = sign < 0 ? -1 : 1
+  // The half spectrum to sum over, per line: the Hermitian part of n bins (whose sum is the real part of their sum),
+  // the given bins halved where they have a mirror, or the given bins; conjugated for the forward sign. An odd length
+  // builds it in the plan's line, which then takes the mirrored bins.
+  const gr = realPlan !== undefined ? realPlan.gr : (plan as Plan).lr
+  const gi = realPlan !== undefined ? realPlan.gi : (plan as Plan).li
   for (let o = 0; o < outer; o++) {
     for (let i = 0; i < inner; i++) {
       const base = o * len * inner + i
+      const at = o * n * inner + i
       for (let k = 0; k < h; k++) {
         let r = re[base + k * inner] ?? 0
         let q = im[base + k * inner] ?? 0
         if (mode === 'full') {
-          // The Hermitian part (G_k + conj G_(n - k)) / 2, whose sum is the real part of the full sum.
           const m = k === 0 ? 0 : n - k
           r = 0.5 * (r + (re[base + m * inner] ?? 0))
           q = 0.5 * (q - (im[base + m * inner] ?? 0))
@@ -817,21 +878,18 @@ export function realInverseAxis(
         gi[k] = conj * q
       }
       gi[0] = 0
-      if (even) gi[h - 1] = 0
-      if (realPlan !== undefined) realInverseLine(realPlan, gr, gi, lr)
-      else if (plan !== undefined) {
-        for (let k = 0; k < h; k++) {
-          lr[k] = gr[k] ?? 0
-          li[k] = gi[k] ?? 0
-          if (k > 0) {
-            lr[n - k] = gr[k] ?? 0
-            li[n - k] = -(gi[k] ?? 0)
-          }
+      if (realPlan !== undefined) {
+        gi[h - 1] = 0
+        realInverseLine(realPlan, gr, gi, out, at, inner, scale)
+      } else if (plan !== undefined) {
+        // The full Hermitian spectrum of the odd length, in place: bins h .. n - 1 mirror bins 1 .. h - 1.
+        for (let k = 1; k < h; k++) {
+          gr[n - k] = gr[k] ?? 0
+          gi[n - k] = -(gi[k] ?? 0)
         }
-        transform(plan, lr, li, 1, 1)
+        transform(plan, gr, gi, 1, 1)
+        for (let k = 0, to = at; k < n; k++, to += inner) out[to] = scale * (gr[k] ?? 0)
       }
-      const at = o * n * inner + i
-      for (let k = 0; k < n; k++) out[at + k * inner] = scale * (lr[k] ?? 0)
     }
   }
   const outShape = shape.slice()
