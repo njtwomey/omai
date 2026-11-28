@@ -723,11 +723,13 @@ oracle: numpy, jax for derivative rules
   (dispatch: concrete inputs run the kernel; traced inputs go to the highest-level trace among them), `bind1`.
 - `batching.ts`: helpers for batch rules: `moveBatchAxis`, `batchedAxis`, `batchAtFront`, `alignBatched`,
   `batchElementwise` (broadcasting elementwise primitives), `batchLeading` (primitives that already map over leading
-  axes, such as factorisations).
+  axes, such as factorisations), `batchRows` (primitives whose kernel loops over rows, such as `convolve` and `spmv`:
+  an input shared by every example is read for every row without a copy).
 - `traced.ts`: `Value` (`Tensor` or `Traced`), the `Traced` interface (abstract shape and dtype, trace, level),
   `isTraced`, `lift` (a value into a trace, as a constant when it belongs to a lower one), `concreteOrThrow` (clear
   errors where a concrete value is required), `primalOf`.
-- `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul, transpose, slice,
+- `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul (either operand read
+  transposed in place, for the derivative rules), transpose, slice,
   concat, pad, take and take-along-axis gathers with their scatter-add adjoints, where, cast, sort). Every tensor
   carries its backend and the primitives dispatch through it. The interface declares no capabilities and the context
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
