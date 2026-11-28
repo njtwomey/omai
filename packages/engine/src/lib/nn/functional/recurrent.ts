@@ -18,6 +18,7 @@ import {
   reshape,
   sigmoid,
   sliceAxis,
+  split,
   stack,
   sub,
   swapaxes,
@@ -27,6 +28,7 @@ import {
   takeAlongAxis,
   tanh,
   toFlat,
+  unstack,
   type Value,
   where,
   zeros,
@@ -101,16 +103,16 @@ const cellParams = (params: {
   ...(params.weightHr === undefined ? {} : { weightHr: fl(params.weightHr) }),
 })
 
-const gate = (z: Value, i: number, h: number): Value => sliceAxis(z, -1, i * h, (i + 1) * h)
+// The gates of a cell are one split of the pre-activations along the last axis, so their gradient is one concatenation.
+const gates = (z: Value, count: number): Value[] => split(z, count, -1)
 
 /** An LSTM step from the precomputed input part `xi` (`[B, 4H]`). */
 function lstmStep(xi: Value, h: Value, c: Value, p: CellParams): [Value, Value] {
-  const hidden = p.weightIh.shape[0] === undefined ? 0 : (p.weightIh.shape[0] as number) / 4
-  const z = add(xi, hiddenPart(h, p))
-  const i = sigmoid(gate(z, 0, hidden))
-  const f = sigmoid(gate(z, 1, hidden))
-  const g = tanh(gate(z, 2, hidden))
-  const o = sigmoid(gate(z, 3, hidden))
+  const [zi, zf, zg, zo] = gates(add(xi, hiddenPart(h, p)), 4) as [Value, Value, Value, Value]
+  const i = sigmoid(zi)
+  const f = sigmoid(zf)
+  const g = tanh(zg)
+  const o = sigmoid(zo)
   const c2 = add(mul(f, c), mul(i, g))
   let h2 = mul(o, tanh(c2))
   if (p.weightHr !== undefined) h2 = matmul(h2, swapaxes(p.weightHr, 0, 1))
@@ -119,11 +121,11 @@ function lstmStep(xi: Value, h: Value, c: Value, p: CellParams): [Value, Value] 
 
 /** A GRU step from the precomputed input part `xi` (`[B, 3H]`, including b_ih). */
 function gruStep(xi: Value, h: Value, p: CellParams): Value {
-  const hidden = (p.weightIh.shape[0] ?? 0) / 3
-  const hh = hiddenPart(h, p)
-  const r = sigmoid(add(gate(xi, 0, hidden), gate(hh, 0, hidden)))
-  const z = sigmoid(add(gate(xi, 1, hidden), gate(hh, 1, hidden)))
-  const n = tanh(add(gate(xi, 2, hidden), mul(r, gate(hh, 2, hidden))))
+  const [xr, xz, xn] = gates(xi, 3) as [Value, Value, Value]
+  const [hr, hz, hn] = gates(hiddenPart(h, p), 3) as [Value, Value, Value]
+  const r = sigmoid(add(xr, hr))
+  const z = sigmoid(add(xz, hz))
+  const n = tanh(add(xn, mul(r, hn)))
   // h' = (1 - z) n + z h
   return add(n, mul(z, sub(h, n)))
 }
@@ -220,11 +222,13 @@ export function scan<C>(
 ): { readonly carry: C; readonly ys: Value } {
   const x = fl(xs)
   const t = x.shape[0] ?? 0
+  // One split into the time steps: the gradient is one concatenation, not a scatter of length T per step.
+  const steps = t === 0 ? [] : unstack(x)
   let carry = init
   const ys: Value[] = new Array<Value>(t)
   for (let s = 0; s < t; s++) {
     const i = options.reverse === true ? t - 1 - s : s
-    const [next, y] = step(carry, reshape(sliceAxis(x, 0, i, i + 1), x.shape.slice(1)), i)
+    const [next, y] = step(carry, steps[i] as Value, i)
     carry = next
     ys[i] = y
   }
@@ -290,13 +294,14 @@ function runDirection(
   lengths: readonly number[] | undefined,
 ): { ys: Value; h: Value; c?: Value } {
   const [t = 0, b = 0] = x.shape
-  const xi = affine(x, p.weightIh, p.biasIh)
+  // The input part of every step at once, split into the steps by one operation (one concatenation in the gradient).
+  const xs = t === 0 ? [] : unstack(affine(x, p.weightIh, p.biasIh))
   const masks = lengths
   let h = h0
   let c = c0
   const ys: Value[] = []
   for (let s = 0; s < t; s++) {
-    const xt = reshape(sliceAxis(xi, 0, s, s + 1), [b, -1])
+    const xt = xs[s] as Value
     let hn: Value
     let cn: Value | undefined
     if (mode === 'LSTM') [hn, cn] = lstmStep(xt, h, c as Value, p)
