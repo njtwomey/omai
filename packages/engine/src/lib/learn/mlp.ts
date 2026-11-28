@@ -23,7 +23,15 @@ import { heldOut } from './bases/_trainer.ts'
 import { defineTrainer, type TrainerEstimator } from './bases/trainer.ts'
 import type { LearnData } from './estimator.ts'
 
-/** The hyperparameters of {@link mlpClassifier}, with scikit-learn's names in the descriptions. */
+/**
+ * The hyperparameters of {@link mlpClassifier}, with scikit-learn's names in the descriptions.
+ *
+ * @example
+ * ```ts
+ * import { mlpClassifier } from 'omai-engine/learn'
+ * mlpClassifier({ hidden: [32, 16], activation: 'tanh' }).hyper.hidden // => [32, 16]
+ * ```
+ */
 export interface MlpClassifierHyper {
   /** The hidden widths (`hidden_layer_sizes`, default `[100]`); `[]` is multinomial logistic regression. */
   readonly hidden: readonly number[]
@@ -52,7 +60,15 @@ export interface MlpClassifierHyper {
   readonly clipNorm?: number
 }
 
-/** The defaults, scikit-learn's. */
+/**
+ * The defaults, scikit-learn's.
+ *
+ * @example
+ * ```ts
+ * import { MLP_CLASSIFIER_DEFAULTS } from 'omai-engine/learn'
+ * MLP_CLASSIFIER_DEFAULTS.hidden // => [100]
+ * ```
+ */
 export const MLP_CLASSIFIER_DEFAULTS: MlpClassifierHyper = {
   hidden: [100],
   activation: 'relu',

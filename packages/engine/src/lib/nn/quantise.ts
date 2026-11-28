@@ -148,7 +148,17 @@ function broadcastParams(x: Value, qp: QuantParams): { scale: Value; zero: Value
   }
 }
 
-/** Options of {@link quantise}. */
+/**
+ * Options of {@link quantise}.
+ *
+ * @example
+ * ```ts
+ * import { quantise, quantParams } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(quantise([0], quantParams([-1, 1], { bits: 4 }), { rounding: 'stochastic', key: key(1) })) // => [0]
+ * ```
+ */
 export interface QuantiseOptions {
   /** Round to nearest, half to even (default), or stochastically: floor(x / s + u) with u ~ U[0, 1), unbiased. */
   readonly rounding?: 'nearest' | 'stochastic'

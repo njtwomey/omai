@@ -349,7 +349,16 @@ export interface GatParams {
   readonly bias?: TensorLike
 }
 
-/** The weights of the GATv2 variant of {@link gatConv} (PyTorch Geometric's GATv2Conv names). */
+/**
+ * The weights of the GATv2 variant of {@link gatConv} (PyTorch Geometric's GATv2Conv names).
+ *
+ * @example
+ * ```ts
+ * import { gatConv, type Gatv2Params } from 'omai-engine/nn'
+ * const params: Gatv2Params = { weight: [[1]], weightDst: [[2]], att: [[1]] }
+ * gatConv([[1], [3]], [[0, 1], [1, 0]], params, { variant: 'v2' }).output.shape // => [2, 1]
+ * ```
+ */
 export interface Gatv2Params {
   /** The projection of the neighbours (sources) `[heads C, F]` (`lin_l`). */
   readonly weight: TensorLike
@@ -373,7 +382,15 @@ export interface GatOptions {
   readonly addSelfLoops?: boolean
 }
 
-/** What {@link gatConv} returns: the output, the attention weights `[E', heads]` and the edge index they belong to. */
+/**
+ * What {@link gatConv} returns: the output, the attention weights `[E', heads]` and the edge index they belong to.
+ *
+ * @example
+ * ```ts
+ * import { gatConv } from 'omai-engine/nn'
+ * gatConv([[1], [3]], [[0, 1], [1, 0]], { weight: [[1]], attSrc: [[0]], attDst: [[0]] }).attention.shape // => [4, 1]
+ * ```
+ */
 export interface GatResult {
   readonly output: Value
   readonly attention: Value
@@ -565,7 +582,16 @@ export function globalPool(x: TensorLike, batch?: TensorLike, reduce: Aggregatio
   return aggregate(xv, b, g, reduce)
 }
 
-/** Options of {@link pairNorm}. */
+/**
+ * Options of {@link pairNorm}.
+ *
+ * @example
+ * ```ts
+ * import { pairNorm } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(pairNorm([[1, 0], [3, 0]], { individually: true, eps: 0 })) // => [[-1, 0], [1, 0]]
+ * ```
+ */
 export interface PairNormOptions {
   /** The scale s (default 1): the root mean squared row norm after PN, every row norm after PN-SI. */
   readonly scale?: number
@@ -606,7 +632,17 @@ export function pairNorm(x: TensorLike, options: PairNormOptions = {}): Value {
   return mul(div(centred, norm), scale)
 }
 
-/** What {@link dropEdge} keeps. */
+/**
+ * What {@link dropEdge} keeps.
+ *
+ * @example
+ * ```ts
+ * import { dropEdge } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(dropEdge(key(0), [[0, 1], [1, 0]], 1).mask) // => [0, 0]
+ * ```
+ */
 export interface DropEdgeResult {
   /** The kept edges `[2, E']`, in their order. */
   readonly edgeIndex: Tensor<'int32'>

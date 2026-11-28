@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../../random/index.ts'
-import { toArray } from '../../tensor/index.ts'
-import { messages, metricSeries, recorder, tracePolicy } from '../../trace/index.ts'
+import { type Tensor, toArray, toFlat } from '../../tensor/index.ts'
+import { messages, metricSeries, recorder, runAlgorithm, tracePolicy } from '../../trace/index.ts'
 import { bigramLanguageModel, characterTokenizer, sequenceLogProb } from '../language-model.ts'
-import { beamSearch } from './beam.ts'
+import { beamSearch, beamSearchAlgorithm } from './beam.ts'
 import { automatonConstraint, maskProcessor, trieConstraint } from './constraints.ts'
 import { generate } from './generate.ts'
 import {
@@ -15,7 +15,7 @@ import {
   topKProcessor,
   topPProcessor,
 } from './processors.ts'
-import { speculativeDecode } from './speculative.ts'
+import { type SpeculativeRound, speculativeDecode } from './speculative.ts'
 
 const L = Math.log
 // a -> b -> c -> a, clear margins; token 3 is EOS.
@@ -199,5 +199,123 @@ describe('speculative decoding', () => {
       expect(Math.abs((first[j] ?? 0) - (p1[j] ?? 0))).toBeLessThan(0.04)
       expect(Math.abs((second[j] ?? 0) - (p2[j] ?? 0))).toBeLessThan(0.04)
     }
+  })
+})
+
+describe('decoding records', () => {
+  const softmax = (row: readonly number[]): number[] => {
+    const m = Math.max(...row)
+    const e = row.map((z) => Math.exp(z - m))
+    const total = e.reduce((a, b) => a + b, 0)
+    return e.map((v) => v / total)
+  }
+  const table = [
+    [0, 3, 1, -2],
+    [1, 0, 3, -2],
+    [3, 1, 0, -2],
+    [0, 0, 0, 0],
+  ]
+
+  it('beam search keeps its tree: kept candidates outrank the pruned ones and paths give the hypotheses', () => {
+    const plain = beamSearchAlgorithm(randomLm, [0], { beamWidth: 2, maxNewTokens: 3 })
+    const traced = beamSearchAlgorithm(randomLm, [0], { beamWidth: 2, maxNewTokens: 3, recordTree: true })
+    const a = runAlgorithm(plain, { maxSteps: 3 }).state
+    const b = runAlgorithm(traced, { maxSteps: 3 }).state
+    expect(b.live.map((h) => h.generated)).toEqual(a.live.map((h) => h.generated))
+    const tree = b.tree ?? []
+    expect(tree[0]).toMatchObject({ id: 0, parent: -1, step: 0, kept: true })
+    // Every step considers width x vocabulary candidates (one live beam at the first step).
+    expect(tree.filter((n) => n.step === 1)).toHaveLength(5)
+    expect(tree.filter((n) => n.step === 2)).toHaveLength(10)
+    for (const step of [1, 2, 3]) {
+      const nodes = tree.filter((n) => n.step === step)
+      const kept = nodes.filter((n) => n.kept)
+      const pruned = nodes.filter((n) => !n.kept)
+      expect(kept).toHaveLength(2)
+      expect(Math.min(...kept.map((n) => n.logprob))).toBeGreaterThanOrEqual(Math.max(...pruned.map((n) => n.logprob)))
+      for (const n of nodes) expect(tree[n.parent]?.kept).toBe(true)
+    }
+    // The path of a live beam through its parents is its generated tokens, and its log-probability the model's.
+    for (const h of b.live) {
+      const path: number[] = []
+      for (let n = tree[h.node ?? 0]; n !== undefined && n.parent >= 0; n = tree[n.parent]) path.unshift(n.token)
+      expect(path).toEqual(h.generated)
+      expect(tree[h.node ?? 0]?.logprob).toBeCloseTo(sequenceLogProb(randomLm, h.tokens), 12)
+    }
+    expect(b.best?.generated).toEqual(beamSearch(randomLm, [0], { beamWidth: 2, maxNewTokens: 3 })[0]?.generated)
+  })
+
+  it('greedy and sampled decoding record the model and processed distributions and the kept tokens', () => {
+    const r = generate(cycle, 'a', {
+      maxNewTokens: 3,
+      sample: true,
+      topK: 2,
+      temperature: 0.5,
+      recordDistributions: true,
+    })
+    expect(r.steps).toHaveLength(3)
+    let previous = 0
+    for (const step of r.steps ?? []) {
+      const row = table[previous] as number[]
+      const probs = toFlat(step.probs as Tensor)
+      for (const [j, p] of softmax(row).entries()) expect(probs[j]).toBeCloseTo(p, 12)
+      // Top-2 of the row at temperature 0.5: the two largest logits keep their tempered softmax, the others are 0.
+      const top = [...row.keys()].sort((x, y) => (row[y] ?? 0) - (row[x] ?? 0)).slice(0, 2)
+      const tempered = softmax(top.map((j) => (row[j] ?? 0) / 0.5))
+      const processed = toFlat(step.processed as Tensor)
+      for (let j = 0; j < row.length; j++) {
+        const at = top.indexOf(j)
+        expect(processed[j]).toBeCloseTo(at < 0 ? 0 : (tempered[at] ?? 0), 12)
+      }
+      expect(toFlat(step.kept as Tensor).flatMap((k, j) => (k === 1 ? [j] : []))).toEqual([...top].sort())
+      expect(top).toContain(step.token)
+      previous = step.token
+    }
+    const greedy = generate(cycle, 'a', { maxNewTokens: 2, recordDistributions: true })
+    expect(toFlat(greedy.steps?.[0]?.kept as Tensor)).toEqual([1, 1, 1, 1])
+    expect(generate(cycle, 'a', { maxNewTokens: 2 }).steps).toBeUndefined()
+  })
+
+  it('speculative decoding records each round: drafts, acceptance min(1, p / q), the rejection and the correction', () => {
+    const draftTable = [
+      [1, 1, 1, -2],
+      [1, 1, 1, -2],
+      [1, 1, 1, -2],
+      [0, 0, 0, 0],
+    ]
+    const draft = bigramLanguageModel(draftTable, characterTokenizer('abc', { eos: true }))
+    const rec = recorder()
+    const r = speculativeDecode(cycle, draft, 'a', {
+      gamma: 3,
+      maxNewTokens: 12,
+      eosId: null,
+      key: key(5),
+      tracer: rec,
+      policy: tracePolicy({ messages: true }),
+    })
+    const rounds = messages(rec.run(), 'round').map((m) => m.payload as unknown as SpeculativeRound)
+    expect(rounds.length).toBe(r.targetCalls)
+    let context = 0
+    const emitted: number[] = []
+    for (const round of rounds) {
+      expect(round.drafted.length).toBeLessThanOrEqual(3)
+      expect(round.acceptance).toHaveLength(round.accepted + (round.rejected === undefined ? 0 : 1))
+      let previous = context
+      for (const [i, a] of round.acceptance.entries()) {
+        const x = round.drafted[i] as number
+        const p = softmax(table[previous] as number[])[x] ?? 0
+        const q = softmax(draftTable[previous] as number[])[x] ?? 1
+        expect(a).toBeCloseTo(Math.min(1, p / q), 12)
+        previous = x
+      }
+      if (round.rejected !== undefined) expect(round.bonus).toBe(false)
+      const out = [
+        ...round.drafted.slice(0, round.accepted),
+        ...(round.correction === undefined ? [] : [round.correction]),
+      ]
+      emitted.push(...out)
+      context = out.at(-1) ?? context
+    }
+    expect(emitted.slice(0, r.generated.length)).toEqual([...r.generated])
   })
 })

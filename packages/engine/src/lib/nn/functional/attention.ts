@@ -128,10 +128,27 @@ export function localMask(length: number, sourceLength: number = length, radius 
   return fromStorage(data, [length, sourceLength], 'bool')
 }
 
-/** The sparse attention patterns of {@link sparseAttentionMask}. */
+/**
+ * The sparse attention patterns of {@link sparseAttentionMask}.
+ *
+ * @example
+ * ```ts
+ * import { maskDensity, sparseAttentionMask, type SparsePattern } from 'omai-engine/nn'
+ * const pattern: SparsePattern = 'strided'
+ * maskDensity(sparseAttentionMask(16, pattern, { stride: 4, causal: true })).pairs // => 82
+ * ```
+ */
 export type SparsePattern = 'full' | 'sliding' | 'dilated' | 'strided' | 'global' | 'bigbird'
 
-/** Options of {@link sparseAttentionMask}. */
+/**
+ * Options of {@link sparseAttentionMask}.
+ *
+ * @example
+ * ```ts
+ * import { maskDensity, sparseAttentionMask } from 'omai-engine/nn'
+ * maskDensity(sparseAttentionMask(8, 'dilated', { window: 1, dilation: 3 })).pairs // => 18
+ * ```
+ */
 export interface SparseMaskOptions {
   /** Positions on each side a query sees (before it, when causal): `sliding`, `dilated`, `global`, `bigbird` (default 1; 0 for `global`). */
   readonly window?: number
@@ -578,7 +595,15 @@ export interface LinearAttentionOptions {
   readonly returnStates?: boolean
 }
 
-/** {@link linearAttention} with `returnStates`: the output and the memory it reads. */
+/**
+ * {@link linearAttention} with `returnStates`: the output and the memory it reads.
+ *
+ * @example
+ * ```ts
+ * import { linearAttention } from 'omai-engine/nn'
+ * linearAttention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[1], [2]], { returnStates: true }).normalisers.shape // => [2]
+ * ```
+ */
 export interface LinearAttentionStates {
   /** `[..., L, Ev]`. */
   readonly output: Value

@@ -2494,7 +2494,8 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
   (one warm-up transition per step) and `randomWalkAdaptationKernel`.
 - `hamiltonian/`: `integrators.ts` (`euclideanMetric` with the generalised U-turn criterion, palindromic `integrator`s
   velocity Verlet, McLachlan, Yoshida and Omelyan, `leapfrog`, `integratorState`, `hamiltonian`,
-  `hamiltonianTrajectory`); `hmc.ts` (`hmcKernel`, `hmcAdaptation`, `hmc`); `nuts.ts` (multinomial NUTS with biased
+  `hamiltonianTrajectory`); `hmc.ts` (`hmcKernel`, with `recordTrajectory` an `HMCTrajectory` of positions, momenta and energies in each
+  transition's info, `hmcAdaptation`, `hmc`); `nuts.ts` (multinomial NUTS with biased
   progressive sampling, the U-turn checks across subtrees, divergences, `nutsKernel`, `nutsAdaptation`, `nuts`);
   `adaptation.ts` (dual averaging, `findReasonableStepSize`, Welford mass-matrix adaptation, diagonal or dense,
   `windowSchedule`, `windowAdaptation`, and as Algorithms `findReasonableStepSizeAlgorithm` and
@@ -4803,8 +4804,11 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   penalties, composition), `constraints.ts` (allowed-token masks from automata and tries, so regular grammars; a
   pushdown automaton fits the same interface. TODO: compiling context-free grammars and JSON schemas to automata),
   `generate.ts`
-  (`decodingAlgorithm` and `generate`: greedy or sampled, traced one token per step), `beam.ts` (beam search with
-  GNMT's length penalty), `speculative.ts` (speculative decoding with exact acceptance and residual resampling).
+  (`decodingAlgorithm` and `generate`: greedy or sampled, traced one token per step; with `recordDistributions` each
+  step's model and processed distributions and kept tokens, `DecodeStep`), `beam.ts` (beam search with GNMT's length
+  penalty; the state keeps the best hypothesis and, with `recordTree`, the search tree of `BeamNode`s: id, parent, step,
+  token, log-probabilities, kept), `speculative.ts` (speculative decoding with exact acceptance and residual resampling;
+  each round recorded as a `SpeculativeRound`: drafts, acceptance probabilities, rejection, correction or bonus token).
 - `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
   from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
   error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.

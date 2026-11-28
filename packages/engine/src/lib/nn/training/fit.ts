@@ -60,7 +60,19 @@ export interface ValidationOptions {
   readonly metrics?: Readonly<Record<string, (prediction: Value, target: Value) => number>>
 }
 
-/** What a training objective over the parameters and a minibatch may use besides them. */
+/**
+ * What a training objective over the parameters and a minibatch may use besides them.
+ *
+ * @example
+ * ```ts
+ * import { fit, mlp } from 'omai-engine/nn'
+ * import { sgd } from 'omai-engine/optim'
+ * import { mse } from 'omai-engine/losses'
+ * import { xy } from 'omai-engine/data'
+ * const r = fit(mlp([1, 1]), xy([[0], [1]], [[1], [3]]), { objective: (p, b, scope) => mse(scope.apply(p, b.x), b.y), optimizer: sgd({ learningRate: 0.1 }), epochs: 2 })
+ * r.losses.length // => 2
+ * ```
+ */
 export interface ObjectiveScope {
   /**
    * The model applied to an input with the given parameters: in training mode with the step's dropout key (or the key
@@ -91,7 +103,20 @@ export interface ObjectiveScope {
  */
 export type FitObjective = (params: Params, batch: TabularData, scope: ObjectiveScope) => Value
 
-/** What a readout sees besides the parameters. */
+/**
+ * What a readout sees besides the parameters.
+ *
+ * @example
+ * ```ts
+ * import { fit, mlp } from 'omai-engine/nn'
+ * import { sgd } from 'omai-engine/optim'
+ * import { mse } from 'omai-engine/losses'
+ * import { xy } from 'omai-engine/data'
+ * const read = (_params: unknown, scope: { readonly step: number }) => scope.step
+ * const r = fit(mlp([1, 1]), xy([[0], [1]], [[1], [3]]), { loss: mse, optimizer: sgd({ learningRate: 0.1 }), epochs: 4, readouts: { step: { every: 2, read } } })
+ * r.readouts['step']?.map((v) => v.value) // => [0, 2, 4]
+ * ```
+ */
 export interface ReadoutScope {
   /** The step the readout is taken at (after that many steps; 0 is the start). */
   readonly step: number
@@ -125,7 +150,17 @@ export interface Readout {
   read(params: Params, scope: ReadoutScope): number | Value
 }
 
-/** A phase of minibatch training with a gradient transformation. */
+/**
+ * A phase of minibatch training with a gradient transformation.
+ *
+ * @example
+ * ```ts
+ * import type { GradientPhase } from 'omai-engine/nn'
+ * import { adam } from 'omai-engine/optim'
+ * const warm: GradientPhase = { name: 'warm-up', optimizer: adam({ learningRate: 0.01 }), epochs: 5 }
+ * warm.epochs // => 5
+ * ```
+ */
 export interface GradientPhase {
   /** The phase's name on the tape (default `train` for a single phase, else `phase <i>`). */
   readonly name?: string
@@ -137,13 +172,32 @@ export interface GradientPhase {
   readonly learningRate?: LearningRate
 }
 
-/** The L-BFGS options a phase takes: memory and tolerances (`optim`'s `lbfgsAlgorithm`). */
+/**
+ * The L-BFGS options a phase takes: memory and tolerances (`optim`'s `lbfgsAlgorithm`).
+ *
+ * @example
+ * ```ts
+ * import type { LbfgsPhaseOptions } from 'omai-engine/nn'
+ * const tight: LbfgsPhaseOptions = { memory: 20, gradTol: 1e-8 }
+ * tight.memory // => 20
+ * ```
+ */
 export type LbfgsPhaseOptions = Pick<LbfgsOptions, 'memory' | 'gradTol' | 'ftol' | 'lineSearch'>
 
 /**
  * A phase of L-BFGS iterations over the whole dataset, one iteration a step (and an epoch): the objective is the full
  * batch in training mode with one key for the phase and the buffers of its start (so it is a fixed function, as a line
  * search needs), and the penalty at the phase's first step. The phase ends early when L-BFGS converges.
+ *
+ * @example
+ * ```ts
+ * import { fit, Linear } from 'omai-engine/nn'
+ * import { mse } from 'omai-engine/losses'
+ * import { xy } from 'omai-engine/data'
+ * import { key } from 'omai-engine/random'
+ * const r = fit(new Linear(1, 1, { key: key(0) }), xy([[0], [1], [2]], [[1], [3], [5]]), { loss: mse, phases: [{ lbfgs: {}, steps: 20 }] })
+ * r.status // => 'converged'
+ * ```
  */
 export interface LbfgsPhase {
   /** The phase's name on the tape (default `lbfgs`). */
@@ -169,6 +223,15 @@ export type FitPhase = GradientPhase | LbfgsPhase
 /**
  * Options of {@link fitAlgorithm} and {@link fit}. The loss is `loss` (of predictions and targets) or `objective` (of
  * the parameters and a minibatch); the schedule is `optimizer` with `epochs` (one phase), or `phases`.
+ *
+ * @example
+ * ```ts
+ * import type { FitOptions } from 'omai-engine/nn'
+ * import { sgd } from 'omai-engine/optim'
+ * import { mse } from 'omai-engine/losses'
+ * const options: FitOptions = { loss: mse, optimizer: sgd({ learningRate: 0.1 }), epochs: 10, batchSize: 32 }
+ * options.epochs // => 10
+ * ```
  */
 export interface FitOptions {
   /** The training objective of predictions and targets (for example `mse` or `crossEntropy`). */

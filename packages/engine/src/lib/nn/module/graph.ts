@@ -169,7 +169,15 @@ export class GATConv extends GraphConv {
   }
 }
 
-/** Options of {@link GATv2Conv}. */
+/**
+ * Options of {@link GATv2Conv}.
+ *
+ * @example
+ * ```ts
+ * import { GATv2Conv } from 'omai-engine/nn'
+ * new GATv2Conv(3, 2, { heads: 2, shareWeights: true }).outputShape([4, 3]) // => [4, 4]
+ * ```
+ */
 export interface GATv2ConvOptions extends GATConvOptions {
   /** One projection for sources and targets (PyTorch Geometric's `share_weights`, default false). */
   readonly shareWeights?: boolean
