@@ -1,7 +1,7 @@
 /**
  * Proximal operators and projections, the building blocks of nonsmooth optimisation (the proximal operator of g maps x
- * to the point that balances a small g against staying near x): soft thresholding and the L2, elastic-net, group-lasso,
- * nuclear-norm, Huber and L-infinity proxes, the conjugate prox by Moreau decomposition, and projections onto boxes,
+ * to the point that balances a small g against staying near x): soft thresholding and the L2, elastic-net, SCAD, MCP,
+ * hard-thresholding, group-lasso, nuclear-norm, Huber and L-infinity proxes, the conjugate prox by Moreau decomposition, and projections onto boxes,
  * simplices, norm balls, affine sets, half-spaces and the PSD cone.
  */
 
@@ -117,6 +117,80 @@ export function proxSquaredL2(x: TensorLike, t: number): Value {
  */
 export function proxElasticNet(x: TensorLike, t: number, weights: { readonly l1: number; readonly l2: number }): Value {
   return div(proxL1(x, t * weights.l1), 1 + t * weights.l2)
+}
+
+/**
+ * The proximal operator of t times the SCAD penalty (Fan and Li 2001), the thresholding rule that is soft near zero,
+ * the identity for large entries and linear between: soft thresholding at t lambda for |x| <= (1 + t) lambda,
+ * ((a - 1) x - sign(x) a t lambda) / (a - 1 - t) up to a lambda, and x beyond. With t = 1 it is Fan and Li's rule.
+ *
+ * @param x - The point.
+ * @param t - The step (needs a > 1 + t, where the scaled problem is convex).
+ * @param lambda - The penalty level.
+ * @param a - The concavity parameter (default 3.7, Fan and Li's choice).
+ * @returns The thresholded value.
+ * @throws OmaiError with code `value` unless a > 1 + t.
+ * @concept proximal-operators
+ * @reference J. Fan and R. Li, Variable selection via nonconcave penalized likelihood and its oracle properties, JASA 96 (2001).
+ * @example
+ * ```ts
+ * import { proxScad } from 'omai-engine/optim'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(proxScad([0.5, 1.5, -3, 5], 1, 1)).map((v) => Math.round(v * 1e6) / 1e6) // => [0, 0.5, -2.588235, 5]
+ * ```
+ */
+export function proxScad(x: TensorLike, t: number, lambda: number, a = 3.7): Value {
+  if (!(a > 1 + t)) throw new OmaiError('value', `proxScad: needs a > 1 + t, got a = ${a}, t = ${t}`)
+  const v = asTensor(x)
+  const size = abs(v)
+  const linear = div(sub(mul(v, a - 1), mul(sign(v), a * t * lambda)), a - 1 - t)
+  return where(lessEqual(size, (1 + t) * lambda), proxL1(v, t * lambda), where(lessEqual(size, a * lambda), linear, v))
+}
+
+/**
+ * The proximal operator of t times the minimax concave penalty (MCP, Zhang 2010): firm thresholding, soft thresholding
+ * at t lambda scaled by 1 / (1 - t / gamma) for |x| <= gamma lambda, and x beyond. With t = 1 it is Zhang's rule.
+ *
+ * @param x - The point.
+ * @param t - The step (needs gamma > t).
+ * @param lambda - The penalty level.
+ * @param gamma - The concavity parameter (default 3).
+ * @returns The thresholded value.
+ * @throws OmaiError with code `value` unless gamma > t.
+ * @concept proximal-operators
+ * @reference C.-H. Zhang, Nearly unbiased variable selection under minimax concave penalty, Annals of Statistics 38 (2010).
+ * @example
+ * ```ts
+ * import { proxMcp } from 'omai-engine/optim'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(proxMcp([0.5, 1.5, -4], 1, 1, 2)) // => [0, 1, -4]
+ * ```
+ */
+export function proxMcp(x: TensorLike, t: number, lambda: number, gamma = 3): Value {
+  if (!(gamma > t)) throw new OmaiError('value', `proxMcp: needs gamma > t, got gamma = ${gamma}, t = ${t}`)
+  const v = asTensor(x)
+  return where(lessEqual(abs(v), gamma * lambda), div(proxL1(v, t * lambda), 1 - t / gamma), v)
+}
+
+/**
+ * Hard thresholding, the proximal operator of t (lambda^2 / 2) |x|_0: entries with |x| > lambda sqrt(t) are kept, the
+ * others set to zero (at |x| = lambda sqrt(t) both are minimisers; zero is taken). With t = 1 the threshold is lambda.
+ *
+ * @param x - The point.
+ * @param t - The step.
+ * @param lambda - The threshold at unit step.
+ * @returns The thresholded value.
+ * @concept proximal-operators
+ * @example
+ * ```ts
+ * import { proxHardThreshold } from 'omai-engine/optim'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(proxHardThreshold([0.5, -1.5, 1], 1, 1)) // => [0, -1.5, 0]
+ * ```
+ */
+export function proxHardThreshold(x: TensorLike, t: number, lambda: number): Value {
+  const v = asTensor(x)
+  return where(lessEqual(abs(v), lambda * Math.sqrt(t)), 0, v)
 }
 
 /**

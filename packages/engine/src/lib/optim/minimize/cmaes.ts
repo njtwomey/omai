@@ -64,13 +64,20 @@ export interface CmaesState extends VectorState {
   readonly recent: readonly number[]
   /** Spread (max - min) of the last generation's values. */
   readonly spread: number
+  /**
+   * The offspring sampled in the generation that produced this state, `lambda x n` row-major in the order they were
+   * drawn (after repair into the box), and their objective values; empty before the first generation.
+   */
+  readonly population: Float64Array
+  readonly populationValues: Float64Array
 }
 
 /**
  * The covariance matrix adaptation evolution strategy, (mu/mu_w, lambda)-CMA-ES (Hansen and Ostermeier 2001; Hansen's
  * tutorial 2016), as a traced algorithm: offspring sampled from N(m, sigma^2 C), weighted recombination of the best mu,
  * cumulative step-size adaptation, rank-one and rank-mu covariance updates, eigendecomposition of C each generation.
- * Each step is one generation; the trace records sigma, the condition number of C and the mean.
+ * Each step is one generation; the trace records sigma, the condition number of C and the mean, and the state keeps
+ * the generation's offspring and their values (`population`, `populationValues`) for a player to draw.
  *
  * @param f - The objective.
  * @param x0 - The initial mean (any parameter tree).
@@ -153,6 +160,8 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
         generation: 0,
         recent: [],
         spread: Number.POSITIVE_INFINITY,
+        population: new Float64Array(0),
+        populationValues: new Float64Array(0),
       }
     },
     done: vectorDone,
@@ -172,6 +181,8 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
       const rng = new Generator(ctx.key)
       const z = rng.normal([lambda, n]).data
       const offspring: { x: Float64Array; y: Float64Array; f: number }[] = []
+      const population = new Float64Array(lambda * n)
+      const populationValues = new Float64Array(lambda)
       let nfev = s.nfev
       for (let k = 0; k < lambda; k++) {
         // y = B D z, x = m + sigma y (repaired into the box)
@@ -186,7 +197,10 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
           x = clipInto(x, box)
           for (let i = 0; i < n; i++) y[i] = ((x[i] ?? 0) - (s.mean[i] ?? 0)) / s.sigma
         }
-        offspring.push({ x, y, f: obj.value(x) })
+        const fx = obj.value(x)
+        population.set(x, k * n)
+        populationValues[k] = fx
+        offspring.push({ x, y, f: fx })
         nfev += 1
       }
       offspring.sort((a, b) => a.f - b.f)
@@ -285,6 +299,8 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
         generation,
         recent,
         spread,
+        population,
+        populationValues,
         ...(stop === undefined ? {} : { stop }),
       }
     },

@@ -11,9 +11,11 @@ import {
   abs,
   add,
   asTensor,
+  div,
   equal,
   eye,
   isValue,
+  lessEqual,
   matmul,
   mean,
   mul,
@@ -116,6 +118,70 @@ export function elasticNet(
   const alpha = options.alpha ?? 1
   const rho = options.l1Ratio ?? 0.5
   return mul(add(mul(total(params, abs), rho), mul(total(params, square), (1 - rho) / 2)), alpha)
+}
+
+/**
+ * The SCAD penalty (Fan and Li 2001) summed over every parameter: lambda |w| up to lambda, then
+ * (2 a lambda |w| - w^2 - lambda^2) / (2 (a - 1)) up to a lambda, then the constant lambda^2 (a + 1) / 2, so large
+ * coefficients are not shrunk. Its proximal operator is `proxScad` of `omai-engine/optim`.
+ *
+ * @param params - A value or a pytree of values.
+ * @param options - strength lambda (default 1) and a (default 3.7).
+ * @returns The penalty, differentiable away from zero.
+ * @reference J. Fan and R. Li, Variable selection via nonconcave penalized likelihood and its oracle properties, JASA 96 (2001).
+ * @example
+ * ```ts
+ * import { scadPenalty } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * item(scadPenalty([0.5, 2, 10], { a: 3 })) // => 4.25
+ * ```
+ */
+export function scadPenalty(
+  params: Penalised,
+  options: { readonly strength?: number; readonly a?: number } = {},
+): Value {
+  const lambda = options.strength ?? 1
+  const a = options.a ?? 3.7
+  if (!(a > 2)) throw new OmaiError('value', `scadPenalty: needs a > 2, got ${a}`)
+  return total(params, (w) => {
+    const size = abs(w)
+    const middle = div(sub(sub(mul(size, 2 * a * lambda), square(w)), lambda * lambda), 2 * (a - 1))
+    const flat = (lambda * lambda * (a + 1)) / 2
+    return where(
+      lessEqual(size, lambda),
+      mul(size, lambda),
+      where(lessEqual(size, a * lambda), middle, add(mul(size, 0), flat)),
+    )
+  })
+}
+
+/**
+ * The minimax concave penalty (MCP, Zhang 2010) summed over every parameter: lambda |w| - w^2 / (2 gamma) up to
+ * gamma lambda, then the constant gamma lambda^2 / 2. Its proximal operator is `proxMcp` of `omai-engine/optim`.
+ *
+ * @param params - A value or a pytree of values.
+ * @param options - strength lambda (default 1) and gamma (default 3).
+ * @returns The penalty, differentiable away from zero.
+ * @reference C.-H. Zhang, Nearly unbiased variable selection under minimax concave penalty, Annals of Statistics 38 (2010).
+ * @example
+ * ```ts
+ * import { mcpPenalty } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * item(mcpPenalty([1, 10], { gamma: 2 })) // => 1.75
+ * ```
+ */
+export function mcpPenalty(
+  params: Penalised,
+  options: { readonly strength?: number; readonly gamma?: number } = {},
+): Value {
+  const lambda = options.strength ?? 1
+  const gamma = options.gamma ?? 3
+  if (!(gamma > 1)) throw new OmaiError('value', `mcpPenalty: needs gamma > 1, got ${gamma}`)
+  return total(params, (w) => {
+    const size = abs(w)
+    const inner = sub(mul(size, lambda), div(square(w), 2 * gamma))
+    return where(lessEqual(size, gamma * lambda), inner, add(mul(size, 0), (gamma * lambda * lambda) / 2))
+  })
 }
 
 /**

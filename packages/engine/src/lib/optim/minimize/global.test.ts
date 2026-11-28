@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ackley, himmelblau, hop2, quadratic, rastrigin, rosen, sixHumpCamel } from '../../../testing/optim-problems.ts'
-import { add, sliceAxis, square, sub, sum, toFlat, type Value } from '../../tensor/index.ts'
-import { messages, metricSeries, policies, recorder, runTree, tensorSeries } from '../../trace/index.ts'
+import { add, item, sliceAxis, square, sub, sum, toFlat, type Value } from '../../tensor/index.ts'
+import { iterate, messages, metricSeries, policies, recorder, runTree, tensorSeries } from '../../trace/index.ts'
 import { cmaes, cmaesAlgorithm } from './cmaes.ts'
 import { nelderMead } from './derivative-free.ts'
 import { differentialEvolution } from './differential-evolution.ts'
@@ -179,6 +179,33 @@ describe('CMA-ES', () => {
     const m = minimize((x) => quadratic(v(x)), [1, 1, 1], { method: cmaes, seed: 1, popSize: 12 })
     close(flat(m.x), [2 / 9, 1 / 9, 13 / 9], 1e-6)
     expect(() => cmaesAlgorithm((x) => sum(v(x)), [0], { popSize: 1 })).toThrow()
+  })
+
+  it('keeps the offspring of each generation and their values in the state (ST-9)', () => {
+    const objective = (x: unknown): Value => sum(square(sub(v(x), [3, 3])))
+    const alg = cmaesAlgorithm(objective, [0, 0], {
+      popSize: 12,
+      bounds: [
+        [-1, 4],
+        [-1, 4],
+      ],
+    })
+    const states = Array.from(iterate(alg, { maxSteps: 4, seed: 2 }), (s) => s.state)
+    expect(states[0]?.population.length).toBe(0)
+    for (const s of states.slice(1)) {
+      expect(s.population.length).toBe(12 * 2)
+      expect(s.populationValues.length).toBe(12)
+      for (let k = 0; k < 12; k++) {
+        const x = Array.from(s.population.subarray(2 * k, 2 * k + 2))
+        // Offspring are repaired into the box and their values are the objective there.
+        for (const xi of x) expect(xi >= -1 && xi <= 4).toBe(true)
+        expect(s.populationValues[k]).toBeCloseTo(item(objective(x)), 12)
+      }
+      // The spread is that of the generation, the best value at most its smallest.
+      const values = Array.from(s.populationValues)
+      expect(s.spread).toBeCloseTo(Math.max(...values) - Math.min(...values), 12)
+      expect(s.value).toBeLessThanOrEqual(Math.min(...values))
+    }
   })
 })
 

@@ -4488,7 +4488,7 @@
         "librosa": "1.0.0",
         "dtw-python": "1.9.0"
       },
-      "cases": 62
+      "cases": 64
     },
     {
       "fixture": "signal/reassignment.json",

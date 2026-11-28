@@ -98,4 +98,12 @@ def cases() -> list[Case]:
     al = banded
     res = np.concatenate([[al.distance, al.normalizedDistance], al.index1, al.index2]).astype(np.float64)
     out.append(case("dtw/window", "dtw", [a, b], res, rtol=1e-10, atol=1e-12, window=8))
+    # The squared local cost (tslearn's dtw with symmetric1): dtw-python's sqeuclidean distance, its root reported.
+    for pattern in ["symmetric1", "symmetric2"]:
+        sq: Any = dtw(a, b, step_pattern=pattern, dist_method="sqeuclidean", keep_internals=False)
+        root = [np.sqrt(sq.distance), np.sqrt(sq.normalizedDistance)]
+        res = np.concatenate([root, sq.index1, sq.index2]).astype(np.float64)
+        out.append(
+            case(f"dtw/squared/{pattern}", "dtw", [a, b], res, rtol=1e-10, atol=1e-12, stepPattern=pattern, cost="squared")
+        )
     return out
