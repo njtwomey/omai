@@ -74,6 +74,17 @@ export function matrices(x: Tensor, name?: string): Float64Array[] {
   return Array.from({ length: count }, (_, b) => Float64Array.from(x.data.subarray(b * size, (b + 1) * size)))
 }
 
+/**
+ * The matrices of float64 data as views into it, one per batch element (no copy): for a kernel that only reads its
+ * input. With a `name`, a NaN or infinite entry throws `value` naming it, as in {@link matrices}.
+ */
+export function matrixViews(data: Float64Array, n: number, name?: string): Float64Array[] {
+  if (name !== undefined) assertFinite(name, data)
+  const size = n * n
+  const count = size === 0 ? 0 : data.length / size
+  return Array.from({ length: count }, (_, b) => data.subarray(b * size, (b + 1) * size))
+}
+
 /** Assemble per-batch-element results into a tensor of shape [...batch, ...inner] with the given dtype. */
 export function assemble(
   like: Tensor,

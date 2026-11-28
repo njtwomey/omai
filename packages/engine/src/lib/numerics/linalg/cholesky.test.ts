@@ -2,8 +2,10 @@
 // subnormal worth (numerics review, 2026-11-14): `choSolve(cholesky(diag(2.7e-310, 1)), [1, 1])` divided by the pivot
 // 1.64e-155 twice and returned [Infinity, 1], and the Infinity times a 0 further on was NaN.
 import { describe, expect, it } from 'vitest'
+import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { toArray } from '../../tensor/index.ts'
+import { key, normal } from '../../random/index.ts'
+import { add, cast, eye, matmul, mul, sum, toArray, transpose, type Value } from '../../tensor/index.ts'
 import * as L from './index.ts'
 
 const subnormal = [
@@ -143,5 +145,44 @@ describe('cholesky and eigh refuse a matrix that is not symmetric (numerics revi
         [2e-200, 3e-200],
       ]),
     ).toThrow(/not symmetric/)
+  })
+})
+
+describe('choleskyJitter reads its input in place and factors it once', () => {
+  // A random symmetric positive-definite matrix of order n: Z Z^T + c I.
+  const spd = (n: number, c: number, seed: number): Value => {
+    const z = normal(key(seed), [n, n])
+    return add(matmul(z, transpose(z)), mul(eye(n), c))
+  }
+
+  it('gives the factor cholesky gives, bit for bit, with and without the ladder', () => {
+    for (const [n, seed] of [
+      [1, 0],
+      [3, 1],
+      [12, 2],
+      [40, 3],
+    ] as const) {
+      const a = spd(n, n, seed)
+      const { l, jitter } = L.choleskyJitter(a)
+      expect(jitter).toBe(0)
+      expect(toArray(l)).toEqual(toArray(L.cholesky(a)))
+    }
+    // Rank 2 of order 6: singular, so the ladder adds a jitter, and the factor is that of A + jitter I.
+    const z = normal(key(7), [6, 2])
+    const singular = matmul(z, transpose(z))
+    const { l, jitter } = L.choleskyJitter(singular)
+    expect(jitter).toBeGreaterThan(0)
+    expect(toArray(l)).toEqual(toArray(L.cholesky(add(singular, mul(eye(6), jitter)))))
+  })
+
+  it('keeps float32 input, batches and the derivative as cholesky has them', () => {
+    const a = spd(5, 5, 4)
+    const single = cast(a, 'float32')
+    expect(toArray(L.choleskyJitter(single).l)).toEqual(toArray(L.cholesky(single)))
+    const batch = [toArray(spd(4, 4, 5)), toArray(spd(4, 4, 6))]
+    expect(toArray(L.choleskyJitter(batch).l)).toEqual(toArray(L.cholesky(batch)))
+    const viaJitter = grad((m: Value) => sum(L.choleskyJitter(m).l))(a)
+    const direct = grad((m: Value) => sum(L.cholesky(m)))(a)
+    expect(toArray(viaJitter)).toEqual(toArray(direct))
   })
 })
