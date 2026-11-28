@@ -75,9 +75,9 @@ export function nodePrediction(tree: TreeRecord, node: TreeNode): string {
  * import { treeRecord } from 'omai-engine/exposition'
  * import { treeScene } from 'omai-render/views'
  * const t = treeRecord({ criterion: 'gini', features: ['x'], classes: ['a', 'b'], nodes: [
- *   { id: 0, parent: null, depth: 0, rows: [0, 1], value: [1, 1], impurity: 0.5, candidates: [], split: { feature: 0, threshold: 0.5, left: 1, right: 2 }, order: 0 },
- *   { id: 1, parent: 0, depth: 1, rows: [0], value: [1, 0], impurity: 0, candidates: [], order: 1 },
- *   { id: 2, parent: 0, depth: 1, rows: [1], value: [0, 1], impurity: 0, candidates: [], order: 2 },
+ *   { id: 0, parent: null, depth: 0, samples: 2, value: [1, 1], impurity: 0.5, candidates: [], split: { feature: 0, threshold: 0.5, left: 1, right: 2 }, order: 0 },
+ *   { id: 1, parent: 0, depth: 1, samples: 1, value: [1, 0], impurity: 0, candidates: [], order: 1 },
+ *   { id: 2, parent: 0, depth: 1, samples: 1, value: [0, 1], impurity: 0, candidates: [], order: 2 },
  * ] })
  * treeScene(t).kind // => 'scene'
  * ```
@@ -102,7 +102,7 @@ export function treeScene(tree: TreeRecord, options: TreeSceneOptions = {}): Sce
     { nodes: shown.map((n) => ({ id: `${n.id}`, width: isOpen(n) ? CARD_W : LEAF_W, height: CARD_H })), edges },
     { levelSep: 34, siblingSep: 8, margin: 8 },
   )
-  const total = Math.max(1, tree.nodes.find((n) => n.parent === null)?.rows.length ?? 1)
+  const total = Math.max(1, tree.nodes.find((n) => n.parent === null)?.samples ?? 1)
   const children: SceneNode[] = []
   // Edges first, under the cards: from the bottom of the parent to the top of the child, labelled yes / no.
   for (const n of shown) {
@@ -161,20 +161,15 @@ export function treeScene(tree: TreeRecord, options: TreeSceneOptions = {}): Sce
       })
     } else {
       parts.push(rect(barX, barY, barW, 8, { fill: 'grid' }))
-      parts.push(rect(barX, barY, (barW * n.rows.length) / total, 8, { fill: 'tab0' }))
+      parts.push(rect(barX, barY, (barW * n.samples) / total, 8, { fill: 'tab0' }))
     }
     const hidden = n.split !== undefined && !isOpen(n) && n.depth >= maxDepth ? ' · …' : ''
     parts.push(
-      text(
-        box.x,
-        y0 + 47,
-        `n ${n.rows.length} · ${tree.criterion} ${formatNumber(n.impurity, { digits: 2 })}${hidden}`,
-        {
-          size: FONT - 1,
-          fill: 'muted',
-          anchor: 'middle',
-        },
-      ),
+      text(box.x, y0 + 47, `n ${n.samples} · ${tree.criterion} ${formatNumber(n.impurity, { digits: 2 })}${hidden}`, {
+        size: FONT - 1,
+        fill: 'muted',
+        anchor: 'middle',
+      }),
     )
     children.push(group(parts, { id: `node:${n.id}`, title: describeNode(tree, n) }))
   }
@@ -189,7 +184,7 @@ function describeNode(tree: TreeRecord, n: TreeNode): string {
     tree.classes === undefined
       ? `mean ${short(n.value[0] ?? 0)}`
       : n.value.map((v, k) => `${tree.classes?.[k] ?? k}: ${v}`).join(', ')
-  return `node ${n.id} (depth ${n.depth}): ${n.rows.length} rows, ${value}${split === undefined ? '' : `; split ${split}`}`
+  return `node ${n.id} (depth ${n.depth}): ${n.samples} rows, ${value}${split === undefined ? '' : `; split ${split}`}`
 }
 
 /**

@@ -180,7 +180,8 @@ function treeEstimator(name: string, classifier: boolean, defaults: DecisionTree
         'tree/candidates': tensor({
           role: 'output',
           shape: ['candidates', 5],
-          description: 'every candidate split of the node: feature, threshold, left and right impurity, decrease',
+          description:
+            'the candidate splits kept for the node (record): feature, threshold, left and right impurity, decrease',
         }),
         'tree/leaves': scalar({ description: 'leaves so far' }),
         'tree/depth': scalar({ description: 'depth of the deepest node so far' }),
@@ -190,13 +191,17 @@ function treeEstimator(name: string, classifier: boolean, defaults: DecisionTree
           direction: 'higher',
         }),
         'model/structure': derived<GrowState>({
-          description: 'the tree grown so far, with every candidate split considered at each node',
+          description: 'the tree grown so far, with the candidate splits kept at each node',
           compute: (state) =>
-            treeRecordOf(state, {
-              criterion: h.criterion,
-              features: names,
-              ...(classNames === undefined ? {} : { classes: classNames }),
-            }),
+            treeRecordOf(
+              state,
+              {
+                criterion: h.criterion,
+                features: names,
+                ...(classNames === undefined ? {} : { classes: classNames }),
+              },
+              { rows: h.recordRows === true },
+            ),
         }),
         'model/importances': derived<GrowState>({
           description: 'the impurity importance of each feature in the tree so far',
@@ -211,11 +216,15 @@ function treeEstimator(name: string, classifier: boolean, defaults: DecisionTree
       const classNames = info.task === 'classification' ? classNamesOf(learn, info.classes) : undefined
       const grown = treeOfState(state, info)
       return [
-        treeRecordOf(state, {
-          criterion: h.criterion,
-          features: names,
-          ...(classNames === undefined ? {} : { classes: classNames }),
-        }),
+        treeRecordOf(
+          state,
+          {
+            criterion: h.criterion,
+            features: names,
+            ...(classNames === undefined ? {} : { classes: classNames }),
+          },
+          { rows: h.recordRows === true },
+        ),
         costComplexityPath(grown),
       ]
     },
@@ -243,19 +252,22 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
     ccpAlpha: hyper.ccpAlpha ?? 0,
     categorical: hyper.categorical ?? [],
     ...(hyper.record === undefined ? {} : { record: hyper.record }),
+    ...(hyper.recordRows === undefined ? {} : { recordRows: hyper.recordRows }),
   }
 }
 
 /**
  * A CART classification tree (sklearn.tree.DecisionTreeClassifier), grown by a stepped algorithm, one node decided per
- * step: the session logs `tree/split`, `tree/candidates` (every candidate split of the node), `tree/leaves`,
- * `tree/depth`, `tree/impurity` and `eval/accuracy`, and answers the probes `model/structure` (a tree record with the
- * candidates of every node), `model/importances`, `model/params`, `model/predictions` and `model/decision-surface`.
+ * step: the session logs `tree/split`, `tree/candidates` (the node's candidate splits: the best five per feature, or
+ * every one with `record: 'all'`), `tree/leaves`, `tree/depth`, `tree/impurity` and `eval/accuracy`, and answers the
+ * probes `model/structure` (a tree record with the candidates of every node, and its rows with `recordRows`),
+ * `model/importances`, `model/params`, `model/predictions` and `model/decision-surface`.
  * Categorical features (`categorical`), missing values (NaN), sample weights and best-first growth (`maxLeafNodes`) are
  * supported.
  *
  * @param hyper - Criterion (default gini), splitter, growth order, depth and leaf limits, feature subsampling,
- *   minimum decrease, pruning alpha, categorical features and how many candidates per feature to record.
+ *   minimum decrease, pruning alpha, categorical features, how many candidates per feature to record (default the
+ *   best 5, `'all'` for every one, 0 for none) and whether the record lists each node's rows (`recordRows`).
  * @returns The estimator, with `method(data)` and `session(data)` beside `fit`.
  * @concept decision-trees
  * @index estimator CART classification tree with split criteria and pruning.
