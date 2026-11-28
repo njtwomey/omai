@@ -39,12 +39,21 @@ type MathPrimitiveName =
   | 'sigmoid'
   | 'softplus'
   | 'relu'
-  | 'tanhSlope'
   | 'sigmoidSlope'
   | 'floor'
   | 'ceil'
   | 'round'
   | 'trunc'
+
+// The slope of tanh at x from y = tanh(x) (one kernel, decided for each element; see the `tanhSlope` kernel). y is the
+// value of tanh(x) passed in so the slope need not recompute it, and carries no derivative of its own: the rules give the
+// whole derivative, (1 - tanh^2)' = -2 tanh (1 - tanh^2), through x, multiplied in the order in which differentiating
+// 1 - tanh^2 multiplied (forward: the tangent, the slope, then tanh; backward: the cotangent, tanh, then the slope), so second
+// derivatives keep their bits.
+const tanhSlopePrimitive: Primitive<null> = binaryPrimitive('tanhSlope', {
+  jvp: (_x, y, tx, _ty, out) => (tx === null ? null : neg(mul(mul(mul(tx, out), y), 2))),
+  vjp: (g, _x, y, out, [nx]) => [nx ? neg(mul(mul(mul(g, y), out), 2)) : null, null],
+})
 
 /** The elementwise math primitives by name (the Taylor-mode rules are keyed by them). @internal */
 export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
@@ -67,13 +76,7 @@ export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
   // in float64 (and loses its digits well before), where the value is 4 e^{-2|x|}. The slope kernel decides for each
   // element: 1 - tanh^2 in the ordinary range, 4 sigmoid(2x) sigmoid(-2x) beyond |x| = 8 (4 in float32), which does not
   // cancel; so an element's gradient does not depend on its neighbours, and `vmap` gets the same slopes.
-  tanh: unaryPrimitive('tanh', (t, x) => mul(t, bind1(prims.tanhSlope, [x], null))),
-  // (1 - tanh^2)' = -2 tanh (1 - tanh^2), multiplied in the order in which differentiating 1 - tanh^2 multiplied (forward:
-  // the tangent, the slope, then tanh; backward: the cotangent, tanh, then the slope), so second derivatives keep their bits.
-  tanhSlope: unaryPrimitive('tanhSlope', {
-    jvp: (t, x, out) => neg(mul(mul(mul(t, out), tanh(x)), 2)),
-    vjp: (g, x, out) => neg(mul(mul(mul(g, tanh(x)), out), 2)),
-  }),
+  tanh: unaryPrimitive('tanh', (t, x, out) => mul(t, bind1(tanhSlopePrimitive, [x, out], null))),
   asinh: unaryPrimitive('asinh', (t, x) => div(t, sqrt(add(square(x), 1)))),
   acosh: unaryPrimitive('acosh', (t, x) => div(t, sqrt(sub(square(x), 1)))),
   atanh: unaryPrimitive('atanh', (t, x) => div(t, sub(1, square(x)))),

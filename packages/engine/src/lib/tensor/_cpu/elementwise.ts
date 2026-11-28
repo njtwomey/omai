@@ -27,11 +27,10 @@ type LoopKernel =
   | 'sigmoid'
   | 'softplus'
   | 'relu'
-  | 'tanhSlope'
   | 'sigmoidSlope'
 
 /** The fused composites, which round to float32 after every step of their composition (see {@link float32Loops}). */
-type CompositeKernel = 'softplus' | 'tanhSlope' | 'sigmoidSlope'
+type CompositeKernel = 'softplus' | 'sigmoidSlope'
 
 const unaryKernels: Record<Exclude<UnaryKernel, LoopKernel>, (x: number) => number> = {
   // numpy: the sign of -0 is +0 (and NaN stays NaN).
@@ -96,6 +95,7 @@ export const binaryKernels: Record<BinaryKernel, (a: number, b: number) => numbe
   mod: pyMod,
   // Branch-free (the outcome of a comparison of real data is not predictable): 1, 1/2 or 0, and 0 for NaN.
   maxShare: (a, b) => Number(a > b) + 0.5 * Number(a === b),
+  tanhSlope,
 }
 
 /** The scalar function of each comparison: the reference the loops of `broadcast.ts` are tested against. */
@@ -136,30 +136,33 @@ function softplus32(x: number): number {
   return x > 0 ? f(x + f(Math.log1p(f(Math.exp(-x))))) : f(Math.log1p(f(Math.exp(x))))
 }
 
-// The slope of tanh, 1 - tanh^2 x, decided for each element: beyond |x| = 8 tanh rounds towards 1 and the difference
-// cancels (to exactly 0 beyond about 19), where 4 sigmoid(2x) sigmoid(-2x) = 4 e^{-2|x|} / (1 + e^{-2|x|})^2 does not.
-function tanhSlope(x: number): number {
-  if (Math.abs(x) > 8) return sigmoid(x * 2) * sigmoid(x * -2) * 4
-  const t = Math.tanh(x)
-  return 1 - t * t
-}
-
-// float32 saturates sooner: the bound is 4.
-function tanhSlope32(x: number): number {
-  const f = Math.fround
-  if (Math.abs(x) > 4) return f(f(f(sigmoid(f(x * 2))) * f(sigmoid(f(x * -2)))) * 4)
-  const t = f(Math.tanh(x))
-  return f(1 - f(t * t))
-}
-
-// sigmoid'(x) = sigmoid(x) sigmoid(-x), which does not form 1 - sigmoid(x) (that cancels for large x).
+// sigmoid'(x) = sigmoid(x) sigmoid(-x), which does not form 1 - sigmoid(x) (that cancels for large x). With e = e^{-|x|}
+// the two factors are 1 / (1 + e) and e / (1 + e), the very quotients `sigmoid` forms on either side of 0, from one
+// exponential.
 function sigmoidSlope(x: number): number {
-  return sigmoid(x) * sigmoid(-x)
+  const e = Math.exp(-Math.abs(x))
+  const d = 1 + e
+  return (1 / d) * (e / d)
 }
 
 function sigmoidSlope32(x: number): number {
   const f = Math.fround
-  return f(f(sigmoid(x)) * f(sigmoid(-x)))
+  const e = Math.exp(-Math.abs(x))
+  const d = 1 + e
+  return f(f(1 / d) * f(e / d))
+}
+
+// The slope of tanh at x from t = tanh(x), decided for each element: 1 - t^2, except beyond |x| = 8, where t rounds
+// towards 1 and the difference cancels (to exactly 0 beyond about 19); there 4 sigmoid(2x) sigmoid(-2x) =
+// 4 e^{-2|x|} / (1 + e^{-2|x|})^2, which does not.
+function tanhSlope(x: number, t: number): number {
+  return Math.abs(x) > 8 ? sigmoidSlope(x * 2) * 4 : 1 - t * t
+}
+
+// float32 saturates sooner: the bound is 4.
+function tanhSlope32(x: number, t: number): number {
+  const f = Math.fround
+  return Math.abs(x) > 4 ? f(sigmoidSlope32(f(x * 2)) * 4) : f(1 - f(t * t))
 }
 
 const unaryLoops: Record<LoopKernel, Loop> = {
@@ -194,9 +197,6 @@ const unaryLoops: Record<LoopKernel, Loop> = {
   relu: (out, data) => {
     for (let i = 0; i < out.length; i++) out[i] = Math.max(data[i] ?? 0, 0)
   },
-  tanhSlope: (out, data) => {
-    for (let i = 0; i < out.length; i++) out[i] = tanhSlope(data[i] ?? 0)
-  },
   sigmoidSlope: (out, data) => {
     for (let i = 0; i < out.length; i++) out[i] = sigmoidSlope(data[i] ?? 0)
   },
@@ -206,9 +206,6 @@ const unaryLoops: Record<LoopKernel, Loop> = {
 const float32Loops: Record<CompositeKernel, Loop> = {
   softplus: (out, data) => {
     for (let i = 0; i < out.length; i++) out[i] = softplus32(data[i] ?? 0)
-  },
-  tanhSlope: (out, data) => {
-    for (let i = 0; i < out.length; i++) out[i] = tanhSlope32(data[i] ?? 0)
   },
   sigmoidSlope: (out, data) => {
     for (let i = 0; i < out.length; i++) out[i] = sigmoidSlope32(data[i] ?? 0)
@@ -337,6 +334,14 @@ const fieldLoops: Partial<
 
 export function binary<D extends DType>(op: BinaryKernel, a: Tensor<D>, b: Tensor<D>): Tensor<D> {
   assertSameDtype(a, b, op)
+  if (op === 'tanhSlope' && a.data.length === b.data.length && a.dtype !== 'int32' && a.dtype !== 'bool') {
+    // The slope of tanh reads x and tanh(x) of one shape, one pass; float32 rounds after every step, as the composition
+    // stored it. Other layouts take the general path below (float64 arithmetic, rounded once at the store).
+    const out = allocate(a.dtype, a.data.length)
+    if (a.dtype === 'float32') for (let i = 0; i < out.length; i++) out[i] = tanhSlope32(a.data[i] ?? 0, b.data[i] ?? 0)
+    else for (let i = 0; i < out.length; i++) out[i] = tanhSlope(a.data[i] ?? 0, b.data[i] ?? 0)
+    return wrap(a.dtype, broadcastShapes(a.shape, b.shape), out)
+  }
   // An int32 product is formed in 32 bits (`Math.imul`): a double holds it exactly only below 2^53, and the low bits of a
   // larger one are lost before the store wraps it (numpy's same-dtype int32 multiplication wraps modulo 2^32).
   if (op === 'mul' && a.dtype === 'int32') return map2(a, b, Math.imul, a.dtype)

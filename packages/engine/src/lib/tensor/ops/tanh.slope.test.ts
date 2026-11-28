@@ -45,6 +45,9 @@ describe('the derivative of tanh for a saturated input', () => {
   it('leaves the ordinary range as it was, to the bit (1 - tanh^2)', () => {
     const t = tensor([0.3, -1.2, 2.5, -4, 0])
     expect(flat(grad((v: Value) => sum(tanh(v)))(t))).toEqual(flat(sub(1, square(tanh(t)))))
+    // float32 rounds after each step, as the composition did
+    const t32 = tensor([0.3, -1.2, 2.5, -3.9, 0], { dtype: 'float32' })
+    expect(flat(grad((v: Value) => sum(tanh(v)))(t32))).toEqual(flat(sub(1, square(tanh(t32)))))
   })
 
   // Tensor review TB-5: the formula used to be chosen for the whole tensor from a look at its values, so an element's

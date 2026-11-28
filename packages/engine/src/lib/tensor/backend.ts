@@ -37,17 +37,17 @@ export type UnaryKernel =
   | 'round'
   | 'trunc'
   // Fused composites and derivative kernels: `softplus` (`x + log1p(e^-x)` for x > 0, `log1p(e^x)` otherwise), `relu`
-  // (`max(x, 0)`, NaN kept), `tanhSlope` (`1 - tanh^2 x`, as `4 sigmoid(2x) sigmoid(-2x)` beyond |x| = 8, or 4 in
-  // float32, where it cancels) and `sigmoidSlope` (`sigmoid(x) sigmoid(-x)`), each rounded to the dtype after every step
-  // of its composition, so it equals the composition of the other kernels bit for bit.
+  // (`max(x, 0)`, NaN kept) and `sigmoidSlope` (`sigmoid(x) sigmoid(-x)`), each rounded to the dtype after every step of
+  // its composition, so it equals the composition of the other kernels bit for bit.
   | 'softplus'
   | 'relu'
-  | 'tanhSlope'
   | 'sigmoidSlope'
 
 /**
  * Elementwise functions of two broadcast-compatible tensors of one dtype. `maxShare` is the part of the derivative of
- * `max(a, b)` that goes to `a`: 1 where `a > b`, 1/2 where they are equal, 0 elsewhere (NaN included).
+ * `max(a, b)` that goes to `a`: 1 where `a > b`, 1/2 where they are equal, 0 elsewhere (NaN included). `tanhSlope` is the
+ * slope of tanh at `a` given `b = tanh(a)`: `1 - b^2`, and `4 sigmoid(2a) sigmoid(-2a)` beyond |a| = 8 (4 in float32),
+ * where `1 - b^2` cancels; each step rounded to the dtype, as the composition of the other kernels was.
  */
 export type BinaryKernel =
   | 'add'
@@ -61,6 +61,7 @@ export type BinaryKernel =
   | 'floorDiv'
   | 'mod'
   | 'maxShare'
+  | 'tanhSlope'
 
 /** Elementwise comparisons; results are bool. */
 export type CompareKernel = 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge'
