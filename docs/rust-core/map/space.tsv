@@ -1,6 +1,0 @@
-space/_active.ts	core/params/space/active.rs	port	
-space/_union.ts	core/params/space/active.rs	merge-into-owner	union parts
-space/encoding.ts	core/params/space/encoding.rs	port	
-space/operations.ts	core/params/space/operations.rs	port	
-space/tables.ts	core/params/table.rs	port	
-space/types.ts	core/params/space/types.rs	port	

@@ -1,3 +1,0 @@
-distances/distances.ts	526	The registry of named distances: each entry is a plain record with its name, a description, whether it is a true metric, the knobs a page can draw as a `DictSpace`, a dif
-distances/evaluate.ts	251	The entry points over the two registries: `distance` and `similarity` between corresponding rows (or two points), `pairwiseDistances` and `pairwiseSimilarities` between e
-distances/similarities.ts	406	The registry of named similarities, the mirror of the distance registry: cosine, dot product, Pearson correlation, the Gaussian (RBF) and Laplacian kernels of the Euclide

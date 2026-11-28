@@ -1,8 +1,0 @@
-survival/_util.ts	-	drop	scalar special-function views and an SPD inverse: special and linalg own them (X01, X03)
-survival/aft.ts	recipes/learn/survival/aft.rs	port	
-survival/concordance.ts	recipes/learn/survival/concordance.rs	port	
-survival/cox.ts	recipes/learn/survival/cox.rs	port	a GLM-like objective on the solver slot; gam/family/cox shares the partial likelihood
-survival/data.ts	recipes/learn/survival/data.rs	port	
-survival/kaplan-meier.ts	recipes/learn/survival/kaplan_meier.rs	port	
-survival/log-rank.ts	recipes/learn/survival/log_rank.rs	port	
-survival/prediction.ts	recipes/learn/survival/prediction.rs	port	

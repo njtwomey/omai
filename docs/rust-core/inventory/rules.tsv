@@ -1,7 +1,0 @@
-rules/_table.ts	150	The training table the rule learners search: a row-major feature matrix with class indices, and the pool of candidate literals (every category of a nominal feature, thres
-rules/covering.ts	379	Sequential covering, the oldest way to learn rules: find one good rule, remove the rows it covers, repeat
-rules/estimators.ts	658	The paths of CN2 and PRISM: the channels its algorithm reports, renamed to paths by its contract, and the derived `model/rules` every rule learner has.
-rules/lists.ts	697	Rule lists over pre-mined antecedents: the conjunctions of literals that hold on enough rows (found with Eclat from `patterns`) are the vocabulary, and a list is an order
-rules/ripper.ts	576	RIPPER (Cohen 1995) and its predecessor IREP (Fürnkranz and Widmer 1994)
-rules/rule.ts	454	The representation shared by the rule learners: a literal (a test on one feature), a rule (a conjunction of literals with the class counts of the training rows it covers)
-rules/sets.ts	468	Rule sets that are not found by covering: OneR (Holte 1993), the single feature whose per-value rules make the fewest errors, with numeric features cut into buckets of at

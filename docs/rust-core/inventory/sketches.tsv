@@ -1,9 +1,0 @@
-sketches/cardinality.ts	297	Distinct counting with HyperLogLog (Flajolet, Fusy, Gandouet and Meunier 2007): `2^p` registers each keeping the longest run of leading zeros seen in the hashes routed to
-sketches/frequency.ts	649	Frequency estimation and heavy hitters over a stream: the Count-Min sketch (one-sided error, with the conservative update), the Count sketch (signed, unbiased, median of 
-sketches/hashing.ts	174	Deterministic hashing for the sketches: a seeded 32-bit hash of strings and numbers (FNV-1a mixing finished by the Murmur3 avalanche), a 64-bit pair for double hashing, a
-sketches/membership.ts	670	Approximate set membership with no false negatives: the Bloom filter with its optimal sizing and a stepped insertion algorithm that watches the false-positive rate climb 
-sketches/quantile-options.ts	93	The slot of the streaming quantile sketches that varies as an option table: Greenwald-Khanna (a deterministic rank error epsilon), KLL (a size parameter k and a key for i
-sketches/quantiles.ts	765	Quantile sketches that summarise a stream of numbers in small space: the Greenwald-Khanna summary (deterministic, every rank within `epsilon n`), the merging t-digest (re
-sketches/reservoir.ts	297	Reservoir sampling: a uniform (or weighted) sample of fixed size from a stream of unknown length in one pass
-sketches/similarity.ts	377	Set similarity sketches and locality-sensitive hashing: Broder's MinHash Jaccard signature and banded LSH index with S-curve collision probability.
-sketches/skiplist.ts	345	Pugh's probabilistic skip list: a sorted linked list with randomly promoted express lanes, giving expected O(log n) search, insertion and deletion without rebalancing

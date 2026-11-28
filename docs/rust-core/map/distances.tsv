@@ -1,3 +1,0 @@
-distances/distances.ts	numeric/geometry/geometry/distance/registry.rs	new-shape	registry of named distances with knobs
-distances/evaluate.ts	numeric/geometry/geometry/distance/evaluate.rs	port	
-distances/similarities.ts	numeric/geometry/geometry/distance/registry.rs	merge-into-owner	mirror registry of similarities

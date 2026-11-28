@@ -1,4 +1,0 @@
-patterns/association-rules.ts	141	Association rules from frequent itemsets: every split of a frequent itemset into an antecedent and a consequent, with the interestingness measures of mlxtend (support, co
-patterns/itemsets.ts	766	Frequent itemset mining on market-basket transactions: Apriori (level-wise candidates joined and pruned by the downward closure), FP-growth (a prefix tree of the transact
-patterns/sequences.ts	546	Sequential pattern mining over sequences of itemsets: PrefixSpan (depth-first growth of patterns by projected databases) and GSP (level-wise candidate generation with the
-patterns/subgroups.ts	668	Subgroup discovery: finding conjunctions of conditions on columns whose rows have an unusual target, ranked by a quality function

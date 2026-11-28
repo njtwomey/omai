@@ -1,4 +1,0 @@
-mixture/estimators.ts	recipes/learn/generative/mixture/estimator.rs	port	
-mixture/experts.ts	recipes/learn/generative/mixture/experts.rs	port	
-mixture/gaussian.ts	recipes/learn/generative/mixture/gaussian.rs	port	EM through the generative::em adapter; used by perception/vision grabcut
-mixture/variational.ts	recipes/learn/generative/mixture/variational.rs	port	its special-function wrappers are the special owner (X03)

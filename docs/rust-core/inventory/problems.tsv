@@ -1,8 +1,0 @@
-problems/classic-puzzles.ts	216	Classic state-space puzzles with the facts known about them: the sliding-tile puzzles (the 8-puzzle and 15-puzzle, with the parity test that says which boards are solvabl
-problems/grid.ts	64	A grid world as a search problem: moves to open neighbours costing the terrain of the cell entered, the distance to the nearest goal as an admissible heuristic, and the r
-problems/maps.ts	100	Small worlds for path search: hand-drawn ASCII maps with walls, water and forest of different costs, which show where each search shines or fails, and generated mazes, bo
-problems/planning-domains.ts	138	Planning domains for the STRIPS planners of `omai-engine/search`: the blocks world with a gripper (pick up, put down, stack, unstack), the Sussman anomaly, random blocks 
-problems/puzzles.ts	172	Named puzzles as constraint satisfaction problems (AIMA chapter 6): n-queens, Sudoku (an easy grid and one that needs search) and map colouring, with Australia's states a
-problems/registry.ts	267	The tagged registry of search problems: every puzzle, tour and satisfiability family of this domain as one entry with its kind, whether its instances are satisfiable, the
-problems/sat-instances.ts	112	Instances of Boolean satisfiability with their truth: random k-SAT at a chosen clause-to-variable ratio (satisfiable with probability falling from 1 to 0 around the phase
-problems/tours.ts	303	Tours: travelling-salesman instances whose optimal tours are known, and Hamiltonian-cycle puzzles with a planted cycle

@@ -1,3 +1,0 @@
-anomaly/combine.ts	recipes/learn/anomaly/detector.rs; recipes/learn/anomaly/threshold.rs; recipes/learn/anomaly/combine.rs	split	verbs and exposition, thresholds, normalisation and combination
-anomaly/isolation.ts	recipes/learn/anomaly/isolation.rs	port	random trees of its own; split search is not shared (random thresholds)
-anomaly/neighbours.ts	recipes/learn/anomaly/local.rs	port	uses learn/neighbours search

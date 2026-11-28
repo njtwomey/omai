@@ -1,5 +1,0 @@
-embedding/count-based.ts	55	The closed-form route to word vectors (Levy, Goldberg and Dagan 2015): the windowed co-occurrence matrix, its shifted positive pointwise mutual information with smoothed 
-embedding/evaluation.ts	141	Evaluating word embeddings: the analogy test (a : b :: c : d by 3CosAdd or 3CosMul over the whole vocabulary or a candidate set, Mikolov et al
-embedding/glove.ts	399	GloVe (Pennington, Socher and Manning 2014): word vectors by weighted least squares on the logarithm of the co-occurrence counts, `J = sum f(X_ij) (w_i . w~_j + b_i + b~_
-embedding/knowledge-graph.ts	502	Knowledge-graph embeddings: entities and relations as vectors with a scoring function for triples `(head, relation, tail)`
-embedding/word2vec.ts	686	Word2vec (Mikolov et al

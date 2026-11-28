@@ -1,6 +1,0 @@
-space/_active.ts	44	Conditional dimensions of dict spaces, shared by sampling, defaults, encoding, grids and neighbourhoods
-space/_union.ts	42	The parts of a tagged union's value, shared by sampling, membership, defaults, encoding, grids and neighbourhoods
-space/encoding.ts	384	Encodings of space values for search and model-based tuning: mapping configurations to and from the unit cube (log dimensions in log space, choices by index), enumerating
-space/operations.ts	464	Operations on any space: sampling a value (log-scaled dimensions uniformly in log space, conditional keys only when active), membership tests, clipping into the space, de
-space/tables.ts	230	An option table: the shape every option set shares when its options are values rather than algorithms (a loss, a penalty, a schedule, a kernel)
-space/types.ts	389	The space types and their constructors: real and integer intervals (optionally log-scaled or stepped), choices and booleans for configuration spaces, gymnasium-style `box

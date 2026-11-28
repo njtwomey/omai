@@ -1,4 +1,0 @@
-mixture/estimators.ts	296	The mixture estimators on the iterative base: `gaussianMixture` (scikit-learn's `GaussianMixture`, EM with `nInit` restarts) and `bayesianGaussianMixture` (`BayesianGauss
-mixture/experts.ts	492	The mixture of linear experts (Jacobs, Jordan, Nowlan and Hinton) fitted by expectation-maximisation: a gating network, a softmax of linear functions of the features with
-mixture/gaussian.ts	377	The Gaussian mixture model fitted by expectation-maximisation (as in scikit-learn's `GaussianMixture`): each step computes every row's responsibilities under the componen
-mixture/variational.ts	380	The Bayesian Gaussian mixture by variational inference (as in scikit-learn's `BayesianGaussianMixture`): a Dirichlet or stick-breaking Dirichlet-process prior on the mixi
