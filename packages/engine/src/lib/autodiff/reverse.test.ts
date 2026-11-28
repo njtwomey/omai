@@ -36,7 +36,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { checkpoint, customJvp, customVjp } from './custom.ts'
-import { backward, type ReverseValue, reverseTrace } from './reverse.ts'
+import { backward, pullbackOf, type ReverseValue, reverseTrace } from './reverse.ts'
 import { grad, hessian, jacrev, jvp, valueAndGrad, vjp } from './transforms.ts'
 import { vmap } from './vmap.ts'
 
@@ -450,5 +450,36 @@ describe('the reverse sweep keeps its order of nodes and of additions', () => {
     expect(exact(flat(pullback(tensor(1))))).toEqual(first)
     expect(exact(flat(pullback(tensor(-0.5))))).toEqual(exact(flat(pullback(tensor(-0.5)))))
     expect(first).toEqual(PINNED['scalar chain, two leaves, many consumers'])
+  })
+})
+
+describe('backward and pullbackOf', () => {
+  it('pullbackOf sorts once and gives the bits backward gives, call after call', () => {
+    const trace = reverseTrace(1)
+    const a = trace.leafOf(tensor(0.7))
+    const b = trace.leafOf(tensor(-1.3))
+    const y = scalarChain({ a, b }) as ReverseValue
+    const pullback = pullbackOf([y], [a, b])
+    const seeds = [tensor(1), tensor(-0.5), tensor(-0), tensor(1)]
+    for (const seed of seeds) {
+      const once = backward([y], [seed], [a, b]).flatMap((g) => toFlat(g))
+      expect(exact(pullback([seed]).flatMap((g) => toFlat(g)))).toEqual(exact(once))
+    }
+    expect(exact(pullback([tensor(1)]).flatMap((g) => toFlat(g)))).toEqual(
+      PINNED['scalar chain, two leaves, many consumers'],
+    )
+  })
+
+  it('gives zeros for a leaf of another trace and refuses outputs of two traces', () => {
+    const one = reverseTrace(1)
+    const other = reverseTrace(1)
+    const x = one.leafOf(tensor([1, 2]))
+    const z = other.leafOf(tensor([3, 4]))
+    const y = sum(mul(x, x)) as ReverseValue
+    const w = sum(mul(z, z)) as ReverseValue
+    const [gx, gz] = backward([y], [tensor(1)], [x, z])
+    expect(toArray(gx as Value)).toEqual([2, 4])
+    expect(toArray(gz as Value)).toEqual([0, 0])
+    expect(() => backward([y, w], [tensor(1), tensor(1)], [x, z])).toThrow(/one reverse trace/)
   })
 })

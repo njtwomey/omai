@@ -28,7 +28,7 @@ import {
 import { insideReverse, withLevel } from './_level.ts'
 import { expectSameAval } from './_validate.ts'
 import { type ForwardValue, forwardTrace } from './forward.ts'
-import { backward, isReverseValueOf, type ReverseTrace, type ReverseValue, reverseTrace } from './reverse.ts'
+import { isReverseValueOf, pullbackOf, type ReverseTrace, type ReverseValue, reverseTrace } from './reverse.ts'
 import { vmap } from './vmap.ts'
 
 function checkFloatLeaves(leaves: readonly Value[], where: string): void {
@@ -131,6 +131,12 @@ export function vjp<P, O>(
       outDef,
       outLeaves.map((o) => (isReverseValueOf(o, trace) ? o.primal : o)),
     ) as O
+    const tracked = outLeaves.map((o) => (isReverseValueOf(o, trace) ? o : null))
+    // The graph is sorted once, on the first pullback; a pullback called again (a Jacobian's rows) reuses the order.
+    const sweep = pullbackOf(
+      tracked.filter((o): o is ReverseValue => o !== null),
+      traced,
+    )
     const pullback = (cotangents: O): P => {
       const cts = treeFlatten(cotangents).leaves
       if (cts.length !== outLeaves.length) {
@@ -142,10 +148,8 @@ export function vjp<P, O>(
       outLeaves.forEach((o, i) => {
         expectSameAval(cts[i] as Value, o, `vjp: the cotangent for output ${i}`)
       })
-      const tracked = outLeaves.map((o) => (isReverseValueOf(o, trace) ? o : null))
-      const outputs = tracked.filter((o): o is ReverseValue => o !== null)
       const seeds = tracked.map((o, i) => (o === null ? null : (cts[i] ?? null))).filter((_, i) => tracked[i] !== null)
-      return treeUnflatten(def, backward(outputs, seeds, traced)) as P
+      return treeUnflatten(def, sweep(seeds)) as P
     }
     return options.hasAux === true
       ? { out, pullback, aux: unwrapOwn((returned as readonly [unknown, unknown])[1], trace) }
