@@ -226,15 +226,28 @@ export function asTensor(x: TensorLike, dtype?: DType): Value {
  */
 export function toArray(t: Value): NestedArray {
   const x = concrete(t, 'toArray')
+  const rank = x.shape.length
   const build = (depth: number, offset: number): NestedArray => {
-    if (depth === x.shape.length) return x.data[offset] ?? 0
+    if (depth === rank) return x.data[offset] ?? 0
     const n = x.shape[depth] ?? 0
+    if (depth === rank - 1) return numbersFrom(x.data, offset, n)
     const inner = sizeOf(x.shape.slice(depth + 1))
     const out: NestedArray[] = []
     for (let i = 0; i < n; i++) out.push(build(depth + 1, offset + i * inner))
     return out
   }
   return build(0, 0)
+}
+
+/**
+ * `count` elements of storage from `offset` as plain numbers, by a loop into an array of that length: `Array.from` on a
+ * typed array walks its iterator, about 20 ns an element and 200 ns for a single one, which made every conversion of a
+ * small tensor cost more than the operations that produced it.
+ */
+function numbersFrom(data: ArrayLike<number>, offset: number, count: number): number[] {
+  const out = new Array<number>(count)
+  for (let i = 0; i < count; i++) out[i] = data[offset + i] as number
+  return out
 }
 
 /**
@@ -249,7 +262,8 @@ export function toArray(t: Value): NestedArray {
  * ```
  */
 export function toFlat(t: Value): number[] {
-  return Array.from(concrete(t, 'toFlat').data)
+  const data = concrete(t, 'toFlat').data
+  return numbersFrom(data, 0, data.length)
 }
 
 /**
@@ -270,11 +284,14 @@ export function toFlat(t: Value): number[] {
  */
 export function toVector(x: TensorLike, name: string): readonly number[] {
   if (Array.isArray(x) && x.every((v) => typeof v === 'number')) return x as readonly number[]
-  if (ArrayBuffer.isView(x) && !(x instanceof DataView)) return Array.from(x as ArrayLike<number>)
+  if (ArrayBuffer.isView(x) && !(x instanceof DataView)) {
+    const view = x as ArrayLike<number>
+    return numbersFrom(view, 0, view.length)
+  }
   const t = concrete(asTensor(x), name)
   if (t.shape.length !== 1)
     throw new OmaiError('shape', `${name}: expected a vector, got shape ${formatShape(t.shape)}`)
-  return Array.from(t.data)
+  return numbersFrom(t.data, 0, t.data.length)
 }
 
 /**

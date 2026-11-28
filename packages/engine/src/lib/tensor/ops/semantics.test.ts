@@ -75,3 +75,34 @@ describe('int32 sums wrap modulo 2^32 (documented; numpy widens to int64, mean g
     expect(flat(T.mean(x))).toEqual([1073741824])
   })
 })
+
+describe('a float64 tensor with a plain number takes the direct loop, bit for bit the primitive (small-tensor fast path)', () => {
+  // The direct loop of add, sub, mul and div with a number against the same operation with the number as a 0-d tensor
+  // (the path through bind and the CPU kernel), element by element with Object.is: signed zeros, NaN, infinities.
+  const values = [0, -0, 1, -2.5, 1e-310, 1e308, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN, 0.1, 3]
+  const ops = { add: T.add, sub: T.sub, mul: T.mul, div: T.div } as const
+  it('matches on both sides of the number', () => {
+    const x = T.tensor(values)
+    for (const [name, op] of Object.entries(ops)) {
+      for (const c of values) {
+        const pairs: [T.Value, T.Value][] = [
+          [op(x, c), op(x, T.tensor(c))],
+          [op(c, x), op(T.tensor(c), x)],
+        ]
+        for (const [fast, slow] of pairs) {
+          const got = T.toFlat(fast)
+          const want = T.toFlat(slow)
+          expect(fast.shape).toEqual(slow.shape)
+          for (const [i, v] of got.entries()) expect(Object.is(v, want[i]), `${name} ${c} at ${i}`).toBe(true)
+        }
+      }
+    }
+  })
+  it('keeps the shape, the dtype and the other paths', () => {
+    expect(T.mul(T.zeros([2, 3]), 2).shape).toEqual([2, 3])
+    expect(T.add(T.tensor(1), 2).shape).toEqual([])
+    expect(T.add(T.tensor([1, 2], { dtype: 'int32' }), 1).dtype).toBe('int32')
+    expect(T.div(T.tensor([1, 2], { dtype: 'int32' }), 2).dtype).toBe('float64')
+    expect(T.mul(T.tensor([1, 2], { dtype: 'float32' }), 0.1).dtype).toBe('float32')
+  })
+})

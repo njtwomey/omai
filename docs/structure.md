@@ -126,7 +126,8 @@ omai/
   examples/      one folder per example: main.tsx computes with omai-engine and draws with omai-render; figure.svg, tape.json  (private)
   oracle/        Python ground truth: golden fixtures and dataset vendoring (uv, pydantic)
   scripts/       repository tooling in TypeScript
-  docs/          structure.md (this file), decisions.md, extending.md, conventions.md, concepts.yaml, history/
+  docs/          structure.md (this file), decisions.md, extending.md, conventions.md, concepts.yaml, history/,
+                 perf/ (measurements of the library's speed and the decisions they back)
   Makefile, mk/  the single interface for routine work
   CLAUDE.md
 ```
