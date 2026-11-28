@@ -651,7 +651,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
 - `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum`, `maxOf`, `minOf`, `argmaxOf`,
   `argminOf` (loops, never spreading arrays into `Math.max`), `argTopKOf` (the indices of the k largest in one pass, ties
-  to the smaller index), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
+  to the smaller index), `quantileOf` and `quantilesOf` (several levels from one sort), `range`, `linspaceNumbers`,
+  `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
@@ -728,7 +729,8 @@ oracle: numpy, jax for derivative rules
   `isTraced`, `lift` (a value into a trace, as a constant when it belongs to a lower one), `concreteOrThrow` (clear
   errors where a concrete value is required), `primalOf`.
 - `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul, transpose, slice,
-  concat, pad, take and take-along-axis gathers with their scatter-add adjoints, where, cast, sort). Every tensor
+  concat, pad, take and take-along-axis gathers with their scatter-add adjoints, where, cast, sort, and the optional fused
+  kernels a backend may skip: `logsumexp` and `argtopk`, the first k of a sort by selection). Every tensor
   carries its backend and the primitives dispatch through it. The interface declares no capabilities and the context
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
   Convolutions are composed in `numerics/convolution` (im2col and matmul), so a backend needs no conv kernel; WASM and

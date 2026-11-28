@@ -19,6 +19,7 @@ import {
   pairwiseSum,
   popcount,
   quantileOf,
+  quantilesOf,
   range,
   roundHalfEven,
   sigmoidOf,
@@ -322,5 +323,64 @@ describe('argTopKOf', () => {
     expect(argTopKOf([2, Number.NaN], 1)[0]).toBe(argmaxOf([2, Number.NaN]))
     expect(argTopKOf([4, 1], 5)).toEqual([0, 1])
     expect(argTopKOf([], 3)).toEqual([])
+  })
+})
+
+describe('quantilesOf and toRows against the per-call and nested forms they replace', () => {
+  /** `toRows` as it was: nested `Array.from` with a closure per value. */
+  const toRowsBefore = (flat: ArrayLike<number>, n: number, d: number): number[][] =>
+    Array.from({ length: n }, (_, i) => Array.from({ length: d }, (_, j) => flat[i * d + j] ?? 0))
+
+  it('quantilesOf gives what quantileOf gives at every level, sorted once (signed zeros, infinities and NaN included)', () => {
+    const lists: number[][] = [
+      [4, 1, 3, 2],
+      [5],
+      [-0, 0, -0, 1],
+      [0, -0],
+      [1, 2, Infinity],
+      [-Infinity, -Infinity, 3, Infinity],
+      [1e308, -1e308, 1e308],
+      [2, Number.NaN, 1],
+      Array.from({ length: 37 }, (_, i) => ((i * 7919) % 101) / 7 - 5),
+    ]
+    const levels = [0, 0.05, 0.1, 0.25, 1 / 3, 0.5, 0.6, 0.75, 0.9, 0.999, 1]
+    for (const xs of lists) {
+      const got = quantilesOf(xs, levels)
+      levels.forEach((q, i) => {
+        expect(Object.is(got[i], quantileOf(xs, q)), `${JSON.stringify(xs)} at ${q}`).toBe(true)
+      })
+      const sorted = Float64Array.from(xs).sort()
+      const fromSorted = quantilesOf(sorted, levels, { sorted: true })
+      levels.forEach((q, i) => {
+        expect(Object.is(fromSorted[i], quantileOf(xs, q)), `sorted ${JSON.stringify(xs)} at ${q}`).toBe(true)
+      })
+    }
+    expect(quantilesOf([], [0.5, 1])).toEqual([Number.NaN, Number.NaN])
+    expect(quantilesOf([3, 1], [])).toEqual([])
+    expect(() => quantilesOf([1, 2], [0.5, 1.5])).toThrow(/q must be in \[0, 1\]/)
+  })
+
+  it('quantilesOf does not modify its input', () => {
+    const xs = [3, 1, 2]
+    quantilesOf(xs, [0.5])
+    expect(xs).toEqual([3, 1, 2])
+  })
+
+  it('toRows equals the nested Array.from form, short input and odd counts included', () => {
+    const flat = Float64Array.from({ length: 23 }, (_, i) => i - 11.5)
+    for (const [n, d] of [
+      [0, 0],
+      [0, 3],
+      [3, 0],
+      [4, 5],
+      [5, 5],
+      [2.7, 3.2],
+      [2, 3.7],
+      [-1, 2],
+      [Number.NaN, 2],
+      [3, Number.NaN],
+    ] as const)
+      expect(toRows(flat, n, d), `${n} x ${d}`).toEqual(toRowsBefore(flat, n, d))
+    expect(() => toRows([1], Infinity, 1)).toThrow(RangeError)
   })
 })

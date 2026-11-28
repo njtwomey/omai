@@ -508,6 +508,50 @@ export function quantileOf(xs: ArrayLike<number>, q: number): number {
   const sorted = Float64Array.from(xs as ArrayLike<number>)
   for (const v of sorted) if (Number.isNaN(v)) return Number.NaN
   sorted.sort()
+  return quantileSorted(sorted, q)
+}
+
+/** Options of {@link quantilesOf}. */
+export interface QuantilesOptions {
+  /**
+   * The list is already in ascending order (as `Float64Array.prototype.sort` leaves it, -0 before +0), so it is read in
+   * place instead of copied and sorted (default `false`). Unsorted input gives meaningless quantiles.
+   */
+  readonly sorted?: boolean
+}
+
+/**
+ * Several quantiles of one list with linear interpolation (numpy.quantile's default `linear` method), sorting it once:
+ * each level gives exactly what {@link quantileOf} gives for it, for one sort instead of one per level. The input is not
+ * modified.
+ *
+ * @param xs - The numbers (NaN entries make every quantile NaN).
+ * @param qs - The levels, each in [0, 1].
+ * @param options - `sorted`: the list is already in ascending order.
+ * @returns One quantile per level, in the order of `qs`; `NaN` for an empty list.
+ * @throws OmaiError with code `value` unless every level is in [0, 1].
+ * @example
+ * ```ts
+ * import { quantilesOf } from 'omai-engine/base'
+ * quantilesOf([4, 1, 3, 2, 5], [0.25, 0.5, 0.75]) // => [2, 3, 4]
+ * quantilesOf([1, 2, 3, 4], [0, 0.5, 1], { sorted: true }) // => [1, 2.5, 4]
+ * ```
+ */
+export function quantilesOf(xs: ArrayLike<number>, qs: readonly number[], options: QuantilesOptions = {}): number[] {
+  for (const q of qs)
+    if (!(q >= 0 && q <= 1)) throw new OmaiError('value', `quantilesOf: q must be in [0, 1], got ${q}`)
+  const n = xs.length
+  if (n === 0) return qs.map(() => Number.NaN)
+  const copy = options.sorted === true ? undefined : Float64Array.from(xs)
+  const sorted: ArrayLike<number> = copy ?? xs
+  for (let i = 0; i < n; i++) if (Number.isNaN(sorted[i])) return qs.map(() => Number.NaN)
+  copy?.sort()
+  return qs.map((q) => quantileSorted(sorted, q))
+}
+
+/** The `q` quantile of a non-empty, NaN-free list in ascending order (linear interpolation between order statistics). */
+function quantileSorted(sorted: ArrayLike<number>, q: number): number {
+  const n = sorted.length
   const h = (n - 1) * q
   const lo = Math.floor(h)
   const hi = Math.min(n - 1, lo + 1)
@@ -558,7 +602,17 @@ export function logAddExp(a: number, b: number): number {
  * ```
  */
 export function toRows(flat: ArrayLike<number>, n: number, d: number): number[][] {
-  return Array.from({ length: n }, (_, i) => Array.from({ length: d }, (_, j) => flat[i * d + j] ?? 0))
+  // Plain loops into sized arrays (nested `Array.from` with a closure per value was 50 times slower). The counts are read
+  // as `Array.from` reads a length (truncated, at least 0), and a count no array can have throws the same RangeError.
+  const rows = Math.max(0, Math.trunc(n) || 0)
+  const cols = Math.max(0, Math.trunc(d) || 0)
+  const out = new Array<number[]>(rows)
+  for (let i = 0; i < rows; i++) {
+    const row = new Array<number>(cols)
+    for (let j = 0; j < cols; j++) row[j] = flat[i * d + j] ?? 0
+    out[i] = row
+  }
+  return out
 }
 
 /**

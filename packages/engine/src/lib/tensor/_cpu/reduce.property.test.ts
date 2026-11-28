@@ -138,3 +138,84 @@ describe('reductions against the strided reference', () => {
       }
   })
 })
+
+/** The scan as it was written before the row-ordered loops: one lane at a time, one element at a time, in scan order. */
+function scanReference(op: 'sum' | 'prod', x: Tensor, axis: number, reverse: boolean): Tensor {
+  const n = x.shape[axis] ?? 1
+  const outer = sizeOf(x.shape.slice(0, axis))
+  const inner = sizeOf(x.shape.slice(axis + 1))
+  const out = allocate(x.dtype, x.data.length)
+  for (let o = 0; o < outer; o++) {
+    for (let k = 0; k < inner; k++) {
+      let acc = op === 'sum' ? 0 : 1
+      for (let step = 0; step < n; step++) {
+        const i = reverse ? n - 1 - step : step
+        const idx = (o * n + i) * inner + k
+        const v = x.data[idx] ?? 0
+        acc = op === 'sum' ? acc + v : x.dtype === 'int32' ? Math.imul(acc, v) : acc * v
+        out[idx] = acc
+      }
+    }
+  }
+  return cpu.wrap(x.dtype, x.shape, out)
+}
+
+describe('cumulative sums and products against the lane-by-lane reference', () => {
+  for (const dtype of ['float64', 'float32', 'int32', 'bool'] as const) {
+    for (const op of ['sum', 'prod'] as const) {
+      it(`${op} in ${dtype}: bit-identical over random shapes, axes and directions`, () => {
+        fc.assert(
+          fc.property(reduction, fc.nat(5), fc.boolean(), fc.boolean(), ({ shape, axes }, seed, reverse, special) => {
+            const axis = axes[0] ?? 0
+            const x = make(dtype, shape, seed, special)
+            const got = cpu.scan(op, x, axis, reverse)
+            const want = scanReference(op, x, axis, reverse)
+            expect(got.shape).toEqual(want.shape)
+            same(got.data, want.data, `${op} of ${JSON.stringify(shape)} along ${axis}${reverse ? ', reversed' : ''}`)
+          }),
+          { numRuns: RUNS },
+        )
+      })
+    }
+  }
+
+  it('a float32 and an int32 scan keep the running value unrounded, and a sum starts from 0 + x', () => {
+    const big = cpu.wrap('int32', [3], Int32Array.of(2147483647, 1, -1))
+    expect([...cpu.scan('sum', big, 0, false).data]).toEqual([2147483647, -2147483648, 2147483647])
+    const f32 = cpu.wrap('float32', [3], Float32Array.of(1, 1e-8, 1e-8))
+    same(cpu.scan('sum', f32, 0, false).data, scanReference('sum', f32, 0, false).data, 'float32 sum')
+    const zeros = cpu.wrap('float64', [2, 2], Float64Array.of(-0, -0, -0, -0))
+    for (const axis of [0, 1])
+      for (const reverse of [false, true]) {
+        same(cpu.scan('sum', zeros, axis, reverse).data, [0, 0, 0, 0], 'sum of -0')
+        same(
+          cpu.scan('prod', zeros, axis, reverse).data,
+          scanReference('prod', zeros, axis, reverse).data,
+          'prod of -0',
+        )
+      }
+  })
+
+  it('an empty axis and an empty lane give empty results', () => {
+    expect(cpu.scan('sum', cpu.wrap('float64', [2, 0, 3], new Float64Array(0)), 1, false).shape).toEqual([2, 0, 3])
+    expect(cpu.scan('prod', cpu.wrap('float64', [2, 3, 0], new Float64Array(0)), 1, true).data.length).toBe(0)
+  })
+})
+
+describe('a reduction over no axes', () => {
+  it('folds every element into the identity (0 + -0 is +0), as the strided reference does', () => {
+    for (const dtype of ['float64', 'float32', 'int32'] as const)
+      for (const op of ['sum', 'prod', 'max', 'min'] as const) {
+        const x = make(dtype, [3, 5], 2, true)
+        same(cpu.reduce(op, x, [], false).data, reference(op, x, [], false).data, `${op} in ${dtype} over no axes`)
+      }
+  })
+
+  it('a float64 result is a fresh array of the output size', () => {
+    const x = make('float64', [4, 6], 1, false)
+    const got = cpu.reduce('sum', x, [0], true)
+    expect(got.data).toBeInstanceOf(Float64Array)
+    expect(got.data.length).toBe(6)
+    expect(got.data.buffer).not.toBe(x.data.buffer)
+  })
+})

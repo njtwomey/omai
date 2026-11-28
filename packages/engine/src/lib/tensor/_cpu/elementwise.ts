@@ -1,18 +1,21 @@
 import { roundHalfEven } from '../../base/index.ts'
 import type { BinaryKernel, CompareKernel, PredicateKernel, UnaryKernel } from '../backend.ts'
 import { allocate, type DType, type Storage, toInt32 } from '../dtype.ts'
-import { broadcastShapes, sizeOf } from '../shape.ts'
+import { broadcastShapes, type Shape, sizeOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
 import { assertSameDtype, broadcastIndex, wrap } from './_util.ts'
 import {
   arithmeticRows,
+  arithmeticRows64,
   compareRows,
+  compareRows64,
   planBroadcast,
   powKernel,
   runFn2,
   runRows2,
   runRows3,
-  whereRow,
+  whereRows,
+  whereRows64,
 } from './broadcast.ts'
 
 /** The unary kernels with a loop of their own below: the most used ones. */
@@ -81,14 +84,17 @@ export const binaryKernels: Record<BinaryKernel, (a: number, b: number) => numbe
   mod: pyMod,
 }
 
-/** The scalar function of each comparison: the reference the loops of `broadcast.ts` are tested against. */
+/**
+ * The scalar function of each comparison: the reference the loops of `broadcast.ts` are tested against. `Number(a < b)` is
+ * the branch-free form of `a < b ? 1 : 0` (see `broadcast.ts`).
+ */
 export const compareKernels: Record<CompareKernel, (a: number, b: number) => number> = {
-  eq: (a, b) => (a === b ? 1 : 0),
-  ne: (a, b) => (a !== b ? 1 : 0),
-  lt: (a, b) => (a < b ? 1 : 0),
-  le: (a, b) => (a <= b ? 1 : 0),
-  gt: (a, b) => (a > b ? 1 : 0),
-  ge: (a, b) => (a >= b ? 1 : 0),
+  eq: (a, b) => Number(a === b),
+  ne: (a, b) => Number(a !== b),
+  lt: (a, b) => Number(a < b),
+  le: (a, b) => Number(a <= b),
+  gt: (a, b) => Number(a > b),
+  ge: (a, b) => Number(a >= b),
 }
 
 const predicateKernels: Record<PredicateKernel, (x: number) => boolean> = {
@@ -133,14 +139,44 @@ const unaryLoops: Record<LoopKernel, Loop> = {
   },
 }
 
+/** The unary loops again, for float64 storage only (the float64 copies of `broadcast.ts` explain why). */
+const unaryLoops64: Record<LoopKernel, (out: Float64Array, data: Float64Array) => void> = {
+  neg: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = -(data[i] as number)
+  },
+  abs: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.abs(data[i] as number)
+  },
+  exp: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.exp(data[i] as number)
+  },
+  log: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.log(data[i] as number)
+  },
+  sqrt: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.sqrt(data[i] as number)
+  },
+  log1p: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.log1p(data[i] as number)
+  },
+  tanh: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.tanh(data[i] as number)
+  },
+  sigmoid: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = sigmoid(data[i] as number)
+  },
+}
+
 function hasLoop(op: UnaryKernel): op is LoopKernel {
   return Object.hasOwn(unaryLoops, op)
 }
 
 export function unary<D extends DType>(op: UnaryKernel, x: Tensor<D>): Tensor<D> {
   const out = allocate(x.dtype, x.data.length)
-  if (hasLoop(op)) unaryLoops[op](out, x.data)
-  else {
+  if (hasLoop(op)) {
+    if (x.dtype === 'float64') unaryLoops64[op](out as Float64Array, x.data as Float64Array)
+    else unaryLoops[op](out, x.data)
+  } else {
     const kernel = unaryKernels[op]
     for (let i = 0; i < out.length; i++) out[i] = kernel(x.data[i] ?? 0)
   }
@@ -150,7 +186,7 @@ export function unary<D extends DType>(op: UnaryKernel, x: Tensor<D>): Tensor<D>
 export function predicate(op: PredicateKernel, x: Tensor): Tensor<'bool'> {
   const kernel = predicateKernels[op]
   const out = new Uint8Array(x.data.length)
-  for (let i = 0; i < out.length; i++) out[i] = kernel(x.data[i] ?? 0) ? 1 : 0
+  for (let i = 0; i < out.length; i++) out[i] = Number(kernel(x.data[i] ?? 0))
   return wrap('bool', x.shape, out)
 }
 
@@ -218,7 +254,7 @@ function layoutOf(a: Tensor, b: Tensor, size: number): Layout | null {
 
 // The four field operations get loops of their own: a single call site per element would be shared by every binary
 // kernel, which makes it megamorphic (11 ms against 2 ms for a million elements). The results are the same IEEE
-// operations as `binaryKernels`.
+// operations as `binaryKernels`. `fieldLoops64` repeats them for float64 storage only (see `broadcast.ts` for why).
 const fieldLoops: Partial<
   Record<BinaryKernel, (out: Storage<DType>, ad: Storage<DType>, bd: Storage<DType>, layout: Layout) => void>
 > = {
@@ -248,26 +284,90 @@ const fieldLoops: Partial<
   },
 }
 
+const fieldLoops64: Partial<
+  Record<BinaryKernel, (out: Float64Array, ad: Float64Array, bd: Float64Array, layout: Layout) => void>
+> = {
+  add: (out, ad, bd, layout) => {
+    const n = out.length
+    if (layout === 'same') for (let i = 0; i < n; i++) out[i] = (ad[i] as number) + (bd[i] as number)
+    else if (layout === 'left') for (let i = 0, x = ad[0] as number; i < n; i++) out[i] = x + (bd[i] as number)
+    else for (let i = 0, y = bd[0] as number; i < n; i++) out[i] = (ad[i] as number) + y
+  },
+  sub: (out, ad, bd, layout) => {
+    const n = out.length
+    if (layout === 'same') for (let i = 0; i < n; i++) out[i] = (ad[i] as number) - (bd[i] as number)
+    else if (layout === 'left') for (let i = 0, x = ad[0] as number; i < n; i++) out[i] = x - (bd[i] as number)
+    else for (let i = 0, y = bd[0] as number; i < n; i++) out[i] = (ad[i] as number) - y
+  },
+  mul: (out, ad, bd, layout) => {
+    const n = out.length
+    if (layout === 'same') for (let i = 0; i < n; i++) out[i] = (ad[i] as number) * (bd[i] as number)
+    else if (layout === 'left') for (let i = 0, x = ad[0] as number; i < n; i++) out[i] = x * (bd[i] as number)
+    else for (let i = 0, y = bd[0] as number; i < n; i++) out[i] = (ad[i] as number) * y
+  },
+  div: (out, ad, bd, layout) => {
+    const n = out.length
+    if (layout === 'same') for (let i = 0; i < n; i++) out[i] = (ad[i] as number) / (bd[i] as number)
+    else if (layout === 'left') for (let i = 0, x = ad[0] as number; i < n; i++) out[i] = x / (bd[i] as number)
+    else for (let i = 0, y = bd[0] as number; i < n; i++) out[i] = (ad[i] as number) / y
+  },
+}
+
 export function binary<D extends DType>(op: BinaryKernel, a: Tensor<D>, b: Tensor<D>): Tensor<D> {
   assertSameDtype(a, b, op)
   // An int32 product is formed in 32 bits (`Math.imul`): a double holds it exactly only below 2^53, and the low bits of a
   // larger one are lost before the store wraps it (numpy's same-dtype int32 multiplication wraps modulo 2^32).
   if (op === 'mul' && a.dtype === 'int32') return map2(a, b, Math.imul, a.dtype)
-  const loop = fieldLoops[op]
   const shape = broadcastShapes(a.shape, b.shape)
   const size = sizeOf(shape)
   const layout = layoutOf(a, b, size)
-  if (loop !== undefined && layout !== null) {
-    const out = allocate(a.dtype, size)
-    loop(out, a.data, b.data, layout)
-    return wrap(a.dtype, shape, out)
+  if (a.dtype === 'float64') {
+    const out = binary64(op, a.data as Float64Array, b.data as Float64Array, a.shape, b.shape, shape, size, layout)
+    if (out !== undefined) return wrap(a.dtype, shape, out as Storage<D>)
+  } else {
+    const loop = fieldLoops[op]
+    if (loop !== undefined && layout !== null) {
+      const out = allocate(a.dtype, size)
+      loop(out, a.data, b.data, layout)
+      return wrap(a.dtype, shape, out)
+    }
+    const row = Object.hasOwn(arithmeticRows, op) ? arithmeticRows[op as keyof typeof arithmeticRows] : undefined
+    const plan = row === undefined || size === 0 ? null : planBroadcast(shape, [a.shape, b.shape])
+    if (row !== undefined && plan !== null) {
+      const out = allocate(a.dtype, size)
+      runRows2(row, out, a.data, b.data, plan)
+      return wrap(a.dtype, shape, out)
+    }
   }
-  const row = Object.hasOwn(arithmeticRows, op) ? arithmeticRows[op as keyof typeof arithmeticRows] : undefined
-  const plan = row === undefined || size === 0 ? null : planBroadcast(shape, [a.shape, b.shape])
-  if (row === undefined || plan === null) return map2(a, b, binaryKernels[op], a.dtype)
-  const out = allocate(a.dtype, size)
-  runRows2(row, out, a.data, b.data, plan)
-  return wrap(a.dtype, shape, out)
+  return map2(a, b, binaryKernels[op], a.dtype)
+}
+
+/** The loops of {@link binary} for two float64 operands, or `undefined` where it takes the general path. */
+function binary64(
+  op: BinaryKernel,
+  ad: Float64Array,
+  bd: Float64Array,
+  aShape: Shape,
+  bShape: Shape,
+  shape: Shape,
+  size: number,
+  layout: Layout | null,
+): Float64Array | undefined {
+  const loop = fieldLoops64[op]
+  if (loop !== undefined && layout !== null) {
+    const out = new Float64Array(size)
+    loop(out, ad, bd, layout)
+    return out
+  }
+  const rows = Object.hasOwn(arithmeticRows64, op) ? arithmeticRows64[op as keyof typeof arithmeticRows64] : undefined
+  const row =
+    rows ?? (Object.hasOwn(arithmeticRows, op) ? arithmeticRows[op as keyof typeof arithmeticRows] : undefined)
+  const plan = row === undefined || size === 0 ? null : planBroadcast(shape, [aShape, bShape])
+  if (row === undefined || plan === null) return undefined
+  const out = new Float64Array(size)
+  if (rows !== undefined) runRows2(rows, out, ad, bd, plan)
+  else runRows2(row, out, ad, bd, plan)
+  return out
 }
 
 export function compare(op: CompareKernel, a: Tensor, b: Tensor): Tensor<'bool'> {
@@ -276,7 +376,9 @@ export function compare(op: CompareKernel, a: Tensor, b: Tensor): Tensor<'bool'>
   const plan = size === 0 ? null : planBroadcast(shape, [a.shape, b.shape])
   if (plan === null) return map2(a, b, compareKernels[op], 'bool')
   const out = new Uint8Array(size)
-  runRows2(compareRows[op], out, a.data, b.data, plan)
+  if (a.dtype === 'float64' && b.dtype === 'float64')
+    runRows2(compareRows64[op], out, a.data as Float64Array, b.data as Float64Array, plan)
+  else runRows2(compareRows[op], out, a.data, b.data, plan)
   return wrap('bool', shape, out)
 }
 
@@ -287,7 +389,9 @@ export function where<D extends DType>(condition: Tensor<'bool'>, a: Tensor<D>, 
   const plan = size === 0 ? null : planBroadcast(shape, [condition.shape, a.shape, b.shape])
   if (plan === null) return whereIndexed(condition, a, b)
   const out = allocate(a.dtype, size)
-  runRows3(whereRow, out, condition.data, a.data, b.data, plan)
+  if (a.dtype === 'float64')
+    runRows3(whereRows64, out as Float64Array, condition.data, a.data as Float64Array, b.data as Float64Array, plan)
+  else runRows3(whereRows, out, condition.data, a.data, b.data, plan)
   return wrap(a.dtype, shape, out)
 }
 
@@ -316,7 +420,8 @@ export function whereIndexed<D extends DType>(condition: Tensor<'bool'>, a: Tens
 export function cast<D extends DType>(x: Tensor, dtype: D): Tensor<D> {
   const out = allocate(dtype, x.data.length)
   if (dtype === 'int32') for (let i = 0; i < out.length; i++) out[i] = toInt32(x.data[i] ?? 0)
-  else if (dtype === 'bool') for (let i = 0; i < out.length; i++) out[i] = x.data[i] !== 0 ? 1 : 0
+  // `Number(x !== 0)` stores the same 0 or 1 as `x !== 0 ? 1 : 0` without a branch (see `broadcast.ts`).
+  else if (dtype === 'bool') for (let i = 0; i < out.length; i++) out[i] = Number(x.data[i] !== 0)
   else out.set(x.data)
   return wrap(dtype, x.shape, out)
 }
