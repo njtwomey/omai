@@ -100,13 +100,14 @@ const concatPrimitive: Primitive<ConcatParams> = definePrimitive<ConcatParams>({
     const parts = ts.map((t, i) => (t === null ? zerosOf(arg(xs, i)) : t))
     return [bind1(concatPrimitive, parts, p)]
   },
-  vjp: (gs, xs, p) => {
+  // A part that nothing tracked depends on (`needs`) gets no slice of the cotangent.
+  vjp: (gs, xs, p, _outs, needs) => {
     const g = arg(gs, 0)
     if (g === null) return xs.map(() => null)
     let offset = 0
-    return xs.map((x) => {
+    return xs.map((x, i) => {
       const n = x.shape[p.axis] ?? 0
-      const part = sliceAxis(g, p.axis, offset, offset + n)
+      const part = needs?.[i] === false ? null : sliceAxis(g, p.axis, offset, offset + n)
       offset += n
       return part
     })

@@ -13,6 +13,7 @@ import {
   divPrimitive,
   isTensor,
   log,
+  type MatmulParams,
   type MaybeZero,
   matmulPrimitive,
   mul,
@@ -193,14 +194,15 @@ export function fitShapes(s: Series): MaybeZero[] {
   return s.map((c, k) => (k === 0 || c === null || shapesEqual(c.shape, y0.shape) ? c : broadcastTo(c, y0.shape)))
 }
 
-function matmulSeries(a: Series, b: Series, y0: Value, order: number): MaybeZero[] {
+// A product of series (with the flags of the product, for one read transposed): the Cauchy product with matmul.
+function matmulSeries(a: Series, b: Series, y0: Value, order: number, params: MatmulParams): MaybeZero[] {
   const y: MaybeZero[] = [y0]
   for (let k = 1; k <= order; k++) {
     let acc: MaybeZero = null
     for (let j = 0; j <= k; j++) {
       const x = at(a, j)
       const z = at(b, k - j)
-      if (x !== null && z !== null) acc = addM(acc, bind1(matmulPrimitive, [x, z], null))
+      if (x !== null && z !== null) acc = addM(acc, bind1(matmulPrimitive, [x, z], params))
     }
     y.push(acc)
   }
@@ -232,7 +234,12 @@ export const RULES: ReadonlyMap<Primitive<unknown>, JetRule> = new Map<Primitive
   [erase(mulPrimitive), two(mulSeries)],
   [erase(divPrimitive), two(divSeries)],
   [erase(powPrimitive), two(powSeries)],
-  [erase(matmulPrimitive), two(matmulSeries)],
+  [
+    erase(matmulPrimitive),
+    (series, params, outputs, order) => [
+      matmulSeries(series[0] ?? [], series[1] ?? [], outputs[0] as Value, order, params as MatmulParams),
+    ],
+  ],
   [
     erase(wherePrimitive),
     (series, _p, outputs, order) => [

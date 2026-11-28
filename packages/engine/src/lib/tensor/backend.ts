@@ -73,7 +73,11 @@ export interface Backend {
    */
   logsumexp?(x: Tensor, axes: readonly number[], keepDims: boolean): Tensor | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
-  matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>): Tensor<D>
+  /**
+   * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)
+   * without a transposed copy, every entry accumulated over the contracted axis in ascending order.
+   */
+  matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>, transA?: boolean, transB?: boolean): Tensor<D>
   transpose<D extends DType>(x: Tensor<D>, perm: readonly number[]): Tensor<D>
   broadcastTo<D extends DType>(x: Tensor<D>, shape: Shape): Tensor<D>
   slice<D extends DType>(
