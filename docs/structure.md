@@ -4722,6 +4722,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `receptive-field.ts`: `receptiveField` (size, jump and start per level from kernels, strides, dilations and paddings),
   `receptiveFieldSize`, `layerSpecs` and `receptiveFieldOf` (read from convolution and pooling modules, through
   containers), `effectiveReceptiveField` (the normalised absolute gradient of one output unit).
+- `cost.ts`: the cost of a network from its description without building it (`docs/aifn/cost-model.md`): `LayerSpec`
+  (convolution with groups and dilation, pooling, adaptive pooling, dense, normalisation, activation, dropout, flatten,
+  sequence), `layerCost` (parameters, multiply-adds, output shape of one example) and `networkCost` (totals and a row per
+  layer with its shapes and the receptive field while positions are kept, from `receptiveField`).
 - `swag.ts`: SWAG (stochastic weight averaging Gaussian): `swagState`, `swagCollect` (running mean, mean square and the
   last deviations), `swagVariance`, `swagCovariance` (dense, small models), `swagSample` (diagonal plus low-rank, or
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
