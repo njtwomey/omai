@@ -245,6 +245,48 @@ describe('decoding records', () => {
     expect(b.best?.generated).toEqual(beamSearch(randomLm, [0], { beamWidth: 2, maxNewTokens: 3 })[0]?.generated)
   })
 
+  it('beam search caps its tree: the kept candidates and the best pruned ones of each step, the same hypotheses', () => {
+    const full = runAlgorithm(beamSearchAlgorithm(randomLm, [0], { beamWidth: 2, maxNewTokens: 3, recordTree: true }), {
+      maxSteps: 3,
+    }).state
+    const capped = runAlgorithm(beamSearchAlgorithm(randomLm, [0], { beamWidth: 2, maxNewTokens: 3, recordTree: 3 }), {
+      maxSteps: 3,
+    }).state
+    const object = runAlgorithm(
+      beamSearchAlgorithm(randomLm, [0], { beamWidth: 2, maxNewTokens: 3, recordTree: { max: 3 } }),
+      { maxSteps: 3 },
+    ).state
+    expect(object.tree).toEqual(capped.tree)
+    expect(capped.live.map((h) => h.generated)).toEqual(full.live.map((h) => h.generated))
+    const all = full.tree ?? []
+    const tree = capped.tree ?? []
+    for (const step of [1, 2, 3]) {
+      const mine = tree.filter((n) => n.step === step)
+      const theirs = all.filter((n) => n.step === step)
+      // The kept ones all, then pruned ones best first up to three in all.
+      expect(mine.filter((n) => n.kept).map((n) => n.logprob)).toEqual(
+        theirs.filter((n) => n.kept).map((n) => n.logprob),
+      )
+      expect(mine).toHaveLength(Math.min(3, theirs.length))
+      const pruned = theirs.filter((n) => !n.kept).map((n) => n.logprob)
+      const best = pruned.slice(0, mine.filter((n) => !n.kept).length)
+      expect(mine.filter((n) => !n.kept).map((n) => n.logprob)).toEqual(best)
+      for (const n of mine) expect(tree[n.parent]?.kept).toBe(true)
+    }
+    for (const h of capped.live) {
+      const path: number[] = []
+      for (let n = tree[h.node ?? 0]; n !== undefined && n.parent >= 0; n = tree[n.parent]) path.unshift(n.token)
+      expect(path).toEqual(h.generated)
+    }
+    const kept = runAlgorithm(beamSearchAlgorithm(randomLm, [0], { beamWidth: 2, maxNewTokens: 3, recordTree: 0 }), {
+      maxSteps: 3,
+    }).state.tree
+    expect(kept?.every((n) => n.kept)).toBe(true)
+    expect(kept).toHaveLength(all.filter((n) => n.kept).length)
+    expect(() => beamSearchAlgorithm(randomLm, [0], { recordTree: 1.5 })).toThrow(/whole number/)
+    expect(() => beamSearchAlgorithm(randomLm, [0], { recordTree: { max: -1 } })).toThrow(/whole number/)
+  })
+
   it('greedy and sampled decoding record the model and processed distributions and the kept tokens', () => {
     const r = generate(cycle, 'a', {
       maxNewTokens: 3,
