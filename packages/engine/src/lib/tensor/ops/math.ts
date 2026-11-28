@@ -1,14 +1,15 @@
 /**
  * Elementwise mathematical functions as differentiable primitives: exponentials and logarithms (with accurate `expm1`
  * and `log1p`), square roots, trigonometric and hyperbolic functions and their inverses, `arctan2`, the stable sigmoid
- * and softplus, ReLU and the Heaviside step, and rounding (floor, ceiling, round half to even, truncation).
+ * and softplus, ReLU and the Heaviside step, and rounding (floor, ceiling, round half to even, truncation). The slopes of
+ * `tanh` and `sigmoid` are primitives of their own (one pass, decided for each element).
  *
  * @index function Elementwise exp, log, trigonometric and hyperbolic functions with derivative rules.
  */
 
 import { bind1, type Primitive } from '../primitive.ts'
 import type { TensorLike } from '../tensor.ts'
-import { primalOf, type Value } from '../traced.ts'
+import type { Value } from '../traced.ts'
 import { coerce2, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, unaryPrimitive } from './_factories.ts'
 import { add, cast, div, mul, neg, square, sub } from './arithmetic.ts'
@@ -36,26 +37,14 @@ type MathPrimitiveName =
   | 'acosh'
   | 'atanh'
   | 'sigmoid'
+  | 'softplus'
+  | 'relu'
+  | 'tanhSlope'
+  | 'sigmoidSlope'
   | 'floor'
   | 'ceil'
   | 'round'
   | 'trunc'
-
-// The slope of tanh, 1 - tanh^2, cancels for a large |x|: tanh rounds to 1 and the slope to exactly 0 beyond about 19 in
-// float64 (and loses its digits well before), where the value is 4 e^{-2|x|}. For such inputs (read from the concrete
-// value; the ordinary range keeps the cheap form, bit for bit) the slope is 4 sigmoid(2x) sigmoid(-2x), which does not
-// cancel.
-function tanhSlope(x: Value, out: Value): Value {
-  let saturated = false
-  try {
-    const bound = x.dtype === 'float32' ? 4 : 8
-    saturated = (primalOf(x).data as Float64Array).some((e) => Math.abs(e) > bound)
-  } catch {
-    saturated = false
-  }
-  if (!saturated) return sub(1, square(out))
-  return mul(mul(sigmoid(mul(x, 2)), sigmoid(mul(x, -2))), 4)
-}
 
 /** The elementwise math primitives by name (the Taylor-mode rules are keyed by them). @internal */
 export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
@@ -74,12 +63,29 @@ export const prims: Readonly<Record<MathPrimitiveName, Primitive<null>>> = {
   atan: unaryPrimitive('atan', (t, x) => div(t, add(square(x), 1))),
   sinh: unaryPrimitive('sinh', (t, x) => mul(t, cosh(x))),
   cosh: unaryPrimitive('cosh', (t, x) => mul(t, sinh(x))),
-  tanh: unaryPrimitive('tanh', (t, x, out) => mul(t, tanhSlope(x, out))),
+  // The slope of tanh, 1 - tanh^2, cancels for a large |x|: tanh rounds to 1 and the slope to exactly 0 beyond about 19
+  // in float64 (and loses its digits well before), where the value is 4 e^{-2|x|}. The slope kernel decides for each
+  // element: 1 - tanh^2 in the ordinary range, 4 sigmoid(2x) sigmoid(-2x) beyond |x| = 8 (4 in float32), which does not
+  // cancel; so an element's gradient does not depend on its neighbours, and `vmap` gets the same slopes.
+  tanh: unaryPrimitive('tanh', (t, x) => mul(t, bind1(prims.tanhSlope, [x], null))),
+  // (1 - tanh^2)' = -2 tanh (1 - tanh^2), multiplied in the order in which differentiating 1 - tanh^2 multiplied (forward:
+  // the tangent, the slope, then tanh; backward: the cotangent, tanh, then the slope), so second derivatives keep their bits.
+  tanhSlope: unaryPrimitive('tanhSlope', {
+    jvp: (t, x, out) => neg(mul(mul(mul(t, out), tanh(x)), 2)),
+    vjp: (g, x, out) => neg(mul(mul(mul(g, tanh(x)), out), 2)),
+  }),
   asinh: unaryPrimitive('asinh', (t, x) => div(t, sqrt(add(square(x), 1)))),
   acosh: unaryPrimitive('acosh', (t, x) => div(t, sqrt(sub(square(x), 1)))),
   atanh: unaryPrimitive('atanh', (t, x) => div(t, sub(1, square(x)))),
-  // sigmoid' = sigmoid(x) sigmoid(-x): avoids forming 1 - sigmoid(x), which cancels for large x.
-  sigmoid: unaryPrimitive('sigmoid', (t, x, out) => mul(t, mul(out, sigmoid(neg(x))))),
+  // sigmoid' = sigmoid(x) sigmoid(-x), one kernel: avoids forming 1 - sigmoid(x), which cancels for large x.
+  sigmoid: unaryPrimitive('sigmoid', (t, x) => mul(t, bind1(prims.sigmoidSlope, [x], null))),
+  // (sigmoid(x) sigmoid(-x))' = sigmoid(x) sigmoid(-x) (sigmoid(-x) - sigmoid(x)) = -sigmoid'(x) tanh(x / 2), with no
+  // cancellation near 0.
+  sigmoidSlope: unaryPrimitive('sigmoidSlope', (t, x, out) => mul(t, neg(mul(out, tanh(mul(x, 0.5)))))),
+  // softplus' = sigmoid.
+  softplus: unaryPrimitive('softplus', (t, x) => mul(t, sigmoid(x))),
+  // The subgradient 0 at 0; the cotangent of a NaN input passes through (NaN fails `x <= 0`), as the selection did.
+  relu: unaryPrimitive('relu', (t, x) => where(lessEqual(x, 0), 0, t)),
   floor: unaryPrimitive('floor'),
   ceil: unaryPrimitive('ceil'),
   round: unaryPrimitive('round'),
@@ -405,8 +411,8 @@ export function sigmoid(x: TensorLike): Value {
 }
 
 /**
- * Elementwise softplus `log(1 + e^x)`, computed stably as `x + log1p(e^-x)` for x > 0 and `log1p(e^x)` otherwise (each
- * branch on clamped inputs, so neither overflows and the derivative is sigmoid(x) everywhere, 1/2 at 0).
+ * Elementwise softplus `log(1 + e^x)`, computed stably as `x + log1p(e^-x)` for x > 0 and `log1p(e^x)` otherwise, so
+ * neither branch overflows; one kernel, whose derivative is `sigmoid(x)` everywhere (1/2 at 0).
  *
  * @param x - Input.
  * @returns `softplus(x)`.
@@ -417,16 +423,12 @@ export function sigmoid(x: TensorLike): Value {
  * ```
  */
 export function softplus(x: TensorLike): Value {
-  const v = floatify(x)
-  const positive = greater(v, 0)
-  const pos = where(positive, v, 0)
-  const negative = where(positive, 0, v)
-  return where(positive, add(pos, log1p(exp(neg(pos)))), log1p(exp(negative)))
+  return apply(prims.softplus, x)
 }
 
 /**
- * Elementwise rectified linear unit (subgradient 0 at 0). NaN propagates, as in numpy's `maximum(x, 0)`, torch and JAX
- * (a diverged network must not turn into a clean zero).
+ * Elementwise rectified linear unit (subgradient 0 at 0), one kernel. NaN propagates, as in numpy's `maximum(x, 0)`,
+ * torch and JAX (a diverged network must not turn into a clean zero); integer and bool input keep their dtype.
  *
  * @param x - Input.
  * @returns `max(x, 0)`, NaN where `x` is NaN.
@@ -439,8 +441,8 @@ export function softplus(x: TensorLike): Value {
  */
 export function relu(x: TensorLike): Value {
   const v = val(x)
-  // NaN fails `x <= 0` and so keeps its own value (`greater(x, 0)` is false for NaN and would have chosen the zero).
-  return where(lessEqual(v, 0), 0, v)
+  // bool counts as int32, as numpy's maximum(x, 0) does.
+  return bind1(prims.relu, [v.dtype === 'bool' ? cast(v, 'int32') : v], null)
 }
 
 /**

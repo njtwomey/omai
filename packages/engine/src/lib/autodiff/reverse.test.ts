@@ -262,7 +262,9 @@ const PINNED: Record<string, readonly string[]> = {
     '0.27384458556968583',
     '0.08111320978822997',
   ],
-  'a logistic GLM': ['3.549517796114456', '3.8711455216039434', '3.93821096463823'],
+  // softplus is one primitive with the derivative sigmoid(x) since the tensor review (TB-4, decided): the last entry moved by
+  // one unit in the last place.
+  'a logistic GLM': ['3.549517796114456', '3.8711455216039434', '3.9382109646382304'],
   'nested grad (reverse over reverse)': [
     '0.6058505236400636',
     '0.982928921117149',

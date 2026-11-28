@@ -182,7 +182,7 @@ export function powKernel(a: number, b: number): number {
 // to straight-line code). Each takes the three layouts of an inner row: both operands advance, only the second, only the
 // first. A row where neither advances never occurs (the output extent would be 1 and is dropped by the plan).
 
-export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'pow', Row2> = {
+export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'pow' | 'maxShare', Row2> = {
   add: (out, o, ad, ia, sa, bd, ib, sb, n) => {
     if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) + (bd[ib + j] as number)
     else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x + (bd[ib + j] as number)
@@ -221,6 +221,25 @@ export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min
       for (let j = 0; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, bd[ib + j] as number)
     else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = powKernel(x, bd[ib + j] as number)
     else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, y)
+  },
+  // The share of the derivative of max(a, b) that goes to a (1, 1/2 or 0; 0 for NaN), without a branch.
+  maxShare: (out, o, ad, ia, sa, bd, ib, sb, n) => {
+    if (sa === 1 && sb === 1)
+      for (let j = 0; j < n; j++) {
+        const x = ad[ia + j] as number
+        const y = bd[ib + j] as number
+        out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+      }
+    else if (sa === 0)
+      for (let j = 0, x = ad[ia] as number; j < n; j++) {
+        const y = bd[ib + j] as number
+        out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+      }
+    else
+      for (let j = 0, y = bd[ib] as number; j < n; j++) {
+        const x = ad[ia + j] as number
+        out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+      }
   },
 }
 

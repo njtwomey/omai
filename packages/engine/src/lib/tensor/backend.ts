@@ -36,9 +36,31 @@ export type UnaryKernel =
   | 'ceil'
   | 'round'
   | 'trunc'
+  // Fused composites and derivative kernels: `softplus` (`x + log1p(e^-x)` for x > 0, `log1p(e^x)` otherwise), `relu`
+  // (`max(x, 0)`, NaN kept), `tanhSlope` (`1 - tanh^2 x`, as `4 sigmoid(2x) sigmoid(-2x)` beyond |x| = 8, or 4 in
+  // float32, where it cancels) and `sigmoidSlope` (`sigmoid(x) sigmoid(-x)`), each rounded to the dtype after every step
+  // of its composition, so it equals the composition of the other kernels bit for bit.
+  | 'softplus'
+  | 'relu'
+  | 'tanhSlope'
+  | 'sigmoidSlope'
 
-/** Elementwise functions of two broadcast-compatible tensors of one dtype. */
-export type BinaryKernel = 'add' | 'sub' | 'mul' | 'div' | 'pow' | 'max' | 'min' | 'atan2' | 'floorDiv' | 'mod'
+/**
+ * Elementwise functions of two broadcast-compatible tensors of one dtype. `maxShare` is the part of the derivative of
+ * `max(a, b)` that goes to `a`: 1 where `a > b`, 1/2 where they are equal, 0 elsewhere (NaN included).
+ */
+export type BinaryKernel =
+  | 'add'
+  | 'sub'
+  | 'mul'
+  | 'div'
+  | 'pow'
+  | 'max'
+  | 'min'
+  | 'atan2'
+  | 'floorDiv'
+  | 'mod'
+  | 'maxShare'
 
 /** Elementwise comparisons; results are bool. */
 export type CompareKernel = 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge'
@@ -72,6 +94,12 @@ export interface Backend {
    * composition bit for bit.
    */
   logsumexp?(x: Tensor, axes: readonly number[], keepDims: boolean): Tensor | undefined
+  /**
+   * A fused `softmax` of a concrete tensor along one axis (optional, like {@link Backend.logsumexp}): the shift by the
+   * maximum where it is finite (else 0), `exp(x - shift)`, the sum along the axis in storage order from zero and the
+   * division. Returns `undefined` for the cases it does not take; where it returns, it must equal the composition bit for bit.
+   */
+  softmax?(x: Tensor, axis: number): Tensor | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
   /**
    * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)

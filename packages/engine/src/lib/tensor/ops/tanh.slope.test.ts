@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive, grad, hessian, jvp } from '../../autodiff/index.ts'
+import { checkPrimitive, grad, hessian, jacfwd, jvp, vmap } from '../../autodiff/index.ts'
 import { square, sub, sum, tanh, tensor, toFlat, type Value } from '../index.ts'
 
 const flat = (v: Value): number[] => Array.from(toFlat(v))
@@ -45,6 +45,42 @@ describe('the derivative of tanh for a saturated input', () => {
   it('leaves the ordinary range as it was, to the bit (1 - tanh^2)', () => {
     const t = tensor([0.3, -1.2, 2.5, -4, 0])
     expect(flat(grad((v: Value) => sum(tanh(v)))(t))).toEqual(flat(sub(1, square(tanh(t)))))
+  })
+
+  // Tensor review TB-5: the formula used to be chosen for the whole tensor from a look at its values, so an element's
+  // gradient depended on its neighbours, and inside `vmap` (where the values cannot be read) the cancelling form was used
+  // for every element (exactly 0 beyond about 19).
+  it('chooses the formula for each element: a neighbour beyond the bound does not change an ordinary gradient', () => {
+    const xs = [0.004, 0.3, -1.2, 2.5, -4, 7.4, 7.99]
+    const alone = xs.map((x) => flat(grad((v: Value) => sum(tanh(v)))(tensor([x])))[0])
+    const withSaturated = flat(grad((v: Value) => sum(tanh(v)))(tensor([...xs, 12, -40])))
+    expect(withSaturated.slice(0, xs.length)).toEqual(alone)
+    expect(withSaturated.slice(xs.length)).toEqual(
+      [12, -40].map((x) => flat(grad((v: Value) => sum(tanh(v)))(tensor([x])))[0]),
+    )
+  })
+
+  it('gives vmap the same slopes as the unbatched gradient, accurate beyond |x| = 19', () => {
+    const xs = [9.5, -0.3, 25, 0.7, -19.5, 40]
+    const rows = tensor([xs.slice(0, 3), xs.slice(3)])
+    const batched = flat(vmap(grad((v: Value) => sum(tanh(v))))(rows))
+    expect(batched).toEqual(flat(grad((v: Value) => sum(tanh(v)))(rows)))
+    xs.forEach((x, i) => {
+      expect(Math.abs((batched[i] as number) - sech2(x))).toBeLessThanOrEqual(1e-14 * sech2(x))
+    })
+    // Per-example Hessians through vmap: the diagonal is -2 tanh(x) sech^2(x).
+    const h = flat(vmap(hessian((v: Value) => sum(tanh(v))))(rows))
+    xs.forEach((x, i) => {
+      const d = h[Math.floor(i / 3) * 9 + (i % 3) * 4] as number
+      const exact = -2 * Math.tanh(x) * sech2(x)
+      expect(Math.abs(d - exact)).toBeLessThanOrEqual(1e-13 * Math.abs(exact))
+    })
+    const jac = flat(vmap(jacfwd((v: Value) => tanh(v)))(rows))
+    xs.forEach((x, i) => {
+      expect(Math.abs((jac[Math.floor(i / 3) * 9 + (i % 3) * 4] as number) - sech2(x))).toBeLessThanOrEqual(
+        1e-14 * sech2(x),
+      )
+    })
   })
 
   it('still passes the conformance check, with the second-order check, in both ranges', () => {

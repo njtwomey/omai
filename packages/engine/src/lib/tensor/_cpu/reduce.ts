@@ -222,6 +222,61 @@ export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean)
   return wrap('float64', shape, out)
 }
 
+/**
+ * `softmax` along one axis of a float64 tensor, fused: per lane the maximum, the shift (the maximum where it is finite, 0
+ * where it is not: all `-Infinity`, a `+Infinity` or a NaN), `exp(x - shift)` stored and summed in storage order from
+ * zero, then each divided by the sum. It is the arithmetic of the composition `ops/reduce.ts` otherwise builds from `max`,
+ * `isfinite`, `where`, `sub`, `exp`, `sum` and `div`, bit for bit, in one allocation. `undefined` where the fused loop
+ * does not apply (another dtype, an empty axis), and the caller composes the operations instead.
+ */
+export function softmax(x: Tensor, axis: number): Tensor | undefined {
+  if (x.dtype !== 'float64') return undefined
+  const { outer, n, inner } = lanes(x.shape, axis)
+  if (n === 0) return undefined
+  const data = x.data as Float64Array
+  const out = new Float64Array(data.length)
+  if (inner === 1) {
+    for (let o = 0; o < outer; o++) {
+      const base = o * n
+      let top = -Infinity
+      for (let j = 0; j < n; j++) top = Math.max(top, data[base + j] as number)
+      const shift = Number.isFinite(top) ? top : 0
+      let total = 0
+      for (let j = 0; j < n; j++) {
+        const e = Math.exp((data[base + j] as number) - shift)
+        out[base + j] = e
+        total += e
+      }
+      for (let j = 0; j < n; j++) out[base + j] = (out[base + j] as number) / total
+    }
+  } else {
+    const shift = new Float64Array(inner)
+    const total = new Float64Array(inner)
+    for (let o = 0; o < outer; o++) {
+      shift.fill(-Infinity)
+      total.fill(0)
+      for (let i = 0; i < n; i++) {
+        const src = (o * n + i) * inner
+        for (let k = 0; k < inner; k++) shift[k] = Math.max(shift[k] as number, data[src + k] as number)
+      }
+      for (let k = 0; k < inner; k++) if (!Number.isFinite(shift[k])) shift[k] = 0
+      for (let i = 0; i < n; i++) {
+        const src = (o * n + i) * inner
+        for (let k = 0; k < inner; k++) {
+          const e = Math.exp((data[src + k] as number) - (shift[k] as number))
+          out[src + k] = e
+          total[k] = (total[k] as number) + e
+        }
+      }
+      for (let i = 0; i < n; i++) {
+        const src = (o * n + i) * inner
+        for (let k = 0; k < inner; k++) out[src + k] = (out[src + k] as number) / (total[k] as number)
+      }
+    }
+  }
+  return wrap('float64', x.shape, out)
+}
+
 export function argReduce(op: 'max' | 'min', x: Tensor, axis: number, keepDims: boolean): Tensor<'int32'> {
   const { outer, n, inner } = lanes(x.shape, axis)
   if (n === 0 && outer * inner > 0) throw new OmaiError('value', `arg${op}: cannot reduce a zero-length axis`)

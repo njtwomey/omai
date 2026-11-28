@@ -12,7 +12,7 @@ import { batchedAxis } from '../batching.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
 import type { TensorLike } from '../tensor.ts'
-import { isTraced, primalOf, type Value } from '../traced.ts'
+import { isTraced, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
 import { abs, add, cast, clip, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
 import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
@@ -37,16 +37,11 @@ function expandBack(g: Value, shape: readonly number[], axes: readonly number[])
   return broadcastTo(reshape(g, keptShape(shape, axes)), shape)
 }
 
-// Whether `x` has a zero entry, by reading its concrete value: `true` or `false`, and `null` when the value cannot be
-// read (inside `vmap`). A choice of formula only: both formulas give the same function.
+// Whether `x` has a zero entry (-0 included), by reading its concrete value: `true` or `false`, and `null` when the
+// value cannot be read (inside `vmap`). A choice of formula only: both formulas give the same function.
 function containsZero(x: Value): boolean | null {
-  let v: Value
-  try {
-    v = primalOf(x)
-  } catch {
-    return null
-  }
-  return (v.data as Float64Array).some((e) => e === 0)
+  const data = concreteData(x)
+  return data === undefined ? null : (data as Float64Array).indexOf(0) !== -1
 }
 
 /** `v` moved one step along `axis` with a one at the start: `[1, v_0, ..., v_{n-2}]`. */
@@ -620,13 +615,10 @@ export function cumprod(x: TensorLike, axis?: number, reverse = false): Value {
   })
 }
 
-// Whether a concrete look at `v` finds +Infinity (`false` where the value cannot be read, inside `vmap`).
-function hasPositiveInfinity(v: Value): boolean {
-  try {
-    return (primalOf(v).data as Float64Array).some((e) => e === Number.POSITIVE_INFINITY)
-  } catch {
-    return false
-  }
+// Whether a concrete look at `v` finds +Infinity, and `null` where the value cannot be read (inside `vmap`).
+function hasPositiveInfinity(v: Value): boolean | null {
+  const data = concreteData(v)
+  return data === undefined ? null : (data as Float64Array).indexOf(Number.POSITIVE_INFINITY) !== -1
 }
 
 // `logsumexp` for lanes that contain +Infinity: the value is +Infinity and the gradient the limit of the softmax, which
@@ -638,7 +630,7 @@ function logsumexpWithInfinity(v: Value, axes: readonly number[], keepDims: bool
   const infinite = equal(v, Number.POSITIVE_INFINITY)
   const count = sum(cast(infinite, v.dtype), axes, true)
   const lane = greater(count, 0)
-  const usual = logsumexp(where(lane, 0, v), axes, true)
+  const usual = shiftedLogsumexp(where(lane, 0, v), axes)
   // A NaN in the lane still makes the result NaN, as in the shifted form.
   const limit = sum(where(infinite, div(v, where(lane, count, 1)), where(isnan(v), v, 0)), axes, true)
   const out = where(lane, limit, usual)
@@ -648,6 +640,19 @@ function logsumexpWithInfinity(v: Value, axes: readonly number[], keepDims: bool
         out,
         v.shape.filter((_, a) => !axes.includes(a)),
       )
+}
+
+/**
+ * `log(sum(exp(x - shift))) + shift` with the reduced axes kept, the shift being the maximum where it is finite and 0
+ * where it is not: rows that are entirely -Infinity (or hold +Infinity or NaN) are shifted by 0 so the result stays exact,
+ * and so are empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy). The shift carries no
+ * gradient.
+ */
+function shiftedLogsumexp(v: Value, axes: readonly number[]): Value {
+  const empty = axes.some((a) => v.shape[a] === 0)
+  const m = empty ? undefined : stopGradient(max(v, axes, true))
+  const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
+  return add(log(sum(exp(sub(v, shift)), axes, true)), shift)
 }
 
 /**
@@ -674,13 +679,11 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
     const fused = v.backend.logsumexp?.(v, axes, keepDims)
     if (fused !== undefined) return fused
   }
-  // Rows that are entirely -Infinity (or contain +Infinity) are shifted by 0 so the result stays exact, and so are
-  // empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy).
+  // Lanes with +Infinity take the limit form; where the value cannot be read (inside `vmap`) any lane may hold one, so
+  // the form that decides per lane is taken (on lanes without +Infinity it computes the same values as the usual form).
   const empty = axes.some((a) => v.shape[a] === 0)
-  if (!empty && hasPositiveInfinity(v)) return logsumexpWithInfinity(v, axes, keepDims)
-  const m = empty ? undefined : stopGradient(max(v, axes, true))
-  const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
-  const out = add(log(sum(exp(sub(v, shift)), axes, true)), shift)
+  if (!empty && hasPositiveInfinity(v) !== false) return logsumexpWithInfinity(v, axes, keepDims)
+  const out = shiftedLogsumexp(v, axes)
   return keepDims
     ? out
     : reshape(
@@ -711,6 +714,11 @@ export function softmax(x: TensorLike, axis = -1): Value {
   const axes = normaliseAxes(axis, v.shape.length)
   // A zero-length axis has no maximum and no elements: the result is the empty tensor, as before.
   if (axes.some((a) => v.shape[a] === 0)) return exp(sub(v, logsumexp(v, axis, true)))
+  // A concrete value on a backend with a fused kernel: the same arithmetic in three passes (nothing is differentiated here).
+  if (!isTraced(v)) {
+    const fused = v.backend.softmax?.(v, axes[0] as number)
+    if (fused !== undefined) return fused
+  }
   const m = stopGradient(max(v, axes, true))
   // Rows with no finite maximum (all -Infinity, or an Infinity) are not shifted, as in `logsumexp`.
   const e = exp(sub(v, where(isfinite(m), m, 0)))

@@ -15,8 +15,23 @@ import {
   whereRow,
 } from './broadcast.ts'
 
-/** The unary kernels with a loop of their own below: the most used ones. */
-type LoopKernel = 'neg' | 'abs' | 'exp' | 'log' | 'sqrt' | 'log1p' | 'tanh' | 'sigmoid'
+/** The unary kernels with a loop of their own below: the most used ones, and the fused composites. */
+type LoopKernel =
+  | 'neg'
+  | 'abs'
+  | 'exp'
+  | 'log'
+  | 'sqrt'
+  | 'log1p'
+  | 'tanh'
+  | 'sigmoid'
+  | 'softplus'
+  | 'relu'
+  | 'tanhSlope'
+  | 'sigmoidSlope'
+
+/** The fused composites, which round to float32 after every step of their composition (see {@link float32Loops}). */
+type CompositeKernel = 'softplus' | 'tanhSlope' | 'sigmoidSlope'
 
 const unaryKernels: Record<Exclude<UnaryKernel, LoopKernel>, (x: number) => number> = {
   // numpy: the sign of -0 is +0 (and NaN stays NaN).
@@ -79,6 +94,8 @@ export const binaryKernels: Record<BinaryKernel, (a: number, b: number) => numbe
   floorDiv: (a, b) => floorDivide(a, b),
   // Python semantics: the result takes the sign of the divisor.
   mod: pyMod,
+  // Branch-free (the outcome of a comparison of real data is not predictable): 1, 1/2 or 0, and 0 for NaN.
+  maxShare: (a, b) => Number(a > b) + 0.5 * Number(a === b),
 }
 
 /** The scalar function of each comparison: the reference the loops of `broadcast.ts` are tested against. */
@@ -106,6 +123,45 @@ function sigmoid(x: number): number {
   return x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x))
 }
 
+// The fused composites below compute what their compositions of kernels computed, operation for operation, so a fused
+// result equals the composed one bit for bit; in float32 each step is rounded to float32 as the composition stored it.
+
+// softplus: x + log1p(e^-x) for x > 0 and log1p(e^x) otherwise (NaN included), so neither branch overflows.
+function softplus(x: number): number {
+  return x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x))
+}
+
+function softplus32(x: number): number {
+  const f = Math.fround
+  return x > 0 ? f(x + f(Math.log1p(f(Math.exp(-x))))) : f(Math.log1p(f(Math.exp(x))))
+}
+
+// The slope of tanh, 1 - tanh^2 x, decided for each element: beyond |x| = 8 tanh rounds towards 1 and the difference
+// cancels (to exactly 0 beyond about 19), where 4 sigmoid(2x) sigmoid(-2x) = 4 e^{-2|x|} / (1 + e^{-2|x|})^2 does not.
+function tanhSlope(x: number): number {
+  if (Math.abs(x) > 8) return sigmoid(x * 2) * sigmoid(x * -2) * 4
+  const t = Math.tanh(x)
+  return 1 - t * t
+}
+
+// float32 saturates sooner: the bound is 4.
+function tanhSlope32(x: number): number {
+  const f = Math.fround
+  if (Math.abs(x) > 4) return f(f(f(sigmoid(f(x * 2))) * f(sigmoid(f(x * -2)))) * 4)
+  const t = f(Math.tanh(x))
+  return f(1 - f(t * t))
+}
+
+// sigmoid'(x) = sigmoid(x) sigmoid(-x), which does not form 1 - sigmoid(x) (that cancels for large x).
+function sigmoidSlope(x: number): number {
+  return sigmoid(x) * sigmoid(-x)
+}
+
+function sigmoidSlope32(x: number): number {
+  const f = Math.fround
+  return f(f(sigmoid(x)) * f(sigmoid(-x)))
+}
+
 const unaryLoops: Record<LoopKernel, Loop> = {
   neg: (out, data) => {
     for (let i = 0; i < out.length; i++) out[i] = -(data[i] ?? 0)
@@ -131,15 +187,46 @@ const unaryLoops: Record<LoopKernel, Loop> = {
   sigmoid: (out, data) => {
     for (let i = 0; i < out.length; i++) out[i] = sigmoid(data[i] ?? 0)
   },
+  softplus: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = softplus(data[i] ?? 0)
+  },
+  // Math.max(x, 0) is where(x <= 0, 0, x) for every input: +0 for -0, NaN for NaN, and no branch.
+  relu: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = Math.max(data[i] ?? 0, 0)
+  },
+  tanhSlope: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = tanhSlope(data[i] ?? 0)
+  },
+  sigmoidSlope: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = sigmoidSlope(data[i] ?? 0)
+  },
+}
+
+/** The float32 loops of the fused composites: each step rounded to float32, as the composition of kernels stored it. */
+const float32Loops: Record<CompositeKernel, Loop> = {
+  softplus: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = softplus32(data[i] ?? 0)
+  },
+  tanhSlope: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = tanhSlope32(data[i] ?? 0)
+  },
+  sigmoidSlope: (out, data) => {
+    for (let i = 0; i < out.length; i++) out[i] = sigmoidSlope32(data[i] ?? 0)
+  },
 }
 
 function hasLoop(op: UnaryKernel): op is LoopKernel {
   return Object.hasOwn(unaryLoops, op)
 }
 
+function isComposite(op: UnaryKernel): op is CompositeKernel {
+  return Object.hasOwn(float32Loops, op)
+}
+
 export function unary<D extends DType>(op: UnaryKernel, x: Tensor<D>): Tensor<D> {
   const out = allocate(x.dtype, x.data.length)
-  if (hasLoop(op)) unaryLoops[op](out, x.data)
+  if (x.dtype === 'float32' && isComposite(op)) float32Loops[op](out, x.data)
+  else if (hasLoop(op)) unaryLoops[op](out, x.data)
   else {
     const kernel = unaryKernels[op]
     for (let i = 0; i < out.length; i++) out[i] = kernel(x.data[i] ?? 0)

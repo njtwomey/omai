@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { grad, hessian, jacfwd, jvp, vmap } from '../../autodiff/index.ts'
-import { logsumexp, sum, tensor, toFlat, type Value } from '../index.ts'
+import { logSoftmax, logsumexp, sum, tensor, toFlat, type Value } from '../index.ts'
 
 const flat = (v: Value): number[] => Array.from(toFlat(v))
 const inf = Number.POSITIVE_INFINITY
@@ -41,6 +41,26 @@ describe('logsumexp with an infinite entry', () => {
     expect(flat(hessian((v: Value) => logsumexp(v))(x))).toEqual([0, 0, 0, 0])
     expect(flat(jacfwd((v: Value) => logsumexp(v))(x))).toEqual([1, 0])
     expect(flat(jvp((v: Value) => logsumexp(v), x, tensor([2, 5])).tangent)).toEqual([2])
+  })
+
+  // Tensor review TB-6: inside `vmap` the values cannot be read, and the probe used to assume no +Infinity, so the shifted
+  // form computed exp(Infinity - Infinity) on such a lane: a NaN gradient where the unbatched one is [0, 1, 0].
+  it('decides per lane inside vmap, where the values cannot be read', () => {
+    const rows = tensor([
+      [1, inf, 2],
+      [0, 1, 2],
+    ])
+    const finite = tensor([0, 1, 2])
+    const g = flat(vmap(grad((v: Value) => logsumexp(v)))(rows))
+    expect(g.slice(0, 3)).toEqual([0, 1, 0])
+    expect(g.slice(3)).toEqual(flat(grad((v: Value) => logsumexp(v))(finite)))
+    expect(flat(vmap((v: Value) => logsumexp(v))(rows))).toEqual([inf, flat(logsumexp(finite))[0]])
+    const h = flat(vmap(hessian((v: Value) => logsumexp(v)))(rows))
+    expect(h.slice(0, 9)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0])
+    expect(h.slice(9)).toEqual(flat(hessian((v: Value) => logsumexp(v))(finite)))
+    // logSoftmax goes through logsumexp: the +Infinity lane's gradient is the unbatched one too
+    const pick = (v: Value): Value => sum(logSoftmax(v))
+    expect(flat(vmap(grad(pick))(rows))).toEqual(flat(grad(pick)(tensor([1, inf, 2]))).concat(flat(grad(pick)(finite))))
   })
 
   it('is unchanged for finite input', () => {
