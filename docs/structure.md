@@ -3112,7 +3112,9 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   `glicko2Update` (the Illinois iteration on the log volatility), `trueskillUpdate` (two players or two teams by Gaussian
   moment matching, with draws and the dynamics term), and `ratingAlgorithm` (one game, or one period for the Glicko
   systems, per step; the pre-game win probability's running log-loss on the tape). Goldens are the worked examples of
-  the Glicko and Glicko-2 papers and the reference TrueSkill update (no rating package is an oracle dependency).
+  the Glicko and Glicko-2 papers and the reference TrueSkill update. TrueSkill through time (drifting skills over a whole
+  history, by expectation propagation) is `message-passing/algorithms/skills.ts`, checked against the `trueskillthroughtime`
+  package.
 - `choice-models.ts`: Plackett-Luce and Bradley-Terry: `choiceSmoothProblem` (the log-likelihood in the free log strengths),
   `choiceSolvers` (Hunter's minorise-maximise as the model's own mode beside every generic solver), `choiceAlgorithm`,
   `fitPlackettLuce`, `fitBradleyTerry`, `pairedComparisons`, `winProbability`.
@@ -4049,6 +4051,7 @@ active-set score), `ep-coverage.ts` is `epCoverage()` and `vmpCoverage()`, the m
 
 oracle: numerical integration (each operator's messages and moments, against quadrature of the tilted distribution),
 closed forms (EP is exact on Gaussian trees), the library's own `pgm` (loopy BP, EP, VMP, the junction tree, TrueSkill),
+the `trueskillthroughtime` package (TrueSkill through time),
 `gp` (probit EP), `mixture` (the Bayesian Gaussian mixture) and an adaptive grid for the probit regression slice. Source
 of the design: `docs/probprog/PLAN.md` 5.5.
 
@@ -4071,7 +4074,11 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   state types), `cavity.ts` (beliefs, marginals, snapshot), `dispatch.ts` (`operatorMessage`, `ruleMessage`), `evidence.ts`, `verdict.ts`,
   `run.ts` (`messagePassingAlgorithm`), the slots `projections.ts` and `schedules.ts`, and the internal `_cavities.ts`,
   `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`), `_restart.ts`, `_advance.ts`. `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
-  `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`. `operators/`: `registry.ts` (`defaultOperators`, `collectOperators`), `names.ts` (`operatorNames`, the one place the registry's order is declared, and the type `OperatorName`; `GateBranch` in `discrete/gate.ts` types a gate's branch) and one folder per kind of factor, each with a `list.ts` of its operators,
+  `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`, `skills.ts` (TrueSkill through time: `trueskillThroughTimeGraph`, the
+  history of matches as one graph of drifting skills, performances, team sums, differences and comparisons with the draw margin;
+  `trueskillThroughTimeAlgorithm`, expectation propagation one match or drift per step over forward and backward passes;
+  `trueskillThroughTime`, the fit to convergence with each player's learning curve; checked against the `trueskillthroughtime`
+  package of Landfried and Mocskos). `operators/`: `registry.ts` (`defaultOperators`, `collectOperators`), `names.ts` (`operatorNames`, the one place the registry's order is declared, and the type `OperatorName`; `GateBranch` in `discrete/gate.ts` types a gate's branch) and one folder per kind of factor, each with a `list.ts` of its operators,
   `gaussian/` (`gaussian`, `linear`, `transition`, `extremum`, `log-scale`), `links/` (`truncation`, `links`, `spin`,
   `multiclass` with its auxiliary-variable rule `_multiclass-auxiliary` and the scores it shares with `multiclass-row`, `_multiclass-scores`;
   `multiclass-row` is the joint site of the scores that are a matrix times one Gaussian vector), `lifts/` (`rows`, `plates`), `likelihoods/` (`likelihoods`, `pairs` with the `likelihood-pair-row` joint site of two coordinates of a vector, `robust`, `prior-sites`, `functions`,
@@ -4874,15 +4881,35 @@ resumed at trial t draws exactly what an uninterrupted run would.
 - `parzen.ts`: Optuna's Parzen estimators (bandwidths, prior, weights; truncated normals, stepped and log leaves,
   options), their densities and draws, gamma and weight functions, the TPE acquisition log l(x) - log g(x).
 - `tpe.ts`: the tree-structured Parzen estimator sampler as Optuna's: the good/bad split (with pruned trials, and for
-  several objectives non-dominated ranks with hypervolume subset selection), multivariate and independent modes.
+  several objectives non-dominated ranks with hypervolume subset selection), multivariate and independent modes;
+  `tpeProposal`, the sampler's proposal opened up (the split, each group's densities, candidates and scores).
+- `tpe-loop.ts`: `tpeAlgorithm`, TPE minimisation as an `Algorithm` with Optuna's defaults whose states hold the
+  observations, the good group and its threshold, the good and bad densities and their ratio along each parameter, the
+  candidates with their scores and the next configuration.
+- `simulation.ts`: `simulateSchedule`, successive halving, Hyperband and ASHA run over learning curves (a table or a
+  function) by one or several workers in simulated time, one finished evaluation per step, recording every evaluation
+  (configuration, bracket, rung, budget, loss, worker, start, end), the promotions and the incumbent. BOHB and
+  population-based training are not there yet.
 - `surrogate.ts`: the Gaussian-process surrogate of Bayesian optimisation (Matern 5/2 with ARD and Hamming distance
-  for options, MAP hyperparameters with Optuna's priors; from `kernels`, `stochastic` and `optim`), `gpPosterior`.
+  for options, MAP hyperparameters with Optuna's priors, the noise fitted or held fixed; from `kernels`, `stochastic`
+  and `optim`), its posterior covariance for joint draws, `gpSurrogate` (fixed hyperparameters) and `gpPosterior`.
 - `bayesian.ts`: acquisitions (EI, log EI, PI, log PI, confidence bounds), acquisition maximisation (Sobol candidates
   refined by L-BFGS-B) and `gpSampler`. TODO(tune): multi-objective acquisition (log expected hypervolume improvement).
+- `acquisitions.ts`: `ucbBeta` (the GP-UCB schedule of Srinivas et al.), max-value entropy search with Gumbel samples of
+  the minimum (`maxValueSamples`, `maxValueEntropySearch`), multi-point expected improvement by Monte Carlo with common
+  random numbers, and the exact two-objective `expectedHypervolumeImprovement` (Emmerich et al.). Oracle: scipy
+  (closed forms, quartiles by brentq, numerical integration of q-EI) and pymoo's hypervolume integrated by scipy.
+- `bayesian-loop.ts`: `bayesianOptimisationAlgorithm`, Bayesian optimisation over a box as an `Algorithm` whose every state
+  holds the observations, the posterior mean and standard deviation on a grid, the acquisition (EI, PI, the confidence
+  bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
+  noise fitted or fixed, or a kernel given by hand (`gpSurrogate` of `surrogate.ts`); the next point on the grid or
+  refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
+  fantasies and the acquisition before each pick in the state. Constraints and forest surrogates are not there yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
-  `nextAssignment` (samples and promotions that a study runs, with budgets), and `halvingPlan` (scikit-learn's halving
+  `nextAssignment` (samples and promotions that a study runs, with budgets), `nextParallelAssignment` (the same with
+  evaluations still running: a synchronous rung waits for the one below it), and `halvingPlan` (scikit-learn's halving
   iterations).
 - `wrappers.ts`: familiar entry points built on studies: `gridSearchCv`, `randomizedSearchCv`, `halvingGridSearchCv`,
   `halvingRandomSearchCv`. Each is a `learn` estimator (fitted values revive and carry the best model's verbs), so

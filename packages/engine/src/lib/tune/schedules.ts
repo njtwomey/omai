@@ -231,19 +231,35 @@ function promotion(trial: Trial, bracket: number, rung: number, budget: number):
   return { kind: 'promote', bracket, rung, budget, params: trial.params, parent: trial.number }
 }
 
-function nextSynchronous(schedule: SynchronousSchedule, study: Study): Assignment | undefined {
+/** An evaluation a schedule has assigned that has not finished: its bracket, rung and (for a promotion) parent. */
+export interface PendingEvaluation {
+  readonly bracket: number
+  readonly rung: number
+  /** The trial whose configuration a promotion re-runs. */
+  readonly parent?: number
+}
+
+function nextSynchronous(
+  schedule: SynchronousSchedule,
+  study: Study,
+  pending: readonly PendingEvaluation[],
+): Assignment | 'wait' | undefined {
   const nb = schedule.brackets.length
   for (let k = 0; schedule.repeat || k < nb; k++) {
     const bracket = schedule.brackets[k % nb] as HalvingBracket
     const inBracket = study.trials.filter((t) => t.bracket === k)
+    const waiting = pending.filter((p) => p.bracket === k)
     // A repeated schedule visits each round's brackets in turn; stop scanning past the first unfinished one.
     for (const r of bracket.rungs) {
       const here = inBracket.filter((t) => t.rung === r.rung)
+      const coming = waiting.filter((p) => p.rung === r.rung)
       if (r.rung === 0) {
-        if (here.length < r.nConfigs) return { kind: 'sample', bracket: k, rung: 0, budget: r.resource }
+        if (here.length + coming.length < r.nConfigs) return { kind: 'sample', bracket: k, rung: 0, budget: r.resource }
         continue
       }
-      const promoted = new Set(here.map((t) => t.parent))
+      // A rung is promoted from only once every evaluation below it has finished (the synchronous barrier).
+      if (waiting.some((p) => p.rung < r.rung)) break
+      const promoted = new Set([...here.map((t) => t.parent), ...coming.map((p) => p.parent)])
       const below = ranked(
         study,
         inBracket.filter((t) => t.rung === r.rung - 1),
@@ -251,12 +267,12 @@ function nextSynchronous(schedule: SynchronousSchedule, study: Study): Assignmen
       const next = below.find((t) => !promoted.has(t.number))
       if (next !== undefined) return promotion(next, k, r.rung, r.resource)
     }
-    if (schedule.repeat && k >= study.trials.length + nb) return undefined
+    if (schedule.repeat && k >= study.trials.length + pending.length + nb) return undefined
   }
-  return undefined
+  return pending.length > 0 ? 'wait' : undefined
 }
 
-function nextAsha(schedule: AshaSchedule, study: Study): Assignment {
+function nextAsha(schedule: AshaSchedule, study: Study, pending: readonly PendingEvaluation[]): Assignment {
   const eta = schedule.reductionFactor
   const rungs = schedule.rungs
   for (let k = rungs.length - 2; k >= 0; k--) {
@@ -266,7 +282,10 @@ function nextAsha(schedule: AshaSchedule, study: Study): Assignment {
     )
     const all = study.trials.filter((t) => t.rung === k).length
     const top = here.slice(0, Math.floor(all / eta))
-    const promoted = new Set(study.trials.filter((t) => t.rung === k + 1).map((t) => t.parent))
+    const promoted = new Set([
+      ...study.trials.filter((t) => t.rung === k + 1).map((t) => t.parent),
+      ...pending.filter((p) => p.rung === k + 1).map((p) => p.parent),
+    ])
     const next = top.find((t) => !promoted.has(t.number))
     if (next !== undefined) return promotion(next, 0, k + 1, rungs[k + 1] as number)
   }
@@ -292,8 +311,39 @@ function nextAsha(schedule: AshaSchedule, study: Study): Assignment {
  * ```
  */
 export function nextAssignment(schedule: FidelitySchedule, study: Study): Assignment | undefined {
+  // With nothing pending there is nothing to wait for: the schedule has an assignment or has finished.
+  return nextParallelAssignment(schedule, study, []) as Assignment | undefined
+}
+
+/**
+ * What a schedule asks for next when some evaluations it assigned are still running (workers in parallel): as
+ * {@link nextAssignment}, with the running evaluations counted as taken (a rung's places, a configuration already being
+ * promoted). A synchronous schedule promotes into a rung only once every evaluation below it in its bracket has
+ * finished, and moves on to a later bracket meanwhile; when nothing can start until a running evaluation finishes it
+ * answers `'wait'`. ASHA never waits: it promotes when it can and otherwise starts a new configuration.
+ *
+ * @param schedule - The schedule.
+ * @param study - The finished trials, each tagged with its bracket and rung.
+ * @param pending - The evaluations assigned and not finished.
+ * @returns The assignment, `'wait'`, or `undefined` when a synchronous schedule has finished.
+ * @throws OmaiError with code `value` for a study with several objectives.
+ * @concept successive-halving
+ * @example
+ * ```ts
+ * import { createStudy, nextParallelAssignment, successiveHalvingSchedule } from 'omai-engine/tune'
+ * import { real } from 'omai-engine/space'
+ * const schedule = successiveHalvingSchedule({ nConfigs: 2, maxResource: 2, reductionFactor: 2 })
+ * const running = [{ bracket: 0, rung: 0 }, { bracket: 0, rung: 0 }]
+ * nextParallelAssignment(schedule, createStudy(real(0, 1)), running) // => 'wait'
+ * ```
+ */
+export function nextParallelAssignment(
+  schedule: FidelitySchedule,
+  study: Study,
+  pending: readonly PendingEvaluation[],
+): Assignment | 'wait' | undefined {
   if (study.directions.length !== 1) throw new OmaiError('value', 'schedules rank trials by a single objective')
-  return schedule.kind === 'asha' ? nextAsha(schedule, study) : nextSynchronous(schedule, study)
+  return schedule.kind === 'asha' ? nextAsha(schedule, study, pending) : nextSynchronous(schedule, study, pending)
 }
 
 /** The iterations of scikit-learn's successive-halving search, as data. */

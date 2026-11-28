@@ -2131,6 +2131,15 @@
       "cases": 6
     },
     {
+      "fixture": "message_passing/trueskill.json",
+      "source": "oracle/cases/message_passing/trueskill.py",
+      "reference": {
+        "trueskillthroughtime": "1.1.0",
+        "numpy": "2.5.4"
+      },
+      "cases": 4
+    },
+    {
       "fixture": "methods/cluster/density.json",
       "source": "oracle/cases/methods/cluster/density.py",
       "reference": {
@@ -5685,6 +5694,16 @@
         "scikit-learn": "1.9.1"
       },
       "cases": 11
+    },
+    {
+      "fixture": "tune/acquisitions.json",
+      "source": "oracle/cases/tune/acquisitions.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "pymoo": "0.6.2",
+        "numpy": "2.5.4"
+      },
+      "cases": 7
     },
     {
       "fixture": "tune/bayesian.json",
