@@ -2688,6 +2688,7 @@ oracle-core = [
     { name = "stumpy" },
     { name = "sympy" },
     { name = "tokenizers" },
+    { name = "trueskillthroughtime" },
     { name = "vmdpy" },
 ]
 oracle-prob = [
@@ -2802,6 +2803,7 @@ oracle-core = [
     { name = "stumpy", specifier = ">=1.14.1" },
     { name = "sympy" },
     { name = "tokenizers", specifier = ">=0.23.3" },
+    { name = "trueskillthroughtime", specifier = ">=1.1.0" },
     { name = "vmdpy", specifier = ">=0.2" },
 ]
 oracle-prob = [
@@ -5005,6 +5007,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/93/d9/08c75f3459f19ad00425b564058e40efa4bcd79b816064cf27499303ea42/triton-3.8.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:387dae4cb0089a7b6ba1a428ae0782b65c4c58f57d94617cb22ca8593d8ccbca", size = 247972313, upload-time = "2026-08-28T15:56:14.007Z" },
     { url = "https://files.pythonhosted.org/packages/7c/34/429c5592181cfb7361a0a8e0bff218e7224b726709d75da2472b3e819f70/triton-3.8.0-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1b84e7d512490ba529111260fa6f7cad8b254a6bb5fbdf41d5ef9a5e57f52d0a", size = 226591133, upload-time = "2026-08-28T16:09:02.271Z" },
     { url = "https://files.pythonhosted.org/packages/fe/d1/aa8a3e935c37efee7945984fdb64d7e0851bf6d920afd97b2d21f9d23360/triton-3.8.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:74217bb56ed8692759227758e4c4b3bd2d608a209c1a7a081bf361fb4c2c1bf9", size = 248077577, upload-time = "2026-08-28T15:56:24.94Z" },
+]
+
+[[package]]
+name = "trueskillthroughtime"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/2d/96/6178541805becf65c0bdbc53a144ffc42a099853555806b3673164d6b09d/trueskillthroughtime-1.1.0.tar.gz", hash = "sha256:3b06fad64e4351ce747f60acffb7ea980685b4fe4597891ebb759956a1a82a32", size = 17912, upload-time = "2023-08-23T13:08:54.012Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d4/53/57839ac1d72d13ae5f513602c9903c0541187bcb7498c4ba95d925c76e52/trueskillthroughtime-1.1.0-py3-none-any.whl", hash = "sha256:948a44e5df901eba1ee595feb5c0d45c541d91f99fa20234a2bf55958bb4251d", size = 13580, upload-time = "2023-08-23T13:08:51.086Z" },
 ]
 
 [[package]]

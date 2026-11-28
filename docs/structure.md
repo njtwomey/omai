@@ -3104,7 +3104,9 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   `glicko2Update` (the Illinois iteration on the log volatility), `trueskillUpdate` (two players or two teams by Gaussian
   moment matching, with draws and the dynamics term), and `ratingAlgorithm` (one game, or one period for the Glicko
   systems, per step; the pre-game win probability's running log-loss on the tape). Goldens are the worked examples of
-  the Glicko and Glicko-2 papers and the reference TrueSkill update (no rating package is an oracle dependency).
+  the Glicko and Glicko-2 papers and the reference TrueSkill update. TrueSkill through time (drifting skills over a whole
+  history, by expectation propagation) is `message-passing/algorithms/skills.ts`, checked against the `trueskillthroughtime`
+  package.
 - `choice-models.ts`: Plackett-Luce and Bradley-Terry: `choiceSmoothProblem` (the log-likelihood in the free log strengths),
   `choiceSolvers` (Hunter's minorise-maximise as the model's own mode beside every generic solver), `choiceAlgorithm`,
   `fitPlackettLuce`, `fitBradleyTerry`, `pairedComparisons`, `winProbability`.
@@ -4040,6 +4042,7 @@ active-set score), `ep-coverage.ts` is `epCoverage()` and `vmpCoverage()`, the m
 
 oracle: numerical integration (each operator's messages and moments, against quadrature of the tilted distribution),
 closed forms (EP is exact on Gaussian trees), the library's own `pgm` (loopy BP, EP, VMP, the junction tree, TrueSkill),
+the `trueskillthroughtime` package (TrueSkill through time),
 `gp` (probit EP), `mixture` (the Bayesian Gaussian mixture) and an adaptive grid for the probit regression slice. Source
 of the design: `docs/probprog/PLAN.md` 5.5.
 
@@ -4062,7 +4065,11 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   state types), `cavity.ts` (beliefs, marginals, snapshot), `dispatch.ts` (`operatorMessage`, `ruleMessage`), `evidence.ts`, `verdict.ts`,
   `run.ts` (`messagePassingAlgorithm`), the slots `projections.ts` and `schedules.ts`, and the internal `_cavities.ts`,
   `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`), `_restart.ts`, `_advance.ts`. `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
-  `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`. `operators/`: `registry.ts` (`defaultOperators`, `collectOperators`), `names.ts` (`operatorNames`, the one place the registry's order is declared, and the type `OperatorName`; `GateBranch` in `discrete/gate.ts` types a gate's branch) and one folder per kind of factor, each with a `list.ts` of its operators,
+  `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`, `skills.ts` (TrueSkill through time: `trueskillThroughTimeGraph`, the
+  history of matches as one graph of drifting skills, performances, team sums, differences and comparisons with the draw margin;
+  `trueskillThroughTimeAlgorithm`, expectation propagation one match or drift per step over forward and backward passes;
+  `trueskillThroughTime`, the fit to convergence with each player's learning curve; checked against the `trueskillthroughtime`
+  package of Landfried and Mocskos). `operators/`: `registry.ts` (`defaultOperators`, `collectOperators`), `names.ts` (`operatorNames`, the one place the registry's order is declared, and the type `OperatorName`; `GateBranch` in `discrete/gate.ts` types a gate's branch) and one folder per kind of factor, each with a `list.ts` of its operators,
   `gaussian/` (`gaussian`, `linear`, `transition`, `extremum`, `log-scale`), `links/` (`truncation`, `links`, `spin`,
   `multiclass` with its auxiliary-variable rule `_multiclass-auxiliary` and the scores it shares with `multiclass-row`, `_multiclass-scores`;
   `multiclass-row` is the joint site of the scores that are a matrix times one Gaussian vector), `lifts/` (`rows`, `plates`), `likelihoods/` (`likelihoods`, `pairs` with the `likelihood-pair-row` joint site of two coordinates of a vector, `robust`, `prior-sites`, `functions`,
