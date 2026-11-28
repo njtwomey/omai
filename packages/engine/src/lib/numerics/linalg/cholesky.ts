@@ -74,13 +74,15 @@ const choleskyPrimitive: Primitive<CholeskyParams> = definePrimitive<CholeskyPar
       // index in the whole input), then matrix by matrix the asymmetry and the factorisation.
       const ms = matrixViews(x)
       const scans = ms.map((m) => relativeAsymmetry(m, n))
-      if (scans.some((r) => Number.isNaN(r.value))) assertFinite('cholesky', x.data)
+      for (const r of scans) if (Number.isNaN(r.value)) assertFinite('cholesky', x.data)
       parts = ms.map((m, i) => {
         const r = scans[i] as (typeof scans)[number]
         checkSymmetry(r, 'cholesky')
         return choleskyKernel(m, n, scaleExponentOf(r.largest))
       })
     }
+    if (parts.length === 1 && x.dtype === 'float64')
+      return [x.backend.wrap('float64', [...x.shape], parts[0] as Float64Array)]
     return [assemble(x, x.dtype as FloatDType, x.shape.slice(0, -2), [n, n], parts)]
   },
   // dL = L Phi(L^{-1} sym(dA) L^{-T}) (Murray 2016), with the input tangent symmetrised.
