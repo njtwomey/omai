@@ -8,6 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import {
   type DatasetGenerator,
+  type DatasetMeta,
   type Generated,
   type GraphData,
   type GraphRecord,
@@ -18,7 +19,7 @@ import {
 } from '../data/index.ts'
 import { foldIn, type Key, normal, permutation, poisson, randint, uniform } from '../random/index.ts'
 import { structure } from '../scene/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { choice, dict, int, real } from '../space/index.ts'
 import {
   KARATE_CLUBS,
   KARATE_EDGES,
@@ -107,12 +108,163 @@ function sbmEdges(k: Key, blocks: readonly number[], p: (a: number, b: number) =
   return edges
 }
 
+/** Options of {@link makeContextualSbm}. */
+export interface ContextualSbmOptions {
+  /** The number of nodes in each community. */
+  readonly sizes: readonly number[]
+  /** The probability of an edge between two nodes of the same community. */
+  readonly pIn: number
+  /** The probability of an edge between nodes of different communities (it may exceed `pIn`: heterophily). */
+  readonly pOut: number
+  /** `random` (default): communities assigned to nodes in a random order; `blocks`: nodes in community order. */
+  readonly order?: 'random' | 'blocks'
+  /** The number of Gaussian node features (default 8). */
+  readonly features?: number
+  /** The length of each community's feature mean (default 1). */
+  readonly mu?: number
+  /**
+   * `random` (default): a random unit direction per community; `axis`: community `c` along axis `c` (modulo the
+   * number of features), so the means are `mu e_c`.
+   */
+  readonly meanDirection?: 'random' | 'axis'
+}
+
+/** Nodes, edges, features and masks of a contextual block model with given communities and edge probabilities. */
+function contextualBlockModel(
+  k: Key,
+  blocks: readonly number[],
+  nBlocks: number,
+  pIn: number,
+  pOut: number,
+  f: number,
+  mu: number,
+  direction: 'random' | 'axis',
+  meta: Partial<DatasetMeta>,
+): Generated<GraphData> {
+  const n = blocks.length
+  const edges = sbmEdges(foldIn(k, 1), blocks, (a, b) => (a === b ? pIn : pOut))
+  const means = Array.from({ length: nBlocks }, (_, c) => {
+    if (direction === 'axis') return Array.from({ length: f }, (_, j) => (j === c % Math.max(1, f) ? 1 : 0))
+    const v = Array.from(normal(foldIn(foldIn(k, 2), c), [f]).data)
+    const norm = Math.sqrt(v.reduce((a, b) => a + b * b, 0)) || 1
+    return v.map((x) => x / norm)
+  })
+  const z = normal(foldIn(k, 3), [n, f]).data
+  const x = matrix(
+    Float64Array.from(
+      { length: n * f },
+      (_, i) => mu * (means[blocks[Math.floor(i / Math.max(1, f))] ?? 0]?.[i % Math.max(1, f)] ?? 0) + (z[i] ?? 0),
+    ),
+    n,
+    f,
+  )
+  const split = uniform(foldIn(k, 4), [n]).data
+  const g = graphRecord(edges.length === 0 ? [] : edges, {
+    nNodes: n,
+    nodeLabels: [...blocks],
+    ...(f > 0 ? { nodeFeatures: x } : {}),
+  })
+  return {
+    data: graphData([g], {
+      masks: {
+        train: Array.from(split, (u) => u < 0.6),
+        val: Array.from(split, (u) => u >= 0.6 && u < 0.8),
+        test: Array.from(split, (u) => u >= 0.8),
+      },
+      classes: Array.from({ length: nBlocks }, (_, c) => `block${c}`),
+      meta,
+    }),
+    truth: { clusters: labels(blocks), extra: { pIn, pOut, featureMeans: means, mu } },
+  }
+}
+
+/**
+ * A contextual stochastic block model (Deshpande et al., 2018) given by its edge probabilities: communities of the
+ * given sizes, an edge within a community with probability `pIn` and across with `pOut` (heterophilous graphs have
+ * `pOut > pIn`), node features `mu m_c + N(0, I)` around a unit mean per community (random, or along the axes), and
+ * train, validation and test masks splitting the nodes 60/20/20. {@link blockModelProbabilities} turns a degree and a
+ * homophily into the two probabilities.
+ *
+ * @param key - The random key.
+ * @param options - Community sizes, edge probabilities, order, features and mean direction.
+ * @returns The graph and its truth (communities, edge probabilities, feature means).
+ * @throws OmaiError with code `value` for probabilities outside [0, 1] or no communities.
+ * @index dataset Contextual block model by community sizes and edge probabilities.
+ * @example
+ * ```ts
+ * import { makeContextualSbm } from 'omai-engine/datasets'
+ * import { key } from 'omai-engine/random'
+ * const g = makeContextualSbm(key(0), { sizes: [3, 3], pIn: 1, pOut: 0, order: 'blocks', features: 2 })
+ * g.data.graphs[0]?.edges.shape // => [6, 2]
+ * ```
+ */
+export function makeContextualSbm(key: Key, options: ContextualSbmOptions): Generated<GraphData> {
+  const { sizes, pIn, pOut } = options
+  if (sizes.length === 0) throw new OmaiError('value', 'makeContextualSbm: no communities')
+  if (!(pIn >= 0 && pIn <= 1 && pOut >= 0 && pOut <= 1))
+    throw new OmaiError('value', 'makeContextualSbm: the edge probabilities must be in [0, 1]')
+  const ordered = sizes.flatMap((m, c) => Array.from({ length: m }, () => c))
+  const blocks =
+    options.order === 'blocks'
+      ? ordered
+      : Array.from(permutation(foldIn(key, 0), ordered.length).data, (i) => ordered[i] ?? 0)
+  const f = options.features ?? 8
+  const knobs = { sizes: [...sizes], pIn, pOut, order: options.order ?? 'random', features: f }
+  return contextualBlockModel(
+    key,
+    blocks,
+    sizes.length,
+    pIn,
+    pOut,
+    f,
+    options.mu ?? 1,
+    options.meanDirection ?? 'random',
+    stamp('contextualSbm', contextualSbm.description, knobs),
+  )
+}
+
+/** Options of {@link blockModelProbabilities}. */
+export interface BlockModelDegreeOptions {
+  /** The number of communities. */
+  readonly classes: number
+  /** The number of nodes in each community. */
+  readonly blockSize: number
+  /** The expected number of neighbours of a node. */
+  readonly degree: number
+  /** The expected share of a node's neighbours in its own community (edge homophily, in [0, 1]). */
+  readonly homophily: number
+}
+
+/**
+ * The edge probabilities of a block model with equal communities that give an expected degree `d` and an edge
+ * homophily `h`: `pIn = h d / (B - 1)` and `pOut = (1 - h) d / ((K - 1) B)` for `K` communities of `B` nodes.
+ *
+ * @param options - Communities, their size, the degree and the homophily.
+ * @returns The two probabilities.
+ * @throws OmaiError with code `value` when a probability would exceed 1 or the sizes are too small.
+ * @example
+ * ```ts
+ * import { blockModelProbabilities } from 'omai-engine/datasets'
+ * blockModelProbabilities({ classes: 2, blockSize: 11, degree: 5, homophily: 0.8 }) // => { pIn: 0.4, pOut: 0.09090909090909091 }
+ * ```
+ */
+export function blockModelProbabilities(options: BlockModelDegreeOptions): { pIn: number; pOut: number } {
+  const { classes, blockSize, degree, homophily } = options
+  if (!(classes >= 2 && blockSize >= 2 && homophily >= 0 && homophily <= 1 && degree >= 0))
+    throw new OmaiError('value', 'blockModelProbabilities: needs two or more communities of two or more nodes')
+  const pIn = (homophily * degree) / (blockSize - 1)
+  const pOut = ((1 - homophily) * degree) / ((classes - 1) * blockSize)
+  if (pIn > 1 || pOut > 1) throw new OmaiError('value', 'blockModelProbabilities: the degree is too high for the sizes')
+  return { pIn, pOut }
+}
+
 /**
  * A contextual stochastic block model (Deshpande et al., 2018): `blocks` equal communities, edges with probability
  * `p_in` within and `p_out` between communities (set by the average degree and the signal `lambda`), and node
- * features `mu m_c + N(0, I)` around a random unit mean per community. Train, validation and test masks split the
- * nodes 60/20/20. The truth has the communities, the edge probabilities and the feature means, so graph and feature
- * information can be traded off exactly.
+ * features `mu m_c + N(0, I)` around a unit mean per community (random, or along the axes). Train, validation and test
+ * masks split the nodes 60/20/20. The truth has the communities, the edge probabilities and the feature means, so graph
+ * and feature information can be traded off exactly. {@link makeContextualSbm} takes the sizes and the edge
+ * probabilities directly.
  *
  * @example
  * ```ts
@@ -148,53 +300,40 @@ export const contextualSbm: DatasetGenerator<GraphData> = {
       default: 1,
       label: 'feature signal',
     }),
+    order: choice(['random', 'blocks'], {
+      description: 'Communities assigned to nodes at random, or nodes in community order.',
+      default: 'random',
+      label: 'node order',
+    }),
+    meanDirection: choice(['random', 'axis'], {
+      description: 'Each community’s feature mean along a random unit direction, or along its own axis.',
+      default: 'random',
+      label: 'feature mean direction',
+    }),
   }),
   generate: (k, knobs) => {
     const n = knobs['nodes'] as number
     const kb = knobs['blocks'] as number
     const d = knobs['degree'] as number
     const lam = knobs['lambda'] as number
-    const f = knobs['features'] as number
-    const mu = knobs['mu'] as number
-    const blocks = Array.from(permutation(foldIn(k, 0), n).data, (i) => i % kb)
+    const blocks =
+      knobs['order'] === 'blocks'
+        ? Array.from({ length: n }, (_, i) => Math.min(kb - 1, Math.floor((i * kb) / n)))
+        : Array.from(permutation(foldIn(k, 0), n).data, (i) => i % kb)
     // Average degree d with c_in - c_out = lambda sqrt(d) (scaled by the number of blocks).
     const cIn = Math.min(n, d + (lam * Math.sqrt(d) * (kb - 1)) / kb)
     const cOut = Math.max(0, d - (lam * Math.sqrt(d)) / kb)
-    const pIn = Math.min(1, cIn / n)
-    const pOut = Math.min(1, cOut / n)
-    const edges = sbmEdges(foldIn(k, 1), blocks, (a, b) => (a === b ? pIn : pOut))
-    const means = Array.from({ length: kb }, (_, c) => {
-      const v = Array.from(normal(foldIn(foldIn(k, 2), c), [f]).data)
-      const norm = Math.sqrt(v.reduce((a, b) => a + b * b, 0)) || 1
-      return v.map((x) => x / norm)
-    })
-    const z = normal(foldIn(k, 3), [n, f]).data
-    const x = matrix(
-      Float64Array.from(
-        { length: n * f },
-        (_, i) => mu * (means[blocks[Math.floor(i / Math.max(1, f))] ?? 0]?.[i % Math.max(1, f)] ?? 0) + (z[i] ?? 0),
-      ),
-      n,
-      f,
+    return contextualBlockModel(
+      k,
+      blocks,
+      kb,
+      Math.min(1, cIn / n),
+      Math.min(1, cOut / n),
+      knobs['features'] as number,
+      knobs['mu'] as number,
+      knobs['meanDirection'] === 'axis' ? 'axis' : 'random',
+      stamp('contextualSbm', contextualSbm.description, knobs),
     )
-    const split = uniform(foldIn(k, 4), [n]).data
-    const g = graphRecord(edges.length === 0 ? [] : edges, {
-      nNodes: n,
-      nodeLabels: blocks,
-      ...(f > 0 ? { nodeFeatures: x } : {}),
-    })
-    return {
-      data: graphData([g], {
-        masks: {
-          train: Array.from(split, (u) => u < 0.6),
-          val: Array.from(split, (u) => u >= 0.6 && u < 0.8),
-          test: Array.from(split, (u) => u >= 0.8),
-        },
-        classes: Array.from({ length: kb }, (_, c) => `block${c}`),
-        meta: stamp('contextualSbm', contextualSbm.description, knobs),
-      }),
-      truth: { clusters: labels(blocks), extra: { pIn, pOut, featureMeans: means, mu } },
-    }
   },
 }
 

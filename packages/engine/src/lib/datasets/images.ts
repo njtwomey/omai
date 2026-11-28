@@ -8,7 +8,7 @@ import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { type DatasetGenerator, type DatasetRef, gunzip, type ImageData, images } from '../data/index.ts'
 import { foldIn, normal, randint, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { fromStorage } from '../tensor/index.ts'
+import { fromStorage, type Tensor, tensor } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
 
 /** A shape to rasterise: a membership test in pixel coordinates and its bounding box. */
@@ -152,6 +152,23 @@ const FONT: readonly (readonly string[])[] = [
   ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
   ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
 ]
+
+/**
+ * The 5 by 7 bitmap font of {@link digitGlyphs}: one glyph per digit 0 to 9, rows top to bottom, 1 for ink.
+ *
+ * @returns A float64 tensor `[10, 7, 5]` of zeros and ones.
+ * @example
+ * ```ts
+ * import { digitFont } from 'omai-engine/datasets'
+ * import { item, sliceAxis, sum } from 'omai-engine/tensor'
+ * digitFont().shape // => [10, 7, 5]
+ * // The digit 1 has 10 inked pixels.
+ * item(sum(sliceAxis(digitFont(), 0, 1, 2))) // => 10
+ * ```
+ */
+export function digitFont(): Tensor {
+  return tensor(FONT.map((rows) => rows.map((r) => Array.from(r, Number))))
+}
 
 /**
  * Digit glyphs: the digits 0 to 9 from a 5 by 7 bitmap font, drawn with random scale, shift and slant and pixel noise,

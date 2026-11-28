@@ -13,6 +13,7 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import type { Generated } from '../generator.ts'
+import type { Dataset } from '../schema/common.ts'
 import type { ClassificationData, TabularData } from '../schema/tabular.ts'
 import { bayesErrorEstimate, type Truth } from '../truth.ts'
 
@@ -84,8 +85,14 @@ export function composedFunctions(
   return out
 }
 
-/** Require classification data. */
-export function requireClassification(input: Generated, name: string): Generated<ClassificationData> {
+/** A dataset with its truth as it is, or a plain dataset with an empty truth. */
+export function generatedOf<D extends Dataset>(input: Generated<D> | D): Generated<D> {
+  return 'truth' in input && 'data' in input ? input : { data: input as D, truth: {} }
+}
+
+/** Require classification data (a plain dataset is taken with an empty truth). */
+export function requireClassification(given: Generated | Dataset, name: string): Generated<ClassificationData> {
+  const input = generatedOf(given)
   if (input.data.kind !== 'classification')
     throw new OmaiError('value', `${name}: needs classification data, got ${input.data.kind}`)
   return input as Generated<ClassificationData>

@@ -19,7 +19,18 @@ import {
   upliftData,
 } from './causal.ts'
 import { changepointSeries } from './changepoints.ts'
-import { blobs, checkerboard, circles, gaussianQuantiles, hastie10_2, moons, spirals, xor } from './classification.ts'
+import {
+  blobs,
+  checkerboard,
+  circles,
+  gaussianQuantiles,
+  gaussianRing,
+  hastie10_2,
+  moons,
+  pinwheel,
+  spirals,
+  xor,
+} from './classification.ts'
 import {
   breastCancer,
   digitImages,
@@ -206,6 +217,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   friedman3,
   garchReturns,
   gaussianQuantiles,
+  gaussianRing,
   geometricScenes,
   glmCurve,
   zeroInflatedCounts,
@@ -251,6 +263,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   panelEffects,
   parityTask,
   piecewiseLinear,
+  pinwheel,
   plantedRelations,
   plantedRuleList,
   plantedSeries,
@@ -378,6 +391,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['friedman2', 'Friedman 2'],
     ['friedman3', 'Friedman 3'],
     ['gaussianQuantiles', 'Gaussian quantiles'],
+    ['gaussianRing', 'Gaussian modes on a circle'],
     ['glmCurve', 'GLM curve (counts and positive responses)'],
     ['zeroInflatedCounts', 'Counts with structural zeros (zero-inflated Poisson)'],
     ['gaussianGraph', 'Gaussian graphical model (a known sparse precision)'],
@@ -400,6 +414,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['moonsWithOutliers', 'Two moons with outliers'],
     ['multipleInstanceBags', 'Multiple-instance bags'],
     ['piecewiseLinear', 'Piecewise linear'],
+    ['pinwheel', 'Labelled pinwheel arms'],
     ['plantedRuleList', 'Planted rule list'],
     ['positiveUnlabelled', 'Positive-unlabelled'],
     ['quantileCurves', 'Curves with known quantiles'],

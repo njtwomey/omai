@@ -4,7 +4,7 @@
  * resamples with their out-of-bag rows, and stacking datasets of the same kind.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { largestRemainder, OmaiError } from '../base/index.ts'
 import { bootstrapIndices, foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { isTensor, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import { concatColumns, takeColumn } from './_columns.ts'
@@ -152,15 +152,10 @@ export function stratifiedIndices(
     else rows.push(i)
   }
   const classes = [...byClass.keys()].sort((a, b) => a - b)
-  const exact = classes.map((c) => ((byClass.get(c)?.length ?? 0) * nTest) / n)
-  const alloc = exact.map(Math.floor)
-  let left = nTest - alloc.reduce((s, v) => s + v, 0)
-  const order = exact.map((v, j) => [v - Math.floor(v), j] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
-  for (const [, j] of order) {
-    if (left <= 0) break
-    alloc[j] = (alloc[j] ?? 0) + 1
-    left--
-  }
+  const alloc = largestRemainder(
+    classes.map((c) => ((byClass.get(c)?.length ?? 0) * nTest) / n),
+    nTest,
+  )
   const train: number[] = []
   const test: number[] = []
   for (const [j, c] of classes.entries()) {

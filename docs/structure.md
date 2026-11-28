@@ -1277,8 +1277,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
   `makeFromRecipe`, `describeRecipe`, `encodeRecipe`, `parseRecipe`, `RecipeSchema`.
-- `modifiers/labels.ts`: `withLabelNoise` (symmetric, pair-flip or a transition matrix; `noiseTransition`),
-  `withPrevalence`, `withLabelShift`, `withClassImbalance` (exponential and step profiles); posteriors adjusted.
+- `modifiers/labels.ts`: `withLabelNoise` (symmetric, pair-flip or a transition matrix; `noiseTransition`; on a
+  generated or a plain dataset, the flipped rows recorded), `withPrevalence`, `withLabelShift`, `withClassImbalance` (exponential and step profiles); posteriors adjusted.
 - `modifiers/features.ts`: `withMissing` (MCAR, MAR, MNAR), `withOutliers`, `withNuisanceFeatures`, `withTransform`
   (keeping the density truth consistent; `featureTransform`), `withCorrelatedFeatures` (Toeplitz and equicorrelated).
 - `modifiers/shift.ts`: `withCovariateShift` (with the density ratio), `withConceptDrift` (sudden, gradual,
@@ -7930,7 +7930,8 @@ generators, which give exact `truth.logProb` and `truth.posterior` functions.
 built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`, `scene`
 - `regression.ts`: `makeRegression` (several targets, low-rank designs with an effective rank, column shuffling),
   Friedman 1 to 3, `sparseUncorrelated`, with regression functions and joint log densities.
-- `regression-curves.ts`: one-dimensional functions (`sineCurve`, `stepCurve`, `sincCurve`, `dopplerCurve`,
+- `regression-curves.ts`: `curve` (any function on a range, uniform, sorted, grid or gapped design, Gaussian noise; the
+  named curves are presets of the same construction), one-dimensional functions (`sineCurve`, `stepCurve`, `sincCurve`, `dopplerCurve`,
   `heteroscedastic` noise), additive (GAM) data (`additiveModel`, with its components) and additive data with a pairwise interaction
   (`additiveInteraction`, a GA2M with the interaction in `truth.extra.interactions`), curves with known quantiles
   (`quantileCurves`: Gaussian, Laplace, Student t and Gumbel noise), `piecewiseLinear` data, and `kanFunctions` (the
@@ -7947,9 +7948,12 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `mtcarsRegression`), a licence-clean housing set (`californiaHousing`, a remote asset parsed from StatLib's archive
   by `parseCaliforniaHousing`), growth charts (CDC LMS tables: `growthChart`, `growthValue`, and `growthCurves` with
   exact quantiles).
-- `classification.ts`: `blobs`, `moons`, `circles`, `xor`, `spirals`, `checkerboard`, `gaussianQuantiles`,
-  `hastie10_2`, with exact Bayes posteriors, log densities and Bayes errors (closed form or Monte Carlo, computed on
-  first access); `moonPoints`, `circlePoints`, `gaussianQuantileLabels`.
+- `classification.ts`: `blobs` (box or polygon layout) and `makeBlobs` (centres as rows, counts and spreads per
+  centre), `gaussianRing` (modes on a circle), `moons` (even or random spacing), `circles`, `xor`, `spirals`, `pinwheel`
+  (arms labelled by class), `checkerboard` (with the Bayes log-odds), `gaussianQuantiles`, `hastie10_2`, and
+  `gaussianClasses` (classes at given means and covariances, with the LDA score and the exact Bayes error for two classes
+  with a shared covariance), with exact Bayes posteriors, log densities and Bayes errors (closed form or Monte Carlo,
+  computed on first access); `moonPoints`, `circlePoints`, `gaussianQuantileLabels`.
 - `make-classification.ts`: `makeClassification` (informative, redundant, repeated and noise features, clusters per
   class, class separation, imbalance, label noise, shift and scale as knobs; the truth tracks every column),
   `makeMultilabelClassification`.
@@ -7985,7 +7989,7 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `checkerboardDensity`) for samplers, flows and diffusion; `densitySamples` as a generator.
 - `objectives.ts`: optimisation test functions with gradients, Hessians and known minima (`TestFunction`:
   `rosenbrock`, `himmelblau`, `beale`, `rastrigin`, `ackley`, `branin`, `quadraticBowl` with a set condition number,
-  and the one-dimensional `forrester`, `gramacyLee` and `dampedSine` for watching a surrogate model),
+  and the one-dimensional `forrester` (high and low fidelity), `gramacyLee` and `dampedSine` for watching a surrogate model),
   hyperparameter-tuning surfaces (`TuningSurface`: `learningRateSurface` with learning curves for multi-fidelity
   tuning, `braninSurface`).
 - `changepoints.ts`: tunable changepoint series (`changepointSeries`: mean, variance and rate shifts, AR regime
@@ -8060,11 +8064,12 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   papers with per-position supervision masks: selective copying (`selectiveCopying`, vanilla copying with `fixed`)
   and induction heads (`inductionHeads`).
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
-  (`contextualSbm`), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
+  (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
+  probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
   grids, cycles, paths, stars, complete graphs, trees, geometric graphs), small molecules (`smallMolecules`, read from
   SMILES, with formulas, weights and ring counts), knowledge-graph triples (`kinshipTriples`, family trees with
   planted rules).
-- `images.ts`: `shapes` (with boxes and masks), `digitGlyphs`, `barsAndStripes`, geometric scenes with true edges and
+- `images.ts`: `shapes` (with boxes and masks), `digitGlyphs` (its 5 by 7 font as `digitFont`), `barsAndStripes`, geometric scenes with true edges and
   corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`).
 - `causal.ts`: synthetic causal datasets with known structural models, ATEs and CATEs: `linearScm` (random DAGs,
   Gaussian or non-Gaussian noise, total effects, interventional means), `treatmentEffects` (confounded treatment,
