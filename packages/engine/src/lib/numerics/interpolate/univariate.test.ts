@@ -166,6 +166,16 @@ describe('interpolant properties', () => {
     expect(item(b.integrate(0, 3))).toBeCloseTo(1, 12)
   })
 
+  it('an infinite coefficient reaches only the points whose basis functions use it, as scipy BSpline', () => {
+    // scipy 1.18.1, one-off run: BSpline(t, c, 3) at 0.5, 2.5, 3.5 and 4.5 (the dense design matrix gave NaN at the last
+    // two, 0 x Infinity).
+    const t = [0, 0, 0, 0, 1, 2, 3, 4, 5, 5, 5, 5]
+    const got = toFlat(I.bspline(t, [1, 2, Number.POSITIVE_INFINITY, 4, 5, 6, 7, 8], 3).evaluate([0.5, 2.5, 3.5, 4.5]))
+    expect(got.slice(0, 2)).toEqual([Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY])
+    expect(got[2]).toBeCloseTo(5.510416666666666, 12)
+    expect(got[3]).toBeCloseTo(6.822916666666666, 12)
+  })
+
   it('derivatives, antiderivatives and integrals agree', () => {
     const s = I.cubicSpline(xs, ys)
     expect(item(s.integrate(0.5, 3.5))).toBeCloseTo(
