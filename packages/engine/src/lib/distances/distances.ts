@@ -8,6 +8,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
+  cdist,
   type DistanceMetric,
   distanceBetween,
   type MetricOptions,
@@ -97,6 +98,12 @@ export interface DistanceEntry {
    * where the formula is: rows against rows give `[n]`, `[m, 1, d]` against `[1, n, d]` the matrix `[m, n]`.
    */
   readonly compute: (a: Value, b: Value, options: DistanceOptions) => Value
+  /**
+   * The matrix `[m, n]` between every row of `a` `[m, d]` and every row of `b` `[n, d]`: the values of `compute` on
+   * `[m, 1, d]` against `[1, n, d]`, from a direct loop over the rows when the points are concrete (memory m n, not
+   * m n d) and through `compute` when they are traced, so derivatives are unchanged.
+   */
+  readonly pairwise: (a: Value, b: Value, options: DistanceOptions) => Value
   /** The plain-number form on flat arrays (the same values), for loops over points. */
   readonly scalar: (dim: number, options: DistanceOptions) => PointDistance
 }
@@ -130,6 +137,7 @@ function entry(
     metric: isMetric,
     parameters,
     compute: (a, b, options) => distanceBetween(a, b, metric, metricOptions(options)),
+    pairwise: (a, b, options) => cdist(a, b, metric, metricOptions(options)),
     scalar: (dim, options) => metricFunction(metric, dim, metricOptions(options)),
   }
 }
@@ -143,6 +151,10 @@ function requiring(e: DistanceEntry, has: (options: DistanceOptions) => boolean,
     compute: (a, b, options) => {
       check(options)
       return e.compute(a, b, options)
+    },
+    pairwise: (a, b, options) => {
+      check(options)
+      return e.pairwise(a, b, options)
     },
     scalar: (dim, options) => {
       check(options)
@@ -404,6 +416,16 @@ export const braycurtisDistance: DistanceEntry = entry(
   NONE,
 )
 
+/** A haversine form in the entry's units: the points scaled to radians (unless given in radians), the angle times the radius. */
+function onSphere(angle: (a: Value, b: Value) => Value): (a: Value, b: Value, options: DistanceOptions) => Value {
+  return (a, b, options) => {
+    const scale = (options.degrees ?? true) ? RADIANS_PER_DEGREE : 1
+    const radius = options.radius ?? 1
+    const value = angle(scale === 1 ? a : mul(a, scale), scale === 1 ? b : mul(b, scale))
+    return radius === 1 ? value : mul(value, radius)
+  }
+}
+
 /**
  * The haversine (great-circle) distance between `[latitude, longitude]` points on a sphere: the central angle, times
  * `radius` (default 1; 6371 for kilometres on Earth), with coordinates in degrees unless `degrees` is false
@@ -421,12 +443,8 @@ export const haversineDistance: DistanceEntry = {
   description: 'The great-circle distance between latitude-longitude points on a sphere of the given radius.',
   metric: true,
   parameters: dict({ degrees: DEGREES }),
-  compute: (a, b, options) => {
-    const scale = (options.degrees ?? true) ? RADIANS_PER_DEGREE : 1
-    const radius = options.radius ?? 1
-    const angle = distanceBetween(scale === 1 ? a : mul(a, scale), scale === 1 ? b : mul(b, scale), 'haversine')
-    return radius === 1 ? angle : mul(angle, radius)
-  },
+  compute: onSphere((a, b) => distanceBetween(a, b, 'haversine')),
+  pairwise: onSphere((a, b) => cdist(a, b, 'haversine')),
   scalar: (dim, options) => {
     if (dim !== 2) throw new OmaiError('shape', 'haversine: points are [latitude, longitude]')
     const angle = metricFunction('haversine', dim)

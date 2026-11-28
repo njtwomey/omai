@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../../testing/golden.ts'
 import { checkPrimitive, grad } from '../../autodiff/index.ts'
-import { item, sum, type Tensor, type TensorLike, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { key, normal } from '../../random/index.ts'
+import {
+  cast,
+  concat,
+  greater,
+  item,
+  mul,
+  reshape,
+  round,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import * as G from './index.ts'
 
 const arr = (t: Tensor): number[][] => {
@@ -308,6 +323,116 @@ describe('geometry properties', () => {
       const dx = (pts[2 * i] ?? 0) - 1
       const dy = (pts[2 * i + 1] ?? 0) - 2
       expect(a * dx * dx + 2 * b * dx * dy + c * dy * dy).toBeCloseTo(-2 * Math.log(0.05), 10)
+    }
+  })
+})
+
+/** Each value as text, -0 and NaN included, so that equal lists mean equal bits. */
+const bits = (v: Value): string[] => toFlat(v).map((x) => (Object.is(x, -0) ? '-0' : String(x)))
+
+/** The bits of a computation, or the message it throws. */
+const outcome = (f: () => Value): string[] | string => {
+  try {
+    return bits(f())
+  } catch (e) {
+    return `throws: ${(e as Error).message}`
+  }
+}
+
+describe('cdist by rows', () => {
+  // The broadcast composition cdist used before the direct loop: the reference, bit for bit.
+  const broadcast = (a: Value, b: Value, metric: G.DistanceMetric, options: G.MetricOptions): Value => {
+    const d = a.shape[1] ?? 0
+    const resolved = G.resolveMetricOptions(metric, concat([a, b], 0), options)
+    return G.distanceBetween(reshape(a, [-1, 1, d]), reshape(b, [1, -1, d]), metric, resolved)
+  }
+  const w = [0.5, 1, 2]
+  const cases: readonly (readonly [G.DistanceMetric, G.MetricOptions])[] = [
+    ['euclidean', {}],
+    ['euclidean', { w }],
+    ['sqeuclidean', {}],
+    ['sqeuclidean', { w }],
+    ['cityblock', {}],
+    ['cityblock', { w }],
+    ['chebyshev', {}],
+    ['chebyshev', { w }],
+    ['minkowski', {}],
+    ['minkowski', { p: 3 }],
+    ['minkowski', { p: 1.5, w }],
+    ['minkowski', { p: 0.5 }],
+    ['seuclidean', {}],
+    ['seuclidean', { v: [0.5, 1, 2] }],
+    ['cosine', {}],
+    ['correlation', {}],
+    ['hamming', {}],
+    ['jaccard', {}],
+    ['mahalanobis', {}],
+    ['canberra', {}],
+    ['braycurtis', {}],
+  ]
+  // Rounded normals have zeros, ties and repeated rows; unrounded ones are generic; signs give binary rows.
+  const datasets: readonly (readonly [string, Value, Value])[] = [
+    ['rounded', round(mul(normal(key(1), [9, 3]), 1.5)), round(mul(normal(key(2), [7, 3]), 1.5))],
+    ['continuous', normal(key(3), [8, 3]), normal(key(4), [11, 3])],
+    [
+      'binary',
+      cast(greater(normal(key(5), [10, 3]), 0), 'float64'),
+      cast(greater(normal(key(6), [6, 3]), 0), 'float64'),
+    ],
+  ]
+
+  it('gives the broadcast values bit for bit, for every metric and its parameters', () => {
+    for (const [name, a, b] of datasets)
+      for (const [metric, options] of cases) {
+        const label = `${name} ${metric} ${JSON.stringify(options)}`
+        expect(
+          outcome(() => G.cdist(a, b, metric, options)),
+          label,
+        ).toEqual(outcome(() => broadcast(a, b, metric, options)))
+        expect(
+          outcome(() => G.pdist(a, metric, options)),
+          label,
+        ).toEqual(outcome(() => G.squareform(broadcast(a, a, metric, G.resolveMetricOptions(metric, a, options)))))
+      }
+    const a = mul(normal(key(7), [9, 2]), 1.2)
+    const b = mul(normal(key(8), [5, 2]), 1.2)
+    expect(bits(G.cdist(a, b, 'haversine'))).toEqual(bits(broadcast(a, b, 'haversine', {})))
+  })
+
+  it('gives the broadcast values at zeros, signed zeros, overflow, infinities and NaN', () => {
+    const special = tensor([
+      [0, 0],
+      [0, -0],
+      [1e308, -1e308],
+      [Number.POSITIVE_INFINITY, 1],
+      [Number.NaN, 2],
+      [-3, 4],
+    ])
+    const parameters: Partial<Record<G.DistanceMetric, G.MetricOptions>> = {
+      seuclidean: { v: [1, 2] },
+      mahalanobis: {
+        vi: [
+          [2, 0.5],
+          [0.5, 1],
+        ],
+      },
+    }
+    for (const metric of [...new Set([...cases.map(([m]) => m), 'haversine' as const])]) {
+      const options = parameters[metric] ?? {}
+      expect(bits(G.cdist(special, special, metric, options)), metric).toEqual(
+        bits(broadcast(special, special, metric, options)),
+      )
+    }
+  })
+
+  it('keeps the broadcast for traced points, so their gradients are those of the operations', () => {
+    const x = normal(key(9), [4, 3])
+    const y = normal(key(10), [5, 3])
+    for (const metric of ['euclidean', 'cityblock', 'minkowski', 'cosine', 'mahalanobis'] as const) {
+      const options = metric === 'minkowski' ? { p: 3 } : {}
+      const viaCdist = grad((p: Value) => sum(G.cdist(p, y, metric, options)))(x)
+      const viaBroadcast = grad((p: Value) => sum(broadcast(p, y, metric, options)))(x)
+      expect(bits(viaCdist), metric).toEqual(bits(viaBroadcast))
     }
   })
 })

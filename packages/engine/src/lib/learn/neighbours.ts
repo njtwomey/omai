@@ -16,7 +16,7 @@ import {
   pairwiseDistances,
 } from '../distances/index.ts'
 import { inv } from '../numerics/linalg/index.ts'
-import { ballTree, kdTree, type SpatialTree } from '../numerics/spatial/index.ts'
+import { ballTree, kdTree, nearestColumns, type SpatialTree } from '../numerics/spatial/index.ts'
 import { choice, type DictSpace, dict, int, real } from '../space/index.ts'
 import { median } from '../stats/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
@@ -72,6 +72,18 @@ const TREE_METRICS = {
   chebyshev: 'chebyshev',
   minkowski: 'minkowski',
 } as const
+
+/** How many entries `list.slice(0, k)` keeps of a list of n: k truncated towards zero, a negative k counted from the end. */
+function headLength(k: number, n: number): number {
+  const end = Math.trunc(k) || 0
+  return end < 0 ? Math.max(n + end, 0) : Math.min(end, n)
+}
+
+/** Whether any of the values is NaN. */
+function hasNaN(values: ArrayLike<number>): boolean {
+  for (let i = 0; i < values.length; i++) if (Number.isNaN(values[i])) return true
+  return false
+}
 
 /** Fill the statistics scipy takes from the data when a metric needs them and none were given. */
 function withStatistics(name: DistanceName, m: MatrixView, options: DistanceOptions): DistanceOptions {
@@ -139,31 +151,50 @@ export function neighbourIndex(points: TensorLike, search: Partial<NeighbourSear
   const train = fromStorage(m.data, [m.n, m.d], 'float64')
   const wrap = (q: TensorLike): MatrixView => matrixView(q, 'neighbourIndex', { nFeatures: m.d })
   if (algorithm === 'brute') {
-    const distances = (q: MatrixView): Float64Array =>
-      Float64Array.from(
-        toFlat(primalOf(pairwiseDistances(fromStorage(q.data, [q.n, q.d], 'float64'), train, s.metric, options))),
-      )
-    const ordered = (all: Float64Array, row: number, keep: (j: number) => boolean): number[] =>
-      Array.from({ length: m.n }, (_, j) => j)
-        .filter(keep)
-        .sort((a, b) => (all[row * m.n + a] ?? 0) - (all[row * m.n + b] ?? 0) || a - b)
+    const distances = (q: MatrixView): Tensor =>
+      primalOf(pairwiseDistances(fromStorage(q.data, [q.n, q.d], 'float64'), train, s.metric, options))
+    // Columns of a row sorted by (distance, index), in place.
+    const sorted = (all: ArrayLike<number>, row: number, columns: number[]): number[] =>
+      columns.sort((a, b) => (all[row * m.n + a] ?? 0) - (all[row * m.n + b] ?? 0) || a - b)
+    const hits = (all: ArrayLike<number>, row: number, indices: number[]): NeighbourHits => ({
+      indices,
+      distances: indices.map((j) => all[row * m.n + j] ?? 0),
+    })
     return {
       size: m.n,
       algorithm,
       nearest: (queries, k) => {
         const q = wrap(queries)
-        const all = distances(q)
-        return Array.from({ length: q.n }, (_, row) => {
-          const indices = ordered(all, row, () => true).slice(0, k)
-          return { indices, distances: indices.map((j) => all[row * m.n + j] ?? 0) }
-        })
+        const d = distances(q)
+        const all = d.data
+        // The head of each sorted row, as `slice(0, k)` would cut it, found by a bounded heap: the same order wherever the
+        // comparison is a total order. A NaN distance makes it none, and such a matrix keeps the full sort of each row.
+        const count = headLength(k, m.n)
+        if (!hasNaN(all)) {
+          const columns = nearestColumns(d, count).data as Int32Array
+          return Array.from({ length: q.n }, (_, row) =>
+            hits(all, row, Array.from(columns.subarray(row * count, (row + 1) * count))),
+          )
+        }
+        return Array.from({ length: q.n }, (_, row) =>
+          hits(
+            all,
+            row,
+            sorted(
+              all,
+              row,
+              Array.from({ length: m.n }, (_, j) => j),
+            ).slice(0, k),
+          ),
+        )
       },
       within: (queries, radius) => {
         const q = wrap(queries)
-        const all = distances(q)
+        const all = distances(q).data
         return Array.from({ length: q.n }, (_, row) => {
-          const indices = ordered(all, row, (j) => (all[row * m.n + j] ?? Number.POSITIVE_INFINITY) <= radius)
-          return { indices, distances: indices.map((j) => all[row * m.n + j] ?? 0) }
+          const inside: number[] = []
+          for (let j = 0; j < m.n; j++) if ((all[row * m.n + j] ?? Number.POSITIVE_INFINITY) <= radius) inside.push(j)
+          return hits(all, row, sorted(all, row, inside))
         })
       },
     }

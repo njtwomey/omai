@@ -275,11 +275,20 @@ function buildTree(kind: 'kd' | 'ball' | 'vp', x: TensorLike, options: TreeOptio
           for (const [child, lb] of order) if (child >= 0) recurse(child, Math.max(lower, lb))
           return
         }
-        const children = [node.left, node.right]
-          .filter((c) => c >= 0)
-          .map((c) => [c, bound(nodes[c] as Internal, qs, iq)] as const)
-        children.sort((a, b) => a[1] - b[1])
-        for (const [child, lb] of children) recurse(child, lb)
+        // The nearer child first (by its bound; the left one on a tie), with no arrays built per node.
+        const { left, right } = node
+        if (left >= 0 && right >= 0) {
+          const lbLeft = bound(nodes[left] as Internal, qs, iq)
+          const lbRight = bound(nodes[right] as Internal, qs, iq)
+          if (lbRight < lbLeft) {
+            recurse(right, lbRight)
+            recurse(left, lbLeft)
+          } else {
+            recurse(left, lbLeft)
+            recurse(right, lbRight)
+          }
+        } else if (left >= 0) recurse(left, bound(nodes[left] as Internal, qs, iq))
+        else if (right >= 0) recurse(right, bound(nodes[right] as Internal, qs, iq))
       }
       if (nodes.length > 0) recurse(0, kind === 'vp' ? 0 : bound(nodes[0] as Internal, qs, iq))
       return log ? { visited, pruned, distanceEvaluations: evaluations } : undefined
@@ -293,36 +302,36 @@ function buildTree(kind: 'kd' | 'ball' | 'vp', x: TensorLike, options: TreeOptio
     const indices = new Int32Array(qs.n * k)
     const distances = new Float64Array(qs.n * k)
     const logs: QueryLog[] = []
-    for (let r = 0; r < qs.n; r++) {
-      // The current best k, sorted by (distance, index).
-      const best: [number, number][] = []
-      const consider = (index: number, distance: number): void => {
-        if (
-          best.length === k &&
-          (distance > (best[k - 1]?.[0] ?? 0) || (distance === best[k - 1]?.[0] && index > (best[k - 1]?.[1] ?? 0)))
-        )
-          return
-        let pos = best.length
-        while (
-          pos > 0 &&
-          ((best[pos - 1]?.[0] ?? 0) > distance ||
-            ((best[pos - 1]?.[0] ?? 0) === distance && (best[pos - 1]?.[1] ?? 0) > index))
-        )
-          pos--
-        best.splice(pos, 0, [distance, index])
-        if (best.length > k) best.pop()
+    // The current best of a query, sorted by (distance, index): its rows of `distances` and `indices`, filled in place.
+    let row = 0
+    let count = 0
+    // Whether the kept entry at `slot` comes after a candidate: farther, or as far with a larger index.
+    const after = (slot: number, index: number, distance: number): boolean => {
+      const kept = distances[row + slot] as number
+      return kept > distance || (kept === distance && (indices[row + slot] as number) > index)
+    }
+    const consider = (index: number, distance: number): void => {
+      // A candidate that would sort after the k kept ones changes nothing; otherwise it moves the later ones down a slot.
+      let pos = count
+      if (count === k) {
+        if (!after(k - 1, index, distance)) return
+        pos = k - 1
+      } else count++
+      while (pos > 0 && after(pos - 1, index, distance)) {
+        distances[row + pos] = distances[row + pos - 1] as number
+        indices[row + pos] = indices[row + pos - 1] as number
+        pos--
       }
-      const visit = search(
-        (lower) => best.length === k && lower > (best[k - 1]?.[0] ?? 0),
-        consider,
-        options.log === true,
-      )
+      distances[row + pos] = distance
+      indices[row + pos] = index
+    }
+    const shouldPrune = (lower: number): boolean => count === k && lower > (distances[row + k - 1] as number)
+    for (let r = 0; r < qs.n; r++) {
+      row = r * k
+      count = 0
+      const visit = search(shouldPrune, consider, options.log === true)
       const l = visit(qs.data, r * d)
       if (l !== undefined) logs.push(l)
-      best.forEach(([dv, i], j) => {
-        indices[r * k + j] = i
-        distances[r * k + j] = dv
-      })
     }
     return {
       indices: fromStorage(indices, [qs.n, k], 'int32'),

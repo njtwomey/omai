@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../../testing/golden.ts'
 import { key, normal } from '../../random/index.ts'
-import { type Tensor, tensor, toFlat } from '../../tensor/index.ts'
+import {
+  arange,
+  argsort,
+  concat,
+  mod,
+  mul,
+  round,
+  stack,
+  type Tensor,
+  tensor,
+  toArray,
+  toFlat,
+} from '../../tensor/index.ts'
 import type { DistanceMetric } from '../geometry/index.ts'
 import { toDense } from '../sparse/index.ts'
 import * as S from './index.ts'
@@ -159,5 +171,62 @@ describe('approximate indexes', () => {
     expect(r4).toBeGreaterThan(r1)
     const ivfpq = S.ivfIndex(data, { lists: 8, key: key(10), pq: { m: 4, k: 16 } })
     expect(ivfpq.search(rows(1), 3, { nprobe: 8 }).indices.length).toBe(3)
+  })
+})
+
+describe('nearestColumns', () => {
+  it('is the head of a stable sort of each row, NaN last, leaving a row out of itself on request', () => {
+    // Rounded normals tie often; one row has NaN entries.
+    const rows = round(mul(normal(key(31), [6, 9]), 1.5))
+    const withNaN = concat([rows, tensor([[Number.NaN, 1, 0, Number.NaN, 1, 2, 0, 0, 1]])], 0)
+    for (const k of [0, 1, 4, 9]) {
+      const order = toArray(argsort(withNaN, -1)) as number[][]
+      expect(toArray(S.nearestColumns(withNaN, k)), `k = ${k}`).toEqual(order.map((row) => row.slice(0, k)))
+    }
+    const square = round(mul(normal(key(32), [7, 7]), 1.5))
+    const order = toArray(argsort(square, -1)) as number[][]
+    expect(toArray(S.nearestColumns(square, 3, { excludeSelf: true }))).toEqual(
+      order.map((row, r) => row.filter((j) => j !== r).slice(0, 3)),
+    )
+  })
+
+  it('refuses a k that is not a count of candidates', () => {
+    expect(() => S.nearestColumns([[1, 2, 3]], 4)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => S.nearestColumns([[1, 2, 3]], 3, { excludeSelf: true })).toThrow(
+      expect.objectContaining({ code: 'value' }),
+    )
+    expect(() => S.nearestColumns([[1, 2, 3]], 1.5)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => S.nearestColumns([1, 2, 3], 1)).toThrow(expect.objectContaining({ code: 'shape' }))
+  })
+})
+
+describe('tree queries, pinned', () => {
+  it('keep their answers, distances and query logs (FNV-1a digest of the records, taken before the queries were reworked)', () => {
+    const fnv = (s: string): number => {
+      let h = 0x811c9dc5
+      for (let c = 0; c < s.length; c++) {
+        h ^= s.charCodeAt(c)
+        h = Math.imul(h, 0x01000193) >>> 0
+      }
+      return h
+    }
+    // 120 points on a small lattice (ties and duplicates) and 15 queries off it.
+    const i = arange(0, 120)
+    const points = stack([mod(mul(i, 7), 11), mul(mod(mul(i, 5), 13), 0.5), mod(mul(i, 3), 7)], 1)
+    const j = arange(0, 15)
+    const queries = stack([mod(mul(j, 2.3), 11), mod(mul(j, 1.7), 6.5), mod(mul(j, 0.9), 7)], 1)
+    const record: unknown[] = []
+    for (const build of [S.kdTree, S.ballTree, S.vpTree])
+      for (const metric of ['euclidean', 'cityblock', 'chebyshev'] as const) {
+        const tree = build(points, { metric, leafSize: 3 })
+        for (const k of [1, 4, 17]) {
+          const r = tree.query(queries, k, { log: true })
+          record.push([toFlat(r.indices), toFlat(r.distances), r.logs])
+        }
+        for (const radius of [0, 1, 2.5]) record.push(tree.queryRadius(queries, radius, { log: true }))
+        record.push(tree.countNeighbours(queries, 1.5))
+      }
+    const text = JSON.stringify(record)
+    expect([text.length, fnv(text)]).toEqual([203026, 2780572130])
   })
 })

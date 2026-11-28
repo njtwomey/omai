@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { pairwiseDistances } from '../distances/index.ts'
+import { key, normal } from '../random/index.ts'
+import { mul, round, toFlat } from '../tensor/index.ts'
 import { revive, serialiseFitted } from './estimator.ts'
 import {
   kNeighboursClassifier,
   kNeighboursRegressor,
+  type NeighbourHits,
   nearestCentroid,
   neighbourIndex,
   neighbourWeights,
@@ -183,5 +185,70 @@ describe('nearest centroid', () => {
     s.advance({ steps: 8 })
     expect(s.fittedAt(7).params.classes).toEqual([0, 1])
     expect(s.fittedAt(3).params.classes).toEqual([0])
+  })
+})
+
+describe('the brute-force search', () => {
+  /** The search as a full sort of each row by distance, then index (how the brute force searched before it selected). */
+  const sortedRows = (all: readonly number[], rows: number, n: number, keep: (d: number) => boolean): number[][] =>
+    Array.from({ length: rows }, (_, r) =>
+      Array.from({ length: n }, (_, j) => j)
+        .filter((j) => keep(all[r * n + j] ?? Number.NaN))
+        .sort((p, q) => (all[r * n + p] ?? 0) - (all[r * n + q] ?? 0) || p - q),
+    )
+  const hitsOf = (all: readonly number[], n: number, rows: number[][]): NeighbourHits[] =>
+    rows.map((indices, r) => ({ indices, distances: indices.map((j) => all[r * n + j] ?? 0) }))
+
+  it('returns the head of each row sorted by distance then index, and the radius hits in that order', () => {
+    // Rounded normals: many equal distances, so the order of ties is checked too.
+    const points = round(mul(normal(key(21), [60, 2]), 1.5))
+    const queries = round(mul(normal(key(22), [12, 2]), 1.5))
+    for (const metric of ['euclidean', 'manhattan', 'chebyshev', 'cosine', 'hamming'] as const) {
+      const index = neighbourIndex(points, { metric, algorithm: 'brute' })
+      const all = toFlat(pairwiseDistances(queries, points, metric))
+      const full = sortedRows(all, 12, 60, () => true)
+      for (const k of [0, 1, 7, 60, 75, -3, 2.5])
+        expect(index.nearest(queries, k), `${metric}, k = ${k}`).toEqual(
+          hitsOf(
+            all,
+            60,
+            full.map((row) => row.slice(0, k)),
+          ),
+        )
+      for (const radius of [0, 1, 2.5])
+        expect(index.within(queries, radius), `${metric}, radius ${radius}`).toEqual(
+          hitsOf(
+            all,
+            60,
+            sortedRows(all, 12, 60, (d) => d <= radius),
+          ),
+        )
+    }
+  })
+
+  it('keeps the full sort of the rows when a distance is NaN', () => {
+    // Near overflow the product of the norms is infinite and the cosine distance NaN.
+    const points = [
+      [1e200, 1e200],
+      [1, 2],
+      [3, 1],
+      [1e200, -1e200],
+      [0, 1],
+    ]
+    const queries = [
+      [1e200, 1e200],
+      [1, 1],
+    ]
+    const index = neighbourIndex(points, { metric: 'cosine', algorithm: 'brute' })
+    const all = toFlat(pairwiseDistances(queries, points, 'cosine'))
+    expect(all.some(Number.isNaN)).toBe(true)
+    const full = sortedRows(all, 2, 5, () => true)
+    expect(index.nearest(queries, 3)).toEqual(
+      hitsOf(
+        all,
+        5,
+        full.map((row) => row.slice(0, 3)),
+      ),
+    )
   })
 })

@@ -114,6 +114,46 @@ function selectSmallest(
 }
 
 /**
+ * The columns of the `k` smallest entries of each row of a matrix of distances, nearest first, ties broken by the
+ * smaller column and NaN last: the head of each row as a stable sort would give it, found with a bounded heap of `k`
+ * (O(n log k) a row instead of sorting all n). The selection of {@link kNearest}, for searches that compute their own
+ * distances. The selection is not differentiable: a traced matrix is read through its concrete value.
+ *
+ * @param distances - Distances `[q, n]`.
+ * @param k - Columns per row: an integer from 0 to n (to n - 1 with `excludeSelf`).
+ * @param options - `excludeSelf` leaves column `r` out of row `r` (the distances of a point set to itself).
+ * @returns The columns `[q, k]`, int32.
+ * @throws OmaiError `shape` unless the distances are a matrix, `value` for a `k` out of range.
+ * @example
+ * ```ts
+ * import { nearestColumns } from 'omai-engine/numerics/spatial'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(nearestColumns([[3, 1, 2], [0, 5, 0]], 2)) // => [[1, 2], [0, 2]]
+ * ```
+ */
+export function nearestColumns(
+  distances: TensorLike,
+  k: number,
+  options: { readonly excludeSelf?: boolean } = {},
+): Tensor<'int32'> {
+  const t = primalOf(promoteFloat(distances)[0] as Value)
+  if (t.shape.length !== 2)
+    throw new OmaiError('shape', `nearestColumns: the distances must be [q, n], got [${t.shape.join(', ')}]`)
+  const [q = 0, n = 0] = t.shape
+  const excludeSelf = options.excludeSelf === true
+  if (!Number.isInteger(k) || k < 0 || k > n - (excludeSelf ? 1 : 0))
+    throw new OmaiError('value', `nearestColumns: k = ${k} must be an integer from 0 to ${n - (excludeSelf ? 1 : 0)}`)
+  const columns = new Int32Array(q * k)
+  const heapValue = new Float64Array(k)
+  const heapIndex = new Int32Array(k)
+  for (let r = 0; r < q; r++) {
+    selectSmallest(t.data, r * n, n, k, excludeSelf ? r : -1, heapValue, heapIndex)
+    columns.set(heapIndex, r * k)
+  }
+  return fromStorage(columns, [q, k], 'int32')
+}
+
+/**
  * The k nearest neighbours by computing every distance (sklearn's brute algorithm): exact, O(n q d), the reference for
  * the trees and approximate indexes. Ties are broken by index.
  *
