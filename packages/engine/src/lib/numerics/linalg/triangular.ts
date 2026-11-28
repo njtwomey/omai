@@ -111,6 +111,7 @@ export interface SolveTriangularOptions {
  * @param b - Right-hand side `[n, k]`.
  * @param options - Triangle, transpose and unit diagonal.
  * @returns The solution `[n, k]`.
+ * @throws OmaiError with code `shape` when `b` has not n rows.
  * @example
  * ```ts
  * import { triangularSolve } from 'omai-engine/numerics/linalg'
@@ -124,12 +125,14 @@ export function triangularSolve(a: Value, b: Value, options: TriangularOptions):
 
 /**
  * Solve a triangular system `a x = b` by substitution (scipy.linalg.solve_triangular). Only the chosen triangle of `a`
- * is read. Batches broadcast; a 1-D right-hand side is a vector.
+ * is read. Batches broadcast, and a triangle without a batch of its own serves a whole batch of right-hand sides in one
+ * pass; a 1-D right-hand side is a vector.
  *
  * @param a - Triangular matrix `[..., n, n]`.
  * @param b - Right-hand side `[..., n, k]` or `[n]`.
  * @param options - Triangle, transpose and unit diagonal.
  * @returns The solution, with the shape of `b`; differentiable in both arguments.
+ * @throws OmaiError with code `shape` when `b` has not n rows (n entries for a vector): a batch of vectors is `[..., n, 1]`.
  * @concept linear-algebra
  * @example
  * ```ts

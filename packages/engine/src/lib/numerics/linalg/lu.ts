@@ -118,8 +118,8 @@ export interface SolveOptions {
 }
 
 /**
- * Solve a square linear system A x = b by LU with partial pivoting (numpy.linalg.solve). Batches broadcast; a
- * 1-D right-hand side is a vector. With `assume` the structure is taken as known and the matching route runs instead: Cholesky for
+ * Solve a square linear system A x = b by LU with partial pivoting (numpy.linalg.solve). Batches broadcast, and a matrix
+ * without a batch of its own is factored once for a whole batch of right-hand sides; a 1-D right-hand side is a vector. With `assume` the structure is taken as known and the matching route runs instead: Cholesky for
  * `'spd'` (1.6 times faster than LU at n = 200, 1.4 at n = 100), substitution for a triangle (40 times at n = 200) and a division
  * for a diagonal (O(n): 320 times at n = 200).
  *

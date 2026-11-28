@@ -133,7 +133,8 @@ export function cholesky(a: TensorLike, options: CholeskyOptions = {}): Value {
 }
 
 /**
- * Solve A x = b given the Cholesky factor L of A (scipy.linalg.cho_solve), by two triangular solves.
+ * Solve A x = b given the Cholesky factor L of A (scipy.linalg.cho_solve), by two triangular solves. Batches broadcast, and
+ * a factor without a batch of its own serves a whole batch of right-hand sides in one pass; a 1-D right-hand side is a vector.
  *
  * @param l - Lower Cholesky factor `[..., n, n]`.
  * @param b - Right-hand side `[..., n, k]` or `[n]`.

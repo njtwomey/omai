@@ -3,7 +3,7 @@
 // laid side by side for one factorisation, and the row check of a right-hand side.
 import { describe, expect, it } from 'vitest'
 import { OmaiError } from '../../base/index.ts'
-import { cast, tensor, toArray } from '../../tensor/index.ts'
+import { cast, primalOf, tensor, toArray } from '../../tensor/index.ts'
 import { assemble, float64Of, matrices, matrixViews, pairMatrices, requireRows, solveColumns } from './_matrix.ts'
 import * as L from './index.ts'
 
@@ -26,7 +26,7 @@ describe('matrixViews and matrices', () => {
     ])
     expect(views[1]?.buffer).toBe(x.data.buffer)
     expect(matrices(x)[1]?.buffer).not.toBe(x.data.buffer)
-    const single = matrixViews(cast(x, 'float32'))
+    const single = matrixViews(primalOf(cast(x, 'float32')))
     expect(single[1]).toBeInstanceOf(Float64Array)
     expect(Array.from(single[1] ?? [])).toEqual([5, 6, 7, 8])
     expect(float64Of(x.data)).toBe(x.data)
