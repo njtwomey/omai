@@ -21,7 +21,7 @@ import {
   type LbfgsOptions,
   type LbfgsState,
   type LearningRate,
-  lbfgsAlgorithm,
+  lbfgsFlatAlgorithm,
 } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
 import { add, div, item, norm, type Tensor, treeMap, treePaths, type Value } from '../../tensor/index.ts'
@@ -505,11 +505,12 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       options.penalty === undefined
         ? f
         : (p: Params): Value => add(f(p), (options.penalty as (p: Params, step: number) => Value)(p, phase.start))
-    const of = (p: unknown): Value => objective(p as Params)
+    // One flat objective for the algorithm and the unravelling of its iterates.
+    const flat = flatObjective((p: unknown): Value => objective(p as Params), s.params)
     lbfgsOf = {
       start: phase.start,
-      algorithm: lbfgsAlgorithm(of, s.params, planned.lbfgs ?? {}),
-      unravel: flatObjective(of, s.params).unravel,
+      algorithm: lbfgsFlatAlgorithm(flat, planned.lbfgs ?? {}),
+      unravel: flat.unravel,
     }
     return lbfgsOf
   }

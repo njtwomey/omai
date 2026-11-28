@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { argmaxOf, argminOf, varianceOf } from '../base/index.ts'
-import { asTensor, toFlat } from '../tensor/index.ts'
+import { choleskyJitter } from '../numerics/linalg/index.ts'
+import { foldIn, type Key, key, normal } from '../random/index.ts'
+import { add, asTensor, diagonal, div, matmul, mul, ones, reshape, toFlat, zeros } from '../tensor/index.ts'
 import { iterate, runAlgorithm } from '../trace/index.ts'
 import {
   type BayesianOptimisationState,
   bayesianOptimisationAlgorithm,
   expectedImprovement,
   fitGpSurrogate,
+  type GpSurrogate,
   gpSurrogate,
   lowerConfidenceBound,
   ucbBeta,
@@ -173,11 +176,117 @@ describe('bayesianOptimisationAlgorithm', () => {
     expect(() => bayesianOptimisationAlgorithm(forrester, unit, { batch: { size: 2, strategy: 'thompson' } })).toThrow()
   })
 
+  it('takes a default grid within the acquisition limit, and Sobol points where no regular grid fits', () => {
+    const bowl = (x: readonly number[]): number => x.reduce((a, b) => a + (b - 0.3) ** 2, 0)
+    const cube = (d: number) => ({ lo: toFlat(zeros([d])), hi: toFlat(ones([d])) })
+    const points = (d: number, acquisition: 'ei' | 'thompson'): number =>
+      (bayesianOptimisationAlgorithm(bowl, cube(d), { acquisition }).config as { readonly grid: number }).grid
+    // The regular grids of the other acquisitions are as before (15^3, 8^4, 3^8, 3^10 points).
+    expect([3, 4, 8, 10].map((d) => points(d, 'ei'))).toEqual([3375, 4096, 6561, 59049])
+    // Thompson sampling takes the largest side within 2048 points: 12^3, 6^4, 4^5.
+    expect([1, 2, 3, 4, 5].map((d) => points(d, 'thompson'))).toEqual([201, 1681, 1728, 1296, 1024])
+    // From 7 dimensions (Thompson) and 11 (the others) not even 3 a side fit: Sobol' points, the same in every run.
+    expect(points(7, 'thompson')).toBe(2048)
+    expect(points(11, 'ei')).toBe(4096)
+    const s = runAlgorithm(bayesianOptimisationAlgorithm(bowl, cube(11), { init: 12, maxIterations: 10 }), {
+      maxSteps: 1,
+      seed: 0,
+    }).state
+    expect(s.grid).toHaveLength(4096)
+    expect(s.grid.every((p) => p.length === 11 && p.every((v) => v >= 0 && v <= 1))).toBe(true)
+    expect(s.evaluations).toBe(13)
+    const again = runAlgorithm(bayesianOptimisationAlgorithm(bowl, cube(11), { init: 12, maxIterations: 10 }), {
+      maxSteps: 0,
+      seed: 3,
+    }).state
+    expect(again.grid).toEqual(s.grid)
+  })
+
   it('refuses a malformed box and Thompson sampling off the grid', () => {
     expect(() => bayesianOptimisationAlgorithm(forrester, { lo: [1], hi: [0] })).toThrow()
     expect(() =>
       bayesianOptimisationAlgorithm(forrester, unit, { acquisition: 'thompson', search: 'lbfgsb' }),
     ).toThrow()
     expect(() => bayesianOptimisationAlgorithm(forrester, unit, { acquisition: 'thompson', grid: 3000 })).toThrow()
+  })
+})
+
+describe('bayesianOptimisationAlgorithm: Thompson draws and L-BFGS-B seeds', () => {
+  // One draw as the loop made it before its draws shared a factor: the covariance on the grid factored for this draw alone.
+  const drawOf = (surrogate: GpSurrogate, mean: readonly number[], grid: readonly (readonly number[])[], k: Key) => {
+    const cov = surrogate.covariance(grid)
+    const scale = Math.max(...toFlat(diagonal(cov)), 1e-300)
+    const l = choleskyJitter(div(cov, scale)).l
+    const z = normal(k, [grid.length, 1])
+    return toFlat(add(asTensor(mean), mul(reshape(matmul(l, z), [-1]), Math.sqrt(scale))))
+  }
+  const kernel = { lengthScales: [0.15], kernelScale: 20, noise: 1e-6 }
+
+  it('draws a Thompson batch from one factor, each draw the one its own key gives', () => {
+    const alg = bayesianOptimisationAlgorithm(forrester, unit, {
+      init: 4,
+      grid: 41,
+      kernel,
+      acquisition: 'thompson',
+      batch: { size: 3 },
+    })
+    const root = key(5)
+    const s = alg.init(root)
+    // The proposal's key is foldIn(root, 2): the first draw takes foldIn(k, 0), batch member j foldIn(foldIn(k, 2), j).
+    const k = foldIn(root, 2)
+    const surrogate = gpSurrogate(s.x, s.y, kernel)
+    expect(s.draw).toEqual(drawOf(surrogate, s.mean, s.grid, foldIn(k, 0)))
+    for (const j of [1, 2]) {
+      const want = drawOf(surrogate, s.mean, s.grid, foldIn(foldIn(k, 2), j)).map((v) => -v)
+      expect(s.batchAcquisition?.[j]).toEqual(want)
+    }
+  })
+
+  it('draws Thompson batch members under a liar from the conditioned surrogate', () => {
+    const alg = bayesianOptimisationAlgorithm(forrester, unit, {
+      init: 4,
+      grid: 41,
+      kernel,
+      acquisition: 'thompson',
+      batch: { size: 2, strategy: 'constant-liar-min' },
+    })
+    const root = key(9)
+    const s = alg.init(root)
+    const k = foldIn(root, 2)
+    expect(s.draw).toEqual(drawOf(gpSurrogate(s.x, s.y, kernel), s.mean, s.grid, foldIn(k, 0)))
+    const xs = [...s.x, s.next]
+    const ys = [...s.y, Math.min(...s.y)]
+    const conditioned = gpSurrogate(xs, ys, kernel)
+    const mean = conditioned.predict(s.grid).mean
+    const want = drawOf(conditioned, mean, s.grid, foldIn(foldIn(k, 2), 1)).map((v) => -v)
+    expect(s.batchAcquisition?.[1]).toEqual(want)
+  })
+
+  it('refines from the three best grid points by L-BFGS-B (points pinned from the sort-based seeding)', () => {
+    const s = last(bayesianOptimisationAlgorithm(forrester, unit, { init: 4, grid: 21, search: 'lbfgsb' }), 3)
+    const pinned = [
+      0.5408851159736514, 0.29699058923870325, 0.15125859342515469, 0.8780519478023052, 0, 0.1921224116149594,
+      0.16874837327737294,
+    ]
+    expect(s.x.map((p) => p[0])).toEqual(pinned.map((v) => expect.closeTo(v, 10)))
+    expect(s.next[0]).toBeCloseTo(0.4156896116412941, 10)
+    const branin = ([a = 0, b = 0]: readonly number[]): number =>
+      (b - (5.1 / (4 * Math.PI ** 2)) * a * a + (5 / Math.PI) * a - 6) ** 2 +
+      10 * (1 - 1 / (8 * Math.PI)) * Math.cos(a) +
+      10
+    const box = { lo: [-5, 0], hi: [10, 15] }
+    const options = { init: 5, grid: 11, search: 'lbfgsb', acquisition: 'ucb' } as const
+    const t = runAlgorithm(bayesianOptimisationAlgorithm(branin, box, options), { maxSteps: 3, seed: 1 }).state
+    const points = [
+      [2.9212403809651732, 7.190369185991585],
+      [-3.3379705948755145, 14.847779567353427],
+      [1.5568287763744593, 1.7106405459344387],
+      [9.328648280352354, 9.074739692732692],
+      [7.248446117155254, 2.3914665961638093],
+      [-5, 9.306158478969918],
+      [2.7227740611385087, 15],
+      [-5, 0],
+    ]
+    expect(t.x).toEqual(points.map((p) => p.map((v) => expect.closeTo(v, 9))))
   })
 })

@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { bitsBlock } from './_bits.ts'
+import { bitsBlockInto } from './_bits.ts'
 import { philox4x32 } from './philox.ts'
 
 /**
@@ -108,10 +108,7 @@ export function foldIn(k: Key, data: number): Key {
  */
 export function randomBits(k: Key, n: number): Uint32Array {
   const out = new Uint32Array(n)
-  for (let block = 0; block * 4 < n; block++) {
-    const words = bitsBlock(k.words, block)
-    for (let j = 0; j < 4 && block * 4 + j < n; j++) out[block * 4 + j] = words[j] ?? 0
-  }
+  for (let block = 0; block * 4 < n; block++) bitsBlockInto(k.words, block, out, block * 4, Math.min(4, n - block * 4))
   return out
 }
 

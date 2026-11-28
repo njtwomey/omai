@@ -26,7 +26,6 @@ import {
   sum,
   type Tensor,
   type TensorLike,
-  toFlat,
   tril,
   type Value,
 } from '../../tensor/index.ts'
@@ -40,6 +39,7 @@ import {
   diagPart,
   identity,
   matrices,
+  matrixViews,
   mT,
   requireSymmetric,
   squareSize,
@@ -63,10 +63,15 @@ const choleskyPrimitive: Primitive<CholeskyParams> = definePrimitive<CholeskyPar
   impl: ([a], { symmetrise }) => {
     const x = a as NonNullable<typeof a>
     const n = squareSize(x.shape, 'cholesky')
-    const parts = matrices(x, 'cholesky').map((m) => {
-      if (!symmetrise) requireSymmetric(m, n, 'cholesky')
-      return choleskyKernel(m, n)
-    })
+    // The kernel reads its input without writing to it, so float64 matrices are read in place rather than copied.
+    const parts = (x.data instanceof Float64Array ? matrixViews(x.data, n, 'cholesky') : matrices(x, 'cholesky')).map(
+      (m) => {
+        if (!symmetrise) requireSymmetric(m, n, 'cholesky')
+        return choleskyKernel(m, n)
+      },
+    )
+    if (parts.length === 1 && x.dtype === 'float64')
+      return [x.backend.wrap('float64', [...x.shape], parts[0] as Float64Array)]
     return [assemble(x, x.dtype as FloatDType, x.shape.slice(0, -2), [n, n], parts)]
   },
   // dL = L Phi(L^{-1} sym(dA) L^{-T}) (Murray 2016), with the input tangent symmetrised.
@@ -181,11 +186,16 @@ export interface JitteredCholesky {
 export function choleskyJitter(a: TensorLike, maxJitter = 1e-4): JitteredCholesky {
   const [av] = promoteFloat(a) as [Value]
   const n = squareSize(av.shape, 'choleskyJitter')
-  assertFinite('choleskyJitter', toFlat(primalOf(av)))
-  // A jitter does not repair asymmetry either, so the ladder is not walked for it.
-  if (av.shape.length === 2) requireSymmetric(toFlat(primalOf(av)), n, 'choleskyJitter')
+  // The checks read the primal's numbers where they are, without copying them.
+  const data = primalOf(av).data
+  assertFinite('choleskyJitter', data)
+  // A jitter does not repair asymmetry either, so the ladder is not walked for it. A matrix that passed this check (and
+  // the same plus a multiple of the identity) is factored without the primitive checking it again.
+  const single = av.shape.length === 2
+  if (single) requireSymmetric(data, n, 'choleskyJitter')
+  const options = { symmetrise: single }
   try {
-    const l = cholesky(av)
+    const l = cholesky(av, options)
     // A pivot below eps^2 of the largest diagonal entry is a matrix that is singular to working precision whatever its
     // factorisation says (a solve with it divides by that pivot twice and overflows): it takes the ladder as well.
     if (pivotsAdequate(l, av, n)) return { l, jitter: 0 }
@@ -196,7 +206,7 @@ export function choleskyJitter(a: TensorLike, maxJitter = 1e-4): JitteredCholesk
   for (let rel = 1e-10; rel <= maxJitter * (1 + 1e-12); rel *= 10) {
     const jitter = rel * scale
     try {
-      return { l: cholesky(add(av, mul(identity(n, av), jitter))), jitter }
+      return { l: cholesky(add(av, mul(identity(n, av), jitter)), options), jitter }
     } catch {
       // Try the next rung.
     }
@@ -207,8 +217,8 @@ export function choleskyJitter(a: TensorLike, maxJitter = 1e-4): JitteredCholesk
 /** Whether every pivot of the factor satisfies l_jj^2 >= eps^2 max_j a_jj (about 5e-32 of the largest diagonal entry). */
 function pivotsAdequate(l: Value, a: Value, n: number): boolean {
   if (a.shape.length !== 2) return true
-  const factor = toFlat(primalOf(l))
-  const input = toFlat(primalOf(a))
+  const factor = primalOf(l).data
+  const input = primalOf(a).data
   let largest = 0
   for (let j = 0; j < n; j++) largest = Math.max(largest, input[j * n + j] ?? 0)
   const floor = Number.EPSILON * Number.EPSILON * largest

@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive } from '../../autodiff/index.ts'
-import { key, normal } from '../../random/index.ts'
-import { matmul, softmax, sum, swapaxes, tanh, tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
+import { key, normal, uniform } from '../../random/index.ts'
+import {
+  cast,
+  eye,
+  greater,
+  less,
+  logicalOr,
+  matmul,
+  softmax,
+  sum,
+  swapaxes,
+  tanh,
+  tensor,
+  toArray,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import {
   attention,
   attentionReach,
@@ -154,6 +169,26 @@ describe('attention', () => {
     const strided = sparseAttentionMask(16, 'strided', { stride: 4, causal: true })
     expect(toArray(attentionReach(strided, 1))).not.toEqual(toArray(causalMask(16)))
     expect(toArray(attentionReach(strided, 2))).toEqual(toArray(causalMask(16)))
+  })
+
+  it('the reach by repeated squaring is the product of the layers one by one', () => {
+    // The definition: reach_l = reach_{l-1} (mask OR I) in boolean arithmetic, from reach_0 = I.
+    const layerByLayer = (mask: Value, layers: number): number[][] => {
+      const size = mask.shape[0] ?? 0
+      const step = cast(logicalOr(cast(mask, 'bool'), cast(eye(size), 'bool')), 'float64')
+      let reach = eye(size) as Value
+      for (let l = 0; l < layers; l++) reach = cast(greater(matmul(reach, step), 0), 'float64')
+      return toArray(cast(reach, 'bool')) as number[][]
+    }
+    const masks = [
+      sparseAttentionMask(24, 'sliding', { window: 1, causal: true }),
+      sparseAttentionMask(24, 'dilated', { window: 2, dilation: 3 }),
+      sparseAttentionMask(24, 'bigbird', { window: 0, globals: 0, random: 1, key: key(4) }),
+      less(uniform(key(5), [24, 24]), 0.06),
+    ]
+    for (const mask of masks)
+      for (const layers of [0, 1, 2, 3, 5, 6, 7, 8, 13, 30])
+        expect(toArray(attentionReach(mask, layers))).toEqual(layerByLayer(mask, layers))
   })
 
   it('mask density counts the allowed pairs', () => {

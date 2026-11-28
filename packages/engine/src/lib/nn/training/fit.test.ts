@@ -269,3 +269,30 @@ describe('fit phases', () => {
     expect(final).toBeLessThan(afterAdam)
   })
 })
+
+describe('an L-BFGS phase builds its flat objective once', () => {
+  it('gives the losses it gave when the phase flattened the parameters twice (pinned)', () => {
+    const rows = asTensor([
+      [0.1, 0.2],
+      [0.4, 0.3],
+      [0.9, 0.1],
+      [0.3, 0.8],
+      [0.6, 0.6],
+      [0.2, 0.5],
+    ])
+    const targets = add(matmul(rows, [[1.5], [-2]]), mul(reshape(linspace(0, 1, 6), [6, 1]), 0.1))
+    const r = NN.fit(NN.mlp([2, 4, 1], { key: key(8) }), xy(rows, targets), {
+      loss: mse,
+      phases: [
+        { name: 'adam', optimizer: adam({ learningRate: 0.01 }), steps: 5 },
+        { name: 'lbfgs', lbfgs: {}, steps: 8 },
+      ],
+    })
+    const pinned = [
+      0.7221172631698409, 0.6915927460961663, 0.6657577133823773, 0.6430836249020504, 0.6239508990749311,
+      0.4663380439063705, 0.45039225449972203, 0.36972040569824527, 0.3190718777471186, 0.2733290446953814,
+      0.1499809722215608, 0.0526676528721513, 0.04096541921945982,
+    ]
+    expect(r.losses).toEqual(pinned.map((v) => expect.closeTo(v, 12)))
+  })
+})

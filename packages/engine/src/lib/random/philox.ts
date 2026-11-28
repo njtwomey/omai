@@ -3,24 +3,7 @@
  * computed exactly in float64 arithmetic. It is the counter-based generator underneath every key in omai.
  */
 
-const M0 = 0xd2511f53
-const M1 = 0xcd9e8d57
-const W0 = 0x9e3779b9
-const W1 = 0xbb67ae85
-
-/** High 32 bits of the 64-bit product of two unsigned 32-bit integers, exact in float64 arithmetic. */
-function mulhi(a: number, b: number): number {
-  const aLo = a & 0xffff
-  const aHi = a >>> 16
-  const bLo = b & 0xffff
-  const bHi = b >>> 16
-  const ll = aLo * bLo
-  const lh = aLo * bHi
-  const hl = aHi * bLo
-  const hh = aHi * bHi
-  const mid = (ll >>> 16) + (lh & 0xffff) + (hl & 0xffff)
-  return (hh + (lh >>> 16) + (hl >>> 16) + (mid >>> 16)) >>> 0
-}
+import { philoxInto } from './_philox.ts'
 
 /**
  * The Philox4x32-10 block function (Salmon et al., 2011): a keyed bijection from a 128-bit counter to 128 random bits.
@@ -43,19 +26,7 @@ export function philox4x32(
   counter: readonly [number, number, number, number],
   key: readonly [number, number],
 ): [number, number, number, number] {
-  let [c0, c1, c2, c3] = counter
-  let [k0, k1] = key
-  for (let round = 0; round < 10; round++) {
-    const hi0 = mulhi(M0, c0)
-    const lo0 = Math.imul(M0, c0) >>> 0
-    const hi1 = mulhi(M1, c2)
-    const lo1 = Math.imul(M1, c2) >>> 0
-    c0 = (hi1 ^ c1 ^ k0) >>> 0
-    c1 = lo1
-    c2 = (hi0 ^ c3 ^ k1) >>> 0
-    c3 = lo0
-    k0 = (k0 + W0) >>> 0
-    k1 = (k1 + W1) >>> 0
-  }
-  return [c0, c1, c2, c3]
+  const out = new Uint32Array(4)
+  philoxInto(counter[0], counter[1], counter[2], counter[3], key[0], key[1], out, 0, 4)
+  return [out[0] as number, out[1] as number, out[2] as number, out[3] as number]
 }

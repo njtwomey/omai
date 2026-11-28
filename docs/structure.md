@@ -650,8 +650,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   (statistic, p-value, degrees of freedom, effect size, alternative, method, assumptions), `MetricResult` (estimate,
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
 - `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum`, `maxOf`, `minOf`, `argmaxOf`,
-  `argminOf` (loops, never spreading arrays into `Math.max`), `range`, `linspaceNumbers`, `popcount` (subset sizes of
-  bitmasks).
+  `argminOf` (loops, never spreading arrays into `Math.max`), `argTopKOf` (the indices of the k largest in one pass, ties
+  to the smaller index), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
@@ -1941,7 +1941,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   updates).
 - `minimize/quasi-newton.ts`: `bfgs` (a port of scipy's BFGS: inverse-Hessian updates, optional Powell damping, the
   final inverse Hessian; `bfgsInverseUpdate`), `lbfgs` (the two-loop recursion `twoLoopRecursion`, memory m, the
-  More-Thuente search), each traced (objective, gradient norm, step, line-search trials, curvature pairs).
+  More-Thuente search; `lbfgsFlatAlgorithm` runs it on a flat objective the caller keeps), each traced (objective, gradient norm, step, line-search trials, curvature pairs).
 - `minimize/lbfgsb.ts`: `lbfgsb` (Byrd-Lu-Nocedal-Zhu: the generalised Cauchy point on the compact limited-memory model,
   subspace minimisation with the Morales-Nocedal projection, the bounded More-Thuente search, restarts on failure;
   scipy's stopping tests), `projectedGradientNorm`.
@@ -4500,7 +4500,8 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `semi-supervised.ts`: rows with target `-1` (NaN for regression) are unlabelled. `selfTraining`, `coTraining` (two
   feature views, shared labelled set, product of the views) and `triTraining` (Zhou and Li's error and size conditions)
   over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
-  each round's confidence, proposed rows and counts per class); `labelPropagation` and `labelSpreading`
+  each round's confidence of the rows it scored (the unlabelled ones, every row with `fullConfidence`), proposed rows
+  and counts per class); `labelPropagation` and `labelSpreading`
   (`sklearn.semi_supervised`, rbf and neighbour graphs, with the algorithms of both) and their exact forms on a given
   affinity, `harmonicLabels` (Zhu, Ghahramani and Lafferty 2003) and `spreadLabels` (the closed form of Zhou et al. 2004); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
   regularisation, closed form); `s3vm` (Joachims' transductive SVM, one pair switch or weight doubling per step) over any
@@ -4549,7 +4550,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums, with `returnStates` the
   states S_i and normalisers z_i); the masks of sparse attention, `sparseAttentionMask` (`full`, `sliding`, `dilated`,
   `strided`, `global`, `bigbird` with random keys from a key, each optionally causal), `attentionReach` (the boolean
-  power of mask OR I over layers) and `maskDensity`; weights are tapped by the modules.
+  power of mask OR I over layers, by repeated squaring) and `maskDensity`; weights are tapped by the modules.
 - `functional/positional.ts`: sinusoidal and learned positions, rotary angles and `applyRotary` (half or interleaved
   pairs, partial rotary, position interpolation), ALiBi slopes and bias.
 - `functional/coordinate-encodings.ts`: the encodings of neural fields: `positionalEncoding` (the NeRF gamma(p), octaves of
@@ -4908,7 +4909,9 @@ resumed at trial t draws exactly what an uninterrupted run would.
   bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
   noise fitted or fixed, or a kernel given by hand (`gpSurrogate` of `surrogate.ts`); the next point on the grid or
   refined by L-BFGS-B; batches filled by the kriging believer, constant liars or independent Thompson draws, with the
-  fantasies and the acquisition before each pick in the state. Constraints and forest surrogates are not there yet.
+  fantasies and the acquisition before each pick in the state; Thompson draws of one surrogate share one factor of its
+  covariance. The default grid fits the acquisition's limit (the largest side within it, scrambled Sobol' points where
+  not even 3 a side fit). Constraints and forest surrogates are not there yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),
