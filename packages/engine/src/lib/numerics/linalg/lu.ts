@@ -17,14 +17,14 @@ import {
   expandDims,
   type FloatDType,
   fromStorage,
+  isTraced,
   type MaybeZero,
   matmul,
-  neg,
   type Primitive,
   primalOf,
   promoteFloat,
   squeeze,
-  sub,
+  stopGradient,
   type Tensor,
   type TensorLike,
   toFlat,
@@ -33,11 +33,11 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { assertFinite } from '../_vector.ts'
-import { luKernel, solveKernel, triangularKernel } from './_kernels.ts'
+import { luFactorsOf, luSolveFactored, spdInverseFactored, spdSolveFactored } from './_factored.ts'
+import { luKernel, luSolveKernel, solveKernel } from './_kernels.ts'
 import {
   asColumns,
   assemble,
-  batchSolve,
   broadcastSolve,
   diagPart,
   float64Of,
@@ -51,12 +51,14 @@ import {
   solveColumns,
   squareSize,
 } from './_matrix.ts'
-import { cholesky, choSolve } from './cholesky.ts'
+import { cholesky } from './cholesky.ts'
 import { solveTriangular, triangularSolve } from './triangular.ts'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // solve
 
+// The fused solve of concrete operands: one primitive, one LU. Inside a transformation `solve` takes the factored route
+// (`_factored.ts`), whose derivative rules reuse the LU, so this primitive has no rules of its own.
 const solvePrimitive: Primitive<null> = definePrimitive<null>({
   name: 'solve',
   abstractEval: (xs) => {
@@ -83,23 +85,6 @@ const solvePrimitive: Primitive<null> = definePrimitive<null>({
     const parts = as.map((m, i) => solveKernel(m, bs[i] as Float64Array, n, k))
     return [assemble(bv, dtype, batch, [n, k], parts)]
   },
-  // X = A^{-1} B: dX = A^{-1} (dB - dA X).
-  jvp: ([a], [ta, tb], _p, [x]) => {
-    let rhs: MaybeZero = tb ?? null
-    if (ta !== null && ta !== undefined) {
-      const term = matmul(ta, x as Value)
-      rhs = rhs === null ? neg(term) : sub(rhs, term)
-    }
-    return [rhs === null ? null : bind1(solvePrimitive, [a as Value, rhs], null)]
-  },
-  // dB = A^{-T} dX, dA = -dB X^T.
-  vjp: ([g], [a], _p, [x]) => {
-    if (g === null || g === undefined) return [null, null]
-    const gb = bind1(solvePrimitive, [mT(a as Value), g], null)
-    return [neg(matmul(gb, mT(x as Value))), gb]
-  },
-  // Solves map over leading batch axes; a shared matrix against a batched right-hand side is not copied along the batch.
-  batch: (xs, ds, p, n) => batchSolve(solvePrimitive, xs, ds, p, n),
 })
 
 /** What `solve` may assume about its matrix instead of finding out (scipy's `assume_a`, with the two triangles and the diagonal). */
@@ -121,7 +106,8 @@ export interface SolveOptions {
  * Solve a square linear system A x = b by LU with partial pivoting (numpy.linalg.solve). Batches broadcast, and a matrix
  * without a batch of its own is factored once for a whole batch of right-hand sides; a 1-D right-hand side is a vector. With `assume` the structure is taken as known and the matching route runs instead: Cholesky for
  * `'spd'` (1.6 times faster than LU at n = 200, 1.4 at n = 100), substitution for a triangle (40 times at n = 200) and a division
- * for a diagonal (O(n): 320 times at n = 200).
+ * for a diagonal (O(n): 320 times at n = 200). The derivative reuses the factorisation of the value (the LU, or the Cholesky
+ * factor for `'spd'`) instead of factoring again, and an input that needs no derivative gets none computed.
  *
  * @param a - Square matrix `[..., n, n]`.
  * @param b - Right-hand side `[..., n, k]` or `[n]`.
@@ -145,9 +131,14 @@ export function solve(a: TensorLike, b: TensorLike, options: SolveOptions = {}):
   const [av, bv] = promoteFloat(a, b) as [Value, Value]
   const assume = options.assume ?? 'general'
   requireRows('solve', av.shape, bv.shape)
-  if (assume === 'spd') return choSolve(cholesky(av), bv)
   if (assume === 'lower' || assume === 'upper') return solveTriangular(av, bv, { lower: assume === 'lower' })
   const cols = asColumns(av, bv)
+  if (assume === 'spd') {
+    // The Cholesky factor of the (broadcast) matrix, computed once; the derivative goes through the matrix and reuses it.
+    const [as, bs] = broadcastSolve(av, cols.b)
+    const x = spdSolveFactored(as, cholesky(stopGradient(as)), bs)
+    return cols.vector ? squeeze(x, -1) : x
+  }
   if (assume === 'diagonal') {
     const n = squareSize(av.shape, 'solve')
     const d = diagPart(av)
@@ -163,28 +154,49 @@ export function solve(a: TensorLike, b: TensorLike, options: SolveOptions = {}):
     return cols.vector ? squeeze(x, -1) : x
   }
   const [ab, bb] = broadcastSolve(av, cols.b)
-  const x = bind1(solvePrimitive, [ab, bb], null)
+  let x: Value
+  if (isTraced(ab) || isTraced(bb)) {
+    // Inside a transformation: the LU of the value, kept for the derivative rules.
+    const [factor, piv] = luFactorsOf(ab, 'solve')
+    x = luSolveFactored(ab, factor, piv, bb)
+  } else x = bind1(solvePrimitive, [ab, bb], null)
   return cols.vector ? squeeze(x, -1) : x
 }
 
+/** Options of {@link inv}. */
+export interface InvOptions {
+  /**
+   * The structure of `a`, trusted without a scan, as for {@link solve}: `'spd'` (the inverse from the Cholesky factor, LAPACK's
+   * `potri`: 4 to 5 times faster than LU, exactly symmetric; only the symmetric part is read), `'lower'` or `'upper'` (a
+   * triangular inverse), `'diagonal'` (the reciprocals of the diagonal) or `'general'` (LU, the default).
+   */
+  readonly assume?: SolveAssumption
+}
+
 /**
- * The inverse of a square matrix (numpy.linalg.inv), as the solution of A X = I.
+ * The inverse of a square matrix (numpy.linalg.inv), as the solution of A X = I. With `assume` the structure is taken as known:
+ * `'spd'` inverts from the Cholesky factor without solving against the identity (scipy's `cho_solve` against the identity, or
+ * LAPACK's `potri`), and its derivative needs no factorisation at all.
  *
  * @param a - Square matrix `[..., n, n]`.
+ * @param options - `assume`: the structure of `a`.
  * @returns A^{-1}, differentiable.
- * @throws OmaiError with code `value` when the input has a NaN or infinite entry.
+ * @throws OmaiError with code `value` when the input has a NaN or infinite entry, when it is singular, or when it violates `assume`.
  * @index function Matrix inverse, batched and differentiable.
  * @example
  * ```ts
  * import { inv } from 'omai-engine/numerics/linalg'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(inv([[2, 0], [0, 4]])) // => [[0.5, 0], [0, 0.25]]
+ * toArray(inv([[4, 2], [2, 2]], { assume: 'spd' })) // => [[0.5, -0.5], [-0.5, 1]]
  * ```
  */
-export function inv(a: TensorLike): Value {
+export function inv(a: TensorLike, options: InvOptions = {}): Value {
   const [av] = promoteFloat(a) as [Value]
   const n = squareSize(av.shape, 'inv')
-  return namingNonFinite('inv', () => solve(av, identity(n, av)))
+  const assume = options.assume ?? 'general'
+  if (assume === 'spd') return namingNonFinite('inv', () => spdInverseFactored(av, cholesky(stopGradient(av))))
+  return namingNonFinite('inv', () => solve(av, identity(n, av), { assume }))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -344,36 +356,14 @@ export function luSolve(
   const n = packed.shape[0] ?? 0
   const rhs = concreteOrThrow(promoteFloat(b)[0] as Tensor, 'luSolve')
   const k = rhs.shape.length === 1 ? 1 : (rhs.shape[1] ?? 1)
-  const x = rhs.data instanceof Float64Array ? rhs.data.slice() : new Float64Array(rhs.data)
-  const swap = (j: number, p: number): void => {
-    for (let c = 0; c < k; c++) {
-      const tmp = x[j * k + c] ?? 0
-      x[j * k + c] = x[p * k + c] ?? 0
-      x[p * k + c] = tmp
-    }
-  }
-  const piv = factorisation.piv.data
-  // The triangular kernel only reads the factors.
-  const lu = float64Of(packed.data)
-  let out: Float64Array
-  if (options.transpose === true) {
-    // A^T = U^T L^T P: solve U^T y = b, L^T z = y, then undo the interchanges in reverse.
-    const y = triangularKernel(lu, x, n, k, { lower: false, transpose: true, unitDiagonal: false })
-    out = triangularKernel(lu, y, n, k, { lower: true, transpose: true, unitDiagonal: true })
-    for (let j = n - 1; j >= 0; j--) {
-      const p = piv[j] ?? j
-      if (p !== j) {
-        for (let c = 0; c < k; c++) {
-          const tmp = out[j * k + c] ?? 0
-          out[j * k + c] = out[p * k + c] ?? 0
-          out[p * k + c] = tmp
-        }
-      }
-    }
-  } else {
-    for (let j = 0; j < n; j++) if ((piv[j] ?? j) !== j) swap(j, piv[j] ?? j)
-    const y = triangularKernel(lu, x, n, k, { lower: true, transpose: false, unitDiagonal: true })
-    out = triangularKernel(lu, y, n, k, { lower: false, transpose: false, unitDiagonal: false })
-  }
+  // The kernel only reads the factors and the right-hand side; A^T = U^T L^T P for the transpose.
+  const out = luSolveKernel(
+    float64Of(packed.data),
+    factorisation.piv.data,
+    float64Of(rhs.data),
+    n,
+    k,
+    options.transpose === true,
+  )
   return fromStorage(out, rhs.shape, 'float64')
 }
