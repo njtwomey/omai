@@ -9016,6 +9016,9 @@ implicit, optuna).
 - `packages/engine/fixtures/`: generated JSON fixtures, committed.
 - `packages/engine/src/testing/golden.ts` (not published): `loadFixture`, `expectClose`, the fixture schema matching
   the pydantic model.
+- `packages/engine/src/testing/pins.ts` (not published): `hashOf`, `trajectoryPin` and `tapePin`, a run pinned bit for bit (a
+  hash of every state it passes through, serialised, and of its tape under the teaching policy), for a change that must not move a
+  number (a speed fix, a refactoring): the pins are taken from the code before the change.
 
 Python never runs in `make test`. `make fixtures` regenerates; a scheduled CI job runs `make fixtures-check` group by
 group.
