@@ -171,6 +171,13 @@ export interface AdaBoostVerbs extends Verbs, FittedFacts {
   readonly predict: (x: TensorLike) => Tensor
   readonly predictProba?: (x: TensorLike) => Tensor
   readonly predictDistribution?: (x: TensorLike) => Distribution
+  /**
+   * Classification: the decision after each member (scikit-learn's `staged_decision_function`), one entry per member:
+   * `[m]` margins of the second class for two classes, `[m * k]` row-major otherwise.
+   */
+  readonly stagedDecisionFunction?: (x: TensorLike) => Float64Array[]
+  /** The prediction after each member (scikit-learn's `staged_predict`): labels, or the weighted median for R2. */
+  readonly stagedPredict: (x: TensorLike) => Tensor[]
   readonly nFeaturesIn: number
 }
 
@@ -502,19 +509,23 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
         const fitted = p.members.map((m) => h.estimator.revive(m))
         const k = p.classes.length
         if (!classifier) {
+          const predictions = (x: TensorLike): Float64Array[] =>
+            fitted.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x))))
+          const median = (preds: readonly Float64Array[], weights: readonly number[]): Tensor => {
+            const v = weightedMedianPredict(preds, weights)
+            return fromStorage(v, [v.length], 'float64')
+          }
           return withDefaultScore('regressor', {
-            predict: (x: TensorLike) => {
-              const v = weightedMedianPredict(
-                fitted.map((f) => Float64Array.from(toFlat((f.predict as NonNullable<Verbs['predict']>)(x)))),
-                p.weights,
-              )
-              return fromStorage(v, [v.length], 'float64')
+            predict: (x: TensorLike) => median(predictions(x), p.weights),
+            stagedPredict: (x: TensorLike) => {
+              const preds = predictions(x)
+              return preds.map((_, s) => median(preds.slice(0, s + 1), p.weights.slice(0, s + 1)))
             },
             nFeaturesIn: p.nFeatures,
           })
         }
-        const decision = (x: TensorLike): Float64Array => {
-          const outs = fitted.map((f, i) => {
+        const outputs = (x: TensorLike): (readonly [Float64Array, number])[] =>
+          fitted.map((f, i) => {
             if (p.algorithm === 'SAMME.R') return [memberProba(f, x, p.classes), 1] as const
             const pred = toFlat((f.predict as NonNullable<Verbs['predict']>)(x))
             const out = new Float64Array(pred.length * k)
@@ -523,22 +534,40 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
             })
             return [out, p.weights[i] ?? 0] as const
           })
-          return decisionOf(outs, k, p.algorithm)
+        const decision = (x: TensorLike): Float64Array => decisionOf(outputs(x), k, p.algorithm)
+        // The decision after each member: running sums of the votes, normalised as decisionOf normalises.
+        const staged = (x: TensorLike): Float64Array[] => {
+          const outs = outputs(x)
+          const len = outs[0]?.[0].length ?? 0
+          const sum = new Float64Array(len)
+          let total = 0
+          return outs.map(([out, w], s) => {
+            total += w
+            const contribution = p.algorithm === 'SAMME.R' ? realDecision(out, k) : codedVote(out, k)
+            for (let i = 0; i < len; i++)
+              sum[i] = (sum[i] ?? 0) + (p.algorithm === 'SAMME.R' ? 1 : w) * (contribution[i] ?? 0)
+            const by = p.algorithm === 'SAMME' ? total || 1 : s + 1
+            return Float64Array.from(sum, (v) => v / by)
+          })
         }
+        const labelsOf = (d: Float64Array): Tensor => {
+          const m = d.length / k
+          return fromStorage(
+            Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(d.subarray(i * k, (i + 1) * k))] ?? 0),
+            [m],
+            'float64',
+          )
+        }
+        const margins = (d: Float64Array): Float64Array =>
+          Float64Array.from({ length: d.length / 2 }, (_, i) => (d[i * 2 + 1] ?? 0) - (d[i * 2] ?? 0))
         const proba = (x: TensorLike): Tensor => {
           const d = decision(x)
           return fromStorage(probaOf(d, k), [d.length / k, k], 'float64')
         }
         return withDefaultScore('classifier', {
-          predict: (x: TensorLike) => {
-            const d = decision(x)
-            const m = d.length / k
-            return fromStorage(
-              Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(d.subarray(i * k, (i + 1) * k))] ?? 0),
-              [m],
-              'float64',
-            )
-          },
+          predict: (x: TensorLike) => labelsOf(decision(x)),
+          stagedPredict: (x: TensorLike) => staged(x).map(labelsOf),
+          stagedDecisionFunction: (x: TensorLike) => staged(x).map((d) => (k === 2 ? margins(d) : d)),
           predictProba: proba,
           predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
           decisionFunction: (x: TensorLike) => {
@@ -650,7 +679,7 @@ function adaDefaults(hyper: Partial<AdaBoostHyper>, estimator: Estimator): AdaBo
  * `boost/alpha`, `boost/trainingError` and `boost/stumps`, and answers the probes `boost/weights` (the row weights the
  * next member will see), `boost/stump` (a member's parameters) and `model/margins` (the margin distribution, which keeps
  * widening after the training error reaches zero); its fit records the stages with the row weights each member was
- * fitted to.
+ * fitted to. `stagedDecisionFunction` and `stagedPredict` give the ensemble's decision and labels after each member.
  *
  * @param hyper - Base estimator, rounds (default 50), learning rate (1) and algorithm (SAMME).
  * @returns The estimator.
@@ -664,6 +693,8 @@ function adaDefaults(hyper: Partial<AdaBoostHyper>, estimator: Estimator): AdaBo
  * const y = x.map(([a = 0, b = 0]) => (a + b > 0.9 ? 1 : 0))
  * const fitted = adaBoostClassifier({ nEstimators: 20 }).fit({ x, y })
  * toFlat(fitted.predict([[0.05, 0.05], [0.9, 0.9]])) // => [0, 1]
+ * // One decision per member: the margins of class 1 after each round.
+ * fitted.stagedDecisionFunction?.([[0.9, 0.9]]).length === fitted.params.members.length // => true
  * ```
  */
 export function adaBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoostEstimator {

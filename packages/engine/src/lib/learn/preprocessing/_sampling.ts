@@ -24,11 +24,31 @@ export function classesOf(data: LearnData, who: string): Classes {
   return { m, labels: Float64Array.from(codes, (c) => classes[c] ?? 0), classes, members }
 }
 
+/** Where synthetic rows came from, collected while interpolating: rows of the data and the step taken. */
+export interface SyntheticRows {
+  readonly base: number[]
+  readonly neighbour: number[]
+  readonly gap: number[]
+}
+
+/** An empty record of synthetic rows. */
+export function syntheticRows(): SyntheticRows {
+  return { base: [], neighbour: [], gap: [] }
+}
+
+/** What {@link interpolate} records: the data rows of its base and donor views, and where to put them. */
+export interface InterpolationRecord {
+  readonly into: SyntheticRows
+  readonly baseRows: readonly number[]
+  readonly donorRows: readonly number[]
+}
+
 export function assemble(
   c: Classes,
   rows: readonly number[],
   synthetic: readonly number[][],
   syntheticLabels: readonly number[],
+  provenance?: SyntheticRows,
 ): Resampled {
   const base = takeRows(c.m, rows)
   const n = rows.length + synthetic.length
@@ -41,6 +61,15 @@ export function assemble(
     x: fromStorage(out, [n, c.m.d], 'float64'),
     y: fromStorage(Float64Array.from([...rows.map((i) => c.labels[i] ?? 0), ...syntheticLabels]), [n], 'float64'),
     indices: Int32Array.from([...rows, ...synthetic.map(() => -1)]),
+    ...(provenance === undefined
+      ? {}
+      : {
+          synthetic: {
+            base: Int32Array.from(provenance.base),
+            neighbour: Int32Array.from(provenance.neighbour),
+            gap: Float64Array.from(provenance.gap),
+          },
+        }),
   }
 }
 
@@ -79,7 +108,10 @@ export function drawPairs(
   }
 }
 
-/** Interpolate `count` points between rows and their neighbours (imblearn's `_make_samples`). */
+/**
+ * Interpolate `count` points between rows and their neighbours (imblearn's `_make_samples`); with a record, each point's
+ * base row, neighbour and step are added to it as rows of the data.
+ */
 export function interpolate(
   key: Key,
   base: MatrixView,
@@ -88,6 +120,7 @@ export function interpolate(
   donors: MatrixView,
   count: number,
   stepScale: number,
+  record?: InterpolationRecord,
 ): number[][] {
   const k = neighbours[0]?.length ?? 0
   if (count <= 0 || rows.length === 0 || k === 0) return []
@@ -96,6 +129,11 @@ export function interpolate(
     const i = rows[r] ?? 0
     const nb = neighbours[r]?.[col[s] ?? 0] ?? 0
     const t = stepScale * (step[s] ?? 0)
+    if (record !== undefined) {
+      record.into.base.push(record.baseRows[i] ?? -1)
+      record.into.neighbour.push(record.donorRows[nb] ?? -1)
+      record.into.gap.push(t)
+    }
     return Array.from({ length: base.d }, (_, j) => {
       const x = base.data[i * base.d + j] ?? 0
       return x + t * ((donors.data[nb * donors.d + j] ?? 0) - x)

@@ -201,3 +201,44 @@ describe('explainable boosting', () => {
     expect(c.contributions(x)[0]).toHaveLength(2)
   })
 })
+
+describe('AdaBoost staged decisions', () => {
+  // scikit-learn AdaBoostClassifier(DecisionTreeClassifier(max_depth=1), n_estimators=4, algorithm='SAMME') on these rows:
+  // staged_decision_function and staged_predict at 0.5, 2.5, 6.5 and 9.2.
+  const x = [[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [10], [11]]
+  const y = [0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1]
+  const q = [[0.5], [2.5], [6.5], [9.2]]
+  it('match scikit-learn staged_decision_function and staged_predict', () => {
+    const fitted = adaBoostClassifier({ nEstimators: 4 }).fit({ x, y })
+    const sklearn = [
+      [-2, 2, 2, 2],
+      [-2, 0.1393303054662848, 0.1393303054662848, 0.1393303054662848],
+      [-2, -0.4467454627859001, 0.6490661877192702, 0.6490661877192702],
+      [-1.002431888116968, 0.16345335010652626, 0.9859783108182285, -0.011589801064803259],
+    ]
+    const staged = fitted.stagedDecisionFunction?.(q) ?? []
+    expect(staged.map((d) => Array.from(d))).toEqual(sklearn.map((r) => r.map((v) => expect.closeTo(v, 10))))
+    expect(fitted.stagedPredict(q).map((t) => toFlat(t))).toEqual([
+      [0, 1, 1, 1],
+      [0, 1, 1, 1],
+      [0, 0, 1, 1],
+      [0, 1, 1, 0],
+    ])
+    expect(Array.from(staged[3] ?? [])).toEqual(
+      toFlat(fitted.decisionFunction?.(q) ?? []).map((v) => expect.closeTo(v, 12)),
+    )
+  })
+
+  it('the last stage is the fitted ensemble, for three classes and for SAMME.R and R2', () => {
+    const three = adaBoostClassifier({ nEstimators: 5 }).fit(flowers)
+    const head = flowers.x
+    const last = three.stagedDecisionFunction?.(head).at(-1) ?? new Float64Array()
+    expect(Array.from(last)).toEqual(toFlat(three.decisionFunction?.(head) ?? []).map((v) => expect.closeTo(v, 12)))
+    expect(toFlat(three.stagedPredict(head).at(-1) ?? [])).toEqual(toFlat(three.predict(head)))
+    const real = adaBoostClassifier({ nEstimators: 3, algorithm: 'SAMME.R' }).fit(moons)
+    expect(toFlat(real.stagedPredict(moons.x).at(-1) ?? [])).toEqual(toFlat(real.predict(moons.x)))
+    const r2 = adaBoostRegressor({ nEstimators: 4 }).fit(sine)
+    expect(r2.stagedPredict(sine.x)).toHaveLength(r2.params.members.length)
+    expect(toFlat(r2.stagedPredict(sine.x).at(-1) ?? [])).toEqual(toFlat(r2.predict(sine.x)))
+  })
+})

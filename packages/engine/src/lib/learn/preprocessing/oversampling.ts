@@ -24,6 +24,7 @@ import {
   interpolate,
   modeOf,
   nearest,
+  syntheticRows,
 } from './_sampling.ts'
 import { type Resampler, type SamplingStrategy, samplingTargets } from './resampling.ts'
 
@@ -248,9 +249,11 @@ export function smotenc(options: SmoteNcOptions): Resampler {
       const d = c.m.d
       const synthetic: number[][] = []
       const labels: number[] = []
+      const provenance = syntheticRows()
       for (const { cls, label, need } of wanted(c, options.samplingStrategy ?? 'auto')) {
         requireNeighbours(c, cls, k, 'smotenc')
-        const xc = takeRows(c.m, c.members[cls] ?? [])
+        const members = c.members[cls] ?? []
+        const xc = takeRows(c.m, members)
         const stds = cont.map((j) => {
           let mean = 0
           for (let i = 0; i < xc.n; i++) mean += (xc.data[i * d + j] ?? 0) / xc.n
@@ -289,6 +292,9 @@ export function smotenc(options: SmoteNcOptions): Resampler {
           })
           synthetic.push(made)
           labels.push(label)
+          provenance.base.push(members[r] ?? -1)
+          provenance.neighbour.push(members[nb] ?? -1)
+          provenance.gap.push(step[s] ?? 0)
         })
       }
       return assemble(
@@ -296,6 +302,7 @@ export function smotenc(options: SmoteNcOptions): Resampler {
         Array.from({ length: c.m.n }, (_, i) => i),
         synthetic,
         labels,
+        provenance,
       )
     },
   }
@@ -348,6 +355,7 @@ export function svmSmote(options: SvmSmoteOptions): Resampler {
       const jobs = wanted(c, options.samplingStrategy ?? 'auto')
       const synthetic: number[][] = []
       const labels: number[] = []
+      const provenance = syntheticRows()
       if (jobs.length > 0) {
         const fitted = options.svm.fit({ x: data.x, y: data.y ?? [] }, { key: foldIn(key, 9000), explain: false })
         const support = (fitted.params as { readonly supportIndex?: unknown }).supportIndex
@@ -364,7 +372,8 @@ export function svmSmote(options: SvmSmoteOptions): Resampler {
           const inDanger = (i: number): boolean => others(i) >= mm / 2
           const danger = kept.filter(inDanger)
           const safe = kept.filter((i) => !inDanger(i))
-          const xc = takeRows(c.m, c.members[cls] ?? [])
+          const members = c.members[cls] ?? []
+          const xc = takeRows(c.m, members)
           const share = toFlat(beta(foldIn(key, 3000 + cls), [1], 10, 10))[0] ?? 0.5
           let fromDanger = Math.floor(share * (need + 1))
           if (danger.length === 0) fromDanger = 0
@@ -381,6 +390,7 @@ export function svmSmote(options: SvmSmoteOptions): Resampler {
               xc,
               count,
               step,
+              { into: provenance, baseRows: rows, donorRows: members },
             )) {
               synthetic.push(p)
               labels.push(label)
@@ -395,6 +405,7 @@ export function svmSmote(options: SvmSmoteOptions): Resampler {
         Array.from({ length: c.m.n }, (_, i) => i),
         synthetic,
         labels,
+        provenance,
       )
     },
   }
@@ -445,6 +456,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
       const total = jobs.reduce((s, j) => s + j.need, 0)
       const synthetic: number[][] = []
       const labels: number[] = []
+      const provenance = syntheticRows()
       for (const { cls, label, need } of jobs) {
         const clusters = Math.min(options.nClusters ?? 8, c.m.n)
         const assignment = kmeansCodebook(fromRows(c.m), clusters, { key: foldIn(key, cls) }).assignments
@@ -481,6 +493,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
             view,
             count,
             1,
+            { into: provenance, baseRows: v.rows, donorRows: v.rows },
           )) {
             synthetic.push(p)
             labels.push(label)
@@ -492,6 +505,7 @@ export function kMeansSmote(options: KMeansSmoteOptions = {}): Resampler {
         Array.from({ length: c.m.n }, (_, i) => i),
         synthetic,
         labels,
+        provenance,
       )
     },
   }

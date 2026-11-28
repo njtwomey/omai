@@ -4254,12 +4254,16 @@ modAL for active learning, diffprivlib and opacus for privacy
   column), function transformers,
   interaction features.
 - `preprocessing/imputation.ts`: simple, k-NN and iterative imputers, missing indicators.
+- `preprocessing/whitening.ts`: `whitening` (ZCA, PCA or Cholesky whitening with an epsilon, Kessy, Lewin and
+  Strimmer 2018), a transformer with its inverse.
 - `preprocessing/aggregates.ts`: per-row group statistics (`groupAggregates`, pandas `groupby.transform`, with a
   leave-one-out option), rolling-window statistics (`rollingFeatures`, pandas `rolling` with `min_periods` and
   `center`) and lagged copies (`lagFeatures`); NaN where there is no history.
 - `preprocessing/resampling.ts`: random over- and under-sampling (with or without replacement), SMOTE, borderline SMOTE,
   ADASYN, Tomek links, NearMiss (resamplers apply only in fit, also inside pipelines), and `balancedBag`, the balanced
-  draw of a bag of rows that the balanced ensembles use for each member. `preprocessing/_sampling.ts` (private) holds
+  draw of a bag of rows that the balanced ensembles use for each member. The interpolating SMOTE family (SMOTE, borderline
+  SMOTE, ADASYN, SMOTE-NC, SVM-SMOTE, k-means SMOTE) records each synthetic row's base row, neighbour and step in
+  `Resampled.synthetic`. `preprocessing/_sampling.ts` (private) holds
   what the resamplers share: the classes of the data, assembly of a resampled set, nearest neighbours, SMOTE's
   interpolation and the Tomek and neighbour-vote tests.
 - `preprocessing/undersampling.ts`: the edited nearest neighbours family (`editedNearestNeighbours`,
@@ -5982,7 +5986,8 @@ out-of-bag sum and the training and out-of-bag scores after each member; logs `e
 estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
 trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding.
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression) with the weighted stump search
-`bestStump` that `vision/haar.ts` shares; logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stumps`, probes
+`bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
+methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stumps`, probes
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
