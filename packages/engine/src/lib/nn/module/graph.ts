@@ -1,12 +1,12 @@
 /**
  * Graph convolution layers as modules, mirroring PyTorch Geometric's parameter names: `GCNConv`, the graph attention
- * layer `GATConv`, GraphSAGE's `SAGEConv` and the graph isomorphism layer `GINConv`, each taking node features with an
- * edge index.
+ * layers `GATConv` and `GATv2Conv`, GraphSAGE's `SAGEConv` and the graph isomorphism layer `GINConv`, each taking
+ * node features with an edge index, and `PairNorm` between them.
  */
 
 import { foldIn, type Key } from '../../random/index.ts'
 import { type TensorLike, tensor, type Value, zeros } from '../../tensor/index.ts'
-import { type Aggregation, gatConv, gcnConv, ginConv, sageConv } from '../functional/graph.ts'
+import { type Aggregation, gatConv, gcnConv, ginConv, pairNorm, sageConv } from '../functional/graph.ts'
 import { torchDefaultUniform, xavierUniform } from '../init.ts'
 import { type ApplyContext, childScope, initKey, Module, type Params, tap } from './module.ts'
 
@@ -166,6 +166,141 @@ export class GATConv extends GraphConv {
 
   override extraRepr(): string {
     return `${this.inChannels}, ${this.outChannels}, heads=${this.heads}`
+  }
+}
+
+/**
+ * Options of {@link GATv2Conv}.
+ *
+ * @example
+ * ```ts
+ * import { GATv2Conv } from 'omai-engine/nn'
+ * new GATv2Conv(3, 2, { heads: 2, shareWeights: true }).outputShape([4, 3]) // => [4, 4]
+ * ```
+ */
+export interface GATv2ConvOptions extends GATConvOptions {
+  /** One projection for sources and targets (PyTorch Geometric's `share_weights`, default false). */
+  readonly shareWeights?: boolean
+}
+
+/**
+ * GATv2 (Brody, Alon and Yahav 2022; PyTorch Geometric's GATv2Conv): `lin_l` on the neighbours and `lin_r` on the
+ * node itself (`[heads out, in]` with biases; one shared projection with `shareWeights`), `att` `[1, heads, out]`
+ * applied after the LeakyReLU, `bias`; the variant `v2` of `gatConv`. The attention weights are tapped as
+ * `attention`.
+ *
+ * @concept graph-neural-networks
+ * @example
+ * ```ts
+ * import { GATv2Conv } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * Object.keys(new GATv2Conv(3, 2, { key: key(0) }).stateDict()) // => ['att', 'bias', 'lin_l.bias', 'lin_l.weight', 'lin_r.bias', 'lin_r.weight']
+ * ```
+ */
+export class GATv2Conv extends GraphConv {
+  readonly kind = 'GATv2Conv'
+  readonly heads: number
+  readonly concat: boolean
+  readonly negativeSlope: number
+  readonly addSelfLoops: boolean
+  readonly bias: boolean
+  readonly shareWeights: boolean
+
+  constructor(inChannels: number, outChannels: number, options: GATv2ConvOptions = {}) {
+    super(inChannels, outChannels)
+    this.heads = options.heads ?? 1
+    this.concat = options.concat ?? true
+    this.negativeSlope = options.negativeSlope ?? 0.2
+    this.addSelfLoops = options.addSelfLoops ?? true
+    this.bias = options.bias ?? true
+    this.shareWeights = options.shareWeights ?? false
+    this.params = this.initParams(initKey('GATv2Conv', options.key))
+  }
+
+  override initParams(key: Key): Params {
+    const h = this.heads
+    const c = this.outChannels
+    const linear = (k: Key): Params => ({
+      weight: xavierUniform(k, [h * c, this.inChannels]),
+      ...(this.bias ? { bias: zeros([h * c]) } : {}),
+    })
+    return {
+      lin_l: linear(foldIn(key, 0)),
+      ...(this.shareWeights ? {} : { lin_r: linear(foldIn(key, 1)) }),
+      att: xavierUniform(foldIn(key, 2), [1, h, c]),
+      ...(this.bias ? { bias: zeros([this.concat ? h * c : c]) } : {}),
+    }
+  }
+
+  apply(params: Params, input: GraphInput, ctx: ApplyContext = {}): Value {
+    const l = params['lin_l'] as Params
+    const r = (params['lin_r'] as Params | undefined) ?? l
+    const out = gatConv(
+      input.x,
+      input.edgeIndex,
+      {
+        weight: l['weight'] as Value,
+        weightDst: r['weight'] as Value,
+        ...(l['bias'] === undefined ? {} : { biasSrc: l['bias'] as Value }),
+        ...(r['bias'] === undefined ? {} : { biasDst: r['bias'] as Value }),
+        att: params['att'] as Value,
+        ...(params['bias'] === undefined ? {} : { bias: params['bias'] as Value }),
+      },
+      {
+        variant: 'v2',
+        heads: this.heads,
+        concat: this.concat,
+        negativeSlope: this.negativeSlope,
+        addSelfLoops: this.addSelfLoops,
+      },
+    )
+    tap(ctx, 'attention', out.attention)
+    return out.output
+  }
+
+  override outputShape(inputShape: readonly number[]): number[] {
+    return [inputShape[0] ?? 1, this.concat ? this.heads * this.outChannels : this.outChannels]
+  }
+
+  override extraRepr(): string {
+    return `${this.inChannels}, ${this.outChannels}, heads=${this.heads}`
+  }
+}
+
+/**
+ * PairNorm (Zhao and Akoglu 2020; PyTorch Geometric's PairNorm) as a module without parameters: `pairNorm` of node
+ * features `[N, F]` with its scale and PN-SI switch.
+ *
+ * @concept graph-neural-networks
+ * @example
+ * ```ts
+ * import { PairNorm } from 'omai-engine/nn'
+ * new PairNorm({ scale: 2 }).outputShape([5, 3]) // => [5, 3]
+ * ```
+ */
+export class PairNorm extends Module {
+  readonly kind = 'PairNorm'
+  readonly scale: number
+  readonly individually: boolean
+  readonly eps: number
+
+  constructor(options: { readonly scale?: number; readonly individually?: boolean; readonly eps?: number } = {}) {
+    super()
+    this.scale = options.scale ?? 1
+    this.individually = options.individually ?? false
+    this.eps = options.eps ?? 1e-5
+  }
+
+  apply(_params: Params, x: Value): Value {
+    return pairNorm(x, { scale: this.scale, individually: this.individually, eps: this.eps })
+  }
+
+  override outputShape(inputShape: readonly number[]): number[] {
+    return [...inputShape]
+  }
+
+  override extraRepr(): string {
+    return `scale=${this.scale}${this.individually ? ', individually' : ''}`
   }
 }
 

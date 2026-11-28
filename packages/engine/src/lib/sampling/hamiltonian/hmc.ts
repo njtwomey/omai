@@ -5,20 +5,22 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { foldIn } from '../../random/index.ts'
-import type { TensorLike } from '../../tensor/index.ts'
+import { foldIn, type Key } from '../../random/index.ts'
+import { fromStorage, stack, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { acceptWith, checkStepSize } from '../_mcmc.ts'
 import {
   type Adaptation,
   type Chains,
+  type ChainTransition,
   type MCMCKernel,
   type MCMCState,
   type SampleChainsOptions,
   sampleChains,
+  type TransitionInfo,
 } from '../chains.ts'
 import type { LogDensity } from '../target.ts'
 import { type WindowAdaptationOptions, windowAdaptation } from './adaptation.ts'
-import { euclideanMetric, hamiltonian, type IntegratorScheme, integrator } from './integrators.ts'
+import { euclideanMetric, hamiltonian, type IntegratorScheme, type IntegratorState, integrator } from './integrators.ts'
 
 /** The state of the Hamiltonian kernels: the position with its log density and gradient. */
 export interface HMCState extends MCMCState {
@@ -66,16 +68,86 @@ export interface HamiltonianOptions {
 export interface HMCOptions extends HamiltonianOptions {
   /** Integrator steps per transition (a positive integer, at most 100000). */
   readonly numIntegrationSteps: number
+  /** Keep each transition's trajectory in its info: positions, momenta and energies (default false). */
+  readonly recordTrajectory?: boolean
+}
+
+/**
+ * The path of one HMC transition through phase space, from the drawn momentum to the proposal.
+ *
+ * @example
+ * ```ts
+ * import { hmcKernel, numericTarget } from 'omai-engine/sampling'
+ * import { key } from 'omai-engine/random'
+ * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1, { grad: (x) => [-(x[0] ?? 0)] })
+ * const k = hmcKernel(t, { stepSize: 0.1, numIntegrationSteps: 5, recordTrajectory: true })
+ * k.step(key(0), k.init([1])).info.trajectory?.energies.shape // => [6]
+ * ```
+ */
+export interface HMCTrajectory {
+  /** The positions along the integration, the start first `[L + 1, d]` (fewer rows when it stopped early). */
+  readonly positions: Tensor
+  /** The momenta `[L + 1, d]`, the drawn one first. */
+  readonly momenta: Tensor
+  /** The Hamiltonian H = -log p(x) + K(p) at each point `[L + 1]`. */
+  readonly energies: Tensor
+  /** H at the proposal minus H at the start: the integration error the Metropolis step corrects. */
+  readonly energyError: number
+}
+
+/**
+ * What an HMC transition did, with its trajectory when recorded.
+ *
+ * @example
+ * ```ts
+ * import { hmcKernel, numericTarget } from 'omai-engine/sampling'
+ * import { key } from 'omai-engine/random'
+ * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1, { grad: (x) => [-(x[0] ?? 0)] })
+ * const k = hmcKernel(t, { stepSize: 0.1, numIntegrationSteps: 5 })
+ * k.step(key(0), k.init([1])).info.trajectory // => undefined
+ * ```
+ */
+export interface HMCInfo extends TransitionInfo {
+  readonly trajectory?: HMCTrajectory
+}
+
+/**
+ * The HMC kernel: an MCMC kernel whose transitions can carry their trajectory.
+ *
+ * @example
+ * ```ts
+ * import { hmcKernel, numericTarget } from 'omai-engine/sampling'
+ * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1, { grad: (x) => [-(x[0] ?? 0)] })
+ * hmcKernel(t, { stepSize: 0.1, numIntegrationSteps: 5 }).name // => 'hmc'
+ * ```
+ */
+export interface HMCKernel extends MCMCKernel<HMCState> {
+  step(key: Key, state: HMCState): ChainTransition<HMCState> & { readonly info: HMCInfo }
+}
+
+/** The trajectory of the states an integration went through. */
+function trajectoryOf(states: readonly IntegratorState[], energies: readonly number[]): HMCTrajectory {
+  const d = states[0]?.position.length ?? 0
+  const rows = (pick: (s: IntegratorState) => Float64Array): Tensor =>
+    stack(states.map((s) => fromStorage(Float64Array.from(pick(s)), [d], 'float64'))) as Tensor
+  return {
+    positions: rows((s) => s.position),
+    momenta: rows((s) => s.momentum),
+    energies: fromStorage(Float64Array.from(energies), [energies.length], 'float64'),
+    energyError: (energies.at(-1) ?? 0) - (energies[0] ?? 0),
+  }
 }
 
 /**
  * Hamiltonian Monte Carlo (Duane et al. 1987, Neal 2011; BlackJAX `hmc`): draw a momentum p ~ N(0, M), integrate
  * Hamilton's equations for a fixed number of steps with a symplectic integrator, and accept the end point with
  * probability min(1, exp(H0 - H1)). The integration stops early when the log density stops being finite, and a
- * transition whose energy error exceeds the threshold is flagged divergent.
+ * transition whose energy error exceeds the threshold is flagged divergent. With `recordTrajectory` each transition's
+ * info carries its trajectory: the positions, momenta and energies of every integrator step and the energy error.
  *
  * @param target - The target (with a gradient).
- * @param options - Step size, number of integrator steps, inverse mass matrix, integrator and divergence threshold.
+ * @param options - Step size, number of integrator steps, inverse mass matrix, integrator, divergence threshold and
+ *   whether to record the trajectory.
  * @returns The kernel.
  * @throws OmaiError with code `value` for a target without a gradient, a non-positive step size or an invalid
  *   number of steps.
@@ -88,9 +160,11 @@ export interface HMCOptions extends HamiltonianOptions {
  * const t = numericTarget((x) => -0.5 * (x[0] ?? 0) ** 2, 1, { grad: (x) => [-(x[0] ?? 0)] })
  * const k = hmcKernel(t, { stepSize: 0.1, numIntegrationSteps: 10 })
  * k.step(key(0), k.init([0.5])).info.numSteps // => 10
+ * const traced = hmcKernel(t, { stepSize: 0.1, numIntegrationSteps: 10, recordTrajectory: true })
+ * traced.step(key(0), traced.init([0.5])).info.trajectory?.positions.shape // => [11, 1]
  * ```
  */
-export function hmcKernel(target: LogDensity, options: HMCOptions): MCMCKernel<HMCState> {
+export function hmcKernel(target: LogDensity, options: HMCOptions): HMCKernel {
   const { stepSize, numIntegrationSteps: steps } = options
   checkStepSize(stepSize, 'hmcKernel')
   if (!(Number.isInteger(steps) && steps >= 1 && steps <= 100000)) {
@@ -108,10 +182,17 @@ export function hmcKernel(target: LogDensity, options: HMCOptions): MCMCKernel<H
       const momentum = metric.sampleMomentum(foldIn(key, 0))
       let s = { position: state.position, momentum, logDensity: state.logDensity, grad: state.grad }
       const h0 = hamiltonian(s, metric)
+      const record = options.recordTrajectory === true
+      const states: IntegratorState[] = record ? [s] : []
+      const energies: number[] = record ? [h0] : []
       let taken = 0
       while (taken < steps) {
         s = step(s, stepSize)
         taken += 1
+        if (record) {
+          states.push(s)
+          energies.push(hamiltonian(s, metric))
+        }
         if (!Number.isFinite(s.logDensity)) break
       }
       const h1 = hamiltonian(s, metric)
@@ -128,6 +209,7 @@ export function hmcKernel(target: LogDensity, options: HMCOptions): MCMCKernel<H
           numSteps: taken,
           energy: accepted ? h1 : h0,
           stepSize,
+          ...(record ? { trajectory: trajectoryOf(states, energies) } : {}),
         },
       }
     },

@@ -1,16 +1,20 @@
 /**
  * Attention as functions, torch.nn.functional style: scaled dot-product attention softmax(q k^T / sqrt(d)) v with
  * boolean or additive masks, causal, sliding-window and local masks, soft-capping and dropout, returning the attention
- * weights when asked. Also head splitting and merging, multi-head attention with PyTorch's parameter layout, and linear
- * attention (Katharopoulos et al. 2020).
+ * weights when asked. The masks of sparse attention (sliding, dilated, strided, global, BigBird, causal) with their reach
+ * over stacked layers and their density. Also head splitting and merging, multi-head attention with PyTorch's parameter
+ * layout, and linear attention (Katharopoulos et al. 2020) with its recurrent states.
  *
  * @index function Scaled dot-product attention with masks, causal and sliding-window forms.
  */
 
 import { OmaiError } from '../../base/index.ts'
-import type { Key } from '../../random/index.ts'
+import { type Key, uniform } from '../../random/index.ts'
 import {
+  abs,
   add,
+  any,
+  arange,
   asTensor,
   cast,
   concat,
@@ -19,12 +23,19 @@ import {
   equal,
   exp,
   expandDims,
+  eye,
   fromStorage,
+  greater,
+  greaterEqual,
   isfinite,
+  less,
+  lessEqual,
   logicalAnd,
+  logicalOr,
   matmul,
   max,
   mean,
+  mod,
   mul,
   promoteFloat,
   repeat,
@@ -35,6 +46,8 @@ import {
   swapaxes,
   type TensorLike,
   tanh,
+  toFlat,
+  topk,
   type Value,
   where,
   zeros,
@@ -113,6 +126,170 @@ export function localMask(length: number, sourceLength: number = length, radius 
   for (let i = 0; i < length; i++)
     for (let j = 0; j < sourceLength; j++) data[i * sourceLength + j] = Math.abs(i - j) <= radius ? 1 : 0
   return fromStorage(data, [length, sourceLength], 'bool')
+}
+
+/**
+ * The sparse attention patterns of {@link sparseAttentionMask}.
+ *
+ * @example
+ * ```ts
+ * import { maskDensity, sparseAttentionMask, type SparsePattern } from 'omai-engine/nn'
+ * const pattern: SparsePattern = 'strided'
+ * maskDensity(sparseAttentionMask(16, pattern, { stride: 4, causal: true })).pairs // => 82
+ * ```
+ */
+export type SparsePattern = 'full' | 'sliding' | 'dilated' | 'strided' | 'global' | 'bigbird'
+
+/**
+ * Options of {@link sparseAttentionMask}.
+ *
+ * @example
+ * ```ts
+ * import { maskDensity, sparseAttentionMask } from 'omai-engine/nn'
+ * maskDensity(sparseAttentionMask(8, 'dilated', { window: 1, dilation: 3 })).pairs // => 18
+ * ```
+ */
+export interface SparseMaskOptions {
+  /** Positions on each side a query sees (before it, when causal): `sliding`, `dilated`, `global`, `bigbird` (default 1; 0 for `global`). */
+  readonly window?: number
+  /** The gap between the positions of a dilated window (default 2). */
+  readonly dilation?: number
+  /** The stride of the strided pattern (default about sqrt(n)). */
+  readonly stride?: number
+  /** Global tokens: their positions, or a count taking the first ones (default 1 for `global` and `bigbird`). */
+  readonly globals?: number | readonly number[]
+  /** Random keys per query of BigBird (default 2), drawn from `key`. */
+  readonly random?: number
+  /** Keep only keys at or before the query (default false). */
+  readonly causal?: boolean
+  readonly key?: Key
+}
+
+/**
+ * The boolean mask `[n, n]` of a sparse attention pattern, true where query i may attend to key j, the diagonal always
+ * set: `full`; `sliding` (a window of `window` positions on each side, Longformer's local attention); `dilated`
+ * (offsets that are multiples of `dilation`, up to `window` of them on each side, Longformer's dilated window);
+ * `strided` (the previous `stride` positions and every `stride`-th one, the two heads of the Sparse Transformer's
+ * strided pattern in one mask, Child et al. 2019); `global` (tokens that attend to and are attended by every position,
+ * with a sliding window when `window` is given); `bigbird` (a sliding window, global tokens and `random` keys per
+ * query drawn from `key`, Zaheer et al. 2020). With `causal`, keys after the query are removed.
+ *
+ * @param n - The sequence length.
+ * @param pattern - The pattern.
+ * @param options - Window, dilation, stride, global tokens, random keys, causality and the key of the random keys.
+ * @returns A boolean mask `[n, n]` for `scaledDotProductAttention`'s `mask`.
+ * @throws OmaiError with code `value` for BigBird's random keys without a key.
+ * @reference Beltagy, Peters and Cohan (2020), Longformer: the long-document transformer.
+ * @reference Child, Gray, Radford and Sutskever (2019), Generating long sequences with sparse transformers.
+ * @reference Zaheer et al. (2020), Big Bird: transformers for longer sequences.
+ * @example
+ * ```ts
+ * import { sparseAttentionMask } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(sparseAttentionMask(4, 'sliding', { window: 1, causal: true })) // => [[1, 0, 0, 0], [1, 1, 0, 0], [0, 1, 1, 0], [0, 0, 1, 1]]
+ * toArray(sparseAttentionMask(4, 'global', { globals: [0] })) // => [[1, 1, 1, 1], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]]
+ * ```
+ */
+export function sparseAttentionMask(n: number, pattern: SparsePattern, options: SparseMaskOptions = {}): Value {
+  const positions = arange(n)
+  const rows = expandDims(positions, 1)
+  const offset = sub(rows, expandDims(positions, 0))
+  const distance = abs(offset)
+  const window = options.window ?? (pattern === 'global' ? 0 : 1)
+  const near = lessEqual(distance, window)
+  const globalsOf = (fallback: number): Value => {
+    const g = options.globals ?? fallback
+    const chosen = typeof g === 'number' ? arange(Math.min(g, n)) : asTensor([...g])
+    const member = any(equal(expandDims(positions, 1), expandDims(chosen, 0)), 1)
+    return logicalOr(expandDims(member, 1), expandDims(member, 0))
+  }
+  let mask: Value
+  switch (pattern) {
+    case 'full':
+      mask = greaterEqual(distance, 0)
+      break
+    case 'sliding':
+      mask = near
+      break
+    case 'dilated': {
+      const dilation = options.dilation ?? 2
+      mask = logicalAnd(lessEqual(distance, window * dilation), equal(mod(distance, dilation), 0))
+      break
+    }
+    case 'strided': {
+      const stride = options.stride ?? Math.max(1, Math.round(Math.sqrt(n)))
+      mask = logicalOr(less(distance, stride), equal(mod(distance, stride), 0))
+      break
+    }
+    case 'global':
+      mask = logicalOr(near, globalsOf(1))
+      break
+    case 'bigbird': {
+      const r = Math.min(options.random ?? 2, n)
+      mask = logicalOr(near, globalsOf(1))
+      if (r > 0) {
+        if (options.key === undefined)
+          throw new OmaiError('value', 'sparseAttentionMask: BigBird random keys need a key')
+        const scores = uniform(options.key, [n, n])
+        const allowed = options.causal === true ? where(greaterEqual(offset, 0), scores, -1) : scores
+        const picked = topk(allowed, r, 1).indices
+        const chosen = any(equal(expandDims(picked, 2), expandDims(expandDims(positions, 0), 0)), 1)
+        mask = logicalOr(mask, chosen)
+      }
+      break
+    }
+  }
+  if (options.causal === true) mask = logicalAnd(mask, greaterEqual(offset, 0))
+  return logicalOr(mask, equal(distance, 0))
+}
+
+/**
+ * Which keys can reach each query through `layers` stacked attention layers with one mask: the boolean power of
+ * (mask OR I), so true at (i, j) when information at position j can reach position i (the receptive field of a sparse
+ * pattern, which grows with depth: a sliding window of radius w reaches w l positions after l layers).
+ *
+ * @param mask - A boolean mask `[n, n]`.
+ * @param layers - The number of layers (0 gives the identity).
+ * @returns A boolean mask `[n, n]`.
+ * @example
+ * ```ts
+ * import { attentionReach, sparseAttentionMask } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(attentionReach(sparseAttentionMask(4, 'sliding', { window: 1, causal: true }), 2))[3] // => [0, 1, 1, 1]
+ * ```
+ */
+export function attentionReach(mask: TensorLike, layers: number): Value {
+  if (!Number.isInteger(layers) || layers < 0)
+    throw new OmaiError('value', `attentionReach: layers must be a non-negative integer, got ${layers}`)
+  const m = asTensor(mask, 'bool')
+  const n = m.shape[0] ?? 0
+  const step = cast(logicalOr(m, cast(eye(n), 'bool')), 'float64')
+  let reach = eye(n) as Value
+  for (let l = 0; l < layers; l++) reach = cast(greater(matmul(reach, step), 0), 'float64')
+  return cast(reach, 'bool')
+}
+
+/**
+ * The density of an attention mask: the allowed query-key pairs, the mean keys per query and the share of all pairs.
+ *
+ * @param mask - A boolean mask `[..., L, S]`.
+ * @returns `{ pairs, keysPerQuery, density }`.
+ * @example
+ * ```ts
+ * import { causalMask, maskDensity } from 'omai-engine/nn'
+ * maskDensity(causalMask(4)) // => { pairs: 10, keysPerQuery: 2.5, density: 0.625 }
+ * ```
+ */
+export function maskDensity(mask: TensorLike): {
+  readonly pairs: number
+  readonly keysPerQuery: number
+  readonly density: number
+} {
+  const m = cast(asTensor(mask, 'bool'), 'float64')
+  const size = m.shape.reduce((a, b) => a * b, 1)
+  const keys = m.shape.at(-1) ?? 1
+  const pairs = toFlat(sum(m))[0] ?? 0
+  return { pairs, keysPerQuery: (pairs * keys) / Math.max(1, size), density: pairs / Math.max(1, size) }
 }
 
 /** Options of {@link scaledDotProductAttention}. */
@@ -414,31 +591,68 @@ export interface LinearAttentionOptions {
   readonly featureMap?: (x: Value) => Value
   /** Added to the normaliser (default 1e-6). */
   readonly eps?: number
+  /** Also return the states and normalisers the output is read from (default false). */
+  readonly returnStates?: boolean
+}
+
+/**
+ * {@link linearAttention} with `returnStates`: the output and the memory it reads.
+ *
+ * @example
+ * ```ts
+ * import { linearAttention } from 'omai-engine/nn'
+ * linearAttention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[1], [2]], { returnStates: true }).normalisers.shape // => [2]
+ * ```
+ */
+export interface LinearAttentionStates {
+  /** `[..., L, Ev]`. */
+  readonly output: Value
+  /**
+   * The state S = sum_j phi(k_j) v_j^T: causal, after each position `[..., L, E, Ev]` (S_i sums j <= i); otherwise the
+   * one state of all keys `[..., E, Ev]`.
+   */
+  readonly states: Value
+  /** The normaliser z = sum_j phi(k_j): causal `[..., L, E]`, otherwise `[..., E]`. */
+  readonly normalisers: Value
 }
 
 /**
  * Linear attention (Katharopoulos et al. 2020): softmax(q k^T) replaced by phi(q) phi(k)^T with a positive feature map,
  * so attention costs O(L) by associativity: out_i = phi(q_i)^T sum_j phi(k_j) v_j^T / (phi(q_i)^T sum_j phi(k_j)). The
- * causal form uses prefix sums (a recurrent network in disguise).
+ * causal form uses prefix sums (a recurrent network in disguise): S_i = S_(i-1) + phi(k_i) v_i^T and z_i = z_(i-1) +
+ * phi(k_i), the states `returnStates` gives back.
  *
  * @param query - `[..., L, E]`.
  * @param key - `[..., S, E]` (S = L when causal).
  * @param value - `[..., S, Ev]`.
- * @param options - Causal, feature map and eps.
- * @returns `[..., L, Ev]`.
+ * @param options - Causal, feature map, eps and whether to return the states.
+ * @returns `[..., L, Ev]`, or with `returnStates` the output, states and normalisers.
  * @reference Katharopoulos, Vyas, Pappas and Fleuret (2020), Transformers are RNNs.
  * @example
  * ```ts
  * import { linearAttention } from 'omai-engine/nn'
  * linearAttention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[1], [2]], { causal: true }).shape // => [2, 1]
+ * linearAttention([[1, 0], [0, 1]], [[1, 0], [0, 1]], [[1], [2]], { causal: true, returnStates: true }).states.shape // => [2, 2, 1]
  * ```
  */
 export function linearAttention(
   query: TensorLike,
   key: TensorLike,
   value: TensorLike,
+  options?: LinearAttentionOptions & { readonly returnStates?: false },
+): Value
+export function linearAttention(
+  query: TensorLike,
+  key: TensorLike,
+  value: TensorLike,
+  options: LinearAttentionOptions & { readonly returnStates: true },
+): LinearAttentionStates
+export function linearAttention(
+  query: TensorLike,
+  key: TensorLike,
+  value: TensorLike,
   options: LinearAttentionOptions = {},
-): Value {
+): Value | LinearAttentionStates {
   const [q, k, v] = promoteFloat(query, key, value) as [Value, Value, Value]
   const phi = options.featureMap ?? ((x: Value) => add(elu(x), 1))
   const eps = options.eps ?? 1e-6
@@ -447,12 +661,14 @@ export function linearAttention(
   if (options.causal !== true) {
     const kv = matmul(swapaxes(fk, -1, -2), v)
     const z = sum(fk, -2, true)
-    return div(matmul(fq, kv), add(sum(mul(fq, z), -1, true), eps))
+    const output = div(matmul(fq, kv), add(sum(mul(fq, z), -1, true), eps))
+    return options.returnStates === true ? { output, states: kv, normalisers: sum(fk, -2) } : output
   }
   // Prefix sums of the outer products phi(k_j) v_j^T: [..., L, E, Ev].
   const outer = mul(expandDims(fk, -1), expandDims(v, -2))
   const kv = cumsum(outer, outer.shape.length - 3)
   const z = cumsum(fk, fk.shape.length - 2)
   const num = sum(mul(expandDims(fq, -1), kv), -2)
-  return div(num, add(sum(mul(fq, z), -1, true), eps))
+  const output = div(num, add(sum(mul(fq, z), -1, true), eps))
+  return options.returnStates === true ? { output, states: kv, normalisers: z } : output
 }

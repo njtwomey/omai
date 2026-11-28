@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive, grad } from '../autodiff/index.ts'
 import { foldIn, key, normal } from '../random/index.ts'
-import { fromStorage, mul, sum, toArray, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, full, mul, sum, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { Sequential } from './module/containers.ts'
 import { Linear } from './module/layers.ts'
 import {
@@ -19,6 +19,54 @@ import {
 const n = (seed: number, shape: number[]): Value => normal(key(seed), shape)
 
 describe('quantisation', () => {
+  it('stochastic rounding is unbiased inside the range, with the variance f (1 - f) s^2 of a Bernoulli step', () => {
+    // 4 bits symmetric over [-1, 1]: s = 1 / 7. x = 0.3 sits at 2.1 steps: the code is 2 or 3, 3 with probability 0.1.
+    const qp = quantParams([-1, 1], { bits: 4 })
+    const s = 1 / 7
+    const draws = 4000
+    const x = full([draws], 0.3)
+    const codes = toFlat(quantise(x, qp, { rounding: 'stochastic', key: key(1) }))
+    expect(new Set(codes)).toEqual(new Set([2, 3]))
+    const values = toFlat(dequantise(codes, qp))
+    const average = values.reduce((a, v) => a + v, 0) / draws
+    const variance = values.reduce((a, v) => a + (v - average) ** 2, 0) / draws
+    const f = 0.3 / s - 2
+    // The mean is within four standard errors of x; the variance of f (1 - f) s^2 to 10%.
+    expect(Math.abs(average - 0.3)).toBeLessThan((4 * s * Math.sqrt(f * (1 - f))) / Math.sqrt(draws))
+    expect(variance / (f * (1 - f) * s * s)).toBeCloseTo(1, 1)
+    // Nearest rounding is biased here: it always gives 2 steps.
+    expect(toFlat(dequantise(quantise([0.3], qp), qp))[0]).toBeCloseTo(2 * s, 12)
+    expect(() => quantise([0.3], qp, { rounding: 'stochastic' })).toThrow(/key/)
+  })
+
+  it('reports the share of clipped values when given the parameters', () => {
+    const qp = quantParams([-1, 1], { bits: 4 })
+    const x = [-3, -1, -0.5, 0, 0.5, 1, 2, 5]
+    const xq = dequantise(quantise(x, qp), qp)
+    expect(quantisationError(x, xq, { qp }).clipped).toBe(3 / 8)
+    expect(quantisationError(x, xq).clipped).toBeUndefined()
+    const channels = quantParams(
+      [
+        [1, 1],
+        [10, 10],
+      ],
+      { bits: 8, axis: 0 },
+    )
+    expect(
+      quantisationError(
+        [
+          [2, 1],
+          [5, 20],
+        ],
+        [
+          [1, 1],
+          [5, 10],
+        ],
+        { qp: channels },
+      ).clipped,
+    ).toBe(0.5)
+  })
+
   it('round trips within half a step, symmetric and affine, per tensor and per channel', () => {
     const x = n(0, [4, 6])
     for (const options of [

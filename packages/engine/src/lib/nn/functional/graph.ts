@@ -1,10 +1,12 @@
 /**
  * Graph neural network layers as functions, PyTorch Geometric style: edge lists and message passing (each node
  * aggregates messages from its neighbours), edge softmax, self loops and GCN normalisation, the GCN, graph attention
- * (GAT), GraphSAGE and GIN convolutions, and global and top-k graph pooling.
+ * (GAT and GATv2), GraphSAGE and GIN convolutions, PairNorm and DropEdge against oversmoothing, and global and top-k
+ * graph pooling.
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { type Key, uniform } from '../../random/index.ts'
 import {
   add,
   asTensor,
@@ -347,6 +349,30 @@ export interface GatParams {
   readonly bias?: TensorLike
 }
 
+/**
+ * The weights of the GATv2 variant of {@link gatConv} (PyTorch Geometric's GATv2Conv names).
+ *
+ * @example
+ * ```ts
+ * import { gatConv, type Gatv2Params } from 'omai-engine/nn'
+ * const params: Gatv2Params = { weight: [[1]], weightDst: [[2]], att: [[1]] }
+ * gatConv([[1], [3]], [[0, 1], [1, 0]], params, { variant: 'v2' }).output.shape // => [2, 1]
+ * ```
+ */
+export interface Gatv2Params {
+  /** The projection of the neighbours (sources) `[heads C, F]` (`lin_l`). */
+  readonly weight: TensorLike
+  /** The projection of the node itself (target) `[heads C, F]` (`lin_r`; default `weight`, PyG's `share_weights`). */
+  readonly weightDst?: TensorLike
+  /** The biases of the two projections `[heads C]` (`lin_l.bias`, `lin_r.bias`). */
+  readonly biasSrc?: TensorLike
+  readonly biasDst?: TensorLike
+  /** The attention vector `[heads, C]`, applied after the nonlinearity (`att`). */
+  readonly att: TensorLike
+  /** `[heads C]` when concatenating, `[C]` when averaging. */
+  readonly bias?: TensorLike
+}
+
 /** Options of {@link gatConv}. */
 export interface GatOptions {
   readonly heads?: number
@@ -357,30 +383,64 @@ export interface GatOptions {
 }
 
 /**
+ * What {@link gatConv} returns: the output, the attention weights `[E', heads]` and the edge index they belong to.
+ *
+ * @example
+ * ```ts
+ * import { gatConv } from 'omai-engine/nn'
+ * gatConv([[1], [3]], [[0, 1], [1, 0]], { weight: [[1]], attSrc: [[0]], attDst: [[0]] }).attention.shape // => [4, 1]
+ * ```
+ */
+export interface GatResult {
+  readonly output: Value
+  readonly attention: Value
+  readonly edgeIndex: Tensor<'int32'>
+}
+
+/**
  * Graph attention (Velickovic et al. 2018; PyTorch Geometric's GATConv): per head, alpha_ij = softmax over i's
  * incoming edges of LeakyReLU(a_src . W x_j + a_dst . W x_i), and x'_i = sum_j alpha_ij W x_j; heads concatenated or
  * averaged. Existing self loops are replaced by one per node, as PyTorch Geometric does.
  *
+ * With `variant: 'v2'` it is GATv2 (Brody, Alon and Yahav 2022; PyTorch Geometric's GATv2Conv), whose attention is
+ * dynamic: alpha_ij = softmax over i's incoming edges of a . LeakyReLU(W_src x_j + W_dst x_i), the nonlinearity
+ * applied before the attention vector, so the ranking of neighbours can depend on the node that attends; the message is
+ * W_src x_j.
+ *
  * @param x - Node features `[N, F]`.
  * @param edgeIndex - `[2, E]`.
- * @param params - Projection, attention vectors and bias.
- * @param options - Heads (1), concat (true), negative slope (0.2) and self loops (true).
+ * @param params - Projection, attention vectors and bias (GATv2: the two projections, their biases and `att`).
+ * @param options - Heads (1), concat (true), negative slope (0.2), self loops (true) and the variant (`gat`).
  * @returns The output `[N, heads C]` (or `[N, C]`), the attention weights `[E', heads]` and the edge index used.
  * @concept graph-neural-networks
  * @reference Velickovic et al. (2018), Graph attention networks.
+ * @reference Brody, Alon and Yahav (2022), How attentive are graph attention networks?
  * @example
  * ```ts
  * import { gatConv } from 'omai-engine/nn'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(gatConv([[1], [3]], [[0, 1], [1, 0]], { weight: [[1]], attSrc: [[0]], attDst: [[0]] }).output) // => [[2], [2]]
+ * toArray(gatConv([[1], [3]], [[0, 1], [1, 0]], { weight: [[1]], att: [[0]] }, { variant: 'v2' }).output) // => [[2], [2]]
  * ```
  */
 export function gatConv(
   x: TensorLike,
   edgeIndex: TensorLike,
   params: GatParams,
-  options: GatOptions = {},
-): { readonly output: Value; readonly attention: Value; readonly edgeIndex: Tensor<'int32'> } {
+  options?: GatOptions & { readonly variant?: 'gat' },
+): GatResult
+export function gatConv(
+  x: TensorLike,
+  edgeIndex: TensorLike,
+  params: Gatv2Params,
+  options: GatOptions & { readonly variant: 'v2' },
+): GatResult
+export function gatConv(
+  x: TensorLike,
+  edgeIndex: TensorLike,
+  params: GatParams | Gatv2Params,
+  options: GatOptions & { readonly variant?: 'gat' | 'v2' } = {},
+): GatResult {
   const xv = fl(x)
   const n = xv.shape[0] ?? 0
   const heads = options.heads ?? 1
@@ -395,14 +455,28 @@ export function gatConv(
       target: [...keep.map((e) => edges.target[e] ?? 0), ...loops],
     }
   }
-  const h = reshape(matmul(xv, swapaxes(w, 0, 1)), [n, heads, c])
-  const aSrc = sum(mul(h, fl(params.attSrc)), 2) // [N, H]
-  const aDst = sum(mul(h, fl(params.attDst)), 2)
   const src = indexTensor(edges.source)
-  const scores = leakyRelu(
-    add(take(aSrc, src, 0), take(aDst, indexTensor(edges.target), 0)),
-    options.negativeSlope ?? 0.2,
-  )
+  const dst = indexTensor(edges.target)
+  const slope = options.negativeSlope ?? 0.2
+  const project = (weight: TensorLike, bias: TensorLike | undefined): Value => {
+    const h = matmul(xv, swapaxes(fl(weight), 0, 1))
+    return reshape(bias === undefined ? h : add(h, fl(bias)), [n, heads, c])
+  }
+  let h: Value
+  let scores: Value
+  if (options.variant === 'v2') {
+    const p = params as Gatv2Params
+    h = project(p.weight, p.biasSrc)
+    const hDst = p.weightDst === undefined && p.biasDst === undefined ? h : project(p.weightDst ?? p.weight, p.biasDst)
+    const e = leakyRelu(add(take(h, src, 0), take(hDst, dst, 0)), slope) // [E, H, C]
+    scores = sum(mul(e, fl(p.att)), 2) // [E, H]
+  } else {
+    const p = params as GatParams
+    h = project(p.weight, undefined)
+    const aSrc = sum(mul(h, fl(p.attSrc)), 2) // [N, H]
+    const aDst = sum(mul(h, fl(p.attDst)), 2)
+    scores = leakyRelu(add(take(aSrc, src, 0), take(aDst, dst, 0)), slope)
+  }
   const alpha = edgeSoftmax(scores, edges.target, n) // [E, H]
   const msg = mul(take(h, src, 0), expandDims(alpha, 2)) // [E, H, C]
   const agg = aggregate(msg, edges.target, n, 'sum')
@@ -506,6 +580,132 @@ export function globalPool(x: TensorLike, batch?: TensorLike, reduce: Aggregatio
   let g = numGraphs ?? 0
   if (numGraphs === undefined) for (const v of b) g = Math.max(g, v + 1)
   return aggregate(xv, b, g, reduce)
+}
+
+/**
+ * Options of {@link pairNorm}.
+ *
+ * @example
+ * ```ts
+ * import { pairNorm } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(pairNorm([[1, 0], [3, 0]], { individually: true, eps: 0 })) // => [[-1, 0], [1, 0]]
+ * ```
+ */
+export interface PairNormOptions {
+  /** The scale s (default 1): the root mean squared row norm after PN, every row norm after PN-SI. */
+  readonly scale?: number
+  /** Scale each node by its own norm (PN-SI) instead of the graph's root mean squared norm (PN; default false). */
+  readonly individually?: boolean
+  readonly eps?: number
+  /** The graph of each node `[N]` (default one graph): centring and scaling are per graph. */
+  readonly batch?: TensorLike
+}
+
+/**
+ * PairNorm (Zhao and Akoglu 2020; PyTorch Geometric's PairNorm), against oversmoothing in deep graph networks: centre
+ * the node features of each graph, x_c = x - mean(x), then rescale so the total pairwise squared distance stays fixed:
+ * PN divides by sqrt(eps + mean_i |x_c,i|^2), PN-SI (`individually`) by eps + |x_c,i| row by row; both times `scale`.
+ *
+ * @param x - Node features `[N, F]`.
+ * @param options - Scale (1), PN-SI (false), eps (1e-5) and the batch vector.
+ * @returns `[N, F]`, differentiable.
+ * @concept graph-neural-networks
+ * @reference Zhao and Akoglu (2020), PairNorm: tackling oversmoothing in GNNs.
+ * @example
+ * ```ts
+ * import { pairNorm } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(pairNorm([[1], [3]], { eps: 0 })) // => [[-1], [1]]
+ * ```
+ */
+export function pairNorm(x: TensorLike, options: PairNormOptions = {}): Value {
+  const xv = fl(x)
+  const scale = options.scale ?? 1
+  const eps = options.eps ?? 1e-5
+  const batch = options.batch === undefined ? undefined : asTensor(options.batch, 'int32')
+  const perGraph = (v: Value): Value =>
+    batch === undefined ? mean(v, 0, true) : take(globalPool(v, batch, 'mean'), batch, 0)
+  const centred = sub(xv, perGraph(xv))
+  const squared = sum(mul(centred, centred), 1, true)
+  const norm = options.individually === true ? add(sqrt(squared), eps) : sqrt(add(perGraph(squared), eps))
+  return mul(div(centred, norm), scale)
+}
+
+/**
+ * What {@link dropEdge} keeps.
+ *
+ * @example
+ * ```ts
+ * import { dropEdge } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(dropEdge(key(0), [[0, 1], [1, 0]], 1).mask) // => [0, 0]
+ * ```
+ */
+export interface DropEdgeResult {
+  /** The kept edges `[2, E']`, in their order. */
+  readonly edgeIndex: Tensor<'int32'>
+  /** Which of the input edges were kept `[E]`. */
+  readonly mask: Tensor<'bool'>
+  /** The kept edges' weights, when weights were given. */
+  readonly edgeWeight?: Value
+}
+
+/**
+ * DropEdge (Rong et al. 2020; PyTorch Geometric's dropout_edge): drop each edge with probability `p` for one training
+ * step, a regulariser that also slows oversmoothing. With `undirected` an edge and its reverse share one draw, so the
+ * graph stays symmetric. Outside training (`training: false`) every edge is kept.
+ *
+ * @param key - The key of the draws.
+ * @param edgeIndex - `[2, E]`.
+ * @param p - The probability of dropping an edge, in [0, 1].
+ * @param options - Undirected pairs (default false), edge weights to filter alongside, and the training flag (default true).
+ * @returns The kept edge index, the mask over the input edges and the kept weights.
+ * @throws OmaiError with code `value` when p is outside [0, 1].
+ * @concept graph-neural-networks
+ * @reference Rong, Huang, Xu and Huang (2020), DropEdge: towards deep graph convolutional networks on node classification.
+ * @example
+ * ```ts
+ * import { dropEdge } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * dropEdge(key(0), [[0, 1, 2], [1, 2, 0]], 0).edgeIndex.shape // => [2, 3]
+ * ```
+ */
+export function dropEdge(
+  key: Key,
+  edgeIndex: TensorLike,
+  p: number,
+  options: { readonly undirected?: boolean; readonly edgeWeight?: TensorLike; readonly training?: boolean } = {},
+): DropEdgeResult {
+  if (!(p >= 0 && p <= 1)) throw new OmaiError('value', `dropEdge: p must be in [0, 1], got ${p}`)
+  const edges = edgeList(edgeIndex)
+  const count = edges.source.length
+  const draws = toFlat(uniform(key, [count]))
+  // An undirected pair takes the draw of its first edge in the list.
+  const first = new Map<string, number>()
+  const keep = edges.source.map((s, e) => {
+    if (options.training === false) return true
+    const t = edges.target[e] ?? 0
+    const pair = options.undirected === true ? `${Math.min(s, t)},${Math.max(s, t)}` : String(e)
+    const at = first.get(pair) ?? e
+    first.set(pair, at)
+    return (draws[at] ?? 0) >= p
+  })
+  const kept = keep.flatMap((k, e) => (k ? [e] : []))
+  return {
+    edgeIndex: fromStorage(
+      Int32Array.from([...kept.map((e) => edges.source[e] ?? 0), ...kept.map((e) => edges.target[e] ?? 0)]),
+      [2, kept.length],
+      'int32',
+    ),
+    mask: fromStorage(
+      Uint8Array.from(keep, (k) => (k ? 1 : 0)),
+      [count],
+      'bool',
+    ),
+    ...(options.edgeWeight === undefined ? {} : { edgeWeight: take(fl(options.edgeWeight), indexTensor(kept), 0) }),
+  }
 }
 
 /** Result of {@link topKPool}. */

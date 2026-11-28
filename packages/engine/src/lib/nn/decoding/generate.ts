@@ -7,6 +7,7 @@
 
 import { argmaxOf, type Json, maxOf } from '../../base/index.ts'
 import { categorical, foldIn, type Key, key as makeKey } from '../../random/index.ts'
+import { exp, fromStorage, isfinite, type Tensor } from '../../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
 import { chain, eosOf, promptIds, scoreNext } from './_shared.ts'
@@ -36,6 +37,36 @@ export interface GenerateOptions {
   readonly eosId?: number | null
   /** Sampling key (default key(0)). */
   readonly key?: Key
+  /**
+   * Keep each step's distributions in the state's `last` (and in `generate`'s `steps`): the model's next-token
+   * probabilities, the processed ones that were sampled from, and which tokens the processing kept (default false).
+   */
+  readonly recordDistributions?: boolean
+}
+
+/**
+ * What one decoding step chose, and with `recordDistributions` the distributions it chose from.
+ *
+ * @example
+ * ```ts
+ * import { bigramLanguageModel, generate } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * const r = generate(bigramLanguageModel([[0, 5, 1], [0, 0, 5], [5, 0, 0]]), 'a', { maxNewTokens: 1, topK: 1, recordDistributions: true })
+ * toArray(r.steps?.[0]?.kept ?? []) // => [0, 1, 0]
+ * ```
+ */
+export interface DecodeStep {
+  readonly token: number
+  /** The model's log-probability of the token (before processing). */
+  readonly logprob: number
+  /** The entropy of the processed distribution. */
+  readonly entropy: number
+  /** The model's next-token probabilities `[V]`. */
+  readonly probs?: Tensor
+  /** The processed probabilities `[V]` (penalties, constraint, temperature, top-k, top-p, min-p), sampled from. */
+  readonly processed?: Tensor
+  /** The tokens the processing kept (a finite processed logit) `[V]`. */
+  readonly kept?: Tensor<'bool'>
 }
 
 /** The state of a decoding run. */
@@ -48,7 +79,8 @@ export interface DecodeState {
   readonly cache: unknown
   /** How many tokens the cache has seen. */
   readonly fed: number
-  readonly last?: { readonly token: number; readonly logprob: number; readonly entropy: number }
+  /** The last step: the token, its log-probability and entropy, and its distributions when recorded. */
+  readonly last?: DecodeStep
   /** Why decoding ended: end-of-sequence, length, or a constraint that allows nothing. */
   readonly finished?: 'eos' | 'length' | 'constraint'
 }
@@ -58,7 +90,9 @@ export interface DecodeState {
  * top-k, top-p and min-p filtering, repetition, frequency and presence penalties, further logit processors and an
  * allowed-token constraint. Records the model's log-probability and the entropy of the processed distribution as
  * metrics and each chosen token as a `token` message; stops at the end-of-sequence token, the length limit, or when
- * a constraint allows nothing.
+ * a constraint allows nothing. With `recordDistributions` each step keeps the model's and the processed next-token
+ * distributions and the kept tokens in `last`, also logged as the tensors `probs`, `processed` and `kept` (role
+ * `state`) when the run's policy records them.
  *
  * @param lm - The language model.
  * @param prompt - Token ids or text (an empty prompt starts from BOS).
@@ -81,6 +115,7 @@ export function decodingAlgorithm(
   const eos = eosOf(lm, options)
   const { pre, post } = chain(options, start.length)
   const sampling = options.sample === true && (options.temperature === undefined || options.temperature > 0)
+  const record = options.recordDistributions === true
   return {
     name: 'decode',
     config: {
@@ -115,6 +150,9 @@ export function decodingAlgorithm(
       const lp = model[token] ?? NEG
       const entropy = entropyOfLogits(processed)
       ctx.run.message(ctx.t, 'token', { id: token, text: lm.tokenizer.decode([token]) })
+      const recorded = record ? distributionsOf(model, processed) : undefined
+      if (recorded !== undefined)
+        for (const [name, value] of Object.entries(recorded)) ctx.run.tensor(ctx.t, name, 'state', value)
       const generated = [...s.generated, token]
       const finished = token === eos ? 'eos' : generated.length >= maxNew ? 'length' : undefined
       return {
@@ -123,7 +161,7 @@ export function decodingAlgorithm(
         logprob: s.logprob + lp,
         cache: scored.cache,
         fed: scored.fed,
-        last: { token, logprob: lp, entropy },
+        last: { token, logprob: lp, entropy, ...(recorded ?? {}) },
         ...(finished === undefined ? {} : { finished }),
       }
     },
@@ -132,6 +170,19 @@ export function decodingAlgorithm(
       metrics:
         s.last === undefined ? {} : { logprob: s.last.logprob, entropy: s.last.entropy, totalLogprob: s.logprob },
     }),
+  }
+}
+
+/** The model's and the processed distributions of a step and the tokens the processing kept, as tensors. */
+function distributionsOf(
+  model: readonly number[],
+  processed: readonly number[],
+): { readonly probs: Tensor; readonly processed: Tensor; readonly kept: Tensor<'bool'> } {
+  const v = model.length
+  return {
+    probs: exp(fromStorage(Float64Array.from(model), [v], 'float64')) as Tensor,
+    processed: exp(fromStorage(Float64Array.from(logProbs(processed)), [v], 'float64')) as Tensor,
+    kept: isfinite(fromStorage(Float64Array.from(processed), [v], 'float64')) as Tensor<'bool'>,
   }
 }
 
@@ -145,6 +196,8 @@ export interface GenerateResult {
   /** The model's log-probability of the generated tokens. */
   readonly logprob: number
   readonly finished: 'eos' | 'length' | 'constraint'
+  /** Every step's choice and distributions (with `recordDistributions`). */
+  readonly steps?: readonly DecodeStep[]
 }
 
 /**
@@ -153,13 +206,15 @@ export interface GenerateResult {
  * @param lm - The language model.
  * @param prompt - Token ids or text.
  * @param options - Decoding options and the run's tracer and policy.
- * @returns The tokens, text, log-probability and why decoding stopped.
+ * @returns The tokens, text, log-probability, why decoding stopped and, with `recordDistributions`, every step.
  * @concept decoding
  * @index function Autoregressive text generation with temperature, top-k and top-p.
  * @example
  * ```ts
  * import { generate, bigramLanguageModel } from 'omai-engine/nn'
  * generate(bigramLanguageModel([[0, 5, 0], [0, 0, 5], [5, 0, 0]]), 'a', { maxNewTokens: 4 }).text // => 'bcab'
+ * const top = generate(bigramLanguageModel([[0, 5, 1], [0, 0, 5], [5, 0, 0]]), 'a', { maxNewTokens: 1, sample: true, topK: 2, recordDistributions: true })
+ * top.steps?.[0]?.kept?.shape // => [3]
  * ```
  */
 export function generate(
@@ -167,7 +222,19 @@ export function generate(
   prompt: readonly number[] | string,
   options: GenerateOptions & Partial<Omit<RunOptions, 'maxSteps'>> = {},
 ): GenerateResult {
-  const alg = decodingAlgorithm(lm, prompt, options)
+  const inner = decodingAlgorithm(lm, prompt, options)
+  const steps: DecodeStep[] = []
+  const alg: Algorithm<DecodeState> =
+    options.recordDistributions === true
+      ? {
+          ...inner,
+          step: (s, ctx) => {
+            const next = inner.step(s, ctx)
+            if (next.last !== undefined && next.last !== s.last) steps.push(next.last)
+            return next
+          },
+        }
+      : inner
   const { tracer, policy, parent, runId } = options
   const r = runAlgorithm(alg, {
     maxSteps: options.maxNewTokens ?? 16,
@@ -184,5 +251,6 @@ export function generate(
     text: lm.tokenizer.decode(s.generated),
     logprob: s.logprob,
     finished: s.finished ?? 'length',
+    ...(options.recordDistributions === true ? { steps } : {}),
   }
 }

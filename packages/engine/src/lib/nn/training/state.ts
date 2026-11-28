@@ -7,9 +7,47 @@
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey } from '../../random/index.ts'
-import { add, item, mul, treeLeaves, treeMap, type Value } from '../../tensor/index.ts'
+import { add, item, mul, type Tensor, treeLeaves, treeMap, type Value } from '../../tensor/index.ts'
 import type { TapContext } from '../../trace/index.ts'
 import { concreteTree, type Module, type Params } from '../module/module.ts'
+
+/**
+ * Where a run with phases is (`FitOptions.phases`): which phase, and the step, epoch and update count at which it began.
+ *
+ * @example
+ * ```ts
+ * import type { TrainPhase } from 'omai-engine/nn'
+ * const second: TrainPhase = { index: 1, start: 200, epoch: 50, updates: 200 }
+ * second.index // => 1
+ * ```
+ */
+export interface TrainPhase {
+  /** The phase's position in the list. */
+  readonly index: number
+  /** The step at which the phase began. */
+  readonly start: number
+  /** Epochs completed when the phase began. */
+  readonly epoch: number
+  /** Optimiser updates applied when the phase began. */
+  readonly updates: number
+}
+
+/**
+ * One reading of a readout (`FitOptions.readouts`): its name, the step it was taken at (after that many steps; 0 is
+ * the start) and the value, a number or a tensor.
+ *
+ * @example
+ * ```ts
+ * import type { ReadoutRecord } from 'omai-engine/nn'
+ * const r: ReadoutRecord = { name: 'error', step: 10, value: 0.25 }
+ * r.step // => 10
+ * ```
+ */
+export interface ReadoutRecord {
+  readonly name: string
+  readonly step: number
+  readonly value: number | Tensor
+}
 
 /**
  * The state of a training run (Flax's TrainState): parameters, optimiser state, buffers (running statistics), the
@@ -38,6 +76,10 @@ export interface TrainState {
   readonly accumulated?: { readonly grads: Params; readonly count: number }
   /** Set when a callback asked to stop. */
   readonly stopped?: string
+  /** The phase of a run with several (absent: the first, which began at step 0). */
+  readonly phase?: TrainPhase
+  /** The readouts taken during the last step (the run's tape and `fit`'s result keep them all). */
+  readonly readouts?: readonly ReadoutRecord[]
 }
 
 /**

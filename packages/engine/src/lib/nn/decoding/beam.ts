@@ -26,6 +26,8 @@ export interface BeamSearchOptions {
   readonly eosId?: number | null
   readonly processors?: readonly LogitProcessor[]
   readonly constraint?: TokenConstraint
+  /** Keep the search tree: every candidate with its parent, log-probability and whether it was kept (default false). */
+  readonly recordTree?: boolean
 }
 
 /** A hypothesis of {@link beamSearch}. */
@@ -37,12 +39,58 @@ export interface Beam {
   /** The length-normalised score beams are ranked by. */
   readonly score: number
   readonly finished: boolean
+  /** The hypothesis's node in the search tree (when the tree is recorded). */
+  readonly node?: number
 }
 
-interface BeamState {
+/**
+ * A node of the beam search tree: one candidate extension of a hypothesis, kept or pruned. The root (id 0, parent -1,
+ * step 0) is the prompt.
+ *
+ * @example
+ * ```ts
+ * import type { BeamNode } from 'omai-engine/nn'
+ * const root: BeamNode = { id: 0, parent: -1, step: 0, token: 3, tokenLogprob: 0, logprob: 0, score: 0, kept: true, finished: false }
+ * root.parent // => -1
+ * ```
+ */
+export interface BeamNode {
+  readonly id: number
+  /** The node this one extends (-1 for the root). */
+  readonly parent: number
+  /** The step that proposed it (tokens generated so far). */
+  readonly step: number
+  readonly token: number
+  /** The log-probability of the token given its parent, and of the whole hypothesis. */
+  readonly tokenLogprob: number
+  readonly logprob: number
+  /** The length-normalised score candidates are ranked by. */
+  readonly score: number
+  /** Whether it was kept among the beams (live or finished) rather than pruned. */
+  readonly kept: boolean
+  /** Whether it is the end-of-sequence token. */
+  readonly finished: boolean
+}
+
+/**
+ * The state of a beam search: the live and finished hypotheses, the best so far and, when asked, the search tree.
+ *
+ * @example
+ * ```ts
+ * import { beamSearchAlgorithm, bigramLanguageModel } from 'omai-engine/nn'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const search = beamSearchAlgorithm(bigramLanguageModel([[0, 5], [5, 0]]), [0], { beamWidth: 2, maxNewTokens: 3 })
+ * runAlgorithm(search, { maxSteps: 3 }).state.best?.generated // => [1, 0, 1]
+ * ```
+ */
+export interface BeamState {
   readonly live: readonly Beam[]
   readonly done: readonly Beam[]
   readonly steps: number
+  /** The best hypothesis by score among the finished and the live ones (what stopping now would return first). */
+  readonly best?: Beam
+  /** Every candidate considered, kept or pruned (with `recordTree`); grown in place, so keep it through `snapshot`. */
+  readonly tree?: BeamNode[]
 }
 
 const gnmt = (logprob: number, length: number, alpha: number): number =>
@@ -51,7 +99,9 @@ const gnmt = (logprob: number, length: number, alpha: number): number =>
 /**
  * Beam search as a traced {@link Algorithm}: keep the beamWidth most likely partial sequences, extend each by every
  * token, retire hypotheses that emit the end-of-sequence token, and rank by GNMT's length-normalised score. Each step
- * emits a `beams` message with the live hypotheses.
+ * emits a `beams` message with the live hypotheses; the state keeps the best hypothesis so far and, with
+ * `recordTree`, the search tree (every candidate of every step with its parent, log-probability and whether it was
+ * kept), each step's nodes also emitted as a `tree` message.
  *
  * @param lm - The language model.
  * @param prompt - Token ids or text.
@@ -62,7 +112,10 @@ const gnmt = (logprob: number, length: number, alpha: number): number =>
  * @example
  * ```ts
  * import { beamSearchAlgorithm, bigramLanguageModel } from 'omai-engine/nn'
+ * import { runAlgorithm } from 'omai-engine/trace'
  * beamSearchAlgorithm(bigramLanguageModel([[0, 1], [1, 0]]), [0]).name // => 'beamSearch'
+ * const search = beamSearchAlgorithm(bigramLanguageModel([[0, 5], [5, 0]]), [0], { beamWidth: 2, maxNewTokens: 2, recordTree: true })
+ * runAlgorithm(search, { maxSteps: 2 }).state.tree?.filter((n) => n.kept).length // => 5
  * ```
  */
 export function beamSearchAlgorithm(
@@ -89,40 +142,87 @@ export function beamSearchAlgorithm(
       metrics: { bestScore: { description: 'score of the best live hypothesis' } },
       messages: { beams: { description: 'the live hypotheses and their scores' } },
     }),
-    init: () => ({
-      live: [{ tokens: start, generated: [], logprob: 0, score: 0, finished: false }],
-      done: [],
-      steps: 0,
-    }),
+    init: () => {
+      const root: Beam = { tokens: start, generated: [], logprob: 0, score: 0, finished: false }
+      if (options.recordTree !== true) return { live: [root], done: [], steps: 0 }
+      const token = start.at(-1) ?? -1
+      const node: BeamNode = {
+        id: 0,
+        parent: -1,
+        step: 0,
+        token,
+        tokenLogprob: 0,
+        logprob: 0,
+        score: 0,
+        kept: true,
+        finished: false,
+      }
+      return { live: [{ ...root, node: 0 }], done: [], steps: 0, tree: [node] }
+    },
     step: (s, ctx) => {
-      const candidates: { beam: Beam; token: number; logprob: number }[] = []
+      const tree = s.tree
+      const candidates: { beam: Beam; token: number; tokenLogprob: number; logprob: number }[] = []
       for (const beam of s.live) {
         const logits = pre(scoreNext(lm, beam.tokens, undefined, 0).logits, beam.tokens)
         const lp = logProbs(logits)
-        for (const [t, v] of lp.entries()) if (v > NEG) candidates.push({ beam, token: t, logprob: beam.logprob + v })
+        for (const [t, v] of lp.entries())
+          if (v > NEG) candidates.push({ beam, token: t, tokenLogprob: v, logprob: beam.logprob + v })
       }
       candidates.sort((a, b) => b.logprob - a.logprob)
       const live: Beam[] = []
       const done = [...s.done]
+      const nodes: BeamNode[] = []
       for (const [rank, c] of candidates.entries()) {
-        if (live.length >= width) break
-        const generated = [...c.beam.generated, c.token]
+        const full = live.length >= width
+        if (full && tree === undefined) break
+        const length = c.beam.generated.length + 1
+        const finished = c.token === eos
+        const score = gnmt(c.logprob, length, alpha)
+        const kept = !full && (!finished || rank < width)
+        const id = tree === undefined ? undefined : tree.length + nodes.length
+        if (id !== undefined) {
+          nodes.push({
+            id,
+            parent: c.beam.node ?? 0,
+            step: s.steps + 1,
+            token: c.token,
+            tokenLogprob: c.tokenLogprob,
+            logprob: c.logprob,
+            score,
+            kept,
+            finished,
+          })
+        }
+        if (!kept) continue
         const beam: Beam = {
           tokens: [...c.beam.tokens, c.token],
-          generated,
+          generated: [...c.beam.generated, c.token],
           logprob: c.logprob,
-          score: gnmt(c.logprob, generated.length, alpha),
-          finished: c.token === eos,
+          score,
+          finished,
+          ...(id === undefined ? {} : { node: id }),
         }
-        if (beam.finished) {
-          if (rank < width) done.push(beam)
-        } else live.push(beam)
+        if (finished) done.push(beam)
+        else live.push(beam)
       }
       ctx.run.message(ctx.t, 'beams', live.map((b) => ({ tokens: [...b.generated], score: b.score })) as Json)
-      return { live, done, steps: s.steps + 1 }
+      if (tree !== undefined) {
+        tree.push(...nodes)
+        ctx.run.message(ctx.t, 'tree', nodes as unknown as Json)
+      }
+      const ranked = [...done, ...live]
+      const best = ranked.reduce<Beam | undefined>((b, h) => (b === undefined || h.score > b.score ? h : b), undefined)
+      return {
+        live,
+        done,
+        steps: s.steps + 1,
+        ...(best === undefined ? {} : { best }),
+        ...(tree === undefined ? {} : { tree }),
+      }
     },
     done: (s) => (s.live.length === 0 || s.steps >= maxNew ? 'completed' : undefined),
     observe: (s) => ({ metrics: s.live.length === 0 ? {} : { bestScore: maxOf(s.live.map((b) => b.score)) } }),
+    snapshot: (s) => (s.tree === undefined ? s : { ...s, tree: [...s.tree] }),
   }
 }
 

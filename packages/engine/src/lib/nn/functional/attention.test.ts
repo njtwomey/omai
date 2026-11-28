@@ -4,13 +4,16 @@ import { key, normal } from '../../random/index.ts'
 import { matmul, softmax, sum, swapaxes, tanh, tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
 import {
   attention,
+  attentionReach,
   causalMask,
   linearAttention,
   localMask,
+  maskDensity,
   maskedSoftmax,
   mergeHeads,
   multiHeadAttention,
   scaledDotProductAttention,
+  sparseAttentionMask,
   splitHeads,
 } from './attention.ts'
 
@@ -83,6 +86,80 @@ describe('attention', () => {
       })
       close(linearAttention(q, k, v, { causal }), tensor(want), 10)
     }
+  })
+
+  it('linear attention returns the states S_i = sum_(j <= i) phi(k_j) v_j^T it reads its output from', () => {
+    const q = n(6, [4, 3])
+    const k = n(7, [4, 3])
+    const v = n(8, [4, 2])
+    const phi = (x: number): number => (x > 0 ? x + 1 : Math.exp(x))
+    const fk = (toArray(k) as number[][]).map((r) => r.map(phi))
+    const vv = toArray(v) as number[][]
+    const causal = linearAttention(q, k, v, { causal: true, returnStates: true })
+    close(causal.output, linearAttention(q, k, v, { causal: true }))
+    expect(causal.states.shape).toEqual([4, 3, 2])
+    expect(causal.normalisers.shape).toEqual([4, 3])
+    const states = Array.from({ length: 4 }, (_, i) =>
+      [0, 1, 2].map((d) =>
+        [0, 1].map((c) => fk.slice(0, i + 1).reduce((s, kj, j) => s + (kj[d] ?? 0) * (vv[j]?.[c] ?? 0), 0)),
+      ),
+    )
+    close(causal.states, tensor(states))
+    close(
+      causal.normalisers,
+      tensor(fk.map((_, i) => [0, 1, 2].map((d) => fk.slice(0, i + 1).reduce((s, kj) => s + (kj[d] ?? 0), 0)))),
+    )
+    const full = linearAttention(q, k, v, { returnStates: true })
+    expect(full.states.shape).toEqual([3, 2])
+    close(full.states, tensor(states[3] as number[][]))
+    close(full.output, linearAttention(q, k, v))
+  })
+
+  it('sparse attention masks follow their patterns, with the diagonal set', () => {
+    // Sliding: Longformer's local window, the same as localMask; causal, the same as causalMask with w + 1 positions.
+    expect(toArray(sparseAttentionMask(6, 'sliding', { window: 2 }))).toEqual(toArray(localMask(6, 6, 2)))
+    expect(toArray(sparseAttentionMask(6, 'sliding', { window: 2, causal: true }))).toEqual(
+      toArray(causalMask(6, 6, 3)),
+    )
+    const row = (m: Value, i: number): number[] =>
+      ((toArray(m) as number[][])[i] ?? []).flatMap((x, j) => (x === 1 ? [j] : []))
+    expect(row(sparseAttentionMask(9, 'dilated', { window: 2, dilation: 2 }), 4)).toEqual([0, 2, 4, 6, 8])
+    expect(row(sparseAttentionMask(9, 'strided', { stride: 3, causal: true }), 8)).toEqual([2, 5, 6, 7, 8])
+    expect(row(sparseAttentionMask(5, 'global', { globals: [0, 3] }), 1)).toEqual([0, 1, 3])
+    expect(row(sparseAttentionMask(5, 'global', { globals: [0, 3] }), 3)).toEqual([0, 1, 2, 3, 4])
+    expect(maskDensity(sparseAttentionMask(5, 'full')).pairs).toBe(25)
+  })
+
+  it('BigBird adds random keys from its key: r per query beside the window and the global tokens', () => {
+    const plain = sparseAttentionMask(16, 'bigbird', { window: 0, globals: 0, random: 3, key: key(20) })
+    const counts = toFlat(sum(plain, 1))
+    for (const c of counts) expect([3, 4]).toContain(c)
+    expect(toArray(sparseAttentionMask(16, 'bigbird', { window: 0, globals: 0, random: 3, key: key(20) }))).toEqual(
+      toArray(plain),
+    )
+    expect(toArray(sparseAttentionMask(16, 'bigbird', { window: 0, globals: 0, random: 3, key: key(21) }))).not.toEqual(
+      toArray(plain),
+    )
+    const causal = toArray(sparseAttentionMask(16, 'bigbird', { random: 3, causal: true, key: key(22) })) as number[][]
+    for (const [i, r] of causal.entries()) for (const [j, x] of r.entries()) if (j > i) expect(x).toBe(0)
+    expect(() => sparseAttentionMask(8, 'bigbird')).toThrow(/key/)
+  })
+
+  it('the reach of a mask grows with depth: strided attention reaches every earlier position in two layers', () => {
+    const sliding = sparseAttentionMask(6, 'sliding', { window: 1, causal: true })
+    expect((toArray(attentionReach(sliding, 2)) as number[][])[5]).toEqual([0, 0, 0, 1, 1, 1])
+    expect(toArray(attentionReach(sliding, 5))).toEqual(toArray(causalMask(6)))
+    expect(toArray(attentionReach(sliding, 0))).toEqual(toArray(sparseAttentionMask(6, 'sliding', { window: 0 })))
+    // Child et al. (2019): with stride l = sqrt(n), every position reaches every earlier one in two steps.
+    const strided = sparseAttentionMask(16, 'strided', { stride: 4, causal: true })
+    expect(toArray(attentionReach(strided, 1))).not.toEqual(toArray(causalMask(16)))
+    expect(toArray(attentionReach(strided, 2))).toEqual(toArray(causalMask(16)))
+  })
+
+  it('mask density counts the allowed pairs', () => {
+    expect(maskDensity(causalMask(8))).toEqual({ pairs: 36, keysPerQuery: 4.5, density: 36 / 64 })
+    // A window of w on each side over n positions: n (2 w + 1) - w (w + 1) pairs.
+    expect(maskDensity(sparseAttentionMask(10, 'sliding', { window: 2 })).pairs).toBe(10 * 5 - 2 * 3)
   })
 
   it('heads split and merge back', () => {

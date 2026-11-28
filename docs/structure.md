@@ -2494,7 +2494,8 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
   (one warm-up transition per step) and `randomWalkAdaptationKernel`.
 - `hamiltonian/`: `integrators.ts` (`euclideanMetric` with the generalised U-turn criterion, palindromic `integrator`s
   velocity Verlet, McLachlan, Yoshida and Omelyan, `leapfrog`, `integratorState`, `hamiltonian`,
-  `hamiltonianTrajectory`); `hmc.ts` (`hmcKernel`, `hmcAdaptation`, `hmc`); `nuts.ts` (multinomial NUTS with biased
+  `hamiltonianTrajectory`); `hmc.ts` (`hmcKernel`, with `recordTrajectory` an `HMCTrajectory` of positions, momenta and energies in each
+  transition's info, `hmcAdaptation`, `hmc`); `nuts.ts` (multinomial NUTS with biased
   progressive sampling, the U-turn checks across subtrees, divergences, `nutsKernel`, `nutsAdaptation`, `nuts`);
   `adaptation.ts` (dual averaging, `findReasonableStepSize`, Welford mass-matrix adaptation, diagonal or dense,
   `windowSchedule`, `windowAdaptation`, and as Algorithms `findReasonableStepSizeAlgorithm` and
@@ -4163,7 +4164,8 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   detectors; `KindPath`, their paths as a type); `trainer.ts`: the trainer base (`defineTrainer(particular)`: minibatch training of one `nn` module as an
   `Algorithm` over `fitAlgorithm`, a session step being an optimiser step or, with `unit: 'epoch'`, an epoch; the
   particular declares `model`, `objective`, `optimiser(learningRate)`, `settings` (learning rate, a `schedules`
-  configuration, epochs or steps, batch size, clipping, accumulation, callbacks, a validation fraction), an optional
+  configuration, epochs or steps, batch size, clipping, accumulation, callbacks, a validation fraction, or `phases`:
+  `nn`'s `FitPhase` list, such as one L-BFGS phase over all the rows, a session step then being a step of a phase), an optional
   `source` (rows, or a `LearnStream` drawn into the rows the budget needs), `validation` and `metrics`; the base logs
   `train/loss`, `train/gradNorm`, `train/lr`, `eval/loss` and `eval/<metric>` (on validation rows, at the schedule the
   subscription gives, by default at each `train/epoch/end`), `layer/<i>/weights`, `layer/<i>/params` and
@@ -4178,8 +4180,9 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   `eval/episode` (a greedy episode as an `episodes` record, with the tables of a tabular agent as snapshots) and, for
   tabular agents, `agent/value-map` and `agent/action-map` as `valueGrids`; `session(...)` adds `agentAt(t)` and
   `policyAt(t)`, `train()` runs it to completion). Private: `_session.ts` (`extendSession`, a session with extra verbs
-  that its forks keep, behind `fittedSession` and the agent session), `_trainer.ts` (plan arithmetic, layer records,
-  evaluation, curves and the verbs of a network) and `_agent.ts` (the value and action maps on a grid, an episode as a
+  that its forks keep, behind `fittedSession` and the agent session), `_trainer.ts` (plan arithmetic, the rows of a
+  classifier with its labels as indices into the sorted training labels, layer records, evaluation, curves and the verbs
+  of a network) and `_agent.ts` (the value and action maps on a grid, an episode as a
   record).; **Typed paths in the bases:** each base takes the type `K` of the paths its particular adds (default
   `string`, so every estimator written before stays as it was): `iterative<H, S, P, V, K>`, `IterativeParticular<..., K>`,
   `IterativeEstimator<..., K>`, `defineTrainer<H, K>`, `TrainerEstimator<H, K>`, `defineAgentMethod<H, G, O, A, K>`,
@@ -4316,6 +4319,12 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
   (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
   (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
+- `mlp.ts`: `mlpClassifier`, scikit-learn's `MLPClassifier` on the trainer base: hidden widths, activation (`relu`,
+  `tanh`, `logistic`, `identity`), the `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a
+  schedule) or `lbfgs` (an L-BFGS phase of `nn`'s trainer over all the rows), scikit-learn's L2 penalty
+  `alpha |W|^2 / (2 n)` on the weights, `max_iter` as epochs or iterations, batch size `min(200, n)`; the classifier verbs,
+  session and tape of the base. Without hidden layers it is multinomial logistic regression (tested against
+  `linear/multinomial`).
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the
@@ -4511,8 +4520,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `functional/attention.ts`: `attention` and `scaledDotProductAttention` (boolean or additive masks, causal, sliding
   window, bias, soft-capping, dropout, grouped-query heads), `maskedSoftmax`, `causalMask`, `localMask`,
   `splitHeads`/`mergeHeads`, `multiHeadAttention` (PyTorch's packed projections, key padding, `add_bias_kv`,
-  `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums); weights are tapped by the
-  modules.
+  `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums, with `returnStates` the
+  states S_i and normalisers z_i); the masks of sparse attention, `sparseAttentionMask` (`full`, `sliding`, `dilated`,
+  `strided`, `global`, `bigbird` with random keys from a key, each optionally causal), `attentionReach` (the boolean
+  power of mask OR I over layers) and `maskDensity`; weights are tapped by the modules.
 - `functional/positional.ts`: sinusoidal and learned positions, rotary angles and `applyRotary` (half or interleaved
   pairs, partial rotary, position interpolation), ALiBi slopes and bias.
 - `functional/coordinate-encodings.ts`: the encodings of neural fields: `positionalEncoding` (the NeRF gamma(p), octaves of
@@ -4533,7 +4544,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   recurrent, parallel and chunked forms) and `wkv` (the RWKV recurrence, with a stable running shift). The complex diagonal S4D is a layer in
   `blocks/state-space.ts`.
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
-  `gcnNorm`, GCN, GAT, GraphSAGE and GIN convolutions, graph pooling (`globalPool` by batch, `topKPool`).
+  `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
+  of a batch) and `dropEdge` (directed or undirected pairs), graph pooling (`globalPool` by batch, `topKPool`).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and
@@ -4579,7 +4591,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `module/vision.ts`: `Upsample`, `UpsamplingNearest2d`, `UpsamplingBilinear2d`, `PixelShuffle`, `PixelUnshuffle`,
   the padding modules (`ZeroPad`, `ConstantPad`, `ReflectionPad`, `ReplicationPad`, `CircularPad`, 1-D to 3-D),
   `PatchEmbedding`, `SpatialTransformer`.
-- `module/graph.ts`: `GCNConv`, `GATConv`, `SAGEConv`, `GINConv` (PyTorch Geometric's parameter names).
+- `module/graph.ts`: `GCNConv`, `GATConv`, `GATv2Conv`, `SAGEConv`, `GINConv`, `PairNorm` (PyTorch Geometric's parameter names).
 - `module/sets.ts`: `SetAttentionBlock`, `InducedSetAttentionBlock`, `PoolingByMultiheadAttention`.
 - `blocks/` (namespace `blocks`, on `Composite` from `module/containers.ts`):
   - `transformer.ts`: `FeedForward`, `GatedFeedForward` (SwiGLU, GeGLU), `TransformerBlock` (pre- or post-norm, RMS
@@ -4710,6 +4722,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `receptive-field.ts`: `receptiveField` (size, jump and start per level from kernels, strides, dilations and paddings),
   `receptiveFieldSize`, `layerSpecs` and `receptiveFieldOf` (read from convolution and pooling modules, through
   containers), `effectiveReceptiveField` (the normalised absolute gradient of one output unit).
+- `cost.ts`: the cost of a network from its description without building it (`docs/aifn/cost-model.md`): `LayerSpec`
+  (convolution with groups and dilation, pooling, adaptive pooling, dense, normalisation, activation, dropout, flatten,
+  sequence), `layerCost` (parameters, multiply-adds, output shape of one example) and `networkCost` (totals and a row per
+  layer with its shapes and the receptive field while positions are kept, from `receptiveField`).
 - `swag.ts`: SWAG (stochastic weight averaging Gaussian): `swagState`, `swagCollect` (running mean, mean square and the
   last deviations), `swagVariance`, `swagCovariance` (dense, small models), `swagSample` (diagonal plus low-rank, or
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
@@ -4744,11 +4760,18 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `trainOnly` and `bitFit` (train selected parameters only, through the module's `trainableMask`), and
   `parameterCounts` (total, trainable and frozen).
 - `training/state.ts`: `TrainState` (params, optimiser state, buffers, step and update counts, key, update scale,
-  accumulation window), `trainState`, `lossAndGrads`, `applyGradients` (masking frozen parameters), `trainStep` (the
-  functional step), `accumulate`, `hasFrozen`.
+  accumulation window, the phase (`TrainPhase`) and the readouts of the last step (`ReadoutRecord`)), `trainState`,
+  `lossAndGrads`, `applyGradients` (masking frozen parameters), `trainStep` (the functional step), `accumulate`,
+  `hasFrozen`.
 - `training/fit.ts`: `fitAlgorithm` and `fit` (a `penalty` on the parameters and the step added to the loss, minibatch epochs, buffers carried, gradient clipping and accumulation,
   frozen parameters, early stopping, validation metrics, divergence detection); records loss, metrics, learning rate
-  and, by policy roles, per-layer gradient and parameter norms, gradients and tapped activations.
+  and, by policy roles, per-layer gradient and parameter norms, gradients and tapped activations. The loss is `loss`
+  (predictions and targets) or `objective` (`FitObjective`: the parameters, a minibatch and an `ObjectiveScope` with the
+  model's forward pass, a noise key and the step: VAE, contrastive, preference and physics-informed losses);
+  `readouts` (`Readout`: functions of the parameters at listed steps or every n, kept under `readout/<name>` on the
+  tape and in `fit`'s result); `phases` (`FitPhase`: `GradientPhase` with its own optimiser and steps, or
+  `LbfgsPhase`, L-BFGS from `optim` over the whole dataset, ending early when it converges), each with a fresh
+  optimiser state, the metric `phase` and a log line where it begins.
 - `training/callbacks.ts`: Lightning-style hooks without Lightning's machinery: a `Callback` implements any of
   `onTrainStart`, `onEpochStart`, `onBatchStart`, `onAfterBackward` (with gradients), `onBeforeOptimizerStep` (with
   gradients and updates), `onBatchEnd`, `onEpochEnd`, `onValidationEnd` (with validation metrics) and `onTrainEnd`; each
@@ -4785,10 +4808,14 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   penalties, composition), `constraints.ts` (allowed-token masks from automata and tries, so regular grammars; a
   pushdown automaton fits the same interface. TODO: compiling context-free grammars and JSON schemas to automata),
   `generate.ts`
-  (`decodingAlgorithm` and `generate`: greedy or sampled, traced one token per step), `beam.ts` (beam search with
-  GNMT's length penalty), `speculative.ts` (speculative decoding with exact acceptance and residual resampling).
-- `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel), dequantisation, fake quantisation with a
-  straight-through gradient, GPTQ, AWQ, error reports (MSE, max error, SQNR, output error), `quantiseModule`.
+  (`decodingAlgorithm` and `generate`: greedy or sampled, traced one token per step; with `recordDistributions` each
+  step's model and processed distributions and kept tokens, `DecodeStep`), `beam.ts` (beam search with GNMT's length
+  penalty; the state keeps the best hypothesis and, with `recordTree`, the search tree of `BeamNode`s: id, parent, step,
+  token, log-probabilities, kept), `speculative.ts` (speculative decoding with exact acceptance and residual resampling;
+  each round recorded as a `SpeculativeRound`: drafts, acceptance probabilities, rejection, correction or bonus token).
+- `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
+  from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
+  error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.
   `gptqAlgorithm` (one column per step, `quant/column`, `error`, `weights`) and `awqAlgorithm` (one exponent per step) are the
   algorithms `gptq` and `awq` run; `quantise-options.ts` has the `gptqOrders` table (natural, activation).
 - `pruning.ts`: magnitude (per tensor and global), structured (row and channel norms) and N:M pruning, masks,

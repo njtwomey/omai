@@ -26,6 +26,32 @@ export interface SpeculativeOptions {
   readonly key?: Key
 }
 
+/**
+ * What one round of speculative decoding did.
+ *
+ * @example
+ * ```ts
+ * import { bigramLanguageModel, speculativeAlgorithm } from 'omai-engine/nn'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const lm = bigramLanguageModel([[0, 9], [9, 0]])
+ * runAlgorithm(speculativeAlgorithm(lm, lm, [0], { gamma: 2, temperature: 0 }), { maxSteps: 1 }).state.round?.drafted // => [1, 0]
+ * ```
+ */
+export interface SpeculativeRound {
+  /** The draft tokens proposed. */
+  readonly drafted: readonly number[]
+  /** The acceptance probability min(1, p(x) / q(x)) of each draft token that was checked, in order. */
+  readonly acceptance: readonly number[]
+  /** How many draft tokens were accepted. */
+  readonly accepted: number
+  /** The position of the rejected draft token, when one was rejected. */
+  readonly rejected?: number
+  /** The token the target model added: drawn from the residual max(0, p - q) after a rejection, or the bonus token. */
+  readonly correction?: number
+  /** Whether `correction` is the bonus token drawn from p after every draft was accepted. */
+  readonly bonus: boolean
+}
+
 /** The state of speculative decoding. */
 export interface SpeculativeState {
   readonly tokens: readonly number[]
@@ -35,6 +61,8 @@ export interface SpeculativeState {
   readonly accepted: number
   readonly targetCalls: number
   readonly finished?: 'eos' | 'length'
+  /** The last round. */
+  readonly round?: SpeculativeRound
 }
 
 /** Probabilities from logits at a temperature (one-hot at the argmax for temperature 0). */
@@ -53,7 +81,8 @@ const draw = (k: Key, p: readonly number[]): number => categorical(k, p, [1]).da
  * round the draft model proposes gamma tokens from q, the target model scores them all in one call, each draft token
  * is accepted with probability min(1, p / q), the first rejection is replaced by a sample from the normalised residual
  * max(0, p - q), and when all are accepted one more token is sampled from p. The output has exactly the target's
- * distribution; each round emits `token` messages and the acceptance count.
+ * distribution; each round emits `token` messages, the acceptance count and a `round` message (the drafts, their
+ * acceptance probabilities, the rejected position and the correction or bonus token), which the state's `round` keeps.
  *
  * @param target - The model whose distribution is sampled.
  * @param draft - A cheaper model with the same vocabulary.
@@ -65,8 +94,11 @@ const draw = (k: Key, p: readonly number[]): number => categorical(k, p, [1]).da
  * @example
  * ```ts
  * import { speculativeAlgorithm, bigramLanguageModel } from 'omai-engine/nn'
+ * import { runAlgorithm } from 'omai-engine/trace'
  * const lm = bigramLanguageModel([[0, 1], [1, 0]])
  * speculativeAlgorithm(lm, lm, [0]).name // => 'speculativeDecode'
+ * // A draft equal to the target is always accepted, and the round ends with the bonus token.
+ * runAlgorithm(speculativeAlgorithm(lm, lm, [0], { gamma: 3 }), { maxSteps: 1 }).state.round?.bonus // => true
  * ```
  */
 export function speculativeAlgorithm(
@@ -89,7 +121,10 @@ export function speculativeAlgorithm(
         accepted: { description: 'draft tokens accepted this round' },
         acceptanceRate: { description: 'accepted / proposed draft tokens so far' },
       },
-      messages: { token: { description: 'an emitted token (id, text, and whether it was drafted)' } },
+      messages: {
+        token: { description: 'an emitted token (id, text, and whether it was drafted)' },
+        round: { description: 'the drafts, their acceptance probabilities, the rejection and the correction' },
+      },
     }),
     init: () => ({ tokens: start, generated: [], proposed: 0, accepted: 0, targetCalls: 0 }),
     step: (s, ctx) => {
@@ -113,12 +148,15 @@ export function speculativeAlgorithm(
         distribution(Array.from(y.data.subarray((n - 1 + i) * v, (n + i) * v)), temperature)
       const u = uniform(foldIn(k, 1), [drafts.length]).data
       const emitted: number[] = []
+      const acceptance: number[] = []
       let accepted = 0
-      let rejected = false
+      let rejected: number | undefined
+      let correction: number | undefined
       for (const [i, x] of drafts.entries()) {
         const pi = p(i)
         const qi = qs[i] as number[]
         const ratio = (qi[x] ?? 0) > 0 ? (pi[x] ?? 0) / (qi[x] ?? 1) : 0
+        acceptance.push(Math.min(1, ratio))
         if ((u[i] ?? 1) < Math.min(1, ratio)) {
           emitted.push(x)
           accepted += 1
@@ -127,12 +165,25 @@ export function speculativeAlgorithm(
         }
         const residual = pi.map((pv, j) => Math.max(0, pv - (qi[j] ?? 0)))
         const mass = residual.reduce((a, b) => a + b, 0)
-        emitted.push(draw(foldIn(foldIn(k, 2), i), mass > 0 ? residual : pi))
-        rejected = true
+        correction = draw(foldIn(foldIn(k, 2), i), mass > 0 ? residual : pi)
+        emitted.push(correction)
+        rejected = i
         break
       }
-      if (!rejected && emitted.at(-1) !== eos && emitted.length < room)
-        emitted.push(draw(foldIn(k, 3), p(drafts.length)))
+      const bonus = rejected === undefined && emitted.at(-1) !== eos && emitted.length < room
+      if (bonus) {
+        correction = draw(foldIn(k, 3), p(drafts.length))
+        emitted.push(correction)
+      }
+      const round: SpeculativeRound = {
+        drafted: drafts,
+        acceptance,
+        accepted,
+        ...(rejected === undefined ? {} : { rejected }),
+        ...(correction === undefined ? {} : { correction }),
+        bonus,
+      }
+      ctx.run.message(ctx.t, 'round', round as unknown as Json)
       const out = emitted.slice(0, room)
       const cut = eos === undefined ? -1 : out.indexOf(eos)
       const kept = cut >= 0 ? out.slice(0, cut + 1) : out
@@ -151,6 +202,7 @@ export function speculativeAlgorithm(
         accepted: total,
         targetCalls: s.targetCalls + 1,
         ...(finished === undefined ? {} : { finished }),
+        round,
       }
     },
     done: (s) => (s.finished === undefined ? undefined : 'completed'),

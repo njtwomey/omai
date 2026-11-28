@@ -14,7 +14,14 @@ import { type Json, OmaiError } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import { rowCount, type TabularData, take } from '../../data/index.ts'
 import type { Exposition } from '../../exposition/index.ts'
-import { type Callback, fitAlgorithm, type Module, type Params, type TrainState } from '../../nn/index.ts'
+import {
+  type Callback,
+  type FitPhase,
+  fitAlgorithm,
+  type Module,
+  type Params,
+  type TrainState,
+} from '../../nn/index.ts'
 import { type GradientTransformation, type LearningRate, schedules } from '../../optim/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
 import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
@@ -72,6 +79,12 @@ export interface TrainerSettings {
   readonly batchSize?: number
   /** What one session step is: a minibatch (default) or an epoch. */
   readonly unit?: 'step' | 'epoch'
+  /**
+   * The phases of training (`nn`'s `FitPhase`: a gradient transformation for some steps, L-BFGS over all the rows), built
+   * by the particular, instead of its `optimiser` for `epochs` or `steps`. One session step is then one step of a
+   * phase, and `train/lr` is the learning rate of a gradient phase that declares one.
+   */
+  readonly phases?: readonly FitPhase[]
   readonly clipNorm?: number
   readonly accumulateGradients?: number
   readonly callbacks?: readonly Callback[]
@@ -254,6 +267,13 @@ export function defineTrainer<H extends object, K extends string = string>(
     const rows = stream || p.validation !== undefined ? n : n - heldOut(n, settings.validationFraction)
     const batch = Math.min(settings.batchSize ?? rows, rows)
     const perEpoch = Math.ceil(rows / batch)
+    if (settings.phases !== undefined) {
+      const total = settings.phases.reduce(
+        (sum, phase) => sum + ('lbfgs' in phase ? phase.steps : (phase.steps ?? (phase.epochs ?? 1) * perEpoch)),
+        0,
+      )
+      return { settings, batch, perEpoch, total, steps: total }
+    }
     const total = settings.steps ?? (settings.epochs ?? 1) * perEpoch
     return { settings, batch, perEpoch, total, steps: settings.unit === 'epoch' ? Math.ceil(total / perEpoch) : total }
   }
@@ -270,10 +290,12 @@ export function defineTrainer<H extends object, K extends string = string>(
     const plan = planOf(data, h)
     const { settings } = plan
     const src = p.source?.(data, h) ?? data
-    let rows = tabular(p.kind, isStream(src) ? src.draw(plan.total * plan.batch, foldIn(key, 3)) : src)
+    // Class labels become indices into the sorted labels of the rows given to `fit` (a stream's are taken as indices).
+    const labels = isStream(src) ? undefined : classesOf(data)
+    let rows = tabular(p.kind, isStream(src) ? src.draw(plan.total * plan.batch, foldIn(key, 3)) : src, labels)
     let validation: TabularData | undefined
     const given = p.validation?.(data, h, foldIn(key, 4))
-    if (given !== undefined) validation = tabular(p.kind, given)
+    if (given !== undefined) validation = tabular(p.kind, given, labels)
     else if ((settings.validationFraction ?? 0) > 0 && !isStream(src)) {
       const order = Array.from(permutation(foldIn(key, 4), rowCount(rows)).data)
       const cut = order.length - heldOut(order.length, settings.validationFraction)
@@ -284,10 +306,12 @@ export function defineTrainer<H extends object, K extends string = string>(
     const loss = p.objective(h, data)
     const lr: LearningRate =
       settings.schedule === undefined ? settings.learningRate : schedules.make(settings.schedule)(settings.learningRate)
+    const phases = settings.phases
     const inner = fitAlgorithm(model, rows, {
       loss,
-      optimizer: p.optimiser(lr, h),
-      epochs: Math.ceil(plan.total / plan.perEpoch),
+      ...(phases === undefined
+        ? { optimizer: p.optimiser(lr, h), epochs: Math.ceil(plan.total / plan.perEpoch) }
+        : { phases }),
       batchSize: plan.batch,
       key: foldIn(key, 1),
       ...(p.penalty === undefined ? {} : { penalty: p.penalty(h, data, model) }),
@@ -301,28 +325,41 @@ export function defineTrainer<H extends object, K extends string = string>(
       rows,
       Array.from({ length: Math.min(settings.probeRows ?? 64, rowCount(rows)) }, (_, i) => i),
     ).x
-    const rate = (updates: number): number => (typeof lr === 'number' ? lr : lr(updates))
+    // The learning rate at a state: the settings' (with its schedule), or that of the current phase when it has one.
+    const rateAt = (s: TrainState): number | undefined => {
+      if (phases === undefined) return (typeof lr === 'number' ? lr : lr(s.updates)) * s.lrScale
+      const phase = phases[s.phase?.index ?? 0]
+      if (phase === undefined || 'lbfgs' in phase || phase.learningRate === undefined) return undefined
+      const r = phase.learningRate
+      return (typeof r === 'number' ? r : r(s.updates - (s.phase?.updates ?? 0))) * s.lrScale
+    }
     const algorithm: Algorithm<TrainState, TrainerPath> = {
       ...inner,
       name: p.name,
       step: (s, ctx) => {
         // One minibatch, or the rest of the epoch; the losses of an epoch are averaged.
         const todo =
-          settings.unit === 'epoch' ? Math.min(plan.perEpoch - (s.step % plan.perEpoch), plan.total - s.step) : 1
+          settings.unit === 'epoch' && phases === undefined
+            ? Math.min(plan.perEpoch - (s.step % plan.perEpoch), plan.total - s.step)
+            : 1
         let st = s
         let sum = 0
-        let used = rate(s.updates) * s.lrScale
+        let used = rateAt(s)
         for (let i = 0; i < todo && (i === 0 || inner.done?.(st, ctx.t) === undefined); i++) {
-          used = rate(st.updates) * st.lrScale
+          used = rateAt(st)
           st = inner.step(st, ctx)
           sum += st.loss
         }
         ctx.log('train/loss', todo > 1 ? sum / todo : st.loss)
         ctx.log('train/gradNorm', st.gradNorm)
-        ctx.log('train/lr', used)
+        if (used !== undefined) ctx.log('train/lr', used)
         ctx.emit('train/step/end', { t: ctx.t, step: st.step })
-        if (st.step % plan.perEpoch === 0 || st.step >= plan.total)
-          ctx.emit('train/epoch/end', { t: ctx.t, epoch: Math.ceil(st.step / plan.perEpoch) })
+        const epochEnded = phases === undefined ? st.step % plan.perEpoch === 0 : st.epoch > s.epoch
+        if (epochEnded || st.step >= plan.total)
+          ctx.emit('train/epoch/end', {
+            t: ctx.t,
+            epoch: phases === undefined ? Math.ceil(st.step / plan.perEpoch) : st.epoch,
+          })
         recordLayers(layers, probe, st, ctx)
         if (validation !== undefined && ctx.wants('eval/loss')) {
           const ev = evaluate(model, validation, st, loss, metrics)
