@@ -6,7 +6,7 @@ import { Linear, mlp } from '../../nn/index.ts'
 import { adam, sgd } from '../../optim/index.ts'
 import { key } from '../../random/index.ts'
 import { dict, real } from '../../space/index.ts'
-import { mul, square, sum, type Tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { mul, square, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { Log, messages, metricSeries, tensorSeries } from '../../trace/index.ts'
 import type { LearnData } from '../estimator.ts'
 import { defineTrainer } from './trainer.ts'
@@ -145,6 +145,39 @@ describe('the trainer base', () => {
     const fitted = line.fit({ x: [[0]], y: [[0]] }, { key: key(1) })
     expect(flat(fitted.predict?.([[0.5]]))[0]).toBeCloseTo(2.5, 2)
     expect(metricSeries(fitted.run, 'eval/loss').values).toEqual([])
+  })
+
+  it('declares its readouts in the contract and keeps them on the tape by default', () => {
+    const grid = tensor([[0], [0.5], [1]])
+    const line = defineTrainer({
+      name: 'line',
+      kind: 'regressor',
+      defaults: {},
+      model: (_d, _h, k) => new Linear(1, 1, { key: k }),
+      objective: () => (p, t) => mse(p, t),
+      optimiser: (lr) => sgd({ learningRate: lr }),
+      settings: () => ({
+        learningRate: 0.1,
+        epochs: 7,
+        readouts: {
+          step: { every: 3, read: (_params, scope) => scope.step },
+          field: { every: 5, tensor: true, read: (_params, scope) => scope.apply(grid) },
+        },
+      }),
+    })
+    const rows = { x: [[0], [1], [2]], y: [[1], [3], [5]] }
+    // A number every third step, at the first and at the last: the step it was taken at.
+    expect(metricSeries(line.fit(rows, { key: key(2) }).run, 'readout/step')).toEqual({
+      steps: [0, 3, 6, 7],
+      values: [0, 3, 6, 7],
+    })
+    // A tensor every fifth step: the network on the grid at that step's parameters.
+    const s = line.session(rows, { key: key(2), mode: 'eager', logs: { 'readout/field': Log({ detail: 'full' }) } })
+    expect(s.contract['readout/field']).toMatchObject({ kind: 'tensor', role: 'output' })
+    expect(s.contract['readout/step']).toMatchObject({ kind: 'scalar' })
+    const field = tensorSeries(s.run(), 'readout/field')
+    expect(field.map((e) => e.step)).toEqual([0, 5, 7])
+    for (const e of field) expect(e.values).toEqual(flat(s.fittedAt(e.step).predict?.(grid)))
   })
 
   it('adds a penalty on the parameters to the loss, and merges a particular’s own verbs over the kind’s', () => {

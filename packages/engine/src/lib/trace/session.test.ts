@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dict, int } from '../space/index.ts'
 import type { Algorithm } from './algorithm.ts'
-import { derived, event, Log, On, scalar } from './contract.ts'
+import { derived, event, Log, On, type Subscription, scalar } from './contract.ts'
 import { messages, metricSeries } from './query.ts'
 import { defineMethod, session } from './session.ts'
 
@@ -64,7 +64,8 @@ describe('sessions', () => {
     const off = session(counter, { mode: 'eager', steps: 10, logs: 'off', past: false })
     expect(off.state).toBe(10)
     expect(off.run().events).toEqual([])
-    expect(() => off.stateAt(3)).toThrow(/keeps no checkpoints/)
+    // Without a past an earlier step is the run replayed from its start (decided 2026-11-28; it used to throw).
+    expect(off.stateAt(3)).toBe(3)
     const some = session(counter, { mode: 'eager', steps: 10 })
     expect(
       some
@@ -78,6 +79,72 @@ describe('sessions', () => {
     const off = session(counter, { mode: 'eager', steps: 10, logs: 'off', checkpointEvery: 3 })
     expect(off.stateAt(5)).toBe(5)
     expect(new Set(off.run().events.map((e) => e.type))).toEqual(new Set(['run', 'checkpoint', 'end']))
+  })
+
+  it('without a past keeps no checkpoints whatever it logs, and seeks, probes and forks by replaying from the start', () => {
+    const kept = session(counter, { mode: 'eager', steps: 20, config: { by: 2 }, logs: 'all' })
+    const bare = session(counter, { mode: 'eager', steps: 20, config: { by: 2 }, logs: 'all', past: false })
+    // The same tape as with a past, less its checkpoints.
+    expect(kept.run().events.filter((e) => e.type === 'checkpoint')).toHaveLength(21)
+    expect(bare.run().events).toEqual(kept.run().events.filter((e) => e.type !== 'checkpoint'))
+    expect([bare.stateAt(0), bare.stateAt(5), bare.stateAt(19), bare.probe(7, 'square')]).toEqual([0, 10, 38, 196])
+    const same = bare.fork(5)
+    same.advance()
+    expect(same.state).toBe(bare.state)
+    // A fork without a past replays from its own first state, and keeps no checkpoint either.
+    const slower = bare.fork(5, { config: { by: 1 } })
+    slower.advance()
+    expect([slower.state, slower.stateAt(7), slower.stateAt(5)]).toEqual([25, 12, 10])
+    expect(slower.run().events.some((e) => e.type === 'checkpoint')).toBe(false)
+  })
+
+  it('observes the state only at the steps a subscribed path is due, and keeps the tape it kept before', () => {
+    let observed: number[] = []
+    const watched = defineMethod<number, { readonly by: number }>({
+      ...counter,
+      make: (c, k) => {
+        const alg = counter.make(c, k)
+        return {
+          ...alg,
+          observe: (s, t) => {
+            observed.push(t)
+            return alg.observe?.(s, t) ?? {}
+          },
+        }
+      },
+    })
+    const observations = (logs: Subscription): number[] => {
+      observed = []
+      session(watched, { mode: 'eager', steps: 10, logs })
+      return observed
+    }
+    // Nothing subscribed, with or without a past: no observation at all.
+    expect(observations('off')).toEqual([])
+    expect(observations({})).toEqual([])
+    // A path every fourth or fifth step: those steps, and no others (not even the last).
+    expect(observations({ count: Log({ every: 4 }) })).toEqual([0, 4, 8])
+    expect(observations({ doubled: Log({ every: 5 }) })).toEqual([0, 5, 10])
+    // A path on an event: the step after each firing.
+    expect(observations({ doubled: Log({ every: 'tick/end' }) })).toEqual([3, 6, 9])
+    // A path due at every step, whatever feeds it: every step, as before.
+    expect(observations({ count: Log() })).toHaveLength(11)
+    // The tapes are those of a session that observed every step.
+    const tape = (logs: Subscription): readonly number[][] => {
+      const s = session(counter, { mode: 'eager', steps: 10, logs })
+      return [metricSeries(s.run(), 'doubled').steps, metricSeries(s.run(), 'doubled').values]
+    }
+    expect(tape({ doubled: Log({ every: 5 }) })).toEqual([
+      [0, 5, 10],
+      [0, 10, 20],
+    ])
+    expect(tape({ doubled: Log({ every: 'tick/end' }) })).toEqual([
+      [3, 6, 9],
+      [6, 12, 18],
+    ])
+    expect(tape({ doubled: Log({ every: 'logSpaced' }) })).toEqual([
+      [0, 1, 2, 4, 8],
+      [0, 2, 4, 8, 16],
+    ])
   })
 
   it('schedules by steps and by events, and skips what nobody asked for', () => {

@@ -65,6 +65,20 @@ describe('run handles apply the policy', () => {
     expect(rec.events.filter((e) => e.type === 'tensor')).toHaveLength(2)
   })
 
+  it('copies the full values of typed storage as they are, signed zeros and NaN included', () => {
+    const rec = recorder()
+    const run = startRun(rec, { ...info, policy: tracePolicy({ tensors: true, roles: ['state'], detail: 'full' }) })
+    const storage = Float64Array.of(-0, Number.NaN, 2.5)
+    run.tensor(0, 'f', 'state', storage)
+    run.tensor(1, 't', 'state', tensor([-0, 1]))
+    const [f, t] = rec.events.filter((e): e is TensorEvent => e.type === 'tensor')
+    expect(f?.values).toEqual([-0, Number.NaN, 2.5])
+    expect(Object.is(f?.values?.[0], -0)).toBe(true)
+    expect(Array.isArray(f?.values)).toBe(true)
+    expect(f?.values).not.toBe(storage)
+    expect(Object.is(t?.values?.[0], -0)).toBe(true)
+  })
+
   it('stores a nested array as row-major values with its shape', () => {
     const rec = recorder()
     const run = startRun(rec, { ...info, policy: tracePolicy({ tensors: true, roles: ['state'], detail: 'full' }) })

@@ -124,6 +124,13 @@ export function filtered(tracer: Tracer, keep: (event: TraceEvent) => boolean): 
   }
 }
 
+/** The values of a tensor event: a copy of the storage by a sized loop (`Array.from` walks a typed array's iterator). */
+function copyOf(data: ArrayLike<number>): number[] {
+  const out = new Array<number>(data.length)
+  for (let i = 0; i < data.length; i++) out[i] = data[i] as number
+  return out
+}
+
 /** Describes a run when it starts. */
 export interface RunInfo {
   readonly name: string
@@ -269,7 +276,7 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
         name,
         role,
         shape: [...dims],
-        ...(full ? { values: Array.from(data) } : { summary: summarise(data), ...sample }),
+        ...(full ? { values: copyOf(data) } : { summary: summarise(data), ...sample }),
       })
     },
     message: (step, kind, payload, route = {}) => {

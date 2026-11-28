@@ -650,7 +650,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 - `errors.ts`: `OmaiError` (codes: shape, dtype, value, domain, schema, convergence, singular, not-implemented,
   not-differentiable), `isOmaiError`, `invariant`, `assertShape`, `assertFinite`.
 - `json.ts`: `Json`, `JsonSchema`, `encodeNumber`/`decodeNumber`, `toJson`/`fromJson` (non-finite numbers, -0, typed
-  arrays and bigints round-trip through tagged objects).
+  arrays and bigints round-trip through tagged objects; `toJson`'s optional `own` encodes the objects of a layer above in
+  the same pass, as `trace` does its tensors).
 - `results.ts`: the shared result shapes: `Estimate` (value, standard error, interval, level, method), `TestResult`
   (statistic, p-value, degrees of freedom, effect size, alternative, method, assumptions), `MetricResult` (estimate,
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
@@ -943,7 +944,9 @@ oracle: jax and torch for derivative values; finite differences in property test
   is a step count or milliseconds of an injected clock, since published code reads no clocks).
   The three drivers are loops over one internal stepper (keys, the rule that ends a run, observe and checkpoint order):
   `done` is asked at every step, the last included, and a run that reaches its budget with no verdict is `completed`,
-  whichever driver runs it. `_keys.ts` holds the key tags under a run's root key (init, steps, a session's make), read
+  whichever driver runs it. A state is observed only where it can be recorded: at a step that is due (the policy's
+  schedule, or the `due` a session gives `initialSlice` and `runFor` from its subscription) under a policy that records
+  something an observation reports; `runAlgorithm` observes the last state once more for the `end` summary. `_keys.ts` holds the key tags under a run's root key (init, steps, a session's make), read
   by the drivers and the session and nowhere else.
 - `nesting.ts`: child runs (`subRun`, keyed from the outer step, with the policy `childPolicy` derives); run trees are
   read back with `runTree` in `query.ts`; `mountContext` (the step context of an inner method mounted under a prefix,
@@ -986,10 +989,12 @@ oracle: jax and torch for derivative values; finite differences in property test
   `keep` window by having the recorder forget its oldest events as new ones arrive, the budget counting what is held).
 - `session.ts`: `Method<S, C, K>` and `defineMethod` (config space, `make`, contract, defaults, named hooks,
   projections; `K` inferred from the contract), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run`,
-  `stepsOf`) and `session` with its modes (eager, live, eager to a point).
+  `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
+  steps a subscribed path is due (none under `off`); with `past: false` (what `fit` passes) it keeps no checkpoints
+  whatever it logs, and `stateAt`, `probe` and `fork` replay the run from its start.
 - `serialise.ts`: `stateToJson` and `stateFromJson`, generic checkpoint serialisation of states made of tensors, typed
   arrays, keys and plain trees, in the one codec of `base/json.ts` (`toJson`/`fromJson`; the tensor is the only thing
-  added here); `numberToJson`/`numbersToJson` and their inverses keep `NaN` and infinities through a JSON round trip
+  added here, written through `toJson`'s `own` in the same walk); `numberToJson`/`numbersToJson` and their inverses keep `NaN` and infinities through a JSON round trip
   (as the strings of `encodeNumber`; the strings `Infinity`, `-Infinity` and `NaN` still read).
 - `replay.ts`: `exportRun`, `parseRun`, `replay`, `mergeRuns`, `isRun`.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
@@ -4243,13 +4248,16 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
   `method(data)` and `session(data)` to drive the same fit live: an `IterativeSession`, whose `fittedAt(t)` is the
-  fitted value, with the kind's verbs, at any reached step through the checkpoints, and `fit`'s value at the head);
+  fitted value, with the kind's verbs, at any reached step through the checkpoints, and `fit`'s value at the head; `fit`
+  keeps no checkpoints);
   `kinds.ts`: the estimator kinds as add-ons
   (`kindProbes`: the standard derived paths of classifiers and regressors, clusterers, transformers and outlier
   detectors; `KindPath`, their paths as a type); `trainer.ts`: the trainer base (`defineTrainer(particular)`: minibatch training of one `nn` module as an
   `Algorithm` over `fitAlgorithm`, a session step being an optimiser step or, with `unit: 'epoch'`, an epoch; the
   particular declares `model`, `objective`, `optimiser(learningRate)`, `settings` (learning rate, a `schedules`
-  configuration, epochs or steps, batch size, clipping, accumulation, callbacks, a validation fraction, or `phases`:
+  configuration, epochs or steps, batch size, clipping, accumulation, callbacks, a validation fraction, `readouts`
+  (`TrainerReadout`: `nn`'s `Readout` and whether it reads a tensor, declared as `readout/<name>` and kept by the
+  default subscription), or `phases`:
   `nn`'s `FitPhase` list, such as one L-BFGS phase over all the rows, a session step then being a step of a phase), an optional
   `source` (rows, or a `LearnStream` drawn into the rows the budget needs), `validation` and `metrics`; the base logs
   `train/loss`, `train/gradNorm`, `train/lr`, `eval/loss` and `eval/<metric>` (on validation rows, at the schedule the
