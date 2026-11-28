@@ -246,7 +246,8 @@ export function sparseAttentionMask(n: number, pattern: SparsePattern, options: 
 /**
  * Which keys can reach each query through `layers` stacked attention layers with one mask: the boolean power of
  * (mask OR I), so true at (i, j) when information at position j can reach position i (the receptive field of a sparse
- * pattern, which grows with depth: a sliding window of radius w reaches w l positions after l layers).
+ * pattern, which grows with depth: a sliding window of radius w reaches w l positions after l layers). The power is
+ * taken by repeated squaring, about 2 log2(layers) products of [n, n] matrices rather than one per layer.
  *
  * @param mask - A boolean mask `[n, n]`.
  * @param layers - The number of layers (0 gives the identity).
@@ -264,9 +265,16 @@ export function attentionReach(mask: TensorLike, layers: number): Value {
   const m = asTensor(mask, 'bool')
   const n = m.shape[0] ?? 0
   const step = cast(logicalOr(m, cast(eye(n), 'bool')), 'float64')
-  let reach = eye(n) as Value
-  for (let l = 0; l < layers; l++) reach = cast(greater(matmul(reach, step), 0), 'float64')
-  return cast(reach, 'bool')
+  // The boolean product: (i, j) is true when some k has a(i, k) and b(k, j).
+  const product = (a: Value, b: Value): Value => cast(greater(matmul(a, b), 0), 'float64')
+  // step^layers from the binary digits of layers: power runs through step^1, step^2, step^4, ...
+  let reach: Value | undefined
+  let power = step
+  for (let l = layers; l > 0; l = Math.floor(l / 2)) {
+    if (l % 2 === 1) reach = reach === undefined ? power : product(reach, power)
+    if (l > 1) power = product(power, power)
+  }
+  return cast(reach ?? eye(n), 'bool')
 }
 
 /**

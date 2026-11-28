@@ -4550,7 +4550,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums, with `returnStates` the
   states S_i and normalisers z_i); the masks of sparse attention, `sparseAttentionMask` (`full`, `sliding`, `dilated`,
   `strided`, `global`, `bigbird` with random keys from a key, each optionally causal), `attentionReach` (the boolean
-  power of mask OR I over layers) and `maskDensity`; weights are tapped by the modules.
+  power of mask OR I over layers, by repeated squaring) and `maskDensity`; weights are tapped by the modules.
 - `functional/positional.ts`: sinusoidal and learned positions, rotary angles and `applyRotary` (half or interleaved
   pairs, partial rotary, position interpolation), ALiBi slopes and bias.
 - `functional/coordinate-encodings.ts`: the encodings of neural fields: `positionalEncoding` (the NeRF gamma(p), octaves of
