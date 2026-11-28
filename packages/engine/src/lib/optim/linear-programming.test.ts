@@ -597,4 +597,16 @@ describe('the simplex pivot rule and the verdict of linprog', () => {
       expect(O.linprogSimplex(lp).iterations, `${name} pivots`).toBeLessThanOrEqual(pivots)
     }
   })
+
+  it('settles an infeasible verdict on which both simplex variants agree without the interior point', () => {
+    // The answer is the default simplex's (its basis and vertex path), not the interior point's, which has neither.
+    for (const [name, lp, status] of rows) {
+      if (status !== 'infeasible') continue
+      const simplex = O.linprogSimplex(lp)
+      const plain = O.linprogSimplex(lp, { pivotRule: 'bland', pivotFloor: 0 })
+      expect([simplex.status, plain.status], name).toEqual(['infeasible', 'infeasible'])
+      expect(O.linprog(lp), name).toEqual(simplex)
+      expect(O.linprogInteriorPoint(lp).status, name).toBe('infeasible')
+    }
+  })
 })
