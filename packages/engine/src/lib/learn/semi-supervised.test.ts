@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { pairwiseKernels } from '../kernels/index.ts'
+import { linearModel } from '../linear/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
-import { key } from '../random/index.ts'
+import { key, normal } from '../random/index.ts'
 import { svc } from '../svm/index.ts'
-import { toArray, toFlat } from '../tensor/index.ts'
+import { mul, toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   metricSeries,
@@ -386,6 +387,37 @@ describe('self-training rounds', () => {
     expect(run.state.proposedPerClass).toEqual([1, 1])
     const full = runAlgorithm(alg, { maxSteps: 20 })
     expect(full.state.labels).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 1])
+  })
+
+  it('scores only the unlabelled rows, and chooses as the scoring of every row does', () => {
+    // 60 rows in two overlapping clusters, 3 of each class labelled. With fullConfidence every row is scored each round
+    // (the code before scored only the unlabelled rows when it chose, and every row since the state showed confidence).
+    const shift = toArray(mul(normal(key(3), [60, 2]), 1.2)) as number[][]
+    const rows = shift.map((p, i) => p.map((v) => v + (i % 2 === 0 ? 1 : -1)))
+    const labels = rows.map((_, i) => (i < 6 ? i % 2 : -1))
+    const criteria = ['threshold', 'k_best', 'k_best_per_class'] as const
+    for (const base of [gaussianNaiveBayes(), linearModel({ family: 'binomial', alpha: 0.5 })]) {
+      for (const criterion of criteria) {
+        const hyper = { base, criterion, threshold: 0.8, kBest: 5, maxIter: 6 }
+        const lean = runAlgorithm(selfTrainingAlgorithm({ x: rows, y: labels }, hyper), { maxSteps: 3, seed: 0 }).state
+        const fullHyper = { ...hyper, fullConfidence: true }
+        const full = runAlgorithm(selfTrainingAlgorithm({ x: rows, y: labels }, fullHyper), {
+          maxSteps: 3,
+          seed: 0,
+        }).state
+        expect([lean.labels, lean.iter, lean.proposed, lean.proposedPerClass]).toEqual([
+          full.labels,
+          full.iter,
+          full.proposed,
+          full.proposedPerClass,
+        ])
+        expect(lean.meanConfidence).toBe(full.meanConfidence)
+        // The lean state holds the confidence of the rows unlabelled when the round began, NaN for the others.
+        const open = lean.iter.map((t) => t === -1 || t === lean.round)
+        expect(lean.confidence).toEqual(full.confidence.map((c, r) => (open[r] ? c : Number.NaN)))
+        expect(full.confidence.every(Number.isFinite)).toBe(true)
+      }
+    }
   })
 
   it('k_best takes the most confident rows whatever their class', () => {

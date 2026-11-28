@@ -4500,7 +4500,8 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `semi-supervised.ts`: rows with target `-1` (NaN for regression) are unlabelled. `selfTraining`, `coTraining` (two
   feature views, shared labelled set, product of the views) and `triTraining` (Zhou and Li's error and size conditions)
   over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
-  each round's confidence, proposed rows and counts per class); `labelPropagation` and `labelSpreading`
+  each round's confidence of the rows it scored (the unlabelled ones, every row with `fullConfidence`), proposed rows
+  and counts per class); `labelPropagation` and `labelSpreading`
   (`sklearn.semi_supervised`, rbf and neighbour graphs, with the algorithms of both) and their exact forms on a given
   affinity, `harmonicLabels` (Zhu, Ghahramani and Lafferty 2003) and `spreadLabels` (the closed form of Zhou et al. 2004); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
   regularisation, closed form); `s3vm` (Joachims' transductive SVM, one pair switch or weight doubling per step) over any

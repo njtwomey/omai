@@ -113,7 +113,11 @@ function probaOf(f: Fitted, x: TensorLike, who: string): { readonly p: Float64Ar
 
 /** The index within the row of `k` entries starting at `from` that holds its first maximum. */
 const argmaxRow = (p: ArrayLike<number>, from: number, k: number): number =>
-  argmaxOf(Array.prototype.slice.call(p, from, from + k) as number[])
+  argmaxOf(
+    p instanceof Float64Array
+      ? p.subarray(from, from + k)
+      : (Array.prototype.slice.call(p, from, from + k) as number[]),
+  )
 
 const rowsTensor = (values: ArrayLike<number>, shape: readonly number[]): Tensor =>
   fromStorage(Float64Array.from(values), [...shape], 'float64')
@@ -176,6 +180,11 @@ export interface SelfTrainingHyper {
   readonly kBest: number
   /** The most rounds (scikit-learn's `max_iter`, 10). */
   readonly maxIter: number
+  /**
+   * Score every training row each round, so that `confidence` holds the top probability of all of them (default false:
+   * only the rows still unlabelled are scored, the ones a round chooses from).
+   */
+  readonly fullConfidence?: boolean
 }
 
 /** The state of {@link selfTrainingAlgorithm}: the label of every row, the round each got it, and the model fitted on them. */
@@ -186,7 +195,10 @@ export type SelfTrainingState = {
   readonly added: number
   /** The mean top probability of the rows added this round. */
   readonly meanConfidence: number
-  /** The top class probability of every training row under the model the round started from (empty at round 0). */
+  /**
+   * The top class probability of each training row under the model the round started from: of the rows unlabelled at
+   * the start of the round, NaN for the rows labelled before it (every row with `fullConfidence`); empty at round 0.
+   */
   readonly confidence: number[]
   /** The rows given a pseudo-label this round. */
   readonly proposed: number[]
@@ -205,8 +217,8 @@ export type SelfTrainingParams = SelfTrainingState & { readonly classes: number[
  * labelled rows, predict the unlabelled ones, give the confident ones their predicted label for good and refit; one round
  * per step, the first fit at step 0. It stops when no row is added, none is left, or `maxIter` rounds are done. The rows
  * are chosen by a probability threshold, as the `kBest` most confident, or as the `kBest` most confident of each
- * predicted class; the state keeps the top probability of every row, the rows proposed in the round and their count per
- * class. Logs `labelled` (rows with a label), `added` and `meanConfidence` of the round.
+ * predicted class; the state keeps the top probability of the rows the round scored (the unlabelled ones, or every row
+ * with `fullConfidence`), the rows proposed in the round and their count per class. Logs `labelled` (rows with a label), `added` and `meanConfidence` of the round.
  *
  * @param data - Features, and targets with `-1` for the unlabelled rows.
  * @param hyper - The base and the selection rule.
@@ -235,7 +247,13 @@ export function selfTrainingAlgorithm(data: LearnData, hyper: SelfTrainingHyper)
           : 'running'
   return {
     name: 'self-training',
-    config: { base: hyper.base.name, criterion: hyper.criterion, threshold: hyper.threshold, maxIter: hyper.maxIter },
+    config: {
+      base: hyper.base.name,
+      criterion: hyper.criterion,
+      threshold: hyper.threshold,
+      maxIter: hyper.maxIter,
+      ...(hyper.fullConfidence === true ? { fullConfidence: true } : {}),
+    },
     schema: channels({
       metrics: {
         labelled: { description: 'rows with a label, given or pseudo', direction: 'higher' },
@@ -262,11 +280,20 @@ export function selfTrainingAlgorithm(data: LearnData, hyper: SelfTrainingHyper)
       const round = s.round + 1
       const rest = unlabelledRows(s.labels)
       const fitted = hyper.base.revive(s.model)
-      // Every row is scored, so the state shows the confidence the round's choice was made from.
-      const { p, k } = probaOf(fitted, fromView(m), who)
+      // The rows the round chooses from are scored, and every row when the full confidence is asked for. best and top are
+      // indexed by row: the predicted class (-1) and its probability (NaN) of a row not scored.
+      const all = hyper.fullConfidence === true
+      const { p, k } = probaOf(fitted, all ? fromView(m) : tensorOfRows(m, rest), who)
       const classes = fitted.classes ?? []
-      const best = Array.from({ length: m.n }, (_, i) => argmaxRow(p, i * k, k))
-      const top = best.map((c, i) => p[i * k + c] ?? 0)
+      // The row of the scores that holds each data row: itself, or its place among the unlabelled rows (in increasing
+      // order), or -1 for a row not scored.
+      let place = 0
+      const at = s.labels.map((_, r) => (all ? r : rest[place] === r ? place++ : -1))
+      const best = at.map((i) => (i < 0 ? -1 : argmaxRow(p, i * k, k)))
+      const top = best.map((c, r) => {
+        const i = at[r] as number
+        return i < 0 ? Number.NaN : (p[i * k + c] ?? 0)
+      })
       const byConfidence = (rows: readonly number[]): number[] =>
         [...rows].sort((a, b) => (top[b] ?? 0) - (top[a] ?? 0) || a - b)
       let chosen: number[]
