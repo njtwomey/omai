@@ -1033,7 +1033,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   (the exact pendulum period and motion).
 - `zeta.ts`: `zeta`, `hurwitzZeta`, `lambertW`, `expn`, `expi`, `sici`, `fresnel`.
 - `cdf.ts`: CDFs and inverses for test statistics (`stdtr`, `stdtrit`, `chdtr`, `chdtrc`, `fdtr`, `kolmogorov`,
-  `smirnov`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
+  `smirnov`, and the exact law of the one-sample Kolmogorov-Smirnov statistic `kolmogn` with its density `kolmognp`,
+  from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
 
 `linalg/` (numpy.linalg, scipy.linalg; custom rules for every factorisation and solve)
 - `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dgemv`), shared by every
@@ -1534,7 +1535,7 @@ Reparameterisation comes in three forms:
 - `continuous/bounded.ts`: `uniform`, `beta`, `kumaraswamy`, `triangular`, `logitNormal`.
 - `continuous/extreme.ts`: `gumbel`, `generalisedExtremeValue`, `generalisedPareto`, `frechet`.
 - `continuous/sampling-distributions.ts`: `fDistribution`, `noncentralChi2`, `noncentralT`, `noncentralF`
-  (Poisson-weighted series).
+  (Poisson-weighted series), `kstwo` (the exact law of the one-sample Kolmogorov-Smirnov statistic, scipy's `kstwo`).
 - `continuous/studentised-range.ts`: `studentisedRange` (double integrals by a product double-exponential rule).
 - `continuous/random-matrix.ts`: `marchenkoPastur` (the limiting eigenvalue law of a sample covariance of aspect ratio
   `p / n` and noise variance: density, closed-form cdf, quantiles with the atom `1 - 1 / ratio` at zero above ratio 1,
@@ -1756,9 +1757,9 @@ of the rank tests); `tests/_shapiro.ts`,
   margins), `mcnemar`, `cochranQ`, `oddsRatio`, `relativeRisk`, `expectedFrequencies`.
 - `tests/nonparametric.ts`: `mannWhitneyU`, `wilcoxon`, `kruskal`, `friedman`, `nemenyi`, `nemenyiFriedman`,
   `signTest`, `brunnerMunzel`.
-- `tests/distribution.ts`: `kstest`, `andersonDarling` (norm, expon, logistic, Gumbel), `shapiro`, `jarqueBera`,
+- `tests/distribution.ts`: `kstest` (with scipy's statistic location and sign, `KsResult`), `andersonDarling` (norm, expon, logistic, Gumbel), `shapiro`, `jarqueBera`,
   `chisquare` and `powerDivergence`, `lilliefors` (normal and exponential), `cramervonmises`.
-- `tests/two-sample.ts`: `ks2samp`, `cramervonmises2samp`, `andersonKsamp`, `energyDistance`, `wassersteinDistance`,
+- `tests/two-sample.ts`: `ks2samp` (with the statistic's location and sign), `cramervonmises2samp`, `andersonKsamp`, `energyDistance`, `wassersteinDistance`,
   `energyTest`, `wassersteinTest` (permutation), `eppsSingleton`, `classifierTwoSampleTest` (any classifier passed in).
 - `tests/kernel.ts`: `mmd2`, `mmdTest` (permutation and asymptotic nulls), `hsic`, `hsicTest`; they take any kernel and
   default to `gaussianKernel` with `medianHeuristic`. The permutation null is the exported steppable Algorithm
@@ -4466,8 +4467,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   `gradientLeakageAlgorithm` (deep leakage from gradients, stepped); `extractionAttack`.
 - `semi-supervised.ts`: rows with target `-1` (NaN for regression) are unlabelled. `selfTraining`, `coTraining` (two
   feature views, shared labelled set, product of the views) and `triTraining` (Zhou and Li's error and size conditions)
-  over any probabilistic base `Estimator`; `labelPropagation` and `labelSpreading` (`sklearn.semi_supervised`, rbf and
-  neighbour graphs, with the algorithms of both); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
+  over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
+  each round's confidence, proposed rows and counts per class); `labelPropagation` and `labelSpreading`
+  (`sklearn.semi_supervised`, rbf and neighbour graphs, with the algorithms of both) and their exact forms on a given
+  affinity, `harmonicLabels` (Zhu, Ghahramani and Lafferty 2003) and `spreadLabels` (the closed form of Zhou et al. 2004); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
   regularisation, closed form); `s3vm` (Joachims' transductive SVM, one pair switch or weight doubling per step) over any
   weighted binary base (e.g. `svc` of `lib/svm`, which `learn` cannot import). Iterative base, one round per step.
   oracle: `learn/semi_supervised` against `LabelPropagation`, `LabelSpreading` and `SelfTrainingClassifier`.
@@ -7023,7 +7026,7 @@ oracle: scikit-learn, statsmodels, mgcv and pygam (recorded once), lifelines, xg
 `linear/` (linear and generalised linear models on one core; sklearn.linear_model, statsmodels)
 built from: `optim` (solvers), `losses`, `dists/families`, `numerics/linalg`, `stats`, `learn`
 - `model.ts`: `linearModel({ family, link, penalty, solver })`, the one penalised GLM estimator every named model below
-  configures; `predictDistribution` from the family.
+  configures; `predictDistribution` from the family, and `predictProba` `[n, 2]` with `classes` for the binomial family.
 - `solvers.ts`: normal equations (Cholesky), QR, SVD, IRLS (traced), coordinate descent with duality gaps (traced),
   proximal gradient, L-BFGS, SAG and SAGA; `chooseSolver` (and the reason it chose).
 - `regression.ts`: `linearRegression`, `ridge`, `lasso`, `elasticNet`, their cross-validated forms, regularisation

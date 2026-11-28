@@ -14,7 +14,32 @@ import { dgemm, solve } from '../numerics/linalg/index.ts'
 import { kNearest } from '../numerics/spatial/index.ts'
 import { foldIn, type Key, permutation, randint } from '../random/index.ts'
 import { dict, int, real } from '../space/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  asTensor,
+  cast,
+  concat,
+  diag,
+  div,
+  eye,
+  fromStorage,
+  greater,
+  matmul,
+  maximum,
+  mul,
+  oneHot,
+  reshape,
+  sqrt,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  take as takeTensor,
+  tensor,
+  toFlat,
+  type Value,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 import { accuracyOf, r2Of } from './_classify.ts'
 import { confidence, predicted } from './_staged.ts'
@@ -67,9 +92,9 @@ const unlabelledRows = (labels: ArrayLike<number>): number[] =>
 
 /** The rows of the data, with the targets replaced by labels (indexed by the global row). */
 function relabelled(data: LearnData, rows: readonly number[], labels: ArrayLike<number>): LearnData {
-  const sub = takeData(data, rows)
+  const part = takeData(data, rows)
   return {
-    ...sub,
+    ...part,
     y: fromStorage(
       Float64Array.from(rows, (r) => labels[r] ?? 0),
       [rows.length],
@@ -140,11 +165,14 @@ function delegated(
 export interface SelfTrainingHyper {
   /** The base classifier: it must give class probabilities. */
   readonly base: Estimator
-  /** `threshold` adds the rows whose top probability exceeds `threshold`; `k_best` the `kBest` most confident. */
-  readonly criterion: 'threshold' | 'k_best'
+  /**
+   * `threshold` adds the rows whose top probability exceeds `threshold`; `k_best` the `kBest` most confident;
+   * `k_best_per_class` the `kBest` most confident of each predicted class.
+   */
+  readonly criterion: 'threshold' | 'k_best' | 'k_best_per_class'
   /** The probability a pseudo-label must exceed (scikit-learn's 0.75). */
   readonly threshold: number
-  /** The rows added per round under `k_best`. */
+  /** The rows added per round under `k_best` (per class under `k_best_per_class`). */
   readonly kBest: number
   /** The most rounds (scikit-learn's `max_iter`, 10). */
   readonly maxIter: number
@@ -158,6 +186,12 @@ export type SelfTrainingState = {
   readonly added: number
   /** The mean top probability of the rows added this round. */
   readonly meanConfidence: number
+  /** The top class probability of every training row under the model the round started from (empty at round 0). */
+  readonly confidence: number[]
+  /** The rows given a pseudo-label this round. */
+  readonly proposed: number[]
+  /** How many of them went to each class (in the order of the base's classes). */
+  readonly proposedPerClass: number[]
   /** The parameters of the base fitted on the rows labelled so far. */
   readonly model: Json
   readonly stop: PseudoLabelStop
@@ -169,8 +203,10 @@ export type SelfTrainingParams = SelfTrainingState & { readonly classes: number[
 /**
  * Self-training as an algorithm (`sklearn.semi_supervised.SelfTrainingClassifier`, Yarowsky 1995): fit the base on the
  * labelled rows, predict the unlabelled ones, give the confident ones their predicted label for good and refit; one round
- * per step, the first fit at step 0. It stops when no row is added, none is left, or `maxIter` rounds are done. Logs
- * `labelled` (rows with a label), `added` and `meanConfidence` of the round.
+ * per step, the first fit at step 0. It stops when no row is added, none is left, or `maxIter` rounds are done. The rows
+ * are chosen by a probability threshold, as the `kBest` most confident, or as the `kBest` most confident of each
+ * predicted class; the state keeps the top probability of every row, the rows proposed in the round and their count per
+ * class. Logs `labelled` (rows with a label), `added` and `meanConfidence` of the round.
  *
  * @param data - Features, and targets with `-1` for the unlabelled rows.
  * @param hyper - The base and the selection rule.
@@ -215,6 +251,9 @@ export function selfTrainingAlgorithm(data: LearnData, hyper: SelfTrainingHyper)
         round: 0,
         added: 0,
         meanConfidence: 0,
+        confidence: [],
+        proposed: [],
+        proposedPerClass: [],
         model: fitOn(labels, foldIn(key, 0)),
         stop: stopOf(labels, 0, 0),
       }
@@ -223,24 +262,30 @@ export function selfTrainingAlgorithm(data: LearnData, hyper: SelfTrainingHyper)
       const round = s.round + 1
       const rest = unlabelledRows(s.labels)
       const fitted = hyper.base.revive(s.model)
-      const { p, k } = probaOf(fitted, tensorOfRows(m, rest), who)
+      // Every row is scored, so the state shows the confidence the round's choice was made from.
+      const { p, k } = probaOf(fitted, fromView(m), who)
       const classes = fitted.classes ?? []
-      const top = rest.map((_, r) => p[r * k + argmaxRow(p, r * k, k)] ?? 0)
-      const order = rest.map((_, r) => r)
+      const best = Array.from({ length: m.n }, (_, i) => argmaxRow(p, i * k, k))
+      const top = best.map((c, i) => p[i * k + c] ?? 0)
+      const byConfidence = (rows: readonly number[]): number[] =>
+        [...rows].sort((a, b) => (top[b] ?? 0) - (top[a] ?? 0) || a - b)
       let chosen: number[]
-      if (hyper.criterion === 'threshold') chosen = order.filter((r) => (top[r] ?? 0) > hyper.threshold)
+      if (hyper.criterion === 'threshold') chosen = rest.filter((r) => (top[r] ?? 0) > hyper.threshold)
+      else if (hyper.criterion === 'k_best') chosen = byConfidence(rest).slice(0, Math.min(hyper.kBest, rest.length))
       else
-        chosen = order
-          .sort((a, b) => (top[b] ?? 0) - (top[a] ?? 0) || a - b)
-          .slice(0, Math.min(hyper.kBest, rest.length))
+        chosen = classes.flatMap((_, c) =>
+          byConfidence(rest.filter((r) => best[r] === c)).slice(0, Math.max(0, hyper.kBest)),
+        )
       const labels = [...s.labels]
       const iter = [...s.iter]
+      const perClass = classes.map(() => 0)
       let confSum = 0
-      for (const r of chosen) {
-        const row = rest[r] ?? 0
-        labels[row] = classes[argmaxRow(p, r * k, k)] ?? UNLABELLED
+      for (const row of chosen) {
+        const c = best[row] ?? 0
+        labels[row] = classes[c] ?? UNLABELLED
         iter[row] = round
-        confSum += top[r] ?? 0
+        perClass[c] = (perClass[c] ?? 0) + 1
+        confSum += top[row] ?? 0
       }
       const model = chosen.length === 0 ? s.model : fitOn(labels, foldIn(ctx.key, round))
       return {
@@ -249,6 +294,9 @@ export function selfTrainingAlgorithm(data: LearnData, hyper: SelfTrainingHyper)
         round,
         added: chosen.length,
         meanConfidence: chosen.length === 0 ? 0 : confSum / chosen.length,
+        confidence: top,
+        proposed: [...chosen].sort((a, b) => a - b),
+        proposedPerClass: perClass,
         model,
         stop: stopOf(labels, round, chosen.length),
       }
@@ -1216,6 +1264,163 @@ export function labelSpreading(
     { kernel: 'rbf', gamma: 20, nNeighbors: 7, alpha: 0.2, maxIter: 30, tol: 1e-3 },
     hyper,
   )
+}
+
+/** The result of an exact graph labelling. */
+export interface GraphLabelling {
+  /** The scores `[n, k]`: the harmonic class probabilities, or the row-normalised spreading scores. */
+  readonly scores: Tensor
+  /** The label of every row: the given one, the class with the highest score, or `-1` for a row no label reaches. */
+  readonly labels: number[]
+  /** The classes, in the column order of the scores. */
+  readonly classes: number[]
+}
+
+/** A square affinity, the labels (`-1` or NaN unlabelled), the classes and the one-hot targets of the labelled rows. */
+function readGraphLabels(
+  w: TensorLike,
+  labels: TensorLike,
+  who: string,
+): {
+  readonly a: Tensor
+  readonly n: number
+  readonly y: number[]
+  readonly classes: number[]
+  readonly index: number[]
+} {
+  const a = cast(asTensor(w), 'float64') as Tensor
+  const n = a.shape[0] ?? 0
+  if (a.shape.length !== 2 || a.shape[1] !== n)
+    throw new OmaiError('shape', `${who}: the affinity must be square [n, n]`)
+  const y = toFlat(asTensor(labels))
+  if (y.length !== n) throw new OmaiError('shape', `${who}: ${n} rows but ${y.length} labels`)
+  const classes = [...new Set(y.filter((v) => !isUnlabelled(v)))].sort((p, q) => p - q)
+  if (classes.length === 0) throw new OmaiError('value', `${who}: needs at least one labelled row`)
+  return { a, n, y, classes, index: y.map((v) => (isUnlabelled(v) ? -1 : classes.indexOf(v))) }
+}
+
+/** The label of each row from its scores: the class with the highest score, `-1` for a row of zeros. */
+function labelsFromScores(scores: Tensor, classes: readonly number[]): number[] {
+  const k = classes.length
+  const flat = toFlat(scores)
+  return Array.from({ length: flat.length / k }, (_, i) => {
+    const row = flat.slice(i * k, (i + 1) * k)
+    return maxOf(row) > 0 ? (classes[argmaxOf(row)] ?? UNLABELLED) : UNLABELLED
+  })
+}
+
+/**
+ * The harmonic solution of label propagation (Zhu, Ghahramani and Lafferty 2003), exactly: on a graph with affinity
+ * `W`, the class probabilities of the unlabelled rows are `F_U = (D_UU - W_UU)^-1 W_UL Y_L` (`D` the row sums), the
+ * fixed point that iterative label propagation approaches, each value the weighted mean of its neighbours'. The given
+ * rows keep their labels; an unlabelled row that no labelled row reaches through edges of positive weight keeps scores
+ * of zero and the label `-1`. Build the affinity with `cluster.affinityMatrix`, `kernels.pairwiseKernels` or
+ * `numerics/spatial.kNeighboursGraph`.
+ *
+ * @param w - The affinity `[n, n]` (non-negative, symmetric).
+ * @param labels - The label of each row, `-1` (or NaN) for an unlabelled one.
+ * @returns The scores `[n, k]`, the labels and the classes.
+ * @throws OmaiError with code `shape` for an affinity that is not square or labels of another length, and `value` with no labelled row.
+ * @index function The exact harmonic solution of graph label propagation.
+ * @example
+ * ```ts
+ * import { harmonicLabels } from 'omai-engine/learn'
+ * import { toArray } from 'omai-engine/tensor'
+ * // A path 0 - 1 - 2 - 3 with its ends labelled: the harmonic scores interpolate linearly.
+ * const path = [[0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0]]
+ * const exact = harmonicLabels(path, [0, -1, -1, 1])
+ * exact.labels // => [0, 0, 1, 1]
+ * toArray(exact.scores) // => [[1, 0], [0.6666666666666666, 0.3333333333333333], [0.33333333333333337, 0.6666666666666667], [0, 1]]
+ * ```
+ */
+export function harmonicLabels(w: TensorLike, labels: TensorLike): GraphLabelling {
+  const { a, n, y, classes, index } = readGraphLabels(w, labels, 'harmonicLabels')
+  const k = classes.length
+  const flat = a.data as ArrayLike<number>
+  // The rows a labelled row reaches through edges of positive weight, in either direction.
+  const reached = index.map((c) => c >= 0)
+  const queue = index.flatMap((c, i) => (c >= 0 ? [i] : []))
+  while (queue.length > 0) {
+    const i = queue.pop() ?? 0
+    for (let j = 0; j < n; j++) {
+      if (!reached[j] && ((flat[i * n + j] ?? 0) > 0 || (flat[j * n + i] ?? 0) > 0)) {
+        reached[j] = true
+        queue.push(j)
+      }
+    }
+  }
+  const given = index.flatMap((c, i) => (c >= 0 ? [i] : []))
+  const free = index.flatMap((c, i) => (c < 0 && reached[i] ? [i] : []))
+  const cut = index.flatMap((c, i) => (c < 0 && !reached[i] ? [i] : []))
+  const rows = (r: readonly number[]): Tensor => tensor(r as number[], { dtype: 'int32' })
+  const targets = oneHot(
+    tensor(
+      given.map((i) => index[i] ?? 0),
+      { dtype: 'int32' },
+    ),
+    k,
+  )
+  const parts: Value[] = [targets]
+  if (free.length > 0) {
+    const fromFree = takeTensor(a, rows(free), 0)
+    const system = sub(diag(takeTensor(sum(a, 1), rows(free), 0)), takeTensor(fromFree, rows(free), 1))
+    parts.push(solve(system, matmul(takeTensor(fromFree, rows(given), 1), targets)))
+  }
+  if (cut.length > 0) parts.push(zeros([cut.length, k]))
+  const order = [...given, ...free, ...cut]
+  const inverse = order.map(() => 0)
+  for (const [p, i] of order.entries()) inverse[i] = p
+  const scores = takeTensor(concat(parts, 0), rows(inverse), 0) as Tensor
+  const out = labelsFromScores(scores, classes).map((v, i) => (index[i] === -1 ? v : (y[i] ?? v)))
+  return { scores, labels: out, classes }
+}
+
+/**
+ * The closed form of label spreading (Zhou, Bousquet, Lal, Weston and Schölkopf 2004): with `S = D^-1/2 W D^-1/2` (the
+ * affinity without its diagonal) and `Y` the one-hot labels (zero rows for the unlabelled), the limit of
+ * `F <- alpha S F + (1 - alpha) Y` is `F = (1 - alpha) (I - alpha S)^-1 Y`; the scores are its rows normalised to sum to
+ * one (scikit-learn's `label_distributions_`). The given labels are held softly, so a wrong one can be outvoted.
+ *
+ * @param w - The affinity `[n, n]` (non-negative, symmetric; the diagonal is ignored).
+ * @param labels - The label of each row, `-1` (or NaN) for an unlabelled one.
+ * @param options - `alpha` in (0, 1), the share of the neighbours' labels (default 0.2).
+ * @returns The scores `[n, k]`, the labels (`-1` for a row no label reaches) and the classes.
+ * @throws OmaiError with code `value` for alpha outside (0, 1) or no labelled row.
+ * @index function The closed form of label spreading on a given affinity.
+ * @example
+ * ```ts
+ * import { spreadLabels } from 'omai-engine/learn'
+ * const path = [[0, 1, 0, 0], [1, 0, 1, 0], [0, 1, 0, 1], [0, 0, 1, 0]]
+ * spreadLabels(path, [0, -1, -1, 1], { alpha: 0.5 }).labels // => [0, 0, 1, 1]
+ * ```
+ */
+export function spreadLabels(
+  w: TensorLike,
+  labels: TensorLike,
+  options: { readonly alpha?: number } = {},
+): GraphLabelling {
+  const { a, n, classes, index } = readGraphLabels(w, labels, 'spreadLabels')
+  const alpha = options.alpha ?? 0.2
+  if (!(alpha > 0 && alpha < 1)) throw new OmaiError('value', `spreadLabels: alpha must be in (0, 1), got ${alpha}`)
+  const k = classes.length
+  const offDiagonal = mul(a, sub(1, eye(n)))
+  const scale = div(1, sqrt(maximum(sum(offDiagonal, 1), 1e-300)))
+  const s = mul(mul(reshape(scale, [n, 1]), offDiagonal), reshape(scale, [1, n]))
+  const known = index.map((c) => (c >= 0 ? 1 : 0))
+  const y = mul(
+    oneHot(
+      tensor(
+        index.map((c) => Math.max(c, 0)),
+        { dtype: 'int32' },
+      ),
+      k,
+    ),
+    reshape(tensor(known), [n, 1]),
+  )
+  const f = mul(solve(sub(eye(n), mul(s, alpha)), y), 1 - alpha)
+  const total = sum(f, 1, true)
+  const scores = div(f, where(greater(total, 0), total, 1)) as Tensor
+  return { scores, labels: labelsFromScores(scores, classes), classes }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
