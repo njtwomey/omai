@@ -311,7 +311,9 @@ export function relativeAsymmetry(x: ArrayLike<number>, n: number): Asymmetry {
     for (let j = 0; j < n; j++) {
       const aij = x[i * n + j] ?? 0
       if (!Number.isFinite(aij)) return { value: Number.NaN, i, j, largest: Number.NaN }
-      largest = Math.max(largest, Math.abs(aij))
+      // A comparison rather than Math.max (the same value for finite entries; see scaleExponent).
+      const magnitude = Math.abs(aij)
+      if (magnitude > largest) largest = magnitude
       if (j > i) {
         const d = Math.abs(aij - (x[j * n + i] ?? 0))
         if (d > gap) {
