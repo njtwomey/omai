@@ -362,6 +362,29 @@ export function lbfgsAlgorithm(f: Objective, x0: Parameters, options: LbfgsOptio
   return lbfgsOn(flatObjective(f, x0), options)
 }
 
+/**
+ * {@link lbfgsAlgorithm} on an objective already seen as a function of one flat vector ({@link flatObjective}), started
+ * from its `x0`: for a caller that keeps the flat objective (to unravel the iterates into its parameter tree) and so
+ * builds it once instead of twice.
+ *
+ * @param obj - The flat objective.
+ * @param options - Memory, tolerances and the line search.
+ * @returns The algorithm.
+ * @concept quasi-newton
+ * @example
+ * ```ts
+ * import { flatObjective, lbfgsFlatAlgorithm } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * import { square, sum, type Value } from 'omai-engine/tensor'
+ * const obj = flatObjective((x: Value) => sum(square(x)), [1, 2])
+ * const { state } = runAlgorithm(lbfgsFlatAlgorithm(obj), { maxSteps: 20 })
+ * state.value < 1e-12 // => true
+ * ```
+ */
+export function lbfgsFlatAlgorithm(obj: FlatObjective, options: LbfgsOptions = {}): Algorithm<LbfgsState> {
+  return lbfgsOn(obj, options)
+}
+
 function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsState> {
   const memory = options.memory ?? 10
   const gtol = gradientThreshold(obj, options, defaultGradTol)

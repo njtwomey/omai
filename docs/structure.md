@@ -1941,7 +1941,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   updates).
 - `minimize/quasi-newton.ts`: `bfgs` (a port of scipy's BFGS: inverse-Hessian updates, optional Powell damping, the
   final inverse Hessian; `bfgsInverseUpdate`), `lbfgs` (the two-loop recursion `twoLoopRecursion`, memory m, the
-  More-Thuente search), each traced (objective, gradient norm, step, line-search trials, curvature pairs).
+  More-Thuente search; `lbfgsFlatAlgorithm` runs it on a flat objective the caller keeps), each traced (objective, gradient norm, step, line-search trials, curvature pairs).
 - `minimize/lbfgsb.ts`: `lbfgsb` (Byrd-Lu-Nocedal-Zhu: the generalised Cauchy point on the compact limited-memory model,
   subspace minimisation with the Morales-Nocedal projection, the bounded More-Thuente search, restarts on failure;
   scipy's stopping tests), `projectedGradientNorm`.

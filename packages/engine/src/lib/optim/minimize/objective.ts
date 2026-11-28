@@ -151,8 +151,13 @@ function flattener(x0: Parameters): { n: number; start: Float64Array; toTree: (v
   const leaves = raw.leaves.map((l) => asTensor(l))
   const shapes = leaves.map((l) => l.shape)
   const sizes = shapes.map((s) => sizeOf(s))
-  const offsets = sizes.map((_, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0))
-  const n = sizes.reduce((a, b) => a + b, 0)
+  // Each leaf's offset is the sum of the sizes before it: one running total.
+  const offsets: number[] = []
+  let n = 0
+  for (const size of sizes) {
+    offsets.push(n)
+    n += size
+  }
   const single = leaves.length === 1 && raw.def.kind === 'leaf'
   const start = new Float64Array(n)
   for (const [i, leaf] of leaves.entries()) start.set(toFlat(primalOf(leaf)), offsets[i] ?? 0)
