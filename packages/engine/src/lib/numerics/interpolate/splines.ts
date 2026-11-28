@@ -12,6 +12,7 @@ import {
   cumsum,
   div,
   fromStorage,
+  isTraced,
   matmul,
   mul,
   primalOf,
@@ -382,12 +383,93 @@ export function bspline(t: TensorLike, c: TensorLike, k: number, extrapolate = t
     return sliceAxis(basis, 1, 0, n)
   }
 
+  // The reciprocal knot spans of the recursion, per degree p = 1..k (index p - 1), as designMatrix computes them.
+  let spans: { readonly left: Float64Array[]; readonly right: Float64Array[] } | undefined
+  const recursionSpans = (): { readonly left: Float64Array[]; readonly right: Float64Array[] } => {
+    if (spans !== undefined) return spans
+    const left: Float64Array[] = []
+    const right: Float64Array[] = []
+    for (let p = 1; p <= k; p++) {
+      const count = ts.length - 1 - p
+      const l = new Float64Array(count)
+      const r = new Float64Array(count)
+      for (let i = 0; i < count; i++) {
+        const d1 = (ts[i + p] ?? 0) - (ts[i] ?? 0)
+        const d2 = (ts[i + p + 1] ?? 0) - (ts[i + 1] ?? 0)
+        l[i] = d1 === 0 ? 0 : 1 / d1
+        r[i] = d2 === 0 ? 0 : 1 / d2
+      }
+      left.push(l)
+      right.push(r)
+    }
+    spans = { left, right }
+    return spans
+  }
+
+  // The values of concrete queries without the design matrix: per query, the knot span mu (the one designMatrix
+  // picks, by bisection), the k + 1 basis functions that are not zero there by the same recursion, and their sum
+  // against the coefficients from zero in ascending order, as the matrix product added them (the other terms are
+  // zeros, so the values are bit for bit those of designMatrix(q) times c). O(log n + k^2 + k w) per query, not
+  // O(n k + n w), and an infinite coefficient no longer turns every value into NaN (0 x Infinity).
+  const evaluateLocal = (qp: readonly number[], coefficients: Tensor): Tensor => {
+    const { left, right } = recursionSpans()
+    const cd = coefficients.data
+    const w = coefficients.shape[1] ?? 1
+    const m = qp.length
+    const out = new Float64Array(m * w)
+    let basis = new Float64Array(k + 1)
+    let next = new Float64Array(k + 1)
+    for (let r = 0; r < m; r++) {
+      const v = qp[r] as number
+      if (k > 0 && !Number.isFinite(v)) {
+        // Every entry of the recursion is NaN at an infinite or NaN point (0 x Infinity), so the value is too.
+        out.fill(Number.NaN, r * w, (r + 1) * w)
+        continue
+      }
+      // The last span start at or below v in [k, n - 1] (k when there is none, or v is NaN).
+      let mu = k
+      let hi = n - 1
+      while (mu < hi) {
+        const mid = (mu + hi + 1) >> 1
+        if (v >= (ts[mid] ?? 0)) mu = mid
+        else hi = mid - 1
+      }
+      // basis[j] is B_{mu - p + j, p}(v) for j = 0..p, the functions of degree p that can be non-zero on the span.
+      basis[0] = 1
+      for (let p = 1; p <= k; p++) {
+        const l = left[p - 1] as Float64Array
+        const rt = right[p - 1] as Float64Array
+        for (let j = 0; j <= p; j++) {
+          const i = mu - p + j
+          const below = j > 0 ? (basis[j - 1] as number) : 0
+          const above = j < p ? (basis[j] as number) : 0
+          const omegaLeft = (v - (ts[i] ?? 0)) * (l[i] as number)
+          const omegaRight = ((ts[i + p + 1] ?? 0) - v) * (rt[i] as number)
+          next[j] = omegaLeft * below + omegaRight * above
+        }
+        const swap = basis
+        basis = next
+        next = swap
+      }
+      for (let c = 0; c < w; c++) {
+        let s = 0
+        for (let j = 0; j <= k; j++) s += (basis[j] as number) * (cd[(mu - k + j) * w + c] as number)
+        out[r * w + c] = s
+      }
+    }
+    return fromStorage(out, [m, w], 'float64')
+  }
+
   const evaluate = (query: TensorLike, nu = 0): Value => {
     if (nu > 0) return derivative(nu).evaluate(query)
     if (nu < 0) return antiderivative(-nu).evaluate(query)
     const [q] = promoteFloat(query) as [Value]
     const flat = cv.shape.length === 1 ? reshape(cv, [n, 1]) : reshape(cv, [n, -1])
-    let out: Value = matmul(designMatrix(q), flat)
+    // Traced queries or coefficients keep the design matrix, whose operations carry the derivatives.
+    let out: Value =
+      isTraced(q) || isTraced(flat)
+        ? matmul(designMatrix(q), flat)
+        : evaluateLocal(toFlat(primalOf(reshape(q, [-1]))), flat as Tensor)
     if (!extrapolate) {
       const qp = toFlat(primalOf(reshape(q, [-1])))
       const outside = qp.map((v) => v < lo || v > hi)
