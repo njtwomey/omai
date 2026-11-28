@@ -651,8 +651,13 @@ export function dualDecomposition(
   const mats = blocks.map((bl) => matrixOf(bl.a))
   const starts = blocks.map((bl) => flatOf(asTensor(bl.x0)))
   const sizes = starts.map((s) => s.length)
-  const offsets = sizes.map((_, i) => sizes.slice(0, i).reduce((p, q) => p + q, 0))
-  const n = sizes.reduce((p, q) => p + q, 0)
+  // Each block's offset is the sum of the sizes before it: one running total.
+  const offsets: number[] = []
+  let n = 0
+  for (const size of sizes) {
+    offsets.push(n)
+    n += size
+  }
   const m = mats[0]?.rows ?? 0
   const A = new Float64Array(m * n)
   for (const [k, mat] of mats.entries()) {

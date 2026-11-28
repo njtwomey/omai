@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
+import { hashOf } from '../../testing/pins.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { recorder, runAlgorithm, runTree } from '../trace/index.ts'
@@ -12,6 +13,7 @@ import {
   baldAcquisition,
   baldSampling,
   batchBald,
+  classMargin,
   coreSetGreedy,
   coreSetSampling,
   densityWeightedSampling,
@@ -19,6 +21,7 @@ import {
   expectedErrorReduction,
   expectedModelChange,
   expectedModelChangeScores,
+  marginSampling,
   predictiveEntropy,
   randomSampling,
   uncertaintySampling,
@@ -308,5 +311,42 @@ describe('active learning', () => {
     const small = batchBald(members, 6, { numSamples: 16, key: key(3) })
     expect(small.indices.slice(0, 3)).toEqual(exact.indices.slice(0, 3))
     expect(Math.abs((small.scores[5] ?? 0) - (exact.scores[5] ?? 0))).toBeLessThan(0.25 * (exact.scores[5] ?? 1))
+  })
+})
+
+describe('the margin and the top-n choice are pinned', () => {
+  // Taken before the margin took the two largest in one pass and the strategies chose their rows by argTopKOf.
+  it('classMargin with ties and signed zeros', () => {
+    const m = classMargin([
+      [0.2, 0.5, 0.5],
+      [-0, 0, -1],
+      [0, -0, -1],
+      [0.7, 0.1, 0.2],
+      [-3, -2, -1],
+    ])
+    expect(m.map(String)).toEqual(['0', '0', '0', '0.49999999999999994', '1'])
+    expect(Object.is(m[1], -0) && Object.is(m[2], 0)).toBe(true)
+    expect(classMargin([[3], [-2]])).toEqual([3, -2])
+    expect(() => classMargin([[0.1, Number.NaN]])).toThrow(/NaN at row 0/)
+  })
+
+  it('margin and uncertainty sampling choose the same rows', () => {
+    for (const [strategy, pin] of [
+      [marginSampling(), 'b08fbb1bbffe465f'],
+      [uncertaintySampling(), 'b08fbb1bbffe465f'],
+    ] as const) {
+      const r = activeLearning(gaussianNB(), {
+        labeled,
+        pool,
+        oracle,
+        strategy,
+        batchSize: 2,
+        budget: 12,
+        evaluation: { x: pool, y: pool.map(truth) },
+        scoring: 'accuracy',
+        key: key(4),
+      })
+      expect(hashOf(JSON.stringify([r.queried, r.scores]))).toBe(pin)
+    }
   })
 })
