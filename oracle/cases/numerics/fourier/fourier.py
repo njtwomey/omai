@@ -197,6 +197,7 @@ def cases() -> list[Case]:
     type2 = np.exp(-1j * np.outer(pts, k)) @ coeffs
     out.append(case("nudft2", "nudft2", [pts, coeffs.real, coeffs.imag], pair(type2), rtol=1e-11, atol=1e-11))
     out.extend(nufft_cases())
+    out.extend(mixed_radix_cases())
     return out
 
 
@@ -231,4 +232,77 @@ def nufft_cases() -> list[Case]:
                             tolerance=tol,
                         )
                     )
+    return out
+
+
+def mixed_radix_cases() -> list[Case]:
+    """Lengths with factors 3, 5 and the generic odd radices (7, 11, 13), complex and real, even and odd, along both
+    axes of a matrix, every normalisation."""
+    g = rng(92)
+    out: list[Case] = []
+    for i, n in enumerate([45, 60, 81, 125, 143, 210, 243]):
+        re, im = g.normal(size=n), g.normal(size=n)
+        norm = NORMS[i % 3]
+        out.append(
+            case(
+                f"fft/{n}/{norm}",
+                "fft",
+                [re, im],
+                pair(np.fft.fft(re + 1j * im, norm=norm)),
+                rtol=1e-10,
+                atol=1e-11,
+                norm=norm,
+            )
+        )
+        out.append(
+            case(
+                f"ifft/{n}/{norm}",
+                "ifft",
+                [re, im],
+                pair(np.fft.ifft(re + 1j * im, norm=norm)),
+                rtol=1e-10,
+                atol=1e-11,
+                norm=norm,
+            )
+        )
+    for i, n in enumerate([2, 6, 15, 60, 81, 125, 210, 243]):
+        s = g.normal(size=n)
+        norm = NORMS[i % 3]
+        out.append(
+            case(
+                f"rfft/{n}/{norm}", "rfftNorm", [s], pair(np.fft.rfft(s, norm=norm)), rtol=1e-10, atol=1e-11, norm=norm
+            )
+        )
+        half = g.normal(size=n // 2 + 1) + 1j * g.normal(size=n // 2 + 1)
+        out.append(
+            case(
+                f"irfft/{n}/{norm}",
+                "irfftNorm",
+                [half.real, half.imag],
+                np.fft.irfft(half, n=n, norm=norm),
+                rtol=1e-10,
+                atol=1e-11,
+                n=n,
+                norm=norm,
+            )
+        )
+    rows = g.normal(size=(3, 20))
+    out.append(case("rfft/rows", "rfftNorm", [rows], pair(np.fft.rfft(rows)), rtol=1e-10, atol=1e-11, norm="backward"))
+    for shape in [(6, 4), (7, 3)]:
+        m = g.normal(size=shape)
+        out.append(
+            case(f"rfft/axis0/{shape[0]}", "rfftAxis0", [m], pair(np.fft.rfft(m, axis=0)), rtol=1e-10, atol=1e-11)
+        )
+        spec = g.normal(size=(shape[0] // 2 + 1, shape[1])) + 1j * g.normal(size=(shape[0] // 2 + 1, shape[1]))
+        out.append(
+            case(
+                f"irfft/axis0/{shape[0]}",
+                "irfftAxis0",
+                [spec.real, spec.imag],
+                np.fft.irfft(spec, n=shape[0], axis=0),
+                rtol=1e-10,
+                atol=1e-11,
+                n=shape[0],
+            )
+        )
     return out
