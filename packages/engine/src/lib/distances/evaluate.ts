@@ -7,7 +7,16 @@
 
 import { OmaiError } from '../base/index.ts'
 import { resolveMetricOptions } from '../numerics/geometry/index.ts'
-import { concat, promoteFloat, reshape, shapesEqual, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import {
+  concat,
+  isTensor,
+  promoteFloat,
+  reshape,
+  shapesEqual,
+  type TensorLike,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
 import { type DistanceAlias, type DistanceName, type DistanceOptions, distanceEntry } from './distances.ts'
 import { type SimilarityAlias, type SimilarityName, type SimilarityOptions, similarityEntry } from './similarities.ts'
 
@@ -109,7 +118,8 @@ export function distance(
 /**
  * The named distance between every row of `a` and every row of `b` (scipy's `cdist`, or `pdist` as a square matrix
  * when `b` is left out): the matrix `[m, n]`. seuclidean's variances and mahalanobis's covariance default to the
- * sample statistics of both inputs stacked (of `a` alone without `b`), as scipy.
+ * sample statistics of both inputs stacked (of `a` alone without `b`), as scipy. Concrete points are compared row
+ * against row (the entry's `pairwise`: memory m n, not m n d); traced points go through the broadcast.
  *
  * @param a - Rows `[m, d]` (a point `[d]` is one row).
  * @param b - Rows `[n, d]`, or undefined for the distances among the rows of `a`.
@@ -134,9 +144,8 @@ export function pairwiseDistances(
 ): Value {
   const entry = distanceEntry(name)
   const [x, y] = pairwise(a, b, 'pairwiseDistances')
-  const d = x.shape[1] ?? 0
   const points = (): Value => (b === undefined ? x : concat([x, y], 0))
-  return entry.compute(reshape(x, [-1, 1, d]), reshape(y, [1, -1, d]), withStatistics(name, points, options))
+  return entry.pairwise(x, y, withStatistics(name, points, options))
 }
 
 /** The name of a metric slot: a registered distance or alias, or `'precomputed'` (the points are already distances). */
@@ -169,7 +178,10 @@ export function distanceMatrix(
   const shape = (d as Value).shape
   if (shape.length !== 2 || shape[0] !== shape[1])
     throw new OmaiError('shape', `distanceMatrix: expected a square matrix, got [${shape.join(', ')}]`)
-  return { n: shape[0] ?? 0, data: Float64Array.from(toFlat(d as Value)) }
+  // A copy of the storage: the caller owns the result, and a precomputed input stays the caller's.
+  const data =
+    isTensor(d) && d.dtype === 'float64' ? (d.data as Float64Array).slice() : Float64Array.from(toFlat(d as Value))
+  return { n: shape[0] ?? 0, data }
 }
 
 /** The distance an entry is built on, whose data-dependent defaults the points must fill. */

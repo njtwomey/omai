@@ -1186,7 +1186,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `segmentsTouch` (robust closed-segment test with relative collinearity tolerance), `SegmentContact`. worlds'
   continuous motion, ray casts and line of sight are built on them.
 - `distances.ts`: `distanceBetween` (any of the metrics over the coordinate axis of broadcast operands: rows against
-  rows, two points, or `[m, 1, d]` against `[1, n, d]`), `cdist`, `pdist`, `squareform` built on it, and
+  rows, two points, or `[m, 1, d]` against `[1, n, d]`), `cdist` (concrete float64 rows by a direct loop over the
+  pairs, memory m n and the broadcast's values bit for bit; traced rows through `distanceBetween`), `pdist`,
+  `squareform` built on it, and
   `resolveMetricOptions` (scipy's data-dependent defaults for seuclidean and mahalanobis), with the metrics euclidean,
   sqeuclidean, cityblock, chebyshev, minkowski (with weights), seuclidean, cosine, correlation, hamming, jaccard,
   mahalanobis, canberra, braycurtis and haversine (continuous ones differentiable); `metricFunction` is the scalar form
@@ -1201,7 +1203,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   coordinates), `contourLevels`, `isolines`, `covarianceEllipse` (differentiable).
 
 `spatial/` (scipy.spatial, sklearn.neighbors, faiss ideas)
-- `brute.ts`: `kNearest` (differentiable distances), `radiusNeighbours`, `kNeighboursGraph`, `radiusNeighboursGraph`.
+- `brute.ts`: `kNearest` (differentiable distances), `radiusNeighbours`, `kNeighboursGraph`, `radiusNeighboursGraph`,
+  `nearestColumns` (the k smallest columns of each row of a distance matrix by a bounded heap, ties by column).
 - `trees.ts`: `kdTree`, `ballTree`, `vpTree` (exact k-NN, radius and count queries; any true metric for ball and VP
   trees), with query logs (visited, pruned, distance evaluations) and node descriptions for figures.
 - `hashing.ts`: LSH families (`randomHyperplanes`, `pStableHash`), `collisionProbability`, MinHash (`minHash`,
@@ -5731,9 +5734,10 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 One entry point for distances and similarities between points, so that a page, a clusterer or a nearest-neighbour
 index picks a metric by name and a control can draw its knobs. Every computation is `numerics/geometry`'s
 `distanceBetween` (section 4.10); this domain names them under one vocabulary and arranges them as registries.
-- `distances.ts`: `DistanceEntry` (`{ name, description, metric, parameters, compute, scalar }`: whether the triangle
-  inequality holds, the knobs as a `DictSpace`, the differentiable `compute` over the coordinate axis of broadcast
-  operands, and the plain-number `scalar` form from `metricFunction`), the entries `euclideanDistance`,
+- `distances.ts`: `DistanceEntry` (`{ name, description, metric, parameters, compute, pairwise, scalar }`: whether the
+  triangle inequality holds, the knobs as a `DictSpace`, the differentiable `compute` over the coordinate axis of
+  broadcast operands, the `[m, n]` matrix `pairwise` through `cdist`, and the plain-number `scalar` form from
+  `metricFunction`), the entries `euclideanDistance`,
   `squaredEuclideanDistance`, `manhattanDistance`, `chebyshevDistance`, `minkowskiDistance` (`p`),
   `seuclideanDistance` (`variance`), `cosineDistance`, `correlationDistance`, `mahalanobisDistance` (`covariance` or
   `inverseCovariance`), `hammingDistance`, `jaccardDistance`, `canberraDistance`, `braycurtisDistance`,

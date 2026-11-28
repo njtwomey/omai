@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { isOmaiError } from '../base/index.ts'
-import { TRUE_METRICS } from '../numerics/geometry/index.ts'
+import { resolveMetricOptions, TRUE_METRICS } from '../numerics/geometry/index.ts'
+import { key, normal } from '../random/index.ts'
 import { contains, defaults } from '../space/index.ts'
-import { tensor, toArray, toFlat } from '../tensor/index.ts'
+import { concat, mul, reshape, round, type TensorLike, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
 import {
   type DistanceAlias,
   type DistanceName,
@@ -10,6 +11,7 @@ import {
   distance,
   distanceAliases,
   distanceEntry,
+  distanceMatrix,
   distanceNames,
   distanceSpace,
   distances,
@@ -210,4 +212,59 @@ describe('the plain-number form agrees with the tensor form', () => {
         for (let j = 0; j < n; j++) near(scalar(flat, i * dim, flat, j * dim), matrix[i * n + j] ?? Number.NaN, 11)
     })
   }
+})
+
+/** Each value as text, -0 and NaN included, so that equal lists mean equal bits. */
+const bits = (v: Value): string[] => toFlat(v).map((x) => (Object.is(x, -0) ? '-0' : String(x)))
+
+describe('pairwise matrices by rows', () => {
+  // Rounded normals: zeros, ties and repeated rows; two coordinates so that haversine takes them as well.
+  const a = round(mul(normal(key(11), [8, 2]), 1.5))
+  const b = round(mul(normal(key(12), [6, 2]), 1.5))
+  const broadcast = (name: DistanceName, x: Value, y: Value, options: DistanceOptions): Value =>
+    distances[name].compute(reshape(x, [-1, 1, 2]), reshape(y, [1, -1, 2]), options)
+  const options: Partial<Record<DistanceName, DistanceOptions>> = {
+    minkowski: { p: 3 },
+    seuclidean: { variance: [0.5, 2] },
+    mahalanobis: {
+      covariance: [
+        [2, 0.3],
+        [0.3, 1],
+      ],
+    },
+    haversine: { radius: 6371 },
+  }
+
+  it("is each entry's compute on [m, 1, d] against [1, n, d], bit for bit", () => {
+    for (const name of distanceNames) {
+      const o = options[name] ?? {}
+      expect(bits(distances[name].pairwise(a, b, o)), name).toEqual(bits(broadcast(name, a, b, o)))
+    }
+    const radians = { degrees: false, radius: 2 }
+    expect(bits(distances.haversine.pairwise(a, b, radians))).toEqual(bits(broadcast('haversine', a, b, radians)))
+    expect(bits(distances.manhattan.pairwise(a, b, { weights: [1, 3] }))).toEqual(
+      bits(broadcast('manhattan', a, b, { weights: [1, 3] })),
+    )
+  })
+
+  it('pairwiseDistances and distanceMatrix give those values, with the default statistics', () => {
+    const both = concat([a, b], 0)
+    const stats: Partial<Record<DistanceName, DistanceOptions>> = {
+      seuclidean: { variance: resolveMetricOptions('seuclidean', both).v as TensorLike },
+      mahalanobis: { inverseCovariance: resolveMetricOptions('mahalanobis', both).vi as TensorLike },
+    }
+    const own: Partial<Record<DistanceName, DistanceOptions>> = {
+      seuclidean: { variance: resolveMetricOptions('seuclidean', a).v as TensorLike },
+      mahalanobis: { inverseCovariance: resolveMetricOptions('mahalanobis', a).vi as TensorLike },
+    }
+    for (const name of distanceNames) {
+      expect(bits(pairwiseDistances(a, b, name)), name).toEqual(bits(broadcast(name, a, b, stats[name] ?? {})))
+      const want = bits(broadcast(name, a, a, own[name] ?? {}))
+      expect(bits(pairwiseDistances(a, undefined, name)), name).toEqual(want)
+      expect(
+        Array.from(distanceMatrix(a, name).data, (x) => (Object.is(x, -0) ? '-0' : String(x))),
+        name,
+      ).toEqual(want)
+    }
+  })
 })
