@@ -20,6 +20,7 @@ import {
   fitAlgorithm,
   type Module,
   type Params,
+  type Readout,
   type TrainState,
 } from '../../nn/index.ts'
 import { type GradientTransformation, type LearningRate, schedules } from '../../optim/index.ts'
@@ -67,6 +68,24 @@ export interface LearnStream {
   draw(n: number, key: Key): LearnData
 }
 
+/**
+ * A readout of a trainer: `nn`'s `Readout` (a quantity of the parameters taken at chosen steps), and whether it reads a
+ * tensor, so that the base's contract can declare its path `readout/<name>` before the run.
+ *
+ * @example
+ * ```ts
+ * import type { TrainerReadout } from 'omai-engine/learn'
+ * import { tensor } from 'omai-engine/tensor'
+ * // The network's output at three inputs, every fifth step: a tensor.
+ * const field: TrainerReadout = { every: 5, tensor: true, read: (_params, scope) => scope.apply(tensor([[0], [0.5], [1]])) }
+ * field.every // => 5
+ * ```
+ */
+export interface TrainerReadout extends Readout {
+  /** `true` when `read` returns a tensor (a tensor path of role `output`); a number by default (a scalar path). */
+  readonly tensor?: boolean
+}
+
 /** The training schedule a particular declares from its hyperparameters. */
 export interface TrainerSettings {
   readonly learningRate: number
@@ -92,6 +111,11 @@ export interface TrainerSettings {
   readonly validationFraction?: number
   /** Rows the layer activations are computed on (default 64). */
   readonly probeRows?: number
+  /**
+   * Quantities of the parameters taken at chosen steps, by name (a field on a grid, samples, a held-out metric): the
+   * contract declares each as `readout/<name>` and the default subscription keeps them on the tape.
+   */
+  readonly readouts?: Readonly<Record<string, TrainerReadout>>
 }
 
 /**
@@ -114,6 +138,7 @@ export type TrainerPath<K extends string = string> =
   | 'train/epoch/end'
   | 'eval/loss'
   | `eval/${string}`
+  | `readout/${string}`
   | LayerPath
   | 'model/params'
   | KindPath
@@ -318,6 +343,7 @@ export function defineTrainer<H extends object, K extends string = string>(
       ...(settings.clipNorm === undefined ? {} : { clipNorm: settings.clipNorm }),
       ...(settings.accumulateGradients === undefined ? {} : { accumulateGradients: settings.accumulateGradients }),
       ...(settings.callbacks === undefined ? {} : { callbacks: settings.callbacks }),
+      ...(settings.readouts === undefined ? {} : { readouts: settings.readouts }),
     })
     const metrics = p.metrics?.(h) ?? defaultMetrics(p.kind)
     const layers = layersOf(model)
@@ -407,6 +433,10 @@ export function defineTrainer<H extends object, K extends string = string>(
       for (const name of Object.keys(b.metrics))
         out[`eval/${name}`] = scalar({ description: `${name} on the validation rows` })
     }
+    for (const [name, r] of Object.entries(planOf(data, h).settings.readouts ?? {})) {
+      const description = `the readout ${name}, at the steps it is taken`
+      out[`readout/${name}`] = r.tensor === true ? tensor({ role: 'output', description }) : scalar({ description })
+    }
     for (const l of b.layers) {
       out[`layer/${l.index}/activations`] = tensor({
         role: 'activation',
@@ -432,8 +462,10 @@ export function defineTrainer<H extends object, K extends string = string>(
     const known = contractOf(data, hyper, makeKey(0))
     const out: Record<string, ReturnType<typeof Log>> = {}
     for (const path of ['train/loss', 'train/gradNorm', 'train/lr']) out[path] = Log()
-    for (const path of Object.keys(known))
+    for (const path of Object.keys(known)) {
       if (path.startsWith('eval/')) out[path] = Log({ every: ['train/epoch/end', 1] })
+      if (path.startsWith('readout/')) out[path] = Log()
+    }
     return out as Subscription<TrainerPath<K>>
   }
   const method = (data: LearnData): Method<TrainState, Config, TrainerPath<K>> =>

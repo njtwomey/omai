@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type Algorithm, iterate, runAlgorithm, runFor, snapshotOf } from './algorithm.ts'
 import { checkpointEvery, resume, seek } from './checkpoint.ts'
 import type { CheckpointEvent, RunStatus } from './events.ts'
-import { policies } from './policy.ts'
+import { policies, tracePolicy } from './policy.ts'
 import { recorder, startRun } from './tracer.ts'
 
 const count: Algorithm<number> = {
@@ -85,6 +85,50 @@ describe('runFor budgets', () => {
     const first = runFor(count, { steps: 5 }, { maxSteps: 10, run: handle })
     runFor(count, { steps: 5 }, { maxSteps: 10, run: handle, from: first })
     expect(steps(rec)).toEqual([0, 4, 8])
+  })
+})
+
+describe('observations', () => {
+  // Halves 8 until it falls below 1, reporting the value; `seen` lists the steps observed.
+  const seen: number[] = []
+  const halve: Algorithm<number> = {
+    name: 'halve',
+    config: {},
+    init: () => 8,
+    step: (x) => x / 2,
+    done: (x) => (x < 1 ? 'converged' : undefined),
+    observe: (x, t) => {
+      seen.push(t)
+      return { metrics: { x } }
+    },
+    serialise: (x) => x,
+    deserialise: (j) => j as number,
+  }
+
+  it('observes only the last state, for the summary, when the policy keeps nothing an observation reports', () => {
+    seen.length = 0
+    const rec = recorder()
+    runAlgorithm(halve, { maxSteps: 10, tracer: rec, policy: checkpointEvery(2, tracePolicy({ metrics: false })) })
+    expect(seen).toEqual([4])
+    expect(rec.events.map((e) => e.type)).toEqual(['run', 'checkpoint', 'checkpoint', 'checkpoint', 'end'])
+    expect(rec.events.at(-1)).toMatchObject({ type: 'end', status: 'converged', steps: 4, summary: { x: 0.5 } })
+  })
+
+  it('observes on the schedule otherwise, and at the steps a sliced run is told are due', () => {
+    seen.length = 0
+    const rec = recorder()
+    runAlgorithm(halve, { maxSteps: 10, tracer: rec, policy: tracePolicy({ schedule: { every: 3 } }) })
+    expect(seen).toEqual([0, 3, 4])
+    expect(rec.events.flatMap((e) => (e.type === 'metric' ? [[e.step, e.value]] : []))).toEqual([
+      [0, 8],
+      [3, 1],
+      [4, 0.5],
+    ])
+    seen.length = 0
+    const handle = startRun(recorder(), { name: 'halve', seed: null, config: {} })
+    const first = runFor(halve, { steps: 2 }, { maxSteps: 10, run: handle, due: (t) => t === 1 })
+    runFor(halve, { steps: 5 }, { maxSteps: 10, run: handle, from: first, due: (t) => t === 1 })
+    expect(seen).toEqual([1, 4])
   })
 })
 

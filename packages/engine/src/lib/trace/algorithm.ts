@@ -18,7 +18,7 @@ import type { Value } from '../tensor/index.ts'
 import { keyTags } from './_keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
-import { shouldRecord, type TracePolicy } from './policy.ts'
+import { type ChannelSelection, shouldRecord, type TracePolicy } from './policy.ts'
 import type { TraceSchema } from './schema.ts'
 import { nullTracer, type RunHandle, startRun, type Tracer } from './tracer.ts'
 
@@ -188,6 +188,20 @@ function quietRun<S>(algorithm: Algorithm<S>, options: Pick<RunOptions, 'seed'>)
   return startRun(nullTracer, { name: algorithm.name, seed: options.seed ?? null, config: algorithm.config })
 }
 
+/** Whether a channel selection selects nothing. */
+const none = (selection: ChannelSelection): boolean =>
+  selection === false || (Array.isArray(selection) && selection.length === 0)
+
+/**
+ * Whether anything an observation reports (metrics, tensors, messages, a frame) can be recorded under a policy: a policy
+ * that keeps only checkpoints records none of it, so the state need not be observed until the end.
+ */
+const recordsObservations = (policy: TracePolicy): boolean =>
+  !none(policy.metrics) ||
+  !(none(policy.tensors) || policy.roles.length === 0) ||
+  !none(policy.messages) ||
+  policy.frames
+
 /**
  * The one stepper behind the three drivers: it owns the keys of a run, the rule that ends it and the order of observing
  * and checkpointing, so that however a run is driven (to the end, lazily, in slices) it computes, ends and records the
@@ -203,7 +217,7 @@ interface Stepper<S> {
   verdict(state: S, t: number): RunStatus | undefined
   /** Take step `t` with its derived key; the state at `t + 1` is observed if due and checkpointed. */
   advance(state: S, t: number): S
-  /** Observe the state at `t` when the policy's schedule says so. */
+  /** Observe the state at `t` when it is due. */
   open(state: S, t: number): void
   /** Store a checkpoint of the state at `t` when the policy records them. */
   mark(state: S, t: number): void
@@ -213,8 +227,22 @@ interface Stepper<S> {
   readonly observedAt: number
 }
 
-function stepper<S>(algorithm: Algorithm<S>, root: Key, run: RunHandle, limit: number, observedAt = -1): Stepper<S> {
+/**
+ * The stepper of a run. A state is observed at a step when `due` says so (the run's schedule by default) and the policy
+ * records something an observation reports; the last state is observed once at the end whatever they say, for the
+ * summary of the `end` event.
+ */
+function stepper<S>(
+  algorithm: Algorithm<S>,
+  root: Key,
+  run: RunHandle,
+  limit: number,
+  observedAt = -1,
+  due: (t: number) => boolean = run.due,
+): Stepper<S> {
   const stepsKey = foldIn(root, keyTags.steps)
+  // Decided once per run: a policy that records nothing an observation reports never needs one before the end.
+  const observing = run.enabled && recordsObservations(run.policy)
   let seen = observedAt
   let last: Readonly<Record<string, number>> = {}
   const observe = (state: S, t: number): void => {
@@ -242,12 +270,12 @@ function stepper<S>(algorithm: Algorithm<S>, root: Key, run: RunHandle, limit: n
     verdict: (state, t) => algorithm.done?.(state, t) ?? (t >= limit ? 'completed' : undefined),
     advance: (state, t) => {
       const next = algorithm.step(state, stepContext(t, foldIn(stepsKey, t), run))
-      if (run.due(t + 1)) observe(next, t + 1)
+      if (observing && due(t + 1)) observe(next, t + 1)
       mark(next, t + 1)
       return next
     },
     open: (state, t) => {
-      if (run.due(t)) observe(state, t)
+      if (observing && due(t)) observe(state, t)
     },
     mark,
     close: (state, t) => {
@@ -264,9 +292,10 @@ function stepper<S>(algorithm: Algorithm<S>, root: Key, run: RunHandle, limit: n
  * Run an {@link Algorithm}, recording a traced run.
  *
  * Step keys are `foldIn(stepsKey, t)`, so step `t` draws the same numbers however the run was paused, resumed or
- * replayed. The state is observed on the policy's schedule and always at the last step; when the policy records
- * checkpoints with an interval (see `checkpointEvery`) and the algorithm serialises, a checkpoint is stored at every
- * multiple of the interval.
+ * replayed. The state is observed on the policy's schedule and always at the last step (and only there when the policy
+ * records nothing an observation reports, such as a policy of checkpoints alone); when the policy records checkpoints
+ * with an interval (see `checkpointEvery`) and the algorithm serialises, a checkpoint is stored at every multiple of the
+ * interval.
  *
  * @param algorithm - The algorithm.
  * @param options - Step budget, seed or key, tracer and policy (or a parent run), and a start state.
@@ -386,7 +415,9 @@ export interface SliceBudget {
  * step (so a session can stand at step 0 until asked to advance).
  *
  * @param algorithm - The algorithm.
- * @param options - Seed or key, and a run handle to record into.
+ * @param options - Seed or key, a run handle to record into, and `due`: the steps at which to observe the state (default
+ *   the run's schedule, `run.due`; a session passes the schedules of its subscription, so a state nobody would record
+ *   is not observed).
  * @returns The slice at step 0.
  * @example
  * ```ts
@@ -398,10 +429,13 @@ export interface SliceBudget {
  */
 export function initialSlice<S>(
   algorithm: Algorithm<S>,
-  options: Pick<RunOptions, 'seed' | 'key'> & { readonly run?: RunHandle },
+  options: Pick<RunOptions, 'seed' | 'key'> & {
+    readonly run?: RunHandle
+    readonly due?: (t: number) => boolean
+  },
 ): Slice<S> {
   const run = options.run ?? quietRun(algorithm, options)
-  const steps = stepper(algorithm, rootKey(options), run, Number.POSITIVE_INFINITY)
+  const steps = stepper(algorithm, rootKey(options), run, Number.POSITIVE_INFINITY, -1, options.due)
   const state = steps.init()
   steps.open(state, 0)
   steps.mark(state, 0)
@@ -417,8 +451,8 @@ export function initialSlice<S>(
  *
  * @param algorithm - The algorithm.
  * @param budget - Steps and, with an injected clock, milliseconds for this slice (at least one step is taken).
- * @param options - Seed or key and the total step budget as for `runAlgorithm`, the slice to continue from, and a run
- * handle to record into.
+ * @param options - Seed or key and the total step budget as for `runAlgorithm`, the slice to continue from, a run handle
+ * to record into, and `due`, the steps at which to observe the state (as for {@link initialSlice}).
  * @returns The slice reached; `status` is set once the algorithm is done or the total budget is used up.
  * @throws OmaiError with code `value` when the budget is not positive.
  * @concept algorithm-protocol
@@ -435,7 +469,11 @@ export function initialSlice<S>(
 export function runFor<S>(
   algorithm: Algorithm<S>,
   budget: SliceBudget,
-  options: Pick<RunOptions, 'seed' | 'key' | 'maxSteps'> & { readonly from?: Slice<S>; readonly run?: RunHandle },
+  options: Pick<RunOptions, 'seed' | 'key' | 'maxSteps'> & {
+    readonly from?: Slice<S>
+    readonly run?: RunHandle
+    readonly due?: (t: number) => boolean
+  },
 ): Slice<S> {
   const limit = budget.steps ?? Number.POSITIVE_INFINITY
   if (!(limit > 0) || (budget.ms !== undefined && !(budget.ms > 0))) {
@@ -444,7 +482,7 @@ export function runFor<S>(
   const run = options.run ?? quietRun(algorithm, options)
   if (options.from?.status !== undefined) return options.from
   const from = options.from ?? initialSlice(algorithm, { ...options, run })
-  const steps = stepper(algorithm, rootKey(options), run, options.maxSteps, from.observedAt)
+  const steps = stepper(algorithm, rootKey(options), run, options.maxSteps, from.observedAt, options.due)
   const started = budget.clock?.()
   const outOfTime = (): boolean =>
     budget.clock !== undefined && budget.ms !== undefined && budget.clock() - (started ?? 0) >= budget.ms
