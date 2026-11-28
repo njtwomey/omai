@@ -24,6 +24,7 @@ import {
   matmul,
   max,
   min,
+  moveaxis,
   mul,
   type Primitive,
   pow,
@@ -234,28 +235,60 @@ function cofactorDet(a: Value, n: number): Value {
 export type NormOrder = 'fro' | 'nuc' | number
 
 /**
- * Vector or matrix norm (numpy.linalg.norm). A 1-D input is a vector (`ord`: any p, Infinity, -Infinity, 0 for the
- * count of non-zeros; default 2); otherwise the last two axes are a matrix (`ord`: 'fro' (default), 'nuc', 1, -1, 2,
- * -2, Infinity, -Infinity). The Euclidean and Frobenius norms neither overflow nor underflow (entries of 1e200 or 1e-200
- * give 5e200 for [3, 4] times that scale, where numpy gives Infinity or 0).
+ * Vector or matrix norm (numpy.linalg.norm). With no `axis`: no `ord` is the 2-norm of all the entries (any rank); a
+ * 1-D input is a vector (`ord`: any p, Infinity, -Infinity, 0 for the count of non-zeros; default 2) and a 2-D one a
+ * matrix (`ord`: 'fro' (default), 'nuc', 1, -1, 2, -2, Infinity, -Infinity); an `ord` on more than two dimensions
+ * needs an `axis`, as in numpy. An integer `axis` gives vector norms along it; a pair of axes gives matrix norms over
+ * them, batched over the rest (`axis: [-2, -1]` for a stack of matrices). The Euclidean and Frobenius norms neither
+ * overflow nor underflow (entries of 1e200 or 1e-200 give 5e200 for [3, 4] times that scale, where numpy gives
+ * Infinity or 0).
  *
- * @param x - Vector or matrix (or batch of matrices).
+ * @param x - A tensor.
  * @param ord - The norm.
+ * @param axis - The axis of vector norms, or the two axes of matrix norms.
  * @returns The norm, differentiable where the norm is.
+ * @throws OmaiError with code `shape` for an `ord` without an `axis` on more than two dimensions, or a bad axis.
  * @concept linear-algebra
  * @index function Vector and matrix norms, like numpy.linalg.norm.
  * @example
  * ```ts
  * import { norm } from 'omai-engine/numerics/linalg'
- * import { item } from 'omai-engine/tensor'
+ * import { arange, item, reshape, toArray } from 'omai-engine/tensor'
  * item(norm([3, 4])) // => 5
  * item(norm([[1, 2], [3, 4]], 1)) // => 6
+ * const stackOfMatrices = reshape(arange(8), [2, 2, 2])
+ * Math.round(item(norm(stackOfMatrices)) * 1e6) / 1e6 // => 11.83216
+ * toArray(norm(stackOfMatrices, 'fro', [-2, -1])).map((v) => Math.round(v * 1e6) / 1e6) // => [3.741657, 11.224972]
+ * toArray(norm([[3, 4], [6, 8]], 2, 1)) // => [5, 10]
  * ```
  */
-export function norm(x: TensorLike, ord?: NormOrder): Value {
+export function norm(x: TensorLike, ord?: NormOrder, axis?: number | readonly [number, number]): Value {
   const [v] = promoteFloat(x) as [Value]
-  if (v.shape.length === 1) return vectorNorm(v, ord === undefined ? 2 : ord)
-  matrixShape(v.shape, 'norm')
+  const rank = v.shape.length
+  if (axis !== undefined) return normAlong(v, ord, axis)
+  if (rank === 1) return vectorNorm(v, ord === undefined ? 2 : ord)
+  if (rank === 2) return matrixNorm(v, ord)
+  if (ord === undefined) return euclidean(reshape(v, [-1]), 1)
+  throw new OmaiError('shape', 'norm: an ord on more than two dimensions needs an axis')
+}
+
+/** The norm along an axis (vector norms) or over two axes (matrix norms, batched over the rest). */
+function normAlong(v: Value, ord: NormOrder | undefined, axis: number | readonly [number, number]): Value {
+  const rank = v.shape.length
+  const at = (a: number): number => {
+    const k = a < 0 ? a + rank : a
+    if (!(Number.isInteger(k) && k >= 0 && k < rank)) throw new OmaiError('shape', `norm: axis ${a} is out of range`)
+    return k
+  }
+  if (typeof axis === 'number') return vectorNorm(moveaxis(v, at(axis), -1), ord === undefined ? 2 : ord)
+  const [row, col] = [at(axis[0]), at(axis[1])]
+  if (row === col) throw new OmaiError('shape', 'norm: the two axes of a matrix norm must differ')
+  return matrixNorm(moveaxis(moveaxis(v, row, -1), col > row ? col - 1 : col, -1), ord, true)
+}
+
+/** A matrix norm over the last two axes; `moved` when they were moved there with the column axis last. */
+function matrixNorm(v: Value, ord: NormOrder | undefined, moved = false): Value {
+  if (!moved) matrixShape(v.shape, 'norm')
   const o = ord ?? 'fro'
   if (o === 'fro') return euclidean(v, 2)
   if (o === 'nuc') return sum(svdvals(v), -1)
@@ -337,7 +370,7 @@ export function cond(a: TensorLike, p: NormOrder = 2): Value {
     }
     // A singular matrix has an infinite condition number in every norm (numpy returns inf), not the error of the inverse.
     try {
-      return mul(norm(v, p), norm(inv(v), p))
+      return mul(norm(v, p, [-2, -1]), norm(inv(v), p, [-2, -1]))
     } catch (error) {
       if (
         error instanceof OmaiError &&

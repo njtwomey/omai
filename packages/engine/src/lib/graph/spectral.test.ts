@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive } from '../autodiff/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
-import { add, exp, item, mul, neg, sum, swapaxes, tensor, toArray, type Value } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  exp,
+  eye,
+  full,
+  item,
+  matmul,
+  mul,
+  neg,
+  sqrt,
+  sub,
+  sum,
+  swapaxes,
+  tensor,
+  toArray,
+  type Value,
+} from '../tensor/index.ts'
 import { recorder } from '../trace/index.ts'
 import {
+  adjacencyMatrix,
   barbellGraph,
   chebyshevFilter,
   chebyshevFilterCoefficients,
@@ -16,6 +34,7 @@ import {
   heatKernel,
   iterativeSpectralEmbedding,
   laplacian,
+  normalisedAdjacency,
   normalisedLaplacian,
   pathGraph,
   propagate,
@@ -58,6 +77,52 @@ describe('graph signal processing', () => {
         ]),
       ),
     ).toBe(28)
+  })
+
+  it('keeps its relative accuracy at tiny energies, where the quadratic form is rounding noise (B-2)', () => {
+    // Steps of about 1e-14 on a level of 10: the differences are exact in floating point, so the edge sum of their
+    // squares is the energy to the last bits; x^T L x cancels terms of size 1e2 and keeps nothing.
+    const g = pathGraph(6)
+    const x = add(full([6], 10), mul(arange(6), 1e-14))
+    const v = toArray(x) as number[]
+    let exact = 0
+    for (let i = 1; i < v.length; i++) exact += ((v[i] ?? 0) - (v[i - 1] ?? 0)) ** 2
+    expect(Math.abs(item(dirichletEnergy(g, x)) / exact - 1)).toBeLessThan(1e-14)
+    expect(Math.abs(item(dirichletEnergy(laplacian(g), x)) / exact - 1)).toBeLessThan(1e-14)
+    const quadratic = item(sum(mul(x, matmul(laplacian(g), x))))
+    expect(Math.abs(quadratic / exact - 1)).toBeGreaterThan(1e-3)
+  })
+
+  it('equals the quadratic forms of the Laplacians at ordinary scale, batched operators included', () => {
+    const g = graph([
+      [0, 1, 1.2],
+      [1, 2, 0.7],
+      [2, 3, 1.9],
+      [0, 2, 0.3],
+      [1, 3, 0.4],
+    ])
+    const h = tensor([
+      [0.3, 1],
+      [-1.1, 0.2],
+      [0.8, -0.4],
+      [0.5, 0.9],
+    ])
+    const form = (op: Value): number => item(sum(mul(h, matmul(op, h))))
+    expect(item(dirichletEnergy(g, h))).toBeCloseTo(form(laplacian(g)), 12)
+    expect(item(dirichletEnergy(g, h, { normalised: true }))).toBeCloseTo(form(normalisedLaplacian(g)), 12)
+    expect(item(dirichletEnergy(g, h, { weighted: false }))).toBeCloseTo(form(laplacian(g, { weighted: false })), 12)
+    // GCN: the trace of H^T (I - Â) H with Â = D̃^-1/2 (A + I) D̃^-1/2 (Cai and Wang 2020).
+    const gcn = sub(eye(4), normalisedAdjacency(g, { selfLoops: true }))
+    expect(item(dirichletEnergy(g, h, { normalisation: 'gcn' }))).toBeCloseTo(form(gcn), 12)
+    // Constant in the GCN scaling (h_i proportional to sqrt(d̃_i)) is the smooth state: energy 0.
+    const degrees = add(sum(adjacencyMatrix(g), -1), 1)
+    expect(item(dirichletEnergy(g, sqrt(degrees), { normalisation: 'gcn' }))).toBeCloseTo(0, 14)
+    const stack2 = tensor([toArray(L) as number[][], toArray(mul(L, 2)) as number[][]])
+    expect((toArray(dirichletEnergy(stack2, X)) as number[]).map(round)).toEqual([
+      round(item(dirichletEnergy(L, X))),
+      round(2 * item(dirichletEnergy(L, X))),
+    ])
+    expect(() => dirichletEnergy(L, X, { normalisation: 'gcn' })).toThrow(/needs a graph/)
   })
 
   it('diffuses heat conservatively and towards the mean', () => {

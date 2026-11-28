@@ -25,7 +25,8 @@ const examples = fc.array(
 )
 
 function allHypotheses(): Hypothesis[] {
-  const out: Hypothesis[] = []
+  // The empty hypothesis (matching nothing) once, then every conjunction of values and '?'.
+  const out: Hypothesis[] = [[null, null, null]]
   for (const a of ['?', ...(DOMAINS[0] ?? [])])
     for (const b of ['?', ...(DOMAINS[1] ?? [])]) for (const c of ['?', ...(DOMAINS[2] ?? [])]) out.push([a, b, c])
   return out

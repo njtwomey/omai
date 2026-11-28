@@ -169,7 +169,7 @@ function coveringEstimator(
         beamWidth: int(1, 20, { default: h.beamWidth, label: 'beam width' }),
         maxLength: int(1, 12, { default: h.maxLength, label: 'longest rule' }),
         alpha: real(0.001, 1, { default: h.alpha, label: 'significance level' }),
-        heuristic: choice(['entropy', 'laplace', 'accuracy', 'm-estimate', 'wracc'] as const, {
+        heuristic: choice(['entropy', 'laplace', 'precision', 'rule-accuracy', 'm-estimate', 'wracc'] as const, {
           default: h.heuristic,
           label: 'rule quality',
         }),

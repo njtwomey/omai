@@ -234,7 +234,7 @@ export function splineFeatures(
       name: 'spline-features',
       kind: 'transformer',
       hyperSpace: (): Space =>
-        dict({ nKnots: int(3, 20), degree: int(1, 5), knots: choice(['uniform', 'quantile']), includeBias: bool() }),
+        dict({ nKnots: int(3, 20), degree: int(0, 5), knots: choice(['uniform', 'quantile']), includeBias: bool() }),
       fit: (data, h) => {
         const m = matrixView(data.x, 'splineFeatures', { minSamples: 2 })
         if (h.nKnots < 2) throw new OmaiError('value', 'splineFeatures: nKnots must be at least 2')
@@ -326,7 +326,9 @@ export function splineFeatures(
               if (h.extrapolation === 'constant' || h.extrapolation === 'linear') {
                 const [fMin = [], fMax = []] = basisAt(j, [xmin, xmax])
                 const [dMin = [], dMax = []] = h.extrapolation === 'linear' ? basisAt(j, [xmin, xmax], 1) : [[], []]
-                const kk = h.extrapolation === 'linear' && k <= 1 ? k + 1 : k
+                // Constant: the basis at the clamped value, every column (at degree 0 the first or last bin is 1).
+                // Linear: the first or last k columns (k + 1 at degree 0 or 1) continued along their slopes.
+                const kk = h.extrapolation === 'constant' ? ns : k <= 1 ? k + 1 : k
                 col.forEach((v, i) => {
                   if (v < xmin) {
                     for (let s = 0; s < kk; s++) {

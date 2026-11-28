@@ -41,4 +41,15 @@ def cases() -> list[Case]:
             fs=1.0,
         )
     )
+    # A high-order narrow filter, where scipy's one polynomial b * reverse(a) loses the delay near the passband (1.3
+    # samples at w = 0 for 22.5). The reference is the pole-zero sum of the zpk design, sum_p Re(e / (e - p)) -
+    # sum_z Re(e / (e - z)) with e = e^{iw}; the tolerance is the conditioning of the ba coefficients (about 1e-6).
+    b, a = S.cheby2(10, 40.0, 0.05)
+    z, p, _ = S.cheby2(10, 40.0, 0.05, output="zpk")
+    w = np.array([0.0, 0.01, 0.05, 0.1, 0.5, 2.0])
+    e = np.exp(1j * w)
+    gd = np.sum(np.real(e[:, None] / (e[:, None] - p[None, :])), axis=1) - np.sum(
+        np.real(e[:, None] / (e[:, None] - z[None, :])), axis=1
+    )
+    out.append(case("groupDelay/narrow", "groupDelayAt", [b, a, w], gd, rtol=1e-5, atol=1e-8, fs=2 * np.pi))
     return out

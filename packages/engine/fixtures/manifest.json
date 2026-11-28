@@ -3652,7 +3652,7 @@
         "sklearn": "1.9.1",
         "scipy": "1.18.1"
       },
-      "cases": 7
+      "cases": 8
     },
     {
       "fixture": "optim/sparse_updates.json",
@@ -4377,7 +4377,7 @@
       "reference": {
         "scipy": "1.18.1"
       },
-      "cases": 5
+      "cases": 6
     },
     {
       "fixture": "signal/fourier.json",

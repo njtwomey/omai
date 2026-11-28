@@ -7,11 +7,25 @@
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
 import { cholesky, choSolve, daxpy, ddot, dgemv, dnrm2, lstsq } from '../numerics/linalg/index.ts'
-import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
+import {
+  asTensor,
+  concat,
+  fromStorage,
+  neg,
+  ones,
+  primalOf,
+  sliceAxis,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+} from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { type DenseMatrix, flatOf } from './_vector.ts'
 import { admmAlgorithm } from './admm.ts'
+import { linprog } from './linear-programming.ts'
 
 function matrix(a: TensorLike, name: string): DenseMatrix {
   const t = primalOf(asTensor(a)) as Tensor
@@ -531,15 +545,36 @@ export interface L1Result {
   readonly converged: boolean
   /** How the run ended in the one vocabulary: `converged`, or `completed` when the iteration cap was reached. */
   readonly status: RunStatus
+  /** How the run ended, in words: the stopping test met, or what was still above its tolerance at the cap. */
+  readonly message: string
+}
+
+/** Options of {@link basisPursuit}. */
+export interface BasisPursuitOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'start'>> {
+  /**
+   * `'admm'` (the default): ADMM, cheap per iteration, slow to reach a vertex on a coherent dictionary. `'linprog'`:
+   * the linear program min 1^T (u + v) subject to D (u - v) = y, u, v >= 0 by {@link linprog}, an exact basic solution
+   * (at most m non-zeros).
+   */
+  readonly method?: 'admm' | 'linprog'
+  /** The ADMM penalty (default 1). */
+  readonly rho?: number
+  /** The ADMM tolerances (default 1e-10). */
+  readonly tol?: number
+  /** The iteration cap (default 20000 for ADMM, the linear program's own otherwise). */
+  readonly maxIterations?: number
 }
 
 /**
- * Basis pursuit min |x|_1 subject to D x = y (Chen, Donoho and Saunders 1998), by ADMM: the x-update projects onto
- * {D x = y} (a cached factor of D D^T), the z-update soft-thresholds.
+ * Basis pursuit min |x|_1 subject to D x = y (Chen, Donoho and Saunders 1998). By ADMM (the default): the x-update
+ * projects onto {D x = y} (a cached factor of D D^T), the z-update soft-thresholds; the result is that projection of
+ * the last z, feasible but only as sparse as the run got. On a coherent dictionary (an overcomplete DCT of a generic
+ * signal) ADMM can stop at the cap far from a vertex: `converged` is then false and `message` names the residuals
+ * still above tolerance. `method: 'linprog'` solves the linear program instead, exactly, at a vertex.
  *
  * @param dictionary - The matrix `[m, k]`, m < k, of full row rank.
  * @param y - The measurements.
- * @param options - Penalty (default 1), tolerances (default 1e-10), iteration cap (default 20000) and run options.
+ * @param options - The method; for ADMM the penalty, tolerances and iteration cap; run options.
  * @returns The minimum-L1 solution.
  * @concept compressed-sensing
  * @example
@@ -547,16 +582,12 @@ export interface L1Result {
  * import { basisPursuit } from 'omai-engine/optim'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(basisPursuit([[1, 1, 2]], [2]).coef).map((v) => Math.round(v * 1e6) / 1e6) // => [0, 0, 1]
+ * toArray(basisPursuit([[1, 1, 2]], [2], { method: 'linprog' }).coef) // => [0, 0, 1]
  * ```
  */
-export function basisPursuit(
-  dictionary: TensorLike,
-  y: TensorLike,
-  options: { readonly rho?: number; readonly tol?: number; readonly maxIterations?: number } & Partial<
-    Omit<RunOptions, 'maxSteps' | 'start'>
-  > = {},
-): L1Result {
-  const { rho, tol, maxIterations, ...run } = options
+export function basisPursuit(dictionary: TensorLike, y: TensorLike, options: BasisPursuitOptions = {}): L1Result {
+  const { method, rho, tol, maxIterations, ...run } = options
+  if (method === 'linprog') return basisPursuitByLinprog(dictionary, y, maxIterations, run)
   const d = matrix(dictionary, 'basisPursuit')
   const yv = vector(y)
   const ddt = new Float64Array(d.rows * d.rows)
@@ -587,14 +618,48 @@ export function basisPursuit(
       relTol: tol ?? 1e-10,
     },
   )
-  const result = runAlgorithm(alg, { ...run, maxSteps: maxIterations ?? 20000 })
-  const x = project(result.state.z)
+  const cap = maxIterations ?? 20000
+  const result = runAlgorithm(alg, { ...run, maxSteps: cap })
+  const s = result.state
+  const x = project(s.z)
+  const residuals = `primal residual ${s.primalResidual.toExponential(2)} (tolerance ${s.epsPrimal.toExponential(2)}), dual residual ${s.dualResidual.toExponential(2)} (tolerance ${s.epsDual.toExponential(2)})`
   return {
     coef: fromStorage(x, [x.length], 'float64'),
     objective: x.reduce((a, b) => a + Math.abs(b), 0),
     iterations: result.steps,
     converged: result.status === 'converged',
     status: result.status,
+    message:
+      result.status === 'converged'
+        ? `ADMM converged: ${residuals}`
+        : result.status === 'completed'
+          ? `ADMM did not converge in ${cap} iterations: ${residuals}; try method 'linprog'`
+          : `ADMM stopped (${result.status}): ${residuals}`,
+  }
+}
+
+/** Basis pursuit as the linear program min 1^T (u + v) subject to D (u - v) = y, u, v >= 0. */
+function basisPursuitByLinprog(
+  dictionary: TensorLike,
+  y: TensorLike,
+  maxIterations: number | undefined,
+  run: Partial<Omit<RunOptions, 'maxSteps' | 'start'>>,
+): L1Result {
+  const d = primalOf(asTensor(dictionary)) as Tensor
+  if (d.shape.length !== 2) throw new OmaiError('shape', 'basisPursuit: the dictionary must be a matrix')
+  const k = d.shape[1] ?? 0
+  const r = linprog(
+    { c: ones([2 * k]), aEq: concat([d, neg(d)], -1), bEq: y },
+    { ...run, ...(maxIterations === undefined ? {} : { maxIterations }) },
+  )
+  const x = sub(sliceAxis(r.x, 0, 0, k), sliceAxis(r.x, 0, k, 2 * k)) as Tensor
+  return {
+    coef: x,
+    objective: toFlat(x).reduce((a, b) => a + Math.abs(b), 0),
+    iterations: r.iterations,
+    converged: r.converged,
+    status: r.runStatus,
+    message: `linear program: ${r.message}`,
   }
 }
 
@@ -756,6 +821,10 @@ export function lassoCoordinateDescent(
     iterations: result.steps,
     converged: result.status === 'converged',
     status: result.status,
+    message:
+      result.status === 'converged'
+        ? `coordinate descent converged: duality gap ${s.gap.toExponential(2)}`
+        : `coordinate descent ${result.status === 'completed' ? 'reached the iteration cap' : `stopped (${result.status})`} with duality gap ${s.gap.toExponential(2)}`,
   }
 }
 
