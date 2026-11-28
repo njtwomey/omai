@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { type DatasetGenerator, generate, type RegressionData } from '../data/index.ts'
 import { svdvals } from '../numerics/linalg/index.ts'
 import { key } from '../random/index.ts'
-import { sub, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { exp, mul, square, sub, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
 import {
   additiveInteraction,
   additiveModel,
+  curve,
   dopplerCurve,
   heteroscedastic,
   lowRankProfile,
@@ -135,5 +136,26 @@ describe('curves', () => {
     // The product of centred features has mean zero on the unit square, so it does not shift the main effects.
     const grid = tensor(Array.from({ length: 41 * 41 }, (_, i) => [Math.floor(i / 41) / 40, (i % 41) / 40, 0.5]))
     expect(Math.abs(mean(toFlat((pairs[0] as { f: (x: Value) => Value }).f(grid))))).toBeLessThan(1e-12)
+  })
+})
+
+describe('curve: a regression dataset from any function', () => {
+  it('has the asked noise around the function, and the gapped design leaves the middle third empty', () => {
+    const fn = (x: Value): Value => exp(mul(square(x), -8))
+    const { data, truth } = curve(key(3), { fn, range: [-1, 1], n: 3000, noise: 0.2, design: 'gapped' })
+    const x = toFlat(data.x)
+    expect(x.every((v) => v >= -1 && v <= 1 && (v < -1 / 3 || v > 1 / 3))).toBe(true)
+    const res = toFlat(sub(data.y, (truth.regressionFunction as (v: Value) => Value)(data.x)))
+    expect(rms(res)).toBeCloseTo(0.2, 1)
+    expect(truth.bayesError).toBeCloseTo(0.04, 12)
+    expect(toFlat((truth.regressionFunction as (v: Value) => Value)(tensor([[0], [0.5]])))).toEqual([
+      1,
+      expect.closeTo(Math.exp(-2), 12),
+    ])
+  })
+
+  it('sineCurve takes the gapped design too', () => {
+    const { data } = generate(sineCurve, { key: key(0), knobs: { n: 200, design: 'gapped' } })
+    expect(toFlat(data.x).every((v) => v < 1 / 3 || v > 2 / 3)).toBe(true)
   })
 })

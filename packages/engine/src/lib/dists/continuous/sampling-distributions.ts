@@ -1,9 +1,11 @@
 /**
  * The sampling distributions of test statistics: Snedecor's F and the noncentral chi-square, F and t distributions
- * (scipy.stats f, ncx2, ncf, nct), whose noncentral forms give the power of chi-square, ANOVA and t tests.
+ * (scipy.stats f, ncx2, ncf, nct), whose noncentral forms give the power of chi-square, ANOVA and t tests, and the exact
+ * law of the one-sample Kolmogorov-Smirnov statistic (scipy.stats.kstwo).
  */
 
-import { maxOf, minOf } from '../../base/index.ts'
+import { maxOf, minOf, OmaiError } from '../../base/index.ts'
+import { gaussLegendre } from '../../numerics/quadrature/index.ts'
 import {
   betainc,
   betaincinv,
@@ -12,24 +14,36 @@ import {
   digamma,
   fdtr,
   fdtrc,
+  kolmogn,
+  kolmognp,
   lbeta,
   lgamma,
   ndtr,
   xlogy,
 } from '../../numerics/special/index.ts'
-import { foldIn, gammaVariates, type Key, normal as normalNoise, poisson as poissonDraw } from '../../random/index.ts'
+import {
+  foldIn,
+  gammaVariates,
+  type Key,
+  normal as normalNoise,
+  poisson as poissonDraw,
+  uniform,
+} from '../../random/index.ts'
 import {
   abs,
   add,
   arange,
+  asTensor,
   div,
   exp,
   fromStorage,
   greater,
   greaterEqual,
+  item,
   less,
   log,
   log1p,
+  logicalAnd,
   logsumexp,
   max,
   maximum,
@@ -49,7 +63,7 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
-import { concreteTwin, numericEntropy, numericMode, numericPpf } from '../_numeric.ts'
+import { type Bulk, concreteTwin, numericEntropy, numericMode, numericPpf } from '../_numeric.ts'
 import { gammaSample, implicitReparam } from '../_sampling.ts'
 import { batchShapeOf, broadcastBatch, type Distribution, defineDistribution, validateParams } from '../distribution.ts'
 
@@ -458,6 +472,68 @@ export function noncentralT(df: TensorLike, nc: TensorLike): Distribution {
       return numericMode(self, twin, b(sub(c, mul(w, 2))), b(add(c, mul(w, 2))))
     },
     entropy: () => numericEntropy(self, { kind: 'real', center: b(centre()), scale: b(spread()) }),
+  })
+  return self
+}
+
+/**
+ * The exact law of the two-sided one-sample Kolmogorov-Smirnov statistic D_n = sup |F_n - F| for a sample of n from a
+ * continuous F (scipy.stats.kstwo): distribution and survival functions from `numerics/special`'s `kolmogn` (exact
+ * methods chosen as Simard and L'Ecuyer recommend), the density as scipy computes it, quantiles by a safeguarded Newton
+ * search, and moments by Gauss-Legendre quadrature of the survival function on the pieces where it is a polynomial. Samples are drawn by inverting the distribution function.
+ *
+ * @param n - The sample size (a positive integer).
+ * @returns The distribution on [0, 1].
+ * @throws OmaiError with code `value` unless n is a positive integer.
+ * @index distribution The exact law of the one-sample Kolmogorov-Smirnov statistic (kstwo).
+ * @example
+ * ```ts
+ * import { kstwo } from 'omai-engine/dists'
+ * import { item } from 'omai-engine/tensor'
+ * item(kstwo(5).sf(0.6)) // => 0.03008
+ * Math.round(item(kstwo(20).isf(0.05)) * 1e6) / 1e6 // => 0.294075
+ * ```
+ */
+export function kstwo(n: number): Distribution {
+  if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', `kstwo: n must be a positive integer, got ${n}`)
+  const inside = (x: Value): Value => logicalAnd(greater(x, 0), less(x, 1))
+  const cdf = (x: Value): Value => kolmogn(n, x)
+  const sf = (x: Value): Value => kolmogn(n, x, true)
+  const unit: Bulk = { kind: 'finite', low: 0, high: 1 }
+  // E[D^k] = int k x^(k-1) sf(x) dx, with sf = 1 below 1 / (2n). The distribution function is a polynomial between
+  // multiples of 1 / (2n) (Durbin), so 8-point Gauss-Legendre on each piece is exact for n <= 15 and close beyond;
+  // the pieces stop where n x^2 = 40 (the tail is below 1e-34 there), at most 400 of them.
+  const moment = (k: 1 | 2): number => {
+    const rule = gaussLegendre(8)
+    const low = 1 / (2 * n)
+    const top = Math.min(1, Math.sqrt(40 / n) + 1 / n)
+    const pieces = Math.min(400, Math.max(1, Math.ceil((top - low) * 2 * n)))
+    const width = (top - low) / pieces
+    const unitNodes = reshape(div(add(rule.nodes, 1), 2), [1, -1])
+    const nodes = add(mul(add(reshape(arange(0, pieces), [-1, 1]), unitNodes), width), low)
+    const weights = reshape(mul(rule.weights, width / 2), [1, -1])
+    const integrand = k === 1 ? sf(nodes) : mul(mul(nodes, 2), sf(nodes))
+    return low ** k + item(sum(mul(integrand, weights)))
+  }
+  const mean = (): Value => asTensor(moment(1))
+  const twin = (): Distribution => self
+  const self: Distribution = defineDistribution({
+    name: 'kstwo',
+    params: { n: asTensor(n) },
+    support: { kind: 'interval', low: asTensor(0), high: asTensor(1) },
+    batchShape: [],
+    logProb: (x) => {
+      const p = kolmognp(n, where(inside(x), x, 0.5))
+      return where(logicalAnd(inside(x), greater(p, 0)), log(where(greater(p, 0), p, 1)), Number.NEGATIVE_INFINITY)
+    },
+    cdf,
+    sf,
+    ppf: (q) => numericPpf(self, twin, q),
+    sample: (key, shape) => numericPpf(self, twin, uniform(key, [...shape])),
+    mean,
+    variance: () => asTensor(moment(2) - moment(1) ** 2),
+    mode: () => numericMode(self, twin, 1 / (2 * n), 1),
+    entropy: () => numericEntropy(self, unit),
   })
   return self
 }

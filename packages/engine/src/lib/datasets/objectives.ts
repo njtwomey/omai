@@ -6,8 +6,9 @@
  */
 
 import { grad, hessian } from '../autodiff/index.ts'
-import { OmaiError } from '../base/index.ts'
+import { argminOf, OmaiError } from '../base/index.ts'
 import { qr } from '../numerics/linalg/index.ts'
+import { fminbound } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { type DictSpace, dict, real } from '../space/index.ts'
 import {
@@ -17,6 +18,7 @@ import {
   div,
   exp,
   item,
+  linspace,
   matmul,
   mean,
   mul,
@@ -30,6 +32,7 @@ import {
   type Tensor,
   type TensorLike,
   tensor,
+  toFlat,
   transpose,
   type Value,
 } from '../tensor/index.ts'
@@ -238,25 +241,52 @@ export function branin(): TestFunction {
   )
 }
 
+/** Options of {@link forrester}. */
+export interface ForresterOptions {
+  /** `high` (default): the function itself; `low`: the cheap approximation `a f(x) + b (x - 0.5) - c`. */
+  readonly fidelity?: 'high' | 'low'
+  /** The scale of the low-fidelity function (default 0.5). */
+  readonly a?: number
+  /** The slope of its linear bias (default 10). */
+  readonly b?: number
+  /** Its offset, subtracted (default -5). */
+  readonly c?: number
+}
+
 /**
  * The Forrester function `(6x - 2)² sin(12x - 4)` on `[0, 1]` (Forrester, Sobester and Keane 2008), the standard
  * one-dimensional test of surrogate-based optimisation: a local minimum near 0.14 and the global one at
- * `x = 0.757249` with value `-6.020740`.
+ * `x = 0.757249` with value `-6.020740`. At `fidelity: 'low'` it is the book's cheap approximation
+ * `a f(x) + b (x - 0.5) - c` (`a = 0.5`, `b = 10`, `c = -5`), the usual two-fidelity test, whose minimiser and minimum
+ * are found numerically (a grid of 1001 points, then Brent's bounded method).
  *
+ * @param options - The fidelity and the low-fidelity constants.
  * @returns The test function, of dimension 1.
  * @example
  * ```ts
  * import { forrester } from 'omai-engine/datasets'
  * import { item, tensor } from 'omai-engine/tensor'
  * Math.abs(item(forrester().f(tensor([0.7572487578418559]))) + 6.0207400557670825) < 1e-12 // => true
+ * item(forrester({ fidelity: 'low' }).f(tensor([0.5]))) // => 5.454648713412841
  * ```
  */
-export function forrester(): TestFunction {
-  const f = (x: Value): Value => {
+export function forrester(options: ForresterOptions = {}): TestFunction {
+  const high = (x: Value): Value => {
     const a = coord(x, 0)
     return mul(square(sub(mul(a, 6), 2)), sin(sub(mul(a, 12), 4)))
   }
-  return testFunction('forrester', 1, f, [[0.7572487578418559]], -6.0207400557670825, [[0, 1]])
+  if (options.fidelity !== 'low')
+    return testFunction('forrester', 1, high, [[0.7572487578418559]], -6.0207400557670825, [[0, 1]])
+  const scale = options.a ?? 0.5
+  const slope = options.b ?? 10
+  const offset = options.c ?? -5
+  const low = (x: Value): Value => sub(add(mul(high(x), scale), mul(sub(coord(x, 0), 0.5), slope)), offset)
+  const values = toFlat(low(reshape(linspace(0, 1, 1001), [1001, 1])))
+  const best = argminOf(values)
+  const bounds: [number, number] = [Math.max(0, (best - 1) / 1000), Math.min(1, (best + 1) / 1000)]
+  const r = fminbound((t) => item(low(tensor([t]))), { bounds, tol: 1e-12 })
+  const [x, fx] = r.fun <= (values[best] ?? Number.POSITIVE_INFINITY) ? [r.x, r.fun] : [best / 1000, values[best] ?? 0]
+  return testFunction('forresterLow', 1, low, [[x]], fx, [[0, 1]])
 }
 
 /**

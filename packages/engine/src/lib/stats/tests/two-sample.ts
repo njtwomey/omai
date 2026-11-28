@@ -7,7 +7,7 @@
 
 import { type Alternative, gcdOf, maxOf, meanOf, minOf, OmaiError, type TestResult } from '../../base/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../../random/index.ts'
-import { type TensorLike, toVector } from '../../tensor/index.ts'
+import { searchsorted, type TensorLike, toVector } from '../../tensor/index.ts'
 import { matrixRankSym, ols, pinvSym } from '../_linear.ts'
 import { rankKernel } from '../_ranks.ts'
 import { chi2Sf, groupsOf, rowsOf, sample, sortedCopy } from '../_util.ts'
@@ -15,6 +15,7 @@ import { iqr } from '../quantiles.ts'
 import { permutationTest, type ResamplingRunOptions } from '../resampling.ts'
 import { cvmCdfInf } from './_cvm.ts'
 import { kolmogn, ks2Exact } from './_kolmogorov.ts'
+import type { KsResult } from './distribution.ts'
 import { binomTest } from './proportions.ts'
 import { resolveAlternative, type TestOptions, testResult } from './result.ts'
 
@@ -25,39 +26,48 @@ import { resolveAlternative, type TestOptions, testResult } from './result.ts'
  * @param x - First sample.
  * @param y - Second sample.
  * @param options - alternative (`'greater'` tests whether the CDF of x lies above that of y) and method.
- * @returns D (D+ or D-) and its p-value.
+ * @returns D (D+ or D-), its p-value, and where and with which sign it is attained.
  * @index function Two-sample Kolmogorov-Smirnov test.
  * @example
  * ```ts
  * import { ks2samp } from 'omai-engine/stats/tests'
  * ks2samp([1, 2, 3, 4], [5, 6, 7, 8]).pValue // => 0.028571
+ * ks2samp([1, 2, 3, 4], [5, 6, 7, 8]).statisticLocation // => 4
  * ```
  */
 export function ks2samp(
   x: TensorLike,
   y: TensorLike,
   options: TestOptions & { readonly method?: 'auto' | 'exact' | 'asymp' } = {},
-): TestResult {
+): KsResult {
   const alternative = resolveAlternative(options.alternative)
   const a = sortedCopy(sample('ks2samp', x, 1, true))
   const b = sortedCopy(sample('ks2samp', y, 1, true))
   const n1 = a.length
   const n2 = b.length
-  // The ECDF difference just after each pooled value.
-  const all = sortedCopy([...a, ...b])
-  let i = 0
-  let j = 0
+  // The ECDF difference just after each pooled value, visited in scipy's order (the sorted x, then the sorted y), so
+  // the location of a statistic attained at several values is the one scipy reports.
+  const all = [...a, ...b]
+  const below1 = searchsorted(a, all, 'right').data
+  const below2 = searchsorted(b, all, 'right').data
   let maxS = Number.NEGATIVE_INFINITY
   let minS = Number.POSITIVE_INFINITY
-  for (const v of all) {
-    while (i < n1 && (a[i] ?? 0) <= v) i++
-    while (j < n2 && (b[j] ?? 0) <= v) j++
-    const d = i / n1 - j / n2
-    maxS = Math.max(maxS, d)
-    minS = Math.min(minS, d)
+  let atMax = 0
+  let atMin = 0
+  for (let k = 0; k < all.length; k++) {
+    const d = (below1[k] ?? 0) / n1 - (below2[k] ?? 0) / n2
+    if (d > maxS) {
+      maxS = d
+      atMax = k
+    }
+    if (d < minS) {
+      minS = d
+      atMin = k
+    }
   }
   const dMinus = Math.min(1, Math.max(0, -minS))
-  const d = alternative === 'less' ? dMinus : alternative === 'two-sided' ? Math.max(maxS, dMinus) : maxS
+  const minus = alternative === 'less' || (alternative === 'two-sided' && dMinus > maxS)
+  const d = minus ? dMinus : maxS
   let method = options.method ?? 'auto'
   if (method === 'auto') method = Math.max(n1, n2) <= 10000 ? 'exact' : 'asymp'
   let p: number
@@ -76,13 +86,17 @@ export function ks2samp(
       p = Math.exp(-2 * z * z - (2 * z * (m + 2 * n)) / Math.sqrt(m * n * (m + n)) / 3)
     }
   }
-  return testResult({
-    test: 'two-sample Kolmogorov-Smirnov test',
-    statistic,
-    pValue: Math.min(1, Math.max(0, p)),
-    alternative,
-    method,
-  })
+  return {
+    ...testResult({
+      test: 'two-sample Kolmogorov-Smirnov test',
+      statistic,
+      pValue: Math.min(1, Math.max(0, p)),
+      alternative,
+      method,
+    }),
+    statisticLocation: all[minus ? atMin : atMax] ?? Number.NaN,
+    statisticSign: minus ? -1 : 1,
+  }
 }
 
 // The exact null distribution of the two-sample Cramer-von Mises U statistic, by dynamic programming over lattice

@@ -22,7 +22,7 @@ import {
 } from '../learn/index.ts'
 import { glmSolvers } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
-import { primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { primalOf, stack, sub, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Design, designOf, designPredictor, linearPredictor, vectorTensor } from './design.ts'
 import { glmCovariance, waldTable } from './inference.ts'
 import { chooseSolver, type GlmDesignProblem, type GlmSolution, type LinearSolver, solveGlm } from './solvers.ts'
@@ -82,6 +82,10 @@ export interface LinearModelVerbs {
   readonly decisionFunction: (x: TensorLike) => Tensor
   /** The family's distribution of the response at each row. */
   readonly predictDistribution: (x: TensorLike) => Distribution
+  /** Binomial family only: the probabilities of classes 0 and 1 at each row, `[n, 2]` (scikit-learn's `predict_proba`). */
+  readonly predictProba?: (x: TensorLike) => Tensor
+  /** Binomial family only: the classes `[0, 1]`, the column order of `predictProba`. */
+  readonly classes?: readonly number[]
   readonly nFeaturesIn: number
   readonly featureImportances: number[]
 }
@@ -214,10 +218,20 @@ export function fitLinear(
 export function linearVerbs(p: LinearModelParams, h: LinearModelHyper, who: string): LinearModelVerbs {
   const { family, link } = familyOf(h)
   const eta = (x: TensorLike): Tensor => vectorTensor(linearPredictor(x, p.coef, p.intercept, who))
+  const predict = (x: TensorLike): Tensor => vectorTensor(toFlat(primalOf(link.inverse(eta(x)))))
   return {
-    predict: (x) => vectorTensor(toFlat(primalOf(link.inverse(eta(x))))),
+    predict,
     decisionFunction: eta,
     predictDistribution: (x) => family.distribution(link.inverse(eta(x)), p.scale),
+    ...(h.family === 'binomial'
+      ? {
+          predictProba: (x: TensorLike): Tensor => {
+            const p1 = predict(x)
+            return stack([sub(1, p1), p1], 1) as Tensor
+          },
+          classes: [0, 1],
+        }
+      : {}),
     nFeaturesIn: p.coef.length,
     featureImportances: p.coef.map(Math.abs),
   }
@@ -271,6 +285,8 @@ export function penaltySpace(defaults: { readonly alpha: number; readonly l1Rati
  * // Logistic regression is the same estimator with a binomial family (and a small penalty here).
  * const logistic = linearModel({ family: 'binomial', alpha: 0.01 }).fit({ x, y: [0, 0, 1, 1] })
  * (toArray(logistic.predict([[3]])) as number[])[0] > 0.5 // => true
+ * // The binomial family gives the probabilities of both classes, as a classifier's predictProba.
+ * logistic.predictProba?.([[3]]).shape // => [1, 2]
  * ```
  */
 export function linearModel(

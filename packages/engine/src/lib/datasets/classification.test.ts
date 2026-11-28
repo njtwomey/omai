@@ -1,17 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { bayesPredict, type ClassificationData, type DatasetGenerator, generate, rowCount } from '../data/index.ts'
+import {
+  bayesPredict,
+  type ClassificationData,
+  type DatasetGenerator,
+  generate,
+  rowCount,
+  withLabelNoise,
+} from '../data/index.ts'
 import { matrixRank } from '../numerics/linalg/index.ts'
+import { ndtr } from '../numerics/special/index.ts'
 import { key } from '../random/index.ts'
 import { sum, type Tensor, take, tensor, toFlat } from '../tensor/index.ts'
 import {
   blobs,
   checkerboard,
   circles,
+  gaussianClasses,
   gaussianQuantiles,
+  gaussianRing,
   hastie10_2,
+  makeBlobs,
   makeClassification,
   makeMultilabelClassification,
   moons,
+  pinwheel,
   spirals,
   xor,
 } from './index.ts'
@@ -148,5 +160,149 @@ describe('makeMultilabelClassification', () => {
     expect(perRow.every((v) => v >= 1 && v <= 4)).toBe(true)
     const probs = truth.latents?.['classProbabilities'] as number[]
     expect(probs.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
+  })
+})
+
+describe('blobs at given centres, Gaussian classes and labelled shapes', () => {
+  it('makeBlobs: given centres, counts and spreads (make_blobs with arrays)', () => {
+    const centres = [
+      [0, 0],
+      [6, 0],
+      [0, 6],
+      [6, 6],
+    ]
+    const sds = [0.8, 1.1, 0.7, 0.5]
+    const { data, truth } = makeBlobs(key(3), { centers: centres, counts: [600, 600, 500, 400], sd: sds })
+    const y = toFlat(data.y)
+    expect([0, 1, 2, 3].map((c) => y.filter((v) => v === c).length)).toEqual([600, 600, 500, 400])
+    expect(truth.latents?.['centers']).toEqual(centres)
+    expect(truth.extra?.['priors']).toEqual([600 / 2100, 600 / 2100, 500 / 2100, 400 / 2100])
+    const x = toFlat(data.x)
+    for (const [c, s] of sds.entries()) {
+      const dev = y.flatMap((v, i) => (v === c ? [(x[2 * i] ?? 0) - (centres[c]?.[0] ?? 0)] : []))
+      // The sample standard deviation of 400 or more draws is within 10% of the asked one.
+      expect(Math.abs(Math.sqrt(mean(dev.map((v) => v * v))) / s - 1)).toBeLessThan(0.1)
+    }
+    checkBayes(blobs, { n: 3000, clusterStd: 2, boxSize: 3, centers: 4, layout: 'polygon', separation: 1.5 })
+  })
+
+  it('makeBlobs: a polygon layout puts neighbours separation standard deviations apart', () => {
+    const { truth } = makeBlobs(key(0), { centers: 3, layout: 'polygon', separation: 5, sd: 0.8, n: 30 })
+    const c = truth.latents?.['centers'] as number[][]
+    const gap = Math.hypot((c[1]?.[0] ?? 0) - (c[0]?.[0] ?? 0), (c[1]?.[1] ?? 0) - (c[0]?.[1] ?? 0))
+    expect(gap).toBeCloseTo(4, 12)
+    expect(c.map((p) => Math.hypot(p[0] ?? 0, p[1] ?? 0))).toEqual(c.map(() => expect.closeTo(4 / Math.sqrt(3), 12)))
+    expect(() => makeBlobs(key(0), { centers: [[0, 0]], counts: [1, 2] })).toThrow(/counts/)
+  })
+
+  it('the blobs generator keeps its stream and takes up to 1000 centres', () => {
+    const a = generate(blobs, { key: key(5), knobs: { n: 20, centers: 2 } })
+    const b = makeBlobs(key(5), { n: 20, centers: 2 })
+    expect(toFlat(a.data.x)).toEqual(toFlat(b.data.x))
+    expect(generate(blobs, { knobs: { n: 1000, centers: 1000 } }).data.classes.length).toBe(1000)
+  })
+
+  it('gaussianRing: modes on a circle with their centres in the truth', () => {
+    const { truth } = generate(gaussianRing, { knobs: { n: 80, modes: 8, radius: 2 } })
+    const c = truth.latents?.['centers'] as number[][]
+    expect(c.map((p) => Math.hypot(p[0] ?? 0, p[1] ?? 0))).toEqual(c.map(() => expect.closeTo(2, 12)))
+    checkBayes(gaussianRing, { n: 3000, modes: 6, radius: 1, sd: 0.3 })
+  })
+
+  it('moons at random angles and the labelled pinwheel have calibrated Bayes errors', () => {
+    const { truth } = generate(moons, { key: key(1), knobs: { n: 200, spacing: 'random' } })
+    const angle = toFlat(truth.latents?.['angle'] as Tensor)
+    expect(Math.min(...angle)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...angle)).toBeLessThanOrEqual(Math.PI)
+    checkBayes(moons, { n: 3000, noise: 0.3, spacing: 'random' })
+    checkBayes(pinwheel, { n: 3000, arms: 4, noise: 0.2 })
+  })
+
+  it('checkerboard: the score is the Bayes log-odds', () => {
+    const { truth } = generate(checkerboard, { knobs: { cells: 2, labelNoise: 0.2 } })
+    const score = truth.extra?.['score'] as (x: Tensor) => Tensor
+    expect(
+      toFlat(
+        score(
+          tensor([
+            [0.5, 0.5],
+            [1.5, 0.5],
+          ]),
+        ),
+      ),
+    ).toEqual([expect.closeTo(Math.log(0.25), 12), expect.closeTo(Math.log(4), 12)])
+  })
+
+  it('gaussianClasses: the shared-covariance Bayes error is Phi(-Delta / 2) and the score is the LDA log-odds', () => {
+    // Delta^2 = (mu1 - mu0)' S^-1 (mu1 - mu0) with S = [[2, 0.5], [0.5, 1]] and mu1 - mu0 = (2, 1): Delta^2 = 16 / 7.
+    const cov = [
+      [2, 0.5],
+      [0.5, 1],
+    ]
+    const { data, truth } = gaussianClasses(key(2), {
+      means: [
+        [0, 0],
+        [2, 1],
+      ],
+      covariances: cov,
+      n: 6000,
+    })
+    expect(truth.extra?.['mahalanobis']).toBeCloseTo(Math.sqrt(16 / 7), 12)
+    // scipy.stats.norm.cdf(-sqrt(16 / 7) / 2)
+    expect(truth.bayesError).toBeCloseTo(0.22484589898444546, 12)
+    checkBayes({ ...blobs, generate: () => ({ data, truth }) }, {})
+    // LDA: w = S^-1 (mu1 - mu0) = (6/7, 4/7), b = -w . (mu0 + mu1) / 2 = -8/7 with equal priors.
+    const score = truth.extra?.['score'] as (x: Tensor) => Tensor
+    expect(
+      toFlat(
+        score(
+          tensor([
+            [1, 2],
+            [-1, 0.5],
+          ]),
+        ),
+      ),
+    ).toEqual([expect.closeTo(6 / 7, 10), expect.closeTo(-12 / 7, 10)])
+  })
+
+  it('gaussianClasses: priors, separation, unequal covariances and label noise', () => {
+    const skew = gaussianClasses(key(4), { means: [[0], [1]], prevalence: 0.2, n: 1000, sd: 1 })
+    expect(toFlat(skew.data.y).filter((v) => v === 1).length).toBe(200)
+    // pi0 Phi(-1/2 + ln(1/4)) + pi1 Phi(-1/2 - ln(1/4)) for Delta = 1.
+    const lr = Math.log(0.25)
+    const want = 0.8 * Number(toFlat(ndtr(-0.5 + lr))[0]) + 0.2 * Number(toFlat(ndtr(-0.5 - lr))[0])
+    expect(skew.truth.bayesError).toBeCloseTo(want, 12)
+    const far = gaussianClasses(key(4), {
+      means: [
+        [0, 0],
+        [1, 0],
+        [0, 3],
+      ],
+      separation: 3,
+      n: 30,
+    })
+    const m = far.truth.extra?.['means'] as number[][]
+    expect(Math.hypot((m[1]?.[0] ?? 0) - (m[0]?.[0] ?? 0), (m[1]?.[1] ?? 0) - (m[0]?.[1] ?? 0))).toBeCloseTo(3, 12)
+    const wide = gaussianClasses(key(5), {
+      means: [
+        [0, 0],
+        [1.5, 0],
+      ],
+      covariances: [
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [
+          [4, 0],
+          [0, 0.25],
+        ],
+      ],
+      n: 3000,
+    })
+    checkBayes({ ...blobs, generate: () => wide }, {})
+    const noisy = withLabelNoise(wide, { rate: 0.1, key: key(6) })
+    expect(noisy.truth.latents?.['flipped']).toBeDefined()
+    expect(() => gaussianClasses(key(0), { means: [[0], [1], [2]], prevalence: 0.3 })).toThrow(/two classes/)
   })
 })

@@ -774,7 +774,8 @@ discrepancy and fill counts for the randomised ones); scipy.stats quantiles for 
 - `sequences.ts`: `sobol` (Joe-Kuo new-joe-kuo-6.21201 direction numbers, Gray-code order, `skip` as scipy's
   `fast_forward`, equal to `scipy.stats.qmc.Sobol(d, scramble=False)`), `scrambledSobol` (keyed linear matrix
   scramble plus digital shift, scipy's LMS+shift), `SobolOptions`, `halton` (skips the origin by default; `skip: 0`
-  equals scipy's unscrambled Halton), `latinHypercube` (jittered or centred), `poissonDisk` (blue noise by Bridson's
+  equals scipy's unscrambled Halton), `scrambledHalton` (random digit permutations, scipy's `Halton(scramble=True)`),
+  `starDiscrepancy` (exact, by enumerating the critical boxes of a small design), `latinHypercube` (jittered or centred), `poissonDisk` (blue noise by Bridson's
   algorithm in d dimensions), `PoissonDiskOptions`. TODO: Sobol' beyond 1111 dimensions (scipy has 21201; the full
   table is about 300 KB).
 - `generator.ts`: `Generator` (numpy-style wrapper that splits on each call), `defaultRng`.
@@ -1033,7 +1034,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   (the exact pendulum period and motion).
 - `zeta.ts`: `zeta`, `hurwitzZeta`, `lambertW`, `expn`, `expi`, `sici`, `fresnel`.
 - `cdf.ts`: CDFs and inverses for test statistics (`stdtr`, `stdtrit`, `chdtr`, `chdtrc`, `fdtr`, `kolmogorov`,
-  `smirnov`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
+  `smirnov`, and the exact law of the one-sample Kolmogorov-Smirnov statistic `kolmogn` with its density `kolmognp`,
+  from `_kolmogn.ts`). TODO: the studentised range distribution (deferred: a nested-quadrature CDF too slow to test).
 
 `linalg/` (numpy.linalg, scipy.linalg; custom rules for every factorisation and solve)
 - `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dgemv`), shared by every
@@ -1277,8 +1279,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
   `makeFromRecipe`, `describeRecipe`, `encodeRecipe`, `parseRecipe`, `RecipeSchema`.
-- `modifiers/labels.ts`: `withLabelNoise` (symmetric, pair-flip or a transition matrix; `noiseTransition`),
-  `withPrevalence`, `withLabelShift`, `withClassImbalance` (exponential and step profiles); posteriors adjusted.
+- `modifiers/labels.ts`: `withLabelNoise` (symmetric, pair-flip or a transition matrix; `noiseTransition`; on a
+  generated or a plain dataset, the flipped rows recorded), `withPrevalence`, `withLabelShift`, `withClassImbalance` (exponential and step profiles); posteriors adjusted.
 - `modifiers/features.ts`: `withMissing` (MCAR, MAR, MNAR), `withOutliers`, `withNuisanceFeatures`, `withTransform`
   (keeping the density truth consistent; `featureTransform`), `withCorrelatedFeatures` (Toeplitz and equicorrelated).
 - `modifiers/shift.ts`: `withCovariateShift` (with the density ratio), `withConceptDrift` (sudden, gradual,
@@ -1451,10 +1453,15 @@ in it (`checkPrimitive`).
   `karateClubGraph`) and random models from keys (`erdosRenyiGraph`, `gnmRandomGraph`, `wattsStrogatzGraph`,
   `barabasiAlbertGraph`, `stochasticBlockModel`, `randomDag`, `randomGeometricGraph`, `kNearestNeighbourGraph`,
   `randomKnnGraph`).
-- `isomorphism.ts`: `weisfeilerLehmanAlgorithm`/`weisfeilerLehman` (traced colour refinement), `wlHash`, `vf2`/`vf2Algorithm`
+- `isomorphism.ts`: `weisfeilerLehmanAlgorithm`/`weisfeilerLehman` (traced colour refinement), `weisfeilerLehmanJoint`
+  (refinement across several graphs with canonical colour numbers, histograms and the round that tells each pair
+  apart), `wlHash`, `vf2`/`vf2Algorithm`
   (isomorphism, induced subgraph isomorphism and monomorphism, with node matching; one pairing or backtrack per step,
   `vf2Contract`, the slot `matchModes`), `isIsomorphic`,
   `subgraphIsomorphisms`, `isSubgraphIsomorphic`.
+- `link-prediction.ts`: `linkPredictionScores` (common neighbours, Jaccard, Adamic-Adar, resource allocation,
+  preferential attachment; NetworkX's `link_prediction`) and `splitEdges` (held-out positive edges and as many
+  sampled non-edges, PyTorch Geometric's `RandomLinkSplit`).
 - `colouring.ts`: `greedyColouring` (largest-first, smallest-last, random-sequential, independent-set,
   connected-sequential BFS/DFS, DSATUR), `isProperColouring`, `maximalIndependentSet`, `maximalCliques`
   (Bron-Kerbosch with Tomita pivoting), `maximumClique`, `cliqueNumber`.
@@ -1534,7 +1541,7 @@ Reparameterisation comes in three forms:
 - `continuous/bounded.ts`: `uniform`, `beta`, `kumaraswamy`, `triangular`, `logitNormal`.
 - `continuous/extreme.ts`: `gumbel`, `generalisedExtremeValue`, `generalisedPareto`, `frechet`.
 - `continuous/sampling-distributions.ts`: `fDistribution`, `noncentralChi2`, `noncentralT`, `noncentralF`
-  (Poisson-weighted series).
+  (Poisson-weighted series), `kstwo` (the exact law of the one-sample Kolmogorov-Smirnov statistic, scipy's `kstwo`).
 - `continuous/studentised-range.ts`: `studentisedRange` (double integrals by a product double-exponential rule).
 - `continuous/random-matrix.ts`: `marchenkoPastur` (the limiting eigenvalue law of a sample covariance of aspect ratio
   `p / n` and noise variance: density, closed-form cdf, quantiles with the atom `1 - 1 / ratio` at zero above ratio 1,
@@ -1756,9 +1763,9 @@ of the rank tests); `tests/_shapiro.ts`,
   margins), `mcnemar`, `cochranQ`, `oddsRatio`, `relativeRisk`, `expectedFrequencies`.
 - `tests/nonparametric.ts`: `mannWhitneyU`, `wilcoxon`, `kruskal`, `friedman`, `nemenyi`, `nemenyiFriedman`,
   `signTest`, `brunnerMunzel`.
-- `tests/distribution.ts`: `kstest`, `andersonDarling` (norm, expon, logistic, Gumbel), `shapiro`, `jarqueBera`,
+- `tests/distribution.ts`: `kstest` (with scipy's statistic location and sign, `KsResult`), `andersonDarling` (norm, expon, logistic, Gumbel), `shapiro`, `jarqueBera`,
   `chisquare` and `powerDivergence`, `lilliefors` (normal and exponential), `cramervonmises`.
-- `tests/two-sample.ts`: `ks2samp`, `cramervonmises2samp`, `andersonKsamp`, `energyDistance`, `wassersteinDistance`,
+- `tests/two-sample.ts`: `ks2samp` (with the statistic's location and sign), `cramervonmises2samp`, `andersonKsamp`, `energyDistance`, `wassersteinDistance`,
   `energyTest`, `wassersteinTest` (permutation), `eppsSingleton`, `classifierTwoSampleTest` (any classifier passed in).
 - `tests/kernel.ts`: `mmd2`, `mmdTest` (permutation and asymptotic nulls), `hsic`, `hsicTest`; they take any kernel and
   default to `gaussianKernel` with `medianHeuristic`. The permutation null is the exported steppable Algorithm
@@ -1790,7 +1797,7 @@ of the rank tests); `tests/_shapiro.ts`,
   method interval), `meanExcess`.
 - `robust.ts`: `trimboth`, `trimMean`, `trimmedVariance`, `winsorize`, `winsorizedMean`, `winsorizedVariance`,
   `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models).
-- `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps`, `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
+- `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps` (knots on the data's range or a fixed `range`), `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
   `ti`, with `placeKnots` (quantile and uniform rules). `SmoothBasis.derivative(x, order)` (optional) is the exact first
   and second derivative of the basis functions in the covariate for the one-covariate bases with a closed form: `bs` and
   `ps` through `smoothing/basis-derivatives.ts` (`bsplineDerivativeDesign`, the exact piecewise polynomials of the
@@ -3725,7 +3732,8 @@ the model layer, the inference methods, validation and the benchmark models.
   keeps its draws of a site laid end to end.
 - `predictive.ts`: prior and posterior predictive draws (at new data too), per-observation log-likelihoods
   (`logLikelihood`, `pointwiseLogLikelihood`).
-- `criticism.ts`: WAIC, PSIS-LOO (with Pareto k diagnostics), posterior predictive checks, model comparison
+- `criticism.ts`: WAIC, PSIS-LOO (with Pareto k diagnostics), DIC (`dic`, with p_D and p_V), pseudo-BMA+ weights
+  (`pseudoBmaPlusWeights`, Bayesian bootstrap), posterior predictive checks, model comparison
   (`compareModels`) and stacking and pseudo-BMA weights.
 
 TODO: Gaussian belief propagation for programs with correlated (multivariate normal) sites, which use exact
@@ -4254,12 +4262,16 @@ modAL for active learning, diffprivlib and opacus for privacy
   column), function transformers,
   interaction features.
 - `preprocessing/imputation.ts`: simple, k-NN and iterative imputers, missing indicators.
+- `preprocessing/whitening.ts`: `whitening` (ZCA, PCA or Cholesky whitening with an epsilon, Kessy, Lewin and
+  Strimmer 2018), a transformer with its inverse.
 - `preprocessing/aggregates.ts`: per-row group statistics (`groupAggregates`, pandas `groupby.transform`, with a
   leave-one-out option), rolling-window statistics (`rollingFeatures`, pandas `rolling` with `min_periods` and
   `center`) and lagged copies (`lagFeatures`); NaN where there is no history.
 - `preprocessing/resampling.ts`: random over- and under-sampling (with or without replacement), SMOTE, borderline SMOTE,
   ADASYN, Tomek links, NearMiss (resamplers apply only in fit, also inside pipelines), and `balancedBag`, the balanced
-  draw of a bag of rows that the balanced ensembles use for each member. `preprocessing/_sampling.ts` (private) holds
+  draw of a bag of rows that the balanced ensembles use for each member. The interpolating SMOTE family (SMOTE, borderline
+  SMOTE, ADASYN, SMOTE-NC, SVM-SMOTE, k-means SMOTE) records each synthetic row's base row, neighbour and step in
+  `Resampled.synthetic`. `preprocessing/_sampling.ts` (private) holds
   what the resamplers share: the classes of the data, assembly of a resampled set, nearest neighbours, SMOTE's
   interpolation and the Tomek and neighbour-vote tests.
 - `preprocessing/undersampling.ts`: the edited nearest neighbours family (`editedNearestNeighbours`,
@@ -4383,6 +4395,7 @@ modAL for active learning, diffprivlib and opacus for privacy
   `nestedCrossValidationAlgorithm` (search.ts) and `bootstrap632Algorithm` (criteria.ts): one fold, size, permutation,
   candidate, outer fold or replicate per step, with typed paths (`cv/*`, `curve/*`, `perm/*`, `search/*`, `nested/*`,
   `bootstrap/*`) and a state of scores that serialises; the functions of the same names are those runs.
+  `nestedCrossValidation` also returns its outer folds, each inner search's folds (as rows of the data) and best score.
   `splitter-options.ts` (`splitterSchemes`: k-fold, stratified, repeated, shuffle, leave-one-out) and `search-options.ts`
   (`searchDesigns`: grid or random candidates) are the slots.
 - `model-selection/adaptive.ts`: adaptive data analysis: Thresholdout (`thresholdoutAlgorithm`, one step per query,
@@ -4475,8 +4488,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   `gradientLeakageAlgorithm` (deep leakage from gradients, stepped); `extractionAttack`.
 - `semi-supervised.ts`: rows with target `-1` (NaN for regression) are unlabelled. `selfTraining`, `coTraining` (two
   feature views, shared labelled set, product of the views) and `triTraining` (Zhou and Li's error and size conditions)
-  over any probabilistic base `Estimator`; `labelPropagation` and `labelSpreading` (`sklearn.semi_supervised`, rbf and
-  neighbour graphs, with the algorithms of both); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
+  over any probabilistic base `Estimator` (self-training by threshold, k best or k best per class, its state keeping
+  each round's confidence, proposed rows and counts per class); `labelPropagation` and `labelSpreading`
+  (`sklearn.semi_supervised`, rbf and neighbour graphs, with the algorithms of both) and their exact forms on a given
+  affinity, `harmonicLabels` (Zhu, Ghahramani and Lafferty 2003) and `spreadLabels` (the closed form of Zhou et al. 2004); `laplacianRlsClassifier` and `laplacianRlsRegressor` (manifold
   regularisation, closed form); `s3vm` (Joachims' transductive SVM, one pair switch or weight doubling per step) over any
   weighted binary base (e.g. `svc` of `lib/svm`, which `learn` cannot import). Iterative base, one round per step.
   oracle: `learn/semi_supervised` against `LabelPropagation`, `LabelSpreading` and `SelfTrainingClassifier`.
@@ -6003,7 +6018,8 @@ out-of-bag sum and the training and out-of-bag scores after each member; logs `e
 estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
 trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding.
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression) with the weighted stump search
-`bestStump` that `vision/haar.ts` shares; logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stumps`, probes
+`bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
+methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stumps`, probes
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
@@ -7050,14 +7066,15 @@ oracle: scikit-learn, statsmodels, mgcv and pygam (recorded once), lifelines, xg
 `linear/` (linear and generalised linear models on one core; sklearn.linear_model, statsmodels)
 built from: `optim` (solvers), `losses`, `dists/families`, `numerics/linalg`, `stats`, `learn`
 - `model.ts`: `linearModel({ family, link, penalty, solver })`, the one penalised GLM estimator every named model below
-  configures; `predictDistribution` from the family.
+  configures; `predictDistribution` from the family, and `predictProba` `[n, 2]` with `classes` for the binomial family.
 - `solvers.ts`: normal equations (Cholesky), QR, SVD, IRLS (traced), coordinate descent with duality gaps (traced),
   proximal gradient, L-BFGS, SAG and SAGA; `chooseSolver` (and the reason it chose).
 - `regression.ts`: `linearRegression`, `ridge`, `lasso`, `elasticNet`, their cross-validated forms, regularisation
   paths, LARS and lasso-LARS, orthogonal matching pursuit regression, group lasso, best subset, stepwise and stagewise
   selection.
 - `paths.ts`: the regularisation paths and cross-validation along them that `regression.ts` uses (`enetPath`,
-  `lassoPath`, `ridgePath`, `cvPath`, the one-standard-error rule).
+  `lassoPath`, `ridgePath`, `ridgeLoo` (exact leave-one-out and GCV over a penalty grid from one SVD, scikit-learn's
+  `RidgeCV`), `cvPath`, the one-standard-error rule).
 - `lars.ts`: least angle regression and lasso-LARS (`larsPath`, `lars`, `lassoLars`), traced one knot per step.
 - `classification.ts`: `logisticRegression` (binary and multinomial, L1, L2 and elastic net), `probitRegression`,
   `ridgeClassifier`, `perceptron`.
@@ -7636,7 +7653,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `gridworlds.ts`: grid world (AIMA 4 x 3 by default), cliff walking (and slippery), frozen lake (4 x 4, 8 x 8, random
   maps), windy grid world (king's moves, stochastic wind), mazes with keys and traps (`keyMaze`), four rooms;
   gymnasium's `P` tables as models. All but the key maze are `worlds`' textbook tasks (`frozenLakeWorld`,
-  `cliffWalkingWorld`, `aimaGridWorld`, `windyGridWorld`, `fourRoomsWorld`) through `transitionModel` into
+  `cliffWalkingWorld`, `aimaGridWorld` (any ASCII map: walls, starts, goals, pits and traps that end the episode or
+  return to the start, slip), `windyGridWorld`, `fourRoomsWorld`) through `transitionModel` into
   `tabularEnv`, drawn by `worlds.toScene`; the maps (`FROZEN_LAKE_MAPS`, `AIMA_GRID`, `FOUR_ROOMS`, `KEY_MAZE`) are
   worlds'. The key maze keeps its own single has-a-key flag (`2 nCells` states for any map; `keyMazeWorld` tracks
   each key present).
@@ -7957,7 +7975,8 @@ generators, which give exact `truth.logProb` and `truth.posterior` functions.
 built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`, `scene`
 - `regression.ts`: `makeRegression` (several targets, low-rank designs with an effective rank, column shuffling),
   Friedman 1 to 3, `sparseUncorrelated`, with regression functions and joint log densities.
-- `regression-curves.ts`: one-dimensional functions (`sineCurve`, `stepCurve`, `sincCurve`, `dopplerCurve`,
+- `regression-curves.ts`: `curve` (any function on a range, uniform, sorted, grid or gapped design, Gaussian noise; the
+  named curves are presets of the same construction), one-dimensional functions (`sineCurve`, `stepCurve`, `sincCurve`, `dopplerCurve`,
   `heteroscedastic` noise), additive (GAM) data (`additiveModel`, with its components) and additive data with a pairwise interaction
   (`additiveInteraction`, a GA2M with the interaction in `truth.extra.interactions`), curves with known quantiles
   (`quantileCurves`: Gaussian, Laplace, Student t and Gumbel noise), `piecewiseLinear` data, and `kanFunctions` (the
@@ -7974,9 +7993,12 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `mtcarsRegression`), a licence-clean housing set (`californiaHousing`, a remote asset parsed from StatLib's archive
   by `parseCaliforniaHousing`), growth charts (CDC LMS tables: `growthChart`, `growthValue`, and `growthCurves` with
   exact quantiles).
-- `classification.ts`: `blobs`, `moons`, `circles`, `xor`, `spirals`, `checkerboard`, `gaussianQuantiles`,
-  `hastie10_2`, with exact Bayes posteriors, log densities and Bayes errors (closed form or Monte Carlo, computed on
-  first access); `moonPoints`, `circlePoints`, `gaussianQuantileLabels`.
+- `classification.ts`: `blobs` (box or polygon layout) and `makeBlobs` (centres as rows, counts and spreads per
+  centre), `gaussianRing` (modes on a circle), `moons` (even or random spacing), `circles`, `xor`, `spirals`, `pinwheel`
+  (arms labelled by class), `checkerboard` (with the Bayes log-odds), `gaussianQuantiles`, `hastie10_2`, and
+  `gaussianClasses` (classes at given means and covariances, with the LDA score and the exact Bayes error for two classes
+  with a shared covariance), with exact Bayes posteriors, log densities and Bayes errors (closed form or Monte Carlo,
+  computed on first access); `moonPoints`, `circlePoints`, `gaussianQuantileLabels`.
 - `make-classification.ts`: `makeClassification` (informative, redundant, repeated and noise features, clusters per
   class, class separation, imbalance, label noise, shift and scale as knobs; the truth tracks every column),
   `makeMultilabelClassification`.
@@ -8012,7 +8034,7 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   `checkerboardDensity`) for samplers, flows and diffusion; `densitySamples` as a generator.
 - `objectives.ts`: optimisation test functions with gradients, Hessians and known minima (`TestFunction`:
   `rosenbrock`, `himmelblau`, `beale`, `rastrigin`, `ackley`, `branin`, `quadraticBowl` with a set condition number,
-  and the one-dimensional `forrester`, `gramacyLee` and `dampedSine` for watching a surrogate model),
+  and the one-dimensional `forrester` (high and low fidelity), `gramacyLee` and `dampedSine` for watching a surrogate model),
   hyperparameter-tuning surfaces (`TuningSurface`: `learningRateSurface` with learning curves for multi-fidelity
   tuning, `braninSurface`).
 - `changepoints.ts`: tunable changepoint series (`changepointSeries`: mean, variance and rate shifts, AR regime
@@ -8087,11 +8109,12 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   papers with per-position supervision masks: selective copying (`selectiveCopying`, vanilla copying with `fixed`)
   and induction heads (`inductionHeads`).
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
-  (`contextualSbm`), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
+  (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
+  probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
   grids, cycles, paths, stars, complete graphs, trees, geometric graphs), small molecules (`smallMolecules`, read from
   SMILES, with formulas, weights and ring counts), knowledge-graph triples (`kinshipTriples`, family trees with
   planted rules).
-- `images.ts`: `shapes` (with boxes and masks), `digitGlyphs`, `barsAndStripes`, geometric scenes with true edges and
+- `images.ts`: `shapes` (with boxes and masks), `digitGlyphs` (its 5 by 7 font as `digitFont`), `barsAndStripes`, geometric scenes with true edges and
   corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`).
 - `causal.ts`: synthetic causal datasets with known structural models, ATEs and CATEs: `linearScm` (random DAGs,
   Gaussian or non-Gaussian noise, total effects, interventional means), `treatmentEffects` (confounded treatment,

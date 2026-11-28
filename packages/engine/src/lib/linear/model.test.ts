@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { diabetes } from '../datasets/index.ts'
+import { selfTraining } from '../learn/index.ts'
 import { standardScaler } from '../learn/preprocessing/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type Tensor, toFlat } from '../tensor/index.ts'
 import { linearModel } from './model.ts'
 
 describe('linearModel', () => {
@@ -50,5 +51,29 @@ describe('linearModel', () => {
     expect(() =>
       linearModel({ family: 'binomial', alpha: 0.1, l1Ratio: 1, solver: { kind: 'newton' } }).fit(data),
     ).toThrow(/non-smooth/)
+  })
+})
+
+describe('the binomial family as a classifier', () => {
+  it('predictProba matches scikit-learn LogisticRegression(penalty=None)', () => {
+    const x = [[0], [0.5], [1], [1.5], [2], [2.5], [3], [3.5]]
+    const f = linearModel({ family: 'binomial', tol: 1e-12 }).fit({ x, y: [0, 0, 1, 0, 1, 0, 1, 1] })
+    // predict_proba at 0.25, 1.75 and 3.25 (sklearn 1.x, lbfgs to tol 1e-12).
+    const sklearn = [
+      [0.8559748527309761, 0.14402514726902393],
+      [0.4999999989082058, 0.5000000010917942],
+      [0.14402514619223616, 0.8559748538077638],
+    ]
+    const p = f.predictProba?.([[0.25], [1.75], [3.25]])
+    expect(p?.shape).toEqual([3, 2])
+    expect(toFlat(p as Tensor)).toEqual(sklearn.flat().map((v) => expect.closeTo(v, 6)))
+    expect(f.classes).toEqual([0, 1])
+    expect(linearModel().fit({ x, y: [0, 0, 1, 0, 1, 0, 1, 1] }).predictProba).toBeUndefined()
+  })
+
+  it('is a base of self-training', () => {
+    const x = [[0], [0.2], [0.4], [3], [3.2], [3.4]]
+    const f = selfTraining(linearModel({ family: 'binomial', alpha: 0.1 })).fit({ x, y: [0, -1, -1, 1, -1, -1] })
+    expect(f.transduction).toEqual([0, 0, 0, 1, 1, 1])
   })
 })

@@ -1,6 +1,7 @@
 /**
  * Graph isomorphism: deciding whether two graphs are the same up to relabelling nodes. Weisfeiler-Lehman colour
- * refinement (as a traced algorithm) and the WL graph hash, and VF2-style backtracking search for isomorphisms,
+ * refinement (as a traced algorithm, and jointly over several graphs with canonical colour numbers) and the WL graph
+ * hash, and VF2-style backtracking search for isomorphisms,
  * subgraph isomorphisms and monomorphisms, as in NetworkX's GraphMatcher.
  */
 
@@ -175,6 +176,105 @@ export function wlHash(g: Graph, options: WlOptions & { readonly iterations?: nu
     parts.push(histogram(colours))
   }
   return hash(parts.join('|'))
+}
+
+/** The result of {@link weisfeilerLehmanJoint}. */
+export interface JointWlResult {
+  /** `colours[round][graph][node]`: colour numbers shared by all the graphs; round 0 holds the initial colours. */
+  readonly colours: number[][][]
+  /** The number of distinct colours over all the graphs after each round. */
+  readonly classes: number[]
+  /** `histograms[round][graph][colour]`: how many nodes of each graph have each colour of that round. */
+  readonly histograms: number[][][]
+  /** Whether the last round split no colour class. */
+  readonly stable: boolean
+  /** `distinguishedAt[i][j]`: the first round at which graphs i and j have different histograms, or -1 if none does. */
+  readonly distinguishedAt: number[][]
+}
+
+/**
+ * Weisfeiler-Leman colour refinement run jointly on several graphs, the 1-WL test of whether they may be isomorphic:
+ * every round, each node's new colour is its colour with the sorted multiset of its neighbours' colours (successors
+ * when directed), and the distinct signatures over all the graphs are sorted and numbered 0, 1, ... (canonical
+ * numbering), so colour histograms can be compared across graphs and rounds. Two graphs whose histograms ever differ
+ * are not isomorphic; graphs 1-WL cannot tell apart (two triangles and a hexagon, decalin and bicyclopentyl) never
+ * differ. The colours start uniform (round 1 is then the degrees) unless labels are given.
+ *
+ * @param graphs - The graphs.
+ * @param options - Initial labels per graph (`nodeLabels[graph][node]`), and the number of rounds (default: until the
+ *   colour classes stop splitting).
+ * @returns The colours, class counts and histograms per round, whether the refinement is stable, and the round that
+ *   first tells each pair apart.
+ * @concept weisfeiler-lehman
+ * @index function Joint Weisfeiler-Leman refinement across graphs with canonical colours.
+ * @example
+ * ```ts
+ * import { cycleGraph, graph, weisfeilerLehmanJoint } from 'omai-engine/graph'
+ * const twoTriangles = graph([[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3]])
+ * const star = graph([[0, 1], [0, 2], [0, 3], [0, 4], [0, 5]])
+ * const wl = weisfeilerLehmanJoint([cycleGraph(6), twoTriangles, star])
+ * wl.distinguishedAt // => [[-1, -1, 1], [-1, -1, 1], [1, 1, -1]]
+ * wl.colours[1] // => [[1, 1, 1, 1, 1, 1], [1, 1, 1, 1, 1, 1], [2, 0, 0, 0, 0, 0]]
+ * ```
+ */
+export function weisfeilerLehmanJoint(
+  graphs: readonly Graph[],
+  options: { readonly nodeLabels?: readonly ArrayLike<string | number>[]; readonly rounds?: number } = {},
+): JointWlResult {
+  if (graphs.length === 0) throw new OmaiError('value', 'weisfeilerLehmanJoint: no graphs')
+  const labels = options.nodeLabels
+  if (labels !== undefined && labels.length !== graphs.length)
+    throw new OmaiError('value', 'weisfeilerLehmanJoint: one list of node labels per graph')
+  // Canonical numbers of the initial labels: the distinct labels sorted (numbers numerically, then strings).
+  const raw = graphs.map((g, i) =>
+    Array.from({ length: g.n }, (_, v) => (labels === undefined ? 0 : (labels[i]?.[v] ?? ''))),
+  )
+  const distinct = [...new Set(raw.flat())].sort((a, b) =>
+    typeof a === 'number' && typeof b === 'number' ? a - b : String(a) < String(b) ? -1 : String(a) > String(b) ? 1 : 0,
+  )
+  const number = new Map(distinct.map((v, c) => [v, c]))
+  let current = raw.map((row) => row.map((v) => number.get(v) ?? 0))
+  const colours = [current]
+  const classes = [distinct.length]
+  const total = graphs.reduce((s, g) => s + g.n, 0)
+  const limit = options.rounds ?? total + 1
+  let stable = false
+  for (let round = 1; round <= limit; round++) {
+    // Each node's signature: its colour, then its neighbours' colours sorted.
+    const signatures = graphs.map((g, i) =>
+      Array.from({ length: g.n }, (_, v) => {
+        const own = current[i] as number[]
+        const around: number[] = []
+        for (let k = g.out.indptr[v] ?? 0; k < (g.out.indptr[v + 1] ?? 0); k++)
+          around.push(own[g.out.indices[k] ?? 0] ?? 0)
+        return [own[v] ?? 0, ...around.sort((a, b) => a - b)]
+      }),
+    )
+    const byKey = new Map<string, number[]>()
+    for (const row of signatures) for (const s of row) byKey.set(s.join(','), s)
+    const order = [...byKey.values()].sort((a, b) => {
+      for (let t = 0; t < Math.min(a.length, b.length); t++) if (a[t] !== b[t]) return (a[t] ?? 0) - (b[t] ?? 0)
+      return a.length - b.length
+    })
+    const code = new Map(order.map((s, c) => [s.join(','), c]))
+    const next = signatures.map((row) => row.map((s) => code.get(s.join(',')) ?? 0))
+    stable = order.length === classes[classes.length - 1]
+    if (stable && options.rounds === undefined) break
+    current = next
+    colours.push(next)
+    classes.push(order.length)
+  }
+  const histograms = colours.map((round, r) =>
+    round.map((row) => {
+      const h = Array.from({ length: classes[r] ?? 0 }, () => 0)
+      for (const c of row) h[c] = (h[c] ?? 0) + 1
+      return h
+    }),
+  )
+  const same = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean =>
+    a !== undefined && b !== undefined && a.length === b.length && a.every((v, t) => v === b[t])
+  const distinguishedAt = graphs.map((_, i) => graphs.map((_, j) => histograms.findIndex((h) => !same(h[i], h[j]))))
+  return { colours, classes, histograms, stable, distinguishedAt }
 }
 
 /** Which correspondence {@link vf2} searches for. */

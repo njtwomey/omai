@@ -29,6 +29,7 @@ import {
 } from '../../tensor/index.ts'
 import { special } from './_elementwise.ts'
 import * as inc from './_incomplete.ts'
+import * as ko from './_kolmogn.ts'
 import * as misc from './_misc.ts'
 import { betaincDa, betaincDb } from './_partials.ts'
 import { lbeta, lgamma } from './gamma.ts'
@@ -258,4 +259,56 @@ export function smirnov(n: number, d: TensorLike): Value {
     smirnovPs.set(n, f)
   }
   return f(d)
+}
+
+const kolmognPs = new Map<string, (x: TensorLike) => Value>()
+
+/** The elementwise special of one Kolmogorov law for a sample size, built once per size and kind. */
+function kolmognOf(name: string, f: (x: number) => number): (x: TensorLike) => Value {
+  let g = kolmognPs.get(name)
+  if (g === undefined) {
+    g = special(name, f, [null])
+    kolmognPs.set(name, g)
+  }
+  return g
+}
+
+/**
+ * The exact distribution function of the two-sided one-sample Kolmogorov-Smirnov statistic for sample size n,
+ * P(D_n <= x), or its survival function P(D_n >= x) (scipy.stats.kstwo's `cdf` and `sf`): Durbin's matrix in
+ * Marsaglia, Tsang and Wang's form, the Ruben-Gambino and Smirnov tails, and Pelz and Good's series for large n, chosen
+ * as Simard and L'Ecuyer recommend.
+ *
+ * @param n - Sample size (a positive integer).
+ * @param x - Statistic in [0, 1].
+ * @param sf - Return the survival function P(D_n >= x) instead (default false).
+ * @returns The probability, differentiable in x (by finite differences).
+ * @example
+ * ```ts
+ * import { kolmogn } from 'omai-engine/numerics/special'
+ * import { item } from 'omai-engine/tensor'
+ * Math.round(item(kolmogn(5, 0.2)) * 1e6) / 1e6 // => 0.0384
+ * item(kolmogn(5, 0.6, true)) // => 0.03008
+ * ```
+ */
+export function kolmogn(n: number, x: TensorLike, sf = false): Value {
+  return kolmognOf(`kolmogn${n}${sf ? 'sf' : ''}`, (v) => ko.kolmogn(n, v, sf))(x)
+}
+
+/**
+ * The density of the two-sided one-sample Kolmogorov-Smirnov statistic for sample size n (scipy.stats.kstwo's `pdf`):
+ * closed forms where the distribution function has one, elsewhere a five-point central difference of it.
+ *
+ * @param n - Sample size (a positive integer).
+ * @param x - Statistic in [0, 1].
+ * @returns The density.
+ * @example
+ * ```ts
+ * import { kolmognp } from 'omai-engine/numerics/special'
+ * import { item } from 'omai-engine/tensor'
+ * Math.round(item(kolmognp(5, 0.2)) * 1e6) / 1e6 // => 1.92
+ * ```
+ */
+export function kolmognp(n: number, x: TensorLike): Value {
+  return kolmognOf(`kolmognp${n}`, (v) => ko.kolmognp(n, v))(x)
 }

@@ -1,7 +1,8 @@
 /**
  * Regularisation paths: coefficients as the penalty varies. The elastic-net and lasso paths by warm-started coordinate
- * descent (scikit-learn's `enet_path`), the ridge path from one SVD, and cross-validated mean squared error along a
- * path with the best and one-standard-error choices of the penalty.
+ * descent (scikit-learn's `enet_path`), the ridge path from one SVD with its exact leave-one-out and GCV over the grid
+ * (scikit-learn's `RidgeCV`), and cross-validated mean squared error along a path with the best and one-standard-error
+ * choices of the penalty.
  *
  * @index function Regularisation paths over an alpha grid by warm-started coordinate descent.
  */
@@ -15,11 +16,11 @@ import {
   regularisationPath,
 } from '../exposition/index.ts'
 import { featureNamesOf, type LearnData, takeRows } from '../learn/index.ts'
-import { kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
+import { gcv, kFold, type Splitter, splitIndices } from '../learn/model-selection/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { centre, type Design, designOf, logGrid } from './design.ts'
-import { coordinateDescentSolve, svdRidge } from './solvers.ts'
+import { coordinateDescentSolve, svdOf, svdRidge } from './solvers.ts'
 
 /** Options of {@link enetPath}. */
 export interface EnetPathOptions {
@@ -154,6 +155,92 @@ export function ridgePath(
     coefficients: coefs,
   })
   return { alphas, coefs, exposition: [record] }
+}
+
+/** Leave-one-out and generalised cross-validation of ridge over a penalty grid ({@link ridgeLoo}). */
+export interface RidgeLoo {
+  readonly alphas: readonly number[]
+  /** The leave-one-out mean squared error at each penalty (scikit-learn RidgeCV's mean `cv_results_`). */
+  readonly loo: readonly number[]
+  /** Generalised cross-validation `n RSS / (n - df)^2` at each penalty (Golub, Heath and Wahba 1979). */
+  readonly gcv: readonly number[]
+  /** The effective degrees of freedom, the trace of the hat matrix (the intercept counted as one). */
+  readonly df: readonly number[]
+  /** The penalty with the smallest leave-one-out error, and the one with the smallest GCV (first of ties). */
+  readonly bestLoo: number
+  readonly bestGcv: number
+}
+
+/**
+ * Exact leave-one-out and GCV of ridge regression over a penalty grid from one SVD of the centred design (scikit-learn's
+ * `RidgeCV` with its efficient leave-one-out): with `X_c = U D V^T`, the fit shrinks each direction by
+ * `d_a^2 / (d_a^2 + alpha)`, the leverages are `h_ii = 1/n + sum_a U_ia^2 d_a^2 / (d_a^2 + alpha)` (the intercept
+ * unpenalised; drop the `1/n` without one) and the leave-one-out residual is `e_i / (1 - h_ii)`. The penalty is
+ * scikit-learn's Ridge scaling, `|y - X beta - b|^2 + alpha |beta|^2`.
+ *
+ * @param data - Features and targets (unit weights).
+ * @param alphas - The penalties (non-negative).
+ * @param options - Whether to fit an intercept (default true).
+ * @returns The leave-one-out errors, GCV scores and degrees of freedom per penalty, and the best penalties.
+ * @throws OmaiError with code `value` for weighted data, a negative penalty or an empty grid.
+ * @index function Ridge leave-one-out and GCV over a penalty grid from one SVD.
+ * @example
+ * ```ts
+ * import { ridgeLoo } from 'omai-engine/linear'
+ * const fit = ridgeLoo({ x: [[0], [1], [2], [3], [4]], y: [0.1, 0.9, 2.2, 2.8, 4.1] }, [0.01, 1, 100])
+ * fit.bestLoo // => 0.01
+ * fit.df.map((v) => Math.round(v * 1000) / 1000) // => [1.999, 1.909, 1.091]
+ * ```
+ */
+export function ridgeLoo(
+  data: LearnData,
+  alphas: readonly number[],
+  options: { readonly fitIntercept?: boolean } = {},
+): RidgeLoo {
+  const design = designOf(data, 'ridgeLoo')
+  if (alphas.length === 0 || alphas.some((a) => !(a >= 0)))
+    throw new OmaiError('value', 'ridgeLoo: the penalties must be a non-empty list of non-negative numbers')
+  if (design.w.some((w) => w !== 1)) throw new OmaiError('value', 'ridgeLoo: sample weights are not supported')
+  const fitIntercept = options.fitIntercept ?? true
+  const { n, d } = design.x
+  const c = centre(design, fitIntercept)
+  const { u, s } = svdOf(c.x, n, d)
+  const k = s.length
+  const uty = s.map((_, a) => {
+    let t = 0
+    for (let i = 0; i < n; i++) t += (u[i * k + a] ?? 0) * (c.y[i] ?? 0)
+    return t
+  })
+  const rcond = Math.max(n, d) * 2.220446049250313e-16 * (s[0] ?? 0)
+  const rows = alphas.map((alpha) => {
+    const shrink = s.map((sa) => (alpha === 0 && sa <= rcond ? 0 : (sa * sa) / (sa * sa + alpha)))
+    let rss = 0
+    let loo = 0
+    for (let i = 0; i < n; i++) {
+      let fit = 0
+      let h = fitIntercept ? 1 / n : 0
+      for (let a = 0; a < k; a++) {
+        const uia = u[i * k + a] ?? 0
+        fit += uia * (shrink[a] ?? 0) * (uty[a] ?? 0)
+        h += uia * uia * (shrink[a] ?? 0)
+      }
+      const e = (c.y[i] ?? 0) - fit
+      rss += e * e
+      loo += (e / (1 - h)) ** 2
+    }
+    const df = (fitIntercept ? 1 : 0) + shrink.reduce((p, q) => p + q, 0)
+    return { loo: loo / n, gcv: gcv(rss, n, df), df }
+  })
+  const loo = rows.map((r) => r.loo)
+  const scores = rows.map((r) => r.gcv)
+  return {
+    alphas,
+    loo,
+    gcv: scores,
+    df: rows.map((r) => r.df),
+    bestLoo: alphas[argminOf(loo)] ?? 0,
+    bestGcv: alphas[argminOf(scores)] ?? 0,
+  }
 }
 
 /** Options of {@link cvPath}. */

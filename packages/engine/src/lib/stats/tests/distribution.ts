@@ -142,6 +142,14 @@ export function chisquare(observed: TensorLike, options: GoodnessOfFitOptions = 
 /** How {@link kstest} computes its p-value (scipy's `method`). */
 export type KsMethod = 'auto' | 'exact' | 'asymp' | 'approx'
 
+/** A Kolmogorov-Smirnov test result with where the statistic is attained (scipy's `KstestResult`). */
+export interface KsResult extends TestResult {
+  /** The observation at which the largest distance is attained (scipy's `statistic_location`). */
+  readonly statisticLocation: number
+  /** +1 when the empirical distribution function lies above the other there (D+), -1 when below (D-). */
+  readonly statisticSign: 1 | -1
+}
+
 /**
  * The one-sample Kolmogorov-Smirnov test (scipy.stats.ks_1samp): the largest distance between the empirical CDF and a
  * hypothesised CDF, with the exact two-sided distribution (Simard and L'Ecuyer's choice of methods), the asymptotic
@@ -150,33 +158,53 @@ export type KsMethod = 'auto' | 'exact' | 'asymp' | 'approx'
  * @param x - The sample.
  * @param cdf - The hypothesised CDF (a function or a distribution).
  * @param options - alternative and method (default `'auto'`, exact).
- * @returns D (D+ or D- for one-sided alternatives) and its p-value.
+ * @returns D (D+ or D- for one-sided alternatives), its p-value, and where and with which sign it is attained.
  * @example
  * ```ts
  * import { kstest } from 'omai-engine/stats/tests'
  * import { normal } from 'omai-engine/dists'
  * kstest([-1.2, -0.3, 0.1, 0.6, 1.4], normal()).statistic // => 0.182089
+ * kstest([-1.2, -0.3, 0.1, 0.6, 1.4], normal()).statisticLocation // => -0.3
  * ```
  */
 export function kstest(
   x: TensorLike,
   cdf: CdfLike,
   options: TestOptions & { readonly method?: KsMethod } = {},
-): TestResult {
+): KsResult {
   const alternative = resolveAlternative(options.alternative)
   const s = sortedCopy(sample('kstest', x, 1, true))
   const n = s.length
   const F = cdfValues(cdf, s)
   let dplus = Number.NEGATIVE_INFINITY
   let dminus = Number.NEGATIVE_INFINITY
+  // The first observation attaining each maximum, as numpy's argmax picks it.
+  let atPlus = 0
+  let atMinus = 0
   for (let i = 0; i < n; i++) {
-    dplus = Math.max(dplus, (i + 1) / n - (F[i] ?? 0))
-    dminus = Math.max(dminus, (F[i] ?? 0) - i / n)
+    const up = (i + 1) / n - (F[i] ?? 0)
+    const down = (F[i] ?? 0) - i / n
+    if (up > dplus) {
+      dplus = up
+      atPlus = i
+    }
+    if (down > dminus) {
+      dminus = down
+      atMinus = i
+    }
   }
+  const located = (r: TestResult, plus: boolean): KsResult => ({
+    ...r,
+    statisticLocation: s[plus ? atPlus : atMinus] ?? Number.NaN,
+    statisticSign: plus ? 1 : -1,
+  })
   const smirnovSf = (d: number): number => item(smirnov(n, d))
   if (alternative !== 'two-sided') {
     const d = alternative === 'greater' ? dplus : dminus
-    return testResult({ test: 'Kolmogorov-Smirnov test', statistic: d, pValue: Math.min(1, smirnovSf(d)), alternative })
+    return located(
+      testResult({ test: 'Kolmogorov-Smirnov test', statistic: d, pValue: Math.min(1, smirnovSf(d)), alternative }),
+      alternative === 'greater',
+    )
   }
   const D = Math.max(dplus, dminus)
   const method = options.method ?? 'auto'
@@ -184,13 +212,16 @@ export function kstest(
   if (method === 'asymp') p = item(kolmogorov(D * Math.sqrt(n)))
   else if (method === 'approx') p = 2 * smirnovSf(D)
   else p = kolmogn(n, D, true)
-  return testResult({
-    test: 'Kolmogorov-Smirnov test',
-    statistic: D,
-    pValue: Math.min(1, Math.max(0, p)),
-    alternative,
-    method: method === 'auto' ? 'exact' : method,
-  })
+  return located(
+    testResult({
+      test: 'Kolmogorov-Smirnov test',
+      statistic: D,
+      pValue: Math.min(1, Math.max(0, p)),
+      alternative,
+      method: method === 'auto' ? 'exact' : method,
+    }),
+    dplus > dminus,
+  )
 }
 
 /** A distribution family for {@link andersonDarling}. */

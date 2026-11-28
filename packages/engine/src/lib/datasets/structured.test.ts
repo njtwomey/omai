@@ -4,7 +4,9 @@ import { key } from '../random/index.ts'
 import { type Tensor, toFlat } from '../tensor/index.ts'
 import {
   barsAndStripes,
+  blockModelProbabilities,
   contextualSbm,
+  digitFont,
   digitGlyphs,
   familyGraph,
   fashionMnistTest,
@@ -14,6 +16,7 @@ import {
   karateClub,
   kinshipTriples,
   lesMiserables,
+  makeContextualSbm,
   shapes,
   smallMolecules,
 } from './index.ts'
@@ -198,5 +201,55 @@ describe('images', () => {
     expect(d.images.shape).toEqual([2, 2, 2, 1])
     expect(toFlat(d.images).slice(0, 4)).toEqual([0, 1, 0.2, 0.4])
     expect(d.classes?.[toFlat(d.labels as Tensor)[0] ?? 0]).toBe('Ankle boot')
+  })
+})
+
+describe('contextual block models by edge probabilities', () => {
+  it('draw edges at pIn within and pOut across communities', () => {
+    const { data, truth } = makeContextualSbm(key(1), { sizes: [100, 100], pIn: 0.1, pOut: 0.02, features: 3 })
+    const g = data.graphs[0] as GraphRecord
+    const blocks = toFlat(truth.clusters as Tensor)
+    const e = toFlat(g.edges)
+    let within = 0
+    let across = 0
+    for (let i = 0; i < e.length; i += 2) {
+      if (blocks[e[i] ?? 0] === blocks[e[i + 1] ?? 0]) within++
+      else across++
+    }
+    // 9900 pairs within and 10000 across: about 990 and 200 edges, within five standard deviations.
+    expect(Math.abs(within - 990)).toBeLessThan(5 * Math.sqrt(990 * 0.9))
+    expect(Math.abs(across - 200)).toBeLessThan(5 * Math.sqrt(200 * 0.98))
+    expect(truth.extra?.['pIn']).toBe(0.1)
+  })
+
+  it('order nodes by community and put the feature means on the axes when asked', () => {
+    const { data, truth } = makeContextualSbm(key(2), {
+      sizes: [2, 3],
+      pIn: 1,
+      pOut: 0,
+      order: 'blocks',
+      meanDirection: 'axis',
+      features: 2,
+    })
+    expect(toFlat(truth.clusters as Tensor)).toEqual([0, 0, 1, 1, 1])
+    expect(truth.extra?.['featureMeans']).toEqual([
+      [1, 0],
+      [0, 1],
+    ])
+    expect(data.graphs[0]?.edges.shape).toEqual([4, 2])
+    const gen = generate(contextualSbm, { knobs: { nodes: 9, blocks: 3, order: 'blocks' } })
+    expect(toFlat(gen.truth.clusters as Tensor)).toEqual([0, 0, 0, 1, 1, 1, 2, 2, 2])
+  })
+
+  it('map a degree and a homophily to the two probabilities', () => {
+    const { pIn, pOut } = blockModelProbabilities({ classes: 4, blockSize: 40, degree: 6, homophily: 0.25 })
+    expect(pIn * 39 + pOut * 3 * 40).toBeCloseTo(6, 12)
+    expect((pIn * 39) / 6).toBeCloseTo(0.25, 12)
+    expect(() => blockModelProbabilities({ classes: 2, blockSize: 3, degree: 10, homophily: 1 })).toThrow(/too high/)
+  })
+
+  it('the digit font is the table behind the glyphs', () => {
+    expect(digitFont().shape).toEqual([10, 7, 5])
+    expect(toFlat(digitFont()).every((v) => v === 0 || v === 1)).toBe(true)
   })
 })

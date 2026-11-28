@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { pairwiseKernels } from '../kernels/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import { key } from '../random/index.ts'
 import { svc } from '../svm/index.ts'
@@ -16,6 +17,7 @@ import { gaussianNaiveBayes } from './naive-bayes.ts'
 import {
   coTraining,
   coTrainingAlgorithm,
+  harmonicLabels,
   isUnlabelled,
   labelPropagation,
   labelPropagationAlgorithm,
@@ -27,6 +29,7 @@ import {
   s3vm,
   selfTraining,
   selfTrainingAlgorithm,
+  spreadLabels,
   triTraining,
 } from './semi-supervised.ts'
 
@@ -309,5 +312,92 @@ describe('the transductive SVM', () => {
     // The boundary is in the gap: the decision function changes sign between the clusters.
     const d = toFlat(f.decisionFunction([[-1], [0], [1]]))
     expect((d[0] ?? 0) * (d[2] ?? 0)).toBeLessThan(0)
+  })
+})
+
+describe('exact graph labelling', () => {
+  // sklearn.semi_supervised.LabelPropagation and LabelSpreading (rbf, gamma 0.5, alpha 0.3) run to tol 1e-15 on these rows.
+  const x = [[0], [0.5], [1.1], [1.9], [3], [3.4], [4.2], [5]]
+  const y = [0, -1, -1, -1, 1, -1, -1, 2]
+  const w = pairwiseKernels(x, undefined, 'rbf', { gamma: 0.5 })
+
+  it('the harmonic solution is the limit of scikit-learn label propagation', () => {
+    const sklearn = [
+      [1, 0, 0],
+      [0.7242814001268688, 0.241417744481398, 0.03430085539173316],
+      [0.6213188631067287, 0.33171340054313936, 0.046967736350132024],
+      [0.416737027684737, 0.5033508666035663, 0.0799121057116967],
+      [0, 1, 0],
+      [0.09909647189727486, 0.6263059973941543, 0.27459753070857096],
+      [0.05325991403288884, 0.485406603530524, 0.4613334824365871],
+      [0, 0, 1],
+    ]
+    const exact = harmonicLabels(w, y)
+    expect(toFlat(exact.scores)).toEqual(sklearn.flat().map((v) => expect.closeTo(v, 9)))
+    expect(exact.labels).toEqual([0, 0, 0, 1, 1, 1, 1, 2])
+    expect(exact.classes).toEqual([0, 1, 2])
+  })
+
+  it('the closed form of spreading is the limit of scikit-learn label spreading', () => {
+    const sklearn = [
+      [0.9903582392837744, 0.008829362118699795, 0.0008123985975258773],
+      [0.9032568846381775, 0.08873245915229562, 0.008010656209526892],
+      [0.7478671752277325, 0.23099329100175361, 0.02113953377051384],
+      [0.3277897296585901, 0.6017613578583999, 0.07044891248301006],
+      [0.008485408556730615, 0.9492668908498962, 0.04224770059337319],
+      [0.023665783312273037, 0.6358974068979644, 0.34043680978976265],
+      [0.007601434169876713, 0.36324128214072576, 0.6291572836893975],
+      [0.0007892452971740041, 0.04270733638270946, 0.9565034183201165],
+    ]
+    const exact = spreadLabels(w, y, { alpha: 0.3 })
+    expect(toFlat(exact.scores)).toEqual(sklearn.flat().map((v) => expect.closeTo(v, 9)))
+    expect(exact.labels).toEqual([0, 0, 0, 1, 1, 1, 2, 2])
+  })
+
+  it('rows no label reaches keep zero scores and the label -1', () => {
+    // Two components: {0, 1} with a label, {2, 3} without.
+    const a = [
+      [0, 1, 0, 0],
+      [1, 0, 0, 0],
+      [0, 0, 0, 1],
+      [0, 0, 1, 0],
+    ]
+    const h = harmonicLabels(a, [1, -1, -1, -1])
+    expect(h.labels).toEqual([1, 1, -1, -1])
+    expect(toArray(h.scores)).toEqual([[1], [1], [0], [0]])
+    expect(spreadLabels(a, [1, -1, -1, -1]).labels).toEqual([1, 1, -1, -1])
+    expect(() => spreadLabels(a, [1, -1, -1, -1], { alpha: 1 })).toThrow(/alpha/)
+  })
+})
+
+describe('self-training rounds', () => {
+  const x = [[0], [0.2], [0.4], [0.6], [5], [5.2], [5.4], [5.6], [5.8]]
+  const y = [0, -1, -1, -1, 1, -1, -1, -1, -1]
+
+  it('keep the confidence, the proposed rows and their count per class', () => {
+    const alg = selfTrainingAlgorithm(
+      { x, y },
+      { base: gaussianNaiveBayes(), criterion: 'k_best_per_class', threshold: 0.75, kBest: 1, maxIter: 10 },
+    )
+    const run = runAlgorithm(alg, { maxSteps: 1 })
+    expect(run.state.round).toBe(1)
+    expect(run.state.confidence).toHaveLength(9)
+    expect(run.state.proposed).toHaveLength(2)
+    expect(run.state.proposedPerClass).toEqual([1, 1])
+    const full = runAlgorithm(alg, { maxSteps: 20 })
+    expect(full.state.labels).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 1])
+  })
+
+  it('k_best takes the most confident rows whatever their class', () => {
+    const alg = selfTrainingAlgorithm(
+      { x, y },
+      { base: gaussianNaiveBayes(), criterion: 'k_best', threshold: 0.75, kBest: 3, maxIter: 10 },
+    )
+    const s = runAlgorithm(alg, { maxSteps: 1 }).state
+    expect(s.proposed).toHaveLength(3)
+    const conf = s.confidence
+    const chosen = Math.min(...s.proposed.map((r) => conf[r] ?? 0))
+    const left = y.flatMap((v, i) => (v === -1 && !s.proposed.includes(i) ? [conf[i] ?? 0] : []))
+    expect(Math.max(...left)).toBeLessThanOrEqual(chosen)
   })
 })

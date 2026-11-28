@@ -4,7 +4,7 @@ import { item, tensor, toFlat } from '../tensor/index.ts'
 import { dampedSine, forrester, gramacyLee } from './objectives.ts'
 
 describe('one-dimensional test functions', () => {
-  const functions = [forrester(), gramacyLee(), dampedSine()]
+  const functions = [forrester(), forrester({ fidelity: 'low' }), gramacyLee(), dampedSine()]
 
   it('reach their minimum at the minimiser, where the gradient vanishes', () => {
     for (const f of functions) {
@@ -38,5 +38,20 @@ describe('one-dimensional test functions', () => {
       }),
       { numRuns: 25 },
     )
+  })
+})
+
+describe('the Forrester function at two fidelities', () => {
+  it('the low fidelity is a f + b (x - 0.5) - c with the minimiser scipy finds', () => {
+    const high = forrester()
+    const low = forrester({ fidelity: 'low' })
+    const x = tensor([[0.1], [0.4], [0.9]])
+    const expected = toFlat(high.f(x)).map((v, i) => 0.5 * v + 10 * ((toFlat(x)[i] ?? 0) - 0.5) + 5)
+    expect(toFlat(low.f(x))).toEqual(expected.map((v) => expect.closeTo(v, 12)))
+    // scipy.optimize.minimize_scalar(bounded) after a dense grid on [0, 1].
+    expect(low.minimizers[0]?.[0]).toBeCloseTo(0.0923928747383137, 7)
+    expect(low.minimum).toBeCloseTo(0.6650951230463615, 10)
+    const custom = forrester({ fidelity: 'low', a: 1, b: 0, c: 0 })
+    expect(custom.minimum).toBeCloseTo(high.minimum, 9)
   })
 })

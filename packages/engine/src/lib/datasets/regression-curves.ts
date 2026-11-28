@@ -35,10 +35,20 @@ import {
 } from '../tensor/index.ts'
 import { column, matrix, stamp } from './_util.ts'
 
-/** The features of a 1-D curve: uniform on `[low, high]` (sorted when `sorted`), or an even grid. */
+/**
+ * The features of a 1-D curve: uniform on `[low, high]` (sorted when `sorted`), an even grid, or (`gapped`) uniform on
+ * the outer thirds of the range with none in the middle third.
+ */
 function inputs(k: Key, n: number, low: number, high: number, design: string): Float64Array {
   if (design === 'grid')
     return Float64Array.from({ length: n }, (_, i) => (n === 1 ? low : low + ((high - low) * i) / (n - 1)))
+  if (design === 'gapped') {
+    const w = high - low
+    return Float64Array.from(
+      uniform(k, [n], { low: 0, high: 2 / 3 }).data,
+      (u) => low + (u < 1 / 3 ? u : u + 1 / 3) * w,
+    )
+  }
   const u = Float64Array.from(uniform(k, [n], { low, high }).data)
   return design === 'sorted' ? u.sort() : u
 }
@@ -108,8 +118,9 @@ function curveData(
 }
 
 const n1 = int(2, 100_000, { description: 'The number of rows.', default: 100, label: 'samples' })
-const design = choice(['uniform', 'sorted', 'grid'], {
-  description: 'Where x lies: uniform draws, the same sorted, or an even grid.',
+const design = choice(['uniform', 'sorted', 'grid', 'gapped'], {
+  description:
+    'Where x lies: uniform draws, the same sorted, an even grid, or uniform draws with a gap in the middle third.',
   default: 'uniform',
   label: 'design of x',
 })
@@ -122,6 +133,60 @@ const constant =
   (s: number) =>
   (x: Value): Value =>
     full([x.shape[0] ?? 0], s)
+
+/** Options of {@link curve}. */
+export interface CurveOptions {
+  /** The regression function, from the inputs `[n]` to the means `[n]` (tensor operations, so it can be traced). */
+  readonly fn: (x: Value) => Value
+  /** The range of x (default [0, 1]). */
+  readonly range?: readonly [number, number]
+  /**
+   * Where x lies: `uniform` draws (default), the same `sorted`, an even `grid`, or `gapped` (uniform on the outer
+   * thirds of the range, none in the middle third).
+   */
+  readonly design?: 'uniform' | 'sorted' | 'grid' | 'gapped'
+  /** The number of rows (default 100). */
+  readonly n?: number
+  /** The standard deviation of the Gaussian noise on y (default 0.1). */
+  readonly noise?: number
+  /** The dataset's name (default `curve`). */
+  readonly name?: string
+}
+
+/**
+ * A one-dimensional regression dataset from any function: `y = fn(x) + noise e` with `e` standard normal and x placed
+ * by the design, with the truth the named curves have (the regression function, the conditional quantiles, the joint
+ * log density for uniform x and the Bayes error `noise²`). The named curves (`sineCurve`, `lineData`, ...) are
+ * presets of the same construction.
+ *
+ * @param key - The random key.
+ * @param options - The function, range, design, size and noise.
+ * @returns The data and its truth.
+ * @index dataset A noisy regression curve from any function, range and design.
+ * @example
+ * ```ts
+ * import { curve } from 'omai-engine/datasets'
+ * import { key } from 'omai-engine/random'
+ * import { exp, mul, square, tensor, toFlat } from 'omai-engine/tensor'
+ * const bump = curve(key(0), { fn: (x) => exp(mul(square(x), -8)), range: [-1, 1], n: 50, noise: 0.05 })
+ * bump.data.x.shape // => [50, 1]
+ * toFlat(bump.truth.regressionFunction?.(tensor([[0]])) ?? tensor([])) // => [1]
+ * ```
+ */
+export function curve(key: Key, options: CurveOptions): Generated<RegressionData> {
+  const range = options.range ?? [0, 1]
+  const s = options.noise ?? 0.1
+  const name = options.name ?? 'curve'
+  const knobs: GeneratorKnobs = {
+    n: options.n ?? 100,
+    design: options.design ?? 'uniform',
+    noise: s,
+    range: [range[0], range[1]],
+  }
+  const f = (x: Value): Value => options.fn(column(x, 0))
+  const description = `A curve on [${range[0]}, ${range[1]}] with Gaussian noise.`
+  return curveData(name, description, knobs, key, f, constant(s), range, 'gaussian', { constantScale: s })
+}
 
 /**
  * `f(x) = amplitude sin(2 pi frequency x)` on [0, 1], with Gaussian noise.

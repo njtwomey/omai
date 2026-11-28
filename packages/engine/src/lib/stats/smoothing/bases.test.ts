@@ -129,3 +129,19 @@ describe('penalties and constraints', () => {
     expect(() => B.differencePenalty(3, 3)).toThrow()
   })
 })
+
+describe('a P-spline basis on a fixed range', () => {
+  it('has the knots of the range whatever the sample covers', () => {
+    const sample = [-0.5, -0.1, 0.2, 0.45]
+    const fixed = B.ps(sample, { k: 18, range: [-1, 1] })
+    const spanning = B.ps([-1, -0.5, 0.2, 1], { k: 18 })
+    expect(toFlat(fixed.knots)).toEqual(toFlat(spanning.knots).map((v) => expect.closeTo(v, 14)))
+    const q = [-0.9, -0.3, 0, 0.7]
+    expect(toFlat(fixed.evaluate(q))).toEqual(toFlat(spanning.evaluate(q)).map((v) => expect.closeTo(v, 14)))
+    // Fifteen intervals of [-1, 1], and the basis sums to one inside the range.
+    expect(fixed.X.shape).toEqual([4, 18])
+    const rows = toArray(fixed.evaluate(q)) as number[][]
+    for (const r of rows) expect(r.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 14)
+    expect(() => B.ps(sample, { k: 6, range: [1, 1] })).toThrow(/empty/)
+  })
+})

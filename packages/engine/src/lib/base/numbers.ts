@@ -423,6 +423,33 @@ export function softmaxOf(xs: ArrayLike<number>): number[] {
 }
 
 /**
+ * Whole numbers that add up to `total` from real quotas, by the largest remainder method (Hamilton's): every quota is
+ * rounded down, then the units left over go to the largest fractional parts, ties to the earlier entry. Stratified
+ * splits and class-proportional samples use it to turn shares into row counts.
+ *
+ * @param quotas - The real share of each entry (they should add up to about `total`).
+ * @param total - The whole number the result adds up to.
+ * @returns One whole number per quota.
+ * @example
+ * ```ts
+ * import { largestRemainder } from 'omai-engine/base'
+ * largestRemainder([3.4, 3.3, 3.3], 10) // => [4, 3, 3]
+ * largestRemainder([2.5, 2.5], 5) // => [3, 2]
+ * ```
+ */
+export function largestRemainder(quotas: readonly number[], total: number): number[] {
+  const out = quotas.map(Math.floor)
+  let left = total - out.reduce((a, b) => a + b, 0)
+  const order = quotas.map((v, j) => [v - Math.floor(v), j] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
+  for (const [, j] of order) {
+    if (left <= 0) break
+    out[j] = (out[j] ?? 0) + 1
+    left--
+  }
+  return out
+}
+
+/**
  * The `q` quantile of a list with linear interpolation between order statistics (numpy.quantile's default `linear`
  * method). The input is not modified.
  *

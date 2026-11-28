@@ -7,7 +7,7 @@
  * @index function Label noise and class-imbalance modifiers.
  */
 
-import { OmaiError } from '../../base/index.ts'
+import { largestRemainder, OmaiError } from '../../base/index.ts'
 import { categorical, dirichlet, foldIn, type Key, permutation, uniform } from '../../random/index.ts'
 import { choice, dict, real } from '../../space/index.ts'
 import { asTensor, cast, concreteOrThrow, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
@@ -75,7 +75,7 @@ export function noiseTransition(
  * in the truth. The truth's posterior becomes the noisy-label posterior `p(noisy | x) = p(clean | x) T`, and its Bayes
  * error is re-estimated on the rows.
  *
- * @param input - Classification data and its truth.
+ * @param input - Classification data and its truth, or a plain classification dataset (an empty truth).
  * @param options - Rate, mode or transition matrix, and key.
  * @returns The noisy data; `truth.latents.cleanLabels`, `truth.latents.flipped` and `truth.extra.transition` (a `[k, k]`
  * float64 tensor).
@@ -84,12 +84,17 @@ export function noiseTransition(
  * ```ts
  * import { withLabelNoise, asGenerated, xyClasses } from 'omai-engine/data'
  * import { key } from 'omai-engine/random'
+ * import type { Tensor } from 'omai-engine/tensor'
  * const noisy = withLabelNoise(asGenerated(xyClasses([[0], [1], [2], [3]], [0, 1, 0, 1])), { rate: 1, key: key(0) })
  * Array.from(noisy.data.y.data) // => [1, 0, 1, 0]
+ * // A plain dataset works too; the flipped rows are recorded.
+ * const plain = withLabelNoise(xyClasses([[0], [1]], [0, 1]), { rate: 1, key: key(0) })
+ * const flipped = plain.truth.latents?.['flipped'] as Tensor<'bool'>
+ * Array.from(flipped.data) // => [1, 1]
  * ```
  */
 export function withLabelNoise<D extends ClassificationData>(
-  input: Generated<D>,
+  input: Generated<D> | D,
   options: LabelNoiseOptions,
 ): Generated<D> {
   const { data, truth } = requireClassification(input, 'withLabelNoise') as Generated<D>
@@ -162,19 +167,6 @@ function subsampleByClass<D extends ClassificationData>(data: D, counts: readonl
   )
 }
 
-function largestRemainder(total: number, props: readonly number[]): number[] {
-  const exact = props.map((p) => p * total)
-  const out = exact.map(Math.floor)
-  let left = total - out.reduce((a, b) => a + b, 0)
-  const order = exact.map((v, j) => [v - Math.floor(v), j] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1])
-  for (const [, j] of order) {
-    if (left <= 0) break
-    out[j] = (out[j] ?? 0) + 1
-    left--
-  }
-  return out
-}
-
 /** Options of {@link withPrevalence}. */
 export interface PrevalenceOptions {
   /** The positive-class (class 1) prevalence for binary data, or one proportion per class. */
@@ -188,7 +180,7 @@ export interface PrevalenceOptions {
  * Subsample rows (without replacement) to reach exact class proportions, as in quantification and prevalence-shift
  * benchmarks. The posterior is adjusted for the new priors (`p'(k|x) ∝ p(k|x) π'_k / π_k`).
  *
- * @param input - Classification data and its truth.
+ * @param input - Classification data and its truth, or a plain classification dataset (an empty truth).
  * @param options - Target prevalence, size and key.
  * @returns The resampled data, with `truth.extra.priors` set to the new proportions.
  * @throws OmaiError with code `value` when a class has too few rows.
@@ -201,7 +193,7 @@ export interface PrevalenceOptions {
  * ```
  */
 export function withPrevalence<D extends ClassificationData>(
-  input: Generated<D>,
+  input: Generated<D> | D,
   options: PrevalenceOptions,
 ): Generated<D> {
   const { data, truth } = requireClassification(input, 'withPrevalence') as Generated<D>
@@ -214,7 +206,14 @@ export function withPrevalence<D extends ClassificationData>(
   let nMax = Number.POSITIVE_INFINITY
   for (const [c, p] of props.entries()) if (p > 0) nMax = Math.min(nMax, Math.floor((counts[c] ?? 0) / p))
   const n = options.n ?? nMax
-  const out = subsampleByClass(data, largestRemainder(n, props), options.key)
+  const out = subsampleByClass(
+    data,
+    largestRemainder(
+      props.map((p) => p * n),
+      n,
+    ),
+    options.key,
+  )
   const old = classPriors({ data, truth })
   const posterior =
     truth.posterior === undefined
@@ -242,7 +241,7 @@ export interface LabelShiftOptions {
  * replacement so the class priors become `targetPriors` (or a Dirichlet draw), while `p(x | y)` stays fixed. The truth
  * records both priors and the class importance weights `π'_k / π_k`.
  *
- * @param input - Classification data and its truth.
+ * @param input - Classification data and its truth, or a plain classification dataset (an empty truth).
  * @param options - Target priors or Dirichlet concentration, size and key.
  * @returns The shifted sample.
  * @throws OmaiError with code `value` when a class with positive target prior has no rows.
@@ -255,7 +254,7 @@ export interface LabelShiftOptions {
  * ```
  */
 export function withLabelShift<D extends ClassificationData>(
-  input: Generated<D>,
+  input: Generated<D> | D,
   options: LabelShiftOptions,
 ): Generated<D> {
   const { data, truth } = requireClassification(input, 'withLabelShift') as Generated<D>
@@ -301,7 +300,7 @@ export interface ClassImbalanceOptions {
  * Make classes imbalanced by subsampling (the long-tailed and step profiles of imbalanced-learning benchmarks), the
  * class order deciding which classes shrink. The posterior is adjusted for the new priors.
  *
- * @param input - Classification data and its truth.
+ * @param input - Classification data and its truth, or a plain classification dataset (an empty truth).
  * @param options - Imbalance ratio, profile and key.
  * @returns The imbalanced data, with `truth.extra.priors`.
  * @throws OmaiError with code `value` for a ratio below 1.
@@ -314,7 +313,7 @@ export interface ClassImbalanceOptions {
  * ```
  */
 export function withClassImbalance<D extends ClassificationData>(
-  input: Generated<D>,
+  input: Generated<D> | D,
   options: ClassImbalanceOptions,
 ): Generated<D> {
   const { data, truth } = requireClassification(input, 'withClassImbalance') as Generated<D>

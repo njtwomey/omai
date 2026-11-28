@@ -10,13 +10,27 @@ import { type Tensor, toFlat } from '../../tensor/index.ts'
 import { keyFor } from '../_shared.ts'
 import type { FitOptions, LearnData } from '../estimator.ts'
 import { type MatrixView, takeRows } from '../validation.ts'
-import { assemble, classesOf, distancesFrom, fromRows, interpolate, nearest, tomekKeep } from './_sampling.ts'
+import {
+  assemble,
+  classesOf,
+  distancesFrom,
+  fromRows,
+  interpolate,
+  nearest,
+  syntheticRows,
+  tomekKeep,
+} from './_sampling.ts'
 
 /** The result of resampling: new rows and labels, and for each row the original row it copies (-1 if synthetic). */
 export interface Resampled {
   readonly x: Tensor
   readonly y: Tensor
   readonly indices: Int32Array
+  /**
+   * For the interpolating SMOTE family: where each synthetic row (in order, after the kept rows) came from, the base row
+   * and the neighbour it moved towards (rows of the input data) and the step, so `x = base + gap (neighbour - base)`.
+   */
+  readonly synthetic?: { readonly base: Int32Array; readonly neighbour: Int32Array; readonly gap: Float64Array }
 }
 
 /**
@@ -297,6 +311,7 @@ export function smote(options: SmoteOptions = {}): Resampler {
       const key = keyFor(fit, 'smote')
       const synthetic: number[][] = []
       const labels: number[] = []
+      const provenance = syntheticRows()
       c.members.forEach((members, cls) => {
         const t = targets[cls]
         if (t === undefined || t <= members.length) return
@@ -304,7 +319,11 @@ export function smote(options: SmoteOptions = {}): Resampler {
           throw new OmaiError('value', `smote: class ${c.classes[cls]} needs more than ${k} samples`)
         const xc = takeRows(c.m, members)
         const nbs = members.map((_, r) => nearest(xc, r, xc, k, r))
-        const made = interpolate(foldIn(key, cls), xc, Array.from(members.keys()), nbs, xc, t - members.length, 1)
+        const made = interpolate(foldIn(key, cls), xc, Array.from(members.keys()), nbs, xc, t - members.length, 1, {
+          into: provenance,
+          baseRows: members,
+          donorRows: members,
+        })
         synthetic.push(...made)
         labels.push(...made.map(() => c.classes[cls] ?? 0))
       })
@@ -313,6 +332,7 @@ export function smote(options: SmoteOptions = {}): Resampler {
         Array.from({ length: c.m.n }, (_, i) => i),
         synthetic,
         labels,
+        provenance,
       )
     },
   }
@@ -386,6 +406,7 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler
       const key = keyFor(fit, 'borderlineSmote')
       const synthetic: number[][] = []
       const labels: number[] = []
+      const provenance = syntheticRows()
       c.members.forEach((members, cls) => {
         const t = targets[cls]
         const label = c.classes[cls] ?? 0
@@ -396,15 +417,20 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler
         const dangerView = takeRows(c.m, danger)
         const count = t - members.length
         const sameNbs = danger.map((_, r) => nearest(dangerView, r, xc, k + 1).slice(1))
+        const same = { into: provenance, baseRows: danger, donorRows: members }
         if (kind === 'borderline-1') {
-          synthetic.push(...interpolate(foldIn(key, cls), dangerView, Array.from(danger.keys()), sameNbs, xc, count, 1))
+          synthetic.push(
+            ...interpolate(foldIn(key, cls), dangerView, Array.from(danger.keys()), sameNbs, xc, count, 1, same),
+          )
         } else {
           const share = toFlat(beta(foldIn(key, 1000 + cls), [1], 10, 10))[0] ?? 0.5
           const nSame = Math.floor(share * count)
           const others = Array.from({ length: c.m.n }, (_, i) => i).filter((i) => c.labels[i] !== label)
           const xo = takeRows(c.m, others)
           const otherNbs = danger.map((_, r) => nearest(dangerView, r, xo, k))
-          synthetic.push(...interpolate(foldIn(key, cls), dangerView, Array.from(danger.keys()), sameNbs, xc, nSame, 1))
+          synthetic.push(
+            ...interpolate(foldIn(key, cls), dangerView, Array.from(danger.keys()), sameNbs, xc, nSame, 1, same),
+          )
           synthetic.push(
             ...interpolate(
               foldIn(key, 2000 + cls),
@@ -414,6 +440,7 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler
               xo,
               count - nSame,
               0.5,
+              { into: provenance, baseRows: danger, donorRows: others },
             ),
           )
         }
@@ -424,6 +451,7 @@ export function borderlineSmote(options: BorderlineSmoteOptions = {}): Resampler
         Array.from({ length: c.m.n }, (_, i) => i),
         synthetic,
         labels,
+        provenance,
       )
     },
   }
@@ -491,6 +519,7 @@ export function adasyn(options: SmoteOptions = {}): Resampler {
       const key = keyFor(fit, 'adasyn')
       const synthetic: number[][] = []
       const labels: number[] = []
+      const provenance = syntheticRows()
       c.members.forEach((members, cls) => {
         const t = targets[cls]
         const label = c.classes[cls] ?? 0
@@ -507,6 +536,7 @@ export function adasyn(options: SmoteOptions = {}): Resampler {
             xc,
             counts[r] ?? 0,
             1,
+            { into: provenance, baseRows: members, donorRows: members },
           )
           synthetic.push(...made)
           labels.push(...made.map(() => label))
@@ -517,6 +547,7 @@ export function adasyn(options: SmoteOptions = {}): Resampler {
         Array.from({ length: c.m.n }, (_, i) => i),
         synthetic,
         labels,
+        provenance,
       )
     },
   }
