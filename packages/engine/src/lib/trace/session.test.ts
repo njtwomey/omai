@@ -118,13 +118,14 @@ describe('sessions', () => {
       session(watched, { mode: 'eager', steps: 10, logs })
       return observed
     }
-    // Nothing subscribed: the last state only, once, as every run ends.
-    expect(observations('off')).toEqual([10])
-    expect(observations({ count: Log({ every: 4 }) })).toEqual([0, 4, 8, 10])
-    // A path every fifth step: those steps (the last among them).
+    // Nothing subscribed, with or without a past: no observation at all.
+    expect(observations('off')).toEqual([])
+    expect(observations({})).toEqual([])
+    // A path every fourth or fifth step: those steps, and no others (not even the last).
+    expect(observations({ count: Log({ every: 4 }) })).toEqual([0, 4, 8])
     expect(observations({ doubled: Log({ every: 5 }) })).toEqual([0, 5, 10])
-    // A path on an event: the step after each firing, then the last state.
-    expect(observations({ doubled: Log({ every: 'tick/end' }) })).toEqual([3, 6, 9, 10])
+    // A path on an event: the step after each firing.
+    expect(observations({ doubled: Log({ every: 'tick/end' }) })).toEqual([3, 6, 9])
     // A path due at every step, whatever feeds it: every step, as before.
     expect(observations({ count: Log() })).toHaveLength(11)
     // The tapes are those of a session that observed every step.

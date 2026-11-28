@@ -223,13 +223,19 @@ interface Stepper<S> {
   mark(state: S, t: number): void
   /** Observe the state at `t` unless it was just observed (the last state is always recorded); the last metrics. */
   close(state: S, t: number): Readonly<Record<string, number>>
+  /**
+   * The end of a sliced run: the last state recorded as `close` records it, when an observation of it can be recorded at
+   * all (no summary is wanted here). Under the run's own schedule the last state always can; under a caller's `due` only
+   * where it says so, and then it was observed already.
+   */
+  finish(state: S, t: number): void
   /** The last step whose state was observed, `-1` before any. */
   readonly observedAt: number
 }
 
 /**
  * The stepper of a run. A state is observed at a step when `due` says so (the run's schedule by default) and the policy
- * records something an observation reports; the last state is observed once at the end whatever they say, for the
+ * records something an observation reports; `close` observes the last state once at the end whatever they say, for the
  * summary of the `end` event.
  */
 function stepper<S>(
@@ -238,9 +244,10 @@ function stepper<S>(
   run: RunHandle,
   limit: number,
   observedAt = -1,
-  due: (t: number) => boolean = run.due,
+  given?: (t: number) => boolean,
 ): Stepper<S> {
   const stepsKey = foldIn(root, keyTags.steps)
+  const due = given ?? run.due
   // Decided once per run: a policy that records nothing an observation reports never needs one before the end.
   const observing = run.enabled && recordsObservations(run.policy)
   let seen = observedAt
@@ -281,6 +288,9 @@ function stepper<S>(
     close: (state, t) => {
       if (seen !== t) observe(state, t)
       return last
+    },
+    finish: (state, t) => {
+      if (seen !== t && observing && given === undefined) observe(state, t)
     },
     get observedAt() {
       return seen
@@ -496,6 +506,6 @@ export function runFor<S>(
     taken += 1
     status = steps.verdict(state, t)
   }
-  if (status !== undefined) steps.close(state, t)
+  if (status !== undefined) steps.finish(state, t)
   return { state, t, observedAt: steps.observedAt, ...(status === undefined ? {} : { status }) }
 }

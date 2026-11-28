@@ -128,7 +128,8 @@ describe('observations', () => {
     const handle = startRun(recorder(), { name: 'halve', seed: null, config: {} })
     const first = runFor(halve, { steps: 2 }, { maxSteps: 10, run: handle, due: (t) => t === 1 })
     runFor(halve, { steps: 5 }, { maxSteps: 10, run: handle, from: first, due: (t) => t === 1 })
-    expect(seen).toEqual([1, 4])
+    // A caller's `due` holds at the end too: the last state is observed only where it says so.
+    expect(seen).toEqual([1])
   })
 })
 
