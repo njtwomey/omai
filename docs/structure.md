@@ -1453,10 +1453,15 @@ in it (`checkPrimitive`).
   `karateClubGraph`) and random models from keys (`erdosRenyiGraph`, `gnmRandomGraph`, `wattsStrogatzGraph`,
   `barabasiAlbertGraph`, `stochasticBlockModel`, `randomDag`, `randomGeometricGraph`, `kNearestNeighbourGraph`,
   `randomKnnGraph`).
-- `isomorphism.ts`: `weisfeilerLehmanAlgorithm`/`weisfeilerLehman` (traced colour refinement), `wlHash`, `vf2`/`vf2Algorithm`
+- `isomorphism.ts`: `weisfeilerLehmanAlgorithm`/`weisfeilerLehman` (traced colour refinement), `weisfeilerLehmanJoint`
+  (refinement across several graphs with canonical colour numbers, histograms and the round that tells each pair
+  apart), `wlHash`, `vf2`/`vf2Algorithm`
   (isomorphism, induced subgraph isomorphism and monomorphism, with node matching; one pairing or backtrack per step,
   `vf2Contract`, the slot `matchModes`), `isIsomorphic`,
   `subgraphIsomorphisms`, `isSubgraphIsomorphic`.
+- `link-prediction.ts`: `linkPredictionScores` (common neighbours, Jaccard, Adamic-Adar, resource allocation,
+  preferential attachment; NetworkX's `link_prediction`) and `splitEdges` (held-out positive edges and as many
+  sampled non-edges, PyTorch Geometric's `RandomLinkSplit`).
 - `colouring.ts`: `greedyColouring` (largest-first, smallest-last, random-sequential, independent-set,
   connected-sequential BFS/DFS, DSATUR), `isProperColouring`, `maximalIndependentSet`, `maximalCliques`
   (Bron-Kerbosch with Tomita pivoting), `maximumClique`, `cliqueNumber`.
@@ -7621,7 +7626,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `gridworlds.ts`: grid world (AIMA 4 x 3 by default), cliff walking (and slippery), frozen lake (4 x 4, 8 x 8, random
   maps), windy grid world (king's moves, stochastic wind), mazes with keys and traps (`keyMaze`), four rooms;
   gymnasium's `P` tables as models. All but the key maze are `worlds`' textbook tasks (`frozenLakeWorld`,
-  `cliffWalkingWorld`, `aimaGridWorld`, `windyGridWorld`, `fourRoomsWorld`) through `transitionModel` into
+  `cliffWalkingWorld`, `aimaGridWorld` (any ASCII map: walls, starts, goals, pits and traps that end the episode or
+  return to the start, slip), `windyGridWorld`, `fourRoomsWorld`) through `transitionModel` into
   `tabularEnv`, drawn by `worlds.toScene`; the maps (`FROZEN_LAKE_MAPS`, `AIMA_GRID`, `FOUR_ROOMS`, `KEY_MAZE`) are
   worlds'. The key maze keeps its own single has-a-key flag (`2 nCells` states for any map; `keyMazeWorld` tracks
   each key present).

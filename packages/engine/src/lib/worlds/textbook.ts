@@ -156,11 +156,14 @@ export function cliffWalkingWorld(options: { readonly isSlippery?: boolean } = {
 export const AIMA_GRID: readonly string[] = ['...G', '.#.X', 'S...']
 
 /**
- * The AIMA grid world (Russell and Norvig, Figure 17.1): moves succeed with probability `1 - 2 slip` and veer to
- * either side otherwise; walls and edges block; the goal pays `goalReward` and the pit `pitReward`, both ending the
- * episode; every other move pays `stepReward`. Actions are up, right, down, left.
+ * The AIMA grid world (Russell and Norvig, Figure 17.1), or any grid world drawn in ASCII rows (`#` wall, `S` start,
+ * `G` goal, `X`, `T` or another hazard terrain a pit or trap): moves succeed with probability `1 - 2 slip` and veer to
+ * either side otherwise; walls and edges block; the goal pays `goalReward` and ends the episode; a hazard pays
+ * `pitReward` and ends the episode, or with `hazard: 'start'` sends the agent back to the start (as CliffWalking's
+ * cliff); every other move pays `stepReward`. Actions are up, right, down, left.
  *
- * @param options - The map, rewards and slip probability (defaults: AIMA's map, -0.04, +1, -1, 0.1).
+ * @param options - The map, rewards, slip probability and what a hazard does (defaults: AIMA's map, -0.04, +1, -1, 0.1,
+ *   `'end'`).
  * @returns The task.
  * @concept grid-worlds
  * @example
@@ -168,6 +171,9 @@ export const AIMA_GRID: readonly string[] = ['...G', '.#.X', 'S...']
  * import { aimaGridWorld, transitionModel } from 'omai-engine/worlds'
  * const t = aimaGridWorld()
  * transitionModel(t.world, t.rules, t.options).outcomes(2, 1).map((o) => o.state) // => [3, 6, 2]
+ * // A trap that sends the agent back to the start instead of ending the episode.
+ * const maze = aimaGridWorld({ map: ['S.T', '..G'], slip: 0, hazard: 'start' })
+ * transitionModel(maze.world, maze.rules, maze.options).outcomes(1, 1).map((o) => [o.state, o.terminated]) // => [[0, false]]
  * ```
  */
 export function aimaGridWorld(
@@ -177,6 +183,8 @@ export function aimaGridWorld(
     readonly goalReward?: number
     readonly pitReward?: number
     readonly slip?: number
+    /** What entering a hazard does: end the episode (default) or send the agent back to the start. */
+    readonly hazard?: 'end' | 'start'
   } = {},
 ): WorldTask {
   const s = options.slip ?? 0.1
@@ -191,8 +199,8 @@ export function aimaGridWorld(
       stepReward(options.stepReward ?? -0.04),
       rewardOn('goals', options.goalReward ?? 1, { replace: true }),
       rewardOn('hazards', options.pitReward ?? -1, { replace: true }),
+      options.hazard === 'start' ? teleport('hazards', 'start') : terminateOn('hazards'),
       terminateOn('goals'),
-      terminateOn('hazards'),
     ),
     options: { actions: ACTIONS.urdl },
   }

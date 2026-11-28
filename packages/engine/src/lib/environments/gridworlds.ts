@@ -265,12 +265,15 @@ export interface GridWorldOptions {
   readonly pitReward?: number
   /** Probability of moving to each side of the intended direction (default 0.1, AIMA's noise). */
   readonly slip?: number
+  /** What entering a pit or trap (`X`, `T` or another hazard) does: end the episode (default) or return to the start. */
+  readonly hazard?: 'end' | 'start'
 }
 
 /**
- * A configurable grid world (Russell and Norvig's 4 x 3 world by default): moves up, right, down, left succeed with
- * probability `1 - 2 slip` and go sideways otherwise; walls and edges block; goals and pits end the episode with
- * their rewards; every other step pays `stepReward`.
+ * A configurable grid world drawn in ASCII rows (Russell and Norvig's 4 x 3 world by default): moves up, right, down,
+ * left succeed with probability `1 - 2 slip` and go sideways otherwise; walls and edges block; goals end the episode
+ * with their reward; pits and traps pay theirs and end the episode or send the agent back to the start (`hazard`);
+ * every other step pays `stepReward`. The environment carries its transition model, so planners solve the MDP.
  *
  * @param options - The map, rewards and slip probability.
  * @returns The environment, with its model.
@@ -278,6 +281,7 @@ export interface GridWorldOptions {
  * ```ts
  * import { makeGridWorld } from 'omai-engine/environments'
  * makeGridWorld().observationSpace // => { kind: 'discrete', n: 12, label: 'cell (row * ncol + col)' }
+ * makeGridWorld({ map: ['S..#', '.T.G'], hazard: 'start' }).observationSpace.n // => 8
  * ```
  */
 export function makeGridWorld(options: GridWorldOptions = {}): Env<number, number, number> {

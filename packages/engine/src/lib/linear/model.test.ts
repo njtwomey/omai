@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { diabetes } from '../datasets/index.ts'
 import { selfTraining } from '../learn/index.ts'
 import { standardScaler } from '../learn/preprocessing/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type Tensor, toFlat } from '../tensor/index.ts'
 import { linearModel } from './model.ts'
 
 describe('linearModel', () => {
@@ -66,7 +66,7 @@ describe('the binomial family as a classifier', () => {
     ]
     const p = f.predictProba?.([[0.25], [1.75], [3.25]])
     expect(p?.shape).toEqual([3, 2])
-    expect(toFlat(p ?? [])).toEqual(sklearn.flat().map((v) => expect.closeTo(v, 6)))
+    expect(toFlat(p as Tensor)).toEqual(sklearn.flat().map((v) => expect.closeTo(v, 6)))
     expect(f.classes).toEqual([0, 1])
     expect(linearModel().fit({ x, y: [0, 0, 1, 0, 1, 0, 1, 1] }).predictProba).toBeUndefined()
   })

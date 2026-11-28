@@ -3,7 +3,7 @@ import { classificationSet, regressionSet } from '../../testing/supervised.ts'
 import { iris } from '../datasets/index.ts'
 import { recordsOf } from '../exposition/index.ts'
 import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { type Tensor, toFlat } from '../tensor/index.ts'
 import { Log, messages, metricSeries, tensorSeries } from '../trace/index.ts'
 import { adaBoostClassifier, adaBoostRegressor, bestStump, sortedRows } from './adaboost.ts'
 import {
@@ -225,7 +225,7 @@ describe('AdaBoost staged decisions', () => {
       [0, 1, 1, 0],
     ])
     expect(Array.from(staged[3] ?? [])).toEqual(
-      toFlat(fitted.decisionFunction?.(q) ?? []).map((v) => expect.closeTo(v, 12)),
+      toFlat(fitted.decisionFunction?.(q) as Tensor).map((v) => expect.closeTo(v, 12)),
     )
   })
 
@@ -233,12 +233,12 @@ describe('AdaBoost staged decisions', () => {
     const three = adaBoostClassifier({ nEstimators: 5 }).fit(flowers)
     const head = flowers.x
     const last = three.stagedDecisionFunction?.(head).at(-1) ?? new Float64Array()
-    expect(Array.from(last)).toEqual(toFlat(three.decisionFunction?.(head) ?? []).map((v) => expect.closeTo(v, 12)))
-    expect(toFlat(three.stagedPredict(head).at(-1) ?? [])).toEqual(toFlat(three.predict(head)))
+    expect(Array.from(last)).toEqual(toFlat(three.decisionFunction?.(head) as Tensor).map((v) => expect.closeTo(v, 12)))
+    expect(toFlat(three.stagedPredict(head).at(-1) as Tensor)).toEqual(toFlat(three.predict(head)))
     const real = adaBoostClassifier({ nEstimators: 3, algorithm: 'SAMME.R' }).fit(moons)
-    expect(toFlat(real.stagedPredict(moons.x).at(-1) ?? [])).toEqual(toFlat(real.predict(moons.x)))
+    expect(toFlat(real.stagedPredict(moons.x).at(-1) as Tensor)).toEqual(toFlat(real.predict(moons.x)))
     const r2 = adaBoostRegressor({ nEstimators: 4 }).fit(sine)
     expect(r2.stagedPredict(sine.x)).toHaveLength(r2.params.members.length)
-    expect(toFlat(r2.stagedPredict(sine.x).at(-1) ?? [])).toEqual(toFlat(r2.predict(sine.x)))
+    expect(toFlat(r2.stagedPredict(sine.x).at(-1) as Tensor)).toEqual(toFlat(r2.predict(sine.x)))
   })
 })

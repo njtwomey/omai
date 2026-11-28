@@ -151,3 +151,28 @@ describe('MiniGrid-style layouts', () => {
     expect(start.heading).toBe(1)
   })
 })
+
+describe('a grid world from ASCII rows', () => {
+  it('walls block, the goal ends the episode, and traps end it or send the agent back to the start', () => {
+    const map = ['S.T', '#.G']
+    const ending = aimaGridWorld({ map, slip: 0, pitReward: -5, stepReward: -1 })
+    const m = transitionModel(ending.world, ending.rules, ending.options)
+    // Right from cell 1 enters the trap at cell 2: -5 and the end of the episode.
+    expect(m.outcomes(1, 1).map((o) => [o.state, o.reward, o.terminated])).toEqual([[2, -5, true]])
+    // Down from the start hits the wall and stays put.
+    expect(m.outcomes(0, 2).map((o) => [o.state, o.reward, o.terminated])).toEqual([[0, -1, false]])
+    expect(m.outcomes(4, 1).map((o) => [o.state, o.reward, o.terminated])).toEqual([[5, 1, true]])
+    const back = aimaGridWorld({ map, slip: 0, pitReward: -5, stepReward: -1, hazard: 'start' })
+    const mb = transitionModel(back.world, back.rules, back.options)
+    expect(mb.outcomes(1, 1).map((o) => [o.state, o.reward, o.terminated])).toEqual([[0, -5, false]])
+    // Slip: the intended move with 1 - 2 slip, each side with slip.
+    const slippery = aimaGridWorld({ map, slip: 0.1 })
+    const ms = transitionModel(slippery.world, slippery.rules, slippery.options)
+    expect(ms.outcomes(1, 2).map((o) => o.probability)).toEqual([
+      expect.closeTo(0.8, 12),
+      expect.closeTo(0.1, 12),
+      expect.closeTo(0.1, 12),
+    ])
+    expect(makeGridWorld({ map, hazard: 'start' }).observationSpace).toMatchObject({ kind: 'discrete', n: 6 })
+  })
+})

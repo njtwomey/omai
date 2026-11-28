@@ -57,7 +57,7 @@ describe('whitening', () => {
     )
     expect(covOf(chol.transform(x))).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1].map((v) => expect.closeTo(v, 10)))
     const pca = whitening({ method: 'pca', nComponents: 2 }).fit({ x })
-    const first = toArray(abs(pca.transform(toArray(x).slice(0, 3) as number[][])))
+    const first = toArray(abs(pca.transform((toArray(x) as number[][]).slice(0, 3))))
     expect((first as number[][]).flat()).toEqual(
       [
         [0.3289935012328429, 0.20788038802051698],
