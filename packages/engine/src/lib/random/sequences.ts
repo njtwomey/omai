@@ -1,17 +1,19 @@
 /**
  * Quasi-random and space-filling point sets: Sobol' sequences (unscrambled, and Matousek-scrambled with a digital
- * shift, matching `scipy.stats.qmc.Sobol`), Halton sequences, Latin hypercube samples as in scipy's `LatinHypercube`,
- * and Poisson disk (blue-noise) samples by Bridson's algorithm in any dimension.
+ * shift, matching `scipy.stats.qmc.Sobol`), Halton sequences (plain, and scrambled by random digit permutations as
+ * `scipy.stats.qmc.Halton(scramble=True)`), Latin hypercube samples as in scipy's `LatinHypercube`, Poisson disk
+ * (blue-noise) samples by Bridson's algorithm in any dimension, and the exact star discrepancy of a small design.
  *
  * @index function Sobol, Halton and Latin hypercube quasi-random point sets.
  */
 
 import { OmaiError } from '../base/index.ts'
-import { fromStorage, type Tensor } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { checkSobol, directions, drawSobol, scrambleDirections } from './_sobol.ts'
 import { normalFrom, unitDoubles } from './_unit.ts'
 import { uniformStream } from './continuous.ts'
 import { foldIn, type Key, randomBits } from './key.ts'
+import { permutation } from './permutation.ts'
 
 /** Options of {@link sobol} and {@link scrambledSobol}. */
 export interface SobolOptions {
@@ -142,6 +144,122 @@ export function halton(n: number, d: number, options: { readonly skip?: number }
   const out = new Float64Array(n * d)
   for (let i = 0; i < n; i++) for (let j = 0; j < d; j++) out[i * d + j] = radicalInverse(skip + i, primes[j] ?? 2)
   return fromStorage(out, [n, d], 'float64')
+}
+
+/**
+ * Points of a scrambled Halton sequence (scipy's `qmc.Halton(d, scramble=True)`): every digit of the radical inverse in
+ * the j-th prime base b is mapped through its own random permutation of `0..b-1`, for the `ceil(54 / log2 b) - 1` digits
+ * a double holds, leading zeros included, so the origin moves too. The scramble keeps the sequence's stratification
+ * and breaks the correlation between high dimensions; each point is uniform on the cube. The permutations come from
+ * `foldIn(foldIn(k, dimension), digit)`, so the numbers differ from scipy's, whose random generator differs.
+ *
+ * @param k - The random key.
+ * @param n - Number of points.
+ * @param d - Dimension.
+ * @param options - `skip`: index of the first point (default 0, as scipy).
+ * @returns A float64 tensor `[n, d]` in the unit cube.
+ * @throws OmaiError with code `value` for a negative or non-integer `skip`.
+ * @concept quasi-random
+ * @reference Owen (2017), A randomized Halton algorithm in R.
+ * @example
+ * ```ts
+ * import { key, scrambledHalton } from 'omai-engine/random'
+ * const x = scrambledHalton(key(0), 4, 1)
+ * // Base 2: each of the four points falls in its own quarter of [0, 1).
+ * Array.from(x.data, (u) => Math.floor(u * 4)).sort() // => [0, 1, 2, 3]
+ * ```
+ */
+export function scrambledHalton(
+  k: Key,
+  n: number,
+  d: number,
+  options: { readonly skip?: number } = {},
+): Tensor<'float64'> {
+  const skip = options.skip ?? 0
+  if (!Number.isInteger(skip) || skip < 0) {
+    throw new OmaiError('value', `scrambledHalton: skip must be a non-negative integer, got ${skip}`)
+  }
+  const primes = firstPrimes(d)
+  const out = new Float64Array(n * d)
+  for (const [j, base] of primes.entries()) {
+    const digits = Math.ceil(54 / Math.log2(base)) - 1
+    const perms = Array.from({ length: digits }, (_, t) => permutation(foldIn(foldIn(k, j), t), base).data)
+    for (let i = 0; i < n; i++) {
+      let q = skip + i
+      let scale = 1 / base
+      let r = 0
+      for (const perm of perms) {
+        r += (perm[q % base] ?? 0) * scale
+        q = Math.floor(q / base)
+        scale /= base
+      }
+      out[i * d + j] = r
+    }
+  }
+  return fromStorage(out, [n, d], 'float64')
+}
+
+/**
+ * The exact star discrepancy of a point set in the unit cube, `sup_t |#{x_i in [0, t)} / n - vol([0, t))|` over the
+ * anchored boxes, by enumerating the critical boxes whose corners take the points' coordinates (or 1) on each axis,
+ * counting each with open and closed upper edges. The cost is `O(n^(d+1))`: meant for the small designs one compares
+ * by eye (a few hundred points in two dimensions); it refuses more than 10^8 box checks.
+ *
+ * @param points - The points `[n, d]` in `[0, 1]^d`.
+ * @returns The star discrepancy, in `(0, 1]`.
+ * @throws OmaiError with code `value` for points outside the unit cube or a set too large to enumerate.
+ * @concept quasi-random
+ * @reference Niederreiter (1992), Random Number Generation and Quasi-Monte Carlo Methods, chapter 2.
+ * @example
+ * ```ts
+ * import { starDiscrepancy } from 'omai-engine/random'
+ * starDiscrepancy([[0.5, 0.5]]) // => 0.75
+ * // In one dimension it is 1 / (2n) + max |x_(i) - (2i - 1) / (2n)|: the midpoints reach the minimum 1 / (2n).
+ * starDiscrepancy([[0.125], [0.375], [0.625], [0.875]]) // => 0.125
+ * ```
+ */
+export function starDiscrepancy(points: TensorLike): number {
+  const t = asTensor(points)
+  const n = t.shape[0] ?? 0
+  const d = t.shape.length === 1 ? 1 : (t.shape[1] ?? 0)
+  const flat = toFlat(t)
+  if (n === 0 || d === 0) throw new OmaiError('value', 'starDiscrepancy: needs at least one point')
+  if (flat.some((v) => !(v >= 0 && v <= 1))) throw new OmaiError('value', 'starDiscrepancy: points must lie in [0, 1]')
+  // The candidate upper corners on each axis: the coordinates and 1, sorted and distinct.
+  const grids = Array.from({ length: d }, (_, j) =>
+    [...new Set([...Array.from({ length: n }, (_, i) => flat[i * d + j] ?? 0), 1])].sort((a, b) => a - b),
+  )
+  const boxes = grids.reduce((p, g) => p * g.length, 1)
+  if (boxes * n > 1e8)
+    throw new OmaiError('value', `starDiscrepancy: ${boxes} boxes of ${n} points is too many to enumerate`)
+  let worst = 0
+  const corner = new Array<number>(d).fill(0)
+  for (let b = 0; b < boxes; b++) {
+    let rest = b
+    let volume = 1
+    for (let j = 0; j < d; j++) {
+      const g = grids[j] as number[]
+      corner[j] = g[rest % g.length] ?? 1
+      rest = Math.floor(rest / g.length)
+      volume *= corner[j] ?? 1
+    }
+    let open = 0
+    let closed = 0
+    for (let i = 0; i < n; i++) {
+      let inOpen = true
+      let inClosed = true
+      for (let j = 0; j < d && inClosed; j++) {
+        const v = flat[i * d + j] ?? 0
+        const c = corner[j] ?? 1
+        if (v >= c) inOpen = false
+        if (v > c) inClosed = false
+      }
+      if (inOpen) open++
+      if (inClosed) closed++
+    }
+    worst = Math.max(worst, volume - open / n, closed / n - volume)
+  }
+  return worst
 }
 
 /**

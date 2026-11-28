@@ -1,11 +1,13 @@
 /**
  * Model criticism and comparison, ArviZ style: WAIC and Pareto-smoothed importance-sampling leave-one-out
- * cross-validation (PSIS-LOO) as estimates of out-of-sample predictive accuracy, posterior predictive checks of a test
- * statistic, and model comparison by elpd with stacking and pseudo-BMA weights.
+ * cross-validation (PSIS-LOO) as estimates of out-of-sample predictive accuracy, the deviance information criterion
+ * (DIC, with p_D and p_V), posterior predictive checks of a test statistic, and model comparison by elpd with stacking,
+ * pseudo-BMA and pseudo-BMA+ (Bayesian bootstrap) weights.
  */
 
 import { logSumExpOf, OmaiError } from '../base/index.ts'
 import { lbfgs } from '../optim/index.ts'
+import { dirichlet, type Key } from '../random/index.ts'
 import { paretoSmoothedWeights } from '../sampling/index.ts'
 import {
   add,
@@ -19,9 +21,12 @@ import {
   logsumexp,
   matmul,
   max,
+  mul,
   neg,
+  ones,
   primalOf,
   softmax,
+  sqrt,
   square,
   stack,
   sub,
@@ -256,6 +261,101 @@ export function stackingWeights(pointwise: readonly ArrayLike<number>[]): number
 export function pseudoBmaWeights(elpds: readonly number[]): number[] {
   const z = logSumExpOf(elpds)
   return toFlat(exp(sub(asTensor(elpds), z)))
+}
+
+/** The deviance information criterion and its parts ({@link dic}). */
+export interface DicEstimate {
+  /** DIC = D(theta_bar) + 2 p_D, the mean deviance plus p_D (lower is better). */
+  readonly dic: number
+  /** The effective number of parameters of Spiegelhalter et al.: mean deviance minus the deviance at the posterior mean. */
+  readonly pD: number
+  /** Gelman's alternative: half the posterior variance of the deviance (2 var log p, with the n - 1 denominator). */
+  readonly pV: number
+  /** DIC with p_V in place of p_D: D(theta_bar) + 2 p_V. */
+  readonly dicV: number
+  /** The posterior mean of the deviance -2 log p(y | theta). */
+  readonly meanDeviance: number
+  /** The deviance at the posterior mean of the parameters. */
+  readonly devianceAtMean: number
+}
+
+/**
+ * The deviance information criterion (Spiegelhalter, Best, Carlin and van der Linde 2002) from posterior draws: with
+ * the deviance `D(theta) = -2 log p(y | theta)`, `p_D = mean_s D(theta_s) - D(theta_bar)` and `DIC = D(theta_bar) + 2 p_D`;
+ * also Gelman's `p_V = var_s D(theta_s) / 2` and the DIC that uses it (Gelman et al., Bayesian Data Analysis, 7.2).
+ *
+ * @param logLik - The log-likelihood of the data at each draw: `[draws]`, or pointwise `[draws, observations]` (summed).
+ * @param logLikAtMean - The log-likelihood at the posterior mean of the parameters: a number, or pointwise (summed).
+ * @returns DIC, p_D, p_V and the deviances.
+ * @throws OmaiError with code `value` for fewer than two draws.
+ * @concept model-comparison
+ * @index function Deviance information criterion with p_D and p_V.
+ * @example
+ * ```ts
+ * import { dic } from 'omai-engine/probprog'
+ * // Deviances 4 and 6 (log-likelihoods -2 and -3), and 4.5 at the posterior mean: p_D = 0.5.
+ * dic([-2, -3], -2.25) // => { dic: 5.5, pD: 0.5, pV: 1, dicV: 6.5, meanDeviance: 5, devianceAtMean: 4.5 }
+ * ```
+ */
+export function dic(logLik: TensorLike, logLikAtMean: number | TensorLike): DicEstimate {
+  const t = primalOf(asTensor(logLik))
+  const totals = t.shape.length === 2 ? sum(t, 1) : t
+  const S = totals.shape[0] ?? 0
+  if (t.shape.length > 2 || S < 2) throw new OmaiError('value', 'dic: needs at least two draws of the log-likelihood')
+  const deviance = mul(totals, -2)
+  const meanDeviance = item(div(sum(deviance), S))
+  const devianceAtMean = -2 * (typeof logLikAtMean === 'number' ? logLikAtMean : item(sum(asTensor(logLikAtMean))))
+  const variance = item(div(sum(square(sub(deviance, meanDeviance))), S - 1))
+  const pD = meanDeviance - devianceAtMean
+  const pV = variance / 2
+  return { dic: devianceAtMean + 2 * pD, pD, pV, dicV: devianceAtMean + 2 * pV, meanDeviance, devianceAtMean }
+}
+
+/** Options of {@link pseudoBmaPlusWeights}. */
+export interface PseudoBmaPlusOptions {
+  readonly key: Key
+  /** The Bayesian bootstrap replicates (default 1000, as ArviZ). */
+  readonly replicates?: number
+}
+
+/**
+ * Pseudo-BMA+ weights (Yao, Vehtari, Simpson and Gelman 2018; ArviZ's `compare` with `method='BB-pseudo-BMA'`): the
+ * pseudo-BMA weights averaged over Bayesian bootstrap replicates of the observations, which accounts for the
+ * uncertainty of the elpd estimates and keeps weights away from 0 and 1 when the models are close. In replicate b, with
+ * `alpha ~ Dirichlet(1, ..., 1)` over the n observations, `z_bk = n sum_i alpha_i elpd_ik` and the weights are
+ * `softmax(z_b)`. The numbers differ from ArviZ's, whose random generator differs.
+ *
+ * @param pointwise - Each model's pointwise elpd (all of the same length).
+ * @param options - The key and the number of replicates.
+ * @returns The weights (summing to one) and the standard deviation of each model's `z` over the replicates.
+ * @throws OmaiError with code `value` for no models or unequal lengths.
+ * @concept model-comparison
+ * @example
+ * ```ts
+ * import { pseudoBmaPlusWeights } from 'omai-engine/probprog'
+ * import { key } from 'omai-engine/random'
+ * // Two equally good models share the weight.
+ * pseudoBmaPlusWeights([[-1, -2, -1], [-1, -2, -1]], { key: key(0) }).weights // => [0.5, 0.5]
+ * ```
+ */
+export function pseudoBmaPlusWeights(
+  pointwise: readonly ArrayLike<number>[],
+  options: PseudoBmaPlusOptions,
+): { readonly weights: number[]; readonly se: number[] } {
+  const K = pointwise.length
+  if (K === 0) throw new OmaiError('value', 'pseudoBmaPlusWeights: no models')
+  const N = pointwise[0]?.length ?? 0
+  if (N === 0 || pointwise.some((p) => p.length !== N))
+    throw new OmaiError('value', 'pseudoBmaPlusWeights: the models need pointwise elpds of one non-zero length')
+  const B = options.replicates ?? 1000
+  // [N, K] pointwise elpds; alpha [B, N] Dirichlet(1) weights of the observations; z [B, K].
+  const elpds = transpose(stack(pointwise.map((p) => tensor(Array.from(p)))))
+  const alpha = dirichlet(options.key, ones([N]), B)
+  const z = mul(matmul(alpha, elpds), N)
+  const weights = div(sum(softmax(z, 1), 0), B)
+  const mean = div(sum(z, 0), B)
+  const se = sqrt(div(sum(square(sub(z, mean)), 0), B))
+  return { weights: toFlat(weights), se: toFlat(se) }
 }
 
 /** One row of {@link compareModels}. */

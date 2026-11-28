@@ -774,7 +774,8 @@ discrepancy and fill counts for the randomised ones); scipy.stats quantiles for 
 - `sequences.ts`: `sobol` (Joe-Kuo new-joe-kuo-6.21201 direction numbers, Gray-code order, `skip` as scipy's
   `fast_forward`, equal to `scipy.stats.qmc.Sobol(d, scramble=False)`), `scrambledSobol` (keyed linear matrix
   scramble plus digital shift, scipy's LMS+shift), `SobolOptions`, `halton` (skips the origin by default; `skip: 0`
-  equals scipy's unscrambled Halton), `latinHypercube` (jittered or centred), `poissonDisk` (blue noise by Bridson's
+  equals scipy's unscrambled Halton), `scrambledHalton` (random digit permutations, scipy's `Halton(scramble=True)`),
+  `starDiscrepancy` (exact, by enumerating the critical boxes of a small design), `latinHypercube` (jittered or centred), `poissonDisk` (blue noise by Bridson's
   algorithm in d dimensions), `PoissonDiskOptions`. TODO: Sobol' beyond 1111 dimensions (scipy has 21201; the full
   table is about 300 KB).
 - `generator.ts`: `Generator` (numpy-style wrapper that splits on each call), `defaultRng`.
@@ -1791,7 +1792,7 @@ of the rank tests); `tests/_shapiro.ts`,
   method interval), `meanExcess`.
 - `robust.ts`: `trimboth`, `trimMean`, `trimmedVariance`, `winsorize`, `winsorizedMean`, `winsorizedVariance`,
   `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models).
-- `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps`, `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
+- `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps` (knots on the data's range or a fixed `range`), `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
   `ti`, with `placeKnots` (quantile and uniform rules). `SmoothBasis.derivative(x, order)` (optional) is the exact first
   and second derivative of the basis functions in the covariate for the one-covariate bases with a closed form: `bs` and
   `ps` through `smoothing/basis-derivatives.ts` (`bsplineDerivativeDesign`, the exact piecewise polynomials of the
@@ -3725,7 +3726,8 @@ the model layer, the inference methods, validation and the benchmark models.
   keeps its draws of a site laid end to end.
 - `predictive.ts`: prior and posterior predictive draws (at new data too), per-observation log-likelihoods
   (`logLikelihood`, `pointwiseLogLikelihood`).
-- `criticism.ts`: WAIC, PSIS-LOO (with Pareto k diagnostics), posterior predictive checks, model comparison
+- `criticism.ts`: WAIC, PSIS-LOO (with Pareto k diagnostics), DIC (`dic`, with p_D and p_V), pseudo-BMA+ weights
+  (`pseudoBmaPlusWeights`, Bayesian bootstrap), posterior predictive checks, model comparison
   (`compareModels`) and stacking and pseudo-BMA weights.
 
 TODO: Gaussian belief propagation for programs with correlated (multivariate normal) sites, which use exact
@@ -4375,6 +4377,7 @@ modAL for active learning, diffprivlib and opacus for privacy
   `nestedCrossValidationAlgorithm` (search.ts) and `bootstrap632Algorithm` (criteria.ts): one fold, size, permutation,
   candidate, outer fold or replicate per step, with typed paths (`cv/*`, `curve/*`, `perm/*`, `search/*`, `nested/*`,
   `bootstrap/*`) and a state of scores that serialises; the functions of the same names are those runs.
+  `nestedCrossValidation` also returns its outer folds, each inner search's folds (as rows of the data) and best score.
   `splitter-options.ts` (`splitterSchemes`: k-fold, stratified, repeated, shuffle, leave-one-out) and `search-options.ts`
   (`searchDesigns`: grid or random candidates) are the slots.
 - `model-selection/adaptive.ts`: adaptive data analysis: Thresholdout (`thresholdoutAlgorithm`, one step per query,
@@ -7033,7 +7036,8 @@ built from: `optim` (solvers), `losses`, `dists/families`, `numerics/linalg`, `s
   paths, LARS and lasso-LARS, orthogonal matching pursuit regression, group lasso, best subset, stepwise and stagewise
   selection.
 - `paths.ts`: the regularisation paths and cross-validation along them that `regression.ts` uses (`enetPath`,
-  `lassoPath`, `ridgePath`, `cvPath`, the one-standard-error rule).
+  `lassoPath`, `ridgePath`, `ridgeLoo` (exact leave-one-out and GCV over a penalty grid from one SVD, scikit-learn's
+  `RidgeCV`), `cvPath`, the one-standard-error rule).
 - `lars.ts`: least angle regression and lasso-LARS (`larsPath`, `lars`, `lassoLars`), traced one knot per step.
 - `classification.ts`: `logisticRegression` (binary and multinomial, L1, L2 and elastic net), `probitRegression`,
   `ridgeClassifier`, `perceptron`.

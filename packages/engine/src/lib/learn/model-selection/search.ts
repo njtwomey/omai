@@ -494,6 +494,12 @@ export interface NestedResult {
   readonly chosen: readonly Candidate[]
   readonly mean: number
   readonly std: number
+  /** The outer folds, as rows of the data. */
+  readonly folds: readonly Fold[]
+  /** The inner folds of each outer fold's search, as rows of the data (all within that outer fold's training rows). */
+  readonly innerFolds: readonly (readonly Fold[])[]
+  /** The inner search's best mean score in each outer fold (the score the choice was made on). */
+  readonly innerBestScores: readonly number[]
 }
 
 /** The paths {@link nestedCrossValidationAlgorithm} logs. */
@@ -510,10 +516,21 @@ export const nestedContract: Contract<unknown, NestedPath> = defineContract({
   'nested/chosen': scalar({ description: 'the index in the grid of the candidate the inner search chose' }),
 })
 
-/** The state of {@link nestedCrossValidationAlgorithm}: the outer scores and the chosen candidates so far. */
+/** Rows of a train and test split as plain numbers (a serialisable fold). */
+export interface FoldRows {
+  readonly train: readonly number[]
+  readonly test: readonly number[]
+}
+
+/**
+ * The state of {@link nestedCrossValidationAlgorithm}: the outer scores, the chosen candidates, and each inner search's
+ * best score and folds (as rows of the data) so far.
+ */
 export interface NestedState {
   readonly scores: readonly number[]
   readonly chosen: readonly Candidate[]
+  readonly innerBestScores: readonly number[]
+  readonly innerFolds: readonly (readonly FoldRows[])[]
 }
 
 function nestedRun(
@@ -521,7 +538,7 @@ function nestedRun(
   grid: ParamGrid,
   data: LearnData,
   options: NestedOptions,
-): { readonly algorithm: Algorithm<NestedState, NestedPath>; readonly folds: number } {
+): { readonly algorithm: Algorithm<NestedState, NestedPath>; readonly folds: readonly Fold[] } {
   const key = keyFor(options, 'nestedCrossValidation')
   const outer = splitIndices(checkCv(options.outerCv ?? 5, estimator), splitInputOf(data), foldIn(key, 0))
   const candidates = parameterGrid(grid)
@@ -531,7 +548,7 @@ function nestedRun(
     name: 'nested-cross-validation',
     config: { estimator: estimator.name, outer: outer.length, candidates: candidates.length },
     schema: channels({ metrics: { score: { description: 'the outer test score', direction: 'higher' } } }),
-    init: () => ({ scores: [], chosen: [] }),
+    init: () => ({ scores: [], chosen: [], innerBestScores: [], innerFolds: [] }),
     step: (s, ctx) => {
       const fold = outer[s.scores.length] as Fold
       const train = takeData(data, fold.train)
@@ -548,17 +565,41 @@ function nestedRun(
       ctx.log('nested/score', score)
       ctx.log('nested/mean', meanOf(scores))
       ctx.log('nested/chosen', inner.bestIndex)
-      return { scores, chosen: [...s.chosen, inner.bestParams] }
+      // The inner folds index the outer training rows; map them back to rows of the data.
+      const rowsOf = (idx: Int32Array): number[] => Array.from(idx, (i) => fold.train[i] ?? 0)
+      const innerFolds = inner.folds.map((f) => ({ train: rowsOf(f.train), test: rowsOf(f.test) }))
+      return {
+        scores,
+        chosen: [...s.chosen, inner.bestParams],
+        innerBestScores: [...s.innerBestScores, inner.bestScore],
+        innerFolds: [...s.innerFolds, innerFolds],
+      }
     },
     done: (s) => (s.scores.length >= outer.length ? 'completed' : undefined),
     observe: (s) => ({ metrics: s.scores.length === 0 ? {} : { score: s.scores[s.scores.length - 1] ?? 0 } }),
-    serialise: (s) => stateToJson({ scores: scoresToJson(s.scores), chosen: s.chosen as unknown as Json }),
+    serialise: (s) =>
+      stateToJson({
+        scores: scoresToJson(s.scores),
+        chosen: s.chosen as unknown as Json,
+        innerBestScores: scoresToJson(s.innerBestScores),
+        innerFolds: s.innerFolds as unknown as Json,
+      }),
     deserialise: (j) => {
-      const o = stateFromJson(j) as { readonly scores: never; readonly chosen: readonly Candidate[] }
-      return { scores: scoresFromJson(o.scores), chosen: o.chosen }
+      const o = stateFromJson(j) as {
+        readonly scores: never
+        readonly chosen: readonly Candidate[]
+        readonly innerBestScores: never
+        readonly innerFolds: readonly (readonly FoldRows[])[]
+      }
+      return {
+        scores: scoresFromJson(o.scores),
+        chosen: o.chosen,
+        innerBestScores: scoresFromJson(o.innerBestScores),
+        innerFolds: o.innerFolds,
+      }
     },
   }
-  return { algorithm, folds: outer.length }
+  return { algorithm, folds: outer }
 }
 
 /**
@@ -602,7 +643,8 @@ export function nestedCrossValidationAlgorithm(
  * @param grid - The grid searched inside each outer fold.
  * @param data - The data.
  * @param options - outerCv, innerCv, scoring, key and tracing.
- * @returns The outer scores, the chosen candidates and their mean and deviation.
+ * @returns The outer scores, the chosen candidates and their mean and deviation, the outer folds, and each inner
+ * search's folds and best score.
  * @example
  * ```ts
  * import { nestedCrossValidation } from 'omai-engine/learn/model-selection'
@@ -621,11 +663,18 @@ export function nestedCrossValidation(
   options: NestedOptions = {},
 ): NestedResult {
   const { algorithm, folds } = nestedRun(estimator, grid, data, options)
-  const { state } = runAlgorithm(algorithm, { ...runOptionsFor(options, 'nestedCrossValidation'), maxSteps: folds })
+  const { state } = runAlgorithm(algorithm, {
+    ...runOptionsFor(options, 'nestedCrossValidation'),
+    maxSteps: folds.length,
+  })
+  const asFold = (f: FoldRows): Fold => ({ train: Int32Array.from(f.train), test: Int32Array.from(f.test) })
   return {
     scores: [...state.scores],
     chosen: [...state.chosen],
     mean: meanOf(state.scores),
     std: Math.sqrt(varianceOf(state.scores, 0)),
+    folds,
+    innerFolds: state.innerFolds.map((fs) => fs.map(asFold)),
+    innerBestScores: [...state.innerBestScores],
   }
 }

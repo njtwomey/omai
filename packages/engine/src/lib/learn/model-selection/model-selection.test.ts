@@ -87,6 +87,35 @@ describe('searches', () => {
     expect(nested.chosen.every((c) => c['alpha'] === 1e-6)).toBe(true)
     expect(nested.mean).toBeGreaterThan(0.99)
   })
+
+  it('nested cross-validation exposes its outer folds, inner folds and inner best scores', () => {
+    const nested = nestedCrossValidation(
+      ridge(),
+      { alpha: [1e-6, 1000] },
+      { x, y },
+      { outerCv: 3, innerCv: 2, scoring: 'r2' },
+    )
+    expect(nested.folds.length).toBe(3)
+    expect(nested.innerFolds.map((f) => f.length)).toEqual([2, 2, 2])
+    expect(nested.innerBestScores.length).toBe(3)
+    for (const [o, outer] of nested.folds.entries()) {
+      // The outer folds partition the rows; every inner fold lies inside its outer training rows and covers them.
+      const train = new Set(outer.train)
+      for (const inner of nested.innerFolds[o] ?? []) {
+        expect([...inner.train, ...inner.test].every((r) => train.has(r))).toBe(true)
+        expect(inner.train.length + inner.test.length).toBe(outer.train.length)
+      }
+      // The inner best score is the best mean over the grid of a fresh search on the same training rows and folds.
+      const again = gridSearchCV(
+        ridge(),
+        { alpha: [1e-6, 1000] },
+        { x: [...outer.train].map((r) => x[r] as number[]), y: [...outer.train].map((r) => y[r] as number) },
+        { cv: 2, scoring: 'r2' },
+      )
+      expect(nested.innerBestScores[o]).toBeCloseTo(again.bestScore, 12)
+    }
+    expect(nested.folds.flatMap((f) => [...f.test]).sort((a, b) => a - b)).toEqual(x.map((_, i) => i))
+  })
 })
 
 describe('criteria', () => {

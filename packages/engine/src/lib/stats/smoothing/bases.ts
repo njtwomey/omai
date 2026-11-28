@@ -283,19 +283,28 @@ export interface PsOptions {
   readonly degree?: number
   /** The difference penalty order (default 2). */
   readonly order?: number
+  /**
+   * The interval the equally spaced knots divide (default the data's range), so that bases built on different samples
+   * share their knots; `k - degree` intervals of it.
+   */
+  readonly range?: readonly [number, number]
 }
 
 /**
  * A P-spline basis (Eilers and Marx 1996; mgcv's "ps"): B-splines on equally spaced knots extending degree spans
- * beyond the data, with a difference penalty on adjacent coefficients.
+ * beyond the data (or beyond a fixed `range`), with a difference penalty on adjacent coefficients.
  *
  * @param x - The covariate.
- * @param options - k (default 10), degree (default 3) and order (default 2).
+ * @param options - k (default 10), degree (default 3), order (default 2) and range (default the data's).
  * @returns The basis.
+ * @throws OmaiError with code `value` when k does not exceed the degree or the range is empty.
  * @example
  * ```ts
  * import { ps } from 'omai-engine/stats/smoothing'
+ * import { toFlat } from 'omai-engine/tensor'
  * ps([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], { k: 6 }).nullSpaceDimension // => 2
+ * // Cubic B-splines on 4 intervals of [-1, 1], whatever the sample covers.
+ * toFlat(ps([-0.3, 0, 0.4], { k: 7, range: [-1, 1] }).knots) // => [-2.5, -2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2, 2.5]
  * ```
  */
 export function ps(x: TensorLike, options: PsOptions = {}): SmoothBasis {
@@ -305,8 +314,11 @@ export function ps(x: TensorLike, options: PsOptions = {}): SmoothBasis {
   const order = options.order ?? 2
   const nseg = k - degree
   if (nseg < 1) throw new OmaiError('value', 'ps: k must exceed the degree')
-  const lo = a.reduce((m, v) => Math.min(m, v), Number.POSITIVE_INFINITY)
-  const hi = a.reduce((m, v) => Math.max(m, v), Number.NEGATIVE_INFINITY)
+  const [lo, hi] = options.range ?? [
+    a.reduce((m, v) => Math.min(m, v), Number.POSITIVE_INFINITY),
+    a.reduce((m, v) => Math.max(m, v), Number.NEGATIVE_INFINITY),
+  ]
+  if (!(hi > lo)) throw new OmaiError('value', `ps: the range [${lo}, ${hi}] is empty`)
   const dx = (hi - lo) / nseg
   const knots = Array.from({ length: k + degree + 1 }, (_, i) => lo + (i - degree) * dx)
   const evaluate = (q: TensorLike): Tensor => {
