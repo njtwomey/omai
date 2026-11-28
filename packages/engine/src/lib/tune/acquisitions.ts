@@ -45,7 +45,8 @@ const TINY = 1e-300
 /**
  * The confidence parameter of GP-UCB at iteration t for a finite set of candidates (Srinivas et al. 2010, Theorem 1):
  * beta_t = 2 log(|D| t^2 pi^2 / (6 delta)), so that the bounds mu +- sqrt(beta_t) sigma hold at every iteration with
- * probability at least 1 - delta. The bound of a minimised objective is mu - sqrt(beta_t) sigma.
+ * probability at least 1 - delta. The bound of a minimised objective is mu - sqrt(beta_t) sigma, so the `kappa` to
+ * give `lowerConfidenceBound` is sqrt(beta_t).
  *
  * @param t - The iteration, from 1.
  * @param options - The number of candidates |D| and the confidence delta (default 0.1).
