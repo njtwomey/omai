@@ -101,6 +101,13 @@ export interface Backend {
    * division. Returns `undefined` for the cases it does not take; where it returns, it must equal the composition bit for bit.
    */
   softmax?(x: Tensor, axis: number): Tensor | undefined
+  /**
+   * The gradient of `logsumexp` over the given axes for a cotangent `g` (the reduced axes kept), fused (optional): per lane
+   * the shift (the maximum where it is finite, else 0), `e = exp(x - shift)`, its sum `s` in storage order from zero, and
+   * `(g / s) e`; on a lane holding +Infinity the limit of the softmax (`g / k` at its k infinite entries, `g` at a NaN, 0
+   * elsewhere). Returns `undefined` for the cases it does not take; where it returns, it must equal the composition bit for bit.
+   */
+  logsumexpGrad?(x: Tensor, g: Tensor, axes: readonly number[]): Tensor | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
   /**
    * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)

@@ -5,7 +5,7 @@
 
 import { wrap } from './_cpu/_util.ts'
 import { binary, cast, compare, map, map2, predicate, unary, where } from './_cpu/elementwise.ts'
-import { argReduce, logsumexp, reduce, scan, softmax } from './_cpu/reduce.ts'
+import { argReduce, logsumexp, logsumexpGrad, reduce, scan, softmax } from './_cpu/reduce.ts'
 import { argsort } from './_cpu/sort.ts'
 import {
   broadcastTo,
@@ -45,6 +45,7 @@ export const cpu: Backend = {
   map2,
   reduce,
   logsumexp,
+  logsumexpGrad,
   softmax,
   argReduce,
   scan,

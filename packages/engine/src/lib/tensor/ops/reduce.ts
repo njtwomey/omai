@@ -8,13 +8,13 @@
 
 import { OmaiError } from '../../base/index.ts'
 import type { ReduceKernel } from '../backend.ts'
-import { batchedAxis } from '../batching.ts'
+import { batchAtFront, batchedAxis } from '../batching.ts'
 import { arg, type BatchDim, type BatchResult, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { normaliseAxes, normaliseAxis, sizeOf } from '../shape.ts'
-import type { TensorLike } from '../tensor.ts'
+import type { Tensor, TensorLike } from '../tensor.ts'
 import { isTraced, type Value } from '../traced.ts'
 import { floatify, val } from './_coerce.ts'
-import { abs, add, cast, clip, div, mul, pow, square, stopGradient, sub } from './arithmetic.ts'
+import { abs, add, cast, clip, div, mul, neg, pow, square, stopGradient, sub } from './arithmetic.ts'
 import { equal, greater, isfinite, isnan, less, logicalAnd, logicalOr, where } from './compare.ts'
 import { exp, floor, log, log2, sqrt } from './math.ts'
 import { broadcastTo, concat, flip, reshape, sliceAxis, transpose } from './shape.ts'
@@ -615,50 +615,183 @@ export function cumprod(x: TensorLike, axis?: number, reverse = false): Value {
   })
 }
 
+/**
+ * `log(sum(exp(x - shift))) + shift` with the reduced axes kept, the shift being the maximum where it is finite and 0
+ * where it is not: rows that are entirely -Infinity (or hold +Infinity or NaN) are shifted by 0 so the result stays exact,
+ * and so are empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy). A lane holding
+ * +Infinity gives +Infinity. The value of {@link logsumexpPrimitive} where the backend has no fused kernel.
+ */
+function shiftedLogsumexp(v: Value, axes: readonly number[]): Value {
+  const empty = axes.some((a) => v.shape[a] === 0)
+  const m = empty ? undefined : max(v, axes, true)
+  const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
+  return add(log(sum(exp(sub(v, shift)), axes, true)), shift)
+}
+
 // Whether a concrete look at `v` finds +Infinity, and `null` where the value cannot be read (inside `vmap`).
 function hasPositiveInfinity(v: Value): boolean | null {
   const data = concreteData(v)
   return data === undefined ? null : (data as Float64Array).indexOf(Number.POSITIVE_INFINITY) !== -1
 }
 
-// `logsumexp` for lanes that contain +Infinity: the value is +Infinity and the gradient the limit of the softmax, which
-// shares the weight equally among the +Infinity entries (the shifted form would be exp(inf) / exp(inf) = NaN). A lane
-// with one is replaced by the sum of `v / k` over its k infinite entries, whose value is +Infinity and whose gradient is
-// 1 / k there and 0 elsewhere; the other lanes take the usual form, which never sees an infinity (the infinite lanes are
-// made finite first, so the unselected branch cannot leak a NaN into the gradient).
-function logsumexpWithInfinity(v: Value, axes: readonly number[], keepDims: boolean): Value {
-  const infinite = equal(v, Number.POSITIVE_INFINITY)
-  const count = sum(cast(infinite, v.dtype), axes, true)
-  const lane = greater(count, 0)
-  const usual = shiftedLogsumexp(where(lane, 0, v), axes)
-  // A NaN in the lane still makes the result NaN, as in the shifted form.
-  const limit = sum(where(infinite, div(v, where(lane, count, 1)), where(isnan(v), v, 0)), axes, true)
-  const out = where(lane, limit, usual)
-  return keepDims
-    ? out
-    : reshape(
-        out,
-        v.shape.filter((_, a) => !axes.includes(a)),
-      )
+/** The lanes of a reduction that hold +Infinity: the entries, their number per lane, and the lanes that hold any. */
+interface InfiniteLanes {
+  readonly infinite: Value
+  readonly count: Value
+  readonly lane: Value
+}
+
+/** The lanes that hold +Infinity, or `null` when a concrete look finds none (inside `vmap` any lane may hold one). */
+function infiniteLanes(x: Value, axes: readonly number[]): InfiniteLanes | null {
+  if (hasPositiveInfinity(x) === false) return null
+  const infinite = equal(x, Number.POSITIVE_INFINITY)
+  const count = sum(cast(infinite, x.dtype), axes, true)
+  return { infinite, count, lane: greater(count, 0) }
 }
 
 /**
- * `log(sum(exp(x - shift))) + shift` with the reduced axes kept, the shift being the maximum where it is finite and 0
- * where it is not: rows that are entirely -Infinity (or hold +Infinity or NaN) are shifted by 0 so the result stays exact,
- * and so are empty reductions (no maximum exists; the result is log(0) = -Infinity, as in scipy). The shift carries no
- * gradient.
+ * `exp(x - shift)` and its sum per lane (the reduced axes kept), the shift being the maximum where it is finite and 0
+ * where it is not; a lane holding +Infinity is taken as zeros (its result is the limit, chosen by the caller). The shift
+ * carries no derivative.
  */
-function shiftedLogsumexp(v: Value, axes: readonly number[]): Value {
-  const empty = axes.some((a) => v.shape[a] === 0)
-  const m = empty ? undefined : stopGradient(max(v, axes, true))
-  const shift = m === undefined ? 0 : where(isfinite(m), m, 0)
-  return add(log(sum(exp(sub(v, shift)), axes, true)), shift)
+function shiftedExp(x: Value, axes: readonly number[], lanes: InfiniteLanes | null): { e: Value; s: Value } {
+  const x0 = lanes === null ? x : where(lanes.lane, 0, x)
+  const m = stopGradient(max(x0, axes, true))
+  const e = exp(sub(x0, where(isfinite(m), m, 0)))
+  return { e, s: sum(e, axes, true) }
 }
 
 /**
- * `log(sum(exp(x)))` over axes, computed stably by shifting by the maximum (the shift carries no gradient, so the
- * gradient is the softmax). A lane with `+Infinity` has the value `+Infinity` and the limit of the softmax as gradient
- * (the weight shared equally by the infinite entries); a lane of only `-Infinity` has a NaN gradient.
+ * The gradient of `logsumexp` for a cotangent `g` (the reduced axes kept) as the operations compute it, `(g / s) e` with
+ * `e = exp(x - shift)` and `s` its sum per lane, and on a lane holding +Infinity the limit of the softmax: the weight shared
+ * equally by its k infinite entries (`g / k` there; a NaN entry passes `g`, 0 elsewhere). The value of
+ * {@link logsumexpGradPrimitive} where the backend has no fused kernel.
+ */
+function logsumexpGradComposed(x: Value, g: Value, axes: readonly number[]): Value {
+  const lanes = infiniteLanes(x, axes)
+  const { e, s } = shiftedExp(x, axes, lanes)
+  const usual = mul(div(g, s), e)
+  if (lanes === null) return usual
+  const limit = where(lanes.infinite, div(g, where(lanes.lane, lanes.count, 1)), where(isnan(x), g, 0))
+  return where(lanes.lane, limit, usual)
+}
+
+interface LaneParams {
+  readonly axes: readonly number[]
+}
+
+/** The weights of the log-sum-exp of each lane, the softmax (its gradient for a cotangent of ones). */
+function logsumexpWeights(x: Value, axes: readonly number[]): Value {
+  return bind1(logsumexpGradPrimitive, [x, cast(broadcastTo(1, keptShape(x.shape, axes)), x.dtype)], { axes })
+}
+
+/**
+ * The gradient of `logsumexp` for a cotangent `g` with the reduced axes kept: `(g / s) exp(x - shift)` per lane, as the
+ * composition of operations computes it (so the gradient keeps its bits and its accuracy: `exp(x - logsumexp(x))` would
+ * carry the rounding error of the logarithm, |logsumexp| times the unit roundoff), in one fused pass where the backend has
+ * the kernel. On a lane holding +Infinity, the limit of the softmax.
+ */
+const logsumexpGradPrimitive: Primitive<LaneParams> = definePrimitive<LaneParams>({
+  name: 'logsumexpGrad',
+  abstractEval: (xs) => [arg(xs, 0)],
+  impl: (xs, p) => {
+    const x = arg(xs, 0)
+    const g = arg(xs, 1)
+    return [x.backend.logsumexpGrad?.(x, g, p.axes) ?? (logsumexpGradComposed(x, g, p.axes) as Tensor)]
+  },
+  // The tangent the composition (g / s) e had, operation for operation (so Hessians taken forward over reverse keep their
+  // bits); on a lane holding +Infinity the limit, linear in g.
+  jvp: (xs, ts, p) => {
+    const x = arg(xs, 0)
+    const g = arg(xs, 1)
+    const tx = arg(ts, 0)
+    const tg = arg(ts, 1)
+    const lanes = infiniteLanes(x, p.axes)
+    const { e, s } = shiftedExp(x, p.axes, lanes)
+    const q = div(g, s)
+    const te = tx === null ? null : mul(tx, e)
+    const ts2 = te === null ? null : sum(te, p.axes, true)
+    const tq =
+      ts2 === null
+        ? tg === null
+          ? null
+          : div(tg, s)
+        : div(tg === null ? neg(mul(ts2, q)) : sub(tg, mul(ts2, q)), s)
+    const fromQ = tq === null ? null : mul(tq, e)
+    const fromE = te === null ? null : mul(q, te)
+    const usual = fromQ === null ? (fromE as Value) : fromE === null ? fromQ : add(fromQ, fromE)
+    if (lanes === null) return [usual]
+    const limit =
+      tg === null ? 0 : where(lanes.infinite, div(tg, where(lanes.lane, lanes.count, 1)), where(isnan(x), tg, 0))
+    return [where(lanes.lane, limit, usual)]
+  },
+  // d(g w)/dx = g w (delta - w), so the cotangent of x is u - w sum(u) with u = c g w; that of g is sum(c w). Constant on a
+  // lane holding +Infinity.
+  vjp: (gs, xs, p, outs, needs) => {
+    const c = arg(gs, 0)
+    if (c === null) return [null, null]
+    const x = arg(xs, 0)
+    const w = logsumexpWeights(x, p.axes)
+    const cg = needs?.[1] === false ? null : sum(mul(c, w), p.axes, true)
+    if (needs?.[0] === false) return [null, cg]
+    const u = mul(c, arg(outs, 0))
+    const cx = sub(u, mul(w, sum(u, p.axes, true)))
+    const lanes = infiniteLanes(x, p.axes)
+    return [lanes === null ? cx : where(lanes.lane, 0, cx), cg]
+  },
+  batch: (xs, ds, p, n) => ({
+    outputs: [bind1(logsumexpGradPrimitive, batchAtFront(xs, ds, n), { axes: p.axes.map((a) => a + 1) })],
+    dims: [0],
+  }),
+  describe: (p) => `axes=[${p.axes.join(',')}]`,
+})
+
+/**
+ * `logsumexp` with the reduced axes kept, as one primitive: the shifted form, fused where the backend has the kernel, and
+ * the gradient in one pass ({@link logsumexpGradPrimitive}), each lane deciding for itself whether it holds +Infinity
+ * (also inside `vmap`, where the values cannot be read).
+ */
+const logsumexpPrimitive: Primitive<LaneParams> = definePrimitive<LaneParams>({
+  name: 'logsumexp',
+  abstractEval: (xs, p) => [{ shape: keptShape(arg(xs, 0).shape, p.axes), dtype: arg(xs, 0).dtype }],
+  impl: (xs, p) => {
+    const x = arg(xs, 0)
+    return [x.backend.logsumexp?.(x, p.axes, true) ?? (shiftedLogsumexp(x, p.axes) as Tensor)]
+  },
+  // The tangent the composition had: sum(t e) / s, and on a lane holding +Infinity the limit, the mean of t over its
+  // infinite entries (a NaN entry passes its t).
+  jvp: (xs, ts, p) => {
+    const t = arg(ts, 0)
+    if (t === null) return [null]
+    const x = arg(xs, 0)
+    const lanes = infiniteLanes(x, p.axes)
+    const { e, s } = shiftedExp(x, p.axes, lanes)
+    const usual = div(sum(mul(t, e), p.axes, true), s)
+    if (lanes === null) return [usual]
+    const limit = sum(
+      where(lanes.infinite, div(t, where(lanes.lane, lanes.count, 1)), where(isnan(x), t, 0)),
+      p.axes,
+      true,
+    )
+    return [where(lanes.lane, limit, usual)]
+  },
+  vjp: (gs, xs, p) => {
+    const g = arg(gs, 0)
+    return [g === null ? null : bind1(logsumexpGradPrimitive, [arg(xs, 0), g], p)]
+  },
+  batch: (xs, ds, p) => {
+    const d = arg(ds, 0) ?? 0
+    const axes = p.axes.map((a) => batchedAxis(a, d))
+    return { outputs: [bind1(logsumexpPrimitive, [arg(xs, 0)], { axes })], dims: [d] }
+  },
+  describe: (p) => `axes=[${p.axes.join(',')}]`,
+})
+
+/**
+ * `log(sum(exp(x)))` over axes, computed stably by shifting by the maximum, as one primitive: one fused pass forward
+ * where the backend has the kernel, and the gradient, the softmax `exp(x - out)`, in one pass. A lane with `+Infinity`
+ * has the value `+Infinity` and the limit of the softmax as gradient (the weight shared equally by the infinite entries);
+ * a lane of only `-Infinity` has a NaN gradient. Each lane decides for itself, inside `vmap` too.
  *
  * @param x - Input.
  * @param axis - An axis or axes (default: all).
@@ -674,16 +807,7 @@ function shiftedLogsumexp(v: Value, axes: readonly number[]): Value {
 export function logsumexp(x: TensorLike, axis?: number | readonly number[], keepDims = false): Value {
   const v = floatify(x)
   const axes = normaliseAxes(axis, v.shape.length)
-  // A concrete value on a backend with a fused kernel: the same arithmetic in two passes (nothing is differentiated here).
-  if (!isTraced(v) && axes.length > 0) {
-    const fused = v.backend.logsumexp?.(v, axes, keepDims)
-    if (fused !== undefined) return fused
-  }
-  // Lanes with +Infinity take the limit form; where the value cannot be read (inside `vmap`) any lane may hold one, so
-  // the form that decides per lane is taken (on lanes without +Infinity it computes the same values as the usual form).
-  const empty = axes.some((a) => v.shape[a] === 0)
-  if (!empty && hasPositiveInfinity(v) !== false) return logsumexpWithInfinity(v, axes, keepDims)
-  const out = shiftedLogsumexp(v, axes)
+  const out = bind1(logsumexpPrimitive, [v], { axes })
   return keepDims
     ? out
     : reshape(
@@ -692,11 +816,47 @@ export function logsumexp(x: TensorLike, axis?: number | readonly number[], keep
       )
 }
 
+/** `softmax` as the composition of operations: the value of {@link softmaxPrimitive} where the backend has no fused kernel. */
+function softmaxComposed(v: Value, axis: number): Value {
+  const m = max(v, axis, true)
+  // Rows with no finite maximum (all -Infinity, or an Infinity) are not shifted, as in `logsumexp`.
+  const e = exp(sub(v, where(isfinite(m), m, 0)))
+  return div(e, sum(e, axis, true))
+}
+
+/**
+ * `softmax` along one axis as one primitive: fused forward where the backend has the kernel, and the rule
+ * `y (t - sum(t y))` for tangents and cotangents alike (the Jacobian is symmetric).
+ */
+const softmaxPrimitive: Primitive<{ readonly axis: number }> = definePrimitive<{ readonly axis: number }>({
+  name: 'softmax',
+  abstractEval: (xs) => [arg(xs, 0)],
+  impl: (xs, p) => {
+    const x = arg(xs, 0)
+    return [x.backend.softmax?.(x, p.axis) ?? (softmaxComposed(x, p.axis) as Tensor)]
+  },
+  jvp: (_xs, ts, p, outs) => {
+    const t = arg(ts, 0)
+    const y = arg(outs, 0)
+    return [t === null ? null : mul(y, sub(t, sum(mul(t, y), p.axis, true)))]
+  },
+  vjp: (gs, _xs, p, outs) => {
+    const g = arg(gs, 0)
+    const y = arg(outs, 0)
+    return [g === null ? null : mul(y, sub(g, sum(mul(g, y), p.axis, true)))]
+  },
+  batch: (xs, ds, p) => {
+    const d = arg(ds, 0) ?? 0
+    return { outputs: [bind1(softmaxPrimitive, [arg(xs, 0)], { axis: batchedAxis(p.axis, d) })], dims: [d] }
+  },
+  describe: (p) => `axis=${p.axis}`,
+})
+
 /**
  * Softmax along an axis: `exp(x - max) / sum(exp(x - max))`, as scipy computes it. Dividing by the sum keeps the
  * probabilities exact where `exp(x - logsumexp(x))` would carry the rounding error of the shifted logarithm (a pair of
- * logits at 1e4 in float32 gives 0.5 and 0.5 here, 0.4999 and 0.4999 through the logarithm). The maximum is not
- * differentiated (the result does not depend on the shift).
+ * logits at 1e4 in float32 gives 0.5 and 0.5 here, 0.4999 and 0.4999 through the logarithm). One primitive: fused forward
+ * where the backend has the kernel, and the derivative `y (g - sum(g y))`.
  *
  * @param x - Logits.
  * @param axis - The axis (default -1).
@@ -714,15 +874,7 @@ export function softmax(x: TensorLike, axis = -1): Value {
   const axes = normaliseAxes(axis, v.shape.length)
   // A zero-length axis has no maximum and no elements: the result is the empty tensor, as before.
   if (axes.some((a) => v.shape[a] === 0)) return exp(sub(v, logsumexp(v, axis, true)))
-  // A concrete value on a backend with a fused kernel: the same arithmetic in three passes (nothing is differentiated here).
-  if (!isTraced(v)) {
-    const fused = v.backend.softmax?.(v, axes[0] as number)
-    if (fused !== undefined) return fused
-  }
-  const m = stopGradient(max(v, axes, true))
-  // Rows with no finite maximum (all -Infinity, or an Infinity) are not shifted, as in `logsumexp`.
-  const e = exp(sub(v, where(isfinite(m), m, 0)))
-  return div(e, sum(e, axes, true))
+  return bind1(softmaxPrimitive, [v], { axis: axes[0] as number })
 }
 
 /**

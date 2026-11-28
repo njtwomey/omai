@@ -223,6 +223,56 @@ export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean)
 }
 
 /**
+ * The gradient of `logsumexp` over a block of adjacent axes of a float64 tensor for a cotangent `g` (the reduced axes kept),
+ * fused: per lane the maximum, the shift (the maximum where it is finite, else 0), `e = exp(x - shift)` stored and summed in
+ * storage order from zero, then `(g / s) e` in place: the arithmetic of the composition in `ops/reduce.ts` (`div`, `mul` over
+ * `exp`, `sub`, `sum`), bit for bit, in one allocation. A lane whose maximum is +Infinity takes the limit of the softmax:
+ * `g / k` at its k infinite entries, `g` at a NaN, 0 elsewhere. `undefined` for another dtype or axes with a gap.
+ */
+export function logsumexpGrad(x: Tensor, g: Tensor, axes: readonly number[]): Tensor | undefined {
+  if (x.dtype !== 'float64' || g.dtype !== 'float64') return undefined
+  const block = reducedBlock(x.shape, axes)
+  if (block === null) return undefined
+  const { outer, n, inner } = block
+  if (g.data.length !== outer * inner) return undefined
+  const data = x.data as Float64Array
+  const gd = g.data as Float64Array
+  const res = new Float64Array(data.length)
+  for (let o = 0; o < outer; o++) {
+    for (let k = 0; k < inner; k++) {
+      const scale = gd[o * inner + k] as number
+      let top = -Infinity
+      for (let i = 0; i < n; i++) top = Math.max(top, data[(o * n + i) * inner + k] as number)
+      let count = 0
+      // +Infinity or NaN: the lane may hold +Infinity.
+      if (!(top < Infinity)) for (let i = 0; i < n; i++) if (data[(o * n + i) * inner + k] === Infinity) count++
+      if (count > 0) {
+        for (let i = 0; i < n; i++) {
+          const at = (o * n + i) * inner + k
+          const v = data[at] as number
+          res[at] = v === Infinity ? scale / count : Number.isNaN(v) ? scale : 0
+        }
+        continue
+      }
+      const shift = Number.isFinite(top) ? top : 0
+      let total = 0
+      for (let i = 0; i < n; i++) {
+        const at = (o * n + i) * inner + k
+        const e = Math.exp((data[at] as number) - shift)
+        res[at] = e
+        total += e
+      }
+      const q = scale / total
+      for (let i = 0; i < n; i++) {
+        const at = (o * n + i) * inner + k
+        res[at] = q * (res[at] as number)
+      }
+    }
+  }
+  return wrap('float64', x.shape, res)
+}
+
+/**
  * `softmax` along one axis of a float64 tensor, fused: per lane the maximum, the shift (the maximum where it is finite, 0
  * where it is not: all `-Infinity`, a `+Infinity` or a NaN), `exp(x - shift)` stored and summed in storage order from
  * zero, then each divided by the sum. It is the arithmetic of the composition `ops/reduce.ts` otherwise builds from `max`,
