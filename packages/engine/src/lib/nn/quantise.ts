@@ -8,6 +8,7 @@
 import { customVjp } from '../autodiff/index.ts'
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
 import { cholesky, inv } from '../numerics/linalg/index.ts'
+import { type Key, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   add,
@@ -15,11 +16,14 @@ import {
   cast,
   clip,
   div,
+  floor,
   fromStorage,
   greaterEqual,
   lessEqual,
   logicalAnd,
+  logicalNot,
   matmul,
+  mean,
   mul,
   primalOf,
   reshape,
@@ -144,23 +148,44 @@ function broadcastParams(x: Value, qp: QuantParams): { scale: Value; zero: Value
   }
 }
 
+/** Options of {@link quantise}. */
+export interface QuantiseOptions {
+  /** Round to nearest, half to even (default), or stochastically: floor(x / s + u) with u ~ U[0, 1), unbiased. */
+  readonly rounding?: 'nearest' | 'stochastic'
+  /** The key of the uniform draws (needed for stochastic rounding). */
+  readonly key?: Key
+}
+
 /**
- * Quantise to integers: clamp(round(x / scale) + zeroPoint, qmin, qmax), rounding half to even.
+ * Quantise to integers: clamp(round(x / scale) + zeroPoint, qmin, qmax), rounding half to even; or, with stochastic
+ * rounding (Gupta et al. 2015), clamp(floor(x / scale + u) + zeroPoint, qmin, qmax) with u uniform on [0, 1), which
+ * rounds up with probability equal to the fractional part, so inside the range the dequantised value is x on average.
  *
  * @param x - The tensor.
  * @param qp - The parameters.
+ * @param options - The rounding (default nearest) and, for stochastic rounding, a key.
  * @returns int32 codes.
+ * @throws OmaiError with code `value` for stochastic rounding without a key.
+ * @reference Gupta, Agrawal, Gopalakrishnan and Narayanan (2015), Deep learning with limited numerical precision.
  * @example
  * ```ts
  * import { quantise, quantParams } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(quantise([-1, 0.5, 1], quantParams([-1, 0.5, 1], { bits: 4 }))) // => [-7, 4, 7]
+ * toArray(quantise([-1, 1], quantParams([-1, 1], { bits: 4 }), { rounding: 'stochastic', key: key(0) })) // => [-7, 7]
  * ```
  */
-export function quantise(x: TensorLike, qp: QuantParams): Tensor<'int32'> {
+export function quantise(x: TensorLike, qp: QuantParams, options: QuantiseOptions = {}): Tensor<'int32'> {
   const v = primalOf(asTensor(x))
   const { scale, zero } = broadcastParams(v, qp)
-  return primalOf(cast(clip(add(round(div(v, scale)), zero), qp.qmin, qp.qmax), 'int32')) as Tensor<'int32'>
+  const scaled = div(v, scale)
+  let rounded: Value
+  if (options.rounding === 'stochastic') {
+    if (options.key === undefined) throw new OmaiError('value', 'quantise: stochastic rounding needs a key')
+    rounded = floor(add(scaled, uniform(options.key, v.shape)))
+  } else rounded = round(scaled)
+  return primalOf(cast(clip(add(rounded, zero), qp.qmin, qp.qmax), 'int32')) as Tensor<'int32'>
 }
 
 /**
@@ -222,21 +247,31 @@ export interface QuantError {
   readonly maxAbs: number
   /** Signal-to-quantisation-noise ratio, 10 log10(sum x^2 / sum (x - xq)^2), in dB. */
   readonly sqnr: number
+  /** The share of values outside the representable range [(qmin - z) s, (qmax - z) s], when the parameters are given. */
+  readonly clipped?: number
 }
 
 /**
- * How far a quantised copy is from the original: mean squared error, largest absolute error and SQNR in dB.
+ * How far a quantised copy is from the original: mean squared error, largest absolute error and SQNR in dB; given the
+ * quantisation parameters, also the share of values that were clipped (outside the representable range, where the
+ * error is the clipping error rather than the rounding error).
  *
  * @param x - The original.
  * @param xq - The (dequantised) copy.
+ * @param options - The quantisation parameters, for the clipped share.
  * @returns The errors.
  * @example
  * ```ts
- * import { quantisationError } from 'omai-engine/nn'
+ * import { quantisationError, quantParams } from 'omai-engine/nn'
  * quantisationError([1, 2], [1, 2]).sqnr // => Infinity
+ * quantisationError([-1, 0, 1, 4], [-1, 0, 1, 1], { qp: quantParams([-1, 1], { bits: 4 }) }).clipped // => 0.25
  * ```
  */
-export function quantisationError(x: TensorLike, xq: TensorLike): QuantError {
+export function quantisationError(
+  x: TensorLike,
+  xq: TensorLike,
+  options: { readonly qp?: QuantParams } = {},
+): QuantError {
   const a = toFlat(primalOf(asTensor(x)))
   const b = toFlat(primalOf(asTensor(xq)))
   let noise = 0
@@ -252,7 +287,16 @@ export function quantisationError(x: TensorLike, xq: TensorLike): QuantError {
     mse: noise / Math.max(1, a.length),
     maxAbs,
     sqnr: noise === 0 ? Number.POSITIVE_INFINITY : 10 * Math.log10(signal / noise),
+    ...(options.qp === undefined ? {} : { clipped: clippedShare(primalOf(asTensor(x)), options.qp) }),
   }
+}
+
+/** The share of values outside the representable range of the parameters. */
+function clippedShare(x: Value, qp: QuantParams): number {
+  const { scale, zero } = broadcastParams(x, qp)
+  const low = mul(sub(qp.qmin, zero), scale)
+  const high = mul(sub(qp.qmax, zero), scale)
+  return toFlat(mean(cast(logicalNot(logicalAnd(greaterEqual(x, low), lessEqual(x, high))), 'float64')))[0] ?? 0
 }
 
 /**

@@ -4519,8 +4519,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `functional/attention.ts`: `attention` and `scaledDotProductAttention` (boolean or additive masks, causal, sliding
   window, bias, soft-capping, dropout, grouped-query heads), `maskedSoftmax`, `causalMask`, `localMask`,
   `splitHeads`/`mergeHeads`, `multiHeadAttention` (PyTorch's packed projections, key padding, `add_bias_kv`,
-  `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums); weights are tapped by the
-  modules.
+  `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums, with `returnStates` the
+  states S_i and normalisers z_i); the masks of sparse attention, `sparseAttentionMask` (`full`, `sliding`, `dilated`,
+  `strided`, `global`, `bigbird` with random keys from a key, each optionally causal), `attentionReach` (the boolean
+  power of mask OR I over layers) and `maskDensity`; weights are tapped by the modules.
 - `functional/positional.ts`: sinusoidal and learned positions, rotary angles and `applyRotary` (half or interleaved
   pairs, partial rotary, position interpolation), ALiBi slopes and bias.
 - `functional/coordinate-encodings.ts`: the encodings of neural fields: `positionalEncoding` (the NeRF gamma(p), octaves of
@@ -4541,7 +4543,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   recurrent, parallel and chunked forms) and `wkv` (the RWKV recurrence, with a stable running shift). The complex diagonal S4D is a layer in
   `blocks/state-space.ts`.
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
-  `gcnNorm`, GCN, GAT, GraphSAGE and GIN convolutions, graph pooling (`globalPool` by batch, `topKPool`).
+  `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
+  of a batch) and `dropEdge` (directed or undirected pairs), graph pooling (`globalPool` by batch, `topKPool`).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and
@@ -4587,7 +4590,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `module/vision.ts`: `Upsample`, `UpsamplingNearest2d`, `UpsamplingBilinear2d`, `PixelShuffle`, `PixelUnshuffle`,
   the padding modules (`ZeroPad`, `ConstantPad`, `ReflectionPad`, `ReplicationPad`, `CircularPad`, 1-D to 3-D),
   `PatchEmbedding`, `SpatialTransformer`.
-- `module/graph.ts`: `GCNConv`, `GATConv`, `SAGEConv`, `GINConv` (PyTorch Geometric's parameter names).
+- `module/graph.ts`: `GCNConv`, `GATConv`, `GATv2Conv`, `SAGEConv`, `GINConv`, `PairNorm` (PyTorch Geometric's parameter names).
 - `module/sets.ts`: `SetAttentionBlock`, `InducedSetAttentionBlock`, `PoolingByMultiheadAttention`.
 - `blocks/` (namespace `blocks`, on `Composite` from `module/containers.ts`):
   - `transformer.ts`: `FeedForward`, `GatedFeedForward` (SwiGLU, GeGLU), `TransformerBlock` (pre- or post-norm, RMS
@@ -4802,8 +4805,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `generate.ts`
   (`decodingAlgorithm` and `generate`: greedy or sampled, traced one token per step), `beam.ts` (beam search with
   GNMT's length penalty), `speculative.ts` (speculative decoding with exact acceptance and residual resampling).
-- `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel), dequantisation, fake quantisation with a
-  straight-through gradient, GPTQ, AWQ, error reports (MSE, max error, SQNR, output error), `quantiseModule`.
+- `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
+  from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
+  error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.
   `gptqAlgorithm` (one column per step, `quant/column`, `error`, `weights`) and `awqAlgorithm` (one exponent per step) are the
   algorithms `gptq` and `awq` run; `quantise-options.ts` has the `gptqOrders` table (natural, activation).
 - `pruning.ts`: magnitude (per tensor and global), structured (row and channel norms) and N:M pruning, masks,

@@ -3,8 +3,8 @@ import { checkPrimitive } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { take, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { tapContext } from '../../trace/index.ts'
-import { gatConv, gcnConv, ginConv, sageConv } from '../functional/graph.ts'
-import { GATConv, GCNConv, GINConv, SAGEConv } from './graph.ts'
+import { gatConv, gcnConv, ginConv, pairNorm, sageConv } from '../functional/graph.ts'
+import { GATConv, GATv2Conv, GCNConv, GINConv, PairNorm, SAGEConv } from './graph.ts'
 import { Linear } from './layers.ts'
 import { InducedSetAttentionBlock, PoolingByMultiheadAttention, SetAttentionBlock } from './sets.ts'
 
@@ -16,6 +16,41 @@ const EI = [
 const x = n(0, [4, 3])
 
 describe('graph modules', () => {
+  it('GATv2Conv applies the v2 variant of gatConv with lin_l, lin_r and att; PairNorm applies pairNorm', () => {
+    const v2 = new GATv2Conv(3, 2, { heads: 2, key: key(20) })
+    expect(Object.keys(v2.stateDict())).toEqual([
+      'att',
+      'bias',
+      'lin_l.bias',
+      'lin_l.weight',
+      'lin_r.bias',
+      'lin_r.weight',
+    ])
+    const p = v2.params as Record<string, Record<string, Value>>
+    const taps = tapContext()
+    const y = v2.forward({ x, edgeIndex: EI }, { taps, path: 'v2' })
+    expect(taps.entries.get('v2.attention')?.value.shape).toEqual([9, 2])
+    const want = gatConv(
+      x,
+      EI,
+      {
+        weight: p['lin_l']?.['weight'] as Value,
+        biasSrc: p['lin_l']?.['bias'] as Value,
+        weightDst: p['lin_r']?.['weight'] as Value,
+        biasDst: p['lin_r']?.['bias'] as Value,
+        att: v2.params['att'] as Value,
+        bias: v2.params['bias'] as Value,
+      },
+      { heads: 2, variant: 'v2' },
+    ).output
+    expect(toFlat(y)).toEqual(toFlat(want))
+    expect(Object.keys(new GATv2Conv(3, 2, { shareWeights: true, bias: false }).stateDict())).toEqual([
+      'att',
+      'lin_l.weight',
+    ])
+    expect(toFlat(new PairNorm({ scale: 3 }).forward(x))).toEqual(toFlat(pairNorm(x, { scale: 3 })))
+  })
+
   it('apply their functional forms with PyTorch Geometric parameter names', () => {
     const gcn = new GCNConv(3, 2, { key: key(1) })
     expect(Object.keys(gcn.stateDict())).toEqual(['bias', 'lin.weight'])

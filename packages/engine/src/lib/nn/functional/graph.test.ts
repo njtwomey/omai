@@ -5,12 +5,14 @@ import { sub, tensor, toArray, toFlat, type Value, zeros } from '../../tensor/in
 import {
   addSelfLoops,
   aggregate,
+  dropEdge,
   edgeSoftmax,
   gatConv,
   gcnConv,
   ginConv,
   globalPool,
   messagePassing,
+  pairNorm,
   sageConv,
   topKPool,
 } from './graph.ts'
@@ -152,6 +154,101 @@ describe('graph convolutions', () => {
       (xx, ww, a1, a2) => gatConv(xx, EI, { weight: ww, attSrc: a1, attDst: a2 }, { heads }).output,
       [x, params.weight, params.attSrc, params.attDst],
     )
+  })
+
+  it('GATv2 equals its dense form: a . LeakyReLU(W_l x_j + b_l + W_r x_i + b_r) over incoming edges', () => {
+    const x = n(20, [N, 3])
+    const heads = 2
+    const c = 2
+    const params = {
+      weight: n(21, [heads * c, 3]),
+      weightDst: n(22, [heads * c, 3]),
+      biasSrc: n(23, [heads * c]),
+      biasDst: n(24, [heads * c]),
+      att: n(25, [heads, c]),
+      bias: n(26, [heads * c]),
+    }
+    const r = gatConv(x, EI, params, { heads, variant: 'v2' })
+    const X = toArray(x) as number[][]
+    const shift = (m: number[][], b: Value): number[][] => m.map((row) => row.map((v, k) => v + (toFlat(b)[k] ?? 0)))
+    const L = shift(mm(X, tr(toArray(params.weight) as number[][])), params.biasSrc)
+    const R = shift(mm(X, tr(toArray(params.weightDst) as number[][])), params.biasDst)
+    const a = toArray(params.att) as number[][]
+    const mask = dense(undefined, 1)
+    const want = Array.from({ length: N }, (_, i) =>
+      Array.from({ length: heads }, (_, h) => {
+        const part = (m: number[][], k: number): number[] => (m[k] ?? []).slice(h * c, h * c + c)
+        const score = (j: number): number =>
+          part(L, j).reduce((s, v, q) => {
+            const e = v + (part(R, i)[q] ?? 0)
+            return s + (a[h]?.[q] ?? 0) * (e > 0 ? e : 0.2 * e)
+          }, 0)
+        const js = Array.from({ length: N }, (_, j) => j).filter((j) => (mask[i]?.[j] ?? 0) > 0)
+        const e = js.map((j) => Math.exp(score(j)))
+        const z = e.reduce((s, v) => s + v, 0)
+        return Array.from({ length: c }, (_, q) =>
+          js.reduce((acc, j, t) => acc + ((e[t] ?? 0) / z) * (part(L, j)[q] ?? 0), 0),
+        )
+      }).flat(),
+    ).map((row) => row.map((v, k) => v + (toFlat(params.bias)[k] ?? 0)))
+    close(r.output, want)
+    expect(r.attention.shape).toEqual([10, heads])
+    // Shared weights: lin_r defaults to lin_l.
+    const shared = gatConv(x, EI, { weight: params.weight, att: params.att }, { heads, variant: 'v2' })
+    const same = gatConv(
+      x,
+      EI,
+      { weight: params.weight, weightDst: params.weight, att: params.att },
+      { heads, variant: 'v2' },
+    )
+    close(shared.output, toArray(same.output) as number[][])
+    ok(
+      (xx, wl, wr, at) => gatConv(xx, EI, { weight: wl, weightDst: wr, att: at }, { heads, variant: 'v2' }).output,
+      [x, params.weight, params.weightDst, params.att],
+    )
+  })
+
+  it('PairNorm centres each graph and fixes its root mean squared row norm (PN) or every row norm (PN-SI)', () => {
+    const x = n(30, [5, 3])
+    const X = toArray(x) as number[][]
+    const means = [0, 1, 2].map((k) => X.reduce((s, row) => s + (row[k] ?? 0), 0) / 5)
+    const centred = X.map((row) => row.map((v, k) => v - (means[k] ?? 0)))
+    const rms = Math.sqrt(centred.reduce((s, row) => s + row.reduce((t, v) => t + v * v, 0), 0) / 5 + 1e-5)
+    close(
+      pairNorm(x, { scale: 2 }),
+      centred.map((row) => row.map((v) => (2 * v) / rms)),
+    )
+    const si = toArray(pairNorm(x, { individually: true, eps: 0 })) as number[][]
+    for (const row of si) expect(Math.hypot(...row)).toBeCloseTo(1, 12)
+    // Per graph with a batch vector: each graph is normalised on its own.
+    const batch = [0, 0, 1, 1, 1]
+    const both = toArray(pairNorm(x, { batch })) as number[][]
+    close(tensor(both.slice(0, 2)), toArray(pairNorm(tensor(X.slice(0, 2)))) as number[][])
+    close(tensor(both.slice(2)), toArray(pairNorm(tensor(X.slice(2)))) as number[][])
+    ok((v) => pairNorm(v), [x])
+    ok((v) => pairNorm(v, { individually: true }), [x])
+  })
+
+  it('DropEdge keeps each edge with probability 1 - p, symmetric pairs together when undirected', () => {
+    expect(dropEdge(key(40), EI, 0).edgeIndex.shape).toEqual([2, 6])
+    expect(dropEdge(key(40), EI, 1).edgeIndex.shape).toEqual([2, 0])
+    expect(toFlat(dropEdge(key(40), EI, 1, { training: false }).mask)).toEqual([1, 1, 1, 1, 1, 1])
+    // 2000 edges of a ring, p = 0.3: the kept count is Binomial(2000, 0.7), sd about 20.5.
+    const ring = [Array.from({ length: 2000 }, (_, i) => i), Array.from({ length: 2000 }, (_, i) => (i + 1) % 2000)]
+    const kept = dropEdge(key(41), ring, 0.3).edgeIndex.shape[1] ?? 0
+    expect(Math.abs(kept - 1400)).toBeLessThan(4 * 20.5)
+    const both = [
+      [0, 1, 1, 2, 2, 0],
+      [1, 0, 2, 1, 0, 2],
+    ]
+    for (let seed = 0; seed < 8; seed++) {
+      const m = toFlat(dropEdge(key(seed), both, 0.5, { undirected: true }).mask)
+      expect([m[0], m[2], m[4]]).toEqual([m[1], m[3], m[5]])
+    }
+    const weighted = dropEdge(key(42), EI, 0.5, { edgeWeight: W })
+    const mask = toFlat(weighted.mask)
+    expect(toFlat(weighted.edgeWeight as Value)).toEqual(W.filter((_, e) => mask[e] === 1))
+    expect(toFlat(dropEdge(key(42), EI, 0.5).mask)).toEqual(mask)
   })
 
   it('GraphSAGE and GIN match their dense forms', () => {
