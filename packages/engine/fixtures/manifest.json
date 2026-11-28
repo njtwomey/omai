@@ -5687,6 +5687,16 @@
       "cases": 11
     },
     {
+      "fixture": "tune/acquisitions.json",
+      "source": "oracle/cases/tune/acquisitions.py",
+      "reference": {
+        "scipy": "1.18.1",
+        "pymoo": "0.6.2",
+        "numpy": "2.5.4"
+      },
+      "cases": 7
+    },
+    {
       "fixture": "tune/bayesian.json",
       "source": "oracle/cases/tune/bayesian.py",
       "reference": {

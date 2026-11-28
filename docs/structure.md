@@ -4834,9 +4834,19 @@ resumed at trial t draws exactly what an uninterrupted run would.
 - `tpe.ts`: the tree-structured Parzen estimator sampler as Optuna's: the good/bad split (with pruned trials, and for
   several objectives non-dominated ranks with hypervolume subset selection), multivariate and independent modes.
 - `surrogate.ts`: the Gaussian-process surrogate of Bayesian optimisation (Matern 5/2 with ARD and Hamming distance
-  for options, MAP hyperparameters with Optuna's priors; from `kernels`, `stochastic` and `optim`), `gpPosterior`.
+  for options, MAP hyperparameters with Optuna's priors, the noise fitted or held fixed; from `kernels`, `stochastic`
+  and `optim`), its posterior covariance for joint draws, `gpSurrogate` (fixed hyperparameters) and `gpPosterior`.
 - `bayesian.ts`: acquisitions (EI, log EI, PI, log PI, confidence bounds), acquisition maximisation (Sobol candidates
   refined by L-BFGS-B) and `gpSampler`. TODO(tune): multi-objective acquisition (log expected hypervolume improvement).
+- `acquisitions.ts`: `ucbBeta` (the GP-UCB schedule of Srinivas et al.), max-value entropy search with Gumbel samples of
+  the minimum (`maxValueSamples`, `maxValueEntropySearch`), multi-point expected improvement by Monte Carlo with common
+  random numbers, and the exact two-objective `expectedHypervolumeImprovement` (Emmerich et al.). Oracle: scipy
+  (closed forms, quartiles by brentq, numerical integration of q-EI) and pymoo's hypervolume integrated by scipy.
+- `bayesian-loop.ts`: `bayesianOptimisationAlgorithm`, Bayesian optimisation over a box as an `Algorithm` whose every state
+  holds the observations, the posterior mean and standard deviation on a grid, the acquisition (EI, PI, the confidence
+  bound with a fixed or Srinivas beta, Thompson sampling, max-value entropy search), the next point and the best so far;
+  noise fitted or fixed, or a kernel given by hand (`gpSurrogate` of `surrogate.ts`); the next point on the grid or
+  refined by L-BFGS-B. Batch proposals, constraints and forest surrogates are not there yet.
 - `pruners.ts`: median, percentile, threshold, patient, successive-halving (ASHA) and Hyperband pruners, and the no-op
   pruner, decision for decision as Optuna's.
 - `schedules.ts`: multi-fidelity schedules as data (successive halving, Hyperband brackets, ASHA rungs),

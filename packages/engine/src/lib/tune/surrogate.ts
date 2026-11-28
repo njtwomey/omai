@@ -63,6 +63,11 @@ export interface GpSurrogate {
    * `continuous` the (possibly traced) values of the continuous columns in order, as an acquisition optimiser moves them.
    */
   predictAt(base: readonly number[], continuous: Value): { readonly mean: Value; readonly std: Value }
+  /**
+   * The posterior covariance of the latent function at points, [m, m] in the units of the observations: what a joint
+   * draw of the function at those points (Thompson sampling) needs.
+   */
+  covariance(points: readonly (readonly number[])[]): Value
 }
 
 /** Embedding of the columns: continuous ones as they are, categorical ones one-hot scaled by 1/sqrt 2 (Hamming). */
@@ -130,6 +135,11 @@ export interface GpOptions {
   readonly sizes?: readonly number[]
   /** L-BFGS-B iterations for the hyperparameters (default 50). */
   readonly maxIterations?: number
+  /**
+   * The observation noise variance, in the units of the observations, held fixed while the kernel is fitted (default:
+   * fitted with the rest).
+   */
+  readonly noise?: number
 }
 
 function buildSurrogate(
@@ -161,6 +171,10 @@ function buildSurrogate(
     const variance = maximum(sub(hyper.kernelScale, sum(square(v), 0)), 1e-12)
     return { mean: add(mul(mean, sd), mu), std: mul(sqrt(variance), sd) }
   }
+  const covarianceValue = (points: Value): Value => {
+    const v = solveTriangular(factor, k(xe, points), { lower: true })
+    return mul(sub(k(points, points), matmul(transpose(v), v)), sd * sd)
+  }
   const columns = categorical.flatMap((c, j) => (c ? [] : [j]))
   const select = asTensor(columns.map((j) => categorical.map((_, k) => (k === j ? 1 : 0))))
   const place = transpose(asTensor(emb.place))
@@ -181,7 +195,47 @@ function buildSurrogate(
       const p = predictValue(asTensor(points.map(emb.embed)))
       return { mean: toFlat(p.mean), std: toFlat(p.std) }
     },
+    covariance: (points) => covarianceValue(asTensor(points.map(emb.embed))),
   }
+}
+
+/**
+ * A Gaussian-process surrogate with fixed hyperparameters and no standardisation (the textbook zero-mean process):
+ * the kernel s Matern-5/2 with one length scale per column (Hamming distance on categorical columns) and noise
+ * variance `noise`, conditioned on the observations. {@link gpPosterior} is its prediction; Bayesian optimisation with
+ * a kernel given by hand uses it whole.
+ *
+ * @param x - Training rows.
+ * @param y - Training values.
+ * @param hyper - Length scales, kernel scale and noise.
+ * @param options - Categorical columns and their sizes.
+ * @returns The surrogate.
+ * @throws OmaiError with code `shape` when x and y differ in length or x is empty.
+ * @concept gaussian-process-regression
+ * @example
+ * ```ts
+ * import { gpSurrogate } from 'omai-engine/tune'
+ * const gp = gpSurrogate([[0], [1]], [0, 1], { lengthScales: [1], kernelScale: 1, noise: 1e-10 })
+ * Math.abs(gp.predict([[1]]).mean[0] ?? 0) > 0.999 // => true
+ * ```
+ */
+export function gpSurrogate(
+  x: readonly (readonly number[])[],
+  y: readonly number[],
+  hyper: GpHyperparameters,
+  options: GpOptions = {},
+): GpSurrogate {
+  if (x.length === 0 || y.length !== x.length)
+    throw new OmaiError('shape', 'gpSurrogate: need rows with one value each')
+  const d = x[0]?.length ?? 0
+  return buildSurrogate(
+    x,
+    y,
+    hyper,
+    options.categorical ?? new Array<boolean>(d).fill(false),
+    options.sizes ?? new Array<number>(d).fill(1),
+    false,
+  )
 }
 
 /**
@@ -211,15 +265,7 @@ export function gpPosterior(
   hyper: GpHyperparameters,
   options: GpOptions = {},
 ): { readonly mean: number[]; readonly std: number[] } {
-  const d = x[0]?.length ?? 0
-  return buildSurrogate(
-    x,
-    y,
-    hyper,
-    options.categorical ?? new Array<boolean>(d).fill(false),
-    options.sizes ?? new Array<number>(d).fill(1),
-    false,
-  ).predict(points)
+  return gpSurrogate(x, y, hyper, options).predict(points)
 }
 
 /**
@@ -227,11 +273,12 @@ export function gpPosterior(
  * s Matern-5/2 with automatic relevance determination (Hamming distance for options), noise at least 1e-6, and the
  * hyperparameters at the maximum a posteriori point of the log marginal likelihood plus Optuna's priors (on inverse
  * squared length scales lambda: -(0.1 / lambda + 0.1 lambda); Gamma(2, 1) on s; Gamma(1.1, 30) on the noise), found
- * by L-BFGS-B in log coordinates with gradients by automatic differentiation.
+ * by L-BFGS-B in log coordinates with gradients by automatic differentiation. A `noise` given in the options is held
+ * fixed (in the units of the observations) and only the kernel is fitted.
  *
  * @param x - Rows of columns in the unit cube (option indices for categorical columns).
  * @param y - Observed values.
- * @param options - Categorical columns, their sizes and the optimiser's iterations.
+ * @param options - Categorical columns, their sizes, a fixed noise and the optimiser's iterations.
  * @returns The surrogate.
  * @throws OmaiError with code `shape` when x and y differ in length or x is empty.
  * @concept gaussian-process-regression
@@ -260,11 +307,13 @@ export function fitGpSurrogate(
   const xe = asTensor(x.map(emb.embed))
   const spread = asTensor(emb.spread)
   const anchor = sliceAxis(xe, 0, 0, 1)
+  // A noise given in the units of the observations is held fixed in the units of the standardised ones.
+  const fixedNoise = options.noise === undefined ? undefined : Math.max(options.noise / (sd * sd), 1e-10)
   const objective = (theta: unknown): Value => {
     const t = theta as Value
     const inverseSquared = exp(sliceAxis(t, 0, 0, d))
     const scale = exp(sliceAxis(t, 0, d, d + 1))
-    const noise = add(exp(sliceAxis(t, 0, d + 1, d + 2)), MIN_NOISE)
+    const noise = fixedNoise === undefined ? add(exp(sliceAxis(t, 0, d + 1, d + 2)), MIN_NOISE) : asTensor([fixedNoise])
     const ell = reshape(matmul(spread, reshape(div(1, sqrt(inverseSquared)), [d, 1])), [emb.width])
     const k = covariance(ell, reshape(scale, []))
     const post = conditionGaussianProcess(k, xe, yn, anchor, { noise: reshape(noise, []) })
@@ -275,7 +324,11 @@ export function fitGpSurrogate(
     return neg(add(post.logMarginalLikelihood, prior))
   }
   // Optuna's start: unit inverse squared length scales, kernel scale and noise.
-  const theta0 = [...new Array<number>(d).fill(0), 0, Math.log(1 - 0.99 * MIN_NOISE)]
+  const theta0 = [
+    ...new Array<number>(d).fill(0),
+    0,
+    ...(fixedNoise === undefined ? [Math.log(1 - 0.99 * MIN_NOISE)] : []),
+  ]
   const fit = lbfgsb(objective, theta0, {
     bounds: { lower: -12, upper: 12 },
     maxIterations: options.maxIterations ?? 50,
@@ -285,7 +338,7 @@ export function fitGpSurrogate(
   const hyper: GpHyperparameters = {
     lengthScales: theta.slice(0, d).map((v) => 1 / Math.sqrt(Math.exp(v))),
     kernelScale: Math.exp(theta[d] ?? 0),
-    noise: Math.exp(theta[d + 1] ?? 0) + MIN_NOISE,
+    noise: fixedNoise ?? Math.exp(theta[d + 1] ?? 0) + MIN_NOISE,
   }
   return buildSurrogate(x, y, hyper, categorical, sizes, true)
 }
