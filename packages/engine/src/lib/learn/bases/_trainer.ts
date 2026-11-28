@@ -14,6 +14,7 @@ import {
   fromStorage,
   item,
   reshape,
+  searchsorted,
   softmax,
   type Tensor,
   type TensorLike,
@@ -28,9 +29,14 @@ import { type EstimatorKind, type FittedFacts, type LearnData, requireTargets, t
 export const heldOut = (n: number, fraction: number | undefined): number =>
   fraction === undefined || fraction <= 0 ? 0 : Math.max(1, Math.round(n * fraction))
 
-/** Rows for `fitAlgorithm`: class labels for a classifier, else targets (the features themselves without any). */
-export const tabular = (kind: EstimatorKind, d: LearnData): TabularData =>
-  kind === 'classifier' && d.y !== undefined ? xyClasses(d.x, d.y) : xy(d.x, d.y ?? d.x)
+/**
+ * Rows for `fitAlgorithm`: for a classifier the labels as indices into the sorted labels of the training rows
+ * (`classes`, so labels need not be `0 .. k - 1`), else targets (the features themselves without any).
+ */
+export const tabular = (kind: EstimatorKind, d: LearnData, classes?: readonly number[]): TabularData =>
+  kind === 'classifier' && d.y !== undefined
+    ? xyClasses(d.x, classes === undefined ? d.y : searchsorted(classes, d.y))
+    : xy(d.x, d.y ?? d.x)
 
 export type Metrics = Readonly<Record<string, (prediction: Value, target: Value) => number>>
 

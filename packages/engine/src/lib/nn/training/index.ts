@@ -1,7 +1,11 @@
 /**
  * Training loops for modules, part of `omai-engine/nn`: the functional train step and its state, the traced `fit`
- * loop over a dataset, Lightning-style callbacks for logging, early stopping and checkpoints, and saving and loading
- * module state (including PyTorch state dicts).
+ * loop over a dataset, Lightning-style callbacks for logging, early stopping and checkpoints, several modules trained
+ * against one another (`alternatingAlgorithm`, GANs), and saving and loading module state (including PyTorch state
+ * dicts). `fit` takes a loss of predictions and targets or any objective of the parameters and a minibatch (a VAE's
+ * ELBO, a contrastive, preference or physics-informed loss), readouts of the parameters kept at chosen steps (a field on
+ * a grid, samples, a metric) for a figure to play back, and phases (Adam, then L-BFGS over the whole dataset), so a
+ * training run of one model is composed from these calls rather than written as a loop.
  *
  * @inline
  */
