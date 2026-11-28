@@ -1133,6 +1133,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 - `newton-cotes.ts`: `trapezoid`, `simpson`, `cumulativeTrapezoid`, `romberg` (step records).
 - `gauss.ts`: `gaussLegendre`, `gaussHermite`, `gaussLaguerre`, `gaussJacobi`, `fixedQuad`, `normalExpectation`.
+- `_rules.ts` (private): the Gauss rules as plain arrays (Golub-Welsch, Newton for Legendre beyond 64 points) in one bounded
+  cache keyed by family, order and parameters; `gauss.ts` hands out copies, the message-passing numerics read the arrays.
 - `adaptive.ts`: `quad` (Gauss-Kronrod G7-K15, globally adaptive, infinite limits, breakpoints, traced intervals; a run
   of `quadAlgorithm`, whose step bisects the worst interval, with the `quadContract` paths `quad/estimate`, `quad/error`,
   `quad/intervals`, `quad/split`), `adaptiveSimpson`, `tanhSinh`.
