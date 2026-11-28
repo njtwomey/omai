@@ -22,6 +22,18 @@ export function withLevel<T>(fn: (level: number) => T): T {
   }
 }
 
+/**
+ * Whether a reverse-mode transform is running around the current call (one of its traces is claimed and not finished):
+ * operations done now may be recorded on its tape and differentiated later.
+ */
+export function insideReverse(): boolean {
+  for (const frame of frames) {
+    for (const trace of frame)
+      if ((trace as { kind?: unknown }).kind === 'reverse' && trace.finished !== true) return true
+  }
+  return false
+}
+
 /** Register a trace with the transform that is running at its level, so it is finished when that transform ends. */
 export function claimTrace<T extends Trace>(trace: T): T {
   if (trace.level === depth) frames[frames.length - 1]?.push(trace)
