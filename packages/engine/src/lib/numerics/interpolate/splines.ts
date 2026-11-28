@@ -288,7 +288,8 @@ export function cubicSpline(
 
 /**
  * A B-spline (scipy.interpolate.BSpline): sum_i c_i B_{i,k}(x) on knots t. The basis is built by the Cox-de Boor
- * recursion with operations, so the spline is differentiable in its coefficients and the query points.
+ * recursion with operations, so the spline is differentiable in its coefficients and the query points; concrete points
+ * are evaluated from the k + 1 basis functions that are not zero there (O(log n + k^2) a point, the same values).
  */
 export interface BSpline {
   readonly knots: Tensor

@@ -178,6 +178,24 @@ describe('non-finite data reach only the queries that use them (NC-2)', () => {
     }
   })
 
+  it('regularGridInterpolator gives scipy RegularGridInterpolator', () => {
+    // An infinite value at the corner (3, 1) reaches only the cell that uses it.
+    const grid = [
+      [0, 10],
+      [1, 11],
+      [2, 12],
+      [3, inf],
+    ]
+    const at = [
+      [0.5, 0.5],
+      [1.5, 0.25],
+      [2.5, 0.5],
+    ]
+    expect(toArray(I.regularGridInterpolator([xp, [0, 1]], grid)(at))).toEqual([5.5, 4, inf])
+    const nearest = I.regularGridInterpolator([xp, [0, 1]], grid, { method: 'nearest' })
+    expect(toArray(nearest([...at.slice(0, 2), [2.6, 0.7]]))).toEqual([0, 1, inf])
+  })
+
   it('the derivatives stay finite where the data a query uses are', () => {
     // On [0, 1] the slope is 1; on [2, 3] it is 3 - Infinity. A NaN query touches only the first interval's data.
     const dx = toArray(grad((x: Value) => sum(I.interp(x, xp, [0, 1, inf, 3])))(tensor([0.5, 2.5])) as Value)

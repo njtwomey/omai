@@ -23,7 +23,7 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
-import { bspline, interp, interp1d, makeInterpSpline, notAKnot } from './index.ts'
+import { bspline, interp, interp1d, makeInterpSpline, notAKnot, regularGridInterpolator } from './index.ts'
 
 /** The bits of some values (serialised as typed arrays, so -0 and the non-finite numbers count). */
 const bits = (...values: Value[]): string =>
@@ -37,6 +37,10 @@ const weights = cos(mul(arange(26), 0.9))
 // Zeros of both signs, which the dense product turned into +0.
 const zeros = mul(data, 0)
 const wide = stack([data, sin(mul(arange(9), 0.4))], 1)
+// A 9 x 5 grid of values, and points inside it, on its knots and beyond it.
+const outer = reshape(mul(cos(mul(arange(45), 0.77)), 2), [9, 5])
+const points = stack([linspace(-1.4, 3.4, 12), linspace(-0.3, 2.2, 12)], 1)
+const inner = stack([linspace(-0.6, 2.6, 7), linspace(0.1, 1.9, 7)], 1)
 
 /** Every pinned computation, by name. */
 function pinned(): Record<string, string> {
@@ -96,6 +100,16 @@ function pinned(): Record<string, string> {
       bspline(clamped, coefficients, 3).evaluate(queries, -1),
       bspline(clamped, coefficients, 3).integrate(-0.5, 2.5),
     ),
+    'regular grid': bits(
+      ...(['linear', 'nearest'] as const).flatMap((method) => {
+        const axes = [knots, linspace(0, 2, 5)]
+        const surface = regularGridInterpolator(axes, outer, { method, boundsError: false })
+        const ahead = regularGridInterpolator(axes, outer, { method, boundsError: false, fillValue: null })
+        return [surface(points), ahead(points), surface(take(points, 3))]
+      }),
+      grad((p: Value) => sum(regularGridInterpolator([knots, linspace(0, 2, 5)], outer)(p)))(inner) as Value,
+      grad((v: Value) => sum(regularGridInterpolator([knots, linspace(0, 2, 5)], v)(inner)))(outer) as Value,
+    ),
     makeInterpSpline: bits(
       ...[1, 2, 3, 5].map((k) => makeInterpSpline(knots, data, k).evaluate(queries)),
       makeInterpSpline(knots, data).evaluate(queries, 1),
@@ -116,11 +130,12 @@ const PINS: Record<string, string> = {
   'interp1d splines': '081e6997a1878539',
   'bspline values': '63c66bdc8ee32f8a',
   'bspline calculus': '8bab8c7e9dee1fea',
+  'regular grid': '15e53519fed2022d',
   makeInterpSpline: 'b016e97d401243b9',
 }
 
 describe('interpolation pinned bit for bit', () => {
-  it('values, gradients and tangents of interp, interp1d and B-splines', () => {
+  it('values, gradients and tangents of interp, interp1d, regular grids and B-splines', () => {
     expect(pinned()).toEqual(PINS)
   })
 })

@@ -24,6 +24,7 @@ import {
   promoteFloat,
   reshape,
   segmentSum,
+  sizeOf,
   sliceAxis,
   sub,
   sum,
@@ -322,7 +323,9 @@ function pick(xs: readonly number[], v: number, method: 'nearest' | 'previous' |
 
 /**
  * Piecewise-linear interpolation of 1-D data (numpy.interp): values outside the range are fp[0] and fp[-1] (or
- * `left` and `right`), and with a period the coordinates wrap. Differentiable in x and fp.
+ * `left` and `right`), and with a period the coordinates wrap. Differentiable in x and fp. Each query's interval is
+ * found by bisection (O(m log n) time, O(m) memory), and a value of fp that is not finite reaches only the queries
+ * whose interval uses it, as in numpy.
  *
  * @param x - Query points.
  * @param xp - Increasing data coordinates.
@@ -419,6 +422,8 @@ export interface Interp1dOptions {
 /**
  * One-dimensional interpolation of several kinds (scipy.interpolate.interp1d): linear, nearest, previous, next, and
  * splines of degree 0 (`zero`), 1 (`slinear`), 2 (`quadratic`), 3 (`cubic`) and 5. Values are linear in y along axis 0.
+ * Linear, nearest, previous and next read the data at each query's interval (O(m log n)); inside the data range a
+ * value that is not finite reaches only the queries that use it (numpy's rule for linear interpolation).
  *
  * @param x - Increasing coordinates `[n]`.
  * @param y - Values `[n, ...]`.
@@ -471,6 +476,92 @@ export function interp1d(x: TensorLike, y: TensorLike, options: Interp1dOptions 
   }
 }
 
+/**
+ * Multilinear or nearest interpolation of concrete grid values `[n_0, ..., n_{d-1}, ...]` at queries `[m, d]` from the
+ * corners of each query's cell: the 2^d values around it are combined axis by axis from axis 0 as (0 + (1 - t_k) a) +
+ * t_k b (0 + v for an axis of one point, and for the one value nearest picks), which is the arithmetic of contracting
+ * the dense `[m, n_k]` weights axis by axis, so the values are those bit for bit, in O(m 2^d) instead of O(m n_0 R).
+ * As there, a query whose t_k is not finite on an axis of more than one point is NaN; a non-finite grid value reaches
+ * only the cells that use it. Returns `[m, w]` values, w the size of the trailing axes.
+ */
+function gridCorners(
+  axes: readonly (readonly number[])[],
+  values: Tensor,
+  qp: ArrayLike<number>,
+  method: 'linear' | 'nearest',
+): Float64Array {
+  const d = axes.length
+  const vd = values.data
+  const m = d === 0 ? 0 : qp.length / d
+  const strides = new Array<number>(d)
+  let stride = sizeOf(values.shape.slice(d))
+  const width = stride
+  for (let k = d - 1; k >= 0; k--) {
+    strides[k] = stride
+    stride *= axes[k]?.length ?? 1
+  }
+  const out = new Float64Array(m * width)
+  const lower = new Int32Array(d)
+  const s = new Float64Array(d)
+  const t = new Float64Array(d)
+  const corners = new Float64Array(d === 0 ? 1 : 1 << (d - 1))
+  for (let r = 0; r < m; r++) {
+    if (method === 'nearest') {
+      let offset = 0
+      for (let k = 0; k < d; k++)
+        offset += pick(axes[k] as number[], qp[r * d + k] as number, 'nearest') * (strides[k] ?? 0)
+      for (let c = 0; c < width; c++) out[r * width + c] = 0 + (vd[offset + c] as number)
+      continue
+    }
+    let finite = true
+    for (let k = 0; k < d; k++) {
+      const xs = axes[k] as number[]
+      if (xs.length === 1) continue
+      const x = qp[r * d + k] as number
+      const i = interval(xs, x)
+      const tk = (x - (xs[i] ?? 0)) * (1 / ((xs[i + 1] ?? 0) - (xs[i] ?? 0)))
+      lower[k] = i
+      t[k] = tk
+      s[k] = 1 - tk
+      if (!Number.isFinite(tk)) finite = false
+    }
+    if (!finite) {
+      out.fill(Number.NaN, r * width, (r + 1) * width)
+      continue
+    }
+    const single0 = (axes[0]?.length ?? 1) === 1
+    const s0 = s[0] as number
+    const t0 = t[0] as number
+    const base0 = (lower[0] as number) * (strides[0] ?? 0)
+    for (let c = 0; c < width; c++) {
+      // Axis 0 at every corner of axes 1..d-1 (bit k - 1 of b picks the upper end on axis k).
+      for (let b = 0; b < corners.length; b++) {
+        let offset = base0 + c
+        for (let k = 1; k < d; k++) {
+          const up = (axes[k]?.length ?? 1) > 1 ? (b >> (k - 1)) & 1 : 0
+          offset += ((lower[k] as number) + up) * (strides[k] ?? 0)
+        }
+        const a = vd[offset] as number
+        corners[b] = single0 ? 0 + a : 0 + s0 * a + t0 * (vd[offset + (strides[0] ?? 0)] as number)
+      }
+      // Then each further axis, pairing the corners that differ on it.
+      let count = corners.length
+      for (let k = 1; k < d; k++) {
+        count >>= 1
+        const single = (axes[k]?.length ?? 1) === 1
+        const sk = s[k] as number
+        const tk = t[k] as number
+        for (let j = 0; j < count; j++) {
+          const lo = corners[2 * j] as number
+          corners[j] = single ? 0 + lo : 0 + lo * sk + (corners[2 * j + 1] as number) * tk
+        }
+      }
+      out[r * width + c] = corners[0] as number
+    }
+  }
+  return out
+}
+
 /** Options of {@link regularGridInterpolator}. */
 export interface RegularGridOptions {
   readonly method?: Exclude<GridMethod, 'previous' | 'next' | 'zero' | 'quadratic'>
@@ -484,7 +575,8 @@ export interface RegularGridOptions {
  * Interpolation on a rectilinear grid in any dimension (scipy.interpolate.RegularGridInterpolator): multilinear,
  * nearest-neighbour, or tensor-product splines (slinear, cubic, quintic), all linear in the grid values. Each axis
  * contributes weights `[q, n_k]`, and the values are contracted with them axis by axis, so the result is
- * differentiable in the values and (for linear and spline methods) the query points.
+ * differentiable in the values and (for linear and spline methods) the query points; concrete linear and nearest
+ * queries read only the 2^d corners of their cell, with the same values.
  *
  * @param points - The grid coordinates of each axis.
  * @param values - Grid values `[n_1, ..., n_d, ...]`.
@@ -525,25 +617,40 @@ export function regularGridInterpolator(
     if (q.shape[q.shape.length - 1] !== d)
       throw new OmaiError('shape', `regularGridInterpolator: query points must have ${d} coordinates`)
     const m = q.shape[0] ?? 0
-    const qp = toFlat(primalOf(q))
-    const outside = Array.from({ length: m }, (_, r) =>
-      axes.some((xs, k) => (qp[r * d + k] ?? 0) < (xs[0] ?? 0) || (qp[r * d + k] ?? 0) > (xs[xs.length - 1] ?? 0)),
-    )
-    if (boundsError && outside.some(Boolean))
-      throw new OmaiError('value', 'regularGridInterpolator: a query point is outside the grid')
-    // Contract axis 0 by matrix product, then each further axis by a per-point weighted sum.
-    let acc: Value = matmul(
-      axisWeights(axes[0] as number[], reshape(sliceAxis(q, 1, 0, 1), [m]), method),
-      reshape(v, [axes[0]?.length ?? 0, -1]),
-    )
-    for (let k = 1; k < d; k++) {
-      const nk = axes[k]?.length ?? 0
-      const w = axisWeights(axes[k] as number[], reshape(sliceAxis(q, 1, k, k + 1), [m]), method)
-      acc = sum(mul(reshape(acc, [m, nk, -1]), reshape(w, [m, nk, 1])), 1)
+    const qp = primalOf(q).data
+    const outside = new Uint8Array(m)
+    let anyOutside = false
+    for (let r = 0; r < m; r++) {
+      for (let k = 0; k < d; k++) {
+        const xs = axes[k] as number[]
+        const x = qp[r * d + k] as number
+        if (x < (xs[0] ?? 0) || x > (xs[xs.length - 1] ?? 0)) {
+          outside[r] = 1
+          anyOutside = true
+          break
+        }
+      }
     }
-    let out: Value = acc
-    if (options.fillValue !== null && outside.some(Boolean)) {
-      out = where(fromStorage(Uint8Array.from(outside, Number), [m, 1], 'bool'), options.fillValue ?? Number.NaN, out)
+    if (boundsError && anyOutside)
+      throw new OmaiError('value', 'regularGridInterpolator: a query point is outside the grid')
+    let out: Value
+    if ((method === 'linear' || method === 'nearest') && !isTraced(q) && !isTraced(v)) {
+      out = fromStorage(gridCorners(axes, v, qp, method), [m, sizeOf(trailing)], 'float64')
+    } else {
+      // Contract axis 0 by matrix product, then each further axis by a per-point weighted sum.
+      let acc: Value = matmul(
+        axisWeights(axes[0] as number[], reshape(sliceAxis(q, 1, 0, 1), [m]), method),
+        reshape(v, [axes[0]?.length ?? 0, -1]),
+      )
+      for (let k = 1; k < d; k++) {
+        const nk = axes[k]?.length ?? 0
+        const w = axisWeights(axes[k] as number[], reshape(sliceAxis(q, 1, k, k + 1), [m]), method)
+        acc = sum(mul(reshape(acc, [m, nk, -1]), reshape(w, [m, nk, 1])), 1)
+      }
+      out = acc
+    }
+    if (options.fillValue !== null && anyOutside) {
+      out = where(fromStorage(outside, [m, 1], 'bool'), options.fillValue ?? Number.NaN, out)
     }
     const shaped = reshape(out, [m, ...trailing])
     return single ? reshape(shaped, trailing) : shaped
