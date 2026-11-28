@@ -880,7 +880,8 @@ lambdify values)
 
 oracle: jax and torch for derivative values; finite differences in property tests
 - `reverse.ts`: the reverse-mode trace (one node per traced value, recorded by the values themselves), `backward` (the
-  reverse sweep), higher-order reverse mode by nesting.
+  reverse sweep: nodes marked in a depth-first sort, cotangents in integer slots), `pullbackOf` (the same sweep with the
+  graph sorted once, for a pullback called many times), higher-order reverse mode by nesting.
 - `forward.ts`: the forward-mode trace (dual numbers).
 - `taylor.ts`: Taylor-mode differentiation (jets, a truncated power series per value): the jet trace, `jet` (the
   `jax.experimental.jet` convention: derivative coefficients in and out), `taylorCoefficients` (normalised coefficients
