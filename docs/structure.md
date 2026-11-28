@@ -735,7 +735,9 @@ oracle: numpy, jax for derivative rules
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
   Convolutions are composed in `numerics/convolution` (im2col and matmul), so a backend needs no conv kernel; WASM and
   WebGPU backends implement the interface later.
-- `cpu.ts` and `_cpu/elementwise.ts`, `_cpu/reduce.ts`, `_cpu/structure.ts`, `_cpu/sort.ts`: the reference CPU backend.
+- `cpu.ts` and `_cpu/elementwise.ts`, `_cpu/reduce.ts`, `_cpu/structure.ts`, `_cpu/sort.ts`: the reference CPU backend
+  (`matmul` in 4 x 4 register blocks for every dtype and transpose flag; transposes, slices and pads by the closure-free
+  strided copies of `_cpu/_util.ts`).
 - `ops/arithmetic.ts`: `add`, `sub`, `mul`, `div`, `floorDiv`, `mod`, `pow`, `neg`, `abs`, `sign`, `maximum`,
   `minimum`, `clip`, `reciprocal`.
 - `ops/math.ts`: exponentials, logarithms, roots, trigonometric and hyperbolic functions and inverses, `sigmoid`,

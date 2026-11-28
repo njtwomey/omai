@@ -24,7 +24,7 @@ export function broadcastIndex(outShape: Shape, inShape: Shape): Int32Array {
     for (let i = 0; i < size; i++) map[i] = i
     return map
   }
-  if (sizeOf(inShape) === 1) return map
+  if (sizeOf(inShape) === 1 || size === 0) return map
   const rank = outShape.length
   const inStrides = stridesOf(inShape)
   const strides = new Array<number>(rank).fill(0)
@@ -32,10 +32,116 @@ export function broadcastIndex(outShape: Shape, inShape: Shape): Int32Array {
     const outAxis = rank - inShape.length + axis
     strides[outAxis] = (inShape[axis] ?? 1) === 1 ? 0 : (inStrides[axis] ?? 0)
   }
-  walkStrided(outShape, strides, (i, offset) => {
-    map[i] = offset
-  })
+  const { extents, steps } = mergeAxes(outShape, strides)
+  const last = extents.length - 1
+  const n = extents[last] ?? 1
+  const step = steps[last] ?? 0
+  const counter = new Array<number>(Math.max(last, 0)).fill(0)
+  let offset = 0
+  for (let i = 0; i < size; ) {
+    for (let k = 0, o = offset; k < n; k++, o += step) map[i++] = o
+    offset += nextRow(counter, extents, steps)
+  }
   return map
+}
+
+// The axes of a strided walk with the ones that can be merged merged: an axis of extent 1 is dropped, and an axis joins the
+// one before it when the walk steps over the pair as one run (the stride of the outer axis is the extent times the stride of
+// the inner one). A slice of whole rows becomes one run, a transpose of a matrix keeps its two axes.
+function mergeAxes(shape: Shape, strides: readonly number[]): { readonly extents: number[]; readonly steps: number[] } {
+  const extents: number[] = []
+  const steps: number[] = []
+  for (let a = 0; a < shape.length; a++) {
+    const n = shape[a] ?? 1
+    const s = strides[a] ?? 0
+    if (n === 1) continue
+    const last = extents.length - 1
+    if (last >= 0 && steps[last] === s * n) {
+      extents[last] = (extents[last] as number) * n
+      steps[last] = s
+    } else {
+      extents.push(n)
+      steps.push(s)
+    }
+  }
+  return { extents, steps }
+}
+
+// Advance the counter of the outer axes (all but the last of `extents`) by one row; returns how far the offset moves.
+function nextRow(counter: number[], extents: readonly number[], steps: readonly number[]): number {
+  let delta = 0
+  for (let axis = counter.length - 1; axis >= 0; axis--) {
+    const c = (counter[axis] as number) + 1
+    const s = steps[axis] as number
+    if (c < (extents[axis] as number)) {
+      counter[axis] = c
+      return delta + s
+    }
+    delta -= s * (c - 1)
+    counter[axis] = 0
+  }
+  return delta
+}
+
+// A run of adjacent elements at least this long is copied with `set` (one view and a memory copy, about 40 ns) rather than
+// element by element (about 1 ns each).
+const RUN = 48
+
+/**
+ * Copy the elements of `src` at the offsets `base + sum(index[a] * strides[a])` of the multi-indices of `shape`, in
+ * row-major order, into `out` from 0: a transpose or a slice. A loop over rows with the copy inlined (no call per element):
+ * axes are merged where the walk allows, the last axis is a plain loop, and long runs of adjacent elements are one `set`.
+ * An offset outside `src` reads 0, as an element read with `?? 0` does.
+ */
+export function gatherStrided<D extends DType>(
+  out: Storage<D>,
+  src: Storage<D>,
+  shape: Shape,
+  strides: readonly number[],
+  base = 0,
+): void {
+  const size = sizeOf(shape)
+  if (size === 0) return
+  const { extents, steps } = mergeAxes(shape, strides)
+  const last = extents.length - 1
+  const n = extents[last] ?? 1
+  const step = steps[last] ?? 0
+  const counter = new Array<number>(Math.max(last, 0)).fill(0)
+  let offset = base
+  for (let i = 0; i < size; i += n) {
+    if (step === 1 && n >= RUN && offset >= 0 && offset + n <= src.length) out.set(src.subarray(offset, offset + n), i)
+    else for (let k = 0, o = offset; k < n; k++, o += step) out[i + k] = src[o] ?? 0
+    offset += nextRow(counter, extents, steps)
+  }
+}
+
+/**
+ * The reverse of {@link gatherStrided}: element `i` of `src` (row-major over `shape`) goes to `out` at its strided offset, a
+ * pad or the vjp of a slice. With `accumulate` it is added to what is there (`out[o] + src[i]`: into a zeroed buffer a -0
+ * becomes +0, as it always did); without, it is copied, long runs with one `set`. An offset outside `out` is skipped.
+ */
+export function scatterStrided<D extends DType>(
+  out: Storage<D>,
+  src: Storage<D>,
+  shape: Shape,
+  strides: readonly number[],
+  base: number,
+  accumulate: boolean,
+): void {
+  const size = sizeOf(shape)
+  if (size === 0) return
+  const { extents, steps } = mergeAxes(shape, strides)
+  const last = extents.length - 1
+  const n = extents[last] ?? 1
+  const step = steps[last] ?? 0
+  const counter = new Array<number>(Math.max(last, 0)).fill(0)
+  let offset = base
+  for (let i = 0; i < size; i += n) {
+    if (accumulate) for (let k = 0, o = offset; k < n; k++, o += step) out[o] = (out[o] ?? 0) + (src[i + k] ?? 0)
+    else if (step === 1 && n >= RUN && offset >= 0 && offset + n <= out.length) out.set(src.subarray(i, i + n), offset)
+    else for (let k = 0, o = offset; k < n; k++, o += step) out[o] = src[i + k] ?? 0
+    offset += nextRow(counter, extents, steps)
+  }
 }
 
 /**
