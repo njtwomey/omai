@@ -176,7 +176,7 @@ tried and were not clearly better (under a load of 25 to 30 the three differ by 
 
 ### The built arena, measured
 
-`valueAndGrad`, `grad`, `gradAndAux`, `jvp`, the Jacobians, `hessian`, `hvp`, `vhp` and `vmap` are scoped; the same benchmark as above, the arena on or off
+The benchmark is `scripts/perf/arena-workloads.ts` (`--only`, `--rounds`; wall and CPU time in one table). `valueAndGrad`, `grad`, `gradAndAux`, `jvp`, the Jacobians, `hessian`, `hvp`, `vhp` and `vmap` are scoped; the same benchmark as above, the arena on or off
 at run time in one process, alternating block by block (31 rounds, three runs on wall time and three on CPU time, the machine at a load
 of 22 to 30). Plain allocator time over arena time (above 1 is faster); the range is over the medians of the three runs, and in brackets
 the ratio of the fastest blocks.
@@ -189,7 +189,8 @@ the ratio of the fastest blocks.
 | MLP gradient, 16 x 8 x 16 | 1.01 to 1.07 (1.04) | 0.99 to 1.00 (1.00 to 1.01) |
 | MLP gradient, 64 x 20 x 64 (arrays above 1 KB stay on the heap) | 0.97 to 1.00 (0.94 to 0.97) | not taken |
 
-The MLP, whose arrays are mostly wider than the window, does not change within the noise. Every state and every tape entry of L-BFGS, BFGS,
+The MLP, whose arrays are mostly wider than the window, does not change within the noise, and a gradient in which no array reaches the window
+pays only the scope: a gradient of 4 values took 3.0 us with the arena off and 3.2 us on at the median (2.8 and 2.75 us at the fastest). Every state and every tape entry of L-BFGS, BFGS,
 Newton, Newton-CG and the trust-region method, every transition of HMC and NUTS, a NUTS run with window adaptation and two Laplace fits are
 the same bits with the arena on and off (`optim/minimize/arena.test.ts`, `sampling/hamiltonian/arena.test.ts`,
 `probprog/variational/engines/laplace.arena.test.ts`), and the pinned and golden tests of 157 files of the autodiff, optimiser, sampler and
