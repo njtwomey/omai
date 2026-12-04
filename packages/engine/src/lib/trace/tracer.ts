@@ -6,10 +6,12 @@
 
 import { type Json, VERSION } from '../base/index.ts'
 import { isTensor, type NestedArray, tensor, type Value } from '../tensor/index.ts'
-import type { Run, RunStatus, TensorRole, TraceEvent } from './events.ts'
+import { EventTape } from './_tape.ts'
+import type { RunStatus, TensorRole, TraceEvent } from './events.ts'
 import { changed, channelSelected, childPolicy, onSchedule, policies, type TracePolicy } from './policy.ts'
 import { schemaToJson, type TraceSchema } from './schema.ts'
 import { subsample, summarise } from './summaries.ts'
+import type { RunView, Tape } from './tape.ts'
 
 /**
  * Where trace events go. Algorithms emit through a {@link RunHandle}; they never log to the console.
@@ -35,15 +37,21 @@ export const nullTracer: Tracer = { enabled: false, emit: () => {} }
 
 /** A tracer that keeps every event in memory, and can be asked to let one go. */
 export interface Recorder extends Tracer {
+  /** The events held, in order (the tape's log: the same array while events are appended). */
   readonly events: readonly TraceEvent[]
-  run(): Run
+  /** The tape the events are kept on: an append-only log with an index per path that is built when a read asks. */
+  readonly tape: Tape
+  /** The tape as it stands now, as a run: a view made in constant time, not a copy of the events. */
+  run(): RunView
   /** Drop one recorded event (the oldest of a path whose subscription keeps a window); an unknown one is ignored. */
   forget(event: TraceEvent): void
 }
 
 /**
- * A tracer that records events in memory, to export, replay or plot afterwards. `forget` drops an event it holds, by
- * identity, so the order of the rest is untouched.
+ * A tracer that records events in memory, to export, replay or plot afterwards. The events go on a {@link Tape}, an
+ * append-only log: `run()` returns a view of it made in constant time, and the readers of `query.ts` answer from an index
+ * that is built when a read asks, not when an event is written. `forget` drops an event it holds, by identity, so the
+ * order of the rest is untouched.
  *
  * @returns The recorder.
  * @concept tracing
@@ -62,19 +70,20 @@ export interface Recorder extends Tracer {
  * ```
  */
 export function recorder(): Recorder {
-  const events: TraceEvent[] = []
+  const tape = new EventTape()
   return {
     enabled: true,
-    events,
+    tape,
+    get events() {
+      return tape.events
+    },
     emit: (event) => {
-      events.push(event)
+      tape.append(event)
     },
     forget: (event) => {
-      // The forgotten event is usually near the end (a path's window of the last few), so search from there.
-      const i = events.lastIndexOf(event)
-      if (i >= 0) events.splice(i, 1)
+      tape.forget(event)
     },
-    run: () => ({ schema: 'omai.run/1', events: [...events] }),
+    run: () => tape.view(),
   }
 }
 

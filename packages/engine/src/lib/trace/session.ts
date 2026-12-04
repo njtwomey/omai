@@ -25,6 +25,7 @@ import {
 } from './contract.ts'
 import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
+import type { Tape } from './tape.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
 /** A method's configuration: its knobs' values. */
@@ -190,8 +191,16 @@ export interface Session<S, C extends Config = Config, K extends string = string
   probe(t: number, path: K, args?: Json): Derived
   /** A bespoke record of the method, from the tape so far. */
   project(name: string, options?: Json): Derived | undefined
-  /** The tape so far. */
+  /**
+   * The tape so far, as a view made in constant time: it reads the live tape as it stood at the call, so a page may call
+   * it at every version and read a series for each chart without copying the events.
+   */
   run(): Run
+  /**
+   * The tape itself, on the sessions `session` makes that keep one (not under `logs: 'off'` without a past): for code that
+   * wants only the events added since it last looked (`tape.since`), or to know whether any event was forgotten.
+   */
+  readonly tape?: Tape
   /** The steps at which an event has fired so far. */
   stepsOf(event: K): readonly number[]
 }
@@ -329,8 +338,8 @@ export function session<S, C extends Config, K extends string = string>(
     const now = current()
     if (t === now.t) return now.state
     if (t > now.t || t < 0) throw new OmaiError('value', `${method.name}: step ${t} has not been reached`)
-    // `seek` only reads the tape: hand it the live events, not a copy of all of them.
-    if (past && rec !== undefined) return seek(raw, { schema: 'omai.run/1', events: rec.events }, t, { key: root })
+    // `seek` only reads the tape: a view of it, which finds its checkpoint in the index.
+    if (past && rec !== undefined) return seek(raw, rec.run(), t, { key: root })
     // Without a past the run is replayed from its start, with the same keys: from `init`, or from a fork's first state.
     if (options.start === undefined) return runAlgorithm(raw, { key: root, maxSteps: t }).state
     if (origin === undefined)
@@ -377,6 +386,7 @@ export function session<S, C extends Config, K extends string = string>(
       return p(self.run(), projectOptions)
     },
     run: () => (rec === undefined ? { schema: 'omai.run/1', events: [] } : rec.run()),
+    ...(rec === undefined ? {} : { tape: rec.tape }),
     stepsOf: (ev) => sched.stepsOf(ev).slice(),
   }
   const mode = options.mode ?? 'live'

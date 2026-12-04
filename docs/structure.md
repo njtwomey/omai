@@ -943,8 +943,17 @@ oracle: jax and torch for derivative values; finite differences in property test
   `onSchedule`, `selected` and `changed`), `childPolicy` (propagation to inner algorithms).
 - `summaries.ts`: tensor summaries (norm, mean, standard deviation, extremes, histogram, sparsity) used at summary
   detail (`summarise`), and `subsample`.
-- `tracer.ts`: `Tracer`, `nullTracer`, `recorder` (with `forget`, so a kept window can let its oldest event go),
-  `tee`, `filtered`, `startRun`, `RunHandle` (applies the policy).
+- `tracer.ts`: `Tracer`, `nullTracer`, `recorder` (with `forget`, so a kept window can let its oldest event go; its `run()` is
+  a view of its tape, not a copy), `tee`, `filtered`, `startRun`, `RunHandle` (applies the policy).
+- `tape.ts` and `_tape.ts`: the recorder's tape. `Tape` is an append-only log of events with an index per path (metric
+  name, tensor name, message kind, frames, episodes, runs, ends, checkpoints) that is built when a read asks, never when an
+  event is written; a window's `forget` leaves a tombstone and the log is compacted in place once a quarter of it is dead
+  (a serial per event, kept from the first compaction, keeps views and cursors valid). `RunView` is a `Run` that reads the
+  tape as it stood when it was made, in constant time (its `events` is built from the log on first use); the readers of
+  `query.ts` and `seek` answer from the index when given one and scan a hand-made `Run` with the same answers. An event a
+  window forgets later is gone from every view that reads through the index; an `events` array a view has built keeps its
+  events. `tape.since(cursor)`, `tape.forgotten` and `tape.version` serve code that wants only what is new. `_tape.ts` is
+  the implementation (`EventTape`, the view class, `readerOf`), not exported.
 - `algorithm.ts`: `Algorithm<S, K>` (`init`, `step`, `done`, `observe`, `schema`, `serialise`), `StepContext<K>`,
   `runAlgorithm`, `iterate` (a generator for live views), `runFor` (budgeted slices that continue exactly; the budget
   is a step count or milliseconds of an injected clock, since published code reads no clocks).
@@ -994,8 +1003,8 @@ oracle: jax and torch for derivative values; finite differences in property test
   (the tracer that renames native channels to paths, passes only what is subscribed and due, and holds a path's
   `keep` window by having the recorder forget its oldest events as new ones arrive, the budget counting what is held).
 - `session.ts`: `Method<S, C, K>` and `defineMethod` (config space, `make`, contract, defaults, named hooks,
-  projections; `K` inferred from the contract), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run`,
-  `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
+  projections; `K` inferred from the contract), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run` (a
+  view of the tape in constant time), `tape` (optional, the recorder's tape), `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
   steps a subscribed path is due (none under `off`); with `past: false` (what `fit` passes) it keeps no checkpoints
   whatever it logs, and `stateAt`, `probe` and `fork` replay the run from its start.
 - `serialise.ts`: `stateToJson` and `stateFromJson`, generic checkpoint serialisation of states made of tensors, typed
