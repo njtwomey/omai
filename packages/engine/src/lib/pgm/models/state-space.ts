@@ -1,21 +1,19 @@
 /**
  * State-space models: hidden Markov models with categorical or Gaussian emissions (hmmlearn style), with their chain
  * potentials, sampling and conversion to a dynamic Bayes network, and linear dynamical systems (linear-Gaussian
- * state-space models), with unrolling to a linear-Gaussian network, sampling and the exact smoothing posterior.
+ * state-space models), with unrolling to a linear-Gaussian network, sampling and the exact smoothing posterior (the
+ * Kalman filter and the Rauch-Tung-Striebel smoother of `dynamics/filtering`, linear in the length).
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { kalmanPredict, kalmanUpdate, rtsStep } from '../../dynamics/filtering/index.ts'
 import { foldIn, type Key, normal, uniform } from '../../random/index.ts'
+import { asTensor, item, stack, sum, toArray, type Value } from '../../tensor/index.ts'
 import { checkSquare, choleskyLower, dotVec, logdetPositive, matVec, type Rows, solveVector, sub } from '../_dense.ts'
 import { gaussianFromMoments, gaussianLogValue } from '../gaussian-factor.ts'
 import type { ChainModel } from '../inference/chain.ts'
 import { type DynamicBayesNet, dynamicBayesNet } from './dynamic.ts'
-import {
-  type LinearGaussianBayesNet,
-  type LinearGaussianNode,
-  linearGaussianBayesNet,
-  linearGaussianPosterior,
-} from './linear-gaussian.ts'
+import { type LinearGaussianBayesNet, type LinearGaussianNode, linearGaussianBayesNet } from './linear-gaussian.ts'
 
 /** The emission model of a hidden Markov model: a table over symbols, or a Gaussian per state. */
 export type HmmEmission =
@@ -378,14 +376,24 @@ export function ldsSample(
   return { states, observations }
 }
 
+/** A Gaussian over the state: mean `[n]` and covariance `[n, n]`. */
+interface StateMoments {
+  readonly x: Value
+  readonly P: Value
+}
+
 /**
- * The smoothing posterior of a linear dynamical system, p(x_t | y_1..y_T) for every t, and the log-likelihood of the
- * observations, by exact Gaussian conditioning of the unrolled linear-Gaussian network (what the Kalman smoother
- * computes recursively).
+ * The smoothing posterior of a linear dynamical system, p(x_t | y_0..y_{T-1}) for every t, and the log-likelihood of the
+ * observations, by the Kalman filter forward and the Rauch-Tung-Striebel smoother backward: O(T) in the length, where
+ * conditioning the unrolled network (`ldsToLinearGaussian` with `linearGaussianPosterior`, which gives the same
+ * numbers) is cubic in it. Here x_0 has the prior (`initialMean`, `initialCovariance`) and y_0 observes it, so the
+ * filter starts with an update and predicts only from the second step on. Built from `kalmanPredict`, `kalmanUpdate`
+ * and `rtsStep` of `dynamics/filtering`.
  *
  * @param lds - The system.
  * @param observations - Observations `[T][m]`.
  * @returns Smoothed means `[T][n]`, covariances `[T][n][n]` and log p(y).
+ * @throws OmaiError with code `shape` when an observation does not have m values.
  * @concept linear-dynamical-systems
  * @example
  * ```ts
@@ -399,17 +407,38 @@ export function ldsPosterior(
   observations: readonly (readonly number[])[],
 ): { readonly means: number[][]; readonly covariances: number[][][]; readonly logLikelihood: number } {
   const T = observations.length
-  const n = lds.initialMean.length
-  const g = ldsToLinearGaussian(lds, T)
-  const evidence: Record<string, number> = {}
-  for (const [t, y] of observations.entries()) for (const [j, v] of y.entries()) evidence[`y${j}_${t}`] = v
-  const query = Array.from({ length: T }, (_, t) => Array.from({ length: n }, (_, i) => `x${i}_${t}`)).flat()
-  const post = linearGaussianPosterior(g, query, evidence)
-  const means = Array.from({ length: T }, (_, t) => post.mean.slice(t * n, (t + 1) * n))
-  const covariances = Array.from({ length: T }, (_, t) =>
-    Array.from({ length: n }, (_, i) =>
-      Array.from({ length: n }, (_, k) => post.covariance[t * n + i]?.[t * n + k] ?? 0),
-    ),
-  )
-  return { means, covariances, logLikelihood: post.logMass }
+  const m = lds.observation.length
+  for (const [t, y] of observations.entries())
+    if (y.length !== m)
+      throw new OmaiError('shape', `ldsPosterior: observation ${t} has ${y.length} values, expected ${m}`)
+  if (T === 0) return { means: [], covariances: [], logLikelihood: 0 }
+  const F = asTensor(lds.transition, 'float64')
+  const H = asTensor(lds.observation, 'float64')
+  const Q = asTensor(lds.transitionCovariance, 'float64')
+  const R = asTensor(lds.observationCovariance, 'float64')
+  // Forward: the prior of x_0 is the first prediction, so the update comes before any prediction step.
+  const predicted: StateMoments[] = [
+    { x: asTensor(lds.initialMean, 'float64'), P: asTensor(lds.initialCovariance, 'float64') },
+  ]
+  const filtered: StateMoments[] = []
+  const evidence: Value[] = []
+  for (const [t, y] of observations.entries()) {
+    const prior = predicted[t] as StateMoments
+    const update = kalmanUpdate(prior.x, prior.P, y, H, R)
+    filtered.push({ x: update.x, P: update.P })
+    evidence.push(update.logLikelihood)
+    if (t < T - 1) predicted.push(kalmanPredict(update.x, update.P, F, Q))
+  }
+  // Backward: from the last filtered moments, each smoothed estimate is the filtered one pulled towards the next.
+  const smoothed: StateMoments[] = [filtered[T - 1] as StateMoments]
+  for (let t = T - 2; t >= 0; t--)
+    smoothed.push(
+      rtsStep(filtered[t] as StateMoments, predicted[t + 1] as StateMoments, smoothed.at(-1) as StateMoments, F),
+    )
+  smoothed.reverse()
+  return {
+    means: toArray(stack(smoothed.map((s) => s.x))) as number[][],
+    covariances: toArray(stack(smoothed.map((s) => s.P))) as number[][][],
+    logLikelihood: item(sum(stack(evidence))),
+  }
 }

@@ -100,7 +100,10 @@ function logsumexp(xs: readonly number[]): number {
  * ```
  */
 export function gmmHmmLogLikelihood(params: GmmHmmParameters, sequences: readonly HmmSequence[]): number {
-  return sequences.reduce((a, s) => a + forwardBackward(emissions(params, s.map(vec)).chain).logLikelihood, 0)
+  return sequences.reduce(
+    (a, s) => a + forwardBackward(emissions(params, s.map(vec)).chain, { pairwise: false }).logLikelihood,
+    0,
+  )
 }
 
 /** Options of {@link gmmHmmAlgorithm}. */

@@ -3083,7 +3083,10 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   the interface algorithm (`dbnFilter`).
 - `models/state-space.ts`: HMMs (categorical and full-covariance Gaussian emissions: chain potentials, sampling, the DBN
   form) and linear dynamical systems (sampling, the unrolled linear-Gaussian network with correlated noise as
-  within-slice arcs, smoothing with the log-likelihood) as DBNs.
+  within-slice arcs, smoothing with the log-likelihood) as DBNs. `ldsPosterior` is the Kalman filter and RTS smoother
+  of `dynamics/filtering` (`kalmanPredict`, `kalmanUpdate`, `rtsStep`), linear in the length; conditioning the unrolled
+  network (`linearGaussianPosterior`, cubic) is its test oracle. This is the one import of `dynamics` in `pgm`
+  (`dynamics` does not import `pgm`, so `make layers` finds no cycle).
 - `structured/`: structured prediction, CRFs and their neighbours in one folder. Every model offers the same contract,
   `StructuredOracle<X, Y>` (`oracle.ts`: `features` phi(x, y), `expectations` E[phi] and log Z, an optional `clamped`
   for partial or latent labels, `decode` with optional cost augmentation `against`, and `loss`), with
@@ -3180,8 +3183,8 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `inference/belief-propagation.ts`: sum- and max-product belief propagation (tree, flooding, sequential and residual
   schedules, damping, loopy convergence), Bethe free energy.
 - `inference/gaussian-bp.ts`: Gaussian belief propagation in information form, walk-summability.
-- `inference/chain.ts`: forward-backward (scaled and log space, pairwise posteriors), Viterbi, posterior decoding,
-  forward filtering and backward sampling; `viterbiKBest` (exact list Viterbi), `ChainConstraints` (allowed moves, starts,
+- `inference/chain.ts`: forward-backward (scaled and log space, pairwise posteriors unless `pairwise: false`), Viterbi,
+  posterior decoding, forward filtering (scaled by default, or in log space) and backward sampling (on the log filter); `viterbiKBest` (exact list Viterbi), `ChainConstraints` (allowed moves, starts,
   ends and states per position), `constrainChain`, `constrainedViterbi` and `constrainedPosteriorDecode` (maximum expected
   accuracy among feasible paths).
 - `inference/sampling.ts`: forward (`forwardSample`, `ancestralSample` in models/bayes-net.ts), rejection and

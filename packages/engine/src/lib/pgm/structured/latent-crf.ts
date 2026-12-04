@@ -246,7 +246,7 @@ export function hiddenStateOracle(
   }
   const labelMarginals = (w: ArrayLike<number>, x: CrfInput): number[][] => {
     if (crfUnigrams(x).length === 0) return []
-    const post = forwardBackward(crfChain(withCrfParameters(crf, w), x)).posteriors
+    const post = forwardBackward(crfChain(withCrfParameters(crf, w), x), { pairwise: false }).posteriors
     return post.map((row) =>
       Array.from({ length: K }, (_, k) => row.slice(k * H, (k + 1) * H).reduce((a, p) => a + p, 0)),
     )

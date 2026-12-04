@@ -172,7 +172,7 @@ export function chainInference<D = void>(model: Model<D>, data: D, options: Chai
     ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
     ...(options.policy === undefined ? {} : { policy: options.policy }),
   }
-  const fb = forwardBackward(form.chain, { method: 'log', ...trace })
+  const fb = forwardBackward(form.chain, { method: 'log', pairwise: false, ...trace })
   const map = viterbi(form.chain, trace)
   const marginals: Record<string, Distribution> = {}
   form.sites.forEach((name, t) => {

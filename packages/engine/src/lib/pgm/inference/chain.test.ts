@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal, uniform } from '../../random/index.ts'
+import { messages, recorder, tracePolicy } from '../../trace/index.ts'
 import {
   backwardSample,
   type ChainConstraints,
@@ -8,6 +9,7 @@ import {
   constrainedPosteriorDecode,
   constrainedViterbi,
   forwardBackward,
+  forwardFilter,
   posteriorDecode,
   viterbi,
   viterbiKBest,
@@ -263,5 +265,150 @@ describe('constrained decoding', () => {
     const c = constraintsFor(7, 3, 5)
     if (enumerate(chain).some((a) => feasible(a.path, c)))
       for (const path of backwardSample(constrainChain(chain, c), key(1), 40)) expect(feasible(path, c)).toBe(true)
+  })
+})
+
+describe('forwardFilter: the scaled and the log recursions', () => {
+  const logSumExp = (xs: readonly number[]): number => {
+    const m = Math.max(...xs)
+    return m + Math.log(xs.reduce((s, x) => s + Math.exp(x - m), 0))
+  }
+  const normalised = (logs: readonly number[]): number[] => {
+    const z = logSumExp(logs)
+    return logs.map((l) => Math.exp(l - z))
+  }
+
+  /** The filtered and predicted marginals at step t and the log-likelihood of the whole chain, by summing over every path. */
+  function byEnumeration(chain: ChainModel, t: number): { filtered: number[]; predicted: number[]; logL: number } {
+    const K = chain.logInitial.length
+    const upTo = (n: number): ChainModel => ({ ...chain, logEmission: chain.logEmission.slice(0, n) })
+    const lastState = (n: number): number[] =>
+      Array.from({ length: K }, (_, k) =>
+        logSumExp(
+          enumerate(upTo(n))
+            .filter((a) => a.path[n - 1] === k)
+            .map((a) => a.score),
+        ),
+      )
+    const filtered = normalised(lastState(t + 1))
+    const predicted =
+      t === 0
+        ? normalised(chain.logInitial)
+        : normalised(
+            Array.from({ length: K }, (_, j) =>
+              logSumExp(lastState(t).map((w, i) => w + (transitionAt(chain, t - 1)[i]?.[j] ?? 0))),
+            ),
+          )
+    return { filtered, predicted, logL: logSumExp(enumerate(chain).map((a) => a.score)) }
+  }
+
+  const close = (a: readonly number[], b: readonly number[], tol: number): boolean =>
+    a.length === b.length && a.every((v, i) => Math.abs(v - (b[i] ?? Number.NaN)) <= tol * (1 + Math.abs(b[i] ?? 0)))
+
+  for (const perStep of [false, true])
+    for (const method of ['scaled', 'log'] as const)
+      it(`${method} gives the exact filtered and predicted marginals and the likelihood (${perStep ? 'a transition per step' : 'one transition'})`, () => {
+        for (let seed = 1; seed <= 4; seed++) {
+          const chain = randomChain(seed, 5, 3, perStep)
+          const f = forwardFilter(chain, { method })
+          for (let t = 0; t < 5; t++) {
+            const exact = byEnumeration(chain, t)
+            expect(close(f.filtered[t] ?? [], exact.filtered, 1e-12), `filtered ${seed} ${t}`).toBe(true)
+            expect(close(f.predicted[t] ?? [], exact.predicted, 1e-12), `predicted ${seed} ${t}`).toBe(true)
+          }
+          expect(f.logLikelihood).toBeCloseTo(byEnumeration(chain, 0).logL, 10)
+        }
+      })
+
+  it('the scaled filter is the forward half of the scaled forward-backward, and the log filter agrees on a long chain', () => {
+    const chain = randomChain(11, 500, 4)
+    const scaled = forwardFilter(chain)
+    const fb = forwardBackward(chain, { pairwise: false })
+    expect(scaled.logLikelihood).toBeCloseTo(fb.logLikelihood, 10)
+    expect(scaled.filtered.every((row, t) => close(row, fb.forward[t] ?? [], 1e-13))).toBe(true)
+    const log = forwardFilter(chain, { method: 'log' })
+    expect(Math.abs(log.logLikelihood - scaled.logLikelihood)).toBeLessThan(1e-9)
+    expect(scaled.filtered.every((row, t) => close(row, log.filtered[t] ?? [], 1e-9))).toBe(true)
+    expect(scaled.predicted.every((row, t) => close(row, log.predicted[t] ?? [], 1e-9))).toBe(true)
+  })
+
+  it('the log filter survives potentials that span thousands of nats', () => {
+    const base = randomChain(5, 30, 3)
+    const chain: ChainModel = {
+      logInitial: base.logInitial,
+      logTransition: (base.logTransition as readonly (readonly number[])[]).map((r) => r.map((v) => v * 400)),
+      logEmission: base.logEmission.map((r) => r.map((v) => v * 400)),
+    }
+    const f = forwardFilter(chain, { method: 'log' })
+    const fb = forwardBackward(chain, { method: 'log', pairwise: false })
+    expect(Number.isFinite(f.logLikelihood)).toBe(true)
+    expect(f.logLikelihood).toBeCloseTo(fb.logLikelihood, 6)
+    expect(f.filtered.every((row, t) => close(row, fb.forward[t] ?? [], 1e-9))).toBe(true)
+  })
+
+  for (const method of ['scaled', 'log'] as const)
+    it(`${method}: an empty chain, impossible observations and one forward message per step`, () => {
+      const empty: ChainModel = {
+        logInitial: [0, 0],
+        logTransition: [
+          [0, 0],
+          [0, 0],
+        ],
+        logEmission: [],
+      }
+      expect(forwardFilter(empty, { method })).toEqual({ filtered: [], predicted: [], logLikelihood: 0 })
+      const impossible: ChainModel = {
+        logInitial: [0, -Infinity],
+        logTransition: [
+          [0, -Infinity],
+          [-Infinity, 0],
+        ],
+        logEmission: [
+          [0, 0],
+          [-Infinity, 0],
+        ],
+      }
+      expect(() => forwardFilter(impossible, { method })).toThrow(/zero probability/)
+      const rec = recorder()
+      forwardFilter(randomChain(2, 6, 3), { method, tracer: rec, policy: tracePolicy({ messages: true }) })
+      expect(messages(rec.run(), 'forward')).toHaveLength(6)
+    })
+})
+
+describe('forwardBackward without the pairwise posteriors', () => {
+  for (const method of ['scaled', 'log'] as const)
+    it(`${method}: the same posteriors, messages and likelihood, and no pairwise array`, () => {
+      for (const perStep of [false, true]) {
+        const chain = randomChain(3, 12, 4, perStep)
+        const full = forwardBackward(chain, { method })
+        const lean = forwardBackward(chain, { method, pairwise: false })
+        expect('pairwise' in lean).toBe(false)
+        expect(full.pairwise.length).toBe(11)
+        expect(full.pairwise.every((m) => m.length === 4 && m.every((r) => r.length === 4))).toBe(true)
+        expect(lean.logLikelihood).toBe(full.logLikelihood)
+        expect(lean.posteriors).toEqual(full.posteriors)
+        expect(lean.forward).toEqual(full.forward)
+        expect(lean.backward).toEqual(full.backward)
+        // @ts-expect-error the result of pairwise: false has no pairwise property
+        void lean.pairwise
+      }
+    })
+
+  it('an empty chain has no pairwise array either', () => {
+    const empty: ChainModel = {
+      logInitial: [0, 0],
+      logTransition: [
+        [0, 0],
+        [0, 0],
+      ],
+      logEmission: [],
+    }
+    expect(forwardBackward(empty, { pairwise: false })).toEqual({
+      logLikelihood: 0,
+      posteriors: [],
+      forward: [],
+      backward: [],
+    })
+    expect(forwardBackward(empty).pairwise).toEqual([])
   })
 })
