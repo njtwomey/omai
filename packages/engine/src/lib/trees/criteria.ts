@@ -283,10 +283,14 @@ interface ProblemIndex {
 }
 
 /**
- * The index of every feature matrix searched, with a hash of its values: problems over the same matrix (the stages of
- * gradient boosting) share one index while the values are unchanged.
+ * The index of every feature matrix searched, keyed by the matrix's storage, with its shape and a hash of its values:
+ * problems over the same matrix (the stages of gradient boosting and of AdaBoost, whose members each read the matrix
+ * into a view of their own) share one index while the shape and the values are unchanged.
  */
-const BY_MATRIX = new WeakMap<MatrixView, { readonly hash: string; readonly index: ProblemIndex }>()
+const BY_MATRIX = new WeakMap<
+  Float64Array,
+  { readonly n: number; readonly d: number; readonly hash: string; readonly index: ProblemIndex }
+>()
 const BY_PROBLEM = new WeakMap<SplitProblem, ProblemIndex>()
 
 /**
@@ -310,13 +314,13 @@ function indexOf(problem: SplitProblem): ProblemIndex {
   if (index !== undefined) return index
   const { x } = problem
   const hash = hashValues(x.data)
-  const shared = BY_MATRIX.get(x)
-  if (shared !== undefined && shared.hash === hash) index = shared.index
+  const shared = BY_MATRIX.get(x.data)
+  if (shared !== undefined && shared.n === x.n && shared.d === x.d && shared.hash === hash) index = shared.index
   else {
     const missing = new Uint8Array(x.d)
     for (let i = 0; i < x.n * x.d; i++) if (Number.isNaN(x.data[i] ?? 0)) missing[i % x.d] = 1
     index = { missing, orders: new Array<FeatureOrder | undefined>(x.d) }
-    BY_MATRIX.set(x, { hash, index })
+    BY_MATRIX.set(x.data, { n: x.n, d: x.d, hash, index })
   }
   BY_PROBLEM.set(problem, index)
   return index

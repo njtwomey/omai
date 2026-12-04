@@ -18,7 +18,7 @@ import { type BalancedBagOptions, balancedBag } from '../learn/preprocessing/res
 import { encodeLabels, matrixView, rowsOf, sampleWeightsOf, takeData, targetVector } from '../learn/validation.ts'
 import { choice as drawRows, foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -369,7 +369,10 @@ function medianTracker(
  */
 export function adaBoostEstimator(name: string, classifier: boolean, defaults: AdaBoostHyper): AdaBoostEstimator {
   const classesOf = (data: LearnData): readonly number[] => (classifier ? encodeLabels(data.y ?? [], name).classes : [])
-  const algorithmOf = (data: LearnData, h: AdaBoostHyper): Algorithm<AdaBoostState, AdaBoostPath> => {
+  const algorithmOf = (given: LearnData, h: AdaBoostHyper): Algorithm<AdaBoostState, AdaBoostPath> => {
+    // Every member and every prediction reads the features. Nested arrays are built into a new matrix by each read, and
+    // a matrix of its own has a split index of its own, so the matrix is built once: the members then share one index.
+    const data: LearnData = { ...given, x: asTensor(given.x) }
     const n = rowsOf(data.x)
     const classes = classesOf(data)
     const k = classes.length
