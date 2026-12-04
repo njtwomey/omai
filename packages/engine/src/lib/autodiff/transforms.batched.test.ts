@@ -1,7 +1,9 @@
 // The Jacobians and Hessians are taken as one batch: `vmap` over the unit vectors runs the function once and each derivative
 // rule once for all columns (or rows). That must give the values of one pass per column, bit for bit and with the signs of
-// zeros, and inside a reverse-mode transform, where sharing the forward pass would reorder the outer gradient's sums, the
-// columns are still taken one at a time. The pins were taken from the code before batching (one pass per column).
+// zeros. A gradient through a Jacobian or a Hessian is batched too: the one forward pass is shared between the columns, so
+// the outer gradient adds its terms in another order than one pass per column would, and its last bits can differ; those
+// are checked against one pass per column, against finite differences and against closed forms. The pins were taken from
+// the code before batching (one pass per column) and hold wherever no gradient goes through the Jacobian.
 
 import { describe, expect, it } from 'vitest'
 import { hashOf } from '../../testing/pins.ts'
@@ -41,6 +43,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
+import { checkPrimitive, numericalGradient } from './check.ts'
 import { customVjp } from './custom.ts'
 import { grad, hessian, jacfwd, jacrev, jvp, vjp } from './transforms.ts'
 import { vmap } from './vmap.ts'
@@ -73,7 +76,6 @@ const cases: Record<string, () => Value> = {
   'jacfwd through a custom rule': () => jacfwd((x: Value) => softplusRule(mul(x, x)))(mixed),
   'Hessians of a batch of points': () => vmap(hessian(logdet))(reshape(linspace(-1, 1, 15), [3, 5])),
   'the tangent of a Hessian': () => jvp(hessian(logdet), mixed, ones([5])).tangent,
-  'the gradient of a Hessian': () => grad((x: Value) => sum(hessian(logdet)(x)))(mixed),
   'the gradient of a reverse Jacobian': () => grad((x: Value) => sum(square(jacrev(layer)(x))))(mixed),
   'a Newton run on the logistic loss': () => newton(logistic, zeros([4])).x as Value,
 }
@@ -90,7 +92,6 @@ const pins: Record<string, string> = {
   'jacfwd through a custom rule': '[5, 5] 3ab213456d57ff99',
   'Hessians of a batch of points': '[3, 5, 5] c39c20d703f3710b',
   'the tangent of a Hessian': '[5, 5] 2d13bfbfcfc8532b',
-  'the gradient of a Hessian': '[5] 2e0ba2960a9a0b86',
   'the gradient of a reverse Jacobian': '[5] 012750d83af8193e',
   'a Newton run on the logistic loss': '[4] 8181ff52a711a186',
 }
@@ -137,12 +138,65 @@ describe('Jacobians taken as one batch', () => {
       expect(signed(jacrev(f)(x))).toEqual(signed(perRow(f, x)))
     })
   }
+})
 
-  it('takes the columns one at a time inside a gradient, as before', () => {
-    const viaColumns = grad((x: Value) => sum(square(perColumn(layer, x))))(mixed)
-    expect(signed(grad((x: Value) => sum(square(jacfwd(layer)(x))))(mixed))).toEqual(signed(viaColumns))
-    const viaRows = grad((x: Value) => sum(square(perRow(layer, x))))(mixed)
-    expect(signed(grad((x: Value) => sum(square(jacrev(layer)(x))))(mixed))).toEqual(signed(viaRows))
+/** The largest difference between two values, relative to the largest entry of the second. */
+function relativeGap(a: Value, b: Value): number {
+  const x = toFlat(a)
+  const y = toFlat(b)
+  const scale = Math.max(...y.map((v) => Math.abs(v)))
+  return Math.max(...x.map((v, i) => Math.abs(v - (y[i] as number)))) / scale
+}
+
+describe('gradients through Jacobians and Hessians are batched too', () => {
+  const squared = (m: Value): Value => sum(square(m))
+  const viaColumns = (f: (x: Value) => Value) => (x: Value) => perColumn(grad(f), x)
+  const logisticGradient = grad(logistic) as (w: Value) => Value
+  const cases2: Record<string, readonly [(x: Value) => Value, (x: Value) => Value, Value]> = {
+    'jacfwd of a layer': [(x) => squared(jacfwd(layer)(x)), (x) => squared(perColumn(layer, x)), mixed],
+    'jacrev of a layer': [(x) => squared(jacrev(layer)(x)), (x) => squared(perRow(layer, x)), mixed],
+    'the Hessian of a logistic loss': [
+      (x) => squared(hessian(logistic)(x)),
+      (x) => squared(viaColumns(logistic)(x)),
+      weights,
+    ],
+    'the Hessian through a Cholesky factor': [
+      (x) => squared(hessian(logdet)(x)),
+      (x) => squared(viaColumns(logdet)(x)),
+      mul(mixed, 0.3),
+    ],
+    'the Hessian of a cubic': [(x) => squared(hessian(cubic)(x)), (x) => squared(viaColumns(cubic)(x)), mixed],
+    'a Jacobian of a gradient taken by rows': [
+      (x) => squared(jacrev(logisticGradient)(x)),
+      (x) => squared(perRow(logisticGradient, x)),
+      weights,
+    ],
+  }
+  for (const [name, [batched, columns, x]] of Object.entries(cases2)) {
+    it(`agrees with one pass per column to rounding: ${name}`, () => {
+      expect(relativeGap(grad(batched)(x), grad(columns)(x))).toBeLessThan(1e-13)
+    })
+    it(`agrees with finite differences: ${name}`, () => {
+      expect(relativeGap(grad(batched)(x), numericalGradient(columns, x))).toBeLessThan(1e-5)
+    })
+  }
+
+  it('has the closed form of a Hessian of a cubic: d/dx sum (6 x)^2 = 72 x', () => {
+    const gradient = toFlat(grad((x: Value) => sum(square(hessian(cubic)(x))))(mixed))
+    for (const [i, v] of toFlat(mixed).entries()) expect(gradient[i]).toBeCloseTo(72 * v, 12)
+  })
+
+  it('has the closed form of a Jacobian: d/dx sum ((2 x)^2) = 8 x for the Jacobian of x squared', () => {
+    const squares = (x: Value): Value => mul(x, x)
+    for (const jac of [jacfwd, jacrev]) {
+      const gradient = toFlat(grad((x: Value) => sum(square(jac(squares)(x))))(mixed))
+      for (const [i, v] of toFlat(mixed).entries()) expect(gradient[i]).toBeCloseTo(8 * v, 12)
+    }
+  })
+
+  it('passes checkPrimitive: a Hessian differentiated in both modes', () => {
+    const h = (x: Value): Value => hessian(logdet)(x)
+    expect(checkPrimitive(h, [mul(mixed, 0.3)], { rtol: 1e-4 }).failures).toEqual([])
   })
 })
 
