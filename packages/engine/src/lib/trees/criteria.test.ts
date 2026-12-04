@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { matrixView } from '../learn/validation.ts'
-import { key } from '../random/index.ts'
+import { key, uniform } from '../random/index.ts'
+import { toFlat } from '../tensor/index.ts'
 import {
   ALL_PRESENT,
   type Criterion,
   impurityOf,
   isClassificationCriterion,
+  type NodeOrders,
   nodeValue,
   partitionRows,
   type SplitProblem,
@@ -159,5 +161,79 @@ describe('searching splits', () => {
     const { leftRows, rightRows } = partitionRows(p, rows(3), { feature: 0, threshold: 2 }, true)
     expect(Array.from(leftRows)).toEqual([0, 2])
     expect(Array.from(rightRows)).toEqual([1])
+  })
+})
+
+describe('the sorted rows handed from a node to its children', () => {
+  /** Values with many ties and some missing ones, three features, and a target. */
+  function data(seed: number, n: number): { x: number[][]; y: number[] } {
+    const u = toFlat(uniform(key(seed), [n, 4]))
+    const x = Array.from({ length: n }, (_, i) => [
+      Math.round(6 * (u[4 * i] ?? 0)),
+      (u[4 * i + 1] ?? 0) < 0.15 ? Number.NaN : (u[4 * i + 1] ?? 0),
+      (u[4 * i + 2] ?? 0) < 0.1 ? Number.NaN : Math.round(20 * (u[4 * i + 2] ?? 0)) / 4,
+    ])
+    return { x, y: x.map((row, i) => ((row[0] ?? 0) + (u[4 * i + 3] ?? 0) > 3 ? 1 : 0)) }
+  }
+
+  /** The rows of a node that have a value on feature j, by value, ties in row order. */
+  const sortedOf = (p: SplitProblem, node: Int32Array, j: number): number[] =>
+    Array.from(node)
+      .filter((r) => !Number.isNaN(p.x.data[r * p.x.d + j] ?? 0))
+      .sort((a, b) => (p.x.data[a * p.x.d + j] ?? 0) - (p.x.data[b * p.x.d + j] ?? 0) || a - b)
+
+  it('are the rows each child would sort for itself, and searching with them changes nothing', () => {
+    const { x, y } = data(5, 120)
+    for (const criterion of ['gini', 'entropy'] as const) {
+      const p = problem(x, y, criterion)
+      const features = [0, 1, 2]
+      let nodes: { rows: Int32Array; orders?: NodeOrders }[] = [{ rows: rows(120) }]
+      let searched = 0
+      for (let level = 0; level < 6; level++) {
+        const next: typeof nodes = []
+        for (const { rows: node, orders } of nodes) {
+          const options = { splitter: 'best', record: 'all', inherit: () => true } as const
+          const handed = searchSplits(p, node, features, { ...options, ...(orders === undefined ? {} : { orders }) })
+          const alone = searchSplits(p, node, features, options)
+          expect(handed.candidates).toEqual(alone.candidates)
+          expect(handed.best).toEqual(alone.best)
+          searched++
+          const b = handed.best
+          if (b === undefined) continue
+          for (const [side, kept, childRows] of [
+            ['left', b.leftOrders, b.leftRows],
+            ['right', b.rightOrders, b.rightRows],
+          ] as const) {
+            expect(kept, side).toBeDefined()
+            for (const j of features)
+              expect(Array.from(kept?.get(j) ?? []), `${side} ${j}`).toEqual(sortedOf(p, childRows, j))
+            if (childRows.length > 3) next.push({ rows: childRows, ...(kept === undefined ? {} : { orders: kept }) })
+          }
+        }
+        nodes = next
+      }
+      expect(searched).toBeGreaterThan(20)
+    }
+  })
+
+  it('are handed only to the sides asked for, and wrong or missing orders are ignored', () => {
+    const { x, y } = data(6, 60)
+    const p = problem(x, y, 'gini')
+    const root = searchSplits(p, rows(60), [0, 1, 2], { splitter: 'best', inherit: (m) => m > 20 })
+    const b = root.best
+    expect(b).toBeDefined()
+    expect(b?.leftOrders !== undefined).toBe((b?.leftRows.length ?? 0) > 20)
+    expect(b?.rightOrders !== undefined).toBe((b?.rightRows.length ?? 0) > 20)
+    expect(searchSplits(p, rows(60), [0, 1, 2], { splitter: 'best' }).best).toEqual({
+      ...b,
+      leftOrders: undefined,
+      rightOrders: undefined,
+    })
+    // Orders of the wrong length for the node are not used; rows out of order are sorted by their values.
+    const wrong = new Map([[0, Int32Array.of(0, 1)]])
+    const child = b?.leftRows ?? rows(1)
+    expect(searchSplits(p, child, [0], { splitter: 'best', orders: wrong }).best).toEqual(
+      searchSplits(p, child, [0], { splitter: 'best' }).best,
+    )
   })
 })

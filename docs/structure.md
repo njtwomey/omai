@@ -6195,13 +6195,19 @@ as log loss), squared error, Friedman's improvement, absolute error, Poisson dev
 `searchSplits`: every threshold between consecutive values (or one random threshold, for extra trees), the best subset of
 the codes of a categorical feature, missing values sent to the better side, sample weights and leaf-size limits, with
 every candidate evaluated and the best few per feature (or every one) recorded; each feature is sorted once per feature
-matrix and a node orders its rows by their ranks. `grow.ts` is the grower as an `Algorithm`, one node decided per step, depth-first
+matrix (the index is keyed by the matrix's storage, so members that read the matrix into views of their own share it) and a
+node orders its rows by their ranks, or keeps the order its parent had (with every feature searched and the best splitter
+a split hands the sorted rows of each feature to the children that will be searched). `grow.ts` is the grower as an `Algorithm`, one node decided per step, depth-first
 (ids in preorder, as scikit-learn), breadth-first or best-first under a leaf limit, with depth, samples, minimum impurity
 decrease and a per-split feature subset (`maxFeatures`, for forests); a state, even a partial one, gives a `FittedTree`
 (`treeOfState`) and a `TreeRecord` (`treeRecordOf`) with every node's candidates, the best five per feature unless
-`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. `prune.ts` has
-minimal cost-complexity pruning as an algorithm (the weakest link per step; `costComplexityPath` is the `PruningPath`
-record, `pruneTree` stops at an alpha) and reduced-error pruning on held-out rows (also an algorithm).
+`record` says otherwise, and its rows only when asked (`recordRows`); `growTree` runs it. The logs that read the whole tree
+(`tree/leaves`, `tree/depth`, `tree/impurity`, `eval/accuracy` or `eval/r2`) come from figures kept from step to step
+(`_running.ts`: the sums over the leaves in node order, bit for bit what a rescan of the nodes gives, and the leaves' rows held
+flat for the R squared), so a step does not rescan the nodes. `prune.ts` has
+minimal cost-complexity pruning as an algorithm (the weakest link per step, taken from a heap; `costComplexityPath` is the
+`PruningPath` record, `pruneTree` stops at an alpha, both running the cuts in place) and reduced-error pruning on held-out rows
+(also an algorithm).
 `classic.ts` is ID3, C4.5 (gain ratio, continuous thresholds, pessimistic error pruning) and CHAID (chi-square merging of
 categories), growing multiway `ClassicTree`s one node per step; their records list each node's `branches`.
 `hoeffding.ts` is the Hoeffding tree (`hoeffdingTreeAlgorithm`, one stream example per step, Gaussian and categorical leaf
@@ -6230,7 +6236,8 @@ out-of-bag sum and the training and out-of-bag scores after each member; logs `e
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
 estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
 trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding.
-`adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression) with the weighted stump search
+`adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression; the classifier's members read one feature
+matrix, so tree members share one split index) with the weighted stump search
 `bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
 methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stumps`, probes
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,

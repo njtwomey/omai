@@ -22,6 +22,7 @@ import {
   type Criterion,
   impurityOf,
   isClassificationCriterion,
+  type NodeOrders,
   nodeValue,
   type SplitProblem,
   type SplitSearch,
@@ -194,8 +195,14 @@ export function growTreeAlgorithm(
     rows.length < 2 * problem.minSamplesLeaf ||
     weight < 2 * problem.minWeightLeaf ||
     impurity <= EPSILON
-  const search = (rows: Int32Array, key: Key): SplitSearch => {
+  // With every feature searched at every node and the best splitter, a node's features are sorted once at the root and each
+  // split keeps the order for the children that will be searched, which then do not sort their rows: the sorted rows wait
+  // here, under the rows of the node they are for, until it is searched.
+  const handDown = nf >= x.d && options.splitter === 'best'
+  const handed = new WeakMap<Int32Array, NodeOrders>()
+  const search = (rows: Int32Array, key: Key, childDepth: number): SplitSearch => {
     const order = featuresFor(foldIn(key, 0))
+    const inherited = handDown ? handed.get(rows) : undefined
     // Look at nf features, continuing past them until a valid split is found (scikit-learn's rule).
     let result: SplitSearch = { candidates: [] }
     const seen: number[] = []
@@ -206,6 +213,14 @@ export function growTreeAlgorithm(
         splitter: options.splitter,
         key: foldIn(key, 1),
         record: options.record ?? RECORDED,
+        ...(inherited === undefined ? {} : { orders: inherited }),
+        ...(handDown
+          ? {
+              // A child that the limits stop at birth is not searched.
+              inherit: (m: number) =>
+                childDepth < maxDepth && m >= 2 && m >= options.minSamplesSplit && m >= 2 * problem.minSamplesLeaf,
+            }
+          : {}),
       })
       if (result.best !== undefined || seen.length >= order.length) break
     }
@@ -213,11 +228,17 @@ export function growTreeAlgorithm(
   }
   /** Search a node's splits: its candidates and, if it is to split, the split and the rows each way. */
   const decide = (node: GrownNode, key: Key): GrownNode => {
-    if (stopsHere(node.rows, node.weight, node.depth, node.impurity)) return node
-    const s = search(node.rows, key)
+    if (stopsHere(node.rows, node.weight, node.depth, node.impurity)) {
+      handed.delete(node.rows)
+      return node
+    }
+    const s = search(node.rows, key, node.depth + 1)
+    handed.delete(node.rows)
     const b = s.best
     if (b === undefined || b.decrease + EPSILON < options.minImpurityDecrease)
       return { ...node, candidates: s.candidates }
+    if (b.leftOrders !== undefined) handed.set(b.leftRows, b.leftOrders)
+    if (b.rightOrders !== undefined) handed.set(b.rightRows, b.rightOrders)
     return {
       ...node,
       candidates: s.candidates,
