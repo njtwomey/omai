@@ -425,11 +425,12 @@ describe('cdist by rows', () => {
     }
   })
 
-  it('keeps the broadcast for traced points, so their gradients are those of the operations', () => {
+  // The metrics and options the primitive for traced points does not cover (`pairwise.test.ts` checks the ones it does).
+  it('keeps the broadcast for traced points of the other metrics, so their gradients are those of the operations', () => {
     const x = normal(key(9), [4, 3])
     const y = normal(key(10), [5, 3])
-    for (const metric of ['euclidean', 'cityblock', 'minkowski', 'cosine', 'mahalanobis'] as const) {
-      const options = metric === 'minkowski' ? { p: 3 } : {}
+    for (const metric of ['minkowski', 'canberra', 'braycurtis', 'mahalanobis'] as const) {
+      const options = metric === 'minkowski' ? { p: 0.5 } : {}
       const viaCdist = grad((p: Value) => sum(G.cdist(p, y, metric, options)))(x)
       const viaBroadcast = grad((p: Value) => sum(broadcast(p, y, metric, options)))(x)
       expect(bits(viaCdist), metric).toEqual(bits(viaBroadcast))

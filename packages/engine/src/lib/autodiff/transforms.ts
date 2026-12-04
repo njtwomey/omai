@@ -17,7 +17,6 @@ import {
   ones,
   reshape,
   sizeOf,
-  stack,
   sum,
   type TensorLike,
   treeFlatten,
@@ -25,7 +24,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { insideReverse, withLevel } from './_level.ts'
+import { withLevel } from './_level.ts'
 import { expectSameAval } from './_validate.ts'
 import { type ForwardValue, forwardTrace } from './forward.ts'
 import { isReverseValueOf, pullbackOf, type ReverseTrace, type ReverseValue, reverseTrace } from './reverse.ts'
@@ -310,20 +309,12 @@ function basisBatch(shape: readonly number[], dtype: Value['dtype']): Value {
   return reshape(eye(n, n, 0, { dtype }), [n, ...shape])
 }
 
-// The unit vector e_i alone, for the Jacobians taken one column (or row) at a time. That is the form inside a
-// reverse-mode transform (the gradient of a function that takes a Jacobian): there the batched form would share one
-// forward pass between the columns, and the outer gradient would add its terms in another order than one pass per
-// column does, which moves the last bits.
-function basis(shape: readonly number[], dtype: Value['dtype'], i: number): Value {
-  const e = zeros(shape, { dtype })
-  ;(e.data as Float64Array)[i] = 1
-  return e
-}
-
 /**
  * The Jacobian by reverse mode: one pullback per output element (efficient when outputs are few). The pullbacks run as
  * one batch (`vmap` over the unit cotangents, as `jax.jacrev`): the reverse sweep runs once and each rule once for all
- * rows, with the same values as one sweep per row.
+ * rows, with the same values as one sweep per row. Inside a reverse-mode transform the rows are batched too: the gradient
+ * of a function that takes a Jacobian shares one forward pass between the rows, so it adds its sums in another order
+ * than one pass per row would, and its last bits can differ (a few units of rounding relative to the largest entry).
  *
  * @param f - A function of one value.
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
@@ -341,9 +332,7 @@ export function jacrev(f: (x: Value) => Value): (x: TensorLike) => Value {
     const { out, pullback } = vjp(f, x)
     const n = sizeOf(out.shape)
     if (n === 0) return reshape(zeros([0]), [...out.shape, ...x.shape])
-    const rows = insideReverse()
-      ? stack(Array.from({ length: n }, (_, i) => reshape(pullback(basis(out.shape, out.dtype, i)), [-1])))
-      : vmap(pullback)(basisBatch(out.shape, out.dtype))
+    const rows = vmap(pullback)(basisBatch(out.shape, out.dtype))
     return reshape(rows, [...out.shape, ...x.shape])
   }
 }
@@ -351,7 +340,9 @@ export function jacrev(f: (x: Value) => Value): (x: TensorLike) => Value {
 /**
  * The Jacobian by forward mode: one tangent per input element (efficient when inputs are few). The tangents run as one
  * batch (`vmap` of `jvp` over the unit vectors, as `jax.jacfwd`): `f` runs once and each rule once for all columns,
- * with the same values as one pass per column.
+ * with the same values as one pass per column. Inside a reverse-mode transform the columns are batched too: the gradient
+ * of a function that takes a Jacobian shares that one pass between the columns, so it adds its sums in another order
+ * than one pass per column would, and its last bits can differ (a few units of rounding relative to the largest entry).
  *
  * @param f - A function of one value.
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
@@ -371,12 +362,6 @@ export function jacfwd(f: (x: Value) => Value): (x: TensorLike) => Value {
       // The output's shape comes from a forward pass; an input with no elements has no column to read it from.
       const outShape = jvp(f, x, zeros(x.shape, { dtype: x.dtype })).out.shape
       return reshape(zeros([...outShape, 0]), [...outShape, ...x.shape])
-    }
-    if (insideReverse()) {
-      const results = Array.from({ length: n }, (_, i) => jvp(f, x, basis(x.shape, x.dtype, i)))
-      const outShape = (results[0] as { readonly out: Value }).out.shape
-      const columns = results.map((r) => reshape(r.tangent, [-1]))
-      return reshape(stack(columns, -1), [...outShape, ...x.shape])
     }
     // Columns are d out / d x_i: the batch axis goes last.
     const columns = vmap((t: Value) => jvp(f, x, t).tangent, 0, -1)(basisBatch(x.shape, x.dtype))
