@@ -262,8 +262,9 @@ function prunedState(tree: FittedTree, stopAlpha: number): Working {
 /**
  * Minimal cost-complexity pruning (scikit-learn's `_cost_complexity_prune`) as an algorithm: each step cuts the weakest
  * link, the internal node with the smallest effective alpha (its risk minus its subtree's, per leaf removed), and
- * records the alpha, the total leaf impurity and the leaf count of the pruned tree. It converges at the root. Logs, when
- * subscribed: `prune/alpha`, `prune/leaves`, `prune/trainError` (the total weighted leaf impurity) and the event
+ * records the alpha, the total leaf impurity and the leaf count of the pruned tree. It converges at the root. The weakest
+ * link is taken from a heap ordered by alpha and then by node, which is the link a scan of the nodes in order finds.
+ * Logs, when subscribed: `prune/alpha`, `prune/leaves`, `prune/trainError` (the total weighted leaf impurity) and the event
  * `prune/pruned` with the node cut.
  *
  * @param tree - The fully grown tree.

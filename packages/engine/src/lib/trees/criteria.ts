@@ -657,7 +657,8 @@ function candidateOf(
  * @param problem - The data, criterion and limits.
  * @param rows - The node's rows.
  * @param features - The features to search, in order (ties go to the first).
- * @param options - Splitter, key and how many candidates per feature to record.
+ * @param options - Splitter, key, how many candidates per feature to record, and the sorted rows handed down from the node's
+ *   parent (`orders`) or to its children (`inherit`).
  * @returns The best split and the candidates evaluated.
  * @example
  * ```ts
