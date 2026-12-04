@@ -350,11 +350,11 @@ const PINNED: Record<string, readonly string[]> = {
     '-0.9812208730547136',
   ],
   'jacrev inside grad (one pullback per row)': [
-    '0.09398297793441666',
-    '0.28739396287775004',
+    '0.09398297793441668',
+    '0.28739396287775',
     '1.050762700423253',
     '0.5322750077212627',
-    '-1.7725472051432039',
+    '-1.772547205143204',
     '-0.23150185300908196',
   ],
   'per-example gradients (vmap of grad)': [
@@ -440,6 +440,8 @@ const PINNED: Record<string, readonly string[]> = {
   ],
 }
 
+// The 'jacrev inside grad' pin was retaken when gradients through jacfwd, jacrev and hessian were batched inside reverse mode too (a decided
+// last-bit change, 2026-11-28: up to 3e-15 relative to the largest entry); every other pin here is from the code before the sweep change.
 describe('the reverse sweep keeps its order of nodes and of additions', () => {
   it.each(Object.keys(PINNED_CASES))('%s: the same bits as before', (name) => {
     const run = PINNED_CASES[name] as () => number[]
