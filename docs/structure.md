@@ -1126,9 +1126,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 `sparse/` (scipy.sparse)
 
 - `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `diagCsr`, `csrAdd`,
-  `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator`.
+  `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator` (CSR and dense operators carry their products on
+  plain arrays, `matvecKernel`, which the Krylov solvers and eigensolvers iterate on without a trip through tensors).
 - `iterative.ts`: `cg`, `bicgstab`, `gmres` (restarted), `minres`, each also an `Algorithm` (`cgAlgorithm`, ...) with
-  traced residuals; preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
+  traced residuals (the history of a state is a list that shares its past, read out once at the end); preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
   adjoint solves).
 - `eigen.ts`: `lanczos` (full reorthogonalisation, deflation), `arnoldi`, `eigsh` (top k, with locking for repeated
   eigenvalues), `svds`; each also an Algorithm (`arnoldiAlgorithm` one Krylov vector per step, `eigshAlgorithm` and

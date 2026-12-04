@@ -33,6 +33,7 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
+import { dgemv } from '../linalg/blas.ts'
 
 /**
  * A sparse matrix in compressed sparse row form (scipy.sparse.csr_array): row i holds the entries
@@ -179,6 +180,30 @@ export function toDense(a: CsrMatrix): Value {
   return reshape(dense, [m, n])
 }
 
+/**
+ * The product of a CSR structure and a vector on plain arrays: `out[oo + i]` is the sum over the stored entries of row i of
+ * `v[vo + k] * x[xo + column]`, each row summed in stored order from zero. The arithmetic of {@link spmvPrimitive}, which runs
+ * it for each member of a batch, and of the operators' own products ({@link asOperator}).
+ */
+function csrRowSums(
+  indptr: Int32Array,
+  indices: Int32Array,
+  v: ArrayLike<number>,
+  vo: number,
+  x: ArrayLike<number>,
+  xo: number,
+  out: { [i: number]: number },
+  oo: number,
+): void {
+  const m = indptr.length - 1
+  for (let i = 0; i < m; i++) {
+    let s = 0
+    for (let k = indptr[i] ?? 0, end = indptr[i + 1] ?? 0; k < end; k++)
+      s += (v[vo + k] ?? 0) * (x[xo + (indices[k] ?? 0)] ?? 0)
+    out[oo + i] = s
+  }
+}
+
 /** The fixed structure of a CSR matrix, the static parameters of {@link spmvPrimitive}. */
 interface SpmvParams {
   readonly indptr: Int32Array
@@ -207,17 +232,7 @@ const spmvPrimitive: Primitive<SpmvParams> = definePrimitive<SpmvParams>({
     const vs = vt.shape.length > 1 ? indices.length : 0
     const xs = xt.shape.length > 1 ? cols : 0
     const out = allocate(vt.dtype, rows * m)
-    for (let r = 0; r < rows; r++) {
-      const vo = r * vs
-      const xo = r * xs
-      const oo = r * m
-      for (let i = 0; i < m; i++) {
-        let s = 0
-        for (let k = indptr[i] ?? 0, end = indptr[i + 1] ?? 0; k < end; k++)
-          s += (v[vo + k] ?? 0) * (xd[xo + (indices[k] ?? 0)] ?? 0)
-        out[oo + i] = s
-      }
-    }
+    for (let r = 0; r < rows; r++) csrRowSums(indptr, indices, v, r * vs, xd, r * xs, out, r * m)
     return [vt.backend.wrap(vt.dtype, [...lead, m], out)]
   },
   jvp: ([values, x], [tv, tx], p) => {
@@ -390,6 +405,14 @@ export interface LinearOperator {
   readonly matvec: (x: Value) => Value
   /** The transpose product A^T x, when available. */
   readonly rmatvec?: (x: Value) => Value
+  /**
+   * The product A x on plain float64 arrays, for an operator that can compute it without tensors (the operators of
+   * {@link asOperator} for CSR and dense matrices do). The Krylov solvers and eigensolvers use it when it is there: it
+   * returns a new array, never its argument.
+   */
+  readonly matvecKernel?: (x: Float64Array) => Float64Array
+  /** The transpose product A^T x on plain float64 arrays (as `matvecKernel`). */
+  readonly rmatvecKernel?: (x: Float64Array) => Float64Array
 }
 
 /**
@@ -412,15 +435,77 @@ export function asOperator(a: CsrMatrix | TensorLike | LinearOperator): LinearOp
       if (t === undefined) t = transposeCsr(m)
       return t
     }
-    return { shape: m.shape, matvec: (x) => spmv(m, x), rmatvec: (x) => spmv(transposed(), x) }
+    // The products on plain arrays read the stored values once, when first used. The transpose product is a product of the
+    // transposed matrix (its rows in the order of the columns), as `rmatvec` takes it.
+    let direct: ((x: Float64Array) => Float64Array) | undefined
+    let directT: ((x: Float64Array) => Float64Array) | undefined
+    return {
+      shape: m.shape,
+      matvec: (x) => spmv(m, x),
+      rmatvec: (x) => spmv(transposed(), x),
+      matvecKernel: (x) => {
+        direct ??= csrKernel(m)
+        return direct(x)
+      },
+      rmatvecKernel: (x) => {
+        directT ??= csrKernel(transposed())
+        return directT(x)
+      },
+    }
   }
   const [d] = promoteFloat(a as TensorLike) as [Value]
   if (d.shape.length !== 2) throw new OmaiError('shape', 'asOperator: a dense operator must be a matrix')
   const shape: [number, number] = [d.shape[0] ?? 0, d.shape[1] ?? 0]
+  let data: ArrayLike<number> | undefined
+  const values = (): ArrayLike<number> => {
+    data ??= concreteOrThrow(primalOf(d), 'asOperator').data
+    return data
+  }
   return {
     shape,
     matvec: (x) => reshape(matmul(d, x), [shape[0]]),
     rmatvec: (x) => reshape(matmul(swapaxes(d, 0, 1), x), [shape[1]]),
+    matvecKernel: (x) => dgemv(values(), shape[0], shape[1], x),
+    rmatvecKernel: (x) => dgemv(values(), shape[0], shape[1], x, true),
+  }
+}
+
+/**
+ * The product of an operator with a vector on plain float64 arrays, as a function that returns a new array each time: the
+ * operator's own kernel when it has one (the CSR and dense operators of {@link asOperator}), else its tensor product with
+ * one copy of the result. The Krylov solvers and eigensolvers take their products from here.
+ *
+ * @param op - The operator.
+ * @param transpose - Whether to take the transpose product A^T x (default false).
+ * @returns The product on arrays.
+ * @throws OmaiError with code `value` when the transpose product is asked of an operator that has none.
+ * @example
+ * ```ts
+ * import { asOperator, matvecKernel } from 'omai-engine/numerics/sparse'
+ * Array.from(matvecKernel(asOperator([[1, 2], [3, 4]]))(Float64Array.from([1, 1]))) // => [3, 7]
+ * Array.from(matvecKernel(asOperator([[1, 2], [3, 4]]), true)(Float64Array.from([1, 1]))) // => [4, 6]
+ * ```
+ */
+export function matvecKernel(op: LinearOperator, transpose = false): (x: Float64Array) => Float64Array {
+  const direct = transpose ? op.rmatvecKernel : op.matvecKernel
+  if (direct !== undefined) return direct
+  const f = transpose ? op.rmatvec : op.matvec
+  if (f === undefined) throw new OmaiError('value', 'the operator has no transpose product')
+  return (x) => {
+    const y = concreteOrThrow(primalOf(f(fromStorage(x, [x.length], 'float64'))), 'the operator product').data
+    // A copy, so that an operator that returns a tensor over its own storage can never be written through.
+    return y instanceof Float64Array ? y.slice() : Float64Array.from(y)
+  }
+}
+
+/** The product with a CSR matrix on plain arrays, from its stored values at the time of the first product. */
+function csrKernel(m: CsrMatrix): (x: Float64Array) => Float64Array {
+  let values: ArrayLike<number> | undefined
+  return (x) => {
+    values ??= concreteOrThrow(primalOf(m.values), 'asOperator').data
+    const out = new Float64Array(m.shape[0])
+    csrRowSums(m.indptr, m.indices, values, 0, x, 0, out, 0)
+    return out
   }
 }
 
