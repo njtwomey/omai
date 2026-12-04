@@ -5,6 +5,7 @@ import {
   linspace,
   mul,
   ones,
+  reshape,
   retain,
   sum,
   type Tensor,
@@ -53,11 +54,7 @@ function sameBits(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
 }
 
-const batchRows = (linspace(0, 1, 6 * n) as Tensor).backend.wrap(
-  'float64',
-  [6, n],
-  (linspace(0, 1, 6 * n) as Tensor).data,
-)
+const batchRows = reshape(linspace(0, 1, 6 * n), [6, n])
 const f = (x: Value): Value => sum(mul(tanh(mul(x, c)), add(mul(x, x), 1)))
 const g = (x: Value): Value => mul(tanh(x), c)
 

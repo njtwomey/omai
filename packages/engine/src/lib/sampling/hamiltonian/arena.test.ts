@@ -56,7 +56,7 @@ function chain(kernel: MCMCKernel<HMCState>, steps: number): string {
     state = r.state
     out.push({ position: state.position, logDensity: state.logDensity, grad: state.grad, info: r.info })
   }
-  return hashOf(JSON.stringify(toJson(plain(out))))
+  return hashOf(JSON.stringify(toJson(plain(out) as never)))
 }
 
 describe('the Hamiltonian samplers are bit-identical with and without the arena', () => {
@@ -73,7 +73,7 @@ describe('the Hamiltonian samplers are bit-identical with and without the arena'
   it('NUTS with window adaptation: the draws, the statistics and the tuned parameters of two chains', () => {
     const run = () => {
       const c = nuts(logistic, { key: key(5), numChains: 2, numWarmup: 40, numDraws: 30 })
-      return hashOf(JSON.stringify(toJson(plain([c.draws, c.stats, c.warmup, c.parameters]))))
+      return hashOf(JSON.stringify(toJson(plain([c.draws, c.stats, c.warmup, c.parameters]) as never)))
     }
     expect(withArena(true, run)).toBe(withArena(false, run))
   })
