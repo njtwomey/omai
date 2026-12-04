@@ -4,7 +4,7 @@
  * absolute deviation, as numpy and scipy.stats.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, selectInPlace } from '../base/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { normPpf, sample, sortedCopy, vec } from './_util.ts'
 
@@ -33,6 +33,9 @@ export type QuantileMethod =
   | 7
   | 8
   | 9
+
+/** From this many entries a quantile is found by selection; a shorter sample is sorted, which costs the same and skips the bookkeeping. */
+const SELECT_FROM = 48
 
 const NAMES: readonly QuantileMethod[] = [
   'inverted_cdf',
@@ -68,11 +71,13 @@ function lerp(a: number, b: number, t: number): number {
   return t >= 0.5 ? b - d * (1 - t) : a + d * t
 }
 
-/** The quantile of an ascending, NaN-free array (numpy.quantile's algorithm for one level). */
-function quantileSorted(s: Float64Array, q: number, name: string): number {
-  const n = s.length
+/**
+ * The quantile of an ascending, NaN-free list of `n` entries read through `get` (numpy.quantile's algorithm for one level).
+ * Which entries it reads depends on `n`, `q` and the method only, never on their values.
+ */
+function quantileFrom(n: number, get: (i: number) => number, q: number, name: string): number {
   if (n === 0) return Number.NaN
-  const at = (i: number): number => s[Math.min(n - 1, Math.max(0, i))] ?? Number.NaN
+  const at = (i: number): number => get(Math.min(n - 1, Math.max(0, i)))
   if (name === 'inverted_cdf' || name === 'closest_observation') {
     const index = name === 'inverted_cdf' ? n * q - 1 : n * q - 1.5
     const prev = Math.floor(index)
@@ -87,6 +92,26 @@ function quantileSorted(s: Float64Array, q: number, name: string): number {
   let g = index - prev
   if (name === 'averaged_inverted_cdf') g = g === 0 ? 0.5 : 1
   return lerp(at(prev), at(prev + 1), g)
+}
+
+/** The quantile of an ascending, NaN-free array (numpy.quantile's algorithm for one level). */
+function quantileSorted(s: Float64Array, q: number, name: string): number {
+  return quantileFrom(s.length, (i) => s[i] ?? Number.NaN, q, name)
+}
+
+/** The positions of an ascending list of `n` entries that the quantile of level `q` reads (one or two). */
+function quantilePositions(n: number, q: number, name: string): number[] {
+  const read: number[] = []
+  quantileFrom(
+    n,
+    (i) => {
+      read.push(i)
+      return 0
+    },
+    q,
+    name,
+  )
+  return read
 }
 
 function virtual(n: number, q: number, [alpha, beta]: readonly [number, number]): number {
@@ -137,8 +162,17 @@ export function quantile(x: TensorLike, q: number | TensorLike, options: Quantil
   const data = sample('quantile', x, 0)
   const { values, scalar } = levels(q)
   const hasNaN = data.some(Number.isNaN)
-  const s = sortedCopy(data)
-  const out = values.map((v) => (hasNaN ? Number.NaN : quantileSorted(s, v, name)))
+  // `sample` returned a copy of its own, so it is rearranged in place. A short sample is sorted; from about fifty entries
+  // selection puts the order statistics that the levels read where a sort would (for many levels it sorts the whole sample).
+  if (!hasNaN) {
+    if (data.length < SELECT_FROM) data.sort()
+    else
+      selectInPlace(
+        data,
+        values.flatMap((v) => quantilePositions(data.length, v, name)),
+      )
+  }
+  const out = values.map((v) => (hasNaN ? Number.NaN : quantileSorted(data, v, name)))
   return scalar ? (out[0] ?? Number.NaN) : vec(out)
 }
 

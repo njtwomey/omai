@@ -7,7 +7,7 @@
  * @index function Pearson, Spearman and Kendall correlations with tests.
  */
 
-import { type Estimate, meanOf, OmaiError, type TestResult } from '../base/index.ts'
+import { argsortOf, type Estimate, meanOf, OmaiError, type TestResult } from '../base/index.ts'
 import { bootstrapIndices, foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { pinvSym } from './_linear.ts'
@@ -236,9 +236,10 @@ export function kendallTau(x: TensorLike, y: TensorLike, options: KendallOptions
   const { alternative, level } = resolveTestOptions(options)
   const [a, b] = paired('kendallTau', x, y, 2, true)
   const n = a.length
-  const order = Array.from({ length: n }, (_, i) => i).sort(
-    (i, j) => (a[i] ?? 0) - (a[j] ?? 0) || (b[i] ?? 0) - (b[j] ?? 0),
-  )
+  // By a, ties by b, the rest by position: a stable sort by b, then a stable sort of that order by a.
+  const byB = argsortOf(b)
+  const byA = argsortOf(Float64Array.from(byB, (i) => a[i] ?? 0))
+  const order = Int32Array.from(byA, (k) => byB[k] ?? 0)
   const xs = Float64Array.from(order, (i) => a[i] ?? 0)
   const ys = Float64Array.from(order, (i) => b[i] ?? 0)
   const dis = inversions(ys)

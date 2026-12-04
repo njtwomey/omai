@@ -661,8 +661,10 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
 - `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum`, `maxOf`, `minOf`, `argmaxOf`,
   `argminOf` (loops, never spreading arrays into `Math.max`), `argTopKOf` (the indices of the k largest in one pass, ties
-  to the smaller index), `quantileOf` and `quantilesOf` (several levels from one sort), `range`, `linspaceNumbers`,
-  `popcount` (subset sizes of bitmasks).
+  to the smaller index), `argsortOf` (the stable argsort of a list, NaN last, with `sortIdsByKey`, the merge-sort kernel under
+  it and under the tensor `argsort`), `selectInPlace` (the entries a sort would put at some positions, by quickselect: the
+  median and the quantile kernels of `base`, `stats` and the MCMC diagnostics), `quantileOf` and `quantilesOf` (selection for
+  a few levels, one sort for many), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
@@ -2727,7 +2729,9 @@ gradients, infinite step sizes) end in rejections or divergences, never hangs.
   discrete draws, `eti`; `stats`'s `highestDensityInterval` aliases `hdi`); `reports.ts` (`summary`, `bfmi`,
   `divergenceReport`, `treeDepthReport`, `diagnose`); `ess-curves.ts` (`chainEssCurves`: the effective sample size by
   quantile and as the draws accumulate, ArviZ's `plot_ess` kinds `quantile` and `evolution`, in the `EssCurves` shape of the
-  `chainDiagnostics` record, which `exposition` cannot compute). TODO: multimodal HDI of continuous draws needs a density estimate
+  `chainDiagnostics` record, which `exposition` cannot compute); `_draws.ts` (private: the `[chain, draw]` reader, the ranks
+  from `stats`'s `ranksOf`, `splitScores` so that `summary` and `diagnose` rank-normalise the split draws of a parameter once
+  for R-hat and the bulk ESS, the median and the order statistics by `base`'s `selectInPlace`). TODO: multimodal HDI of continuous draws needs a density estimate
   (ArviZ uses an ISJ-bandwidth KDE, which lives in `stats`), and circular MCSE.
 
 ### 4.25 `logic/`: logic programming, satisfiability and ILP

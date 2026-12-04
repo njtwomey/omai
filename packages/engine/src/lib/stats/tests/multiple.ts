@@ -7,7 +7,7 @@
  * @index function p-value corrections: Bonferroni, Holm, Benjamini-Hochberg.
  */
 
-import { OmaiError, type TestResult } from '../../base/index.ts'
+import { argsortOf, OmaiError, type TestResult } from '../../base/index.ts'
 import type { Tensor, TensorLike } from '../../tensor/index.ts'
 import { chi2Cdf, chi2Sf, normPpf, normSf, sample, tSf, vec } from '../_util.ts'
 import { testResult } from './result.ts'
@@ -47,7 +47,7 @@ function pValuesOf(name: string, p: TensorLike): Float64Array {
 export function adjustPValues(p: TensorLike, method: CorrectionMethod): Tensor {
   const pv = pValuesOf('adjustPValues', p)
   const m = pv.length
-  const order = Array.from({ length: m }, (_, i) => i).sort((a, b) => (pv[a] ?? 0) - (pv[b] ?? 0) || a - b)
+  const order = argsortOf(pv)
   const s = Float64Array.from(order, (i) => pv[i] ?? 0)
   const out = new Float64Array(m)
   let adjusted: Float64Array

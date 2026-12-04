@@ -7,7 +7,7 @@
  * @index module Importance sampling: weights, effective sample size, estimates with errors, PSIS diagnostics.
  */
 
-import { type Estimate, logSumExpOf, OmaiError } from '../base/index.ts'
+import { type Estimate, logSumExpOf, OmaiError, selectInPlace, sortIdsByKey } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { ess as essOf } from './diagnostics/convergence.ts'
@@ -281,9 +281,39 @@ function gpdQuantile(p: number, k: number, sigma: number, mu: number): number {
   return k === 0 ? mu - sigma * Math.log1p(-p) : mu + (sigma * Math.expm1(-k * Math.log1p(-p))) / k
 }
 
-/** Indices that sort `x` ascending. */
+/** Indices that sort `x` ascending (a stable comparator sort, whose order of a list with NaN in it is arbitrary). */
 function order(x: Float64Array): number[] {
   return Array.from({ length: x.length }, (_, i) => i).sort((a, b) => (x[a] ?? 0) - (x[b] ?? 0))
+}
+
+/**
+ * The indices of the `k` largest entries of `x` in ascending order: the last `k` entries of the stable ascending order of
+ * `x`, found by selecting the `k`-th largest value (linear in the length) and sorting only the entries that make the top,
+ * not all of `x` (equal values go by index, so of those tied with the cut the ones with the later indices count). A list with
+ * a NaN in it takes the full comparator sort, as before.
+ */
+function topIndices(x: Float64Array, k: number): Int32Array {
+  const n = x.length
+  if (x.some(Number.isNaN)) return Int32Array.from(order(x).slice(n - k))
+  const cut = selectInPlace(Float64Array.from(x), [n - k])[n - k] as number
+  let above = 0
+  let equal = 0
+  for (const v of x) {
+    if (v > cut) above++
+    else if (v === cut) equal++
+  }
+  let skip = equal - (k - above)
+  const ids = new Int32Array(k)
+  let m = 0
+  for (let i = 0; i < n; i++) {
+    const v = x[i] as number
+    if (v > cut) ids[m++] = i
+    else if (v === cut) {
+      if (skip > 0) skip--
+      else ids[m++] = i
+    }
+  }
+  return sortIdsByKey(x, ids, k, new Int32Array(k))
 }
 
 /**
@@ -303,10 +333,11 @@ function paretoTail(
     for (const v of a) if (v > mx) mx = v
     a = a.map((v) => v - mx)
   }
-  const ord = order(a)
-  const start = n - tailLength
-  let tail = Float64Array.from({ length: tailLength }, (_, i) => a[ord[start + i] ?? 0] ?? 0)
-  let cutoff = a[ord[start - 1] ?? 0] ?? 0
+  // The tail and the value just below it: the largest tailLength + 1 values, in ascending order.
+  const top = topIndices(a, Math.min(tailLength + 1, n))
+  const first = top.length - tailLength
+  let tail = Float64Array.from(top.subarray(first), (i) => a[i] ?? 0)
+  let cutoff = a[top[first - 1] ?? 0] ?? 0
   const maxTail = tail[tailLength - 1] ?? 0
   const minTail = tail[0] ?? 0
   if (!(Math.abs(maxTail - minTail) >= 2.2250738585072014e-308)) {
@@ -322,7 +353,7 @@ function paretoTail(
       let s = gpdQuantile((i + 0.5) / tailLength, k, sigma, cutoff)
       if (logScale) s = Math.log(s)
       if (s > maxTail) s = maxTail
-      a[ord[start + i] ?? 0] = s
+      a[top[first + i] ?? 0] = s
     }
   }
   return { values: a, k }

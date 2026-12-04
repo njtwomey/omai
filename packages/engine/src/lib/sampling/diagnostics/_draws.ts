@@ -1,7 +1,8 @@
 /** Draws of one quantity as `[chain, draw]` buffers, the input of every diagnostic (ArviZ's array interface). */
-import { OmaiError } from '../../base/index.ts'
+import { OmaiError, selectInPlace } from '../../base/index.ts'
 import { fourier } from '../../numerics/index.ts'
 import { ndtri } from '../../numerics/special/index.ts'
+import { ranksOf } from '../../stats/index.ts'
 import { add, asTensor, fromStorage, square, type Tensor, type TensorLike, toFlat, zeros } from '../../tensor/index.ts'
 
 /** Row-major draws `[chains, draws]`. */
@@ -42,20 +43,9 @@ export function splitHalves(d: Draws): Draws {
   return { data: out, chains: 2 * d.chains, draws: half }
 }
 
-/** Ranks 1..n of all values, ties sharing their average rank (scipy.stats.rankdata, method `average`). */
+/** Ranks 1..n of all values, ties sharing their average rank (scipy.stats.rankdata, method `average`; no NaN). */
 export function averageRanks(x: Float64Array): Float64Array {
-  const n = x.length
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => (x[a] ?? 0) - (x[b] ?? 0))
-  const ranks = new Float64Array(n)
-  let i = 0
-  while (i < n) {
-    let j = i
-    while (j + 1 < n && x[order[j + 1] ?? 0] === x[order[i] ?? 0]) j++
-    const r = (i + j) / 2 + 1
-    for (let k = i; k <= j; k++) ranks[order[k] ?? 0] = r
-    i = j + 1
-  }
-  return ranks
+  return Float64Array.from(toFlat(ranksOf(x)))
 }
 
 /** Rank-normalise: average ranks over all draws, Blom's offset (r - 3/8) / (n + 1/4), then the normal quantile. */
@@ -65,12 +55,43 @@ export function zScale(d: Draws): Draws {
   return { ...d, data: Float64Array.from(toFlat(ndtri(p))) }
 }
 
-/** The median of all draws (numpy.median). */
+/**
+ * What the R-hat and the bulk effective sample size of one set of draws both read: the split chains and their
+ * rank-normalised scores, each computed on first use and kept, so a report that asks for both ranks the draws once.
+ */
+export interface SplitScores {
+  /** The first and last halves of every chain ({@link splitHalves}). */
+  readonly split: () => Draws
+  /** The rank-normalised scores of the split chains (`zScale(splitHalves(d))`). */
+  readonly z: () => Draws
+}
+
+/** The {@link SplitScores} of draws. */
+export function splitScores(d: Draws): SplitScores {
+  let split: Draws | undefined
+  let z: Draws | undefined
+  const halves = (): Draws => {
+    split ??= splitHalves(d)
+    return split
+  }
+  return {
+    split: halves,
+    z: () => {
+      z ??= zScale(halves())
+      return z
+    },
+  }
+}
+
+/** The median of all draws (numpy.median): the middle order statistics are selected, not the whole list sorted. */
 export function medianOf(x: Float64Array): number {
-  const s = Float64Array.from(x).sort()
-  const n = s.length
+  const n = x.length
   if (n === 0) return Number.NaN
-  return n % 2 === 1 ? (s[(n - 1) / 2] ?? Number.NaN) : ((s[n / 2 - 1] ?? 0) + (s[n / 2] ?? 0)) / 2
+  const s = Float64Array.from(x)
+  const mid = n >> 1
+  if (n % 2 === 1) return selectInPlace(s, [mid])[mid] ?? Number.NaN
+  selectInPlace(s, [mid - 1, mid])
+  return ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2
 }
 
 /** |x - median(x)| over all draws. */
