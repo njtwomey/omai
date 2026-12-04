@@ -119,6 +119,8 @@ interface Entry {
   readonly load1: number
   readonly before: TreeResult
   readonly after: TreeResult
+  /** The size of the difference between the two results (see {@link sketchDifference}), when the hashes differ; null when the structures differ. */
+  readonly size?: number | null
 }
 
 /** The stored file: what was compared, and the entries by workload id. */
@@ -285,6 +287,12 @@ function sketchDifference(a: TreeResult, b: TreeResult): number | null {
   return top > 0 ? diff / top : diff
 }
 
+/** A result without its sketch (the stored file keeps the size of the difference, not the numbers). */
+function withoutSketch(r: TreeResult): TreeResult {
+  const { sketch: _sketch, ...rest } = r
+  return rest
+}
+
 // ---------------------------------------------------------------------------------------------------------------- measuring
 
 function measure(): void {
@@ -342,6 +350,13 @@ function measure(): void {
       if (i > 0 || check || a.error !== undefined) runsAfter.push(a)
       if (a.error !== undefined) break
     }
+    const resultBefore = treeResult(runsBefore)
+    const resultAfter = treeResult(runsAfter)
+    const differs = resultBefore.hash !== resultAfter.hash
+    const size =
+      differs && resultBefore.hash !== undefined && resultAfter.hash !== undefined
+        ? sketchDifference(resultBefore, resultAfter)
+        : undefined
     const entry: Entry = {
       id: w.id,
       group: w.group,
@@ -349,8 +364,9 @@ function measure(): void {
       ...(w.changes === undefined ? {} : { changes: w.changes }),
       ranAt: new Date().toISOString(),
       load1,
-      before: treeResult(runsBefore),
-      after: treeResult(runsAfter),
+      before: withoutSketch(resultBefore),
+      after: withoutSketch(resultAfter),
+      ...(size === undefined ? {} : { size }),
     }
     console.error(line(entry))
     if (!check) {
@@ -374,7 +390,10 @@ function line(e: Entry): string {
   if (e.after.error !== undefined) return `${e.id.padEnd(32)} FAILED after: ${e.after.error}`
   const b = summary(e.before.ms)
   const a = summary(e.after.ms)
-  const same = e.before.hash === e.after.hash ? 'same' : `DIFFERS ${sketchDifference(e.before, e.after) ?? 'structure'}`
+  const same =
+    e.before.hash === e.after.hash
+      ? 'same'
+      : `DIFFERS ${e.size === undefined || e.size === null ? 'structure' : e.size.toExponential(1)}`
   return `${e.id.padEnd(32)} ${formatMicros(b.median * 1000).padStart(9)} -> ${formatMicros(a.median * 1000).padStart(9)}  ${(b.median / a.median).toFixed(2)}x  ${same}`
 }
 
@@ -415,7 +434,7 @@ function rowOf(e: Entry): Row | undefined {
     gain: b.median / a.median,
     noise: Math.max(b.q1, a.q1) <= Math.min(b.q3, a.q3),
     differs: e.before.hash !== e.after.hash,
-    size: sketchDifference(e.before, e.after),
+    size: e.size === undefined ? null : e.size,
   }
 }
 
