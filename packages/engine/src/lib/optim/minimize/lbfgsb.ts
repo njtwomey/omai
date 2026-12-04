@@ -5,6 +5,7 @@
  */
 
 import { daxpy, ddot, dgemv, dgesv, dnrm2 } from '../../numerics/linalg/index.ts'
+import { eye, type Tensor } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { rethrowUnless } from '../_catch.ts'
 import { defaultFtol } from '../_knobs.ts'
@@ -133,13 +134,8 @@ function compact(S: readonly Float64Array[], Y: readonly Float64Array[], theta: 
       K[(col + i) * k + (col + j)] = theta * ddot(S[i] as Float64Array, S[j] as Float64Array)
     }
   }
-  const m = new Float64Array(k * k)
-  for (let c = 0; c < k; c++) {
-    const e = new Float64Array(k)
-    e[c] = 1
-    const col_ = dgesv(K, e, k)
-    for (let r = 0; r < k; r++) m[r * k + c] = col_[r] ?? 0
-  }
+  // One factorisation of K for all k unit vectors; every column of the solve takes the arithmetic of a solve of its own.
+  const m = dgesv(K, (eye(k) as Tensor).data, k, k)
   return { k, w, m }
 }
 
@@ -281,9 +277,13 @@ function subspaceMin(
   for (const [j, i] of ind.entries()) {
     const wi = row(c, i)
     wzr = daxpy(r[j] ?? 0, wi, wzr)
-    for (let a = 0; a < c.k; a++)
-      for (let b = 0; b < c.k; b++) A[a * c.k + b] = (A[a * c.k + b] ?? 0) + (wi[a] ?? 0) * (wi[b] ?? 0)
+    // A is symmetric and a product of two factors commutes exactly, so the lower triangle holds every entry's sum.
+    for (let a = 0; a < c.k; a++) {
+      const wa = wi[a] ?? 0
+      for (let b = 0; b <= a; b++) A[a * c.k + b] = (A[a * c.k + b] ?? 0) + wa * (wi[b] ?? 0)
+    }
   }
+  for (let a = 0; a < c.k; a++) for (let b = 0; b < a; b++) A[b * c.k + a] = A[a * c.k + b] ?? 0
   const v0 = mv(c, wzr)
   const N = new Float64Array(c.k * c.k)
   for (let a = 0; a < c.k; a++) {

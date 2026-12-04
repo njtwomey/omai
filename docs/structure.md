@@ -751,7 +751,9 @@ oracle: numpy, jax for derivative rules
   transposed in place, for the derivative rules), transpose, slice, concat, pad, take and take-along-axis gathers with their
   scatter-add adjoints, where, cast, sort, the one-kernel composites `softplus`, `relu` and `sigmoidSlope` (unary) and `maxShare`
   and `tanhSlope` (the slopes of maximum and of tanh), and the optional fused kernels a backend may skip: `logsumexp` with its
-  one-pass gradient `logsumexpGrad`, `softmax`, and `argtopk`, the first k of a sort by selection). Every tensor
+  one-pass gradient `logsumexpGrad`, `softmax`, `fusedUpdate` (the one-pass updates of the element-wise optimisers: Adam and
+  its relatives, RMSprop, Adagrad, Adadelta, Lion, momentum, the decay of weights; the `FusedUpdate` kinds), and `argtopk`, the
+  first k of a sort by selection). Every tensor
   carries its backend and the primitives dispatch through it. The interface declares no capabilities and the context
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
   Convolutions are composed in `numerics/convolution` (im2col and matmul), so a backend needs no conv kernel; WASM and
@@ -778,6 +780,10 @@ oracle: numpy, jax for derivative rules
   `gather_nd`), `scatter` (functional `x.at[...]` with set, add, mul, max, min), `scatterAdd`, `maskedSelect`,
   `nonzero`, `sort`, `argsort`, `topk`, `searchsorted`, `unique`, `bincount`, `oneHot`, `segmentSum`.
 - `ops/linear.ts`: `matmul`, `dot`, `outer`, `inner`, `tensordot`, `einsum`, `kron`, `trace`, `diagonal`.
+- `ops/fused.ts` with `_cpu/fused.ts`: `fusedUpdate`, the fused optimiser updates of concrete float64 tensors (not
+  differentiable: `undefined` for a traced value or another dtype, and the optimiser composes the operations instead).
+  A kernel is one loop with a loop of its own per variant (a branch on the variant inside it doubles the time) and the
+  operations of the composition in its order, so it equals the composition bit for bit.
 - `complex.ts`: `ComplexValue` (a pair of real values, so every real kernel and derivative rule applies),
   `isComplex`, `complex`, `real`, `imag`, `conj`, `angle`, `absComplex`, `polar`, `cAdd`, `cSub`, `cMul`, `cDiv`,
   `cScale`, `cExp`, `cis`.
@@ -1969,7 +1975,10 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `clipByValue`, `addDecayedWeights`, `masked`, `multiTransform` (different optimisers per parameter group),
   `globalNorm`, `identity`, `setToZero`, `scale`, `scaleByTrustRatio`, and the scalings `traceMomentum` (dampening),
   `scaleByAdam`, `scaleByRms` (centred), `scaleByAdagrad`, `scaleByAdvi` (ADVI's scaling, Kucukelbir et al. 2017: RMSprop's
-  scaling started at the first squared gradient, with tau in the denominator).
+  scaling started at the first squared gradient, with tau in the denominator). The element-wise scalings and the decay of
+  weights run each parameter array in one pass of a fused kernel of `tensor` (`_fused.ts`: `mapFused`, the kernel for
+  concrete float64 leaves and the composition of tensor operations inside a transformation or for another dtype; the bits
+  are those of the composition).
 - `first-order.ts`: `sgd` (momentum, dampening, Nesterov), `adagrad` (lr decay), `rmsprop` (centred), `adadelta`,
   `rprop`, `asgd` (averaged iterate), `signSgd` (signSGD and signum), `ema`, `scaleBySign`, `scaleByAdadelta`, and `advi`
   (`scaleByAdvi` with the learning rate; with `adviDecay` the whole step-size sequence of Stan's ADVI); torch.optim and
@@ -2060,7 +2069,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   More-Thuente search; `lbfgsFlatAlgorithm` runs it on a flat objective the caller keeps), each traced (objective, gradient norm, step, line-search trials, curvature pairs).
 - `minimize/lbfgsb.ts`: `lbfgsb` (Byrd-Lu-Nocedal-Zhu: the generalised Cauchy point on the compact limited-memory model,
   subspace minimisation with the Morales-Nocedal projection, the bounded More-Thuente search, restarts on failure;
-  scipy's stopping tests), `projectedGradientNorm`.
+  scipy's stopping tests; the compact matrix is inverted by one factorisation with 2m right-hand sides), `projectedGradientNorm`.
 - `minimize/owlqn.ts`: `owlqn` (Andrew and Gao 2007: the pseudo-gradient of f + C |x|_1 with per-coordinate weights,
   orthant-wise projection of the search direction and of the backtracking line search, exact zeros; traced nonzeros),
   `pseudoGradient`.

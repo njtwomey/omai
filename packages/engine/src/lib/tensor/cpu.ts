@@ -5,6 +5,7 @@
 
 import { wrap } from './_cpu/_util.ts'
 import { binary, cast, compare, map, map2, predicate, unary, where } from './_cpu/elementwise.ts'
+import { fusedUpdateData } from './_cpu/fused.ts'
 import { argReduce, logsumexp, logsumexpGrad, reduce, scan, softmax } from './_cpu/reduce.ts'
 import { argsort, argtopk } from './_cpu/sort.ts'
 import {
@@ -20,7 +21,18 @@ import {
   takeScatter,
   transpose,
 } from './_cpu/structure.ts'
-import type { Backend } from './backend.ts'
+import type { Backend, FusedUpdate } from './backend.ts'
+import type { Tensor } from './tensor.ts'
+
+/** The fused optimiser updates (see {@link Backend.fusedUpdate}): the storage of `_cpu/fused.ts` wrapped as tensors. */
+function fusedUpdate(
+  kind: FusedUpdate,
+  inputs: readonly Tensor[],
+  scalars: readonly number[],
+): readonly Tensor[] | undefined {
+  const result = fusedUpdateData(kind, inputs, scalars)
+  return result?.data.map((data) => wrap('float64', result.shape, data))
+}
 
 /**
  * The reference CPU backend: plain loops over row-major typed arrays. It favours clarity over speed; every kernel
@@ -47,6 +59,7 @@ export const cpu: Backend = {
   logsumexp,
   logsumexpGrad,
   softmax,
+  fusedUpdate,
   argReduce,
   scan,
   matmul,

@@ -63,6 +63,45 @@ export type BinaryKernel =
   | 'maxShare'
   | 'tanhSlope'
 
+/**
+ * The fused element-wise updates of the optimisers (see {@link Backend.fusedUpdate}), each the one-pass form of a chain of
+ * elementwise operations. For each: the operand tensors, the plain numbers and the outputs, in order (`om` is one minus).
+ *
+ * - `adam`: g, m, v; b1, om b1, b2, om b2, c1, c2, eps; mu, nu, update. With `adamMax` (AMSGrad) a fourth operand, the running
+ *   maximum of nu, and its new value as a third output before the update.
+ * - `adamax`: g, m, u; b1, om b1, b2, eps, c; mu, nu, update.
+ * - `nadam`: g, m, v; om b1, b2, om b2, c2, eps, a, b; mu, nu, update.
+ * - `radam` (rectified): g, m, v; om b1, b2, om b2, c1, sqrt(c2), eps, rect; mu, nu, update. `radamWarm` (before the variance is
+ *   tractable): the same operands; om b1, b2, om b2, c1; mu, nu, update.
+ * - `rms`: g, v; decay, om decay, eps; nu, update. With `rmsCentred` a third operand, the running mean m; mu in the outputs
+ *   (nu, mu, update).
+ * - `adagrad`: g, s; eps; the new sum, update.
+ * - `adadelta`: g, v, u; rho, om rho, eps; the new v, update, the new u.
+ * - `lion`: g, m; b1, om b1, b2, om b2; update, mu.
+ * - `momentum`: g, t; keep, decay; trace. With `nesterov` the update as a second output.
+ * - `advi`: g, v; alpha, om alpha, tau; nu, update.
+ * - `decay`: g, p; the coefficient; g + p w.
+ *
+ * The formulas are those of `optim/transform.ts`, `adaptive.ts` and `first-order.ts`; each operation is evaluated in the order
+ * of that composition, so a fused result equals it bit for bit.
+ */
+export type FusedUpdate =
+  | 'adam'
+  | 'adamMax'
+  | 'adamax'
+  | 'nadam'
+  | 'radam'
+  | 'radamWarm'
+  | 'rms'
+  | 'rmsCentred'
+  | 'adagrad'
+  | 'adadelta'
+  | 'lion'
+  | 'momentum'
+  | 'nesterov'
+  | 'advi'
+  | 'decay'
+
 /** Elementwise comparisons; results are bool. */
 export type CompareKernel = 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge'
 
@@ -108,6 +147,13 @@ export interface Backend {
    * elsewhere). Returns `undefined` for the cases it does not take; where it returns, it must equal the composition bit for bit.
    */
   logsumexpGrad?(x: Tensor, g: Tensor, axes: readonly number[]): Tensor | undefined
+  /**
+   * A fused optimiser update of concrete float64 tensors of one shape (optional, like {@link Backend.softmax}): the outputs of
+   * the kind, allocated, with no operand written to. Returns `undefined` for the cases it does not take (another dtype,
+   * shapes that differ); where it returns, it must equal the composition of the elementwise kernels bit for bit. A wrong
+   * number of operands or plain numbers is an error.
+   */
+  fusedUpdate?(kind: FusedUpdate, inputs: readonly Tensor[], scalars: readonly number[]): readonly Tensor[] | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
   /**
    * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)
