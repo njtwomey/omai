@@ -131,7 +131,8 @@ on cubics with 2,000 knots and the gradient tests pass at their tolerances); per
 Recommendation: keep allocating; do not pool storage.
 For pooling: allocation is most of the cost of an operation on a few hundred elements (0.74 of 1.2 µs).
 Against: tensors share buffers by contract (`reshape` is a view, `fromStorage` keeps the array it is given), so a pool
-cannot know when a buffer is free without a release call in every caller.
+cannot know when a buffer is free without a release call in every caller. (The one exception made later is an arena of fresh 4 KB chunks
+scoped to the transforms, which never reuses storage: `docs/design/small-tensor-arena.md`.)
 
 **D5. Keep the shape copy and check in `wrap`.**
 Recommendation: leave `wrap` as it is.

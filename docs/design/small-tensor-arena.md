@@ -7,6 +7,14 @@ review TB-23, autodiff review X-1): an arena scoped to `grad`, `vjp` and `vmap` 
 global slab. It reports a prototype measured on an MLP gradient, L-BFGS on a 20-dimensional problem and NUTS on a small
 target, says where an arena would break, and proposes the safe API.
 
+## Status
+
+Built on 2026-12-04, in the safe variant, with chunks of 4 KB and a window of 65 to 1,024 bytes where the first version of this
+note said 32 KB and 65 to 4,096 (the re-measurement below explains why; the owner decided it). The code is `tensor/_arena.ts` (the
+chunks), `tensor/arena.ts` (`inArena`, `retain`, `configureArena`) and `autodiff/_scope.ts`; the figures and tables below that
+speak of 32 KB are the first measurements and stay as the record. The vitest configuration does not turn the poison setting on
+(see the controls); how to run the suites under it is at the end of the re-measurement.
+
 ## Recommendation
 
 1. Build the arena, in the safe variant, after the tensor batch of composites (TB-4, 11, 13, 21) has merged and the
@@ -16,7 +24,7 @@ target, says where an arena would break, and proposes the safe API.
    larger.
 2. The safe variant gives every outermost call of a transform a fresh slab chain and never reuses one: only arrays of 65
    to 4,096 bytes come from it (larger ones are allocated as now, where the slab's own cost would exceed the saving), in
-   chunks of 32 KB, at most 4 MB a call. A tensor that outlives the call keeps its chunk alive and is never overwritten, so the
+   chunks of 32 KB, at most 4 MB a call (built as chunks of 4 KB and arrays of 65 to 1,024 bytes; see the status above). A tensor that outlives the call keeps its chunk alive and is never overwritten, so the
    worst a leak does is hold memory. Do not build the variant that reuses one slab and zeroes it on allocation: it is
    about 10% faster again and turns a leaked tensor into silently wrong numbers.
 3. Scope it to the calls that finish before they return: `valueAndGrad`, `grad`, `gradAndAux`, `jvp`, `jacrev`, `jacfwd`,
@@ -125,11 +133,83 @@ Hazards, in the prototype:
 | does it 2,000 times with a 64-value temporary each time | +1.0 to 2.1 MB of array buffers | +61.7 MB (a 32 KB chunk each) | not measured |
 | stores a traced temporary | an error when it is used | the same | the same |
 
+## Re-measurement after the tensor batches (2026-12-04)
+
+The note's rule was to build the arena only if L-BFGS and NUTS still gain 1.1 times or more once the composites (TB-4, 11, 13, 21)
+had merged. They have, together with the kernel and follow-up batches (`main` at `edaec6986`). A prototype of the safe
+variant exactly as specified (fresh 32 KB chunks per outermost call, never reused, arrays of 65 to 4,096 bytes, 4 MB at most
+a call, `valueAndGrad` scoped and copying out) was built in a worktree and switched on and off at run time, so both arms run in
+one process, alternating block by block (15 to 31 rounds a run, the order swapped every round). The machine was shared (load
+average 7 to 30), so every figure is a ratio, plain allocator time over arena time (above 1 is faster), as the median over
+the rounds. Four runs of the exact variant, one of them on CPU time instead of wall time.
+
+| workload | arena allocations a gradient | exact safe variant, range of the run medians | the note's figure |
+| --- | --- | --- | --- |
+| L-BFGS, 20-d Rosenbrock, 60 steps | 26 | 1.12 to 1.34 (CPU time 1.31) | 1.18 to 1.44 |
+| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 10 (28 in the note) | 0.97 to 1.06 | 1.11 to 1.28 |
+| the logistic gradient alone | 10, 320 bytes each | 0.97 to 1.06 | not taken |
+| MLP gradient, 16 x 8 x 16 | not counted | 0.87 to 1.04 | 1.04 to 1.11 |
+
+The L-BFGS gain is as before. NUTS does not clear 1.1: the composites removed most of the temporaries of a logistic gradient (28
+arena allocations became 10), and the fixed price of a chunk is now about what the ten views save. A 32 KB chunk costs about
+3 us however little of it a call uses, and a call that uses 3.2 KB pays for 32 KB: ten views save about 4.5 us, the chunk takes 3
+us, and the scope and the copy-out add a little more, against a gradient of 13 us.
+
+The cost of the chunk is the lever. The same prototype with chunks of 4 KB (arrays of up to 4,096 bytes then take a chunk of their
+own; one run on wall time and one on CPU time, medians, with the ratio of the fastest blocks in brackets):
+
+| workload | 4 KB chunks, wall time | 4 KB chunks, CPU time |
+| --- | --- | --- |
+| L-BFGS | 1.47 (1.43) | 1.41 (1.28) |
+| NUTS | 1.18 (1.11) | 1.22 (1.29) |
+| the logistic gradient alone | 1.18 (1.13) | 1.25 (1.19) |
+| MLP gradient | 0.99 (0.99) | 1.02 (0.98) |
+
+Chunks of 8 KB were in between (NUTS 1.13, with its fastest blocks at 1.03). These are uniform chunk sizes in a prototype; a first
+chunk of 4 KB followed by larger ones was not measured. L-BFGS, a NUTS chain and a Hessian gave the same bits with and without the
+arena in the prototype (compared as JSON text).
+
+Outcome of the first measurement: the exact variant did not clear the bar on NUTS, and the chunk size was the lever. The owner decided to
+build the arena with small chunks: 4 KB uniform chunks, arrays of 65 to 1,024 bytes (a quarter of a chunk, so at most a quarter of a chunk
+is left over when an array does not fit), 4 MB at most a call (1,024 chunks). A 2 KB first chunk growing to 8 KB, and 2 KB uniform chunks, were
+tried and were not clearly better (under a load of 25 to 30 the three differ by less than the noise), so the chunk is 4 KB.
+
+### The built arena, measured
+
+The benchmark is `scripts/perf/arena-workloads.ts` (`--only`, `--rounds`; wall and CPU time in one table). `valueAndGrad`, `grad`, `gradAndAux`, `jvp`, the Jacobians, `hessian`, `hvp`, `vhp` and `vmap` are scoped; the same benchmark as above, the arena on or off
+at run time in one process, alternating block by block (31 rounds, three runs on wall time and three on CPU time, the machine at a load
+of 22 to 30). Plain allocator time over arena time (above 1 is faster); the range is over the medians of the three runs, and in brackets
+the ratio of the fastest blocks.
+
+| workload | wall time | CPU time |
+| --- | --- | --- |
+| L-BFGS, 20-d Rosenbrock, 60 steps (26 arena allocations a gradient) | 1.34 to 1.43 (1.22 to 1.45) | 1.28 to 1.33 (1.35 to 1.38) |
+| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 1.13 to 1.21 (1.15 to 1.20) | 1.18 to 1.25 (1.22 to 1.23) |
+| the logistic gradient alone (10 arena allocations) | 1.07 to 1.29 (1.15 to 1.18) | 1.22 to 1.29 (1.17 to 1.26) |
+| MLP gradient, 16 x 8 x 16 | 1.01 to 1.07 (1.04) | 0.99 to 1.00 (1.00 to 1.01) |
+| MLP gradient, 64 x 20 x 64 (arrays above 1 KB stay on the heap) | 0.97 to 1.00 (0.94 to 0.97) | not taken |
+
+The MLP, whose arrays are mostly wider than the window, does not change within the noise, and a gradient in which no array reaches the window
+pays only the scope: a gradient of 4 values took 3.0 us with the arena off and 3.2 us on at the median (2.8 and 2.75 us at the fastest). Every state and every tape entry of L-BFGS, BFGS,
+Newton, Newton-CG and the trust-region method, every transition of HMC and NUTS, a NUTS run with window adaptation and two Laplace fits are
+the same bits with the arena on and off (`optim/minimize/arena.test.ts`, `sampling/hamiltonian/arena.test.ts`,
+`probprog/variational/engines/laplace.arena.test.ts`), and the pinned and golden tests of 157 files of the autodiff, optimiser, sampler and
+tensor folders pass with the arena on, with `OMAI_ARENA=off` and with `OMAI_ARENA_POISON=1`, except one pinned case that fails the same way on
+`main` without the arena code (`autodiff/reverse.test.ts`, "jacrev inside grad: the same bits as before", whose pin the traced-Jacobian merge
+left stale) and two tests that timed out once under the load with the arena off and passed alone.
+
+Running the suites under the poison setting, from `packages/engine`: `OMAI_ARENA_POISON=1 vitest run <files>` (any list of test files; the
+variable is read when the module loads). A test that fails only under it keeps an array past its call: the array shows NaN (a float), -1 (an
+int32) or 255 (a bool), and `retain` in the function that keeps it is the fix. Turning it on for the whole suite is one line in the engine
+project of `vitest.config.ts` (`env: { OMAI_ARENA_POISON: '1' }`); it is left off until the full suite has been run under it once.
+
 ## Design
 
 ### Scope and the slab
 
-`tensor/arena.ts` (new, internal, not exported from the package index):
+As built: `tensor/_arena.ts` (private; the state and `arenaFloat64`, `arenaFloat32`, `arenaInt32`, `arenaUint8`, which `allocate` asks first) and
+`tensor/arena.ts` (public: `inArena(fn, options)`, `retain`, `configureArena`, `ArenaOptions`; the copy-out lives here because it needs `isTensor`, and
+`_arena.ts` must not import the tensor module that imports it). The sketch of the first version of this note, kept for the record:
 
 ```ts
 /** Run a call that finishes before it returns. The outermost call opens the arena; a nested one joins it. */
@@ -168,23 +248,25 @@ callable inside the function: it copies out what is arena-backed, and is the ide
 
 A scope inside a scope joins it: `hessian` is `jvp` of `grad`, `vmap(grad(f))` is two; the inner results are arena-backed until
 the outermost call copies them out. An arena opens only when no transform is active (the depth of `_level.ts` is 0): a
-`grad` called under a `vjp` or a `linearize`, which are not scoped, runs on the heap, because its result flows on into a trace
-that is still running.
+`grad` called under a `vjp`, which is not scoped, runs on the heap, because its result flows on into a trace that is still running.
+`linearize` runs its function once, outside any trace, so a `grad` inside it opens its own arena as at the top level; its tangent
+function runs a `jvp`, which is scoped.
 
 ### Controls
 
 `GradOptions` and the options of the other transforms gain `arena?: boolean` (default true); `OMAI_ARENA=off` turns every
-arena off, and `OMAI_ARENA_POISON=1` fills each chunk with NaN when its call ends. The test configuration sets the
-second one: any tensor used after its call then shows NaN, and the test of the code that did it fails.
+arena off, and `OMAI_ARENA_POISON=1` fills each chunk with 0xFF bytes when its call ends (NaN as a float64 or float32, -1 as an int32,
+255 as a bool), so any array used after its call shows wrong numbers and the test of the code that did it fails. Both are read when
+`_arena.ts` loads (`globalThis.process.env`, so a browser has neither) and can be changed at run time with `configureArena({ enabled,
+poison })`, which returns the settings from before. The arena's own tests set the poison; `vitest.config.ts` does not (see the status).
 
 ## Where it would break
 
 - A function that keeps a concrete temporary (writes it to an outer variable, pushes it on a history, returns it inside an
-  object that `detach` does not enter). With the safe variant the value is correct and its chunk is kept alive: 32 KB a call
-  in the hazard above. Poisoning finds it in tests; `retain` fixes it.
+  object that `detach` does not enter). With the safe variant the value is correct and its chunk is kept alive: 4 KB a call
+  in the built arena (32 KB in the first measurement's hazard above). Poisoning finds it in tests; `retain` fixes it.
 - A traced temporary kept outside: already an error, unchanged.
-- A transform called while an unscoped one is running (`grad` under a `vjp` or a `linearize`): by the depth rule it runs on the
-  heap. The first prototype opened an arena there and copied a traced gradient out as a plain object; a Hessian that is 12
+- A transform called while an unscoped one is running (`grad` under a `vjp`): by the depth rule it runs on the heap. The first prototype opened an arena there and copied a traced gradient out as a plain object; a Hessian that is 12
   came out 0.
 - A pullback from `vjp` used later: `vjp` is not scoped, so nothing changes. If `vjp` were scoped the arena would have to live as
   long as the pullback, which is the same as not scoping it.
@@ -213,7 +295,8 @@ second one: any tensor used after its call then shows NaN, and the test of the c
    and without the arena (`checkPrimitive` on the primitives, the golden fixtures of the optimisers and samplers, which must not
    move), and that the test configuration's poison catches a deliberate leak.
 3. Re-measure on the three workloads and on the quadratic form, the logistic and normal likelihoods of TB-23, after batch C.
-   If they do not clear 1.1 on the small-vector workloads, do not merge.
+   If they do not clear 1.1 on the small-vector workloads, do not merge. (Done: see the re-measurement; L-BFGS, NUTS and the logistic gradient clear it
+   with 4 KB chunks, and the MLP does not move.)
 4. Document `retain` and `arena` in the autodiff and tensor folder summaries; add `tensor/arena.ts` to `docs/structure.md`.
 
 ## Decisions
@@ -233,7 +316,10 @@ For: a leak costs memory and never a wrong number; no zeroing; a leak can be fou
 Against: about 10% slower than the reset variant (MLP 16 x 8 x 16: 1.15 to 1.22 against 1.04 to 1.11; L-BFGS 1.30 to 1.58
 against 1.18 to 1.44; NUTS 1.25 to 1.43 against 1.11 to 1.28), because a chunk costs 3 µs to allocate.
 
-**D3. Only arrays of 65 to 4,096 bytes, in chunks of 32 KB, 4 MB at most.**
+**D3. Only arrays of 65 to 1,024 bytes, in chunks of 4 KB, 4 MB at most.**
+Decided 2026-12-04 (the first version said 4,096 bytes and 32 KB: a chunk costs the same however little of it a call uses, 3 us for 32 KB
+against 0.4 us for 4 KB, and the re-measurement showed NUTS gaining nothing with the 32 KB chunk). A chunk holds a few arrays of the
+window; a leak pins 4 KB, not 32 KB.
 Recommendation: as stated.
 For: the gain is on small arrays; a large slab costs more than it saves (29.5 µs for a 256 KB slab, where a 32 KB chunk costs
 3 µs and saves 0.45 µs on each array it serves); the cap bounds what an arena can hold.
@@ -251,7 +337,8 @@ For: no tracking of values, only a set of the call's chunks; correct for any pyt
 Against: a temporary inside a class instance or a closure is not found; the tests' poisoning is the net.
 
 **D6. Poison in tests.**
-Recommendation: yes, on in the test configuration, off otherwise.
+Recommendation: a setting that the arena's own tests turn on; not on in `vitest.config.ts` until the full suite has been run under it once
+(decided 2026-12-04; the first version said on in the test configuration).
 For: turns the one hazard into a failed test, at the cost of one fill a call in tests.
 Against: it finds a leak only where a test runs the leaking code; a leak in a path no test exercises stays a retention.
 

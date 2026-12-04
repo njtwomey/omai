@@ -9,6 +9,11 @@ import type { Trace } from '../tensor/index.ts'
 let depth = 0
 const frames: Trace[][] = []
 
+/** The number of transforms running now: 0 when none is (the only time a transform may open an arena). */
+export function transformDepth(): number {
+  return depth
+}
+
 export function withLevel<T>(fn: (level: number) => T): T {
   depth += 1
   const frame: Trace[] = []

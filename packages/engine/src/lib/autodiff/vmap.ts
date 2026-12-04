@@ -6,6 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import {
+  type ArenaOptions,
   type BatchDim,
   type BatchResult,
   bind,
@@ -24,6 +25,7 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { claimTrace, withLevel } from './_level.ts'
+import { scoped } from './_scope.ts'
 
 /**
  * A value inside a batching trace: the underlying value (one level down) holding every example, and the axis that
@@ -155,6 +157,7 @@ function isConcreteValueError(e: unknown): boolean {
  *   every example). Default 0.
  * @param outAxes - Where the example axis goes in the output (one axis for all leaves, or one per element of an output
  *   array). Default 0.
+ * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns The vectorised function.
  * @throws OmaiError with code `shape` when batched arguments disagree on the batch size, and `value` when no
  *   argument is batched.
@@ -174,69 +177,73 @@ export function vmap<A extends readonly unknown[], O>(
   f: (...args: A) => O,
   inAxes: InAxes = 0,
   outAxes: OutAxes = 0,
+  options: ArenaOptions = {},
 ): (...args: A) => O {
-  return (...args: A): O => {
-    const axes = typeof inAxes === 'number' || inAxes === null ? args.map(() => inAxes) : inAxes
-    if (axes.length !== args.length) {
-      throw new OmaiError('value', `vmap: ${axes.length} in-axes for ${args.length} arguments`)
-    }
-    const sizes: number[] = []
-    const flat = args.map((a, i) => {
-      const axis = axes[i] ?? null
-      if (axis === null) return null
-      const { leaves, def } = treeFlatten(a)
-      const dims = leaves.map((leaf) => {
-        const d = normaliseAxis(axis, leaf.shape.length)
-        sizes.push(leaf.shape[d] ?? 0)
-        return d
-      })
-      return { leaves, def, dims }
-    })
-    const n = sizes[0]
-    if (n === undefined) throw new OmaiError('value', 'vmap: no argument is batched')
-    if (sizes.some((m) => m !== n)) throw new OmaiError('shape', `vmap: batch sizes differ ([${sizes.join(', ')}])`)
-    const batchedArgs = (pick: (leaf: Value, dim: number) => Value): A =>
-      args.map((a, i) => {
-        const fl = flat[i] ?? null
-        return fl === null
-          ? a
-          : treeUnflatten(
-              fl.def,
-              fl.leaves.map((leaf, j) => pick(leaf, fl.dims[j] ?? 0)),
-            )
-      }) as unknown as A
-    try {
-      return withLevel((level) => {
-        const trace = batchTrace(level, n)
-        const result = f(...batchedArgs((leaf, dim) => trace.batched(leaf, dim)))
-        const { leaves, def } = treeFlatten(result)
-        const outs = leafAxes(result, outAxes, leaves.length)
-        return treeUnflatten(
-          def,
-          leaves.map((o, k) => {
-            const ours = isTraced(o) && o.trace === trace
-            const value = ours ? (o as BatchValue).value : o
-            return moveBatchAxis(value, ours ? (o as BatchValue).dim : null, outs[k] ?? 0, n)
-          }),
-        ) as O
-      })
-    } catch (e) {
-      // A function that needs the concrete value of a batched argument (data-dependent control flow, masks built in
-      // plain arrays) cannot be traced as a batch, so it is mapped by a loop over the examples instead.
-      if (!isConcreteValueError(e) || n === 0) throw e
-    }
-    const results = Array.from({ length: n }, (_, b) => f(...batchedArgs((leaf, dim) => example(leaf, dim, b))))
-    const { def } = treeFlatten(results[0])
-    const perLeaf = results.map((r) => treeFlatten(r).leaves)
-    const outs = leafAxes(results[0], outAxes, perLeaf[0]?.length ?? 0)
-    return treeUnflatten(
-      def,
-      (perLeaf[0] ?? []).map((_, k) =>
-        stack(
-          perLeaf.map((leaves) => leaves[k] as Value),
-          outs[k] ?? 0,
-        ),
-      ),
-    ) as O
+  return (...args: A): O => scoped(() => vmapCall(f, inAxes, outAxes, args), options)
+}
+
+// One call of the vectorised function: the batch trace, and the loop over the examples for a function that needs a concrete value.
+function vmapCall<A extends readonly unknown[], O>(f: (...args: A) => O, inAxes: InAxes, outAxes: OutAxes, args: A): O {
+  const axes = typeof inAxes === 'number' || inAxes === null ? args.map(() => inAxes) : inAxes
+  if (axes.length !== args.length) {
+    throw new OmaiError('value', `vmap: ${axes.length} in-axes for ${args.length} arguments`)
   }
+  const sizes: number[] = []
+  const flat = args.map((a, i) => {
+    const axis = axes[i] ?? null
+    if (axis === null) return null
+    const { leaves, def } = treeFlatten(a)
+    const dims = leaves.map((leaf) => {
+      const d = normaliseAxis(axis, leaf.shape.length)
+      sizes.push(leaf.shape[d] ?? 0)
+      return d
+    })
+    return { leaves, def, dims }
+  })
+  const n = sizes[0]
+  if (n === undefined) throw new OmaiError('value', 'vmap: no argument is batched')
+  if (sizes.some((m) => m !== n)) throw new OmaiError('shape', `vmap: batch sizes differ ([${sizes.join(', ')}])`)
+  const batchedArgs = (pick: (leaf: Value, dim: number) => Value): A =>
+    args.map((a, i) => {
+      const fl = flat[i] ?? null
+      return fl === null
+        ? a
+        : treeUnflatten(
+            fl.def,
+            fl.leaves.map((leaf, j) => pick(leaf, fl.dims[j] ?? 0)),
+          )
+    }) as unknown as A
+  try {
+    return withLevel((level) => {
+      const trace = batchTrace(level, n)
+      const result = f(...batchedArgs((leaf, dim) => trace.batched(leaf, dim)))
+      const { leaves, def } = treeFlatten(result)
+      const outs = leafAxes(result, outAxes, leaves.length)
+      return treeUnflatten(
+        def,
+        leaves.map((o, k) => {
+          const ours = isTraced(o) && o.trace === trace
+          const value = ours ? (o as BatchValue).value : o
+          return moveBatchAxis(value, ours ? (o as BatchValue).dim : null, outs[k] ?? 0, n)
+        }),
+      ) as O
+    })
+  } catch (e) {
+    // A function that needs the concrete value of a batched argument (data-dependent control flow, masks built in
+    // plain arrays) cannot be traced as a batch, so it is mapped by a loop over the examples instead.
+    if (!isConcreteValueError(e) || n === 0) throw e
+  }
+  const results = Array.from({ length: n }, (_, b) => f(...batchedArgs((leaf, dim) => example(leaf, dim, b))))
+  const { def } = treeFlatten(results[0])
+  const perLeaf = results.map((r) => treeFlatten(r).leaves)
+  const outs = leafAxes(results[0], outAxes, perLeaf[0]?.length ?? 0)
+  return treeUnflatten(
+    def,
+    (perLeaf[0] ?? []).map((_, k) =>
+      stack(
+        perLeaf.map((leaves) => leaves[k] as Value),
+        outs[k] ?? 0,
+      ),
+    ),
+  ) as O
 }

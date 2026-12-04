@@ -8,6 +8,7 @@
 
 import { isOmaiError, OmaiError } from '../base/index.ts'
 import {
+  type ArenaOptions,
   asTensor,
   eye,
   isFloat,
@@ -25,6 +26,7 @@ import {
   zeros,
 } from '../tensor/index.ts'
 import { withLevel } from './_level.ts'
+import { scoped } from './_scope.ts'
 import { expectSameAval } from './_validate.ts'
 import { type ForwardValue, forwardTrace } from './forward.ts'
 import { isReverseValueOf, pullbackOf, type ReverseTrace, type ReverseValue, reverseTrace } from './reverse.ts'
@@ -157,7 +159,7 @@ export function vjp<P, O>(
 }
 
 /** Options for {@link valueAndGrad} and {@link grad}. */
-export interface GradOptions {
+export interface GradOptions extends ArenaOptions {
   /** The function returns `[value, aux]`; aux is passed through untouched. */
   readonly hasAux?: boolean
 }
@@ -167,7 +169,8 @@ export interface GradOptions {
  * Differentiation happens only during this call: outside it, tensors carry no gradient machinery.
  *
  * @param f - A function from a pytree of values to a scalar value (or `[scalar, aux]` with `hasAux`).
- * @param options - `hasAux`.
+ * @param options - `hasAux`, and `arena`: whether the call may run inside an arena of small arrays (default true; see
+ *   `inArena`). With an arena, an array the function keeps outside the call needs `retain`.
  * @returns A function from a pytree to `{ value, grad, aux }`, where `grad` mirrors the input.
  * @throws OmaiError with code `shape` when `f` does not return a single-element value.
  * @concept reverse-mode-autodiff
@@ -186,27 +189,28 @@ export function valueAndGrad<P>(
   f: (params: P) => Value | readonly [Value, unknown],
   options: GradOptions = {},
 ): (params: P) => { readonly value: Value; readonly grad: P; readonly aux: unknown } {
-  return (params) => {
-    const { out, pullback, aux } =
-      options.hasAux === true
-        ? vjp((p: P) => f(p) as readonly [Value, unknown], params, { hasAux: true })
-        : { ...vjp((p: P) => f(p) as Value, params), aux: undefined }
-    if (!isValue(out)) {
-      throw new OmaiError('value', 'grad: the function must return a value (a scalar tensor)')
-    }
-    if (sizeOf(out.shape) !== 1) {
-      throw new OmaiError('shape', `grad: function must return a single value, got shape [${out.shape.join(', ')}]`)
-    }
-    const grad = pullback(ones(out.shape, { dtype: out.dtype }) as Value)
-    return { value: out, grad, aux }
-  }
+  return (params) =>
+    scoped(() => {
+      const { out, pullback, aux } =
+        options.hasAux === true
+          ? vjp((p: P) => f(p) as readonly [Value, unknown], params, { hasAux: true })
+          : { ...vjp((p: P) => f(p) as Value, params), aux: undefined }
+      if (!isValue(out)) {
+        throw new OmaiError('value', 'grad: the function must return a value (a scalar tensor)')
+      }
+      if (sizeOf(out.shape) !== 1) {
+        throw new OmaiError('shape', `grad: function must return a single value, got shape [${out.shape.join(', ')}]`)
+      }
+      const grad = pullback(ones(out.shape, { dtype: out.dtype }) as Value)
+      return { value: out, grad, aux }
+    }, options)
 }
 
 /**
  * The gradient of a scalar function of a pytree (like `jax.grad`).
  *
  * @param f - A function from a pytree of values to a scalar value.
- * @param options - `hasAux`.
+ * @param options - `hasAux` and `arena` (see {@link valueAndGrad}).
  * @returns A function from a pytree to its gradient (same structure).
  * @concept reverse-mode-autodiff
  * @index function Gradient of a scalar function of a pytree, like jax.grad.
@@ -230,6 +234,7 @@ export function grad<P>(
  * `[value, aux]`, the gradient is taken of `value`, and `aux` (any data: metrics, updated state) is passed through.
  *
  * @param f - A function from a pytree of values to `[scalar, aux]`.
+ * @param options - `arena`: whether the call may run inside an arena of small arrays (default true; see {@link valueAndGrad}).
  * @returns A function from a pytree to `{ grad, aux }`, where `grad` mirrors the input.
  * @concept reverse-mode-autodiff
  * @example
@@ -244,8 +249,9 @@ export function grad<P>(
  */
 export function gradAndAux<P, A>(
   f: (params: P) => readonly [Value, A],
+  options: ArenaOptions = {},
 ): (params: P) => { readonly grad: P; readonly aux: A } {
-  const vg = valueAndGrad(f, { hasAux: true })
+  const vg = valueAndGrad(f, { ...options, hasAux: true })
   return (params) => {
     const { grad: g, aux } = vg(params)
     return { grad: g, aux: aux as A }
@@ -259,6 +265,7 @@ export function gradAndAux<P, A>(
  * @param f - The function.
  * @param primals - The point.
  * @param tangents - The direction, with the structure of `primals`.
+ * @param options - `arena`: whether the call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns The output and its tangent.
  * @concept forward-mode-autodiff
  * @example
@@ -268,7 +275,16 @@ export function gradAndAux<P, A>(
  * toArray(jvp((x: Value) => sin(x), tensor(0), tensor(1)).tangent as Value) // => 1
  * ```
  */
-export function jvp<P, O>(f: (primals: P) => O, primals: P, tangents: P): { readonly out: O; readonly tangent: O } {
+export function jvp<P, O>(
+  f: (primals: P) => O,
+  primals: P,
+  tangents: P,
+  options: ArenaOptions = {},
+): { readonly out: O; readonly tangent: O } {
+  return scoped(() => jvpOf(f, primals, tangents), options)
+}
+
+function jvpOf<P, O>(f: (primals: P) => O, primals: P, tangents: P): { readonly out: O; readonly tangent: O } {
   const { leaves, def } = treeFlatten(primals)
   const tleaves = treeFlatten(tangents).leaves
   checkFloatLeaves(leaves, 'jvp')
@@ -317,6 +333,7 @@ function basisBatch(shape: readonly number[], dtype: Value['dtype']): Value {
  * than one pass per row would, and its last bits can differ (a few units of rounding relative to the largest entry).
  *
  * @param f - A function of one value.
+ * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
  * @concept jacobian
  * @example
@@ -326,15 +343,16 @@ function basisBatch(shape: readonly number[], dtype: Value['dtype']): Value {
  * toArray(jacrev((x: Value) => mul(x, tensor([2, 3])))(tensor([1, 1]))) // => [[2, 0], [0, 3]]
  * ```
  */
-export function jacrev(f: (x: Value) => Value): (x: TensorLike) => Value {
-  return (input) => {
-    const x = asTensor(input)
-    const { out, pullback } = vjp(f, x)
-    const n = sizeOf(out.shape)
-    if (n === 0) return reshape(zeros([0]), [...out.shape, ...x.shape])
-    const rows = vmap(pullback)(basisBatch(out.shape, out.dtype))
-    return reshape(rows, [...out.shape, ...x.shape])
-  }
+export function jacrev(f: (x: Value) => Value, options: ArenaOptions = {}): (x: TensorLike) => Value {
+  return (input) =>
+    scoped(() => {
+      const x = asTensor(input)
+      const { out, pullback } = vjp(f, x)
+      const n = sizeOf(out.shape)
+      if (n === 0) return reshape(zeros([0]), [...out.shape, ...x.shape])
+      const rows = vmap(pullback)(basisBatch(out.shape, out.dtype))
+      return reshape(rows, [...out.shape, ...x.shape])
+    }, options)
 }
 
 /**
@@ -345,6 +363,7 @@ export function jacrev(f: (x: Value) => Value): (x: TensorLike) => Value {
  * than one pass per column would, and its last bits can differ (a few units of rounding relative to the largest entry).
  *
  * @param f - A function of one value.
+ * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
  * @concept jacobian
  * @example
@@ -354,25 +373,27 @@ export function jacrev(f: (x: Value) => Value): (x: TensorLike) => Value {
  * toArray(jacfwd((x: Value) => mul(x, x))(tensor([1, 2]))) // => [[2, 0], [0, 4]]
  * ```
  */
-export function jacfwd(f: (x: Value) => Value): (x: TensorLike) => Value {
-  return (input) => {
-    const x = asTensor(input)
-    const n = sizeOf(x.shape)
-    if (n === 0) {
-      // The output's shape comes from a forward pass; an input with no elements has no column to read it from.
-      const outShape = jvp(f, x, zeros(x.shape, { dtype: x.dtype })).out.shape
-      return reshape(zeros([...outShape, 0]), [...outShape, ...x.shape])
-    }
-    // Columns are d out / d x_i: the batch axis goes last.
-    const columns = vmap((t: Value) => jvp(f, x, t).tangent, 0, -1)(basisBatch(x.shape, x.dtype))
-    return reshape(columns, [...columns.shape.slice(0, -1), ...x.shape])
-  }
+export function jacfwd(f: (x: Value) => Value, options: ArenaOptions = {}): (x: TensorLike) => Value {
+  return (input) =>
+    scoped(() => {
+      const x = asTensor(input)
+      const n = sizeOf(x.shape)
+      if (n === 0) {
+        // The output's shape comes from a forward pass; an input with no elements has no column to read it from.
+        const outShape = jvp(f, x, zeros(x.shape, { dtype: x.dtype })).out.shape
+        return reshape(zeros([...outShape, 0]), [...outShape, ...x.shape])
+      }
+      // Columns are d out / d x_i: the batch axis goes last.
+      const columns = vmap((t: Value) => jvp(f, x, t).tangent, 0, -1)(basisBatch(x.shape, x.dtype))
+      return reshape(columns, [...columns.shape.slice(0, -1), ...x.shape])
+    }, options)
 }
 
 /**
  * The Jacobian of a function of one value (forward mode when the input is smaller than the output, else reverse).
  *
  * @param f - A function of one value.
+ * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
  * @concept jacobian
  * @example
@@ -382,16 +403,17 @@ export function jacfwd(f: (x: Value) => Value): (x: TensorLike) => Value {
  * toArray(jacobian((x: Value) => sum(mul(x, x)))(tensor([1, 2]))) // => [2, 4]
  * ```
  */
-export function jacobian(f: (x: Value) => Value): (x: TensorLike) => Value {
-  return (input) => {
-    const x = asTensor(input)
-    const out = f(x)
-    return sizeOf(x.shape) <= sizeOf(out.shape) ? jacfwd(f)(x) : jacrev(f)(x)
-  }
+export function jacobian(f: (x: Value) => Value, options: ArenaOptions = {}): (x: TensorLike) => Value {
+  return (input) =>
+    scoped(() => {
+      const x = asTensor(input)
+      const out = f(x)
+      return sizeOf(x.shape) <= sizeOf(out.shape) ? jacfwd(f)(x) : jacrev(f)(x)
+    }, options)
 }
 
 /** Options for {@link hessian}. */
-export interface HessianOptions {
+export interface HessianOptions extends ArenaOptions {
   /**
    * `'forward'` (the default) is forward over reverse: the gradient pushed forward along every input direction, all
    * directions in one batched pass; `'reverse'` is reverse over reverse: the gradient pulled back along every input
@@ -405,7 +427,7 @@ export interface HessianOptions {
  * `mode: 'reverse'`).
  *
  * @param f - A scalar function of one value.
- * @param options - `mode`.
+ * @param options - `mode`, and `arena` (whether a call may run inside an arena of small arrays; default true).
  * @returns A function returning the Hessian with shape `[...inShape, ...inShape]`.
  * @concept hessian
  * @index function Hessian of a scalar function, forward over reverse.
@@ -418,7 +440,8 @@ export interface HessianOptions {
  */
 export function hessian(f: (x: Value) => Value, options: HessianOptions = {}): (x: TensorLike) => Value {
   const gradient = grad(f) as (x: Value) => Value
-  return options.mode === 'reverse' ? jacrev(gradient) : jacfwd(gradient)
+  const arena: ArenaOptions = options.arena === undefined ? {} : { arena: options.arena }
+  return options.mode === 'reverse' ? jacrev(gradient, arena) : jacfwd(gradient, arena)
 }
 
 /**
@@ -427,6 +450,7 @@ export function hessian(f: (x: Value) => Value, options: HessianOptions = {}): (
  * @param f - A scalar function of one value.
  * @param x - The point.
  * @param v - The vector, with the shape of `x`.
+ * @param options - `arena`: whether the call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns `H(x) v`.
  * @concept hessian
  * @example
@@ -436,8 +460,8 @@ export function hessian(f: (x: Value) => Value, options: HessianOptions = {}): (
  * toArray(hvp((x: Value) => sum(mul(mul(x, x), x)), tensor([1, 2]), tensor([1, 0]))) // => [6, 0]
  * ```
  */
-export function hvp(f: (x: Value) => Value, x: TensorLike, v: TensorLike): Value {
-  return jvp(grad(f) as (x: Value) => Value, asTensor(x), asTensor(v)).tangent
+export function hvp(f: (x: Value) => Value, x: TensorLike, v: TensorLike, options: ArenaOptions = {}): Value {
+  return jvp(grad(f) as (x: Value) => Value, asTensor(x), asTensor(v), options).tangent
 }
 
 /**
@@ -449,6 +473,7 @@ export function hvp(f: (x: Value) => Value, x: TensorLike, v: TensorLike): Value
  * @param f - A scalar function of one value.
  * @param x - The point.
  * @param v - The vector, with the shape of `x`.
+ * @param options - `arena`: whether the call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns `v^T H(x)`, with the shape of `x`.
  * @concept hessian
  * @example
@@ -458,10 +483,10 @@ export function hvp(f: (x: Value) => Value, x: TensorLike, v: TensorLike): Value
  * toArray(vhp((x: Value) => sum(mul(mul(x, x), x)), tensor([1, 2]), tensor([1, 0]))) // => [6, 0]
  * ```
  */
-export function vhp(f: (x: Value) => Value, x: TensorLike, v: TensorLike): Value {
+export function vhp(f: (x: Value) => Value, x: TensorLike, v: TensorLike, options: ArenaOptions = {}): Value {
   const direction = asTensor(v)
   const gf = grad(f) as (y: Value) => Value
-  return grad((y: Value) => sum(mul(gf(y), direction)))(asTensor(x))
+  return grad((y: Value) => sum(mul(gf(y), direction)), options)(asTensor(x))
 }
 
 /**
