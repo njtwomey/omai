@@ -28,16 +28,18 @@ import {
   reshape,
   sin,
   sliceAxis,
+  split,
   stack,
   sub,
   sum,
   swapaxes,
   type TensorLike,
-  take,
+  unstack,
   type Value,
   where,
   zeros,
 } from '../../tensor/index.ts'
+import { causalConvolve } from './_long-convolution.ts'
 import { silu } from './activations.ts'
 
 const fl = (x: TensorLike): Value => promoteFloat(x)[0] as Value
@@ -190,7 +192,8 @@ export function ssmKernel(
 
 /**
  * Causal convolution of sequences with a kernel: y_t = sum_{k <= t} K_k u_{t - k} + D u_t (the convolutional view of
- * an LTI state-space model). Built as a product with the Toeplitz matrix of K, so differentiable in u, K and D.
+ * an LTI state-space model). A direct loop over the lags (O(L taps) a row, memory O(L)), or the real FFT where that is
+ * cheaper (long sequences with long kernels), so differentiable in u, K and D to any order.
  *
  * @param u - Inputs `[..., L]`.
  * @param kernel - K `[L]` (or shorter: missing taps are zero).
@@ -207,31 +210,23 @@ export function causalConvolution(u: TensorLike, kernel: TensorLike, d: TensorLi
   const uv = fl(u)
   const k = fl(kernel)
   const l = uv.shape[uv.shape.length - 1] ?? 0
-  const kl = k.shape[0] ?? 0
-  // T[t, s] = K[t - s] for 0 <= t - s < kl.
-  const idx = new Int32Array(l * l)
-  const valid = new Uint8Array(l * l)
-  for (let t = 0; t < l; t++) {
-    for (let s = 0; s < l; s++) {
-      const lag = t - s
-      if (lag >= 0 && lag < kl) {
-        idx[t * l + s] = lag
-        valid[t * l + s] = 1
-      }
-    }
-  }
-  const toeplitz = where(
-    fromStorage(valid, [l, l], 'bool'),
-    reshape(take(k, fromStorage(idx, [l * l], 'int32'), 0), [l, l]),
-    0,
-  )
-  return add(matmul(uv, swapaxes(toeplitz, 0, 1)), mul(uv, fl(d)))
+  const taps = k.shape[0] ?? 0
+  // The last leading axis is the examples of one convolution (summed first in the gradient of the kernel, as the matrix
+  // product did), the others are independent groups: channels that share the one kernel.
+  const lead = uv.shape.slice(0, -1)
+  const examples = lead[lead.length - 1] ?? 1
+  const groups = lead.slice(0, -1).reduce((a, b) => a * b, 1)
+  const y = causalConvolve(reshape(uv, [groups * examples, l, 1]), reshape(k, [1, taps]), examples)
+  return add(reshape(y, uv.shape), mul(uv, fl(d)))
 }
 
 /**
  * Causal convolution of multichannel sequences with one kernel per channel: y[b, t, h] = sum_{s <= t} K[h, t - s]
- * u[b, s, h] (the convolutional view of H independent state-space models, and the long convolution of Hyena). Built
- * from the Toeplitz matrices of the kernels, so differentiable in u and K.
+ * u[b, s, h] (the convolutional view of H independent state-space models, and the long convolution of Hyena). A direct
+ * loop over the lags (time O(B H L taps), memory O(B L H); it sums in the order of the product with the dense Toeplitz
+ * matrix of the kernel, so its values and gradients are bit for bit that product's) or, where that is cheaper (a
+ * sequence of a few hundred steps with a kernel as long), the real FFT (O(B H L log L), equal to rounding error).
+ * Differentiable in u and K to any order.
  *
  * @param u - Inputs `[B, L, H]`.
  * @param kernel - Kernels `[H, K]` (K <= L taps; missing taps are zero).
@@ -245,25 +240,7 @@ export function causalConvolution(u: TensorLike, kernel: TensorLike, d: TensorLi
  * ```
  */
 export function channelCausalConvolution(u: TensorLike, kernel: TensorLike): Value {
-  const uv = fl(u)
-  const k = fl(kernel)
-  const [, l = 0, h = 1] = uv.shape
-  const taps = k.shape[1] ?? 0
-  const idx = new Int32Array(l * l)
-  const valid = new Uint8Array(l * l)
-  for (let t = 0; t < l; t++)
-    for (let s = 0; s <= t; s++) {
-      if (t - s < taps) {
-        idx[t * l + s] = t - s
-        valid[t * l + s] = 1
-      }
-    }
-  const toeplitz = where(
-    fromStorage(valid, [l, l], 'bool'),
-    reshape(take(k, fromStorage(idx, [l * l], 'int32'), 1), [h, l, l]),
-    0,
-  )
-  return einsum('hts,bsh->bth', toeplitz, uv)
+  return causalConvolve(fl(u), fl(kernel))
 }
 
 /**
@@ -295,8 +272,10 @@ export function ssmRecurrence(
   const l = uv.shape[0] ?? 0
   let x: Value = zeros([b.shape[0] ?? 0])
   const ys: Value[] = []
+  // One split into the steps: the gradient is one concatenation, not a scatter of length L for every step.
+  const steps = l === 0 ? [] : unstack(uv)
   for (let t = 0; t < l; t++) {
-    const ut = reshape(sliceAxis(uv, 0, t, t + 1), [])
+    const ut = steps[t] as Value
     const ax = a.shape.length === 1 ? mul(a, x) : reshape(matmul(a, reshape(x, [-1, 1])), [-1])
     x = add(ax, mul(b, ut))
     ys.push(add(sum(mul(cv, x)), mul(ut, fl(d))))
@@ -325,10 +304,12 @@ export function linearRecurrence(a: TensorLike, b: TensorLike, h0?: TensorLike):
   const t = bv.shape[0] ?? 0
   let h: Value = h0 === undefined ? zeros(bv.shape.slice(1)) : fl(h0)
   const out: Value[] = []
-  const at = (v: Value, i: number): Value => reshape(sliceAxis(v, 0, i, i + 1), v.shape.slice(1))
+  // The steps of each input come from one split (one concatenation in the gradient); one decay for every step is one value.
   const shared = av.shape[0] === 1
+  const decays = shared ? [reshape(av, av.shape.slice(1))] : t === 0 ? [] : unstack(av)
+  const inputs = t === 0 ? [] : unstack(bv)
   for (let i = 0; i < t; i++) {
-    h = add(mul(at(av, shared ? 0 : i), h), at(bv, i))
+    h = add(mul(decays[shared ? 0 : i] as Value, h), inputs[i] as Value)
     out.push(h)
   }
   return stack(out, 0)
@@ -510,12 +491,18 @@ export function selectiveScan(input: SelectiveScanInput): { readonly y: Value; r
   const n = a.shape[1] ?? 1
   let h: Value = input.h0 === undefined ? zeros([bs, dim, n]) : fl(input.h0)
   const ys: Value[] = []
-  const step = (v: Value, t: number): Value => reshape(sliceAxis(v, 1, t, t + 1), [bs, -1])
+  // The steps of each input come from one split along the time axis (one concatenation in the gradient).
+  const [dts, xs, bts, cts] = [dt, x, b, c].map((v) => (l === 0 ? [] : unstack(v, 1))) as [
+    Value[],
+    Value[],
+    Value[],
+    Value[],
+  ]
   for (let t = 0; t < l; t++) {
-    const dtt = expandDims(step(dt, t), 2) // [B, D, 1]
-    const xt = expandDims(step(x, t), 2) // [B, D, 1]
-    const bt = expandDims(step(b, t), 1) // [B, 1, N]
-    const ct = expandDims(step(c, t), 1) // [B, 1, N]
+    const dtt = expandDims(dts[t] as Value, 2) // [B, D, 1]
+    const xt = expandDims(xs[t] as Value, 2) // [B, D, 1]
+    const bt = expandDims(bts[t] as Value, 1) // [B, 1, N]
+    const ct = expandDims(cts[t] as Value, 1) // [B, 1, N]
     h = add(mul(exp(mul(dtt, a)), h), mul(mul(dtt, bt), xt))
     ys.push(sum(mul(h, ct), 2)) // [B, D]
   }
@@ -583,27 +570,37 @@ export function ssd(
   if (form === 'recurrent') {
     let s = h0
     const ys: Value[] = []
+    // The steps of each input come from one split along the time axis (one concatenation in the gradient).
+    const [dts, xs, bts, cts] = [dt, x, b, c].map((v) => (l === 0 ? [] : unstack(v, 1))) as [
+      Value[],
+      Value[],
+      Value[],
+      Value[],
+    ]
     for (let t = 0; t < l; t++) {
-      const step = (v: Value, shape: number[]): Value => reshape(sliceAxis(v, 1, t, t + 1), shape)
-      const dtt = step(dt, [bs, heads]) // [B, H]
+      const dtt = dts[t] as Value // [B, H]
       const decay = reshape(exp(mul(dtt, a)), [bs, heads, 1, 1])
-      const xt = step(x, [bs, heads, width]) // [B, H, P]
+      const xt = xs[t] as Value // [B, H, P]
       const write = mul(
         mul(expandDims(xt, 3), reshape(dtt, [bs, heads, 1, 1])),
-        reshape(step(b, [bs, n]), [bs, 1, 1, n]),
+        reshape(bts[t] as Value, [bs, 1, 1, n]),
       )
       s = add(mul(decay, s), write)
-      ys.push(sum(mul(s, reshape(step(c, [bs, n]), [bs, 1, 1, n])), 3)) // [B, H, P]
+      ys.push(sum(mul(s, reshape(cts[t] as Value, [bs, 1, 1, n])), 3)) // [B, H, P]
     }
     return { y: stack(ys, 1), state: s }
   }
   if (form === 'chunked' && l > chunk) {
     let s = h0
     const ys: Value[] = []
-    for (let lo = 0; lo < l; lo += chunk) {
-      const hi = Math.min(l, lo + chunk)
-      const cut = (v: Value): Value => sliceAxis(v, 1, lo, hi)
-      const r = ssd({ x: cut(x), dt: cut(dt), a, b: cut(b), c: cut(c), h0: s }, 'quadratic')
+    // The chunks of each input come from one split along the time axis (one concatenation in the gradient).
+    const cuts = Array.from({ length: Math.ceil(l / chunk) - 1 }, (_, i) => (i + 1) * chunk)
+    const [xc, dtc, bc, cc] = [x, dt, b, c].map((v) => split(v, cuts, 1)) as [Value[], Value[], Value[], Value[]]
+    for (let k = 0; k < xc.length; k++) {
+      const r = ssd(
+        { x: xc[k] as Value, dt: dtc[k] as Value, a, b: bc[k] as Value, c: cc[k] as Value, h0: s },
+        'quadratic',
+      )
       ys.push(r.y)
       s = r.state
     }
@@ -664,13 +661,19 @@ export function deltaRule(
   const dv = vv.shape[rank - 1] ?? 0
   const lead = qv.shape.slice(0, -2)
   let s: Value = s0 === undefined ? zeros([...lead, dv, dk]) : fl(s0)
-  const row = (x: Value, t: number): Value => sliceAxis(x, rank - 2, t, t + 1) // [..., 1, d]
+  // The rows of each input come from one split along the time axis (one concatenation in the gradient): [..., 1, d].
+  const [kRows, vRows, qRows, bRows] = [kv, vv, qv, bv].map((x) => (l === 0 ? [] : split(x, l, rank - 2))) as [
+    Value[],
+    Value[],
+    Value[],
+    Value[],
+  ]
   const outs: Value[] = []
   for (let t = 0; t < l; t++) {
-    const kt = row(kv, t)
-    const vt = row(vv, t)
-    const qt = row(qv, t)
-    const bt = expandDims(sliceAxis(bv, rank - 2, t, t + 1), -1) // [..., 1, 1]
+    const kt = kRows[t] as Value
+    const vt = vRows[t] as Value
+    const qt = qRows[t] as Value
+    const bt = expandDims(bRows[t] as Value, -1) // [..., 1, 1]
     // S k: [..., dv, 1]; the update (v - S k) k^T scaled by beta.
     const sk = matmul(s, swapaxes(kt, -1, -2))
     const err = sub(swapaxes(vt, -1, -2), sk)
@@ -830,10 +833,12 @@ export function lruScan(
   let hr: Value = state === undefined ? zeros([bs, n]) : state.re
   let hi: Value = state === undefined ? zeros([bs, n]) : state.im
   const ys: Value[] = []
-  const at = (v: Value, t: number): Value => reshape(sliceAxis(v, 1, t, t + 1), [bs, n])
+  // The steps of the input parts come from one split along the time axis (one concatenation in the gradient).
+  const xrs = l === 0 ? [] : unstack(xr, 1)
+  const xis = l === 0 ? [] : unstack(xi, 1)
   for (let t = 0; t < l; t++) {
-    const nr = add(sub(mul(re, hr), mul(im, hi)), at(xr, t))
-    const ni = add(add(mul(re, hi), mul(im, hr)), at(xi, t))
+    const nr = add(sub(mul(re, hr), mul(im, hi)), xrs[t] as Value)
+    const ni = add(add(mul(re, hi), mul(im, hr)), xis[t] as Value)
     hr = nr
     hi = ni
     // Re(C h) = C_re h_re - C_im h_im.

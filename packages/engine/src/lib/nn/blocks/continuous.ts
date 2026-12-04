@@ -23,6 +23,7 @@ import {
   type TensorLike,
   treeFlatten,
   treeUnflatten,
+  unstack,
   type Value,
   zeros,
 } from '../../tensor/index.ts'
@@ -320,7 +321,9 @@ export class CDEBlock extends Composite {
     const times = this.times ?? Array.from({ length: t }, (_, i) => i)
     if (times.length !== t) throw new OmaiError('shape', 'CDEBlock: one time per observation')
     const p = this.parts(params, ctx)
-    const at = (k: number): Value => reshape(sliceAxis(path, 1, k, k + 1), [b, c])
+    // The observations come from one split along the time axis (one concatenation in the gradient).
+    const points = t === 0 ? [] : unstack(path, 1)
+    const at = (k: number): Value => points[k] as Value
     let z = p.run<Value, Value>('initial', at(0))
     const h = z.shape[1] ?? 1
     const field = this.part('field')
