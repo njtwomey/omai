@@ -55,11 +55,216 @@ function parentsOf(tree: FittedTree): Int32Array {
  */
 export type PrunePath = 'prune/alpha' | 'prune/leaves' | 'prune/trainError' | 'prune/pruned'
 
+/** The state of a pruning while it is changed in place. */
+type Working = { -readonly [K in keyof PruneState]: PruneState[K] extends readonly number[] ? number[] : PruneState[K] }
+
+/**
+ * The candidates of a pruning with their effective alphas, the smallest alpha first and, among equal alphas, the lowest
+ * node: the link a scan of the nodes in order finds (the first of the smallest). Entries are not removed when a node's
+ * alpha changes or the node is cut; a new entry is added for the new alpha, and an entry that no longer matches its
+ * node in the state is dropped when it reaches the top.
+ */
+class LinkHeap {
+  private alphas: Float64Array = new Float64Array(64)
+  private nodes: Int32Array = new Int32Array(64)
+  size = 0
+  /** The state the entries are current for. */
+  owner: PruneState | undefined = undefined
+
+  private before(i: number, j: number): boolean {
+    const a = this.alphas[i] ?? 0
+    const b = this.alphas[j] ?? 0
+    return a < b || (a === b && (this.nodes[i] ?? 0) < (this.nodes[j] ?? 0))
+  }
+
+  private swap(i: number, j: number): void {
+    const a = this.alphas[i] ?? 0
+    const node = this.nodes[i] ?? 0
+    this.alphas[i] = this.alphas[j] ?? 0
+    this.nodes[i] = this.nodes[j] ?? 0
+    this.alphas[j] = a
+    this.nodes[j] = node
+  }
+
+  push(alpha: number, node: number): void {
+    if (this.size === this.alphas.length) {
+      const alphas = new Float64Array(2 * this.size)
+      const nodes = new Int32Array(2 * this.size)
+      alphas.set(this.alphas)
+      nodes.set(this.nodes)
+      this.alphas = alphas
+      this.nodes = nodes
+    }
+    let i = this.size++
+    this.alphas[i] = alpha
+    this.nodes[i] = node
+    while (i > 0) {
+      const up = (i - 1) >> 1
+      if (!this.before(i, up)) break
+      this.swap(i, up)
+      i = up
+    }
+  }
+
+  /** The alpha and node on top, once the heap is not empty. */
+  top(): { readonly alpha: number; readonly node: number } {
+    return { alpha: this.alphas[0] ?? 0, node: this.nodes[0] ?? 0 }
+  }
+
+  pop(): void {
+    this.size--
+    if (this.size === 0) return
+    this.alphas[0] = this.alphas[this.size] ?? 0
+    this.nodes[0] = this.nodes[this.size] ?? 0
+    let i = 0
+    for (;;) {
+      const l = 2 * i + 1
+      const r = l + 1
+      let m = i
+      if (l < this.size && this.before(l, m)) m = l
+      if (r < this.size && this.before(r, m)) m = r
+      if (m === i) return
+      this.swap(i, m)
+      i = m
+    }
+  }
+}
+
+/** What a pruning of one tree needs besides its state: the risk of each node, the parents and the heap of candidates. */
+interface Pruning {
+  readonly n: number
+  /** The risk of each node if it were a leaf: its weight times its impurity over the total weight. */
+  readonly rNode: Float64Array
+  readonly parent: Int32Array
+  readonly heap: LinkHeap
+}
+
+function pruningOf(tree: FittedTree): Pruning {
+  const n = tree.feature.length
+  const total = tree.weightedNSamples[0] ?? 1
+  const rNode = Float64Array.from(
+    { length: n },
+    (_, i) => ((tree.weightedNSamples[i] ?? 0) * (tree.impurity[i] ?? 0)) / total,
+  )
+  return { n, rNode, parent: parentsOf(tree), heap: new LinkHeap() }
+}
+
+/** The effective alpha of an internal node of the subtree: its risk less its subtree's, per leaf cut. */
+function alphaOf(p: Pruning, s: PruneState, i: number): number {
+  return ((p.rNode[i] ?? 0) - (s.rBranch[i] ?? 0)) / ((s.nLeaves[i] ?? 0) - 1)
+}
+
+/** Put a candidate on the heap, if a scan could choose it (an alpha that is not NaN and below the largest number). */
+function offer(p: Pruning, s: PruneState, i: number): void {
+  const alpha = alphaOf(p, s, i)
+  if (alpha < Number.MAX_VALUE) p.heap.push(alpha, i)
+}
+
+/**
+ * The weakest link of a state: the candidate with the smallest effective alpha, the lowest node among equals, or node 0
+ * with the largest number when no candidate has an alpha a scan could choose. The heap is built from the state when
+ * it is not the one the heap is current for.
+ */
+function weakest(p: Pruning, s: PruneState): { readonly alpha: number; readonly node: number } {
+  const heap = p.heap
+  if (heap.owner !== s) {
+    heap.size = 0
+    for (let i = 0; i < p.n; i++) if (s.candidate[i]) offer(p, s, i)
+    heap.owner = s
+  }
+  while (heap.size > 0) {
+    const { alpha, node } = heap.top()
+    if (s.candidate[node] && alphaOf(p, s, node) === alpha) return { alpha, node }
+    heap.pop()
+  }
+  return { alpha: Number.MAX_VALUE, node: 0 }
+}
+
+/** The state before the first cut. */
+function startOf(tree: FittedTree, p: Pruning): Working {
+  const n = p.n
+  const leaf = Array.from({ length: n }, (_, i) => (isLeaf(tree, i) ? 1 : 0))
+  const rBranch = new Array<number>(n).fill(0)
+  const nLeaves = new Array<number>(n).fill(0)
+  for (let l = 0; l < n; l++) {
+    if (!leaf[l]) continue
+    rBranch[l] = p.rNode[l] ?? 0
+    let node = l
+    while (node !== 0) {
+      const q = p.parent[node] ?? 0
+      rBranch[q] = (rBranch[q] ?? 0) + (p.rNode[l] ?? 0)
+      nLeaves[q] = (nLeaves[q] ?? 0) + 1
+      node = q
+    }
+  }
+  return {
+    leaf,
+    inSubtree: new Array<number>(n).fill(1),
+    candidate: leaf.map((v) => (v ? 0 : 1)),
+    rBranch,
+    nLeaves,
+    alphas: [0],
+    impurities: [rBranch[0] ?? 0],
+    leaves: [nLeaves[0] || 1],
+    pruned: -1,
+  }
+}
+
+/**
+ * Cut the subtree below a node into a leaf, changing the state in place: the nodes below leave the subtree, and the
+ * leaves cut and the risk gained are taken off every ancestor, whose new alphas go on the heap. The heap, current for the
+ * state the arrays were copied from, is then current for this one.
+ */
+function cut(tree: FittedTree, p: Pruning, w: Working, pruned: number): void {
+  const stack = [pruned]
+  while (stack.length > 0) {
+    const node = stack.pop() ?? 0
+    if (!w.inSubtree[node]) continue
+    w.candidate[node] = 0
+    w.leaf[node] = 0
+    w.inSubtree[node] = 0
+    if (!isLeaf(tree, node)) stack.push(tree.left[node] ?? 0, tree.right[node] ?? 0)
+  }
+  w.leaf[pruned] = 1
+  w.inSubtree[pruned] = 1
+  const removed = (w.nLeaves[pruned] ?? 0) - 1
+  w.nLeaves[pruned] = 0
+  const diff = (p.rNode[pruned] ?? 0) - (w.rBranch[pruned] ?? 0)
+  w.rBranch[pruned] = p.rNode[pruned] ?? 0
+  let node = p.parent[pruned] ?? -1
+  while (node !== -1) {
+    w.nLeaves[node] = (w.nLeaves[node] ?? 0) - removed
+    w.rBranch[node] = (w.rBranch[node] ?? 0) + diff
+    offer(p, w, node)
+    node = p.parent[node] ?? -1
+  }
+  p.heap.owner = w
+}
+
+/**
+ * The state a pruning ends in, run in place: the same steps as {@link weakestLinkAlgorithm}, without the copy of the
+ * state each of its steps makes.
+ */
+function prunedState(tree: FittedTree, stopAlpha: number): Working {
+  const p = pruningOf(tree)
+  const s = startOf(tree, p)
+  while (s.candidate[0] && !(weakest(p, s).alpha > stopAlpha)) {
+    const { alpha, node } = weakest(p, s)
+    cut(tree, p, s, node)
+    s.alphas.push(alpha)
+    s.impurities.push(s.rBranch[0] ?? 0)
+    s.leaves.push(Math.max(s.nLeaves[0] ?? 0, 1))
+    s.pruned = node
+  }
+  return s
+}
+
 /**
  * Minimal cost-complexity pruning (scikit-learn's `_cost_complexity_prune`) as an algorithm: each step cuts the weakest
  * link, the internal node with the smallest effective alpha (its risk minus its subtree's, per leaf removed), and
- * records the alpha, the total leaf impurity and the leaf count of the pruned tree. It converges at the root. Logs, when
- * subscribed: `prune/alpha`, `prune/leaves`, `prune/trainError` (the total weighted leaf impurity) and the event
+ * records the alpha, the total leaf impurity and the leaf count of the pruned tree. It converges at the root. The weakest
+ * link is taken from a heap ordered by alpha and then by node, which is the link a scan of the nodes in order finds.
+ * Logs, when subscribed: `prune/alpha`, `prune/leaves`, `prune/trainError` (the total weighted leaf impurity) and the event
  * `prune/pruned` with the node cut.
  *
  * @param tree - The fully grown tree.
@@ -78,102 +283,36 @@ export function weakestLinkAlgorithm(
   tree: FittedTree,
   stopAlpha: number = Number.POSITIVE_INFINITY,
 ): Algorithm<PruneState, PrunePath> {
-  const n = tree.feature.length
-  const total = tree.weightedNSamples[0] ?? 1
-  const rNode = Float64Array.from(
-    { length: n },
-    (_, i) => ((tree.weightedNSamples[i] ?? 0) * (tree.impurity[i] ?? 0)) / total,
-  )
-  const parent = parentsOf(tree)
-  const weakest = (s: PruneState): { readonly alpha: number; readonly node: number } => {
-    let alpha = Number.MAX_VALUE
-    let node = 0
-    for (let i = 0; i < n; i++) {
-      if (!s.candidate[i]) continue
-      const a = ((rNode[i] ?? 0) - (s.rBranch[i] ?? 0)) / ((s.nLeaves[i] ?? 0) - 1)
-      if (a < alpha) {
-        alpha = a
-        node = i
-      }
-    }
-    return { alpha, node }
-  }
+  const p = pruningOf(tree)
   return {
     name: 'costComplexityPruning',
     config: { stopAlpha: Number.isFinite(stopAlpha) ? stopAlpha : null },
-    init: () => {
-      const leaf = Array.from({ length: n }, (_, i) => (isLeaf(tree, i) ? 1 : 0))
-      const rBranch = new Array<number>(n).fill(0)
-      const nLeaves = new Array<number>(n).fill(0)
-      for (let l = 0; l < n; l++) {
-        if (!leaf[l]) continue
-        rBranch[l] = rNode[l] ?? 0
-        let node = l
-        while (node !== 0) {
-          const p = parent[node] ?? 0
-          rBranch[p] = (rBranch[p] ?? 0) + (rNode[l] ?? 0)
-          nLeaves[p] = (nLeaves[p] ?? 0) + 1
-          node = p
-        }
-      }
-      return {
-        leaf,
-        inSubtree: new Array<number>(n).fill(1),
-        candidate: leaf.map((v) => (v ? 0 : 1)),
-        rBranch,
-        nLeaves,
-        alphas: [0],
-        impurities: [rBranch[0] ?? 0],
-        leaves: [nLeaves[0] || 1],
-        pruned: -1,
-      }
-    },
+    init: () => startOf(tree, p),
     step: (s, ctx) => {
-      const { alpha, node: pruned } = weakest(s)
-      const leaf = [...s.leaf]
-      const inSubtree = [...s.inSubtree]
-      const candidate = [...s.candidate]
-      const rBranch = [...s.rBranch]
-      const nLeaves = [...s.nLeaves]
-      const stack = [pruned]
-      while (stack.length > 0) {
-        const node = stack.pop() ?? 0
-        if (!inSubtree[node]) continue
-        candidate[node] = 0
-        leaf[node] = 0
-        inSubtree[node] = 0
-        if (!isLeaf(tree, node)) stack.push(tree.left[node] ?? 0, tree.right[node] ?? 0)
-      }
-      leaf[pruned] = 1
-      inSubtree[pruned] = 1
-      const removed = (nLeaves[pruned] ?? 0) - 1
-      nLeaves[pruned] = 0
-      const diff = (rNode[pruned] ?? 0) - (rBranch[pruned] ?? 0)
-      rBranch[pruned] = rNode[pruned] ?? 0
-      let node = parent[pruned] ?? -1
-      while (node !== -1) {
-        nLeaves[node] = (nLeaves[node] ?? 0) - removed
-        rBranch[node] = (rBranch[node] ?? 0) + diff
-        node = parent[node] ?? -1
-      }
-      const leaves = Math.max(nLeaves[0] ?? 0, 1)
-      if (ctx.wants('prune/alpha')) ctx.log('prune/alpha', alpha)
-      if (ctx.wants('prune/leaves')) ctx.log('prune/leaves', leaves)
-      if (ctx.wants('prune/trainError')) ctx.log('prune/trainError', rBranch[0] ?? 0)
-      ctx.emit('prune/pruned', { node: pruned, alpha })
-      return {
-        leaf,
-        inSubtree,
-        candidate,
-        rBranch,
-        nLeaves,
-        alphas: [...s.alphas, alpha],
-        impurities: [...s.impurities, rBranch[0] ?? 0],
-        leaves: [...s.leaves, leaves],
+      const { alpha, node: pruned } = weakest(p, s)
+      const next: Working = {
+        leaf: [...s.leaf],
+        inSubtree: [...s.inSubtree],
+        candidate: [...s.candidate],
+        rBranch: [...s.rBranch],
+        nLeaves: [...s.nLeaves],
+        alphas: [...s.alphas],
+        impurities: [...s.impurities],
+        leaves: [...s.leaves],
         pruned,
       }
+      cut(tree, p, next, pruned)
+      const leaves = Math.max(next.nLeaves[0] ?? 0, 1)
+      next.alphas.push(alpha)
+      next.impurities.push(next.rBranch[0] ?? 0)
+      next.leaves.push(leaves)
+      if (ctx.wants('prune/alpha')) ctx.log('prune/alpha', alpha)
+      if (ctx.wants('prune/leaves')) ctx.log('prune/leaves', leaves)
+      if (ctx.wants('prune/trainError')) ctx.log('prune/trainError', next.rBranch[0] ?? 0)
+      ctx.emit('prune/pruned', { node: pruned, alpha })
+      return next
     },
-    done: (s) => (!s.candidate[0] || weakest(s).alpha > stopAlpha ? 'converged' : undefined),
+    done: (s) => (!s.candidate[0] || weakest(p, s).alpha > stopAlpha ? 'converged' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PruneState,
   }
@@ -233,7 +372,7 @@ export function collapseTree(tree: FittedTree, isLeafNow: ArrayLike<number | boo
  * ```
  */
 export function costComplexityPath(tree: FittedTree): PruningPath {
-  const s = runAlgorithm(weakestLinkAlgorithm(tree), { maxSteps: tree.feature.length + 1 }).state
+  const s = prunedState(tree, Number.POSITIVE_INFINITY)
   return pruningPath({ alphas: [...s.alphas], impurities: [...s.impurities], leaves: [...s.leaves] })
 }
 
@@ -254,8 +393,7 @@ export function costComplexityPath(tree: FittedTree): PruningPath {
  */
 export function pruneTree(tree: FittedTree, alpha: number): FittedTree {
   if (!(alpha > 0)) return tree
-  const s = runAlgorithm(weakestLinkAlgorithm(tree, alpha), { maxSteps: tree.feature.length + 1 }).state
-  return collapseTree(tree, s.leaf)
+  return collapseTree(tree, prunedState(tree, alpha).leaf)
 }
 
 /** The state of {@link reducedErrorAlgorithm}. */

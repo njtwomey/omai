@@ -65,6 +65,9 @@ export interface ChosenSplit extends SplitCandidate {
   readonly rightRows: Int32Array
   /** Where missing values go at this split. */
   readonly missingLeft: boolean
+  /** The sorted rows of each side, for the sides `SearchOptions.inherit` asked for. */
+  readonly leftOrders?: NodeOrders
+  readonly rightOrders?: NodeOrders
 }
 
 /** A node's split search: the best split (if any valid one exists) and the candidates evaluated. */
@@ -235,6 +238,12 @@ export function nodeValue(problem: SplitProblem, rows: ArrayLike<number>): numbe
   return [sw > 0 ? s / sw : 0]
 }
 
+/**
+ * Per feature, the rows of a node that have a value on it, by increasing value with ties in the rows' order: what the
+ * best splitter needs of a feature at a node. A node's are those of its parent kept in order (see {@link SearchOptions}).
+ */
+export type NodeOrders = ReadonlyMap<number, Int32Array>
+
 /** Options of {@link searchSplits}. */
 export interface SearchOptions {
   /** 'best' sweeps every threshold; 'random' draws one threshold per feature (extra trees). */
@@ -245,6 +254,17 @@ export interface SearchOptions {
    * none (0, the fastest).
    */
   readonly record?: number | 'all'
+  /**
+   * The sorted rows of this node handed down from its parent, which a feature that has one is not sorted again for
+   * (the node's rows must be in increasing order, as a grown tree's are; they are ignored otherwise).
+   */
+  readonly orders?: NodeOrders
+  /**
+   * Whether to hand the sorted rows of the features searched down to a child of the split chosen, given the number of
+   * rows the child has (default never): a child is given them by keeping each feature's order of the node, which costs
+   * one pass over it, instead of sorting its own rows.
+   */
+  readonly inherit?: (rows: number) => boolean
 }
 
 /**
@@ -280,13 +300,19 @@ interface FeatureOrder {
 interface ProblemIndex {
   readonly missing: Uint8Array
   readonly orders: (FeatureOrder | undefined)[]
+  /** A scratch, all zero between uses: the side (1 left, 2 right) of each row while a node's orders are split. */
+  readonly side: Uint8Array
 }
 
 /**
- * The index of every feature matrix searched, with a hash of its values: problems over the same matrix (the stages of
- * gradient boosting) share one index while the values are unchanged.
+ * The index of every feature matrix searched, keyed by the matrix's storage, with its shape and a hash of its values:
+ * problems over the same matrix (the stages of gradient boosting and of AdaBoost, whose members each read the matrix
+ * into a view of their own) share one index while the shape and the values are unchanged.
  */
-const BY_MATRIX = new WeakMap<MatrixView, { readonly hash: string; readonly index: ProblemIndex }>()
+const BY_MATRIX = new WeakMap<
+  Float64Array,
+  { readonly n: number; readonly d: number; readonly hash: string; readonly index: ProblemIndex }
+>()
 const BY_PROBLEM = new WeakMap<SplitProblem, ProblemIndex>()
 
 /**
@@ -310,13 +336,13 @@ function indexOf(problem: SplitProblem): ProblemIndex {
   if (index !== undefined) return index
   const { x } = problem
   const hash = hashValues(x.data)
-  const shared = BY_MATRIX.get(x)
-  if (shared !== undefined && shared.hash === hash) index = shared.index
+  const shared = BY_MATRIX.get(x.data)
+  if (shared !== undefined && shared.n === x.n && shared.d === x.d && shared.hash === hash) index = shared.index
   else {
     const missing = new Uint8Array(x.d)
     for (let i = 0; i < x.n * x.d; i++) if (Number.isNaN(x.data[i] ?? 0)) missing[i % x.d] = 1
-    index = { missing, orders: new Array<FeatureOrder | undefined>(x.d) }
-    BY_MATRIX.set(x, { hash, index })
+    index = { missing, orders: new Array<FeatureOrder | undefined>(x.d), side: new Uint8Array(x.n) }
+    BY_MATRIX.set(x.data, { n: x.n, d: x.d, hash, index })
   }
   BY_PROBLEM.set(problem, index)
   return index
@@ -331,12 +357,20 @@ function sortByValue(x: MatrixView, j: number, rows: ArrayLike<number>): Int32Ar
  * A node's rows with a value on feature j (`present`), by increasing value with ties in the rows' order: a comparator
  * sort of the node's own values, or, for rows in increasing order (as a grown tree's always are), the same order from
  * the feature's ranks, sorting integers with no comparator, and the feature's order itself at a node that holds every
- * row with a value (the root).
+ * row with a value (the root); or the order the node's parent kept, when it was handed down.
  */
-function sortedPresent(problem: SplitProblem, index: ProblemIndex, j: number, present: ArrayLike<number>): Int32Array {
+function sortedPresent(
+  problem: SplitProblem,
+  index: ProblemIndex,
+  j: number,
+  present: ArrayLike<number>,
+  inherited?: Int32Array,
+): Int32Array {
   const { x } = problem
   for (let i = 1; i < present.length; i++)
     if ((present[i] ?? 0) <= (present[i - 1] ?? 0)) return sortByValue(x, j, present)
+  // The order the parent kept: the node's present rows by value, ties in the rows' order, as the ranks would give it.
+  if (inherited !== undefined && inherited.length === present.length) return inherited
   let feature = index.orders[j]
   if (feature === undefined) {
     // Sorting every row pays only when the node holds a fair share of them (the root does).
@@ -355,6 +389,46 @@ function sortedPresent(problem: SplitProblem, index: ProblemIndex, j: number, pr
   out.sort()
   for (let i = 0; i < out.length; i++) out[i] = feature.order[out[i] ?? 0] ?? 0
   return out
+}
+
+/**
+ * The sorted rows of each feature at a node, kept in order for its two children: each child's rows with a value on the
+ * feature, in the order they had (so by increasing value, ties in the rows' order), for the sides that are wanted.
+ */
+function splitOrders(
+  index: ProblemIndex,
+  sorted: ReadonlyMap<number, Int32Array>,
+  leftRows: Int32Array,
+  rightRows: Int32Array,
+  wanted: (rows: number) => boolean,
+): { readonly left?: NodeOrders; readonly right?: NodeOrders } {
+  const wantLeft = wanted(leftRows.length)
+  const wantRight = wanted(rightRows.length)
+  if (!wantLeft && !wantRight) return {}
+  const { side } = index
+  for (let i = 0; i < leftRows.length; i++) side[leftRows[i] ?? 0] = 1
+  for (let i = 0; i < rightRows.length; i++) side[rightRows[i] ?? 0] = 2
+  const left = new Map<number, Int32Array>()
+  const right = new Map<number, Int32Array>()
+  for (const [j, rows] of sorted) {
+    let nl = 0
+    for (let i = 0; i < rows.length; i++) if (side[rows[i] ?? 0] === 1) nl++
+    const l = new Int32Array(wantLeft ? nl : 0)
+    const r = new Int32Array(wantRight ? rows.length - nl : 0)
+    let a = 0
+    let b = 0
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] ?? 0
+      if (side[row] === 1) {
+        if (wantLeft) l[a++] = row
+      } else if (wantRight) r[b++] = row
+    }
+    if (wantLeft) left.set(j, l)
+    if (wantRight) right.set(j, r)
+  }
+  for (let i = 0; i < leftRows.length; i++) side[leftRows[i] ?? 0] = 0
+  for (let i = 0; i < rightRows.length; i++) side[rightRows[i] ?? 0] = 0
+  return { ...(wantLeft ? { left } : {}), ...(wantRight ? { right } : {}) }
 }
 
 /** Which side of a split also takes the rows with a missing value (for the absolute error's row lists). */
@@ -577,12 +651,14 @@ function candidateOf(
  * or `minWeightLeaf` weight on a side are invalid. Rows with a missing value (NaN) are sent to the side that scores
  * better, and a split of the present values from the missing ones is also tried. Each valid candidate records the
  * children's impurities and the weighted impurity decrease (node weight / total weight times the decrease). Each
- * feature is sorted once per problem: a node orders its rows by their ranks in that order.
+ * feature is sorted once per problem: a node orders its rows by their ranks in that order, or, when its parent handed
+ * them down (`orders`, `inherit`), keeps the order its parent had.
  *
  * @param problem - The data, criterion and limits.
  * @param rows - The node's rows.
  * @param features - The features to search, in order (ties go to the first).
- * @param options - Splitter, key and how many candidates per feature to record.
+ * @param options - Splitter, key, how many candidates per feature to record, and the sorted rows handed down from the node's
+ *   parent (`orders`) or to its children (`inherit`).
  * @returns The best split and the candidates evaluated.
  * @example
  * ```ts
@@ -609,6 +685,8 @@ export function searchSplits(
   )
   const { needRows } = search
   const poisson = problem.criterion === 'poisson'
+  // The sorted rows of each feature searched, to be kept in order for the children.
+  const handDown = options.inherit === undefined ? undefined : new Map<number, Int32Array>()
   for (const [fi, j] of features.entries()) {
     // A feature with no missing value anywhere has every row of the node present.
     let present: ArrayLike<number> = rows
@@ -659,7 +737,8 @@ export function searchSplits(
         )
       }
     } else if (present.length >= 2) {
-      const sorted = sortedPresent(problem, index, j, present)
+      const sorted = sortedPresent(problem, index, j, present, options.orders?.get(j))
+      handDown?.set(j, sorted)
       const left = new Stats(problem.k, poisson)
       const right = statsOf(problem, sorted)
       let b = value(sorted[0] ?? 0)
@@ -713,7 +792,21 @@ export function searchSplits(
       }
   // With no missing values seen, future ones follow the child with more samples (scikit-learn's rule).
   const missingLeft = noMissing ? leftRows.length > rightRows.length : chosen.missingLeft === true
-  return { best: { ...chosen, leftRows, rightRows, missingLeft }, candidates }
+  const kept =
+    handDown === undefined || options.inherit === undefined || handDown.size === 0
+      ? {}
+      : splitOrders(index, handDown, leftRows, rightRows, options.inherit)
+  return {
+    best: {
+      ...chosen,
+      leftRows,
+      rightRows,
+      missingLeft,
+      ...(kept.left === undefined ? {} : { leftOrders: kept.left }),
+      ...(kept.right === undefined ? {} : { rightOrders: kept.right }),
+    },
+    candidates,
+  }
 }
 
 /**

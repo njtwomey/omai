@@ -10,17 +10,19 @@
  * `FittedTree` and an exposition record.
  */
 
-import { maxOf, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { type SplitCandidate, type TreeNode, type TreeRecord, treeRecord } from '../exposition/index.ts'
 import type { FitOptions, LearnData } from '../learn/estimator.ts'
 import { encodeLabels, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { deepest, MajorityScore, OrderedSum, SquaredScore } from './_running.ts'
 import {
   type Criterion,
   impurityOf,
   isClassificationCriterion,
+  type NodeOrders,
   nodeValue,
   type SplitProblem,
   type SplitSearch,
@@ -193,8 +195,14 @@ export function growTreeAlgorithm(
     rows.length < 2 * problem.minSamplesLeaf ||
     weight < 2 * problem.minWeightLeaf ||
     impurity <= EPSILON
-  const search = (rows: Int32Array, key: Key): SplitSearch => {
+  // With every feature searched at every node and the best splitter, a node's features are sorted once at the root and each
+  // split keeps the order for the children that will be searched, which then do not sort their rows: the sorted rows wait
+  // here, under the rows of the node they are for, until it is searched.
+  const handDown = nf >= x.d && options.splitter === 'best'
+  const handed = new WeakMap<Int32Array, NodeOrders>()
+  const search = (rows: Int32Array, key: Key, childDepth: number): SplitSearch => {
     const order = featuresFor(foldIn(key, 0))
+    const inherited = handDown ? handed.get(rows) : undefined
     // Look at nf features, continuing past them until a valid split is found (scikit-learn's rule).
     let result: SplitSearch = { candidates: [] }
     const seen: number[] = []
@@ -205,6 +213,14 @@ export function growTreeAlgorithm(
         splitter: options.splitter,
         key: foldIn(key, 1),
         record: options.record ?? RECORDED,
+        ...(inherited === undefined ? {} : { orders: inherited }),
+        ...(handDown
+          ? {
+              // A child that the limits stop at birth is not searched.
+              inherit: (m: number) =>
+                childDepth < maxDepth && m >= 2 && m >= options.minSamplesSplit && m >= 2 * problem.minSamplesLeaf,
+            }
+          : {}),
       })
       if (result.best !== undefined || seen.length >= order.length) break
     }
@@ -212,11 +228,17 @@ export function growTreeAlgorithm(
   }
   /** Search a node's splits: its candidates and, if it is to split, the split and the rows each way. */
   const decide = (node: GrownNode, key: Key): GrownNode => {
-    if (stopsHere(node.rows, node.weight, node.depth, node.impurity)) return node
-    const s = search(node.rows, key)
+    if (stopsHere(node.rows, node.weight, node.depth, node.impurity)) {
+      handed.delete(node.rows)
+      return node
+    }
+    const s = search(node.rows, key, node.depth + 1)
+    handed.delete(node.rows)
     const b = s.best
     if (b === undefined || b.decrease + EPSILON < options.minImpurityDecrease)
       return { ...node, candidates: s.candidates }
+    if (b.leftOrders !== undefined) handed.set(b.leftRows, b.leftOrders)
+    if (b.rightOrders !== undefined) handed.set(b.rightRows, b.rightOrders)
     return {
       ...node,
       candidates: s.candidates,
@@ -250,35 +272,10 @@ export function growTreeAlgorithm(
   }
   const allRows = Int32Array.from({ length: x.n }, (_, i) => i)
   const isBest = growth === 'best'
-  // The leaves' predictions on the training rows, for the accuracy or R^2 logged each step.
-  const trainingScore = (nodes: readonly GrownNode[]): number => {
-    const leaves = nodes.filter((n) => n.left < 0)
-    if (info.task === 'classification') {
-      let right = 0
-      let total = 0
-      for (const n of leaves) {
-        right += maxOf(n.value)
-        total += n.weight
-      }
-      return total > 0 ? right / total : 0
-    }
-    let sse = 0
-    let sst = 0
-    let sw = 0
-    let sy = 0
-    for (const n of leaves) {
-      for (const r of n.rows) {
-        const w = problem.w[r] ?? 0
-        const yv = problem.y[r] ?? 0
-        sse += w * (yv - (n.value[0] ?? 0)) ** 2
-        sw += w
-        sy += w * yv
-      }
-    }
-    const mean = sw > 0 ? sy / sw : 0
-    for (const n of leaves) for (const r of n.rows) sst += (problem.w[r] ?? 0) * ((problem.y[r] ?? 0) - mean) ** 2
-    return sst > 0 ? 1 - sse / sst : 1
-  }
+  // The figures the logs take over the whole tree at every step (the weighted impurity of the leaves, and the accuracy or
+  // R^2 of the leaves' predictions on the training rows), kept from step to step: see `_running.ts`.
+  const impurityLog = new OrderedSum((n) => (n.weight / problem.totalWeight) * n.impurity)
+  const scoreLog = info.task === 'classification' ? new MajorityScore() : new SquaredScore(problem.w, problem.y)
   return {
     name: 'growTree',
     config: { criterion: problem.criterion, splitter: options.splitter, growth },
@@ -323,8 +320,9 @@ export function growTreeAlgorithm(
         else open.push(l.id, r.id)
       }
       nodes[id] = decided
-      // Best-first stops at the leaf limit: the nodes still waiting stay leaves.
-      if (isBest && nodes.filter((n) => n.left >= 0).length >= maxLeaves - 1) open = []
+      // Best-first stops at the leaf limit: the nodes still waiting stay leaves. Every split gave birth to two nodes, so a
+      // tree of n nodes has (n - 1) / 2 internal nodes and (n + 1) / 2 leaves.
+      if (isBest && (nodes.length - 1) / 2 >= maxLeaves - 1) open = []
       if (ctx.wants('tree/split'))
         ctx.log('tree/split', {
           node: isBest ? id : s.decided,
@@ -347,15 +345,11 @@ export function growTreeAlgorithm(
           'tree/candidates',
           node.candidates.map((c) => [c.feature, c.threshold, c.impurityLeft, c.impurityRight, c.decrease]),
         )
-      if (ctx.wants('tree/leaves')) ctx.log('tree/leaves', nodes.filter((n) => n.left < 0).length)
-      if (ctx.wants('tree/depth')) ctx.log('tree/depth', maxOf(nodes.map((n) => n.depth)))
-      if (ctx.wants('tree/impurity')) {
-        let total = 0
-        for (const n of nodes) if (n.left < 0) total += (n.weight / problem.totalWeight) * n.impurity
-        ctx.log('tree/impurity', total)
-      }
+      if (ctx.wants('tree/leaves')) ctx.log('tree/leaves', (nodes.length + 1) / 2)
+      if (ctx.wants('tree/depth')) ctx.log('tree/depth', deepest(s.nodes, nodes))
+      if (ctx.wants('tree/impurity')) ctx.log('tree/impurity', impurityLog.total(s.nodes, nodes, id))
       const scorePath = info.task === 'classification' ? 'eval/accuracy' : 'eval/r2'
-      if (ctx.wants(scorePath)) ctx.log(scorePath, trainingScore(nodes))
+      if (ctx.wants(scorePath)) ctx.log(scorePath, scoreLog.score(s.nodes, nodes, id))
       return { nodes, open, decided: s.decided + 1 }
     },
     done: (s) => (s.open.length === 0 ? 'converged' : undefined),
