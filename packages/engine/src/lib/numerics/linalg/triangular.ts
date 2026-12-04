@@ -12,11 +12,13 @@ import {
   type FloatDType,
   type MaybeZero,
   matmul,
+  matmulPrimitive,
   neg,
   type Primitive,
   promoteFloat,
   squeeze,
   sub,
+  sumToShape,
   type TensorLike,
   tril,
   triu,
@@ -80,12 +82,19 @@ const triangularPrimitive: Primitive<TriangularOptions> = definePrimitive<Triang
     }
     return [rhs === null ? null : bind1(triangularPrimitive, [a as Value, rhs], o)]
   },
-  // dB = op(T)^{-T} dX; dA = the used triangle of -(dB X^T) (or of its transpose when solving with A^T).
-  vjp: ([g], [a], o, [x]) => {
+  // dB = op(T)^{-T} dX; dA = the used triangle of -(dB X^T) (or of its transpose when solving with A^T), summed over a batch
+  // that one triangle serves. An input that needs no cotangent gets none: a constant triangle costs no outer product.
+  vjp: ([g], [a], o, [x], needs) => {
     if (g === null || g === undefined) return [null, null]
-    const gb = bind1(triangularPrimitive, [a as Value, g], { ...o, transpose: !o.transpose })
-    const outer = neg(matmul(gb, mT(x as Value)))
-    return [usedTriangle(o.transpose ? mT(outer) : outer, o), gb]
+    const av = a as Value
+    const gb = bind1(triangularPrimitive, [av, g], { ...o, transpose: !o.transpose })
+    if (needs?.[0] === false) return [null, gb]
+    // G X^T, or X G^T for the transpose, read without a transposed copy (the same bits as transposing the product).
+    const xv = x as Value
+    const product = o.transpose
+      ? bind1(matmulPrimitive, [xv, gb], { transA: false, transB: true })
+      : bind1(matmulPrimitive, [gb, xv], { transA: false, transB: true })
+    return [usedTriangle(neg(sumToShape(product, av.shape)), o), needs?.[1] === false ? null : gb]
   },
   // Solves map over leading batch axes; a shared triangle against a batched right-hand side is not copied along the batch.
   batch: (xs, ds, p, n) => batchSolve(triangularPrimitive, xs, ds, p, n),

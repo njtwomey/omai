@@ -16,6 +16,7 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import * as L from './index.ts'
+import type { SolveAssumption } from './lu.ts'
 
 /** A deterministic pseudo-random sequence in [-0.5, 0.5). */
 function sequence(seed: number): () => number {
@@ -63,6 +64,87 @@ describe('solve with assume', () => {
       },
     )
   }
+
+  for (const assume of ['diagonal', 'lower', 'upper', 'spd'] as const) {
+    it.each([1, 2, 5, 20])(
+      `inv and slogdet with assume '${assume}' agree with the general route to 1e-12 at n = %i`,
+      (n) => {
+        const a = structures[assume](n)
+        expect(relativeGap(toFlat(L.inv(a, { assume })), toFlat(L.inv(a)))).toBeLessThan(1e-12)
+        const routed = L.slogdet(a, { assume })
+        const lu = L.slogdet(a)
+        expect(toFlat(routed.sign)).toEqual(toFlat(lu.sign))
+        expect(relativeGap(toFlat(routed.logabsdet), toFlat(lu.logabsdet))).toBeLessThan(1e-12)
+      },
+    )
+  }
+
+  it('inv and slogdet are differentiable on every route, and read only what the route reads', () => {
+    const cases: [SolveAssumption, number[][]][] = [
+      [
+        'diagonal',
+        [
+          [2, 0, 0],
+          [0, -3, 0],
+          [0, 0, 1.5],
+        ],
+      ],
+      [
+        'lower',
+        [
+          [2, 0, 0],
+          [0.5, 3, 0],
+          [0.2, -0.4, 1.5],
+        ],
+      ],
+      [
+        'upper',
+        [
+          [2, 0.5, 0.2],
+          [0, -3, -0.4],
+          [0, 0, 1.5],
+        ],
+      ],
+      [
+        'spd',
+        [
+          [4, 1, 0.5],
+          [1, 3, 0.2],
+          [0.5, 0.2, 2],
+        ],
+      ],
+    ]
+    for (const [assume, a] of cases) {
+      const options = { rtol: 1e-5, atol: 1e-7 }
+      expect(checkPrimitive((x) => L.inv(x as Value, { assume }), [tensor(a)], options).failures).toEqual([])
+      expect(checkPrimitive((x) => L.slogdet(x as Value, { assume }).logabsdet, [tensor(a)], options).failures).toEqual(
+        [],
+      )
+    }
+    // A triangle's log-determinant reads its diagonal: the sign is that of the product of the diagonal.
+    const { sign, logabsdet } = L.slogdet(
+      [
+        [-2, 99],
+        [0, 3],
+      ],
+      { assume: 'upper' },
+    )
+    expect([toArray(sign), toArray(logabsdet)]).toEqual([-1, Math.log(6)])
+    expect(
+      toArray(
+        L.inv(
+          [
+            [2, 99],
+            [1, 4],
+          ],
+          { assume: 'lower' },
+        ),
+      ),
+    ).toEqual([
+      [0.5, 0],
+      [-0.125, 0.25],
+    ])
+  })
 
   it("'general' and no option are the same route", () => {
     const a = [
@@ -321,7 +403,7 @@ describe('solve with one matrix for a batch of right-hand sides (numerics effici
       toArray(grad(inB)(b)),
       members.map((m) => toArray(grad(inB)(m))),
     )
-    // A matrix that is differentiated keeps the route that copies it along the batch (its cotangent is the sum over the batch).
+    // A matrix that is differentiated takes the same route, factored once, and its cotangent is the sum over the batch.
     const inA = (m: Value): Value => sum(square(L.solve(m, b)))
     const g = toFlat(grad(inA)(a))
     const summed = members.map((m) => toFlat(grad((mm: Value) => sum(square(L.solve(mm, m))))(a)))

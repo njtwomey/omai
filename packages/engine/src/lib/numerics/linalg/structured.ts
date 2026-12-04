@@ -29,6 +29,7 @@ import {
   stack,
   sub,
   sum,
+  sumToShape,
   swapaxes,
   type TensorLike,
   take,
@@ -254,14 +255,17 @@ const bandedPrimitive: Primitive<BandParams> = definePrimitive<BandParams>({
     }
     return [rhs === null ? null : bind1(bandedPrimitive, [ab as Value, rhs], p)]
   },
-  // dB = A^{-T} dX (a banded solve with the transposed band), dA = -dB X^T on the band.
-  vjp: ([g], [ab], p, [x]) => {
+  // dB = A^{-T} dX (a banded solve with the transposed band), dA = -dB X^T on the band, summed over a batch that one band
+  // serves. An input that needs no cotangent gets none.
+  vjp: ([g], [ab], p, [x], needs) => {
     if (g === null || g === undefined) return [null, null]
-    const gb = bind1(bandedPrimitive, [bandedTranspose(ab as Value, p.lower, p.upper), g], {
+    const band = ab as Value
+    const gb = bind1(bandedPrimitive, [bandedTranspose(band, p.lower, p.upper), g], {
       lower: p.upper,
       upper: p.lower,
     })
-    return [bandedCotangent(gb, x as Value, p.lower, p.upper), gb]
+    const gab = needs?.[0] === false ? null : sumToShape(bandedCotangent(gb, x as Value, p.lower, p.upper), band.shape)
+    return [gab, needs?.[1] === false ? null : gb]
   },
   batch: (xs, ds, p, n) => batchSolve(bandedPrimitive, xs, ds, p, n),
   describe: (p) => `${p.lower} sub- and ${p.upper} super-diagonals`,
@@ -381,7 +385,8 @@ const toeplitzPrimitive: Primitive<null> = definePrimitive<null>({
     return [rhs === null ? null : bind1(toeplitzPrimitive, [cv, rv, rhs], null)]
   },
   // dB = T^{-T} dX, and dT = -dB X^T: the entry at i - j = k belongs to c[k] (i >= j) or r[-k] (j > i).
-  vjp: ([g], [c, r], _p, [x]) => {
+  // An input that needs no cotangent gets none: with constant c and r, only dB is formed.
+  vjp: ([g], [c, r], _p, [x], needs) => {
     if (g === null || g === undefined) return [null, null, null]
     const cv = c as Value
     const rv = r as Value
@@ -389,11 +394,12 @@ const toeplitzPrimitive: Primitive<null> = definePrimitive<null>({
     // T^T has the first column [c[0], r[1], ...] and the first row c.
     const transposedColumn = concat([sliceAxis(cv, 0, 0, 1), sliceAxis(rv, 0, 1, n)])
     const gb = bind1(toeplitzPrimitive, [transposedColumn, cv, g], null)
+    if (needs?.[0] === false && needs?.[1] === false) return [null, null, gb]
     const sums = diagonalSums(neg(matmul(gb, mT(x as Value))))
     // sums[(i - j) + n - 1] is the sum of the cotangent along the diagonal i - j.
     const gc = sliceAxis(sums, 0, n - 1, 2 * n - 1)
     const gr = n > 1 ? concat([mul(sliceAxis(sums, 0, 0, 1), 0), flip(sliceAxis(sums, 0, 0, n - 1))]) : mul(gc, 0)
-    return [gc, gr, gb]
+    return [needs?.[0] === false ? null : gc, needs?.[1] === false ? null : gr, needs?.[2] === false ? null : gb]
   },
 })
 

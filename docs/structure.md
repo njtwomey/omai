@@ -1075,12 +1075,17 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dlascl2` for a diagonal,
   `dgemv`), shared by every algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root
   finders, the Hamiltonian samplers' vector updates).
-- `basics.ts`: `norm`, `cond`, `matrixRank`, `matrixPower`, `det`, `slogdet`, `isSymmetric` (`trace` is the tensor op),
+- `basics.ts`: `norm`, `cond`, `matrixRank`, `matrixPower`, `det`, `slogdet` (with `assume`), `isSymmetric` (`trace` is the tensor op),
   `symmetricPart` (`(A + A^T) / 2`), `isPositiveDefinite`.
 - `triangular.ts`: `solveTriangular`, `invTriangular`.
 - `cholesky.ts`: `cholesky` (optional jitter ladder that reports the jitter used), `choFactor`, `choSolve`,
-  `choleskyLogdet`, rank-one `choleskyUpdate` and `choleskyDowndate`.
-- `lu.ts`: `lu`, `luFactor`, `luSolve`, `solve`, `inv`.
+  `choleskyLogdet`, `choInverse` (the inverse from the factor, LAPACK's `potri`), rank-one `choleskyUpdate` and
+  `choleskyDowndate`.
+- `lu.ts`: `lu`, `luFactor`, `luSolve`, `solve`, `inv` (both with `assume`: `'spd'`, a triangle, a diagonal).
+- `_factored.ts`: the routes `solve`, `slogdet`, `det` and `inv` take inside a transformation (and for an SPD matrix): primitives
+  that take the matrix and its factor (the packed LU and pivots, or the Cholesky factor of `stopGradient(A)`), compute the value
+  from the factor and differentiate through the matrix with rules that reuse the factor (no second factorisation in a backward
+  pass; differentiable to any order, as JAX's `custom_linear_solve`).
 - `qr.ts`: `qr` (Householder), `lstsq`, `householderReflector`, `givensRotation`.
 - `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`.
 - `eigh.ts`: `eigh` (tridiagonal reduction and implicit QL by default, or cyclic Jacobi), `eigvalsh`,

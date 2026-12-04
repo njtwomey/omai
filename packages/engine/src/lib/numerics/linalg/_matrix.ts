@@ -15,7 +15,7 @@ import {
   expandDims,
   eye,
   type FloatDType,
-  isTraced,
+  moveaxis,
   moveBatchAxis,
   mul,
   type Primitive,
@@ -135,17 +135,17 @@ export function assemble(
 
 /**
  * Whether a solve's matrix is one matrix shared by every member of the right-hand side's batch, to be factored once: it has
- * no batch of its own (every batch axis has length 1) and it is a constant, not traced. A traced matrix keeps the route that
- * copies it along the batch, so that its cotangent is summed over the batch as before, to the last bit.
+ * no batch of its own (every batch axis has length 1). A traced matrix takes this route too: the cotangent rules of the solves
+ * sum its cotangent over the batch it serves.
  */
-function sharedMatrix(a: Value): boolean {
-  return a.shape.length >= 2 && !isTraced(a) && sizeOf(a.shape.slice(0, -2)) === 1
+export function sharedMatrix(a: Value): boolean {
+  return a.shape.length >= 2 && sizeOf(a.shape.slice(0, -2)) === 1
 }
 
 /**
  * The operands of a solve, matrix `[..., n, n]` (or a band) and right-hand side `[..., n, k]`, brought to a common batch
- * shape: as {@link broadcastBatch}, except that a constant matrix without a batch of its own is not copied along a batch of
- * right-hand sides. It is passed as a single matrix and the right-hand side alone takes the common batch shape; the solve
+ * shape: as {@link broadcastBatch}, except that a matrix without a batch of its own (constant or differentiated) is not copied
+ * along a batch of right-hand sides. It is passed as a single matrix and the right-hand side alone takes the common batch shape; the solve
  * primitives then factor it once and solve every member's columns together.
  */
 export function broadcastSolve(a: Value, b: Value): [Value, Value] {
@@ -161,9 +161,10 @@ export function broadcastSolve(a: Value, b: Value): [Value, Value] {
 }
 
 /**
- * The batch rule of a solve primitive whose operands are (matrix, right-hand side): when only the right-hand side is batched
- * and the matrix is shared (see {@link broadcastSolve}), the right-hand side's batch goes in front and the matrix is left as it
- * is, so the primitive factors it once for the whole batch; otherwise the rule of every factorisation, {@link batchLeading}.
+ * The batch rule of a solve primitive whose operands are (matrix, any factors of it, right-hand side): when only the right-hand
+ * side is batched and the matrix is shared (see {@link broadcastSolve}), the right-hand side's batch goes in front and the matrix
+ * and its factors are left as they are, so the primitive factors it (or uses its factor) once for the whole batch; otherwise the
+ * rule of every factorisation, {@link batchLeading}.
  */
 export function batchSolve<P>(
   primitive: Primitive<P>,
@@ -172,11 +173,29 @@ export function batchSolve<P>(
   params: P,
   size: number,
 ): BatchResult {
-  const [a, b] = xs
-  const db = ds[1] ?? null
-  if (xs.length === 2 && a !== undefined && b !== undefined && (ds[0] ?? null) === null && db !== null && size > 1) {
-    if (sharedMatrix(a)) {
-      const outputs = bind(primitive, [a, moveBatchAxis(b, db, 0, size)], params)
+  const last = xs.length - 1
+  const a = xs[0]
+  const b = xs[last]
+  const db = ds[last] ?? null
+  const matrixShared = ds.slice(0, last).every((d) => (d ?? null) === null)
+  if (last >= 1 && a !== undefined && b !== undefined && matrixShared && db !== null && size > 1 && sharedMatrix(a)) {
+    const outputs = bind(primitive, [...xs.slice(0, last), moveBatchAxis(b, db, 0, size)], params)
+    return { outputs, dims: outputs.map(() => 0) }
+  }
+  const da = ds[0] ?? null
+  if (a !== undefined && b !== undefined && a.shape.length - (da === null ? 0 : 1) === 2) {
+    // Each example has one matrix (with its factors) for a batch of right-hand sides of its own: that batch is laid out as
+    // columns, [size, n, (its members) k], and every example's matrix serves its columns at once, without copies of it.
+    const rhs = moveBatchAxis(b, db, 0, size)
+    const inner = rhs.shape.slice(1, -2)
+    if (inner.length > 0) {
+      const n = rhs.shape[rhs.shape.length - 2] ?? 0
+      const k = rhs.shape[rhs.shape.length - 1] ?? 0
+      const columns = reshape(moveaxis(rhs, -2, 1), [size, n, -1])
+      const others = xs.slice(0, last).map((x, i) => moveBatchAxis(x, ds[i] ?? null, 0, size))
+      const outputs = bind(primitive, [...others, columns], params).map((o) =>
+        moveaxis(reshape(o, [size, n, ...inner, k]), 1, -2),
+      )
       return { outputs, dims: outputs.map(() => 0) }
     }
   }

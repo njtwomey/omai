@@ -242,21 +242,80 @@ export function luKernel(
   return { lu, perm, piv, sign }
 }
 
-/** X with A X = B (A n x n, B n x k), by LU with partial pivoting; throws for an exactly singular matrix. */
-export function solveKernel(a: Float64Array, b: Float64Array, n: number, k: number): Float64Array {
-  const { lu, perm } = luKernel(a, n)
+/**
+ * X with A X = B (A n x n, B n x k), by LU with partial pivoting; throws for an exactly singular matrix. `columns` is as in
+ * {@link triangularKernel}.
+ */
+export function solveKernel(a: Float64Array, b: Float64Array, n: number, k: number, columns: number = k): Float64Array {
+  const { lu, piv } = luKernel(a, n)
+  requireNonsingular(lu, n)
+  return luSolveKernel(lu, piv, b, n, k, false, columns)
+}
+
+/** Throw `value` (`solve: matrix is singular`) when the packed LU factorisation has a zero pivot. */
+export function requireNonsingular(lu: Float64Array, n: number): void {
   for (let i = 0; i < n; i++) {
     if ((lu[i * n + i] ?? 0) === 0) throw new OmaiError('value', 'solve: matrix is singular')
   }
-  const pb = new Float64Array(n * k)
-  for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) pb[i * k + c] = b[(perm[i] ?? 0) * k + c] ?? 0
-  const y = triangularKernel(lu, pb, n, k, { lower: true, transpose: false, unitDiagonal: true })
-  return triangularKernel(lu, y, n, k, { lower: false, transpose: false, unitDiagonal: false })
+}
+
+/** Swap rows i and j of an n x k row-major array in place. */
+function swapRows(x: Float64Array, i: number, j: number, k: number): void {
+  for (let c = 0; c < k; c++) {
+    const tmp = x[i * k + c] ?? 0
+    x[i * k + c] = x[j * k + c] ?? 0
+    x[j * k + c] = tmp
+  }
+}
+
+/**
+ * X with op(A) X = B (B n x k) from the packed LU factorisation P A = L U of {@link luKernel} and its LAPACK pivot indices: the
+ * row interchanges and the two triangular passes, so the bits of solving from A itself. With `transpose`, A^T X = B: U^T, then
+ * L^T, then the interchanges undone in reverse. The factor is not checked for a zero pivot ({@link requireNonsingular}); neither
+ * input is written to. `columns` is as in {@link triangularKernel}.
+ */
+export function luSolveKernel(
+  lu: Float64Array,
+  piv: ArrayLike<number>,
+  b: Float64Array,
+  n: number,
+  k: number,
+  transpose: boolean,
+  columns: number = k,
+): Float64Array {
+  if (!transpose) {
+    const pb = b.slice()
+    for (let j = 0; j < n; j++) {
+      const p = piv[j] ?? j
+      if (p !== j) swapRows(pb, j, p, k)
+    }
+    const y = triangularKernel(lu, pb, n, k, { lower: true, transpose: false, unitDiagonal: true }, columns)
+    return triangularKernel(lu, y, n, k, { lower: false, transpose: false, unitDiagonal: false }, columns)
+  }
+  const y = triangularKernel(lu, b, n, k, { lower: false, transpose: true, unitDiagonal: false }, columns)
+  const x = triangularKernel(lu, y, n, k, { lower: true, transpose: true, unitDiagonal: true }, columns)
+  for (let j = n - 1; j >= 0; j--) {
+    const p = piv[j] ?? j
+    if (p !== j) swapRows(x, j, p, k)
+  }
+  return x
+}
+
+/** The sign of the permutation made by LAPACK pivot indices: -1 for each actual interchange. */
+export function pivotSign(piv: ArrayLike<number>, n: number): number {
+  let sign = 1
+  for (let j = 0; j < n; j++) if ((piv[j] ?? j) !== j) sign = -sign
+  return sign
 }
 
 /** Sign and log |det| from LU (sign 0 and -inf for a singular matrix). */
 export function slogdetKernel(a: Float64Array, n: number): { sign: number; logabsdet: number } {
   const { lu, sign } = luKernel(a, n)
+  return slogdetOfLu(lu, sign, n)
+}
+
+/** Sign and log |det| from a packed LU factorisation whose permutation has the sign `sign`. */
+export function slogdetOfLu(lu: Float64Array, sign: number, n: number): { sign: number; logabsdet: number } {
   let s = sign
   let log = 0
   for (let i = 0; i < n; i++) {
@@ -276,6 +335,11 @@ export function slogdetKernel(a: Float64Array, n: number): { sign: number; logab
  */
 export function detKernel(a: Float64Array, n: number): number {
   const { lu, sign } = luKernel(a, n)
+  return detOfLu(lu, sign, n)
+}
+
+/** The determinant of {@link detKernel} from a packed LU factorisation whose permutation has the sign `sign`. */
+export function detOfLu(lu: Float64Array, sign: number, n: number): number {
   let mantissa = sign
   let exponent = 0
   for (let i = 0; i < n; i++) {
@@ -290,6 +354,70 @@ export function detKernel(a: Float64Array, n: number): number {
     exponent += e2
   }
   return scaleByPow2(mantissa, exponent)
+}
+
+/**
+ * The inverse (L L^T)^{-1} of the matrix whose lower Cholesky factor is L (n x n; only its lower triangle is read), as LAPACK's
+ * potri: W = L^{-1} by substitution row by row, then the lower triangle of W^T W, mirrored, so the result is exactly symmetric.
+ * The zeros of the identity are never solved against: n^3 / 3 multiply-adds, where two triangular solves on the identity take
+ * n^3. W has the bits of a triangular solve of L against the identity. A factor far from unit scale is scaled by a power of two
+ * first and the inverse scaled back. Throws `value` when L has a zero on its diagonal, or when the inverse of a finite factor
+ * leaves the double range (the matrix is numerically singular); a NaN or an infinity in L is passed through. The input is only
+ * read (a view into a tensor's storage is safe).
+ */
+export function choInverseKernel(input: Float64Array, n: number): Float64Array {
+  const diagonal = n + 1
+  for (let i = 0; i < n; i++)
+    if ((input[i * diagonal] ?? 0) === 0)
+      throw new OmaiError('value', `choInverse: the factor is singular (zero on the diagonal at ${i})`)
+  let largest = 0
+  let finite = true
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j <= i; j++) {
+      const x = input[i * n + j] ?? 0
+      if (!Number.isFinite(x)) finite = false
+      else if (Math.abs(x) > largest) largest = Math.abs(x)
+    }
+  const e = finite ? scaleExponentOf(largest) : 0
+  const l = e === 0 ? input : input.map((x) => scaleByPow2(x, -e))
+  // Row i of W is (e_i - sum_{k < i} l_ik W[k, :]) / l_ii, and W[k, :] is zero beyond column k: the subtractions of a
+  // substitution against the identity, in its order, without the zeros.
+  const w = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) {
+    const row = i * n
+    w[row + i] = 1
+    for (let k = 0; k < i; k++) {
+      const lik = l[row + k] ?? 0
+      const from = k * n
+      for (let j = 0; j <= k; j++) w[row + j] = (w[row + j] ?? 0) - lik * (w[from + j] ?? 0)
+    }
+    const lii = l[row + i] ?? 0
+    for (let j = 0; j <= i; j++) w[row + j] = (w[row + j] ?? 0) / lii
+  }
+  // X = W^T W: x_ij = sum_{k >= max(i, j)} w_ki w_kj, accumulated over k as rank-one updates of the lower triangle.
+  const x = new Float64Array(n * n)
+  for (let k = 0; k < n; k++) {
+    const from = k * n
+    for (let i = 0; i <= k; i++) {
+      const wki = w[from + i] ?? 0
+      const to = i * n
+      for (let j = 0; j <= i; j++) x[to + j] = (x[to + j] ?? 0) + wki * (w[from + j] ?? 0)
+    }
+  }
+  let overflow = false
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j <= i; j++) {
+      const v = e === 0 ? (x[i * n + j] ?? 0) : scaleByPow2(x[i * n + j] ?? 0, -2 * e)
+      if (!Number.isFinite(v)) overflow = true
+      x[i * n + j] = v
+      x[j * n + i] = v
+    }
+  if (overflow && finite)
+    throw new OmaiError(
+      'value',
+      'choInverse: the inverse overflows the double range (a diagonal entry of the factor is too small: the matrix is numerically singular)',
+    )
+  return x
 }
 
 /** x = m 2^e with 1/2 <= |m| < 1 (m = x, e = 0 for 0, which does not reach here). */
