@@ -19,4 +19,14 @@ def cases() -> list[Case]:
     m = g.normal(size=(2, 4, 4))
     batch = (m + np.swapaxes(m, -1, -2)) / 2
     out.append(case("eigvalsh/batch", "eigvalsh", [batch], np.linalg.eigvalsh(batch), rtol=1e-10, atol=1e-13))
+    # Larger, and with repeated eigenvalues: the values-only route against numpy's.
+    m = g.normal(size=(20, 20))
+    larger = (m + m.T) / 2
+    out.append(case("eigvalsh/20", "eigvalsh", [larger], np.linalg.eigvalsh(larger), rtol=1e-10, atol=1e-13))
+    basis, _ = np.linalg.qr(g.normal(size=(12, 12)))
+    clustered = basis @ np.diag([1.0, 1.0, 1.0, 2.0, 2.0, 5.0, 5.0, 5.0, 5.0, 7.0, 7.0, 9.0]) @ basis.T
+    clustered = (clustered + clustered.T) / 2
+    out.append(
+        case("eigvalsh/clustered", "eigvalsh", [clustered], np.linalg.eigvalsh(clustered), rtol=1e-10, atol=1e-12)
+    )
     return out

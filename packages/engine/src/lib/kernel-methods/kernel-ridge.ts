@@ -103,6 +103,21 @@ interface GramSystem {
   readonly inverse: Float64Array
 }
 
+/**
+ * The inverse of `K + alpha I`, from its Cholesky factor (a third of the work of the LU inverse, and exactly symmetric) when the
+ * matrix is symmetric positive definite, which it is for a positive semi-definite Gram matrix and `alpha > 0`. A matrix that is
+ * not (a kernel that is not positive semi-definite, such as the sigmoid, or a matrix that is not symmetric) is inverted by LU, as
+ * scikit-learn's `KernelRidge` falls back from its Cholesky solve.
+ */
+function invertRidged(ridged: Tensor): Float64Array {
+  try {
+    return Float64Array.from(toFlat(primalOf(inv(ridged, { assume: 'spd' }))))
+  } catch (error) {
+    if (!(error instanceof OmaiError) || error.code !== 'value') throw error
+    return Float64Array.from(toFlat(primalOf(inv(ridged))))
+  }
+}
+
 function gramSystem(k: TensorLike, alpha: number, who: string): GramSystem {
   const t = primalOf(asTensor(k))
   const n = t.shape[0] ?? 0
@@ -111,7 +126,7 @@ function gramSystem(k: TensorLike, alpha: number, who: string): GramSystem {
   }
   const a = Float64Array.from(toFlat(t))
   for (let i = 0; i < n; i++) a[i * n + i] = (a[i * n + i] ?? 0) + alpha
-  return { n, inverse: Float64Array.from(toFlat(primalOf(inv(fromStorage(a, [n, n], 'float64'))))) }
+  return { n, inverse: invertRidged(fromStorage(a, [n, n], 'float64')) }
 }
 
 /** Read targets as `n` rows of `k` outputs. */

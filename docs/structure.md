@@ -1073,7 +1073,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 `linalg/` (numpy.linalg, scipy.linalg; custom rules for every factorisation and solve)
 
 - `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dlascl2` for a diagonal,
-  `dgemv`), shared by every algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root
+  `dgemv`, `dgemm`), shared by every algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root
   finders, the Hamiltonian samplers' vector updates).
 - `basics.ts`: `norm`, `cond`, `matrixRank`, `matrixPower`, `det`, `slogdet` (with `assume`), `isSymmetric` (`trace` is the tensor op),
   `symmetricPart` (`(A + A^T) / 2`), `isPositiveDefinite`.
@@ -1088,10 +1088,16 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   pass; differentiable to any order, as JAX's `custom_linear_solve`).
 - `qr.ts`: `qr` (Householder), `lstsq`, `householderReflector`, `givensRotation`.
 - `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`.
-- `eigh.ts`: `eigh` (tridiagonal reduction and implicit QL by default, or cyclic Jacobi), `eigvalsh`,
-  `jacobiEigenSteps` (sweeps and rotations for figures).
-- `svd.ts`: `svd` (one-sided Jacobi by default, or Golub-Kahan-Reinsch), `svdvals`, `pinv`, `nullSpace`, `polar`, `lowRankApproximation`.
-- `eig.ts`: `hessenberg`, `schur`, `eig`, `eigvals` (complex results), `powerIteration`, `inverseIteration`,
+- `eigh.ts`: `eigh` (tridiagonal reduction and implicit QL by default, or cyclic Jacobi), `eigvalsh` (without the eigenvectors
+  unless differentiated), `jacobiEigenSteps` (sweeps and rotations for figures).
+- `svd.ts`: `svd` (one-sided Jacobi by default, reduced to the triangle of a QR factorisation first for a matrix at least twice as
+  tall as wide or the reverse, or Golub-Kahan-Reinsch), `svdvals` (the same Jacobi values without the vectors, or Golub-Kahan
+  values with `method`; a differentiated call takes `svd`), `pinv`, `nullSpace`, `polar`, `lowRankApproximation`.
+- `_spectral.ts`: the values-only kernels (private): `eighValuesKernel` (tridiagonal reduction and QL without vectors),
+  `eigenvaluesKernel` (Hessenberg reduction and Francis QR on the active block, no Schur vectors) and `svdValuesKernel` (Jacobi
+  without V and U, or Golub-Kahan without vectors); the eigenvalue and Jacobi routes have the bits of the full decompositions'
+  values. `eigvalsh`, `eigvals` and `svdvals` call them on concrete input and the full decompositions on traced input.
+- `eig.ts`: `hessenberg`, `schur`, `eig`, `eigvals` (complex results; Schur vectors not formed), `powerIteration`, `inverseIteration`,
   `rayleighQuotientIteration`, each a run of its steppable Algorithm (`powerIterationAlgorithm`,
   `inverseIterationAlgorithm`, `rayleighQuotientIterationAlgorithm`; one step is one iterate; `eigenIterationContract`
   paths `eig/vector`, `eig/value`, `eig/residual`, `eig/angle`, `eig/shift`).

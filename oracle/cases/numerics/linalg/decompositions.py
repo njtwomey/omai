@@ -66,4 +66,14 @@ def cases() -> list[Case]:
     out.append(case("nullSpace/projector", "nullSpaceProjector", [low], ns @ ns.T, rtol=1e-9, atol=1e-10))
     rb = sl.orth(low)
     out.append(case("orth/projector", "orthProjector", [low], rb @ rb.T, rtol=1e-9, atol=1e-10))
+    # Larger general matrices (several deflations of the active block, complex pairs) and a companion matrix.
+    for n in [12, 20]:
+        a = g.normal(size=(n, n))
+        out.append(case(f"eigvals/{n}", "eigvalsSorted", [a], sorted_eigenvalues(a), rtol=1e-8, atol=1e-10))
+    coefficients = np.poly([-3.0, -2.0, -1.0, 1.0, 2.0, 3.0, 0.5 + 1.5j, 0.5 - 1.5j])
+    companion = np.diag(np.ones(len(coefficients) - 2), -1)
+    companion[0, :] = -coefficients[1:] / coefficients[0]
+    out.append(
+        case("eigvals/companion", "eigvalsSorted", [companion], sorted_eigenvalues(companion), rtol=1e-8, atol=1e-9)
+    )
     return out

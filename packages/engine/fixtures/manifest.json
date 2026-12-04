@@ -3093,7 +3093,7 @@
         "numpy": "2.5.4",
         "scipy": "1.18.1"
       },
-      "cases": 15
+      "cases": 18
     },
     {
       "fixture": "numerics/linalg/eigh.json",
@@ -3101,7 +3101,7 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 7
+      "cases": 9
     },
     {
       "fixture": "numerics/linalg/functions.json",
@@ -3152,7 +3152,7 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 15
+      "cases": 26
     },
     {
       "fixture": "numerics/linalg/triangular.json",

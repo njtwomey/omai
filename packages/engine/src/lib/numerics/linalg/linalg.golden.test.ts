@@ -41,12 +41,17 @@ const FNS: Readonly<Record<string, Fn>> = {
   svd: ([a], p) => L.svd(a as Tensor)[p['part'] as 'u' | 's' | 'vh'],
   'svd-golub-kahan': ([a], p) => L.svd(a as Tensor, { method: 'golub-kahan' })[p['part'] as 'u' | 's' | 'vh'],
   svdvals: ([a]) => L.svdvals(a as Tensor),
+  'svdvals-golub-kahan': ([a]) => L.svdvals(a as Tensor, { method: 'golub-kahan' }),
   pinv: ([a]) => L.pinv(a as Tensor),
   lowRankApproximation: ([a], p) => L.lowRankApproximation(a as Tensor, p['rank'] as number),
 }
 
 // The alternative eigen and SVD algorithms must meet the same fixtures as the defaults.
-const ALTERNATIVES: Readonly<Record<string, string>> = { eigh: 'eigh-jacobi', svd: 'svd-golub-kahan' }
+const ALTERNATIVES: Readonly<Record<string, string>> = {
+  eigh: 'eigh-jacobi',
+  svd: 'svd-golub-kahan',
+  svdvals: 'svdvals-golub-kahan',
+}
 
 for (const file of ['triangular', 'cholesky', 'lu', 'basics', 'qr', 'eigh', 'svd']) {
   describe(`linalg/${file} against numpy and scipy`, () => {

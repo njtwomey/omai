@@ -7,7 +7,8 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { gpRegression } from '../gp/regression.ts'
 import { effectiveDimension, linearKernel, maternKernel, pairwiseKernels, rbfKernel } from '../kernels/index.ts'
-import { item, toFlat } from '../tensor/index.ts'
+import { inv, solve } from '../numerics/linalg/index.ts'
+import { add, eye, item, mul, tensor, toFlat } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import {
   createKrlsState,
@@ -58,6 +59,50 @@ describe('kernel ridge regression', () => {
       for (let j = 0; j < 5; j++) r += (k[i * 5 + j] ?? 0) * (c[j] ?? 0)
       expect(r).toBeCloseTo(y[i] ?? 0, 10)
     }
+  })
+
+  it('inverts the ridged Gram matrix from its Cholesky factor, to the accuracy of an LU solve', () => {
+    const points = Array.from({ length: 40 }, (_, i) => [Math.sin(i * 0.37), Math.cos(i * 0.91) * 2])
+    const targets = points.map((p) => (p[0] ?? 0) - 0.5 * (p[1] ?? 0))
+    const gram = pairwiseKernels(points, undefined, 'rbf', { gamma: 0.4 })
+    const alpha = 1e-3
+    const ridged = add(gram, mul(eye(40), alpha))
+    const c = toFlat(solveKernelRidge(gram, targets, alpha))
+    const reference = toFlat(solve(ridged, tensor(targets)))
+    for (let i = 0; i < 40; i++) expect(c[i] ?? 0).toBeCloseTo(reference[i] ?? 0, 7)
+    // The leverages from the same inverse: 1 - alpha [(K + alpha I)^-1]_ii.
+    const inverse = toFlat(inv(ridged))
+    const h = toFlat(hatDiagonal(gram, alpha))
+    for (let i = 0; i < 40; i++) expect(h[i] ?? 0).toBeCloseTo(1 - alpha * (inverse[i * 41] ?? 0), 9)
+  })
+
+  it('solves a ridged matrix that is not positive definite (an indefinite kernel) or not symmetric by LU', () => {
+    // [[1, 2], [2, 1]] has the eigenvalues 3 and -1: with alpha = 0.5 the matrix is nonsingular and indefinite.
+    const indefinite = toFlat(
+      solveKernelRidge(
+        [
+          [1, 2],
+          [2, 1],
+        ],
+        [1, 2],
+        0.5,
+      ),
+    )
+    expect(indefinite[0]).toBeCloseTo(2.5 / 1.75, 13)
+    expect(indefinite[1]).toBeCloseTo(-1 / 1.75, 13)
+    // [[2, 1], [0, 2]] + I is [[3, 1], [0, 3]], with the inverse [[3, -1], [0, 3]] / 9.
+    const asymmetric = toFlat(
+      solveKernelRidge(
+        [
+          [2, 1],
+          [0, 2],
+        ],
+        [3, 6],
+        1,
+      ),
+    )
+    expect(asymmetric[0]).toBeCloseTo(1 / 3, 13)
+    expect(asymmetric[1]).toBeCloseTo(2, 13)
   })
 
   it('has a hat diagonal in (0, 1) that sums to the effective dimension', () => {
