@@ -48,7 +48,10 @@ export function broadcastIndex(outShape: Shape, inShape: Shape): Int32Array {
 // The axes of a strided walk with the ones that can be merged merged: an axis of extent 1 is dropped, and an axis joins the
 // one before it when the walk steps over the pair as one run (the stride of the outer axis is the extent times the stride of
 // the inner one). A slice of whole rows becomes one run, a transpose of a matrix keeps its two axes.
-function mergeAxes(shape: Shape, strides: readonly number[]): { readonly extents: number[]; readonly steps: number[] } {
+export function mergeAxes(
+  shape: Shape,
+  strides: readonly number[],
+): { readonly extents: number[]; readonly steps: number[] } {
   const extents: number[] = []
   const steps: number[] = []
   for (let a = 0; a < shape.length; a++) {
@@ -68,7 +71,7 @@ function mergeAxes(shape: Shape, strides: readonly number[]): { readonly extents
 }
 
 // Advance the counter of the outer axes (all but the last of `extents`) by one row; returns how far the offset moves.
-function nextRow(counter: number[], extents: readonly number[], steps: readonly number[]): number {
+export function nextRow(counter: number[], extents: readonly number[], steps: readonly number[]): number {
   let delta = 0
   for (let axis = counter.length - 1; axis >= 0; axis--) {
     const c = (counter[axis] as number) + 1
@@ -146,7 +149,8 @@ export function scatterStrided<D extends DType>(
 
 /**
  * Visit every multi-index of `shape` in row-major order, tracking an offset that advances by `strides` per axis.
- * `visit(i, offset)` receives the flat output index and the strided offset.
+ * `visit(i, offset)` receives the flat output index and the strided offset. A call per element: no kernel uses it any more
+ * (they walk rows with {@link mergeAxes} and {@link nextRow}); it stays as the reference the tests compare the kernels with.
  */
 export function walkStrided(
   shape: Shape,

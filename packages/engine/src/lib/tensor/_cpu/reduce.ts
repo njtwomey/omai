@@ -3,7 +3,7 @@ import type { ReduceKernel } from '../backend.ts'
 import { allocate, type DType, type Storage } from '../dtype.ts'
 import { sizeOf, stridesOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
-import { lanes, walkStrided, wrap } from './_util.ts'
+import { lanes, mergeAxes, nextRow, wrap } from './_util.ts'
 
 /**
  * The reduced axes as one block of outer, reduced and inner extents (flat index `(o * n + i) * inner + k`), when they are
@@ -158,11 +158,54 @@ function reduceLanes64(
 }
 
 const identity: Record<ReduceKernel, number> = { sum: 0, prod: 1, max: -Infinity, min: Infinity }
-const combine: Record<ReduceKernel, (acc: number, x: number) => number> = {
-  sum: (acc, x) => acc + x,
-  prod: (acc, x) => acc * x,
-  max: (acc, x) => (Number.isNaN(acc) || Number.isNaN(x) ? Number.NaN : Math.max(x, acc)),
-  min: (acc, x) => (Number.isNaN(acc) || Number.isNaN(x) ? Number.NaN : Math.min(x, acc)),
+/**
+ * The reductions the blocks of adjacent axes do not cover: reduced axes with a gap (`[0, 2]`), no reduced axes, a 0-d tensor,
+ * and the product of int32 values (`imul`: the product wraps modulo 2^32 at every step, which a double accumulator would
+ * not). `strides` are the output's strides on the kept axes and 0 on the reduced ones, so the walk over the input rows lands
+ * on the accumulator of each element's output. Axes are merged where the walk allows and the last one is a plain loop: a
+ * fold into one accumulator when it is a reduced axis, an element-wise combine into a run of accumulators when it is a kept
+ * one. Every output takes its elements in ascending storage order from the identity, as the walk with a callback per
+ * element did, so sums and products are bit-identical to it (the maximum and minimum are order-free: NaN propagates, +0
+ * beats -0).
+ */
+function foldStrided(
+  op: ReduceKernel,
+  imul: boolean,
+  data: Float64Array,
+  shape: readonly number[],
+  strides: readonly number[],
+  acc: Float64Array,
+): void {
+  const size = sizeOf(shape)
+  if (size === 0) return
+  const { extents, steps } = mergeAxes(shape, strides)
+  const last = extents.length - 1
+  const n = extents[last] ?? 1
+  const step = steps[last] ?? 0
+  const counter = new Array<number>(Math.max(last, 0)).fill(0)
+  let offset = 0
+  for (let i = 0; i < size; i += n) {
+    if (step === 0) {
+      let s = acc[offset] as number
+      if (imul) for (let k = 0; k < n; k++) s = Math.imul(s, data[i + k] as number)
+      else if (op === 'sum') for (let k = 0; k < n; k++) s += data[i + k] as number
+      else if (op === 'prod') for (let k = 0; k < n; k++) s *= data[i + k] as number
+      else if (op === 'max') for (let k = 0; k < n; k++) s = Math.max(s, data[i + k] as number)
+      else for (let k = 0; k < n; k++) s = Math.min(s, data[i + k] as number)
+      acc[offset] = s
+    } else if (imul) {
+      for (let k = 0, o = offset; k < n; k++, o += step) acc[o] = Math.imul(acc[o] as number, data[i + k] as number)
+    } else if (op === 'sum') {
+      for (let k = 0, o = offset; k < n; k++, o += step) acc[o] = (acc[o] as number) + (data[i + k] as number)
+    } else if (op === 'prod') {
+      for (let k = 0, o = offset; k < n; k++, o += step) acc[o] = (acc[o] as number) * (data[i + k] as number)
+    } else if (op === 'max') {
+      for (let k = 0, o = offset; k < n; k++, o += step) acc[o] = Math.max(acc[o] as number, data[i + k] as number)
+    } else {
+      for (let k = 0, o = offset; k < n; k++, o += step) acc[o] = Math.min(acc[o] as number, data[i + k] as number)
+    }
+    offset += nextRow(counter, extents, steps)
+  }
 }
 
 export function reduce<D extends DType>(
@@ -180,29 +223,19 @@ export function reduce<D extends DType>(
   const outShape = keepDims ? keptShape : x.shape.filter((_, axis) => !reduced.has(axis))
   // Accumulate in float64: integer storage cannot hold the +-Infinity identities of max and min.
   const acc = new Float64Array(sizeOf(outShape)).fill(identity[op])
-  const rank = x.shape.length
   const block = reducedBlock(x.shape, axes)
-  if (op === 'prod' && x.dtype === 'int32') {
-    // An int32 product wraps modulo 2^32 at every step (`Math.imul`): a double accumulator would lose the low bits past 2^53.
-    const strides = stridesOf(keptShape).map((s, axis) => (reduced.has(axis) ? 0 : s))
-    walkStrided(x.shape, strides, (i, offset) => {
-      acc[offset] = Math.imul(acc[offset] ?? 1, x.data[i] ?? 0)
-    })
-  } else if (block !== null) {
+  // An int32 product wraps modulo 2^32 at every step (`Math.imul`): a double accumulator would lose the low bits past 2^53.
+  const imul = op === 'prod' && x.dtype === 'int32'
+  if (block !== null && !imul) {
     // Adjacent reduced axes (the first k, the last k, or a block in the middle): plain loops per operation.
     if (x.data instanceof Float64Array) reduceLanes64(op, x.data, block.outer, block.n, block.inner, acc)
     else reduceLanes(op, x.data, block.outer, block.n, block.inner, acc)
-  } else if (rank > 0 && axes.length === 0) {
-    // No reduced axes: every output is its one element folded into the identity (a sum turns -0 into 0 + -0 = +0).
-    const f = combine[op]
-    for (let i = 0; i < acc.length; i++) acc[i] = f(identity[op], x.data[i] ?? 0)
   } else {
-    // Walk the input with the output's strides on kept axes and zero on reduced axes.
+    // A gap between the reduced axes, none at all (every output is its one element folded into the identity: a sum turns -0
+    // into 0 + -0 = +0), or an int32 product: the rows of the input with the output's strides on kept axes and zero on reduced
+    // ones. The other dtypes are widened first (exactly), so the one loop only ever sees float64 storage.
     const strides = stridesOf(keptShape).map((s, axis) => (reduced.has(axis) ? 0 : s))
-    const f = combine[op]
-    walkStrided(x.shape, strides, (i, offset) => {
-      acc[offset] = f(acc[offset] ?? 0, x.data[i] ?? 0)
-    })
+    foldStrided(op, imul, x.data instanceof Float64Array ? x.data : new Float64Array(x.data), x.shape, strides, acc)
   }
   // A float64 result is the accumulator itself; other dtypes store it into their own storage.
   if (x.dtype === 'float64') return wrap(x.dtype, outShape, acc as Storage<D>)
