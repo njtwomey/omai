@@ -1,6 +1,8 @@
 // A run pinned bit for bit: a hash of every state it passes through (serialised, so -0 and the non-finite numbers count) and of its
 // tape, for a change that must not move a number (a speed fix, a refactoring). The pins are taken from the code before the change
 // and written into the test. Node only; not published.
+import { grad } from '../lib/autodiff/index.ts'
+import { add, sin, sum, toFlat, treeLeaves, type Value } from '../lib/tensor/index.ts'
 import { type Algorithm, iterate, policies, recorder, runAlgorithm, stateToJson } from '../lib/trace/index.ts'
 
 /** A running 64-bit FNV-1a style hash (two 32-bit halves with different primes) fed one text after another. */
@@ -26,6 +28,26 @@ export function hashOf(text: string): string {
   const h = hasher()
   h.add(text)
   return h.hex()
+}
+
+/** The hash of tensors' values, entry by entry, as sixteen hex digits (a -0 hashes as 0: a split may turn it into +0). */
+export function valuesPin(xs: readonly Value[]): string {
+  return hashOf(JSON.stringify(xs.map((x) => toFlat(x))))
+}
+
+/**
+ * The hash of the outputs of `run` at `inputs` and of the gradient, with respect to every leaf of `inputs`, of the sum of the
+ * sines of those outputs: what a speed fix to a differentiable function must leave as it was.
+ */
+export function gradientPin<P>(
+  inputs: P,
+  run: (p: P) => Value[],
+): { readonly values: string; readonly gradient: string } {
+  const loss = (p: P): Value =>
+    run(p)
+      .map((y) => sum(sin(y)))
+      .reduce((total, s) => add(total, s))
+  return { values: valuesPin(run(inputs)), gradient: valuesPin(treeLeaves(grad(loss)(inputs))) }
 }
 
 /** Every state of a run up to `maxSteps`, as `<steps> <status> <hash>` (the status of a run cut short is `completed`). */
