@@ -243,6 +243,33 @@ describe('strided copies against the walk with a callback', () => {
     })
   }
 
+  for (const dtype of ['float64', 'float32', 'int32', 'bool'] as const) {
+    it(`transpose of a large matrix in ${dtype}: the tiled copy, ragged edges and a leading axis of 1`, () => {
+      // 275,600 elements and over: past the size where a matrix is copied in tiles of 32 x 32, with edges that are not whole tiles.
+      for (const shape of [
+        [520, 530],
+        [530, 520],
+        [1, 600, 450],
+        [1024, 260],
+      ]) {
+        const x = make(dtype, shape, 2, true)
+        const perm = shape.length === 3 ? [0, 2, 1] : [1, 0]
+        const outShape = perm.map((p) => shape[p] ?? 1)
+        const strides = stridesOf(shape)
+        same(
+          cpu.transpose(x, perm).data,
+          referenceGather(
+            x,
+            outShape,
+            perm.map((p) => strides[p] ?? 0),
+            0,
+          ),
+          `transpose ${JSON.stringify(shape)}`,
+        )
+      }
+    })
+  }
+
   /** A shape with a slice of it: a start, a stop and a step (negative steps walk backwards) per axis. */
   const sliced = shapeArb
     .filter((shape) => shape.every((n) => n > 0))

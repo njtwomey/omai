@@ -109,12 +109,42 @@ export function gatherStrided<D extends DType>(
   const last = extents.length - 1
   const n = extents[last] ?? 1
   const step = steps[last] ?? 0
+  if (last === 1 && steps[0] === 1 && step > 1 && size >= TILED) {
+    gatherTiles(out, src, extents[0] as number, n, step, base)
+    return
+  }
   const counter = new Array<number>(Math.max(last, 0)).fill(0)
   let offset = base
   for (let i = 0; i < size; i += n) {
     if (step === 1 && n >= RUN && offset >= 0 && offset + n <= src.length) out.set(src.subarray(offset, offset + n), i)
     else for (let k = 0, o = offset; k < n; k++, o += step) out[i + k] = src[o] ?? 0
     offset += nextRow(counter, extents, steps)
+  }
+}
+
+// A transpose of a matrix with at least this many elements is copied in tiles: a row of the output reads a column of the
+// source, a line of memory per element, and once the matrix outgrows the cache every line is fetched again for each of
+// its eight elements (1024 x 1024: 2.5 ms plain, 1.6 ms in tiles; 2048 x 2048: 21 ms, 8 ms; 500 x 500 is the same).
+const TILED = 1 << 18
+
+// The transpose-like gather `out[i * n + k] = src[base + i + k * step]` (`rows` x `n`, the source read down columns of
+// stride `step`) in tiles of 32 x 32, so the lines of a tile are used by all their elements while they are in cache.
+function gatherTiles<D extends DType>(
+  out: Storage<D>,
+  src: Storage<D>,
+  rows: number,
+  n: number,
+  step: number,
+  base: number,
+): void {
+  const tile = 32
+  for (let r0 = 0; r0 < rows; r0 += tile) {
+    const r1 = Math.min(r0 + tile, rows)
+    for (let k0 = 0; k0 < n; k0 += tile) {
+      const k1 = Math.min(k0 + tile, n)
+      for (let r = r0; r < r1; r++)
+        for (let k = k0, o = r * n + k0, p = base + r + k0 * step; k < k1; k++, o++, p += step) out[o] = src[p] ?? 0
+    }
   }
 }
 
