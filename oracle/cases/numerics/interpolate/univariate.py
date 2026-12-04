@@ -184,6 +184,36 @@ def cases() -> list[Case]:
             atol=1e-3,
         )
     )
+    # Weights, with a fixed penalty. (scipy's weighted cross-validation is not a case: its numerator is the unweighted
+    # residual sum of squares, where omai's is the weighted one, so the two choose different penalties.)
+    out.append(
+        case(
+            "smoothing/weights",
+            "smoothingWeighted",
+            [xm, ym, inside, wm],
+            si.make_smoothing_spline(xm, ym, w=wm, lam=0.3)(inside),
+            rtol=1e-8,
+            atol=1e-9,
+            lam=0.3,
+        )
+    )
+    # A longer weighted series (the banded system is 398 x 398), with a small and a large penalty. Its knots are 0.0125
+    # apart, so the system is conditioned like lam / h^3: against a 60-digit solution scipy's values are off by 2e-10 at
+    # the small penalty and 6e-8 at the large one (omai's by 6e-10 and 3e-8), hence the tolerance of 1e-6.
+    xl, yl, _ = data(61, 400)
+    wl = rng(62).uniform(0.5, 2, size=400)
+    for lam in (1e-4, 0.02):
+        out.append(
+            case(
+                f"smoothing/long/lam{lam}",
+                "smoothingWeighted",
+                [xl, yl, inside, wl],
+                si.make_smoothing_spline(xl, yl, w=wl, lam=lam)(inside),
+                rtol=1e-6,
+                atol=1e-8,
+                lam=lam,
+            )
+        )
     out.append(
         case(
             "univariate/s0",
