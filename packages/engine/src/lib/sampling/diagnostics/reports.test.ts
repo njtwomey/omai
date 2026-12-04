@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { chainsFromDraws } from '../chains.ts'
 import { ess, rhat } from './convergence.ts'
-import { summary } from './reports.ts'
+import { diagnose, summary } from './reports.ts'
 
 // Draws of one coordinate as [chain, draw]: the first on a grid of 0.25 (ties), the second without ties.
 const tiedDraws = [
@@ -67,5 +68,35 @@ describe('summary', () => {
     const [row] = summary(plainDraws[0] as number[])
     expect(row?.rhat).toBeNaN()
     expect(row?.essBulk).toBe(ess(plainDraws[0] as number[]))
+  })
+})
+
+describe('diagnose', () => {
+  // Three coordinates over four chains: the grid draws, the same chains pulled apart by 4 per chain, and their running sums.
+  const cumulative = (row: number[]): number[] => {
+    let sum = 0
+    return row.map((v) => (sum += v))
+  }
+  const coordinates = [
+    tiedDraws,
+    tiedDraws.map((row, c) => row.map((v) => v + 4 * c)),
+    tiedDraws.map((row) => cumulative(row)),
+  ]
+  const chains = chainsFromDraws(
+    tiedDraws.map((_, c) =>
+      (tiedDraws[0] as number[]).map((__, i) => coordinates.map((x) => (x[c] as number[])[i] as number)),
+    ),
+    { names: ['a', 'b', 'c'] },
+  )
+  it('flags the coordinates a summary of the same chains rates badly, as it did before the scores were shared', () => {
+    const rows = summary(chains)
+    expect(rows.map((r) => r.rhat)).toEqual([1.0109436767769409, 2.9525328235301207, 2.074878560737484])
+    expect(rows.map((r) => r.essBulk)).toEqual([95.09899325143321, 7.536688673048605, 8.424860399893854])
+    expect(rows.map((r) => r.essTail)).toEqual([95.30685920577618, 27.573233001881214, 32.081839274414676])
+    const verdict = diagnose(chains, { rhatMax: 1.05, essThreshold: 60 })
+    expect(verdict.highRhat).toEqual(['b', 'c'])
+    expect(verdict.lowEss).toEqual(['b', 'c'])
+    expect(verdict.messages).toEqual(['R-hat above 1.05 for b, c.', 'Effective sample size below 60 for b, c.'])
+    expect(diagnose(chains, { essThreshold: 60 }).highRhat).toEqual(['a', 'b', 'c'])
   })
 })

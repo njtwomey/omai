@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { kendallTau, spearman } from './correlation.ts'
 
-// Forty pairs on a grid of 0.5 with infinities and signed zeros among them. The values below were read from the code before
-// the order of the pairs came from the library's argsort (a comparator sort with two keys): ties in x, in y and in both.
+// Forty pairs on a grid of 0.5 with infinities and signed zeros among them: ties in x, in y and in both. The values below were
+// read from the code before the ranks of Spearman's rho came from the library's argsort (Kendall's tau sorts the pairs by two keys
+// and keeps its comparator sort).
 const inputs = {
   a: [
     1,
