@@ -455,7 +455,11 @@ derivatives (Hessians, Taylor coefficients, gradients of gradients for meta-lear
 level for the duration of its call (a depth counter in `autodiff/_level.ts`, restored by `try`/`finally`), so a closure
 that captures an outer transform's value is processed at the right level; this is internal bookkeeping that never
 changes a result. Differentiation is opt-in per call, as in JAX: outside a transform a tensor is a plain array with no
-graph attached.
+graph attached. The transforms that finish before they return (`grad`, `valueAndGrad`, `gradAndAux`, `jvp`, the Jacobians,
+`hessian`, `hvp`, `vhp`, `vmap`; not `vjp` or `linearize`) run inside an arena of small arrays when no other transform is running:
+arrays of 65 to 1,024 bytes are views on fresh 4 KB chunks, never reused, and the call copies what it returns out of them
+(`tensor/arena.ts`, `docs/design/small-tensor-arena.md`); a function that keeps a temporary past its call uses `retain`.
+The arena never changes a result.
 
 ### 3.2 Keys, seeds and the context
 
@@ -717,7 +721,13 @@ compose, projections are affine or perspective-consistent, painter's order, exac
 oracle: numpy, jax for derivative rules
 
 - `dtype.ts`: `DType` (float64, float32, int32, bool; complex values are pairs, see `complex.ts`), `Storage<D>`,
-  `allocate`, `isFloat`, `resultType` (explicit promotion table), `weakResultType`, `finfo`, `iinfo`.
+  `allocate` (inside a transform call an array of 65 to 1,024 bytes is a view on a chunk of the arena), `isFloat`, `resultType` (explicit promotion table), `weakResultType`, `finfo`, `iinfo`.
+- `arena.ts` and `_arena.ts`: the arena of small tensors for the transforms. `_arena.ts` (private, imports nothing of the
+  library) holds the state and the views: fresh 4 KB chunks, arrays of 65 to 1,024 bytes, at most 4 MB (1,024 chunks) a call, a
+  chunk never reused, the settings (`OMAI_ARENA=off`, `OMAI_ARENA_POISON=1` read when the module loads) and the poison fill of a
+  closed call's chunks. `arena.ts` holds the scope `inArena` (opens only when none is open; the outermost call copies every
+  arena-backed tensor and typed array of its result, also inside arrays and plain objects, into exact storage), `retain` (copy
+  what is arena-backed, the identity outside an arena), `configureArena` and `ArenaOptions` (`arena: false`).
 - `shape.ts`: `Shape`, `sizeOf`, `stridesOf`, `broadcastShapes`, `normaliseAxis`, `normaliseAxes`, `shapesEqual`,
   type-level shape helpers for literal shapes.
 - `tensor.ts`: `Tensor<D, S>` (dtype, shape, contiguous row-major storage, backend), `tensor`, `asTensor`
@@ -913,7 +923,9 @@ oracle: jax and torch for derivative values; finite differences in property test
   linear and structural primitives map each coefficient through their jvp rule); any other primitive propagates the
   series through its own jvp rule (y' = jvp(x, x'), one pass of order K - 1), so the cost stays polynomial in K.
 - `transforms.ts`: `vjp`, `jvp`, `linearize`, `grad`, `valueAndGrad` (over pytrees, leaves labelled by path),
-  `gradAndAux`, `jacfwd`, `jacrev`, `jacobian`, `hessian`, `hvp` (forward over reverse), `vhp` (reverse over reverse).
+  `gradAndAux`, `jacfwd`, `jacrev`, `jacobian`, `hessian`, `hvp` (forward over reverse), `vhp` (reverse over reverse). All but
+  `vjp` and `linearize` take `arena: false` in their options and run through `_scope.ts`'s `scoped`, which opens the arena of
+  `tensor/arena.ts` only when no transform is running (`_level.ts`'s depth is 0), so a `grad` inside a `vjp` computes on the heap.
 - `custom.ts`: `customVjp`, `customJvp` (reverse mode transposes the forward rule by reverse mode over it, so no
   transpose rules are needed), `stopGradient`, `checkpoint` (rematerialisation: the backward pass recomputes the
   function; policies `nothing`, `matmuls`, `everything` or a predicate on primitives choose which intermediate

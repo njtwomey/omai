@@ -7,16 +7,16 @@
  * alive; the storage itself is in `_arena.ts`.
  */
 
-import {
-  type ArenaSettings,
-  arenaIsEnabled,
-  closeScope,
-  openScope,
-  scopeIsOpen,
-  servingChunks,
-  setArenaSettings,
-} from './_arena.ts'
+import { arenaIsEnabled, closeScope, openScope, scopeIsOpen, servingChunks, setArenaSettings } from './_arena.ts'
 import { clone, isTensor } from './tensor.ts'
+
+/** The settings of the arena. */
+export interface ArenaSettings {
+  /** Whether a transform call opens an arena (default true; `OMAI_ARENA=off` in the environment turns it off). */
+  readonly enabled: boolean
+  /** Whether a chunk is filled with 0xFF bytes (NaN as a float64 or float32, -1 as an int32) when its call ends (default false). */
+  readonly poison: boolean
+}
 
 /** Options of the transforms that run inside an arena. */
 export interface ArenaOptions {

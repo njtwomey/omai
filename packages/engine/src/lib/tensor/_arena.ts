@@ -8,6 +8,8 @@
  * copy-out are in `arena.ts`.
  */
 
+import type { ArenaSettings } from './arena.ts'
+
 /** The smallest array served: one of 64 bytes or fewer already lives on the V8 heap, at about 25 ns, so a view gains nothing. */
 const MIN_BYTES = 65
 
@@ -39,14 +41,6 @@ let poison = env?.['OMAI_ARENA_POISON'] === '1'
 let serving: ArenaScope | null = null
 /** Whether any scope is open, serving or not: a call inside it joins and does not open another. */
 let open = false
-
-/** The settings of the arena. */
-export interface ArenaSettings {
-  /** Whether a transform call opens an arena (default true; `OMAI_ARENA=off` in the environment turns it off). */
-  readonly enabled: boolean
-  /** Whether a chunk is filled with 0xFF bytes (NaN as a float64 or float32, -1 as an int32) when its call ends (default false). */
-  readonly poison: boolean
-}
 
 /**
  * Read or change the settings of the arena, which are module state shared by every transform.
