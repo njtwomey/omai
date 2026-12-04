@@ -182,7 +182,7 @@ describe('the scans of linear-recurrent.ts keep their bits', () => {
     const vector = { ...base, logDecay: neg(positive(66, [2, 2, 7, 3])) }
     const run =
       (form: 'recurrent' | 'chunked', chunk: number) =>
-      (p: typeof scalar | typeof vector): Value[] => {
+      (p: typeof base & { logDecay?: Value }): Value[] => {
         const r = decayedLinearAttention(p, form, chunk)
         return [r.output, r.state]
       }

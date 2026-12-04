@@ -129,7 +129,8 @@ describe('the derivative rules', () => {
   const opts = { rtol: 1e-5, atol: 1e-8 }
 
   it('the convolution passes checkPrimitive to second order, with vmap', () => {
-    expect(checkPrimitive(directCausalConvolution, [u, kernel], { ...opts, order: 2 }).failures).toEqual([])
+    const f = (a: Value, k: Value): Value => directCausalConvolution(a, k)
+    expect(checkPrimitive(f, [u, kernel], { ...opts, order: 2 }).failures).toEqual([])
   })
 
   it('its adjoint in the input passes checkPrimitive to second order, with vmap', () => {
