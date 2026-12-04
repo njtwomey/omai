@@ -1,10 +1,13 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { grad } from '../../autodiff/index.ts'
+import type { Backend } from '../backend.ts'
 import { cpu } from '../cpu.ts'
 import { allocate } from '../dtype.ts'
 import { type Shape, sizeOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
-import { add, sub } from './arithmetic.ts'
+import type { Value } from '../traced.ts'
+import { add, mul, sub } from './arithmetic.ts'
 import { isfinite, where } from './compare.ts'
 import { exp, log } from './math.ts'
 import { logsumexp, max, softmax, sum } from './reduce.ts'
@@ -87,5 +90,38 @@ describe('fused logsumexp against the composition of operations', () => {
     const row = cpu.wrap('float64', [1, 3], Float64Array.of(-Infinity, -Infinity, -Infinity))
     same((logsumexp(row, 1) as Tensor).data, [-Infinity], 'all -Infinity')
     expect((softmax(row, 1) as Tensor).data.every(Number.isNaN)).toBe(true)
+  })
+})
+
+// The one-pass gradient kernel of logsumexp (`logsumexpGrad`) against the composition the primitive falls back to where a
+// backend has no kernel: the same tensors on a backend without the fused kernels, bit for bit, over random shapes, axes
+// and rows of special values (all -Infinity, +Infinity entries that share the weight, a NaN).
+const { logsumexp: _forward, logsumexpGrad: _gradient, softmax: _softmax, ...withoutFused } = cpu
+const plain: Backend = withoutFused
+
+describe('the gradient of logsumexp: the fused kernel against the composition of operations', () => {
+  it('float64: bit-identical over random shapes, axes and special rows', () => {
+    fc.assert(
+      fc.property(reduction, fc.nat(5), fc.boolean(), ({ shape, axes }, seed, special) => {
+        const x = make('float64', shape, seed, special)
+        const kept = x.shape.map((m, a) => (axes.includes(a) ? 1 : m))
+        const cotangent = make('float64', kept, seed + 3, false)
+        const f = (v: Value): Value => sum(mul(logsumexp(v, axes, true), cotangent))
+        const fused = grad(f)(x) as Tensor
+        const composition = grad(f)({ ...x, backend: plain } as Tensor) as Tensor
+        same(fused.data, composition.data, `${JSON.stringify(shape)} over ${JSON.stringify(axes)}`)
+      }),
+      { numRuns: RUNS },
+    )
+  })
+
+  it('the kernel is taken for float64 over adjacent axes and declines the rest', () => {
+    const x = make('float64', [3, 4, 5], 1, false)
+    const g = make('float64', [3, 1, 5], 2, false)
+    expect(cpu.logsumexpGrad?.(x, g, [1])).toBeDefined()
+    expect(cpu.logsumexpGrad?.(x, make('float64', [1, 4, 1], 2, false), [0, 2])).toBeUndefined()
+    expect(
+      cpu.logsumexpGrad?.(make('float32', [3, 4], 1, false), make('float32', [3, 1], 1, false), [1]),
+    ).toBeUndefined()
   })
 })

@@ -712,11 +712,7 @@ const logsumexpGradPrimitive: Primitive<LaneParams> = definePrimitive<LaneParams
     const te = tx === null ? null : mul(tx, e)
     const ts2 = te === null ? null : sum(te, p.axes, true)
     const tq =
-      ts2 === null
-        ? tg === null
-          ? null
-          : div(tg, s)
-        : div(tg === null ? neg(mul(ts2, q)) : sub(tg, mul(ts2, q)), s)
+      ts2 === null ? (tg === null ? null : div(tg, s)) : div(tg === null ? neg(mul(ts2, q)) : sub(tg, mul(ts2, q)), s)
     const fromQ = tq === null ? null : mul(tq, e)
     const fromE = te === null ? null : mul(q, te)
     const usual = fromQ === null ? (fromE as Value) : fromE === null ? fromQ : add(fromQ, fromE)
