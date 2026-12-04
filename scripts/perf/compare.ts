@@ -13,7 +13,7 @@
  *
  * What it does for each workload: one discarded pair of runs (primes the file cache and the compile cache), then `--samples` pairs
  * (9 by default). A sample is a process (`workload-run.ts`) that loads the engine, prepares the inputs, makes a first call (its result
- * is hashed), warms up, collects garbage and times a window of calls. The report gives per tree the median of the samples and their
+ * is hashed), warms up and times a window of calls (no collection is forced: one threw away the optimised code and slowed the next call by up to ten times). The report gives per tree the median of the samples and their
  * range, and the gain, the median before over the median after. The two result hashes are compared: a workload whose result differs is
  * marked, with the size of the difference read from a sketch of the numbers; a difference that was decided (a last-bit change) carries
  * its reason from the workload, any other difference is marked as unexpected. A workload that throws in the older tree is reported as
@@ -149,7 +149,6 @@ function runSample(root: string, id: string): Sample {
       '--conditions=source',
       '--experimental-transform-types',
       '--no-warnings',
-      '--expose-gc',
       runner,
       '--root',
       root,

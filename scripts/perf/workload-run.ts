@@ -1,12 +1,14 @@
 /**
  * One sample of one workload in one process, for `scripts/perf/compare.ts` (not run by hand, except to debug a workload):
  *
- *   node --conditions=source --experimental-transform-types --no-warnings --expose-gc scripts/perf/workload-run.ts --root <repo root> --id <workload id>
+ *   node --conditions=source --experimental-transform-types --no-warnings scripts/perf/workload-run.ts --root <repo root> --id <workload id> [--trace]
  *
  * It loads the engine domains the workload asks for from `<root>/packages/engine/src/lib`, prepares the inputs, makes the first call
- * (whose result is hashed, outside the timing), warms up with a few more calls, collects garbage and times a window of calls (as
- * many as fill the workload's budget, at least one). The last line it prints is `@@RESULT <json>`: the milliseconds per call, the
+ * (whose result is hashed, outside the timing), warms up with a few more calls and times a window of calls (as many as fill the
+ * workload's budget, at least one). It never forces a collection: an explicit full collection made the next call of some code up to ten
+ * times slower (the optimised code is thrown away with it), a cost no program pays. The last line it prints is `@@RESULT <json>`: the milliseconds per call, the
  * calls timed, the setup time, the hash of the result and a strided sketch of its numbers (for the size of a difference between two trees).
+ * With `--trace` the time of every call is printed to stderr.
  */
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
@@ -90,8 +92,6 @@ function digest(v: unknown, lib: TensorLib): { hash: string; count: number; sket
   return { hash, count: nums.length, sketch }
 }
 
-const gc = (globalThis as { gc?: () => void }).gc
-
 try {
   const w = workloads.find((x) => x.id === id)
   if (w === undefined) throw new Error(`no workload named ${id}`)
@@ -100,10 +100,13 @@ try {
   const fn = await w.setup(use)
   const setupMs = performance.now() - s0
 
+  const trace: number[] = []
   const timed = (): { ms: number; value: unknown } => {
     const t = performance.now()
     const value = fn()
-    return { ms: performance.now() - t, value }
+    const ms = performance.now() - t
+    trace.push(ms)
+    return { ms, value }
   }
   const first = timed()
   const result = digest(first.value, tensorLib)
@@ -111,9 +114,8 @@ try {
   let spent = first.ms
   let calls = 1
   if (first.ms < 1000) {
-    gc?.()
-    // a call of 100 ms or more is warm after one more call; shorter ones are repeated for about 60 ms and at least three calls
-    const least = first.ms >= 100 ? 2 : 3
+    // a call of 400 ms or more is warm after one more call; shorter ones are repeated for about 60 ms and at least three calls
+    const least = first.ms >= 400 ? 2 : 3
     while (calls < least || (first.ms < 100 && spent < 60 && calls < 400)) {
       const r = timed()
       best = Math.min(best, r.ms)
@@ -121,12 +123,13 @@ try {
       calls++
     }
   }
-  gc?.()
   const budget = w.budgetMs ?? 150
   const reps = first.ms >= 1000 ? 1 : Math.max(1, Math.min(2000, Math.floor(budget / Math.max(best, 1e-4))))
   const t = performance.now()
   for (let i = 0; i < reps; i++) fn()
   const ms = (performance.now() - t) / reps
+  if (process.argv.includes('--trace'))
+    console.error(`calls (ms): ${trace.map((x) => x.toFixed(1)).join(' ')}; window ${reps} x ${ms.toFixed(1)}`)
   emit({ ms, reps, firstMs: first.ms, setupMs, ...result })
 } catch (e) {
   emit({ error: e instanceof Error ? `${e.message.split('\n')[0]}` : String(e) })
