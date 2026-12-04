@@ -136,6 +136,82 @@ const reluctantGraph = (failures: number): M.CompiledGraph =>
     { ...operators, reluctant: reluctant(failures) },
   )
 
+// Variables with many edges: above 64 edges the engine can keep the belief as a running sum instead of adding every message again at every
+// update. `STAR` factors on one variable put it above that, and the pins below were taken from the code that adds the messages of the
+// variable twice per update, to show that one pass for both sums moves no bit.
+const STAR = 70
+
+/** One Gaussian `x` with `n` probit observations of it (a degree of `n + 1`: the engine keeps a running sum of its belief above 64 edges). */
+function probitStar(n: number): M.CompiledGraph {
+  const variables: M.VariableSpec[] = [{ name: 'x', family: { kind: 'gaussian' } }]
+  const factors: M.FactorSpec[] = [M.gaussianPrior('x', 0, 4)]
+  for (let i = 0; i < n; i++) {
+    variables.push({ name: `y${i}`, family: { kind: 'bernoulli' }, observed: (i * 7) % 5 < 3 ? 1 : 0 })
+    factors.push({ operator: 'probit', args: [`y${i}`, 'x'] })
+  }
+  return M.compileGraph({ variables, factors }, operators)
+}
+
+/** Two Gaussians, each with `n` probit observations, tied by a Gaussian coupling: two variables above the degree where a running sum is kept. */
+function pairStar(n: number): M.CompiledGraph {
+  const variables: M.VariableSpec[] = [
+    { name: 'a', family: { kind: 'gaussian' } },
+    { name: 'b', family: { kind: 'gaussian' } },
+  ]
+  const factors: M.FactorSpec[] = [
+    M.gaussianPrior('a', 0, 4),
+    M.gaussianPrior('b', 1, 4),
+    { operator: 'gaussian', args: ['a', 'b'], params: { precision: 3 } },
+  ]
+  for (let i = 0; i < n; i++) {
+    for (const name of ['a', 'b']) {
+      variables.push({
+        name: `${name}${i}`,
+        family: { kind: 'bernoulli' },
+        observed: (i * 3 + name.length) % 4 < 2 ? 1 : 0,
+      })
+      factors.push({ operator: 'probit', args: [`${name}${i}`, name] })
+    }
+  }
+  return M.compileGraph({ variables, factors }, operators)
+}
+
+/** An operator whose message is mild, but very improper now and then (a negative precision), so the repair of an update is used. */
+function unstable(): FactorOperator {
+  let calls = 0
+  return {
+    name: 'unstable',
+    description: 'a mild message, and a very improper one every 17th call',
+    ports: [{ name: 'x', accepts: ['gaussian'] }],
+    support: { ep: 'exact' },
+    ep: () => {
+      calls++
+      return { message: calls % 17 === 3 ? [1, -1000] : [0.2, 0.3] }
+    },
+  }
+}
+
+/** One Gaussian `x` with `n` factors that are now and then improper. */
+function unstableStar(n: number): M.CompiledGraph {
+  const factors: M.FactorSpec[] = [M.gaussianPrior('x', 0, 1)]
+  for (let i = 0; i < n; i++) factors.push({ operator: 'unstable', args: ['x'] })
+  return M.compileGraph(
+    { variables: [{ name: 'x', family: { kind: 'gaussian' } }], factors },
+    { ...operators, unstable: unstable() },
+  )
+}
+
+/** One Gaussian `x` with `n` Gaussian observations of it. */
+function gaussianStar(n: number): M.CompiledGraph {
+  const variables: M.VariableSpec[] = [{ name: 'x', family: { kind: 'gaussian' } }]
+  const factors: M.FactorSpec[] = [M.gaussianPrior('x', 0, 4)]
+  for (let i = 0; i < n; i++) {
+    variables.push({ name: `y${i}`, family: { kind: 'gaussian' }, observed: Math.sin(i + 1) * 2 })
+    factors.push({ operator: 'gaussian', args: [`y${i}`, 'x'], params: { precision: 1 + (i % 3) } })
+  }
+  return M.compileGraph({ variables, factors }, operators)
+}
+
 // The probit pins were retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28): the probit
 // factor reads ndtr, so its messages differ in the last bits; the other pins did not move.
 describe('the trajectory of a run is pinned bit for bit', () => {
@@ -226,6 +302,81 @@ describe('the trajectory of a run is pinned bit for bit', () => {
   }
 })
 
+describe('the trajectory of a run with a variable of many edges is pinned bit for bit', () => {
+  const cases: readonly [string, () => Algorithm<M.MpState>, number, string][] = [
+    [
+      'probit star, serial, one factor per step',
+      () => M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }),
+      3000,
+      '426 converged ce01fe9acfe68e88',
+    ],
+    [
+      'probit star, serial, one message per step, damped',
+      () => M.epAlgorithm(probitStar(STAR), { granularity: 'message', damping: 0.3, tol: 1e-12 }),
+      3000,
+      '1704 converged 599f1dad2a8ca02b',
+    ],
+    [
+      'probit star, residual',
+      () => M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }),
+      3000,
+      '401 converged e80b9b1b379977a7',
+    ],
+    [
+      'probit star, flooding',
+      () => M.epAlgorithm(probitStar(STAR), { schedule: 'flooding', tol: 1e-12 }),
+      3000,
+      '10 converged 646e57ef69e6b915',
+    ],
+    [
+      'two probit stars tied, tree, one factor per step',
+      () => M.epAlgorithm(pairStar(STAR), { schedule: 'tree', granularity: 'factor', tol: 1e-12 }),
+      3000,
+      '1425 converged 43a5b71e4db7ed26',
+    ],
+    [
+      'improper updates repaired by halving, one message per step',
+      () => M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper: 'damp', tol: 1e-12, maxSweeps: 30 }),
+      3000,
+      '284 converged 3521a41c80abaaac',
+    ],
+    [
+      'improper updates skipped, one message per step',
+      () => M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper: 'skip', tol: 1e-12, maxSweeps: 30 }),
+      3000,
+      '2343 completed 8371b9b58d45ec07',
+    ],
+    [
+      'improper updates reset, one factor per step',
+      () => M.epAlgorithm(unstableStar(STAR), { granularity: 'factor', improper: 'reset', tol: 1e-12, maxSweeps: 30 }),
+      3000,
+      '2414 completed 0ba052019e567bed',
+    ],
+    [
+      'Gaussian star under VMP, one factor per step',
+      () => M.vmpAlgorithm(gaussianStar(STAR), { granularity: 'factor' }),
+      1000,
+      '142 converged 842ad6ba4794afbe',
+    ],
+  ]
+  for (const [name, make, maxSteps, pin] of cases) {
+    it(name, () => {
+      expect(trajectoryPin(make(), maxSteps)).toBe(pin)
+    })
+  }
+  it('the repairs of the improper cases happen (the cases reach what they are named for)', () => {
+    const counts = (improper: M.EngineSettings['improper']): M.MpState['improper'] | undefined =>
+      Array.from(
+        iterate(M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper, tol: 1e-12, maxSweeps: 30 }), {
+          maxSteps: 3000,
+        }),
+        (s) => s.state,
+      ).at(-1)?.improper
+    expect(counts('damp')?.damped).toBeGreaterThan(0)
+    expect(counts('skip')?.skipped).toBeGreaterThan(0)
+  })
+})
+
 describe('the pinned cases reach what they are named for', () => {
   const states = (alg: Algorithm<M.MpState>, maxSteps: number): M.MpState[] =>
     Array.from(iterate(alg, { maxSteps }), (s) => s.state)
@@ -257,6 +408,16 @@ describe('the pinned cases reach what they are named for', () => {
 })
 
 describe('the tape of a run is pinned bit for bit', () => {
+  it('probit star, serial, one factor per step', () => {
+    expect(tapePin(M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }), 3000)).toBe(
+      '426 converged dedb02e6c779a974',
+    )
+  })
+  it('probit star, residual', () => {
+    expect(tapePin(M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }), 3000)).toBe(
+      '401 converged 1eadf1fbbf729b6f',
+    )
+  })
   it('probit, serial, one factor per step', () => {
     expect(tapePin(M.epAlgorithm(probitGraph(), { granularity: 'factor' }), 2000)).toBe(
       '220 converged 33f97cad86c33319',

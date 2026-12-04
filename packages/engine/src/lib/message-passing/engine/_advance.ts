@@ -9,7 +9,7 @@
 import { IndexedQueue } from '../../graph/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
-import { refreshDefined } from './_arguments.ts'
+import { type Reads, refreshDefined } from './_arguments.ts'
 import { isPulled } from './_cavities.ts'
 import { carryFinite, recordLargest } from './_restart.ts'
 import { propose, resolve, sweepChange } from './_update.ts'
@@ -152,10 +152,14 @@ export function advancerOf(
     const frozen = flooding ? (state.frozen ?? state.messages) : null
     const messages = state.messages.slice()
     let unresolved = 0
+    // The belief of the edge's variable is read once for the update (arguments and repair check) when both read the same messages.
+    const reads: Reads = { edge: -1, without: undefined }
     for (const e of group) {
-      const proposal = propose(g, s, frozen ?? messages, e, memo)
+      reads.edge = e
+      reads.without = undefined
+      const proposal = propose(g, s, frozen ?? messages, e, memo, frozen === null ? reads : undefined)
       const dropped = counts.skipped + counts.reset
-      messages[e] = resolve(g, s, messages, e, proposal, counts)
+      messages[e] = resolve(g, s, messages, e, proposal, counts, reads)
       // An update that could not be computed, or that the improper policy dropped or reset, leaves the message as it was or as nothing: it has not been recomputed.
       if (
         proposal.kind === 'failed' ||

@@ -8,7 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Family } from '../core/types.ts'
 import { type Arg, type Eta, type Memo, takesPower } from '../core/types.ts'
-import { argsOf } from './_arguments.ts'
+import { argsOf, type Reads } from './_arguments.ts'
 import { beliefWithout, isPulled } from './_cavities.ts'
 import { beliefOf } from './cavity.ts'
 import { type FactorProposal, operatorMessage } from './dispatch.ts'
@@ -30,11 +30,12 @@ function alphaProposal(
   e: number,
   alpha: number,
   memo: Memo,
+  reads?: Reads,
 ): FactorProposal {
   const edge = g.edges[e] as CompiledGraph['edges'][number]
   const f = g.factors[edge.factor] as CompiledGraph['factors'][number]
   const to = edge.port
-  const cavities = argsOf(g, source, edge.factor, s.projection)
+  const cavities = argsOf(g, source, edge.factor, s.projection, false, reads)
   const target = cavities[to] as Arg
   const family = target.family
   const cavity = target.eta as Eta
@@ -66,14 +67,22 @@ export function propose(
   source: readonly (readonly number[])[],
   e: number,
   memo: Memo = new Map(),
+  reads?: Reads,
 ): FactorProposal {
   const edge = g.edges[e] as CompiledGraph['edges'][number]
   const f = g.factors[edge.factor] as CompiledGraph['factors'][number]
   if (isPulled(g, e, s.projection)) return { kind: 'blocked' }
   const alpha = s.projection.alpha
   if (alpha !== undefined && alpha !== 1 && takesPower(f.operator, f.params) && f.power === 1)
-    return alphaProposal(g, s, source, e, alpha, memo)
-  return operatorMessage(f, s.projection, edge.port, argsOf(g, source, edge.factor, s.projection), f.power, memo)
+    return alphaProposal(g, s, source, e, alpha, memo, reads)
+  return operatorMessage(
+    f,
+    s.projection,
+    edge.port,
+    argsOf(g, source, edge.factor, s.projection, false, reads),
+    f.power,
+    memo,
+  )
 }
 
 /**
@@ -120,7 +129,10 @@ export function repairImproper(
   return old
 }
 
-/** The new message of an edge from a proposal: damped, and repaired if it would make a proper belief improper. */
+/**
+ * The new message of an edge from a proposal: damped, and repaired if it would make a proper belief improper. `reads` is what the update's
+ * `propose` left (the belief without the edge, when it read the belief in the same pass), over the same messages as `current`.
+ */
 export function resolve(
   g: CompiledGraph,
   s: EngineSettings,
@@ -128,6 +140,7 @@ export function resolve(
   e: number,
   proposal: FactorProposal,
   counts: { events: number; skipped: number; damped: number; reset: number },
+  reads?: Reads,
 ): Eta {
   const edge = g.edges[e] as CompiledGraph['edges'][number]
   const family = (g.variables[edge.variable] as CompiledGraph['variables'][number]).family
@@ -141,7 +154,7 @@ export function resolve(
   const raw = proposal.kind === 'flat' ? family.flat : proposal.eta
   const d = s.damping
   const next = d === 0 ? raw : family.product(family.power(old, d), family.power(raw, 1 - d))
-  const base = beliefWithout(g, current, edge.variable, e)
+  const base = (reads?.edge === e ? reads.without : undefined) ?? beliefWithout(g, current, edge.variable, e)
   if (!family.isProper(family.product(base, old)) || family.isProper(family.product(base, next))) return next
   return repairImproper(
     family,
