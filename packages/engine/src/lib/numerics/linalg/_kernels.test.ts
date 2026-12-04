@@ -8,6 +8,8 @@ import { hashOf } from '../../../testing/pins.ts'
 import {
   choleskyKernel,
   eighQlKernel,
+  luInverseKernel,
+  luKernel,
   qrKernel,
   scaleExponent,
   solveKernel,
@@ -185,5 +187,68 @@ describe('triangularKernel with several systems side by side (numerics efficienc
       for (let i = 0; i < 5; i++)
         for (let q = 0; q < 2; q++) expect(Object.is(all[i * 6 + 2 * s + q], alone[2 * i + q])).toBe(true)
     }
+  })
+})
+
+/** An n x n matrix of pseudo-random entries in [-0.5, 0.5) (mulberry32: the entries of `matrix` form arithmetic progressions, which are of low rank). */
+function mixed(n: number, seed: number): Float64Array {
+  const a = new Float64Array(n * n)
+  let s = seed >>> 0
+  for (let i = 0; i < a.length; i++) {
+    s = (s + 0x6d2b79f5) >>> 0
+    let t = Math.imul(s ^ (s >>> 15), s | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    a[i] = ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 - 0.5
+  }
+  return a
+}
+
+describe('luInverseKernel: the inverse from the packed LU factors, as getri (numerics efficiency review, NE-5)', () => {
+  const inverseOf = (a: Float64Array, n: number): Float64Array => {
+    const { lu, piv } = luKernel(a, n)
+    return luInverseKernel(lu, piv, n)
+  }
+
+  it('is numpy.linalg.inv of [[4, 7], [2, 6]] (rows that need the pivot swapped)', () => {
+    // numpy.linalg.inv([[2, 6], [4, 7]]): the first column's larger entry is in the second row.
+    const x = inverseOf(new Float64Array([2, 6, 4, 7]), 2)
+    const expected = [-0.7, 0.6, 0.4, -0.2]
+    for (const [i, v] of expected.entries()) expect(x[i]).toBeCloseTo(v, 15)
+  })
+
+  it('leaves A X = I to rounding for matrices that need pivoting, sizes 1 to 33', () => {
+    for (const n of [1, 2, 3, 4, 5, 8, 17, 33]) {
+      const a = mixed(n, 100 + n)
+      const x = inverseOf(a, n)
+      let worst = 0
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          let s = 0
+          for (let k = 0; k < n; k++) s += (a[i * n + k] ?? 0) * (x[k * n + j] ?? 0)
+          worst = Math.max(worst, Math.abs(s - (i === j ? 1 : 0)))
+        }
+      // The residual of an inverse from a backward-stable factorisation is about cond(A) eps; these matrices are mild.
+      expect(worst).toBeLessThan(1e-9)
+    }
+  })
+
+  it('agrees with the solve against the identity to the conditioning of the matrix', () => {
+    const n = 12
+    const a = mixed(n, 5)
+    for (let i = 0; i < n; i++) a[i * (n + 1)] = 3 + (a[i * (n + 1)] ?? 0)
+    const eye = new Float64Array(n * n)
+    for (let i = 0; i < n; i++) eye[i * (n + 1)] = 1
+    const viaSolve = solveKernel(a, eye, n, n)
+    const viaFactors = inverseOf(a, n)
+    for (let i = 0; i < n * n; i++) expect(Math.abs((viaFactors[i] ?? 0) - (viaSolve[i] ?? 0))).toBeLessThan(1e-14)
+  })
+
+  it('reads the factors without writing them, and refuses a zero pivot like the solve', () => {
+    const { lu, piv } = luKernel(new Float64Array([2, 6, 4, 7]), 2)
+    const before = Array.from(lu)
+    luInverseKernel(lu, piv, 2)
+    expect(Array.from(lu)).toEqual(before)
+    const singular = luKernel(new Float64Array([1, 2, 2, 4]), 2)
+    expect(() => luInverseKernel(singular.lu, singular.piv, 2)).toThrow(/solve: matrix is singular/)
   })
 })

@@ -6,7 +6,7 @@
 
 import { grad, jvp } from '../autodiff/index.ts'
 import { LOG_2PI, OmaiError } from '../base/index.ts'
-import { cholesky, inv, solveTriangular } from '../numerics/linalg/index.ts'
+import { choInverse, cholesky, inv, solveTriangular } from '../numerics/linalg/index.ts'
 import { lbeta, lbinom, lgamma, log1mexp, logIv } from '../numerics/special/index.ts'
 import {
   abs,
@@ -41,7 +41,6 @@ import {
   stack,
   sub,
   sum,
-  swapaxes,
   type TensorLike,
   type Value,
   zerosLike,
@@ -417,7 +416,7 @@ export function exponentialFamily(dist: Distribution): ExponentialFamilyForm {
       const mu = param(dist, 'loc')
       const l = param(dist, 'scaleTril')
       const d = mu.shape[mu.shape.length - 1] ?? 0
-      const precision = inv(matmul(l, swapaxes(l, -1, -2)))
+      const precision = choInverse(l)
       return defineForm({
         family: 'multivariateNormal',
         natural: [squeeze(matmul(precision, expandDims(mu, -1)), -1), mul(precision, -0.5)],
@@ -442,7 +441,7 @@ export function exponentialFamily(dist: Distribution): ExponentialFamilyForm {
       const nu = param(dist, 'df')
       const l = param(dist, 'scaleTril')
       const p = l.shape[l.shape.length - 1] ?? 0
-      const sigmaInv = inv(matmul(l, swapaxes(l, -1, -2)))
+      const sigmaInv = choInverse(l)
       return defineForm({
         family: 'wishart',
         natural: [mul(sigmaInv, -0.5), mul(sub(nu, p + 1), 0.5)],

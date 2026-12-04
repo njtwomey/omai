@@ -5,7 +5,7 @@
  */
 
 import { LOG_2PI, OmaiError } from '../../base/index.ts'
-import { cholesky, choSolve, inv, solve, solveTriangular } from '../../numerics/linalg/index.ts'
+import { choInverse, cholesky, inv, solve, solveTriangular } from '../../numerics/linalg/index.ts'
 import { foldIn, normal as normalNoise } from '../../random/index.ts'
 import {
   add,
@@ -72,7 +72,7 @@ export function scaleTrilOf(params: CovarianceParams): Value {
     return cholesky(params.covariance)
   }
   validateSymmetric('multivariateNormal', 'precision', asTensor(params.precision))
-  return cholesky(inv(params.precision))
+  return cholesky(inv(params.precision, { assume: 'spd' }))
 }
 
 /**
@@ -141,7 +141,7 @@ export function multivariateNormal(loc: TensorLike, params: CovarianceParams): M
     loc: mu,
     scaleTril,
     covariance: cov,
-    precision: () => choSolve(scaleTril, broadcastBatch(eye(d), [...scaleTril.shape.slice(0, -2), d, d])),
+    precision: () => choInverse(scaleTril),
     marginal: (indices) => {
       const idx = [...indices]
       return multivariateNormal(take(mu, idx, -1), { covariance: block(cov(), idx, idx) })

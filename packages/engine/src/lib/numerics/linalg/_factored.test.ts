@@ -139,9 +139,11 @@ describe('the derivative of solve reuses the LU of the value (NE-5)', () => {
     expectSameBits(tangent as Value, L.solve(general, sub(tb, matmul(ta, x))))
   })
 
-  it('slogdet and det keep the bits of their gradients: A^{-T} from the LU of the value', () => {
-    expectSameBits(grad((a: Value) => L.slogdet(a).logabsdet)(general), mT(L.inv(general)))
-    expectSameBits(grad((a: Value) => L.det(a))(general), mul(L.det(general), mT(L.inv(general))))
+  it('slogdet and det have the gradients A^{-T} and det A A^{-T}, the inverse from the LU of the value', () => {
+    // The inverse is built from the factors (getri), not by a solve against the identity: the gradients agree with the
+    // closed forms to rounding, not to the bit.
+    expect(gap(grad((a: Value) => L.slogdet(a).logabsdet)(general), mT(L.inv(general)))).toBeLessThan(1e-15)
+    expect(gap(grad((a: Value) => L.det(a))(general), mul(L.det(general), mT(L.inv(general))))).toBeLessThan(1e-14)
   })
 
   it('are conformant to second order, batched and shared', () => {
@@ -157,6 +159,44 @@ describe('the derivative of solve reuses the LU of the value (NE-5)', () => {
       order: 2,
     })
     expect(shared.failures).toEqual([])
+  })
+})
+
+describe('slogdet and det take A^{-1} from the LU factors in their rules (getri, not a solve against the identity)', () => {
+  // The first column's largest entry is not on the diagonal: the factorisation swaps rows.
+  const pivoting: Tensor = tensor([
+    [0.1, 2, -1],
+    [3, 0.2, 0.5],
+    [1, -2, 4],
+  ])
+  const inverse = L.inv(pivoting)
+
+  it('the gradients are A^{-T} and det A A^{-T}, and the second derivatives conform', () => {
+    expect(gap(grad((a: Value) => L.slogdet(a).logabsdet)(pivoting), mT(inverse))).toBeLessThan(1e-14)
+    expect(gap(grad((a: Value) => L.det(a))(pivoting), mul(L.det(pivoting), mT(inverse)))).toBeLessThan(1e-14)
+    const batch = stack([pivoting, general])
+    for (const [name, f] of [
+      ['slogdet', (a: Value) => L.slogdet(a).logabsdet],
+      ['det', (a: Value) => L.det(a)],
+    ] as const) {
+      const report = checkPrimitive((a) => f(a as Value), [batch], { rtol: 1e-5, atol: 1e-7, order: 2 })
+      expect(report.failures, name).toEqual([])
+    }
+  })
+
+  it('a batch of matrices has the gradients of its members, and a singular matrix is refused where the inverse is needed', () => {
+    const batch = stack([pivoting, general])
+    const together = grad((a: Value) => sum(L.slogdet(a).logabsdet))(batch)
+    const alone = stack([
+      grad((a: Value) => L.slogdet(a).logabsdet)(pivoting),
+      grad((a: Value) => L.slogdet(a).logabsdet)(general),
+    ])
+    expect(gap(together, alone)).toBeLessThan(1e-15)
+    const singular = tensor([
+      [1, 2],
+      [2, 4],
+    ])
+    expect(() => grad((a: Value) => L.slogdet(a).logabsdet)(singular)).toThrow(/singular/)
   })
 })
 

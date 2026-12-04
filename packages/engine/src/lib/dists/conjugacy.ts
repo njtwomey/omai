@@ -7,7 +7,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { inv } from '../numerics/linalg/index.ts'
+import { choInverse, inv } from '../numerics/linalg/index.ts'
 import {
   add,
   cast,
@@ -205,10 +205,10 @@ export const CONJUGATES: readonly ConjugatePair[] = Object.freeze([
     posterior: (prior, x, f) => {
       // Lambda_n = Lambda_0 + n Sigma^{-1}, mu_n = Lambda_n^{-1} (Lambda_0 mu_0 + Sigma^{-1} sum x).
       const l0 = priorParam(prior, 'scaleTril')
-      const prec0 = inv(matmul(l0, transposeLast(l0)))
-      const sigmaInv = inv(known(f, 'covariance', 'multivariateNormal'))
+      const prec0 = choInverse(l0)
+      const sigmaInv = inv(known(f, 'covariance', 'multivariateNormal'), { assume: 'spd' })
       const precN = add(prec0, mul(sigmaInv, count(x)))
-      const covN = inv(precN)
+      const covN = inv(precN, { assume: 'spd' })
       const rhs = add(
         squeeze(matmul(prec0, expandDims(priorParam(prior, 'loc'), -1)), -1),
         squeeze(matmul(sigmaInv, expandDims(sum(x, 0), -1)), -1),
@@ -236,7 +236,7 @@ export const CONJUGATES: readonly ConjugatePair[] = Object.freeze([
       const centred = sub(x, known(f, 'loc', 'multivariateNormal'))
       const scatter = sum(mul(expandDims(centred, -1), expandDims(centred, -2)), 0)
       const l = priorParam(prior, 'scaleTril')
-      const scaleInv = inv(matmul(l, transposeLast(l)))
+      const scaleInv = choInverse(l)
       return wishart(add(priorParam(prior, 'df'), count(x)), { precision: symmetrise(add(scaleInv, scatter)) })
     },
   },

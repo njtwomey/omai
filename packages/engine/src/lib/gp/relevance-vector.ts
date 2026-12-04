@@ -10,10 +10,9 @@ import { OmaiError } from '../base/index.ts'
 import { marginRecord } from '../exposition/index.ts'
 import { type Kernel, rbfKernel } from '../kernels/index.ts'
 import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
-import { cholesky, choSolve } from '../numerics/linalg/index.ts'
+import { choInverse, cholesky } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
-  eye,
   fromStorage,
   matmul,
   primalOf,
@@ -158,7 +157,7 @@ function posterior(
     (v, idx) => s.noise * v + (idx % k === Math.floor(idx / k) ? (s.lambda[kept[idx % k] ?? 0] ?? 0) : 0),
   )
   const L = cholesky(matrix(A, k, k))
-  const sigma = Float64Array.from(toFlat(primalOf(choSolve(L, eye(k)))))
+  const sigma = Float64Array.from(toFlat(primalOf(choInverse(L))))
   const Lf = toFlat(primalOf(L))
   let logDet = 0
   for (let i = 0; i < k; i++) logDet += 2 * Math.log(Lf[i * k + i] ?? 1)
