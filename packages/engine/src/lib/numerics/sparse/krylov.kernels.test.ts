@@ -179,7 +179,7 @@ describe('the history of a Krylov state', () => {
 
   it('is the residual norm after each step, read from the state, and a state keeps the history it had', () => {
     const algorithm = S.gmresAlgorithm(a, b, { rtol: 1e-12 })
-    const s0 = algorithm.init()
+    const s0 = algorithm.init(key(0))
     const s1 = algorithm.step(s0, { log: () => undefined, wants: () => false } as never)
     const s2 = algorithm.step(s1, { log: () => undefined, wants: () => false } as never)
     expect(s0.history).toEqual([s0.residualNorm])
