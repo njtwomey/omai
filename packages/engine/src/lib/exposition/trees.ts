@@ -1,7 +1,8 @@
 /**
  * Exposition records for decision trees (CART, ID3, C4.5, CHAID, and trees inside ensembles): every node with its
- * samples, impurity, prediction and the split candidates it considered, so a view can explain how the tree was grown,
- * plus the cost-complexity pruning path. `treeRecord` checks that the nodes form a tree.
+ * number of samples (and, when asked, the rows themselves), impurity, prediction and the split candidates it kept, so a
+ * view can explain how the tree was grown, plus the cost-complexity pruning path. `treeRecord` checks that the nodes
+ * form a tree.
  */
 
 import { OmaiError } from '../base/index.ts'
@@ -28,12 +29,14 @@ export interface TreeNode {
   readonly id: number
   readonly parent: number | null
   readonly depth: number
-  /** Indices of the training rows that reach the node. */
-  readonly rows: readonly number[]
+  /** The number of training rows that reach the node. */
+  readonly samples: number
+  /** Indices of the training rows that reach the node, when the record was asked to keep them. */
+  readonly rows?: readonly number[]
   /** Class counts (classification) or the mean target (regression, one entry). */
   readonly value: readonly number[]
   readonly impurity: number
-  /** Every candidate split evaluated (possibly truncated to the best few per feature). */
+  /** The candidate splits evaluated and kept (every one, or the best few per feature). */
   readonly candidates: readonly SplitCandidate[]
   /** The chosen split, absent at leaves. */
   readonly split?: {
@@ -70,7 +73,7 @@ export interface TreeRecord {
  * @example
  * ```ts
  * import { treeRecord } from 'omai-engine/exposition'
- * treeRecord({ criterion: 'gini', features: ['x'], nodes: [{ id: 0, parent: null, depth: 0, rows: [0, 1], value: [1, 1], impurity: 0.5, candidates: [], order: 0 }] }).nodes.length // => 1
+ * treeRecord({ criterion: 'gini', features: ['x'], nodes: [{ id: 0, parent: null, depth: 0, samples: 2, value: [1, 1], impurity: 0.5, candidates: [], order: 0 }] }).nodes.length // => 1
  * ```
  */
 export function treeRecord(tree: Omit<TreeRecord, 'kind'>): TreeRecord {

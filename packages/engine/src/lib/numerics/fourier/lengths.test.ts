@@ -3,7 +3,10 @@ import { type ComplexValue, toArray } from '../../tensor/index.ts'
 import * as F from './index.ts'
 
 // FFTs at the lengths where the algorithm changes (1, 2, odd, prime, power of two, 4093, 65537) against numpy.fft rows
-// (numpy 2.5, one-off run) and against a direct DFT sum for chosen bins, with round trips and Parseval's identity.
+// (numpy 2.5, one-off run) and against a direct DFT sum for chosen bins, with round trips and Parseval's identity. The
+// lengths cover every pass of the mixed-radix transform (radix 2, 3, 4, 5 and the generic odd radices 7 to 59), the
+// lengths with a large prime factor that go through Bluestein (101, 3027 = 3 x 1009, 4093, and 8186 = 2 x 4093 whose
+// real transform is a Bluestein transform of half the length), and enough of them to cycle the plan cache.
 const signal = (n: number): number[] => Array.from({ length: n }, (_, j) => ((j * 7919) % 1009) / 1009 - 0.5)
 const parts = (z: ComplexValue): [number[], number[]] => [toArray(z.re) as number[], toArray(z.im) as number[]]
 
@@ -113,7 +116,8 @@ describe('fft at awkward lengths', () => {
     }
     // Every length against the definition, for the bins 0, 1, n / 3, n - 1, and the round trips through ifft, rfft and irfft.
     for (const n of [
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 16, 17, 31, 32, 64, 97, 100, 127, 128, 255, 256, 1000, 1024, 4093,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 16, 17, 18, 20, 25, 27, 31, 32, 45, 49, 59, 60, 64, 77, 81, 97, 100, 101,
+      121, 125, 127, 128, 143, 210, 243, 255, 256, 360, 1000, 1001, 1024, 3000, 3027, 4093, 8186,
     ]) {
       const x = signal(n)
       const [re, im] = parts(F.fft(x))

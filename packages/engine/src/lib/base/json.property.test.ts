@@ -63,6 +63,26 @@ describe('toJson and fromJson', () => {
     )
   })
 
+  it('asks `own` first about every object, takes its JSON as given, and encodes the rest as before', () => {
+    fc.assert(
+      fc.property(value, (x) => {
+        expect(toJson(x, () => undefined)).toEqual(toJson(x))
+      }),
+    )
+    const asked: string[] = []
+    const own = (o: object): Json | undefined => {
+      asked.push(Array.isArray(o) ? 'array' : ArrayBuffer.isView(o) ? 'typed' : 'object')
+      return 're' in o && 'im' in o ? [Number(o.re), Number(o.im)] : undefined
+    }
+    const value2 = { z: { re: 1, im: 2 }, list: [{ re: 3, im: 4 }, { $k: -0 }], f: Float64Array.of(-0) }
+    expect(toJson(value2, own)).toEqual({
+      z: [1, 2],
+      list: [[3, 4], { $object: { $k: { $number: '-0' } } }],
+      f: { $typed: 'Float64Array', values: [{ $number: '-0' }] },
+    })
+    expect(asked).toEqual(['object', 'object', 'array', 'object', 'object', 'typed'])
+  })
+
   it('drops undefined fields and rejects what JSON cannot hold', () => {
     expect(toJson({ a: 1, b: undefined })).toEqual({ a: 1 })
     expect(() => toJson(new Map() as unknown as Encodable)).toThrow(/class instance/)

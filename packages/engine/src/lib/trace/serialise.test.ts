@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { encodeNumber, fromJson, type Json, toJson } from '../base/index.ts'
-import { tensor, tensorToJson, toArray } from '../tensor/index.ts'
+import { type Encodable, encodeNumber, fromJson, type Json, toJson } from '../base/index.ts'
+import { isTensor, tensor, tensorToJson, toArray, zeros } from '../tensor/index.ts'
 import {
   numberFromJson,
   numbersFromJson,
@@ -51,6 +51,38 @@ describe('state serialisation', () => {
     expect(stateToJson(undefined)).toBeNull()
     expect([Number.NaN, Infinity, -Infinity].map(numberToJson)).toEqual(
       [Number.NaN, Infinity, -Infinity].map(encodeNumber),
+    )
+  })
+
+  it('writes a state in one pass, to exactly the JSON of tagging its tensors first and then encoding it', () => {
+    // The encoding before it was one pass: tensors replaced by `{ $tensor: tensorToJson(t) }` anywhere, then `toJson`.
+    const tagged = (x: unknown): unknown => {
+      if (isTensor(x)) return { $tensor: tensorToJson(x) }
+      if (Array.isArray(x)) return x.map(tagged)
+      if (typeof x === 'object' && x !== null && Object.getPrototypeOf(x) === Object.prototype)
+        return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tagged(v)]))
+      return x
+    }
+    const state = {
+      w: tensor([
+        [1, Infinity],
+        [Number.NaN, -0],
+      ]),
+      f32: tensor([0.1, -Infinity], { dtype: 'float32' }),
+      i: tensor([3, -4], { dtype: 'int32' }),
+      mask: tensor([1, 0, 1], { dtype: 'bool' }),
+      scalar: tensor(-2.5),
+      empty: zeros([0, 3]),
+      nested: [tensor([7]), { $odd: tensor([8]), u: undefined }, [[tensor([9])]]],
+      typed: Float64Array.of(-0, Number.NaN),
+      n: -0,
+      s: 'text',
+    }
+    const once = stateToJson(state)
+    expect(once).toStrictEqual(toJson(tagged(state) as Encodable))
+    expect(JSON.stringify(once)).toBe(JSON.stringify(toJson(tagged(state) as Encodable)))
+    expect(JSON.stringify(stateToJson([tensor([1, 2]), 3]))).toBe(
+      JSON.stringify(toJson(tagged([tensor([1, 2]), 3]) as Encodable)),
     )
   })
 

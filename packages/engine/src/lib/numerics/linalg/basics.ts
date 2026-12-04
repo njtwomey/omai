@@ -9,18 +9,17 @@ import {
   abs,
   add,
   arg,
-  batchLeading,
   bind,
   bind1,
   concat,
   definePrimitive,
   div,
   equal,
-  expandDims,
   type FloatDType,
   full,
   greater,
   isTraced,
+  log,
   matmul,
   max,
   min,
@@ -29,8 +28,10 @@ import {
   type Primitive,
   pow,
   primalOf,
+  prod,
   promoteFloat,
   reshape,
+  sign,
   sliceAxis,
   sqrt,
   square,
@@ -43,22 +44,25 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
+import { luDetFactored, luFactorsOf, luSlogdetFactored, spdLogdetFactored } from './_factored.ts'
 import { detKernel, scaleExponent, slogdetKernel } from './_kernels.ts'
 import {
   assemble,
+  diagPart,
   identity,
-  matrices,
   matrixShape,
-  mT,
+  matrixViews,
   namingNonFinite,
   relativeAsymmetry,
   squareSize,
   sym,
 } from './_matrix.ts'
 import { cholesky } from './cholesky.ts'
-import { inv } from './lu.ts'
+import { inv, type SolveAssumption } from './lu.ts'
 import { svdvals } from './svd.ts'
 
+// The fused log-determinant of concrete matrices: one primitive, one LU. Inside a transformation `slogdet` takes the factored
+// route (`_factored.ts`), whose derivative rules reuse the LU, so this primitive has no rules of its own.
 const slogdetPrimitive: Primitive<null> = definePrimitive<null>({
   name: 'slogdet',
   abstractEval: (xs) => {
@@ -74,7 +78,7 @@ const slogdetPrimitive: Primitive<null> = definePrimitive<null>({
     const results =
       n === 0
         ? Array.from({ length: batch.reduce((p, d) => p * d, 1) }, () => ({ sign: 1, logabsdet: 0 }))
-        : matrices(av).map((m) => slogdetKernel(m, n))
+        : matrixViews(av).map((m) => slogdetKernel(m, n))
     const dtype = av.dtype as FloatDType
     return [
       assemble(
@@ -93,17 +97,6 @@ const slogdetPrimitive: Primitive<null> = definePrimitive<null>({
       ),
     ]
   },
-  // d log|det A| = tr(A^{-1} dA); the sign is piecewise constant.
-  jvp: ([a], [ta]) => {
-    if (ta === null || ta === undefined) return [null, null]
-    return [null, sum(sum(mul(mT(inv(a as Value)), ta), -1), -1)]
-  },
-  vjp: ([, g], [a]) => {
-    if (g === null || g === undefined) return [null]
-    return [mul(expandDims(expandDims(g, -1), -1), mT(inv(a as Value)))]
-  },
-  // Factorisations and solves already map over leading batch axes.
-  batch: (xs, ds, p, n) => batchLeading(slogdetPrimitive, xs, ds, p, n),
 })
 
 /** Result of {@link slogdet}. */
@@ -114,25 +107,60 @@ export interface SlogdetResult {
   readonly logabsdet: Value
 }
 
+/** Options of {@link slogdet}. */
+export interface SlogdetOptions {
+  /**
+   * The structure of `a`, trusted without a scan, as for {@link solve}: `'spd'` (log det from the Cholesky factor, sign 1; only
+   * the symmetric part is read, and a matrix that is not positive definite is an error), `'lower'`, `'upper'` or `'diagonal'`
+   * (the product of the diagonal; only the diagonal is read) or `'general'` (LU, the default).
+   */
+  readonly assume?: SolveAssumption
+}
+
 /**
- * The sign and log of the absolute determinant (numpy.linalg.slogdet), without the overflow of {@link det}.
+ * The sign and log of the absolute determinant (numpy.linalg.slogdet), without the overflow of {@link det}. With `assume` the
+ * structure is taken as known: `'spd'` reads the log-determinant from the Cholesky factor, and its derivative A^{-1} is the inverse
+ * from that factor (no LU, no solve against the identity).
  *
  * @param a - Square matrix `[..., n, n]`.
- * @returns `{ sign, logabsdet }`; logabsdet is differentiable (derivative A^{-T}).
+ * @param options - `assume`: the structure of `a`.
+ * @returns `{ sign, logabsdet }`; logabsdet is differentiable (derivative A^{-T}; for `'spd'` the symmetric A^{-1}, for a triangle
+ *   or a diagonal the reciprocals of the diagonal).
+ * @throws OmaiError with code `value` when `assume: 'spd'` meets a matrix that is not positive definite, or not symmetric.
  * @concept linear-algebra
  * @example
  * ```ts
  * import { slogdet } from 'omai-engine/numerics/linalg'
  * import { item } from 'omai-engine/tensor'
  * item(slogdet([[0, 2], [3, 0]]).sign) // => -1
+ * item(slogdet([[4, 2], [2, 2]], { assume: 'spd' }).logabsdet) === 2 * Math.log(2) // => true
  * ```
  */
-export function slogdet(a: TensorLike): SlogdetResult {
+export function slogdet(a: TensorLike, options: SlogdetOptions = {}): SlogdetResult {
   const [av] = promoteFloat(a) as [Value]
-  const [sign, logabsdet] = bind(slogdetPrimitive, [av], null) as [Value, Value]
-  return { sign, logabsdet }
+  const assume = options.assume ?? 'general'
+  if (assume === 'spd') {
+    squareSize(av.shape, 'slogdet')
+    const logabsdet = spdLogdetFactored(av, cholesky(stopGradient(av)))
+    return { sign: full(logabsdet.shape, 1, { dtype: av.dtype }), logabsdet }
+  }
+  if (assume !== 'general') {
+    // A triangle or a diagonal: the determinant is the product of the diagonal.
+    squareSize(av.shape, 'slogdet')
+    const d = diagPart(av)
+    return { sign: prod(sign(d), -1), logabsdet: sum(log(abs(d)), -1) }
+  }
+  if (isTraced(av)) {
+    // Inside a transformation: the LU of the value, kept for the derivative rule.
+    const [factor, piv] = luFactorsOf(av, null)
+    const [s, logabsdet] = luSlogdetFactored(av, factor, piv)
+    return { sign: s, logabsdet }
+  }
+  const [s, logabsdet] = bind(slogdetPrimitive, [av], null) as [Value, Value]
+  return { sign: s, logabsdet }
 }
 
+// The fused determinant of concrete matrices; inside a transformation `det` takes the factored route (`_factored.ts`).
 const detPrimitive: Primitive<null> = definePrimitive<null>({
   name: 'det',
   abstractEval: (xs) => {
@@ -147,7 +175,7 @@ const detPrimitive: Primitive<null> = definePrimitive<null>({
     const results =
       n === 0
         ? Array.from({ length: batch.reduce((p, d) => p * d, 1) }, () => 1)
-        : matrices(av).map((m) => detKernel(m, n))
+        : matrixViews(av).map((m) => detKernel(m, n))
     return [
       assemble(
         av,
@@ -158,17 +186,6 @@ const detPrimitive: Primitive<null> = definePrimitive<null>({
       ),
     ]
   },
-  // d det A = det A tr(A^{-1} dA).
-  jvp: ([a], [ta], _p, [d]) => {
-    if (ta === null || ta === undefined) return [null]
-    return [mul(d as Value, sum(sum(mul(mT(inv(a as Value)), ta), -1), -1))]
-  },
-  vjp: ([g], [a], _p, [d]) => {
-    if (g === null || g === undefined) return [null]
-    return [mul(expandDims(expandDims(mul(g, d as Value), -1), -1), mT(inv(a as Value)))]
-  },
-  // Factorisations and solves already map over leading batch axes.
-  batch: (xs, ds, p, n) => batchLeading(detPrimitive, xs, ds, p, n),
 })
 
 /**
@@ -190,24 +207,31 @@ const detPrimitive: Primitive<null> = definePrimitive<null>({
  */
 export function det(a: TensorLike): Value {
   const [av] = promoteFloat(a) as [Value]
+  if (!isTraced(av)) return bind1(detPrimitive, [av], null)
+  // Inside a transformation: the LU of the value, kept for the derivative rule.
   const n = av.shape[av.shape.length - 1] ?? 0
-  if (isTraced(av) && n >= 1 && n <= MAX_COFACTOR_ORDER && hasSingularMatrix(av)) {
-    // A singular matrix in the input (any member of a batch): `inv` has no value there, but the gradient of det is the
-    // cofactor matrix, which exists. The value is the usual one, computed from the input without its derivative; the
-    // derivative is that of the cofactor expansion, added as a term that is exactly zero in value.
-    const expansion = cofactorDet(av, n)
-    return add(bind1(detPrimitive, [stopGradient(av)], null), sub(expansion, stopGradient(expansion)))
+  const [factor, piv] = luFactorsOf(av, null)
+  if (n >= 1 && n <= MAX_COFACTOR_ORDER) {
+    // The value without its derivative first (the product of the pivots, O(n) from the factor), to look for a zero.
+    const value = luDetFactored(stopGradient(av), factor, piv)
+    if (hasZero(value)) {
+      // A singular matrix in the input (any member of a batch): `inv` has no value there, but the gradient of det is the
+      // cofactor matrix, which exists. The value is the usual one, without its derivative; the derivative is that of the
+      // cofactor expansion, added as a term that is exactly zero in value.
+      const expansion = cofactorDet(av, n)
+      return add(value, sub(expansion, stopGradient(expansion)))
+    }
   }
-  return bind1(detPrimitive, [av], null)
+  return luDetFactored(av, factor, piv)
 }
 
 // Orders up to which the gradient of det at a singular matrix is available (the cofactor expansion has n! terms).
 const MAX_COFACTOR_ORDER = 6
 
-// Whether a concrete look at the matrices finds a zero determinant (false where the value cannot be read, inside `vmap`).
-function hasSingularMatrix(a: Value): boolean {
+// Whether a concrete look at the determinants finds a zero (false where the value cannot be read, inside `vmap`).
+function hasZero(d: Value): boolean {
   try {
-    return (primalOf(bind1(detPrimitive, [primalOf(a)], null)).data as Float64Array).some((e) => e === 0)
+    return (primalOf(d).data as Float64Array).some((e) => e === 0)
   } catch {
     return false
   }
@@ -314,7 +338,8 @@ function euclidean(v: Value, axes: 1 | 2): Value {
     const isZero = equal(total, 0)
     return where(isZero, 0, sqrt(where(isZero, 1, total)))
   }
-  const e = scaleExponent(toFlat(primalOf(v)))
+  // The scan reads the primal's storage where it is, without copying it.
+  const e = scaleExponent(primalOf(v).data)
   if (e === 0) return rootSumSquares(v)
   // Two factors, so that neither 2^-e nor 2^e overflows when the exponent reaches +-1074.
   const half = Math.trunc(e / 2)
@@ -335,7 +360,8 @@ function powNorm(a: Value, p: number): Value {
   // |x|^p leaves the double range when p log10 |x| is beyond about +-290 (1e200 cubed, 1e-200 cubed): then the vector is scaled by
   // an exact power of two to a largest entry in [1, 2), and the root scaled back. Inside the range nothing is scaled (the bits are
   // those of the plain formula).
-  const largest = Math.max(0, maxOf(toFlat(primalOf(a)).map(Math.abs)))
+  // `a` holds absolute values already: the largest is read from its storage without copying it.
+  const largest = Math.max(0, maxOf(primalOf(a).data))
   const e =
     largest > 0 && Number.isFinite(largest) && Math.abs(p * Math.log10(largest)) > 290
       ? Math.floor(Math.log2(largest))
@@ -455,7 +481,7 @@ export function isSymmetric(a: TensorLike, tol = 1e-10): boolean {
   const [v] = promoteFloat(a) as [Value]
   const { m, n } = matrixShape(v.shape, 'isSymmetric')
   if (m !== n) return false
-  return matrices(primalOf(v) as Tensor).every((x) => relativeAsymmetry(x, n).value <= tol)
+  return matrixViews(primalOf(v) as Tensor).every((x) => relativeAsymmetry(x, n).value <= tol)
 }
 
 /**

@@ -1,22 +1,15 @@
 // Gauss-Hermite quadrature against a Gaussian message: the expectation of a function under a Gaussian and the moments
 // of a Gaussian times a function, what the numeric operators (a logistic link, a product, a user's density) integrate.
 import { ddot } from '../../numerics/linalg/index.ts'
-import { gaussHermite, gaussLegendre } from '../../numerics/quadrature/index.ts'
-import { add, div, mul } from '../../tensor/index.ts'
+import { hermiteUnitRule, legendreRule as sharedLegendreRule } from '../../numerics/quadrature/_rules.ts'
+import { add, mul } from '../../tensor/index.ts'
 import { float64Of } from './_arrays.ts'
 import { shiftedSum } from './_moments.ts'
 
-const rules = new Map<number, { readonly x: Float64Array; readonly w: Float64Array }>()
-
+/** The Gauss-Hermite rule with weights summing to one, from the shared cache of the quadrature rules (never written into). */
 function hermite(n: number): { readonly x: Float64Array; readonly w: Float64Array } {
-  let r = rules.get(n)
-  if (r === undefined) {
-    const g = gaussHermite(n)
-    const norm = Math.sqrt(Math.PI)
-    r = { x: float64Of(g.nodes), w: float64Of(div(g.weights, norm)) }
-    rules.set(n, r)
-  }
-  return r
+  const r = hermiteUnitRule(n)
+  return { x: r.nodes, w: r.weights }
 }
 
 /**
@@ -69,17 +62,10 @@ export function tiltedGaussian(
   return { mass: m0, mean: mu, variance: m2 / m0 }
 }
 
-const legendre = new Map<number, { readonly x: Float64Array; readonly w: Float64Array }>()
-
-/** The nodes and weights of the Gauss-Legendre rule of `order` points on [-1, 1], made once. */
+/** The nodes and weights of the Gauss-Legendre rule of `order` points on [-1, 1], from the shared cache (never written into). */
 export function legendreRule(order: number): { readonly x: Float64Array; readonly w: Float64Array } {
-  let rule = legendre.get(order)
-  if (rule === undefined) {
-    const g = gaussLegendre(order)
-    rule = { x: float64Of(g.nodes), w: float64Of(g.weights) }
-    legendre.set(order, rule)
-  }
-  return rule
+  const rule = sharedLegendreRule(order)
+  return { x: rule.nodes, w: rule.weights }
 }
 
 /**

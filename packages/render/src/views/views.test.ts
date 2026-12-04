@@ -217,7 +217,7 @@ describe('tree, ensemble and component views', () => {
         id: 0,
         parent: null,
         depth: 0,
-        rows: [0, 1, 2],
+        samples: 3,
         value: [2, 1],
         impurity: 0.44,
         candidates: [
@@ -227,8 +227,8 @@ describe('tree, ensemble and component views', () => {
         split: { feature: 0, threshold: 0.5, left: 1, right: 2 },
         order: 0,
       },
-      { id: 1, parent: 0, depth: 1, rows: [0, 1], value: [2, 0], impurity: 0, candidates: [], order: 1 },
-      { id: 2, parent: 0, depth: 1, rows: [2], value: [0, 1], impurity: 0, candidates: [], order: 2 },
+      { id: 1, parent: 0, depth: 1, samples: 2, value: [2, 0], impurity: 0, candidates: [], order: 1 },
+      { id: 2, parent: 0, depth: 1, samples: 1, value: [0, 1], impurity: 0, candidates: [], order: 2 },
     ],
   })
 

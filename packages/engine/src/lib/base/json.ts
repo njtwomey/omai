@@ -127,17 +127,25 @@ function encodeTyped(v: ArrayLike<number>): Json[] {
  * `{ $bigint: '123' }`, and objects with a key starting with `$` are wrapped as `{ $object: {...} }` so they cannot be
  * mistaken for tags. Undefined object fields are dropped, as `JSON.stringify` does. {@link fromJson} inverts it.
  *
+ * A layer above can encode objects of its own in the same pass with `own`: it is asked first about every object met
+ * (arrays and typed arrays included) and returns that object's JSON, or `undefined` to leave it to the rules above
+ * (`trace`'s `stateToJson` writes its tensors so).
+ *
  * @param x - The value.
+ * @param own - The JSON of an object the caller encodes itself, or `undefined` for the usual rules.
  * @returns Its JSON encoding.
  * @throws OmaiError with code `value` for functions, symbols, class instances other than typed arrays and cyclic structures.
  * @example
  * ```ts
- * import { toJson } from 'omai-engine/base'
+ * import { type Json, toJson } from 'omai-engine/base'
  * toJson({ a: Infinity, b: new Float64Array([1, Number.NaN]) })
  * // => { a: { $number: 'inf' }, b: { $typed: 'Float64Array', values: [1, { $number: 'nan' }] } }
+ * // A pair { re, im } written as a two-element list, in the same pass.
+ * const own = (o: object): Json | undefined => ('re' in o && 'im' in o ? [Number(o.re), Number(o.im)] : undefined)
+ * toJson({ z: { re: 1, im: 2 }, n: -0 }, own) // => { z: [1, 2], n: { $number: '-0' } }
  * ```
  */
-export function toJson(x: Encodable): Json {
+export function toJson(x: Encodable, own?: (x: object) => Json | undefined): Json {
   // The objects and arrays being encoded, outermost first: meeting one again is a cycle (it used to overflow the stack).
   const active = new Set<object>()
   const encode = (v: Encodable): Json => {
@@ -146,6 +154,8 @@ export function toJson(x: Encodable): Json {
     if (typeof v === 'number') return encodeTagged(v)
     if (typeof v === 'bigint') return { $bigint: v.toString() }
     if (typeof v !== 'object') throw new OmaiError('value', `toJson: cannot encode a ${typeof v}`)
+    const mine = own?.(v)
+    if (mine !== undefined) return mine
     const typed = typedArrayName(v)
     if (typed !== undefined) return { $typed: typed, values: encodeTyped(v as ArrayLike<number>) }
     if (!Array.isArray(v)) {

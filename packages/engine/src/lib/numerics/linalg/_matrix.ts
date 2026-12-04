@@ -4,6 +4,10 @@ import { OmaiError } from '../../base/index.ts'
 import {
   add,
   allocate,
+  type BatchDim,
+  type BatchResult,
+  batchLeading,
+  bind,
   broadcastShapes,
   broadcastTo,
   cast,
@@ -11,7 +15,12 @@ import {
   expandDims,
   eye,
   type FloatDType,
+  moveaxis,
+  moveBatchAxis,
   mul,
+  type Primitive,
+  reshape,
+  type Storage,
   sizeOf,
   swapaxes,
   type Tensor,
@@ -62,30 +71,50 @@ export function namingNonFinite<T>(name: string, run: () => T): T {
 }
 
 /**
- * The matrices of a tensor as float64 copies, one per batch element. With a `name`, the routine is one that decides or
- * summarises (a factorisation or a solve), and a NaN or infinite entry throws `value` naming it (the NaN rule of the
- * domain: one O(n) scan against the O(n^3) of the kernel).
+ * The matrices of a tensor as float64 copies, one per batch element, for a kernel that writes into its input. With a `name`,
+ * the routine is one that decides or summarises (a factorisation or a solve), and a NaN or infinite entry throws `value`
+ * naming it (the NaN rule of the domain: one O(n) scan against the O(n^3) of the kernel).
  */
 export function matrices(x: Tensor, name?: string): Float64Array[] {
   const { m, n } = matrixShape(x.shape, 'matrices')
   if (name !== undefined) assertFinite(name, x.data)
   const size = m * n
   const count = size === 0 ? 0 : x.data.length / size
-  return Array.from({ length: count }, (_, b) => Float64Array.from(x.data.subarray(b * size, (b + 1) * size)))
+  const data = x.data
+  // `slice` and the typed-array constructor copy in one block; `Float64Array.from` on a subarray walks its iterator (five times
+  // slower).
+  return Array.from({ length: count }, (_, b) =>
+    data instanceof Float64Array
+      ? data.slice(b * size, (b + 1) * size)
+      : new Float64Array(data.subarray(b * size, (b + 1) * size)),
+  )
 }
 
 /**
- * The matrices of float64 data as views into it, one per batch element (no copy): for a kernel that only reads its
- * input. With a `name`, a NaN or infinite entry throws `value` naming it, as in {@link matrices}.
+ * The matrices of a tensor, one per batch element, for a kernel that only reads its input: views into float64 storage (no
+ * copy), float64 copies of any other dtype. With a `name`, a NaN or infinite entry throws `value` naming it, as in
+ * {@link matrices}. The views alias the tensor, so the kernel given them must never write into them.
  */
-export function matrixViews(data: Float64Array, n: number, name?: string): Float64Array[] {
+export function matrixViews(x: Tensor, name?: string): Float64Array[] {
+  const data = x.data
+  if (!(data instanceof Float64Array)) return matrices(x, name)
+  const { m, n } = matrixShape(x.shape, 'matrices')
   if (name !== undefined) assertFinite(name, data)
-  const size = n * n
+  const size = m * n
   const count = size === 0 ? 0 : data.length / size
   return Array.from({ length: count }, (_, b) => data.subarray(b * size, (b + 1) * size))
 }
 
-/** Assemble per-batch-element results into a tensor of shape [...batch, ...inner] with the given dtype. */
+/** Numeric storage as float64, for a kernel that only reads it: the storage itself when it is float64, else a converted copy. */
+export function float64Of(data: ArrayLike<number>): Float64Array {
+  return data instanceof Float64Array ? data : new Float64Array(data)
+}
+
+/**
+ * Assemble per-batch-element results into a tensor of shape [...batch, ...inner] with the given dtype. A single float64 part
+ * of the right length becomes the tensor's storage as it is (no copy): the parts are the kernels' own new arrays, never views
+ * of an input.
+ */
 export function assemble(
   like: Tensor,
   dtype: FloatDType,
@@ -93,12 +122,146 @@ export function assemble(
   inner: readonly number[],
   parts: readonly ArrayLike<number>[],
 ): Tensor {
-  const out = allocate(dtype, sizeOf(batch) * sizeOf(inner))
   const size = sizeOf(inner)
+  const only = parts.length === 1 ? parts[0] : undefined
+  if (dtype === 'float64' && only instanceof Float64Array && only.length === size && sizeOf(batch) === 1)
+    return like.backend.wrap(dtype, [...batch, ...inner], only)
+  const out = allocate(dtype, sizeOf(batch) * size)
   parts.forEach((p, b) => {
     for (let i = 0; i < size; i++) out[b * size + i] = p[i] ?? 0
   })
   return like.backend.wrap(dtype, [...batch, ...inner], out)
+}
+
+/**
+ * Whether a solve's matrix is one matrix shared by every member of the right-hand side's batch, to be factored once: it has
+ * no batch of its own (every batch axis has length 1). A traced matrix takes this route too: the cotangent rules of the solves
+ * sum its cotangent over the batch it serves.
+ */
+export function sharedMatrix(a: Value): boolean {
+  return a.shape.length >= 2 && sizeOf(a.shape.slice(0, -2)) === 1
+}
+
+/**
+ * The operands of a solve, matrix `[..., n, n]` (or a band) and right-hand side `[..., n, k]`, brought to a common batch
+ * shape: as {@link broadcastBatch}, except that a matrix without a batch of its own (constant or differentiated) is not copied
+ * along a batch of right-hand sides. It is passed as a single matrix and the right-hand side alone takes the common batch shape; the solve
+ * primitives then factor it once and solve every member's columns together.
+ */
+export function broadcastSolve(a: Value, b: Value): [Value, Value] {
+  if (b.shape.length < 2 || !sharedMatrix(a)) return broadcastBatch(a, b)
+  const bBatch = b.shape.slice(0, -2)
+  if (sizeOf(bBatch) <= 1) return broadcastBatch(a, b)
+  // Every batch axis of the matrix has length 1, so the common batch is the right-hand side's, with any extra leading axes
+  // of length 1 that the matrix brings: a reshape, not a copy.
+  const target = [...broadcastShapes(a.shape.slice(0, -2), bBatch), ...b.shape.slice(-2)]
+  const rhs = target.length === b.shape.length ? b : reshape(b, target)
+  const matrix = a.shape.length === 2 ? a : reshape(a, a.shape.slice(-2))
+  return [matrix, rhs]
+}
+
+/**
+ * The batch rule of a solve primitive whose operands are (matrix, any factors of it, right-hand side): when only the right-hand
+ * side is batched and the matrix is shared (see {@link broadcastSolve}), the right-hand side's batch goes in front and the matrix
+ * and its factors are left as they are, so the primitive factors it (or uses its factor) once for the whole batch; otherwise the
+ * rule of every factorisation, {@link batchLeading}.
+ */
+export function batchSolve<P>(
+  primitive: Primitive<P>,
+  xs: readonly Value[],
+  ds: readonly BatchDim[],
+  params: P,
+  size: number,
+): BatchResult {
+  const last = xs.length - 1
+  const a = xs[0]
+  const b = xs[last]
+  const db = ds[last] ?? null
+  const matrixShared = ds.slice(0, last).every((d) => (d ?? null) === null)
+  if (last >= 1 && a !== undefined && b !== undefined && matrixShared && db !== null && size > 1 && sharedMatrix(a)) {
+    const outputs = bind(primitive, [...xs.slice(0, last), moveBatchAxis(b, db, 0, size)], params)
+    return { outputs, dims: outputs.map(() => 0) }
+  }
+  const da = ds[0] ?? null
+  if (a !== undefined && b !== undefined && a.shape.length - (da === null ? 0 : 1) === 2) {
+    // Each example has one matrix (with its factors) for a batch of right-hand sides of its own: that batch is laid out as
+    // columns, [size, n, (its members) k], and every example's matrix serves its columns at once, without copies of it.
+    const rhs = moveBatchAxis(b, db, 0, size)
+    const inner = rhs.shape.slice(1, -2)
+    if (inner.length > 0) {
+      const n = rhs.shape[rhs.shape.length - 2] ?? 0
+      const k = rhs.shape[rhs.shape.length - 1] ?? 0
+      const columns = reshape(moveaxis(rhs, -2, 1), [size, n, -1])
+      const others = xs.slice(0, last).map((x, i) => moveBatchAxis(x, ds[i] ?? null, 0, size))
+      const outputs = bind(primitive, [...others, columns], params).map((o) =>
+        moveaxis(reshape(o, [size, n, ...inner, k]), 1, -2),
+      )
+      return { outputs, dims: outputs.map(() => 0) }
+    }
+  }
+  return batchLeading(primitive, xs, ds, params, size)
+}
+
+/**
+ * Pair the matrices of a solve with the members of its right-hand side: one each (the batches agree), or one matrix for a
+ * batch of right-hand sides (`shared`, from {@link broadcastSolve} and {@link batchSolve}).
+ */
+export function pairMatrices(name: string, matrixCount: number, rhsCount: number): 'each' | 'shared' {
+  if (matrixCount === rhsCount) return 'each'
+  if (matrixCount === 1) return 'shared'
+  throw new OmaiError(
+    'shape',
+    `${name}: ${matrixCount} matrices against ${rhsCount} right-hand sides (the batches of the matrix and the right-hand side must agree)`,
+  )
+}
+
+/**
+ * Solve one matrix against the right-hand sides of a batch at once. The members' columns are laid side by side as one
+ * n x (count k) right-hand side, `solveAll` solves it with one factorisation, and the solution is laid back out member by
+ * member as `[count, n, k]` storage of `dtype`. Each column goes through the same operations in the same order as it would
+ * alone, so the result has the bits of solving the members one by one.
+ */
+export function solveColumns(
+  rhs: readonly Float64Array[],
+  n: number,
+  k: number,
+  dtype: FloatDType,
+  solveAll: (columns: Float64Array, width: number) => Float64Array,
+): Storage<FloatDType> {
+  const count = rhs.length
+  const width = count * k
+  const columns = new Float64Array(n * width)
+  rhs.forEach((member, m) => {
+    for (let i = 0; i < n; i++) columns.set(member.subarray(i * k, (i + 1) * k), i * width + m * k)
+  })
+  const x = solveAll(columns, width)
+  const out = allocate(dtype, count * n * k)
+  for (let m = 0; m < count; m++)
+    for (let i = 0; i < n; i++) {
+      const from = i * width + m * k
+      const to = m * n * k + i * k
+      for (let q = 0; q < k; q++) out[to + q] = x[from + q] ?? 0
+    }
+  return out
+}
+
+/**
+ * Throw `shape` when the right-hand side of a solve with a square matrix has not one row for each of its columns: `b` of
+ * shape `[..., n, k]` (or `[n]` for a vector) against a matrix `[..., n, n]`. Without the check a longer right-hand side had
+ * its extra rows ignored, a shorter one was read past its end as zeros, and a batch of vectors given as `[B, n]` was read as
+ * one B x n matrix. A matrix that is not square, or a right-hand side without axes, is left to the routine's own checks.
+ */
+export function requireRows(name: string, a: readonly number[], b: readonly number[]): void {
+  if (a.length < 2 || b.length === 0) return
+  const n = a[a.length - 1] ?? 0
+  if ((a[a.length - 2] ?? 0) !== n) return
+  const rows = b.length === 1 ? (b[0] ?? 0) : (b[b.length - 2] ?? 0)
+  if (rows === n) return
+  const hint = b.length === 2 && b[1] === n ? '; a batch of vectors goes as [..., n, 1], or through vmap' : ''
+  throw new OmaiError(
+    'shape',
+    `${name}: the right-hand side of shape [${b.join(', ')}] has ${rows} row${rows === 1 ? '' : 's'}, but the matrix of shape [${a.join(', ')}] needs ${n}${hint}`,
+  )
 }
 
 /** Transpose of the last two axes. */
@@ -142,19 +305,34 @@ export function identity(n: number, like: Value): Value {
   return like.dtype === 'float64' ? eye(n) : cast(eye(n), like.dtype)
 }
 
+/** The asymmetry of a matrix, from {@link relativeAsymmetry}. */
+export interface Asymmetry {
+  /** max |a_ij - a_ji| / max |a| (0 for the zero matrix, NaN when an entry is not finite). */
+  readonly value: number
+  /** The row of the largest gap (of the non-finite entry when `value` is NaN). */
+  readonly i: number
+  /** Its column. */
+  readonly j: number
+  /** max |a_ij| (NaN when an entry is not finite), the scale the factorisations read. */
+  readonly largest: number
+}
+
 /**
  * The relative asymmetry max |a_ij - a_ji| / max |a| of one n x n matrix (0 for the zero matrix, NaN when an entry is not finite),
- * with the position of the largest gap.
+ * with the position of the largest gap and the largest magnitude: one pass that tells a factorisation of a symmetric matrix
+ * whether its input is finite, whether it is symmetric and how far from unit scale it is.
  */
-export function relativeAsymmetry(x: ArrayLike<number>, n: number): { value: number; i: number; j: number } {
+export function relativeAsymmetry(x: ArrayLike<number>, n: number): Asymmetry {
   let largest = 0
   let gap = 0
   let at = [0, 0] as [number, number]
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       const aij = x[i * n + j] ?? 0
-      if (!Number.isFinite(aij)) return { value: Number.NaN, i, j }
-      largest = Math.max(largest, Math.abs(aij))
+      if (!Number.isFinite(aij)) return { value: Number.NaN, i, j, largest: Number.NaN }
+      // A comparison rather than Math.max (the same value for finite entries; see scaleExponent).
+      const magnitude = Math.abs(aij)
+      if (magnitude > largest) largest = magnitude
       if (j > i) {
         const d = Math.abs(aij - (x[j * n + i] ?? 0))
         if (d > gap) {
@@ -164,7 +342,7 @@ export function relativeAsymmetry(x: ArrayLike<number>, n: number): { value: num
       }
     }
   }
-  return { value: largest === 0 ? 0 : gap / largest, i: at[0], j: at[1] }
+  return { value: largest === 0 ? 0 : gap / largest, i: at[0], j: at[1], largest }
 }
 
 /** The relative asymmetry above which `cholesky` and `eigh` refuse a matrix instead of reading its symmetric part. */
@@ -178,7 +356,11 @@ export const SYMMETRY_TOLERANCE = 1e-2
  * drifted further than 1% is wrong, one that has drifted by 1e-3 can ask `isSymmetric`); `{ symmetrise: true }` at the call skips the check.
  */
 export function requireSymmetric(x: ArrayLike<number>, n: number, name: string): void {
-  const r = relativeAsymmetry(x, n)
+  checkSymmetry(relativeAsymmetry(x, n), name)
+}
+
+/** The check of {@link requireSymmetric} on an asymmetry already measured. */
+export function checkSymmetry(r: Asymmetry, name: string): void {
   if (r.value > SYMMETRY_TOLERANCE)
     throw new OmaiError(
       'value',

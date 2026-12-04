@@ -7,7 +7,7 @@
  */
 
 import { decodeNumber, type Encodable, encodeNumber, fromJson, type Json, toJson } from '../base/index.ts'
-import { isTensor, type TensorJson, tensorFromJson, tensorToJson } from '../tensor/index.ts'
+import { isTensor, type TensorJson, tensorFromJson } from '../tensor/index.ts'
 
 function isPlain(x: unknown): x is Readonly<Record<string, unknown>> {
   if (typeof x !== 'object' || x === null) return false
@@ -17,22 +17,30 @@ function isPlain(x: unknown): x is Readonly<Record<string, unknown>> {
 
 const isTag = (x: unknown): boolean => isPlain(x) && Object.keys(x).length === 1 && Object.hasOwn(x, '$tensor')
 
-/** Whether a state holds a tensor (`found`) or a `$tensor` object (`isTag`) anywhere: a walk that allocates nothing. */
+/** Whether a state holds a `$tensor` object anywhere: a walk that allocates nothing. */
 function holds(x: unknown, found: (x: unknown) => boolean): boolean {
   if (found(x)) return true
   if (Array.isArray(x)) return x.some((v) => holds(v, found))
   return isPlain(x) && Object.values(x).some((v) => holds(v, found))
 }
 
-/** Tensors as `{ $tensor: ... }` objects, anywhere in a state. */
-function tensorsToTags(x: unknown): unknown {
-  if (isTensor(x)) return { $tensor: tensorToJson(x) }
-  if (Array.isArray(x)) return x.map(tensorsToTags)
-  if (isPlain(x)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tensorsToTags(v)]))
-  return x
+/**
+ * A tensor's JSON in a state, written in one loop over its storage: exactly what `toJson` makes of
+ * `{ $tensor: tensorToJson(t) }` (the object is carried under `$object` for its `$` key, a non-finite element is the
+ * string of `encodeNumber`, and -0 is tagged), without the intermediate copies; other objects are left to `toJson`.
+ */
+function tensorTag(x: object): Json | undefined {
+  if (!isTensor(x)) return undefined
+  const storage = x.data
+  const data: Json[] = []
+  for (let i = 0; i < storage.length; i++) {
+    const v = storage[i] as number
+    data.push(Number.isFinite(v) ? (Object.is(v, -0) ? { $number: '-0' } : v) : encodeNumber(v))
+  }
+  return { $object: { $tensor: { dtype: x.dtype, shape: [...x.shape], data } } }
 }
 
-/** The inverse of {@link tensorsToTags}, over what `fromJson` returns. */
+/** The inverse of the tags {@link tensorTag} writes, over what `fromJson` returns. */
 function tagsToTensors(x: unknown): unknown {
   if (isTag(x)) return tensorFromJson((x as { readonly $tensor: TensorJson }).$tensor)
   if (Array.isArray(x)) return x.map(tagsToTensors)
@@ -56,7 +64,8 @@ function tagsToTensors(x: unknown): unknown {
  * ```
  */
 export function stateToJson(x: unknown): Json {
-  return toJson((holds(x, isTensor) ? tensorsToTags(x) : x) as Encodable)
+  // One walk: `toJson` asks `tensorTag` about every object it meets and writes the tensors as it goes.
+  return toJson(x as Encodable, tensorTag)
 }
 
 /**

@@ -59,7 +59,8 @@ describe('bayesianOptimisationAlgorithm', () => {
     const states = Array.from(iterate(alg, { maxSteps: 2, seed: 1 }), (x) => x.state)
     for (const s of states) {
       expect(s.beta).toBeCloseTo(ucbBeta(s.t + 1, { candidates: 51 }), 12)
-      const bound = toFlat(lowerConfidenceBound(asTensor(s.mean), asTensor(s.sd), Math.sqrt(s.beta ?? 0)))
+      const kappa = Math.sqrt(s.beta ?? 0)
+      const bound = toFlat(lowerConfidenceBound(asTensor(s.mean), asTensor(s.sd), kappa))
       expect(s.acquisition.map((v, i) => Math.abs(v + (bound[i] ?? 0))).every((d) => d < 1e-12)).toBe(true)
     }
     expect(states[1]?.beta ?? 0).toBeGreaterThan(states[0]?.beta ?? 0)

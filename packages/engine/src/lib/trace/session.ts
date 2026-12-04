@@ -11,7 +11,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import { keyTags } from './_keys.ts'
-import { type Algorithm, initialSlice, runFor, type Slice, type SliceBudget } from './algorithm.ts'
+import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
 import {
   type Contract,
@@ -23,7 +23,7 @@ import {
   resolve,
   type Subscription,
 } from './contract.ts'
-import type { Run, RunStatus } from './events.ts'
+import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
@@ -136,8 +136,9 @@ export interface SessionOptions<S, C extends Config, K extends string = string> 
   /** Store a checkpoint every this many steps (default about a hundred over the run), for `stateAt` and `fork`. */
   readonly checkpointEvery?: number
   /**
-   * Keep checkpoints even when `logs` is `off`, so `stateAt`, `fork` and `probe` work (default `true`); `false` is the
-   * raw algorithm with no tape at all.
+   * Keep checkpoints, whatever `logs` is, so `stateAt`, `fork` and `probe` start from the nearest one (default
+   * `true`). With `false` the tape holds no checkpoints and those verbs replay the run from its start; with `logs: 'off'`
+   * as well there is no tape at all, only the raw algorithm.
    */
   readonly past?: boolean
   /** Start from a state at a step instead of `init` (forks). */
@@ -179,7 +180,8 @@ export interface Session<S, C extends Config = Config, K extends string = string
    * The state at any recorded step: the nearest earlier checkpoint re-run forward with the original keys. It is exact
    * (the same state an uninterrupted run had at `t`) and a state of its own, whatever the algorithm mutates in place
    * later, because a checkpoint is the serialised state; for the step reached it is the live `state`, and without
-   * `serialise` there are no checkpoints to go back to.
+   * `serialise` there are no checkpoints to go back to. A session with `past: false` keeps none: it replays the run from
+   * its start (`init`, or a fork's first state) with the same keys.
    */
   stateAt(t: number): S
   /** A new session starting from `stateAt(t)`: the same seed to continue exactly, another to branch. */
@@ -238,14 +240,16 @@ export function session<S, C extends Config, K extends string = string>(
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const makeKeyOf = foldIn(root, keyTags.make)
   const contract = contractOf(method, config, makeKeyOf)
+  const past = options.past !== false
   const resolved: Resolved<S> = resolve<S, K>(contract, options.logs ?? 'defaults', {
     ...(method.defaults === undefined ? {} : { defaults: method.defaults }),
     ...(method.hooks === undefined ? {} : { hooks: method.hooks }),
-    checkpointInterval: checkpointEvery,
+    ...(past ? { checkpointInterval: checkpointEvery } : {}),
   })
   const sched: Scheduler<S> = scheduler(resolved)
-  // `off` keeps only checkpoints (no metrics, tensors, messages, frames, derived work or hooks) unless `past: false`.
-  const rec: Recorder | undefined = resolved.off && options.past === false ? undefined : recorder()
+  // `off` keeps only checkpoints (no metrics, tensors, messages, frames, derived work or hooks), and nothing at all
+  // without a past; any other subscription keeps checkpoints only with a past.
+  const rec: Recorder | undefined = resolved.off && !past ? undefined : recorder()
   const policy = resolved.off
     ? { ...resolved.policy, metrics: false, checkpoints: true, checkpointInterval: checkpointEvery }
     : resolved.policy
@@ -288,17 +292,29 @@ export function session<S, C extends Config, K extends string = string>(
     },
     done: (s, t) => stopped ?? raw.done?.(s, t),
   }
+  // An observation reaches the tape only through a subscribed path that is due (the gating tracer drops the rest), so
+  // the state is observed only at a step where one is: never under `off`, every hundredth step for a path logged
+  // every hundred. What is kept is what was kept before; what nobody asked for is not computed.
+  const everyStep = resolved.logs.some(
+    (l) => l.spec.every === undefined || (typeof l.spec.every === 'number' && l.spec.every <= 1),
+  )
+  const due = (t: number): boolean => run.enabled && (everyStep || resolved.logs.some((l) => sched.due(l.path, t)))
   let slice: Slice<S> | undefined = options.start === undefined ? undefined : { ...options.start }
   if (slice !== undefined && raw.serialise !== undefined && run.wants('checkpoint'))
     run.checkpoint(slice.t, raw.serialise(slice.state))
+  // Without a past, a fork keeps its first state to replay from (off the tape, which holds no checkpoints).
+  const origin: CheckpointEvent | undefined =
+    slice !== undefined && !past && raw.serialise !== undefined
+      ? { type: 'checkpoint', runId: run.runId, step: slice.t, state: raw.serialise(slice.state) }
+      : undefined
   const current = (): Slice<S> => {
-    if (slice === undefined) slice = initialSlice(algorithm, { key: root, run })
+    if (slice === undefined) slice = initialSlice(algorithm, { key: root, run, due })
     return slice
   }
   const advance = (budget: SliceBudget = { steps: Number.POSITIVE_INFINITY }): Slice<S> => {
     const from = current()
     if (from.status !== undefined) return from
-    const next = runFor(algorithm, budget, { key: root, maxSteps: total, from, run })
+    const next = runFor(algorithm, budget, { key: root, maxSteps: total, from, run, due })
     slice = next
     if (next.status !== undefined) run.end(next.status, next.t)
     return next
@@ -313,9 +329,13 @@ export function session<S, C extends Config, K extends string = string>(
     const now = current()
     if (t === now.t) return now.state
     if (t > now.t || t < 0) throw new OmaiError('value', `${method.name}: step ${t} has not been reached`)
-    if (rec === undefined) throw new OmaiError('value', `${method.name}: a session without a past keeps no checkpoints`)
     // `seek` only reads the tape: hand it the live events, not a copy of all of them.
-    return seek(raw, { schema: 'omai.run/1', events: rec.events }, t, { key: root })
+    if (past && rec !== undefined) return seek(raw, { schema: 'omai.run/1', events: rec.events }, t, { key: root })
+    // Without a past the run is replayed from its start, with the same keys: from `init`, or from a fork's first state.
+    if (options.start === undefined) return runAlgorithm(raw, { key: root, maxSteps: t }).state
+    if (origin === undefined)
+      throw new OmaiError('value', `${method.name}: a session without a past keeps no checkpoints`)
+    return seek(raw, { schema: 'omai.run/1', events: [origin] }, t, { key: root })
   }
   const self: Session<S, C, K> = {
     method,

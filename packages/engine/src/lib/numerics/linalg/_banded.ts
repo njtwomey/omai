@@ -25,7 +25,7 @@ export function bandedSolveKernel(
   b: Float64Array,
   k: number,
 ): Float64Array {
-  const x = Float64Array.from(b)
+  const x = b.slice()
   if (n === 0) return x
   // Row i holds the columns i - l .. i + u + l at offset j - i + l.
   const width = 2 * l + u + 1
@@ -100,7 +100,7 @@ export function toeplitzSolveKernel(
   b: Float64Array,
   k: number,
 ): Float64Array {
-  if (n === 0) return Float64Array.from(b)
+  if (n === 0) return b.slice()
   const out = new Float64Array(n * k)
   let scale = 0
   for (let i = 0; i < n; i++) scale = Math.max(scale, Math.abs(c[i] ?? 0), i === 0 ? 0 : Math.abs(r[i] ?? 0))

@@ -5,7 +5,15 @@
 
 import { describe, expect, it } from 'vitest'
 import { hashOf } from '../../../testing/pins.ts'
-import { eighQlKernel, qrKernel, solveKernel, type TriangularOptions, triangularKernel } from './_kernels.ts'
+import {
+  choleskyKernel,
+  eighQlKernel,
+  qrKernel,
+  scaleExponent,
+  solveKernel,
+  type TriangularOptions,
+  triangularKernel,
+} from './_kernels.ts'
 
 /** A rows x cols matrix of fixed entries in [-0.5, 0.5) from an integer hash (exact on every platform). */
 function matrix(rows: number, cols: number, seed: number): Float64Array {
@@ -97,5 +105,85 @@ describe('dense kernels are pinned bit for bit', () => {
     const huge = matrix(n, n, 11).map((x) => x * 1e200)
     const h = eighQlKernel(huge, n)
     expect(bits(h.w, h.v)).toBe('fcbc618fb7c3b9db')
+  })
+})
+
+describe('the Cholesky kernel reads the symmetric part entry by entry (numerics efficiency review, NE-11)', () => {
+  /** M M^T + n I scaled, with a rounding-level asymmetry in entry (1, 2) that the symmetric part averages away. */
+  function spd(n: number, seed: number, scale: number): Float64Array {
+    const g = matrix(n, n, seed)
+    const a = new Float64Array(n * n)
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        let s = i === j ? n : 0
+        for (let k = 0; k < n; k++) s += (g[i * n + k] ?? 0) * (g[j * n + k] ?? 0)
+        a[i * n + j] = s * scale
+      }
+    if (n > 2) a[n + 2] = (a[n + 2] ?? 0) * (1 + 2 ** -40)
+    return a
+  }
+
+  // Pins taken from the kernel that factored a symmetrised copy of the whole matrix and measured its scale itself.
+  it.each([
+    [3, 1, 1, '391812635eb449af'],
+    [8, 2, 1, '617cdd2edb3a4bdc'],
+    [20, 3, 1, 'bec0daca418a4c16'],
+    [6, 4, 1e200, '42d646c3ec8e48d1'],
+    [6, 5, 1e-200, '64a835a518121d01'],
+    [5, 6, 2 ** -1060, '740724d005e10210'],
+  ])(
+    'n = %i (seed %i, scale %d) has the bits of the symmetrised copy, with or without the exponent given',
+    (n, seed, scale, pin) => {
+      const a = spd(n, seed, scale)
+      expect(bits(choleskyKernel(a, n))).toBe(pin)
+      expect(bits(choleskyKernel(a, n, scaleExponent(a)))).toBe(pin)
+    },
+  )
+
+  it('scaleExponent gives the exponent of the largest magnitude, and 0 for ordinary scale or a non-finite entry', () => {
+    const cases: [number[], number][] = [
+      [[], 0],
+      [[-0], 0],
+      [[0, -0], 0],
+      [[-5, 3], 0],
+      [[-1e200, 1], 664],
+      [[3e-320, -1e-310], -1030],
+      [[Number.NaN, 1e200], 0],
+      [[Number.NEGATIVE_INFINITY, 1e200], 0],
+      [[1, -1e101], 335],
+      [[1e-101, -1e-102], -336],
+      [[2 ** 100, -(2 ** 100)], 0],
+      [[2 ** 101], 101],
+    ]
+    for (const [entries, exponent] of cases) {
+      expect(scaleExponent(entries)).toBe(exponent)
+      expect(scaleExponent(Float64Array.from(entries))).toBe(exponent)
+    }
+  })
+})
+
+describe('triangularKernel with several systems side by side (numerics efficiency review, NE-4)', () => {
+  // Two systems of one column each against diag(1, 1e-300, 1): the second overflows from finite inputs.
+  const t = new Float64Array([1, 0, 0, 0, 1e-300, 0, 0, 0, 1])
+  const o: TriangularOptions = { lower: true, transpose: false, unitDiagonal: false }
+  const b = new Float64Array([Number.NaN, 0, 0, 1e10, 0, 0])
+
+  it('judges an overflow by the inputs of its own system', () => {
+    expect(() => triangularKernel(t, b, 3, 2, o, 1)).toThrow(/overflows the double range/)
+    // As one system of two columns, the NaN is among the inputs, so the overflow is the answer.
+    expect(Array.from(triangularKernel(t, b, 3, 2, o))[3]).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('takes the row order from four columns and gives each column the bits it gets alone', () => {
+    const rhs = matrix(5, 6, 9)
+    const tri = matrix(5, 5, 10).map((v, i) => (i % 6 === 0 ? 2 + v : v))
+    const all = triangularKernel(tri, rhs, 5, 6, o, 2)
+    for (let s = 0; s < 3; s++) {
+      const own = new Float64Array(10)
+      for (let i = 0; i < 5; i++) own.set(rhs.subarray(i * 6 + 2 * s, i * 6 + 2 * s + 2), 2 * i)
+      const alone = triangularKernel(tri, own, 5, 2, o)
+      for (let i = 0; i < 5; i++)
+        for (let q = 0; q < 2; q++) expect(Object.is(all[i * 6 + 2 * s + q], alone[2 * i + q])).toBe(true)
+    }
   })
 })

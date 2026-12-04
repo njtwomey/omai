@@ -2,7 +2,7 @@ import { OmaiError } from '../../base/index.ts'
 import { allocate, type DType, toBool, toInt32 } from '../dtype.ts'
 import { broadcastShapes, formatShape, type Shape, sizeOf, stridesOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
-import { assertSameDtype, broadcastIndex, lanes, walkStrided, wrap } from './_util.ts'
+import { assertSameDtype, broadcastIndex, gatherStrided, lanes, scatterStrided, wrap } from './_util.ts'
 import { planBroadcast, runCopy } from './broadcast.ts'
 
 /**
@@ -32,201 +32,325 @@ export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>, transA = fal
   const batch = broadcastShapes(batchA, batchB)
   const ia = broadcastIndex(batch, batchA)
   const ib = broadcastIndex(batch, batchB)
-  const count = sizeOf(batch)
-  const out = allocate(a.dtype, count * m * n)
-  for (let t = 0; t < count; t++) {
-    const offA = (ia[t] ?? 0) * m * k
-    const offB = (ib[t] ?? 0) * k * n
-    const offC = t * m * n
-    if (transA || transB) {
-      productTransposed(a.dtype, a.data, b.data, out, offA, offB, offC, m, k, n, transA, transB)
-      continue
-    }
-    if (n === 1 && a.dtype === 'float64') {
-      // A matrix times a vector (or a column): one dot product per row, walking A along its rows. The terms are added in the
-      // same order (from 0, over p) as the general loop below, so the result is bit for bit the same, about 4 times faster (in
-      // float64: a narrower dtype rounds the running sum at every step, which the general loop does by storing it).
-      for (let i = 0; i < m; i++) {
-        const rowA = offA + i * k
-        let s = 0
-        for (let p = 0; p < k; p++) s += (a.data[rowA + p] ?? 0) * (b.data[offB + p] ?? 0)
-        out[offC + i] = s
-      }
-      continue
-    }
-    if (a.dtype === 'float32' || a.dtype === 'int32') {
-      // A narrow dtype accumulates each output row in a float64 buffer and rounds once at the end, as BLAS and numpy do for
-      // float32 (a float32 running sum loses 1% on a dot of 1e6 values of 0.1 with ones). The float32 products are exact in a
-      // double. An int32 product is formed with `Math.imul` and the sum wraps modulo 2^32, as numpy's int32 `matmul` does.
-      const wrapInt = a.dtype === 'int32'
-      const rowSum = new Float64Array(n)
-      for (let i = 0; i < m; i++) {
-        rowSum.fill(0)
-        for (let p = 0; p < k; p++) {
-          const aip = a.data[offA + i * k + p] ?? 0
-          const rowB = offB + p * n
-          if (wrapInt)
-            for (let j = 0; j < n; j++) rowSum[j] = ((rowSum[j] as number) + Math.imul(aip, b.data[rowB + j] ?? 0)) | 0
-          else for (let j = 0; j < n; j++) rowSum[j] = (rowSum[j] as number) + aip * (b.data[rowB + j] ?? 0)
-        }
-        const rowC = offC + i * n
-        for (let j = 0; j < n; j++) out[rowC + j] = rowSum[j] as number
-      }
-      continue
-    }
-    for (let i = 0; i < m; i++) {
-      for (let p = 0; p < k; p++) {
-        // No zero skipping: 0 * Infinity and 0 * NaN are NaN, as in IEEE and numpy.
-        const aip = a.data[offA + i * k + p] ?? 0
-        const rowB = offB + p * n
-        const rowC = offC + i * n
-        for (let j = 0; j < n; j++) out[rowC + j] = (out[rowC + j] ?? 0) + aip * (b.data[rowB + j] ?? 0)
-      }
-    }
-  }
-  return wrap(a.dtype, [...batch, m, n], out)
-}
-
-// One product of a batch with a transposed operand (see `matmul`). Entry (i, p) of op(A) is at offA + i * sai + p * sap
-// and entry (p, j) of op(B) at offB + p * sbp + j * sbj. float64 has a loop per case that reads both operands along their
-// rows; the other dtypes repeat the arithmetic of the plain product (a float64 row buffer rounded once for float32,
-// `Math.imul` wrapping modulo 2^32 for int32, a store per step otherwise) with strided reads.
-function productTransposed(
-  dtype: DType,
-  a: ArrayLike<number>,
-  b: ArrayLike<number>,
-  out: { [i: number]: number },
-  offA: number,
-  offB: number,
-  offC: number,
-  m: number,
-  k: number,
-  n: number,
-  transA: boolean,
-  transB: boolean,
-): void {
-  if (dtype === 'float64') {
-    if (!transA) {
-      // A B^T: entry (i, j) is the dot product of row i of A and row j of B. Four rows of B at a time keep four sums
-      // going at once (each still adds its terms in the order of p from 0); one contracted term is an outer product.
-      for (let i = 0; i < m; i++) {
-        const rowA = offA + i * k
-        const rowC = offC + i * n
-        if (k === 1) {
-          const x = a[rowA] as number
-          for (let j = 0; j < n; j++) out[rowC + j] = 0 + x * (b[offB + j] as number)
-          continue
-        }
-        let j = 0
-        for (; j + 3 < n; j += 4) {
-          const b0 = offB + j * k
-          const b1 = b0 + k
-          const b2 = b1 + k
-          const b3 = b2 + k
-          let s0 = 0
-          let s1 = 0
-          let s2 = 0
-          let s3 = 0
-          for (let p = 0; p < k; p++) {
-            const x = a[rowA + p] as number
-            s0 += x * (b[b0 + p] as number)
-            s1 += x * (b[b1 + p] as number)
-            s2 += x * (b[b2 + p] as number)
-            s3 += x * (b[b3 + p] as number)
-          }
-          out[rowC + j] = s0
-          out[rowC + j + 1] = s1
-          out[rowC + j + 2] = s2
-          out[rowC + j + 3] = s3
-        }
-        for (; j < n; j++) {
-          const rowB = offB + j * k
-          let s = 0
-          for (let p = 0; p < k; p++) s += (a[rowA + p] as number) * (b[rowB + p] as number)
-          out[rowC + j] = s
-        }
-      }
-      return
-    }
-    if (!transB) {
-      // A^T B: rows p of A and B add their outer product to the result, p ascending, four rows at a time (one load and
-      // store of an entry for four terms, added left to right), so every entry takes its terms in the order of p from 0.
-      let p = 0
-      for (; p + 3 < k; p += 4) {
-        const a0 = offA + p * m
-        const a1 = a0 + m
-        const a2 = a1 + m
-        const a3 = a2 + m
-        const b0 = offB + p * n
-        const b1 = b0 + n
-        const b2 = b1 + n
-        const b3 = b2 + n
-        for (let i = 0; i < m; i++) {
-          const x0 = a[a0 + i] as number
-          const x1 = a[a1 + i] as number
-          const x2 = a[a2 + i] as number
-          const x3 = a[a3 + i] as number
-          const rowC = offC + i * n
-          for (let j = 0; j < n; j++) {
-            out[rowC + j] =
-              (out[rowC + j] as number) +
-              x0 * (b[b0 + j] as number) +
-              x1 * (b[b1 + j] as number) +
-              x2 * (b[b2 + j] as number) +
-              x3 * (b[b3 + j] as number)
-          }
-        }
-      }
-      for (; p < k; p++) {
-        const rowA = offA + p * m
-        const rowB = offB + p * n
-        for (let i = 0; i < m; i++) {
-          const aip = a[rowA + i] as number
-          const rowC = offC + i * n
-          for (let j = 0; j < n; j++) out[rowC + j] = (out[rowC + j] as number) + aip * (b[rowB + j] as number)
-        }
-      }
-      return
-    }
-    // A^T B^T: column i of A against row j of B.
-    for (let i = 0; i < m; i++) {
-      const rowC = offC + i * n
-      for (let j = 0; j < n; j++) {
-        const rowB = offB + j * k
-        let s = 0
-        for (let p = 0; p < k; p++) s += (a[offA + p * m + i] as number) * (b[rowB + p] as number)
-        out[rowC + j] = s
-      }
-    }
-    return
-  }
+  const out = allocate(a.dtype, sizeOf(batch) * m * n)
+  // Entry (i, p) of op(A) is at i * sai + p * sap of its matrix and entry (p, j) of op(B) at p * sbp + j * sbj.
   const sai = transA ? 1 : k
   const sap = transA ? m : 1
   const sbp = transB ? 1 : n
   const sbj = transB ? k : 1
-  if (dtype === 'float32' || dtype === 'int32') {
-    const wrapInt = dtype === 'int32'
-    const rowSum = new Float64Array(n)
-    for (let i = 0; i < m; i++) {
-      rowSum.fill(0)
-      for (let p = 0; p < k; p++) {
-        const aip = a[offA + i * sai + p * sap] ?? 0
-        const rowB = offB + p * sbp
-        if (wrapInt)
-          for (let j = 0; j < n; j++) rowSum[j] = ((rowSum[j] as number) + Math.imul(aip, b[rowB + j * sbj] ?? 0)) | 0
-        else for (let j = 0; j < n; j++) rowSum[j] = (rowSum[j] as number) + aip * (b[rowB + j * sbj] ?? 0)
-      }
-      const rowC = offC + i * n
-      for (let j = 0; j < n; j++) out[rowC + j] = rowSum[j] as number
-    }
-    return
+  if (a.dtype === 'int32') {
+    // An int32 product is formed with `Math.imul` and the sum wraps modulo 2^32 at every step, as numpy's int32 `matmul` does.
+    productInt32(a.data as Int32Array, b.data as Int32Array, out as Int32Array, ia, ib, m, k, n, sai, sap, sbp, sbj)
+    return wrap(a.dtype, [...batch, m, n], out)
   }
-  for (let i = 0; i < m; i++) {
-    for (let p = 0; p < k; p++) {
-      const aip = a[offA + i * sai + p * sap] ?? 0
-      const rowB = offB + p * sbp
-      const rowC = offC + i * n
-      for (let j = 0; j < n; j++) out[rowC + j] = (out[rowC + j] ?? 0) + aip * (b[rowB + j * sbj] ?? 0)
+  // float32 and bool take the float64 kernel on widened copies and round once at the store, as BLAS and numpy do for
+  // float32 (a float32 running sum loses 1% on a dot of 1e6 values of 0.1 with ones). The float32 products are exact in a
+  // double; a bool entry is the count of its true products modulo 256, as a `Uint8Array` stored at every step gave.
+  const wide = a.dtype === 'float64'
+  const x = wide ? (a.data as Float64Array) : Float64Array.from(a.data)
+  const y = wide ? (b.data as Float64Array) : Float64Array.from(b.data)
+  const z = wide ? (out as Float64Array) : new Float64Array(out.length)
+  if (m < 4 && n < 4) productSmallFloat64(x, y, z, ia, ib, m, k, n, sai, sap, sbp, sbj)
+  else productFloat64(x, y, z, ia, ib, m, k, n, sai, sap, sbp, sbj)
+  if (!wide) out.set(z)
+  return wrap(a.dtype, [...batch, m, n], out)
+}
+
+// The float64 products of a batch, C = op(A) op(B) with the strides of `matmul`: product t reads the matrices ia[t] of A and
+// ib[t] of B and writes matrix t of C (m x n, row-major). The kernel keeps a 4 x 4 block of C in sixteen locals over the
+// whole contracted axis (four entries of op(A) and four of op(B) read per step, sixteen products added), so C is read and
+// written once instead of once per step: 3 to 4 times the speed of the plain i-p-j loop. The edges take 4 x 1, 1 x 4 and
+// 1 x 1 blocks. Every entry is a sum from 0 over p in ascending order with the product written a * b, the arithmetic of the
+// plain loop, so the bits are the same (no zero skipping: 0 * Infinity and 0 * NaN are NaN, as in IEEE and numpy).
+function productFloat64(
+  a: Float64Array,
+  b: Float64Array,
+  out: Float64Array,
+  ia: Int32Array,
+  ib: Int32Array,
+  m: number,
+  k: number,
+  n: number,
+  sai: number,
+  sap: number,
+  sbp: number,
+  sbj: number,
+): void {
+  const m4 = m - (m % 4)
+  const n4 = n - (n % 4)
+  for (let t = 0; t < ia.length; t++) {
+    const offA = (ia[t] as number) * m * k
+    const offB = (ib[t] as number) * k * n
+    const offC = t * m * n
+    for (let i = 0; i < m4; i += 4) {
+      const a0 = offA + i * sai
+      const a1 = a0 + sai
+      const a2 = a1 + sai
+      const a3 = a2 + sai
+      const c0 = offC + i * n
+      const c1 = c0 + n
+      const c2 = c1 + n
+      const c3 = c2 + n
+      for (let j = 0; j < n4; j += 4) {
+        const b0 = offB + j * sbj
+        const b1 = b0 + sbj
+        const b2 = b1 + sbj
+        const b3 = b2 + sbj
+        let s00 = 0
+        let s01 = 0
+        let s02 = 0
+        let s03 = 0
+        let s10 = 0
+        let s11 = 0
+        let s12 = 0
+        let s13 = 0
+        let s20 = 0
+        let s21 = 0
+        let s22 = 0
+        let s23 = 0
+        let s30 = 0
+        let s31 = 0
+        let s32 = 0
+        let s33 = 0
+        for (let p = 0, pa = 0, pb = 0; p < k; p++, pa += sap, pb += sbp) {
+          const x0 = a[a0 + pa] as number
+          const x1 = a[a1 + pa] as number
+          const x2 = a[a2 + pa] as number
+          const x3 = a[a3 + pa] as number
+          const y0 = b[b0 + pb] as number
+          const y1 = b[b1 + pb] as number
+          const y2 = b[b2 + pb] as number
+          const y3 = b[b3 + pb] as number
+          s00 += x0 * y0
+          s01 += x0 * y1
+          s02 += x0 * y2
+          s03 += x0 * y3
+          s10 += x1 * y0
+          s11 += x1 * y1
+          s12 += x1 * y2
+          s13 += x1 * y3
+          s20 += x2 * y0
+          s21 += x2 * y1
+          s22 += x2 * y2
+          s23 += x2 * y3
+          s30 += x3 * y0
+          s31 += x3 * y1
+          s32 += x3 * y2
+          s33 += x3 * y3
+        }
+        out[c0 + j] = s00
+        out[c0 + j + 1] = s01
+        out[c0 + j + 2] = s02
+        out[c0 + j + 3] = s03
+        out[c1 + j] = s10
+        out[c1 + j + 1] = s11
+        out[c1 + j + 2] = s12
+        out[c1 + j + 3] = s13
+        out[c2 + j] = s20
+        out[c2 + j + 1] = s21
+        out[c2 + j + 2] = s22
+        out[c2 + j + 3] = s23
+        out[c3 + j] = s30
+        out[c3 + j + 1] = s31
+        out[c3 + j + 2] = s32
+        out[c3 + j + 3] = s33
+      }
+      for (let j = n4; j < n; j++) {
+        const bj = offB + j * sbj
+        let s0 = 0
+        let s1 = 0
+        let s2 = 0
+        let s3 = 0
+        for (let p = 0, pa = 0, pb = 0; p < k; p++, pa += sap, pb += sbp) {
+          const y = b[bj + pb] as number
+          s0 += (a[a0 + pa] as number) * y
+          s1 += (a[a1 + pa] as number) * y
+          s2 += (a[a2 + pa] as number) * y
+          s3 += (a[a3 + pa] as number) * y
+        }
+        out[c0 + j] = s0
+        out[c1 + j] = s1
+        out[c2 + j] = s2
+        out[c3 + j] = s3
+      }
+    }
+    for (let i = m4; i < m; i++) {
+      const ai = offA + i * sai
+      const ci = offC + i * n
+      for (let j = 0; j < n4; j += 4) {
+        const b0 = offB + j * sbj
+        const b1 = b0 + sbj
+        const b2 = b1 + sbj
+        const b3 = b2 + sbj
+        let s0 = 0
+        let s1 = 0
+        let s2 = 0
+        let s3 = 0
+        for (let p = 0, pa = 0, pb = 0; p < k; p++, pa += sap, pb += sbp) {
+          const x = a[ai + pa] as number
+          s0 += x * (b[b0 + pb] as number)
+          s1 += x * (b[b1 + pb] as number)
+          s2 += x * (b[b2 + pb] as number)
+          s3 += x * (b[b3 + pb] as number)
+        }
+        out[ci + j] = s0
+        out[ci + j + 1] = s1
+        out[ci + j + 2] = s2
+        out[ci + j + 3] = s3
+      }
+      for (let j = n4; j < n; j++) {
+        const bj = offB + j * sbj
+        let s = 0
+        for (let p = 0, pa = 0, pb = 0; p < k; p++, pa += sap, pb += sbp)
+          s += (a[ai + pa] as number) * (b[bj + pb] as number)
+        out[ci + j] = s
+      }
+    }
+  }
+}
+
+// `productFloat64` for matrices too small for a block of four (fewer than four rows and four columns): one sum per entry,
+// indexed by p times the stride (a batch of 1000 products of 3 x 3 and 3 x 1 takes about 30 µs here, 40 µs through the
+// edge loops of the blocked kernel).
+function productSmallFloat64(
+  a: Float64Array,
+  b: Float64Array,
+  out: Float64Array,
+  ia: Int32Array,
+  ib: Int32Array,
+  m: number,
+  k: number,
+  n: number,
+  sai: number,
+  sap: number,
+  sbp: number,
+  sbj: number,
+): void {
+  for (let t = 0; t < ia.length; t++) {
+    const offA = (ia[t] as number) * m * k
+    const offB = (ib[t] as number) * k * n
+    const offC = t * m * n
+    for (let i = 0; i < m; i++) {
+      const ai = offA + i * sai
+      const ci = offC + i * n
+      for (let j = 0; j < n; j++) {
+        const bj = offB + j * sbj
+        let s = 0
+        for (let p = 0; p < k; p++) s += (a[ai + p * sap] as number) * (b[bj + p * sbp] as number)
+        out[ci + j] = s
+      }
+    }
+  }
+}
+
+// The int32 form of `productFloat64`: the same 4 x 4 blocks, each step adding `Math.imul` of the two entries and wrapping the
+// running sum to int32 (`| 0`), the arithmetic of the plain loop, so the result is the same; the edges are plain sums.
+function productInt32(
+  a: Int32Array,
+  b: Int32Array,
+  out: Int32Array,
+  ia: Int32Array,
+  ib: Int32Array,
+  m: number,
+  k: number,
+  n: number,
+  sai: number,
+  sap: number,
+  sbp: number,
+  sbj: number,
+): void {
+  const m4 = m - (m % 4)
+  const n4 = n - (n % 4)
+  for (let t = 0; t < ia.length; t++) {
+    const offA = (ia[t] as number) * m * k
+    const offB = (ib[t] as number) * k * n
+    const offC = t * m * n
+    for (let i = 0; i < m4; i += 4) {
+      const a0 = offA + i * sai
+      const a1 = a0 + sai
+      const a2 = a1 + sai
+      const a3 = a2 + sai
+      const c0 = offC + i * n
+      const c1 = c0 + n
+      const c2 = c1 + n
+      const c3 = c2 + n
+      for (let j = 0; j < n4; j += 4) {
+        const b0 = offB + j * sbj
+        const b1 = b0 + sbj
+        const b2 = b1 + sbj
+        const b3 = b2 + sbj
+        let s00 = 0
+        let s01 = 0
+        let s02 = 0
+        let s03 = 0
+        let s10 = 0
+        let s11 = 0
+        let s12 = 0
+        let s13 = 0
+        let s20 = 0
+        let s21 = 0
+        let s22 = 0
+        let s23 = 0
+        let s30 = 0
+        let s31 = 0
+        let s32 = 0
+        let s33 = 0
+        for (let p = 0, pa = 0, pb = 0; p < k; p++, pa += sap, pb += sbp) {
+          const x0 = a[a0 + pa] as number
+          const x1 = a[a1 + pa] as number
+          const x2 = a[a2 + pa] as number
+          const x3 = a[a3 + pa] as number
+          const y0 = b[b0 + pb] as number
+          const y1 = b[b1 + pb] as number
+          const y2 = b[b2 + pb] as number
+          const y3 = b[b3 + pb] as number
+          s00 = (s00 + Math.imul(x0, y0)) | 0
+          s01 = (s01 + Math.imul(x0, y1)) | 0
+          s02 = (s02 + Math.imul(x0, y2)) | 0
+          s03 = (s03 + Math.imul(x0, y3)) | 0
+          s10 = (s10 + Math.imul(x1, y0)) | 0
+          s11 = (s11 + Math.imul(x1, y1)) | 0
+          s12 = (s12 + Math.imul(x1, y2)) | 0
+          s13 = (s13 + Math.imul(x1, y3)) | 0
+          s20 = (s20 + Math.imul(x2, y0)) | 0
+          s21 = (s21 + Math.imul(x2, y1)) | 0
+          s22 = (s22 + Math.imul(x2, y2)) | 0
+          s23 = (s23 + Math.imul(x2, y3)) | 0
+          s30 = (s30 + Math.imul(x3, y0)) | 0
+          s31 = (s31 + Math.imul(x3, y1)) | 0
+          s32 = (s32 + Math.imul(x3, y2)) | 0
+          s33 = (s33 + Math.imul(x3, y3)) | 0
+        }
+        out[c0 + j] = s00
+        out[c0 + j + 1] = s01
+        out[c0 + j + 2] = s02
+        out[c0 + j + 3] = s03
+        out[c1 + j] = s10
+        out[c1 + j + 1] = s11
+        out[c1 + j + 2] = s12
+        out[c1 + j + 3] = s13
+        out[c2 + j] = s20
+        out[c2 + j + 1] = s21
+        out[c2 + j + 2] = s22
+        out[c2 + j + 3] = s23
+        out[c3 + j] = s30
+        out[c3 + j + 1] = s31
+        out[c3 + j + 2] = s32
+        out[c3 + j + 3] = s33
+      }
+    }
+    // The right edge of the full row blocks, then the rows below them.
+    for (let i = 0; i < m; i++) {
+      const ai = offA + i * sai
+      const ci = offC + i * n
+      for (let j = i < m4 ? n4 : 0; j < n; j++) {
+        const bj = offB + j * sbj
+        let s = 0
+        for (let p = 0, pa = 0, pb = 0; p < k; p++, pa += sap, pb += sbp) {
+          s = (s + Math.imul(a[ai + pa] as number, b[bj + pb] as number)) | 0
+        }
+        out[ci + j] = s
+      }
     }
   }
 }
@@ -239,12 +363,11 @@ export function transpose<D extends DType>(x: Tensor<D>, perm: readonly number[]
   const outShape = perm.map((p) => x.shape[p] ?? 1)
   const inStrides = stridesOf(x.shape)
   const out = allocate(x.dtype, x.data.length)
-  walkStrided(
+  gatherStrided(
+    out,
+    x.data,
     outShape,
     perm.map((p) => inStrides[p] ?? 0),
-    (i, offset) => {
-      out[i] = x.data[offset] ?? 0
-    },
   )
   return wrap(x.dtype, outShape, out)
 }
@@ -287,12 +410,11 @@ export function slice<D extends DType>(
   const strides = stridesOf(x.shape)
   const base = starts.reduce((acc, s, i) => acc + s * (strides[i] ?? 0), 0)
   const out = allocate(x.dtype, sizeOf(outShape))
-  walkStrided(
+  gatherStrided(
+    out,
+    x.data,
     outShape,
     strides.map((s, i) => s * (steps[i] ?? 1)),
-    (i, offset) => {
-      out[i] = x.data[offset] ?? 0
-    },
     base,
   )
   return wrap(x.dtype, outShape, out)
@@ -307,13 +429,13 @@ export function sliceScatter<D extends DType>(
   const strides = stridesOf(shape)
   const base = starts.reduce((acc, s, i) => acc + s * (strides[i] ?? 0), 0)
   const out = allocate(values.dtype, sizeOf(shape))
-  walkStrided(
+  scatterStrided(
+    out,
+    values.data,
     values.shape,
     strides.map((s, i) => s * (steps[i] ?? 1)),
-    (i, offset) => {
-      out[offset] = (out[offset] ?? 0) + (values.data[i] ?? 0)
-    },
     base,
+    true,
   )
   return wrap(values.dtype, shape, out)
 }
@@ -350,14 +472,7 @@ export function pad<D extends DType>(
   if (fill !== 0) out.fill(fill)
   const strides = stridesOf(shape)
   const base = widths.reduce((acc, [before], a) => acc + before * (strides[a] ?? 0), 0)
-  walkStrided(
-    x.shape,
-    strides,
-    (i, offset) => {
-      out[offset] = x.data[i] ?? 0
-    },
-    base,
-  )
+  scatterStrided(out, x.data, x.shape, strides, base, false)
   return wrap(x.dtype, shape, out)
 }
 

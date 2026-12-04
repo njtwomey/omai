@@ -1,10 +1,22 @@
 // `solve` with an `assume` option (numerics review, structure-aware routes): the structure is taken as known and the matching route runs.
 // Each route is checked against the general LU route to 1e-12, on well-conditioned and on graded matrices, and its violations.
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive } from '../../autodiff/index.ts'
+import { checkPrimitive, grad, vmap } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
+import {
+  matmul,
+  reshape,
+  square,
+  sub,
+  sum,
+  tensor,
+  toArray,
+  toFlat,
+  transpose,
+  type Value,
+} from '../../tensor/index.ts'
 import * as L from './index.ts'
+import type { SolveAssumption } from './lu.ts'
 
 /** A deterministic pseudo-random sequence in [-0.5, 0.5). */
 function sequence(seed: number): () => number {
@@ -52,6 +64,87 @@ describe('solve with assume', () => {
       },
     )
   }
+
+  for (const assume of ['diagonal', 'lower', 'upper', 'spd'] as const) {
+    it.each([1, 2, 5, 20])(
+      `inv and slogdet with assume '${assume}' agree with the general route to 1e-12 at n = %i`,
+      (n) => {
+        const a = structures[assume](n)
+        expect(relativeGap(toFlat(L.inv(a, { assume })), toFlat(L.inv(a)))).toBeLessThan(1e-12)
+        const routed = L.slogdet(a, { assume })
+        const lu = L.slogdet(a)
+        expect(toFlat(routed.sign)).toEqual(toFlat(lu.sign))
+        expect(relativeGap(toFlat(routed.logabsdet), toFlat(lu.logabsdet))).toBeLessThan(1e-12)
+      },
+    )
+  }
+
+  it('inv and slogdet are differentiable on every route, and read only what the route reads', () => {
+    const cases: [SolveAssumption, number[][]][] = [
+      [
+        'diagonal',
+        [
+          [2, 0, 0],
+          [0, -3, 0],
+          [0, 0, 1.5],
+        ],
+      ],
+      [
+        'lower',
+        [
+          [2, 0, 0],
+          [0.5, 3, 0],
+          [0.2, -0.4, 1.5],
+        ],
+      ],
+      [
+        'upper',
+        [
+          [2, 0.5, 0.2],
+          [0, -3, -0.4],
+          [0, 0, 1.5],
+        ],
+      ],
+      [
+        'spd',
+        [
+          [4, 1, 0.5],
+          [1, 3, 0.2],
+          [0.5, 0.2, 2],
+        ],
+      ],
+    ]
+    for (const [assume, a] of cases) {
+      const options = { rtol: 1e-5, atol: 1e-7 }
+      expect(checkPrimitive((x) => L.inv(x as Value, { assume }), [tensor(a)], options).failures).toEqual([])
+      expect(checkPrimitive((x) => L.slogdet(x as Value, { assume }).logabsdet, [tensor(a)], options).failures).toEqual(
+        [],
+      )
+    }
+    // A triangle's log-determinant reads its diagonal: the sign is that of the product of the diagonal.
+    const { sign, logabsdet } = L.slogdet(
+      [
+        [-2, 99],
+        [0, 3],
+      ],
+      { assume: 'upper' },
+    )
+    expect([toArray(sign), toArray(logabsdet)]).toEqual([-1, Math.log(6)])
+    expect(
+      toArray(
+        L.inv(
+          [
+            [2, 99],
+            [1, 4],
+          ],
+          { assume: 'lower' },
+        ),
+      ),
+    ).toEqual([
+      [0.5, 0],
+      [-0.125, 0.25],
+    ])
+  })
 
   it("'general' and no option are the same route", () => {
     const a = [
@@ -263,5 +356,139 @@ describe('solve with assume', () => {
       )
       expect(report.failures).toEqual([])
     }
+  })
+})
+
+/** Every entry equal as by Object.is (the same bits, the sign of zero included). */
+function expectSameBits(actual: unknown, expected: unknown): void {
+  const a = [actual].flat(4) as number[]
+  const e = [expected].flat(4) as number[]
+  expect(a.length).toBe(e.length)
+  for (const [i, v] of a.entries()) expect(Object.is(v, e[i]), `entry ${i}: ${v} against ${e[i]}`).toBe(true)
+}
+
+describe('solve with one matrix for a batch of right-hand sides (numerics efficiency review, NE-4)', () => {
+  // One LU for the whole batch, and the triangular passes over all the members' columns: each column gets the operations it
+  // gets alone, so the result has the bits of the member-by-member solves.
+  const rnd = sequence(23)
+  const n = 6
+  const a = tensor(matrixOf(n, (i, j) => (i === j ? 3 : 0) + rnd()))
+  const b = tensor(Array.from({ length: 5 }, () => matrixOf(n, () => rnd()).map((row) => row.slice(0, 2))))
+  const members = (toArray(b) as number[][][]).map((m) => tensor(m))
+
+  it('gives the bits of the member-by-member solves, directly and under vmap', () => {
+    const batched = toArray(L.solve(a, b))
+    expectSameBits(
+      batched,
+      members.map((m) => toArray(L.solve(a, m))),
+    )
+    expectSameBits(toArray(vmap((m: Value) => L.solve(a, m))(b)), batched)
+    const vectors = reshape(transpose(b, [0, 2, 1]), [10, n])
+    const one = (toArray(vectors) as number[][]).map((v) => toArray(L.solve(a, v)))
+    expectSameBits(toArray(vmap((v: Value) => L.solve(a, v))(vectors)), one)
+  })
+
+  it('solves A x = b to 1e-12 of the residual, and keeps the leading axes of a matrix of batch shape [1]', () => {
+    const x = L.solve(a, b)
+    const residual = toFlat(sub(matmul(a, x), b))
+    expect(Math.max(...residual.map(Math.abs))).toBeLessThan(1e-12)
+    const leading = L.solve(reshape(a, [1, n, n]), b)
+    expect(leading.shape).toEqual([5, n, 2])
+    expectSameBits(toArray(leading), toArray(x))
+  })
+
+  it('has the gradients of the member-by-member solves in the right-hand side and in the matrix', () => {
+    const inB = (x: Value): Value => sum(square(L.solve(a, x)))
+    expectSameBits(
+      toArray(grad(inB)(b)),
+      members.map((m) => toArray(grad(inB)(m))),
+    )
+    // A matrix that is differentiated takes the same route, factored once, and its cotangent is the sum over the batch.
+    const inA = (m: Value): Value => sum(square(L.solve(m, b)))
+    const g = toFlat(grad(inA)(a))
+    const summed = members.map((m) => toFlat(grad((mm: Value) => sum(square(L.solve(mm, m))))(a)))
+    expect(
+      relativeGap(
+        g,
+        summed.reduce((s, v) => s.map((x, i) => x + (v[i] ?? 0))),
+      ),
+    ).toBeLessThan(1e-12)
+  })
+})
+
+describe('solve checks the rows of the right-hand side (NC-1)', () => {
+  const a = [
+    [2, 0.5],
+    [0.5, 2],
+  ]
+
+  it('throws shape where it used to answer: extra rows, missing rows, a longer vector (numpy.linalg.solve raises too)', () => {
+    const calls: [unknown, RegExp][] = [
+      [
+        [
+          [1, 2],
+          [3, 4],
+          [5, 6],
+        ],
+        /solve: the right-hand side of shape \[3, 2\] has 3 rows, but the matrix of shape \[2, 2\] needs 2/,
+      ],
+      [[[1, 2]], /shape \[1, 2\] has 1 row,/],
+      [[1, 2, 3], /shape \[3\] has 3 rows/],
+    ]
+    for (const [b, message] of calls) {
+      expect(() => L.solve(a, b as number[])).toThrow(message)
+      try {
+        L.solve(a, b as number[])
+      } catch (error) {
+        expect((error as OmaiError).code).toBe('shape')
+      }
+    }
+  })
+
+  it('throws for a batch of vectors given as [B, n] instead of broadcasting it to [B, B, n]', () => {
+    const stackOfMatrices = tensor([a, a, a])
+    expect(() =>
+      L.solve(stackOfMatrices, [
+        [1, 2],
+        [3, 4],
+        [5, 6],
+      ]),
+    ).toThrow(
+      /shape \[3, 2\] has 3 rows, but the matrix of shape \[3, 2, 2\] needs 2; a batch of vectors goes as \[\.\.\., n, 1\]/,
+    )
+    expect(
+      L.solve(stackOfMatrices, [
+        [[1], [2]],
+        [[3], [4]],
+        [[5], [6]],
+      ]).shape,
+    ).toEqual([3, 2, 1])
+  })
+
+  it('checks every route of assume, under the name solve', () => {
+    for (const assume of ['general', 'spd', 'lower', 'upper', 'diagonal'] as const)
+      expect(() => L.solve(a, [1, 2, 3], { assume })).toThrow(/^solve: the right-hand side of shape \[3\] has 3 rows/)
+  })
+
+  it('checks inside vmap and in the primitive, and leaves a matrix that is not square to its own error', () => {
+    expect(() => vmap((v: Value) => L.solve(a, v))(tensor([[1, 2, 3]]))).toThrow(/has 3 rows/)
+    expect(() =>
+      L.choSolve(
+        [
+          [2, 0],
+          [1, 1],
+        ],
+        [[1], [2], [3]],
+      ),
+    ).toThrow(/choSolve: the right-hand side of shape \[3, 1\]/)
+    expect(() =>
+      L.solve(
+        [
+          [1, 2, 3],
+          [4, 5, 6],
+        ],
+        [1, 2],
+      ),
+    ).toThrow('solve: expected a square matrix, got 2 x 3')
   })
 })

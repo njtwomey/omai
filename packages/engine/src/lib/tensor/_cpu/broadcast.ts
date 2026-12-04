@@ -70,76 +70,82 @@ export function planBroadcast(shape: Shape, operands: readonly Shape[]): Broadca
 }
 
 type Data = Storage<DType>
+type F64 = Float64Array
 
-/** A loop over one output row of `n` elements starting at `o`; `sa` and `sb` (0 or 1) say whether each operand advances. */
-export type Row2 = (
-  out: Data,
+/**
+ * A loop over `rows` contiguous output rows of `n` elements, the first starting at `o`. Within a row each operand advances
+ * by its stride `sa`, `sb` (0 or 1); from one row to the next its start moves by `ra`, `rb`. One call runs a whole block
+ * of rows, so the call into an operation's loop (a call site every operation shares, and so megamorphic) is made once per
+ * block, not once per row: a narrow row such as `[10000, 3] + [3]` no longer pays a call for every three elements.
+ */
+export type Rows2<O extends Data = Data, I extends Data = Data> = (
+  out: O,
   o: number,
-  ad: Data,
+  ad: I,
   ia: number,
   sa: number,
-  bd: Data,
+  ra: number,
+  bd: I,
   ib: number,
   sb: number,
+  rb: number,
   n: number,
+  rows: number,
 ) => void
 
-/** The row loop of a ternary operation (`where`): each operand has its own stride (0 or 1). */
-export type Row3 = (
-  out: Data,
+/** The row loop of a ternary operation (`where`): each operand has its own stride in a row (0 or 1) and from row to row. */
+export type Rows3<O extends Data = Data> = (
+  out: O,
   o: number,
   cd: Data,
   ic: number,
   sc: number,
-  ad: Data,
+  rc: number,
+  ad: O,
   ia: number,
   sa: number,
-  bd: Data,
+  ra: number,
+  bd: O,
   ib: number,
   sb: number,
+  rb: number,
   n: number,
+  rows: number,
 ) => void
 
-/** Run a row loop over the plan of two operands (output rows are contiguous). */
-export function runRows2(row: Row2, out: Data, a: Data, b: Data, plan: BroadcastPlan): void {
+/** Run a row loop over the plan of two operands: one call per block of rows along the plan's third axis. */
+export function runRows2<O extends Data, I extends Data>(
+  rows: Rows2<O, I>,
+  out: O,
+  a: I,
+  b: I,
+  plan: BroadcastPlan,
+): void {
   const [e0, e1, e2, n] = plan.extents
   const [a0, a1, a2, a3] = plan.strides[0] as Axes4
   const [b0, b1, b2, b3] = plan.strides[1] as Axes4
+  const block = e2 * n
   let o = 0
   for (let i0 = 0; i0 < e0; i0++)
-    for (let i1 = 0; i1 < e1; i1++)
-      for (let i2 = 0; i2 < e2; i2++) {
-        row(out, o, a, i0 * a0 + i1 * a1 + i2 * a2, a3, b, i0 * b0 + i1 * b1 + i2 * b2, b3, n)
-        o += n
-      }
+    for (let i1 = 0; i1 < e1; i1++) {
+      rows(out, o, a, i0 * a0 + i1 * a1, a3, a2, b, i0 * b0 + i1 * b1, b3, b2, n, e2)
+      o += block
+    }
 }
 
 /** Run a row loop over the plan of three operands. */
-export function runRows3(row: Row3, out: Data, c: Data, a: Data, b: Data, plan: BroadcastPlan): void {
+export function runRows3<O extends Data>(rows: Rows3<O>, out: O, c: Data, a: O, b: O, plan: BroadcastPlan): void {
   const [e0, e1, e2, n] = plan.extents
   const [c0, c1, c2, c3] = plan.strides[0] as Axes4
   const [a0, a1, a2, a3] = plan.strides[1] as Axes4
   const [b0, b1, b2, b3] = plan.strides[2] as Axes4
+  const block = e2 * n
   let o = 0
   for (let i0 = 0; i0 < e0; i0++)
-    for (let i1 = 0; i1 < e1; i1++)
-      for (let i2 = 0; i2 < e2; i2++) {
-        row(
-          out,
-          o,
-          c,
-          i0 * c0 + i1 * c1 + i2 * c2,
-          c3,
-          a,
-          i0 * a0 + i1 * a1 + i2 * a2,
-          a3,
-          b,
-          i0 * b0 + i1 * b1 + i2 * b2,
-          b3,
-          n,
-        )
-        o += n
-      }
+    for (let i1 = 0; i1 < e1; i1++) {
+      rows(out, o, c, i0 * c0 + i1 * c1, c3, c2, a, i0 * a0 + i1 * a1, a3, a2, b, i0 * b0 + i1 * b1, b3, b2, n, e2)
+      o += block
+    }
 }
 
 /** Copy one operand to the output through its plan: rows that repeat an element are filled, the others copied. */
@@ -180,105 +186,399 @@ export function powKernel(a: number, b: number): number {
 
 // One loop per operation, written out (a closure per element would be megamorphic and keep the loops from being compiled
 // to straight-line code). Each takes the three layouts of an inner row: both operands advance, only the second, only the
-// first. A row where neither advances never occurs (the output extent would be 1 and is dropped by the plan).
+// first. A row where neither advances never occurs (the output extent would be 1 and is dropped by the plan). Rows of at
+// most `NARROW` elements are run a column at a time instead (every row's element j, then every row's element j + 1): the
+// per-row cost of a loop over three elements is larger than the three elements (`[10000, 3] + [3]`: 110 against 73 µs),
+// and a column is one long strided loop. Each output element is the same operation on the same operands either way.
+//
+// The float64 operations have a second copy of their loops (the tables ending in `64`), run only on float64 storage. V8 keeps
+// the type feedback of an element access per place in the source, so one loop that serves float64, float32, int32 and bool
+// storage becomes polymorphic as soon as a program uses two of them (labels, masks), and its float64 runs get 1.3 to 2 times
+// slower; a copy that only ever sees `Float64Array` stays monomorphic. The copies compute the same IEEE operations.
+//
+// Comparisons store `Number(a < b)`, which compiles without a branch, rather than `a < b ? 1 : 0`, whose branch mispredicts on
+// data with no pattern (three to four times slower on random values); the stored values are the same 0 and 1.
 
-export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'pow' | 'maxShare', Row2> = {
-  add: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) + (bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x + (bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) + y
+/** Rows of at most this many elements are run a column at a time (measured: the column loop wins up to 8, ties at 12). */
+const NARROW = 8
+
+export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'pow' | 'maxShare', Rows2> = {
+  add: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) + (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) + (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x + (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) + y
   },
-  sub: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) - (bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x - (bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) - y
+  sub: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) - (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) - (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x - (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) - y
   },
-  mul: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) * (bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x * (bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) * y
+  mul: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) * (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) * (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x * (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) * y
   },
-  div: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) / (bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x / (bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) / y
+  div: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) / (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) / (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x / (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) / y
   },
   // Math.max and Math.min propagate NaN and order the zeros, which is what the general path's guarded call computes.
-  max: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = Math.max(ad[ia + j] as number, bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.max(x, bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.max(ad[ia + j] as number, y)
+  max: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Math.max(ad[i] as number, bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Math.max(ad[ia + j] as number, bd[ib + j] as number)
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.max(x, bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.max(ad[ia + j] as number, y)
   },
-  min: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.min(x, bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, y)
+  min: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Math.min(ad[i] as number, bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, bd[ib + j] as number)
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.min(x, bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, y)
   },
-  pow: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, bd[ib + j] as number)
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = powKernel(x, bd[ib + j] as number)
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, y)
+  pow: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = powKernel(ad[i] as number, bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, bd[ib + j] as number)
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = powKernel(x, bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, y)
   },
   // The share of the derivative of max(a, b) that goes to a (1, 1/2 or 0; 0 for NaN), without a branch.
-  maxShare: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) {
-        const x = ad[ia + j] as number
-        const y = bd[ib + j] as number
-        out[o + j] = Number(x > y) + 0.5 * Number(x === y)
-      }
-    else if (sa === 0)
-      for (let j = 0, x = ad[ia] as number; j < n; j++) {
-        const y = bd[ib + j] as number
-        out[o + j] = Number(x > y) + 0.5 * Number(x === y)
-      }
+  maxShare: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb) {
+          const x = ad[i] as number
+          const y = bd[k] as number
+          out[p] = Number(x > y) + 0.5 * Number(x === y)
+        }
     else
-      for (let j = 0, y = bd[ib] as number; j < n; j++) {
-        const x = ad[ia + j] as number
-        out[o + j] = Number(x > y) + 0.5 * Number(x === y)
-      }
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) {
+            const x = ad[ia + j] as number
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) {
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else
+          for (let j = 0, y = bd[ib] as number; j < n; j++) {
+            const x = ad[ia + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
   },
 }
 
-export const compareRows: Record<CompareKernel, Row2> = {
-  eq: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = ad[ia + j] === bd[ib + j] ? 1 : 0
-    else if (sa === 0) for (let j = 0, x = ad[ia]; j < n; j++) out[o + j] = x === bd[ib + j] ? 1 : 0
-    else for (let j = 0, y = bd[ib]; j < n; j++) out[o + j] = ad[ia + j] === y ? 1 : 0
+/** The arithmetic row loops again, for float64 storage only (see above); `pow` is dominated by its call and has none. */
+export const arithmeticRows64: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'maxShare', Rows2<F64, F64>> = {
+  add: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) + (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) + (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x + (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) + y
   },
-  ne: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = ad[ia + j] !== bd[ib + j] ? 1 : 0
-    else if (sa === 0) for (let j = 0, x = ad[ia]; j < n; j++) out[o + j] = x !== bd[ib + j] ? 1 : 0
-    else for (let j = 0, y = bd[ib]; j < n; j++) out[o + j] = ad[ia + j] !== y ? 1 : 0
+  sub: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) - (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) - (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x - (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) - y
   },
-  lt: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) < (bd[ib + j] as number) ? 1 : 0
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x < (bd[ib + j] as number) ? 1 : 0
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) < y ? 1 : 0
+  mul: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) * (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) * (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x * (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) * y
   },
-  le: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) <= (bd[ib + j] as number) ? 1 : 0
-    else if (sa === 0)
-      for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x <= (bd[ib + j] as number) ? 1 : 0
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) <= y ? 1 : 0
+  div: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = (ad[i] as number) / (bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) / (bd[ib + j] as number)
+        else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x / (bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) / y
   },
-  gt: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) > (bd[ib + j] as number) ? 1 : 0
-    else if (sa === 0) for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x > (bd[ib + j] as number) ? 1 : 0
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) > y ? 1 : 0
+  max: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Math.max(ad[i] as number, bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Math.max(ad[ia + j] as number, bd[ib + j] as number)
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.max(x, bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.max(ad[ia + j] as number, y)
   },
-  ge: (out, o, ad, ia, sa, bd, ib, sb, n) => {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = (ad[ia + j] as number) >= (bd[ib + j] as number) ? 1 : 0
-    else if (sa === 0)
-      for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = x >= (bd[ib + j] as number) ? 1 : 0
-    else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = (ad[ia + j] as number) >= y ? 1 : 0
+  min: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Math.min(ad[i] as number, bd[k] as number)
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, bd[ib + j] as number)
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.min(x, bd[ib + j] as number)
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, y)
+  },
+  // The share of the derivative of max(a, b) that goes to a (1, 1/2 or 0; 0 for NaN), without a branch.
+  maxShare: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb) {
+          const x = ad[i] as number
+          const y = bd[k] as number
+          out[p] = Number(x > y) + 0.5 * Number(x === y)
+        }
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) {
+            const x = ad[ia + j] as number
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) {
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else
+          for (let j = 0, y = bd[ib] as number; j < n; j++) {
+            const x = ad[ia + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+  },
+}
+
+export const compareRows: Record<CompareKernel, Rows2> = {
+  eq: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number(ad[i] === bd[k])
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = Number(ad[ia + j] === bd[ib + j])
+        else if (sa === 0) for (let j = 0, x = ad[ia]; j < n; j++) out[o + j] = Number(x === bd[ib + j])
+        else for (let j = 0, y = bd[ib]; j < n; j++) out[o + j] = Number(ad[ia + j] === y)
+  },
+  ne: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number(ad[i] !== bd[k])
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = Number(ad[ia + j] !== bd[ib + j])
+        else if (sa === 0) for (let j = 0, x = ad[ia]; j < n; j++) out[o + j] = Number(x !== bd[ib + j])
+        else for (let j = 0, y = bd[ib]; j < n; j++) out[o + j] = Number(ad[ia + j] !== y)
+  },
+  lt: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) < (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) < (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x < (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) < y)
+  },
+  le: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) <= (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) <= (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x <= (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) <= y)
+  },
+  gt: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) > (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) > (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x > (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) > y)
+  },
+  ge: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) >= (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) >= (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x >= (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) >= y)
+  },
+}
+
+/** The comparison row loops again, for two float64 operands only (see above). */
+export const compareRows64: Record<CompareKernel, Rows2<Uint8Array, F64>> = {
+  eq: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number(ad[i] === bd[k])
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = Number(ad[ia + j] === bd[ib + j])
+        else if (sa === 0) for (let j = 0, x = ad[ia]; j < n; j++) out[o + j] = Number(x === bd[ib + j])
+        else for (let j = 0, y = bd[ib]; j < n; j++) out[o + j] = Number(ad[ia + j] === y)
+  },
+  ne: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number(ad[i] !== bd[k])
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1) for (let j = 0; j < n; j++) out[o + j] = Number(ad[ia + j] !== bd[ib + j])
+        else if (sa === 0) for (let j = 0, x = ad[ia]; j < n; j++) out[o + j] = Number(x !== bd[ib + j])
+        else for (let j = 0, y = bd[ib]; j < n; j++) out[o + j] = Number(ad[ia + j] !== y)
+  },
+  lt: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) < (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) < (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x < (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) < y)
+  },
+  le: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) <= (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) <= (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x <= (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) <= y)
+  },
+  gt: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) > (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) > (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x > (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) > y)
+  },
+  ge: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb)
+          out[p] = Number((ad[i] as number) >= (bd[k] as number))
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = Number((ad[ia + j] as number) >= (bd[ib + j] as number))
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Number(x >= (bd[ib + j] as number))
+        else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Number((ad[ia + j] as number) >= y)
   },
 }
 
@@ -286,14 +586,47 @@ export const compareRows: Record<CompareKernel, Row2> = {
  * `where`: the layouts of a condition in full (the usual case) get a loop each, with a repeated operand read once; the rest
  * (a repeated condition) take the strided loop.
  */
-export const whereRow: Row3 = (out, o, cd, ic, sc, ad, ia, sa, bd, ib, sb, n) => {
-  if (sc === 1) {
-    if (sa === 1 && sb === 1)
-      for (let j = 0; j < n; j++) out[o + j] = cd[ic + j] ? (ad[ia + j] as number) : (bd[ib + j] as number)
-    else if (sa === 0 && sb === 1)
-      for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = cd[ic + j] ? x : (bd[ib + j] as number)
-    else if (sa === 1)
-      for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = cd[ic + j] ? (ad[ia + j] as number) : y
-    else for (let j = 0, x = ad[ia] as number, y = bd[ib] as number; j < n; j++) out[o + j] = cd[ic + j] ? x : y
-  } else for (let j = 0; j < n; j++) out[o + j] = cd[ic] ? (ad[ia + j * sa] as number) : (bd[ib + j * sb] as number)
+export const whereRows: Rows3 = (out, o, cd, ic, sc, rc, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+  if (n <= NARROW)
+    for (let j = 0; j < n; j++)
+      for (
+        let r = 0, p = o + j, c = ic + j * sc, i = ia + j * sa, k = ib + j * sb;
+        r < rows;
+        r++, p += n, c += rc, i += ra, k += rb
+      )
+        out[p] = cd[c] ? (ad[i] as number) : (bd[k] as number)
+  else
+    for (let r = 0; r < rows; r++, o += n, ic += rc, ia += ra, ib += rb)
+      if (sc === 1) {
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = cd[ic + j] ? (ad[ia + j] as number) : (bd[ib + j] as number)
+        else if (sa === 0 && sb === 1)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = cd[ic + j] ? x : (bd[ib + j] as number)
+        else if (sa === 1)
+          for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = cd[ic + j] ? (ad[ia + j] as number) : y
+        else for (let j = 0, x = ad[ia] as number, y = bd[ib] as number; j < n; j++) out[o + j] = cd[ic + j] ? x : y
+      } else for (let j = 0; j < n; j++) out[o + j] = cd[ic] ? (ad[ia + j * sa] as number) : (bd[ib + j * sb] as number)
+}
+
+/** The `where` row loop again, for float64 operands only (see above). */
+export const whereRows64: Rows3<F64> = (out, o, cd, ic, sc, rc, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+  if (n <= NARROW)
+    for (let j = 0; j < n; j++)
+      for (
+        let r = 0, p = o + j, c = ic + j * sc, i = ia + j * sa, k = ib + j * sb;
+        r < rows;
+        r++, p += n, c += rc, i += ra, k += rb
+      )
+        out[p] = cd[c] ? (ad[i] as number) : (bd[k] as number)
+  else
+    for (let r = 0; r < rows; r++, o += n, ic += rc, ia += ra, ib += rb)
+      if (sc === 1) {
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) out[o + j] = cd[ic + j] ? (ad[ia + j] as number) : (bd[ib + j] as number)
+        else if (sa === 0 && sb === 1)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = cd[ic + j] ? x : (bd[ib + j] as number)
+        else if (sa === 1)
+          for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = cd[ic + j] ? (ad[ia + j] as number) : y
+        else for (let j = 0, x = ad[ia] as number, y = bd[ib] as number; j < n; j++) out[o + j] = cd[ic + j] ? x : y
+      } else for (let j = 0; j < n; j++) out[o + j] = cd[ic] ? (ad[ia + j * sa] as number) : (bd[ib + j * sb] as number)
 }

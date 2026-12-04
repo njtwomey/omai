@@ -115,6 +115,18 @@ describe('the iterative base', () => {
     expect(s.fork(1).fittedAt(1).params).toEqual({ mean: 1 })
   })
 
+  it('fits without checkpoints: the tape of a session with a past, less its checkpoints', () => {
+    const fitted = mean.fit(data, { key: key(1) })
+    const s = mean.session(data, { key: key(1), mode: 'eager' })
+    expect(s.run().events.some((e) => e.type === 'checkpoint')).toBe(true)
+    expect(fitted.run.events).toEqual(s.run().events.filter((e) => e.type !== 'checkpoint'))
+    expect(fitted.params).toEqual(s.fittedAt(s.t).params)
+    // A session without a past gives an earlier step by replaying from the start.
+    const bare = mean.session(data, { key: key(1), mode: 'eager', past: false })
+    expect(bare.run().events.some((e) => e.type === 'checkpoint')).toBe(false)
+    expect([bare.fittedAt(2).params, bare.fittedAt(0).params]).toEqual([{ mean: 1.5 }, { mean: 0 }])
+  })
+
   it('takes hyperparameter changes through with() and runs restarts', () => {
     const shrunk = mean.with({ shrink: 0.5 })
     expect(shrunk.fit(data).params.mean).toBeLessThan(3)

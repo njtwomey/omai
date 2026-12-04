@@ -251,6 +251,39 @@ const argsortPrimitive: Primitive<{ readonly axis: number; readonly descending: 
   zeroDerivative: true,
 })
 
+interface TopkParams {
+  readonly axis: number
+  readonly k: number
+  readonly largest: boolean
+}
+
+/** The first `k` indices of `argsort` along an axis, by the backend's selection kernel where it has one. */
+function argtopkKernel(x: Tensor, p: TopkParams): Tensor<'int32'> {
+  const fast = x.backend.argtopk?.(x, p.k, p.axis, p.largest)
+  if (fast !== undefined) return fast
+  const order = x.backend.argsort(x, p.axis, p.largest)
+  return x.backend.slice(
+    order,
+    x.shape.map(() => 0),
+    x.shape.map((n, a) => (a === p.axis ? Math.min(p.k, n) : n)),
+    x.shape.map(() => 1),
+  )
+}
+
+const argtopkPrimitive: Primitive<TopkParams> = definePrimitive<TopkParams>({
+  name: 'argtopk',
+  abstractEval: (xs, p) => [
+    { shape: arg(xs, 0).shape.map((n, a) => (a === p.axis ? Math.min(p.k, n) : n)), dtype: 'int32' },
+  ],
+  impl: (xs, p) => [argtopkKernel(arg(xs, 0), p)],
+  batch: (xs, ds, p) => {
+    const d = arg(ds, 0) ?? 0
+    const params = { axis: batchedAxis(p.axis, d), k: p.k, largest: p.largest }
+    return { outputs: [bind1(argtopkPrimitive, [arg(xs, 0)], params)], dims: [d] }
+  },
+  zeroDerivative: true,
+})
+
 /** Python slice semantics for one axis: negative indices count from the end; out-of-range bounds are clamped. */
 function normaliseSlice(
   n: number,
@@ -518,7 +551,8 @@ export function sort(x: TensorLike, axis = -1, descending = false): Value {
 /**
  * The `k` largest (or smallest) values along an axis and their indices. NaN is never "largest" nor "smallest": it sorts
  * last in both directions, as in {@link sort} (torch ranks NaN as the largest value). A `k` above the length returns
- * everything.
+ * everything. The order is that of {@link argsort} (ties by position); the indices are found by a bounded selection, not a
+ * sort of the whole axis.
  *
  * @param x - Input.
  * @param k - How many (a non-negative integer).
@@ -541,12 +575,7 @@ export function topk(
   if (!Number.isInteger(k) || k < 0) throw new OmaiError('value', `topk: k must be a non-negative integer, got ${k}`)
   const v = val(x)
   const a = normaliseAxis(axis, v.shape.length)
-  const order = argsort(v, a, largest)
-  const indices = slice(
-    order,
-    v.shape.map(() => undefined),
-    v.shape.map((n, i) => (i === a ? k : n)),
-  )
+  const indices = bind1(argtopkPrimitive, [v], { axis: a, k, largest })
   return { values: takeAlongAxis(v, indices, a), indices }
 }
 
@@ -652,21 +681,38 @@ export function searchsorted(sorted: TensorLike, values: TensorLike, side: 'left
     throw new OmaiError('shape', `searchsorted: the sorted array must be 1-D, got shape ${formatShape(s.shape)}`)
   }
   const out = new Int32Array(v.data.length)
-  // NaN is the largest value (it sorts last in `sort`, `argsort` and numpy), so a NaN needle lands after every number.
-  const before =
-    side === 'left'
-      ? (m: number, x: number): boolean => (Number.isNaN(m) ? false : Number.isNaN(x) ? true : m < x)
-      : (m: number, x: number): boolean => (Number.isNaN(x) ? true : Number.isNaN(m) ? false : m <= x)
-  v.data.forEach((x, i) => {
+  const sd = s.data
+  const vd = v.data
+  const n = sd.length
+  // NaN is the largest value (it sorts last in `sort`, `argsort` and numpy), so a NaN needle lands after every number: on
+  // the left before the first NaN of the array, on the right at the end. For a number, `left` finds the first element not
+  // below it and `right` the first above it (a NaN element compares false, so it counts as above every number).
+  for (let i = 0; i < vd.length; i++) {
+    const x = vd[i] as number
     let lo = 0
-    let hi = s.data.length
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1
-      if (before(s.data[mid] ?? 0, x)) lo = mid + 1
-      else hi = mid
-    }
+    let hi = n
+    if (Number.isNaN(x)) {
+      if (side === 'right') lo = n
+      else
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1
+          if (Number.isNaN(sd[mid])) hi = mid
+          else lo = mid + 1
+        }
+    } else if (side === 'right')
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if ((sd[mid] as number) <= x) lo = mid + 1
+        else hi = mid
+      }
+    else
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if ((sd[mid] as number) < x) lo = mid + 1
+        else hi = mid
+      }
     out[i] = lo
-  })
+  }
   return cpu.wrap('int32', v.shape, out)
 }
 
@@ -683,23 +729,28 @@ export function searchsorted(sorted: TensorLike, values: TensorLike, side: 'left
  */
 export function unique(x: TensorLike): { readonly values: Tensor; readonly counts: Tensor<'int32'> } {
   const t = concreteOrThrow(val(x), 'unique')
-  const counts = new Map<number, number>()
-  for (const v of t.data) counts.set(v, (counts.get(v) ?? 0) + 1)
-  // NaN sorts last (as numpy), which the plain difference cannot say: it gives NaN against everything
-  const keys = [...counts.keys()].sort((a, b) =>
-    Number.isNaN(a) ? (Number.isNaN(b) ? 0 : 1) : Number.isNaN(b) ? -1 : a - b,
-  )
-  const values = allocate(t.dtype, keys.length)
-  keys.forEach((k, i) => {
-    values[i] = k
-  })
+  // A sorted copy (a typed sort: ascending, -0 before +0, NaN last), then its runs of equal values: -0 and +0 are one value,
+  // stored as +0, and all NaNs are one value, as when the values are counted by SameValueZero.
+  const sorted = t.data.slice().sort()
+  const n = sorted.length
+  const runValues = new Float64Array(n)
+  const runCounts = new Int32Array(n)
+  let runs = 0
+  for (let i = 0; i < n; ) {
+    const v = sorted[i] as number
+    let j = i + 1
+    if (Number.isNaN(v)) j = n
+    else while (j < n && sorted[j] === v) j++
+    runValues[runs] = v === 0 ? 0 : v
+    runCounts[runs] = j - i
+    runs++
+    i = j
+  }
+  const values = allocate(t.dtype, runs)
+  values.set(runValues.subarray(0, runs))
   return {
-    values: t.backend.wrap(t.dtype, [keys.length], values),
-    counts: cpu.wrap(
-      'int32',
-      [keys.length],
-      Int32Array.from(keys, (k) => counts.get(k) ?? 0),
-    ),
+    values: t.backend.wrap(t.dtype, [runs], values),
+    counts: cpu.wrap('int32', [runs], runCounts.slice(0, runs)),
   }
 }
 

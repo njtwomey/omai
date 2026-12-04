@@ -768,3 +768,99 @@ describe('F26: gammaincc and logGammaincc for small a', () => {
     for (const [a, x, , , da] of rows) expectClose(`gammaincDa(${a}, ${x})`, inc.gammaincDa(a, x), da, 1e-9)
   })
 })
+
+describe('erf, erfc and ndtr by the rational forms of FDLIBM (efficiency audit, finding 10)', () => {
+  // [x, value]: mpmath.erf(x), mpmath.erfc(x) and mpmath.ncdf(x) at 50 digits, rounded to double: each branch of the
+  // rational forms (0.84375, 1.25, 1 / 0.35 and 6 are where they change) and the far tails.
+  const erfRows: readonly (readonly [number, number])[] = [
+    [1e-300, 1.1283791670955126e-300],
+    [1e-12, 1.1283791670955126e-12],
+    [1e-5, 1.1283791670579e-5],
+    [0.1, 0.1124629160182849],
+    [0.3, 0.3286267594591274],
+    [0.6, 0.6038560908479259],
+    [0.84, 0.7651427114549945],
+    [0.84375, 0.7672256612323416],
+    [0.9, 0.7969082124228322],
+    [1.0, 0.8427007929497149],
+    [1.2, 0.9103139782296353],
+    [1.25, 0.9229001282564583],
+    [1.5, 0.9661051464753108],
+    [2.0, 0.9953222650189527],
+    [2.5, 0.999593047982555],
+    [2.857142857142857, 0.9999466876886117],
+    [3.0, 0.9999779095030014],
+    [4.0, 0.9999999845827421],
+    [5.0, 0.9999999999984626],
+    [5.9, 0.9999999999999999],
+  ]
+  const erfcRows: readonly (readonly [number, number])[] = [
+    [-5.0, 1.9999999999984626],
+    [-2.0, 1.9953222650189528],
+    [-1.25, 1.9229001282564582],
+    [-1.0, 1.8427007929497148],
+    [-0.5, 1.5204998778130465],
+    [-0.1, 1.1124629160182848],
+    [0.0, 1.0],
+    [0.1, 0.887537083981715],
+    [0.25, 0.7236736098317631],
+    [0.5, 0.4795001221869535],
+    [0.8, 0.2578990352923395],
+    [0.84375, 0.23277433876765838],
+    [1.0, 0.15729920705028513],
+    [1.25, 0.07709987174354177],
+    [2.0, 0.004677734981047266],
+    [3.0, 2.209049699858544e-5],
+    [5.0, 1.537459794428035e-12],
+    [10.0, 2.088487583762545e-45],
+    [20.0, 5.395865611607901e-176],
+    [26.0, 5.663192408856143e-296],
+    [26.5, 2.2109076642637343e-307],
+  ]
+  const ndtrRows: readonly (readonly [number, number])[] = [
+    [-37.0, 5.725571222524577e-300],
+    [-30.0, 4.906713927148187e-198],
+    [-20.0, 2.7536241186062337e-89],
+    [-10.0, 7.619853024160525e-24],
+    [-5.0, 2.866515718791939e-7],
+    [-3.0, 0.0013498980316300946],
+    [-2.0, 0.02275013194817921],
+    [-1.7677669529663689, 0.03854993587177088],
+    [-1.5, 0.06680720126885807],
+    [-1.0, 0.15865525393145705],
+    [-0.5, 0.3085375387259869],
+    [0.0, 0.5],
+    [0.5, 0.6914624612740131],
+    [1.0, 0.8413447460685429],
+    [1.96, 0.9750021048517795],
+    [3.0, 0.9986501019683699],
+    [8.0, 0.9999999999999993],
+  ]
+  it('match mpmath to 1e-15 relative (about 4 ulp) in every branch and far into the tails', () => {
+    for (const [x, ref] of erfRows) {
+      expectClose(`erf(${x})`, item(S.erf(x)), ref, 1e-15)
+      expectClose(`erf(${-x})`, item(S.erf(-x)), -ref, 1e-15)
+    }
+    for (const [x, ref] of erfcRows) expectClose(`erfc(${x})`, item(S.erfc(x)), ref, 1e-15)
+    for (const [x, ref] of ndtrRows) expectClose(`ndtr(${x})`, item(S.ndtr(x)), ref, 1e-15)
+  })
+
+  it('keep the edges: signed zero, infinities, NaN, underflow to 0 and the subnormal range', () => {
+    expect(Object.is(item(S.erf(-0)), -0)).toBe(true)
+    expect(item(S.erf(5e-324))).toBe(5e-324)
+    expect([item(S.erf(Infinity)), item(S.erf(-Infinity)), item(S.erfc(Infinity)), item(S.erfc(-Infinity))]).toEqual([
+      1, -1, 0, 2,
+    ])
+    expect([item(S.ndtr(Infinity)), item(S.ndtr(-Infinity)), item(S.ndtr(-40)), item(S.ndtr(-1e10))]).toEqual([
+      1, 0, 0, 0,
+    ])
+    expect(
+      Number.isNaN(item(S.erf(Number.NaN))) &&
+        Number.isNaN(item(S.erfc(Number.NaN))) &&
+        Number.isNaN(item(S.ndtr(Number.NaN))),
+    ).toBe(true)
+    expect([item(S.erfc(28)), item(S.erfc(1e300)), item(S.erfc(-7)), item(S.erf(6))]).toEqual([0, 0, 2, 1])
+    // erfc(27) = 5.2e-319 (mpmath) is subnormal: the split exponential keeps it to within a few subnormal units.
+    expect(Math.abs(item(S.erfc(27)) - 5.23705e-319)).toBeLessThan(1e-321)
+  })
+})

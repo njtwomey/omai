@@ -2,11 +2,12 @@
  * Growing a decision tree as a stepped `Algorithm`: recursive binary splitting, one node decided per step, depth-first
  * (scikit-learn's DepthFirstTreeBuilder, node ids in preorder), breadth-first or best-first (the open leaf with the
  * largest weighted impurity decrease next, under a leaf limit, as scikit-learn's BestFirstTreeBuilder). Every node
- * keeps the rows that reach it and every candidate split evaluated there, so a view can show how the choice was made.
- * Limits: depth, samples to split, samples and weight per leaf, leaf count and minimum impurity decrease; each split may
- * look at a random subset of the features (for forests), at categorical features by subsets of their codes and at
- * missing values. `growTree` runs it to completion; `treeOfState` and `treeRecordOf` turn a state, even a partial one,
- * into a `FittedTree` and an exposition record.
+ * keeps the rows that reach it and the best candidate splits evaluated there (five per feature unless `record`
+ * says otherwise), so a view can show how the choice was made; the record keeps the rows only when asked. Limits:
+ * depth, samples to split, samples and weight per leaf, leaf count and minimum impurity decrease; each split may look
+ * at a random subset of the features (for forests), at categorical features by subsets of their codes and at missing
+ * values. `growTree` runs it to completion; `treeOfState` and `treeRecordOf` turn a state, even a partial one, into a
+ * `FittedTree` and an exposition record.
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
@@ -47,9 +48,21 @@ export interface GrowOptions {
   /** Stop at this many leaves (grows best-first). */
   readonly maxLeafNodes?: number
   readonly minImpurityDecrease: number
-  /** Candidates kept per feature in the record: all (default), the best few, or none (0). */
-  readonly record?: number
+  /**
+   * Candidates kept per feature in the state and the record: the best few by impurity decrease (default 5), every one
+   * ('all'), or none (0, the fastest).
+   */
+  readonly record?: number | 'all'
+  /** Whether the record lists the training rows that reach each node (default false: only their number). */
+  readonly recordRows?: boolean
 }
+
+/**
+ * Candidates kept per feature by default. The views show a node's best five (see {@link bestCandidates}); five per
+ * feature keep at most 5 d candidates a node, where every candidate would be one per distinct value of every feature
+ * (a tree of 1000 rows and 10 features: a record of 0.34 MB instead of 8 MB).
+ */
+const RECORDED = 5
 
 /** The split a node decided on. */
 export interface DecidedSplit {
@@ -71,7 +84,7 @@ export interface GrownNode {
   readonly weight: number
   readonly value: readonly number[]
   readonly impurity: number
-  /** Every candidate split evaluated here (once the node has been searched). */
+  /** The candidate splits kept here (once the node has been searched; see `record`). */
   readonly candidates: readonly SplitCandidate[]
   /** The split chosen, once the node has been searched and is to be split. */
   readonly split?: DecidedSplit
@@ -139,9 +152,10 @@ function withoutFound(node: GrownNode): GrownNode {
  * The growth of a tree as an algorithm. Each step decides one node: depth-first and breadth-first pop the next waiting
  * node and search its splits (its children are born with their rows and statistics); best-first has searched every
  * node at birth and pops the one whose split decreases the impurity most. Logs, when subscribed: `tree/split` (a
- * message naming the node, its feature, threshold and decrease), `tree/candidates` (every candidate split of the node
- * as rows of feature, threshold, left and right impurity, decrease), `tree/leaves`, `tree/depth`, `tree/impurity` (the
- * weighted impurity of the leaves), and `eval/accuracy` (classification) or `eval/r2` on the training rows.
+ * message naming the node, its feature, threshold and decrease), `tree/candidates` (the candidate splits kept for the
+ * node, as rows of feature, threshold, left and right impurity, decrease), `tree/leaves`, `tree/depth`,
+ * `tree/impurity` (the weighted impurity of the leaves), and `eval/accuracy` (classification) or `eval/r2` on the
+ * training rows.
  *
  * @param problem - Data, criterion and leaf limits.
  * @param options - Growth options.
@@ -190,7 +204,7 @@ export function growTreeAlgorithm(
       result = searchSplits(problem, rows, seen, {
         splitter: options.splitter,
         key: foldIn(key, 1),
-        ...(options.record === undefined ? {} : { record: options.record }),
+        record: options.record ?? RECORDED,
       })
       if (result.best !== undefined || seen.length >= order.length) break
     }
@@ -402,11 +416,12 @@ export function treeOfState(state: GrowState, info: TreeInfo): FittedTree {
 }
 
 /**
- * The exposition record of a state: every node in growth order with its rows, value, impurity, candidates and the
- * split chosen. Nodes still waiting appear as leaves.
+ * The exposition record of a state: every node in growth order with its number of rows (and the rows themselves when
+ * asked), value, impurity, candidates and the split chosen. Nodes still waiting appear as leaves.
  *
  * @param state - A state of {@link growTreeAlgorithm}.
  * @param names - The criterion, feature names and class names.
+ * @param keep - Whether to list each node's training rows (default false).
  * @returns The record.
  * @example
  * ```ts
@@ -418,6 +433,7 @@ export function treeOfState(state: GrowState, info: TreeInfo): FittedTree {
 export function treeRecordOf(
   state: GrowState,
   names: { readonly criterion: string; readonly features: readonly string[]; readonly classes?: readonly string[] },
+  keep: { readonly rows?: boolean } = {},
 ): TreeRecord {
   const byFinal = growthOrder(state.nodes)
   const finalOf = new Map(byFinal.map((birthId, f) => [birthId, f]))
@@ -428,7 +444,8 @@ export function treeRecordOf(
       id: f,
       parent: n.parent < 0 ? null : (finalOf.get(n.parent) ?? null),
       depth: n.depth,
-      rows: Array.from(n.rows),
+      samples: n.rows.length,
+      ...(keep.rows === true ? { rows: Array.from(n.rows) } : {}),
       value: [...n.value],
       impurity: n.impurity,
       candidates: n.candidates,
@@ -564,7 +581,11 @@ export function growTree(
           ...(run.policy === undefined ? {} : { policy: run.policy }),
         }),
   })
-  const record = treeRecordOf(r.state, { criterion: options.criterion, features: [] })
+  const record = treeRecordOf(
+    r.state,
+    { criterion: options.criterion, features: [] },
+    { rows: options.recordRows === true },
+  )
   return { tree: treeOfState(r.state, info), nodes: record.nodes, state: r.state }
 }
 
@@ -578,7 +599,7 @@ export function growTree(
  * ```ts
  * import { bestCandidates } from 'omai-engine/trees'
  * const c = (decrease: number) => ({ feature: 0, threshold: decrease, impurityLeft: 0, impurityRight: 0, decrease })
- * bestCandidates({ id: 0, parent: null, depth: 0, rows: [], value: [], impurity: 0, candidates: [c(1), c(3), c(2)], order: 0 }, 2).map((x) => x.decrease) // => [3, 2]
+ * bestCandidates({ id: 0, parent: null, depth: 0, samples: 0, value: [], impurity: 0, candidates: [c(1), c(3), c(2)], order: 0 }, 2).map((x) => x.decrease) // => [3, 2]
  * ```
  */
 export function bestCandidates(node: TreeNode, k = 5): SplitCandidate[] {

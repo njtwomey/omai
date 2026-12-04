@@ -125,7 +125,7 @@ export const expositionSamples: { readonly [K in ExpositionKind]: () => Extract<
     treeRecord({
       criterion: 'gini',
       features: ['x'],
-      nodes: [{ id: 0, parent: null, depth: 0, rows: [0, 1], value: [1, 1], impurity: 0.5, candidates: [], order: 0 }],
+      nodes: [{ id: 0, parent: null, depth: 0, samples: 2, value: [1, 1], impurity: 0.5, candidates: [], order: 0 }],
     }),
   pruningPath: () => pruningPath({ alphas: [0, 0.1], impurities: [0, 0.2], leaves: [4, 1] }),
   ensembleStages: () => ensembleStages({ method: 'adaboost', weights: [0.8, 0.5], trainScores: [0.7, 0.85] }),

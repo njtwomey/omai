@@ -9,8 +9,8 @@
 import { OmaiError } from '../../base/index.ts'
 import { batchAtFront, batchedAxis, moveBatchAxis } from '../batching.ts'
 import { cpu } from '../cpu.ts'
-import { type DType, resultType } from '../dtype.ts'
-import { arg, bind1, definePrimitive, type Primitive } from '../primitive.ts'
+import { allocate, type DType, resultType } from '../dtype.ts'
+import { arg, bind, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { broadcastShapes, formatShape, normaliseAxis, type Shape, shapesEqual, sizeOf } from '../shape.ts'
 import type { Tensor, TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
@@ -100,10 +100,14 @@ const concatPrimitive: Primitive<ConcatParams> = definePrimitive<ConcatParams>({
     const parts = ts.map((t, i) => (t === null ? zerosOf(arg(xs, i)) : t))
     return [bind1(concatPrimitive, parts, p)]
   },
-  // A part that nothing tracked depends on (`needs`) gets no slice of the cotangent.
+  // A part that nothing tracked depends on (`needs`) gets no slice of the cotangent. When every part needs one, the
+  // cotangent is split once (the transpose of a concatenation), so its own gradient is one concatenation again.
   vjp: (gs, xs, p, _outs, needs) => {
     const g = arg(gs, 0)
     if (g === null) return xs.map(() => null)
+    if (xs.length > 1 && (needs === undefined || needs.every((n) => n))) {
+      return bind(splitPrimitive, [g], { axis: p.axis, sizes: xs.map((x) => x.shape[p.axis] ?? 0) })
+    }
     let offset = 0
     return xs.map((x, i) => {
       const n = x.shape[p.axis] ?? 0
@@ -117,6 +121,58 @@ const concatPrimitive: Primitive<ConcatParams> = definePrimitive<ConcatParams>({
     dims: [0],
   }),
   describe: (p) => `axis=${p.axis}`,
+})
+
+interface SplitParams {
+  readonly axis: number
+  /** The length of each piece along the axis, in order; they add up to the axis's length. */
+  readonly sizes: readonly number[]
+}
+
+// The inverse of `concat`: one input cut into consecutive pieces along an axis, with one output per piece. Its vjp is one
+// concatenation of the pieces' cotangents (zeros for a piece nothing depends on), so splitting a vector of length n
+// into k pieces costs O(n) in reverse mode; k slices would scatter each piece's cotangent into zeros of length n.
+const splitPrimitive: Primitive<SplitParams> = definePrimitive<SplitParams>({
+  name: 'split',
+  linear: true,
+  abstractEval: (xs, p) => {
+    const x = arg(xs, 0)
+    return p.sizes.map((size) => ({ shape: x.shape.map((n, a) => (a === p.axis ? size : n)), dtype: x.dtype }))
+  },
+  impl: (xs, p) => {
+    const x = arg(xs, 0)
+    const steps = x.shape.map(() => 1)
+    let offset = 0
+    return p.sizes.map((size) => {
+      const starts = x.shape.map((_, a) => (a === p.axis ? offset : 0))
+      const stops = x.shape.map((n, a) => (a === p.axis ? offset + size : n))
+      offset += size
+      return x.backend.slice(x, starts, stops, steps)
+    })
+  },
+  jvp: (_xs, ts, p) => {
+    const t = arg(ts, 0)
+    return t === null ? p.sizes.map(() => null) : bind(splitPrimitive, [t], p)
+  },
+  vjp: (gs, xs, p) => {
+    if (gs.every((g) => g === null)) return [null]
+    if (gs.length === 1) return [arg(gs, 0)]
+    const x = arg(xs, 0)
+    const parts = gs.map((g, i) => {
+      if (g !== null) return g
+      const shape = x.shape.map((n, a) => (a === p.axis ? (p.sizes[i] ?? 0) : n))
+      return cpu.wrap(x.dtype, shape, allocate(x.dtype, sizeOf(shape)))
+    })
+    return [bind1(concatPrimitive, parts, { axis: p.axis })]
+  },
+  batch: (xs, ds, p) => {
+    const d = arg(ds, 0) ?? 0
+    return {
+      outputs: bind(splitPrimitive, [arg(xs, 0)], { axis: batchedAxis(p.axis, d), sizes: p.sizes }),
+      dims: p.sizes.map(() => d),
+    }
+  },
+  describe: (p) => `axis=${p.axis}, sizes=[${p.sizes.join(', ')}]`,
 })
 
 interface PadParams {
@@ -458,7 +514,8 @@ export function sliceAxis(x: TensorLike, axis: number, start: number, stop: numb
 }
 
 /**
- * Split into pieces along an axis, by a number of equal sections or at given indices (numpy `split`).
+ * Split into pieces along an axis, by a number of equal sections or at given indices (numpy `split`). The pieces are
+ * the outputs of one operation, so a gradient through them is one concatenation of theirs, whatever their number.
  *
  * @param x - Input.
  * @param sections - A number of equal sections, or the indices at which to split.
@@ -485,7 +542,49 @@ export function split(x: TensorLike, sections: number | readonly number[], axis 
     cuts = Array.from({ length: sections - 1 }, (_, i) => ((i + 1) * n) / sections)
   } else cuts = [...sections]
   const bounds = [0, ...cuts, n]
-  return bounds.slice(0, -1).map((start, i) => sliceAxis(v, a, start, bounds[i + 1] ?? n))
+  const sizes = consecutiveSizes(bounds, n)
+  // Cuts out of order give overlapping pieces, as numpy's do: one slice each.
+  if (sizes === null) return bounds.slice(0, -1).map((start, i) => sliceAxis(v, a, start, bounds[i + 1] ?? n))
+  return [...bind(splitPrimitive, [v], { axis: a, sizes })]
+}
+
+// The lengths of the pieces between consecutive bounds, which count from the end when negative and are clamped to the
+// axis (Python's slices), or `null` when a bound is not an integer or comes before the one ahead of it.
+function consecutiveSizes(bounds: readonly number[], n: number): number[] | null {
+  const sizes: number[] = []
+  let at = 0
+  for (const bound of bounds.slice(1)) {
+    if (!Number.isInteger(bound)) return null
+    const stop = Math.min(Math.max(bound < 0 ? bound + n : bound, 0), n)
+    if (stop < at) return null
+    sizes.push(stop - at)
+    at = stop
+  }
+  return sizes
+}
+
+/**
+ * Split into the slices along an axis, without that axis (numpy `unstack`, torch `unbind`): the inverse of
+ * {@link stack}. One operation makes every slice, so a gradient through them is one concatenation of theirs.
+ *
+ * @param x - Input with at least one axis.
+ * @param axis - The axis (default 0).
+ * @returns One value per index along the axis.
+ * @example
+ * ```ts
+ * import { unstack, tensor, toArray } from 'omai-engine/tensor'
+ * unstack(tensor([[1, 2], [3, 4]])).map(toArray) // => [[1, 2], [3, 4]]
+ * unstack(tensor([[1, 2], [3, 4]]), 1).map(toArray) // => [[1, 3], [2, 4]]
+ * ```
+ */
+export function unstack(x: TensorLike, axis = 0): Value[] {
+  const v = val(x)
+  const a = normaliseAxis(axis, v.shape.length)
+  const n = v.shape[a] ?? 0
+  if (n === 0) return []
+  const shape = v.shape.filter((_, i) => i !== a)
+  const pieces = bind(splitPrimitive, [v], { axis: a, sizes: new Array<number>(n).fill(1) })
+  return pieces.map((piece) => reshape(piece, shape))
 }
 
 /**

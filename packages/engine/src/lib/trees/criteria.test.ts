@@ -65,6 +65,54 @@ describe('searching splits', () => {
     expect(searchSplits(p, rows(4), [0], { splitter: 'best', record: 0 }).candidates).toHaveLength(0)
   })
 
+  it("keeps the best few candidates of each feature as a stable sort would, and 'all' keeps every one", () => {
+    // Ties in x and in y, so that several thresholds share a decrease.
+    const x = Array.from({ length: 24 }, (_, i) => [i % 6, (i * 5) % 7, Math.floor(i / 3)])
+    const y = x.map(([a = 0, b = 0]) => (a + b) % 3)
+    const p = problem(x, y, 'gini')
+    const every = searchSplits(p, rows(24), [2, 0, 1], { splitter: 'best' })
+    expect(searchSplits(p, rows(24), [2, 0, 1], { splitter: 'best', record: 'all' })).toEqual(every)
+    for (const k of [1, 2, 3, 50]) {
+      const kept = searchSplits(p, rows(24), [2, 0, 1], { splitter: 'best', record: k })
+      const expected = [2, 0, 1].flatMap((j) =>
+        every.candidates
+          .filter((c) => c.feature === j)
+          .sort((a, b) => b.decrease - a.decrease)
+          .slice(0, k),
+      )
+      expect(kept.candidates).toEqual(expected)
+      expect(kept.best).toEqual(every.best)
+    }
+  })
+
+  it('orders a node through the ranks of a presort exactly as a sort of its own values', () => {
+    const x = Array.from({ length: 40 }, (_, i) => [((i * 7) % 9) / 2, (i * 3) % 11])
+    const y = x.map(([a = 0, b = 0]) => a - b / 3 + ((x.length % 7) - 3) / 10)
+    const node = Int32Array.of(1, 4, 6, 9, 13, 22, 30, 37)
+    // The first problem has sorted every row at its root; the second has sorted nothing, so its node of 8 rows of 40
+    // sorts its own values.
+    const ranked = problem(x, y, 'squared_error')
+    searchSplits(ranked, rows(40), [0, 1], { splitter: 'best', record: 0 })
+    const own = problem(x, y, 'squared_error')
+    expect(searchSplits(ranked, node, [0, 1], { splitter: 'best' })).toEqual(
+      searchSplits(own, node, [0, 1], { splitter: 'best' }),
+    )
+  })
+
+  it('notices when the values of a matrix it has sorted change', () => {
+    const p = problem([[3], [1], [2], [0]], [0, 0, 1, 1], 'gini')
+    // Sorted, the labels read 1, 0, 1, 0: the first of the two best cuts is at 0.5.
+    expect(searchSplits(p, rows(4), [0], { splitter: 'best' }).best?.threshold).toBe(0.5)
+    ;(p.x.data as Float64Array).set([0, 1, 2, 3])
+    // A new problem over the same matrix, as the next stage of a booster would make.
+    const next = { ...p }
+    const best = searchSplits(next, rows(4), [0], { splitter: 'best' }).best
+    // A pure split now: an order sorted for the old values would sweep the rows as 3, 1, 2, 0 and find none.
+    expect(best?.threshold).toBe(1.5)
+    expect(best?.decrease).toBe(0.5)
+    expect(best?.leftRows).toEqual(Int32Array.of(0, 1))
+  })
+
   it('respects the minimum leaf size', () => {
     const p = problem([[0], [1], [2], [3]], [0, 1, 1, 1], 'gini', { minSamplesLeaf: 2 })
     expect(searchSplits(p, rows(4), [0], { splitter: 'best' }).best?.threshold).toBe(1.5)

@@ -6,6 +6,7 @@ import {
   abs,
   add,
   cos,
+  div,
   exp,
   item,
   log,
@@ -27,6 +28,7 @@ import {
   tensor,
   type Value,
 } from '../../tensor/index.ts'
+import { hermiteUnitRule, legendreRule } from './_rules.ts'
 import * as Q from './index.ts'
 
 const INTEGRANDS: Readonly<Record<string, readonly [(x: Value) => Value, number, number]>> = {
@@ -219,5 +221,44 @@ describe('differentiable quadrature', () => {
     // E[X^2] = mu^2 + sigma^2.
     const e = (s: Value): Value => Q.normalExpectation((x) => square(x), 1, s)
     expect(item(grad(e)(tensor(0.7)) as Value)).toBeCloseTo(1.4, 12)
+  })
+})
+
+describe('the Gauss rules are made once and cached', () => {
+  const bits = (t: Tensor): string => JSON.stringify(Array.from(t.data))
+
+  it('hand out equal copies: writing into one leaves the rule the next caller gets unchanged', () => {
+    const first = Q.gaussHermite(12)
+    const before = bits(first.weights)
+    first.weights.data[0] = Number.NaN
+    first.nodes.data[3] = 7
+    const second = Q.gaussHermite(12)
+    expect(bits(second.weights)).toBe(before)
+    expect(second.nodes.data[3]).not.toBe(7)
+    expect(second.weights.data).not.toBe(first.weights.data)
+  })
+
+  it('give the same nodes and weights after being pushed out of the cache by a hundred other rules', () => {
+    const rules = [Q.gaussLaguerre(7, 0.25), Q.gaussJacobi(9, 0.5, -0.3), Q.gaussLegendre(70), Q.gaussHermite(30)]
+    const before = rules.map((r) => bits(r.nodes) + bits(r.weights))
+    for (let n = 1; n <= 100; n++) Q.gaussLaguerre((n % 12) + 1, n / 10)
+    const after = [Q.gaussLaguerre(7, 0.25), Q.gaussJacobi(9, 0.5, -0.3), Q.gaussLegendre(70), Q.gaussHermite(30)]
+    expect(after.map((r) => bits(r.nodes) + bits(r.weights))).toEqual(before)
+  })
+
+  it('share one cache with the shared-array readers (Gauss-Hermite with weights summing to one, Gauss-Legendre)', () => {
+    const h = Q.gaussHermite(16)
+    const unit = hermiteUnitRule(16)
+    expect(JSON.stringify(Array.from(unit.nodes))).toBe(bits(h.nodes))
+    expect(JSON.stringify(Array.from(unit.weights))).toBe(bits(div(h.weights, Math.sqrt(Math.PI)) as Tensor))
+    expect(Array.from(unit.weights).reduce((a, b) => a + b)).toBeCloseTo(1, 14)
+    expect(legendreRule(10)).toBe(legendreRule(10))
+    expect(JSON.stringify(Array.from(legendreRule(10).nodes))).toBe(bits(Q.gaussLegendre(10).nodes))
+  })
+
+  it('keep their argument checks', () => {
+    expect(() => Q.gaussHermite(0)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => Q.gaussLaguerre(3, -1)).toThrow(expect.objectContaining({ code: 'value' }))
+    expect(() => Q.gaussLegendre(2.5)).toThrow(expect.objectContaining({ code: 'value' }))
   })
 })

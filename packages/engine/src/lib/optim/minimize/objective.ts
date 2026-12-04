@@ -20,7 +20,7 @@ import {
   primalOf,
   reshape,
   sizeOf,
-  sliceAxis,
+  split,
   type TensorLike,
   toFlat,
   treeFlatten,
@@ -163,10 +163,12 @@ function flattener(x0: Parameters): { n: number; start: Float64Array; toTree: (v
   for (const [i, leaf] of leaves.entries()) start.set(toFlat(primalOf(leaf)), offsets[i] ?? 0)
   const toTree = (v: Value): ParamTree => {
     if (single) return reshape(v, shapes[0] ?? [])
-    const parts = shapes.map((s, i) =>
-      reshape(sliceAxis(v, 0, offsets[i] ?? 0, (offsets[i] ?? 0) + (sizes[i] ?? 0)), s),
+    // One split into the leaves: the gradient is then one concatenation of theirs, not a vector of length n per leaf.
+    const pieces = leaves.length === 0 ? [] : split(v, offsets.slice(1))
+    return treeUnflatten(
+      raw.def,
+      pieces.map((piece, i) => reshape(piece, shapes[i] ?? [])),
     )
-    return treeUnflatten(raw.def, parts)
   }
   return { n, start, toTree }
 }

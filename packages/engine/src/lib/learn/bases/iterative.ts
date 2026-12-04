@@ -120,7 +120,10 @@ export interface IterativeSessionOptions<K extends string = string> extends Omit
   readonly logs?: Subscription<NoInfer<K>>
   readonly mode?: Mode
   readonly steps?: number
-  /** Keep checkpoints under `logs: 'off'` so the session can seek and probe (default `true`; a fit sets `false`). */
+  /**
+   * Keep checkpoints so the session seeks and probes from the nearest one (default `true`); a fit sets `false`, and then
+   * an earlier step is the run replayed from its start.
+   */
   readonly past?: boolean
 }
 

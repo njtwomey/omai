@@ -52,7 +52,8 @@ describe('logProbit in the far tail', () => {
   }, 120_000)
   it('an ordinary evaluation keeps the fixed-node rule it always had: the same bits (a pinned value), within 1e-6 of the dense integral', () => {
     const z = [0.2, -0.1, 0.4]
-    expect(logProbit(z, 0)).toBe(-1.0821879150714095)
+    // Re-pinned 2026-11-28 when the normal CDF kernel moved to FDLIBM's rational forms (2 ulp; the old pin -1.0821879150714095).
+    expect(logProbit(z, 0)).toBe(-1.0821879150714093)
     expect(Math.abs(logProbit(z, 0) - denseLogProbit(z, 0))).toBeLessThan(1e-6)
   })
 })
