@@ -2,7 +2,7 @@
 // special functions of numerics/special (messages are number arrays, so the hot loops stay free of tensors).
 
 import { logAddExp } from '../../base/index.ts'
-import { digamma, LOG_SQRT_2PI, lgamma, logNdtr, ndtr, polygamma } from '../../numerics/special/_kernels.ts'
+import { digamma, LOG_SQRT_2PI, lgamma, logNdtr, ndtr, trigamma } from '../../numerics/special/_kernels.ts'
 
 // The normal functions are the kernels of the tensor functions `ndtr`, `logNdtr` and `normalLogPdf` (the same numbers, without a
 // tensor made and read back for every call: an ordinal likelihood on a grid calls `logPhi` millions of times).
@@ -25,7 +25,7 @@ export const millsRatio = (z: number): number => Math.exp(logPhiDensity(z) - log
 // The scalar kernels of the tensor functions (the same numbers, without the tensor round trip: a Dirichlet projection calls
 // them in a Newton loop for every message).
 export const digammaOf = (x: number): number => digamma(x)
-export const trigammaOf = (x: number): number => polygamma(1, x)
+export const trigammaOf = (x: number): number => trigamma(x)
 export const lgammaOf = (x: number): number => lgamma(x)
 
 /** softplus, `log(1 + exp(x))`, on plain numbers without overflow. */

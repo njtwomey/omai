@@ -336,18 +336,32 @@ function lanczosSum(z: number): number {
   return a
 }
 
-/** sin(pi x) without the rounding of pi x (exact near the integers). */
+/**
+ * sin(pi x) without the rounding of pi x: with n the integer nearest to x, r = x - n lies in [-1/2, 1/2] and is exact (the
+ * subtraction of two doubles within a factor of two of each other, for every x), and sin(pi x) = (-1)^n sin(pi r). On that
+ * range the rounding of pi r is a relative error, which the sine keeps (it is largest where the sine is largest), so the
+ * result is accurate next to every integer, where a reduction to [-1, 1] lost digits (sinpi(-2.999999) was off by 4e-11).
+ * Zero at the integers, NaN for NaN and the infinities.
+ */
 export function sinpi(x: number): number {
-  const r = x - 2 * Math.round(x / 2)
-  if (r === 0 || Math.abs(r) === 1) return 0
-  return Math.sin(Math.PI * r)
+  const n = Math.round(x)
+  const r = x - n
+  if (r === 0) return 0
+  const s = Math.sin(Math.PI * r)
+  return Math.abs(n % 2) === 1 ? -s : s
 }
 
-/** cos(pi x) without the rounding of pi x. */
+/**
+ * cos(pi x) without the rounding of pi x, reduced as {@link sinpi} is: cos(pi x) = (-1)^n cos(pi r) with r = x - n exact, and
+ * for |r| above 1/4, where the cosine is small and the rounding of pi r would be a large relative error (cospi(0.500001) was
+ * off by 5e-11), cos(pi |r|) = sin(pi (1/2 - |r|)) with the difference again exact. Zero at the half integers.
+ */
 export function cospi(x: number): number {
-  const r = x - 2 * Math.round(x / 2)
-  if (Math.abs(r) === 0.5) return 0
-  return Math.cos(Math.PI * r)
+  const n = Math.round(x)
+  const a = Math.abs(x - n)
+  if (a === 0.5) return 0
+  const c = a <= 0.25 ? Math.cos(Math.PI * a) : Math.sin(Math.PI * (0.5 - a))
+  return Math.abs(n % 2) === 1 ? -c : c
 }
 
 // zeta(k) for k = 2, 3, ..., for the Taylor series of lgamma about 1 (computed on first use).
