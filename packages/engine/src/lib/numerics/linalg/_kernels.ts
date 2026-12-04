@@ -1,7 +1,7 @@
 // Dense kernels on single row-major matrices (Float64Array): the textbook algorithms, as in Golub and Van Loan.
 // The primitives in this folder apply them matrix by matrix over batch axes.
 import { OmaiError } from '../../base/index.ts'
-import { dnrm2 } from './blas.ts'
+import { dgemm, dnrm2 } from './blas.ts'
 
 const EPS = Number.EPSILON
 
@@ -10,7 +10,7 @@ const EPS = Number.EPSILON
  * `0.5 a_ij + 0.5 a_ji` (the sum of the halves is the half of the sum, exactly, in the normal range), so that two
  * entries near the largest double do not overflow in their sum.
  */
-function symmetrised(a: Float64Array, n: number): Float64Array {
+export function symmetrised(a: Float64Array, n: number): Float64Array {
   const s = new Float64Array(n * n)
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) s[i * n + j] = 0.5 * (a[i * n + j] ?? 0) + 0.5 * (a[j * n + i] ?? 0)
@@ -437,8 +437,17 @@ function frexp(x: number): [number, number] {
   return [m, e]
 }
 
-/** Reduced QR by Householder reflections: Q (m x k, orthonormal columns) and R (k x n, upper), k = min(m, n). */
-export function qrKernel(a: Float64Array, m: number, n: number): { q: Float64Array; r: Float64Array } {
+/**
+ * Reduced QR by Householder reflections: Q (m x k, orthonormal columns) and R (k x n, upper), k = min(m, n). With `withQ` false
+ * Q is not formed (an empty array): the work of forming it is that of the factorisation again, and a caller that wants R only
+ * (the singular values of a tall matrix are those of R) has no use for it. R has the same bits either way.
+ */
+export function qrKernel(
+  a: Float64Array,
+  m: number,
+  n: number,
+  withQ: boolean = true,
+): { q: Float64Array; r: Float64Array } {
   const k = Math.min(m, n)
   const work = a.slice()
   const vs: Float64Array[] = []
@@ -473,10 +482,13 @@ export function qrKernel(a: Float64Array, m: number, n: number): { q: Float64Arr
   }
   const r = new Float64Array(k * n)
   for (let i = 0; i < k; i++) for (let c = i; c < n; c++) r[i * n + c] = work[i * n + c] ?? 0
+  if (!withQ) return { q: new Float64Array(0), r }
   // Q = H_0 H_1 ... H_{k-1} applied to the first k columns of the identity.
   const q = new Float64Array(m * k)
   for (let i = 0; i < k; i++) q[i * k + i] = 1
-  for (let j = k - 1; j >= 0; j--) reflectRows(q, vs[j] as Float64Array, j, m, 0, k, k, dots)
+  // Column c of the identity is untouched by the reflections j > c, so reflection j acts on the columns from j on: the columns
+  // before it have zeros in the rows it reflects, which it leaves as they are.
+  for (let j = k - 1; j >= 0; j--) reflectRows(q, vs[j] as Float64Array, j, m, j, k, k, dots)
   return { q, r }
 }
 
@@ -779,7 +791,7 @@ export function eighQlKernel(input: Float64Array, n: number): { w: Float64Array;
 }
 
 /** The transpose of a row-major rows x cols matrix (a copy). */
-function transposed(a: Float64Array, rows: number, cols: number): Float64Array {
+export function transposed(a: Float64Array, rows: number, cols: number): Float64Array {
   const t = new Float64Array(rows * cols)
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) t[j * rows + i] = a[i * cols + j] ?? 0
   return t
@@ -861,21 +873,26 @@ function completeColumns(u: Float64Array, m: number, k: number, filled: readonly
   }
 }
 
-/** Reduced SVD of a tall or square matrix (m >= n) by one-sided Jacobi: U (m x n), s (n, descending), V (n x n). */
-function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: Float64Array; v: Float64Array } {
-  const u = a.slice()
-  const v = new Float64Array(n * n)
-  for (let i = 0; i < n; i++) v[i * n + i] = 1
+/**
+ * One-sided Jacobi (Hestenes) on the columns of a matrix held transposed, as `cols` rows of length `len` (each column of the
+ * matrix is a contiguous row here, which the column walks of a row-major matrix are not): the plane rotation of every pair of
+ * columns that are not orthogonal to rounding, sweep after sweep, until none is, in place. The column norms are then the
+ * singular values. With `vt` (`cols` rows of length `cols`, the transpose of V, to start as the identity) the rotations are
+ * accumulated in it too. The sums run in the order of the entries, as the walks of the matrix did: the same bits.
+ */
+export function jacobiColumns(w: Float64Array, cols: number, len: number, vt?: Float64Array): void {
   for (let sweep = 0; sweep < 100; sweep++) {
     let rotated = false
-    for (let p = 0; p < n - 1; p++) {
-      for (let q = p + 1; q < n; q++) {
+    for (let p = 0; p < cols - 1; p++) {
+      const op = p * len
+      for (let q = p + 1; q < cols; q++) {
+        const oq = q * len
         let alpha = 0
         let beta = 0
         let gamma = 0
-        for (let i = 0; i < m; i++) {
-          const up = u[i * n + p] ?? 0
-          const uq = u[i * n + q] ?? 0
+        for (let i = 0; i < len; i++) {
+          const up = w[op + i] ?? 0
+          const uq = w[oq + i] ?? 0
           alpha += up * up
           beta += uq * uq
           gamma += up * uq
@@ -886,25 +903,53 @@ function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: F
         const t = (zeta >= 0 ? 1 : -1) / (Math.abs(zeta) + Math.sqrt(1 + zeta * zeta))
         const c = 1 / Math.sqrt(1 + t * t)
         const sn = c * t
-        for (let i = 0; i < m; i++) {
-          const up = u[i * n + p] ?? 0
-          const uq = u[i * n + q] ?? 0
-          u[i * n + p] = c * up - sn * uq
-          u[i * n + q] = sn * up + c * uq
+        for (let i = 0; i < len; i++) {
+          const up = w[op + i] ?? 0
+          const uq = w[oq + i] ?? 0
+          w[op + i] = c * up - sn * uq
+          w[oq + i] = sn * up + c * uq
         }
-        for (let i = 0; i < n; i++) {
-          const vp = v[i * n + p] ?? 0
-          const vq = v[i * n + q] ?? 0
-          v[i * n + p] = c * vp - sn * vq
-          v[i * n + q] = sn * vp + c * vq
+        if (vt !== undefined) {
+          const vp = p * cols
+          const vq = q * cols
+          for (let i = 0; i < cols; i++) {
+            const a = vt[vp + i] ?? 0
+            const b = vt[vq + i] ?? 0
+            vt[vp + i] = c * a - sn * b
+            vt[vq + i] = sn * a + c * b
+          }
         }
       }
     }
     if (!rotated) break
   }
+}
+
+/**
+ * The ratio m / n from which a tall matrix is reduced to its triangle first: the QR factorisation and the Jacobi sweeps on the
+ * n x n triangle then cost less than the sweeps on the whole matrix (a pair of columns of R costs n operations to rotate where a
+ * pair of columns of A costs m, and the number of sweeps does not fall).
+ */
+export const TALL_RATIO = 2
+
+/**
+ * Reduced SVD of a matrix with m >= n by one-sided Jacobi on its columns: U (m x n), s (n, descending), V (n x n). `rankDim` is
+ * the dimension in the rank threshold `s > max(s) eps rankDim` below which a singular value counts as zero (its left vector is
+ * then completed, not divided out).
+ */
+function jacobiSvd(
+  a: Float64Array,
+  m: number,
+  n: number,
+  rankDim: number,
+): { u: Float64Array; s: Float64Array; v: Float64Array } {
+  const w = transposed(a, m, n)
+  const vt = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) vt[i * n + i] = 1
+  jacobiColumns(w, n, m, vt)
   const norms = Array.from({ length: n }, (_, c) => {
     let s = 0
-    for (let i = 0; i < m; i++) s += (u[i * n + c] ?? 0) ** 2
+    for (let i = 0; i < m; i++) s += (w[c * m + i] ?? 0) ** 2
     return Math.sqrt(s)
   })
   const order = norms.map((_, i) => i).sort((i, j) => (norms[j] ?? 0) - (norms[i] ?? 0))
@@ -915,15 +960,29 @@ function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: F
   const filled: boolean[] = []
   order.forEach((src, dst) => {
     const sv = norms[src] ?? 0
-    const keep = sv > largest * EPS * Math.max(m, n) && sv > 0
+    const keep = sv > largest * EPS * rankDim && sv > 0
     filled.push(keep)
-    for (let i = 0; i < m; i++) uo[i * n + dst] = keep ? (u[i * n + src] ?? 0) / sv : 0
-    for (let i = 0; i < n; i++) vo[i * n + dst] = v[i * n + src] ?? 0
+    for (let i = 0; i < m; i++) uo[i * n + dst] = keep ? (w[src * m + i] ?? 0) / sv : 0
+    for (let i = 0; i < n; i++) vo[i * n + dst] = vt[src * n + i] ?? 0
   })
   orthogonaliseKept(uo, m, n, filled)
   completeColumns(uo, m, n, filled)
   normaliseColumns(uo, m, n, vo, n)
   return { u: uo, s, v: vo }
+}
+
+/**
+ * Reduced SVD of a tall or square matrix (m >= n) by one-sided Jacobi: U (m x n), s (n, descending), V (n x n). A matrix at
+ * least {@link TALL_RATIO} times as tall as wide is reduced to its triangle first, A = Q R, the Jacobi sweeps run on R (n x n)
+ * and U = Q U_R (LAPACK's preconditioned Jacobi, gejsv).
+ */
+function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: Float64Array; v: Float64Array } {
+  if (n < 2 || m < TALL_RATIO * n) return jacobiSvd(a, m, n, m)
+  const { q, r } = qrKernel(a, m, n)
+  const inner = jacobiSvd(r, n, n, m)
+  const u = dgemm(q, inner.u, m, n, n)
+  normaliseColumns(u, m, n, inner.v, n)
+  return { u, s: inner.s, v: inner.v }
 }
 
 /**

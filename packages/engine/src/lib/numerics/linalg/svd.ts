@@ -15,6 +15,7 @@ import {
   expandDims,
   type FloatDType,
   greater,
+  isTraced,
   matmul,
   max,
   mul,
@@ -24,12 +25,14 @@ import {
   sliceAxis,
   square,
   sub,
+  type Tensor,
   type TensorLike,
   toFlat,
   type Value,
   where,
 } from '../../tensor/index.ts'
 import { svdKernel } from './_kernels.ts'
+import { svdValuesKernel } from './_spectral.ts'
 
 /** The SVD algorithms: one-sided Jacobi (accurate small singular values) or Golub-Kahan-Reinsch (the classic). */
 export type SvdMethod = 'jacobi' | 'golub-kahan'
@@ -166,7 +169,8 @@ export interface SvdResult {
 
 /**
  * Reduced singular value decomposition A = U diag(s) Vh (numpy.linalg.svd with `full_matrices=False`), k = min(m, n),
- * by one-sided Jacobi rotations (default; accurate small singular values) or Golub-Kahan bidiagonalisation with the
+ * by one-sided Jacobi rotations (default; accurate small singular values; a matrix at least twice as tall as wide, or the
+ * reverse, is reduced to the triangle of its QR factorisation first) or Golub-Kahan bidiagonalisation with the
  * Golub-Reinsch implicit QR iteration. Signs are fixed (each column of U has its largest-magnitude entry positive).
  *
  * @param a - Matrix `[..., m, n]`.
@@ -195,20 +199,40 @@ export function svd(a: TensorLike, options: { readonly method?: SvdMethod } = {}
 }
 
 /**
- * Singular values, descending (numpy.linalg.svd with `compute_uv=False`).
+ * Singular values, descending (numpy.linalg.svd with `compute_uv=False`). A matrix that is not differentiated is not
+ * decomposed: the Jacobi sweeps run without the accumulation of V and the work on U (the same values to the last bit as
+ * `svd(a).s`), and a tall or wide matrix is reduced to the triangle of its QR factorisation first; `method: 'golub-kahan'`
+ * bidiagonalises instead without any vectors (several times faster again, with an absolute accuracy eps max(s): a singular value far
+ * below the largest keeps no relative accuracy). A traced matrix takes the full decomposition, whose rule differentiates it.
  *
  * @param a - Matrix `[..., m, n]`.
+ * @param options - The method (default `'jacobi'`, as for {@link svd}).
  * @returns The singular values, differentiable.
  * @throws OmaiError with code `value` when the input has a NaN or infinite entry.
+ * @throws OmaiError with code `convergence` for `method: 'golub-kahan'` when the implicit QR sweeps do not deflate within 75
+ *   iterations of one singular value.
  * @example
  * ```ts
  * import { svdvals } from 'omai-engine/numerics/linalg'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(svdvals([[0, 2], [1, 0]])) // => [2, 1]
+ * toArray(svdvals([[0, 2], [1, 0]], { method: 'golub-kahan' })) // => [2, 1]
  * ```
  */
-export function svdvals(a: TensorLike): Value {
-  return namingNonFinite('svdvals', () => svd(a).s)
+export function svdvals(a: TensorLike, options: { readonly method?: SvdMethod } = {}): Value {
+  const [av] = promoteFloat(a) as [Value]
+  const method = options.method ?? 'jacobi'
+  return namingNonFinite('svdvals', () =>
+    isTraced(av) ? svd(av, { method }).s : singularValuesOf(av as Tensor, method),
+  )
+}
+
+/** The singular values of a concrete matrix or batch by the values-only kernel. */
+function singularValuesOf(av: Tensor, method: SvdMethod): Tensor {
+  const { batch, m, n } = matrixShape(av.shape, 'svd')
+  const k = Math.min(m, n)
+  const values = matrixViews(av, 'svd').map((x) => svdValuesKernel(x, m, n, method))
+  return assemble(av, av.dtype as FloatDType, batch, [k], values)
 }
 
 /**

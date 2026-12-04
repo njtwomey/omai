@@ -37,4 +37,19 @@ def cases() -> list[Case]:
     out.append(
         case("lowRankApproximation", "lowRankApproximation", [a], low_rank(a, 2), rtol=1e-10, atol=1e-13, rank=2)
     )
+    # At least twice as tall as wide, and the reverse: the Jacobi route reduces them to the triangle of a QR first.
+    for m, n in [(12, 4), (4, 12)]:
+        a = g.normal(size=(m, n))
+        u, s, vh = fixed(a)
+        out.append(case(f"svd/{m}x{n}/s", "svd", [a], s, rtol=1e-10, part="s"))
+        out.append(case(f"svd/{m}x{n}/u", "svd", [a], u, rtol=1e-9, atol=1e-11, part="u"))
+        out.append(case(f"svd/{m}x{n}/vh", "svd", [a], vh, rtol=1e-9, atol=1e-11, part="vh"))
+        out.append(case(f"pinv/{m}x{n}", "pinv", [a], np.linalg.pinv(a), rtol=1e-10, atol=1e-13))
+    # Singular values alone, of a tall, a wide and a larger square matrix with a spread of scales.
+    spread = np.diag([4.0, 1.0, 0.2, 0.03, 0.005])
+    tall = g.normal(size=(30, 5)) @ spread
+    wide = spread @ g.normal(size=(5, 30))
+    square = g.normal(size=(30, 30))
+    for name, a in [("tall", tall), ("wide", wide), ("square", square)]:
+        out.append(case(f"svdvals/{name}", "svdvals", [a], np.linalg.svd(a, compute_uv=False), rtol=1e-10, atol=1e-13))
     return out
