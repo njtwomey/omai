@@ -10,7 +10,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type Kernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
-import { cholesky, choSolve, inv } from '../numerics/linalg/index.ts'
+import { cholesky, choSolve } from '../numerics/linalg/index.ts'
 import { type SmoothProblem, type SolverReached, smoothSolverConfig, smoothSolvers } from '../optim/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -35,6 +35,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
+import { invRidged } from './_ridged.ts'
 
 /** What a kernel is selected by: the log evidence (maximised), the leave-one-out error or the GCV score (minimised). */
 export type SelectionCriterion = 'evidence' | 'loo' | 'gcv'
@@ -104,7 +105,7 @@ export function logEvidence(k: TensorLike, y: TensorLike, alpha: number | Value 
 export function looScore(k: TensorLike, y: TensorLike, alpha: number | Value = 1): Value {
   const yv = target(y, 'looScore')
   const n = yv.shape[0] ?? 0
-  const ai = inv(ridged(gramOf(k, n, 'looScore'), n, alpha))
+  const ai = invRidged(ridged(gramOf(k, n, 'looScore'), n, alpha))
   const c = reshape(matmul(ai, reshape(yv, [n, 1])), [n])
   return div(sum(square(div(c, diagonal(ai)))), n)
 }
@@ -131,7 +132,7 @@ export function looScore(k: TensorLike, y: TensorLike, alpha: number | Value = 1
 export function gcvScore(k: TensorLike, y: TensorLike, alpha: number | Value = 1): Value {
   const yv = target(y, 'gcvScore')
   const n = yv.shape[0] ?? 0
-  const ai = inv(ridged(gramOf(k, n, 'gcvScore'), n, alpha))
+  const ai = invRidged(ridged(gramOf(k, n, 'gcvScore'), n, alpha))
   const c = reshape(matmul(ai, reshape(yv, [n, 1])), [n])
   return div(mul(sum(square(c)), n), square(sum(diagonal(ai))))
 }

@@ -18,7 +18,7 @@ import {
 } from '../kernels/index.ts'
 import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
-import { ddot, dgemm, dgemv, dnrm2, inv, solve, svd } from '../numerics/linalg/index.ts'
+import { ddot, dgemm, dgemv, dnrm2, solve, svd } from '../numerics/linalg/index.ts'
 import { dict, int } from '../space/index.ts'
 import {
   add,
@@ -38,6 +38,7 @@ import {
 } from '../tensor/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 import { KERNEL_DEFAULTS, type KernelOptions, queryView } from './_classifier.ts'
+import { invRidged } from './_ridged.ts'
 
 /** Options of {@link kernelCca}. */
 export interface KernelCcaOptions {
@@ -100,8 +101,8 @@ export function kernelCca(x: TensorLike, y: TensorLike, options: KernelCcaOption
   const rawY = kernelY.k(ys)
   const kx = centerKernel(rawX)
   const ky = centerKernel(rawY)
-  const rx = inv(add(kx, mul(eye(n), kappa)))
-  const ry = inv(add(ky, mul(eye(n), kappa)))
+  const rx = invRidged(add(kx, mul(eye(n), kappa)))
+  const ry = invRidged(add(ky, mul(eye(n), kappa)))
   const hx = sub(eye(n), mul(rx, kappa))
   const hy = sub(eye(n), mul(ry, kappa))
   const { u, s, vh } = svd(matmul(hx, hy))
