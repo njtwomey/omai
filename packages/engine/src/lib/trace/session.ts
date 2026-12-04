@@ -10,6 +10,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
+import { captureState } from './_capture.ts'
 import { keyTags } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
@@ -25,7 +26,6 @@ import {
 } from './contract.ts'
 import type { CheckpointEvent, Run, RunStatus } from './events.ts'
 import { gated, logContext, type Scheduler, scheduler } from './logging.ts'
-import type { Tape } from './tape.ts'
 import { nullTracer, type Recorder, type RunHandle, recorder, startRun } from './tracer.ts'
 
 /** A method's configuration: its knobs' values. */
@@ -193,14 +193,10 @@ export interface Session<S, C extends Config = Config, K extends string = string
   project(name: string, options?: Json): Derived | undefined
   /**
    * The tape so far, as a view made in constant time: it reads the live tape as it stood at the call, so a page may call
-   * it at every version and read a series for each chart without copying the events.
+   * it at every version and read a series for each chart without copying the events. `tapeOf(session.run())` is the tape
+   * itself (for code that wants only the events added since it last looked), when the session keeps one.
    */
   run(): Run
-  /**
-   * The tape itself, on the sessions `session` makes that keep one (not under `logs: 'off'` without a past): for code that
-   * wants only the events added since it last looked (`tape.since`), or to know whether any event was forgotten.
-   */
-  readonly tape?: Tape
   /** The steps at which an event has fired so far. */
   stepsOf(event: K): readonly number[]
 }
@@ -310,7 +306,7 @@ export function session<S, C extends Config, K extends string = string>(
   const due = (t: number): boolean => run.enabled && (everyStep || resolved.logs.some((l) => sched.due(l.path, t)))
   let slice: Slice<S> | undefined = options.start === undefined ? undefined : { ...options.start }
   if (slice !== undefined && raw.serialise !== undefined && run.wants('checkpoint'))
-    run.checkpoint(slice.t, raw.serialise(slice.state))
+    run.checkpoint(slice.t, captureState(raw, slice.state))
   // Without a past, a fork keeps its first state to replay from (off the tape, which holds no checkpoints).
   const origin: CheckpointEvent | undefined =
     slice !== undefined && !past && raw.serialise !== undefined
@@ -386,7 +382,6 @@ export function session<S, C extends Config, K extends string = string>(
       return p(self.run(), projectOptions)
     },
     run: () => (rec === undefined ? { schema: 'omai.run/1', events: [] } : rec.run()),
-    ...(rec === undefined ? {} : { tape: rec.tape }),
     stepsOf: (ev) => sched.stepsOf(ev).slice(),
   }
   const mode = options.mode ?? 'live'

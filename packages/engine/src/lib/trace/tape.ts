@@ -15,6 +15,7 @@
  * @index structure The tape of a recording: an append-only log, an index built on read, views in place of copies.
  */
 
+import { readerOf } from './_tape.ts'
 import type { Run, TraceEvent } from './events.ts'
 
 /** A {@link Run} that reads a {@link Tape} as it stood when the view was made, without copying it. */
@@ -51,4 +52,23 @@ export interface Tape {
    * cursor counts every event ever appended (forgotten ones too), and `0` asks for everything.
    */
   since(cursor: number): TapeSince
+}
+
+/**
+ * The tape a run reads, when it is a view of one (what `recorder().run()` and `session.run()` return): for code that keeps a
+ * cursor and wants only the events appended since it last looked, or has to know whether any event was forgotten.
+ *
+ * @param run - A run.
+ * @returns The tape it is a view of, or `undefined` for a run made by hand, parsed from a file or merged.
+ * @example
+ * ```ts
+ * import { recorder, tapeOf } from 'omai-engine/trace'
+ * const rec = recorder()
+ * rec.emit({ type: 'metric', runId: 'r', step: 0, name: 'x', value: 1 })
+ * tapeOf(rec.run())?.since(0).cursor // => 1
+ * tapeOf({ schema: 'omai.run/1', events: [] }) // => undefined
+ * ```
+ */
+export function tapeOf(run: Run): Tape | undefined {
+  return readerOf(run)?.source()
 }

@@ -4,8 +4,9 @@ import { EventTape } from './_tape.ts'
 import { Log, scalar } from './contract.ts'
 import type { MetricEvent, Run, TraceEvent } from './events.ts'
 import { messages, metricSeries } from './query.ts'
-import { exportRun, mergeRuns, parseRun } from './replay.ts'
+import { exportRun, isRun, mergeRuns, parseRun } from './replay.ts'
 import { defineMethod, session } from './session.ts'
+import { tapeOf } from './tape.ts'
 import { recorder } from './tracer.ts'
 
 const metric = (step: number, name = 'a', runId = 'r'): MetricEvent => ({
@@ -105,6 +106,12 @@ describe('the view a recorder hands out as its run', () => {
     expect(mergeRuns([view, view]).events).toEqual([...plain.events, ...plain.events])
   })
 
+  it('is a valid run to the schema', () => {
+    const rec = sample()
+    expect(isRun(rec.run())).toBe(true)
+    expect(parseRun(rec.run()).events).toHaveLength(5)
+  })
+
   it('is the tape as it stood at the call: later events are not in it, and its events are built once', () => {
     const rec = sample()
     const view = rec.run()
@@ -160,7 +167,7 @@ describe('a session and its tape', () => {
   it('hands out its run as a view of the tape it keeps, which a window slides', () => {
     const s = session(counter, { mode: 'live', steps: 100, logs: { count: Log({ keep: 3 }) }, checkpointEvery: 10 })
     s.advance({ steps: 50 })
-    const tape = s.tape
+    const tape = tapeOf(s.run())
     expect(tape).toBeDefined()
     const cursor = tape?.since(0).cursor ?? 0
     const before = s.run()
@@ -180,7 +187,7 @@ describe('a session and its tape', () => {
 
   it('has no tape when it keeps nothing', () => {
     const s = session(counter, { mode: 'eager', steps: 5, logs: 'off', past: false })
-    expect(s.tape).toBeUndefined()
+    expect(tapeOf(s.run())).toBeUndefined()
     expect(s.run().events).toEqual([])
   })
 })

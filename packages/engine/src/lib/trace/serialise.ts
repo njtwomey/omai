@@ -6,7 +6,7 @@
  * text, typed arrays are `{ $typed, values }`); the only thing added here is the tensor, which `base` does not know.
  */
 
-import { decodeNumber, type Encodable, encodeNumber, fromJson, type Json, toJson } from '../base/index.ts'
+import { decodeNumber, type Encodable, encodeNumber, fromJson, type Json, OmaiError, toJson } from '../base/index.ts'
 import { isTensor, type TensorJson, tensorFromJson } from '../tensor/index.ts'
 
 function isPlain(x: unknown): x is Readonly<Record<string, unknown>> {
@@ -66,6 +66,74 @@ function tagsToTensors(x: unknown): unknown {
 export function stateToJson(x: unknown): Json {
   // One walk: `toJson` asks `tensorTag` about every object it meets and writes the tensors as it goes.
   return toJson(x as Encodable, tensorTag)
+}
+
+/** The typed-array classes the codec knows (`base/json.ts` encodes exactly these), for the copy of a state. */
+const TYPED_ARRAYS: readonly (new (from: ArrayLike<number>) => ArrayLike<number>)[] = [
+  Float64Array,
+  Float32Array,
+  Int32Array,
+  Int16Array,
+  Int8Array,
+  Uint32Array,
+  Uint16Array,
+  Uint8Array,
+  Uint8ClampedArray,
+]
+
+/** How deep `copyState` goes before it takes a structure for a cycle (a cyclic state would never end). */
+const COPY_DEPTH = 1000
+
+function copyOf(v: unknown, depth: number): unknown {
+  if (v === null || v === undefined) return v
+  const type = typeof v
+  if (type === 'boolean' || type === 'string' || type === 'number' || type === 'bigint') return v
+  if (type !== 'object') throw new OmaiError('value', `copyState: cannot copy a ${type}`)
+  const o = v as object
+  // Tensors are immutable by contract (no operation writes into one), so a copy shares them.
+  if (isTensor(o)) return o
+  if (depth > COPY_DEPTH) throw new OmaiError('value', 'copyState: cannot copy a cyclic or very deep structure')
+  if (Array.isArray(o)) return (o as readonly unknown[]).map((item) => copyOf(item, depth + 1))
+  if (ArrayBuffer.isView(o)) {
+    for (const T of TYPED_ARRAYS) if (o instanceof T) return new T(o as unknown as ArrayLike<number>)
+  }
+  const proto = Object.getPrototypeOf(o) as unknown
+  if (proto !== Object.prototype && proto !== null)
+    throw new OmaiError('value', 'copyState: cannot copy a class instance')
+  const out: Record<string, unknown> = proto === null ? Object.create(null) : {}
+  for (const [k, item] of Object.entries(o)) {
+    const copy = copyOf(item, depth + 1)
+    // An own-property write, so a '__proto__' key is data rather than a prototype change.
+    if (k === '__proto__')
+      Object.defineProperty(out, k, { value: copy, enumerable: true, writable: true, configurable: true })
+    else out[k] = copy
+  }
+  return out
+}
+
+/**
+ * A copy of an algorithm state that later steps cannot change, for the states `stateToJson` accepts: numbers, strings,
+ * booleans, `undefined` and `null`, plain objects and arrays rebuilt, typed arrays copied, tensors shared (they are
+ * immutable by contract). The copy encodes to the same JSON as the state does. It is what a checkpoint keeps until
+ * someone reads its `state`.
+ *
+ * @param x - The state.
+ * @returns A copy of it.
+ * @throws OmaiError with code `value` for what `stateToJson` refuses (a map, a set, a function, a class instance) and for a
+ *   cyclic structure.
+ * @concept algorithm-protocol
+ * @example
+ * ```ts
+ * import { copyState } from 'omai-engine/trace'
+ * const state = { n: 2, q: Float64Array.of(1, 2) }
+ * const copy = copyState(state)
+ * state.q[0] = 9
+ * copy.q[0] // => 1
+ * ;[copy === state, copy.n] // => [false, 2]
+ * ```
+ */
+export function copyState<T>(x: T): T {
+  return copyOf(x, 0) as T
 }
 
 /**

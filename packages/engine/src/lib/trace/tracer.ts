@@ -7,7 +7,7 @@
 import { type Json, VERSION } from '../base/index.ts'
 import { isTensor, type NestedArray, tensor, type Value } from '../tensor/index.ts'
 import { EventTape } from './_tape.ts'
-import type { RunStatus, TensorRole, TraceEvent } from './events.ts'
+import type { CheckpointEvent, RunStatus, TensorRole, TraceEvent } from './events.ts'
 import { changed, channelSelected, childPolicy, onSchedule, policies, type TracePolicy } from './policy.ts'
 import { schemaToJson, type TraceSchema } from './schema.ts'
 import { subsample, summarise } from './summaries.ts'
@@ -133,6 +133,35 @@ export function filtered(tracer: Tracer, keep: (event: TraceEvent) => boolean): 
   }
 }
 
+/**
+ * A checkpoint event whose `state` is an own accessor: the first read calls `encode`, keeps the JSON as a plain data property
+ * (the accessor and the function with whatever it holds are let go) and returns it. A spread, `JSON.stringify`, a structured
+ * clone and a schema parse read it as they read a data property, so the event is what an eager one was, made later.
+ */
+function lazyCheckpoint(runId: string, step: number, encode: () => Json): CheckpointEvent {
+  const event: { type: 'checkpoint'; runId: string; step: number; state?: Json } = { type: 'checkpoint', runId, step }
+  let pending: (() => Json) | undefined = encode
+  let state: Json = null
+  Object.defineProperty(event, 'state', {
+    get: (): Json => {
+      if (pending !== undefined) {
+        state = pending()
+        pending = undefined
+        // As a plain property from now on; a frozen event keeps the accessor and its cached value.
+        try {
+          Object.defineProperty(event, 'state', { value: state, writable: true, enumerable: true, configurable: true })
+        } catch {
+          // the accessor stays
+        }
+      }
+      return state
+    },
+    enumerable: true,
+    configurable: true,
+  })
+  return event as CheckpointEvent
+}
+
 /** The values of a tensor event: a copy of the storage by a sized loop (`Array.from` walks a typed array's iterator). */
 function copyOf(data: ArrayLike<number>): number[] {
   const out = new Array<number>(data.length)
@@ -176,7 +205,11 @@ export interface RunHandle {
   message(step: number, kind: string, payload: Json, route?: { readonly from?: string; readonly to?: string }): void
   episode(episode: number, ret: number, length: number, terminated: boolean): void
   frame(step: number, frame: Json): void
-  checkpoint(step: number, state: Json): void
+  /**
+   * Store a checkpoint. A state given as a function is encoded the first time the checkpoint's `state` is read (an export,
+   * a worker transfer, a seek, a byte budget), so a run that is never exported never pays for the encoding.
+   */
+  checkpoint(step: number, state: Json | (() => Json)): void
   log(step: number, level: 'debug' | 'info' | 'warn', text: string): void
   end(status: RunStatus, steps: number, summary?: Readonly<Record<string, number>>): void
   /** Start a child run (an inner algorithm), linked to this one. */
@@ -298,7 +331,10 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
       if (handle.wants('frame')) emit({ type: 'frame', runId, step, frame })
     },
     checkpoint: (step, state) => {
-      if (handle.wants('checkpoint')) emit({ type: 'checkpoint', runId, step, state })
+      if (!handle.wants('checkpoint')) return
+      emit(
+        typeof state === 'function' ? lazyCheckpoint(runId, step, state) : { type: 'checkpoint', runId, step, state },
+      )
     },
     log: (step, level, text) => {
       emit({ type: 'log', runId, step, level, text })

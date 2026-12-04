@@ -952,7 +952,7 @@ oracle: jax and torch for derivative values; finite differences in property test
   tape as it stood when it was made, in constant time (its `events` is built from the log on first use); the readers of
   `query.ts` and `seek` answer from the index when given one and scan a hand-made `Run` with the same answers. An event a
   window forgets later is gone from every view that reads through the index; an `events` array a view has built keeps its
-  events. `tape.since(cursor)`, `tape.forgotten` and `tape.version` serve code that wants only what is new. `_tape.ts` is
+  events. `tapeOf(run)` gives the tape behind a view, and `tape.since(cursor)`, `tape.forgotten` and `tape.version` serve code that wants only what is new. `_tape.ts` is
   the implementation (`EventTape`, the view class, `readerOf`), not exported.
 - `algorithm.ts`: `Algorithm<S, K>` (`init`, `step`, `done`, `observe`, `schema`, `serialise`), `StepContext<K>`,
   `runAlgorithm`, `iterate` (a generator for live views), `runFor` (budgeted slices that continue exactly; the budget
@@ -971,7 +971,13 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `instrument.ts`: `instrument(fn, options)` (trace calls of any function: numeric inputs and outputs as metrics or
   tensor summaries, with a generated schema; timing excluded unless a clock is injected), `traceCall` (step records
   for direct methods).
-- `checkpoint.ts`: `checkpointEvery` (a policy storing checkpoints every n steps), `resume`, `seek`.
+- `checkpoint.ts`: `checkpointEvery` (a policy storing checkpoints every n steps), `resume`, `seek` (it finds its checkpoint in
+  the index when given a view). `_capture.ts` is how a checkpoint takes a state: the stepper and a fork's first state call
+  `captureState`, which keeps a copy (the state itself for an algorithm that declares `persistent`, the algorithm's `snapshot`,
+  else `copyState`) and a function that runs `serialise` on it the first time the event's `state` is read (an export, a
+  worker transfer, a seek, a byte budget); a state the copy refuses is serialised at once, as before, and
+  `OMAI_EAGER_CHECKPOINTS=1` serialises every checkpoint at once. The `state` of the event stays `Json`: an own accessor that
+  becomes a plain property when read.
 - `contract.ts`: the log contract (`docs/methods.md`): sources by path (`scalar`, `tensor`, `message`, `frame`,
   `derived`, `event`), subscriptions (`Log` with `every`, `detail`, `args`, `budget` and `keep`: `all`, `last` or the
   most recent n events of the path, checkpoints never among them; `On`; `off`/`defaults`/`all`), path patterns,
@@ -1004,12 +1010,13 @@ oracle: jax and torch for derivative values; finite differences in property test
   `keep` window by having the recorder forget its oldest events as new ones arrive, the budget counting what is held).
 - `session.ts`: `Method<S, C, K>` and `defineMethod` (config space, `make`, contract, defaults, named hooks,
   projections; `K` inferred from the contract), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run` (a
-  view of the tape in constant time), `tape` (optional, the recorder's tape), `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
+  view of the tape in constant time), `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
   steps a subscribed path is due (none under `off`); with `past: false` (what `fit` passes) it keeps no checkpoints
   whatever it logs, and `stateAt`, `probe` and `fork` replay the run from its start.
 - `serialise.ts`: `stateToJson` and `stateFromJson`, generic checkpoint serialisation of states made of tensors, typed
   arrays, keys and plain trees, in the one codec of `base/json.ts` (`toJson`/`fromJson`; the tensor is the only thing
-  added here, written through `toJson`'s `own` in the same walk); `numberToJson`/`numbersToJson` and their inverses keep `NaN` and infinities through a JSON round trip
+  added here, written through `toJson`'s `own` in the same walk); `copyState`, a copy of such a state that later steps cannot
+  change (typed arrays and containers rebuilt, tensors shared), which refuses what `stateToJson` refuses; `numberToJson`/`numbersToJson` and their inverses keep `NaN` and infinities through a JSON round trip
   (as the strings of `encodeNumber`; the strings `Infinity`, `-Infinity` and `NaN` still read).
 - `replay.ts`: `exportRun`, `parseRun`, `replay`, `mergeRuns`, `isRun`.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
@@ -9270,6 +9277,9 @@ implicit, optuna).
 - `packages/engine/src/testing/pins.ts` (not published): `hashOf`, `trajectoryPin` and `tapePin`, a run pinned bit for bit (a
   hash of every state it passes through, serialised, and of its tape under the teaching policy), for a change that must not move a
   number (a speed fix, a refactoring): the pins are taken from the code before the change.
+- `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared
+  encoded at once (`OMAI_EAGER_CHECKPOINTS=1`), captured as a copy and encoded on first read, and (for a `persistent` algorithm)
+  captured by reference: the same tape and the same seeks. An algorithm declares `persistent` only where this holds.
 
 Python never runs in `make test`. `make fixtures` regenerates; a scheduled CI job runs `make fixtures-check` group by
 group.

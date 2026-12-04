@@ -581,6 +581,11 @@ export class TapeRunView implements RunView {
   checkpointAtOrBefore(step: number): CheckpointEvent | undefined {
     return this.#tape.checkpointAtOrBefore(this.#upto, step)
   }
+
+  /** The tape this view reads. */
+  source(): EventTape {
+    return this.#tape
+  }
 }
 
 /**
