@@ -9,14 +9,14 @@ import { OmaiError, type TestResult } from '../../base/index.ts'
 import { mutualInformation as tableMutualInformation } from '../../information/index.ts'
 import { dsyev } from '../../numerics/linalg/index.ts'
 import { gammainc } from '../../numerics/special/index.ts'
-import { fromStorage, item, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { arange, fromStorage, item, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { matmul, pinvSym } from '../_linear.ts'
-import { rankKernel } from '../_ranks.ts'
 import { chi2Sf, normSf, paired, type Rows, rowsOf } from '../_util.ts'
 import { centredDistances, corrcoef, distanceCorrelationOf } from '../correlation.ts'
 import { mean, std } from '../descriptive.ts'
 import { histogram2d } from '../histograms.ts'
 import { permutationTest, type ResamplingRunOptions } from '../resampling.ts'
+import { hoeffdingKernel } from './_hoeffding.ts'
 import { centreGram, gaussianKernel, type KernelFunction } from './kernel.ts'
 import { testResult } from './result.ts'
 
@@ -67,36 +67,6 @@ export function distanceCovarianceTest(x: TensorLike, y: TensorLike, options: In
   })
 }
 
-/** Hoeffding's D from midranks and bivariate ranks (Hollander and Wolfe's formula with Hmisc's tie handling). */
-function hoeffdingStatistic(x: Float64Array, y: Float64Array): number {
-  const n = x.length
-  const R = rankKernel(x)
-  const S = rankKernel(y)
-  let D1 = 0
-  let D2 = 0
-  let D3 = 0
-  for (let i = 0; i < n; i++) {
-    let q = 1
-    for (let j = 0; j < n; j++) {
-      if (i === j) continue
-      const lx = (x[j] ?? 0) < (x[i] ?? 0)
-      const ex = (x[j] ?? 0) === (x[i] ?? 0)
-      const ly = (y[j] ?? 0) < (y[i] ?? 0)
-      const ey = (y[j] ?? 0) === (y[i] ?? 0)
-      if (lx && ly) q += 1
-      else if (ex && ly) q += 0.5
-      else if (lx && ey) q += 0.5
-      else if (ex && ey) q += 0.25
-    }
-    const r = R[i] ?? 0
-    const s = S[i] ?? 0
-    D1 += (q - 1) * (q - 2)
-    D2 += (r - 1) * (r - 2) * (s - 1) * (s - 2)
-    D3 += (r - 2) * (s - 2) * (q - 1)
-  }
-  return (30 * ((n - 2) * (n - 3) * D1 + D2 - 2 * (n - 2) * D3)) / (n * (n - 1) * (n - 2) * (n - 3) * (n - 4))
-}
-
 /**
  * Hoeffding's D test of independence (Hoeffding 1948; the statistic of R's Hmisc::hoeffd): a rank statistic that is
  * zero in the population exactly under independence, here with a permutation p-value (one-sided, large D).
@@ -114,7 +84,9 @@ function hoeffdingStatistic(x: Float64Array, y: Float64Array): number {
 export function hoeffdingD(x: TensorLike, y: TensorLike, options: IndependenceOptions = {}): TestResult {
   const [a, b] = paired('hoeffdingD', x, y, 5)
   const { nResamples, ...run } = options
-  const r = permutationTest([b], (yy) => hoeffdingStatistic(a, yy), {
+  // The permutation test permutes the indices of y, so that its ranks are taken once, not for every permutation.
+  const statistic = hoeffdingKernel(a, b)
+  const r = permutationTest([arange(a.length)], (pairing) => statistic(pairing), {
     ...run,
     permutationType: 'pairings',
     alternative: 'greater',
