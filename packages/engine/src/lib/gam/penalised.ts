@@ -118,8 +118,52 @@ export interface Gram {
   readonly constraints?: ConstraintBlock
 }
 
+/** The `X'WX` of one design at one set of weights, kept so that a fit that returns to the same weights does not form it again. */
+interface GramMemo {
+  readonly n: number
+  readonly p: number
+  readonly w: Float64Array
+  readonly xtwx: Float64Array
+}
+
+/** How many sets of weights are remembered for one design (the observed and the expected weights alternate in the outer iteration). */
+const GRAM_MEMO_SIZE = 4
+
+const GRAM_MEMO = new WeakMap<Float64Array, GramMemo[]>()
+
+/** `X'WX`, from the memo when this design was seen with these weights, else accumulated (and remembered). */
+function weightedGram(X: Float64Array, n: number, p: number, w: Float64Array): Float64Array {
+  const seen = GRAM_MEMO.get(X)
+  if (seen !== undefined) {
+    for (const entry of seen) {
+      if (entry.n !== n || entry.p !== p) continue
+      let same = true
+      for (let i = 0; i < n && same; i++) same = (w[i] ?? 0) === entry.w[i]
+      if (same) return entry.xtwx
+    }
+  }
+  const xtwx = new Float64Array(p * p)
+  for (let i = 0; i < n; i++) {
+    const wi = w[i] ?? 0
+    if (wi === 0) continue
+    const base = i * p
+    for (let a = 0; a < p; a++) {
+      const wa = wi * (X[base + a] ?? 0)
+      const row = a * p
+      for (let b = a; b < p; b++) xtwx[row + b] = (xtwx[row + b] ?? 0) + wa * (X[base + b] ?? 0)
+    }
+  }
+  for (let a = 0; a < p; a++) for (let b = 0; b < a; b++) xtwx[a * p + b] = xtwx[b * p + a] ?? 0
+  const entry: GramMemo = { n, p, w: Float64Array.from({ length: n }, (_, i) => w[i] ?? 0), xtwx }
+  GRAM_MEMO.set(X, [entry, ...(seen ?? []).slice(0, GRAM_MEMO_SIZE - 1)])
+  return xtwx
+}
+
 /**
- * Accumulate `X'WX` and `X'Wz` for a working response.
+ * Accumulate `X'WX` and `X'Wz` for a working response. The product `X'WX` depends on the design and the weights only, so
+ * it is kept for the last few sets of weights of each design: the penalised fit of a Gaussian model with the identity
+ * link (weights that never change) forms it once, however many working responses and smoothing parameters it visits.
+ * The design is therefore not to be written to once it has been passed here.
  *
  * @param X - The design `[n, p]`, row-major.
  * @param n - Rows.
@@ -143,19 +187,15 @@ export function gram(
   z: Float64Array,
   constraints?: ConstraintBlock,
 ): Gram {
-  const xtwx = new Float64Array(p * p)
+  const xtwx = weightedGram(X, n, p, w)
   const xtwz = new Float64Array(p)
   for (let i = 0; i < n; i++) {
     const wi = w[i] ?? 0
     if (wi === 0) continue
-    const row = X.subarray(i * p, (i + 1) * p)
-    for (let a = 0; a < p; a++) {
-      const wa = wi * (row[a] ?? 0)
-      xtwz[a] = (xtwz[a] ?? 0) + wa * (z[i] ?? 0)
-      for (let b = a; b < p; b++) xtwx[a * p + b] = (xtwx[a * p + b] ?? 0) + wa * (row[b] ?? 0)
-    }
+    const base = i * p
+    const zi = z[i] ?? 0
+    for (let a = 0; a < p; a++) xtwz[a] = (xtwz[a] ?? 0) + wi * (X[base + a] ?? 0) * zi
   }
-  for (let a = 0; a < p; a++) for (let b = 0; b < a; b++) xtwx[a * p + b] = xtwx[b * p + a] ?? 0
   return { n, p, X, w, z, xtwx, xtwz, ...(constraints === undefined ? {} : { constraints }) }
 }
 
@@ -211,6 +251,7 @@ export function solvePenalised(g: Gram, S: Float64Array): PenalisedSolution {
 /** The Cholesky factor of a symmetric matrix, with a small ridge added if it is not numerically positive definite. */
 function factorise(A: Float64Array, p: number): { factor: Float64Array } {
   let factor = dpotrf(A, p)
+  if (factor.info === 0) return { factor: factor.factor }
   let jitter = 0
   let scale = 0
   for (let i = 0; i < p; i++) scale += A[i * p + i] ?? 0
@@ -240,16 +281,9 @@ function satisfied(c: ConstraintBlock, beta: ArrayLike<number>): boolean {
   return true
 }
 
-/** The quantities of a solution at coefficients `beta`: the fit, the influence-matrix diagonal and the criteria's terms. */
-function finish(
-  g: Gram,
-  S: Float64Array,
-  beta: Float64Array,
-  factor: Float64Array,
-  inverse: Float64Array | undefined,
-  logDet?: number,
-): PenalisedSolution {
-  const { n, p } = g
+/** The diagonal of the influence matrix `(X'WX + S)^(-1) X'WX`: from the Cholesky factor, or from the inverse on the free directions. */
+function influenceDiagonal(g: Gram, factor: Float64Array, inverse: Float64Array | undefined): Float64Array {
+  const { p } = g
   const edf = new Float64Array(p)
   if (inverse === undefined) {
     const column = new Float64Array(p)
@@ -264,6 +298,25 @@ function finish(
       edf[i] = a
     }
   }
+  return edf
+}
+
+/**
+ * The quantities of a solution at coefficients `beta`: the fit and the criteria's terms. The influence-matrix diagonal
+ * costs as much as `p` solves, and the criteria that do not use it (REML, ML) and the inner fits never ask for it, so
+ * it is worked out when `edf` or `edfTotal` is first read.
+ */
+function finish(
+  g: Gram,
+  S: Float64Array,
+  beta: Float64Array,
+  factor: Float64Array,
+  inverse: Float64Array | undefined,
+  logDet?: number,
+): PenalisedSolution {
+  const { n, p } = g
+  let diagonal: Float64Array | undefined
+  let total: number | undefined
   const eta = dgemv(g.X, n, p, beta)
   let rss = 0
   for (let i = 0; i < n; i++) rss += (g.w[i] ?? 0) * ((g.z[i] ?? 0) - (eta[i] ?? 0)) ** 2
@@ -277,8 +330,15 @@ function finish(
   return {
     beta,
     eta,
-    edf,
-    edfTotal: edf.reduce((a, b) => a + b, 0),
+    get edf(): Float64Array {
+      diagonal ??= influenceDiagonal(g, factor, inverse)
+      return diagonal
+    },
+    get edfTotal(): number {
+      diagonal ??= influenceDiagonal(g, factor, inverse)
+      total ??= diagonal.reduce((a, b) => a + b, 0)
+      return total
+    },
     rss,
     penalty,
     logDetA: logDet ?? logDetA,
@@ -416,9 +476,116 @@ export interface CriterionContext {
   readonly logLambda: ArrayLike<number>
 }
 
+/** The penalty `sum_b lambda_b S_b` of one term (a `size x size` matrix, row-major). */
+function termPenalty(
+  structure: PenaltyStructure,
+  t: PenaltyStructure['terms'][number],
+  logLambda: ArrayLike<number>,
+): Float64Array {
+  const S = new Float64Array(t.size * t.size)
+  for (const b of t.blocks) {
+    const blk = structure.blocks[b]
+    if (blk === undefined) continue
+    const lam = Math.exp(logLambda[b] ?? 0)
+    for (let i = 0; i < S.length; i++) S[i] = (S[i] ?? 0) + lam * (blk.matrix[i] ?? 0)
+  }
+  return S
+}
+
+/**
+ * What stays fixed about one term's penalty while its smoothing parameters change, so that `log |S_lambda|_+` needs no
+ * eigendecomposition per evaluation.
+ *
+ * - `single`: one penalty `lambda S`; its nonzero eigenvalues are `lambda` times those of `S`, kept in descending order.
+ * - `sum`: several penalties; their sum at unit weights has a range that no choice of the weights changes, so the
+ *   penalties are projected onto it once (`rank x rank` matrices `T_b`) and `log |S_lambda|_+ = log |sum lambda_b T_b|`,
+ *   a Cholesky factorisation of a small positive definite matrix.
+ * - `dense`: the eigendecomposition of the assembled term penalty at every call (a structure that does not fit the other
+ *   two, and the fallback when the factorisation of a `sum` fails because the weights span too many orders of magnitude).
+ * - `none`: a term without a penalised direction.
+ */
+type TermFactor =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'dense' }
+  | { readonly kind: 'single'; readonly eigenvalues: Float64Array }
+  | { readonly kind: 'sum'; readonly rank: number; readonly projected: readonly Float64Array[] }
+
+const TERM_FACTORS = new WeakMap<PenaltyStructure, readonly TermFactor[]>()
+
+const DENSE: TermFactor = { kind: 'dense' }
+
+/**
+ * The largest `log lambda` at which {@link penaltyLogDet} uses the closed forms. They agree with the eigenvalue route to
+ * about 1e-13 of the value, far below the noise of the criterion until the penalised normal equations are nearly
+ * singular. From `log lambda` of about 16 on (a term shrunk to its null space) the criterion is dominated by the rounding
+ * of the factorisation of `X'WX + S`, a search there follows the last bits of every term, and a fit that has gone to such
+ * smoothing parameters is only reproduced by the same arithmetic: the eigenvalue route keeps it as it was.
+ */
+const CLOSED_FORM_UP_TO = 16
+
+function termFactor(structure: PenaltyStructure, t: PenaltyStructure['terms'][number]): TermFactor {
+  if (t.rank <= 0) return { kind: 'none' }
+  const blocks = t.blocks.map((b) => structure.blocks[b])
+  const complete = blocks.length > 0 && blocks.every((b) => b !== undefined && b.matrix.length === t.size * t.size)
+  if (!complete || t.rank > t.size) return { kind: 'dense' }
+  const mine = blocks as readonly PenaltyBlock[]
+  if (mine.length === 1) {
+    const w = Array.from(dsyev((mine[0] as PenaltyBlock).matrix, t.size).w).sort((a, b) => b - a)
+    return { kind: 'single', eigenvalues: Float64Array.from(w.slice(0, t.rank)) }
+  }
+  const total = new Float64Array(t.size * t.size)
+  for (const b of mine) for (let i = 0; i < total.length; i++) total[i] = (total[i] ?? 0) + (b.matrix[i] ?? 0)
+  const { v } = dsyev(total, t.size)
+  // dsyev orders the eigenvalues ascending: the range of the penalties is spanned by the last `rank` eigenvectors.
+  const Q = new Float64Array(t.size * t.rank)
+  for (let c = 0; c < t.rank; c++)
+    for (let r = 0; r < t.size; r++) Q[r * t.rank + c] = v[r * t.size + (t.size - 1 - c)] ?? 0
+  const projected = mine.map((b) => {
+    const T = dgemm(Q, dgemm(b.matrix, Q, t.size, t.size, t.rank), t.rank, t.size, t.rank, { transposeA: true })
+    // The projection of a symmetric matrix, made exactly symmetric.
+    for (let i = 0; i < t.rank; i++) {
+      for (let j = 0; j < i; j++) {
+        const mean = 0.5 * ((T[i * t.rank + j] ?? 0) + (T[j * t.rank + i] ?? 0))
+        T[i * t.rank + j] = mean
+        T[j * t.rank + i] = mean
+      }
+    }
+    return T
+  })
+  return { kind: 'sum', rank: t.rank, projected }
+}
+
+function termFactors(structure: PenaltyStructure): readonly TermFactor[] {
+  let factors = TERM_FACTORS.get(structure)
+  if (factors === undefined) {
+    factors = structure.terms.map((t) => termFactor(structure, t))
+    TERM_FACTORS.set(structure, factors)
+  }
+  return factors
+}
+
+/** `sum_b lambda_b T_b` of a `sum` factor and its Cholesky factor, or `undefined` when it is not numerically positive definite. */
+function projectedCholesky(
+  t: PenaltyStructure['terms'][number],
+  f: TermFactor & { readonly kind: 'sum' },
+  logLambda: ArrayLike<number>,
+): { readonly factor: Float64Array } | undefined {
+  const A = new Float64Array(f.rank * f.rank)
+  t.blocks.forEach((b, k) => {
+    const lam = Math.exp(logLambda[b] ?? 0)
+    const T = f.projected[k] as Float64Array
+    for (let i = 0; i < A.length; i++) A[i] = (A[i] ?? 0) + lam * (T[i] ?? 0)
+  })
+  const chol = dpotrf(A, f.rank)
+  return chol.info === 0 ? { factor: chol.factor } : undefined
+}
+
 /**
  * `log |S_lambda|_+`, the log pseudo-determinant of the assembled penalty, and the number of unpenalised dimensions,
- * from the structural ranks of the term penalties.
+ * from the structural ranks of the term penalties. A term with one penalty has the closed form
+ * `rank log lambda + log |S|_+`; a term with several is a Cholesky factorisation of its penalties projected onto their
+ * common range (both kept per structure), so no eigendecomposition is formed per call, as long as no smoothing parameter
+ * is so large that the criterion is rounding noise (`log lambda` above 16: the eigenvalues of the assembled penalty).
  *
  * @param structure - The penalty structure.
  * @param logLambda - The log smoothing parameters, one per block.
@@ -435,20 +602,30 @@ export function penaltyLogDet(
   structure: PenaltyStructure,
   logLambda: ArrayLike<number>,
 ): { logDet: number; nullDim: number } {
+  const factors = termFactors(structure)
+  let closed = true
+  for (let b = 0; b < structure.blocks.length && closed; b++) closed = (logLambda[b] ?? 0) <= CLOSED_FORM_UP_TO
   let logDet = 0
   let rank = 0
-  for (const t of structure.terms) {
-    const S = new Float64Array(t.size * t.size)
-    for (const b of t.blocks) {
-      const blk = structure.blocks[b]
-      if (blk === undefined) continue
-      const lam = Math.exp(logLambda[b] ?? 0)
-      for (let i = 0; i < S.length; i++) S[i] = (S[i] ?? 0) + lam * (blk.matrix[i] ?? 0)
-    }
-    const w = Array.from(dsyev(S, t.size).w).sort((a, b) => b - a)
-    for (let i = 0; i < t.rank; i++) logDet += Math.log(Math.max(w[i] ?? 0, 1e-300))
+  structure.terms.forEach((t, k) => {
     rank += t.rank
-  }
+    const f = (closed ? factors[k] : DENSE) as TermFactor
+    if (f.kind === 'none') return
+    if (f.kind === 'single') {
+      const lam = Math.exp(logLambda[t.blocks[0] as number] ?? 0)
+      for (let i = 0; i < f.eigenvalues.length; i++) logDet += Math.log(Math.max(lam * (f.eigenvalues[i] ?? 0), 1e-300))
+      return
+    }
+    if (f.kind === 'sum') {
+      const chol = projectedCholesky(t, f, logLambda)
+      if (chol !== undefined) {
+        for (let i = 0; i < f.rank; i++) logDet += 2 * Math.log(chol.factor[i * f.rank + i] ?? 1)
+        return
+      }
+    }
+    const w = Array.from(dsyev(termPenalty(structure, t, logLambda), t.size).w).sort((a, b) => b - a)
+    for (let i = 0; i < t.rank; i++) logDet += Math.log(Math.max(w[i] ?? 0, 1e-300))
+  })
   return { logDet, nullDim: structure.p - rank }
 }
 

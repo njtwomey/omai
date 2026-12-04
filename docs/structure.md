@@ -6349,8 +6349,14 @@ dimension (smooths centred by the sum-to-zero constraint so the intercept is ide
 the blocks at new rows. `penalised.ts` is the numerics: the assembled penalty, the penalised weighted least-squares
 solution with the influence-matrix diagonal (effective degrees of freedom per coefficient and, by `termEdf`, per term),
 `gcvScore`, `ubreScore` and `remlScore` (the Laplace-approximate marginal likelihood with the scale profiled out), and
-`selectLogLambda`, their minimisation over `log lambda` by Nelder-Mead. `pirls.ts` is `gamAlgorithm`, penalised IRLS
-as a stepped algorithm over any `DispersionFamily` and `Link` of `dists/families` (the performance iteration: the
+`selectLogLambda`, their minimisation over `log lambda` by Nelder-Mead. What does not change between the evaluations of
+a criterion is kept: `gram` remembers `X'WX` for the last few sets of weights of each design (a Gaussian fit with the
+identity link forms it once), the influence-matrix diagonal of a solution is worked out when `edf` or `edfTotal` is first
+read (REML, ML and the inner fits never read it), and `penaltyLogDet` takes `log |S_lambda|_+` from a closed form per term
+kept with the `PenaltyStructure` (one penalty: `rank log lambda` plus a constant; several: a Cholesky factorisation of the
+penalties projected onto their common range), the eigenvalues of the assembled penalty being used only above
+`log lambda` of 16, where the criterion is rounding noise and the old arithmetic keeps such fits as they were.
+`pirls.ts` is `gamAlgorithm`, penalised IRLS as a stepped algorithm over any `DispersionFamily` and `Link` of `dists/families` (the performance iteration: the
 smoothing parameters are chosen on each working response, with step halving on the penalised deviance); the inner solve
 is the `solver` hyperparameter, a configuration of `glmSolvers` (default `irls`, one reweighted least-squares step; any
 other mode minimises the penalised deviance at the chosen smoothing parameters, with the penalty matrix as its
