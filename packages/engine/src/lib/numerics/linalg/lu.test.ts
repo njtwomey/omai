@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { checkPrimitive, grad, vmap } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import {
+  add,
+  eye,
+  fromStorage,
+  item,
   matmul,
+  mul,
   reshape,
   square,
   sub,
@@ -14,6 +19,7 @@ import {
   toFlat,
   transpose,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import * as L from './index.ts'
 import type { SolveAssumption } from './lu.ts'
@@ -490,5 +496,76 @@ describe('solve checks the rows of the right-hand side (NC-1)', () => {
         [1, 2],
       ),
     ).toThrow('solve: expected a square matrix, got 2 x 3')
+  })
+})
+
+describe('inv by the LU factors, as LAPACK getri (the general route)', () => {
+  const rnd = sequence(23)
+  const general = (n: number): number[][] => matrixOf(n, (i, j) => rnd() + (i === j ? 1.5 : 0))
+
+  it('agrees with the solve against the identity to 1e-12, for every size to 30', () => {
+    for (let n = 1; n <= 30; n++) {
+      const a = general(n)
+      expect(relativeGap(toFlat(L.inv(a)), toFlat(L.solve(a, eye(n))))).toBeLessThan(1e-12)
+    }
+  })
+
+  it('inverts a graded matrix as accurately as the solve does', () => {
+    const graded = matrixOf(8, (i, j) => (i === j ? 10 ** -i : 0.1 * rnd() * 10 ** -Math.min(i, j)))
+    expect(relativeGap(toFlat(L.inv(graded)), toFlat(L.solve(graded, eye(8))))).toBeLessThan(1e-9)
+  })
+
+  it('takes a batch, a 1 x 1 matrix, an empty matrix and float32 input', () => {
+    const matrices = [general(4), general(4), general(4)]
+    const batch = L.inv(tensor(matrices))
+    expect(batch.shape).toEqual([3, 4, 4])
+    matrices.forEach((a, i) => {
+      expect(toFlat(L.inv(a))).toEqual(toFlat(batch).slice(i * 16, (i + 1) * 16))
+    })
+    expect(toFlat(L.inv([[4]]))).toEqual([0.25])
+    expect(L.inv(zeros([0, 0])).shape).toEqual([0, 0])
+    const f32 = L.inv(fromStorage(Float32Array.from([2, 1, 1, 2]), [2, 2], 'float32'))
+    expect(f32.dtype).toBe('float32')
+    f32.data.forEach((x, i) => {
+      expect(x).toBeCloseTo([2 / 3, -1 / 3, -1 / 3, 2 / 3][i] ?? 0, 6)
+    })
+  })
+
+  it('throws for a singular matrix and names a non-finite entry, as the solve route did', () => {
+    expect(() =>
+      L.inv([
+        [1, 2],
+        [2, 4],
+      ]),
+    ).toThrow(/singular/)
+    expect(() =>
+      L.inv([
+        [1, Number.NaN],
+        [0, 1],
+      ]),
+    ).toThrow(/^inv: .*non-finite/)
+  })
+
+  it('differentiates through the factored route: the gradient of sum(W inv(A)) is -A^-T W A^-T', () => {
+    const a = tensor(general(4))
+    const w = tensor(general(4))
+    const inverse = L.inv(a)
+    const expected = toFlat(mul(matmul(matmul(transpose(inverse), w), transpose(inverse)), -1))
+    const got = toFlat(grad((x: Value) => sum(mul(L.inv(x), w)))(a))
+    expect(relativeGap(got, expected)).toBeLessThan(1e-12)
+  })
+
+  it('differentiates to second order: the gradient of a gradient against a central difference', () => {
+    const a = tensor(general(3))
+    const w = tensor(general(3))
+    const v = tensor(general(3))
+    const direction = tensor(general(3))
+    const h = (x: Value): Value => sum(mul(grad((y: Value) => sum(mul(L.inv(y), w)))(x), v))
+    const dh = toFlat(grad(h)(a))
+    const along = toFlat(direction).reduce((s, d, i) => s + d * (dh[i] ?? 0), 0)
+    const eps = 1e-5
+    const plus = item(h(add(a, mul(direction, eps))))
+    const minus = item(h(sub(a, mul(direction, eps))))
+    expect(Math.abs(along - (plus - minus) / (2 * eps))).toBeLessThan(1e-7)
   })
 })
