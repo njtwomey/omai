@@ -4704,7 +4704,12 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `linearRecurrence`, selective scan (Mamba, with gating), delta rule (DeltaNet), LRU (`lruInit`, `lruEigenvalues`,
   `lru`, `lruScan` with a resumable state), `parallelScan` and `parallelScanComplex` (associative scans of linear
   recurrences), `ssd` (structured state-space duality: recurrent, quadratic and chunked forms of the scalar-decay
-  selective SSM), `channelCausalConvolution` (one kernel per channel).
+  selective SSM), `channelCausalConvolution` (one kernel per channel). The scans take their steps (and chunks) from one
+  `unstack` or `split` of each input along the time axis, so their reverse pass is linear in the length. The two causal
+  convolutions run through the private `_long-convolution.ts`: a direct loop primitive (no Toeplitz tensor; its adjoints in the
+  input and in the kernel are two more primitives, so it differentiates to any order and batches under `vmap`; the loop sums in
+  the order of the dense product it replaced, so values and gradients keep their bits) or, where it costs more than four times
+  the transforms (`fftPays`), the real FFT, which agrees to rounding error.
 - `functional/linear-recurrent.ts`: `decayedLinearAttention` (state with no, per-head or per-key-dimension decay;
   recurrent, parallel and chunked forms) and `wkv` (the RWKV recurrence, with a stable running shift). The complex diagonal S4D is a layer in
   `blocks/state-space.ts`.

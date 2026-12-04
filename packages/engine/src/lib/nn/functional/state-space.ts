@@ -34,12 +34,12 @@ import {
   sum,
   swapaxes,
   type TensorLike,
-  take,
   unstack,
   type Value,
   where,
   zeros,
 } from '../../tensor/index.ts'
+import { causalConvolve } from './_long-convolution.ts'
 import { silu } from './activations.ts'
 
 const fl = (x: TensorLike): Value => promoteFloat(x)[0] as Value
@@ -192,7 +192,8 @@ export function ssmKernel(
 
 /**
  * Causal convolution of sequences with a kernel: y_t = sum_{k <= t} K_k u_{t - k} + D u_t (the convolutional view of
- * an LTI state-space model). Built as a product with the Toeplitz matrix of K, so differentiable in u, K and D.
+ * an LTI state-space model). A direct loop over the lags (O(L taps) a row, memory O(L)), or the real FFT where that is
+ * cheaper (long sequences with long kernels), so differentiable in u, K and D to any order.
  *
  * @param u - Inputs `[..., L]`.
  * @param kernel - K `[L]` (or shorter: missing taps are zero).
@@ -209,31 +210,23 @@ export function causalConvolution(u: TensorLike, kernel: TensorLike, d: TensorLi
   const uv = fl(u)
   const k = fl(kernel)
   const l = uv.shape[uv.shape.length - 1] ?? 0
-  const kl = k.shape[0] ?? 0
-  // T[t, s] = K[t - s] for 0 <= t - s < kl.
-  const idx = new Int32Array(l * l)
-  const valid = new Uint8Array(l * l)
-  for (let t = 0; t < l; t++) {
-    for (let s = 0; s < l; s++) {
-      const lag = t - s
-      if (lag >= 0 && lag < kl) {
-        idx[t * l + s] = lag
-        valid[t * l + s] = 1
-      }
-    }
-  }
-  const toeplitz = where(
-    fromStorage(valid, [l, l], 'bool'),
-    reshape(take(k, fromStorage(idx, [l * l], 'int32'), 0), [l, l]),
-    0,
-  )
-  return add(matmul(uv, swapaxes(toeplitz, 0, 1)), mul(uv, fl(d)))
+  const taps = k.shape[0] ?? 0
+  // The last leading axis is the examples of one convolution (summed first in the gradient of the kernel, as the matrix
+  // product did), the others are independent groups: channels that share the one kernel.
+  const lead = uv.shape.slice(0, -1)
+  const examples = lead[lead.length - 1] ?? 1
+  const groups = lead.slice(0, -1).reduce((a, b) => a * b, 1)
+  const y = causalConvolve(reshape(uv, [groups * examples, l, 1]), reshape(k, [1, taps]), examples)
+  return add(reshape(y, uv.shape), mul(uv, fl(d)))
 }
 
 /**
  * Causal convolution of multichannel sequences with one kernel per channel: y[b, t, h] = sum_{s <= t} K[h, t - s]
- * u[b, s, h] (the convolutional view of H independent state-space models, and the long convolution of Hyena). Built
- * from the Toeplitz matrices of the kernels, so differentiable in u and K.
+ * u[b, s, h] (the convolutional view of H independent state-space models, and the long convolution of Hyena). A direct
+ * loop over the lags (time O(B H L taps), memory O(B L H); it sums in the order of the product with the dense Toeplitz
+ * matrix of the kernel, so its values and gradients are bit for bit that product's) or, where that is cheaper (a
+ * sequence of a few hundred steps with a kernel as long), the real FFT (O(B H L log L), equal to rounding error).
+ * Differentiable in u and K to any order.
  *
  * @param u - Inputs `[B, L, H]`.
  * @param kernel - Kernels `[H, K]` (K <= L taps; missing taps are zero).
@@ -247,25 +240,7 @@ export function causalConvolution(u: TensorLike, kernel: TensorLike, d: TensorLi
  * ```
  */
 export function channelCausalConvolution(u: TensorLike, kernel: TensorLike): Value {
-  const uv = fl(u)
-  const k = fl(kernel)
-  const [, l = 0, h = 1] = uv.shape
-  const taps = k.shape[1] ?? 0
-  const idx = new Int32Array(l * l)
-  const valid = new Uint8Array(l * l)
-  for (let t = 0; t < l; t++)
-    for (let s = 0; s <= t; s++) {
-      if (t - s < taps) {
-        idx[t * l + s] = t - s
-        valid[t * l + s] = 1
-      }
-    }
-  const toeplitz = where(
-    fromStorage(valid, [l, l], 'bool'),
-    reshape(take(k, fromStorage(idx, [l * l], 'int32'), 1), [h, l, l]),
-    0,
-  )
-  return einsum('hts,bsh->bth', toeplitz, uv)
+  return causalConvolve(fl(u), fl(kernel))
 }
 
 /**
