@@ -184,7 +184,7 @@ export interface OuterEvaluation {
   readonly gradient: Float64Array | undefined
   /** The scale the criterion used: the known scale, or the one profiled out. */
   readonly scaleUsed: number
-  /** The total effective degrees of freedom of the converged model (Fisher weights). */
+  /** The total effective degrees of freedom of the converged model (Fisher weights), worked out when first read. */
   readonly edf: number
 }
 

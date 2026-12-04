@@ -204,8 +204,12 @@ export interface PenalisedSolution {
   readonly beta: Float64Array
   /** The linear predictor `X beta` at the data. */
   readonly eta: Float64Array
-  /** The diagonal of the influence matrix `(X'WX + S)^(-1) X'WX`: the effective degrees of freedom of each coefficient. */
+  /**
+   * The diagonal of the influence matrix `(X'WX + S)^(-1) X'WX`: the effective degrees of freedom of each coefficient. It
+   * costs as much as `p` solves and is worked out when it is first read.
+   */
   readonly edf: Float64Array
+  /** The sum of `edf`, worked out with it. */
   readonly edfTotal: number
   /** The weighted residual sum of squares `sum w (z - X beta)^2`. */
   readonly rss: number
