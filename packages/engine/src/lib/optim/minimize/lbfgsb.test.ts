@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { rosen } from '../../../testing/optim-problems.ts'
+import { key } from '../../random/index.ts'
 import { add, arange, linspace, mul, sin, square, sub, sum, type Value, zeros } from '../../tensor/index.ts'
+import { nullTracer, startRun, stepContext } from '../../trace/index.ts'
 import { lbfgsbAlgorithm } from './lbfgsb.ts'
 
 // The compact matrix of L-BFGS-B is inverted by one factorisation with k right-hand sides, and its subspace matrix is
@@ -88,12 +90,13 @@ describe('L-BFGS-B keeps its trajectories', () => {
   for (const c of cases) {
     it(c.name, () => {
       const algorithm = lbfgsbAlgorithm(c.f, c.x0(), c.options)
-      let state = algorithm.init()
+      const run = startRun(nullTracer, { name: 'lbfgsb', seed: 0, config: {} })
+      let state = algorithm.init(key(0))
       const values = [state.value]
       const thetas: number[] = []
       const projected: number[] = []
       while (state.stop === undefined && values.length < 400) {
-        state = algorithm.step(state)
+        state = algorithm.step(state, stepContext(values.length - 1, key(0), run))
         values.push(state.value)
         thetas.push(state.theta)
         projected.push(state.projectedGradNorm)

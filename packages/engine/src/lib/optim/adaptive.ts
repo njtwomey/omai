@@ -29,6 +29,7 @@ import {
   zeros,
   zerosLike,
 } from '../tensor/index.ts'
+import { mapFused } from './_fused.ts'
 import { flatObjective, type Objective } from './minimize/objective.ts'
 import {
   addDecayedWeights,
@@ -139,10 +140,14 @@ export function scaleByAdamax(b1 = 0.9, b2 = 0.999, eps = 1e-8): GradientTransfo
     init: (params) => ({ count: 0, mu: treeZeros(params), nu: treeZeros(params) }),
     update: (grads, state) => {
       const count = state.count + 1
-      const mu = treeMap((g, m) => add(mul(m, b1), mul(g, 1 - b1)), grads, state.mu)
-      const nu = treeMap((g, u) => maximum(mul(u, b2), add(abs(g), eps)), grads, state.nu)
       const c = 1 - b1 ** count
-      return { updates: treeMap((m, u) => div(m, mul(u, c)), mu, nu), state: { count, mu, nu } }
+      const composed = (g: Value, m: Value, u: Value): Value[] => {
+        const mu = add(mul(m, b1), mul(g, 1 - b1))
+        const nu = maximum(mul(u, b2), add(abs(g), eps))
+        return [mu, nu, div(mu, mul(nu, c))]
+      }
+      const [mu, nu, updates] = mapFused('adamax', 3, [b1, 1 - b1, b2, eps, c], composed, grads, state.mu, state.nu)
+      return { updates, state: { count, mu, nu } }
     },
   }
 }
@@ -204,19 +209,16 @@ export function scaleByNadam(
       const mut = b1 * (1 - 0.5 * 0.96 ** (t * momentumDecay))
       const mutNext = b1 * (1 - 0.5 * 0.96 ** ((t + 1) * momentumDecay))
       const muProduct = state.muProduct * mut
-      const mu = treeMap((g, m) => add(m, mul(sub(g, m), 1 - b1)), grads, state.mu)
-      const nu = treeMap((g, v) => add(mul(v, b2), mul(square(g), 1 - b2)), grads, state.nu)
       const a = (1 - mut) / (1 - muProduct)
       const b = mutNext / (1 - muProduct * mutNext)
-      const updates = treeMap(
-        (g, m, v) => {
-          const denom = add(sqrt(div(v, c2)), eps)
-          return add(mul(div(g, denom), a), mul(div(m, denom), b))
-        },
-        grads,
-        mu,
-        nu,
-      )
+      const composed = (g: Value, m: Value, v: Value): Value[] => {
+        const mu = add(m, mul(sub(g, m), 1 - b1))
+        const nu = add(mul(v, b2), mul(square(g), 1 - b2))
+        const denom = add(sqrt(div(nu, c2)), eps)
+        return [mu, nu, add(mul(div(g, denom), a), mul(div(mu, denom), b))]
+      }
+      const scalars = [1 - b1, b2, 1 - b2, c2, eps, a, b]
+      const [mu, nu, updates] = mapFused('nadam', 3, scalars, composed, grads, state.mu, state.nu)
       return { updates, state: { count: t, muProduct, mu, nu } }
     },
   }
@@ -293,20 +295,28 @@ export function scaleByRadam(b1 = 0.9, b2 = 0.999, eps = 1e-8): GradientTransfor
     init: (params) => ({ count: 0, mu: treeZeros(params), nu: treeZeros(params) }),
     update: (grads, state) => {
       const t = state.count + 1
-      const mu = treeMap((g, m) => add(m, mul(sub(g, m), 1 - b1)), grads, state.mu)
-      const nu = treeMap((g, v) => add(mul(v, b2), mul(square(g), 1 - b2)), grads, state.nu)
       const c1 = 1 - b1 ** t
       const c2 = 1 - b2 ** t
       const rhoT = rhoInf - (2 * t * b2 ** t) / c2
       const rect = rhoT > 5 ? Math.sqrt(((rhoT - 4) * (rhoT - 2) * rhoInf) / ((rhoInf - 4) * (rhoInf - 2) * rhoT)) : 0
-      const updates = treeMap(
-        (m, v) => {
-          const mHat = div(m, c1)
-          return rhoT > 5 ? mul(mul(mHat, div(Math.sqrt(c2), add(sqrt(v), eps))), rect) : mHat
-        },
-        mu,
-        nu,
-      )
+      const composed = (g: Value, m: Value, v: Value): Value[] => {
+        const mu = add(m, mul(sub(g, m), 1 - b1))
+        const nu = add(mul(v, b2), mul(square(g), 1 - b2))
+        const mHat = div(mu, c1)
+        return [mu, nu, rhoT > 5 ? mul(mul(mHat, div(Math.sqrt(c2), add(sqrt(nu), eps))), rect) : mHat]
+      }
+      const [mu, nu, updates] =
+        rhoT > 5
+          ? mapFused(
+              'radam',
+              3,
+              [1 - b1, b2, 1 - b2, c1, Math.sqrt(c2), eps, rect],
+              composed,
+              grads,
+              state.mu,
+              state.nu,
+            )
+          : mapFused('radamWarm', 3, [1 - b1, b2, 1 - b2, c1], composed, grads, state.mu, state.nu)
       return { updates, state: { count: t, mu, nu } }
     },
   }
@@ -347,8 +357,11 @@ export function scaleByLion(b1 = 0.9, b2 = 0.99): GradientTransformation<{ reado
     name: 'scaleByLion',
     init: (params) => ({ mu: treeZeros(params) }),
     update: (grads, state) => {
-      const updates = treeMap((g, m) => sign(add(mul(g, 1 - b1), mul(m, b1))), grads, state.mu)
-      const mu = treeMap((g, m) => add(mul(m, b2), mul(g, 1 - b2)), grads, state.mu)
+      const composed = (g: Value, m: Value): Value[] => [
+        sign(add(mul(g, 1 - b1), mul(m, b1))),
+        add(mul(m, b2), mul(g, 1 - b2)),
+      ]
+      const [updates, mu] = mapFused('lion', 2, [b1, 1 - b1, b2, 1 - b2], composed, grads, state.mu)
       return { updates, state: { mu } }
     },
   }

@@ -29,6 +29,7 @@ import {
   type Value,
   zerosLike,
 } from '../tensor/index.ts'
+import { mapFused } from './_fused.ts'
 
 /** A tree of values (parameters, gradients or updates): nested records and arrays with tensor leaves. */
 export type ParamTree = unknown
@@ -199,7 +200,8 @@ export function addDecayedWeights(weightDecay: number): GradientTransformation<u
     init: () => undefined,
     update: (grads, state, params) => {
       if (weightDecay === 0 || params === undefined) return { updates: grads, state }
-      return { updates: treeMap((g, p) => add(g, mul(p, weightDecay)), grads, params), state }
+      const [updates] = mapFused('decay', 1, [weightDecay], (g, p) => [add(g, mul(p, weightDecay))], grads, params)
+      return { updates, state }
     },
   }
 }
@@ -233,9 +235,19 @@ export function traceMomentum(decay: number, nesterov = false, dampening = 0): G
     init: (params) => ({ count: 0, trace: treeZeros(params) }),
     update: (grads, state) => {
       const keep = state.count === 0 ? 1 : 1 - dampening
-      const trace = treeMap((g, t) => add(keep === 1 ? g : mul(g, keep), mul(t, decay)), grads, state.trace)
-      const updates = nesterov ? treeMap((g, t) => add(g, mul(t, decay)), grads, trace) : trace
-      return { updates, state: { count: state.count + 1, trace } }
+      const composed = (g: Value, t: Value): Value[] => {
+        const next = add(keep === 1 ? g : mul(g, keep), mul(t, decay))
+        return nesterov ? [next, add(g, mul(next, decay))] : [next]
+      }
+      const [trace, nesterovUpdates] = mapFused(
+        nesterov ? 'nesterov' : 'momentum',
+        nesterov ? 2 : 1,
+        [keep, decay],
+        composed,
+        grads,
+        state.trace,
+      )
+      return { updates: nesterov ? nesterovUpdates : trace, state: { count: state.count + 1, trace } }
     },
   }
 }
@@ -276,14 +288,32 @@ export function scaleByAdam(b1 = 0.9, b2 = 0.999, eps = 1e-8, amsgrad = false): 
     }),
     update: (grads, state) => {
       const count = state.count + 1
-      const mu = treeMap((g, m) => add(mul(m, b1), mul(g, 1 - b1)), grads, state.mu)
-      const nu = treeMap((g, v) => add(mul(v, b2), mul(square(g), 1 - b2)), grads, state.nu)
-      const nuMax = amsgrad ? treeMap((v, vm) => maximum(v, vm), nu, state.nuMax) : undefined
       const c1 = 1 - b1 ** count
       const c2 = Math.sqrt(1 - b2 ** count)
-      // torch's form: (m / c1) / (sqrt(v) / c2 + eps).
-      const updates = treeMap((m, v) => div(div(m, c1), add(div(sqrt(v), c2), eps)), mu, nuMax ?? nu)
-      return { updates, state: { count, mu, nu, ...(nuMax === undefined ? {} : { nuMax }) } }
+      // torch's form: (m / c1) / (sqrt(v) / c2 + eps), with the running maximum of v for AMSGrad.
+      const composed = (g: Value, m: Value, v: Value, vm?: Value): Value[] => {
+        const mu = add(mul(m, b1), mul(g, 1 - b1))
+        const nu = add(mul(v, b2), mul(square(g), 1 - b2))
+        const top = vm === undefined ? undefined : maximum(nu, vm)
+        const update = div(div(mu, c1), add(div(sqrt(top ?? nu), c2), eps))
+        return top === undefined ? [mu, nu, update] : [mu, nu, top, update]
+      }
+      const scalars = [b1, 1 - b1, b2, 1 - b2, c1, c2, eps]
+      if (amsgrad) {
+        const [mu, nu, nuMax, updates] = mapFused(
+          'adamMax',
+          4,
+          scalars,
+          composed,
+          grads,
+          state.mu,
+          state.nu,
+          state.nuMax,
+        )
+        return { updates, state: { count, mu, nu, nuMax } }
+      }
+      const [mu, nu, updates] = mapFused('adam', 3, scalars, composed, grads, state.mu, state.nu)
+      return { updates, state: { count, mu, nu } }
     },
   }
 }
@@ -316,10 +346,21 @@ export function scaleByRms(decay = 0.99, eps = 1e-8, centered = false): Gradient
     name: 'scaleByRms',
     init: (params) => ({ nu: treeZeros(params), ...(centered ? { mu: treeZeros(params) } : {}) }),
     update: (grads, state) => {
-      const nu = treeMap((g, v) => add(mul(v, decay), mul(square(g), 1 - decay)), grads, state.nu)
-      if (!centered) return { updates: treeMap((g, v) => div(g, add(sqrt(v), eps)), grads, nu), state: { nu } }
-      const mu = treeMap((g, m) => add(m, mul(sub(g, m), 1 - decay)), grads, state.mu)
-      const updates = treeMap((g, v, m) => div(g, add(sqrt(sub(v, square(m))), eps)), grads, nu, mu)
+      const scalars = [decay, 1 - decay, eps]
+      if (!centered) {
+        const composed = (g: Value, v: Value): Value[] => {
+          const nu = add(mul(v, decay), mul(square(g), 1 - decay))
+          return [nu, div(g, add(sqrt(nu), eps))]
+        }
+        const [nu, updates] = mapFused('rms', 2, scalars, composed, grads, state.nu)
+        return { updates, state: { nu } }
+      }
+      const composed = (g: Value, v: Value, m: Value): Value[] => {
+        const nu = add(mul(v, decay), mul(square(g), 1 - decay))
+        const mu = add(m, mul(sub(g, m), 1 - decay))
+        return [nu, mu, div(g, add(sqrt(sub(nu, square(mu))), eps))]
+      }
+      const [nu, mu, updates] = mapFused('rmsCentred', 3, scalars, composed, grads, state.nu, state.mu)
       return { updates, state: { nu, mu } }
     },
   }
@@ -352,11 +393,16 @@ export function scaleByAdvi(alpha = 0.1, tau = 1): GradientTransformation<AdviSt
     name: 'scaleByAdvi',
     init: () => ({ nu: undefined }),
     update: (grads, state) => {
-      const nu =
-        state.nu === undefined
-          ? treeMap((g) => square(g), grads)
-          : treeMap((g, v) => add(mul(square(g), alpha), mul(v, 1 - alpha)), grads, state.nu)
-      return { updates: treeMap((g, v) => div(g, add(sqrt(v), tau)), grads, nu), state: { nu } }
+      if (state.nu === undefined) {
+        const nu = treeMap((g) => square(g), grads)
+        return { updates: treeMap((g, v) => div(g, add(sqrt(v), tau)), grads, nu), state: { nu } }
+      }
+      const composed = (g: Value, v: Value): Value[] => {
+        const nu = add(mul(square(g), alpha), mul(v, 1 - alpha))
+        return [nu, div(g, add(sqrt(nu), tau))]
+      }
+      const [nu, updates] = mapFused('advi', 2, [alpha, 1 - alpha, tau], composed, grads, state.nu)
+      return { updates, state: { nu } }
     },
   }
 }
@@ -381,8 +427,12 @@ export function scaleByAdagrad(
     name: 'scaleByAdagrad',
     init: (params) => ({ sum: treeMap((p) => add(mul(p, 0), initialAccumulator), params) }),
     update: (grads, state) => {
-      const total = treeMap((g, s) => add(s, square(g)), grads, state.sum)
-      return { updates: treeMap((g, s) => div(g, add(sqrt(s), eps)), grads, total), state: { sum: total } }
+      const composed = (g: Value, s: Value): Value[] => {
+        const total = add(s, square(g))
+        return [total, div(g, add(sqrt(total), eps))]
+      }
+      const [total, updates] = mapFused('adagrad', 2, [eps], composed, grads, state.sum)
+      return { updates, state: { sum: total } }
     },
   }
 }

@@ -19,9 +19,11 @@ import {
   sub,
   treeMap,
   treeZeros,
+  type Value,
   where,
   zerosLike,
 } from '../tensor/index.ts'
+import { mapFused } from './_fused.ts'
 import {
   addDecayedWeights,
   chain,
@@ -191,14 +193,20 @@ export function scaleByAdadelta(rho = 0.9, eps = 1e-6): GradientTransformation<A
     name: 'scaleByAdadelta',
     init: (params) => ({ squareAvg: treeZeros(params), accDelta: treeZeros(params) }),
     update: (grads, state) => {
-      const squareAvg = treeMap((g, v) => add(mul(v, rho), mul(square(g), 1 - rho)), grads, state.squareAvg)
-      const updates = treeMap(
-        (g, v, u) => mul(div(sqrt(add(u, eps)), sqrt(add(v, eps))), g),
+      const composed = (g: Value, v: Value, u: Value): Value[] => {
+        const squareAvg = add(mul(v, rho), mul(square(g), 1 - rho))
+        const delta = mul(div(sqrt(add(u, eps)), sqrt(add(squareAvg, eps))), g)
+        return [squareAvg, delta, add(mul(u, rho), mul(square(delta), 1 - rho))]
+      }
+      const [squareAvg, updates, accDelta] = mapFused(
+        'adadelta',
+        3,
+        [rho, 1 - rho, eps],
+        composed,
         grads,
-        squareAvg,
+        state.squareAvg,
         state.accDelta,
       )
-      const accDelta = treeMap((d, u) => add(mul(u, rho), mul(square(d), 1 - rho)), updates, state.accDelta)
       return { updates, state: { squareAvg, accDelta } }
     },
   }
