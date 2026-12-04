@@ -2989,7 +2989,7 @@
         "numpy": "2.5.4",
         "scipy": "1.18.1"
       },
-      "cases": 239
+      "cases": 274
     },
     {
       "fixture": "numerics/geometry/contours.json",

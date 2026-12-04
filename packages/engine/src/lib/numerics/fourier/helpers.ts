@@ -14,6 +14,7 @@ import {
   type TensorLike,
   type Value,
 } from '../../tensor/index.ts'
+import { rootOfUnity, smoothLength } from './_kernel.ts'
 
 /**
  * The sample frequencies of a length-n DFT with sample spacing d (numpy.fft.fftfreq): [0, 1, ..., ceil(n/2) - 1,
@@ -133,29 +134,13 @@ export function ifftshift(x: TensorLike | ComplexValue, axes?: number | readonly
  */
 export function nextFastLen(target: number, real = false): number {
   if (!(target >= 1)) throw new OmaiError('value', 'nextFastLen: target must be at least 1')
-  const primes = real ? [2, 3, 5] : [2, 3, 5, 7, 11]
-  for (let n = Math.ceil(target); ; n++) {
-    let m = n
-    for (const p of primes) while (m % p === 0) m /= p
-    if (m === 1) return n
-  }
+  return smoothLength(target, real ? [2, 3, 5] : [2, 3, 5, 7, 11])
 }
 
 /** exp(-2 pi i m / n), exact at multiples of pi / 2. */
 function unitRoot(m: number, n: number): [number, number] {
-  if ((4 * m) % n === 0) {
-    const quarter = ((4 * m) / n) % 4
-    return (
-      [
-        [1, 0],
-        [0, -1],
-        [-1, 0],
-        [0, 1],
-      ] as const
-    )[quarter]?.slice() as [number, number]
-  }
-  const angle = (-2 * Math.PI * m) / n
-  return [Math.cos(angle), Math.sin(angle)]
+  const [c, s] = rootOfUnity(m, n)
+  return [c, -s]
 }
 
 /**

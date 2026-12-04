@@ -1,29 +1,34 @@
 /**
  * The fast Fourier transform, numpy.fft style: forward and inverse complex transforms along an axis, real-input and
- * Hermitian transforms, and 2-D and N-D transforms, with numpy's normalisation options. Powers of two use radix-2, and
- * every other length uses Bluestein's algorithm, so all lengths cost O(N log N).
+ * Hermitian transforms, and 2-D and N-D transforms, with numpy's normalisation options. Lengths whose factors are 2, 3,
+ * 5 and small primes use mixed-radix passes, lengths with a large prime factor Bluestein's algorithm, so all lengths
+ * cost O(N log N); real transforms of even length run as a complex transform of half the length.
  */
 
 import { OmaiError } from '../../base/index.ts'
 import {
+  type Aval,
   batchAtFront,
   bind,
+  bind1,
   type ComplexLike,
   type ComplexValue,
   complex,
-  concat,
   definePrimitive,
-  flip,
   fromStorage,
+  isComplex,
+  type MaybeZero,
   neg,
   type Primitive,
   pad,
+  promoteFloat,
   sliceAxis,
   type Tensor,
   type Value,
+  zeros,
   zerosLike,
 } from '../../tensor/index.ts'
-import { transformAxis } from './_kernel.ts'
+import { complexAxis, type RealForwardMode, type RealInverseMode, realForwardAxis, realInverseAxis } from './_kernel.ts'
 
 /** Normalisation of a transform pair, as numpy.fft: which direction carries the 1 / n. */
 export type FftNorm = 'backward' | 'ortho' | 'forward'
@@ -34,44 +39,158 @@ interface FftParams {
   readonly scale: number
 }
 
+interface RealParams<M> {
+  readonly axis: number
+  readonly n: number
+  readonly sign: 1 | -1
+  readonly scale: number
+  readonly mode: M
+}
+
+/** The adjoint of a real forward mode: the inverse mode whose sum is its transpose. */
+const ADJOINT_OF_FORWARD: Readonly<Record<RealForwardMode, RealInverseMode>> = {
+  half: 'halved',
+  doubled: 'half',
+  full: 'full',
+}
+
+/** The adjoint of a real inverse mode. */
+const ADJOINT_OF_INVERSE: Readonly<Record<RealInverseMode, RealForwardMode>> = {
+  half: 'doubled',
+  halved: 'half',
+  full: 'full',
+}
+
+const withAxisLength = (shape: readonly number[], axis: number, length: number): number[] =>
+  shape.map((d, i) => (i === axis ? length : d))
+
 /**
  * The DFT along one axis of a complex pair: X_k = scale sum_n x_n exp(sign 2 pi i k n / N). Linear, so its tangent is
- * the same transform and its cotangent the conjugate transform (opposite sign, same scale).
+ * the same transform and its cotangent the conjugate transform (opposite sign, same scale). A real tangent or
+ * cotangent, and a cotangent wanted for one part only, go through the real transforms at half the cost.
  */
 const fftPrimitive: Primitive<FftParams> = definePrimitive<FftParams>({
   name: 'fft',
   abstractEval: ([re, im]) => [re as NonNullable<typeof re>, im as NonNullable<typeof im>],
   impl: ([re, im], { axis, sign, scale }) => {
     const r = re as Tensor
-    const out = transformAxis(
-      Float64Array.from(r.data),
-      Float64Array.from((im as Tensor).data),
-      r.shape,
-      axis,
-      sign,
-      scale,
-    )
+    const out = complexAxis(r.data, (im as Tensor).data, r.shape, axis, sign, scale)
     return [fromStorage(out.re, r.shape, 'float64'), fromStorage(out.im, r.shape, 'float64')]
   },
-  jvp: ([re, im], [dre, dim], params) => {
-    if (dre === null && dim === null) return [null, null]
-    const [tr, ti] = bind(fftPrimitive, [dre ?? zerosLike(re as Value), dim ?? zerosLike(im as Value)], params)
-    return [tr as Value, ti as Value]
-  },
-  vjp: ([gre, gim], [re, im], params) => {
+  jvp: (_primals, [dre, dim], params) => transformPair(dre ?? null, dim ?? null, params),
+  vjp: ([gre, gim], [re, im], params, _outputs, needs) => {
     if (gre === null && gim === null) return [null, null]
-    const [cr, ci] = bind(fftPrimitive, [gre ?? zerosLike(re as Value), gim ?? zerosLike(im as Value)], {
-      ...params,
-      sign: params.sign === 1 ? -1 : 1,
-    })
-    return [cr as Value, ci as Value]
+    const adjoint: FftParams = { ...params, sign: params.sign === 1 ? -1 : 1 }
+    const wantRe = needs?.[0] !== false
+    const wantIm = needs?.[1] !== false
+    if (wantRe && wantIm) return transformPair(gre ?? null, gim ?? null, adjoint)
+    const gr = gre ?? zerosLike(re as Value)
+    const gi = gim ?? zerosLike(im as Value)
+    // Re of the conjugate transform for the real part; Im of it, Re of the transform of -i g, for the imaginary part.
+    if (wantRe) return [realPart(gr, gi, adjoint), null]
+    if (wantIm) return [null, realPart(gi, neg(gr), adjoint)]
+    return [null, null]
   },
   batch: (xs, ds, params, n) => {
     const outputs = bind(fftPrimitive, batchAtFront(xs, ds, n), { ...params, axis: params.axis + 1 })
     return { outputs, dims: [0, 0] }
   },
+  linear: true,
   describe: ({ axis, sign }) => `fft(axis=${axis}, sign=${sign})`,
 })
+
+/**
+ * The DFT of real data along an axis (`half`: the n / 2 + 1 non-negative frequencies, `doubled`: those with a mirror
+ * counted twice, `full`: all n by Hermitian symmetry), through a complex transform of half the length for even n.
+ * Linear; its cotangent is the real inverse transform of the adjoint mode.
+ */
+const rfftPrimitive: Primitive<RealParams<RealForwardMode>> = definePrimitive<RealParams<RealForwardMode>>({
+  name: 'rfft',
+  abstractEval: ([x], { axis, n, mode }) => {
+    const aval: Aval = {
+      shape: withAxisLength((x as Aval).shape, axis, mode === 'full' ? n : Math.floor(n / 2) + 1),
+      dtype: 'float64',
+    }
+    return [aval, aval]
+  },
+  impl: ([x], { axis, sign, scale, mode }) => {
+    const t = x as Tensor
+    const out = realForwardAxis(t.data, t.shape, axis, sign, scale, mode)
+    return [fromStorage(out.re, out.shape, 'float64'), fromStorage(out.im, out.shape, 'float64')]
+  },
+  jvp: (_primals, [dx], params) => (dx === null ? [null, null] : bind(rfftPrimitive, [dx], params)),
+  vjp: ([gre, gim], _inputs, params, [re]) => {
+    if (gre === null && gim === null) return [null]
+    const shape = (re as Value).shape
+    const adjoint = {
+      ...params,
+      sign: params.sign === 1 ? (-1 as const) : (1 as const),
+      mode: ADJOINT_OF_FORWARD[params.mode],
+    }
+    return [bind1(irfftPrimitive, [gre ?? zeros(shape), gim ?? zeros(shape)], adjoint)]
+  },
+  batch: (xs, ds, params, n) => {
+    const outputs = bind(rfftPrimitive, batchAtFront(xs, ds, n), { ...params, axis: params.axis + 1 })
+    return { outputs, dims: [0, 0] }
+  },
+  linear: true,
+  describe: ({ axis, n, sign, mode }) => `rfft(axis=${axis}, n=${n}, sign=${sign}, ${mode})`,
+})
+
+/**
+ * The real signal of length n along an axis from spectrum data (`half`: numpy's irfft over the Hermitian extension,
+ * `halved`: the half spectrum alone, `full`: the real part of the transform of n bins), through a complex transform
+ * of half the length for even n. Linear; its cotangent is the real forward transform of the adjoint mode.
+ */
+const irfftPrimitive: Primitive<RealParams<RealInverseMode>> = definePrimitive<RealParams<RealInverseMode>>({
+  name: 'irfft',
+  abstractEval: ([re], { axis, n }) => [{ shape: withAxisLength((re as Aval).shape, axis, n), dtype: 'float64' }],
+  impl: ([re, im], { axis, n, sign, scale, mode }) => {
+    const r = re as Tensor
+    const out = realInverseAxis(r.data, (im as Tensor).data, r.shape, axis, n, sign, scale, mode)
+    return [fromStorage(out.y, out.shape, 'float64')]
+  },
+  jvp: ([re, im], [dre, dim], params) =>
+    dre === null && dim === null
+      ? [null]
+      : [bind1(irfftPrimitive, [dre ?? zerosLike(re as Value), dim ?? zerosLike(im as Value)], params)],
+  vjp: ([g], _inputs, params, _outputs, needs) => {
+    if (g === null || (needs?.[0] === false && needs?.[1] === false)) return [null, null]
+    const adjoint = {
+      ...params,
+      sign: params.sign === 1 ? (-1 as const) : (1 as const),
+      mode: ADJOINT_OF_INVERSE[params.mode],
+    }
+    const [cr, ci] = bind(rfftPrimitive, [g], adjoint)
+    return [needs?.[0] === false ? null : (cr as Value), needs?.[1] === false ? null : (ci as Value)]
+  },
+  batch: (xs, ds, params, n) => {
+    const outputs = bind(irfftPrimitive, batchAtFront(xs, ds, n), { ...params, axis: params.axis + 1 })
+    return { outputs, dims: [0] }
+  },
+  linear: true,
+  describe: ({ axis, n, sign, mode }) => `irfft(axis=${axis}, n=${n}, sign=${sign}, ${mode})`,
+})
+
+/** The complex transform of a pair whose parts may be symbolic zeros: a real part alone costs a real transform. */
+function transformPair(re: MaybeZero, im: MaybeZero, params: FftParams): MaybeZero[] {
+  if (re === null && im === null) return [null, null]
+  const n = ((re ?? im) as Value).shape[params.axis] ?? 1
+  const real = { axis: params.axis, n, sign: params.sign, scale: params.scale, mode: 'full' as const }
+  if (im === null) return [...bind(rfftPrimitive, [re as Value], real)]
+  if (re === null) {
+    // The transform of i y is i times the transform of y.
+    const [yr, yi] = bind(rfftPrimitive, [im], real)
+    return [neg(yi as Value), yr as Value]
+  }
+  return [...bind(fftPrimitive, [re, im], params)]
+}
+
+/** Re of the complex transform of (re, im) along the axis, through a real inverse transform of half the length. */
+function realPart(re: Value, im: Value, params: FftParams): Value {
+  const n = re.shape[params.axis] ?? 1
+  return bind1(irfftPrimitive, [re, im], { axis: params.axis, n, sign: params.sign, scale: params.scale, mode: 'full' })
+}
 
 function normaliseAxis(axis: number, rank: number): number {
   const a = axis < 0 ? axis + rank : axis
@@ -110,8 +229,9 @@ function run(x: ComplexLike, n: number | undefined, axis: number, norm: FftNorm,
 }
 
 /**
- * The discrete Fourier transform along an axis (numpy.fft.fft): X_k = sum_n x_n exp(-2 pi i k n / N), by radix-2 for
- * powers of two and Bluestein's algorithm otherwise (O(N log N) for every length). Differentiable.
+ * The discrete Fourier transform along an axis (numpy.fft.fft): X_k = sum_n x_n exp(-2 pi i k n / N), by mixed-radix
+ * passes when the prime factors of N are small and Bluestein's algorithm when one is large (O(N log N) for every
+ * length). Differentiable.
  *
  * @param x - Real or complex input.
  * @param n - Transform length (crop or zero-pad; default the axis length).
@@ -151,7 +271,8 @@ export function ifft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
 }
 
 /**
- * The DFT of real input, non-negative frequencies only (numpy.fft.rfft): n / 2 + 1 terms.
+ * The DFT of real input, non-negative frequencies only (numpy.fft.rfft): n / 2 + 1 terms. An even length costs a
+ * complex transform of half the length. Differentiable.
  *
  * @param x - Real input.
  * @param n - Transform length.
@@ -166,17 +287,25 @@ export function ifft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'bac
  * ```
  */
 export function rfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'backward'): ComplexValue {
-  const z = complex(x)
-  const a = normaliseAxis(axis, z.re.shape.length)
-  const full = run({ re: z.re, im: zerosLike(z.re) }, n, a, norm, false)
-  const len = n ?? z.re.shape[a] ?? 0
-  const half = Math.floor(len / 2) + 1
-  return { re: sliceAxis(full.re, a, 0, half), im: sliceAxis(full.im, a, 0, half) }
+  // The real part of a complex input, as numpy (which warns that it discards the imaginary part).
+  const [v] = promoteFloat(isComplex(x) ? x.re : x) as [Value]
+  const a = normaliseAxis(axis, v.shape.length)
+  const len = n ?? v.shape[a] ?? 0
+  if (len < 1) throw new OmaiError('value', 'rfft: the transform length must be positive')
+  const [re, im] = bind(rfftPrimitive, [resize(v, a, len)], {
+    axis: a,
+    n: len,
+    sign: -1,
+    scale: scaleFor(norm, len, false),
+    mode: 'half',
+  })
+  return { re: re as Value, im: im as Value }
 }
 
 /**
  * The inverse of {@link rfft} (numpy.fft.irfft): the real signal of length n (default 2 (m - 1)) whose spectrum has
- * the given non-negative half, extended by Hermitian symmetry.
+ * the given non-negative half, extended by Hermitian symmetry. An even length costs a complex transform of half the
+ * length. Differentiable.
  *
  * @param x - Half spectrum.
  * @param n - Output length.
@@ -197,14 +326,14 @@ export function irfft(x: ComplexLike, n?: number, axis = -1, norm: FftNorm = 'ba
   const len = n ?? 2 * (m - 1)
   if (len < 1) throw new OmaiError('value', 'irfft: the output length must be positive')
   const half = Math.floor(len / 2) + 1
-  const re = resize(z.re, a, half)
-  const im = resize(z.im, a, half)
-  // X_{len - k} = conj(X_k) for k = 1 .. len - half. The imaginary parts at DC and Nyquist only add purely imaginary
-  // terms, so taking the real part ignores them, as numpy does.
-  const upper = len - half
-  const fullRe = upper > 0 ? concat([re, flip(sliceAxis(re, a, 1, 1 + upper), a)], a) : re
-  const fullIm = upper > 0 ? concat([im, neg(flip(sliceAxis(im, a, 1, 1 + upper), a))], a) : im
-  return run({ re: fullRe, im: fullIm }, len, a, norm, true).re
+  // The imaginary parts at DC and Nyquist only add purely imaginary terms, so the transform ignores them as numpy does.
+  return bind1(irfftPrimitive, [resize(z.re, a, half), resize(z.im, a, half)], {
+    axis: a,
+    n: len,
+    sign: 1,
+    scale: scaleFor(norm, len, true),
+    mode: 'half',
+  })
 }
 
 /**

@@ -146,8 +146,12 @@ export function chebyshev(coefficients: TensorLike, domain: readonly [number, nu
       const { re, im } = eigvals(fromStorage(m, [n, n], 'float64'))
       const rs = toFlat(re)
       const is = toFlat(im)
-      ts = rs.filter((r, i) => Math.abs(is[i] ?? 0) < 1e-8 && r >= -1 - 1e-8 && r <= 1 + 1e-8)
+      // Real eigenvalues in [-1, 1] with a margin: when the last kept coefficient is small the eigenvalues carry errors
+      // of order eps |c| / |c_n| (1e-4 for e^x sin 5x on [0, 2]), so a root at an end can land just outside. The
+      // polish below brings such a candidate into the domain, and it is kept only if it is a root there.
+      ts = rs.filter((r, i) => Math.abs(is[i] ?? 0) < 1e-8 && r >= -1 - 1e-2 && r <= 1 + 1e-2)
     }
+    const outside = ts.map((t) => t < -1 - 1e-8 || t > 1 + 1e-8)
     const xs = ts.map((t) => Math.min(b, Math.max(a, (a + b) / 2 + ((b - a) / 2) * t)))
     // Newton polish on the expansion (eigenvalues of the colleague matrix lose accuracy near the ends).
     const d = derivative()
@@ -163,8 +167,12 @@ export function chebyshev(coefficients: TensorLike, domain: readonly [number, nu
       }
       return x
     })
-    polished.sort((p, q) => p - q)
-    return polished.filter((r, i) => i === 0 || Math.abs(r - (polished[i - 1] ?? 0)) > 1e-10 * (b - a))
+    const scale = maxOf(trimmed.map(Math.abs))
+    const found = polished.filter(
+      (x, i) => outside[i] !== true || Math.abs(toFlat(primalOf(evaluate([x])))[0] ?? 0) <= 1e-12 * scale,
+    )
+    found.sort((p, q) => p - q)
+    return found.filter((r, i) => i === 0 || Math.abs(r - (found[i - 1] ?? 0)) > 1e-10 * (b - a))
   }
   const roots = (): Tensor<'float64'> => vectorOf(rootList())
   const extrema = () => {
