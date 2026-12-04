@@ -3183,8 +3183,8 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `inference/belief-propagation.ts`: sum- and max-product belief propagation (tree, flooding, sequential and residual
   schedules, damping, loopy convergence), Bethe free energy.
 - `inference/gaussian-bp.ts`: Gaussian belief propagation in information form, walk-summability.
-- `inference/chain.ts`: forward-backward (scaled and log space, pairwise posteriors), Viterbi, posterior decoding,
-  forward filtering and backward sampling; `viterbiKBest` (exact list Viterbi), `ChainConstraints` (allowed moves, starts,
+- `inference/chain.ts`: forward-backward (scaled and log space, pairwise posteriors unless `pairwise: false`), Viterbi,
+  posterior decoding, forward filtering (scaled by default, or in log space) and backward sampling (on the log filter); `viterbiKBest` (exact list Viterbi), `ChainConstraints` (allowed moves, starts,
   ends and states per position), `constrainChain`, `constrainedViterbi` and `constrainedPosteriorDecode` (maximum expected
   accuracy among feasible paths).
 - `inference/sampling.ts`: forward (`forwardSample`, `ancestralSample` in models/bayes-net.ts), rejection and

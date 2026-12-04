@@ -47,6 +47,9 @@ export interface ForwardBackwardResult {
   readonly backward: number[][]
 }
 
+/** The result of {@link forwardBackward} called with `pairwise: false`: everything but the pairwise posteriors. */
+export type ForwardBackwardMarginals = Omit<ForwardBackwardResult, 'pairwise'>
+
 interface Checked {
   readonly T: number
   readonly K: number
@@ -97,10 +100,11 @@ function normaliseRow(v: number[]): number {
 /**
  * The forward-backward algorithm on a chain: filtered marginals, smoothed posteriors, pairwise posteriors and the log
  * likelihood, either with Rabiner's scaled recursions or in log space (the two agree to rounding). Emits one `forward`
- * and one `backward` message per step.
+ * and one `backward` message per step. The pairwise posteriors are a `[T - 1][K][K]` array that most callers never
+ * read: pass `pairwise: false` (see the second signature) and they are not built.
  *
  * @param chain - The chain potentials.
- * @param options - Method and tracer.
+ * @param options - Method and tracer (`pairwise: true`, the default, is the only value that keeps the pairwise array).
  * @returns Log-likelihood, posteriors, pairwise posteriors and the forward and backward messages.
  * @throws OmaiError with code `value` when the observations are impossible.
  * @concept forward-backward
@@ -114,18 +118,45 @@ function normaliseRow(v: number[]): number {
  *   logEmission: [[Math.log(0.8), Math.log(0.2)], [Math.log(0.8), Math.log(0.2)]],
  * }
  * forwardBackward(chain).posteriors[1]?.map((p) => Math.round(p * 1000) / 1000) // => [0.919, 0.081]
+ * 'pairwise' in forwardBackward(chain, { pairwise: false }) // => false
  * ```
  */
-export function forwardBackward(chain: ChainModel, options: ChainOptions = {}): ForwardBackwardResult {
+export function forwardBackward(
+  chain: ChainModel,
+  options?: ChainOptions & { readonly pairwise?: true },
+): ForwardBackwardResult
+/**
+ * The forward-backward algorithm without the pairwise posteriors: the same posteriors, forward and backward messages
+ * and likelihood, with no `[T - 1][K][K]` array (the scaled recursions take about half the time, the log ones about a
+ * third, and a long chain needs T K^2 fewer numbers of memory).
+ *
+ * @param chain - The chain potentials.
+ * @param options - `pairwise: false`, the method and the tracer.
+ * @returns Log-likelihood, posteriors and the forward and backward messages.
+ * @throws OmaiError with code `value` when the observations are impossible.
+ */
+export function forwardBackward(
+  chain: ChainModel,
+  options: ChainOptions & { readonly pairwise: false },
+): ForwardBackwardMarginals
+export function forwardBackward(
+  chain: ChainModel,
+  options: ChainOptions & { readonly pairwise?: boolean } = {},
+): ForwardBackwardResult | ForwardBackwardMarginals {
   const { T, K, transitionAt } = check(chain, 'forwardBackward')
   const method = options.method ?? 'scaled'
+  const withPairwise = options.pairwise !== false
   const run = trace(options, 'forwardBackward', { method, T, K })
   if (T === 0) {
     run.end('completed', 0, {})
-    return { logLikelihood: 0, posteriors: [], pairwise: [], forward: [], backward: [] }
+    return withPairwise
+      ? { logLikelihood: 0, posteriors: [], pairwise: [], forward: [], backward: [] }
+      : { logLikelihood: 0, posteriors: [], forward: [], backward: [] }
   }
   const result =
-    method === 'log' ? logRecursions(chain, T, K, transitionAt) : scaledRecursions(chain, T, K, transitionAt)
+    method === 'log'
+      ? logRecursions(chain, T, K, transitionAt, withPairwise)
+      : scaledRecursions(chain, T, K, transitionAt, withPairwise)
   for (let t = 0; t < T; t++) run.message(t, 'forward', { t, values: result.forward[t] ?? [] }, { to: `z${t}` })
   for (let t = T - 1; t >= 0; t--)
     run.message(T - 1 - t, 'backward', { t, values: result.backward[t] ?? [] }, { to: `z${t}` })
@@ -133,12 +164,24 @@ export function forwardBackward(chain: ChainModel, options: ChainOptions = {}): 
   return result
 }
 
-function scaledRecursions(
+/** The scaled forward pass: the normalised forward messages, the scales and the exponentiated potentials it used. */
+interface ScaledForward {
+  readonly forward: number[][]
+  /** The one-step predictions p(z_t | x_{1..t-1}), when asked for. */
+  readonly predicted: number[][]
+  readonly scales: number[]
+  readonly logL: number
+  readonly trans: readonly { readonly values: number[][]; readonly shift: number }[]
+  readonly emission: readonly { readonly values: number[]; readonly shift: number }[]
+}
+
+function scaledForward(
   chain: ChainModel,
   T: number,
   K: number,
   transitionAt: (t: number) => Rows,
-): ForwardBackwardResult {
+  withPredicted: boolean,
+): ScaledForward {
   const emission = chain.logEmission.map((r) => shifted(r))
   const init = shifted(chain.logInitial)
   // a homogeneous chain shares one matrix: exponentiate each distinct matrix once
@@ -154,8 +197,14 @@ function scaledRecursions(
     return e
   })
   const forward: number[][] = []
+  const predicted: number[][] = []
   const scales: number[] = []
   let logL = init.shift
+  if (withPredicted) {
+    const p0 = [...init.values]
+    normaliseRow(p0)
+    predicted.push(p0)
+  }
   const a0 = init.values.map((p, k) => p * (emission[0]?.values[k] ?? 0))
   scales.push(normaliseRow(a0))
   logL += Math.log(scales[0] ?? 1) + (emission[0]?.shift ?? 0)
@@ -168,13 +217,30 @@ function scaledRecursions(
     for (let j = 0; j < K; j++) {
       let s = 0
       for (let i = 0; i < K; i++) s += (prev[i] ?? 0) * (A?.values[i]?.[j] ?? 0)
-      a[j] = s * (e?.values[j] ?? 0)
+      a[j] = s
     }
+    if (withPredicted) {
+      const p = [...a]
+      normaliseRow(p)
+      predicted.push(p)
+    }
+    for (let j = 0; j < K; j++) a[j] = (a[j] ?? 0) * (e?.values[j] ?? 0)
     const c = normaliseRow(a)
     scales.push(c)
     logL += Math.log(c) + (e?.shift ?? 0) + (A?.shift ?? 0)
     forward.push(a)
   }
+  return { forward, predicted, scales, logL, trans, emission }
+}
+
+function scaledRecursions(
+  chain: ChainModel,
+  T: number,
+  K: number,
+  transitionAt: (t: number) => Rows,
+  withPairwise: boolean,
+): ForwardBackwardResult | ForwardBackwardMarginals {
+  const { forward, scales, logL, trans, emission } = scaledForward(chain, T, K, transitionAt, false)
   const backward: number[][] = new Array(T)
   backward[T - 1] = new Array<number>(K).fill(1)
   for (let t = T - 2; t >= 0; t--) {
@@ -191,6 +257,7 @@ function scaledRecursions(
     backward[t] = b
   }
   const posteriors = forward.map((a, t) => a.map((v, k) => v * (backward[t]?.[k] ?? 0)))
+  if (!withPairwise) return { logLikelihood: logL, posteriors, forward, backward }
   const pairwise: number[][][] = new Array(Math.max(T - 1, 0))
   for (let t = 0; t < T - 1; t++) {
     const A = trans[t]
@@ -215,24 +282,33 @@ function logRecursions(
   T: number,
   K: number,
   transitionAt: (t: number) => Rows,
-): ForwardBackwardResult {
+  withPairwise: boolean,
+): ForwardBackwardResult | ForwardBackwardMarginals {
   const E = chain.logEmission
+  // one scratch row for the candidates of a log-sum-exp, so a cell allocates nothing
+  const cand = new Array<number>(K)
   const logAlpha: number[][] = [chain.logInitial.map((l, k) => l + (E[0]?.[k] ?? 0))]
   for (let t = 1; t < T; t++) {
     const A = transitionAt(t - 1)
     const prev = logAlpha[t - 1] ?? []
-    logAlpha.push(
-      Array.from({ length: K }, (_, j) => logSumExpOf(prev.map((a, i) => a + (A[i]?.[j] ?? 0))) + (E[t]?.[j] ?? 0)),
-    )
+    const next = new Array<number>(K)
+    for (let j = 0; j < K; j++) {
+      for (let i = 0; i < K; i++) cand[i] = (prev[i] ?? 0) + (A[i]?.[j] ?? 0)
+      next[j] = logSumExpOf(cand) + (E[t]?.[j] ?? 0)
+    }
+    logAlpha.push(next)
   }
   const logBeta: number[][] = new Array(T)
   logBeta[T - 1] = new Array<number>(K).fill(0)
   for (let t = T - 2; t >= 0; t--) {
     const A = transitionAt(t)
     const next = logBeta[t + 1] ?? []
-    logBeta[t] = Array.from({ length: K }, (_, i) =>
-      logSumExpOf(next.map((b, j) => (A[i]?.[j] ?? 0) + (E[t + 1]?.[j] ?? 0) + b)),
-    )
+    const b = new Array<number>(K)
+    for (let i = 0; i < K; i++) {
+      for (let j = 0; j < K; j++) cand[j] = (A[i]?.[j] ?? 0) + (E[t + 1]?.[j] ?? 0) + (next[j] ?? 0)
+      b[i] = logSumExpOf(cand)
+    }
+    logBeta[t] = b
   }
   const logL = logSumExpOf(logAlpha[T - 1] ?? [])
   if (logL === Number.NEGATIVE_INFINITY) throw new OmaiError('value', 'chain: the observations have zero probability')
@@ -246,6 +322,7 @@ function logRecursions(
     return b.map((v) => Math.exp(v + z - logL))
   })
   const posteriors = logAlpha.map((a, t) => a.map((v, k) => Math.exp(v + (logBeta[t]?.[k] ?? 0) - logL)))
+  if (!withPairwise) return { logLikelihood: logL, posteriors, forward, backward }
   const pairwise = Array.from({ length: Math.max(T - 1, 0) }, (_, t) => {
     const A = transitionAt(t)
     return Array.from({ length: K }, (_, i) =>
@@ -259,27 +336,50 @@ function logRecursions(
 
 /**
  * Forward filtering: the filtered marginals p(z_t | x_{1..t}), the one-step predictions p(z_t | x_{1..t-1}) and the log
- * likelihood, in one pass.
+ * likelihood, in one pass. The default `scaled` method is Rabiner's normalised recursion in probability space (the
+ * forward half of {@link forwardBackward}'s, a K x K product a step); `log` works in log space, which survives
+ * transition potentials that span hundreds of nats (some linear-chain CRFs), at about four times the cost.
  *
  * @param chain - The chain potentials.
- * @param options - Tracer (one `forward` message per step).
+ * @param options - `method` (`scaled` by default or `log`) and the tracer (one `forward` message per step).
  * @returns Filtered and predicted marginals and the log-likelihood.
+ * @throws OmaiError with code `value` when the observations are impossible.
  * @concept forward-backward
  * @example
  * ```ts
  * import { forwardFilter } from 'omai-engine/pgm'
  * const chain = { logInitial: [0, 0].map(() => Math.log(0.5)), logTransition: [[0, -Infinity], [-Infinity, 0]], logEmission: [[Math.log(0.9), Math.log(0.1)]] }
  * forwardFilter(chain).filtered[0]?.map((p) => Math.round(p * 10) / 10) // => [0.9, 0.1]
+ * forwardFilter(chain, { method: 'log' }).filtered[0]?.map((p) => Math.round(p * 10) / 10) // => [0.9, 0.1]
  * ```
  */
 export function forwardFilter(
   chain: ChainModel,
-  options: Omit<ChainOptions, 'method'> = {},
+  options: ChainOptions = {},
 ): { readonly filtered: number[][]; readonly predicted: number[][]; readonly logLikelihood: number } {
   const { T, K, transitionAt } = check(chain, 'forwardFilter')
   const run = trace(options, 'forwardFilter', { T, K })
+  if (options.method === 'log') return logFilter(chain, T, K, transitionAt, run)
+  if (T === 0) {
+    run.end('completed', 0, { logLikelihood: 0 })
+    return { filtered: [], predicted: [], logLikelihood: 0 }
+  }
+  const { forward, predicted, logL } = scaledForward(chain, T, K, transitionAt, true)
+  for (let t = 0; t < T; t++) run.message(t, 'forward', { t, values: forward[t] ?? [] }, { to: `z${t}` })
+  run.end('completed', T, { logLikelihood: logL })
+  return { filtered: forward, predicted, logLikelihood: logL }
+}
+
+function logFilter(
+  chain: ChainModel,
+  T: number,
+  K: number,
+  transitionAt: (t: number) => Rows,
+  run: RunHandle,
+): { readonly filtered: number[][]; readonly predicted: number[][]; readonly logLikelihood: number } {
   const filtered: number[][] = []
   const predicted: number[][] = []
+  const cand = new Array<number>(K)
   let logL = 0
   for (let t = 0; t < T; t++) {
     let logPrior: number[]
@@ -289,8 +389,13 @@ export function forwardFilter(
       logL += z
     } else {
       const A = transitionAt(t - 1)
-      const prev = filtered[t - 1] ?? []
-      const raw = Array.from({ length: K }, (_, j) => logSumExpOf(prev.map((p, i) => Math.log(p) + (A[i]?.[j] ?? 0))))
+      // the K logarithms of the previous step once, not one per cell
+      const logPrev = (filtered[t - 1] ?? []).map(Math.log)
+      const raw = new Array<number>(K)
+      for (let j = 0; j < K; j++) {
+        for (let i = 0; i < K; i++) cand[i] = (logPrev[i] ?? 0) + (A[i]?.[j] ?? 0)
+        raw[j] = logSumExpOf(cand)
+      }
       const z = logSumExpOf(raw)
       logPrior = raw.map((l) => l - z)
       logL += z
@@ -559,7 +664,7 @@ export function constrainedPosteriorDecode(
   const constrained = constrainChain(chain, constraints)
   const { T, K } = check(constrained, 'constrainedPosteriorDecode')
   if (T === 0) return { path: [], posteriors: [], expectedCorrect: 0 }
-  const posteriors = forwardBackward(constrained, { method: 'log' }).posteriors
+  const posteriors = forwardBackward(constrained, { method: 'log', pairwise: false }).posteriors
   // max-sum of the marginals over feasible paths: the same chain with the marginals as scores and the masks as moves
   const zeros = Array.from({ length: K }, () => new Array<number>(K).fill(0))
   const scored = constrainChain(
@@ -585,7 +690,7 @@ export function constrainedPosteriorDecode(
  * ```
  */
 export function posteriorDecode(chain: ChainModel): number[] {
-  return forwardBackward(chain).posteriors.map((p) => argmaxOf(p))
+  return forwardBackward(chain, { pairwise: false }).posteriors.map((p) => argmaxOf(p))
 }
 
 /**
@@ -608,7 +713,8 @@ export function posteriorDecode(chain: ChainModel): number[] {
  */
 export function backwardSample(chain: ChainModel, key: Key, n: number): number[][] {
   const { T, K, transitionAt } = check(chain, 'backwardSample')
-  const { filtered } = forwardFilter(chain)
+  // the log filter: the draws are the same as ever, and the weights stay finite for large CRF potentials
+  const { filtered } = forwardFilter(chain, { method: 'log' })
   return Array.from({ length: n }, (_, s) => {
     const u = uniform(foldIn(key, s), [Math.max(T, 1)]).data
     const path = new Array<number>(T)

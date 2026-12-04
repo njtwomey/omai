@@ -179,7 +179,7 @@ export function crfNBest(
   if (!Number.isInteger(n) || n < 1) throw new OmaiError('value', 'crfNBest: n must be a positive integer')
   if (crfUnigrams(x).length === 0) return [{ labels: [], score: 0, logProbability: 0 }]
   const chain = constrainChain(crfChain(crf, x), resolve(crf, constraints))
-  const logZ = forwardBackward(chain, { method: 'log' }).logLikelihood
+  const logZ = forwardBackward(chain, { method: 'log', pairwise: false }).logLikelihood
   return viterbiKBest(chain, n).map((r) => ({
     labels: names(crf, r.path),
     score: r.logProbability,

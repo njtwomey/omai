@@ -294,7 +294,7 @@ export function crfScore(crf: LinearChainCrf, x: CrfInput, y: readonly (string |
  * ```
  */
 export function crfLogLikelihood(crf: LinearChainCrf, x: CrfInput, y: readonly (string | number)[]): number {
-  return crfScore(crf, x, y) - forwardBackward(crfChain(crf, x), { method: 'log' }).logLikelihood
+  return crfScore(crf, x, y) - forwardBackward(crfChain(crf, x), { method: 'log', pairwise: false }).logLikelihood
 }
 
 /**
@@ -312,7 +312,7 @@ export function crfLogLikelihood(crf: LinearChainCrf, x: CrfInput, y: readonly (
  */
 export function crfMarginals(crf: LinearChainCrf, x: CrfInput): number[][] {
   if (crfUnigrams(x).length === 0) return []
-  return forwardBackward(crfChain(crf, x)).posteriors
+  return forwardBackward(crfChain(crf, x), { pairwise: false }).posteriors
 }
 
 /**

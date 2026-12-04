@@ -137,7 +137,7 @@ export function ioHmmChain(params: IoHmmParameters, sequence: IoHmmSequence): Ch
  * ```
  */
 export function ioHmmLogLikelihood(params: IoHmmParameters, sequences: readonly IoHmmSequence[]): number {
-  return sequences.reduce((a, s) => a + forwardBackward(ioHmmChain(params, s)).logLikelihood, 0)
+  return sequences.reduce((a, s) => a + forwardBackward(ioHmmChain(params, s), { pairwise: false }).logLikelihood, 0)
 }
 
 /**

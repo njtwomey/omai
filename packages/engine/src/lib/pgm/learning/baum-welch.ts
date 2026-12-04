@@ -114,7 +114,7 @@ export function hmmDecode(
     hmmFromParameters(params),
     sequence.map((o) => (params.kind === 'categorical' ? o : vector(o))),
   )
-  const fb = forwardBackward(chain)
+  const fb = forwardBackward(chain, { pairwise: false })
   return { logLikelihood: fb.logLikelihood, posteriors: fb.posteriors, path: viterbi(chain).path }
 }
 
