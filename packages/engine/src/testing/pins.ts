@@ -36,6 +36,27 @@ export function valuesPin(xs: readonly Value[]): string {
 }
 
 /**
+ * The hash of tensors bit for bit, as sixteen hex digits: dtype, shape and every entry, with the sign of a zero and the non-finite
+ * numbers kept (`valuesPin` reads a -0 as 0). For a change that must not move a bit of a filter or a kernel.
+ */
+export function bitsPin(xs: readonly Value[]): string {
+  const h = hasher()
+  for (const x of xs) {
+    h.add(`${x.dtype} [${x.shape.join(',')}]`)
+    let line = ''
+    for (const v of toFlat(x)) {
+      line += Object.is(v, -0) ? '-0,' : `${v},`
+      if (line.length > 4096) {
+        h.add(line)
+        line = ''
+      }
+    }
+    h.add(line)
+  }
+  return h.hex()
+}
+
+/**
  * The hash of the outputs of `run` at `inputs` and of the gradient, with respect to every leaf of `inputs`, of the sum of the
  * sines of those outputs: what a speed fix to a differentiable function must leave as it was.
  */
