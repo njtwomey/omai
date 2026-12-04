@@ -3049,7 +3049,7 @@
       "reference": {
         "scipy": "1.18.1"
       },
-      "cases": 110
+      "cases": 113
     },
     {
       "fixture": "numerics/inverse/inverse.json",

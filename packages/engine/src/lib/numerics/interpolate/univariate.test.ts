@@ -77,13 +77,11 @@ describe('one-dimensional interpolation against scipy.interpolate', () => {
                                               w: d,
                                               lam: p['lam'] as number,
                                             }).spline.evaluate(q)
-                                          : c.fn === 'smoothingGcvWeighted'
-                                            ? I.makeSmoothingSpline(a, b, { w: d }).spline.evaluate(q)
-                                            : c.fn === 'univariateS0'
-                                              ? I.univariateSpline(a, b, { s: 0 }).spline.evaluate(q)
-                                              : c.fn === 'barycentric'
-                                                ? I.barycentric(a, b).evaluate(q)
-                                                : I.lagrange(toFlat(a), toFlat(b))
+                                          : c.fn === 'univariateS0'
+                                            ? I.univariateSpline(a, b, { s: 0 }).spline.evaluate(q)
+                                            : c.fn === 'barycentric'
+                                              ? I.barycentric(a, b).evaluate(q)
+                                              : I.lagrange(toFlat(a), toFlat(b))
       expectMatches(Array.isArray(actual) ? tensor(actual) : actual, c.output, c.rtol, c.atol, c.name)
     })
   }
