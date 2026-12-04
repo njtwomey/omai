@@ -4431,12 +4431,14 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
   (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
   (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
-- `mlp.ts`: `mlpClassifier`, scikit-learn's `MLPClassifier` on the trainer base: hidden widths, activation (`relu`,
-  `tanh`, `logistic`, `identity`), the `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a
-  schedule) or `lbfgs` (an L-BFGS phase of `nn`'s trainer over all the rows), scikit-learn's L2 penalty
-  `alpha |W|^2 / (2 n)` on the weights, `max_iter` as epochs or iterations, batch size `min(200, n)`; the classifier verbs,
-  session and tape of the base. Without hidden layers it is multinomial logistic regression (tested against
-  `linear/multinomial`).
+- `mlp.ts`: `mlpClassifier` and `mlpRegressor`, scikit-learn's `MLPClassifier` and `MLPRegressor` on the trainer base,
+  sharing `MlpHyper` and `MLP_DEFAULTS`: hidden widths, activation (`relu`, `tanh`, `logistic`, `identity`), the
+  `gradient` solver (an `optimisers` slot over minibatches, Adam by default, with a schedule) or `lbfgs` (an L-BFGS phase
+  of `nn`'s trainer over all the rows), scikit-learn's L2 penalty `alpha |W|^2 / (2 n)` on the weights, `max_iter` as
+  epochs or iterations, batch size `min(200, n)`; cross-entropy over a logit per class, or half the mean squared error
+  over one linear output per target; the verbs of the kind, session and tape of the base. Without hidden layers the
+  classifier is multinomial logistic regression (tested against `linear/multinomial`) and the regressor ridge
+  regression (tested against the closed form).
 - `kan.ts`: `kanRegressor` and `kanClassifier`, Kolmogorov-Arnold networks (`nn/kan`) on the trainer base: widths, grid,
   degree, the edge family (`kanBases`), the base function (`kanBaseFunctions`), the knots (`splineKnots`), the optimiser
   and schedule as slots, and the paper's sparsification penalties (`lambdaL1`, `lambdaEntropy`, `lambdaCoef`) through the

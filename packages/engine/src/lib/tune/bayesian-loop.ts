@@ -70,7 +70,8 @@ export interface BayesianOptimisationOptions {
   readonly xi?: number
   /**
    * The confidence parameter of the bound mu - sqrt(beta) sigma (default 4: two standard deviations), or `'srinivas'`
-   * for {@link ucbBeta} over the grid at each iteration.
+   * for {@link ucbBeta} over the grid at each iteration. This is Srinivas et al.'s beta; the width given to
+   * {@link lowerConfidenceBound} is its square root, `kappa`.
    */
   readonly beta?: number | 'srinivas'
   /** The confidence delta of the Srinivas schedule (default 0.1). */
@@ -371,8 +372,8 @@ export function bayesianOptimisationAlgorithm(
       if (kind === 'ucb') {
         const b = options.beta ?? 4
         beta = b === 'srinivas' ? ucbBeta(t + 1, { candidates: grid.length, delta: options.delta ?? 0.1 }) : b
-        const width = Math.sqrt(beta)
-        acquire = (m, s) => neg(lowerConfidenceBound(m, s, width))
+        const kappa = Math.sqrt(beta)
+        acquire = (m, s) => neg(lowerConfidenceBound(m, s, kappa))
       } else if (kind === 'mes') {
         minima = maxValueSamples(mean, std, { count: options.maxValues ?? 10, key: foldIn(key, 0), best })
         const samples = minima

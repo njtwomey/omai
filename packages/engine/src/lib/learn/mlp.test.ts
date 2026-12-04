@@ -2,10 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { moons } from '../datasets/index.ts'
 import { multinomial } from '../linear/index.ts'
+import { solve } from '../numerics/linalg/index.ts'
 import { key, normal } from '../random/index.ts'
-import { add, asTensor, concat, mul, sum, type Tensor, toArray, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  concat,
+  eye,
+  linspace,
+  matmul,
+  mean,
+  mul,
+  reshape,
+  sin,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  toArray,
+  toFlat,
+  transpose,
+} from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
-import { mlpClassifier } from './mlp.ts'
+import { mlpClassifier, mlpRegressor } from './mlp.ts'
 
 const rows = 40
 const blobs = {
@@ -87,5 +106,77 @@ describe('mlpClassifier', () => {
     const losses = metricSeries(s.run(), 'train/loss').values
     expect(losses).toHaveLength(12)
     expect(losses.at(-1)).toBeLessThan(losses[0] ?? 0)
+  })
+})
+
+describe('mlpRegressor', () => {
+  // Three features and a linear target with noise; a sine curve on one feature for the nonlinear case.
+  const x = normal(key(21), [40, 3])
+  const y = add(add(toFlat(matmul(x, [1, -2, 0.5])), 0.3), mul(normal(key(22), [40]), 0.1))
+  const linear = { x, y }
+  const t1 = reshape(linspace(-3, 3, 50), [50, 1])
+  const wave = { x: t1, y: reshape(sin(t1), [50]) }
+
+  it('without hidden layers and with L-BFGS is ridge regression (the closed form of scikit-learn Ridge)', () => {
+    // Half the mean squared error plus alpha |w|^2 / (2 n) has the minimiser of |y - X w - b|^2 + alpha |w|^2:
+    // w = (Xc' Xc + alpha I)^-1 Xc' yc on the centred data and b = mean(y) - mean(x) w.
+    const alpha = 3
+    const fitted = mlpRegressor({ hidden: [], solver: 'lbfgs', alpha, epochs: 500, tol: 1e-10 }).fit(linear, {
+      key: key(23),
+    })
+    const xc = sub(x, mean(x, 0))
+    const yc = sub(y, mean(y))
+    const w = solve(add(matmul(transpose(xc), xc), mul(eye(3), alpha)), matmul(transpose(xc), yc))
+    const b = sub(mean(y), matmul(mean(x, 0), w))
+    const reference = toFlat(add(matmul(x, w), b))
+    const predicted = toFlat(fitted.predict?.(x) as Tensor)
+    expect(predicted).toHaveLength(40)
+    // L-BFGS stops on scipy's relative reduction of 2.2e-9 (scikit-learn keeps it), which bounds the agreement to a few
+    // parts in a million of the targets' scale.
+    const scale = Math.max(...reference.map(Math.abs))
+    const worst = Math.max(...predicted.map((v, i) => Math.abs(v - (reference[i] ?? 0))))
+    expect(worst / scale).toBeLessThan(5e-6)
+  })
+
+  it('fits a curve that no line fits, and scores it by R^2', () => {
+    const line = mlpRegressor({ hidden: [], solver: 'lbfgs', epochs: 200 }).fit(wave, { key: key(24) })
+    const net = mlpRegressor({ hidden: [16], activation: 'tanh', solver: 'lbfgs', epochs: 300 }).fit(wave, {
+      key: key(24),
+    })
+    expect(line.score?.(wave) ?? 1).toBeLessThan(0.9)
+    expect(net.score?.(wave) ?? 0).toBeGreaterThan(0.99)
+  })
+
+  it('gives one output per target column', () => {
+    const two = { x, y: stack([y, mul(y, -1)], 1) }
+    const fitted = mlpRegressor({ hidden: [4], epochs: 2, batchSize: 10 }).fit(two, { key: key(25) })
+    const predicted = fitted.predict?.(x) as Tensor
+    expect(predicted.shape).toEqual([40, 2])
+    expect(fitted.params.outputs).toBe(2)
+  })
+
+  it('is a trainer: a session steps the training, the tape has the loss and the validation rmse', () => {
+    const s = mlpRegressor({
+      hidden: [8],
+      learningRate: 0.05,
+      epochs: 5,
+      batchSize: 8,
+      validationFraction: 0.2,
+    }).session(linear, { key: key(26) })
+    s.advance({ steps: 20 })
+    expect(s.status).toBe('completed')
+    const losses = metricSeries(s.run(), 'train/loss').values
+    expect(losses).toHaveLength(20)
+    expect(losses.at(-1)).toBeLessThan(losses[0] ?? 0)
+    expect(metricSeries(s.run(), 'eval/rmse').values).toHaveLength(5)
+  })
+
+  it('is determined by its key', () => {
+    const net = mlpRegressor({ hidden: [5], epochs: 2, batchSize: 16 })
+    const a = toArray(net.fit(linear, { key: key(27) }).predict?.(x) as Tensor)
+    const b = toArray(net.fit(linear, { key: key(27) }).predict?.(x) as Tensor)
+    const c = toArray(net.fit(linear, { key: key(28) }).predict?.(x) as Tensor)
+    expect(a).toEqual(b)
+    expect(a).not.toEqual(c)
   })
 })

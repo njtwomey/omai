@@ -1,30 +1,32 @@
 /**
- * The multilayer perceptron classifier (scikit-learn's `MLPClassifier`) as an estimator on the trainer base
- * (`learn/bases`): fully connected layers of the hidden widths (`nn`'s `mlp`) with one activation between them and a
- * logit per class, trained on the mean cross-entropy plus scikit-learn's L2 penalty `alpha |W|^2 / (2 n)` on the weights
- * (not the biases; `n` the rows of the minibatch), by a gradient optimiser from the `optimisers` slot over minibatches
- * (Adam by default, scikit-learn's `adam`; `{ kind: 'sgd', momentum: 0.9, nesterov: true }` is its `sgd`) or by L-BFGS
- * over all the rows (its `lbfgs`), as a phase of `nn`'s trainer. The fitted value has the classifier verbs
- * (`predict`, `predictProba`, `decisionFunction`, `score`), the session and the tape of the trainer base.
+ * The multilayer perceptron estimators of scikit-learn (`MLPClassifier`, `MLPRegressor`) on the trainer base
+ * (`learn/bases`): fully connected layers of the hidden widths (`nn`'s `mlp`) with one activation between them, and
+ * a logit per class (the classifier, trained on the mean cross-entropy) or one linear output per target (the regressor,
+ * trained on half the mean squared error, scikit-learn's `squared_error`), plus scikit-learn's L2 penalty
+ * `alpha |W|^2 / (2 n)` on the weights (not the biases; `n` the rows of the minibatch), by a gradient optimiser from the
+ * `optimisers` slot over minibatches (Adam by default, scikit-learn's `adam`; `{ kind: 'sgd', momentum: 0.9, nesterov:
+ * true }` is its `sgd`) or by L-BFGS over all the rows (its `lbfgs`), as a phase of `nn`'s trainer. The fitted value
+ * has the verbs of its kind (`predict`, `predictProba`, `decisionFunction` and `score` for the classifier; `predict`
+ * and `score`, R^2, for the regressor), the session and the tape of the trainer base.
  *
  * Differences from scikit-learn: the weights start from `nn`'s initialisation (PyTorch's), not scikit-learn's Glorot
  * draw, so seeded results agree in behaviour rather than digit for digit; two classes get two logits and a softmax,
  * where scikit-learn uses one logistic unit (the two models are the same); there is no stop on a loss plateau (the
- * `earlyStopping` callback of `nn` is the way to add one). Features are used as given: as scikit-learn advises, put a
- * scaler in front in a `pipeline`.
+ * `earlyStopping` callback of `nn` is the way to add one). Features (and, for the regressor, targets) are used as
+ * given: as scikit-learn advises, put a scaler in front in a `pipeline`.
  */
 
-import { crossEntropy } from '../losses/index.ts'
+import { crossEntropy, mse } from '../losses/index.ts'
 import { type FitPhase, Identity, type Module, mlp, type Params, ReLU, Sigmoid, Tanh } from '../nn/index.ts'
 import { optimisers } from '../optim/index.ts'
 import { choice, completeOption, dict, real, type SpaceValue } from '../space/index.ts'
-import { add, asTensor, mul, square, sum, toFlat, treePaths, type Value } from '../tensor/index.ts'
+import { add, asTensor, mul, reshape, square, sum, toFlat, treePaths, type Value } from '../tensor/index.ts'
 import { heldOut } from './bases/_trainer.ts'
-import { defineTrainer, type TrainerEstimator } from './bases/trainer.ts'
+import { defineTrainer, type TrainerEstimator, type TrainerParticular } from './bases/trainer.ts'
 import type { LearnData } from './estimator.ts'
 
 /**
- * The hyperparameters of {@link mlpClassifier}, with scikit-learn's names in the descriptions.
+ * The hyperparameters of {@link mlpClassifier} and {@link mlpRegressor}, with scikit-learn's names in the descriptions.
  *
  * @example
  * ```ts
@@ -32,8 +34,11 @@ import type { LearnData } from './estimator.ts'
  * mlpClassifier({ hidden: [32, 16], activation: 'tanh' }).hyper.hidden // => [32, 16]
  * ```
  */
-export interface MlpClassifierHyper {
-  /** The hidden widths (`hidden_layer_sizes`, default `[100]`); `[]` is multinomial logistic regression. */
+export interface MlpHyper {
+  /**
+   * The hidden widths (`hidden_layer_sizes`, default `[100]`); `[]` is multinomial logistic regression for the
+   * classifier and ridge regression for the regressor.
+   */
   readonly hidden: readonly number[]
   /** The hidden activation (`activation`): `relu` (default), `tanh`, `logistic` or `identity`. */
   readonly activation: 'relu' | 'tanh' | 'logistic' | 'identity'
@@ -55,21 +60,24 @@ export interface MlpClassifierHyper {
   readonly batchSize?: number
   /** L-BFGS stops once the largest entry of the gradient is below this (`tol`, default 1e-4). */
   readonly tol: number
-  /** Hold out this share of the rows to log `eval/loss` and `eval/accuracy` (default none). */
+  /**
+   * Hold out this share of the rows to log `eval/loss` and the kind's metric, `eval/accuracy` (classifier) or
+   * `eval/rmse` (regressor) (default none).
+   */
   readonly validationFraction?: number
   readonly clipNorm?: number
 }
 
 /**
- * The defaults, scikit-learn's.
+ * The defaults, scikit-learn's (the same for `MLPClassifier` and `MLPRegressor`).
  *
  * @example
  * ```ts
- * import { MLP_CLASSIFIER_DEFAULTS } from 'omai-engine/learn'
- * MLP_CLASSIFIER_DEFAULTS.hidden // => [100]
+ * import { MLP_DEFAULTS } from 'omai-engine/learn'
+ * MLP_DEFAULTS.hidden // => [100]
  * ```
  */
-export const MLP_CLASSIFIER_DEFAULTS: MlpClassifierHyper = {
+export const MLP_DEFAULTS: MlpHyper = {
   hidden: [100],
   activation: 'relu',
   solver: 'gradient',
@@ -86,8 +94,14 @@ const rowsOf = (data: LearnData): number => asTensor(data.x).shape[0] ?? 0
 
 const classCount = (data: LearnData): number => Math.max(2, new Set(toFlat(asTensor(data.y ?? [0, 1]))).size)
 
+/** The regressor's outputs: one for a vector of targets, else the columns of the targets. */
+const targetCount = (data: LearnData): number => {
+  const y = data.y === undefined ? undefined : asTensor(data.y)
+  return y === undefined || y.shape.length < 2 ? 1 : (y.shape[1] ?? 1)
+}
+
 /** The minibatch size: the one asked for, else scikit-learn's `min(200, n)`; all the training rows for L-BFGS. */
-const batchOf = (h: MlpClassifierHyper, data: LearnData): number => {
+const batchOf = (h: MlpHyper, data: LearnData): number => {
   const rows = rowsOf(data) - heldOut(rowsOf(data), h.validationFraction)
   return h.solver === 'lbfgs' ? rows : Math.min(h.batchSize ?? 200, rows)
 }
@@ -119,51 +133,83 @@ const squaredWeights = (params: Params): Value =>
  * Math.round(toFlat(sum(fitted.predictProba?.(data.x) ?? [], 1))[0] ?? 0) // => 1
  * ```
  */
-export function mlpClassifier(hyper: Partial<MlpClassifierHyper> = {}): TrainerEstimator<MlpClassifierHyper> {
-  const h0: MlpClassifierHyper = {
-    ...MLP_CLASSIFIER_DEFAULTS,
-    ...hyper,
-    optimiser: completeOption(optimisers, hyper.optimiser ?? MLP_CLASSIFIER_DEFAULTS.optimiser),
-  }
-  return defineTrainer<MlpClassifierHyper>(
-    {
-      name: 'mlp-classifier',
-      kind: 'classifier',
-      defaults: MLP_CLASSIFIER_DEFAULTS,
-      hyperSpace: (h) =>
-        dict({
-          activation: choice(['relu', 'tanh', 'logistic', 'identity'], { default: h.activation, label: 'activation' }),
-          solver: choice(['gradient', 'lbfgs'], { default: h.solver, label: 'solver' }),
-          optimiser: optimisers.space,
-          learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
-          alpha: real(0, 10, { default: h.alpha, label: 'L2 penalty' }),
-        }),
-      model: (data, h, key): Module => {
-        const Activation = activations[h.activation]
-        const d = asTensor(data.x).shape[1] ?? 1
-        return mlp([d, ...h.hidden, classCount(data)], { activation: () => new Activation(), key })
-      },
-      objective: () => (p, t) => crossEntropy(p, t),
-      penalty: (h, data) => {
-        const scale = h.alpha / (2 * batchOf(h, data))
-        return (params) => mul(squaredWeights(params), scale)
-      },
-      optimiser: (lr, h) => optimisers.make(h.optimiser)(lr),
-      settings: (h, data) => {
-        const phases: readonly FitPhase[] | undefined =
-          h.solver === 'lbfgs' ? [{ name: 'lbfgs', lbfgs: { gradTol: h.tol }, steps: h.epochs }] : undefined
-        return {
-          learningRate: h.learningRate,
-          epochs: h.epochs,
-          batchSize: batchOf(h, data),
-          ...(phases === undefined ? {} : { phases }),
-          ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
-          ...(h.steps === undefined || h.solver === 'lbfgs' ? {} : { steps: h.steps }),
-          ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),
-          ...(h.validationFraction === undefined ? {} : { validationFraction: h.validationFraction }),
-        }
-      },
-    },
-    h0,
-  )
+export function mlpClassifier(hyper: Partial<MlpHyper> = {}): TrainerEstimator<MlpHyper> {
+  return defineTrainer<MlpHyper>(mlpParticular('classifier'), withDefaults(hyper))
 }
+
+/**
+ * The multilayer perceptron regressor of scikit-learn (`MLPRegressor`) on the trainer base: hidden widths, activation,
+ * one linear output per target, half the mean squared error (scikit-learn's `squared_error`), a gradient optimiser over
+ * minibatches or L-BFGS over all the rows, and scikit-learn's L2 penalty on the weights. `fit` returns `predict`
+ * (`[m]` for a vector of targets, `[m, k]` for `k` columns) and `score` (R^2) over the trained network; `session`
+ * steps the training with the trainer base's paths; `with` changes any hyperparameter. Without hidden layers and with
+ * L-BFGS it is ridge regression with the penalty `alpha` on the coefficients and none on the intercept.
+ *
+ * @param hyper - Changes to the defaults (scikit-learn's: `[100]` ReLU units, Adam at 0.001, alpha 1e-4, 200 epochs).
+ * @returns The estimator.
+ * @index estimator Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base.
+ * @example
+ * ```ts
+ * import { mlpRegressor } from 'omai-engine/learn'
+ * import { key } from 'omai-engine/random'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const data = { x: [[0], [1], [2], [3]], y: [1, 3, 5, 7] }
+ * const net = mlpRegressor({ hidden: [], solver: 'lbfgs', epochs: 100 })
+ * const fitted = net.fit(data, { key: key(0) })
+ * toFlat(fitted.predict(data.x)).map(Math.round) // => [1, 3, 5, 7]
+ * ```
+ */
+export function mlpRegressor(hyper: Partial<MlpHyper> = {}): TrainerEstimator<MlpHyper> {
+  return defineTrainer<MlpHyper>(mlpParticular('regressor'), withDefaults(hyper))
+}
+
+/** The defaults with the changes given, the optimiser completed from its table. */
+const withDefaults = (hyper: Partial<MlpHyper>): MlpHyper => ({
+  ...MLP_DEFAULTS,
+  ...hyper,
+  optimiser: completeOption(optimisers, hyper.optimiser ?? MLP_DEFAULTS.optimiser),
+})
+
+/** Half the mean squared error over every target (scikit-learn's `squared_error`), targets shaped as the outputs. */
+const halfSquaredError = (p: Value, t: Value): Value => mul(mse(p, reshape(t, p.shape)), 0.5)
+
+/** What the classifier and the regressor share over the trainer base; the kind sets the outputs and the objective. */
+const mlpParticular = (kind: 'classifier' | 'regressor'): TrainerParticular<MlpHyper> => ({
+  name: kind === 'classifier' ? 'mlp-classifier' : 'mlp-regressor',
+  kind,
+  defaults: MLP_DEFAULTS,
+  hyperSpace: (h) =>
+    dict({
+      activation: choice(['relu', 'tanh', 'logistic', 'identity'], { default: h.activation, label: 'activation' }),
+      solver: choice(['gradient', 'lbfgs'], { default: h.solver, label: 'solver' }),
+      optimiser: optimisers.space,
+      learningRate: real(1e-5, 1, { log: true, default: h.learningRate, label: 'learning rate' }),
+      alpha: real(0, 10, { default: h.alpha, label: 'L2 penalty' }),
+    }),
+  model: (data, h, key): Module => {
+    const Activation = activations[h.activation]
+    const d = asTensor(data.x).shape[1] ?? 1
+    const outputs = kind === 'classifier' ? classCount(data) : targetCount(data)
+    return mlp([d, ...h.hidden, outputs], { activation: () => new Activation(), key })
+  },
+  objective: () => (kind === 'classifier' ? (p, t) => crossEntropy(p, t) : halfSquaredError),
+  penalty: (h, data) => {
+    const scale = h.alpha / (2 * batchOf(h, data))
+    return (params) => mul(squaredWeights(params), scale)
+  },
+  optimiser: (lr, h) => optimisers.make(h.optimiser)(lr),
+  settings: (h, data) => {
+    const phases: readonly FitPhase[] | undefined =
+      h.solver === 'lbfgs' ? [{ name: 'lbfgs', lbfgs: { gradTol: h.tol }, steps: h.epochs }] : undefined
+    return {
+      learningRate: h.learningRate,
+      epochs: h.epochs,
+      batchSize: batchOf(h, data),
+      ...(phases === undefined ? {} : { phases }),
+      ...(h.schedule === undefined ? {} : { schedule: h.schedule }),
+      ...(h.steps === undefined || h.solver === 'lbfgs' ? {} : { steps: h.steps }),
+      ...(h.clipNorm === undefined ? {} : { clipNorm: h.clipNorm }),
+      ...(h.validationFraction === undefined ? {} : { validationFraction: h.validationFraction }),
+    }
+  },
+})

@@ -370,8 +370,9 @@ export function linprogInteriorPoint(problem: LinearProgram, options: LinprogOpt
  * order, each only when the rule is not yet met: the simplex (an iteration limit set in the options is returned as it
  * is), the simplex in its most conservative form, Bland's rule throughout and no pivot floor (which rescues some
  * near-tied programs the default path loses), then
- * {@link linprogInteriorPoint}. Where nothing is optimal and the interior point does not agree with the simplex the
- * status is `numerical difficulties`.
+ * {@link linprogInteriorPoint}. When both simplex variants find the program infeasible they agree, and the first one's
+ * answer is returned without the interior point. Where nothing is optimal and the interior point does not agree with
+ * the simplex the status is `numerical difficulties`.
  *
  * @param problem - The program.
  * @param options - The method and its options.
@@ -396,6 +397,7 @@ export function linprog(problem: LinearProgram, options: LinprogOptions = {}): L
     return simplex
   const plain = linprogSimplex(problem, { ...options, pivotRule: 'bland', pivotFloor: 0 })
   if (plain.status === 'optimal') return plain
+  if (simplex.status === 'infeasible' && plain.status === 'infeasible') return simplex
   const ip = linprogInteriorPoint(problem, options)
   const agrees = (other: LinprogResult): boolean =>
     other.status === ip.status && other.status !== 'numerical difficulties'

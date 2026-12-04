@@ -5,7 +5,7 @@
  * constraints.
  */
 
-import { type Json, maxOf } from '../../base/index.ts'
+import { type Json, maxOf, OmaiError } from '../../base/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
 import type { LanguageModel } from '../language-model.ts'
 import { chain, eosOf, promptIds, scoreNext } from './_shared.ts'
@@ -26,8 +26,13 @@ export interface BeamSearchOptions {
   readonly eosId?: number | null
   readonly processors?: readonly LogitProcessor[]
   readonly constraint?: TokenConstraint
-  /** Keep the search tree: every candidate with its parent, log-probability and whether it was kept (default false). */
-  readonly recordTree?: boolean
+  /**
+   * Keep the search tree: every candidate with its parent, log-probability and whether it was kept (`true`; default
+   * false). A number `max` (or `{ max }`) caps what a step records: its kept candidates and, best first, the pruned
+   * ones while the step has recorded fewer than `max`, so the tree grows by about `max` nodes a step instead of beam
+   * width times vocabulary, and every hypothesis's path stays in it.
+   */
+  readonly recordTree?: boolean | number | { readonly max: number }
 }
 
 /** A hypothesis of {@link beamSearch}. */
@@ -89,7 +94,10 @@ export interface BeamState {
   readonly steps: number
   /** The best hypothesis by score among the finished and the live ones (what stopping now would return first). */
   readonly best?: Beam
-  /** Every candidate considered, kept or pruned (with `recordTree`); grown in place, so keep it through `snapshot`. */
+  /**
+   * Every candidate considered, kept or pruned (with `recordTree`; with a cap, the kept ones and the best pruned ones of
+   * each step); grown in place, so keep it through `snapshot`.
+   */
   readonly tree?: BeamNode[]
 }
 
@@ -101,7 +109,7 @@ const gnmt = (logprob: number, length: number, alpha: number): number =>
  * token, retire hypotheses that emit the end-of-sequence token, and rank by GNMT's length-normalised score. Each step
  * emits a `beams` message with the live hypotheses; the state keeps the best hypothesis so far and, with
  * `recordTree`, the search tree (every candidate of every step with its parent, log-probability and whether it was
- * kept), each step's nodes also emitted as a `tree` message.
+ * kept; a number caps the candidates a step records), each step's nodes also emitted as a `tree` message.
  *
  * @param lm - The language model.
  * @param prompt - Token ids or text.
@@ -116,6 +124,8 @@ const gnmt = (logprob: number, length: number, alpha: number): number =>
  * beamSearchAlgorithm(bigramLanguageModel([[0, 1], [1, 0]]), [0]).name // => 'beamSearch'
  * const search = beamSearchAlgorithm(bigramLanguageModel([[0, 5], [5, 0]]), [0], { beamWidth: 2, maxNewTokens: 2, recordTree: true })
  * runAlgorithm(search, { maxSteps: 2 }).state.tree?.filter((n) => n.kept).length // => 5
+ * const capped = beamSearchAlgorithm(bigramLanguageModel([[0, 5], [5, 0]]), [0], { beamWidth: 2, maxNewTokens: 2, recordTree: 1 })
+ * runAlgorithm(capped, { maxSteps: 2 }).state.tree?.length // => 5
  * ```
  */
 export function beamSearchAlgorithm(
@@ -128,6 +138,13 @@ export function beamSearchAlgorithm(
   const maxNew = options.maxNewTokens ?? 16
   const alpha = options.lengthPenalty ?? 0
   const eos = eosOf(lm, options)
+  const record = options.recordTree ?? false
+  const recorded = record !== false
+  // The most candidates a step records besides its kept ones (no cap: every candidate).
+  const cap =
+    record === false || record === true ? Number.POSITIVE_INFINITY : typeof record === 'number' ? record : record.max
+  if (!(cap >= 0) || (Number.isFinite(cap) && !Number.isInteger(cap)))
+    throw new OmaiError('value', `beamSearchAlgorithm: recordTree's max must be a whole number >= 0, got ${cap}`)
   const { pre } = chain(
     {
       ...(options.processors === undefined ? {} : { processors: options.processors }),
@@ -144,7 +161,7 @@ export function beamSearchAlgorithm(
     }),
     init: () => {
       const root: Beam = { tokens: start, generated: [], logprob: 0, score: 0, finished: false }
-      if (options.recordTree !== true) return { live: [root], done: [], steps: 0 }
+      if (!recorded) return { live: [root], done: [], steps: 0 }
       const token = start.at(-1) ?? -1
       const node: BeamNode = {
         id: 0,
@@ -174,12 +191,13 @@ export function beamSearchAlgorithm(
       const nodes: BeamNode[] = []
       for (const [rank, c] of candidates.entries()) {
         const full = live.length >= width
-        if (full && tree === undefined) break
+        // Once the beams are full nothing more is kept, so only the record wants the rest, and only up to its cap.
+        if (full && (tree === undefined || nodes.length >= cap)) break
         const length = c.beam.generated.length + 1
         const finished = c.token === eos
         const score = gnmt(c.logprob, length, alpha)
         const kept = !full && (!finished || rank < width)
-        const id = tree === undefined ? undefined : tree.length + nodes.length
+        const id = tree === undefined || (!kept && nodes.length >= cap) ? undefined : tree.length + nodes.length
         if (id !== undefined) {
           nodes.push({
             id,

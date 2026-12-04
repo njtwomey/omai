@@ -139,12 +139,14 @@ export function logProbabilityOfImprovement(mean: TensorLike, std: TensorLike, b
 }
 
 /**
- * The lower confidence bound mu - beta sigma of a minimised objective (GP-UCB of Srinivas et al. for maximisation is
- * the upper bound of the negated objective); smaller is more promising.
+ * The lower confidence bound mu - kappa sigma of a minimised objective (GP-UCB of Srinivas et al. for maximisation is
+ * the upper bound of the negated objective); smaller is more promising. The width is scikit-optimize's `kappa`; the
+ * confidence parameter beta of Srinivas et al. (and of `bayesianOptimisationAlgorithm`) is its square, kappa =
+ * sqrt(beta).
  *
  * @param mean - Predicted means.
  * @param std - Predicted standard deviations.
- * @param beta - Width in standard deviations (default 2).
+ * @param kappa - Width in standard deviations (default 2).
  * @returns The bounds.
  * @concept bayesian-optimisation
  * @reference Srinivas et al. (2010), Gaussian process optimization in the bandit setting.
@@ -155,16 +157,17 @@ export function logProbabilityOfImprovement(mean: TensorLike, std: TensorLike, b
  * toFlat(lowerConfidenceBound([1], [0.5], 2)) // => [0]
  * ```
  */
-export function lowerConfidenceBound(mean: TensorLike, std: TensorLike, beta = 2): Value {
-  return sub(mean, mul(std, beta))
+export function lowerConfidenceBound(mean: TensorLike, std: TensorLike, kappa = 2): Value {
+  return sub(mean, mul(std, kappa))
 }
 
 /**
- * The upper confidence bound mu + beta sigma (GP-UCB for a maximised objective).
+ * The upper confidence bound mu + kappa sigma (GP-UCB for a maximised objective, with kappa = sqrt(beta) for the
+ * beta of Srinivas et al.).
  *
  * @param mean - Predicted means.
  * @param std - Predicted standard deviations.
- * @param beta - Width in standard deviations (default 2).
+ * @param kappa - Width in standard deviations (default 2).
  * @returns The bounds.
  * @concept bayesian-optimisation
  * @example
@@ -174,8 +177,8 @@ export function lowerConfidenceBound(mean: TensorLike, std: TensorLike, beta = 2
  * toFlat(upperConfidenceBound([1], [0.5], 2)) // => [2]
  * ```
  */
-export function upperConfidenceBound(mean: TensorLike, std: TensorLike, beta = 2): Value {
-  return add(mean, mul(std, beta))
+export function upperConfidenceBound(mean: TensorLike, std: TensorLike, kappa = 2): Value {
+  return add(mean, mul(std, kappa))
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -186,7 +189,7 @@ export type Acquisition = (mean: Value, std: Value, best: number) => Value
 
 /**
  * The acquisitions {@link gpSampler} knows by name, each maximised: log expected improvement, expected improvement,
- * log probability of improvement and the negated lower confidence bound (beta 2).
+ * log probability of improvement and the negated lower confidence bound (kappa 2).
  *
  * @example
  * ```ts
