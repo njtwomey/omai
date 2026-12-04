@@ -30,6 +30,18 @@ export const tensorWorkloads: readonly Workload[] = [
     },
   },
   {
+    id: 'tensor/matmul-batched-3x3',
+    group: g,
+    title: 'matmul of 1,000 batched 3 x 3 matrices with 3 x 1 vectors, x 20 (the small-batch path)',
+    setup: async (use) => {
+      const { matmul } = await use('tensor')
+      const { key, normal } = await use('random')
+      const a = normal(key(1), [1000, 3, 3])
+      const b = normal(key(2), [1000, 3, 1])
+      return () => repeat(20, () => matmul(a, b))
+    },
+  },
+  {
     id: 'tensor/add-1e5',
     group: g,
     title: 'add of two vectors of 1e5, x 50',

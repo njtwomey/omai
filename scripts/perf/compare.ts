@@ -5,37 +5,47 @@
  *
  * One command:
  *
- *   sh .scratch/heavy.sh node scripts/perf/compare.ts --before <root of the older tree> --after <root of the newer tree>
+ *   node scripts/perf/compare.ts --before <root of the older tree> --after <root of the newer tree>
  *
- * (`heavy.sh` is the shared lock of the agents; the harness nices every process itself.) A root is a checkout of the repository: the
- * engine is read from `<root>/packages/engine/src/lib` with its own `node_modules`. The older tree is made with
- * `git worktree add --detach <path> <commit>` and `pnpm install`; do not commit in it.
+ * A root is a checkout of the repository: the engine is read from `<root>/packages/engine/src/lib` with its own `node_modules`. The
+ * older tree is made with `git worktree add --detach <path> <commit>` and `pnpm install` (do not commit in it). The harness nices every
+ * process it starts. About 80 workloads take about 25 minutes on a shared machine; the agents' lock (`.scratch/heavy.sh`) counts a lock
+ * older than 20 minutes as stale, so under it run one group at a time (the results merge into the json, and each call rewrites the table):
+ *
+ *   for g in tensor autodiff linalg interpolation fft special distances random learners sessions splines; do
+ *     sh .scratch/heavy.sh node scripts/perf/compare.ts --before <older root> --after <newer root> --group $g
+ *   done
  *
  * What it does for each workload: one discarded pair of runs (primes the file cache and the compile cache), then `--samples` pairs
  * (9 by default). A sample is a process (`workload-run.ts`) that loads the engine, prepares the inputs, makes a first call (its result
- * is hashed), warms up and times a window of calls (no collection is forced: one threw away the optimised code and slowed the next call by up to ten times). The report gives per tree the median of the samples and their
- * range, and the gain, the median before over the median after. The two result hashes are compared: a workload whose result differs is
- * marked, with the size of the difference read from a sketch of the numbers; a difference that was decided (a last-bit change) carries
- * its reason from the workload, any other difference is marked as unexpected. A workload that throws in the older tree is reported as
- * skipped, one that throws in the newer tree as failed.
+ * is hashed, outside the timing), warms up with a few more calls and times a window of calls; the figure of a sample is the time per
+ * call in that window, a warm one. No collection is forced between the calls: one threw away the optimised code and made the next call
+ * up to ten times slower. The report gives, per tree, the median of the samples and their range, and the gain, the median before over
+ * the median after. The two result hashes are compared: a workload whose result differs is marked, with the size of the difference read
+ * from a sketch of the numbers; a difference that was decided (a last-bit change) carries its reason from the workload, any other
+ * difference is marked as unexpected. A workload that throws in the older tree is reported as not measured (and timed in the newer
+ * one), one that throws in the newer tree as failed.
  *
  * Flags:
  *   --before <root>, --after <root>   the two trees (required)
  *   --samples <n>                     measured pairs per workload (9)
- *   --group <names>                   comma-separated groups to run (tensor, autodiff, linalg, ...)
- *   --only <ids>                      comma-separated workload ids, or id prefixes (`tensor/matmul`)
- *   --json <file>                     the raw samples, merged across runs (docs/perf/before-after-2026-12.json); a run with the same
- *                                     two trees adds or replaces its workloads, so a long benchmark can be run by group
+ *   --group <names>                   comma-separated groups to run (tensor, autodiff, linalg, interpolation, fft, special, distances,
+ *                                     random, learners, sessions, splines)
+ *   --only <ids>                      comma-separated workload ids, or id prefixes (`tensor/matmul`); a workload measured again with
+ *                                     more samples replaces its entry (the table says how many samples it has)
+ *   --json <file>                     the raw samples, merged across runs (docs/perf/before-after-2026-12.json); a run against the
+ *                                     same two commits adds or replaces its workloads, any other starts a new file
  *   --md <file>                       the table written from the json (docs/perf/before-after-2026-12.md); the text between the
  *                                     notes markers of an existing file is kept
  *   --report                          only write the table from the json, measure nothing
  *   --check                           run every chosen workload once in each tree and print whether it runs and whether the result
- *                                     is the same (seconds; for writing workloads)
+ *                                     is the same (one cold call each, so the times mean little; for writing workloads)
  *   --list                            print the workloads
  *
  * Timings carry 20 to 30% noise on a shared machine: the figures are medians of alternating runs, and a gain whose interquartile
  * ranges overlap is marked as within the noise. The compile cache of node (`NODE_COMPILE_CACHE`, in the temporary directory) only
- * shortens the start of each process, the same for both trees.
+ * shortens the start of each process, the same for both trees. To add a workload, write it in a file of `workloads/` with only APIs that
+ * both trees have (`--check` tells), and add the file to `workloads/index.ts`.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -372,7 +382,10 @@ function line(e: Entry): string {
 
 const fmtMs = (ms: number): string => formatMicros(ms * 1000)
 const cell = (s: Summary): string => `${fmtMs(s.median)} (${fmtMs(s.min)} to ${fmtMs(s.max)})`
-const fmtGain = (g: number): string => (g >= 10 ? g.toFixed(0) : g >= 1 ? g.toFixed(2) : g.toFixed(2))
+const fmtGain = (g: number): string => (g >= 10 ? g.toFixed(0) : g.toFixed(2))
+
+/** The number of samples a run asked for; a workload measured with another number says so in the table. */
+let nominalSamples = samples
 const sci = (x: number): string => (x === 0 ? '0' : x.toExponential(0))
 
 interface Row {
@@ -412,7 +425,7 @@ function resultCell(r: Row): string {
   const size = r.size === null ? 'the structure differs' : `largest difference ${sci(r.size)} of the largest entry`
   return r.e.changes === undefined
     ? `**DIFFERS**: ${size}${unstable}`
-    : `differs, decided (${r.e.changes}): ${size}${unstable}`
+    : `differs, decided: ${r.e.changes}; ${size}${unstable}`
 }
 
 function gainCell(r: Row): string {
@@ -424,13 +437,16 @@ function gainCell(r: Row): string {
 function table(rows: readonly Row[]): string[] {
   const out = ['| Workload | Before | After | Gain | Result |', '| --- | --- | --- | --- | --- |']
   for (const r of rows) {
-    out.push(`| \`${r.e.id}\` ${r.e.title} | ${cell(r.b)} | ${cell(r.a)} | ${gainCell(r)} | ${resultCell(r)} |`)
+    const n = r.e.before.ms.length
+    const more = n === nominalSamples ? '' : ` (${n} samples)`
+    out.push(`| \`${r.e.id}\` ${r.e.title}${more} | ${cell(r.b)} | ${cell(r.a)} | ${gainCell(r)} | ${resultCell(r)} |`)
   }
   return out
 }
 
 function writeReport(store: Store): void {
   const { meta } = store
+  nominalSamples = meta.samples
   const entries = workloads.map((w) => store.entries[w.id]).filter((e): e is Entry => e !== undefined)
   const rows = entries.map(rowOf).filter((r): r is Row => r !== undefined)
   const skipped = entries.filter((e) => e.before.error !== undefined)
@@ -451,7 +467,7 @@ function writeReport(store: Store): void {
     treeLine('After', meta.after),
     `- Machine: ${meta.machine}; ${meta.system}`,
     `- Load average (1, 5 and 15 minutes) when the run started: ${meta.loadStart.join(', ')}; when it ended: ${meta.loadEnd.join(', ')}; the 1-minute figure when each workload started: ${loads.length === 0 ? 'n/a' : `${Math.min(...loads)} to ${Math.max(...loads)}`}`,
-    `- Samples: ${meta.samples} measured pairs per workload after one discarded pair; a figure is the median of the samples, in brackets the smallest and largest; the gain is the median before over the median after.`,
+    `- Samples: ${meta.samples} measured pairs per workload after one discarded pair (a workload measured more often says so); a figure is the median of the samples, in brackets the smallest and largest; the gain is the median before over the median after.`,
     '- Timings carry about 20 to 30% noise on a shared machine (other agents and the owner were using it). A gain is marked as within the noise when the interquartile ranges of the two sets of samples overlap. Read gains below about 1.3x as no change.',
     '- A workload is a call of a few milliseconds to a few hundred; an inner repeat is named in its description (x 200). Only APIs present in both trees are used.',
     "- Result: the hash of the first call's result in each tree. Where it differs the size of the difference is read from a sketch of the output numbers; differences that were decided (last-bit changes) carry their reason, any other difference is marked.",
@@ -464,9 +480,14 @@ function writeReport(store: Store): void {
     .filter((r) => !r.noise)
     .slice(0, 12)
   md.push('## The biggest gains', '', ...table(top), '')
-  const slower = rows.filter((r) => r.gain < 0.9 && !r.noise)
-  md.push('## Slower', '')
-  md.push(...(slower.length === 0 ? ['No workload got slower beyond the noise.'] : table(slower)), '')
+  const slower = rows.filter((r) => r.gain < 1.1)
+  md.push(
+    '## Slower or unchanged',
+    '',
+    'Workloads whose gain is below 1.1x. A gain below 1 that is not marked as within the noise would be a slowdown.',
+    '',
+  )
+  md.push(...(slower.length === 0 ? ['No workload.'] : table(slower)), '')
   const changed = rows.filter((r) => r.differs)
   md.push('## Results that changed', '')
   md.push(...(changed.length === 0 ? ['No result changed.'] : table(changed)), '')

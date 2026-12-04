@@ -162,6 +162,21 @@ export const linalgWorkloads: readonly Workload[] = [
     changes: 'Bartels-Stewart instead of the Kronecker system (last bits)',
   },
   {
+    id: 'linalg/sylvester-5',
+    group: g,
+    title: 'solveSylvester for 5 x 5 matrices, x 100 (the size where the new route was reported slower)',
+    setup: async (use) => {
+      const { solveSylvester } = await use('numerics/linalg')
+      const { eye, add, mul } = await use('tensor')
+      const { key, normal } = await use('random')
+      const a = add(normal(key(1), [5, 5], { scale: 0.2 }), mul(eye(5), 3))
+      const b = add(normal(key(2), [5, 5], { scale: 0.2 }), mul(eye(5), -3))
+      const q = normal(key(3), [5, 5])
+      return () => repeat(100, () => solveSylvester(a, b, q))
+    },
+    changes: 'Bartels-Stewart instead of the Kronecker system (last bits)',
+  },
+  {
     id: 'linalg/mvn-covariance-grad',
     group: g,
     title: 'gradient of the log-density of a 30-dimensional normal in its covariance, 200 points, x 5',

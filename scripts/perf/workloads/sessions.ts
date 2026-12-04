@@ -89,7 +89,7 @@ export const sessionWorkloads: readonly Workload[] = [
   {
     id: 'sessions/trueskill-through-time-1000',
     group: g,
-    title: 'TrueSkill through time on 1,000 matches among 40 players',
+    title: 'TrueSkill through time on 1,000 matches among 40 players, 4 sweeps',
     setup: async (use) => {
       const M = await use('message-passing')
       const { add, floor, mod, mul, toFlat } = await use('tensor')
@@ -99,7 +99,7 @@ export const sessionWorkloads: readonly Workload[] = [
       const a = toFlat(first)
       const b = toFlat(second)
       const matches = a.map((p, i) => ({ teams: [p, b[i] as number] }))
-      return () => M.trueskillThroughTime(matches)
+      return () => M.trueskillThroughTime(matches, { maxSweeps: 4 }).skills
     },
   },
 ]
