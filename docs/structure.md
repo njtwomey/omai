@@ -1235,8 +1235,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   continuous motion, ray casts and line of sight are built on them.
 - `distances.ts`: `distanceBetween` (any of the metrics over the coordinate axis of broadcast operands: rows against
   rows, two points, or `[m, 1, d]` against `[1, n, d]`), `cdist` (concrete float64 rows by a direct loop over the
-  pairs, memory m n and the broadcast's values bit for bit; traced rows through `distanceBetween`), `pdist`,
-  `squareform` built on it, and
+  pairs, memory m n and the broadcast's values bit for bit, in private `_rows.ts`; traced rows of the euclidean,
+  sqeuclidean, cityblock, chebyshev, minkowski (order 1 or more), cosine and correlation metrics through one primitive in
+  private `_pairwise.ts` with the same values and derivative rules of its own, first derivatives in memory m n; the other
+  metrics through `distanceBetween`), `pdist`, `squareform` built on it, and
   `resolveMetricOptions` (scipy's data-dependent defaults for seuclidean and mahalanobis), with the metrics euclidean,
   sqeuclidean, cityblock, chebyshev, minkowski (with weights), seuclidean, cosine, correlation, hamming, jaccard,
   mahalanobis, canberra, braycurtis and haversine (continuous ones differentiable); `metricFunction` is the scalar form

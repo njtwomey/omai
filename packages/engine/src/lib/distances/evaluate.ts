@@ -119,7 +119,10 @@ export function distance(
  * The named distance between every row of `a` and every row of `b` (scipy's `cdist`, or `pdist` as a square matrix
  * when `b` is left out): the matrix `[m, n]`. seuclidean's variances and mahalanobis's covariance default to the
  * sample statistics of both inputs stacked (of `a` alone without `b`), as scipy. Concrete points are compared row
- * against row (the entry's `pairwise`: memory m n, not m n d); traced points go through the broadcast.
+ * against row (the entry's `pairwise`: memory m n, not m n d); traced points of the euclidean, squared Euclidean,
+ * Manhattan, Chebyshev, Minkowski, cosine and correlation distances take memory m n for their first derivatives too (one
+ * primitive with derivative rules of its own, which agree with the broadcast's to rounding); the other distances go
+ * through the broadcast.
  *
  * @param a - Rows `[m, d]` (a point `[d]` is one row).
  * @param b - Rows `[n, d]`, or undefined for the distances among the rows of `a`.

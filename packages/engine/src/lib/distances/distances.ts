@@ -101,7 +101,10 @@ export interface DistanceEntry {
   /**
    * The matrix `[m, n]` between every row of `a` `[m, d]` and every row of `b` `[n, d]`: the values of `compute` on
    * `[m, 1, d]` against `[1, n, d]`, from a direct loop over the rows when the points are concrete (memory m n, not
-   * m n d) and through `compute` when they are traced, so derivatives are unchanged.
+   * m n d). Traced points of the euclidean, squared Euclidean, Manhattan, Chebyshev, Minkowski (order 1 or more) and
+   * cosine distances and the correlation one (concrete weights) go through one primitive with its own derivative rules,
+   * so their first derivatives take memory m n as well and agree with those of `compute` to rounding; the other
+   * distances go through `compute`, so their derivatives are unchanged.
    */
   readonly pairwise: (a: Value, b: Value, options: DistanceOptions) => Value
   /** The plain-number form on flat arrays (the same values), for loops over points. */
