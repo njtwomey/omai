@@ -125,17 +125,21 @@ export function polygamma(n: number, x: TensorLike): Value {
   if (n === 0) return digamma(x)
   let f = polygammaPs.get(n)
   if (f === undefined) {
-    f = special(`polygamma${n}`, (v) => k.polygamma(n, v), [([v]) => polygamma(n + 1, v as Value)])
+    f = special(`polygamma${n}`, n === 1 ? k.trigamma : (v) => k.polygamma(n, v), [
+      ([v]) => polygamma(n + 1, v as Value),
+    ])
     polygammaPs.set(n, f)
   }
   return f(x)
 }
 
 /**
- * The trigamma function psi'(x).
+ * The trigamma function psi'(x), the derivative of digamma. A kernel of its own (recurrence, then the asymptotic series, the
+ * reflection formula below zero: about ten times faster than the general code of the higher orders), with +Infinity at the
+ * poles 0, -1, -2, ...
  *
  * @param x - Input.
- * @returns psi'(x), differentiable.
+ * @returns psi'(x), differentiable (derivative polygamma(2, x)).
  * @example
  * ```ts
  * import { trigamma } from 'omai-engine/numerics/special'
