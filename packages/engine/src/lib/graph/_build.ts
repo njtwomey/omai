@@ -3,50 +3,73 @@ import type { Json } from '../base/index.ts'
 import type { Components } from './components.ts'
 import type { Adjacency, Edge, Graph } from './graph.ts'
 
-/** Sorted adjacency of one side ('both' for undirected graphs). */
+/**
+ * Sorted adjacency of one side ('both' for undirected graphs): each row lists its neighbours in ascending order, a
+ * neighbour's entries (parallel edges) by edge position. Two counting sorts (the entries by neighbour, then by row)
+ * give that order in O(n + m).
+ */
 export function adjacency(n: number, edges: readonly Edge[], side: 'out' | 'in' | 'both'): Adjacency {
-  const count = new Int32Array(n + 1)
-  const ends = (e: Edge): [number, number][] => {
-    if (side === 'out') return [[e.source, e.target]]
-    if (side === 'in') return [[e.target, e.source]]
-    return e.source === e.target
-      ? [[e.source, e.target]]
-      : [
-          [e.source, e.target],
-          [e.target, e.source],
-        ]
+  // One entry per edge (two for an undirected edge between different nodes), in edge order: its row, neighbour and edge.
+  const total = side === 'both' ? edges.reduce((c, e) => c + (e.source === e.target ? 1 : 2), 0) : edges.length
+  const row = new Int32Array(total)
+  const neighbour = new Int32Array(total)
+  const edge = new Int32Array(total)
+  let at = 0
+  for (let k = 0; k < edges.length; k++) {
+    const e = edges[k] as Edge
+    if (side !== 'in') {
+      row[at] = e.source
+      neighbour[at] = e.target
+      edge[at++] = k
+    } else {
+      row[at] = e.target
+      neighbour[at] = e.source
+      edge[at++] = k
+    }
+    if (side === 'both' && e.source !== e.target) {
+      row[at] = e.target
+      neighbour[at] = e.source
+      edge[at++] = k
+    }
   }
-  for (const e of edges) for (const [a] of ends(e)) count[a + 1] = (count[a + 1] ?? 0) + 1
+  // The entries ordered by neighbour (the sort is stable, so by edge position within a neighbour).
+  const start = new Int32Array(n + 1)
+  for (let i = 0; i < total; i++) start[(neighbour[i] as number) + 1] = (start[(neighbour[i] as number) + 1] ?? 0) + 1
+  for (let v = 0; v < n; v++) start[v + 1] = (start[v + 1] ?? 0) + (start[v] ?? 0)
+  const byNeighbour = new Int32Array(total)
+  const place = Int32Array.from(start)
+  for (let i = 0; i < total; i++) {
+    const b = neighbour[i] as number
+    const p = place[b] as number
+    byNeighbour[p] = i
+    place[b] = p + 1
+  }
+  // Then into rows, in that order.
+  const count = new Int32Array(n + 1)
+  for (let i = 0; i < total; i++) count[(row[i] as number) + 1] = (count[(row[i] as number) + 1] ?? 0) + 1
   for (let v = 0; v < n; v++) count[v + 1] = (count[v + 1] ?? 0) + (count[v] ?? 0)
   const fill = Int32Array.from(count)
-  const m = count[n] ?? 0
-  const indices = new Int32Array(m)
-  const ids = new Int32Array(m)
-  for (const [k, e] of edges.entries()) {
-    for (const [a, b] of ends(e)) {
-      const at = fill[a] ?? 0
-      indices[at] = b
-      ids[at] = k
-      fill[a] = at + 1
-    }
-  }
-  const weights = new Float64Array(m)
-  for (let v = 0; v < n; v++) {
-    const lo = count[v] ?? 0
-    const hi = count[v + 1] ?? 0
-    const row = Array.from({ length: hi - lo }, (_, i) => lo + i).sort(
-      (p, q) => (indices[p] ?? 0) - (indices[q] ?? 0) || (ids[p] ?? 0) - (ids[q] ?? 0),
-    )
-    const nb = row.map((p) => indices[p] ?? 0)
-    const id = row.map((p) => ids[p] ?? 0)
-    for (let i = 0; i < row.length; i++) {
-      indices[lo + i] = nb[i] ?? 0
-      ids[lo + i] = id[i] ?? 0
-      weights[lo + i] = edges[id[i] ?? 0]?.weight ?? 1
-    }
+  const indices = new Int32Array(total)
+  const ids = new Int32Array(total)
+  const weights = new Float64Array(total)
+  for (let j = 0; j < total; j++) {
+    const i = byNeighbour[j] as number
+    const r = row[i] as number
+    const p = fill[r] as number
+    fill[r] = p + 1
+    indices[p] = neighbour[i] as number
+    ids[p] = edge[i] as number
+    weights[p] = edges[edge[i] as number]?.weight ?? 1
   }
   return { indptr: count, indices, weights, edges: ids }
 }
+
+/** The key of a node pair in a map: one number while both indices are below 2^26, a string beyond. */
+export function pairKey(u: number, v: number): number | string {
+  return u < PAIR_LIMIT && v < PAIR_LIMIT ? u * PAIR_LIMIT + v : `${u},${v}`
+}
+
+const PAIR_LIMIT = 2 ** 26
 
 /** Assemble a graph from resolved parts (shared by the constructors and transformations). */
 export function assemble(

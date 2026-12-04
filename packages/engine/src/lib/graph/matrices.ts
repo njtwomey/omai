@@ -229,8 +229,27 @@ export function degreeMatrix(a: GraphOrMatrix, options: { readonly weighted?: bo
  * ```
  */
 export function laplacian(a: GraphOrMatrix, options: { readonly weighted?: boolean } = {}): Value {
+  if (isGraph(a)) return graphLaplacian(a, options.weighted ?? true)
   const adj = dense(a, options.weighted ?? true)
   return sub(mul(eye(sizeOf(adj)), expandDims(sum(adj, -1), -1)), adj)
+}
+
+/**
+ * D - A of a graph written straight into one array. The row sums are the tensor sum's, and each entry is computed as the
+ * tensor expression computes it (the diagonal term times the row sum, minus the adjacency), so the values are the same
+ * without the three `[n, n]` temporaries.
+ */
+function graphLaplacian(g: Graph, weighted: boolean): Tensor<'float64'> {
+  const n = g.n
+  const adj = adjacencyMatrix(g, { weighted })
+  const a = concreteOrThrow(adj, 'laplacian').data
+  const rows = concreteOrThrow(sum(adj, -1) as Tensor, 'laplacian').data
+  const out = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) {
+    const d = rows[i] ?? 0
+    for (let j = 0; j < n; j++) out[i * n + j] = (i === j ? 1 : 0) * d - (a[i * n + j] ?? 0)
+  }
+  return fromStorage(out, [n, n], 'float64')
 }
 
 /**

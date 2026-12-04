@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive } from '../autodiff/index.ts'
-import { add, matmul, sum, swapaxes, tensor, toArray, type Value } from '../tensor/index.ts'
+import { add, expandDims, eye, matmul, mul, sub, sum, swapaxes, tensor, toArray, type Value } from '../tensor/index.ts'
 import {
   adjacencyMatrix,
   cycleGraph,
@@ -143,5 +143,40 @@ describe('graph matrices', () => {
         { rtol: 1e-4, atol: 1e-6 },
       ).failures,
     ).toEqual([])
+  })
+
+  it('writes the Laplacian of a graph with the values of D - A in tensor operations, signs of zero included', () => {
+    const reference = (a: Value): Value => sub(mul(eye(a.shape[0] ?? 0), expandDims(sum(a, -1), -1)), a)
+    // Negative row sums make the zeros off the diagonal -0, which the tensor expression gives and a plain D - A would not.
+    const negative = graph([
+      [0, 1, -2],
+      [1, 2, -3],
+    ])
+    const graphs = [
+      negative,
+      graph([[1, 2, 0.5]], { nodes: 6 }),
+      graph([
+        [0, 0, 2],
+        [0, 1],
+        [1, 2, 0.1],
+        [2, 3, 0.2],
+      ]),
+      graph([], { nodes: 0 }),
+      graph([], { nodes: 1 }),
+      cycleGraph(7),
+    ]
+    for (const g of graphs) {
+      for (const weighted of [true, false]) {
+        // `toEqual` tells +0 from -0.
+        expect(toArray(laplacian(g, { weighted }))).toEqual(toArray(reference(adjacencyMatrix(g, { weighted }))))
+      }
+    }
+    expect(
+      toArray(laplacian(negative))
+        .flat()
+        .some((x) => Object.is(x, -0)),
+    ).toBe(true)
+    // The adjacency matrix itself takes the tensor route and gives the same.
+    expect(toArray(laplacian(adjacencyMatrix(negative)))).toEqual(toArray(laplacian(negative)))
   })
 })

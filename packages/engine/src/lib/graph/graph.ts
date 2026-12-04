@@ -10,7 +10,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { type Structure, type StructureEdge, type StructureNode, structure } from '../scene/index.ts'
 import type { RunOptions } from '../trace/index.ts'
-import { assemble } from './_build.ts'
+import { assemble, pairKey } from './_build.ts'
 
 /**
  * How a traced graph algorithm is run: the tracer and policy (or a parent run), a run id, and a seed or key for the
@@ -135,21 +135,28 @@ export function graph(edges: readonly EdgeInput[], options: GraphOptions = {}): 
   }
   const out: Edge[] = []
   const data: Readonly<Record<string, Json>>[] = []
-  const seen = new Map<string, number>()
+  const seen = new Map<number | string, number>()
   for (const e of edges) {
-    const [s, t, w, d] = Array.isArray(e)
-      ? [e[0] as NodeId, e[1] as NodeId, (e[2] as number | undefined) ?? 1, undefined]
-      : [
-          (e as { source: NodeId }).source,
-          (e as { target: NodeId }).target,
-          (e as { weight?: number }).weight ?? 1,
-          (e as { data?: Readonly<Record<string, Json>> }).data,
-        ]
+    let s: NodeId
+    let t: NodeId
+    let w: number
+    let d: Readonly<Record<string, Json>> | undefined
+    if (Array.isArray(e)) {
+      s = e[0] as NodeId
+      t = e[1] as NodeId
+      w = (e[2] as number | undefined) ?? 1
+    } else {
+      const o = e as { source: NodeId; target: NodeId; weight?: number; data?: Readonly<Record<string, Json>> }
+      s = o.source
+      t = o.target
+      w = o.weight ?? 1
+      d = o.data
+    }
     if (!Number.isFinite(w)) throw new OmaiError('value', `graph: edge weight ${w} is not finite`)
     let u = resolve(s)
     let v = resolve(t)
     if (!directed && u > v) [u, v] = [v, u]
-    const key = `${u},${v}`
+    const key = pairKey(u, v)
     const at = seen.get(key)
     if (at === undefined) {
       seen.set(key, out.length)
@@ -464,14 +471,14 @@ export function reverse(g: Graph): Graph {
 export function toUndirected(g: Graph, options: { readonly combine?: 'max' | 'min' | 'sum' | 'mean' } = {}): Graph {
   if (!g.directed) return g
   const combine = options.combine ?? 'max'
-  const at = new Map<string, number>()
+  const at = new Map<number | string, number>()
   const edges: Edge[] = []
   const data: Readonly<Record<string, Json>>[] = []
   const counts: number[] = []
   for (const [k, e] of g.edges.entries()) {
     const s = Math.min(e.source, e.target)
     const t = Math.max(e.source, e.target)
-    const key = `${s},${t}`
+    const key = pairKey(s, t)
     const i = at.get(key)
     if (i === undefined) {
       at.set(key, edges.length)
