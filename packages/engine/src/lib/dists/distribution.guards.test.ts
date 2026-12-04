@@ -672,6 +672,40 @@ describe("the guards around a family's expression", () => {
     }
   })
 
+  it('hands back the result of the family itself when the argument is concrete and finite, and guards it otherwise', () => {
+    const result = tensor([1, 2, 3])
+    const spec: DistributionSpec = {
+      name: 'fixed',
+      params: {},
+      support: { kind: 'real' },
+      batchShape: [],
+      logProb: () => result,
+      cdf: () => result,
+      ppf: () => result,
+      mean: () => result,
+      variance: () => result,
+      mode: () => result,
+      entropy: () => result,
+    }
+    const d = defineDistribution(spec)
+    const finite = tensor([0.1, 0.2, 0.3])
+    expect([d.logProb(finite), d.cdf(finite), d.sf(finite), d.logCdf(finite), d.logSf(finite)]).toEqual([
+      result,
+      result,
+      sub(1, result),
+      log(result),
+      log1p(neg(result)),
+    ])
+    expect(d.logProb(finite)).toBe(result)
+    expect(d.cdf(finite)).toBe(result)
+    expect(d.ppf(finite)).toBe(result)
+    expect(d.logProb(tensor([0.1, Number.NaN, 0.3]))).not.toBe(result)
+    expect(d.logProb(tensor([0.1, Number.POSITIVE_INFINITY, 0.3]))).not.toBe(result)
+    expect(d.ppf(tensor([0.1, Number.NaN, 0.3]))).not.toBe(result)
+    // A quantile function is only guarded against NaN, but an infinite argument is rare enough to take the slow road too.
+    expect(d.ppf(tensor([0.1, Number.POSITIVE_INFINITY, 0.3]))).not.toBe(result)
+  })
+
   it('give the same values and the same gradients when the parameters or the argument are traced', () => {
     const data = {
       finite: tensor([-1, 0.2, 2]),

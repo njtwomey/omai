@@ -7,7 +7,7 @@
  * @index structure The Distribution contract: density, CDF, quantile, moments and sampling.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { allFinite, OmaiError } from '../base/index.ts'
 import type { Key } from '../random/index.ts'
 import {
   abs,
@@ -24,6 +24,7 @@ import {
   greaterEqual,
   isfinite,
   isnan,
+  isTensor,
   less,
   lessEqual,
   log,
@@ -153,10 +154,12 @@ export function unavailable(name: string, what: string): never {
 /**
  * Build a distribution from its defining parts. Defaults: `prob = exp(logProb)`, `sf = 1 - cdf`, `logCdf = log(cdf)`,
  * `logSf = log1p(-cdf)`, `isf(q) = ppf(1 - q)`, `stddev = sqrt(variance)`, `sample = stopGradient(rsample)`. A NaN
- * argument to `logProb`, `cdf`, `sf`, `logCdf`, `logSf`, `ppf` or `isf` gives NaN (for an event, a NaN coordinate). The
- * defaults for `sf`, `logCdf`, `logSf` and `isf` are written through `cdf` and lose the tails (`sf(x) = 1 - cdf(x)` is 0
- * where the tail is 1e-17): a family used in its tails should supply `sf`, `logSf` and `isf` itself, as every family of
- * the library does.
+ * argument to `logProb`, `cdf`, `sf`, `logCdf`, `logSf`, `ppf` or `isf` gives NaN (for an event, a NaN coordinate), and the
+ * functions of a univariate law answer its limits at an infinite argument; a concrete argument with only finite entries
+ * needs neither, and gets the family's own expression with no guard operations around it. The defaults for `sf`,
+ * `logCdf`, `logSf` and `isf` are written through `cdf` and lose the tails (`sf(x) = 1 - cdf(x)` is 0 where the tail is
+ * 1e-17): a family used in its tails should supply `sf`, `logSf` and `isf` itself, as every family of the library
+ * does.
  *
  * @param spec - The defining parts.
  * @returns The distribution.
@@ -193,12 +196,23 @@ export function defineDistribution(spec: DistributionSpec): Distribution {
   // `atMinus` below every value and `atPlus` above them.
   const limit = (x: Value, out: Value, atMinus: number, atPlus: number): Value =>
     eventRank === 0 ? where(isfinite(x), out, where(greater(x, 0), atPlus, atMinus)) : out
+  // The guards act on NaN and infinite entries only, and a concrete argument can be looked at: when every entry is
+  // finite they are the identity and the family's own expression is the answer (the four operations of the guards cost
+  // four times the normal density's own expression). A traced argument, or one with a non-finite entry, takes the guards
+  // as written.
+  //
   // The density of a univariate law is zero at an infinite argument, whatever the family's formula gives there (some give
   // NaN from an Infinity - Infinity): the log density is -Infinity.
-  const logProb = (x: Value): Value =>
-    keep(x, eventRank === 0 ? where(isfinite(x), spec.logProb(x), Number.NEGATIVE_INFINITY) : spec.logProb(x))
-  const cdf = (x: Value): Value => keep(x, limit(x, spec.cdf ? spec.cdf(x) : unavailable(spec.name, 'cdf'), 0, 1))
-  const ppf = (q: Value): Value => keep(q, spec.ppf ? spec.ppf(q) : unavailable(spec.name, 'ppf'), 0)
+  const logProb = (x: Value): Value => {
+    const out = spec.logProb(x)
+    if (guardsAreIdentity(x, out, eventRank)) return out
+    return keep(x, eventRank === 0 ? where(isfinite(x), out, Number.NEGATIVE_INFINITY) : out)
+  }
+  const ends = (x: Value, out: Value, atMinus: number, atPlus: number): Value =>
+    guardsAreIdentity(x, out, eventRank) ? out : keep(x, limit(x, out, atMinus, atPlus))
+  const quantile = (q: Value, out: Value): Value => (guardsAreIdentity(q, out, 0) ? out : keep(q, out, 0))
+  const cdf = (x: Value): Value => ends(x, spec.cdf ? spec.cdf(x) : unavailable(spec.name, 'cdf'), 0, 1)
+  const ppf = (q: Value): Value => quantile(q, spec.ppf ? spec.ppf(q) : unavailable(spec.name, 'ppf'))
   const rsample = (key: Key, shape: readonly number[] = []): Value =>
     spec.rsample
       ? spec.rsample(key, shape)
@@ -216,17 +230,24 @@ export function defineDistribution(spec: DistributionSpec): Distribution {
     logProb: (x) => logProb(value(x)),
     prob: (x) => exp(logProb(value(x))),
     cdf: (x) => cdf(value(x)),
-    logCdf: (x) =>
-      spec.logCdf
-        ? keep(value(x), limit(value(x), spec.logCdf(value(x)), Number.NEGATIVE_INFINITY, 0))
-        : log(cdf(value(x))),
-    sf: (x) => (spec.sf ? keep(value(x), limit(value(x), spec.sf(value(x)), 1, 0)) : sub(1, cdf(value(x)))),
+    logCdf: (x) => {
+      const v = value(x)
+      return spec.logCdf ? ends(v, spec.logCdf(v), Number.NEGATIVE_INFINITY, 0) : log(cdf(v))
+    },
+    sf: (x) => {
+      const v = value(x)
+      return spec.sf ? ends(v, spec.sf(v), 1, 0) : sub(1, cdf(v))
+    },
     logSf: (x) => {
-      if (spec.logSf) return keep(value(x), limit(value(x), spec.logSf(value(x)), 0, Number.NEGATIVE_INFINITY))
-      return spec.sf ? log(keep(value(x), limit(value(x), spec.sf(value(x)), 1, 0))) : log1p(neg(cdf(value(x))))
+      const v = value(x)
+      if (spec.logSf) return ends(v, spec.logSf(v), 0, Number.NEGATIVE_INFINITY)
+      return spec.sf ? log(ends(v, spec.sf(v), 1, 0)) : log1p(neg(cdf(v)))
     },
     ppf: (q) => ppf(value(q)),
-    isf: (q) => (spec.isf ? keep(value(q), spec.isf(value(q)), 0) : ppf(sub(1, value(q)))),
+    isf: (q) => {
+      const v = value(q)
+      return spec.isf ? quantile(v, spec.isf(v)) : ppf(sub(1, v))
+    },
     sample: (key, shape = []) => (spec.sample ? spec.sample(key, shape) : stopGradient(rsample(key, shape))),
     rsample,
     mean: spec.mean,
@@ -235,6 +256,25 @@ export function defineDistribution(spec: DistributionSpec): Distribution {
     mode: spec.mode,
     entropy: spec.entropy,
   }
+}
+
+/**
+ * Whether the guards of a distribution function (the NaN and infinity selections) would hand `out` back unchanged: the
+ * argument is a concrete tensor with only finite entries, the selections would be broadcast against a mask no wider
+ * than the result, and the result is float64 (the limits of a distribution function are selected against float64 scalars,
+ * so another dtype would change). Anything else, traced values included, is left to the guards, which then do what they
+ * always did.
+ */
+function guardsAreIdentity(x: Value, out: Value, rank: number): boolean {
+  if (!isTensor(x) || out.dtype !== 'float64') return false
+  // The NaN mask has the argument's shape without its event axes; the selection has the broadcast of that and the result's.
+  const maskRank = x.shape.length - rank
+  if (maskRank < 0 || maskRank > out.shape.length) return false
+  for (let i = 1; i <= maskRank; i++) {
+    const m = x.shape[x.shape.length - rank - i]
+    if (m !== 1 && m !== out.shape[out.shape.length - i]) return false
+  }
+  return x.dtype === 'int32' || x.dtype === 'bool' || allFinite(x.data)
 }
 
 /**
