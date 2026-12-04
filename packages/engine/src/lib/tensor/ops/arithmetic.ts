@@ -6,7 +6,7 @@
 
 import { batchElementwise } from '../batching.ts'
 import { cpu } from '../cpu.ts'
-import { type DType, isFloat } from '../dtype.ts'
+import { allocate, type DType, isFloat } from '../dtype.ts'
 import { arg, bind1, definePrimitive, type Primitive } from '../primitive.ts'
 import { isTensor, type Tensor, type TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
@@ -163,7 +163,7 @@ function withNumber(op: 'add' | 'sub' | 'mul' | 'div', a: TensorLike, b: TensorL
   const c = (numberRight ? b : a) as number
   const d = x.data as Float64Array
   const n = d.length
-  const out = new Float64Array(n)
+  const out = allocate('float64', n)
   // Addition and multiplication commute exactly in IEEE arithmetic; subtraction and division keep the operand order.
   if (op === 'add') for (let i = 0; i < n; i++) out[i] = (d[i] as number) + c
   else if (op === 'mul') for (let i = 0; i < n; i++) out[i] = (d[i] as number) * c

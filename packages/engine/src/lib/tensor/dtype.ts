@@ -5,6 +5,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { arenaFloat32, arenaFloat64, arenaInt32, arenaUint8 } from './_arena.ts'
 
 /** Element types a tensor can hold. Arithmetic is defined on floats; `int32` and `bool` hold indices and masks. */
 export type DType = 'float64' | 'float32' | 'int32' | 'bool'
@@ -25,7 +26,8 @@ const RANK: Readonly<Record<DType, number>> = { bool: 0, int32: 1, float32: 2, f
 const BY_RANK: readonly DType[] = ['bool', 'int32', 'float32', 'float64']
 
 /**
- * Allocate zeroed storage for `size` elements of a dtype.
+ * Allocate zeroed storage for `size` elements of a dtype. Inside a transform call (see `inArena`) an array of 65 to 4,096
+ * bytes is a view on one of the call's chunks, which is still a typed array of exactly `size` elements.
  *
  * @param dtype - The element type.
  * @param size - Number of elements.
@@ -46,13 +48,13 @@ export function allocate<D extends DType>(dtype: D, size: number): Storage<D> {
   try {
     switch (dtype) {
       case 'float64':
-        return new Float64Array(size) as Storage<D>
+        return (arenaFloat64(size) ?? new Float64Array(size)) as Storage<D>
       case 'float32':
-        return new Float32Array(size) as Storage<D>
+        return (arenaFloat32(size) ?? new Float32Array(size)) as Storage<D>
       case 'int32':
-        return new Int32Array(size) as Storage<D>
+        return (arenaInt32(size) ?? new Int32Array(size)) as Storage<D>
       case 'bool':
-        return new Uint8Array(size) as Storage<D>
+        return (arenaUint8(size) ?? new Uint8Array(size)) as Storage<D>
     }
   } catch (error) {
     if (error instanceof RangeError)

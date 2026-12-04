@@ -278,7 +278,7 @@ export function unary<D extends DType>(op: UnaryKernel, x: Tensor<D>): Tensor<D>
 
 export function predicate(op: PredicateKernel, x: Tensor): Tensor<'bool'> {
   const kernel = predicateKernels[op]
-  const out = new Uint8Array(x.data.length)
+  const out = allocate('bool', x.data.length)
   for (let i = 0; i < out.length; i++) out[i] = Number(kernel(x.data[i] ?? 0))
   return wrap('bool', x.shape, out)
 }
@@ -456,7 +456,7 @@ function binary64(
 ): Float64Array | undefined {
   const loop = fieldLoops64[op]
   if (loop !== undefined && layout !== null) {
-    const out = new Float64Array(size)
+    const out = allocate('float64', size)
     loop(out, ad, bd, layout)
     return out
   }
@@ -465,7 +465,7 @@ function binary64(
     rows ?? (Object.hasOwn(arithmeticRows, op) ? arithmeticRows[op as keyof typeof arithmeticRows] : undefined)
   const plan = row === undefined || size === 0 ? null : planBroadcast(shape, [aShape, bShape])
   if (row === undefined || plan === null) return undefined
-  const out = new Float64Array(size)
+  const out = allocate('float64', size)
   if (rows !== undefined) runRows2(rows, out, ad, bd, plan)
   else runRows2(row, out, ad, bd, plan)
   return out
@@ -476,7 +476,7 @@ export function compare(op: CompareKernel, a: Tensor, b: Tensor): Tensor<'bool'>
   const size = sizeOf(shape)
   const plan = size === 0 ? null : planBroadcast(shape, [a.shape, b.shape])
   if (plan === null) return map2(a, b, compareKernels[op], 'bool')
-  const out = new Uint8Array(size)
+  const out = allocate('bool', size)
   if (a.dtype === 'float64' && b.dtype === 'float64')
     runRows2(compareRows64[op], out, a.data as Float64Array, b.data as Float64Array, plan)
   else runRows2(compareRows[op], out, a.data, b.data, plan)

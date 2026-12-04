@@ -222,7 +222,7 @@ export function reduce<D extends DType>(
   const keptShape = x.shape.map((n, axis) => (reduced.has(axis) ? 1 : n))
   const outShape = keepDims ? keptShape : x.shape.filter((_, axis) => !reduced.has(axis))
   // Accumulate in float64: integer storage cannot hold the +-Infinity identities of max and min.
-  const acc = new Float64Array(sizeOf(outShape)).fill(identity[op])
+  const acc = allocate('float64', sizeOf(outShape)).fill(identity[op])
   const block = reducedBlock(x.shape, axes)
   // An int32 product wraps modulo 2^32 at every step (`Math.imul`): a double accumulator would lose the low bits past 2^53.
   const imul = op === 'prod' && x.dtype === 'int32'
@@ -257,7 +257,7 @@ export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean)
   if (block === null || block.n === 0) return undefined
   const { outer, n, inner } = block
   const data = x.data as Float64Array
-  const out = new Float64Array(outer * inner)
+  const out = allocate('float64', outer * inner)
   if (inner === 1) {
     for (let o = 0; o < outer; o++) {
       const base = o * n
@@ -318,7 +318,7 @@ export function logsumexpGrad(x: Tensor, g: Tensor, axes: readonly number[]): Te
   if (g.data.length !== outer * inner) return undefined
   const data = x.data as Float64Array
   const gd = g.data as Float64Array
-  const res = new Float64Array(data.length)
+  const res = allocate('float64', data.length)
   for (let o = 0; o < outer; o++) {
     for (let k = 0; k < inner; k++) {
       const scale = gd[o * inner + k] as number
@@ -365,7 +365,7 @@ export function softmax(x: Tensor, axis: number): Tensor | undefined {
   const { outer, n, inner } = lanes(x.shape, axis)
   if (n === 0) return undefined
   const data = x.data as Float64Array
-  const out = new Float64Array(data.length)
+  const out = allocate('float64', data.length)
   if (inner === 1) {
     for (let o = 0; o < outer; o++) {
       const base = o * n
@@ -411,7 +411,7 @@ export function softmax(x: Tensor, axis: number): Tensor | undefined {
 export function argReduce(op: 'max' | 'min', x: Tensor, axis: number, keepDims: boolean): Tensor<'int32'> {
   const { outer, n, inner } = lanes(x.shape, axis)
   if (n === 0 && outer * inner > 0) throw new OmaiError('value', `arg${op}: cannot reduce a zero-length axis`)
-  const out = new Int32Array(outer * inner)
+  const out = allocate('int32', outer * inner)
   const data = x.data
   if (inner === 1) {
     // Along the last axis: one running extreme per row, no strided index (the same first-NaN and first-extreme rules as below).
