@@ -37,7 +37,7 @@ import {
 } from '../../tensor/index.ts'
 import { barycentricCoordinates, delaunay, type Point2 } from '../geometry/index.ts'
 import { naturalNeighbourWeights } from './scattered.ts'
-import { makeInterpSpline } from './splines.ts'
+import { type BSpline, makeInterpSpline } from './splines.ts'
 
 function axisPoints(x: TensorLike, name: string): number[] {
   const xs = toFlat(concreteOrThrow(promoteFloat(x)[0] as Tensor, name))
@@ -254,9 +254,9 @@ const SPLINE_DEGREE: Partial<Record<GridMethod, number>> = { zero: 0, slinear: 1
 /**
  * The weights of one-dimensional interpolation at query points, `[q, n]`: row r holds the coefficients of the data in the
  * interpolant at q_r (hat functions for linear, indicators for nearest, cardinal splines otherwise). Linear and spline
- * weights are differentiable in the query points. Used where every weight is needed (the spline kinds of
- * {@link interp1d} and the axes of {@link regularGridInterpolator}); linear interpolation and the nearest, previous and
- * next kinds of {@link interp} and {@link interp1d} gather the data instead (O(m) memory, not O(m n)).
+ * weights are differentiable in the query points. Used where every weight is needed (the axes of
+ * {@link regularGridInterpolator}); {@link interp} and {@link interp1d} gather the data (linear, nearest, previous and
+ * next) or evaluate one fitted spline (the spline kinds), in O(m) memory, not O(m n).
  */
 function axisWeights(xs: readonly number[], q: Value, method: Exclude<GridMethod, 'previous' | 'next'>): Value {
   const n = xs.length
@@ -423,7 +423,11 @@ export interface Interp1dOptions {
  * One-dimensional interpolation of several kinds (scipy.interpolate.interp1d): linear, nearest, previous, next, and
  * splines of degree 0 (`zero`), 1 (`slinear`), 2 (`quadratic`), 3 (`cubic`) and 5. Values are linear in y along axis 0.
  * Linear, nearest, previous and next read the data at each query's interval (O(m log n)); inside the data range a
- * value that is not finite reaches only the queries that use it (numpy's rule for linear interpolation).
+ * value that is not finite reaches only the queries that use it (numpy's rule for linear interpolation). The spline
+ * kinds fit one spline to the data once, at the first query (a banded system, O(n k^2) time, O(n k) memory), and
+ * evaluate it at each query (O(m (log n + k^2))); a column of y with a value that is not finite is NaN everywhere. A NaN
+ * query is never outside the data range: nearest, previous and next take the last value (as scipy), linear and the
+ * splines of degree 1 and up give NaN.
  *
  * @param x - Increasing coordinates `[n]`.
  * @param y - Values `[n, ...]`.
@@ -446,6 +450,32 @@ export function interp1d(x: TensorLike, y: TensorLike, options: Interp1dOptions 
   const hi = xs[xs.length - 1] ?? 0
   const trailing = yv.shape.slice(1)
   const flat = reshape(yv, [xs.length, -1])
+  // The spline kinds fit one spline to the data (a banded collocation solve, once, at the first query) and evaluate it.
+  let fitted: { readonly spline: BSpline; readonly unusable: Tensor | undefined } | undefined
+  const splineOf = (degree: number): { readonly spline: BSpline; readonly unusable: Tensor | undefined } => {
+    if (fitted !== undefined) return fitted
+    if (xs.length <= degree) {
+      throw new OmaiError('value', `${kind} interpolation needs more than ${degree} points per axis`)
+    }
+    // A column of the data with a value that is not finite cannot be fitted: its values are NaN, as scipy's quadratic and
+    // cubic kinds give, and the other columns are fitted without it.
+    const columns = flat.shape[1] ?? 1
+    const data = primalOf(flat).data
+    const bad = new Uint8Array(columns)
+    let anyBad = false
+    for (let j = 0; j < xs.length; j++)
+      for (let c = 0; c < columns; c++)
+        if (!Number.isFinite(data[j * columns + c] as number)) {
+          bad[c] = 1
+          anyBad = true
+        }
+    const unusable = anyBad ? fromStorage(bad, [1, columns], 'bool') : undefined
+    fitted = {
+      spline: makeInterpSpline(xs, unusable === undefined ? flat : where(unusable, 0, flat), degree),
+      unusable,
+    }
+    return fitted
+  }
   return (query) => {
     const [q] = promoteFloat(query) as [Value]
     const qf = reshape(q, [-1])
@@ -464,11 +494,19 @@ export function interp1d(x: TensorLike, y: TensorLike, options: Interp1dOptions 
     let out: Value
     if (kind === 'linear') out = bind1(linearPrimitive, [qf, flat], { xs, sorted: true })
     else if (kind === 'nearest' || kind === 'previous' || kind === 'next') {
-      // The data at the chosen knot, plus 0 as the product with indicator weights gave (-0 becomes 0).
+      // The data at the chosen knot, plus 0 as the product with indicator weights gave (-0 becomes 0). A query that is NaN
+      // takes the last value, as scipy's interp1d does for all three kinds.
       const chosen = new Int32Array(m)
-      for (let r = 0; r < m; r++) chosen[r] = pick(xs, qp[r] as number, kind)
+      for (let r = 0; r < m; r++) {
+        const v = qp[r] as number
+        chosen[r] = Number.isNaN(v) ? xs.length - 1 : pick(xs, v, kind)
+      }
       out = add(take(flat, fromStorage(chosen, [m], 'int32'), 0), 0)
-    } else out = matmul(axisWeights(xs, qf, kind), flat)
+    } else {
+      const { spline, unusable } = splineOf(SPLINE_DEGREE[kind] as number)
+      out = spline.evaluate(qf)
+      if (unusable !== undefined) out = where(unusable, Number.NaN, out)
+    }
     if (options.fillValue !== 'extrapolate' && anyOutside) {
       out = where(fromStorage(outside, [m, 1], 'bool'), options.fillValue ?? Number.NaN, out)
     }

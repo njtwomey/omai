@@ -196,6 +196,17 @@ group('tables', () => {
     expect(s.features[0]?.missing).toBe(1)
     expect(s.classCounts).toEqual({ a: 2, b: 1 })
   })
+  it('describe gives the numpy quantiles of the values present in a column', () => {
+    const ages = [30, null, 50, 41, 12, 7, null, 33]
+    const s = describe(table({ age: ages, label: ['a', 'b', 'a', 'b', 'a', 'b', 'a', 'b'] }, { target: 'label' }))
+    const f = s.features[0]
+    const present = [30, 50, 41, 12, 7, 33]
+    expect(f?.missing).toBe(2)
+    expect([f?.min, f?.q25, f?.median, f?.q75, f?.max]).toEqual(
+      [0, 0.25, 0.5, 0.75, 1].map((q) => quantileOf(present, q)),
+    )
+    expect([f?.min, f?.median, f?.max]).toEqual([7, 31.5, 50])
+  })
 })
 
 group('rows and splits', () => {

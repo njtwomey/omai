@@ -5,7 +5,7 @@
  * `describe`, a pandas-style summary of a dataset.
  */
 
-import { OmaiError, quantileOf } from '../base/index.ts'
+import { OmaiError, quantilesOf } from '../base/index.ts'
 import { asTensor, cast, fromStorage, isTensor, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { cardinality, concrete, concreteFloat, defaultNames, metaFor } from './schema/_coerce.ts'
 import { type Dataset, type DatasetMeta, perRowFields, rowCount } from './schema/common.ts'
@@ -426,17 +426,21 @@ function summarise(name: string, values: ArrayLike<number>): FeatureSummary {
   const count = present.length
   const mean = count === 0 ? Number.NaN : present.reduce((s, v) => s + v, 0) / count
   const variance = count < 2 ? Number.NaN : present.reduce((s, v) => s + (v - mean) ** 2, 0) / (count - 1)
+  const [min = Number.NaN, q25 = Number.NaN, median = Number.NaN, q75 = Number.NaN, max = Number.NaN] = quantilesOf(
+    present,
+    [0, 0.25, 0.5, 0.75, 1],
+  )
   return {
     name,
     count,
     missing: values.length - count,
     mean,
     std: Math.sqrt(variance),
-    min: quantileOf(present, 0),
-    q25: quantileOf(present, 0.25),
-    median: quantileOf(present, 0.5),
-    q75: quantileOf(present, 0.75),
-    max: quantileOf(present, 1),
+    min,
+    q25,
+    median,
+    q75,
+    max,
   }
 }
 

@@ -9,7 +9,7 @@
  * rather than the catch22 C code, so the values are not the pycatch22 numbers.
  */
 
-import { maxOf, meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { maxOf, meanOf, OmaiError, quantilesOf, varianceOf } from '../base/index.ts'
 import { approximateEntropy, sampleEntropy } from '../information/index.ts'
 import { periodogram } from '../signal/index.ts'
 import { detrendedFluctuation, hurstRs } from '../stochastic/index.ts'
@@ -31,13 +31,6 @@ export interface FeatureOptions {
   readonly set?: 'efficient' | 'all'
   /** The window of the stability and lumpiness measures (default 10, or the period when given). */
   readonly window?: number
-}
-
-const quantileOf = (sorted: readonly number[], q: number): number => {
-  const pos = q * (sorted.length - 1)
-  const lo = Math.floor(pos)
-  const hi = Math.ceil(pos)
-  return (sorted[lo] ?? 0) + ((sorted[hi] ?? 0) - (sorted[lo] ?? 0)) * (pos - lo)
 }
 
 /**
@@ -117,8 +110,11 @@ export function timeSeriesFeatures(y: ArrayLike<number>, options: FeatureOptions
   f['std'] = sd
   f['min'] = sorted[0] ?? 0
   f['max'] = sorted[n - 1] ?? 0
-  f['median'] = quantileOf(sorted, 0.5)
-  f['iqr'] = quantileOf(sorted, 0.75) - quantileOf(sorted, 0.25)
+  const [q25 = Number.NaN, median = Number.NaN, q75 = Number.NaN] = quantilesOf(sorted, [0.25, 0.5, 0.75], {
+    sorted: true,
+  })
+  f['median'] = median
+  f['iqr'] = q75 - q25
   f['skewness'] = sd > 0 ? z.reduce((a, v) => a + v ** 3, 0) / n : 0
   f['kurtosis'] = sd > 0 ? z.reduce((a, v) => a + v ** 4, 0) / n - 3 : 0
   f['ratio_beyond_1_sigma'] = x.filter((v) => Math.abs(v - mean) > sd).length / n

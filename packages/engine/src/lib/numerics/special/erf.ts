@@ -56,7 +56,8 @@ export function erfc(x: TensorLike): Value {
 }
 
 /**
- * The scaled complementary error function exp(x^2) erfc(x), finite for large positive x.
+ * The scaled complementary error function exp(x^2) erfc(x), finite for large positive x (within about two units in the
+ * last place of the exact value from -26.6 to Infinity; it overflows below -26.63, where 2 exp(x^2) does).
  *
  * @param x - Input.
  * @returns erfcx(x), differentiable.

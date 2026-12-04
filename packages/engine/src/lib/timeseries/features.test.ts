@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { quantileOf } from '../base/index.ts'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import * as T from './index.ts'
@@ -56,6 +57,13 @@ describe('features', () => {
     expect(v['absolute_energy']).toBe(x.reduce((a, b) => a + b * b, 0))
     expect(v['cid_ce']).toBeCloseTo(Math.sqrt(x.slice(1).reduce((a, b, k) => a + (b - (x[k] ?? 0)) ** 2, 0)), 12)
     expect(v['count_above_mean']).toBeCloseTo(8 / 16, 12)
+  })
+  it('takes the median and the interquartile range as numpy does', () => {
+    for (const x of [noise, walk, sine, [1, 3, 2, 5, 4, 6, 5, 8, 7, 9, 8, 10, 9, 12, 11, 13, 20]]) {
+      const v = T.timeSeriesFeatures(x).byName
+      expect(v['median']).toBe(quantileOf(x, 0.5))
+      expect(v['iqr']).toBe(quantileOf(x, 0.75) - quantileOf(x, 0.25))
+    }
   })
   it('rejects series that are too short', () => {
     expect(() => T.timeSeriesFeatures([1, 2, 3])).toThrow()

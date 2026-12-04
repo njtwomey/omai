@@ -864,3 +864,60 @@ describe('erf, erfc and ndtr by the rational forms of FDLIBM (efficiency audit, 
     expect(Math.abs(item(S.erfc(27)) - 5.23705e-319)).toBeLessThan(1e-321)
   })
 })
+
+describe('erfcx is within two units in the last place of mpmath from the far negative side to 1e100', () => {
+  // mpmath.exp(x**2) * mpmath.erfc(x) at 60 digits; from 1e5 on the asymptotic series (the 12 terms of 1 - 1/(2x^2) + ...).
+  const erfcxRows: readonly (readonly [number, number])[] = [
+    [-26.62, 1.1290070599146823e308],
+    [-26.0, 7.657724931490568e293],
+    [-20.0, 1.0442939379528289e174],
+    [-10.0, 5.376234283632271e43],
+    [-5.0, 144009798674.66104],
+    [-2.5, 1035.814842972623],
+    [-1.3, 10.481318741176324],
+    [-1.0, 5.008980080762283],
+    [-0.5, 1.952360489182557],
+    [0.0, 1.0],
+    [0.3, 0.7345993345676551],
+    [0.5, 0.6156903441929259],
+    [0.7, 0.525930337349441],
+    [0.84375, 0.4743680720269093],
+    [0.9, 0.456531651323117],
+    [1.0, 0.427583576155807],
+    [1.2, 0.37853741692923976],
+    [1.25, 0.3678229164523611],
+    [1.2500000000000002, 0.36782291645236104],
+    [1.5, 0.3215854164543175],
+    [2.0, 0.25539567631050575],
+    [2.857142857142857, 0.18710637671147068],
+    [3.0, 0.17900115118138996],
+    [5.0, 0.11070463773306863],
+    [10.0, 0.05614099274382259],
+    [20.0, 0.02817434874105132],
+    [27.9, 0.020208884621282616],
+    [28.0, 0.020136801964214277],
+    [28.5, 0.01978396219291317],
+    [40.0, 0.014100335983377814],
+    [100.0, 0.005641613782989433],
+    [1000.0, 0.0005641893014533876],
+    [100000.0, 5.6418958351954685e-6],
+    [100000000.0, 5.641895835477562e-9],
+    [1e100, 5.6418958354775625e-101],
+  ]
+  it('matches mpmath to 1e-15 in every region of the rational form, across its switching points', () => {
+    for (const [x, ref] of erfcxRows) expectClose(`erfcx(${x})`, item(S.erfcx(x)), ref, 1e-15)
+  })
+  it('overflows where 2 exp(x^2) does, and is Infinity for the negative values beyond', () => {
+    expect(item(S.erfcx(-26.7))).toBe(Number.POSITIVE_INFINITY)
+    expect(item(S.erfcx(-26.64))).toBe(Number.POSITIVE_INFINITY)
+    expect(item(S.erfcx(Number.NEGATIVE_INFINITY))).toBe(Number.POSITIVE_INFINITY)
+    expect(item(S.erfcx(Number.POSITIVE_INFINITY))).toBe(0)
+  })
+  it('keeps the relation erfcx(x) = 2 exp(x^2) - erfcx(-x) where both sides are finite', () => {
+    for (const x of [0.4, 1.3, 2.2, 6.5]) {
+      const lhs = item(S.erfcx(-x))
+      const rhs = 2 * Math.exp(x * x) - item(S.erfcx(x))
+      expect(Math.abs(lhs - rhs) / lhs).toBeLessThan(1e-14)
+    }
+  })
+})

@@ -152,15 +152,19 @@ export function dscal(alpha: number, x: ArrayLike<number>): Float64Array {
  *
  * @param d - The diagonal.
  * @param x - The vector (same length).
- * @returns D x.
+ * @param out - Where to write the product (default a new array); may be x itself.
+ * @returns D x, `out` when given.
  * @example
  * ```ts
  * import { dlascl2 } from 'omai-engine/numerics/linalg'
  * Array.from(dlascl2([2, 0.5], [1, 2])) // => [2, 1]
  * ```
  */
-export function dlascl2(d: ArrayLike<number>, x: ArrayLike<number>): Float64Array {
-  const out = new Float64Array(x.length)
+export function dlascl2(
+  d: ArrayLike<number>,
+  x: ArrayLike<number>,
+  out: Float64Array = new Float64Array(x.length),
+): Float64Array {
   for (let i = 0; i < x.length; i++) out[i] = (d[i] ?? 0) * (x[i] ?? 0)
   return out
 }
@@ -173,11 +177,16 @@ export function dlascl2(d: ArrayLike<number>, x: ArrayLike<number>): Float64Arra
  * @param n - Columns.
  * @param x - The vector (length n, or m when transposed).
  * @param transpose - Whether to multiply by A^T (default false).
- * @returns The product.
+ * @param out - Where to write the product (length m, or n when transposed; default a new array). Its old contents are
+ *   ignored. It must not be `x`.
+ * @returns The product, `out` when given.
  * @example
  * ```ts
  * import { dgemv } from 'omai-engine/numerics/linalg'
  * Array.from(dgemv([1, 2, 3, 4], 2, 2, [1, 1], true)) // => [4, 6]
+ * const buffer = new Float64Array(2)
+ * dgemv([1, 2, 3, 4], 2, 2, [1, 1], false, buffer) === buffer // => true
+ * Array.from(buffer) // => [3, 7]
  * ```
  */
 export function dgemv(
@@ -186,16 +195,16 @@ export function dgemv(
   n: number,
   x: ArrayLike<number>,
   transpose = false,
+  out: Float64Array = new Float64Array(transpose ? n : m),
 ): Float64Array {
   if (transpose) {
-    const out = new Float64Array(n)
+    out.fill(0, 0, n)
     for (let i = 0; i < m; i++) {
       const xi = x[i] ?? 0
       for (let j = 0; j < n; j++) out[j] = (out[j] ?? 0) + (a[i * n + j] ?? 0) * xi
     }
     return out
   }
-  const out = new Float64Array(m)
   for (let i = 0; i < m; i++) {
     let s = 0
     for (let j = 0; j < n; j++) s += (a[i * n + j] ?? 0) * (x[j] ?? 0)

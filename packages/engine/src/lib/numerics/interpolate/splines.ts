@@ -286,6 +286,78 @@ export function cubicSpline(
   return cubicHermiteSpline(xs, yv, slopes, extrapolate)
 }
 
+/** The reciprocal knot spans of the Cox-de Boor recursion, per degree p = 1..k (index p - 1); 0 for a repeated knot. */
+interface RecursionSpans {
+  readonly left: readonly Float64Array[]
+  readonly right: readonly Float64Array[]
+}
+
+function recursionSpansOf(ts: readonly number[], k: number): RecursionSpans {
+  const left: Float64Array[] = []
+  const right: Float64Array[] = []
+  for (let p = 1; p <= k; p++) {
+    const count = ts.length - 1 - p
+    const l = new Float64Array(count)
+    const r = new Float64Array(count)
+    for (let i = 0; i < count; i++) {
+      const d1 = (ts[i + p] ?? 0) - (ts[i] ?? 0)
+      const d2 = (ts[i + p + 1] ?? 0) - (ts[i + 1] ?? 0)
+      l[i] = d1 === 0 ? 0 : 1 / d1
+      r[i] = d2 === 0 ? 0 : 1 / d2
+    }
+    left.push(l)
+    right.push(r)
+  }
+  return { left, right }
+}
+
+/** The last span start at or below v among the knots k..n - 1 (k when there is none, or v is NaN), by bisection. */
+function spanOf(ts: readonly number[], k: number, n: number, v: number): number {
+  let mu = k
+  let hi = n - 1
+  while (mu < hi) {
+    const mid = (mu + hi + 1) >> 1
+    if (v >= (ts[mid] ?? 0)) mu = mid
+    else hi = mid - 1
+  }
+  return mu
+}
+
+/**
+ * The k + 1 basis functions that are not zero at v on the span starting at knot mu, B_{mu - k + j, k}(v) for j = 0..k, by
+ * the Cox-de Boor recursion on two work arrays of length k + 1; returns the one that holds them.
+ */
+function localBasis(
+  ts: readonly number[],
+  k: number,
+  spans: RecursionSpans,
+  v: number,
+  mu: number,
+  work: Float64Array,
+  spare: Float64Array,
+): Float64Array {
+  let basis = work
+  let next = spare
+  // basis[j] is B_{mu - p + j, p}(v) for j = 0..p, the functions of degree p that can be non-zero on the span.
+  basis[0] = 1
+  for (let p = 1; p <= k; p++) {
+    const l = spans.left[p - 1] as Float64Array
+    const rt = spans.right[p - 1] as Float64Array
+    for (let j = 0; j <= p; j++) {
+      const i = mu - p + j
+      const below = j > 0 ? (basis[j - 1] as number) : 0
+      const above = j < p ? (basis[j] as number) : 0
+      const omegaLeft = (v - (ts[i] ?? 0)) * (l[i] as number)
+      const omegaRight = ((ts[i + p + 1] ?? 0) - v) * (rt[i] as number)
+      next[j] = omegaLeft * below + omegaRight * above
+    }
+    const swap = basis
+    basis = next
+    next = swap
+  }
+  return basis
+}
+
 /**
  * A B-spline (scipy.interpolate.BSpline): sum_i c_i B_{i,k}(x) on knots t. The basis is built by the Cox-de Boor
  * recursion with operations, so the spline is differentiable in its coefficients and the query points; concrete points
@@ -384,26 +456,10 @@ export function bspline(t: TensorLike, c: TensorLike, k: number, extrapolate = t
     return sliceAxis(basis, 1, 0, n)
   }
 
-  // The reciprocal knot spans of the recursion, per degree p = 1..k (index p - 1), as designMatrix computes them.
-  let spans: { readonly left: Float64Array[]; readonly right: Float64Array[] } | undefined
-  const recursionSpans = (): { readonly left: Float64Array[]; readonly right: Float64Array[] } => {
-    if (spans !== undefined) return spans
-    const left: Float64Array[] = []
-    const right: Float64Array[] = []
-    for (let p = 1; p <= k; p++) {
-      const count = ts.length - 1 - p
-      const l = new Float64Array(count)
-      const r = new Float64Array(count)
-      for (let i = 0; i < count; i++) {
-        const d1 = (ts[i + p] ?? 0) - (ts[i] ?? 0)
-        const d2 = (ts[i + p + 1] ?? 0) - (ts[i + 1] ?? 0)
-        l[i] = d1 === 0 ? 0 : 1 / d1
-        r[i] = d2 === 0 ? 0 : 1 / d2
-      }
-      left.push(l)
-      right.push(r)
-    }
-    spans = { left, right }
+  // The reciprocal knot spans of the recursion, as designMatrix computes them, made when first needed.
+  let spans: RecursionSpans | undefined
+  const recursionSpans = (): RecursionSpans => {
+    spans ??= recursionSpansOf(ts, k)
     return spans
   }
 
@@ -413,13 +469,13 @@ export function bspline(t: TensorLike, c: TensorLike, k: number, extrapolate = t
   // zeros, so the values are bit for bit those of designMatrix(q) times c). O(log n + k^2 + k w) per query, not
   // O(n k + n w), and an infinite coefficient no longer turns every value into NaN (0 x Infinity).
   const evaluateLocal = (qp: readonly number[], coefficients: Tensor): Tensor => {
-    const { left, right } = recursionSpans()
+    const recursion = recursionSpans()
     const cd = coefficients.data
     const w = coefficients.shape[1] ?? 1
     const m = qp.length
     const out = new Float64Array(m * w)
-    let basis = new Float64Array(k + 1)
-    let next = new Float64Array(k + 1)
+    const work = new Float64Array(k + 1)
+    const spare = new Float64Array(k + 1)
     for (let r = 0; r < m; r++) {
       const v = qp[r] as number
       if (k > 0 && !Number.isFinite(v)) {
@@ -427,31 +483,8 @@ export function bspline(t: TensorLike, c: TensorLike, k: number, extrapolate = t
         out.fill(Number.NaN, r * w, (r + 1) * w)
         continue
       }
-      // The last span start at or below v in [k, n - 1] (k when there is none, or v is NaN).
-      let mu = k
-      let hi = n - 1
-      while (mu < hi) {
-        const mid = (mu + hi + 1) >> 1
-        if (v >= (ts[mid] ?? 0)) mu = mid
-        else hi = mid - 1
-      }
-      // basis[j] is B_{mu - p + j, p}(v) for j = 0..p, the functions of degree p that can be non-zero on the span.
-      basis[0] = 1
-      for (let p = 1; p <= k; p++) {
-        const l = left[p - 1] as Float64Array
-        const rt = right[p - 1] as Float64Array
-        for (let j = 0; j <= p; j++) {
-          const i = mu - p + j
-          const below = j > 0 ? (basis[j - 1] as number) : 0
-          const above = j < p ? (basis[j] as number) : 0
-          const omegaLeft = (v - (ts[i] ?? 0)) * (l[i] as number)
-          const omegaRight = ((ts[i + p + 1] ?? 0) - v) * (rt[i] as number)
-          next[j] = omegaLeft * below + omegaRight * above
-        }
-        const swap = basis
-        basis = next
-        next = swap
-      }
+      const mu = spanOf(ts, k, n, v)
+      const basis = localBasis(ts, k, recursion, v, mu, work, spare)
       for (let c = 0; c < w; c++) {
         let s = 0
         for (let j = 0; j <= k; j++) s += (basis[j] as number) * (cd[(mu - k + j) * w + c] as number)
@@ -592,13 +625,16 @@ function notAKnotKernel(x: readonly number[], k: number): number[] {
 /**
  * The interpolating B-spline of degree k with scipy's default knots (scipy.interpolate.make_interp_spline; see
  * {@link notAKnot}; k = 3 is the not-a-knot cubic spline). The coefficients solve the collocation system, linear in y.
- * Takes the knots as a tensor-like (migration, D-009: was `readonly number[]`).
+ * The system has k + 1 non-zero entries a row, so it is solved in band storage (O(n k^2) time, O(n k) memory) with the
+ * values of the dense solve to the last bit. Takes the knots as a tensor-like (migration, D-009: was
+ * `readonly number[]`).
  *
  * @param x - Points `[n]`, increasing.
  * @param y - Values `[n, ...]`.
  * @param k - Degree (default 3).
  * @param knots - Optional knots `[n + k + 1]` (default not-a-knot).
  * @returns The spline.
+ * @throws OmaiError with code `value` for a value of y that is not finite (as scipy does by default).
  * @example
  * ```ts
  * import { makeInterpSpline } from 'omai-engine/numerics/interpolate'
@@ -613,8 +649,49 @@ export function makeInterpSpline(x: TensorLike, y: TensorLike, k = 3, knotVector
   const t = knotVector === undefined ? notAKnotKernel(xs, k) : toVector(knotVector, 'makeInterpSpline')
   const n = t.length - k - 1
   const probe = bspline(t, fromStorage(new Float64Array(n), [n], 'float64'), k)
+  if (n === xs.length && yv.shape.length <= 2) {
+    const { bandwidths, band } = bandedCollocation(t, k, n, xs)
+    return bspline(t, solveBanded(bandwidths, band, yv), k)
+  }
   const collocation = probe.designMatrix(xs)
   return bspline(t, solve(collocation, yv), k)
+}
+
+/**
+ * The collocation matrix of a B-spline at its n data points, in LAPACK band storage: row i holds the k + 1 basis
+ * functions that are not zero at x_i, in columns mu_i - k to mu_i (the same values as the design matrix, without its
+ * n x n zeros), so the bandwidths are the largest distances of those columns from the diagonal.
+ */
+function bandedCollocation(
+  t: readonly number[],
+  k: number,
+  n: number,
+  xs: readonly number[],
+): { readonly bandwidths: readonly [number, number]; readonly band: Tensor } {
+  const spans = recursionSpansOf(t, k)
+  const work = new Float64Array(k + 1)
+  const spare = new Float64Array(k + 1)
+  const starts = new Int32Array(n)
+  const values = new Float64Array(n * (k + 1))
+  let lower = 0
+  let upper = 0
+  for (let i = 0; i < n; i++) {
+    const v = xs[i] ?? 0
+    const mu = spanOf(t, k, n, v)
+    values.set(localBasis(t, k, spans, v, mu, work, spare), i * (k + 1))
+    starts[i] = mu - k
+    lower = Math.max(lower, i - (mu - k))
+    upper = Math.max(upper, mu - i)
+  }
+  // ab[upper + i - j, j] = A[i, j].
+  const band = new Float64Array((lower + upper + 1) * n)
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= k; j++) {
+      const column = (starts[i] as number) + j
+      band[(upper + i - column) * n + column] = values[i * (k + 1) + j] as number
+    }
+  }
+  return { bandwidths: [lower, upper], band: fromStorage(band, [lower + upper + 1, n], 'float64') }
 }
 
 /**

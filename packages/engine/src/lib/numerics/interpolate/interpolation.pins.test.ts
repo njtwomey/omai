@@ -1,7 +1,10 @@
 // interp, interp1d and B-spline evaluation pinned bit for bit: values, gradients and tangents. Linear interpolation now
 // gathers the data at the ends of each query's interval and a B-spline sums the k + 1 basis functions that are not zero
 // at a point, where both used to multiply dense [queries, knots] weights by the data; none of that may move a number. The
-// pins were taken from the code before that change.
+// pins were taken from the code before that change. Two pins were taken again afterwards, on purpose: the spline kinds of
+// interp1d now evaluate one spline fitted to the data (the last bits of the values move, to the rounding of the solve; see
+// interp1d-splines.test.ts for the comparison with scipy and with the cardinal weights), and a NaN query of nearest and
+// previous takes the last value, as scipy does.
 
 import { describe, expect, it } from 'vitest'
 import { hashOf } from '../../../testing/pins.ts'
@@ -126,8 +129,8 @@ const PINS: Record<string, string> = {
   'interp tangent': '3d8ba6b759f91815',
   'interp1d linear': '938b9af79532a387',
   'interp1d linear gradients': 'd90767c17f2b283f',
-  'interp1d steps': '487f6b0adb54ce22',
-  'interp1d splines': '081e6997a1878539',
+  'interp1d steps': 'e49ef0f3da25f46b',
+  'interp1d splines': '0210d26c6e02df16',
   'bspline values': '63c66bdc8ee32f8a',
   'bspline calculus': '8bab8c7e9dee1fea',
   'regular grid': '15e53519fed2022d',
