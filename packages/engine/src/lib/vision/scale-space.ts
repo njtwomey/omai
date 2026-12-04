@@ -25,7 +25,7 @@ function blurred(p: ScalePlane, sigma: number): ScalePlane {
   return {
     h: p.h,
     w: p.w,
-    data: Float64Array.from(primalOf(image.gaussianFilter(t, sigma, { mode: 'nearest' })).data, Number),
+    data: Float64Array.from(primalOf(image.gaussianFilter(t, sigma, { mode: 'nearest' })).data),
   }
 }
 

@@ -39,7 +39,7 @@ function imageOf(x: TensorLike): Image {
   const shape = [...v.shape]
   const strides = new Array<number>(shape.length).fill(1)
   for (let d = shape.length - 2; d >= 0; d--) strides[d] = (strides[d + 1] ?? 1) * (shape[d + 1] ?? 1)
-  return { data: Float64Array.from(v.data, Number), shape, strides }
+  return { data: Float64Array.from(v.data), shape, strides }
 }
 
 /** The input index for an integer position under a mode, or -1 for the constant value. */
@@ -170,7 +170,7 @@ export function mapCoordinates(x: TensorLike, coordinates: TensorLike, options: 
 }
 
 function reshapeTensor(t: Tensor, shape: readonly number[]): Tensor {
-  return fromStorage(Float64Array.from(t.data, Number), [...shape], 'float64')
+  return fromStorage(Float64Array.from(t.data), [...shape], 'float64')
 }
 
 /**

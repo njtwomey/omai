@@ -26,7 +26,7 @@ import { gaussianFilter } from './filters.ts'
 
 function valuesOf(x: TensorLike): { data: Float64Array; shape: number[] } {
   const v = primalOf(float(x))
-  return { data: Float64Array.from(v.data, Number), shape: [...v.shape] }
+  return { data: Float64Array.from(v.data), shape: [...v.shape] }
 }
 
 /** numpy.histogram over the data range: counts and bin centres. */

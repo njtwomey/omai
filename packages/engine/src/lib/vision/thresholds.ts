@@ -259,7 +259,7 @@ function localMeanStd(x: TensorLike, windowSize: number, name: string): { m: Flo
   const r = rasterOf(x, name)
   const t = rasterTensor(r)
   const sq = rasterTensor({ ...r, data: Float64Array.from(r.data, (v) => v * v) })
-  const m = Float64Array.from(primalOf(image.uniformFilter(t, windowSize, { mode: 'mirror' })).data, Number)
+  const m = Float64Array.from(primalOf(image.uniformFilter(t, windowSize, { mode: 'mirror' })).data)
   const g2 = primalOf(image.uniformFilter(sq, windowSize, { mode: 'mirror' })).data
   const s = Float64Array.from(m, (v, i) => Math.sqrt(Math.max(Number(g2[i] ?? 0) - v * v, 0)))
   return { m, s }

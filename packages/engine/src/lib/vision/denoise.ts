@@ -306,7 +306,7 @@ export function guidedFilter(
   const size = 2 * (options.radius ?? 2) + 1
   const eps = options.eps ?? 0.01
   const mean = (d: Float64Array): Float64Array =>
-    Float64Array.from(primalOf(image.uniformFilter(imageTensor(d, I.h, I.w), size, { mode: 'nearest' })).data, Number)
+    Float64Array.from(primalOf(image.uniformFilter(imageTensor(d, I.h, I.w), size, { mode: 'nearest' })).data)
   const mI = mean(I.data)
   const mp = mean(p.data)
   const mIp = mean(Float64Array.from(I.data, (v, i) => v * (p.data[i] ?? 0)))

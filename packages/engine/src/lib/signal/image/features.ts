@@ -270,7 +270,7 @@ export function cannyStages(x: TensorLike, options: CannyOptions = {}): CannySta
   const sigma = options.sigma ?? 1
   const mode = options.mode ?? 'constant'
   const cval = options.cval ?? 0
-  let smoothed = Float64Array.from(primalOf(gaussianFilter(tensorOf(p), sigma, { mode, cval })).data, Number)
+  let smoothed = Float64Array.from(primalOf(gaussianFilter(tensorOf(p), sigma, { mode, cval })).data)
   if (mode === 'constant') {
     const bleed = primalOf(
       gaussianFilter(fromStorage(new Float64Array(p.h * p.w).fill(1), [p.h, p.w], 'float64'), sigma, { mode, cval }),

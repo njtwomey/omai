@@ -25,7 +25,7 @@ function gridOf(x: TensorLike): Grid {
   const shape = [...v.shape]
   const strides = new Array<number>(shape.length).fill(1)
   for (let d = shape.length - 2; d >= 0; d--) strides[d] = (strides[d + 1] ?? 1) * (shape[d + 1] ?? 1)
-  return { data: Float64Array.from(v.data, Number), shape, strides }
+  return { data: Float64Array.from(v.data), shape, strides }
 }
 
 function coords(flat: number, shape: readonly number[], out: number[]): void {

@@ -49,7 +49,7 @@ function zip(a: Plane, b: Plane, f: (x: number, y: number) => number): Plane {
 /** Apply a tensor filter to a plane. */
 function filterPlane(p: Plane, f: (t: Value) => Value): Plane {
   const out = primalOf(f(fromStorage(p.data, [p.h, p.w], 'float64')))
-  return { h: out.shape[0] ?? 0, w: out.shape[1] ?? 0, data: Float64Array.from(out.data, Number) }
+  return { h: out.shape[0] ?? 0, w: out.shape[1] ?? 0, data: Float64Array.from(out.data) }
 }
 
 /** Valid 2-D correlation with a kernel `[k][k]` (scipy.signal.convolve2d with the kernel rotated, mode 'valid'). */

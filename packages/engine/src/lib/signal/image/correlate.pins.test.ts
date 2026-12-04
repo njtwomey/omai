@@ -34,7 +34,7 @@ const PINS: Record<string, string> = {
   gabor: 'b5f9f14b004af9ab',
   special: '052f856f2ff19769',
   negzero: '8b58f3810b52a349',
-  dtypes: '57e1d35c36567770',
+  dtypes: '70b09800c771715e',
 }
 
 const unset: string[] = []
@@ -190,6 +190,7 @@ describe('correlation of what is not a plain float64 array', () => {
     const f32 = tensor(toFlat(IMG), { dtype: 'float32' })
     pins('dtypes', (add) => {
       add('f32', I.correlate1d(f32, [0.5, 0.25, -1]))
+      add('f32/inexact', I.correlate1d(f32, [0.1, 0.3, -0.7]))
       add('f32/f32', I.correlate1d(f32, tensor([0.5, 0.25, -1], { dtype: 'float32' })))
       add(
         'int',
