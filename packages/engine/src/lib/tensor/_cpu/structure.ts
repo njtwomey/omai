@@ -50,7 +50,8 @@ export function matmul<D extends DType>(a: Tensor<D>, b: Tensor<D>, transA = fal
   const x = wide ? (a.data as Float64Array) : Float64Array.from(a.data)
   const y = wide ? (b.data as Float64Array) : Float64Array.from(b.data)
   const z = wide ? (out as Float64Array) : new Float64Array(out.length)
-  if (m < 4 && n < 4) productSmallFloat64(x, y, z, ia, ib, m, k, n, sai, sap, sbp, sbj)
+  if (n === 1 && m < 4) productDotsFloat64(x, y, z, ia, ib, m, k, sai, sap)
+  else if (m < 4 && n < 4) productSmallFloat64(x, y, z, ia, ib, m, k, n, sai, sap, sbp, sbj)
   else productFloat64(x, y, z, ia, ib, m, k, n, sai, sap, sbp, sbj)
   if (!wide) out.set(z)
   return wrap(a.dtype, [...batch, m, n], out)
@@ -209,9 +210,11 @@ function productFloat64(
   }
 }
 
-// `productFloat64` for matrices too small for a block of four (fewer than four rows and four columns): one sum per entry,
-// indexed by p times the stride (a batch of 1000 products of 3 x 3 and 3 x 1 takes about 30 µs here, 40 µs through the
-// edge loops of the blocked kernel).
+// `productFloat64` for matrices too small for a block of four (fewer than four rows and four columns), where the edge loops
+// of the blocks are all there is: one sum per entry. Rows of A and columns of B at unit stride (no transpose flag) take the
+// loop with the A index and the B step written plainly; a transposed operand takes the general strides. A batch of 1000
+// products of 3 x 3 and 3 x 3 takes 75 µs here, 83 µs through the edge loops of the blocks and 67 µs for the plain loop before
+// the blocks (2 x 2: 35, 37 and 31 µs; 3 x 3 and 3 x 2: 56, 61 and 57 µs).
 function productSmallFloat64(
   a: Float64Array,
   b: Float64Array,
@@ -226,6 +229,7 @@ function productSmallFloat64(
   sbp: number,
   sbj: number,
 ): void {
+  const unit = sap === 1 && sbj === 1
   for (let t = 0; t < ia.length; t++) {
     const offA = (ia[t] as number) * m * k
     const offB = (ib[t] as number) * k * n
@@ -233,12 +237,49 @@ function productSmallFloat64(
     for (let i = 0; i < m; i++) {
       const ai = offA + i * sai
       const ci = offC + i * n
-      for (let j = 0; j < n; j++) {
-        const bj = offB + j * sbj
-        let s = 0
-        for (let p = 0; p < k; p++) s += (a[ai + p * sap] as number) * (b[bj + p * sbp] as number)
-        out[ci + j] = s
+      if (unit) {
+        for (let j = 0; j < n; j++) {
+          let s = 0
+          for (let p = 0, pb = offB + j; p < k; p++, pb += sbp) s += (a[ai + p] as number) * (b[pb] as number)
+          out[ci + j] = s
+        }
+      } else {
+        for (let j = 0; j < n; j++) {
+          const bj = offB + j * sbj
+          let s = 0
+          for (let p = 0; p < k; p++) s += (a[ai + p * sap] as number) * (b[bj + p * sbp] as number)
+          out[ci + j] = s
+        }
       }
+    }
+  }
+}
+
+// `productFloat64` for fewer than four rows times one column (a small matrix times a vector, the shape of a batch of
+// state updates): one dot product per row with the vector read straight along p (its stride is 1 whether it is a column or a
+// transposed row) and A walked by pointer, so the transpose flags cost nothing extra. A sum from 0 over p in ascending order,
+// as in the blocks. A batch of 1000 products of 3 x 3 and 3 x 1 takes 29 µs here, 36 µs through `productSmallFloat64` and
+// 26 µs for the row-dot loop before the blocks. From four rows the blocks win (4 x 4 times 4 x 1: 28 µs, against 37).
+function productDotsFloat64(
+  a: Float64Array,
+  b: Float64Array,
+  out: Float64Array,
+  ia: Int32Array,
+  ib: Int32Array,
+  m: number,
+  k: number,
+  sai: number,
+  sap: number,
+): void {
+  for (let t = 0; t < ia.length; t++) {
+    const offA = (ia[t] as number) * m * k
+    const offB = (ib[t] as number) * k
+    const offC = t * m
+    for (let i = 0; i < m; i++) {
+      let s = 0
+      for (let p = 0, pa = offA + i * sai, pb = offB; p < k; p++, pa += sap, pb++)
+        s += (a[pa] as number) * (b[pb] as number)
+      out[offC + i] = s
     }
   }
 }

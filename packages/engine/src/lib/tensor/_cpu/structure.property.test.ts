@@ -128,6 +128,30 @@ describe('matmul in 4 x 4 blocks against the plain loop', () => {
     })
   }
 
+  it('float64: every small product (up to four rows, columns and terms), with and without transposed operands', () => {
+    // The matrices below one block of four take their own loops: a matrix times a vector, and unit and general strides.
+    for (let m = 0; m <= 4; m++)
+      for (let k = 0; k <= 4; k++)
+        for (let n = 0; n <= 4; n++)
+          for (const [transA, transB] of [
+            [false, false],
+            [true, false],
+            [false, true],
+            [true, true],
+          ] as const)
+            for (const special of [false, true]) {
+              const sa = transA ? [3, k, m] : [3, m, k]
+              const sb = transB ? [1, n, k] : [1, k, n]
+              const a = make('float64', sa, m + n, special)
+              const b = make('float64', sb, k + 1, special)
+              same(
+                cpu.matmul(a, b, transA, transB).data,
+                referenceProduct(a, b, transA, transB).data,
+                `${m} x ${k} x ${n}${transA ? ', A^T' : ''}${transB ? ', B^T' : ''}`,
+              )
+            }
+  })
+
   it('keeps the sign of a zero sum, an infinity and a NaN to their own entries', () => {
     // Every product is -0: the sum from +0 is +0, in the tiles and at the edges.
     const negZero = cpu.wrap('float64', [5, 3], new Float64Array(15).fill(-0))
