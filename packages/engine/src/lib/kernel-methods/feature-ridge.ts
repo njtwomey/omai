@@ -321,7 +321,7 @@ export function ridgeGap(
   let gap = 0
   for (let i = 0; i < h.length; i++) gap += ((h[i] ?? 0) - (ht[i] ?? 0)) ** 2
   const diff = k.map((v, i) => v - (approx[i] ?? 0))
-  const spectral = toFlat(primalOf(svdvals(fromStorage(diff, [n, n], 'float64'))))[0] ?? 0
+  const spectral = toFlat(primalOf(svdvals(fromStorage(diff, [n, n], 'float64'), { method: 'golub-kahan' })))[0] ?? 0
   let y2 = 0
   for (const v of t.rows) y2 += v * v
   return { fittedGap: Math.sqrt(gap), spectral, bound: (spectral * Math.sqrt(y2)) / alpha }

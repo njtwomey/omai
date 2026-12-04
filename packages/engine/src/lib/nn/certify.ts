@@ -548,7 +548,7 @@ const LIPSCHITZ: Readonly<Record<string, number>> = {
 export function lipschitzBound(model: Sequential, params: Params = model.params): number {
   let bound = 1
   for (const { layer, params: p } of layersOf(model, params)) {
-    if (layer instanceof Linear) bound *= toFlat(svdvals(p['weight'] as Value))[0] ?? 0
+    if (layer instanceof Linear) bound *= toFlat(svdvals(p['weight'] as Value, { method: 'golub-kahan' }))[0] ?? 0
     else {
       const c = LIPSCHITZ[layer.kind]
       if (c === undefined) throw new OmaiError('value', `lipschitzBound: no constant for a ${layer.kind} layer`)
