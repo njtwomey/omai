@@ -483,6 +483,14 @@ hierarchical (an inner solver inside an outer loop, a trial inside a study). Eac
 speed: the policy decides, not the code. Direct methods (elimination, factorisations, decision-tree splits) offer step
 records, and `instrument(fn, options)` traces any function call.
 
+A step that adds a few elements to a large state does not copy the state: it may change the arrays the run owns in place
+(a list that grows, a count that is lowered, a distance that is filled in) and return a new small state object that
+shares them, as the breadth-first search, the maximal independent set and Brandes' betweenness do. The states of one run
+are then views of the same arrays, so an algorithm that does this declares a `snapshot` (a copy that later steps cannot
+change), which checkpoints and every consumer that keeps states across steps take (`snapshotOf`); a state restored from a
+checkpoint has arrays of its own, and any scratch an algorithm keeps beside its state (a bucket queue, a visited mask) is
+built again from the state when it is missing, so a result never depends on it.
+
 ### 3.4 Spaces
 
 A `Space` describes a set of values with metadata (label, description, unit, scale, default). The same type describes
@@ -1525,7 +1533,9 @@ in it (`checkPrimitive`).
 - `traversal.ts`: `bfs`/`bfsAlgorithm` (layer per step, several sources, direction, depth limit), `dfs`/`dfsAlgorithm`
   (tree, back, forward and cross edges, discovery and finish times), `topologicalSort`/`topologicalSortAlgorithm` (Kahn,
   ready rules `readyRules`, `orderContract`),
-  `isDag`, `findCycle`, `bipartiteColouring`, `isBipartite`, `kHopNeighbourhood`.
+  `isDag`, `findCycle`, `bipartiteColouring`, `isBipartite`, `kHopNeighbourhood`. `bfs` without a tracer expands the layers by the
+  kernel the stepped algorithm uses, without the stepper. `_hops.ts` (not re-exported) holds the breadth-first hop distances
+  over reusable buffers that closeness, eccentricity and `averageShortestPathLength` share.
 - `colouring-algorithms.ts`: the steppable algorithms behind `colouring.ts`: `greedyColouringAlgorithm` (one node per
   step, strategies `colouringStrategies`), `maximalIndependentSetAlgorithm` (`independentSetRules`), `bronKerboschAlgorithm`
   (one call per step, `pivotRules`) and their contracts (`colour/...`, `mis/...`, `clique/...`).
@@ -1576,7 +1586,9 @@ in it (`checkPrimitive`).
   `gridGraph`, `hypercubeGraph`, `completeBipartiteGraph`, `balancedTree`, `barbellGraph`, `petersenGraph`,
   `karateClubGraph`) and random models from keys (`erdosRenyiGraph`, `gnmRandomGraph`, `wattsStrogatzGraph`,
   `barabasiAlbertGraph`, `stochasticBlockModel`, `randomDag`, `randomGeometricGraph`, `kNearestNeighbourGraph`,
-  `randomKnnGraph`).
+  `randomKnnGraph`). `erdosRenyiGraph`, `stochasticBlockModel` and `randomDag` draw one uniform per candidate pair (O(n^2),
+  the default and the stream the pins rest on) or, with `method: 'skip'`, the gap between successive edges (O(n + m), another
+  graph for the same key); `gnmRandomGraph` unranks its chosen pairs and is O(n + m) either way.
 - `isomorphism.ts`: `weisfeilerLehmanAlgorithm`/`weisfeilerLehman` (traced colour refinement), `weisfeilerLehmanJoint`
   (refinement across several graphs with canonical colour numbers, histograms and the round that tells each pair
   apart), `wlHash`, `vf2`/`vf2Algorithm`
