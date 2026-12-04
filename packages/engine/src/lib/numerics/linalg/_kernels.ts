@@ -926,9 +926,9 @@ export function jacobiColumns(w: Float64Array, cols: number, len: number, vt?: F
 }
 
 /**
- * The aspect from which a tall matrix is reduced to its triangle first: with m >= TALL_RATIO n the QR factorisation and the
- * Jacobi sweeps on the n x n triangle cost less than the sweeps on the whole matrix (each sweep over the whole matrix is about
- * m / n times a sweep over R, and the sweeps do not become fewer).
+ * The ratio m / n from which a tall matrix is reduced to its triangle first: the QR factorisation and the Jacobi sweeps on the
+ * n x n triangle then cost less than the sweeps on the whole matrix (a pair of columns of R costs n operations to rotate where a
+ * pair of columns of A costs m, and the number of sweeps does not fall).
  */
 export const TALL_RATIO = 2
 
@@ -974,7 +974,7 @@ function jacobiSvd(
 /**
  * Reduced SVD of a tall or square matrix (m >= n) by one-sided Jacobi: U (m x n), s (n, descending), V (n x n). A matrix at
  * least {@link TALL_RATIO} times as tall as wide is reduced to its triangle first, A = Q R, the Jacobi sweeps run on R (n x n)
- * and U = Q U_R (LAPACK's preconditioned Jacobi, gejsv): the sweeps cost n^2 per pair of columns, not m n.
+ * and U = Q U_R (LAPACK's preconditioned Jacobi, gejsv).
  */
 function svdTall(a: Float64Array, m: number, n: number): { u: Float64Array; s: Float64Array; v: Float64Array } {
   if (n < 2 || m < TALL_RATIO * n) return jacobiSvd(a, m, n, m)

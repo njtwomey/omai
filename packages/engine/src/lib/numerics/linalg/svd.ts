@@ -169,7 +169,8 @@ export interface SvdResult {
 
 /**
  * Reduced singular value decomposition A = U diag(s) Vh (numpy.linalg.svd with `full_matrices=False`), k = min(m, n),
- * by one-sided Jacobi rotations (default; accurate small singular values) or Golub-Kahan bidiagonalisation with the
+ * by one-sided Jacobi rotations (default; accurate small singular values; a matrix at least twice as tall as wide, or the
+ * reverse, is reduced to the triangle of its QR factorisation first) or Golub-Kahan bidiagonalisation with the
  * Golub-Reinsch implicit QR iteration. Signs are fixed (each column of U has its largest-magnitude entry positive).
  *
  * @param a - Matrix `[..., m, n]`.
