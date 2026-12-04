@@ -180,17 +180,28 @@ export function erfc(x: number): number {
   return a < 6 ? 2 - erfcTail(a) : 2
 }
 
-// erfcx switches to the continued fraction at 1/2, where it converges in a few hundred terms; below, e^{x^2} erfc(x) is
-// formed directly.
+// The derivative of erfcx switches to the continued fraction at 1/2, where it converges in a few hundred terms; below, it is
+// formed from erfcx directly.
 const ERFC_THRESHOLD = 0.5
 
-/** Scaled complementary error function e^{x^2} erfc(x), stable for large positive x. */
+/** exp(x^2) with x^2 formed exactly above 1 in size, as {@link expMinusSquare} does: rounding x^2 costs x^2 eps in relative error. */
+function expSquare(x: number): number {
+  if (Math.abs(x) < 1) return Math.exp(x * x)
+  const z = Math.fround(x)
+  return Math.exp(z * z) * Math.exp((x - z) * (x + z))
+}
+
+/**
+ * Scaled complementary error function e^{x^2} erfc(x), stable for large positive x. From 5/4 on it is FDLIBM's rational form
+ * of erfc with the exponential of -x^2 left out, exp(R(1 / x^2) / S(1 / x^2) - 0.5625) / x (valid up to Infinity: the fit is
+ * exact at 1 / x^2 = 0); below, exp(x^2) times erfc(x), which overflows from x = -26.63 on.
+ */
 export function erfcx(x: number): number {
   if (Number.isNaN(x)) return Number.NaN
   if (x === Infinity) return 0
-  if (x >= ERFC_THRESHOLD) return 1 / (SQRT_PI * erfcFraction(x))
+  if (x >= 1.25) return Math.exp(erfcTailRatio(x) - 0.5625) / x
   if (x < -26.7) return Infinity
-  return Math.exp(x * x) * erfc(x)
+  return expSquare(x) * erfc(x)
 }
 
 /** d/dx erfcx(x) = 2 x erfcx(x) - 2 / sqrt(pi), without the cancellation of that formula for large x. */
