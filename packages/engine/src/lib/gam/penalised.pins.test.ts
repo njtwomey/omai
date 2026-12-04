@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { binomial, poisson } from '../dists/families/index.ts'
+import { iterate } from '../trace/index.ts'
 import {
   fitGam,
   fitGamOuter,
@@ -214,15 +215,13 @@ function run(
   }
   const problem = gamProblem(x, y, hyper)
   const algorithm = outer ? gamOuterAlgorithm(problem, hyper) : gamAlgorithm(problem, hyper)
-  let state = algorithm.init(undefined as never)
-  const criteria: number[] = []
-  let steps = 0
-  for (; steps < hyper.maxIter; steps++) {
-    state = algorithm.step(state, undefined as never)
-    criteria.push(state.criterion)
-    if (algorithm.done(state, undefined as never) !== undefined) break
+  // The first state is the start; every later one is the state after a step.
+  const states = Array.from(iterate(algorithm, { maxSteps: hyper.maxIter }), (item) => item.state)
+  return {
+    state: states.at(-1) as GamState,
+    steps: states.length - 1,
+    criteria: states.slice(1).map((state) => state.criterion),
   }
-  return { state, steps: steps + 1, criteria }
 }
 
 function expectPinned(name: string, fit: { state: GamState; steps: number; criteria: number[] }): void {
