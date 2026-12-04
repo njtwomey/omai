@@ -7,11 +7,11 @@
 import { maxOf, meanOf, minOf, OmaiError } from '../base/index.ts'
 import { ddot, eigvalsh } from '../numerics/linalg/index.ts'
 import { concreteOrThrow, type Tensor, toFlat } from '../tensor/index.ts'
+import { hopBuffers, hopDistances } from './_hops.ts'
 import { neighbourSets } from './_neighbours.ts'
 import { degree, type Graph, inDegree, type NodeId, nodeIndex, outDegree } from './graph.ts'
 import { laplacian, normalisedLaplacian } from './matrices.ts'
 import { dijkstra } from './paths.ts'
-import { bfs } from './traversal.ts'
 
 /**
  * The density (NetworkX density): m / (n (n - 1) / 2) for an undirected graph, m / (n (n - 1)) for a directed one.
@@ -47,12 +47,12 @@ export function density(g: Graph): number {
  * ```
  */
 export function eccentricity(g: Graph, options: { readonly weighted?: boolean } = {}): Float64Array {
+  // Hop counts come from one search per node over shared buffers; the farthest node is the last one the queue reaches.
+  const hops = options.weighted === true ? undefined : hopBuffers(g.n)
   return Float64Array.from({ length: g.n }, (_, v) => {
-    const d =
-      options.weighted === true
-        ? dijkstra(g, v).distance
-        : Float64Array.from(bfs(g, v).distance, (x) => (x < 0 ? Number.POSITIVE_INFINITY : x))
-    const e = Math.max(0, maxOf(d))
+    let e: number
+    if (hops === undefined) e = Math.max(0, maxOf(dijkstra(g, v).distance))
+    else e = hopDistances(g.out, v, hops) < g.n ? Number.POSITIVE_INFINITY : (hops.dist[hops.queue[g.n - 1] ?? 0] ?? 0)
     if (e === Number.POSITIVE_INFINITY) {
       throw new OmaiError('value', 'eccentricity: the graph is not (strongly) connected')
     }
@@ -109,7 +109,7 @@ export function radius(g: Graph, options: { readonly weighted?: boolean } = {}):
  */
 export function center(g: Graph, options: { readonly weighted?: boolean } = {}): number[] {
   const e = eccentricity(g, options)
-  const r = radius(g, options)
+  const r = g.n === 0 ? 0 : minOf(e)
   return Array.from({ length: g.n }, (_, v) => v).filter((v) => e[v] === r)
 }
 
@@ -128,7 +128,7 @@ export function center(g: Graph, options: { readonly weighted?: boolean } = {}):
  */
 export function periphery(g: Graph, options: { readonly weighted?: boolean } = {}): number[] {
   const e = eccentricity(g, options)
-  const d = diameter(g, options)
+  const d = Math.max(0, maxOf(e))
   return Array.from({ length: g.n }, (_, v) => v).filter((v) => e[v] === d)
 }
 
@@ -281,28 +281,13 @@ export function averageClustering(
  * ```
  */
 export function averageShortestPathLength(g: Graph): number {
-  const dist = new Int32Array(g.n)
-  const queue = new Int32Array(g.n)
+  const hops = hopBuffers(g.n)
   let total = 0
   let pairs = 0
   for (let source = 0; source < g.n; source++) {
-    dist.fill(-1)
-    dist[source] = 0
-    let head = 0
-    let tail = 0
-    queue[tail++] = source
-    while (head < tail) {
-      const u = queue[head++] as number
-      for (let e = g.out.indptr[u] ?? 0; e < (g.out.indptr[u + 1] ?? 0); e++) {
-        const v = g.out.indices[e] ?? 0
-        if (dist[v] === -1) {
-          dist[v] = (dist[u] ?? 0) + 1
-          total += dist[v] ?? 0
-          pairs += 1
-          queue[tail++] = v
-        }
-      }
-    }
+    const reached = hopDistances(g.out, source, hops)
+    for (let i = 1; i < reached; i++) total += hops.dist[hops.queue[i] ?? 0] ?? 0
+    pairs += reached - 1
   }
   return pairs === 0 ? 0 : total / pairs
 }

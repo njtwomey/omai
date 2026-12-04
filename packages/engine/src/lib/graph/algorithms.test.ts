@@ -1,7 +1,9 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { arbitraryGraph } from '../../testing/graphs.ts'
 import { key as makeKey } from '../random/index.ts'
 import { defaults } from '../space/index.ts'
-import { type Algorithm, policies, recorder, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, iterate, policies, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
 import {
   betweennessAlgorithm,
   betweennessCentrality,
@@ -31,6 +33,7 @@ import { articulationPoints, biconnectedComponents, bridges, stronglyConnectedCo
 import { flowContract, maxFlowAlgorithm, maxFlowMethods, minCostFlowAlgorithm } from './flow-algorithms.ts'
 import { bipartiteMatching, maxFlow, minCostFlow, minCut } from './flows.ts'
 import {
+  barabasiAlbertGraph,
   barbellGraph,
   completeGraph,
   cycleGraph,
@@ -550,6 +553,114 @@ describe('maximalIndependentSetAlgorithm', () => {
     }))
     expect(() => maximalIndependentSetAlgorithm(g, { nodes: [0, 1] })).toThrow(/not independent/)
     expect(independentSetRules.names).toEqual(['min-degree', 'random'])
+  })
+})
+
+describe('maximalIndependentSetAlgorithm, which changes its state in place', () => {
+  /** The minimum-degree rule written out: the free node of least free degree, the smallest index among equals. */
+  function minDegreeReference(g: Graph, forced: readonly number[]): number[] {
+    const nb = Array.from({ length: g.n }, () => new Set<number>())
+    for (const e of g.edges) {
+      if (e.source === e.target) continue
+      nb[e.source]?.add(e.target)
+      nb[e.target]?.add(e.source)
+    }
+    const free = new Set(Array.from({ length: g.n }, (_, v) => v))
+    const chosen: number[] = []
+    for (const v of forced) {
+      chosen.push(v)
+      free.delete(v)
+      for (const u of nb[v] ?? []) free.delete(u)
+    }
+    while (free.size > 0) {
+      let best = -1
+      let bestDegree = Number.POSITIVE_INFINITY
+      for (const v of [...free].sort((a, b) => a - b)) {
+        const d = [...(nb[v] ?? [])].filter((u) => free.has(u)).length
+        if (d < bestDegree) {
+          best = v
+          bestDegree = d
+        }
+      }
+      chosen.push(best)
+      free.delete(best)
+      for (const u of nb[best] ?? []) free.delete(u)
+    }
+    return chosen.sort((a, b) => a - b)
+  }
+
+  it('takes the node the minimum-degree rule takes, ties to the smallest index (property)', () => {
+    fc.assert(
+      fc.property(
+        arbitraryGraph({ directed: true, maxNodes: 12, density: 0.25 }),
+        arbitraryGraph({ maxNodes: 12, density: 0.3 }),
+        (d, u) => {
+          for (const g of [d, u]) expect(maximalIndependentSet(g)).toEqual(minDegreeReference(g, []))
+          const forcedOne = [Math.min(2, d.n - 1)]
+          expect(maximalIndependentSet(d, { nodes: forcedOne })).toEqual(minDegreeReference(d, forcedOne))
+        },
+      ),
+    )
+  })
+
+  it('keeps the sets of a random-rule run independent and maximal (property)', () => {
+    fc.assert(
+      fc.property(arbitraryGraph({ maxNodes: 14, density: 0.3 }), fc.integer({ min: 0, max: 50 }), (g, seed) => {
+        const set = new Set(maximalIndependentSet(g, { key: makeKey(seed) }))
+        for (const e of g.edges) expect(set.has(e.source) && set.has(e.target)).toBe(false)
+        for (let v = 0; v < g.n; v++) {
+          if (!set.has(v))
+            expect(
+              g.edges.some((e) => (e.source === v && set.has(e.target)) || (e.target === v && set.has(e.source))),
+            ).toBe(true)
+        }
+      }),
+    )
+  })
+
+  it('shares its arrays between the states of a run, and a snapshot keeps its own', () => {
+    const g = starGraph(4)
+    const alg = maximalIndependentSetAlgorithm(g)
+    const states = Array.from(iterate(alg, { maxSteps: 10 }), (x) => x.state)
+    expect(states[0]?.free).toBe(states[states.length - 1]?.free)
+    const kept = Array.from(iterate(alg, { maxSteps: 10 }), (x) => snapshotOf(alg, x.state))
+    expect(kept.map((s) => [s.chosen, s.free])).toEqual([
+      [[], [0, 1, 2, 3, 4]],
+      [[1], [2, 3, 4]],
+      [
+        [1, 2],
+        [3, 4],
+      ],
+      [[1, 2, 3], [4]],
+      [[1, 2, 3, 4], []],
+    ])
+  })
+
+  it('does not touch the run it was cut from: a checkpoint resumes while the first run goes on', () => {
+    const alg = maximalIndependentSetAlgorithm(petersenGraph(), { key: makeKey(3) })
+    const whole = runAlgorithm(alg, { maxSteps: 100 })
+    const cut = runAlgorithm(alg, { maxSteps: 2 })
+    const stored = viaJson(alg.serialise?.(cut.state) ?? null)
+    const rest = runAlgorithm(alg, { maxSteps: 100, start: { state: stored, step: 2, serialised: true } })
+    expect(rest.state.chosen).toEqual(whole.state.chosen)
+    expect(cut.state.chosen.length).toBe(2)
+  })
+
+  it('lets two runs of one algorithm be stepped alternately', () => {
+    const alg = maximalIndependentSetAlgorithm(barabasiAlbertGraph(makeKey(11), 40, 2))
+    const whole = runAlgorithm(alg, { maxSteps: 100 })
+    const runs = [iterate(alg, { maxSteps: 100 }), iterate(alg, { maxSteps: 100 })]
+    const last: (readonly number[])[] = [[], []]
+    for (let live = 1; live > 0; ) {
+      live = 0
+      for (const [i, run] of runs.entries()) {
+        const next = run.next()
+        if (next.done) continue
+        last[i] = [...next.value.state.chosen]
+        live++
+      }
+    }
+    expect(last).toEqual([[...whole.state.chosen], [...whole.state.chosen]])
   })
 })
 

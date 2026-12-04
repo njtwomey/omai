@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { kahanSum } from '../base/index.ts'
-import { recorder } from '../trace/index.ts'
+import { iterate, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
 import {
+  betweennessAlgorithm,
   betweennessCentrality,
   completeGraph,
   cycleGraph,
@@ -103,5 +104,61 @@ describe('centrality', () => {
     expect(Array.from(betweennessCentrality(pathGraph(2)))).toEqual([0, 0])
     expect(Array.from(degreeCentrality(graph([], { nodes: 1 })))).toEqual([0])
     expect(() => betweennessCentrality(graph([[0, 1, -1]]), { weighted: true })).toThrow()
+  })
+
+  it('keeps a snapshot of the running betweenness apart from the sources searched after it', () => {
+    const alg = betweennessAlgorithm(pathGraph(4), { normalized: false })
+    const kept = Array.from(iterate(alg, { maxSteps: 10 }), (x) => {
+      const s = snapshotOf(alg, x.state)
+      return { score: Array.from(s.score), raw: Array.from(s.raw), delta: Array.from(s.delta), source: s.source }
+    })
+    // On the path 0 - 1 - 2 - 3 the source 0 puts the dependencies 3, 2, 1, 0 on the nodes 0 to 3. The scores of an
+    // unnormalised undirected run are half the raw sums, and extrapolated by n over the sources searched while it runs.
+    expect(kept.map((k) => k.source)).toEqual([-1, 0, 1, 2, 3])
+    expect(kept[1]?.delta).toEqual([3, 2, 1, 0])
+    expect(kept[4]?.raw).toEqual([0, 4, 4, 0])
+    expect(kept[4]?.score).toEqual([0, 2, 2, 0])
+    expect(kept[2]?.score).toEqual(kept[2]?.raw.map((x) => (x * 4) / 2 / 2))
+  })
+
+  it('lets two runs of one betweenness algorithm be stepped alternately, sharing nothing', () => {
+    const g = graph([
+      [0, 1, 2],
+      [1, 2, 1],
+      [0, 2, 4],
+      [2, 3, 1],
+      [3, 4, 3],
+    ])
+    for (const weighted of [false, true]) {
+      const alg = betweennessAlgorithm(g, { weighted })
+      const want = Array.from(runAlgorithm(alg, { maxSteps: 10 }).state.score)
+      const runs = [iterate(alg, { maxSteps: 10 }), iterate(alg, { maxSteps: 10 })]
+      const last: number[][] = [[], []]
+      for (let live = 1; live > 0; ) {
+        live = 0
+        for (const [i, run] of runs.entries()) {
+          const next = run.next()
+          if (next.done) continue
+          last[i] = Array.from(next.value.state.score)
+          live++
+        }
+      }
+      expect(last).toEqual([want, want])
+    }
+  })
+
+  it('searches afresh after a negative weight stopped a weighted search part-way', () => {
+    // The negative edge is reached only from nodes 3 and 4, which come after the first three sources.
+    const g = graph([
+      [0, 1, 1],
+      [1, 2, 1],
+      [3, 4, -1],
+    ])
+    const alg = betweennessAlgorithm(g, { weighted: true })
+    expect(() => runAlgorithm(alg, { maxSteps: 10 })).toThrow(/negative weights/)
+    const again = runAlgorithm(alg, { maxSteps: 3 }).state
+    const fresh = runAlgorithm(betweennessAlgorithm(g, { weighted: true }), { maxSteps: 3 }).state
+    expect(Array.from(again.score)).toEqual(Array.from(fresh.score))
+    expect(Array.from(again.score)).not.toEqual([0, 0, 0, 0, 0])
   })
 })

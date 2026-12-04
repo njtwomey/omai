@@ -15,6 +15,7 @@ import { neighbourSets } from './_neighbours.ts'
 import { codec } from './_run.ts'
 import { connectedComponents } from './components.ts'
 import { degree, type Graph, type NodeId, nodeIndex } from './graph.ts'
+import { BinaryHeap } from './structures.ts'
 import { bfs, dfs } from './traversal.ts'
 
 function smallestFree(used: ReadonlySet<number>): number {
@@ -23,30 +24,83 @@ function smallestFree(used: ReadonlySet<number>): number {
   return c
 }
 
-/** The remaining node of least degree among the remaining (ties to the smallest index). */
-function minDegreeNode(nb: readonly Set<number>[], remaining: ReadonlySet<number>): number {
-  let best = -1
-  let bestDegree = Number.POSITIVE_INFINITY
-  for (const v of [...remaining].sort((p, q) => p - q)) {
-    let d = 0
-    for (const u of nb[v] ?? []) if (remaining.has(u)) d++
-    if (d < bestDegree) {
-      best = v
-      bestDegree = d
+/**
+ * The nodes still free in a search for a maximal independent set (not chosen, not next to a chosen node). For the
+ * minimum-degree rule it also keeps how many free neighbours each free node has, lowering the counts as nodes leave,
+ * and a heap of `degree * n + node` keys from which `minDegree` takes the free node of least degree, the smallest index
+ * among equals: a node whose degree falls gets a fresh key, and the stale ones are skipped when they come up. The
+ * whole search then costs O((n + m) log n) where recounting every degree at every step cost O(n m).
+ */
+class FreeNodes {
+  /** 1 while the node is free. */
+  readonly alive: Uint8Array
+  readonly #nb: readonly Set<number>[]
+  readonly #degree: Int32Array | undefined
+  readonly #heap: BinaryHeap<number> | undefined
+
+  constructor(nb: readonly Set<number>[], free: Iterable<number>, degrees: boolean) {
+    const n = nb.length
+    this.#nb = nb
+    this.alive = new Uint8Array(n)
+    for (const v of free) this.alive[v] = 1
+    if (!degrees) return
+    const degree = new Int32Array(n)
+    const keys: number[] = []
+    for (const v of free) {
+      let d = 0
+      for (const u of nb[v] ?? []) if (this.alive[u] === 1) d++
+      degree[v] = d
+      keys.push(d * n + v)
+    }
+    this.#degree = degree
+    this.#heap = new BinaryHeap((p: number, q: number) => p - q, keys)
+  }
+
+  /** The free node of least degree (ties to the smallest index); the minimum-degree rule only, and some node must be free. */
+  minDegree(): number {
+    const n = this.alive.length
+    const degree = this.#degree as Int32Array
+    const heap = this.#heap as BinaryHeap<number>
+    for (;;) {
+      const key = heap.pop() as number
+      const v = key % n
+      if (this.alive[v] === 1 && degree[v] === (key - v) / n) return v
     }
   }
-  return best
+
+  /** Take `v` into the set: it and its free neighbours stop being free. Returns them, `v` first. */
+  take(v: number): number[] {
+    const removed = [v]
+    this.alive[v] = 0
+    for (const u of this.#nb[v] ?? []) {
+      if (this.alive[u] === 1) {
+        this.alive[u] = 0
+        removed.push(u)
+      }
+    }
+    const degree = this.#degree
+    const heap = this.#heap
+    if (degree === undefined || heap === undefined) return removed
+    const n = this.alive.length
+    for (const r of removed) {
+      for (const x of this.#nb[r] ?? []) {
+        if (this.alive[x] !== 1) continue
+        degree[x] = (degree[x] ?? 0) - 1
+        heap.push((degree[x] ?? 0) * n + x)
+      }
+    }
+    return removed
+  }
 }
 
 /** Repeatedly take the node of least degree in what remains (ties to the smallest index), dropping its neighbours. */
 function minDegreeIndependent(nb: readonly Set<number>[], within: ReadonlySet<number>): number[] {
-  const remaining = new Set(within)
+  const free = new FreeNodes(nb, within, true)
   const out: number[] = []
-  while (remaining.size > 0) {
-    const best = minDegreeNode(nb, remaining)
+  for (let left = within.size; left > 0; ) {
+    const best = free.minDegree()
     out.push(best)
-    remaining.delete(best)
-    for (const u of nb[best] ?? []) remaining.delete(u)
+    left -= free.take(best).length
   }
   return out
 }
@@ -340,7 +394,11 @@ export const independentSetContract: Contract<unknown, IndependentSetPath> = def
   'mis/chosen': tensor({ role: 'state', shape: ['chosen'], description: 'the nodes chosen so far, ascending' }),
 })
 
-/** The state of {@link maximalIndependentSetAlgorithm}. */
+/**
+ * The state of {@link maximalIndependentSetAlgorithm}. A step takes the nodes that stop being free out of `free` and puts
+ * the chosen one into `chosen` in place, so the states of one run share both lists: keep a `snapshot` of a state you want
+ * to look at later.
+ */
 export interface IndependentSetState {
   /** The nodes chosen, ascending. */
   readonly chosen: readonly number[]
@@ -369,7 +427,8 @@ export interface IndependentSetProperties {
 /**
  * Maximal independent sets as a steppable algorithm: each step adds one free node to the set and frees none of its
  * neighbours. With no key the node of least remaining degree goes first; with a key nodes are considered in a random
- * order. Nodes given in `nodes` are in the set from the start.
+ * order. Nodes given in `nodes` are in the set from the start. A run costs O((n + m) log n) for the choices (a heap of
+ * degrees for the minimum-degree rule) plus one pass over the free list per step.
  *
  * @param g - The graph (directions ignored).
  * @param options - Nodes to include, and a key for a random set.
@@ -400,39 +459,68 @@ export function maximalIndependentSetAlgorithm(
   }
   const free = Array.from({ length: g.n }, (_, v) => v).filter((v) => !blocked.has(v))
   const order = options.key === undefined ? [] : Array.from(permutation(options.key, g.n).data)
+  // What a step needs beside the state, found by the state's `free` array (the one array a run's states share). A state
+  // that has none (the first step, a resumed or restored one) gets it built from the state, so it never changes a result.
+  const works = new WeakMap<readonly number[], FreeNodes>()
+  const workOf = (s: IndependentSetState): FreeNodes => {
+    let work = works.get(s.free)
+    if (work === undefined) {
+      work = new FreeNodes(nb, s.free, options.key === undefined)
+      works.set(s.free, work)
+    }
+    return work
+  }
   return {
     name: 'graph/maximal-independent-set',
     config: { nodes: g.n, rule: options.key === undefined ? 'min-degree' : 'random', forced: forced.length },
-    init: () => ({ chosen: [...chosen].sort((p, q) => p - q), free, order, cursor: 0, node: -1 }),
+    init: () => ({ chosen: [...chosen].sort((p, q) => p - q), free: [...free], order, cursor: 0, node: -1 }),
     step: (s, ctx) => {
       if (s.free.length === 0) return s
-      const open = new Set(s.free)
+      // The run's own arrays: a step takes the nodes that stop being free out of `free` and puts the new one into `chosen`
+      // in place, and the new state shares them.
+      const { chosen: picked, free: open } = s as { chosen: number[]; free: number[] } & IndependentSetState
+      const work = workOf(s)
       let v: number
       let cursor = s.cursor
-      if (options.key === undefined) v = minDegreeNode(nb, open)
+      if (options.key === undefined) v = work.minDegree()
       else {
-        while (!open.has(s.order[cursor] ?? -1)) cursor++
+        while (work.alive[s.order[cursor] ?? -1] !== 1) cursor++
         v = s.order[cursor] ?? 0
         cursor++
       }
-      open.delete(v)
-      for (const u of nb[v] ?? []) open.delete(u)
-      const next: IndependentSetState = {
-        chosen: [...s.chosen, v].sort((p, q) => p - q),
-        free: s.free.filter((u) => open.has(u)),
-        order: s.order,
-        cursor,
-        node: v,
+      const removed = work.take(v)
+      picked.splice(lowerBound(picked, v), 0, v)
+      let first = v
+      for (const u of removed) if (u < first) first = u
+      let kept = lowerBound(open, first)
+      for (let i = kept; i < open.length; i++) {
+        const u = open[i] as number
+        if (work.alive[u] === 1) open[kept++] = u
       }
+      open.length = kept
+      const next: IndependentSetState = { chosen: picked, free: open, order: s.order, cursor, node: v }
       if (ctx.wants('mis/node')) ctx.log('mis/node', v)
       if (ctx.wants('mis/size')) ctx.log('mis/size', next.chosen.length)
       if (ctx.wants('mis/free')) ctx.log('mis/free', Int32Array.from(next.free))
       if (ctx.wants('mis/chosen')) ctx.log('mis/chosen', Int32Array.from(next.chosen))
       return next
     },
+    snapshot: (s) => ({ chosen: [...s.chosen], free: [...s.free], order: s.order, cursor: s.cursor, node: s.node }),
     done: (s) => (s.free.length === 0 ? 'converged' : undefined),
     ...codec<IndependentSetState>(),
   }
+}
+
+/** The first position of an ascending list whose entry is not below `x`. */
+function lowerBound(sorted: readonly number[], x: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((sorted[mid] as number) < x) lo = mid + 1
+    else hi = mid
+  }
+  return lo
 }
 
 /**

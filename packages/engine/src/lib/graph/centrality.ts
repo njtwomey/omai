@@ -17,8 +17,18 @@ import {
   scalar,
   tensor,
 } from '../trace/index.ts'
+import { hopBuffers, hopDistances } from './_hops.ts'
 import { codec } from './_run.ts'
-import { degree, type Graph, type GraphRunOptions, inDegree, type NodeId, nodeIndex, outDegree } from './graph.ts'
+import {
+  type Adjacency,
+  degree,
+  type Graph,
+  type GraphRunOptions,
+  inDegree,
+  type NodeId,
+  nodeIndex,
+  outDegree,
+} from './graph.ts'
 import { IndexedQueue } from './structures.ts'
 
 /**
@@ -40,70 +50,127 @@ export function degreeCentrality(g: Graph, options: { readonly direction?: 'both
   return Float64Array.from(d, (x) => x * s)
 }
 
-/** Distances (hops, or weights) from a source along out- or in-edges, with the BFS/Dijkstra settle order, path counts
- * and predecessors: the single-source stage of Brandes' algorithm. */
-function singleSource(
-  g: Graph,
-  s: number,
-  weighted: boolean,
-  incoming: boolean,
-): { order: number[]; sigma: Float64Array; preds: number[][]; dist: Float64Array; predEdges: number[][] } {
-  const a = incoming ? g.in : g.out
-  const dist = new Float64Array(g.n).fill(Number.POSITIVE_INFINITY)
-  const sigma = new Float64Array(g.n)
-  const preds: number[][] = Array.from({ length: g.n }, () => [])
-  const predEdges: number[][] = Array.from({ length: g.n }, () => [])
-  const order: number[] = []
-  dist[s] = 0
-  sigma[s] = 1
-  if (!weighted) {
-    const queue = [s]
-    for (let head = 0; head < queue.length; head++) {
-      const u = queue[head] ?? 0
-      order.push(u)
+/**
+ * The single-source stage of Brandes' algorithm over buffers that every search overwrites, so a run over all sources
+ * allocates once: distances (hops, or weights) from a source along out- or in-edges, the BFS or Dijkstra settle order,
+ * the number of shortest paths, and each node's predecessors (with the edge each came by) as linked lists in one pool.
+ */
+class SingleSource {
+  /** Distance from the source (infinite where unreached). */
+  readonly dist: Float64Array
+  /** Number of shortest paths from the source. */
+  readonly sigma: Float64Array
+  /** The nodes in the order they were settled (the first `count` entries). */
+  readonly order: Int32Array
+  count = 0
+  /** Head of each node's predecessor list (-1 when empty), and the pool the lists live in (in insertion order). */
+  readonly first: Int32Array
+  readonly poolNode: Int32Array
+  readonly poolEdge: Int32Array
+  readonly poolNext: Int32Array
+  readonly #last: Int32Array
+  readonly #done: Uint8Array
+  #size = 0
+  #queue: IndexedQueue | undefined
+  readonly #g: Graph
+  readonly #weighted: boolean
+  readonly #a: Adjacency
+
+  constructor(g: Graph, weighted: boolean, incoming: boolean) {
+    this.#g = g
+    this.#weighted = weighted
+    this.#a = incoming ? g.in : g.out
+    const arcs = this.#a.indices.length
+    this.dist = new Float64Array(g.n)
+    this.sigma = new Float64Array(g.n)
+    this.order = new Int32Array(g.n)
+    this.first = new Int32Array(g.n)
+    this.#last = new Int32Array(g.n)
+    this.#done = new Uint8Array(weighted ? g.n : 0)
+    this.poolNode = new Int32Array(arcs)
+    this.poolEdge = new Int32Array(arcs)
+    this.poolNext = new Int32Array(arcs)
+  }
+
+  /** Append predecessor `u` (reached along edge `edge`) to the list of `v`. */
+  #push(v: number, u: number, edge: number): void {
+    const p = this.#size++
+    this.poolNode[p] = u
+    this.poolEdge[p] = edge
+    this.poolNext[p] = -1
+    if (this.first[v] === -1) this.first[v] = p
+    else this.poolNext[this.#last[v] as number] = p
+    this.#last[v] = p
+  }
+
+  /** Start `v`'s list again with the single predecessor `u`. */
+  #reset(v: number, u: number, edge: number): void {
+    this.first[v] = -1
+    this.#push(v, u, edge)
+  }
+
+  /** Search from `s`, overwriting the buffers. */
+  run(s: number): void {
+    const { dist, sigma, order } = this
+    const a = this.#a
+    dist.fill(Number.POSITIVE_INFINITY)
+    sigma.fill(0)
+    this.first.fill(-1)
+    this.#size = 0
+    dist[s] = 0
+    sigma[s] = 1
+    if (!this.#weighted) {
+      let tail = 1
+      order[0] = s
+      for (let head = 0; head < tail; head++) {
+        const u = order[head] ?? 0
+        for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {
+          const v = a.indices[k] ?? 0
+          if (v === u) continue
+          if (dist[v] === Number.POSITIVE_INFINITY) {
+            dist[v] = (dist[u] ?? 0) + 1
+            order[tail++] = v
+          }
+          if (dist[v] === (dist[u] ?? 0) + 1) {
+            sigma[v] = (sigma[v] ?? 0) + (sigma[u] ?? 0)
+            this.#push(v, u, a.edges[k] ?? 0)
+          }
+        }
+      }
+      this.count = tail
+      return
+    }
+    const done = this.#done
+    done.fill(0)
+    const queue = this.#queue ?? new IndexedQueue(this.#g.n)
+    // A negative weight throws in the middle of the search and leaves the queue part full: the next search starts afresh.
+    this.#queue = undefined
+    queue.push(s, 0)
+    let tail = 0
+    for (let u = queue.pop(); u !== undefined; u = queue.pop()) {
+      done[u] = 1
+      order[tail++] = u
       for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {
         const v = a.indices[k] ?? 0
-        if (v === u) continue
-        if (dist[v] === Number.POSITIVE_INFINITY) {
-          dist[v] = (dist[u] ?? 0) + 1
-          queue.push(v)
-        }
-        if (dist[v] === (dist[u] ?? 0) + 1) {
+        if (done[v] === 1 || v === u) continue
+        const w = a.weights[k] ?? 0
+        if (w < 0) throw new OmaiError('domain', 'centrality: negative weights are not allowed')
+        const alt = (dist[u] ?? 0) + w
+        const dv = dist[v] ?? Number.POSITIVE_INFINITY
+        if (alt < dv) {
+          dist[v] = alt
+          sigma[v] = sigma[u] ?? 0
+          this.#reset(v, u, a.edges[k] ?? 0)
+          queue.push(v, alt)
+        } else if (alt === dv) {
           sigma[v] = (sigma[v] ?? 0) + (sigma[u] ?? 0)
-          preds[v]?.push(u)
-          predEdges[v]?.push(a.edges[k] ?? 0)
+          this.#push(v, u, a.edges[k] ?? 0)
         }
       }
     }
-    return { order, sigma, preds, dist, predEdges }
+    this.count = tail
+    this.#queue = queue
   }
-  const done = new Uint8Array(g.n)
-  const queue = new IndexedQueue(g.n)
-  queue.push(s, 0)
-  for (let u = queue.pop(); u !== undefined; u = queue.pop()) {
-    done[u] = 1
-    order.push(u)
-    for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {
-      const v = a.indices[k] ?? 0
-      if (done[v] === 1 || v === u) continue
-      const w = a.weights[k] ?? 0
-      if (w < 0) throw new OmaiError('domain', 'centrality: negative weights are not allowed')
-      const alt = (dist[u] ?? 0) + w
-      const dv = dist[v] ?? Number.POSITIVE_INFINITY
-      if (alt < dv) {
-        dist[v] = alt
-        sigma[v] = sigma[u] ?? 0
-        preds[v] = [u]
-        predEdges[v] = [a.edges[k] ?? 0]
-        queue.push(v, alt)
-      } else if (alt === dv) {
-        sigma[v] = (sigma[v] ?? 0) + (sigma[u] ?? 0)
-        preds[v]?.push(u)
-        predEdges[v]?.push(a.edges[k] ?? 0)
-      }
-    }
-  }
-  return { order, sigma, preds, dist, predEdges }
 }
 
 /**
@@ -127,15 +194,33 @@ export function closenessCentrality(
 ): Float64Array {
   const weighted = options.weighted ?? false
   const improved = options.wfImproved ?? true
-  return Float64Array.from({ length: g.n }, (_, u) => {
-    const { dist } = singleSource(g, u, weighted, g.directed)
-    const finite = Array.from(dist).filter((d) => d !== Number.POSITIVE_INFINITY)
-    const total = kahanSum(finite)
-    const reached = finite.length
-    if (total <= 0 || g.n <= 1) return 0
+  const out = new Float64Array(g.n)
+  // One search's buffers serve every source. Hop counts are integers, so their sum is exact in any order; weighted
+  // distances are summed (compensated) in node order, as the list of the finite ones always was.
+  const hops = weighted ? undefined : hopBuffers(g.n)
+  const search = weighted ? new SingleSource(g, true, g.directed) : undefined
+  const finite = new Float64Array(weighted ? g.n : 0)
+  for (let u = 0; u < g.n; u++) {
+    let total: number
+    let reached = 0
+    if (hops !== undefined) {
+      reached = hopDistances(g.in, u, hops)
+      total = 0
+      for (let i = 0; i < reached; i++) total += hops.dist[hops.queue[i] ?? 0] ?? 0
+    } else {
+      const s = search as SingleSource
+      s.run(u)
+      for (let v = 0; v < g.n; v++) {
+        const d = s.dist[v] ?? 0
+        if (d !== Number.POSITIVE_INFINITY) finite[reached++] = d
+      }
+      total = kahanSum(finite.subarray(0, reached))
+    }
+    if (total <= 0 || g.n <= 1) continue
     const c = (reached - 1) / total
-    return improved ? c * ((reached - 1) / (g.n - 1)) : c
-  })
+    out[u] = improved ? c * ((reached - 1) / (g.n - 1)) : c
+  }
+  return out
 }
 
 /** Options of {@link betweennessCentrality}. */
@@ -180,7 +265,10 @@ export interface BetweennessSampling {
   readonly key?: Key
 }
 
-/** The state of the betweenness algorithms. */
+/**
+ * The state of the betweenness algorithms. A step adds to `raw` and rewrites `score` and `delta` in place, so the
+ * states of one run share their arrays: keep a `snapshot` of a state you want to look at later.
+ */
 export interface BetweennessState {
   /** The unscaled sum of dependencies over the sources searched, per node (or per edge). */
   readonly raw: Float64Array
@@ -224,12 +312,15 @@ function brandes(
     if (endpoints) scale = n < 2 ? undefined : 1 / (n * (n - 1))
     else scale = n <= 2 ? undefined : 1 / ((n - 1) * (n - 2))
   } else scale = g.directed ? undefined : 0.5
-  /** Scale as the final result, extrapolating a partial or sampled run by n over the sources searched. */
-  const scaled = (raw: Float64Array, searched: number): Float64Array => {
+  /** Write `raw` into `score` as the final result scales it, extrapolating a partial or sampled run by n over the sources searched. */
+  const scaleInto = (score: Float64Array, raw: Float64Array, searched: number): void => {
     const factor = searched === 0 || (searched === n && sources.length === n) ? 1 : n / searched
     const total = (scale ?? 1) * factor
-    return scale === undefined && factor === 1 ? raw : Float64Array.from(raw, (x) => x * total)
+    if (scale === undefined && factor === 1) score.set(raw)
+    else for (let i = 0; i < size; i++) score[i] = (raw[i] ?? 0) * total
   }
+  // The search buffers, made at the first step and kept: a step uses them whole and nothing reads them afterwards.
+  let search: SingleSource | undefined
   return {
     name,
     config: { nodes: n, edges, normalized, weighted, endpoints, sources: sources.length },
@@ -244,33 +335,42 @@ function brandes(
     step: (st, ctx) => {
       const s = st.sources[st.cursor]
       if (s === undefined) return st
-      const { order, sigma, preds, predEdges } = singleSource(g, s, weighted, false)
-      const raw = Float64Array.from(st.raw)
-      const delta = new Float64Array(n)
-      if (endpoints) raw[s] = (raw[s] ?? 0) + order.length - 1
-      for (let i = order.length - 1; i >= 0; i--) {
+      search ??= new SingleSource(g, weighted, false)
+      search.run(s)
+      const { order, sigma, first, poolNode, poolEdge, poolNext } = search
+      // The run's own arrays, changed in place.
+      const { raw, score, delta } = st
+      delta.fill(0)
+      if (endpoints) raw[s] = (raw[s] ?? 0) + search.count - 1
+      for (let i = search.count - 1; i >= 0; i--) {
         const w = order[i] ?? 0
         const coeff = (1 + (delta[w] ?? 0)) / (sigma[w] ?? 1)
-        const ps = preds[w] ?? []
-        const es = predEdges[w] ?? []
-        for (let j = 0; j < ps.length; j++) {
-          const v = ps[j] ?? 0
+        for (let p = first[w] ?? -1; p >= 0; p = poolNext[p] ?? -1) {
+          const v = poolNode[p] ?? 0
           const c = (sigma[v] ?? 0) * coeff
           delta[v] = (delta[v] ?? 0) + c
           if (edges) {
-            const e = es[j] ?? 0
+            const e = poolEdge[p] ?? 0
             raw[e] = (raw[e] ?? 0) + c
           }
         }
         if (!edges && w !== s) raw[w] = (raw[w] ?? 0) + (delta[w] ?? 0) + (endpoints ? 1 : 0)
       }
       const cursor = st.cursor + 1
-      const score = scaled(raw, cursor)
+      scaleInto(score, raw, cursor)
       if (ctx.wants('between/source')) ctx.log('between/source', s)
       if (ctx.wants('between/score')) ctx.log('between/score', Float64Array.from(score))
       if (ctx.wants('between/delta')) ctx.log('between/delta', Float64Array.from(delta))
       return { raw, score, delta, sources: st.sources, cursor, source: s }
     },
+    snapshot: (st) => ({
+      raw: Float64Array.from(st.raw),
+      score: Float64Array.from(st.score),
+      delta: Float64Array.from(st.delta),
+      sources: st.sources,
+      cursor: st.cursor,
+      source: st.source,
+    }),
     done: (st) => (st.cursor >= st.sources.length ? 'converged' : undefined),
     ...codec<BetweennessState>(),
   }
@@ -799,6 +899,12 @@ export function shortestPathCounts(
   readonly sigma: Float64Array
   readonly predecessors: readonly (readonly number[])[]
 } {
-  const r = singleSource(g, nodeIndex(g, source), options.weighted ?? false, false)
-  return { order: r.order, sigma: r.sigma, predecessors: r.preds }
+  const search = new SingleSource(g, options.weighted ?? false, false)
+  search.run(nodeIndex(g, source))
+  const predecessors = Array.from({ length: g.n }, (_, v) => {
+    const list: number[] = []
+    for (let p = search.first[v] ?? -1; p >= 0; p = search.poolNext[p] ?? -1) list.push(search.poolNode[p] ?? 0)
+    return list
+  })
+  return { order: Array.from(search.order.subarray(0, search.count)), sigma: search.sigma, predecessors }
 }
