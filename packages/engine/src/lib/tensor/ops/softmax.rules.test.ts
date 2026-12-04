@@ -93,7 +93,7 @@ describe('the derivative rules of logsumexp and softmax', () => {
     const z = tensor([100, 99, 98.5, 97])
     for (const g of flat(grad((v: Value) => sum(softmax(v)))(z))) expect(Math.abs(g)).toBeLessThan(1e-16)
     const t = tensor([0.3, -1, 2, 0.5])
-    expect(Math.abs(sum(jvp((v: Value) => softmax(v), z, t).tangent).data[0] as number)).toBeLessThan(1e-16)
+    expect(Math.abs(flat(sum(jvp((v: Value) => softmax(v), z, t).tangent))[0] as number)).toBeLessThan(1e-16)
   })
 
   it('keep the logsumexp gradient and its forward-over-reverse Hessian to the bit', () => {
