@@ -7,7 +7,7 @@ import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { iterate, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
+import { iterate, Log, policies, recorder, runAlgorithm, stateToJson } from '../trace/index.ts'
 import { decisionTreeClassifier, decisionTreeRegressor, extraTreeRegressor } from './decision-tree.ts'
 import { type GrowOptions, growTree, growTreeAlgorithm, splitProblem, treeData } from './grow.ts'
 import { costComplexityPath, pruneTree, weakestLinkAlgorithm } from './prune.ts'
@@ -224,6 +224,51 @@ describe('the decision tree, pinned', () => {
     }).toEqual(PINS.session)
   })
 
+  it('logs asked for every few steps, singly, and read in between: the figures are rebuilt where they were skipped', () => {
+    const run = (
+      logs: Record<string, ReturnType<typeof Log>>,
+      classifier: boolean,
+      growth: 'depth' | 'breadth' | 'best',
+    ) => {
+      const est = classifier
+        ? decisionTreeClassifier({ growth, ...(growth === 'best' ? { maxLeafNodes: 40 } : {}) })
+        : decisionTreeRegressor({ growth, ...(growth === 'best' ? { maxLeafNodes: 40 } : {}) })
+      const s = est.session(
+        { x: C.x, y: classifier ? C.label : C.target, weights: C.weights },
+        { key: k, steps: 600, logs: logs as never },
+      )
+      s.advance({ steps: 90 })
+      const early = stateToJson(s.stateAt(31))
+      s.advance({ steps: 600 })
+      return hashOf(JSON.stringify([s.t, early, stateToJson(s.run().events)]))
+    }
+    const pins = {
+      'reg/every': run(
+        { 'tree/impurity': Log({ every: 4 }), 'eval/r2': Log({ every: 7 }), 'tree/depth': Log({ every: 5 }) },
+        false,
+        'depth',
+      ),
+      'reg/r2-only': run({ 'eval/r2': Log({ every: 3 }) }, false, 'breadth'),
+      'reg/all-best': run(
+        { 'tree/leaves': Log(), 'tree/impurity': Log(), 'eval/r2': Log(), 'tree/depth': Log() },
+        false,
+        'best',
+      ),
+      'clf/every': run(
+        { 'tree/impurity': Log({ every: 4 }), 'eval/accuracy': Log({ every: 6 }), 'tree/depth': Log({ every: 5 }) },
+        true,
+        'depth',
+      ),
+      'clf/accuracy-only': run({ 'eval/accuracy': Log({ every: 2 }) }, true, 'breadth'),
+      'clf/all-best': run(
+        { 'tree/leaves': Log(), 'tree/impurity': Log(), 'eval/accuracy': Log(), 'tree/depth': Log() },
+        true,
+        'best',
+      ),
+    }
+    expect(pins).toEqual(PINS.logs)
+  })
+
   it('a run resumed from a stored state, and a state stepped twice', () => {
     const td = treeData({ x: C.x, y: C.label }, true, 'pins')
     const info = { task: 'classification', classes: td.classes, nFeatures: td.x.d } as const
@@ -276,7 +321,15 @@ describe('the decision tree, pinned', () => {
 })
 
 /** The pins, taken from the code before the change. */
-const PINS: Record<'fits' | 'growth' | 'session' | 'resume' | 'prune', Record<string, unknown>> = {
+const PINS: Record<'fits' | 'growth' | 'session' | 'logs' | 'resume' | 'prune', Record<string, unknown>> = {
+  logs: {
+    'clf/accuracy-only': '5ffebb56ce58c20e',
+    'clf/all-best': '26aa0f1e88f0979e',
+    'clf/every': 'e8ceac68efaf2da4',
+    'reg/all-best': 'c894bacc97371b06',
+    'reg/every': '6c834d836afa9ccd',
+    'reg/r2-only': '82142994072f0876',
+  },
   fits: {
     'clf/ccp': 'df076505bbffc8f5 cfac73d1e9576507 4e978e1d721c0e39',
     'clf/entropy/best-first': 'f124d359d853708f 39aece6ae13b89c0 d57c8b8f3184359b',
