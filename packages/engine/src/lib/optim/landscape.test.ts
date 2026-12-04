@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../autodiff/index.ts'
 import { eigvalsh } from '../numerics/linalg/index.ts'
+import { eigsh } from '../numerics/sparse/index.ts'
 import { key, normal } from '../random/index.ts'
 import {
+  fromStorage,
   matmul,
   mean,
   mul,
@@ -145,6 +147,17 @@ describe('sharpness', () => {
     if (Math.abs(top) >= Math.abs(Math.min(...dense))) {
       expect(O.sharpness(netLoss, params, { method: 'power', iterations: 5000, tol: 1e-13 }).value).toBeCloseTo(top, 6)
     }
+  })
+
+  it('takes its products on plain arrays: the bits of the same eigensolver run on an operator of tensors', () => {
+    const lanczos = O.sharpness(netLoss, params)
+    const tensors = {
+      shape: [flatLoss.n, flatLoss.n] as const,
+      matvec: (v: Value): Value => fromStorage(flatLoss.hvp(flatLoss.x0, flat(v)), [flatLoss.n], 'float64'),
+    }
+    const reference = eigsh(tensors, 1, { which: 'LA', tol: 1e-10 })
+    expect(lanczos.value).toBe(reference.values.data[0])
+    expect(Array.from(ravel(lanczos.vector).flat)).toEqual(flat(reference.vectors))
   })
 
   it('a quadratic’s sharpness is its largest curvature, and gradient descent is stable below 2 / sharpness only', () => {
