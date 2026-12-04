@@ -739,8 +739,9 @@ oracle: numpy, jax for derivative rules
   errors where a concrete value is required), `primalOf`.
 - `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul (either operand read
   transposed in place, for the derivative rules), transpose, slice, concat, pad, take and take-along-axis gathers with their
-  scatter-add adjoints, where, cast, sort, and the optional fused kernels a backend may skip: `logsumexp` and `argtopk`, the
-  first k of a sort by selection). Every tensor
+  scatter-add adjoints, where, cast, sort, the one-kernel composites `softplus`, `relu` and `sigmoidSlope` (unary) and `maxShare`
+  and `tanhSlope` (the slopes of maximum and of tanh), and the optional fused kernels a backend may skip: `logsumexp` with its
+  one-pass gradient `logsumexpGrad`, `softmax`, and `argtopk`, the first k of a sort by selection). Every tensor
   carries its backend and the primitives dispatch through it. The interface declares no capabilities and the context
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
   Convolutions are composed in `numerics/convolution` (im2col and matmul), so a backend needs no conv kernel; WASM and
@@ -751,11 +752,14 @@ oracle: numpy, jax for derivative rules
 - `ops/arithmetic.ts`: `add`, `sub`, `mul`, `div`, `floorDiv`, `mod`, `pow`, `neg`, `abs`, `sign`, `maximum`,
   `minimum`, `clip`, `reciprocal`.
 - `ops/math.ts`: exponentials, logarithms, roots, trigonometric and hyperbolic functions and inverses, `sigmoid`,
-  `softplus`, `relu`, `step`, `floor`, `ceil`, `round` (special functions such as `erf` and `lgamma` are primitives defined in
-  `numerics/special`).
+  `softplus`, `relu` (one kernel each), `step`, `floor`, `ceil`, `round` (special functions such as `erf` and `lgamma` are
+  primitives defined in `numerics/special`). The slopes of `tanh` and `sigmoid` and the shares of `maximum`, `minimum` and `clip`
+  are one kernel each, and `pow` with the exponent 2 is a product.
 - `ops/compare.ts`: comparisons, `isnan`, `isfinite`, logical operations, `where`, `any`, `all`, `allclose`.
 - `ops/reduce.ts`: `sum`, `prod`, `mean`, `variance` (two-pass), `std`, `max`, `min`, `argmax`, `argmin`, `cumsum`,
-  `cumprod`, `logsumexp` (max-shifted), `softmax`, `logSoftmax`, `norm`.
+  `cumprod`, `logsumexp` (max-shifted) and `softmax`, each one primitive (a fused forward kernel where the backend has it; the
+  gradient of `logsumexp` is one `logsumexpGrad` pass, deciding for each lane whether it holds +Infinity, also inside `vmap`;
+  the rule of `softmax` is `y (g - sum(g y))`), `logSoftmax`, `norm`.
 - `ops/shape.ts`: `reshape`, `flatten`, `transpose`, `swapaxes`, `moveaxis`, `expandDims`, `squeeze`, `broadcastTo`,
   `sumToShape`, `concat`, `stack`, `split`, `chunk`, `unstack`, `flip`, `roll`, `tile`, `repeat`, `pad`, `slidingWindowView`
   (numpy's strided windows along an axis, step and dilation; a view-like gather, differentiable).
@@ -4518,7 +4522,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   logs `pava/blocks`, `means`, `merge`, `violations`, `error`; the state serialises) with the direction of the fit as the
   `isotonicDirections` table; `poolAdjacentViolators` and the isotonic calibrator are that run.
 - `neighbours.ts`: `neighbourIndex` (exact k-nearest and radius search under any metric of `distances`, brute force or a KD
-  or ball tree), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
+  or ball tree; `auto` takes a KD tree once the index holds more than `leafSize * 2^d` points times a measured factor per
+  metric, brute force before; brute force answers its queries in blocks of 2^21 distances), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
   label), and the nearest centroid with Tibshirani's shrinkage and `shrunkenCentroidPath`; estimators on the iterative
   base that absorb the training rows one per step (`solver/rows`), so `fittedAt(t)` is the model on the first `t` rows.
   oracle: `learn/neighbours` against `sklearn.neighbors`.
@@ -5606,7 +5611,7 @@ fit because `OLSInfluence` on a WLS result mixes raw and whitened designs in its
 
 `group-lasso.ts` is structured sparsity: `groupStructure` (labels to groups, with weights sqrt(size) by default),
 `groupLassoAlgorithm` and the `groupLasso` estimator (block proximal-gradient sweeps or FISTA with restarts and the
-library's `proxGroupLasso`; the KKT violation is the stopping measure and a logged metric), `groupLassoAlphaMax`;
+library's `proxGroupLasso`; the KKT violation is the stopping measure and a logged metric; `precompute` works on the Gram matrix X'X / W formed once, `'auto'` when n > d as in `paths.ts`, 2 to 5 times faster at n = 500, d = 20), `groupLassoAlphaMax`;
 `multiTaskDesign`, `multiTaskLassoAlgorithm` and the `multiTaskLasso` estimator (the l2,1 row penalty, with `l1Ratio`
 the multi-task elastic net; `y` is `[n, k]`, `coef` is a row per task as in scikit-learn). Singleton groups are the
 lasso, which a test checks against the GLM core. oracle: `linear/group_lasso` against `MultiTaskLasso` and

@@ -12,13 +12,17 @@ export function toShape(t: Value, shape: readonly number[]): Value {
   return shapesEqual(t.shape, shape) ? t : broadcastTo(t, shape)
 }
 
+/** The derivative of an elementwise unary function applied to a tangent or cotangent `t`, at `x` with output `out`. */
+type UnaryRule = (t: Value, x: Value, out: Value) => Value
+
 /**
  * An elementwise unary primitive. `rule(t, x, out)` maps a tangent (or, since the Jacobian is diagonal, a cotangent)
- * through the derivative; omit it for functions whose derivative is zero (rounding, sign).
+ * through the derivative; omit it for functions whose derivative is zero (rounding, sign). A pair `{ jvp, vjp }` gives
+ * the two directions their own order of multiplication (the same derivative).
  */
 export function unaryPrimitive(
   kernel: UnaryKernel,
-  rule?: (t: Value, x: Value, out: Value) => Value,
+  rule?: UnaryRule | { readonly jvp: UnaryRule; readonly vjp: UnaryRule },
   options: { readonly linear?: boolean } = {},
 ): Primitive<null> {
   const base = {
@@ -28,21 +32,25 @@ export function unaryPrimitive(
     impl: (xs: readonly Tensor[]) => [arg(xs, 0).backend.unary(kernel, arg(xs, 0))],
     batch: (xs: readonly Value[], ds: readonly BatchDim[]) => batchElementwise(primitive, xs, ds, null),
   }
-  function withRule(rule: (t: Value, x: Value, out: Value) => Value): Primitive<null> {
+  function withRule(forward: UnaryRule, backward: UnaryRule): Primitive<null> {
     return definePrimitive<null>({
       ...base,
       jvp: (xs, ts, _p, outs) => {
         const t = arg(ts, 0)
-        return [t === null ? null : rule(t, arg(xs, 0), arg(outs, 0))]
+        return [t === null ? null : forward(t, arg(xs, 0), arg(outs, 0))]
       },
       vjp: (gs, xs, _p, outs) => {
         const g = arg(gs, 0)
-        return [g === null ? null : rule(g, arg(xs, 0), arg(outs, 0))]
+        return [g === null ? null : backward(g, arg(xs, 0), arg(outs, 0))]
       },
     })
   }
   const primitive: Primitive<null> =
-    rule === undefined ? definePrimitive<null>({ ...base, zeroDerivative: true }) : withRule(rule)
+    rule === undefined
+      ? definePrimitive<null>({ ...base, zeroDerivative: true })
+      : typeof rule === 'function'
+        ? withRule(rule, rule)
+        : withRule(rule.jvp, rule.vjp)
   return primitive
 }
 

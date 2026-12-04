@@ -51,6 +51,7 @@ function kktViolation(
 
 describe('group lasso', () => {
   const groups = [0, 0, 1, 1, 2, 2]
+  const o5 = { groups, alpha: 0.05 }
 
   it('satisfies the optimality conditions and zeroes whole groups', () => {
     const aMax = groupLassoAlphaMax({ x, y }, { groups })
@@ -127,6 +128,37 @@ describe('group lasso', () => {
       start: { state: alg.serialise?.(half.state), step: half.steps, serialised: true },
     })
     expect(rest.state.coef).toEqual(direct.state.coef)
+  })
+
+  it('solves on the Gram form when there are more rows than features, to the solution of the residual form', () => {
+    // The fourth feature nearly repeats the first, so the blocks are correlated and the sweeps many.
+    const xc = x.map((r) => [r[0] ?? 0, r[1] ?? 0, r[2] ?? 0, (r[0] ?? 0) + 0.05 * (r[3] ?? 0), r[4] ?? 0, r[5] ?? 0])
+    const design = designOf({ x: xc, y }, 'test')
+    for (const solver of ['bcd', 'fista'] as const) {
+      const o = { groups, alpha: 0.02, ridge: 0.01, solver, tol: 1e-11 }
+      const auto = runAlgorithm(groupLassoAlgorithm(design, o), { maxSteps: 100000 }).state
+      const gram = runAlgorithm(groupLassoAlgorithm(design, { ...o, precompute: true }), { maxSteps: 100000 }).state
+      const plain = runAlgorithm(groupLassoAlgorithm(design, { ...o, precompute: false }), { maxSteps: 100000 }).state
+      // 40 rows and 6 features: 'auto' is the Gram form, which keeps the six correlations and no residual.
+      expect(auto).toEqual(gram)
+      expect(gram.residual).toBeUndefined()
+      expect(gram.correlation).toHaveLength(6)
+      expect(plain.residual).toHaveLength(n)
+      expect(gram.kkt).toBeLessThan(1e-11)
+      expect(plain.kkt).toBeLessThan(1e-11)
+      gram.coef.forEach((v, j) => {
+        expect(Math.abs(v - (plain.coef[j] ?? 0))).toBeLessThan(1e-9)
+      })
+      gram.correlation.forEach((v, j) => {
+        expect(Math.abs(v - (plain.correlation[j] ?? 0))).toBeLessThan(1e-9)
+      })
+      expect(Math.abs(gram.objective - plain.objective)).toBeLessThan(1e-12 * plain.objective)
+    }
+    // Fewer rows than features: 'auto' keeps the residual form.
+    const wide = runAlgorithm(groupLassoAlgorithm(designOf({ x: xc.slice(0, 5), y: y.slice(0, 5) }, 'test'), o5), {
+      maxSteps: 10,
+    }).state
+    expect(wide.residual).toHaveLength(5)
   })
 
   it('predicts and scores', () => {

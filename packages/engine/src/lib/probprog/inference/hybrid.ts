@@ -18,6 +18,7 @@ import { choice, type DictSpace, dict, int } from '../../space/index.ts'
 import {
   asTensor,
   concat,
+  cumsum,
   eye,
   ones,
   primalOf,
@@ -25,6 +26,7 @@ import {
   sliceAxis,
   split,
   stack,
+  sub,
   type Tensor,
   type TensorLike,
   toFlat,
@@ -310,7 +312,7 @@ export function hybridMethod(
       protoValues[s.name] = primalOf(s.value)
     }
   const sizes = siteNames.map((n) => product(shapes[n] ?? []))
-  const offsets = sizes.map((_, i) => sizes.slice(0, i).reduce((a, b) => a + b, 0))
+  const offsets = toFlat(sub(cumsum(sizes), sizes))
   const total = sizes.reduce((a, b) => a + b, 0)
 
   const rowOf = (values: Readonly<Record<string, Value>>): Tensor => {

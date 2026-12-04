@@ -202,7 +202,7 @@ export function powKernel(a: number, b: number): number {
 /** Rows of at most this many elements are run a column at a time (measured: the column loop wins up to 8, ties at 12). */
 const NARROW = 8
 
-export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'pow', Rows2> = {
+export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'pow' | 'maxShare', Rows2> = {
   add: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
     if (n <= NARROW)
       for (let j = 0; j < n; j++)
@@ -291,10 +291,38 @@ export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min
           for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = powKernel(x, bd[ib + j] as number)
         else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = powKernel(ad[ia + j] as number, y)
   },
+  // The share of the derivative of max(a, b) that goes to a (1, 1/2 or 0; 0 for NaN), without a branch.
+  maxShare: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb) {
+          const x = ad[i] as number
+          const y = bd[k] as number
+          out[p] = Number(x > y) + 0.5 * Number(x === y)
+        }
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) {
+            const x = ad[ia + j] as number
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) {
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else
+          for (let j = 0, y = bd[ib] as number; j < n; j++) {
+            const x = ad[ia + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+  },
 }
 
 /** The arithmetic row loops again, for float64 storage only (see above); `pow` is dominated by its call and has none. */
-export const arithmeticRows64: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min', Rows2<F64, F64>> = {
+export const arithmeticRows64: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'maxShare', Rows2<F64, F64>> = {
   add: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
     if (n <= NARROW)
       for (let j = 0; j < n; j++)
@@ -368,6 +396,34 @@ export const arithmeticRows64: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'm
         else if (sa === 0)
           for (let j = 0, x = ad[ia] as number; j < n; j++) out[o + j] = Math.min(x, bd[ib + j] as number)
         else for (let j = 0, y = bd[ib] as number; j < n; j++) out[o + j] = Math.min(ad[ia + j] as number, y)
+  },
+  // The share of the derivative of max(a, b) that goes to a (1, 1/2 or 0; 0 for NaN), without a branch.
+  maxShare: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+    if (n <= NARROW)
+      for (let j = 0; j < n; j++)
+        for (let r = 0, p = o + j, i = ia + j * sa, k = ib + j * sb; r < rows; r++, p += n, i += ra, k += rb) {
+          const x = ad[i] as number
+          const y = bd[k] as number
+          out[p] = Number(x > y) + 0.5 * Number(x === y)
+        }
+    else
+      for (let r = 0; r < rows; r++, o += n, ia += ra, ib += rb)
+        if (sa === 1 && sb === 1)
+          for (let j = 0; j < n; j++) {
+            const x = ad[ia + j] as number
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else if (sa === 0)
+          for (let j = 0, x = ad[ia] as number; j < n; j++) {
+            const y = bd[ib + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
+        else
+          for (let j = 0, y = bd[ib] as number; j < n; j++) {
+            const x = ad[ia + j] as number
+            out[o + j] = Number(x > y) + 0.5 * Number(x === y)
+          }
   },
 }
 
