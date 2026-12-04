@@ -90,7 +90,7 @@ describe('split: the pieces', () => {
       [x, [2, 5, 11], 0],
       [m, [1, 4], 1],
       [m, [2], 0],
-      [tensor([[1, 2, 3]], 'int32'), [1], 1],
+      [tensor([[1, 2, 3]], { dtype: 'int32' }), [1], 1],
       [tensor([true, false, true]), [2], 0],
     ]
     for (const [v, cuts, axis] of cases) {

@@ -118,7 +118,7 @@ const rfftPrimitive: Primitive<RealParams<RealForwardMode>> = definePrimitive<Re
     const out = realForwardAxis(t.data, t.shape, axis, sign, scale, mode)
     return [fromStorage(out.re, out.shape, 'float64'), fromStorage(out.im, out.shape, 'float64')]
   },
-  jvp: (_primals, [dx], params) => (dx === null ? [null, null] : bind(rfftPrimitive, [dx], params)),
+  jvp: (_primals, [dx], params) => (dx === null ? [null, null] : bind(rfftPrimitive, [dx as Value], params)),
   vjp: ([gre, gim], _inputs, params, [re]) => {
     if (gre === null && gim === null) return [null]
     const shape = (re as Value).shape
@@ -161,7 +161,7 @@ const irfftPrimitive: Primitive<RealParams<RealInverseMode>> = definePrimitive<R
       sign: params.sign === 1 ? (-1 as const) : (1 as const),
       mode: ADJOINT_OF_INVERSE[params.mode],
     }
-    const [cr, ci] = bind(rfftPrimitive, [g], adjoint)
+    const [cr, ci] = bind(rfftPrimitive, [g as Value], adjoint)
     return [needs?.[0] === false ? null : (cr as Value), needs?.[1] === false ? null : (ci as Value)]
   },
   batch: (xs, ds, params, n) => {
