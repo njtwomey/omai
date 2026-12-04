@@ -17,6 +17,23 @@ const rowsOf = (boxes: Boxes): number[][] => {
   return toRows(m.data, n, 4)
 }
 
+/** Intersection over union of two boxes given by their corners: `NaN` when neither has an area. */
+function iouOfCorners(
+  ax1: number,
+  ay1: number,
+  ax2: number,
+  ay2: number,
+  bx1: number,
+  by1: number,
+  bx2: number,
+  by2: number,
+): number {
+  const iw = Math.max(0, Math.min(ax2, bx2) - Math.max(ax1, bx1))
+  const ih = Math.max(0, Math.min(ay2, by2) - Math.max(ay1, by1))
+  const inter = iw * ih
+  return inter / ((ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter)
+}
+
 /** Intersection, union and the enclosing box of two boxes. */
 function geometry(a: readonly number[], b: readonly number[]): { inter: number; union: number; encl: number[] } {
   const [ax1 = 0, ay1 = 0, ax2 = 0, ay2 = 0] = a
@@ -38,9 +55,49 @@ function pairwise(a: Boxes, b: Boxes, f: (p: readonly number[], q: readonly numb
   return fromStorage(out, [ra.length, rb.length], 'float64')
 }
 
-const iouOf = (p: readonly number[], q: readonly number[]): number => {
-  const g = geometry(p, q)
-  return g.inter / g.union
+const iouOf = (p: readonly number[], q: readonly number[]): number =>
+  iouOfCorners(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0, p[3] ?? 0, q[0] ?? 0, q[1] ?? 0, q[2] ?? 0, q[3] ?? 0)
+
+/** The boxes as one flat array of rows `[x1, y1, x2, y2]` and their number (what `rowsOf` reads, without a row array each). */
+function packedOf(boxes: Boxes): { readonly data: Float64Array; readonly n: number } {
+  const m = shapedArray(boxes as TensorLike)
+  const n = m.shape.length === 1 ? (m.data.length === 0 ? 0 : 1) : (m.shape[0] ?? 0)
+  if (m.data.length === 4 * n) return { data: m.data, n }
+  // A flat array that is not four numbers a box reads as rows padded with zeros (or cut), as `rowsOf` reads it.
+  const data = new Float64Array(4 * n)
+  for (let i = 0; i < data.length; i++) data[i] = m.data[i] ?? 0
+  return { data, n }
+}
+
+/**
+ * The intersection over union of box `i` of one set and box `j` of another, each a flat array of rows `[x1, y1, x2, y2]`: no
+ * allocation, for the loops that need a few overlaps and not the whole matrix (greedy suppression, matching).
+ *
+ * @param boxesA - A flat set of boxes (four numbers a box).
+ * @param i - The box of the first set.
+ * @param boxesB - A flat set of boxes.
+ * @param j - The box of the second set.
+ * @returns The IoU (`NaN` when neither box has an area): the entry `[i, j]` of {@link boxIou}.
+ * @concept object-detection
+ * @example
+ * ```ts
+ * import { boxIouAt } from 'omai-engine/metrics'
+ * boxIouAt(new Float64Array([0, 0, 2, 2]), 0, new Float64Array([9, 9, 9, 9, 1, 1, 3, 3]), 1) // => 0.14285714285714285
+ * ```
+ */
+export function boxIouAt(boxesA: Float64Array, i: number, boxesB: Float64Array, j: number): number {
+  const a = 4 * i
+  const b = 4 * j
+  return iouOfCorners(
+    boxesA[a] ?? 0,
+    boxesA[a + 1] ?? 0,
+    boxesA[a + 2] ?? 0,
+    boxesA[a + 3] ?? 0,
+    boxesB[b] ?? 0,
+    boxesB[b + 1] ?? 0,
+    boxesB[b + 2] ?? 0,
+    boxesB[b + 3] ?? 0,
+  )
 }
 
 /**
@@ -58,7 +115,11 @@ const iouOf = (p: readonly number[], q: readonly number[]): number => {
  * ```
  */
 export function boxIou(boxesA: Boxes, boxesB: Boxes): Tensor<'float64'> {
-  return pairwise(boxesA, boxesB, iouOf)
+  const a = packedOf(boxesA)
+  const b = packedOf(boxesB)
+  const out = new Float64Array(a.n * b.n)
+  for (let i = 0; i < a.n; i++) for (let j = 0; j < b.n; j++) out[i * b.n + j] = boxIouAt(a.data, i, b.data, j)
+  return fromStorage(out, [a.n, b.n], 'float64')
 }
 
 /**
@@ -204,9 +265,9 @@ interface Gt {
 
 /** COCO's IoU of a detection with a ground truth: intersection over the detection's area for crowd regions. */
 function cocoIou(d: Det, g: Gt): number {
+  if (!g.crowd) return iouOf(d.box, g.box)
   const geo = geometry(d.box, g.box)
-  if (g.crowd) return geo.inter / ((d.box[2] ?? 0) - (d.box[0] ?? 0)) / ((d.box[3] ?? 0) - (d.box[1] ?? 0))
-  return geo.inter / geo.union
+  return geo.inter / ((d.box[2] ?? 0) - (d.box[0] ?? 0)) / ((d.box[3] ?? 0) - (d.box[1] ?? 0))
 }
 
 /** The stable descending order of scores (numpy's argsort(-scores, kind='mergesort')). */

@@ -9,7 +9,7 @@
  */
 
 import { maxOf, OmaiError, roundHalfEven } from '../base/index.ts'
-import { boxIou } from '../metrics/index.ts'
+import { boxIou, boxIouAt } from '../metrics/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { f32, valuesOf } from './_image.ts'
@@ -39,17 +39,21 @@ export type BoxesLike = TensorLike | readonly (readonly number[])[]
  * ```
  */
 export function boxesOf(boxes: BoxesLike, name = 'boxes'): BoxCoords[] {
-  if (Array.isArray(boxes) && boxes.length === 0) return []
+  const { data, n } = packedBoxesOf(boxes, name)
+  const out: BoxCoords[] = []
+  for (let i = 0; i < n; i++)
+    out.push([data[4 * i] ?? 0, data[4 * i + 1] ?? 0, data[4 * i + 2] ?? 0, data[4 * i + 3] ?? 0])
+  return out
+}
+
+/** The boxes as one flat array of rows `[a, b, c, d]` (a fresh copy) and their number, checked as {@link boxesOf} checks them. */
+function packedBoxesOf(boxes: BoxesLike, name: string): { readonly data: Float64Array; readonly n: number } {
+  if (Array.isArray(boxes) && boxes.length === 0) return { data: new Float64Array(0), n: 0 }
   const { data, shape } = valuesOf(boxes as TensorLike)
   const n = shape.length === 1 ? (data.length === 0 ? 0 : 1) : (shape[0] ?? 0)
   if (data.length !== 4 * n || (shape.length === 2 && shape[1] !== 4))
     throw new OmaiError('shape', `${name}: boxes are [n, 4]`)
-  return Array.from({ length: n }, (_, i) => [
-    data[4 * i] ?? 0,
-    data[4 * i + 1] ?? 0,
-    data[4 * i + 2] ?? 0,
-    data[4 * i + 3] ?? 0,
-  ])
+  return { data, n }
 }
 
 const toXyxy = (b: BoxCoords, from: BoxFormat): BoxCoords => {
@@ -179,17 +183,17 @@ const byScore = (scores: readonly number[]): number[] =>
  * ```
  */
 export function nms(boxes: BoxesLike, scores: TensorLike, iouThreshold: number): number[] {
-  const b = boxesOf(boxes, 'nms')
+  const { data: b, n } = packedBoxesOf(boxes, 'nms')
   const s = Array.from(valuesOf(scores).data)
-  if (s.length !== b.length) throw new OmaiError('shape', 'nms: one score per box')
-  if (b.length === 0) return []
-  const iou = boxIou(b, b).data
-  const removed = new Uint8Array(b.length)
+  if (s.length !== n) throw new OmaiError('shape', 'nms: one score per box')
+  if (n === 0) return []
+  // The overlaps of each kept box with the boxes still standing, when the greedy pass reaches it: kept x n of them, not n x n.
+  const removed = new Uint8Array(n)
   const keep: number[] = []
   for (const i of byScore(s)) {
     if (removed[i] === 1) continue
     keep.push(i)
-    for (let j = 0; j < b.length; j++) if ((iou[i * b.length + j] ?? 0) > iouThreshold) removed[j] = 1
+    for (let j = 0; j < n; j++) if (removed[j] === 0 && boxIouAt(b, i, b, j) > iouThreshold) removed[j] = 1
   }
   return keep
 }
@@ -287,15 +291,14 @@ export function softNmsAlgorithm(
   scores: TensorLike,
   options: SoftNmsOptions = {},
 ): Algorithm<SoftNmsState, GreedyPath> {
-  const b = boxesOf(boxes, 'softNms')
+  const { data: packed, n } = packedBoxesOf(boxes, 'softNms')
   const s0 = Array.from(valuesOf(scores).data, f32)
-  if (s0.length !== b.length) throw new OmaiError('shape', 'softNms: one score per box')
+  if (s0.length !== n) throw new OmaiError('shape', 'softNms: one score per box')
   const method = options.method ?? 'gaussian'
   const sigma = f32(options.sigma ?? 0.5)
   const thr = f32(options.iouThreshold ?? 0.3)
   const scoreThr = f32(options.scoreThreshold ?? 0.001)
-  const topK = options.topK === undefined || options.topK === 0 ? b.length : Math.min(options.topK, b.length)
-  const iou = boxIou(b, b).data
+  const topK = options.topK === undefined || options.topK === 0 ? n : Math.min(options.topK, n)
   return {
     name: 'vision/soft-nms',
     config: { method, sigma, iouThreshold: thr, scoreThreshold: scoreThr, topK },
@@ -327,7 +330,7 @@ export function softNmsAlgorithm(
         const e = order[i] as [number, number]
         if (e[0] < scoreThr) continue
         // OpenCV's overlap: 1 - (float)(1 - IoU), the Jaccard distance taken through single precision.
-        const overlap = f32(1 - f32(1 - (iou[bidx * b.length + e[1]] ?? 0)))
+        const overlap = f32(1 - f32(1 - boxIouAt(packed, bidx, packed, e[1])))
         if (method === 'linear') {
           if (overlap > thr) {
             e[0] = f32(e[0] * f32(1 - overlap))
