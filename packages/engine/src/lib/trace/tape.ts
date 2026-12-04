@@ -12,7 +12,7 @@
  * window slides at the cost of a write. A view reads through the index, so an event forgotten after the view was made is
  * gone from it; a view that has already built its `events` keeps the events it built.
  *
- * @index structure The tape of a recording: an append-only log, an index built on read, views in place of copies.
+ * @index structure The recorder's tape: a log with an index built on read.
  */
 
 import { readerOf } from './_tape.ts'
