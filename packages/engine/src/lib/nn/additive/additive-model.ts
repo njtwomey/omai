@@ -16,6 +16,7 @@ import {
   add,
   asTensor,
   concat,
+  cumsum,
   div,
   fromStorage,
   mean,
@@ -345,7 +346,7 @@ export class AdditiveModel extends Composite {
     const widths = blocks.map((b) => b?.p ?? 0)
     const P = widths.reduce((a, b) => a + b, 0)
     if (P === 0 || n === 0) return blocks.map(() => undefined)
-    const offsets = widths.map((_, i) => widths.slice(0, i).reduce((a, b) => a + b, 0))
+    const offsets = toFlat(sub(cumsum(widths), widths))
     const X = new Float64Array(n * P)
     const S = new Float64Array(P * P)
     blocks.forEach((b, i) => {

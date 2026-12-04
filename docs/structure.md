@@ -4518,7 +4518,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   logs `pava/blocks`, `means`, `merge`, `violations`, `error`; the state serialises) with the direction of the fit as the
   `isotonicDirections` table; `poolAdjacentViolators` and the isotonic calibrator are that run.
 - `neighbours.ts`: `neighbourIndex` (exact k-nearest and radius search under any metric of `distances`, brute force or a KD
-  or ball tree), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
+  or ball tree; `auto` takes a KD tree once the index holds more than `leafSize * 2^d` points times a measured factor per
+  metric, brute force before; brute force answers its queries in blocks of 2^21 distances), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
   label), and the nearest centroid with Tibshirani's shrinkage and `shrunkenCentroidPath`; estimators on the iterative
   base that absorb the training rows one per step (`solver/rows`), so `fittedAt(t)` is the model on the first `t` rows.
   oracle: `learn/neighbours` against `sklearn.neighbors`.
@@ -5606,7 +5607,7 @@ fit because `OLSInfluence` on a WLS result mixes raw and whitened designs in its
 
 `group-lasso.ts` is structured sparsity: `groupStructure` (labels to groups, with weights sqrt(size) by default),
 `groupLassoAlgorithm` and the `groupLasso` estimator (block proximal-gradient sweeps or FISTA with restarts and the
-library's `proxGroupLasso`; the KKT violation is the stopping measure and a logged metric), `groupLassoAlphaMax`;
+library's `proxGroupLasso`; the KKT violation is the stopping measure and a logged metric; `precompute` works on the Gram matrix X'X / W formed once, `'auto'` when n > d as in `paths.ts`, 2 to 5 times faster at n = 500, d = 20), `groupLassoAlphaMax`;
 `multiTaskDesign`, `multiTaskLassoAlgorithm` and the `multiTaskLasso` estimator (the l2,1 row penalty, with `l1Ratio`
 the multi-task elastic net; `y` is `[n, k]`, `coef` is a row per task as in scikit-learn). Singleton groups are the
 lasso, which a test checks against the GLM core. oracle: `linear/group_lasso` against `MultiTaskLasso` and

@@ -29,7 +29,11 @@ import { encodeLabels, type MatrixView, matrixView, rowsOf, targetVector } from 
 /** How a neighbour's vote or value is weighted. */
 export type NeighbourWeighting = 'uniform' | 'distance'
 
-/** How the neighbours are found: `auto` takes a KD tree when the metric and dimension allow, else brute force. */
+/**
+ * How the neighbours are found: `auto` takes a KD tree when the metric allows one and the index holds more than
+ * `leafSize * 2^d` points (more for the Manhattan metric, fewer for the Chebyshev and Minkowski ones: see `TREE_SCALE`),
+ * else brute force.
+ */
 export type NeighbourAlgorithm = 'auto' | 'brute' | 'kd-tree' | 'ball-tree'
 
 /** The search settings every neighbour learner shares. */
@@ -63,6 +67,9 @@ export interface NeighbourIndex {
 
 const SEARCH: NeighbourSearch = { metric: 'euclidean', metricOptions: {}, algorithm: 'auto', leafSize: 30 }
 
+/** The distances a brute-force search holds at once: its queries go in blocks of this many entries (16 MB). */
+const BRUTE_BLOCK = 2 ** 21
+
 const canonicalMetric = (name: DistanceName | DistanceAlias): DistanceName =>
   (distanceAliases as Readonly<Record<string, DistanceName>>)[name] ?? (name as DistanceName)
 
@@ -72,6 +79,16 @@ const TREE_METRICS = {
   chebyshev: 'chebyshev',
   minkowski: 'minkowski',
 } as const
+
+/**
+ * How many points beyond `leafSize * 2^d` the index needs before `auto` takes a tree. A tree has to split each of the d
+ * coordinates once (2^d leaves of `leafSize` points) before it prunes anything, and the measured crossover sits at
+ * that size times a factor per metric: uniform points in the unit cube, k = 5, 200 queries, the tree build counted,
+ * brute force against the KD tree. Manhattan prunes worse than Euclidean (brute force wins up to about 4 times as many
+ * points), Chebyshev prunes better (a quarter), and a general Minkowski power costs brute force a `pow` per
+ * coordinate (a sixteenth). Data of low intrinsic dimension favour the tree more; k above about 10 favours brute force.
+ */
+const TREE_SCALE = { euclidean: 1, cityblock: 4, chebyshev: 1 / 4, minkowski: 1 / 16 } as const
 
 /** How many entries `list.slice(0, k)` keeps of a list of n: k truncated towards zero, a negative k counted from the end. */
 function headLength(k: number, n: number): number {
@@ -147,12 +164,35 @@ export function neighbourIndex(points: TensorLike, search: Partial<NeighbourSear
     )
   }
   const algorithm: 'brute' | 'kd-tree' | 'ball-tree' =
-    wanted === 'auto' ? (treeCapable && m.d <= 15 && m.n > 4 * s.leafSize ? 'kd-tree' : 'brute') : wanted
+    wanted === 'auto'
+      ? treeMetric !== undefined && m.n > s.leafSize * 2 ** m.d * TREE_SCALE[treeMetric]
+        ? 'kd-tree'
+        : 'brute'
+      : wanted
   const train = fromStorage(m.data, [m.n, m.d], 'float64')
   const wrap = (q: TensorLike): MatrixView => matrixView(q, 'neighbourIndex', { nFeatures: m.d })
   if (algorithm === 'brute') {
-    const distances = (q: MatrixView): Tensor =>
-      primalOf(pairwiseDistances(fromStorage(q.data, [q.n, q.d], 'float64'), train, s.metric, options))
+    // The distance matrix of a block of queries, rows from to (exclusive).
+    const distances = (q: MatrixView, from: number, to: number): Tensor =>
+      primalOf(
+        pairwiseDistances(
+          fromStorage(q.data.subarray(from * q.d, to * q.d), [to - from, q.d], 'float64'),
+          train,
+          s.metric,
+          options,
+        ),
+      )
+    // Apply `use` to the distance matrix of each block of queries and join its answers: the matrix holds at most
+    // BRUTE_BLOCK entries (a few rows of it for a large index) instead of one per pair of query and point.
+    const rowsPerBlock = Math.max(1, Math.floor(BRUTE_BLOCK / m.n))
+    const byBlock = (q: MatrixView, use: (d: Tensor, rows: number) => NeighbourHits[]): NeighbourHits[] => {
+      const answers: NeighbourHits[] = []
+      for (let from = 0; from < q.n; from += rowsPerBlock) {
+        const to = Math.min(q.n, from + rowsPerBlock)
+        for (const hit of use(distances(q, from, to), to - from)) answers.push(hit)
+      }
+      return answers
+    }
     // Columns of a row sorted by (distance, index), in place.
     const sorted = (all: ArrayLike<number>, row: number, columns: number[]): number[] =>
       columns.sort((a, b) => (all[row * m.n + a] ?? 0) - (all[row * m.n + b] ?? 0) || a - b)
@@ -163,40 +203,39 @@ export function neighbourIndex(points: TensorLike, search: Partial<NeighbourSear
     return {
       size: m.n,
       algorithm,
-      nearest: (queries, k) => {
-        const q = wrap(queries)
-        const d = distances(q)
-        const all = d.data
-        // The head of each sorted row, as `slice(0, k)` would cut it, found by a bounded heap: the same order wherever the
-        // comparison is a total order. A NaN distance makes it none, and such a matrix keeps the full sort of each row.
-        const count = headLength(k, m.n)
-        if (!hasNaN(all)) {
-          const columns = nearestColumns(d, count).data as Int32Array
-          return Array.from({ length: q.n }, (_, row) =>
-            hits(all, row, Array.from(columns.subarray(row * count, (row + 1) * count))),
-          )
-        }
-        return Array.from({ length: q.n }, (_, row) =>
-          hits(
-            all,
-            row,
-            sorted(
+      nearest: (queries, k) =>
+        byBlock(wrap(queries), (d, rows) => {
+          const all = d.data
+          // The head of each sorted row, as `slice(0, k)` would cut it, found by a bounded heap: the same order wherever the
+          // comparison is a total order. A NaN distance makes it none, and such a block keeps the full sort of each row.
+          const count = headLength(k, m.n)
+          if (!hasNaN(all)) {
+            const columns = nearestColumns(d, count).data as Int32Array
+            return Array.from({ length: rows }, (_, row) =>
+              hits(all, row, Array.from(columns.subarray(row * count, (row + 1) * count))),
+            )
+          }
+          return Array.from({ length: rows }, (_, row) =>
+            hits(
               all,
               row,
-              Array.from({ length: m.n }, (_, j) => j),
-            ).slice(0, k),
-          ),
-        )
-      },
-      within: (queries, radius) => {
-        const q = wrap(queries)
-        const all = distances(q).data
-        return Array.from({ length: q.n }, (_, row) => {
-          const inside: number[] = []
-          for (let j = 0; j < m.n; j++) if ((all[row * m.n + j] ?? Number.POSITIVE_INFINITY) <= radius) inside.push(j)
-          return hits(all, row, sorted(all, row, inside))
-        })
-      },
+              sorted(
+                all,
+                row,
+                Array.from({ length: m.n }, (_, j) => j),
+              ).slice(0, k),
+            ),
+          )
+        }),
+      within: (queries, radius) =>
+        byBlock(wrap(queries), (d, rows) => {
+          const all = d.data
+          return Array.from({ length: rows }, (_, row) => {
+            const inside: number[] = []
+            for (let j = 0; j < m.n; j++) if ((all[row * m.n + j] ?? Number.POSITIVE_INFINITY) <= radius) inside.push(j)
+            return hits(all, row, sorted(all, row, inside))
+          })
+        }),
     }
   }
   const treeOptions = {

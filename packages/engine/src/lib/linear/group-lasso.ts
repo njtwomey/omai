@@ -16,7 +16,7 @@ import {
   sampleWeightsOf,
   withDefaultScore,
 } from '../learn/index.ts'
-import { ddot, dgemv, dsyev } from '../numerics/linalg/index.ts'
+import { ddot, dgemm, dgemv, dsyev } from '../numerics/linalg/index.ts'
 import { proxGroupLasso } from '../optim/index.ts'
 import { dict, real } from '../space/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat, toVector } from '../tensor/index.ts'
@@ -109,6 +109,12 @@ export interface GroupLassoOptions {
   readonly fitIntercept?: boolean
   /** `bcd`: one proximal-gradient step per group per sweep; `fista`: accelerated proximal gradient on all groups (default `bcd`). */
   readonly solver?: 'bcd' | 'fista'
+  /**
+   * Solve on the Gram matrix X'X / W, formed once (a path shares it between all its penalties; scikit-learn's
+   * `precompute`): `'auto'` (the default) when there are more samples than features, where it makes a sweep O(d^2)
+   * instead of O(n d).
+   */
+  readonly precompute?: boolean | 'auto'
   /** Stop when the KKT violation falls below this (default 1e-9). */
   readonly tol?: number
   /** Starting coefficients (default zero): a warm start, as a path takes from the previous penalty. */
@@ -122,8 +128,13 @@ export type GroupLassoState = {
   readonly z: number[]
   /** The FISTA momentum parameter. */
   readonly momentum: number
-  /** The residual `yc - Xc coef` (centred, scaled by sqrt of the weights). */
-  readonly residual: number[]
+  /**
+   * `Xc' (yc - Xc coef) / W`: each feature's correlation with the residual (minus the gradient of the squared error),
+   * on the centred data scaled by the square roots of the weights.
+   */
+  readonly correlation: number[]
+  /** The residual `yc - Xc coef` itself (centred, scaled by sqrt of the weights), kept without the Gram form only. */
+  readonly residual?: number[]
   /** The penalised objective at `coef`. */
   readonly objective: number
   /** The largest violation of the optimality conditions at `coef`. */
@@ -177,7 +188,17 @@ export function groupLassoAlgorithm(design: Design, options: GroupLassoOptions =
   return groupLassoWith(groupLassoSetup(design, options), options)
 }
 
-/** What a group lasso computes once for any penalty: the groups, the centred design and the Lipschitz constants. */
+/** The Gram form of a centred design: X'X / W `[d, d]` row-major, X'y / W and y'y / W. */
+interface GramForm {
+  readonly gram: Float64Array
+  readonly xty: Float64Array
+  readonly yty: number
+}
+
+/**
+ * What a group lasso computes once for any penalty: the groups, the centred design, the Lipschitz constants and, when
+ * it pays, the Gram form.
+ */
 interface GroupLassoSetup {
   readonly n: number
   readonly d: number
@@ -186,6 +207,15 @@ interface GroupLassoSetup {
   readonly scale: number
   readonly lipschitz: readonly number[]
   readonly lipschitzAll: number
+  readonly gram: GramForm | undefined
+}
+
+/** The rows and columns `cols` of a row-major `[d, d]` matrix. */
+function block(g: Float64Array, d: number, cols: readonly number[]): Float64Array {
+  const m = cols.length
+  const out = new Float64Array(m * m)
+  for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) out[a * m + b] = g[(cols[a] ?? 0) * d + (cols[b] ?? 0)] ?? 0
+  return out
 }
 
 function groupLassoSetup(design: Design, options: GroupLassoOptions): GroupLassoSetup {
@@ -197,33 +227,45 @@ function groupLassoSetup(design: Design, options: GroupLassoOptions): GroupLasso
   const c = centre(design, options.fitIntercept ?? true)
   const x = c.x
   const scale = design.w.reduce((a, b) => a + b, 0)
+  const precompute = options.precompute ?? 'auto'
+  let gram: GramForm | undefined
+  if (precompute === true || (precompute === 'auto' && n > d)) {
+    // d^2 numbers, no more than the n d of the design itself when n > d.
+    const g = dgemm(x, x, d, n, d, { transposeA: true })
+    for (let k = 0; k < g.length; k++) g[k] = (g[k] ?? 0) / scale
+    const xty = dgemv(x, n, d, c.y, true)
+    for (let j = 0; j < d; j++) xty[j] = (xty[j] ?? 0) / scale
+    gram = { gram: g, xty, yty: ddot(c.y, c.y) / scale }
+  }
+  const groupGram = (m: readonly number[]): Float64Array =>
+    gram === undefined ? subGram(x, n, d, m, scale) : block(gram.gram, d, m)
   // Group Lipschitz constants for the block steps, the global one for FISTA.
   const lipschitz =
-    solver === 'bcd'
-      ? structure.members.map((m) => Math.max(maxEigenvalue(subGram(x, n, d, m, scale), m.length) + ridge, EPS))
-      : []
+    solver === 'bcd' ? structure.members.map((m) => Math.max(maxEigenvalue(groupGram(m), m.length) + ridge, EPS)) : []
   const lipschitzAll =
     solver === 'fista'
       ? Math.max(
           maxEigenvalue(
-            subGram(
-              x,
-              n,
-              d,
-              Array.from({ length: d }, (_, j) => j),
-              scale,
-            ),
+            gram === undefined
+              ? subGram(
+                  x,
+                  n,
+                  d,
+                  Array.from({ length: d }, (_, j) => j),
+                  scale,
+                )
+              : gram.gram,
             d,
           ) + ridge,
           EPS,
         )
       : 1
-  return { n, d, structure, c, scale, lipschitz, lipschitzAll }
+  return { n, d, structure, c, scale, lipschitz, lipschitzAll, gram }
 }
 
 /** The group lasso at one penalty from its setup, started from `options.start` (zero by default). */
 function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Algorithm<GroupLassoState> {
-  const { n, d, structure, c, scale, lipschitz, lipschitzAll } = setup
+  const { n, d, structure, c, scale, lipschitz, lipschitzAll, gram } = setup
   const x = c.x
   const nGroups = structure.members.length
   const alpha = options.alpha ?? 0.1
@@ -235,16 +277,42 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
     const fit = dgemv(x, n, d, coef)
     return Float64Array.from(c.y, (v, i) => v - (fit[i] ?? 0))
   }
+  /** X'r / W from the residual r. */
+  const correlationOfResidual = (residual: ArrayLike<number>): Float64Array => {
+    const grad = dgemv(x, n, d, residual, true)
+    for (let j = 0; j < d; j++) grad[j] = (grad[j] ?? 0) / scale
+    return grad
+  }
+  /** X'(y - X b) / W = X'y / W - (X'X / W) b on the Gram form. */
+  const correlationOfGram = (g: GramForm, coef: ArrayLike<number>): Float64Array => {
+    const gb = dgemv(g.gram, d, d, coef)
+    return Float64Array.from(g.xty, (v, j) => v - (gb[j] ?? 0))
+  }
+  /** |r|^2 / W: from the residual, or on the Gram form y'y / W - b'X'y / W - b'X'r / W (as X'X b / W = X'y / W - X'r / W). */
+  const rssOf = (
+    coef: ArrayLike<number>,
+    correlation: ArrayLike<number>,
+    residual: ArrayLike<number> | undefined,
+  ): number => {
+    if (gram === undefined || residual !== undefined) {
+      let rss = 0
+      for (let i = 0; i < n; i++) rss += (residual?.[i] ?? 0) ** 2
+      return rss / scale
+    }
+    return Math.max(0, gram.yty - ddot(coef, gram.xty) - ddot(coef, correlation))
+  }
+  const activeOf = (coef: ArrayLike<number>): number => {
+    let active = 0
+    for (const m of structure.members) if (m.some((j) => (coef[j] ?? 0) !== 0)) active++
+    return active
+  }
   const evaluate = (
     coef: ArrayLike<number>,
-    residual: ArrayLike<number>,
-  ): { objective: number; kkt: number; active: number } => {
-    let rss = 0
-    for (let i = 0; i < n; i++) rss += (residual[i] ?? 0) ** 2
-    const grad = dgemv(x, n, d, residual, true)
+    correlation: ArrayLike<number>,
+    residual: ArrayLike<number> | undefined,
+  ): { objective: number; kkt: number } => {
     let penalty = 0
     let kkt = 0
-    let active = 0
     let sq = 0
     for (let j = 0; j < d; j++) sq += (coef[j] ?? 0) ** 2
     for (let g = 0; g < nGroups; g++) {
@@ -254,19 +322,39 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       let gn = 0
       for (const j of m) {
         bn += (coef[j] ?? 0) ** 2
-        gn += ((grad[j] ?? 0) / scale - ridge * (coef[j] ?? 0)) ** 2
+        gn += ((correlation[j] ?? 0) - ridge * (coef[j] ?? 0)) ** 2
       }
       bn = Math.sqrt(bn)
       penalty += w * bn
       if (bn > 0) {
-        active++
         // Stationarity: -X_g'r / W + ridge b_g + w b_g / |b_g| = 0.
         let v = 0
-        for (const j of m) v += ((grad[j] ?? 0) / scale - ridge * (coef[j] ?? 0) - (w * (coef[j] ?? 0)) / bn) ** 2
+        for (const j of m) v += ((correlation[j] ?? 0) - ridge * (coef[j] ?? 0) - (w * (coef[j] ?? 0)) / bn) ** 2
         kkt = Math.max(kkt, Math.sqrt(v))
       } else kkt = Math.max(kkt, Math.max(0, Math.sqrt(gn) - w))
     }
-    return { objective: rss / (2 * scale) + penalty + (ridge * sq) / 2, kkt, active }
+    return { objective: rssOf(coef, correlation, residual) / 2 + penalty + (ridge * sq) / 2, kkt }
+  }
+  /** The state at coefficients, with what the solver keeps: the correlations, and the residual without the Gram form. */
+  const stateAt = (
+    coef: number[],
+    z: number[],
+    momentum: number,
+    correlation: ArrayLike<number>,
+    residual: ArrayLike<number> | undefined,
+    sweeps: number,
+  ): GroupLassoState => {
+    const e = evaluate(coef, correlation, residual)
+    return {
+      coef,
+      z,
+      momentum,
+      correlation: Array.from(correlation),
+      ...(residual === undefined ? {} : { residual: Array.from(residual) }),
+      objective: e.objective,
+      kkt: e.kkt,
+      sweeps,
+    }
   }
   const first = options.start === undefined ? new Array<number>(d).fill(0) : [...toVector(options.start, 'groupLasso')]
   if (first.length !== d) throw new OmaiError('shape', `groupLasso: the start needs ${d} coefficients`)
@@ -282,26 +370,32 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
       tensors: { coefficients: { role: 'param', description: 'the coefficients', shape: [d] } },
     }),
     init: () => {
+      if (gram !== undefined) {
+        const correlation = options.start === undefined ? Float64Array.from(gram.xty) : correlationOfGram(gram, first)
+        return stateAt(first, first, 1, correlation, undefined, 0)
+      }
       const residual = options.start === undefined ? Array.from(c.y) : Array.from(residualOf(first))
-      const e = evaluate(first, residual)
-      return { coef: first, z: first, momentum: 1, residual, objective: e.objective, kkt: e.kkt, sweeps: 0 }
+      return stateAt(first, first, 1, correlationOfResidual(residual), residual, 0)
     },
     step: (s) => {
-      let coef = s.coef
-      let z = s.z
-      let momentum = s.momentum
-      let residual: ArrayLike<number> = s.residual
       if (solver === 'bcd') {
-        const next = Float64Array.from(coef)
-        const r = Float64Array.from(residual)
+        const next = Float64Array.from(s.coef)
+        // The Gram form keeps X'r / W up to date, O(d) per changed coefficient; the residual form keeps r, O(n).
+        const corr = gram === undefined ? undefined : Float64Array.from(s.correlation)
+        const r = gram === undefined ? Float64Array.from(s.residual ?? residualOf(s.coef)) : undefined
         for (let g = 0; g < nGroups; g++) {
           const m = structure.members[g] ?? []
           const lg = lipschitz[g] ?? 1
           // Gradient of the smooth part at the block, then the proximal step of the block norm.
           const u = m.map((j) => {
-            let dot = 0
-            for (let i = 0; i < n; i++) dot += (x[i * d + j] ?? 0) * (r[i] ?? 0)
-            return (next[j] ?? 0) - (-dot / scale + ridge * (next[j] ?? 0)) / lg
+            let xr: number
+            if (corr !== undefined) xr = corr[j] ?? 0
+            else {
+              let dot = 0
+              for (let i = 0; i < n; i++) dot += (x[i * d + j] ?? 0) * (r?.[i] ?? 0)
+              xr = dot / scale
+            }
+            return (next[j] ?? 0) - (-xr + ridge * (next[j] ?? 0)) / lg
           })
           let un = 0
           for (const v of u) un += v * v
@@ -311,47 +405,47 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
           m.forEach((j, k) => {
             const nb = factor * (u[k] ?? 0)
             const delta = nb - (next[j] ?? 0)
-            if (delta !== 0) for (let i = 0; i < n; i++) r[i] = (r[i] ?? 0) - (x[i * d + j] ?? 0) * delta
+            if (delta !== 0) {
+              if (gram !== undefined && corr !== undefined) {
+                const row = j * d
+                for (let i = 0; i < d; i++) corr[i] = (corr[i] ?? 0) - (gram.gram[row + i] ?? 0) * delta
+              } else if (r !== undefined) for (let i = 0; i < n; i++) r[i] = (r[i] ?? 0) - (x[i * d + j] ?? 0) * delta
+            }
             next[j] = nb
           })
         }
-        coef = Array.from(next)
-        z = coef
-        residual = r
+        const coef = Array.from(next)
+        if (corr !== undefined) return stateAt(coef, coef, s.momentum, corr, undefined, s.sweeps + 1)
+        const residual = r ?? residualOf(coef)
+        return stateAt(coef, coef, s.momentum, correlationOfResidual(residual), residual, s.sweeps + 1)
+      }
+      const coef = s.coef
+      let z = s.z
+      let momentum = s.momentum
+      const gz = gram === undefined ? correlationOfResidual(residualOf(z)) : correlationOfGram(gram, z)
+      const u = Float64Array.from(z, (v, j) => v - (-(gz[j] ?? 0) + ridge * v) / lipschitzAll)
+      const next = toFlat(primalOf(proxGroupLasso(u, alpha / lipschitzAll, structure.positions, structure.weights)))
+      const nextMomentum = (1 + Math.sqrt(1 + 4 * momentum * momentum)) / 2
+      // Restart the momentum when it points against the descent direction.
+      let against = 0
+      for (let j = 0; j < d; j++) against += ((z[j] ?? 0) - (next[j] ?? 0)) * ((next[j] ?? 0) - (coef[j] ?? 0))
+      if (against > 0) {
+        momentum = 1
+        z = Array.from(next)
       } else {
-        const rz = residualOf(z)
-        const grad = dgemv(x, n, d, rz, true)
-        const u = Float64Array.from(z, (v, j) => v - (-(grad[j] ?? 0) / scale + ridge * v) / lipschitzAll)
-        const next = toFlat(primalOf(proxGroupLasso(u, alpha / lipschitzAll, structure.positions, structure.weights)))
-        const nextMomentum = (1 + Math.sqrt(1 + 4 * momentum * momentum)) / 2
-        // Restart the momentum when it points against the descent direction.
-        let against = 0
-        for (let j = 0; j < d; j++) against += ((z[j] ?? 0) - (next[j] ?? 0)) * ((next[j] ?? 0) - (coef[j] ?? 0))
-        if (against > 0) {
-          momentum = 1
-          z = Array.from(next)
-        } else {
-          const w = (momentum - 1) / nextMomentum
-          z = Array.from(next, (v, j) => v + w * (v - (coef[j] ?? 0)))
-          momentum = nextMomentum
-        }
-        coef = Array.from(next)
-        residual = residualOf(coef)
+        const w = (momentum - 1) / nextMomentum
+        z = Array.from(next, (v, j) => v + w * (v - (coef[j] ?? 0)))
+        momentum = nextMomentum
       }
-      const e = evaluate(coef, residual)
-      return {
-        coef,
-        z,
-        momentum,
-        residual: Array.from(residual),
-        objective: e.objective,
-        kkt: e.kkt,
-        sweeps: s.sweeps + 1,
-      }
+      const nextCoef = Array.from(next)
+      if (gram !== undefined)
+        return stateAt(nextCoef, z, momentum, correlationOfGram(gram, nextCoef), undefined, s.sweeps + 1)
+      const residual = residualOf(nextCoef)
+      return stateAt(nextCoef, z, momentum, correlationOfResidual(residual), residual, s.sweeps + 1)
     },
     done: (s) => (s.kkt <= tol ? 'converged' : undefined),
     observe: (s) => ({
-      metrics: { objective: s.objective, kkt: s.kkt, active: evaluate(s.coef, s.residual).active },
+      metrics: { objective: s.objective, kkt: s.kkt, active: activeOf(s.coef) },
       tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
     }),
     serialise: (s) => stateToJson(s),
