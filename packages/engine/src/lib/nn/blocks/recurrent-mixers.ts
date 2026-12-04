@@ -22,6 +22,7 @@ import {
   sub,
   swapaxes,
   type Tensor,
+  unstack,
   type Value,
   zeros,
 } from '../../tensor/index.ts'
@@ -239,13 +240,14 @@ export interface MinRecurrentOptions {
 /** h_t = a_t h_{t-1} + b_t over the time axis 1 by the chosen form. */
 function recur(a: Value, b: Value, h0: Value, form: 'scan' | 'recurrent'): Value {
   if (form === 'scan') return parallelScan(a, b, 1, h0)
-  const [bs = 1, l = 0, d = 1] = a.shape
+  const l = a.shape[1] ?? 0
   let h = h0
   const hs: Value[] = []
+  // The steps come from one split along the time axis (one concatenation in the gradient).
+  const decays = l === 0 ? [] : unstack(a, 1)
+  const inputs = l === 0 ? [] : unstack(b, 1)
   for (let t = 0; t < l; t++) {
-    const at = reshape(sliceAxis(a, 1, t, t + 1), [bs, d])
-    const bt = reshape(sliceAxis(b, 1, t, t + 1), [bs, d])
-    h = add(mul(at, h), bt)
+    h = add(mul(decays[t] as Value, h), inputs[t] as Value)
     hs.push(h)
   }
   return stack(hs, 1)

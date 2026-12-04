@@ -18,11 +18,13 @@ import {
   promoteFloat,
   reshape,
   sliceAxis,
+  split,
   stack,
   stopGradient,
   sub,
   sum,
   type TensorLike,
+  unstack,
   type Value,
   where,
   zeros,
@@ -85,26 +87,40 @@ export function decayedLinearAttention(
   if (form === 'recurrent') {
     let s = s0
     const outs: Value[] = []
-    const step = (x: Value, t: number, shape: number[]): Value => reshape(sliceAxis(x, 2, t, t + 1), shape)
+    // The steps of each input come from one split along the time axis (one concatenation in the gradient).
+    const steps = (x: Value): Value[] => (l === 0 ? [] : unstack(x, 2))
+    const ks = steps(k)
+    const vs = steps(v)
+    const qs = steps(q)
+    const gs = g === undefined ? [] : steps(g)
     for (let t = 0; t < l; t++) {
-      const write = mul(expandDims(step(k, t, [bs, heads, dk]), 3), expandDims(step(v, t, [bs, heads, dv]), 2))
+      const write = mul(expandDims(ks[t] as Value, 3), expandDims(vs[t] as Value, 2))
       const decayed =
         g === undefined
           ? s
-          : mul(exp(vector ? expandDims(step(g, t, [bs, heads, dk]), 3) : step(g, t, [bs, heads, 1, 1])), s)
+          : mul(exp(vector ? expandDims(gs[t] as Value, 3) : reshape(gs[t] as Value, [bs, heads, 1, 1])), s)
       s = add(decayed, write)
-      outs.push(sum(mul(expandDims(step(q, t, [bs, heads, dk]), 3), s), 2))
+      outs.push(sum(mul(expandDims(qs[t] as Value, 3), s), 2))
     }
     return { output: stack(outs, 2), state: s }
   }
   if (form === 'chunked' && l > chunk) {
     let s = s0
     const outs: Value[] = []
-    for (let lo = 0; lo < l; lo += chunk) {
-      const hi = Math.min(l, lo + chunk)
-      const cut = (x: Value): Value => sliceAxis(x, 2, lo, hi)
+    // The chunks of each input come from one split along the time axis (one concatenation in the gradient).
+    const cuts = Array.from({ length: Math.ceil(l / chunk) - 1 }, (_, i) => (i + 1) * chunk)
+    const cut = (x: Value): Value[] => split(x, cuts, 2)
+    const [qc, kc, vc] = [q, k, v].map(cut) as [Value[], Value[], Value[]]
+    const gc = g === undefined ? [] : cut(g)
+    for (let c = 0; c < qc.length; c++) {
       const r = decayedLinearAttention(
-        { q: cut(q), k: cut(k), v: cut(v), ...(g === undefined ? {} : { logDecay: cut(g) }), state: s },
+        {
+          q: qc[c] as Value,
+          k: kc[c] as Value,
+          v: vc[c] as Value,
+          ...(g === undefined ? {} : { logDecay: gc[c] as Value }),
+          state: s,
+        },
         'parallel',
       )
       outs.push(r.output)
@@ -198,10 +214,12 @@ export function wkv(
   const [bs = 1, l = 0, d = 1] = kv.shape
   let { a, b, p } = state ?? wkvInitialState(bs, d)
   const outs: Value[] = []
-  const at = (x: Value, t: number): Value => reshape(sliceAxis(x, 1, t, t + 1), [bs, d])
+  // The steps of the keys and the values come from one split along the time axis (one concatenation in the gradient).
+  const ks = l === 0 ? [] : unstack(kv, 1)
+  const vs = l === 0 ? [] : unstack(vv, 1)
   for (let t = 0; t < l; t++) {
-    const kt = at(kv, t)
-    const vt = at(vv, t)
+    const kt = ks[t] as Value
+    const vt = vs[t] as Value
     const bonus = add(kt, uv)
     // Shifts only rescale numerator and denominator together, so they carry no gradient.
     const q1 = stopGradient(maximum(p, bonus))

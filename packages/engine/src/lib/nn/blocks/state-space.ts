@@ -38,6 +38,7 @@ import {
   swapaxes,
   type Tensor,
   toFlat,
+  unstack,
   type Value,
   zeros,
 } from '../../tensor/index.ts'
@@ -213,8 +214,10 @@ export class S4D extends SequenceMixer {
     let hr = s0.re
     let hi = s0.im
     const ys: Value[] = []
+    // The steps of the input come from one split along the time axis (one concatenation in the gradient).
+    const steps = l === 0 ? [] : unstack(x, 1)
     for (let t = 0; t < l; t++) {
-      const u = reshape(sliceAxis(x, 1, t, t + 1), [bs, h, 1])
+      const u = reshape(steps[t] as Value, [bs, h, 1])
       const nr = add(sub(mul(a.re, hr), mul(a.im, hi)), u)
       const ni = add(mul(a.re, hi), mul(a.im, hr))
       hr = nr
@@ -336,8 +339,10 @@ export class S4 extends SequenceMixer {
     const aIs: Value[] = []
     const bRs: Value[] = []
     const bIs: Value[] = []
+    // The step of each channel comes from one split of the steps (one concatenation in the gradient).
+    const steps = this.dim === 0 ? [] : unstack(dt)
     for (let c = 0; c < this.dim; c++) {
-      const step = reshape(sliceAxis(dt, 0, c, c + 1), [])
+      const step = steps[c] as Value
       const half = mul(step, 0.5)
       // (I - Delta/2 A) X = [I + Delta/2 A | Delta B] as one real system on (re, im).
       const mRe = sub(eyeN, mul(aRe, half))
@@ -390,8 +395,10 @@ export class S4 extends SequenceMixer {
     let hr = s0.re
     let hi = s0.im
     const ys: Value[] = []
+    // The steps of the input come from one split along the time axis (one concatenation in the gradient).
+    const steps = l === 0 ? [] : unstack(x, 1)
     for (let t = 0; t < l; t++) {
-      const u = reshape(sliceAxis(x, 1, t, t + 1), [bs, h, 1])
+      const u = reshape(steps[t] as Value, [bs, h, 1])
       const nr = add(sub(einsum('hij,bhj->bhi', a.re, hr), einsum('hij,bhj->bhi', a.im, hi)), mul(b.re, u))
       const ni = add(add(einsum('hij,bhj->bhi', a.re, hi), einsum('hij,bhj->bhi', a.im, hr)), mul(b.im, u))
       hr = nr
@@ -553,9 +560,12 @@ export class S5 extends SequenceMixer {
       let hi = s0?.im ?? zeros([bs, p])
       const rs: Value[] = []
       const is: Value[] = []
+      // The steps of the input parts come from one split along the time axis (one concatenation in the gradient).
+      const urs = l === 0 ? [] : unstack(bu.re, 1)
+      const uis = l === 0 ? [] : unstack(bu.im, 1)
       for (let t = 0; t < l; t++) {
-        const ur = reshape(sliceAxis(bu.re, 1, t, t + 1), [bs, p])
-        const ui = reshape(sliceAxis(bu.im, 1, t, t + 1), [bs, p])
+        const ur = urs[t] as Value
+        const ui = uis[t] as Value
         const nr = add(sub(mul(a.re, hr), mul(a.im, hi)), ur)
         const ni = add(add(mul(a.re, hi), mul(a.im, hr)), ui)
         hr = nr
