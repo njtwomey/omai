@@ -171,11 +171,8 @@ describe('graph matrices', () => {
         expect(toArray(laplacian(g, { weighted }))).toEqual(toArray(reference(adjacencyMatrix(g, { weighted }))))
       }
     }
-    expect(
-      toArray(laplacian(negative))
-        .flat()
-        .some((x) => Object.is(x, -0)),
-    ).toBe(true)
+    const flat = (x: unknown): number[] => (Array.isArray(x) ? x.flatMap(flat) : [x as number])
+    expect(flat(toArray(laplacian(negative))).some((x) => Object.is(x, -0))).toBe(true)
     // The adjacency matrix itself takes the tensor route and gives the same.
     expect(toArray(laplacian(adjacencyMatrix(negative)))).toEqual(toArray(laplacian(negative)))
   })

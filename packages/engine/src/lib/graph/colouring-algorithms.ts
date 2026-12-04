@@ -394,7 +394,11 @@ export const independentSetContract: Contract<unknown, IndependentSetPath> = def
   'mis/chosen': tensor({ role: 'state', shape: ['chosen'], description: 'the nodes chosen so far, ascending' }),
 })
 
-/** The state of {@link maximalIndependentSetAlgorithm}. */
+/**
+ * The state of {@link maximalIndependentSetAlgorithm}. A step takes the nodes that stop being free out of `free` and puts
+ * the chosen one into `chosen` in place, so the states of one run share both lists: keep a `snapshot` of a state you want
+ * to look at later.
+ */
 export interface IndependentSetState {
   /** The nodes chosen, ascending. */
   readonly chosen: readonly number[]
@@ -423,7 +427,8 @@ export interface IndependentSetProperties {
 /**
  * Maximal independent sets as a steppable algorithm: each step adds one free node to the set and frees none of its
  * neighbours. With no key the node of least remaining degree goes first; with a key nodes are considered in a random
- * order. Nodes given in `nodes` are in the set from the start.
+ * order. Nodes given in `nodes` are in the set from the start. A run costs O((n + m) log n) for the choices (a heap of
+ * degrees for the minimum-degree rule) plus one pass over the free list per step.
  *
  * @param g - The graph (directions ignored).
  * @param options - Nodes to include, and a key for a random set.

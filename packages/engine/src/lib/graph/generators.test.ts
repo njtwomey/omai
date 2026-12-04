@@ -9,6 +9,7 @@ import {
   degree,
   edgeList,
   erdosRenyiGraph,
+  type Graph,
   gnmRandomGraph,
   isDag,
   kNearestNeighbourGraph,
