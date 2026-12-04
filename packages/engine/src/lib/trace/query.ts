@@ -5,6 +5,7 @@
  */
 
 import type { Json } from '../base/index.ts'
+import { readerOf } from './_tape.ts'
 import type {
   EndEvent,
   EpisodeEvent,
@@ -26,6 +27,16 @@ function inRun(e: TraceEvent, runId: string | undefined): boolean {
   return runId === undefined || e.runId === runId
 }
 
+/** The `run` events of a trace, in order: from the index when the run is a view of a tape, else by a scan. */
+function runEventsOf(run: Run): readonly RunEvent[] {
+  return readerOf(run)?.runEvents() ?? run.events.filter((e): e is RunEvent => e.type === 'run')
+}
+
+/** The `end` events of a trace, in order. */
+function endEventsOf(run: Run): readonly EndEvent[] {
+  return readerOf(run)?.endEvents() ?? run.events.filter((e): e is EndEvent => e.type === 'end')
+}
+
 /**
  * The values of one metric over steps, for plotting.
  *
@@ -44,6 +55,8 @@ function inRun(e: TraceEvent, runId: string | undefined): boolean {
  * ```
  */
 export function metricSeries(run: Run, name: string, runId?: string): Series {
+  const view = readerOf(run)
+  if (view !== undefined) return view.metricSeries(name, runId)
   const steps: number[] = []
   const values: number[] = []
   for (const e of run.events) {
@@ -69,6 +82,8 @@ export function metricSeries(run: Run, name: string, runId?: string): Series {
  * ```
  */
 export function tensorSeries(run: Run, name: string, runId?: string): TensorEvent[] {
+  const view = readerOf(run)
+  if (view !== undefined) return view.tensorSeries(name, runId)
   return run.events.filter((e): e is TensorEvent => e.type === 'tensor' && e.name === name && inRun(e, runId))
 }
 
@@ -85,6 +100,8 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
  * ```
  */
 export function messages(run: Run, kind?: string): MessageEvent[] {
+  const view = readerOf(run)
+  if (view !== undefined) return view.messages(kind)
   return run.events.filter((e): e is MessageEvent => e.type === 'message' && (kind === undefined || e.kind === kind))
 }
 
@@ -122,6 +139,8 @@ export function subSteps<E extends Json = Json>(
   run: Run,
   options: { readonly step?: number; readonly kind?: string | readonly string[]; readonly runId?: string } = {},
 ): SubStep<E>[] {
+  const view = readerOf(run)
+  if (view !== undefined) return view.subSteps<E>(options)
   const kinds =
     options.kind === undefined ? undefined : typeof options.kind === 'string' ? [options.kind] : options.kind
   const seen = new Map<string, number>()
@@ -152,6 +171,8 @@ export function subSteps<E extends Json = Json>(
  * ```
  */
 export function episodes(run: Run, runId?: string): EpisodeEvent[] {
+  const view = readerOf(run)
+  if (view !== undefined) return view.episodes(runId)
   return run.events.filter((e): e is EpisodeEvent => e.type === 'episode' && inRun(e, runId))
 }
 
@@ -168,6 +189,8 @@ export function episodes(run: Run, runId?: string): EpisodeEvent[] {
  * ```
  */
 export function frames(run: Run, runId?: string): { readonly step: number; readonly frame: Json }[] {
+  const view = readerOf(run)
+  if (view !== undefined) return view.frames(runId)
   return run.events
     .filter((e): e is FrameEvent => e.type === 'frame' && inRun(e, runId))
     .map((e) => ({ step: e.step, frame: e.frame }))
@@ -192,8 +215,8 @@ export interface RunNode {
  * ```
  */
 export function runTree(run: Run): RunNode[] {
-  const runs = run.events.filter((e): e is RunEvent => e.type === 'run')
-  const ends = new Map(run.events.filter((e): e is EndEvent => e.type === 'end').map((e) => [e.runId, e]))
+  const runs = runEventsOf(run)
+  const ends = new Map(endEventsOf(run).map((e) => [e.runId, e]))
   const build = (r: RunEvent): RunNode => ({
     run: r,
     end: ends.get(r.runId),
@@ -215,7 +238,7 @@ export function runTree(run: Run): RunNode[] {
  */
 export function summary(run: Run): Record<string, EndEvent> {
   const out: Record<string, EndEvent> = {}
-  for (const e of run.events) if (e.type === 'end') out[e.runId] = e
+  for (const e of endEventsOf(run)) out[e.runId] = e
   return out
 }
 
@@ -242,10 +265,10 @@ export function diffRuns(
   readonly status?: [string | undefined, string | undefined]
   readonly metrics: Record<string, [number | undefined, number | undefined]>
 } {
-  const ra = a.events.find((e): e is RunEvent => e.type === 'run')
-  const rb = b.events.find((e): e is RunEvent => e.type === 'run')
-  const ea = a.events.find((e): e is EndEvent => e.type === 'end' && e.runId === ra?.runId)
-  const eb = b.events.find((e): e is EndEvent => e.type === 'end' && e.runId === rb?.runId)
+  const ra = runEventsOf(a)[0]
+  const rb = runEventsOf(b)[0]
+  const ea = endEventsOf(a).find((e) => e.runId === ra?.runId)
+  const eb = endEventsOf(b).find((e) => e.runId === rb?.runId)
   const ca = (ra?.config ?? {}) as Record<string, Json>
   const cb = (rb?.config ?? {}) as Record<string, Json>
   const config: Record<string, [Json | undefined, Json | undefined]> = {}

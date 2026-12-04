@@ -169,7 +169,11 @@ export interface FrameEvent {
   readonly frame: Json
 }
 
-/** A serialised algorithm state from which the run can resume. */
+/**
+ * A serialised algorithm state from which the run can resume. A recorder may make the event before the state is encoded:
+ * `state` is then read from a copy of the algorithm state the first time it is asked for (an export, a worker transfer, a
+ * seek), and reads as the same JSON an eager encoding gives.
+ */
 export interface CheckpointEvent {
   readonly type: 'checkpoint'
   readonly runId: string

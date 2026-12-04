@@ -15,6 +15,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
+import { captureState } from './_capture.ts'
 import { keyTags } from './_keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
@@ -122,7 +123,13 @@ export interface Algorithm<S, K extends string = string> {
   /** A status to stop with, or `undefined` to continue. */
   done?(state: S, t: number): RunStatus | undefined
   observe?(state: S, t: number): Observation
-  /** Serialise a state for checkpoints (and restore it), enabling resume and seek. */
+  /**
+   * Serialise a state for checkpoints (and restore it), enabling resume and seek. A checkpoint is taken when the step is
+   * taken, as a copy of the state ({@link snapshot} when the algorithm has one, else a generic copy of what
+   * `stateToJson` accepts), and `serialise` runs on that copy the first time the checkpoint's `state` is read (an export, a
+   * worker transfer, a seek): so `serialise` must be a function of the state alone, not of anything else that changes
+   * after the step. A state the generic copy refuses (a map, a set, a class instance) is serialised at once.
+   */
   serialise?(state: S): Json
   deserialise?(json: Json): S
   /**
@@ -131,6 +138,14 @@ export interface Algorithm<S, K extends string = string> {
    * {@link snapshotOf}); the stepping itself never calls it. Omitted, a state is kept as it is.
    */
   snapshot?(state: S): S
+  /**
+   * The states are never changed after `step` returns, and nothing they hold is (a copy-on-write or persistent
+   * structure): a checkpoint then keeps the state itself, with no copy, and `serialise` runs on it when the checkpoint's
+   * `state` is first read. Declared only where a test proves it (`expectCheckpointsEqual` of `testing/checkpoints.ts` runs
+   * the algorithm with the state kept by reference, by copy and encoded at once, and compares the checkpoints); a state
+   * that a later step changes in place makes a wrong checkpoint without a word. Default `false`.
+   */
+  readonly persistent?: boolean
 }
 
 /**
@@ -269,7 +284,7 @@ function stepper<S>(
   }
   const mark = (state: S, t: number): void => {
     if (run.enabled && algorithm.serialise !== undefined && shouldRecord(run.policy, { kind: 'checkpoint' }, t)) {
-      run.checkpoint(t, algorithm.serialise(state))
+      run.checkpoint(t, captureState(algorithm, state))
     }
   }
   return {

@@ -10,6 +10,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
+import { captureState } from './_capture.ts'
 import { keyTags } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
@@ -190,7 +191,11 @@ export interface Session<S, C extends Config = Config, K extends string = string
   probe(t: number, path: K, args?: Json): Derived
   /** A bespoke record of the method, from the tape so far. */
   project(name: string, options?: Json): Derived | undefined
-  /** The tape so far. */
+  /**
+   * The tape so far, as a view made in constant time: it reads the live tape as it stood at the call, so a page may call
+   * it at every version and read a series for each chart without copying the events. `tapeOf(session.run())` is the tape
+   * itself (for code that wants only the events added since it last looked), when the session keeps one.
+   */
   run(): Run
   /** The steps at which an event has fired so far. */
   stepsOf(event: K): readonly number[]
@@ -301,7 +306,7 @@ export function session<S, C extends Config, K extends string = string>(
   const due = (t: number): boolean => run.enabled && (everyStep || resolved.logs.some((l) => sched.due(l.path, t)))
   let slice: Slice<S> | undefined = options.start === undefined ? undefined : { ...options.start }
   if (slice !== undefined && raw.serialise !== undefined && run.wants('checkpoint'))
-    run.checkpoint(slice.t, raw.serialise(slice.state))
+    run.checkpoint(slice.t, captureState(raw, slice.state))
   // Without a past, a fork keeps its first state to replay from (off the tape, which holds no checkpoints).
   const origin: CheckpointEvent | undefined =
     slice !== undefined && !past && raw.serialise !== undefined
@@ -329,8 +334,8 @@ export function session<S, C extends Config, K extends string = string>(
     const now = current()
     if (t === now.t) return now.state
     if (t > now.t || t < 0) throw new OmaiError('value', `${method.name}: step ${t} has not been reached`)
-    // `seek` only reads the tape: hand it the live events, not a copy of all of them.
-    if (past && rec !== undefined) return seek(raw, { schema: 'omai.run/1', events: rec.events }, t, { key: root })
+    // `seek` only reads the tape: a view of it, which finds its checkpoint in the index.
+    if (past && rec !== undefined) return seek(raw, rec.run(), t, { key: root })
     // Without a past the run is replayed from its start, with the same keys: from `init`, or from a fork's first state.
     if (options.start === undefined) return runAlgorithm(raw, { key: root, maxSteps: t }).state
     if (origin === undefined)

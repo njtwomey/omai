@@ -7,6 +7,15 @@ AT-6b (checkpoints kept as structured copies, JSON only at export). The owner ap
 (`docs/code-review/decisions.md`, "Interfaces and defaults" 3 and "Design items"); this note is the design they asked for
 before any code.
 
+## Status
+
+Items 1 to 3 of the recommendation are built (the indexed tape and the view, the readers and `seek` on the index, the lazily
+encoded checkpoint); the worker's delta and `RemoteSession` on `since` (item 4's third commit) are not. Where the build differs from
+the design: `resume` and `seek` decode the checkpoint's JSON (encoded once on first read and kept), not the copy, because a
+`deserialise` need not be the exact inverse of a `serialise` and a seek must return what it returned before; `stepsOf` still
+copies its list (it is the scheduler's, not the tape's); the tape behind `session.run()` is reached with `tapeOf(run)`, not a `Session.tape` member (the render package's `ReplaySession`
+already has a private `tape`, and no session of it needs to change); `persistent` is declared by no algorithm yet (`testing/checkpoints.ts` is the test that has to pass first).
+
 ## Recommendation
 
 1. Make the recorder's tape an append-only log with an index per path that is built on read, not on write: a read
