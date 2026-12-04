@@ -9381,7 +9381,11 @@ library for the same computation. They do not set a higher bar than that library
   calibration (`ARGS="--only <keys>"`, `--ratio`). Heavy and periodic, not part of `make verify` or `make check`. `scripts/perf/` also
   holds the experiment of `docs/probprog/ep-perf-tensor-study.md` (`tensor-grid-study.ts`, the pair integrator in tensor operations
   against the library's; `tensor-ops-floor.ts`, the per-op overhead of the tensor library at grid sizes): measurement code, not wired into
-  the library.
+  the library. `scripts/perf/compare.ts` is the before and after benchmark of two source trees (`node scripts/perf/compare.ts --before <root>
+  --after <root>`, run under `.scratch/heavy.sh` by the agents): about 80 workloads of the public API that exist in both trees
+  (`scripts/perf/workloads/<group>.ts`, typed against the newer tree and loaded from either), each sampled in a fresh process per tree
+  alternating A B A B (`workload-run.ts` times one sample), with the median, range and gain per workload and a hash of each result so a
+  changed result is marked; it writes `docs/perf/before-after-2026-12.md` (and the raw samples as `.json`, merged across runs by group).
 - `scripts/ep-report.ts` (`make ep-report`, `make ep-report-check`; `make ep-check` runs the check after its tests): writes
   `docs/probprog/ep-status.md` from the code (the operator registry by mode, `epCoverage` and `vmpCoverage`, the atoms by family, the gaps
   with the refusals they derive, the directions) so the status page cannot go stale, and reads the atlas `docs/probprog/ep-priors.md`
