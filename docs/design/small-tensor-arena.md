@@ -125,6 +125,46 @@ Hazards, in the prototype:
 | does it 2,000 times with a 64-value temporary each time | +1.0 to 2.1 MB of array buffers | +61.7 MB (a 32 KB chunk each) | not measured |
 | stores a traced temporary | an error when it is used | the same | the same |
 
+## Re-measurement after the tensor batches (2026-12-04)
+
+The note's rule was to build the arena only if L-BFGS and NUTS still gain 1.1 times or more once the composites (TB-4, 11, 13, 21)
+had merged. They have, together with the kernel and follow-up batches (`main` at `edaec6986`). A prototype of the safe
+variant exactly as specified (fresh 32 KB chunks per outermost call, never reused, arrays of 65 to 4,096 bytes, 4 MB at most
+a call, `valueAndGrad` scoped and copying out) was built in a worktree and switched on and off at run time, so both arms run in
+one process, alternating block by block (15 to 31 rounds a run, the order swapped every round). The machine was shared (load
+average 7 to 30), so every figure is a ratio, plain allocator time over arena time (above 1 is faster), as the median over
+the rounds. Four runs of the exact variant, one of them on CPU time instead of wall time.
+
+| workload | arena allocations a gradient | exact safe variant, range of the run medians | the note's figure |
+| --- | --- | --- | --- |
+| L-BFGS, 20-d Rosenbrock, 60 steps | 26 | 1.12 to 1.34 (CPU time 1.31) | 1.18 to 1.44 |
+| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 10 (28 in the note) | 0.97 to 1.06 | 1.11 to 1.28 |
+| the logistic gradient alone | 10, 320 bytes each | 0.97 to 1.06 | not taken |
+| MLP gradient, 16 x 8 x 16 | not counted | 0.87 to 1.04 | 1.04 to 1.11 |
+
+The L-BFGS gain is as before. NUTS does not clear 1.1: the composites removed most of the temporaries of a logistic gradient (28
+arena allocations became 10), and the fixed price of a chunk is now about what the ten views save. A 32 KB chunk costs about
+3 us however little of it a call uses, and a call that uses 3.2 KB pays for 32 KB: ten views save about 4.5 us, the chunk takes 3
+us, and the scope and the copy-out add a little more, against a gradient of 13 us.
+
+The cost of the chunk is the lever. The same prototype with chunks of 4 KB (arrays of up to 4,096 bytes then take a chunk of their
+own; one run on wall time and one on CPU time, medians, with the ratio of the fastest blocks in brackets):
+
+| workload | 4 KB chunks, wall time | 4 KB chunks, CPU time |
+| --- | --- | --- |
+| L-BFGS | 1.47 (1.43) | 1.41 (1.28) |
+| NUTS | 1.18 (1.11) | 1.22 (1.29) |
+| the logistic gradient alone | 1.18 (1.13) | 1.25 (1.19) |
+| MLP gradient | 0.99 (0.99) | 1.02 (0.98) |
+
+Chunks of 8 KB were in between (NUTS 1.13, with its fastest blocks at 1.03). These are uniform chunk sizes in a prototype; a first
+chunk of 4 KB followed by larger ones was not measured. L-BFGS, a NUTS chain and a Hessian gave the same bits with and without the
+arena in the prototype (compared as JSON text).
+
+Outcome: the exact variant does not clear the bar on NUTS, so by the rule above it was not built beyond the prototype and nothing
+of it is merged. Leaving allocation alone is the first choice of D1; the other is to change D3's chunk size (a small first chunk
+that grows), which the numbers above support and which needs the owner's yes, since D3 fixed it at 32 KB.
+
 ## Design
 
 ### Scope and the slab
