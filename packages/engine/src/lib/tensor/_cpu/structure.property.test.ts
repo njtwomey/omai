@@ -128,6 +128,30 @@ describe('matmul in 4 x 4 blocks against the plain loop', () => {
     })
   }
 
+  it('float64: every small product (up to four rows, columns and terms), with and without transposed operands', () => {
+    // The matrices below one block of four take their own loops: a matrix times a vector, and unit and general strides.
+    for (let m = 0; m <= 4; m++)
+      for (let k = 0; k <= 4; k++)
+        for (let n = 0; n <= 4; n++)
+          for (const [transA, transB] of [
+            [false, false],
+            [true, false],
+            [false, true],
+            [true, true],
+          ] as const)
+            for (const special of [false, true]) {
+              const sa = transA ? [3, k, m] : [3, m, k]
+              const sb = transB ? [1, n, k] : [1, k, n]
+              const a = make('float64', sa, m + n, special)
+              const b = make('float64', sb, k + 1, special)
+              same(
+                cpu.matmul(a, b, transA, transB).data,
+                referenceProduct(a, b, transA, transB).data,
+                `${m} x ${k} x ${n}${transA ? ', A^T' : ''}${transB ? ', B^T' : ''}`,
+              )
+            }
+  })
+
   it('keeps the sign of a zero sum, an infinity and a NaN to their own entries', () => {
     // Every product is -0: the sum from +0 is +0, in the tiles and at the edges.
     const negZero = cpu.wrap('float64', [5, 3], new Float64Array(15).fill(-0))
@@ -216,6 +240,33 @@ describe('strided copies against the walk with a callback', () => {
         ),
         { numRuns: RUNS },
       )
+    })
+  }
+
+  for (const dtype of ['float64', 'float32', 'int32', 'bool'] as const) {
+    it(`transpose of a large matrix in ${dtype}: the tiled copy, ragged edges and a leading axis of 1`, () => {
+      // 275,600 elements and over: past the size where a matrix is copied in tiles of 32 x 32, with edges that are not whole tiles.
+      for (const shape of [
+        [520, 530],
+        [530, 520],
+        [1, 600, 450],
+        [1024, 260],
+      ]) {
+        const x = make(dtype, shape, 2, true)
+        const perm = shape.length === 3 ? [0, 2, 1] : [1, 0]
+        const outShape = perm.map((p) => shape[p] ?? 1)
+        const strides = stridesOf(shape)
+        same(
+          cpu.transpose(x, perm).data,
+          referenceGather(
+            x,
+            outShape,
+            perm.map((p) => strides[p] ?? 0),
+            0,
+          ),
+          `transpose ${JSON.stringify(shape)}`,
+        )
+      }
     })
   }
 

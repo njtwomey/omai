@@ -202,6 +202,96 @@ describe('cumulative sums and products against the lane-by-lane reference', () =
   })
 })
 
+describe('strided reductions (a gap between the reduced axes, an int32 product, no axes)', () => {
+  /** Extents that include 0 (an empty input: every output is the identity), and a rank of 0 to 5. */
+  const withEmpty = fc.array(fc.constantFrom(0, 1, 2, 3, 5), { maxLength: 5 }).chain((shape) =>
+    fc
+      .subarray(
+        shape.map((_, a) => a),
+        { minLength: 0 },
+      )
+      .map((axes) => ({ shape, axes })),
+  )
+
+  for (const dtype of ['float64', 'float32', 'int32', 'bool'] as const) {
+    for (const op of ['sum', 'prod'] as const) {
+      it(`${op} in ${dtype}: empty inputs, 0-d tensors and any axis set, bit-identical`, () => {
+        fc.assert(
+          fc.property(withEmpty, fc.nat(5), fc.boolean(), fc.boolean(), ({ shape, axes }, seed, keepDims, special) => {
+            const x = make(dtype, shape, seed, special)
+            const got = cpu.reduce(op, x, axes, keepDims)
+            const want = reference(op, x, axes, keepDims)
+            expect(got.shape).toEqual(want.shape)
+            same(got.data, want.data, `${op} of ${JSON.stringify(shape)} over ${JSON.stringify(axes)}`)
+          }),
+          { numRuns: RUNS },
+        )
+      })
+    }
+  }
+
+  // Rows long enough to matter (a reduced run of 70, a kept run of 60), merged axes (the two kept axes of the last case
+  // are adjacent in storage and in the output) and a gap on every side.
+  const big: ReadonlyArray<readonly [Shape, readonly number[]]> = [
+    [
+      [4, 60, 3, 70],
+      [0, 2],
+    ],
+    [
+      [3, 50, 50],
+      [0, 2],
+    ],
+    [
+      [2, 3, 4, 70],
+      [0, 3],
+    ],
+    [
+      [5, 1, 7, 1, 6],
+      [0, 2, 4],
+    ],
+    [
+      [6, 5, 4, 3, 2],
+      [1, 3],
+    ],
+    [
+      [2, 3, 4, 5, 6],
+      [0, 1, 3],
+    ],
+  ]
+  for (const dtype of ['float64', 'float32', 'int32'] as const) {
+    it(`${dtype}: long rows, merged axes and several gaps, every operation`, () => {
+      for (const [shape, axes] of big)
+        for (const op of ['sum', 'prod', 'max', 'min'] as const)
+          for (const special of [false, true]) {
+            const x = make(dtype, shape, 3, special)
+            same(
+              cpu.reduce(op, x, axes, false).data,
+              reference(op, x, axes, false).data,
+              `${op} of ${JSON.stringify(shape)} over ${JSON.stringify(axes)}`,
+            )
+          }
+    })
+  }
+
+  it('an int32 product wraps at every step over every axis set, adjacent or not', () => {
+    const x = cpu.wrap(
+      'int32',
+      [3, 4, 5],
+      Int32Array.from({ length: 60 }, (_, i) => 2147483647 - 7 * i),
+    )
+    for (const axes of [[0], [1], [2], [0, 1], [1, 2], [0, 2], [0, 1, 2]])
+      same(cpu.reduce('prod', x, axes, false).data, reference('prod', x, axes, false).data, `int32 prod over ${axes}`)
+  })
+
+  it('the input is not changed, and a widened copy is not the result', () => {
+    const x = make('float32', [4, 5, 6], 2, false)
+    const before = Float32Array.from(x.data as Float32Array)
+    const got = cpu.reduce('sum', x, [0, 2], false)
+    same(x.data, before, 'input')
+    expect(got.data).toBeInstanceOf(Float32Array)
+  })
+})
+
 describe('a reduction over no axes', () => {
   it('folds every element into the identity (0 + -0 is +0), as the strided reference does', () => {
     for (const dtype of ['float64', 'float32', 'int32'] as const)

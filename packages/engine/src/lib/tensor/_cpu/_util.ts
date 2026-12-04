@@ -48,7 +48,10 @@ export function broadcastIndex(outShape: Shape, inShape: Shape): Int32Array {
 // The axes of a strided walk with the ones that can be merged merged: an axis of extent 1 is dropped, and an axis joins the
 // one before it when the walk steps over the pair as one run (the stride of the outer axis is the extent times the stride of
 // the inner one). A slice of whole rows becomes one run, a transpose of a matrix keeps its two axes.
-function mergeAxes(shape: Shape, strides: readonly number[]): { readonly extents: number[]; readonly steps: number[] } {
+export function mergeAxes(
+  shape: Shape,
+  strides: readonly number[],
+): { readonly extents: number[]; readonly steps: number[] } {
   const extents: number[] = []
   const steps: number[] = []
   for (let a = 0; a < shape.length; a++) {
@@ -68,7 +71,7 @@ function mergeAxes(shape: Shape, strides: readonly number[]): { readonly extents
 }
 
 // Advance the counter of the outer axes (all but the last of `extents`) by one row; returns how far the offset moves.
-function nextRow(counter: number[], extents: readonly number[], steps: readonly number[]): number {
+export function nextRow(counter: number[], extents: readonly number[], steps: readonly number[]): number {
   let delta = 0
   for (let axis = counter.length - 1; axis >= 0; axis--) {
     const c = (counter[axis] as number) + 1
@@ -106,12 +109,42 @@ export function gatherStrided<D extends DType>(
   const last = extents.length - 1
   const n = extents[last] ?? 1
   const step = steps[last] ?? 0
+  if (last === 1 && steps[0] === 1 && step > 1 && size >= TILED) {
+    gatherTiles(out, src, extents[0] as number, n, step, base)
+    return
+  }
   const counter = new Array<number>(Math.max(last, 0)).fill(0)
   let offset = base
   for (let i = 0; i < size; i += n) {
     if (step === 1 && n >= RUN && offset >= 0 && offset + n <= src.length) out.set(src.subarray(offset, offset + n), i)
     else for (let k = 0, o = offset; k < n; k++, o += step) out[i + k] = src[o] ?? 0
     offset += nextRow(counter, extents, steps)
+  }
+}
+
+// A transpose of a matrix with at least this many elements is copied in tiles: a row of the output reads a column of the
+// source, a line of memory per element, and once the matrix outgrows the cache every line is fetched again for each of
+// its eight elements (1024 x 1024: 2.5 ms plain, 1.6 ms in tiles; 2048 x 2048: 21 ms, 8 ms; 500 x 500 is the same).
+const TILED = 1 << 18
+
+// The transpose-like gather `out[i * n + k] = src[base + i + k * step]` (`rows` x `n`, the source read down columns of
+// stride `step`) in tiles of 32 x 32, so the lines of a tile are used by all their elements while they are in cache.
+function gatherTiles<D extends DType>(
+  out: Storage<D>,
+  src: Storage<D>,
+  rows: number,
+  n: number,
+  step: number,
+  base: number,
+): void {
+  const tile = 32
+  for (let r0 = 0; r0 < rows; r0 += tile) {
+    const r1 = Math.min(r0 + tile, rows)
+    for (let k0 = 0; k0 < n; k0 += tile) {
+      const k1 = Math.min(k0 + tile, n)
+      for (let r = r0; r < r1; r++)
+        for (let k = k0, o = r * n + k0, p = base + r + k0 * step; k < k1; k++, o++, p += step) out[o] = src[p] ?? 0
+    }
   }
 }
 
@@ -146,7 +179,8 @@ export function scatterStrided<D extends DType>(
 
 /**
  * Visit every multi-index of `shape` in row-major order, tracking an offset that advances by `strides` per axis.
- * `visit(i, offset)` receives the flat output index and the strided offset.
+ * `visit(i, offset)` receives the flat output index and the strided offset. A call per element: no kernel uses it any more
+ * (they walk rows with {@link mergeAxes} and {@link nextRow}); it stays as the reference the tests compare the kernels with.
  */
 export function walkStrided(
   shape: Shape,
