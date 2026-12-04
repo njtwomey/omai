@@ -646,7 +646,7 @@ export function approximationError(exact: TensorLike, approximate: TensorLike): 
   return {
     frobenius,
     relative: scale === 0 ? (frobenius === 0 ? 0 : Number.POSITIVE_INFINITY) : frobenius / scale,
-    spectral: toFlat(svdvals(diff))[0] ?? 0,
+    spectral: toFlat(svdvals(diff, { method: 'golub-kahan' }))[0] ?? 0,
     max: item(max(abs(diff))),
   }
 }

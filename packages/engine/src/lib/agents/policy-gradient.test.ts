@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { continuousBandit, reach } from '../../testing/rl-continuous.ts'
 import { meanOf } from '../base/index.ts'
 import { cartPole } from '../environments/index.ts'
+import { cg } from '../numerics/sparse/index.ts'
 import { key } from '../random/index.ts'
 import {
   type Agent,
@@ -13,7 +14,7 @@ import {
   timeLimit,
   trainAgent,
 } from '../rl/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { tensor, toFlat, type Value } from '../tensor/index.ts'
 import { recorder, tracePolicy } from '../trace/index.ts'
 import { rowsTensor } from './_common.ts'
 import { actorCritic, type PolicyAction, prepareRollout } from './_on-policy.ts'
@@ -198,6 +199,24 @@ describe('policy-gradient building blocks', () => {
     expect(r.direction[1]).toBeCloseTo(0.2, 12)
     expect(adaptKlCoefficient(4, 0.1, 0.01)).toBe(8)
     expect(a2c(cartPole.create(), { advantages: 'gae' }).config).toMatchObject({ gaeLambda: 0.95 })
+  })
+
+  it('takes the conjugate gradient products on plain arrays: the bits of the same solver run on an operator of tensors', () => {
+    const fisher = (v: readonly number[]): number[] => [
+      4 * (v[0] ?? 0) + (v[1] ?? 0) + 0.5 * (v[2] ?? 0),
+      (v[0] ?? 0) + 3 * (v[1] ?? 0) + 0.2 * (v[2] ?? 0),
+      0.5 * (v[0] ?? 0) + 0.2 * (v[1] ?? 0) + 2 * (v[2] ?? 0),
+    ]
+    const gradient = [1, -2, 0.5]
+    const r = trpoStep(fisher, gradient, { damping: 0.1 })
+    const damped = (v: readonly number[]): number[] => fisher(v).map((x, i) => x + 0.1 * (v[i] ?? 0))
+    const reference = cg({ shape: [3, 3], matvec: (x: Value) => tensor(damped(toFlat(x))) }, tensor(gradient), {
+      rtol: 1e-12,
+      atol: 1e-14,
+      maxIterations: 15,
+    })
+    expect(r.direction).toEqual(toFlat(reference.x))
+    expect(r.iterations).toBe(reference.iterations)
   })
 
   it('rejects action spaces it cannot handle', () => {

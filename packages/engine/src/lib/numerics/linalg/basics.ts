@@ -316,7 +316,9 @@ function matrixNorm(v: Value, ord: NormOrder | undefined, moved = false): Value 
   const o = ord ?? 'fro'
   if (o === 'fro') return euclidean(v, 2)
   if (o === 'nuc') return sum(svdvals(v), -1)
-  if (o === 2) return max(svdvals(v), -1)
+  // The largest singular value needs the absolute accuracy of Golub-Kahan, eps max(s), which the Jacobi sweeps' relative accuracy of
+  // every singular value exceeds; the smallest (ord -2) does need Jacobi.
+  if (o === 2) return max(svdvals(v, { method: 'golub-kahan' }), -1)
   if (o === -2) return min(svdvals(v), -1)
   if (o === 1) return max(sum(abs(v), -2), -1)
   if (o === -1) return min(sum(abs(v), -2), -1)

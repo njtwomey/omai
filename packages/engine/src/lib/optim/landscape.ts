@@ -409,6 +409,8 @@ export function sharpness(
     const op = {
       shape: [f.n, f.n] as const,
       matvec: (v: Value): Value => fromStorage(matvec(flatOf(v)), [f.n], 'float64'),
+      // The same product on plain arrays, which the eigensolver takes when the operator has it (no tensor per product).
+      matvecKernel: (v: Float64Array): Float64Array => matvec(v),
     }
     const r = eigsh(op, 1, {
       which: 'LA',

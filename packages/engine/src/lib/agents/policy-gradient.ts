@@ -193,6 +193,8 @@ export function trpoStep(
     {
       shape: [n, n],
       matvec: (x: Value) => vectorTensor(product(toFlat(x))),
+      // The same product on plain arrays, which the conjugate gradient takes when the operator has it (no tensor per product).
+      matvecKernel: (x: Float64Array): Float64Array => Float64Array.from(product(Array.from(x))),
     },
     vectorTensor(gradient),
     { rtol: 1e-12, atol: 1e-14, maxIterations: options.cgIterations ?? 15 },

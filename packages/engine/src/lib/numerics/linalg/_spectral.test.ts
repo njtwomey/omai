@@ -7,7 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { grad, vmap } from '../../autodiff/index.ts'
 import {
   fromStorage,
+  item,
   matmul,
+  mul,
+  sliceAxis,
   square,
   stack,
   sum,
@@ -20,6 +23,7 @@ import {
 import { eighQlKernel, jacobiColumns, qrKernel, svdKernel, transposed } from './_kernels.ts'
 import { schurEigenvalues, schurKernel } from './_schur.ts'
 import { eigenvaluesKernel, eighValuesKernel, svdValuesKernel } from './_spectral.ts'
+import { norm } from './basics.ts'
 import { dgemm } from './blas.ts'
 import { eig, eigvals } from './eig.ts'
 import { eigh, eigvalsh } from './eigh.ts'
@@ -115,25 +119,19 @@ describe('eighValuesKernel', () => {
 
 describe('eigenvaluesKernel', () => {
   it('has the bits of the eigenvalues of the real Schur form, for every size to 24 and every structure', () => {
-    // The full route does not converge on matrices of the extreme scales (its reflectors square the entries) nor, at some
-    // sizes, on the matrix of ones; the values route stalls on the same matrices (it runs the same iteration).
+    // Every structure converges, the matrices of the extreme scales and of ones included (they stalled before the iteration
+    // kept its squares and products in the double range: see the scale tests of the eigenvalues).
     let compared = 0
     for (const [, shape] of KINDS)
       for (let n = 0; n <= 24; n++) {
         const a = shape(matrix(n, n, 3 * n + 2))
-        let full: { re: number[]; im: number[] }
-        try {
-          full = schurEigenvalues(schurKernel(a, n).t, n)
-        } catch {
-          expect(() => eigenvaluesKernel(a, n)).toThrow(/QR iteration did not converge/)
-          continue
-        }
+        const full = schurEigenvalues(schurKernel(a, n).t, n)
         const values = eigenvaluesKernel(a, n)
         expectSameBits(values.re, full.re)
         expectSameBits(values.im, full.im)
         compared += 1
       }
-    expect(compared).toBeGreaterThan(100)
+    expect(compared).toBe(KINDS.length * 25)
   })
 
   it('finds the roots of a polynomial from its companion matrix', () => {
@@ -502,5 +500,38 @@ describe('eigvalsh, eigvals and svdvals', () => {
     const rectangles = stack([dense(10, 3, 1), dense(10, 3, 2)])
     expectSameBits(toFlat(vmap((x: Value) => svdvals(x))(rectangles)), toFlat(svdvals(rectangles)))
     expect(toFlat(matmul(a, swapaxes(a, 0, 1))).length).toBe(25)
+  })
+})
+
+describe('the spectral norm, read from the Golub-Kahan route', () => {
+  const EPS = Number.EPSILON
+  // norm(a, 2), the H-infinity bisection, the Lipschitz bound of a network and the spectral errors of the kernel approximations need
+  // the largest singular value only: its absolute accuracy eps max(s) is the relative accuracy of the largest.
+  const dense = (m: number, n: number, seed: number): Tensor => fromStorage(matrix(m, n, seed), [m, n], 'float64')
+
+  it('norm(a, 2) is the largest singular value of the Jacobi route to a few ulps, for every shape', () => {
+    for (const [m, n] of SHAPES) {
+      const a = dense(m, n, m + n)
+      const largest = toFlat(svdvals(a))[0] ?? 0
+      expect(Math.abs(item(norm(a, 2)) - largest)).toBeLessThan(8 * EPS * largest)
+    }
+  })
+
+  it('keeps the largest of a graded matrix, singular values from 1 down to 1e-12', () => {
+    const { u, vh } = svd(dense(5, 5, 7))
+    const graded = matmul(mul(u, [1, 1e-3, 1e-6, 1e-9, 1e-12]), vh)
+    expect(Math.abs(item(norm(graded, 2)) - 1)).toBeLessThan(8 * EPS)
+    // The smallest singular value, which the Golub-Kahan route cannot keep, is what ord = -2 asks for, by the Jacobi route.
+    expect(Math.abs(item(norm(graded, -2)) / 1e-12 - 1)).toBeLessThan(1e-3)
+  })
+
+  it('has the gradient u1 v1^T, through the traced decomposition', () => {
+    const a = dense(6, 4, 3)
+    const { u, vh } = svd(a)
+    const expected = toFlat(matmul(sliceAxis(u, 1, 0, 1), sliceAxis(vh, 0, 0, 1)))
+    const got = toFlat(grad((x: Value) => norm(x, 2))(a))
+    got.forEach((x, i) => {
+      expect(Math.abs(x - (expected[i] ?? 0))).toBeLessThan(1e-10)
+    })
   })
 })

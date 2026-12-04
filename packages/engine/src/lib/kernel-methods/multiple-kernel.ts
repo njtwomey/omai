@@ -10,7 +10,7 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type Kernel, scaleKernel, sumKernel } from '../kernels/index.ts'
-import { eigvalsh, inv, solve } from '../numerics/linalg/index.ts'
+import { eigvalsh, solve } from '../numerics/linalg/index.ts'
 import {
   type GradientPath,
   gradientContract,
@@ -43,6 +43,7 @@ import {
   type Value,
 } from '../tensor/index.ts'
 import { type Algorithm, type Contract, defineContract, runAlgorithm, tensor } from '../trace/index.ts'
+import { invRidged } from './_ridged.ts'
 
 function gramsOf(grams: readonly TensorLike[], who: string): { flat: Float64Array[]; n: number } {
   if (grams.length === 0) throw new OmaiError('value', `${who}: need at least one kernel matrix`)
@@ -319,7 +320,7 @@ export function mklProblem(grams: readonly TensorLike[], y: TensorLike, lambda =
       const e = exp(v)
       const w = div(e, sum(e))
       const k = sum(mul(reshape(w, [-1, 1, 1]), stackK), 0)
-      const a = inv(add(k, mul(eye(n), lambda)))
+      const a = invRidged(add(k, mul(eye(n), lambda)))
       return mul(sum(mul(yv, matmul(a, yv))), lambda)
     },
     x0: new Array<number>(flat.length).fill(0),

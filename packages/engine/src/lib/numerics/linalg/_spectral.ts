@@ -5,7 +5,7 @@
 // traced input to the full decompositions, whose rules differentiate it.
 import { OmaiError } from '../../base/index.ts'
 import { jacobiColumns, qrKernel, scaleByPow2, scaleExponent, symmetrised, TALL_RATIO, transposed } from './_kernels.ts'
-import { schurEigenvalues } from './_schur.ts'
+import { activeStart, SQUARES_HIGH, SQUARES_LOW, schurEigenvalues, shiftColumn } from './_schur.ts'
 
 const EPS = Number.EPSILON
 
@@ -140,19 +140,30 @@ export function eighValuesKernel(input: Float64Array, n: number): Float64Array {
 /**
  * The unit Householder vector v of x (length `len`, in the first entries of the array, replaced by it), with
  * (I - 2 v v^T) x = -sign(x0) |x| e1; false, x unchanged, when x needs no reflection (its trailing entries are exactly zero).
+ * As `reflector` of `_schur.ts` does, a vector whose squares leave the double range is divided by an exact power of two first.
  */
 function householder(x: Float64Array, len: number): boolean {
-  let norm = 0
-  for (let i = 0; i < len; i++) norm += (x[i] ?? 0) * (x[i] ?? 0)
-  norm = Math.sqrt(norm)
-  const x0 = x[0] ?? 0
   let trailing = true
   for (let i = 1; i < len; i++)
     if ((x[i] ?? 0) !== 0) {
       trailing = false
       break
     }
-  if (norm === 0 || trailing) return false
+  if (trailing) return false
+  let sum = 0
+  for (let i = 0; i < len; i++) sum += (x[i] ?? 0) * (x[i] ?? 0)
+  const shift = sum > SQUARES_LOW && sum < SQUARES_HIGH ? 0 : scaleExponent(x.subarray(0, len))
+  if (shift !== 0) {
+    sum = 0
+    for (let i = 0; i < len; i++) {
+      const e = scaleByPow2(x[i] ?? 0, -shift)
+      x[i] = e
+      sum += e * e
+    }
+  }
+  const norm = Math.sqrt(sum)
+  const x0 = x[0] ?? 0
+  if (norm === 0) return false
   x[0] = x0 + (x0 >= 0 ? norm : -norm)
   let vn = 0
   for (let i = 0; i < len; i++) vn += (x[i] ?? 0) * (x[i] ?? 0)
@@ -209,10 +220,12 @@ function reflectCols(
 /**
  * The eigenvalues of a general real n x n matrix as real and imaginary parts, in the order of its real Schur form: Hessenberg
  * reduction without the orthogonal factor, then Francis double-shift QR on the active block only (the rest of the matrix and the
- * Schur vectors, which the eigenvalues do not read, are not updated). The bits of `schurEigenvalues` of `schurKernel`'s T.
+ * Schur vectors, which the eigenvalues do not read, are not updated). The bits of `schurEigenvalues` of `schurKernel`'s T,
+ * which run on the matrix scaled by an exact power of two when it is far from unit size (`schurScaledKernel`), as this does.
  */
 export function eigenvaluesKernel(input: Float64Array, n: number): { re: number[]; im: number[] } {
-  const h = input.slice()
+  const exponent = scaleExponent(input)
+  const h = exponent === 0 ? input.slice() : input.map((x) => scaleByPow2(x, -exponent))
   const v = new Float64Array(Math.max(n, 3))
   const dots = new Float64Array(n)
   // Hessenberg form. The reflection of step k acts on rows k + 1 on; its columns before k hold nothing that is read again.
@@ -224,19 +237,11 @@ export function eigenvaluesKernel(input: Float64Array, n: number): { re: number[
     reflectCols(h, n, v, len, k + 1, 0, n - 1)
   }
   for (let i = 2; i < n; i++) for (let j = 0; j < i - 1; j++) h[i * n + j] = 0
-  // Francis double-shift QR, as `schurKernel` runs it, with each step confined to the active block lo..hi.
+  // Francis double-shift QR, as `schurScaledKernel` runs it, with each step confined to the active block lo..hi.
   let hi = n - 1
   let iterations = 0
   while (hi > 0) {
-    let lo = hi
-    while (lo > 0) {
-      const s = Math.abs(h[(lo - 1) * n + lo - 1] ?? 0) + Math.abs(h[lo * n + lo] ?? 0)
-      if (Math.abs(h[lo * n + lo - 1] ?? 0) <= EPS * (s === 0 ? 1 : s)) {
-        h[lo * n + lo - 1] = 0
-        break
-      }
-      lo -= 1
-    }
+    const lo = activeStart(h, n, hi)
     if (lo === hi) {
       hi -= 1
       iterations = 0
@@ -251,7 +256,9 @@ export function eigenvaluesKernel(input: Float64Array, n: number): { re: number[
     if (iterations > 60 * n) throw new OmaiError('convergence', 'schur: QR iteration did not converge')
     francisStep(h, n, lo, hi, iterations, v, dots)
   }
-  return schurEigenvalues(h, n)
+  const { re, im } = schurEigenvalues(h, n)
+  if (exponent === 0) return { re, im }
+  return { re: re.map((x) => scaleByPow2(x, exponent)), im: im.map((x) => scaleByPow2(x, exponent)) }
 }
 
 /** One Francis double-shift QR step on the active block lo..hi (see `francisStep` of `_schur.ts`, whose arithmetic this is). */
@@ -265,25 +272,7 @@ function francisStep(
   dots: Float64Array,
 ): void {
   const at = (i: number, j: number): number => h[i * n + j] ?? 0
-  let sx: number
-  let sy: number
-  let sw: number
-  if (iterations % 10 === 0) {
-    const e = Math.abs(at(hi, hi - 1)) + Math.abs(at(hi - 1, hi - 2))
-    sx = at(hi, hi) + 0.75 * e
-    sy = sx
-    sw = -0.4375 * e * e
-  } else {
-    sx = at(hi, hi)
-    sy = at(hi - 1, hi - 1)
-    sw = at(hi, hi - 1) * at(hi - 1, hi)
-  }
-  const zz = at(lo, lo)
-  const r0 = sx - zz
-  const s0 = sy - zz
-  let x = (r0 * s0 - sw) / at(lo + 1, lo) + at(lo, lo + 1)
-  let y = at(lo + 1, lo + 1) - zz - r0 - s0
-  let w = at(lo + 2, lo + 1)
+  let [x, y, w] = shiftColumn(h, n, lo, hi, iterations)
   for (let k = lo; k <= hi - 2; k++) {
     v[0] = x
     v[1] = y

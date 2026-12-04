@@ -3093,7 +3093,7 @@
         "numpy": "2.5.4",
         "scipy": "1.18.1"
       },
-      "cases": 18
+      "cases": 27
     },
     {
       "fixture": "numerics/linalg/eigh.json",

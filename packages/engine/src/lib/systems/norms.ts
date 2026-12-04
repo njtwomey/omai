@@ -65,7 +65,7 @@ function peakGain(sys: StateSpace, w: number): Value {
   if (h.re.shape.length === 1) return reshape(sqrt(add(mul(h.re, h.re), mul(h.im, h.im))), [])
   const x = reshape(h.re, h.re.shape.slice(1) as number[])
   const y = reshape(h.im, h.im.shape.slice(1) as number[])
-  return max(svdvals(concat([concat([x, mul(y, -1)], 1), concat([y, x], 1)], 0)))
+  return max(svdvals(concat([concat([x, mul(y, -1)], 1), concat([y, x], 1)], 0), { method: 'golub-kahan' }))
 }
 
 const gainAt = (sys: StateSpace, w: number): number => numbers(peakGain(sys, w)).at(0) ?? 0
@@ -129,12 +129,12 @@ export function hinfNorm(sys: Lti, options: { readonly tol?: number } = {}): Hin
   const c = discrete ? bilinearToContinuous(s) : s
   // Map a continuous frequency of the transformed system back to the original's.
   const back = (w: number): number => (discrete ? (2 * Math.atan(w)) / s.dt : w)
-  if (n === 0) return { norm: max(svdvals(s.d)), frequency: 0 }
+  if (n === 0) return { norm: max(svdvals(s.d, { method: 'golub-kahan' })), frequency: 0 }
   // Initial lower bound: dc, infinity and the pole frequencies.
   const ps = poles(c)
   const candidates = [0, ...ps.re.map((re, i) => Math.hypot(re, ps.im[i] ?? 0)), ...ps.im.filter((v) => v > 0)]
   let best = 0
-  let gammaLow = numbers(max(svdvals(c.d))).at(0) ?? 0
+  let gammaLow = numbers(max(svdvals(c.d, { method: 'golub-kahan' }))).at(0) ?? 0
   for (const w of candidates) {
     const g = gainAt(c, w)
     if (g > gammaLow) {

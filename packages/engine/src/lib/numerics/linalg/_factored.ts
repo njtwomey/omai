@@ -225,8 +225,8 @@ const luInversePrimitive: Primitive<null> = definePrimitive<null>({
   batch: (xs, ds, p, n) => batchLeading(luInversePrimitive, xs, ds, p, n),
 })
 
-/** A^{-1} from the LU factors of A. */
-function luInverse(a: Value, lu: Value, piv: Value): Value {
+/** A^{-1} from the LU factors of A (`luFactorsOf`), differentiable to any order in A. */
+export function luInverse(a: Value, lu: Value, piv: Value): Value {
   return bind1(luInversePrimitive, [a, lu, piv], null)
 }
 
