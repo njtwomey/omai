@@ -9,9 +9,10 @@
 import { IndexedQueue } from '../../graph/index.ts'
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
-import { refreshDefined } from './_arguments.ts'
+import { type Reads, refreshDefined } from './_arguments.ts'
 import { isPulled } from './_cavities.ts'
 import { carryFinite, recordLargest } from './_restart.ts'
+import { RunningSums } from './_sums.ts'
 import { propose, resolve, sweepChange } from './_update.ts'
 import type { Plan } from './schedules.ts'
 import type { EngineSettings, ImproperCounts, MpState } from './state.ts'
@@ -25,7 +26,11 @@ export function advancerOf(
   settings: EngineSettings,
   plan: Plan,
 ): {
-  readonly candidateOf: (messages: readonly (readonly number[])[], e: number) => { eta: number[] | null; r: number }
+  readonly candidateOf: (
+    messages: readonly (readonly number[])[],
+    e: number,
+    reads?: Reads,
+  ) => { eta: number[] | null; r: number }
   readonly advance: (state: MpState) => MpState
 } {
   // The integrals the operators keep for the messages of one sweep (`OperatorContext.memo`): pure functions of their keys, so clearing
@@ -53,8 +58,12 @@ export function advancerOf(
     queued = residuals
     return q
   }
-  const candidateOf = (messages: readonly (readonly number[])[], e: number): { eta: number[] | null; r: number } => {
-    const p = propose(g, settings, messages, e, memo)
+  const candidateOf = (
+    messages: readonly (readonly number[])[],
+    e: number,
+    reads?: Reads,
+  ): { eta: number[] | null; r: number } => {
+    const p = propose(g, settings, messages, e, memo, reads)
     if (p.kind === 'blocked' || p.kind === 'failed') return { eta: null, r: 0 }
     const edge = g.edges[e] as CompiledGraph['edges'][number]
     const family = (g.variables[edge.variable] as CompiledGraph['variables'][number]).family
@@ -72,8 +81,11 @@ export function advancerOf(
     candidates: MpState['candidates'],
     residuals: readonly number[],
     pending: number,
+    sums: RunningSums | undefined,
   ): MpState => {
     const { change, beliefs } = sweepChange(g, state.start, messages)
+    // The beliefs of every variable were just added up exactly: the running sums start the next sweep from them.
+    sums?.restart(beliefs)
     memo.clear()
     return {
       messages,
@@ -92,6 +104,7 @@ export function advancerOf(
       damping: state.damping,
       restarts: state.restarts,
       restartAt: state.restartAt,
+      ...(sums === undefined ? {} : { sums: sums.seal(messages) }),
     }
   }
 
@@ -102,6 +115,8 @@ export function advancerOf(
     const s = damping === settings.damping ? settings : { ...settings, damping }
     if (residual) {
       const messages = state.messages.slice()
+      const sums = RunningSums.of(g, state, messages)
+      const reads: Reads = { frozen: false, sums, edge: -1, without: undefined }
       // The message that would move most: the top of the queue, when its residual is positive.
       const q = queueOf(state.residuals)
       const top = q.peek()
@@ -112,16 +127,20 @@ export function advancerOf(
       const written: number[] = []
       if (best >= 0) {
         const c = state.candidates[best]
-        messages[best] = resolve(
+        const old = messages[best] as Eta
+        const next = resolve(
           g,
           s,
           messages,
           best,
           c === null || c === undefined ? { kind: 'failed' } : { kind: 'message', eta: c },
           counts,
+          reads,
         )
+        messages[best] = next
+        sums?.moved(best, old, next)
         sent.push(best)
-        written.push(best, ...refreshDefined(g, settings.projection, messages, [best]))
+        written.push(best, ...refreshDefined(g, settings.projection, messages, [best], sums))
         const edge = g.edges[best] as CompiledGraph['edges'][number]
         const touched = new Set<number>()
         for (const e2 of (g.variables[edge.variable] as CompiledGraph['variables'][number]).edges) {
@@ -129,7 +148,7 @@ export function advancerOf(
             if (p.edge >= 0) touched.add(p.edge)
         }
         for (const e2 of touched) {
-          const c2 = candidateOf(messages, e2)
+          const c2 = candidateOf(messages, e2, reads)
           candidates[e2] = c2.eta
           if (Number.isNaN(residuals[e2] as number)) nans--
           if (Number.isNaN(c2.r)) nans++
@@ -145,17 +164,37 @@ export function advancerOf(
       carryFinite(state.messages, messages, written)
       const cursor = state.cursor + 1
       const updates = state.updates + sent.length
-      if (cursor >= plan.size) return endOfSweep(state, messages, counts, sent, updates, candidates, residuals, 0)
-      return { ...state, messages, cursor, updates, improper: counts, sent, candidates, residuals }
+      if (cursor >= plan.size) return endOfSweep(state, messages, counts, sent, updates, candidates, residuals, 0, sums)
+      return {
+        ...state,
+        messages,
+        cursor,
+        updates,
+        improper: counts,
+        sent,
+        candidates,
+        residuals,
+        ...(sums === undefined ? {} : { sums: sums.seal(messages) }),
+      }
     }
     const group = plan.groups[state.cursor] ?? []
     const frozen = flooding ? (state.frozen ?? state.messages) : null
     const messages = state.messages.slice()
+    const sums = RunningSums.of(g, state, messages)
     let unresolved = 0
+    // The belief of the edge's variable is read once for the update (arguments and repair check) when both read the same messages.
+    const reads: Reads = { frozen: false, sums, edge: -1, without: undefined }
+    // Flooding reads the messages frozen at the start of the sweep, which no update changes: their beliefs are added up once per sweep.
+    const frozenReads: Reads = { frozen: true, sums: undefined, edge: -1, without: undefined }
     for (const e of group) {
-      const proposal = propose(g, s, frozen ?? messages, e, memo)
+      reads.edge = e
+      reads.without = undefined
+      const proposal = propose(g, s, frozen ?? messages, e, memo, frozen === null ? reads : frozenReads)
       const dropped = counts.skipped + counts.reset
-      messages[e] = resolve(g, s, messages, e, proposal, counts)
+      const old = messages[e] as Eta
+      const next = resolve(g, s, messages, e, proposal, counts, reads)
+      messages[e] = next
+      sums?.moved(e, old, next)
       // An update that could not be computed, or that the improper policy dropped or reset, leaves the message as it was or as nothing: it has not been recomputed.
       if (
         proposal.kind === 'failed' ||
@@ -164,13 +203,23 @@ export function advancerOf(
       )
         unresolved++
     }
-    const refreshed = refreshDefined(g, settings.projection, messages, group)
+    const refreshed = refreshDefined(g, settings.projection, messages, group, sums)
     carryFinite(state.messages, messages, refreshed.length === 0 ? group : [...group, ...refreshed])
     const cursor = state.cursor + 1
     const updates = state.updates + group.length
     const pending = state.pending + unresolved
-    if (cursor >= plan.groups.length) return endOfSweep(state, messages, counts, group, updates, [], [], pending)
-    return { ...state, messages, frozen, cursor, updates, improper: counts, sent: group, pending }
+    if (cursor >= plan.groups.length) return endOfSweep(state, messages, counts, group, updates, [], [], pending, sums)
+    return {
+      ...state,
+      messages,
+      frozen,
+      cursor,
+      updates,
+      improper: counts,
+      sent: group,
+      pending,
+      ...(sums === undefined ? {} : { sums: sums.seal(messages) }),
+    }
   }
   return { candidateOf, advance }
 }

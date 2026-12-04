@@ -16,6 +16,7 @@ import type { CompiledGraph } from '../core/graph.ts'
 import type { Eta } from '../core/types.ts'
 import { advancerOf } from './_advance.ts'
 import { isStalled, restartOf } from './_restart.ts'
+import { adoptSums } from './_sums.ts'
 import { beliefOf, marginalsOf } from './cavity.ts'
 import { evidenceOf } from './evidence.ts'
 import { type Plan, planOf } from './schedules.ts'
@@ -220,9 +221,11 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
       }
     },
     serialise: (state) => stateToJson(state),
-    // A state saved before the run counted its unresolved updates has no such fields: they start at their initial values.
+    // A state saved before the run counted its unresolved updates has no such fields: they start at their initial values. The running
+    // sums of the beliefs are kept when they fit the graph (and made when read, in a state that has none).
     deserialise: (json) => {
-      const saved = stateFromJson(json) as unknown as Partial<MpState> & MpState
+      const { sums, ...saved } = stateFromJson(json) as unknown as Partial<MpState> & MpState
+      const kept = adoptSums(g, saved.messages, sums)
       return {
         ...saved,
         unresolved: saved.unresolved ?? 0,
@@ -230,6 +233,7 @@ export function messagePassingAlgorithm(g: CompiledGraph, settings: EngineSettin
         damping: saved.damping ?? settings.damping,
         restarts: saved.restarts ?? 0,
         restartAt: saved.restartAt ?? 0,
+        ...(kept === undefined ? {} : { sums: kept }),
       }
     },
   }

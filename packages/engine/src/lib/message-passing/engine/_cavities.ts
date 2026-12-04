@@ -35,6 +35,31 @@ export function beliefWithout(
   return acc
 }
 
+/**
+ * The belief of a variable of an additive family and its belief without the message of one edge, from one pass over its edges: the two
+ * sums an update reads (the belief the cavity is taken from, and the belief the improper-message check looks at). Each is accumulated
+ * in the order of the edges, as `beliefOf` and `beliefWithout` do, so both are what those return bit for bit; the edges before
+ * `edge`, which the two sums share, are added once.
+ */
+export function beliefAndWithout(
+  g: CompiledGraph,
+  messages: readonly (readonly number[])[],
+  variable: number,
+  edge: number,
+): { readonly belief: Eta; readonly without: Eta } {
+  const v = g.variables[variable] as CompiledGraph['variables'][number]
+  const acc = zeroArray(v.family.size)
+  let without: number[] | undefined
+  for (const e of v.edges) {
+    const m = messages[e] as Eta
+    if (e === edge) without = acc.slice()
+    for (let i = 0; i < acc.length; i++) acc[i] = (acc[i] as number) + (m[i] ?? 0)
+    if (without !== undefined && e !== edge)
+      for (let i = 0; i < acc.length; i++) without[i] = (without[i] as number) + (m[i] ?? 0)
+  }
+  return { belief: acc, without: without ?? acc.slice() }
+}
+
 /** Whether an edge's message is never stored: under the variational rule, a message to a defined variable from a factor that does not define it. */
 export function isPulled(g: CompiledGraph, e: number, projection: Projection): boolean {
   if (projection.hook !== 'vmp') return false
