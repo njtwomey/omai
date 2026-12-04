@@ -8,7 +8,7 @@
 import { OmaiError } from '../base/index.ts'
 import type { DistanceMetric } from '../numerics/geometry/index.ts'
 import { kNeighboursGraph } from '../numerics/spatial/index.ts'
-import { foldIn, type Key, permutation, subsample, uniform } from '../random/index.ts'
+import { foldIn, type Key, permutation, subsample, uniform, uniformStream } from '../random/index.ts'
 import { concreteOrThrow, promoteFloat, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type EdgeInput, type Graph, graph } from './graph.ts'
 
@@ -363,33 +363,77 @@ export function karateClubGraph(): Graph {
 
 /**
  * The Erdos-Renyi random graph G(n, p) (NetworkX gnp_random_graph): every pair (every ordered pair when directed) is
- * an edge independently with probability p.
+ * an edge independently with probability p. The default draws one uniform for every candidate pair, so it costs O(n^2)
+ * time and memory; `method: 'skip'` draws the gap between one edge and the next (geometric skipping, Batagelj and
+ * Brandes 2005), O(n + m), and gives a different graph for the same key.
  *
  * @param key - The random key.
  * @param n - The number of nodes.
  * @param p - The edge probability.
- * @param options - `directed` (default false).
+ * @param options - `directed` (default false) and `method`: `'exact'` (default) or `'skip'`.
  * @returns The graph.
  * @concept random-graphs
+ * @reference V. Batagelj and U. Brandes, Efficient generation of large random networks, Phys. Rev. E 71 (2005).
  * @example
  * ```ts
  * import { erdosRenyiGraph } from 'omai-engine/graph'
  * import { key } from 'omai-engine/random'
  * erdosRenyiGraph(key(0), 10, 1).edges.length // => 45
+ * erdosRenyiGraph(key(0), 10, 1, { method: 'skip' }).edges.length // => 45
  * ```
  */
-export function erdosRenyiGraph(key: Key, n: number, p: number, options: { readonly directed?: boolean } = {}): Graph {
+export function erdosRenyiGraph(
+  key: Key,
+  n: number,
+  p: number,
+  options: { readonly directed?: boolean; readonly method?: 'exact' | 'skip' } = {},
+): Graph {
   const directed = options.directed ?? false
   probability(p, 'erdosRenyiGraph')
-  const pairs: [number, number][] = []
-  for (let i = 0; i < count(n, 'erdosRenyiGraph'); i++) {
-    for (let j = directed ? 0 : i + 1; j < n; j++) if (i !== j) pairs.push([i, j])
+  if (options.method === 'skip') {
+    const next = uniformStream(key)
+    const edges: [number, number][] = []
+    for (let i = 0; i < count(n, 'erdosRenyiGraph'); i++) {
+      for (const j of successes(next, p, directed ? n - 1 : n - 1 - i))
+        edges.push([i, directed ? (j < i ? j : j + 1) : i + 1 + j])
+    }
+    return graph(edges, { nodes: n, directed })
   }
-  const u = uniform(key, [pairs.length]).data
-  return graph(
-    pairs.filter((_, k) => (u[k] ?? 1) < p),
-    { nodes: n, directed },
-  )
+  // One draw for every candidate pair in row order, read as the pairs are walked: the list of pairs is never made.
+  const u = uniform(key, [candidatePairs(count(n, 'erdosRenyiGraph'), directed)]).data
+  const edges: [number, number][] = []
+  let t = 0
+  for (let i = 0; i < n; i++) {
+    for (let j = directed ? 0 : i + 1; j < n; j++) {
+      if (i !== j && (u[t++] ?? 1) < p) edges.push([i, j])
+    }
+  }
+  return graph(edges, { nodes: n, directed })
+}
+
+/**
+ * The positions in `[0, length)` where independent trials of probability `p` succeed, in increasing order. The gap to each
+ * success is drawn from one uniform (geometric skipping), so a row costs one draw per success and one more, not one
+ * per position.
+ */
+function successes(next: () => number, p: number, length: number): number[] {
+  const hits: number[] = []
+  if (p <= 0 || length <= 0) return hits
+  if (p >= 1) {
+    for (let j = 0; j < length; j++) hits.push(j)
+    return hits
+  }
+  const scale = Math.log1p(-p)
+  for (let j = -1; ; ) {
+    j += 1 + Math.floor(Math.log1p(-next()) / scale)
+    if (j >= length) return hits
+    hits.push(j)
+  }
+}
+
+/** The number of candidate pairs of an `n`-node graph: every ordered pair of different nodes, or every unordered one. */
+function candidatePairs(n: number, directed: boolean): number {
+  return directed ? n * (n - 1) : (n * (n - 1)) / 2
 }
 
 /**
@@ -415,15 +459,21 @@ export function gnmRandomGraph(key: Key, n: number, m: number, options: { readon
   if (!Number.isInteger(m) || m < 0 || m > total) {
     throw new OmaiError('value', `gnmRandomGraph: ${m} edges do not fit in ${total} pairs`)
   }
-  const pairs: [number, number][] = []
-  for (let i = 0; i < count(n, 'gnmRandomGraph'); i++) {
-    for (let j = directed ? 0 : i + 1; j < n; j++) if (i !== j) pairs.push([i, j])
+  count(n, 'gnmRandomGraph')
+  // The chosen pair numbers are ascending, so the rows of the candidate list are walked once to find each pair.
+  const chosen = subsample(key, total, m).data
+  const edges: [number, number][] = []
+  let i = 0
+  let start = 0
+  for (const k of chosen) {
+    while (k >= start + (directed ? n - 1 : n - 1 - i)) {
+      start += directed ? n - 1 : n - 1 - i
+      i++
+    }
+    const at = k - start
+    edges.push([i, directed ? (at < i ? at : at + 1) : i + 1 + at])
   }
-  const chosen = Array.from(subsample(key, total, m).data).sort((a, b) => a - b)
-  return graph(
-    chosen.map((k) => pairs[k] ?? [0, 0]),
-    { nodes: n, directed },
-  )
+  return graph(edges, { nodes: n, directed })
 }
 
 /**
@@ -528,7 +578,9 @@ export function barabasiAlbertGraph(key: Key, n: number, m: number): Graph {
  * @param key - The random key.
  * @param sizes - Block sizes.
  * @param probs - The symmetric (for undirected graphs) block probability matrix.
- * @param options - `directed` (default false) and `selfloops` (default false).
+ * @param options - `directed` (default false), `selfloops` (default false) and `method`: `'exact'` (default, one draw per
+ *   candidate pair, O(n^2)) or `'skip'` (the gap to the next edge, O(n k + m) for k blocks, a different graph for the
+ *   same key).
  * @returns The graph.
  * @throws OmaiError with code `value` for a matrix of the wrong shape, an asymmetric one when undirected, or a
  *   probability outside [0, 1].
@@ -544,7 +596,7 @@ export function stochasticBlockModel(
   key: Key,
   sizes: readonly number[],
   probs: readonly (readonly number[])[],
-  options: { readonly directed?: boolean; readonly selfloops?: boolean } = {},
+  options: { readonly directed?: boolean; readonly selfloops?: boolean; readonly method?: 'exact' | 'skip' } = {},
 ): Graph {
   const directed = options.directed ?? false
   const selfloops = options.selfloops ?? false
@@ -562,12 +614,33 @@ export function stochasticBlockModel(
   }
   const block = sizes.flatMap((size, b) => Array.from({ length: count(size, 'stochasticBlockModel') }, () => b))
   const n = block.length
-  const pairs: [number, number][] = []
-  for (let i = 0; i < n; i++) {
-    for (let j = directed ? 0 : i; j < n; j++) if (i !== j || selfloops) pairs.push([i, j])
+  if (options.method === 'skip') {
+    // Each node against each block in turn: the trials against a block all have one probability, so the gaps between
+    // successes are drawn at once. Nodes lie block by block; an undirected pair is kept from its smaller end.
+    const next = uniformStream(key)
+    const starts = sizes.map((_, b) => sizes.slice(0, b).reduce((a, s) => a + s, 0))
+    const edges: [number, number][] = []
+    for (let i = 0; i < n; i++) {
+      for (let s = 0; s < k; s++) {
+        const lo = directed ? (starts[s] ?? 0) : Math.max(starts[s] ?? 0, i)
+        const hi = (starts[s] ?? 0) + (sizes[s] ?? 0)
+        for (const at of successes(next, probs[block[i] ?? 0]?.[s] ?? 0, hi - lo)) {
+          if (lo + at !== i || selfloops) edges.push([i, lo + at])
+        }
+      }
+    }
+    return graph(edges, { nodes: n, directed, nodeData: block.map((b) => ({ block: b })) })
   }
-  const u = uniform(key, [pairs.length]).data
-  const edges = pairs.filter(([i, j], t) => (u[t] ?? 1) < (probs[block[i] ?? 0]?.[block[j] ?? 0] ?? 0))
+  const pairs = directed ? n * n - (selfloops ? 0 : n) : (n * (n + 1)) / 2 - (selfloops ? 0 : n)
+  const u = uniform(key, [pairs]).data
+  const edges: [number, number][] = []
+  let t = 0
+  for (let i = 0; i < n; i++) {
+    const row = probs[block[i] ?? 0] ?? []
+    for (let j = directed ? 0 : i; j < n; j++) {
+      if ((i !== j || selfloops) && (u[t++] ?? 1) < (row[block[j] ?? 0] ?? 0)) edges.push([i, j])
+    }
+  }
   return graph(edges, { nodes: n, directed, nodeData: block.map((b) => ({ block: b })) })
 }
 
@@ -578,6 +651,8 @@ export function stochasticBlockModel(
  * @param key - The random key.
  * @param n - The number of nodes.
  * @param p - The edge probability.
+ * @param options - `method`: `'exact'` (default, one draw per pair, O(n^2)) or `'skip'` (the gap to the next edge,
+ *   O(n + m), a different graph for the same key).
  * @returns A directed acyclic graph.
  * @concept random-graphs
  * @example
@@ -587,9 +662,17 @@ export function stochasticBlockModel(
  * isDag(randomDag(key(0), 8, 0.5)) // => true
  * ```
  */
-export function randomDag(key: Key, n: number, p: number): Graph {
+export function randomDag(key: Key, n: number, p: number, options: { readonly method?: 'exact' | 'skip' } = {}): Graph {
   probability(p, 'randomDag')
   const order = Array.from(permutation(foldIn(key, 0), count(n, 'randomDag')).data)
+  if (options.method === 'skip') {
+    const next = uniformStream(foldIn(key, 1))
+    const edges: [number, number][] = []
+    for (let i = 0; i < n; i++) {
+      for (const j of successes(next, p, n - 1 - i)) edges.push([order[i] ?? 0, order[i + 1 + j] ?? 0])
+    }
+    return graph(edges, { nodes: n, directed: true })
+  }
   const u = uniform(foldIn(key, 1), [(n * (n - 1)) / 2]).data
   const edges: [number, number][] = []
   let t = 0

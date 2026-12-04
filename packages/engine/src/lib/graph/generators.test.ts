@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { maxOf, meanOf, minOf } from '../base/index.ts'
-import { foldIn, key } from '../random/index.ts'
+import { foldIn, key, subsample, uniform } from '../random/index.ts'
 import {
   balancedTree,
   barabasiAlbertGraph,
@@ -16,6 +16,7 @@ import {
   randomGeometricGraph,
   randomKnnGraph,
   stochasticBlockModel,
+  unrankPair,
   wattsStrogatzGraph,
   wheelGraph,
 } from './index.ts'
@@ -124,5 +125,137 @@ describe('random graph models', () => {
     expect(() => barbellGraph(1, 0)).toThrow()
     expect(cycleGraph(2).edges.length).toBe(1)
     expect(cycleGraph(1).edges.length).toBe(0)
+  })
+
+  it('walks the candidate pairs the way a list of them would be read', () => {
+    const pairsOf = (n: number, directed: boolean): [number, number][] => {
+      const pairs: [number, number][] = []
+      for (let i = 0; i < n; i++) for (let j = directed ? 0 : i + 1; j < n; j++) if (i !== j) pairs.push([i, j])
+      return pairs
+    }
+    for (const directed of [false, true]) {
+      const n = 25
+      const pairs = pairsOf(n, directed)
+      // G(n, p): one draw per candidate pair, in row order; the pair is an edge when its draw is below p.
+      const draws = uniform(key(5), [pairs.length]).data
+      const want = pairs.filter((_, t) => (draws[t] ?? 1) < 0.2)
+      expect(edgeList(erdosRenyiGraph(key(5), n, 0.2, { directed })).map(([u, v]) => [u, v])).toEqual(want)
+      // G(n, m): the numbers of the pairs drawn without replacement, ascending.
+      const chosen = Array.from(subsample(key(6), pairs.length, 40).data)
+      expect(edgeList(gnmRandomGraph(key(6), n, 40, { directed })).map(([u, v]) => [u, v])).toEqual(
+        chosen.map((k) => (directed ? pairs[k] : unrankPair(n, k))),
+      )
+    }
+  })
+
+  it('walks the pairs of a stochastic block model, loops and both directions included', () => {
+    const sizes = [3, 2, 4]
+    const probs = [
+      [0.6, 0.2, 0.3],
+      [0.2, 0.7, 0.1],
+      [0.3, 0.1, 0.5],
+    ]
+    const block = sizes.flatMap((s, b) => Array.from({ length: s }, () => b))
+    for (const directed of [false, true]) {
+      for (const selfloops of [false, true]) {
+        const pairs: [number, number][] = []
+        for (let i = 0; i < block.length; i++) {
+          for (let j = directed ? 0 : i; j < block.length; j++) if (i !== j || selfloops) pairs.push([i, j])
+        }
+        const draws = uniform(key(9), [pairs.length]).data
+        const want = pairs.filter(([i, j], t) => (draws[t] ?? 1) < (probs[block[i] ?? 0]?.[block[j] ?? 0] ?? 0))
+        const g = stochasticBlockModel(key(9), sizes, probs, { directed, selfloops })
+        expect(edgeList(g).map(([u, v]) => [u, v])).toEqual(want)
+      }
+    }
+  })
+})
+
+describe('the skip method of the random graph models', () => {
+  const tally = (graphs: Graph[]): Map<string, number> => {
+    const counts = new Map<string, number>()
+    for (const g of graphs)
+      for (const e of g.edges) counts.set(`${e.source},${e.target}`, (counts.get(`${e.source},${e.target}`) ?? 0) + 1)
+    return counts
+  }
+  const keys = Array.from({ length: 600 }, (_, i) => key(1000 + i))
+
+  it('keeps nothing at p = 0 and every pair at p = 1', () => {
+    for (const directed of [false, true]) {
+      expect(erdosRenyiGraph(key(0), 9, 0, { directed, method: 'skip' }).edges.length).toBe(0)
+      expect(erdosRenyiGraph(key(0), 9, 1, { directed, method: 'skip' }).edges.length).toBe(directed ? 72 : 36)
+    }
+    const full = [
+      [1, 1],
+      [1, 1],
+    ]
+    expect(stochasticBlockModel(key(0), [4, 5], full, { method: 'skip' }).edges.length).toBe(36)
+    expect(stochasticBlockModel(key(0), [4, 5], full, { method: 'skip', selfloops: true }).edges.length).toBe(45)
+    expect(stochasticBlockModel(key(0), [4, 5], full, { method: 'skip', directed: true }).edges.length).toBe(72)
+    expect(
+      stochasticBlockModel(key(0), [4, 5], full, { method: 'skip', directed: true, selfloops: true }).edges.length,
+    ).toBe(81)
+    const dag = randomDag(key(0), 8, 1, { method: 'skip' })
+    expect(dag.edges.length).toBe(28)
+    expect(isDag(dag)).toBe(true)
+  })
+
+  it('includes each candidate pair with probability p, independently of the others', () => {
+    const p = 0.3
+    const sd = Math.sqrt((p * (1 - p)) / keys.length)
+    for (const directed of [false, true]) {
+      const counts = tally(keys.map((k) => erdosRenyiGraph(k, 6, p, { directed, method: 'skip' })))
+      const pairs = directed ? 30 : 15
+      expect(counts.size).toBe(pairs)
+      for (const c of counts.values()) expect(Math.abs(c / keys.length - p)).toBeLessThan(5 * sd)
+    }
+  })
+
+  it('includes each pair of a block model with the probability of its blocks', () => {
+    const probs = [
+      [0.7, 0.1],
+      [0.1, 0.4],
+    ]
+    const block = [0, 0, 0, 1, 1, 1]
+    for (const directed of [false, true]) {
+      const counts = tally(
+        keys.map((k) => stochasticBlockModel(k, [3, 3], probs, { directed, selfloops: true, method: 'skip' })),
+      )
+      for (let i = 0; i < 6; i++) {
+        for (let j = directed ? 0 : i; j < 6; j++) {
+          const p = probs[block[i] ?? 0]?.[block[j] ?? 0] ?? 0
+          const sd = Math.sqrt((p * (1 - p)) / keys.length)
+          expect(Math.abs((counts.get(`${i},${j}`) ?? 0) / keys.length - p)).toBeLessThan(5 * sd)
+        }
+      }
+    }
+  })
+
+  it('draws a random order and joins each pair forwards with probability p', () => {
+    const p = 0.4
+    const sd = Math.sqrt((p * (1 - p)) / keys.length)
+    const graphs = keys.map((k) => randomDag(k, 5, p, { method: 'skip' }))
+    expect(graphs.every((g) => isDag(g))).toBe(true)
+    const either = new Map<string, number>()
+    for (const g of graphs) {
+      for (const e of g.edges) {
+        const pair = `${Math.min(e.source, e.target)},${Math.max(e.source, e.target)}`
+        either.set(pair, (either.get(pair) ?? 0) + 1)
+      }
+    }
+    expect(either.size).toBe(10)
+    for (const c of either.values()) expect(Math.abs(c / keys.length - p)).toBeLessThan(5 * sd)
+  })
+
+  it('is reproducible, differs from the exact draws, and costs O(n + m)', () => {
+    const a = erdosRenyiGraph(key(3), 40, 0.1, { method: 'skip' })
+    expect(edgeList(a)).toEqual(edgeList(erdosRenyiGraph(key(3), 40, 0.1, { method: 'skip' })))
+    expect(edgeList(a)).not.toEqual(edgeList(erdosRenyiGraph(key(3), 40, 0.1)))
+    // 20,000 nodes would need 200 million draws and a 1.6 GB array the exact way.
+    const n = 20_000
+    const big = erdosRenyiGraph(key(4), n, 3 / n, { method: 'skip' })
+    const expected = (3 * (n - 1)) / 2
+    expect(Math.abs(big.edges.length - expected)).toBeLessThan(5 * Math.sqrt(expected))
+    expect(big.n).toBe(n)
   })
 })
