@@ -4,7 +4,7 @@
  * other variants, and the Monte Carlo standard error of posterior summaries.
  */
 
-import { OmaiError, quantileOf, quantilesOf } from '../../base/index.ts'
+import { OmaiError, quantileOf, quantilesOf, selectInPlace } from '../../base/index.ts'
 import { beta } from '../../dists/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
 import { toFlat } from '../../tensor/index.ts'
@@ -16,7 +16,9 @@ import {
   invalid,
   medianOf,
   rowAutocovariance,
+  type SplitScores,
   splitHalves,
+  splitScores,
   zScale,
 } from './_draws.ts'
 
@@ -78,21 +80,27 @@ export type RhatMethod = 'rank' | 'split' | 'folded' | 'zScale' | 'identity'
  * ```
  */
 export function rhat(x: TensorLike, options: { readonly method?: RhatMethod } = {}): number {
-  const d = drawsOf(x, 'rhat')
-  const method = options.method ?? 'rank'
+  return rhatDraws(drawsOf(x, 'rhat'), options.method ?? 'rank')
+}
+
+/**
+ * {@link rhat} of draws already read; `scores` are the rank-normalised split draws, which a report that also asks for the
+ * bulk {@link ess} of the same draws shares with it (`summary`).
+ *
+ * @internal
+ */
+export function rhatDraws(d: Draws, method: RhatMethod, scores: SplitScores = splitScores(d)): number {
   // As ArviZ: every method needs two chains before splitting.
   if (invalid(d, 2)) return Number.NaN
   switch (method) {
-    case 'rank': {
-      const s = splitHalves(d)
-      return Math.max(rhatCore(zScale(s)), rhatCore(zScale(fold(s))))
-    }
+    case 'rank':
+      return Math.max(rhatCore(scores.z()), rhatCore(zScale(fold(scores.split()))))
     case 'split':
-      return rhatCore(splitHalves(d))
+      return rhatCore(scores.split())
     case 'folded':
-      return rhatCore(zScale(fold(splitHalves(d))))
+      return rhatCore(zScale(fold(scores.split())))
     case 'zScale':
-      return rhatCore(zScale(splitHalves(d)))
+      return rhatCore(scores.z())
     case 'identity':
       return rhatCore(d)
     default:
@@ -229,14 +237,23 @@ function scalarProb(prob: EssOptions['prob'], method: string): number {
  * ```
  */
 export function ess(x: TensorLike, options: EssOptions = {}): number {
-  const d = drawsOf(x, 'ess')
+  return essDraws(drawsOf(x, 'ess'), options)
+}
+
+/**
+ * {@link ess} of draws already read; `scores` are the rank-normalised split draws, which a report that also asks for the
+ * {@link rhat} of the same draws shares with it (`summary`).
+ *
+ * @internal
+ */
+export function essDraws(d: Draws, options: EssOptions = {}, scores: SplitScores = splitScores(d)): number {
   const method = options.method ?? 'bulk'
   const relative = options.relative ?? false
   if (invalid(d, 1)) return Number.NaN
   switch (method) {
     case 'bulk':
     case 'zScale':
-      return essCore(zScale(splitHalves(d)), relative)
+      return essCore(scores.z(), relative)
     case 'tail': {
       const p = options.prob ?? 0.05
       const [a, b] = typeof p === 'number' ? ([Math.min(p, 1 - p), Math.max(p, 1 - p)] as const) : p
@@ -244,7 +261,7 @@ export function ess(x: TensorLike, options: EssOptions = {}): number {
       return Math.min(essBelow(d, qa, relative), essBelow(d, qb, relative))
     }
     case 'mean':
-      return essCore(splitHalves(d), relative)
+      return essCore(scores.split(), relative)
     case 'sd': {
       const m = mean(d.data)
       return essCore(splitHalves({ ...d, data: d.data.map((v) => (v - m) ** 2) }), relative)
@@ -268,7 +285,7 @@ export function ess(x: TensorLike, options: EssOptions = {}): number {
       return essCore(zScale(splitHalves({ ...d, data: dev.map((v) => (v <= md ? 1 : 0)) })), relative)
     }
     case 'folded':
-      return essCore(zScale(fold(splitHalves(d))), relative)
+      return essCore(zScale(fold(scores.split())), relative)
     case 'identity':
       return essCore(d, relative)
     default:
@@ -328,7 +345,7 @@ export function mcse(x: TensorLike, options: { readonly method?: McseMethod; rea
 
 function mcseQuantile(d: Draws, p: number): number {
   const e = essQuantile(d, p, false)
-  const sorted = Float64Array.from(d.data).sort()
+  const sorted = Float64Array.from(d.data)
   const size = sorted.length
   let lo = 0
   let hi = size - 1
@@ -339,5 +356,10 @@ function mcseQuantile(d: Draws, p: number): number {
     lo = Math.floor(Number.isNaN(a) ? 0 : Math.max(a, 0))
     hi = Math.ceil(Number.isNaN(b) ? size - 1 : Math.min(b, size - 1))
   }
+  // Only the two order statistics are read: select them (a position off either end reads as NaN, as it did).
+  selectInPlace(
+    sorted,
+    [lo, hi].filter((at) => at >= 0 && at < size),
+  )
   return ((sorted[hi] ?? Number.NaN) - (sorted[lo] ?? Number.NaN)) / 2
 }

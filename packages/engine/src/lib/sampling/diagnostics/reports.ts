@@ -7,8 +7,8 @@
 import { OmaiError } from '../../base/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { type Chains, parameterDraws } from '../chains.ts'
-import { chainOf, drawsOf } from './_draws.ts'
-import { ess, mcse, rhat } from './convergence.ts'
+import { chainOf, drawsOf, splitScores } from './_draws.ts'
+import { essDraws, mcse, rhatDraws } from './convergence.ts'
 import { eti, hdi } from './intervals.ts'
 
 /** One row of {@link summary}: ArviZ's `summary` columns for one coordinate. */
@@ -72,6 +72,8 @@ export function summary(chains: Chains | TensorLike, options: SummaryOptions = {
     : [{ name: 'x', draws: chains }]
   return rows.map(({ name, draws }) => {
     const d = drawsOf(draws, 'summary')
+    // R-hat and the bulk ESS rank-normalise the same split draws: once per parameter.
+    const scores = splitScores(d)
     const { mean, sd } = pooledMoments(d.data)
     const [low, high] = interval === 'hdi' ? hdi(d.data, prob) : eti(d.data, prob)
     return {
@@ -80,9 +82,9 @@ export function summary(chains: Chains | TensorLike, options: SummaryOptions = {
       sd,
       low,
       high,
-      essBulk: ess(draws),
-      essTail: ess(draws, { method: 'tail', prob: options.tailProb ?? 0.05 }),
-      rhat: rhat(draws),
+      essBulk: essDraws(d, {}, scores),
+      essTail: essDraws(d, { method: 'tail', prob: options.tailProb ?? 0.05 }, scores),
+      rhat: rhatDraws(d, 'rank', scores),
       mcseMean: mcse(draws),
       mcseSd: mcse(draws, { method: 'sd' }),
     }
@@ -301,9 +303,10 @@ export function diagnose(chains: Chains, options: DiagnoseOptions = {}): Diagnos
   const highRhat: string[] = []
   const lowEss: string[] = []
   chains.names.forEach((name, i) => {
-    const x = parameterDraws(chains, i)
-    if (!(rhat(x) <= rhatMax)) highRhat.push(name)
-    if (!(Math.min(ess(x), ess(x, { method: 'tail' })) >= essThreshold)) lowEss.push(name)
+    const d = drawsOf(parameterDraws(chains, i), 'diagnose')
+    const scores = splitScores(d)
+    if (!(rhatDraws(d, 'rank', scores) <= rhatMax)) highRhat.push(name)
+    if (!(Math.min(essDraws(d, {}, scores), essDraws(d, { method: 'tail' }, scores)) >= essThreshold)) lowEss.push(name)
   })
   if (highRhat.length > 0) {
     hasErrors = true

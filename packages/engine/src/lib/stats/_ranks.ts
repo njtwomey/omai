@@ -1,21 +1,16 @@
 // Private plain-number kernels of ranking, for the loops of the rank-based tests (a tensor per call would cost more than
 // the ranking): average, minimum, maximum, dense and ordinal ranks of a list, and the sizes of its tie groups.
-import { OmaiError } from '../base/index.ts'
+import { argsortOf, OmaiError } from '../base/index.ts'
 
 /** How ties are ranked (the values of `RankMethod`). */
 export type TieMethod = 'average' | 'min' | 'max' | 'dense' | 'ordinal'
-
-/** The stable ascending order of a list (indices). */
-function order(x: ArrayLike<number>): number[] {
-  return Array.from({ length: x.length }, (_, i) => i).sort((a, b) => (x[a] ?? 0) - (x[b] ?? 0) || a - b)
-}
 
 /** 1-based ranks of a list of numbers (scipy.stats.rankdata); `name` labels the error for NaN entries. */
 export function rankKernel(x: ArrayLike<number>, method: TieMethod = 'average', name = 'ranksOf'): Float64Array {
   const n = x.length
   for (let k = 0; k < n; k++)
     if (Number.isNaN(x[k])) throw new OmaiError('value', `${name}: NaN values cannot be ranked`)
-  const idx = order(x)
+  const idx = argsortOf(x)
   const ranks = new Float64Array(n)
   let dense = 0
   let i = 0

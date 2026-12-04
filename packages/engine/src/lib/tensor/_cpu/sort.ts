@@ -1,65 +1,13 @@
+import { sortIdsByKey } from '../../base/index.ts'
 import type { Tensor } from '../tensor.ts'
 import { lanes, wrap } from './_util.ts'
 
 // Sorting along an axis. Each lane is copied out as keys, its NaN positions set aside in order (NaN sorts last in either
-// direction, as in numpy), and the other positions sorted by their keys with a stable bottom-up merge sort of an `Int32Array`:
-// insertion-sorted runs of `RUN`, then merges that take the left position on ties. Descending order sorts the negated values (`-a < -b` exactly when
-// `a > b`; -0 and +0 stay equal). Stability makes the permutation the only one in which equal values (+0 and -0 included)
-// keep their original order, so it is the permutation the comparator sort this replaces gave (`Array.prototype.sort` with
-// `a - b`: 1e5 values 35 ms, now about 10 ms).
-
-/** Runs of this many elements are insertion-sorted before the merges. */
-const RUN = 16
-
-/**
- * Sort the first `m` lane positions in `ids` by `keys[id]`, ascending and stably (the keys of those positions hold no NaN).
- * `ids2` is scratch of at least `m` elements. Returns the array that holds the result (`ids` or `ids2`).
- */
-function sortIds(keys: Float64Array, ids: Int32Array, m: number, ids2: Int32Array): Int32Array {
-  for (let lo = 0; lo < m; lo += RUN) {
-    const hi = Math.min(lo + RUN, m)
-    for (let i = lo + 1; i < hi; i++) {
-      const id = ids[i] as number
-      const key = keys[id] as number
-      let j = i - 1
-      while (j >= lo && (keys[ids[j] as number] as number) > key) {
-        ids[j + 1] = ids[j] as number
-        j--
-      }
-      ids[j + 1] = id
-    }
-  }
-  let src = ids
-  let dst = ids2
-  for (let width = RUN; width < m; width *= 2) {
-    for (let lo = 0; lo < m; lo += 2 * width) {
-      const mid = Math.min(lo + width, m)
-      const hi = Math.min(lo + 2 * width, m)
-      let i = lo
-      let j = mid
-      let o = lo
-      while (i < mid && j < hi) {
-        const a = src[i] as number
-        const b = src[j] as number
-        // Strictly less: on a tie the left one (the earlier position) goes first.
-        if ((keys[b] as number) < (keys[a] as number)) {
-          dst[o] = b
-          j++
-        } else {
-          dst[o] = a
-          i++
-        }
-        o++
-      }
-      for (; i < mid; i++, o++) dst[o] = src[i] as number
-      for (; j < hi; j++, o++) dst[o] = src[j] as number
-    }
-    const t = src
-    src = dst
-    dst = t
-  }
-  return src
-}
+// direction, as in numpy), and the other positions sorted by their keys with `sortIdsByKey` (`base`), a stable bottom-up merge
+// sort of an `Int32Array`: insertion-sorted runs, then merges that take the left position on ties. Descending order sorts the
+// negated values (`-a < -b` exactly when `a > b`; -0 and +0 stay equal). Stability makes the permutation the only one in which
+// equal values (+0 and -0 included) keep their original order, so it is the permutation the comparator sort this replaces gave
+// (`Array.prototype.sort` with `a - b`: 1e5 values 35 ms, now about 10 ms).
 
 export function argsort(x: Tensor, axis: number, descending: boolean): Tensor<'int32'> {
   const { outer, n, inner } = lanes(x.shape, axis)
@@ -85,7 +33,7 @@ export function argsort(x: Tensor, axis: number, descending: boolean): Tensor<'i
           m++
         }
       }
-      const sorted = sortIds(keys, ids, m, ids2)
+      const sorted = sortIdsByKey(keys, ids, m, ids2)
       for (let i = 0; i < m; i++) out[base + i * inner] = sorted[i] as number
       for (let i = 0; i < nan; i++) out[base + (m + i) * inner] = nans[i] as number
     }

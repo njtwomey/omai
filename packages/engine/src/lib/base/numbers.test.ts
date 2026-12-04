@@ -4,6 +4,7 @@ import {
   allFinite,
   argmaxOf,
   argminOf,
+  argsortOf,
   argTopKOf,
   clamp,
   factorialOf,
@@ -22,8 +23,10 @@ import {
   quantilesOf,
   range,
   roundHalfEven,
+  selectInPlace,
   sigmoidOf,
   softmaxOf,
+  sortIdsByKey,
   toRows,
   varianceOf,
 } from './index.ts'
@@ -382,5 +385,129 @@ describe('quantilesOf and toRows against the per-call and nested forms they repl
     ] as const)
       expect(toRows(flat, n, d), `${n} x ${d}`).toEqual(toRowsBefore(flat, n, d))
     expect(() => toRows([1], Infinity, 1)).toThrow(RangeError)
+  })
+})
+
+/** Lists with ties, signed zeros, infinities and NaN, of the lengths where the sort kernels change their way. */
+function sortCases(): number[][] {
+  let state = 2024
+  const next = (): number => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return state / 4294967296
+  }
+  return [0, 1, 2, 3, 15, 16, 17, 31, 32, 33, 100, 255, 257, 1000, 4097].flatMap((n) =>
+    [0, 0.5, 0.05].map((step) =>
+      Array.from({ length: n }, () => {
+        const u = next()
+        if (u < 0.02) return Number.POSITIVE_INFINITY
+        if (u < 0.04) return Number.NEGATIVE_INFINITY
+        if (u < 0.08) return u < 0.06 ? 0 : -0
+        const v = (next() - 0.5) * 10
+        return step === 0 ? v : Math.round(v / step) * step
+      }),
+    ),
+  )
+}
+
+describe('argsortOf and sortIdsByKey', () => {
+  it('sort stably, NaN last in its own order, the zeros of both signs equal', () => {
+    expect(Array.from(argsortOf([3, 1, 2, 1]))).toEqual([1, 3, 2, 0])
+    expect(Array.from(argsortOf([2, Number.NaN, 1, Number.NaN, 0]))).toEqual([4, 2, 0, 1, 3])
+    expect(Array.from(argsortOf([0, -0, 0, -0]))).toEqual([0, 1, 2, 3])
+    expect(Array.from(argsortOf([Number.POSITIVE_INFINITY, 1, Number.NEGATIVE_INFINITY, 1]))).toEqual([2, 1, 3, 0])
+    expect(Array.from(argsortOf([]))).toEqual([])
+    expect(Array.from(argsortOf(Float64Array.of(2, 1)))).toEqual([1, 0])
+  })
+  it('give the permutation of the stable comparator sort, at lengths around the runs and the merges', () => {
+    for (const x of sortCases()) {
+      const finite = x.map((v) => v)
+      // The comparator sort of the indices: stable, so ties keep their order. Infinities tie with themselves (NaN difference).
+      const expected = Array.from({ length: x.length }, (_, i) => i).sort((a, b) => {
+        const d = (finite[a] as number) - (finite[b] as number)
+        return Number.isNaN(d) ? 0 : d
+      })
+      expect(Array.from(argsortOf(x))).toEqual(expected)
+    }
+  })
+  it('sortIdsByKey sorts the first m ids by their keys and returns the buffer that holds them', () => {
+    const keys = Float64Array.of(5, 3, 9, 3, 1)
+    const ids = Int32Array.of(0, 1, 2, 3, 4)
+    const scratch = new Int32Array(5)
+    const sorted = sortIdsByKey(keys, ids, 4, scratch)
+    expect(Array.from(sorted.subarray(0, 4))).toEqual([1, 3, 0, 2])
+    expect(sortIdsByKey(keys, Int32Array.of(4, 3, 2, 1, 0), 5, scratch).subarray(0, 5)).toEqual(
+      Int32Array.of(4, 3, 1, 0, 2),
+    )
+  })
+})
+
+describe('selectInPlace', () => {
+  it('puts the entries a sort would at the asked positions, whatever the other entries do', () => {
+    for (const x of sortCases()) {
+      const sorted = Float64Array.from(x).sort()
+      const n = x.length
+      if (n === 0) continue
+      for (const positions of [
+        [0],
+        [n - 1],
+        [n >> 1],
+        [0, n - 1],
+        [n >> 2, n >> 1, (3 * n) >> 2],
+        [(n - 1) >> 1, ((n - 1) >> 1) + 1],
+      ]) {
+        const ps = positions.filter((p) => p < n)
+        const copy = Float64Array.from(x)
+        selectInPlace(copy, ps)
+        for (const p of ps) expect(Object.is(copy[p], sorted[p]), `n=${n} position ${p}`).toBe(true)
+        // Only rearranged: the same numbers are still there.
+        expect(Float64Array.from(copy).sort()).toEqual(sorted)
+      }
+    }
+  })
+  it('sorts in full for many positions, and for NaN or a negative zero, which a comparison selection cannot place', () => {
+    const many = Float64Array.of(9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
+    selectInPlace(many, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(Array.from(many)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    const zeros = Float64Array.of(3, 0, -0, 2, 0, -0, 1)
+    selectInPlace(zeros, [1])
+    expect(Object.is(zeros[1], -0)).toBe(true)
+    const nan = Float64Array.of(3, Number.NaN, 1, 2)
+    selectInPlace(nan, [3])
+    expect(nan[3]).toBeNaN()
+    expect(nan[2]).toBe(3)
+  })
+  it('accepts no positions and repeated ones, and rejects a position outside the list', () => {
+    const x = Float64Array.of(3, 1, 2)
+    expect(selectInPlace(x, [])).toBe(x)
+    selectInPlace(x, [1, 1, 1])
+    expect(x[1]).toBe(2)
+    for (const bad of [-1, 3, 1.5, Number.NaN])
+      expect(() => selectInPlace(Float64Array.of(3, 1, 2), [bad])).toThrow(/position/)
+  })
+  it('settles a long run of equal values and sorted or reversed input without trouble', () => {
+    const n = 50000
+    const flat = new Float64Array(n).fill(7)
+    selectInPlace(flat, [n >> 1])
+    expect(flat[n >> 1]).toBe(7)
+    const up = Float64Array.from({ length: n }, (_, i) => i)
+    selectInPlace(up, [12345])
+    expect(up[12345]).toBe(12345)
+    const down = Float64Array.from({ length: n }, (_, i) => n - i)
+    selectInPlace(down, [999, 40000])
+    expect([down[999], down[40000]]).toEqual([1000, 40001])
+  })
+})
+
+describe('quantileOf and quantilesOf, by selection', () => {
+  it('give the values of the sorted input, bit for bit, on lists with ties, zeros of both signs and infinities', () => {
+    const levels = [0, 0.01, 0.25, 0.5, 0.75, 0.9, 0.999, 1]
+    for (const x of sortCases()) {
+      if (x.length === 0) continue
+      const sorted = Float64Array.from(x).sort()
+      const expected = quantilesOf(sorted, levels, { sorted: true })
+      expect(levels.map((q) => quantileOf(x, q))).toEqual(expected)
+      expect(quantilesOf(x, levels)).toEqual(expected)
+      expect(quantilesOf(x, [0.05, 0.95])).toEqual(quantilesOf(sorted, [0.05, 0.95], { sorted: true }))
+    }
   })
 })
