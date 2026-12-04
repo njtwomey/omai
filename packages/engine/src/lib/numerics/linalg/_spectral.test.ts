@@ -115,25 +115,19 @@ describe('eighValuesKernel', () => {
 
 describe('eigenvaluesKernel', () => {
   it('has the bits of the eigenvalues of the real Schur form, for every size to 24 and every structure', () => {
-    // The full route does not converge on matrices of the extreme scales (its reflectors square the entries) nor, at some
-    // sizes, on the matrix of ones; the values route stalls on the same matrices (it runs the same iteration).
+    // Every structure converges, the matrices of the extreme scales and of ones included (they stalled before the iteration
+    // kept its squares and products in the double range: see the scale tests of the eigenvalues).
     let compared = 0
     for (const [, shape] of KINDS)
       for (let n = 0; n <= 24; n++) {
         const a = shape(matrix(n, n, 3 * n + 2))
-        let full: { re: number[]; im: number[] }
-        try {
-          full = schurEigenvalues(schurKernel(a, n).t, n)
-        } catch {
-          expect(() => eigenvaluesKernel(a, n)).toThrow(/QR iteration did not converge/)
-          continue
-        }
+        const full = schurEigenvalues(schurKernel(a, n).t, n)
         const values = eigenvaluesKernel(a, n)
         expectSameBits(values.re, full.re)
         expectSameBits(values.im, full.im)
         compared += 1
       }
-    expect(compared).toBeGreaterThan(100)
+    expect(compared).toBe(KINDS.length * 25)
   })
 
   it('finds the roots of a polynomial from its companion matrix', () => {

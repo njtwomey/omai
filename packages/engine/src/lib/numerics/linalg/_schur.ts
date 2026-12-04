@@ -1,18 +1,35 @@
 // Hessenberg reduction and the real Schur form by Francis double-shift QR (Golub and Van Loan, algorithms 7.4.2, 7.5.1
-// and 7.5.2), on single row-major matrices.
+// and 7.5.2), on single row-major matrices. The iteration is the same at every scale: the squares and products it forms are
+// kept in the double range by exact powers of two (the whole matrix once, a reflector's vector or the shift polynomial's first
+// column when the entries involved are far from unit size), and entries of a negligible size deflate as LAPACK's dlahqr does.
 import { OmaiError } from '../../base/index.ts'
+import { scaleByPow2, scaleExponent, scaleExponentOf } from './_kernels.ts'
 
 const EPS = Number.EPSILON
 
+/** The squares of a vector's entries are summed as they are while the sum lies strictly between these (else the vector is scaled). */
+export const SQUARES_LOW = 2 ** -200
+export const SQUARES_HIGH = 2 ** 200
+
 /** A Householder vector v (unit norm) with (I - 2 v v^T) x = -sign(x0) |x| e1, or null when x needs no reflection. */
-function reflector(x: readonly number[]): number[] | null {
-  let norm = 0
-  for (const e of x) norm += e * e
-  norm = Math.sqrt(norm)
-  const x0 = x[0] ?? 0
+function reflector(input: readonly number[]): number[] | null {
   // Skip only when the trailing entries are exactly zero: a tiny but nonzero rotation still matters (it is what moves
   // the bulge once a subdiagonal entry is small but not yet negligible).
-  if (norm === 0 || x.slice(1).every((e) => e === 0)) return null
+  if (input.slice(1).every((e) => e === 0)) return null
+  // The reflection does not change when x is multiplied by a positive number, so a vector whose squares would leave the double
+  // range (entries near 1e-160 or 1e160 and beyond: the noise left in the zero block of a rank-deficient matrix, or a matrix of
+  // that scale) is divided by an exact power of two first. Vectors of ordinary size are used as they are, bit for bit.
+  let sum = 0
+  for (const e of input) sum += e * e
+  const shift = sum > SQUARES_LOW && sum < SQUARES_HIGH ? 0 : scaleExponent(input)
+  const x = shift === 0 ? input : input.map((e) => scaleByPow2(e, -shift))
+  if (shift !== 0) {
+    sum = 0
+    for (const e of x) sum += e * e
+  }
+  const norm = Math.sqrt(sum)
+  const x0 = x[0] ?? 0
+  if (norm === 0) return null
   const v = [...x]
   v[0] = x0 + (x0 >= 0 ? norm : -norm)
   let vn = 0
@@ -57,24 +74,56 @@ export function hessenbergKernel(a: Float64Array, n: number): { h: Float64Array;
 }
 
 /**
+ * The first row of the active unreduced block of the Hessenberg matrix h (n x n) that ends at row `hi`: the subdiagonal entries
+ * from `hi` upwards are tested and the first negligible one, set to zero, ends the search. An entry is negligible when it is at
+ * most EPS times the sum of the two diagonal entries beside it (when both are zero, of the subdiagonal entries beside it: a fixed
+ * size such as 1 would deflate a permutation matrix scaled by 1e-18) or below LAPACK's absolute bound `smlnum` (dlahqr: the
+ * smallest normal number times n / EPS), under which squares and products underflow and the iteration would be of rounding noise.
+ */
+export function activeStart(h: Float64Array, n: number, hi: number): number {
+  const smlnum = (n * 2 ** -1022) / EPS
+  let lo = hi
+  while (lo > 0) {
+    const sub = Math.abs(h[lo * n + lo - 1] ?? 0)
+    let s = Math.abs(h[(lo - 1) * n + lo - 1] ?? 0) + Math.abs(h[lo * n + lo] ?? 0)
+    if (s === 0) {
+      // Both diagonal entries are zero (a permutation or companion block): the subdiagonal entries beside this one give the size.
+      if (lo >= 2) s += Math.abs(h[(lo - 1) * n + lo - 2] ?? 0)
+      if (lo + 1 < n) s += Math.abs(h[(lo + 1) * n + lo] ?? 0)
+    }
+    if (sub <= EPS * s || sub <= smlnum) {
+      h[lo * n + lo - 1] = 0
+      break
+    }
+    lo -= 1
+  }
+  return lo
+}
+
+/**
  * The real Schur form A = Z T Z^T: T quasi-upper-triangular (1 x 1 blocks for real eigenvalues, 2 x 2 blocks for complex
- * pairs), Z orthogonal.
+ * pairs), Z orthogonal. A matrix far from unit scale is handled as {@link schurScaledKernel} does and T scaled back.
  */
 export function schurKernel(a: Float64Array, n: number): { t: Float64Array; z: Float64Array } {
-  const { h, q: z } = hessenbergKernel(a, n)
+  const { t, z, exponent } = schurScaledKernel(a, n)
+  return { t: exponent === 0 ? t : t.map((x) => scaleByPow2(x, exponent)), z }
+}
+
+/**
+ * The real Schur form of A 2^-exponent, A = Z T Z^T with T the returned matrix times 2^exponent, where `exponent`
+ * ({@link scaleExponent}) is 0 for a matrix of ordinary scale and else brings its largest entry into [1, 2): the squares and
+ * products of the iteration then stay in the double range (an entry near 1e200 squared overflows and near 1e-200 underflows,
+ * where the iteration stalled), the eigenvalues are those of A times 2^exponent, and the vectors do not change. The consumers of
+ * T that square or multiply its entries (`schurEigenvalues`, `schurEigenvectors`) read this scaled matrix.
+ */
+export function schurScaledKernel(a: Float64Array, n: number): { t: Float64Array; z: Float64Array; exponent: number } {
+  const exponent = scaleExponent(a)
+  const { h, q: z } = hessenbergKernel(exponent === 0 ? a : a.map((x) => scaleByPow2(x, -exponent)), n)
   let hi = n - 1
   let iterations = 0
   while (hi > 0) {
     // Deflate negligible subdiagonal entries, and find the start of the active unreduced block.
-    let lo = hi
-    while (lo > 0) {
-      const s = Math.abs(h[(lo - 1) * n + lo - 1] ?? 0) + Math.abs(h[lo * n + lo] ?? 0)
-      if (Math.abs(h[lo * n + lo - 1] ?? 0) <= EPS * (s === 0 ? 1 : s)) {
-        h[lo * n + lo - 1] = 0
-        break
-      }
-      lo -= 1
-    }
+    const lo = activeStart(h, n, hi)
     if (lo === hi) {
       hi -= 1
       iterations = 0
@@ -89,18 +138,46 @@ export function schurKernel(a: Float64Array, n: number): { t: Float64Array; z: F
     if (iterations > 60 * n) throw new OmaiError('convergence', 'schur: QR iteration did not converge')
     francisStep(h, z, n, lo, hi, iterations)
   }
-  return { t: h, z }
+  return { t: h, z, exponent }
 }
 
-/** One Francis double-shift QR step on the active block lo..hi, with exceptional shifts every tenth iteration. */
-function francisStep(h: Float64Array, z: Float64Array, n: number, lo: number, hi: number, iterations: number): void {
-  const at = (i: number, j: number): number => h[i * n + j] ?? 0
-  // The shifts are the roots of (lambda - sx)(lambda - sy) - sw: the trailing 2 x 2 block's eigenvalues, or every
-  // tenth iteration EISPACK's exceptional shift about the trailing diagonal entry, which breaks cycles.
+/**
+ * The first column (x, y, w) of the double-shift polynomial of the active block lo..hi of h, up to a positive factor (the
+ * reflector formed from it does not depend on it): the shifts are the roots of (lambda - sx)(lambda - sy) - sw, the trailing
+ * 2 x 2 block's eigenvalues, or every tenth iteration EISPACK's exceptional shift about the trailing diagonal entry, which breaks
+ * cycles; the column is that of (H - sx)(H - sy) - sw divided by h[lo+1][lo] and formed from differences (EISPACK hqr), so that
+ * a shift equal to the diagonal (repeated eigenvalues) does not cancel it into rounding noise. The column is a quadratic form in
+ * the entries, so when the entries it reads are far from unit size they are divided by an exact power of two first (as the
+ * reflector's vector is): the matrix as a whole is at unit scale but its active block, after deflations of a rank-deficient
+ * matrix, can be of size 1e-200 and the products would underflow to zero.
+ */
+export function shiftColumn(
+  h: Float64Array,
+  n: number,
+  lo: number,
+  hi: number,
+  iterations: number,
+): readonly [number, number, number] {
+  const raw = (i: number, j: number): number => h[i * n + j] ?? 0
+  const exceptional = iterations % 10 === 0
+  let big = Math.max(
+    Math.abs(raw(hi, hi)),
+    Math.abs(raw(hi - 1, hi - 1)),
+    Math.abs(raw(hi, hi - 1)),
+    Math.abs(raw(hi - 1, hi)),
+    Math.abs(raw(lo, lo)),
+    Math.abs(raw(lo + 1, lo)),
+    Math.abs(raw(lo, lo + 1)),
+    Math.abs(raw(lo + 1, lo + 1)),
+    Math.abs(raw(lo + 2, lo + 1)),
+  )
+  if (exceptional) big = Math.max(big, Math.abs(raw(hi - 1, hi - 2)))
+  const shift = Number.isFinite(big) ? scaleExponentOf(big) : 0
+  const at = shift === 0 ? raw : (i: number, j: number): number => scaleByPow2(raw(i, j), -shift)
   let sx: number
   let sy: number
   let sw: number
-  if (iterations % 10 === 0) {
+  if (exceptional) {
     const e = Math.abs(at(hi, hi - 1)) + Math.abs(at(hi - 1, hi - 2))
     sx = at(hi, hi) + 0.75 * e
     sy = sx
@@ -110,14 +187,19 @@ function francisStep(h: Float64Array, z: Float64Array, n: number, lo: number, hi
     sy = at(hi - 1, hi - 1)
     sw = at(hi, hi - 1) * at(hi - 1, hi)
   }
-  // The first column of (H - sx)(H - sy) - sw, divided by h[lo+1][lo] and formed from differences (EISPACK hqr), so
-  // that a shift equal to the diagonal (repeated eigenvalues) does not cancel the column into rounding noise.
   const zz = at(lo, lo)
   const r0 = sx - zz
   const s0 = sy - zz
-  let x = (r0 * s0 - sw) / at(lo + 1, lo) + at(lo, lo + 1)
-  let y = at(lo + 1, lo + 1) - zz - r0 - s0
-  let w = at(lo + 2, lo + 1)
+  const x = (r0 * s0 - sw) / at(lo + 1, lo) + at(lo, lo + 1)
+  const y = at(lo + 1, lo + 1) - zz - r0 - s0
+  const w = at(lo + 2, lo + 1)
+  return [x, y, w]
+}
+
+/** One Francis double-shift QR step on the active block lo..hi (the shifts are those of {@link shiftColumn}). */
+function francisStep(h: Float64Array, z: Float64Array, n: number, lo: number, hi: number, iterations: number): void {
+  const at = (i: number, j: number): number => h[i * n + j] ?? 0
+  let [x, y, w] = shiftColumn(h, n, lo, hi, iterations)
   for (let k = lo; k <= hi - 2; k++) {
     const v = reflector([x, y, w])
     if (v !== null) {
@@ -151,25 +233,39 @@ export function schurEigenvalues(t: Float64Array, n: number): { re: number[]; im
       i += 1
       continue
     }
-    const a = t[i * n + i] ?? 0
-    const b = t[i * n + i + 1] ?? 0
-    const c = t[(i + 1) * n + i] ?? 0
-    const d = t[(i + 1) * n + i + 1] ?? 0
+    // The block's squares and products are formed on entries divided by an exact power of two when they are far from unit size.
+    const raw = [t[i * n + i] ?? 0, t[i * n + i + 1] ?? 0, t[(i + 1) * n + i] ?? 0, t[(i + 1) * n + i + 1] ?? 0]
+    const largest = Math.max(...raw.map(Math.abs))
+    const shift = Number.isFinite(largest) ? scaleExponentOf(largest) : 0
+    const [a = 0, b = 0, c = 0, d = 0] = shift === 0 ? raw : raw.map((x) => scaleByPow2(x, -shift))
+    const back = (x: number): number => (shift === 0 ? x : scaleByPow2(x, shift))
     const mean = (a + d) / 2
     const disc = ((a - d) / 2) ** 2 + b * c
     if (disc >= 0) {
       // A 2 x 2 block with real eigenvalues (left undeflated by rounding).
       const r = Math.sqrt(disc)
-      re.push(mean + r, mean - r)
+      re.push(back(mean + r), back(mean - r))
       im.push(0, 0)
     } else {
       const r = Math.sqrt(-disc)
-      re.push(mean, mean)
-      im.push(r, -r)
+      re.push(back(mean), back(mean))
+      im.push(back(r), back(-r))
     }
     i += 2
   }
   return { re, im }
+}
+
+/**
+ * The size against which the shift of the inverse iteration is taken (1e-10 of the larger of this and the eigenvalue's modulus):
+ * 1, or the largest entry of the matrix when that is smaller, so that the shift stays a small fraction of the spectrum for a
+ * matrix of entries near 1e-20 as it is for one near 1 (an absolute 1e-10 would be larger than the eigenvalues and the
+ * iteration would find the wrong vectors). The zero matrix keeps 1.
+ */
+function shiftUnit(m: Float64Array): number {
+  let largest = 0
+  for (const e of m) largest = Math.max(largest, Math.abs(e))
+  return largest === 0 ? 1 : Math.min(1, largest)
 }
 
 /**
@@ -187,7 +283,7 @@ export function eigenvectorKernel(
   const size = 2 * n
   const m = new Float64Array(size * size)
   // A slightly perturbed shift keeps the system nonsingular while making the eigenvector dominant.
-  const scale = Math.max(1, Math.abs(re), Math.abs(im))
+  const scale = Math.max(shiftUnit(a), Math.abs(re), Math.abs(im))
   const sr = re + scale * 1e-10
   const si = im
   for (let i = 0; i < n; i++) {
@@ -339,6 +435,7 @@ export function schurEigenvectors(
   let normT = 0
   for (const e of t) normT = Math.max(normT, Math.abs(e))
   const tiny = Math.max(EPS * normT, 1e-300)
+  const unit = shiftUnit(t)
   // Z^T b for the start vector b_i = 1 / sqrt(n) + 1e-3 i, which is the same for every eigenvalue.
   const c0 = new Float64Array(n)
   for (let i = 0; i < n; i++) {
@@ -354,7 +451,7 @@ export function schurEigenvectors(
   for (let k = 0; k < n; k++) {
     const lr = re[k] ?? 0
     const li = im[k] ?? 0
-    const sr = lr + Math.max(1, Math.abs(lr), Math.abs(li)) * 1e-10
+    const sr = lr + Math.max(unit, Math.abs(lr), Math.abs(li)) * 1e-10
     wr.set(c0)
     wi.fill(0)
     for (let iter = 0; iter < 3; iter++) {

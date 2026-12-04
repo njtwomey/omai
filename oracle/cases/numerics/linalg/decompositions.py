@@ -76,4 +76,24 @@ def cases() -> list[Case]:
     out.append(
         case("eigvals/companion", "eigvalsSorted", [companion], sorted_eigenvalues(companion), rtol=1e-8, atol=1e-9)
     )
+    # The QR iteration stalled on matrices of extreme scale (their squares leave the double range) and on the matrix of
+    # ones at some sizes (the noise left in its zero block shrinks to 1e-200 and below). numpy scales the matrix first.
+    h = rng(129)
+    base = h.normal(size=(6, 6))
+    for exponent in [-250, -200, -100, 100, 200, 250]:
+        scale = 10.0**exponent
+        scaled = base * scale
+        out.append(
+            case(
+                f"eigvals/scale/1e{exponent}",
+                "eigvalsSorted",
+                [scaled],
+                sorted_eigenvalues(scaled),
+                rtol=1e-9,
+                atol=1e-10 * scale,
+            )
+        )
+    for n in [18, 21, 30]:
+        ones = np.ones((n, n))
+        out.append(case(f"eigvals/ones/{n}", "eigvalsSorted", [ones], sorted_eigenvalues(ones), rtol=1e-9, atol=1e-10))
     return out

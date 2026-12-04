@@ -20,9 +20,9 @@ import {
   stateToJson,
   tensor,
 } from '../../trace/index.ts'
-import { solveKernel } from './_kernels.ts'
+import { scaleByPow2, solveKernel } from './_kernels.ts'
 import { squareSize } from './_matrix.ts'
-import { hessenbergKernel, schurEigenvalues, schurEigenvectors, schurKernel } from './_schur.ts'
+import { hessenbergKernel, schurEigenvalues, schurEigenvectors, schurKernel, schurScaledKernel } from './_schur.ts'
 import { eigenvaluesKernel } from './_spectral.ts'
 import { dgemv, dnrm2, ddot as dot } from './blas.ts'
 
@@ -81,7 +81,9 @@ export function schur(a: TensorLike): { readonly t: Tensor; readonly z: Tensor }
 
 /**
  * The eigenvalues of a general real matrix (numpy.linalg.eigvals), from its real Schur form, in Schur order. The iteration runs on
- * the active block alone and forms no Schur vectors (about 2.5 times faster than `eig`, the same eigenvalues to the last bit).
+ * the active block alone and forms no Schur vectors (about 2.5 times faster than `eig`, the same eigenvalues to the last bit). A
+ * matrix with an entry beyond 2^100 or all of them below 2^-100 is scaled by an exact power of two first (the eigenvalues are scaled
+ * back, bit for bit the same at every such scale), so that entries near 1e+-200 and the matrix of ones converge.
  *
  * @param a - Square matrix.
  * @returns Real and imaginary parts.
@@ -105,7 +107,7 @@ export function eigvals(a: TensorLike): ComplexTensor {
 /**
  * Eigenvalues and right eigenvectors of a general real matrix (numpy.linalg.eig): A v = lambda v. Eigenvectors (the
  * columns) have unit length, with their largest component real and positive. Not differentiable (use `eigh` for
- * symmetric matrices).
+ * symmetric matrices). Scaled as `eigvals` is for a matrix far from unit size: the vectors do not depend on the scale.
  *
  * @param a - Square matrix.
  * @returns The eigenvalues and eigenvectors, as real and imaginary parts.
@@ -121,13 +123,17 @@ export function eigvals(a: TensorLike): ComplexTensor {
  */
 export function eig(a: TensorLike): { readonly values: ComplexTensor; readonly vectors: ComplexTensor } {
   const { data, n } = concreteSquare(a, 'eig')
-  const { t, z } = schurKernel(data, n)
+  // The Schur form of the matrix scaled by an exact power of two (the identity at ordinary scale): the eigenvectors are those of
+  // the matrix, the eigenvalues are scaled back.
+  const { t, z, exponent } = schurScaledKernel(data, n)
   const { re, im } = schurEigenvalues(t, n)
   const { re: vr, im: vi } = schurEigenvectors(t, z, n, re, im)
+  const scaled = (x: number[]): Float64Array =>
+    Float64Array.from(exponent === 0 ? x : x.map((e) => scaleByPow2(e, exponent)))
   return {
     values: {
-      re: fromStorage(Float64Array.from(re), [n], 'float64'),
-      im: fromStorage(Float64Array.from(im), [n], 'float64'),
+      re: fromStorage(scaled(re), [n], 'float64'),
+      im: fromStorage(scaled(im), [n], 'float64'),
     },
     vectors: { re: fromStorage(vr, [n, n], 'float64'), im: fromStorage(vi, [n, n], 'float64') },
   }
