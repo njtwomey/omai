@@ -8,8 +8,8 @@ import { scaleByPow2, scaleExponent, scaleExponentOf } from './_kernels.ts'
 const EPS = Number.EPSILON
 
 /** The squares of a vector's entries are summed as they are while the sum lies strictly between these (else the vector is scaled). */
-export const SQUARES_LOW = 2 ** -200
-export const SQUARES_HIGH = 2 ** 200
+export const SQUARES_LOW: number = 2 ** -200
+export const SQUARES_HIGH: number = 2 ** 200
 
 /** A Householder vector v (unit norm) with (I - 2 v v^T) x = -sign(x0) |x| e1, or null when x needs no reflection. */
 function reflector(input: readonly number[]): number[] | null {

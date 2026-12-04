@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { grad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { inv } from '../numerics/linalg/index.ts'
-import { add, eye, item, mul, swapaxes, tensor, toFlat } from '../tensor/index.ts'
+import { add, eye, item, mul, swapaxes, tensor, toFlat, type Value } from '../tensor/index.ts'
 import { invRidged } from './_ridged.ts'
 import { kernelCca } from './kernel-multivariate.ts'
 import { looScore } from './kernel-selection.ts'
@@ -53,7 +53,7 @@ describe('invRidged', () => {
     ]
     expect(item(looScore(k, [3, 1], 0.5))).toBeCloseTo((6.25 + 20.25) / 2 / 2.25, 13)
     // The gradient in the ridge, through the LU inverse, against a central difference.
-    const g = grad((alpha) => looScore(k, [3, 1], alpha))(tensor(0.5))
+    const g = grad((alpha: Value) => looScore(k, [3, 1], alpha))(tensor(0.5))
     const h = 1e-6
     const difference = (item(looScore(k, [3, 1], 0.5 + h)) - item(looScore(k, [3, 1], 0.5 - h))) / (2 * h)
     expect(item(g)).toBeCloseTo(difference, 6)

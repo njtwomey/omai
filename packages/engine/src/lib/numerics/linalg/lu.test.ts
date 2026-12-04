@@ -526,7 +526,7 @@ describe('inv by the LU factors, as LAPACK getri (the general route)', () => {
     expect(L.inv(zeros([0, 0])).shape).toEqual([0, 0])
     const f32 = L.inv(fromStorage(Float32Array.from([2, 1, 1, 2]), [2, 2], 'float32'))
     expect(f32.dtype).toBe('float32')
-    f32.data.forEach((x, i) => {
+    toFlat(f32).forEach((x, i) => {
       expect(x).toBeCloseTo([2 / 3, -1 / 3, -1 / 3, 2 / 3][i] ?? 0, 6)
     })
   })

@@ -7,14 +7,26 @@
 // the ordinary band, the eigenpairs have small residuals, and a matrix of rank r has r nonzero eigenvalues.
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../../random/index.ts'
-import { add, eye, matmul, mul, ones, roll, sub, swapaxes, type Tensor, toFlat } from '../../tensor/index.ts'
+import {
+  add,
+  eye,
+  matmul,
+  mul,
+  ones,
+  roll,
+  sub,
+  swapaxes,
+  type Tensor,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import { eig, eigvals, hessenberg, schur } from './eig.ts'
 
 /** A unit-scale random square matrix. */
 const random = (n: number, seed: number): Tensor => normal(key(seed), [n, n])
 
 /** The eigenvalues of a matrix as (re, im) pairs in a canonical order, divided by 2^e (exact). */
-function canonical(a: Tensor, e: number): [number, number][] {
+function canonical(a: Value, e: number): [number, number][] {
   const { re, im } = eigvals(a)
   const unscaled = (t: Tensor): number[] => toFlat(mul(t, 2 ** -e))
   const imag = unscaled(im)
@@ -27,7 +39,7 @@ const modulus = (pairs: readonly (readonly [number, number])[]): number[] =>
   pairs.map(([r, i]) => Math.hypot(r, i)).sort((p, q) => q - p)
 
 /** The largest entry of |A v - lambda v| over the eigenpairs of `eig(a 2^e)`, with the eigenvalues scaled back by 2^-e. */
-function worstResidual(a: Tensor, e: number): number {
+function worstResidual(a: Value, e: number): number {
   const { values, vectors } = eig(mul(a, 2 ** e))
   const lr = mul(values.re, 2 ** -e)
   const li = mul(values.im, 2 ** -e)

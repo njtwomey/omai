@@ -1085,7 +1085,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `cholesky.ts`: `cholesky` (optional jitter ladder that reports the jitter used), `choFactor`, `choSolve`,
   `choleskyLogdet`, `choInverse` (the inverse from the factor, LAPACK's `potri`), rank-one `choleskyUpdate` and
   `choleskyDowndate`.
-- `lu.ts`: `lu`, `luFactor`, `luSolve`, `solve`, `inv` (both with `assume`: `'spd'`, a triangle, a diagonal).
+- `lu.ts`: `lu`, `luFactor`, `luSolve`, `solve`, `inv` (both with `assume`: `'spd'`, a triangle, a diagonal; the general `inv` of a
+  concrete matrix is the LU and the getri-style kernel in one primitive).
 - `_factored.ts`: the routes `solve`, `slogdet`, `det` and `inv` take inside a transformation (and for an SPD matrix): primitives
   that take the matrix and its factor (the packed LU and pivots, or the Cholesky factor of `stopGradient(A)`), compute the value
   from the factor and differentiate through the matrix with rules that reuse the factor (no second factorisation in a backward
@@ -1098,6 +1099,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `svd.ts`: `svd` (one-sided Jacobi by default, reduced to the triangle of a QR factorisation first for a matrix at least twice as
   tall as wide or the reverse, or Golub-Kahan-Reinsch), `svdvals` (the same Jacobi values without the vectors, or Golub-Kahan
   values with `method`; a differentiated call takes `svd`), `pinv`, `nullSpace`, `polar`, `lowRankApproximation`.
+- `_schur.ts`: the Hessenberg reduction, the real Schur form by Francis double-shift QR (`schurKernel`; `schurScaledKernel` runs it on the
+  matrix divided by an exact power of two when it is far from unit size, and `eig` reads that form), the shared pieces of the iteration
+  (`activeStart`, the deflation test of dlahqr; `shiftColumn`, the shift polynomial's first column, kept in range; a reflector whose squares leave
+  the double range is scaled first), the eigenvalues of a Schur form and the eigenvectors by inverse iteration on it.
 - `_spectral.ts`: the values-only kernels (private): `eighValuesKernel` (tridiagonal reduction and QL without vectors),
   `eigenvaluesKernel` (Hessenberg reduction and Francis QR on the active block, no Schur vectors) and `svdValuesKernel` (Jacobi
   without V and U, or Golub-Kahan without vectors); the eigenvalue and Jacobi routes have the bits of the full decompositions'
@@ -6239,7 +6244,9 @@ choice of the kernel and the ridge from the data: `logEvidence` (kernel ridge as
 hyperparameters and log ridge as a `SmoothProblem` (the gradient is autodiff through the Gram matrix), `tuneKernelRidge`
 minimises it with any solver of the slot (L-BFGS by default), and `gridKernelRidge` scores a grid. `_slot.ts` (private) is
 the slot with the model's own mode (`'closed-form'`, `'irls'`) beside the solvers of `smoothSolvers`; `_classifier.ts`
-(private) the kernel options, training setup and classifier verbs; `_testdata.ts` (private) the tests' planted data.
+(private) the kernel options, training setup and classifier verbs; `_ridged.ts` (private) `invRidged`, the inverse of `K + alpha I` by the
+Cholesky factor with the LU inverse as the fallback for a matrix that is not positive definite, used by kernel ridge, the leave-one-out and
+GCV scores, kernel CCA and the multiple-kernel objective; `_testdata.ts` (private) the tests' planted data.
 `kernel-classifiers.ts` is classification by regularised risk in the dual: `kernelLogisticRegression` (binary; objective
 `kernelLogisticProblem`; the default solver `'irls'` is Newton's method in the dual, any of `smoothSolvers` reaches the
 same optimum; with a linear kernel it is L2-penalised logistic regression with `C = 1 / lambda`), the import vector machine
