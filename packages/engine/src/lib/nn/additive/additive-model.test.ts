@@ -145,6 +145,27 @@ describe('AdditiveModel', () => {
     expect(edfFor(1e8)).toBeCloseTo(1, 1)
     expect(edfFor(1)).toBeGreaterThan(edfFor(100))
   })
+
+  it('reports the edf of each of several terms from its own block of the joint fit', () => {
+    // Unpenalised, a term's edf is the rank of its centred block: a spline with 8 interior knots has 12 columns and 11 once
+    // centred, one with 3 interior knots 7 and 6, and a linear term 1. A block read at the wrong offset would mix them.
+    const sample = rows(120, 3)
+    const model = new AdditiveModel({
+      inFeatures: 3,
+      terms: [
+        splineTerm(0, { interiorKnots: 8, lambda: 0 }),
+        splineTerm(1, { interiorKnots: 3, lambda: 0 }),
+        linearTerm(2),
+      ],
+      sample,
+      key: key(5),
+    })
+    const edf = model.termEdf(model.params, sample)
+    expect(edf).toHaveLength(3)
+    expect(edf[0]).toBeCloseTo(11, 3)
+    expect(edf[1]).toBeCloseTo(6, 3)
+    expect(edf[2]).toBeCloseTo(1, 3)
+  })
 })
 
 const take1 = (v: Value): Value =>
