@@ -227,7 +227,7 @@ export interface OpticsOptions {
 }
 
 /** The core distances of the rows: the distance to the `minSamples`-th nearest row (itself included), infinite past `maxEps`. */
-function coreDistancesOf(dist: ArrayLike<number>, n: number, minSamples: number, maxEps: number): number[] {
+function coreDistancesOf(dist: Float64Array, n: number, minSamples: number, maxEps: number): number[] {
   return Array.from({ length: n }, (_, i) => {
     if (minSamples > n) return Number.POSITIVE_INFINITY
     const c = kthInRow(dist, n, i, minSamples)

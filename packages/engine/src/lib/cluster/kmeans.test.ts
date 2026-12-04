@@ -5,7 +5,7 @@ import { blobs } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { foldIn, key, normal } from '../random/index.ts'
 import { toArray } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { iterate, metricSeries, policies, recorder, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
   initialCentres,
   kMeans,
@@ -170,5 +170,58 @@ describe('k-means is pinned bit for bit', () => {
   it('the fit with restarts', () => {
     const f = kMeans.with({ nClusters: 6, nInit: 3 }).fit({ x: cloud })
     expect(hashOf(JSON.stringify(f.params))).toBe('ebb01a5ee3170974')
+  })
+})
+
+describe("mini-batch k-means assigning only the batch (assign: 'batch')", () => {
+  const cloud = normal(key(11), [120, 3])
+  const init = initialCentres(cloud, 4, 'k-means++', key(1))
+  const batches = 15
+  const every = (): ReturnType<typeof miniBatchKMeansAlgorithm> => miniBatchKMeansAlgorithm(cloud, init, 20)
+  const lazy = (): ReturnType<typeof miniBatchKMeansAlgorithm> =>
+    miniBatchKMeansAlgorithm(cloud, init, 20, { assign: 'batch', batches })
+
+  it('moves the centres exactly as assigning every row does, and keeps the labels and the inertia from the last batch on', () => {
+    const a = [...iterate(every(), { maxSteps: batches })]
+    const b = [...iterate(lazy(), { maxSteps: batches })]
+    expect(b).toHaveLength(a.length)
+    for (const [t, step] of a.entries()) {
+      expect(b[t]?.state.centres, `centres at ${t}`).toEqual(step.state.centres)
+      expect(b[t]?.state.counts, `counts at ${t}`).toEqual(step.state.counts)
+      expect(b[t]?.state.moved, `moved at ${t}`).toEqual(step.state.moved)
+    }
+    expect(b[3]?.state.labels).toEqual([])
+    expect(b[3]?.state.inertia).toBeNaN()
+    expect(b.at(-1)?.state).toEqual(a.at(-1)?.state)
+    const kept = b[3]?.state
+    expect(stateFromJson(stateToJson(kept))).toEqual(kept)
+  })
+
+  it('records the same observations: the inertia, the movement, the centres and the labels of all rows at every step', () => {
+    const observed = (alg: ReturnType<typeof every>) => {
+      const rec = recorder()
+      runAlgorithm(alg, { maxSteps: batches, tracer: rec, policy: policies.teaching })
+      return rec.run().events.filter((e) => e.type === 'metric' || e.type === 'tensor')
+    }
+    const expected = observed(every())
+    expect(expected.length).toBeGreaterThan(batches)
+    expect(observed(lazy())).toEqual(expected)
+  })
+
+  it('fits the same through the estimator, with restarts and without, and a session reads the same fit', () => {
+    for (const nInit of [1, 3]) {
+      const hyper = { nClusters: 4, batchSize: 16, maxIter: 20, nInit }
+      const a = miniBatchKMeans.with(hyper).fit({ x: cloud }, { key: key(2) })
+      const b = miniBatchKMeans.with({ ...hyper, assign: 'batch' }).fit({ x: cloud }, { key: key(2) })
+      expect(b.params, `nInit ${nInit}`).toEqual(a.params)
+    }
+    const run = (assign: 'all' | 'batch') => {
+      const s = miniBatchKMeans
+        .with({ nClusters: 4, batchSize: 16, maxIter: 8, assign })
+        .session({ x: cloud }, { key: key(4), logs: 'all' })
+      s.advance({ steps: 8 })
+      return { fitted: s.fittedAt(8).params, inertia: metricSeries(s.run(), 'solver/inertia').values }
+    }
+    expect(run('batch')).toEqual(run('all'))
   })
 })
