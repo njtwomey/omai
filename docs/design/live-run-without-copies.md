@@ -101,7 +101,7 @@ name, a sorted list of checkpoints):
 | `seek` from the checkpoint index | 0.014 µs | 0.041 µs |
 
 Indexing as events are written adds 35 to 40 ns an event, which is 80 ns a step with two metrics, 6 to 10% of the 0.7 to 1.4
-µs that recording a step costs now (the session of the first table, at 20,000 and 200,000 steps). Building the index on read
+µs that recording a step costs now (measured on the session of the first table: 1.4 µs a step at 20,000 steps, 0.73 µs at 200,000). Building the index on read
 moves the same work to the first read after the events arrive and leaves recording at today's cost.
 
 Checkpoints, on the current code (the one-walk `stateToJson` of the tape batch has landed):
@@ -120,7 +120,7 @@ copy can share because tensors are immutable by contract. The EP engine's whole 
 `structuredClone`, which throws on a tensor (a tensor holds its backend, and the backend holds functions).
 
 A run makes about a hundred checkpoints (`checkpointEvery` defaults to a hundredth of the budget), so the saving is 0.1 to 1.5
-ms a run for small states and about a second for a run whose state takes 10 ms to encode. Fits no longer keep checkpoints
+ms a run for small states and up to a second for a run whose state takes 10 ms to encode. Fits no longer keep checkpoints
 (`past: false`), so this is for sessions, which pages use.
 
 ## Design
@@ -152,7 +152,7 @@ There is one tape per session, as there is one recorder now. A fork has its own.
 
 ### The view
 
-`recorder().run()`, and so `session.run()`, returns a `TapeView`: `{ schema: 'omai.run/1' }` with an own enumerable accessor
+`recorder().run()`, and so `session.run()`, returns a `RunView`: `{ schema: 'omai.run/1' }` with an own enumerable accessor
 `events` (defined on the instance, so `{ ...run }` and `JSON.stringify` read it as they read a data property) that builds the
 array from the log on first use, and a hidden handle (`readerOf(run)` in a new `trace/tape.ts`) to `(tape, length, version)`.
 Making a view takes constant time and holds no events.
