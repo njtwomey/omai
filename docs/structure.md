@@ -3083,7 +3083,10 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
   the interface algorithm (`dbnFilter`).
 - `models/state-space.ts`: HMMs (categorical and full-covariance Gaussian emissions: chain potentials, sampling, the DBN
   form) and linear dynamical systems (sampling, the unrolled linear-Gaussian network with correlated noise as
-  within-slice arcs, smoothing with the log-likelihood) as DBNs.
+  within-slice arcs, smoothing with the log-likelihood) as DBNs. `ldsPosterior` is the Kalman filter and RTS smoother
+  of `dynamics/filtering` (`kalmanPredict`, `kalmanUpdate`, `rtsStep`), linear in the length; conditioning the unrolled
+  network (`linearGaussianPosterior`, cubic) is its test oracle. This is the one import of `dynamics` in `pgm`
+  (`dynamics` does not import `pgm`, so `make layers` finds no cycle).
 - `structured/`: structured prediction, CRFs and their neighbours in one folder. Every model offers the same contract,
   `StructuredOracle<X, Y>` (`oracle.ts`: `features` phi(x, y), `expectations` E[phi] and log Z, an optional `clamped`
   for partial or latent labels, `decode` with optional cost augmentation `against`, and `loss`), with
