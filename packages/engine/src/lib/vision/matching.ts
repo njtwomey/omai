@@ -26,14 +26,13 @@ function rowsOf(d: DescriptorsLike): ArrayLike<number>[] {
   const { data, shape } = valuesOf(d as TensorLike)
   const n = shape[0] ?? 0
   const m = shape[1] ?? 0
-  return Array.from({ length: n }, (_, i) => data.subarray(i * m, (i + 1) * m))
+  const rows: ArrayLike<number>[] = []
+  for (let i = 0; i < n; i++) rows.push(data.subarray(i * m, (i + 1) * m))
+  return rows
 }
 
-const POPCOUNT = Uint8Array.from({ length: 256 }, (_, i) => {
-  let c = 0
-  for (let v = i; v > 0; v >>= 1) c += v & 1
-  return c
-})
+const POPCOUNT = new Uint8Array(256)
+for (let i = 1; i < 256; i++) POPCOUNT[i] = (POPCOUNT[i >> 1] ?? 0) + (i & 1)
 
 /**
  * The distance between two descriptors: Euclidean, city-block, or Hamming (the number of differing bits of byte
@@ -53,13 +52,15 @@ const POPCOUNT = Uint8Array.from({ length: 256 }, (_, i) => {
 export function descriptorDistance(a: ArrayLike<number>, b: ArrayLike<number>, norm: MatchNorm = 'l2'): number {
   if (a.length !== b.length) throw new OmaiError('shape', 'descriptorDistance: descriptors differ in length')
   let s = 0
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i] ?? 0
-    const y = b[i] ?? 0
-    if (norm === 'hamming') s += POPCOUNT[(x ^ y) & 255] ?? 0
-    else if (norm === 'l1') s += Math.abs(x - y)
-    else s += (x - y) * (x - y)
-  }
+  // The distance is chosen once, not for every entry.
+  if (norm === 'hamming') for (let i = 0; i < a.length; i++) s += POPCOUNT[((a[i] ?? 0) ^ (b[i] ?? 0)) & 255] ?? 0
+  else if (norm === 'l1') for (let i = 0; i < a.length; i++) s += Math.abs((a[i] ?? 0) - (b[i] ?? 0))
+  else
+    for (let i = 0; i < a.length; i++) {
+      const x = a[i] ?? 0
+      const y = b[i] ?? 0
+      s += (x - y) * (x - y)
+    }
   return norm === 'l2' ? Math.sqrt(s) : s
 }
 
@@ -87,8 +88,34 @@ export function knnMatch(
 ): DMatch[][] {
   const q = rowsOf(query)
   const t = rowsOf(train)
+  // The k nearest are kept as the train descriptors are scanned (a few, in order of distance, a later descriptor after an equal one: the
+  // sort's order). Beyond a few, or for a k that is not a count, or when a distance is NaN (which orders against nothing), every
+  // distance is sorted.
+  const few = Number.isInteger(k) && k >= 0 && k <= 32 && k < t.length
+  const distance = new Float64Array(t.length)
   return q.map((a, qi) => {
-    const all = t.map((b, ti) => ({ queryIdx: qi, trainIdx: ti, distance: descriptorDistance(a, b, norm) }))
+    let nan = false
+    for (let ti = 0; ti < t.length; ti++) {
+      const d = descriptorDistance(a, t[ti] as ArrayLike<number>, norm)
+      distance[ti] = d
+      if (Number.isNaN(d)) nan = true
+    }
+    if (few && !nan) {
+      const best: DMatch[] = []
+      for (let ti = 0; k > 0 && ti < t.length; ti++) {
+        const d = distance[ti] ?? 0
+        const full = best.length === k
+        if (full && d >= (best[k - 1] as DMatch).distance) continue
+        // The place after the last kept descriptor that is no farther: the kept ones are in order, and this one has the largest index.
+        let at = full ? k - 1 : best.length
+        while (at > 0 && (best[at - 1] as DMatch).distance > d) at--
+        best.splice(at, 0, { queryIdx: qi, trainIdx: ti, distance: d })
+        if (full) best.pop()
+      }
+      return best
+    }
+    const all: DMatch[] = []
+    for (let ti = 0; ti < t.length; ti++) all.push({ queryIdx: qi, trainIdx: ti, distance: distance[ti] ?? 0 })
     all.sort((m1, m2) => m1.distance - m2.distance || m1.trainIdx - m2.trainIdx)
     return all.slice(0, k)
   })

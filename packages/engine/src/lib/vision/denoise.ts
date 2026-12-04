@@ -60,27 +60,39 @@ export function nonLocalMeans(x: TensorLike, options: NonLocalMeansOptions = {})
   const d = options.searchRadius ?? 6
   const hh = (options.h ?? 0.1) ** 2
   const s2 = 2 * (options.sigma ?? 0) ** 2
-  const mirror = (i: number, n: number): number => {
-    let k = i
-    while (k < 0 || k >= n) k = k < 0 ? -k : 2 * (n - 1) - k
-    return n === 1 ? 0 : k
-  }
-  const px = (y: number, xx: number, k: number): number => r.data[(mirror(y, h) * w + mirror(xx, w)) * c + k] ?? 0
   const npatch = (2 * half + 1) ** 2 * c
   const out = new Float64Array(r.data.length)
+  if (h === 0 || w === 0) return rasterTensor({ ...r, data: out })
+  // The image mirrored at its borders (without repeating the edge row) by the patch's half width on every side: every patch,
+  // whatever pixel it is centred on, is then a block of this copy, read without the mirroring.
+  const pad = Math.max(0, half)
+  const pw = w + 2 * pad
+  const mirrored = new Float64Array((h + 2 * pad) * pw * c)
+  for (let y = 0; y < h + 2 * pad; y++) {
+    const sy = mirror(y - pad, h)
+    for (let xx = 0; xx < pw; xx++) {
+      const sx = mirror(xx - pad, w)
+      for (let k = 0; k < c; k++) mirrored[(y * pw + xx) * c + k] = r.data[(sy * w + sx) * c + k] ?? 0
+    }
+  }
+  const rowLength = (2 * half + 1) * c
+  const acc = new Float64Array(c)
   for (let y = 0; y < h; y++)
     for (let xx = 0; xx < w; xx++) {
-      const acc = new Float64Array(c)
+      acc.fill(0)
       let total = 0
       for (let dy = -d; dy <= d; dy++)
         for (let dx = -d; dx <= d; dx++) {
           const y2 = y + dy
           const x2 = xx + dx
           if (y2 < 0 || y2 >= h || x2 < 0 || x2 >= w) continue
+          // The patches' rows are runs of (2 half + 1) pixels of c values, summed in order: row by row, pixel by pixel, channel by channel.
           let dist = 0
-          for (let py = -half; py <= half; py++)
-            for (let pxx = -half; pxx <= half; pxx++)
-              for (let k = 0; k < c; k++) dist += (px(y + py, xx + pxx, k) - px(y2 + py, x2 + pxx, k)) ** 2
+          for (let py = 0; py <= 2 * half; py++) {
+            const ia = ((y + py) * pw + xx) * c
+            const ib = ((y2 + py) * pw + x2) * c
+            for (let t = 0; t < rowLength; t++) dist += ((mirrored[ia + t] ?? 0) - (mirrored[ib + t] ?? 0)) ** 2
+          }
           const wgt = Math.exp(-Math.max(dist / npatch - s2, 0) / hh)
           total += wgt
           for (let k = 0; k < c; k++) acc[k] = (acc[k] ?? 0) + wgt * (r.data[(y2 * w + x2) * c + k] ?? 0)
@@ -88,6 +100,14 @@ export function nonLocalMeans(x: TensorLike, options: NonLocalMeansOptions = {})
       for (let k = 0; k < c; k++) out[(y * w + xx) * c + k] = (acc[k] ?? 0) / total
     }
   return rasterTensor({ ...r, data: out })
+}
+
+/** The index of position `i` of an axis of length `n` when the axis is mirrored at its ends (the edge sample not repeated). */
+function mirror(i: number, n: number): number {
+  if (n === 1) return 0
+  let k = i
+  while (k < 0 || k >= n) k = k < 0 ? -k : 2 * (n - 1) - k
+  return k
 }
 
 /** Chambolle's projection algorithm on one plane (scikit-image's _denoise_tv_chambolle_nd for 2-D). */
