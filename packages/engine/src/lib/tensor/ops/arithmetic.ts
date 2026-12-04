@@ -12,7 +12,7 @@ import { isTensor, type Tensor, type TensorLike } from '../tensor.ts'
 import type { Value } from '../traced.ts'
 import { coerce2, coerceFloat, floatify, val } from './_coerce.ts'
 import { binaryPrimitive, toShape, unaryPrimitive } from './_factories.ts'
-import { equal, greater, less, where } from './compare.ts'
+import { equal, where } from './compare.ts'
 import { floor, log } from './math.ts'
 
 /** Elementwise sum. @internal */
@@ -71,21 +71,24 @@ export const powPrimitive: Primitive<null> = binaryPrimitive('pow', {
   vjp: (g, a, b, out, [na, nb]) => [na ? mul(g, powBaseTerm(a, b)) : null, nb ? mul(g, powLogTerm(a, out)) : null],
 })
 
-// Ties share the derivative equally, as in JAX.
-function maxShare(a: Value, b: Value, pick: (x: Value, y: Value) => Value): Value {
-  return cast(add(where(pick(a, b), 1, 0), where(equal(a, b), 0.5, 0)), a.dtype)
+// The share of the derivative of max(a, b) that goes to a: 1 where a > b, 1/2 where they tie (shared equally, as in JAX),
+// 0 elsewhere and for NaN; one kernel, with no derivative of its own. min(a, b) gives a the share max(b, a) gives b.
+const maxSharePrimitive = binaryPrimitive('maxShare')
+
+function maxShare(a: Value, b: Value): Value {
+  return bind1(maxSharePrimitive, [a, b], null)
 }
 
 /** Elementwise maximum. @internal */
 export const maxPrimitive: Primitive<null> = binaryPrimitive('max', {
   jvp: (a, b, ta, tb) => {
-    const s = maxShare(a, b, greater)
+    const s = maxShare(a, b)
     const da = ta === null ? null : mul(ta, s)
     const db = tb === null ? null : mul(tb, sub(1, s))
     return da === null ? db : db === null ? da : add(da, db)
   },
   vjp: (g, a, b, _out, [na, nb]) => {
-    const s = maxShare(a, b, greater)
+    const s = maxShare(a, b)
     return [na ? mul(g, s) : null, nb ? mul(g, sub(1, s)) : null]
   },
 })
@@ -93,13 +96,13 @@ export const maxPrimitive: Primitive<null> = binaryPrimitive('max', {
 /** Elementwise minimum. @internal */
 export const minPrimitive: Primitive<null> = binaryPrimitive('min', {
   jvp: (a, b, ta, tb) => {
-    const s = maxShare(a, b, less)
+    const s = maxShare(b, a)
     const da = ta === null ? null : mul(ta, s)
     const db = tb === null ? null : mul(tb, sub(1, s))
     return da === null ? db : db === null ? da : add(da, db)
   },
   vjp: (g, a, b, _out, [na, nb]) => {
-    const s = maxShare(a, b, less)
+    const s = maxShare(b, a)
     return [na ? mul(g, s) : null, nb ? mul(g, sub(1, s)) : null]
   },
 })
@@ -239,7 +242,8 @@ export function div(a: TensorLike, b: TensorLike): Value {
 
 /**
  * Elementwise power with broadcasting (computed in floating point). `1 ** y` and `x ** 0` are 1 even for NaN, and
- * `(-1) ** (+-Infinity)` is 1, as in C99 and numpy.
+ * `(-1) ** (+-Infinity)` is 1, as in C99 and numpy. A plain exponent of 2 is the product `x * x` (the same values, and a
+ * cheaper derivative).
  *
  * @param a - Base.
  * @param b - Exponent.
@@ -251,6 +255,12 @@ export function div(a: TensorLike, b: TensorLike): Value {
  * ```
  */
 export function pow(a: TensorLike, b: TensorLike): Value {
+  if (b === 2) {
+    // x ** 2 and x * x agree for every double (signed zeros, infinities and NaN included), and the product's derivative
+    // is g x + g x = 2 g x, which the power's rule 2 x^1 g gives too, without its masks and second power.
+    const v = floatify(a)
+    return mul(v, v)
+  }
   return bind1(powPrimitive, coerce2(a, b, 'float'), null)
 }
 

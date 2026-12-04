@@ -120,12 +120,18 @@ describe('massaging, preferential sampling, label mapping and fair representatio
       // at its kink at the optimum, where a plain abs stalled the line search after a few steps or after fifty,
       // depending on the last bit of the softmax. The fit now converges, and its objective (0.01 reconstruction +
       // prediction + parity) is 0.708001, below the 0.708101 of the stalled fit pinned before.
-      expect(fit.prototypes[0]?.[0]).toBeCloseTo(3.548045268, 5)
-      expect(fit.prototypes[0]?.[1]).toBeCloseTo(5.140388505, 5)
-      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.04781405, 5)
-      expect(fit.labels[0]).toBeCloseTo(0.63834385, 6)
-      expect(fit.losses.reconstruction).toBeCloseTo(1.48473, 5)
-      expect(fit.losses.prediction).toBeCloseTo(0.69314805, 6)
+      // Retaken when softmax became one primitive (tensor review TB-21): its gradient y (g - sum(g y)) differs from the
+      // composition's in the last bits, and the line search ends at another point of the same flat valley. The far
+      // prototype moved from (3.548, 5.140) to (4.757, 6.175), the objective from 0.708001 to 0.707986 (lower), the
+      // reconstruction from 1.48473 to 1.48359 and the prediction by 7e-7. The fit is that sensitive by itself: one unit in
+      // the last place of one feature moves the fit of the composition between (3.50, 5.10) and (4.40, 5.89), with
+      // objectives from 0.707986 to 0.708056.
+      expect(fit.prototypes[0]?.[0]).toBeCloseTo(4.756796416, 5)
+      expect(fit.prototypes[0]?.[1]).toBeCloseTo(6.175214321, 5)
+      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.072764078, 5)
+      expect(fit.labels[0]).toBeCloseTo(0.673653057, 6)
+      expect(fit.losses.reconstruction).toBeCloseTo(1.483587495, 5)
+      expect(fit.losses.prediction).toBeCloseTo(0.693147334, 6)
       expect(0.01 * fit.losses.reconstruction + fit.losses.prediction + fit.losses.parity).toBeLessThan(0.7081005)
     })
 

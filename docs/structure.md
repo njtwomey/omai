@@ -739,8 +739,9 @@ oracle: numpy, jax for derivative rules
   errors where a concrete value is required), `primalOf`.
 - `backend.ts`: the `Backend` interface (the kernel vocabulary: elementwise, reduce, scan, matmul (either operand read
   transposed in place, for the derivative rules), transpose, slice, concat, pad, take and take-along-axis gathers with their
-  scatter-add adjoints, where, cast, sort, and the optional fused kernels a backend may skip: `logsumexp` and `argtopk`, the
-  first k of a sort by selection). Every tensor
+  scatter-add adjoints, where, cast, sort, the one-kernel composites `softplus`, `relu` and `sigmoidSlope` (unary) and `maxShare`
+  and `tanhSlope` (the slopes of maximum and of tanh), and the optional fused kernels a backend may skip: `logsumexp` with its
+  one-pass gradient `logsumexpGrad`, `softmax`, and `argtopk`, the first k of a sort by selection). Every tensor
   carries its backend and the primitives dispatch through it. The interface declares no capabilities and the context
   carries no backend: when a second backend exists, what it can do (dtypes, device, element limit) is designed with it.
   Convolutions are composed in `numerics/convolution` (im2col and matmul), so a backend needs no conv kernel; WASM and
@@ -751,11 +752,14 @@ oracle: numpy, jax for derivative rules
 - `ops/arithmetic.ts`: `add`, `sub`, `mul`, `div`, `floorDiv`, `mod`, `pow`, `neg`, `abs`, `sign`, `maximum`,
   `minimum`, `clip`, `reciprocal`.
 - `ops/math.ts`: exponentials, logarithms, roots, trigonometric and hyperbolic functions and inverses, `sigmoid`,
-  `softplus`, `relu`, `step`, `floor`, `ceil`, `round` (special functions such as `erf` and `lgamma` are primitives defined in
-  `numerics/special`).
+  `softplus`, `relu` (one kernel each), `step`, `floor`, `ceil`, `round` (special functions such as `erf` and `lgamma` are
+  primitives defined in `numerics/special`). The slopes of `tanh` and `sigmoid` and the shares of `maximum`, `minimum` and `clip`
+  are one kernel each, and `pow` with the exponent 2 is a product.
 - `ops/compare.ts`: comparisons, `isnan`, `isfinite`, logical operations, `where`, `any`, `all`, `allclose`.
 - `ops/reduce.ts`: `sum`, `prod`, `mean`, `variance` (two-pass), `std`, `max`, `min`, `argmax`, `argmin`, `cumsum`,
-  `cumprod`, `logsumexp` (max-shifted), `softmax`, `logSoftmax`, `norm`.
+  `cumprod`, `logsumexp` (max-shifted) and `softmax`, each one primitive (a fused forward kernel where the backend has it; the
+  gradient of `logsumexp` is one `logsumexpGrad` pass, deciding for each lane whether it holds +Infinity, also inside `vmap`;
+  the rule of `softmax` is `y (g - sum(g y))`), `logSoftmax`, `norm`.
 - `ops/shape.ts`: `reshape`, `flatten`, `transpose`, `swapaxes`, `moveaxis`, `expandDims`, `squeeze`, `broadcastTo`,
   `sumToShape`, `concat`, `stack`, `split`, `chunk`, `unstack`, `flip`, `roll`, `tile`, `repeat`, `pad`, `slidingWindowView`
   (numpy's strided windows along an axis, step and dilation; a view-like gather, differentiable).

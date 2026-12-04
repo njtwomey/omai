@@ -78,10 +78,13 @@ const cases: Record<string, () => Value> = {
   'a Newton run on the logistic loss': () => newton(logistic, zeros([4])).x as Value,
 }
 
-// Taken from the per-column code before batching.
+// Taken from the per-column code before batching. The three logistic pins were retaken when softplus became one primitive
+// with the derivative sigmoid(x) and the slope of sigmoid one kernel (tensor review TB-4 and TB-20, decided): the Hessians
+// moved by at most 3.5e-16 relative (one or two units in the last place); the Newton run diverges on separable labels (weights
+// of order 1e4), so its last iterate moves far more.
 const pins: Record<string, string> = {
-  'the Hessian of a logistic loss': '[4, 4] c78d4ddc1e779bc8',
-  'the same, reverse over reverse': '[4, 4] b4ed0c6d062d50bb',
+  'the Hessian of a logistic loss': '[4, 4] c6dfc7ce59b74662',
+  'the same, reverse over reverse': '[4, 4] 2e9f1e0873e4c0ee',
   'the Hessian at zero': '[4, 4] 3d17dace466b28ca',
   'jacfwd of a layer at signed zeros': '[4, 5] a9f1a569c2a79625',
   'jacrev of a layer at signed zeros': '[4, 5] a9f1a569c2a79625',
@@ -92,7 +95,7 @@ const pins: Record<string, string> = {
   'the tangent of a Hessian': '[5, 5] 2d13bfbfcfc8532b',
   'the gradient of a Hessian': '[5] 2e0ba2960a9a0b86',
   'the gradient of a reverse Jacobian': '[5] 012750d83af8193e',
-  'a Newton run on the logistic loss': '[4] 8181ff52a711a186',
+  'a Newton run on the logistic loss': '[4] 6d1fdc7caf251136',
 }
 
 const bitsOf = (v: Value): string =>

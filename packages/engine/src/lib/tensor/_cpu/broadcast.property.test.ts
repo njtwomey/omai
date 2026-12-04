@@ -47,7 +47,7 @@ function same(got: ArrayLike<number>, want: ArrayLike<number>, what: string): vo
       expect.fail(`${what}: element ${i} is ${got[i]}, the general path gives ${want[i]}`)
 }
 
-const ARITHMETIC = ['add', 'sub', 'mul', 'div', 'max', 'min', 'pow', 'atan2', 'mod', 'floorDiv'] as const
+const ARITHMETIC = ['add', 'sub', 'mul', 'div', 'max', 'min', 'pow', 'atan2', 'mod', 'floorDiv', 'maxShare'] as const
 const COMPARISONS = ['eq', 'ne', 'lt', 'le', 'gt', 'ge'] as const
 
 describe('broadcast fast paths against the general path', () => {
