@@ -1,6 +1,8 @@
 // Kernels of the structured solvers on single matrices (Float64Array): a banded LU with partial pivoting (LAPACK's gbsv, O(n l (l +
-// u)) per matrix and O(n l) per right-hand side) and Levinson's recursion for a general Toeplitz system (O(n^2)). The primitives in
-// `structured.ts` apply them over batch axes and carry the derivative rules.
+// u)) per matrix and O(n l) per right-hand side), the LDL^T factor of a symmetric positive definite banded matrix with its solve and
+// the band of its inverse (Hutchinson and de Hoog), and Levinson's recursion for a general Toeplitz system (O(n^2)). The primitives in
+// `structured.ts` apply the first and the last over batch axes and carry the derivative rules; the symmetric kernels are used
+// directly (the Reinsch smoothing spline).
 import { OmaiError } from '../../base/index.ts'
 import { luKernel } from './_kernels.ts'
 
@@ -84,6 +86,82 @@ export function bandedSolveKernel(
     }
   }
   return x
+}
+
+/**
+ * The LDL^T factorisation of a symmetric positive definite banded matrix with `q` sub-diagonals, given by its lower band
+ * (`ab[k * n + j] = A[j + k, j]` for k = 0..q, `ab` of length `(q + 1) n`): the unit lower triangular factor's sub-diagonals
+ * (`l[(k - 1) * n + j] = L[j + k, j]` for k = 1..q) and the pivots `d`. No pivoting (a positive definite matrix needs none), O(n q^2)
+ * time and O(n q) memory. Throws `value` when a pivot is not positive (the matrix is not positive definite).
+ */
+export function bandedLdlKernel(
+  ab: Float64Array,
+  q: number,
+  n: number,
+): { readonly l: Float64Array; readonly d: Float64Array } {
+  const l = new Float64Array(q * n)
+  const d = new Float64Array(n)
+  // t[m - first] = L[i, m] d[m], the row of the factor being made scaled by the pivots.
+  const t = new Float64Array(q)
+  for (let i = 0; i < n; i++) {
+    const first = Math.max(0, i - q)
+    let pivot = ab[i] ?? 0
+    for (let j = first; j < i; j++) {
+      let s = ab[(i - j) * n + j] ?? 0
+      for (let m = first; m < j; m++) s -= (t[m - first] ?? 0) * (l[(j - m - 1) * n + m] ?? 0)
+      t[j - first] = s
+      const lij = s / (d[j] ?? 1)
+      l[(i - j - 1) * n + j] = lij
+      pivot -= lij * s
+    }
+    if (!(pivot > 0))
+      throw new OmaiError('value', `bandedLdl: the matrix is not positive definite (pivot ${i} is ${pivot})`)
+    d[i] = pivot
+  }
+  return { l, d }
+}
+
+/** x with A x = b for the factor of {@link bandedLdlKernel}: forward substitution, the pivots, back substitution; O(n q). */
+export function bandedLdlSolveKernel(
+  l: Float64Array,
+  d: Float64Array,
+  q: number,
+  n: number,
+  b: Float64Array,
+): Float64Array {
+  const x = b.slice()
+  for (let i = 0; i < n; i++) {
+    let s = x[i] ?? 0
+    for (let k = 1; k <= q && k <= i; k++) s -= (l[(k - 1) * n + i - k] ?? 0) * (x[i - k] ?? 0)
+    x[i] = s
+  }
+  for (let i = 0; i < n; i++) x[i] = (x[i] ?? 0) / (d[i] ?? 1)
+  for (let i = n - 1; i >= 0; i--) {
+    let s = x[i] ?? 0
+    for (let k = 1; k <= q && i + k < n; k++) s -= (l[(k - 1) * n + i] ?? 0) * (x[i + k] ?? 0)
+    x[i] = s
+  }
+  return x
+}
+
+/**
+ * The entries of A^{-1} inside the band of A (lower band storage, `inverse[k * n + j] = A^{-1}[j + k, j]`, k = 0..q) from the factor
+ * of {@link bandedLdlKernel}, by the recursion of Hutchinson and de Hoog (1985): from M^{-1} = D^{-1} L^{-1} + (I - L^T) M^{-1} the
+ * upper triangle follows from the entries below and to its right, last row first, without any entry outside the band. O(n q^2)
+ * time, where the whole inverse is O(n^2) memory and O(n^2 q) time.
+ */
+export function bandedInverseKernel(l: Float64Array, d: Float64Array, q: number, n: number): Float64Array {
+  const inverse = new Float64Array((q + 1) * n)
+  // The entry (a, b) of the symmetric inverse, with |a - b| <= q.
+  const at = (a: number, b: number): number => (a < b ? inverse[(b - a) * n + a] : inverse[(a - b) * n + b]) ?? 0
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = Math.min(i + q, n - 1); j >= i; j--) {
+      let s = j === i ? 1 / (d[i] ?? 1) : 0
+      for (let k = 1; k <= q && i + k < n; k++) s -= (l[(k - 1) * n + i] ?? 0) * at(i + k, j)
+      inverse[(j - i) * n + i] = s
+    }
+  }
+  return inverse
 }
 
 /**

@@ -7,15 +7,13 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   concreteOrThrow,
-  fromStorage,
-  matmul,
+  ones,
   primalOf,
   promoteFloat,
   type Tensor,
   type TensorLike,
   toFlat,
   toVector,
-  transpose,
   type Value,
 } from '../../tensor/index.ts'
 import {
@@ -30,7 +28,7 @@ import {
   scalar,
   tensor,
 } from '../../trace/index.ts'
-import { inv, solve } from '../linalg/index.ts'
+import { assertPositiveWeights, reinschFitted, reinschQt, reinschScore, reinschSystem } from './_reinsch.ts'
 import type { PPoly } from './piecewise.ts'
 import { type BSpline, cubicSpline, makeLsqSpline } from './splines.ts'
 
@@ -47,15 +45,22 @@ export interface SmoothingSpline {
 
 /**
  * The cubic smoothing spline (scipy.interpolate.make_smoothing_spline): the natural cubic spline g minimising
- * sum w_i (y_i - g(x_i))^2 + lam * integral g''^2, computed by Reinsch's method: the fitted values solve
- * (W + lam Q R^{-1} Q^T) g = W y, then g is interpolated with natural ends. Without lam, it is chosen by generalised
- * cross-validation (golden-section search in log lam). Linear in y, so differentiable in the data. Takes the weights
- * as a tensor-like (migration, D-009: `w` was `readonly number[]`, here and in {@link UnivariateSplineOptions}).
+ * sum w_i (y_i - g(x_i))^2 + lam * integral g''^2, computed by Reinsch's method: the fitted values are
+ * g = y - lam W^{-1} Q gamma, where gamma solves the pentadiagonal system (R + lam Q^T W^{-1} Q) gamma = Q^T y (Q and R of
+ * Green and Silverman), then g is interpolated with natural ends. One penalty costs O(n): the system is factored as a banded
+ * LDL^T, and the trace of the smoother matrix (the degrees of freedom, and the denominator of the GCV score) comes from the
+ * band of the inverse (Hutchinson and de Hoog), where the dense route solved an n x n system, O(n^3). Without lam, it is
+ * chosen by generalised cross-validation (golden-section search in log lam). Linear in y, so differentiable in the data
+ * (the penalty chosen by GCV is held fixed under differentiation). Takes the weights as a tensor-like (migration,
+ * D-009: `w` was `readonly number[]`, here and in {@link UnivariateSplineOptions}).
  *
  * @param x - Points `[n]`, strictly increasing (n >= 5).
  * @param y - Values `[n]`.
- * @param options - Weights `[n]` and the penalty.
+ * @param options - Weights `[n]` (finite and positive) and the penalty (zero or more).
  * @returns The spline, the penalty, its GCV score and degrees of freedom.
+ * @throws OmaiError with code `value` for fewer than five points, x not strictly increasing, a weight that is not finite and
+ *   positive, or a penalty that is negative or not a number.
+ * @throws OmaiError with code `shape` when y or the weights are not `[n]`.
  * @concept smoothing-splines
  * @example
  * ```ts
@@ -75,50 +80,18 @@ export function makeSmoothingSpline(
   const n = xs.length
   if (n < 5) throw new OmaiError('value', 'makeSmoothingSpline: at least five points are needed')
   if (yv.shape.length !== 1 || yv.shape[0] !== n) throw new OmaiError('shape', 'makeSmoothingSpline: y must be [n]')
-  const w = options.w === undefined ? new Array<number>(n).fill(1) : toVector(options.w, 'makeSmoothingSpline')
-  const h = xs.slice(1).map((v, i) => v - (xs[i] ?? 0))
-  if (h.some((v) => !(v > 0))) throw new OmaiError('value', 'makeSmoothingSpline: x must be strictly increasing')
-  // Q (n x n-2) and R (n-2 x n-2) of Green and Silverman; K = Q R^{-1} Q^T is the roughness penalty matrix.
-  const p = n - 2
-  const q = new Float64Array(n * p)
-  const r = new Float64Array(p * p)
-  for (let j = 0; j < p; j++) {
-    const h0 = h[j] ?? 1
-    const h1 = h[j + 1] ?? 1
-    q[j * p + j] = 1 / h0
-    q[(j + 1) * p + j] = -1 / h0 - 1 / h1
-    q[(j + 2) * p + j] = 1 / h1
-    r[j * p + j] = (h0 + h1) / 3
-    if (j + 1 < p) {
-      r[j * p + j + 1] = h1 / 6
-      r[(j + 1) * p + j] = h1 / 6
-    }
-  }
-  const qt = fromStorage(q, [n, p], 'float64')
-  const k = toFlat(matmul(matmul(qt, inv(fromStorage(r, [p, p], 'float64'))), transpose(qt)))
-  const smoother = (lam: number): Float64Array => {
-    // S = (W + lam K)^{-1} W.
-    const lhs = new Float64Array(n * n)
-    const wm = new Float64Array(n * n)
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) lhs[i * n + j] = lam * (k[i * n + j] ?? 0)
-      lhs[i * n + i] = (lhs[i * n + i] ?? 0) + (w[i] ?? 1)
-      wm[i * n + i] = w[i] ?? 1
-    }
-    return Float64Array.from(toFlat(solve(fromStorage(lhs, [n, n], 'float64'), fromStorage(wm, [n, n], 'float64'))))
-  }
-  const yp = toFlat(primalOf(yv))
-  const score = (lam: number): { gcv: number; df: number; s: Float64Array } => {
-    const s = smoother(lam)
-    let rss = 0
-    let trace = 0
-    for (let i = 0; i < n; i++) {
-      let fit = 0
-      for (let j = 0; j < n; j++) fit += (s[i * n + j] ?? 0) * (yp[j] ?? 0)
-      rss += (w[i] ?? 1) * ((yp[i] ?? 0) - fit) ** 2
-      trace += s[i * n + i] ?? 0
-    }
-    return { gcv: rss / n / (1 - trace / n) ** 2, df: trace, s }
+  const w = options.w === undefined ? toFlat(ones([n])) : toVector(options.w, 'makeSmoothingSpline')
+  if (w.length !== n) throw new OmaiError('shape', 'makeSmoothingSpline: the weights must be [n]')
+  if (xs.some((v, i) => i > 0 && !(v > (xs[i - 1] ?? 0))))
+    throw new OmaiError('value', 'makeSmoothingSpline: x must be strictly increasing')
+  assertPositiveWeights(w, 'makeSmoothingSpline')
+  if (options.lam !== undefined && !(options.lam >= 0))
+    throw new OmaiError('value', 'makeSmoothingSpline: lam must be zero or more')
+  const system = reinschSystem(xs, w)
+  const qty = reinschQt(system, toFlat(primalOf(yv)))
+  const score = (lam: number): { gcv: number; df: number } => {
+    const { rss, trace, deficit } = reinschScore(system, lam, qty)
+    return { gcv: rss / n / (deficit / n) ** 2, df: trace }
   }
   let lam = options.lam
   if (lam === undefined) {
@@ -148,9 +121,8 @@ export function makeSmoothingSpline(
     }
     lam = 10 ** ((a + b) / 2)
   }
-  const { gcv, df, s } = score(lam)
-  const fitted = matmul(fromStorage(s, [n, n], 'float64'), yv)
-  return { spline: cubicSpline(xs, fitted, 'natural'), lam, gcv, degreesOfFreedom: df }
+  const { gcv, df } = score(lam)
+  return { spline: cubicSpline(xs, reinschFitted(system, lam, yv), 'natural'), lam, gcv, degreesOfFreedom: df }
 }
 
 /** Result of {@link univariateSpline}. */

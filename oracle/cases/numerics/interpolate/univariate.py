@@ -184,6 +184,43 @@ def cases() -> list[Case]:
             atol=1e-3,
         )
     )
+    # Weights, with a fixed penalty and with the penalty chosen by cross-validation.
+    out.append(
+        case(
+            "smoothing/weights",
+            "smoothingWeighted",
+            [xm, ym, inside, wm],
+            si.make_smoothing_spline(xm, ym, w=wm, lam=0.3)(inside),
+            rtol=1e-8,
+            atol=1e-9,
+            lam=0.3,
+        )
+    )
+    out.append(
+        case(
+            "smoothing/gcv-weights",
+            "smoothingGcvWeighted",
+            [xm, ym, inside, wm],
+            si.make_smoothing_spline(xm, ym, w=wm)(inside),
+            rtol=1e-3,
+            atol=1e-3,
+        )
+    )
+    # A longer weighted series (the banded system is 398 x 398), with a small and a large penalty.
+    xl, yl, _ = data(61, 400)
+    wl = rng(62).uniform(0.5, 2, size=400)
+    for lam in (1e-4, 0.02):
+        out.append(
+            case(
+                f"smoothing/long/lam{lam}",
+                "smoothingWeighted",
+                [xl, yl, inside, wl],
+                si.make_smoothing_spline(xl, yl, w=wl, lam=lam)(inside),
+                rtol=1e-8,
+                atol=1e-9,
+                lam=lam,
+            )
+        )
     out.append(
         case(
             "univariate/s0",

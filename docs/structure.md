@@ -1127,7 +1127,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `structured.ts`: `solveTridiagonal`, `solveBanded` (a primitive: banded LU with partial pivoting, O(n l (l + u)), cotangents in
   the band), `toeplitz`, `solveToeplitz` (a primitive: Levinson, O(n^2), dense LU when a leading minor is near zero),
   `circulant`, `hankel`, `blockDiag`, `kroneckerSolve`.
-- `_banded.ts`: the kernels of those two solves (`bandedSolveKernel`, `toeplitzSolveKernel`).
+- `_banded.ts`: the kernels of those two solves (`bandedSolveKernel`, `toeplitzSolveKernel`), and the kernels of a symmetric positive
+  definite banded matrix: `bandedLdlKernel` (the LDL^T factor, O(n q^2)), `bandedLdlSolveKernel` and `bandedInverseKernel` (the band of
+  the inverse by Hutchinson and de Hoog); their test is `_banded.test.ts`.
 - `randomized.ts`: `randomizedSvd`, `randomizedRangeFinder`, `randomProjectionMatrix`, `johnsonLindenstraussDim`,
   `hutchinsonTrace`, `stochasticLogdet`, `haarOrthogonal` (a Haar-distributed orthogonal matrix or orthonormal frame:
   the QR of a Gaussian with the signs of `R`'s diagonal; here and not in `random`, which `numerics` imports).
@@ -1206,8 +1208,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `splines.ts`: `cubicSpline` (natural, clamped, not-a-knot, periodic, explicit), `cubicHermiteSpline`, `bspline`,
   `bsplineBasisElement`, `makeInterpSpline`, `makeLsqSpline`, `notAKnot`.
 - `shape-preserving.ts`: `pchip`, `akima` (and makima).
-- `smoothing.ts`: `makeSmoothingSpline` (GCV), `univariateSpline` and `univariateSplineAlgorithm` (one knot insertion per
-  step; `spline/` paths).
+- `smoothing.ts`: `makeSmoothingSpline` (Reinsch's method: one penalty is an O(n) pentadiagonal solve, GCV by golden section),
+  `univariateSpline` and `univariateSplineAlgorithm` (one knot insertion per step; `spline/` paths).
+- `_reinsch.ts`: the system of Reinsch's method on bands (Q, R, Q^T W^-1 Q), the residuals and trace of the smoother for one
+  penalty from the banded kernels of `linalg/_banded.ts`, and the fitted values as tensor operations (differentiable in y).
 - `polynomial.ts`: `barycentric`, `barycentricWeights`, `lagrange`, `chebyshevNodes`, `equispacedNodes`,
   `chebyshevInterpolant`, `lebesgueConstant`, `runge`.
 - `grid.ts`: `interp`, `interp1d`, `regularGridInterpolator`, `griddata` (nearest, linear, natural).
