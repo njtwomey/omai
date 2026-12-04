@@ -27,7 +27,11 @@ function sides(g: Graph, direction: EdgeDirection): readonly Adjacency[] {
   return direction === 'in' ? [g.in] : [g.out, g.in]
 }
 
-/** The state of a breadth-first search: one layer per step. */
+/**
+ * The state of a breadth-first search: one layer per step. A step records the layer in the arrays below instead of
+ * copying them, so the states of one run share `distance`, `parent`, `order` and `layers`: keep a `snapshot` of a
+ * state you want to look at later.
+ */
 export interface BfsState {
   /** Hops from the nearest source (-1 when not reached). */
   readonly distance: Int32Array
@@ -38,6 +42,46 @@ export interface BfsState {
   /** The nodes discovered last (the next layer to expand). */
   readonly frontier: readonly number[]
   readonly layers: readonly (readonly number[])[]
+}
+
+/** The start nodes (distinct, in order), the adjacencies to follow and the depth limit of a breadth-first search. */
+function bfsSetup(
+  g: Graph,
+  sources: NodeId | readonly NodeId[],
+  options: { readonly direction?: EdgeDirection; readonly maxDepth?: number },
+): { starts: number[]; adj: readonly Adjacency[]; maxDepth: number } {
+  const starts = [...new Set((Array.isArray(sources) ? sources : [sources]).map((v: NodeId) => nodeIndex(g, v)))]
+  return {
+    starts,
+    adj: sides(g, options.direction ?? 'out'),
+    maxDepth: options.maxDepth ?? Number.POSITIVE_INFINITY,
+  }
+}
+
+/**
+ * Expand one layer: the undiscovered neighbours of `frontier`, in discovery order, with their distance and parent
+ * written into `distance` and `parent` (which the caller owns).
+ */
+function expandLayer(
+  adj: readonly Adjacency[],
+  frontier: readonly number[],
+  distance: Int32Array,
+  parent: Int32Array,
+): number[] {
+  const next: number[] = []
+  for (let i = 0; i < frontier.length; i++) {
+    const u = frontier[i] ?? 0
+    for (const a of adj) {
+      for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {
+        const v = a.indices[k] ?? 0
+        if (distance[v] !== -1) continue
+        distance[v] = (distance[u] ?? 0) + 1
+        parent[v] = u
+        next.push(v)
+      }
+    }
+  }
+  return next
 }
 
 /** The result of {@link bfs}. */
@@ -68,9 +112,7 @@ export function bfsAlgorithm(
   sources: NodeId | readonly NodeId[],
   options: { readonly direction?: EdgeDirection; readonly maxDepth?: number } = {},
 ): Algorithm<BfsState> {
-  const starts = [...new Set((Array.isArray(sources) ? sources : [sources]).map((v: NodeId) => nodeIndex(g, v)))]
-  const adj = sides(g, options.direction ?? 'out')
-  const maxDepth = options.maxDepth ?? Number.POSITIVE_INFINITY
+  const { starts, adj, maxDepth } = bfsSetup(g, sources, options)
   return {
     name: 'bfs',
     config: { sources: starts, direction: options.direction ?? 'out' } as Json,
@@ -85,25 +127,24 @@ export function bfsAlgorithm(
       const distance = new Int32Array(g.n).fill(-1)
       const parent = new Int32Array(g.n).fill(-1)
       for (const s of starts) distance[s] = 0
-      return { distance, parent, order: starts, frontier: starts, layers: [starts] }
+      const first = [...starts]
+      return { distance, parent, order: [...starts], frontier: first, layers: [first] }
     },
     step: (s) => {
-      const distance = Int32Array.from(s.distance)
-      const parent = Int32Array.from(s.parent)
-      const next: number[] = []
-      for (const u of s.frontier) {
-        for (const a of adj) {
-          for (let k = a.indptr[u] ?? 0; k < (a.indptr[u + 1] ?? 0); k++) {
-            const v = a.indices[k] ?? 0
-            if (distance[v] !== -1) continue
-            distance[v] = (distance[u] ?? 0) + 1
-            parent[v] = u
-            next.push(v)
-          }
-        }
-      }
-      return { distance, parent, order: [...s.order, ...next], frontier: next, layers: [...s.layers, next] }
+      // The arrays are the run's own: a layer adds to them in place and the new state shares them.
+      const { distance, parent, order, layers } = s as BfsState & { order: number[]; layers: (readonly number[])[] }
+      const next = expandLayer(adj, s.frontier, distance, parent)
+      for (const v of next) order.push(v)
+      layers.push(next)
+      return { distance, parent, order, frontier: next, layers }
     },
+    snapshot: (s) => ({
+      distance: Int32Array.from(s.distance),
+      parent: Int32Array.from(s.parent),
+      order: [...s.order],
+      frontier: s.frontier,
+      layers: [...s.layers],
+    }),
     done: (s) => (s.frontier.length === 0 || s.layers.length - 1 >= maxDepth ? 'converged' : undefined),
     observe: (s) => ({
       metrics: { visited: s.order.length, frontier: s.frontier.length },
@@ -137,6 +178,21 @@ export function bfs(
   options: { readonly direction?: EdgeDirection; readonly maxDepth?: number } & GraphRunOptions = {},
 ): BfsResult {
   const { direction, maxDepth, ...run } = options
+  if (Object.values(run).every((v) => v === undefined)) {
+    // Nothing records the run, so the layers are expanded by the same kernel without the stepper (the steps are equal).
+    const { starts, adj, maxDepth: limit } = bfsSetup(g, sources, options)
+    const distance = new Int32Array(g.n).fill(-1)
+    const parent = new Int32Array(g.n).fill(-1)
+    for (const s of starts) distance[s] = 0
+    const order = [...starts]
+    const layers: (readonly number[])[] = [[...starts]]
+    for (let frontier = layers[0] ?? []; frontier.length > 0 && layers.length - 1 < limit; ) {
+      frontier = expandLayer(adj, frontier, distance, parent)
+      for (const v of frontier) order.push(v)
+      layers.push(frontier)
+    }
+    return { order, distance, parent, layers: layers.filter((l) => l.length > 0) }
+  }
   const algorithm = bfsAlgorithm(g, sources, {
     ...(direction === undefined ? {} : { direction }),
     ...(maxDepth === undefined ? {} : { maxDepth }),
