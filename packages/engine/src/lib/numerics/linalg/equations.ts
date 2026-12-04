@@ -1,27 +1,29 @@
 /**
- * Matrix equations, scipy.linalg style: Sylvester and Lyapunov equations (continuous and discrete) through their
- * Kronecker forms, the matrix sign function, and the continuous and discrete algebraic Riccati equations that LQR
- * control and Kalman filtering rest on.
+ * Matrix equations, scipy.linalg style: Sylvester and Lyapunov equations (continuous and discrete) by the Bartels-Stewart
+ * method, the matrix sign function, and the continuous and discrete algebraic Riccati equations that LQR control and
+ * Kalman filtering rest on.
  */
 
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   abs,
   add,
+  broadcastShapes,
+  broadcastTo,
   concat,
   div,
+  flip,
   item,
-  kron,
   matmul,
   max,
   mul,
   neg,
   primalOf,
   promoteFloat,
-  reshape,
   sliceAxis,
   sub,
   sum,
+  swapaxes,
   type TensorLike,
   toFlat,
   type Value,
@@ -39,6 +41,7 @@ import {
   tensor,
 } from '../../trace/index.ts'
 import { identity, mT, namingSingular, squareSize, sym } from './_matrix.ts'
+import { schurFormsOf, steinFactored, sylvesterFactored } from './_sylvester.ts'
 import { slogdet } from './basics.ts'
 import { inv, solve } from './lu.ts'
 import { lstsq } from './qr.ts'
@@ -47,13 +50,29 @@ import { svdvals } from './svd.ts'
 const norm1 = (a: Value): number => item(primalOf(max(sum(abs(a), 0))))
 
 /**
- * Solve the Sylvester equation A X + X B = Q (scipy.linalg.solve_sylvester) through its Kronecker form
- * (A kron I + I kron B^T) vec(X) = vec(Q) (row-major vec): straightforward and differentiable, for moderate sizes.
+ * Bring the leading (batch) axes of matrices to one shape, for the equations whose primitives take matrices with a common
+ * batch.
+ */
+function commonBatch(...matrices: Value[]): Value[] {
+  const batch = matrices.map((m) => m.shape.slice(0, -2)).reduce((a, b) => broadcastShapes(a, b))
+  return matrices.map((m) => {
+    const target = [...batch, ...m.shape.slice(-2)]
+    return m.shape.length === target.length && m.shape.every((s, i) => s === target[i]) ? m : broadcastTo(m, target)
+  })
+}
+
+/**
+ * Solve the Sylvester equation A X + X B = Q (scipy.linalg.solve_sylvester) by the Bartels-Stewart method: the real Schur
+ * forms of A and B, a substitution over their diagonal blocks and the transformation back, O(m^3 + n^3). Differentiable in
+ * A, B and Q: the derivative rules solve the same equation with the transposed operator on the same Schur forms. A and B
+ * must have no eigenvalue of A in common with an eigenvalue of -B.
  *
- * @param a - `[m, m]`.
+ * @param a - `[m, m]`, or a batch of them.
  * @param b - `[n, n]`.
  * @param q - `[m, n]`.
  * @returns X `[m, n]`.
+ * @throws OmaiError with code `value` when A and -B have an eigenvalue in common, to working precision (the equation has no
+ *   unique solution), or an input has a non-finite entry.
  * @concept matrix-equations
  * @example
  * ```ts
@@ -64,18 +83,23 @@ const norm1 = (a: Value): number => item(primalOf(max(sum(abs(a), 0))))
  */
 export function solveSylvester(a: TensorLike, b: TensorLike, q: TensorLike): Value {
   const [av, bv, qv] = promoteFloat(a, b, q) as [Value, Value, Value]
-  const m = squareSize(av.shape, 'solveSylvester')
-  const n = squareSize(bv.shape, 'solveSylvester')
-  const system = add(kron(av, identity(n, av)), kron(identity(m, av), mT(bv)))
-  return reshape(solve(system, reshape(qv, [m * n])), [m, n])
+  squareSize(av.shape, 'solveSylvester')
+  squareSize(bv.shape, 'solveSylvester')
+  const [ac, bc, qc] = commonBatch(av, bv, qv)
+  const [ta, za] = schurFormsOf(ac as Value, 'solveSylvester')
+  const [tb, zb] = schurFormsOf(bc as Value, 'solveSylvester')
+  return sylvesterFactored(ac as Value, bc as Value, qc as Value, { ta, za, tb, zb }, false, 'solveSylvester')
 }
 
 /**
- * Solve the continuous Lyapunov equation A X + X A^T = Q (scipy.linalg.solve_continuous_lyapunov).
+ * Solve the continuous Lyapunov equation A X + X A^T = Q (scipy.linalg.solve_continuous_lyapunov): the Sylvester equation
+ * with B = A^T, from one Schur form (that of A^T is the reversal of A's transposed form). Differentiable.
  *
- * @param a - `[n, n]`.
+ * @param a - `[n, n]`, or a batch of them.
  * @param q - `[n, n]`.
  * @returns X.
+ * @throws OmaiError with code `value` when two eigenvalues of A sum to zero (the equation has no unique solution), or an
+ *   input has a non-finite entry.
  * @example
  * ```ts
  * import { solveContinuousLyapunov } from 'omai-engine/numerics/linalg'
@@ -84,17 +108,33 @@ export function solveSylvester(a: TensorLike, b: TensorLike, q: TensorLike): Val
  * ```
  */
 export function solveContinuousLyapunov(a: TensorLike, q: TensorLike): Value {
-  const [av] = promoteFloat(a) as [Value]
-  return solveSylvester(av, mT(av), q)
+  const [av, qv] = promoteFloat(a, q) as [Value, Value]
+  squareSize(av.shape, 'solveContinuousLyapunov')
+  const [ac, qc] = commonBatch(av, qv)
+  const [ta, za] = schurFormsOf(ac as Value, 'solveContinuousLyapunov')
+  // A^T = (Z P)(P T^T P)(Z P)^T for the reversal P of the order, and P T^T P is quasi-upper-triangular.
+  const tb = flip(swapaxes(ta, -1, -2), [-2, -1])
+  const zb = flip(za, -1)
+  return sylvesterFactored(
+    ac as Value,
+    mT(ac as Value),
+    qc as Value,
+    { ta, za, tb, zb },
+    false,
+    'solveContinuousLyapunov',
+  )
 }
 
 /**
- * Solve the discrete Lyapunov equation A X A^T - X + Q = 0 (scipy.linalg.solve_discrete_lyapunov) through
- * (I - A kron A) vec(X) = vec(Q).
+ * Solve the discrete Lyapunov equation A X A^T - X + Q = 0 (scipy.linalg.solve_discrete_lyapunov) by the Bartels-Stewart
+ * method for the Stein equation X - A X A^T = Q: the real Schur form of A and a substitution over its diagonal blocks,
+ * O(n^3). Differentiable in A and Q.
  *
- * @param a - `[n, n]`.
+ * @param a - `[n, n]`, or a batch of them.
  * @param q - `[n, n]`.
  * @returns X.
+ * @throws OmaiError with code `value` when a product of two eigenvalues of A is 1 (the equation has no unique solution), or an
+ *   input has a non-finite entry.
  * @example
  * ```ts
  * import { solveDiscreteLyapunov } from 'omai-engine/numerics/linalg'
@@ -104,9 +144,10 @@ export function solveContinuousLyapunov(a: TensorLike, q: TensorLike): Value {
  */
 export function solveDiscreteLyapunov(a: TensorLike, q: TensorLike): Value {
   const [av, qv] = promoteFloat(a, q) as [Value, Value]
-  const n = squareSize(av.shape, 'solveDiscreteLyapunov')
-  const system = sub(identity(n * n, av), kron(av, av))
-  return reshape(solve(system, reshape(qv, [n * n])), [n, n])
+  squareSize(av.shape, 'solveDiscreteLyapunov')
+  const [ac, qc] = commonBatch(av, qv)
+  const [t, z] = schurFormsOf(ac as Value, 'solveDiscreteLyapunov')
+  return steinFactored(ac as Value, qc as Value, t, z, false, 'solveDiscreteLyapunov')
 }
 
 /**
