@@ -757,7 +757,7 @@ oracle: numpy, jax for derivative rules
 - `ops/reduce.ts`: `sum`, `prod`, `mean`, `variance` (two-pass), `std`, `max`, `min`, `argmax`, `argmin`, `cumsum`,
   `cumprod`, `logsumexp` (max-shifted), `softmax`, `logSoftmax`, `norm`.
 - `ops/shape.ts`: `reshape`, `flatten`, `transpose`, `swapaxes`, `moveaxis`, `expandDims`, `squeeze`, `broadcastTo`,
-  `sumToShape`, `concat`, `stack`, `split`, `chunk`, `flip`, `roll`, `tile`, `repeat`, `pad`, `slidingWindowView`
+  `sumToShape`, `concat`, `stack`, `split`, `chunk`, `unstack`, `flip`, `roll`, `tile`, `repeat`, `pad`, `slidingWindowView`
   (numpy's strided windows along an axis, step and dilation; a view-like gather, differentiable).
 - `ops/indexing.ts`: `slice`, `take`, `takeAlongAxis` (torch `gather`), `gather` (coordinate tuples, TensorFlow
   `gather_nd`), `scatter` (functional `x.at[...]` with set, add, mul, max, min), `scatterAdd`, `maskedSelect`,

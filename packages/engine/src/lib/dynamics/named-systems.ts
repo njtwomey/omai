@@ -6,12 +6,12 @@
  * comes with a start, a time span that shows its behaviour and the names of its components.
  */
 
-import { add, mul, neg, sin, sliceAxis, stack, sub, sum, type Value } from '../tensor/index.ts'
+import { add, mul, neg, sin, split, stack, sub, sum, type Value } from '../tensor/index.ts'
 import { doublePendulumField } from './mechanics.ts'
 import type { OdeVectorField } from './ode/problem.ts'
 
-/** Component `i` of a state vector, as a scalar. */
-const at = (y: Value, i: number): Value => sum(sliceAxis(y, 0, i, i + 1))
+/** The components of a state vector, as scalars: one split, so a gradient through them is one concatenation. */
+const components = (y: Value): Value[] => split(y, y.shape[0] ?? 1).map((c) => sum(c))
 
 /** The parameters of {@link lotkaVolterraField}. */
 export interface LotkaVolterraParameters {
@@ -42,8 +42,7 @@ export interface LotkaVolterraParameters {
 export function lotkaVolterraField(parameters: LotkaVolterraParameters = {}): OdeVectorField {
   const { alpha = 1, beta = 0.1, delta = 0.075, gamma = 1.5 } = parameters
   return (_t, y) => {
-    const x = at(y, 0)
-    const p = at(y, 1)
+    const [x, p] = components(y) as [Value, Value]
     const eaten = mul(x, p)
     return stack([sub(mul(x, alpha), mul(eaten, beta)), sub(mul(eaten, delta), mul(p, gamma))])
   }
@@ -75,9 +74,7 @@ export interface LorenzParameters {
 export function lorenzField(parameters: LorenzParameters = {}): OdeVectorField {
   const { sigma = 10, rho = 28, beta = 8 / 3 } = parameters
   return (_t, s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    const z = at(s, 2)
+    const [x, y, z] = components(s) as [Value, Value, Value]
     return stack([mul(sub(y, x), sigma), sub(mul(x, sub(rho, z)), y), sub(mul(x, y), mul(z, beta))])
   }
 }
@@ -97,8 +94,7 @@ export function lorenzField(parameters: LorenzParameters = {}): OdeVectorField {
  */
 export function vanDerPolField(mu = 2): OdeVectorField {
   return (_t, y) => {
-    const x = at(y, 0)
-    const v = at(y, 1)
+    const [x, v] = components(y) as [Value, Value]
     return stack([v, sub(mul(mul(sub(1, mul(x, x)), v), mu), x)])
   }
 }
@@ -127,8 +123,8 @@ export interface DampedPendulumParameters {
 export function dampedPendulumField(parameters: DampedPendulumParameters = {}): OdeVectorField {
   const { gravityOverLength = 1, damping = 0.25 } = parameters
   return (_t, y) => {
-    const omega = at(y, 1)
-    return stack([omega, sub(neg(mul(sin(at(y, 0)), gravityOverLength)), mul(omega, damping))])
+    const [theta, omega] = components(y) as [Value, Value]
+    return stack([omega, sub(neg(mul(sin(theta), gravityOverLength)), mul(omega, damping))])
   }
 }
 
@@ -160,9 +156,7 @@ export interface RosslerParameters {
 export function rosslerField(parameters: RosslerParameters = {}): OdeVectorField {
   const { a = 0.2, b = 0.2, c = 5.7 } = parameters
   return (_t, s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    const z = at(s, 2)
+    const [x, y, z] = components(s) as [Value, Value, Value]
     return stack([sub(neg(y), z), add(x, mul(y, a)), add(b, mul(z, sub(x, c)))])
   }
 }
@@ -212,9 +206,7 @@ export interface ThomasParameters {
 export function thomasField(parameters: ThomasParameters = {}): OdeVectorField {
   const { b = 0.208186 } = parameters
   return (_t, s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    const z = at(s, 2)
+    const [x, y, z] = components(s) as [Value, Value, Value]
     return stack([sub(sin(y), mul(x, b)), sub(sin(z), mul(y, b)), sub(sin(x), mul(z, b))])
   }
 }
@@ -244,8 +236,7 @@ export interface SirParameters {
 export function sirField(parameters: SirParameters = {}): OdeVectorField {
   const { beta = 0.4, gamma = 0.1 } = parameters
   return (_t, y) => {
-    const s = at(y, 0)
-    const i = at(y, 1)
+    const [s, i] = components(y) as [Value, Value]
     const infections = mul(mul(s, i), beta)
     const recoveries = mul(i, gamma)
     return stack([neg(infections), sub(infections, recoveries), recoveries])
