@@ -460,6 +460,34 @@ export function digamma(x: number): number {
   return acc + Math.log(y) - 0.5 / y - series
 }
 
+/**
+ * The trigamma function psi'(x), the derivative of {@link digamma}, by the recurrence psi'(x) = psi'(x + 1) + 1 / x^2 up to
+ * y >= 10, then the asymptotic series psi'(y) ~ 1/y + 1/(2 y^2) + sum B_2k / y^(2k+1) (the structure of `digamma`, a tenth of
+ * the cost of the general Hurwitz zeta code); below zero through the reflection psi'(x) = pi^2 / sin^2(pi x) - psi'(1 - x),
+ * whose two terms do not cancel. Poles (+Infinity from both sides) at the non-positive integers.
+ */
+export function trigamma(x: number): number {
+  if (Number.isNaN(x)) return Number.NaN
+  if (x <= 0 && Number.isInteger(x)) return Infinity
+  if (x < 0) {
+    // sin^2(pi x) = sin^2(pi (x - round(x))), the argument reduced to [-1/2, 1/2] exactly (the sign does not matter squared).
+    const r = Math.PI / Math.sin(Math.PI * (x - Math.round(x)))
+    return r * r - trigamma(1 - x)
+  }
+  let acc = 0
+  let y = x
+  while (y < 10) {
+    const r = 1 / y
+    acc += r * r
+    y += 1
+  }
+  const inv = 1 / y
+  const inv2 = inv * inv
+  let series = 0
+  for (let k = 8; k >= 1; k--) series = (series + (BERNOULLI[k - 1] ?? 0)) * inv2
+  return acc + inv * (1 + 0.5 * inv + series)
+}
+
 // (2k)! / B_2k for the Euler-Maclaurin tail of the Hurwitz zeta function (Cephes zeta.c).
 const ZETA_A: number[] = BERNOULLI.map((b, k) => factorial(2 * k + 2) / b)
 
@@ -617,6 +645,7 @@ function polygammaReflected(n: number, x: number): number {
 export function polygamma(n: number, x: number): number {
   if (!Number.isInteger(n) || n < 0 || Number.isNaN(x)) return Number.NaN
   if (n === 0) return digamma(x)
+  if (n === 1) return trigamma(x)
   // At the poles: +Infinity from both sides for odd n; for even n only the limit from the right (x = 0) exists.
   if (x <= 0 && Number.isInteger(x)) return n % 2 === 1 ? Infinity : x === 0 ? -Infinity : Number.NaN
   // Even n at negative x: the recurrence below adds terms n! / y^(n+1) of both signs around the neighbouring poles, which
