@@ -33,6 +33,8 @@ const PINS: Record<string, string> = {
   'adaboost/stumps/fit': '2f35329cf4c6a4fe 92e69c7b11197545',
   'adaboost/perfect/session': '1 6f68f0cf1560c105 df7305fcbc16559c',
   'adaboost/perfect/fit': '842ac1d9a9d35a35 a59503eaef6d8022',
+  'adaboost/interleaved': 'dbbf6f990f7b0979',
+  'adaboost/interleaved/fitted': 'c4503750f946bd76 57438726d73c8bce',
 }
 
 /** Compare a pin with the value taken from the code before the speed fix (an unset pin fails and prints its value). */
@@ -123,6 +125,19 @@ describe('the AdaBoost regressor, pinned', () => {
       expectPin(`adaboost/${loss}/session`, sessionPin(est.session(data, { key: k, steps: 14 }), 14))
     },
   )
+
+  it('a session read back and then continued: the combination of members is rebuilt for another list of members', () => {
+    const est = adaBoostRegressor({ nEstimators: 14, loss: 'square' })
+    const s = est.session({ x: A.x, y: A.target }, { key: k, steps: 14 })
+    s.advance({ steps: 6 })
+    const early = stateToJson(s.stateAt(3))
+    s.advance({ steps: 6 })
+    const middle = stateToJson(s.stateAt(8))
+    s.advance({ steps: 2 })
+    const last = stateToJson(s.stateAt(14))
+    expectPin('adaboost/interleaved', hashOf(JSON.stringify([early, middle, last, stateToJson(s.run().events)])))
+    expectPin('adaboost/interleaved/fitted', fitPin(s.fittedAt(14), B.x))
+  })
 
   it('stumps as members: many tied predictions in the weighted median', () => {
     const est = adaBoostRegressor({

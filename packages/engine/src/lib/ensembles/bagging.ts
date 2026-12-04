@@ -186,11 +186,13 @@ export function baggingEstimator(name: string, classifier: boolean, defaults: Ba
           maxSamples: real(0.1, 1, { default: h.maxSamples, label: 'sample fraction' }),
         }),
       algorithm: (data, h) => {
+        const classes = classesOf(data)
         const y = classifier ? encodeLabels(data.y ?? [], name).codes : targetVector(data.y ?? [], name)
-        const labels = Array.from(y, (code) => classesOf(data)[code] ?? code)
+        // Only a balanced bag reads the label of each row, and the classes are looked up once, not once per row.
+        const labels = h.balance === undefined ? [] : Array.from(y, (code) => classes[code] ?? code)
         return averagingAlgorithm(
           name,
-          { y, k: classesOf(data).length },
+          { y, k: classes.length },
           {
             nEstimators: h.nEstimators,
             bootstrap: h.bootstrap,

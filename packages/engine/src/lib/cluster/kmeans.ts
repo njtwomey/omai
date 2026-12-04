@@ -12,7 +12,7 @@ import { geometry } from '../numerics/index.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 
 /** Rows of a matrix as plain arrays. */
@@ -203,7 +203,23 @@ export function lloydAlgorithm(
   }
 }
 
-/** The state of mini-batch k-means: centres, per-centre counts, the labels of all rows and the inertia. */
+/** Options of {@link miniBatchKMeansAlgorithm}. */
+export interface MiniBatchKMeansOptions {
+  /**
+   * The rows each step assigns: `'all'` (default) every row, so that the state keeps their labels and inertia after every
+   * step; `'batch'` only the batch, the labels and the inertia of all rows being found when the state is observed and
+   * from the last batch on.
+   */
+  readonly assign?: 'all' | 'batch'
+  /** With `assign: 'batch'`, the number of batches the run takes: its last state keeps the labels and the inertia (default never). */
+  readonly batches?: number
+}
+
+/**
+ * The state of mini-batch k-means: centres, per-centre counts, the labels of all rows and the inertia. With
+ * `assign: 'batch'` the labels and the inertia are kept only from the last batch of the run on (before it they are `[]`
+ * and NaN, and what is observed is computed from the centres).
+ */
 export interface MiniBatchState {
   readonly centres: number[][]
   readonly counts: number[]
@@ -215,30 +231,45 @@ export interface MiniBatchState {
 /**
  * Mini-batch k-means (Sculley 2010; sklearn.cluster.MiniBatchKMeans) as a traced algorithm: each step draws a batch,
  * assigns it to the nearest centres and moves each centre towards its batch rows with a per-centre learning rate of
- * 1 / count. The inertia is the full-data inertia after each step.
+ * 1 / count. The inertia is the full-data inertia after each step. That costs a pass over all the rows at every step,
+ * which the update does not need: with `assign: 'batch'` only the batch is assigned (as scikit-learn does), and the
+ * labels and the inertia of all the rows are found when the state is observed and from the last batch on. The centres,
+ * the counts and what is observed are the same in both.
  *
  * @param x - Points `[n, d]`.
  * @param init - Initial centres `[k, d]`.
  * @param batchSize - Rows per batch.
+ * @param options - `assign` (default `'all'`) and, for `'batch'`, the number of batches the run takes.
  * @returns The algorithm.
  * @index algorithm Mini-batch k-means, one batch at a time; the `miniBatchKMeans` estimator wraps it.
  * @example
  * ```ts
  * import { miniBatchKMeansAlgorithm } from 'omai-engine/cluster'
+ * import { runAlgorithm } from 'omai-engine/trace'
  * miniBatchKMeansAlgorithm([[0, 0], [10, 1]], [[0, 0], [10, 1]], 2).name // => 'mini-batch-kmeans'
+ * const x = [[0, 0], [0, 1], [10, 0], [10, 1]]
+ * const lazy = miniBatchKMeansAlgorithm(x, [[0, 0], [10, 1]], 2, { assign: 'batch', batches: 3 })
+ * runAlgorithm(lazy, { maxSteps: 3 }).state.labels // => [0, 0, 1, 1]
  * ```
  */
-export function miniBatchKMeansAlgorithm(x: TensorLike, init: Rows, batchSize: number): Algorithm<MiniBatchState> {
+export function miniBatchKMeansAlgorithm(
+  x: TensorLike,
+  init: Rows,
+  batchSize: number,
+  options: MiniBatchKMeansOptions = {},
+): Algorithm<MiniBatchState> {
   const m = matrixView(x, 'miniBatchKMeans')
   const data = fromStorage(m.data, [m.n, m.d], 'float64')
   const b = Math.min(Math.max(1, Math.floor(batchSize)), m.n)
+  const lazy = options.assign === 'batch'
+  const batches = options.batches ?? Number.POSITIVE_INFINITY
   return {
     name: 'mini-batch-kmeans',
     schema: kmeansSchema,
-    config: { k: init.length, batchSize: b },
+    config: { k: init.length, batchSize: b, ...(lazy ? { assign: 'batch' } : {}) },
     init: () => {
       const centres = init.map((r) => [...r])
-      const { labels, inertia } = nearestCentres(data, centres)
+      const { labels, inertia } = lazy ? { labels: [], inertia: Number.NaN } : nearestCentres(data, centres)
       return {
         centres,
         counts: centres.map(() => 0),
@@ -248,19 +279,21 @@ export function miniBatchKMeansAlgorithm(x: TensorLike, init: Rows, batchSize: n
       }
     },
     step: (s, ctx) => {
-      const rows = Array.from(subsample(ctx.key, m.n, b).data)
-      const batch = rows.map((i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d)))
+      // The batch as one block of rows, gathered once.
+      const batch = take(data, subsample(ctx.key, m.n, b), 0)
+      const rows = batch.data
       const { labels: near } = nearestCentres(batch, s.centres)
       const centres = s.centres.map((c) => [...c])
       const counts = [...s.counts]
-      for (const [r, row] of batch.entries()) {
+      for (let r = 0; r < b; r++) {
         const j = near[r] ?? 0
         counts[j] = (counts[j] ?? 0) + 1
         const eta = 1 / (counts[j] ?? 1)
         const c = centres[j] as number[]
-        for (let q = 0; q < m.d; q++) c[q] = (1 - eta) * (c[q] ?? 0) + eta * (row[q] ?? 0)
+        for (let q = 0; q < m.d; q++) c[q] = (1 - eta) * (c[q] ?? 0) + eta * (rows[r * m.d + q] ?? 0)
       }
-      const { labels, inertia } = nearestCentres(data, centres)
+      const { labels, inertia } =
+        lazy && ctx.t + 1 < batches ? { labels: [], inertia: Number.NaN } : nearestCentres(data, centres)
       return {
         centres,
         counts,
@@ -269,13 +302,17 @@ export function miniBatchKMeansAlgorithm(x: TensorLike, init: Rows, batchSize: n
         moved: squaredShift(centres, s.centres),
       }
     },
-    observe: (s) => ({
-      metrics: { inertia: s.inertia, moved: Number.isFinite(s.moved) ? s.moved : -1 },
-      tensors: {
-        centres: { role: 'state', value: s.centres.flat(), shape: [init.length, m.d] },
-        labels: { role: 'state', value: s.labels, shape: [m.n] },
-      },
-    }),
+    observe: (s) => {
+      // A state that kept no assignment of all the rows has it found from its centres, as the step would have.
+      const { labels, inertia } = lazy && s.labels.length !== m.n ? nearestCentres(data, s.centres) : s
+      return {
+        metrics: { inertia, moved: Number.isFinite(s.moved) ? s.moved : -1 },
+        tensors: {
+          centres: { role: 'state', value: s.centres.flat(), shape: [init.length, m.d] },
+          labels: { role: 'state', value: labels, shape: [m.n] },
+        },
+      }
+    },
   }
 }
 
@@ -446,11 +483,18 @@ export interface MiniBatchKMeansHyper {
   readonly batchSize: number
   /** The number of batches, one per step (default 100). */
   readonly maxIter: number
+  /**
+   * The rows each step assigns: `'all'` (default; the state keeps the labels and inertia of all rows after every step) or
+   * `'batch'` (only the batch, as scikit-learn does; those of all rows are found when a state is observed and at the end,
+   * so a fit costs a pass over the data once, not once per batch). The fit is the same.
+   */
+  readonly assign: 'all' | 'batch'
 }
 
 /**
  * Mini-batch k-means (scikit-learn's `MiniBatchKMeans`) on the iterative base: a fixed number of batches, one per step,
  * each moving the centres towards its rows by a per-centre rate of 1 / count. The fitted value is that of {@link kMeans}.
+ * `assign: 'batch'` skips the pass over all the rows after every batch (the fit is the same, much faster for many rows).
  *
  * @index estimator Mini-batch k-means with restarts; same verbs as kMeans.
  * @example
@@ -465,10 +509,13 @@ export const miniBatchKMeans: IterativeEstimator<MiniBatchKMeansHyper, MiniBatch
   iterative<MiniBatchKMeansHyper, MiniBatchState, KMeansParams, KMeansVerbs>({
     name: 'cluster/mini-batch-kmeans',
     kind: 'clusterer',
-    defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100 },
+    defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
     hyperSpace: (h) => dict({ nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }) }),
     algorithm: (data, h, key) =>
-      miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize),
+      miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
+        assign: h.assign,
+        batches: h.maxIter,
+      }),
     maxSteps: (h) => h.maxIter,
     restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
     params: (s, data) => kmeansParams(s.centres, data),

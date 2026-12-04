@@ -281,6 +281,72 @@ function weightedMedianPredict(preds: readonly Float64Array[], weights: readonly
 }
 
 /**
+ * The weighted median of the members' outputs at every row, stage after stage (AdaBoost.R2's combination, as
+ * {@link weightedMedianPredict} reads it). Each row keeps the members ordered by output, ties by member index as a stable
+ * sort of the members gives them; a new member is inserted into every row's order and the median is read by adding the
+ * weights in that order, so a stage costs O(rows x members) where sorting the members of every row costs O(rows x
+ * members x log members). The order belongs to one list of members: given another (a run resumed from a checkpoint, a
+ * step taken from an earlier state) it is built again from the members given.
+ */
+function medianTracker(
+  rows: number,
+  capacity: number,
+): (
+  previous: readonly Json[],
+  members: readonly Json[],
+  outputs: readonly Float64Array[],
+  weights: readonly number[],
+) => Float64Array {
+  let list: readonly Json[] | undefined
+  let stride = capacity
+  let order = new Int32Array(0)
+  return (previous, members, outputs, weights) => {
+    const m = members.length
+    let from = previous.length
+    if (list !== previous || m > stride || order.length === 0) {
+      stride = Math.max(stride, m)
+      order = new Int32Array(rows * stride)
+      from = 0
+    }
+    for (let s = from; s < m; s++) {
+      const out = outputs[s] as Float64Array
+      for (let i = 0; i < rows; i++) {
+        const base = i * stride
+        const v = out[i] ?? 0
+        // After the last member whose output is not above this one: a later member goes behind its equals.
+        let lo = 0
+        let hi = s
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1
+          if ((outputs[order[base + mid] ?? 0]?.[i] ?? 0) <= v) lo = mid + 1
+          else hi = mid
+        }
+        order.copyWithin(base + lo + 1, base + lo, base + s)
+        order[base + lo] = s
+      }
+    }
+    list = members
+    const half = 0.5 * weights.reduce((a, b) => a + b, 0)
+    const median = new Float64Array(rows)
+    for (let i = 0; i < rows; i++) {
+      const base = i * stride
+      let pick = order[base + m - 1] ?? 0
+      let acc = 0
+      for (let q = 0; q < m; q++) {
+        const s = order[base + q] ?? 0
+        acc += weights[s] ?? 0
+        if (acc >= half) {
+          pick = s
+          break
+        }
+      }
+      median[i] = outputs[pick]?.[i] ?? 0
+    }
+    return median
+  }
+}
+
+/**
  * The AdaBoost estimator under a name: the engine of {@link adaBoostClassifier}, {@link adaBoostRegressor} and RUSBoost.
  *
  * @param name - The estimator's name.
@@ -338,6 +404,19 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
       })
       return out
     }
+    // The regressor's combination reads every earlier member's outputs at every stage. A member's parameters are never
+    // changed, so its outputs are computed once, when the member is fitted (or first met, after a resume from a checkpoint).
+    const memberOutputs = new WeakMap<object, Float64Array>()
+    const cachedOutputsOf = (params: Json): Float64Array => {
+      if (typeof params !== 'object' || params === null) return outputsOf(params)
+      let out = memberOutputs.get(params)
+      if (out === undefined) {
+        out = outputsOf(params)
+        memberOutputs.set(params, out)
+      }
+      return out
+    }
+    const medianOf = medianTracker(n, h.nEstimators)
     return {
       name,
       config: {
@@ -406,7 +485,7 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
             toFlat(drawRows(foldIn(ctx.key, 0), n, n, { replace: true, weights: Array.from(sw) })),
           )
           fitted = h.estimator.fit(takeData(data, rows), { key: foldIn(ctx.key, 1), explain: false }).params
-          const pred = outputsOf(fitted)
+          const pred = cachedOutputsOf(fitted)
           contribution = pred
           const abs = Array.from(pred, (p, i) => Math.abs(p - (y[i] ?? 0)))
           const max = maxOf(abs)
@@ -445,8 +524,12 @@ export function adaBoostEstimator(name: string, classifier: boolean, defaults: A
           for (let i = 0; i < n; i++) if (argmaxOf(decision.subarray(i * k, (i + 1) * k)) === y[i]) right++
           score = right / n
         } else {
-          const preds = members.map((m) => outputsOf(m))
-          const med = weightedMedianPredict(preds, weights)
+          const med = medianOf(
+            s.members,
+            members,
+            members.map((m) => cachedOutputsOf(m)),
+            weights,
+          )
           let sse = 0
           let sst = 0
           const mean = Array.from(y).reduce((a, b) => a + b, 0) / n

@@ -6,6 +6,7 @@
 
 import { type DistanceAlias, type DistanceName, pairwiseDistances } from '../distances/index.ts'
 import { matrixView } from '../learn/index.ts'
+import { nearestColumns } from '../numerics/spatial/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Rows } from './kmeans.ts'
 
@@ -24,10 +25,17 @@ export function canonicalLabels(labels: readonly number[]): number[] {
   })
 }
 
-/** The k-th smallest of a row of a flat `n x n` matrix (k from 1), the row's own entry included. */
-export function kthInRow(dist: ArrayLike<number>, n: number, i: number, k: number): number {
-  const row = Array.from({ length: n }, (_, j) => dist[i * n + j] ?? 0).sort((a, b) => a - b)
-  return row[Math.min(Math.max(k, 1), n) - 1] ?? 0
+/**
+ * The k-th smallest of a row of a flat `n x n` matrix (k from 1, clamped to 1..n), the row's own entry included. It is
+ * found with the bounded heap of `nearestColumns` (O(n log k) a row, ties as a stable sort of the row breaks them), not by
+ * sorting the whole row. A `k` that is not an integer has no entry in the sorted row: 0.
+ */
+export function kthInRow(dist: Float64Array, n: number, i: number, k: number): number {
+  const rank = Math.min(Math.max(k, 1), n)
+  if (!Number.isInteger(rank) || rank < 1) return 0
+  const row = fromStorage(dist.subarray(i * n, (i + 1) * n), [1, n], 'float64')
+  const columns = nearestColumns(row, rank).data
+  return dist[i * n + (columns[rank - 1] ?? 0)] ?? 0
 }
 
 /**
