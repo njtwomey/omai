@@ -154,7 +154,10 @@ export function resolve(
   const raw = proposal.kind === 'flat' ? family.flat : proposal.eta
   const d = s.damping
   const next = d === 0 ? raw : family.product(family.power(old, d), family.power(raw, 1 - d))
-  const base = (reads?.edge === e ? reads.without : undefined) ?? beliefWithout(g, current, edge.variable, e)
+  const base =
+    (reads?.edge === e ? reads.without : undefined) ??
+    reads?.sums?.without(edge.variable, e) ??
+    beliefWithout(g, current, edge.variable, e)
   if (!family.isProper(family.product(base, old)) || family.isProper(family.product(base, next))) return next
   return repairImproper(
     family,

@@ -4207,7 +4207,7 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
   and `numeric-rules.ts` (the `TiltedRule`s of the engine's `numeric` slot). `engine/`: `state.ts` (settings and
   state types), `cavity.ts` (beliefs, marginals, snapshot), `dispatch.ts` (`operatorMessage`, `ruleMessage`), `evidence.ts`, `verdict.ts`,
   `run.ts` (`messagePassingAlgorithm`), the slots `projections.ts` and `schedules.ts`, and the internal `_cavities.ts`,
-  `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`), `_restart.ts`, `_advance.ts`. `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
+  `_arguments.ts`, `_update.ts` (the proposal, damping and `repairImproper`), `_restart.ts`, `_advance.ts` and `_sums.ts` (the belief of a variable with 64 edges or more kept as a running sum, `MpState.sums`). `algorithms/`: `named.ts`, `power.ts`, `alpha.ts`, `numerical.ts`, `stochastic.ts`, `regions.ts`,
   `consistent.ts`, `amp.ts`, `anytime.ts`, `clutter.ts`, `skills.ts` (TrueSkill through time: `trueskillThroughTimeGraph`, the
   history of matches as one graph of drifting skills, performances, team sums, differences and comparisons with the draw margin;
   `trueskillThroughTimeAlgorithm`, expectation propagation one match or drift per step over forward and backward passes;

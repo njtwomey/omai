@@ -101,6 +101,13 @@ export interface MpState {
   readonly restarts: number
   /** The sweeps completed when the last restart began (0 for a run that never restarted): the sweep cap counts from there. */
   readonly restartAt: number
+  /**
+   * The running sums of the beliefs of the variables with many edges (`TRACKED_DEGREE` or more, of an additive family), one row for each in
+   * order of variable index: the sum of the messages of the variable's edges, then a bound on the rounding error of each entry since the sum
+   * was last added up exactly; `null` for a row not made yet. A part of the state so that a run resumed from a checkpoint takes the steps
+   * the original took; absent when no variable of the graph keeps one, and in a state saved before they existed (they are then made when read).
+   */
+  readonly sums?: readonly (readonly number[] | null)[]
 }
 
 /** A picture of a run at one moment: where it is, and what it currently believes of every variable, by variable id. */

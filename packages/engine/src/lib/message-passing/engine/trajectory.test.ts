@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { tapePin, trajectoryPin } from '../../../testing/pins.ts'
-import { type Algorithm, iterate } from '../../trace/index.ts'
+import { type Algorithm, iterate, runAlgorithm } from '../../trace/index.ts'
 import type { FactorOperator } from '../core/types.ts'
 import * as M from '../index.ts'
 
@@ -136,9 +136,13 @@ const reluctantGraph = (failures: number): M.CompiledGraph =>
     { ...operators, reluctant: reluctant(failures) },
   )
 
-// Variables with many edges: above 64 edges the engine can keep the belief as a running sum instead of adding every message again at every
-// update. `STAR` factors on one variable put it above that, and the pins below were taken from the code that adds the messages of the
-// variable twice per update, to show that one pass for both sums moves no bit.
+// Variables with many edges: from 64 edges (`TRACKED_DEGREE`) the engine keeps the belief of a variable as a running sum, changed by each
+// message it writes, instead of adding every message up again at every update. `STAR` factors on one variable put it above that.
+// The pins of these runs were first taken from the engine that added the messages up twice per update, and held when one pass took
+// both sums. The running sum adds in another order, so they were retaken (2026-12-04, the decided last-bit change of the EP sums): the
+// messages of the serial, tree and residual runs moved by at most 1.4e-15 relative over every step of the run (the values test below
+// holds them to 1e-12); the flooding, improper-update and VMP runs did not move at all, and their hashes changed only because the state
+// now holds the sums (`MpState.sums`).
 const STAR = 70
 
 /** One Gaussian `x` with `n` probit observations of it (a degree of `n + 1`: the engine keeps a running sum of its belief above 64 edges). */
@@ -308,55 +312,55 @@ describe('the trajectory of a run with a variable of many edges is pinned bit fo
       'probit star, serial, one factor per step',
       () => M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }),
       3000,
-      '426 converged ce01fe9acfe68e88',
+      '426 converged 71162ad6b7f3c8b2',
     ],
     [
       'probit star, serial, one message per step, damped',
       () => M.epAlgorithm(probitStar(STAR), { granularity: 'message', damping: 0.3, tol: 1e-12 }),
       3000,
-      '1704 converged 599f1dad2a8ca02b',
+      '1704 converged 1be90c482961bc3e',
     ],
     [
       'probit star, residual',
       () => M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }),
       3000,
-      '401 converged e80b9b1b379977a7',
+      '401 converged 763e0fc07ca1d9ac',
     ],
     [
       'probit star, flooding',
       () => M.epAlgorithm(probitStar(STAR), { schedule: 'flooding', tol: 1e-12 }),
       3000,
-      '10 converged 646e57ef69e6b915',
+      '10 converged 24a3267492e5f4e6',
     ],
     [
       'two probit stars tied, tree, one factor per step',
       () => M.epAlgorithm(pairStar(STAR), { schedule: 'tree', granularity: 'factor', tol: 1e-12 }),
       3000,
-      '1425 converged 43a5b71e4db7ed26',
+      '1425 converged 25c12362894e30d4',
     ],
     [
       'improper updates repaired by halving, one message per step',
       () => M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper: 'damp', tol: 1e-12, maxSweeps: 30 }),
       3000,
-      '284 converged 3521a41c80abaaac',
+      '284 converged c6bac5ecbe7d06ae',
     ],
     [
       'improper updates skipped, one message per step',
       () => M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper: 'skip', tol: 1e-12, maxSweeps: 30 }),
       3000,
-      '2343 completed 8371b9b58d45ec07',
+      '2343 completed 1d076c344c3e1580',
     ],
     [
       'improper updates reset, one factor per step',
       () => M.epAlgorithm(unstableStar(STAR), { granularity: 'factor', improper: 'reset', tol: 1e-12, maxSweeps: 30 }),
       3000,
-      '2414 completed 0ba052019e567bed',
+      '2414 completed df20819ba1b5c561',
     ],
     [
       'Gaussian star under VMP, one factor per step',
       () => M.vmpAlgorithm(gaussianStar(STAR), { granularity: 'factor' }),
       1000,
-      '142 converged 842ad6ba4794afbe',
+      '142 converged fec164d7e5d0f6ef',
     ],
   ]
   for (const [name, make, maxSteps, pin] of cases) {
@@ -374,6 +378,48 @@ describe('the trajectory of a run with a variable of many edges is pinned bit fo
       ).at(-1)?.improper
     expect(counts('damp')?.damped).toBeGreaterThan(0)
     expect(counts('skip')?.skipped).toBeGreaterThan(0)
+  })
+})
+
+describe('a variable of many edges ends where the engine that added its messages up at every update ended', () => {
+  // The marginals and the evidence of the runs of the pins above, taken from the engine before the running sums (the two sums of an update
+  // each added up in the order of the edges), to 1e-12 relative.
+  const close = (a: number | undefined, b: number): void => {
+    expect(Math.abs((a as number) / b - 1)).toBeLessThan(1e-12)
+  }
+  const marginal = (g: M.CompiledGraph, state: M.MpState, name: string): { mean: number; variance: number } =>
+    M.marginalsOf(g, state)[name] as unknown as { mean: number; variance: number }
+  it('probit star, serial, one factor per step: marginal and evidence', () => {
+    const g = probitStar(STAR)
+    const settings: M.EngineSettings = {
+      projection: M.momentProjection,
+      schedule: 'serial',
+      granularity: 'factor',
+      damping: 0,
+      improper: 'skip',
+      tol: 1e-12,
+      maxSweeps: 200,
+    }
+    const r = runAlgorithm(M.epAlgorithm(g, { granularity: 'factor', tol: 1e-12 }), { maxSteps: 3000 })
+    close(marginal(g, r.state, 'x').mean, 0.2532172570463197)
+    close(marginal(g, r.state, 'x').variance, 0.022884807807041482)
+    close(M.evidenceOf(g, settings, r.state), -49.70112316686827)
+  })
+  it('probit star, residual', () => {
+    const g = probitStar(STAR)
+    const r = runAlgorithm(M.epAlgorithm(g, { schedule: 'residual', tol: 1e-10 }), { maxSteps: 3000 })
+    close(marginal(g, r.state, 'x').mean, 0.2532172570464999)
+    close(marginal(g, r.state, 'x').variance, 0.022884807807095963)
+  })
+  it('two probit stars tied, tree, one factor per step', () => {
+    const g = pairStar(STAR)
+    const r = runAlgorithm(M.epAlgorithm(g, { schedule: 'tree', granularity: 'factor', tol: 1e-12 }), {
+      maxSteps: 3000,
+    })
+    close(marginal(g, r.state, 'a').mean, 0.03611701694718261)
+    close(marginal(g, r.state, 'a').variance, 0.021044155477947274)
+    close(marginal(g, r.state, 'b').mean, 0.04104734200041455)
+    close(marginal(g, r.state, 'b').variance, 0.021045770963957596)
   })
 })
 
@@ -410,12 +456,12 @@ describe('the pinned cases reach what they are named for', () => {
 describe('the tape of a run is pinned bit for bit', () => {
   it('probit star, serial, one factor per step', () => {
     expect(tapePin(M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }), 3000)).toBe(
-      '426 converged dedb02e6c779a974',
+      '426 converged f868a006be7aaca6',
     )
   })
   it('probit star, residual', () => {
     expect(tapePin(M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }), 3000)).toBe(
-      '401 converged 1eadf1fbbf729b6f',
+      '401 converged 5c08a1b70020a15b',
     )
   })
   it('probit, serial, one factor per step', () => {

@@ -170,6 +170,27 @@ store is shared, not copied, by the next one. A checkpoint is then the state its
 - `skills.slice()` in TrueSkill through time (`skills.ts:432`): the estimates also want a persistent array, which is the same
   class (`MessageStore<SkillEstimate>`).
 
+## The running sums of the beliefs
+
+Written after this note, by the change that stopped a variable with many edges from summing all its messages twice per update (the
+review's DS-3). `MpState.sums` (`engine/_sums.ts`) holds, for each variable of an additive family with 64 edges or more, a row: the
+sum of its messages and a bound on the rounding error of each entry. A step reads the belief and the belief without an edge from the
+row (`RunningSums.belief`, `RunningSums.without`) and changes the row by the difference of the message it writes and the one it
+replaces (`RunningSums.moved`), so only the one message `without` subtracts is read from the messages. What the store must keep in
+mind:
+
+- A step copies the array of rows (one entry per such variable, far fewer than the edges) and a row on its first write in the step.
+  The array of rows is the same kind of thing as `messages`: a persistent `MessageStore<number[] | null>` can hold it, and `RunningSums`
+  reads it through `get` and writes it through the builder.
+- The rows belong to one array of messages: `RunningSums.of` uses a state's rows only when `madeWith` (a weak map from an array of
+  messages to the rows made with it) says so, so a state whose messages were copied and changed elsewhere (the structured and the
+  stochastic runs) is stepped from rows added up when first read. With the store the key is the store, by identity, as it is for
+  `knownFinite`.
+- The checkpoint holds the rows (`sums` in the state JSON; `adoptSums` checks them against the graph on reading, and a tape from
+  before has none), so a run resumed in the middle of a sweep takes the steps of the original. `serialise` and `deserialise` through
+  `toArrays` and `from` must carry the rows as the nested arrays they are now. A state of a graph with no such variable has no `sums` field,
+  so its JSON and the pins of its runs are what they were.
+
 ## Migration
 
 1. `message-passing/core/store.ts` (new): the class, the reader interface, the builder; unit and property tests against a

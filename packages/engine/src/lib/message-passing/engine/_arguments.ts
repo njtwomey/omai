@@ -7,6 +7,7 @@
 import type { CompiledGraph } from '../core/graph.ts'
 import type { Arg, Eta } from '../core/types.ts'
 import { beliefAndWithout } from './_cavities.ts'
+import type { RunningSums } from './_sums.ts'
 import { beliefOf } from './cavity.ts'
 import { operatorMessage } from './dispatch.ts'
 import type { Projection } from './projections.ts'
@@ -16,6 +17,8 @@ import type { Projection } from './projections.ts'
  * variable without the edge's own message, which `argsOf` leaves here when it reads the belief of the variable in the same pass.
  */
 export interface Reads {
+  /** The running sums of the variables that keep one, for the messages the update reads (`undefined` where it reads others, or none is kept). */
+  readonly sums: RunningSums | undefined
   /** The edge being updated (`-1`: none, so no argument is read in a pass of its own). */
   edge: number
   /** The belief without the message of `edge`, read from the same messages the resolution uses; `undefined` until `argsOf` has left it. */
@@ -30,10 +33,14 @@ function beliefAt(
   reads: Reads | undefined,
 ): Eta {
   const variable = p.variable as number
-  if (reads !== undefined && p.edge === reads.edge && (g.variables[variable]?.family.additive ?? false)) {
-    const both = beliefAndWithout(g, messages, variable, p.edge)
-    reads.without = both.without
-    return both.belief
+  if (reads !== undefined) {
+    const running = reads.sums?.belief(variable)
+    if (running !== undefined) return running
+    if (p.edge === reads.edge && (g.variables[variable]?.family.additive ?? false)) {
+      const both = beliefAndWithout(g, messages, variable, p.edge)
+      reads.without = both.without
+      return both.belief
+    }
   }
   return beliefOf(g, messages, variable)
 }
@@ -74,6 +81,7 @@ export function refreshDefined(
   projection: Projection,
   messages: (readonly number[])[],
   edges: readonly number[],
+  sums?: RunningSums,
 ): number[] {
   const written: number[] = []
   if (projection.hook !== 'vmp' || !g.hasDefined) return written
@@ -83,10 +91,19 @@ export function refreshDefined(
     const out = k === undefined ? undefined : f.ports[k]
     if (k === undefined || out === undefined || out.edge < 0) continue
     if (!f.ports.some((p, i) => i !== k && p.variable !== undefined && moved.has(p.variable))) continue
-    const args = argsOf(g, messages, f.index, projection, true)
+    const args = argsOf(
+      g,
+      messages,
+      f.index,
+      projection,
+      true,
+      sums === undefined ? undefined : { sums, edge: -1, without: undefined },
+    )
     const proposal = operatorMessage(f, projection, k, args)
     if (proposal.kind === 'message') {
+      const old = messages[out.edge] as Eta
       messages[out.edge] = proposal.eta
+      sums?.moved(out.edge, old, proposal.eta)
       written.push(out.edge)
     }
     moved.add(out.variable as number)
