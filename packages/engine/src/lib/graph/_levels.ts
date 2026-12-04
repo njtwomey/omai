@@ -106,16 +106,69 @@ export function quality(l: LevelGraph, kind: 'modularity' | 'cpm', resolution: n
     : { weight: l.k, gamma: resolution / (2 * m || 1), unit: m || 1 }
 }
 
-/** Weights from v to each neighbouring community (excluding v's self-loop). */
-export function linksTo(l: LevelGraph, labels: Int32Array, v: number): Map<number, number> {
-  const out = new Map<number, number>()
-  const nb = l.nbr[v] ?? new Int32Array(0)
-  const wt = l.wt[v] ?? new Float64Array(0)
-  for (let t = 0; t < nb.length; t++) {
-    const c = labels[nb[t] ?? 0] ?? 0
-    out.set(c, (out.get(c) ?? 0) + (wt[t] ?? 0))
+/**
+ * The weights from one node to each neighbouring community (excluding the node's self-loop), in arrays that serve every
+ * node of a sweep: `weight` is indexed by community label, and `communities` lists the labels met, in the order they were
+ * first met (the order a `Map` keyed by label would visit them, which the choice between equal gains depends on).
+ * `collect` fills them for a node and `clear` zeroes what it touched.
+ */
+export class CommunityLinks {
+  /** Weight to each community by label (0 for one not met); grown when a label beyond its length is met. */
+  weight: Float64Array
+  /** The labels met for the current node, first met first. */
+  readonly communities: number[] = []
+  #seen: Uint8Array
+
+  constructor(size: number) {
+    this.weight = new Float64Array(size)
+    this.#seen = new Uint8Array(size)
   }
-  return out
+
+  /** Make room for labels up to `label`. */
+  reserve(label: number): void {
+    if (label < this.weight.length) return
+    const size = Math.max(label + 1, 2 * this.weight.length)
+    const weight = new Float64Array(size)
+    weight.set(this.weight)
+    const seen = new Uint8Array(size)
+    seen.set(this.#seen)
+    this.weight = weight
+    this.#seen = seen
+  }
+
+  /** Collect the weights from `v` to the communities of its neighbours (`labels` gives each node's). */
+  collect(l: LevelGraph, labels: Int32Array, v: number): void {
+    const nb = l.nbr[v] as Int32Array
+    const wt = l.wt[v] as Float64Array
+    const communities = this.communities
+    let weight = this.weight
+    let seen = this.#seen
+    for (let t = 0; t < nb.length; t++) {
+      const c = labels[nb[t] as number] as number
+      if (c >= weight.length) {
+        this.reserve(c)
+        weight = this.weight
+        seen = this.#seen
+      }
+      if (seen[c] !== 1) {
+        seen[c] = 1
+        communities.push(c)
+      }
+      weight[c] = (weight[c] as number) + (wt[t] as number)
+    }
+  }
+
+  /** Forget what `collect` found. */
+  clear(): void {
+    const { weight, communities } = this
+    const seen = this.#seen
+    for (let i = 0; i < communities.length; i++) {
+      const c = communities[i] as number
+      weight[c] = 0
+      seen[c] = 0
+    }
+    communities.length = 0
+  }
 }
 
 const EPS = 1e-12
@@ -128,22 +181,26 @@ export function louvainMoves(l: LevelGraph, labels: Int32Array, q: Quality, orde
   const total = new Float64Array(l.n)
   for (let v = 0; v < l.n; v++) total[labels[v] ?? 0] = (total[labels[v] ?? 0] ?? 0) + (q.weight[v] ?? 0)
   let moved = false
+  const links = new CommunityLinks(l.n)
+  const { gamma } = q
   for (;;) {
     let moves = 0
     for (const v of order) {
       const own = labels[v] ?? 0
       const w = q.weight[v] ?? 0
-      const links = linksTo(l, labels, v)
+      links.collect(l, labels, v)
+      const toward = links.weight
       total[own] = (total[own] ?? 0) - w
       let best = own
-      let bestGain = (links.get(own) ?? 0) - q.gamma * w * (total[own] ?? 0)
-      for (const [c, e] of links) {
-        const gain = e - q.gamma * w * (total[c] ?? 0)
+      let bestGain = (toward[own] ?? 0) - gamma * w * (total[own] ?? 0)
+      for (const c of links.communities) {
+        const gain = (toward[c] ?? 0) - gamma * w * (total[c] ?? 0)
         if (gain > bestGain + EPS) {
           best = c
           bestGain = gain
         }
       }
+      links.clear()
       total[best] = (total[best] ?? 0) + w
       if (best !== own) {
         labels[v] = best
@@ -167,8 +224,20 @@ export function fastMoves(
   order: readonly number[],
   fresh: () => number,
 ): boolean {
-  const total = new Map<number, number>()
-  for (let v = 0; v < l.n; v++) total.set(labels[v] ?? 0, (total.get(labels[v] ?? 0) ?? 0) + (q.weight[v] ?? 0))
+  // Community totals by label, grown when a fresh label goes beyond them.
+  let total = new Float64Array(l.n)
+  const reserve = (c: number): void => {
+    if (c < total.length) return
+    const bigger = new Float64Array(Math.max(c + 1, 2 * total.length))
+    bigger.set(total)
+    total = bigger
+  }
+  for (let v = 0; v < l.n; v++) {
+    const c = labels[v] ?? 0
+    reserve(c)
+    total[c] = (total[c] ?? 0) + (q.weight[v] ?? 0)
+  }
+  const links = new CommunityLinks(l.n)
   const queue = [...order]
   const queued = new Uint8Array(l.n).fill(1)
   let moved = false
@@ -177,19 +246,21 @@ export function fastMoves(
     queued[v] = 0
     const own = labels[v] ?? 0
     const w = q.weight[v] ?? 0
-    const links = linksTo(l, labels, v)
-    total.set(own, (total.get(own) ?? 0) - w)
+    links.collect(l, labels, v)
+    total[own] = (total[own] ?? 0) - w
     let best = own
-    let bestGain = (links.get(own) ?? 0) - q.gamma * w * (total.get(own) ?? 0)
-    for (const [c, e] of links) {
-      const gain = e - q.gamma * w * (total.get(c) ?? 0)
+    let bestGain = (links.weight[own] ?? 0) - q.gamma * w * (total[own] ?? 0)
+    for (const c of links.communities) {
+      const gain = (links.weight[c] ?? 0) - q.gamma * w * (total[c] ?? 0)
       if (gain > bestGain + EPS) {
         best = c
         bestGain = gain
       }
     }
-    if (bestGain < -EPS && (total.get(own) ?? 0) > 0) best = fresh()
-    total.set(best, (total.get(best) ?? 0) + w)
+    links.clear()
+    if (bestGain < -EPS && (total[own] ?? 0) > 0) best = fresh()
+    reserve(best)
+    total[best] = (total[best] ?? 0) + w
     if (best === own) continue
     labels[v] = best
     moved = true
