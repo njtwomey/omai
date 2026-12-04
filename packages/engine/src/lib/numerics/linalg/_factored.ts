@@ -10,7 +10,6 @@ import {
   batchLeading,
   bind,
   bind1,
-  broadcastTo,
   definePrimitive,
   expandDims,
   type FloatDType,
@@ -33,6 +32,7 @@ import {
 import {
   choInverseKernel,
   detOfLu,
+  luInverseKernel,
   luKernel,
   luSolveKernel,
   pivotSign,
@@ -43,7 +43,6 @@ import {
 import {
   assemble,
   batchSolve,
-  identity,
   matrixShape,
   matrixViews,
   mT,
@@ -196,11 +195,39 @@ export function luSolveFactored(a: Value, lu: Value, piv: Value, b: Value, trans
   return bind1(luSolvePrimitive, [a, lu, piv, b], { transpose })
 }
 
-/** A^{-1} from the LU factors of A, as the solve against the identity (the bits of `inv`). */
+/**
+ * A^{-1} from the LU factors of A by `luInverseKernel` (2 n^3 / 3 multiply-adds, where the solve against the identity takes
+ * n^3): inputs (A, LU, pivots). Its rules are written with the output alone (dX = -X dA X), so a derivative that needs A^{-1}
+ * takes one kernel call and no solve, and the inverse itself stays differentiable to any order.
+ */
+const luInversePrimitive: Primitive<null> = definePrimitive<null>({
+  name: 'luInverseFactored',
+  abstractEval: (xs) => [arg(xs, 0)],
+  impl: ([a, lu, piv]) => {
+    const av = a as NonNullable<typeof a>
+    const n = squareSize(av.shape, 'solve')
+    const pivs = pivotViews(piv as Tensor, n)
+    const parts = matrixViews(lu as Tensor).map((m, i) => luInverseKernel(m, pivs[i] as Int32Array, n))
+    return [assemble(av, av.dtype as FloatDType, av.shape.slice(0, -2), [n, n], parts)]
+  },
+  // X = A^{-1}: dX = -X dA X.
+  jvp: (_xs, [ta], _p, [x]) => {
+    if (ta === null || ta === undefined) return [null]
+    const xv = x as Value
+    return [neg(matmul(matmul(xv, ta), xv))]
+  },
+  // dA = -X^T G X^T.
+  vjp: ([g], _xs, _p, [x], needs) => {
+    if (g === null || g === undefined || needs?.[0] === false) return [null, null, null]
+    const xt = mT(x as Value)
+    return [neg(matmul(matmul(xt, g), xt)), null, null]
+  },
+  batch: (xs, ds, p, n) => batchLeading(luInversePrimitive, xs, ds, p, n),
+})
+
+/** A^{-1} from the LU factors of A. */
 function luInverse(a: Value, lu: Value, piv: Value): Value {
-  const n = a.shape[a.shape.length - 1] ?? 0
-  const eye = identity(n, a)
-  return luSolveFactored(a, lu, piv, a.shape.length === 2 ? eye : broadcastTo(eye, a.shape))
+  return bind1(luInversePrimitive, [a, lu, piv], null)
 }
 
 /** The sign and log |det| of each matrix from its LU factors: inputs (A, LU, pivots). */

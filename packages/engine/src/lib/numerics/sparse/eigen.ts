@@ -29,13 +29,7 @@ import {
 import { vectorOf } from '../_vector.ts'
 import { ddot as dot, eigh, eigvals, dnrm2 as norm } from '../linalg/index.ts'
 import { assertFiniteOperand } from './_finite.ts'
-import { asOperator, type CsrMatrix, type LinearOperator } from './csr.ts'
-
-function numeric(op: LinearOperator, transpose = false): (x: Float64Array) => Float64Array {
-  const f = transpose ? op.rmatvec : op.matvec
-  if (f === undefined) throw new OmaiError('value', 'the operator has no transpose product')
-  return (x) => Float64Array.from(toFlat(primalOf(f(fromStorage(x, [x.length], 'float64')))))
-}
+import { asOperator, type CsrMatrix, type LinearOperator, matvecKernel } from './csr.ts'
 
 function startVector(n: number, v0: TensorLike | undefined, key: Key | undefined): Float64Array {
   if (v0 !== undefined) return Float64Array.from(toVector(v0, 'the start vector'))
@@ -138,7 +132,7 @@ function lanczosRows(
 ): LanczosRows {
   assertFiniteOperand('lanczos', a)
   const op = asOperator(a)
-  const apply = numeric(op)
+  const apply = matvecKernel(op)
   const n = op.shape[0]
   const deflate = deflationRows(options.deflate)
   let q = orthogonalise(startVector(n, options.v0, options.key), deflate)
@@ -233,7 +227,7 @@ export function arnoldiAlgorithm(
 ): Algorithm<ArnoldiState, KrylovPath> {
   assertFiniteOperand('arnoldi', a)
   const op = asOperator(a)
-  const apply = numeric(op)
+  const apply = matvecKernel(op)
   const n = op.shape[0]
   const steps = Math.min(m, n)
   return {
@@ -407,7 +401,7 @@ export function eigshAlgorithm(
 ): Algorithm<EigshState, KrylovPath> {
   assertFiniteOperand('eigsh', a)
   const op = asOperator(a)
-  const apply = numeric(op)
+  const apply = matvecKernel(op)
   const n = op.shape[0]
   if (!(k >= 1 && k < n)) throw new OmaiError('value', `eigsh: k must be in [1, ${n - 1}]`)
   const which = options.which ?? 'LM'
@@ -564,11 +558,12 @@ function gramOf(op: LinearOperator): {
   n: number
 } {
   const [m, n] = op.shape
-  const apply = numeric(op)
-  const applyT = numeric(op, true)
+  const apply = matvecKernel(op)
+  const applyT = matvecKernel(op, true)
   const gram: LinearOperator = {
     shape: [n, n],
     matvec: (x) => fromStorage(applyT(apply(Float64Array.from(toFlat(primalOf(x))))), [n], 'float64'),
+    matvecKernel: (x) => applyT(apply(x)),
   }
   return { gram, apply, m, n }
 }

@@ -11,7 +11,7 @@
 import { OmaiError } from '../base/index.ts'
 import type { Kernel } from '../kernels/index.ts'
 import { asRows } from '../kernels/index.ts'
-import { cholesky, choleskyLogdet, choSolve, solveTriangular } from '../numerics/linalg/index.ts'
+import { cholesky, choleskyLogdet, choSolve, inv, solveTriangular } from '../numerics/linalg/index.ts'
 import type { QuadratureRule } from '../numerics/quadrature/index.ts'
 import {
   abs,
@@ -400,7 +400,7 @@ export function svgpOptimalQ(
   const L = svgpInducingFactor(kernel, zv, options.jitter ?? 1e-6)
   const A = solveTriangular(L, kernel.k(zv, asRows(x, 'svgpOptimalQ').rows), { lower: true })
   const P = add(eye(m), div(matmul(A, transpose(A)), noise))
-  const S = choSolve(cholesky(P), eye(m))
+  const S = inv(P, { assume: 'spd' })
   const yv = reshape(promoteFloat(y)[0] as Value, [-1, 1])
   const mean = reshape(div(matmul(S, matmul(A, yv)), noise), [m])
   if (whiten) return { mean, covariance: S }

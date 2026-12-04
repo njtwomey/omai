@@ -3110,7 +3110,7 @@
         "scipy": "1.18.1",
         "scikit-learn": "1.9.1"
       },
-      "cases": 20
+      "cases": 24
     },
     {
       "fixture": "numerics/linalg/iterations.json",

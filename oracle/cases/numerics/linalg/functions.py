@@ -83,4 +83,56 @@ def cases() -> list[Case]:
     t = g.normal(size=(4, 4)) + 2 * np.eye(4)
     mixed = t @ np.diag([-2.0, -0.5, 1.0, 3.0]) @ np.linalg.inv(t)
     out.append(case("signm", "signm", [mixed], np.real(sl.signm(mixed)), rtol=1e-9, atol=1e-11))
+    # Larger matrix equations, whose real Schur forms have 2 x 2 blocks (complex eigenvalues), for the Bartels-Stewart
+    # solvers; a separate generator so the cases above keep their draws.
+    h = rng(31)
+    big_a = h.normal(size=(12, 12)) - 6 * np.eye(12)
+    big_b = h.normal(size=(9, 9))
+    big_q = h.normal(size=(12, 9))
+    out.append(
+        case(
+            "solveSylvester/12x9",
+            "solveSylvester",
+            [big_a, big_b, big_q],
+            sl.solve_sylvester(big_a, big_b, big_q),
+            rtol=1e-8,
+            atol=1e-10,
+        )
+    )
+    wide_a = h.normal(size=(7, 7)) - 5 * np.eye(7)
+    wide_b = h.normal(size=(15, 15)) + 2 * np.eye(15)
+    wide_q = h.normal(size=(7, 15))
+    out.append(
+        case(
+            "solveSylvester/7x15",
+            "solveSylvester",
+            [wide_a, wide_b, wide_q],
+            sl.solve_sylvester(wide_a, wide_b, wide_q),
+            rtol=1e-8,
+            atol=1e-10,
+        )
+    )
+    big_stable = h.normal(size=(15, 15)) - 6 * np.eye(15)
+    big_spd = spd(h, 15)
+    out.append(
+        case(
+            "solveContinuousLyapunov/15",
+            "solveContinuousLyapunov",
+            [big_stable, big_spd],
+            sl.solve_continuous_lyapunov(big_stable, big_spd),
+            rtol=1e-8,
+            atol=1e-10,
+        )
+    )
+    big_contraction = h.normal(size=(15, 15)) * 0.2
+    out.append(
+        case(
+            "solveDiscreteLyapunov/15",
+            "solveDiscreteLyapunov",
+            [big_contraction, big_spd],
+            sl.solve_discrete_lyapunov(big_contraction, big_spd),
+            rtol=1e-8,
+            atol=1e-10,
+        )
+    )
     return out

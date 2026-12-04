@@ -7,7 +7,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { gramGradient, type Kernel, theta as thetaOf, withTheta } from '../kernels/index.ts'
-import { cholesky, choSolve } from '../numerics/linalg/index.ts'
+import { choInverse, cholesky, choSolve } from '../numerics/linalg/index.ts'
 import {
   add,
   asTensor,
@@ -96,7 +96,7 @@ export function logMarginalLikelihood(
   const a = choSolve(L, yv)
   const value = sub(sub(mul(sum(mul(yv, a)), -0.5), sum(log(diagonal(L)))), 0.5 * n * Math.log(2 * Math.PI))
   if (p === 0) return { value: toFlat(value)[0] ?? Number.NaN, gradient: new Float64Array(0) }
-  const inverse = choSolve(L, eye(n))
+  const inverse = choInverse(L)
   const weight = sub(outer(a, a), inverse)
   const g = mul(matmul(reshape(weight, [1, n * n]), reshape(gradient, [n * n, p])), 0.5)
   return { value: toFlat(value)[0] ?? Number.NaN, gradient: Float64Array.from(toFlat(g)) }

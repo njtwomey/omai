@@ -420,6 +420,63 @@ export function choInverseKernel(input: Float64Array, n: number): Float64Array {
   return x
 }
 
+/**
+ * The inverse of the matrix with the packed LU factorisation P A = L U of {@link luKernel} and LAPACK pivot indices `piv`
+ * (n x n), as LAPACK's getri: W = U^{-1} and V = L^{-1} by substitution row by row (the zeros of the identity never solved
+ * against), X = W V from the nonzero parts of the two triangles, and the columns of X interchanged back in the reverse order of the
+ * pivots: 2 n^3 / 3 multiply-adds, where solving against the identity takes n^3. Not the bits of the solve against the identity
+ * (the same sums in another grouping). Throws `value` (`solve: matrix is singular`) when U has a zero on its diagonal; the
+ * inputs are only read, so views into a tensor's storage are safe.
+ */
+export function luInverseKernel(lu: Float64Array, piv: ArrayLike<number>, n: number): Float64Array {
+  requireNonsingular(lu, n)
+  // W = U^{-1}, upper triangular: row i is (e_i - sum_{k > i} u_ik W[k, :]) / u_ii, and W[k, :] is zero before column k.
+  const w = new Float64Array(n * n)
+  for (let i = n - 1; i >= 0; i--) {
+    const row = i * n
+    w[row + i] = 1
+    for (let k = i + 1; k < n; k++) {
+      const uik = lu[row + k] ?? 0
+      const from = k * n
+      for (let j = k; j < n; j++) w[row + j] = (w[row + j] ?? 0) - uik * (w[from + j] ?? 0)
+    }
+    const uii = lu[row + i] ?? 0
+    for (let j = i; j < n; j++) w[row + j] = (w[row + j] ?? 0) / uii
+  }
+  // V = L^{-1}, unit lower triangular: row i is e_i - sum_{k < i} l_ik V[k, :], and V[k, :] is zero after column k.
+  const v = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) {
+    const row = i * n
+    v[row + i] = 1
+    for (let k = 0; k < i; k++) {
+      const lik = lu[row + k] ?? 0
+      const from = k * n
+      for (let j = 0; j <= k; j++) v[row + j] = (v[row + j] ?? 0) - lik * (v[from + j] ?? 0)
+    }
+  }
+  // X = W V: x_ij = sum_{k >= max(i, j)} w_ik v_kj, as rank-one updates of row i by the rows of V.
+  const x = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) {
+    const row = i * n
+    for (let k = i; k < n; k++) {
+      const wik = w[row + k] ?? 0
+      const from = k * n
+      for (let j = 0; j <= k; j++) x[row + j] = (x[row + j] ?? 0) + wik * (v[from + j] ?? 0)
+    }
+  }
+  // A^{-1} = X P_{n-1} ... P_0: the column interchanges of the factorisation undone from the last.
+  for (let j = n - 1; j >= 0; j--) {
+    const p = piv[j] ?? j
+    if (p === j) continue
+    for (let r = 0; r < n; r++) {
+      const tmp = x[r * n + j] ?? 0
+      x[r * n + j] = x[r * n + p] ?? 0
+      x[r * n + p] = tmp
+    }
+  }
+  return x
+}
+
 /** x = m 2^e with 1/2 <= |m| < 1 (m = x, e = 0 for 0, which does not reach here). */
 function frexp(x: number): [number, number] {
   if (x === 0 || !Number.isFinite(x)) return [x, 0]

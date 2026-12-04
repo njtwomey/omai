@@ -1089,7 +1089,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `_factored.ts`: the routes `solve`, `slogdet`, `det` and `inv` take inside a transformation (and for an SPD matrix): primitives
   that take the matrix and its factor (the packed LU and pivots, or the Cholesky factor of `stopGradient(A)`), compute the value
   from the factor and differentiate through the matrix with rules that reuse the factor (no second factorisation in a backward
-  pass; differentiable to any order, as JAX's `custom_linear_solve`).
+  pass; differentiable to any order, as JAX's `custom_linear_solve`). The log-determinant and determinant rules take A^{-1} from the
+  factors by a getri-style kernel (`luInverseKernel` in `_kernels.ts`: 2 n^3 / 3 multiply-adds, not a solve against the identity).
 - `qr.ts`: `qr` (Householder), `lstsq`, `householderReflector`, `givensRotation`.
 - `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`.
 - `eigh.ts`: `eigh` (tridiagonal reduction and implicit QL by default, or cyclic Jacobi), `eigvalsh` (without the eigenvectors
@@ -1109,8 +1110,14 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `eigenIteration(config, problem)`.
 - `functions.ts`: `expm` (Pade, scaling and squaring, Frechet derivative), `logm`, `sqrtm`, `funm` (Schur-Parlett),
   `funmSymmetric`.
-- `equations.ts`: `solveSylvester`, `solveContinuousLyapunov`, `solveDiscreteLyapunov`, `solveCare`, `solveDare` (and `solveDareAlgorithm`, one doubling per step),
+- `equations.ts`: `solveSylvester`, `solveContinuousLyapunov`, `solveDiscreteLyapunov` (the Bartels-Stewart method, O(n^3): the real Schur
+  forms and a substitution over the diagonal blocks), `solveCare`, `solveDare` (and `solveDareAlgorithm`, one doubling per step),
   `signm` (the matrix sign function, for the Riccati solver and spectral projectors).
+- `_sylvester.ts`: the primitives behind the three solvers: `schurFormsOf` (the real Schur form of `stopGradient(A)`, no rules) and the
+  Sylvester and Stein equations taking the matrices, the right-hand side and the Schur forms; the rules solve the same equation with the
+  transposed operator on the same forms (no second Schur decomposition in a backward pass; differentiable to any order).
+- `_sylvester-kernels.ts`: their kernels on row-major arrays (`sylvesterQuasiKernel`, `steinQuasiKernel`: the substitution over 1 x 1 and
+  2 x 2 blocks, the small blocks by elimination with complete pivoting; the transposed equations by reversing the order).
 - `structured.ts`: `solveTridiagonal`, `solveBanded` (a primitive: banded LU with partial pivoting, O(n l (l + u)), cotangents in
   the band), `toeplitz`, `solveToeplitz` (a primitive: Levinson, O(n^2), dense LU when a leading minor is near zero),
   `circulant`, `hankel`, `blockDiag`, `kroneckerSolve`.
@@ -1130,9 +1137,10 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 `sparse/` (scipy.sparse)
 
 - `csr.ts`: `CsrMatrix`, `csr`, `fromCoo`, `toDense`, `spmv`, `spmm`, `transposeCsr`, `diagCsr`, `csrAdd`,
-  `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator`.
+  `csrDiagonal` (differentiable in the values), `LinearOperator` and `asOperator` (CSR and dense operators carry their products on
+  plain arrays, `matvecKernel`, which the Krylov solvers and eigensolvers iterate on without a trip through tensors).
 - `iterative.ts`: `cg`, `bicgstab`, `gmres` (restarted), `minres`, each also an `Algorithm` (`cgAlgorithm`, ...) with
-  traced residuals; preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
+  traced residuals (the history of a state is a list that shares its past, read out once at the end); preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
   adjoint solves).
 - `eigen.ts`: `lanczos` (full reorthogonalisation, deflation), `arnoldi`, `eigsh` (top k, with locking for repeated
   eigenvalues), `svds`; each also an Algorithm (`arnoldiAlgorithm` one Krylov vector per step, `eigshAlgorithm` and

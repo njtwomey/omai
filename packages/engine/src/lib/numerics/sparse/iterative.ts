@@ -24,7 +24,16 @@ import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm
 import { assertFinite } from '../_vector.ts'
 import { daxpy, ddot as dot, dnrm2 as norm } from '../linalg/index.ts'
 import { assertFiniteOperand } from './_finite.ts'
-import { asOperator, type CsrMatrix, csr, type LinearOperator, primalValues, spmv, transposeCsr } from './csr.ts'
+import {
+  asOperator,
+  type CsrMatrix,
+  csr,
+  type LinearOperator,
+  matvecKernel,
+  primalValues,
+  spmv,
+  transposeCsr,
+} from './csr.ts'
 
 /** A new Krylov direction shorter than this many rounding errors of its column is no direction: the space has stopped growing. */
 const STALL = 64 * Number.EPSILON
@@ -32,16 +41,71 @@ const STALL = 64 * Number.EPSILON
 /** A preconditioner: z = M^{-1} r. */
 export type Preconditioner = (r: Float64Array) => Float64Array
 
-function numeric(op: LinearOperator): (x: Float64Array) => Float64Array {
-  return (x) => Float64Array.from(toFlat(primalOf(op.matvec(fromStorage(x, [x.length], 'float64')))))
-}
-
 /** Options shared by the Krylov solvers (scipy.sparse.linalg semantics: stop when |r| <= max(rtol |b|, atol)). */
 export interface KrylovOptions {
   readonly x0?: ArrayLike<number>
   readonly rtol?: number
   readonly atol?: number
   readonly preconditioner?: Preconditioner
+}
+
+/** The residual norms so far as a linked list: appending is O(1), and a state keeps the list it had when it was made. */
+interface Trail {
+  readonly norm: number
+  readonly previous: Trail | null
+}
+
+const trails = new WeakMap<object, Trail>()
+
+function readTrail(trail: Trail | null): number[] {
+  const norms: number[] = []
+  for (let t = trail; t !== null; t = t.previous) norms.push(t.norm)
+  return norms.reverse()
+}
+
+/**
+ * A Krylov state whose `history` is the previous state's history and the new residual norm. The norms are kept as a list
+ * that shares its past and the array is made when `history` is first read (a run reads it once, at the end), where copying
+ * the previous array at every step took time quadratic in the number of steps.
+ */
+function stateOf(
+  x: Float64Array,
+  residualNorm: number,
+  previous: KrylovState | null,
+  internal: Readonly<Record<string, unknown>>,
+): KrylovState {
+  const trail: Trail = { norm: residualNorm, previous: previous === null ? null : (trails.get(previous) ?? null) }
+  let list: readonly number[] | undefined
+  const state: KrylovState = {
+    x,
+    residualNorm,
+    get history(): readonly number[] {
+      list ??= readTrail(trail)
+      return list
+    },
+    internal,
+  }
+  trails.set(state, trail)
+  return state
+}
+
+/** The state with another residual norm and internal data and the history of `previous`, nothing appended. */
+function keepHistory(
+  previous: KrylovState,
+  residualNorm: number,
+  internal: Readonly<Record<string, unknown>>,
+): KrylovState {
+  const state: KrylovState = {
+    x: previous.x,
+    residualNorm,
+    get history(): readonly number[] {
+      return previous.history
+    },
+    internal,
+  }
+  const trail = trails.get(previous)
+  if (trail !== undefined) trails.set(state, trail)
+  return state
 }
 
 /** State of a Krylov solver. */
@@ -75,7 +139,7 @@ const SCHEMA = channels({
 
 function setup(name: string, a: CsrMatrix | TensorLike | LinearOperator, b: TensorLike, options: KrylovOptions) {
   const op = asOperator(a)
-  const apply = numeric(op)
+  const apply = matvecKernel(op)
   const bv = Float64Array.from(toFlat(primalOf(promoteFloat(b)[0] as Value)))
   // The NaN rule: a solver rejects non-finite data at its boundary (an operator is opaque, a matrix is scanned).
   assertFinite(name, bv, 'b')
@@ -85,7 +149,8 @@ function setup(name: string, a: CsrMatrix | TensorLike | LinearOperator, b: Tens
     throw new OmaiError('shape', 'Krylov solvers need a square operator matching b')
   const x0 = options.x0 === undefined ? new Float64Array(bv.length) : Float64Array.from(options.x0)
   const tol = Math.max((options.rtol ?? 1e-5) * norm(bv), options.atol ?? 0)
-  const precondition = options.preconditioner ?? ((r: Float64Array) => Float64Array.from(r))
+  // The default preconditioner is the identity. The solvers never write into an array they were given, so it returns its argument.
+  const precondition = options.preconditioner ?? ((r: Float64Array) => r)
   return { op, apply, b: bv, x0, tol, precondition }
 }
 
@@ -140,7 +205,7 @@ export function cgAlgorithm(
       const r = daxpy(-1, apply(x0), bv)
       const z = precondition(r)
       const rn = norm(r)
-      return { x: x0, residualNorm: rn, history: [rn], internal: { r, p: z, rz: dot(r, z) } }
+      return stateOf(x0, rn, null, { r, p: z, rz: dot(r, z) })
     },
     step: (s) => {
       const { r, p, rz } = s.internal as { r: Float64Array; p: Float64Array; rz: number }
@@ -152,7 +217,7 @@ export function cgAlgorithm(
       const rzNext = dot(rNext, z)
       const pNext = daxpy(rzNext / rz, p, z)
       const rn = norm(rNext)
-      return { x, residualNorm: rn, history: [...s.history, rn], internal: { r: rNext, p: pNext, rz: rzNext } }
+      return stateOf(x, rn, s, { r: rNext, p: pNext, rz: rzNext })
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
     observe,
@@ -222,20 +287,15 @@ export function bicgstabAlgorithm(
     init: () => {
       const r = daxpy(-1, apply(x0), bv)
       const rn = norm(r)
-      return {
-        x: x0,
-        residualNorm: rn,
-        history: [rn],
-        internal: {
-          r,
-          rhat: Float64Array.from(r),
-          p: new Float64Array(r.length),
-          v: new Float64Array(r.length),
-          rho: 1,
-          alpha: 1,
-          omega: 1,
-        },
-      }
+      return stateOf(x0, rn, null, {
+        r,
+        rhat: Float64Array.from(r),
+        p: new Float64Array(r.length),
+        v: new Float64Array(r.length),
+        rho: 1,
+        alpha: 1,
+        omega: 1,
+      })
     },
     step: (s) => {
       const st = s.internal as {
@@ -248,7 +308,7 @@ export function bicgstabAlgorithm(
         omega: number
       }
       const rho = dot(st.rhat, st.r)
-      if (rho === 0) return { ...s, residualNorm: Number.NaN }
+      if (rho === 0) return keepHistory(s, Number.NaN, s.internal)
       const beta = (rho / st.rho) * (st.alpha / st.omega)
       const p = st.r.map((ri, i) => ri + beta * ((st.p[i] ?? 0) - st.omega * (st.v[i] ?? 0)))
       const phat = precondition(p)
@@ -258,7 +318,7 @@ export function bicgstabAlgorithm(
       let x = daxpy(alpha, phat, s.x)
       if (norm(sv) <= tol) {
         const rn = norm(sv)
-        return { x, residualNorm: rn, history: [...s.history, rn], internal: { ...st, r: sv, p, v, rho, alpha } }
+        return stateOf(x, rn, s, { ...st, r: sv, p, v, rho, alpha })
       }
       const shat = precondition(sv)
       const t = apply(shat)
@@ -266,12 +326,7 @@ export function bicgstabAlgorithm(
       x = daxpy(omega, shat, x)
       const r = daxpy(-omega, t, sv)
       const rn = norm(r)
-      return {
-        x,
-        residualNorm: rn,
-        history: [...s.history, rn],
-        internal: { r, rhat: st.rhat, p, v, rho, alpha, omega },
-      }
+      return stateOf(x, rn, s, { r, rhat: st.rhat, p, v, rho, alpha, omega })
     },
     done: (s) => (s.residualNorm <= tol ? 'converged' : Number.isFinite(s.residualNorm) ? undefined : 'diverged'),
     observe,
@@ -347,16 +402,15 @@ export function gmresAlgorithm(
   // The iterate from the first j columns: x = base + V_j y with H_j y = g_j (upper triangular after the rotations).
   const solution = (c: Cycle): Float64Array => {
     const j = c.H.length
-    const y = new Array<number>(j).fill(0)
+    const y = new Float64Array(j)
     for (let i = j - 1; i >= 0; i--) {
       let s = c.g[i] ?? 0
       for (let k = i + 1; k < j; k++) s -= (c.H[k]?.[i] ?? 0) * (y[k] ?? 0)
       y[i] = s / (c.H[i]?.[i] ?? 1)
     }
-    let x = c.base
-    y.forEach((yi, i) => {
-      x = daxpy(yi, c.V[i] as Float64Array, x)
-    })
+    // One copy of the base, then the columns added to it in place: each entry takes the same sums in the same order.
+    const x = c.base.slice()
+    for (let i = 0; i < j; i++) daxpy(y[i] ?? 0, c.V[i] as Float64Array, x, x)
     return x
   }
   return {
@@ -365,17 +419,18 @@ export function gmresAlgorithm(
     schema: SCHEMA,
     init: () => {
       const { cycle, rn } = begin(x0)
-      return { x: x0, residualNorm: rn, history: [rn], internal: { cycle } }
+      return stateOf(x0, rn, null, { cycle })
     },
     step: (s) => {
       const c = (s.internal as { cycle: Cycle }).cycle
       const j = c.H.length
       // Arnoldi with modified Gram-Schmidt: column j of H.
-      let w = apply(c.V[j] as Float64Array)
+      // The product is copied once (a preconditioner may return an array it keeps), then orthogonalised in place.
+      const w = apply(c.V[j] as Float64Array).slice()
       const h: number[] = []
       for (let i = 0; i <= j; i++) {
         h[i] = dot(w, c.V[i] as Float64Array)
-        w = daxpy(-(h[i] ?? 0), c.V[i] as Float64Array, w)
+        daxpy(-(h[i] ?? 0), c.V[i] as Float64Array, w, w)
       }
       const hn = norm(w)
       h[j + 1] = hn
@@ -392,7 +447,7 @@ export function gmresAlgorithm(
         // outside its range). Keep the iterate of the columns before it and report its true residual.
         const x = solution(c)
         const rn = begin(x).rn
-        return { x, residualNorm: rn, history: [...s.history, rn], internal: { cycle: c, stalled: true } }
+        return stateOf(x, rn, s, { cycle: c, stalled: true })
       }
       const cs = r === 0 ? 1 : (h[j] ?? 0) / r
       const sn = r === 0 ? 0 : (h[j + 1] ?? 0) / r
@@ -414,9 +469,9 @@ export function gmresAlgorithm(
       if (rn <= tol || hn === 0 || j + 1 >= m) {
         // Restart from the current iterate (its true residual replaces the estimate).
         const next = begin(x)
-        return { x, residualNorm: next.rn, history: [...s.history, next.rn], internal: { cycle: next.cycle } }
+        return stateOf(x, next.rn, s, { cycle: next.cycle })
       }
-      return { x, residualNorm: rn, history: [...s.history, rn], internal: { cycle } }
+      return stateOf(x, rn, s, { cycle })
     },
     done: (s) =>
       s.residualNorm <= tol
@@ -530,24 +585,19 @@ export function minresAlgorithm(
       const { z, length: beta } = measure(r)
       const n = r.length
       const zero = new Float64Array(n)
-      return {
-        x: x0,
-        residualNorm: beta,
-        history: [beta],
-        internal: {
-          vOld: zero,
-          v: r.map((v) => v / (beta || 1)),
-          z: m === undefined ? r.map((v) => v / (beta || 1)) : z.map((v) => v / (beta || 1)),
-          beta,
-          wOld: zero,
-          wOlder: zero,
-          gamma: 1,
-          gammaOld: 1,
-          sigma: 0,
-          sigmaOld: 0,
-          eta: beta,
-        } satisfies M,
-      }
+      return stateOf(x0, beta, null, {
+        vOld: zero,
+        v: r.map((v) => v / (beta || 1)),
+        z: m === undefined ? r.map((v) => v / (beta || 1)) : z.map((v) => v / (beta || 1)),
+        beta,
+        wOld: zero,
+        wOlder: zero,
+        gamma: 1,
+        gammaOld: 1,
+        sigma: 0,
+        sigmaOld: 0,
+        eta: beta,
+      } satisfies M)
     },
     step: (s) => {
       const st = s.internal as M
@@ -565,7 +615,7 @@ export function minresAlgorithm(
         // The tridiagonal matrix has become singular with the residual not yet small (a singular A and a right-hand
         // side outside its range): the space stopped growing. Keep the iterate and report its true residual.
         const rn = measure(daxpy(-1, apply(s.x), bv)).length
-        return { ...s, residualNorm: rn, history: [...s.history, rn], internal: { ...st, stalled: true } }
+        return stateOf(s.x, rn, s, { ...st, stalled: true })
       }
       const rho2 = st.sigma * alpha + st.gammaOld * st.gamma * st.beta
       const rho3 = st.sigmaOld * st.beta
@@ -574,24 +624,19 @@ export function minresAlgorithm(
       const w = st.z.map((v, i) => (v - rho3 * (st.wOlder[i] ?? 0) - rho2 * (st.wOld[i] ?? 0)) / rho1)
       const x = daxpy(gammaNext * st.eta, w, s.x)
       const rn = Math.abs(sigmaNext) * s.residualNorm
-      return {
-        x,
-        residualNorm: rn,
-        history: [...s.history, rn],
-        internal: {
-          vOld: st.v,
-          v: nextScaled,
-          z: zNextScaled,
-          beta: betaNext,
-          wOld: w,
-          wOlder: st.wOld,
-          gamma: gammaNext,
-          gammaOld: st.gamma,
-          sigma: sigmaNext,
-          sigmaOld: st.sigma,
-          eta: -sigmaNext * st.eta,
-        } satisfies M,
-      }
+      return stateOf(x, rn, s, {
+        vOld: st.v,
+        v: nextScaled,
+        z: zNextScaled,
+        beta: betaNext,
+        wOld: w,
+        wOlder: st.wOld,
+        gamma: gammaNext,
+        gammaOld: st.gamma,
+        sigma: sigmaNext,
+        sigmaOld: st.sigma,
+        eta: -sigmaNext * st.eta,
+      } satisfies M)
     },
     done: (s) =>
       s.residualNorm <= tol
