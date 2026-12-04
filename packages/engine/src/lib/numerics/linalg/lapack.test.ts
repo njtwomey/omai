@@ -63,6 +63,22 @@ describe('number-array LAPACK routines', () => {
     expect(Array.from(fresh)).toEqual([4, 6, 2])
     expect(Array.from(dlascl2([2, 0.5, -1], [3, 4, 5]))).toEqual([6, 2, -5])
   })
+  it('dgemv and dlascl2 write into a given array and ignore what it held', () => {
+    const a = [1, 2, 3, 4, 5, 6] // 2 x 3
+    const stale = new Float64Array(3).fill(7)
+    const t = dgemv(a, 2, 3, [1, -1], true, stale)
+    expect(t).toBe(stale)
+    expect(Array.from(t)).toEqual([-3, -3, -3])
+    expect(Array.from(dgemv(a, 2, 3, [1, -1], true))).toEqual(Array.from(t))
+    const stale2 = new Float64Array(2).fill(7)
+    const v = dgemv(a, 2, 3, [1, 0, 2], false, stale2)
+    expect(v).toBe(stale2)
+    expect(Array.from(v)).toEqual([7, 16])
+    expect(Array.from(dgemv(a, 2, 3, [1, 0, 2]))).toEqual([7, 16])
+    const x = Float64Array.of(3, 4, 5)
+    expect(dlascl2([2, 0.5, -1], x, x)).toBe(x)
+    expect(Array.from(x)).toEqual([6, 2, -5])
+  })
   it('dgemm multiplies with either factor transposed', () => {
     const a = [1, 2, 3, 4, 5, 6] // 2 x 3
     const b = [1, 0, 2, 1, 0, 3] // 3 x 2

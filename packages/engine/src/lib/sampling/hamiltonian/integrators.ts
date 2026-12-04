@@ -23,7 +23,8 @@ export interface EuclideanMetric {
   /** The diagonal of M^-1 (length dim) or M^-1 row-major (dim * dim). */
   readonly inverseMassMatrix: Float64Array
   kineticEnergy(momentum: ArrayLike<number>): number
-  velocity(momentum: ArrayLike<number>): Float64Array
+  /** The velocity M^-1 p, as a new array or, when `out` is given, written into it (and returned). */
+  velocity(momentum: ArrayLike<number>, out?: Float64Array): Float64Array
   sampleMomentum(key: Key): Float64Array
   /**
    * The generalised U-turn criterion (Betancourt 2013, NumPyro's form): with rho = sum - (p_left + p_right) / 2, the
@@ -56,15 +57,18 @@ export function euclideanMetric(inverseMassMatrix: TensorLike | number = 1, dim:
   if (t !== undefined && (t.shape.length === 2 || flatDense)) {
     const inv = squareMatrix(flatDense ? reshape(t, [dim, dim]) : t, dim, 'euclideanMetric')
     const massSqrt = lowerCholesky(inverse(inv, dim), dim, 'euclideanMetric')
-    const velocity = (p: ArrayLike<number>): Float64Array => dgemv(inv, dim, dim, p)
+    const velocity = (p: ArrayLike<number>, out?: Float64Array): Float64Array => dgemv(inv, dim, dim, p, false, out)
+    // The energy and the criterion read their velocities at once, so they share two buffers of the metric.
+    const first = new Float64Array(dim)
+    const second = new Float64Array(dim)
     return {
       dim,
       dense: true,
       inverseMassMatrix: inv,
       velocity,
-      kineticEnergy: (p) => 0.5 * ddot(velocity(p), p),
+      kineticEnergy: (p) => 0.5 * ddot(velocity(p, first), p),
       sampleMomentum: (key) => dgemv(massSqrt, dim, dim, normal(key, [dim]).data),
-      isTurning: (l, r, s) => turning(velocity(l), velocity(r), l, r, s),
+      isTurning: (l, r, s) => turning(velocity(l, first), velocity(r, second), l, r, s),
     }
   }
   const diag = vectorOf(inverseMassMatrix as TensorLike | number, dim, 'euclideanMetric')
@@ -72,15 +76,17 @@ export function euclideanMetric(inverseMassMatrix: TensorLike | number = 1, dim:
     throw new OmaiError('value', 'euclideanMetric: the inverse mass matrix diagonal must be positive and finite')
   }
   const scale = diag.map((v) => 1 / Math.sqrt(v))
-  const velocity = (p: ArrayLike<number>): Float64Array => dlascl2(diag, p)
+  const velocity = (p: ArrayLike<number>, out?: Float64Array): Float64Array => dlascl2(diag, p, out)
+  const first = new Float64Array(dim)
+  const second = new Float64Array(dim)
   return {
     dim,
     dense: false,
     inverseMassMatrix: diag,
     velocity,
-    kineticEnergy: (p) => 0.5 * ddot(velocity(p), p),
+    kineticEnergy: (p) => 0.5 * ddot(velocity(p, first), p),
     sampleMomentum: (key) => dlascl2(scale, normal(key, [dim]).data),
-    isTurning: (l, r, s) => turning(velocity(l), velocity(r), l, r, s),
+    isTurning: (l, r, s) => turning(velocity(l, first), velocity(r, second), l, r, s),
   }
 }
 
@@ -184,6 +190,8 @@ export function integrator(
   if (!target.hasGradient) throw new OmaiError('value', 'integrator: the target has no gradient')
   const coefficients = typeof scheme === 'string' ? INTEGRATOR_COEFFICIENTS[scheme] : scheme
   if (coefficients.length % 2 !== 1) throw new OmaiError('value', 'integrator: need an odd number of coefficients')
+  // The velocity of each position update is read at once by daxpy, so every step writes it into one buffer.
+  const velocity = new Float64Array(metric.dim)
   return (state, eps) => {
     let x = state.position
     let p = state.momentum
@@ -201,7 +209,7 @@ export function integrator(
       const c = coefficients[i] ?? 0
       if (i % 2 === 0) kick(c)
       else {
-        x = daxpy(eps * c, metric.velocity(p), x)
+        x = daxpy(eps * c, metric.velocity(p, velocity), x)
         const r = target.valueAndGrad(x)
         logDensity = r.value
         grad = r.grad
