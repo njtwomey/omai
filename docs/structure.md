@@ -4518,7 +4518,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   logs `pava/blocks`, `means`, `merge`, `violations`, `error`; the state serialises) with the direction of the fit as the
   `isotonicDirections` table; `poolAdjacentViolators` and the isotonic calibrator are that run.
 - `neighbours.ts`: `neighbourIndex` (exact k-nearest and radius search under any metric of `distances`, brute force or a KD
-  or ball tree), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
+  or ball tree; `auto` takes a KD tree once the index holds more than `leafSize * 2^d` points times a measured factor per
+  metric, brute force before; brute force answers its queries in blocks of 2^21 distances), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
   label), and the nearest centroid with Tibshirani's shrinkage and `shrunkenCentroidPath`; estimators on the iterative
   base that absorb the training rows one per step (`solver/rows`), so `fittedAt(t)` is the model on the first `t` rows.
   oracle: `learn/neighbours` against `sklearn.neighbors`.

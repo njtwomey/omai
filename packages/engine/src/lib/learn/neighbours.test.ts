@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { pairwiseDistances } from '../distances/index.ts'
 import { key, normal } from '../random/index.ts'
-import { mul, round, toFlat } from '../tensor/index.ts'
+import { mul, round, toFlat, zeros } from '../tensor/index.ts'
 import { revive, serialiseFitted } from './estimator.ts'
 import {
   kNeighboursClassifier,
@@ -47,6 +47,51 @@ describe('neighbour search', () => {
         .within(q, 3)
         .map((h) => h.indices),
     )
+  })
+
+  it('takes a tree under auto once the index outgrows leafSize * 2^d times the metric factor, brute force before', () => {
+    // The rule is the measured crossover: a tree must split every coordinate once, and Manhattan, Chebyshev and Minkowski
+    // move the size by 4, 1/4 and 1/16. The points are all zero: only the size and the dimension decide.
+    const pick = (n: number, d: number, search: Parameters<typeof neighbourIndex>[1] = {}): string =>
+      neighbourIndex(zeros([n, d]), search).algorithm
+    // Euclidean, 30 points per leaf: 120, 240, 480 and 7680 points at two, three, four and eight dimensions.
+    expect([pick(120, 2), pick(121, 2)]).toEqual(['brute', 'kd-tree'])
+    expect([pick(240, 3), pick(241, 3)]).toEqual(['brute', 'kd-tree'])
+    expect([pick(480, 4), pick(481, 4)]).toEqual(['brute', 'kd-tree'])
+    expect([pick(7680, 8), pick(7681, 8)]).toEqual(['brute', 'kd-tree'])
+    // Fifteen dimensions is brute force for any index that fits in memory.
+    expect(pick(20000, 15)).toBe('brute')
+    // The leaf size moves it: ten points per leaf, 40 points at two dimensions.
+    expect([pick(40, 2, { leafSize: 10 }), pick(41, 2, { leafSize: 10 })]).toEqual(['brute', 'kd-tree'])
+    // Manhattan: 4 x 240 at three dimensions; Chebyshev: 240 / 4; Minkowski: 240 / 16.
+    expect([pick(960, 3, { metric: 'manhattan' }), pick(961, 3, { metric: 'manhattan' })]).toEqual(['brute', 'kd-tree'])
+    expect([pick(60, 3, { metric: 'chebyshev' }), pick(61, 3, { metric: 'chebyshev' })]).toEqual(['brute', 'kd-tree'])
+    const minkowski = { metric: 'minkowski', metricOptions: { p: 3 } } as const
+    expect([pick(15, 3, minkowski), pick(16, 3, minkowski)]).toEqual(['brute', 'kd-tree'])
+    // A metric without a tree is brute force at any size; an explicit algorithm is not second-guessed.
+    expect(pick(5000, 2, { metric: 'cosine' })).toBe('brute')
+    expect(pick(5000, 2, { algorithm: 'brute' })).toBe('brute')
+    expect(pick(10, 15, { algorithm: 'ball-tree' })).toBe('ball-tree')
+  })
+
+  it('answers many queries in blocks exactly as it answers them one at a time', () => {
+    // 3000 points: a block is 699 queries, so 1500 queries take three blocks (699, 699 and 102).
+    const points = normal(key(11), [3000, 3])
+    const queries = normal(key(12), [1500, 3])
+    const index = neighbourIndex(points, { algorithm: 'brute' })
+    const rows = toFlat(queries)
+    const whole = index.nearest(queries, 4)
+    const within = index.within(queries, 0.3)
+    expect(whole).toHaveLength(1500)
+    expect(within).toHaveLength(1500)
+    for (const i of [0, 1, 698, 699, 700, 1397, 1398, 1399, 1499]) {
+      const one = [[rows[i * 3] ?? 0, rows[i * 3 + 1] ?? 0, rows[i * 3 + 2] ?? 0]]
+      expect(whole[i]).toEqual(index.nearest(one, 4)[0])
+      expect(within[i]).toEqual(index.within(one, 0.3)[0])
+    }
+    // And the answers are those of the tree.
+    const tree = neighbourIndex(points, { algorithm: 'kd-tree' }).nearest(queries, 4)
+    expect(whole.map((h) => h.indices)).toEqual(tree.map((h) => h.indices))
   })
 
   it('refuses a tree for a metric it cannot serve, and defaults seuclidean to the data variances', () => {
