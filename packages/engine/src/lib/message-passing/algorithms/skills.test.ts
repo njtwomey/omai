@@ -131,6 +131,8 @@ describe('trueskillThroughTime', () => {
   })
 })
 
+// Retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28); the comparison with the
+// trueskillthroughtime package (the golden test) is independent of the pins and still passes.
 describe('TrueSkill through time is pinned bit for bit', () => {
   // The schedule, every state of the stepped run, its tape and the fit, as they were before the speed work (the skills recomputed
   // only where a step moved them, the verdict taken once per step, the blocks grouped by time and the skills by player in one pass).
@@ -176,27 +178,27 @@ describe('TrueSkill through time is pinned bit for bit', () => {
 
   it('every state of the stepped run', () => {
     expect(trajectoryPin(trueskillThroughTimeAlgorithm(timed, { gamma: 0.5, tol: 1e-10 }), 5000)).toBe(
-      '1230 converged dd96e7081f9f1bca',
+      '1230 converged 8b4567f958ac3b87',
     )
     expect(trajectoryPin(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), 5000)).toBe(
-      '5000 completed 9777cf7627850a36',
+      '5000 completed 8285896520653c53',
     )
     expect(trajectoryPin(trueskillThroughTimeAlgorithm(shuffled, { tol: 1e-8 }), 3000)).toBe(
-      '3000 completed 5a14f51e398afdc6',
+      '3000 completed 30d48d35ab57d595',
     )
   })
 
   it('the tape of the stepped run', () => {
     expect(tapePin(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), 5000)).toBe(
-      '5000 completed 0da09b726d189fe0',
+      '5000 completed 4d194bd49792eb3c',
     )
   })
 
   it('the fit and the learning curves', () => {
     expect(hashOf(JSON.stringify(trueskillThroughTime(mixed, { drawProbability: 0.1, tol: 1e-10 })))).toBe(
-      'df5a37425d296644',
+      '5bc61578a46302e8',
     )
-    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { tol: 1e-10 })))).toBe('80ea40145a91a568')
-    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { gamma: 0, players: 9 })))).toBe('57382ada6395c82c')
+    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { tol: 1e-10 })))).toBe('85132a28b06626a0')
+    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { gamma: 0, players: 9 })))).toBe('8359d49cc08d1918')
   })
 })

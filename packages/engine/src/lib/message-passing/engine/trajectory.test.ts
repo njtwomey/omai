@@ -136,25 +136,27 @@ const reluctantGraph = (failures: number): M.CompiledGraph =>
     { ...operators, reluctant: reluctant(failures) },
   )
 
+// The probit pins were retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28): the probit
+// factor reads ndtr, so its messages differ in the last bits; the other pins did not move.
 describe('the trajectory of a run is pinned bit for bit', () => {
   const cases: readonly [string, () => Algorithm<M.MpState>, number, string][] = [
     [
       'probit, serial, one factor per step',
       () => M.epAlgorithm(probitGraph(), { granularity: 'factor' }),
       2000,
-      '220 converged c164a0d1bfb2b957',
+      '220 converged d982307ba9c48329',
     ],
     [
       'probit, serial, one message per step',
       () => M.epAlgorithm(probitGraph(), { granularity: 'message' }),
       4000,
-      '320 converged e20f5e9d68a44831',
+      '320 converged a01f1d88e0ef266e',
     ],
     [
       'probit, residual',
       () => M.epAlgorithm(probitGraph(), { schedule: 'residual' }),
       4000,
-      '192 converged 836a725541021aa9',
+      '192 converged f90e7eb462a86182',
     ],
     [
       'ring, residual (ties)',
@@ -257,7 +259,7 @@ describe('the pinned cases reach what they are named for', () => {
 describe('the tape of a run is pinned bit for bit', () => {
   it('probit, serial, one factor per step', () => {
     expect(tapePin(M.epAlgorithm(probitGraph(), { granularity: 'factor' }), 2000)).toBe(
-      '220 converged 5b96757e5cbf51de',
+      '220 converged 33f97cad86c33319',
     )
   })
   it('ring, residual', () => {
