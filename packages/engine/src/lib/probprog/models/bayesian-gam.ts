@@ -13,7 +13,7 @@
  * of a kind that adds the fit to its tape (`bayesianGamMethod`).
  */
 
-import { type Json, OmaiError, quantileOf } from '../../base/index.ts'
+import { type Json, OmaiError, quantilesOf } from '../../base/index.ts'
 import { buildDesign, evaluateDesign, type GamTerm, type SmoothKind, s as smoothTerm } from '../../gam/index.ts'
 import { dpotrf, dpotrs, dsyev } from '../../numerics/linalg/index.ts'
 import { lgamma, ndtr } from '../../numerics/special/index.ts'
@@ -692,11 +692,13 @@ export function bayesianGamFit(
     return div(inSlab, add(inSlab, density(narrow, 1 - pi))) as Tensor
   }
   const used = spike ? inUse() : undefined
+  // The two ends of the band at each grid point, from one sort of that point's draws.
+  const bounds = grid.map((_, g) => quantilesOf(column(g), [tail, 1 - tail]))
   return {
     grid,
     mean: at((v) => v.reduce((a, b) => a + b, 0) / v.length),
-    lower: at((v) => quantileOf(v, tail)),
-    upper: at((v) => quantileOf(v, 1 - tail)),
+    lower: bounds.map(([low = Number.NaN]) => low),
+    upper: bounds.map(([, high = Number.NaN]) => high),
     level,
     curves: picks.map((i) => all[i]?.slice(0, G) ?? []),
     draws: spike

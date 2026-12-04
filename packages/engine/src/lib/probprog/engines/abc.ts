@@ -5,7 +5,7 @@
  * the engine that offers them to the planner.
  */
 
-import { type Json, OmaiError, quantileOf } from '../../base/index.ts'
+import { type Json, OmaiError, quantileOf, quantilesOf } from '../../base/index.ts'
 import { bijectors, type Distribution, defineDistribution, multivariateNormal, unavailable } from '../../dists/index.ts'
 import { cholesky } from '../../numerics/linalg/index.ts'
 import { choice, foldIn, type Key, normal as normalDraws } from '../../random/index.ts'
@@ -119,7 +119,7 @@ export function defaultSummaries(observed: Readonly<Record<string, Value>>): num
     const n = v.length
     const m = v.reduce((a, b) => a + b, 0) / Math.max(1, n)
     const sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, n - 1))
-    out.push(m, sd, quantileOf(v, 0.25), quantileOf(v, 0.5), quantileOf(v, 0.75))
+    out.push(m, sd, ...quantilesOf(v, [0.25, 0.5, 0.75]))
   }
   return out
 }

@@ -12,7 +12,7 @@
  * computed here, because `exposition` may not import `stats`; the tests compare them with it.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, quantilesOf } from '../base/index.ts'
 import { seal } from './_check.ts'
 
 /** One method's draws of the coordinates, as a sampler or a variational method with draws reports them. */
@@ -200,14 +200,6 @@ function ordered(m: PairDraws, n: number): { order: number[]; steps: number[] } 
   return { order, steps: order.map((i) => steps[i] as number) }
 }
 
-/** The p-quantile of ascending values by linear interpolation. */
-function quantileOf(sorted: readonly number[], p: number): number {
-  const at = p * (sorted.length - 1)
-  const lo = Math.floor(at)
-  const hi = Math.min(sorted.length - 1, lo + 1)
-  return (sorted[lo] as number) + (at - lo) * ((sorted[hi] as number) - (sorted[lo] as number))
-}
-
 /**
  * A Gaussian kernel density on a grid, bandwidth by Scott's rule (`gaussianKde` of `omai-engine/stats`), normalised to
  * integrate to one over the grid; a sample with no spread gets a bandwidth of a sixtieth of the range.
@@ -306,8 +298,9 @@ export function posteriorPairs(methods: readonly PairDraws[], options: Posterior
       const sample = evenly(p.n, kde * 4)
         .map((i) => (p.col[j] as Float64Array)[i] as number)
         .sort((x, y) => x - y)
-      a = Math.min(a, quantileOf(sample, 0.002))
-      b = Math.max(b, quantileOf(sample, 0.998))
+      const [low = Number.NaN, high = Number.NaN] = quantilesOf(sample, [0.002, 0.998], { sorted: true })
+      a = Math.min(a, low)
+      b = Math.max(b, high)
     }
     if (!(b > a)) {
       a -= 0.5

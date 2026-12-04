@@ -4,7 +4,7 @@
  * other variants, and the Monte Carlo standard error of posterior summaries.
  */
 
-import { OmaiError, quantileOf } from '../../base/index.ts'
+import { OmaiError, quantileOf, quantilesOf } from '../../base/index.ts'
 import { beta } from '../../dists/index.ts'
 import type { TensorLike } from '../../tensor/index.ts'
 import { toFlat } from '../../tensor/index.ts'
@@ -191,9 +191,12 @@ function indicator(d: Draws, test: (v: number) => boolean): Draws {
   return { ...d, data: d.data.map((v) => (test(v) ? 1 : 0)) }
 }
 
-function essQuantile(d: Draws, prob: number, relative: boolean): number {
-  const q = quantileOf(d.data, prob)
+function essBelow(d: Draws, q: number, relative: boolean): number {
   return essCore(splitHalves(indicator(d, (v) => v <= q)), relative)
+}
+
+function essQuantile(d: Draws, prob: number, relative: boolean): number {
+  return essBelow(d, quantileOf(d.data, prob), relative)
 }
 
 function scalarProb(prob: EssOptions['prob'], method: string): number {
@@ -237,7 +240,8 @@ export function ess(x: TensorLike, options: EssOptions = {}): number {
     case 'tail': {
       const p = options.prob ?? 0.05
       const [a, b] = typeof p === 'number' ? ([Math.min(p, 1 - p), Math.max(p, 1 - p)] as const) : p
-      return Math.min(essQuantile(d, a, relative), essQuantile(d, b, relative))
+      const [qa = Number.NaN, qb = Number.NaN] = quantilesOf(d.data, [a, b])
+      return Math.min(essBelow(d, qa, relative), essBelow(d, qb, relative))
     }
     case 'mean':
       return essCore(splitHalves(d), relative)
@@ -254,8 +258,7 @@ export function ess(x: TensorLike, options: EssOptions = {}): number {
       if (typeof p === 'number' || p === undefined) {
         throw new OmaiError('value', 'ess: the local method needs an interval [low, high] of probabilities')
       }
-      const lo = quantileOf(d.data, p[0])
-      const hi = quantileOf(d.data, p[1])
+      const [lo = Number.NaN, hi = Number.NaN] = quantilesOf(d.data, [p[0], p[1]])
       return essCore(splitHalves(indicator(d, (v) => lo <= v && v <= hi)), relative)
     }
     case 'mad': {

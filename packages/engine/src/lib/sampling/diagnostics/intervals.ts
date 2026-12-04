@@ -4,7 +4,7 @@
  * two quantiles.
  */
 
-import { OmaiError, quantileOf } from '../../base/index.ts'
+import { OmaiError, quantilesOf } from '../../base/index.ts'
 import { asTensor, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 
 function values(x: TensorLike, name: string): Float64Array {
@@ -190,5 +190,6 @@ export function eti(x: TensorLike, prob: number): [number, number] {
   checkProb(prob, 'eti')
   const v = values(x, 'eti')
   const edge = (1 - prob) / 2
-  return [quantileOf(v, edge), quantileOf(v, 1 - edge)]
+  const [low = Number.NaN, high = Number.NaN] = quantilesOf(v, [edge, 1 - edge])
+  return [low, high]
 }

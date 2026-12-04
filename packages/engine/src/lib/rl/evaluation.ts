@@ -13,6 +13,7 @@ import {
   minOf,
   OmaiError,
   quantileOf,
+  quantilesOf,
   varianceOf,
 } from '../base/index.ts'
 import { interp } from '../numerics/interpolate/index.ts'
@@ -264,7 +265,8 @@ export function minMaxNormalizedScores(byAlgorithm: Readonly<Record<string, Scor
  */
 export function percentileInterval(samples: ArrayLike<number>, level = 0.95): [number, number] {
   const tail = (1 - level) / 2
-  return [quantileOf(samples, tail), quantileOf(samples, 1 - tail)]
+  const [low = Number.NaN, high = Number.NaN] = quantilesOf(samples, [tail, 1 - tail])
+  return [low, high]
 }
 
 const bootKey = (options: BootstrapOptions): Key => options.key ?? makeKey(options.seed ?? 0)

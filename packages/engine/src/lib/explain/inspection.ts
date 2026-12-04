@@ -4,7 +4,7 @@
  * first and second order, Friedman's H-statistic and the functional ANOVA decomposition.
  */
 
-import { meanOf, OmaiError, quantileOf, varianceOf } from '../base/index.ts'
+import { meanOf, OmaiError, quantilesOf, varianceOf } from '../base/index.ts'
 import { keyFor, runOptionsFor } from '../learn/_shared.ts'
 import { type Estimator, type FitOptions, type Fitted, type LearnData, requireTargets } from '../learn/estimator.ts'
 import { type Scoring, scorersOf } from '../learn/scoring.ts'
@@ -18,7 +18,7 @@ import {
   takeRows,
 } from '../learn/validation.ts'
 import { foldIn, permutation, subsample } from '../random/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { arange, div, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -956,9 +956,11 @@ export function conditionalPermutationImportance(
         .slice(0, 2)
         .map((e) => e.k),
     )
+  // The bin edges are the quantiles at 1/bins, 2/bins, ... of the sorted column.
+  const levels = toFlat(div(arange(1, bins), bins))
   const binsOf = cols.map((c) => {
     const sorted = Float64Array.from(c).sort()
-    const edges = Array.from({ length: bins - 1 }, (_, b) => quantileOf(sorted, (b + 1) / bins))
+    const edges = quantilesOf(sorted, levels, { sorted: true })
     return Array.from(c, (v) => edges.filter((e) => v > e).length)
   })
   const evalData = { ...data, x: fromView(m) }
