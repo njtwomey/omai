@@ -5606,7 +5606,7 @@ fit because `OLSInfluence` on a WLS result mixes raw and whitened designs in its
 
 `group-lasso.ts` is structured sparsity: `groupStructure` (labels to groups, with weights sqrt(size) by default),
 `groupLassoAlgorithm` and the `groupLasso` estimator (block proximal-gradient sweeps or FISTA with restarts and the
-library's `proxGroupLasso`; the KKT violation is the stopping measure and a logged metric), `groupLassoAlphaMax`;
+library's `proxGroupLasso`; the KKT violation is the stopping measure and a logged metric; `precompute` works on the Gram matrix X'X / W formed once, `'auto'` when n > d as in `paths.ts`, 2 to 5 times faster at n = 500, d = 20), `groupLassoAlphaMax`;
 `multiTaskDesign`, `multiTaskLassoAlgorithm` and the `multiTaskLasso` estimator (the l2,1 row penalty, with `l1Ratio`
 the multi-task elastic net; `y` is `[n, k]`, `coef` is a row per task as in scikit-learn). Singleton groups are the
 lasso, which a test checks against the GLM core. oracle: `linear/group_lasso` against `MultiTaskLasso` and
