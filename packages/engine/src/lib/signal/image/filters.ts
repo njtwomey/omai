@@ -692,25 +692,42 @@ export function bilateralFilter(x: TensorLike, options: BilateralOptions = {}): 
   const cval = options.cval ?? 0
   const half = Math.floor(win / 2)
   const out = new Float64Array(data.length)
-  const value = (y: number, xx: number, k: number): number => {
-    const yi = extendIndex(y, h, mode)
-    const xi = extendIndex(xx, w, mode)
-    return yi < 0 || xi < 0 ? cval : (data[(yi * w + xi) * c + k] ?? 0)
+  if (h === 0 || w === 0) return fromStorage(out, [...shape], 'float64')
+  // The image extended by the window's half width under the border rule (the constant where the rule gives no pixel), so that every
+  // window is a block of the copy.
+  const pad = Math.max(0, half)
+  const pw = w + 2 * pad
+  const padded = new Float64Array((h + 2 * pad) * pw * c)
+  for (let py = 0; py < h + 2 * pad; py++) {
+    const yi = extendIndex(py - pad, h, mode)
+    for (let px = 0; px < pw; px++) {
+      const xi = extendIndex(px - pad, w, mode)
+      for (let k = 0; k < c; k++)
+        padded[(py * pw + px) * c + k] = yi < 0 || xi < 0 ? cval : (data[(yi * w + xi) * c + k] ?? 0)
+    }
   }
+  // The spatial part of the exponent of each offset in the window.
+  const side = Math.max(0, 2 * half + 1)
+  const spatial = new Float64Array(side * side)
+  for (let dy = -half; dy <= half; dy++)
+    for (let dx = -half; dx <= half; dx++)
+      spatial[(dy + half) * side + dx + half] = -(dy * dy + dx * dx) / (2 * sigmaS * sigmaS)
   const acc = new Float64Array(c)
   for (let y = 0; y < h; y++)
     for (let xx = 0; xx < w; xx++) {
+      const centre = (y * w + xx) * c
       acc.fill(0)
       let total = 0
       for (let dy = -half; dy <= half; dy++)
         for (let dx = -half; dx <= half; dx++) {
+          const at = ((y + dy + pad) * pw + xx + dx + pad) * c
           let d2 = 0
-          for (let k = 0; k < c; k++) d2 += (value(y + dy, xx + dx, k) - (data[(y * w + xx) * c + k] ?? 0)) ** 2
-          const wt = Math.exp(-(dy * dy + dx * dx) / (2 * sigmaS * sigmaS) - d2 / (2 * sigmaC * sigmaC))
+          for (let k = 0; k < c; k++) d2 += ((padded[at + k] ?? 0) - (data[centre + k] ?? 0)) ** 2
+          const wt = Math.exp((spatial[(dy + half) * side + dx + half] ?? 0) - d2 / (2 * sigmaC * sigmaC))
           total += wt
-          for (let k = 0; k < c; k++) acc[k] = (acc[k] ?? 0) + wt * value(y + dy, xx + dx, k)
+          for (let k = 0; k < c; k++) acc[k] = (acc[k] ?? 0) + wt * (padded[at + k] ?? 0)
         }
-      for (let k = 0; k < c; k++) out[(y * w + xx) * c + k] = (acc[k] ?? 0) / total
+      for (let k = 0; k < c; k++) out[centre + k] = (acc[k] ?? 0) / total
     }
   return fromStorage(out, [...shape], 'float64')
 }

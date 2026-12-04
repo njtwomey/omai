@@ -125,14 +125,16 @@ export function buildPyramid(x: TensorLike, maxLevel: number): Tensor[] {
   return levels
 }
 
-const subtract = (a: Raster, b: Raster): Raster => ({
-  ...a,
-  data: Float64Array.from(a.data, (v, i) => v - (b.data[i] ?? 0)),
-})
-const plus = (a: Raster, b: Raster): Raster => ({
-  ...a,
-  data: Float64Array.from(a.data, (v, i) => v + (b.data[i] ?? 0)),
-})
+const subtract = (a: Raster, b: Raster): Raster => {
+  const data = new Float64Array(a.data.length)
+  for (let i = 0; i < data.length; i++) data[i] = (a.data[i] ?? 0) - (b.data[i] ?? 0)
+  return { ...a, data }
+}
+const plus = (a: Raster, b: Raster): Raster => {
+  const data = new Float64Array(a.data.length)
+  for (let i = 0; i < data.length; i++) data[i] = (a.data[i] ?? 0) + (b.data[i] ?? 0)
+  return { ...a, data }
+}
 
 /**
  * The Laplacian pyramid (Burt and Adelson 1983): each Gaussian level minus the expansion of the next (as OpenCV's
@@ -218,10 +220,11 @@ export function pyramidBlend(a: TensorLike, b: TensorLike, mask: TensorLike, lev
     const A = rasterOf(pa, 'pyramidBlend')
     const B = rasterOf(lb[l] as Tensor, 'pyramidBlend')
     const M = rasterOf(gm[l] as Tensor, 'pyramidBlend')
-    const data = Float64Array.from(A.data, (v, i) => {
+    const data = new Float64Array(A.data.length)
+    for (let i = 0; i < data.length; i++) {
       const m = M.data[M.c === A.c ? i : Math.floor(i / A.c)] ?? 0
-      return m * v + (1 - m) * (B.data[i] ?? 0)
-    })
+      data[i] = m * (A.data[i] ?? 0) + (1 - m) * (B.data[i] ?? 0)
+    }
     return rasterTensor({ ...A, data })
   })
   return reconstructLaplacian(mixed)

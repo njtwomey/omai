@@ -28,6 +28,11 @@ const PINS: Record<string, string> = {
   special: 'd8759a0af8d3d848',
   zeros: '99ce5e267e76328e',
   dtypes: '992cdd1ffa8602b9',
+  'bilateral/reflect': '3179fdfb85813e67',
+  'bilateral/mirror': '82d86403be4405ff',
+  'bilateral/nearest': 'd1cf5ee29c3c1984',
+  'bilateral/wrap': '1b45b42247646ffc',
+  'bilateral/constant': '6f81270a2584bbe4',
 }
 
 const unset: string[] = []
@@ -155,6 +160,19 @@ describe('rank filters keep their bits', () => {
       add('one-mirror', I.minimumFilter(tensor([[3]]), 5, { mode: 'mirror' }))
       add('long-window', I.medianFilter(tensor([[1, 5, 2]]), [1, 9], { mode: 'wrap' }))
     })
+  })
+
+  it('the bilateral filter over every border, grey and colour', () => {
+    const grey = noise(7, [11, 14])
+    const rgb = noise(8, [7, 9, 3])
+    for (const mode of MODES)
+      pins(`bilateral/${mode}`, (add) => {
+        add('grey', I.bilateralFilter(grey, { mode, cval: 0.2 }))
+        add('grey/wide', I.bilateralFilter(grey, { mode, winSize: 7, sigmaSpatial: 2, sigmaColor: 0.3 }))
+        add('grey/even', I.bilateralFilter(grey, { mode, winSize: 4, sigmaColor: 0.5 }))
+        add('rgb', I.bilateralFilter(rgb, { mode, sigmaSpatial: 1.5 }))
+        add('small', I.bilateralFilter(noise(9, [2, 3]), { mode, winSize: 9, sigmaColor: 0.4 }))
+      })
   })
 
   it('rejects a rank out of range and a percentile out of range', () => {

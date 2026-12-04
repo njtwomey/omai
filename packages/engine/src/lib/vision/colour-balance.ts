@@ -11,11 +11,8 @@ import { imageTensor, rasterOf, rasterTensor, srgbDecode, srgbEncode, valuesOf }
 
 const elementwise = (x: TensorLike, f: (v: number) => number): Tensor => {
   const { data, shape } = valuesOf(x)
-  return fromStorage(
-    Float64Array.from(data, (v) => f(v)),
-    [...shape],
-    'float64',
-  )
+  for (let i = 0; i < data.length; i++) data[i] = f(data[i] ?? 0)
+  return fromStorage(data, [...shape], 'float64')
 }
 
 /**
@@ -122,7 +119,8 @@ export function whiteBalance(x: TensorLike, options: WhiteBalanceOptions = {}): 
       gains[k] = white > 0 ? 1 / white : 1
     }
   }
-  const out = Float64Array.from(r.data, (v, i) => Math.min(1, Math.max(0, v * (gains[i % r.c] ?? 1))))
+  const out = new Float64Array(r.data.length)
+  for (let i = 0; i < out.length; i++) out[i] = Math.min(1, Math.max(0, (r.data[i] ?? 0) * (gains[i % r.c] ?? 1)))
   return rasterTensor({ ...r, data: out })
 }
 

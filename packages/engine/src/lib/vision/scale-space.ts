@@ -98,11 +98,12 @@ export function buildScaleSpace(x: TensorLike, options: ScaleSpaceOptions = {}):
     base = halved(octave[layers] as ScalePlane)
   }
   const dogs = gaussians.map((oct) =>
-    oct.slice(1).map((g, i) => ({
-      h: g.h,
-      w: g.w,
-      data: Float64Array.from(g.data, (v, j) => v - ((oct[i] as ScalePlane).data[j] ?? 0)),
-    })),
+    oct.slice(1).map((g, i) => {
+      const lower = (oct[i] as ScalePlane).data
+      const data = new Float64Array(g.data.length)
+      for (let j = 0; j < data.length; j++) data[j] = (g.data[j] ?? 0) - (lower[j] ?? 0)
+      return { h: g.h, w: g.w, data }
+    }),
   )
   return { gaussians, dogs, layers, sigma }
 }

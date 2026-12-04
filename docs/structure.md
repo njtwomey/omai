@@ -3398,7 +3398,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
 - `cluster-validity.ts`: silhouette (`silhouetteScore`, `silhouetteSamples`, any distance or precomputed),
   Calinski-Harabasz, Davies-Bouldin and Dunn indices.
 - `detection.ts`: IoU, GIoU, DIoU and CIoU of boxes (`boxIou`, `generalizedBoxIou`, `distanceBoxIou`,
-  `completeBoxIou`); mean average precision (`detectionMeanAveragePrecision`: the COCO protocol with all twelve
+  `completeBoxIou`), and `boxIouAt`, one overlap from flat boxes with no allocation (greedy suppression and matching use it); mean average precision (`detectionMeanAveragePrecision`: the COCO protocol with all twelve
   COCOeval statistics, crowds and size ranges; VOC all-point and 2007 11-point, with difficult objects).
 - `segmentation.ts`: Dice (`diceCoefficient`), `maskIou`; Hausdorff distance (and HD95) for mask boundaries
   (`maskHausdorffDistance`, MONAI's definition with spacing); boundary F1; panoptic quality (with void and modified

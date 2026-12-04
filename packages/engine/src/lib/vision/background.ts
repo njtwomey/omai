@@ -28,7 +28,9 @@ export function accumulateWeighted(x: TensorLike, average: TensorLike, alpha: nu
   const a = rasterOf(x, 'accumulateWeighted')
   const b = rasterOf(average, 'accumulateWeighted')
   if (a.data.length !== b.data.length) throw new OmaiError('shape', 'accumulateWeighted: images differ in shape')
-  return rasterTensor({ ...b, data: Float64Array.from(b.data, (v, i) => (1 - alpha) * v + alpha * (a.data[i] ?? 0)) })
+  const data = new Float64Array(b.data.length)
+  for (let i = 0; i < data.length; i++) data[i] = (1 - alpha) * (b.data[i] ?? 0) + alpha * (a.data[i] ?? 0)
+  return rasterTensor({ ...b, data })
 }
 
 /** The state of a background subtractor: the frames seen, the model's planes and the last foreground mask. */
@@ -81,8 +83,11 @@ export function runningAverageAlgorithm(
     step: (s) => {
       const x = planes[s.frame] as Float64Array
       if (s.frame === 0) return { frame: 1, model: Float64Array.from(x), foreground: new Float64Array(x.length) }
-      const foreground = Float64Array.from(x, (v, i) => (Math.abs(v - (s.model[i] ?? 0)) > thr ? 1 : 0))
-      const model = Float64Array.from(s.model, (m, i) => (1 - alpha) * m + alpha * (x[i] ?? 0))
+      const foreground = new Float64Array(x.length)
+      const model = new Float64Array(s.model.length)
+      for (let i = 0; i < foreground.length; i++)
+        foreground[i] = Math.abs((x[i] ?? 0) - (s.model[i] ?? 0)) > thr ? 1 : 0
+      for (let i = 0; i < model.length; i++) model[i] = (1 - alpha) * (s.model[i] ?? 0) + alpha * (x[i] ?? 0)
       return { frame: s.frame + 1, model, foreground }
     },
     done: (s) => (s.frame >= planes.length ? 'converged' : undefined),

@@ -14,8 +14,15 @@ import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trac
 import { greyOf, imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 
 /** The channel planes of a raster. */
-const planesOf = (r: Raster): Float64Array[] =>
-  Array.from({ length: r.c }, (_, k) => Float64Array.from({ length: r.h * r.w }, (_, i) => r.data[i * r.c + k] ?? 0))
+const planesOf = (r: Raster): Float64Array[] => {
+  const planes: Float64Array[] = []
+  for (let k = 0; k < r.c; k++) {
+    const plane = new Float64Array(r.h * r.w)
+    for (let i = 0; i < plane.length; i++) plane[i] = r.data[i * r.c + k] ?? 0
+    planes.push(plane)
+  }
+  return planes
+}
 
 const fromPlanes = (r: Raster, planes: readonly Float64Array[]): Tensor => {
   const out = new Float64Array(r.h * r.w * r.c)
@@ -131,12 +138,14 @@ function tvChambolle(
   const tau = 1 / 4
   for (let i = 0; i < maxIter; i++) {
     if (i > 0) {
-      d = Float64Array.from({ length: n }, (_, k) => -((p0[k] ?? 0) + (p1[k] ?? 0)))
+      d = new Float64Array(n)
+      for (let k = 0; k < n; k++) d[k] = -((p0[k] ?? 0) + (p1[k] ?? 0))
       for (let y = 1; y < h; y++)
         for (let x = 0; x < w; x++) d[y * w + x] = (d[y * w + x] ?? 0) + (p0[(y - 1) * w + x] ?? 0)
       for (let y = 0; y < h; y++)
         for (let x = 1; x < w; x++) d[y * w + x] = (d[y * w + x] ?? 0) + (p1[y * w + x - 1] ?? 0)
-      out = Float64Array.from(img, (v, k) => v + (d[k] ?? 0))
+      out = new Float64Array(n)
+      for (let k = 0; k < n; k++) out[k] = (img[k] ?? 0) + (d[k] ?? 0)
     } else out = img
     let E = 0
     for (const v of d) E += v * v
@@ -329,16 +338,26 @@ export function guidedFilter(
     Float64Array.from(primalOf(image.uniformFilter(imageTensor(d, I.h, I.w), size, { mode: 'nearest' })).data)
   const mI = mean(I.data)
   const mp = mean(p.data)
-  const mIp = mean(Float64Array.from(I.data, (v, i) => v * (p.data[i] ?? 0)))
-  const mII = mean(Float64Array.from(I.data, (v) => v * v))
-  const a = Float64Array.from(
-    mIp,
-    (v, i) => (v - (mI[i] ?? 0) * (mp[i] ?? 0)) / ((mII[i] ?? 0) - (mI[i] ?? 0) ** 2 + eps),
-  )
-  const b = Float64Array.from(mp, (v, i) => v - (a[i] ?? 0) * (mI[i] ?? 0))
+  const n = I.data.length
+  const Ip = new Float64Array(n)
+  const II = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    Ip[i] = (I.data[i] ?? 0) * (p.data[i] ?? 0)
+    II[i] = (I.data[i] ?? 0) * (I.data[i] ?? 0)
+  }
+  const mIp = mean(Ip)
+  const mII = mean(II)
+  const a = new Float64Array(n)
+  const b = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    a[i] = ((mIp[i] ?? 0) - (mI[i] ?? 0) * (mp[i] ?? 0)) / ((mII[i] ?? 0) - (mI[i] ?? 0) ** 2 + eps)
+    b[i] = (mp[i] ?? 0) - (a[i] ?? 0) * (mI[i] ?? 0)
+  }
   const ma = mean(a)
   const mb = mean(b)
-  return rasterTensor({ ...p, data: Float64Array.from(I.data, (v, i) => (ma[i] ?? 0) * v + (mb[i] ?? 0)) })
+  const q = new Float64Array(n)
+  for (let i = 0; i < n; i++) q[i] = (ma[i] ?? 0) * (I.data[i] ?? 0) + (mb[i] ?? 0)
+  return rasterTensor({ ...p, data: q })
 }
 
 /** The state of {@link inpaintAlgorithm}. */
