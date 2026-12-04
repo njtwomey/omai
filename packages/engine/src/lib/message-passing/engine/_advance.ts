@@ -116,7 +116,7 @@ export function advancerOf(
     if (residual) {
       const messages = state.messages.slice()
       const sums = RunningSums.of(g, state, messages)
-      const reads: Reads = { sums, edge: -1, without: undefined }
+      const reads: Reads = { frozen: false, sums, edge: -1, without: undefined }
       // The message that would move most: the top of the queue, when its residual is positive.
       const q = queueOf(state.residuals)
       const top = q.peek()
@@ -183,11 +183,13 @@ export function advancerOf(
     const sums = RunningSums.of(g, state, messages)
     let unresolved = 0
     // The belief of the edge's variable is read once for the update (arguments and repair check) when both read the same messages.
-    const reads: Reads = { sums, edge: -1, without: undefined }
+    const reads: Reads = { frozen: false, sums, edge: -1, without: undefined }
+    // Flooding reads the messages frozen at the start of the sweep, which no update changes: their beliefs are added up once per sweep.
+    const frozenReads: Reads = { frozen: true, sums: undefined, edge: -1, without: undefined }
     for (const e of group) {
       reads.edge = e
       reads.without = undefined
-      const proposal = propose(g, s, frozen ?? messages, e, memo, frozen === null ? reads : undefined)
+      const proposal = propose(g, s, frozen ?? messages, e, memo, frozen === null ? reads : frozenReads)
       const dropped = counts.skipped + counts.reset
       const old = messages[e] as Eta
       const next = resolve(g, s, messages, e, proposal, counts, reads)
