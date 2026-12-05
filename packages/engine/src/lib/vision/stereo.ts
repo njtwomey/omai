@@ -2,7 +2,8 @@
  * Stereo correspondence on rectified pairs: block-matching disparity (SAD, SSD or normalised cross-correlation over a
  * window, winner-takes-all with parabolic sub-pixel refinement and a left-right consistency check), Hirschmüller's
  * semi-global matching (pixel costs aggregated along 4 or 8 paths with the P1 and P2 smoothness penalties), and depth
- * and 3-D points from disparity (cv2.reprojectImageTo3D).
+ * and 3-D points from disparity (cv2.reprojectImageTo3D). The window costs are summed by running sums along the rows and
+ * columns (a few operations a window whatever its size), or directly, in the window's order, as an option.
  */
 
 // TODO: OpenCV's StereoBM pre-filtering and texture thresholds, and SGBM's Birchfield-Tomasi sampling-insensitive cost.
@@ -10,6 +11,9 @@
 import { OmaiError } from '../base/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
 import { greyOf, imageTensor } from './_image.ts'
+import { type WindowSums, windowSums, windowSumsBound } from './_window-sums.ts'
+
+export type { WindowSums } from './_window-sums.ts'
 
 /** The window costs of {@link blockMatching}. */
 export type MatchCost = 'sad' | 'ssd' | 'ncc'
@@ -24,6 +28,18 @@ export interface DisparityOptions {
   /** Check left-right consistency (default true), allowing this difference (default 1). */
   readonly lrCheck?: boolean
   readonly maxDiff?: number
+  /**
+   * How the SAD and SSD window costs are summed (default 'running'): by running sums along the rows and then the columns of each
+   * disparity's absolute or squared differences, so a window costs a few operations whatever its size, or 'direct', adding the
+   * window's terms in order. The costs differ in the last bits (a few ulps in practice; the bound the code works with is 2e-11 of the
+   * largest term for a window of 5 on an image 1000 pixels across). Block matching keeps the winner of the direct sums at every pixel: a
+   * pixel whose lowest cost is not clear of the second lowest by twice the bound takes the direct sums at all its disparities, so ties
+   * still go to the lowest disparity, and its sub-pixel offset differs from the direct one by at most 3e-9 (a few ulps in practice).
+   * Semi-global matching aggregates the costs along paths, where a near tie of the aggregated costs could go the other way; on the
+   * images tried it never did. Normalised cross-correlation, an image with a NaN or a value of 1e150 or more, and a window of less
+   * than one pixel are always summed directly.
+   */
+  readonly windowSums?: WindowSums
 }
 
 /**
@@ -41,9 +57,142 @@ function replicated(img: Float64Array, h: number, w: number, pad: number): Float
   return out
 }
 
+/** The images' values the running sums are used for: finite, and so small that no sum of squares can overflow. */
+function summable(a: Float64Array): boolean {
+  for (let i = 0; i < a.length; i++) if (!(Math.abs(a[i] ?? 0) < 1e150)) return false
+  return true
+}
+
+/** The SAD or SSD cost of the window centred at left (y, x) against the one at xo, its terms added in order (row by row). */
+function directCost(
+  A: Float64Array,
+  B: Float64Array,
+  pw: number,
+  pad: number,
+  half: number,
+  y: number,
+  x: number,
+  xo: number,
+  squared: boolean,
+): number {
+  let s = 0
+  if (!squared) {
+    for (let dy = -half; dy <= half; dy++) {
+      const ra = (y + dy + pad) * pw + x + pad
+      const rb = (y + dy + pad) * pw + xo + pad
+      for (let dx = -half; dx <= half; dx++) s += Math.abs((A[ra + dx] ?? 0) - (B[rb + dx] ?? 0))
+    }
+  } else {
+    for (let dy = -half; dy <= half; dy++) {
+      const ra = (y + dy + pad) * pw + x + pad
+      const rb = (y + dy + pad) * pw + xo + pad
+      for (let dx = -half; dx <= half; dx++) s += ((A[ra + dx] ?? 0) - (B[rb + dx] ?? 0)) ** 2
+    }
+  }
+  return s
+}
+
+/**
+ * The SAD or SSD costs of every window at every disparity by running sums (`windowSums`): the absolute or squared differences of
+ * each disparity are summed along the rows and down the columns. Returns the bound on how far a cost can be from the direct sum.
+ */
+function runningCosts(
+  vol: Float64Array,
+  A: Float64Array,
+  B: Float64Array,
+  h: number,
+  w: number,
+  dmin: number,
+  nd: number,
+  half: number,
+  squared: boolean,
+  rightReference: boolean,
+): number {
+  const pad = Math.max(0, half)
+  const win = 2 * half + 1
+  const pw = w + 2 * pad
+  const ph = h + 2 * pad
+  const terms = new Float64Array(ph * pw)
+  const scratch = new Float64Array((ph + 1) * w)
+  let bound = 0
+  for (let k = 0; k < nd; k++) {
+    // The disparity's terms compare the first image at padded column v with the second at v + shift; the windows whose second window is
+    // inside the image are those of the columns x0 to x1 - 1.
+    const d = dmin + k
+    const shift = rightReference ? d : -d
+    const x0 = Math.max(0, -shift)
+    const x1 = Math.min(w, w - shift)
+    if (x0 >= x1) continue
+    const cols = x1 - x0 + 2 * pad
+    let largest = 0
+    for (let u = 0; u < ph; u++) {
+      const ra = u * pw + x0
+      const rb = ra + shift
+      const t = u * cols
+      for (let j = 0; j < cols; j++) {
+        const diff = (A[ra + j] ?? 0) - (B[rb + j] ?? 0)
+        const e = squared ? diff * diff : Math.abs(diff)
+        terms[t + j] = e
+        if (e > largest) largest = e
+      }
+    }
+    windowSums(terms, ph, cols, win, scratch, vol, x0 * nd + k, w * nd, nd)
+    bound = Math.max(bound, windowSumsBound(ph, cols, win, largest))
+  }
+  return bound
+}
+
+/** How flat the parabola through the costs of a pixel's best disparity and its neighbours may be, in bounds, before its sub-pixel offset is not taken from the running sums. */
+const FLAT_PARABOLA = 2 ** 30
+
+/**
+ * Settle the costs of the running sums where their rounding could change a pixel's result. A pixel whose lowest cost is clear of the
+ * others by more than twice the bound has the winner of the direct sums; one with a close second (flat or textureless windows, ties)
+ * takes the direct sums at every disparity, so the winner and the tie rule (the lowest disparity) are the direct ones. The sub-pixel
+ * offset is also read from the direct sums where the parabola through the winner and its neighbours is flatter than `FLAT_PARABOLA`
+ * bounds, where the rounding could move it by more than 3 / FLAT_PARABOLA.
+ */
+function settle(
+  vol: Float64Array,
+  h: number,
+  w: number,
+  nd: number,
+  bound: number,
+  direct: (y: number, x: number, k: number) => number,
+): void {
+  for (let p = 0; p < h * w; p++) {
+    const base = p * nd
+    let best = -1
+    let lowest = Number.POSITIVE_INFINITY
+    let second = Number.POSITIVE_INFINITY
+    for (let k = 0; k < nd; k++) {
+      const v = vol[base + k] ?? Number.POSITIVE_INFINITY
+      if (v < lowest) {
+        second = lowest
+        lowest = v
+        best = k
+      } else if (v < second) second = v
+    }
+    if (best < 0) continue
+    // A second cost within twice the bound of the lowest (a tie, or a flat cost) leaves the winner to the direct sums.
+    let again = second <= lowest + 2 * bound
+    if (!again && best > 0 && best < nd - 1) {
+      const a = vol[base + best - 1] ?? 0
+      const c = vol[base + best + 1] ?? 0
+      again = Number.isFinite(a) && Number.isFinite(c) && a - 2 * lowest + c <= FLAT_PARABOLA * bound
+    }
+    if (!again) continue
+    const y = Math.floor(p / w)
+    const x = p - y * w
+    for (let k = 0; k < nd; k++)
+      if (Number.isFinite(vol[base + k] ?? Number.POSITIVE_INFINITY)) vol[base + k] = direct(y, x, k)
+  }
+}
+
 /**
  * The cost volume [h][w][d] of matching left (y, x) with right (y, x - d): the cost of each window summed over the window's rows and,
- * in a row, its columns, over copies of the images extended by the window's half width.
+ * in a row, its columns, over copies of the images extended by the window's half width. SAD and SSD costs are summed by running sums
+ * unless `running` is false, then settled where the rounding of the running sums could change the winner (see `settle`).
  */
 function costVolume(
   L: Float64Array,
@@ -55,6 +204,7 @@ function costVolume(
   half: number,
   cost: MatchCost,
   rightReference: boolean,
+  running: boolean,
 ): Float64Array {
   const vol = new Float64Array(h * w * nd).fill(Number.POSITIVE_INFINITY)
   // Reference left: compare left (x) with right (x - d); reference right: right (x) with left (x + d).
@@ -62,6 +212,15 @@ function costVolume(
   const A = replicated(rightReference ? R : L, h, w, pad)
   const B = replicated(rightReference ? L : R, h, w, pad)
   const pw = w + 2 * pad
+  const squared = cost === 'ssd'
+  if (running && cost !== 'ncc' && half >= 0 && Number.isInteger(dmin) && summable(A) && summable(B)) {
+    const bound = runningCosts(vol, A, B, h, w, dmin, nd, half, squared, rightReference)
+    if (bound > 0)
+      settle(vol, h, w, nd, bound, (y, x, k) =>
+        directCost(A, B, pw, pad, half, y, x, rightReference ? x + dmin + k : x - dmin - k, squared),
+      )
+    return vol
+  }
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       for (let k = 0; k < nd; k++) {
@@ -69,19 +228,8 @@ function costVolume(
         const xo = rightReference ? x + d : x - d
         if (xo < 0 || xo >= w) continue
         let s = 0
-        if (cost === 'sad') {
-          for (let dy = -half; dy <= half; dy++) {
-            const ra = (y + dy + pad) * pw + x + pad
-            const rb = (y + dy + pad) * pw + xo + pad
-            for (let dx = -half; dx <= half; dx++) s += Math.abs((A[ra + dx] ?? 0) - (B[rb + dx] ?? 0))
-          }
-        } else if (cost === 'ssd') {
-          for (let dy = -half; dy <= half; dy++) {
-            const ra = (y + dy + pad) * pw + x + pad
-            const rb = (y + dy + pad) * pw + xo + pad
-            for (let dx = -half; dx <= half; dx++) s += ((A[ra + dx] ?? 0) - (B[rb + dx] ?? 0)) ** 2
-          }
-        } else {
+        if (cost !== 'ncc') s = directCost(A, B, pw, pad, half, y, x, xo, squared)
+        else {
           let sa = 0
           let sb = 0
           let saa = 0
@@ -169,7 +317,7 @@ function pairOf(
  *
  * @param left - Left image `[H, W]`.
  * @param right - Right image `[H, W]`.
- * @param options - Search range, window, cost and the consistency check.
+ * @param options - Search range, window, cost, the consistency check and how the window costs are summed (`windowSums`).
  * @returns The disparity map `[H, W]` (-1 where invalid).
  * @concept stereo-matching
  * @example
@@ -192,9 +340,10 @@ export function blockMatching(
   const dmin = options.minDisparity ?? 0
   const half = Math.floor((options.blockSize ?? 5) / 2)
   const cost = options.cost ?? 'sad'
-  const dl = winners(costVolume(L, R, h, w, dmin, nd, half, cost, false), h, w, dmin, nd)
+  const running = (options.windowSums ?? 'running') === 'running'
+  const dl = winners(costVolume(L, R, h, w, dmin, nd, half, cost, false, running), h, w, dmin, nd)
   if (options.lrCheck === false) return imageTensor(dl, h, w)
-  const dr = winners(costVolume(L, R, h, w, dmin, nd, half, cost, true), h, w, dmin, nd)
+  const dr = winners(costVolume(L, R, h, w, dmin, nd, half, cost, true, running), h, w, dmin, nd)
   return imageTensor(consistency(dl, dr, w, options.maxDiff ?? 1), h, w)
 }
 
@@ -251,7 +400,7 @@ function aggregate(
  * @param left - Left image `[H, W]`.
  * @param right - Right image `[H, W]`.
  * @param options - Search range, window (default 3), P1 and P2 (defaults 0.1 and 0.4 of a window's worth of unit
- *   cost), paths (4 or 8, default 8) and the consistency check.
+ *   cost), paths (4 or 8, default 8), the consistency check and how the window costs are summed (`windowSums`).
  * @returns The disparity map (-1 where invalid).
  * @concept stereo-matching
  * @example
@@ -276,6 +425,7 @@ export function semiGlobalMatching(
   const half = Math.floor(bs / 2)
   const P1 = options.P1 ?? 0.1 * bs * bs
   const P2 = options.P2 ?? 0.4 * bs * bs
+  const running = (options.windowSums ?? 'running') === 'running'
   const dirs: [number, number][] =
     (options.paths ?? 8) === 4
       ? [
@@ -295,7 +445,7 @@ export function semiGlobalMatching(
           [-1, -1],
         ]
   const solve = (rightReference: boolean): Float64Array => {
-    const C = costVolume(L, R, h, w, dmin, nd, half, 'sad', rightReference)
+    const C = costVolume(L, R, h, w, dmin, nd, half, 'sad', rightReference, running)
     let top = 0
     for (const v of C) if (Number.isFinite(v)) top = Math.max(top, v)
     for (let i = 0; i < C.length; i++) if (!Number.isFinite(C[i] ?? 0)) C[i] = top
