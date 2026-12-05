@@ -10,7 +10,7 @@
 import { LOG_2PI, OmaiError } from '../base/index.ts'
 import { type MatrixView, matrixView } from '../learn/index.ts'
 import { type MinMaxScalerParams, minMaxScaler, polynomialFeatures } from '../learn/preprocessing/index.ts'
-import { cholesky, choleskyLogdet, choSolve, ddot, dgemv, eigvalsh } from '../numerics/linalg/index.ts'
+import { cholesky, choleskyLogdet, choSolve, ddot, dgemv, eigvalsh, weightedGram } from '../numerics/linalg/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { eye, fromStorage, item, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -192,19 +192,7 @@ export function bayesianLinearFit(design: BayesianDesign, prior: BayesianPrior):
 }
 
 /** `X^T X` of a design, `[p * p]` row-major. */
-function gramOf(x: MatrixView): Float64Array {
-  const { n, d: p, data } = x
-  const g = new Float64Array(p * p)
-  for (let i = 0; i < n; i++) {
-    const row = data.subarray(i * p, (i + 1) * p)
-    for (let a = 0; a < p; a++) {
-      const ra = row[a] ?? 0
-      for (let b = a; b < p; b++) g[a * p + b] = (g[a * p + b] ?? 0) + ra * (row[b] ?? 0)
-    }
-  }
-  for (let a = 0; a < p; a++) for (let b = 0; b < a; b++) g[a * p + b] = g[b * p + a] ?? 0
-  return g
-}
+const gramOf = (x: MatrixView): Float64Array => weightedGram(x.data, x.n, x.d)
 
 /** The predictive mean and variance of each row of a matrix view. */
 function predictiveRows(

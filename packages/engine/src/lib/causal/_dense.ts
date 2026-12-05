@@ -4,7 +4,7 @@
 // from the domain.
 import { OmaiError } from '../base/index.ts'
 import { matrixView, targetVector } from '../learn/validation.ts'
-import { dgesv } from '../numerics/linalg/index.ts'
+import { dgesv, weightedGram } from '../numerics/linalg/index.ts'
 import { betainc, chdtrc, fdtrc, ndtr, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 
@@ -126,18 +126,13 @@ export interface Wls {
 
 /** Weighted least squares of `y` on the `p` columns of `a` (no intercept is added). */
 export function wls(a: Float64Array, n: number, p: number, y: ArrayLike<number>, w?: ArrayLike<number>): Wls {
-  const g = new Float64Array(p * p)
+  const g = weightedGram(a, n, p, w, { triangle: 'upper', skipZero: true })
   const b = new Float64Array(p)
   for (let i = 0; i < n; i++) {
     const wi = w === undefined ? 1 : (w[i] ?? 0)
     if (wi === 0) continue
-    for (let r = 0; r < p; r++) {
-      const ar = (a[i * p + r] ?? 0) * wi
-      b[r] = (b[r] ?? 0) + ar * (y[i] ?? 0)
-      for (let c = r; c < p; c++) g[r * p + c] = (g[r * p + c] ?? 0) + ar * (a[i * p + c] ?? 0)
-    }
+    for (let r = 0; r < p; r++) b[r] = (b[r] ?? 0) + (a[i * p + r] ?? 0) * wi * (y[i] ?? 0)
   }
-  for (let r = 0; r < p; r++) for (let c = 0; c < r; c++) g[r * p + c] = g[c * p + r] ?? 0
   const bread = invert(g, p)
   const beta = new Float64Array(p)
   for (let r = 0; r < p; r++)

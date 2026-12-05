@@ -14,7 +14,7 @@
 import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
-import { ddot, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
+import { ddot, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int, real, type SpaceValue } from '../space/index.ts'
 import {
@@ -369,23 +369,15 @@ export function glmSmoothProblem(problem: GlmProblem): SmoothProblem {
 /** The ridge-type normal equations of one IRLS step, `(A' W A + s (diag l2 + S)) beta = A' W z`, by Cholesky. */
 function solveNormal(P: Prepared, ww: Float64Array, z: Float64Array): Float64Array {
   const { n, p } = P
-  const g = new Float64Array(p * p)
+  const g = weightedGram(P.a, n, p, ww, { skipZero: true })
   const rhs = new Float64Array(p)
   for (let i = 0; i < n; i++) {
     const wi = ww[i] ?? 0
     if (wi === 0) continue
-    const row = P.a.subarray(i * p, (i + 1) * p)
     const zi = z[i] ?? 0
-    for (let j = 0; j < p; j++) {
-      const rj = wi * (row[j] ?? 0)
-      rhs[j] = (rhs[j] ?? 0) + rj * zi
-      for (let k = 0; k <= j; k++) g[j * p + k] = (g[j * p + k] ?? 0) + rj * (row[k] ?? 0)
-    }
+    for (let j = 0; j < p; j++) rhs[j] = (rhs[j] ?? 0) + wi * (P.a[i * p + j] ?? 0) * zi
   }
-  for (let j = 0; j < p; j++) {
-    for (let k = 0; k < j; k++) g[k * p + j] = g[j * p + k] ?? 0
-    g[j * p + j] = (g[j * p + j] ?? 0) + P.scale * (P.l2[j] ?? 0)
-  }
+  for (let j = 0; j < p; j++) g[j * p + j] = (g[j * p + j] ?? 0) + P.scale * (P.l2[j] ?? 0)
   if (P.matrix !== undefined) for (let k = 0; k < p * p; k++) g[k] = (g[k] ?? 0) + P.scale * (P.matrix[k] ?? 0)
   // A singular system (collinear columns, no penalty) is solved with the smallest Levenberg shift that makes it definite.
   let diag = 0

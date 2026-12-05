@@ -1135,7 +1135,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 - `blas.ts`: level-1 and level-2 kernels on number arrays (`ddot`, `dnrm2`, `daxpy`, `dscal`, `dlascl2` for a diagonal,
   `dgemv`, `dgemm`), shared by every algorithm that iterates on primal values (Krylov, Lanczos, regularising iterations, root
-  finders, the Hamiltonian samplers' vector updates).
+  finders, the Hamiltonian samplers' vector updates), and `weightedGram` (`X' diag(w) X`, the dsyrk-style symmetric update
+  with a weight per row and the choice of triangle, which the GLM, linear-model, expectile, tobit and causal least-squares
+  code share instead of local loops; four rows per pass, the sums in the order of the rows).
 - `basics.ts`: `norm`, `cond`, `matrixRank`, `matrixPower`, `det`, `slogdet` (with `assume`), `isSymmetric` (`trace` is the tensor op),
   `symmetricPart` (`(A + A^T) / 2`), `isPositiveDefinite`.
 - `triangular.ts`: `solveTriangular`, `invTriangular`.
