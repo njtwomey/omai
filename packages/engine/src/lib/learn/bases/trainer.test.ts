@@ -259,7 +259,7 @@ describe('the network of a fit is built once', () => {
     validation: () => valid,
   })
   // The builds are kept per data object, so each test reads its own.
-  const fresh = (): LearnData => ({ x: train.x, y: train.y })
+  const fresh = (): LearnData => ({ ...train })
 
   it('once for a fit, and the validation paths are still logged by default', () => {
     built.length = 0

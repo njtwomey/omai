@@ -164,7 +164,7 @@ describe('the algorithm of a fit is built once', () => {
     logs: { 'solver/mean': Log(), 'extra/gap': Log() },
   })
   // The builds are kept per data object, so each test reads its own.
-  const fresh = (): LearnData => ({ x: data.x, y: data.y })
+  const fresh = (): LearnData => ({ ...data })
 
   it('once for a fit, which the contract and the session share', () => {
     built.length = 0
