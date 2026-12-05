@@ -272,3 +272,77 @@ describe('applySubstitutionBounded', () => {
     expect(termToString(b.resolveBounded(t('p(X, Y)'), 9))).toBe('p(X,Y)')
   })
 })
+
+describe('Bindings.resolveShared', () => {
+  it('gives what resolve gives, and the same ground term again for a list it has already resolved', () => {
+    const b = new Bindings()
+    b.unify(t('p(L, N)'), t('p([1,2,3|T], 7)'))
+    b.unify(t('T'), t('[4,5]'))
+    const first = b.resolveShared(t('q(L, N)'))
+    expect(termToString(first)).toBe('q([1,2,3,4,5],7)')
+    expect(first).toEqual(b.resolve(t('q(L, N)')))
+    const goal = t('len(L, K)')
+    const a = b.resolveShared(goal)
+    const c = b.resolveShared(goal)
+    expect(a).toEqual(c)
+    // The list under L was resolved once: both answers hold the very same term for it.
+    expect(a.kind === 'compound' && c.kind === 'compound' && a.args[0] === c.args[0]).toBe(true)
+  })
+
+  it('forgets what it remembered when a binding it used is undone, even when others take the place of the trail', () => {
+    const b = new Bindings()
+    b.unify(t('X'), t('g(Y, a)'))
+    const m = b.mark()
+    b.unify(t('Y'), t('b'))
+    expect(termToString(b.resolveShared(t('f(X)')))).toBe('f(g(b,a))')
+    b.undo(m)
+    expect(termToString(b.resolveShared(t('f(X)')))).toBe('f(g(Y,a))')
+    // The trail is as high as it was, with another binding on top.
+    b.unify(t('Y'), t('c'))
+    expect(termToString(b.resolveShared(t('f(X)')))).toBe('f(g(c,a))')
+    b.undo(m)
+    b.unify(t('W'), t('d'))
+    b.unify(t('Y'), t('e'))
+    expect(termToString(b.resolveShared(t('f(X)')))).toBe('f(g(e,a))')
+  })
+
+  it('keeps what does not depend on an undone binding', () => {
+    const b = new Bindings()
+    b.unify(t('X'), t('g(a, [1,2,3])'))
+    const first = b.resolveShared(t('f(X)'))
+    const m = b.mark()
+    b.unify(t('Y'), t('z'))
+    b.undo(m)
+    const again = b.resolveShared(t('f(X)'))
+    expect(again).toEqual(first)
+    expect(termToString(again)).toBe('f(g(a,[1,2,3]))')
+  })
+
+  it('does not remember a term that still has a variable in it, so a later binding shows', () => {
+    const b = new Bindings()
+    b.unify(t('X'), t('g(Y, a)'))
+    expect(termToString(b.resolveShared(t('f(X)')))).toBe('f(g(Y,a))')
+    b.unify(t('Y'), t('b'))
+    expect(termToString(b.resolveShared(t('f(X)')))).toBe('f(g(b,a))')
+  })
+
+  it('stops at a cycle as resolve does', () => {
+    const b = new Bindings()
+    b.bind('X', t('f(X, a)'))
+    expect(b.resolveShared(t('g(X)'))).toEqual(b.resolve(t('g(X)')))
+    expect(termToString(b.resolveShared(t('g(X)')))).toBe(termToString(b.resolve(t('g(X)'))))
+  })
+
+  it('resolves a list of 40,000 items bound through a chain of variables, and again at once', () => {
+    const b = new Bindings()
+    const n = 40_000
+    b.bind('L', numberList(n, variable('T')))
+    b.bind('T', t('[a,b]'))
+    const one = b.resolveShared(t('p(L)'))
+    const two = b.resolveShared(t('p(L)'))
+    expect(nodeCount(one)).toBe(1 + 2 * n + 5)
+    expect(nodeCount(b.resolve(t('p(L)')))).toBe(1 + 2 * n + 5)
+    // The second call finds the list it resolved the first time.
+    expect(one.kind === 'compound' && two.kind === 'compound' && one.args[0] === two.args[0]).toBe(true)
+  })
+})

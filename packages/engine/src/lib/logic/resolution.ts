@@ -421,7 +421,7 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
 
   // A goal as shown in an event or a tree node: as instantiated at that moment, cut at the budget if there is one.
   const shown = (s: Machine, t: Term): Term =>
-    goalBudget === Number.POSITIVE_INFINITY ? s.b.resolve(t) : s.b.resolveBounded(t, goalBudget)
+    goalBudget === Number.POSITIVE_INFINITY ? s.b.resolveShared(t) : s.b.resolveBounded(t, goalBudget)
   // Events carry the goal as instantiated when they happen.
   const emit = (s: Machine, e: SldEvent): void => {
     if (events) s.events.push(e.goal === null ? e : { ...e, goal: shown(s, e.goal) })
@@ -966,7 +966,8 @@ function finalise(s: Machine, ops: Operators, directives: readonly Term[]): Mach
  *
  * @param db - The database.
  * @param query - The query text or goal term.
- * @param options - Answers wanted, depth limit, occurs check, unknown-predicate behaviour and tree recording.
+ * @param options - Answers wanted, depth limit, occurs check, unknown-predicate behaviour, tree recording, whether to
+ *   record events and how many nodes of a goal they write.
  * @returns The algorithm.
  * @concept sld-resolution
  * @example
@@ -1007,12 +1008,14 @@ export interface SolveResult {
  *
  * @param program - A database, or program text to consult with the standard library.
  * @param query - The query text (`?- ...` optional) or a goal term.
- * @param options - Answers wanted, budgets, occurs check, unknown-predicate behaviour, tree recording and tracing.
+ * @param options - Answers wanted, budgets, occurs check, unknown-predicate behaviour, tree recording, tracing, whether to
+ *   record events and how many nodes of a goal they write.
  * @returns The status, answers, output and effort.
  * @concept sld-resolution
  * @example
  * ```ts
  * import { solve } from 'omai-engine/logic'
+ * import { messages, policies, recorder } from 'omai-engine/trace'
  * const family = 'parent(tom, bob). parent(tom, liz). parent(bob, ann). grandparent(X, Z) :- parent(X, Y), parent(Y, Z).'
  * solve(family, 'grandparent(tom, W)').answers.map((a) => a.text) // => ['W = ann']
  * solve('', 'append(X, Y, [1,2])').answers.map((a) => a.text) // => ['X = [], Y = [1,2]', 'X = [1], Y = [2]', 'X = [1,2], Y = []']
@@ -1020,6 +1023,11 @@ export interface SolveResult {
  * solve('loop :- loop.', 'loop', { maxSteps: 1000 }).status // => 'budget'
  * solve('nat(0). nat(s(X)) :- nat(X).', 'nat(X), fail', { maxDepth: 5 }).status // => 'depth'
  * solve('', 'catch(X is foo + 1, error(E, _), true)').answers[0].text // => 'E = type_error(evaluable,foo/0)'
+ * // A recorded run writes each goal as instantiated at its event, and goalBudget cuts those goals.
+ * const rec = recorder()
+ * const length = 'len([], 0). len([_|T], K) :- len(T, K1), K is K1+1.'
+ * solve(length, 'len([a,b,c,d,e,f], K)', { tracer: rec, policy: policies.teaching, goalBudget: 8 })
+ * messages(rec.run())[0]?.payload.goal // => 'len([a,b|...],K)'
  * ```
  */
 export function solve(program: Database | string, query: string | Term, options: SolveOptions = {}): SolveResult {

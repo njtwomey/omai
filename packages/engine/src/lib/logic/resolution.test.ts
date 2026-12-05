@@ -257,10 +257,44 @@ function portLines(program: string, query: string, options: SolveOptions = {}): 
   })
 }
 
+const numberItems = (n: number): string => Array.from({ length: n }, (_, i) => i + 1).join(',')
+
 const NREV =
   'app([], L, L). app([H|T], L, [H|R]) :- app(T, L, R). nrev([], []). nrev([H|T], R) :- nrev(T, RT), app(RT, [H], R).'
 const LEN = 'len([], 0). len([_|T], K) :- len(T, K1), K is K1+1.'
 const RANGE = `range(N, M, []) :- N > M. range(N, M, [N|T]) :- N =< M, N1 is N+1, range(N1, M, T). ${LEN}`
+
+describe('the events of a run that remembers the lists it has resolved', () => {
+  // With the default (no goal budget) the machine resolves each goal with Bindings.resolveShared. A budget of a billion
+  // nodes writes the same goals by the other path (resolveBounded, which remembers nothing), so the two must agree.
+  const PERM =
+    'sel(X, [X|T], T). sel(X, [H|T], [H|R]) :- sel(X, T, R). perm([], []). perm(L, [H|T]) :- sel(H, L, R), perm(R, T).'
+  const MEMBER = `member(X, [X|_]). member(X, [_|T]) :- member(X, T). ${LEN}`
+  const runs: [string, string, string][] = [
+    ['naive reverse of 25', NREV, `nrev([${numberItems(25)}], R)`],
+    ['range and length, 150', RANGE, 'range(1, 150, L), len(L, K)'],
+    ['permutations with backtracking', PERM, 'findall(P, perm([a,b,c,d], P), Ps), length(Ps, N)'],
+    [
+      'a list bound, undone and bound to another',
+      MEMBER,
+      'member(L, [[1,2,3,4,5],[6,7,8],[9,10,11,12]]), len(L, K), K > 3, K < 5',
+    ],
+    [
+      'negation, cut and catch',
+      'p(1). p(2). t(X) :- p(X), !.',
+      'catch(( t(X), throw(found(X)) ), found(Y), true), \\+ p(3)',
+    ],
+    ['findall over lists that grow', RANGE, 'findall(K, (between(1, 6, N), range(1, N, L), len(L, K)), Ks)'],
+  ]
+  for (const [name, program, query] of runs) {
+    it(`write the same events on ${name} as without remembering`, () => {
+      const remembered = portLines(program, query, { maxSteps: 1_000_000 })
+      const plain = portLines(program, query, { maxSteps: 1_000_000, goalBudget: 1e9 })
+      expect(remembered.length).toBeGreaterThan(5)
+      expect(remembered).toEqual(plain)
+    })
+  }
+})
 
 describe('the events of a run', () => {
   // The lines below were written by the engine before events could be switched off or cut (goals instantiated in full).
@@ -348,10 +382,10 @@ describe('the events of a run', () => {
 
   it('are not computed by solve when nothing records the run (the result carries none)', () => {
     const calls = (options: SolveOptions): number => {
-      const spy = vi.spyOn(Bindings.prototype, 'resolve')
+      const spies = [vi.spyOn(Bindings.prototype, 'resolve'), vi.spyOn(Bindings.prototype, 'resolveShared')]
       solve(NREV, 'nrev([1,2,3,4], R)', options)
-      const n = spy.mock.calls.length
-      spy.mockRestore()
+      const n = spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0)
+      for (const spy of spies) spy.mockRestore()
       return n
     }
     const quiet = calls({})

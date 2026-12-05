@@ -4,6 +4,7 @@ import { plainTerm } from '../../testing/logic.ts'
 import {
   applySubstitution,
   applySubstitutionBounded,
+  Bindings,
   compareTerms,
   ELLIPSIS,
   isVariant,
@@ -179,6 +180,84 @@ describe('applySubstitutionBounded properties', () => {
         expect(written).toEqual(full.slice(0, written.length))
       }),
       { numRuns: 300 },
+    )
+  })
+})
+
+type Step =
+  | { readonly kind: 'bind'; readonly name: string; readonly term: number }
+  | { readonly kind: 'mark' }
+  | { readonly kind: 'undo'; readonly mark: number }
+  | { readonly kind: 'resolve'; readonly term: number }
+
+const VARS = ['X', 'Y', 'Z', 'W']
+
+/** Small terms with more atoms than variables, so that chains of bindings often end in a ground term. */
+const mostlyGround: fc.Arbitrary<Term> = fc
+  .letrec<{ term: Term }>((tie) => ({
+    term: fc.oneof(
+      { depthSize: 'small', withCrossShrink: true },
+      fc.oneof(
+        { weight: 3, arbitrary: fc.constantFrom('a', 'b').map((n): Term => ({ kind: 'atom', name: n })) },
+        { weight: 2, arbitrary: fc.constantFrom(...VARS).map((n): Term => ({ kind: 'var', name: n })) },
+      ),
+      fc
+        .tuple(fc.constantFrom('f', 'g'), fc.array(tie('term'), { minLength: 1, maxLength: 2 }))
+        .map(([f, args]): Term => ({ kind: 'compound', functor: f, args })),
+    ),
+  }))
+  .term.filter((t) => nodeCount(t) <= 12)
+
+describe('Bindings.resolveShared against resolve', () => {
+  it('gives the same terms through binding, undoing and rebinding, cycles included (property)', () => {
+    fc.assert(
+      fc.property(
+        fc.array(mostlyGround, { minLength: 3, maxLength: 6 }),
+        fc.array(
+          fc.oneof(
+            {
+              weight: 4,
+              arbitrary: fc.record({
+                kind: fc.constant('bind' as const),
+                name: fc.constantFrom(...VARS),
+                term: fc.nat(5),
+              }),
+            },
+            { weight: 1, arbitrary: fc.record({ kind: fc.constant('mark' as const) }) },
+            { weight: 2, arbitrary: fc.record({ kind: fc.constant('undo' as const), mark: fc.nat(8) }) },
+            { weight: 5, arbitrary: fc.record({ kind: fc.constant('resolve' as const), term: fc.nat(9) }) },
+          ),
+          { minLength: 20, maxLength: 40, size: 'max' },
+        ),
+        (pool, steps: Step[]) => {
+          const b = new Bindings()
+          const marks: number[] = [0]
+          const pick = (i: number): Term => pool[i % pool.length] as Term
+          // What a resolve is asked of: the terms of the pool, and the variables themselves.
+          const asked = [...pool, ...VARS.map((n): Term => ({ kind: 'var', name: n }))]
+          for (const step of steps) {
+            if (step.kind === 'bind') {
+              if (b.get(step.name) === undefined) b.bind(step.name, pick(step.term))
+            } else if (step.kind === 'mark') marks.push(b.mark())
+            else if (step.kind === 'undo') {
+              const m = marks[step.mark % marks.length] as number
+              if (m <= b.mark()) b.undo(m)
+              while (marks.length > 1 && (marks[marks.length - 1] as number) > b.mark()) marks.pop()
+            } else {
+              const t = asked[step.term % asked.length] as Term
+              const full = b.resolve(t)
+              expect(b.resolveShared(t)).toEqual(full)
+              // A second call, which finds what the first remembered, gives the same again.
+              expect(b.resolveShared(t)).toEqual(full)
+            }
+          }
+          // Every term of the pool and every variable, at the end.
+          for (const t of asked) {
+            expect(b.resolveShared(t)).toEqual(b.resolve(t))
+          }
+        },
+      ),
+      { numRuns: 1000 },
     )
   })
 })
