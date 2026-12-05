@@ -25,11 +25,17 @@ export interface SparseLu {
 }
 
 /** Room for one more entry: the same array when it has it, else a copy with twice the length. */
-function roomFor(a: Int32Array, used: number): Int32Array
-function roomFor(a: Float64Array, used: number): Float64Array
-function roomFor(a: Int32Array | Float64Array, used: number): Int32Array | Float64Array {
+function roomForInts(a: Int32Array<ArrayBuffer>, used: number): Int32Array<ArrayBuffer> {
   if (used < a.length) return a
-  const bigger = a instanceof Int32Array ? new Int32Array(2 * a.length) : new Float64Array(2 * a.length)
+  const bigger = new Int32Array(2 * a.length)
+  bigger.set(a)
+  return bigger
+}
+
+/** Room for one more entry: the same array when it has it, else a copy with twice the length. */
+function roomForFloats(a: Float64Array<ArrayBuffer>, used: number): Float64Array<ArrayBuffer> {
+  if (used < a.length) return a
+  const bigger = new Float64Array(2 * a.length)
   bigger.set(a)
   return bigger
 }
@@ -92,9 +98,9 @@ export function sparseLu(
       const v = row.get(k) ?? 0
       if (v === 0) continue
       const factor = v / pv
-      opTarget = roomFor(opTarget, ops)
-      opSource = roomFor(opSource, ops)
-      opFactor = roomFor(opFactor, ops)
+      opTarget = roomForInts(opTarget, ops)
+      opSource = roomForInts(opSource, ops)
+      opFactor = roomForFloats(opFactor, ops)
       opTarget[ops] = r
       opSource[ops] = best
       opFactor[ops] = factor
@@ -103,8 +109,8 @@ export function sparseLu(
       for (const [c, w] of prow) {
         if (c <= k) continue
         if (!packed) {
-          upperCol = roomFor(upperCol, kept)
-          upperVal = roomFor(upperVal, kept)
+          upperCol = roomForInts(upperCol, kept)
+          upperVal = roomForFloats(upperVal, kept)
           upperCol[kept] = c
           upperVal[kept] = w
           kept++
@@ -118,8 +124,8 @@ export function sparseLu(
     if (!packed) {
       for (const [c, w] of prow) {
         if (c <= k) continue
-        upperCol = roomFor(upperCol, kept)
-        upperVal = roomFor(upperVal, kept)
+        upperCol = roomForInts(upperCol, kept)
+        upperVal = roomForFloats(upperVal, kept)
         upperCol[kept] = c
         upperVal[kept] = w
         kept++

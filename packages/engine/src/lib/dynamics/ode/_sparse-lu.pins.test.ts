@@ -181,7 +181,14 @@ function bvpPins(): Record<string, string> {
     const bc = (ya: Value, yb: Value): Value => concat([row(ya, 0), sub(row(yb, 0), 1)], 0)
     const x = [0, 0.4, 0.8, 1.2, Math.PI / 2]
     const r = solveBvp(field, bc, x, tensor([x.map(() => 0.5), x.map(() => 1)]), { tol: 1e-8 })
-    out.sine = bitsPin([tensor(Array.from(r.x)), r.y, r.yp, r.sol(1), r.sol(1, 1), tensor(Array.from(r.rmsResiduals))])
+    out['sine'] = bitsPin([
+      tensor(Array.from(r.x)),
+      r.y,
+      r.yp,
+      r.sol(1),
+      r.sol(1, 1),
+      tensor(Array.from(r.rmsResiduals)),
+    ])
     out['sine/states'] = trajectoryPin(
       solveBvpAlgorithm(field, bc, x, tensor([x.map(() => 0.5), x.map(() => 1)]), { tol: 1e-8 }),
       40,
@@ -199,11 +206,11 @@ function bvpPins(): Record<string, string> {
     const x = [0, 0.25, 0.5, 0.75, 1]
     const y = tensor([x.map(() => 0), x.map(() => 0)])
     const good = solveBvp(f, bc, x, y, { tol: 1e-5 })
-    out.layer = bitsPin([tensor(Array.from(good.x)), good.y, good.yp, tensor(Array.from(good.rmsResiduals))])
+    out['layer'] = bitsPin([tensor(Array.from(good.x)), good.y, good.yp, tensor(Array.from(good.rmsResiduals))])
     out['layer/states'] = trajectoryPin(solveBvpAlgorithm(f, bc, x, y, { tol: 1e-5 }), 60)
     out['layer/tape'] = tapePin(solveBvpAlgorithm(f, bc, x, y, { tol: 1e-5 }), 60)
     const capped = solveBvp(f, bc, x, y, { tol: 1e-8, maxNodes: 10 })
-    out.capped = bitsPin([tensor(Array.from(capped.x)), capped.y])
+    out['capped'] = bitsPin([tensor(Array.from(capped.x)), capped.y])
   }
   {
     // An unknown parameter: y'' + p^2 y = 0, y(0) = 0, y'(0) = p, y(1) = 0 (p = pi).
@@ -214,7 +221,7 @@ function bvpPins(): Record<string, string> {
     const x = [0, 0.25, 0.5, 0.75, 1]
     const y = tensor([x.map((t) => Math.sin(3 * t)), x.map((t) => 3 * Math.cos(3 * t))])
     const r = solveBvp(f, bc, x, y, { tol: 1e-6, p: [3] })
-    out.parameter = bitsPin([tensor(Array.from(r.x)), r.y, r.yp, r.p as Tensor])
+    out['parameter'] = bitsPin([tensor(Array.from(r.x)), r.y, r.yp, r.p as Tensor])
   }
   return out
 }
