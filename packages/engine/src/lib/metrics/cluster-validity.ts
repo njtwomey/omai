@@ -5,8 +5,8 @@
  */
 
 import { type MetricResult, OmaiError } from '../base/index.ts'
-import { cdist, type DistanceMetric as DistanceName } from '../numerics/geometry/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { cdist, type DistanceMetric as DistanceName, resolveMetricOptions } from '../numerics/geometry/index.ts'
+import { asTensor, concat, fromStorage, sliceAxis, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { labelValues, sortLabels } from './_labels.ts'
 import { specOf } from './_spec.ts'
 import { defineMetric, type MetricFunction, type MetricInput, metricResult, shapedArray } from './metric.ts'
@@ -34,12 +34,38 @@ function clusters(
   return { points, idx: Int32Array.from(l, (v) => pos.get(v) ?? 0), k: classes.length, n }
 }
 
-/** The full distance matrix of the samples. */
-function distances(x: TensorLike, n: number, metric: DistanceName | 'precomputed' | undefined): Float64Array {
-  if (metric === 'precomputed') return shapedArray(x).data
-  const d = shapedArray(cdist(x, x, metric ?? 'euclidean')).data
-  if (d.length !== n * n) throw new OmaiError('shape', 'distance matrix has the wrong size')
-  return d
+/** The rows of distances handed out at once: 256 samples against all of them. */
+const DISTANCE_BLOCK = 256
+
+/**
+ * Calls `visit(i, d, at)` for each sample i in order, where `d[at + j]` is its distance to sample j, with the distances
+ * computed a block of rows at a time (`DISTANCE_BLOCK` samples against all of them through the same `cdist`) so the n by n
+ * matrix is never held: memory block * n instead of n^2. A distance is the same whatever block its row is in (`cdist`
+ * works pair by pair); seuclidean and mahalanobis take their statistics from both inputs stacked, as one call on the whole
+ * matrix would, so they are resolved once on the stacked samples and passed to every block. A precomputed matrix is read
+ * in place.
+ */
+function eachDistanceRow(
+  x: TensorLike,
+  n: number,
+  metric: DistanceName | 'precomputed' | undefined,
+  visit: (i: number, d: Float64Array, at: number) => void,
+): void {
+  if (metric === 'precomputed') {
+    const d = shapedArray(x).data
+    for (let i = 0; i < n; i++) visit(i, d, i * n)
+    return
+  }
+  const name = metric ?? 'euclidean'
+  const points = asTensor(x)
+  const options =
+    name === 'seuclidean' || name === 'mahalanobis' ? resolveMetricOptions(name, concat([points, points], 0)) : {}
+  for (let first = 0; first < n; first += DISTANCE_BLOCK) {
+    const last = Math.min(n, first + DISTANCE_BLOCK)
+    const d = shapedArray(cdist(sliceAxis(points, 0, first, last), points, name, options)).data
+    if (d.length !== (last - first) * n) throw new OmaiError('shape', 'distance matrix has the wrong size')
+    for (let i = first; i < last; i++) visit(i, d, (i - first) * n)
+  }
 }
 
 /**
@@ -71,21 +97,23 @@ export function silhouetteSamples(
 function silhouettes(x: TensorLike, labels: MetricInput, options: ValidityOptions): Float64Array {
   const c = clusters('silhouetteSamples', x, labels)
   if (c.k < 2 || c.k > c.n - 1) throw new OmaiError('value', `silhouette: ${c.k} clusters; needs 2 to n_samples - 1`)
-  const d = distances(x, c.n, options.metric)
   const sizes = new Float64Array(c.k)
   for (const i of c.idx) sizes[i] = (sizes[i] ?? 0) + 1
-  return Float64Array.from({ length: c.n }, (_, i) => {
-    const sums = new Float64Array(c.k)
-    for (let j = 0; j < c.n; j++) sums[c.idx[j] ?? 0] = (sums[c.idx[j] ?? 0] ?? 0) + (d[i * c.n + j] ?? 0)
+  const out = new Float64Array(c.n)
+  const sums = new Float64Array(c.k)
+  eachDistanceRow(x, c.n, options.metric, (i, d, at) => {
+    sums.fill(0)
+    for (let j = 0; j < c.n; j++) sums[c.idx[j] ?? 0] = (sums[c.idx[j] ?? 0] ?? 0) + (d[at + j] ?? 0)
     const own = c.idx[i] ?? 0
     const size = sizes[own] ?? 1
-    if (size <= 1) return 0
+    if (size <= 1) return
     const a = (sums[own] ?? 0) / (size - 1)
     let b = Number.POSITIVE_INFINITY
     for (let q = 0; q < c.k; q++) if (q !== own) b = Math.min(b, (sums[q] ?? 0) / (sizes[q] ?? 1))
     const m = Math.max(a, b)
-    return m === 0 ? 0 : (b - a) / m
+    out[i] = m === 0 ? 0 : (b - a) / m
   })
+  return out
 }
 
 /**
@@ -239,16 +267,15 @@ export const dunnIndex: MetricFunction<[TensorLike, MetricInput, ValidityOptions
   (x: TensorLike, labels: MetricInput, options: ValidityOptions = {}): MetricResult => {
     const c = clusters('dunnIndex', x, labels)
     if (c.k < 2) throw new OmaiError('value', 'dunnIndex: needs at least 2 clusters')
-    const d = distances(x, c.n, options.metric)
     let separation = Number.POSITIVE_INFINITY
     let diameter = 0
-    for (let i = 0; i < c.n; i++) {
+    eachDistanceRow(x, c.n, options.metric, (i, d, at) => {
       for (let j = i + 1; j < c.n; j++) {
-        const v = d[i * c.n + j] ?? 0
+        const v = d[at + j] ?? 0
         if (c.idx[i] === c.idx[j]) diameter = Math.max(diameter, v)
         else separation = Math.min(separation, v)
       }
-    }
+    })
     return metricResult('dunnIndex', diameter === 0 ? Number.POSITIVE_INFINITY : separation / diameter, c.n)
   },
 )

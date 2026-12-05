@@ -6,7 +6,7 @@
  * narrowing of the code interval.
  */
 
-import { OmaiError, pairwiseSum } from '../base/index.ts'
+import { fenwick, OmaiError, pairwiseSum } from '../base/index.ts'
 import { type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
@@ -61,6 +61,9 @@ function model(spec: FrequencyModel, name: string): Model {
   const total = (): number => cumulative[counts.length] ?? 0
   if (total() > MAX_TOTAL || total() === 0)
     throw new OmaiError('value', `${name}: the frequencies must total between 1 and ${MAX_TOTAL}`)
+  // Adaptive counts that grow by a whole number: cumulative counts in a Fenwick tree, O(log K) a symbol.
+  if (adaptive && Number.isInteger(increment) && increment >= 0 && increment <= MAX_TOTAL)
+    return adaptiveModel(counts, increment)
   return {
     size: counts.length,
     total,
@@ -81,6 +84,29 @@ function model(spec: FrequencyModel, name: string): Model {
       const next = bump(counts, s, increment)
       for (let i = 0; i < counts.length; i++) counts[i] = next[i] ?? 0
       rebuild()
+    },
+  }
+}
+
+/**
+ * The adaptive model of whole-number increments: the counts and their cumulative sums are kept in a Fenwick tree, so a
+ * symbol's range, the update and the search for the symbol of a code value each cost O(log K) where rebuilding the
+ * cumulative array cost O(K). The counts are integers below 2^17, so every sum is exact, and the halving at the limit
+ * (an O(K) rebuild every few thousand symbols) is that of {@link bump}; the coded bytes are those of the array version.
+ */
+function adaptiveModel(initial: readonly number[], increment: number): Model {
+  const size = initial.length
+  const counts = fenwick(size, initial)
+  return {
+    size,
+    total: counts.total,
+    low: counts.prefix,
+    freq: counts.get,
+    // The last symbol whose cumulative count is at most `count`, and the last symbol when `count` is past the total.
+    find: (count) => Math.min(counts.find(count), size - 1),
+    update: (s) => {
+      counts.add(s, increment)
+      if (counts.total() > MAX_TOTAL) counts.map((c) => Math.max(1, c >> 1))
     },
   }
 }

@@ -28,6 +28,8 @@ export interface Fenwick {
   find: (target: number) => number
   /** Replace every value (`size` of them) and rebuild the tree in linear time. */
   reset: (values: ArrayLike<number>) => void
+  /** Replace every value by `f(value, index)` and rebuild the tree in linear time (halving counts, say). */
+  map: (f: (value: number, index: number) => number) => void
 }
 
 /**
@@ -53,19 +55,21 @@ export function fenwick(size: number, values?: ArrayLike<number>): Fenwick {
   // The highest power of two not above `size`: the first step of the descent in `find`.
   let top = 1
   while (top * 2 <= size) top *= 2
-  const reset = (next: ArrayLike<number>): void => {
+  // The tree and the running total from `value`: each node passes its total to the node that covers it, in one pass.
+  const rebuild = (): void => {
     sum = 0
     for (let i = 0; i < size; i++) {
-      const v = next[i] ?? 0
-      value[i] = v
-      tree[i + 1] = v
-      sum += v
+      tree[i + 1] = value[i] as number
+      sum += value[i] as number
     }
-    // Each node passes its total to the node that covers it: the build in one linear pass.
     for (let i = 1; i <= size; i++) {
       const parent = i + (i & -i)
       if (parent <= size) tree[parent] = (tree[parent] as number) + (tree[i] as number)
     }
+  }
+  const reset = (next: ArrayLike<number>): void => {
+    for (let i = 0; i < size; i++) value[i] = next[i] ?? 0
+    rebuild()
   }
   if (values !== undefined) reset(values)
   return {
@@ -95,5 +99,9 @@ export function fenwick(size: number, values?: ArrayLike<number>): Fenwick {
       return position
     },
     reset,
+    map: (f) => {
+      for (let i = 0; i < size; i++) value[i] = f(value[i] as number, i)
+      rebuild()
+    },
   }
 }

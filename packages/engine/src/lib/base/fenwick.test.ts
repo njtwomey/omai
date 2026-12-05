@@ -67,6 +67,16 @@ describe('fenwick', () => {
     expect(tree.total()).toBe(21)
   })
 
+  it('maps every value and rebuilds the tree', () => {
+    const tree = fenwick(5, [5, 4, 3, 2, 1])
+    tree.map((v, i) => Math.max(1, v >> 1) + i)
+    // The values are now 2, 3, 3, 4, 5.
+    expect([0, 1, 2, 3, 4].map((i) => tree.get(i))).toEqual([2, 3, 3, 4, 5])
+    expect(tree.total()).toBe(17)
+    expect(tree.prefix(3)).toBe(8)
+    expect(tree.find(7)).toBe(2)
+  })
+
   it('has no positions at size 0 and one at size 1', () => {
     const none = fenwick(0)
     expect([none.size, none.total(), none.prefix(0), none.find(3)]).toEqual([0, 0, 0, 0])
