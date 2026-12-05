@@ -184,7 +184,7 @@ export interface OuterEvaluation {
   readonly gradient: Float64Array | undefined
   /** The scale the criterion used: the known scale, or the one profiled out. */
   readonly scaleUsed: number
-  /** The total effective degrees of freedom of the converged model (Fisher weights). */
+  /** The total effective degrees of freedom of the converged model (Fisher weights), worked out when first read. */
   readonly edf: number
 }
 
@@ -247,7 +247,7 @@ function laplaceCriterion(
   fit: InnerFit,
   method: 'reml' | 'ml',
   wantGradient: boolean,
-): { value: number; gradient: Float64Array | undefined; scaleUsed: number; edf: number } {
+): { value: number; gradient: Float64Array | undefined; scaleUsed: number; readonly edf: number } {
   const { design, structure, family, link } = problem
   const { n, p } = design
   const S = assemblePenalty(structure, logLambda)
@@ -287,24 +287,22 @@ function laplaceCriterion(
     0.5 * logDet -
     phiTerm * Math.log(phi) -
     (nullDim / 2) * Math.log(2 * Math.PI)
-  // The effective degrees of freedom at the converged fit: tr(H^-1 X'WX) with the Fisher weights.
-  const fisherSol = solvePenalised(gram(design.X, n, p, weights.fisher, work.z), S)
-  if (!wantGradient) return { value, gradient: undefined, scaleUsed: phi, edf: fisherSol.edfTotal }
-  // H^-1 (explicit) and the leverages h_i = x_i' H^-1 x_i.
-  const Hinv = new Float64Array(p * p)
-  const e = new Float64Array(p)
-  for (let c = 0; c < p; c++) {
-    e.fill(0)
-    e[c] = 1
-    const col = dpotrs(chol.factor, e, p)
-    for (let r = 0; r < p; r++) Hinv[r * p + c] = col[r] ?? 0
+  // The effective degrees of freedom at the converged fit: tr(H^-1 X'WX) with the Fisher weights. The step does not read
+  // it, so it is worked out when an evaluation's `edf` is.
+  let edfAtFit: number | undefined
+  const fisherEdf = (): number => {
+    edfAtFit ??= solvePenalised(gram(design.X, n, p, weights.fisher, work.z), S).edfTotal
+    return edfAtFit
   }
-  const XH = dgemm(design.X, Hinv, n, p, p)
-  const lev = new Float64Array(n)
-  for (let i = 0; i < n; i++) {
-    let a = 0
-    for (let j = 0; j < p; j++) a += (XH[i * p + j] ?? 0) * (design.X[i * p + j] ?? 0)
-    lev[i] = a
+  if (!wantGradient) {
+    return {
+      value,
+      gradient: undefined,
+      scaleUsed: phi,
+      get edf(): number {
+        return fisherEdf()
+      },
+    }
   }
   // dW/d eta by central differences of the observed (or Fisher) weights.
   const step = Float64Array.from(fit.eta, (v) => 1e-5 * (1 + Math.abs(v)))
@@ -323,6 +321,26 @@ function laplaceCriterion(
       ((useObserved ? plus.observed[i] : plus.fisher[i]) ?? 0) -
       ((useObserved ? minus.observed[i] : minus.fisher[i]) ?? 0),
   ).map((v, i) => v / (2 * (step[i] ?? 1)))
+  // H^-1 (explicit) and the leverages h_i = x_i' H^-1 x_i. The leverages only multiply dW/d eta, which is zero for a
+  // model whose weights do not depend on the predictor (Gaussian, identity link): then they are not formed.
+  const Hinv = new Float64Array(p * p)
+  const e = new Float64Array(p)
+  for (let c = 0; c < p; c++) {
+    e.fill(0)
+    e[c] = 1
+    const col = dpotrs(chol.factor, e, p)
+    for (let r = 0; r < p; r++) Hinv[r * p + c] = col[r] ?? 0
+  }
+  const weightsMove = dw.some((v) => v !== 0)
+  const lev = new Float64Array(n)
+  if (weightsMove) {
+    const XH = dgemm(design.X, Hinv, n, p, p)
+    for (let i = 0; i < n; i++) {
+      let a = 0
+      for (let j = 0; j < p; j++) a += (XH[i * p + j] ?? 0) * (design.X[i * p + j] ?? 0)
+      lev[i] = a
+    }
+  }
   const dlogdet = logDetDerivative(structure, logLambda)
   const gradient = new Float64Array(structure.blocks.length)
   structure.blocks.forEach((blk, r) => {
@@ -338,15 +356,22 @@ function laplaceCriterion(
     for (let i = 0; i < p; i++) betaSb += (fit.beta[i] ?? 0) * (sb[i] ?? 0)
     // d beta / d rho_r = -H^-1 sb; d eta = X d beta.
     const dBeta = dgemv(Hinv, p, p, sb).map((v) => -v)
-    const dEta = dgemv(design.X, n, p, dBeta)
+    const dEta = weightsMove ? dgemv(design.X, n, p, dBeta) : undefined
     let tr = 0
     for (let i = 0; i < blk.size; i++)
       for (let j = 0; j < blk.size; j++)
         tr += (Hinv[(blk.offset + i) * p + blk.offset + j] ?? 0) * lam * (blk.matrix[j * blk.size + i] ?? 0)
-    for (let i = 0; i < n; i++) tr += (dw[i] ?? 0) * (dEta[i] ?? 0) * (lev[i] ?? 0)
+    if (dEta !== undefined) for (let i = 0; i < n; i++) tr += (dw[i] ?? 0) * (dEta[i] ?? 0) * (lev[i] ?? 0)
     gradient[r] = betaSb / (2 * phi) + 0.5 * tr - 0.5 * (dlogdet[r] ?? 0)
   })
-  return { value, gradient, scaleUsed: phi, edf: fisherSol.edfTotal }
+  return {
+    value,
+    gradient,
+    scaleUsed: phi,
+    get edf(): number {
+      return fisherEdf()
+    },
+  }
 }
 
 /** The inputs the outer iteration keeps across evaluations. */
@@ -394,7 +419,16 @@ export function evaluateOuter(
   })
   if (hyper.method === 'reml' || hyper.method === 'ml') {
     const c = laplaceCriterion(problem, logLambda, fit, hyper.method, options.gradient ?? true)
-    return { logLambda, fit, value: c.value, gradient: c.gradient, scaleUsed: c.scaleUsed, edf: c.edf }
+    return {
+      logLambda,
+      fit,
+      value: c.value,
+      gradient: c.gradient,
+      scaleUsed: c.scaleUsed,
+      get edf(): number {
+        return c.edf
+      },
+    }
   }
   const work = workingResponse(problem, fit.eta)
   const sol = solvePenalised(gram(problem.design.X, problem.design.n, problem.design.p, work.w, work.z), S)
