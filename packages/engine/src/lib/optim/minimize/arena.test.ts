@@ -1,10 +1,10 @@
 // The optimisers differentiate through grad, valueAndGrad, hessian and hvp, which run inside the arena of small tensors. Every
-// state of a run and its whole tape are the same bits with the arena on and with it off (the pins of the quasi-Newton, Newton
-// and gradient files hold in both modes too).
+// state of a run and its whole tape are the same bits with the arena on and with it off (the text of a state is its JSON, so -0 and the
+// non-finite numbers count).
 
 import { describe, expect, it } from 'vitest'
 import { withArena } from '../../../testing/arena.ts'
-import { hashOf, tapePin, trajectoryPin } from '../../../testing/pins.ts'
+import { tapeText, trajectoryText } from '../../../testing/runs.ts'
 import { add, full, mul, slice, square, sub, sum, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { newtonAlgorithm, newtonCgAlgorithm } from './newton.ts'
@@ -29,8 +29,8 @@ const cases: Record<string, () => Algorithm<unknown>> = {
 describe('the optimisers are bit-identical with and without the arena', () => {
   it.each(Object.keys(cases))('%s: the state of every step and the tape', (name) => {
     const make = cases[name] as () => Algorithm<unknown>
-    const on = withArena(true, () => [trajectoryPin(make(), 30), tapePin(make(), 30)])
-    const off = withArena(false, () => [trajectoryPin(make(), 30), tapePin(make(), 30)])
+    const on = withArena(true, () => [trajectoryText(make(), 30), tapeText(make(), 30)])
+    const off = withArena(false, () => [trajectoryText(make(), 30), tapeText(make(), 30)])
     expect(on).toEqual(off)
     expect(String(on[0])).toMatch(/^\d+ /)
   })
@@ -38,7 +38,7 @@ describe('the optimisers are bit-identical with and without the arena', () => {
   it('the result of lbfgs: the solution, the gradient and the counts', () => {
     const result = () => {
       const r = lbfgs(rosenbrock, x0, { maxIterations: 60 })
-      return hashOf(JSON.stringify([r.x, r.fun, r.grad, r.gradNorm, r.steps, r.nfev, r.ngev, r.status, r.message]))
+      return JSON.stringify([r.x, r.fun, r.grad, r.gradNorm, r.steps, r.nfev, r.ngev, r.status, r.message])
     }
     expect(withArena(true, result)).toBe(withArena(false, result))
   })
@@ -47,8 +47,8 @@ describe('the optimisers are bit-identical with and without the arena', () => {
     for (const form of ['products', 'dense'] as const) {
       const make = (): Algorithm<unknown> =>
         trustRegionAlgorithm(rosenbrock, x0, exactHessian(form), { maxIterations: 6 }) as Algorithm<unknown>
-      const on = withArena(true, () => [trajectoryPin(make(), 20), tapePin(make(), 20)])
-      expect(on).toEqual(withArena(false, () => [trajectoryPin(make(), 20), tapePin(make(), 20)]))
+      const on = withArena(true, () => [trajectoryText(make(), 20), tapeText(make(), 20)])
+      expect(on).toEqual(withArena(false, () => [trajectoryText(make(), 20), tapeText(make(), 20)]))
     }
   })
 })

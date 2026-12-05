@@ -1,5 +1,8 @@
+// The tape is a log with an index: a view in place of a copy, checkpoints captured and encoded on first read. Whatever the tape does, the
+// readers must answer as a plain scan of the same events would (a hand-made run has no index), a view read later is the tape as it stood at
+// the call, every state a seek or a session returns is the state a straight run to that step reaches (the checkpoints and the replay
+// change nothing, even for a state changed in place), and a window keeps exactly the latest events of its path.
 import { describe, expect, it } from 'vitest'
-import { bitExact, hashOf } from '../../testing/pins.ts'
 import { initialCentres, lloydAlgorithm } from '../cluster/kmeans.ts'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
@@ -19,51 +22,7 @@ import { stateFromJson, stateToJson } from './serialise.ts'
 import { defineMethod, session } from './session.ts'
 import { recorder } from './tracer.ts'
 
-// The recorder, the readers and the checkpoints pinned bit for bit, from the code before the tape became a log with an index
-// (a view in place of a copy, checkpoints captured and encoded on first read): every tape export, every reader's answer and
-// every state a seek returns are hashes of what the old code made.
-const PINS: Record<string, string> = {
-  'rich/result': 'feac2f5e1004ba4c',
-  'rich/readings': '0e1d4c33e3df9777',
-  'rich/events': '86500eb8541ffee6',
-  'rich/seek': '1c5dd7574769ce3b',
-  'rich-session/readings': 'c7d58556bb89ff68',
-  'rich-session/stateAt': '1c5dd7574769ce3b',
-  'rich-session/probe': 'df1884037ff2ddc5',
-  'rich-session/slices': '9175b7db7c196da3',
-  'rich-session/fork': 'd9321d370196dbd9',
-  'rich-session/defaults': '4cab8a12e5ec3058',
-  'rich-session/off': '1fc35f5d33cd5fd1',
-  'counter/early': '7fb991563d96ee04',
-  'counter/middle': 'd004b611c576b085',
-  'counter/late': '5dc24faabb7360e8',
-  'counter/stateAt': '0242fb34e61dfb64',
-  'counter/seekEarly': '11e83077119361b3',
-  'counter/forks': '6eedc54e431b813c',
-  'window/slices': 'f297b4d7407b1e11',
-  'window/stateAt': 'c6a666d1e42dbc25',
-  'window/end': '71a57e292e8ef6b9',
-  'window/events': 'f02e045b129161b9',
-  'window/rich': '88ef758004d0ea58',
-  'bare/readings': 'fff78b715a338ebf',
-  'bare/stateAt': 'de18ac0ded559877',
-  'bare/fork': '87727def91bff7cd',
-  'bare/none': '9159d7769539a834',
-  'mapped/events': '38290f9b445a6ef7',
-  'mapped/seek': '456cbde426161128',
-  'search/events': '0947f019cc645af9',
-  'search/seek': '3ccc3c2e4dc0bcec',
-  'kmeans/result': '34431a0d2ff1580d',
-  'kmeans/readings': 'fb7379669541d948',
-  'kmeans/seek': '8f7316322e437fba',
-  'mixture/readings': '550ddb45676dca45',
-  'mixture/stateAt': 'a6756db6f57a76b0',
-}
-const pin = (name: string, actual: unknown): void => {
-  expect({ name, got: hashOf(JSON.stringify(actual)) }).toEqual({ name, got: PINS[name] })
-}
-
-const h = (x: unknown): string => hashOf(JSON.stringify(x))
+const h = (x: unknown): string => JSON.stringify(x)
 const state = (s: unknown): string => h(stateToJson(s))
 
 /** The answer of every reader of `query.ts` over a run, one hash each. */
@@ -103,9 +62,9 @@ function readings(run: Run): Record<string, string> {
     episodes: h([episodes(run), ...r.map((id) => episodes(run, id))]),
     runTree: h(runTree(run)),
     summary: h(summary(run)),
-    all: hashOf(exportRun(run)),
-    parsed: hashOf(exportRun(parseRun(exportRun(run)))),
-    merged: hashOf(exportRun(mergeRuns([run, run]))),
+    all: h(exportRun(run)),
+    parsed: h(exportRun(parseRun(exportRun(run)))),
+    merged: h(exportRun(mergeRuns([run, run]))),
   }
 }
 
@@ -213,69 +172,83 @@ const counter = defineMethod<number, Record<string, never>, string>({
   defaults: { count: Log() },
 })
 
-describe.skipIf(!bitExact)('the tape, its readers and its checkpoints, as the code before the index made them', () => {
-  it('a recorded run of every kind of event, with children, and its seeks', () => {
+/** The same events as a hand-made run, which has no index and is scanned by every reader. */
+const plainOf = (run: Run): Run => ({ schema: 'omai.run/1', events: [...run.events] })
+
+/** The state a straight run of the algorithm reaches after `t` steps. */
+const straight = <S>(alg: Algorithm<S>, t: number, seed: number): S => runAlgorithm(alg, { maxSteps: t, seed }).state
+
+describe('the readers answer as a scan of the same events', () => {
+  it('a recorded run of every kind of event, with children: every reader, and the seeks', () => {
     const rec = recorder()
     const policy = { ...policies.debug, checkpointInterval: 3 }
     const r = runAlgorithm(rich, { maxSteps: 14, tracer: rec, policy, seed: 7 })
-    pin('rich/result', [r.steps, r.status, r.runId, state(r.state)])
-    pin('rich/readings', readings(rec.run()))
-    pin('rich/events', hashOf(JSON.stringify(rec.events)))
-    pin(
-      'rich/seek',
-      Array.from({ length: 13 }, (_, t) => state(seek(rich, rec.run(), t, { seed: 7 }))),
-    )
+    expect([r.steps, r.status]).toEqual([12, 'converged'])
+    const indexed = readings(rec.run())
+    expect(indexed).toEqual(readings(plainOf(rec.run())))
+    expect(indexed['all']).toBe(h(exportRun(plainOf(rec.run()))))
+    for (let t = 0; t <= 12; t++)
+      expect(state(seek(rich, rec.run(), t, { seed: 7 })), `seek ${t}`).toBe(state(straight(rich, t, 7)))
   })
 
   it('a session of every kind of path, eager and live, with a past', () => {
     const eager = session(richMethod, { mode: 'eager', steps: 12, logs: 'all', checkpointEvery: 3 })
-    pin('rich-session/readings', readings(eager.run()))
-    pin(
-      'rich-session/stateAt',
-      Array.from({ length: 13 }, (_, t) => state(eager.stateAt(t))),
-    )
-    pin('rich-session/probe', [eager.probe(4, 'size'), eager.probe(11, 'size')])
+    expect(readings(eager.run())).toEqual(readings(plainOf(eager.run())))
+    for (let t = 0; t <= 12; t++) expect(state(eager.stateAt(t)), `stateAt ${t}`).toBe(state(straight(rich, t, 0)))
+    // The derived path size is x.length + n, and n is the step.
+    expect([eager.probe(4, 'size'), eager.probe(11, 'size')]).toEqual([9, 16])
     const live = session(richMethod, { mode: 'live', steps: 12, logs: 'all', checkpointEvery: 3 })
-    const slices: unknown[] = []
+    let total = 0
     for (const n of [1, 2, 3, 1, 5]) {
       live.advance({ steps: n })
-      slices.push([live.t, readings(live.run())])
+      total += n
+      expect(live.t).toBe(total)
+      expect(readings(live.run())).toEqual(readings(plainOf(live.run())))
+      // The tape of a live session after n steps is the tape of an eager one asked for n.
+      const reference = session(richMethod, { mode: 'eager', steps: total, logs: 'all', checkpointEvery: 3 })
+      expect(readings(live.run())['metrics']).toEqual(readings(reference.run())['metrics'])
+      expect(state(live.state)).toBe(state(reference.state))
     }
-    pin('rich-session/slices', slices)
     const forked = eager.fork(5)
     forked.advance()
-    pin('rich-session/fork', [forked.t, readings(forked.run()), state(forked.state)])
+    expect(forked.t).toBe(12)
+    expect(state(forked.state)).toBe(state(eager.state))
     const some = session(richMethod, { mode: 'eager', steps: 12, checkpointEvery: 4 })
-    pin('rich-session/defaults', [readings(some.run()), state(some.stateAt(7))])
+    expect(readings(some.run())).toEqual(readings(plainOf(some.run())))
+    expect(state(some.stateAt(7))).toBe(state(straight(rich, 7, 0)))
     const off = session(richMethod, { mode: 'eager', steps: 12, logs: 'off', checkpointEvery: 5 })
-    pin('rich-session/off', [readings(off.run()), state(off.stateAt(8))])
+    expect(state(off.stateAt(8))).toBe(state(straight(rich, 8, 0)))
   })
+})
 
-  it('a view read later is the tape as it stood at the call', () => {
+describe('a view read later is the tape as it stood at the call', () => {
+  it('the early and middle views keep what they held, and every state is the count', () => {
     const s = session(counter, { mode: 'live', steps: 60, logs: 'all', checkpointEvery: 5 })
     s.advance({ steps: 7 })
     const early = s.run()
+    const earlyReadings = readings(early)
     const earlySeries = metricSeries(early, 'count')
     s.advance({ steps: 11 })
     const middle = s.run()
+    const middleReadings = readings(middle)
     s.advance()
-    pin('counter/early', [readings(early), earlySeries])
-    pin('counter/middle', readings(middle))
-    pin('counter/late', readings(s.run()))
-    pin(
-      'counter/stateAt',
-      Array.from({ length: 31 }, (_, t) => s.stateAt(t)),
-    )
-    pin('counter/seekEarly', [seek(s.algorithm, early, 6, { seed: 0 }), seek(s.algorithm, middle, 17, { seed: 0 })])
-    const forks = [3, 12, 20].map((t) => {
+    expect(readings(early)).toEqual(earlyReadings)
+    expect(metricSeries(early, 'count')).toEqual(earlySeries)
+    expect(readings(middle)).toEqual(middleReadings)
+    expect(readings(s.run())).toEqual(readings(plainOf(s.run())))
+    // The count goes up by two: step t holds 2t, whatever was recorded or forgotten.
+    for (let t = 0; t <= 30; t++) expect(s.stateAt(t)).toBe(2 * t)
+    expect([seek(s.algorithm, early, 6, { seed: 0 }), seek(s.algorithm, middle, 17, { seed: 0 })]).toEqual([12, 34])
+    for (const t of [3, 12, 20]) {
       const f = s.fork(t)
       f.advance({ steps: 4 })
-      return [f.t, readings(f.run()), f.state]
-    })
-    pin('counter/forks', forks)
+      expect([f.t, f.state]).toEqual([t + 4, 2 * (t + 4)])
+    }
   })
+})
 
-  it('windows: the latest events stay, compaction happens, and every read after each slice is as before', () => {
+describe('windows keep the latest events of their path', () => {
+  it('after every slice a windowed read is the tail of the full read, and the states are untouched', () => {
     const logs = {
       count: Log({ keep: 3 }),
       doubled: Log({ keep: 'last' }),
@@ -283,21 +256,31 @@ describe.skipIf(!bitExact)('the tape, its readers and its checkpoints, as the co
       'tick/end': Log({ keep: 5 }),
       expensive: Log(),
     }
-    const s = session(counter, { mode: 'live', steps: 400, logs, checkpointEvery: 7 })
-    const slices: unknown[] = []
+    const windowed = session(counter, { mode: 'live', steps: 400, logs, checkpointEvery: 7 })
+    const full = session(counter, { mode: 'live', steps: 400, logs: 'all', checkpointEvery: 7 })
+    let total = 0
     for (const n of [1, 4, 9, 16, 33, 50, 80]) {
-      s.advance({ steps: n })
-      slices.push([s.t, readings(s.run())])
+      windowed.advance({ steps: n })
+      full.advance({ steps: n })
+      total += n
+      for (const [name, keep] of [
+        ['count', 3],
+        ['doubled', 1],
+        ['square', 40],
+      ] as const) {
+        const a = metricSeries(windowed.run(), name)
+        const b = metricSeries(full.run(), name)
+        expect(a.steps, `${name} after ${total}`).toEqual(b.steps.slice(-keep))
+        expect(a.values).toEqual(b.values.slice(-keep))
+      }
+      const ticks = messages(windowed.run(), 'tick/end')
+      expect(ticks).toEqual(messages(full.run(), 'tick/end').slice(-5))
+      expect(readings(windowed.run())).toEqual(readings(plainOf(windowed.run())))
     }
-    pin('window/slices', slices)
-    pin(
-      'window/stateAt',
-      Array.from({ length: 12 }, (_, i) => s.stateAt(i * 17)),
-    )
-    s.advance()
-    pin('window/end', [s.t, s.status, readings(s.run())])
-    const events = s.run().events
-    pin('window/events', hashOf(JSON.stringify(events)))
+    for (let i = 0; i < 12; i++) expect(windowed.stateAt(i * 17)).toBe(2 * i * 17)
+    windowed.advance()
+    expect([windowed.t, windowed.status]).toEqual([200, 'converged'])
+    expect(readings(windowed.run())).toEqual(readings(plainOf(windowed.run())))
     const some = session(richMethod, {
       mode: 'live',
       steps: 12,
@@ -310,26 +293,27 @@ describe.skipIf(!bitExact)('the tape, its readers and its checkpoints, as the co
         scene: Log({ keep: 'last' }),
       },
     })
-    const more: unknown[] = []
     for (const n of [2, 3, 7]) {
       some.advance({ steps: n })
-      more.push([some.t, readings(some.run())])
+      expect(readings(some.run())).toEqual(readings(plainOf(some.run())))
     }
-    pin('window/rich', more)
+    expect(metricSeries(some.run(), 'norm').steps.length).toBeLessThanOrEqual(4)
   })
 
   it('without a past, and with nothing kept', () => {
     const bare = session(counter, { mode: 'eager', steps: 40, logs: 'all', past: false })
-    pin('bare/readings', readings(bare.run()))
-    pin('bare/stateAt', [bare.stateAt(0), bare.stateAt(5), bare.stateAt(19), bare.probe(7, 'square')])
+    expect(readings(bare.run())).toEqual(readings(plainOf(bare.run())))
+    expect([bare.stateAt(0), bare.stateAt(5), bare.stateAt(19), bare.probe(7, 'square')]).toEqual([0, 10, 38, 196])
     const forked = bare.fork(5)
     forked.advance({ steps: 3 })
-    pin('bare/fork', [forked.t, readings(forked.run()), forked.stateAt(6)])
+    expect([forked.t, forked.stateAt(6)]).toEqual([8, 12])
     const none = session(counter, { mode: 'eager', steps: 10, logs: 'off', past: false })
-    pin('bare/none', [none.run(), none.stateAt(3)])
+    expect(none.stateAt(3)).toBe(6)
   })
+})
 
-  it('states outside the generic copy, and states changed in place', () => {
+describe('states outside the generic copy, and states changed in place', () => {
+  it('a state of Maps replays to the state of a straight run', () => {
     const mapped: Algorithm<{ readonly seen: Map<number, number>; readonly n: number }> = {
       name: 'mapped',
       config: {},
@@ -344,11 +328,25 @@ describe.skipIf(!bitExact)('the tape, its readers and its checkpoints, as the co
     }
     const rec = recorder()
     runAlgorithm(mapped, { maxSteps: 9, tracer: rec, policy: checkpointEvery(2), seed: 1 })
-    pin('mapped/events', hashOf(JSON.stringify(rec.events)))
-    pin(
-      'mapped/seek',
-      Array.from({ length: 10 }, (_, t) => JSON.stringify(mapped.serialise?.(seek(mapped, rec.run(), t, { seed: 1 })))),
+    for (let t = 0; t <= 9; t++) {
+      const got = mapped.serialise?.(seek(mapped, rec.run(), t, { seed: 1 }))
+      expect(h(got), `seek ${t}`).toBe(h(mapped.serialise?.(straight(mapped, t, 1))))
+    }
+    // The state at step t holds the squares of the steps before it.
+    expect(h(mapped.serialise?.(seek(mapped, rec.run(), 4, { seed: 1 })))).toBe(
+      h({
+        seen: [
+          [0, 0],
+          [1, 1],
+          [2, 4],
+          [3, 9],
+        ],
+        n: 4,
+      }),
     )
+  })
+
+  it('a state changed in place is not changed in the checkpoints: every seek is the straight run', () => {
     interface Frontier {
       readonly open: number[]
       readonly xs: Float64Array
@@ -369,34 +367,39 @@ describe.skipIf(!bitExact)('the tape, its readers and its checkpoints, as the co
         return { open: [...o.open], xs: Float64Array.from(o.xs) }
       },
     }
-    const rec2 = recorder()
-    runAlgorithm(search, { maxSteps: 9, tracer: rec2, policy: checkpointEvery(2), seed: 1 })
-    pin('search/events', hashOf(JSON.stringify(rec2.events)))
-    pin(
-      'search/seek',
-      Array.from({ length: 10 }, (_, t) =>
-        JSON.stringify(search.serialise?.(seek(search, rec2.run(), t, { seed: 1 }))),
-      ),
-    )
+    const rec = recorder()
+    runAlgorithm(search, { maxSteps: 9, tracer: rec, policy: checkpointEvery(2), seed: 1 })
+    for (let t = 0; t <= 9; t++) {
+      const got = h(search.serialise?.(seek(search, rec.run(), t, { seed: 1 })))
+      // After t steps: the open list is 0..t-1 and the sums of the steps in each residue class mod 3.
+      const open = Array.from({ length: t }, (_, i) => i)
+      const sums = [0, 1, 2].map((r) => open.filter((i) => i % 3 === r).reduce((a, b) => a + b, 0))
+      expect(got, `seek ${t}`).toBe(h({ open, xs: sums }))
+    }
   })
+})
 
-  it('library algorithms: k-means and a Gaussian mixture', () => {
+describe('library algorithms: k-means and a Gaussian mixture', () => {
+  it('every seek of a k-means run is the state of a straight run to that step, and the readers match a scan', () => {
     const { data } = generate(blobs, { key: key(3), knobs: { n: 80, centers: 4, clusterStd: 1.6 } })
     const alg = lloydAlgorithm(data.x, initialCentres(data.x, 4, 'random', key(1)))
     const rec = recorder()
     const r = runAlgorithm(alg, { maxSteps: 30, tracer: rec, policy: checkpointEvery(2, policies.teaching), seed: 0 })
-    pin('kmeans/result', [r.steps, r.status])
-    pin('kmeans/readings', readings(rec.run()))
-    pin(
-      'kmeans/seek',
-      Array.from({ length: Math.min(r.steps, 10) + 1 }, (_, t) => state(seek(alg, rec.run(), t, { seed: 0 }))),
-    )
-    const s = gaussianMixture.with({ nComponents: 3 }).session(data, { key: key(2), logs: 'all' })
+    expect(readings(rec.run())).toEqual(readings(plainOf(rec.run())))
+    for (let t = 0; t <= Math.min(r.steps, 10); t++)
+      expect(state(seek(alg, rec.run(), t, { seed: 0 })), `seek ${t}`).toBe(state(straight(alg, t, 0)))
+  })
+
+  it('the states of a mixture session are those of a fresh session advanced as far', () => {
+    const { data } = generate(blobs, { key: key(3), knobs: { n: 80, centers: 4, clusterStd: 1.6 } })
+    const make = () => gaussianMixture.with({ nComponents: 3 }).session(data, { key: key(2), logs: 'all' })
+    const s = make()
     s.advance({ steps: 6 })
-    pin('mixture/readings', readings(s.run()))
-    pin(
-      'mixture/stateAt',
-      Array.from({ length: s.t + 1 }, (_, t) => state(s.stateAt(t))),
-    )
+    expect(readings(s.run())).toEqual(readings(plainOf(s.run())))
+    for (let t = 0; t <= s.t; t++) {
+      const fresh = make()
+      if (t > 0) fresh.advance({ steps: t })
+      expect(state(s.stateAt(t)), `stateAt ${t}`).toBe(state(fresh.state))
+    }
   })
 })

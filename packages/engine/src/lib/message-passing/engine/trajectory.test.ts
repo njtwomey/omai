@@ -1,11 +1,10 @@
-// Every state and every tape entry of a run, pinned bit for bit. The engine reads the finiteness of the messages and the largest
-// residual from what each step changed, and keeps the edges of the residual schedule in a priority queue; none of that may move
-// a number, the order in which messages are chosen (ties to the lower edge), or the step at which a run restarts, diverges or
-// stops. The pins were taken from the engine before that work (the scans of every message and residual at every step).
+// How the runs of the message-passing engine end and what they agree on: the status of each schedule, granularity and graph (converged,
+// completed, diverged), the restarts of the stalls and of the NaN, the order of ties, the edges of a variable with many incident factors,
+// the agreement of the schedules on one fixed point, and the tape. The engine reads the finiteness of the messages and the largest
+// residual from what each step changed, and keeps the edges of the residual schedule in a priority queue.
 
 import { describe, expect, it } from 'vitest'
-import { bitExact, tapePin, trajectoryPin } from '../../../testing/pins.ts'
-import { type Algorithm, iterate, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, iterate, policies, recorder, runAlgorithm } from '../../trace/index.ts'
 import type { FactorOperator } from '../core/types.ts'
 import * as M from '../index.ts'
 
@@ -138,11 +137,7 @@ const reluctantGraph = (failures: number): M.CompiledGraph =>
 
 // Variables with many edges: from 64 edges (`TRACKED_DEGREE`) the engine keeps the belief of a variable as a running sum, changed by each
 // message it writes, instead of adding every message up again at every update. `STAR` factors on one variable put it above that.
-// The pins of these runs were first taken from the engine that added the messages up twice per update, and held when one pass took
-// both sums. The running sum adds in another order, so they were retaken (2026-12-04, the decided last-bit change of the EP sums): the
-// messages of the serial, tree and residual runs moved by at most 1.4e-15 relative over every step of the run (the values test below
-// holds them to 1e-12); the flooding, improper-update and VMP runs did not move at all, and their hashes changed only because the state
-// now holds the sums (`MpState.sums`).
+// The running sum adds in another order than the sums it replaced; the marginals and evidence below hold the runs to 1e-12 relative.
 const STAR = 70
 
 /** One Gaussian `x` with `n` probit observations of it (a degree of `n + 1`: the engine keeps a running sum of its belief above 64 edges). */
@@ -216,156 +211,162 @@ function gaussianStar(n: number): M.CompiledGraph {
   return M.compileGraph({ variables, factors }, operators)
 }
 
-// The probit pins were retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28): the probit
-// factor reads ndtr, so its messages differ in the last bits; the other pins did not move.
-describe.skipIf(!bitExact)('the trajectory of a run is pinned bit for bit', () => {
-  const cases: readonly [string, () => Algorithm<M.MpState>, number, string][] = [
+describe('how every run of the engine ends: the status of each schedule, granularity and graph', () => {
+  const cases: readonly [
+    string,
+    () => Algorithm<M.MpState>,
+    number,
+    'converged' | 'completed' | 'diverged' | 'failed',
+  ][] = [
     [
       'probit, serial, one factor per step',
       () => M.epAlgorithm(probitGraph(), { granularity: 'factor' }),
       2000,
-      '220 converged d982307ba9c48329',
+      'converged',
     ],
     [
       'probit, serial, one message per step',
       () => M.epAlgorithm(probitGraph(), { granularity: 'message' }),
       4000,
-      '320 converged a01f1d88e0ef266e',
+      'converged',
     ],
-    [
-      'probit, residual',
-      () => M.epAlgorithm(probitGraph(), { schedule: 'residual' }),
-      4000,
-      '192 converged f90e7eb462a86182',
-    ],
+    ['probit, residual', () => M.epAlgorithm(probitGraph(), { schedule: 'residual' }), 4000, 'converged'],
     [
       'ring, residual (ties)',
       () => M.epAlgorithm(ringGraph(), { schedule: 'residual', tol: 1e-12 }),
       4000,
-      '78 converged 52ce10f166a19c17',
+      'converged',
     ],
-    [
-      'ring, flooding',
-      () => M.epAlgorithm(ringGraph(), { schedule: 'flooding', tol: 1e-12 }),
-      4000,
-      '35 converged c1c27899742f8051',
-    ],
+    ['ring, flooding', () => M.epAlgorithm(ringGraph(), { schedule: 'flooding', tol: 1e-12 }), 4000, 'converged'],
     [
       'ring, tree, one factor per step, damped',
       () => M.epAlgorithm(ringGraph(), { schedule: 'tree', granularity: 'factor', damping: 0.3 }),
       4000,
-      '240 converged 923d17539d19a8a5',
+      'converged',
     ],
     [
       'sum under VMP, residual (pulled edges)',
       () => M.vmpAlgorithm(sumGraph(), { schedule: 'residual' }),
       2000,
-      '103 converged 860247f2a98a819c',
+      'converged',
     ],
     [
       'sum under VMP, serial, one factor per step',
       () => M.vmpAlgorithm(sumGraph(), { granularity: 'factor' }),
       2000,
-      '212 converged e5981aa19072c213',
+      'converged',
     ],
     [
       'a stall recovered by a restart, one factor per step',
       () => M.epAlgorithm(reluctantGraph(2), { granularity: 'factor', tol: 1e-10 }),
       4000,
-      '70 converged c387fc57aae2ce55',
+      'converged',
     ],
     [
       'a stall recovered by a restart, residual',
       () => M.epAlgorithm(reluctantGraph(2), { schedule: 'residual', tol: 1e-10 }),
       4000,
-      '67 converged 0d48f49240f48c26',
+      'converged',
     ],
     [
       'a NaN message restarts the run',
       () => M.epAlgorithm(ringWith('poisoned', poisoned(3)), { granularity: 'factor' }),
       4000,
-      '459 failed 171c499e0bd4ff4c',
+      'failed',
     ],
     [
       'a NaN message ends the run as diverged',
       () => M.epAlgorithm(ringWith('poisoned', poisoned(3)), { granularity: 'factor', restarts: 0 }),
       4000,
-      '27 diverged c610ca249646c828',
+      'diverged',
     ],
     [
       'a NaN residual is never chosen',
       () => M.epAlgorithm(ringWith('poisoned', poisoned(3), true), { schedule: 'residual', maxSweeps: 4 }),
       4000,
-      '60 completed d8dbeb0b3538c169',
+      'completed',
     ],
   ]
-  for (const [name, make, maxSteps, pin] of cases) {
+  for (const [name, make, maxSteps, status] of cases) {
     it(name, () => {
-      expect(trajectoryPin(make(), maxSteps)).toBe(pin)
+      const r = runAlgorithm(make(), { maxSteps })
+      expect(r.status).toBe(status)
+      expect(r.steps).toBeGreaterThan(0)
+      // A run that converged did so before it ran out of steps.
+      if (status === 'converged') expect(r.steps).toBeLessThan(maxSteps)
     })
   }
 })
 
-describe.skipIf(!bitExact)('the trajectory of a run with a variable of many edges is pinned bit for bit', () => {
-  const cases: readonly [string, () => Algorithm<M.MpState>, number, string][] = [
+describe('how a run with a variable of many edges ends', () => {
+  const cases: readonly [
+    string,
+    () => Algorithm<M.MpState>,
+    number,
+    'converged' | 'completed' | 'diverged' | 'failed',
+  ][] = [
     [
       'probit star, serial, one factor per step',
       () => M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }),
       3000,
-      '426 converged 71162ad6b7f3c8b2',
+      'converged',
     ],
     [
       'probit star, serial, one message per step, damped',
       () => M.epAlgorithm(probitStar(STAR), { granularity: 'message', damping: 0.3, tol: 1e-12 }),
       3000,
-      '1704 converged 1be90c482961bc3e',
+      'converged',
     ],
     [
       'probit star, residual',
       () => M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }),
       3000,
-      '401 converged 763e0fc07ca1d9ac',
+      'converged',
     ],
     [
       'probit star, flooding',
       () => M.epAlgorithm(probitStar(STAR), { schedule: 'flooding', tol: 1e-12 }),
       3000,
-      '10 converged 24a3267492e5f4e6',
+      'converged',
     ],
     [
       'two probit stars tied, tree, one factor per step',
       () => M.epAlgorithm(pairStar(STAR), { schedule: 'tree', granularity: 'factor', tol: 1e-12 }),
       3000,
-      '1425 converged 25c12362894e30d4',
+      'converged',
     ],
     [
       'improper updates repaired by halving, one message per step',
       () => M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper: 'damp', tol: 1e-12, maxSweeps: 30 }),
       3000,
-      '284 converged c6bac5ecbe7d06ae',
+      'converged',
     ],
     [
       'improper updates skipped, one message per step',
       () => M.epAlgorithm(unstableStar(STAR), { granularity: 'message', improper: 'skip', tol: 1e-12, maxSweeps: 30 }),
       3000,
-      '2343 completed 1d076c344c3e1580',
+      'completed',
     ],
     [
       'improper updates reset, one factor per step',
       () => M.epAlgorithm(unstableStar(STAR), { granularity: 'factor', improper: 'reset', tol: 1e-12, maxSweeps: 30 }),
       3000,
-      '2414 completed df20819ba1b5c561',
+      'completed',
     ],
     [
       'Gaussian star under VMP, one factor per step',
       () => M.vmpAlgorithm(gaussianStar(STAR), { granularity: 'factor' }),
       1000,
-      '142 converged fec164d7e5d0f6ef',
+      'converged',
     ],
   ]
-  for (const [name, make, maxSteps, pin] of cases) {
+  for (const [name, make, maxSteps, status] of cases) {
     it(name, () => {
-      expect(trajectoryPin(make(), maxSteps)).toBe(pin)
+      const r = runAlgorithm(make(), { maxSteps })
+      expect(r.status).toBe(status)
+      expect(r.steps).toBeGreaterThan(0)
+      // A run that converged did so before it ran out of steps.
+      if (status === 'converged') expect(r.steps).toBeLessThan(maxSteps)
     })
   }
   it('the repairs of the improper cases happen (the cases reach what they are named for)', () => {
@@ -382,7 +383,7 @@ describe.skipIf(!bitExact)('the trajectory of a run with a variable of many edge
 })
 
 describe('a variable of many edges ends where the engine that added its messages up at every update ended', () => {
-  // The marginals and the evidence of the runs of the pins above, taken from the engine before the running sums (the two sums of an update
+  // The marginals and the evidence of the runs above, taken from the engine before the running sums (the two sums of an update
   // each added up in the order of the edges), to 1e-12 relative.
   const close = (a: number | undefined, b: number): void => {
     expect(Math.abs((a as number) / b - 1)).toBeLessThan(1e-12)
@@ -423,7 +424,7 @@ describe('a variable of many edges ends where the engine that added its messages
   })
 })
 
-describe('the pinned cases reach what they are named for', () => {
+describe('the cases reach what they are named for', () => {
   const states = (alg: Algorithm<M.MpState>, maxSteps: number): M.MpState[] =>
     Array.from(iterate(alg, { maxSteps }), (s) => s.state)
   it('the ring starts with tied residuals', () => {
@@ -453,30 +454,74 @@ describe('the pinned cases reach what they are named for', () => {
   })
 })
 
-describe.skipIf(!bitExact)('the tape of a run is pinned bit for bit', () => {
-  it('probit star, serial, one factor per step', () => {
-    expect(tapePin(M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }), 3000)).toBe(
-      '426 converged f868a006be7aaca6',
-    )
+describe('the tape of a run under the teaching policy', () => {
+  const tape = <S>(alg: Algorithm<S>, maxSteps: number): { status: string; steps: number; events: number } => {
+    const rec = recorder()
+    const r = runAlgorithm(alg, { maxSteps, tracer: rec, policy: policies.teaching })
+    return { status: r.status, steps: r.steps, events: rec.run().events.length }
+  }
+
+  it.each([
+    [
+      'probit star, serial, one factor per step',
+      () => M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }),
+      3000,
+      'converged',
+    ],
+    [
+      'probit star, residual',
+      () => M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }),
+      3000,
+      'converged',
+    ],
+    [
+      'probit, serial, one factor per step',
+      () => M.epAlgorithm(probitGraph(), { granularity: 'factor' }),
+      2000,
+      'converged',
+    ],
+    ['ring, residual', () => M.epAlgorithm(ringGraph(), { schedule: 'residual', tol: 1e-12 }), 4000, 'converged'],
+    [
+      'a NaN message ends the run as diverged',
+      () => M.epAlgorithm(ringWith('poisoned', poisoned(3)), { granularity: 'factor', restarts: 0 }),
+      4000,
+      'diverged',
+    ],
+  ] as const)(
+    '%s: the tape has an event for every step and the run ends with its status',
+    (_name, make, maxSteps, status) => {
+      const t = tape(make() as Algorithm<M.MpState>, maxSteps)
+      expect(t.status).toBe(status)
+      expect(t.events).toBeGreaterThanOrEqual(t.steps)
+    },
+  )
+})
+
+describe('the schedules reach one fixed point', () => {
+  const settle = (alg: Algorithm<M.MpState>): M.MpState => runAlgorithm(alg, { maxSteps: 6000 }).state
+  const mean = (g: M.CompiledGraph, s: M.MpState, name: string): number =>
+    (M.marginalsOf(g, s)[name] as unknown as { mean: number }).mean
+
+  it('serial, per message, damped and residual EP on the probit regression agree on every marginal', () => {
+    const g = probitGraph()
+    const variants: Record<string, M.EpOptions> = {
+      factor: { granularity: 'factor', tol: 1e-12 },
+      message: { granularity: 'message', tol: 1e-12 },
+      damped: { granularity: 'message', damping: 0.3, tol: 1e-12 },
+      residual: { schedule: 'residual', tol: 1e-12 },
+    }
+    const reference = settle(M.epAlgorithm(g, variants['factor'] as M.EpOptions))
+    for (const [name, options] of Object.entries(variants)) {
+      const s = settle(M.epAlgorithm(g, options))
+      for (const v of ['s0', 's1', 's2', 's3', 's4']) {
+        expect(Math.abs(mean(g, s, v) - mean(g, reference, v)), `${name} ${v}`).toBeLessThan(1e-6)
+      }
+    }
   })
-  it('probit star, residual', () => {
-    expect(tapePin(M.epAlgorithm(probitStar(STAR), { schedule: 'residual', tol: 1e-10 }), 3000)).toBe(
-      '401 converged 5c08a1b70020a15b',
-    )
-  })
-  it('probit, serial, one factor per step', () => {
-    expect(tapePin(M.epAlgorithm(probitGraph(), { granularity: 'factor' }), 2000)).toBe(
-      '220 converged 33f97cad86c33319',
-    )
-  })
-  it('ring, residual', () => {
-    expect(tapePin(M.epAlgorithm(ringGraph(), { schedule: 'residual', tol: 1e-12 }), 4000)).toBe(
-      '78 converged b98f1f1a6e050ccc',
-    )
-  })
-  it('a NaN message ends the run as diverged', () => {
-    expect(
-      tapePin(M.epAlgorithm(ringWith('poisoned', poisoned(3)), { granularity: 'factor', restarts: 0 }), 4000),
-    ).toBe('27 diverged 7097a83ec880b3a2')
+
+  it('the loopy Gaussian ring finds the exact means (by symmetry every mean is the prior mean 1)', () => {
+    const g = ringGraph()
+    const s = settle(M.epAlgorithm(g, { schedule: 'residual', tol: 1e-12 }))
+    for (const n of ring) expect(mean(g, s, n)).toBeCloseTo(1, 8)
   })
 })

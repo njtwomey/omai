@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { dgemv } from '../../numerics/linalg/index.ts'
-import { euclideanMetric } from './integrators.ts'
+import { foldIn, key } from '../../random/index.ts'
+import { add, mul, neg, square, sum, type Value } from '../../tensor/index.ts'
+import { target } from '../target.ts'
+import { euclideanMetric, hamiltonianTrajectory, integrator, integratorState } from './integrators.ts'
 
 const dense = [2, 0.5, 0, 0.5, 1, 0.25, 0, 0.25, 3]
 const diagonal = [2, 0.5, 4]
@@ -47,5 +50,40 @@ describe('euclideanMetric velocity buffers', () => {
     metric.kineticEnergy(p)
     metric.velocity(q)
     expect(metric.isTurning(p, q, [0.5, -1, 2])).toBe(first)
+  })
+})
+
+describe('what a metric and an integrator must satisfy', () => {
+  it.each([
+    ['dense', dense],
+    ['diagonal', diagonal],
+  ])('%s: drawn momenta have the covariance M, the inverse of the inverse mass matrix', (_, imm) => {
+    const metric = euclideanMetric(imm, 3)
+    const draws = 4000
+    const cov = new Float64Array(9)
+    for (let i = 0; i < draws; i++) {
+      const m = metric.sampleMomentum(foldIn(key(3), i))
+      for (let a = 0; a < 3; a++)
+        for (let b = 0; b < 3; b++) cov[a * 3 + b] = (cov[a * 3 + b] ?? 0) + ((m[a] ?? 0) * (m[b] ?? 0)) / draws
+    }
+    // M^-1 e_j = column j of the inverse mass matrix: M times it must be the identity, so cov times M^-1 is the identity.
+    const full = imm.length === 9 ? imm : [imm[0] ?? 0, 0, 0, 0, imm[1] ?? 0, 0, 0, 0, imm[2] ?? 0]
+    for (let a = 0; a < 3; a++)
+      for (let b = 0; b < 3; b++) {
+        let s = 0
+        for (let c = 0; c < 3; c++) s += (cov[a * 3 + c] ?? 0) * (full[c * 3 + b] ?? 0)
+        expect(Math.abs(s - (a === b ? 1 : 0))).toBeLessThan(0.15)
+      }
+  })
+
+  it('a Yoshida trajectory under a dense metric conserves the energy to the order of the step', () => {
+    const quartic = target((x: Value) => neg(add(sum(mul(square(square(x)), 0.25)), mul(sum(x), 0.5))), 3)
+    const metric = euclideanMetric(dense, 3)
+    const start = integratorState(quartic, [-0.3, 0.1, 0.6], [0.8, 0.2, -0.4])
+    const energy = (s: { logDensity: number; momentum: ArrayLike<number> }): number =>
+      -s.logDensity + metric.kineticEnergy(s.momentum)
+    const path = hamiltonianTrajectory(integrator(quartic, metric, 'yoshida'), start, 0.2, 8)
+    expect(path).toHaveLength(9)
+    for (const s of path) expect(Math.abs(energy(s) - energy(start))).toBeLessThan(1e-2)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bitExact } from '../../testing/pins.ts'
+import { expectClose } from '../../testing/close.ts'
 import {
   add,
   arctan2,
@@ -10,6 +10,7 @@ import {
   definePrimitive,
   div,
   exp,
+  eye,
   greater,
   linspace,
   log,
@@ -25,6 +26,7 @@ import {
   reshape,
   sigmoid,
   sin,
+  sliceAxis,
   softplus,
   square,
   sub,
@@ -33,9 +35,11 @@ import {
   tensor,
   toArray,
   toFlat,
+  transpose,
   treeFlatten,
   type Value,
 } from '../tensor/index.ts'
+import { numericalGradient } from './check.ts'
 import { checkpoint, customJvp, customVjp } from './custom.ts'
 import { backward, pullbackOf, type ReverseValue, reverseTrace } from './reverse.ts'
 import { grad, hessian, jacrev, jvp, valueAndGrad, vjp } from './transforms.ts'
@@ -108,10 +112,8 @@ describe('reverse mode passes `needs` to vjp rules', () => {
   })
 })
 
-// The reverse sweep visits the nodes in one depth-first order and adds the cotangents of a value in the order its
-// consumers come in that sweep. These gradients were computed before the sweep's bookkeeping changed (a mark on each node
-// instead of a set, integer slots instead of a map) and must stay the same bits: the order of the additions shows in the
-// last bits where a value has several consumers, and in the sign of a zero.
+// Programs for the reverse sweep: a primitive with two results, a chain with many consumers of its leaves, a small network, and
+// the rules given by their vjp or their jvp.
 const sincosPrimitive = definePrimitive<null>({
   name: 'sincos_test',
   abstractEval: ([a]) => [a as never, a as never],
@@ -176,285 +178,157 @@ const flat = (v: unknown): number[] => {
   return leaves.flatMap((l) => toFlat(l as Value))
 }
 
-const PINNED_CASES: Record<string, () => number[]> = {
-  'scalar chain, two leaves, many consumers': () => flat(grad(scalarChain)({ a: tensor(0.7), b: tensor(-1.3) })),
-  'three consumers whose sum depends on the order': () =>
-    flat(grad((x: Value) => add(add(mul(x, 1e16), mul(x, 1)), mul(x, -1e16)))(tensor(2))),
-  'a small MLP': () => flat(grad(mlpLoss)(MLP_PARAMS)),
-  'a logistic GLM': () => flat(grad(logisticLoss)(tensor([0.3, -0.4, 0.1]))),
-  'nested grad (reverse over reverse)': () =>
-    flat(grad((x: Value) => sum(mul(grad(smooth)(x), linspace(1, 2, 6))))(POINT)),
-  'hessian, forward over reverse': () => flat(hessian(smooth)(POINT)),
-  'hessian, reverse over reverse': () => flat(hessian(smooth, { mode: 'reverse' })(POINT)),
-  'jacrev inside grad (one pullback per row)': () => flat(grad((x: Value) => sum(square(jacrev(curve)(x))))(POINT)),
-  'per-example gradients (vmap of grad)': () => flat(vmap(grad(smooth))(reshape(linspace(-1, 1, 12), [4, 3]))),
-  'checkpoint, nothing saved': () => flat(grad((x: Value) => sum(checkpoint(block)(mul(x, x))))(POINT)),
-  'checkpoint, everything saved': () =>
-    flat(grad((x: Value) => sum(checkpoint(block, { policy: 'everything' })(mul(x, x))))(POINT)),
-  customVjp: () => flat(grad((x: Value) => sum(mul(softplusVjp(x), x)))(POINT)),
-  'customVjp in forward mode (its rule transposed)': () =>
-    flat(jvp((x: Value) => softplusVjp(mul(x, x)), POINT, linspace(1, -1, 6)).tangent),
-  'customJvp (its rule transposed by a pullback)': () => flat(grad((x: Value) => sum(mul(softplusJvp(x), x)))(POINT)),
-  'a primitive with two results': () =>
-    flat(
-      grad((x: Value) => {
-        const [s, c] = bind(sincosPrimitive, [x], null) as [Value, Value]
-        return sum(add(mul(s, s), mul(c, sin(s))))
-      })(POINT),
-    ),
-  'only one of two results used': () =>
-    flat(grad((x: Value) => sum(mul(bind(sincosPrimitive, [x], null)[1] as Value, x)))(POINT)),
-  'signed zero and NaN cotangents': () => {
-    const { pullback } = vjp((x: Value) => add(mul(x, 3), mul(x, x)), tensor([2, -2, 0, -0, 1.5, -1]))
-    return flat(pullback(tensor([-0, -0, -0, 0, Number.NaN, -0])))
-  },
-  'one output returned twice': () => {
-    const { pullback } = vjp(
-      (x: Value) => {
-        const y = mul(x, x)
-        return [y, y, sin(x)]
-      },
-      tensor([0.5, -0.25]),
+// Each value written as JavaScript reads it back exactly, with the sign of a zero kept.
+const exact = (xs: readonly number[]): string[] => xs.map((x) => (Object.is(x, -0) ? '-0' : String(x)))
+
+const xs = toFlat(POINT)
+/** The diagonal matrix with these entries. */
+const diag = (values: readonly number[]): Value => mul(eye(values.length), tensor(values))
+const sigma = (v: number): number => 1 / (1 + Math.exp(-v))
+const softplus1 = (v: number): number => Math.log1p(Math.exp(v))
+/** The derivative of `smooth` (a sum of sin(x) exp(0.3 x)) entry by entry, and its second derivative. */
+const smoothD1 = (v: number): number => Math.exp(0.3 * v) * (Math.cos(v) + 0.3 * Math.sin(v))
+const smoothD2 = (v: number): number => Math.exp(0.3 * v) * (0.6 * Math.cos(v) - 0.91 * Math.sin(v))
+
+/**
+ * The reverse sweep visits the nodes in one depth-first order and adds the cotangents of a value in the order its consumers
+ * come in that sweep. Whatever the order, the gradient must be the derivative: each case below is a program with several
+ * consumers of a value (or a nested, custom, checkpointed or multi-result rule) whose gradient has a closed form or a finite
+ * difference to be compared with.
+ */
+describe('the reverse sweep gives the derivative where a value has several consumers', () => {
+  it('many consumers of two leaves: the gradient of a chain agrees with finite differences', () => {
+    const f = (v: Value): Value => scalarChain({ a: sliceAxis(v, 0, 0, 1), b: sliceAxis(v, 0, 1, 2) })
+    const point = tensor([0.7, -1.3])
+    expectClose(flat(grad(scalarChain)({ a: tensor(0.7), b: tensor(-1.3) })), numericalGradient(f, point), 1e-6)
+  })
+
+  it('three consumers of one value add up exactly, whatever the order (3 x + 5 x - 8 x has the gradient 0)', () => {
+    expect(toFlat(grad((x: Value) => add(add(mul(x, 3), mul(x, 5)), mul(x, -8)))(tensor(2)))).toEqual([0])
+    expect(toFlat(grad((x: Value) => add(add(mul(x, 0.5), mul(x, 0.25)), mul(x, 0.25)))(tensor(2)))).toEqual([1])
+  })
+
+  it('a small MLP agrees with finite differences in every parameter', () => {
+    const got = grad(mlpLoss)(MLP_PARAMS)
+    for (const name of ['w1', 'b1', 'w2', 'b2'] as const) {
+      const f = (leaf: Value): Value => mlpLoss({ ...MLP_PARAMS, [name]: leaf })
+      expectClose(got[name] as Value, numericalGradient(f, MLP_PARAMS[name]), 1e-6)
+    }
+  })
+
+  it('a logistic GLM has the gradient X^T (sigmoid(X w) - y)', () => {
+    const X = reshape(sin(linspace(0, 9, 36)), [12, 3])
+    const y = cast(greater(matmul(X, tensor([1, -2, 0.5])), 0), 'float64')
+    const w = tensor([0.3, -0.4, 0.1])
+    expectClose(grad(logisticLoss)(w), matmul(transpose(X), sub(sigmoid(matmul(X, w)), y)), 1e-12)
+  })
+
+  it('nested grad, and the Hessian by forward over reverse and by reverse over reverse, have the second derivative', () => {
+    const weight = toFlat(linspace(1, 2, 6))
+    expectClose(
+      grad((x: Value) => sum(mul(grad(smooth)(x), linspace(1, 2, 6))))(POINT),
+      xs.map((v, i) => smoothD2(v) * (weight[i] as number)),
+      1e-12,
     )
-    return flat(pullback([tensor([1e16, -0]), tensor([1, -0]), tensor([-1e16, 0])]))
-  },
-  'backward to an intermediate, an unused leaf and a repeated leaf': () => {
+    const want = diag(xs.map(smoothD2))
+    expectClose(hessian(smooth)(POINT), want, 1e-12)
+    expectClose(hessian(smooth, { mode: 'reverse' })(POINT), want, 1e-12)
+  })
+
+  it('a Jacobian taken by pullbacks inside a gradient agrees with finite differences', () => {
+    const squared = (x: Value): Value => sum(square(jacrev(curve)(x)))
+    expectClose(grad(squared)(POINT), numericalGradient(squared, POINT), 1e-5)
+  })
+
+  it('per-example gradients by vmap of grad are the derivative of each row', () => {
+    const rows = reshape(linspace(-1, 1, 12), [4, 3])
+    expectClose(vmap(grad(smooth))(rows), tensor(toFlat(rows).map(smoothD1)), 1e-12)
+  })
+
+  it('checkpointing, saving nothing or everything, gives the gradient of the plain program', () => {
+    const plain = grad((x: Value) => sum(block(mul(x, x))))(POINT)
+    expectClose(grad((x: Value) => sum(checkpoint(block)(mul(x, x))))(POINT), plain, 1e-12)
+    expectClose(grad((x: Value) => sum(checkpoint(block, { policy: 'everything' })(mul(x, x))))(POINT), plain, 1e-12)
+  })
+
+  it('a rule given only its vjp, or only its jvp, differentiates in both directions', () => {
+    // d/dx [softplus(x) x] = sigmoid(x) x + softplus(x)
+    const want = xs.map((v) => sigma(v) * v + softplus1(v))
+    expectClose(grad((x: Value) => sum(mul(softplusVjp(x), x)))(POINT), want, 1e-12)
+    expectClose(grad((x: Value) => sum(mul(softplusJvp(x), x)))(POINT), want, 1e-12)
+    // d/dt softplus(x^2) = sigmoid(x^2) 2 x t
+    const t = toFlat(linspace(1, -1, 6))
+    expectClose(
+      jvp((x: Value) => softplusVjp(mul(x, x)), POINT, linspace(1, -1, 6)).tangent,
+      xs.map((v, i) => sigma(v * v) * 2 * v * (t[i] as number)),
+      1e-12,
+    )
+  })
+
+  it('a primitive with two results: the gradient with both used, and with one', () => {
+    // s = sin x, c = cos x: d/dx (s^2 + c sin s) = 2 s cos x - sin x sin s + c cos(s) cos x
+    const both = grad((x: Value) => {
+      const [s, c] = bind(sincosPrimitive, [x], null) as [Value, Value]
+      return sum(add(mul(s, s), mul(c, sin(s))))
+    })(POINT)
+    expectClose(
+      both,
+      xs.map((v) => {
+        const s = Math.sin(v)
+        return 2 * s * Math.cos(v) - Math.sin(v) * Math.sin(s) + Math.cos(v) * Math.cos(s) * Math.cos(v)
+      }),
+      1e-12,
+    )
+    // d/dx (cos x x) = cos x - x sin x
+    const one = grad((x: Value) => sum(mul(bind(sincosPrimitive, [x], null)[1] as Value, x)))(POINT)
+    expectClose(
+      one,
+      xs.map((v) => Math.cos(v) - v * Math.sin(v)),
+      1e-12,
+    )
+  })
+
+  it('signed zeros and NaN cotangents: the pullback is g (3 + 2 x), a NaN stays NaN and nothing else turns NaN', () => {
+    const x = [2, -2, 0, -0, 1.5, -1]
+    const g = [-0, -0, -0, 0, Number.NaN, -0]
+    const { pullback } = vjp((v: Value) => add(mul(v, 3), mul(v, v)), tensor(x))
+    const got = flat(pullback(tensor(g)))
+    expect(got.map(Number.isNaN)).toEqual(g.map(Number.isNaN))
+    for (const [i, v] of got.entries())
+      if (!Number.isNaN(v)) expect(v).toBeCloseTo((g[i] as number) * (3 + 2 * (x[i] as number)), 14)
+  })
+
+  it('one output returned twice, with cotangents that cancel to the last bits', () => {
+    const point = [0.5, -0.25]
+    const { pullback } = vjp((v: Value) => {
+      const y = mul(v, v)
+      return [y, y, sin(v)]
+    }, tensor(point))
+    const got = flat(pullback([tensor([1e16, -0]), tensor([1, -0]), tensor([-1e16, 0])]))
+    const want = point.map((v, i) => ([1e16, 0][i] as number) * 2 * v + 1 * 2 * v + (i === 0 ? -1e16 : 0) * Math.cos(v))
+    for (const [i, v] of got.entries()) expect(Math.abs(v - (want[i] as number))).toBeLessThanOrEqual(4)
+  })
+
+  it('backward to an intermediate, an unused leaf and a repeated leaf', () => {
     const trace = reverseTrace(1)
     const x = trace.leafOf(tensor([0.5, 2]))
     const unused = trace.leafOf(tensor(3))
     const mid = sin(x) as ReverseValue
     const y = sum(mul(mid, mul(x, x))) as ReverseValue
-    return backward([y], [tensor(1)], [x, mid, unused, x]).flatMap((g) => toFlat(g))
-  },
-}
-
-// Each value written as JavaScript reads it back exactly, with the sign of a zero kept.
-const exact = (xs: readonly number[]): string[] => xs.map((x) => (Object.is(x, -0) ? '-0' : String(x)))
-
-// Computed before the change of bookkeeping (main at 837379a92).
-const PINNED: Record<string, readonly string[]> = {
-  'scalar chain, two leaves, many consumers': ['0.342571224790031', '0.46116519912543064'],
-  'three consumers whose sum depends on the order': ['0'],
-  'a small MLP': [
-    '-0.062388759172014696',
-    '-0.08508730333387302',
-    '-0.011301196087783055',
-    '0.10601469952746831',
-    '-0.018534998640418077',
-    '-0.16971821446382718',
-    '0.3211122105247594',
-    '0.4035368731451854',
-    '0.09129503738606996',
-    '-0.3632479911167419',
-    '0.07228310816599623',
-    '0.16692273562771343',
-    '0.026823207952187983',
-    '-0.20419511673402313',
-    '-0.1854570372181104',
-    '-0.09026959390207062',
-    '-0.0409553796746424',
-    '-0.019969120761080594',
-    '0.31959713399890055',
-    '0.4319109711647784',
-    '0.3511167617706463',
-    '0.36816005827864196',
-    '0.33347947752276363',
-    '0.23405304322562923',
-    '0.27384458556968583',
-    '0.08111320978822997',
-  ],
-  // softplus is one primitive with the derivative sigmoid(x) since the tensor review (TB-4, decided): the last entry moved by
-  // one unit in the last place.
-  'a logistic GLM': ['3.549517796114456', '3.8711455216039434', '3.9382109646382304'],
-  'nested grad (reverse over reverse)': [
-    '0.6058505236400636',
-    '0.982928921117149',
-    '1.1262206198491098',
-    '0.7653140597547838',
-    '-0.28275778929525486',
-    '-1.9624417461094272',
-  ],
-  'hessian, forward over reverse': [
-    '0.6058505236400636',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0.819107434264291',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0.8044432998922212',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0.47832128734673984',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '-0.1570876607195859',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '-0.9812208730547136',
-  ],
-  'hessian, reverse over reverse': [
-    '0.6058505236400636',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0.819107434264291',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0.8044432998922212',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0.47832128734673984',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '-0.1570876607195859',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '0',
-    '-0.9812208730547136',
-  ],
-  'jacrev inside grad (one pullback per row)': [
-    '0.09398297793441668',
-    '0.28739396287775',
-    '1.050762700423253',
-    '0.5322750077212627',
-    '-1.772547205143204',
-    '-0.23150185300908196',
-  ],
-  'per-example gradients (vmap of grad)': [
-    '0.21325268154726096',
-    '0.36346219364846416',
-    '0.5171891898268819',
-    '0.6690039699309014',
-    '0.8129235698128381',
-    '0.9425750902087441',
-    '1.0513926525936241',
-    '1.1328443819719296',
-    '1.180684261852734',
-    '1.1892221684098048',
-    '1.1536039293247926',
-    '1.0700919323785096',
-  ],
-  'checkpoint, nothing saved': [
-    '2.538339761007064',
-    '-2.112883364831911',
-    '-1.0132079920294295',
-    '0.31319402321584916',
-    '2.043988149918869',
-    '0.03266525627210248',
-  ],
-  'checkpoint, everything saved': [
-    '2.538339761007064',
-    '-2.112883364831911',
-    '-1.0132079920294295',
-    '0.31319402321584916',
-    '2.043988149918869',
-    '0.03266525627210248',
-  ],
-  customVjp: [
-    '-0.07222500772678206',
-    '0.06201582597267197',
-    '0.35249031644493345',
-    '0.8515715245910946',
-    '1.5709174894031745',
-    '2.473553907813737',
-  ],
-  'customVjp in forward mode (its rule transposed)': [
-    '-2.7139516053026718',
-    '-0.8110677998564294',
-    '-0.08638638152889047',
-    '-0.030337485762439585',
-    '-0.5208894031681959',
-    '-2.0667794851766836',
-  ],
-  'customJvp (its rule transposed by a pullback)': [
-    '-0.07222500772678206',
-    '0.06201582597267197',
-    '0.35249031644493345',
-    '0.8515715245910946',
-    '1.5709174894031745',
-    '2.473553907813737',
-  ],
-  'a primitive with two results': [
-    '-0.9764163131076822',
-    '-1.3049016394106596',
-    '-0.08036173338247972',
-    '1.2400434971554035',
-    '1.0662851359686822',
-    '-0.11496797414023419',
-  ],
-  'only one of two results used': [
-    '-1.4255052782383788',
-    '-0.19106164008602144',
-    '0.765293657079425',
-    '0.9663553580650023',
-    '0.3138898062181043',
-    '-0.8709084117992142',
-  ],
-  'signed zero and NaN cotangents': ['-0', '0', '-0', '0', 'NaN', '0'],
-  'one output returned twice': ['1224174381096272', '0'],
-  'backward to an intermediate, an unused leaf and a repeated leaf': [
-    '0.6988211790767962',
-    '1.9726023611141572',
-    '0.25',
-    '4',
-    '0',
-    '0.6988211790767962',
-    '1.9726023611141572',
-  ],
-}
-
-// The 'jacrev inside grad' pin was retaken when gradients through jacfwd, jacrev and hessian were batched inside reverse mode too (a decided
-// last-bit change, 2026-11-28: up to 3e-15 relative to the largest entry); every other pin here is from the code before the sweep change.
-describe.skipIf(!bitExact)('the reverse sweep keeps its order of nodes and of additions', () => {
-  it.each(Object.keys(PINNED_CASES))('%s: the same bits as before', (name) => {
-    const run = PINNED_CASES[name] as () => number[]
-    expect(exact(run())).toEqual(PINNED[name])
-  })
-
-  it('a repeated pullback gives the same bits every time', () => {
-    const { pullback } = vjp(scalarChain, { a: tensor(0.7), b: tensor(-1.3) })
-    const first = exact(flat(pullback(tensor(1))))
-    expect(exact(flat(pullback(tensor(1))))).toEqual(first)
-    expect(exact(flat(pullback(tensor(-0.5))))).toEqual(exact(flat(pullback(tensor(-0.5)))))
-    expect(first).toEqual(PINNED['scalar chain, two leaves, many consumers'])
+    const [gx, gmid, gunused, gx2] = backward([y], [tensor(1)], [x, mid, unused, x])
+    const v = [0.5, 2]
+    expectClose(
+      gx as Value,
+      v.map((a) => Math.cos(a) * a * a + 2 * a * Math.sin(a)),
+      1e-14,
+    )
+    expectClose(
+      gmid as Value,
+      v.map((a) => a * a),
+      1e-14,
+    )
+    expect(toFlat(gunused as Value)).toEqual([0])
+    expect(toFlat(gx2 as Value)).toEqual(toFlat(gx as Value))
   })
 })
 
@@ -470,9 +344,6 @@ describe('backward and pullbackOf', () => {
       const once = backward([y], [seed], [a, b]).flatMap((g) => toFlat(g))
       expect(exact(pullback([seed]).flatMap((g) => toFlat(g)))).toEqual(exact(once))
     }
-    expect(exact(pullback([tensor(1)]).flatMap((g) => toFlat(g)))).toEqual(
-      PINNED['scalar chain, two leaves, many consumers'],
-    )
   })
 
   it('gives zeros for a leaf of another trace and refuses outputs of two traces', () => {

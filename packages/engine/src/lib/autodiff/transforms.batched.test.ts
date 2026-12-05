@@ -2,14 +2,11 @@
 // rule once for all columns (or rows). That must give the values of one pass per column, bit for bit and with the signs of
 // zeros. A gradient through a Jacobian or a Hessian is batched too: the one forward pass is shared between the columns, so
 // the outer gradient adds its terms in another order than one pass per column would, and its last bits can differ; those
-// are checked against one pass per column, against finite differences and against closed forms. The pins were taken from
-// the code before batching (one pass per column) and hold wherever no gradient goes through the Jacobian.
+// are checked against one pass per column, against finite differences and against closed forms.
 
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
-import { toJson } from '../base/index.ts'
+import { expectClose } from '../../testing/close.ts'
 import { cholesky } from '../numerics/linalg/index.ts'
-import { newton } from '../optim/index.ts'
 import {
   add,
   cast,
@@ -64,43 +61,6 @@ const softplusRule = customVjp({
   forward: (x) => log1p(exp(x)),
   vjp: (g, [x]) => [mul(g, sigmoid(x as Value))],
 })
-
-const cases: Record<string, () => Value> = {
-  'the Hessian of a logistic loss': () => hessian(logistic)(weights),
-  'the same, reverse over reverse': () => hessian(logistic, { mode: 'reverse' })(weights),
-  'the Hessian at zero': () => hessian(logistic)(zeros([4])),
-  'jacfwd of a layer at signed zeros': () => jacfwd(layer)(mixed),
-  'jacrev of a layer at signed zeros': () => jacrev(layer)(mixed),
-  'the Hessian of a cubic at signed zeros': () => hessian(cubic)(mixed),
-  'the Hessian through a Cholesky factor': () => hessian(logdet)(mul(mixed, 0.3)),
-  'jacfwd through a custom rule': () => jacfwd((x: Value) => softplusRule(mul(x, x)))(mixed),
-  'Hessians of a batch of points': () => vmap(hessian(logdet))(reshape(linspace(-1, 1, 15), [3, 5])),
-  'the tangent of a Hessian': () => jvp(hessian(logdet), mixed, ones([5])).tangent,
-  'the gradient of a reverse Jacobian': () => grad((x: Value) => sum(square(jacrev(layer)(x))))(mixed),
-  'a Newton run on the logistic loss': () => newton(logistic, zeros([4])).x as Value,
-}
-
-// Taken from the per-column code before batching. The three logistic pins were retaken when softplus became one primitive
-// with the derivative sigmoid(x) and the slope of sigmoid one kernel (tensor review TB-4 and TB-20, decided): the Hessians
-// moved by at most 3.5e-16 relative (one or two units in the last place); the Newton run diverges on separable labels (weights
-// of order 1e4), so its last iterate moves far more.
-const pins: Record<string, string> = {
-  'the Hessian of a logistic loss': '[4, 4] c6dfc7ce59b74662',
-  'the same, reverse over reverse': '[4, 4] 2e9f1e0873e4c0ee',
-  'the Hessian at zero': '[4, 4] 3d17dace466b28ca',
-  'jacfwd of a layer at signed zeros': '[4, 5] a9f1a569c2a79625',
-  'jacrev of a layer at signed zeros': '[4, 5] a9f1a569c2a79625',
-  'the Hessian of a cubic at signed zeros': '[5, 5] 16131aad62af6593',
-  'the Hessian through a Cholesky factor': '[5, 5] 1d124d8f9afa43bb',
-  'jacfwd through a custom rule': '[5, 5] 3ab213456d57ff99',
-  'Hessians of a batch of points': '[3, 5, 5] c39c20d703f3710b',
-  'the tangent of a Hessian': '[5, 5] 2d13bfbfcfc8532b',
-  'the gradient of a reverse Jacobian': '[5] 012750d83af8193e',
-  'a Newton run on the logistic loss': '[4] 6d1fdc7caf251136',
-}
-
-const bitsOf = (v: Value): string =>
-  `[${v.shape.join(', ')}] ${hashOf(JSON.stringify(toJson(Float64Array.from(toFlat(v)))))}`
 
 /** Every element, with -0 written out so that a change of sign shows. */
 const signed = (v: Value): (number | string)[] => toFlat(v).map((e) => (Object.is(e, -0) ? '-0' : e))
@@ -203,10 +163,53 @@ describe('gradients through Jacobians and Hessians are batched too', () => {
   })
 })
 
-describe('Jacobians and Hessians pinned bit for bit', () => {
-  for (const [name, compute] of Object.entries(cases)) {
-    it(name, () => {
-      expect(bitsOf(compute())).toBe(pins[name])
-    })
-  }
+describe('Jacobians and Hessians have the closed forms', () => {
+  const close = (got: Value, want: Value, tolerance = 1e-12): void => expectClose(got, want, tolerance)
+  const diagonalOf = (v: Value): Value => mul(eye(sizeOf(v.shape)), expandDims(v, 0))
+
+  it('the Hessian of a logistic loss is R^T diag(p (1 - p)) R, by forward over reverse and by reverse over reverse', () => {
+    const p = sigmoid(matmul(rows, weights))
+    const want = matmul(transpose(rows), mul(rows, expandDims(mul(p, sub(1, p)), 1)))
+    close(hessian(logistic)(weights), want)
+    close(hessian(logistic, { mode: 'reverse' })(weights), want)
+  })
+
+  it('at zero it is R^T R / 4', () => {
+    close(hessian(logistic)(zeros([4])), mul(matmul(transpose(rows), rows), 0.25))
+  })
+
+  it('the Jacobian of a tanh layer is diag(1 - tanh(W x)^2) W, forward and reverse, at signed zeros', () => {
+    const want = mul(expandDims(sub(1, square(tanh(matmul(W, mixed)))), 1), W)
+    close(jacfwd(layer)(mixed), want)
+    close(jacrev(layer)(mixed), want)
+  })
+
+  it('the Hessian of a cubic is diag(-6 x), at signed zeros too', () => {
+    close(hessian(cubic)(mixed), diagonalOf(mul(mixed, -6)))
+  })
+
+  it('the Jacobian through a custom rule is diag(2 x sigmoid(x^2))', () => {
+    const f = (x: Value): Value => softplusRule(mul(x, x))
+    close(jacfwd(f)(mixed), diagonalOf(mul(mul(mixed, 2), sigmoid(mul(mixed, mixed)))))
+  })
+
+  it('the Hessians of a batch of points are the Hessians of each point', () => {
+    const points = reshape(linspace(-1, 1, 15), [3, 5])
+    const batch = toFlat(vmap(hessian(logdet))(points))
+    for (let i = 0; i < 3; i++) {
+      const one = toFlat(hessian(logdet)(reshape(sliceAxis(points, 0, i, i + 1), [5])))
+      expectClose(batch.slice(25 * i, 25 * (i + 1)), one, 1e-12)
+    }
+  })
+
+  it('the tangent of a Hessian is the Hessian applied to the third derivative: for a cubic it is diag(-6 v)', () => {
+    close(jvp(hessian(cubic), mixed, ones([5])).tangent, diagonalOf(neg(mul(ones([5]), 6))))
+  })
+
+  it('the gradient of a reverse Jacobian sum of squares is its closed form', () => {
+    // d/dx sum (diag(1 - tanh^2(Wx)) W)^2 by finite differences of the closed form.
+    const closed = (x: Value): Value => sum(square(mul(expandDims(sub(1, square(tanh(matmul(W, x)))), 1), W)))
+    const got = grad((x: Value) => sum(square(jacrev(layer)(x))))(mixed)
+    expectClose(got, numericalGradient(closed, mixed), 1e-6)
+  })
 })

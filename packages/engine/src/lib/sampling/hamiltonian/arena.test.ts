@@ -1,10 +1,8 @@
 // HMC and NUTS take the gradient of the log density through valueAndGrad, which runs inside the arena of small tensors. Every
-// transition of a chain, and a whole run with warm-up, are the same bits with the arena on and with it off (the pins of
-// integrators.pins.test.ts hold in both modes too).
+// transition of a chain, and a whole run with warm-up, are the same bits with the arena on and with it off.
 
 import { describe, expect, it } from 'vitest'
 import { withArena } from '../../../testing/arena.ts'
-import { hashOf } from '../../../testing/pins.ts'
 import { toJson } from '../../base/index.ts'
 import { foldIn, key, normal } from '../../random/index.ts'
 import {
@@ -47,7 +45,7 @@ function plain(v: unknown): unknown {
   return v
 }
 
-/** Every transition of a chain from `start`, as a hash of the states and infos (written without loss, -0 included). */
+/** Every transition of a chain from `start`, as the text of the states and infos (written without loss, -0 included). */
 function chain(kernel: MCMCKernel<HMCState>, steps: number): string {
   let state = kernel.init(start)
   const out: unknown[] = []
@@ -56,7 +54,7 @@ function chain(kernel: MCMCKernel<HMCState>, steps: number): string {
     state = r.state
     out.push({ position: state.position, logDensity: state.logDensity, grad: state.grad, info: r.info })
   }
-  return hashOf(JSON.stringify(toJson(plain(out) as never)))
+  return JSON.stringify(toJson(plain(out) as never))
 }
 
 describe('the Hamiltonian samplers are bit-identical with and without the arena', () => {
@@ -73,7 +71,7 @@ describe('the Hamiltonian samplers are bit-identical with and without the arena'
   it('NUTS with window adaptation: the draws, the statistics and the tuned parameters of two chains', () => {
     const run = () => {
       const c = nuts(logistic, { key: key(5), numChains: 2, numWarmup: 40, numDraws: 30 })
-      return hashOf(JSON.stringify(toJson(plain([c.draws, c.stats, c.warmup, c.parameters]) as never)))
+      return JSON.stringify(toJson(plain([c.draws, c.stats, c.warmup, c.parameters]) as never))
     }
     expect(withArena(true, run)).toBe(withArena(false, run))
   })

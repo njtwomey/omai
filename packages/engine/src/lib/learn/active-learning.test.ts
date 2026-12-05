@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
-import { hashOf } from '../../testing/pins.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { recorder, runAlgorithm, runTree } from '../trace/index.ts'
@@ -314,8 +313,7 @@ describe('active learning', () => {
   })
 })
 
-describe('the margin and the top-n choice are pinned', () => {
-  // Taken before the margin took the two largest in one pass and the strategies chose their rows by argTopKOf.
+describe('the margin and the top-n choice', () => {
   it('classMargin with ties and signed zeros', () => {
     const m = classMargin([
       [0.2, 0.5, 0.5],
@@ -331,11 +329,8 @@ describe('the margin and the top-n choice are pinned', () => {
   })
 
   it('margin and uncertainty sampling choose the same rows', () => {
-    for (const [strategy, pin] of [
-      [marginSampling(), 'b08fbb1bbffe465f'],
-      [uncertaintySampling(), 'b08fbb1bbffe465f'],
-    ] as const) {
-      const r = activeLearning(gaussianNB(), {
+    const runWith = (strategy: ReturnType<typeof marginSampling>): { queried: number[]; scores: number[] } =>
+      activeLearning(gaussianNB(), {
         labeled,
         pool,
         oracle,
@@ -345,8 +340,13 @@ describe('the margin and the top-n choice are pinned', () => {
         evaluation: { x: pool, y: pool.map(truth) },
         scoring: 'accuracy',
         key: key(4),
-      })
-      expect(hashOf(JSON.stringify([r.queried, r.scores]))).toBe(pin)
-    }
+      }) as unknown as { queried: number[]; scores: number[] }
+    const margin = runWith(marginSampling())
+    const uncertainty = runWith(uncertaintySampling())
+    expect(margin.queried).toEqual(uncertainty.queried)
+    expect(margin.scores).toEqual(uncertainty.scores)
+    // The twelve queried rows are distinct rows of the pool.
+    expect(new Set(margin.queried).size).toBe(12)
+    expect(margin.queried.every((i) => i >= 0 && i < pool.length)).toBe(true)
   })
 })

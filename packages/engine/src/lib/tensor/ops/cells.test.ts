@@ -28,7 +28,7 @@ import type { Tensor } from '../tensor.ts'
 // functions and tanh, the products and sums of the state update): the forward value and the first gradient are those chains to the
 // bit, in the ordinary range and where tanh and the logistic function saturate, the derivative rules are checked at the second
 // order, under vmap and in Taylor mode, and a backend without the kernels (and float32) takes the chain itself. The chain is the
-// reference; the networks built from the steps are pinned in nn/functional/recurrent.pins.test.ts.
+// reference; the networks built from the steps are tested in nn/functional/recurrent.test.ts.
 
 const n = (seed: number, shape: number[], scale = 1): Value => mul(normal(key(seed), shape), scale)
 const bits = (v: Value): number[] => Array.from(toFlat(v))

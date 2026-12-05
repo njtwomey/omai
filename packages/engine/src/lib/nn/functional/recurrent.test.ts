@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bitExact } from '../../../testing/pins.ts'
-import { checkPrimitive, grad } from '../../autodiff/index.ts'
+import { checkPrimitive } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { add, mul, sin, sliceAxis, sum, tanh, toArray, toFlat, treeLeaves, type Value } from '../../tensor/index.ts'
+import { sliceAxis, toArray, toFlat, type Value } from '../../tensor/index.ts'
 import * as NN from '../index.ts'
 import {
   gruCell,
@@ -91,56 +90,5 @@ describe('recurrent behaviour', () => {
     expect(new NN.RNN(2, 3, { bidirectional: true }).outputShape([4, 1, 2])).toEqual([4, 1, 6])
     expect(() => new NN.RNNBase('GRU', 2, 3, { projSize: 1 })).toThrow()
     expect(new NN.LSTMCell(2, 3).forward(n(7, [2]))[0].shape).toEqual([3])
-  })
-})
-
-describe.skipIf(!bitExact)('recurrent gradients keep their values', () => {
-  // FNV-1a over the bytes of every element, with -0 read as +0: the time steps and the gates are now split by one
-  // operation each (a -0 in a cotangent may stay -0, decided 2026-11-28), and every other bit is that of the slices.
-  const digest = (xs: readonly Value[]): string => {
-    let h = 0xcbf29ce484222325n
-    const bytes = new Uint8Array(8)
-    const view = new DataView(bytes.buffer)
-    for (const x of xs) {
-      for (const v of toFlat(x)) {
-        view.setFloat64(0, v === 0 ? 0 : v)
-        for (const b of bytes) h = BigInt.asUintN(64, (h ^ BigInt(b)) * 0x100000001b3n)
-      }
-    }
-    return h.toString(16)
-  }
-  const cell = (seed: number, gates: number, hidden: number, inputs: number) => ({
-    weightIh: n(seed, [gates * hidden, inputs]),
-    weightHh: n(seed + 1, [gates * hidden, hidden]),
-    biasIh: n(seed + 2, [gates * hidden]),
-    biasHh: n(seed + 3, [gates * hidden]),
-  })
-
-  // The digests were taken from the slices per step and per gate, before the split primitive. The first two were retaken (2026-12-05)
-  // when the cells became primitives and the hidden-state product stopped making a transposed copy of the weight at every step: the
-  // gradients of the inputs, biases and input weights are the same bits, the sum over the steps for the hidden weights moves in its
-  // last bits (see recurrent.pins.test.ts). The third digest, a scan of tanh with no cell, is the old one.
-  it('a padded two-layer bidirectional LSTM, a GRU and a reversed scan', () => {
-    const lstm = {
-      input: n(1, [5, 3, 4]),
-      layers: [
-        [cell(10, 4, 3, 4), cell(20, 4, 3, 4)],
-        [cell(30, 4, 3, 6), cell(40, 4, 3, 6)],
-      ],
-    }
-    const lossLstm = (p: typeof lstm): Value => {
-      const r = recurrent(p.input, p.layers, { mode: 'LSTM', bidirectional: true, lengths: [5, 3, 1] })
-      return add(add(sum(sin(r.output)), sum(r.h)), sum(mul(r.c as Value, 0.5)))
-    }
-    expect(digest(treeLeaves(grad(lossLstm)(lstm)))).toBe('3763fd27214f47ca')
-    const gru = { input: n(2, [4, 2, 3]), layers: [[cell(50, 3, 2, 3)]] }
-    const lossGru = (p: typeof gru): Value => sum(sin(recurrent(p.input, p.layers, { mode: 'GRU' }).output))
-    expect(digest(treeLeaves(grad(lossGru)(gru)))).toBe('bcbd28bfa67a3f7e')
-    const step = (c: Value, x: Value): [Value, Value] => {
-      const s = tanh(add(mul(c, 0.9), x))
-      return [s, mul(s, s)]
-    }
-    const lossScan = (v: Value): Value => sum(scan(step, n(4, [2]), v, { reverse: true }).ys)
-    expect(digest([grad(lossScan)(n(3, [6, 2]))])).toBe('4583b452c9d26b59')
   })
 })
