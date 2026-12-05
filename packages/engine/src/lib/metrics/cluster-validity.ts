@@ -6,7 +6,7 @@
 
 import { type MetricResult, OmaiError } from '../base/index.ts'
 import { cdist, type DistanceMetric as DistanceName, resolveMetricOptions } from '../numerics/geometry/index.ts'
-import { asTensor, concat, fromStorage, sliceAxis, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { asTensor, concat, fromStorage, primalOf, sliceAxis, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { labelValues, sortLabels } from './_labels.ts'
 import { specOf } from './_spec.ts'
 import { defineMetric, type MetricFunction, type MetricInput, metricResult, shapedArray } from './metric.ts'
@@ -40,16 +40,16 @@ const DISTANCE_BLOCK = 256
 /**
  * Calls `visit(i, d, at)` for each sample i in order, where `d[at + j]` is its distance to sample j, with the distances
  * computed a block of rows at a time (`DISTANCE_BLOCK` samples against all of them through the same `cdist`) so the n by n
- * matrix is never held: memory block * n instead of n^2. A distance is the same whatever block its row is in (`cdist`
- * works pair by pair); seuclidean and mahalanobis take their statistics from both inputs stacked, as one call on the whole
- * matrix would, so they are resolved once on the stacked samples and passed to every block. A precomputed matrix is read
- * in place.
+ * matrix is never held: memory block * n instead of n^2, and a block's values are read from its storage in place. A
+ * distance is the same whatever block its row is in (`cdist` works pair by pair); seuclidean and mahalanobis take their
+ * statistics from both inputs stacked, as one call on the whole matrix would, so they are resolved once on the stacked
+ * samples and passed to every block. A precomputed matrix is read in place.
  */
 function eachDistanceRow(
   x: TensorLike,
   n: number,
   metric: DistanceName | 'precomputed' | undefined,
-  visit: (i: number, d: Float64Array, at: number) => void,
+  visit: (i: number, d: ArrayLike<number>, at: number) => void,
 ): void {
   if (metric === 'precomputed') {
     const d = shapedArray(x).data
@@ -62,7 +62,8 @@ function eachDistanceRow(
     name === 'seuclidean' || name === 'mahalanobis' ? resolveMetricOptions(name, concat([points, points], 0)) : {}
   for (let first = 0; first < n; first += DISTANCE_BLOCK) {
     const last = Math.min(n, first + DISTANCE_BLOCK)
-    const d = shapedArray(cdist(sliceAxis(points, 0, first, last), points, name, options)).data
+    // The block's own storage, read in place: its values are what `toFlat` would copy out of it.
+    const d = primalOf(cdist(sliceAxis(points, 0, first, last), points, name, options)).data
     if (d.length !== (last - first) * n) throw new OmaiError('shape', 'distance matrix has the wrong size')
     for (let i = first; i < last; i++) visit(i, d, (i - first) * n)
   }
