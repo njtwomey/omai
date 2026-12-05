@@ -9,10 +9,11 @@
  *
  * A root is a checkout of the repository: the engine is read from `<root>/packages/engine/src/lib` with its own `node_modules`. The
  * older tree is made with `git worktree add --detach <path> <commit>` and `pnpm install` (do not commit in it). The harness nices every
- * process it starts. About 80 workloads take about 25 minutes on a shared machine; the agents' lock (`.scratch/heavy.sh`) counts a lock
+ * process it starts. About 150 workloads take about an hour on a shared machine; the agents' lock (`.scratch/heavy.sh`) counts a lock
  * older than 20 minutes as stale, so under it run one group at a time (the results merge into the json, and each call rewrites the table):
  *
- *   for g in tensor autodiff linalg interpolation fft special distances random learners sessions splines; do
+ *   for g in tensor autodiff linalg interpolation fft special distances random learners sessions splines \
+ *     reductions nn models signal vision logic dynamics measures; do
  *     sh .scratch/heavy.sh node scripts/perf/compare.ts --before <older root> --after <newer root> --group $g
  *   done
  *
@@ -29,8 +30,9 @@
  * Flags:
  *   --before <root>, --after <root>   the two trees (required)
  *   --samples <n>                     measured pairs per workload (9)
- *   --group <names>                   comma-separated groups to run (tensor, autodiff, linalg, interpolation, fft, special, distances,
- *                                     random, learners, sessions, splines)
+ *   --group <names>                   comma-separated groups to run (the first round: tensor, autodiff, linalg, interpolation, fft,
+ *                                     special, distances, random, learners, sessions, splines; the later rounds of the efficiency work:
+ *                                     reductions, nn, models, signal, vision, logic, dynamics, measures)
  *   --only <ids>                      comma-separated workload ids, or id prefixes (`tensor/matmul`); a workload measured again with
  *                                     more samples replaces its entry (the table says how many samples it has)
  *   --json <file>                     the raw samples, merged across runs (docs/perf/before-after-2026-12.json); a run against the
