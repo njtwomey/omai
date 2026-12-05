@@ -126,8 +126,116 @@ export function kahanSum(xs: ArrayLike<number>): number {
   return Number.isFinite(sum) ? sum + c : sum
 }
 
+// numpy's blocked pairwise sum (`pairwise_sum` of numpy/_core/src/umath/loops_utils.h.src), term for term: fewer than 8 terms are
+// added one after the other; up to 128 terms go into eight running sums (every eighth term to one of them, the stragglers
+// after the others are combined); more are split in two at half the count rounded down to a multiple of 8, and the halves
+// summed the same way and added. The error grows like log n instead of n, and the eight independent chains of additions run
+// about twice as fast as one. The sums are the same as numpy's `sum` of a contiguous float64 array, bit for bit.
+const PAIRWISE_BLOCK = 128
+
+/** The generic copy of {@link pairwiseSumRange}: any array-like of numbers (a missing entry counts as 0). */
+function pairwiseBlock(xs: ArrayLike<number>, lo: number, n: number): number {
+  if (n < 8) {
+    let s = 0
+    for (let i = 0; i < n; i++) s += xs[lo + i] ?? 0
+    return s
+  }
+  if (n <= PAIRWISE_BLOCK) {
+    let r0 = xs[lo] ?? 0
+    let r1 = xs[lo + 1] ?? 0
+    let r2 = xs[lo + 2] ?? 0
+    let r3 = xs[lo + 3] ?? 0
+    let r4 = xs[lo + 4] ?? 0
+    let r5 = xs[lo + 5] ?? 0
+    let r6 = xs[lo + 6] ?? 0
+    let r7 = xs[lo + 7] ?? 0
+    const end = n - (n % 8)
+    let i = 8
+    for (; i < end; i += 8) {
+      const p = lo + i
+      r0 += xs[p] ?? 0
+      r1 += xs[p + 1] ?? 0
+      r2 += xs[p + 2] ?? 0
+      r3 += xs[p + 3] ?? 0
+      r4 += xs[p + 4] ?? 0
+      r5 += xs[p + 5] ?? 0
+      r6 += xs[p + 6] ?? 0
+      r7 += xs[p + 7] ?? 0
+    }
+    let s = r0 + r1 + (r2 + r3) + (r4 + r5 + (r6 + r7))
+    for (; i < n; i++) s += xs[lo + i] ?? 0
+    return s
+  }
+  let half = Math.floor(n / 2)
+  half -= half % 8
+  return pairwiseBlock(xs, lo, half) + pairwiseBlock(xs, lo + half, n - half)
+}
+
+/** {@link pairwiseBlock} for float64 storage only: the same additions in the same order, kept to one array type (see {@link pairwiseSumRange}). */
+function pairwiseBlock64(xs: Float64Array, lo: number, n: number): number {
+  if (n < 8) {
+    let s = 0
+    for (let i = 0; i < n; i++) s += xs[lo + i] as number
+    return s
+  }
+  if (n <= PAIRWISE_BLOCK) {
+    let r0 = xs[lo] as number
+    let r1 = xs[lo + 1] as number
+    let r2 = xs[lo + 2] as number
+    let r3 = xs[lo + 3] as number
+    let r4 = xs[lo + 4] as number
+    let r5 = xs[lo + 5] as number
+    let r6 = xs[lo + 6] as number
+    let r7 = xs[lo + 7] as number
+    const end = n - (n % 8)
+    let i = 8
+    for (; i < end; i += 8) {
+      const p = lo + i
+      r0 += xs[p] as number
+      r1 += xs[p + 1] as number
+      r2 += xs[p + 2] as number
+      r3 += xs[p + 3] as number
+      r4 += xs[p + 4] as number
+      r5 += xs[p + 5] as number
+      r6 += xs[p + 6] as number
+      r7 += xs[p + 7] as number
+    }
+    let s = r0 + r1 + (r2 + r3) + (r4 + r5 + (r6 + r7))
+    for (; i < n; i++) s += xs[lo + i] as number
+    return s
+  }
+  let half = Math.floor(n / 2)
+  half -= half % 8
+  return pairwiseBlock64(xs, lo, half) + pairwiseBlock64(xs, lo + half, n - half)
+}
+
 /**
- * Pairwise (cascade) summation, as numpy's sum: rounding error grows like O(log n) rather than O(n).
+ * Pairwise (cascade) summation of `n` consecutive elements of a float64 array from `start`, in numpy's blocked scheme (the
+ * sum of numpy's `np.sum` of a contiguous float64 array, bit for bit): rounding error grows like O(log n) rather than O(n), and
+ * the eight running sums of each block of 128 make it about twice as fast as a plain loop. This is the kernel behind the tensor
+ * `sum`, `mean`, `variance` and the norms along a contiguous axis, and behind {@link pairwiseSum} for a `Float64Array`. A
+ * sum that must not depend on this order (a fixed-order dot product) is a loop of its own, as `ddot` in
+ * `numerics/linalg/blas`. It is a copy of {@link pairwiseSum}'s loop for one array type on purpose: the same function called with
+ * a `Float64Array`, a `Float32Array` and an `Array` runs about ten times slower than with one.
+ *
+ * @param xs - The values.
+ * @param start - Index of the first element (default 0).
+ * @param n - How many elements to add (default: the rest of `xs`).
+ * @returns The sum, `+0` for no elements and for elements that are all `-0` (a sum starts from `0`, as numpy's).
+ * @example
+ * ```ts
+ * import { pairwiseSumRange } from 'omai-engine/base'
+ * pairwiseSumRange(Float64Array.of(1, 2, 3, 4, 5, 6), 1, 3) // => 9
+ * ```
+ */
+export function pairwiseSumRange(xs: Float64Array, start = 0, n: number = xs.length - start): number {
+  // + 0: a sum of negative zeros is +0, as it is from the identity 0 in numpy and in the loops this replaces.
+  return pairwiseBlock64(xs, start, n) + 0
+}
+
+/**
+ * Pairwise (cascade) summation in numpy's blocked scheme (see {@link pairwiseSumRange}): rounding error grows like O(log n)
+ * rather than O(n).
  *
  * @param xs - The numbers.
  * @returns Their sum.
@@ -138,16 +246,7 @@ export function kahanSum(xs: ArrayLike<number>): number {
  * ```
  */
 export function pairwiseSum(xs: ArrayLike<number>): number {
-  const sumRange = (lo: number, hi: number): number => {
-    if (hi - lo <= 8) {
-      let s = 0
-      for (let i = lo; i < hi; i++) s += xs[i] ?? 0
-      return s
-    }
-    const mid = (lo + hi) >> 1
-    return sumRange(lo, mid) + sumRange(mid, hi)
-  }
-  const sum = sumRange(0, xs.length)
+  const sum = xs instanceof Float64Array ? pairwiseSumRange(xs) : pairwiseBlock(xs, 0, xs.length) + 0
   return !Number.isFinite(sum) && allFinite(xs) ? rescaledSum(xs, pairwiseSum) : sum
 }
 

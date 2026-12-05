@@ -18,6 +18,7 @@ import {
   meanOf,
   minOf,
   pairwiseSum,
+  pairwiseSumRange,
   popcount,
   quantileOf,
   quantilesOf,
@@ -509,5 +510,107 @@ describe('quantileOf and quantilesOf, by selection', () => {
       expect(quantilesOf(x, levels)).toEqual(expected)
       expect(quantilesOf(x, [0.05, 0.95])).toEqual(quantilesOf(sorted, [0.05, 0.95], { sorted: true }))
     }
+  })
+})
+
+// numpy's pairwise_sum (numpy/_core/src/umath/loops_utils.h.src) transcribed as the reference for the scheme, with the eight
+// running sums in an array and the recursion on a copy of the list, so it shares no code with the unrolled kernels it checks.
+function numpyPairwise(a: readonly number[]): number {
+  const n = a.length
+  if (n < 8) {
+    let res = -0
+    for (const v of a) res += v
+    return res
+  }
+  if (n <= 128) {
+    const r = a.slice(0, 8)
+    let i = 8
+    for (; i < n - (n % 8); i += 8) for (let k = 0; k < 8; k++) r[k] = (r[k] as number) + (a[i + k] as number)
+    let res =
+      (r[0] as number) +
+      (r[1] as number) +
+      ((r[2] as number) + (r[3] as number)) +
+      ((r[4] as number) + (r[5] as number) + ((r[6] as number) + (r[7] as number)))
+    for (; i < n; i++) res += a[i] as number
+    return res
+  }
+  let n2 = Math.floor(n / 2)
+  n2 -= n2 % 8
+  return numpyPairwise(a.slice(0, n2)) + numpyPairwise(a.slice(n2))
+}
+
+describe("pairwiseSum and pairwiseSumRange are numpy's blocked pairwise sum", () => {
+  // Terms of mixed sign and magnitude, from a linear congruential generator.
+  const terms = (n: number, seed: number): number[] => {
+    let s = (seed * 2654435761) >>> 0
+    const next = (): number => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0
+      return s / 4294967296
+    }
+    return Array.from({ length: n }, () => (next() - 0.5) * 10 ** (12 * next() - 6))
+  }
+  const lengths = [
+    0, 1, 2, 7, 8, 9, 15, 16, 17, 63, 64, 65, 127, 128, 129, 130, 136, 255, 256, 257, 258, 511, 1000, 1024, 1025, 4097,
+  ]
+
+  it('equals the transcription of numpy bit for bit at every length around the block sizes', () => {
+    for (const n of lengths) {
+      const xs = terms(n, n + 1)
+      const want = numpyPairwise(xs) + 0
+      expect(Object.is(pairwiseSum(xs), want), `list of ${n}`).toBe(true)
+      expect(Object.is(pairwiseSum(Float64Array.from(xs)), want), `Float64Array of ${n}`).toBe(true)
+      expect(
+        Object.is(
+          pairwiseSum(Float32Array.from(xs, Math.fround)),
+          numpyPairwise(Array.from(Float32Array.from(xs, Math.fround))) + 0,
+        ),
+        `Float32Array of ${n}`,
+      ).toBe(true)
+      expect(Object.is(pairwiseSumRange(Float64Array.from(xs)), want), `range of ${n}`).toBe(true)
+    }
+  })
+
+  it('pairwiseSumRange takes a window of the array', () => {
+    const xs = Float64Array.from(terms(1000, 3))
+    for (const [start, n] of [
+      [0, 1000],
+      [5, 300],
+      [999, 1],
+      [17, 0],
+      [100, 129],
+    ] as const) {
+      expect(
+        Object.is(pairwiseSumRange(xs, start, n), numpyPairwise(Array.from(xs.subarray(start, start + n))) + 0),
+      ).toBe(true)
+    }
+    expect(pairwiseSumRange(Float64Array.of(1, 2, 3, 4, 5, 6), 1, 3)).toBe(9)
+    expect(pairwiseSumRange(Float64Array.of(1, 2, 3, 4, 5, 6), 4)).toBe(11)
+  })
+
+  it("a sum of negative zeros is +0 (a sum starts from 0, as numpy's np.sum)", () => {
+    for (const n of [0, 1, 7, 8, 20, 129]) {
+      expect(Object.is(pairwiseSum(Array.from({ length: n }, () => -0)), 0)).toBe(true)
+      expect(Object.is(pairwiseSumRange(Float64Array.from({ length: n }, () => -0)), 0)).toBe(true)
+    }
+  })
+
+  it('a million tenths are within two units in the last place of the exact sum (a running sum is 1e-11 off)', () => {
+    const n = 1_000_000
+    // The exact sum of n copies of the double nearest 0.1 (3602879701896397 / 2^55), rounded once.
+    const exact = Number(BigInt(n) * 3602879701896397n) / 2 ** 55
+    const tenths = new Float64Array(n).fill(0.1)
+    const ulp = 2 ** (Math.floor(Math.log2(exact)) - 52)
+    expect(Math.abs(pairwiseSum(tenths) - exact)).toBeLessThanOrEqual(2 * ulp)
+    expect(Math.abs(pairwiseSum(Array.from(tenths)) - exact)).toBeLessThanOrEqual(2 * ulp)
+    let running = 0
+    for (let i = 0; i < n; i++) running += 0.1
+    expect(Math.abs(running - exact) / exact).toBeGreaterThan(1e-12)
+  })
+
+  it('meanOf and varianceOf follow, and a sum that overflows in a partial sum is rescaled', () => {
+    const xs = terms(300, 9)
+    expect(meanOf(xs)).toBe(numpyPairwise(xs) / 300)
+    expect(pairwiseSum([1e308, 1e308, -1e308, 0, 0, 0, 0, 0, 0, 0, 0])).toBe(1e308)
+    expect(meanOf(Array.from({ length: 20 }, () => 1e308))).toBe(1e308)
   })
 })

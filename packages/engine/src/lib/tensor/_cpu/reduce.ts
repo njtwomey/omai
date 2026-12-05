@@ -1,4 +1,4 @@
-import { OmaiError } from '../../base/index.ts'
+import { OmaiError, pairwiseSumRange } from '../../base/index.ts'
 import type { ReduceKernel } from '../backend.ts'
 import { allocate, type DType, type Storage } from '../dtype.ts'
 import { sizeOf, stridesOf } from '../shape.ts'
@@ -20,9 +20,12 @@ function reducedBlock(
 }
 
 /**
- * The reductions over a block of adjacent axes, as plain loops per operation (no closure per element). Every output takes its
- * elements in ascending storage order from the identity, as the strided walk does, so sums and products are bit-identical to
- * it; the maximum and minimum are order-free (NaN propagates, +0 beats -0), so a row is reduced with four running values.
+ * The reductions over a block of adjacent axes, as plain loops per operation (no closure per element). A product takes its
+ * elements in ascending storage order from the identity. A float sum along the contiguous axis (`inner === 1`) is numpy's blocked
+ * pairwise sum of each row ({@link pairwiseSumRange}: eight running sums per block of 128, the blocks added pairwise); the sums
+ * of rows shorter than 8, of int32 and of bool, and the sums down a column (`inner > 1`, one running sum per column), add in
+ * ascending storage order from zero. The maximum and minimum are order-free (NaN propagates, +0 beats -0), so a row is reduced
+ * with four running values.
  */
 function reduceLanes(
   op: ReduceKernel,
@@ -32,6 +35,15 @@ function reduceLanes(
   inner: number,
   acc: Float64Array,
 ): void {
+  if (inner === 1 && op === 'sum' && data instanceof Float32Array && n >= 8) {
+    // float32 keeps its float64 accumulation: each row is widened (exactly) and summed in the blocked order of float64.
+    const row = new Float64Array(n)
+    for (let o = 0; o < outer; o++) {
+      row.set(data.subarray(o * n, o * n + n))
+      acc[o] = pairwiseSumRange(row, 0, n)
+    }
+    return
+  }
   if (inner === 1) {
     for (let o = 0; o < outer; o++) {
       const base = o * n
@@ -103,9 +115,12 @@ function reduceLanes64(
     for (let o = 0; o < outer; o++) {
       const base = o * n
       if (op === 'sum') {
-        let a = 0
-        for (let j = 0; j < n; j++) a += data[base + j] as number
-        acc[o] = a
+        if (n >= 8) acc[o] = pairwiseSumRange(data, base, n)
+        else {
+          let a = 0
+          for (let j = 0; j < n; j++) a += data[base + j] as number
+          acc[o] = a
+        }
       } else if (op === 'prod') {
         let a = 1
         for (let j = 0; j < n; j++) a *= data[base + j] as number
@@ -166,7 +181,8 @@ const identity: Record<ReduceKernel, number> = { sum: 0, prod: 1, max: -Infinity
  * fold into one accumulator when it is a reduced axis, an element-wise combine into a run of accumulators when it is a kept
  * one. Every output takes its elements in ascending storage order from the identity, as the walk with a callback per
  * element did, so sums and products are bit-identical to it (the maximum and minimum are order-free: NaN propagates, +0
- * beats -0).
+ * beats -0). These sums stay in order, not pairwise: the fused normalisation kernels (`normalise.ts`) add their channel sums
+ * and the gradients of the scale and shift in this order and equal the composition bit for bit.
  */
 function foldStrided(
   op: ReduceKernel,
@@ -245,10 +261,98 @@ export function reduce<D extends DType>(
 }
 
 /**
+ * `exp(x - shift)` of `n` consecutive elements of `data` from `from`, and their blocked pairwise sum: the same additions in the same
+ * order as `pairwiseSumRange` over the exponentials (eight running sums per block of up to 128, blocks combined by halving at
+ * a multiple of 8), with the exponential taken as each term is added, so a row is read once and the additions hide behind
+ * the exponentials. The terms are written to `buf` (from `at`, the row's offset in a buffer the size of `data`) when `keep` is
+ * set; otherwise every block reuses `buf` from 0 (a scratch of 128). The terms are never -0, so no `+ 0` is needed, and the
+ * callers add rows of fewer than 8 terms in a loop of their own (a call per row costs more than the additions).
+ */
+function expSum(
+  data: Float64Array,
+  from: number,
+  n: number,
+  shift: number,
+  buf: Float64Array,
+  at: number,
+  keep: boolean,
+): number {
+  if (n < 8) {
+    let s = 0
+    for (let i = 0; i < n; i++) {
+      const e = Math.exp((data[from + i] as number) - shift)
+      buf[at + i] = e
+      s += e
+    }
+    return s
+  }
+  if (n <= 128) {
+    let r0 = Math.exp((data[from] as number) - shift)
+    let r1 = Math.exp((data[from + 1] as number) - shift)
+    let r2 = Math.exp((data[from + 2] as number) - shift)
+    let r3 = Math.exp((data[from + 3] as number) - shift)
+    let r4 = Math.exp((data[from + 4] as number) - shift)
+    let r5 = Math.exp((data[from + 5] as number) - shift)
+    let r6 = Math.exp((data[from + 6] as number) - shift)
+    let r7 = Math.exp((data[from + 7] as number) - shift)
+    buf[at] = r0
+    buf[at + 1] = r1
+    buf[at + 2] = r2
+    buf[at + 3] = r3
+    buf[at + 4] = r4
+    buf[at + 5] = r5
+    buf[at + 6] = r6
+    buf[at + 7] = r7
+    const end = n - (n % 8)
+    let i = 8
+    for (; i < end; i += 8) {
+      const p = from + i
+      const q = at + i
+      const e0 = Math.exp((data[p] as number) - shift)
+      const e1 = Math.exp((data[p + 1] as number) - shift)
+      const e2 = Math.exp((data[p + 2] as number) - shift)
+      const e3 = Math.exp((data[p + 3] as number) - shift)
+      const e4 = Math.exp((data[p + 4] as number) - shift)
+      const e5 = Math.exp((data[p + 5] as number) - shift)
+      const e6 = Math.exp((data[p + 6] as number) - shift)
+      const e7 = Math.exp((data[p + 7] as number) - shift)
+      buf[q] = e0
+      buf[q + 1] = e1
+      buf[q + 2] = e2
+      buf[q + 3] = e3
+      buf[q + 4] = e4
+      buf[q + 5] = e5
+      buf[q + 6] = e6
+      buf[q + 7] = e7
+      r0 += e0
+      r1 += e1
+      r2 += e2
+      r3 += e3
+      r4 += e4
+      r5 += e5
+      r6 += e6
+      r7 += e7
+    }
+    let s = r0 + r1 + (r2 + r3) + (r4 + r5 + (r6 + r7))
+    for (; i < n; i++) {
+      const e = Math.exp((data[from + i] as number) - shift)
+      buf[at + i] = e
+      s += e
+    }
+    return s
+  }
+  let half = Math.floor(n / 2)
+  half -= half % 8
+  const left = expSum(data, from, half, shift, buf, at, keep)
+  return left + expSum(data, from + half, n - half, shift, buf, keep ? at + half : at, keep)
+}
+
+/**
  * `log(sum(exp(x)))` over a block of adjacent axes of a float64 tensor, fused: a maximum pass, then one pass of `exp(x - shift)`
- * summed in storage order from zero, then `log(sum) + shift`, with the shift the maximum where it is finite and 0 where it is
+ * summed (as `sum` does), then `log(sum) + shift`, with the shift the maximum where it is finite and 0 where it is
  * not (all `-Infinity`, a `+Infinity` or a NaN). It is the arithmetic of the composition `ops/reduce.ts` otherwise builds from
- * `max`, `sub`, `exp`, `sum`, `log` and `add`, bit for bit, in two passes and one allocation. `undefined` where the fused loop does not apply
+ * `max`, `sub`, `exp`, `sum`, `log` and `add`, bit for bit (the sum of the terms as `sum` adds them: blocked pairwise along a
+ * contiguous axis, one running sum per column otherwise), in two passes and one allocation. `undefined` where the fused loop does not apply
  * (another dtype, axes with a gap, an empty reduction), and the caller composes the operations instead.
  */
 export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean): Tensor | undefined {
@@ -259,6 +363,8 @@ export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean)
   const data = x.data as Float64Array
   const out = allocate('float64', outer * inner)
   if (inner === 1) {
+    // The exponentials of a lane are summed block by block (their blocked pairwise sum: the `sum` of the composition).
+    const terms = new Float64Array(Math.min(n, 128))
     for (let o = 0; o < outer; o++) {
       const base = o * n
       let a = -Infinity
@@ -276,7 +382,8 @@ export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean)
       const top = Math.max(Math.max(a, b), Math.max(c, d))
       const shift = Number.isFinite(top) ? top : 0
       let total = 0
-      for (let i = 0; i < n; i++) total += Math.exp((data[base + i] as number) - shift)
+      if (n < 8) for (let i = 0; i < n; i++) total += Math.exp((data[base + i] as number) - shift)
+      else total = expSum(data, base, n, shift, terms, 0, false)
       out[o] = Math.log(total) + shift
     }
   } else {
@@ -305,9 +412,10 @@ export function logsumexp(x: Tensor, axes: readonly number[], keepDims: boolean)
 
 /**
  * The gradient of `logsumexp` over a block of adjacent axes of a float64 tensor for a cotangent `g` (the reduced axes kept),
- * fused: per lane the maximum, the shift (the maximum where it is finite, else 0), `e = exp(x - shift)` stored and summed in
- * storage order from zero, then `(g / s) e` in place: the arithmetic of the composition in `ops/reduce.ts` (`div`, `mul` over
- * `exp`, `sub`, `sum`), bit for bit, in one allocation. A lane whose maximum is +Infinity takes the limit of the softmax:
+ * fused: per lane the maximum, the shift (the maximum where it is finite, else 0), `e = exp(x - shift)` stored and summed as `sum`
+ * adds them (blocked pairwise along a contiguous axis, in order down a column), then `(g / s) e` in place: the arithmetic of the
+ * composition in `ops/reduce.ts` (`div`, `mul` over `exp`, `sub`, `sum`), bit for bit, in one allocation. A lane whose maximum is
+ * +Infinity takes the limit of the softmax:
  * `g / k` at its k infinite entries, `g` at a NaN, 0 elsewhere. `undefined` for another dtype or axes with a gap.
  */
 export function logsumexpGrad(x: Tensor, g: Tensor, axes: readonly number[]): Tensor | undefined {
@@ -336,12 +444,16 @@ export function logsumexpGrad(x: Tensor, g: Tensor, axes: readonly number[]): Te
         continue
       }
       const shift = Number.isFinite(top) ? top : 0
+      // A contiguous lane (`inner === 1`) sums its terms in blocks pairwise, as `sum` does; a column adds them in order.
       let total = 0
-      for (let i = 0; i < n; i++) {
-        const at = (o * n + i) * inner + k
-        const e = Math.exp((data[at] as number) - shift)
-        res[at] = e
-        total += e
+      if (inner === 1 && n >= 8) total = expSum(data, o * n, n, shift, res, o * n, true)
+      else {
+        for (let i = 0; i < n; i++) {
+          const at = (o * n + i) * inner + k
+          const e = Math.exp((data[at] as number) - shift)
+          res[at] = e
+          total += e
+        }
       }
       const q = scale / total
       for (let i = 0; i < n; i++) {
@@ -355,8 +467,8 @@ export function logsumexpGrad(x: Tensor, g: Tensor, axes: readonly number[]): Te
 
 /**
  * `softmax` along one axis of a float64 tensor, fused: per lane the maximum, the shift (the maximum where it is finite, 0
- * where it is not: all `-Infinity`, a `+Infinity` or a NaN), `exp(x - shift)` stored and summed in storage order from
- * zero, then each divided by the sum. It is the arithmetic of the composition `ops/reduce.ts` otherwise builds from `max`,
+ * where it is not: all `-Infinity`, a `+Infinity` or a NaN), `exp(x - shift)` stored and summed as `sum` adds them (blocked
+ * pairwise along a contiguous axis, in order down a column), then each divided by the sum. It is the arithmetic of the composition `ops/reduce.ts` otherwise builds from `max`,
  * `isfinite`, `where`, `sub`, `exp`, `sum` and `div`, bit for bit, in one allocation. `undefined` where the fused loop
  * does not apply (another dtype, an empty axis), and the caller composes the operations instead.
  */
@@ -373,11 +485,13 @@ export function softmax(x: Tensor, axis: number): Tensor | undefined {
       for (let j = 0; j < n; j++) top = Math.max(top, data[base + j] as number)
       const shift = Number.isFinite(top) ? top : 0
       let total = 0
-      for (let j = 0; j < n; j++) {
-        const e = Math.exp((data[base + j] as number) - shift)
-        out[base + j] = e
-        total += e
-      }
+      if (n < 8) {
+        for (let j = 0; j < n; j++) {
+          const e = Math.exp((data[base + j] as number) - shift)
+          out[base + j] = e
+          total += e
+        }
+      } else total = expSum(data, base, n, shift, out, base, true)
       for (let j = 0; j < n; j++) out[base + j] = (out[base + j] as number) / total
     }
   } else {

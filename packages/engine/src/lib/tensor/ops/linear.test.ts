@@ -169,7 +169,9 @@ const PINNED = {
     -0.04032937320325401, 0.05318427971287087, -0.7556082490515479, -2.703889814424812, -90.28817468951446,
     -0.00029614043246869217,
   ],
-  taylor: [1.0180409820829852, -1.1541031454691182, -0.6312194665521891, -0.0452532699731303],
+  // The third-order coefficient moved in its last bit (-0.0452532699731303 to -0.045253269973130325, 7e-16 relative) when the
+  // sum over the 12 rows became numpy's blocked pairwise sum (tensor review TB-22: eight running sums over the first eight terms).
+  taylor: [1.0180409820829852, -1.1541031454691182, -0.6312194665521891, -0.045253269973130325],
 }
 
 // The vjp of a product reads the other operand transposed instead of copying its transpose (autodiff review AT-1). Every entry
