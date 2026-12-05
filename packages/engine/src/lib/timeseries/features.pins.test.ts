@@ -8,22 +8,24 @@ import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type FeatureVector, featureMatrix, permutationEntropy, timeSeriesFeatures } from './index.ts'
 
+// Retaken after the pairwise order of the tensor sums (TB-22, docs/perf/pairwise-summation.md): the entropies average logs with the tensor sum.
+// With the old kernels restored every pin taken from the code before the change passes, so only the last bits of the sums moved.
 const PINS: Record<string, string> = {
-  'noise/efficient': '7a7ed3f015a2a5ba',
-  'noise/all': '11e9d33842ef4ee8',
-  'seasonal/efficient': '7ee72f7995fe2709',
-  'seasonal/all': '9569d62e47305872',
+  'noise/efficient': 'c0bb7fca39842bc8',
+  'noise/all': '6932f82666ed21aa',
+  'seasonal/efficient': 'eb4c853a43503f1a',
+  'seasonal/all': 'da089ac5e53717c1',
   'grid/efficient': '2fb8974eb27ca50a',
   'grid/all': '7d393f23fd95fa77',
-  'spiky/efficient': '168ace2ee0db6c4c',
-  'spiky/all': '10e138e4c74af63e',
-  'seasonal/window12': '1225313797ddecc3',
-  'noise/window3': 'b7c579ec9ff60032',
+  'spiky/efficient': '8345b9ce823df354',
+  'spiky/all': '90ecce84e73aae56',
+  'seasonal/window12': '759a36f2931c796e',
+  'noise/window3': '61c944e054885602',
   'flat': '6e203a8d393b64a5',
-  'line': '1ddf1c42bd969fae',
-  'short': '3c0ee236ed3fc074',
-  'odd': '9c11fdcb365c70df',
-  'matrix': '81a2355c92dc6268',
+  'line': 'ecee1ab172597a8f',
+  'short': '9763a93a3bb5305a',
+  'odd': '4dd14ac0614f5b36',
+  'matrix': 'd9b97cc6cf61e690',
   'permutation': 'd69c1c9216280b9e',
   'permutation-gap': '66759a07bf5e56ab',
   'permutation-inf': 'a1fa6fc7a1ebc435',

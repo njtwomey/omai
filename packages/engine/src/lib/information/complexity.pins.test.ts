@@ -23,17 +23,19 @@ function naiveCounts(xs: readonly number[], dim: number, count: number, r: numbe
   return counts
 }
 
+// Retaken after the pairwise order of the tensor sums (TB-22, docs/perf/pairwise-summation.md): the entropies average logs with the tensor sum.
+// With the old kernels restored every pin taken from the code before the change passes, so only the last bits of the sums moved.
 const PINS: Record<string, string> = {
-  noise: '001a3a8300571a7d',
-  smooth: '7e2a5a2417dd9924',
-  grid: 'fb376a7c285b125e',
+  noise: 'c2e721ca50bac648',
+  smooth: '0e4a8a0d2b112ce9',
+  grid: 'cd3afbc8bbfb4078',
   'grid-short': '0876187b65e887a9',
   flat: '7b54fc25db9d9187',
-  period2: 'c260b5df4a16457b',
-  period3: 'a16c84dd049fc311',
+  period2: '2777ccc329cc62e7',
+  period3: '1f2303eee765ba4e',
   shortest: 'fefac35953ce3c0b',
   five: '0355a3da2e01ced0',
-  float32: '57a4833d3678da31',
+  float32: '63dc6b2024ed3d2a',
 }
 
 const unset: string[] = []
