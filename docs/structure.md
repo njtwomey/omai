@@ -9381,8 +9381,12 @@ library for the same computation. They do not set a higher bar than that library
   and against a copy of an older `functional/recurrent.ts`) and the experiment of `docs/probprog/ep-perf-tensor-study.md` (`tensor-grid-study.ts`, the pair integrator in tensor operations
   against the library's; `tensor-ops-floor.ts`, the per-op overhead of the tensor library at grid sizes): measurement code, not wired into
   the library. `scripts/perf/compare.ts` is the before and after benchmark of two source trees (`node scripts/perf/compare.ts --before <root>
-  --after <root>`, run under `.scratch/heavy.sh` by the agents): about 80 workloads of the public API that exist in both trees
-  (`scripts/perf/workloads/<group>.ts`, typed against the newer tree and loaded from either), each sampled in a fresh process per tree
+  --after <root>`, run under `.scratch/heavy.sh` by the agents): about 150 workloads of the public API that exist in both trees
+  (`scripts/perf/workloads/<group>.ts`, typed against the newer tree and loaded from either; the first round of the efficiency work in
+  `tensor`, `autodiff`, `linalg`, `interpolation`, `fft`, `special`, `distances`, `random`, `learners`, `sessions` and `splines`, the later rounds in `reductions`
+  (sums along a contiguous axis), `nn` (pooling, convolution, normalisation, activations and recurrent cells, forward and with the
+  gradient), `models` (GAM, SVM, clustering, Gaussian process, RVM, NNLS, IRLS), `signal` (DTW, matrix profile, wavelets, filters, BPE),
+  `vision`, `logic`, `dynamics` (including a Dyna-Q run) and `measures` (concordance, silhouette, range coding)), each sampled in a fresh process per tree
   alternating A B A B (`workload-run.ts` times one sample), with the median, range and gain per workload and a hash of each result so a
   changed result is marked; it writes `docs/perf/before-after-2026-12.md` (and the raw samples as `.json`, merged across runs by group).
 - `scripts/ep-report.ts` (`make ep-report`, `make ep-report-check`; `make ep-check` runs the check after its tests): writes
