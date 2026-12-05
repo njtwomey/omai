@@ -860,7 +860,8 @@ export function prioritizedSweeping<O>(
       const Q = s.Q.slice()
       const visits = withEntry(s.visits, i0, (s.visits[i0] ?? 0) + 1)
       const queued = s.queued.slice()
-      const q = heap(sweepOrder, s.queue)
+      // The stored queue is a heap's own order: it is copied, not sifted again.
+      const q = heap(sweepOrder, s.queue, { ordered: true })
       const targetOf = (i: number): number => {
         const nx = model.next[i] ?? -1
         return (model.reward[i] ?? 0) + (nx < 0 ? 0 : c.gamma * maxOf(row(Q, nx, c.nA)))

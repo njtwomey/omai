@@ -18,20 +18,33 @@ export interface Heap<T> {
   toArray: () => T[]
 }
 
+/** Options of {@link heap}. */
+export interface HeapOptions {
+  /**
+   * The initial elements are already in heap order for `compare`, as `toArray` of a heap with the same comparator returns
+   * them (default `false`): the O(n) heapify is skipped, so rebuilding a heap from a stored one costs only the copy. For
+   * elements that are not in heap order the pops come out of order.
+   */
+  readonly ordered?: boolean
+}
+
 /**
  * A binary heap.
  *
  * @param compare - Negative when a should come out before b.
- * @param items - Initial elements (heapified in O(n)).
+ * @param items - Initial elements (heapified in O(n), unless `options.ordered` says they are in heap order already).
+ * @param options - `ordered`: the elements are the `toArray` of a heap with this comparator, so they are not heapified.
  * @returns The heap.
  * @example
  * ```ts
  * import { heap } from 'omai-engine/base'
  * const h = heap((a: number, b: number) => a - b, [5, 1, 3])
  * h.pop() // => 1
+ * const again = heap((a: number, b: number) => a - b, h.toArray(), { ordered: true })
+ * again.pop() // => 3
  * ```
  */
-export function heap<T>(compare: (a: T, b: T) => number, items: readonly T[] = []): Heap<T> {
+export function heap<T>(compare: (a: T, b: T) => number, items: readonly T[] = [], options: HeapOptions = {}): Heap<T> {
   const data: T[] = [...items]
   const less = (i: number, j: number): boolean => compare(data[i] as T, data[j] as T) < 0
   const swap = (i: number, j: number): void => {
@@ -61,7 +74,7 @@ export function heap<T>(compare: (a: T, b: T) => number, items: readonly T[] = [
       k = m
     }
   }
-  for (let i = (data.length >> 1) - 1; i >= 0; i--) down(i)
+  if (options.ordered !== true) for (let i = (data.length >> 1) - 1; i >= 0; i--) down(i)
   return {
     get size() {
       return data.length
