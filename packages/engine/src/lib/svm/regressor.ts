@@ -42,7 +42,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type Dual, nuSvrDual, svrDual, toLive } from './_dual.ts'
+import { type Dual, nuSvrDual, plainNumbers, svrDual, toLive } from './_dual.ts'
 import { checkSmoothSolver, type SvrLoss, squaredSvrDualFor, squaredSvrPrimal, svrSolvers } from './_squared-slack.ts'
 import type { SvmPath } from './classifier.ts'
 
@@ -135,12 +135,13 @@ function prepare(
     'squaredEpsilonInsensitive',
   )
   const kernel = resolveKernel(h as KernelChoice, data.x)
-  const K = kernelMatrix(h, kernel, data.x)
   const w = sampleWeightsOf(data.weights, m.n, WHO)
   const options = { tol: h.tol, selection: h.selection }
   let dual: Dual | undefined
   const dualOf = (key: Key = makeKey(0)): Dual => {
     if (dual === undefined) {
+      // The Gram matrix is made here, when the dual is first asked for: an algorithm built for its contract never asks.
+      const K = kernelMatrix(h, kernel, data.x)
       const C = w.map((v) => v * h.C)
       dual = squared
         ? squaredSvrDualFor(squaredSvrPrimal(K, t, C, h.epsilon, options), h.solver, key)
@@ -156,7 +157,7 @@ function prepare(
 const snapshot = (dual: Dual, smo: SmoState): Pick<SvrState, 'smo' | 'live' | 'residuals' | 'tube'> => ({
   smo,
   live: toLive(dual.expansion(smo)),
-  residuals: Array.from(dual.margins(smo)),
+  residuals: plainNumbers(dual.margins(smo)),
   tube: dual.tube?.(smo) ?? 0,
 })
 

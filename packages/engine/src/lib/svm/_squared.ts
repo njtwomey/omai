@@ -6,13 +6,13 @@
 // barrel.
 
 import { OmaiError } from '../base/index.ts'
+import { smoCore } from '../optim/_smo-core.ts'
+import { denseSource } from '../optim/_smo-problems.ts'
 import {
   analyticObjective,
   familySolvers,
   type SmoothProblem,
-  type SmoProblem,
   type SmoState,
-  smoAlgorithm,
   smoRho,
   type VectorParams,
 } from '../optim/index.ts'
@@ -131,15 +131,16 @@ function squaredQuantities(
 /** The squared-hinge C-SVC dual solved by SMO: the C-SVC dual with `1 / (2 C_i)` on the diagonal and no upper bound. */
 export function squaredSvcSmoDual(K: Float64Array, y: Float64Array, C: Float64Array, options: DualOptions): Dual {
   const n = y.length
-  const Q = Array.from({ length: n }, (_, i) =>
-    Array.from(
-      { length: n },
-      (_, j) => (y[i] ?? 1) * (y[j] ?? 1) * (K[i * n + j] ?? 0) + (i === j ? 1 / (2 * (C[i] ?? 1)) : 0),
-    ),
-  )
+  const Q = new Float64Array(n * n)
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++)
+      Q[i * n + j] = (y[i] ?? 1) * (y[j] ?? 1) * (K[i * n + j] ?? 0) + (i === j ? 1 / (2 * (C[i] ?? 1)) : 0)
   const unbounded = new Float64Array(n).fill(UNBOUNDED)
-  const problem: SmoProblem = { Q, p: new Float64Array(n).fill(-1), y, C: unbounded }
-  const algorithm = smoAlgorithm(problem, { tol: options.tol, selection: options.selection, shrinking: false })
+  const algorithm = smoCore(denseSource(Q, new Float64Array(n).fill(-1), y, unbounded), {
+    tol: options.tol,
+    selection: options.selection,
+    shrinking: false,
+  })
   const q = squaredQuantities(K, y, C)
   const expansion = (s: SmoState): Expansion => ({
     coef: s.alpha.map((a, i) => a * (y[i] ?? 1)),

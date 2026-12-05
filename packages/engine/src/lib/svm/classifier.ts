@@ -43,7 +43,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { cSvcDual, type Dual, nuSvcDual, submatrix, toLive } from './_dual.ts'
+import { cSvcDual, type Dual, nuSvcDual, plainNumbers, submatrix, toLive } from './_dual.ts'
 import {
   checkSolver,
   type SvcLoss,
@@ -203,9 +203,14 @@ function penalties(data: LearnData, h: SvcHyper, layout: Layout): Float64Array {
   })
 }
 
-/** The pairs' decision values on held-out rows by a sub-fit on the rest (libsvm's cross-validation for Platt). */
+/**
+ * The pair's decision values on held-out rows by a sub-fit on the rest (libsvm's cross-validation for Platt). `K` is the
+ * Gram matrix of all the samples (row stride `stride`) and `rows` the rows of the pair, so no copy of the pair's matrix is made.
+ */
 function crossValidated(
-  Kp: Float64Array,
+  K: Float64Array,
+  stride: number,
+  rows: readonly number[],
   y: Float64Array,
   C: Float64Array,
   h: SvcHyper,
@@ -223,7 +228,11 @@ function crossValidated(
       for (const i of held) dec[i] = positives === 0 ? -1 : 1
       continue
     }
-    const raw = submatrix(Kp, m, train)
+    const raw = submatrix(
+      K,
+      stride,
+      train.map((pos) => rows[pos] ?? 0),
+    )
     const sub = fromStorage(raw, [train.length, train.length], 'float64')
     const options = { tol: h.tol, selection: h.selection }
     const r =
@@ -245,7 +254,8 @@ function crossValidated(
     const coef = toFlat(r.coef)
     for (const i of held) {
       let s = r.bias
-      for (let t = 0; t < train.length; t++) s += (coef[t] ?? 0) * (Kp[i * m + (train[t] ?? 0)] ?? 0)
+      for (let t = 0; t < train.length; t++)
+        s += (coef[t] ?? 0) * (K[(rows[i] ?? 0) * stride + (rows[train[t] ?? 0] ?? 0)] ?? 0)
       dec[i] = s
     }
   }
@@ -406,7 +416,8 @@ function prepare(
   h: SvcHyper,
 ): {
   readonly layout: Layout
-  readonly K: Float64Array
+  /** The Gram matrix of the samples, computed when first asked for (an algorithm built only for its contract never asks). */
+  gram(): Float64Array
   readonly C: Float64Array
   dualOf(k: number, key?: Key): Dual
 } {
@@ -416,7 +427,11 @@ function prepare(
   if (h.loss === 'squaredHinge' && h.form === 'nu')
     throw new OmaiError('value', `${WHO}: the squared hinge is a C form (the nu form has no squared-hinge dual)`)
   checkSolver(WHO, { kind: svcSolvers.modeOf(h.solver).name }, h.loss)
-  const K = kernelMatrix(h, layout.kernel, data.x)
+  let K: Float64Array | undefined
+  const gram = (): Float64Array => {
+    K ??= kernelMatrix(h, layout.kernel, data.x)
+    return K
+  }
   const C = penalties(data, h, layout)
   const options = { tol: h.tol, selection: h.selection }
   const duals = new Map<number, Dual>()
@@ -424,20 +439,20 @@ function prepare(
     let dual = duals.get(k)
     if (dual === undefined) {
       const pair = layout.pairs[k] as Layout['pairs'][number]
-      const Kp = submatrix(K, layout.n, pair.rows)
       const y = Float64Array.from(pair.rows, (i) => (layout.codes[i] === pair.positive ? 1 : -1))
       const Cp = Float64Array.from(pair.rows, (i) => C[i] ?? 0)
+      // The SMO duals read the pair's rows of the Gram matrix in place; the squared hinge's primal reads its matrix whole.
       dual =
         h.loss === 'squaredHinge'
-          ? squaredDualFor(squaredHingePrimal(Kp, y, Cp, options), h.solver, key)
+          ? squaredDualFor(squaredHingePrimal(submatrix(gram(), layout.n, pair.rows), y, Cp, options), h.solver, key)
           : h.form === 'nu'
-            ? nuSvcDual(Kp, y, h.nu, options)
-            : cSvcDual(Kp, y, Cp, options)
+            ? nuSvcDual(gram(), y, h.nu, options, pair.rows)
+            : cSvcDual(gram(), y, Cp, options, pair.rows)
       duals.set(k, dual)
     }
     return dual
   }
-  return { layout, K, C, dualOf }
+  return { layout, gram, C, dualOf }
 }
 
 /**
@@ -497,12 +512,12 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
       ...kernelSpace(h),
     }),
   algorithm: (data, h): Algorithm<SvcState, SvmPath> => {
-    const { layout, K, C, dualOf } = prepare(data, h)
+    const { layout, gram, C, dualOf } = prepare(data, h)
     const pairCount = layout.pairs.length
     const start = (k: number, key: Key): Pick<SvcState, 'smo' | 'live' | 'margins'> => {
       const dual = dualOf(k, key)
       const smo = dual.algorithm.init(key)
-      return { smo, live: toLive(dual.expansion(smo)), margins: Array.from(dual.margins(smo)) }
+      return { smo, live: toLive(dual.expansion(smo)), margins: plainNumbers(dual.margins(smo)) }
     }
     return {
       name: 'svc',
@@ -544,10 +559,11 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
         if (s.phase === 'calibrate') {
           const platt = layout.pairs.map((pair, k) => {
             const y = Float64Array.from(pair.rows, (i) => (layout.codes[i] === pair.positive ? 1 : -1))
-            const Kp = submatrix(K, layout.n, pair.rows)
             const order = Array.from(permutation(foldIn(ctx.key, k), pair.rows.length).data)
             const dec = crossValidated(
-              Kp,
+              gram(),
+              layout.n,
+              pair.rows,
               y,
               Float64Array.from(pair.rows, (i) => C[i] ?? 0),
               h,
@@ -572,7 +588,7 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
           )
         }
         const live = toLive(dual.expansion(smo))
-        const margins = Array.from(dual.margins(smo))
+        const margins = plainNumbers(dual.margins(smo))
         if (!smo.finished) return { ...s, smo, live, margins }
         const solved = [...s.solved, { coef: live.coef, rho: live.rho, iterations: smo.iterations }]
         if (s.current + 1 < pairCount) return { ...s, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }

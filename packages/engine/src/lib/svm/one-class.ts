@@ -38,7 +38,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type Dual, oneClassDual, svddDual } from './_dual.ts'
+import { type Dual, oneClassDual, plainNumbers, svddDual, toLive } from './_dual.ts'
 import {
   checkSmoothSolver,
   type SvddLoss,
@@ -127,7 +127,6 @@ function prepare(
 ): { kernel: ResolvedKernel; dualOf: (key?: Key) => Dual; n: number } {
   const m = matrixView(data.x, WHO)
   const kernel = resolveKernel(h as KernelChoice, data.x)
-  const K = kernelMatrix(h, kernel, data.x)
   const options = { tol: h.tol, selection: h.selection }
   if (svdd) {
     const C = h.C ?? 1
@@ -138,20 +137,30 @@ function prepare(
     checkSmoothSolver('svdd', { kind: svddSolvers.modeOf(solver).name }, squared, 'slack', 'squaredSlack')
     let dual: Dual | undefined
     const dualOf = (key: Key = makeKey(0)): Dual => {
-      dual ??= squared ? squaredSvddDualFor(squaredSvddPrimal(K, C, options), solver, key) : svddDual(K, C, options)
+      if (dual === undefined) {
+        // The Gram matrix is made when the dual is first asked for: an algorithm built for its contract never asks.
+        const K = kernelMatrix(h, kernel, data.x)
+        dual = squared ? squaredSvddDualFor(squaredSvddPrimal(K, C, options), solver, key) : svddDual(K, C, options)
+      }
       return dual
     }
     return { kernel, n: m.n, dualOf }
   }
   const nu = h.nu ?? 0.5
   if (!(nu > 0 && nu <= 1)) throw new OmaiError('domain', `oneClassSvm: nu must be in (0, 1], got ${nu}`)
-  const dual = oneClassDual(K, nu, options)
-  return { kernel, n: m.n, dualOf: () => dual }
+  let dual: Dual | undefined
+  return {
+    kernel,
+    n: m.n,
+    dualOf: () => {
+      dual ??= oneClassDual(kernelMatrix(h, kernel, data.x), nu, options)
+      return dual
+    },
+  }
 }
 
 const snapshot = (dual: Dual, smo: SmoState): NoveltyState => {
-  const e = dual.expansion(smo)
-  return { smo, live: { coef: Array.from(e.coef), rho: e.rho }, scores: Array.from(dual.margins(smo)) }
+  return { smo, live: toLive(dual.expansion(smo)), scores: plainNumbers(dual.margins(smo)) }
 }
 
 /** The estimator over one of the two duals. */
