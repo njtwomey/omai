@@ -7,6 +7,7 @@
  * windows), so each result equals that chain bit for bit.
  */
 
+import { pairwiseSumRange } from '../../base/index.ts'
 import type { WindowKernel, WindowSpec } from '../backend.ts'
 import { allocate } from '../dtype.ts'
 import { sizeOf } from '../shape.ts'
@@ -429,6 +430,7 @@ function maxPoolShare(t: Tensor, x: Tensor, y: Tensor, spec: WindowSpec): Window
   const tan = t.data as Float64Array
   const out = allocate('float64', b * c * g.nl)
   const { oRest, oLast, sLast, nk, koff } = g
+  const scratch = windowScratch(g)
   let o = 0
   for (let bc = 0; bc < b * c; bc++) {
     const base = bc * g.plane
@@ -440,17 +442,39 @@ function maxPoolShare(t: Tensor, x: Tensor, y: Tensor, spec: WindowSpec): Window
           continue
         }
         const share = 1 / tiesOf(src, s, koff, m)
-        let acc = 0
-        for (let a = 0; a < nk; a++) {
+        out[o] = windowSum(nk, scratch, (a) => {
           const p = s + (koff[a] as number)
           const v = tan[p] as number
-          acc += src[p] === m ? v * share : v * 0
-        }
-        out[o] = acc
+          return src[p] === m ? v * share : v * 0
+        })
       }
     }
   }
   return { shape: y.shape, data: out }
+}
+
+/**
+ * The scratch buffer of {@link windowSum}: `nk` entries when the sum over the window axis of the chain (`[B, C, nk, L]`, summed over
+ * the third axis) is pairwise, which is when the axis is contiguous (one window per channel, `L` = 1) and holds at least eight
+ * terms; empty otherwise.
+ */
+function windowScratch(g: Grid): Float64Array {
+  return allocate('float64', g.nl === 1 && g.nk >= 8 ? g.nk : 0)
+}
+
+/**
+ * The sum of the window terms `term(a)`, from zero, in the order the tensor `sum` over the window axis of the chain takes: numpy's
+ * pairwise order when `scratch` holds the terms (see {@link windowScratch}), a plain pass otherwise (a strided axis, or fewer than
+ * eight terms).
+ */
+function windowSum(nk: number, scratch: Float64Array, term: (a: number) => number): number {
+  if (scratch.length === 0) {
+    let acc = 0
+    for (let a = 0; a < nk; a++) acc += term(a)
+    return acc
+  }
+  for (let a = 0; a < nk; a++) scratch[a] = term(a)
+  return pairwiseSumRange(scratch, 0, nk)
 }
 
 /** The divisor of the window numbered `o`: the one number, or its entry of the divisors. */
@@ -463,7 +487,7 @@ const divisorsOf = (spec: WindowSpec): number | Float64Array => {
   return typeof divisor === 'number' ? divisor : (divisor.data as Float64Array)
 }
 
-/** The sum of every window, from zero, divided by its divisor. */
+/** The sum of every window, from zero (in the order of the chain's `sum`, see {@link windowSum}), divided by its divisor. */
 function avgPool(x: Tensor, spec: WindowSpec): Windowed {
   const [b = 0, c = 0, ...size] = x.shape
   const g = grid(size, spec)
@@ -471,13 +495,13 @@ function avgPool(x: Tensor, spec: WindowSpec): Windowed {
   const divisor = divisorsOf(spec)
   const out = allocate('float64', b * c * g.nl)
   const { oRest, oLast, sLast, nk, nl, koff } = g
+  const scratch = windowScratch(g)
   let dst = 0
   for (let bc = 0; bc < b * c; bc++) {
     const base = bc * g.plane
     for (let r = 0; r < oRest.length; r++) {
       for (let q = 0, s = base + (oRest[r] as number); q < oLast; q++, s += sLast) {
-        let acc = 0
-        for (let a = 0; a < nk; a++) acc += src[s + (koff[a] as number)] as number
+        const acc = windowSum(nk, scratch, (a) => src[s + (koff[a] as number)] as number)
         out[dst] = acc / divisorAt(divisor, dst % nl)
         dst++
       }

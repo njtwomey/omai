@@ -51,6 +51,8 @@ function pin<P>(inputs: P, run: (p: P) => Value, cotangent?: Value): Pin {
   }
 }
 
+// globalAvg and globalAvgKept (values) were retaken after the pairwise order of the tensor sums (TB-22, docs/perf/pairwise-summation.md): the mean
+// over the spatial axes is a tensor mean. With the old kernels restored every pin taken from the code before the change passes.
 const EXPECTED: Record<string, unknown> = {
   conv2d: {
     plain: {
@@ -330,11 +332,11 @@ const EXPECTED: Record<string, unknown> = {
       gradient: 'dba9e503fc6dab89',
     },
     globalAvg: {
-      values: '2e04674a7b385c2a',
+      values: 'fa41beb2e44c745e',
       gradient: '0e420091f374db41',
     },
     globalAvgKept: {
-      values: '9976bf02b81cfc9c',
+      values: 'd9c0273c21a1fe86',
       gradient: 'b46c7f8868114746',
     },
     globalMax: {
