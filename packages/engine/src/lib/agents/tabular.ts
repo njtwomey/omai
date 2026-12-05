@@ -25,7 +25,10 @@ import {
   type TabularEnvLike,
   tabularCoding,
   unit,
+  type WorkingTables,
   withEntry,
+  workingTables,
+  writeTables,
 } from './_tabular.ts'
 
 // ------------------------------------------------------------------------------------------------ shared machinery
@@ -83,22 +86,18 @@ const GREEDY_KEY: Key = makeKey(0x67726565)
 const stepSizeConfig = (alpha: StepSize): Json => (typeof alpha === 'function' ? 'schedule' : alpha)
 const rateConfig = (rate: Rate): Json => (typeof rate === 'number' ? rate : 'schedule')
 
-/** One step-size update of `Q[i]` towards `target` (counting a visit when `real`). */
-function towards(
-  s: { readonly Q: Float64Array; readonly visits: Float64Array },
-  i: number,
-  target: number,
-  alpha: StepSize,
-  real = true,
-): { readonly Q: Float64Array; readonly visits: Float64Array; readonly delta: number } {
-  const n = (s.visits[i] ?? 0) + (real ? 1 : 0)
-  const q = s.Q[i] ?? 0
+/**
+ * One step-size update of `Q[i]` towards `target` (counting a visit when `real`), in place on the working tables of the
+ * update (the first write takes the copies); the TD error `target - Q[i]`.
+ */
+function towards(w: WorkingTables, i: number, target: number, alpha: StepSize, real = true): number {
+  writeTables(w)
+  const n = (w.visits[i] ?? 0) + (real ? 1 : 0)
+  const q = w.Q[i] ?? 0
   const delta = target - q
-  return {
-    Q: withEntry(s.Q, i, q + stepSizeAt(alpha, Math.max(n, 1)) * delta),
-    visits: real ? withEntry(s.visits, i, n) : s.visits,
-    delta,
-  }
+  w.Q[i] = q + stepSizeAt(alpha, Math.max(n, 1)) * delta
+  if (real) w.visits[i] = n
+  return delta
 }
 
 /** The greedy value `max_a Q(s, a)` of a row. */
@@ -217,8 +216,9 @@ export function qLearning<O>(env: TabularEnvLike<O>, options: TabularOptions<O> 
     extend: (b) => b,
     update: (s, t, _k, c) => {
       const target = t.r + (t.terminated ? 0 : c.gamma * best(s.Q, t.s2, c.nA))
-      const u = towards(s, t.s * c.nA + t.a, target, c.alpha)
-      return { ...s, Q: u.Q, visits: u.visits, tdError: u.delta }
+      const w = workingTables(s)
+      const delta = towards(w, t.s * c.nA + t.a, target, c.alpha)
+      return { ...s, Q: w.Q, visits: w.visits, tdError: delta }
     },
   })
 }
@@ -256,22 +256,20 @@ export function sarsa<O>(env: TabularEnvLike<O>, options: TabularOptions<O> = {}
     options,
     extend: (b) => b,
     update: (s, t, _k, c) => {
-      let tab: { readonly Q: Float64Array; readonly visits: Float64Array } = s
+      const w = workingTables(s)
       let delta = s.tdError
       const p = s.previous
       if (p !== undefined) {
-        const boot = p.s2 === t.s ? (tab.Q[t.s * c.nA + t.a] ?? 0) : epsilonGreedyValue(tab.Q, p.s2, c.nA, c.epsilon)
-        const u = towards(tab, p.s * c.nA + p.a, p.r + c.gamma * boot, c.alpha)
-        tab = u
-        delta = u.delta
+        const boot = p.s2 === t.s ? (w.Q[t.s * c.nA + t.a] ?? 0) : epsilonGreedyValue(w.Q, p.s2, c.nA, c.epsilon)
+        delta = towards(w, p.s * c.nA + p.a, p.r + c.gamma * boot, c.alpha)
       }
       if (!(t.terminated || t.truncated)) {
-        return { ...s, Q: tab.Q, visits: tab.visits, tdError: delta, previous: { s: t.s, a: t.a, r: t.r, s2: t.s2 } }
+        return { ...s, Q: w.Q, visits: w.visits, tdError: delta, previous: { s: t.s, a: t.a, r: t.r, s2: t.s2 } }
       }
-      const boot = t.terminated ? 0 : c.gamma * epsilonGreedyValue(tab.Q, t.s2, c.nA, c.epsilon)
-      const u = towards(tab, t.s * c.nA + t.a, t.r + boot, c.alpha)
+      const boot = t.terminated ? 0 : c.gamma * epsilonGreedyValue(w.Q, t.s2, c.nA, c.epsilon)
+      delta = towards(w, t.s * c.nA + t.a, t.r + boot, c.alpha)
       const { previous: _p, ...rest } = s
-      return { ...rest, Q: u.Q, visits: u.visits, tdError: u.delta }
+      return { ...rest, Q: w.Q, visits: w.visits, tdError: delta }
     },
   })
 }
@@ -314,8 +312,9 @@ export function expectedSarsa<O>(
     update: (s, t, _k, c) => {
       const eps = options.targetEpsilon ?? c.epsilon
       const target = t.r + (t.terminated ? 0 : c.gamma * epsilonGreedyValue(s.Q, t.s2, c.nA, eps))
-      const u = towards(s, t.s * c.nA + t.a, target, c.alpha)
-      return { ...s, Q: u.Q, visits: u.visits, tdError: u.delta }
+      const w = workingTables(s)
+      const delta = towards(w, t.s * c.nA + t.a, target, c.alpha)
+      return { ...s, Q: w.Q, visits: w.visits, tdError: delta }
     },
   })
 }
@@ -372,9 +371,8 @@ export function nStepSarsa<O>(
   const n = options.n ?? 4
   if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'nStepSarsa: n must be a positive integer')
   const expected = options.expected ?? false
-  type Table = { readonly Q: Float64Array; readonly visits: Float64Array; readonly delta: number }
-  // Update window[0] with its rewards and `tail` (gamma^k times the bootstrap value, already discounted).
-  const updateFirst = (tab: Table, window: readonly TabularStep[], boot: number, c: Context): Table => {
+  // Update window[0] with its rewards and `tail` (gamma^k times the bootstrap value, already discounted); the TD error.
+  const updateFirst = (tables: WorkingTables, window: readonly TabularStep[], boot: number, c: Context): number => {
     const first = window[0] as TabularStep
     let g = 0
     let discount = 1
@@ -382,15 +380,22 @@ export function nStepSarsa<O>(
       g += discount * w.r
       discount *= c.gamma
     }
-    return towards(tab, first.s * c.nA + first.a, g + discount * boot, c.alpha)
+    return towards(tables, first.s * c.nA + first.a, g + discount * boot, c.alpha)
   }
-  const flush = (tab: Table, window: readonly TabularStep[], bootstrapAt: number | undefined, c: Context): Table => {
-    let out = tab
+  // Update every remembered step with the rewards after it; the last TD error (`delta` when there is none).
+  const flush = (
+    tables: WorkingTables,
+    window: readonly TabularStep[],
+    bootstrapAt: number | undefined,
+    c: Context,
+    delta: number,
+  ): number => {
+    let last = delta
     for (let i = 0; i < window.length; i++) {
-      const boot = bootstrapAt === undefined ? 0 : epsilonGreedyValue(out.Q, bootstrapAt, c.nA, c.epsilon)
-      out = updateFirst(out, window.slice(i), boot, c)
+      const boot = bootstrapAt === undefined ? 0 : epsilonGreedyValue(tables.Q, bootstrapAt, c.nA, c.epsilon)
+      last = updateFirst(tables, window.slice(i), boot, c)
     }
-    return out
+    return last
   }
   return controlAgent<O, NStepSarsaState>({
     name: 'nStepSarsa',
@@ -399,29 +404,30 @@ export function nStepSarsa<O>(
     config: { n, expected },
     extend: (b) => ({ ...b, window: [] }),
     update: (s, t, _k, c) => {
-      let tab: Table = { Q: s.Q, visits: s.visits, delta: s.tdError }
+      const w = workingTables(s)
+      let delta = s.tdError
       let window = s.window
       const last = window[window.length - 1]
       if (last !== undefined && last.s2 !== t.s) {
         // The experience does not continue the remembered steps: close them as if truncated.
-        tab = flush(tab, window, last.s2, c)
+        delta = flush(w, window, last.s2, c, delta)
         window = []
       }
       if (window.length === n) {
-        const boot = expected ? epsilonGreedyValue(tab.Q, t.s, c.nA, c.epsilon) : (tab.Q[t.s * c.nA + t.a] ?? 0)
-        tab = updateFirst(tab, window, boot, c)
+        const boot = expected ? epsilonGreedyValue(w.Q, t.s, c.nA, c.epsilon) : (w.Q[t.s * c.nA + t.a] ?? 0)
+        delta = updateFirst(w, window, boot, c)
         window = window.slice(1)
       }
       window = [...window, { s: t.s, a: t.a, r: t.r, s2: t.s2 }]
       if (expected && window.length === n && !(t.terminated || t.truncated)) {
-        tab = updateFirst(tab, window, epsilonGreedyValue(tab.Q, t.s2, c.nA, c.epsilon), c)
+        delta = updateFirst(w, window, epsilonGreedyValue(w.Q, t.s2, c.nA, c.epsilon), c)
         window = window.slice(1)
       }
       if (t.terminated || t.truncated) {
-        tab = flush(tab, window, t.terminated ? undefined : t.s2, c)
+        delta = flush(w, window, t.terminated ? undefined : t.s2, c, delta)
         window = []
       }
-      return { ...s, Q: tab.Q, visits: tab.visits, tdError: tab.delta, window }
+      return { ...s, Q: w.Q, visits: w.visits, tdError: delta, window }
     },
   })
 }
@@ -638,16 +644,17 @@ export function doubleQLearning<O>(
       const other = useA ? s.QB : s.QA
       const i = t.s * c.nA + t.a
       const target = t.r + (t.terminated ? 0 : c.gamma * (other[t.s2 * c.nA + argmaxOf(row(own, t.s2, c.nA))] ?? 0))
-      const u = towards({ Q: own, visits: s.visits }, i, target, c.alpha)
-      const QA = useA ? u.Q : s.QA
-      const QB = useA ? s.QB : u.Q
+      const w = workingTables({ Q: own, visits: s.visits })
+      const delta = towards(w, i, target, c.alpha)
+      const QA = useA ? w.Q : s.QA
+      const QB = useA ? s.QB : w.Q
       return {
         ...s,
         QA,
         QB,
         Q: withEntry(s.Q, i, ((QA[i] ?? 0) + (QB[i] ?? 0)) / 2),
-        visits: u.visits,
-        tdError: u.delta,
+        visits: w.visits,
+        tdError: delta,
       }
     },
   })
@@ -742,8 +749,9 @@ export function dynaQ<O>(env: TabularEnvLike<O>, options: DynaQOptions<O> = {}):
     extend: (b) => ({ ...b, model: emptyModel(b.Q.length) }),
     update: (s, t, k, c) => {
       const real = t.r + (t.terminated ? 0 : c.gamma * best(s.Q, t.s2, c.nA))
-      let tab: { readonly Q: Float64Array; readonly visits: Float64Array } = towards(s, t.s * c.nA + t.a, real, c.alpha)
-      const delta = real - (s.Q[t.s * c.nA + t.a] ?? 0)
+      // One copy of the tables for the real update and every planning update after it.
+      const w = workingTables(s)
+      const delta = towards(w, t.s * c.nA + t.a, real, c.alpha)
       const model = recordModel(s.model, t, c.nA, s.steps + 1)
       const u = uniform(foldIn(k, 1), [2 * planning]).data
       for (let p = 0; p < planning; p++) {
@@ -761,10 +769,10 @@ export function dynaQ<O>(env: TabularEnvLike<O>, options: DynaQOptions<O> = {}):
         const reward = nextState === UNSEEN ? 0 : (model.reward[i] ?? 0)
         const bonus = kappa > 0 ? kappa * Math.sqrt(s.steps + 1 - (model.lastTried[i] ?? 0)) : 0
         const to = nextState === UNSEEN ? sa : nextState
-        const target = reward + bonus + (to < 0 ? 0 : c.gamma * best(tab.Q, to, c.nA))
-        tab = towards(tab, i, target, c.alpha, false)
+        const target = reward + bonus + (to < 0 ? 0 : c.gamma * best(w.Q, to, c.nA))
+        towards(w, i, target, c.alpha, false)
       }
-      return { ...s, Q: tab.Q, visits: tab.visits, tdError: delta, model }
+      return { ...s, Q: w.Q, visits: w.visits, tdError: delta, model }
     },
     stats: (s) => ({ modelSize: s.model.observed.length }),
   })

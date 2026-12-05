@@ -1,5 +1,5 @@
 // Shared plumbing of the tabular agents (private to methods/rl/agents): observations to state indices, step sizes,
-// exploration schedules, random tie-breaking and copy-on-write tables.
+// exploration schedules, random tie-breaking, copy-on-write tables and the working tables of one update.
 import { maxOf, OmaiError } from '../base/index.ts'
 import type { LearningRateSchedule } from '../optim/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
@@ -148,6 +148,32 @@ export function withEntry(table: Float64Array, index: number, value: number): Fl
   const out = table.slice()
   out[index] = value
   return out
+}
+
+/**
+ * The tables one update changes, `Q` and the visit counts: the state's own arrays until the first write, then copies that
+ * every later write of the same update changes in place, so an update of fifty writes (a planning loop) copies each table
+ * once and one that writes nothing hands the state's own tables back. The state an update returns holds these arrays and
+ * nothing changes them after it, and the state it started from is never written to.
+ */
+export interface WorkingTables {
+  Q: Float64Array
+  visits: Float64Array
+  /** Whether `Q` and `visits` are this update's own copies already. */
+  owned: boolean
+}
+
+/** The working tables of an update of a state: its own tables, copied by the first write (see {@link writeTables}). */
+export function workingTables(state: { readonly Q: Float64Array; readonly visits: Float64Array }): WorkingTables {
+  return { Q: state.Q, visits: state.visits, owned: false }
+}
+
+/** Take this update's own copies of the working tables (the first write of the update; later calls do nothing). */
+export function writeTables(tables: WorkingTables): void {
+  if (tables.owned) return
+  tables.Q = tables.Q.slice()
+  tables.visits = tables.visits.slice()
+  tables.owned = true
 }
 
 /** A table filled with a value. */
