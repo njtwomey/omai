@@ -144,3 +144,68 @@ describe('the iterative base', () => {
     expect(restarted.fit(data).params.mean).toBe(3)
   })
 })
+
+describe('the algorithm of a fit is built once', () => {
+  const built: string[] = []
+  /** The running mean again, noting the key of each build of its algorithm. */
+  const counted = iterative<{ shrink: number }, MeanState, { mean: number }, MeanVerbs>({
+    name: 'counted-mean',
+    kind: 'regressor',
+    defaults: { shrink: 0 },
+    hyperSpace: (h) => dict({ shrink: real(0, 0.5, { default: h.shrink }) }),
+    algorithm: (d, h, k) => {
+      built.push(k.words.join(','))
+      return meanAlgorithm(d, h.shrink)
+    },
+    params: (s) => ({ mean: s.m }),
+    verbs: constant,
+    contract: () => ({ 'extra/gap': scalar({ description: 'how far the mean moved' }) }),
+    // The default subscription must resolve against the contract the one build gave.
+    logs: { 'solver/mean': Log(), 'extra/gap': Log() },
+  })
+  // The builds are kept per data object, so each test reads its own.
+  const fresh = (): LearnData => ({ x: data.x, y: data.y })
+
+  it('once for a fit, which the contract and the session share', () => {
+    built.length = 0
+    const fitted = counted.fit(fresh(), { key: key(1) })
+    expect(fitted.params).toEqual({ mean: 3 })
+    expect(built).toHaveLength(1)
+  })
+
+  it('once for a session with its seeks, fitted values and forks, and not at all for the method alone', () => {
+    built.length = 0
+    const d = fresh()
+    counted.method(d)
+    expect(built).toHaveLength(0)
+    const s = counted.session(d, { key: key(2) })
+    s.advance()
+    expect(s.fittedAt(2).params).toEqual({ mean: 1.5 })
+    expect(s.fork(1).fittedAt(1).params).toEqual({ mean: 1 })
+    expect(built).toHaveLength(1)
+  })
+
+  it('once for each restart, which has a key of its own', () => {
+    built.length = 0
+    const restarted = counted.with({ shrink: 0 })
+    expect(restarted.fit(fresh(), { key: key(3) }).params).toEqual({ mean: 3 })
+    expect(built).toHaveLength(1)
+    const three = iterative<{ shrink: number }, MeanState, { mean: number }, MeanVerbs>({
+      name: 'counted-restarts',
+      kind: 'regressor',
+      defaults: { shrink: 0 },
+      algorithm: (d, h, k) => {
+        built.push(k.words.join(','))
+        return meanAlgorithm(d, h.shrink)
+      },
+      params: (s) => ({ mean: s.m }),
+      verbs: constant,
+      contract: () => ({ 'extra/gap': scalar({ description: 'how far the mean moved' }) }),
+      restarts: { count: () => 3, better: (a, b) => a.m > b.m },
+    })
+    built.length = 0
+    three.fit(fresh(), { key: key(3) })
+    expect(built).toHaveLength(3)
+    expect(new Set(built).size).toBe(3)
+  })
+})

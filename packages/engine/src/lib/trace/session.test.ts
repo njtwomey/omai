@@ -222,6 +222,89 @@ describe('sessions', () => {
   })
 })
 
+describe('a contract that is a function of the configuration and key', () => {
+  /** Counts how many times the contract and `make` are asked, and with which keys. */
+  const asked = { contract: [] as string[], make: [] as string[] }
+  const tagged = (paths: Record<string, ReturnType<typeof scalar>>, defaults?: Subscription<string>) =>
+    defineMethod<number, { readonly by: number }, string>({
+      name: 'tagged',
+      config: dict({ by: int(1, 5, { default: 1 }) }),
+      make: (c, key) => {
+        asked.make.push(key.words.join(','))
+        return {
+          name: 'tagged',
+          config: { by: c.by },
+          init: () => 0,
+          step: (s: number, ctx) => {
+            ctx.log('count', s)
+            return s + c.by
+          },
+          done: (s) => (s >= 6 ? 'converged' : undefined),
+          serialise: (s) => s,
+          deserialise: (j) => j as number,
+        }
+      },
+      contract: (_c, key) => {
+        asked.contract.push(key.words.join(','))
+        return paths
+      },
+      ...(defaults === undefined ? {} : { defaults }),
+    })
+
+  it('is read once for a session, with the key the session builds with, and not at its definition', () => {
+    asked.contract.length = 0
+    asked.make.length = 0
+    const m = tagged({ count: scalar() }, { count: Log() })
+    expect(asked.contract).toEqual([])
+    const s = session(m, { mode: 'eager', steps: 10, seed: 3 })
+    expect(metricSeries(s.run(), 'count').values).toEqual([0, 1, 2, 3, 4, 5])
+    expect(asked.contract).toHaveLength(1)
+    expect(asked.make).toEqual(asked.contract)
+  })
+
+  it('is checked when its first session reads it, like a contract that is a value is checked when defined', () => {
+    const malformed = tagged({ 'a//b': scalar() })
+    expect(() => session(malformed, { mode: 'eager', steps: 2 })).toThrow(/malformed/)
+    const missing = tagged({ count: scalar() }, { nope: Log() })
+    expect(() => session(missing, { mode: 'eager', steps: 2 })).toThrow(/no path/)
+    // A method that passed its first check is not checked again by the sessions that follow (forks included).
+    const fine = tagged({ count: scalar() }, { count: Log() })
+    const s = session(fine, { mode: 'live', steps: 10 })
+    s.advance({ steps: 2 })
+    expect(metricSeries(s.fork(1).run(), 'count').values).toEqual([])
+  })
+
+  it('takes defaults that are a function of the contract it is given', () => {
+    const wants: string[][] = []
+    const m = defineMethod<number, { readonly by: number }, string>({
+      name: 'by-contract',
+      config: dict({ by: int(1, 5, { default: 1 }) }),
+      make: (c) => ({
+        name: 'by',
+        config: {},
+        init: () => 0,
+        step: (s: number, ctx) => {
+          ctx.log('count', s)
+          if (ctx.wants('extra')) ctx.log('extra', 10 * s)
+          return s + c.by
+        },
+        done: (s) => (s >= 6 ? 'converged' : undefined),
+      }),
+      contract: (c) => (c.by === 1 ? { count: scalar(), extra: scalar() } : { count: scalar() }),
+      defaults: (contract) => {
+        wants.push(Object.keys(contract))
+        return Object.fromEntries(Object.keys(contract).map((path) => [path, Log()]))
+      },
+    })
+    const one = session(m, { mode: 'eager', steps: 10, config: { by: 1 } })
+    expect(metricSeries(one.run(), 'extra').values).toEqual([0, 10, 20, 30, 40, 50])
+    const two = session(m, { mode: 'eager', steps: 10, config: { by: 2 } })
+    expect(metricSeries(two.run(), 'count').values).toEqual([0, 2, 4])
+    expect(metricSeries(two.run(), 'extra').values).toEqual([])
+    expect(wants.every((paths) => paths.includes('count'))).toBe(true)
+  })
+})
+
 describe('a state mutated in place', () => {
   interface Frontier {
     readonly open: number[]

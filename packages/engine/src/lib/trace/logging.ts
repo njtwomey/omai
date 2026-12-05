@@ -59,15 +59,17 @@ export function scheduler<S>(resolved: Resolved<S>): Scheduler<S> {
   for (const l of resolved.logs) if (isPattern(l.path)) patterns.push(l)
   for (const l of resolved.logs) if (!isPattern(l.path)) exact.set(l.path, l)
   const pending = new Set<Path>()
-  const counts = new Map<Path, number>()
   const steps = new Map<Path, number[]>()
-  // Pattern matches are remembered: taps log the same names every step.
-  const found = new Map<Path, Subscribed<S> | undefined>()
+  // The entry of every path asked about is remembered (`null` for a path nobody subscribed): taps log the same names
+  // every step, and an algorithm logs and asks about its unsubscribed paths at every step, with one lookup each.
+  const found = new Map<Path, Subscribed<S> | null>()
   const entry = (path: Path): Subscribed<S> | undefined => {
-    if (found.has(path)) return found.get(path)
-    const e = exact.get(path) ?? patterns.find((p) => matchesPath(p.path, path))
-    found.set(path, e)
-    return e
+    let e = found.get(path)
+    if (e === undefined) {
+      e = exact.get(path) ?? patterns.find((p) => matchesPath(p.path, path)) ?? null
+      found.set(path, e)
+    }
+    return e ?? undefined
   }
   // Only logs scheduled on an event wait for firings: found once here, not by scanning every log per firing.
   const onEvent: { readonly path: Path; readonly on: Path; readonly n: number }[] = []
@@ -101,11 +103,14 @@ export function scheduler<S>(resolved: Resolved<S>): Scheduler<S> {
       return pending.has(e.path)
     },
     fired: (ev, t) => {
-      const c = (counts.get(ev) ?? 0) + 1
-      counts.set(ev, c)
-      const fired = steps.get(ev)
-      if (fired === undefined) steps.set(ev, [t])
-      else fired.push(t)
+      let fired = steps.get(ev)
+      if (fired === undefined) {
+        fired = []
+        steps.set(ev, fired)
+      }
+      fired.push(t)
+      // The firings so far are the steps kept, so the count needs no table of its own.
+      const c = fired.length
       for (const l of onEvent) if (l.on === ev && c % l.n === 0) pending.add(l.path)
     },
     consume: (path) => {
@@ -212,8 +217,8 @@ export function logContext<S>(
     if (enabled && !sched.known(path)) throw new OmaiError('value', `emit: the contract has no path '${path}'`)
     sched.fired(path, t)
     if (wants(path)) run.message(t, path, context)
-    const hooks: readonly Hook[] = resolved.hooks.get(path) ?? []
-    for (const hook of hooks) hook({ t, path, context, run, log, stop: control.stop })
+    const hooks: readonly Hook[] | undefined = resolved.hooks.get(path)
+    if (hooks !== undefined) for (const hook of hooks) hook({ t, path, context, run, log, stop: control.stop })
   }
   return {
     enabled,
