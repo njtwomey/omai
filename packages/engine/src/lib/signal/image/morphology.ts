@@ -5,9 +5,10 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type BorderMode, extendIndex, padModeOf } from '../../numerics/convolution/index.ts'
+import { type BorderMode, padModeOf } from '../../numerics/convolution/index.ts'
 import { fromStorage, primalOf, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { float } from '../_shared.ts'
+import { extendedCopy } from './_extended.ts'
 
 // Mathematical morphology as scipy.ndimage and scikit-image define it: binary and grey erosion, dilation, opening and
 // closing with structuring elements and origins, morphological gradients and top-hats, connected-component labelling,
@@ -282,29 +283,33 @@ function greyOp(x: TensorLike, options: GreyOptions, dilate: boolean, name: stri
   const mode = padModeOf(options.mode ?? 'reflect')
   const cval = options.cval ?? 0
   const out = new Float64Array(g.data.length)
-  const c = new Array<number>(rank).fill(0)
-  for (let p = 0; p < g.data.length; p++) {
-    coords(p, g.shape, c)
-    let acc = dilate ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY
-    for (const off of s.offsets) {
-      let idx = 0
-      let outside = false
-      for (let d = 0; d < rank; d++) {
-        const i = extendIndex(
-          (c[d] ?? 0) + (off[d] ?? 0) - Math.floor((s.shape[d] ?? 1) / 2) - (origin[d] ?? 0),
-          g.shape[d] ?? 1,
-          mode,
-        )
-        if (i < 0) {
-          outside = true
-          break
-        }
-        idx += i * (g.strides[d] ?? 1)
-      }
-      const v = outside ? cval : (g.data[idx] ?? 0)
-      acc = dilate ? Math.max(acc, v) : Math.min(acc, v)
+  if (out.length === 0) return fromStorage(out, [...g.shape], 'float64')
+  // The array extended once, the footprint's cells then at fixed offsets from each position's corner in the copy.
+  const copy = extendedCopy(g.data, g.shape, s.shape, origin, mode, cval)
+  const cells = new Int32Array(s.offsets.length)
+  for (let k = 0; k < cells.length; k++) {
+    let off = 0
+    for (let d = 0; d < rank; d++) off += (s.offsets[k]?.[d] ?? 0) * (copy.strides[d] ?? 0)
+    cells[k] = off
+  }
+  const last = rank === 0 ? 1 : (g.shape[rank - 1] ?? 1)
+  const rows = out.length / last
+  for (let r = 0; r < rows; r++) {
+    let rem = r
+    let rowBase = 0
+    for (let d = rank - 2; d >= 0; d--) {
+      const n = g.shape[d] ?? 1
+      const j = rem % n
+      rem = (rem - j) / n
+      rowBase += j * (copy.strides[d] ?? 0)
     }
-    out[p] = acc
+    for (let x = 0; x < last; x++) {
+      const base = rowBase + x
+      let acc = dilate ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY
+      if (dilate) for (let k = 0; k < cells.length; k++) acc = Math.max(acc, copy.values[base + (cells[k] ?? 0)] ?? 0)
+      else for (let k = 0; k < cells.length; k++) acc = Math.min(acc, copy.values[base + (cells[k] ?? 0)] ?? 0)
+      out[r * last + x] = acc
+    }
   }
   return fromStorage(out, [...g.shape], 'float64')
 }

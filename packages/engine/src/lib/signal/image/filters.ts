@@ -8,6 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import { type BorderMode, extendIndex, padModeOf } from '../../numerics/convolution/index.ts'
 import { add, fromStorage, mul, primalOf, sqrt, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
 import { axisOf, float } from '../_shared.ts'
+import { extendedCopy } from './_extended.ts'
 import { type BorderOptions, convolveNd, correlate1d } from './correlate.ts'
 
 // Image filters as scipy.ndimage and scikit-image define them: Gaussian (with derivatives), uniform, rank (median,
@@ -247,66 +248,10 @@ function rankFilterOf(
   if (total === 0) return fromStorage(out, [...shape], 'float64')
   // The entry of the rank is the same for every box: the rank's validity is decided before the first box, as the first box decides it.
   const at = typeof pick === 'function' ? pick(window.length) : 0
-  // The index of each position of the extended copy in the array, times the axis's stride (-1 for a constant outside the array).
-  const strides = new Int32Array(rank)
-  let stride = 1
-  for (let d = rank - 1; d >= 0; d--) {
-    strides[d] = stride
-    stride *= shape[d] ?? 1
-  }
-  const lengths: number[] = []
-  const tables: Int32Array[] = []
-  for (let d = 0; d < rank; d++) {
-    const n = shape[d] ?? 1
-    const s = sizes[d] ?? 1
-    const length = Math.max(0, n + s - 1)
-    const lo = Math.floor(s / 2) + (origins[d] ?? 0)
-    const table = new Int32Array(length)
-    for (let j = 0; j < length; j++) {
-      const i = extendIndex(j - lo, n, mode)
-      table[j] = i < 0 ? -1 : i * (strides[d] ?? 1)
-    }
-    lengths.push(length)
-    tables.push(table)
-  }
-  const pstrides = new Int32Array(rank)
-  let paddedSize = 1
-  for (let d = rank - 1; d >= 0; d--) {
-    pstrides[d] = paddedSize
-    paddedSize *= lengths[d] ?? 1
-  }
-  const padded = new Float64Array(paddedSize)
-  let plain = true
-  if (rank === 0) padded[0] = Number(data[0] ?? 0)
-  else {
-    const lastTable = tables[rank - 1] as Int32Array
-    const lastLength = lengths[rank - 1] ?? 0
-    const rows = lastLength === 0 ? 0 : paddedSize / lastLength
-    for (let r = 0; r < rows; r++) {
-      let rem = r
-      let rowBase = 0
-      let outside = false
-      for (let d = rank - 2; d >= 0; d--) {
-        const length = lengths[d] ?? 1
-        const j = rem % length
-        rem = (rem - j) / length
-        const t = (tables[d] as Int32Array)[j] ?? -1
-        if (t < 0) outside = true
-        else rowBase += t
-      }
-      for (let j = 0; j < lastLength; j++) {
-        const t = lastTable[j] ?? -1
-        padded[r * lastLength + j] = outside || t < 0 ? cval : Number(data[rowBase + t] ?? 0)
-      }
-    }
-  }
-  for (let i = 0; i < padded.length; i++) {
-    const p = padded[i] ?? 0
-    if (Number.isNaN(p) || Object.is(p, -0)) {
-      plain = false
-      break
-    }
-  }
+  const copy = extendedCopy(data, shape, sizes, origins, mode, cval)
+  const padded = copy.values
+  const pstrides = copy.strides
+  const plain = copy.plain
   // The offset in the extended copy of each box position, the last axis fastest (the order the box was read in).
   const offsets = new Int32Array(wsize)
   for (let w = 0; w < wsize; w++) {
