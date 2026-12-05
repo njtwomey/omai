@@ -25,11 +25,13 @@ function planes(name: string, image: TensorLike): Plane[] {
   const m = shapedArray(image)
   const [h = 0, w = 0, c = 1] = m.shape
   if (m.shape.length < 2 || m.shape.length > 3) throw new OmaiError('shape', `${name}: images are [H, W] or [H, W, C]`)
-  return Array.from({ length: c }, (_, k) => ({
-    h,
-    w,
-    data: Float64Array.from({ length: h * w }, (_, i) => m.data[i * c + k] ?? 0),
-  }))
+  const out: Plane[] = []
+  for (let k = 0; k < c; k++) {
+    const data = new Float64Array(h * w)
+    for (let i = 0; i < data.length; i++) data[i] = m.data[i * c + k] ?? 0
+    out.push({ h, w, data })
+  }
+  return out
 }
 
 /** Planes of two images, checked to have the same shape. */
@@ -43,13 +45,15 @@ function pairOfPlanes(name: string, a: TensorLike, b: TensorLike): [Plane[], Pla
 
 /** Elementwise combination of planes. */
 function zip(a: Plane, b: Plane, f: (x: number, y: number) => number): Plane {
-  return { h: a.h, w: a.w, data: Float64Array.from(a.data, (x, i) => f(x, b.data[i] ?? 0)) }
+  const data = new Float64Array(a.data.length)
+  for (let i = 0; i < data.length; i++) data[i] = f(a.data[i] ?? 0, b.data[i] ?? 0)
+  return { h: a.h, w: a.w, data }
 }
 
 /** Apply a tensor filter to a plane. */
 function filterPlane(p: Plane, f: (t: Value) => Value): Plane {
   const out = primalOf(f(fromStorage(p.data, [p.h, p.w], 'float64')))
-  return { h: out.shape[0] ?? 0, w: out.shape[1] ?? 0, data: Float64Array.from(out.data, Number) }
+  return { h: out.shape[0] ?? 0, w: out.shape[1] ?? 0, data: Float64Array.from(out.data) }
 }
 
 /** Valid 2-D correlation with a kernel `[k][k]` (scipy.signal.convolve2d with the kernel rotated, mode 'valid'). */
@@ -102,11 +106,9 @@ function planeMean(p: Plane): number {
 function decimate(p: Plane): Plane {
   const h = Math.ceil(p.h / 2)
   const w = Math.ceil(p.w / 2)
-  return {
-    h,
-    w,
-    data: Float64Array.from({ length: h * w }, (_, i) => p.data[2 * Math.floor(i / w) * p.w + 2 * (i % w)] ?? 0),
-  }
+  const data = new Float64Array(h * w)
+  for (let i = 0; i < data.length; i++) data[i] = p.data[2 * Math.floor(i / w) * p.w + 2 * (i % w)] ?? 0
+  return { h, w, data }
 }
 
 /** scipy.ndimage.uniform_filter of a plane (reflect borders). */
@@ -216,13 +218,15 @@ function ssimPlane(x: Plane, y: Plane, o: SsimOptions, r: number): number {
   const uxy = filter(zip(x, y, (a, b) => a * b))
   const c1 = ((o.k1 ?? 0.01) * r) ** 2
   const c2 = ((o.k2 ?? 0.03) * r) ** 2
-  const s = Float64Array.from(ux.data, (mx, i) => {
+  const s = new Float64Array(ux.data.length)
+  for (let i = 0; i < s.length; i++) {
+    const mx = ux.data[i] ?? 0
     const my = uy.data[i] ?? 0
     const vx = covNorm * ((uxx.data[i] ?? 0) - mx * mx)
     const vy = covNorm * ((uyy.data[i] ?? 0) - my * my)
     const vxy = covNorm * ((uxy.data[i] ?? 0) - mx * my)
-    return ((2 * mx * my + c1) * (2 * vxy + c2)) / ((mx * mx + my * my + c1) * (vx + vy + c2))
-  })
+    s[i] = ((2 * mx * my + c1) * (2 * vxy + c2)) / ((mx * mx + my * my + c1) * (vx + vy + c2))
+  }
   return croppedMean({ h: x.h, w: x.w, data: s }, (win - 1) >> 1)
 }
 
@@ -498,13 +502,15 @@ export const universalImageQualityIndex: MetricFunction<
       const spp = filter(zip(p, p, (u, v) => u * v))
       const stt = filter(zip(t, t, (u, v) => u * v))
       const spt = filter(zip(p, t, (u, v) => u * v))
-      const q = Float64Array.from(mp.data, (m1, i) => {
+      const q = new Float64Array(mp.data.length)
+      for (let i = 0; i < q.length; i++) {
+        const m1 = mp.data[i] ?? 0
         const m2 = mt.data[i] ?? 0
         const vp = Math.max((spp.data[i] ?? 0) - m1 * m1, 0)
         const vt = Math.max((stt.data[i] ?? 0) - m2 * m2, 0)
         const cov = (spt.data[i] ?? 0) - m1 * m2
-        return (2 * m1 * m2 * (2 * cov)) / ((m1 * m1 + m2 * m2) * (vp + vt) + Number.EPSILON)
-      })
+        q[i] = (2 * m1 * m2 * (2 * cov)) / ((m1 * m1 + m2 * m2) * (vp + vt) + Number.EPSILON)
+      }
       values.push(croppedMean({ h: p.h, w: p.w, data: q }, pad))
     }
     return metricResult('universalImageQualityIndex', mean(values), (a[0]?.h ?? 0) * (a[0]?.w ?? 0))
@@ -621,10 +627,11 @@ export const relativeAverageSpectralError: MetricFunction<[TensorLike, TensorLik
           meanTrue[i] = (meanTrue[i] ?? 0) + (m.data[i] ?? 0) / n
         }
       }
-      const map = Float64Array.from(sq, (s, i) => {
+      const map = new Float64Array(sq.length)
+      for (let i = 0; i < map.length; i++) {
         const m = meanTrue[i] ?? 0
-        return m === 0 ? 0 : (100 / m) * Math.sqrt(s / n)
-      })
+        map[i] = m === 0 ? 0 : (100 / m) * Math.sqrt((sq[i] ?? 0) / n)
+      }
       // numpy's round half to even of ws / 2.
       const half = ws / 2
       const s = half % 1 === 0.5 ? 2 * Math.round(half / 2) : Math.round(half)

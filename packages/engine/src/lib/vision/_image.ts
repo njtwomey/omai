@@ -24,7 +24,7 @@ export type PointsLike = TensorLike | readonly (readonly number[])[]
 /** The primal values of an input as float64 (a fresh copy). */
 export function valuesOf(x: TensorLike): { readonly data: Float64Array; readonly shape: readonly number[] } {
   const v = primalOf((promoteFloat(x) as [Value])[0])
-  return { data: Float64Array.from(v.data, Number), shape: [...v.shape] }
+  return { data: Float64Array.from(v.data), shape: [...v.shape] }
 }
 
 /** An image input as a raster; `[H, W]` and `[H, W, C]` are accepted. */

@@ -5,9 +5,10 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type BorderMode, extendIndex, padModeOf } from '../../numerics/convolution/index.ts'
+import { type BorderMode, padModeOf } from '../../numerics/convolution/index.ts'
 import { add, fromStorage, mul, primalOf, sqrt, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
 import { axisOf, float } from '../_shared.ts'
+import { extendedCopy } from './_extended.ts'
 import { type BorderOptions, convolveNd, correlate1d } from './correlate.ts'
 
 // Image filters as scipy.ndimage and scikit-image define them: Gaussian (with derivatives), uniform, rank (median,
@@ -185,12 +186,52 @@ export interface RankOptions extends BorderOptions {
   readonly origin?: number | readonly number[]
 }
 
+/** What a rank filter takes from a window: its minimum, its maximum, or the entry of a rank (a function of the window's length). */
+type RankPick = 'min' | 'max' | ((length: number) => number)
+
+/**
+ * The entry of rank `k` of a window, the value `window.sort()[k]` has (0 for a rank the window does not have). The window is left
+ * in some order. With no NaN and no negative zero in the data (`plain`) the entry is found by selection; otherwise the sort of a
+ * typed array decides how the NaNs and the two zeros order.
+ */
+function entryOfRank(window: Float64Array, k: number, plain: boolean): number {
+  if (!(Number.isInteger(k) && k >= 0 && k < window.length)) return 0
+  if (!plain) return window.sort()[k] ?? 0
+  let lo = 0
+  let hi = window.length - 1
+  while (lo < hi) {
+    const pivot = window[(lo + hi) >> 1] ?? 0
+    let i = lo
+    let j = hi
+    while (i <= j) {
+      while ((window[i] ?? 0) < pivot) i++
+      while ((window[j] ?? 0) > pivot) j--
+      if (i <= j) {
+        const t = window[i] ?? 0
+        window[i] = window[j] ?? 0
+        window[j] = t
+        i++
+        j--
+      }
+    }
+    if (k <= j) hi = j
+    else if (k >= i) lo = i
+    else return window[k] ?? 0
+  }
+  return window[k] ?? 0
+}
+
+/**
+ * A rank filter over an array of any rank: the box around each element read through the border rule, and the minimum, maximum or
+ * entry of a rank of its values. The array is extended once (every axis by the box's size less one), and each box is the values
+ * at fixed offsets from its corner in the extended copy.
+ */
 function rankFilterOf(
   x: TensorLike,
   size: number | readonly number[],
   options: RankOptions,
   name: string,
-  pick: (window: Float64Array) => number,
+  pick: RankPick,
 ): Tensor {
   const v = primalOf(float(x))
   const shape = v.shape
@@ -200,44 +241,55 @@ function rankFilterOf(
   const mode = padModeOf(options.mode ?? 'reflect')
   const cval = options.cval ?? 0
   const data = v.data
-  const strides = new Array<number>(rank).fill(1)
-  for (let d = rank - 2; d >= 0; d--) strides[d] = (strides[d + 1] ?? 1) * (shape[d + 1] ?? 1)
   const total = data.length
   const wsize = sizes.reduce((a, b) => a * b, 1)
   const window = new Float64Array(wsize)
   const out = new Float64Array(total)
-  const pos = new Array<number>(rank).fill(0)
-  const off = new Array<number>(rank).fill(0)
-  for (let flat = 0; flat < total; flat++) {
-    let rem = flat
+  if (total === 0) return fromStorage(out, [...shape], 'float64')
+  // The entry of the rank is the same for every box: the rank's validity is decided before the first box, as the first box decides it.
+  const at = typeof pick === 'function' ? pick(window.length) : 0
+  const copy = extendedCopy(data, shape, sizes, origins, mode, cval)
+  const padded = copy.values
+  const pstrides = copy.strides
+  const plain = copy.plain
+  // The offset in the extended copy of each box position, the last axis fastest (the order the box was read in).
+  const offsets = new Int32Array(wsize)
+  for (let w = 0; w < wsize; w++) {
+    let r = w
+    let off = 0
     for (let d = rank - 1; d >= 0; d--) {
-      pos[d] = rem % (shape[d] ?? 1)
-      rem = Math.floor(rem / (shape[d] ?? 1))
+      const s = sizes[d] ?? 1
+      off += (r % s) * (pstrides[d] ?? 0)
+      r = Math.floor(r / s)
     }
-    for (let w = 0; w < wsize; w++) {
-      let r = w
-      for (let d = rank - 1; d >= 0; d--) {
-        off[d] = r % (sizes[d] ?? 1)
-        r = Math.floor(r / (sizes[d] ?? 1))
-      }
-      let idx = 0
-      let outside = false
-      for (let d = 0; d < rank; d++) {
-        const n = shape[d] ?? 1
-        const i = extendIndex(
-          (pos[d] ?? 0) + (off[d] ?? 0) - Math.floor((sizes[d] ?? 1) / 2) - (origins[d] ?? 0),
-          n,
-          mode,
-        )
-        if (i < 0) {
-          outside = true
-          break
-        }
-        idx += i * (strides[d] ?? 1)
-      }
-      window[w] = outside ? cval : Number(data[idx] ?? 0)
+    offsets[w] = off
+  }
+  const last = rank === 0 ? 1 : (shape[rank - 1] ?? 1)
+  const rows = total / last
+  for (let r = 0; r < rows; r++) {
+    let rem = r
+    let rowBase = 0
+    for (let d = rank - 2; d >= 0; d--) {
+      const n = shape[d] ?? 1
+      const j = rem % n
+      rem = (rem - j) / n
+      rowBase += j * (pstrides[d] ?? 0)
     }
-    out[flat] = pick(window)
+    for (let x = 0; x < last; x++) {
+      const base = rowBase + x
+      if (pick === 'min') {
+        let m = Number.POSITIVE_INFINITY
+        for (let w = 0; w < wsize; w++) m = Math.min(m, padded[base + (offsets[w] ?? 0)] ?? 0)
+        out[r * last + x] = m
+      } else if (pick === 'max') {
+        let m = Number.NEGATIVE_INFINITY
+        for (let w = 0; w < wsize; w++) m = Math.max(m, padded[base + (offsets[w] ?? 0)] ?? 0)
+        out[r * last + x] = m
+      } else {
+        for (let w = 0; w < wsize; w++) window[w] = padded[base + (offsets[w] ?? 0)] ?? 0
+        out[r * last + x] = entryOfRank(window, at, plain)
+      }
+    }
   }
   return fromStorage(out, [...shape], 'float64')
 }
@@ -265,10 +317,10 @@ export function rankFilter(
   size: number | readonly number[],
   options: RankOptions = {},
 ): Tensor {
-  return rankFilterOf(x, size, options, 'rankFilter', (w) => {
-    const r = rank < 0 ? w.length + rank : rank
-    if (r < 0 || r >= w.length) throw new OmaiError('value', 'rankFilter: rank out of range')
-    return w.sort()[r] ?? 0
+  return rankFilterOf(x, size, options, 'rankFilter', (length) => {
+    const r = rank < 0 ? length + rank : rank
+    if (r < 0 || r >= length) throw new OmaiError('value', 'rankFilter: rank out of range')
+    return r
   })
 }
 
@@ -288,7 +340,7 @@ export function rankFilter(
  * ```
  */
 export function medianFilter(x: TensorLike, size: number | readonly number[], options: RankOptions = {}): Tensor {
-  return rankFilterOf(x, size, options, 'medianFilter', (w) => w.sort()[Math.floor(w.length / 2)] ?? 0)
+  return rankFilterOf(x, size, options, 'medianFilter', (length) => Math.floor(length / 2))
 }
 
 /**
@@ -307,11 +359,7 @@ export function medianFilter(x: TensorLike, size: number | readonly number[], op
  * ```
  */
 export function minimumFilter(x: TensorLike, size: number | readonly number[], options: RankOptions = {}): Tensor {
-  return rankFilterOf(x, size, options, 'minimumFilter', (w) => {
-    let m = Number.POSITIVE_INFINITY
-    for (const v of w) m = Math.min(m, v)
-    return m
-  })
+  return rankFilterOf(x, size, options, 'minimumFilter', 'min')
 }
 
 /**
@@ -330,11 +378,7 @@ export function minimumFilter(x: TensorLike, size: number | readonly number[], o
  * ```
  */
 export function maximumFilter(x: TensorLike, size: number | readonly number[], options: RankOptions = {}): Tensor {
-  return rankFilterOf(x, size, options, 'maximumFilter', (w) => {
-    let m = Number.NEGATIVE_INFINITY
-    for (const v of w) m = Math.max(m, v)
-    return m
-  })
+  return rankFilterOf(x, size, options, 'maximumFilter', 'max')
 }
 
 /**
@@ -362,10 +406,9 @@ export function percentileFilter(
 ): Tensor {
   const p = percentile < 0 ? 100 + percentile : percentile
   if (p < 0 || p > 100) throw new OmaiError('value', 'percentileFilter: percentile out of range')
-  return rankFilterOf(x, size, options, 'percentileFilter', (w) => {
-    let r = Math.trunc((w.length * p) / 100)
-    if (r === w.length) r = w.length - 1
-    return w.sort()[r] ?? 0
+  return rankFilterOf(x, size, options, 'percentileFilter', (length) => {
+    const r = Math.trunc((length * p) / 100)
+    return r === length ? length - 1 : r
   })
 }
 
@@ -579,7 +622,7 @@ export function bilateralFilter(x: TensorLike, options: BilateralOptions = {}): 
   const h = shape[0] ?? 0
   const w = shape[1] ?? 0
   const c = shape[2] ?? 1
-  const data = Float64Array.from(v.data, Number)
+  const data = Float64Array.from(v.data)
   const sigmaS = options.sigmaSpatial ?? 1
   const win = options.winSize ?? Math.max(5, 2 * Math.ceil(3 * sigmaS) + 1)
   let sigmaC = options.sigmaColor
@@ -594,25 +637,35 @@ export function bilateralFilter(x: TensorLike, options: BilateralOptions = {}): 
   const cval = options.cval ?? 0
   const half = Math.floor(win / 2)
   const out = new Float64Array(data.length)
-  const value = (y: number, xx: number, k: number): number => {
-    const yi = extendIndex(y, h, mode)
-    const xi = extendIndex(xx, w, mode)
-    return yi < 0 || xi < 0 ? cval : (data[(yi * w + xi) * c + k] ?? 0)
-  }
+  if (h === 0 || w === 0) return fromStorage(out, [...shape], 'float64')
+  // The image extended by the window's half width under the border rule (the constant where the rule gives no pixel), so that every
+  // window is a block of the copy; the colour channels are an axis the window does not extend along.
+  const pad = Math.max(0, half)
+  const side = Math.max(0, 2 * half + 1)
+  const copy = extendedCopy(data, shape, shape.length === 3 ? [side, side, 1] : [side, side], [0, 0, 0], mode, cval)
+  const padded = copy.values
+  const pw = w + 2 * pad
+  // The spatial part of the exponent of each offset in the window.
+  const spatial = new Float64Array(side * side)
+  for (let dy = -half; dy <= half; dy++)
+    for (let dx = -half; dx <= half; dx++)
+      spatial[(dy + half) * side + dx + half] = -(dy * dy + dx * dx) / (2 * sigmaS * sigmaS)
   const acc = new Float64Array(c)
   for (let y = 0; y < h; y++)
     for (let xx = 0; xx < w; xx++) {
+      const centre = (y * w + xx) * c
       acc.fill(0)
       let total = 0
       for (let dy = -half; dy <= half; dy++)
         for (let dx = -half; dx <= half; dx++) {
+          const at = ((y + dy + pad) * pw + xx + dx + pad) * c
           let d2 = 0
-          for (let k = 0; k < c; k++) d2 += (value(y + dy, xx + dx, k) - (data[(y * w + xx) * c + k] ?? 0)) ** 2
-          const wt = Math.exp(-(dy * dy + dx * dx) / (2 * sigmaS * sigmaS) - d2 / (2 * sigmaC * sigmaC))
+          for (let k = 0; k < c; k++) d2 += ((padded[at + k] ?? 0) - (data[centre + k] ?? 0)) ** 2
+          const wt = Math.exp((spatial[(dy + half) * side + dx + half] ?? 0) - d2 / (2 * sigmaC * sigmaC))
           total += wt
-          for (let k = 0; k < c; k++) acc[k] = (acc[k] ?? 0) + wt * value(y + dy, xx + dx, k)
+          for (let k = 0; k < c; k++) acc[k] = (acc[k] ?? 0) + wt * (padded[at + k] ?? 0)
         }
-      for (let k = 0; k < c; k++) out[(y * w + xx) * c + k] = (acc[k] ?? 0) / total
+      for (let k = 0; k < c; k++) out[centre + k] = (acc[k] ?? 0) / total
     }
   return fromStorage(out, [...shape], 'float64')
 }

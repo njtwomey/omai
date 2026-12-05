@@ -26,7 +26,25 @@ export interface DisparityOptions {
   readonly maxDiff?: number
 }
 
-/** The cost volume [h][w][d] of matching left (y, x) with right (y, x - d). */
+/**
+ * An image extended by `pad` pixels on every side by replicating its border: `(h + 2 pad) x (w + 2 pad)`, row-major. A window
+ * that reaches past the border then reads the replicated pixel without clamping its coordinates.
+ */
+function replicated(img: Float64Array, h: number, w: number, pad: number): Float64Array {
+  const ph = h + 2 * pad
+  const pw = w + 2 * pad
+  const out = new Float64Array(ph * pw)
+  for (let y = 0; y < ph; y++) {
+    const row = Math.min(h - 1, Math.max(0, y - pad)) * w
+    for (let x = 0; x < pw; x++) out[y * pw + x] = img[row + Math.min(w - 1, Math.max(0, x - pad))] ?? 0
+  }
+  return out
+}
+
+/**
+ * The cost volume [h][w][d] of matching left (y, x) with right (y, x - d): the cost of each window summed over the window's rows and,
+ * in a row, its columns, over copies of the images extended by the window's half width.
+ */
 function costVolume(
   L: Float64Array,
   R: Float64Array,
@@ -39,31 +57,43 @@ function costVolume(
   rightReference: boolean,
 ): Float64Array {
   const vol = new Float64Array(h * w * nd).fill(Number.POSITIVE_INFINITY)
-  const at = (img: Float64Array, y: number, x: number): number =>
-    img[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))] ?? 0
+  // Reference left: compare left (x) with right (x - d); reference right: right (x) with left (x + d).
+  const pad = Math.max(0, half)
+  const A = replicated(rightReference ? R : L, h, w, pad)
+  const B = replicated(rightReference ? L : R, h, w, pad)
+  const pw = w + 2 * pad
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       for (let k = 0; k < nd; k++) {
         const d = dmin + k
-        // Reference left: compare left (x) with right (x - d); reference right: right (x) with left (x + d).
         const xo = rightReference ? x + d : x - d
         if (xo < 0 || xo >= w) continue
-        const A = rightReference ? R : L
-        const B = rightReference ? L : R
         let s = 0
-        let sa = 0
-        let sb = 0
-        let saa = 0
-        let sbb = 0
-        let sab = 0
-        let n = 0
-        for (let dy = -half; dy <= half; dy++)
-          for (let dx = -half; dx <= half; dx++) {
-            const a = at(A, y + dy, x + dx)
-            const b = at(B, y + dy, xo + dx)
-            if (cost === 'sad') s += Math.abs(a - b)
-            else if (cost === 'ssd') s += (a - b) ** 2
-            else {
+        if (cost === 'sad') {
+          for (let dy = -half; dy <= half; dy++) {
+            const ra = (y + dy + pad) * pw + x + pad
+            const rb = (y + dy + pad) * pw + xo + pad
+            for (let dx = -half; dx <= half; dx++) s += Math.abs((A[ra + dx] ?? 0) - (B[rb + dx] ?? 0))
+          }
+        } else if (cost === 'ssd') {
+          for (let dy = -half; dy <= half; dy++) {
+            const ra = (y + dy + pad) * pw + x + pad
+            const rb = (y + dy + pad) * pw + xo + pad
+            for (let dx = -half; dx <= half; dx++) s += ((A[ra + dx] ?? 0) - (B[rb + dx] ?? 0)) ** 2
+          }
+        } else {
+          let sa = 0
+          let sb = 0
+          let saa = 0
+          let sbb = 0
+          let sab = 0
+          let n = 0
+          for (let dy = -half; dy <= half; dy++) {
+            const ra = (y + dy + pad) * pw + x + pad
+            const rb = (y + dy + pad) * pw + xo + pad
+            for (let dx = -half; dx <= half; dx++) {
+              const a = A[ra + dx] ?? 0
+              const b = B[rb + dx] ?? 0
               sa += a
               sb += b
               saa += a * a
@@ -72,7 +102,6 @@ function costVolume(
               n++
             }
           }
-        if (cost === 'ncc') {
           const va = saa - (sa * sa) / n
           const vb = sbb - (sb * sb) / n
           const cov = sab - (sa * sb) / n
@@ -110,14 +139,15 @@ function winners(vol: Float64Array, h: number, w: number, dmin: number, nd: numb
 }
 
 function consistency(dl: Float64Array, dr: Float64Array, w: number, maxDiff: number): Float64Array {
-  return Float64Array.from(dl, (d, p) => {
-    if (d < 0) return -1
+  const out = new Float64Array(dl.length)
+  for (let p = 0; p < dl.length; p++) {
+    const d = dl[p] ?? 0
     const x = p % w
     const xr = Math.round(x - d)
-    if (xr < 0 || xr >= w) return -1
     const e = dr[p - x + xr] ?? -1
-    return e >= 0 && Math.abs(d - e) <= maxDiff ? d : -1
-  })
+    out[p] = d < 0 || xr < 0 || xr >= w ? -1 : e >= 0 && Math.abs(d - e) <= maxDiff ? d : -1
+  }
+  return out
 }
 
 function pairOf(
@@ -293,11 +323,12 @@ export function semiGlobalMatching(
  */
 export function disparityToDepth(disparity: TensorLike, focal: number, baseline: number): Tensor {
   const d = greyOf(disparity, 'disparityToDepth')
-  return imageTensor(
-    Float64Array.from(d.data, (v) => (v > 0 ? (focal * baseline) / v : 0)),
-    d.h,
-    d.w,
-  )
+  const depth = new Float64Array(d.data.length)
+  for (let i = 0; i < depth.length; i++) {
+    const v = d.data[i] ?? 0
+    depth[i] = v > 0 ? (focal * baseline) / v : 0
+  }
+  return imageTensor(depth, d.h, d.w)
 }
 
 /**

@@ -14,8 +14,15 @@ import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trac
 import { greyOf, imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
 
 /** The channel planes of a raster. */
-const planesOf = (r: Raster): Float64Array[] =>
-  Array.from({ length: r.c }, (_, k) => Float64Array.from({ length: r.h * r.w }, (_, i) => r.data[i * r.c + k] ?? 0))
+const planesOf = (r: Raster): Float64Array[] => {
+  const planes: Float64Array[] = []
+  for (let k = 0; k < r.c; k++) {
+    const plane = new Float64Array(r.h * r.w)
+    for (let i = 0; i < plane.length; i++) plane[i] = r.data[i * r.c + k] ?? 0
+    planes.push(plane)
+  }
+  return planes
+}
 
 const fromPlanes = (r: Raster, planes: readonly Float64Array[]): Tensor => {
   const out = new Float64Array(r.h * r.w * r.c)
@@ -60,27 +67,39 @@ export function nonLocalMeans(x: TensorLike, options: NonLocalMeansOptions = {})
   const d = options.searchRadius ?? 6
   const hh = (options.h ?? 0.1) ** 2
   const s2 = 2 * (options.sigma ?? 0) ** 2
-  const mirror = (i: number, n: number): number => {
-    let k = i
-    while (k < 0 || k >= n) k = k < 0 ? -k : 2 * (n - 1) - k
-    return n === 1 ? 0 : k
-  }
-  const px = (y: number, xx: number, k: number): number => r.data[(mirror(y, h) * w + mirror(xx, w)) * c + k] ?? 0
   const npatch = (2 * half + 1) ** 2 * c
   const out = new Float64Array(r.data.length)
+  if (h === 0 || w === 0) return rasterTensor({ ...r, data: out })
+  // The image mirrored at its borders (without repeating the edge row) by the patch's half width on every side: every patch,
+  // whatever pixel it is centred on, is then a block of this copy, read without the mirroring.
+  const pad = Math.max(0, half)
+  const pw = w + 2 * pad
+  const mirrored = new Float64Array((h + 2 * pad) * pw * c)
+  for (let y = 0; y < h + 2 * pad; y++) {
+    const sy = mirror(y - pad, h)
+    for (let xx = 0; xx < pw; xx++) {
+      const sx = mirror(xx - pad, w)
+      for (let k = 0; k < c; k++) mirrored[(y * pw + xx) * c + k] = r.data[(sy * w + sx) * c + k] ?? 0
+    }
+  }
+  const rowLength = (2 * half + 1) * c
+  const acc = new Float64Array(c)
   for (let y = 0; y < h; y++)
     for (let xx = 0; xx < w; xx++) {
-      const acc = new Float64Array(c)
+      acc.fill(0)
       let total = 0
       for (let dy = -d; dy <= d; dy++)
         for (let dx = -d; dx <= d; dx++) {
           const y2 = y + dy
           const x2 = xx + dx
           if (y2 < 0 || y2 >= h || x2 < 0 || x2 >= w) continue
+          // The patches' rows are runs of (2 half + 1) pixels of c values, summed in order: row by row, pixel by pixel, channel by channel.
           let dist = 0
-          for (let py = -half; py <= half; py++)
-            for (let pxx = -half; pxx <= half; pxx++)
-              for (let k = 0; k < c; k++) dist += (px(y + py, xx + pxx, k) - px(y2 + py, x2 + pxx, k)) ** 2
+          for (let py = 0; py <= 2 * half; py++) {
+            const ia = ((y + py) * pw + xx) * c
+            const ib = ((y2 + py) * pw + x2) * c
+            for (let t = 0; t < rowLength; t++) dist += ((mirrored[ia + t] ?? 0) - (mirrored[ib + t] ?? 0)) ** 2
+          }
           const wgt = Math.exp(-Math.max(dist / npatch - s2, 0) / hh)
           total += wgt
           for (let k = 0; k < c; k++) acc[k] = (acc[k] ?? 0) + wgt * (r.data[(y2 * w + x2) * c + k] ?? 0)
@@ -88,6 +107,14 @@ export function nonLocalMeans(x: TensorLike, options: NonLocalMeansOptions = {})
       for (let k = 0; k < c; k++) out[(y * w + xx) * c + k] = (acc[k] ?? 0) / total
     }
   return rasterTensor({ ...r, data: out })
+}
+
+/** The index of position `i` of an axis of length `n` when the axis is mirrored at its ends (the edge sample not repeated). */
+function mirror(i: number, n: number): number {
+  if (n === 1) return 0
+  let k = i
+  while (k < 0 || k >= n) k = k < 0 ? -k : 2 * (n - 1) - k
+  return k
 }
 
 /** Chambolle's projection algorithm on one plane (scikit-image's _denoise_tv_chambolle_nd for 2-D). */
@@ -111,12 +138,14 @@ function tvChambolle(
   const tau = 1 / 4
   for (let i = 0; i < maxIter; i++) {
     if (i > 0) {
-      d = Float64Array.from({ length: n }, (_, k) => -((p0[k] ?? 0) + (p1[k] ?? 0)))
+      d = new Float64Array(n)
+      for (let k = 0; k < n; k++) d[k] = -((p0[k] ?? 0) + (p1[k] ?? 0))
       for (let y = 1; y < h; y++)
         for (let x = 0; x < w; x++) d[y * w + x] = (d[y * w + x] ?? 0) + (p0[(y - 1) * w + x] ?? 0)
       for (let y = 0; y < h; y++)
         for (let x = 1; x < w; x++) d[y * w + x] = (d[y * w + x] ?? 0) + (p1[y * w + x - 1] ?? 0)
-      out = Float64Array.from(img, (v, k) => v + (d[k] ?? 0))
+      out = new Float64Array(n)
+      for (let k = 0; k < n; k++) out[k] = (img[k] ?? 0) + (d[k] ?? 0)
     } else out = img
     let E = 0
     for (const v of d) E += v * v
@@ -306,19 +335,29 @@ export function guidedFilter(
   const size = 2 * (options.radius ?? 2) + 1
   const eps = options.eps ?? 0.01
   const mean = (d: Float64Array): Float64Array =>
-    Float64Array.from(primalOf(image.uniformFilter(imageTensor(d, I.h, I.w), size, { mode: 'nearest' })).data, Number)
+    Float64Array.from(primalOf(image.uniformFilter(imageTensor(d, I.h, I.w), size, { mode: 'nearest' })).data)
   const mI = mean(I.data)
   const mp = mean(p.data)
-  const mIp = mean(Float64Array.from(I.data, (v, i) => v * (p.data[i] ?? 0)))
-  const mII = mean(Float64Array.from(I.data, (v) => v * v))
-  const a = Float64Array.from(
-    mIp,
-    (v, i) => (v - (mI[i] ?? 0) * (mp[i] ?? 0)) / ((mII[i] ?? 0) - (mI[i] ?? 0) ** 2 + eps),
-  )
-  const b = Float64Array.from(mp, (v, i) => v - (a[i] ?? 0) * (mI[i] ?? 0))
+  const n = I.data.length
+  const Ip = new Float64Array(n)
+  const II = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    Ip[i] = (I.data[i] ?? 0) * (p.data[i] ?? 0)
+    II[i] = (I.data[i] ?? 0) * (I.data[i] ?? 0)
+  }
+  const mIp = mean(Ip)
+  const mII = mean(II)
+  const a = new Float64Array(n)
+  const b = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    a[i] = ((mIp[i] ?? 0) - (mI[i] ?? 0) * (mp[i] ?? 0)) / ((mII[i] ?? 0) - (mI[i] ?? 0) ** 2 + eps)
+    b[i] = (mp[i] ?? 0) - (a[i] ?? 0) * (mI[i] ?? 0)
+  }
   const ma = mean(a)
   const mb = mean(b)
-  return rasterTensor({ ...p, data: Float64Array.from(I.data, (v, i) => (ma[i] ?? 0) * v + (mb[i] ?? 0)) })
+  const q = new Float64Array(n)
+  for (let i = 0; i < n; i++) q[i] = (ma[i] ?? 0) * (I.data[i] ?? 0) + (mb[i] ?? 0)
+  return rasterTensor({ ...p, data: q })
 }
 
 /** The state of {@link inpaintAlgorithm}. */

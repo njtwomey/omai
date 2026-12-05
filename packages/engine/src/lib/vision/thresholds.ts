@@ -62,7 +62,9 @@ export function threshold(
   }
   const f = rule[type]
   if (f === undefined) throw new OmaiError('value', `threshold: unknown type ${String(type)}`)
-  return { threshold: t, image: fromStorage(Float64Array.from(data, f), [...shape], 'float64') }
+  const out = new Float64Array(data.length)
+  for (let i = 0; i < out.length; i++) out[i] = f(data[i] ?? 0)
+  return { threshold: t, image: fromStorage(out, [...shape], 'float64') }
 }
 
 /**
@@ -167,22 +169,25 @@ export function adaptiveThreshold(x: TensorLike, options: AdaptiveThresholdOptio
   const block = options.blockSize ?? 11
   if (!(Number.isInteger(block) && block % 2 === 1 && block > 1))
     throw new OmaiError('value', 'adaptiveThreshold: the block size must be odd and above 1')
-  const levels = Float64Array.from(r.data, level)
+  const levels = new Float64Array(r.data.length)
+  for (let i = 0; i < levels.length; i++) levels[i] = level(r.data[i] ?? 0)
   const lt = imageTensor(levels, r.h, r.w)
   const local =
     (options.method ?? 'mean') === 'mean'
       ? primalOf(image.uniformFilter(lt, block, { mode: 'nearest' }))
       : gaussianBlur(lt, [block, block], 0, { border: 'replicate' })
-  const mean = Float64Array.from(local.data, (v) => clamp(roundHalfEven(Number(v)), 0, 255))
+  const mean = new Float64Array(local.data.length)
+  for (let i = 0; i < mean.length; i++) mean[i] = clamp(roundHalfEven(Number(local.data[i] ?? 0)), 0, 255)
   // OpenCV rounds the offset towards keeping fewer pixels: up for 'binary', down for 'binary-inv'.
   const delta = Math.round(255 * (options.C ?? 0) * 1e9) / 1e9
   const inv = (options.type ?? 'binary') === 'binary-inv'
   const idelta = inv ? Math.floor(delta) : Math.ceil(delta)
   const maxValue = options.maxValue ?? 1
-  const out = Float64Array.from(levels, (v, i) => {
-    const pass = v - (mean[i] ?? 0) > -idelta
-    return pass !== inv ? maxValue : 0
-  })
+  const out = new Float64Array(levels.length)
+  for (let i = 0; i < out.length; i++) {
+    const pass = (levels[i] ?? 0) - (mean[i] ?? 0) > -idelta
+    out[i] = pass !== inv ? maxValue : 0
+  }
   return rasterTensor({ ...r, data: out })
 }
 
@@ -258,10 +263,13 @@ function localMeanStd(x: TensorLike, windowSize: number, name: string): { m: Flo
     throw new OmaiError('value', `${name}: the window size must be odd and above 1`)
   const r = rasterOf(x, name)
   const t = rasterTensor(r)
-  const sq = rasterTensor({ ...r, data: Float64Array.from(r.data, (v) => v * v) })
-  const m = Float64Array.from(primalOf(image.uniformFilter(t, windowSize, { mode: 'mirror' })).data, Number)
+  const squares = new Float64Array(r.data.length)
+  for (let i = 0; i < squares.length; i++) squares[i] = (r.data[i] ?? 0) * (r.data[i] ?? 0)
+  const sq = rasterTensor({ ...r, data: squares })
+  const m = Float64Array.from(primalOf(image.uniformFilter(t, windowSize, { mode: 'mirror' })).data)
   const g2 = primalOf(image.uniformFilter(sq, windowSize, { mode: 'mirror' })).data
-  const s = Float64Array.from(m, (v, i) => Math.sqrt(Math.max(Number(g2[i] ?? 0) - v * v, 0)))
+  const s = new Float64Array(m.length)
+  for (let i = 0; i < s.length; i++) s[i] = Math.sqrt(Math.max(Number(g2[i] ?? 0) - (m[i] ?? 0) * (m[i] ?? 0), 0))
   return { m, s }
 }
 
@@ -286,11 +294,9 @@ export function thresholdNiblack(
 ): Tensor {
   const { m, s } = localMeanStd(x, options.windowSize ?? 15, 'thresholdNiblack')
   const k = options.k ?? 0.2
-  return fromStorage(
-    Float64Array.from(m, (v, i) => v - k * (s[i] ?? 0)),
-    [...valuesOf(x).shape],
-    'float64',
-  )
+  const out = new Float64Array(m.length)
+  for (let i = 0; i < out.length; i++) out[i] = (m[i] ?? 0) - k * (s[i] ?? 0)
+  return fromStorage(out, [...valuesOf(x).shape], 'float64')
 }
 
 /**
@@ -315,9 +321,7 @@ export function thresholdSauvola(
   const { m, s } = localMeanStd(x, options.windowSize ?? 15, 'thresholdSauvola')
   const k = options.k ?? 0.2
   const range = options.r ?? 1
-  return fromStorage(
-    Float64Array.from(m, (v, i) => v * (1 + k * ((s[i] ?? 0) / range - 1))),
-    [...valuesOf(x).shape],
-    'float64',
-  )
+  const out = new Float64Array(m.length)
+  for (let i = 0; i < out.length; i++) out[i] = (m[i] ?? 0) * (1 + k * ((s[i] ?? 0) / range - 1))
+  return fromStorage(out, [...valuesOf(x).shape], 'float64')
 }

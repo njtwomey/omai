@@ -15,5 +15,5 @@ export interface Plane {
 export function planeOf(x: TensorLike, name: string): Plane {
   const v = primalOf(float(x))
   if (v.shape.length !== 2) throw new OmaiError('shape', `${name}: images are [H, W]`)
-  return { h: v.shape[0] ?? 0, w: v.shape[1] ?? 0, data: Float64Array.from(v.data, Number) }
+  return { h: v.shape[0] ?? 0, w: v.shape[1] ?? 0, data: Float64Array.from(v.data) }
 }

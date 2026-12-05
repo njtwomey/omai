@@ -147,7 +147,8 @@ export function calcBackProject(
  */
 export function equalizeHist(x: TensorLike): Tensor {
   const r = greyOf(x, 'equalizeHist')
-  const levels = Int32Array.from(r.data, level)
+  const levels = new Int32Array(r.data.length)
+  for (let j = 0; j < levels.length; j++) levels[j] = level(r.data[j] ?? 0)
   const hist = new Int32Array(256)
   for (const v of levels) hist[v] = (hist[v] ?? 0) + 1
   let i = 0
@@ -164,7 +165,9 @@ export function equalizeHist(x: TensorLike): Tensor {
       lut[k] = clamp(roundHalfEven(f32(sum * scale)), 0, 255)
     }
   }
-  return rasterTensor({ ...r, data: Float64Array.from(levels, (v) => (lut[v] ?? 0) / 255) })
+  const out = new Float64Array(levels.length)
+  for (let j = 0; j < out.length; j++) out[j] = (lut[levels[j] ?? 0] ?? 0) / 255
+  return rasterTensor({ ...r, data: out })
 }
 
 /** Options of {@link clahe}. */
@@ -360,10 +363,11 @@ export function rescaleIntensity(
   }
   const [a, b] = options.inRange ?? [lo, hi]
   const [c, d] = options.outRange ?? [0, 1]
-  const out = Float64Array.from(data, (v) => {
-    const t = clamp(v, a, b)
-    return b === a ? c : ((t - a) / (b - a)) * (d - c) + c
-  })
+  const out = new Float64Array(data.length)
+  for (let i = 0; i < out.length; i++) {
+    const t = clamp(data[i] ?? 0, a, b)
+    out[i] = b === a ? c : ((t - a) / (b - a)) * (d - c) + c
+  }
   return fromStorage(out, [...shape], 'float64')
 }
 
@@ -430,7 +434,8 @@ export function normalize(
     const lo2 = Math.min(alpha, beta)
     const hi2 = Math.max(alpha, beta)
     const scale = hi > lo ? (hi2 - lo2) / (hi - lo) : 0
-    out = Float64Array.from(data, (v) => (v - lo) * scale + lo2)
+    out = new Float64Array(data.length)
+    for (let i = 0; i < out.length; i++) out[i] = ((data[i] ?? 0) - lo) * scale + lo2
   } else {
     let norm = 0
     for (const v of data) {
@@ -440,7 +445,8 @@ export function normalize(
     }
     if (type === 'l2') norm = Math.sqrt(norm)
     const scale = norm > 0 ? (options.alpha ?? 1) / norm : 0
-    out = Float64Array.from(data, (v) => v * scale)
+    out = new Float64Array(data.length)
+    for (let i = 0; i < out.length; i++) out[i] = (data[i] ?? 0) * scale
   }
   return fromStorage(out, [...shape], 'float64')
 }

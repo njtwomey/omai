@@ -29,7 +29,7 @@ function smoothed(x: TensorLike, sigma: number, name: string): Plane {
   const r = greyOf(x, name)
   const t = fromStorage(r.data, [r.h, r.w], 'float64')
   const data =
-    sigma > 0 ? Float64Array.from(primalOf(image.gaussianFilter(t, sigma, { mode: 'nearest' })).data, Number) : r.data
+    sigma > 0 ? Float64Array.from(primalOf(image.gaussianFilter(t, sigma, { mode: 'nearest' })).data) : r.data
   return { h: r.h, w: r.w, data }
 }
 

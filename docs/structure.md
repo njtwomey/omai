@@ -2351,7 +2351,10 @@ representations are in `optim/sparse.ts`.
 - `mass.ts`: MASS distance profiles (v2 by FFT, v3 chunked), the non-normalised variant, `distanceProfile` with the
   trivial-match exclusion zone.
 - `image/correlate.ts`: `correlate1d`, `convolve1d`, `correlateNd`, `convolveNd` with scipy.ndimage boundary modes and
-  origins (the kernel of the image filters below).
+  origins (the kernel of the image filters below). They are sums of shifted copies of the border-extended input, built from
+  tensor operations when an operand is traced (so they differentiate) and taken in one pass over the storage, the terms in the
+  same order and so the same bits, when nothing is. `image/_extended.ts` (private) holds the copy of an array extended for
+  windows that the rank filters, the grey morphology and the bilateral filter read blocks from.
 - `audio/scales.ts`: mel (HTK and Slaney), Bark (Traunmüller, Zwicker-Terhardt, Schroeder) and ERB scales, mel and
   FFT frequencies, ERB-spaced centre frequencies; differentiable.
 - `audio/filterbanks.ts`: mel and chroma filter banks (librosa.filters), gammatone filters (FIR and Slaney's IIR, as
@@ -3414,7 +3417,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
 - `cluster-validity.ts`: silhouette (`silhouetteScore`, `silhouetteSamples`, any distance or precomputed),
   Calinski-Harabasz, Davies-Bouldin and Dunn indices.
 - `detection.ts`: IoU, GIoU, DIoU and CIoU of boxes (`boxIou`, `generalizedBoxIou`, `distanceBoxIou`,
-  `completeBoxIou`); mean average precision (`detectionMeanAveragePrecision`: the COCO protocol with all twelve
+  `completeBoxIou`), and `boxIouAt`, one overlap from flat boxes with no allocation (greedy suppression and matching use it); mean average precision (`detectionMeanAveragePrecision`: the COCO protocol with all twelve
   COCOeval statistics, crowds and size ranges; VOC all-point and 2007 11-point, with difficult objects).
 - `segmentation.ts`: Dice (`diceCoefficient`), `maskIou`; Hausdorff distance (and HD95) for mask boundaries
   (`maskHausdorffDistance`, MONAI's definition with spacing); boundary F1; panoptic quality (with void and modified

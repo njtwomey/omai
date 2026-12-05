@@ -250,7 +250,7 @@ export function lucasKanade(
       options.windowSize !== undefined
         ? uniformFilter(t, options.windowSize, { mode: 'nearest' })
         : gaussianFilter(t, options.sigma ?? 2, { mode: 'nearest' })
-    return Float64Array.from(primalOf(s).data, Number)
+    return Float64Array.from(primalOf(s).data)
   }
   const prod = (p: Float64Array, q: Float64Array): Float64Array => Float64Array.from(p, (v, i) => v * (q[i] ?? 0))
   const sxx = smooth(prod(ix, ix))
