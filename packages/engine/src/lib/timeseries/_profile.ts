@@ -112,12 +112,152 @@ export function correlationState(l: number, k: number): CorrelationState {
   }
 }
 
+/** The four covariance terms of the O(1) update, per window of a series: the new sample and the dropped one, each less the mean of m - 1. */
+interface CovarianceTerms {
+  /** `t[j + m - 1] - meanM1[j]`: the sample that enters window j. */
+  readonly entering: Float64Array
+  /** `t[j - 1] - meanM1[j]` (the last sample for j = 0): the sample that left. */
+  readonly leaving: Float64Array
+}
+
+function covarianceTerms(s: DiagonalStats): CovarianceTerms {
+  const l = s.n - s.m + 1
+  const entering = new Float64Array(l)
+  const leaving = new Float64Array(l)
+  for (let j = 0; j < l; j++) {
+    entering[j] = (s.t[j + s.m - 1] ?? 0) - (s.meanM1[j] ?? 0)
+    leaving[j] = (j === 0 ? (s.t[s.n - 1] ?? 0) : (s.t[j - 1] ?? 0)) - (s.meanM1[j] ?? 0)
+  }
+  return { entering, leaving }
+}
+
+/** The covariance of the windows at i of a and at j of b, from their samples: where a diagonal starts, the update takes over. */
+function windowCovariance(a: DiagonalStats, b: DiagonalStats, i: number, j: number): number {
+  const mb = b.mean[j] ?? 0
+  const ma = a.mean[i] ?? 0
+  let s = 0
+  for (let q = 0; q < a.m; q++) s += ((b.t[j + q] ?? 0) - mb) * ((a.t[i + q] ?? 0) - ma)
+  return s * (1 / a.m)
+}
+
 /**
  * STUMPY's z-normalised diagonal kernel (_compute_diagonal): along each diagonal j = i + g, the covariance of the
  * windows by the O(1) update cov += (m - 1) / m^2 (a_j b_i - c_j d_i), the Pearson correlation, top-k insertion for
- * row i (and row j for self-joins) and the left and right neighbours.
+ * row i (and row j for self-joins) and the left and right neighbours. The four terms of the update depend on one index each
+ * and are computed once per window, not at every pair, and with k = 1 (the default) the top-k is a running best in
+ * loops of their own for a self-join and for an AB-join; any other k takes the general loop. All of them give the
+ * values of the formulas written out at every pair, to the bit.
  */
 export function correlationDiagonals(
+  a: DiagonalStats,
+  b: DiagonalStats,
+  diags: readonly number[],
+  state: CorrelationState,
+  k: number,
+  selfJoin: boolean,
+): void {
+  if (k === 1 && selfJoin && a === b) selfJoinDiagonals(a, diags, state)
+  else if (k === 1 && !selfJoin) abJoinDiagonals(a, b, diags, state)
+  else generalDiagonals(a, b, diags, state, k, selfJoin)
+}
+
+// The loops below read arrays at indices that are inside them (the windows of each series), cast and not guarded with
+// `?? 0`, which makes them twice as slow; they also keep few arrays live at once, which the compiler needs for its registers.
+
+/** {@link correlationDiagonals} for k = 1 in a self-join, both series being one. */
+function selfJoinDiagonals(a: DiagonalStats, diags: readonly number[], state: CorrelationState): void {
+  const m = a.m
+  const l = a.n - m + 1
+  const constant = (m - 1) * (1 / m) * (1 / m)
+  const { entering, leaving } = covarianceTerms(a)
+  const sigma = a.sigmaInverse
+  const finite = a.isFinite
+  const flat = a.isConstant
+  const { rho, I, rhoL, IL, rhoR, IR } = state
+  for (const g of diags) {
+    const start = g >= 0 ? 0 : -g
+    const stop = Math.min(l, l - g)
+    let cov = 0
+    for (let i = start; i < stop; i++) {
+      const j = i + g
+      // Only the first window of a diagonal is at the start of a series.
+      if (i === start) cov = windowCovariance(a, a, i, j)
+      else
+        cov +=
+          constant *
+          ((entering[j] as number) * (entering[i] as number) - (leaving[j] as number) * (leaving[i] as number))
+      if (finite[j] !== 1 || finite[i] !== 1) continue
+      let pearson: number
+      if (flat[j] === 1 && flat[i] === 1) pearson = 1
+      else if (flat[j] === 1 || flat[i] === 1) pearson = 0.5
+      else pearson = Math.min(1, cov * (sigma[j] as number) * (sigma[i] as number))
+      if (pearson > (rho[i] as number)) {
+        rho[i] = pearson
+        I[i] = j
+      }
+      if (pearson > (rho[j] as number)) {
+        rho[j] = pearson
+        I[j] = i
+      }
+      if (i < j) {
+        if (pearson > (rhoL[j] as number)) {
+          rhoL[j] = pearson
+          IL[j] = i
+        }
+        if (pearson > (rhoR[i] as number)) {
+          rhoR[i] = pearson
+          IR[i] = j
+        }
+      }
+    }
+  }
+}
+
+/** {@link correlationDiagonals} for k = 1 in an AB-join: only the windows of a have neighbours. */
+function abJoinDiagonals(a: DiagonalStats, b: DiagonalStats, diags: readonly number[], state: CorrelationState): void {
+  const m = a.m
+  const lA = a.n - m + 1
+  const lB = b.n - m + 1
+  const constant = (m - 1) * (1 / m) * (1 / m)
+  const termsB = covarianceTerms(b)
+  const termsA = covarianceTerms(a)
+  const enteringB = termsB.entering
+  const leavingB = termsB.leaving
+  const enteringA = termsA.entering
+  const leavingA = termsA.leaving
+  const sigmaB = b.sigmaInverse
+  const sigmaA = a.sigmaInverse
+  const finiteB = b.isFinite
+  const finiteA = a.isFinite
+  const flatB = b.isConstant
+  const flatA = a.isConstant
+  const { rho, I } = state
+  for (const g of diags) {
+    const start = g >= 0 ? 0 : -g
+    const stop = Math.min(lA, lB - g)
+    let cov = 0
+    for (let i = start; i < stop; i++) {
+      const j = i + g
+      if (i === start) cov = windowCovariance(a, b, i, j)
+      else
+        cov +=
+          constant *
+          ((enteringB[j] as number) * (enteringA[i] as number) - (leavingB[j] as number) * (leavingA[i] as number))
+      if (finiteB[j] !== 1 || finiteA[i] !== 1) continue
+      let pearson: number
+      if (flatB[j] === 1 && flatA[i] === 1) pearson = 1
+      else if (flatB[j] === 1 || flatA[i] === 1) pearson = 0.5
+      else pearson = Math.min(1, cov * (sigmaB[j] as number) * (sigmaA[i] as number))
+      if (pearson > (rho[i] as number)) {
+        rho[i] = pearson
+        I[i] = j
+      }
+    }
+  }
+}
+
+/** {@link correlationDiagonals} for any k: the top-k insertion of STUMPY's kernel. */
+function generalDiagonals(
   a: DiagonalStats,
   b: DiagonalStats,
   diags: readonly number[],
@@ -128,12 +268,9 @@ export function correlationDiagonals(
   const m = a.m
   const lA = a.n - m + 1
   const lB = b.n - m + 1
-  const mInv = 1 / m
-  const constant = (m - 1) * mInv * mInv
-  const covA = (j: number): number => (b.t[j + m - 1] ?? 0) - (b.meanM1[j] ?? 0)
-  const covB = (i: number): number => (a.t[i + m - 1] ?? 0) - (a.meanM1[i] ?? 0)
-  const covC = (j: number): number => (j === 0 ? (b.t[b.n - 1] ?? 0) : (b.t[j - 1] ?? 0)) - (b.meanM1[j] ?? 0)
-  const covD = (i: number): number => (i === 0 ? (a.t[a.n - 1] ?? 0) : (a.t[i - 1] ?? 0)) - (a.meanM1[i] ?? 0)
+  const constant = (m - 1) * (1 / m) * (1 / m)
+  const termsB = covarianceTerms(b)
+  const termsA = a === b ? termsB : covarianceTerms(a)
   const { rho, I, rhoL, IL, rhoR, IR } = state
   for (const g of diags) {
     const start = g >= 0 ? 0 : -g
@@ -141,27 +278,26 @@ export function correlationDiagonals(
     let cov = 0
     for (let i = start; i < stop; i++) {
       const j = i + g
-      if (i === 0 || j === 0) {
-        const mb = b.mean[j] ?? 0
-        const ma = a.mean[i] ?? 0
-        let s = 0
-        for (let q = 0; q < m; q++) s += ((b.t[j + q] ?? 0) - mb) * ((a.t[i + q] ?? 0) - ma)
-        cov = s * mInv
-      } else cov += constant * (covA(j) * covB(i) - covC(j) * covD(i))
+      if (i === start) cov = windowCovariance(a, b, i, j)
+      else
+        cov +=
+          constant *
+          ((termsB.entering[j] as number) * (termsA.entering[i] as number) -
+            (termsB.leaving[j] as number) * (termsA.leaving[i] as number))
       if (b.isFinite[j] !== 1 || a.isFinite[i] !== 1) continue
       let pearson: number
       if (b.isConstant[j] === 1 && a.isConstant[i] === 1) pearson = 1
       else if (b.isConstant[j] === 1 || a.isConstant[i] === 1) pearson = 0.5
-      else pearson = Math.min(1, cov * (b.sigmaInverse[j] ?? 0) * (a.sigmaInverse[i] ?? 0))
-      if (pearson > (rho[i * k] ?? 0)) insertLeft(rho, I, i * k, k, pearson, j)
+      else pearson = Math.min(1, cov * (b.sigmaInverse[j] as number) * (a.sigmaInverse[i] as number))
+      if (pearson > (rho[i * k] as number)) insertLeft(rho, I, i * k, k, pearson, j)
       if (selfJoin) {
-        if (pearson > (rho[j * k] ?? 0)) insertLeft(rho, I, j * k, k, pearson, i)
+        if (pearson > (rho[j * k] as number)) insertLeft(rho, I, j * k, k, pearson, i)
         if (i < j) {
-          if (pearson > (rhoL[j] ?? 0)) {
+          if (pearson > (rhoL[j] as number)) {
             rhoL[j] = pearson
             IL[j] = i
           }
-          if (pearson > (rhoR[i] ?? 0)) {
+          if (pearson > (rhoR[i] as number)) {
             rhoR[i] = pearson
             IR[i] = j
           }
@@ -191,17 +327,13 @@ export function profileFromCorrelations(
       I[i * k + q] = state.I[i * k + k - 1 - q] ?? -1
     }
   }
-  return {
-    m,
-    k,
-    exclusion,
-    P,
-    I,
-    PL: Float64Array.from(state.rhoL, dist),
-    IL: Int32Array.from(state.IL),
-    PR: Float64Array.from(state.rhoR, dist),
-    IR: Int32Array.from(state.IR),
+  const PL = new Float64Array(l)
+  const PR = new Float64Array(l)
+  for (let i = 0; i < l; i++) {
+    PL[i] = dist(state.rhoL[i] as number)
+    PR[i] = dist(state.rhoR[i] as number)
   }
+  return { m, k, exclusion, P, I, PL, IL: Int32Array.from(state.IL), PR, IR: Int32Array.from(state.IR) }
 }
 
 /** Distance state of the non-normalised kernel. */
