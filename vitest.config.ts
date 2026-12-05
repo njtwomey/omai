@@ -27,6 +27,9 @@ const isolate = !onCi
 // file on CI as well: sharing one made files fail depending on which ran first in a worker.
 const keepIsolation = { isolate: true }
 
+// The engine tests that replace a module with `vi.mock` (they count calls to a factorisation); see the project below.
+const mockingTests = ['src/lib/gp/relevance-vector.test.ts', 'src/lib/gp/regression.test.ts']
+
 // One Vitest run for the workspace. Packages resolve each other's source through the `source` export condition, so
 // tests never need a build.
 export default defineConfig({
@@ -43,8 +46,21 @@ export default defineConfig({
           name: 'engine',
           root: 'packages/engine',
           include: ['src/**/*.test.ts'],
+          exclude: [...mockingTests],
           environment: 'node',
           typecheck: { enabled: true, include: ['src/**/*.test-d.ts'], tsconfig: 'tsconfig.json' },
+        },
+      },
+      {
+        // The tests that `vi.mock` a module of the engine: the mock applies only to a module graph made after it, so they
+        // keep a fresh one per file (on CI, where the graph is shared, an earlier file in the worker had already loaded it).
+        extends: true,
+        test: {
+          name: 'engine-mocked',
+          ...keepIsolation,
+          root: 'packages/engine',
+          include: [...mockingTests],
+          environment: 'node',
         },
       },
       {
