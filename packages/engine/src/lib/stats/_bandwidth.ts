@@ -155,7 +155,7 @@ function leastSquaresFunctions(a: Float64Array): CriterionFunctions {
 export function bandwidthCriterionFunctions(
   a: Float64Array,
   method: CriterionMethod,
-  keepKernelUpTo = KEEP_KERNEL_UP_TO,
+  keepKernelUpTo: number = KEEP_KERNEL_UP_TO,
 ): CriterionFunctions {
   return method === 'likelihood' ? likelihoodFunctions(a, keepKernelUpTo) : leastSquaresFunctions(a)
 }
