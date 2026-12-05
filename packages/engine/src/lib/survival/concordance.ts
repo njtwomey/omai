@@ -4,9 +4,9 @@
  * one half. 0.5 is a coin flip and 1 a perfect ranking; it is the AUC of a survival model.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { argsortOf, fenwick, OmaiError } from '../base/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { survivalSample } from './data.ts'
+import { type SurvivalSample, survivalSample } from './data.ts'
 
 /** The result of {@link concordanceIndex}. */
 export interface Concordance {
@@ -29,6 +29,73 @@ export interface ConcordanceOptions {
    * `'time'` (a higher score predicts a later event, like an AFT median).
    */
   readonly score?: 'risk' | 'time'
+}
+
+/**
+ * The counts of concordant, discordant and tied comparable pairs, in O(n log n): the subjects are taken by time, latest
+ * first, in groups of equal time; a Fenwick tree over the dense ranks of the signed scores holds the subjects already
+ * taken, and each event is counted against them. Every subject taken earlier has a later time, so it is comparable with
+ * the event; the censored subjects of the event's own group are comparable too (they are inserted before the group's
+ * events are counted) and its events are not (they are inserted after). The counts are integers, so they equal those of
+ * a pass over all pairs; a NaN score ties with everything, as the comparisons of that pass do.
+ */
+function countPairs(
+  sample: SurvivalSample,
+  score: readonly number[],
+  sign: number,
+): { concordant: number; discordant: number; tied: number } {
+  const n = sample.n
+  const signed = Float64Array.from(score, (v) => sign * v)
+  // Dense ranks from 1 of the distinct scores (equal scores share one, -0 and +0 alike); NaN has rank 0.
+  const rank = new Int32Array(n)
+  const byScore = argsortOf(signed)
+  let distinct = 0
+  let last = Number.NaN
+  for (const id of byScore) {
+    const v = signed[id] as number
+    if (Number.isNaN(v)) continue
+    if (distinct === 0 || v !== last) {
+      distinct++
+      last = v
+    }
+    rank[id] = distinct
+  }
+  const tree = fenwick(distinct)
+  let inserted = 0
+  let nanInserted = 0
+  const insert = (j: number): void => {
+    const r = rank[j] as number
+    if (r === 0) nanInserted++
+    else tree.add(r - 1, 1)
+    inserted++
+  }
+  let concordant = 0
+  let discordant = 0
+  let tied = 0
+  const count = (i: number): void => {
+    const r = rank[i] as number
+    if (r === 0) {
+      tied += inserted
+      return
+    }
+    const below = tree.prefix(r - 1)
+    const upTo = tree.prefix(r)
+    concordant += below
+    tied += upTo - below + nanInserted
+    discordant += inserted - nanInserted - upTo
+  }
+  const byTime = argsortOf(sample.time)
+  let end = n
+  while (end > 0) {
+    let start = end - 1
+    const t = sample.time[byTime[start] as number]
+    while (start > 0 && sample.time[byTime[start - 1] as number] === t) start--
+    for (let k = start; k < end; k++) if (sample.event[byTime[k] as number] !== 1) insert(byTime[k] as number)
+    for (let k = start; k < end; k++) if (sample.event[byTime[k] as number] === 1) count(byTime[k] as number)
+    for (let k = start; k < end; k++) if (sample.event[byTime[k] as number] === 1) insert(byTime[k] as number)
+    end = start
+  }
+  return { concordant, discordant, tied }
 }
 
 /**
@@ -59,24 +126,7 @@ export function concordanceIndex(
   const s = toFlat(asTensor(score))
   if (s.length !== sample.n) throw new OmaiError('shape', `concordanceIndex: ${s.length} scores for ${sample.n} times`)
   const sign = options.score === 'time' ? -1 : 1
-  let concordant = 0
-  let discordant = 0
-  let tied = 0
-  for (let i = 0; i < sample.n; i++) {
-    if (sample.event[i] !== 1) continue
-    const ti = sample.time[i] ?? 0
-    const si = sign * (s[i] ?? 0)
-    for (let j = 0; j < sample.n; j++) {
-      if (i === j) continue
-      const tj = sample.time[j] ?? 0
-      const comparable = ti < tj || (ti === tj && sample.event[j] === 0)
-      if (!comparable) continue
-      const sj = sign * (s[j] ?? 0)
-      if (si > sj) concordant++
-      else if (si < sj) discordant++
-      else tied++
-    }
-  }
+  const { concordant, discordant, tied } = countPairs(sample, s, sign)
   const comparable = concordant + discordant + tied
   if (comparable === 0) throw new OmaiError('value', 'concordanceIndex: no comparable pairs')
   return { concordance: (concordant + tied / 2) / comparable, concordant, discordant, tied, comparable }

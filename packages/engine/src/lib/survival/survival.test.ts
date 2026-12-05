@@ -430,3 +430,144 @@ describe('scoring predictions under censoring', () => {
 function sliceRows(x: TensorLike, n: number): TensorLike {
   return sliceAxis(x, 0, 0, n)
 }
+
+/** The pass over all pairs that counted the comparable pairs before the Fenwick tree: the reference for the counts. */
+function referencePairs(
+  time: readonly number[],
+  event: readonly number[],
+  score: readonly number[],
+  sign: number,
+): { concordant: number; discordant: number; tied: number } {
+  let concordant = 0
+  let discordant = 0
+  let tied = 0
+  for (let i = 0; i < time.length; i++) {
+    if (event[i] !== 1) continue
+    const ti = time[i] ?? 0
+    const si = sign * (score[i] ?? 0)
+    for (let j = 0; j < time.length; j++) {
+      if (i === j) continue
+      const tj = time[j] ?? 0
+      const comparable = ti < tj || (ti === tj && event[j] === 0)
+      if (!comparable) continue
+      const sj = sign * (score[j] ?? 0)
+      if (si > sj) concordant++
+      else if (si < sj) discordant++
+      else tied++
+    }
+  }
+  return { concordant, discordant, tied }
+}
+
+/** The concordance index through the reference, with the refusal when no pair is comparable. */
+function referenceConcordance(
+  time: readonly number[],
+  event: readonly number[],
+  score: readonly number[],
+  sign = 1,
+): { concordance: number; concordant: number; discordant: number; tied: number; comparable: number } | 'throws' {
+  const { concordant, discordant, tied } = referencePairs(time, event, score, sign)
+  const comparable = concordant + discordant + tied
+  if (comparable === 0) return 'throws'
+  return { concordance: (concordant + tied / 2) / comparable, concordant, discordant, tied, comparable }
+}
+
+function concordanceOrThrows(
+  time: readonly number[],
+  event: readonly number[],
+  score: readonly number[],
+  options: S.ConcordanceOptions = {},
+): ReturnType<typeof S.concordanceIndex> | 'throws' {
+  try {
+    return S.concordanceIndex(time, event, score, options)
+  } catch {
+    return 'throws'
+  }
+}
+
+/** A small deterministic generator of uniform numbers in [0, 1). */
+function uniforms(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+describe('concordance index against the pass over all pairs', () => {
+  it('gives the same concordant, discordant and tied counts on data with many ties in time and score', () => {
+    const rand = uniforms(17)
+    const draw = (n: number, timeLevels: number, scoreLevels: number, pEvent: number) => ({
+      time: Array.from({ length: n }, () => (timeLevels === 0 ? rand() * 10 : 1 + Math.floor(rand() * timeLevels))),
+      event: Array.from({ length: n }, () => (rand() < pEvent ? 1 : 0)),
+      score: Array.from({ length: n }, () => (scoreLevels === 0 ? rand() - 0.5 : Math.floor(rand() * scoreLevels) - 2)),
+    })
+    // Sizes from one subject up, few and many distinct times and scores, few and many events, and none or all of them.
+    for (const [n, timeLevels, scoreLevels, pEvent] of [
+      [1, 3, 3, 1],
+      [2, 2, 2, 1],
+      [3, 1, 3, 0.5],
+      [7, 3, 3, 0.7],
+      [40, 4, 5, 0.6],
+      [60, 0, 0, 0.5],
+      [120, 6, 4, 0.8],
+      [200, 15, 0, 0.3],
+      [150, 2, 2, 1],
+      [90, 5, 5, 0],
+      [90, 1, 1, 0.6],
+      [300, 10, 7, 0.65],
+    ] as const) {
+      const { time, event, score } = draw(n, timeLevels, scoreLevels, pEvent)
+      for (const sign of [1, -1]) {
+        const options = sign === 1 ? {} : { score: 'time' as const }
+        expect(concordanceOrThrows(time, event, score, options), `n=${n} sign=${sign}`).toEqual(
+          referenceConcordance(time, event, score, sign),
+        )
+      }
+    }
+  })
+
+  it('counts a NaN score as tied with everything, and treats -0 and +0, and infinite scores, as the comparisons do', () => {
+    const rand = uniforms(29)
+    const odd = [Number.NaN, 0, -0, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1, -1, 2]
+    for (let trial = 0; trial < 12; trial++) {
+      const n = 25 + trial
+      const time = Array.from({ length: n }, () => 1 + Math.floor(rand() * 5))
+      const event = Array.from({ length: n }, () => (rand() < 0.6 ? 1 : 0))
+      const score = Array.from({ length: n }, () => odd[Math.floor(rand() * odd.length)] as number)
+      for (const sign of [1, -1]) {
+        const options = sign === 1 ? {} : { score: 'time' as const }
+        expect(concordanceOrThrows(time, event, score, options), `trial ${trial}`).toEqual(
+          referenceConcordance(time, event, score, sign),
+        )
+      }
+    }
+  })
+
+  it('keeps the concordance reported by the Cox and AFT fits', () => {
+    const { time, event, x } = planted(250, 5)
+    // Times rounded to a tenth tie often, and stay positive for the AFT model.
+    const rounded = time.map((t) => Math.max(0.1, Math.round(t * 10) / 10))
+    const cox = S.coxData(rounded, event, x)
+    const coxFit = S.coxPh(cox)
+    const coxEta = Array.from({ length: cox.sample.n }, (_, i) => {
+      let s = 0
+      for (let j = 0; j < cox.p; j++) s += (cox.x[i * cox.p + j] ?? 0) * (coxFit.beta[j] ?? 0)
+      return s
+    })
+    const coxWant = referenceConcordance(rounded, event, coxEta)
+    expect(coxFit.concordance).toBe(coxWant === 'throws' ? Number.NaN : coxWant.concordance)
+    const aftd = S.aftData(rounded, event, x)
+    const aftFit = S.aft(aftd)
+    const aftEta = Array.from({ length: aftd.sample.n }, (_, i) => {
+      let eta = aftFit.intercept
+      for (let j = 0; j < aftd.p; j++) eta += (aftd.x[i * aftd.p + j] ?? 0) * (aftFit.beta[j] ?? 0)
+      return eta
+    })
+    const aftWant = referenceConcordance(rounded, event, aftEta, -1)
+    expect(aftFit.concordance).toBe(aftWant === 'throws' ? Number.NaN : aftWant.concordance)
+  })
+})

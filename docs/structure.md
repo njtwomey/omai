@@ -675,6 +675,9 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   a few levels, one sort for many), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
+- `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
+  total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
+  far in the concordance index).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
   plain value), `registry`, `register` (a new registry with more entries, replacing by name; nothing registers itself
   on import; the same entry object listed twice is kept once, two different entries of a name throw), `lookup`, `find`,
@@ -1799,7 +1802,8 @@ reedsolo (Reed-Solomon), scikit-commpy (convolutional encoding), antropy (Lempel
   the hierarchical softmax in `losses` uses), canonical codes, Shannon-Fano (Fano's splits and Shannon's cumulative code),
   expected length, prefix encoding and decoding.
 - `stream-coding.ts`: arithmetic coding (32-bit integer, pending bits) and carry-less range coding, with static and
-  adaptive frequency models; each coder also as a traced algorithm, one symbol per step (`arithmeticEncoderAlgorithm`,
+  adaptive frequency models (an adaptive model with whole-number increments keeps its cumulative counts in a Fenwick tree
+  of `base`, O(log K) a symbol); each coder also as a traced algorithm, one symbol per step (`arithmeticEncoderAlgorithm`,
   `arithmeticDecoderAlgorithm`, `rangeEncoderAlgorithm`, `rangeDecoderAlgorithm`) with the working interval, the bits
   against the information content and the adaptive counts on the tape, the output identical to the whole-message
   functions. `source-coding.ts` gained `prefixEncoderAlgorithm`.
@@ -3441,7 +3445,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   arithmetic, geometric, min, max), AMI (`adjustedMutualInfoScore`), V-measure, homogeneity and completeness;
   `purityScore`; B-cubed (`bCubed`, `bCubedF1`); contingency tables (`contingencyMatrix`).
 - `cluster-validity.ts`: silhouette (`silhouetteScore`, `silhouetteSamples`, any distance or precomputed),
-  Calinski-Harabasz, Davies-Bouldin and Dunn indices.
+  Calinski-Harabasz, Davies-Bouldin and Dunn indices; the silhouette and Dunn take their distances 256 rows at a time
+  through `cdist`, so memory is a block times n, not n^2.
 - `detection.ts`: IoU, GIoU, DIoU and CIoU of boxes (`boxIou`, `generalizedBoxIou`, `distanceBoxIou`,
   `completeBoxIou`), and `boxIouAt`, one overlap from flat boxes with no allocation (greedy suppression and matching use it); mean average precision (`detectionMeanAveragePrecision`: the COCO protocol with all twelve
   COCOeval statistics, crowds and size ranges; VOC all-point and 2007 11-point, with difficult objects).
@@ -6738,7 +6743,7 @@ likelihood-ratio and score tests, the concordance, Breslow's baseline cumulative
 `coxPredictSurvival`. `aft.ts` is the accelerated failure time family (`aftProblem`, `aftAlgorithm`, `aft`: Weibull,
 log-normal, log-logistic, exponential) on the same slot, with `aftPredictSurvival` and `aftPredictQuantile`.
 `cox.ts` also has the Schoenfeld and martingale residuals. `concordance.ts` is Harrell's C (`concordanceIndex`, with pair
-counts). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
+counts, taken in O(n log n) by a Fenwick tree over the ranks of the scores). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
 censoring distribution (`censoringSurvival`), the Brier score and its integral (`brierScore`, `integratedBrierScore`)
 and Uno's cumulative/dynamic AUC (`cumulativeDynamicAuc`). The planted generator is `survivalData` of
 `datasets` (Weibull or exponential proportional hazards and log-normal AFT with known coefficients), which the tests
