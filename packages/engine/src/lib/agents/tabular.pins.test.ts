@@ -8,7 +8,7 @@ import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import { replay } from '../../testing/rl-tabular.ts'
 import { cliffWalking, taxi } from '../environments/index.ts'
 import { defineAgentMethod } from '../learn/index.ts'
-import { key, randint, uniform } from '../random/index.ts'
+import { type Key, key, randint, uniform } from '../random/index.ts'
 import { type Agent, make, type Transition, trainAgent, trainingAlgorithm } from '../rl/index.ts'
 import { stateToJson } from '../trace/index.ts'
 import {
@@ -251,7 +251,7 @@ describe('a state is never changed by the updates after it', () => {
       env,
       {
         ...agent,
-        learn: (s, t, k) => {
+        learn: (s: unknown, t: Transition<number, number>, k: Key) => {
           states.push(s)
           texts.push(JSON.stringify(stateToJson(s)))
           return agent.learn(s, t, k)
