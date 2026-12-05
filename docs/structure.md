@@ -1049,8 +1049,11 @@ oracle: jax and torch for derivative values; finite differences in property test
   algorithms write to (`log`, `wants`, `emit`, `taps`), `defaultLogContext` for runs outside a session, and `gated`
   (the tracer that renames native channels to paths, passes only what is subscribed and due, and holds a path's
   `keep` window by having the recorder forget its oldest events as new ones arrive, the budget counting what is held).
-- `session.ts`: `Method<S, C, K>` and `defineMethod` (config space, `make`, contract, defaults, named hooks,
-  projections; `K` inferred from the contract), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run` (a
+- `session.ts`: `Method<S, C, K>` and `defineMethod` (config space, `make`, contract, defaults (a subscription, or a
+  function of the session's contract for defaults that follow what the configuration put in it), named hooks,
+  projections; `K` inferred from the contract; a contract that is a value is checked when defined, one that is a
+  function of the configuration and key when its first session reads it, from the constructables `make` builds, so
+  the estimator bases build the algorithm of a fit once), `Session` (`advance`, `stateAt`, `fork`, `probe`, `project`, `run` (a
   view of the tape in constant time), `stepsOf`) and `session` with its modes (eager, live, eager to a point). A session observes the state only at the
   steps a subscribed path is due (none under `off`); with `past: false` (what `fit` passes) it keeps no checkpoints
   whatever it logs, and `stateAt`, `probe` and `fork` replay the run from its start.

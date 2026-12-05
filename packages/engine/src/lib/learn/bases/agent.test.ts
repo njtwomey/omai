@@ -96,3 +96,41 @@ describe('the agent base', () => {
     expect(() => bad.session()).toThrow(/schedule/)
   })
 })
+
+describe('the agent and its environment of a run are built once', () => {
+  const built = { agent: 0, environment: 0 }
+  /** The grid world again, counting the builds of the agent and of the environment. */
+  const counted = defineAgentMethod<Hyper, ReturnType<ReturnType<typeof qLearning>['init']>, number, number>({
+    name: 'counted-q',
+    defaults: { alpha: 0.3, slip: 0.1, unit: 'step' },
+    hyperSpace: (h) => dict({ alpha: real(0.01, 1, { default: h.alpha, log: true }) }),
+    environment: (h) => {
+      built.environment += 1
+      return { id: 'gridWorld', options: { slip: h.slip } }
+    },
+    agent: (env, h) => {
+      built.agent += 1
+      return qLearning(env, { alpha: h.alpha, gamma: 0.95, epsilon: 0.2 })
+    },
+    schedule: () => ({ episodes: 20, maxEpisodeSteps: 30, evalEvery: 10, evalEpisodes: 3, unit: 'step' }),
+  })
+
+  it('once for a training, whose default logs are still the episode and evaluation returns', () => {
+    built.agent = 0
+    built.environment = 0
+    const trained = counted.train({ key: key(1) })
+    expect(metricSeries(trained.run, 'episode/return').values).toHaveLength(20)
+    expect(metricSeries(trained.run, 'eval/return').values).toHaveLength(2)
+    expect(built).toEqual({ agent: 1, environment: 1 })
+  })
+
+  it('once for a session with its seeks and forks', () => {
+    built.agent = 0
+    built.environment = 0
+    const s = counted.session({ key: key(2) })
+    s.advance({ steps: 100 })
+    expect(s.agentAt(50).steps).toBe(50)
+    s.fork(60).advance({ steps: 10 })
+    expect(built).toEqual({ agent: 1, environment: 1 })
+  })
+})

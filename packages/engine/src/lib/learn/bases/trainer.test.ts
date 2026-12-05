@@ -240,3 +240,44 @@ describe('the trainer base', () => {
     expect(fitted.score).toBeUndefined()
   })
 })
+
+describe('the network of a fit is built once', () => {
+  const built: string[] = []
+  /** The moons classifier again, noting the key of each build of its network (a validation set is given). */
+  const counted = defineTrainer<Hyper>({
+    name: 'counted-mlp',
+    kind: 'classifier',
+    defaults: { hidden: 8, lr: 0.05, unit: 'step' },
+    hyperSpace: (h) => dict({ lr: real(1e-3, 1, { default: h.lr, log: true }) }),
+    model: (_data, h, k) => {
+      built.push(k.words.join(','))
+      return mlp([2, h.hidden, 2], { key: k })
+    },
+    objective: () => (p, t) => crossEntropy(p, t),
+    optimiser: (lr) => adam({ learningRate: lr }),
+    settings: (h) => ({ learningRate: h.lr, epochs: 4, batchSize: 30, unit: h.unit }),
+    validation: () => valid,
+  })
+  // The builds are kept per data object, so each test reads its own.
+  const fresh = (): LearnData => ({ ...train })
+
+  it('once for a fit, and the validation paths are still logged by default', () => {
+    built.length = 0
+    const fitted = counted.fit(fresh(), { key: key(3) })
+    expect(built).toHaveLength(1)
+    expect(metricSeries(fitted.run, 'eval/loss').values).toHaveLength(4)
+    expect(metricSeries(fitted.run, 'train/loss').values).toHaveLength(16)
+  })
+
+  it('once for a session with its seeks, fitted values and forks, and not at all for the method alone', () => {
+    built.length = 0
+    const d = fresh()
+    counted.method(d)
+    expect(built).toHaveLength(0)
+    const s = counted.session(d, { key: key(4) })
+    s.advance()
+    expect(s.fittedAt(5).kind).toBe('classifier')
+    expect(s.fork(4).fittedAt(4).classes).toEqual([0, 1])
+    expect(built).toHaveLength(1)
+  })
+})

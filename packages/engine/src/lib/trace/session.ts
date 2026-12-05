@@ -53,20 +53,50 @@ export interface Method<S, C extends Config = Config, K extends string = string>
    * inferred from: the algorithm, `defaults` and the subscriptions of sessions are checked against it.
    */
   readonly contract: Contract<S, K> | ((config: C, key: Key) => Contract<S, K>)
-  /** The subscription used when the caller gives none (default: nothing). */
-  readonly defaults?: Subscription<NoInfer<K>>
+  /**
+   * The subscription used when the caller gives none (default: nothing). A function of the contract is for defaults
+   * that depend on what the configuration put in it (the paths a validation set adds); it is called with the contract
+   * of the session being made, so it needs no run of its own to learn the paths.
+   */
+  readonly defaults?: Subscription<NoInfer<K>> | ((contract: Contract<S, NoInfer<K>>) => Subscription<NoInfer<K>>)
   /** Hooks exported by name, so `On('name', options)` can cross to a worker. */
   readonly hooks?: Readonly<Record<string, (options?: Json) => Hook>>
   /** Bespoke records from the tape, for views the generic ones cannot give. */
   readonly projections?: Readonly<Record<string, (run: Run, options?: Json) => Derived | undefined>>
 }
 
+/** The methods declared with a contract that is a function, whose first session checks it. */
+const unchecked = new WeakSet<object>()
+
+/** The subscription a method keeps by default under a contract (a function of the contract is called with it). */
+function defaultsOf<S, C extends Config, K extends string>(
+  method: Method<S, C, K>,
+  contract: Contract<S, K>,
+): Subscription<K> | undefined {
+  return typeof method.defaults === 'function' ? method.defaults(contract) : method.defaults
+}
+
+/** What `defineMethod` checks of a contract: its paths are well formed and the method's defaults resolve against it. */
+function checkContract<S, C extends Config, K extends string>(method: Method<S, C, K>, contract: Contract<S, K>): void {
+  for (const path of Object.keys(contract)) {
+    if (path === '' || path.split('/').some((seg) => seg === ''))
+      throw new OmaiError('value', `defineMethod: ${method.name} has a malformed path '${path}'`)
+  }
+  resolve<S, K>(contract, defaultsOf(method, contract) ?? 'off', {
+    ...(method.hooks === undefined ? {} : { hooks: method.hooks }),
+  })
+}
+
 /**
- * Declare a method, checking its contract's paths and that its defaults resolve against it.
+ * Declare a method, checking its contract's paths and that its defaults resolve against it. A contract that is a
+ * function of the configuration and key is built from the constructables `make` builds, so it is checked when the
+ * first session of the method reads it (from the same constructables, not from a second set made for the check); a
+ * contract that is a value is checked here.
  *
  * @param method - The method.
  * @returns The method.
- * @throws OmaiError with code `value` for an empty or malformed path, or defaults the contract cannot satisfy.
+ * @throws OmaiError with code `value` for an empty or malformed path, or defaults the contract cannot satisfy (here
+ *   for a contract that is a value, in `session` for one that is a function).
  * @index function Declare how to build a run from its configuration and contract.
  * @example
  * ```ts
@@ -81,12 +111,8 @@ export interface Method<S, C extends Config = Config, K extends string = string>
  * ```
  */
 export function defineMethod<S, C extends Config, K extends string = string>(method: Method<S, C, K>): Method<S, C, K> {
-  const contract = contractOf(method, defaults(method.config) as C, makeKey(0))
-  for (const path of Object.keys(contract)) {
-    if (path === '' || path.split('/').some((seg) => seg === ''))
-      throw new OmaiError('value', `defineMethod: ${method.name} has a malformed path '${path}'`)
-  }
-  resolve<S, K>(contract, method.defaults ?? 'off', { ...(method.hooks === undefined ? {} : { hooks: method.hooks }) })
+  if (typeof method.contract === 'function') unchecked.add(method)
+  else checkContract(method, method.contract)
   return method
 }
 
@@ -245,9 +271,14 @@ export function session<S, C extends Config, K extends string = string>(
   const checkpointEvery = options.checkpointEvery ?? Math.max(1, Math.floor(total / 100))
   const makeKeyOf = foldIn(root, keyTags.make)
   const contract = contractOf(method, config, makeKeyOf)
+  if (unchecked.has(method)) {
+    checkContract(method, contract)
+    unchecked.delete(method)
+  }
   const past = options.past !== false
+  const fallback = defaultsOf(method, contract)
   const resolved: Resolved<S> = resolve<S, K>(contract, options.logs ?? 'defaults', {
-    ...(method.defaults === undefined ? {} : { defaults: method.defaults }),
+    ...(fallback === undefined ? {} : { defaults: fallback }),
     ...(method.hooks === undefined ? {} : { hooks: method.hooks }),
     ...(past ? { checkpointInterval: checkpointEvery } : {}),
   })
@@ -274,8 +305,10 @@ export function session<S, C extends Config, K extends string = string>(
       stopped = 'stopped'
     },
   }
+  // Most sessions (a fit) subscribe no derived path: they compute none and build no context per step for it.
+  const hasDerived = resolved.logs.some((l) => l.source.kind === 'derived')
   const derive = (state: S, t: number): void => {
-    if (!run.enabled) return
+    if (!run.enabled || !hasDerived) return
     const logs = logContext(run, resolved, sched, t, control)
     for (const l of resolved.logs) {
       if (l.source.kind !== 'derived' || !logs.wants(l.path)) continue

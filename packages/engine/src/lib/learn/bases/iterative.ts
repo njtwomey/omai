@@ -13,7 +13,7 @@ import type { Json } from '../../base/index.ts'
 import { resolveKey } from '../../context/index.ts'
 import type { Exposition } from '../../exposition/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { type DictSpace, dict, type SpaceValue } from '../../space/index.ts'
+import { contains, type DictSpace, defaults, dict, type SpaceValue } from '../../space/index.ts'
 import {
   type Algorithm,
   type Config,
@@ -339,6 +339,10 @@ export function iterative<
     key: Key,
   ): IterativeSession<S, P, V, IterativePath<K>> => {
     const steps = p.maxSteps?.(hyper, data) ?? 10_000
+    // A configuration outside the space is the session's error, unless the particular rejects the knobs at their defaults
+    // first (a criterion the space lists but the estimator cannot use), which is its own, as it was when the method was
+    // defined. Inside the space nothing is built here: the session builds the algorithm once.
+    if (!contains(space, configOf(hyper))) algorithmOf(data, hyperOf(defaults(space) as Config), foldIn(key, 7))
     return wrap(
       session(method(data), {
         key,

@@ -297,8 +297,8 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     // The agent's statistics depend on the agent, so `out` is a plain record of `AgentPath` keys.
     return { ...out, ...(p.contract?.(h) ?? {}) } as Contract<TrainState<G, unknown, O>, AgentPath<K>>
   }
-  const defaultLogs = (): Subscription<AgentPath<K>> => {
-    const known = contractOf(hyper, makeKey(0))
+  // What an agent logs by default follows the paths of the contract the session is made with.
+  const defaultLogs = (known: Contract<TrainState<G, unknown, O>, AgentPath<K>>): Subscription<AgentPath<K>> => {
     const out: Record<string, ReturnType<typeof Log>> = {}
     for (const path of ['episode/return', 'episode/length', 'eval/return', 'train/loss'])
       if (path in known) out[path] = Log()
@@ -310,7 +310,7 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
       config: space,
       make: (c, key) => algorithmOf(hyperOf(c), key),
       contract: (c, key) => contractOf(hyperOf(c), key),
-      defaults: p.logs ?? defaultLogs(),
+      defaults: p.logs ?? defaultLogs,
       ...(p.projections === undefined
         ? {}
         : {
@@ -321,7 +321,11 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
     })
   const sessionOf = (options: AgentSessionOptions<AgentPath<K>>): AgentSession<G, O, A, AgentPath<K>> => {
     const root = options.key ?? makeKey(options.seed ?? 0)
-    const steps = options.steps ?? budget(hyper, envOf(hyper))
+    // The environment and agent the session will run, built here so that what the particular rejects is its own error,
+    // before the session's checks of the configuration; the session reads these same ones, and the environment that
+    // sizes the run is the one the run uses.
+    const { env } = partsOf(hyper, foldIn(root, 7))
+    const steps = options.steps ?? budget(hyper, env)
     const s = session(method(), {
       key: root,
       ...(options.seed === undefined ? {} : { seed: options.seed }),

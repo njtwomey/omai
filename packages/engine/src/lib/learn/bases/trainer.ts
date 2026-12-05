@@ -458,8 +458,9 @@ export function defineTrainer<H extends object, K extends string = string>(
     // The layers and the validation metrics depend on the data, so `out` is a plain record of `TrainerPath` keys.
     return { ...out, ...(p.contract?.(data, h) ?? {}) } as Contract<TrainState, TrainerPath<K>>
   }
-  const defaultLogs = (data: LearnData): Subscription<TrainerPath<K>> => {
-    const known = contractOf(data, hyper, makeKey(0))
+  // What a trainer logs by default follows the paths of the contract the session is made with (a validation set adds
+  // `eval/` paths, the settings' readouts `readout/` ones), so the contract that is read is the session's own.
+  const defaultLogs = (known: Contract<TrainState, TrainerPath<K>>): Subscription<TrainerPath<K>> => {
     const out: Record<string, ReturnType<typeof Log>> = {}
     for (const path of ['train/loss', 'train/gradNorm', 'train/lr']) out[path] = Log()
     for (const path of Object.keys(known)) {
@@ -474,7 +475,7 @@ export function defineTrainer<H extends object, K extends string = string>(
       config: space,
       make: (c, key) => builtOf(data, hyperOf(c), key).algorithm,
       contract: (c, key) => contractOf(data, hyperOf(c), key),
-      defaults: p.logs ?? defaultLogs(data),
+      defaults: p.logs ?? defaultLogs,
       projections: {
         curves: (run) => curvesOf(run, planOf(data, hyper).settings.unit ?? 'step'),
         ...Object.fromEntries(
@@ -494,6 +495,9 @@ export function defineTrainer<H extends object, K extends string = string>(
     key: Key,
   ): TrainerSession<TrainerPath<K>> => {
     const steps = options.steps ?? planOf(data, hyper).steps
+    // The network the session will train, built here so that what the particular rejects (a model it cannot build) is
+    // its own error, before the session's checks of the configuration; the session reads this same build.
+    builtOf(data, hyper, foldIn(key, 7))
     return wrap(
       data,
       key,
