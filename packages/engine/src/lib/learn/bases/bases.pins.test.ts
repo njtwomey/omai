@@ -152,6 +152,8 @@ function observeStudies(): Pins {
   return out
 }
 
+// gam, gpRegression and mlp were retaken after the pairwise order of the tensor sums (TB-22, docs/perf/pairwise-summation.md): with the
+// old kernels restored all nine cases pass with the hashes taken from the code before the change, so only the last bits of the sums moved.
 const EXPECTED: Record<string, Pins> = {
   svc: {
     fit: 'be30809cf975bd7383a120e8',
@@ -172,22 +174,22 @@ const EXPECTED: Record<string, Pins> = {
     replay: 'ec8fc45a858cf156159cb69f',
   },
   gam: {
-    fit: 'd8797cebf4ff5fb74d5d4af1',
-    'fit/all': '78c1e00e6feddbbe6b5c87d2',
-    'live/4': '17c3c5b443b37bd8afa9ddbc',
+    fit: '9943f3b46c7baa0d06a329b4',
+    'fit/all': 'b0be49840ac04849ab78d42a',
+    'live/4': '1090a1e263c8e46316acb5e1',
     'live/seek': 'ead16b30bfbd7124d1fe6135',
-    'live/end': 'e426d11c2c283f157e5904ea',
+    'live/end': '6797f5dfad3a35bb696efe00',
     fork: '628b3088586cc5ad5085825c',
-    replay: 'b93dd678d1e1ecbbeaabb186',
+    replay: 'cc5b1e1d50cffa34187112c8',
   },
   gpRegression: {
-    fit: '5eb02df4cfd86a4c48835ec3',
-    'fit/all': 'bf4bd446306751ce3bdc451f',
-    'live/4': 'c7195ed4fecce3c0bfdcf315',
-    'live/seek': '756ead3b1673c034f5c598b2',
-    'live/end': '76a0ee6f9071532878e81410',
-    fork: 'f9e1617eb72f4265ca87b9e3',
-    replay: 'e7b875f5bdfb67ccd4a26b06',
+    fit: 'e2442b4b05c276d49d27c702',
+    'fit/all': '423e097813fdb6cf3412facb',
+    'live/4': 'bde945c9b8bc1ea5e4f13fd1',
+    'live/seek': '26c3b512e71afa44e8915df3',
+    'live/end': '1e2b3b9b7177ea180ccc00ce',
+    fork: '12defbdfaf27ea0c4c34a8ac',
+    replay: '1a2234608508812a288af3fc',
   },
   decisionTree: {
     fit: '9b28662367b4b6bff459e64d',
@@ -208,13 +210,13 @@ const EXPECTED: Record<string, Pins> = {
     replay: '5c7c3767c9e1f32a2548b3e1',
   },
   mlp: {
-    fit: '403465d78848f0470ee482dc',
-    'fit/all': 'ebefd7911ed7bc86950c08a4',
-    'live/4': '98f16ec54297a3e85494889d',
-    'live/seek': 'ad8b4fbeaaf6685766ea1206',
-    'live/end': 'f808e278d78221bdf2a283a0',
-    fork: 'baa0c75c23273eb9b2d61484',
-    replay: '99d549bce09abab614159e86',
+    fit: '156fe9f02537f1b13adc2ebd',
+    'fit/all': '7724b7e4258146101776cfbb',
+    'live/4': '6ea99ff0e83471edc9b79ae8',
+    'live/seek': '866c6741826af6caa3b085db',
+    'live/end': 'd7f927f9761d58eb97296a64',
+    fork: '65b200cdbfb1b50a9c88fe95',
+    replay: '9904122fb2469435103b5a27',
   },
   agent: {
     train: 'ca6275a92417bbaf274d0b59',
