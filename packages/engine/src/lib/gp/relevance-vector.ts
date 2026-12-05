@@ -13,11 +13,16 @@ import { type IterativeEstimator, iterative, type LearnData, matrixView, targetV
 import { choInverse, cholesky } from '../numerics/linalg/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
+  add,
+  diag,
   fromStorage,
+  fromVector,
   matmul,
+  mul,
   primalOf,
   type Tensor,
   type TensorLike,
+  take,
   toFlat,
   transpose,
   type Value,
@@ -133,10 +138,31 @@ function prepare(data: LearnData, h: RvmHyper): Prepared {
 const matrix = (a: ArrayLike<number>, r: number, c: number): Value =>
   fromStorage(Float64Array.from(a), [r, c], 'float64')
 
-/** The posterior of the kept weights: covariance Sigma = (beta Phi^T Phi + diag(lambda))^-1 and mean beta Sigma Phi^T t. */
+/** The two products of the centred basis that the weight posterior is made of: `Phi^T Phi` `[n, n]` and `Phi^T t` `[n, 1]`. */
+interface Products {
+  readonly gram: Value
+  readonly moment: Value
+}
+
+/**
+ * The products of a set of basis columns with themselves and with the targets. Every entry is a sum over the rows in ascending
+ * order, so the entries of the kept columns, taken out of the products of all the columns, are the same bits as the products
+ * of the kept columns alone.
+ */
+function productsOf(columns: Value, t: Float64Array): Products {
+  const rows = transpose(columns)
+  return { gram: matmul(rows, columns), moment: matmul(rows, matrix(t, t.length, 1)) }
+}
+
+/**
+ * The posterior of the kept weights: covariance Sigma = (beta Phi^T Phi + diag(lambda))^-1 and mean beta Sigma Phi^T t. With the
+ * products of all the columns (formed once for the run), a step takes the kept rows and columns of them instead of multiplying
+ * the kept columns again.
+ */
 function posterior(
   p: Prepared,
   s: { lambda: Float64Array; noise: number; keep: Uint8Array },
+  shared?: Products,
 ): {
   readonly kept: number[]
   readonly sigma: Float64Array
@@ -146,22 +172,17 @@ function posterior(
   const kept = Array.from(s.keep).flatMap((v, j) => (v === 1 ? [j] : []))
   const k = kept.length
   if (k === 0) return { kept, sigma: new Float64Array(0), mean: new Float64Array(0), logDet: 0 }
-  const P = Float64Array.from(
-    { length: p.n * k },
-    (_, idx) => p.phi[Math.floor(idx / k) * p.n + (kept[idx % k] ?? 0)] ?? 0,
-  )
-  const Pm = matrix(P, p.n, k)
-  const precision = matmul(transpose(Pm), Pm)
-  const A = Float64Array.from(
-    toFlat(primalOf(precision)),
-    (v, idx) => s.noise * v + (idx % k === Math.floor(idx / k) ? (s.lambda[kept[idx % k] ?? 0] ?? 0) : 0),
-  )
-  const L = cholesky(matrix(A, k, k))
+  const { gram, moment } =
+    shared === undefined
+      ? productsOf(take(fromStorage(p.phi, [p.n, p.n], 'float64'), kept, 1), p.t)
+      : { gram: take(take(shared.gram, kept, 0), kept, 1), moment: take(shared.moment, kept, 0) }
+  const A = add(mul(gram, s.noise), diag(take(fromVector(s.lambda), kept)))
+  const L = cholesky(A)
   const sigma = Float64Array.from(toFlat(primalOf(choInverse(L))))
   const Lf = toFlat(primalOf(L))
   let logDet = 0
   for (let i = 0; i < k; i++) logDet += 2 * Math.log(Lf[i * k + i] ?? 1)
-  const Ptt = Float64Array.from(toFlat(primalOf(matmul(transpose(Pm), matrix(p.t, p.n, 1)))))
+  const Ptt = Float64Array.from(toFlat(primalOf(moment)))
   const mean = Float64Array.from(toFlat(primalOf(matmul(matrix(sigma, k, k), matrix(Ptt, k, 1)))), (v) => v * s.noise)
   return { kept, sigma, mean, logDet }
 }
@@ -286,8 +307,21 @@ export const relevanceVectorMachine: IterativeEstimator<RvmHyper, RvmState, RvmP
     const p = prepare(data, h)
     if (!(h.threshold > 0)) throw new OmaiError('domain', `${WHO}: threshold must be positive`)
     const variance = p.t.reduce((a, b) => a + b * b, 0) / p.n - (p.t.reduce((a, b) => a + b, 0) / p.n) ** 2
+    // The posterior of a state is needed twice in a row: for the log evidence of the state a step produces and, from that same
+    // state, at the start of the next step. The last one is kept (a state is never changed in place), and the products of the
+    // basis with itself are formed once, from all the columns, which is the first step's own product.
+    let shared: Products | undefined
+    let last: { readonly s: RvmState; readonly post: ReturnType<typeof posterior> } | undefined
+    const posteriorOf = (s: RvmState): ReturnType<typeof posterior> => {
+      if (last !== undefined && last.s.lambda === s.lambda && last.s.keep === s.keep && last.s.noise === s.noise)
+        return last.post
+      shared ??= productsOf(fromStorage(p.phi, [p.n, p.n], 'float64'), p.t)
+      const post = posterior(p, s, shared)
+      last = { s, post }
+      return post
+    }
     const evidence = (s: RvmState): number => {
-      const post = posterior(p, { lambda: s.lambda, noise: s.noise, keep: s.keep })
+      const post = posteriorOf(s)
       if (post.kept.length === 0) return Number.NEGATIVE_INFINITY
       let tt = 0
       for (let i = 0; i < p.n; i++) tt += (p.t[i] ?? 0) ** 2
@@ -331,7 +365,7 @@ export const relevanceVectorMachine: IterativeEstimator<RvmHyper, RvmState, RvmP
         converged: false,
       }),
       step: (s) => {
-        const post = posterior(p, s)
+        const post = posteriorOf(s)
         const coef = new Float64Array(p.n)
         for (const [a, j] of post.kept.entries()) coef[j] = post.mean[a] ?? 0
         let rss = 0
