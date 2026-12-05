@@ -7,21 +7,9 @@
 import { OmaiError, varianceOf } from '../base/index.ts'
 import { dpotrf } from '../numerics/linalg/index.ts'
 import { categorical, foldIn, type Key, normal as normalNoise } from '../random/index.ts'
-import {
-  div,
-  exp,
-  fromStorage,
-  item,
-  log,
-  mul,
-  neg,
-  sub,
-  sum,
-  type Tensor,
-  type TensorLike,
-  type Value,
-} from '../tensor/index.ts'
-import { maximiseSmooth, slopeOf } from './_optimise.ts'
+import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { bandwidthCriterionFunctions } from './_bandwidth.ts'
+import { maximiseSmooth } from './_optimise.ts'
 import { mat, normCdf, rowsOf, sample, vec } from './_util.ts'
 import { iqr } from './quantiles.ts'
 
@@ -120,33 +108,7 @@ export function bandwidthCriterion(
   options: { readonly method?: BandwidthCriterion } = {},
 ): number {
   const a = sample('bandwidthCriterion', x, 2)
-  return item(criterion(a, options.method ?? 'likelihood')(vec([Math.log(bandwidth)])))
-}
-
-// The criterion as a tensor function of log h, so that its derivative comes from reverse-mode differentiation.
-function criterion(a: Float64Array, method: BandwidthCriterion): (lh: Value) => Value {
-  const n = a.length
-  const d2 = new Float64Array(n * n)
-  const mask = new Float64Array(n * n)
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      d2[i * n + j] = ((a[i] ?? 0) - (a[j] ?? 0)) ** 2
-      mask[i * n + j] = i === j ? 0 : 1
-    }
-  const D = mat(d2, n, n)
-  const M = mat(mask, n, n)
-  const kernel = (lh: Value, scale: number): Value => exp(mul(neg(D), mul(scale, exp(mul(lh, -2)))))
-  if (method === 'likelihood')
-    return (lh) => {
-      const rows = sum(mul(kernel(lh, 0.5), M), 1)
-      return sum(sub(log(rows), sum(log(mul(exp(lh), (n - 1) * Math.sqrt(2 * Math.PI))))))
-    }
-  return (lh) => {
-    const h = exp(lh)
-    const isq = mul(sum(kernel(lh, 0.25)), 1 / (n * n * Math.sqrt(4 * Math.PI)))
-    const loo = mul(sum(mul(kernel(lh, 0.5), M)), 2 / (n * (n - 1) * Math.sqrt(2 * Math.PI)))
-    return sum(div(sub(loo, isq), h))
-  }
+  return bandwidthCriterionFunctions(a, options.method ?? 'likelihood').value(Math.log(bandwidth))
 }
 
 /**
@@ -169,10 +131,9 @@ export function bandwidthCrossValidation(
   options: { readonly method?: BandwidthCriterion } = {},
 ): number {
   const a = sample('bandwidthCrossValidation', x, 3)
-  const f = criterion(a, options.method ?? 'likelihood')
-  const value = (lh: number): number => item(f(vec([lh])))
+  const { value, slope } = bandwidthCriterionFunctions(a, options.method ?? 'likelihood')
   const h0 = Math.log(bandwidthSilverman(a))
-  return Math.exp(maximiseSmooth(value, slopeOf(f), h0 - Math.LN10, h0 + Math.LN10, 80))
+  return Math.exp(maximiseSmooth(value, slope, h0 - Math.LN10, h0 + Math.LN10, 80))
 }
 
 /** A boundary correction for a univariate density on [lower, upper]. */
@@ -277,30 +238,42 @@ export function gaussianKde(data: TensorLike, options: KdeOptions = {}): Gaussia
   const boundary = options.boundary
   if (boundary !== undefined && d !== 1) throw new OmaiError('value', 'gaussianKde: boundary correction is univariate')
   const h = Math.sqrt(cov[0] ?? 0)
-  // Squared Mahalanobis distance of z to x_i by forward substitution with L.
-  const mahalanobis = (z: ArrayLike<number>, i: number): number => {
-    const y = new Float64Array(d)
-    let s = 0
-    for (let r = 0; r < d; r++) {
-      let v = (z[r] ?? 0) - (m.data[i * d + r] ?? 0)
-      for (let c = 0; c < r; c++) v -= (U[c * d + r] ?? 0) * (y[c] ?? 0)
-      const yr = v / (U[r * d + r] ?? 1)
-      y[r] = yr
-      s += yr * yr
-    }
-    return s
-  }
+  // The log weights, taken once, and the buffers of the evaluation of one point (a point is evaluated at a time).
+  const logw = Float64Array.from(w, (v) => Math.log(v))
+  const terms = new Float64Array(n)
+  const solved = new Float64Array(d)
+  // The density of z without its boundary correction: the logarithms t_i = log w_i - m_i / 2 of the terms, with m_i the squared
+  // Mahalanobis distance of z to x_i by forward substitution with L, then the sum of exp(t_i - max t) in two passes.
   const raw = (z: ArrayLike<number>): number => {
     let top = Number.NEGATIVE_INFINITY
-    const terms = new Float64Array(n)
-    for (let i = 0; i < n; i++) {
-      const t = Math.log(w[i] ?? 0) - 0.5 * mahalanobis(z, i)
-      terms[i] = t
-      if (t > top) top = t
+    if (d === 1) {
+      const z0 = z[0] ?? 0
+      const l = U[0] ?? 1
+      for (let i = 0; i < n; i++) {
+        const y = (z0 - (m.data[i] ?? 0)) / l
+        const t = (logw[i] ?? 0) - 0.5 * (y * y)
+        terms[i] = t
+        if (t > top) top = t
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const row = i * d
+        let s = 0
+        for (let r = 0; r < d; r++) {
+          let v = (z[r] ?? 0) - (m.data[row + r] ?? 0)
+          for (let c = 0; c < r; c++) v -= (U[c * d + r] ?? 0) * (solved[c] ?? 0)
+          const yr = v / (U[r * d + r] ?? 1)
+          solved[r] = yr
+          s += yr * yr
+        }
+        const t = (logw[i] ?? 0) - 0.5 * s
+        terms[i] = t
+        if (t > top) top = t
+      }
     }
     if (top === Number.NEGATIVE_INFINITY) return 0
     let s = 0
-    for (const t of terms) s += Math.exp(t - top)
+    for (let i = 0; i < n; i++) s += Math.exp((terms[i] ?? 0) - top)
     return Math.exp(top + Math.log(s) - logNorm)
   }
   const density = (z: ArrayLike<number>): number => {

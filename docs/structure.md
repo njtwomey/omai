@@ -1857,7 +1857,7 @@ the method name and the assumptions it checked. Iterative procedures (permutatio
 maximum likelihood, RANSAC, SPRT) are traced `Algorithm`s; randomness comes from explicit `Key`s. Private helpers:
 `_util.ts` (input coercion, normal/t/chi-square/F tails, quadrature), `_linear.ts` (least squares and small symmetric
 linear algebra over LAPACK), `_optimise.ts` (bounded one-dimensional maximisation), `_ranks.ts` (the plain-number ranking and tie-count kernels
-of the rank tests); `tests/_shapiro.ts`,
+of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Gaussian kernel bandwidth and their derivatives, bit-identical to the tensor expressions); `tests/_shapiro.ts`,
 `tests/_kolmogorov.ts`, `tests/_cvm.ts` (null distributions); `tests/_hoeffding.ts` (the Fenwick-tree counts of Hoeffding's D).
 
 - `descriptive.ts`: `mean`, `variance` (two-pass, `ddof`), `std`, `skewness`, `kurtosis`, `moment`, weighted versions,
