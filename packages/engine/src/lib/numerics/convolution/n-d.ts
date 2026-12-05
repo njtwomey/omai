@@ -7,15 +7,15 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   add,
-  fromStorage,
+  depthwiseWindows,
   matmul,
+  patchesOf,
   promoteFloat,
   reshape,
-  scatterAdd,
   sliceAxis,
   swapaxes,
   type TensorLike,
-  take,
+  unpatchesOf,
   type Value,
 } from '../../tensor/index.ts'
 import { type PadMode, padArray } from './padding.ts'
@@ -42,41 +42,6 @@ const product = (xs: readonly number[]): number => xs.reduce((a, b) => a * b, 1)
  */
 export function convOutputSize(n: number, k: number, stride = 1, padding = 0, dilation = 1): number {
   return Math.floor((n + 2 * padding - dilation * (k - 1) - 1) / stride) + 1
-}
-
-/** For each (kernel offset, output position) pair, the flat input index, kernel offsets major. */
-function patchIndices(
-  spatial: readonly number[],
-  kernel: readonly number[],
-  stride: readonly number[],
-  dilation: readonly number[],
-): { idx: Int32Array; out: number[] } {
-  const d = spatial.length
-  const out = spatial.map((n, i) => convOutputSize(n, kernel[i] ?? 1, stride[i] ?? 1, 0, dilation[i] ?? 1))
-  if (out.some((o) => o < 1)) throw new OmaiError('shape', 'convolution: the kernel is larger than the (padded) input')
-  const strides = spatial.map((_, i) => product(spatial.slice(i + 1)))
-  const nk = product(kernel)
-  const nl = product(out)
-  const idx = new Int32Array(nk * nl)
-  const kpos = new Array<number>(d).fill(0)
-  for (let a = 0; a < nk; a++) {
-    let rem = a
-    for (let i = d - 1; i >= 0; i--) {
-      kpos[i] = rem % (kernel[i] ?? 1)
-      rem = Math.floor(rem / (kernel[i] ?? 1))
-    }
-    for (let b = 0; b < nl; b++) {
-      let r = b
-      let flat = 0
-      for (let i = d - 1; i >= 0; i--) {
-        const o = r % (out[i] ?? 1)
-        r = Math.floor(r / (out[i] ?? 1))
-        flat += (o * (stride[i] ?? 1) + (kpos[i] ?? 0) * (dilation[i] ?? 1)) * (strides[i] ?? 1)
-      }
-      idx[a * nl + b] = flat
-    }
-  }
-  return { idx, out }
 }
 
 /** Options of {@link im2col} and {@link col2im}. */
@@ -109,11 +74,7 @@ export function im2col(x: TensorLike, kernel: readonly number[], options: PatchO
   const v = padding.some((p) => p > 0)
     ? padArray(v0, [[0, 0], [0, 0], ...padding.map((p): [number, number] => [p, p])])
     : v0
-  const [b = 0, c = 0, ...spatial] = v.shape
-  const { idx, out } = patchIndices(spatial, kernel, expand(options.stride, d, 1), expand(options.dilation, d, 1))
-  const flat = reshape(v, [b, c, product(spatial)])
-  const gathered = take(flat, fromStorage(idx, [idx.length], 'int32'), 2)
-  return reshape(gathered, [b, c * product(kernel), product(out)])
+  return patchesOf(v, { kernel, stride: expand(options.stride, d, 1), dilation: expand(options.dilation, d, 1) })
 }
 
 /**
@@ -142,19 +103,12 @@ export function col2im(
   const d = kernel.length
   const padding = expand(options.padding, d, 0)
   const spatial = outputSize.map((n, i) => n + 2 * (padding[i] ?? 0))
-  const [b = 0, ck = 0] = v.shape
-  const nk = product(kernel)
-  const c = ck / nk
-  if (!Number.isInteger(c)) throw new OmaiError('shape', 'col2im: channels must be a multiple of the kernel size')
-  const { idx } = patchIndices(spatial, kernel, expand(options.stride, d, 1), expand(options.dilation, d, 1))
-  const updates = reshape(v, [b, c, idx.length])
-  const full = new Int32Array(b * c * idx.length)
-  for (let r = 0; r < b * c; r++) full.set(idx, r * idx.length)
-  let out = reshape(scatterAdd([b, c, product(spatial)], fromStorage(full, [b, c, idx.length], 'int32'), updates, 2), [
-    b,
-    c,
-    ...spatial,
-  ])
+  const ck = v.shape[1] ?? 0
+  if (!Number.isInteger(ck / product(kernel))) {
+    throw new OmaiError('shape', 'col2im: channels must be a multiple of the kernel size')
+  }
+  const geometry = { kernel, stride: expand(options.stride, d, 1), dilation: expand(options.dilation, d, 1) }
+  let out = unpatchesOf(v, geometry, spatial)
   padding.forEach((p, i) => {
     if (p > 0) out = sliceAxis(out, i + 2, p, p + (outputSize[i] ?? 0))
   })
@@ -176,7 +130,8 @@ export interface ConvOptions {
 /**
  * N-dimensional convolution as in deep learning (torch.nn.functional.conv1d/2d/3d; a cross-correlation): input
  * `[B, C_in, *S]`, weight `[C_out, C_in / groups, *K]`, with stride, padding (or 'same'), dilation, groups and bias.
- * Built from im2col and a batched matrix product, so differentiable in input, weight and bias.
+ * Built from the windows of the input (`im2col`) and a batched matrix product, or, with one filter for each channel, from a
+ * depthwise kernel that reads the windows in place; either way differentiable in input, weight and bias.
  *
  * @param input - Input `[B, C_in, *S]`.
  * @param weight - Kernels `[C_out, C_in / groups, *K]`.
@@ -217,14 +172,21 @@ export function convNd(input: TensorLike, weight: TensorLike, options: ConvOptio
   const padded = widths.some(([l, r]) => l > 0 || r > 0)
     ? padArray(x, [[0, 0], [0, 0], ...widths], options.paddingMode ?? 'constant')
     : x
-  const cols = im2col(padded, kernel, { stride, dilation })
-  const l = cols.shape[2] ?? 0
-  const kc = cinPerGroup * product(kernel)
-  const out = matmul(reshape(w, [1, groups, cout / groups, kc]), reshape(cols, [b, groups, kc, l]))
-  const spatial = padded.shape
-    .slice(2)
-    .map((n, i) => convOutputSize(n, kernel[i] ?? 1, stride[i] ?? 1, 0, dilation[i] ?? 1))
-  let result = reshape(out, [b, cout, ...spatial])
+  let result: Value
+  if (groups === cin && cout === cin) {
+    // One filter for each channel: a kernel that reads the windows in place, instead of one product of a single row per channel
+    // and example (a larger multiplier is better served by the register-blocked product).
+    result = depthwiseWindows(padded, w, { kernel, stride, dilation })
+  } else {
+    const cols = im2col(padded, kernel, { stride, dilation })
+    const l = cols.shape[2] ?? 0
+    const kc = cinPerGroup * product(kernel)
+    const out = matmul(reshape(w, [1, groups, cout / groups, kc]), reshape(cols, [b, groups, kc, l]))
+    const spatial = padded.shape
+      .slice(2)
+      .map((n, i) => convOutputSize(n, kernel[i] ?? 1, stride[i] ?? 1, 0, dilation[i] ?? 1))
+    result = reshape(out, [b, cout, ...spatial])
+  }
   if (options.bias !== undefined)
     result = add(result, reshape(promoteFloat(options.bias)[0] as Value, [1, cout, ...new Array<number>(d).fill(1)]))
   return result

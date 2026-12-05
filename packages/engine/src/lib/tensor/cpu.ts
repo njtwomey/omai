@@ -23,7 +23,16 @@ import {
   takeScatter,
   transpose,
 } from './_cpu/structure.ts'
-import type { ActivationKernel, Backend, FusedUpdate, NormSpec, NormWants } from './backend.ts'
+import { adaptiveAvgData, windowData } from './_cpu/windows.ts'
+import type {
+  ActivationKernel,
+  Backend,
+  FusedUpdate,
+  NormSpec,
+  NormWants,
+  WindowKernel,
+  WindowSpec,
+} from './backend.ts'
 import type { Tensor } from './tensor.ts'
 
 /** The fused optimiser updates (see {@link Backend.fusedUpdate}): the storage of `_cpu/fused.ts` wrapped as tensors. */
@@ -61,6 +70,18 @@ function normalise(
   const y = wrap('float64', x.shape, result.y)
   if (result.mean === undefined || result.variance === undefined) return [y]
   return [y, wrap('float64', result.statsShape, result.mean), wrap('float64', result.statsShape, result.variance)]
+}
+
+/** The window kernels (see {@link Backend.window}): the storage of `_cpu/windows.ts` wrapped as a tensor. */
+function window(kind: WindowKernel, spec: WindowSpec, inputs: readonly Tensor[]): Tensor | undefined {
+  const result = windowData(kind, spec, inputs)
+  return result === undefined ? undefined : wrap('float64', [...result.shape], result.data)
+}
+
+/** One stage of adaptive average pooling (see {@link Backend.adaptiveAvg}), wrapped as a tensor. */
+function adaptiveAvg(x: Tensor, axis: number, size: number, adjoint: boolean): Tensor | undefined {
+  const result = adaptiveAvgData(x, axis, size, adjoint)
+  return result === undefined ? undefined : wrap('float64', [...result.shape], result.data)
 }
 
 /** The fused normalisation by given statistics (see {@link Backend.normaliseFixed}), wrapped as a tensor. */
@@ -126,6 +147,8 @@ export const cpu: Backend = {
   normaliseFixed,
   fusedUpdate,
   argReduce,
+  window,
+  adaptiveAvg,
   scan,
   matmul,
   transpose,

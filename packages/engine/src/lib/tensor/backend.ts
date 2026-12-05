@@ -157,6 +157,50 @@ export type ActivationKernel =
   | 'softplusBeta'
   | 'geluTanh'
 
+/**
+ * The kernels that slide windows over the spatial axes of a `[B, C, *S]` array (see {@link Backend.window}), for convolution
+ * and pooling. The input of each is the array already padded, so a window never leaves it, and a window is a kernel of
+ * `kernel[i]` elements spaced by `dilation[i]` along axis `i`, placed every `stride[i]` elements. With `nk` the number of
+ * elements of a window and `L` the number of windows (the windows are numbered, and a window's elements, in row-major order),
+ * each kernel is, with the inputs in the order listed:
+ *
+ * - `patches` (`x`): `[B, C, *S]` to `[B, C nk, L]`, the elements of every window of every channel (`im2col`).
+ * - `unpatches` (`cols`, `size`): its adjoint, `[B, C nk, L]` to `[B, C, *size]`, adding where windows overlap (`col2im`).
+ * - `depthwise` (`x`, `w`): `[B, C, *S]` and `[C m, 1, *kernel]` to `[B, C m, *O]`, every channel with its own `m` filters.
+ * - `depthwiseInput` (`g`, `w`, `size`, `channels`): its adjoint in `x`, `[B, C m, *O]` to `[B, C, *size]`.
+ * - `depthwiseWeight` (`g`, `x`): its adjoint in `w`, to `[C m, 1, *kernel]`.
+ * - `maxPool` (`x`): the maximum of every window, `[B, C, *O]`.
+ * - `maxPoolGrad` (`g`, `x`, `y`): the cotangent `g` of `y = maxPool(x)` taken back to the shape of `x`; each window's `g` is shared
+ *   equally by the elements equal to the maximum (every one of them if the window holds a NaN, or `g` is not finite).
+ * - `maxPoolShare` (`t`, `x`, `y`): its adjoint in `g`: the same shares applied to a tangent `t` of `x`'s shape.
+ * - `avgPool` (`x`, `divisor`): the sum of every window divided by its divisor.
+ * - `avgPoolAdjoint` (`g`, `divisor`, `size`): its adjoint, to `[B, C, *size]`.
+ */
+export type WindowKernel =
+  | 'patches'
+  | 'unpatches'
+  | 'depthwise'
+  | 'depthwiseInput'
+  | 'depthwiseWeight'
+  | 'maxPool'
+  | 'maxPoolGrad'
+  | 'maxPoolShare'
+  | 'avgPool'
+  | 'avgPoolAdjoint'
+
+/** The geometry of a window kernel (see {@link WindowKernel}): the windows, and what the kernels that need more are given. */
+export interface WindowSpec {
+  readonly kernel: readonly number[]
+  readonly stride: readonly number[]
+  readonly dilation: readonly number[]
+  /** The spatial size of the array the windows slide over, for the kernels whose result is that array. */
+  readonly size?: readonly number[]
+  /** The channels of the array the windows slide over (`depthwiseInput`, which cannot tell them from the filters). */
+  readonly channels?: number
+  /** What `avgPool` divides a window's sum by: one number for every window, or a tensor with one entry for each window in storage order. */
+  readonly divisor?: number | Tensor
+}
+
 /** Elementwise comparisons; results are bool. */
 export type CompareKernel = 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge'
 
@@ -265,6 +309,23 @@ export interface Backend {
     weight: Tensor | undefined,
     wants: NormWants,
   ): readonly (Tensor | undefined)[] | undefined
+  /**
+   * A window kernel of concrete float64 tensors (optional, like {@link Backend.softmax}; see {@link WindowKernel} for the kernels,
+   * their inputs and results): the elements of every window are read in place, with no table of indices and no copy of the
+   * windows. A window's sum is taken in ascending order from zero, and where windows overlap a result entry takes the
+   * contributions of the windows in the order of the kernel's offsets and then of the windows, which is the order of the gather and
+   * scatter chain, the product of `matmul` and the reductions that the kernels stand for, so each equals that chain bit for bit.
+   * Returns `undefined` for the cases it does not take (another dtype); the caller then composes the chain.
+   */
+  window?(kind: WindowKernel, spec: WindowSpec, inputs: readonly Tensor[]): Tensor | undefined
+  /**
+   * One stage of adaptive average pooling of a concrete float64 tensor along `axis` (optional): window `i` of `size` spans
+   * `[floor(i n / size), ceil((i + 1) n / size))` of the `n` entries and its entries are scaled by `1 / width` and added in
+   * ascending order, as the product with the averaging matrix did, and with `adjoint` the transpose of that stage (`x` has the
+   * `size` pooled entries along the axis and the result the `n` of the original). Returns `undefined` for the cases it does not
+   * take; where it returns, it equals the product with the matrix bit for bit, Infinity and NaN included.
+   */
+  adaptiveAvg?(x: Tensor, axis: number, size: number, adjoint: boolean): Tensor | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
   /**
    * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)
