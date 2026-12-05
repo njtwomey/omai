@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { convolve } from '../../numerics/convolution/index.ts'
+import { type ConvolutionMethod, convolve } from '../../numerics/convolution/index.ts'
 import { fft } from '../../numerics/fourier/index.ts'
 import {
   type ComplexValue,
@@ -70,6 +70,8 @@ export interface CwtResult {
  * @param scales - Scales (positive).
  * @param name - Continuous wavelet ('morl', 'mexh', 'gausP', 'cmorB-C', 'shanB-C').
  * @param samplingPeriod - Sampling period (default 1).
+ * @param method - How each scale's convolution is computed: auto (default; the FFT for the scales whose kernels are a
+ *   hundred samples or more, which differs from the loop in the last bits), direct or fft.
  * @returns The coefficients (imaginary part zero for real wavelets) and frequencies.
  * @throws OmaiError with code `value` for a scale too small for the signal.
  * @concept continuous-wavelet-transform
@@ -80,7 +82,13 @@ export interface CwtResult {
  * cwt(new Array(32).fill(0).map((_, i) => Math.sin(i / 2)), [1, 2, 4], 'mexh').coefficients.re.shape // => [3, 32]
  * ```
  */
-export function cwt(x: TensorLike, scales: readonly number[], name: string, samplingPeriod = 1): CwtResult {
+export function cwt(
+  x: TensorLike,
+  scales: readonly number[],
+  name: string,
+  samplingPeriod = 1,
+  method: ConvolutionMethod = 'auto',
+): CwtResult {
   const data = vector(x, 'cwt')
   const n = data.shape[0] ?? 0
   const precision = 12
@@ -114,7 +122,7 @@ export function cwt(x: TensorLike, scales: readonly number[], name: string, samp
     const kRe = constant(j.map((v) => intRe[v] ?? 0).reverse())
     const kIm = constant(j.map((v) => intIm[v] ?? 0).reverse())
     const transform = (k: Value): Value => {
-      const conv = convolve(data, k)
+      const conv = convolve(data, k, 'full', method)
       const len = conv.shape[0] ?? 0
       const coef = mul(sub(sliceAxis(conv, 0, 1, len), sliceAxis(conv, 0, 0, len - 1)), -Math.sqrt(a))
       const d = (len - 1 - n) / 2

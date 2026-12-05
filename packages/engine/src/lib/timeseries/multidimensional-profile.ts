@@ -88,20 +88,24 @@ function combine(D: Float64Array[], include: readonly number[], discords: boolea
 
 function distanceRow(stats: SubsequenceStats, qt: Float64Array, i: number, m: number): Float64Array {
   const mu = (j: number): number => (stats.isFinite[j] === 1 ? (stats.mean[j] ?? 0) : Number.POSITIVE_INFINITY)
-  return Float64Array.from(qt, (q, j) =>
-    Math.sqrt(
+  const out = new Float64Array(qt.length)
+  const muI = mu(i)
+  const sigmaI = stats.std[i] ?? 0
+  const constantI = stats.isConstant[i] === 1
+  for (let j = 0; j < qt.length; j++)
+    out[j] = Math.sqrt(
       squaredZNormalizedDistance(
         m,
-        q,
-        mu(i),
-        stats.std[i] ?? 0,
+        qt[j] as number,
+        muI,
+        sigmaI,
         mu(j),
         stats.std[j] ?? 0,
-        stats.isConstant[i] === 1,
+        constantI,
         stats.isConstant[j] === 1,
       ),
-    ),
-  )
+    )
+  return out
 }
 
 /**
@@ -199,11 +203,10 @@ export function mstumpAlgorithm(
           const q = qt[dim] as Float64Array
           if (idx === 0) q.set(first[dim] as Float64Array)
           else {
+            const left = s.t[idx - 1] as number
+            const entered = s.t[idx + m - 1] as number
             for (let j = l - 1; j > 0; j--)
-              q[j] =
-                (q[j - 1] ?? 0) -
-                (s.t[idx - 1] ?? 0) * (s.t[j - 1] ?? 0) +
-                (s.t[idx + m - 1] ?? 0) * (s.t[j + m - 1] ?? 0)
+              q[j] = (q[j - 1] as number) - left * (s.t[j - 1] as number) + entered * (s.t[j + m - 1] as number)
             q[0] = first[dim]?.[idx] ?? 0
           }
           const row = distanceRow(s, q, idx, m)

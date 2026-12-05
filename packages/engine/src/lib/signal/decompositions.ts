@@ -915,16 +915,17 @@ export function ssa(x: TensorLike, window?: number): SsaResult {
   const sing = toFlat(primalOf(sv))
   const r = sing.length
   const out = new Float64Array(r * n)
+  const left = new Float64Array(l)
   for (let c = 0; c < r; c++) {
-    const sum = new Float64Array(n)
-    const cnt = new Float64Array(n)
-    for (let i = 0; i < l; i++) {
-      for (let j = 0; j < k; j++) {
-        sum[i + j] = (sum[i + j] ?? 0) + (sing[c] ?? 0) * (uu[i * r + c] ?? 0) * (vv[c * k + j] ?? 0)
-        cnt[i + j] = (cnt[i + j] ?? 0) + 1
-      }
+    // The left vector scaled by its singular value, then each anti-diagonal i + j = t added in order of i and averaged over its cells.
+    for (let i = 0; i < l; i++) left[i] = (sing[c] as number) * (uu[i * r + c] as number)
+    for (let t = 0; t < n; t++) {
+      const first = Math.max(0, t - k + 1)
+      const last = Math.min(l - 1, t)
+      let total = 0
+      for (let i = first; i <= last; i++) total += (left[i] as number) * (vv[c * k + t - i] as number)
+      out[c * n + t] = total / (last - first + 1)
     }
-    for (let t = 0; t < n; t++) out[c * n + t] = (sum[t] ?? 0) / (cnt[t] ?? 1)
   }
   return { components: constant(out, [r, n]), singularValues: constant(sing) }
 }

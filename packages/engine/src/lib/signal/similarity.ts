@@ -5,7 +5,7 @@
  */
 
 import { type Json, minOf, OmaiError } from '../base/index.ts'
-import { correlate, correlationLags } from '../numerics/convolution/index.ts'
+import { type ConvolutionMethod, correlate, correlationLags } from '../numerics/convolution/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -55,11 +55,135 @@ export interface DtwResult {
   readonly index2: number[]
 }
 
-function rows(x: TensorLike): { data: Float64Array; n: number; d: number } {
+/** A series as flat samples: `n` rows of `d` values. */
+interface Rows {
+  readonly data: Float64Array
+  readonly n: number
+  readonly d: number
+}
+
+function rows(x: TensorLike): Rows {
   const v = float(x)
   if (v.shape.length === 1) return { data: Float64Array.from(primalOf(v).data), n: v.shape[0] ?? 0, d: 1 }
   if (v.shape.length !== 2) throw new OmaiError('shape', 'dtw: series are [n] or [n, d]')
   return { data: Float64Array.from(primalOf(v).data), n: v.shape[0] ?? 0, d: v.shape[1] ?? 0 }
+}
+
+/**
+ * Fills one row of a DTW cost table: `prev` holds the row above (from `prevAt`), `cur` receives the row (from `curAt`) with
+ * the step that reached each cell in `dir` (from `dirAt`). The stepped algorithm passes its whole matrices (the same array
+ * twice), {@link dtwDistance} two rows it swaps. Only the columns inside the band are visited.
+ */
+type RowFiller = (
+  i: number,
+  prev: Float64Array,
+  prevAt: number,
+  cur: Float64Array,
+  curAt: number,
+  dir: Int8Array,
+  dirAt: number,
+) => void
+
+/**
+ * The row filler of a pair of series: a cell takes the cheapest of the pattern's steps (three costs held in locals, the first
+ * of equal costs winning, as dtw-python) plus its local cost, which is computed for the row's band in one pass.
+ */
+function rowFiller(a: Rows, b: Rows, pattern: StepPattern, window: number, squared: boolean): RowFiller {
+  const m = b.n
+  const dim = a.d
+  const ad = a.data
+  const bd = b.data
+  // |i - j| is an integer, so the band is the same with the window rounded down (NaN: no band).
+  const reach = Number.isNaN(window) ? Number.POSITIVE_INFINITY : Math.floor(window)
+  const local = new Float64Array(m)
+  return (i, prev, prevAt, cur, curAt, dir, dirAt) => {
+    const lo = Math.max(0, i - reach)
+    const hi = Math.min(m - 1, i + reach)
+    if (lo > hi) return
+    if (dim === 1) {
+      const x0 = ad[i] ?? 0
+      for (let j = lo; j <= hi; j++) {
+        const t = x0 - (bd[j] ?? 0)
+        local[j] = squared ? t * t : Math.sqrt(t * t)
+      }
+    } else {
+      for (let j = lo; j <= hi; j++) {
+        let sum = 0
+        for (let k = 0; k < dim; k++) {
+          const t = (ad[i * dim + k] ?? 0) - (bd[j * dim + k] ?? 0)
+          sum += t * t
+        }
+        local[j] = squared ? sum : Math.sqrt(sum)
+      }
+    }
+    const inf = Number.POSITIVE_INFINITY
+    const above = i > 0
+    // The neighbours of the first cell, then carried along the row: the cell to the left, and the two above-left.
+    let left = lo > 0 ? (cur[curAt + lo - 1] ?? inf) : inf
+    let upLeft = above && lo > 0 ? (prev[prevAt + lo - 1] ?? inf) : inf
+    let upLeft2 = above && lo > 1 ? (prev[prevAt + lo - 2] ?? inf) : inf
+    let j = lo
+    if (i === 0 && lo === 0) {
+      // The corner starts the path: its cost is the local cost, with no step into it.
+      left = local[0] ?? 0
+      cur[curAt] = left
+      j = 1
+    }
+    if (pattern === 'asymmetric') {
+      for (; j <= hi; j++) {
+        const d = local[j] ?? 0
+        const up = above ? (prev[prevAt + j] ?? inf) : inf
+        let best = inf
+        let choice = -1
+        const c0 = up + d
+        if (c0 < best) {
+          best = c0
+          choice = 2
+        }
+        const c1 = upLeft + d
+        if (c1 < best) {
+          best = c1
+          choice = 0
+        }
+        const c2 = upLeft2 + d
+        if (c2 < best) {
+          best = c2
+          choice = 3
+        }
+        cur[curAt + j] = best
+        dir[dirAt + j] = choice
+        upLeft2 = upLeft
+        upLeft = up
+      }
+    } else {
+      const diagonal = pattern === 'symmetric2' ? 2 : 1
+      for (; j <= hi; j++) {
+        const d = local[j] ?? 0
+        const up = above ? (prev[prevAt + j] ?? inf) : inf
+        let best = inf
+        let choice = -1
+        const c0 = upLeft + diagonal * d
+        if (c0 < best) {
+          best = c0
+          choice = 0
+        }
+        const c1 = left + d
+        if (c1 < best) {
+          best = c1
+          choice = 1
+        }
+        const c2 = up + d
+        if (c2 < best) {
+          best = c2
+          choice = 2
+        }
+        cur[curAt + j] = best
+        dir[dirAt + j] = choice
+        left = best
+        upLeft = up
+      }
+    }
+  }
 }
 
 /** The paths {@link dtwAlgorithm} logs. */
@@ -129,11 +253,7 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
   const pattern = options.stepPattern ?? 'symmetric2'
   const w = options.window ?? Number.POSITIVE_INFINITY
   const cost = options.cost ?? 'euclidean'
-  const local = (i: number, j: number): number => {
-    let s = 0
-    for (let k = 0; k < a.d; k++) s += ((a.data[i * a.d + k] ?? 0) - (b.data[j * b.d + k] ?? 0)) ** 2
-    return cost === 'squared' ? s : Math.sqrt(s)
-  }
+  const fill = rowFiller(a, b, pattern, w, cost === 'squared')
   return {
     name: 'signal/dtw',
     config: { n, m, stepPattern: pattern, window: Number.isFinite(w) ? w : null, cost },
@@ -149,48 +269,10 @@ export function dtwAlgorithm(x: TensorLike, y: TensorLike, options: DtwOptions =
     step: (s, ctx) => {
       const { g, dir } = s
       const i = s.row
-      const at = (r: number, c: number): number =>
-        r < 0 || c < 0 ? Number.POSITIVE_INFINITY : (g[r * m + c] ?? Number.POSITIVE_INFINITY)
-      for (let j = 0; j < m; j++) {
-        if (Math.abs(i - j) > w) continue
-        const d = local(i, j)
-        if (i === 0 && j === 0) {
-          g[0] = d
-          continue
-        }
-        // Candidate steps in dtw-python's pattern order: [cost, direction].
-        const steps: [number, number][] =
-          pattern === 'symmetric2'
-            ? [
-                [at(i - 1, j - 1) + 2 * d, 0],
-                [at(i, j - 1) + d, 1],
-                [at(i - 1, j) + d, 2],
-              ]
-            : pattern === 'symmetric1'
-              ? [
-                  [at(i - 1, j - 1) + d, 0],
-                  [at(i, j - 1) + d, 1],
-                  [at(i - 1, j) + d, 2],
-                ]
-              : [
-                  [at(i - 1, j) + d, 2],
-                  [at(i - 1, j - 1) + d, 0],
-                  [at(i - 1, j - 2) + d, 3],
-                ]
-        let best = Number.POSITIVE_INFINITY
-        let choice = -1
-        for (const [c, st] of steps) {
-          if (c < best) {
-            best = c
-            choice = st
-          }
-        }
-        g[i * m + j] = best
-        dir[i * m + j] = choice
-      }
+      fill(i, g, (i - 1) * m, g, i * m, dir, i * m)
       s.row = i + 1
-      const row = g.slice(i * m, (i + 1) * m)
-      if (ctx.wants('dtw/row')) ctx.log('dtw/row', row)
+      const row = g.subarray(i * m, (i + 1) * m)
+      if (ctx.wants('dtw/row')) ctx.log('dtw/row', row.slice())
       ctx.log('dtw/cost', minOf(row))
       if (s.row === n && Number.isFinite(g[n * m - 1] ?? Number.NaN)) {
         const path = dtwAlignment(s)
@@ -299,6 +381,48 @@ export function dtwAlignment(state: DtwState): DtwResult {
  */
 export function dtw(x: TensorLike, y: TensorLike, options: DtwOptions = {}): DtwResult {
   return dtwAlignment(runAlgorithm(dtwAlgorithm(x, y, options), { maxSteps: Number.MAX_SAFE_INTEGER }).state)
+}
+
+/**
+ * The DTW distance alone, with the same steps, band and ties as {@link dtw} but two rows of the cost table instead of the
+ * whole table and no warping path: O(m) memory, the figure to use when many pairs are compared (nearest-neighbour
+ * classification, clustering). Equal to `dtw(x, y, options).distance` to the last bit.
+ *
+ * @param x - First series `[n]` or `[n, d]`.
+ * @param y - Second series `[m]` or `[m, d]`.
+ * @param options - Step pattern, window and local cost.
+ * @returns The cumulative distance (with the squared cost, its square root).
+ * @throws OmaiError with code `shape` for series of different dimension, `value` when no alignment satisfies the window or pattern.
+ * @concept dynamic-time-warping
+ * @example
+ * ```ts
+ * import { dtwDistance } from 'omai-engine/signal'
+ * dtwDistance([0, 1, 2], [0, 1, 1, 2]) // => 0
+ * dtwDistance([0, 1, 2], [0, 2], { cost: 'squared', stepPattern: 'symmetric1' }) // => 1
+ * ```
+ */
+export function dtwDistance(x: TensorLike, y: TensorLike, options: DtwOptions = {}): number {
+  const a = rows(x)
+  const b = rows(y)
+  if (a.d !== b.d) throw new OmaiError('shape', 'dtw: series must have the same dimension')
+  const n = a.n
+  const m = b.n
+  const squared = options.cost === 'squared'
+  const fill = rowFiller(a, b, options.stepPattern ?? 'symmetric2', options.window ?? Number.POSITIVE_INFINITY, squared)
+  let prev = new Float64Array(m)
+  let cur = new Float64Array(m)
+  // The steps are written for every row and read by no one: the path is not asked for.
+  const dir = new Int8Array(m)
+  for (let i = 0; i < n; i++) {
+    cur.fill(Number.POSITIVE_INFINITY)
+    fill(i, prev, 0, cur, 0, dir, 0)
+    const done = cur
+    cur = prev
+    prev = done
+  }
+  const total = n === 0 || m === 0 ? Number.POSITIVE_INFINITY : (prev[m - 1] ?? Number.POSITIVE_INFINITY)
+  if (!Number.isFinite(total)) throw new OmaiError('value', 'dtw: no alignment satisfies the window and step pattern')
+  return squared ? Math.sqrt(total) : total
 }
 
 /**
@@ -484,6 +608,8 @@ export function saxMindist(
  *
  * @param x - First signal.
  * @param y - Second signal.
+ * @param method - How the correlation is computed: auto (default; the FFT above the size where it is cheaper, which can
+ *   break an exact tie between two lags the other way), direct or fft.
  * @returns The lag in samples.
  * @concept cross-correlation
  * @example
@@ -492,10 +618,10 @@ export function saxMindist(
  * crossCorrelationLag([0, 0, 1, 2, 1, 0], [1, 2, 1, 0, 0, 0]) // => 2
  * ```
  */
-export function crossCorrelationLag(x: TensorLike, y: TensorLike): number {
+export function crossCorrelationLag(x: TensorLike, y: TensorLike, method: ConvolutionMethod = 'auto'): number {
   const a = samples(x, 'crossCorrelationLag')
   const b = samples(y, 'crossCorrelationLag')
-  const c = toFlat(correlate(a, b, 'full'))
+  const c = toFlat(correlate(a, b, 'full', method))
   const lags = correlationLags(a.length, b.length, 'full')
   let best = 0
   for (let i = 1; i < c.length; i++) if ((c[i] ?? 0) > (c[best] ?? 0)) best = i

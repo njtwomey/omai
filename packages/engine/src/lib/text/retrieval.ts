@@ -177,34 +177,22 @@ const countOf = (q: readonly string[]): Map<string, number> => {
 }
 
 /**
- * Score every document of an index for a query under a retrieval model, with the contribution of each query term
- * (the terms' contributions sum to the score). TF-IDF is the cosine of `(1 + log tf) log(N / df)` weights; BM25 is
- * Robertson and Sparck Jones's idf (`log((N - n + 0.5) / (n + 0.5))`, or Lucene's `log(1 + ...)`) times the saturated,
- * length-normalised term frequency, summed over the query's terms with their query frequencies; the binary independence
- * model sums the RSJ weight of the query terms present in a document (with relevance judgements `relevant`, the
- * relevance-weighted form); query likelihood is the log probability of the query under the document's smoothed unigram
- * model (Zhai and Lafferty 2004), for every query term of the collection.
- *
- * @param index - The inverted index.
- * @param query - The query tokens.
- * @param model - The model (default BM25 with k1 = 1.2, b = 0.75).
- * @returns The scores, one per document in order, each with its term contributions.
- * @throws OmaiError with code `value` for a bad parameter.
- * @concept information-retrieval
- * @example
- * ```ts
- * import { indexCorpus, scoreDocuments } from 'omai-engine/text'
- * const ix = indexCorpus([['a', 'b'], ['b', 'c'], ['c', 'c']])
- * scoreDocuments(ix, ['a'], { kind: 'bim' }).map((s) => Math.round(s.score * 100) / 100) // => [0.51, 0, 0]
- * ```
+ * The contribution of each query term to each document the model scores above nothing: only the documents of the query terms'
+ * postings, or every document for query likelihood (which smooths a document with no query term to a positive probability).
  */
-export function scoreDocuments(
-  index: InvertedIndex,
-  query: readonly string[],
-  model: RetrievalModel = { kind: 'bm25' },
-): ScoredDocument[] {
+function contributionsOf(index: InvertedIndex, query: readonly string[], model: RetrievalModel): Contributions {
   const N = index.documents
-  const contributions: Record<string, number>[] = Array.from({ length: N }, () => ({}))
+  const byDoc = new Array<Record<string, number> | undefined>(N)
+  const touched: number[] = []
+  const contribution = (doc: number): Record<string, number> => {
+    let c = byDoc[doc]
+    if (c === undefined) {
+      c = {}
+      byDoc[doc] = c
+      touched.push(doc)
+    }
+    return c
+  }
   const qtf = countOf(query)
   const avgdl = N === 0 ? 0 : index.tokens / N
   if (model.kind === 'tfidf') {
@@ -229,7 +217,7 @@ export function scoreDocuments(
       for (const p of list) {
         const dn = Math.sqrt(norms[p.doc] ?? 0)
         const c = dn === 0 || qnorm === 0 ? 0 : (w * (1 + Math.log(p.positions.length)) * d) / (dn * Math.sqrt(qnorm))
-        ;(contributions[p.doc] as Record<string, number>)[t] = c
+        contribution(p.doc)[t] = c
       }
     }
   } else if (model.kind === 'bm25') {
@@ -244,7 +232,7 @@ export function scoreDocuments(
       for (const p of list) {
         const tf = p.positions.length
         const norm = k1 * (1 - b + (b * (index.lengths[p.doc] ?? 0)) / avgdl)
-        ;(contributions[p.doc] as Record<string, number>)[t] = f * idf * ((tf * (k1 + 1)) / (tf + norm))
+        contribution(p.doc)[t] = f * idf * ((tf * (k1 + 1)) / (tf + norm))
       }
     }
   } else if (model.kind === 'bim') {
@@ -256,7 +244,7 @@ export function scoreDocuments(
       const n = list.length
       const r = list.filter((p) => rel.has(p.doc)).length
       const w = Math.log(((r + 0.5) * (N - n - R + r + 0.5)) / ((n - r + 0.5) * (R - r + 0.5)))
-      for (const p of list) (contributions[p.doc] as Record<string, number>)[t] = w
+      for (const p of list) contribution(p.doc)[t] = w
     }
   } else {
     const smoothing = model.smoothing ?? 'dirichlet'
@@ -284,16 +272,69 @@ export function scoreDocuments(
         if (smoothing === 'dirichlet') p = (tf + mu * pc) / (len + mu)
         else if (smoothing === 'jelinek-mercer') p = (1 - lambda) * (len === 0 ? 0 : tf / len) + lambda * pc
         else p = len === 0 ? pc : (Math.max(tf - delta, 0) + delta * (uniqueTerms[d] ?? 0) * pc) / len
-        ;(contributions[d] as Record<string, number>)[t] = f * Math.log(p)
+        contribution(d)[t] = f * Math.log(p)
       }
     }
   }
-  return contributions.map((c, doc) => ({ doc, score: Object.values(c).reduce((a, b) => a + b, 0), contributions: c }))
+  return { byDoc, touched }
+}
+
+/** The contributions of the query terms by document (those a model gave any), and the documents that have them in the order they were found. */
+interface Contributions {
+  readonly byDoc: readonly (Record<string, number> | undefined)[]
+  readonly touched: number[]
+}
+
+/** The documents with at least one contribution, in document order, scored. */
+function matched({ byDoc, touched }: Contributions): ScoredDocument[] {
+  const found: ScoredDocument[] = []
+  for (const doc of touched.sort((x, y) => x - y)) {
+    const c = byDoc[doc] as Record<string, number>
+    if (Object.keys(c).length > 0) found.push(scored(doc, c))
+  }
+  return found
+}
+
+/** A document's score and contributions: the score is the sum of the contributions in the order an object lists them. */
+function scored(doc: number, contributions: Record<string, number>): ScoredDocument {
+  return { doc, score: Object.values(contributions).reduce((a, b) => a + b, 0), contributions }
+}
+
+/**
+ * Score every document of an index for a query under a retrieval model, with the contribution of each query term
+ * (the terms' contributions sum to the score). TF-IDF is the cosine of `(1 + log tf) log(N / df)` weights; BM25 is
+ * Robertson and Sparck Jones's idf (`log((N - n + 0.5) / (n + 0.5))`, or Lucene's `log(1 + ...)`) times the saturated,
+ * length-normalised term frequency, summed over the query's terms with their query frequencies; the binary independence
+ * model sums the RSJ weight of the query terms present in a document (with relevance judgements `relevant`, the
+ * relevance-weighted form); query likelihood is the log probability of the query under the document's smoothed unigram
+ * model (Zhai and Lafferty 2004), for every query term of the collection.
+ *
+ * @param index - The inverted index.
+ * @param query - The query tokens.
+ * @param model - The model (default BM25 with k1 = 1.2, b = 0.75).
+ * @returns The scores, one per document in order, each with its term contributions.
+ * @throws OmaiError with code `value` for a bad parameter.
+ * @concept information-retrieval
+ * @example
+ * ```ts
+ * import { indexCorpus, scoreDocuments } from 'omai-engine/text'
+ * const ix = indexCorpus([['a', 'b'], ['b', 'c'], ['c', 'c']])
+ * scoreDocuments(ix, ['a'], { kind: 'bim' }).map((s) => Math.round(s.score * 100) / 100) // => [0.51, 0, 0]
+ * ```
+ */
+export function scoreDocuments(
+  index: InvertedIndex,
+  query: readonly string[],
+  model: RetrievalModel = { kind: 'bm25' },
+): ScoredDocument[] {
+  const { byDoc } = contributionsOf(index, query, model)
+  return Array.from({ length: index.documents }, (_, doc) => scored(doc, byDoc[doc] ?? {}))
 }
 
 /**
  * The top k documents for a query: the highest scores first, ties by document id, documents that match no query term
- * left out (for query likelihood every document matches, so all are ranked).
+ * left out (for query likelihood every document matches, so all are ranked). Only the documents on the postings of the query
+ * terms are scored (the other models give the rest nothing), so a selective query does not cost the size of the collection.
  *
  * @param index - The inverted index.
  * @param query - The query tokens.
@@ -314,9 +355,11 @@ export function search(
   model: RetrievalModel = { kind: 'bm25' },
   k: number = Number.POSITIVE_INFINITY,
 ): ScoredDocument[] {
-  const scored = scoreDocuments(index, query, model)
+  // The documents with a contribution, in document order (every document for query likelihood), found without scoring the rest.
   const keep =
-    model.kind === 'query-likelihood' ? scored : scored.filter((s) => Object.keys(s.contributions).length > 0)
+    model.kind === 'query-likelihood'
+      ? scoreDocuments(index, query, model)
+      : matched(contributionsOf(index, query, model))
   return keep.sort((a, b) => b.score - a.score || a.doc - b.doc).slice(0, k)
 }
 

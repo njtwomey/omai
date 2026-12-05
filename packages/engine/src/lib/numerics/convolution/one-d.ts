@@ -1,7 +1,8 @@
 /**
- * Linear convolution and cross-correlation of arrays, numpy and scipy.signal style: direct 1-D `convolve` and
- * `correlate` (differentiable in both inputs) with full, same and valid output modes, the lags of a cross-correlation,
- * and FFT-based and overlap-add convolution for long signals.
+ * Linear convolution and cross-correlation of arrays, numpy and scipy.signal style: 1-D `convolve` and
+ * `correlate` (differentiable in both inputs) with full, same and valid output modes, by a direct loop or by FFT with
+ * scipy's `method` choice (`'auto'` picks by a cost model measured here), the lags of a cross-correlation, and FFT-based
+ * and overlap-add convolution for long signals.
  */
 
 import { OmaiError } from '../../base/index.ts'
@@ -11,6 +12,7 @@ import {
   arg,
   batchRows,
   bind1,
+  cast,
   cMul,
   definePrimitive,
   flip,
@@ -38,8 +40,21 @@ function vector(x: TensorLike, name: string): Value {
   return v
 }
 
-/** Crop a full-length result of length nFull to the mode (numpy's convention, centred like scipy's _centered). */
-function cropRange(n1: number, n2: number, mode: ConvolutionMode): [number, number] {
+/**
+ * The slice `[start, stop)` of the full convolution of inputs of lengths `n1` and `n2` that a mode returns (numpy's
+ * convention, centred like scipy's _centered: `same` is the larger input's length).
+ *
+ * @param n1 - Length of the first input.
+ * @param n2 - Length of the second input.
+ * @param mode - full, same or valid.
+ * @returns The start and stop of the slice.
+ * @example
+ * ```ts
+ * import { convolutionRange } from 'omai-engine/numerics/convolution'
+ * convolutionRange(5, 3, 'same') // => [1, 6]
+ * ```
+ */
+export function convolutionRange(n1: number, n2: number, mode: ConvolutionMode): [number, number] {
   const full = n1 + n2 - 1
   if (mode === 'full') return [0, full]
   if (mode === 'same') {
@@ -134,16 +149,66 @@ function sumOf(a: MaybeZero, b: MaybeZero): MaybeZero {
   return a === null ? b : b === null ? a : add(a, b)
 }
 
+/** How the 1-D convolutions are computed: the direct loop, the FFT, or whichever {@link chooseConvolutionMethod} judges cheaper. */
+export type ConvolutionMethod = 'direct' | 'fft' | 'auto'
+
+/** The multiply-adds of the direct loop for the outputs `[start, stop)` of a convolution of lengths `n` and `m`. */
+function directMultiplyAdds(n: number, m: number, start: number, stop: number): number {
+  // The sum over t < T of the overlap of the two inputs at output t, which is min(n, t + 1) - max(0, t - m + 1).
+  const upTo = (t: number): number => {
+    const rising = t <= n ? (t * (t + 1)) / 2 : (n * (n + 1)) / 2 + n * (t - n)
+    const falling = t <= m ? 0 : ((t - m) * (t - m + 1)) / 2
+    return rising - falling
+  }
+  return upTo(stop) - upTo(start)
+}
+
 /**
- * Discrete linear convolution of two 1-D arrays (numpy.convolve): (a * v)_k = sum_j a_j v_(k - j), by a direct loop
- * (O(n m) time, O(n + m) memory), differentiable in both inputs.
+ * The cheaper way to convolve inputs of lengths `n1` and `n2` (scipy.signal.choose_conv_method, with the costs measured
+ * here): the direct loop costs about 1.3 ns a multiply-add and 6 ns an output, only for the outputs the mode keeps; the FFT
+ * costs about 100 ns a sample of the padded length (`nextFastLen(n1 + n2 - 1)`) and 5 us, whatever the mode. The FFT is
+ * chosen when the loop would take 1.25 times as long: at about 100 multiply-adds an output sample, which is a shorter
+ * input of about 100 taps against a long signal (the full output of two inputs of 256 samples is already FFT's).
+ *
+ * @param n1 - Length of the first input.
+ * @param n2 - Length of the second input.
+ * @param mode - full, same or valid.
+ * @returns `'direct'` or `'fft'`.
+ * @example
+ * ```ts
+ * import { chooseConvolutionMethod } from 'omai-engine/numerics/convolution'
+ * chooseConvolutionMethod(10000, 20) // => 'direct'
+ * chooseConvolutionMethod(10000, 500) // => 'fft'
+ * ```
+ */
+export function chooseConvolutionMethod(n1: number, n2: number, mode: ConvolutionMode = 'full'): 'direct' | 'fft' {
+  const [start, stop] = convolutionRange(n1, n2, mode)
+  const direct = 1.3 * directMultiplyAdds(n1, n2, start, stop) + 6 * (stop - start)
+  const fft = 100 * nextFastLen(n1 + n2 - 1) + 5000
+  return direct > 1.25 * fft ? 'fft' : 'direct'
+}
+
+/** The convolution through the FFT, cropped to the mode and in the inputs' dtype (the FFT is in double precision). */
+function fftRoute(x: Value, k: Value, start: number, stop: number): Value {
+  const full = fftConvolve(x, k)
+  const cropped = start === 0 && stop === (full.shape[0] ?? 0) ? full : sliceAxis(full, 0, start, stop)
+  return cropped.dtype === x.dtype ? cropped : cast(cropped, x.dtype)
+}
+
+/**
+ * Discrete linear convolution of two 1-D arrays (numpy.convolve): (a * v)_k = sum_j a_j v_(k - j), differentiable in both
+ * inputs. `method` is scipy's: `'direct'` (the default) is a loop (O(n m) time, O(n + m) memory) that adds the terms
+ * in order of i, the same bits as numpy's; `'fft'` is {@link fftConvolve} cropped to the mode (O((n + m) log(n + m)), its
+ * values differ from the loop's in the last bits: by 1e-16 of the largest, times a few); `'auto'` takes the cheaper by
+ * {@link chooseConvolutionMethod}.
  *
  * @param a - First input.
  * @param v - Second input.
  * @param mode - full (default), same or valid.
+ * @param method - direct (default), fft or auto.
  * @returns The convolution.
  * @concept convolution
- * @index function Discrete 1-D linear convolution, like numpy.convolve.
+ * @index function Discrete 1-D linear convolution, like numpy.convolve, by loop or FFT.
  * @example
  * ```ts
  * import { convolve } from 'omai-engine/numerics/convolution'
@@ -151,22 +216,32 @@ function sumOf(a: MaybeZero, b: MaybeZero): MaybeZero {
  * toArray(convolve([1, 2, 3], [0, 1, 0.5])) // => [0, 1, 2.5, 4, 1.5]
  * ```
  */
-export function convolve(a: TensorLike, v: TensorLike, mode: ConvolutionMode = 'full'): Value {
+export function convolve(
+  a: TensorLike,
+  v: TensorLike,
+  mode: ConvolutionMode = 'full',
+  method: ConvolutionMethod = 'direct',
+): Value {
   vector(a, 'convolve')
   vector(v, 'convolve')
   const [x, k] = promoteFloat(a, v) as [Value, Value]
-  const [start, stop] = cropRange(x.shape[0] ?? 0, k.shape[0] ?? 0, mode)
+  const n = x.shape[0] ?? 0
+  const m = k.shape[0] ?? 0
+  const [start, stop] = convolutionRange(n, m, mode)
+  const route = method === 'auto' ? chooseConvolutionMethod(n, m, mode) : method
+  if (route === 'fft') return fftRoute(x, k, start, stop)
   return bind1(convolvePrimitive, [x, k], { start, stop })
 }
 
 /**
  * Cross-correlation of two 1-D arrays (numpy.correlate): c_k = sum_n a_(n + k) v_n, which is the convolution with v
  * reversed. As numpy, when v is longer than a the `same` output is the middle of the full one counted from the other end
- * (the `valid` and `full` outputs do not depend on it).
+ * (the `valid` and `full` outputs do not depend on it). `method` is that of {@link convolve}.
  *
  * @param a - First input.
  * @param v - Second input.
  * @param mode - valid (default, as numpy), same or full.
+ * @param method - direct (default), fft or auto.
  * @returns The correlation.
  * @example
  * ```ts
@@ -175,13 +250,19 @@ export function convolve(a: TensorLike, v: TensorLike, mode: ConvolutionMode = '
  * toArray(correlate([1, 2, 3], [0, 1, 0.5], 'full')) // => [0.5, 2, 3.5, 3, 0]
  * ```
  */
-export function correlate(a: TensorLike, v: TensorLike, mode: ConvolutionMode = 'valid'): Value {
+export function correlate(
+  a: TensorLike,
+  v: TensorLike,
+  mode: ConvolutionMode = 'valid',
+  method: ConvolutionMethod = 'direct',
+): Value {
   const kernel = vector(v, 'correlate')
   // numpy swaps a longer v to the front and reverses the result, which centres 'same' on the other side: the middle
   // max(n, m) entries of the full output start at (n + m - 1 - max) / 2 counted from the end, not the start.
   const [x] = promoteFloat(a) as [Value]
-  if (mode === 'same' && (kernel.shape[0] ?? 0) > (x.shape[0] ?? 0)) return flip(convolve(kernel, flip(x, 0), mode), 0)
-  return convolve(x, flip(kernel, 0), mode)
+  if (mode === 'same' && (kernel.shape[0] ?? 0) > (x.shape[0] ?? 0))
+    return flip(convolve(kernel, flip(x, 0), mode, method), 0)
+  return convolve(x, flip(kernel, 0), mode, method)
 }
 
 /**

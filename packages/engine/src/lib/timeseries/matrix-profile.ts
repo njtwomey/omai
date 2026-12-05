@@ -129,6 +129,9 @@ export function stompAlgorithm(
   // Dot products of every window of a against the first window of b (the first column).
   const firstColumn = slidingDotProductDirect(sb.t.subarray(0, m), sa.t)
   const order = Int32Array.from({ length: s.lA }, (_, i) => i)
+  // The mean of every window of b, infinite for a window with a missing sample.
+  const meanB = new Float64Array(s.lB)
+  for (let j = 0; j < s.lB; j++) meanB[j] = sb.isFinite[j] === 1 ? (sb.mean[j] ?? 0) : Number.POSITIVE_INFINITY
   return {
     name: 'stomp',
     serialise: (st) => stateToJson(st),
@@ -143,24 +146,25 @@ export function stompAlgorithm(
       for (let i = st.done; i < stop; i++) {
         if (i === 0) qt.set(slidingDotProductDirect(sa.t.subarray(0, m), sb.t))
         else {
+          // The row below: every dot product is the one up and to the left, less the sample that left and plus the one that entered.
+          const left = sa.t[i - 1] as number
+          const entered = sa.t[i + m - 1] as number
           for (let j = s.lB - 1; j > 0; j--)
-            qt[j] =
-              (qt[j - 1] ?? 0) -
-              (sa.t[i - 1] ?? 0) * (sb.t[j - 1] ?? 0) +
-              (sa.t[i + m - 1] ?? 0) * (sb.t[j + m - 1] ?? 0)
+            qt[j] = (qt[j - 1] as number) - left * (sb.t[j - 1] as number) + entered * (sb.t[j + m - 1] as number)
           qt[0] = firstColumn[i] ?? 0
         }
         const muQ = sa.isFinite[i] === 1 ? (sa.mean[i] ?? 0) : Number.POSITIVE_INFINITY
+        const sigmaQ = sa.std[i] ?? 0
+        const constantQ = sa.isConstant[i] === 1
         for (let j = 0; j < s.lB; j++) {
-          const muT = sb.isFinite[j] === 1 ? (sb.mean[j] ?? 0) : Number.POSITIVE_INFINITY
           const v = squaredZNormalizedDistance(
             m,
-            qt[j] ?? 0,
+            qt[j] as number,
             muQ,
-            sa.std[i] ?? 0,
-            muT,
-            sb.std[j] ?? 0,
-            sa.isConstant[i] === 1,
+            sigmaQ,
+            meanB[j] as number,
+            sb.std[j] as number,
+            constantQ,
             sb.isConstant[j] === 1,
           )
           d[j] = v < 1e-14 ? 0 : v
@@ -226,7 +230,8 @@ export function stampAlgorithm(tA: TensorLike, m: number, options: StampOptions 
   const exclusion = s.selfJoin ? (options.exclusion ?? s.exclusion) : 0
   const rows = Math.max(1, Math.ceil(Math.min(1, Math.max(0, options.percentage ?? 1)) * s.lA))
   const batch = options.batch ?? Math.max(1, Math.ceil(rows / 10))
-  const massOptions = { normalize: s.normalize, p: s.p }
+  // One set of window statistics for every row's MASS profile, not one per row.
+  const massOptions = { normalize: s.normalize, p: s.p, ...(s.normalize ? { stats: subsequenceStats(s.b, m) } : {}) }
   return {
     name: 'stamp',
     serialise: (st) => stateToJson(st),
@@ -247,7 +252,8 @@ export function stampAlgorithm(tA: TensorLike, m: number, options: StampOptions 
         const i = st.order[r] ?? 0
         const d = mass(s.a.slice(i, i + m), s.b, massOptions)
         if (s.selfJoin) applyExclusionZone(d, i, exclusion)
-        const squared = Float64Array.from(d, (v) => v * v)
+        const squared = new Float64Array(d.length)
+        for (let j = 0; j < d.length; j++) squared[j] = (d[j] as number) * (d[j] as number)
         writeRow(profile, i, squared, s.selfJoin, Math.sqrt)
         if (s.selfJoin)
           for (let j = 0; j < d.length; j++)

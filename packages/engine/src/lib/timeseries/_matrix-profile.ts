@@ -102,34 +102,45 @@ export function mergeProfiles(into: MatrixProfile, from: MatrixProfile): MatrixP
   const I = Int32Array.from(into.I)
   const tmpP = new Float64Array(k)
   const tmpI = new Int32Array(k)
-  for (let i = 0; i < l; i++) {
-    const o = i * k
-    const overlap = new Set<number>()
-    for (let q = 0; q < k; q++) {
-      const ib = from.I[o + q] ?? -1
-      for (let r = 0; r < k; r++) if ((into.I[o + r] ?? -1) === ib) overlap.add(ib)
-    }
-    let aj = 0
-    let bj = 0
-    let idx = 0
-    for (let step = 0; step < 2 * k && idx < k; step++) {
-      if (bj < k && (from.P[o + bj] ?? 0) < (into.P[o + aj] ?? 0)) {
-        const ib = from.I[o + bj] ?? -1
-        if (!overlap.has(ib)) {
-          tmpP[idx] = from.P[o + bj] ?? 0
-          tmpI[idx] = ib
-          idx++
-        }
-        bj++
-      } else {
-        tmpP[idx] = into.P[o + aj] ?? 0
-        tmpI[idx] = into.I[o + aj] ?? -1
-        idx++
-        aj++
+  if (k === 1) {
+    for (let i = 0; i < l; i++) {
+      // One neighbour: the new one replaces the old when it is closer and not the same window.
+      const v = from.P[i] as number
+      if (v < (into.P[i] as number) && from.I[i] !== into.I[i]) {
+        P[i] = v
+        I[i] = from.I[i] as number
       }
     }
-    P.set(tmpP, o)
-    I.set(tmpI, o)
+  } else {
+    for (let i = 0; i < l; i++) {
+      const o = i * k
+      const overlap = new Set<number>()
+      for (let q = 0; q < k; q++) {
+        const ib = from.I[o + q] ?? -1
+        for (let r = 0; r < k; r++) if ((into.I[o + r] ?? -1) === ib) overlap.add(ib)
+      }
+      let aj = 0
+      let bj = 0
+      let idx = 0
+      for (let step = 0; step < 2 * k && idx < k; step++) {
+        if (bj < k && (from.P[o + bj] ?? 0) < (into.P[o + aj] ?? 0)) {
+          const ib = from.I[o + bj] ?? -1
+          if (!overlap.has(ib)) {
+            tmpP[idx] = from.P[o + bj] ?? 0
+            tmpI[idx] = ib
+            idx++
+          }
+          bj++
+        } else {
+          tmpP[idx] = into.P[o + aj] ?? 0
+          tmpI[idx] = into.I[o + aj] ?? -1
+          idx++
+          aj++
+        }
+      }
+      P.set(tmpP, o)
+      I.set(tmpI, o)
+    }
   }
   const PL = Float64Array.from(into.PL)
   const IL = Int32Array.from(into.IL)
@@ -214,6 +225,10 @@ export function writeRow(
   const k = profile.k
   const P = profile.P as Float64Array
   const I = profile.I as Int32Array
+  if (k === 1) {
+    writeNearest(profile, i, d, selfJoin, root)
+    return
+  }
   P.fill(Number.POSITIVE_INFINITY, i * k, (i + 1) * k)
   I.fill(-1, i * k, (i + 1) * k)
   for (let j = 0; j < d.length; j++) {
@@ -240,6 +255,70 @@ export function writeRow(
       br = d[j] ?? 0
       ir = j
     }
+  ;(profile.PL as Float64Array)[i] = Number.isFinite(bl) ? root(bl) : bl
+  ;(profile.IL as Int32Array)[i] = il
+  ;(profile.PR as Float64Array)[i] = Number.isFinite(br) ? root(br) : br
+  ;(profile.IR as Int32Array)[i] = ir
+}
+
+/**
+ * {@link writeRow} for k = 1: the nearest column, and for a self-join the nearest before and after the row, each a running
+ * best that the first of equal distances keeps (what the top-k insertion and two scans of the row do, in one pass over each part).
+ */
+function writeNearest(
+  profile: MatrixProfile,
+  i: number,
+  d: Float64Array,
+  selfJoin: boolean,
+  root: (v: number) => number,
+): void {
+  const n = d.length
+  const inf = Number.POSITIVE_INFINITY
+  let best = inf
+  let at = -1
+  let bl = inf
+  let il = -1
+  let br = inf
+  let ir = -1
+  if (!selfJoin) {
+    for (let j = 0; j < n; j++) {
+      const v = d[j] as number
+      if (v < best) {
+        best = v
+        at = j
+      }
+    }
+  } else {
+    const split = Math.min(i, n)
+    for (let j = 0; j < split; j++) {
+      const v = d[j] as number
+      if (v < bl) {
+        bl = v
+        il = j
+      }
+    }
+    best = bl
+    at = il
+    if (i < n && (d[i] as number) < best) {
+      best = d[i] as number
+      at = i
+    }
+    for (let j = i + 1; j < n; j++) {
+      const v = d[j] as number
+      if (v < br) {
+        br = v
+        ir = j
+      }
+    }
+    if (br < best) {
+      best = br
+      at = ir
+    }
+  }
+  const finite = Number.isFinite(best)
+  ;(profile.P as Float64Array)[i] = finite ? root(best) : best
+  ;(profile.I as Int32Array)[i] = finite ? at : -1
+  if (!selfJoin) return
   ;(profile.PL as Float64Array)[i] = Number.isFinite(bl) ? root(bl) : bl
   ;(profile.IL as Int32Array)[i] = il
   ;(profile.PR as Float64Array)[i] = Number.isFinite(br) ? root(br) : br

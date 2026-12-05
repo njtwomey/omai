@@ -12,6 +12,7 @@ import {
   exclusionZone,
   nonNormalizedDistanceProfile,
   rollingMeanStd,
+  type SubsequenceStats,
   seriesOf,
   slidingDotProduct,
   subsequenceStats,
@@ -28,6 +29,11 @@ export interface MassOptions {
   readonly normalize?: boolean
   /** The Minkowski norm for non-normalised distances (default 2). */
   readonly p?: number
+  /**
+   * The series' `subsequenceStats(t, m)`, for many queries of one length against one series (the rows of a matrix profile):
+   * they are computed once by the caller and not for every query. The distances are the same.
+   */
+  readonly stats?: SubsequenceStats
 }
 
 function queryStats(q: Float64Array): { mu: number; sigma: number; constant: boolean } {
@@ -66,7 +72,9 @@ export function mass(q: TensorLike, t: TensorLike, options: MassOptions = {}): F
   if (m > ta.length) throw new OmaiError('value', 'mass: the query is longer than the series')
   if (!(options.normalize ?? true)) return nonNormalizedDistanceProfile(qa, ta, options.p ?? 2)
   if (qa.some((v) => !Number.isFinite(v))) return new Float64Array(ta.length - m + 1).fill(Number.POSITIVE_INFINITY)
-  const stats = subsequenceStats(ta, m)
+  if (options.stats !== undefined && (options.stats.m !== m || options.stats.t.length !== ta.length))
+    throw new OmaiError('value', 'mass: stats are those of another window length or series')
+  const stats = options.stats ?? subsequenceStats(ta, m)
   const qs = queryStats(qa)
   return zNormalizedDistanceProfile(slidingDotProduct(qa, stats.t), qs.mu, qs.sigma, qs.constant, stats)
 }

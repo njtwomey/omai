@@ -520,6 +520,47 @@ export interface BpeTokenizeState {
   lastRank: number
 }
 
+/** The starting state of the encoding of a word: its characters as symbols (unknown ones as the unknown token or byte tokens). */
+function startSymbols(model: BpeModel, word: string): BpeTokenizeState {
+  const prefix = model.continuingSubwordPrefix
+  const suffix = model.endOfWordSuffix
+  const unk = model.unkToken === undefined ? undefined : model.vocab.get(model.unkToken)
+  const symbols: { id: number; start: number; end: number }[] = []
+  if (word.length === 0) return { symbols, draws: 0, finished: true, lastRank: -1 }
+  const direct = model.vocab.get(word)
+  if (model.ignoreMerges === true && direct !== undefined)
+    return { symbols: [{ id: direct, start: 0, end: word.length }], draws: 0, finished: true, lastRank: -1 }
+  const chars = Array.from(word)
+  let at = 0
+  for (const [k, ch] of chars.entries()) {
+    let sym = ch
+    if (k > 0 && prefix !== undefined) sym = prefix + sym
+    if (k === chars.length - 1 && suffix !== undefined) sym += suffix
+    const id = model.vocab.get(sym)
+    const start = at
+    at += ch.length
+    if (id !== undefined) {
+      symbols.push({ id, start, end: at })
+      continue
+    }
+    if (model.byteFallback === true) {
+      const bytes = Array.from(utf8Bytes(ch), (b) =>
+        model.vocab.get(`<0x${b.toString(16).toUpperCase().padStart(2, '0')}>`),
+      )
+      if (bytes.every((b) => b !== undefined)) {
+        for (const b of bytes) symbols.push({ id: b ?? 0, start, end: at })
+        continue
+      }
+    }
+    if (unk === undefined)
+      throw new OmaiError('value', `bpeTokenize: ${ch} is not in the vocabulary and there is no unknown token`)
+    const last = symbols[symbols.length - 1]
+    if (model.fuseUnk === true && last !== undefined && last.id === unk) last.end = at
+    else symbols.push({ id: unk, start, end: at })
+  }
+  return { symbols, draws: 0, finished: false, lastRank: -1 }
+}
+
 /**
  * Encode one pre-tokenised word with a BPE model as a stepped algorithm (HF's BPE.tokenize): the word is split into
  * characters (prefix inside, suffix on the last), unknown characters become the unknown token (or byte tokens with byte
@@ -549,9 +590,6 @@ export function bpeTokenizeAlgorithm(
   options: { readonly dropout?: number; readonly key?: Key } = {},
 ): Algorithm<BpeTokenizeState, TokenizerPath> {
   const ranks = (model as Partial<Ranked>).ranks ?? ranksOf(model)
-  const prefix = model.continuingSubwordPrefix
-  const suffix = model.endOfWordSuffix
-  const unk = model.unkToken === undefined ? undefined : model.vocab.get(model.unkToken)
   const dropout = options.dropout ?? model.dropout ?? 0
   // The coins: block b of 64 draws comes from the key reached by b splits (as the chained draws of HF's dropout).
   const blocks = new Map<number, Float64Array>()
@@ -570,42 +608,7 @@ export function bpeTokenizeAlgorithm(
   return {
     name: 'text/bpe-tokenize',
     config: { word, dropout, merges: model.merges.length },
-    init: () => {
-      const symbols: { id: number; start: number; end: number }[] = []
-      if (word.length === 0) return { symbols, draws: 0, finished: true, lastRank: -1 }
-      const direct = model.vocab.get(word)
-      if (model.ignoreMerges === true && direct !== undefined)
-        return { symbols: [{ id: direct, start: 0, end: word.length }], draws: 0, finished: true, lastRank: -1 }
-      const chars = Array.from(word)
-      let at = 0
-      for (const [k, ch] of chars.entries()) {
-        let sym = ch
-        if (k > 0 && prefix !== undefined) sym = prefix + sym
-        if (k === chars.length - 1 && suffix !== undefined) sym += suffix
-        const id = model.vocab.get(sym)
-        const start = at
-        at += ch.length
-        if (id !== undefined) {
-          symbols.push({ id, start, end: at })
-          continue
-        }
-        if (model.byteFallback === true) {
-          const bytes = Array.from(utf8Bytes(ch), (b) =>
-            model.vocab.get(`<0x${b.toString(16).toUpperCase().padStart(2, '0')}>`),
-          )
-          if (bytes.every((b) => b !== undefined)) {
-            for (const b of bytes) symbols.push({ id: b ?? 0, start, end: at })
-            continue
-          }
-        }
-        if (unk === undefined)
-          throw new OmaiError('value', `bpeTokenize: ${ch} is not in the vocabulary and there is no unknown token`)
-        const last = symbols[symbols.length - 1]
-        if (model.fuseUnk === true && last !== undefined && last.id === unk) last.end = at
-        else symbols.push({ id: unk, start, end: at })
-      }
-      return { symbols, draws: 0, finished: false, lastRank: -1 }
-    },
+    init: () => startSymbols(model, word),
     step: (s, ctx) => {
       // Merge the best-ranked adjacent pair (leftmost on ties); with dropout, skipped candidates are tried again after
       // the next merge, as HF does.
@@ -662,11 +665,73 @@ export function bpeTokens(model: BpeModel, state: BpeTokenizeState): SubwordToke
   return state.symbols.map((s) => ({ token: names.get(s.id) ?? '', id: s.id, start: s.start, end: s.end }))
 }
 
+/** A candidate merge of a symbol with the next one, valid while neither has changed (their versions are those it was made at). */
+interface Candidate {
+  readonly rank: number
+  readonly at: number
+  readonly id: number
+  readonly left: number
+  readonly right: number
+}
+
+/**
+ * Apply the merges to the symbols of a word without dropout: always the lowest-ranked pair, leftmost on ties, as
+ * {@link bpeTokenizeAlgorithm} does one step at a time, but over a linked list of the symbols and a heap of candidate pairs
+ * (a candidate made stale by a merge is dropped when it comes to the top), so a word of n symbols costs n log n.
+ */
+function mergeAll(
+  symbols: { id: number; start: number; end: number }[],
+  ranks: ReadonlyMap<number, readonly [number, number]>,
+): { id: number; start: number; end: number }[] {
+  const n = symbols.length
+  if (n < 2) return symbols
+  const next = new Int32Array(n)
+  const previous = new Int32Array(n)
+  // A symbol's version changes when it absorbs the next one, and is -1 once absorbed.
+  const version = new Int32Array(n)
+  for (let i = 0; i < n; i++) {
+    next[i] = i + 1
+    previous[i] = i - 1
+  }
+  const candidate = (at: number): Candidate | undefined => {
+    const to = next[at] as number
+    if (to >= n) return undefined
+    const found = ranks.get(pairKey((symbols[at] as { id: number }).id, (symbols[to] as { id: number }).id))
+    if (found === undefined) return undefined
+    return { rank: found[0], at, id: found[1], left: version[at] as number, right: version[to] as number }
+  }
+  const first: Candidate[] = []
+  for (let i = 0; i + 1 < n; i++) {
+    const c = candidate(i)
+    if (c !== undefined) first.push(c)
+  }
+  const queue = heap<Candidate>((x, y) => x.rank - y.rank || x.at - y.at, first)
+  for (let top = queue.pop(); top !== undefined; top = queue.pop()) {
+    const at = top.at
+    const to = next[at] as number
+    if (to >= n || version[at] !== top.left || version[to] !== top.right) continue
+    const l = symbols[at] as { id: number; start: number; end: number }
+    const r = symbols[to] as { id: number; start: number; end: number }
+    symbols[at] = { id: top.id, start: l.start, end: r.end }
+    const after = next[to] as number
+    next[at] = after
+    if (after < n) previous[after] = at
+    version[at] = (version[at] as number) + 1
+    version[to] = -1
+    const before = previous[at] as number
+    for (const c of [before >= 0 ? candidate(before) : undefined, candidate(at)]) if (c !== undefined) queue.push(c)
+  }
+  const merged: { id: number; start: number; end: number }[] = []
+  for (let i = 0; i < n; i = next[i] as number) merged.push(symbols[i] as { id: number; start: number; end: number })
+  return merged
+}
+
 /**
  * Encode one pre-tokenised word with a BPE model (HF's BPE.tokenize): split into characters (prefix inside, suffix
  * on the last), map unknown characters to the unknown token (or byte tokens with byte fallback), then apply merges
  * lowest rank first, leftmost first. With dropout and a key, each candidate merge is skipped with that probability.
- * {@link bpeTokenizeAlgorithm} run to the end.
+ * {@link bpeTokenizeAlgorithm} run to the end; without dropout the merges are found over a linked list of the symbols with a heap
+ * of candidate pairs (a word of n characters costs n log n, not n squared), and the tokens are the same.
  *
  * @param model - The model.
  * @param word - The word (already pre-tokenised and, for byte-level models, byte-mapped).
@@ -686,6 +751,13 @@ export function bpeTokenize(
   word: string,
   options: { readonly dropout?: number; readonly key?: Key } = {},
 ): SubwordToken[] {
-  const run = runAlgorithm(bpeTokenizeAlgorithm(model, word, options), { maxSteps: Number.MAX_SAFE_INTEGER })
-  return bpeTokens(model, run.state)
+  if (!((options.dropout ?? model.dropout ?? 0) <= 0)) {
+    const run = runAlgorithm(bpeTokenizeAlgorithm(model, word, options), { maxSteps: Number.MAX_SAFE_INTEGER })
+    return bpeTokens(model, run.state)
+  }
+  const start = startSymbols(model, word)
+  const symbols = start.finished
+    ? start.symbols
+    : mergeAll(start.symbols, (model as Partial<Ranked>).ranks ?? ranksOf(model))
+  return bpeTokens(model, { ...start, symbols })
 }
