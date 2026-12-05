@@ -416,4 +416,41 @@ describe('adaptive stream coders against the cumulative array of the code before
       expect(result(() => referenceRangeEncode([0], spec))).toBe('throws')
     }
   })
+
+  it('rejects an increment that is not a finite number, in every coder (a NaN one made the range decoder loop for ever)', () => {
+    const symbols = [0, 1, 2, 1, 0, 0, 2]
+    const bytes = I.rangeEncode(symbols, { kind: 'adaptive', alphabetSize: 3 })
+    const bits = I.arithmeticEncode(symbols, { kind: 'adaptive', alphabetSize: 3 })
+    for (const increment of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      const spec: FrequencyModel = { kind: 'adaptive', alphabetSize: 3, increment }
+      const label = `increment ${increment}`
+      const refused = /adaptive increment must be a finite number/
+      expect(() => I.arithmeticEncode(symbols, spec), label).toThrow(refused)
+      expect(() => I.arithmeticDecode(bits, 7, spec), label).toThrow(refused)
+      expect(() => I.rangeEncode(symbols, spec), label).toThrow(refused)
+      expect(() => I.rangeDecode(bytes, 7, spec), label).toThrow(refused)
+      expect(() => I.arithmeticEncoderAlgorithm(symbols, spec), label).toThrow(refused)
+      expect(() => I.arithmeticDecoderAlgorithm(bits, 7, spec), label).toThrow(refused)
+      expect(() => I.rangeEncoderAlgorithm(symbols, spec), label).toThrow(refused)
+      expect(() => I.rangeDecoderAlgorithm(bytes, 7, spec), label).toThrow(refused)
+    }
+    try {
+      I.rangeDecode(bytes, 7, { kind: 'adaptive', alphabetSize: 3, increment: Number.NaN })
+    } catch (e) {
+      expect(e).toBeInstanceOf(OmaiError)
+      expect((e as OmaiError).code).toBe('value')
+    }
+    // Every finite increment, of either sign, and the default still code and decode as before.
+    for (const increment of [undefined, 1, 0, 0.5, -1, 70000]) {
+      const spec: FrequencyModel =
+        increment === undefined
+          ? { kind: 'adaptive', alphabetSize: 3 }
+          : { kind: 'adaptive', alphabetSize: 3, increment }
+      const now = result(() => I.rangeEncode(symbols, spec))
+      const before = result(() => referenceRangeEncode(symbols, spec))
+      expect(now === 'throws' ? now : Array.from(now), `increment ${increment}`).toEqual(
+        before === 'throws' ? before : Array.from(before),
+      )
+    }
+  })
 })

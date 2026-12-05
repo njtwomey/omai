@@ -671,7 +671,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   median and the quantile kernels of `base`, `stats` and the MCMC diagnostics), `quantileOf` and `quantilesOf` (selection for
   a few levels, one sort for many), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
-  best-first search).
+  best-first search; `ordered: true` rebuilds a heap from a stored `toArray` without sifting it, as prioritised sweeping
+  does at every update).
 - `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
   total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
   far in the concordance index).
@@ -3103,6 +3104,8 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
     `lSystemAlgorithm`.
   - `attractors.ts`: `mapCloud` (the accumulating cloud of any planar map) and `lobeSwitches`; the maps themselves
     (`deJongMap`, `cliffordMap`, `ikedaMap`) are in `maps.ts` and `rosslerField`, `thomasField` in `named-systems.ts`.
+  - Private: `_cloud.ts` (the shared buffer behind the clouds of `chaosGame` and `mapCloud`: a step writes behind the
+    newest state's cloud instead of copying it).
 - Private helpers: `ode/_vec.ts` (typed-array fast path that falls back to tensor ops on traced values), `ode/_step.ts`
   (step bookkeeping shared by the steppers), `ode/_newton.ts` (simplified Newton, Jacobians, the implicit-function
   correction that makes implicit steps differentiable), `ode/_radau.ts`, `ode/_bdf.ts`, `ode/_bvp.ts`,

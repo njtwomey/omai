@@ -20,6 +20,7 @@ import {
   tensor,
 } from '../../trace/index.ts'
 import { draws, positiveInt } from '../automata/_core.ts'
+import { cloudView, roomBehind } from './_cloud.ts'
 
 /** An affine map of the plane, `(x, y) -> (a x + b y + e, c x + d y + f)`. */
 export interface PlanarAffineMap {
@@ -186,28 +187,6 @@ export const chaosGameContract: Contract<ChaosGameState, IfsPath> = defineContra
   'ifs/dimension': scalar({ description: 'the similarity dimension of the system' }),
 })
 
-/**
- * The number of values of each cloud buffer that the newest state holds. A step writes its points behind the state's
- * cloud in the same buffer when that state is the newest holder of a buffer with room (the cloud is a view of the first
- * values, which no later write touches), and copies into a larger buffer otherwise: a state stepped twice, a state read
- * back from a checkpoint, a buffer that is full.
- */
-const cloudFill = new WeakMap<ArrayBufferLike, number>()
-
-/**
- * A buffer with room for `extra` more values behind `cloud`, `cloud`'s own when it has the room and no state has written
- * behind it yet, else a copy of the cloud in a buffer of at least twice its size (at most `limit` values).
- */
-function roomBehind(cloud: Float64Array, extra: number, limit: number): Float64Array {
-  const used = cloud.length
-  const need = used + extra
-  if (cloud.byteOffset === 0 && cloudFill.get(cloud.buffer) === used && cloud.buffer.byteLength >= 8 * need)
-    return new Float64Array(cloud.buffer)
-  const grown = new Float64Array(Math.min(limit, Math.max(need, 2 * used)))
-  grown.set(cloud)
-  return grown
-}
-
 const mapRows = (ifs: Ifs): number[] => ifs.maps.flatMap((m) => [m.a, m.b, m.c, m.d, m.e, m.f])
 
 /**
@@ -265,11 +244,7 @@ export function chaosGame(options: ChaosGameOptions = {}): Algorithm<ChaosGameSt
           behind[used + 2 * i + 1] = y
         }
       }
-      let cloud = s.cloud
-      if (room > 0) {
-        cloudFill.set(behind.buffer, used + 2 * room)
-        cloud = new Float64Array(behind.buffer, 0, used + 2 * room)
-      }
+      const cloud = room > 0 ? cloudView(behind, used + 2 * room) : s.cloud
       return { point: Float64Array.of(x, y), cloud, generated: s.generated + batch }
     },
     observe: (s) => ({

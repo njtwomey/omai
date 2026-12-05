@@ -24,7 +24,8 @@ import { float } from './_shared.ts'
 /**
  * The probability model of the stream coders: fixed integer frequencies, or adaptive counts that start at one per
  * symbol and grow by `increment` after each coded symbol (halved when their total passes 2^16), so that encoder and
- * decoder learn the source together.
+ * decoder learn the source together. The increment is a finite number (default 1; the coders reject NaN and the
+ * infinities).
  */
 export type FrequencyModel =
   | { readonly kind: 'static'; readonly frequencies: readonly number[] }
@@ -44,6 +45,9 @@ interface Model {
 
 function model(spec: FrequencyModel, name: string): Model {
   const adaptive = spec.kind === 'adaptive'
+  // A NaN increment would make every count NaN and the decoders loop for ever, so it is refused before anything runs.
+  if (adaptive && !Number.isFinite(spec.increment ?? 1))
+    throw new OmaiError('value', `${name}: the adaptive increment must be a finite number`)
   const counts = adaptive
     ? new Array<number>(spec.alphabetSize).fill(1)
     : spec.frequencies.map((f) => {
