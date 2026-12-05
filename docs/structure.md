@@ -675,6 +675,9 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   a few levels, one sort for many), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
   best-first search).
+- `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
+  total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
+  far in the concordance index).
 - `registry.ts`: the shape the dataset and environment registries share: `Registry<E>` (named entries in order, a
   plain value), `registry`, `register` (a new registry with more entries, replacing by name; nothing registers itself
   on import; the same entry object listed twice is kept once, two different entries of a name throw), `lookup`, `find`,
@@ -6724,7 +6727,7 @@ likelihood-ratio and score tests, the concordance, Breslow's baseline cumulative
 `coxPredictSurvival`. `aft.ts` is the accelerated failure time family (`aftProblem`, `aftAlgorithm`, `aft`: Weibull,
 log-normal, log-logistic, exponential) on the same slot, with `aftPredictSurvival` and `aftPredictQuantile`.
 `cox.ts` also has the Schoenfeld and martingale residuals. `concordance.ts` is Harrell's C (`concordanceIndex`, with pair
-counts). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
+counts, taken in O(n log n) by a Fenwick tree over the ranks of the scores). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
 censoring distribution (`censoringSurvival`), the Brier score and its integral (`brierScore`, `integratedBrierScore`)
 and Uno's cumulative/dynamic AUC (`cumulativeDynamicAuc`). The planted generator is `survivalData` of
 `datasets` (Weibull or exponential proportional hazards and log-normal AFT with known coefficients), which the tests
