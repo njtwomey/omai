@@ -112,7 +112,7 @@ function inferDType(values: NestedArray): DType {
  * @param values - A scalar or rectangular nested array.
  * @param options - The dtype (inferred by default) and backend (default the CPU backend).
  * @returns A new tensor whose shape is inferred from the nesting.
- * @throws OmaiError with code `shape` for ragged input.
+ * @throws OmaiError with code `shape` for ragged input, or for an array in the place of the options (a shape is not an option).
  * @concept tensor
  * @index function Create a tensor from numbers or nested arrays, like numpy.array.
  * @example
@@ -124,6 +124,13 @@ function inferDType(values: NestedArray): DType {
  * ```
  */
 export function tensor<D extends DType = 'float64'>(values: NestedArray, options: CreateOptions<D> = {}): Tensor<D> {
+  // A shape in the place of the options (`tensor(data, [2, 3])`, as torch.tensor never takes and numpy.reshape does) was read as no
+  // options and gave the shape of the nesting, silently; say what to call.
+  if (Array.isArray(options) || ArrayBuffer.isView(options))
+    throw new OmaiError(
+      'shape',
+      'tensor: the second argument is the options { dtype, backend }, not a shape; use reshape(tensor(values), shape) or fromStorage(data, shape)',
+    )
   const dtype = (options.dtype ?? inferDType(values)) as D
   const shape = inferShape(values)
   const data = allocate(dtype, sizeOf(shape))
