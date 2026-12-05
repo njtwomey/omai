@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../../testing/golden.ts'
-import { checkPrimitive } from '../../autodiff/index.ts'
-import { type Tensor, tensor, type Value } from '../../tensor/index.ts'
+import { checkPrimitive, grad } from '../../autodiff/index.ts'
+import { item, sum, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import * as A from './activations.ts'
 
 type Params = Readonly<Record<string, unknown>>
@@ -62,6 +62,18 @@ describe('activation gradients', () => {
         },
       ).failures,
     ).toEqual([])
+  })
+  it('the one-sided activations take the left branch at 0 as torch does, not the mean of both sides', () => {
+    // torch's backward takes x <= 0 as the negative branch: elu gives alpha, selu scale * alpha, celu 1, leaky ReLU the slope.
+    // The derivative of elu at 0 was 0.5 in 0.1.13 (the average of the two sides) and is alpha since the fused activations.
+    const at0 = (f: (v: Value) => Value): number => item(grad((v: Value) => sum(f(v)))(tensor([0])) as Value)
+    expect(at0((v) => A.elu(v))).toBe(1)
+    expect(at0((v) => A.elu(v, 2))).toBe(2)
+    expect(at0((v) => A.selu(v))).toBeCloseTo(1.0507009873554805 * 1.6732632423543772, 14)
+    expect(at0((v) => A.celu(v, 2))).toBe(1)
+    expect(at0((v) => A.leakyRelu(v, 0.1))).toBe(0.1)
+    const away = grad((v: Value) => sum(A.elu(v)))(tensor([-1, 0, 1]))
+    expect(Array.from(toFlat(away as Value))).toEqual([Math.exp(-1), 1, 1])
   })
   it('activation names cover every listed function', () => {
     for (const name of ['relu6', 'celu', 'geluTanh', 'softsign', 'logsigmoid', 'hardswish', 'tanhshrink'] as const) {
