@@ -31,6 +31,44 @@ describe('number-array LAPACK routines', () => {
     expect(Array.from(dtrsv([2, 1, 0, 4], [2, 6], 2, { transpose: true }))).toEqual([1, 1.25])
     expect(() => dgesv([1, 2, 2, 4], [1, 1], 2)).toThrow()
   })
+  it('dpotrs with several right-hand sides gives each column what a call with that column alone gives, bit for bit', () => {
+    // A symmetric positive definite matrix of order 7 from a deterministic generator, and right-hand sides of every
+    // width that takes the column loop (1 to 3) and the row loop (4 and up) of the triangular kernel.
+    const n = 7
+    let state = 7
+    const next = (): number => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      return state / 4294967296 - 0.5
+    }
+    const m = Array.from({ length: n * n }, next)
+    const spd = dgemm(m, m, n, n, n, { transposeA: true }).map((v, i) => v + (i % (n + 1) === 0 ? 1 : 0))
+    const { factor, info } = dpotrf(spd, n)
+    expect(info).toBe(0)
+    for (const nrhs of [1, 2, 3, 4, 5, 9]) {
+      const b = Array.from({ length: n * nrhs }, next)
+      const x = dpotrs(factor, b, n, nrhs)
+      expect(x.length).toBe(n * nrhs)
+      for (let c = 0; c < nrhs; c++) {
+        const column = Array.from({ length: n }, (_, i) => b[i * nrhs + c] ?? 0)
+        const alone = dpotrs(factor, column, n)
+        expect(Array.from({ length: n }, (_, i) => x[i * nrhs + c])).toEqual(Array.from(alone))
+      }
+      // And the system is solved: the same answer as the LU route to rounding.
+      const lu = dgesv(spd, b, n, nrhs)
+      for (let i = 0; i < n * nrhs; i++) expect(x[i]).toBeCloseTo(lu[i] ?? 0, 10)
+    }
+  })
+  it('dpotrs treats the right-hand sides as independent systems: a NaN in one does not hide an overflow in another', () => {
+    // U = diag(1, 1e-300): the second right-hand side [1, 1e10] overflows, whatever the first column holds.
+    const factor = [1, 0, 0, 1e-300]
+    expect(() => dpotrs(factor, [Number.NaN, 1, 0, 1e10], 2, 2)).toThrow(/overflows/)
+    expect(() => dpotrs(factor, [1, 1, 0, 1e10], 2, 2)).toThrow(/overflows/)
+    // A NaN input is the answer for its own column only.
+    const x = dpotrs([2, 1, 0, 1], [Number.NaN, 4, 2, 2], 2, 2)
+    expect(Number.isNaN(x[0] ?? 0)).toBe(true)
+    expect(x[1]).toBe(Array.from(dpotrs([2, 1, 0, 1], [4, 2], 2))[0])
+    expect(() => dpotrs([2, 1, 0, 0], [1, 1, 1, 1], 2, 2)).toThrow()
+  })
   it('dsyev, dgeqrf and dgesvd decompose', () => {
     const { w, v } = dsyev(A, 3)
     expect((w[0] ?? 0) <= (w[1] ?? 0) && (w[1] ?? 0) <= (w[2] ?? 0)).toBe(true)

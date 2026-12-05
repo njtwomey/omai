@@ -1,7 +1,7 @@
 // Shared machinery of the nonlinear least-squares methods (not exported from the barrel): robust losses, the common
 // state and the result shape.
 import { OmaiError } from '../../base/index.ts'
-import { dgemv, dgesvd } from '../../numerics/linalg/index.ts'
+import { daxpy, dgemv, dgesvd, dnrm2, dpotrf, dpotrs } from '../../numerics/linalg/index.ts'
 import { fromStorage } from '../../tensor/index.ts'
 import { type Algorithm, runAlgorithm } from '../../trace/index.ts'
 import type { LeastSquaresOptions, LeastSquaresResult, LeastSquaresState, RobustLoss } from './least-squares.ts'
@@ -89,6 +89,81 @@ export function lstsqSvd(J: Float64Array, m: number, n: number, b: ArrayLike<num
     for (let j = 0; j < n; j++) p[j] = (p[j] ?? 0) + w * (v[j * k + c] ?? 0)
   }
   return p
+}
+
+/**
+ * The refinement step of {@link passiveLeastSquares} may be at most this share of the solution. The first solve is off by about
+ * the condition number squared times the rounding unit, so a correction this small means a condition number under about
+ * 1e3, where the refined solution is as accurate as the QR route (about 1e-13 relative to the SVD route's); a larger step
+ * hands the system to the SVD.
+ */
+const REFINEMENT_LIMIT = 1e-10
+/** The Cholesky pivots of {@link passiveLeastSquares} must stay within this ratio of one another (the columns are not nearly dependent). */
+const PIVOT_RATIO = 1e-7
+
+/**
+ * The least-squares solver of an active-set method over the columns of one matrix: it returns, for a list of columns and a
+ * right-hand side, the minimiser of |A_P z - rhs|. The normal equations of the columns are solved by a Cholesky factor of
+ * their Gram matrix (its rows are made once per column and kept, so a column that enters costs one product with A, and the
+ * Gram matrix of a set is assembled, not multiplied), followed by one corrected step against A itself (the corrected
+ * semi-normal equations of Bjorck, which restores the accuracy of the QR route while the condition number squared stays
+ * under about 1e8). Columns that are nearly dependent, a factor that fails, or a correction that is not small (a condition
+ * number over about 1e3) hand the system to {@link lstsqSvd}, so an ill-conditioned or rank-deficient set gets the
+ * route's own answer, its minimum-norm solution included.
+ *
+ * @param A - The matrix, row-major m x n (read only; the solver keeps it).
+ * @param m - Rows.
+ * @param n - Columns.
+ * @returns The solver: `(cols, rhs) => z`, z in the order of `cols`.
+ */
+export function passiveLeastSquares(
+  A: Float64Array,
+  m: number,
+  n: number,
+): (cols: readonly number[], rhs: Float64Array) => Float64Array {
+  // Row j of A'A: the products of column j with every column, made the first time column j is in a set.
+  const gram = new Map<number, Float64Array>()
+  const gramRow = (j: number): Float64Array => {
+    let row = gram.get(j)
+    if (row === undefined) {
+      const column = new Float64Array(m)
+      for (let i = 0; i < m; i++) column[i] = A[i * n + j] ?? 0
+      row = dgemv(A, m, n, column, true)
+      gram.set(j, row)
+    }
+    return row
+  }
+  return (cols, rhs) => {
+    const k = cols.length
+    if (k === 0) return new Float64Array(0)
+    const Af = new Float64Array(m * k)
+    for (let i = 0; i < m; i++) for (let c = 0; c < k; c++) Af[i * k + c] = A[i * n + (cols[c] as number)] ?? 0
+    const G = new Float64Array(k * k)
+    for (let a = 0; a < k; a++) {
+      const row = gramRow(cols[a] as number)
+      for (let b = a; b < k; b++) {
+        const g = row[cols[b] as number] ?? 0
+        G[a * k + b] = g
+        G[b * k + a] = g
+      }
+    }
+    const { factor, info } = dpotrf(G, k)
+    if (info === 0) {
+      let low = Infinity
+      let high = 0
+      for (let c = 0; c < k; c++) {
+        const pivot = factor[c * k + c] ?? 0
+        low = Math.min(low, pivot)
+        high = Math.max(high, pivot)
+      }
+      if (low > PIVOT_RATIO * high) {
+        const z = dpotrs(factor, dgemv(Af, m, k, rhs, true), k)
+        const step = dpotrs(factor, dgemv(Af, m, k, daxpy(-1, dgemv(Af, m, k, z), rhs), true), k)
+        if (dnrm2(step) <= REFINEMENT_LIMIT * dnrm2(z)) return daxpy(1, step, z)
+      }
+    }
+    return lstsqSvd(Af, m, k, rhs)
+  }
 }
 
 /** Run a least-squares algorithm and shape its result. */

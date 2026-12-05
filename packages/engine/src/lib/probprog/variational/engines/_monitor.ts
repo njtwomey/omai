@@ -7,19 +7,18 @@
  * median of the recent window. All state is numbers and two small tensors, so it serialises with the run.
  */
 
+import { medianOf } from '../../../sampling/diagnostics/_draws.ts'
 import {
-  abs,
   concat,
+  fromStorage,
   item,
   mean,
   reshape,
   sliceAxis,
-  sort,
   square,
   sub,
   type Tensor,
   tensor,
-  toFlat,
   zeros,
 } from '../../../tensor/index.ts'
 
@@ -49,7 +48,7 @@ export interface Monitor {
   /** Finite estimates seen. */
   readonly count: number
   /** The last up to 31 finite estimates, oldest first. */
-  readonly recent: Tensor
+  readonly recent: Tensor<'float64'>
   /** The moving average of the estimates with weight `1 / window` on a new one (started at the first estimate). */
   readonly fast: number
   /** The moving average at the last check of the stopping rule (NaN before the first). */
@@ -70,7 +69,7 @@ export interface Look {
   readonly stop: boolean
 }
 
-const empty = (): Tensor => zeros([0])
+const empty = (): Tensor<'float64'> => zeros([0])
 
 /**
  * A monitor that has seen nothing.
@@ -93,16 +92,14 @@ export function startMonitor(window: number): Monitor {
   }
 }
 
-const last = (t: Tensor, n: number): Tensor => {
-  const len = t.shape[0] ?? 0
-  return len <= n ? t : (sliceAxis(t, 0, len - n, len) as Tensor)
-}
-
-/** The median of a vector, from the sorted values (the mean of the middle two for an even length). */
-function medianOf(t: Tensor): number {
-  const v = toFlat(sort(t) as Tensor)
-  const n = v.length
-  return n % 2 === 1 ? (v[(n - 1) / 2] ?? Number.NaN) : ((v[n / 2 - 1] ?? 0) + (v[n / 2] ?? 0)) / 2
+/** The window with one more estimate at its end, cut to the last {@link RECENT}: one copy of the storage, no tensor operations. */
+function pushRecent(recent: Tensor<'float64'>, elbo: number): Tensor<'float64'> {
+  const old = recent.data
+  const keep = Math.min(old.length, RECENT - 1)
+  const next = new Float64Array(keep + 1)
+  next.set(old.subarray(old.length - keep))
+  next[keep] = elbo
+  return fromStorage(next, [keep + 1], 'float64')
 }
 
 /**
@@ -112,9 +109,14 @@ function medianOf(t: Tensor): number {
  * @returns The centre and the spread, or `undefined` before ten estimates.
  */
 export function recentCentre(m: Monitor): { readonly centre: number; readonly spread: number } | undefined {
-  if ((m.recent.shape[0] ?? 0) < 10) return undefined
-  const centre = medianOf(m.recent)
-  return { centre, spread: 1.4826 * medianOf(abs(sub(m.recent, centre)) as Tensor) }
+  // The window is read from its storage (a float64 vector, never written) and the median is taken from a sorted copy.
+  const recent = m.recent.data
+  const n = recent.length
+  if (n < 10) return undefined
+  const centre = medianOf(recent)
+  const deviations = new Float64Array(n)
+  for (let i = 0; i < n; i++) deviations[i] = Math.abs((recent[i] ?? 0) - centre)
+  return { centre, spread: 1.4826 * medianOf(deviations) }
 }
 
 /**
@@ -128,9 +130,15 @@ export function recentCentre(m: Monitor): { readonly centre: number; readonly sp
  * @returns Whether it is one.
  */
 export function blowsUp(m: Monitor, elbo: number, factor: number): boolean {
+  const recent = m.recent.data
+  if (recent.length < 10) return false
+  const centre = medianOf(recent)
+  const fall = centre - elbo
+  // The scale is at least the larger of the magnitude and one, so for a factor that is not negative a fall that is not
+  // above that is no blow-up whatever the spread, and the spread (a second sort) is read only for a fall that is.
+  if (factor >= 0 && !(fall > factor * Math.max(Math.abs(centre), 1))) return false
   const c = recentCentre(m)
-  if (c === undefined) return false
-  return c.centre - elbo > factor * Math.max(Math.abs(c.centre), c.spread, 1)
+  return c !== undefined && fall > factor * Math.max(Math.abs(c.centre), c.spread, 1)
 }
 
 /** The mean of the recent estimates (the last 31, or all of them before that): the run's ELBO at the end, or NaN before any estimate. */
@@ -140,7 +148,7 @@ export function recentMean(m: Monitor): number {
 
 /** The median of the recent estimates (a start's score at the end of its pilot), or NaN before any. */
 export function recentMedian(m: Monitor): number {
-  return (m.recent.shape[0] ?? 0) === 0 ? Number.NaN : medianOf(m.recent)
+  return m.recent.data.length === 0 ? Number.NaN : medianOf(m.recent.data)
 }
 
 /** The trend of the objective over the last blocks: how much the last quarter of them is above the quarter before, and its standard error. */
@@ -186,7 +194,7 @@ export function isSettled(m: Monitor): boolean {
 export function look(m: Monitor, elbo: number, rules: MonitorRules): Look {
   const count = m.count + 1
   const fast = Number.isNaN(m.fast) ? elbo : m.fast + (elbo - m.fast) / m.window
-  const recent = last(concat([m.recent, tensor([elbo])]) as Tensor, RECENT)
+  const recent = pushRecent(m.recent, elbo)
   let { blocks, blockSize, partialSum, partialCount } = m
   partialSum += elbo
   partialCount += 1

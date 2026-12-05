@@ -2124,7 +2124,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `minimize/least-squares-bounded.ts`: `dogbox` (scipy's rectangular trust-region dogleg with active variables
   frozen, robust losses).
 - `minimize/least-squares-linear.ts`: `nnls` (Lawson-Hanson), `lsqLinear` (bounded-variable least squares, BVLS), each a
-  traced active-set algorithm.
+  traced active-set algorithm. Each step solves its passive-column system with `passiveLeastSquares` (`_least-squares.ts`:
+  memoised Gram rows, a Cholesky factor and one correction against A; the SVD takes over for ill-conditioned or dependent
+  columns), and one pass over A serves the cost and the gradient the step ends with and the next one starts from.
 - `minimize/derivative-free.ts`: `nelderMead` (scipy's moves exactly: adaptive coefficients, xatol and fatol, initial
   simplex, evaluation budget, clipping into bounds), the `Bounds` type.
 - `minimize/powell.ts`: `powell` (conjugate directions with scipy's bracket, Brent and bounded line minimisations,

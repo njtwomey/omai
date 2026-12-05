@@ -9,7 +9,7 @@
  */
 
 import { valueAndGrad } from '../../../autodiff/index.ts'
-import { type Json, OmaiError } from '../../../base/index.ts'
+import { allFinite, type Json, OmaiError } from '../../../base/index.ts'
 import { type Distribution, exponentialFamily } from '../../../dists/index.ts'
 import { cholesky, inv } from '../../../numerics/linalg/index.ts'
 import { foldIn, permutation } from '../../../random/index.ts'
@@ -219,7 +219,11 @@ export function conjugateNaturalGradientAlgorithm<D = void>(
         next[c.prior] = eta0.map((e0, i) => {
           const target = add(e0, mul(sub(etaB[i] as Value, e0), scale))
           const lam = current[i] as Value
-          for (const x of toFlat(primalOf(sub(target, lam)))) norm2 += x * x
+          const step = primalOf(sub(target, lam)).data
+          for (let k = 0; k < step.length; k++) {
+            const x = step[k] ?? 0
+            norm2 += x * x
+          }
           return primalOf(add(mul(lam, 1 - rho), mul(target, rho)))
         })
       })
@@ -474,10 +478,11 @@ interface NaturalCandidate {
   readonly norm: number
 }
 
+// The numbers are only looked at, at every step, so they are read from the storage.
 const finiteTree = (tree: Readonly<Record<string, Value>>): boolean =>
-  Object.values(tree).every((v) => toFlat(primalOf(v)).every(Number.isFinite))
+  Object.values(tree).every((v) => allFinite(primalOf(v).data))
 
-const finiteParams = (params: GuideParams): boolean => params.tensors.every((v) => toFlat(v).every(Number.isFinite))
+const finiteParams = (params: GuideParams): boolean => params.tensors.every((v) => allFinite(primalOf(v).data))
 
 /**
  * Natural-gradient SVI with a Gaussian guide on the unconstrained scale, for any differentiable model. Each step takes the

@@ -48,7 +48,9 @@ export interface MatrixCheckOptions {
 /**
  * Read a feature matrix `[n, d]` as float64, with clear errors: a 1-D array is refused with a hint (sklearn's rule),
  * the column count is checked against the features seen in `fit`, and NaN or infinite entries are refused unless
- * allowed.
+ * allowed. A float64 tensor of 256 entries or more is scanned once and what the scan found is remembered for that tensor
+ * (a tensor does not change), so a loop that reads one matrix many times, a forest or a boosting run applying its trees,
+ * pays for the scan once. The view is a new object on each call; its `data` is the tensor's own storage for float64.
  *
  * @param x - The features.
  * @param who - The caller (for errors).
@@ -84,16 +86,53 @@ export function matrixView(x: TensorLike, who: string, options: MatrixCheckOptio
     throw new OmaiError('shape', `${who}: expected ${options.nFeatures} features (as in fit), got ${d}`)
   }
   const data = t.dtype === 'float64' ? (t.data as Float64Array) : Float64Array.from(toFlat(t))
-  for (let i = 0; i < data.length; i++) {
-    const v = data[i] ?? 0
-    if (Number.isNaN(v) && options.allowNaN !== true) {
-      throw new OmaiError('value', `${who}: NaN at row ${Math.floor(i / d)}, column ${i % d} (impute first)`)
-    }
-    if (!Number.isNaN(v) && !Number.isFinite(v) && options.allowInfinite !== true) {
-      throw new OmaiError('value', `${who}: infinite value at row ${Math.floor(i / d)}, column ${i % d}`)
-    }
+  // The first NaN and the first infinity are all the checks need; a float64 tensor never changes, so what the scan of a
+  // large one found is kept for the next call with the same tensor (a forest or a boosting run reads one matrix once per
+  // tree). The error is the first of the entries the options refuse, as an entry-by-entry check would find.
+  const keep = t.dtype === 'float64' && data.length >= SCAN_MEMO_FROM
+  const found = (keep ? SCANNED.get(t) : undefined) ?? scanEntries(data)
+  if (keep) SCANNED.set(t, found)
+  const nan = options.allowNaN === true ? -1 : found.nan
+  const infinite = options.allowInfinite === true ? -1 : found.infinite
+  if (nan >= 0 && (infinite < 0 || nan < infinite)) {
+    throw new OmaiError('value', `${who}: NaN at row ${Math.floor(nan / d)}, column ${nan % d} (impute first)`)
+  }
+  if (infinite >= 0) {
+    throw new OmaiError('value', `${who}: infinite value at row ${Math.floor(infinite / d)}, column ${infinite % d}`)
   }
   return { n, d, data }
+}
+
+/** The position of the first NaN and of the first infinite entry of a matrix's storage (-1 for none). */
+interface Scanned {
+  readonly nan: number
+  readonly infinite: number
+}
+
+/** Below this many entries a scan costs less than looking the tensor up. */
+const SCAN_MEMO_FROM = 256
+
+/** What the scan of a float64 tensor found, by tensor. */
+const SCANNED = new WeakMap<Tensor, Scanned>()
+
+const CLEAN: Scanned = { nan: -1, infinite: -1 }
+
+function scanEntries(data: Float64Array): Scanned {
+  // The entries times zero add up to NaN exactly when one of them is NaN or infinite: one cheap pass tells the clean
+  // matrix (the usual one) from the rest, which is then searched for the positions.
+  let probe = 0
+  for (let i = 0; i < data.length; i++) probe += (data[i] as number) * 0
+  if (probe === 0) return CLEAN
+  let nan = -1
+  let infinite = -1
+  for (let i = 0; i < data.length && (nan < 0 || infinite < 0); i++) {
+    const v = data[i] as number
+    if (Number.isFinite(v)) continue
+    if (Number.isNaN(v)) {
+      if (nan < 0) nan = i
+    } else if (infinite < 0) infinite = i
+  }
+  return { nan, infinite }
 }
 
 /**

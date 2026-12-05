@@ -4,11 +4,12 @@
  * (`scipy.optimize.lsq_linear`), both as traced algorithms.
  */
 
-import { OmaiError } from '../../base/index.ts'
-import { daxpy, ddot, dnrm2 } from '../../numerics/linalg/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
+import { allFinite, OmaiError } from '../../base/index.ts'
+import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, type RunStatus, runAlgorithm } from '../../trace/index.ts'
-import { jtv, jv, lstsqSvd } from './_least-squares.ts'
+import { flatOf } from '../_vector.ts'
+import { jtv, jv, lstsqSvd, passiveLeastSquares } from './_least-squares.ts'
 import { type Bounds, boxOf } from './objective.ts'
 
 /** Result of {@link nnls} and {@link lsqLinear}. */
@@ -49,20 +50,58 @@ export interface ActiveSetState {
   readonly moves: number
 }
 
-function matrix(a: TensorLike, b: TensorLike): { A: Float64Array; bv: Float64Array; m: number; n: number } {
+/** A linear least-squares problem read once: the matrix and the right-hand side as float64 arrays (read only) and its shape. */
+interface Problem {
+  readonly A: Float64Array
+  readonly bv: Float64Array
+  readonly m: number
+  readonly n: number
+}
+
+function matrix(a: TensorLike, b: TensorLike): Problem {
   const At = asTensor(a)
   if (At.shape.length !== 2) throw new OmaiError('shape', 'A must be a matrix')
   const [m, n] = At.shape as [number, number]
-  const bv = Float64Array.from(toFlat(asTensor(b)))
+  const bv = flatOf(asTensor(b))
   if (bv.length !== m) throw new OmaiError('shape', `b has ${bv.length} entries for ${m} rows`)
-  const A = Float64Array.from(toFlat(At))
-  if (A.some((v) => !Number.isFinite(v))) throw new OmaiError('value', 'A must be finite')
-  if (bv.some((v) => !Number.isFinite(v))) throw new OmaiError('value', 'b must be finite')
+  const A = flatOf(At)
+  if (!allFinite(A)) throw new OmaiError('value', 'A must be finite')
+  if (!allFinite(bv)) throw new OmaiError('value', 'b must be finite')
   return { A, bv, m, n }
 }
 
-/** The least-squares solution over the columns in `cols`, with the other variables fixed at x. */
+/**
+ * The residual A x - b and the gradient A'(A x - b) of the half squared residual, for the last x asked for. A step ends with
+ * the point whose gradient the next one starts from, and the cost of that point is half the squared residual, so one pass
+ * over A serves all three; the answer is kept with a copy of its x and compared by value, so it is the same numbers
+ * whatever the history of the calls.
+ */
+function gradientAt(
+  A: Float64Array,
+  bv: Float64Array,
+  m: number,
+  n: number,
+): (x: Float64Array) => { readonly r: Float64Array; readonly g: Float64Array } {
+  let last: { readonly x: Float64Array; readonly r: Float64Array; readonly g: Float64Array } | undefined
+  return (x) => {
+    if (last !== undefined) {
+      let same = true
+      for (let j = 0; j < n && same; j++) same = last.x[j] === x[j]
+      if (same) return last
+    }
+    const r = daxpy(-1, bv, jv(A, m, n, x))
+    last = { x: Float64Array.from(x), r, g: jtv(A, m, n, r) }
+    return last
+  }
+}
+
+/**
+ * The least-squares solution over the columns in `cols`, with the other variables fixed at x: the right-hand side is b less
+ * the fixed variables' columns (in the order of the columns, the variables at zero contribute nothing and are skipped), and
+ * the solver takes it from there.
+ */
 function subsolve(
+  solve: (cols: readonly number[], rhs: Float64Array) => Float64Array,
   A: Float64Array,
   b: Float64Array,
   m: number,
@@ -70,16 +109,14 @@ function subsolve(
   x: Float64Array,
   cols: readonly number[],
 ): Float64Array {
-  const k = cols.length
-  const Af = new Float64Array(m * k)
   const rhs = Float64Array.from(b)
   const inCols = new Uint8Array(n)
   for (const j of cols) inCols[j] = 1
-  for (let i = 0; i < m; i++) {
-    for (const [c, j] of cols.entries()) Af[i * k + c] = A[i * n + j] ?? 0
-    for (let j = 0; j < n; j++) if (inCols[j] === 0) rhs[i] = (rhs[i] ?? 0) - (A[i * n + j] ?? 0) * (x[j] ?? 0)
-  }
-  return lstsqSvd(Af, m, k, rhs)
+  const fixed: number[] = []
+  for (let j = 0; j < n; j++) if (inCols[j] === 0 && (x[j] ?? 0) !== 0) fixed.push(j)
+  if (fixed.length > 0)
+    for (let i = 0; i < m; i++) for (const j of fixed) rhs[i] = (rhs[i] ?? 0) - (A[i * n + j] ?? 0) * (x[j] ?? 0)
+  return solve(cols, rhs)
 }
 
 const SCHEMA = channels({
@@ -118,7 +155,14 @@ export function nnlsAlgorithm(
   b: TensorLike,
   options: LinearLeastSquaresOptions = {},
 ): Algorithm<ActiveSetState> {
-  const { A, bv, m, n } = matrix(a, b)
+  return nnlsOf(matrix(a, b), options)
+}
+
+/** The Lawson-Hanson algorithm of a problem that has been read (see {@link nnlsAlgorithm}). */
+function nnlsOf({ A, bv, m, n }: Problem, options: LinearLeastSquaresOptions): Algorithm<ActiveSetState> {
+  const solve = passiveLeastSquares(A, m, n)
+  // The variables held at zero contribute nothing to the right-hand side.
+  const atZero = new Float64Array(n)
   let anorm = 0
   for (let j = 0; j < n; j++) {
     let s = 0
@@ -126,12 +170,11 @@ export function nnlsAlgorithm(
     anorm = Math.max(anorm, s)
   }
   const tol = options.tol ?? 10 * Number.EPSILON * Math.max(m, n) * anorm
-  const dual = (x: Float64Array): Float64Array => {
-    const r = daxpy(-1, jv(A, m, n, x), bv)
-    return jtv(A, m, n, r)
-  }
+  const at = gradientAt(A, bv, m, n)
+  // A'(b - A x), the negative of the gradient.
+  const dual = (x: Float64Array): Float64Array => dscal(-1, at(x).g)
   const costOf = (x: Float64Array): number => {
-    const r = daxpy(-1, bv, jv(A, m, n, x))
+    const { r } = at(x)
     return 0.5 * ddot(r, r)
   }
   const optimality = (w: Float64Array, onBound: Int8Array): number => {
@@ -165,9 +208,10 @@ export function nnlsAlgorithm(
       onBound[t] = 0
       let moves = s.moves
       for (let inner = 0; inner < 3 * n + 3; inner++) {
-        const P = Array.from({ length: n }, (_, j) => j).filter((j) => onBound[j] === 0)
+        const P: number[] = []
+        for (let j = 0; j < n; j++) if (onBound[j] === 0) P.push(j)
         // Variables held at zero contribute nothing, so solve over the passive set alone.
-        const z = subsolve(A, bv, m, n, new Float64Array(n), P)
+        const z = subsolve(solve, A, bv, m, n, atZero, P)
         const sv = new Float64Array(n)
         for (const [c, j] of P.entries()) sv[j] = z[c] ?? 0
         if (P.every((j) => (sv[j] ?? 0) > 0)) {
@@ -251,8 +295,9 @@ function finish(
  * ```
  */
 export function nnls(a: TensorLike, b: TensorLike, options: LinearLeastSquaresOptions = {}): LinearLeastSquaresResult {
-  const { A, bv, m, n } = matrix(a, b)
-  return finish(nnlsAlgorithm(a, b, options), options, 3 * n + 1, A, bv, m, n)
+  const problem = matrix(a, b)
+  const { A, bv, m, n } = problem
+  return finish(nnlsOf(problem, options), options, 3 * n + 1, A, bv, m, n)
 }
 
 /**
@@ -280,12 +325,21 @@ export function bvlsAlgorithm(
   bounds: Bounds,
   options: LinearLeastSquaresOptions = {},
 ): Algorithm<ActiveSetState> {
-  const { A, bv, m, n } = matrix(a, b)
+  return bvlsOf(matrix(a, b), bounds, options)
+}
+
+/** The BVLS algorithm of a problem that has been read (see {@link bvlsAlgorithm}). */
+function bvlsOf(
+  { A, bv, m, n }: Problem,
+  bounds: Bounds,
+  options: LinearLeastSquaresOptions,
+): Algorithm<ActiveSetState> {
+  const solve = passiveLeastSquares(A, m, n)
   const box = boxOf(bounds, n)
   const tol = options.tol ?? 1e-10
   const lb = box.lower
   const ub = box.upper
-  const residual = (x: Float64Array): Float64Array => daxpy(-1, bv, jv(A, m, n, x))
+  const at = gradientAt(A, bv, m, n)
   const kkt = (g: Float64Array, onBound: Int8Array): number => {
     let mx = -Infinity
     for (let j = 0; j < n; j++)
@@ -293,8 +347,9 @@ export function bvlsAlgorithm(
     return n === 0 ? 0 : mx
   }
   const solveFree = (x: Float64Array, onBound: Int8Array): { z: Float64Array; free: number[] } => {
-    const free = Array.from({ length: n }, (_, j) => j).filter((j) => onBound[j] === 0)
-    return { z: subsolve(A, bv, m, n, x, free), free }
+    const free: number[] = []
+    for (let j = 0; j < n; j++) if (onBound[j] === 0) free.push(j)
+    return { z: subsolve(solve, A, bv, m, n, x, free), free }
   }
   return {
     name: 'bvls',
@@ -315,7 +370,7 @@ export function bvlsAlgorithm(
       }
       let free = Array.from({ length: n }, (_, j) => j).filter((j) => onBound[j] === 0)
       while (free.length > 0) {
-        const z = subsolve(A, bv, m, n, x, free)
+        const z = subsolve(solve, A, bv, m, n, x, free)
         const violated: boolean[] = []
         for (const [c, j] of free.entries()) {
           const zc = z[c] ?? 0
@@ -335,15 +390,14 @@ export function bvlsAlgorithm(
         if (!violated.some(Boolean)) break
         free = free.filter((_, c) => violated[c] !== true)
       }
-      const r = residual(x)
-      const g = jtv(A, m, n, r)
+      const { r, g } = at(x)
       const opt = kkt(g, onBound)
       return { x, onBound, cost: 0.5 * ddot(r, r), optimality: opt, done: opt < tol, moves: 0 }
     },
     step: (s) => {
       const x = Float64Array.from(s.x)
       const onBound = Int8Array.from(s.onBound)
-      const g0 = jtv(A, m, n, residual(x))
+      const g0 = at(x).g
       // Free the variable with the largest g * onBound (loop A).
       let move = 0
       let best = -Infinity
@@ -385,9 +439,8 @@ export function bvlsAlgorithm(
         const jb = free[v[iBest] as number] as number
         onBound[jb] = iBest < lbv.length ? -1 : 1
       }
-      const r = residual(x)
+      const { r, g } = at(x)
       const cost = 0.5 * ddot(r, r)
-      const g = jtv(A, m, n, r)
       const opt = kkt(g, onBound)
       const change = s.cost - cost
       return { x, onBound, cost, optimality: opt, done: opt < tol || change < tol * cost, moves: s.moves + 1 }
@@ -421,7 +474,8 @@ export interface LsqLinearOptions extends LinearLeastSquaresOptions {
  * ```
  */
 export function lsqLinear(a: TensorLike, b: TensorLike, options: LsqLinearOptions = {}): LinearLeastSquaresResult {
-  const { A, bv, m, n } = matrix(a, b)
+  const problem = matrix(a, b)
+  const { A, bv, m, n } = problem
   const { bounds, ...rest } = options
-  return finish(bvlsAlgorithm(a, b, bounds ?? {}, rest), rest, n + 1, A, bv, m, n)
+  return finish(bvlsOf(problem, bounds ?? {}, rest), rest, n + 1, A, bv, m, n)
 }

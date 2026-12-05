@@ -41,27 +41,35 @@ export function dpotrf(a: ArrayLike<number>, n: number): { readonly factor: Floa
 }
 
 /**
- * Solve A x = b from the upper Cholesky factor U of A (LAPACK dpotrs): U^T y = b, then U x = y.
+ * Solve A X = B from the upper Cholesky factor U of A (LAPACK dpotrs): U^T Y = B, then U X = Y, for one right-hand side or
+ * several at once. Each column of X is what a call with that column alone gives, bit for bit.
  *
  * @param u - The upper factor from {@link dpotrf}.
- * @param b - The right-hand side (length n).
+ * @param b - The right-hand sides, n x nrhs row-major (a vector of length n when nrhs is 1).
  * @param n - The order.
- * @returns x.
+ * @param nrhs - The number of right-hand sides (default 1).
+ * @returns X, n x nrhs row-major (a vector when nrhs is 1).
  * @example
  * ```ts
  * import { dpotrf, dpotrs } from 'omai-engine/numerics/linalg'
- * Array.from(dpotrs(dpotrf([4, 2, 2, 2], 2).factor, [6, 4], 2)) // => [1, 1]
+ * const factor = dpotrf([4, 2, 2, 2], 2).factor
+ * Array.from(dpotrs(factor, [6, 4], 2)) // => [1, 1]
+ * Array.from(dpotrs(factor, [6, 8, 4, 6], 2, 2)) // => [1, 1, 1, 2]
  * ```
  */
-export function dpotrs(u: ArrayLike<number>, b: ArrayLike<number>, n: number): Float64Array {
-  // The kernel copies the right-hand side and never writes the factor, so a typed array goes in as it is.
+export function dpotrs(u: ArrayLike<number>, b: ArrayLike<number>, n: number, nrhs = 1): Float64Array {
+  // The kernel copies the right-hand side and never writes the factor, so a typed array goes in as it is. The columns
+  // are independent systems (the last argument), as if each had been solved by its own call.
   const uf = u instanceof Float64Array ? u : Float64Array.from(u)
-  const y = triangularKernel(uf, b instanceof Float64Array ? b : Float64Array.from(b), n, 1, {
-    lower: false,
-    transpose: true,
-    unitDiagonal: false,
-  })
-  return triangularKernel(uf, y, n, 1, { lower: false, transpose: false, unitDiagonal: false })
+  const y = triangularKernel(
+    uf,
+    b instanceof Float64Array ? b : Float64Array.from(b),
+    n,
+    nrhs,
+    { lower: false, transpose: true, unitDiagonal: false },
+    1,
+  )
+  return triangularKernel(uf, y, n, nrhs, { lower: false, transpose: false, unitDiagonal: false }, 1)
 }
 
 /**
