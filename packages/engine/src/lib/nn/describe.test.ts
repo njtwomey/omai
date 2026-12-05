@@ -50,6 +50,21 @@ group('describe', () => {
     expect(m).toEqual({ params: 21 * 8, buffers: 7 * 8, activations: 12 * 8, input: 64, total: 168 + 56 + 96 + 64 })
   })
 
+  it('counts a fused primitive as the composition it replaced', () => {
+    // The estimates of the layers before their forward passes became single primitives (windows, normalisation, activations, cells).
+    const shape = [2, 4, 8, 8]
+    expect(NN.flops(new NN.Conv2d(3, 4, 3, { key: key(5), padding: 1 }), [2, 3, 8, 8])).toBe(28160)
+    expect(NN.flops(new NN.Conv2d(4, 4, 3, { key: key(5), groups: 4, padding: 1 }), shape)).toBe(9728)
+    expect(NN.flops(new NN.MaxPool2d(2), shape)).toBe(512)
+    expect(NN.flops(new NN.AvgPool2d(2), shape)).toBe(640)
+    expect(NN.flops(new NN.BatchNorm2d(4), shape)).toBe(2048)
+    expect(NN.flops(new NN.GELU(), shape)).toBe(2560)
+    expect(NN.flops(new NN.SiLU(), shape)).toBe(1024)
+    expect(NN.flops(new NN.Mish(), shape)).toBe(5120)
+    expect(NN.flops(new NN.Softmax(-1), shape)).toBe(2048)
+    expect(NN.flops(new NN.LSTM(8, 16, { key: key(5) }), [4, 10, 8])).toBe(136320)
+  })
+
   it('summaries report totals, frozen parameters and sizes', () => {
     const net = NN.mlp([3, 8, 2], { key: key(0) })
     ;(net.layers[0] as NN.Module).requiresGrad(false)

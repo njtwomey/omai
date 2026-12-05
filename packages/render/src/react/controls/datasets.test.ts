@@ -35,7 +35,7 @@ describe('dataset selections', () => {
     expect(entriesOf(datasetRegistry)).toBe(datasetRegistry.entries)
     expect(entriesOf('regression1d')).toBe(collectionOf('regression1d').entries)
     const s = selectEntry(datasetRegistry, 'moons', 2)
-    expect(s).toEqual({ name: 'moons', seed: 2, knobs: { n: 100, noise: 0.1, shuffle: true } })
+    expect(s).toEqual({ name: 'moons', seed: 2, knobs: { n: 100, noise: 0.1, shuffle: true, spacing: 'even' } })
     expect(loadSelection(datasetRegistry, { ...s, knobs: { ...s.knobs, n: 8 } }).data.kind).toBe('classification')
     expect(selectEntry(datasetRegistry).name).toBe(datasetRegistry.entries[0]?.name)
     expect(selectEntry(datasetRegistry, 'iris').knobs).toEqual({})
@@ -44,7 +44,7 @@ describe('dataset selections', () => {
     const mine = registerDatasets(datasetRegistry, [
       generatorEntry(moons, { name: 'noisyMoons', title: 'Noisy moons', modality: 'tabular', knobs: { noise: 0.4 } }),
     ])
-    expect(selectEntry(mine, 'noisyMoons').knobs).toEqual({ n: 100, noise: 0.4, shuffle: true })
+    expect(selectEntry(mine, 'noisyMoons').knobs).toEqual({ n: 100, noise: 0.4, shuffle: true, spacing: 'even' })
     const found = mine.entries.find((e) => e.name === 'noisyMoons')
     expect(found === undefined ? undefined : entryKnobSpace(found)).toBe(moons.knobs)
   })

@@ -36,7 +36,80 @@ const MOVEMENT = new Set([
   'take',
   'takeAlongAxis',
   'transpose',
+  // The window extraction of a convolution (im2col) and its adjoint: index arithmetic, as `take` was.
+  'patches',
+  'unpatches',
 ])
+
+/** The operations per element of a fused activation, counted as the chain of elementwise operations it replaces. */
+const ACTIVATION_OPS: Readonly<Record<string, number>> = {
+  silu: 2,
+  mish: 10,
+  elu: 4,
+  selu: 5,
+  celu: 5,
+  leakyRelu: 2,
+  hardswish: 5,
+  softsign: 3,
+  logsigmoid: 10,
+  softplusBeta: 11,
+  geluTanh: 9,
+}
+
+/**
+ * The operations of a fused primitive, counted as the composition of elementwise operations, reductions and products it
+ * replaces (so a layer reports the same estimate whether or not its primitive is fused); undefined for any other
+ * primitive. `out` is the size of the first output, `ins` the shapes of the inputs.
+ */
+function fusedFlops(
+  label: string,
+  detail: string,
+  out: number,
+  ins: readonly (readonly number[])[],
+): number | undefined {
+  const kernel = /kernel=\[([\d,]+)\]/.exec(detail)?.[1]?.split(',').map(Number)
+  const window = kernel === undefined ? 1 : kernel.reduce((a, b) => a * b, 1)
+  switch (label) {
+    // One comparison per element of every window; the average adds the same and divides once per window.
+    case 'maxPool':
+      return out * window
+    case 'avgPool':
+      return out * window + out
+    // A multiply and an add per element of the kernel of each output.
+    case 'depthwise':
+      return 2 * out * window
+    // The averaging matrix of one axis as a product: a multiply and an add per input element.
+    case 'adaptiveAvg':
+      return 2 * sizeOf(ins[0] ?? [])
+    // Centre, scale, divide and the optional weight and bias, as the chain of the layer.
+    case 'normalise':
+      return (
+        out *
+        ((detail.includes('centred') ? 7 : 4) +
+          (detail.includes(', weight') ? 1 : 0) +
+          (detail.includes(', bias') ? 1 : 0))
+      )
+    case 'normaliseFixed':
+      return out * (2 + (detail.includes(', weight') ? 1 : 0) + (detail.includes(', bias') ? 1 : 0))
+    case 'gelu':
+      return out * 5
+    case 'activation':
+      return out * (ACTIVATION_OPS[detail] ?? 1)
+    // Shift, exponential, sum and divide per element.
+    case 'softmax':
+      return out * 4
+    // Three passes over the input and two operations per output.
+    case 'logsumexp':
+      return 3 * sizeOf(ins[0] ?? []) + 2 * out
+    // Per element of the state: the four gate sums, the activations, the products and the sums of the cell.
+    case 'lstmStep':
+      return out * 12
+    case 'gruStep':
+      return out * 9
+    default:
+      return undefined
+  }
+}
 
 const parseShape = (s: unknown): number[] =>
   typeof s === 'string' && s.startsWith('[')
@@ -75,7 +148,9 @@ export function functionFlops<P>(f: (input: P) => unknown, input: P): number {
     if (node.role !== 'operation' || MOVEMENT.has(node.label)) continue
     const out = sizeOf(shapes.get(node.id) ?? [])
     const ins = (inputsOf.get(node.id) ?? []).map((id) => shapes.get(id) ?? [])
-    if (node.label === 'matmul') {
+    const fused = fusedFlops(node.label, node.detail ?? '', out, ins)
+    if (fused !== undefined) total += fused
+    else if (node.label === 'matmul') {
       const a = ins[0] ?? []
       total += 2 * out * (a[a.length - 1] ?? 1)
     } else if (node.label.startsWith('reduce_') || node.label.startsWith('arg') || node.label.includes('catter')) {
