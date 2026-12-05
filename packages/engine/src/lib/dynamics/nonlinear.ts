@@ -7,6 +7,7 @@
 
 import { jacfwd } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
+import { rfft } from '../numerics/fourier/index.ts'
 import { eigvals, qr, solve } from '../numerics/linalg/index.ts'
 import { fsolve } from '../numerics/roots/index.ts'
 import {
@@ -345,22 +346,40 @@ export function correlationDimension(
   }
   const orbit = delayEmbedding(series, dimension, options.lag ?? 1)
   const n = orbit.length
-  const dists: number[] = []
-  for (let i = 0; i < n; i++)
-    for (let j = i + 1; j < n; j++) dists.push(distance(orbit[i] as number[], orbit[j] as number[]))
-  dists.sort((a, b) => a - b)
+  // A histogram of the pair distances over the radii in ascending order (the radii as given may be in any order): the
+  // pairs with d <= r are then a running sum of the bins, and the n(n-1)/2 distances are never stored or sorted.
+  const order = Array.from(radii.keys())
+    .filter((q) => !Number.isNaN(radii[q]))
+    .sort((a, b) => (radii[a] as number) - (radii[b] as number) || a - b)
+  const ascending = Float64Array.from(order, (q) => radii[q] as number)
+  const bins = new Float64Array(ascending.length)
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const d = distance(orbit[i] as number[], orbit[j] as number[])
+      // The first radius that is at least d: the pair counts for it and for every larger radius.
+      let lo = 0
+      let hi = ascending.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if ((ascending[mid] as number) >= d) hi = mid
+        else lo = mid + 1
+      }
+      if (lo < bins.length) bins[lo] = (bins[lo] as number) + 1
+    }
+  }
+  // The pairs with d <= r by radius as given; a NaN radius has none.
+  const within = new Float64Array(radii.length)
+  let running = 0
+  for (let k = 0; k < order.length; k++) {
+    running += bins[k] as number
+    within[order[k] as number] = running
+  }
   const logR: number[] = []
   const logC: number[] = []
-  for (const r of radii) {
+  for (let q = 0; q < radii.length; q++) {
     // Pairs with d <= r, counted in both orders as nolds does (the diagonal has d = 0 <= r too).
-    let lo = 0
-    let hi = dists.length
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1
-      if ((dists[mid] ?? 0) <= r) lo = mid + 1
-      else hi = mid
-    }
-    const c = (2 * lo + n) / (n * (n - 1))
+    const r = radii[q] as number
+    const c = (2 * (within[q] as number) + n) / (n * (n - 1))
     if (c !== 0) {
       logR.push(Math.log(r))
       logC.push(Math.log(c))
@@ -462,17 +481,19 @@ function rosensteinDefaults(
   const half = Math.floor(L / 2) + 1
   let num = 0
   let den = 0
-  for (let k = 1; k < half; k++) {
-    let re = 0
-    let im = 0
-    for (let t = 0; t < n; t++) {
-      const a = (-2 * Math.PI * k * t) / L
-      re += (series[t] ?? 0) * Math.cos(a)
-      im += (series[t] ?? 0) * Math.sin(a)
+  if (half > 1) {
+    const signal = fromNumbers(
+      Float64Array.from(series, (v) => v ?? 0),
+      [n],
+    )
+    const spectrum = rfft(signal, L)
+    const re = numbersOf(spectrum.re)
+    const im = numbersOf(spectrum.im)
+    for (let k = 1; k < half; k++) {
+      const p = (re[k] ?? 0) * (re[k] ?? 0) + (im[k] ?? 0) * (im[k] ?? 0)
+      num += (k / L) * p
+      den += p
     }
-    const p = re * re + im * im
-    num += (k / L) * p
-    den += p
   }
   let minTsep = Math.ceil(1 / (num / den))
   if (minTsep > 0.25 * n) minTsep = Math.floor(0.25 * n)
