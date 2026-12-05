@@ -45,6 +45,21 @@ describe('the matrix of an SMO dual', () => {
     expect(list.map((t) => part[t])).toEqual(list.map((t) => want[1 * m + t]))
   })
 
+  it('reads variables that are the rows of K in order (and a list of them) as the dense signed matrix', () => {
+    const own = [0, 1, 2, 3, 4]
+    const signs = [1, -1, -1, 1, -1]
+    const view = gramView(K, stride, Int32Array.from(own), Float64Array.from(signs))
+    const want = dense(K, stride, own, signs)
+    for (let i = 0; i < stride; i++) {
+      expect(bits(view.rowOf(i, new Float64Array(stride), null))).toEqual(
+        bits(want.subarray(i * stride, (i + 1) * stride)),
+      )
+      const list = [4, 1, 2]
+      const part = view.rowOf(i, new Float64Array(stride).fill(Number.NaN), list)
+      expect(list.map((t) => part[t])).toEqual(list.map((t) => want[i * stride + t]))
+    }
+  })
+
   it('reads a Gram matrix that is not symmetric (or whose zeros differ in sign) column by column, as it is stored', () => {
     const odd = Float64Array.from(K)
     odd[0 * stride + 1] = -0

@@ -107,12 +107,19 @@ export function gramView(K: Float64Array, stride: number, index: Int32Array, sig
     }
   }
   // Row i of Q (`rowwise`) or its column i: the same entries when Q is symmetric, each read as the dense matrix holds it.
+  // Variables that are the rows of K in order read each row as it lies in K.
+  let identity = stride === m
+  for (let a = 0; identity && a < m; a++) identity = index[a] === a
   const fill = (i: number, scratch: Float64Array, list: readonly number[] | null, rowwise: boolean): Float64Array => {
     const si = sign[i] ?? 1
     const ki = index[i] ?? 0
     if (rowwise) {
       const base = ki * stride
-      if (list === null) for (let t = 0; t < m; t++) scratch[t] = si * (sign[t] ?? 1) * (K[base + (index[t] ?? 0)] ?? 0)
+      if (identity) {
+        if (list === null) for (let t = 0; t < m; t++) scratch[t] = si * (sign[t] ?? 1) * (K[base + t] ?? 0)
+        else for (const t of list) scratch[t] = si * (sign[t] ?? 1) * (K[base + t] ?? 0)
+      } else if (list === null)
+        for (let t = 0; t < m; t++) scratch[t] = si * (sign[t] ?? 1) * (K[base + (index[t] ?? 0)] ?? 0)
       else for (const t of list) scratch[t] = si * (sign[t] ?? 1) * (K[base + (index[t] ?? 0)] ?? 0)
     } else if (list === null) {
       for (let t = 0; t < m; t++) scratch[t] = (sign[t] ?? 1) * si * (K[(index[t] ?? 0) * stride + ki] ?? 0)
