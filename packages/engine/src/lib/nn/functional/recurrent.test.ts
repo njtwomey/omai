@@ -115,7 +115,10 @@ describe('recurrent gradients keep their values', () => {
     biasHh: n(seed + 3, [gates * hidden]),
   })
 
-  // The digests were taken from the slices per step and per gate, before the split primitive.
+  // The digests were taken from the slices per step and per gate, before the split primitive. The first two were retaken (2026-12-05)
+  // when the cells became primitives and the hidden-state product stopped making a transposed copy of the weight at every step: the
+  // gradients of the inputs, biases and input weights are the same bits, the sum over the steps for the hidden weights moves in its
+  // last bits (see recurrent.pins.test.ts). The third digest, a scan of tanh with no cell, is the old one.
   it('a padded two-layer bidirectional LSTM, a GRU and a reversed scan', () => {
     const lstm = {
       input: n(1, [5, 3, 4]),
@@ -128,10 +131,10 @@ describe('recurrent gradients keep their values', () => {
       const r = recurrent(p.input, p.layers, { mode: 'LSTM', bidirectional: true, lengths: [5, 3, 1] })
       return add(add(sum(sin(r.output)), sum(r.h)), sum(mul(r.c as Value, 0.5)))
     }
-    expect(digest(treeLeaves(grad(lossLstm)(lstm)))).toBe('136c6ec82c9e6cf')
+    expect(digest(treeLeaves(grad(lossLstm)(lstm)))).toBe('3763fd27214f47ca')
     const gru = { input: n(2, [4, 2, 3]), layers: [[cell(50, 3, 2, 3)]] }
     const lossGru = (p: typeof gru): Value => sum(sin(recurrent(p.input, p.layers, { mode: 'GRU' }).output))
-    expect(digest(treeLeaves(grad(lossGru)(gru)))).toBe('95e615be3e8e8889')
+    expect(digest(treeLeaves(grad(lossGru)(gru)))).toBe('bcbd28bfa67a3f7e')
     const step = (c: Value, x: Value): [Value, Value] => {
       const s = tanh(add(mul(c, 0.9), x))
       return [s, mul(s, s)]

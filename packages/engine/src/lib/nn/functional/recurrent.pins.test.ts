@@ -20,6 +20,14 @@ import {
 // every parameter and input, of the sum of the sines of those outputs, taken from the chain of operations the cells were made of before
 // the change: LSTM, GRU and the tanh and ReLU RNN, with and without each bias, with a projection, stacked and bidirectional with
 // padded sequences and dropout, in float32, a cell by itself, a scan of a cell forwards and backwards, and packed sequences.
+//
+// Retaken with the change: the gradient hashes of the 34 float64 cases that run a sequence (the single steps, float32 and the
+// transformation cases kept theirs, and no hash of an output moved). The fused cells give the gradients of the inputs, of the biases
+// and of the input weights bit for bit as before, and the hidden-state projection no longer makes a transposed copy of its weight at
+// every step. The reverse sweep adds the cotangents that reach a weight used by every step in the order of its depth-first walk, and
+// without the per-step copies (one node each) that order is the other way round, so the sum of the steps' terms for the hidden weights
+// (`weightHh`, and `weightHr` of a projection) moves in its last bits: at most 1.8e-15 absolute and 3.4e-16 of the leaf's largest
+// entry over these cases, in 12% to 53% of that leaf's entries, in a tanh RNN with no fused cell as well as in the others.
 
 const n = (seed: number, shape: number[], scale = 0.5): Value => mul(normal(key(seed), shape), scale)
 
@@ -110,35 +118,35 @@ const SMALL = { t: 6, b: 3, i: 4, h: 5 }
 
 const EXPECTED: Record<string, unknown> = {
   lstm: {
-    both: { values: 'c8a86428a36e1470', gradient: '774d63b563598311' },
-    none: { values: 'b044f02c122c3102', gradient: '79ca68e48fb96cba' },
-    inputBias: { values: 'b665d9921df9986c', gradient: 'bbddfb31966ea2b1' },
-    hiddenBias: { values: '02bc7ce0d5737c74', gradient: 'b6c2bd1e367ce154' },
-    states: { values: 'b4679dd73e418299', gradient: 'c1a3cec97b95249b' },
-    projected: { values: 'b557d4c8eb2c3b14', gradient: '05d81b3ee077bc8a' },
-    batchFirst: { values: 'bf737c46932a5d7a', gradient: 'fd5f8f00df67a734' },
+    both: { values: 'c8a86428a36e1470', gradient: 'ddb6c364c5081666' },
+    none: { values: 'b044f02c122c3102', gradient: '96e42057b792c6e5' },
+    inputBias: { values: 'b665d9921df9986c', gradient: '8678fcd26f88ee3c' },
+    hiddenBias: { values: '02bc7ce0d5737c74', gradient: 'a32303cd5dff9dc1' },
+    states: { values: 'b4679dd73e418299', gradient: 'd81fd8dde1a48d43' },
+    projected: { values: 'b557d4c8eb2c3b14', gradient: 'efe7d0a1f46773b5' },
+    batchFirst: { values: 'bf737c46932a5d7a', gradient: 'c4ed29cfac68f87f' },
   },
   gru: {
-    both: { values: '478f95f3599026f3', gradient: '82d382f168658c4b' },
-    none: { values: '5114a1c50c377499', gradient: '990fa5185ab312e4' },
-    inputBias: { values: 'e4d616270f931985', gradient: '2ed674414c6277cd' },
-    hiddenBias: { values: '5bd6b88f204478e5', gradient: '3f23d475f968c31d' },
-    states: { values: 'ddb851c31b89b241', gradient: 'd1d42df94d04d795' },
-    batchFirst: { values: 'a631f457cf5af691', gradient: 'd57dc80ac3b5e7e4' },
+    both: { values: '478f95f3599026f3', gradient: 'e8427b8b5fb87da7' },
+    none: { values: '5114a1c50c377499', gradient: '0ee460a21f5777ca' },
+    inputBias: { values: 'e4d616270f931985', gradient: 'ac5c20e58cb468cb' },
+    hiddenBias: { values: '5bd6b88f204478e5', gradient: 'ef31cd3643e05a88' },
+    states: { values: 'ddb851c31b89b241', gradient: 'ca90fc2ac5d7ad52' },
+    batchFirst: { values: 'a631f457cf5af691', gradient: 'b290682df9fdb351' },
   },
   rnn: {
-    tanh: { values: 'b30b9bce8c8e406c', gradient: 'd6e72047e6387333' },
-    relu: { values: '183ecb435e7d0c03', gradient: 'efff42530019570d' },
-    bidirectional: { values: 'e4f08efd9e5a5e83', gradient: '8e1af0f3a11886d7' },
+    tanh: { values: 'b30b9bce8c8e406c', gradient: '637b4402b9f00002' },
+    relu: { values: '183ecb435e7d0c03', gradient: 'cc62c8f423a97d2e' },
+    bidirectional: { values: 'e4f08efd9e5a5e83', gradient: '7bbfef6345271461' },
   },
   stacked: {
-    lstm: { values: 'ec663395c39d69f7', gradient: 'e9c34885d20ab457' },
-    lstmStates: { values: '73e346e5182660f9', gradient: '01c6eb053975adb7' },
-    lstmProjected: { values: 'a873adf8151348b2', gradient: 'bcb2af1cf13658b8' },
-    gru: { values: 'a00cdce3c065cf8b', gradient: 'fbd2e6f6d909c8fa' },
-    gruStates: { values: '9999949831baa280', gradient: '29329c3d65f7debd' },
-    lstmDropout: { values: '630b77a7e85ffe0f', gradient: '73e24aa7858ea30f' },
-    gruDropout: { values: 'bc763ea87e76534c', gradient: '992024ba2fa2bf24' },
+    lstm: { values: 'ec663395c39d69f7', gradient: '38a5cf226f8c4e30' },
+    lstmStates: { values: '73e346e5182660f9', gradient: 'a6b1743c2de8184a' },
+    lstmProjected: { values: 'a873adf8151348b2', gradient: 'add77c9806bb2a68' },
+    gru: { values: 'a00cdce3c065cf8b', gradient: '9fe4bb3c979f75fe' },
+    gruStates: { values: '9999949831baa280', gradient: '34aeeac8ea72a2b8' },
+    lstmDropout: { values: '630b77a7e85ffe0f', gradient: 'd2701a6330c53161' },
+    gruDropout: { values: 'bc763ea87e76534c', gradient: 'e4d8d7b1c9b8ee07' },
   },
   float32: {
     lstm: { values: '09ae3305803a25f1', gradient: '551254fd8979d79d' },
@@ -157,20 +165,20 @@ const EXPECTED: Record<string, unknown> = {
     rnnRelu: { values: 'd221e1c6619cbd50', gradient: 'fb9ef735177ce0db' },
   },
   scans: {
-    lstm: { values: 'e5136a65909cee35', gradient: '4706f7f03aa5b6ec' },
-    lstmReverse: { values: '2763c5f82bed9b9c', gradient: '356a5931c12328d3' },
-    lstmOutputsOnly: { values: '6b2ee5dbe4a2c0c1', gradient: 'bd222aad8d87ccbd' },
-    lstmStateOnly: { values: '2943d15cf968e44c', gradient: '451766ad78a31775' },
-    gru: { values: '8f90b6f54e4562d5', gradient: '0c056b5dffc920d1' },
-    gruReverse: { values: 'eac715631b66d009', gradient: '691d2f095bb85d19' },
+    lstm: { values: 'e5136a65909cee35', gradient: 'e23f6d14ced14246' },
+    lstmReverse: { values: '2763c5f82bed9b9c', gradient: 'e2aa51fac0150782' },
+    lstmOutputsOnly: { values: '6b2ee5dbe4a2c0c1', gradient: '70a309ed97a37d9d' },
+    lstmStateOnly: { values: '2943d15cf968e44c', gradient: 'f1fd970350656757' },
+    gru: { values: '8f90b6f54e4562d5', gradient: '7ecc92617fd1563d' },
+    gruReverse: { values: 'eac715631b66d009', gradient: '2123ec262f6823c6' },
   },
   modules: {
-    lstmPadded: { values: '621d40bec100c91c', gradient: 'ef273c848d652390' },
-    gruPadded: { values: 'b990ca6f854ea553', gradient: '7442a2e80acd920e' },
-    lstmPacked: { values: 'b051a42cabd859e8', gradient: 'ef273c848d652390' },
-    gruPacked: { values: '23e6bd31ec898fbf', gradient: '7442a2e80acd920e' },
+    lstmPadded: { values: '621d40bec100c91c', gradient: '6559388311320f15' },
+    gruPadded: { values: 'b990ca6f854ea553', gradient: '289ae039e096dd0d' },
+    lstmPacked: { values: 'b051a42cabd859e8', gradient: '6559388311320f15' },
+    gruPacked: { values: '23e6bd31ec898fbf', gradient: '289ae039e096dd0d' },
     projected: { values: 'a30087c52d5d8ef1', gradient: '1e5f8b299c4d0d3f' },
-    lstmUnbatched: { values: 'dcf05cdb750eca8f', gradient: '798fa5a39cf45dff' },
+    lstmUnbatched: { values: 'dcf05cdb750eca8f', gradient: '9d6344e57f56dfcf' },
   },
   transformed: {
     vmap: '971312ee2509437a',
