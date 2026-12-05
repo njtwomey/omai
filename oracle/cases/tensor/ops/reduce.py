@@ -5,7 +5,7 @@ from typing import TypedDict
 import numpy as np
 import scipy.special as sp
 from omai_oracle.fixture import Case, case
-from omai_oracle.helpers import rng, uniform
+from omai_oracle.helpers import FloatArray, rng, uniform
 
 REFERENCE: dict[str, str] = {"numpy": np.__version__}
 
@@ -48,4 +48,41 @@ def cases() -> list[Case]:
     ords: list[float] = [1, 2, 3, np.inf, -np.inf]
     for ord_ in ords:
         out.append(case(f"norm/{ord_}", "norm", [v], np.linalg.norm(v, ord=ord_), ord=float(ord_)))
+    out.extend(long_axis_cases())
+    return out
+
+
+def long_axis_cases() -> list[Case]:
+    """Sums over axes longer than numpy's block of 128, where numpy adds in blocked pairwise order.
+
+    numpy's `add.reduce` along a contiguous axis (pairwise_sum in loops_utils.h.src) and the engine's tensor `sum`
+    add in the same order, so `sum`, `mean`, `variance` and `std` over them are the same bits: their tolerances are 0.
+    A sum down a column of a C-ordered array (axis 0) adds the rows in order, which the engine does too. The data with a
+    wide range of magnitudes makes any other order of the additions show in the last bits. `logsumexp` (scipy sums the
+    exponentials in the same order, but the exponential of numpy and of the engine are not the same function) and `norm`
+    (numpy takes a BLAS dot) stay at the default tolerance.
+    """
+    g = rng(404)
+    arrays: list[tuple[str, FloatArray, int | None]] = [
+        ("unit-rows", uniform(rng(402), (3, 1000), 0.0, 1.0), -1),
+        ("long-rows", uniform(rng(403), (2, 4097), -1.0, 1.0), -1),
+        ("wide-rows", g.choice([-1.0, 1.0], size=(2, 1000)) * 10.0 ** g.uniform(0, 8, size=(2, 1000)), -1),
+        ("columns", uniform(rng(405), (1000, 3), 0.0, 1.0), 0),
+        ("all", uniform(rng(406), (40, 50), -1.0, 1.0), None),
+    ]
+    out: list[Case] = []
+    for label, arr, axis in arrays:
+        params: AxisParam = {} if axis is None else {"axis": axis}
+        exact = {"rtol": 0.0, "atol": 0.0}
+        out.append(case(f"long/sum/{label}", "sum", [arr], np.sum(arr, axis=axis), **exact, **params))
+        out.append(case(f"long/mean/{label}", "mean", [arr], np.mean(arr, axis=axis), **exact, **params))
+        out.append(case(f"long/variance/{label}", "variance", [arr], np.var(arr, axis=axis), **exact, **params))
+        out.append(case(f"long/std/{label}", "std", [arr], np.std(arr, axis=axis), **exact, **params))
+        out.append(
+            case(
+                f"long/logsumexp/{label}", "logsumexp", [arr / 1000.0], sp.logsumexp(arr / 1000.0, axis=axis), **params
+            )
+        )
+    vec = uniform(rng(407), (1000,))
+    out.append(case("long/norm/2", "norm", [vec], np.linalg.norm(vec, ord=2), ord=2.0))
     return out

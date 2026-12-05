@@ -5375,7 +5375,7 @@
       "reference": {
         "numpy": "2.5.4"
       },
-      "cases": 61
+      "cases": 87
     },
     {
       "fixture": "tensor/ops/shape.json",

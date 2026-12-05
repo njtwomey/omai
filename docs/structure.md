@@ -667,7 +667,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 - `results.ts`: the shared result shapes: `Estimate` (value, standard error, interval, level, method), `TestResult`
   (statistic, p-value, degrees of freedom, effect size, alternative, method, assumptions), `MetricResult` (estimate,
   breakdowns, sample size), `MetricSpec` (name, inputs, direction, range, category, concept), `formatResult`.
-- `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum`, `maxOf`, `minOf`, `argmaxOf`,
+- `numbers.ts`: `isClose`, `allClose`, `clamp`, `kahanSum` (Neumaier), `pairwiseSum` and `pairwiseSumRange` (numpy's blocked
+  pairwise sum: blocks of 128 in eight running sums, halving above; the one kernel of the tensor `sum`), `maxOf`, `minOf`, `argmaxOf`,
   `argminOf` (loops, never spreading arrays into `Math.max`), `argTopKOf` (the indices of the k largest in one pass, ties
   to the smaller index), `argsortOf` (the stable argsort of a list, NaN last, with `sortIdsByKey`, the merge-sort kernel under
   it and under the tensor `argsort`), `selectInPlace` (the entries a sort would put at some positions, by quickselect: the
@@ -771,7 +772,10 @@ oracle: numpy, jax for derivative rules
 - `cpu.ts` and `_cpu/elementwise.ts`, `_cpu/reduce.ts`, `_cpu/structure.ts`, `_cpu/sort.ts`: the reference CPU backend
   (`matmul` in 4 x 4 register blocks for every dtype and transpose flag, with plain loops for products below four rows and
   columns; transposes, slices and pads by the closure-free strided copies of `_cpu/_util.ts`, large transposes in tiles;
-  reductions over adjacent axes as plain loops and over the other axis sets row by row).
+  reductions over adjacent axes as plain loops and over the other axis sets row by row; a sum along a contiguous axis (and
+  the sums inside the fused `logsumexp`, `softmax` and layer and RMS normalisation) adds in numpy's blocked pairwise order,
+  `pairwiseSumRange` of `base`, while the sums down a column and over axes with a gap stay in storage order, as numpy's
+  axis 0 does; `docs/perf/pairwise-summation.md`).
 - `ops/arithmetic.ts`: `add`, `sub`, `mul`, `div`, `floorDiv`, `mod`, `pow`, `neg`, `abs`, `sign`, `maximum`,
   `minimum`, `clip`, `reciprocal`.
 - `ops/math.ts`: exponentials, logarithms, roots, trigonometric and hyperbolic functions and inverses, `sigmoid`,

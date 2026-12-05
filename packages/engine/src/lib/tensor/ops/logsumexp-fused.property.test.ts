@@ -137,10 +137,11 @@ describe('the gradient of logsumexp: the fused kernel against the composition of
   it('lanes longer than a block of the pairwise sum: the gradient is bit-identical too', () => {
     for (const n of [7, 8, 9, 100, 129, 300, 1000]) {
       for (const special of [false, true]) {
-        for (const [shape, axes] of [
+        const lanes: [number[], number[]][] = [
           [[3, n], [1]],
           [[n, 3], [0]],
-        ] as const) {
+        ]
+        for (const [shape, axes] of lanes) {
           const x = make('float64', shape, n, special)
           const cotangent = make(
             'float64',
