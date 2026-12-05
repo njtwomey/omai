@@ -675,7 +675,8 @@ the import graph between them has no cycles (section 2). Each domain's own summa
   median and the quantile kernels of `base`, `stats` and the MCMC diagnostics), `quantileOf` and `quantilesOf` (selection for
   a few levels, one sort for many), `range`, `linspaceNumbers`, `popcount` (subset sizes of bitmasks).
 - `heap.ts`: `heap`, a binary heap with a comparator (the priority queue of neighbour searches, shortest paths and
-  best-first search).
+  best-first search; `ordered: true` rebuilds a heap from a stored `toArray` without sifting it, as prioritised sweeping
+  does at every update).
 - `fenwick.ts`: `fenwick`, a Fenwick (binary indexed) tree: point updates, prefix sums and the search for where a running
   total passes a value, each in logarithmic time (the cumulative counts of the adaptive stream coders, the ranks seen so
   far in the concordance index).

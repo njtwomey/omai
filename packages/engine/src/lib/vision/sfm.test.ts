@@ -154,7 +154,12 @@ describe('structure from motion', () => {
     })
   })
 
-  it('bundle adjustment lowers the reprojection error step by step and tightens the structure', () => {
+  // The slowest test of the file: 8 to 11 Levenberg-Marquardt steps (the tolerances are 1e-15, so the count follows the rounding), each
+  // a one-sided Jacobi SVD of the 282 x 153 Jacobian, about 1.2 s alone. A machine four times slower than usual passes the default
+  // 5 s, and then this test, and only it, fails with "timed out"; every assertion in it holds with a wide margin at any speed.
+  it('bundle adjustment lowers the reprojection error step by step and tightens the structure', {
+    timeout: 30_000,
+  }, () => {
     const idx = [...two.indices]
     const points = two.points.map((p) => p.map((v) => v * baseline))
     const cam2 = addView(
