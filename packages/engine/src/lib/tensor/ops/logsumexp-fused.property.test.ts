@@ -76,6 +76,25 @@ describe('fused logsumexp against the composition of operations', () => {
     })
   }
 
+  it('lanes longer than a block of the pairwise sum (8, 128 and the halving above it) are bit-identical too', () => {
+    for (const n of [7, 8, 9, 100, 127, 128, 129, 200, 257, 1000, 3000]) {
+      for (const special of [false, true]) {
+        const rowsOf = make('float64', [3, n], n, special)
+        same(
+          (logsumexp(rowsOf, 1) as Tensor).data,
+          composed(rowsOf, [1], false).data,
+          `rows of ${n}, special ${special}`,
+        )
+        const columns = make('float64', [n, 3], n + 1, special)
+        same(
+          (logsumexp(columns, 0) as Tensor).data,
+          composed(columns, [0], false).data,
+          `columns of ${n}, special ${special}`,
+        )
+      }
+    }
+  })
+
   it('the kernel is taken for float64 over adjacent axes and declines the rest', () => {
     const x = make('float64', [3, 4, 5], 1, false)
     expect(cpu.logsumexp?.(x, [1], false)).toBeDefined()
@@ -113,6 +132,30 @@ describe('the gradient of logsumexp: the fused kernel against the composition of
       }),
       { numRuns: RUNS },
     )
+  })
+
+  it('lanes longer than a block of the pairwise sum: the gradient is bit-identical too', () => {
+    for (const n of [7, 8, 9, 100, 129, 300, 1000]) {
+      for (const special of [false, true]) {
+        const lanes: [number[], number[]][] = [
+          [[3, n], [1]],
+          [[n, 3], [0]],
+        ]
+        for (const [shape, axes] of lanes) {
+          const x = make('float64', shape, n, special)
+          const cotangent = make(
+            'float64',
+            x.shape.map((m, a) => (axes.includes(a) ? 1 : m)),
+            n + 3,
+            false,
+          )
+          const f = (v: Value): Value => sum(mul(logsumexp(v, axes, true), cotangent))
+          const fused = grad(f)(x) as Tensor
+          const composition = grad(f)({ ...x, backend: plain } as Tensor) as Tensor
+          same(fused.data, composition.data, `${JSON.stringify(shape)} over ${axes[0]}, special ${special}`)
+        }
+      }
+    }
   })
 
   it('the kernel is taken for float64 over adjacent axes and declines the rest', () => {

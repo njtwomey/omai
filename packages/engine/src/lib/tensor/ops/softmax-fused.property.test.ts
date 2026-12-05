@@ -61,6 +61,17 @@ describe('fused softmax against the composition of operations', () => {
     })
   }
 
+  it('lanes longer than a block of the pairwise sum (8, 128 and the halving above it) are bit-identical too', () => {
+    for (const n of [7, 8, 9, 100, 127, 128, 129, 200, 257, 1000, 3000]) {
+      for (const special of [false, true]) {
+        const rowsOf = make('float64', [3, n], n, special)
+        same((softmax(rowsOf, 1) as Tensor).data, composed(rowsOf, 1).data, `rows of ${n}, special ${special}`)
+        const columns = make('float64', [n, 3], n + 1, special)
+        same((softmax(columns, 0) as Tensor).data, composed(columns, 0).data, `columns of ${n}, special ${special}`)
+      }
+    }
+  })
+
   it('the traced path (under jvp) gives the same values as the kernel', () => {
     const x = make('float64', [4, 3, 5], 2, true)
     for (const axis of [0, 1, 2]) {

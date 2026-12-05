@@ -175,7 +175,7 @@ const pins: Record<string, { hash: string; edges: string; head: number[] }> = {
     head: [0.35165145132811476, -1.1112796107878062, 2.137946859595387],
   },
   'adam after clipping': {
-    hash: '419a13a0',
+    hash: 'b65fa94',
     edges: 'fc62c50',
     head: [0.39841748273754646, -1.1607976389495538, 2.0977241576895196],
   },
@@ -193,7 +193,7 @@ const pins: Record<string, { hash: string; edges: string; head: number[] }> = {
   },
   adamax: { hash: '83342a94', edges: '73abc2a8', head: [0.4825739370009975, -1.2330324689723573, 2.0096359738285723] },
   lion: { hash: 'a5b6a961', edges: '4eb18bd4', head: [0.4919940640327799, -1.2419850640822794, 2.0099759341322203] },
-  lamb: { hash: '570631b8', edges: 'b3008da', head: [0.48604972878437247, -1.2366204436672048, 2.014255267675034] },
+  lamb: { hash: '93120ac', edges: 'b3008da', head: [0.48604972878437247, -1.2366204436672048, 2.014255267675034] },
   rmsprop: {
     hash: '36634228',
     edges: '38490c03',

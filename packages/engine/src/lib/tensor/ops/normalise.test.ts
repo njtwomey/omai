@@ -92,6 +92,45 @@ const loss =
   (p: Value[]): Value =>
     sum(mul(normaliseLanes(p[0] as Value, spec, { weight: p[1] as Value, bias: p[2] as Value })[0] as Value, cotangent))
 
+// Rows longer than a block of the blocked pairwise sum (128 terms: eight running sums, then halves split at a multiple of 8): the
+// statistics of a row are the chain's `mean` and `variance` to the bit, and so is the gradient's two row sums.
+describe('normaliseLanes over rows longer than a block of the pairwise sum', () => {
+  for (const length of [9, 100, 129, 300, 1000]) {
+    it(`rows of ${length}: the forward value and the gradient follow the chain`, () => {
+      const layout = rows(4, length)
+      const shape = [4, length]
+      for (const center of [true, false]) {
+        const spec: NormSpec = { layout, center, eps: 1e-5 }
+        const x = n(60 + length, shape)
+        const w = n(61, [length])
+        const b = n(62, [length])
+        const [y] = normaliseLanes(x, spec, { weight: w, bias: b })
+        expect(bits(y as Value)).toEqual(bits(chain(x, spec, w, b).y))
+        if (!center) continue
+        const point = [x, w, b]
+        const cotangent = n(63, shape)
+        const fused = grad(loss(spec, cotangent))(point) as Value[]
+        const chained = grad((p: Value[]) =>
+          sum(mul(chain(p[0] as Value, spec, p[1] as Value, p[2] as Value).y, cotangent)),
+        )(point) as Value[]
+        expect(bits(fused[1] as Value)).toEqual(bits(chained[1] as Value))
+        expect(bits(fused[2] as Value)).toEqual(bits(chained[2] as Value))
+        const dx = bits(fused[0] as Value)
+        const dxChain = bits(chained[0] as Value)
+        const worst = Math.max(...dx.map((v, i) => Math.abs(v - (dxChain[i] as number))))
+        expect(worst / Math.max(...dxChain.map(Math.abs))).toBeLessThan(1e-14)
+        // The rule from operations (inside `jvp`) and the fused kernel take their row sums in the same order: the same bits.
+        const traced = jvp(
+          (p: Value[]) => grad(loss(spec, cotangent))(p) as Value[],
+          point,
+          point.map((v) => zeros(v.shape) as Value),
+        ).out as Value[]
+        for (let i = 0; i < point.length; i++) expect(bits(traced[i] as Value)).toEqual(bits(fused[i] as Value))
+      }
+    })
+  }
+})
+
 describe('normaliseLanes: the forward value is the chain of operations, bit for bit', () => {
   for (const [name, { layout, shape, params }] of Object.entries(LAYOUTS)) {
     for (const center of layout.kind === 'rows' ? [true, false] : [true]) {

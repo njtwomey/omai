@@ -1,10 +1,12 @@
 /**
  * The fused normalisation kernels of the CPU backend (see `Backend.normalise` and `Backend.normaliseGrad`): the statistics of
  * each lane in one pass each, then the normalise-and-affine step in one more, and the gradient in two, over float64
- * storage. Every sum runs in storage order from zero and every step is the one the composition of `mean`, `variance`,
- * `sub`, `sqrt`, `div`, `mul` and `add` makes, so the forward value equals that chain bit for bit.
+ * storage. Every sum is added as the composition of `mean`, `variance`, `sub`, `sqrt`, `div`, `mul` and `add` adds it (a row's
+ * statistics as the blocked pairwise sum of a contiguous axis; the channel sums in storage order from zero, as `sum` does over
+ * axes with a gap) and every step is that chain's, so the forward value equals the chain bit for bit.
  */
 
+import { pairwiseSumRange } from '../../base/index.ts'
 import type { NormLayout, NormSpec, NormWants } from '../backend.ts'
 import { allocate } from '../dtype.ts'
 import type { Tensor } from '../tensor.ts'
@@ -35,95 +37,31 @@ function storage(t: Tensor | undefined, length: number): Float64Array | undefine
 }
 
 /**
- * The mean and the variance of every row of `n` contiguous elements, as `[mean, variance]` pairs: the sum in order from zero over
- * `n`, then the sum of squares of the centred values over `n`; without `center` the mean is 0 and the second sum is of the values
- * themselves (the mean of the squares). Each row's sums run in the order above whatever else the loop holds: four rows go through
- * one loop so that their independent chains of additions overlap, which makes the sums three to four times faster.
+ * The mean and the variance of every row of `n` contiguous elements, as `[mean, variance]` pairs: the sum over `n`, then the
+ * sum of squares of the centred values over `n`; without `center` the mean is 0 and the second sum is of the values themselves
+ * (the mean of the squares). Each sum is the blocked pairwise sum `sum` takes along a contiguous axis, over the terms of the
+ * row written to a scratch row first, so the statistics equal those of the composition bit for bit.
  */
 function rowMoments(x: Float64Array, rows: number, n: number, center: boolean): Float64Array {
   const out = allocate('float64', 2 * rows)
-  let r = 0
-  for (; r + 3 < rows; r += 4) {
-    const b0 = r * n
-    const b1 = b0 + n
-    const b2 = b1 + n
-    const b3 = b2 + n
-    let m0 = 0
-    let m1 = 0
-    let m2 = 0
-    let m3 = 0
-    if (center) {
-      let t0 = 0
-      let t1 = 0
-      let t2 = 0
-      let t3 = 0
-      for (let j = 0; j < n; j++) {
-        t0 += x[b0 + j] as number
-        t1 += x[b1 + j] as number
-        t2 += x[b2 + j] as number
-        t3 += x[b3 + j] as number
-      }
-      m0 = t0 / n
-      m1 = t1 / n
-      m2 = t2 / n
-      m3 = t3 / n
-    }
-    let q0 = 0
-    let q1 = 0
-    let q2 = 0
-    let q3 = 0
-    if (center) {
-      for (let j = 0; j < n; j++) {
-        const d0 = (x[b0 + j] as number) - m0
-        const d1 = (x[b1 + j] as number) - m1
-        const d2 = (x[b2 + j] as number) - m2
-        const d3 = (x[b3 + j] as number) - m3
-        q0 += d0 * d0
-        q1 += d1 * d1
-        q2 += d2 * d2
-        q3 += d3 * d3
-      }
-    } else {
-      for (let j = 0; j < n; j++) {
-        const v0 = x[b0 + j] as number
-        const v1 = x[b1 + j] as number
-        const v2 = x[b2 + j] as number
-        const v3 = x[b3 + j] as number
-        q0 += v0 * v0
-        q1 += v1 * v1
-        q2 += v2 * v2
-        q3 += v3 * v3
-      }
-    }
-    out[2 * r] = m0
-    out[2 * r + 1] = q0 / n
-    out[2 * r + 2] = m1
-    out[2 * r + 3] = q1 / n
-    out[2 * r + 4] = m2
-    out[2 * r + 5] = q2 / n
-    out[2 * r + 6] = m3
-    out[2 * r + 7] = q3 / n
-  }
-  for (; r < rows; r++) {
+  const terms = allocate('float64', n)
+  for (let r = 0; r < rows; r++) {
     const base = r * n
     let mean = 0
-    let q = 0
     if (center) {
-      let t = 0
-      for (let j = 0; j < n; j++) t += x[base + j] as number
-      mean = t / n
+      mean = pairwiseSumRange(x, base, n) / n
       for (let j = 0; j < n; j++) {
         const d = (x[base + j] as number) - mean
-        q += d * d
+        terms[j] = d * d
       }
     } else {
       for (let j = 0; j < n; j++) {
         const v = x[base + j] as number
-        q += v * v
+        terms[j] = v * v
       }
     }
     out[2 * r] = mean
-    out[2 * r + 1] = q / n
+    out[2 * r + 1] = pairwiseSumRange(terms, 0, n) / n
   }
   return out
 }
@@ -413,13 +351,14 @@ function backwardRows(
   const { center, eps } = spec
   const blocks = n / chunk
   const moments = rowMoments(x, rows, n, center)
+  // The terms of the two row sums (gh and gh xh) wait here for their blocked pairwise sums, as `sum` adds them.
+  const ghTerms = allocate('float64', n)
+  const ghxhTerms = allocate('float64', n)
   for (let r = 0; r < rows; r++) {
     const base = r * n
     const mean = moments[2 * r] as number
     const sd = Math.sqrt((moments[2 * r + 1] as number) + eps)
     const first = (r % rps) * blocks
-    let s1 = 0
-    let s2 = 0
     for (let t = 0; t < blocks; t++) {
       const at = first + t
       const wv = w === undefined ? 1 : (w[at] as number)
@@ -428,19 +367,21 @@ function backwardRows(
         const gv = g[base + j] as number
         const xv = x[base + j] as number
         const xh = center ? (xv - mean) / sd : xv / sd
-        // The normalised value waits in the gradient's own storage until the second pass.
-        if (dx !== undefined) dx[base + j] = xh
         const gh = w === undefined ? gv : gv * wv
-        s1 += gh
-        s2 += gh * xh
+        if (dx !== undefined) {
+          // The normalised value waits in the gradient's own storage until the second pass.
+          dx[base + j] = xh
+          ghTerms[j] = gh
+          ghxhTerms[j] = gh * xh
+        }
         // A parameter with a single term is that term (a -0 stays -0, as when the chain has nothing to sum).
         if (dw !== undefined) dw[at] = single ? gv * xh : (dw[at] as number) + gv * xh
         if (db !== undefined) db[at] = single ? gv : (db[at] as number) + gv
       }
     }
     if (dx === undefined) continue
-    const m1 = s1 / n
-    const m2 = s2 / n
+    const m1 = center ? pairwiseSumRange(ghTerms, 0, n) / n : 0
+    const m2 = pairwiseSumRange(ghxhTerms, 0, n) / n
     for (let t = 0; t < blocks; t++) {
       const wv = w === undefined ? 1 : (w[first + t] as number)
       for (let u = 0; u < chunk; u++) {

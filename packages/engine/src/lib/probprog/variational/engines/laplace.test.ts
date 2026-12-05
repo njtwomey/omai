@@ -81,11 +81,19 @@ describe('Laplace diagnostics of the mode', () => {
       })
     }
     const post = laplaceApproximation(floored, undefined, { key: key(0) })
-    expect(post.status).toBe('completed')
-    expect(post.diagnostics['degenerateMode']).toBe(true)
-    expect(String(post.diagnostics['boundary'])).toMatch(/tau \(unconstrained -1[34]\./)
-    expect((post.diagnostics['messages'] as string[]).join(' ')).toMatch(/boundary/)
-    expect((post.diagnostics['messages'] as string[]).join(' ')).toMatch(/ill-conditioned/)
+    // The Hessian at the floor is singular in the direction of tau (the clip has no slope there), so whether its Cholesky factor
+    // exists is decided by the last bits of the sums that build it. Added one at a time the fit completed and said that the
+    // covariance is singular; with the sums of eight in numpy's pairwise order (tensor review TB-22) the factor does not exist and
+    // the fit ends failed. Either way the boundary is named, which is what the centred model above also allows.
+    expect(['completed', 'failed']).toContain(post.status)
+    const text = [post.diagnostics['messages'], post.diagnostics['reason']].flat().join(' ')
+    expect(text).toMatch(/boundary/)
+    expect(text).toMatch(/tau \(unconstrained -1[34]\./)
+    if (post.status === 'completed') {
+      expect(post.diagnostics['degenerateMode']).toBe(true)
+      expect(String(post.diagnostics['boundary'])).toMatch(/tau \(unconstrained -1[34]\./)
+      expect(text).toMatch(/ill-conditioned/)
+    }
   })
 
   it('reads a fit directly: an extreme log scale that did not converge, a singular covariance, a non-finite mode', () => {

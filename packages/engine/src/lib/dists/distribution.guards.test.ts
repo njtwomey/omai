@@ -401,7 +401,7 @@ const PINNED: Record<string, readonly string[]> = {
     'cab3cee3',
     'ce9ae1e9',
   ],
-  vonMises: ['981142ca', 'b8a38796', '0da217c7', 'dd03e7d6', '5f15e976', '77f3fe94', 'ed8b2d96', '6b371808'],
+  vonMises: ['981142ca', 'b8a38796', '0da217c7', 'dd03e7d6', '5f15e976', '77f3fe94', '2fe97f35', '4adeb969'],
   poisson: ['b209e2d7', 'afa10626', '14bb16e7', '282ad920', '63bc9e8c', 'c08d79ab', 'ed087c33', 'f1b07c33'],
   binomial: ['e1ac25ae', '9e2f6240', '6efd2928', '39206cba', '0caeb110', '62d45090', 'b3c67c33', '79ce7c33'],
   geometric: ['593352ef', '745af383', '5641f8b3', '030eaafb', '911a077f', '8ec8130f', 'bdae7c33', '62a57c33'],
