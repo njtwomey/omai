@@ -43,7 +43,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { cSvcDual, type Dual, nuSvcDual, submatrix, toLive } from './_dual.ts'
+import { cSvcDual, type Dual, nuSvcDual, plainNumbers, submatrix, toLive } from './_dual.ts'
 import {
   checkSolver,
   type SvcLoss,
@@ -502,7 +502,7 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
     const start = (k: number, key: Key): Pick<SvcState, 'smo' | 'live' | 'margins'> => {
       const dual = dualOf(k, key)
       const smo = dual.algorithm.init(key)
-      return { smo, live: toLive(dual.expansion(smo)), margins: Array.from(dual.margins(smo)) }
+      return { smo, live: toLive(dual.expansion(smo)), margins: plainNumbers(dual.margins(smo)) }
     }
     return {
       name: 'svc',
@@ -572,7 +572,7 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
           )
         }
         const live = toLive(dual.expansion(smo))
-        const margins = Array.from(dual.margins(smo))
+        const margins = plainNumbers(dual.margins(smo))
         if (!smo.finished) return { ...s, smo, live, margins }
         const solved = [...s.solved, { coef: live.coef, rho: live.rho, iterations: smo.iterations }]
         if (s.current + 1 < pairCount) return { ...s, current: s.current + 1, ...start(s.current + 1, ctx.key), solved }

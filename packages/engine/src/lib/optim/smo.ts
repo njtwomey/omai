@@ -7,18 +7,10 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { Tensor, TensorLike } from '../tensor/index.ts'
-import {
-  type Algorithm,
-  channels,
-  type RunOptions,
-  type RunStatus,
-  runAlgorithm,
-  stateFromJson,
-  stateToJson,
-} from '../trace/index.ts'
-import { finiteVectorFrom, matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
-import { oneClassProblem, svcProblem, svddProblem, svrProblem } from './_smo-problems.ts'
-import { TAU, updatePair } from './_smo-update.ts'
+import { type Algorithm, type RunOptions, type RunStatus, runAlgorithm } from '../trace/index.ts'
+import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
+import { type SmoSource, smoCore, smoSourceOf } from './_smo-core.ts'
+import { oneClassSource, svcSource, svddSource, svrSource } from './_smo-problems.ts'
 
 /**
  * The quadratic program SMO solves (libsvm's general form): minimise 1/2 alpha^T Q alpha + p^T alpha subject to
@@ -113,181 +105,7 @@ export interface SmoResult {
  * ```
  */
 export function smoAlgorithm(problem: SmoProblem, options: SmoOptions = {}): Algorithm<SmoState> {
-  const p = finiteVectorFrom(problem.p, 'p')
-  const n = p.length
-  const Q = matrixFrom(problem.Q, n, 'Q').data
-  const y = vectorFrom(problem.y)
-  if (y.length !== n || y.some((v) => v !== 1 && v !== -1)) throw new OmaiError('value', 'smo: y must be +1 or -1')
-  const C = typeof problem.C === 'number' ? new Float64Array(n).fill(problem.C) : vectorFrom(problem.C)
-  const eps = options.tol ?? 1e-3
-  const secondOrder = options.selection !== 'first-order'
-  const shrinking = options.shrinking ?? true
-  const QD = Float64Array.from({ length: n }, (_, i) => Q[i * n + i] ?? 0)
-  const upper = (a: Float64Array, i: number): boolean => (a[i] ?? 0) >= (C[i] ?? 0)
-  const lower = (a: Float64Array, i: number): boolean => (a[i] ?? 0) <= 0
-  const fullGradient = (a: Float64Array): Float64Array => {
-    const g = Float64Array.from(p)
-    for (let j = 0; j < n; j++) {
-      const aj = a[j] ?? 0
-      if (aj === 0) continue
-      for (let i = 0; i < n; i++) g[i] = (g[i] ?? 0) + (Q[i * n + j] ?? 0) * aj
-    }
-    return g
-  }
-  const select = (
-    a: Float64Array,
-    g: Float64Array,
-    active: readonly number[],
-  ): { i: number; j: number; violation: number } => {
-    let gmax = -Infinity
-    let gmax2 = -Infinity
-    let iBest = -1
-    let jBest = -1
-    let best = Infinity
-    for (const t of active) {
-      if ((y[t] ?? 1) === 1) {
-        if (!upper(a, t) && -(g[t] ?? 0) >= gmax) {
-          gmax = -(g[t] ?? 0)
-          iBest = t
-        }
-      } else if (!lower(a, t) && (g[t] ?? 0) >= gmax) {
-        gmax = g[t] ?? 0
-        iBest = t
-      }
-    }
-    const i = iBest
-    for (const t of active) {
-      const yt = y[t] ?? 1
-      if (yt === 1 ? lower(a, t) : upper(a, t)) continue
-      const gt = yt === 1 ? (g[t] ?? 0) : -(g[t] ?? 0)
-      if (gt >= gmax2) gmax2 = gt
-      const diff = gmax + gt
-      if (diff <= 0 || i < 0) continue
-      let score: number
-      if (secondOrder) {
-        const quad = (QD[i] ?? 0) + (QD[t] ?? 0) - 2 * (y[i] ?? 1) * yt * (Q[i * n + t] ?? 0)
-        score = -(diff * diff) / (quad > 0 ? quad : TAU)
-      } else score = -gt
-      if (score <= best) {
-        best = score
-        jBest = t
-      }
-    }
-    return { i, j: jBest, violation: gmax + gmax2 }
-  }
-  const shrink = (s: SmoState): SmoState => {
-    let g1 = -Infinity
-    let g2 = -Infinity
-    for (const t of s.active) {
-      const gt = s.grad[t] ?? 0
-      if ((y[t] ?? 1) === 1) {
-        if (!upper(s.alpha, t)) g1 = Math.max(g1, -gt)
-        if (!lower(s.alpha, t)) g2 = Math.max(g2, gt)
-      } else {
-        if (!upper(s.alpha, t)) g1 = Math.max(g1, gt)
-        if (!lower(s.alpha, t)) g2 = Math.max(g2, -gt)
-      }
-    }
-    let grad = s.grad
-    let active = s.active
-    let unshrunk = s.unshrunk
-    if (!unshrunk && g1 + g2 <= eps * 10) {
-      unshrunk = true
-      grad = fullGradient(s.alpha)
-      active = Array.from({ length: n }, (_, i) => i)
-    }
-    const shrunk = (t: number): boolean => {
-      const gt = grad[t] ?? 0
-      const yt = y[t] ?? 1
-      if (upper(s.alpha, t)) return yt === 1 ? -gt > g1 : -gt > g2
-      if (lower(s.alpha, t)) return yt === 1 ? gt > g2 : gt > g1
-      return false
-    }
-    return { ...s, grad, active: active.filter((t) => !shrunk(t)), unshrunk }
-  }
-  return {
-    name: 'smo',
-    config: { tol: eps, selection: secondOrder ? 'second-order' : 'first-order', shrinking },
-    schema: channels({
-      metrics: {
-        objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower' },
-        violation: { description: 'maximal KKT violation m(a) - M(a)' },
-        activeSize: { description: 'variables not shrunk' },
-        support: { description: 'variables with alpha > 0' },
-      },
-      tensors: { alpha: { role: 'param', description: 'the dual variables' } },
-      messages: { workingSet: { description: 'the working pair (i, j) of a step' } },
-    }),
-    init: () => {
-      const alpha = problem.alpha0 === undefined ? new Float64Array(n) : vectorFrom(problem.alpha0)
-      return {
-        alpha,
-        grad: fullGradient(alpha),
-        active: Array.from({ length: n }, (_, i) => i),
-        violation: Infinity,
-        iterations: 0,
-        counter: Math.min(n, 1000) + 1,
-        unshrunk: false,
-        finished: false,
-      }
-    },
-    step: (state) => {
-      let s = state
-      let counter = s.counter - 1
-      if (counter === 0) {
-        counter = Math.min(n, 1000)
-        if (shrinking) s = shrink(s)
-      }
-      let pick = select(s.alpha, s.grad, s.active)
-      if (pick.violation < eps || pick.j < 0) {
-        // Optimal on the active set: reconstruct the gradient and check every variable.
-        const grad = fullGradient(s.alpha)
-        const all = Array.from({ length: n }, (_, i) => i)
-        s = { ...s, grad, active: all }
-        pick = select(s.alpha, grad, all)
-        if (pick.violation < eps || pick.j < 0) {
-          const { pair: _last, ...rest } = s
-          return { ...rest, violation: pick.violation, counter, finished: true }
-        }
-        counter = 1
-      }
-      const { i, j } = pick
-      const a = Float64Array.from(s.alpha)
-      const oldI = a[i] ?? 0
-      const oldJ = a[j] ?? 0
-      updatePair(
-        a,
-        i,
-        j,
-        { yi: y[i] ?? 1, yj: y[j] ?? 1 },
-        { gi: s.grad[i] ?? 0, gj: s.grad[j] ?? 0 },
-        { qij: Q[i * n + j] ?? 0, qdi: QD[i] ?? 0, qdj: QD[j] ?? 0 },
-        { ci: C[i] ?? 0, cj: C[j] ?? 0 },
-      )
-      const di = (a[i] ?? 0) - oldI
-      const dj = (a[j] ?? 0) - oldJ
-      const grad = Float64Array.from(s.grad)
-      for (const t of s.active) grad[t] = (grad[t] ?? 0) + (Q[t * n + i] ?? 0) * di + (Q[t * n + j] ?? 0) * dj
-      return { ...s, alpha: a, grad, violation: pick.violation, iterations: s.iterations + 1, counter, pair: [i, j] }
-    },
-    done: (s) => (s.finished ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmoState,
-    observe: (s) => {
-      let objective = 0
-      for (let i = 0; i < n; i++) objective += 0.5 * (s.alpha[i] ?? 0) * ((s.grad[i] ?? 0) + (p[i] ?? 0))
-      return {
-        metrics: {
-          objective,
-          ...(Number.isFinite(s.violation) ? { violation: s.violation } : {}),
-          activeSize: s.active.length,
-          support: s.alpha.reduce((c, v) => c + (v > 0 ? 1 : 0), 0),
-        },
-        tensors: { alpha: { role: 'param', value: s.alpha } },
-        ...(s.pair === undefined ? {} : { messages: [{ kind: 'workingSet', payload: [s.pair[0], s.pair[1]] }] }),
-      }
-    },
-  }
+  return smoCore(smoSourceOf(problem), options)
 }
 
 /**
@@ -344,20 +162,25 @@ export function smoRho(alpha: Float64Array, grad: Float64Array, y: Float64Array,
  * ```
  */
 export function smo(problem: SmoProblem, options: SmoOptions = {}): SmoResult {
+  return solve(smoSourceOf(problem), options)
+}
+
+/** A source run to its end: the dual variables, the gradient rebuilt from them, rho and the objective. */
+function solve(source: SmoSource, options: SmoOptions): SmoResult {
   const { tol: _t, selection: _s, shrinking: _k, maxIterations, ...run } = options
-  const n = vectorFrom(problem.p).length
-  const r = runAlgorithm(smoAlgorithm(problem, options), {
+  const { Q, p, y, C } = source
+  const n = p.length
+  const r = runAlgorithm(smoCore(source, options), {
     ...run,
     maxSteps: maxIterations ?? Math.min(10_000_000, Math.max(10_000, 100 * n * n)),
   })
   const s = r.state
-  const p = vectorFrom(problem.p)
-  const y = vectorFrom(problem.y)
-  const C = typeof problem.C === 'number' ? new Float64Array(n).fill(problem.C) : vectorFrom(problem.C)
-  const Q = matrixFrom(problem.Q, n, 'Q').data
-  const grad = Float64Array.from(p)
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) grad[i] = (grad[i] ?? 0) + (Q[i * n + j] ?? 0) * (s.alpha[j] ?? 0)
+  const grad = p.slice()
+  const scratch = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    const row = Q.rowOf(i, scratch, null)
+    for (let j = 0; j < n; j++) grad[i] = (grad[i] ?? 0) + (row[j] ?? 0) * (s.alpha[j] ?? 0)
+  }
   let objective = 0
   for (let i = 0; i < n; i++) objective += 0.5 * (s.alpha[i] ?? 0) * ((grad[i] ?? 0) + (p[i] ?? 0))
   const rho = smoRho(s.alpha, grad, y, C)
@@ -406,7 +229,7 @@ export function svcDual(
   const y = vectorFrom(labels)
   const n = y.length
   const K = matrixFrom(kernel, n, 'kernel').data
-  const r = smo(svcProblem(K, y, C), options)
+  const r = solve(svcSource(K, y, C), options)
   return { ...r, coef: vectorTensor(Float64Array.from(r.alpha.data, (a, i) => a * (y[i] ?? 1))) }
 }
 
@@ -439,7 +262,7 @@ export function svrDual(
   const t = vectorFrom(targets)
   const n = t.length
   const K = matrixFrom(kernel, n, 'kernel').data
-  const r = smo(svrProblem(K, t, C, epsilon), options)
+  const r = solve(svrSource(K, t, C, epsilon), options)
   const a = r.alpha.data
   return { ...r, coef: vectorTensor(Float64Array.from({ length: n }, (_, i) => (a[i] ?? 0) - (a[i + n] ?? 0))) }
 }
@@ -469,7 +292,7 @@ export function svrDual(
 export function oneClassDual(kernel: TensorLike, nu: number, options: SmoOptions = {}): SvmDualResult {
   const K = squareFrom(kernel, 'kernel')
   if (!(nu > 0 && nu <= 1)) throw new OmaiError('domain', `oneClassDual: nu must be in (0, 1], got ${nu}`)
-  const r = smo(oneClassProblem(K.data, nu), options)
+  const r = solve(oneClassSource(K.data, nu), options)
   return { ...r, coef: r.alpha }
 }
 
@@ -503,7 +326,7 @@ export function svddDual(kernel: TensorLike, C: number, options: SmoOptions = {}
   const K = squareFrom(kernel, 'kernel')
   const n = K.n
   if (!(C * n >= 1 - 1e-12)) throw new OmaiError('domain', `svddDual: C must be at least 1/n = ${1 / n}, got ${C}`)
-  const r = smo(svddProblem(K.data, C), options)
+  const r = solve(svddSource(K.data, C), options)
   let quad = 0
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) quad += (r.alpha.data[i] ?? 0) * (K.data[i * n + j] ?? 0) * (r.alpha.data[j] ?? 0)

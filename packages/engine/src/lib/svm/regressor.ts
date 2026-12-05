@@ -42,7 +42,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type Dual, nuSvrDual, svrDual, toLive } from './_dual.ts'
+import { type Dual, nuSvrDual, plainNumbers, svrDual, toLive } from './_dual.ts'
 import { checkSmoothSolver, type SvrLoss, squaredSvrDualFor, squaredSvrPrimal, svrSolvers } from './_squared-slack.ts'
 import type { SvmPath } from './classifier.ts'
 
@@ -156,7 +156,7 @@ function prepare(
 const snapshot = (dual: Dual, smo: SmoState): Pick<SvrState, 'smo' | 'live' | 'residuals' | 'tube'> => ({
   smo,
   live: toLive(dual.expansion(smo)),
-  residuals: Array.from(dual.margins(smo)),
+  residuals: plainNumbers(dual.margins(smo)),
   tube: dual.tube?.(smo) ?? 0,
 })
 

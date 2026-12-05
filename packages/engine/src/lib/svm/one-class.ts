@@ -38,7 +38,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
-import { type Dual, oneClassDual, svddDual } from './_dual.ts'
+import { type Dual, oneClassDual, plainNumbers, svddDual, toLive } from './_dual.ts'
 import {
   checkSmoothSolver,
   type SvddLoss,
@@ -150,8 +150,7 @@ function prepare(
 }
 
 const snapshot = (dual: Dual, smo: SmoState): NoveltyState => {
-  const e = dual.expansion(smo)
-  return { smo, live: { coef: Array.from(e.coef), rho: e.rho }, scores: Array.from(dual.margins(smo)) }
+  return { smo, live: toLive(dual.expansion(smo)), scores: plainNumbers(dual.margins(smo)) }
 }
 
 /** The estimator over one of the two duals. */

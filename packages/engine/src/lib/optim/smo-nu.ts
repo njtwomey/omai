@@ -6,10 +6,10 @@
 
 import { OmaiError } from '../base/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { finiteVectorFrom, matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
-import { nuSvcProblem, nuSvrProblem } from './_smo-problems.ts'
-import { TAU, updatePair } from './_smo-update.ts'
+import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
+import { nuSmoCore, type SmoNuSource, smoNuSourceOf } from './_smo-core.ts'
+import { nuSvcSource, nuSvrSource } from './_smo-problems.ts'
 import type { SmoOptions, SmoState, SvmDualResult } from './smo.ts'
 
 /**
@@ -165,137 +165,7 @@ export function nuRho(
  * ```
  */
 export function nuSmoAlgorithm(problem: SmoNuProblem, options: Pick<SmoOptions, 'tol'> = {}): Algorithm<SmoState> {
-  const p = finiteVectorFrom(problem.p, 'p')
-  const n = p.length
-  const Q = matrixFrom(problem.Q, n, 'Q').data
-  const y = vectorFrom(problem.y)
-  if (y.length !== n || y.some((v) => v !== 1 && v !== -1)) throw new OmaiError('value', 'smoNu: y must be +1 or -1')
-  const C = problem.C
-  const eps = options.tol ?? 1e-3
-  const QD = Float64Array.from({ length: n }, (_, i) => Q[i * n + i] ?? 0)
-  const all = Array.from({ length: n }, (_, i) => i)
-  const upper = (a: Float64Array, i: number): boolean => (a[i] ?? 0) >= C
-  const lower = (a: Float64Array, i: number): boolean => (a[i] ?? 0) <= 0
-  const gradientOf = (a: Float64Array): Float64Array => {
-    const g = Float64Array.from(p)
-    for (let j = 0; j < n; j++) {
-      const aj = a[j] ?? 0
-      if (aj === 0) continue
-      for (let i = 0; i < n; i++) g[i] = (g[i] ?? 0) + (Q[i * n + j] ?? 0) * aj
-    }
-    return g
-  }
-  const select = (a: Float64Array, g: Float64Array): { i: number; j: number; violation: number } => {
-    let gmaxp = -Infinity
-    let gmaxn = -Infinity
-    let ip = -1
-    let inn = -1
-    for (let t = 0; t < n; t++) {
-      if ((y[t] ?? 1) > 0) {
-        if (!upper(a, t) && -(g[t] ?? 0) >= gmaxp) {
-          gmaxp = -(g[t] ?? 0)
-          ip = t
-        }
-      } else if (!lower(a, t) && (g[t] ?? 0) >= gmaxn) {
-        gmaxn = g[t] ?? 0
-        inn = t
-      }
-    }
-    let gmaxp2 = -Infinity
-    let gmaxn2 = -Infinity
-    let jmin = -1
-    let best = Infinity
-    for (let t = 0; t < n; t++) {
-      const positive = (y[t] ?? 1) > 0
-      if (positive ? lower(a, t) : upper(a, t)) continue
-      const gt = g[t] ?? 0
-      const i = positive ? ip : inn
-      if (positive) gmaxp2 = Math.max(gmaxp2, gt)
-      else gmaxn2 = Math.max(gmaxn2, -gt)
-      const diff = positive ? gmaxp + gt : gmaxn - gt
-      if (diff <= 0 || i < 0) continue
-      const quad = (QD[i] ?? 0) + (QD[t] ?? 0) - 2 * (Q[i * n + t] ?? 0)
-      const score = -(diff * diff) / (quad > 0 ? quad : TAU)
-      if (score <= best) {
-        best = score
-        jmin = t
-      }
-    }
-    const violation = Math.max(gmaxp + gmaxp2, gmaxn + gmaxn2)
-    const j = jmin
-    const i = j < 0 ? -1 : (y[j] ?? 1) > 0 ? ip : inn
-    return { i, j, violation }
-  }
-  return {
-    name: 'smo-nu',
-    config: { tol: eps },
-    schema: channels({
-      metrics: {
-        objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower' },
-        violation: { description: 'the larger violation of the two classes' },
-        activeSize: { description: 'variables considered (all)' },
-        support: { description: 'variables with alpha > 0' },
-      },
-      tensors: { alpha: { role: 'param', description: 'the dual variables' } },
-      messages: { workingSet: { description: 'the working pair (i, j) of a step, from one class' } },
-    }),
-    init: () => {
-      const alpha = vectorFrom(problem.alpha0)
-      if (alpha.length !== n) throw new OmaiError('shape', 'smoNu: alpha0 must have one entry per variable')
-      return {
-        alpha,
-        grad: gradientOf(alpha),
-        active: all,
-        violation: Infinity,
-        iterations: 0,
-        counter: 0,
-        unshrunk: true,
-        finished: false,
-      }
-    },
-    step: (s) => {
-      const pick = select(s.alpha, s.grad)
-      if (pick.violation < eps || pick.j < 0) {
-        const { pair: _last, ...rest } = s
-        return { ...rest, violation: pick.violation, finished: true }
-      }
-      const { i, j } = pick
-      const a = Float64Array.from(s.alpha)
-      const oldI = a[i] ?? 0
-      const oldJ = a[j] ?? 0
-      updatePair(
-        a,
-        i,
-        j,
-        { yi: y[i] ?? 1, yj: y[j] ?? 1 },
-        { gi: s.grad[i] ?? 0, gj: s.grad[j] ?? 0 },
-        { qij: Q[i * n + j] ?? 0, qdi: QD[i] ?? 0, qdj: QD[j] ?? 0 },
-        { ci: C, cj: C },
-      )
-      const di = (a[i] ?? 0) - oldI
-      const dj = (a[j] ?? 0) - oldJ
-      const grad = Float64Array.from(s.grad)
-      for (let t = 0; t < n; t++) grad[t] = (grad[t] ?? 0) + (Q[t * n + i] ?? 0) * di + (Q[t * n + j] ?? 0) * dj
-      return { ...s, alpha: a, grad, violation: pick.violation, iterations: s.iterations + 1, pair: [i, j] }
-    },
-    done: (s) => (s.finished ? 'converged' : undefined),
-    serialise: (s) => stateToJson(s),
-    deserialise: (j) => stateFromJson(j) as SmoState,
-    observe: (s) => {
-      let objective = 0
-      for (let i = 0; i < n; i++) objective += 0.5 * (s.alpha[i] ?? 0) * ((s.grad[i] ?? 0) + (p[i] ?? 0))
-      return {
-        metrics: {
-          objective,
-          ...(Number.isFinite(s.violation) ? { violation: s.violation } : {}),
-          activeSize: n,
-          support: s.alpha.reduce((c, v) => c + (v > 0 ? 1 : 0), 0),
-        },
-        tensors: { alpha: { role: 'param', value: s.alpha } },
-        ...(s.pair === undefined ? {} : { messages: [{ kind: 'workingSet', payload: [s.pair[0], s.pair[1]] }] }),
-      }
-    },
-  }
+  return nuSmoCore(smoNuSourceOf(problem), options)
 }
 
 /** Result of {@link nuSvcDual} and {@link nuSvrDual}. */
@@ -305,11 +175,11 @@ export interface NuDualResult extends SvmDualResult {
 }
 
 function solveNu(
-  problem: SmoNuProblem,
+  source: SmoNuSource,
   options: SmoOptions,
 ): { alpha: Float64Array; grad: Float64Array; iterations: number; converged: boolean; y: Float64Array } {
-  const n = vectorFrom(problem.p).length
-  const r = runAlgorithm(nuSmoAlgorithm(problem, options), {
+  const n = source.p.length
+  const r = runAlgorithm(nuSmoCore(source, options), {
     ...options,
     maxSteps: options.maxIterations ?? Math.min(10_000_000, Math.max(10_000, 100 * n * n)),
   })
@@ -318,7 +188,7 @@ function solveNu(
     grad: r.state.grad,
     iterations: r.state.iterations,
     converged: r.status === 'converged',
-    y: vectorFrom(problem.y),
+    y: source.y,
   }
 }
 
@@ -346,7 +216,7 @@ export function nuSvcDual(kernel: TensorLike, labels: TensorLike, nu: number, op
   const y = vectorFrom(labels)
   const n = y.length
   const K = matrixFrom(kernel, n, 'kernel').data
-  const s = solveNu(nuSvcProblem(K, y, nuSvcStart(y, nu)), options)
+  const s = solveNu(nuSvcSource(K, y, nuSvcStart(y, nu)), options)
   const { rho, margin } = nuRho(s.alpha, s.grad, y, 1)
   const alpha = s.alpha.map((a) => a / margin)
   let objective = 0
@@ -395,10 +265,10 @@ export function nuSvrDual(
   const t = vectorFrom(targets)
   const n = t.length
   const K = matrixFrom(kernel, n, 'kernel').data
-  const problem = nuSvrProblem(K, t, C, nuSvrStart(n, C, nu))
-  const s = solveNu(problem, options)
+  const source = nuSvrSource(K, t, C, nuSvrStart(n, C, nu))
+  const s = solveNu(source, options)
   const m = 2 * n
-  const p = vectorFrom(problem.p)
+  const p = source.p
   const { rho, margin } = nuRho(s.alpha, s.grad, s.y, C)
   let objective = 0
   for (let i = 0; i < m; i++) objective += 0.5 * (s.alpha[i] ?? 0) * ((s.grad[i] ?? 0) + (p[i] ?? 0))
