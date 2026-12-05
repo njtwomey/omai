@@ -171,13 +171,18 @@ export function simhash(features: ReadonlyMap<string, number> | Iterable<string>
     const lo = murmurhash3(f, 0, true)
     const hi = murmurhash3(f, 0x9747b28c, true)
     for (let b = 0; b < 32; b++) {
-      v[b] = (v[b] ?? 0) + ((lo >>> b) & 1 ? w : -w)
-      v[b + 32] = (v[b + 32] ?? 0) + ((hi >>> b) & 1 ? w : -w)
+      v[b] = (v[b] as number) + ((lo >>> b) & 1 ? w : -w)
+      v[b + 32] = (v[b + 32] as number) + ((hi >>> b) & 1 ? w : -w)
     }
   }
-  let out = 0n
-  for (let b = 63; b >= 0; b--) out = (out << 1n) | ((v[b] ?? 0) > 0 ? 1n : 0n)
-  return out
+  // The signature from its two 32-bit halves: bit b is set when the sum of bit b is positive.
+  let low = 0
+  let high = 0
+  for (let b = 0; b < 32; b++) {
+    if ((v[b] as number) > 0) low |= 1 << b
+    if ((v[b + 32] as number) > 0) high |= 1 << b
+  }
+  return (BigInt(high >>> 0) << 32n) | BigInt(low >>> 0)
 }
 
 /**
