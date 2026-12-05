@@ -21,6 +21,7 @@ import {
 import { positiveInt } from '../automata/_core.ts'
 import type { IteratedMap } from '../maps.ts'
 import { numbersOf } from '../ode/_vec.ts'
+import { cloudView, roomBehind } from './_cloud.ts'
 
 /** Options of {@link mapCloud}. */
 export interface MapCloudOptions {
@@ -38,7 +39,11 @@ export interface MapCloudOptions {
 export interface MapCloudState {
   /** The current iterate. */
   readonly point: Float64Array
-  /** The kept iterates so far, flat, `dimension` numbers each. */
+  /**
+   * The kept iterates so far, flat, `dimension` numbers each: a view of the first values of a buffer that the following
+   * states go on filling behind it, so a step copies nothing; no value of the view is ever written after the step that
+   * made it.
+   */
   readonly cloud: Float64Array
   readonly generated: number
   /** Whether the orbit left the finite numbers (the cloud then stops growing). */
@@ -92,16 +97,19 @@ export function mapCloud(map: IteratedMap, options: MapCloudOptions = {}): Algor
       return { point: x, cloud: new Float64Array(0), generated: 0, diverged: !x.every(Number.isFinite) }
     },
     step: (s) => {
-      const room = Math.max(0, Math.min(batch, keep - s.cloud.length / d))
-      const cloud = new Float64Array(s.cloud.length + d * room)
-      cloud.set(s.cloud)
+      const used = s.cloud.length
+      const room = Math.max(0, Math.min(batch, keep - used / d))
+      // Once the cloud is full no point is kept, and the state's cloud (never written again) is the next state's as well.
+      const behind = room === 0 ? s.cloud : roomBehind(s.cloud, d * room, d * keep)
       let x: Float64Array = s.point
       let diverged = s.diverged
       for (let i = 0; i < batch && !diverged; i++) {
         x = next(x)
         diverged = !x.every(Number.isFinite)
-        if (!diverged && i < room) cloud.set(x, s.cloud.length + d * i)
+        if (!diverged && i < room) behind.set(x, used + d * i)
       }
+      // Values a diverging step leaves unwritten stay zero, as in a new array.
+      const cloud = room > 0 ? cloudView(behind, used + d * room) : s.cloud
       return { point: x, cloud, generated: s.generated + batch, diverged }
     },
     done: (s) => (s.diverged ? 'diverged' : undefined),
