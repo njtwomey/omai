@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { runAlgorithm } from '../../trace/index.ts'
+import { foldIn, key as seedKey } from '../../random/index.ts'
+import { type Algorithm, runAlgorithm, type StepContext, stateFromJson, stateToJson } from '../../trace/index.ts'
+import { draws } from '../automata/_core.ts'
 import * as f from './index.ts'
 
 describe('escape-time sets', () => {
@@ -287,5 +289,142 @@ describe('L-systems', () => {
     expect(() =>
       f.rewriteOnce('X', { name: 'bad', axiom: 'X', rules: { X: [{ p: 0.5, to: 'F' }] }, angle: 90 }),
     ).toThrow(/chances/)
+  })
+})
+
+// The chaos game before the cloud was kept in a shared buffer (every step copied the whole cloud), as the reference.
+function referenceChaosGame(options: f.ChaosGameOptions = {}): Pick<Algorithm<f.ChaosGameState>, 'init' | 'step'> {
+  const ifs = options.ifs ?? f.SIERPINSKI
+  const batch = options.batch ?? 100
+  const burn = options.burn ?? 20
+  const keep = options.keep ?? 200_000
+  const p = f.ifsProbabilities(ifs)
+  const cumulative = p.map((_, i) => p.slice(0, i + 1).reduce((a, b) => a + b, 0))
+  const pick = (u: number): number => {
+    const i = cumulative.findIndex((c) => u < c)
+    return i < 0 ? cumulative.length - 1 : i
+  }
+  return {
+    init: (key) => {
+      const u = draws(key, burn + 2)
+      let x = u[burn] ?? 0
+      let y = u[burn + 1] ?? 0
+      for (let i = 0; i < burn; i++) [x, y] = f.applyAffine(ifs.maps[pick(u[i] ?? 0)] as f.PlanarAffineMap, x, y)
+      return { point: Float64Array.of(x, y), cloud: new Float64Array(0), generated: 0 }
+    },
+    step: (s, ctx) => {
+      const u = draws(foldIn(ctx.key, 0), batch)
+      const room = Math.max(0, Math.min(batch, keep - s.cloud.length / 2))
+      const cloud = new Float64Array(s.cloud.length + 2 * room)
+      cloud.set(s.cloud)
+      let x = s.point[0] ?? 0
+      let y = s.point[1] ?? 0
+      for (let i = 0; i < batch; i++) {
+        ;[x, y] = f.applyAffine(ifs.maps[pick(u[i] ?? 0)] as f.PlanarAffineMap, x, y)
+        if (i < room) {
+          cloud[s.cloud.length + 2 * i] = x
+          cloud[s.cloud.length + 2 * i + 1] = y
+        }
+      }
+      return { point: Float64Array.of(x, y), cloud, generated: s.generated + batch }
+    },
+  }
+}
+
+/** The context a step reads: its key (the only thing the chaos game uses). */
+const stepAt = (t: number): StepContext => ({ key: foldIn(seedKey(11), t) }) as unknown as StepContext
+
+const plain = (s: f.ChaosGameState): { point: number[]; cloud: number[]; generated: number } => ({
+  point: Array.from(s.point),
+  cloud: Array.from(s.cloud),
+  generated: s.generated,
+})
+
+describe('chaos game against the version that copied the cloud at every step', () => {
+  const configs: f.ChaosGameOptions[] = [
+    { batch: 100, keep: 100_000 },
+    { batch: 7, keep: 50 },
+    { batch: 100, keep: 250 },
+    { batch: 1, keep: 3 },
+    { batch: 40, keep: 40 },
+    { batch: 25, keep: 500, ifs: f.BARNSLEY_FERN },
+    { batch: 3, keep: 30, ifs: f.SIERPINSKI_CARPET, burn: 5 },
+    { batch: 64, keep: 1 },
+  ]
+
+  it('gives the same clouds, points and counts at every step, through the cap', () => {
+    for (const options of configs) {
+      const now = f.chaosGame(options)
+      const before = referenceChaosGame(options)
+      let s = now.init(seedKey(5))
+      let r = before.init(seedKey(5))
+      const states: f.ChaosGameState[] = []
+      const seen: ReturnType<typeof plain>[] = []
+      for (let t = 0; t < 14; t++) {
+        s = now.step(s, stepAt(t))
+        r = before.step(r, stepAt(t))
+        expect(plain(s), `${JSON.stringify(options)} step ${t}`).toEqual(plain(r))
+        states.push(s)
+        seen.push(plain(s))
+      }
+      // No later step changed what an earlier state shows.
+      for (const [t, state] of states.entries())
+        expect(plain(state), `${JSON.stringify(options)} state ${t} afterwards`).toEqual(seen[t])
+    }
+  })
+
+  it('shares the full cloud between states instead of copying it, and keeps every state valid when a state is stepped twice', () => {
+    const options = { batch: 10, keep: 40 }
+    const alg = f.chaosGame(options)
+    const states = [alg.init(seedKey(6))]
+    for (let t = 0; t < 8; t++) states.push(alg.step(states[t] as f.ChaosGameState, stepAt(t)))
+    // 40 points are kept after four steps; from then on the cloud is the very same array.
+    expect((states[4] as f.ChaosGameState).cloud.length).toBe(80)
+    expect((states[8] as f.ChaosGameState).cloud).toBe((states[4] as f.ChaosGameState).cloud)
+    const before = referenceChaosGame(options)
+    let r = before.init(seedKey(6))
+    const wanted = [plain(r as f.ChaosGameState)]
+    for (let t = 0; t < 8; t++) {
+      r = before.step(r, stepAt(t))
+      wanted.push(plain(r))
+    }
+    // Step the same earlier states again, in another order, with the keys of other steps: each result is that of the
+    // reference from the same state, and no state of the first pass changes.
+    const snapshots = states.map(plain)
+    for (const t of [2, 1, 3, 0, 5, 2]) {
+      const again = alg.step(states[t] as f.ChaosGameState, stepAt(t))
+      expect(plain(again), `step ${t} again`).toEqual(wanted[t + 1])
+      expect(plain(states[t] as f.ChaosGameState), `state ${t} after stepping it again`).toEqual(snapshots[t])
+      expect(plain(states[t + 1] as f.ChaosGameState), `state ${t + 1} after stepping state ${t} again`).toEqual(
+        snapshots[t + 1],
+      )
+    }
+    for (const [t, state] of states.entries()) expect(plain(state)).toEqual(wanted[t])
+  })
+
+  it('resumes from a state read back from its serialised form', () => {
+    const options = { batch: 20, keep: 130 }
+    const alg = f.chaosGame(options)
+    const before = referenceChaosGame(options)
+    let s = alg.init(seedKey(8))
+    let r = before.init(seedKey(8))
+    for (let t = 0; t < 3; t++) {
+      s = alg.step(s, stepAt(t))
+      r = before.step(r, stepAt(t))
+    }
+    let back = stateFromJson(stateToJson(s)) as f.ChaosGameState
+    for (let t = 3; t < 9; t++) {
+      s = alg.step(s, stepAt(t))
+      back = alg.step(back, stepAt(t))
+      r = before.step(r, stepAt(t))
+      expect(plain(s)).toEqual(plain(r))
+      expect(plain(back)).toEqual(plain(r))
+    }
+  })
+
+  it('runs through runAlgorithm with a recorded tape as before', () => {
+    const run = runAlgorithm(f.chaosGame({ batch: 50 }), { seed: 3, maxSteps: 4 })
+    expect(run.state.cloud.length).toBe(400)
+    expect(run.state.generated).toBe(200)
   })
 })

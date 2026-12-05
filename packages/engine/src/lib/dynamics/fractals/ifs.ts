@@ -166,7 +166,10 @@ export interface ChaosGameOptions {
 export interface ChaosGameState {
   /** The current point. */
   readonly point: Float64Array
-  /** The kept points so far, flat `[x, y, ...]`. */
+  /**
+   * The kept points so far, flat `[x, y, ...]`: a view of the first values of a buffer that the following states go on
+   * filling behind it, so a step copies nothing; no value of the view is ever written after the step that made it.
+   */
   readonly cloud: Float64Array
   /** Points generated (kept or not). */
   readonly generated: number
@@ -182,6 +185,28 @@ export const chaosGameContract: Contract<ChaosGameState, IfsPath> = defineContra
   'ifs/maps': tensor({ role: 'param', shape: ['maps', 6], description: 'a, b, c, d, e, f of every map' }),
   'ifs/dimension': scalar({ description: 'the similarity dimension of the system' }),
 })
+
+/**
+ * The number of values of each cloud buffer that the newest state holds. A step writes its points behind the state's
+ * cloud in the same buffer when that state is the newest holder of a buffer with room (the cloud is a view of the first
+ * values, which no later write touches), and copies into a larger buffer otherwise: a state stepped twice, a state read
+ * back from a checkpoint, a buffer that is full.
+ */
+const cloudFill = new WeakMap<ArrayBufferLike, number>()
+
+/**
+ * A buffer with room for `extra` more values behind `cloud`, `cloud`'s own when it has the room and no state has written
+ * behind it yet, else a copy of the cloud in a buffer of at least twice its size (at most `limit` values).
+ */
+function roomBehind(cloud: Float64Array, extra: number, limit: number): Float64Array {
+  const used = cloud.length
+  const need = used + extra
+  if (cloud.byteOffset === 0 && cloudFill.get(cloud.buffer) === used && cloud.buffer.byteLength >= 8 * need)
+    return new Float64Array(cloud.buffer)
+  const grown = new Float64Array(Math.min(limit, Math.max(need, 2 * used)))
+  grown.set(cloud)
+  return grown
+}
 
 const mapRows = (ifs: Ifs): number[] => ifs.maps.flatMap((m) => [m.a, m.b, m.c, m.d, m.e, m.f])
 
@@ -227,17 +252,23 @@ export function chaosGame(options: ChaosGameOptions = {}): Algorithm<ChaosGameSt
     },
     step: (s, ctx) => {
       const u = draws(foldIn(ctx.key, 0), batch)
-      const room = Math.max(0, Math.min(batch, keep - s.cloud.length / 2))
-      const cloud = new Float64Array(s.cloud.length + 2 * room)
-      cloud.set(s.cloud)
+      const used = s.cloud.length
+      const room = Math.max(0, Math.min(batch, keep - used / 2))
+      // Once the cloud is full no point is kept, and the state's cloud (never written again) is the next state's as well.
+      const behind = room === 0 ? s.cloud : roomBehind(s.cloud, 2 * room, 2 * keep)
       let x = s.point[0] ?? 0
       let y = s.point[1] ?? 0
       for (let i = 0; i < batch; i++) {
         ;[x, y] = applyAffine(ifs.maps[pick(u[i] ?? 0)] as PlanarAffineMap, x, y)
         if (i < room) {
-          cloud[s.cloud.length + 2 * i] = x
-          cloud[s.cloud.length + 2 * i + 1] = y
+          behind[used + 2 * i] = x
+          behind[used + 2 * i + 1] = y
         }
+      }
+      let cloud = s.cloud
+      if (room > 0) {
+        cloudFill.set(behind.buffer, used + 2 * room)
+        cloud = new Float64Array(behind.buffer, 0, used + 2 * room)
       }
       return { point: Float64Array.of(x, y), cloud, generated: s.generated + batch }
     },
