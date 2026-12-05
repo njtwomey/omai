@@ -8,7 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { makeSmoothingSpline, type SmoothingSpline } from '../../numerics/interpolate/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
-import { asTensor, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
 import { ols } from '../_linear.ts'
 import { paired, sample, vec } from '../_util.ts'
 import { median } from '../quantiles.ts'
@@ -331,6 +331,14 @@ export interface RunningOptions {
   readonly center?: boolean
 }
 
+/** The series of a running statistic, and the offset from a window's first position to the position it is labelled at. */
+function windowed(x: TensorLike, window: number, options: RunningOptions): { a: Float64Array; offset: number } {
+  const a = sample('runningStatistic', x, 1)
+  if (!(Number.isInteger(window) && window >= 1))
+    throw new OmaiError('value', 'running: the window must be a positive integer')
+  return { a, offset: options.center === false ? window - 1 : Math.floor(window / 2) }
+}
+
 /**
  * A running (moving-window) statistic of a series (pandas Series.rolling(window, center).apply): NaN where the window
  * is incomplete.
@@ -352,11 +360,8 @@ export function runningStatistic(
   statistic: (values: Float64Array) => number,
   options: RunningOptions = {},
 ): Tensor {
-  const a = sample('runningStatistic', x, 1)
-  if (!(Number.isInteger(window) && window >= 1))
-    throw new OmaiError('value', 'running: the window must be a positive integer')
+  const { a, offset } = windowed(x, window, options)
   const n = a.length
-  const offset = options.center === false ? window - 1 : Math.floor(window / 2)
   return vec(
     Array.from({ length: n }, (_, i) => {
       const start = i - offset
@@ -398,7 +403,65 @@ export function runningMean(x: TensorLike, window: number, options: RunningOptio
  * ```
  */
 export function runningMedian(x: TensorLike, window: number, options: RunningOptions = {}): Tensor {
-  return runningStatistic(x, window, (w) => median(w), options)
+  const { a, offset } = windowed(x, window, options)
+  // A NaN makes the median of its windows NaN and a negative zero is ordered before zero by the sort of `median`: those
+  // series keep the window by window path.
+  if (a.some((v) => Number.isNaN(v) || Object.is(v, -0))) return runningStatistic(a, window, (w) => median(w), options)
+  const n = a.length
+  const out = new Float64Array(n).fill(Number.NaN)
+  const count = n - window + 1
+  if (count >= 1) {
+    // The window is kept sorted: the value that leaves is found by bisection and the one that enters is moved into place.
+    const sorted = a.slice(0, window).sort()
+    out[offset] = middleOfSorted(sorted)
+    for (let start = 1; start < count; start++) {
+      replaceSorted(sorted, a[start - 1] ?? 0, a[start + window - 1] ?? 0)
+      out[start + offset] = middleOfSorted(sorted)
+    }
+  }
+  return fromStorage(out, [n], 'float64')
+}
+
+/**
+ * The median of an ascending list with the arithmetic of `median` (numpy's linear interpolation, `lerp`, between the two middle
+ * entries: b - (b - a) / 2 for an even length, a + (b - a) * 0 for an odd one, so that infinite and overflowing neighbours give
+ * the same NaN and infinities).
+ */
+function middleOfSorted(s: Float64Array): number {
+  const n = s.length
+  if (n === 1) return s[0] ?? Number.NaN
+  if (n % 2 === 0) {
+    const a = s[n / 2 - 1] ?? Number.NaN
+    const b = s[n / 2] ?? Number.NaN
+    return b - (b - a) * 0.5
+  }
+  const a = s[(n - 1) / 2] ?? Number.NaN
+  const b = s[(n + 1) / 2] ?? Number.NaN
+  return a + (b - a) * 0
+}
+
+/** Replace one entry equal to `gone` of an ascending list by `added`, keeping the list ascending. */
+function replaceSorted(s: Float64Array, gone: number, added: number): void {
+  let lo = 0
+  let hi = s.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if ((s[mid] ?? 0) < gone) lo = mid + 1
+    else hi = mid
+  }
+  let at = lo
+  if (added > gone) {
+    while (at + 1 < s.length && (s[at + 1] ?? 0) < added) {
+      s[at] = s[at + 1] ?? 0
+      at += 1
+    }
+  } else {
+    while (at > 0 && (s[at - 1] ?? 0) > added) {
+      s[at] = s[at - 1] ?? 0
+      at -= 1
+    }
+  }
+  s[at] = added
 }
 
 /**
