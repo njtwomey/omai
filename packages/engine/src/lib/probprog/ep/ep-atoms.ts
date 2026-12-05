@@ -19,7 +19,6 @@ import type {
   AtomBuild,
   AtomCheck,
   AtomProblem,
-  AtomQuantity,
   AtomReference,
   AtomSupport,
   AtomTolerance,

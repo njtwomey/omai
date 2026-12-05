@@ -17,7 +17,7 @@ import { defineModel, ops } from '../../model/index.ts'
 import { type CoordinateBox, type ExactMarginal, logWeights, logWishart2, posterior3 } from '../../validation/index.ts'
 import { defineAtom } from '../_define.ts'
 import { recovery, tolerance } from '../_tolerance.ts'
-import type { AtomParts, AtomProblem, AtomRecoverySpec, EpAtom, FigureCurve } from '../atom-types.ts'
+import type { AtomParts, AtomProblem, EpAtom, FigureCurve } from '../atom-types.ts'
 import { simulationKnobs } from './conjugate.ts'
 
 /** The 2 by 2 matrix `[[a, b], [b, c]]` as a nested array. */

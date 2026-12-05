@@ -104,6 +104,15 @@ def cases() -> list[Case]:
         root = [np.sqrt(sq.distance), np.sqrt(sq.normalizedDistance)]
         res = np.concatenate([root, sq.index1, sq.index2]).astype(np.float64)
         out.append(
-            case(f"dtw/squared/{pattern}", "dtw", [a, b], res, rtol=1e-10, atol=1e-12, stepPattern=pattern, cost="squared")
+            case(
+                f"dtw/squared/{pattern}",
+                "dtw",
+                [a, b],
+                res,
+                rtol=1e-10,
+                atol=1e-12,
+                stepPattern=pattern,
+                cost="squared",
+            )
         )
     return out

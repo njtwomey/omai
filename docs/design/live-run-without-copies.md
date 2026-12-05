@@ -87,11 +87,11 @@ Node 24.22 on macOS, the engine source run directly, the real `session` with two
 a hundred checkpoints. The machine was shared (load average 8 to 30), so each figure is the median of seven rounds and
 carries 20 to 30% noise. The scripts are in the session's scratchpad; nothing in the repository changed.
 
-| steps | events | `run()` | `metricSeries(run, 'a')` | `stateAt(0.75 n)` | worker delta (`run`, filter, prefix compare) |
-| --- | --- | --- | --- | --- | --- |
-| 2,000 | 4,103 | 2.9 µs | 37 µs | 17 µs | 54 µs |
-| 20,000 | 40,103 | 68 µs | 358 µs | 77 µs | 598 µs |
-| 200,000 | 400,103 | 842 µs | 4.1 ms | 1.76 ms | 8.1 ms |
+| steps   | events  | `run()` | `metricSeries(run, 'a')` | `stateAt(0.75 n)` | worker delta (`run`, filter, prefix compare) |
+| ------- | ------- | ------- | ------------------------ | ----------------- | -------------------------------------------- |
+| 2,000   | 4,103   | 2.9 µs  | 37 µs                    | 17 µs             | 54 µs                                        |
+| 20,000  | 40,103  | 68 µs   | 358 µs                   | 77 µs             | 598 µs                                       |
+| 200,000 | 400,103 | 842 µs  | 4.1 ms                   | 1.76 ms           | 8.1 ms                                       |
 
 Every column grows in proportion to the tape. The cost of a page on each version is `run()` plus one `metricSeries` for each
 chart: 1.1 ms at 20,000 steps with three charts, 12 ms at 200,000.
@@ -99,15 +99,15 @@ chart: 1.1 ms at 20,000 steps with three charts, 12 ms at 200,000.
 A prototype of the index in plain JavaScript over events of the same shapes (a list of positions and two columns per metric
 name, a sorted list of checkpoints):
 
-| | 40,101 events | 401,001 events |
-| --- | --- | --- |
-| `push` of an event | 9.9 ns | 7.8 ns |
-| `push` and index it as it is written | 39.5 ns | 49.5 ns |
-| `metricSeries` by scan | 298 µs | 3.64 ms |
-| the same from the index (copies the column, $O(\text{points})$) | 62 µs | 395 µs |
-| the last 100 points of a path (`since`) | 0.21 µs | 0.12 µs |
-| `seek` by scan | 73 µs | 842 µs |
-| `seek` from the checkpoint index | 0.014 µs | 0.041 µs |
+|                                                                 | 40,101 events | 401,001 events |
+| --------------------------------------------------------------- | ------------- | -------------- |
+| `push` of an event                                              | 9.9 ns        | 7.8 ns         |
+| `push` and index it as it is written                            | 39.5 ns       | 49.5 ns        |
+| `metricSeries` by scan                                          | 298 µs        | 3.64 ms        |
+| the same from the index (copies the column, $O(\text{points})$) | 62 µs         | 395 µs         |
+| the last 100 points of a path (`since`)                         | 0.21 µs       | 0.12 µs        |
+| `seek` by scan                                                  | 73 µs         | 842 µs         |
+| `seek` from the checkpoint index                                | 0.014 µs      | 0.041 µs       |
 
 Indexing as events are written adds 35 to 40 ns an event, which is 80 ns a step with two metrics, 6 to 10% of the 0.7 to 1.4
 µs that recording a step costs now (measured on the session of the first table: 1.4 µs a step at 20,000 steps, 0.73 µs at 200,000). Building the index on read
@@ -115,13 +115,13 @@ moves the same work to the first read after the events arrive and leaves recordi
 
 Checkpoints, on the current code (the one-walk `stateToJson` of the tape batch has landed):
 
-| state | `stateToJson` | generic copy | `stateFromJson` |
-| --- | --- | --- | --- |
-| `{ x: Float64Array(1000), t }` | 12 to 14 µs | 1.4 µs | 21 to 28 µs |
-| two tensors of 1000 and 10 values, a counter | 14.3 µs | 0.2 µs (tensors are shared) | 27 µs |
-| 3,000 messages of 2 numbers | 345 µs | 139 µs | 359 µs |
-| 15,000 messages of 2 numbers | 2.1 ms | 0.8 ms | 1.8 ms |
-| a history of 5,000 numbers | 66 µs | 47 µs | 131 µs |
+| state                                        | `stateToJson` | generic copy                | `stateFromJson` |
+| -------------------------------------------- | ------------- | --------------------------- | --------------- |
+| `{ x: Float64Array(1000), t }`               | 12 to 14 µs   | 1.4 µs                      | 21 to 28 µs     |
+| two tensors of 1000 and 10 values, a counter | 14.3 µs       | 0.2 µs (tensors are shared) | 27 µs           |
+| 3,000 messages of 2 numbers                  | 345 µs        | 139 µs                      | 359 µs          |
+| 15,000 messages of 2 numbers                 | 2.1 ms        | 0.8 ms                      | 1.8 ms          |
+| a history of 5,000 numbers                   | 66 µs         | 47 µs                       | 131 µs          |
 
 The copy is 1.4 times cheaper for plain number arrays, 10 times for typed arrays and about 70 times for tensors, which a
 copy can share because tensors are immutable by contract. The EP engine's whole state at 14,998 edges takes 9.5 ms to
@@ -137,7 +137,6 @@ ms a run for small states and up to a second for a run whose state takes 10 ms t
 ### The tape
 
 `recorder()` keeps its `events` getter and gains a `tape`. The tape holds:
-
 - `log`: an array of events (or `undefined` where one was forgotten), appended to by `emit`, never spliced;
 - `dead`, the count of tombstones, and `version`, a counter that moves on every append, forget and compaction;
 - `indexed`: how many positions of `log` the index has read;
@@ -196,7 +195,6 @@ instance: the first read calls `algorithm.serialise(copy)`, replaces the accesso
 `exportRun` and a worker transfer do the encoding, once, when asked.
 
 What is copied, in order of preference:
-
 1. The algorithm declares `persistent: true` (new, optional): its states are never changed after `step` returns and it owns
    no mutable structure (the EP engine, once its messages are a store). The copy is the state itself.
 2. The algorithm has `snapshot`: its copy.
@@ -214,25 +212,25 @@ encoded when it is made, as now.
 
 ## Consumers and the migration
 
-| Where | Change |
-| --- | --- |
-| `trace/tracer.ts` | `Recorder` gains `tape`; `recorder()` builds it; `forget` leaves a tombstone; `RunHandle.checkpoint` takes a capture as well as `Json`; the byte budget encodes. |
-| `trace/events.ts` | None to types; the doc of `CheckpointEvent` says `state` is encoded on first read. |
-| `trace/query.ts` | Each reader tests for the handle and answers from the index. Signatures unchanged. |
-| `trace/session.ts` | `run()` and `stepsOf` return without copying; `tape` and `version` are added to `Session`; `stateAt`, `fork` and the first-state checkpoint (`303-308`) use the capture. |
-| `trace/checkpoint.ts` | `seek` reads the checkpoint index; `resume` takes the copy. |
-| `trace/algorithm.ts` | `mark` captures; `persistent` is added to `Algorithm`; the "State and mutation" text (`86-95`) says a checkpoint is a copy and when `serialise` runs. |
-| `trace/serialise.ts` | `copyState` is added. `stateToJson` and `stateFromJson` are unchanged. |
-| `trace/replay.ts` | None: `exportRun` stringifies a view and reads its accessors. |
-| `render/src/producer/serve.ts` | `deltaOf` reads `since`. |
-| `render/src/producer/remote.ts` | `RemoteSession` keeps a tape; `run()` is a view. |
-| `render/src/producer/tape.ts` | `ReplaySession.run()` returns the file's run as it does; `tapeOf` stringifies a view. |
-| `render/src/producer/_fake.ts` and the producer tests | The test double returns a view. |
-| `render/src/react/session/*` | No change to the roughly twenty call sites there that call `session.run()` or a reader. Three read the array itself and stay $O(\text{tape})$ on each version: `TapeView.tsx:97-102,141,153`, `SessionPlayer.tsx:109` (a count by type) and `SessionPanels.tsx:782-783` (a filter by step). They move to `tape` queries (`kinds`, `countByType`, `upTo(step)`) as a follow-up. |
-| `render/src/trace/*` (`metrics.ts:91`, `tensors.ts:32-188`, `messages.ts:30,78`, `optimisation.ts:35`, `episodes.ts:60`, `tables.ts:47`) | None: they take a `Run` and call the readers. |
-| engine users (`learn/bases/{iterative,agent,sweep,trainer}.ts`, `probprog/ep/run.ts:34,160`) and the calls in `examples/` and `apps/` | None: each calls `run()` once, at the end. |
-| the 509 `serialise` and 478 `deserialise` definitions | None. The 100 or so that encode by hand work on the copy; one that closes over data that changes after the checkpoint is made would encode the wrong thing (see below). |
-| tests | `trace/{tracer,session,serialise,algorithm}.test.ts` and the render producer and session tests change where they read `rec.events` after a `forget` or check the identity of a checkpoint. New: a property test of the index against the scan, tombstones and compaction, `since`, and that a lazily encoded checkpoint equals an eagerly encoded one for the algorithms of `testing/methods.ts`. |
+| Where                                                                                                                                    | Change                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trace/tracer.ts`                                                                                                                        | `Recorder` gains `tape`; `recorder()` builds it; `forget` leaves a tombstone; `RunHandle.checkpoint` takes a capture as well as `Json`; the byte budget encodes.                                                                                                                                                                                                                                  |
+| `trace/events.ts`                                                                                                                        | None to types; the doc of `CheckpointEvent` says `state` is encoded on first read.                                                                                                                                                                                                                                                                                                                |
+| `trace/query.ts`                                                                                                                         | Each reader tests for the handle and answers from the index. Signatures unchanged.                                                                                                                                                                                                                                                                                                                |
+| `trace/session.ts`                                                                                                                       | `run()` and `stepsOf` return without copying; `tape` and `version` are added to `Session`; `stateAt`, `fork` and the first-state checkpoint (`303-308`) use the capture.                                                                                                                                                                                                                          |
+| `trace/checkpoint.ts`                                                                                                                    | `seek` reads the checkpoint index; `resume` takes the copy.                                                                                                                                                                                                                                                                                                                                       |
+| `trace/algorithm.ts`                                                                                                                     | `mark` captures; `persistent` is added to `Algorithm`; the "State and mutation" text (`86-95`) says a checkpoint is a copy and when `serialise` runs.                                                                                                                                                                                                                                             |
+| `trace/serialise.ts`                                                                                                                     | `copyState` is added. `stateToJson` and `stateFromJson` are unchanged.                                                                                                                                                                                                                                                                                                                            |
+| `trace/replay.ts`                                                                                                                        | None: `exportRun` stringifies a view and reads its accessors.                                                                                                                                                                                                                                                                                                                                     |
+| `render/src/producer/serve.ts`                                                                                                           | `deltaOf` reads `since`.                                                                                                                                                                                                                                                                                                                                                                          |
+| `render/src/producer/remote.ts`                                                                                                          | `RemoteSession` keeps a tape; `run()` is a view.                                                                                                                                                                                                                                                                                                                                                  |
+| `render/src/producer/tape.ts`                                                                                                            | `ReplaySession.run()` returns the file's run as it does; `tapeOf` stringifies a view.                                                                                                                                                                                                                                                                                                             |
+| `render/src/producer/_fake.ts` and the producer tests                                                                                    | The test double returns a view.                                                                                                                                                                                                                                                                                                                                                                   |
+| `render/src/react/session/*`                                                                                                             | No change to the roughly twenty call sites there that call `session.run()` or a reader. Three read the array itself and stay $O(\text{tape})$ on each version: `TapeView.tsx:97-102,141,153`, `SessionPlayer.tsx:109` (a count by type) and `SessionPanels.tsx:782-783` (a filter by step). They move to `tape` queries (`kinds`, `countByType`, `upTo(step)`) as a follow-up.                    |
+| `render/src/trace/*` (`metrics.ts:91`, `tensors.ts:32-188`, `messages.ts:30,78`, `optimisation.ts:35`, `episodes.ts:60`, `tables.ts:47`) | None: they take a `Run` and call the readers.                                                                                                                                                                                                                                                                                                                                                     |
+| engine users (`learn/bases/{iterative,agent,sweep,trainer}.ts`, `probprog/ep/run.ts:34,160`) and the calls in `examples/` and `apps/`    | None: each calls `run()` once, at the end.                                                                                                                                                                                                                                                                                                                                                        |
+| the 509 `serialise` and 478 `deserialise` definitions                                                                                    | None. The 100 or so that encode by hand work on the copy; one that closes over data that changes after the checkpoint is made would encode the wrong thing (see below).                                                                                                                                                                                                                           |
+| tests                                                                                                                                    | `trace/{tracer,session,serialise,algorithm}.test.ts` and the render producer and session tests change where they read `rec.events` after a `forget` or check the identity of a checkpoint. New: a property test of the index against the scan, tombstones and compaction, `since`, and that a lazily encoded checkpoint equals an eagerly encoded one for the algorithms of `testing/methods.ts`. |
 
 ## Where it would break
 

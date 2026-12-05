@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { MODELS } from '../../../testing/probprog.ts'
 import { bijectors } from '../../dists/index.ts'
-import { foldIn, key, normal as normalDraws } from '../../random/index.ts'
+import { foldIn, key } from '../../random/index.ts'
 import { add, eye, full, item, mul, type Tensor, take, tensor, toFlat, type Value, zeros } from '../../tensor/index.ts'
 import { logJoint, potentialEnergy } from '../density.ts'
 import { seed, traceOf } from '../handlers.ts'

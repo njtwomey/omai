@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { key } from '../../random/index.ts'
 import { toFlat } from '../../tensor/index.ts'
 import { seed, traceOf } from '../handlers.ts'
-import * as d from './dists/index.ts'
 import { defineModel, ops, toProgram } from './index.ts'
 
 describe('ops.pick along the last named dimension', () => {

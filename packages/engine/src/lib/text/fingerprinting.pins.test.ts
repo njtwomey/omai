@@ -9,12 +9,12 @@ import { toFlat } from '../tensor/index.ts'
 import { fnv1a, hammingDistance64, murmurhash3, simhash } from './index.ts'
 
 const PINS: Record<string, string> = {
-  'ascii': '74902e0b937700c3',
-  'long': 'ce16d5105209af6e',
-  'wide': '22b64ecf967ce61d',
-  'special': '72be8c043c1fac54',
-  'lists': 'c8fe29822e479442',
-  'maps': 'c1476541d67c0647',
+  ascii: '74902e0b937700c3',
+  long: 'ce16d5105209af6e',
+  wide: '22b64ecf967ce61d',
+  special: '72be8c043c1fac54',
+  lists: 'c8fe29822e479442',
+  maps: 'c1476541d67c0647',
 }
 
 const unset: string[] = []

@@ -17,7 +17,7 @@ import { defineModel, ops } from '../../model/index.ts'
 import { type ExactMarginal, logWeights, probabilityMarginal, weightedMarginal } from '../../validation/index.ts'
 import { defineAtom } from '../_define.ts'
 import { tolerance } from '../_tolerance.ts'
-import type { AtomParts, AtomProblem, AtomTolerance, EpAtom } from '../atom-types.ts'
+import type { AtomParts, AtomProblem, EpAtom } from '../atom-types.ts'
 
 const BASE = [-2.1, 1.9, 0.3, 2.2, -0.4, 1.7, 0.6, -1.8, 0.9, 2.3]
 const SD = 0.5

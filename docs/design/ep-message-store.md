@@ -53,16 +53,16 @@ restarts (`:127-130`), observes (`:170-221`), and serialises with `stateToJson(s
 
 Consumers read `state.messages[e]` in these places:
 
-| Where | What it does |
-| --- | --- |
-| `engine/_update.ts:29,66,127,158-161`, `_arguments.ts:21,47,72`, `_cavities.ts:18,48,66`, `cavity.ts:15,51` | read a message, a belief (the product of the messages of a variable's edges), a cavity |
-| `engine/evidence.ts:37,90,96,108`, `verdict.ts:41,58`, `_restart.ts:31,46,116` | evidence, the verdict, finiteness |
-| `engine/run.ts:77,83-98,127,203,222-234` | initial state, observe (`eta: [...state.messages[e]]`), serialise |
-| `algorithms/skills.ts:312,432` | TrueSkill through time reads beliefs; copies its own `skills` array each step |
-| `algorithms/structured.ts:185,327-341,405` and `stochastic-vmp.ts:217,249,370,396,438,471,574` | states that extend `MpState`; the latter copies the messages row by row (`copyOf`) |
-| `probprog/inference/ep-multistart.ts:299,309,527`, `ep-grid.ts:657,675`, `_ep-grid-warm.ts:12-52`, `variational/methods/svi-collapsed-method.ts:214,241` | read the messages of a finished state, warm-start another run |
-| `apps/showcase/.../how-expectation-propagation-works/compute.ts:158,256,287`, `.../how-long-until-it-fails/compute.ts:225` | read `stateAt(step).messages` as nested arrays (one makes a tensor of them) |
-| 53 test files that name `MpState` or compare `.messages`, `testing/pins.ts`, `testing/mp-variants.ts` | compare states and their JSON |
+| Where                                                                                                                                                    | What it does                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `engine/_update.ts:29,66,127,158-161`, `_arguments.ts:21,47,72`, `_cavities.ts:18,48,66`, `cavity.ts:15,51`                                              | read a message, a belief (the product of the messages of a variable's edges), a cavity |
+| `engine/evidence.ts:37,90,96,108`, `verdict.ts:41,58`, `_restart.ts:31,46,116`                                                                           | evidence, the verdict, finiteness                                                      |
+| `engine/run.ts:77,83-98,127,203,222-234`                                                                                                                 | initial state, observe (`eta: [...state.messages[e]]`), serialise                      |
+| `algorithms/skills.ts:312,432`                                                                                                                           | TrueSkill through time reads beliefs; copies its own `skills` array each step          |
+| `algorithms/structured.ts:185,327-341,405` and `stochastic-vmp.ts:217,249,370,396,438,471,574`                                                           | states that extend `MpState`; the latter copies the messages row by row (`copyOf`)     |
+| `probprog/inference/ep-multistart.ts:299,309,527`, `ep-grid.ts:657,675`, `_ep-grid-warm.ts:12-52`, `variational/methods/svi-collapsed-method.ts:214,241` | read the messages of a finished state, warm-start another run                          |
+| `apps/showcase/.../how-expectation-propagation-works/compute.ts:158,256,287`, `.../how-long-until-it-fails/compute.ts:225`                               | read `stateAt(step).messages` as nested arrays (one makes a tensor of them)            |
+| 53 test files that name `MpState` or compare `.messages`, `testing/pins.ts`, `testing/mp-variants.ts`                                                    | compare states and their JSON                                                          |
 
 `algorithms/regions.ts` has a state of its own (`RegionState`, `:347`) with the same pattern (`state.messages.slice()`, `:674`,
 and a `done` that scans every message for NaN, `:688`). The alpha, power, consistent, numerical and named algorithms
@@ -76,11 +76,11 @@ The scripts are in the session's scratchpad.
 A chain of Gaussians (a prior on each variable, a coupling between neighbours), one message a step, serial schedule, on the
 real engine:
 
-| variables | edges | step | `messages.slice()` | step, residual schedule | three slices (`messages`, `candidates`, `residuals`) |
-| --- | --- | --- | --- | --- | --- |
-| 250 | 748 | 5.6 µs | 0.4 µs | 50 µs | 0.9 µs |
-| 1,000 | 2,998 | 2.1 µs | 1.7 µs | 29 µs | 2.2 µs |
-| 5,000 | 14,998 | 12.3 µs | 4.1 µs | 60 µs | 10.8 µs |
+| variables | edges  | step    | `messages.slice()` | step, residual schedule | three slices (`messages`, `candidates`, `residuals`) |
+| --------- | ------ | ------- | ------------------ | ----------------------- | ---------------------------------------------------- |
+| 250       | 748    | 5.6 µs  | 0.4 µs             | 50 µs                   | 0.9 µs                                               |
+| 1,000     | 2,998  | 2.1 µs  | 1.7 µs             | 29 µs                   | 2.2 µs                                               |
+| 5,000     | 14,998 | 12.3 µs | 4.1 µs             | 60 µs                   | 10.8 µs                                              |
 
 TrueSkill through time, 10,000 matches among 500 players (59,273 factors, 118,046 edges, 19,273 skills), one block of the
 schedule a step (`trueskillThroughTimeAlgorithm`, as the passing agent measured it): 560 to 630 µs a step. One
@@ -95,13 +95,13 @@ Where the time goes in an observed step, at 14,998 edges: step 9.5 µs, `done` 0
 A prototype of the stores in plain JavaScript (Eta arrays of 2 numbers), a step being one write and twelve reads at random
 edges (a cavity and a belief), and a read of one message:
 
-| edges | array copy, step | chunks of 64 | chunks of 256 | chunks of 1,024 | 32-way trie | read: array | chunks of 256 | trie |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100 | 0.24 µs | 0.15 | 0.17 | 0.11 | 0.10 | 1.5 ns | 3.0 | 3.4 |
-| 750 | 0.27 µs | 0.16 | 0.34 | 0.36 | 0.10 | 1.8 ns | 2.4 | 4.3 |
-| 3,000 | 1.68 µs | 0.10 | 0.17 | 0.71 | 0.13 | 2.1 ns | 6.3 | 5.1 |
-| 14,998 | 7.4 µs | 0.17 | 0.23 | 0.53 | 0.15 | 4.2 ns | 6.6 | 11.0 |
-| 118,000 | 200 µs | 1.45 | 1.05 | 1.09 | 1.11 | 8.0 ns | 15.7 | 60.9 |
+| edges   | array copy, step | chunks of 64 | chunks of 256 | chunks of 1,024 | 32-way trie | read: array | chunks of 256 | trie |
+| ------- | ---------------- | ------------ | ------------- | --------------- | ----------- | ----------- | ------------- | ---- |
+| 100     | 0.24 µs          | 0.15         | 0.17          | 0.11            | 0.10        | 1.5 ns      | 3.0           | 3.4  |
+| 750     | 0.27 µs          | 0.16         | 0.34          | 0.36            | 0.10        | 1.8 ns      | 2.4           | 4.3  |
+| 3,000   | 1.68 µs          | 0.10         | 0.17          | 0.71            | 0.13        | 2.1 ns      | 6.3           | 5.1  |
+| 14,998  | 7.4 µs           | 0.17         | 0.23          | 0.53            | 0.15        | 4.2 ns      | 6.6           | 11.0 |
+| 118,000 | 200 µs           | 1.45         | 1.05          | 1.09            | 1.11        | 8.0 ns      | 15.7          | 60.9 |
 
 At 118,000 edges the step goes from 200 µs to 1.05 µs, 190 times, and a read costs about twice what an array read does (8
 to 16 ns). At the sizes of the pages' graphs (under a thousand edges) the two are the same within the noise. The trie
@@ -178,7 +178,6 @@ sum of its messages and a bound on the rounding error of each entry. A step read
 row (`RunningSums.belief`, `RunningSums.without`) and changes the row by the difference of the message it writes and the one it
 replaces (`RunningSums.moved`), so only the one message `without` subtracts is read from the messages. What the store must keep in
 mind:
-
 - A step copies the array of rows (one entry per such variable, far fewer than the edges) and a row on its first write in the step.
   The array of rows is the same kind of thing as `messages`: a persistent `MessageStore<number[] | null>` can hold it, and `RunningSums`
   reads it through `get` and writes it through the builder.

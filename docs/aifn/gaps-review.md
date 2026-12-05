@@ -12,7 +12,6 @@ owns all maths, that a widget may not hold numerics, models or training loops, a
 missing writes an API sketch and waits. Under that rule every figure helper becomes an engine request: a simulator with the
 truths one caption quotes, a study assembled from cross-validation calls, the memory of one model at one precision, a
 font drawn pixel for pixel as aifn drew it. So the list mixes three things:
-
 1. **Engine capability**: defects, slow paths, general methods and their options (blobs with given centres, a Bayesian
    optimisation loop, exact label propagation).
 2. **Figure scaffolding**: code that composes engine calls for one figure or one note (most simulators, studies, cost
@@ -27,7 +26,6 @@ before work starts.
 
 Change five things of approach first (they remove about half the list), then fix the bugs, then add a short list of core
 capabilities. Everything else waits until a note needs it, and is then judged on its own.
-
 1. **Figure code lives in the site.** ml-concepts keeps compute modules in `_shared/` (run in the worker) that compose
    engine calls. The engine takes a method when it is general: it has a reference (a paper, scipy, scikit-learn), a test
    against it, and more than one plausible user.

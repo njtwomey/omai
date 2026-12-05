@@ -1316,7 +1316,6 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `nonuniform.ts`: non-uniform DFTs (types 1 and 2), Gaussian-gridding NUFFTs, the chirp-z transform and `zoomFft`.
 
 `convolution/` (numpy, scipy.signal, scipy.ndimage; differentiable)
-
 - `one-d.ts`: `convolve`, `correlate` (loop by default; `method` direct, fft or auto by the measured cost model
   `chooseConvolutionMethod`, which the library's own callers take), `convolutionRange`, `fftConvolve`, `oaConvolve`,
   `correlationLags`.

@@ -70,7 +70,6 @@ export function planBroadcast(shape: Shape, operands: readonly Shape[]): Broadca
 }
 
 type Data = Storage<DType>
-type F64 = Float64Array
 
 /**
  * A loop over `rows` contiguous output rows of `n` elements, the first starting at `o`. Within a row each operand advances
@@ -322,7 +321,10 @@ export const arithmeticRows: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min
 }
 
 /** The arithmetic row loops again, for float64 storage only (see above); `pow` is dominated by its call and has none. */
-export const arithmeticRows64: Record<'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'maxShare', Rows2<F64, F64>> = {
+export const arithmeticRows64: Record<
+  'add' | 'sub' | 'mul' | 'div' | 'max' | 'min' | 'maxShare',
+  Rows2<Float64Array, Float64Array>
+> = {
   add: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
     if (n <= NARROW)
       for (let j = 0; j < n; j++)
@@ -505,7 +507,7 @@ export const compareRows: Record<CompareKernel, Rows2> = {
 }
 
 /** The comparison row loops again, for two float64 operands only (see above). */
-export const compareRows64: Record<CompareKernel, Rows2<Uint8Array, F64>> = {
+export const compareRows64: Record<CompareKernel, Rows2<Uint8Array, Float64Array>> = {
   eq: (out, o, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
     if (n <= NARROW)
       for (let j = 0; j < n; j++)
@@ -609,7 +611,7 @@ export const whereRows: Rows3 = (out, o, cd, ic, sc, rc, ad, ia, sa, ra, bd, ib,
 }
 
 /** The `where` row loop again, for float64 operands only (see above). */
-export const whereRows64: Rows3<F64> = (out, o, cd, ic, sc, rc, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
+export const whereRows64: Rows3<Float64Array> = (out, o, cd, ic, sc, rc, ad, ia, sa, ra, bd, ib, sb, rb, n, rows) => {
   if (n <= NARROW)
     for (let j = 0; j < n; j++)
       for (

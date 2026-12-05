@@ -41,7 +41,7 @@ import {
 import { fitGpSurrogate, type GpHyperparameters, type GpSurrogate, gpSurrogate } from './surrogate.ts'
 
 /** A box: the lower and upper bound of every coordinate. */
-export interface Box {
+export interface SearchBox {
   readonly lo: readonly number[]
   readonly hi: readonly number[]
 }
@@ -181,20 +181,20 @@ function defaultSide(d: number, limit: number): number | undefined {
 }
 
 /** `count` scrambled Sobol' points over the box, from a fixed key: the default candidates where no regular grid fits. */
-function sobolCandidates(box: Box, count: number): number[][] {
+function sobolCandidates(box: SearchBox, count: number): number[][] {
   const lo = asTensor(box.lo)
   const width = sub(asTensor(box.hi), lo)
   return toArray(add(lo, mul(scrambledSobol(makeKey(0), count, box.lo.length), width))) as number[][]
 }
 
 /** A regular grid over the box with `side` points per coordinate, the first coordinate varying slowest. */
-function regularGrid(box: Box, side: number): number[][] {
+function regularGrid(box: SearchBox, side: number): number[][] {
   const axes = box.lo.map((lo, j) => linspace(lo, box.hi[j] as number, side))
   const mesh = meshgrid(axes, 'ij').map((g) => reshape(g, [-1]))
   return toArray(stack(mesh, 1)) as number[][]
 }
 
-function checkBox(box: Box): void {
+function checkBox(box: SearchBox): void {
   if (box.lo.length === 0 || box.lo.length !== box.hi.length)
     throw new OmaiError('shape', 'bayesianOptimisationAlgorithm: lo and hi need one bound per coordinate')
   for (const [j, lo] of box.lo.entries()) {
@@ -241,7 +241,7 @@ function checkBox(box: Box): void {
  */
 export function bayesianOptimisationAlgorithm(
   objective: (x: readonly number[], key: Key) => number,
-  box: Box,
+  box: SearchBox,
   options: BayesianOptimisationOptions = {},
 ): Algorithm<BayesianOptimisationState> {
   checkBox(box)

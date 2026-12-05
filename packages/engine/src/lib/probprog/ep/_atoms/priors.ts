@@ -18,18 +18,16 @@ import {
   betaMarginal,
   type ExactMarginal,
   gammaMarginal,
-  inverseGammaMarginal,
   lg,
   logWeights,
   normalInverseGammaPosterior,
   normalPdf,
   quadratureMarginal,
-  studentMarginal,
   sum,
 } from '../../validation/index.ts'
 import { defineAtom } from '../_define.ts'
 import { tolerance } from '../_tolerance.ts'
-import type { AtomParts, AtomTolerance, EpAtom } from '../atom-types.ts'
+import type { AtomParts, EpAtom } from '../atom-types.ts'
 
 const EXACT = tolerance(
   'exact',

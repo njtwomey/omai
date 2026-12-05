@@ -74,11 +74,11 @@ be.
 
 Allocation, by itself (median of seven rounds):
 
-| | 8 values | 9 to 16 | 64 | 256 | 1,024 |
-| --- | --- | --- | --- | --- | --- |
-| `new Float64Array(n)` | 28 ns | 471 to 496 ns | 533 ns | 571 ns | 1.30 µs |
-| a view on a slab | 24 ns | 24 to 26 ns | 26 ns | 26 ns | 26 ns |
-| the view, zeroed with `fill(0)` | 39 ns | 39 to 41 ns | 49 ns | 75 ns | 160 ns |
+|                                 | 8 values | 9 to 16       | 64     | 256    | 1,024   |
+| ------------------------------- | -------- | ------------- | ------ | ------ | ------- |
+| `new Float64Array(n)`           | 28 ns    | 471 to 496 ns | 533 ns | 571 ns | 1.30 µs |
+| a view on a slab                | 24 ns    | 24 to 26 ns   | 26 ns  | 26 ns  | 26 ns   |
+| the view, zeroed with `fill(0)` | 39 ns    | 39 to 41 ns   | 49 ns  | 75 ns  | 160 ns  |
 
 A slab itself: `new ArrayBuffer(32 KB)` 3.1 µs, `new ArrayBuffer(256 KB)` 29.5 µs.
 
@@ -95,7 +95,6 @@ The prototype, in the session's scratchpad (nothing in the repository changed): 
 allocations of `allocate` and the `new Float64Array` and `new Uint8Array` of `_cpu/elementwise.ts`, `_cpu/reduce.ts` and
 `ops/arithmetic.ts` to call an arena, and wraps the closure of `valueAndGrad` in a scope that copies the arena-backed
 tensors of its result out. Three variants, switched at run time:
-
 - `fresh`: a new slab for each outermost call, sized from the last call's use plus 25%; arrays above 64 bytes; never reused.
 - `small`: chunks of 32 KB taken as needed; only arrays of 65 to 4,096 bytes; never reused. This is the recommendation.
 - `reset`: one slab reused and zeroed on allocation. Unsafe; measured as the upper bound.
@@ -103,13 +102,13 @@ tensors of its result out. Three variants, switched at run time:
 The ratios are speed against the plain allocator in the same process (above 1 is faster); the range is over three runs, at load
 averages of 9 to 20. `small` was in the last two runs only.
 
-| workload | plain | arena allocations a call | `fresh` | `small` | `reset` |
-| --- | --- | --- | --- | --- | --- |
-| MLP gradient, 16 x 8 x 16 (batch, inputs, width) | 25 µs a call | 18 | 0.99 to 1.10 | 1.04 to 1.11 | 1.15 to 1.22 |
-| MLP gradient, 32 x 20 x 32 | 61 to 65 µs | 17 | 0.96 to 0.97 | 0.95 | 1.09 to 1.12 |
-| MLP gradient, 64 x 20 x 64 | 224 to 240 µs | 16 | 0.92 to 0.95 | 1.04 to 1.06 | 1.13 to 1.19 |
-| L-BFGS, 20-d Rosenbrock, 60 steps | 4.4 to 5.5 ms a run | 26 a gradient | 1.15 to 1.42 | 1.18 to 1.44 | 1.30 to 1.58 |
-| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 17 to 22 ms a run | 28 a gradient | 1.09 to 1.20 | 1.11 to 1.28 | 1.25 to 1.43 |
+| workload                                         | plain               | arena allocations a call | `fresh`      | `small`      | `reset`      |
+| ------------------------------------------------ | ------------------- | ------------------------ | ------------ | ------------ | ------------ |
+| MLP gradient, 16 x 8 x 16 (batch, inputs, width) | 25 µs a call        | 18                       | 0.99 to 1.10 | 1.04 to 1.11 | 1.15 to 1.22 |
+| MLP gradient, 32 x 20 x 32                       | 61 to 65 µs         | 17                       | 0.96 to 0.97 | 0.95         | 1.09 to 1.12 |
+| MLP gradient, 64 x 20 x 64                       | 224 to 240 µs       | 16                       | 0.92 to 0.95 | 1.04 to 1.06 | 1.13 to 1.19 |
+| L-BFGS, 20-d Rosenbrock, 60 steps                | 4.4 to 5.5 ms a run | 26 a gradient            | 1.15 to 1.42 | 1.18 to 1.44 | 1.30 to 1.58 |
+| NUTS, logistic 40 x 6, 60 warm-up and 60 draws   | 17 to 22 ms a run   | 28 a gradient            | 1.09 to 1.20 | 1.11 to 1.28 | 1.25 to 1.43 |
 
 The L-BFGS minimiser, the NUTS chain, an 11 x 11 Hessian (`hessian`), a `vmap` and a gradient give the same bits in all three
 variants (401 values compared with `Object.is`).
@@ -127,11 +126,11 @@ enter traced values; the figures above are after that fix.
 
 Hazards, in the prototype:
 
-| a function that ... | plain | `fresh` and `small` | `reset` |
-| --- | --- | --- | --- |
-| stores a concrete temporary it computed from closed-over data, and the transform is called again | the value stays | the value stays | the value is overwritten at the next call (0.3 became 0.7) |
-| does it 2,000 times with a 64-value temporary each time | +1.0 to 2.1 MB of array buffers | +61.7 MB (a 32 KB chunk each) | not measured |
-| stores a traced temporary | an error when it is used | the same | the same |
+| a function that ...                                                                              | plain                           | `fresh` and `small`           | `reset`                                                    |
+| ------------------------------------------------------------------------------------------------ | ------------------------------- | ----------------------------- | ---------------------------------------------------------- |
+| stores a concrete temporary it computed from closed-over data, and the transform is called again | the value stays                 | the value stays               | the value is overwritten at the next call (0.3 became 0.7) |
+| does it 2,000 times with a 64-value temporary each time                                          | +1.0 to 2.1 MB of array buffers | +61.7 MB (a 32 KB chunk each) | not measured                                               |
+| stores a traced temporary                                                                        | an error when it is used        | the same                      | the same                                                   |
 
 ## Re-measurement after the tensor batches (2026-12-04)
 
@@ -143,12 +142,12 @@ one process, alternating block by block (15 to 31 rounds a run, the order swappe
 average 7 to 30), so every figure is a ratio, plain allocator time over arena time (above 1 is faster), as the median over
 the rounds. Four runs of the exact variant, one of them on CPU time instead of wall time.
 
-| workload | arena allocations a gradient | exact safe variant, range of the run medians | the note's figure |
-| --- | --- | --- | --- |
-| L-BFGS, 20-d Rosenbrock, 60 steps | 26 | 1.12 to 1.34 (CPU time 1.31) | 1.18 to 1.44 |
-| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 10 (28 in the note) | 0.97 to 1.06 | 1.11 to 1.28 |
-| the logistic gradient alone | 10, 320 bytes each | 0.97 to 1.06 | not taken |
-| MLP gradient, 16 x 8 x 16 | not counted | 0.87 to 1.04 | 1.04 to 1.11 |
+| workload                                       | arena allocations a gradient | exact safe variant, range of the run medians | the note's figure |
+| ---------------------------------------------- | ---------------------------- | -------------------------------------------- | ----------------- |
+| L-BFGS, 20-d Rosenbrock, 60 steps              | 26                           | 1.12 to 1.34 (CPU time 1.31)                 | 1.18 to 1.44      |
+| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 10 (28 in the note)          | 0.97 to 1.06                                 | 1.11 to 1.28      |
+| the logistic gradient alone                    | 10, 320 bytes each           | 0.97 to 1.06                                 | not taken         |
+| MLP gradient, 16 x 8 x 16                      | not counted                  | 0.87 to 1.04                                 | 1.04 to 1.11      |
 
 The L-BFGS gain is as before. NUTS does not clear 1.1: the composites removed most of the temporaries of a logistic gradient (28
 arena allocations became 10), and the fixed price of a chunk is now about what the ten views save. A 32 KB chunk costs about
@@ -158,12 +157,12 @@ us, and the scope and the copy-out add a little more, against a gradient of 13 u
 The cost of the chunk is the lever. The same prototype with chunks of 4 KB (arrays of up to 4,096 bytes then take a chunk of their
 own; one run on wall time and one on CPU time, medians, with the ratio of the fastest blocks in brackets):
 
-| workload | 4 KB chunks, wall time | 4 KB chunks, CPU time |
-| --- | --- | --- |
-| L-BFGS | 1.47 (1.43) | 1.41 (1.28) |
-| NUTS | 1.18 (1.11) | 1.22 (1.29) |
-| the logistic gradient alone | 1.18 (1.13) | 1.25 (1.19) |
-| MLP gradient | 0.99 (0.99) | 1.02 (0.98) |
+| workload                    | 4 KB chunks, wall time | 4 KB chunks, CPU time |
+| --------------------------- | ---------------------- | --------------------- |
+| L-BFGS                      | 1.47 (1.43)            | 1.41 (1.28)           |
+| NUTS                        | 1.18 (1.11)            | 1.22 (1.29)           |
+| the logistic gradient alone | 1.18 (1.13)            | 1.25 (1.19)           |
+| MLP gradient                | 0.99 (0.99)            | 1.02 (0.98)           |
 
 Chunks of 8 KB were in between (NUTS 1.13, with its fastest blocks at 1.03). These are uniform chunk sizes in a prototype; a first
 chunk of 4 KB followed by larger ones was not measured. L-BFGS, a NUTS chain and a Hessian gave the same bits with and without the
@@ -181,13 +180,13 @@ at run time in one process, alternating block by block (31 rounds, three runs on
 of 22 to 30). Plain allocator time over arena time (above 1 is faster); the range is over the medians of the three runs, and in brackets
 the ratio of the fastest blocks.
 
-| workload | wall time | CPU time |
-| --- | --- | --- |
+| workload                                                            | wall time                   | CPU time                    |
+| ------------------------------------------------------------------- | --------------------------- | --------------------------- |
 | L-BFGS, 20-d Rosenbrock, 60 steps (26 arena allocations a gradient) | 1.34 to 1.43 (1.22 to 1.45) | 1.28 to 1.33 (1.35 to 1.38) |
-| NUTS, logistic 40 x 6, 60 warm-up and 60 draws | 1.13 to 1.21 (1.15 to 1.20) | 1.18 to 1.25 (1.22 to 1.23) |
-| the logistic gradient alone (10 arena allocations) | 1.07 to 1.29 (1.15 to 1.18) | 1.22 to 1.29 (1.17 to 1.26) |
-| MLP gradient, 16 x 8 x 16 | 1.01 to 1.07 (1.04) | 0.99 to 1.00 (1.00 to 1.01) |
-| MLP gradient, 64 x 20 x 64 (arrays above 1 KB stay on the heap) | 0.97 to 1.00 (0.94 to 0.97) | not taken |
+| NUTS, logistic 40 x 6, 60 warm-up and 60 draws                      | 1.13 to 1.21 (1.15 to 1.20) | 1.18 to 1.25 (1.22 to 1.23) |
+| the logistic gradient alone (10 arena allocations)                  | 1.07 to 1.29 (1.15 to 1.18) | 1.22 to 1.29 (1.17 to 1.26) |
+| MLP gradient, 16 x 8 x 16                                           | 1.01 to 1.07 (1.04)         | 0.99 to 1.00 (1.00 to 1.01) |
+| MLP gradient, 64 x 20 x 64 (arrays above 1 KB stay on the heap)     | 0.97 to 1.00 (0.94 to 0.97) | not taken                   |
 
 The MLP, whose arrays are mostly wider than the window, does not change within the noise, and a gradient in which no array reaches the window
 pays only the scope: a gradient of 4 values took 3.0 us with the arena off and 3.2 us on at the median (2.8 and 2.75 us at the fastest). Every state and every tape entry of L-BFGS, BFGS,
@@ -215,7 +214,10 @@ As built: `tensor/_arena.ts` (private; the state and `arenaFloat64`, `arenaFloat
 /** Run a call that finishes before it returns. The outermost call opens the arena; a nested one joins it. */
 export function inArena<T>(fn: () => T, detach: (result: T) => T): T
 /** For `allocate`: arrays of 65 to 4,096 bytes come from the open arena, the rest from the heap. */
-export function arenaArray(kind: 'f64' | 'f32' | 'i32' | 'u8', length: number): Float64Array | Float32Array | Int32Array | Uint8Array | undefined
+export function arenaArray(
+  kind: 'f64' | 'f32' | 'i32' | 'u8',
+  length: number,
+): Float64Array | Float32Array | Int32Array | Uint8Array | undefined
 ```
 
 `allocate` asks `arenaArray` first; it returns `undefined` outside an arena or for a size the arena does not serve, and the
@@ -237,14 +239,14 @@ callable inside the function: it copies out what is arena-backed, and is the ide
 
 ### Which transforms, and how they nest
 
-| Transform | Scoped | Why |
-| --- | --- | --- |
-| `valueAndGrad`, `grad`, `gradAndAux` (`transforms.ts:186-254`) | yes, the whole closure, so the pullback runs inside | forward and backward both allocate |
-| `vjp` (`:105-158`) | no | the pullback is called after it returns, any number of times, and reads the primals |
-| `jvp` (`:272`), `jacrev`, `jacfwd`, `jacobian`, `hessian`, `hvp`, `vhp` (`:338-476`) | yes | they return values; a Jacobian's pullbacks run inside |
-| `linearize` (`:498`) | no | it returns a function that runs later |
-| `vmap` (`vmap.ts:173-242`) | yes, around `withLevel` and the loop fallback | it returns values |
-| `customVjp`, `customJvp`, `checkpoint` (`autodiff/custom.ts`) | inside their caller | their residuals live as long as the call |
+| Transform                                                                            | Scoped                                              | Why                                                                                 |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `valueAndGrad`, `grad`, `gradAndAux` (`transforms.ts:186-254`)                       | yes, the whole closure, so the pullback runs inside | forward and backward both allocate                                                  |
+| `vjp` (`:105-158`)                                                                   | no                                                  | the pullback is called after it returns, any number of times, and reads the primals |
+| `jvp` (`:272`), `jacrev`, `jacfwd`, `jacobian`, `hessian`, `hvp`, `vhp` (`:338-476`) | yes                                                 | they return values; a Jacobian's pullbacks run inside                               |
+| `linearize` (`:498`)                                                                 | no                                                  | it returns a function that runs later                                               |
+| `vmap` (`vmap.ts:173-242`)                                                           | yes, around `withLevel` and the loop fallback       | it returns values                                                                   |
+| `customVjp`, `customJvp`, `checkpoint` (`autodiff/custom.ts`)                        | inside their caller                                 | their residuals live as long as the call                                            |
 
 A scope inside a scope joins it: `hessian` is `jvp` of `grad`, `vmap(grad(f))` is two; the inner results are arena-backed until
 the outermost call copies them out. An arena opens only when no transform is active (the depth of `_level.ts` is 0): a

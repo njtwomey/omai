@@ -1,14 +1,10 @@
 import * as echarts from 'echarts'
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
-import { withMarginals } from '../figure/grid.ts'
 import { chartProjection } from '../react/interaction/projection.ts'
-import { barChart, histogram } from './bars.ts'
-import { subplots } from './compose.ts'
-import { lineChart, lines } from './lines.ts'
+import { lines } from './lines.ts'
 import { heatmapChart } from './matrices.ts'
 import { cartesian } from './plot.ts'
-import { points, scatterChart } from './points.ts'
 
 // ECharts 6's default `grid.outerBoundsMode: 'auto'` moves the plotting box inside the box the option names (to keep the
 // axis labels and names in the figure), so the option's numbers are not where the axes are drawn. Real instances

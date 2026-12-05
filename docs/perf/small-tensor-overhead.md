@@ -14,33 +14,33 @@ single figures carry about 20% noise; each was taken at least twice. The scripts
 
 Before is `main` at 463bae601; after is with the three changes of the decisions below.
 
-| Path | Before | After |
-| --- | --- | --- |
-| `add(s, s)`, two 0-d tensors | 0.20 µs | 0.17 to 0.19 µs |
-| `mul(s, 2)`, a 0-d tensor and a number | 0.22 µs | 0.07 µs |
-| `sub(1, s)` | 0.13 µs | 0.05 µs |
-| `item(s)` | 0.016 µs | 0.016 µs |
-| `add(v, v)`, 400 elements | 1.6 µs | 1.1 to 1.4 µs |
-| `mul(v, 2)`, 400 elements | 1.7 µs | 1.2 to 1.4 µs |
-| `toFlat(v)`, 400 elements | 7.2 µs | 0.68 µs |
-| `item(beta(2, 3).prob(x))`, one point | 11 µs | 11 to 12 µs |
-| `beta(2, 3).prob(grid)`, 400 points at once | 80 µs (0.2 µs a point) | 80 µs |
-| one step of the tensor-valued logistic map `r x (1 - x)` | 0.58 µs | 0.40 µs |
-| the same step in plain JavaScript | 0.009 µs | 0.009 µs |
-| `orbit(logisticMap(3.9), [0.3], { n: 5000 })` | 9.1 ms | 9.6 ms |
-| `lyapunovExponents(logisticMap(3.9), [0.3], { n: 5000 })` | 53 ms | 52 ms |
-| `cubicSpline` on 128 knots, build | 21 ms | 2.2 ms |
-| `cubicSpline` on 1,024 knots, build | 3,135 ms | 2.9 ms |
-| `cubicSpline`, evaluate at 1,024 points | 1.2 ms | 0.8 ms |
+| Path                                                      | Before                 | After           |
+| --------------------------------------------------------- | ---------------------- | --------------- |
+| `add(s, s)`, two 0-d tensors                              | 0.20 µs                | 0.17 to 0.19 µs |
+| `mul(s, 2)`, a 0-d tensor and a number                    | 0.22 µs                | 0.07 µs         |
+| `sub(1, s)`                                               | 0.13 µs                | 0.05 µs         |
+| `item(s)`                                                 | 0.016 µs               | 0.016 µs        |
+| `add(v, v)`, 400 elements                                 | 1.6 µs                 | 1.1 to 1.4 µs   |
+| `mul(v, 2)`, 400 elements                                 | 1.7 µs                 | 1.2 to 1.4 µs   |
+| `toFlat(v)`, 400 elements                                 | 7.2 µs                 | 0.68 µs         |
+| `item(beta(2, 3).prob(x))`, one point                     | 11 µs                  | 11 to 12 µs     |
+| `beta(2, 3).prob(grid)`, 400 points at once               | 80 µs (0.2 µs a point) | 80 µs           |
+| one step of the tensor-valued logistic map `r x (1 - x)`  | 0.58 µs                | 0.40 µs         |
+| the same step in plain JavaScript                         | 0.009 µs               | 0.009 µs        |
+| `orbit(logisticMap(3.9), [0.3], { n: 5000 })`             | 9.1 ms                 | 9.6 ms          |
+| `lyapunovExponents(logisticMap(3.9), [0.3], { n: 5000 })` | 53 ms                  | 52 ms           |
+| `cubicSpline` on 128 knots, build                         | 21 ms                  | 2.2 ms          |
+| `cubicSpline` on 1,024 knots, build                       | 3,135 ms               | 2.9 ms          |
+| `cubicSpline`, evaluate at 1,024 points                   | 1.2 ms                 | 0.8 ms          |
 
 Where the 90 ns of a scalar `add` go, warmed up at one call site:
 
-| Layer | Time | Share |
-| --- | --- | --- |
-| the CPU kernel: a new `Float64Array(1)` (25 ns), the tensor object with a copied and checked shape (17 ns), the broadcast of the shapes and the loop | 53 ns | 58% |
-| the primitive's `impl` | 5 ns | 5% |
-| `bind`: looking for a traced input among the operands, dispatch | 21 ns | 23% |
-| `add` itself: `coerce2` (dtype promotion of the operands) | 12 ns | 13% |
+| Layer                                                                                                                                                | Time  | Share |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----- |
+| the CPU kernel: a new `Float64Array(1)` (25 ns), the tensor object with a copied and checked shape (17 ns), the broadcast of the shapes and the loop | 53 ns | 58%   |
+| the primitive's `impl`                                                                                                                               | 5 ns  | 5%    |
+| `bind`: looking for a traced input among the operands, dispatch                                                                                      | 21 ns | 23%   |
+| `add` itself: `coerce2` (dtype promotion of the operands)                                                                                            | 12 ns | 13%   |
 
 A plain number operand added about 30 ns more: `coerce2` turned it into a 0-d tensor (a second typed array and tensor
 object) before the kernel read it back.
@@ -75,13 +75,12 @@ loop itself takes 0.35 µs.
 
 Measured the same way after the changes above.
 
-| Path | Before | After |
-| --- | --- | --- |
-| four elastic-net paths on the diabetes data (l1 ratios 1, 0.7, 0.5, 0.1; 100 penalties each) | 327 ms | 15 ms |
-| group lasso on a Gaussian design (n = 100, d = 12, 4 groups), 71 penalties: independent fits / one warm-started path | 27.5 ms | 10.7 ms |
-| `solveSpd` (the Cholesky solve of the interior-point and active-set solvers), 11 x 11 | 13.3 µs | 2.7 µs |
-| `linprog` on the 256 separability programs of 8 points in the plane (3 variables, 8 rows) | 98 to 160 ms | 78 to 92 ms |
-
+| Path                                                                                                                 | Before       | After       |
+| -------------------------------------------------------------------------------------------------------------------- | ------------ | ----------- |
+| four elastic-net paths on the diabetes data (l1 ratios 1, 0.7, 0.5, 0.1; 100 penalties each)                         | 327 ms       | 15 ms       |
+| group lasso on a Gaussian design (n = 100, d = 12, 4 groups), 71 penalties: independent fits / one warm-started path | 27.5 ms      | 10.7 ms     |
+| `solveSpd` (the Cholesky solve of the interior-point and active-set solvers), 11 x 11                                | 13.3 µs      | 2.7 µs      |
+| `linprog` on the 256 separability programs of 8 points in the plane (3 variables, 8 rows)                            | 98 to 160 ms | 78 to 92 ms |
 - The elastic-net path already warm-started along the penalties (`enetPath`, `lassoPath`, `cvPath`); its time went to the
   sweeps over the 442 rows. With more samples than features it now solves on the Gram matrix, formed once for the path
   (`lassoCoordinateDescentGramAlgorithm`, scikit-learn's `precompute`), so a coordinate update costs O(d), not O(n). The

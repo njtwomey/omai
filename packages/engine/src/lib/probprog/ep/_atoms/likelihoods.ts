@@ -48,7 +48,7 @@ import { type ExactMarginal, gridMarginals, lg, normalCdf, normalCdfFast, sum } 
 import { defineAtom } from '../_define.ts'
 import { recovery, tolerance } from '../_tolerance.ts'
 import { once } from '../_util.ts'
-import type { AtomFigure, AtomParts, AtomRecoverySpec, EpAtom, FigureCurve } from '../atom-types.ts'
+import type { AtomFigure, AtomParts, EpAtom, FigureCurve } from '../atom-types.ts'
 import { simulationKnobs } from './conjugate.ts'
 
 const HEAVY = [0.2, -0.1, 0.4, 0.0, 4.5]

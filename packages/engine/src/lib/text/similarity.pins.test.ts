@@ -14,11 +14,11 @@ const PINS: Record<string, string> = {
   'letters-3': '8f62370fd766360d',
   'letters-4': '8d3c3c9731451cbd',
   'letters-26': 'dd3e327bad45bed5',
-  'strings': 'b7a3624329b29295',
-  'long': 'b2b96563125301f5',
-  'tokens': '44b3d69bebb36655',
-  'numbers': '4313c0edf0369ee7',
-  'objects': '6240c8bf645228cd',
+  strings: 'b7a3624329b29295',
+  long: 'b2b96563125301f5',
+  tokens: '44b3d69bebb36655',
+  numbers: '4313c0edf0369ee7',
+  objects: '6240c8bf645228cd',
 }
 
 const unset: string[] = []

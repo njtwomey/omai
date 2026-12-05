@@ -19,7 +19,7 @@ import {
 } from '../../validation/index.ts'
 import { defineAtom } from '../_define.ts'
 import { recovery, tolerance } from '../_tolerance.ts'
-import type { AtomParts, AtomRecoverySpec, EpAtom } from '../atom-types.ts'
+import type { AtomParts, EpAtom } from '../atom-types.ts'
 import { beliefDensity } from '../ep-atoms.ts'
 
 const EXACT = tolerance(

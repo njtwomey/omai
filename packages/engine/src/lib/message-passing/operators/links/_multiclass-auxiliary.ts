@@ -23,7 +23,7 @@ import { logNdtr } from '../../../numerics/special/_kernels.ts'
 import { div, exp, mul, sub } from '../../../tensor/index.ts'
 import { ImproperMessageError, ParameterError } from '../../core/errors.ts'
 import { float64Of, gridArray, zeroArray } from '../../numerics/_arrays.ts'
-import { type GridAxis, gaussianAxis, integrateLine, pointAxis } from '../../numerics/_grid.ts'
+import { type GridAxis, gaussianAxis, integrateLine } from '../../numerics/_grid.ts'
 import { centredMoments } from '../../numerics/_moments.ts'
 import { digammaOf, lgammaOf, trigammaOf } from '../../numerics/_scalar.ts'
 

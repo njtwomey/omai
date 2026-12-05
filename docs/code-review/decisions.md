@@ -29,7 +29,6 @@ agents raised. Each has a recommendation. Decided 2026-11-28: the maintainer sai
 **Changes of results in the last bits (one decision for all of them).** Recommendation: accept, where the fixtures' tolerance tiers
 hold (they are set against scipy, numpy and PyTorch, not against omai's own last bits), and regenerate pinned trajectories in the
 same change.
-
 - Faster `erf` and `ndtr` (audit G), the tall SVD and kernel ridge (audit 11, 12).
 - Fused derivative rules with the standard formulas (tensor TB-4, TB-20, TB-21: softplus, relu, softmax family).
 - `solve`'s gradient reusing the forward LU (autodiff AT-8 / numerics NE-5), SPD routes, B-splines, `svdvals`, the real FFT and
@@ -40,7 +39,6 @@ same change.
 at the end, because every sum's last bits move and fixtures and pins are regenerated with it.
 
 **Interfaces and defaults.**
-
 1. Fits that pass `past: false` keep no checkpoints (audit 1; tree and forest fits 2x, tens of MB less); `seek` on such a run
    replays from the start. Recommendation: yes.
 2. Tree records keep the best few candidate splits per feature by default, `record: 'all'` for every one (audit 4). Recommendation: yes.
@@ -55,7 +53,6 @@ at the end, because every sum's last bits move and fixtures and pins are regener
 9. The neighbour search's `auto` rule picks brute force where it is now faster (tie order may change). Recommendation: yes.
 
 **Design items (larger; after the batches).**
-
 - Allocation (autodiff X-1 / tensor TB-23): an arena scoped to `grad`, `vjp` and `vmap` that copies outputs out on return, not a
   global slab. Recommendation: prototype after tensor batches A to C.
 - A live run that is not copied, with an index per path (autodiff AT-10; session and render). Recommendation: design note first.
@@ -64,7 +61,6 @@ at the end, because every sum's last bits move and fixtures and pins are regener
 - The EP message store with structural sharing (passing agent). Recommendation: with the live-run design.
 
 **Smaller questions from the agents.** Recommendation: accept as they did it.
-
 - `kstest`/`ks2samp` return `KsResult`; the binomial `linearModel` reports `classes`; the Bayesian optimisation loop's default
   grids (15^3 at d = 3 kept); `NaN` for unscored rows in self-training's `confidence`; the four-product `mulhi` kept; the stale
   changepoint baseline of the EP digest accepted; trainer readouts declared in the trainer base's contract; `mlpRegressor` added;
@@ -79,7 +75,6 @@ item are in the finding or the report it names. Results of everything merged are
 entry says otherwise (section "Efficiency" of 0.1.14); the last-bit changes fall under the decision of 2026-11-28.
 
 **Behaviour and interface (a yes or a no).**
-
 1. Prolog event goals (`logic/resolution.ts`, DR-1, O1): make `goalBudget` default to 200. Recommendation (review): yes. The options `events: false` and `goalBudget` exist with the default unlimited, so event texts are unchanged until you say.
 2. Extended families and GAMLSS (`gam/extended.ts`, `gamlss.ts`): take the closed-form penalty determinant (drop `{ exact: true }` at four call sites). Beta regression with a tensor smooth 14.7 s to 2.4 s; the smoothing parameters drift 1e-9 to 1e-6 and the iteration count changes (14 against 18).
 3. GAM binomial performance iteration with a null or near-linear smooth never converges (41,810 criterion evaluations at lambda about e^28, where the criterion is rounding noise; the outer iteration converges in 12 steps on the same data). Fixing it changes results.
@@ -93,7 +88,6 @@ entry says otherwise (section "Efficiency" of 0.1.14); the last-bit changes fall
 11. The `matrixView` memo of the first NaN and infinity per float64 tensor assumes storage is not mutated after creation.
 
 **Held items of the reviews (each needs a decision before the work).**
-
 - Dynamics, RL and logic (`findings/dynamics-rl-logic-efficiency.md`, section 4): O2 a persistent append-only log in the core (`lib/trace/`; state field types change), O3 paged tabular tables, O4 `TabularMdp` as successor lists with the dense array as a lazy view, O5 typed paths for the named systems' fields, O6 iLQR over typed arrays, O7 a BOCPD truncation option (default off), O8 a banded LU kernel in `numerics/linalg/_banded.ts`.
 - Optimisation and learning (`findings/optim-learn-efficiency.md`): D3 the `auto` solver of `linearModel`, D4 quantile regression through the dual, D5 kernel ridge's `effectiveDf`, `looPress` and `residualStd` lazy (changes `params`) and its dual weights by triangular solves (last bits), D6 the spectral clustering eigensolver (Lanczos), D7 the agglomerative distance matrix out of the state or nearest-neighbour-chain order, D8 the basis pursuit ADMM tolerance, `bread` of `olsSummary` as a mirrored triangle with a Cholesky inverse (covariance last bits), the `dgemm(x, x, transposeA)` Gram sites on `weightedGram` (0 * Inf becomes NaN where `dgemm` skips zeros), `assign: 'batch'` as the default of mini-batch k-means, the `Float64Array.from(toFlat(...))` sweep (about 330 sites; the CLAUDE.md wording on plain loops in private kernels comes first).
 - Distributions, sampling, probabilistic programming (`findings/dists-sampling-probprog-efficiency.md`): exact Dirichlet quantiles (DS-6), a flat log-density method on `Distribution` (DS-8), random streams for `choice` and the compound counts (DS-11, DS-15), the multivariate normal `{ covariance }` sharing its Cholesky factor, the tanh cheap form up to |x| = 8 (4e-10), `resume` from the copy for checkpoints proven exact, NaN placement in the sorts of winsorize, lowess and cdfDistance, the EP running sum (keep, or revert to the exact sum; `docs/design/ep-message-store.md` for the store).
@@ -102,7 +96,6 @@ entry says otherwise (section "Efficiency" of 0.1.14); the last-bit changes fall
 - `steppedRefinement` of the structure-from-motion code stops at 1e-15 and spends about five Levenberg-Marquardt steps (each a full SVD) after the error stops moving at five digits; loosening it changes every bundle and calibration tape.
 
 **Found, not changed.**
-
 - `agents/model-based.test.ts` 'with DQN learns the dry lake faster than plain DQN' passes on the code before the fused activations and fails after (input gradients move by 3e-16). Over seeds 1 to 8 (one greedy evaluation episode each) the old code gives MBPO 2 against plain DQN 2 and the new code 1 against 2, so the three-seed assertion passed by luck; a robust statistic (more seeds, the mean return over several episodes) is your call.
 - `cluster/hierarchical.ts`: a distance matrix with infinite or NaN entries, once only such pairs remain, gives nonsense merges (`[0, 0, Infinity, 2]`); the faster code reproduces it exactly.
 - Several L-BFGS-B based pins end at other points of flat valleys after any last-bit change (the fair-representation fit, a GP fit, a Bayesian loop): they were retaken, `docs/perf/pairwise-summation.md` lists them.

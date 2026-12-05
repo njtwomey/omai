@@ -33,7 +33,6 @@ export interface WindowGeometry {
 }
 
 /** What the primitives of this file are applied with: the geometry, and what a kernel needs besides (see {@link WindowSpec}). */
-type Params = WindowSpec
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Geometry
@@ -88,23 +87,28 @@ function patchIndices(size: readonly number[], g: WindowGeometry): Int32Array {
 }
 
 /** Run a window kernel of the input's backend, or the chain of operations where it has none (or does not take the dtype). */
-function runWindow(kind: WindowKernel, p: Params, inputs: readonly Tensor[], chain: () => Value): readonly Tensor[] {
+function runWindow(
+  kind: WindowKernel,
+  p: WindowSpec,
+  inputs: readonly Tensor[],
+  chain: () => Value,
+): readonly Tensor[] {
   const fused = (inputs[0] as Tensor).backend.window?.(kind, p, inputs)
   return [fused ?? (chain() as Tensor)]
 }
 
 /** The geometry of a primitive's parameters, without what a kernel needs besides. */
-const geometryOf = (p: Params): WindowGeometry => ({ kernel: p.kernel, stride: p.stride, dilation: p.dilation })
+const geometryOf = (p: WindowSpec): WindowGeometry => ({ kernel: p.kernel, stride: p.stride, dilation: p.dilation })
 
 /**
  * Fold the batch of `vmap` into the leading axis of the operands that are all `[B, ...]` (`lead`), the others (`shared`) staying as
  * they are: one call over `n B` examples.
  */
 function foldedBatch(
-  primitive: Primitive<Params>,
+  primitive: Primitive<WindowSpec>,
   lead: readonly Value[],
   ds: readonly BatchDim[],
-  p: Params,
+  p: WindowSpec,
   n: number,
   shared: readonly Value[] = [],
 ): BatchResult {
@@ -133,7 +137,7 @@ const examplesOf = (v: Value, n: number): Value =>
 // Patches and their adjoint
 
 /** The gather chain of {@link patchesPrimitive}: `take` through the table of indices. */
-function patchesChain(x: Value, p: Params): Value {
+function patchesChain(x: Value, p: WindowSpec): Value {
   const [b = 0, c = 0, ...size] = x.shape
   const idx = patchIndices(size, p)
   const gathered = take(reshape(x, [b, c, sizeOf(size)]), fromStorage(idx, [idx.length], 'int32'), 2)
@@ -141,7 +145,7 @@ function patchesChain(x: Value, p: Params): Value {
 }
 
 /** The scatter chain of {@link unpatchesPrimitive}: `scatterAdd` through the same table, for every row. */
-function unpatchesChain(cols: Value, p: Params): Value {
+function unpatchesChain(cols: Value, p: WindowSpec): Value {
   const size = p.size as readonly number[]
   const idx = patchIndices(size, p)
   const [b = 0, ck = 0] = cols.shape
@@ -157,7 +161,7 @@ function unpatchesChain(cols: Value, p: Params): Value {
   return reshape(summed, [b, c, ...size])
 }
 
-const patchesPrimitive: Primitive<Params> = definePrimitive<Params>({
+const patchesPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'patches',
   linear: true,
   abstractEval: (xs, p) => {
@@ -178,7 +182,7 @@ const patchesPrimitive: Primitive<Params> = definePrimitive<Params>({
   describe: (p) => `kernel=[${p.kernel.join(',')}], stride=[${p.stride.join(',')}], dilation=[${p.dilation.join(',')}]`,
 })
 
-const unpatchesPrimitive: Primitive<Params> = definePrimitive<Params>({
+const unpatchesPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'unpatches',
   linear: true,
   abstractEval: (xs, p) => {
@@ -253,13 +257,13 @@ export function unpatchesOf(cols: Value, geometry: WindowGeometry, size: readonl
 // Depthwise convolution
 
 /** The windows of `x` as `[B, C, nk, L]`. */
-const windowed = (x: Value, p: Params): Value => {
+const windowed = (x: Value, p: WindowSpec): Value => {
   const cols = patchesChain(x, p)
   return reshape(cols, [x.shape[0] ?? 0, x.shape[1] ?? 0, sizeOf(p.kernel), cols.shape[2] ?? 0])
 }
 
 /** The product chain of {@link depthwisePrimitive}: the windows against the filters of each channel, one batched product. */
-function depthwiseChain(x: Value, w: Value, p: Params): Value {
+function depthwiseChain(x: Value, w: Value, p: WindowSpec): Value {
   const [b = 0, c = 0, ...size] = x.shape
   const cout = w.shape[0] ?? 0
   const out = matmul(reshape(w, [1, c, cout / c, sizeOf(p.kernel)]), windowed(x, p))
@@ -267,7 +271,7 @@ function depthwiseChain(x: Value, w: Value, p: Params): Value {
 }
 
 /** The chain of {@link depthwiseInputPrimitive}: the transposed product, then the scatter of the windows. */
-function depthwiseInputChain(g: Value, w: Value, p: Params): Value {
+function depthwiseInputChain(g: Value, w: Value, p: WindowSpec): Value {
   const c = p.channels as number
   const [b = 0, cout = 0] = g.shape
   const nk = sizeOf(p.kernel)
@@ -277,7 +281,7 @@ function depthwiseInputChain(g: Value, w: Value, p: Params): Value {
 }
 
 /** The chain of {@link depthwiseWeightPrimitive}: the product of the cotangent with the windows, summed over the examples. */
-function depthwiseWeightChain(g: Value, x: Value, p: Params): Value {
+function depthwiseWeightChain(g: Value, x: Value, p: WindowSpec): Value {
   const c = x.shape[1] ?? 0
   const [b = 0, cout = 0] = g.shape
   const l = sizeOf(g.shape.slice(2))
@@ -285,7 +289,7 @@ function depthwiseWeightChain(g: Value, x: Value, p: Params): Value {
   return reshape(b === 1 ? prod : sum(prod, [0], true), [cout, 1, ...p.kernel])
 }
 
-const depthwisePrimitive: Primitive<Params> = definePrimitive<Params>({
+const depthwisePrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'depthwise',
   abstractEval: (xs, p) => {
     const x = arg(xs, 0)
@@ -322,7 +326,7 @@ const depthwisePrimitive: Primitive<Params> = definePrimitive<Params>({
   describe: (p) => `kernel=[${p.kernel.join(',')}], stride=[${p.stride.join(',')}], dilation=[${p.dilation.join(',')}]`,
 })
 
-const depthwiseInputPrimitive: Primitive<Params> = definePrimitive<Params>({
+const depthwiseInputPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'depthwiseInput',
   abstractEval: (xs, p) => {
     const g = arg(xs, 0)
@@ -359,7 +363,7 @@ const depthwiseInputPrimitive: Primitive<Params> = definePrimitive<Params>({
   describe: (p) => `size=[${(p.size ?? []).join(',')}], channels=${p.channels}, kernel=[${p.kernel.join(',')}]`,
 })
 
-const depthwiseWeightPrimitive: Primitive<Params> = definePrimitive<Params>({
+const depthwiseWeightPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'depthwiseWeight',
   abstractEval: (xs, p) => [{ shape: [arg(xs, 0).shape[1] ?? 0, 1, ...p.kernel], dtype: arg(xs, 0).dtype }],
   impl: (xs, p) =>
@@ -434,7 +438,7 @@ export function depthwiseWindows(x: Value, w: Value, geometry: WindowGeometry): 
 // Maximum over windows
 
 /** The elements of each window, the maximum of each and the share of each element in it, from operations. */
-function composedShares(x: Value, y: Value, p: Params): { readonly shares: Value; readonly windows: Value } {
+function composedShares(x: Value, y: Value, p: WindowSpec): { readonly shares: Value; readonly windows: Value } {
   const windows = windowed(x, p)
   const [b = 0, c = 0] = x.shape
   const top = reshape(y, [b, c, 1, sizeOf(y.shape.slice(2))])
@@ -443,7 +447,7 @@ function composedShares(x: Value, y: Value, p: Params): { readonly shares: Value
   return { shares: div(mask, count), windows }
 }
 
-const maxPoolPrimitive: Primitive<Params> = definePrimitive<Params>({
+const maxPoolPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'maxPool',
   abstractEval: (xs, p) => {
     const x = arg(xs, 0)
@@ -471,7 +475,7 @@ const maxPoolPrimitive: Primitive<Params> = definePrimitive<Params>({
 // The cotangent of a window maximum goes to the elements equal to it, shared equally (a window with a NaN gives NaN to all of
 // its elements); the shares are constant in the input (they move only at ties), so the primitive is linear in the cotangent and
 // has no derivative in `x` and `y`, as the reduction's rule, with its comparison, had none.
-const maxPoolGradPrimitive: Primitive<Params> = definePrimitive<Params>({
+const maxPoolGradPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'maxPoolGrad',
   abstractEval: (xs) => [arg(xs, 1)],
   impl: (xs, p) =>
@@ -496,7 +500,7 @@ const maxPoolGradPrimitive: Primitive<Params> = definePrimitive<Params>({
   describe: (p) => `kernel=[${p.kernel.join(',')}], stride=[${p.stride.join(',')}], dilation=[${p.dilation.join(',')}]`,
 })
 
-const maxPoolSharePrimitive: Primitive<Params> = definePrimitive<Params>({
+const maxPoolSharePrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'maxPoolShare',
   abstractEval: (xs) => [arg(xs, 2)],
   impl: (xs, p) =>
@@ -545,7 +549,7 @@ export function maxPoolWindows(x: Value, geometry: WindowGeometry): Value {
 // ---------------------------------------------------------------------------------------------------------------------
 // Average over windows
 
-const avgPoolPrimitive: Primitive<Params> = definePrimitive<Params>({
+const avgPoolPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'avgPool',
   linear: true,
   abstractEval: (xs, p) => {
@@ -572,7 +576,7 @@ const avgPoolPrimitive: Primitive<Params> = definePrimitive<Params>({
   describe: (p) => `kernel=[${p.kernel.join(',')}], stride=[${p.stride.join(',')}]`,
 })
 
-const avgPoolAdjointPrimitive: Primitive<Params> = definePrimitive<Params>({
+const avgPoolAdjointPrimitive: Primitive<WindowSpec> = definePrimitive<WindowSpec>({
   name: 'avgPoolAdjoint',
   linear: true,
   abstractEval: (xs, p) => {

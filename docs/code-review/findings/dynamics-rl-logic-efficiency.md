@@ -36,7 +36,6 @@ matrices built from tensor operations on tiny arrays. Each of those turns a mill
 small, and most have a fix of a day or less (section 2).
 
 **What matters most**, in the order of the ranking in section 2:
-
 1. **Prolog resolves every goal in full for an event log that is usually not read** (DR-1, DR-2). A query over a list of 1600
    items takes 889 ms; with the event left unresolved it takes 8.3 ms (107 times; 182 times at 3200 items, where it is 3.9 s
    against 21 ms). A program of ordinary size (naive reverse of 40 items) gains 4 to 6 times. A separate defect: `applySubstitution`
@@ -68,25 +67,25 @@ Ranked by the gain on a realistic call times the ease of the fix. "Risk" says wh
 "Effort" is small (under a day), medium (a few days) or large. Gains are measured unless marked "estimate". "Decision" refers to
 section 4.
 
-| ID    | Where                                          | What                                                         | Measured cost                                | Gain                      | Effort | Result changes | Decision |
-| ----- | ---------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------- | ------------------------- | ------ | -------------- | -------- |
-| DR-1  | `logic/resolution.ts:404`                      | every event resolves its goal in full                        | 889 ms at 1600 list items                    | 107x to 182x (list), 4-6x | small  | event text of huge goals | O1 |
-| DR-2  | `logic/unify.ts:86`                            | `applySubstitution` recurses along a list                    | stack overflow at about 5000 items           | removes a crash           | small  | none           | none     |
-| DR-3  | `dynamics/nonlinear.ts:350`                    | `correlationDimension` sorts n^2/2 distances by comparator   | 830 ms at 1600 points                        | 40x, memory n^2/2 to k    | small  | none (checked) | none     |
-| DR-4  | `survival/concordance.ts:52`                   | concordance index is O(n^2) inside every Cox and AFT fit     | 212 ms of 476 ms at n = 8000                 | 95x there, fits 1.8x      | small  | none (checked) | none     |
-| DR-5  | `dynamics/fractals/ifs.ts:231`                 | chaos game copies the whole cloud every step                 | 1.2 ms a step, 37 s for 32,000 steps         | 100x to 200x (estimate)   | small  | none           | none     |
-| DR-6  | `dynamics/ode/_sparse-lu.ts:15,76`             | Map-based sparse LU: slow solve, no banded factor           | solve 1 ms, factor 0.13 to 3.9 s             | solve 6-7x; factor 40x+ (est.) | small to medium | none (solve), last bits (banded) | O8 |
-| DR-7  | `agents/_tabular.ts:147`, `agents/tabular.ts:87` | tabular agents copy Q and visits per update                | 12 of 28 us a step (Taxi); Dyna-Q 700 us     | 2x, 10x at 30k, Dyna-Q 5-10x | medium | none        | O3       |
-| DR-8  | `rl/mdp.ts:72,117,505`                         | dense `nS*nA*nS` transition array; dense exact evaluation    | policy iteration 1.16 s vs value iteration 46 ms (Taxi) | 20-60x (est.) | large | last bits (exact solve) | O4 |
-| DR-9  | `dynamics/named-systems.ts:14` and others      | fields and forces built from tensor ops on tiny arrays       | 18.6 us a Lorenz call; RK45 125-160 ms       | 8x to 40x per solve       | medium | none expected  | O5       |
-| DR-10 | `dynamics/control/trajectory.ts:140,214`       | iLQR backward pass and line search in tensor ops             | 4.7 ms an iteration at horizon 60            | 3x to 4x (estimate)       | medium | last bits      | O6       |
-| DR-11 | `dynamics/pde/*.ts`, `games/learning.ts:117`, `dynamics/filtering/changepoint.ts:261,443`, `particle.ts:346` | growing histories spread each step | heat 1-D 16,000 steps 1.1 s vs 0.3 s; fictitious play 18x per step at 32,000 | 3.8x to 18x at the long end | medium | none | O2 |
-| DR-12 | `logic/_relations.ts:8,128`                    | Datalog: string fact keys, join scans a whole predicate      | transitive closure n = 80: 124 ms            | 2x now, 10x+ at n = 400 (estimate) | medium | none (keep order) | none |
-| DR-13 | `information/stream-coding.ts:56,89`           | adaptive coder rebuilds cumulative counts per symbol         | 1.9 us a symbol at K = 256                   | 9x at K = 256 (estimate)  | small  | none           | none     |
-| DR-14 | `dynamics/filtering/changepoint.ts`            | exact BOCPD is O(T) a step                                   | 12 to 35 us a step from T = 200 to 3200      | needs truncation          | small  | yes (approximation) | O7  |
-| DR-15 | `metrics/cluster-validity.ts:74,242`           | silhouette and Dunn build the whole n by n distance matrix   | 254 ms and 128 MB at n = 4000                | memory n^2 to n*k; 2x     | small  | none expected  | none     |
-| DR-16 | `dynamics/nonlinear.ts:454`                    | default lag of `largestLyapunovExponent` by direct DFT       | 18 ms at n = 800, quadratic                  | 3x at 800, hundreds of x at 10^4 (est.) | small | none expected | none |
-| DR-17 | `dynamics/flocking.ts:140` and small items     | boids scan all pairs; `kuramotoField` on a network; others   | 119 ms a step at 2400 boids                  | 10x to 20x at 2400 (estimate) | medium | last bits | none |
+| ID    | Where                                                                                                        | What                                                       | Measured cost                                                                | Gain                                    | Effort          | Result changes                   | Decision |
+| ----- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------- | --------------- | -------------------------------- | -------- |
+| DR-1  | `logic/resolution.ts:404`                                                                                    | every event resolves its goal in full                      | 889 ms at 1600 list items                                                    | 107x to 182x (list), 4-6x               | small           | event text of huge goals         | O1       |
+| DR-2  | `logic/unify.ts:86`                                                                                          | `applySubstitution` recurses along a list                  | stack overflow at about 5000 items                                           | removes a crash                         | small           | none                             | none     |
+| DR-3  | `dynamics/nonlinear.ts:350`                                                                                  | `correlationDimension` sorts n^2/2 distances by comparator | 830 ms at 1600 points                                                        | 40x, memory n^2/2 to k                  | small           | none (checked)                   | none     |
+| DR-4  | `survival/concordance.ts:52`                                                                                 | concordance index is O(n^2) inside every Cox and AFT fit   | 212 ms of 476 ms at n = 8000                                                 | 95x there, fits 1.8x                    | small           | none (checked)                   | none     |
+| DR-5  | `dynamics/fractals/ifs.ts:231`                                                                               | chaos game copies the whole cloud every step               | 1.2 ms a step, 37 s for 32,000 steps                                         | 100x to 200x (estimate)                 | small           | none                             | none     |
+| DR-6  | `dynamics/ode/_sparse-lu.ts:15,76`                                                                           | Map-based sparse LU: slow solve, no banded factor          | solve 1 ms, factor 0.13 to 3.9 s                                             | solve 6-7x; factor 40x+ (est.)          | small to medium | none (solve), last bits (banded) | O8       |
+| DR-7  | `agents/_tabular.ts:147`, `agents/tabular.ts:87`                                                             | tabular agents copy Q and visits per update                | 12 of 28 us a step (Taxi); Dyna-Q 700 us                                     | 2x, 10x at 30k, Dyna-Q 5-10x            | medium          | none                             | O3       |
+| DR-8  | `rl/mdp.ts:72,117,505`                                                                                       | dense `nS*nA*nS` transition array; dense exact evaluation  | policy iteration 1.16 s vs value iteration 46 ms (Taxi)                      | 20-60x (est.)                           | large           | last bits (exact solve)          | O4       |
+| DR-9  | `dynamics/named-systems.ts:14` and others                                                                    | fields and forces built from tensor ops on tiny arrays     | 18.6 us a Lorenz call; RK45 125-160 ms                                       | 8x to 40x per solve                     | medium          | none expected                    | O5       |
+| DR-10 | `dynamics/control/trajectory.ts:140,214`                                                                     | iLQR backward pass and line search in tensor ops           | 4.7 ms an iteration at horizon 60                                            | 3x to 4x (estimate)                     | medium          | last bits                        | O6       |
+| DR-11 | `dynamics/pde/*.ts`, `games/learning.ts:117`, `dynamics/filtering/changepoint.ts:261,443`, `particle.ts:346` | growing histories spread each step                         | heat 1-D 16,000 steps 1.1 s vs 0.3 s; fictitious play 18x per step at 32,000 | 3.8x to 18x at the long end             | medium          | none                             | O2       |
+| DR-12 | `logic/_relations.ts:8,128`                                                                                  | Datalog: string fact keys, join scans a whole predicate    | transitive closure n = 80: 124 ms                                            | 2x now, 10x+ at n = 400 (estimate)      | medium          | none (keep order)                | none     |
+| DR-13 | `information/stream-coding.ts:56,89`                                                                         | adaptive coder rebuilds cumulative counts per symbol       | 1.9 us a symbol at K = 256                                                   | 9x at K = 256 (estimate)                | small           | none                             | none     |
+| DR-14 | `dynamics/filtering/changepoint.ts`                                                                          | exact BOCPD is O(T) a step                                 | 12 to 35 us a step from T = 200 to 3200                                      | needs truncation                        | small           | yes (approximation)              | O7       |
+| DR-15 | `metrics/cluster-validity.ts:74,242`                                                                         | silhouette and Dunn build the whole n by n distance matrix | 254 ms and 128 MB at n = 4000                                                | memory n^2 to n*k; 2x                   | small           | none expected                    | none     |
+| DR-16 | `dynamics/nonlinear.ts:454`                                                                                  | default lag of `largestLyapunovExponent` by direct DFT     | 18 ms at n = 800, quadratic                                                  | 3x at 800, hundreds of x at 10^4 (est.) | small           | none expected                    | none     |
+| DR-17 | `dynamics/flocking.ts:140` and small items                                                                   | boids scan all pairs; `kuramotoField` on a network; others | 119 ms a step at 2400 boids                                                  | 10x to 20x at 2400 (estimate)           | medium          | last bits                        | none     |
 
 ### DR-1. Prolog resolves every goal in full for the event log
 
@@ -434,7 +433,6 @@ section 4.
 
 Each batch is one agent's work, in files no other batch touches, in order of value. "Decision" refers to section 4. Every batch
 runs only its own tests, one worker, niced (the standing order).
-
 1. **Logic** (DR-2, DR-1, DR-12). Files: `logic/unify.ts`, `logic/resolution.ts`, `logic/_relations.ts`, `logic/datalog.ts` and their
    tests. The largest gain per hour: 107 to 182 times on list programs, a crash removed, Datalog's cubic join gone. Decision O1 for
    the form of DR-1 (the recommended form changes display text only and can start at once).
@@ -467,7 +465,6 @@ Batches 1, 2, 3, 4 (tier a) and 5 (tier 1) need no decision and can run now, one
 
 Changes in the last bits fall under the acceptance of 2026-11-28 (where the fixtures' tolerance tiers hold, pinned trajectories
 regenerated in the same change); O6 and O8 only need the scope confirmed.
-
 - **O1. Event goals in Prolog (DR-1).** Recommendation: resolve each event's goal with a node budget (default 200, an option to
   raise it) and add an `events: false` switch; the text of events of ordinary goals does not change, goals above the budget show an
   ellipsis. Against: a display change for large goals. The alternative is to leave it, which keeps list programs quadratic.
@@ -492,7 +489,6 @@ regenerated in the same change); O6 and O8 only need the scope confirmed.
 ## 5. Overlap with the core reviews and the concurrent core work
 
 Named so that the core agents hold them; none is repeated as a finding here.
-
 - **AT-3** (sessions observe every step, `solveIvp`'s state spread per step): the whole-run figures of DR-6 and DR-9 include it.
 - **Small-tensor overhead** (`docs/perf/small-tensor-overhead.md`): DR-9 and DR-10 are that cost seen from the caller (0.2 to 2 us per
   operation). A cheaper operation helps both but cannot reach a typed loop (a Lorenz field is about 20 operations: 5 us at 0.25 us
@@ -510,7 +506,6 @@ Named so that the core agents hold them; none is repeated as a finding here.
 
 Figures are minima or medians of CPU time on the loaded machine; "linear" means a scale run at three sizes showed a flat cost per
 unit.
-
 - **ODE solvers.** `solveIvp` with a field over typed arrays, Lorenz over [0, 20] at rtol 1e-6: RK45 2.9 ms (minimum; median 20),
   DOP853 2.5 ms, Radau 46 ms, BDF 48 ms, LSODA 216 ms. The step machinery (`ode/_vec.ts` `combine`, `_step.ts`) is not the cost:
   with a tensor field the time is proportional to the evaluations (DR-9).

@@ -12,22 +12,22 @@ import { fromStorage, mul, sum, toFlat, type Value } from '../../tensor/index.ts
 import { medfilt } from './index.ts'
 
 const PINS: Record<string, string> = {
-  'noise': 'b2445e9dcb254b3d',
-  'grid': '14784249dd19039f',
-  'zeros': '518dc1e0926c2fba',
-  'spiky': '2263adb09e012acc',
-  'infinity': 'd7c37df43b5161e0',
-  'nan': '1ebcff80d267671c',
-  'one': '2824bb34f23667f6',
-  'two': '400f0e39a425fa23',
-  'five': '34aa1471f0b824db',
-  'constant': '8c23591b0a325485',
-  'float32': 'a8be00386c8f45fc',
-  'integers': '694a03da5aba0124',
+  noise: 'b2445e9dcb254b3d',
+  grid: '14784249dd19039f',
+  zeros: '518dc1e0926c2fba',
+  spiky: '2263adb09e012acc',
+  infinity: 'd7c37df43b5161e0',
+  nan: '1ebcff80d267671c',
+  one: '2824bb34f23667f6',
+  two: '400f0e39a425fa23',
+  five: '34aa1471f0b824db',
+  constant: '8c23591b0a325485',
+  float32: 'a8be00386c8f45fc',
+  integers: '694a03da5aba0124',
   'list-kernel': '6f9de2b9da3cae6d',
-  'matrix': '43413721c0731749',
+  matrix: '43413721c0731749',
   'matrix-kernels': '4542d2775be7a7df',
-  'gradient': '45c884ac7bf42a0c',
+  gradient: '45c884ac7bf42a0c',
 }
 
 const unset: string[] = []

@@ -30,7 +30,6 @@ quadratic or cubic in a way the algorithm does not need, and they turn a 100-ms 
 are still small.
 
 **What matters most**, in the order of the ranking below:
-
 1. **Quadratic work hidden inside a fit** (OL-1 to OL-5, OL-10, OL-14). Bagging encodes the labels once per row (the bagging classifier
    of 10 trees on 5000 rows: 6.1 s to 0.72 s CPU when hoisted); OPTICS and HDBSCAN sort a whole row of the distance matrix to
    find one k-th value (OPTICS of 1000 points 819 to 54 ms); AdaBoost builds a new split index at every stage and its regressor
@@ -245,30 +244,30 @@ bit. "Effort" is small (under a day), medium (a few days) or large. Gains are me
 
 All were run as patched copies, with outputs compared where stated, none in the repository:
 
-| Finding | Change in the copy | File of the copy |
-| --- | --- | --- |
-| OL-1 | `const cls = classesOf(data)` before the `Array.from` | `ensembles/bagging.ts` |
-| OL-2 | `kthInRow` with a sorted insertion buffer | `cluster/_support.ts` |
-| OL-3 | `BY_MATRIX` as `WeakMap<Float64Array, ...>` keyed by `x.data` | `trees/criteria.ts` |
-| OL-5 | `logEvidence: Number.NEGATIVE_INFINITY` in place of `evidence(next)` (the second posterior) | `gp/relevance-vector.ts` |
-| OL-7 | `m = dgesv(K, eye, k, k)` in place of the k unit-vector solves | `optim/minimize/lbfgsb.ts` |
+| Finding | Change in the copy                                                                          | File of the copy           |
+| ------- | ------------------------------------------------------------------------------------------- | -------------------------- |
+| OL-1    | `const cls = classesOf(data)` before the `Array.from`                                       | `ensembles/bagging.ts`     |
+| OL-2    | `kthInRow` with a sorted insertion buffer                                                   | `cluster/_support.ts`      |
+| OL-3    | `BY_MATRIX` as `WeakMap<Float64Array, ...>` keyed by `x.data`                               | `trees/criteria.ts`        |
+| OL-5    | `logEvidence: Number.NEGATIVE_INFINITY` in place of `evidence(next)` (the second posterior) | `gp/relevance-vector.ts`   |
+| OL-7    | `m = dgesv(K, eye, k, k)` in place of the k unit-vector solves                              | `optim/minimize/lbfgsb.ts` |
 
 ## 3. Fix batches
 
 Each batch touches files no other batch touches. Order by value; the first three are the cheapest and the safest.
 
-| Batch | Findings | Files | Expected gain | Owner decision |
-| --- | --- | --- | --- | --- |
-| A. Small quadratic repeats | OL-1, OL-2, OL-3(b), OL-14 | `ensembles/bagging.ts`, `ensembles/adaboost.ts`, `cluster/_support.ts`, `cluster/density.ts`, `cluster/kmeans.ts` | bagging 8 times, OPTICS 15 times, AdaBoost regressor 3.7 times, mini-batch k-means 10 times or more | none |
-| B. Trees | OL-4, OL-3(a), OL-19 | `trees/grow.ts`, `trees/criteria.ts`, `trees/prune.ts`, `trees/decision-tree.ts` (and `exposition/trees.ts` if the record moves) | regression tree 3.2 s to about 0.2 s at 5000 rows, AdaBoost 2.5 times, boosting 1.2 times | D1 |
-| C. SVM family | OL-8 (and the setup copies of OL-18 inside it) | `svm/*`, `optim/smo.ts`, `optim/smo-nu.ts`, `optim/_smo-problems.ts`, `optim/_programming.ts`, `optim/dual-cd*.ts` if they share the readers | SVC 1.9 times, memory 11 to 4 times n^2 (SVR 20 to 4) | D2 |
-| D. Gaussian processes and kernel ridge | OL-6, OL-5, OL-12 | `gp/regression.ts`, `gp/likelihood.ts`, `gp/relevance-vector.ts`, `kernel-methods/kernel-ridge.ts` | predict 30 times; RVM 2 to 5 times; kernel ridge 3 times (after `choInverse`; 6 with D5) | D5 for the lazy fields; the rest none (last bits decided) |
-| E. L-BFGS-B and the optimiser table | OL-7, OL-16 | `optim/minimize/lbfgsb.ts`, `optim/transform.ts`, `optim/adaptive.ts`, `optim/first-order.ts`; with the tensor owners for the fused primitive | L-BFGS-B 3 times at small n; Adam and RMSprop 5 to 8 times at 200k+ parameters | none |
-| F. Linear programs and least squares | OL-9, OL-13, OL-20 | `linear/robust.ts`, `kernel-methods/kernel-quantile.ts`, `optim/lp-interior-point.ts` or `linear-programming.ts`, `optim/minimize/least-squares-linear.ts`, `optim/sparse.ts` | quantile regression minutes to milliseconds; nnls 10 to 25 times | D4, D8 |
-| G. Clustering with eigenproblems and hierarchies | OL-10, OL-11 | `cluster/hierarchical.ts`, `cluster/spectral.ts`, `cluster/kmeans-variants.ts` (the `graph/spectral.ts` and `manifold` callers belong to their domains) | agglomerative 3.3 times, then 30 times; spectral 10 to 20 times | D6, D7 |
-| H. GAM | OL-15 | `gam/penalised.ts`, `gam/outer.ts`, `gam/pirls.ts` | Gaussian fits 2 times; binomial outer iteration to investigate | none for the cache; the outer iteration needs a look first |
-| I. GLM and the shared Gram kernel | OL-17 | `optim/glm.ts`, `linear/inference.ts`, `linear/solvers.ts`, `linear/model.ts`, `linear/gls.ts`, `linear/mixed.ts`, `linear/bayesian.ts`, `linear/subset.ts`, `numerics/linalg/blas.ts` (new helper) | GLM fits 1.3 to 2 times; Newton 3 times | D3 |
-| J. Conversions | OL-18 | many files; after C, D, I | 5 to 10% of matrix-sized setups | none |
+| Batch                                            | Findings                                       | Files                                                                                                                                                                                               | Expected gain                                                                                       | Owner decision                                             |
+| ------------------------------------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A. Small quadratic repeats                       | OL-1, OL-2, OL-3(b), OL-14                     | `ensembles/bagging.ts`, `ensembles/adaboost.ts`, `cluster/_support.ts`, `cluster/density.ts`, `cluster/kmeans.ts`                                                                                   | bagging 8 times, OPTICS 15 times, AdaBoost regressor 3.7 times, mini-batch k-means 10 times or more | none                                                       |
+| B. Trees                                         | OL-4, OL-3(a), OL-19                           | `trees/grow.ts`, `trees/criteria.ts`, `trees/prune.ts`, `trees/decision-tree.ts` (and `exposition/trees.ts` if the record moves)                                                                    | regression tree 3.2 s to about 0.2 s at 5000 rows, AdaBoost 2.5 times, boosting 1.2 times           | D1                                                         |
+| C. SVM family                                    | OL-8 (and the setup copies of OL-18 inside it) | `svm/*`, `optim/smo.ts`, `optim/smo-nu.ts`, `optim/_smo-problems.ts`, `optim/_programming.ts`, `optim/dual-cd*.ts` if they share the readers                                                        | SVC 1.9 times, memory 11 to 4 times n^2 (SVR 20 to 4)                                               | D2                                                         |
+| D. Gaussian processes and kernel ridge           | OL-6, OL-5, OL-12                              | `gp/regression.ts`, `gp/likelihood.ts`, `gp/relevance-vector.ts`, `kernel-methods/kernel-ridge.ts`                                                                                                  | predict 30 times; RVM 2 to 5 times; kernel ridge 3 times (after `choInverse`; 6 with D5)            | D5 for the lazy fields; the rest none (last bits decided)  |
+| E. L-BFGS-B and the optimiser table              | OL-7, OL-16                                    | `optim/minimize/lbfgsb.ts`, `optim/transform.ts`, `optim/adaptive.ts`, `optim/first-order.ts`; with the tensor owners for the fused primitive                                                       | L-BFGS-B 3 times at small n; Adam and RMSprop 5 to 8 times at 200k+ parameters                      | none                                                       |
+| F. Linear programs and least squares             | OL-9, OL-13, OL-20                             | `linear/robust.ts`, `kernel-methods/kernel-quantile.ts`, `optim/lp-interior-point.ts` or `linear-programming.ts`, `optim/minimize/least-squares-linear.ts`, `optim/sparse.ts`                       | quantile regression minutes to milliseconds; nnls 10 to 25 times                                    | D4, D8                                                     |
+| G. Clustering with eigenproblems and hierarchies | OL-10, OL-11                                   | `cluster/hierarchical.ts`, `cluster/spectral.ts`, `cluster/kmeans-variants.ts` (the `graph/spectral.ts` and `manifold` callers belong to their domains)                                             | agglomerative 3.3 times, then 30 times; spectral 10 to 20 times                                     | D6, D7                                                     |
+| H. GAM                                           | OL-15                                          | `gam/penalised.ts`, `gam/outer.ts`, `gam/pirls.ts`                                                                                                                                                  | Gaussian fits 2 times; binomial outer iteration to investigate                                      | none for the cache; the outer iteration needs a look first |
+| I. GLM and the shared Gram kernel                | OL-17                                          | `optim/glm.ts`, `linear/inference.ts`, `linear/solvers.ts`, `linear/model.ts`, `linear/gls.ts`, `linear/mixed.ts`, `linear/bayesian.ts`, `linear/subset.ts`, `numerics/linalg/blas.ts` (new helper) | GLM fits 1.3 to 2 times; Newton 3 times                                                             | D3                                                         |
+| J. Conversions                                   | OL-18                                          | many files; after C, D, I                                                                                                                                                                           | 5 to 10% of matrix-sized setups                                                                     | none                                                       |
 
 Batch I depends on the numerics owners for the helper, D on `choInverse` for its last part (section 5), and J should follow the others so that
 the sweep does not collide with them. A, B, C, E and F can run in parallel.
@@ -287,7 +286,6 @@ the sweep does not collide with them. A, B, C, E and F can run in parallel.
 ## 4. Looked at and found fine
 
 Measured and left alone (sizes in the text; times are minimum of repeats):
-
 - **Linear models.** `linearModel` OLS, ridge, lasso, elastic net on 1000 x 10: 0.3 to 0.9 ms; 5000 x 50: 7 to 31 ms; 20000 x 20: 10 to 25 ms; `enetPath` and `lassoPath` over 100 alphas 1.6 ms, `larsPath` 3 ms, `cvPath` 5-fold 16 ms, `ardRegression` 5 ms. Logistic and Poisson regression 3 to 5 ms at 1000 x 10 (IRLS, Gram dominated: OL-17).
 - **Minimisers.** `bfgs`, `lbfgs`, `newtonCg`, `conjugateGradient` on a logistic loss (1000 x 20) cost about one `valueAndGrad` (0.093 ms) per evaluation; Rosenbrock in 20 dimensions: L-BFGS 4.4 ms, BFGS 6.8, Newton 8.2 (its Hessian by autodiff dominates), trust region 56, Powell 224 ms for 20,000 evaluations (0.011 ms each), Nelder-Mead 2.4 ms for 200 iterations.
 - **Programming.** `linprog` 20 x 40 0.7 ms, 40 x 80 3.7, 60 x 120 11.8 ms (the slowness optim-losses F4 reported for the pivot rule is not reproduced at these sizes); the simplex and the interior point agree within a factor of 2 on time; `quadprog` with equalities 0.2 to 0.7 ms and with 60 inequalities 15.6 ms; `linearSumAssignment` 300 x 300 12.8 ms, `emd` 300 x 300 1.6 ms, `sinkhorn` 300 x 300 58 ms; OMP 100 x 400 with 20 atoms 4.2 ms and with 60 atoms 19 ms (optim-losses F9's 7 s for 100 atoms is not reproduced), CoSaMP 2.7 ms, IHT 8.5 ms, lasso CD 100 x 400 68 ms for 1000 sweeps (a flop-bound 0.09 ms a sweep).

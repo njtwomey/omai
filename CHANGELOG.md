@@ -7,7 +7,6 @@ mdml-engine, mdml-render and mdml-meta.
 
 Not yet released. The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
 the audit of what omai had `docs/probprog/svi-audit.md`. Each wave of the programme adds its entries here.
-
 - The suite of the variational programme (wave 2a): `probprog/variational/suite` with 32 targets in 12 difficulties (conjugate, correlated,
   funnel, heavy tails, multimodal, discrete latent, non-conjugate, constrained, high-dimensional, hierarchical, nonparametric,
   identifiability), each a model with a reference that is not a variational fit (closed forms, quadratures, analytic marginals, two stored
@@ -123,7 +122,6 @@ sampled ELBO (`lineSearch`, 8 halvings) and no longer diverges silently on model
 400 steps); its check is unchanged. The index draw of a subsampled plate is `random.subsample`, in time proportional to the batch (0.97 ms per step at n = 20,000
 with batches of 200 became 0.14 ms; seeded runs of subsampled plates draw other batches), and `subsample` is a knob of the variational methods. `svi()` refuses a model
 with no continuous latent site with the method's sentence.
-
 - Wave 3b, forward-KL family (gap 27, part): four estimators in the `estimators` table and four method kinds. `forwardKl` (`forwardKlElbo`,
   kind `svi-forward-kl`) is the wake-phi step of reweighted wake-sleep (Bornschein and Bengio 2015): the guide is fitted to the forward KL
   by self-normalised importance weighting of its own held draws, so it needs no reparameterised sampler and works for discrete guide sites;
@@ -418,7 +416,6 @@ ARGS="--digest <file>"` writes the status page from a digest that is not yet acc
 
 The engine side of moving the AI Field Notes from the aifn engine to omai (the review is `docs/aifn/gaps-review.md`; the request list it reviews is
 `OMAI_ENGINE_GAPS.md` in the ml-concepts repository):
-
 - **Changes of behaviour.**
   - `norm(x, ord?, axis?)` follows numpy: a tensor of rank above 2 with no `ord` gives the flat 2-norm, not one norm per matrix, and an `ord` on such a tensor without an axis throws; `cond` passes `[-2, -1]`.
   - The rule-quality measure `'accuracy'` is renamed `'precision'` (it was p / (p + n)); `'rule-accuracy'` is (p + N - n) / (P + N), as in Fürnkranz and Flach. No alias is kept.
@@ -471,7 +468,6 @@ The engine side of moving the AI Field Notes from the aifn engine to omai (the r
 - **Traces**: sub-step events (`docs/design/sub-step-events.md`, the reader `subSteps`); unification takes `occursCheck` and records its rules at the step.
 
 The efficiency programme of the engine core (2026-11-28 to 2026-12-05). The audit is `docs/perf/core-efficiency-audit.md`, the reviews are in `docs/code-review/findings/` (the core, then distributions and probabilistic programming, then neural networks, signals, graphs and text, then optimisation and learning, then dynamics, reinforcement learning and logic), the decisions are in `docs/code-review/decisions.md`, and the before and after of 144 workloads (median gain 3.9x, geometric mean 6.2x, 44 at 10x or more) is `docs/perf/before-after-2026-12.md`. Results are bit-identical to the code before unless an entry says otherwise. The entries that move last bits are the pairwise order of the tensor sums (`docs/perf/pairwise-summation.md`), the FDLIBM `erf`, `erfc` and `ndtr`, the trigamma kernel, the fused normalisation layers, activations and recurrent cells (input and hidden-weight gradients), batched Jacobians inside reverse mode, the running sums of EP, stereo matching and box filters, the FFT route of `convolve` and `correlate` for the library's own callers, the banded smoothing spline and the `interp1d` spline kinds; pinned values that moved were retaken with a note, and the EP and VI digests are to be checked by the full run.
-
 - **Efficiency: tensor, autodiff and the tape**:
   - Products in 4 x 4 register blocks for every dtype and transpose flag (matmul 256^3 17.5 -> 5.2 ms; MLP step ~1.6x, attention ~1.5x); transposes, slices and pads without a call per element (transpose 500x500 1.2 -> 0.56 ms; pad 840 -> 200 us); results unchanged bit for bit.
   - Tensor kernels: branch-free comparisons, float64-only loops (no slowdown after other dtypes ran), row blocks for broadcasts, a merge-sort argsort (1e5: 52 -> 12 ms), topk by selection (1e5, k=10: 71 -> 0.36 ms; Backend.argtopk optional, internal argtopk primitive), faster searchsorted/unique/cumsum/cumprod, single-allocation float64 reductions; base: quantilesOf (five quantiles of 1e4: 3.3 -> 0.6 ms), faster toRows (578 -> 22 us); faster tensor() for matrices. Results unchanged bit for bit.
@@ -561,7 +557,6 @@ Expectation propagation, from a few rules to a suite (omai-engine, `message-pass
 `probprog/ep`; the numbers are those of 2026-11-11, and `docs/probprog/ep-status.md` is generated from the code and says what they are
 today). EP stopped being a handful of models that happened to compile and became a capability with a design (`docs/probprog/ep.md`),
 a measurement and a proof that a change moved nothing. What a user gets:
-
 - **EP on a model spec.** `epSpecMethod(bound)` compiles a bound spec to a factor graph (`toFactorGraph`) and runs EP with the knobs of
   the engine (schedule, granularity, damping, improper policy, tolerance, sweep cap, restarts) and `power` for fractional EP; its
   `check` names the node and the missing rule when it does not apply. EP runs on all 27 benchmark models (25 as they are, 2 inside a
@@ -621,7 +616,6 @@ thing with its own knobs and tape, the user chooses (no universal `infer`, no au
 `explainPlan` and `infer` is unchanged), and every long-running method gives anytime results.
 
 Model layer (`omai-engine/probprog/model`):
-
 - `defineModel`: a builder with named dimensions (`range`), `data`, `latent` (with constraints), `observe`, `derived`,
   `generated`, `factor`, `param`, `custom` and `include`, producing a JSON-able `ModelSpec` (`Var` handles and `ops`,
   checked as the model is written). A closed registry of 26 operators (`defaultOperators`) and 22 distribution families as
@@ -654,7 +648,6 @@ Model layer (`omai-engine/probprog/model`):
   reads a run back as a `Posterior` by site name.
 
 Inference methods (`omai-engine/probprog/inference`):
-
 - The convention (`defineInferenceMethod`): a `Space` of knobs, a typed tape contract, a steppable, resumable `Algorithm`
   whose state serialises, a capability `check` that says why a method does not apply, an optional `posterior(state)`, and
   the budget and snapshot knobs (`withAnytime`, `runAnytime` with an injected clock; the library reads no clock).
@@ -727,7 +720,6 @@ with periodic marginal snapshots. It reproduces the existing `pgm` BP, EP and VM
 Bayesian Gaussian mixture, matches numerical integration for each operator, and is exact on Gaussian trees.
 
 Validation and benchmarks (`omai-engine/probprog/validation`, `omai-engine/probprog/models`, `make probprog-validate`):
-
 - A validation kernel: `gridPosterior` (evidence and marginals to quadrature), closed-form conjugate oracles, `agree`
   (error in sds and Monte Carlo standard errors, sd ratio, Kolmogorov, Wasserstein and KL against an oracle),
   simulation-based calibration (`sbc`), Geweke's joint distribution test, and a campaign runner.
@@ -755,7 +747,6 @@ Validation and benchmarks (`omai-engine/probprog/validation`, `omai-engine/probp
   compiled evaluation plan was measured and not built (`results/eval-overhead.md`).
 
 Engine fixes:
-
 - `potentialEnergy`: a point where the program builds a distribution that refuses its parameter (an overflowing scale or
   rate) has log density -Infinity instead of throwing out of the sampler (`invalidIsImpossible`, default on).
 - Gibbs: a site constrained beyond its family's support (`ordered`, a bound on a normal) is updated by slice steps on its
@@ -771,7 +762,6 @@ Engine fixes:
 - `numerics/special`: `ndtr`, `erf` and `erfc` no longer give NaN at large arguments (0 times Infinity in `expMinusSquare`).
 
 Rendering and exposition (omai-engine, omai-render):
-
 - `modelRun` (beliefs, messages and convergence of inference on a model graph, from a tape or anytime snapshots,
   `modelRunFromTape`) and `chainDiagnostics` (trace, rank and R-hat and ESS data of chains, `chainsFromTape`) exposition
   records, with the views `modelRunScene` and friends, `traceView` and `rankView`, the React `ModelRunPlayer` and
@@ -818,7 +808,6 @@ Docs: `docs/probprog/` (the plan with its status, the inventory, the survey, the
 notes and the result tables), `docs/structure.md` sections 4.32 and 4.32a.
 
 Known limits:
-
 - The periodic validation campaigns draw their keys from the campaign's position in the list, so adding or reordering a
   campaign changes every table's draws; a campaign near its tolerance can then flip. The agreement tolerances of the
   slow mixers (`rwm`, `aies`, `ensemble-slice`, and `mala`/`barker` on non-centred eight schools) are therefore `report`
@@ -857,14 +846,12 @@ Known limits:
 - No `examples/` programs for probit on two engines, eight schools or the calibration check (the pocs show them).
 
 Fixes (omai-render), from the notes site's 0.1.12 report:
-
 - A `Chart` no longer makes ECharts warn "has been disposed" when it unmounts (its event handlers were unbound after the
   instance had been disposed).
 - `points` `symbolRotate` is a clockwise heading as documented (ECharts turns markers counterclockwise, so the angle is negated).
 - A real `Worker` is accepted as a `StageWorker` and a `WorkerLike` without a cast.
 
 Fixes (omai-engine, `probprog`), from the author of the Gaussian-mixtures showcase story:
-
 - Gibbs: the closed-form update of mixture components (`mu.at(z)`) failed with a shape error when the likelihood's known
   spread was a value for each row (`sd.at(z)`, a spread for each group): the known parameter was taken for every row and not
   for the group. It is now taken for the group; when it differs between the rows of one group the site is updated by slice
@@ -903,7 +890,6 @@ Fixes (omai-engine, `probprog`), from the author of the Gaussian-mixtures showca
   new one, clamped, snapped, `minSize` kept, Escape cancels, a click draws nothing) and `onDrawEnd`.
 
 Structured prediction (omai-engine), all under `pgm/structured/`:
-
 - The CRF family has one home. `crf.ts` and its training moved from `pgm/models` to `pgm/structured` (still exported from
   `omai-engine/pgm`; the golden fixture is now `pgm/structured/crf`). Every model there offers the `StructuredOracle` contract
   (features, expected counts and log Z, an optional `clamped`, cost-augmented `decode`, `loss`), so one table of solvers trains
@@ -936,7 +922,6 @@ Structured prediction (omai-engine), all under `pgm/structured/`:
   `hyphenationTables` and `hyphenationPatternsEnUs` (TeX's US English patterns as the Liang baseline).
 
 From the notes site's last figures (omai-render):
-
 - Fix: `useChartProjection` returns a new projection after a redraw that moved the plotting box, so an overlay held as a stable
   element (`ResponsiveChart`'s `overlay` node) redraws its handles when the chart is resized or its colour bar changes (the
   handles were left 150 to 260 px off after a resize). A test measures `chartProjection` against real ECharts for a heatmap
@@ -957,7 +942,6 @@ From the notes site's last figures (omai-render):
 ## 0.1.11
 
 From the notes site's port off its local kit.
-
 - `FigureFrame` can be fluid: `width="fill"` or `height="auto"` makes the content the width of its container and the height its
   content makes, with no fixed box and no clipping, so a figure of several stacked `ResponsiveChart`s, controls and readouts
   fits. It keeps the title and its permalink, purpose, controls, readouts, caption and the export menu; it cannot expand to the
@@ -1028,7 +1012,6 @@ From the notes site's port off its local kit.
 ## 0.1.10
 
 What a notes page needs to use omai directly, with no local kit (the circular statistics page and decksmith).
-
 - `ResponsiveChart` (`omai-render/react`): a chart that fills its container. `build(fig)` makes the option for the measured
   width (rebuilt only when the width changes by a pixel), `narrowAspect` below `narrowBelow` (default 520 px), `square` for a
   square plotting area (`squarePlot` in `omai-render/figure`), and an `overlay` slot that gets `{ projection, size }` so draggable
@@ -1082,7 +1065,6 @@ What a notes page needs to use omai directly, with no local kit (the circular st
 ## 0.1.9
 
 Follow-ups from decksmith and from the circular statistics page.
-
 - `useLiveRun`: `stepsPerFrame: 'auto'` times the steps as they run and takes as many per frame as fit in `frameBudgetMs` (default
   8, at most `maxStepsPerFrame`, default 16), so a cheap algorithm plays fast and a dear one does not stall the page; no fixed
   number suits a method whose step cost varies with the data. `catchUpMs` (default 40) bounds the time one tick spends computing
@@ -1118,7 +1100,6 @@ Live playback is paced, so a playing session no longer spends its frames buildin
 main thread with a 5 ms step and a 3000-step run (30 steps a second), the median frame went from 23 ms to 8 ms, the buffer
 from about 880 steps ahead of the cursor to 15, and the steps computed in 8 s from 1119 to 249, with the cursor at the same
 place.
-
 - `useSession` and `useSessions` (main-thread producer, `'play'` start policy): while playing, computing stops once the head is
   `lookahead` steps ahead of the cursor and goes on when half of that is used. By default that is half a second of playback
   at the player's rate (at least 8 steps); `lookahead` in the hook options sets a number of steps, or `false` for the earlier
@@ -1134,7 +1115,6 @@ place.
 
 Fixes and additions from decksmith's work on 0.1.6, including orthogonal edge routing for diagrams. Everything is optional and the defaults draw as before, except the
 line height of colour-bar labels.
-
 - Sessions and players: `pause()`, `seek()` and `reset()` now win over a tick already queued, in `useLiveRun`,
   `usePlayback` and `SessionPlayer` (a `seek` after a `pause` could be overwritten by a late tick, so a run parked at the
   start or the end could land a few steps off). Every controller verb reads the current position and playing flag, not the
@@ -1168,7 +1148,6 @@ line height of colour-bar labels.
 ## 0.1.6
 
 Convolutional sparse coding and dictionary learning, ported from the AIFN engine. Nothing else in the packages changes.
-
 - `omai-engine/optim`: `convolutionalSynthesis` and its adjoint `convolutionalAnalysis`; `convolutionalSparseCode` (ISTA or
   FISTA, built on `proximalGradientAlgorithm` and `proxL1`) and `convolutionalDictionaryLearning`, each with an
   `Algorithm` form that serialises and resumes and logs on typed `cdl/` paths; `matchFilters` (learnt against known
@@ -1186,7 +1165,6 @@ Closes the gaps found by decksmith while it moved its slides onto omai 0.1.4, an
 website. Everything new is optional and the defaults draw as before, except where a line below says otherwise.
 
 Packaging and the agent index:
-
 - `omai-render` now ships `dist/react/maths.css`: the build copies stylesheets after `tsc` and fails if a `.css` import in
   `dist/` has no file. (0.1.4 imported a file it did not ship.)
 - The diffusion kit (`stochastic`: noise schedules, `forwardSample`, `weightedDiffusionLoss`, `ddimSampler`,
@@ -1195,7 +1173,6 @@ Packaging and the agent index:
   the power unless `root`; `optim`: always the root) are indexed and say which is which.
 
 Render:
-
 - `chrome={false}` on `FigureFrame` and `SceneFrame` draws the figure bare (no expand, export or settings buttons);
   `StructureView` takes `chrome={false}` and `zoomControls`.
 - Charts: axis labels follow `figure.fontSize` (`cartesian`, `subplots`); the literal 10 and 12 px sizes in the layers
@@ -1218,7 +1195,6 @@ Render:
   type size of every panel; `SessionPanels` takes `figure`. A finished run reports `progress` 1 against its own length.
 
 Structure diagrams (`omai-engine/scene` `structure` and `omai-render/structures`):
-
 - `StructureNode.position` and `layout: 'manual'`; `look` on nodes and edges (colour, stroke, dash, shape) with the
   shapes `none` (text only) and `stack`; multi-line labels (`\n`); `bidirectional` and `labelAt` on edges; `describe`
   takes `target` (an input to output edge, for an autoencoder).
@@ -1227,7 +1203,6 @@ Structure diagrams (`omai-engine/scene` `structure` and `omai-render/structures`
   little off where it was). The tree, bipartite, circular and force layouts honour `rankSep` and `nodeSep`.
 
 Engine:
-
 - Worlds: `valueStyle` for `toScene` and `worldView` values (a paint or a colour ramp, `range`, `maxOpacity`); a `NaN`
   among the values no longer switches all shading off; `greedyPath`. Scenes: `recolour`.
 - Belief propagation: `granularity: 'factor' | 'message'` takes smaller steps and ends in the same beliefs; every
@@ -1239,7 +1214,6 @@ Engine:
   keeps a state.
 
 Moving from the earlier library, what changes an answer:
-
 - Random draws come from keys, so a toy example's numbers differ from the old streams.
 - `linearModel`'s `alpha` is the penalty on the per-sample deviance: an old `l2` on a summed loss is `alpha = l2 / n`.
   Numbers are rounded half to even.
@@ -1250,7 +1224,6 @@ Moving from the earlier library, what changes an answer:
 
 The project is renamed omai (Observable Methods in Machine Learning); the repository is `njtwomey/omai`. Nothing else
 changes in what the code does. The renames are the breaking part:
-
 - The packages are `omai-engine`, `omai-render` and `omai-meta` (were `mdml-*`), so every import path changes:
   `omai-engine/tensor` for `mdml-engine/tensor`.
 - `MdmlError` is `OmaiError` and `isMdmlError` is `isOmaiError`.

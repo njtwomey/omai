@@ -12,10 +12,8 @@ import { allocate } from '../dtype.ts'
 import type { Shape } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
 
-type Floats = Float64Array
-
 /** One kernel: the float64 operands of `n` elements and the plain numbers of the update, and the outputs it allocates. */
-type Run = (x: readonly Floats[], s: readonly number[], n: number) => Floats[]
+type Run = (x: readonly Float64Array[], s: readonly number[], n: number) => Float64Array[]
 
 interface Spec {
   /** How many operand tensors and plain numbers the kernel takes. */
@@ -24,17 +22,17 @@ interface Spec {
   readonly run: Run
 }
 
-const fresh = (n: number): Floats => allocate('float64', n)
+const fresh = (n: number): Float64Array => allocate('float64', n)
 
 // numpy's sign: -0 gives +0 and NaN stays NaN.
 const sign = (x: number): number => (x > 0 ? 1 : x < 0 ? -1 : x === 0 ? 0 : x)
 
 // mu = m b1 + g (1 - b1), nu = v b2 + g^2 (1 - b2) and the update (mu / c1) / (sqrt(nu) / c2 + eps). A loop of its own for
 // each variant: a branch on the variant inside the loop doubles its time.
-function adam(x: readonly Floats[], s: readonly number[], n: number): Floats[] {
-  const g = x[0] as Floats
-  const m = x[1] as Floats
-  const v = x[2] as Floats
+function adam(x: readonly Float64Array[], s: readonly number[], n: number): Float64Array[] {
+  const g = x[0] as Float64Array
+  const m = x[1] as Float64Array
+  const v = x[2] as Float64Array
   const [b1 = 0, omb1 = 0, b2 = 0, omb2 = 0, c1 = 1, c2 = 1, eps = 0] = s
   const mu = fresh(n)
   const nu = fresh(n)
@@ -51,11 +49,11 @@ function adam(x: readonly Floats[], s: readonly number[], n: number): Floats[] {
 }
 
 // The same with the running maximum of nu (AMSGrad) under the square root: the update uses max(nu, vmax).
-function adamMax(x: readonly Floats[], s: readonly number[], n: number): Floats[] {
-  const g = x[0] as Floats
-  const m = x[1] as Floats
-  const v = x[2] as Floats
-  const vmax = x[3] as Floats
+function adamMax(x: readonly Float64Array[], s: readonly number[], n: number): Float64Array[] {
+  const g = x[0] as Float64Array
+  const m = x[1] as Float64Array
+  const v = x[2] as Float64Array
+  const vmax = x[3] as Float64Array
   const [b1 = 0, omb1 = 0, b2 = 0, omb2 = 0, c1 = 1, c2 = 1, eps = 0] = s
   const mu = fresh(n)
   const nu = fresh(n)
@@ -75,9 +73,9 @@ function adamMax(x: readonly Floats[], s: readonly number[], n: number): Floats[
 }
 
 // nu = v decay + g^2 (1 - decay) and the update g / (sqrt(nu) + eps).
-function rms(x: readonly Floats[], s: readonly number[], n: number): Floats[] {
-  const g = x[0] as Floats
-  const v = x[1] as Floats
+function rms(x: readonly Float64Array[], s: readonly number[], n: number): Float64Array[] {
+  const g = x[0] as Float64Array
+  const v = x[1] as Float64Array
   const [decay = 0, omd = 0, eps = 0] = s
   const nu = fresh(n)
   const update = fresh(n)
@@ -91,10 +89,10 @@ function rms(x: readonly Floats[], s: readonly number[], n: number): Floats[] {
 }
 
 // The same centred: the running mean mu = m + (g - m) (1 - decay) and the update g / (sqrt(nu - mu^2) + eps).
-function rmsCentred(x: readonly Floats[], s: readonly number[], n: number): Floats[] {
-  const g = x[0] as Floats
-  const v = x[1] as Floats
-  const m = x[2] as Floats
+function rmsCentred(x: readonly Float64Array[], s: readonly number[], n: number): Float64Array[] {
+  const g = x[0] as Float64Array
+  const v = x[1] as Float64Array
+  const m = x[2] as Float64Array
   const [decay = 0, omd = 0, eps = 0] = s
   const nu = fresh(n)
   const mu = fresh(n)
@@ -111,10 +109,14 @@ function rmsCentred(x: readonly Floats[], s: readonly number[], n: number): Floa
 }
 
 // mu = m + (g - m) (1 - b1) and nu = v b2 + g^2 (1 - b2), the two moments of NAdam and RAdam.
-function bothMoments(x: readonly Floats[], s: readonly number[], n: number): { mu: Floats; nu: Floats } {
-  const g = x[0] as Floats
-  const m = x[1] as Floats
-  const v = x[2] as Floats
+function bothMoments(
+  x: readonly Float64Array[],
+  s: readonly number[],
+  n: number,
+): { mu: Float64Array; nu: Float64Array } {
+  const g = x[0] as Float64Array
+  const m = x[1] as Float64Array
+  const v = x[2] as Float64Array
   const [omb1 = 0, b2 = 0, omb2 = 0] = s
   const mu = fresh(n)
   const nu = fresh(n)
@@ -137,9 +139,9 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 5,
 
     run: (x, s, n) => {
-      const g = x[0] as Floats
-      const m = x[1] as Floats
-      const u = x[2] as Floats
+      const g = x[0] as Float64Array
+      const m = x[1] as Float64Array
+      const u = x[2] as Float64Array
       const [b1 = 0, omb1 = 0, b2 = 0, eps = 0, c = 1] = s
       const mu = fresh(n)
       const nu = fresh(n)
@@ -162,7 +164,7 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 7,
 
     run: (x, s, n) => {
-      const g = x[0] as Floats
+      const g = x[0] as Float64Array
       const { mu, nu } = bothMoments(x, s, n)
       const [, , , c2 = 1, eps = 0, a = 0, b = 0] = s
       const update = fresh(n)
@@ -211,8 +213,8 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 1,
 
     run: (x, [eps = 0], n) => {
-      const g = x[0] as Floats
-      const acc = x[1] as Floats
+      const g = x[0] as Float64Array
+      const acc = x[1] as Float64Array
       const total = fresh(n)
       const update = fresh(n)
       for (let i = 0; i < n; i++) {
@@ -231,9 +233,9 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 3,
 
     run: (x, [rho = 0, omr = 0, eps = 0], n) => {
-      const g = x[0] as Floats
-      const v = x[1] as Floats
-      const u = x[2] as Floats
+      const g = x[0] as Float64Array
+      const v = x[1] as Float64Array
+      const u = x[2] as Float64Array
       const squareAvg = fresh(n)
       const update = fresh(n)
       const accDelta = fresh(n)
@@ -255,8 +257,8 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 4,
 
     run: (x, [b1 = 0, omb1 = 0, b2 = 0, omb2 = 0], n) => {
-      const g = x[0] as Floats
-      const m = x[1] as Floats
+      const g = x[0] as Float64Array
+      const m = x[1] as Float64Array
       const update = fresh(n)
       const mu = fresh(n)
       for (let i = 0; i < n; i++) {
@@ -274,8 +276,8 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 2,
 
     run: (x, [keep = 1, decay = 0], n) => {
-      const g = x[0] as Floats
-      const t = x[1] as Floats
+      const g = x[0] as Float64Array
+      const t = x[1] as Float64Array
       const trace = fresh(n)
       for (let i = 0; i < n; i++) trace[i] = (g[i] as number) * keep + (t[i] as number) * decay
       return [trace]
@@ -287,8 +289,8 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 2,
 
     run: (x, [keep = 1, decay = 0], n) => {
-      const g = x[0] as Floats
-      const t = x[1] as Floats
+      const g = x[0] as Float64Array
+      const t = x[1] as Float64Array
       const trace = fresh(n)
       const update = fresh(n)
       for (let i = 0; i < n; i++) {
@@ -305,8 +307,8 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 3,
 
     run: (x, [alpha = 0, oma = 0, tau = 0], n) => {
-      const g = x[0] as Floats
-      const v = x[1] as Floats
+      const g = x[0] as Float64Array
+      const v = x[1] as Float64Array
       const nu = fresh(n)
       const update = fresh(n)
       for (let i = 0; i < n; i++) {
@@ -324,8 +326,8 @@ const specs: Record<FusedUpdate, Spec> = {
     scalars: 1,
 
     run: (x, [w = 0], n) => {
-      const g = x[0] as Floats
-      const p = x[1] as Floats
+      const g = x[0] as Float64Array
+      const p = x[1] as Float64Array
       const out = fresh(n)
       for (let i = 0; i < n; i++) out[i] = (g[i] as number) + (p[i] as number) * w
       return [out]
@@ -359,7 +361,7 @@ export function fusedUpdateData(
   return {
     shape,
     data: spec.run(
-      inputs.map((t) => t.data as Floats),
+      inputs.map((t) => t.data as Float64Array),
       scalars,
       n,
     ),
