@@ -114,60 +114,75 @@ export function damerauLevenshtein<T>(
   const n = x.length
   const m = y.length
   if (options.restricted === true) {
-    const d = Array.from({ length: n + 1 }, (_, i) =>
-      Int32Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
-    )
-    const at = (i: number, j: number): number => d[i]?.[j] ?? 0
+    // Optimal string alignment: a cell needs the two rows above it, so three rows are kept.
+    let older = new Int32Array(m + 1)
+    let previous = new Int32Array(m + 1)
+    let row = new Int32Array(m + 1)
+    for (let j = 0; j <= m; j++) previous[j] = j
     for (let i = 1; i <= n; i++) {
-      const row = d[i] as Int32Array
+      row[0] = i
+      const xi = x[i - 1]
       for (let j = 1; j <= m; j++) {
-        const cost = x[i - 1] === y[j - 1] ? 0 : 1
-        let v = Math.min(at(i - 1, j) + 1, at(i, j - 1) + 1, at(i - 1, j - 1) + cost)
-        if (i > 1 && j > 1 && x[i - 1] === y[j - 2] && x[i - 2] === y[j - 1]) v = Math.min(v, at(i - 2, j - 2) + 1)
+        const cost = xi === y[j - 1] ? 0 : 1
+        let v = (previous[j - 1] as number) + cost
+        const deletion = (previous[j] as number) + 1
+        if (deletion < v) v = deletion
+        const insertion = (row[j - 1] as number) + 1
+        if (insertion < v) v = insertion
+        if (i > 1 && j > 1 && xi === y[j - 2] && x[i - 2] === y[j - 1]) {
+          const swap = (older[j - 2] as number) + 1
+          if (swap < v) v = swap
+        }
         row[j] = v
       }
+      const spare = older
+      older = previous
+      previous = row
+      row = spare
     }
-    return at(n, m)
+    return previous[m] as number
   }
-  // Lowrance-Wagner with the last row at which each element was seen.
+  // Lowrance-Wagner over one matrix of (n + 2) x (m + 2) cells, with the last row at which each element of b was seen in a.
   const big = n + m
-  const d = Array.from({ length: n + 2 }, () => new Int32Array(m + 2))
-  const at = (i: number, j: number): number => d[i]?.[j] ?? 0
-  const set = (i: number, j: number, v: number): void => {
-    const row = d[i]
-    if (row !== undefined) row[j] = v
-  }
-  set(0, 0, big)
+  const width = m + 2
+  const d = new Int32Array((n + 2) * width)
+  d[0] = big
   for (let i = 0; i <= n; i++) {
-    set(i + 1, 0, big)
-    set(i + 1, 1, i)
+    d[(i + 1) * width] = big
+    d[(i + 1) * width + 1] = i
   }
   for (let j = 0; j <= m; j++) {
-    set(0, j + 1, big)
-    set(1, j + 1, j)
+    d[j + 1] = big
+    d[width + j + 1] = j
   }
-  const lastRow = new Map<T | string, number>()
+  // Elements are matched as a Map matches its keys (SameValueZero: a NaN is the key of a NaN) where the last row is looked up,
+  // and as `===` where the cost of a cell is decided.
+  const lastRowOf = new Int32Array(m)
   for (let i = 1; i <= n; i++) {
+    const xi = x[i - 1] as T | string
     let lastCol = 0
+    const above = i * width
+    const here = (i + 1) * width
     for (let j = 1; j <= m; j++) {
-      const i1 = lastRow.get(y[j - 1] as T | string) ?? 0
+      const i1 = lastRowOf[j - 1] as number
       const j1 = lastCol
-      const same = x[i - 1] === y[j - 1]
+      const same = xi === y[j - 1]
       if (same) lastCol = j
-      set(
-        i + 1,
-        j + 1,
-        Math.min(
-          at(i, j) + (same ? 0 : 1),
-          at(i + 1, j) + 1,
-          at(i, j + 1) + 1,
-          at(i1, j1) + (i - i1 - 1) + 1 + (j - j1 - 1),
-        ),
-      )
+      let v = (d[above + j] as number) + (same ? 0 : 1)
+      const insertion = (d[here + j] as number) + 1
+      if (insertion < v) v = insertion
+      const deletion = (d[above + j + 1] as number) + 1
+      if (deletion < v) v = deletion
+      const transposition = (d[i1 * width + j1] as number) + (i - i1 - 1) + 1 + (j - j1 - 1)
+      if (transposition < v) v = transposition
+      d[here + j + 1] = v
     }
-    lastRow.set(x[i - 1] as T | string, i)
+    for (let j = 0; j < m; j++) {
+      const yj = y[j]
+      if (yj === xi || (Number.isNaN(yj) && Number.isNaN(xi))) lastRowOf[j] = i
+    }
   }
-  return at(n + 1, m + 1)
+  return d[(n + 1) * width + m + 1] as number
 }
 
 /**
