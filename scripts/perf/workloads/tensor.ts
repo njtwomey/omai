@@ -146,6 +146,7 @@ export const tensorWorkloads: readonly Workload[] = [
     id: 'tensor/softmax-1e5',
     group: g,
     title: 'softmax over the rows of a 1000 x 100 matrix, x 10',
+    changes: 'the row sums of 100 values add in the pairwise order of the tensor sums (last bits)',
     setup: async (use) => {
       const { softmax } = await use('tensor')
       const { key, normal } = await use('random')
@@ -157,6 +158,7 @@ export const tensorWorkloads: readonly Workload[] = [
     id: 'tensor/logsumexp',
     group: g,
     title: 'logsumexp over the rows of a 1000 x 100 matrix, x 10',
+    changes: 'the row sums of 100 values add in the pairwise order of the tensor sums (last bits)',
     setup: async (use) => {
       const { logsumexp } = await use('tensor')
       const { key, normal } = await use('random')

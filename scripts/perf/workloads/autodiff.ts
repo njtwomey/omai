@@ -63,6 +63,7 @@ export const autodiffWorkloads: readonly Workload[] = [
     id: 'autodiff/mlp-step',
     group: g,
     title: 'loss and gradient of an 8-32-32-1 network on 64 rows, x 50',
+    changes: 'the mean of the 64 squared errors adds in the pairwise order of the tensor sums (last bits)',
     setup: async (use) => {
       const { valueAndGrad } = await use('autodiff')
       const { add, matmul, mean, square, sub, tanh } = await use('tensor')
@@ -195,6 +196,8 @@ export const autodiffWorkloads: readonly Workload[] = [
     id: 'autodiff/lbfgs-rosenbrock-20',
     group: g,
     title: 'L-BFGS on the Rosenbrock function in 20 dimensions, x 3',
+    changes:
+      'the 19 terms of the objective add in the pairwise order of the tensor sums, and L-BFGS follows the last bits to a stopping point 6e-9 away',
     setup: async (use) => {
       const { lbfgs } = await use('optim')
       const { rosenbrock } = await use('datasets')

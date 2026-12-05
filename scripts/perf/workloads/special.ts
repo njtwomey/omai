@@ -60,6 +60,7 @@ export const specialWorkloads: readonly Workload[] = [
     id: 'special/normal-expectation',
     group: g,
     title: 'normalExpectation of x^2 and sin x by 20-point rules at 1,000 means and scales, x 200',
+    changes: 'the 20 weighted nodes add in the pairwise order of the tensor sums (last bits)',
     setup: async (use) => {
       const { normalExpectation } = await use('numerics/quadrature')
       const { mul, sin, add } = await use('tensor')
