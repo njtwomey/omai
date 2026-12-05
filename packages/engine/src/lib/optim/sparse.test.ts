@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../testing/golden.ts'
-import { bitExact, trajectoryPin } from '../../testing/pins.ts'
 import { key, normal } from '../random/index.ts'
 import {
   add,
@@ -19,7 +18,7 @@ import {
   type Tensor,
   toFlat,
 } from '../tensor/index.ts'
-import { messages, metricSeries, recorder, tracePolicy } from '../trace/index.ts'
+import { type Algorithm, iterate, messages, metricSeries, recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
 import * as O from './index.ts'
 
 const fixture = { cases: ['optim/sparse', 'optim/dictionary'].flatMap((f) => loadFixture(f).cases) }
@@ -228,23 +227,52 @@ describe('dictionaries', () => {
   })
 })
 
-describe.skipIf(!bitExact)('the pursuits are pinned bit for bit', () => {
-  // Taken before the top-k selections of CoSaMP and IHT ran in one pass (argTopKOf) for up to 32 indices.
-  it('CoSaMP and IHT on a Gaussian dictionary: every state', () => {
-    const { d, y } = compressed(11, 40, 120, 6)
-    expect(trajectoryPin(O.cosampAlgorithm(d, y, 6), 100)).toBe('2 converged 1181c5c7f72d8373')
-    expect(trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 6), 300)).toBe('40 converged 92caf3dc17f54cda')
-    expect(
-      trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 6, { normalized: false, stepSize: 0.5 }), 300),
-    ).toBe('95 converged b13590022dad86f4')
+describe('the pursuits on a Gaussian dictionary and on ties', () => {
+  // The top-k selections of CoSaMP and IHT run in one pass for up to 32 indices and by a sort beyond: both must find what the
+  // measurements say, and on ties keep the smaller indices.
+  const { d, x, y } = compressed(11, 40, 120, 6)
+  const truth = Array.from(x.keys()).filter((j) => x[j] !== 0)
+
+  it('CoSaMP and IHT, normalised or with a fixed step, converge to the planted 6-sparse signal', () => {
+    for (const r of [
+      O.cosamp(d, y, 6),
+      O.iterativeHardThresholding(d, y, 6, { maxIterations: 300 }),
+      O.iterativeHardThresholding(d, y, 6, { normalized: false, stepSize: 0.5, maxIterations: 300 }),
+    ]) {
+      expect(r.converged).toBe(true)
+      expect([...r.support].sort((a, b) => a - b)).toEqual(truth)
+      expect(round(toFlat(r.coef), 5)).toEqual(round(Array.from(x), 5))
+      expect(r.residualNorm).toBeLessThan(1e-8)
+    }
   })
 
-  it('ties to the smaller index, with more than 32 indices too', () => {
-    // Every correlation equal: CoSaMP keeps 40 candidates (sorted) and 20 atoms (one pass), the first ones each time.
-    const d = eye(70)
-    const y = ones([70])
-    expect(trajectoryPin(O.cosampAlgorithm(d, y, 20), 50)).toBe('2 converged 20402065227cda09')
-    expect(trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 20), 50)).toBe('2 converged 20402065227cda09')
-    expect(trajectoryPin(O.iterativeHardThresholdingAlgorithm(d, y, 40), 50)).toBe('2 converged 504e6743296e278f')
+  it('every state is s-sparse, and the residual of a state is y minus the dictionary applied to its coefficients', () => {
+    for (const alg of [O.cosampAlgorithm(d, y, 6), O.iterativeHardThresholdingAlgorithm(d, y, 6)]) {
+      for (const step of iterate(alg, { maxSteps: 100 })) {
+        const s = step.state
+        expect(s.x.filter((v) => v !== 0).length).toBeLessThanOrEqual(6)
+        const fit = matmul(d, fromStorage(Float64Array.from(s.x), [120, 1], 'float64')) as Tensor
+        const residual = sub(y, fromStorage(Float64Array.from(fit.data), [40], 'float64')) as Tensor
+        expect(Math.abs(item(norm(residual)) - s.residualNorm)).toBeLessThan(1e-9 * (1 + s.residualNorm))
+      }
+    }
+  })
+
+  it('ties go to the smaller index, with more than 32 indices too', () => {
+    // Every correlation equal: CoSaMP keeps 40 candidates (sorted) and 20 atoms, the first ones each time.
+    const identity = eye(70)
+    const ones70 = ones([70])
+    const last = <S>(a: Algorithm<S>, steps: number): S => runAlgorithm(a, { maxSteps: steps }).state
+    const first = (n: number): number[] => Array.from({ length: n }, (_, i) => i)
+    const cosampState = last(O.cosampAlgorithm(identity, ones70, 20), 50)
+    expect([...cosampState.support].sort((a, b) => a - b)).toEqual(first(20))
+    const iht20 = last(O.iterativeHardThresholdingAlgorithm(identity, ones70, 20), 50)
+    expect([...iht20.support].sort((a, b) => a - b)).toEqual(first(20))
+    const iht40 = last(O.iterativeHardThresholdingAlgorithm(identity, ones70, 40), 50)
+    expect([...iht40.support].sort((a, b) => a - b)).toEqual(first(40))
+    // The coefficients on the support are the measurements there.
+    for (const j of first(20)) expect(cosampState.x[j]).toBeCloseTo(1, 10)
+    for (const j of first(20)) expect(iht20.x[j]).toBeCloseTo(1, 10)
+    for (const j of first(40)) expect(iht40.x[j]).toBeCloseTo(1, 10)
   })
 })

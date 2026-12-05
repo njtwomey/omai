@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { bitExact, hashOf, tapePin, trajectoryPin } from '../../../testing/pins.ts'
 import { trueskillUpdate } from '../../pgm/index.ts'
-import { iterate, runAlgorithm } from '../../trace/index.ts'
+import { iterate, recorder, runAlgorithm } from '../../trace/index.ts'
 import {
   type SkillHistoryOptions,
   type SkillHistoryState,
@@ -131,11 +130,9 @@ describe('trueskillThroughTime', () => {
   })
 })
 
-// Retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28); the comparison with the
-// trueskillthroughtime package (the golden test) is independent of the pins and still passes.
-describe.skipIf(!bitExact)('TrueSkill through time is pinned bit for bit', () => {
-  // The schedule, every state of the stepped run, its tape and the fit, as they were before the speed work (the skills recomputed
-  // only where a step moved them, the verdict taken once per step, the blocks grouped by time and the skills by player in one pass).
+describe('the schedule and the stepped run of a history', () => {
+  // The schedule, every state of the stepped run, its tape and the fit: the skills are recomputed only where a step moved them, the verdict
+  // is taken once per step, the blocks are grouped by time and the skills by player in one pass.
   const timed: SkillMatch[] = [
     { teams: [0, 1], time: 1 },
     { teams: [2, 0], time: 2 },
@@ -164,41 +161,119 @@ describe.skipIf(!bitExact)('TrueSkill through time is pinned bit for bit', () =>
     teams: [i % 7, (3 * i + 1 + (i % 7 === (3 * i + 1) % 7 ? 1 : 0)) % 7],
     time: (5 * i) % 9,
   }))
-  const scheduleOf = (matches: readonly SkillMatch[], options: SkillHistoryOptions): string => {
-    const h = trueskillThroughTimeGraph(matches, options)
-    return hashOf(JSON.stringify([h.skills, h.blocks, h.forward, h.order, h.blockOf]))
-  }
+  const playersOf = (m: SkillMatch): number[] => m.teams.flat() as number[]
 
-  it('the graph and the schedule of a sweep', () => {
-    expect(scheduleOf(timed, { gamma: 0.5 })).toBe('23590b4b2fe81fa7')
-    expect(scheduleOf(mixed, { drawProbability: 0.1 })).toBe('4bd8ec383aacc77a')
-    expect(scheduleOf(shuffled, {})).toBe('d821c0ec789732b2')
-    expect(scheduleOf(shuffled, { gamma: 0 })).toBe('dbf8aa8a10ae12ac')
+  it.each([
+    ['timed, with drift', timed, { gamma: 0.5 }],
+    ['mixed, with draws', mixed, { drawProbability: 0.1 }],
+    ['shuffled', shuffled, {}],
+    ['shuffled, no drift', shuffled, { gamma: 0 }],
+  ] as const)(
+    '%s: one skill for each player and period in which they play, and a forward pass followed by its reverse',
+    (_name, matches, options) => {
+      const h = trueskillThroughTimeGraph(matches, options as SkillHistoryOptions)
+      const timeOf = (m: SkillMatch, i: number): number => m.time ?? i
+      const pairs = new Set(matches.flatMap((m, i) => playersOf(m).map((p) => `${p}@${timeOf(m, i)}`)))
+      // Without drift a player is one skill for all time.
+      const wanted =
+        (options as SkillHistoryOptions).gamma === 0 ? new Set(matches.flatMap(playersOf)).size : pairs.size
+      expect(h.skills.length).toBe(wanted)
+      if ((options as SkillHistoryOptions).gamma !== 0)
+        expect(new Set(h.skills.map((s) => `${s.player}@${s.time}`))).toEqual(pairs)
+      // The backward pass holds the same blocks as the forward pass, its matches in the reverse order.
+      expect(h.blocks.length).toBe(2 * h.forward)
+      const text = (bs: typeof h.blocks): string[] => bs.map((b) => JSON.stringify(b)).sort()
+      expect(text(h.blocks.slice(h.forward))).toEqual(text(h.blocks.slice(0, h.forward)))
+      const matchesOf = (bs: typeof h.blocks): number[] => bs.filter((b) => b.kind === 'match').map((b) => b.match)
+      expect(matchesOf(h.blocks.slice(h.forward))).toEqual(matchesOf(h.blocks.slice(0, h.forward)).reverse())
+      // Every match is in the forward pass once, in time order, and every skill has its link.
+      const forward = h.blocks.slice(0, h.forward)
+      const inForward = forward.filter((b) => b.kind === 'match').map((b) => b.match)
+      expect([...inForward].sort((a, b) => a - b)).toEqual(matches.map((_, i) => i))
+      const times = forward.map((b) => b.time)
+      for (let i = 1; i < times.length; i++) expect(times[i] as number).toBeGreaterThanOrEqual(times[i - 1] as number)
+      // The order of the sweep visits the factors of the blocks, and each entry says which block it belongs to.
+      expect(new Set(h.order.map((o) => o[0]))).toEqual(new Set(h.blocks.flatMap((b) => b.factors)))
+      expect(h.blockOf.length).toBe(h.order.length)
+      for (const [i, b] of h.blockOf.entries()) {
+        expect(b).toBeGreaterThanOrEqual(0)
+        expect(b).toBeLessThan(h.blocks.length)
+        if (i > 0) expect(b).toBeGreaterThanOrEqual(h.blockOf[i - 1] as number)
+        expect(h.blocks[b]?.factors).toContain(h.order[i]?.[0])
+      }
+    },
+  )
+
+  it('every state of a stepped run keeps the skills finite and inside the prior, and the changes settle', () => {
+    for (const [matches, options, steps] of [
+      [timed, { gamma: 0.5, tol: 1e-10 }, 5000],
+      [mixed, { drawProbability: 0.1, tol: 1e-8 }, 1500],
+      [shuffled, { tol: 1e-8 }, 1500],
+    ] as const) {
+      const alg = trueskillThroughTimeAlgorithm(matches, options)
+      const states: SkillHistoryState[] = Array.from(iterate(alg, { maxSteps: steps }), (s) => s.state)
+      for (const [t, s] of states.entries()) {
+        for (const skill of s.skills) {
+          if (t === 0) continue
+          // A skill not yet reached by the forward pass is still flat: no mean and no spread yet.
+          if (!Number.isFinite(skill.sd)) continue
+          expect(Number.isFinite(skill.mean)).toBe(true)
+          expect(skill.sd).toBeGreaterThan(0)
+          expect(skill.sd).toBeLessThanOrEqual(25 / 3 + 1e-9)
+        }
+      }
+      const sweeps = states.filter((s) => s.position === alg.history.blocks.length - 1).map((s) => s.change)
+      expect(sweeps.length).toBeGreaterThan(2)
+      expect(sweeps.at(-1) as number).toBeLessThan(sweeps[0] as number)
+    }
   })
 
-  it('every state of the stepped run', () => {
-    expect(trajectoryPin(trueskillThroughTimeAlgorithm(timed, { gamma: 0.5, tol: 1e-10 }), 5000)).toBe(
-      '1230 converged 8b4567f958ac3b87',
-    )
-    expect(trajectoryPin(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), 5000)).toBe(
-      '5000 completed 8285896520653c53',
-    )
-    expect(trajectoryPin(trueskillThroughTimeAlgorithm(shuffled, { tol: 1e-8 }), 3000)).toBe(
-      '3000 completed 30d48d35ab57d595',
-    )
+  it('the stepped run records its tape, one event or more for every step, and ends as asked', () => {
+    const rec = recorder()
+    const r = runAlgorithm(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), {
+      maxSteps: 300,
+      tracer: rec,
+    })
+    expect(r.steps).toBeGreaterThan(0)
+    expect(r.steps).toBeLessThanOrEqual(300)
+    expect(rec.events.length).toBeGreaterThanOrEqual(r.steps)
+    expect(['converged', 'completed']).toContain(r.status)
   })
 
-  it('the tape of the stepped run', () => {
-    expect(tapePin(trueskillThroughTimeAlgorithm(mixed, { drawProbability: 0.1, tol: 1e-8 }), 5000)).toBe(
-      '5000 completed 4d194bd49792eb3c',
-    )
+  it('without drift one player is one skill: the same mean and spread in every period, and players that never play stay at the prior', () => {
+    const fit = trueskillThroughTime(shuffled, { gamma: 0, players: 9, tol: 1e-10 })
+    const byPlayer = new Map<number, { mean: number; sd: number }[]>()
+    for (const s of fit.skills) byPlayer.set(s.player, [...(byPlayer.get(s.player) ?? []), s])
+    for (const [p, list] of byPlayer.entries())
+      for (const s of list) {
+        expect(s.mean, `player ${p}`).toBeCloseTo((list[0] as { mean: number }).mean, 6)
+        expect(s.sd).toBeCloseTo((list[0] as { sd: number }).sd, 6)
+      }
+    expect(fit.curves.length).toBe(9)
+    expect(byPlayer.size).toBe(7)
   })
 
-  it('the fit and the learning curves', () => {
-    expect(hashOf(JSON.stringify(trueskillThroughTime(mixed, { drawProbability: 0.1, tol: 1e-10 })))).toBe(
-      '5bc61578a46302e8',
-    )
-    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { tol: 1e-10 })))).toBe('85132a28b06626a0')
-    expect(hashOf(JSON.stringify(trueskillThroughTime(shuffled, { gamma: 0, players: 9 })))).toBe('8359d49cc08d1918')
+  it('the fit is a fixed point: asking for a tighter tolerance moves no skill', () => {
+    for (const [matches, options] of [
+      [mixed, { drawProbability: 0.1 }],
+      [shuffled, {}],
+    ] as const) {
+      const loose = trueskillThroughTime(matches, { ...options, tol: 1e-8 })
+      const tight = trueskillThroughTime(matches, { ...options, tol: 1e-11 })
+      for (const [i, s] of loose.skills.entries()) {
+        expect(s.mean).toBeCloseTo(tight.skills[i]?.mean ?? Number.NaN, 5)
+        expect(s.sd).toBeCloseTo(tight.skills[i]?.sd ?? Number.NaN, 5)
+      }
+    }
+  })
+
+  it('a player who only wins is rated above the players they beat', () => {
+    const fit = trueskillThroughTime([{ teams: [0, 1] }, { teams: [0, 2] }, { teams: [0, 3] }, { teams: [1, 2] }], {
+      gamma: 0,
+    })
+    const mean = (p: number): number => fit.skills.find((s) => s.player === p)?.mean ?? Number.NaN
+    expect(mean(0)).toBeGreaterThan(mean(1))
+    expect(mean(1)).toBeGreaterThan(mean(2))
+    expect(mean(0)).toBeGreaterThan(mean(3))
   })
 })

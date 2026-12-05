@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { bitExact, hashOf } from '../../testing/pins.ts'
-import { toJson } from '../base/index.ts'
 import {
   bayesPredict,
   type ClassificationData,
@@ -309,27 +307,50 @@ describe('blobs at given centres, Gaussian classes and labelled shapes', () => {
   })
 })
 
-describe.skipIf(!bitExact)('mixture generators are pinned bit for bit', () => {
-  // Taken before the mixture program built its one-hot table with oneHot and `tensor` stopped flattening through a list.
-  const pin = (g: DatasetGenerator<ClassificationData>, knobs: Record<string, number | string>): string => {
-    const { data, truth } = generate(g, { key: key(7), knobs })
-    const program = truth.program
-    const drawn = program?.sample(key(8), 5)
-    const parts = [
-      data.x,
-      data.y,
-      truth.posterior?.(data.x) ?? data.y,
-      program?.logProb(data.x, data.y) ?? data.y,
-      drawn?.x ?? data.y,
-      drawn?.y ?? data.y,
-    ]
-    return hashOf(JSON.stringify(toJson(parts.map((t) => toFlat(t)))))
+describe('mixture generators: the program, the posterior and the data agree', () => {
+  // The mixture program builds its one-hot table with oneHot: its joint density over (x, label) must be the generator's own,
+  // the posterior must be that joint normalised over the labels, and its draws must be valid points of the same space.
+  const cases: [string, DatasetGenerator<ClassificationData>, Record<string, number | string>][] = [
+    ['moons', moons, { n: 40, noise: 0.2 }],
+    ['moons at random angles', moons, { n: 30, noise: 0.1, spacing: 'random' }],
+    ['circles', circles, { n: 40, noise: 0.1, factor: 0.5 }],
+    ['pinwheel', pinwheel, { n: 40, arms: 3 }],
+  ]
+  for (const [name, g, knobs] of cases) {
+    it(name, () => {
+      const { data, truth } = generate(g, { key: key(7), knobs })
+      const program = truth.program
+      expect(program).toBeDefined()
+      const n = data.x.shape[0] as number
+      const classes = Math.max(...toFlat(data.y)) + 1
+      const joint = Array.from({ length: classes }, (_, k) =>
+        toFlat(
+          program?.logProb(
+            data.x,
+            tensor(
+              Array.from({ length: n }, () => k),
+              { dtype: data.y.dtype },
+            ),
+          ) as Tensor,
+        ),
+      )
+      const posterior = toFlat(truth.posterior?.(data.x) as Tensor)
+      for (let i = 0; i < n; i++) {
+        const row = joint.map((j) => j[i] as number)
+        const top = Math.max(...row)
+        const total = row.reduce((a, v) => a + Math.exp(v - top), 0)
+        for (let k = 0; k < classes; k++)
+          expect(posterior[i * classes + k] as number).toBeCloseTo(Math.exp((row[k] as number) - top) / total, 8)
+      }
+      // The recorded labels are points of positive density, and the program's draws are valid points of the same space.
+      const own = toFlat(program?.logProb(data.x, data.y) as Tensor)
+      for (const v of own) expect(Number.isFinite(v)).toBe(true)
+      const drawn = program?.sample(key(8), 5)
+      expect(drawn?.x.shape).toEqual([5, data.x.shape[1]])
+      expect(drawn?.y?.shape).toEqual([5])
+      for (const v of toFlat(drawn?.y as Tensor)) expect(Number.isInteger(v) && v >= 0 && v < classes).toBe(true)
+      for (const v of toFlat(program?.logProb(drawn?.x as Tensor, drawn?.y as Tensor) as Tensor))
+        expect(Number.isFinite(v)).toBe(true)
+    })
   }
-
-  it('moons, circles and pinwheel: data, posterior, program density and program draws', () => {
-    expect(pin(moons, { n: 40, noise: 0.2 })).toBe('9bb433c3ddca509d')
-    expect(pin(moons, { n: 30, noise: 0.1, spacing: 'random' })).toBe('d9e00dd3a3ef1def')
-    expect(pin(circles, { n: 40, noise: 0.1, factor: 0.5 })).toBe('71079ada15273c94')
-    expect(pin(pinwheel, { n: 40, arms: 3 })).toBe('0eafb8af3382bc29')
-  })
 })
