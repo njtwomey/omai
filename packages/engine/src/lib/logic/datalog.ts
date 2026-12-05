@@ -9,7 +9,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { condensation, digraph, topologicalSort } from '../graph/index.ts'
 import { type Structure, type StructureEdge, type StructureNode, structure } from '../scene/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
-import { type Bindings, evaluationOrder, factKey, instantiate, joinRule, Store } from './_relations.ts'
+import { type Bindings, evaluationOrder, factKey, instantiate, joinRule, type Relation, Store } from './_relations.ts'
 import { parseProgram, parseQuery } from './parse.ts'
 import {
   type Clause,
@@ -310,8 +310,11 @@ interface DatalogMachine extends DatalogState {
   delta: Fact[]
   history: DatalogRound[]
   readonly store: Store
-  /** The current stratum's facts before the last round's additions (semi-naive's "old" relations). */
-  old: Store
+  /**
+   * How many facts each predicate of the current stratum had before the last round's additions: the first so many of
+   * its facts are semi-naive's "old" relation, the rest the last round's new facts.
+   */
+  readonly oldLength: Map<string, number>
 }
 
 const DATALOG_SCHEMA: TraceSchema = channels({
@@ -342,41 +345,41 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
   const round = (s: DatalogMachine): Fact[] => {
     const k = s.stratum
     const inStratum = (pred: string): boolean => stratumOf.get(pred) === k
-    const derived: { fact: Fact; d: Derivation }[] = []
+    const derived: { fact: Fact; key: string; d: Derivation }[] = []
     const seen = new Set<string>()
     const holds = (f: Fact): boolean => s.store.has(f)
-    const delta = new Store()
-    for (const f of s.delta) delta.add(f, null)
+    const oldLength = (pred: string): number => s.oldLength.get(pred) ?? 0
     for (const { rule, index, order } of rules.filter((r) => r.k === k)) {
       const recursive = rule.body.flatMap((l, i) => (l.kind === 'pos' && inStratum(indicator(l.atom)) ? [i] : []))
       const emit = (b: Bindings, premises: readonly Fact[]): void => {
         const fact = instantiate(rule.head, b)
-        const key = factKey(fact)
-        if (s.store.has(fact) || seen.has(key)) return
+        const key = s.store.keyOf(fact)
+        if (s.store.hasKey(key) || seen.has(key)) return
         seen.add(key)
-        derived.push({ fact, d: { rule: index, premises: [...premises], round: s.round + 1 } })
+        derived.push({ fact, key, d: { rule: index, premises: [...premises], round: s.round + 1 } })
       }
-      if (method === 'naive' || s.round === 0) joinRule(rule, order, (_, pred) => s.store.get(pred), holds, emit)
+      if (method === 'naive' || s.round === 0) joinRule(rule, order, (_, pred) => s.store.view(pred), holds, emit)
       else {
         // Semi-naive: one join per recursive literal j, which reads last round's new facts; recursive literals before
         // it read the full relations and those after it the relations as they were before the last round.
         for (const j of recursive) {
-          const source = (i: number, pred: string): readonly Fact[] =>
+          // A literal with no new facts since the last round gives a join with no solutions: skip it.
+          const pred = indicator((rule.body[j] as { atom: Term }).atom)
+          if (s.store.get(pred).length <= oldLength(pred)) continue
+          const source = (i: number, pred: string): Relation =>
             !inStratum(pred)
-              ? s.store.get(pred)
+              ? s.store.view(pred)
               : i === j
-                ? delta.get(pred)
+                ? s.store.view(pred, oldLength(pred))
                 : i < j
-                  ? s.store.get(pred)
-                  : s.old.get(pred)
+                  ? s.store.view(pred)
+                  : s.store.view(pred, 0, oldLength(pred))
           joinRule(rule, order, source, holds, emit)
         }
       }
     }
-    const old = new Store()
-    for (const pred of p.strata[k] ?? []) for (const f of s.store.get(pred)) old.add(f, null)
-    s.old = old
-    for (const { fact, d } of derived) s.store.add(fact, d)
+    for (const pred of p.strata[k] ?? []) s.oldLength.set(pred, s.store.get(pred).length)
+    for (const { fact, key, d } of derived) s.store.add(fact, d, key)
     return derived.map((x) => x.fact)
   }
   return {
@@ -400,7 +403,7 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
         delta: [],
         history: [],
         store,
-        old: new Store(),
+        oldLength: new Map(),
       }
     },
     step: (s) => {
@@ -480,13 +483,17 @@ export function evaluateDatalog(program: DatalogProgram | string, options: Datal
   const p = typeof program === 'string' ? datalog(program) : program
   const { method: _m, maxFacts: _f, ...run } = options
   const { state } = runAlgorithm(datalogMachine(p, options), { ...run, maxSteps: Number.MAX_SAFE_INTEGER })
+  const { store } = state
   return {
     status: state.status === 'fixpoint' ? 'fixpoint' : 'budget',
-    model: state.store.byPred,
+    model: store.byPred,
     facts: state.facts,
     rounds: state.history.length,
     history: state.history,
-    derivations: state.store.derivations,
+    // The facts' text is written when the derivations are first read, not for every fact of the run.
+    get derivations(): ReadonlyMap<string, Derivation> {
+      return store.derivations
+    },
     program: p,
   }
 }

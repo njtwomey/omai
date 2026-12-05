@@ -18,7 +18,7 @@ import {
   stateToJson,
   type TraceSchema,
 } from '../trace/index.ts'
-import { type Clause, type Compound, type Term, termToString, termVariables, type Var } from './terms.ts'
+import { type Atom, type Clause, type Compound, type Term, termToString, termVariables, type Var } from './terms.ts'
 
 /**
  * A substitution: variable names bound to terms. Bindings may be triangular (a bound term can mention other bound
@@ -70,7 +70,9 @@ export function walk(t: Term, s: Substitution | BindingStore): Term {
 
 /**
  * Apply a substitution to a term, resolving bindings fully (cycles from unification without the occurs check are
- * written as the variable itself at the point of recurrence).
+ * written as the variable itself at the point of recurrence). Subterms the substitution leaves unchanged are shared
+ * with the input. The walk follows the last argument of each compound in a loop, so a list of any length (a spine of
+ * 40,000 cells, say) does not deepen the call stack: only the nesting of the other arguments does.
  *
  * @param t - The term.
  * @param s - The substitution.
@@ -83,23 +85,184 @@ export function walk(t: Term, s: Substitution | BindingStore): Term {
  */
 export function applySubstitution(t: Term, s: Substitution | BindingStore): Term {
   const active = new Set<string>()
+  // The variables made active, innermost last; each `go` removes what it added when its chain is done.
+  const opened: string[] = []
   const go = (x: Term): Term => {
-    if (x.kind === 'var') {
-      const b = s.get(x.name)
-      if (b === undefined || active.has(x.name)) return x
-      active.add(x.name)
-      const r = go(b)
-      active.delete(x.name)
-      return r
+    if (x.kind === 'atom' || x.kind === 'num') return x
+    const base = opened.length
+    // The compounds met along the last argument, outermost last: each with the rebuilt copy of its other arguments
+    // (null while none changed). Variables stay active until the whole chain is done, as they would in a recursion.
+    let above: Frame | null = null
+    let result: Term = x
+    for (;;) {
+      while (result.kind === 'var') {
+        const b = s.get(result.name)
+        if (b === undefined || active.has(result.name)) break
+        active.add(result.name)
+        opened.push(result.name)
+        result = b
+      }
+      if (result.kind !== 'compound' || result.args.length === 0) break
+      const cell: Compound = result
+      const args = cell.args
+      const last = args.length - 1
+      let out: Term[] | null = null
+      for (let i = 0; i < last; i++) {
+        const a = args[i] as Term
+        const r = go(a)
+        if (out === null) {
+          if (r === a) continue
+          out = args.slice()
+        }
+        out[i] = r
+      }
+      const tail = args[last] as Term
+      above = { cell, out, above }
+      result = tail
     }
-    if (x.kind !== 'compound') return x
-    let changed = false
-    const args = x.args.map((a) => {
-      const r = go(a)
-      if (r !== a) changed = true
-      return r
-    })
-    return changed ? { kind: 'compound', functor: x.functor, args } : x
+    for (let f = above; f !== null; f = f.above) {
+      const c = f.cell
+      const last = c.args.length - 1
+      let out = f.out
+      if (out === null) {
+        if (result === c.args[last]) {
+          result = c
+          continue
+        }
+        out = c.args.slice()
+      }
+      out[last] = result
+      result = { kind: 'compound', functor: c.functor, args: out }
+    }
+    while (opened.length > base) active.delete(opened.pop() as string)
+    return result
+  }
+  return go(t)
+}
+
+/** One compound met along the last-argument chain of {@link applySubstitution}, with the one before it. */
+interface Frame {
+  readonly cell: Compound
+  readonly out: Term[] | null
+  readonly above: Frame | null
+}
+
+/** A ground term a {@link Bindings} made from a compound, and for how long that holds. */
+interface Resolved {
+  readonly result: Term
+  /** The height of the trail when the result was made, and the stamp of the entry on top of it then (0: forever). */
+  readonly top: number
+  readonly stamp: number
+}
+
+/** One compound met along the last-argument chain of {@link Bindings.resolveShared}. */
+interface SharedFrame {
+  readonly cell: Compound
+  readonly out: Term[] | null
+  /** Whether the arguments before the last, as resolved, have no variable. */
+  readonly ground: boolean
+  /** Whether the cell was reached through a bound variable (only those are looked up and remembered). */
+  readonly hopped: boolean
+  readonly above: SharedFrame | null
+}
+
+/**
+ * The term {@link applySubstitutionBounded} writes in place of a part it cut: the atom `...`.
+ *
+ * @example
+ * ```ts
+ * import { ELLIPSIS, termToString } from 'omai-engine/logic'
+ * termToString(ELLIPSIS) // => '...'
+ * ```
+ */
+export const ELLIPSIS: Atom = { kind: 'atom', name: '...' }
+
+/**
+ * Apply a substitution like {@link applySubstitution}, but write at most `budget` nodes (atoms, numbers, variables and
+ * compounds of the result), so a goal that carries a long list costs the same as one that carries a short one. The term
+ * is written depth first, left to right, and where the budget runs out the rest is cut: a compound is opened only when
+ * the budget still covers it and one node for each of its arguments and for each argument still to come in the
+ * compounds above it, so every argument shows at least as far as its own top, and what does not fit is the atom
+ * {@link ELLIPSIS} (a cut list reads `[1,2,3|...]`). A term that fits comes out exactly as {@link applySubstitution}
+ * gives it, subterms shared with the input included.
+ *
+ * @param t - The term.
+ * @param s - The substitution.
+ * @param budget - The most nodes to write (at least 1; `Infinity` cuts nothing).
+ * @returns The instantiated term, cut where it exceeds the budget.
+ * @throws OmaiError with code `value` when the budget is below 1 or not a number.
+ * @example
+ * ```ts
+ * import { applySubstitutionBounded, parseTerm, termToString } from 'omai-engine/logic'
+ * const s = new Map([['L', parseTerm('[1,2,3,4,5,6,7,8]')]])
+ * termToString(applySubstitutionBounded(parseTerm('len(L, K)'), s, 100)) // => 'len([1,2,3,4,5,6,7,8],K)'
+ * termToString(applySubstitutionBounded(parseTerm('len(L, K)'), s, 10)) // => 'len([1,2,3|...],K)'
+ * ```
+ */
+export function applySubstitutionBounded(t: Term, s: Substitution | BindingStore, budget: number): Term {
+  if (!(budget >= 1)) throw new OmaiError('value', `applySubstitutionBounded: budget must be at least 1, got ${budget}`)
+  const active = new Set<string>()
+  const opened: string[] = []
+  // Nodes still to write, and the arguments of the compounds opened so far that are still to come (each needs a node).
+  let left = budget
+  let pending = 0
+  const go = (x: Term): Term => {
+    const base = opened.length
+    let above: Frame | null = null
+    let result: Term = x
+    for (;;) {
+      while (result.kind === 'var') {
+        const b = s.get(result.name)
+        if (b === undefined || active.has(result.name)) break
+        active.add(result.name)
+        opened.push(result.name)
+        result = b
+      }
+      if (result.kind !== 'compound' || result.args.length === 0) {
+        left -= 1
+        break
+      }
+      const cell: Compound = result
+      const args = cell.args
+      const last = args.length - 1
+      if (left < 2 + last + pending) {
+        left -= 1
+        result = ELLIPSIS
+        break
+      }
+      left -= 1
+      pending += args.length
+      let out: Term[] | null = null
+      for (let i = 0; i < last; i++) {
+        const a = args[i] as Term
+        pending -= 1
+        const r = go(a)
+        if (out === null) {
+          if (r === a) continue
+          out = args.slice()
+        }
+        out[i] = r
+      }
+      pending -= 1
+      above = { cell, out, above }
+      result = args[last] as Term
+    }
+    for (let f = above; f !== null; f = f.above) {
+      const c = f.cell
+      const last = c.args.length - 1
+      let out = f.out
+      if (out === null) {
+        if (result === c.args[last]) {
+          result = c
+          continue
+        }
+        out = c.args.slice()
+      }
+      out[last] = result
+      result = { kind: 'compound', functor: c.functor, args: out }
+    }
+    while (opened.length > base) active.delete(opened.pop() as string)
+    return result
   }
   return go(t)
 }
@@ -227,6 +390,11 @@ export function unify(
 export class Bindings implements BindingStore {
   private readonly map = new Map<string, Term>()
   private readonly trail: (string | (() => void))[] = []
+  // A number for each trail entry, new each time an entry is pushed: an entry still there under the same number has not
+  // been popped since, and then nothing below it has been either.
+  private readonly stamps: number[] = []
+  private stamp = 0
+  private readonly memo = new WeakMap<Compound, Resolved>()
 
   /** The binding of a variable, if any. */
   get(name: string): Term | undefined {
@@ -237,11 +405,13 @@ export class Bindings implements BindingStore {
   bind(name: string, t: Term): void {
     this.map.set(name, t)
     this.trail.push(name)
+    this.stamps[this.trail.length - 1] = ++this.stamp
   }
 
   /** Record an action to run when the trail is unwound past this point. */
   onUndo(f: () => void): void {
     this.trail.push(f)
+    this.stamps[this.trail.length - 1] = ++this.stamp
   }
 
   /** The current trail height. */
@@ -271,6 +441,119 @@ export class Bindings implements BindingStore {
   /** Apply the bindings to a term fully. */
   resolve(t: Term): Term {
     return applySubstitution(t, this)
+  }
+
+  /**
+   * Apply the bindings to a term fully, as {@link Bindings.resolve} does and with the same result, remembering the
+   * ground terms it makes: a compound reached through a bound variable whose resolution has no variable (so nothing can
+   * be bound inside it later) is kept, and found again as long as none of the bindings it used has been undone. A long
+   * list that a run carries from goal to goal is then resolved once, not once for each goal.
+   *
+   * @param t - The term.
+   * @returns The instantiated term, equal to the one {@link Bindings.resolve} gives.
+   * @example
+   * ```ts
+   * import { Bindings, parseTerm, termToString } from 'omai-engine/logic'
+   * const b = new Bindings()
+   * b.unify(parseTerm('p(L)'), parseTerm('p([1,2|T])'))
+   * b.unify(parseTerm('T'), parseTerm('[3]'))
+   * termToString(b.resolveShared(parseTerm('len(L, K)'))) // => 'len([1,2,3],K)'
+   * ```
+   */
+  resolveShared(t: Term): Term {
+    const top = this.trail.length
+    const stamp = top === 0 ? 0 : (this.stamps[top - 1] as number)
+    const active = new Set<string>()
+    const opened: string[] = []
+    // Whether the term the last call of `go` returned has no variable.
+    let ground = true
+    const go = (x: Term): Term => {
+      if (x.kind === 'atom' || x.kind === 'num') {
+        ground = true
+        return x
+      }
+      const base = opened.length
+      let above: SharedFrame | null = null
+      let result: Term = x
+      let hopped = false
+      let tailGround = false
+      for (;;) {
+        while (result.kind === 'var') {
+          const b = this.map.get(result.name)
+          if (b === undefined || active.has(result.name)) break
+          active.add(result.name)
+          opened.push(result.name)
+          result = b
+          hopped = true
+        }
+        if (result.kind !== 'compound' || result.args.length === 0) {
+          tailGround = result.kind !== 'var'
+          break
+        }
+        if (hopped) {
+          const known = this.memo.get(result)
+          if (known !== undefined && this.holds(known)) {
+            result = known.result
+            tailGround = true
+            break
+          }
+        }
+        const cell: Compound = result
+        const args = cell.args
+        const last = args.length - 1
+        let out: Term[] | null = null
+        let argsGround = true
+        for (let i = 0; i < last; i++) {
+          const a = args[i] as Term
+          const r = go(a)
+          if (!ground) argsGround = false
+          if (out === null) {
+            if (r === a) continue
+            out = args.slice()
+          }
+          out[i] = r
+        }
+        above = { cell, out, ground: argsGround, hopped, above }
+        result = args[last] as Term
+        hopped = false
+      }
+      let allGround = tailGround
+      for (let f = above; f !== null; f = f.above) {
+        const c = f.cell
+        const last = c.args.length - 1
+        let out = f.out
+        if (out === null) {
+          if (result === c.args[last]) result = c
+          else {
+            out = c.args.slice()
+            out[last] = result
+            result = { kind: 'compound', functor: c.functor, args: out }
+          }
+        } else {
+          out[last] = result
+          result = { kind: 'compound', functor: c.functor, args: out }
+        }
+        allGround = allGround && f.ground
+        // A ground compound that came out unchanged has no variable at all, and holds for ever.
+        if (allGround && f.hopped)
+          this.memo.set(c, result === c ? { result, top: 0, stamp: 0 } : { result, top, stamp })
+      }
+      while (opened.length > base) active.delete(opened.pop() as string)
+      ground = allGround
+      return result
+    }
+    return go(t)
+  }
+
+  // Whether a remembered resolution still holds: the entry on top of the trail then is still there, so none of the
+  // bindings below it (the ones the resolution used) has been undone.
+  private holds(r: Resolved): boolean {
+    return r.top === 0 || (r.top <= this.trail.length && this.stamps[r.top - 1] === r.stamp)
+  }
+
+  /** Apply the bindings to a term, writing at most `budget` nodes (see {@link applySubstitutionBounded}). */
+  resolveBounded(t: Term, budget: number): Term {
+    return applySubstitutionBounded(t, this, budget)
   }
 
   /** The number of bound variables. */

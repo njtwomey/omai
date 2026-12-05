@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { messages, policies, recorder, validateAgainstSchema } from '../trace/index.ts'
-import { consult, prove, sldAlgorithm, sldTree, solve, termToString } from './index.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { messages, policies, recorder, runAlgorithm, validateAgainstSchema } from '../trace/index.ts'
+import { Bindings, consult, prove, type SolveOptions, sldAlgorithm, sldTree, solve, termToString } from './index.ts'
 
 const texts = (program: string, query: string, options = {}): string[] =>
   solve(program, query, options).answers.map((a) => a.text)
@@ -237,5 +237,198 @@ describe('SLD resolution', () => {
     expect(() => consult('atom(x).')).toThrow(/built-in/)
     expect(() => consult('p :- .')).toThrow(/syntax/)
     expect(() => prove('loop :- loop.', 'loop', { maxSteps: 100 })).toThrow(/budget/)
+  })
+})
+
+/** The messages of a recorded run as lines: the port, the goal as written, the depth and what else the message carries. */
+function portLines(program: string, query: string, options: SolveOptions = {}): string[] {
+  const rec = recorder()
+  solve(program, query, { tracer: rec, policy: policies.teaching, ...options })
+  return messages(rec.run()).map((m) => {
+    const p = m.payload as Record<string, unknown>
+    const parts = [m.kind]
+    if (p['goal'] !== undefined) parts.push(` ${p['goal']}`)
+    if (p['depth'] !== undefined) parts.push(` @${p['depth']}`)
+    if (p['via'] !== undefined) parts.push(` via ${p['via']}`)
+    if (p['answer'] !== undefined) parts.push(` => ${p['answer']}`)
+    if (p['ball'] !== undefined) parts.push(` ball ${p['ball']}`)
+    if (p['removed'] !== undefined) parts.push(` removed ${p['removed']}`)
+    return parts.join('')
+  })
+}
+
+const numberItems = (n: number): string => Array.from({ length: n }, (_, i) => i + 1).join(',')
+
+const NREV =
+  'app([], L, L). app([H|T], L, [H|R]) :- app(T, L, R). nrev([], []). nrev([H|T], R) :- nrev(T, RT), app(RT, [H], R).'
+const LEN = 'len([], 0). len([_|T], K) :- len(T, K1), K is K1+1.'
+const RANGE = `range(N, M, []) :- N > M. range(N, M, [N|T]) :- N =< M, N1 is N+1, range(N1, M, T). ${LEN}`
+
+describe('the events of a run that remembers the lists it has resolved', () => {
+  // With the default (no goal budget) the machine resolves each goal with Bindings.resolveShared. A budget of a billion
+  // nodes writes the same goals by the other path (resolveBounded, which remembers nothing), so the two must agree.
+  const PERM =
+    'sel(X, [X|T], T). sel(X, [H|T], [H|R]) :- sel(X, T, R). perm([], []). perm(L, [H|T]) :- sel(H, L, R), perm(R, T).'
+  const MEMBER = `member(X, [X|_]). member(X, [_|T]) :- member(X, T). ${LEN}`
+  const runs: [string, string, string][] = [
+    ['naive reverse of 25', NREV, `nrev([${numberItems(25)}], R)`],
+    ['range and length, 150', RANGE, 'range(1, 150, L), len(L, K)'],
+    ['permutations with backtracking', PERM, 'findall(P, perm([a,b,c,d], P), Ps), length(Ps, N)'],
+    [
+      'a list bound, undone and bound to another',
+      MEMBER,
+      'member(L, [[1,2,3,4,5],[6,7,8],[9,10,11,12]]), len(L, K), K > 3, K < 5',
+    ],
+    [
+      'negation, cut and catch',
+      'p(1). p(2). t(X) :- p(X), !.',
+      'catch(( t(X), throw(found(X)) ), found(Y), true), \\+ p(3)',
+    ],
+    ['findall over lists that grow', RANGE, 'findall(K, (between(1, 6, N), range(1, N, L), len(L, K)), Ks)'],
+  ]
+  for (const [name, program, query] of runs) {
+    it(`write the same events on ${name} as without remembering`, () => {
+      const remembered = portLines(program, query, { maxSteps: 1_000_000 })
+      const plain = portLines(program, query, { maxSteps: 1_000_000, goalBudget: 1e9 })
+      expect(remembered.length).toBeGreaterThan(5)
+      expect(remembered).toEqual(plain)
+    })
+  }
+})
+
+describe('the events of a run', () => {
+  // The lines below were written by the engine before events could be switched off or cut (goals instantiated in full).
+  it('write each goal as instantiated when the event happens (pinned)', () => {
+    expect(portLines(NREV, 'nrev([1,2,3], R)')).toEqual([
+      'call nrev([1,2,3],R) @1 via nrev/2 #2',
+      'call nrev([2,3],_3) @2 via nrev/2 #2',
+      'call nrev([3],_7) @3 via nrev/2 #2',
+      'call nrev([],[]) @4 via nrev/2 #1',
+      'exit nrev([],[]) @4',
+      'call app([],[3],[3]) @4 via app/3 #1',
+      'exit app([],[3],[3]) @4',
+      'exit nrev([3],[3]) @3',
+      'call app([3],[2],[3|_16]) @3 via app/3 #2',
+      'call app([],[2],[2]) @4 via app/3 #1',
+      'exit app([],[2],[2]) @4',
+      'exit app([3],[2],[3,2]) @3',
+      'exit nrev([2,3],[3,2]) @2',
+      'call app([3,2],[1],[3|_21]) @2 via app/3 #2',
+      'call app([2],[1],[2|_25]) @3 via app/3 #2',
+      'call app([],[1],[1]) @4 via app/3 #1',
+      'exit app([],[1],[1]) @4',
+      'exit app([2],[1],[2,1]) @3',
+      'exit app([3,2],[1],[3,2,1]) @2',
+      'exit nrev([1,2,3],[3,2,1]) @1',
+      'solution => R = [3,2,1]',
+    ])
+    expect(portLines('q([a|T], T). r(X) :- q(X, Y), Y = [b|Z], Z = [].', 'r(L)')).toEqual([
+      'call r(L) @1 via r/1 #1',
+      'call q([a|_1],_1) @2 via q/2 #1',
+      'exit q([a|_1],_1) @2',
+      'call [b|_2]=[b|_2] @1 via built-in',
+      'call []=[] @1 via built-in',
+      'exit r([a,b]) @1',
+      'solution => L = [a,b]',
+    ])
+    expect(
+      portLines('p(1). p(2). t(X) :- p(X), !.', 'catch(( t(X), throw(found(X)) ), found(Y), true), \\+ p(3)'),
+    ).toEqual([
+      'call t(X) @1 via t/1 #1',
+      'call p(1) @2 via p/1 #1',
+      'exit p(1) @2',
+      'cut removed 1',
+      'exit t(1) @1',
+      'exception ball found(1)',
+      'exception ball found(1)',
+      'fail p(3) @1',
+      'solution => Y = 1',
+    ])
+  })
+
+  it('write a ten-item list in full at every call and exit (pinned)', () => {
+    const lines = portLines(LEN, 'len([a,b,c,d,e,f,g,h,i,j], K)')
+    expect(lines.slice(0, 4)).toEqual([
+      'call len([a,b,c,d,e,f,g,h,i,j],K) @1 via len/2 #2',
+      'call len([b,c,d,e,f,g,h,i,j],_3) @2 via len/2 #2',
+      'call len([c,d,e,f,g,h,i,j],_7) @3 via len/2 #2',
+      'call len([d,e,f,g,h,i,j],_11) @4 via len/2 #2',
+    ])
+    expect(lines.slice(-4)).toEqual([
+      'exit len([b,c,d,e,f,g,h,i,j],9) @2',
+      'call 10 is 9+1 @1 via built-in',
+      'exit len([a,b,c,d,e,f,g,h,i,j],10) @1',
+      'solution => K = 10',
+    ])
+    expect(lines.length).toBe(33)
+  })
+
+  it('are left out with events: false, and the answers, tree and metrics stay as they were', () => {
+    const rec = recorder()
+    const quiet = solve(NREV, 'nrev([1,2,3], R)', {
+      tracer: rec,
+      policy: policies.teaching,
+      events: false,
+      recordTree: true,
+    })
+    expect(messages(rec.run())).toEqual([])
+    const full = solve(NREV, 'nrev([1,2,3], R)', { events: true, recordTree: true })
+    expect(quiet).toEqual(full)
+    expect(quiet.answers.map((a) => a.text)).toEqual(['R = [3,2,1]'])
+    const state = runAlgorithm(sldAlgorithm(consult(LEN), 'len([a,b], K)', { events: false }), { maxSteps: 100 }).state
+    expect(state.events).toEqual([])
+    expect(state.answers.map((a) => a.text)).toEqual(['K = 2'])
+  })
+
+  it('are not computed by solve when nothing records the run (the result carries none)', () => {
+    const calls = (options: SolveOptions): number => {
+      const spies = [vi.spyOn(Bindings.prototype, 'resolve'), vi.spyOn(Bindings.prototype, 'resolveShared')]
+      solve(NREV, 'nrev([1,2,3,4], R)', options)
+      const n = spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0)
+      for (const spy of spies) spy.mockRestore()
+      return n
+    }
+    const quiet = calls({})
+    expect(calls({ events: false })).toBe(quiet)
+    expect(calls({ events: true })).toBeGreaterThan(quiet + 20)
+    expect(calls({ tracer: recorder(), policy: policies.teaching })).toBeGreaterThan(quiet + 20)
+    expect(solve(NREV, 'nrev([1,2,3,4], R)')).toEqual(solve(NREV, 'nrev([1,2,3,4], R)', { events: true }))
+  })
+
+  it('are cut at goalBudget nodes, the answers and the rest of the run unchanged', () => {
+    const lines = portLines(LEN, 'len([a,b,c,d,e,f,g,h,i,j], K)', { goalBudget: 8 })
+    expect(lines.slice(0, 10)).toEqual([
+      'call len([a,b|...],K) @1 via len/2 #2',
+      'call len([b,c|...],_3) @2 via len/2 #2',
+      'call len([c,d|...],_7) @3 via len/2 #2',
+      'call len([d,e|...],_11) @4 via len/2 #2',
+      'call len([e,f|...],_15) @5 via len/2 #2',
+      'call len([f,g|...],_19) @6 via len/2 #2',
+      'call len([g,h|...],_23) @7 via len/2 #2',
+      'call len([h,i|...],_27) @8 via len/2 #2',
+      'call len([i,j],_31) @9 via len/2 #2',
+      'call len([j],_35) @10 via len/2 #2',
+    ])
+    expect(portLines(LEN, 'len([a,b,c,d,e,f,g,h,i,j], K)', { goalBudget: 1000 })).toEqual(
+      portLines(LEN, 'len([a,b,c,d,e,f,g,h,i,j], K)'),
+    )
+    const cut = solve(LEN, 'len([a,b,c,d,e,f,g,h,i,j], K)', { goalBudget: 8, recordTree: true })
+    const full = solve(LEN, 'len([a,b,c,d,e,f,g,h,i,j], K)', { recordTree: true })
+    expect(cut.answers).toEqual(full.answers)
+    expect(cut.inferences).toBe(full.inferences)
+    expect(cut.tree?.map((n) => n.id)).toEqual(full.tree?.map((n) => n.id))
+    expect(cut.tree?.[1]?.goals).toBe('len([b,c|...],_3), K is _3+1')
+    expect(() => solve('', 'true', { goalBudget: 0 })).toThrow(/goalBudget/)
+  })
+
+  it('stay within the budget for a goal that carries a long list (6400 items), where the recursion used to overflow', () => {
+    const r = solve(RANGE, 'range(1, 6400, L), len(L, K)', { maxSteps: 1_000_000 })
+    expect(r.status).toBe('success')
+    expect(r.answers[0]?.bindings['K']).toEqual({ kind: 'num', value: 6400, float: false })
+    const lines = portLines(RANGE, 'range(1, 6400, L), len(L, K)', { goalBudget: 40, maxSteps: 1_000_000 })
+    const calls = lines.filter((l) => l.startsWith('call len('))
+    expect(calls.length).toBe(6401)
+    expect(calls[0]).toBe('call len([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18|...],K) @1 via len/2 #2')
+    expect(Math.max(...calls.map((l) => l.length))).toBeLessThan(200)
   })
 })
