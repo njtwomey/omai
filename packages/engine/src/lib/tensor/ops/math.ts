@@ -114,6 +114,44 @@ function apply(p: Primitive<null>, x: TensorLike): Value {
 }
 
 /**
+ * The slope of `tanh` at `x` from its value `y = tanh(x)`, as the derivative rule of `tanh` forms it: `1 - y^2`, and beyond
+ * `|x| = 8` four times the slope of the logistic function at `2x` (where `1 - y^2` has cancelled). `y` carries no derivative of its
+ * own: the rules differentiate through `x`. For the derivative rules of fused primitives that contain a `tanh`, which then step
+ * their gradients as the chain of operations did.
+ *
+ * @param x - The argument of the `tanh`.
+ * @param y - The value `tanh(x)`.
+ * @returns The slope.
+ * @internal
+ * @example
+ * ```ts
+ * import { tanh, tanhSlope, tensor, toArray } from 'omai-engine/tensor'
+ * const x = tensor([0])
+ * toArray(tanhSlope(x, tanh(x))) // => [1]
+ * ```
+ */
+export function tanhSlope(x: Value, y: Value): Value {
+  return bind1(tanhSlopePrimitive, [x, y], null)
+}
+
+/**
+ * The slope of the logistic function at `x`, `sigmoid(x) sigmoid(-x)`, as the derivative rule of `sigmoid` forms it (one kernel, no
+ * `1 - sigmoid(x)` to cancel). For the derivative rules of fused primitives that contain a `sigmoid`.
+ *
+ * @param x - The argument of the `sigmoid`.
+ * @returns The slope.
+ * @internal
+ * @example
+ * ```ts
+ * import { sigmoidSlope, tensor, toArray } from 'omai-engine/tensor'
+ * toArray(sigmoidSlope(tensor([0]))) // => [0.25]
+ * ```
+ */
+export function sigmoidSlope(x: Value): Value {
+  return bind1(prims.sigmoidSlope, [x], null)
+}
+
+/**
  * Elementwise exponential.
  *
  * @param x - Input.

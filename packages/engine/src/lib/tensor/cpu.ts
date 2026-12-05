@@ -5,6 +5,7 @@
 
 import { wrap } from './_cpu/_util.ts'
 import { activationData, activationGradData } from './_cpu/activations.ts'
+import { gruStepData, gruStepGradData, lstmStepData, lstmStepGradData } from './_cpu/cells.ts'
 import { binary, cast, compare, map, map2, predicate, unary, where } from './_cpu/elementwise.ts'
 import { fusedUpdateData } from './_cpu/fused.ts'
 import { normaliseData, normaliseFixedData, normaliseGradData } from './_cpu/normalise.ts'
@@ -115,6 +116,59 @@ function normaliseGrad(
   ]
 }
 
+/** The fused LSTM step (see {@link Backend.lstmStep}): the storage of `_cpu/cells.ts` wrapped as tensors. */
+function lstmStep(xi: Tensor, hp: Tensor, c: Tensor, keep: boolean): readonly Tensor[] | undefined {
+  const result = lstmStepData(xi, hp, c, keep)
+  if (result === undefined) return undefined
+  const h2 = wrap('float64', c.shape, result.h)
+  const c2 = wrap('float64', c.shape, result.c)
+  if (result.work === undefined) return [h2, c2]
+  return [h2, c2, wrap('float64', widened(c.shape, 5), result.work)]
+}
+
+/** The shape with its last axis multiplied by `factor` (the shape of the residuals of a cell step). */
+function widened(shape: readonly number[], factor: number): readonly number[] {
+  return [...shape.slice(0, -1), factor * (shape[shape.length - 1] as number)]
+}
+
+/** The gradient of the fused LSTM step (see {@link Backend.lstmStepGrad}), wrapped as tensors. */
+function lstmStepGrad(
+  xi: Tensor,
+  hp: Tensor,
+  c: Tensor,
+  gh: Tensor | undefined,
+  gc: Tensor | undefined,
+  residuals: Tensor,
+): readonly [Tensor, Tensor] | undefined {
+  const result = lstmStepGradData(xi, hp, c, gh, gc, residuals)
+  return result === undefined ? undefined : [wrap('float64', xi.shape, result.dz), wrap('float64', c.shape, result.dc)]
+}
+
+/** The fused GRU step (see {@link Backend.gruStep}), wrapped as a tensor. */
+function gruStep(xi: Tensor, hp: Tensor, h: Tensor, keep: boolean): readonly Tensor[] | undefined {
+  const result = gruStepData(xi, hp, h, keep)
+  if (result === undefined) return undefined
+  const h2 = wrap('float64', h.shape, result.h)
+  return result.work === undefined ? [h2] : [h2, wrap('float64', widened(h.shape, 3), result.work)]
+}
+
+/** The gradient of the fused GRU step (see {@link Backend.gruStepGrad}), wrapped as tensors. */
+function gruStepGrad(
+  xi: Tensor,
+  hp: Tensor,
+  h: Tensor,
+  g: Tensor,
+  residuals: Tensor,
+): readonly [Tensor, Tensor, Tensor] | undefined {
+  const result = gruStepGradData(xi, hp, h, g, residuals)
+  if (result === undefined) return undefined
+  return [
+    wrap('float64', xi.shape, result.dxi),
+    wrap('float64', hp.shape, result.dhp),
+    wrap('float64', h.shape, result.dh),
+  ]
+}
+
 /**
  * The reference CPU backend: plain loops over row-major typed arrays. It favours clarity over speed; every kernel
  * allocates a fresh output and never mutates its inputs.
@@ -145,6 +199,10 @@ export const cpu: Backend = {
   normalise,
   normaliseGrad,
   normaliseFixed,
+  lstmStep,
+  lstmStepGrad,
+  gruStep,
+  gruStepGrad,
   fusedUpdate,
   argReduce,
   window,

@@ -809,6 +809,15 @@ oracle: numpy, jax for derivative rules
   so they differentiate again, batch under `vmap` and run in Taylor mode; `Backend.window` and `Backend.adaptiveAvg` are
   optional, and float32 or a backend without them takes the chain). A product with the filters of every group stays the
   register-blocked `matmul`; only the depthwise case, with one filter for each channel, is a kernel of its own.
+- `ops/cells.ts` with `_cpu/cells.ts`: `fusedLstmStep` and `fusedGruStep` (internal: one step of an LSTM or a GRU as one
+  primitive each, from the input part and the hidden part of the gate pre-activations (the projections stay on the matrix product) and
+  the state; one pass per library call (`exp` or `tanh`, V8 runs a loop with two of them 1.2 to 1.6 times slower), equal to the chain of
+  `add`, `split`, `sigmoid`, `tanh`, `mul` bit for bit; a transformation in progress adds a residuals output (the exponentials and tanh
+  the passes computed) that the gradient kernel reads in place of calling the library again, and a first derivative with nothing else
+  traced is that fused kernel in the chain's order of operations, while second derivatives, forward mode, Taylor mode and `vmap` take
+  the closed form from operations; `Backend.lstmStep`, `lstmStepGrad`, `gruStep` and `gruStepGrad` are optional, and float32 or a
+  backend without them takes the chain). `tanhSlope` and `sigmoidSlope` of `ops/math.ts` are the slopes it shares with the
+  derivative rules of `tanh` and `sigmoid`.
 - `ops/activations.ts` with `_cpu/activations.ts`: `fusedActivation` (internal: SiLU, Mish, ELU, SELU, CELU, leaky ReLU, hard swish,
   softsign, log-sigmoid, softplus with a sharpness and the tanh GELU as one primitive each; one pass for the value, equal to its
   chain bit for bit, and the slope in closed form, fused into the cotangent for a first derivative and from operations for
@@ -4742,7 +4751,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   1 to 3 dimensions).
 - `functional/recurrent.ts`: RNN, GRU and LSTM cells (LSTM projection), `scan` over time, `recurrent` (stacked,
   bidirectional runs with per-sequence lengths and dropout between layers), packed sequences (`packPaddedSequence`,
-  `padPackedSequence`, `packedLengths`, `lengthsFromMask`).
+  `padPackedSequence`, `packedLengths`, `lengthsFromMask`). The LSTM and GRU steps are the fused primitives of
+  `tensor/ops/cells.ts` in float64, and a projection reads its weight transposed in place (one product, no copy at every step).
 - `functional/state-space.ts`: SSM discretisation (`discretise` by zero-order hold or bilinear, `discretiseDiagonal`),
   S4 convolution kernels (`ssmKernel`, Vandermonde for diagonal models), `causalConvolution`, `ssmRecurrence`,
   `linearRecurrence`, selective scan (Mamba, with gating), delta rule (DeltaNet), LRU (`lruInit`, `lruEigenvalues`,
@@ -9363,7 +9373,9 @@ library for the same computation. They do not set a higher bar than that library
   before and after so baselines compare by ratio across machines and loads. The baseline is `docs/probprog/ep-perf.json` and its
   generated tables `ep-perf.md`; `make ep-perf-check` fails when an item is slower than the baseline by more than 1.5x after the
   calibration (`ARGS="--only <keys>"`, `--ratio`). Heavy and periodic, not part of `make verify` or `make check`. `scripts/perf/` also
-  holds the experiment of `docs/probprog/ep-perf-tensor-study.md` (`tensor-grid-study.ts`, the pair integrator in tensor operations
+  holds `recurrent-cells.ts` (`node scripts/perf/recurrent-cells.ts --baseline <file>`: the time of one step of the LSTM, GRU and tanh
+  RNN cells through `recurrent` and `scan`, forward and with the gradient, at B 8 and 64, against the product kernel of the same size
+  and against a copy of an older `functional/recurrent.ts`) and the experiment of `docs/probprog/ep-perf-tensor-study.md` (`tensor-grid-study.ts`, the pair integrator in tensor operations
   against the library's; `tensor-ops-floor.ts`, the per-op overhead of the tensor library at grid sizes): measurement code, not wired into
   the library. `scripts/perf/compare.ts` is the before and after benchmark of two source trees (`node scripts/perf/compare.ts --before <root>
   --after <root>`, run under `.scratch/heavy.sh` by the agents): about 80 workloads of the public API that exist in both trees

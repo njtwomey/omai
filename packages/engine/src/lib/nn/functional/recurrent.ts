@@ -9,18 +9,18 @@ import { foldIn, type Key } from '../../random/index.ts'
 import {
   add,
   asTensor,
+  bind1,
   concat,
   fromStorage,
+  fusedGruStep,
+  fusedLstmStep,
   matmul,
-  mul,
+  matmulPrimitive,
   promoteFloat,
   relu,
   reshape,
-  sigmoid,
   sliceAxis,
-  split,
   stack,
-  sub,
   swapaxes,
   type Tensor,
   type TensorLike,
@@ -49,8 +49,25 @@ export interface CellParams {
   readonly weightHr?: Value
 }
 
+/**
+ * `x W^T` for a weight `W` of `[out, in]`: one product that reads `W` transposed (the entries take their terms in the order of a
+ * product with a copy of `W^T`, so the bits are those of `matmul(x, swapaxes(w, 0, 1))`) in place of a transposed copy of the weight at
+ * every step, and in the gradient. Only float64 takes it (as the fused cells do): the gradient of a weight that every step uses then
+ * sums the steps' terms in a different order (the last bits of the sum move), which float32 keeps from changing. Operands that the
+ * product does not take as they are (a vector input, other dtypes, shapes that do not align) go through `matmul`, which promotes them
+ * or says what is wrong.
+ */
+const project = (x: Value, w: Value): Value =>
+  x.dtype === 'float64' &&
+  w.dtype === 'float64' &&
+  x.shape.length >= 2 &&
+  w.shape.length === 2 &&
+  x.shape[x.shape.length - 1] === w.shape[1]
+    ? bind1(matmulPrimitive, [x, w], { transA: false, transB: true })
+    : matmul(x, swapaxes(w, 0, 1))
+
 const affine = (x: Value, w: Value, b: Value | undefined): Value => {
-  const y = matmul(x, swapaxes(w, 0, 1))
+  const y = project(x, w)
   return b === undefined ? y : add(y, b)
 }
 
@@ -103,31 +120,21 @@ const cellParams = (params: {
   ...(params.weightHr === undefined ? {} : { weightHr: fl(params.weightHr) }),
 })
 
-// The gates of a cell are one split of the pre-activations along the last axis, so their gradient is one concatenation.
-const gates = (z: Value, count: number): Value[] => split(z, count, -1)
-
-/** An LSTM step from the precomputed input part `xi` (`[B, 4H]`). */
+/**
+ * An LSTM step from the precomputed input part `xi` (`[B, 4H]`, including b_ih): the gates, the state update and the new hidden
+ * state are one primitive (`tensor/ops/cells.ts`) of `xi`, the hidden part and the cell state; the projection `W_hr` follows.
+ */
 function lstmStep(xi: Value, h: Value, c: Value, p: CellParams): [Value, Value] {
-  const [zi, zf, zg, zo] = gates(add(xi, hiddenPart(h, p)), 4) as [Value, Value, Value, Value]
-  const i = sigmoid(zi)
-  const f = sigmoid(zf)
-  const g = tanh(zg)
-  const o = sigmoid(zo)
-  const c2 = add(mul(f, c), mul(i, g))
-  let h2 = mul(o, tanh(c2))
-  if (p.weightHr !== undefined) h2 = matmul(h2, swapaxes(p.weightHr, 0, 1))
-  return [h2, c2]
+  const [h2, c2] = fusedLstmStep(xi, hiddenPart(h, p), c)
+  return [p.weightHr === undefined ? h2 : project(h2, p.weightHr), c2]
 }
 
-/** A GRU step from the precomputed input part `xi` (`[B, 3H]`, including b_ih). */
+/**
+ * A GRU step from the precomputed input part `xi` (`[B, 3H]`, including b_ih): the gates and the update `h' = n + z (h - n)` (that is
+ * (1 - z) n + z h) are one primitive of `xi`, the hidden part and the hidden state.
+ */
 function gruStep(xi: Value, h: Value, p: CellParams): Value {
-  const [xr, xz, xn] = gates(xi, 3) as [Value, Value, Value]
-  const [hr, hz, hn] = gates(hiddenPart(h, p), 3) as [Value, Value, Value]
-  const r = sigmoid(add(xr, hr))
-  const z = sigmoid(add(xz, hz))
-  const n = tanh(add(xn, mul(r, hn)))
-  // h' = (1 - z) n + z h
-  return add(n, mul(z, sub(h, n)))
+  return fusedGruStep(xi, hiddenPart(h, p), h)
 }
 
 /**

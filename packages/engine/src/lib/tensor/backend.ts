@@ -326,6 +326,51 @@ export interface Backend {
    * take; where it returns, it equals the product with the matrix bit for bit, Infinity and NaN included.
    */
   adaptiveAvg?(x: Tensor, axis: number, size: number, adjoint: boolean): Tensor | undefined
+  /**
+   * A fused LSTM step of float64 tensors (optional, like {@link Backend.softmax}): from the input part `xi` and the hidden part
+   * `hp` of the gate pre-activations (both `[..., 4H]`, the gates in the order input, forget, cell, output along the last axis)
+   * and the cell state `c` (`[..., H]`), one pass for `z = xi + hp`, the gates `sigmoid(z_i)`, `sigmoid(z_f)`, `tanh(z_g)`,
+   * `sigmoid(z_o)`, the new cell state `f c + i g` and the new hidden state `o tanh(c')`. The result is `[h', c']`, and with
+   * `keep` (a gradient will follow) a third tensor `[..., 5H]` of residuals for {@link Backend.lstmStepGrad} (what the kernel
+   * computed with a library call, so that the gradient need not: its layout is the backend's own). Returns `undefined` for the cases
+   * it does not take (another dtype, shapes that do not line up); where it returns, `h'` and `c'` must equal the chain of `add`,
+   * `split`, `sigmoid`, `tanh`, `mul` and `add` bit for bit.
+   */
+  lstmStep?(xi: Tensor, hp: Tensor, c: Tensor, keep: boolean): readonly Tensor[] | undefined
+  /**
+   * The gradient of {@link Backend.lstmStep} for the cotangents `gh` of `h'` and `gc` of `c'` (at least one is given), fused
+   * (optional), from the residuals of the forward pass: the cotangent of `z` (the gradient of both `xi` and `hp`) and that of
+   * `c`, each entry what the reverse sweep of the chain computes, in the same order of operations (with the slopes of `sigmoid`
+   * and `tanh` of their kernels). A cotangent that is not given counts as a symbolic zero: the output gate's entry is +0 without
+   * `gh`, and `c'` takes no share through `tanh`. Returns `undefined` for the cases it does not take.
+   */
+  lstmStepGrad?(
+    xi: Tensor,
+    hp: Tensor,
+    c: Tensor,
+    gh: Tensor | undefined,
+    gc: Tensor | undefined,
+    residuals: Tensor,
+  ): readonly [Tensor, Tensor] | undefined
+  /**
+   * A fused GRU step of float64 tensors (optional, like {@link Backend.lstmStep}): from the input part `xi` and the hidden part
+   * `hp` (both `[..., 3H]`, the gates reset, update, new along the last axis) and the hidden state `h` (`[..., H]`), one pass
+   * for `r = sigmoid(xi_r + hp_r)`, `z = sigmoid(xi_z + hp_z)`, `n = tanh(xi_n + r hp_n)` and `h' = n + z (h - n)`. Returns
+   * `[h']`, with `keep` (a gradient will follow) and a tensor `[..., 3H]` of residuals for {@link Backend.gruStepGrad} after it, or
+   * `undefined` for the cases it does not take; where it returns, `h'` must equal the chain bit for bit.
+   */
+  gruStep?(xi: Tensor, hp: Tensor, h: Tensor, keep: boolean): readonly Tensor[] | undefined
+  /**
+   * The gradient of {@link Backend.gruStep} for the cotangent `g` of `h'`, fused (optional), from the residuals of the forward pass:
+   * `[dxi, dhp, dh]`, each what the reverse sweep of the chain computes. Returns `undefined` for the cases it does not take.
+   */
+  gruStepGrad?(
+    xi: Tensor,
+    hp: Tensor,
+    h: Tensor,
+    g: Tensor,
+    residuals: Tensor,
+  ): readonly [Tensor, Tensor, Tensor] | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
   /**
    * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)
