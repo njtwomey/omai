@@ -213,6 +213,25 @@ describe('the log pseudo-determinant of the penalty', () => {
     }
   })
 
+  it('is the eigenvalue route itself, bit for bit, when asked to be exact', () => {
+    const hyper = { ...GAM_DEFAULTS, terms: [te([0, 1], { k: [5, 5] }), s(0, { k: 8, select: true })] }
+    const { structure } = gamProblem(
+      x,
+      x.map((r) => r[0] ?? 0),
+      hyper,
+    )
+    for (const logLambda of [
+      [-6, -6, -6, -6],
+      [-1, 2, 0, 3],
+      [3, -2, 9, 1],
+      [8, 8, 8, 8],
+    ]) {
+      expect(penaltyLogDet(structure, logLambda, { exact: true }).logDet, logLambda.join()).toBe(
+        eigenLogDet(structure, logLambda),
+      )
+    }
+  })
+
   it('falls back on the eigenvalues for a structure whose blocks are not all there', () => {
     const structure: PenaltyStructure = {
       p: 3,

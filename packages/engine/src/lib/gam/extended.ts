@@ -661,7 +661,7 @@ function valueOnly(
   const ev = model.likelihood.evaluate(fit.beta, aux)
   const A = Float64Array.from(ev.information, (v, i) => v + (S[i] ?? 0))
   const { logDet } = invertSafely(A, model.likelihood.p)
-  const { logDet: logS, nullDim } = penaltyLogDet(model.structure, logLambda)
+  const { logDet: logS, nullDim } = penaltyLogDet(model.structure, logLambda, { exact: true })
   return -ev.logLik + 0.5 * fit.penalty + 0.5 * logDet - 0.5 * logS - (nullDim / 2) * Math.log(2 * Math.PI)
 }
 
@@ -704,7 +704,7 @@ export function evaluateExtended(
   const ev = likelihood.evaluate(fit.beta, aux)
   const A = Float64Array.from(ev.information, (v, i) => v + (S[i] ?? 0))
   const { inverse, logDet, modified } = invertSafely(A, p)
-  const { logDet: logS, nullDim } = penaltyLogDet(structure, logLambda)
+  const { logDet: logS, nullDim } = penaltyLogDet(structure, logLambda, { exact: true })
   const value = -ev.logLik + 0.5 * fit.penalty + 0.5 * logDet - 0.5 * logS - (nullDim / 2) * Math.log(2 * Math.PI)
   // The effective degrees of freedom: diag(H^-1 D) with D the observed information.
   const edfCoef = new Float64Array(p)

@@ -590,9 +590,13 @@ function projectedCholesky(
  * `rank log lambda + log |S|_+`; a term with several is a Cholesky factorisation of its penalties projected onto their
  * common range (both kept per structure), so no eigendecomposition is formed per call, as long as no smoothing parameter
  * is so large that the criterion is rounding noise (`log lambda` above 16: the eigenvalues of the assembled penalty).
+ * The forms agree with the eigenvalues to about 1e-13 of the value; a caller that differences the criterion (the extended
+ * families take the gradient in their auxiliary parameters that way) amplifies those last bits by the step, and asks for
+ * `exact`, the eigenvalues of the assembled penalty at every call.
  *
  * @param structure - The penalty structure.
  * @param logLambda - The log smoothing parameters, one per block.
+ * @param options - `exact` takes the eigenvalues of each term's assembled penalty instead of the closed forms.
  * @returns The log pseudo-determinant and the dimension of the null space.
  * @concept generalized-additive-models
  * @example
@@ -605,15 +609,16 @@ function projectedCholesky(
 export function penaltyLogDet(
   structure: PenaltyStructure,
   logLambda: ArrayLike<number>,
+  options: { readonly exact?: boolean } = {},
 ): { logDet: number; nullDim: number } {
-  const factors = termFactors(structure)
-  let closed = true
+  let closed = options.exact !== true
   for (let b = 0; b < structure.blocks.length && closed; b++) closed = (logLambda[b] ?? 0) <= CLOSED_FORM_UP_TO
+  const factors = closed ? termFactors(structure) : undefined
   let logDet = 0
   let rank = 0
   structure.terms.forEach((t, k) => {
     rank += t.rank
-    const f = (closed ? factors[k] : DENSE) as TermFactor
+    const f = (factors?.[k] ?? DENSE) as TermFactor
     if (f.kind === 'none') return
     if (f.kind === 'single') {
       const lam = Math.exp(logLambda[t.blocks[0] as number] ?? 0)

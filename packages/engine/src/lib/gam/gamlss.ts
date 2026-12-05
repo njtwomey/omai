@@ -140,7 +140,7 @@ function workingModel(
       (gradient[from + i] ?? 0) * (move[i] ?? 0) -
       0.5 * (move[i] ?? 0) * (Dm[i] ?? 0) -
       0.5 * (target[i] ?? 0) * (St[i] ?? 0)
-  const { logDet: logS, nullDim } = penaltyLogDet(sub, rho)
+  const { logDet: logS, nullDim } = penaltyLogDet(sub, rho, { exact: true })
   return { target, value: -q + 0.5 * logDet - 0.5 * logS - (nullDim / 2) * Math.log(2 * Math.PI) }
 }
 
@@ -269,7 +269,7 @@ export function gamlssAlgorithm(
         for (let j = 0; j < p; j++) t += (inverse[i * p + j] ?? 0) * (ev.information[j * p + i] ?? 0)
         edfCoef[i] = t
       }
-      const { logDet: logS, nullDim } = penaltyLogDet(structure, rho)
+      const { logDet: logS, nullDim } = penaltyLogDet(structure, rho, { exact: true })
       const sb = dgemv(S, p, p, beta)
       let pen = 0
       for (let i = 0; i < p; i++) pen += (beta[i] ?? 0) * (sb[i] ?? 0)
