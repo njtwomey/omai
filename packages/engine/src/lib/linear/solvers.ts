@@ -10,7 +10,7 @@
 import { type Json, OmaiError, toRows } from '../base/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
 import { collecting, type MatrixView } from '../learn/index.ts'
-import { cholesky, choSolve, ddot, lstsq, svd } from '../numerics/linalg/index.ts'
+import { cholesky, choSolve, ddot, dgemv, lstsq, svd, weightedGram } from '../numerics/linalg/index.ts'
 import {
   type GlmProblem as FactoryProblem,
   fitGlm,
@@ -243,20 +243,9 @@ export function leastSquaresSolve(
     if (lambda > 0) for (let j = 0; j < d; j++) a[(n + j) * d + j] = Math.sqrt(lambda)
     coef = Float64Array.from(toFlat(primalOf(lstsq(matrixTensor(a, rows, d), vectorTensor(b)))))
   } else {
-    const g = new Float64Array(d * d)
-    const r = new Float64Array(d)
-    for (let i = 0; i < n; i++) {
-      const row = c.x.subarray(i * d, (i + 1) * d)
-      const yi = c.y[i] ?? 0
-      for (let a = 0; a < d; a++) {
-        r[a] = (r[a] ?? 0) + (row[a] ?? 0) * yi
-        for (let b = 0; b <= a; b++) g[a * d + b] = (g[a * d + b] ?? 0) + (row[a] ?? 0) * (row[b] ?? 0)
-      }
-    }
-    for (let a = 0; a < d; a++) {
-      g[a * d + a] = (g[a * d + a] ?? 0) + lambda
-      for (let b = 0; b < a; b++) g[b * d + a] = g[a * d + b] ?? 0
-    }
+    const g = weightedGram(c.x, n, d)
+    const r = dgemv(c.x, n, d, c.y, true)
+    for (let a = 0; a < d; a++) g[a * d + a] = (g[a * d + a] ?? 0) + lambda
     try {
       coef = Float64Array.from(toFlat(primalOf(choSolve(cholesky(matrixTensor(g, d, d)), vectorTensor(r)))))
       if (coef.some((v) => !Number.isFinite(v))) throw new OmaiError('value', 'singular')

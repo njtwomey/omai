@@ -8,7 +8,7 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { type IterativeEstimator, iterative, type LearnData, modelSelection } from '../learn/index.ts'
-import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
+import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
@@ -71,19 +71,9 @@ function gramOf(
   const design = designOf(data, 'subsetRegression')
   const { n, d } = design.x
   const cen = centre(design, fitIntercept)
-  const g = new Float64Array(d * d)
-  const c = new Float64Array(d)
-  let yy = 0
-  for (let i = 0; i < n; i++) {
-    const yi = cen.y[i] ?? 0
-    yy += yi * yi
-    for (let j = 0; j < d; j++) {
-      const xj = cen.x[i * d + j] ?? 0
-      c[j] = (c[j] ?? 0) + xj * yi
-      for (let k = 0; k <= j; k++) g[j * d + k] = (g[j * d + k] ?? 0) + xj * (cen.x[i * d + k] ?? 0)
-    }
-  }
-  for (let j = 0; j < d; j++) for (let k = j + 1; k < d; k++) g[j * d + k] = g[k * d + j] ?? 0
+  const g = weightedGram(cen.x, n, d)
+  const c = dgemv(cen.x, n, d, cen.y, true)
+  const yy = ddot(cen.y, cen.y)
   const extra = 1
   const base = { n, d, g, c, yy, extra, sigma2Full: Number.NaN }
   const full = fitSubset(

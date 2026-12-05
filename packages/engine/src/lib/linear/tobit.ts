@@ -11,6 +11,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { weightedGram } from '../numerics/linalg/index.ts'
 import { logNdtr, ndtr, normalLogPdf, normalPdf } from '../numerics/special/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
@@ -114,6 +115,8 @@ export function tobitObjective(
     logPdf.set(toFlat(primalOf(normalLogPdf(vectorTensor(u)))))
   }
   let value = 0
+  // minus the weight of each row in the Hessian of the slopes: the observed information is a weighted Gram matrix.
+  const information = new Float64Array(n)
   for (let i = 0; i < n; i++) {
     const wi = (w[i] ?? 0) / total
     const c = censoring[i] ?? 0
@@ -143,18 +146,19 @@ export function tobitObjective(
       hCross = s * cu * curvature
       hGamma = cu * cu * curvature
     }
+    information[i] = -wi * hEta
     for (let j = 0; j < p; j++) {
       const aj = a[i * p + j] ?? 0
       gradient[j] = (gradient[j] ?? 0) - wi * gEta * aj
       hessian[j * m + p] = (hessian[j * m + p] ?? 0) - wi * hCross * aj
-      for (let k = 0; k <= j; k++) hessian[j * m + k] = (hessian[j * m + k] ?? 0) - wi * hEta * aj * (a[i * p + k] ?? 0)
     }
     gradient[p] = (gradient[p] ?? 0) - wi * gGamma
     hessian[p * m + p] = (hessian[p * m + p] ?? 0) - wi * hGamma
   }
+  const slopes = weightedGram(a, n, p, information)
   for (let j = 0; j < p; j++) {
+    for (let k = 0; k < p; k++) hessian[j * m + k] = slopes[j * p + k] ?? 0
     hessian[p * m + j] = hessian[j * m + p] ?? 0
-    for (let k = j + 1; k < p; k++) hessian[j * m + k] = hessian[k * m + j] ?? 0
   }
   return { value, gradient, hessian }
 }

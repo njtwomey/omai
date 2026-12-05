@@ -19,7 +19,7 @@ import {
   iterative,
   type LearnData,
 } from '../learn/index.ts'
-import { dgemv, dpotrf } from '../numerics/linalg/index.ts'
+import { dgemv, dpotrf, weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { choice, dict, int, type SpaceValue } from '../space/index.ts'
@@ -48,12 +48,7 @@ interface Transformed {
 function leastSquares(a: Float64Array, y: Float64Array, n: number, p: number): Transformed {
   const design: Design = { x: { data: a, n, d: p }, y, w: new Float64Array(n).fill(1) }
   const fit = leastSquaresSolve(design, 0, false, 'qr')
-  const gram = new Float64Array(p * p)
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < p; j++) {
-      const aj = a[i * p + j] ?? 0
-      for (let k = 0; k < p; k++) gram[j * p + k] = (gram[j * p + k] ?? 0) + aj * (a[i * p + k] ?? 0)
-    }
+  const gram = weightedGram(a, n, p)
   const fitted = dgemv(a, n, p, fit.coef)
   let ssr = 0
   for (let i = 0; i < n; i++) ssr += ((y[i] ?? 0) - (fitted[i] ?? 0)) ** 2

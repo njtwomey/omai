@@ -7,6 +7,8 @@
  * @index function BLAS-style vector kernels on plain arrays: ddot, dnrm2, daxpy, dgemv.
  */
 
+import { OmaiError } from '../../base/index.ts'
+
 /**
  * The dot product sum_i x_i y_i (BLAS ddot).
  *
@@ -262,5 +264,127 @@ export function dgemm(
       for (let j = 0; j < n; j++)
         out[i * n + j] = (out[i * n + j] ?? 0) + aip * ((tb ? b[j * k + p] : b[p * n + j]) ?? 0)
     }
+  return out
+}
+
+/** Options of {@link weightedGram}. */
+export interface WeightedGramOptions {
+  /** Where to write the matrix (length p * p; default a new array). Its old contents are ignored. */
+  readonly out?: Float64Array
+  /**
+   * Which entries are summed: `'lower'` (default) sums the entries on and below the diagonal and copies them to the
+   * upper triangle, `'upper'` sums the ones on and above it and copies them down, `'both'` sums every entry on its
+   * own. The entry (r, c) is `sum_i (w_i x_ir) x_ic`, the weight meeting the row's column r first, so the two
+   * triangles of one weighted matrix can differ in the last bit and the choice picks the bits of the matrix that the
+   * code written out by hand produced. Without weights (or with equal ones) all three give the same bits.
+   */
+  readonly triangle?: 'lower' | 'upper' | 'both'
+  /** Leave out the rows whose weight is exactly 0, so that a non-finite entry in such a row is not carried (default false). */
+  readonly skipZero?: boolean
+}
+
+/**
+ * The weighted Gram matrix X' diag(w) X of a row-major n x p matrix, the symmetric rank-k update of BLAS dsyrk with a
+ * weight per row. One triangle is summed row by row in the order of the rows and copied to the other, so the work is
+ * half of the full product; the sums are in the same order and form as the loop `g[j][k] += (w_i x_ij) x_ik` written out
+ * by hand, so a caller that had that loop keeps its bits (see `options.triangle` for the other layouts).
+ *
+ * @param x - The matrix, row-major n x p.
+ * @param n - Rows.
+ * @param p - Columns.
+ * @param w - The row weights (length n; default all one, then the product is plain X'X).
+ * @param options - `out`, `triangle` and `skipZero`.
+ * @returns The p x p matrix, row-major, `options.out` when given.
+ * @throws OmaiError with code `shape` when an array is shorter than the sizes say.
+ * @example
+ * ```ts
+ * import { weightedGram } from 'omai-engine/numerics/linalg'
+ * Array.from(weightedGram([1, 2, 3, 4], 2, 2)) // => [10, 14, 14, 20]
+ * Array.from(weightedGram([1, 2, 3, 4], 2, 2, [1, 0.5])) // => [5.5, 8, 8, 12]
+ * Array.from(weightedGram([1, 2, 3, 4], 2, 2, [1, 0], { skipZero: true })) // => [1, 2, 2, 4]
+ * ```
+ */
+export function weightedGram(
+  x: ArrayLike<number>,
+  n: number,
+  p: number,
+  w?: ArrayLike<number>,
+  options: WeightedGramOptions = {},
+): Float64Array {
+  if (x.length < n * p)
+    throw new OmaiError('shape', `weightedGram: x has ${x.length} entries, an ${n} x ${p} matrix needs ${n * p}`)
+  if (w !== undefined && w.length < n) throw new OmaiError('shape', `weightedGram: ${w.length} weights for ${n} rows`)
+  const out = options.out ?? new Float64Array(p * p)
+  if (out.length < p * p)
+    throw new OmaiError('shape', `weightedGram: out has ${out.length} entries, ${p * p} are needed`)
+  out.fill(0, 0, p * p)
+  const triangle = options.triangle ?? 'lower'
+  const lowerOnly = triangle === 'lower'
+  const upperOnly = triangle === 'upper'
+  const skipZero = options.skipZero === true
+  const rows = new Uint32Array(n)
+  let m = 0
+  for (let i = 0; i < n; i++) {
+    if (skipZero && w !== undefined && (w[i] ?? 0) === 0) continue
+    rows[m++] = i
+  }
+  const weightOf = (i: number): number => (w === undefined ? 1 : (w[i] ?? 0))
+  const scaled = new Float64Array(4 * p)
+  let b = 0
+  // Four rows per pass over the matrix: the entry is read and written once for four rows, and the four products are
+  // added to it one after the other in the order of the rows, so every entry is the same sequence of additions as with
+  // one row per pass.
+  for (; b + 4 <= m; b += 4) {
+    const i0 = rows[b] ?? 0
+    const i1 = rows[b + 1] ?? 0
+    const i2 = rows[b + 2] ?? 0
+    const i3 = rows[b + 3] ?? 0
+    const o0 = i0 * p
+    const o1 = i1 * p
+    const o2 = i2 * p
+    const o3 = i3 * p
+    const w0 = weightOf(i0)
+    const w1 = weightOf(i1)
+    const w2 = weightOf(i2)
+    const w3 = weightOf(i3)
+    for (let a = 0; a < p; a++) {
+      scaled[a] = w0 * (x[o0 + a] ?? 0)
+      scaled[p + a] = w1 * (x[o1 + a] ?? 0)
+      scaled[2 * p + a] = w2 * (x[o2 + a] ?? 0)
+      scaled[3 * p + a] = w3 * (x[o3 + a] ?? 0)
+    }
+    for (let r = 0; r < p; r++) {
+      const s0 = scaled[r] ?? 0
+      const s1 = scaled[p + r] ?? 0
+      const s2 = scaled[2 * p + r] ?? 0
+      const s3 = scaled[3 * p + r] ?? 0
+      const base = r * p
+      const from = upperOnly ? r : 0
+      const to = lowerOnly ? r + 1 : p
+      for (let c = from; c < to; c++) {
+        let v = out[base + c] ?? 0
+        v += s0 * (x[o0 + c] ?? 0)
+        v += s1 * (x[o1 + c] ?? 0)
+        v += s2 * (x[o2 + c] ?? 0)
+        v += s3 * (x[o3 + c] ?? 0)
+        out[base + c] = v
+      }
+    }
+  }
+  for (; b < m; b++) {
+    const i = rows[b] ?? 0
+    const o = i * p
+    const wi = weightOf(i)
+    for (let a = 0; a < p; a++) scaled[a] = wi * (x[o + a] ?? 0)
+    for (let r = 0; r < p; r++) {
+      const s = scaled[r] ?? 0
+      const base = r * p
+      const from = upperOnly ? r : 0
+      const to = lowerOnly ? r + 1 : p
+      for (let c = from; c < to; c++) out[base + c] = (out[base + c] ?? 0) + s * (x[o + c] ?? 0)
+    }
+  }
+  if (lowerOnly) for (let r = 0; r < p; r++) for (let c = 0; c < r; c++) out[c * p + r] = out[r * p + c] ?? 0
+  else if (upperOnly) for (let r = 0; r < p; r++) for (let c = 0; c < r; c++) out[r * p + c] = out[c * p + r] ?? 0
   return out
 }

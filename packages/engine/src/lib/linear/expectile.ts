@@ -10,6 +10,7 @@
 import { type Json, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import { type IterativeEstimator, iterative, type LearnData } from '../learn/index.ts'
+import { weightedGram } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
@@ -97,20 +98,19 @@ export function expectileObjective(
   const { r, s } = residualsOf(problem, theta)
   let value = 0
   const gradient = new Float64Array(p)
-  const hessian = new Float64Array(p * p)
+  // The weight of each row in the gradient and the Hessian, 2 w_i s_i / sum w.
+  const curvature = new Float64Array(n)
   for (let i = 0; i < n; i++) {
     const wi = (w[i] ?? 0) / total
     const ri = r[i] ?? 0
     const si = s[i] ?? 0
     value += wi * si * ri * ri
-    for (let j = 0; j < p; j++) {
-      const aj = a[i * p + j] ?? 0
-      gradient[j] = (gradient[j] ?? 0) - 2 * wi * si * ri * aj
-      for (let k = 0; k <= j; k++)
-        hessian[j * p + k] = (hessian[j * p + k] ?? 0) + 2 * wi * si * aj * (a[i * p + k] ?? 0)
-    }
+    const ci = 2 * wi * si
+    curvature[i] = ci
+    const gi = ci * ri
+    for (let j = 0; j < p; j++) gradient[j] = (gradient[j] ?? 0) - gi * (a[i * p + j] ?? 0)
   }
-  for (let j = 0; j < p; j++) for (let k = j + 1; k < p; k++) hessian[j * p + k] = hessian[k * p + j] ?? 0
+  const hessian = weightedGram(a, n, p, curvature)
   for (let j = 0; j < d; j++) {
     value += 0.5 * alpha * (theta[j] ?? 0) ** 2
     gradient[j] = (gradient[j] ?? 0) + alpha * (theta[j] ?? 0)

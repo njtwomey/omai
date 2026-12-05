@@ -10,7 +10,7 @@
 import { OmaiError } from '../base/index.ts'
 import { type CoefficientTable, coefficientTable, type Explained } from '../exposition/index.ts'
 import { featureNamesOf, type LearnData } from '../learn/index.ts'
-import { inv, pinv } from '../numerics/linalg/index.ts'
+import { inv, pinv, weightedGram } from '../numerics/linalg/index.ts'
 import { fdtrc, ndtr, ndtri, stdtr, stdtrit } from '../numerics/special/index.ts'
 import { primalOf, toFlat } from '../tensor/index.ts'
 import { type Design, designOf, matrixTensor, withIntercept } from './design.ts'
@@ -23,14 +23,8 @@ const scalar = (v: Parameters<typeof toFlat>[0]): number => toFlat(primalOf(v))[
 
 /** (A^T W A)^{-1}, by a pseudo-inverse when singular. */
 function bread(a: Float64Array, n: number, p: number, w: ArrayLike<number>): Float64Array {
-  const g = new Float64Array(p * p)
-  for (let i = 0; i < n; i++) {
-    const wi = w[i] ?? 0
-    for (let r = 0; r < p; r++) {
-      const ar = (a[i * p + r] ?? 0) * wi
-      for (let c = 0; c < p; c++) g[r * p + c] = (g[r * p + c] ?? 0) + ar * (a[i * p + c] ?? 0)
-    }
-  }
+  // Every entry is its own sum (the two triangles differ in the last bit), as the covariance has always been formed.
+  const g = weightedGram(a, n, p, w, { triangle: 'both' })
   const t = matrixTensor(g, p, p)
   try {
     const out = Float64Array.from(toFlat(primalOf(inv(t))))
@@ -188,12 +182,8 @@ export function olsSummary(data: LearnData, options: OlsSummaryOptions = {}): Ex
       if (covType === 'HC2') return e2 / (1 - h)
       return e2 / (1 - h) ** 2
     })
-    const meat = new Float64Array(p * p)
-    for (let i = 0; i < n; i++)
-      for (let r = 0; r < p; r++)
-        for (let c = 0; c < p; c++)
-          meat[r * p + c] =
-            (meat[r * p + c] ?? 0) + (omega[i] ?? 0) * (w[i] ?? 0) * (a[i * p + r] ?? 0) * (a[i * p + c] ?? 0)
+    const meatWeights = Float64Array.from({ length: n }, (_, i) => (omega[i] ?? 0) * (w[i] ?? 0))
+    const meat = weightedGram(a, n, p, meatWeights, { triangle: 'both' })
     cov = sandwich(xtxInv, meat, p)
   }
   const names = [...featureNamesOf(data, d), ...(fitIntercept ? ['const'] : [])]
