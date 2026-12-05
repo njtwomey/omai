@@ -444,16 +444,16 @@
               "lrScale": 1
             }
           },
-          {"type":"metric","runId":"moons-mlp:0","step":0,"name":"train/loss","value":0.5600433040784939},
+          {"type":"metric","runId":"moons-mlp:0","step":0,"name":"train/loss","value":0.5600433040784937},
           {"type":"metric","runId":"moons-mlp:0","step":0,"name":"train/gradNorm","value":0.5320898693183367},
           {"type":"metric","runId":"moons-mlp:0","step":0,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":1,"name":"train/loss","value":0.3510814615409804},
+          {"type":"metric","runId":"moons-mlp:0","step":1,"name":"train/loss","value":0.35108146154098047},
           {"type":"metric","runId":"moons-mlp:0","step":1,"name":"train/gradNorm","value":0.514802970285753},
           {"type":"metric","runId":"moons-mlp:0","step":1,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":2,"name":"train/loss","value":0.3024939924724193},
           {"type":"metric","runId":"moons-mlp:0","step":2,"name":"train/gradNorm","value":0.34968574338951486},
           {"type":"metric","runId":"moons-mlp:0","step":2,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":3,"name":"train/loss","value":0.2653292204268431},
+          {"type":"metric","runId":"moons-mlp:0","step":3,"name":"train/loss","value":0.26532922042684304},
           {"type":"metric","runId":"moons-mlp:0","step":3,"name":"train/gradNorm","value":0.5971975659300695},
           {"type":"metric","runId":"moons-mlp:0","step":3,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":4,"name":"train/loss","value":0.23644388816906425},
@@ -465,7 +465,7 @@
           {"type":"metric","runId":"moons-mlp:0","step":6,"name":"train/loss","value":0.219756459406692},
           {"type":"metric","runId":"moons-mlp:0","step":6,"name":"train/gradNorm","value":0.4678772253100198},
           {"type":"metric","runId":"moons-mlp:0","step":6,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":7,"name":"train/loss","value":0.21341680347300981},
+          {"type":"metric","runId":"moons-mlp:0","step":7,"name":"train/loss","value":0.21341680347300987},
           {"type":"metric","runId":"moons-mlp:0","step":7,"name":"train/gradNorm","value":0.4220380807072175},
           {"type":"metric","runId":"moons-mlp:0","step":7,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":8,"name":"train/loss","value":0.19473452808817998},
@@ -484,9 +484,9 @@
           {"type":"metric","runId":"moons-mlp:0","step":12,"name":"train/gradNorm","value":0.4007487886960207},
           {"type":"metric","runId":"moons-mlp:0","step":12,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":13,"name":"train/loss","value":0.15790294629002183},
-          {"type":"metric","runId":"moons-mlp:0","step":13,"name":"train/gradNorm","value":0.6820261155734461},
+          {"type":"metric","runId":"moons-mlp:0","step":13,"name":"train/gradNorm","value":0.6820261155734462},
           {"type":"metric","runId":"moons-mlp:0","step":13,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":14,"name":"train/loss","value":0.15902787167755403},
+          {"type":"metric","runId":"moons-mlp:0","step":14,"name":"train/loss","value":0.15902787167755406},
           {"type":"metric","runId":"moons-mlp:0","step":14,"name":"train/gradNorm","value":0.5251809280224263},
           {"type":"metric","runId":"moons-mlp:0","step":14,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":15,"name":"train/loss","value":0.15194216688735165},
@@ -496,7 +496,7 @@
           {"type":"metric","runId":"moons-mlp:0","step":16,"name":"train/gradNorm","value":1.8581514832480752},
           {"type":"metric","runId":"moons-mlp:0","step":16,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":17,"name":"train/loss","value":0.17113381189809443},
-          {"type":"metric","runId":"moons-mlp:0","step":17,"name":"train/gradNorm","value":1.55429333355059},
+          {"type":"metric","runId":"moons-mlp:0","step":17,"name":"train/gradNorm","value":1.5542933335505902},
           {"type":"metric","runId":"moons-mlp:0","step":17,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":18,"name":"train/loss","value":0.15781626119427078},
           {
@@ -507,19 +507,19 @@
             "value": 0.31433936942357066
           },
           {"type":"metric","runId":"moons-mlp:0","step":18,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":19,"name":"train/loss","value":0.15745524162698077},
+          {"type":"metric","runId":"moons-mlp:0","step":19,"name":"train/loss","value":0.15745524162698082},
           {"type":"metric","runId":"moons-mlp:0","step":19,"name":"train/gradNorm","value":0.5421800092031992},
           {"type":"metric","runId":"moons-mlp:0","step":19,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":20,"name":"train/loss","value":0.15565881701421827},
+          {"type":"metric","runId":"moons-mlp:0","step":20,"name":"train/loss","value":0.15565881701421824},
           {"type":"metric","runId":"moons-mlp:0","step":20,"name":"train/gradNorm","value":0.3845318083834225},
           {"type":"metric","runId":"moons-mlp:0","step":20,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":21,"name":"train/loss","value":0.14789822828501356},
           {"type":"metric","runId":"moons-mlp:0","step":21,"name":"train/gradNorm","value":0.7320084186827627},
           {"type":"metric","runId":"moons-mlp:0","step":21,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":22,"name":"train/loss","value":0.15662893624930124},
+          {"type":"metric","runId":"moons-mlp:0","step":22,"name":"train/loss","value":0.1566289362493012},
           {"type":"metric","runId":"moons-mlp:0","step":22,"name":"train/gradNorm","value":1.346261310574943},
           {"type":"metric","runId":"moons-mlp:0","step":22,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":23,"name":"train/loss","value":0.17852446916817793},
+          {"type":"metric","runId":"moons-mlp:0","step":23,"name":"train/loss","value":0.1785244691681779},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -528,7 +528,7 @@
             "value": 0.25269647482405716
           },
           {"type":"metric","runId":"moons-mlp:0","step":23,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":24,"name":"train/loss","value":0.15490260962591845},
+          {"type":"metric","runId":"moons-mlp:0","step":24,"name":"train/loss","value":0.1549026096259185},
           {"type":"metric","runId":"moons-mlp:0","step":24,"name":"train/gradNorm","value":1.0297526607053538},
           {"type":"metric","runId":"moons-mlp:0","step":24,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":25,"name":"train/loss","value":0.156289532046741},
@@ -561,8 +561,8 @@
           {"type":"metric","runId":"moons-mlp:0","step":32,"name":"train/loss","value":0.18367490535213055},
           {"type":"metric","runId":"moons-mlp:0","step":32,"name":"train/gradNorm","value":2.5379044416487146},
           {"type":"metric","runId":"moons-mlp:0","step":32,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":33,"name":"train/loss","value":0.17769566583223678},
-          {"type":"metric","runId":"moons-mlp:0","step":33,"name":"train/gradNorm","value":0.9722052154411086},
+          {"type":"metric","runId":"moons-mlp:0","step":33,"name":"train/loss","value":0.17769566583223675},
+          {"type":"metric","runId":"moons-mlp:0","step":33,"name":"train/gradNorm","value":0.9722052154411085},
           {"type":"metric","runId":"moons-mlp:0","step":33,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":34,"name":"train/loss","value":0.15453074852706689},
           {
@@ -570,50 +570,50 @@
             "runId": "moons-mlp:0",
             "step": 34,
             "name": "train/gradNorm",
-            "value": 0.032444649759017265
+            "value": 0.03244464975901727
           },
           {"type":"metric","runId":"moons-mlp:0","step":34,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":35,"name":"train/loss","value":0.16054893518776875},
           {"type":"metric","runId":"moons-mlp:0","step":35,"name":"train/gradNorm","value":0.956155221211392},
           {"type":"metric","runId":"moons-mlp:0","step":35,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":36,"name":"train/loss","value":0.14124920413915296},
+          {"type":"metric","runId":"moons-mlp:0","step":36,"name":"train/gradNorm","value":0.3527373033238198},
+          {"type":"metric","runId":"moons-mlp:0","step":36,"name":"train/lr","value":0.02},
+          {"type":"metric","runId":"moons-mlp:0","step":37,"name":"train/loss","value":0.1448808066707149},
+          {"type":"metric","runId":"moons-mlp:0","step":37,"name":"train/gradNorm","value":0.4352405209661296},
+          {"type":"metric","runId":"moons-mlp:0","step":37,"name":"train/lr","value":0.02},
+          {"type":"metric","runId":"moons-mlp:0","step":38,"name":"train/loss","value":0.13805900468368076},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
-            "step": 36,
+            "step": 38,
             "name": "train/gradNorm",
-            "value": 0.35273730332381986
+            "value": 0.49509575023099284
           },
-          {"type":"metric","runId":"moons-mlp:0","step":36,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":37,"name":"train/loss","value":0.1448808066707149},
-          {"type":"metric","runId":"moons-mlp:0","step":37,"name":"train/gradNorm","value":0.4352405209661295},
-          {"type":"metric","runId":"moons-mlp:0","step":37,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":38,"name":"train/loss","value":0.13805900468368076},
-          {"type":"metric","runId":"moons-mlp:0","step":38,"name":"train/gradNorm","value":0.4950957502309928},
           {"type":"metric","runId":"moons-mlp:0","step":38,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":39,"name":"train/loss","value":0.15279505029050808},
           {"type":"metric","runId":"moons-mlp:0","step":39,"name":"train/gradNorm","value":0.5821851703500807},
           {"type":"metric","runId":"moons-mlp:0","step":39,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":40,"name":"train/loss","value":0.14176091827576204},
-          {"type":"metric","runId":"moons-mlp:0","step":40,"name":"train/gradNorm","value":1.4034212238564672},
+          {"type":"metric","runId":"moons-mlp:0","step":40,"name":"train/loss","value":0.14176091827576207},
+          {"type":"metric","runId":"moons-mlp:0","step":40,"name":"train/gradNorm","value":1.4034212238564674},
           {"type":"metric","runId":"moons-mlp:0","step":40,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":41,"name":"train/loss","value":0.13762296908022856},
-          {"type":"metric","runId":"moons-mlp:0","step":41,"name":"train/gradNorm","value":0.565999923888922},
+          {"type":"metric","runId":"moons-mlp:0","step":41,"name":"train/gradNorm","value":0.5659999238889218},
           {"type":"metric","runId":"moons-mlp:0","step":41,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":42,"name":"train/loss","value":0.1418142707155493},
           {"type":"metric","runId":"moons-mlp:0","step":42,"name":"train/gradNorm","value":0.8226792643961308},
           {"type":"metric","runId":"moons-mlp:0","step":42,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":43,"name":"train/loss","value":0.12884101716700144},
+          {"type":"metric","runId":"moons-mlp:0","step":43,"name":"train/loss","value":0.12884101716700147},
           {"type":"metric","runId":"moons-mlp:0","step":43,"name":"train/gradNorm","value":0.8519846617380047},
           {"type":"metric","runId":"moons-mlp:0","step":43,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":44,"name":"train/loss","value":0.13044495832675973},
-          {"type":"metric","runId":"moons-mlp:0","step":44,"name":"train/gradNorm","value":1.28992874429956},
+          {"type":"metric","runId":"moons-mlp:0","step":44,"name":"train/gradNorm","value":1.2899287442995597},
           {"type":"metric","runId":"moons-mlp:0","step":44,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":45,"name":"train/loss","value":0.12738014451884935},
           {"type":"metric","runId":"moons-mlp:0","step":45,"name":"train/gradNorm","value":1.0230178442275473},
           {"type":"metric","runId":"moons-mlp:0","step":45,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":46,"name":"train/loss","value":0.1280191015263534},
-          {"type":"metric","runId":"moons-mlp:0","step":46,"name":"train/gradNorm","value":0.7599262480411081},
+          {"type":"metric","runId":"moons-mlp:0","step":46,"name":"train/gradNorm","value":0.759926248041108},
           {"type":"metric","runId":"moons-mlp:0","step":46,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":47,"name":"train/loss","value":0.12835957413555027},
           {"type":"metric","runId":"moons-mlp:0","step":47,"name":"train/gradNorm","value":1.1111668245232555},
@@ -652,10 +652,10 @@
           },
           {"type":"metric","runId":"moons-mlp:0","step":52,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":53,"name":"train/loss","value":0.16110338717787354},
-          {"type":"metric","runId":"moons-mlp:0","step":53,"name":"train/gradNorm","value":0.7310884652040268},
+          {"type":"metric","runId":"moons-mlp:0","step":53,"name":"train/gradNorm","value":0.7310884652040269},
           {"type":"metric","runId":"moons-mlp:0","step":53,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":54,"name":"train/loss","value":0.13005740354711456},
-          {"type":"metric","runId":"moons-mlp:0","step":54,"name":"train/gradNorm","value":0.8518998381972047},
+          {"type":"metric","runId":"moons-mlp:0","step":54,"name":"train/gradNorm","value":0.8518998381972049},
           {"type":"metric","runId":"moons-mlp:0","step":54,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":55,"name":"train/loss","value":0.13903418960601158},
           {
@@ -672,13 +672,13 @@
             "runId": "moons-mlp:0",
             "step": 56,
             "name": "train/gradNorm",
-            "value": 0.43078175741495334
+            "value": 0.43078175741495345
           },
           {"type":"metric","runId":"moons-mlp:0","step":56,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":57,"name":"train/loss","value":0.12847899990284178},
           {"type":"metric","runId":"moons-mlp:0","step":57,"name":"train/gradNorm","value":1.864805076190276},
           {"type":"metric","runId":"moons-mlp:0","step":57,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":58,"name":"train/loss","value":0.1251843280982169},
+          {"type":"metric","runId":"moons-mlp:0","step":58,"name":"train/loss","value":0.12518432809821692},
           {"type":"metric","runId":"moons-mlp:0","step":58,"name":"train/gradNorm","value":0.1594275776329038},
           {"type":"metric","runId":"moons-mlp:0","step":58,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":59,"name":"train/loss","value":0.13156141667382085},
@@ -691,22 +691,16 @@
           {"type":"metric","runId":"moons-mlp:0","step":61,"name":"train/gradNorm","value":0.3356743490149661},
           {"type":"metric","runId":"moons-mlp:0","step":61,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":62,"name":"train/loss","value":0.1319016526605987},
-          {"type":"metric","runId":"moons-mlp:0","step":62,"name":"train/gradNorm","value":1.9851964093332235},
+          {"type":"metric","runId":"moons-mlp:0","step":62,"name":"train/gradNorm","value":1.9851964093332237},
           {"type":"metric","runId":"moons-mlp:0","step":62,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":63,"name":"train/loss","value":0.13461527436154347},
           {"type":"metric","runId":"moons-mlp:0","step":63,"name":"train/gradNorm","value":0.9217294303255098},
           {"type":"metric","runId":"moons-mlp:0","step":63,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":64,"name":"train/loss","value":0.12857185803040938},
-          {
-            "type": "metric",
-            "runId": "moons-mlp:0",
-            "step": 64,
-            "name": "train/gradNorm",
-            "value": 0.23842999773675902
-          },
+          {"type":"metric","runId":"moons-mlp:0","step":64,"name":"train/gradNorm","value":0.238429997736759},
           {"type":"metric","runId":"moons-mlp:0","step":64,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":65,"name":"train/loss","value":0.1277280545903849},
-          {"type":"metric","runId":"moons-mlp:0","step":65,"name":"train/gradNorm","value":1.543231898452025},
+          {"type":"metric","runId":"moons-mlp:0","step":65,"name":"train/gradNorm","value":1.5432318984520248},
           {"type":"metric","runId":"moons-mlp:0","step":65,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":66,"name":"train/loss","value":0.13249198126839204},
           {"type":"metric","runId":"moons-mlp:0","step":66,"name":"train/gradNorm","value":0.9544644115263324},
@@ -714,10 +708,10 @@
           {"type":"metric","runId":"moons-mlp:0","step":67,"name":"train/loss","value":0.16151700486082723},
           {"type":"metric","runId":"moons-mlp:0","step":67,"name":"train/gradNorm","value":0.8874336307967471},
           {"type":"metric","runId":"moons-mlp:0","step":67,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":68,"name":"train/loss","value":0.16704724834717408},
+          {"type":"metric","runId":"moons-mlp:0","step":68,"name":"train/loss","value":0.1670472483471741},
           {"type":"metric","runId":"moons-mlp:0","step":68,"name":"train/gradNorm","value":2.2475725282036887},
           {"type":"metric","runId":"moons-mlp:0","step":68,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":69,"name":"train/loss","value":0.14295684140089196},
+          {"type":"metric","runId":"moons-mlp:0","step":69,"name":"train/loss","value":0.14295684140089193},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -735,41 +729,59 @@
             "value": 0.22083712582096496
           },
           {"type":"metric","runId":"moons-mlp:0","step":70,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":71,"name":"train/loss","value":0.1382394616907137},
+          {"type":"metric","runId":"moons-mlp:0","step":71,"name":"train/loss","value":0.13823946169071372},
           {"type":"metric","runId":"moons-mlp:0","step":71,"name":"train/gradNorm","value":0.4460950327583173},
           {"type":"metric","runId":"moons-mlp:0","step":71,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":72,"name":"train/loss","value":0.12377775337961106},
-          {"type":"metric","runId":"moons-mlp:0","step":72,"name":"train/gradNorm","value":0.1720827250956653},
+          {
+            "type": "metric",
+            "runId": "moons-mlp:0",
+            "step": 72,
+            "name": "train/gradNorm",
+            "value": 0.17208272509566533
+          },
           {"type":"metric","runId":"moons-mlp:0","step":72,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":73,"name":"train/loss","value":0.14516987481565213},
+          {"type":"metric","runId":"moons-mlp:0","step":73,"name":"train/loss","value":0.14516987481565216},
           {"type":"metric","runId":"moons-mlp:0","step":73,"name":"train/gradNorm","value":0.6103612284807788},
           {"type":"metric","runId":"moons-mlp:0","step":73,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":74,"name":"train/loss","value":0.1379086941987565},
-          {"type":"metric","runId":"moons-mlp:0","step":74,"name":"train/gradNorm","value":0.3710017860314451},
+          {"type":"metric","runId":"moons-mlp:0","step":74,"name":"train/loss","value":0.13790869419875648},
+          {
+            "type": "metric",
+            "runId": "moons-mlp:0",
+            "step": 74,
+            "name": "train/gradNorm",
+            "value": 0.37100178603144507
+          },
           {"type":"metric","runId":"moons-mlp:0","step":74,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":75,"name":"train/loss","value":0.13413065203167762},
-          {"type":"metric","runId":"moons-mlp:0","step":75,"name":"train/gradNorm","value":0.4783629032603951},
+          {
+            "type": "metric",
+            "runId": "moons-mlp:0",
+            "step": 75,
+            "name": "train/gradNorm",
+            "value": 0.47836290326039504
+          },
           {"type":"metric","runId":"moons-mlp:0","step":75,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":76,"name":"train/loss","value":0.13854419938264112},
           {"type":"metric","runId":"moons-mlp:0","step":76,"name":"train/gradNorm","value":0.3242575106570233},
           {"type":"metric","runId":"moons-mlp:0","step":76,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":77,"name":"train/loss","value":0.12643218483842372},
+          {"type":"metric","runId":"moons-mlp:0","step":77,"name":"train/loss","value":0.12643218483842375},
           {"type":"metric","runId":"moons-mlp:0","step":77,"name":"train/gradNorm","value":0.5183339344013695},
           {"type":"metric","runId":"moons-mlp:0","step":77,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":78,"name":"train/loss","value":0.12146898512056384},
-          {"type":"metric","runId":"moons-mlp:0","step":78,"name":"train/gradNorm","value":0.6318575170387223},
+          {"type":"metric","runId":"moons-mlp:0","step":78,"name":"train/gradNorm","value":0.6318575170387222},
           {"type":"metric","runId":"moons-mlp:0","step":78,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":79,"name":"train/loss","value":0.12558327925131002},
-          {"type":"metric","runId":"moons-mlp:0","step":79,"name":"train/gradNorm","value":0.1658204450091826},
-          {"type":"metric","runId":"moons-mlp:0","step":79,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":80,"name":"train/loss","value":0.12218009527966471},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
-            "step": 80,
+            "step": 79,
             "name": "train/gradNorm",
-            "value": 0.39784202096818144
+            "value": 0.16582044500918258
           },
+          {"type":"metric","runId":"moons-mlp:0","step":79,"name":"train/lr","value":0.02},
+          {"type":"metric","runId":"moons-mlp:0","step":80,"name":"train/loss","value":0.12218009527966471},
+          {"type":"metric","runId":"moons-mlp:0","step":80,"name":"train/gradNorm","value":0.3978420209681815},
           {"type":"metric","runId":"moons-mlp:0","step":80,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":81,"name":"train/loss","value":0.11740880996779945},
           {
@@ -811,7 +823,7 @@
           },
           {"type":"metric","runId":"moons-mlp:0","step":87,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":88,"name":"train/loss","value":0.11836932770092404},
-          {"type":"metric","runId":"moons-mlp:0","step":88,"name":"train/gradNorm","value":0.7121188731027486},
+          {"type":"metric","runId":"moons-mlp:0","step":88,"name":"train/gradNorm","value":0.7121188731027487},
           {"type":"metric","runId":"moons-mlp:0","step":88,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":89,"name":"train/loss","value":0.13074707366564664},
           {
@@ -844,10 +856,10 @@
           {"type":"metric","runId":"moons-mlp:0","step":96,"name":"train/gradNorm","value":0.3390542155412693},
           {"type":"metric","runId":"moons-mlp:0","step":96,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":97,"name":"train/loss","value":0.1388870614924457},
-          {"type":"metric","runId":"moons-mlp:0","step":97,"name":"train/gradNorm","value":1.672527578874957},
+          {"type":"metric","runId":"moons-mlp:0","step":97,"name":"train/gradNorm","value":1.6725275788749572},
           {"type":"metric","runId":"moons-mlp:0","step":97,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":98,"name":"train/loss","value":0.15035044302975886},
-          {"type":"metric","runId":"moons-mlp:0","step":98,"name":"train/gradNorm","value":1.202456179108523},
+          {"type":"metric","runId":"moons-mlp:0","step":98,"name":"train/gradNorm","value":1.2024561791085233},
           {"type":"metric","runId":"moons-mlp:0","step":98,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":99,"name":"train/loss","value":0.1499154158134764},
           {"type":"metric","runId":"moons-mlp:0","step":99,"name":"train/gradNorm","value":0.5645184890707173},
@@ -858,7 +870,7 @@
             "runId": "moons-mlp:0",
             "step": 100,
             "name": "train/gradNorm",
-            "value": 1.5055806710643576
+            "value": 1.5055806710643578
           },
           {"type":"metric","runId":"moons-mlp:0","step":100,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":101,"name":"train/loss","value":0.12438232591484366},
@@ -867,7 +879,7 @@
             "runId": "moons-mlp:0",
             "step": 101,
             "name": "train/gradNorm",
-            "value": 0.8911322172939175
+            "value": 0.8911322172939173
           },
           {"type":"metric","runId":"moons-mlp:0","step":101,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":102,"name":"train/loss","value":0.12365450489320096},
@@ -876,7 +888,7 @@
             "runId": "moons-mlp:0",
             "step": 102,
             "name": "train/gradNorm",
-            "value": 0.7554169249642511
+            "value": 0.7554169249642513
           },
           {"type":"metric","runId":"moons-mlp:0","step":102,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":103,"name":"train/loss","value":0.12273255697789547},
@@ -897,7 +909,7 @@
             "value": 1.0170559981833989
           },
           {"type":"metric","runId":"moons-mlp:0","step":104,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":105,"name":"train/loss","value":0.1211174489956786},
+          {"type":"metric","runId":"moons-mlp:0","step":105,"name":"train/loss","value":0.12111744899567858},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -918,7 +930,7 @@
           {"type":"metric","runId":"moons-mlp:0","step":107,"name":"train/loss","value":0.11830962025892204},
           {"type":"metric","runId":"moons-mlp:0","step":107,"name":"train/gradNorm","value":0.169882844679749},
           {"type":"metric","runId":"moons-mlp:0","step":107,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":108,"name":"train/loss","value":0.11667226250499665},
+          {"type":"metric","runId":"moons-mlp:0","step":108,"name":"train/loss","value":0.11667226250499667},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -954,7 +966,7 @@
             "runId": "moons-mlp:0",
             "step": 112,
             "name": "train/gradNorm",
-            "value": 0.4862414423802051
+            "value": 0.48624144238020517
           },
           {"type":"metric","runId":"moons-mlp:0","step":112,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":113,"name":"train/loss","value":0.11905721507222056},
@@ -963,7 +975,7 @@
             "runId": "moons-mlp:0",
             "step": 113,
             "name": "train/gradNorm",
-            "value": 0.3067623501548294
+            "value": 0.30676235015482933
           },
           {"type":"metric","runId":"moons-mlp:0","step":113,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":114,"name":"train/loss","value":0.12327719048258956},
@@ -1008,7 +1020,7 @@
             "runId": "moons-mlp:0",
             "step": 118,
             "name": "train/gradNorm",
-            "value": 0.7823674277690778
+            "value": 0.7823674277690779
           },
           {"type":"metric","runId":"moons-mlp:0","step":118,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":119,"name":"train/loss","value":0.11630817818247755},
@@ -1017,7 +1029,7 @@
             "runId": "moons-mlp:0",
             "step": 119,
             "name": "train/gradNorm",
-            "value": 1.7211515308439134
+            "value": 1.7211515308439131
           },
           {"type":"metric","runId":"moons-mlp:0","step":119,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":120,"name":"train/loss","value":0.12381430859010192},
@@ -1026,7 +1038,7 @@
             "runId": "moons-mlp:0",
             "step": 120,
             "name": "train/gradNorm",
-            "value": 0.3009795950143054
+            "value": 0.3009795950143053
           },
           {"type":"metric","runId":"moons-mlp:0","step":120,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":121,"name":"train/loss","value":0.131844405277819},
@@ -1053,7 +1065,7 @@
             "runId": "moons-mlp:0",
             "step": 123,
             "name": "train/gradNorm",
-            "value": 0.28889681133395223
+            "value": 0.2888968113339522
           },
           {"type":"metric","runId":"moons-mlp:0","step":123,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":124,"name":"train/loss","value":0.11605750690548564},
@@ -1074,7 +1086,7 @@
             "value": 0.5840375208460983
           },
           {"type":"metric","runId":"moons-mlp:0","step":125,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":126,"name":"train/loss","value":0.11366310354063669},
+          {"type":"metric","runId":"moons-mlp:0","step":126,"name":"train/loss","value":0.11366310354063672},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -1137,7 +1149,7 @@
             "value": 0.27769579296484265
           },
           {"type":"metric","runId":"moons-mlp:0","step":132,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":133,"name":"train/loss","value":0.11193701266236358},
+          {"type":"metric","runId":"moons-mlp:0","step":133,"name":"train/loss","value":0.11193701266236356},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -1203,7 +1215,7 @@
           {"type":"metric","runId":"moons-mlp:0","step":140,"name":"train/loss","value":0.13260721399866146},
           {"type":"metric","runId":"moons-mlp:0","step":140,"name":"train/gradNorm","value":1.488207130881028},
           {"type":"metric","runId":"moons-mlp:0","step":140,"name":"train/lr","value":0.02},
-          {"type":"metric","runId":"moons-mlp:0","step":141,"name":"train/loss","value":0.13137081823189672},
+          {"type":"metric","runId":"moons-mlp:0","step":141,"name":"train/loss","value":0.1313708182318967},
           {
             "type": "metric",
             "runId": "moons-mlp:0",
@@ -1231,13 +1243,7 @@
           },
           {"type":"metric","runId":"moons-mlp:0","step":143,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":144,"name":"train/loss","value":0.10880952207230143},
-          {
-            "type": "metric",
-            "runId": "moons-mlp:0",
-            "step": 144,
-            "name": "train/gradNorm",
-            "value": 1.0910045110663398
-          },
+          {"type":"metric","runId":"moons-mlp:0","step":144,"name":"train/gradNorm","value":1.09100451106634},
           {"type":"metric","runId":"moons-mlp:0","step":144,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":145,"name":"train/loss","value":0.11427630519606402},
           {
@@ -1258,13 +1264,7 @@
           },
           {"type":"metric","runId":"moons-mlp:0","step":146,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":147,"name":"train/loss","value":0.13668902378352904},
-          {
-            "type": "metric",
-            "runId": "moons-mlp:0",
-            "step": 147,
-            "name": "train/gradNorm",
-            "value": 1.8744217207969252
-          },
+          {"type":"metric","runId":"moons-mlp:0","step":147,"name":"train/gradNorm","value":1.874421720796925},
           {"type":"metric","runId":"moons-mlp:0","step":147,"name":"train/lr","value":0.02},
           {"type":"metric","runId":"moons-mlp:0","step":148,"name":"train/loss","value":0.13331203730801777},
           {
@@ -1281,7 +1281,7 @@
             "runId": "moons-mlp:0",
             "step": 149,
             "name": "train/gradNorm",
-            "value": 1.1632095241241627
+            "value": 1.1632095241241625
           },
           {"type":"metric","runId":"moons-mlp:0","step":149,"name":"train/lr","value":0.02},
           {

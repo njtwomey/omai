@@ -235,14 +235,14 @@
             "runId": "additive-regressor:0",
             "step": 1,
             "name": "train/loss",
-            "value": 0.4071648660415383
+            "value": 0.40716486604153834
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 2,
             "name": "train/loss",
-            "value": 0.3540483543245734
+            "value": 0.35404835432457354
           },
           {
             "type": "metric",
@@ -256,14 +256,14 @@
             "runId": "additive-regressor:0",
             "step": 4,
             "name": "train/loss",
-            "value": 0.2665914204472841
+            "value": 0.26659142044728407
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 5,
             "name": "train/loss",
-            "value": 0.22826989152470037
+            "value": 0.22826989152470042
           },
           {
             "type": "metric",
@@ -277,21 +277,21 @@
             "runId": "additive-regressor:0",
             "step": 7,
             "name": "train/loss",
-            "value": 0.1629672025239367
+            "value": 0.16296720252393673
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 8,
             "name": "train/loss",
-            "value": 0.1368147750564398
+            "value": 0.1368147750564399
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 9,
             "name": "train/loss",
-            "value": 0.11441330904074601
+            "value": 0.114413309040746
           },
           {
             "type": "metric",
@@ -305,56 +305,56 @@
             "runId": "additive-regressor:0",
             "step": 11,
             "name": "train/loss",
-            "value": 0.07891599542483303
+            "value": 0.07891599542483305
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 12,
             "name": "train/loss",
-            "value": 0.06575865318552768
+            "value": 0.06575865318552764
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 13,
             "name": "train/loss",
-            "value": 0.055615587685310004
+            "value": 0.055615587685310046
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 14,
             "name": "train/loss",
-            "value": 0.048098735390938396
+            "value": 0.04809873539093841
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 15,
             "name": "train/loss",
-            "value": 0.04263241437470899
+            "value": 0.042632414374708986
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 16,
             "name": "train/loss",
-            "value": 0.03873948892007609
+            "value": 0.03873948892007608
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 17,
             "name": "train/loss",
-            "value": 0.03615974779861739
+            "value": 0.036159747798617414
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 18,
             "name": "train/loss",
-            "value": 0.034737035016687214
+            "value": 0.03473703501668722
           },
           {
             "type": "metric",
@@ -382,14 +382,14 @@
             "runId": "additive-regressor:0",
             "step": 22,
             "name": "train/loss",
-            "value": 0.03513570571258966
+            "value": 0.03513570571258967
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 23,
             "name": "train/loss",
-            "value": 0.03543024567785676
+            "value": 0.03543024567785674
           },
           {
             "type": "metric",
@@ -403,7 +403,7 @@
             "runId": "additive-regressor:0",
             "step": 25,
             "name": "train/loss",
-            "value": 0.03570548950464702
+            "value": 0.03570548950464701
           },
           {
             "type": "metric",
@@ -417,70 +417,70 @@
             "runId": "additive-regressor:0",
             "step": 27,
             "name": "train/loss",
-            "value": 0.035123404981215196
+            "value": 0.035123404981215176
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 28,
             "name": "train/loss",
-            "value": 0.0343919201570259
+            "value": 0.03439192015702589
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 29,
             "name": "train/loss",
-            "value": 0.03345000271185183
+            "value": 0.03345000271185185
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 30,
             "name": "train/loss",
-            "value": 0.03239288163244901
+            "value": 0.032392881632449
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 31,
             "name": "train/loss",
-            "value": 0.03127034761981861
+            "value": 0.03127034761981863
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 32,
             "name": "train/loss",
-            "value": 0.030090560704441542
+            "value": 0.030090560704441546
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 33,
             "name": "train/loss",
-            "value": 0.028870335638452333
+            "value": 0.028870335638452326
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 34,
             "name": "train/loss",
-            "value": 0.027667109792289816
+            "value": 0.027667109792289833
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 35,
             "name": "train/loss",
-            "value": 0.026557135882214835
+            "value": 0.026557135882214825
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 36,
             "name": "train/loss",
-            "value": 0.02558964673219795
+            "value": 0.025589646732197945
           },
           {
             "type": "metric",
@@ -494,35 +494,35 @@
             "runId": "additive-regressor:0",
             "step": 38,
             "name": "train/loss",
-            "value": 0.024078152990954397
+            "value": 0.02407815299095439
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 39,
             "name": "train/loss",
-            "value": 0.0235163439927635
+            "value": 0.023516343992763495
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 40,
             "name": "train/loss",
-            "value": 0.02309860418025382
+            "value": 0.023098604180253807
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 41,
             "name": "train/loss",
-            "value": 0.022831277666532177
+            "value": 0.022831277666532163
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 42,
             "name": "train/loss",
-            "value": 0.02269205313463659
+            "value": 0.022692053134636583
           },
           {
             "type": "metric",
@@ -536,14 +536,14 @@
             "runId": "additive-regressor:0",
             "step": 44,
             "name": "train/loss",
-            "value": 0.022644804441897468
+            "value": 0.022644804441897474
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 45,
             "name": "train/loss",
-            "value": 0.0226912781896199
+            "value": 0.022691278189619895
           },
           {
             "type": "metric",
@@ -557,7 +557,7 @@
             "runId": "additive-regressor:0",
             "step": 47,
             "name": "train/loss",
-            "value": 0.022865837137627545
+            "value": 0.02286583713762753
           },
           {
             "type": "metric",
@@ -571,7 +571,7 @@
             "runId": "additive-regressor:0",
             "step": 49,
             "name": "train/loss",
-            "value": 0.022994959187799625
+            "value": 0.02299495918779962
           },
           {
             "type": "metric",
@@ -599,14 +599,14 @@
             "runId": "additive-regressor:0",
             "step": 53,
             "name": "train/loss",
-            "value": 0.022867990077869327
+            "value": 0.02286799007786933
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 54,
             "name": "train/loss",
-            "value": 0.022755438406515918
+            "value": 0.022755438406515907
           },
           {
             "type": "metric",
@@ -627,21 +627,21 @@
             "runId": "additive-regressor:0",
             "step": 57,
             "name": "train/loss",
-            "value": 0.022328601219926664
+            "value": 0.022328601219926657
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 58,
             "name": "train/loss",
-            "value": 0.02218302948958818
+            "value": 0.022183029489588186
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 59,
             "name": "train/loss",
-            "value": 0.022042684622927244
+            "value": 0.02204268462292724
           },
           {
             "type": "metric",
@@ -655,35 +655,35 @@
             "runId": "additive-regressor:0",
             "step": 61,
             "name": "train/loss",
-            "value": 0.021809774340400944
+            "value": 0.021809774340400958
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 62,
             "name": "train/loss",
-            "value": 0.0217255214689051
+            "value": 0.021725521468905103
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 63,
             "name": "train/loss",
-            "value": 0.021660291747207187
+            "value": 0.021660291747207183
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 64,
             "name": "train/loss",
-            "value": 0.021612355014143613
+            "value": 0.0216123550141436
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 65,
             "name": "train/loss",
-            "value": 0.021581919953076154
+            "value": 0.021581919953076158
           },
           {
             "type": "metric",
@@ -697,21 +697,21 @@
             "runId": "additive-regressor:0",
             "step": 67,
             "name": "train/loss",
-            "value": 0.021564430342756777
+            "value": 0.02156443034275678
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 68,
             "name": "train/loss",
-            "value": 0.02156701487788781
+            "value": 0.021567014877887796
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 69,
             "name": "train/loss",
-            "value": 0.021572276109308817
+            "value": 0.021572276109308813
           },
           {
             "type": "metric",
@@ -725,28 +725,28 @@
             "runId": "additive-regressor:0",
             "step": 71,
             "name": "train/loss",
-            "value": 0.021585170405242632
+            "value": 0.02158517040524263
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 72,
             "name": "train/loss",
-            "value": 0.02158787455789928
+            "value": 0.021587874557899275
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 73,
             "name": "train/loss",
-            "value": 0.021585409392692337
+            "value": 0.021585409392692333
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 74,
             "name": "train/loss",
-            "value": 0.021578328903699987
+            "value": 0.02157832890369998
           },
           {
             "type": "metric",
@@ -767,21 +767,21 @@
             "runId": "additive-regressor:0",
             "step": 77,
             "name": "train/loss",
-            "value": 0.021537822971886084
+            "value": 0.021537822971886077
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 78,
             "name": "train/loss",
-            "value": 0.021519555746671987
+            "value": 0.021519555746671998
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 79,
             "name": "train/loss",
-            "value": 0.021501361359198192
+            "value": 0.021501361359198196
           },
           {
             "type": "metric",
@@ -802,7 +802,7 @@
             "runId": "additive-regressor:0",
             "step": 82,
             "name": "train/loss",
-            "value": 0.02145502088390355
+            "value": 0.021455020883903546
           },
           {
             "type": "metric",
@@ -816,7 +816,7 @@
             "runId": "additive-regressor:0",
             "step": 84,
             "name": "train/loss",
-            "value": 0.02143428092623794
+            "value": 0.021434280926237944
           },
           {
             "type": "metric",
@@ -844,7 +844,7 @@
             "runId": "additive-regressor:0",
             "step": 88,
             "name": "train/loss",
-            "value": 0.02141368753165794
+            "value": 0.02141368753165795
           },
           {
             "type": "metric",
@@ -865,21 +865,21 @@
             "runId": "additive-regressor:0",
             "step": 91,
             "name": "train/loss",
-            "value": 0.021403961199844505
+            "value": 0.021403961199844508
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 92,
             "name": "train/loss",
-            "value": 0.02140012606785608
+            "value": 0.021400126067856077
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 93,
             "name": "train/loss",
-            "value": 0.021396008483517286
+            "value": 0.02139600848351729
           },
           {
             "type": "metric",
@@ -900,28 +900,28 @@
             "runId": "additive-regressor:0",
             "step": 96,
             "name": "train/loss",
-            "value": 0.02138143807497837
+            "value": 0.021381438074978384
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 97,
             "name": "train/loss",
-            "value": 0.02137642836097329
+            "value": 0.021376428360973296
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 98,
             "name": "train/loss",
-            "value": 0.021371570773041318
+            "value": 0.02137157077304132
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 99,
             "name": "train/loss",
-            "value": 0.021366904034394264
+            "value": 0.021366904034394275
           },
           {
             "type": "metric",
@@ -935,14 +935,14 @@
             "runId": "additive-regressor:0",
             "step": 101,
             "name": "train/loss",
-            "value": 0.021358742243667773
+            "value": 0.02135874224366778
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 102,
             "name": "train/loss",
-            "value": 0.021355362410836815
+            "value": 0.02135536241083681
           },
           {
             "type": "metric",
@@ -970,7 +970,7 @@
             "runId": "additive-regressor:0",
             "step": 106,
             "name": "train/loss",
-            "value": 0.02134531165623965
+            "value": 0.021345311656239655
           },
           {
             "type": "metric",
@@ -984,7 +984,7 @@
             "runId": "additive-regressor:0",
             "step": 108,
             "name": "train/loss",
-            "value": 0.021341544886067564
+            "value": 0.02134154488606757
           },
           {
             "type": "metric",
@@ -998,35 +998,35 @@
             "runId": "additive-regressor:0",
             "step": 110,
             "name": "train/loss",
-            "value": 0.021338033962509554
+            "value": 0.02133803396250955
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 111,
             "name": "train/loss",
-            "value": 0.021336262657205132
+            "value": 0.021336262657205146
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 112,
             "name": "train/loss",
-            "value": 0.021334451448199752
+            "value": 0.021334451448199745
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 113,
             "name": "train/loss",
-            "value": 0.021332630085087546
+            "value": 0.021332630085087536
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 114,
             "name": "train/loss",
-            "value": 0.02133080708842546
+            "value": 0.021330807088425465
           },
           {
             "type": "metric",
@@ -1040,70 +1040,70 @@
             "runId": "additive-regressor:0",
             "step": 116,
             "name": "train/loss",
-            "value": 0.02132715189920958
+            "value": 0.021327151899209588
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 117,
             "name": "train/loss",
-            "value": 0.02132538142985504
+            "value": 0.021325381429855045
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 118,
             "name": "train/loss",
-            "value": 0.021323681885114954
+            "value": 0.021323681885114944
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 119,
             "name": "train/loss",
-            "value": 0.021322052137021028
+            "value": 0.02132205213702103
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 120,
             "name": "train/loss",
-            "value": 0.021320502804866793
+            "value": 0.021320502804866796
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 121,
             "name": "train/loss",
-            "value": 0.021319052008707994
+            "value": 0.021319052008707998
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 122,
             "name": "train/loss",
-            "value": 0.021317698155855724
+            "value": 0.02131769815585573
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 123,
             "name": "train/loss",
-            "value": 0.021316424768304053
+            "value": 0.021316424768304046
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 124,
             "name": "train/loss",
-            "value": 0.021315224591377933
+            "value": 0.021315224591377958
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 125,
             "name": "train/loss",
-            "value": 0.021314096988894304
+            "value": 0.021314096988894315
           },
           {
             "type": "metric",
@@ -1117,35 +1117,35 @@
             "runId": "additive-regressor:0",
             "step": 127,
             "name": "train/loss",
-            "value": 0.02131200850685003
+            "value": 0.021312008506850028
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 128,
             "name": "train/loss",
-            "value": 0.021311024482520133
+            "value": 0.021311024482520122
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 129,
             "name": "train/loss",
-            "value": 0.021310078516127217
+            "value": 0.02131007851612722
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 130,
             "name": "train/loss",
-            "value": 0.02130916486883275
+            "value": 0.021309164868832754
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 131,
             "name": "train/loss",
-            "value": 0.021308276707021984
+            "value": 0.021308276707021977
           },
           {
             "type": "metric",
@@ -1159,28 +1159,28 @@
             "runId": "additive-regressor:0",
             "step": 133,
             "name": "train/loss",
-            "value": 0.02130658624874488
+            "value": 0.021306586248744885
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 134,
             "name": "train/loss",
-            "value": 0.02130578841900056
+            "value": 0.021305788419000563
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 135,
             "name": "train/loss",
-            "value": 0.021305021040469302
+            "value": 0.021305021040469305
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 136,
             "name": "train/loss",
-            "value": 0.021304287476761184
+            "value": 0.021304287476761177
           },
           {
             "type": "metric",
@@ -1194,70 +1194,70 @@
             "runId": "additive-regressor:0",
             "step": 138,
             "name": "train/loss",
-            "value": 0.021302927945900708
+            "value": 0.021302927945900715
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 139,
             "name": "train/loss",
-            "value": 0.021302296953874703
+            "value": 0.021302296953874693
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 140,
             "name": "train/loss",
-            "value": 0.02130169715717104
+            "value": 0.02130169715717105
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 141,
             "name": "train/loss",
-            "value": 0.02130112692636704
+            "value": 0.02130112692636705
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 142,
             "name": "train/loss",
-            "value": 0.02130058193279294
+            "value": 0.021300581932792936
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 143,
             "name": "train/loss",
-            "value": 0.021300059044816962
+            "value": 0.021300059044816955
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 144,
             "name": "train/loss",
-            "value": 0.021299557471861078
+            "value": 0.02129955747186109
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 145,
             "name": "train/loss",
-            "value": 0.021299075788486825
+            "value": 0.02129907578848683
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 146,
             "name": "train/loss",
-            "value": 0.021298611750796934
+            "value": 0.02129861175079693
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 147,
             "name": "train/loss",
-            "value": 0.021298164852533268
+            "value": 0.02129816485253327
           },
           {
             "type": "metric",
@@ -1271,7 +1271,7 @@
             "runId": "additive-regressor:0",
             "step": 149,
             "name": "train/loss",
-            "value": 0.021297324857440382
+            "value": 0.021297324857440385
           },
           {
             "type": "metric",
@@ -1285,35 +1285,35 @@
             "runId": "additive-regressor:0",
             "step": 151,
             "name": "train/loss",
-            "value": 0.02129655542838363
+            "value": 0.021296555428383622
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 152,
             "name": "train/loss",
-            "value": 0.02129619818624662
+            "value": 0.021296198186246635
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 153,
             "name": "train/loss",
-            "value": 0.02129585886734362
+            "value": 0.021295858867343608
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 154,
             "name": "train/loss",
-            "value": 0.021295536646959712
+            "value": 0.021295536646959722
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 155,
             "name": "train/loss",
-            "value": 0.021295231192031267
+            "value": 0.021295231192031264
           },
           {
             "type": "metric",
@@ -1327,35 +1327,35 @@
             "runId": "additive-regressor:0",
             "step": 157,
             "name": "train/loss",
-            "value": 0.02129466689700293
+            "value": 0.02129466689700294
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 158,
             "name": "train/loss",
-            "value": 0.021294405455924394
+            "value": 0.021294405455924398
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 159,
             "name": "train/loss",
-            "value": 0.021294156712606885
+            "value": 0.021294156712606895
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 160,
             "name": "train/loss",
-            "value": 0.021293919704327112
+            "value": 0.021293919704327105
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 161,
             "name": "train/loss",
-            "value": 0.0212936933879856
+            "value": 0.021293693387985604
           },
           {
             "type": "metric",
@@ -1369,35 +1369,35 @@
             "runId": "additive-regressor:0",
             "step": 163,
             "name": "train/loss",
-            "value": 0.021293270936961938
+            "value": 0.02129327093696194
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 164,
             "name": "train/loss",
-            "value": 0.021293074015081747
+            "value": 0.021293074015081754
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 165,
             "name": "train/loss",
-            "value": 0.02129288607505085
+            "value": 0.021292886075050855
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 166,
             "name": "train/loss",
-            "value": 0.02129270703224487
+            "value": 0.021292707032244874
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 167,
             "name": "train/loss",
-            "value": 0.021292536732225833
+            "value": 0.021292536732225822
           },
           {
             "type": "metric",
@@ -1411,7 +1411,7 @@
             "runId": "additive-regressor:0",
             "step": 169,
             "name": "train/loss",
-            "value": 0.02129222106970258
+            "value": 0.021292221069702588
           },
           {
             "type": "metric",
@@ -1425,21 +1425,21 @@
             "runId": "additive-regressor:0",
             "step": 171,
             "name": "train/loss",
-            "value": 0.021291937108452782
+            "value": 0.021291937108452796
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 172,
             "name": "train/loss",
-            "value": 0.02129180611766447
+            "value": 0.021291806117664472
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 173,
             "name": "train/loss",
-            "value": 0.02129168198831913
+            "value": 0.02129168198831914
           },
           {
             "type": "metric",
@@ -1453,7 +1453,7 @@
             "runId": "additive-regressor:0",
             "step": 175,
             "name": "train/loss",
-            "value": 0.02129145289558386
+            "value": 0.021291452895583846
           },
           {
             "type": "metric",
@@ -1474,7 +1474,7 @@
             "runId": "additive-regressor:0",
             "step": 178,
             "name": "train/loss",
-            "value": 0.02129115175130859
+            "value": 0.02129115175130858
           },
           {
             "type": "metric",
@@ -1495,21 +1495,21 @@
             "runId": "additive-regressor:0",
             "step": 181,
             "name": "train/loss",
-            "value": 0.021290894851280235
+            "value": 0.021290894851280245
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 182,
             "name": "train/loss",
-            "value": 0.021290818020475277
+            "value": 0.021290818020475288
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 183,
             "name": "train/loss",
-            "value": 0.021290745263556142
+            "value": 0.021290745263556135
           },
           {
             "type": "metric",
@@ -1523,14 +1523,14 @@
             "runId": "additive-regressor:0",
             "step": 185,
             "name": "train/loss",
-            "value": 0.021290611373812354
+            "value": 0.02129061137381235
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 186,
             "name": "train/loss",
-            "value": 0.021290549883140573
+            "value": 0.021290549883140567
           },
           {
             "type": "metric",
@@ -1544,28 +1544,28 @@
             "runId": "additive-regressor:0",
             "step": 188,
             "name": "train/loss",
-            "value": 0.021290436972087556
+            "value": 0.021290436972087566
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 189,
             "name": "train/loss",
-            "value": 0.02129038520569279
+            "value": 0.0212903852056928
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 190,
             "name": "train/loss",
-            "value": 0.02129033632655488
+            "value": 0.02129033632655489
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 191,
             "name": "train/loss",
-            "value": 0.021290290183261274
+            "value": 0.021290290183261278
           },
           {
             "type": "metric",
@@ -1579,14 +1579,14 @@
             "runId": "additive-regressor:0",
             "step": 193,
             "name": "train/loss",
-            "value": 0.021290205478983
+            "value": 0.021290205478982988
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 194,
             "name": "train/loss",
-            "value": 0.02129016663343719
+            "value": 0.021290166633437187
           },
           {
             "type": "metric",
@@ -1600,28 +1600,28 @@
             "runId": "additive-regressor:0",
             "step": 196,
             "name": "train/loss",
-            "value": 0.021290095360275926
+            "value": 0.021290095360275933
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 197,
             "name": "train/loss",
-            "value": 0.021290062710199075
+            "value": 0.021290062710199068
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 198,
             "name": "train/loss",
-            "value": 0.021290031928696985
+            "value": 0.02129003192869699
           },
           {
             "type": "metric",
             "runId": "additive-regressor:0",
             "step": 199,
             "name": "train/loss",
-            "value": 0.021290002925549147
+            "value": 0.02129000292554914
           },
           {
             "type": "checkpoint",
@@ -1634,7 +1634,7 @@
                     "$tensor": {
                       "dtype": "float64",
                       "shape": [],
-                      "data": [0.022178144453029236]
+                      "data": [0.022178144453029337]
                     }
                   }
                 },
@@ -1646,8 +1646,8 @@
                         "shape": [1,1,12],
                         "data": [
                           -0.17101425857246735, 0.20048818585267714, 0.662254976417664, 1.1563756551636726,
-                          0.7244656278535034, 0.39380128813546394, -0.6287000303725255, -0.7776039745966425,
-                          -1.1932866263996469, -0.7909829020870132, -0.3787279977390222, 0.1152928169621305
+                          0.7244656278535033, 0.39380128813546394, -0.6287000303725254, -0.7776039745966425,
+                          -1.1932866263996469, -0.7909829020870132, -0.3787279977390222, 0.11529281696213046
                         ]
                       }
                     }
@@ -1664,7 +1664,7 @@
                         "$tensor": {
                           "dtype": "float64",
                           "shape": [],
-                          "data": [2.927090468522481e-7]
+                          "data": [2.9270904680805573e-7]
                         }
                       }
                     },
@@ -1675,10 +1675,10 @@
                             "dtype": "float64",
                             "shape": [1,1,12],
                             "data": [
-                              0.000001248594383179352, -0.000014623818291947032, 0.0000533602507252149,
-                              -0.00009058141407314434, 0.00005212697780335664, -0.000010709695949013737,
-                              0.000019923179936177814, -0.00004067689505375986, 0.000051326342937498755,
-                              -0.00002957584924649329, 0.000008857793091633702, -6.754662627027604e-7
+                              0.0000012485943831802497, -0.000014623818291944986, 0.00005336025072521603,
+                              -0.00009058141407314611, 0.00005212697780335262, -0.000010709695949014303,
+                              0.000019923179936178664, -0.000040676895053759904, 0.00005132634293749758,
+                              -0.000029575849246494126, 0.000008857793091633921, -6.754662627026923e-7
                             ]
                           }
                         }
@@ -1691,7 +1691,7 @@
                         "$tensor": {
                           "dtype": "float64",
                           "shape": [],
-                          "data": [0.00003246958169314547]
+                          "data": [0.000032469581693145356]
                         }
                       }
                     },
@@ -1702,10 +1702,10 @@
                             "dtype": "float64",
                             "shape": [1,1,12],
                             "data": [
-                              4.814950099847338e-7, 0.000009082720812874563, 0.00007122321788369505,
-                              0.00023136688749616257, 0.00012420764291065753, 0.000010580836112330808,
-                              0.000040249407731953276, 0.0001207148945593859, 0.00015665676505833222,
-                              0.000052424008692172495, 0.000007542278990831647, 3.3377676384536686e-7
+                              4.814950099847333e-7, 0.00000908272081287456, 0.00007122321788369505,
+                              0.00023136688749616257, 0.0001242076429106575, 0.000010580836112330805,
+                              0.000040249407731953276, 0.00012071489455938598, 0.00015665676505833222,
+                              0.00005242400869217251, 0.000007542278990831648, 3.3377676384536723e-7
                             ]
                           }
                         }
@@ -1773,8 +1773,8 @@
                 "kind": "key",
                 "words": [2464147285,3501557220]
               },
-              "loss": 0.021290002925549147,
-              "gradNorm": 0.00010264401754816316,
+              "loss": 0.02129000292554914,
+              "gradNorm": 0.0001026440175481416,
               "epochLossSum": 0,
               "lrScale": 1
             }

@@ -51,7 +51,7 @@
               "tensors": {
                 "tree/candidates": {
                   "role": "output",
-                  "description": "every candidate split of the node: feature, threshold, left and right impurity, decrease",
+                  "description": "the candidate splits kept for the node (record): feature, threshold, left and right impurity, decrease",
                   "shape": ["candidates",5]
                 }
               },
