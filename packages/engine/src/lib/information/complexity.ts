@@ -5,11 +5,10 @@
  * time series.
  */
 
-import { meanOf, OmaiError, pairwiseSum, varianceOf } from '../base/index.ts'
+import { argsortOf, meanOf, OmaiError, pairwiseSum, varianceOf } from '../base/index.ts'
 import { nextAfter } from '../numerics/approximation/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
-import { kdTree } from '../numerics/spatial/index.ts'
-import { type TensorLike, toFlat } from '../tensor/index.ts'
+import { add, div, fromStorage, log, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { countsOf, entropyOfCounts, float, type Labels, labelCodes, logOfBase } from './_shared.ts'
 import { asBytes, type ByteInput, deflate, gzipCompress, zlibCompress } from './deflate.ts'
@@ -329,11 +328,6 @@ export interface TemplateEntropyOptions {
   readonly tolerance?: number
 }
 
-/** The m-dimensional delay vectors of x: rows [x_i, ..., x_(i+m-1)], the first `count` of them. */
-function embed(x: readonly number[], m: number, count: number): number[][] {
-  return Array.from({ length: count }, (_, i) => x.slice(i, i + m))
-}
-
 function templateSetup(
   x: TensorLike,
   options: TemplateEntropyOptions,
@@ -348,10 +342,68 @@ function templateSetup(
   return { xs, m, r }
 }
 
+/** The series as a Float64Array, refused when a sample is missing or infinite (a tolerance cannot compare it). */
+function finiteSeries(xs: ArrayLike<number>, name: string): Float64Array {
+  for (let i = 0; i < xs.length; i++) {
+    const v = xs[i] as number
+    if (v - v !== 0)
+      throw new OmaiError(
+        'value',
+        `${name}: the series has a non-finite entry (${Number.isNaN(v) ? 'NaN' : v > 0 ? 'Infinity' : '-Infinity'} at index ${i}); the routine needs finite numbers`,
+      )
+  }
+  return xs instanceof Float64Array ? xs : Float64Array.from(xs)
+}
+
+/**
+ * For each template of length m (starting at 0 to `shorter` - 1) and of length m + 1 (starting at 0 to `longer` - 1, at most
+ * `shorter`), how many other templates lie within `r` of it in the max norm: the matches of the longer templates are among
+ * those of the shorter. The starting values are sorted once, and a template compares itself only with those whose first
+ * value is within `r` of its own (the scan stops at the first that is not), so the work follows the number of such pairs
+ * and no tree is built or searched. The counts are integers, so the entropies made of them do not depend on how they were
+ * counted.
+ */
+function templateMatches(
+  xs: Float64Array,
+  m: number,
+  shorter: number,
+  longer: number,
+  r: number,
+): { readonly shorter: Int32Array; readonly longer: Int32Array } {
+  const short = new Int32Array(shorter)
+  const long = new Int32Array(longer)
+  const order = argsortOf(xs.subarray(0, shorter))
+  for (let p = 0; p < shorter; p++) {
+    const i = order[p] as number
+    const xi = xs[i] as number
+    for (let q = p + 1; q < shorter; q++) {
+      const j = order[q] as number
+      if ((xs[j] as number) - xi > r) break
+      let k = 1
+      while (k < m && Math.abs((xs[i + k] as number) - (xs[j + k] as number)) <= r) k++
+      if (k < m) continue
+      short[i] = (short[i] as number) + 1
+      short[j] = (short[j] as number) + 1
+      if (i < longer && j < longer && Math.abs((xs[i + m] as number) - (xs[j + m] as number)) <= r) {
+        long[i] = (long[i] as number) + 1
+        long[j] = (long[j] as number) + 1
+      }
+    }
+  }
+  return { shorter: short, longer: long }
+}
+
+/** The mean over the templates of the log of the fraction of the `count` templates within the tolerance of each (itself included). */
+function meanLogFraction(others: Int32Array, count: number): number {
+  const matched = fromStorage(Float64Array.from(others), [others.length], 'float64')
+  return meanOf(toFlat(log(div(add(matched, 1), count))))
+}
+
 /**
  * Pincus's approximate entropy ApEn(m, r) = phi_m - phi_(m+1), with phi_m the average log fraction of length-m
  * templates within max-norm distance r of each template (self-matches included, so the log is defined): a regularity
- * statistic, low for predictable series. Neighbours are counted with a KD tree, as antropy's `app_entropy`.
+ * statistic, low for predictable series. Neighbours are counted directly in the embedded space (the counts antropy's
+ * `app_entropy` gets from a KD tree).
  *
  * @param x - The series.
  * @param options - Order m and tolerance r.
@@ -366,13 +418,9 @@ function templateSetup(
  */
 export function approximateEntropy(x: TensorLike, options: TemplateEntropyOptions = {}): number {
   const { xs, m, r } = templateSetup(x, options, 'approximateEntropy')
-  const phi = (dim: number): number => {
-    const count = xs.length - dim + 1
-    const t = embed(xs, dim, count)
-    const counts = kdTree(t, { metric: 'chebyshev' }).countNeighbours(t, r)
-    return meanOf(counts.map((c) => Math.log(c / count)))
-  }
-  return phi(m) - phi(m + 1)
+  const series = finiteSeries(xs, 'approximateEntropy')
+  const { shorter, longer } = templateMatches(series, m, series.length - m + 1, series.length - m, r)
+  return meanLogFraction(shorter, series.length - m + 1) - meanLogFraction(longer, series.length - m)
 }
 
 /**
@@ -393,16 +441,13 @@ export function approximateEntropy(x: TensorLike, options: TemplateEntropyOption
  */
 export function sampleEntropy(x: TensorLike, options: TemplateEntropyOptions = {}): number {
   const { xs, m, r } = templateSetup(x, options, 'sampleEntropy')
-  const count = xs.length - m
-  const strict = r > 0 ? nextAfter(r, 0) : -1
-  const pairs = (dim: number): number => {
-    if (strict < 0) return 0
-    const t = embed(xs, dim, count)
-    const counts = kdTree(t, { metric: 'chebyshev' }).countNeighbours(t, strict)
-    return (pairwiseSum(counts) - count) / 2
-  }
-  const b = pairs(m)
-  const a = pairs(m + 1)
+  // Pairs closer than r: at most the largest number below it, and none at all when r is zero.
+  if (!(r > 0)) return Number.NaN
+  const series = finiteSeries(xs, 'sampleEntropy')
+  const count = series.length - m
+  const { shorter, longer } = templateMatches(series, m, count, count, nextAfter(r, 0))
+  const b = pairwiseSum(shorter) / 2
+  const a = pairwiseSum(longer) / 2
   if (b === 0) return Number.NaN
   if (a === 0) return Number.POSITIVE_INFINITY
   return -Math.log(a / b)

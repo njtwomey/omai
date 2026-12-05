@@ -1305,7 +1305,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 
 `convolution/` (numpy, scipy.signal, scipy.ndimage; differentiable)
 
-- `one-d.ts`: `convolve`, `correlate`, `fftConvolve`, `oaConvolve`, `correlationLags`.
+- `one-d.ts`: `convolve`, `correlate` (loop by default; `method` direct, fft or auto by the measured cost model
+  `chooseConvolutionMethod`, which the library's own callers take), `convolutionRange`, `fftConvolve`, `oaConvolve`,
+  `correlationLags`.
 - `n-d.ts`: `convNd` (stride, dilation, groups, padding), `convTranspose`, `convOutputSize`, `im2col`, `col2im`.
 - `padding.ts`: `padArray` (numpy.pad modes: constant, edge, reflect, symmetric, wrap, maximum, minimum, mean),
   `ndimage` border modes (`padModeOf`), `extendIndex`.
@@ -2323,7 +2325,8 @@ representations are in `optim/sparse.ts`.
 - `filters/` (inline): one filtering primitive (`_iir.ts`: A(z) y = B(z) x from rest, its jvp and vjp written in terms
   of itself), and on top of it:
   - `apply.ts`: `lfilter`, `lfilterZi`, `lfiltic`, `sosfilt`, `sosfiltZi`, `filtfilt` (pad and Gustafsson),
-    `sosfiltfilt`, `medfilt`, `savgolCoeffs`, `savgolFilter`, moving and exponential moving averages.
+    `sosfiltfilt`, `medfilt`, `savgolCoeffs`, `savgolFilter`, moving (a running sum from 16 taps) and exponential moving
+    averages.
   - `fir.ts`: `firwin`, `firwin2`, `remez` (Parks-McClellan), `kaiserord`, `kaiserBeta`, `kaiserAtten`,
     `minimumPhase`.
   - `prototypes.ts`: analogue prototypes (`buttap`, `cheb1ap`, `cheb2ap`, `ellipap`, `besselap`), frequency
@@ -2360,15 +2363,15 @@ representations are in `optim/sparse.ts`.
 - `cepstrum.ts`: real and complex cepstra, liftering, cepstral pitch.
 - `peaks.ts`: `findPeaks` (height, prominence, distance, width), prominences, widths, zero crossings.
 - `similarity.ts`: dynamic time warping (with path and lower bounds) and `dtwAlgorithm` (one row of the cost matrix per
-  step, `dtw/` paths; `dtw` runs it), PAA, SAX, cross-correlation lag; `similarity-options.ts`: `dtwStepPatterns`.
+  step, `dtw/` paths; `dtw` runs it; `dtwDistance` is the distance alone in two rows), PAA, SAX, cross-correlation lag; `similarity-options.ts`: `dtwStepPatterns`.
 - `sliding.ts`: the sliding-window building blocks of matrix profiles (as STUMPY): rolling means and standard
   deviations by Welford updates with periodic exact recomputation, constancy (monotone deques) and finiteness of
   windows, subsequence statistics, sliding dot products (direct for small products, FFT or overlap-add otherwise) and
   the O(1) diagonal update, z-normalised distances from dot products (STUMPY's constant and NaN conventions),
   non-normalised distance profiles, exclusion zones, z-normalisation. The matrix-profile methods are in
   `methods/timeseries/matrix-profile/`.
-- `mass.ts`: MASS distance profiles (v2 by FFT, v3 chunked), the non-normalised variant, `distanceProfile` with the
-  trivial-match exclusion zone.
+- `mass.ts`: MASS distance profiles (v2 by FFT, v3 chunked; the series' `subsequenceStats` can be passed once for many
+  queries), the non-normalised variant, `distanceProfile` with the trivial-match exclusion zone.
 - `image/correlate.ts`: `correlate1d`, `convolve1d`, `correlateNd`, `convolveNd` with scipy.ndimage boundary modes and
   origins (the kernel of the image filters below). They are sums of shifted copies of the border-extended input, built from
   tensor operations when an operand is traced (so they differentiate) and taken in one pass over the storage, the terms in the
@@ -6034,7 +6037,8 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
 - the matrix profile family, ported from the parked methods layer with its STUMPY goldens (fixtures kept at their old
   path `fixtures/methods/timeseries/matrix_profile/`), over the kernels of `signal/sliding.ts` and `signal/mass.ts`:
   `matrix-profile.ts` (`stumpAlgorithm`/`stump` by diagonals with the O(1) covariance update, z-normalised or raw
-  p-norm distances (AAMP), AB-joins and top-k neighbours with left and right neighbours; `stompAlgorithm`/`stomp` by rows;
+  p-norm distances (AAMP), AB-joins and top-k neighbours with left and right neighbours, k = 1 (the default) as a running
+  best in loops of its own; `stompAlgorithm`/`stomp` by rows;
   `stampAlgorithm`/`stamp` by random rows through MASS), `scrimp.ts` (`prescrump`, `scrumpAlgorithm`/`scrump`: the
   anytime SCRIMP++), `stumpi.ts` (`stumpiInit`, `stumpiUpdate`, `stumpiAlgorithm`: the streaming profile, with or
   without egress), `motifs.ts` (`match`, `motifs`, `discords`, `atsc`, `allc`: anchored and all time-series chains),
