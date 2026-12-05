@@ -28,10 +28,12 @@ export type MetricChoice = DistanceName | DistanceAlias | 'precomputed'
 
 /**
  * The state of the agglomeration: the distances among the active clusters, which cluster each slot holds, and the
- * merges so far. `labels` gives the slot of the cluster each row is in now.
+ * merges so far. `labels` gives the slot of the cluster each row is in now. A step updates all five in place (the
+ * Lance-Williams update writes one row and column of `dist`), so the states of one run share them: a consumer that keeps
+ * a state to look at later takes `snapshotOf(algorithm, state)`, as checkpoints do.
  */
 export interface AgglomerationState {
-  /** `dist[i * n + j]` between the clusters in slots i and j. */
+  /** `dist[i * n + j]` between the clusters in slots i and j (the rows and columns of merged-away slots are stale). */
   readonly dist: Float64Array
   /** Per slot: the cluster id it holds (-1 once merged away). */
   readonly ids: readonly number[]
@@ -94,10 +96,54 @@ export interface AgglomerationOptions {
   readonly distanceOptions?: DistanceOptions
 }
 
+/** The state a step changes in place (the arrays of {@link AgglomerationState} without `readonly`). */
+interface WorkingState {
+  dist: Float64Array
+  ids: number[]
+  sizes: number[]
+  merges: Merge[]
+  labels: number[]
+}
+
+/**
+ * For each active slot i, the smallest distance from it to a later active slot, and the first slot (the lowest) at which
+ * it is found: `Infinity` and -1 when there is none (an entry that is NaN or infinite is never a minimum, as in a scan
+ * that keeps the pair with a strictly smaller distance). The first row whose minimum is the smallest of all is the pair a
+ * scan of the upper triangle in row order finds, with the same tie-break.
+ */
+interface RowMinima {
+  readonly min: Float64Array
+  readonly arg: Int32Array
+}
+
+/**
+ * The row minima of each working matrix. A matrix is only changed by the steps of the algorithm that keeps its minima
+ * up to date, so a matrix with no entry here (a new run, a state read back from a checkpoint) is scanned once.
+ */
+const rowMinimaOf = new WeakMap<Float64Array, RowMinima>()
+
+/** Scan row i of the working matrix over the active slots after it. */
+function scanRow(dist: Float64Array, ids: readonly number[], n: number, i: number, minima: RowMinima): void {
+  let min = Number.POSITIVE_INFINITY
+  let arg = -1
+  for (let j = i + 1; j < n; j++) {
+    if ((ids[j] ?? -1) < 0) continue
+    const v = dist[i * n + j] ?? 0
+    if (v < min) {
+      min = v
+      arg = j
+    }
+  }
+  minima.min[i] = min
+  minima.arg[i] = arg
+}
+
 /**
  * Agglomerative clustering as a traced {@link Algorithm}: each step merges the closest pair of clusters and updates the
- * distances by the Lance-Williams formula (the generic O(n^3) algorithm), appending one row of scipy's linkage matrix.
- * It observes the height and the number of clusters, the partition now (`labels`) and the linkage matrix so far.
+ * distances by the Lance-Williams formula (the generic algorithm, so centroid and median linkage work too), appending one
+ * row of scipy's linkage matrix. The working matrix is updated in place and the closest pair is read from the minimum of
+ * each row, which a step repairs only where the merge changed it; ties go to the lowest slots, as in a scan of the
+ * matrix. It observes the height and the number of clusters, the partition now (`labels`) and the linkage matrix so far.
  *
  * @param x - Points `[n, d]`, or with `metric: 'precomputed'` the distances `[n, n]`.
  * @param options - Linkage and metric.
@@ -137,45 +183,72 @@ export function agglomerativeAlgorithm(
       labels: Array.from({ length: n }, (_, i) => i),
     }),
     step: (s) => {
+      // The arrays are the run's own: a step writes into them and the new state shares them (see `snapshot`).
+      const { dist, ids, sizes, merges, labels } = s as WorkingState
+      let minima = rowMinimaOf.get(dist)
+      if (minima === undefined) {
+        minima = { min: new Float64Array(n), arg: new Int32Array(n).fill(-1) }
+        for (let i = 0; i < n; i++) if ((ids[i] ?? -1) >= 0) scanRow(dist, ids, n, i, minima)
+        rowMinimaOf.set(dist, minima)
+      }
       let bi = -1
       let bj = -1
       let best = Number.POSITIVE_INFINITY
       for (let i = 0; i < n; i++) {
-        if ((s.ids[i] ?? -1) < 0) continue
-        for (let j = i + 1; j < n; j++) {
-          if ((s.ids[j] ?? -1) < 0) continue
-          const v = s.dist[i * n + j] ?? 0
-          if (v < best) {
-            best = v
-            bi = i
-            bj = j
-          }
+        if ((ids[i] ?? -1) < 0) continue
+        const m = minima.min[i] ?? best
+        if (m < best) {
+          best = m
+          bi = i
+          bj = minima.arg[i] ?? -1
         }
       }
-      const dist = s.dist.slice()
-      const ids = [...s.ids]
-      const sizes = [...s.sizes]
       const ni = sizes[bi] ?? 1
       const nj = sizes[bj] ?? 1
       for (let k = 0; k < n; k++) {
         if (k === bi || k === bj || (ids[k] ?? -1) < 0) continue
-        const v = lanceWilliams(linkage, s.dist[k * n + bi] ?? 0, s.dist[k * n + bj] ?? 0, best, ni, nj, sizes[k] ?? 1)
+        const v = lanceWilliams(linkage, dist[k * n + bi] ?? 0, dist[k * n + bj] ?? 0, best, ni, nj, sizes[k] ?? 1)
         dist[k * n + bi] = v
         dist[bi * n + k] = v
       }
       const a = ids[bi] ?? 0
       const b = ids[bj] ?? 0
-      ids[bi] = n + s.merges.length
-      ids[bj] = -1
-      sizes[bi] = ni + nj
-      return {
-        dist,
-        ids,
-        sizes,
-        merges: [...s.merges, [Math.min(a, b), Math.max(a, b), best, ni + nj] as Merge],
-        labels: s.labels.map((l) => (l === bj ? bi : l)),
+      if (bi < 0) {
+        // No pair has a finite distance (an infinite or NaN distance matrix): the minima no longer describe the matrix.
+        rowMinimaOf.delete(dist)
+      } else {
+        ids[bi] = n + merges.length
+        ids[bj] = -1
+        sizes[bi] = ni + nj
+        for (let i = 0; i < n; i++) if (labels[i] === bj) labels[i] = bi
+        // The merge changed the entries of slot bi and removed those of slot bj: repair the rows that held them.
+        minima.min[bj] = Number.POSITIVE_INFINITY
+        minima.arg[bj] = -1
+        scanRow(dist, ids, n, bi, minima)
+        for (let k = 0; k < bj; k++) {
+          if (k === bi || (ids[k] ?? -1) < 0) continue
+          const at = minima.arg[k] ?? -1
+          if (at === bj || at === bi) scanRow(dist, ids, n, k, minima)
+          else if (k < bi) {
+            const v = dist[k * n + bi] ?? 0
+            const m = minima.min[k] ?? v
+            if (v < m || (v === m && bi < at)) {
+              minima.min[k] = v
+              minima.arg[k] = bi
+            }
+          }
+        }
       }
+      merges.push([Math.min(a, b), Math.max(a, b), best, ni + nj] as Merge)
+      return { dist, ids, sizes, merges, labels }
     },
+    snapshot: (s) => ({
+      dist: s.dist.slice(),
+      ids: [...s.ids],
+      sizes: [...s.sizes],
+      merges: [...s.merges],
+      labels: [...s.labels],
+    }),
     done: (s) => (s.merges.length >= n - 1 ? 'completed' : undefined),
     observe: (s) => ({
       metrics: { height: s.merges.at(-1)?.[2] ?? 0, clusters: n - s.merges.length },
