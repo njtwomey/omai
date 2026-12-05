@@ -10,13 +10,14 @@ import { cliffWalking, taxi } from '../environments/index.ts'
 import { defineAgentMethod } from '../learn/index.ts'
 import { type Key, key, randint, uniform } from '../random/index.ts'
 import { type Agent, make, type Transition, trainAgent, trainingAlgorithm } from '../rl/index.ts'
-import { stateToJson } from '../trace/index.ts'
+import { iterate, stateToJson } from '../trace/index.ts'
 import {
   doubleQLearning,
   dynaQ,
   expectedSarsa,
   monteCarloControl,
   nStepSarsa,
+  type PrioritizedSweepingState,
   prioritizedSweeping,
   qLearning,
   sarsa,
@@ -261,5 +262,75 @@ describe('a state is never changed by the updates after it', () => {
     )
     expect(trained.steps).toBe(90)
     for (const [i, s] of states.entries()) expect(JSON.stringify(stateToJson(s)), `state ${i}`).toBe(texts[i])
+  })
+})
+
+/**
+ * A run of prioritised sweeping on Taxi, long enough for the queue to fill with stale entries: the updates it applied (the
+ * entries of Q and of the queued priorities that changed at each step, and the TD error), the queue at every 1000th step, the longest
+ * the queue grew and the final state.
+ */
+function longSweepPins(
+  options: { theta?: number; planningSteps: number },
+  steps: number,
+  seed: number,
+): Record<string, string> {
+  const env = make(taxi)
+  const agent = prioritizedSweeping(env, { alpha: 0.5, gamma: 0.95, epsilon: 0.3, ...options })
+  const lines: string[] = []
+  const queues: string[] = []
+  let previous: PrioritizedSweepingState | undefined
+  let longest = 0
+  for (const s of iterate(trainingAlgorithm(env, agent, { checkpoints: false }), { maxSteps: steps, key: key(seed) })) {
+    const a = s.state.agent
+    let line = `${s.t} ${a.tdError}`
+    if (previous !== undefined) {
+      for (let i = 0; i < a.Q.length; i++) {
+        if (a.Q[i] !== previous.Q[i]) line += ` Q${i}=${a.Q[i]}`
+        if (a.queued[i] !== previous.queued[i]) line += ` P${i}=${a.queued[i]}`
+      }
+    }
+    lines.push(line)
+    previous = a
+    longest = Math.max(longest, a.queue.length)
+    if (s.t % 1000 === 0) queues.push(hashOf(JSON.stringify(a.queue)))
+  }
+  return {
+    updates: hashOf(lines.join('\n')),
+    queues: queues.join(' '),
+    longest: String(longest),
+    final: hashOf(JSON.stringify(stateToJson(previous))),
+  }
+}
+
+// Taken from the code before the queue stopped being heapified again at every update (a queue of 17,000 mostly stale entries
+// was copied and sifted at each of the four thousand steps).
+const SWEEP_PINS: Record<string, Record<string, string>> = {
+  'taxi, 10 planning steps, 4000 steps': {
+    updates: '3d6ef522773ecc7e',
+    queues: '6dfb3b7d0468c5cf 70f32f7b7ae0795b ed36e087c44d3311 63ccc0a220ea5412 396ad37564db9de1',
+    longest: '17172',
+    final: '0bf5b7d5923dfdfb',
+  },
+  'taxi, 3 planning steps, theta 1e-6, 2500 steps': {
+    updates: '514e0796f005cf3e',
+    queues: '6dfb3b7d0468c5cf 72050f61610634ed 43f6009c756b0dd0',
+    longest: '4918',
+    final: '8bc82e8f537a7f99',
+  },
+}
+
+describe('prioritised sweeping over thousands of steps, pinned', () => {
+  it('applies the same updates, keeps the same queue and ends in the same state', () => {
+    expect({
+      'taxi, 10 planning steps, 4000 steps': longSweepPins({ planningSteps: 10 }, 4000, 3),
+      'taxi, 3 planning steps, theta 1e-6, 2500 steps': longSweepPins({ planningSteps: 3, theta: 1e-6 }, 2500, 4),
+    }).toEqual(SWEEP_PINS)
+  })
+
+  it('records the same tape', () => {
+    const env = make(taxi)
+    const agent = prioritizedSweeping(env, { alpha: 0.5, gamma: 0.95, epsilon: 0.3, planningSteps: 10 })
+    expect(tapePin(trainingAlgorithm(env, agent, { checkpoints: false }), 600)).toBe('600 completed fdcf9f8de97032ad')
   })
 })
