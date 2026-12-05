@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   constantKernel,
   fixHyperparameters,
@@ -12,6 +12,20 @@ import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
 import { gpRegression } from './regression.ts'
+
+// The factorisations of the training matrix (18 rows), counted through the barrel the estimator imports from.
+const factorisations = vi.hoisted(() => ({ count: 0, rows: 18 }))
+
+vi.mock('../numerics/linalg/index.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../numerics/linalg/index.ts')>()
+  return {
+    ...actual,
+    choleskyJitter: (...args: Parameters<typeof actual.choleskyJitter>): ReturnType<typeof actual.choleskyJitter> => {
+      if ((args[0] as { shape: readonly number[] }).shape[0] === factorisations.rows) factorisations.count += 1
+      return actual.choleskyJitter(...args)
+    },
+  }
+})
 
 const x = Array.from({ length: 18 }, (_, i) => [i / 3])
 const noisy = x.map(([v], i) => Math.sin(v as number) + 0.08 * Math.sin(37 * i))
@@ -108,5 +122,111 @@ describe('gpRegression', () => {
     expect(toFlat(again.predict([[1.3]]))).toEqual(toFlat(fitted.predict([[1.3]])))
     expect(Math.abs((toFlat(fitted.predict([[2]]))[0] as number) - (100 + 5 * Math.sin(2)))).toBeLessThan(1.5)
     expect(fitted.predictDistribution([[1]]).mean).toBeDefined()
+  })
+})
+
+describe('gpRegression predictions, pinned bit for bit', () => {
+  // The values were taken before the factor of K + alpha I was kept with the fit (every call factorised it again): the same
+  // operations in the same order, so the same bits.
+  const at = [[0.5], [2], [3.3], [7.5]]
+  const fixed = gpRegression
+    .with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
+    .fit(data, { explain: false })
+  const pinned = {
+    mean: [0.39126734658875567, 0.9651452067932014, -0.19874958310867327, 0.002682260396151952],
+    std: [0.18744402992061035, 0.1856279789182303, 0.18555137557164975, 0.7137615850471135],
+    cov: [
+      0.03513526435287867, -0.0013029712554472514, 0.00010659256306642882, 0.00007310649820010735,
+      -0.0013029712554472514, 0.03445774655726696, -0.0013188505088815917, 0.00018377129462758665,
+      0.00010659256306642882, -0.0013188505088815917, 0.03442931297653142, -0.0010466243998622149,
+      0.00007310649820010735, 0.00018377129462758665, -0.0010466243998622149, 0.5094556002889679,
+    ],
+    sample: [
+      0.7425149103333705, 1.2553917941716068, -0.11984436184807372, 0.6456518660910333, 0.3986007018106968,
+      0.9457240654868351, -0.08752387872542297, 0.5676768436621403,
+    ],
+    score: 0.9996545233407719,
+  }
+
+  it('gives the posterior mean, standard deviation, covariance and draws of the old route', () => {
+    expect(toFlat(fixed.predict(at))).toEqual(pinned.mean)
+    const { mean, std } = fixed.predictWithStd(at)
+    expect(toFlat(mean)).toEqual(pinned.mean)
+    expect(toFlat(std)).toEqual(pinned.std)
+    expect(toFlat(fixed.predictCovariance(at))).toEqual(pinned.cov)
+    expect(toFlat(fixed.sample(at, 2, key(7)))).toEqual(pinned.sample)
+    expect(fixed.score(data)).toBe(pinned.score)
+  })
+
+  it('answers the same in any order and any number of times, and after a revival', () => {
+    const fresh = gpRegression
+      .with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
+      .fit(data, { explain: false })
+    expect(toFlat(fresh.predictCovariance(at))).toEqual(pinned.cov)
+    expect(toFlat(fresh.predict(at))).toEqual(pinned.mean)
+    expect(toFlat(fresh.predictWithStd(at).std)).toEqual(pinned.std)
+    expect(toFlat(fresh.predictCovariance(at))).toEqual(pinned.cov)
+    const again = gpRegression.with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true }).revive(fresh.params)
+    expect(toFlat(again.predictWithStd(at).std)).toEqual(pinned.std)
+    expect(toFlat(again.predict(at))).toEqual(pinned.mean)
+  })
+
+  it('factorises K + alpha I once per fitted value, however many predictions are asked', () => {
+    const est = gpRegression.with({ kernel, optimise: false, alpha: 1e-6, normalizeY: true })
+    const fitted = est.fit(data, { explain: false })
+    factorisations.count = 0
+    fitted.predict(at)
+    fitted.predictWithStd(at)
+    fitted.predictCovariance(at)
+    fitted.sample(at, 2, key(7))
+    fitted.score(data)
+    fitted.predictDistribution(at)
+    expect(factorisations.count).toBe(1)
+    est.revive(fitted.params).predict(at)
+    expect(factorisations.count).toBe(2)
+  })
+
+  it('holds no factor in the fitted parameters', () => {
+    fixed.predict(at)
+    expect(Object.keys(fixed.params).sort()).toEqual(['logMarginalLikelihood', 'theta', 'x', 'y', 'yMean', 'yStd'])
+  })
+
+  it('pins a Matern kernel over two inputs', () => {
+    const xy = Array.from({ length: 12 }, (_, i) => [Math.sin(i * 1.7) * 2, Math.cos(i * 0.9)])
+    const target = xy.map(
+      ([a, b]) => (a as number) * 0.5 + Math.sin((b as number) * 2) + 0.05 * Math.cos(11 * (a as number)),
+    )
+    const fitted = gpRegression
+      .with({ kernel: maternKernel({ lengthScale: 1.5, nu: 2.5 }), optimise: false, alpha: 0.01 })
+      .fit({ x: xy, y: target }, { explain: false })
+    const where = [
+      [0, 0],
+      [1, -1],
+      [-2, 0.5],
+    ]
+    expect(toFlat(fitted.predict(where))).toEqual([-0.16740326049377335, -0.5206141280135406, -0.14989241396869254])
+    expect(toFlat(fitted.predictWithStd(where).std)).toEqual([
+      0.23031648560492568, 0.12199620299159232, 0.4070645452321837,
+    ])
+    expect(toFlat(fitted.predictCovariance(where))).toEqual([
+      0.05304568354140393, 0.0003342010046004651, 0.004015312893190237, 0.0003342010046004651, 0.014883073544365799,
+      -0.00009182490718853686, 0.004015312893190237, -0.00009182490718853686, 0.16570154398508452,
+    ])
+    expect(toFlat(fitted.sample(where, 2, key(9)))).toEqual([
+      0.22648114680649944, -0.6248273182782765, 0.18948606309081054, -0.33757588054158316, -0.4694973033485847,
+      -0.39804189052958056,
+    ])
+  })
+
+  it('pins a fit that optimises its hyperparameters', () => {
+    const fitted = gpRegression.with({ alpha: 1e-4 }).fit(data, { explain: false })
+    expect(fitted.params.theta).toEqual([0.4945151372776748, -0.37932236663034274])
+    expect(fitted.params.logMarginalLikelihood).toBe(34.74866239654578)
+    expect(toFlat(fitted.predict([[1], [2.5], [9]]))).toEqual([
+      0.774081609382534, 0.6652710166374081, 0.2526799005894662,
+    ])
+    expect(toFlat(fitted.predictWithStd([[1], [2.5], [9]]).std)).toEqual([
+      0.005970383149202065, 0.005729084405079513, 0.7630215461199602,
+    ])
   })
 })

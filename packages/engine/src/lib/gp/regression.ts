@@ -23,6 +23,7 @@ import { samplePosterior } from '../stochastic/index.ts'
 import {
   add,
   expandDims,
+  eye,
   fromStorage,
   matmul,
   maximum,
@@ -95,7 +96,10 @@ export type GpParams = {
   readonly yStd: number
 }
 
-/** What a fitted Gaussian-process regressor offers. */
+/**
+ * What a fitted Gaussian-process regressor offers. The first prediction factorises `K + alpha I` and keeps the factor with the
+ * fitted value, so every later one costs the cross-covariance and a triangular solve (the mean alone needs no solve).
+ */
 export interface GpVerbs {
   /** The posterior mean `[m]`. */
   readonly predict: (x: TensorLike) => Tensor
@@ -154,33 +158,43 @@ function modelOf(s: GpState): { readonly theta: number[]; readonly value: number
 const natural = (kernel: Kernel, theta: readonly number[]): number[] =>
   hyperparameters(theta.length === 0 ? kernel : withTheta(kernel, theta)).flatMap((hp) => [...hp.value])
 
-/** The posterior of a GP at the rows `xs`, in the units of the standardised targets. */
+/** What every prediction of a fitted GP shares: the Cholesky factor of `K + alpha I` (with its jitter) and `K^-1 y`. */
+interface Factor {
+  readonly l: Value
+  readonly a: Value
+}
+
+/** The factor of the training Gram matrix plus the noise, and the weights `K^-1 y` of the (standardised) targets. */
+function factorOf(kernel: Kernel, p: Prepared, alpha: number): Factor {
+  const K = add(kernel.k(p.xs), mul(eye(p.n), alpha))
+  const { l } = choleskyJitter(K, 1e-6)
+  const a = choSolve(l, fromStorage(p.yn, [p.n], 'float64'))
+  return { l: primalOf(l), a: primalOf(a) }
+}
+
+/**
+ * The posterior of a GP at the rows `xs`, in the units of the standardised targets, from the shared factor: the mean is the
+ * cross-covariance times `K^-1 y`; the variance and the covariance, which need a triangular solve against the cross-covariance
+ * (one for both), are computed when they are asked for.
+ */
 function conditional(
   kernel: Kernel,
   p: Prepared,
-  alpha: number,
+  factor: Factor,
   xs: Value,
-  covariance: boolean,
-): { readonly mean: Value; readonly variance: Value; readonly covariance?: Value } {
-  const n = p.n
-  const noise = mul(
-    fromStorage(
-      Float64Array.from({ length: n * n }, (_, i) => (i % (n + 1) === 0 ? 1 : 0)),
-      [n, n],
-      'float64',
-    ),
-    alpha,
-  )
-  const K = add(kernel.k(p.xs), noise)
-  const { l } = choleskyJitter(K, 1e-6)
-  const a = choSolve(l, fromStorage(p.yn, [n], 'float64'))
+): { readonly mean: Value; readonly variance: () => Value; readonly covariance: () => Value } {
   const Ks = kernel.k(xs, p.xs)
-  const mean = reshape(matmul(Ks, expandDims(a, -1)), [-1])
-  const V = solveTriangular(l, transpose(Ks), { lower: true })
-  const explained = sum(square(V), 0)
-  const variance = maximum(sub(kernel.diag(xs), explained), 0)
-  if (!covariance) return { mean, variance }
-  return { mean, variance, covariance: sub(kernel.k(xs), matmul(transpose(V), V)) }
+  const mean = reshape(matmul(Ks, expandDims(factor.a, -1)), [-1])
+  let solved: Value | undefined
+  const V = (): Value => {
+    solved ??= solveTriangular(factor.l, transpose(Ks), { lower: true })
+    return solved
+  }
+  return {
+    mean,
+    variance: () => maximum(sub(kernel.diag(xs), sum(square(V()), 0)), 0),
+    covariance: () => sub(kernel.k(xs), matmul(transpose(V()), V())),
+  }
 }
 
 function verbsOf(params: GpParams, h: GpHyper): GpVerbs {
@@ -200,36 +214,42 @@ function verbsOf(params: GpParams, h: GpHyper): GpVerbs {
     const m = matrixView(x, WHO, { nFeatures: d })
     return fromStorage(m.data, [m.n, m.d], 'float64')
   }
+  // The factor is built on the first prediction and kept with the fit, so every later one is a cross-covariance and a solve.
+  let factored: Factor | undefined
+  const conditionalAt = (x: TensorLike): ReturnType<typeof conditional> => {
+    factored ??= factorOf(kernel, train, h.alpha)
+    return conditional(kernel, train, factored, inputs(x))
+  }
   const meanOf = (x: TensorLike): Tensor => {
-    const post = conditional(kernel, train, h.alpha, inputs(x), false)
+    const post = conditionalAt(x)
     return primalOf(add(mul(post.mean, params.yStd), params.yMean))
   }
   const withStd = (x: TensorLike): { mean: Tensor; std: Tensor } => {
-    const post = conditional(kernel, train, h.alpha, inputs(x), false)
+    const post = conditionalAt(x)
     return {
       mean: primalOf(add(mul(post.mean, params.yStd), params.yMean)),
-      std: primalOf(mul(sqrt(post.variance), params.yStd)),
+      std: primalOf(mul(sqrt(post.variance()), params.yStd)),
     }
   }
   return {
     predict: meanOf,
     predictWithStd: withStd,
     predictCovariance: (x) => {
-      const post = conditional(kernel, train, h.alpha, inputs(x), true)
-      return primalOf(mul(post.covariance as Value, params.yStd ** 2))
+      const post = conditionalAt(x)
+      return primalOf(mul(post.covariance(), params.yStd ** 2))
     },
     predictDistribution: (x) => {
       const { mean, std } = withStd(x)
       return normalDistribution(mean, std)
     },
     sample: (x, n, key) => {
-      const post = conditional(kernel, train, h.alpha, inputs(x), true)
+      const post = conditionalAt(x)
       const draws = samplePosterior(
         key,
         {
           mean: post.mean,
-          covariance: post.covariance as Value,
-          std: sqrt(post.variance),
+          covariance: post.covariance(),
+          std: sqrt(post.variance()),
           logMarginalLikelihood: post.mean,
         },
         n,
