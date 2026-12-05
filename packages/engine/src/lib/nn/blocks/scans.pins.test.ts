@@ -44,7 +44,9 @@ const EXPECTED: Record<string, unknown> = {
     minGruScan: { values: 'e7050a78091dc666', gradient: 'c5afc8bb01c8c5a5' },
     minGruRecurrent: { values: '00661b061437c0fe', gradient: '1b18d86bcb2fc187' },
     minLstmRecurrent: { values: 'af0074145ff57a1a', gradient: 'd8db9df9db75d8d1' },
-    rwkv: { values: 'fe38b862183bd5ce', gradient: 'd196d996b3cc187c' },
+    // The gradient hash was retaken when silu became one fused primitive with the closed-form slope (the decided change of the last
+    // bits): 20 of 576 gradient entries moved, by at most 5.6e-17 (3e-17 of the largest); the values did not move.
+    rwkv: { values: 'fe38b862183bd5ce', gradient: '74068ddd1a22d961' },
   },
   Hyena: {
     fresh: { values: 'a277446825fa1c48', gradient: '76fd541d654cfae3' },

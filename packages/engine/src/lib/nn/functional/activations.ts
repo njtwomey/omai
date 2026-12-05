@@ -7,18 +7,15 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { erf, logaddexp } from '../../numerics/special/index.ts'
 import {
   abs as absOp,
   add,
   clip,
   div,
-  expm1,
+  fusedActivation,
   greater,
   less,
-  minimum,
   mul,
-  pow,
   promoteFloat,
   relu as reluOp,
   reshape,
@@ -30,6 +27,7 @@ import {
   type Value,
   where,
 } from '../../tensor/index.ts'
+import { geluExact } from './_gelu.ts'
 
 const f = (x: TensorLike): Value => promoteFloat(x)[0] as Value
 
@@ -64,8 +62,7 @@ export function relu(x: TensorLike): Value {
  * ```
  */
 export function leakyRelu(x: TensorLike, slope = 0.01): Value {
-  const v = f(x)
-  return where(greater(v, 0), v, mul(v, slope))
+  return fusedActivation('leakyRelu', f(x), [slope])
 }
 
 /**
@@ -82,8 +79,7 @@ export function leakyRelu(x: TensorLike, slope = 0.01): Value {
  * ```
  */
 export function elu(x: TensorLike, alpha = 1): Value {
-  const v = f(x)
-  return where(greater(v, 0), v, mul(expm1(minimum(v, 0)), alpha))
+  return fusedActivation('elu', f(x), [alpha])
 }
 
 const SELU_ALPHA = 1.6732632423543772
@@ -102,7 +98,7 @@ const SELU_SCALE = 1.0507009873554805
  * ```
  */
 export function selu(x: TensorLike): Value {
-  return mul(elu(x, SELU_ALPHA), SELU_SCALE)
+  return fusedActivation('selu', f(x), [SELU_ALPHA, SELU_SCALE])
 }
 
 /**
@@ -120,11 +116,7 @@ export function selu(x: TensorLike): Value {
  */
 export function gelu(x: TensorLike, approximate: 'none' | 'tanh' = 'none'): Value {
   const v = f(x)
-  if (approximate === 'tanh') {
-    const inner = mul(add(v, mul(pow(v, 3), 0.044715)), Math.sqrt(2 / Math.PI))
-    return mul(mul(v, 0.5), add(tanhOp(inner), 1))
-  }
-  return mul(mul(v, 0.5), add(erf(mul(v, Math.SQRT1_2)), 1))
+  return approximate === 'tanh' ? fusedActivation('geluTanh', v) : geluExact(v)
 }
 
 /**
@@ -140,8 +132,7 @@ export function gelu(x: TensorLike, approximate: 'none' | 'tanh' = 'none'): Valu
  * ```
  */
 export function silu(x: TensorLike): Value {
-  const v = f(x)
-  return mul(v, sigmoidOp(v))
+  return fusedActivation('silu', f(x))
 }
 
 /**
@@ -157,8 +148,7 @@ export function silu(x: TensorLike): Value {
  * ```
  */
 export function mish(x: TensorLike): Value {
-  const v = f(x)
-  return mul(v, tanhOp(logaddexp(0, v)))
+  return fusedActivation('mish', f(x))
 }
 
 /**
@@ -176,9 +166,7 @@ export function mish(x: TensorLike): Value {
  * ```
  */
 export function softplus(x: TensorLike, beta = 1, threshold = 20): Value {
-  const v = f(x)
-  const bx = mul(v, beta)
-  return where(greater(bx, threshold), v, div(logaddexp(0, bx), beta))
+  return fusedActivation('softplusBeta', f(x), [beta, threshold])
 }
 
 /**
@@ -326,8 +314,7 @@ export function relu6(x: TensorLike): Value {
  * ```
  */
 export function hardswish(x: TensorLike): Value {
-  const v = f(x)
-  return mul(v, div(clip(add(v, 3), 0, 6), 6))
+  return fusedActivation('hardswish', f(x))
 }
 
 /**
@@ -344,8 +331,7 @@ export function hardswish(x: TensorLike): Value {
  * ```
  */
 export function celu(x: TensorLike, alpha = 1): Value {
-  const v = f(x)
-  return where(greater(v, 0), v, mul(expm1(div(minimum(v, 0), alpha)), alpha))
+  return fusedActivation('celu', f(x), [alpha])
 }
 
 /**
@@ -361,8 +347,7 @@ export function celu(x: TensorLike, alpha = 1): Value {
  * ```
  */
 export function softsign(x: TensorLike): Value {
-  const v = f(x)
-  return div(v, add(absOp(v), 1))
+  return fusedActivation('softsign', f(x))
 }
 
 /**
@@ -378,7 +363,7 @@ export function softsign(x: TensorLike): Value {
  * ```
  */
 export function logsigmoid(x: TensorLike): Value {
-  return mul(logaddexp(0, mul(f(x), -1)), -1)
+  return fusedActivation('logsigmoid', f(x))
 }
 
 /**

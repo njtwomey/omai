@@ -3,6 +3,7 @@ import type { BinaryKernel, CompareKernel, PredicateKernel, UnaryKernel } from '
 import { allocate, type DType, type Storage, toInt32 } from '../dtype.ts'
 import { broadcastShapes, type Shape, sizeOf } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
+import { sigmoid, softplus } from './_scalar.ts'
 import { assertSameDtype, broadcastIndex, wrap } from './_util.ts'
 import {
   arithmeticRows,
@@ -124,19 +125,10 @@ const predicateKernels: Record<PredicateKernel, (x: number) => boolean> = {
 // and so megamorphic (negating a million elements takes 9.6 ms through it, 1.5 ms in a loop of its own).
 type Loop = (out: Storage<DType>, data: Storage<DType>) => void
 
-// Split by sign so exp never overflows.
-function sigmoid(x: number): number {
-  return x >= 0 ? 1 / (1 + Math.exp(-x)) : Math.exp(x) / (1 + Math.exp(x))
-}
-
 // The fused composites below compute what their compositions of kernels computed, operation for operation, so a fused
 // result equals the composed one bit for bit; in float32 each step is rounded to float32 as the composition stored it.
 
-// softplus: x + log1p(e^-x) for x > 0 and log1p(e^x) otherwise (NaN included), so neither branch overflows.
-function softplus(x: number): number {
-  return x > 0 ? x + Math.log1p(Math.exp(-x)) : Math.log1p(Math.exp(x))
-}
-
+// softplus (`_scalar.ts`): x + log1p(e^-x) for x > 0 and log1p(e^x) otherwise (NaN included), so neither branch overflows.
 function softplus32(x: number): number {
   const f = Math.fround
   return x > 0 ? f(x + f(Math.log1p(f(Math.exp(-x))))) : f(Math.log1p(f(Math.exp(x))))
