@@ -8,7 +8,7 @@ import { bitsPin, hashOf } from '../../testing/pins.ts'
 import { grad, vmap } from '../autodiff/index.ts'
 import { chooseConvolutionMethod, convolutionRange, convolve, correlate } from '../numerics/convolution/index.ts'
 import { key, normal } from '../random/index.ts'
-import { fromStorage, mul, sum, type TensorLike, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, mul, sum, toFlat, type Value } from '../tensor/index.ts'
 import { cwt, matchedFilter, movingAverage } from './index.ts'
 import { crossCorrelationLag } from './similarity.ts'
 
@@ -53,7 +53,7 @@ afterAll(() => {
   if (unset.length > 0) throw new Error(`unset pins\n${unset.join('\n')}`)
 })
 
-const noise = (seed: number, n: number): TensorLike => normal(key(seed), [n])
+const noise = (seed: number, n: number): Value => normal(key(seed), [n])
 const MODES = ['full', 'same', 'valid'] as const
 const bits = (...xs: Value[]): string => bitsPin(xs)
 

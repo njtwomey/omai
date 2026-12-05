@@ -32,12 +32,10 @@ const PINS: Record<string, string> = {
   'short/default': '920358435199f6e7',
   'short/2': 'e1003b882df6954c',
   'short/3': '9ab7334569f9f839',
-  'short/3': '9ab7334569f9f839',
   'short/8': 'f97d536db5b0c693',
   'ramp/default': 'abba861627ef621a',
   'ramp/2': '3a5b46629102d15e',
   'ramp/3': 'abba861627ef621a',
-  'ramp/2': '3a5b46629102d15e',
   'ramp/5': '171f40e74a301f5d',
 }
 

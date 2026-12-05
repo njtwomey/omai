@@ -230,7 +230,7 @@ describe('what is built on the profiles, before the speed fix', () => {
     )
     const p = stump(A, M)
     pin('motifs', hashOf(JSON.stringify(motifs(A, p.P))))
-    pin('discords', hashOf(JSON.stringify(discords(p.P))))
+    pin('discords', hashOf(JSON.stringify(discords(p.P, M))))
     for (const k of [1, 2]) {
       let state = stumpiInit(A.slice(0, 60), M, { k })
       for (let i = 60; i < 70; i++) state = stumpiUpdate(state, A[i] as number)
