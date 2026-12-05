@@ -99,7 +99,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
     a: Float64Array,
     g: Float64Array,
     active: readonly number[],
-  ): { i: number; j: number; violation: number } => {
+  ): { i: number; j: number; violation: number; row: Float64Array | undefined } => {
     let gmax = -Infinity
     let gmax2 = -Infinity
     let iBest = -1
@@ -117,7 +117,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
       }
     }
     const i = iBest
-    const row = secondOrder && i >= 0 ? Q.rowOf(i, scratch[0], active) : scratch[0]
+    const row = secondOrder && i >= 0 ? Q.rowOf(i, scratch[0], active) : undefined
     for (const t of active) {
       const yt = y[t] ?? 1
       if (yt === 1 ? lower(a, t) : upper(a, t)) continue
@@ -127,7 +127,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
       if (diff <= 0 || i < 0) continue
       let score: number
       if (secondOrder) {
-        const quad = (QD[i] ?? 0) + (QD[t] ?? 0) - 2 * (y[i] ?? 1) * yt * (row[t] ?? 0)
+        const quad = (QD[i] ?? 0) + (QD[t] ?? 0) - 2 * (y[i] ?? 1) * yt * (row?.[t] ?? 0)
         score = -(diff * diff) / (quad > 0 ? quad : TAU)
       } else score = -gt
       if (score <= best) {
@@ -135,7 +135,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
         jBest = t
       }
     }
-    return { i, j: jBest, violation: gmax + gmax2 }
+    return { i, j: jBest, violation: gmax + gmax2, row }
   }
   const shrink = (s: SmoState): SmoState => {
     let g1 = -Infinity
@@ -229,7 +229,8 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
       const di = (a[i] ?? 0) - oldI
       const dj = (a[j] ?? 0) - oldJ
       const grad = s.grad.slice()
-      const columnI = Q.columnOf(i, scratch[0], s.active)
+      // The row of i that the selection read is its column when Q is symmetric.
+      const columnI = Q.symmetric && pick.row !== undefined ? pick.row : Q.columnOf(i, scratch[0], s.active)
       const columnJ = Q.columnOf(j, scratch[1], s.active)
       for (const t of s.active) grad[t] = (grad[t] ?? 0) + (columnI[t] ?? 0) * di + (columnJ[t] ?? 0) * dj
       return { ...s, alpha: a, grad, violation: pick.violation, iterations: s.iterations + 1, counter, pair: [i, j] }
@@ -257,7 +258,7 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
   const eps = options.tol ?? 1e-3
   const QD = Q.diag
   const all = Array.from({ length: n }, (_, i) => i)
-  const scratch = [new Float64Array(n), new Float64Array(n)] as const
+  const scratch = [new Float64Array(n), new Float64Array(n), new Float64Array(n)] as const
   const upper = (a: Float64Array, i: number): boolean => (a[i] ?? 0) >= C
   const lower = (a: Float64Array, i: number): boolean => (a[i] ?? 0) <= 0
   const gradientOf = (a: Float64Array): Float64Array => {
@@ -270,7 +271,11 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
     }
     return g
   }
-  const select = (a: Float64Array, g: Float64Array): { i: number; j: number; violation: number } => {
+  // The pair of a step, with the rows of the two class maxima that the second-order scores read.
+  const select = (
+    a: Float64Array,
+    g: Float64Array,
+  ): { i: number; j: number; violation: number; rowP: Float64Array; rowN: Float64Array } => {
     let gmaxp = -Infinity
     let gmaxn = -Infinity
     let ip = -1
@@ -290,7 +295,6 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
     let gmaxn2 = -Infinity
     let jmin = -1
     let best = Infinity
-    // The rows of the two class maxima, which the second-order scores read.
     const rowP = ip >= 0 ? Q.rowOf(ip, scratch[0], null) : scratch[0]
     const rowN = inn >= 0 ? Q.rowOf(inn, scratch[1], null) : scratch[1]
     for (let t = 0; t < n; t++) {
@@ -312,7 +316,7 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
     const violation = Math.max(gmaxp + gmaxp2, gmaxn + gmaxn2)
     const j = jmin
     const i = j < 0 ? -1 : (y[j] ?? 1) > 0 ? ip : inn
-    return { i, j, violation }
+    return { i, j, violation, rowP, rowN }
   }
   return {
     name: 'smo-nu',
@@ -363,8 +367,9 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
       const di = (a[i] ?? 0) - oldI
       const dj = (a[j] ?? 0) - oldJ
       const grad = s.grad.slice()
-      const columnI = Q.columnOf(i, scratch[0], null)
-      const columnJ = Q.columnOf(j, scratch[1], null)
+      // The row of i that the selection read is its column when Q is symmetric.
+      const columnI = Q.symmetric ? ((y[i] ?? 1) > 0 ? pick.rowP : pick.rowN) : Q.columnOf(i, scratch[0], null)
+      const columnJ = Q.columnOf(j, scratch[2], null)
       for (let t = 0; t < n; t++) grad[t] = (grad[t] ?? 0) + (columnI[t] ?? 0) * di + (columnJ[t] ?? 0) * dj
       return { ...s, alpha: a, grad, violation: pick.violation, iterations: s.iterations + 1, pair: [i, j] }
     },

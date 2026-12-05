@@ -15,6 +15,8 @@ export interface SmoMatrix {
   readonly diag: Float64Array
   /** `Q(i, j)`. */
   at(i: number, j: number): number
+  /** Whether `Q(i, j)` and `Q(j, i)` are the same double for every pair, so that a column is the row of the same index. */
+  readonly symmetric: boolean
   /**
    * The row `i`: entry `t` is `Q(i, t)` for the `t` of `list` (every `t` when `list` is `null`), and the others
    * are not defined. Either a view of the storage or `scratch`, filled; read it before the next call with the same
@@ -62,6 +64,7 @@ export function denseMatrix(data: Float64Array, n: number, checked = false): Smo
     n,
     diag,
     at: (i, j) => data[i * n + j] ?? 0,
+    symmetric,
     rowOf: (i) => row(i),
     columnOf: (i, scratch, list) => {
       if (symmetric) return row(i)
@@ -128,6 +131,7 @@ export function gramView(K: Float64Array, stride: number, index: Int32Array, sig
     n: m,
     diag,
     at: entry,
+    symmetric,
     rowOf: (i, scratch, list) => fill(i, scratch, list, true),
     columnOf: (i, scratch, list) => fill(i, scratch, list, symmetric),
     check: (name) => {

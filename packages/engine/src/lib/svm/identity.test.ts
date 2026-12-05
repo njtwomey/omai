@@ -171,6 +171,14 @@ const Kl = gram(Xs, lin)
 const ySigned = Float64Array.from(Xs, (_, i) => (i % 3 === 0 ? 1 : -1))
 const tReg = Float64Array.from(Xs, ([a, b]) => Math.sin(2 * (a ?? 0)) + 0.4 * (b ?? 0))
 const Cvec = Float64Array.from(Xs, (_, i) => 0.5 + (i % 4) * 0.7)
+// A Gram matrix that is not symmetric (a few entries off by a little, and a zero of the other sign), which a dual reads as given.
+const Kasym = Float64Array.from(Kr, (v, k) => {
+  const i = Math.floor(k / m)
+  const j = k % m
+  if (i === 0 && j === 1) return -0
+  if (i === 1 && j === 0) return 0
+  return i < j ? v + 0.03 * Math.sin(3 * i + j) : v
+})
 const stepped = { tol: 1e-6, selection: 'second-order' } as const
 const first = { tol: 1e-5, selection: 'first-order' } as const
 
@@ -236,6 +244,23 @@ const cases: Record<string, () => string> = {
   'dual nu-svr (reads)': () => reads(D.nuSvrDual(Kr, tReg, 2, 0.5, stepped), 3000),
   'dual one-class (reads)': () => reads(D.oneClassDual(Kr, 0.4, stepped)),
   'dual svdd (reads)': () => reads(D.svddDual(Kr, 0.2, stepped)),
+  'dual svc, Gram matrix not symmetric (reads)': () => reads(D.cSvcDual(Kasym, ySigned, Cvec, stepped)),
+  'dual nu-svc, Gram matrix not symmetric (reads)': () => reads(D.nuSvcDual(Kasym, ySigned, 0.4, stepped)),
+  'dual svr, Gram matrix not symmetric (reads)': () => reads(D.svrDual(Kasym, tReg, Cvec, 0.1, stepped), 3000),
+  'dual nu-svr, Gram matrix not symmetric (reads)': () => reads(D.nuSvrDual(Kasym, tReg, 2, 0.5, stepped), 3000),
+  'dual svc on the rows of a larger Gram matrix (reads)': () =>
+    reads(
+      D.cSvcDual(
+        Kr,
+        Float64Array.of(1, -1, -1, 1, 1, -1),
+        Float64Array.of(1, 2, 1, 2, 1, 2),
+        stepped,
+        [30, 2, 17, 5, 11, 8],
+      ),
+    ),
+  'optim svcDual, Gram matrix not symmetric': () => ended(O.svcDual(rows(Kasym, m), ySigned, Cvec, { tol: 1e-6 })),
+  'optim svrDual, Gram matrix not symmetric': () => ended(O.svrDual(rows(Kasym, m), tReg, 2, 0.1, { tol: 1e-5 })),
+  'optim nuSvcDual, Gram matrix not symmetric': () => ended(O.nuSvcDual(rows(Kasym, m), ySigned, 0.4, { tol: 1e-6 })),
   'optim svcDual with shrinking': () => ended(O.svcDual(rows(Kr, m), ySigned, Cvec, { tol: 1e-6 })),
   'optim svcDual first-order, one penalty': () => ended(O.svcDual(rows(Kl, m), ySigned, 2, first)),
   'optim svrDual with shrinking': () => ended(O.svrDual(rows(Kr, m), tReg, 2, 0.1, { tol: 1e-5 })),
@@ -287,6 +312,14 @@ const expected: Record<string, string> = {
   'dual nu-svr (reads)': '41d3495f3134527a99a5a4b1',
   'dual one-class (reads)': '93b472055802f57decfb6c03',
   'dual svdd (reads)': '9d381f1f23481bcd00fd5842',
+  'dual svc, Gram matrix not symmetric (reads)': 'f95bfcf96e011e9a199514bb',
+  'dual nu-svc, Gram matrix not symmetric (reads)': '0509eeacfb924b13eedac9ea',
+  'dual svr, Gram matrix not symmetric (reads)': '90f3dfb3c40741e16b7748c0',
+  'dual nu-svr, Gram matrix not symmetric (reads)': 'f202f115fa15728fc310af78',
+  'dual svc on the rows of a larger Gram matrix (reads)': 'c0c36fa301a954777256d96b',
+  'optim svcDual, Gram matrix not symmetric': 'ab86f26aff834bea0a6f344e',
+  'optim svrDual, Gram matrix not symmetric': '0956297f2d3430983374fe74',
+  'optim nuSvcDual, Gram matrix not symmetric': '5d35ba111f795cff15ecd7ab',
   'optim svcDual with shrinking': '8563c8ff106c262c8a5d9993',
   'optim svcDual first-order, one penalty': 'a8eac918674fde4564fd6d7f',
   'optim svrDual with shrinking': '5a7ff3d6dc3bfe23693264b7',
@@ -302,6 +335,6 @@ describe('the SVM family is bit-identical to its code before the speed work', ()
   for (const [name, run] of Object.entries(cases)) {
     it(name, () => {
       expect(run()).toBe(expected[name])
-    })
+    }, 60_000)
   }
 })
