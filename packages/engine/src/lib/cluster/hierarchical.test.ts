@@ -4,7 +4,15 @@ import { blobs } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { metricSeries, runAlgorithm, stateFromJson, stateToJson, tensorSeries } from '../trace/index.ts'
+import {
+  iterate,
+  metricSeries,
+  runAlgorithm,
+  snapshotOf,
+  stateFromJson,
+  stateToJson,
+  tensorSeries,
+} from '../trace/index.ts'
 import {
   agglomerativeAlgorithm,
   agglomerativeClustering,
@@ -43,6 +51,21 @@ describe('agglomerative clustering', () => {
     const alg = agglomerativeAlgorithm(data.x)
     const mid = runAlgorithm(alg, { maxSteps: 5 }).state
     expect(stateFromJson(stateToJson(mid))).toEqual(mid)
+  })
+
+  it('a step changes its state in place, and a snapshot keeps the state of its own step', () => {
+    const alg = agglomerativeAlgorithm([[0], [1], [5], [6]], { linkage: 'single' })
+    const live = Array.from(iterate(alg, { maxSteps: 3 }), (x) => x.state)
+    expect(live[0]?.merges).toBe(live[3]?.merges)
+    const kept = Array.from(iterate(alg, { maxSteps: 3 }), (x) => snapshotOf(alg, x.state))
+    expect(kept.map((s) => s.merges.length)).toEqual([0, 1, 2, 3])
+    expect(kept.map((s) => s.labels)).toEqual([
+      [0, 1, 2, 3],
+      [0, 0, 2, 3],
+      [0, 0, 2, 2],
+      [0, 0, 0, 0],
+    ])
+    expect(kept[1]?.dist).not.toBe(kept[2]?.dist)
   })
 
   it('cuts by height, lays out a dendrogram, takes a precomputed matrix', () => {

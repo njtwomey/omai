@@ -40,6 +40,27 @@ const PINS: Record<string, string> = {
   'bandwidth/0.5': '2.971016374570035',
   'bandwidth/0.9': '4.845743629218986',
   'bandwidth/1': '6.3266150038024405',
+  'optics/session/plain/at-5': '804ef2977cc193cd',
+  'optics/session/plain/at-12': 'bb6b21940a6a3ea0',
+  'optics/session/plain/at-5-later': '804ef2977cc193cd',
+  'optics/session/plain/at-30': 'afff4ce7c93e2f17',
+  'optics/session/plain/head': '89bd9be1adbaba9f',
+  'optics/session/plain/head-again': '89bd9be1adbaba9f',
+  'optics/session/plain/fit': '89bd9be1adbaba9f',
+  'optics/session/maxEps/at-5': '1999eccc2dfc3b92',
+  'optics/session/maxEps/at-12': 'e5fb4f3d22ebffb9',
+  'optics/session/maxEps/at-5-later': '1999eccc2dfc3b92',
+  'optics/session/maxEps/at-30': '45e892a7a1463ed5',
+  'optics/session/maxEps/head': '76b8fa3af7d911de',
+  'optics/session/maxEps/head-again': '76b8fa3af7d911de',
+  'optics/session/maxEps/fit': '76b8fa3af7d911de',
+  'optics/session/manhattan/at-5': '8d9105e73bee3529',
+  'optics/session/manhattan/at-12': '1227e2922847da80',
+  'optics/session/manhattan/at-5-later': '8d9105e73bee3529',
+  'optics/session/manhattan/at-30': 'bccfa00a0a85c822',
+  'optics/session/manhattan/head': 'b68414b94773b66f',
+  'optics/session/manhattan/head-again': 'b68414b94773b66f',
+  'optics/session/manhattan/fit': 'b68414b94773b66f',
 }
 
 /** Compare a pin with the value taken from the code before the speed fix (an unset pin fails and prints its value). */
@@ -101,5 +122,28 @@ describe('HDBSCAN and the mean-shift bandwidth, pinned', () => {
 
   it.each([0.05, 0.1, 0.3, 0.5, 0.9, 1])('the mean-shift bandwidth at quantile %s', (q) => {
     expectPin(`bandwidth/${q}`, String(estimateBandwidth(X, q)))
+  })
+})
+
+describe('the OPTICS estimator read through a session, pinned', () => {
+  it('fitted values at earlier and later steps, and a fit with a bounded radius', () => {
+    const base = { minSamples: 4, eps: 1.2 }
+    for (const [name, hyper] of [
+      ['plain', base],
+      ['maxEps', { ...base, maxEps: 1.5 }],
+      ['manhattan', { ...base, metric: 'manhattan' as const, eps: 1.6 }],
+    ] as const) {
+      const s = optics.with(hyper).session({ x: X }, { key: key(0), logs: 'all' })
+      s.advance({ steps: 12 })
+      const at = (t: number): string => hashOf(JSON.stringify(stateToJson(s.fittedAt(t).params)))
+      expectPin(`optics/session/${name}/at-5`, at(5))
+      expectPin(`optics/session/${name}/at-12`, at(12))
+      s.advance({ steps: 60 })
+      expectPin(`optics/session/${name}/at-5-later`, at(5))
+      expectPin(`optics/session/${name}/at-30`, at(30))
+      expectPin(`optics/session/${name}/head`, at(s.t))
+      expectPin(`optics/session/${name}/head-again`, at(s.t))
+      expectPin(`optics/session/${name}/fit`, fit(optics.with(hyper).fit({ x: X })))
+    }
   })
 })

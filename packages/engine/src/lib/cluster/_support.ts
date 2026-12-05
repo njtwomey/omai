@@ -1,13 +1,14 @@
 /**
  * What the clusterers of this folder share and nobody else needs: rows picked out of a flat matrix, labels renumbered by
- * first appearance, and the prediction verb of a clusterer defined by labelled points (a new row takes the label of the
- * nearest labelled point within a radius, or -1).
+ * first appearance, the prediction verb of a clusterer defined by labelled points (a new row takes the label of the
+ * nearest labelled point within a radius, or -1), and a memo for the results that restarts and replays would otherwise
+ * compute again.
  */
 
 import { type DistanceAlias, type DistanceName, pairwiseDistances } from '../distances/index.ts'
-import { matrixView } from '../learn/index.ts'
+import { type MatrixView, matrixView } from '../learn/index.ts'
 import { nearestColumns } from '../numerics/spatial/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Rows } from './kmeans.ts'
 
 /** Rows `idx` of a flat row-major matrix with `d` columns. */
@@ -67,4 +68,58 @@ export function labelledPredict(
     }
     return fromStorage(out, [m.n], 'int32')
   }
+}
+
+/**
+ * The values and shape of `x` when it is a concrete matrix `[n, d]`; `undefined` for anything else (it never throws: what
+ * {@link matrixView} would refuse is just not memoised). A float64 tensor's own storage is returned, not a copy.
+ */
+export function concreteRows(x: TensorLike): MatrixView | undefined {
+  const v = asTensor(x)
+  if (!isTensor(v) || v.shape.length !== 2) return undefined
+  const data = v.dtype === 'float64' ? (v.data as Float64Array) : Float64Array.from(toFlat(v))
+  return { n: v.shape[0] ?? 0, d: v.shape[1] ?? 0, data }
+}
+
+/** A memo of the last few results of a function of a matrix and some settings: see {@link matrixMemo}. */
+export interface MatrixMemo<T> {
+  /** The result stored for these values and settings (a copy of it), or `undefined`. */
+  readonly get: (values: ArrayLike<number>, settings: string) => T | undefined
+  /** Store a result (a copy of it, and of the values) for these values and settings. */
+  readonly set: (values: ArrayLike<number>, settings: string, result: T) => void
+}
+
+/**
+ * A memo for the clusterers that solve the same eigenproblem for every restart of their k-means and again whenever a
+ * session replays its steps: the restarts differ only in their key, and the eigenproblem is a function of the rows and the
+ * settings. The memo keeps the last `capacity` results and finds one by comparing the rows' values bit for bit and the
+ * settings' text, so rows edited in place, other settings or a different shape never get an old result. It keeps copies of
+ * the values and of each result (`copy`), and hands out copies, so what a caller does with a result cannot reach the memo.
+ *
+ * @param capacity - How many results to keep; the least recently used goes first.
+ * @param copy - A copy of a result.
+ * @returns The memo.
+ */
+export function matrixMemo<T>(capacity: number, copy: (result: T) => T): MatrixMemo<T> {
+  const entries: { values: Float64Array; settings: string; result: T }[] = []
+  return {
+    get: (values, settings) => {
+      const at = entries.findIndex((e) => e.settings === settings && sameValues(e.values, values))
+      if (at < 0) return undefined
+      const [hit] = entries.splice(at, 1) as [(typeof entries)[number]]
+      entries.push(hit)
+      return copy(hit.result)
+    },
+    set: (values, settings, result) => {
+      entries.push({ values: Float64Array.from(values), settings, result: copy(result) })
+      if (entries.length > capacity) entries.shift()
+    },
+  }
+}
+
+/** Whether two lists hold the same numbers bit for bit (a -0 is not a 0, a NaN is a NaN). */
+function sameValues(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false
+  return true
 }

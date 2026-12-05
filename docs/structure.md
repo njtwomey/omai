@@ -485,7 +485,7 @@ records, and `instrument(fn, options)` traces any function call.
 
 A step that adds a few elements to a large state does not copy the state: it may change the arrays the run owns in place
 (a list that grows, a count that is lowered, a distance that is filled in) and return a new small state object that
-shares them, as the breadth-first search, the maximal independent set and Brandes' betweenness do. The states of one run
+shares them, as the breadth-first search, the maximal independent set, Brandes' betweenness and agglomerative clustering (its distance matrix) do. The states of one run
 are then views of the same arrays, so an algorithm that does this declares a `snapshot` (a copy that later steps cannot
 change), which checkpoints and every consumer that keeps states across steps take (`snapshotOf`); a state restored from a
 checkpoint has arrays of its own, and any scratch an algorithm keeps beside its state (a bucket queue, a visited mask) is
@@ -5493,13 +5493,18 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   `meanShiftCentres`; estimators `dbscan`, `optics`, `hdbscanEstimator` (iterative; `hdbscanClustering(hyper)` is its
   `with`), `meanShift`. `density-options.ts`: the `hdbscanSelections` table (`eom`, `leaf`).
 - `hierarchical.ts`: `agglomerativeAlgorithm` (one merge per step, every linkage by Lance-Williams, the partition and the
-  linkage matrix on the tape), `linkageMatrix`, `singleLinkageTree`, `cutTree`, `copheneticDistances`,
+  linkage matrix on the tape; the distance matrix is updated in place and the closest pair is read from per-row minima
+  kept beside it, so the state declares a `snapshot` and the ties break as a scan of the matrix does), `linkageMatrix`,
+  `singleLinkageTree`, `cutTree`, `copheneticDistances`,
   `copheneticCorrelation`, `dendrogram`; BIRCH as a CF-tree in an arena (`birchAlgorithm` inserts one row per step,
   node splits and the chain of leaves as scikit-learn's); estimators `agglomerativeClustering` and `birch`.
 - `medoids.ts`: PAM (`pamAlgorithm`: the BUILD steps, then the best swap per step), CLARA (`claraAlgorithm`: PAM on a
   random sample per step), `kMedoids`. `fuzzy.ts`: `fuzzyCMeansAlgorithm`, `fuzzyMemberships`, `fuzzyCMeans`.
 - `spectral.ts`: the assembly over `graph/spectral.ts` (`affinityMatrix`, `spectralClusteringEmbedding`,
-  `spectralClusteringAlgorithm`: the embedding, then Lloyd's steps on it) and `spectralClustering`. `exemplar.ts`:
+  `spectralClusteringAlgorithm`: the embedding, then Lloyd's steps on it) and `spectralClustering`. The embedding does
+  not depend on the key of the k-means, so the last few are kept by the rows' values and the options (`matrixMemo`), and
+  the restarts of a fit and the replays of a session solve the eigenproblem once; the spectral start of kernel k-means and
+  the core distances of OPTICS are kept the same way. `exemplar.ts`:
   `affinityPropagationAlgorithm` (one damped round of messages per step, scikit-learn's tie-breaking noise from a key),
   `affinityPropagationFit`, `affinityPropagation`. `constrained.ts`: `copKMeansAlgorithm`, `constrainedAssignment`,
   `brokenConstraints`, `copKMeans`.
@@ -5515,7 +5520,8 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   `getSubmatrix`; `bicluster/labels` and `bicluster/order` paths). `datasets#makeBiclusters` and `makeCheckerboard`
   are the truth. Not offered: the mini-batch k-means option.
 - `validity.ts`: the choice of k: `kmeansElbow`, `gapStatistic` (Tibshirani's rule over uniform references) and
-  `stabilityIndex` (adjusted Rand agreement of clusterings of subsamples). `_support.ts` is private to the folder.
+  `stabilityIndex` (adjusted Rand agreement of clusterings of subsamples). `_support.ts` is private to the folder (it holds
+  `matrixMemo`, the small memo keyed by a matrix's values, and `concreteRows`).
 
 oracle: scikit-learn KMeans with fixed initial centres (`methods/cluster/kmeans` fixture, kept at its old path, also
 checked against Elkan's and the `kMeans` estimator), DBSCAN, OPTICS and HDBSCAN (`methods/cluster/density`), affinity propagation
