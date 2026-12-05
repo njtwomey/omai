@@ -25,6 +25,7 @@ import {
   mul,
   primalOf,
   reshape,
+  retain,
   sub,
   type Tensor,
   treeLeaves,
@@ -154,8 +155,9 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
           train: true,
           key: foldIn(key, 2 + names.indexOf(name)),
           buffers: captured[name] ?? s.buffers[name] ?? {},
+          // The buffers outlive the differentiated call: copy out of its arena before it ends.
           onBuffers: (b) => {
-            captured[name] = b
+            captured[name] = retain(b)
           },
         })
       },
