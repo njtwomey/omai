@@ -43,18 +43,27 @@ describe('denoising keeps its bits', () => {
   const grey = picture(1, [20, 24])
   const rgb = picture(2, [12, 13, 3])
 
-  it('non-local means of grey and colour images', () => {
-    pins('nlm', (add) => {
-      add('grey/default', V.nonLocalMeans(grey))
-      add('grey/3-2', V.nonLocalMeans(grey, { patchSize: 3, searchRadius: 2, h: 0.2 }))
-      add('grey/sigma', V.nonLocalMeans(grey, { patchSize: 5, searchRadius: 3, h: 0.15, sigma: 0.05 }))
-      add('grey/even-patch', V.nonLocalMeans(grey, { patchSize: 4, searchRadius: 2 }))
-      add('rgb', V.nonLocalMeans(rgb, { patchSize: 3, searchRadius: 3, h: 0.3 }))
-      add('wide-patch', V.nonLocalMeans(picture(3, [5, 6]), { patchSize: 9, searchRadius: 8 }))
-      add('two-rows', V.nonLocalMeans(picture(4, [2, 3]), { patchSize: 5, searchRadius: 4 }))
-      add('flat', V.nonLocalMeans(fromStorage(new Float64Array(12).fill(0.25), [3, 4], 'float64'), { searchRadius: 2 }))
+  // The pictures are in steps of 1/64, so every patch distance is exact in binary: the running sums and the direct sums, and the code
+  // before either, give the same bits.
+  for (const windowSums of ['running', 'direct'] as const)
+    it(`non-local means of grey and colour images (${windowSums} patch sums)`, () => {
+      pins('nlm', (add) => {
+        add('grey/default', V.nonLocalMeans(grey, { windowSums }))
+        add('grey/3-2', V.nonLocalMeans(grey, { patchSize: 3, searchRadius: 2, h: 0.2, windowSums }))
+        add('grey/sigma', V.nonLocalMeans(grey, { patchSize: 5, searchRadius: 3, h: 0.15, sigma: 0.05, windowSums }))
+        add('grey/even-patch', V.nonLocalMeans(grey, { patchSize: 4, searchRadius: 2, windowSums }))
+        add('rgb', V.nonLocalMeans(rgb, { patchSize: 3, searchRadius: 3, h: 0.3, windowSums }))
+        add('wide-patch', V.nonLocalMeans(picture(3, [5, 6]), { patchSize: 9, searchRadius: 8, windowSums }))
+        add('two-rows', V.nonLocalMeans(picture(4, [2, 3]), { patchSize: 5, searchRadius: 4, windowSums }))
+        add(
+          'flat',
+          V.nonLocalMeans(fromStorage(new Float64Array(12).fill(0.25), [3, 4], 'float64'), {
+            searchRadius: 2,
+            windowSums,
+          }),
+        )
+      })
     })
-  })
 
   it('total-variation denoising, anisotropic diffusion and the guided filter', () => {
     pins('tv-diffusion-guided', (add) => {

@@ -2,16 +2,18 @@
  * Image denoising and inpainting: non-local means (Buades et al. 2005), total-variation denoising by Chambolle's
  * projection algorithm (as scikit-image's denoise_tv_chambolle), Perona-Malik anisotropic diffusion (a traced
  * algorithm and a function), the guided filter (He et al. 2010), and inpainting of masked pixels by harmonic diffusion
- * (a traced algorithm). The adaptive Wiener filter is `signal`'s `wiener`.
+ * (a traced algorithm). The adaptive Wiener filter is `signal`'s `wiener`. The patch distances of non-local means are
+ * summed by running sums along the rows and columns (a few operations a patch whatever its size), or directly, as an option.
  */
 
-// TODO: Telea's fast-marching inpainting (cv2.INPAINT_TELEA) and the fast (integral-image) mode of non-local means.
+// TODO: Telea's fast-marching inpainting (cv2.INPAINT_TELEA).
 
 import { type Json, OmaiError } from '../base/index.ts'
 import { image } from '../signal/index.ts'
 import { primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { greyOf, imageTensor, type Raster, rasterOf, rasterTensor } from './_image.ts'
+import { type WindowSums, windowSums } from './_window-sums.ts'
 
 /** The channel planes of a raster. */
 const planesOf = (r: Raster): Float64Array[] => {
@@ -42,6 +44,13 @@ export interface NonLocalMeansOptions {
   readonly h?: number
   /** The noise standard deviation, subtracted from patch distances (default 0). */
   readonly sigma?: number
+  /**
+   * How the patch distances are summed (default 'running'): for each search offset, by running sums along the rows and columns of the
+   * squared differences, so a patch costs a few operations whatever its size, or 'direct', adding the patch's terms in order. The
+   * distances differ in the last bits (a relative 1e-12 at the largest on images of a few hundred pixels a side), so the denoised
+   * values do too, by about the same; where the differences are exact in binary (a picture in 8-bit steps, say) the two agree to the bit.
+   */
+  readonly windowSums?: WindowSums
 }
 
 /**
@@ -50,7 +59,7 @@ export interface NonLocalMeansOptions {
  * between the patches around the two (the image mirrored at its borders); colour images compare whole colour patches.
  *
  * @param x - Image `[H, W]` or `[H, W, C]`.
- * @param options - Patch size, search radius, h and the noise sigma.
+ * @param options - Patch size, search radius, h, the noise sigma and how the patch distances are summed (`windowSums`).
  * @returns The denoised image.
  * @concept non-local-means
  * @example
@@ -81,6 +90,47 @@ export function nonLocalMeans(x: TensorLike, options: NonLocalMeansOptions = {})
       const sx = mirror(xx - pad, w)
       for (let k = 0; k < c; k++) mirrored[(y * pw + xx) * c + k] = r.data[(sy * w + sx) * c + k] ?? 0
     }
+  }
+  const running = (options.windowSums ?? 'running') === 'running' && r.data.every((v) => Math.abs(v) < 1e150)
+  if (running) {
+    // The weights of every pixel at one search offset after another (each pixel still takes its offsets in the same order): the
+    // offset's squared differences, summed over every patch at once by running sums.
+    const win = 2 * pad + 1
+    const total = new Float64Array(h * w)
+    const terms = new Float64Array((h + 2 * pad) * pw)
+    const scratch = new Float64Array((h + 2 * pad + 1) * w)
+    const dist = new Float64Array(h * w)
+    for (let dy = -d; dy <= d; dy++)
+      for (let dx = -d; dx <= d; dx++) {
+        const y0 = Math.max(0, -dy)
+        const y1 = Math.min(h, h - dy)
+        const x0 = Math.max(0, -dx)
+        const x1 = Math.min(w, w - dx)
+        if (y0 >= y1 || x0 >= x1) continue
+        const rows = y1 - y0 + 2 * pad
+        const cols = x1 - x0 + 2 * pad
+        for (let u = 0; u < rows; u++) {
+          const ia = ((y0 + u) * pw + x0) * c
+          const ib = ((y0 + u + dy) * pw + x0 + dx) * c
+          for (let v = 0; v < cols; v++) {
+            let e = 0
+            for (let k = 0; k < c; k++) e += ((mirrored[ia + v * c + k] ?? 0) - (mirrored[ib + v * c + k] ?? 0)) ** 2
+            terms[u * cols + v] = e
+          }
+        }
+        windowSums(terms, rows, cols, win, scratch, dist)
+        const ow = x1 - x0
+        for (let y = y0; y < y1; y++)
+          for (let xx = x0; xx < x1; xx++) {
+            const wgt = Math.exp(-Math.max((dist[(y - y0) * ow + xx - x0] ?? 0) / npatch - s2, 0) / hh)
+            const p = y * w + xx
+            total[p] = (total[p] ?? 0) + wgt
+            const q = ((y + dy) * w + xx + dx) * c
+            for (let k = 0; k < c; k++) out[p * c + k] = (out[p * c + k] ?? 0) + wgt * (r.data[q + k] ?? 0)
+          }
+      }
+    for (let p = 0; p < h * w; p++) for (let k = 0; k < c; k++) out[p * c + k] = (out[p * c + k] ?? 0) / (total[p] ?? 1)
+    return rasterTensor({ ...r, data: out })
   }
   const rowLength = (2 * half + 1) * c
   const acc = new Float64Array(c)

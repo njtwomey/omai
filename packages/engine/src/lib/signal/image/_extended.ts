@@ -2,7 +2,14 @@
 // position holding the value the border rule gives for the source position it stands for. A window is then a block of the copy at
 // fixed offsets from its corner, read without any index arithmetic or border rule. Private to the image files.
 
+import { OmaiError } from '../../base/index.ts'
 import { extendIndex, type PadMode } from '../../numerics/convolution/index.ts'
+
+/** Throw unless `origin` places a window of `size` inside itself: `-(size // 2) <= origin <= (size - 1) // 2`. */
+export function checkOrigin(origin: number, size: number, name: string): void {
+  if (!Number.isInteger(origin) || origin < -Math.floor(size / 2) || origin > Math.floor((size - 1) / 2))
+    throw new OmaiError('value', `${name}: the origin must satisfy -(size // 2) <= origin <= (size - 1) // 2`)
+}
 
 /** An extended copy of an array: its values, the strides of the copy (row-major) and whether no value is a NaN or a negative zero. */
 export interface ExtendedCopy {
