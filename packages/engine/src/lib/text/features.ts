@@ -6,7 +6,7 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type CsrMatrix, csr } from '../numerics/sparse/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { full, toFlat } from '../tensor/index.ts'
 import { compareCodePoints, PY_SPACE } from './_classes.ts'
 import { murmurhash3 } from './hashing.ts'
 import { type AccentStripping, stripAccents } from './normalise.ts'
@@ -495,7 +495,10 @@ export function bm25(corpus: readonly (readonly string[])[], options: Bm25Option
 /**
  * The BM25 score of every document of an index for a query (rank_bm25's get_scores): the sum over query tokens of
  * idf times the saturated, length-normalised term frequency (plus delta for BM25+, for every query term in the
- * vocabulary, as rank_bm25 does).
+ * vocabulary, as rank_bm25 does). Only the documents on the postings of the query terms are scored one by one; every other
+ * document scores what a document without the terms does (0 for Okapi), the same for all of them, so a query of rare terms
+ * costs the sum of their document frequencies (a corner where such a document does not score alike, a zero length normalisation,
+ * scores every document as before).
  *
  * @param index - The BM25 index.
  * @param query - The query tokens.
@@ -509,14 +512,63 @@ export function bm25(corpus: readonly (readonly string[])[], options: Bm25Option
  */
 export function bm25Scores(index: Bm25Index, query: readonly string[]): number[] {
   const { k1, b, delta, variant } = index.options
-  return index.termFrequencies.map((tf, i) => {
+  const weights = query.map((q) => index.idf.get(q) ?? 0)
+  const score = (tf: ReadonlyMap<string, number>, i: number): number => {
     const norm = k1 * (1 - b + (b * (index.lengths[i] ?? 0)) / index.averageLength)
     let s = 0
-    for (const q of query) {
+    for (const [j, q] of query.entries()) {
       const f = tf.get(q) ?? 0
-      const w = index.idf.get(q) ?? 0
+      const w = weights[j] as number
       s += variant === 'plus' ? w * (delta + (f * (k1 + 1)) / (norm + f)) : (w * (f * (k1 + 1))) / (f + norm)
     }
     return s
-  })
+  }
+  const documents = index.termFrequencies.length
+  const postings = bm25Postings(index)
+  // The postings of the distinct query terms: how many documents there are to score one by one at most.
+  let listed = 0
+  for (const q of new Set(query)) listed += postings.documents.get(q)?.length ?? 0
+  if (!postings.positiveNorms || 2 * listed > documents) return index.termFrequencies.map(score)
+  // A document with none of the query's terms scores the same as any other such document: its terms are all f = 0, which a
+  // positive length normalisation divides to zero (BM25+ adds delta for each term all the same). Only the documents on the
+  // postings of the query terms are scored one by one.
+  const scores = Array.from(toFlat(full([documents], score(new Map(), 0))))
+  const done = new Uint8Array(documents)
+  for (const q of query) {
+    for (const d of postings.documents.get(q) ?? []) {
+      if (done[d] === 1) continue
+      done[d] = 1
+      scores[d] = score(index.termFrequencies[d] as ReadonlyMap<string, number>, d)
+    }
+  }
+  return scores
+}
+
+/** What {@link bm25Scores} reads from an index besides its term frequencies: which documents hold each term, and whether every length normalisation is positive. */
+interface Bm25Postings {
+  readonly documents: ReadonlyMap<string, readonly number[]>
+  readonly positiveNorms: boolean
+  readonly size: number
+}
+
+const postingsCache = new WeakMap<Bm25Index, Bm25Postings>()
+
+function bm25Postings(index: Bm25Index): Bm25Postings {
+  const cached = postingsCache.get(index)
+  if (cached !== undefined && cached.size === index.termFrequencies.length) return cached
+  const documents = new Map<string, number[]>()
+  for (const [i, tf] of index.termFrequencies.entries()) {
+    for (const t of tf.keys()) {
+      const list = documents.get(t)
+      if (list === undefined) documents.set(t, [i])
+      else list.push(i)
+    }
+  }
+  const { k1, b } = index.options
+  let positiveNorms = index.termFrequencies.length > 0
+  for (let i = 0; i < index.termFrequencies.length && positiveNorms; i++)
+    positiveNorms = k1 * (1 - b + (b * (index.lengths[i] ?? 0)) / index.averageLength) > 0
+  const postings = { documents, positiveNorms, size: index.termFrequencies.length }
+  postingsCache.set(index, postings)
+  return postings
 }
