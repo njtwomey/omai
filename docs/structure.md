@@ -790,6 +790,18 @@ oracle: numpy, jax for derivative rules
   `gather_nd`), `scatter` (functional `x.at[...]` with set, add, mul, max, min), `scatterAdd`, `maskedSelect`,
   `nonzero`, `sort`, `argsort`, `topk`, `searchsorted`, `unique`, `bincount`, `oneHot`, `segmentSum`.
 - `ops/linear.ts`: `matmul`, `dot`, `outer`, `inner`, `tensordot`, `einsum`, `kron`, `trace`, `diagonal`.
+- `ops/normalise.ts` with `_cpu/normalise.ts`: `normaliseLanes` and `normaliseFixedLanes` (internal: the normalisation layers of
+  `nn` as one primitive each, over lanes of the layouts `rows` (layer, RMS, group, instance) and `channels` (batch); the
+  forward value is one pass for the statistics and one for the normalise and affine step, equal to the chain of `mean`, `variance`,
+  `sub`, `sqrt`, `div`, `mul`, `add` bit for bit; the rules are the closed forms written with operations (so they differentiate
+  again, to any order, and batch under `vmap` with each example's lanes of its own), and a first derivative with nothing else
+  traced is one fused kernel `normaliseGrad`; `Backend.normalise`, `normaliseGrad` and `normaliseFixed` are optional, and
+  float32 or a backend without them takes the chain).
+- `ops/activations.ts` with `_cpu/activations.ts`: `fusedActivation` (internal: SiLU, Mish, ELU, SELU, CELU, leaky ReLU, hard swish,
+  softsign, log-sigmoid, softplus with a sharpness and the tanh GELU as one primitive each; one pass for the value, equal to its
+  chain bit for bit, and the slope in closed form, fused into the cotangent for a first derivative and from operations for
+  higher ones; `Backend.activation` and `activationGrad` are optional). The scalar `sigmoid` and `softplus` they share with
+  the elementwise loops are in `_cpu/_scalar.ts`.
 - `ops/fused.ts` with `_cpu/fused.ts`: `fusedUpdate`, the fused optimiser updates of concrete float64 tensors (not
   differentiable: `undefined` for a traced value or another dtype, and the optimiser composes the operations instead).
   A kernel is one loop with a loop of its own per variant (a branch on the variant inside it doubles the time) and the
@@ -4717,7 +4729,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 
 - `functional/activations.ts`: ReLU, ReLU6, leaky ReLU, ELU, CELU, SELU, GELU, SiLU, Mish, softplus, softsign,
   log-sigmoid, hard tanh, sigmoid and swish, PReLU, shrinkage functions, threshold, GLU, SwiGLU, GeGLU, ReGLU,
-  `activation(name)`.
+  `activation(name)`. The smooth and the leaky ones are single fused primitives of `tensor/ops/activations.ts` (one pass
+  for the value, a closed-form slope; the exact GELU, which needs the scalar `erf` of `numerics/special`, in `_gelu.ts`).
 - `functional/linear.ts`: linear, bilinear, embedding (padding index, max norm), embedding bag (sum, mean, max;
   offsets, per-sample weights).
 - `functional/conv.ts`: `conv` and `conv1d/2d/3d` (stride, padding or 'same', padding modes, dilation, groups),
@@ -4726,7 +4739,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `functional/pooling.ts`: max (padding, dilation, ceil mode, indices), `maxUnpool`, average (padding counted or not,
   divisor override), adaptive average and max, global and Lp pooling, over any number of spatial axes.
 - `functional/normalisation.ts`: batch (returning updated statistics), layer, RMS, group, instance, local response,
-  `normalize`, weight and spectral normalisation.
+  `normalize`, weight and spectral normalisation. Batch, layer, RMS, group and instance normalisation are each one primitive
+  of `tensor/ops/normalise.ts` (a layer is a layout of lanes; the modules of `module/normalisation.ts` call these).
 - `functional/regularisation.ts`: dropout, channel dropout (1-D, 2-D, 3-D), alpha and feature alpha dropout, drop
   path, Gaussian noise (additive or multiplicative), cutout.
 - `functional/attention.ts`: `attention` and `scaledDotProductAttention` (boolean or additive masks, causal, sliding

@@ -35,7 +35,9 @@ const EXPECTED: Record<string, unknown> = {
     bare: { values: '0ff86c5793b0282d', gradient: 'e02694f118fe2d97' },
   },
   selectiveScan: {
-    full: { values: '458739b1a41723af', gradient: 'e63881d3c8eccbe1' },
+    // The gradient hash was retaken when silu became one fused primitive with the closed-form slope (the decided change of the last
+    // bits): 22 of 345 gradient entries moved, by at most 4.4e-16 (6e-17 of the largest); the values did not move.
+    full: { values: '458739b1a41723af', gradient: '9c04d033f66de0bf' },
     bare: { values: '9f223d8c1bd43e92', gradient: 'c38d0e57635708cf' },
   },
   ssd: {

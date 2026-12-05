@@ -102,6 +102,61 @@ export type FusedUpdate =
   | 'advi'
   | 'decay'
 
+/**
+ * Where the lanes of a fused normalisation lie (see {@link Backend.normalise}); a lane is the set of elements that share
+ * their mean and variance. `rows`: `rows` contiguous lanes of `n` elements (layer, RMS, group and instance
+ * normalisation); the affine parameters, of length `rps * n / chunk`, are indexed by `((r % rps) * n + j) / chunk` for the
+ * element `j` of row `r` (`rps` rows to a sample, `chunk` elements to a parameter). `channels`: x is
+ * `[groups, outer, channels, inner]` and a lane is the `outer * inner` elements of one channel of one group (batch
+ * normalisation: `groups` is 1, or the size of a `vmap` batch); the affine parameters have one entry per channel.
+ */
+export type NormLayout =
+  | { readonly kind: 'rows'; readonly rows: number; readonly n: number; readonly rps: number; readonly chunk: number }
+  | {
+      readonly kind: 'channels'
+      readonly groups: number
+      readonly outer: number
+      readonly channels: number
+      readonly inner: number
+    }
+
+/**
+ * A fused normalisation (see {@link Backend.normalise}): the layout of its lanes, whether it centres (without: the lane is
+ * divided by the root of the mean of its squares, RMS normalisation) and the `eps` added to the variance.
+ */
+export interface NormSpec {
+  readonly layout: NormLayout
+  readonly center: boolean
+  readonly eps: number
+}
+
+/** Which gradients {@link Backend.normaliseGrad} computes (the others are left out of its result). */
+export interface NormWants {
+  readonly x: boolean
+  readonly weight: boolean
+  readonly bias: boolean
+}
+
+/**
+ * The activation functions with a fused kernel of their own (see {@link Backend.activation}), each with the plain numbers it
+ * takes, in order: `silu` (x sigmoid(x)), `mish` (x tanh(softplus(x))), `elu` (alpha), `selu` (alpha, scale), `celu` (alpha),
+ * `leakyRelu` (slope), `hardswish` (x relu6(x + 3) / 6), `softsign` (x / (1 + |x|)), `logsigmoid` (-softplus(-x)),
+ * `softplusBeta` (beta, threshold: softplus(beta x) / beta, the identity above the threshold) and `geluTanh`
+ * (0.5 x (1 + tanh(sqrt(2/pi) (x + 0.044715 x^3)))).
+ */
+export type ActivationKernel =
+  | 'silu'
+  | 'mish'
+  | 'elu'
+  | 'selu'
+  | 'celu'
+  | 'leakyRelu'
+  | 'hardswish'
+  | 'softsign'
+  | 'logsigmoid'
+  | 'softplusBeta'
+  | 'geluTanh'
+
 /** Elementwise comparisons; results are bool. */
 export type CompareKernel = 'eq' | 'ne' | 'lt' | 'le' | 'gt' | 'ge'
 
@@ -154,6 +209,62 @@ export interface Backend {
    * number of operands or plain numbers is an error.
    */
   fusedUpdate?(kind: FusedUpdate, inputs: readonly Tensor[], scalars: readonly number[]): readonly Tensor[] | undefined
+  /**
+   * A fused activation function of a concrete float64 tensor (optional, like {@link Backend.softmax}): one pass computing, for
+   * each element, what the chain of elementwise kernels of the function computes, step for step (see {@link ActivationKernel}
+   * for the functions and their plain numbers). Returns `undefined` for the cases it does not take (another dtype); where it
+   * returns, it must equal the chain bit for bit.
+   */
+  activation?(kind: ActivationKernel, x: Tensor, scalars: readonly number[]): Tensor | undefined
+  /**
+   * The cotangent of {@link Backend.activation} for a cotangent `g` (or the tangent for a tangent), fused (optional): `g` times
+   * the slope of the function at `x` in one pass. Returns `undefined` for the cases it does not take.
+   */
+  activationGrad?(kind: ActivationKernel, x: Tensor, g: Tensor, scalars: readonly number[]): Tensor | undefined
+  /**
+   * A fused normalisation of a concrete float64 tensor (optional, like {@link Backend.softmax}): per lane the mean (the sum in
+   * storage order from zero, divided by the lane size) and the variance of the centred values (the same sum of squares divided
+   * by the lane size; without `center` the mean of the squares), then `(x - mean) / sqrt(variance + eps)` (`x / ...` without
+   * `center`), times `weight` and plus `bias` where given. The outputs are `[y]`, or with `stats` `[y, mean, variance]` (per
+   * lane; `center` only). Returns `undefined` for the cases it does not take (another dtype, an empty lane, parameters of
+   * another size); where it returns, it must equal the composition of `mean`, `variance`, `sub`, `sqrt`, `div`, `mul` and
+   * `add` bit for bit.
+   */
+  normalise?(
+    spec: NormSpec,
+    x: Tensor,
+    weight: Tensor | undefined,
+    bias: Tensor | undefined,
+    stats: boolean,
+  ): readonly Tensor[] | undefined
+  /**
+   * A fused normalisation by given statistics (optional, like {@link Backend.normalise}; `channels` layouts that centre): for
+   * the lanes of each channel, `(x - mean) / sqrt(variance + eps)` times `weight` and plus `bias` where given, with the `mean`
+   * and `variance` of each channel as vectors (batch normalisation in evaluation). Returns `undefined` for the cases it does
+   * not take; where it returns, it must equal the composition bit for bit.
+   */
+  normaliseFixed?(
+    spec: NormSpec,
+    x: Tensor,
+    mean: Tensor,
+    variance: Tensor,
+    weight: Tensor | undefined,
+    bias: Tensor | undefined,
+  ): Tensor | undefined
+  /**
+   * The gradient of {@link Backend.normalise} for a cotangent `g` of its output, fused (optional): with `xhat` the normalised
+   * value and `sd` the root of the variance plus eps of each lane, and `gh = g weight`, `dx = (gh - mean(gh) - xhat
+   * mean(gh xhat)) / sd` (without the `mean(gh)` term when not centring), `dweight = sum(g xhat)` and `dbias = sum(g)` over the
+   * elements that share a parameter, each sum in storage order. The result holds `[dx, dweight, dbias]`, an entry `undefined`
+   * for a gradient that `wants` leaves out. Returns `undefined` for the cases it does not take, as {@link Backend.normalise}.
+   */
+  normaliseGrad?(
+    spec: NormSpec,
+    x: Tensor,
+    g: Tensor,
+    weight: Tensor | undefined,
+    wants: NormWants,
+  ): readonly (Tensor | undefined)[] | undefined
   scan<D extends DType>(op: 'sum' | 'prod', x: Tensor<D>, axis: number, reverse: boolean): Tensor<D>
   /**
    * The batched product of the last two axes, each operand read transposed when its flag is set (`A^T B`, `A B^T`)
