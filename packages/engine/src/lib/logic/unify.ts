@@ -18,7 +18,7 @@ import {
   stateToJson,
   type TraceSchema,
 } from '../trace/index.ts'
-import { type Clause, type Compound, type Term, termToString, termVariables, type Var } from './terms.ts'
+import { type Atom, type Clause, type Compound, type Term, termToString, termVariables, type Var } from './terms.ts'
 
 /**
  * A substitution: variable names bound to terms. Bindings may be triangular (a bound term can mention other bound
@@ -70,7 +70,9 @@ export function walk(t: Term, s: Substitution | BindingStore): Term {
 
 /**
  * Apply a substitution to a term, resolving bindings fully (cycles from unification without the occurs check are
- * written as the variable itself at the point of recurrence).
+ * written as the variable itself at the point of recurrence). Subterms the substitution leaves unchanged are shared
+ * with the input. The walk follows the last argument of each compound in a loop, so a list of any length (a spine of
+ * 40,000 cells, say) does not deepen the call stack: only the nesting of the other arguments does.
  *
  * @param t - The term.
  * @param s - The substitution.
@@ -83,23 +85,165 @@ export function walk(t: Term, s: Substitution | BindingStore): Term {
  */
 export function applySubstitution(t: Term, s: Substitution | BindingStore): Term {
   const active = new Set<string>()
+  // The variables made active, innermost last; each `go` removes what it added when its chain is done.
+  const opened: string[] = []
   const go = (x: Term): Term => {
-    if (x.kind === 'var') {
-      const b = s.get(x.name)
-      if (b === undefined || active.has(x.name)) return x
-      active.add(x.name)
-      const r = go(b)
-      active.delete(x.name)
-      return r
+    if (x.kind === 'atom' || x.kind === 'num') return x
+    const base = opened.length
+    // The compounds met along the last argument, outermost last: each with the rebuilt copy of its other arguments
+    // (null while none changed). Variables stay active until the whole chain is done, as they would in a recursion.
+    let above: Frame | null = null
+    let result: Term = x
+    for (;;) {
+      while (result.kind === 'var') {
+        const b = s.get(result.name)
+        if (b === undefined || active.has(result.name)) break
+        active.add(result.name)
+        opened.push(result.name)
+        result = b
+      }
+      if (result.kind !== 'compound' || result.args.length === 0) break
+      const cell: Compound = result
+      const args = cell.args
+      const last = args.length - 1
+      let out: Term[] | null = null
+      for (let i = 0; i < last; i++) {
+        const a = args[i] as Term
+        const r = go(a)
+        if (out === null) {
+          if (r === a) continue
+          out = args.slice()
+        }
+        out[i] = r
+      }
+      const tail = args[last] as Term
+      above = { cell, out, above }
+      result = tail
     }
-    if (x.kind !== 'compound') return x
-    let changed = false
-    const args = x.args.map((a) => {
-      const r = go(a)
-      if (r !== a) changed = true
-      return r
-    })
-    return changed ? { kind: 'compound', functor: x.functor, args } : x
+    for (let f = above; f !== null; f = f.above) {
+      const c = f.cell
+      const last = c.args.length - 1
+      let out = f.out
+      if (out === null) {
+        if (result === c.args[last]) {
+          result = c
+          continue
+        }
+        out = c.args.slice()
+      }
+      out[last] = result
+      result = { kind: 'compound', functor: c.functor, args: out }
+    }
+    while (opened.length > base) active.delete(opened.pop() as string)
+    return result
+  }
+  return go(t)
+}
+
+/** One compound met along the last-argument chain of {@link applySubstitution}, with the one before it. */
+interface Frame {
+  readonly cell: Compound
+  readonly out: Term[] | null
+  readonly above: Frame | null
+}
+
+/**
+ * The term {@link applySubstitutionBounded} writes in place of a part it cut: the atom `...`.
+ *
+ * @example
+ * ```ts
+ * import { ELLIPSIS, termToString } from 'omai-engine/logic'
+ * termToString(ELLIPSIS) // => '...'
+ * ```
+ */
+export const ELLIPSIS: Atom = { kind: 'atom', name: '...' }
+
+/**
+ * Apply a substitution like {@link applySubstitution}, but write at most `budget` nodes (atoms, numbers, variables and
+ * compounds of the result), so a goal that carries a long list costs the same as one that carries a short one. The term
+ * is written depth first, left to right, and where the budget runs out the rest is cut: a compound is opened only when
+ * the budget still covers it and one node for each of its arguments and for each argument still to come in the
+ * compounds above it, so every argument shows at least as far as its own top, and what does not fit is the atom
+ * {@link ELLIPSIS} (a cut list reads `[1,2,3|...]`). A term that fits comes out exactly as {@link applySubstitution}
+ * gives it, subterms shared with the input included.
+ *
+ * @param t - The term.
+ * @param s - The substitution.
+ * @param budget - The most nodes to write (at least 1; `Infinity` cuts nothing).
+ * @returns The instantiated term, cut where it exceeds the budget.
+ * @throws OmaiError with code `value` when the budget is below 1 or not a number.
+ * @example
+ * ```ts
+ * import { applySubstitutionBounded, parseTerm, termToString } from 'omai-engine/logic'
+ * const s = new Map([['L', parseTerm('[1,2,3,4,5,6,7,8]')]])
+ * termToString(applySubstitutionBounded(parseTerm('len(L, K)'), s, 100)) // => 'len([1,2,3,4,5,6,7,8],K)'
+ * termToString(applySubstitutionBounded(parseTerm('len(L, K)'), s, 10)) // => 'len([1,2,3|...],K)'
+ * ```
+ */
+export function applySubstitutionBounded(t: Term, s: Substitution | BindingStore, budget: number): Term {
+  if (!(budget >= 1)) throw new OmaiError('value', `applySubstitutionBounded: budget must be at least 1, got ${budget}`)
+  const active = new Set<string>()
+  const opened: string[] = []
+  // Nodes still to write, and the arguments of the compounds opened so far that are still to come (each needs a node).
+  let left = budget
+  let pending = 0
+  const go = (x: Term): Term => {
+    const base = opened.length
+    let above: Frame | null = null
+    let result: Term = x
+    for (;;) {
+      while (result.kind === 'var') {
+        const b = s.get(result.name)
+        if (b === undefined || active.has(result.name)) break
+        active.add(result.name)
+        opened.push(result.name)
+        result = b
+      }
+      if (result.kind !== 'compound' || result.args.length === 0) {
+        left -= 1
+        break
+      }
+      const cell: Compound = result
+      const args = cell.args
+      const last = args.length - 1
+      if (left < 2 + last + pending) {
+        left -= 1
+        result = ELLIPSIS
+        break
+      }
+      left -= 1
+      pending += args.length
+      let out: Term[] | null = null
+      for (let i = 0; i < last; i++) {
+        const a = args[i] as Term
+        pending -= 1
+        const r = go(a)
+        if (out === null) {
+          if (r === a) continue
+          out = args.slice()
+        }
+        out[i] = r
+      }
+      pending -= 1
+      above = { cell, out, above }
+      result = args[last] as Term
+    }
+    for (let f = above; f !== null; f = f.above) {
+      const c = f.cell
+      const last = c.args.length - 1
+      let out = f.out
+      if (out === null) {
+        if (result === c.args[last]) {
+          result = c
+          continue
+        }
+        out = c.args.slice()
+      }
+      out[last] = result
+      result = { kind: 'compound', functor: c.functor, args: out }
+    }
+    while (opened.length > base) active.delete(opened.pop() as string)
+    return result
   }
   return go(t)
 }
@@ -271,6 +415,11 @@ export class Bindings implements BindingStore {
   /** Apply the bindings to a term fully. */
   resolve(t: Term): Term {
     return applySubstitution(t, this)
+  }
+
+  /** Apply the bindings to a term, writing at most `budget` nodes (see {@link applySubstitutionBounded}). */
+  resolveBounded(t: Term, budget: number): Term {
+    return applySubstitutionBounded(t, this, budget)
   }
 
   /** The number of bound variables. */

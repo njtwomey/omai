@@ -324,6 +324,22 @@ export interface SolveOptions extends Partial<Pick<RunOptions, 'tracer' | 'polic
   readonly unknown?: 'error' | 'fail'
   /** Record the SLD tree (default false). */
   readonly recordTree?: boolean
+  /**
+   * Record the events of each step, the call, exit, redo and fail ports with their goals, the solutions, cuts and
+   * exceptions. With false the state's `events` stay empty and the tape carries no messages, only the metrics:
+   * answers, bindings and the tree are unchanged, and the run is faster, because every event with a goal instantiates
+   * the goal as it is at that moment. The default is true for {@link sldAlgorithm}, and for {@link solve} true when the
+   * run is recorded (a `tracer` or a `parent` is given) and false otherwise, since the result of `solve` carries no
+   * events and nobody else can read them.
+   */
+  readonly events?: boolean
+  /**
+   * The most term nodes of a goal written into an event or a tree node (default unlimited, so every goal shows as
+   * instantiated). A goal over the budget is cut where it runs out, the rest written as `...` (a long list reads
+   * `[1,2,3|...]`), and the cost of an event no longer grows with the size of the terms in play; see
+   * {@link applySubstitutionBounded} for where the cut falls. Answers and bindings are never cut.
+   */
+  readonly goalBudget?: number
 }
 
 const SLD_SCHEMA: TraceSchema = channels({
@@ -397,17 +413,23 @@ function machine(db0: Database, query: string | Term, options: SolveOptions): Al
   const occursCheck = options.occursCheck ?? false
   const unknown = options.unknown ?? 'error'
   const record = options.recordTree ?? false
+  const events = options.events ?? true
+  const goalBudget = options.goalBudget ?? Number.POSITIVE_INFINITY
+  if (!(goalBudget >= 1)) throw new OmaiError('value', `sldAlgorithm: goalBudget must be at least 1, got ${goalBudget}`)
   const ops = db0.operators
   const { goal, names } = queryOf(query, ops)
 
+  // A goal as shown in an event or a tree node: as instantiated at that moment, cut at the budget if there is one.
+  const shown = (s: Machine, t: Term): Term =>
+    goalBudget === Number.POSITIVE_INFINITY ? s.b.resolve(t) : s.b.resolveBounded(t, goalBudget)
   // Events carry the goal as instantiated when they happen.
   const emit = (s: Machine, e: SldEvent): void => {
-    s.events.push(e.goal === null ? e : { ...e, goal: s.b.resolve(e.goal) })
+    if (events) s.events.push(e.goal === null ? e : { ...e, goal: shown(s, e.goal) })
   }
   const resolvent = (s: Machine): string => {
     const goals: string[] = []
     for (let c = s.cont; c !== null && goals.length <= 6; c = c.next) {
-      if (c.item.kind === 'goal') goals.push(termToString(s.b.resolve(c.item.goal), { operators: ops }))
+      if (c.item.kind === 'goal') goals.push(termToString(shown(s, c.item.goal), { operators: ops }))
     }
     if (goals.length === 0) return '[]'
     return goals.length > 6 ? `${goals.slice(0, 6).join(', ')}, ...` : goals.join(', ')
@@ -1009,9 +1031,12 @@ export function solve(program: Database | string, query: string | Term, options:
     occursCheck: _o,
     unknown: _u,
     recordTree: _r,
+    events: _e,
+    goalBudget: _g,
     ...run
   } = options
-  const algorithm = machine(db, query, options)
+  const recorded = options.tracer !== undefined || options.parent !== undefined
+  const algorithm = machine(db, query, { ...options, events: options.events ?? recorded })
   const { state, steps } = runAlgorithm(algorithm, { ...run, maxSteps })
   finalise(state, db.operators, db.directives)
   const status: SolveResult['status'] =

@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { messages, policies, recorder, runAlgorithm, subSteps, tracePolicy } from '../trace/index.ts'
 import {
   applySubstitution,
+  applySubstitutionBounded,
   Bindings,
   compareTerms,
   composeSubstitutions,
+  ELLIPSIS,
   isVariant,
+  list,
+  listItems,
   martelliMontanari,
   matchTerm,
   mgu,
+  num,
   parseTerm,
   renameApart,
   restrictSubstitution,
@@ -20,6 +25,7 @@ import {
   type UnificationEvent,
   unificationAlgorithm,
   unify,
+  variable,
 } from './index.ts'
 
 const t = (s: string): Term => parseTerm(s)
@@ -129,5 +135,140 @@ describe('unification', () => {
       equation: 'Y = g(Y)',
       occurs: true,
     })
+  })
+})
+
+/** The terms of a list of `n` numbers 0, 1, 2, ... ending in `tail`. */
+const numberList = (n: number, tail?: Term): Term =>
+  list(
+    Array.from({ length: n }, (_, i) => num(i)),
+    tail,
+  )
+
+/** The number of nodes of a term (atoms, numbers, variables and compounds), counted without recursion. */
+function nodeCount(term: Term): number {
+  const stack: Term[] = [term]
+  let n = 0
+  for (let x = stack.pop(); x !== undefined; x = stack.pop()) {
+    n++
+    if (x.kind === 'compound') for (const a of x.args) stack.push(a)
+  }
+  return n
+}
+
+describe('applySubstitution on long terms', () => {
+  it('resolves a list of 40,000 items with a bound tail (the recursion used to overflow near 5,000)', () => {
+    const n = 40_000
+    const s: Substitution = new Map([['T', list([num(-1), num(-2)])]])
+    const r = applySubstitution(numberList(n, variable('T')), s)
+    const items = listItems(r)
+    expect(items?.length).toBe(n + 2)
+    expect(items?.[0]).toEqual(num(0))
+    expect(items?.[n - 1]).toEqual(num(n - 1))
+    expect(items?.slice(n)).toEqual([num(-1), num(-2)])
+  })
+
+  it('resolves a list whose every tail is a bound variable, 40,000 cells deep', () => {
+    const n = 40_000
+    const s = new Map<string, Term>()
+    for (let i = 0; i < n; i++) {
+      s.set(`T${i}`, { kind: 'compound', functor: '.', args: [num(i), variable(`T${i + 1}`)] })
+    }
+    s.set(`T${n}`, parseTerm('[]'))
+    const items = listItems(applySubstitution(variable('T0'), s))
+    expect(items?.length).toBe(n)
+    expect(items?.[n - 1]).toEqual(num(n - 1))
+  })
+
+  it('shares what it leaves unchanged, a list included, and leaves a term without bound variables as it is', () => {
+    const ground = numberList(2000)
+    expect(applySubstitution(ground, new Map())).toBe(ground)
+    const open = numberList(2000, variable('T'))
+    expect(applySubstitution(open, new Map())).toBe(open)
+    const term = t('f(g(X), h(c), [1,2,3], k(Y))')
+    const r = applySubstitution(term, new Map([['X', t('a')]])) as Extract<Term, { kind: 'compound' }>
+    const original = term as Extract<Term, { kind: 'compound' }>
+    expect(r.args[1]).toBe(original.args[1])
+    expect(r.args[2]).toBe(original.args[2])
+    expect(r.args[3]).toBe(original.args[3])
+    expect(r.args[0]).not.toBe(original.args[0])
+  })
+
+  it('keeps writing a variable at the point where a cycle recurs, along a list as elsewhere', () => {
+    const s: Substitution = new Map([
+      ['C', t('[a|C]')],
+      ['X', t('f(Y)')],
+      ['Y', t('g(X)')],
+    ])
+    expect(termToString(applySubstitution(t('[1,2|C]'), s))).toBe('[1,2,a|C]')
+    expect(termToString(applySubstitution(t('p(X, C)'), s))).toBe('p(f(g(X)),[a|C])')
+    expect(termToString(applySubstitution(t('X'), new Map([['X', t('X')]])))).toBe('X')
+  })
+
+  it('writes the same terms as before for lists of 2,000 items', () => {
+    const s: Substitution = new Map([['T', t('[x,y]')]])
+    const r = applySubstitution(numberList(2000, variable('T')), s)
+    expect(listItems(r)?.length).toBe(2002)
+    expect(termToString(r).slice(0, 12)).toBe('[0,1,2,3,4,5')
+    expect(termToString(r).endsWith('1998,1999,x,y]')).toBe(true)
+  })
+})
+
+describe('applySubstitutionBounded', () => {
+  const tail = (n: number): string => `[${Array.from({ length: n }, (_, i) => i + 1).join(',')}]`
+  const s: Substitution = new Map([['L', t(tail(8))]])
+
+  it('writes a goal that fits as applySubstitution does, and cuts a long list at the budget', () => {
+    expect(termToString(applySubstitutionBounded(t('len(L, K)'), s, 100))).toBe('len([1,2,3,4,5,6,7,8],K)')
+    expect(termToString(applySubstitutionBounded(t('len(L, K)'), s, 10))).toBe('len([1,2,3|...],K)')
+    expect(termToString(applySubstitutionBounded(t('len(L, K)'), s, 5))).toBe('len([1|...],K)')
+    expect(termToString(applySubstitutionBounded(t('len(L, K)'), s, 3))).toBe('len(...,K)')
+    expect(termToString(applySubstitutionBounded(t('len(L, K)'), s, 1))).toBe('...')
+    expect(applySubstitutionBounded(t('len(L, K)'), s, 1)).toBe(ELLIPSIS)
+  })
+
+  it('keeps every argument of an opened compound visible to its own top', () => {
+    const term = t('f(g(a,b,c), h(d,e), k)')
+    expect(termToString(applySubstitutionBounded(term, new Map(), 9))).toBe('f(g(a,b,c),h(d,e),k)')
+    expect(termToString(applySubstitutionBounded(term, new Map(), 8))).toBe('f(g(a,b,c),...,k)')
+    expect(termToString(applySubstitutionBounded(term, new Map(), 6))).toBe('f(...,h(d,e),k)')
+    expect(termToString(applySubstitutionBounded(term, new Map(), 4))).toBe('f(...,...,k)')
+  })
+
+  it('costs the same for a list of 40,000 items as for one of 400, and stays within the budget', () => {
+    const big = applySubstitutionBounded(numberList(40_000, variable('T')), new Map([['T', t('[]')]]), 200)
+    const small = applySubstitutionBounded(numberList(400, variable('T')), new Map([['T', t('[]')]]), 200)
+    expect(nodeCount(big)).toBeLessThanOrEqual(200)
+    expect(termToString(big)).toBe(termToString(small))
+    expect(termToString(big).endsWith('|...]')).toBe(true)
+  })
+
+  it('follows bound variables through the cut as through the whole term', () => {
+    const s2: Substitution = new Map([
+      ['A', t('f(B, B)')],
+      ['B', t('g(C)')],
+      ['C', t('[1,2,3,4,5,6]')],
+    ])
+    expect(termToString(applySubstitutionBounded(t('p(A)'), s2, 1000))).toBe(
+      termToString(applySubstitution(t('p(A)'), s2)),
+    )
+    expect(termToString(applySubstitutionBounded(t('p(A)'), s2, 14))).toBe('p(f(g([1,2,3,4|...]),g(...)))')
+  })
+
+  it('rejects a budget below one', () => {
+    expect(() => applySubstitutionBounded(t('a'), new Map(), 0)).toThrow(/budget/)
+    expect(() => applySubstitutionBounded(t('a'), new Map(), Number.NaN)).toThrow(/budget/)
+    expect(applySubstitutionBounded(t('f(a)'), new Map(), Number.POSITIVE_INFINITY)).toEqual(t('f(a)'))
+  })
+
+  it('is on the bindings store, and sees what is bound at that moment', () => {
+    const b = new Bindings()
+    const m = b.mark()
+    b.unify(t('f(X, Y)'), t('f(L, a)'))
+    b.unify(t('L'), t(tail(6)))
+    expect(termToString(b.resolveBounded(t('p(X, Y)'), 100))).toBe('p([1,2,3,4,5,6],a)')
+    expect(termToString(b.resolveBounded(t('p(X, Y)'), 9))).toBe('p([1,2,3|...],a)')
+    b.undo(m)
+    expect(termToString(b.resolveBounded(t('p(X, Y)'), 9))).toBe('p(X,Y)')
   })
 })
