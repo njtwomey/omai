@@ -266,11 +266,11 @@ describe('bayesianOptimisationAlgorithm: Thompson draws and L-BFGS-B seeds', () 
   it('refines from the three best grid points by L-BFGS-B (points pinned from the sort-based seeding)', () => {
     const s = last(bayesianOptimisationAlgorithm(forrester, unit, { init: 4, grid: 21, search: 'lbfgsb' }), 3)
     const pinned = [
-      0.5408851159736514, 0.29699058923870325, 0.15125859342515469, 0.8780519478023052, 0, 0.1921224116149594,
-      0.16874837327737294,
+      0.5408851159736514, 0.29699058923870325, 0.15125859342515469, 0.8780519478023052, 0, 0.19212241149331652,
+      0.16874837341949334,
     ]
     expect(s.x.map((p) => p[0])).toEqual(pinned.map((v) => expect.closeTo(v, 10)))
-    expect(s.next[0]).toBeCloseTo(0.4156896116412941, 10)
+    expect(s.next[0]).toBeCloseTo(0.4156896124518353, 10)
     const branin = ([a = 0, b = 0]: readonly number[]): number =>
       (b - (5.1 / (4 * Math.PI ** 2)) * a * a + (5 / Math.PI) * a - 6) ** 2 +
       10 * (1 - 1 / (8 * Math.PI)) * Math.cos(a) +
@@ -285,7 +285,7 @@ describe('bayesianOptimisationAlgorithm: Thompson draws and L-BFGS-B seeds', () 
       [9.328648280352354, 9.074739692732692],
       [7.248446117155254, 2.3914665961638093],
       [-5, 9.306158478969918],
-      [2.7227740611385087, 15],
+      [2.722774062041931, 15],
       [-5, 0],
     ]
     expect(t.x).toEqual(points.map((p) => p.map((v) => expect.closeTo(v, 9))))

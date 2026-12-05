@@ -2,8 +2,11 @@
 // criterion of density.ts) as functions of log h, with their derivatives, written as fused loops over the pairs of
 // observations instead of a dozen tensor operations on n x n matrices. Each function performs, pair by pair and in the same
 // order, the arithmetic that the tensor expressions and their reverse-mode derivatives performed (sums in ascending storage
-// order from zero, the products of the derivative rules in the order of the rules), so values and derivatives equal them to
-// the last bit; density.test.ts keeps the tensor expressions as the reference.
+// order from zero, the products of the derivative rules in the order of the rules), so values and derivatives equal the
+// expressions with their sums taken in that order to the last bit. The tensor `sum` itself adds along a contiguous axis in
+// numpy's blocked pairwise order, so against the expressions as they are the loops agree to a few units in the last place (a
+// pairwise sum over the n x n pairs would need the pairs in memory, which the loops avoid); density.test.ts keeps the tensor
+// expressions as the reference, and _bandwidth.test.ts both comparisons.
 
 /** The two criteria, as in `BandwidthCriterion`. */
 export type CriterionMethod = 'likelihood' | 'least-squares'

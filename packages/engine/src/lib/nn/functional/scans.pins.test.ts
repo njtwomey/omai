@@ -41,15 +41,15 @@ const EXPECTED: Record<string, unknown> = {
     bare: { values: '9f223d8c1bd43e92', gradient: 'c38d0e57635708cf' },
   },
   ssd: {
-    recurrent: { values: 'e0f3cc79b9d5a7ef', gradient: '5cf9788ae23ff412' },
-    quadratic: { values: 'eecf5d1b0db5275d', gradient: 'a787767200be8902' },
+    recurrent: { values: 'e0f3cc79b9d5a7ef', gradient: 'e150567964c5445f' },
+    quadratic: { values: 'eecf5d1b0db5275d', gradient: '324b0ede085c6b18' },
     chunked: { values: '86fe294dec8af0bf', gradient: 'fa4ca03f67c59369' },
-    chunkedOne: { values: '6bd5c50b26a71bf1', gradient: '4c1f0cb720861143' },
-    chunkedLong: { values: 'eecf5d1b0db5275d', gradient: 'a787767200be8902' },
+    chunkedOne: { values: '6bd5c50b26a71bf1', gradient: 'da260620f4197356' },
+    chunkedLong: { values: 'eecf5d1b0db5275d', gradient: '324b0ede085c6b18' },
   },
   deltaRule: {
-    full: { values: 'c5b27f3d556b9f45', gradient: '8206717080e1c528' },
-    bare: { values: 'c3c971041f4d29ca', gradient: '1f30c425711da2d3' },
+    full: { values: 'c5b27f3d556b9f45', gradient: '27be36cd0f179305' },
+    bare: { values: 'c3c971041f4d29ca', gradient: '300e555256e3aa18' },
   },
   lruScan: {
     full: { values: 'e5bc5b99134b26b5', gradient: 'e6720e4f9c5754e5' },
@@ -58,16 +58,16 @@ const EXPECTED: Record<string, unknown> = {
   decayedLinearAttention: {
     plainRecurrent: { values: 'cbf0a107b1a61875', gradient: '6f4e64359024eaff' },
     plainChunked: { values: '1c75eb4ccd8bba72', gradient: 'bacb720a9e4ba0c0' },
-    scalarRecurrent: { values: '43c94d49b1344981', gradient: '2a11f44831230c14' },
-    scalarChunked: { values: '062119ca3a3d6a0e', gradient: 'd2e9db19fab088f7' },
+    scalarRecurrent: { values: '43c94d49b1344981', gradient: '816f7fc98ef1ce57' },
+    scalarChunked: { values: '062119ca3a3d6a0e', gradient: 'eaedea03511fd2e1' },
     vectorRecurrent: { values: '58cb1880573367ac', gradient: '467db8ba65e15454' },
     vectorChunked: { values: '701cb077040a80c1', gradient: 'dea276ddbf0f4907' },
   },
   wkv: { values: '5a45fed4ea6ee270', gradient: '51c4ccf3948b1bdd' },
   causalConvolution: {
-    one: { values: '8ce6b4b7f210a211', gradient: '29385dc1499d4ca1' },
-    rows: { values: 'da79b1090fb00835', gradient: '5780e5ae2dee24ba' },
-    cube: { values: '147d84b99bc5276f', gradient: 'cbc67c8b1b07f13d' },
+    one: { values: '8ce6b4b7f210a211', gradient: 'c8f50af857787bc0' },
+    rows: { values: 'da79b1090fb00835', gradient: 'c0c3e2b30cbcf43b' },
+    cube: { values: '147d84b99bc5276f', gradient: '2491c8783f7ec940' },
   },
   channelCausalConvolution: {
     full: { values: '29933119dc6c2aaf', gradient: 'b682f85f41a506c7' },

@@ -120,36 +120,39 @@ function referenceGroupNorm(x: Value, groups: number, o: { weight?: Value; bias?
   return y
 }
 
+// An instance is a channel of an example: its statistics are those of a lane of contiguous spatial values, a sum along trailing axes
+// (which the tensor `sum` adds in numpy's blocked pairwise order, as the fused rows do). The running statistics are those of batch
+// normalisation of the batch folded into the channels: each instance moves the running values, then the batch is averaged.
 function referenceInstanceNorm(
   x: Value,
   o: { weight?: Value; bias?: Value; runningMean?: Value; runningVar?: Value; momentum?: number; eps?: number },
 ): Reference {
   const [b = 0, c = 0, ...spatial] = x.shape
   const hasRunning = o.runningMean !== undefined && o.runningVar !== undefined
-  const tile = (v: Value | undefined): Value | undefined =>
-    v === undefined
-      ? undefined
-      : reshape(
-          concat(
-            Array.from({ length: b }, () => v),
-            0,
-          ),
-          [b * c],
-        )
-  const r = referenceBatchNorm(reshape(x, [1, b * c, ...spatial]), {
-    training: true,
-    eps: o.eps ?? 1e-5,
-    momentum: o.momentum ?? 0.1,
-    ...(hasRunning ? { runningMean: tile(o.runningMean) as Value, runningVar: tile(o.runningVar) as Value } : {}),
-  })
-  let y = reshape(r.output, x.shape)
+  const axes = spatial.map((_, i) => i + 2)
+  const m = mean(x, axes, true)
+  const v = variance(x, axes, { keepDims: true })
+  let y = div(sub(x, m), sqrt(add(v, o.eps ?? 1e-5)))
   if (o.weight !== undefined) y = mul(y, channelShape(o.weight, x.shape.length))
   if (o.bias !== undefined) y = add(y, channelShape(o.bias, x.shape.length))
-  if (!hasRunning || r.runningMean === undefined || r.runningVar === undefined) return { output: y }
+  if (!hasRunning) return { output: y }
+  const tile = (t: Value | undefined): Value =>
+    reshape(
+      concat(
+        Array.from({ length: b }, () => t as Value),
+        0,
+      ),
+      [b * c],
+    )
+  const count = axes.reduce((a, ax) => a * (x.shape[ax] ?? 1), 1)
+  const f = o.momentum ?? 0.1
+  const unbiased = mul(stopGradient(reshape(v, [b * c])), count / Math.max(count - 1, 1))
+  const runningMean = add(mul(tile(o.runningMean), 1 - f), mul(stopGradient(reshape(m, [b * c])), f))
+  const runningVar = add(mul(tile(o.runningVar), 1 - f), mul(unbiased, f))
   return {
     output: y,
-    runningMean: mean(reshape(r.runningMean, [b, c]), 0),
-    runningVar: mean(reshape(r.runningVar, [b, c]), 0),
+    runningMean: mean(reshape(runningMean, [b, c]), 0),
+    runningVar: mean(reshape(runningVar, [b, c]), 0),
   }
 }
 

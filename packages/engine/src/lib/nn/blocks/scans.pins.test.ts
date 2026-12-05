@@ -26,9 +26,9 @@ function pinMixer(m: SequenceMixer, x: Value, state?: MixerOutput['state']): { v
 
 const EXPECTED: Record<string, unknown> = {
   S4D: {
-    convolution: { values: '8765ab20c0844ac4', gradient: '4a87b0fe32491528' },
+    convolution: { values: '8765ab20c0844ac4', gradient: '18ef56dc6e857e50' },
     recurrence: { values: '213ae58d229576f9', gradient: 'f0996941ac975b6d' },
-    bilinear: { values: 'c607670d834b7dd1', gradient: 'e97be5dbbbd095cd' },
+    bilinear: { values: 'c607670d834b7dd1', gradient: 'c04c0d742904f954' },
     resumed: { values: '5eff5416c8824404', gradient: '3909d1e06b4ce95c' },
   },
   S4: {
@@ -49,8 +49,8 @@ const EXPECTED: Record<string, unknown> = {
     rwkv: { values: 'fe38b862183bd5ce', gradient: '74068ddd1a22d961' },
   },
   Hyena: {
-    fresh: { values: 'a277446825fa1c48', gradient: '76fd541d654cfae3' },
-    resumed: { values: '8951148517b281b1', gradient: 'c7c5ee9b9fbbd35f' },
+    fresh: { values: 'a277446825fa1c48', gradient: '777eddc472f70dd0' },
+    resumed: { values: '8951148517b281b1', gradient: '6367ac728dd7299c' },
   },
   CDEBlock: { values: 'fb22a503a08850c1', gradient: '681a661eed6a66f2' },
 }

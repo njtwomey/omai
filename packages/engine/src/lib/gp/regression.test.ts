@@ -220,13 +220,13 @@ describe('gpRegression predictions, pinned bit for bit', () => {
 
   it('pins a fit that optimises its hyperparameters', () => {
     const fitted = gpRegression.with({ alpha: 1e-4 }).fit(data, { explain: false })
-    expect(fitted.params.theta).toEqual([0.4945151372776748, -0.37932236663034274])
-    expect(fitted.params.logMarginalLikelihood).toBe(34.74866239654578)
+    expect(fitted.params.theta).toEqual([0.49451513727787966, -0.37932236662788166])
+    expect(fitted.params.logMarginalLikelihood).toBe(34.74866239654676)
     expect(toFlat(fitted.predict([[1], [2.5], [9]]))).toEqual([
-      0.774081609382534, 0.6652710166374081, 0.2526799005894662,
+      0.7740816093825325, 0.6652710166374005, 0.25267990058973977,
     ])
     expect(toFlat(fitted.predictWithStd([[1], [2.5], [9]]).std)).toEqual([
-      0.005970383149202065, 0.005729084405079513, 0.7630215461199602,
+      0.005970383149202065, 0.0057290844050601345, 0.7630215461208056,
     ])
   })
 })

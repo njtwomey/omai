@@ -9,6 +9,9 @@ import { lbfgsbAlgorithm } from './lbfgsb.ts'
 // accumulated on one triangle. Neither may move a bit: the trajectories below were taken from the code that factorised
 // the matrix once for each of the k unit vectors and accumulated the full square, and each is pinned as its first values
 // in full and an FNV-1a hash of the bytes of every iterate's value, theta, projected gradient norm and the final point.
+// Retaken once, when the sums of the objectives (Rosenbrock's terms, the weighted squares) took numpy's pairwise order (tensor
+// review TB-22): the values moved by a unit in the last place and the two longest runs ended two iterations apart (115 to 117
+// and 159 to 157), converged all the same.
 
 function weightedQuadratic(x: Value): Value {
   const n = x.shape[0] ?? 0
@@ -34,11 +37,11 @@ const cases = [
     f: rosen,
     x0: () => linspace(-1.2, -0.2, 20),
     options: {},
-    iterations: 115,
-    nfev: 139,
-    early: [1521.801250498257, 435.78115758494096, 122.26696507381975, 38.55403625641276, 21.6436764266946],
-    value: 2.1031346356813335e-10,
-    hashes: { values: '8defbcb7', theta: '2fa67f79', projectedGradient: '63e712d6', x: '8bd8b680' },
+    iterations: 117,
+    nfev: 144,
+    early: [1521.8012504982576, 435.781157584941, 122.26696507381976, 38.55403625641276, 21.643676426694597],
+    value: 1.473319378674483e-11,
+    hashes: { values: 'd6698853', theta: '57bebcc4', projectedGradient: '84622f8c', x: '4e418456' },
   },
   {
     name: 'boxed, n = 20',
@@ -48,8 +51,8 @@ const cases = [
     iterations: 32,
     nfev: 38,
     early: [123.5, 120.47652513879021, 112.73485221237294, 108.8561624312045, 104.82033200870495],
-    value: 17.493781689937357,
-    hashes: { values: '6ba28a4a', theta: '9ac5fc05', projectedGradient: '4b6c4d6f', x: '6f770601' },
+    value: 17.493781689937364,
+    hashes: { values: 'de1396ee', theta: '585a6f2a', projectedGradient: '9cc4d4fa', x: 'ebb7ab21' },
   },
   {
     name: 'memory 3 and two bounds, n = 12',
@@ -58,9 +61,9 @@ const cases = [
     options: { memory: 3, bounds: { lower: -0.5, upper: 0.8 } },
     iterations: 26,
     nfev: 31,
-    early: [15.65164403624093, 10.633765115081127, 10.027779333381392, 9.910426403355055, 9.7799744619767],
+    early: [15.65164403624093, 10.633765115081129, 10.027779333381392, 9.910426403355057, 9.7799744619767],
     value: 7.980810146528226,
-    hashes: { values: '3b866206', theta: '8648cf6', projectedGradient: 'b92de13a', x: '4303a625' },
+    hashes: { values: '5a51ad15', theta: 'e72edb4d', projectedGradient: '1a616918', x: 'a77a47cf' },
   },
   {
     name: 'weighted quadratic with active bounds, n = 10',
@@ -69,20 +72,20 @@ const cases = [
     options: { memory: 5, bounds: { lower: -0.4, upper: 0.7 } },
     iterations: 7,
     nfev: 8,
-    early: [4.83920227119904, 3.29196043313659, 3.101173874038285, 3.0583454691259324, 3.056220295183037],
+    early: [4.83920227119904, 3.2919604331365897, 3.1011738740382855, 3.0583454691259324, 3.0562202951830364],
     value: 3.05608503493563,
-    hashes: { values: '24223eeb', theta: 'e17359ef', projectedGradient: 'd94d713', x: '6c5a1334' },
+    hashes: { values: '5889e81d', theta: 'e17359ef', projectedGradient: 'd94d713', x: '6c5a1334' },
   },
   {
     name: 'memory 20 and a lower bound, n = 30',
     f: rosen,
     x0: () => linspace(-1, -0.5, 30),
     options: { memory: 20, bounds: { lower: -1.5 } },
-    iterations: 159,
-    nfev: 191,
-    early: [2621.6706870300773, 635.774399001896, 185.07484498838528, 56.969417361378504, 32.3231430290428],
-    value: 6.853506338485518e-10,
-    hashes: { values: 'be3b4552', theta: 'cd6dd1e9', projectedGradient: 'e14f19c', x: 'd26a3c9e' },
+    iterations: 157,
+    nfev: 195,
+    early: [2621.6706870300777, 635.774399001896, 185.07484498838528, 56.969417361378504, 32.3231430290428],
+    value: 6.454451904254508e-10,
+    hashes: { values: 'f71b2e0b', theta: 'ad7c6a6', projectedGradient: '870881a2', x: 'f92bd194' },
   },
 ]
 

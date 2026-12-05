@@ -126,12 +126,14 @@ describe('massaging, preferential sampling, label mapping and fair representatio
       // reconstruction from 1.48473 to 1.48359 and the prediction by 7e-7. The fit is that sensitive by itself: one unit in
       // the last place of one feature moves the fit of the composition between (3.50, 5.10) and (4.40, 5.89), with
       // objectives from 0.707986 to 0.708056.
-      expect(fit.prototypes[0]?.[0]).toBeCloseTo(4.756796416, 5)
-      expect(fit.prototypes[0]?.[1]).toBeCloseTo(6.175214321, 5)
-      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.072764078, 5)
-      expect(fit.labels[0]).toBeCloseTo(0.673653057, 6)
-      expect(fit.losses.reconstruction).toBeCloseTo(1.483587495, 5)
-      expect(fit.losses.prediction).toBeCloseTo(0.693147334, 6)
+      // Retaken again when the sums of the tensor library took numpy's pairwise order (TB-22), with the same result: the line
+      // search ends at (3.645, 5.217), the objective at 0.707991, the reconstruction at 1.48395 and the prediction by 2e-7.
+      expect(fit.prototypes[0]?.[0]).toBeCloseTo(3.645259091, 5)
+      expect(fit.prototypes[0]?.[1]).toBeCloseTo(5.217194037, 5)
+      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.073418316, 5)
+      expect(fit.labels[0]).toBeCloseTo(0.641603848, 6)
+      expect(fit.losses.reconstruction).toBeCloseTo(1.483949717, 5)
+      expect(fit.losses.prediction).toBeCloseTo(0.693147515, 6)
       expect(0.01 * fit.losses.reconstruction + fit.losses.prediction + fit.losses.parity).toBeLessThan(0.7081005)
     })
 

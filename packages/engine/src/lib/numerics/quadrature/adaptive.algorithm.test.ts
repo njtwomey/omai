@@ -22,7 +22,7 @@ describe('quad is a run of quadAlgorithm', () => {
     const capped = quad((x) => sqrt(x), 0, 1, { limit: 4 })
     expect([item(capped.value), capped.error, capped.converged]).toEqual([
       0.6666672614708262,
-      0.000010295454516688618,
+      0.000010295454516695557,
       false,
     ])
     const osc = quad((x) => sin(x), 0, 20, { epsabs: 1e-12, epsrel: 1e-12 })

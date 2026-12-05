@@ -154,7 +154,7 @@ describe('lfilter under vmap', () => {
     expect(Array.from(toFlat(ga))).toEqual(inOrder(each((i) => grad((aa: Value) => filter(b, aa, row(xs, i)))(a))))
     // lfilter normalises the coefficients once for every example: printed from the engine before the batch rule.
     expect(Array.from(toFlat(grad((bb: Value) => sum(vmap((x: Value) => loss(bb, a, x))(xs)))(b)))).toEqual([
-      15.70864746179912, 20.277775472828882, -6.8835516076311345,
+      15.708647461799126, 20.277775472828882, -6.8835516076311345,
     ])
     expect(Array.from(toFlat(grad((aa: Value) => sum(vmap((x: Value) => loss(b, aa, x))(xs)))(a)))).toEqual([
       -15.375595101679645, -1.690869656531858, 7.249730135408939,

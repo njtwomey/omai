@@ -327,9 +327,9 @@ describe('mixture generators are pinned bit for bit', () => {
   }
 
   it('moons, circles and pinwheel: data, posterior, program density and program draws', () => {
-    expect(pin(moons, { n: 40, noise: 0.2 })).toBe('a27592acc499c0a6')
-    expect(pin(moons, { n: 30, noise: 0.1, spacing: 'random' })).toBe('017f7bdeefb3581e')
-    expect(pin(circles, { n: 40, noise: 0.1, factor: 0.5 })).toBe('c256d0bd0f0dfab7')
-    expect(pin(pinwheel, { n: 40, arms: 3 })).toBe('c47ce0d8e6767e4c')
+    expect(pin(moons, { n: 40, noise: 0.2 })).toBe('9bb433c3ddca509d')
+    expect(pin(moons, { n: 30, noise: 0.1, spacing: 'random' })).toBe('d9e00dd3a3ef1def')
+    expect(pin(circles, { n: 40, noise: 0.1, factor: 0.5 })).toBe('71079ada15273c94')
+    expect(pin(pinwheel, { n: 40, arms: 3 })).toBe('0eafb8af3382bc29')
   })
 })

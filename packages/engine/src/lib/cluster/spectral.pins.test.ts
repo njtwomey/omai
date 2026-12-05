@@ -12,12 +12,12 @@ import { kernelKMeans, spectralRelaxation } from './kmeans-variants.ts'
 import { spectralClustering, spectralClusteringAlgorithm, spectralClusteringEmbedding } from './spectral.ts'
 
 const PINS: Record<string, string> = {
-  'embedding/rbf': '33fd6fe146d46edf',
+  'embedding/rbf': '72b49ef8dc20024a',
   'embedding/nn': 'cc2205b54e644f3f',
-  'embedding/default': '16d640dbbc6d19d3',
+  'embedding/default': 'f8fdf3a8b2937784',
   'algorithm/rings/states': '4 converged f3476f485941d3e4',
   'algorithm/rings/tape': '4 converged d511455a328ab48e',
-  'algorithm/blobs/states': '4 converged 474d092d52d57211',
+  'algorithm/blobs/states': '4 converged 83e1d41f805869b9',
   'fit/rings/params': 'bce30d66eaad6be4',
   'fit/rings/tape': 'c559be81ade5e04b',
   'fit/blobs/params': 'b1d2b69dcde2f7dd',
