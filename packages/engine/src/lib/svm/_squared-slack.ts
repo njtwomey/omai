@@ -7,13 +7,13 @@
 // no such variant (see `one-class.ts`). Not exported from the barrel.
 
 import { OmaiError } from '../base/index.ts'
+import { smoCore } from '../optim/_smo-core.ts'
+import { denseSource } from '../optim/_smo-problems.ts'
 import {
   analyticObjective,
   familySolvers,
   type SmoothProblem,
-  type SmoProblem,
   type SmoState,
-  smoAlgorithm,
   smoRho,
   type VectorParams,
 } from '../optim/index.ts'
@@ -173,16 +173,18 @@ export function squaredSvrSmoDual(
   const n = t.length
   const m = 2 * n
   const y = Float64Array.from({ length: m }, (_, i) => (i < n ? 1 : -1))
-  const Q = Array.from({ length: m }, (_, i) =>
-    Array.from(
-      { length: m },
-      (_, j) => (y[i] ?? 1) * (y[j] ?? 1) * (K[(i % n) * n + (j % n)] ?? 0) + (i === j ? diagonal(C[i % n] ?? 0) : 0),
-    ),
-  )
+  const Q = new Float64Array(m * m)
+  for (let i = 0; i < m; i++)
+    for (let j = 0; j < m; j++)
+      Q[i * m + j] =
+        (y[i] ?? 1) * (y[j] ?? 1) * (K[(i % n) * n + (j % n)] ?? 0) + (i === j ? diagonal(C[i % n] ?? 0) : 0)
   const p = Float64Array.from({ length: m }, (_, i) => (i < n ? epsilon - (t[i] ?? 0) : epsilon + (t[i - n] ?? 0)))
   const unbounded = new Float64Array(m).fill(UNBOUNDED)
-  const problem: SmoProblem = { Q, p, y, C: unbounded }
-  const algorithm = smoAlgorithm(problem, { tol: options.tol, selection: options.selection, shrinking: false })
+  const algorithm = smoCore(denseSource(Q, p, y, unbounded), {
+    tol: options.tol,
+    selection: options.selection,
+    shrinking: false,
+  })
   const q = svrQuantities(K, t, C, epsilon)
   const expansion = (s: SmoState): Expansion => ({
     coef: Float64Array.from({ length: n }, (_, i) => (s.alpha[i] ?? 0) - (s.alpha[i + n] ?? 0)),
@@ -373,12 +375,18 @@ export function squaredSvddSmoDual(K: Float64Array, C: number, options: DualOpti
   const ones = new Float64Array(n).fill(1)
   const alpha0 = new Float64Array(n)
   alpha0[0] = 1
-  const Q = Array.from({ length: n }, (_, i) =>
-    Array.from({ length: n }, (_, j) => 2 * (K[i * n + j] ?? 0) + (i === j ? diagonal(C) : 0)),
-  )
+  const Q = new Float64Array(n * n)
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) Q[i * n + j] = 2 * (K[i * n + j] ?? 0) + (i === j ? diagonal(C) : 0)
   const unbounded = new Float64Array(n).fill(UNBOUNDED)
-  const algorithm = smoAlgorithm(
-    { Q, p: q.diag.map((v) => -v), y: ones, C: unbounded, alpha0 },
+  const algorithm = smoCore(
+    denseSource(
+      Q,
+      q.diag.map((v) => -v),
+      ones,
+      unbounded,
+      alpha0,
+    ),
     { tol: options.tol, selection: options.selection, shrinking: false },
   )
   const expansion = (s: SmoState): Expansion => ({

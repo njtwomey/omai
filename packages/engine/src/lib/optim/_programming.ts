@@ -3,7 +3,7 @@
 // barrel.
 import { OmaiError } from '../base/index.ts'
 import { dgemv, dpotrf, dpotrs, luFactor, luSolve } from '../numerics/linalg/index.ts'
-import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { flatOf } from './_vector.ts'
 
 /** A dense row-major matrix. */
@@ -45,8 +45,10 @@ export function boundVectorFrom(x: TensorLike | undefined, name: string): Float6
 export function matrixFrom(x: TensorLike | undefined, cols: number, name: string): Dense {
   if (x === undefined) return { data: new Float64Array(0), rows: 0, cols }
   const t = primalOf(asTensor(x))
-  const data = Float64Array.from(toFlat(t))
-  const bad = data.findIndex((entry) => !Number.isFinite(entry))
+  // One copy of the storage (not a list of numbers first), scanned once for a non-finite entry.
+  const data = t.data instanceof Float64Array ? t.data.slice() : Float64Array.from(t.data)
+  let bad = -1
+  for (let k = 0; bad < 0 && k < data.length; k++) if (!Number.isFinite(data[k])) bad = k
   if (bad >= 0) throw new OmaiError('value', `${name} must be finite, got ${data[bad]} at flat index ${bad}`)
   if (data.length === 0) return { data, rows: 0, cols }
   const c = t.shape.length === 1 ? (t.shape[0] ?? 0) : (t.shape[t.shape.length - 1] ?? 0)

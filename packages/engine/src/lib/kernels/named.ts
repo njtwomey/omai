@@ -89,7 +89,9 @@ export function kernelMatrix(
 ): Float64Array {
   const metric = typeof choice.kernel === 'string' ? (resolved.kernel as PairwiseKernelMetric) : choice.kernel
   const m = pairwiseKernels(x, y, metric, { gamma: resolved.gamma, degree: resolved.degree, coef0: resolved.coef0 })
-  return Float64Array.from(toFlat(primalOf(m)))
+  // One copy of the storage (the value may be a tensor the kernel keeps): not a list of numbers first.
+  const data = primalOf(m).data
+  return data instanceof Float64Array ? data.slice() : Float64Array.from(data)
 }
 
 /** The kernel names {@link kernelSpace} offers. */
