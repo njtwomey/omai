@@ -4,7 +4,7 @@
 // results taken from the code before the change; a failure lists them. The last block compares the routes that the sizes below the
 // crossover keep (they must be the loop's bits) and, above it, the new default with the loop within the tolerance of an FFT.
 import { afterAll, describe, expect, it } from 'vitest'
-import { bitsPin, hashOf } from '../../testing/pins.ts'
+import { bitExact, bitsPin, hashOf } from '../../testing/pins.ts'
 import { grad, vmap } from '../autodiff/index.ts'
 import { chooseConvolutionMethod, convolutionRange, convolve, correlate } from '../numerics/convolution/index.ts'
 import { key, normal } from '../random/index.ts'
@@ -57,7 +57,7 @@ const noise = (seed: number, n: number): Value => normal(key(seed), [n])
 const MODES = ['full', 'same', 'valid'] as const
 const bits = (...xs: Value[]): string => bitsPin(xs)
 
-describe('convolve and correlate, the direct route, before the speed fix', () => {
+describe.skipIf(!bitExact)('convolve and correlate, the direct route, before the speed fix', () => {
   const SIZES: readonly [number, number][] = [
     [1, 1],
     [5, 3],
@@ -79,7 +79,7 @@ describe('convolve and correlate, the direct route, before the speed fix', () =>
   })
 })
 
-describe('the callers, the direct route, before the speed fix', () => {
+describe.skipIf(!bitExact)('the callers, the direct route, before the speed fix', () => {
   it('movingAverage: windows from 1 to 500, every mode, a signal with a large offset', () => {
     const x = noise(1, 1500)
     const offset = toFlat(noise(2, 700)).map((v) => 1e6 + v)

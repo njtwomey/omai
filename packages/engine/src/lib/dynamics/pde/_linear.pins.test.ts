@@ -4,7 +4,7 @@
 // mixed boundary conditions), the wave equation, the Poisson problem by each method, the finite elements (steady and heat) and
 // the Fokker-Planck solvers by a hash of every value, taken from the code before the change.
 import { describe, expect, it } from 'vitest'
-import { bitsPin, tapePin, trajectoryPin } from '../../../testing/pins.ts'
+import { bitExact, bitsPin, tapePin, trajectoryPin } from '../../../testing/pins.ts'
 import { csr, fromCoo, spmv } from '../../numerics/sparse/index.ts'
 import { key, normal, randint } from '../../random/index.ts'
 import { fromStorage, primalOf, type Tensor, toFlat } from '../../tensor/index.ts'
@@ -203,7 +203,7 @@ function solutionPins(): Record<string, string> {
   return out
 }
 
-describe('PDE solutions, pinned', () => {
+describe.skipIf(!bitExact)('PDE solutions, pinned', () => {
   it('their whole solutions keep their bits', () => {
     expect(solutionPins()).toEqual(PINS)
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradientPin } from '../../../testing/pins.ts'
+import { bitExact, gradientPin } from '../../../testing/pins.ts'
 import { key, normal } from '../../random/index.ts'
 import { add, mul, treeLeaves, type Value } from '../../tensor/index.ts'
 import { Linear } from '../module/layers.ts'
@@ -55,7 +55,7 @@ const EXPECTED: Record<string, unknown> = {
   CDEBlock: { values: 'fb22a503a08850c1', gradient: '681a661eed6a66f2' },
 }
 
-describe('the recurrent forms of the sequence blocks keep their bits', () => {
+describe.skipIf(!bitExact)('the recurrent forms of the sequence blocks keep their bits', () => {
   it('S4D in the convolution and the recurrence form, and resumed from a state', () => {
     const x = n(1, [2, 9, 3])
     const opts = { stateSize: 4, key: key(2) }

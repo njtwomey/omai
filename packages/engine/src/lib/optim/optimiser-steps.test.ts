@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../testing/pins.ts'
 import { jvp } from '../autodiff/index.ts'
 import { add, cast, isValue, mul, sin, tensor, toFlat, type Value, zeros } from '../tensor/index.ts'
 import { mapFused } from './_fused.ts'
@@ -246,7 +247,7 @@ const pins: Record<string, { hash: string; edges: string; head: number[] }> = {
   },
 }
 
-describe('the optimisers keep the bits of their updates', () => {
+describe.skipIf(!bitExact)('the optimisers keep the bits of their updates', () => {
   for (const [name, make] of Object.entries(makers)) {
     it(name, () => {
       const pin = pins[name] as { hash: string; edges: string; head: number[] }

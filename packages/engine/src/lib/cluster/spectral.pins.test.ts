@@ -4,7 +4,7 @@
 // relaxation labels of kernel k-means with their fits. Every pin is also asked a second time, which is where a memo
 // would answer. The pins were taken from the code before the change.
 import { describe, expect, it } from 'vitest'
-import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
+import { bitExact, hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { stateToJson } from '../trace/index.ts'
@@ -67,7 +67,7 @@ const R = rings(5, 60)
 const fitPin = (f: { params: unknown }): string => hashOf(JSON.stringify(stateToJson(f.params as never)))
 const tape = (f: { run: { events: unknown } }): string => hashOf(JSON.stringify(f.run.events))
 
-describe('spectral clustering, pinned', () => {
+describe.skipIf(!bitExact)('spectral clustering, pinned', () => {
   it('the embedding, asked twice', () => {
     for (let round = 0; round < 2; round++) {
       expectPin(
@@ -129,7 +129,7 @@ describe('spectral clustering, pinned', () => {
   })
 })
 
-describe('the spectral start of kernel k-means, pinned', () => {
+describe.skipIf(!bitExact)('the spectral start of kernel k-means, pinned', () => {
   const gram = (x: number[][], gamma: number): number[] => {
     const n = x.length
     return Array.from({ length: n * n }, (_, p) => {

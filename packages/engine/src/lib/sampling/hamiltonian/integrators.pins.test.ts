@@ -4,7 +4,7 @@
 // The pins were taken from the code before that work.
 
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../../testing/pins.ts'
+import { bitExact, hashOf } from '../../../testing/pins.ts'
 import { toJson } from '../../base/index.ts'
 import { foldIn, key } from '../../random/index.ts'
 import {
@@ -124,7 +124,7 @@ const pins: Record<string, string> = {
   'NUTS after window adaptation': 'f996cf292b3f6321',
 }
 
-describe('Hamiltonian samplers pinned bit for bit', () => {
+describe.skipIf(!bitExact)('Hamiltonian samplers pinned bit for bit', () => {
   for (const [name, run] of Object.entries(runs)) {
     it(name, () => {
       expect(hashOf(JSON.stringify(toJson(plain(run()) as never)))).toBe(pins[name])

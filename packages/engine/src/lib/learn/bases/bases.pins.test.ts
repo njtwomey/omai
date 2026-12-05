@@ -9,6 +9,7 @@
 
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../../testing/pins.ts'
 import { classificationSet, regressionSet } from '../../../testing/supervised.ts'
 import { qLearning } from '../../agents/index.ts'
 import type { Json } from '../../base/index.ts'
@@ -242,7 +243,7 @@ const cases: Record<string, () => Pins> = {
   studies: () => observeStudies(),
 }
 
-describe('the bases build once and change nothing', () => {
+describe.skipIf(!bitExact)('the bases build once and change nothing', () => {
   for (const [name, run] of Object.entries(cases)) {
     it(name, () => {
       expect(run()).toEqual(EXPECTED[name])

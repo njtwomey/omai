@@ -3,7 +3,7 @@
 // is what the gradients differentiate). The pins were taken from the code before the change; the last block compares the plain
 // pass with the traced one on the same inputs, entry for entry. Each pin is the hash of a group of results; a failure lists them.
 import { afterAll, describe, expect, it } from 'vitest'
-import { bitsPin, hashOf } from '../../../testing/pins.ts'
+import { bitExact, bitsPin, hashOf } from '../../../testing/pins.ts'
 import { jvp } from '../../autodiff/index.ts'
 import type { BorderMode } from '../../numerics/convolution/index.ts'
 import { key, uniform } from '../../random/index.ts'
@@ -97,7 +97,7 @@ describe('one-dimensional correlation keeps its bits', () => {
   })
 })
 
-describe('multidimensional correlation keeps its bits', () => {
+describe.skipIf(!bitExact)('multidimensional correlation keeps its bits', () => {
   it('kernels of several shapes, origins and borders', () => {
     for (const mode of MODES)
       pins(`cnd/${mode}`, (add) => {

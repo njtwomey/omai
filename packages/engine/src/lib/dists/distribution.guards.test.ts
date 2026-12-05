@@ -4,6 +4,7 @@
 // wide as the argument, other dtypes, event shapes, traced arguments and parameters. A pin that moves is a change of
 // results: retake it only on evidence (the values below were taken from the wrapper with the guards always on).
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../testing/pins.ts'
 import { grad, jvp, vmap } from '../autodiff/index.ts'
 import {
   add,
@@ -650,7 +651,7 @@ const routes: Record<string, (which: Which, kind: Kind, name: keyof Functions, x
       vmap((m: Value) => build(which, kind, m)[name](x))(tensor([0, 0.5, 1])),
   }
 
-describe("the guards around a family's expression", () => {
+describe.skipIf(!bitExact)("the guards around a family's expression", () => {
   it('give the values every family gave before (pinned)', () => {
     expect(allPins()).toEqual(PINNED)
   })

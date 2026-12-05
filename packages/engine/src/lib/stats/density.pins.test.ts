@@ -2,6 +2,7 @@
 // fused loops: the same bits for the evaluation and the log density (one dimension and several, weights, a zero weight,
 // boundary corrections, points far from the data), the cross-validation criteria and the bandwidths they select.
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../testing/pins.ts'
 import { toFlat } from '../tensor/index.ts'
 import { bandwidthCriterion, bandwidthCrossValidation, gaussianKde } from './density.ts'
 
@@ -64,25 +65,30 @@ describe('cross-validated bandwidths', () => {
     },
   ]
 
-  it('select the bandwidths of the tensor expressions and their derivatives, and give their criteria, to the bit', () => {
-    for (const [k, [name, n, draw]] of draws.entries()) {
-      const u = lcg(500 + k)
-      const x = Array.from({ length: n }, () => draw(u))
-      const pin = pins[k]
-      expect(pin?.name).toBe(name)
-      expect(bandwidthCrossValidation(x, { method: 'likelihood' }), `${name}: likelihood`).toBe(pin?.likelihood)
-      expect(bandwidthCrossValidation(x, { method: 'least-squares' }), `${name}: least squares`).toBe(pin?.leastSquares)
-      const levels = [0.1, 0.4, 1, 3]
-      expect(
-        levels.map((h) => bandwidthCriterion(x, h, { method: 'likelihood' })),
-        `${name}`,
-      ).toEqual(pin?.likelihoodCriterion)
-      expect(
-        levels.map((h) => bandwidthCriterion(x, h, { method: 'least-squares' })),
-        `${name}`,
-      ).toEqual(pin?.leastSquaresCriterion)
-    }
-  })
+  it.skipIf(!bitExact)(
+    'select the bandwidths of the tensor expressions and their derivatives, and give their criteria, to the bit',
+    () => {
+      for (const [k, [name, n, draw]] of draws.entries()) {
+        const u = lcg(500 + k)
+        const x = Array.from({ length: n }, () => draw(u))
+        const pin = pins[k]
+        expect(pin?.name).toBe(name)
+        expect(bandwidthCrossValidation(x, { method: 'likelihood' }), `${name}: likelihood`).toBe(pin?.likelihood)
+        expect(bandwidthCrossValidation(x, { method: 'least-squares' }), `${name}: least squares`).toBe(
+          pin?.leastSquares,
+        )
+        const levels = [0.1, 0.4, 1, 3]
+        expect(
+          levels.map((h) => bandwidthCriterion(x, h, { method: 'likelihood' })),
+          `${name}`,
+        ).toEqual(pin?.likelihoodCriterion)
+        expect(
+          levels.map((h) => bandwidthCriterion(x, h, { method: 'least-squares' })),
+          `${name}`,
+        ).toEqual(pin?.leastSquaresCriterion)
+      }
+    },
+  )
 })
 
 describe('gaussianKde evaluation', () => {

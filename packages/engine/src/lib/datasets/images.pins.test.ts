@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bitsPin, hashOf } from '../../testing/pins.ts'
+import { bitExact, bitsPin, hashOf } from '../../testing/pins.ts'
 import { type Generated, generate, type ImageData } from '../data/index.ts'
 import { key } from '../random/index.ts'
 import { captionedShapes, geometricScenes, shapes } from './index.ts'
@@ -137,7 +137,7 @@ const CASES: Record<string, Record<string, () => Generated<ImageData>>> = {
   },
 }
 
-describe('the image generators are unchanged, bit for bit', () => {
+describe.skipIf(!bitExact)('the image generators are unchanged, bit for bit', () => {
   for (const [generator, cases] of Object.entries(CASES)) {
     for (const [name, run] of Object.entries(cases)) {
       it(`${generator}: ${name}`, () => {

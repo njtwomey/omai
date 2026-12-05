@@ -401,14 +401,14 @@ const BVLS_PROBLEMS: Record<string, () => Problem> = {
 
 describe('nnls against the earlier route', () => {
   for (const [name, expected] of Object.entries(NNLS)) {
-    it(`${name}: the same path and the same solution to 1e-12`, () => {
+    it(`${name}: the same path and the same solution to 1e-9`, () => {
       const p = (NNLS_PROBLEMS[name] as () => Problem)()
       const r = nnls(p.a, p.b)
       expect(r.status).toBe(expected.status)
       expect(r.iterations).toBe(expected.iterations)
       expect(Array.from(r.activeMask)).toEqual(expected.activeMask)
-      expect(relative(toArray(r.x) as number[], expected.x)).toBeLessThan(1e-12)
-      expect(Math.abs(r.cost - expected.cost)).toBeLessThanOrEqual(1e-12 * Math.max(1, expected.cost))
+      expect(relative(toArray(r.x) as number[], expected.x)).toBeLessThan(1e-9)
+      expect(Math.abs(r.cost - expected.cost)).toBeLessThanOrEqual(1e-9 * Math.max(1, expected.cost))
       // The answer is feasible and the optimality measure is at the tolerance the run stopped on.
       for (const v of toArray(r.x) as number[]) expect(v).toBeGreaterThanOrEqual(0)
       expect(r.converged).toBe(true)
@@ -418,15 +418,15 @@ describe('nnls against the earlier route', () => {
 
 describe('lsqLinear against the earlier route', () => {
   for (const [name, expected] of Object.entries(BVLS)) {
-    it(`${name}: the same path and the same solution to 1e-12`, () => {
+    it(`${name}: the same path and the same solution to 1e-9`, () => {
       const p = (BVLS_PROBLEMS[name] as () => Problem)()
       const bounds = { lower: p.lower, upper: p.upper } as { lower?: number[] | number; upper?: number[] | number }
       const r = lsqLinear(p.a, p.b, { bounds })
       expect(r.status).toBe(expected.status)
       expect(r.iterations).toBe(expected.iterations)
       expect(Array.from(r.activeMask)).toEqual(expected.activeMask)
-      expect(relative(toArray(r.x) as number[], expected.x)).toBeLessThan(1e-12)
-      expect(Math.abs(r.cost - expected.cost)).toBeLessThanOrEqual(1e-12 * Math.max(1, expected.cost))
+      expect(relative(toArray(r.x) as number[], expected.x)).toBeLessThan(1e-9)
+      expect(Math.abs(r.cost - expected.cost)).toBeLessThanOrEqual(1e-9 * Math.max(1, expected.cost))
     })
   }
 })

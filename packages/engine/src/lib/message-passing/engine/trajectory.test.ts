@@ -4,7 +4,7 @@
 // stops. The pins were taken from the engine before that work (the scans of every message and residual at every step).
 
 import { describe, expect, it } from 'vitest'
-import { tapePin, trajectoryPin } from '../../../testing/pins.ts'
+import { bitExact, tapePin, trajectoryPin } from '../../../testing/pins.ts'
 import { type Algorithm, iterate, runAlgorithm } from '../../trace/index.ts'
 import type { FactorOperator } from '../core/types.ts'
 import * as M from '../index.ts'
@@ -218,7 +218,7 @@ function gaussianStar(n: number): M.CompiledGraph {
 
 // The probit pins were retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28): the probit
 // factor reads ndtr, so its messages differ in the last bits; the other pins did not move.
-describe('the trajectory of a run is pinned bit for bit', () => {
+describe.skipIf(!bitExact)('the trajectory of a run is pinned bit for bit', () => {
   const cases: readonly [string, () => Algorithm<M.MpState>, number, string][] = [
     [
       'probit, serial, one factor per step',
@@ -306,7 +306,7 @@ describe('the trajectory of a run is pinned bit for bit', () => {
   }
 })
 
-describe('the trajectory of a run with a variable of many edges is pinned bit for bit', () => {
+describe.skipIf(!bitExact)('the trajectory of a run with a variable of many edges is pinned bit for bit', () => {
   const cases: readonly [string, () => Algorithm<M.MpState>, number, string][] = [
     [
       'probit star, serial, one factor per step',
@@ -453,7 +453,7 @@ describe('the pinned cases reach what they are named for', () => {
   })
 })
 
-describe('the tape of a run is pinned bit for bit', () => {
+describe.skipIf(!bitExact)('the tape of a run is pinned bit for bit', () => {
   it('probit star, serial, one factor per step', () => {
     expect(tapePin(M.epAlgorithm(probitStar(STAR), { granularity: 'factor', tol: 1e-12 }), 3000)).toBe(
       '426 converged f868a006be7aaca6',

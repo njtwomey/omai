@@ -3,7 +3,7 @@
 // of a zero and the non-finite numbers kept). The series are noise, a trend with a seasonal part, values on a coarse grid (ties in
 // every count), a flat series, and the shortest allowed; both feature sets and several windows.
 import { afterAll, describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type FeatureVector, featureMatrix, permutationEntropy, timeSeriesFeatures } from './index.ts'
@@ -54,7 +54,7 @@ const SEASONAL = NOISE.map((v, t) => 0.01 * t + Math.sin((2 * Math.PI * t) / 12)
 const GRID = NOISE.map((v) => Math.round(v * 2) / 2)
 const SPIKY = NOISE.map((v, t) => (t % 37 === 0 ? 8 * v : v))
 
-describe('timeSeriesFeatures, bit for bit', () => {
+describe.skipIf(!bitExact)('timeSeriesFeatures, bit for bit', () => {
   it('noise, a seasonal series, a grid, a series with outliers: both sets', () => {
     for (const [name, x] of [
       ['noise', NOISE.slice(0, 300)],

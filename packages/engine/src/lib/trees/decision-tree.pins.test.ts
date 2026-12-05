@@ -3,7 +3,7 @@
 // under the teaching policy) and of the exposition of fits, of the states of sessions read out of order, of resumes and
 // of the pruning algorithms. The pins were taken from the code before the change.
 import { describe, expect, it } from 'vitest'
-import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
+import { bitExact, hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -119,7 +119,7 @@ function prunePins(tree: FittedTree, stopAlpha?: number): string {
   return [trajectoryPin(alg, n), tapePin(alg, n), path, ...cuts].join(' ')
 }
 
-describe('the decision tree, pinned', () => {
+describe.skipIf(!bitExact)('the decision tree, pinned', () => {
   it('fits with the default logs: classification and regression, three growth orders, weights, missing values', () => {
     const rows = {
       'clf/gini/weights/ties/missing': decisionTreeClassifier().fit({ x: A.x, y: A.label, weights: A.weights }),

@@ -4,7 +4,7 @@
 // keys in order) under one model and query, and of the ranked lists of search. The corpora have Zipf-shaped terms, numeric-looking terms
 // (whose keys an object orders first), empty documents, repeated terms and queries with repeated and unknown terms.
 import { afterAll, describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { indexCorpus, type RetrievalModel, scoreDocuments, search } from './index.ts'
@@ -218,7 +218,7 @@ const MODELS: readonly (readonly [string, RetrievalModel])[] = [
   ['ql-absolute', { kind: 'query-likelihood', smoothing: 'absolute', delta: 0.6 }],
 ]
 
-describe('scoreDocuments and search, bit for bit', () => {
+describe.skipIf(!bitExact)('scoreDocuments and search, bit for bit', () => {
   for (const [name, model] of MODELS) {
     it(`${name}: every document's score and contributions, and the ranked lists`, () => {
       for (const [label, index] of [

@@ -5,6 +5,17 @@ import { grad } from '../lib/autodiff/index.ts'
 import { add, sin, sum, toFlat, treeLeaves, type Value } from '../lib/tensor/index.ts'
 import { type Algorithm, iterate, policies, recorder, runAlgorithm, stateToJson } from '../lib/trace/index.ts'
 
+/**
+ * Whether the bit-for-bit pins can hold on this machine. The pins were taken on Apple silicon (macOS, arm64), and the JavaScript
+ * engine's own `Math.sin`, `exp`, `log`, `pow` and `tanh` differ in the last bits between arm64 and x64, so a hash of numbers that
+ * went through one of them cannot match elsewhere (the CI runners are x64). A pin block runs only where this is true and is skipped
+ * elsewhere, where the golden and tolerance tests carry the correctness. `OMAI_BIT_PINS=1` or `0` forces it either way.
+ */
+export const bitExact: boolean =
+  process.env['OMAI_BIT_PINS'] === undefined
+    ? process.platform === 'darwin' && process.arch === 'arm64'
+    : process.env['OMAI_BIT_PINS'] === '1'
+
 /** A running 64-bit FNV-1a style hash (two 32-bit halves with different primes) fed one text after another. */
 function hasher(): { readonly add: (text: string) => void; readonly hex: () => string } {
   let a = 0x811c9dc5

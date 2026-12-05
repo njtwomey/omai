@@ -1,7 +1,7 @@
 // Boosting and forests fitted before the split search and the histograms were sped up, pinned bit for bit: a hash of
 // the fitted parameters and one of the predictions. The pins were taken from the code before the change.
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import type { Fitted } from '../learn/estimator.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -45,7 +45,7 @@ function pin(f: Fitted, x: number[][]): string {
   return `${hashOf(JSON.stringify(stateToJson(f.params)))} ${hashOf(JSON.stringify(stateToJson(out)))}`
 }
 
-describe('tree ensembles, pinned', () => {
+describe.skipIf(!bitExact)('tree ensembles, pinned', () => {
   it('gradient boosting and a random forest', () => {
     const gb = gradientBoostingRegressor({ nEstimators: 6, maxDepth: 3 }).fit({ x: A.x, y: A.target }, { key: k })
     expect(pin(gb, B.x)).toBe('018e6f561425fdf0 4593145c4d79701a')

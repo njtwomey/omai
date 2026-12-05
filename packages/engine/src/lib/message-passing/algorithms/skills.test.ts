@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hashOf, tapePin, trajectoryPin } from '../../../testing/pins.ts'
+import { bitExact, hashOf, tapePin, trajectoryPin } from '../../../testing/pins.ts'
 import { trueskillUpdate } from '../../pgm/index.ts'
 import { iterate, runAlgorithm } from '../../trace/index.ts'
 import {
@@ -133,7 +133,7 @@ describe('trueskillThroughTime', () => {
 
 // Retaken after erf and ndtr moved to FDLIBM's rational forms (decided last-bit change, 2026-11-28); the comparison with the
 // trueskillthroughtime package (the golden test) is independent of the pins and still passes.
-describe('TrueSkill through time is pinned bit for bit', () => {
+describe.skipIf(!bitExact)('TrueSkill through time is pinned bit for bit', () => {
   // The schedule, every state of the stepped run, its tape and the fit, as they were before the speed work (the skills recomputed
   // only where a step moved them, the verdict taken once per step, the blocks grouped by time and the skills by player in one pass).
   const timed: SkillMatch[] = [

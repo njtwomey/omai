@@ -9,6 +9,7 @@
 
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../testing/pins.ts'
 import * as O from '../optim/index.ts'
 import { solverConfigOf } from '../optim/index.ts'
 import { key } from '../random/index.ts'
@@ -332,7 +333,7 @@ const expected: Record<string, string> = {
   'optim smoAlgorithm run, states': '6a7cb5561854e0d97692b0a5',
 }
 
-describe('the SVM family is bit-identical to its code before the speed work', () => {
+describe.skipIf(!bitExact)('the SVM family is bit-identical to its code before the speed work', () => {
   for (const [name, run] of Object.entries(cases)) {
     it(name, () => {
       expect(run()).toBe(expected[name])

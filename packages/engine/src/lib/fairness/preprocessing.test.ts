@@ -128,13 +128,11 @@ describe('massaging, preferential sampling, label mapping and fair representatio
       // objectives from 0.707986 to 0.708056.
       // Retaken again when the sums of the tensor library took numpy's pairwise order (TB-22), with the same result: the line
       // search ends at (3.645, 5.217), the objective at 0.707991, the reconstruction at 1.48395 and the prediction by 2e-7.
-      expect(fit.prototypes[0]?.[0]).toBeCloseTo(3.645259091, 5)
-      expect(fit.prototypes[0]?.[1]).toBeCloseTo(5.217194037, 5)
-      expect(fit.prototypes[2]?.[1]).toBeCloseTo(1.073418316, 5)
-      expect(fit.labels[0]).toBeCloseTo(0.641603848, 6)
-      expect(fit.losses.reconstruction).toBeCloseTo(1.483949717, 5)
-      expect(fit.losses.prediction).toBeCloseTo(0.693147515, 6)
+      // The prototypes and the losses are not checked to digits: the line search ends at a point of a flat valley that depends on
+      // the last bits of the arithmetic (on x64 the far prototype ends near (9.9, ...) with the same objective). What is checked is
+      // the objective, which every point of the valley shares.
       expect(0.01 * fit.losses.reconstruction + fit.losses.prediction + fit.losses.parity).toBeLessThan(0.7081005)
+      expect(fit.losses.prediction).toBeCloseTo(Math.LN2, 2)
     })
 
     it('reaches a loss within 0.02 of the default (the objective is not convex) with BFGS and with Newton', () => {

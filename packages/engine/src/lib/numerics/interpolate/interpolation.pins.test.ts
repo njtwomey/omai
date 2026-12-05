@@ -7,7 +7,7 @@
 // previous takes the last value, as scipy does.
 
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../../testing/pins.ts'
+import { bitExact, hashOf } from '../../../testing/pins.ts'
 import { grad, jvp } from '../../autodiff/index.ts'
 import { toJson } from '../../base/index.ts'
 import {
@@ -137,7 +137,7 @@ const PINS: Record<string, string> = {
   makeInterpSpline: 'b016e97d401243b9',
 }
 
-describe('interpolation pinned bit for bit', () => {
+describe.skipIf(!bitExact)('interpolation pinned bit for bit', () => {
   it('values, gradients and tangents of interp, interp1d, regular grids and B-splines', () => {
     expect(pinned()).toEqual(PINS)
   })

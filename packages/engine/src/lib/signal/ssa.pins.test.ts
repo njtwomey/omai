@@ -3,7 +3,7 @@
 // anti-diagonal in a register, in the same order, and divides by the one count of the anti-diagonal. Each pin is a hash of the
 // components and singular values (the sign of a zero and the non-finite numbers kept) for one signal and window.
 import { afterAll, describe, expect, it } from 'vitest'
-import { bitsPin } from '../../testing/pins.ts'
+import { bitExact, bitsPin } from '../../testing/pins.ts'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { ssa } from './index.ts'
@@ -57,7 +57,7 @@ const TREND = NOISE.map((v, i) => 0.05 * i + Math.sin(i / 4) + 0.2 * v)
 const FLAT = NOISE.map(() => 3)
 const GRID = NOISE.map((v) => Math.round(2 * v) / 2)
 
-describe('ssa, bit for bit', () => {
+describe.skipIf(!bitExact)('ssa, bit for bit', () => {
   for (const [name, x] of Object.entries({
     noise: NOISE,
     trend: TREND,

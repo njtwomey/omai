@@ -2,7 +2,7 @@
 // node, candidates built only when kept), pinned bit for bit: every state of the growth, candidates included, hashed.
 // The pins were taken from the code before the change; `record: 'all'` is the record every tree kept then.
 import { describe, expect, it } from 'vitest'
-import { trajectoryPin } from '../../testing/pins.ts'
+import { bitExact, trajectoryPin } from '../../testing/pins.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -58,7 +58,7 @@ function grown(
   return trajectoryPin(growTreeAlgorithm(splitProblem(td, options, categorical), options, info), 400)
 }
 
-describe('the growth of a tree, pinned', () => {
+describe.skipIf(!bitExact)('the growth of a tree, pinned', () => {
   it('classification: Gini with ties, missing values and weights; entropy with a category; gain ratio best first', () => {
     expect(
       grown({ x: A.x, y: A.label, weights: A.weights }, true, {

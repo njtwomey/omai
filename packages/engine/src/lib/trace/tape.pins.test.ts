@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import { initialCentres, lloydAlgorithm } from '../cluster/kmeans.ts'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
@@ -213,7 +213,7 @@ const counter = defineMethod<number, Record<string, never>, string>({
   defaults: { count: Log() },
 })
 
-describe('the tape, its readers and its checkpoints, as the code before the index made them', () => {
+describe.skipIf(!bitExact)('the tape, its readers and its checkpoints, as the code before the index made them', () => {
   it('a recorded run of every kind of event, with children, and its seeks', () => {
     const rec = recorder()
     const policy = { ...policies.debug, checkpointInterval: 3 }

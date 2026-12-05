@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bitsPin } from '../../../testing/pins.ts'
+import { bitExact, bitsPin } from '../../../testing/pins.ts'
 import { vjp } from '../../autodiff/index.ts'
 import { col2im, im2col } from '../../numerics/convolution/index.ts'
 import { key, normal } from '../../random/index.ts'
@@ -375,7 +375,7 @@ const EXPECTED: Record<string, unknown> = {
   },
 }
 
-describe('convolution keeps its bits', () => {
+describe.skipIf(!bitExact)('convolution keeps its bits', () => {
   it('conv2d with a bias, stride, dilation and padding on odd sizes', () => {
     const a = { x: n(1, [2, 3, 7, 6]), w: n(2, [4, 3, 3, 3]), b: n(3, [4]) }
     const b = { x: n(4, [2, 2, 9, 8]), w: n(5, [3, 2, 3, 2]), b: n(6, [3]) }
@@ -479,7 +479,7 @@ describe('convolution keeps its bits', () => {
   })
 })
 
-describe('pooling keeps its bits', () => {
+describe.skipIf(!bitExact)('pooling keeps its bits', () => {
   it('max pooling with strides, padding, dilation and ceil mode, in one to three axes', () => {
     const a = { x: n(40, [2, 3, 8, 7]) }
     const line = { x: n(41, [2, 3, 9]) }

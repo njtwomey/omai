@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradientPin } from '../../../testing/pins.ts'
+import { bitExact, gradientPin } from '../../../testing/pins.ts'
 import { key, normal } from '../../random/index.ts'
 import { exp, mul, neg, type Value } from '../../tensor/index.ts'
 import { decayedLinearAttention, wkv } from './linear-recurrent.ts'
@@ -77,7 +77,7 @@ const EXPECTED: Record<string, unknown> = {
   },
 }
 
-describe('the scans of state-space.ts keep their bits', () => {
+describe.skipIf(!bitExact)('the scans of state-space.ts keep their bits', () => {
   it('ssmRecurrence, a diagonal and a dense state matrix', () => {
     const diagonal = { a: positive(1, [4]), b: n(2, [4]), c: n(3, [4]), u: n(4, [9]), d: n(5, []) }
     const dense = { a: mul(n(6, [4, 4]), 0.4), b: n(7, [4]), c: n(8, [4]), u: n(9, [9]), d: n(10, []) }
@@ -177,7 +177,7 @@ describe('the scans of state-space.ts keep their bits', () => {
   })
 })
 
-describe('the scans of linear-recurrent.ts keep their bits', () => {
+describe.skipIf(!bitExact)('the scans of linear-recurrent.ts keep their bits', () => {
   it('decayedLinearAttention, recurrent and chunked, with no decay, one per head and one per key dimension', () => {
     const base = { q: n(61, [2, 2, 7, 3]), k: n(62, [2, 2, 7, 3]), v: n(63, [2, 2, 7, 4]), state: n(64, [2, 2, 3, 4]) }
     const scalar = { ...base, logDecay: neg(positive(65, [2, 2, 7])) }
@@ -208,7 +208,7 @@ describe('the scans of linear-recurrent.ts keep their bits', () => {
   })
 })
 
-describe('the long convolutions keep their bits', () => {
+describe.skipIf(!bitExact)('the long convolutions keep their bits', () => {
   it('causalConvolution of one row, of several rows, with a short kernel and a skip', () => {
     const one = { u: n(81, [12]), kernel: n(82, [12]), d: n(83, []) }
     const rows = { u: n(84, [3, 12]), kernel: n(85, [5]), d: n(86, []) }

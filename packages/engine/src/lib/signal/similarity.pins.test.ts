@@ -4,7 +4,7 @@
 // from the code before the change; a failure lists them. Integer-valued series make many equal costs (the tie rule), and the
 // last cases hold NaN, infinite samples and odd windows.
 import { afterAll, describe, expect, it } from 'vitest'
-import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
+import { bitExact, hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import { key, normal, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { type DtwOptions, dtw, dtwAlgorithm, dtwDistance } from './similarity.ts'
@@ -230,7 +230,7 @@ const SERIES: Record<string, [unknown, unknown]> = {
 const PATTERNS = ['symmetric2', 'symmetric1', 'asymmetric'] as const
 const WINDOWS: readonly (number | undefined)[] = [undefined, 0, 1, 4, 9.5, 100]
 
-describe('dtw before the speed fix', () => {
+describe.skipIf(!bitExact)('dtw before the speed fix', () => {
   for (const [name, [x, y]] of Object.entries(SERIES)) {
     for (const stepPattern of PATTERNS) {
       for (const cost of ['euclidean', 'squared'] as const) {

@@ -2,7 +2,7 @@
 // training-row outputs were kept between stages, pinned bit for bit: a hash of every state of a session, of its tape, and
 // of the fitted parameters and predictions. The pins were taken from the code before the change.
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import type { Fitted } from '../learn/estimator.ts'
 import { key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
@@ -109,7 +109,7 @@ describe('bagging, pinned', () => {
   })
 })
 
-describe('the AdaBoost regressor, pinned', () => {
+describe.skipIf(!bitExact)('the AdaBoost regressor, pinned', () => {
   it.each(['linear', 'square', 'exponential'] as const)(
     'loss %s: states, tape, parameters and staged predictions',
     (loss) => {

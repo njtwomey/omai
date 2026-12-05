@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../../testing/pins.ts'
 import { checkPrimitive, grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { add, mul, sin, sliceAxis, sum, tanh, toArray, toFlat, treeLeaves, type Value } from '../../tensor/index.ts'
@@ -93,7 +94,7 @@ describe('recurrent behaviour', () => {
   })
 })
 
-describe('recurrent gradients keep their values', () => {
+describe.skipIf(!bitExact)('recurrent gradients keep their values', () => {
   // FNV-1a over the bytes of every element, with -0 read as +0: the time steps and the gates are now split by one
   // operation each (a -0 in a cotangent may stay -0, decided 2026-11-28), and every other bit is that of the slices.
   const digest = (xs: readonly Value[]): string => {

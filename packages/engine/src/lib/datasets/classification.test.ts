@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import { toJson } from '../base/index.ts'
 import {
   bayesPredict,
@@ -309,7 +309,7 @@ describe('blobs at given centres, Gaussian classes and labelled shapes', () => {
   })
 })
 
-describe('mixture generators are pinned bit for bit', () => {
+describe.skipIf(!bitExact)('mixture generators are pinned bit for bit', () => {
   // Taken before the mixture program built its one-hot table with oneHot and `tensor` stopped flattening through a list.
   const pin = (g: DatasetGenerator<ClassificationData>, knobs: Record<string, number | string>): string => {
     const { data, truth } = generate(g, { key: key(7), knobs })

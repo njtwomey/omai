@@ -3,7 +3,7 @@
 // parameters and predictions. The pins were taken from the code before the change.
 import { describe, expect, it } from 'vitest'
 import { gaussianNB } from '../../testing/learn.ts'
-import { hashOf } from '../../testing/pins.ts'
+import { bitExact, hashOf } from '../../testing/pins.ts'
 import type { Fitted, LearnData } from '../learn/estimator.ts'
 import { key, uniform } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
@@ -61,7 +61,7 @@ function sessionPin(
 
 const k = key(5)
 
-describe('the AdaBoost classifier, pinned', () => {
+describe.skipIf(!bitExact)('the AdaBoost classifier, pinned', () => {
   it('stumps by SAMME on nested arrays: weights, then none, then a binary label', () => {
     const est = adaBoostClassifier({ nEstimators: 25 })
     const w = { x: A.x, y: A.label, weights: A.weights }

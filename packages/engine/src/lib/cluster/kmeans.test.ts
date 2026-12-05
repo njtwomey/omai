@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
+import { bitExact, hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
@@ -156,7 +156,7 @@ describe('kMeans and miniBatchKMeans estimators', () => {
   })
 })
 
-describe('k-means is pinned bit for bit', () => {
+describe.skipIf(!bitExact)('k-means is pinned bit for bit', () => {
   // Taken before the Lloyd step stopped copying its data, its centres and its labels through plain arrays.
   // Unstructured points, so that Lloyd takes many steps to settle.
   const cloud = normal(key(9), [150, 2])

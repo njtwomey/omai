@@ -5,7 +5,7 @@
 // the sizes around the kernel (kernels longer than the signal, a signal of one sample); a single-precision signal, integers and
 // two-dimensional arrays go the way they went, and so does the gradient.
 import { afterAll, describe, expect, it } from 'vitest'
-import { bitsPin, hashOf } from '../../../testing/pins.ts'
+import { bitExact, bitsPin, hashOf } from '../../../testing/pins.ts'
 import { grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { fromStorage, mul, sum, toFlat, type Value } from '../../tensor/index.ts'
@@ -65,7 +65,7 @@ const SIGNALS = {
   constant: NOISE.map(() => 2),
 }
 
-describe('medfilt, bit for bit', () => {
+describe.skipIf(!bitExact)('medfilt, bit for bit', () => {
   for (const [name, x] of Object.entries(SIGNALS)) {
     it(`${name}: several kernel sizes`, () => {
       const out: string[] = []

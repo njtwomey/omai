@@ -4,7 +4,7 @@
 // the running sums (the default), which differ from those in the last bit of some sub-pixel offsets (the images of this file are not
 // exact in binary); `stereo.running.test.ts` compares the two. Each pin is the hash of a group of results, and a failure lists them.
 import { afterAll, describe, expect, it } from 'vitest'
-import { bitsPin, hashOf } from '../../testing/pins.ts'
+import { bitExact, bitsPin, hashOf } from '../../testing/pins.ts'
 import { key, uniform } from '../random/index.ts'
 import { fromStorage, type Tensor, toFlat, type Value } from '../tensor/index.ts'
 import * as V from './index.ts'
@@ -69,7 +69,7 @@ for (const sums of ['direct', 'running'] as const) {
   const pin = (name: string, group: (add: (label: string, ...xs: Value[]) => void) => void): void =>
     pins(`${sums}/${name}`, group)
 
-  describe(`stereo matching keeps its bits (${sums} window sums)`, () => {
+  describe.skipIf(!bitExact)(`stereo matching keeps its bits (${sums} window sums)`, () => {
     const { left, right } = pair(1, 22, 31)
 
     it('block matching under each cost, window and search range', () => {

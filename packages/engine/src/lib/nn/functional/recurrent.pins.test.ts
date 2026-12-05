@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bitsPin } from '../../../testing/pins.ts'
+import { bitExact, bitsPin } from '../../../testing/pins.ts'
 import { grad, hessian, jvp, vmap } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { add, cast, mul, sin, sum, treeLeaves, type Value } from '../../tensor/index.ts'
@@ -198,7 +198,7 @@ function check(actual: unknown, name: string): void {
   expect(actual).toEqual(expected)
 }
 
-describe('the recurrent networks keep their bits', () => {
+describe.skipIf(!bitExact)('the recurrent networks keep their bits', () => {
   it('an LSTM: biases, no biases, one bias, a projection, initial states', () => {
     check(
       {
@@ -302,7 +302,7 @@ describe('the recurrent networks keep their bits', () => {
   })
 })
 
-describe('the cells and scans keep their bits', () => {
+describe.skipIf(!bitExact)('the cells and scans keep their bits', () => {
   interface Step {
     readonly x: Value
     readonly h: Value
@@ -421,7 +421,7 @@ describe('the cells and scans keep their bits', () => {
   })
 })
 
-describe('the cells under the other transformations keep their values', () => {
+describe.skipIf(!bitExact)('the cells under the other transformations keep their values', () => {
   const p = cell(80, 4, 3, 2)
   const q = cell(81, 3, 3, 2)
   const x = n(82, [4, 2], 1)

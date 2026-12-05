@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decode, expectMatches, loadFixture } from '../../testing/golden.ts'
-import { trajectoryPin } from '../../testing/pins.ts'
+import { bitExact, trajectoryPin } from '../../testing/pins.ts'
 import { key, normal } from '../random/index.ts'
 import {
   add,
@@ -228,7 +228,7 @@ describe('dictionaries', () => {
   })
 })
 
-describe('the pursuits are pinned bit for bit', () => {
+describe.skipIf(!bitExact)('the pursuits are pinned bit for bit', () => {
   // Taken before the top-k selections of CoSaMP and IHT ran in one pass (argTopKOf) for up to 32 indices.
   it('CoSaMP and IHT on a Gaussian dictionary: every state', () => {
     const { d, y } = compressed(11, 40, 120, 6)

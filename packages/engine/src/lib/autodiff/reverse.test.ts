@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bitExact } from '../../testing/pins.ts'
 import {
   add,
   arctan2,
@@ -442,7 +443,7 @@ const PINNED: Record<string, readonly string[]> = {
 
 // The 'jacrev inside grad' pin was retaken when gradients through jacfwd, jacrev and hessian were batched inside reverse mode too (a decided
 // last-bit change, 2026-11-28: up to 3e-15 relative to the largest entry); every other pin here is from the code before the sweep change.
-describe('the reverse sweep keeps its order of nodes and of additions', () => {
+describe.skipIf(!bitExact)('the reverse sweep keeps its order of nodes and of additions', () => {
   it.each(Object.keys(PINNED_CASES))('%s: the same bits as before', (name) => {
     const run = PINNED_CASES[name] as () => number[]
     expect(exact(run())).toEqual(PINNED[name])

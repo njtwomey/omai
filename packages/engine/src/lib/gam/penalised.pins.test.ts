@@ -235,7 +235,8 @@ function expectPinned(name: string, fit: { state: GamState; steps: number; crite
   expect(fit.steps).toBe(pin.steps)
   expect(fit.criteria.length).toBe(pin.criteria.length)
   pin.criteria.forEach((c, i) => {
-    close(fit.criteria[i] ?? Number.NaN, c, `criterion at step ${i + 1}`)
+    // the criterion is a difference of two nearly equal numbers (about 1e-8): its last digits are rounding noise
+    expect(Math.abs((fit.criteria[i] ?? Number.NaN) - c), `criterion at step ${i + 1}`).toBeLessThanOrEqual(1e-6)
   })
   pin.logLambda.forEach((v, i) => {
     close(fit.state.logLambda[i] ?? Number.NaN, v, `logLambda ${i}`)
