@@ -96,3 +96,30 @@ describe('density clustering', () => {
     expect((s.probe(1, 'model/assignments') as number[]).length).toBe(90)
   })
 })
+
+describe('the core distances of the OPTICS estimator', () => {
+  const finite = (cores: readonly number[]): number[] => cores.map((c) => (Number.isFinite(c) ? c : -1))
+
+  it('are those of the rows as they are when the fitted value is read, at every step, even if the rows were edited in place', () => {
+    const rows = [[0], [0.4], [1], [3], [3.3], [7], [7.2], [11]]
+    const hyper = { minSamples: 2, eps: 1, maxEps: 4 }
+    const s = optics.with(hyper).session({ x: rows }, { key: key(0) })
+    s.advance({ steps: 4 })
+    const expected = (): number[] => finite(opticsOrdering(rows, { minSamples: 2, maxEps: 4 }).coreDistances)
+    for (const t of [1, 3, 4, 3]) expect(s.fittedAt(t).params.coreDistances).toEqual(expected())
+    rows[1] = [0.05]
+    rows[7] = [4]
+    expect(s.fittedAt(4).params.coreDistances).toEqual(expected())
+    expect(optics.with(hyper).fit({ x: rows }).params.coreDistances).toEqual(expected())
+    expect(optics.with({ ...hyper, minSamples: 3 }).fit({ x: rows }).params.coreDistances).toEqual(
+      finite(opticsOrdering(rows, { minSamples: 3, maxEps: 4 }).coreDistances),
+    )
+  })
+
+  it('are given back as arrays of their own: editing them does not reach the next answer', () => {
+    const rows = [[0], [0.4], [1], [3], [3.3]]
+    const first = opticsOrdering(rows, { minSamples: 2 })
+    first.coreDistances.fill(-5)
+    expect(opticsOrdering(rows, { minSamples: 2 }).coreDistances.every((c) => c >= 0)).toBe(true)
+  })
+})

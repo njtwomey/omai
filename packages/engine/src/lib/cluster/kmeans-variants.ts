@@ -12,6 +12,7 @@ import { foldIn, type Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { matrixMemo } from './_support.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres, type Rows } from './kmeans.ts'
 
 const dist = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
@@ -545,14 +546,45 @@ export function kernelKMeansAlgorithm(
  * ```
  */
 export function spectralRelaxation(gram: ArrayLike<number>, n: number, k: number, key: Key): number[] {
+  return relaxationLabels(relaxationRows(gram, n, k), k, key)
+}
+
+/** The unit-length rows of the k leading eigenvectors of a Gram matrix: what the k-means of the relaxation runs on. */
+function relaxationRows(gram: ArrayLike<number>, n: number, k: number): number[][] {
   const vectors = toFlat(eigh(fromStorage(Float64Array.from(gram), [n, n], 'float64')).eigenvectors)
-  const rows = Array.from({ length: n }, (_, i) => {
+  return Array.from({ length: n }, (_, i) => {
     const row = Array.from({ length: k }, (_, q) => vectors[i * n + (n - 1 - q)] ?? 0)
     const norm = Math.hypot(...row) || 1
     return row.map((v) => v / norm)
   })
+}
+
+/** The labels of the relaxation: k-means on its rows, started from k-means++ with the key. */
+function relaxationLabels(rows: number[][], k: number, key: Key): number[] {
   const out = runAlgorithm(lloydAlgorithm(rows, initialCentres(rows, k, 'k-means++', key)), { maxSteps: 300, key })
   return nearestCentres(rows, out.state.centres).labels
+}
+
+/** The rows of the relaxation computed lately, by the points and the kernel: the restarts of a fit share them. */
+const relaxations = matrixMemo<number[][]>(4, (rows) => rows.map((r) => [...r]))
+
+/**
+ * The rows of the relaxation of kernel k-means: from the memo when the points, the kernel, its gamma and the number of
+ * clusters were seen lately, else from the eigenvectors of the Gram matrix of those points.
+ */
+function spectralRows(
+  points: { readonly n: number; readonly d: number; readonly data: ArrayLike<number> },
+  kernel: string,
+  gamma: number,
+  k: number,
+  gram: ArrayLike<number>,
+): number[][] {
+  const settings = [points.n, points.d, kernel, gamma, k].map(String).join('|')
+  const known = relaxations.get(points.data, settings)
+  if (known !== undefined) return known
+  const rows = relaxationRows(gram, points.n, k)
+  relaxations.set(points.data, settings, rows)
+  return rows
 }
 
 /** Hyperparameters of {@link kernelKMeans}. */
@@ -606,10 +638,11 @@ export const kernelKMeans: IterativeEstimator<KernelKMeansHyper, KernelKMeansSta
     algorithm: (data, h, key) => {
       const m = matrixView(data.x, 'kernelKMeans')
       const rows = toRows(m.data, m.n, m.d)
-      const gram = gramOf(rows, undefined, h.kernel, h.gamma ?? 1 / m.d)
+      const gamma = h.gamma ?? 1 / m.d
+      const gram = gramOf(rows, undefined, h.kernel, gamma)
       const labels =
         h.init === 'spectral'
-          ? spectralRelaxation(gram, m.n, h.nClusters, key)
+          ? relaxationLabels(spectralRows(m, h.kernel, gamma, h.nClusters, gram), h.nClusters, key)
           : nearestCentres(rows, initialCentres(rows, h.nClusters, 'k-means++', key)).labels
       return kernelKMeansAlgorithm(gram, m.n, labels, h.nClusters)
     },

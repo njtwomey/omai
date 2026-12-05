@@ -13,7 +13,7 @@ import type { Key } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Algorithm } from '../trace/index.ts'
-import { labelledPredict } from './_support.ts'
+import { labelledPredict, matrixMemo } from './_support.ts'
 import { initialCentres, type LloydState, lloydAlgorithm } from './kmeans.ts'
 
 /** How the affinity graph is built: symmetrised k-nearest-neighbour connectivity, an RBF kernel, or given. */
@@ -61,9 +61,17 @@ export interface SpectralOptions {
   readonly gamma?: number
 }
 
+/** The embeddings computed lately, by the rows and the options: the restarts of a fit and the replays of a session share one. */
+const embeddings = matrixMemo<{ readonly n: number; readonly data: number[] }>(4, (e) => ({
+  n: e.n,
+  data: [...e.data],
+}))
+
 /**
  * The spectral embedding of the rows for clustering: the leading eigenvectors of the normalised Laplacian of the
- * affinity graph (self-affinities removed), rows normalised to unit length.
+ * affinity graph (self-affinities removed), rows normalised to unit length. The last few embeddings are kept, found by
+ * the rows' values and the options, so the restarts of a fit (the k-means on it starts again with another key, the
+ * embedding does not change) and the replays of a session solve the eigenproblem once.
  *
  * @param x - Points `[n, d]`.
  * @param options - Clusters (the embedding dimension) and the affinity.
@@ -79,7 +87,12 @@ export function spectralClusteringEmbedding(
   options: SpectralOptions,
 ): { readonly n: number; readonly data: number[] } {
   const m = matrixView(x, 'spectralClustering', { minSamples: 3 })
-  const a = affinityMatrix(x, options.affinity ?? 'rbf', {
+  const affinity = options.affinity ?? 'rbf'
+  // A given affinity is a matrix of n^2 values: it is not kept.
+  const settings = [m.n, m.d, options.nClusters, affinity, options.nNeighbors, options.gamma].map(String).join('|')
+  const known = affinity === 'precomputed' ? undefined : embeddings.get(m.data, settings)
+  if (known !== undefined) return known
+  const a = affinityMatrix(x, affinity, {
     ...(options.nNeighbors === undefined ? {} : { nNeighbors: options.nNeighbors }),
     ...(options.gamma === undefined ? {} : { gamma: options.gamma }),
   })
@@ -87,7 +100,9 @@ export function spectralClusteringEmbedding(
   const y = spectralEmbedding(fromStorage(Float64Array.from(a), [m.n, m.n], 'float64'), options.nClusters, {
     rowNormalise: true,
   })
-  return { n: m.n, data: toFlat(y) }
+  const embedding = { n: m.n, data: toFlat(y) }
+  if (affinity !== 'precomputed') embeddings.set(m.data, settings, embedding)
+  return embedding
 }
 
 /**

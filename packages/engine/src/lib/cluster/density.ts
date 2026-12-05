@@ -29,7 +29,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
-import { kthInRow, labelledPredict, rowsAt } from './_support.ts'
+import { concreteRows, kthInRow, labelledPredict, matrixMemo, rowsAt } from './_support.ts'
 import { type ClusterSelectionRule, hdbscanSelections } from './density-options.ts'
 import type { Merge } from './hierarchical.ts'
 
@@ -235,6 +235,32 @@ function coreDistancesOf(dist: Float64Array, n: number, minSamples: number, maxE
   })
 }
 
+/** The core distances computed lately, by the rows and the settings: a session reads its fitted value at every step. */
+const coreMemo = matrixMemo<number[]>(4, (core) => [...core])
+
+/**
+ * The core distances of the rows of `x`: from the memo when these rows were seen lately with this metric and these
+ * thresholds, else from the distances (`distances` gives them, for a caller that has them already or builds them). A
+ * given distance matrix and distances with options of their own are not kept.
+ */
+function coreDistancesFor(
+  x: TensorLike,
+  metric: MetricSlot,
+  distanceOptions: DistanceOptions | undefined,
+  minSamples: number,
+  maxEps: number,
+  distances: () => { readonly n: number; readonly data: Float64Array },
+): number[] {
+  const points = metric === 'precomputed' || distanceOptions !== undefined ? undefined : concreteRows(x)
+  const settings = [points?.n, points?.d, metric, minSamples, maxEps].map(String).join('|')
+  const known = points === undefined ? undefined : coreMemo.get(points.data, settings)
+  if (known !== undefined) return known
+  const { n, data } = distances()
+  const core = coreDistancesOf(data, n, minSamples, maxEps)
+  if (points !== undefined) coreMemo.set(points.data, settings, core)
+  return core
+}
+
 /**
  * OPTICS's ordering (Ankerst et al. 1999; sklearn's `compute_optics_graph`) as a traced {@link Algorithm}: each step
  * emits the unprocessed point of smallest reachability (the first on ties) and lowers the reachability of its
@@ -258,7 +284,10 @@ export function opticsAlgorithm(x: TensorLike, options: OpticsOptions = {}): Alg
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   if (!(Number.isInteger(minSamples) && minSamples >= 1 && minSamples <= n))
     throw new OmaiError('value', `opticsAlgorithm: minSamples must be in 1..${n}, got ${minSamples}`)
-  const core = coreDistancesOf(data, n, minSamples, maxEps)
+  const core = coreDistancesFor(x, options.metric ?? 'euclidean', options.distanceOptions, minSamples, maxEps, () => ({
+    n,
+    data,
+  }))
   const reach = (s: OpticsState, i: number): number =>
     (s.reachability[i] ?? -1) < 0 ? Number.POSITIVE_INFINITY : (s.reachability[i] as number)
   return {
@@ -337,7 +366,14 @@ export interface OpticsOrdering {
 export function opticsOrdering(x: TensorLike, options: OpticsOptions = {}): OpticsOrdering {
   const { n, data } = distanceMatrix(x, options.metric ?? 'euclidean', options.distanceOptions)
   const s = runAlgorithm(opticsAlgorithm(x, options), { maxSteps: n }).state
-  const coreDistances = coreDistancesOf(data, n, options.minSamples ?? 5, options.maxEps ?? Number.POSITIVE_INFINITY)
+  const coreDistances = coreDistancesFor(
+    x,
+    options.metric ?? 'euclidean',
+    options.distanceOptions,
+    options.minSamples ?? 5,
+    options.maxEps ?? Number.POSITIVE_INFINITY,
+    () => ({ n, data }),
+  )
   return {
     reachability: s.reachability.map((r) => (r < 0 ? Number.POSITIVE_INFINITY : r)),
     coreDistances,
@@ -430,9 +466,12 @@ export const optics: IterativeEstimator<OpticsHyper, OpticsState, OpticsParams, 
   maxSteps: (_, data) => matrixView(data.x, 'optics').n,
   params: (s, data, h) => {
     const m = matrixView(data.x, 'optics')
-    const { data: dist, n } = distanceMatrix(data.x, h.metric)
+    const n = m.n
     const maxEps = h.maxEps ?? Number.POSITIVE_INFINITY
-    const coreDistances = coreDistancesOf(dist, n, h.minSamples, maxEps)
+    // The distances are built only when the algorithm (or an earlier read of this session) has not left the core distances.
+    const coreDistances = coreDistancesFor(data.x, h.metric, undefined, h.minSamples, maxEps, () =>
+      distanceMatrix(data.x, h.metric),
+    )
     // Rows not yet emitted count as unreachable and unprocessed: the extraction sees the ordering so far.
     const ordering = [...s.ordering]
     const reachability = s.reachability.map((r) => (r < 0 ? Number.POSITIVE_INFINITY : r))
