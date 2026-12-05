@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive } from '../../autodiff/index.ts'
+import { checkPrimitive, grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { toArray, type Value } from '../../tensor/index.ts'
+import { configureArena, full, sum, toArray, toFlat, type Value } from '../../tensor/index.ts'
 import {
   adaptiveAvgPool,
   adaptiveMaxPool,
@@ -59,5 +59,24 @@ describe('pooling behaviour', () => {
     const { values, indices } = maxPoolWithIndices(x, [2, 2])
     const back = maxUnpool(values, indices, [2, 2])
     expect(toArray(maxPool(back, [2, 2]))).toEqual(toArray(values))
+  })
+  it('the divisors kept for a geometry survive the arena of the transform that first asked for them', () => {
+    // A poisoned arena fills its chunks with NaN when a transform ends: divisors still living in one would turn every mean to NaN.
+    const before = configureArena({ poison: true })
+    try {
+      const options = { stride: 2, padding: 1, countIncludePad: false }
+      const x = full([1, 2, 7, 9], 2)
+      grad((v: Value) => sum(avgPool(v, 3, options)))(x)
+      expect(toArray(avgPool(x, 3, options))).toEqual(toArray(full([1, 2, 4, 5], 2)))
+      expect(Array.from(toFlat(avgPool(x, 3, { ...options, countIncludePad: true }))).every((v) => v > 0)).toBe(true)
+    } finally {
+      configureArena(before)
+    }
+  })
+  it('the divisors are the window clipped to the input, or to the padded input', () => {
+    const x = full([1, 1, 5], 1)
+    // Windows of 3 from -1: [-1, 2), [1, 4), [3, 6); the first and last hold two inputs, the middle three.
+    expect(toArray(avgPool(x, 3, { stride: 2, padding: 1, countIncludePad: false }))).toEqual([[[1, 1, 1]]])
+    expect(toArray(avgPool(x, 3, { stride: 2, padding: 1 }))).toEqual([[[2 / 3, 1, 2 / 3]]])
   })
 })

@@ -4,47 +4,13 @@
  * IDX format with Fashion-MNIST's test split as a pinned remote asset.
  */
 
-import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { OmaiError } from '../base/index.ts'
 import { type DatasetGenerator, type DatasetRef, gunzip, type ImageData, images } from '../data/index.ts'
 import { foldIn, normal, randint, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, tensor } from '../tensor/index.ts'
+import { coverage, paintPolygon, polygon, type RasterShape, regular, samplePixels } from './_raster.ts'
 import { stamp } from './_util.ts'
-
-/** A shape to rasterise: a membership test in pixel coordinates and its bounding box. */
-interface RasterShape {
-  readonly inside: (x: number, y: number) => boolean
-  readonly box: readonly [number, number, number, number]
-}
-
-/** Fraction of 2 by 2 sub-pixel samples inside a shape (light anti-aliasing). */
-function coverage(shape: RasterShape, px: number, py: number): number {
-  let c = 0
-  for (const dx of [0.25, 0.75]) for (const dy of [0.25, 0.75]) if (shape.inside(px + dx, py + dy)) c++
-  return c / 4
-}
-
-function polygon(points: readonly (readonly [number, number])[]): RasterShape {
-  const inside = (x: number, y: number) => {
-    let odd = false
-    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-      const [xi, yi] = points[i] as readonly [number, number]
-      const [xj, yj] = points[j] as readonly [number, number]
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) odd = !odd
-    }
-    return odd
-  }
-  const xs = points.map((p) => p[0])
-  const ys = points.map((p) => p[1])
-  return { inside, box: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)] }
-}
-
-function regular(cx: number, cy: number, r: number, sides: number, angle: number): [number, number][] {
-  return Array.from({ length: sides }, (_, i) => {
-    const t = angle + (2 * Math.PI * i) / sides
-    return [cx + r * Math.cos(t), cy + r * Math.sin(t)] as [number, number]
-  })
-}
 
 const SHAPE_CLASSES = ['circle', 'square', 'triangle'] as const
 
@@ -106,8 +72,11 @@ export const shapes: DatasetGenerator<ImageData> = {
             ? { inside: (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= r * r, box: [cx - r, cy - r, cx + r, cy + r] }
             : polygon(regular(cx, cy, r, c === 1 ? 4 : 3, ang))
         const brightness = 0.6 + 0.4 * ((j + 1) / per)
-        for (let y = 0; y < s; y++)
-          for (let x = 0; x < s; x++) {
+        // Only the pixels whose samples can fall in the shape's box can have coverage.
+        const [x0, x1] = samplePixels(shape.box[0], shape.box[2], s)
+        const [y0, y1] = samplePixels(shape.box[1], shape.box[3], s)
+        for (let y = y0; y < y1; y++)
+          for (let x = x0; x < x1; x++) {
             const cov = coverage(shape, x, y)
             if (cov > 0) {
               const idx = i * s * s + y * s + x
@@ -369,22 +338,21 @@ export const geometricScenes: DatasetGenerator<ImageData> = {
         levels.push(0.25 + (0.75 * (p + 1)) / np)
       }
       const shapesHere = polys.map(polygon)
+      const base = i * s * s
+      // Later polygons are drawn over earlier ones, so the region of a pixel is the last polygon that holds it.
+      for (const [p, pts] of polys.entries()) paintPolygon(pts, s, regions, base, p + 1)
+      // The grey level and the edge map in one pass: an edge pixel has a 4-neighbour of another region.
       for (let y = 0; y < s; y++)
         for (let x = 0; x < s; x++) {
-          let region = 0
-          for (const [p, sh] of shapesHere.entries()) if (sh.inside(x + 0.5, y + 0.5)) region = p + 1
-          regions[i * s * s + y * s + x] = region
-          pixels[i * s * s + y * s + x] = region === 0 ? 0.1 : (levels[region - 1] ?? 0)
-        }
-      for (let y = 0; y < s; y++)
-        for (let x = 0; x < s; x++) {
-          const r = regions[i * s * s + y * s + x]
+          const at = base + y * s + x
+          const r = regions[at] ?? 0
+          pixels[at] = r === 0 ? 0.1 : (levels[r - 1] ?? 0)
           const differs =
-            (x > 0 && regions[i * s * s + y * s + x - 1] !== r) ||
-            (x + 1 < s && regions[i * s * s + y * s + x + 1] !== r) ||
-            (y > 0 && regions[i * s * s + (y - 1) * s + x] !== r) ||
-            (y + 1 < s && regions[i * s * s + (y + 1) * s + x] !== r)
-          edges[i * s * s + y * s + x] = differs ? 1 : 0
+            (x > 0 && regions[at - 1] !== r) ||
+            (x + 1 < s && regions[at + 1] !== r) ||
+            (y > 0 && regions[at - s] !== r) ||
+            (y + 1 < s && regions[at + s] !== r)
+          edges[at] = differs ? 1 : 0
         }
       // Corners that are not covered by a later (higher) polygon.
       const visible: number[][] = []

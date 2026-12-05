@@ -8,26 +8,33 @@ import { OmaiError } from '../../base/index.ts'
 import { im2col, padArray } from '../../numerics/convolution/index.ts'
 import {
   abs,
+  adaptiveAvgStage,
+  add,
+  arange,
   argmax,
+  avgPoolWindows,
   concat,
   div,
   expandDims,
   fromStorage,
-  matmul,
   max,
+  maximum,
+  maxPoolWindows,
   mean,
-  moveaxis,
+  minimum,
   mul,
   pow,
   primalOf,
   promoteFloat,
   relu,
   reshape,
+  retain,
   scatterAdd,
   sign,
   sizeOf,
   sliceAxis,
   squeeze,
+  sub,
   sum,
   type Tensor,
   type TensorLike,
@@ -113,13 +120,22 @@ function geometry(
   return { d, kernel, stride, padding, dilation, spatial, out, extra }
 }
 
-/** Windows `[B, C, prod(K), prod(O)]` of the input padded with `fill` (padding and ceil-mode overhang). */
-function windows(x: Value, g: Geometry, fill: number): Value {
+/** The input padded with `fill` on the sides (padding and ceil-mode overhang). */
+function padded(x: Value, g: Geometry, fill: number): Value {
   const widths: [number, number][] = g.padding.map((p, i) => [p, p + (g.extra[i] ?? 0)])
-  const padded = widths.some(([a, b]) => a > 0 || b > 0)
-    ? padArray(x, [[0, 0], [0, 0], ...widths], 'constant', fill)
-    : x
-  const cols = im2col(padded, g.kernel, { stride: g.stride, dilation: g.dilation })
+  return widths.some(([a, b]) => a > 0 || b > 0) ? padArray(x, [[0, 0], [0, 0], ...widths], 'constant', fill) : x
+}
+
+/** The windows of an array padded by {@link padded}, as the kernels take them. */
+const windowGeometry = (g: Geometry): { kernel: number[]; stride: number[]; dilation: number[] } => ({
+  kernel: g.kernel,
+  stride: g.stride,
+  dilation: g.dilation,
+})
+
+/** Windows `[B, C, prod(K), prod(O)]` of the input padded with `fill`, materialised (what the indices of a maximum are read from). */
+function windows(x: Value, g: Geometry, fill: number): Value {
+  const cols = im2col(padded(x, g, fill), g.kernel, { stride: g.stride, dilation: g.dilation })
   const [b = 0, c = 0] = x.shape
   return reshape(cols, [b, c, sizeOf(g.kernel), sizeOf(g.out)])
 }
@@ -150,8 +166,7 @@ export function maxPool(input: TensorLike, kernelSize: SpatialSize, options: Max
   const [x0] = promoteFloat(input) as [Value]
   return unbatched(x0, kernelSize, (x) => {
     const g = geometry(x, kernelSize, options, 'maxPool')
-    const [b = 0, c = 0] = x.shape
-    return reshape(max(windows(x, g, Number.NEGATIVE_INFINITY), 2), [b, c, ...g.out])
+    return maxPoolWindows(padded(x, g, Number.NEGATIVE_INFINITY), windowGeometry(g))
   })
 }
 
@@ -178,9 +193,8 @@ export function maxPoolWithIndices(
   const [x] = promoteFloat(input) as [Value]
   const g = geometry(x, kernelSize, options, 'maxPoolWithIndices')
   const [b = 0, c = 0] = x.shape
-  const w = windows(x, g, Number.NEGATIVE_INFINITY)
-  const values = reshape(max(w, 2), [b, c, ...g.out])
-  const arg = toFlat(argmax(primalOf(w), 2))
+  const values = maxPoolWindows(padded(x, g, Number.NEGATIVE_INFINITY), windowGeometry(g))
+  const arg = toFlat(argmax(windows(primalOf(x) as Value, g, Number.NEGATIVE_INFINITY), 2))
   const nk = sizeOf(g.kernel)
   const no = sizeOf(g.out)
   const idx = new Int32Array(arg.length)
@@ -269,28 +283,47 @@ export function avgPool(input: TensorLike, kernelSize: SpatialSize, options: Avg
   const [x0] = promoteFloat(input) as [Value]
   return unbatched(x0, kernelSize, (x) => {
     const g = geometry(x, kernelSize, options, 'avgPool')
+    const divisor = options.divisorOverride ?? windowCounts(g, options.countIncludePad ?? true)
+    if (x.dtype === 'float64') return avgPoolWindows(padded(x, g, 0), windowGeometry(g), divisor)
+    // Another dtype keeps the chain (the sum over materialised windows, then the division, which takes the dtype of the divisors).
     const [b = 0, c = 0] = x.shape
-    const total = reshape(sum(windows(x, g, 0), 2), [b, c, ...g.out])
-    if (options.divisorOverride !== undefined) return div(total, options.divisorOverride)
-    const include = options.countIncludePad ?? true
-    // The divisor of each output position: the window clipped to the padded input (or to the input itself).
-    const counts = new Float64Array(sizeOf(g.out))
-    for (let r = 0; r < counts.length; r++) {
-      let rem = r
-      let count = 1
-      for (let i = g.d - 1; i >= 0; i--) {
-        const o = rem % (g.out[i] ?? 1)
-        rem = Math.floor(rem / (g.out[i] ?? 1))
-        const n = g.spatial[i] ?? 0
-        const p = g.padding[i] ?? 0
-        const start = o * (g.stride[i] ?? 1) - p
-        const end = Math.min(start + (g.kernel[i] ?? 1), n + p)
-        count *= include ? end - start : Math.min(end, n) - Math.max(start, 0)
-      }
-      counts[r] = count
-    }
-    return div(total, fromStorage(counts, g.out, 'float64'))
+    return div(reshape(sum(windows(x, g, 0), 2), [b, c, ...g.out]), divisor)
   })
+}
+
+/** The divisor tensors of the geometries seen, so that a layer that pools every step does not rebuild its divisors every call. */
+const divisors = new Map<string, Value>()
+
+/** The most divisor tensors kept (the oldest is dropped first). */
+const DIVISORS_KEPT = 64
+
+/** The number of elements of the window along one axis for each output position: clipped to the padded input (or the input). */
+function axisCounts(g: Geometry, axis: number, include: boolean): Value {
+  const n = g.spatial[axis] ?? 0
+  const p = g.padding[axis] ?? 0
+  const start = sub(mul(arange(g.out[axis] ?? 1), g.stride[axis] ?? 1), p)
+  const end = minimum(add(start, g.kernel[axis] ?? 1), n + p)
+  return include ? sub(end, start) : sub(minimum(end, n), maximum(start, 0))
+}
+
+/** The divisor of each output position, as a tensor shaped like the output's spatial axes: the product of the axes' counts. */
+function windowCounts(g: Geometry, include: boolean): Value {
+  const id = [g.spatial, g.kernel, g.stride, g.padding, g.extra, g.out, include].join('|')
+  const known = divisors.get(id)
+  if (known !== undefined) return known
+  let counts: Value | undefined
+  for (let axis = 0; axis < g.d; axis++) {
+    const along = reshape(
+      axisCounts(g, axis, include),
+      g.out.map((o, a) => (a === axis ? o : 1)),
+    )
+    counts = counts === undefined ? along : mul(counts, along)
+  }
+  // Made inside a transform, the divisors live in a chunk of its arena: copy them out before they are kept.
+  const result = retain(counts as Value)
+  if (divisors.size >= DIVISORS_KEPT) divisors.delete(divisors.keys().next().value as string)
+  divisors.set(id, result)
+  return result
 }
 
 /** Options of {@link lpPool}. */
@@ -356,8 +389,8 @@ function adaptive(
 
 /**
  * Adaptive average pooling (torch.nn.functional.adaptive_avg_pool1d/2d/3d): windows chosen so the output has the
- * given size, window i spanning [floor(i n / o), ceil((i + 1) n / o)). Separable, so computed one axis at a time as a
- * matrix product.
+ * given size, window i spanning [floor(i n / o), ceil((i + 1) n / o)). Separable, so computed one axis at a time, each as
+ * one kernel that adds the window's entries scaled by one over its width (the result is float64).
  *
  * @param input - Input `[B, C, *S]` (or `[C, *S]` with an array size).
  * @param outputSize - The output size per spatial axis (one number for all; `null` keeps an axis).
@@ -371,12 +404,7 @@ function adaptive(
  * ```
  */
 export function adaptiveAvgPool(input: TensorLike, outputSize: number | readonly (number | null)[]): Value {
-  return adaptive(input, outputSize, (y, axis, n, o) => {
-    // The averaging matrix [n, o]: move the axis last, multiply, move it back.
-    const m = new Float64Array(n * o)
-    for (const [r, [s, e]] of adaptiveBounds(n, o).entries()) for (let j = s; j < e; j++) m[j * o + r] = 1 / (e - s)
-    return moveaxis(matmul(moveaxis(y, axis, -1), fromStorage(m, [n, o], 'float64')), -1, axis)
-  })
+  return adaptive(input, outputSize, (y, axis, _n, o) => adaptiveAvgStage(y, axis, o))
 }
 
 /**
