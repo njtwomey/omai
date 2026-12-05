@@ -9,7 +9,9 @@ import * as V from './index.ts'
 
 const PINS: Record<string, string> = {
   pyramids: 'b51df61da3ac0aef',
-  thresholds: '3f8850d4e93b1468',
+  // Retaken: Sauvola's window of nine values takes its means by a running sum (`uniformFilter1d`), which moves them in the last bits (by 3e-16 at
+  // most here); the other thresholds of the group are unchanged. The pin taken before was '3f8850d4e93b1468'.
+  thresholds: 'e8a3815f259da705',
   histograms: '1de1978a9a607110',
   colour: '5bf9255142bc75d7',
   background: '9390114066ca3ab0',

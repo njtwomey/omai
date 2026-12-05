@@ -11,6 +11,12 @@
 const UNIT_ROUNDOFF = 2 ** -53
 
 /**
+ * How the sums of a window's terms are taken: 'running' slides the sum from one window to the next (a few operations a window whatever
+ * its size, the last bits of the sums differing from the direct ones), 'direct' adds each window's terms in the window's order.
+ */
+export type WindowSums = 'running' | 'direct'
+
+/**
  * The sums of every `win x win` window of an array.
  *
  * @param terms - The `rows x cols` terms, row-major (no NaN or infinity: a non-finite term would stay in every sum after it).

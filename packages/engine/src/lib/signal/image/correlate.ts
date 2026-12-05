@@ -22,6 +22,7 @@ import {
   zeros,
 } from '../../tensor/index.ts'
 import { axisOf, float } from '../_shared.ts'
+import { checkOrigin } from './_extended.ts'
 
 // Correlation and convolution of n-dimensional arrays with scipy.ndimage's border modes and origins: the shared
 // machinery of the image filters, the Savitzky-Golay filter and the separable smoothing filters. Results are sums of
@@ -35,11 +36,6 @@ export interface BorderOptions {
   readonly mode?: BorderMode
   /** The value outside the edges for mode 'constant' (default 0). */
   readonly cval?: number
-}
-
-function checkOrigin(origin: number, size: number, name: string): void {
-  if (!Number.isInteger(origin) || origin < -Math.floor(size / 2) || origin > Math.floor((size - 1) / 2))
-    throw new OmaiError('value', `${name}: the origin must satisfy -(size // 2) <= origin <= (size - 1) // 2`)
 }
 
 /**

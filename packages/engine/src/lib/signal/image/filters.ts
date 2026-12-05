@@ -6,9 +6,20 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { type BorderMode, padModeOf } from '../../numerics/convolution/index.ts'
-import { add, fromStorage, mul, primalOf, sqrt, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  fromStorage,
+  isTraced,
+  mul,
+  primalOf,
+  sqrt,
+  type Tensor,
+  type TensorLike,
+  type Value,
+} from '../../tensor/index.ts'
 import { axisOf, float } from '../_shared.ts'
-import { extendedCopy } from './_extended.ts'
+import { checkOrigin, extendedCopy } from './_extended.ts'
+import { runningMeans } from './_running.ts'
 import { type BorderOptions, convolveNd, correlate1d } from './correlate.ts'
 
 // Image filters as scipy.ndimage and scikit-image define them: Gaussian (with derivatives), uniform, rank (median,
@@ -126,12 +137,63 @@ export function gaussianFilter(x: TensorLike, sigma: number | readonly number[],
 }
 
 /**
- * One-dimensional uniform (box mean) filter along an axis (scipy.ndimage.uniform_filter1d).
+ * The window length from which the box means of an input that is not traced are taken by a running sum: a window of fewer values
+ * costs about as much to add up, and keeps the bits of the sums of its terms.
+ */
+const RUNNING_FROM = 9
+
+/** How a box mean is summed: by a running sum (the default from `RUNNING_FROM` values) or by adding the window's terms. */
+export interface BoxSumOptions {
+  /**
+   * How the window sums are taken. 'running' (the default for a window of 9 values or more of an input that is not traced) slides the
+   * sum from one window to the next with a bounded rounding error, so a mean costs a few operations whatever the window's length;
+   * the means then differ from the sums of the weighted values in the last bits (by less than 1e-13 of the mean, entry by entry). 'direct'
+   * adds each window's weighted values in order, as `correlate1d` does. A traced input is always summed directly (it is differentiated).
+   */
+  readonly windowSums?: 'running' | 'direct'
+}
+
+/**
+ * The means of the windows of `size` values along an axis of an input that is not traced, by a running sum (`runningMeans`), or
+ * `undefined` when the call is one for `correlate1d` to decide (an axis or origin out of range, nothing to filter, entries that are
+ * not finite or are very large).
+ */
+function boxMeans(
+  v: Tensor,
+  size: number,
+  axis: number,
+  options: BorderOptions & { readonly origin?: number },
+): Tensor | undefined {
+  const shape = v.shape
+  const rank = shape.length
+  const a = axis < 0 ? axis + rank : axis
+  const origin = options.origin ?? 0
+  if (a < 0 || a >= rank || v.data.length === 0) return undefined
+  try {
+    checkOrigin(origin, size, 'uniformFilter1d')
+  } catch {
+    return undefined
+  }
+  const sizes = shape.map((_, d) => (d === a ? size : 1))
+  const origins = shape.map((_, d) => (d === a ? origin : 0))
+  const copy = extendedCopy(v.data, shape, sizes, origins, padModeOf(options.mode ?? 'reflect'), options.cval ?? 0)
+  let outer = 1
+  for (let d = 0; d < a; d++) outer *= shape[d] ?? 1
+  let inner = 1
+  for (let d = a + 1; d < rank; d++) inner *= shape[d] ?? 1
+  const means = runningMeans(copy.values, outer, shape[a] ?? 0, inner, size)
+  return means === undefined ? undefined : fromStorage(means, [...shape], 'float64')
+}
+
+/**
+ * One-dimensional uniform (box mean) filter along an axis (scipy.ndimage.uniform_filter1d). A window of nine values or more of an
+ * input that is not traced is summed by a running sum, which differs from the weighted sums of `correlate1d` in the last bits
+ * (see `windowSums`).
  *
  * @param x - Input.
  * @param size - Box length.
  * @param axis - Axis (default -1).
- * @param options - Border and origin.
+ * @param options - Border, origin and how the windows are summed.
  * @returns The filtered input.
  * @concept uniform-filter
  * @example
@@ -145,18 +207,23 @@ export function uniformFilter1d(
   x: TensorLike,
   size: number,
   axis = -1,
-  options: BorderOptions & { readonly origin?: number } = {},
+  options: BorderOptions & BoxSumOptions & { readonly origin?: number } = {},
 ): Value {
   if (!Number.isInteger(size) || size < 1) throw new OmaiError('value', 'uniformFilter1d: size must be >= 1')
-  return correlate1d(x, new Float64Array(size).fill(1 / size), axis, options)
+  const v = float(x)
+  if (size >= RUNNING_FROM && options.windowSums !== 'direct' && !isTraced(v)) {
+    const means = boxMeans(primalOf(v) as Tensor, size, axis, options)
+    if (means !== undefined) return means
+  }
+  return correlate1d(v, new Float64Array(size).fill(1 / size), axis, options)
 }
 
 /**
- * Multidimensional uniform filter (scipy.ndimage.uniform_filter): box means along every axis.
+ * Multidimensional uniform filter (scipy.ndimage.uniform_filter): box means along every axis, each by `uniformFilter1d`.
  *
  * @param x - Input.
  * @param size - Box length per axis or shared.
- * @param options - Border and origin (per axis or shared).
+ * @param options - Border, origin (per axis or shared) and how the windows are summed.
  * @returns The filtered input.
  * @concept uniform-filter
  * @example
@@ -169,7 +236,7 @@ export function uniformFilter1d(
 export function uniformFilter(
   x: TensorLike,
   size: number | readonly number[],
-  options: BorderOptions & { readonly origin?: number | readonly number[] } = {},
+  options: BorderOptions & BoxSumOptions & { readonly origin?: number | readonly number[] } = {},
 ): Value {
   let v = float(x)
   const rank = v.shape.length

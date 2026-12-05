@@ -152,6 +152,13 @@ export function blur(
 ): Tensor {
   const [kw, kh] = ksize
   if (!(kw >= 1 && kh >= 1)) throw new OmaiError('value', 'blur: the window must be positive')
+  if (Number.isInteger(kw) && Number.isInteger(kh)) {
+    // The box means of a window of nine values or more are taken by a running sum (see `uniformFilter1d`).
+    const raster = rasterOf(x, 'blur')
+    const mode = borderMode(options.border ?? 'reflect101')
+    const across = image.uniformFilter1d(rasterTensor(raster), kw, 1, { mode })
+    return primalOf(image.uniformFilter1d(across, kh, 0, { mode })) as Tensor
+  }
   return separable(
     x,
     new Float64Array(kw).fill(1 / kw),

@@ -2354,7 +2354,8 @@ representations are in `optim/sparse.ts`.
   origins (the kernel of the image filters below). They are sums of shifted copies of the border-extended input, built from
   tensor operations when an operand is traced (so they differentiate) and taken in one pass over the storage, the terms in the
   same order and so the same bits, when nothing is. `image/_extended.ts` (private) holds the copy of an array extended for
-  windows that the rank filters, the grey morphology and the bilateral filter read blocks from.
+  windows that the rank filters, the grey morphology and the bilateral filter read blocks from, and the check of an origin.
+  `image/_running.ts` (private) holds the box means by a running sum (see `filters.ts`).
 - `audio/scales.ts`: mel (HTK and Slaney), Bark (Traunmüller, Zwicker-Terhardt, Schroeder) and ERB scales, mel and
   FFT frequencies, ERB-spaced centre frequencies; differentiable.
 - `audio/filterbanks.ts`: mel and chroma filter banks (librosa.filters), gammatone filters (FIR and Slaney's IIR, as
@@ -2377,7 +2378,10 @@ representations are in `optim/sparse.ts`.
   shifting (as librosa with FFT resampling), mixing at an SNR, additive noise.
 - `image/filters.ts`: Gaussian filters and derivative kernels, uniform, rank, median, minimum, maximum and percentile
   filters, Sobel, Scharr and Prewitt, Laplace, Laplacian of Gaussian, Gaussian gradient magnitude, bilateral filtering,
-  Gabor kernels, filters and banks; the linear ones differentiable.
+  Gabor kernels, filters and banks; the linear ones differentiable. The uniform filters take a window of nine values or
+  more of an input that is not traced by a running sum (`windowSums`, `BoxSumOptions`): a few operations a mean whatever
+  the window, each sum added up again from its window's values when its running bound of rounding error passes 1e-13 of it,
+  so the means differ from the weighted sums in the last bits and are the same where those are exact in binary.
 - `image/features.ts`: structure tensors, Harris and Shi-Tomasi corners, `peakLocalMax`, Canny, local binary patterns,
   HOG, Hough lines and circles (Gabor features are `gaborBank`). TODO: LoG and DoG blob detection, Hough peak
   extraction.
@@ -5848,14 +5852,17 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 `graph` (min cut), `metrics` (box IoU), `random`, `trace`
 
 - `_image.ts` (private): rasters, 256-level views, float32 and fused multiply-add emulation, OpenCV's fastAtan2.
+  `_window-sums.ts` (private): the sums of every window of a grid of terms by running sums along the rows and then the columns, with
+  a rigorous bound on their difference from adding the window's terms (`windowSums`, `windowSumsBound`, the type `WindowSums`);
+  the block matching, semi-global matching and non-local means below use it.
 - `colour.ts`: `cvtColor` and its conversions between RGB, grey (BT.601 and BT.709), HSV, XYZ, Lab (D65 or another
   white) and YCrCb, golden against OpenCV. `colour-balance.ts`: sRGB linearisation, gamma, grey-world and white-patch
   balance, channel split and merge.
 - `histograms.ts`: `calcHist`, `calcBackProject`, `equalizeHist`, `clahe` (bit-exact on arm64), `matchHistograms`,
   `rescaleIntensity`, `contrastStretch`, `normalize`, `compareHist` (correlation, chi-square, intersection,
   Bhattacharyya, KL).
-- `blur.ts`: OpenCV's border modes, `getGaussianKernel` (its bit-exact tables), `gaussianBlur`, `blur`, `medianBlur`,
-  `filter2D`.
+- `blur.ts`: OpenCV's border modes, `getGaussianKernel` (its bit-exact tables), `gaussianBlur`, `blur` (a window of nine
+  values or more by the running box means of `signal/image`), `medianBlur`, `filter2D`.
 - `thresholds.ts`: `threshold` (binary, inverse, truncate, to zero, with Otsu, Li or triangle), `adaptiveThreshold`
   (mean and Gaussian, 8-bit semantics), multi-level Otsu, Niblack and Sauvola.
 - `contours.ts`: `findContours` (Suzuki and Abe, OpenCV's hierarchy and order, every retrieval mode, chain or simple
@@ -5870,7 +5877,9 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `fast.ts`: FAST-9 corners with OpenCV's score and suppression. `scale-space.ts`: Gaussian and difference-of-Gaussian
   scale spaces and SIFT-style keypoints (sub-pixel refinement, edge rejection, orientations). `descriptors.ts`:
   SIFT-like descriptors, BRIEF and ORB (keyed binary patterns). `matching.ts`: brute-force matching (L1, L2, Hamming,
-  cross-check, k nearest) as BFMatcher, and the ratio test.
+  cross-check, k nearest) as BFMatcher, and the ratio test; the Euclidean k nearest of a few neighbours come from the matrix
+  product of the descriptors, the candidates its rounding could swap measured again by the direct sums, so the matches,
+  their order and their distances are those of sorting every direct distance.
 - `geometry.ts`: `getPerspectiveTransform`, `getAffineTransform`, `perspectiveTransform`, `findHomography`,
   `estimateAffine2D` and `findFundamentalMat` (direct, RANSAC through `stats`, with local re-scoring and
   Levenberg-Marquardt refinement), epipolar lines, Sampson distance. `epipolar.ts`: essential matrices (five-point
@@ -5880,12 +5889,14 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   `solvePnP` and `solvePnPRansac`. `calibration.ts`: `calibrateCamera` (Zhang's method with zero skew, then
   Levenberg-Marquardt over intrinsics, distortion and poses) and `stereoRectify` (Bouguet).
 - `stereo.ts`: block matching (SAD, SSD or NCC, sub-pixel, left-right check), semi-global matching (4 or 8 paths),
-  `disparityToDepth`, `reprojectImageTo3D`.
+  `disparityToDepth`, `reprojectImageTo3D`. The SAD and SSD window costs are summed by running sums (`windowSums`, with
+  `'direct'` as the old route): a pixel whose winner the rounding could change takes the direct sums, so every integer
+  disparity and the tie rule are the direct ones, and the sub-pixel offset differs by at most 3e-9.
 - `tracking.ts`: SORT (a Kalman filter per track from `dynamics/filtering`, Hungarian assignment on IoU from `optim`),
   `meanShift` and `camShift` as OpenCV (`meanShiftAlgorithm`, `camShiftAlgorithm`: one window update per step, `track/` paths),
   pyramidal Lucas-Kanade (`calcOpticalFlowPyrLK`, `kltAlgorithm`).
   `background.ts`: `accumulateWeighted`, a running-average model and Stauffer-Grimson per-pixel mixtures.
-- `denoise.ts`: non-local means, `denoiseTvChambolle` (golden against scikit-image), Perona-Malik diffusion, the guided
+- `denoise.ts`: non-local means (patch distances by running sums, `windowSums: 'direct'` the old route), `denoiseTvChambolle` (golden against scikit-image), Perona-Malik diffusion, the guided
   filter, harmonic inpainting (the adaptive Wiener filter stays `signal`'s `wiener`).
 - `greedy-contract.ts`, `algorithm-options.ts`: the `greedy/`, `region/`, `fill/` and `geom/` paths of the greedy algorithms below, and
   the tables `softNmsMethods`, `seamMaskStrengths`, `meanShiftCriteria`, `floodFillModes`, `simplifications`. Also stepped:
