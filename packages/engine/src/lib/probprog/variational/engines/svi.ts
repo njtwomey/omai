@@ -5,7 +5,7 @@
  */
 
 import { valueAndGrad } from '../../../autodiff/index.ts'
-import { type Json, OmaiError } from '../../../base/index.ts'
+import { allFinite as finiteNumbers, type Json, OmaiError } from '../../../base/index.ts'
 import { bijectors, type Support } from '../../../dists/index.ts'
 import {
   adam,
@@ -302,13 +302,17 @@ export function guideSpecOf<D = void>(
 
 /** Every number of a parameter tree finite. */
 function allFinite(tree: SviParams): boolean {
-  for (const v of Object.values(tree)) for (const x of toFlat(primalOf(v))) if (!Number.isFinite(x)) return false
+  // Read from the storage: the numbers are only looked at, at every step.
+  for (const v of Object.values(tree)) if (!finiteNumbers(primalOf(v).data)) return false
   return true
 }
 
 /** Whether every number of a parameter tree is finite and no larger in magnitude than `limit`. */
 function withinLimit(tree: SviParams, limit: number): boolean {
-  for (const v of Object.values(tree)) for (const x of toFlat(primalOf(v))) if (!(Math.abs(x) <= limit)) return false
+  for (const v of Object.values(tree)) {
+    const data = primalOf(v).data
+    for (let i = 0; i < data.length; i++) if (!(Math.abs(data[i] ?? Number.NaN) <= limit)) return false
+  }
   return true
 }
 
@@ -511,7 +515,7 @@ export function sviAlgorithm<D = void>(model: Model<D>, data: D, options: SviOpt
       if (s.failure !== null) return 'diverged'
       if (Number.isNaN(s.elbo)) return undefined
       if (!Number.isFinite(s.elbo)) return 'diverged'
-      for (const v of s.params.tensors) if (toFlat(v).some((x) => !Number.isFinite(x))) return 'diverged'
+      for (const v of s.params.tensors) if (!finiteNumbers(primalOf(v).data)) return 'diverged'
       return s.stopped ? 'converged' : undefined
     },
     observe: (s) => ({
