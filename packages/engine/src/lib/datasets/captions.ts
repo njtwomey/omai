@@ -18,6 +18,7 @@ const RGB: Readonly<Record<(typeof COLOURS)[number], readonly [number, number, n
   blue: [0.15, 0.25, 1],
   yellow: [1, 0.9, 0.1],
 }
+const BACKGROUND: readonly [number, number, number] = [0.05, 0.05, 0.05]
 const CELL_NAMES = ['top left', 'top right', 'bottom left', 'bottom right'] as const
 
 /** One object of a scene: its shape, colour and cell (0 top left, 1 top right, 2 bottom left, 3 bottom right). */
@@ -104,6 +105,8 @@ export const captionedShapes: DatasetGenerator<ImageData> = {
     const maxObjects = knobs['maxObjects'] as number
     const noise = knobs['noise'] as number
     const pixels = new Float64Array(n * s * s * 3)
+    // The object that covers each pixel (the number of its place in its scene, from 1; 0 is the background).
+    const painted = new Uint8Array(n * s * s)
     const scenes: SceneObject[][] = []
     const boxes: number[][][] = []
     const boxLabels: number[][] = []
@@ -120,14 +123,22 @@ export const captionedShapes: DatasetGenerator<ImageData> = {
       }))
       scenes.push(objects)
       const eps = uniform(foldIn(foldIn(k, 2), i), [s * s * 3]).data
+      const base = i * s * s
+      // Later objects are drawn over earlier ones; an object holds only the pixels of its box in its cell.
+      for (const [j, o] of objects.entries()) {
+        const cx = (o.cell % 2) * half + half / 2
+        const cy = Math.floor(o.cell / 2) * half + half / 2
+        const y1 = Math.min(s, Math.ceil(cy + radius - 0.5) + 2)
+        const x1 = Math.min(s, Math.ceil(cx + radius - 0.5) + 2)
+        for (let y = Math.max(0, Math.floor(cy - radius - 0.5) - 1); y < y1; y++)
+          for (let x = Math.max(0, Math.floor(cx - radius - 0.5) - 1); x < x1; x++)
+            if (inside(o.shape, x + 0.5 - cx, y + 0.5 - cy, radius)) painted[base + y * s + x] = j + 1
+      }
+      // The colour of each place a pixel can be painted from: the background, then each object's.
+      const colours = [BACKGROUND, ...objects.map((o) => RGB[o.colour])]
       for (let y = 0; y < s; y++)
         for (let x = 0; x < s; x++) {
-          let rgb: readonly [number, number, number] = [0.05, 0.05, 0.05]
-          for (const o of objects) {
-            const cx = (o.cell % 2) * half + half / 2
-            const cy = Math.floor(o.cell / 2) * half + half / 2
-            if (inside(o.shape, x + 0.5 - cx, y + 0.5 - cy, radius)) rgb = RGB[o.colour]
-          }
+          const rgb = colours[painted[base + y * s + x] ?? 0] ?? BACKGROUND
           for (let c = 0; c < 3; c++)
             pixels[((i * s + y) * s + x) * 3 + c] = Math.min(
               1,
