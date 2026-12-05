@@ -116,6 +116,8 @@ const run =
 
 const SMALL = { t: 6, b: 3, i: 4, h: 5 }
 
+// The jvp pin of the cells was retaken after the pairwise order of the tensor sums (TB-22, docs/perf/pairwise-summation.md): with the old
+// kernels restored all nine cases pass with the hashes taken from the old chain.
 const EXPECTED: Record<string, unknown> = {
   lstm: {
     both: { values: 'c8a86428a36e1470', gradient: 'ddb6c364c5081666' },
@@ -183,7 +185,7 @@ const EXPECTED: Record<string, unknown> = {
   transformed: {
     vmap: '971312ee2509437a',
     vmapGrad: 'e8be63b73b573143',
-    jvp: '6ab75d4e1f519d60',
+    jvp: '70a08a4fe19f55c1',
     hessian: '79f8c0a05dead3aa',
     gruHessian: '7c34b0cc88f9dfd0',
   },
