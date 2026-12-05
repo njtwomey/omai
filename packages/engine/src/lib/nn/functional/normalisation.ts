@@ -2,7 +2,8 @@
  * Normalisation layers as functions, torch.nn.functional style: batch, layer, RMS, group, instance and local response
  * normalisation, Lp normalisation along an axis, and the weight reparametrisations: weight normalisation (`w = g v /
  * ||v||`) and spectral normalisation, which divides a weight by its largest singular value estimated by power
- * iteration.
+ * iteration. Batch, layer, RMS, group and instance normalisation are each one fused primitive (`tensor/ops/normalise.ts`):
+ * their values are the chains of operations they were written as, bit for bit, and their gradients are the closed forms.
  */
 
 import { OmaiError } from '../../base/index.ts'

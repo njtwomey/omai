@@ -52,9 +52,13 @@ const slopes: Record<ActivationKernel, (v: Value, s: readonly number[]) => Value
     const s = sigmoid(v)
     return mul(s, add(mul(v, sub(1, s)), 1))
   },
+  // As the kernel: tanh(softplus(x)) = n / (n + 2) with n = e^x (e^x + 2), 1 - tanh^2 = 4 (n + 1) / (n + 2)^2, the argument stopped at 30.
   mish: (v) => {
-    const t = tanh(softplus(v))
-    return add(t, mul(mul(v, sigmoid(v)), sub(1, mul(t, t))))
+    const c = minimum(v, 30)
+    const w = exp(c)
+    const n = mul(w, add(w, 2))
+    const d = add(n, 2)
+    return add(div(n, d), mul(mul(c, div(w, add(w, 1))), div(mul(add(n, 1), 4), mul(d, d))))
   },
   elu: (v, s) => where(greater(v, 0), 1, mul(exp(minimum(v, 0)), scalar(s, 0))),
   selu: (v, s) => where(greater(v, 0), scalar(s, 1), mul(mul(exp(minimum(v, 0)), scalar(s, 0)), scalar(s, 1))),

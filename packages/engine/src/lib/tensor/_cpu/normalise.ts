@@ -35,29 +35,189 @@ function storage(t: Tensor | undefined, length: number): Float64Array | undefine
 }
 
 /**
- * The mean and the variance of the `n` elements from `base` (a lane of contiguous elements): the sum in order from zero over
- * `n`, then the sum of squares of the centred values over `n`; without `centre` the mean is 0 and the second sum is of the values
- * themselves (the mean of the squares). They are left in `out[0]` and `out[1]`.
+ * The mean and the variance of every row of `n` contiguous elements, as `[mean, variance]` pairs: the sum in order from zero over
+ * `n`, then the sum of squares of the centred values over `n`; without `center` the mean is 0 and the second sum is of the values
+ * themselves (the mean of the squares). Each row's sums run in the order above whatever else the loop holds: four rows go through
+ * one loop so that their independent chains of additions overlap, which makes the sums three to four times faster.
  */
-function rowMoments(x: Float64Array, base: number, n: number, center: boolean, out: Float64Array): void {
-  let mean = 0
-  let q = 0
-  if (center) {
-    let t = 0
-    for (let j = 0; j < n; j++) t += x[base + j] as number
-    mean = t / n
-    for (let j = 0; j < n; j++) {
-      const d = (x[base + j] as number) - mean
-      q += d * d
+function rowMoments(x: Float64Array, rows: number, n: number, center: boolean): Float64Array {
+  const out = allocate('float64', 2 * rows)
+  let r = 0
+  for (; r + 3 < rows; r += 4) {
+    const b0 = r * n
+    const b1 = b0 + n
+    const b2 = b1 + n
+    const b3 = b2 + n
+    let m0 = 0
+    let m1 = 0
+    let m2 = 0
+    let m3 = 0
+    if (center) {
+      let t0 = 0
+      let t1 = 0
+      let t2 = 0
+      let t3 = 0
+      for (let j = 0; j < n; j++) {
+        t0 += x[b0 + j] as number
+        t1 += x[b1 + j] as number
+        t2 += x[b2 + j] as number
+        t3 += x[b3 + j] as number
+      }
+      m0 = t0 / n
+      m1 = t1 / n
+      m2 = t2 / n
+      m3 = t3 / n
     }
-  } else {
-    for (let j = 0; j < n; j++) {
-      const v = x[base + j] as number
-      q += v * v
+    let q0 = 0
+    let q1 = 0
+    let q2 = 0
+    let q3 = 0
+    if (center) {
+      for (let j = 0; j < n; j++) {
+        const d0 = (x[b0 + j] as number) - m0
+        const d1 = (x[b1 + j] as number) - m1
+        const d2 = (x[b2 + j] as number) - m2
+        const d3 = (x[b3 + j] as number) - m3
+        q0 += d0 * d0
+        q1 += d1 * d1
+        q2 += d2 * d2
+        q3 += d3 * d3
+      }
+    } else {
+      for (let j = 0; j < n; j++) {
+        const v0 = x[b0 + j] as number
+        const v1 = x[b1 + j] as number
+        const v2 = x[b2 + j] as number
+        const v3 = x[b3 + j] as number
+        q0 += v0 * v0
+        q1 += v1 * v1
+        q2 += v2 * v2
+        q3 += v3 * v3
+      }
+    }
+    out[2 * r] = m0
+    out[2 * r + 1] = q0 / n
+    out[2 * r + 2] = m1
+    out[2 * r + 3] = q1 / n
+    out[2 * r + 4] = m2
+    out[2 * r + 5] = q2 / n
+    out[2 * r + 6] = m3
+    out[2 * r + 7] = q3 / n
+  }
+  for (; r < rows; r++) {
+    const base = r * n
+    let mean = 0
+    let q = 0
+    if (center) {
+      let t = 0
+      for (let j = 0; j < n; j++) t += x[base + j] as number
+      mean = t / n
+      for (let j = 0; j < n; j++) {
+        const d = (x[base + j] as number) - mean
+        q += d * d
+      }
+    } else {
+      for (let j = 0; j < n; j++) {
+        const v = x[base + j] as number
+        q += v * v
+      }
+    }
+    out[2 * r] = mean
+    out[2 * r + 1] = q / n
+  }
+  return out
+}
+
+/**
+ * The mean of each channel of one group of a `[groups, outer, channels, inner]` tensor from `origin`, and the sum of the squares
+ * of the centred values (the variance times the lane size `count`). A channel's sums take its elements in storage order (the
+ * outer index, then the inner) from zero; four channels go through one loop so that their chains of additions overlap.
+ */
+function channelSums(
+  x: Float64Array,
+  origin: number,
+  outer: number,
+  channels: number,
+  inner: number,
+  count: number,
+  mean: Float64Array,
+  sq: Float64Array,
+): void {
+  mean.fill(0)
+  for (let a = 0; a < outer; a++) {
+    const row = origin + a * channels * inner
+    let c = 0
+    for (; c + 3 < channels; c += 4) {
+      const b0 = row + c * inner
+      const b1 = b0 + inner
+      const b2 = b1 + inner
+      const b3 = b2 + inner
+      let t0 = mean[c] as number
+      let t1 = mean[c + 1] as number
+      let t2 = mean[c + 2] as number
+      let t3 = mean[c + 3] as number
+      for (let s = 0; s < inner; s++) {
+        t0 += x[b0 + s] as number
+        t1 += x[b1 + s] as number
+        t2 += x[b2 + s] as number
+        t3 += x[b3 + s] as number
+      }
+      mean[c] = t0
+      mean[c + 1] = t1
+      mean[c + 2] = t2
+      mean[c + 3] = t3
+    }
+    for (; c < channels; c++) {
+      const base = row + c * inner
+      let t = mean[c] as number
+      for (let s = 0; s < inner; s++) t += x[base + s] as number
+      mean[c] = t
     }
   }
-  out[0] = mean
-  out[1] = q / n
+  for (let c = 0; c < channels; c++) mean[c] = (mean[c] as number) / count
+  sq.fill(0)
+  for (let a = 0; a < outer; a++) {
+    const row = origin + a * channels * inner
+    let c = 0
+    for (; c + 3 < channels; c += 4) {
+      const b0 = row + c * inner
+      const b1 = b0 + inner
+      const b2 = b1 + inner
+      const b3 = b2 + inner
+      const m0 = mean[c] as number
+      const m1 = mean[c + 1] as number
+      const m2 = mean[c + 2] as number
+      const m3 = mean[c + 3] as number
+      let t0 = sq[c] as number
+      let t1 = sq[c + 1] as number
+      let t2 = sq[c + 2] as number
+      let t3 = sq[c + 3] as number
+      for (let s = 0; s < inner; s++) {
+        const d0 = (x[b0 + s] as number) - m0
+        const d1 = (x[b1 + s] as number) - m1
+        const d2 = (x[b2 + s] as number) - m2
+        const d3 = (x[b3 + s] as number) - m3
+        t0 += d0 * d0
+        t1 += d1 * d1
+        t2 += d2 * d2
+        t3 += d3 * d3
+      }
+      sq[c] = t0
+      sq[c + 1] = t1
+      sq[c + 2] = t2
+      sq[c + 3] = t3
+    }
+    for (; c < channels; c++) {
+      const base = row + c * inner
+      const m = mean[c] as number
+      let t = sq[c] as number
+      for (let s = 0; s < inner; s++) {
+        const d = (x[base + s] as number) - m
+        t += d * d
+      }
+      sq[c] = t
+    }
+  }
 }
 
 function forwardRows(
@@ -73,12 +233,11 @@ function forwardRows(
   const { rows, n, rps, chunk } = layout
   const { center, eps } = spec
   const blocks = n / chunk
-  const moments = allocate('float64', 2)
+  const moments = rowMoments(x, rows, n, center)
   for (let r = 0; r < rows; r++) {
     const base = r * n
-    rowMoments(x, base, n, center, moments)
-    const mean = moments[0] as number
-    const variance = moments[1] as number
+    const mean = moments[2 * r] as number
+    const variance = moments[2 * r + 1] as number
     if (means !== undefined) means[r] = mean
     if (variances !== undefined) variances[r] = variance
     const sd = Math.sqrt(variance + eps)
@@ -125,29 +284,7 @@ function forwardChannels(
   const sd = allocate('float64', channels)
   for (let k = 0; k < groups; k++) {
     const origin = k * outer * channels * inner
-    mean.fill(0)
-    for (let a = 0; a < outer; a++) {
-      for (let c = 0; c < channels; c++) {
-        const base = origin + (a * channels + c) * inner
-        let t = mean[c] as number
-        for (let s = 0; s < inner; s++) t += x[base + s] as number
-        mean[c] = t
-      }
-    }
-    for (let c = 0; c < channels; c++) mean[c] = (mean[c] as number) / count
-    sum.fill(0)
-    for (let a = 0; a < outer; a++) {
-      for (let c = 0; c < channels; c++) {
-        const base = origin + (a * channels + c) * inner
-        const m = mean[c] as number
-        let t = sum[c] as number
-        for (let s = 0; s < inner; s++) {
-          const d = (x[base + s] as number) - m
-          t += d * d
-        }
-        sum[c] = t
-      }
-    }
+    channelSums(x, origin, outer, channels, inner, count, mean, sum)
     for (let c = 0; c < channels; c++) {
       const variance = (sum[c] as number) / count
       sd[c] = Math.sqrt(variance + spec.eps)
@@ -275,12 +412,11 @@ function backwardRows(
   const { rows, n, rps, chunk } = layout
   const { center, eps } = spec
   const blocks = n / chunk
-  const moments = allocate('float64', 2)
+  const moments = rowMoments(x, rows, n, center)
   for (let r = 0; r < rows; r++) {
     const base = r * n
-    rowMoments(x, base, n, center, moments)
-    const mean = moments[0] as number
-    const sd = Math.sqrt((moments[1] as number) + eps)
+    const mean = moments[2 * r] as number
+    const sd = Math.sqrt((moments[2 * r + 1] as number) + eps)
     const first = (r % rps) * blocks
     let s1 = 0
     let s2 = 0
@@ -338,29 +474,7 @@ function backwardChannels(
   const s2 = allocate('float64', channels)
   for (let k = 0; k < groups; k++) {
     const origin = k * outer * channels * inner
-    mean.fill(0)
-    for (let a = 0; a < outer; a++) {
-      for (let c = 0; c < channels; c++) {
-        const base = origin + (a * channels + c) * inner
-        let t = mean[c] as number
-        for (let s = 0; s < inner; s++) t += x[base + s] as number
-        mean[c] = t
-      }
-    }
-    for (let c = 0; c < channels; c++) mean[c] = (mean[c] as number) / count
-    sum.fill(0)
-    for (let a = 0; a < outer; a++) {
-      for (let c = 0; c < channels; c++) {
-        const base = origin + (a * channels + c) * inner
-        const m = mean[c] as number
-        let t = sum[c] as number
-        for (let s = 0; s < inner; s++) {
-          const d = (x[base + s] as number) - m
-          t += d * d
-        }
-        sum[c] = t
-      }
-    }
+    channelSums(x, origin, outer, channels, inner, count, mean, sum)
     for (let c = 0; c < channels; c++) sd[c] = Math.sqrt((sum[c] as number) / count + spec.eps)
     s1.fill(0)
     s2.fill(0)

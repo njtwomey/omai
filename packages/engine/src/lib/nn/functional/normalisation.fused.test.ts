@@ -174,6 +174,36 @@ function expectGradients(
   expect(Math.max(...a.map((v, i) => Math.abs(v - (b[i] as number)))) / scale).toBeLessThan(1e-14)
 }
 
+describe('per-example gradients: vmap over grad equals the loop of gradients, to the bit', () => {
+  const xs = n(50, [4, 3, 6])
+  const w = n(51, [6])
+  const b = n(52, [6])
+  const example = (v: Value, i: number): Value => reshape(sliceAxis(v, 0, i, i + 1), v.shape.slice(1))
+  const layers: Record<string, (x: Value, ww: Value, bb: Value) => Value> = {
+    layerNorm: (x, ww, bb) => layerNorm(x, [6], { weight: ww, bias: bb }),
+    rmsNorm: (x, ww) => rmsNorm(x, [6], { weight: ww }),
+    groupNorm: (x, ww, bb) => groupNorm(reshape(x, [1, 6, 3]), 2, { weight: ww, bias: bb }),
+    batchNorm: (x, ww, bb) => batchNorm(reshape(x, [3, 6]), { weight: ww, bias: bb }).output,
+    instanceNorm: (x, ww, bb) => instanceNorm(reshape(x, [1, 6, 3]), { weight: ww, bias: bb }).output,
+  }
+  for (const [name, layer] of Object.entries(layers)) {
+    it(name, () => {
+      const cotangent = n(53, [...layer(example(xs, 0), w, b).shape])
+      const gradient = (x: Value): Value[] =>
+        grad((p: Value[]) => sum(mul(layer(p[0] as Value, p[1] as Value, p[2] as Value), cotangent)))([
+          x,
+          w,
+          b,
+        ]) as Value[]
+      const batched = vmap(gradient, [0])(xs) as unknown as Value[]
+      for (let i = 0; i < 4; i++) {
+        const looped = gradient(example(xs, i))
+        for (let k = 0; k < looped.length; k++) same(example(batched[k] as Value, i), looped[k] as Value)
+      }
+    })
+  }
+})
+
 describe('batchNorm', () => {
   const x = n(1, [4, 3, 5, 2])
   const w = n(2, [3])

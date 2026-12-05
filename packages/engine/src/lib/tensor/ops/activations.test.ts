@@ -15,7 +15,9 @@ import {
   mul,
   neg,
   pow,
+  reshape,
   sigmoid,
+  sliceAxis,
   softplus,
   sum,
   tanh,
@@ -196,6 +198,23 @@ describe('the fused activations: the derivatives', () => {
     }
     const silu = bits(grad((v: Value) => sum(apply('silu', v)))(x) as Value)
     expect(silu.map((v) => Math.round(v * 1e12) / 1e12 + 0)).toEqual([0, 0, 1, 1])
+    // The slope of Mish comes from one exponential whose argument stops at 30: it is 1 beyond, and 0 far below, with no overflow.
+    const mish = bits(
+      grad((v: Value) => sum(apply('mish', v)))(tensor([-800, -40, 30, 31, 100, 800]) as Value) as Value,
+    )
+    expect(mish.map((v) => Math.round(v * 1e12) / 1e12 + 0)).toEqual([0, 0, 1, 1, 1, 1])
+  })
+
+  it('per-example gradients: vmap over grad equals the loop of gradients, to the bit', () => {
+    for (const kind of KINDS) {
+      const xs = n(13, [4, 6], 2)
+      const gradient = (x: Value): Value => grad((v: Value) => sum(apply(kind, v)))(x) as Value
+      const batched = vmap(gradient, [0])(xs)
+      const looped = Array.from({ length: 4 }, (_, i) =>
+        bits(gradient(reshape(sliceAxis(xs, 0, i, i + 1), [6]))),
+      ).flat()
+      expect(bits(batched)).toEqual(looped)
+    }
   })
 
   it('batches under vmap like a loop', () => {
