@@ -711,6 +711,29 @@ describe('F25: the derivative of logNdtr in the far tail', () => {
   })
 })
 
+describe('B-13: the second derivative of logNdtr in the far upper tail', () => {
+  // d/dx log Phi = d = phi / Phi, and d' = -d (x + d). In the upper tail Phi = 1, so d = phi(x) and d' = -phi(x) (x + phi(x)),
+  // which underflows to a denormal at 38 and to 0 from 39 (it was 0 from 37 and NaN from 38: erfcx(-x / sqrt 2) overflowed).
+  const hess = (x: number): number => item(grad(grad((v: Value) => S.logNdtr(v)))(tensor(x)) as Value)
+  it('is finite, negative and equal to -d (x + d) where it does not underflow', () => {
+    for (const x of [0, 1, 5, 10, 20, 30, 36, 37]) {
+      const d = Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI) / (x < 8 ? item(S.ndtr(tensor(x)) as Value) : 1)
+      expectClose(`d2 logNdtr(${x})`, hess(x), -d * (x + d), 1e-9)
+    }
+  })
+  it('does not turn into NaN or Infinity at large arguments, and keeps the lower tail', () => {
+    for (const x of [37.5, 38, 38.5, 40, 100, 1e5]) {
+      const h = hess(x)
+      expect(Number.isFinite(h), `x = ${x}`).toBe(true)
+      expect(h).toBeLessThanOrEqual(0)
+    }
+    for (const x of [-1, -10, -40, -1000]) {
+      const d = item(grad((v: Value) => S.logNdtr(v))(tensor(x)) as Value)
+      expectClose(`d2 logNdtr(${x})`, hess(x), -d * (x + d), 1e-9)
+    }
+  })
+})
+
 describe('F26: gammaincc and logGammaincc for small a', () => {
   // [a, x, Q, log Q, dP/da]: mpmath.gammainc(a, x, inf, regularized=True) at 50 digits, its log, and the central difference of
   // mpmath.gammainc(a, 0, x, regularized=True) in a (step a 1e-20). The first row is the review's reproduction (rel 7.2e-8).
