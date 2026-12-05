@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { hashOf, tapePin, trajectoryPin, valuesPin } from '../../testing/pins.ts'
 import {
+  boxIouAt,
   completeBoxIou,
   detectionMeanAveragePrecision,
   distanceBoxIou,
@@ -175,6 +176,16 @@ describe('non-maximum suppression keeps what it kept', () => {
 })
 
 describe('the pairwise box overlaps keep their values', () => {
+  it('one overlap from flat boxes is an entry of the pairwise matrix', () => {
+    const a = boxes(11, 9)
+    const c = [...boxes(12, 7), ...EDGE]
+    const m = toFlat(pairwiseIou(a, c))
+    const fa = Float64Array.from(a.flat())
+    const fc = Float64Array.from(c.flat())
+    for (let i = 0; i < a.length; i++)
+      for (let j = 0; j < c.length; j++) expect(Object.is(boxIouAt(fa, i, fc, j), m[i * c.length + j])).toBe(true)
+  })
+
   it('IoU, generalised, distance and complete IoU of two sets', () => {
     const a = [...boxes(7, 30), ...EDGE]
     const c = [...boxes(8, 40), ...EDGE]

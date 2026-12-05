@@ -66,6 +66,23 @@ describe('denoising keeps its bits', () => {
     })
   })
 
+  it('an image one pixel high or wide is filtered: its mirroring no longer loops for ever', () => {
+    const row = V.nonLocalMeans(fromStorage(Float64Array.from([0.25, 0.25, 0.25, 0.25]), [1, 4], 'float64'), {
+      patchSize: 3,
+      searchRadius: 2,
+    })
+    expect(row.shape).toEqual([1, 4])
+    expect(toFlat(row)).toEqual([0.25, 0.25, 0.25, 0.25])
+    const column = V.nonLocalMeans(fromStorage(Float64Array.from([0.5, 0.1, 0.9]), [3, 1], 'float64'), {
+      patchSize: 5,
+      searchRadius: 1,
+    })
+    expect(toFlat(column).every(Number.isFinite)).toBe(true)
+    expect(V.nonLocalMeans(fromStorage(Float64Array.from([0.4]), [1, 1], 'float64'), { patchSize: 3 }).shape).toEqual([
+      1, 1,
+    ])
+  })
+
   it('inpainting', () => {
     const mask = fromStorage(
       Float64Array.from({ length: 20 * 24 }, (_, i) => (i % 24 > 8 && i % 24 < 13 && i > 100 && i < 300 ? 1 : 0)),

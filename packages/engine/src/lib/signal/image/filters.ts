@@ -5,7 +5,7 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type BorderMode, extendIndex, padModeOf } from '../../numerics/convolution/index.ts'
+import { type BorderMode, padModeOf } from '../../numerics/convolution/index.ts'
 import { add, fromStorage, mul, primalOf, sqrt, type Tensor, type TensorLike, type Value } from '../../tensor/index.ts'
 import { axisOf, float } from '../_shared.ts'
 import { extendedCopy } from './_extended.ts'
@@ -639,20 +639,13 @@ export function bilateralFilter(x: TensorLike, options: BilateralOptions = {}): 
   const out = new Float64Array(data.length)
   if (h === 0 || w === 0) return fromStorage(out, [...shape], 'float64')
   // The image extended by the window's half width under the border rule (the constant where the rule gives no pixel), so that every
-  // window is a block of the copy.
+  // window is a block of the copy; the colour channels are an axis the window does not extend along.
   const pad = Math.max(0, half)
-  const pw = w + 2 * pad
-  const padded = new Float64Array((h + 2 * pad) * pw * c)
-  for (let py = 0; py < h + 2 * pad; py++) {
-    const yi = extendIndex(py - pad, h, mode)
-    for (let px = 0; px < pw; px++) {
-      const xi = extendIndex(px - pad, w, mode)
-      for (let k = 0; k < c; k++)
-        padded[(py * pw + px) * c + k] = yi < 0 || xi < 0 ? cval : (data[(yi * w + xi) * c + k] ?? 0)
-    }
-  }
-  // The spatial part of the exponent of each offset in the window.
   const side = Math.max(0, 2 * half + 1)
+  const copy = extendedCopy(data, shape, shape.length === 3 ? [side, side, 1] : [side, side], [0, 0, 0], mode, cval)
+  const padded = copy.values
+  const pw = w + 2 * pad
+  // The spatial part of the exponent of each offset in the window.
   const spatial = new Float64Array(side * side)
   for (let dy = -half; dy <= half; dy++)
     for (let dx = -half; dx <= half; dx++)
