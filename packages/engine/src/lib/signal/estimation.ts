@@ -6,7 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { correlate, fftConvolve } from '../numerics/convolution/index.ts'
+import { type ConvolutionMethod, correlate, fftConvolve } from '../numerics/convolution/index.ts'
 import { irfft, rfft } from '../numerics/fourier/index.ts'
 import { solveToeplitz } from '../numerics/linalg/index.ts'
 import {
@@ -197,6 +197,8 @@ export function linearPredict(y: TensorLike, a: TensorLike): Value {
  * @param x - Observation.
  * @param template - The known signal.
  * @param mode - 'valid' (default, template fully inside), 'same' or 'full'.
+ * @param method - How the correlation is computed: auto (default; the FFT for a template of about a hundred samples and
+ *   more, which differs from the loop in the last bits), direct or fft.
  * @returns The correlation output.
  * @concept matched-filter
  * @example
@@ -206,8 +208,13 @@ export function linearPredict(y: TensorLike, a: TensorLike): Value {
  * toArray(matchedFilter([0, 1, 2, 1, 0, 0], [1, 2, 1])) // => [4, 6, 4, 1]
  * ```
  */
-export function matchedFilter(x: TensorLike, template: TensorLike, mode: 'valid' | 'same' | 'full' = 'valid'): Value {
-  return correlate(vector(x, 'matchedFilter'), vector(template, 'matchedFilter'), mode)
+export function matchedFilter(
+  x: TensorLike,
+  template: TensorLike,
+  mode: 'valid' | 'same' | 'full' = 'valid',
+  method: ConvolutionMethod = 'auto',
+): Value {
+  return correlate(vector(x, 'matchedFilter'), vector(template, 'matchedFilter'), mode, method)
 }
 
 /**

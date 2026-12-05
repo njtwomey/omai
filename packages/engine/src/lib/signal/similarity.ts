@@ -5,7 +5,7 @@
  */
 
 import { type Json, minOf, OmaiError } from '../base/index.ts'
-import { correlate, correlationLags } from '../numerics/convolution/index.ts'
+import { type ConvolutionMethod, correlate, correlationLags } from '../numerics/convolution/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { primalOf, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
@@ -608,6 +608,8 @@ export function saxMindist(
  *
  * @param x - First signal.
  * @param y - Second signal.
+ * @param method - How the correlation is computed: auto (default; the FFT above the size where it is cheaper, which can
+ *   break an exact tie between two lags the other way), direct or fft.
  * @returns The lag in samples.
  * @concept cross-correlation
  * @example
@@ -616,10 +618,10 @@ export function saxMindist(
  * crossCorrelationLag([0, 0, 1, 2, 1, 0], [1, 2, 1, 0, 0, 0]) // => 2
  * ```
  */
-export function crossCorrelationLag(x: TensorLike, y: TensorLike): number {
+export function crossCorrelationLag(x: TensorLike, y: TensorLike, method: ConvolutionMethod = 'auto'): number {
   const a = samples(x, 'crossCorrelationLag')
   const b = samples(y, 'crossCorrelationLag')
-  const c = toFlat(correlate(a, b, 'full'))
+  const c = toFlat(correlate(a, b, 'full', method))
   const lags = correlationLags(a.length, b.length, 'full')
   let best = 0
   for (let i = 1; i < c.length; i++) if ((c[i] ?? 0) > (c[best] ?? 0)) best = i
