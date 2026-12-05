@@ -8,7 +8,7 @@ Gaussian processes: regression over any kernel with the exact log marginal likel
 - function `svgpViFitter`: Fit the variational GP to a suite target: marginals of the function values. `src/lib/gp/svgp-vi-fit.ts:38` `omai-engine/gp`
 
 - estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:356` `omai-engine/gp`
-- estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:289` `omai-engine/gp`
+- estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:309` `omai-engine/gp`
 - estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:400` `omai-engine/gp`
 - estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:584` `omai-engine/gp`
 

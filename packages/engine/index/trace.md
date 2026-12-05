@@ -8,11 +8,12 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - structure `contract.ts` (file): The log contract: paths a method can log and hook. `src/lib/trace/contract.ts:1` `omai-engine/trace`
 - structure `policy.ts` (file): Trace policies: which channels to keep, and how often. `src/lib/trace/policy.ts:1` `omai-engine/trace`
 - structure `session.ts` (file): Methods and sessions: drive, seek and fork a run step by step. `src/lib/trace/session.ts:1` `omai-engine/trace`
+- structure `tape.ts` (file): The recorder's tape: a log with an index built on read. `src/lib/trace/tape.ts:1` `omai-engine/trace`
 
 - function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:178` `omai-engine/trace`
-- function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:82` `omai-engine/trace`
+- function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:113` `omai-engine/trace`
 - function `modes`: Build the table of modes for one slot, with each mode's knobs. `src/lib/trace/modes.ts:133` `omai-engine/trace`
-- function `recorder`: A tracer that keeps events in memory to replay or plot. `src/lib/trace/tracer.ts:64` `omai-engine/trace`
-- function `resume`: Continue a run exactly from a stored checkpoint. `src/lib/trace/checkpoint.ts:57` `omai-engine/trace`
-- function `runAlgorithm`: Run an Algorithm and record a traced run. `src/lib/trace/algorithm.ts:292` `omai-engine/trace`
-- function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:230` `omai-engine/trace`
+- function `recorder`: A tracer that keeps events in memory to replay or plot. `src/lib/trace/tracer.ts:72` `omai-engine/trace`
+- function `resume`: Continue a run exactly from a stored checkpoint. `src/lib/trace/checkpoint.ts:58` `omai-engine/trace`
+- function `runAlgorithm`: Run an Algorithm and record a traced run. `src/lib/trace/algorithm.ts:346` `omai-engine/trace`
+- function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:263` `omai-engine/trace`

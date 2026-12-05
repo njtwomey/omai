@@ -6,14 +6,14 @@ Graphs and graph algorithms, NetworkX style: the `graph` data type and its const
 
 - structure `graph.ts` (file): The graph data type, NetworkX style, directed or not, weighted. `src/lib/graph/graph.ts:1` `omai-engine/graph`
 
-- function `bfs`: Breadth-first search, also available as a traced algorithm. `src/lib/graph/traversal.ts:134` `omai-engine/graph`
+- function `bfs`: Breadth-first search, also available as a traced algorithm. `src/lib/graph/traversal.ts:175` `omai-engine/graph`
 - function `dijkstra`: Single-source shortest paths with non-negative weights. `src/lib/graph/paths.ts:78` `omai-engine/graph`
 - function `graph`: Build a graph from an edge list. `src/lib/graph/graph.ts:112` `omai-engine/graph`
 - function `linkPredictionScores`: Link prediction scores: common neighbours, Jaccard, Adamic-Adar and more. `src/lib/graph/link-prediction.ts:44` `omai-engine/graph`
 - function `louvain`: Louvain community detection. `src/lib/graph/community.ts:268` `omai-engine/graph`
 - function `maxFlow`: Maximum flow and minimum cut. `src/lib/graph/flows.ts:56` `omai-engine/graph`
 - function `minimumSpanningTree`: Minimum spanning tree by Kruskal or Prim. `src/lib/graph/trees.ts:41` `omai-engine/graph`
-- function `pagerank`: PageRank centrality. `src/lib/graph/centrality.ts:669` `omai-engine/graph`
+- function `pagerank`: PageRank centrality. `src/lib/graph/centrality.ts:769` `omai-engine/graph`
 - function `weisfeilerLehmanJoint`: Joint Weisfeiler-Leman refinement across graphs with canonical colours. `src/lib/graph/isomorphism.ts:220` `omai-engine/graph`
 
-- algorithm `betweennessAlgorithm`: Betweenness centrality, one source node per step. `src/lib/graph/centrality.ts:299` `omai-engine/graph`
+- algorithm `betweennessAlgorithm`: Betweenness centrality, one source node per step. `src/lib/graph/centrality.ts:399` `omai-engine/graph`

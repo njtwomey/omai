@@ -16,13 +16,13 @@ Inference algorithms for graphical models, part of `omai-engine/pgm`: exact meth
 - function `alphaBetaSwap`: MAP of a multi-label pairwise model by alpha-beta swap graph cuts. `src/lib/pgm/inference/graph-cut-map.ts:513` `omai-engine/pgm`
 - function `alphaExpansion`: MAP of a multi-label pairwise model by alpha-expansion graph cuts. `src/lib/pgm/inference/graph-cut-map.ts:492` `omai-engine/pgm`
 - function `beliefPropagation`: Loopy and tree belief propagation. `src/lib/pgm/inference/belief-propagation.ts:457` `omai-engine/pgm`
-- function `constrainedPosteriorDecode`: Maximum-expected-accuracy decoding of a chain under constraints; never an invalid path. `src/lib/pgm/inference/chain.ts:555` `omai-engine/pgm`
-- function `constrainedViterbi`: Viterbi under constraints: forbidden transitions, allowed start, end and per-position states. `src/lib/pgm/inference/chain.ts:528` `omai-engine/pgm`
-- function `forwardBackward`: Forward-backward smoothing on chains; viterbi finds the best path. `src/lib/pgm/inference/chain.ts:119` `omai-engine/pgm`
+- function `constrainedPosteriorDecode`: Maximum-expected-accuracy decoding of a chain under constraints; never an invalid path. `src/lib/pgm/inference/chain.ts:660` `omai-engine/pgm`
+- function `constrainedViterbi`: Viterbi under constraints: forbidden transitions, allowed start, end and per-position states. `src/lib/pgm/inference/chain.ts:633` `omai-engine/pgm`
+- function `forwardBackward`: Forward-backward smoothing on chains; viterbi finds the best path. `src/lib/pgm/inference/chain.ts:124` `omai-engine/pgm`
 - function `graphCutMap`: Exact MAP of a binary submodular pairwise model by a minimum cut; QPBO fallback. `src/lib/pgm/inference/graph-cut-map.ts:86` `omai-engine/pgm`
 - function `lpRelaxationMap`: MAP by the local-polytope LP relaxation, solved with the linear-programming solvers. `src/lib/pgm/inference/lp-relaxation-map.ts:99` `omai-engine/pgm`
 - function `variableElimination`: Exact inference by variable elimination. `src/lib/pgm/inference/elimination.ts:318` `omai-engine/pgm`
-- function `viterbiKBest`: List Viterbi: the k best state paths of a chain, exactly. `src/lib/pgm/inference/chain.ts:400` `omai-engine/pgm`
+- function `viterbiKBest`: List Viterbi: the k best state paths of a chain, exactly. `src/lib/pgm/inference/chain.ts:505` `omai-engine/pgm`
 
 ## pgm/learning
 
@@ -37,7 +37,7 @@ Learning graphical models from data, the `pgm.learning` namespace: parameter est
 The graphical model types, part of `omai-engine/pgm`: Bayes networks, Markov networks and factor graphs, linear-Gaussian networks and Gaussian Markov random fields, dynamic Bayes networks, hidden Markov models and linear dynamical systems, plate models and influence diagrams.
 
 - structure `bayesNet`: Discrete Bayesian network from nodes, parents and tables. `src/lib/pgm/models/bayes-net.ts:62` `omai-engine/pgm`
-- structure `hiddenMarkovModel`: Hidden Markov model with categorical or Gaussian emissions. `src/lib/pgm/models/state-space.ts:64` `omai-engine/pgm`
+- structure `hiddenMarkovModel`: Hidden Markov model with categorical or Gaussian emissions. `src/lib/pgm/models/state-space.ts:62` `omai-engine/pgm`
 
 ## pgm/structured
 

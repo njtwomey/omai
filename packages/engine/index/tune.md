@@ -12,7 +12,7 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 
 - estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:318` `omai-engine/tune`
 
-- algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:209` `omai-engine/tune`
+- algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:242` `omai-engine/tune`
 - algorithm `simulateSchedule`: Simulate successive halving, Hyperband or ASHA over learning curves with workers. `src/lib/tune/simulation.ts:127` `omai-engine/tune`
 - algorithm `studyAlgorithm`: A parameter search where each step is one trial. `src/lib/tune/tuning.ts:266` `omai-engine/tune`
 - algorithm `tpeAlgorithm`: TPE minimisation with the good and bad densities in every state. `src/lib/tune/tpe-loop.ts:118` `omai-engine/tune`

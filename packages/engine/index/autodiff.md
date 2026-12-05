@@ -2,15 +2,15 @@
 
 # autodiff
 
-Differentiation as function transforms, JAX style: reverse mode (`grad`, `vjp`, `valueAndGrad`), forward mode (`jvp`), Taylor mode for higher derivatives, Jacobians and Hessians, vectorisation (`vmap`), and the conformance checks (`checkPrimitive`, finite-difference gradient checks) every primitive passes. Differentiation is opt-in per call: outside a transform, tensors carry no graph.
+Differentiation as function transforms, JAX style: reverse mode (`grad`, `vjp`, `valueAndGrad`), forward mode (`jvp`), Taylor mode for higher derivatives, Jacobians and Hessians, vectorisation (`vmap`), and the conformance checks (`checkPrimitive`, finite-difference gradient checks) every primitive passes. Differentiation is opt-in per call: outside a transform, tensors carry no graph. The transforms that finish before they return run inside the arena of small tensors (`arena: false` turns it off for a call; a function that keeps a temporary past its call uses `retain`).
 
 - function `transforms.ts` (file): JAX-style grad, vjp, jvp, Jacobians and Hessians. `src/lib/autodiff/transforms.ts:1` `omai-engine/autodiff`
 
 - function `checkPrimitive`: Conformance test every primitive's jvp and vjp must pass. `src/lib/autodiff/check.ts:301` `omai-engine/autodiff`
-- function `checkpoint`: Gradient checkpointing: recompute the forward pass instead of storing it. `src/lib/autodiff/custom.ts:324` `omai-engine/autodiff`
-- function `customVjp`: Define a function with a hand-written reverse rule. `src/lib/autodiff/custom.ts:113` `omai-engine/autodiff`
-- function `grad`: Gradient of a scalar function of a pytree, like jax.grad. `src/lib/autodiff/transforms.ts:215` `omai-engine/autodiff`
-- function `hessian`: Hessian of a scalar function, forward over reverse. `src/lib/autodiff/transforms.ts:403` `omai-engine/autodiff`
+- function `checkpoint`: Gradient checkpointing: recompute the forward pass instead of storing it. `src/lib/autodiff/custom.ts:409` `omai-engine/autodiff`
+- function `customVjp`: Define a function with a hand-written reverse rule. `src/lib/autodiff/custom.ts:167` `omai-engine/autodiff`
+- function `grad`: Gradient of a scalar function of a pytree, like jax.grad. `src/lib/autodiff/transforms.ts:224` `omai-engine/autodiff`
+- function `hessian`: Hessian of a scalar function, forward over reverse. `src/lib/autodiff/transforms.ts:441` `omai-engine/autodiff`
 - function `taylorCoefficients`: Higher derivatives along a direction by Taylor-mode differentiation. `src/lib/autodiff/taylor.ts:234` `omai-engine/autodiff`
-- function `valueAndGrad`: A function's value and gradient in one pass. `src/lib/autodiff/transforms.ts:180` `omai-engine/autodiff`
-- function `vmap`: Vectorise a function over a batch axis, like jax.vmap. `src/lib/autodiff/vmap.ts:173` `omai-engine/autodiff`
+- function `valueAndGrad`: A function's value and gradient in one pass. `src/lib/autodiff/transforms.ts:188` `omai-engine/autodiff`
+- function `vmap`: Vectorise a function over a batch axis, like jax.vmap. `src/lib/autodiff/vmap.ts:176` `omai-engine/autodiff`

@@ -8,7 +8,7 @@ Probability distributions, scipy.stats and torch.distributions style: families t
 
 - structure `distribution.ts` (file): The Distribution contract: density, CDF, quantile, moments and sampling. `src/lib/dists/distribution.ts:1` `omai-engine/dists`
 
-- distribution `defineDistribution`: Define a new family from its log density, sampler and moments. `src/lib/dists/distribution.ts:177` `omai-engine/dists`
+- distribution `defineDistribution`: Define a new family from its log density, sampler and moments. `src/lib/dists/distribution.ts:180` `omai-engine/dists`
 
 ## dists/bijectors
 

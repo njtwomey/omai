@@ -43,7 +43,7 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - dataset `pinwheel`: Pinwheel arms labelled by arm, with the exact posterior. `src/lib/datasets/classification.ts:819` `omai-engine/datasets`
 - dataset `pinwheelDensity`: Pinwheel of swirled elongated Gaussians. `src/lib/datasets/densities.ts:243` `omai-engine/datasets`
 - dataset `ringDensity`: Concentric rings with exact log density and sampler. `src/lib/datasets/densities.ts:89` `omai-engine/datasets`
-- dataset `shapes`: Images of circles, squares and triangles with labels. `src/lib/datasets/images.ts:64` `omai-engine/datasets`
+- dataset `shapes`: Images of circles, squares and triangles with labels. `src/lib/datasets/images.ts:30` `omai-engine/datasets`
 - dataset `signedDistance`: Exact signed distance samples of sphere, box, torus or union shapes. `src/lib/datasets/neural-fields.ts:125` `omai-engine/datasets`
 - dataset `sineCurve`: Noisy sine regression with known function. `src/lib/datasets/regression-curves.ts:202` `omai-engine/datasets`
 - dataset `sparseCodedSignal`: Signals of a few atoms each over a unit-norm dictionary, codes and dictionary as truth. `src/lib/datasets/latent.ts:307` `omai-engine/datasets`

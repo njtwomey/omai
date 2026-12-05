@@ -18,7 +18,7 @@ Signal and image processing, scipy.signal and librosa style: windows, filter des
 Digital filter design and application, scipy.signal style, part of `omai-engine/signal`: FIR design by windows, frequency sampling and Parks-McClellan, IIR design from analog prototypes (Butterworth, Chebyshev, elliptic, Bessel) with minimum-order selection, filtering with transfer functions or second-order sections including zero-phase filtering, and frequency, group-delay and specification checks.
 
 - function `butter`: Butterworth IIR filter design. `src/lib/signal/filters/iir.ts:184` `omai-engine/signal`
-- function `sosfilt`: Apply a filter in second-order sections; lfilter takes a transfer function. `src/lib/signal/filters/apply.ts:269` `omai-engine/signal`
+- function `sosfilt`: Apply a filter in second-order sections; lfilter takes a transfer function. `src/lib/signal/filters/apply.ts:272` `omai-engine/signal`
 
 ## signal/image
 
@@ -30,4 +30,4 @@ Image processing, scipy.ndimage and scikit-image style, available as `omai-engin
 
 Wavelet transforms, matching pywt, part of `omai-engine/signal`: the discrete wavelet families and continuous wavelets, the discrete, stationary and continuous wavelet transforms with their inverses in one and two dimensions, and wavelet-shrinkage denoising.
 
-- function `cwt`: Continuous wavelet transform. `src/lib/signal/wavelets/cwt.ts:83` `omai-engine/signal`
+- function `cwt`: Continuous wavelet transform. `src/lib/signal/wavelets/cwt.ts:85` `omai-engine/signal`

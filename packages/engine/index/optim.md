@@ -7,7 +7,7 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 - structure `convolutional-sparse.ts` (file): Convolutional sparse coding and dictionary learning: filters, sparse maps, a signal. `src/lib/optim/convolutional-sparse.ts:1` `omai-engine/optim`
 - structure `transform.ts` (file): Optax-style gradient transformations composed with chain. `src/lib/optim/transform.ts:1` `omai-engine/optim`
 
-- function `adam`: Adam as a gradient transformation, like torch.optim.Adam. `src/lib/optim/adaptive.ts:69` `omai-engine/optim`
+- function `adam`: Adam as a gradient transformation, like torch.optim.Adam. `src/lib/optim/adaptive.ts:70` `omai-engine/optim`
 - function `admm`: Alternating direction method of multipliers. `src/lib/optim/admm.ts:290` `omai-engine/optim`
 - function `adviDecay`: ADVI's step-size decay k^(-1/2 + epsilon). `src/lib/optim/schedules.ts:175` `omai-engine/optim`
 - function `convolutionalDictionaryLearning`: Learn filters and sparse activation maps from a signal. `src/lib/optim/convolutional-sparse.ts:741` `omai-engine/optim`
@@ -15,10 +15,10 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 - function `convolutionalSynthesis`: Sum of filters convolved with sparse activation maps: the signal they make. `src/lib/optim/convolutional-sparse.ts:144` `omai-engine/optim`
 - function `fista`: Accelerated proximal gradient for composite objectives. `src/lib/optim/splitting.ts:246` `omai-engine/optim`
 - function `inverseSqrtDecay`: Inverse-square-root decay of a learning rate. `src/lib/optim/schedules.ts:156` `omai-engine/optim`
-- function `linprog`: Linear programming by simplex or interior point, scipy form. `src/lib/optim/linear-programming.ts:392` `omai-engine/optim`
+- function `linprog`: Linear programming by simplex or interior point, scipy form. `src/lib/optim/linear-programming.ts:393` `omai-engine/optim`
 - function `milp`: Mixed-integer linear programming by branch and bound. `src/lib/optim/integer.ts:464` `omai-engine/optim`
 - function `quadprog`: Convex quadratic programming by active set or interior point. `src/lib/optim/quadratic.ts:307` `omai-engine/optim`
-- function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:68` `omai-engine/optim`
+- function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:70` `omai-engine/optim`
 - function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:491` `omai-engine/optim`
 - function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:158` `omai-engine/optim`
 
@@ -38,7 +38,7 @@ Minimisation of functions of parameter trees, scipy.optimize style: the `minimiz
 - function `cmaes`: Covariance matrix adaptation evolution strategy. `src/lib/optim/minimize/cmaes.ts:327` `omai-engine/optim`
 - function `curveFit`: Fit a parametric curve to data by nonlinear least squares. `src/lib/optim/minimize/least-squares.ts:319` `omai-engine/optim`
 - function `differentialEvolution`: Population-based global minimiser. `src/lib/optim/minimize/differential-evolution.ts:454` `omai-engine/optim`
-- function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:486` `omai-engine/optim`
+- function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:509` `omai-engine/optim`
 - function `lbfgsb`: L-BFGS-B minimisation under box bounds. `src/lib/optim/minimize/lbfgsb.ts:575` `omai-engine/optim`
 - function `leastSquares`: Nonlinear least squares, scipy style, with bounds and robust losses. `src/lib/optim/minimize/least-squares.ts:263` `omai-engine/optim`
 - function `minimize`: Minimise an objective scipy-style with a method chosen by value. `src/lib/optim/minimize/minimizer.ts:127` `omai-engine/optim`

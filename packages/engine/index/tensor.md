@@ -2,7 +2,7 @@
 
 # tensor
 
-Arrays and differentiable primitives, numpy and torch.Tensor style: the `Tensor` type, dtypes, shapes and broadcasting, primitives with their derivative rules, backends, the operations (arithmetic, reductions, indexing, linear algebra basics) and pytrees. The `ops` folder is part of this entry point.
+Arrays and differentiable primitives, numpy and torch.Tensor style: the `Tensor` type, dtypes, shapes and broadcasting, primitives with their derivative rules, backends, the operations (arithmetic, reductions, indexing, linear algebra basics) and pytrees, and the arena that keeps the small arrays of a transform call in a few chunks (`inArena`, `retain`, `configureArena`). The `ops` folder is part of this entry point.
 
 - function `create.ts` (file): Tensor constructors: zeros, ones, full, arange, linspace, eye. `src/lib/tensor/create.ts:1` `omai-engine/tensor`
 
@@ -10,7 +10,7 @@ Arrays and differentiable primitives, numpy and torch.Tensor style: the `Tensor`
 - structure `tensor.ts` (file): The Tensor type, its constructors and conversions to plain arrays. `src/lib/tensor/tensor.ts:1` `omai-engine/tensor`
 
 - function `definePrimitive`: Declare a new operation with its kernel and derivative rules. `src/lib/tensor/primitive.ts:92` `omai-engine/tensor`
-- function `tensor`: Create a tensor from numbers or nested arrays, like numpy.array. `src/lib/tensor/tensor.ts:96` `omai-engine/tensor`
+- function `tensor`: Create a tensor from numbers or nested arrays, like numpy.array. `src/lib/tensor/tensor.ts:126` `omai-engine/tensor`
 - function `treeMap`: Map a function over the leaves of nested arrays and records. `src/lib/tensor/pytree.ts:154` `omai-engine/tensor`
 
 ## tensor/ops
