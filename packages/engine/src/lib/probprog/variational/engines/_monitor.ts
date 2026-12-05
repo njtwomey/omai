@@ -130,9 +130,15 @@ export function recentCentre(m: Monitor): { readonly centre: number; readonly sp
  * @returns Whether it is one.
  */
 export function blowsUp(m: Monitor, elbo: number, factor: number): boolean {
+  const recent = m.recent.data
+  if (recent.length < 10) return false
+  const centre = medianOf(recent)
+  const fall = centre - elbo
+  // The scale is at least the larger of the magnitude and one, so for a factor that is not negative a fall that is not
+  // above that is no blow-up whatever the spread, and the spread (a second sort) is read only for a fall that is.
+  if (factor >= 0 && !(fall > factor * Math.max(Math.abs(centre), 1))) return false
   const c = recentCentre(m)
-  if (c === undefined) return false
-  return c.centre - elbo > factor * Math.max(Math.abs(c.centre), c.spread, 1)
+  return c !== undefined && fall > factor * Math.max(Math.abs(c.centre), c.spread, 1)
 }
 
 /** The mean of the recent estimates (the last 31, or all of them before that): the run's ELBO at the end, or NaN before any estimate. */

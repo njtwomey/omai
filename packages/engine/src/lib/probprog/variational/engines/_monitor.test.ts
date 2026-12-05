@@ -190,7 +190,7 @@ describe('the SVI monitor', () => {
           expect(c.centre, `stream ${which}, step ${i}`).toBe(reference.centre)
           expect(c.spread, `stream ${which}, step ${i}`).toBe(reference.spread)
           // The blow-up rule is the same comparison with the same numbers.
-          for (const factor of [0.5, 3]) {
+          for (const factor of [-1, 0, 0.5, 3]) {
             const expected = reference.centre - e > factor * Math.max(Math.abs(reference.centre), reference.spread, 1)
             expect(blowsUp(m, e, factor)).toBe(expected)
           }
