@@ -71,3 +71,40 @@ at the end, because every sum's last bits move and fixtures and pins are regener
   an optional cap on the beam-search tree record.
 - The `beta` of the Bayesian optimisation loop (Srinivas) against `lowerConfidenceBound`'s width: rename the latter's parameter to
   `kappa` (scikit-optimize's name for the width).
+
+## 2026-12-05: questions the later rounds raised (open)
+
+Nothing below blocks the work; each was held, or done in the form that changes nothing by default. The reasoning and the recommendation of each
+item are in the finding or the report it names. Results of everything merged are bit-identical to the code before, except where the changelog
+entry says otherwise (section "Efficiency" of 0.1.14); the last-bit changes fall under the decision of 2026-11-28.
+
+**Behaviour and interface (a yes or a no).**
+
+1. Prolog event goals (`logic/resolution.ts`, DR-1, O1): make `goalBudget` default to 200. Recommendation (review): yes. The options `events: false` and `goalBudget` exist with the default unlimited, so event texts are unchanged until you say.
+2. Extended families and GAMLSS (`gam/extended.ts`, `gamlss.ts`): take the closed-form penalty determinant (drop `{ exact: true }` at four call sites). Beta regression with a tensor smooth 14.7 s to 2.4 s; the smoothing parameters drift 1e-9 to 1e-6 and the iteration count changes (14 against 18).
+3. GAM binomial performance iteration with a null or near-linear smooth never converges (41,810 criterion evaluations at lambda about e^28, where the criterion is rounding noise; the outer iteration converges in 12 steps on the same data). Fixing it changes results.
+4. SVM: drop `live` and `margins` from `SvcState`, `SvrState`, `NoveltyState` (D2; about 10 of 50 microseconds a step), and an on-demand LRU of kernel rows (needs a hyperparameter and a symmetry assumption for custom kernels).
+5. Prioritised sweeping: `state.queue` holds only live entries (queue 17,172 to 2,100 entries, 30% more per step; the field is documented and three pins would be retaken).
+6. Kink slopes now follow PyTorch (ELU and CELU at 0 give alpha and 1, leaky ReLU at 0 the negative-side slope, hard swish at +-3 gives -0.5 and 1.5): keep, or restore the old tie rule.
+7. `Method.defaults` may be a function of the session's contract, and a function contract is checked at the first session, not at `defineMethod`: keep.
+8. `laplaceAt` with a floored scale now ends `failed` (the Cholesky factor of a singular Hessian does not exist with the pairwise order of eight sums); should it handle the case?
+9. Vision running sums: the box-filter threshold `RUNNING_FROM = 9`, semi-global matching on the running route by default, the sub-pixel bound 3e-9, `blur` on the running route by default.
+10. `convolve` and `correlate`: `'direct'` stays the default for user calls and `'auto'` is the library callers' (review recommendation); `'auto'` everywhere is the alternative. Two callers could pass it: `optim/convolutional-sparse.ts`, `foundations/probability.ts`.
+11. The `matrixView` memo of the first NaN and infinity per float64 tensor assumes storage is not mutated after creation.
+
+**Held items of the reviews (each needs a decision before the work).**
+
+- Dynamics, RL and logic (`findings/dynamics-rl-logic-efficiency.md`, section 4): O2 a persistent append-only log in the core (`lib/trace/`; state field types change), O3 paged tabular tables, O4 `TabularMdp` as successor lists with the dense array as a lazy view, O5 typed paths for the named systems' fields, O6 iLQR over typed arrays, O7 a BOCPD truncation option (default off), O8 a banded LU kernel in `numerics/linalg/_banded.ts`.
+- Optimisation and learning (`findings/optim-learn-efficiency.md`): D3 the `auto` solver of `linearModel`, D4 quantile regression through the dual, D5 kernel ridge's `effectiveDf`, `looPress` and `residualStd` lazy (changes `params`) and its dual weights by triangular solves (last bits), D6 the spectral clustering eigensolver (Lanczos), D7 the agglomerative distance matrix out of the state or nearest-neighbour-chain order, D8 the basis pursuit ADMM tolerance, `bread` of `olsSummary` as a mirrored triangle with a Cholesky inverse (covariance last bits), the `dgemm(x, x, transposeA)` Gram sites on `weightedGram` (0 * Inf becomes NaN where `dgemm` skips zeros), `assign: 'batch'` as the default of mini-batch k-means, the `Float64Array.from(toFlat(...))` sweep (about 330 sites; the CLAUDE.md wording on plain loops in private kernels comes first).
+- Distributions, sampling, probabilistic programming (`findings/dists-sampling-probprog-efficiency.md`): exact Dirichlet quantiles (DS-6), a flat log-density method on `Distribution` (DS-8), random streams for `choice` and the compound counts (DS-11, DS-15), the multivariate normal `{ covariance }` sharing its Cholesky factor, the tanh cheap form up to |x| = 8 (4e-10), `resume` from the copy for checkpoints proven exact, NaN placement in the sorts of winsorize, lowess and cdfDistance, the EP running sum (keep, or revert to the exact sum; `docs/design/ep-message-store.md` for the store).
+- Neural networks, signals, graphs (`findings/nn-signal-graph-text-efficiency.md`): geometric skipping for the sparse random graphs as `method: 'skip'` and later the default (NS-10), the eigenvector sign convention of the spectral routines (NS-14), float32 for the fused recurrent cells, the allocation in `numerics/spatial/trees.ts` (kNN callers pin first), a truncated or randomised SVD for `ssa`.
+- Smoothing spline: weighted GCV following scipy (the GCV-chosen penalty already differs by 3e-5 in log10 lambda from the dense route).
+- `steppedRefinement` of the structure-from-motion code stops at 1e-15 and spends about five Levenberg-Marquardt steps (each a full SVD) after the error stops moving at five digits; loosening it changes every bundle and calibration tape.
+
+**Found, not changed.**
+
+- `agents/model-based.test.ts` 'with DQN learns the dry lake faster than plain DQN' passes on the code before the fused activations and fails after (input gradients move by 3e-16). Over seeds 1 to 8 (one greedy evaluation episode each) the old code gives MBPO 2 against plain DQN 2 and the new code 1 against 2, so the three-seed assertion passed by luck; a robust statistic (more seeds, the mean return over several episodes) is your call.
+- `cluster/hierarchical.ts`: a distance matrix with infinite or NaN entries, once only such pairs remain, gives nonsense merges (`[0, 0, Infinity, 2]`); the faster code reproduces it exactly.
+- Several L-BFGS-B based pins end at other points of flat valleys after any last-bit change (the fair-representation fit, a GP fit, a Bayesian loop): they were retaken, `docs/perf/pairwise-summation.md` lists them.
+
+**For the full run (the owner).** `make check` and `make fixtures-check`; `make ep-digest-check` and `make vi-digest-check` (the EP and VI digests were not run: summation order, the FDLIBM `erf` and `ndtr`, `logNdtr`, `erfcx`, the trigamma kernel, the softplus gradient and the EP running sums all move last bits; review what moved, then `--accept`); the suite once under `OMAI_ARENA_POISON=1`, and poison on by default in `vitest.config.ts` after that; `make setup` and `uv sync` for `trueskillthroughtime`. The folders `message-passing`, `probprog/ep`, `probprog/model` and `probprog/inference` were not run after the pairwise order of the sums.
