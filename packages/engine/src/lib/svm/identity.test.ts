@@ -94,7 +94,8 @@ function whole(
       t: number
       run: () => unknown
       stateAt: (t: number) => unknown
-      probe: (t: number, path: string) => unknown
+      // The estimator's own path type is narrower than a string: this table asks for the one path they all share.
+      probe: (t: number, path: never) => unknown
       fittedAt: (t: number) => { params: unknown }
     }
   },
@@ -109,7 +110,7 @@ function whole(
     tape: s.run(),
     steps,
     states: steps.map((t) => s.stateAt(t)),
-    probes: steps.map((t) => s.probe(t, 'model/support-vectors')),
+    probes: steps.map((t) => s.probe(t, 'model/support-vectors' as never)),
     params: steps.map((t) => s.fittedAt(t).params),
   })
 }

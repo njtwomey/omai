@@ -68,6 +68,22 @@ export function hingeArgmin(a: Float64Array, k: number, lower: number = -Infinit
   return Math.max(largest, lower)
 }
 
+/**
+ * A function of a state that remembers its value for the state it was last asked about: the readings of one state (the
+ * expansion, the margins, the gap) share an offset, and a state is never changed once a step has made it.
+ */
+function lastOf<T>(f: (s: SmoState) => T): (s: SmoState) => T {
+  let state: SmoState | undefined
+  let value: T | undefined
+  return (s) => {
+    if (s !== state) {
+      value = f(s)
+      state = s
+    }
+    return value as T
+  }
+}
+
 const sumOf = (v: ArrayLike<number>): number => {
   let s = 0
   for (let i = 0; i < v.length; i++) s += v[i] ?? 0
@@ -99,7 +115,7 @@ export function cSvcDual(
     selection: options.selection,
     shrinking: false,
   })
-  const rho = (s: SmoState): number => smoRho(s.alpha, s.grad, y, C)
+  const rho = lastOf((s: SmoState): number => smoRho(s.alpha, s.grad, y, C))
   return {
     n,
     algorithm,
@@ -149,10 +165,10 @@ export function nuSvcDual(
   const n = y.length
   const algorithm = nuSmoCore(nuSvcSource(K, y, nuSvcStart(y, nu), rows), { tol: options.tol })
   // Early on the margin can be zero or negative; the scaling is then left alone, so every state has a model.
-  const scaled = (s: SmoState): { rho: number; margin: number; r: number } => {
+  const scaled = lastOf((s: SmoState): { rho: number; margin: number; r: number } => {
     const { rho, margin } = nuRho(s.alpha, s.grad, y, 1)
     return { rho, margin, r: margin > 1e-12 ? margin : 1 }
-  }
+  })
   // The margins before the division by r, negated or not.
   const unscaled = (s: SmoState, rho: number, sign: 1 | -1): Float64Array => {
     const out = new Float64Array(n)
@@ -208,7 +224,7 @@ export function svrDual(
     selection: options.selection,
     shrinking: false,
   })
-  const rho = (s: SmoState): number => smoRho(s.alpha, s.grad, y, bounds)
+  const rho = lastOf((s: SmoState): number => smoRho(s.alpha, s.grad, y, bounds))
   // (K beta)_i from the gradient of the first block: G_i = (K beta)_i + epsilon - t_i.
   const residual = (s: SmoState, r: number, i: number): number =>
     (t[i] ?? 0) - ((s.grad[i] ?? 0) - epsilon + (t[i] ?? 0) - r)
@@ -258,7 +274,7 @@ export function nuSvrDual(K: Float64Array, t: Float64Array, C: number, nu: numbe
   const m = 2 * n
   const y = Float64Array.from({ length: m }, (_, i) => (i < n ? 1 : -1))
   const algorithm = nuSmoCore(nuSvrSource(K, t, C, nuSvrStart(n, C, nu)), { tol: options.tol })
-  const offset = (s: SmoState): number => nuRho(s.alpha, s.grad, y, C).rho
+  const offset = lastOf((s: SmoState): number => nuRho(s.alpha, s.grad, y, C).rho)
   const residuals = (s: SmoState, absolute: boolean): Float64Array => {
     const r = offset(s)
     const out = new Float64Array(n)
@@ -308,7 +324,7 @@ export function oneClassDual(K: Float64Array, nu: number, options: DualOptions):
     selection: options.selection,
     shrinking: false,
   })
-  const rho = (s: SmoState): number => smoRho(s.alpha, s.grad, ones, ones)
+  const rho = lastOf((s: SmoState): number => smoRho(s.alpha, s.grad, ones, ones))
   const quadOf = (s: SmoState): number => {
     let quad = 0
     for (let i = 0; i < n; i++) quad += (s.alpha[i] ?? 0) * (s.grad[i] ?? 0)
@@ -344,7 +360,7 @@ export function svddDual(K: Float64Array, C: number, options: DualOptions): Dual
     selection: options.selection,
     shrinking: false,
   })
-  const rho = (s: SmoState): number => smoRho(s.alpha, s.grad, ones, bounds)
+  const rho = lastOf((s: SmoState): number => smoRho(s.alpha, s.grad, ones, bounds))
   // alpha^T K alpha = 1/2 sum a_i (G_i + K_ii); the squared distance of x_i to the centre is alpha^T K alpha - G_i.
   const centre = (s: SmoState): number => {
     let q = 0
