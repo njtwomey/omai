@@ -48,6 +48,19 @@ describe('boundary value problems', () => {
     expect(capped.success).toBe(false)
   })
 
+  it('finds an unknown parameter with the solution: the problem with eigenvalue p, started from 3, gives pi and sin(pi x)', () => {
+    const f = (_x: Value, y: Value, p: Value): Value =>
+      concat([row(y, 1), neg(mul(mul(row(p, 0), row(p, 0)), row(y, 0)))], 0)
+    const b = (ya: Value, yb: Value, p: Value): Value =>
+      concat([row(ya, 0), sub(row(ya, 1), row(p, 0)), row(yb, 0)], 0)
+    const x = [0, 0.25, 0.5, 0.75, 1]
+    const y = tensor([x.map((s) => Math.sin(3 * s)), x.map((s) => 3 * Math.cos(3 * s))])
+    const r = solveBvp(f, b, x, y, { tol: 1e-6, p: [3] })
+    expect(r.success).toBe(true)
+    expect(Math.abs((r.p?.data[0] ?? 0) - Math.PI)).toBeLessThan(1e-4)
+    expect(Math.abs((r.sol(0.3).data[0] ?? 0) - Math.sin(Math.PI * 0.3))).toBeLessThan(1e-4)
+  })
+
   it('validates inputs', () => {
     expect(() =>
       solveBvp(

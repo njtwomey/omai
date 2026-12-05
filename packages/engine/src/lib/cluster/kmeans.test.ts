@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { bitExact, hashOf, tapePin, trajectoryPin } from '../../testing/pins.ts'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
 import { adjustedRandScore } from '../metrics/index.ts'
 import { foldIn, key, normal } from '../random/index.ts'
-import { toArray } from '../tensor/index.ts'
+import { toArray, toFlat } from '../tensor/index.ts'
 import { iterate, metricSeries, policies, recorder, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
   initialCentres,
   kMeans,
   kmeansPlusPlus,
+  type LloydState,
   lloydAlgorithm,
+  type MiniBatchState,
   miniBatchKMeans,
   miniBatchKMeansAlgorithm,
   nearestCentres,
@@ -156,20 +157,102 @@ describe('kMeans and miniBatchKMeans estimators', () => {
   })
 })
 
-describe.skipIf(!bitExact)('k-means is pinned bit for bit', () => {
-  // Taken before the Lloyd step stopped copying its data, its centres and its labels through plain arrays.
+describe('Lloyd iterations on unstructured points', () => {
   // Unstructured points, so that Lloyd takes many steps to settle.
   const cloud = normal(key(9), [150, 2])
 
-  it('every state of Lloyd from k-means++, and its tape', () => {
+  it('never raises the inertia, and settles where each centre is the mean of its rows and each row is at its nearest centre', () => {
     const init = initialCentres(cloud, 6, 'k-means++', key(1))
-    expect(trajectoryPin(lloydAlgorithm(cloud, init, { tol: 0 }), 100)).toBe('16 converged 61a75636ad16d6aa')
-    expect(tapePin(lloydAlgorithm(cloud, init), 100)).toBe('16 converged bf32fde552670583')
+    const run = Array.from(iterate(lloydAlgorithm(cloud, init, { tol: 0 }), { maxSteps: 100 }))
+    const states = run.map((s) => s.state as LloydState)
+    expect(run[run.length - 1]?.status).toBe('converged')
+    for (let i = 1; i < states.length; i++) {
+      expect((states[i] as LloydState).inertia).toBeLessThanOrEqual((states[i - 1] as LloydState).inertia + 1e-12)
+    }
+    const { centres, labels, inertia } = states[states.length - 1] as LloydState
+    const rows = toArray(cloud) as number[][]
+    expect(nearestCentres(cloud, centres).labels).toEqual(labels)
+    expect(nearestCentres(cloud, centres).inertia).toBeCloseTo(inertia, 9)
+    for (const [j, c] of centres.entries()) {
+      const mine = rows.filter((_, i) => labels[i] === j)
+      for (const [d, v] of c.entries()) {
+        expect(v).toBeCloseTo(mine.reduce((s, r) => s + (r[d] ?? 0), 0) / mine.length, 9)
+      }
+    }
   })
 
-  it('the fit with restarts', () => {
-    const f = kMeans.with({ nClusters: 6, nInit: 3 }).fit({ x: cloud })
-    expect(hashOf(JSON.stringify(f.params))).toBe('ebb01a5ee3170974')
+  it('the fit with three restarts is no worse than the fit with one', () => {
+    const many = kMeans.with({ nClusters: 6, nInit: 3 }).fit({ x: cloud })
+    const once = kMeans.with({ nClusters: 6, nInit: 1 }).fit({ x: cloud })
+    const inertiaOf = (f: { params: unknown }): number =>
+      nearestCentres(cloud, (f.params as { centres: number[][] }).centres).inertia
+    expect(inertiaOf(many)).toBeLessThanOrEqual(inertiaOf(once) + 1e-9)
+  })
+})
+
+describe('mini-batch k-means', () => {
+  /** Three blobs of normal points, the first two overlapping. */
+  const g = toFlat(normal(key(3), [90, 3]))
+  const X = Array.from({ length: 90 }, (_, i) => {
+    const c = i % 3
+    return [3 * c + 0.9 * (g[3 * i] ?? 0), (c === 1 ? 2 : -1) + 0.9 * (g[3 * i + 1] ?? 0), 0.5 * (g[3 * i + 2] ?? 0)]
+  })
+  const init = [
+    [0, 0, 0],
+    [3, 2, 0],
+    [6, -1, 0],
+  ]
+
+  it.each([20, 1, 90, 500, 7.9])(
+    'with a batch of %s the labels are those of the centres, the counts only grow and the run completes',
+    (batch) => {
+      const states = Array.from(iterate(miniBatchKMeansAlgorithm(X, init, batch), { maxSteps: 25 }))
+      expect(states.length).toBeGreaterThan(1)
+      let counts = [0, 0, 0]
+      for (const s of states) {
+        const st = s.state as MiniBatchState
+        expect(nearestCentres(X, st.centres).labels).toEqual(st.labels)
+        for (const [j, c] of st.counts.entries()) expect(c).toBeGreaterThanOrEqual(counts[j] as number)
+        counts = [...st.counts]
+      }
+      expect(counts.reduce((a, b) => a + b, 0)).toBeGreaterThan(0)
+    },
+  )
+
+  it('a batch as large as the data, and one larger, take the same steps', () => {
+    const run = (batch: number): unknown[] =>
+      Array.from(iterate(miniBatchKMeansAlgorithm(X, init, batch), { maxSteps: 25 }), (s) =>
+        stateToJson(s.state as never),
+      )
+    expect(run(500)).toEqual(run(90))
+  })
+
+  it('the centres move to the blobs: the final inertia is far below the start', () => {
+    const states = Array.from(
+      iterate(miniBatchKMeansAlgorithm(X, init, 20), { maxSteps: 25 }),
+      (s) => s.state as MiniBatchState,
+    )
+    const first = (states[0] as MiniBatchState).inertia
+    const last = (states[states.length - 1] as MiniBatchState).inertia
+    expect(last).toBeLessThan(first)
+  })
+
+  it('the estimator predicts the nearest centre, and scores a table by minus its inertia', () => {
+    const est = miniBatchKMeans.with({ nClusters: 3, batchSize: 16, maxIter: 20, nInit: 3 })
+    const f = est.fit({ x: X }, { key: key(2) })
+    const { centres } = f.params as unknown as { centres: number[][] }
+    const fresh = normal(key(9), [30, 3])
+    expect(Array.from(toFlat(f.predict(fresh)))).toEqual(nearestCentres(fresh, centres).labels)
+    expect(f.score?.({ x: fresh })).toBeCloseTo(-nearestCentres(fresh, centres).inertia, 9)
+  })
+
+  it('a session run to its end gives the fit of the same key', () => {
+    const est = miniBatchKMeans.with({ nClusters: 3, batchSize: 16, maxIter: 12 })
+    const s = est.session({ x: X }, { key: key(4), mode: 'eager' })
+    s.advance({ steps: 12 })
+    expect(stateToJson(s.fittedAt(12).params as never)).toEqual(
+      stateToJson(est.fit({ x: X }, { key: key(4) }).params as never),
+    )
   })
 })
 

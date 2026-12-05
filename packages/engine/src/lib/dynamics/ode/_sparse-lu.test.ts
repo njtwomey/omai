@@ -1,13 +1,10 @@
-// The sparse direct solver after its factor was packed into typed arrays, pinned against the map-based solver it replaced, bit for bit:
-// the old factorisation and solve are kept here as the reference and every solution of random systems (duplicate entries, stored
-// zeros, a pivot that has to move, a singular column) must have the same bits; and the boundary value problems that use the solver
-// are pinned by a hash of their whole solutions, taken from the code before the change.
+// The sparse direct solver (packed into typed arrays) against the map-based solver it replaced: the old factorisation and solve are
+// kept here as the reference, and every solution of random systems (duplicate entries, stored zeros, a pivot that has to move, a
+// singular column) must come out the same, since both add and subtract in the same order.
 import { describe, expect, it } from 'vitest'
-import { bitsPin, tapePin, trajectoryPin } from '../../../testing/pins.ts'
 import { type Key, key, normal, randint, split } from '../../random/index.ts'
-import { concat, mul, neg, sliceAxis, sub, type Tensor, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import { toFlat } from '../../tensor/index.ts'
 import { sparseLu, sparseLuSolve } from './_sparse-lu.ts'
-import { solveBvp, solveBvpAlgorithm } from './boundary.ts'
 
 /** The factorisation as it was: a map per row and one object per elimination (the reference). */
 function referenceLu(
@@ -156,78 +153,5 @@ describe('the packed sparse factor gives the bits of the map-based one', () => {
       Float64Array.from(b),
     )
     expect(Array.from(typed)).toEqual(Array.from(plain))
-  })
-})
-
-const row = (y: Value, i: number): Value => sliceAxis(y, 0, i, i + 1)
-
-/** A hash of whole solutions of boundary value problems (the mesh, the values, the sampled solution), taken before the change. */
-const PINS: Record<string, string> = {
-  capped: 'ba32a1582c166b52',
-  layer: '3414aec01a7be5b2',
-  'layer/states': '6 converged 95e2c2e98a332275',
-  'layer/tape': '6 converged 05ccc25fc8deb0dd',
-  parameter: '486ed3b98d35929b',
-  sine: 'f6ad04480c860408',
-  'sine/states': '5 converged 596f1e121b128ef2',
-  'sine/tape': '5 converged 2b511532a2a5f08a',
-}
-
-function bvpPins(): Record<string, string> {
-  const out: Record<string, string> = {}
-  {
-    // y'' = -y on [0, pi/2], y(0) = 0, y(pi/2) = 1.
-    const field = (_x: Value, y: Value): Value => concat([row(y, 1), neg(row(y, 0))], 0)
-    const bc = (ya: Value, yb: Value): Value => concat([row(ya, 0), sub(row(yb, 0), 1)], 0)
-    const x = [0, 0.4, 0.8, 1.2, Math.PI / 2]
-    const r = solveBvp(field, bc, x, tensor([x.map(() => 0.5), x.map(() => 1)]), { tol: 1e-8 })
-    out['sine'] = bitsPin([
-      tensor(Array.from(r.x)),
-      r.y,
-      r.yp,
-      r.sol(1),
-      r.sol(1, 1),
-      tensor(Array.from(r.rmsResiduals)),
-    ])
-    out['sine/states'] = trajectoryPin(
-      solveBvpAlgorithm(field, bc, x, tensor([x.map(() => 0.5), x.map(() => 1)]), { tol: 1e-8 }),
-      40,
-    )
-    out['sine/tape'] = tapePin(
-      solveBvpAlgorithm(field, bc, x, tensor([x.map(() => 0.5), x.map(() => 1)]), { tol: 1e-8 }),
-      40,
-    )
-  }
-  {
-    // A boundary layer: the mesh refines, and with a node budget the run stops early.
-    const eps = 1e-3
-    const f = (_x: Value, y: Value): Value => concat([row(y, 1), mul(row(y, 0), 1 / eps)], 0)
-    const bc = (ya: Value, yb: Value): Value => concat([sub(row(ya, 0), 1), row(yb, 0)], 0)
-    const x = [0, 0.25, 0.5, 0.75, 1]
-    const y = tensor([x.map(() => 0), x.map(() => 0)])
-    const good = solveBvp(f, bc, x, y, { tol: 1e-5 })
-    out['layer'] = bitsPin([tensor(Array.from(good.x)), good.y, good.yp, tensor(Array.from(good.rmsResiduals))])
-    out['layer/states'] = trajectoryPin(solveBvpAlgorithm(f, bc, x, y, { tol: 1e-5 }), 60)
-    out['layer/tape'] = tapePin(solveBvpAlgorithm(f, bc, x, y, { tol: 1e-5 }), 60)
-    const capped = solveBvp(f, bc, x, y, { tol: 1e-8, maxNodes: 10 })
-    out['capped'] = bitsPin([tensor(Array.from(capped.x)), capped.y])
-  }
-  {
-    // An unknown parameter: y'' + p^2 y = 0, y(0) = 0, y'(0) = p, y(1) = 0 (p = pi).
-    const f = (_x: Value, y: Value, p: Value): Value =>
-      concat([row(y, 1), neg(mul(mul(row(p, 0), row(p, 0)), row(y, 0)))], 0)
-    const bc = (ya: Value, yb: Value, p: Value): Value =>
-      concat([row(ya, 0), sub(row(ya, 1), row(p, 0)), row(yb, 0)], 0)
-    const x = [0, 0.25, 0.5, 0.75, 1]
-    const y = tensor([x.map((t) => Math.sin(3 * t)), x.map((t) => 3 * Math.cos(3 * t))])
-    const r = solveBvp(f, bc, x, y, { tol: 1e-6, p: [3] })
-    out['parameter'] = bitsPin([tensor(Array.from(r.x)), r.y, r.yp, r.p as Tensor])
-  }
-  return out
-}
-
-describe('boundary value problems, pinned', () => {
-  it('their whole solutions keep their bits', () => {
-    expect(bvpPins()).toEqual(PINS)
   })
 })
