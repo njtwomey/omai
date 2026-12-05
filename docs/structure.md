@@ -1799,7 +1799,8 @@ reedsolo (Reed-Solomon), scikit-commpy (convolutional encoding), antropy (Lempel
   the hierarchical softmax in `losses` uses), canonical codes, Shannon-Fano (Fano's splits and Shannon's cumulative code),
   expected length, prefix encoding and decoding.
 - `stream-coding.ts`: arithmetic coding (32-bit integer, pending bits) and carry-less range coding, with static and
-  adaptive frequency models; each coder also as a traced algorithm, one symbol per step (`arithmeticEncoderAlgorithm`,
+  adaptive frequency models (an adaptive model with whole-number increments keeps its cumulative counts in a Fenwick tree
+  of `base`, O(log K) a symbol); each coder also as a traced algorithm, one symbol per step (`arithmeticEncoderAlgorithm`,
   `arithmeticDecoderAlgorithm`, `rangeEncoderAlgorithm`, `rangeDecoderAlgorithm`) with the working interval, the bits
   against the information content and the adaptive counts on the tape, the output identical to the whole-message
   functions. `source-coding.ts` gained `prefixEncoderAlgorithm`.
@@ -3437,7 +3438,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   arithmetic, geometric, min, max), AMI (`adjustedMutualInfoScore`), V-measure, homogeneity and completeness;
   `purityScore`; B-cubed (`bCubed`, `bCubedF1`); contingency tables (`contingencyMatrix`).
 - `cluster-validity.ts`: silhouette (`silhouetteScore`, `silhouetteSamples`, any distance or precomputed),
-  Calinski-Harabasz, Davies-Bouldin and Dunn indices.
+  Calinski-Harabasz, Davies-Bouldin and Dunn indices; the silhouette and Dunn take their distances 256 rows at a time
+  through `cdist`, so memory is a block times n, not n^2.
 - `detection.ts`: IoU, GIoU, DIoU and CIoU of boxes (`boxIou`, `generalizedBoxIou`, `distanceBoxIou`,
   `completeBoxIou`), and `boxIouAt`, one overlap from flat boxes with no allocation (greedy suppression and matching use it); mean average precision (`detectionMeanAveragePrecision`: the COCO protocol with all twelve
   COCOeval statistics, crowds and size ranges; VOC all-point and 2007 11-point, with difficult objects).
