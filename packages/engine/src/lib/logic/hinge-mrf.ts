@@ -160,7 +160,12 @@ function solveInterior(
     const P = diag(concat([full([n], ridge), curvature], 0))
     const q = concat([zeros([n]), mul(weight, sub(1, square))], 0)
     const ub = concat([ones([n]), full([m], Number.POSITIVE_INFINITY)], 0)
-    return toFlat(quadprog({ P, q, G: aUb, h: bUb, ...eq, lb: zeros([width]), ub }, { method: qpInteriorPoint }).x)
+    return toFlat(
+      quadprog(
+        { P, q, G: aUb, h: bUb, ...(equalities.length > 0 ? { A: eq.aEq, b: eq.bEq } : {}), lb: zeros([width]), ub },
+        { method: qpInteriorPoint },
+      ).x,
+    )
   }
   return toFlat(
     linprog(
