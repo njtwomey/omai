@@ -6,12 +6,17 @@
  * entail it, found to a fixed point so recursion and cycles are handled), and the probability of the disjunction of the
  * proofs is computed exactly by weighted model counting: Shannon expansion on the facts with memoisation. Evidence
  * (atoms observed true or false) gives conditional probabilities, and the facts' probabilities are learned from observed
- * interpretations by EM, one iteration per step.
+ * interpretations by EM, one iteration per step. The proofs of a query can instead be compiled once to a decision-DNNF
+ * circuit and evaluated on tensors, so the success probability is a differentiable function of the facts' probabilities
+ * and of annotated disjunctions (mutually exclusive choices, such as a classifier's softmax), as in DeepProbLog.
  */
 
 import { type Json, maxOf, OmaiError } from '../base/index.ts'
+import { clip, div, maximum, sliceAxis, squeeze, sub, type TensorLike, tensor, type Value } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm, type TraceSchema } from '../trace/index.ts'
+import { type Circuit, compileDdnnf } from './circuit.ts'
 import { parseTerm } from './parse.ts'
+import type { Formula } from './propositional.ts'
 import { type Term, termToString } from './terms.ts'
 import { applySubstitution, matchTerm, type Substitution } from './unify.ts'
 
@@ -416,4 +421,186 @@ export function learnProbabilities(
   const { maxIterations, ...run } = options
   const { state } = runAlgorithm(probLogEmAlgorithm(program, observations), { ...run, maxSteps: maxIterations ?? 200 })
   return { probabilities: state.probabilities, logLikelihood: state.logLikelihood, iterations: state.iteration }
+}
+
+/** An annotated disjunction `p1::h1; ...; pn::hn`: mutually exclusive ground facts, at most one of which holds. */
+export interface AnnotatedDisjunction {
+  /** The name under which the probabilities of the heads are given to the evaluation. */
+  readonly name: string
+  /** The ground atoms of the choices. */
+  readonly heads: readonly string[]
+  /** Constant probabilities of the heads, summing to at most 1, used when the evaluation gives none under `name`. */
+  readonly probabilities?: readonly number[]
+}
+
+/** A probabilistic program that also has annotated disjunctions. */
+export interface DisjunctiveProgram extends ProbabilisticProgram {
+  readonly disjunctions?: readonly AnnotatedDisjunction[]
+}
+
+/** A query compiled to a circuit, to be evaluated on probabilities of the facts and the disjunctions. */
+export interface CompiledQuery {
+  /** The decision-DNNF circuit of the query's proofs, over the facts and the choice variables of the disjunctions. */
+  readonly circuit: Circuit
+  /** The probabilistic facts the proofs can use, by atom. */
+  readonly facts: readonly string[]
+  /** The names of the disjunctions the proofs can use. */
+  readonly disjunctions: readonly string[]
+  /**
+   * The success probability of the query, a tensor of the broadcast shape of the weights and differentiable in them.
+   * `weights` maps a fact's atom to its probability (default the program's) and a disjunction's name to the
+   * probabilities of its heads, along the last axis.
+   */
+  probability(weights: Readonly<Record<string, TensorLike>>): Value
+}
+
+const normalAtom = (atom: string): string => termToString(parseTerm(atom))
+
+/**
+ * Compile the proofs of a query to a circuit, once, for evaluation on many probabilities. Each annotated disjunction is
+ * encoded by stick-breaking: head `m` holds when the choice variable `b_m` is true and `b_1 ... b_(m-1)` are false,
+ * with `P(b_m) = p_m / (1 - p_1 - ... - p_(m-1))`, which gives the heads exactly their probabilities (and leaves the rest
+ * of the mass to none of them) while keeping the circuit over independent Bernoulli variables.
+ *
+ * @param program - The program, with optional annotated disjunctions.
+ * @param query - The ground query atom.
+ * @returns The compiled query.
+ * @throws OmaiError with code `value` for an invalid program, or a head that is also a probabilistic fact or in two disjunctions.
+ * @concept probabilistic-logic-programming
+ * @example
+ * ```ts
+ * import { compileProblogQuery } from 'omai-engine/logic'
+ * import { item } from 'omai-engine/tensor'
+ * const q = compileProblogQuery({ facts: [[0.5, 'a'], [0.5, 'b']], certain: [], rules: ['c :- a', 'c :- b'] }, 'c')
+ * item(q.probability({})) // => 0.75
+ * ```
+ */
+export function compileProblogQuery(program: DisjunctiveProgram, query: string): CompiledQuery {
+  const disjunctions = program.disjunctions ?? []
+  const names = new Set<string>()
+  const owner = new Map<string, readonly [number, number]>()
+  for (const [a, ad] of disjunctions.entries()) {
+    if (names.has(ad.name)) throw new OmaiError('value', `disjunction name ${ad.name} is used twice`)
+    names.add(ad.name)
+    if (ad.probabilities !== undefined && ad.probabilities.length !== ad.heads.length)
+      throw new OmaiError('value', `disjunction ${ad.name} needs one probability per head`)
+    for (const [m, head] of ad.heads.entries()) {
+      const atom = normalAtom(head)
+      if (owner.has(atom) || program.facts.some(([, f]) => normalAtom(f) === atom))
+        throw new OmaiError('value', `${atom} is a head of a disjunction and also another fact or head`)
+      owner.set(atom, [a, m])
+    }
+  }
+  const headAtoms = [...owner.keys()]
+  const extended: ProbabilisticProgram = {
+    ...program,
+    facts: [...program.facts, ...headAtoms.map((h) => [0.5, h] as const)],
+  }
+  const g = groundProbabilistic(extended)
+  const certain = program.certain.map((c) => termToString(parseTerm(c)))
+  const proofs = proofSets(g, certain)[normalAtom(query)] ?? []
+  const factCount = program.facts.length
+  const factVariable = (i: number): string => `fact:${i}`
+  const choice = (a: number, m: number): string => `choice:${a}:${m}`
+  const literal = (i: number): Formula => {
+    if (i < factCount) return { kind: 'var', name: factVariable(i) }
+    const [a, m] = owner.get(headAtoms[i - factCount] as string) as readonly [number, number]
+    const earlier: Formula[] = Array.from({ length: m }, (_, l) => ({
+      kind: 'not',
+      arg: { kind: 'var', name: choice(a, l) },
+    }))
+    return { kind: 'and', args: [{ kind: 'var', name: choice(a, m) }, ...earlier] }
+  }
+  const formula: Formula = {
+    kind: 'or',
+    args: proofs.map((p): Formula => ({ kind: 'and', args: p.map(literal) })),
+  }
+  const order = [
+    ...program.facts.map((_, i) => factVariable(i)),
+    ...disjunctions.flatMap((ad, a) => ad.heads.map((_, m) => choice(a, m))),
+  ]
+  const circuit = compileDdnnf(formula, { order })
+  const factAtoms = g.factNames.slice(0, factCount)
+  const used = new Set(circuit.variables)
+  const usedFacts = factAtoms.filter((_, i) => used.has(factVariable(i)))
+  const usedDisjunctions = disjunctions.filter((_, a) => circuit.variables.some((v) => v.startsWith(`choice:${a}:`)))
+  return {
+    circuit,
+    facts: usedFacts,
+    disjunctions: usedDisjunctions.map((ad) => ad.name),
+    probability: (weights) => {
+      for (const key of Object.keys(weights)) {
+        let known = names.has(key)
+        if (!known) {
+          try {
+            known = factAtoms.includes(normalAtom(key))
+          } catch {
+            known = false
+          }
+        }
+        if (!known) throw new OmaiError('value', `problogQueryProbability: no fact or disjunction named ${key}`)
+      }
+      const given = new Map<string, TensorLike>()
+      for (const [key, value] of Object.entries(weights)) given.set(names.has(key) ? key : normalAtom(key), value)
+      const probabilities: Record<string, TensorLike> = {}
+      for (const [i, atom] of factAtoms.entries()) {
+        if (!used.has(factVariable(i))) continue
+        probabilities[factVariable(i)] = given.get(atom) ?? program.facts[i]?.[0] ?? 0
+      }
+      for (const [a, ad] of disjunctions.entries()) {
+        if (!usedDisjunctions.includes(ad)) continue
+        const table = given.get(ad.name) ?? (ad.probabilities === undefined ? undefined : tensor([...ad.probabilities]))
+        if (table === undefined)
+          throw new OmaiError('value', `problogQueryProbability: no probabilities for disjunction ${ad.name}`)
+        const last = (ad.heads.length - 1) as number
+        let remaining: Value | number = 1
+        for (let m = 0; m <= last; m++) {
+          const p = squeeze(sliceAxis(table, -1, m, m + 1), -1)
+          probabilities[choice(a, m)] = clip(div(p, maximum(remaining, 1e-300)), 0, 1)
+          remaining = sub(remaining, p)
+        }
+      }
+      const count = circuit.evaluate(probabilities)
+      return typeof count === 'number' ? tensor(count) : count
+    },
+  }
+}
+
+/**
+ * The success probability of a query as a tensor, differentiable in the probabilities of the facts and the annotated
+ * disjunctions (DeepProbLog's semantics: the choices of a disjunction are mutually exclusive, such as the softmax output
+ * of a digit classifier). The query's proofs are compiled to a circuit and evaluated on the weights; compile once with
+ * {@link compileProblogQuery} when the same query is evaluated many times.
+ *
+ * @param program - The program, with optional annotated disjunctions.
+ * @param query - The ground query atom.
+ * @param weights - A fact's atom to its probability (default the program's), a disjunction's name to the probabilities of
+ *   its heads along the last axis; tensors broadcast over a batch.
+ * @returns The probability, a tensor of the broadcast shape.
+ * @throws OmaiError with code `value` for an invalid program or a weight for something the program does not have.
+ * @concept probabilistic-logic-programming
+ * @index function Differentiable ProbLog query probability with annotated disjunctions.
+ * @example
+ * ```ts
+ * import { problogQueryProbability } from 'omai-engine/logic'
+ * import { item } from 'omai-engine/tensor'
+ * // Two one-of-two digits d1 and d2; the sum is 1 when exactly one of them is 1.
+ * const program = {
+ *   facts: [],
+ *   certain: [],
+ *   rules: ['sum1 :- d1(1), d2(0)', 'sum1 :- d1(0), d2(1)'],
+ *   disjunctions: [
+ *     { name: 'd1', heads: ['d1(0)', 'd1(1)'] },
+ *     { name: 'd2', heads: ['d2(0)', 'd2(1)'] },
+ *   ],
+ * }
+ * item(problogQueryProbability(program, 'sum1', { d1: [0.9, 0.1], d2: [0.3, 0.7] })) // => 0.9 * 0.7 + 0.1 * 0.3
+ * ```
+ */
+export function problogQueryProbability(
+  program: DisjunctiveProgram,
+  query: string,
+  weights: Readonly<Record<string, TensorLike>> = {},
+): Value {
+  return compileProblogQuery(program, query).probability(weights)
 }
