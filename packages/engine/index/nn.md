@@ -2,12 +2,16 @@
 
 # nn
 
-Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`new nn.Linear(4, 8)`), blocks (attention, transformers, convolutional and recurrent cells), training loops, architecture description as structures, receptive-field analysis, the cost of a network from its description (parameters, multiply-adds, shapes), SWAG posteriors over weights, and decoding for sequence models. The functional, module, training and decoding folders are part of this entry point.
+Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`new nn.Linear(4, 8)`), blocks (attention, transformers, convolutional and recurrent cells), training loops, architecture description as structures, receptive-field analysis, the cost of a network from its description (parameters, multiply-adds, shapes), SWAG posteriors over weights, frame averaging for symmetry, and decoding for sequence models. The functional, module, training and decoding folders are part of this entry point.
 
 - function `init.ts` (file): Weight initialisers: Xavier, Kaiming, LeCun, orthogonal. `src/lib/nn/init.ts:1` `omai-engine/nn`
 
+- function `canonicalPose`: Canonical pose of a point cloud: principal axes signed by the third moment. `src/lib/nn/frames.ts:178` `omai-engine/nn`
 - function `describe`: A module as a drawable Structure: layers, shapes, parameters. `src/lib/nn/describe.ts:347` `omai-engine/nn`
+- function `frameAverage`: Average a function over PCA frames: exactly invariant or equivariant output. `src/lib/nn/frames.ts:252` `omai-engine/nn`
+- function `pcaFrames`: PCA frames of a point cloud: the principal axes with every sign choice, for frame averaging. `src/lib/nn/frames.ts:144` `omai-engine/nn`
 - function `summary`: A torchinfo-style text summary of a module. `src/lib/nn/describe.ts:475` `omai-engine/nn`
+- function `toFrame`: Coordinates of a point cloud in a frame: R^T (x - t). `src/lib/nn/frames.ts:213` `omai-engine/nn`
 
 ## nn/blocks
 

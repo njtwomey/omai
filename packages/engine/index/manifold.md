@@ -4,6 +4,8 @@
 
 Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF, a Guttman transform per step), Isomap, locally linear embedding, Laplacian eigenmaps and diffusion maps, t-SNE, UMAP, self-organising maps, and the measures of embedding quality (trustworthiness, continuity, the co-ranking matrix). The algorithms that produce an embedding observe it at every step as the `embedding` tensor.
 
+- function `intrinsicDimension`: Intrinsic dimension by TwoNN, maximum likelihood or correlation dimension. `src/lib/manifold/intrinsic-dimension.ts:195` `omai-engine/manifold`
+
 - estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:91` `omai-engine/manifold`
 - estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:277` `omai-engine/manifold`
 - estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:207` `omai-engine/manifold`

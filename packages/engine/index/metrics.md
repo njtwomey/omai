@@ -12,6 +12,7 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `evaluate`: Compute many metrics of the same predictions in one pass. `src/lib/metrics/foundations.ts:375` `omai-engine/metrics`
 - function `f1Score`: F1 score, with precision, recall and F-beta beside it. `src/lib/metrics/classification.ts:335` `omai-engine/metrics`
 - function `meanSquaredError`: Mean squared error; R2, MAE and the rest sit beside it. `src/lib/metrics/regression.ts:35` `omai-engine/metrics`
+- function `purity`: Purity and inverse purity of a clustering against labels. `src/lib/metrics/clustering.ts:524` `omai-engine/metrics`
 - function `r2Score`: Coefficient of determination. `src/lib/metrics/regression.ts:145` `omai-engine/metrics`
 - function `rocAucScore`: Area under the ROC curve; rocCurve gives the curve. `src/lib/metrics/curves.ts:185` `omai-engine/metrics`
 - function `sequenceAccuracyScore`: Share of label sequences predicted entirely right (sklearn-crfsuite sequence_accuracy_score). `src/lib/metrics/sequence-labelling.ts:227` `omai-engine/metrics`

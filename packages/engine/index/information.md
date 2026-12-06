@@ -10,3 +10,4 @@ Information theory and coding: entropies and divergences of distributions, estim
 - function `huffman`: Huffman code for a source distribution. `src/lib/information/source-coding.ts:325` `omai-engine/information`
 - function `mutualInformation`: Mutual information of a joint probability table. `src/lib/information/discrete.ts:275` `omai-engine/information`
 - function `plugInEntropy`: Entropy and mutual information estimated from samples. `src/lib/information/estimators.ts:65` `omai-engine/information`
+- function `prequentialCodelength`: Prequential codelength of labels with a code learned from the past. `src/lib/information/mdl.ts:273` `omai-engine/information`

@@ -18,6 +18,9 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 - function `linprog`: Linear programming by simplex or interior point, scipy form. `src/lib/optim/linear-programming.ts:393` `omai-engine/optim`
 - function `milp`: Mixed-integer linear programming by branch and bound. `src/lib/optim/integer.ts:464` `omai-engine/optim`
 - function `quadprog`: Convex quadratic programming by active set or interior point. `src/lib/optim/quadratic.ts:307` `omai-engine/optim`
+- function `riemannianAdam`: Riemannian Adam on the Poincare ball, the hyperboloid or the sphere. `src/lib/optim/riemannian.ts:265` `omai-engine/optim`
+- function `riemannianManifold`: Geometry of the Poincare ball, hyperboloid or sphere for Riemannian optimisers. `src/lib/optim/riemannian.ts:120` `omai-engine/optim`
+- function `riemannianSgd`: Riemannian SGD on the Poincare ball, the hyperboloid or the sphere. `src/lib/optim/riemannian.ts:215` `omai-engine/optim`
 - function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:70` `omai-engine/optim`
 - function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:491` `omai-engine/optim`
 - function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:158` `omai-engine/optim`
