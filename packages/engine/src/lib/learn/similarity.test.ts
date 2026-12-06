@@ -204,7 +204,23 @@ describe('procrustesSimilarity', () => {
     )
   })
 
-  it('refuses a constant representation', () => {
-    expect(() => procrustesSimilarity([[1], [1], [1]], gaussian(1, 3, 1))).toThrow(/no variance/)
+  it('is 0 for a representation with no variance, on either side, and is not thrown on rounding noise', () => {
+    const y = gaussian(1, 3, 1)
+    expect(procrustesSimilarity([[1], [1], [1]], y)).toBe(0)
+    expect(procrustesSimilarity(y, [[1], [1], [1]])).toBe(0)
+    expect(
+      procrustesSimilarity(
+        [
+          [0, 0],
+          [0, 0],
+          [0, 0],
+        ],
+        gaussian(2, 3, 2),
+      ),
+    ).toBe(0)
+    // A constant that is not exact in binary: the centred rows are 1e-17 of the values, not zero.
+    expect(procrustesSimilarity([[0.1], [0.1], [0.1], [0.1], [0.1], [0.1], [0.1]], gaussian(3, 7, 1))).toBe(0)
+    // Two representations that both lack variance.
+    expect(procrustesSimilarity([[1], [1], [1]], [[4], [4], [4]])).toBe(0)
   })
 })

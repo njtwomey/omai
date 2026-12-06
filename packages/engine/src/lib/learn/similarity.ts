@@ -206,10 +206,13 @@ export function pwcca(x: TensorLike, y: TensorLike, options: CanonicalCorrelatio
  * rotation of Y. It is 1 when one representation is a rotation, reflection or isotropic scaling (plus a shift) of the
  * other, and unlike CCA it is not invariant to stretching a direction. Ding et al.'s distance is 2 - 2 times it.
  *
+ * A representation with no variance (every row equal, up to rounding) has nothing to rotate onto the other: the
+ * normalisation divides by zero. The limit is taken instead, 0, the similarity of a representation that carries none of
+ * the other's structure (the distance is then 2), so a comparison of a collapsed layer returns a number and not an error.
+ *
  * @param x - The first representation `[n, d1]`.
  * @param y - The second representation of the same examples `[n, d2]`.
- * @returns The similarity, in [0, 1].
- * @throws OmaiError with code `value` when a representation has no variance.
+ * @returns The similarity, in [0, 1]; 0 when either representation has no variance.
  * @concept representation-learning
  * @index function Orthogonal Procrustes similarity between two representations.
  * @example
@@ -219,6 +222,8 @@ export function pwcca(x: TensorLike, y: TensorLike, options: CanonicalCorrelatio
  * // A quarter turn, a scaling by 3 and a shift leave the similarity at 1.
  * const y = x.map(([a, b]) => [3 * -b + 7, 3 * a - 2])
  * Math.round(procrustesSimilarity(x, y) * 1e9) / 1e9 // => 1
+ * // A constant representation has no variance: 0.
+ * procrustesSimilarity([[1], [1], [1]], [[0], [1], [2]]) // => 0
  * ```
  */
 export function procrustesSimilarity(x: TensorLike, y: TensorLike): number {
@@ -227,7 +232,10 @@ export function procrustesSimilarity(x: TensorLike, y: TensorLike): number {
   const cy = centred(y, 'procrustesSimilarity')
   const fx = toFlat(norm(cx))[0] ?? 0
   const fy = toFlat(norm(cy))[0] ?? 0
-  if (!(fx > 0 && fy > 0)) throw new OmaiError('value', 'procrustesSimilarity: a representation has no variance')
+  // No variance: the centred norm is zero or rounding noise on the size of the values.
+  const lacksVariance = (centredNorm: number, raw: TensorLike): boolean =>
+    !(centredNorm > 1e-12 * (toFlat(norm(asTensor(raw)))[0] ?? 0))
+  if (lacksVariance(fx, x) || lacksVariance(fy, y)) return 0
   // The scale of the orthogonal Procrustes fit is the nuclear norm of X^T Y.
   return toFlat(orthogonalProcrustes(div(cx, fx), div(cy, fy)).scale)[0] ?? Number.NaN
 }

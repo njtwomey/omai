@@ -174,14 +174,36 @@ describe('anisotropy', () => {
     expect(anisotropy(z.map((r) => r.map((v) => v + 5)))).toBeGreaterThan(0.9)
   })
 
-  it('refuses a zero row and a single row', () => {
-    expect(() =>
+  it('is NaN when a row is zero (the cosine is undefined), 1 for a nonzero constant representation, and refuses a single row', () => {
+    expect(
       anisotropy([
         [0, 0],
         [1, 1],
       ]),
-    ).toThrow(/zero/)
-    expect(() => anisotropy([[1, 1]])).toThrow()
+    ).toBeNaN()
+    expect(
+      anisotropy([
+        [1, 2],
+        [3, 4],
+        [0, 0],
+        [-1, 5],
+      ]),
+    ).toBeNaN()
+    expect(
+      anisotropy([
+        [0, 0],
+        [0, 0],
+        [0, 0],
+      ]),
+    ).toBeNaN()
+    expect(
+      anisotropy([
+        [2, -1],
+        [2, -1],
+        [2, -1],
+      ]),
+    ).toBeCloseTo(1, 12)
+    expect(() => anisotropy([[1, 1]])).toThrow(/at least 2/)
   })
 })
 

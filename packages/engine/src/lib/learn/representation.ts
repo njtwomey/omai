@@ -147,9 +147,13 @@ export function effectiveRank(x: TensorLike, options: EffectiveRankOptions = {})
  * that fill a cone rather than the whole sphere have a large positive value; 0 is isotropic, and a collapse is 1. The
  * pairs are summed in closed form, (|sum of unit rows|^2 - n) / (n (n - 1)).
  *
- * @param z - Representations `[n, d]` with n at least 2 and no zero row.
- * @returns The mean pairwise cosine similarity, in [-1/(n-1), 1].
- * @throws OmaiError with code `value` when a row is zero.
+ * A zero row has no direction, so the cosine of a pair that holds one is undefined and so is the mean: the result is NaN
+ * (an all-zero representation, or any representation with a zero row), not an error, so a sweep over checkpoints can keep
+ * going and mark the point. Rows that are equal but not zero (a constant representation) are a collapse, 1.
+ *
+ * @param z - Representations `[n, d]` with n at least 2.
+ * @returns The mean pairwise cosine similarity, in [-1/(n-1), 1], or NaN when a row is zero.
+ * @throws OmaiError with code `shape` for fewer than two rows.
  * @concept representation-learning
  * @index function Anisotropy: the mean cosine similarity over all pairs of rows.
  * @example
@@ -157,13 +161,15 @@ export function effectiveRank(x: TensorLike, options: EffectiveRankOptions = {})
  * import { anisotropy } from 'omai-engine/learn'
  * anisotropy([[1, 0], [0, 1], [-1, 0], [0, -1]]) // => -0.3333333333333333
  * anisotropy([[1, 0], [2, 0], [3, 0]]) // => 1
+ * // A zero row has no direction: the mean cosine is undefined.
+ * anisotropy([[0, 0], [1, 1]]) // => NaN
  * ```
  */
 export function anisotropy(z: TensorLike): number {
   const { n } = matrixView(z, 'anisotropy', { minSamples: 2 })
   const t = asTensor(z)
   const lengths = norm(t, 2, 1, true)
-  if (toFlat(lengths).some((v) => !(v > 0))) throw new OmaiError('value', 'anisotropy: a row is zero')
+  if (toFlat(lengths).some((v) => !(v > 0))) return Number.NaN
   const total = toFlat(sum(square(sum(div(t, lengths), 0))))[0] ?? 0
   return (total - n) / (n * (n - 1))
 }
