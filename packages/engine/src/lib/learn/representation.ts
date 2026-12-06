@@ -3,12 +3,13 @@
  * properties contrastive losses optimise (positive pairs close, the whole set spread evenly on the sphere), the effective
  * rank of Roy and Vetterli (2007), which counts the dimensions a representation actually uses (a collapse shows as a rank
  * near one), and centred kernel alignment (Kornblith et al. 2019), a similarity between two representations of the same
- * examples that is invariant to rotations and isotropic scaling.
+ * examples that is invariant to rotations and isotropic scaling, and the anisotropy of Ethayarajh (2019), the mean cosine
+ * similarity over all pairs of rows. The CCA family of similarity indices is in `similarity.ts`.
  */
 
 import { OmaiError } from '../base/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
-import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { asTensor, div, mean, norm, square, sub, sum, type TensorLike, toFlat } from '../tensor/index.ts'
 import { squaredDistances } from './_shared.ts'
 import { matrixView } from './validation.ts'
 
@@ -93,23 +94,44 @@ export function uniformity(x: TensorLike, t = 2, options: RepresentationOptions 
   return Math.log(total / pairs)
 }
 
+/** Options of {@link effectiveRank}. */
+export interface EffectiveRankOptions {
+  /** Subtract the column means first, so the rank measures the spread and not the offset (default false). */
+  readonly centre?: boolean
+  /**
+   * When the total variance of the rows (the trace of their covariance, about the column means whichever `centre` is)
+   * is below this, return 0: a collapsed encoder's numerical noise then does not read as full rank. Without it, an
+   * all-zero matrix is refused.
+   */
+  readonly varianceFloor?: number
+}
+
 /**
  * The effective rank (Roy and Vetterli 2007; the quantity RankMe uses): exp of the entropy of the normalised singular
  * values p_i = s_i / sum s. It is the number of dimensions a representation uses, between 1 (a collapse onto a line) and
  * min(n, d) (all directions equally).
  *
- * @param x - Representations `[n, d]` (centre them first to measure the spread rather than the offset).
+ * @param x - Representations `[n, d]` (centre them first, or pass `centre`, to measure the spread rather than the offset).
+ * @param options - Whether to centre, and the variance below which the rank is 0.
  * @returns The effective rank.
  * @concept representation-learning
  * @example
  * ```ts
  * import { effectiveRank } from 'omai-engine/learn'
  * effectiveRank([[1, 0], [0, 1]]) // => 2
+ * // The rows of a collapsed encoder differ only by noise, below the floor: 0.
+ * effectiveRank([[3, 4], [3, 4 + 1e-9]], { centre: true, varianceFloor: 1e-6 }) // => 0
  * ```
  */
-export function effectiveRank(x: TensorLike): number {
+export function effectiveRank(x: TensorLike, options: EffectiveRankOptions = {}): number {
   matrixView(x, 'effectiveRank')
-  const s = toFlat(svd(asTensor(x)).s)
+  const t = asTensor(x)
+  const deviations = sub(t, mean(t, 0, true))
+  if (options.varianceFloor !== undefined) {
+    const variance = toFlat(sum(square(deviations)))[0] ?? 0
+    if (variance / (t.shape[0] ?? 1) < options.varianceFloor) return 0
+  }
+  const s = toFlat(svd(options.centre === true ? deviations : t).s)
   const total = s.reduce((a, b) => a + b, 0)
   if (!(total > 0)) throw new OmaiError('value', 'effectiveRank: the matrix is zero')
   let h = 0
@@ -118,6 +140,32 @@ export function effectiveRank(x: TensorLike): number {
     if (p > 0) h -= p * Math.log(p)
   }
   return Math.exp(h)
+}
+
+/**
+ * Anisotropy (the baseline of Ethayarajh 2019): the mean cosine similarity over all pairs of distinct rows. Embeddings
+ * that fill a cone rather than the whole sphere have a large positive value; 0 is isotropic, and a collapse is 1. The
+ * pairs are summed in closed form, (|sum of unit rows|^2 - n) / (n (n - 1)).
+ *
+ * @param z - Representations `[n, d]` with n at least 2 and no zero row.
+ * @returns The mean pairwise cosine similarity, in [-1/(n-1), 1].
+ * @throws OmaiError with code `value` when a row is zero.
+ * @concept representation-learning
+ * @index function Anisotropy: the mean cosine similarity over all pairs of rows.
+ * @example
+ * ```ts
+ * import { anisotropy } from 'omai-engine/learn'
+ * anisotropy([[1, 0], [0, 1], [-1, 0], [0, -1]]) // => -0.3333333333333333
+ * anisotropy([[1, 0], [2, 0], [3, 0]]) // => 1
+ * ```
+ */
+export function anisotropy(z: TensorLike): number {
+  const { n } = matrixView(z, 'anisotropy', { minSamples: 2 })
+  const t = asTensor(z)
+  const lengths = norm(t, 2, 1, true)
+  if (toFlat(lengths).some((v) => !(v > 0))) throw new OmaiError('value', 'anisotropy: a row is zero')
+  const total = toFlat(sum(square(sum(div(t, lengths), 0))))[0] ?? 0
+  return (total - n) / (n * (n - 1))
 }
 
 /** Options of {@link cka}. */

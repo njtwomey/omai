@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
-import { alignment, cka, effectiveRank, uniformity } from './representation.ts'
+import { alignment, anisotropy, cka, effectiveRank, uniformity } from './representation.ts'
 
 const gaussian = (seed: number, n: number, d: number): number[][] => {
   const z = toFlat(normal(key(seed), [n * d]))
@@ -132,5 +132,74 @@ describe('centred kernel alignment', () => {
     expect(cka(x, squashed)).toBeGreaterThan(cka(x, y))
     expect(cka(x, squashed)).toBeLessThan(1)
     expect(() => cka(x, y.slice(0, 10))).toThrow()
+  })
+})
+
+describe('anisotropy', () => {
+  it('is -1/(n-1) for the corners of a symmetric star and 1 for a collapse', () => {
+    expect(
+      anisotropy([
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ]),
+    ).toBeCloseTo(-1 / 3, 12)
+    expect(
+      anisotropy([
+        [1, 0],
+        [2, 0],
+        [5, 0],
+      ]),
+    ).toBeCloseTo(1, 12)
+  })
+
+  it('equals the mean of the pairwise cosines, whatever the scale of each row', () => {
+    const z = gaussian(31, 12, 4)
+    let total = 0
+    let pairs = 0
+    for (let i = 0; i < z.length; i++)
+      for (let j = i + 1; j < z.length; j++) {
+        const dot = (z[i] as number[]).reduce((s, v, k) => s + v * ((z[j] as number[])[k] as number), 0)
+        total += dot / (Math.hypot(...(z[i] as number[])) * Math.hypot(...(z[j] as number[])))
+        pairs++
+      }
+    expect(anisotropy(z)).toBeCloseTo(total / pairs, 12)
+    expect(anisotropy(z.map((r, i) => r.map((v) => v * (1 + i))))).toBeCloseTo(total / pairs, 12)
+  })
+
+  it('is near 0 for isotropic noise and large once a common offset is added', () => {
+    const z = gaussian(32, 300, 8)
+    expect(Math.abs(anisotropy(z))).toBeLessThan(0.05)
+    expect(anisotropy(z.map((r) => r.map((v) => v + 5)))).toBeGreaterThan(0.9)
+  })
+
+  it('refuses a zero row and a single row', () => {
+    expect(() =>
+      anisotropy([
+        [0, 0],
+        [1, 1],
+      ]),
+    ).toThrow(/zero/)
+    expect(() => anisotropy([[1, 1]])).toThrow()
+  })
+})
+
+describe('effectiveRank options', () => {
+  it('centring removes the offset that makes raw rows look rank one', () => {
+    const z = gaussian(33, 200, 4).map((r) => r.map((v) => v + 50))
+    expect(effectiveRank(z)).toBeLessThan(1.2)
+    expect(effectiveRank(z, { centre: true })).toBeGreaterThan(3.5)
+  })
+
+  it('returns 0 below the variance floor and the rank above it', () => {
+    const collapsed = [
+      [3, 4],
+      [3, 4 + 1e-9],
+      [3 + 1e-9, 4],
+    ]
+    expect(effectiveRank(collapsed, { centre: true, varianceFloor: 1e-6 })).toBe(0)
+    const z = gaussian(34, 100, 3)
+    expect(effectiveRank(z, { centre: true, varianceFloor: 1e-6 })).toBeCloseTo(effectiveRank(z, { centre: true }), 12)
   })
 })

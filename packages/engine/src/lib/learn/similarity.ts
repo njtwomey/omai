@@ -1,0 +1,233 @@
+/**
+ * Similarity indices between two representations of the same examples, the CCA family beside `cka`: the canonical
+ * correlations of Hotelling (all of them at once, in closed form from orthonormal bases of the two column spaces), their
+ * mean, SVCCA (Raghu et al. 2017, which first keeps the directions that hold most of each representation's variance),
+ * projection-weighted CCA (Morcos et al. 2018, which weights each canonical correlation by how much of the first
+ * representation its variate accounts for) and the orthogonal Procrustes similarity (Ding et al. 2021). Each index is
+ * invariant to rotations of either representation; the CCA ones to any invertible linear map.
+ */
+
+import { OmaiError } from '../base/index.ts'
+import { orthogonalProcrustes } from '../numerics/geometry/index.ts'
+import { svd } from '../numerics/linalg/index.ts'
+import {
+  abs,
+  asTensor,
+  div,
+  matmul,
+  mean,
+  minimum,
+  norm,
+  sliceAxis,
+  sub,
+  sum,
+  type TensorLike,
+  toFlat,
+  transpose,
+  type Value,
+} from '../tensor/index.ts'
+import { matrixView } from './validation.ts'
+
+/** Options of {@link canonicalCorrelations} and {@link meanCca}. */
+export interface CanonicalCorrelationOptions {
+  /** A direction of the column space counts when its singular value exceeds this share of the largest (default 1e-8). */
+  readonly tolerance?: number
+}
+
+/** The matrix with its column means removed. */
+function centred(x: TensorLike, who: string): Value {
+  matrixView(x, who, { minSamples: 2 })
+  const t = asTensor(x)
+  return sub(t, mean(t, 0, true))
+}
+
+/**
+ * An orthonormal basis `[n, k]` of the column space of the centred matrix, with its singular values: the left singular
+ * vectors whose singular values exceed `tolerance` of the largest, or, given `energy`, the fewest that hold that share of
+ * the squared singular values (the SVD step of SVCCA).
+ */
+function basisOf(x: Value, tolerance: number, energy?: number): Value {
+  const { u, s } = svd(x)
+  const values = toFlat(s)
+  const top = values[0] ?? 0
+  if (!(top > 0)) throw new OmaiError('value', 'the representation has no variance')
+  let k = 0
+  if (energy === undefined) {
+    while (k < values.length && (values[k] ?? 0) > tolerance * top) k++
+  } else {
+    const total = values.reduce((a, v) => a + v * v, 0)
+    let kept = 0
+    while (k < values.length && kept < energy * total) kept += (values[k++] ?? 0) ** 2
+  }
+  return sliceAxis(u, 1, 0, Math.max(1, k))
+}
+
+/** The canonical correlations of two orthonormal bases, with the rotations of each side: Qx^T Qy = A diag(rho) B^T. */
+function correlate(qx: Value, qy: Value): { readonly rho: Value; readonly a: Value } {
+  const { u, s } = svd(matmul(transpose(qx), qy))
+  return { rho: minimum(s, 1), a: u }
+}
+
+function checkPair(who: string, x: TensorLike, y: TensorLike): void {
+  const a = matrixView(x, who, { minSamples: 2 })
+  const b = matrixView(y, who, { minSamples: 2 })
+  if (a.n !== b.n) throw new OmaiError('shape', `${who}: the representations must describe the same examples`)
+}
+
+/**
+ * All the canonical correlations of two representations of the same n examples (Hotelling's CCA): centre both, take an
+ * orthonormal basis of each column space by SVD, and return the singular values of Qx^T Qy, largest first. The closed form
+ * costs three small SVDs where the iterative `cca` of `decomposition` runs one component at a time.
+ *
+ * @param x - The first representation `[n, d1]`.
+ * @param y - The second representation of the same examples `[n, d2]`.
+ * @param options - The rank tolerance.
+ * @returns The correlations (at most min(rank x, rank y) of them), in [0, 1], descending.
+ * @throws OmaiError with code `shape` when the numbers of examples differ.
+ * @concept representation-learning
+ * @index function All canonical correlations of two representations, in closed form.
+ * @example
+ * ```ts
+ * import { canonicalCorrelations } from 'omai-engine/learn'
+ * // The second representation is the first one rotated by a quarter turn and doubled: every correlation is 1.
+ * const x = [[1, 0], [0, 1], [2, 1], [1, 3], [-1, 2]]
+ * const y = [[0, 2], [-2, 0], [-2, 4], [-6, 2], [-4, -2]]
+ * canonicalCorrelations(x, y).map((r) => Math.round(r * 1e9) / 1e9) // => [1, 1]
+ * ```
+ */
+export function canonicalCorrelations(
+  x: TensorLike,
+  y: TensorLike,
+  options: CanonicalCorrelationOptions = {},
+): number[] {
+  checkPair('canonicalCorrelations', x, y)
+  const tolerance = options.tolerance ?? 1e-8
+  const qx = basisOf(centred(x, 'canonicalCorrelations'), tolerance)
+  const qy = basisOf(centred(y, 'canonicalCorrelations'), tolerance)
+  return toFlat(correlate(qx, qy).rho)
+}
+
+/**
+ * The mean canonical correlation, invariant to any invertible linear map of either representation.
+ *
+ * @param x - The first representation `[n, d1]`.
+ * @param y - The second representation of the same examples `[n, d2]`.
+ * @param options - The rank tolerance.
+ * @returns The mean of {@link canonicalCorrelations}, in [0, 1].
+ * @concept representation-learning
+ * @example
+ * ```ts
+ * import { meanCca } from 'omai-engine/learn'
+ * const x = [[1, 0], [0, 1], [2, 1], [1, 3], [-1, 2]]
+ * // An invertible linear map of the first representation: the mean correlation is still 1.
+ * const y = x.map(([a, b]) => [a + 2 * b, 3 * b])
+ * Math.round(meanCca(x, y) * 1e9) / 1e9 // => 1
+ * ```
+ */
+export function meanCca(x: TensorLike, y: TensorLike, options: CanonicalCorrelationOptions = {}): number {
+  const rho = canonicalCorrelations(x, y, options)
+  return rho.reduce((a, v) => a + v, 0) / rho.length
+}
+
+/** Options of {@link svcca}. */
+export interface SvccaOptions {
+  /** The share of each representation's variance (squared singular values) the kept directions hold (default 0.99). */
+  readonly energy?: number
+}
+
+/**
+ * SVCCA (Raghu, Gilmer, Yosinski and Sohl-Dickstein 2017): keep, in each representation, the fewest singular directions
+ * that hold `energy` of its variance (which removes the low-variance directions, mostly noise, that CCA would otherwise
+ * weight as heavily as the signal), then the mean canonical correlation of what is left.
+ *
+ * @param x - The first representation `[n, d1]`.
+ * @param y - The second representation of the same examples `[n, d2]`.
+ * @param options - The energy share.
+ * @returns The mean canonical correlation of the reduced representations, in [0, 1].
+ * @concept representation-learning
+ * @index function SVCCA similarity: mean CCA after keeping the top singular directions.
+ * @example
+ * ```ts
+ * import { svcca } from 'omai-engine/learn'
+ * // One strong direction and one weak one in each: at 90% energy only the strong ones are compared.
+ * const x = [[10, 0.1], [-10, 0.2], [5, -0.1], [-5, -0.2]]
+ * const y = [[20, -0.3], [-20, 0.1], [10, 0.3], [-10, -0.1]]
+ * Math.round(svcca(x, y, { energy: 0.9 }) * 1e3) / 1e3 // => 1
+ * ```
+ */
+export function svcca(x: TensorLike, y: TensorLike, options: SvccaOptions = {}): number {
+  checkPair('svcca', x, y)
+  const energy = options.energy ?? 0.99
+  if (!(energy > 0 && energy <= 1)) throw new OmaiError('value', 'svcca: energy must be in (0, 1]')
+  const qx = basisOf(centred(x, 'svcca'), 1e-8, energy)
+  const qy = basisOf(centred(y, 'svcca'), 1e-8, energy)
+  const rho = toFlat(correlate(qx, qy).rho)
+  return rho.reduce((a, v) => a + v, 0) / rho.length
+}
+
+/**
+ * Projection-weighted CCA (Morcos, Raghu and Bengio 2018): the canonical correlations weighted by how much of the first
+ * representation each canonical variate accounts for, alpha_i = sum_j |<h_i, x_j>| over the (centred) units x_j of x and the
+ * unit-norm variates h_i of x's side, normalised to sum to 1, so a correlation carried by a direction that x barely uses
+ * counts for little. The weights are those of the first argument, so the index is not symmetric.
+ *
+ * @param x - The first representation `[n, d1]`, whose units set the weights.
+ * @param y - The second representation of the same examples `[n, d2]`.
+ * @param options - The rank tolerance.
+ * @returns The weighted mean of the canonical correlations, in [0, 1].
+ * @concept representation-learning
+ * @index function Projection-weighted CCA similarity.
+ * @example
+ * ```ts
+ * import { pwcca } from 'omai-engine/learn'
+ * const x = [[1, 0], [0, 1], [2, 1], [1, 3], [-1, 2]]
+ * Math.round(pwcca(x, x) * 1e9) / 1e9 // => 1
+ * ```
+ */
+export function pwcca(x: TensorLike, y: TensorLike, options: CanonicalCorrelationOptions = {}): number {
+  checkPair('pwcca', x, y)
+  const tolerance = options.tolerance ?? 1e-8
+  const cx = centred(x, 'pwcca')
+  const qx = basisOf(cx, tolerance)
+  const qy = basisOf(centred(y, 'pwcca'), tolerance)
+  const { rho, a } = correlate(qx, qy)
+  const k = (rho.shape[0] as number) ?? 0
+  // The variates of x's side, one per canonical correlation: the columns of Qx A.
+  const variates = sliceAxis(matmul(qx, a), 1, 0, k)
+  const alpha = sum(abs(matmul(transpose(variates), cx)), 1)
+  const total = toFlat(sum(alpha))[0] ?? 0
+  if (!(total > 0)) throw new OmaiError('value', 'pwcca: the first representation has no variance')
+  return (toFlat(sum(matmul(alpha, rho)))[0] ?? 0) / total
+}
+
+/**
+ * The orthogonal Procrustes similarity (Ding, Denain and Steinhardt 2021): centre both representations, scale each to unit
+ * Frobenius norm and return the nuclear norm of X^T Y, which is 1 minus half the smallest squared distance between X and a
+ * rotation of Y. It is 1 when one representation is a rotation, reflection or isotropic scaling (plus a shift) of the
+ * other, and unlike CCA it is not invariant to stretching a direction. Ding et al.'s distance is 2 - 2 times it.
+ *
+ * @param x - The first representation `[n, d1]`.
+ * @param y - The second representation of the same examples `[n, d2]`.
+ * @returns The similarity, in [0, 1].
+ * @throws OmaiError with code `value` when a representation has no variance.
+ * @concept representation-learning
+ * @index function Orthogonal Procrustes similarity between two representations.
+ * @example
+ * ```ts
+ * import { procrustesSimilarity } from 'omai-engine/learn'
+ * const x = [[1, 0], [0, 1], [2, 1], [1, 3], [-1, 2]]
+ * // A quarter turn, a scaling by 3 and a shift leave the similarity at 1.
+ * const y = x.map(([a, b]) => [3 * -b + 7, 3 * a - 2])
+ * Math.round(procrustesSimilarity(x, y) * 1e9) / 1e9 // => 1
+ * ```
+ */
+export function procrustesSimilarity(x: TensorLike, y: TensorLike): number {
+  checkPair('procrustesSimilarity', x, y)
+  const cx = centred(x, 'procrustesSimilarity')
+  const cy = centred(y, 'procrustesSimilarity')
+  const fx = toFlat(norm(cx))[0] ?? 0
+  const fy = toFlat(norm(cy))[0] ?? 0
+  if (!(fx > 0 && fy > 0)) throw new OmaiError('value', 'procrustesSimilarity: a representation has no variance')
+  // The scale of the orthogonal Procrustes fit is the nuclear norm of X^T Y.
+  return toFlat(orthogonalProcrustes(div(cx, fx), div(cy, fy)).scale)[0] ?? Number.NaN
+}

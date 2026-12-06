@@ -494,6 +494,40 @@ export const purityScore: Metric<MetricOptions, MetricInput> = Object.assign(
   { spec: spec('purityScore') },
 )
 
+/** Purity in both directions: how well the clusters hold single classes, and how well the classes sit in single clusters. */
+export interface PurityScores {
+  /** The share of samples whose class is the commonest class of their cluster. */
+  readonly purity: number
+  /** The share of samples whose cluster is the commonest cluster of their class. */
+  readonly inversePurity: number
+}
+
+/**
+ * Purity and inverse purity of a clustering against reference labels: the first is {@link purityScore}, the second the same
+ * with the roles swapped (each class's commonest cluster). A clustering that puts every sample in its own cluster has
+ * purity 1 and a low inverse purity; one big cluster has the reverse. HuBERT's phone purity and cluster purity are the pair.
+ *
+ * @param labelsTrue - Reference labels `[N]`.
+ * @param labelsPred - Cluster labels `[N]`.
+ * @param options - Sample weights.
+ * @returns The two scores.
+ * @concept clustering-evaluation
+ * @index function Purity and inverse purity of a clustering against labels.
+ * @example
+ * ```ts
+ * import { purity } from 'omai-engine/metrics'
+ * // Cluster 0 holds two of class 0 and one of class 1; cluster 1 holds class 1 only.
+ * purity([0, 0, 1, 1, 1], [0, 0, 0, 1, 1]) // => { purity: 0.8, inversePurity: 0.8 }
+ * purity([0, 0, 1, 1], [0, 1, 2, 3]) // => { purity: 1, inversePurity: 0.5 }
+ * ```
+ */
+export function purity(labelsTrue: MetricInput, labelsPred: MetricInput, options: MetricOptions = {}): PurityScores {
+  return {
+    purity: purityScore(labelsTrue, labelsPred, options).estimate.value,
+    inversePurity: purityScore(labelsPred, labelsTrue, options).estimate.value,
+  }
+}
+
 /** B-cubed precision, recall and F-measure. */
 export interface BCubed {
   readonly precision: number
