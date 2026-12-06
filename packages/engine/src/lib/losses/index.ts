@@ -1,6 +1,7 @@
 /**
  * Differentiable training objectives, torch.nn style: regression, classification, ranking, contrastive and distribution
- * losses and regularisers, each with a uniform `reduction` option, for use inside `grad`. Estimators take them by name
+ * losses and regularisers (including the self-distillation and graph-infomax objectives of self-supervised
+ * pre-training), each with a uniform `reduction` option, for use inside `grad`. Estimators take them by name
  * from the option tables of `tables.ts` (`regressionLosses`, `classificationLosses`, `multiclassLosses`, `penalties`,
  * `preferenceLosses`).
  */
@@ -19,5 +20,6 @@ export * from './ranking.ts'
 export * from './regression.ts'
 export * from './regularisers.ts'
 export * from './segmentation.ts'
+export * from './self-supervised.ts'
 export * from './sequence.ts'
 export * from './tables.ts'

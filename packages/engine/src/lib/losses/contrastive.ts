@@ -8,7 +8,7 @@
  * @index function Contrastive and metric-learning losses such as InfoNCE and triplet.
  */
 
-import type { Reduction } from '../base/index.ts'
+import { OmaiError, type Reduction } from '../base/index.ts'
 import { logaddexp } from '../numerics/special/index.ts'
 import {
   add,
@@ -37,6 +37,8 @@ import {
   pow,
   promoteFloat,
   relu,
+  sliceAxis,
+  softplus,
   sqrt,
   square,
   sub,
@@ -57,6 +59,12 @@ export interface InfoNceOptions {
   readonly temperature?: number
   /** Explicit negatives `[M, D]` shared by every query, or `[N, M, D]` per query; otherwise the other keys. */
   readonly negatives?: TensorLike
+  /**
+   * Extra negatives added to the in-batch keys rather than replacing them (mined hard negatives, as in dense passage
+   * retrieval): `[N, D]` is one negative for each query (row i for query i), `[N, M, D]` is M for each query. Not
+   * combined with `negatives`.
+   */
+  readonly extraNegatives?: TensorLike
   /** Compare cosine similarities (default true) rather than raw dot products. */
   readonly normalise?: boolean
   readonly reduction?: Reduction
@@ -65,11 +73,12 @@ export interface InfoNceOptions {
 /**
  * InfoNCE (van den Oord et al., 2018): the cross-entropy of picking each query's positive key among negatives,
  * -log exp(q . k+ / T) / sum_k exp(q . k / T). Without explicit negatives the other keys in the batch are the
- * negatives (the in-batch form of MoCo and CPC).
+ * negatives (the in-batch form of MoCo and CPC). `extraNegatives` keeps the in-batch keys and adds a hard negative (or
+ * several) for each query, the dense-passage-retrieval loss.
  *
  * @param query - Queries `[N, D]`.
  * @param positive - Positive keys `[N, D]`.
- * @param options - temperature, negatives, normalisation and reduction.
+ * @param options - temperature, negatives, extraNegatives, normalisation and reduction.
  * @returns The loss, differentiable in queries, keys and negatives.
  * @concept contrastive-learning
  * @example
@@ -77,6 +86,7 @@ export interface InfoNceOptions {
  * import { infoNce } from 'omai-engine/losses'
  * import { item } from 'omai-engine/tensor'
  * Math.abs(item(infoNce([[1, 0], [0, 1]], [[1, 0], [0, 1]], { temperature: 1 })) - Math.log(1 + Math.exp(-1))) < 1e-15 // => true
+ * Math.abs(item(infoNce([[1, 0]], [[1, 0]], { temperature: 1, extraNegatives: [[0, 1]] })) - Math.log(1 + Math.exp(-1))) < 1e-15 // => true
  * ```
  */
 export function infoNce(query: TensorLike, positive: TensorLike, options: InfoNceOptions = {}): Value {
@@ -90,8 +100,16 @@ export function infoNce(query: TensorLike, positive: TensorLike, options: InfoNc
   const t = options.temperature ?? 0.1
   const reduction = options.reduction ?? 'mean'
   const n = q.shape[0] ?? 0
+  if (options.negatives !== undefined && options.extraNegatives !== undefined)
+    throw new OmaiError('value', 'infoNce: negatives and extraNegatives are alternatives, give one')
   if (options.negatives === undefined) {
-    return crossEntropy(div(matmul(q, transpose(k)), t), arange(n), { reduction })
+    const inBatch = matmul(q, transpose(k))
+    if (options.extraNegatives === undefined) return crossEntropy(div(inBatch, t), arange(n), { reduction })
+    let extra = promoteFloat(options.extraNegatives)[0] as Value
+    if (extra.shape.length === 2) extra = expandDims(extra, 1)
+    if (normalise) extra = l2Normalise(extra)
+    const extraLogits = sum(mul(expandDims(q, 1), extra), -1)
+    return crossEntropy(div(concat([inBatch, extraLogits], 1), t), arange(n), { reduction })
   }
   let negs = promoteFloat(options.negatives)[0] as Value
   if (normalise) negs = l2Normalise(negs)
@@ -331,6 +349,125 @@ export function clipLoss(
   const logits = mul(matmul(img, transpose(txt)), options.logitScale ?? 1 / 0.07)
   const labels = arange(n)
   return mul(add(crossEntropy(logits, labels), crossEntropy(transpose(logits), labels)), 0.5)
+}
+
+/** Options of {@link sigmoidContrastive}. */
+export interface SigmoidContrastiveOptions {
+  /** The logit scale t (default 10, the initial value of the paper); a traced value is learned. */
+  readonly logitScale?: number | Value
+  /** The logit bias b (default -10, the initial value of the paper); a traced value is learned. */
+  readonly bias?: number | Value
+  /** Compare cosine similarities (default true) rather than raw dot products. */
+  readonly normalise?: boolean
+  /**
+   * `mean` divides the sum over all N^2 pairs by N (the paper), `sum` is the sum itself, `none` the N x N matrix
+   * of terms.
+   */
+  readonly reduction?: Reduction
+}
+
+/**
+ * The sigmoid loss of SigLIP (Zhai et al., 2023): every one of the N^2 image-text pairs is its own binary problem,
+ * "do they match", with logit t x_i . y_j + b and label +1 on the diagonal and -1 elsewhere, so the loss is the sum of
+ * -log sigmoid(z_ij (t x_i . y_j + b)) divided by N. Unlike {@link clipLoss} no row or column is normalised against the
+ * others, so the terms are independent and the batch can be split into blocks.
+ *
+ * @param imageEmbeddings - Image embeddings `[N, D]`.
+ * @param textEmbeddings - Text embeddings `[N, D]`.
+ * @param options - logitScale, bias, normalise and reduction.
+ * @returns The loss (or the matrix of terms), differentiable in both embeddings, the scale and the bias.
+ * @index function SigLIP sigmoid loss over all image-text pairs.
+ * @concept contrastive-learning
+ * @example
+ * ```ts
+ * import { sigmoidContrastive } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * // Equal logits of 0 give N^2 terms of log 2, divided by N.
+ * Math.abs(item(sigmoidContrastive([[1, 0], [0, 1]], [[1, 0], [0, 1]], { logitScale: 0, bias: 0 })) - 2 * Math.LN2) < 1e-15 // => true
+ * ```
+ */
+export function sigmoidContrastive(
+  imageEmbeddings: TensorLike,
+  textEmbeddings: TensorLike,
+  options: SigmoidContrastiveOptions = {},
+): Value {
+  let [img, txt] = promoteFloat(imageEmbeddings, textEmbeddings) as [Value, Value]
+  if (options.normalise ?? true) {
+    img = l2Normalise(img)
+    txt = l2Normalise(txt)
+  }
+  const n = img.shape[0] ?? 0
+  const logits = add(mul(matmul(img, transpose(txt)), options.logitScale ?? 10), options.bias ?? -10)
+  const sign = sub(mul(eye(n), 2), 1)
+  const terms = softplus(neg(mul(sign, logits)))
+  switch (options.reduction ?? 'mean') {
+    case 'none':
+      return terms
+    case 'sum':
+      return sum(terms)
+    case 'mean':
+      return div(sum(terms), n)
+    default:
+      throw new OmaiError('value', `sigmoidContrastive: unknown reduction ${String(options.reduction)}`)
+  }
+}
+
+/** Options of {@link matryoshkaLoss}. */
+export interface MatryoshkaOptions {
+  /** The prefix lengths m of the nested embeddings, each in [1, D]. */
+  readonly nested: readonly number[]
+  /** Weight of each prefix (default 1 each); the loss is their weighted mean. */
+  readonly weights?: readonly number[]
+  /** Softmax temperature of every {@link infoNce} term (default 0.1). */
+  readonly temperature?: number
+  /** Renormalise each prefix to unit length before comparing (default true). */
+  readonly normalise?: boolean
+}
+
+/**
+ * Matryoshka representation loss (Kusupati et al., 2022) on InfoNCE: the weighted mean of {@link infoNce} on the first
+ * m coordinates of the queries and keys for every m in `nested`, each prefix renormalised, so that every prefix of the
+ * embedding is itself a usable embedding. With one prefix of full length it is the plain loss.
+ *
+ * @param query - Queries `[N, D]`.
+ * @param positive - Positive keys `[N, D]`.
+ * @param options - nested prefix lengths, weights, temperature and normalise.
+ * @returns The scalar loss, differentiable in queries and keys.
+ * @index function Matryoshka loss: InfoNCE averaged over nested embedding prefixes.
+ * @concept contrastive-learning
+ * @example
+ * ```ts
+ * import { infoNce, matryoshkaLoss } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * const q = [[1, 0, 0], [0, 1, 1]]
+ * const k = [[1, 0, 1], [0, 1, 0]]
+ * item(matryoshkaLoss(q, k, { nested: [3], temperature: 1 })) === item(infoNce(q, k, { temperature: 1 })) // => true
+ * ```
+ */
+export function matryoshkaLoss(query: TensorLike, positive: TensorLike, options: MatryoshkaOptions): Value {
+  const [q, k] = promoteFloat(query, positive) as [Value, Value]
+  const d = q.shape[1] ?? 0
+  const { nested } = options
+  if (nested.length === 0) throw new OmaiError('value', 'matryoshkaLoss: nested needs at least one prefix length')
+  for (const m of nested)
+    if (!Number.isInteger(m) || m < 1 || m > d)
+      throw new OmaiError('value', `matryoshkaLoss: prefix lengths must be integers in [1, ${d}], got ${m}`)
+  const { weights } = options
+  if (weights !== undefined && weights.length !== nested.length)
+    throw new OmaiError('shape', 'matryoshkaLoss: weights need one entry per prefix length')
+  const total = weights === undefined ? nested.length : weights.reduce((s, w) => s + w, 0)
+  if (weights?.some((w) => !(w >= 0) || !Number.isFinite(w)) === true || !(total > 0))
+    throw new OmaiError('value', 'matryoshkaLoss: weights must be non-negative and finite, with a positive sum')
+  const terms = nested.map((m, i) =>
+    mul(
+      infoNce(sliceAxis(q, 1, 0, m), sliceAxis(k, 1, 0, m), {
+        ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+        ...(options.normalise === undefined ? {} : { normalise: options.normalise }),
+      }),
+      (weights?.[i] ?? 1) / total,
+    ),
+  )
+  return terms.reduce((a, b) => add(a, b))
 }
 
 /** Options of the additive-margin softmax heads. */

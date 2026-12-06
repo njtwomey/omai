@@ -1,8 +1,8 @@
 /**
  * Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), generators that come with their exact
  * truth (the function, the decision boundary, the Bayes rate) and run through `generate`, recipes (`makeFromRecipe`)
- * and modifiers (label noise, missingness, shift), splitting (`trainTestSplit`), batching and loading. The schema and
- * modifier folders are part of this entry point.
+ * and modifiers (label noise, missingness, shift), mask samplers for masked prediction (patches, tokens, spans),
+ * splitting (`trainTestSplit`), batching and loading. The schema and modifier folders are part of this entry point.
  *
  * NaN and empty input: a NaN in a feature is a missing value and is kept (`describe` counts it); labels, row indices,
  * sizes, counts and the entries of an integer field must be finite whole numbers, and a column of a table has one
@@ -14,6 +14,7 @@ export * from './archives.ts'
 export * from './batching.ts'
 export * from './generator.ts'
 export * from './loader.ts'
+export * from './masking.ts'
 export * from './recipes.ts'
 export * from './rows.ts'
 export * from './samplers.ts'

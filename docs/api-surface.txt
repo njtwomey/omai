@@ -6,7 +6,7 @@ omai-engine/causal	145	d7654979b881
 omai-engine/cluster	181	6ee970064210
 omai-engine/context	11	172aca3d0e69
 omai-engine/covariance	156	9a5cd60a85f8
-omai-engine/data	235	e67c8f01b6fc
+omai-engine/data	245	bc67f4daf46a
 omai-engine/datasets	357	1e4aff990801
 omai-engine/datasets/outlines	14	320562518bb3
 omai-engine/decomposition	136	0cd1eae187f0
@@ -45,7 +45,7 @@ omai-engine/learn/preprocessing	136	518722bea943
 omai-engine/linear	314	0362b8b9f8ae
 omai-engine/logic	407	9d4214453c87
 omai-engine/logic/ilp	65	e55805f239eb
-omai-engine/losses	196	e4c2804258d8
+omai-engine/losses	205	9e89e9144c6b
 omai-engine/manifold	80	aa598bd29506
 omai-engine/message-passing	414	8b5751ee2c2b
 omai-engine/metrics	339	226a4fe8168c
@@ -102,7 +102,7 @@ omai-engine/svm	44	b0496fde3e93
 omai-engine/symbolic	171	ea1b7caa7ab7
 omai-engine/systems	123	554bc10ec83e
 omai-engine/tensor	259	03ed018b0cc9
-omai-engine/text	359	ca80c4da3faf
+omai-engine/text	361	7083503d1093
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	304	80098329574f
 omai-engine/trace	161	6b854ee572e0
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	21006	5807c59b1ae1
+total	21027	18674f068e15

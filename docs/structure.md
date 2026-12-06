@@ -1432,6 +1432,11 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `archives.ts`: `gunzip`, `untar`, `unzip`, `parseCsv`, `parseNpy`, for parsing remote assets in the browser.
 - `samplers.ts`: `RowOrder`, `sequentialSampler`, `randomSampler`, `weightedRandomSampler`, `subsetRandomSampler`,
   `batchSampler`, `balancedWeights` (torch.utils.data samplers, reshuffled per epoch by derived keys).
+- `masking.ts`: mask samplers for masked prediction, each from an explicit key and returning bool tensors (true = hidden):
+  `patchMask` (random without replacement as MAE, BEiT's block-wise rectangles, a grid-wise lattice by a tiled Bayer
+  threshold) with `maskToPixels` and `visibleIndices`, `maskTokens` (BERT's 80/10/10 rule, targets with an ignore index,
+  at least one position per row or exactly `perSequence`) and `spanMask` (wav2vec 2.0 spans from random starts, or
+  geometric runs with a rate and mean length).
 - `batching.ts`: `batches` (batch size, shuffle by key or sampler, drop last), `epochBatches`, `epochs`, `dataLoader`,
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
@@ -2527,6 +2532,8 @@ jellyfish, Biopython, pyphen
   absolute-discount smoothing), each query term's contribution to a score, `search` (top k), phrase and proximity
   queries from the positions, boolean queries. BM25 over the postings equals `features.ts`'s rank_bm25 scores in the
   tests; the other models are checked against their hand formulas and the smoothed models against normalisation.
+- `rank-fusion.ts`: `reciprocalRankFusion` (Cormack et al.: the sum over retrievers of weight / (k + rank) from score
+  matrices, ties in index order), the fusion of lexical and dense rankings.
 
 ### 4.22 `search/`: search, constraint satisfaction and planning (AIMA)
 
@@ -3527,10 +3534,13 @@ share a concept they share a definition but not a name.
   reward model, paired, bounded margin).
 - `ranking.ts`: `marginRanking`, `rankNet`, `pairwiseHinge`, `bpr`, `lambdaRank` (NDCG@k deltas), `listNet`,
   `softmaxRanking`, `listMle`, `approxNdcg`; padded lists through a mask.
-- `contrastive.ts`: `infoNce` (in-batch, shared or per-query negatives), `ntXent`, `tripletMargin`, `contrastive`,
+- `contrastive.ts`: `infoNce` (in-batch, shared or per-query negatives, or `extraNegatives` added to the in-batch keys),
+  `matryoshkaLoss` (InfoNCE averaged over nested prefixes), `sigmoidContrastive` (SigLIP), `ntXent`, `tripletMargin`, `contrastive`,
   `cosineEmbedding`, `hingeEmbedding`, `supervisedContrastive`, `clipLoss`, ArcFace and CosFace margins
   (`arcFaceLogits`, `cosFaceLogits`, `arcFace`, `cosFace`); the self-supervised objectives `barlowTwins` and `vicreg`
   and the `alignment` and `uniformity` terms.
+- `self-supervised.ts`: `selfDistillationLoss` (DINO: centred, sharpened teacher, multi-crop pairing) with `updateCentre`,
+  and `dgiLoss` (Deep Graph Infomax: real against feature-shuffled node embeddings, from encoder and discriminator closures).
 - `segmentation.ts`: `dice` (soft and squared), `tversky`, `focalTversky`, `lovaszHinge`, `lovaszSoftmax`; classes last,
   index or one-hot targets, activations, background, batch pooling, ignore index and class weights as MONAI.
 - `generative.ts`: GAN losses (`discriminatorLoss`, `generatorLoss`: minimax, non-saturating, Wasserstein, hinge, least
