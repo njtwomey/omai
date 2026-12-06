@@ -5,6 +5,7 @@ import { adjustedRandScore } from '../metrics/index.ts'
 import { foldIn, key, normal } from '../random/index.ts'
 import { toArray, toFlat } from '../tensor/index.ts'
 import { iterate, metricSeries, policies, recorder, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { fuzzyCMeans } from './fuzzy.ts'
 import {
   initialCentres,
   kMeans,
@@ -16,6 +17,8 @@ import {
   miniBatchKMeansAlgorithm,
   nearestCentres,
 } from './kmeans.ts'
+import { bisectingKMeans, elkanKMeans } from './kmeans-variants.ts'
+import { kMedoids } from './medoids.ts'
 
 const { data } = generate(blobs, { key: key(3), knobs: { n: 90, centers: 3, clusterStd: 0.5 } })
 const labelsTrue = toArray(data.y) as number[]
@@ -306,5 +309,35 @@ describe("mini-batch k-means assigning only the batch (assign: 'batch')", () => 
       return { fitted: s.fittedAt(8).params, inertia: metricSeries(s.run(), 'solver/inertia').values }
     }
     expect(run('batch')).toEqual(run('all'))
+  })
+})
+
+describe('the number of clusters is not capped at 20', () => {
+  const { data: wide } = generate(blobs, { key: key(5), knobs: { n: 240, centers: 4, clusterStd: 1 } })
+
+  it('lets the k-means family take hundreds of clusters, as acoustic units and codebooks do', () => {
+    const fit = kMeans.with({ nClusters: 120 }).fit(wide)
+    expect(fit.params.centres).toHaveLength(120)
+    expect(miniBatchKMeans.with({ nClusters: 60, batchSize: 64, maxIter: 5 }).fit(wide).params.centres).toHaveLength(60)
+    expect(bisectingKMeans.with({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
+    expect(elkanKMeans.with({ nClusters: 30 }).fit(wide).params.centres).toHaveLength(30)
+    expect(kMedoids.with({ nClusters: 25 }).fit(wide).params.medoidIndices).toHaveLength(25)
+    expect(fuzzyCMeans.with({ nClusters: 25 }).fit(wide).params.centres).toHaveLength(25)
+  })
+
+  it('has zero inertia when every point is its own cluster, and less inertia with more clusters', () => {
+    const points = { x: Array.from({ length: 40 }, (_, i) => [i * 1.5, (i * i) % 7]) }
+    expect(kMeans.with({ nClusters: 40 }).fit(points).params.inertia).toBeCloseTo(0, 10)
+    const inertia = (k: number): number => kMeans.with({ nClusters: k, nInit: 3 }).fit(wide).params.inertia
+    expect(inertia(40)).toBeLessThan(inertia(25))
+    expect(inertia(25)).toBeLessThan(inertia(10))
+  })
+
+  it('still refuses a number outside the space: zero, a fraction, and more than the space allows', () => {
+    for (const k of [0, 2.5, 100_000]) expect(() => kMeans.with({ nClusters: k }).fit(wide)).toThrow()
+  })
+
+  it("still refuses more clusters than there are rows, with the algorithm's own message", () => {
+    expect(() => kMeans.with({ nClusters: 500 }).fit(wide)).toThrow(/nClusters must be in 1\.\.240/)
   })
 })

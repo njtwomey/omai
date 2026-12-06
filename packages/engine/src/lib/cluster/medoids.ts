@@ -16,10 +16,10 @@ import {
 } from '../distances/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
 import { subsample } from '../random/index.ts'
-import { choice, dict, int } from '../space/index.ts'
+import { choice, dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { rowsAt } from './_support.ts'
+import { clusterCount, rowsAt } from './_support.ts'
 
 /** The state of PAM and CLARA: the medoid rows, the medoid each row is nearest (an index into `medoids`) and the cost. */
 export interface MedoidState {
@@ -309,7 +309,7 @@ export const kMedoids: IterativeEstimator<KMedoidsHyper, MedoidState, KMedoidsPa
   defaults: { nClusters: 3, method: 'pam', sampleSize: null, samples: 5, maxIter: 100, metric: 'euclidean' },
   hyperSpace: (h) =>
     dict({
-      nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }),
+      nClusters: clusterCount(h.nClusters),
       method: choice(['pam', 'clara'] as const, { default: h.method }),
     }),
   algorithm: (data, h) =>

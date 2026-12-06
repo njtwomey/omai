@@ -6,9 +6,10 @@
 
 import { OmaiError } from '../base/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
-import { dict, int } from '../space/index.ts'
+import { dict } from '../space/index.ts'
 import { type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { clusterCount } from './_support.ts'
 import { initialCentres, nearestCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
 
 /** Pairwise constraints: rows that must share a cluster, and rows that must not. */
@@ -236,7 +237,7 @@ export const copKMeans: IterativeEstimator<CopKMeansHyper, CopKMeansState, CopKM
   name: 'cluster/cop-kmeans',
   kind: 'clusterer',
   defaults: { nClusters: 3, maxIter: 300, strict: false, mustLink: [], cannotLink: [] },
-  hyperSpace: (h) => dict({ nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }) }),
+  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
   algorithm: (data, h, key) =>
     copKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, 'k-means++', key), h, h.strict),
   maxSteps: (h) => h.maxIter,

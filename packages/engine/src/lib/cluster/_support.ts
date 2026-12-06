@@ -8,6 +8,7 @@
 import { type DistanceAlias, type DistanceName, pairwiseDistances } from '../distances/index.ts'
 import { type MatrixView, matrixView } from '../learn/index.ts'
 import { nearestColumns } from '../numerics/spatial/index.ts'
+import { type IntSpace, int } from '../space/index.ts'
 import { asTensor, fromStorage, isTensor, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import type { Rows } from './kmeans.ts'
 
@@ -122,4 +123,14 @@ function sameValues(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
   if (a.length !== b.length) return false
   for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false
   return true
+}
+
+/**
+ * The hyperparameter space of a number of clusters, shared by the clusterers that take one: an integer from `low` to
+ * 65536 on a log scale. The upper end is not a statement about sensible values (the ones that fit the data are decided
+ * by the algorithm, which needs no more clusters than rows): acoustic units, codebooks of vector quantisation and
+ * bag-of-words vocabularies use hundreds to thousands, and a configuration outside the space is refused by `.with`.
+ */
+export function clusterCount(initial: number, low = 1): IntSpace {
+  return int(low, 65_536, { log: true, default: initial, label: 'clusters' })
 }

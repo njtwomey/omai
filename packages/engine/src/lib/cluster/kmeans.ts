@@ -11,9 +11,10 @@ import { type IterativeEstimator, iterative, type LearnData, matrixView } from '
 import { geometry } from '../numerics/index.ts'
 import { kmeansCodebook } from '../numerics/spatial/index.ts'
 import { type Key, subsample, uniform } from '../random/index.ts'
-import { dict, int } from '../space/index.ts'
+import { dict } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, take, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { clusterCount } from './_support.ts'
 
 /** Rows of a matrix as plain arrays. */
 export type Rows = readonly (readonly number[])[]
@@ -465,7 +466,7 @@ export const kMeans: IterativeEstimator<KMeansHyper, LloydState, KMeansParams, K
   name: 'cluster/kmeans',
   kind: 'clusterer',
   defaults: { nClusters: 8, init: 'k-means++', nInit: 1, maxIter: 300, tol: 1e-4 },
-  hyperSpace: (h) => dict({ nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }) }),
+  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
   algorithm: (data, h, key) => lloydAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
   maxSteps: (h) => h.maxIter,
   restarts: { count: (h) => (typeof h.init === 'string' ? h.nInit : 1), better: (a, b) => a.inertia < b.inertia },
@@ -510,7 +511,7 @@ export const miniBatchKMeans: IterativeEstimator<MiniBatchKMeansHyper, MiniBatch
     name: 'cluster/mini-batch-kmeans',
     kind: 'clusterer',
     defaults: { nClusters: 8, init: 'k-means++', nInit: 1, batchSize: 1024, maxIter: 100, assign: 'all' },
-    hyperSpace: (h) => dict({ nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }) }),
+    hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters) }),
     algorithm: (data, h, key) =>
       miniBatchKMeansAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), h.batchSize, {
         assign: h.assign,

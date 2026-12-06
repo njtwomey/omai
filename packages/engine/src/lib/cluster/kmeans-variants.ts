@@ -9,10 +9,10 @@ import { type PairwiseKernelMetric, pairwiseKernels } from '../kernels/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
 import { eigh } from '../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { matrixMemo } from './_support.ts'
+import { clusterCount, matrixMemo } from './_support.ts'
 import { initialCentres, lloydAlgorithm, nearestCentres, type Rows } from './kmeans.ts'
 
 const dist = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
@@ -370,7 +370,7 @@ export const bisectingKMeans: IterativeEstimator<BisectingKMeansHyper, Bisecting
     defaults: { nClusters: 3, bisectingStrategy: 'biggest_inertia', maxIter: 300, nInit: 1 },
     hyperSpace: (h) =>
       dict({
-        nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }),
+        nClusters: clusterCount(h.nClusters),
         bisectingStrategy: choice(['biggest_inertia', 'largest_cluster'] as const, { default: h.bisectingStrategy }),
       }),
     algorithm: (data, h) =>
@@ -410,7 +410,7 @@ export const elkanKMeans: IterativeEstimator<ElkanHyper, ElkanState, CentroidPar
   name: 'cluster/kmeans-elkan',
   kind: 'clusterer',
   defaults: { nClusters: 3, init: 'k-means++', maxIter: 300, tol: 1e-4 },
-  hyperSpace: (h) => dict({ nClusters: int(2, 10, { default: h.nClusters, label: 'clusters' }) }),
+  hyperSpace: (h) => dict({ nClusters: clusterCount(h.nClusters, 2) }),
   algorithm: (data, h, key) => elkanAlgorithm(data.x, initialCentres(data.x, h.nClusters, h.init, key), { tol: h.tol }),
   maxSteps: (h) => h.maxIter,
   params: (s, data) => {
@@ -632,7 +632,7 @@ export const kernelKMeans: IterativeEstimator<KernelKMeansHyper, KernelKMeansSta
     defaults: { nClusters: 2, kernel: 'rbf', gamma: null, maxIter: 100, init: 'k-means++', nInit: 3 },
     hyperSpace: (h) =>
       dict({
-        nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }),
+        nClusters: clusterCount(h.nClusters),
         gamma: real(1e-3, 100, { log: true, default: h.gamma ?? 1, label: 'kernel gamma' }),
       }),
     algorithm: (data, h, key) => {

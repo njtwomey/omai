@@ -6,9 +6,10 @@
 
 import { maxOf, OmaiError, toRows } from '../base/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { dict, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { clusterCount } from './_support.ts'
 import { initialCentres, type Rows, squaredDistancesToCentres } from './kmeans.ts'
 
 /** The state of fuzzy c-means: the centres, the memberships `[n, c]` (flat), the objective and the last centre shift. */
@@ -181,7 +182,7 @@ export const fuzzyCMeans: IterativeEstimator<FuzzyCMeansHyper, FuzzyState, Fuzzy
   defaults: { nClusters: 3, m: 2, maxIter: 300, tol: 1e-5 },
   hyperSpace: (h) =>
     dict({
-      nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }),
+      nClusters: clusterCount(h.nClusters),
       m: real(1.1, 5, { default: h.m, label: 'fuzzifier' }),
     }),
   algorithm: (data, h, key) =>

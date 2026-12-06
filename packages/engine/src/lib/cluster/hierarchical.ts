@@ -14,7 +14,7 @@ import { choice, dict, int, real } from '../space/index.ts'
 import { pearson } from '../stats/index.ts'
 import { fromStorage, type Tensor, type TensorLike, tensor } from '../tensor/index.ts'
 import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { canonicalLabels } from './_support.ts'
+import { canonicalLabels, clusterCount } from './_support.ts'
 import { nearestCentres } from './kmeans.ts'
 
 /** How the distance between two clusters is measured (scipy.cluster.hierarchy.linkage's methods). */
@@ -499,7 +499,7 @@ export const agglomerativeClustering: IterativeEstimator<
   defaults: { nClusters: 2, linkage: 'ward', distanceThreshold: null, metric: 'euclidean' },
   hyperSpace: (h) =>
     dict({
-      nClusters: int(1, 20, { default: h.nClusters, label: 'clusters' }),
+      nClusters: clusterCount(h.nClusters),
       linkage: choice(['ward', 'single', 'complete', 'average', 'weighted', 'centroid', 'median'] as const, {
         default: h.linkage,
       }),
