@@ -9,5 +9,6 @@
 export * from './count-based.ts'
 export * from './evaluation.ts'
 export * from './glove.ts'
+export * from './graph-embedding.ts'
 export * from './knowledge-graph.ts'
 export * from './word2vec.ts'
