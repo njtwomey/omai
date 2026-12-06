@@ -23,7 +23,7 @@ def cases() -> list[Case]:
         x = x - x.mean(axis=0)
         y = y - y.mean()
         for ratio in (1.0, 0.5):
-            alphas, coefs, _ = enet_path(x, y, l1_ratio=ratio, alphas=12, eps=1e-2, tol=1e-12, max_iter=100_000)
+            alphas, coefs, _ = enet_path(x, y, l1_ratio=ratio, alphas=12, eps=1e-2, tol=1e-12, max_iter=100_000)  # pyright: ignore[reportArgumentType] sklearn 1.9 accepts an int; its stub types the sentinel `str`
             out.append(
                 case(
                     f"enetPath/{name}/{ratio}",
