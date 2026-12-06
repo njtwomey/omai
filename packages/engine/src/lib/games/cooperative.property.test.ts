@@ -163,6 +163,27 @@ describe('core and nucleolus', () => {
     )
   })
 
+  it('the prenucleolus of a game whose two players differ only by rounding gives them the same share', () => {
+    // A counterexample the property below found (worths of two players that differ by 1e-12): the settled coalition {0} and the
+    // settled complement {1, 2, 3} are one equation, and with the two rows both in the program the simplex stopped at a vertex
+    // that was not optimal and gave the symmetric players 1.17 and 9.12.
+    const worths = [
+      0, 0.010000000000000007, 0.22433832629517975, 0.3290670603298284, 3.99999999999479, 4.40999999999453,
+      6.118913006981707, 6.6236417410160975, 3.9999999999945066, 4.409999999994231, 6.118913006981357,
+      6.6236417410157316, 15.999999999978591, 16.80999999997806, 20.013487687657182, 20.9182164216913,
+    ]
+    const g = coalitionalGame(4, worths)
+    const z = coalitionalGame(4, (s) => {
+      let w = 0
+      for (const i of s) w += worths[1 << i] ?? 0
+      return coalitionValue(g, s) - w
+    })
+    const pre = nucleolus(z, { pre: true })
+    const plain = nucleolus(z)
+    expect(pre[2] ?? 0).toBeCloseTo(pre[3] ?? 0, 6)
+    for (const [i, v] of plain.entries()) expect(v).toBeCloseTo(pre[i] ?? 0, 6)
+  })
+
   it('the prenucleolus agrees with the nucleolus on zero-normalised superadditive games', () => {
     fc.assert(
       fc.property(convex, (g) => {

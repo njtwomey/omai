@@ -180,8 +180,13 @@ export function nucleolus(game: CoalitionalGame, options: LinprogOptions & { rea
   for (let stage = 0; stage < values.length && free.size > 0; stage++) {
     const eqRows = [[...new Array<number>(n).fill(1)]]
     const eqRhs = [values[full] ?? 0]
+    // A settled coalition whose indicator is a combination of the rows before it (the complement of a settled coalition, once the
+    // grand coalition is one) adds no equation: its right-hand side agrees with theirs only up to rounding, and the simplex, given
+    // two rows that differ by 1e-12 in the right-hand side, can stop at a vertex that is not optimal.
     for (const [m, s] of fixed) {
-      eqRows.push(indicator(n, m))
+      const row = indicator(n, m)
+      if (matrixRank([...eqRows, row]) <= eqRows.length) continue
+      eqRows.push(row)
       eqRhs.push(sharesAt.get(m) ?? (values[m] ?? 0) + s)
     }
     const coalitions = [...free]
