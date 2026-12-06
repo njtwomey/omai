@@ -38,6 +38,12 @@ import { batchShapeOf, broadcastBatch, type Distribution, defineDistribution, va
 /** A power `nu` this close to zero is the logarithmic limit `nu = 0`. */
 const NU_ZERO = 1e-7
 
+/** Below this `|nu log(y / mu)|`, `expm1(nu r) / nu` is its series in `nu`, which is exact to rounding and keeps every derivative in `nu`. */
+const SERIES = 0.02
+
+/** Beyond this truncation point `1 / (sigma |nu|)` the normal keeps all its mass, to the last bit. */
+const EDGE_ALL = 40
+
 /**
  * The Box-Cox Cole-Green distribution BCCG(mu, sigma, nu) in gamlss.dist's parameterisation: `mu` is close to the
  * median, `sigma` to the coefficient of variation and `nu` is the Box-Cox power, so `y = mu (1 + nu sigma z)^(1/nu)`
@@ -97,12 +103,25 @@ export function boxCoxColeGreen(mu: TensorLike, sigma: TensorLike, nu: TensorLik
     params: { mu: m, sigma: s, nu: v },
     support: { kind: 'positive' },
     batchShape,
+    // The density is smooth in nu through nu = 0: z is `expm1(nu r) / (nu s)` written as the series `r (1 + u / 2 + u^2 / 6 + ...) / s`
+    // (u = nu r) where u is small, and the truncation term is zero where the truncation point is far out, so the derivatives
+    // in nu are the true ones at nu = 0 (the score is r - r^3 / (2 sigma^2)) and no cancellation spoils the second one near it.
     logProb: (y) => {
-      const z = zOf(y)
       const r = logRatio(y)
+      const u = mul(v, r)
+      const uc = clip(u, -SERIES, SERIES)
+      const poly = add(
+        1,
+        mul(uc, add(0.5, mul(uc, add(1 / 6, mul(uc, add(1 / 24, mul(uc, add(1 / 120, mul(uc, 1 / 720))))))))),
+      )
+      const near = less(abs(u), SERIES)
+      const z = div(where(near, mul(r, poly), div(expm1(u), where(less(abs(v), 1e-200), 1, v))), s)
+      const reach = div(1, mul(s, abs(where(less(abs(v), 1e-200), 1e-200, v))))
+      const far = greater(reach, EDGE_ALL)
+      const logKeptSmooth = where(far, 0, logNdtr(where(far, 0, reach)))
       const out = sub(
-        sub(sub(sub(mul(power, r), log(where(positive(y), y, 1))), log(s)), add(mul(square(z), 0.5), LOG_SQRT_2PI)),
-        logKept,
+        sub(sub(sub(mul(v, r), log(where(positive(y), y, 1))), log(s)), add(mul(square(z), 0.5), LOG_SQRT_2PI)),
+        logKeptSmooth,
       )
       return where(positive(y), out, Number.NEGATIVE_INFINITY)
     },

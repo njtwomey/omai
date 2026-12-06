@@ -6,8 +6,9 @@
 
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { grad, hessian } from '../../autodiff/index.ts'
 import { ndtr } from '../../numerics/special/index.ts'
-import { item, tensor, toFlat } from '../../tensor/index.ts'
+import { item, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { boxCoxColeGreen } from './box-cox.ts'
 import { logNormal, truncatedNormal } from './normal.ts'
 
@@ -168,5 +169,42 @@ describe('boxCoxColeGreen', () => {
         },
       ),
     )
+  })
+})
+
+describe('the derivatives in nu, through nu = 0', () => {
+  // With r = log(y / mu): the score in nu at nu = 0 is r - r^3 / (2 sigma^2) and the curvature is -7 r^4 / (12 sigma^2) (from the
+  // series z = (r + nu r^2 / 2 + nu^2 r^3 / 6 + ...) / sigma; the truncation term is zero to every order there).
+  const mu = 10
+  const sigma = 0.2
+  const ys = [6, 8, 10, 12.5, 15]
+  const logLik = (nu: Value): Value => sum(boxCoxColeGreen(mu, sigma, nu).logProb(tensor(ys)))
+  const score = (nu: number): number => item(grad(logLik)(tensor(nu)))
+  const curvature = (nu: number): number => item(hessian(logLik)(tensor(nu)))
+  const r = ys.map((y) => Math.log(y / mu))
+  const scoreAtZero = r.reduce((a, v) => a + v - v ** 3 / (2 * sigma ** 2), 0)
+  const curvatureAtZero = r.reduce((a, v) => a - (7 * v ** 4) / (12 * sigma ** 2), 0)
+
+  it('has the score and the curvature of the series exactly at nu = 0', () => {
+    expect(score(0)).toBeCloseTo(scoreAtZero, 9)
+    expect(curvature(0)).toBeCloseTo(curvatureAtZero, 8)
+  })
+
+  it('has a score and a curvature continuous through zero, with no loss of digits at 1e-8 to 1e-4', () => {
+    for (const nu of [1e-8, -1e-8, 1e-7, -1e-6, 1e-5, -1e-4]) {
+      expect(score(nu)).toBeCloseTo(scoreAtZero, 3)
+      // the curvature moves by about nu times the third derivative, which is of the size of the curvature
+      expect(Math.abs(curvature(nu) - curvatureAtZero)).toBeLessThan(
+        Math.max(1e-3, 50 * Math.abs(nu)) * Math.abs(curvatureAtZero),
+      )
+    }
+  })
+
+  it('agrees with a central difference of the density at moderate nu, on both sides of the series', () => {
+    for (const nu of [-0.3, -0.05, 0.004, 0.05, 0.4]) {
+      const h = 1e-5
+      const numeric = (item(logLik(tensor(nu + h))) - item(logLik(tensor(nu - h)))) / (2 * h)
+      expect(score(nu)).toBeCloseTo(numeric, 5)
+    }
   })
 })
