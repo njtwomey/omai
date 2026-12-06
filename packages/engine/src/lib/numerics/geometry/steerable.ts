@@ -9,6 +9,8 @@ import {
   add,
   arange,
   arctan2,
+  broadcastShapes,
+  broadcastTo,
   concat,
   cos,
   exp,
@@ -101,8 +103,9 @@ export function circularHarmonicBasis(
  * the filter built from the steered coefficients is the original sampled at the rotated points.
  *
  * @param coefficients - Coefficients `[..., 2 maxOrder + 1]` in the order of the basis.
- * @param theta - The angle (radians), a scalar or an array that broadcasts against the leading axes of the coefficients.
- * @returns The steered coefficients, same shape.
+ * @param theta - The angle (radians), a scalar or an array that broadcasts against the leading axes of the coefficients (one
+ *   coefficient vector and n angles give n steered vectors).
+ * @returns The steered coefficients, shape `[...broadcast(leading axes, angle shape), 2 maxOrder + 1]`.
  * @throws OmaiError with code `shape` unless the last axis has an odd length.
  * @concept steerable-filters
  * @index function Steer circular-harmonic filter coefficients to an angle.
@@ -119,11 +122,13 @@ export function steerCoefficients(coefficients: TensorLike, theta: TensorLike): 
   const length = c.shape[c.shape.length - 1] as number
   if (length % 2 !== 1) throw new OmaiError('shape', 'steerCoefficients: the last axis must have length 2 maxOrder + 1')
   const angle = promoteFloat(theta)[0] as Value
+  const lead = broadcastShapes(c.shape.slice(0, -1), angle.shape)
+  const full = broadcastTo(c, [...lead, length])
   const column = reshape(angle, [...angle.shape, 1])
-  const parts: Value[] = [sliceAxis(c, -1, 0, 1)]
+  const parts: Value[] = [sliceAxis(full, -1, 0, 1)]
   for (let m = 1; m <= (length - 1) / 2; m++) {
-    const a = sliceAxis(c, -1, 2 * m - 1, 2 * m)
-    const b = sliceAxis(c, -1, 2 * m, 2 * m + 1)
+    const a = sliceAxis(full, -1, 2 * m - 1, 2 * m)
+    const b = sliceAxis(full, -1, 2 * m, 2 * m + 1)
     const turn = mul(column, m)
     parts.push(sub(mul(a, cos(turn)), mul(b, sin(turn))), add(mul(a, sin(turn)), mul(b, cos(turn))))
   }

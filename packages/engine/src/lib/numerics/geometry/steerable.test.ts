@@ -116,6 +116,28 @@ describe('steerCoefficients', () => {
     for (let i = 0; i < 5; i++) expect(flat(out)[5 + i]).toBeCloseTo(row[i] as number, 12)
   })
 
+  it('steers one coefficient vector to any number of angles: row i is the vector steered by angle i', () => {
+    const a = normal(key(8), [5])
+    const angles = [0.3, -1, 2, 0.7]
+    const out = steerCoefficients(a, tensor(angles))
+    expect(out.shape).toEqual([4, 5])
+    for (const [i, angle] of angles.entries()) {
+      const one = flat(steerCoefficients(a, angle))
+      for (let j = 0; j < 5; j++) expect(flat(out)[i * 5 + j]).toBeCloseTo(one[j] as number, 12)
+    }
+    expect(
+      steerCoefficients(
+        a,
+        tensor([
+          [0.1, 0.2, 0.3],
+          [0.4, 0.5, 0.6],
+        ]),
+      ).shape,
+    ).toEqual([2, 3, 5])
+    expect(steerCoefficients(a, tensor([0.5])).shape).toEqual([1, 5])
+    expect(steerCoefficients(a, 0.5).shape).toEqual([5])
+  })
+
   it('refuses an even last axis', () => {
     expect(() => steerCoefficients([1, 2], 0.1)).toThrow(/length/)
   })
