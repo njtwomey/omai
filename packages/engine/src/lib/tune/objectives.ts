@@ -12,6 +12,7 @@ import {
   type Env,
   evaluatePolicy,
   greedyPolicyOf,
+  recentEpisodes,
   type TrainState,
   trainingAlgorithm,
 } from '../rl/index.ts'
@@ -281,7 +282,7 @@ export function agentObjective<G, S, O, A>(
         done: (state, t) => {
           if (state.episode > reported && state.episode % every === 0) {
             reported = state.episode
-            if (trial.report(state.episode, meanOf(state.returns.slice(-window)))) return 'stopped'
+            if (trial.report(state.episode, meanOf(recentEpisodes(state, window).returns))) return 'stopped'
           }
           return inner.done?.(state, t)
         },

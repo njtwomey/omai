@@ -8,6 +8,7 @@ import { type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { emptyHead, headOf, pushHead, withHeads } from './_history.ts'
 import type { Policy } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
 
@@ -62,35 +63,38 @@ export function rolloutAlgorithm<S, O, A>(
     }),
     init: (k) => {
       const r = env.reset(foldIn(k, 0))
-      return {
-        envState: r.state,
-        observation: r.observation,
-        episode: 0,
-        t: 0,
-        episodeReturn: 0,
-        returns: [],
-        lengths: [],
-      }
+      const fields = { envState: r.state, observation: r.observation, episode: 0, t: 0, episodeReturn: 0 }
+      return withHeads<RolloutState<S, O>>(fields, { returns: emptyHead(), lengths: emptyHead() })
     },
     step: (s, ctx) => {
       const action = policy(s.observation, foldIn(ctx.key, 0))
       const r = env.step(s.envState, action, foldIn(ctx.key, 1))
       const ret = s.episodeReturn + r.reward
       if (ctx.run.wants('metric', 'reward')) ctx.run.metric(ctx.t + 1, 'reward', r.reward)
+      const heads = { returns: headOf<number>(s, 'returns'), lengths: headOf<number>(s, 'lengths') }
       if (!(r.terminated || r.truncated)) {
-        return { ...s, envState: r.state, observation: r.observation, t: s.t + 1, episodeReturn: ret }
+        const fields = {
+          envState: r.state,
+          observation: r.observation,
+          episode: s.episode,
+          t: s.t + 1,
+          episodeReturn: ret,
+        }
+        return withHeads<RolloutState<S, O>>(fields, heads)
       }
       ctx.run.episode(s.episode, ret, s.t + 1, r.terminated)
       const next = resetAfter(env, r.state, foldIn(ctx.key, 2))
-      return {
+      const fields = {
         envState: next.state,
         observation: next.observation,
         episode: s.episode + 1,
         t: 0,
         episodeReturn: 0,
-        returns: [...s.returns, ret],
-        lengths: [...s.lengths, s.t + 1],
       }
+      return withHeads<RolloutState<S, O>>(fields, {
+        returns: pushHead(heads.returns, ret),
+        lengths: pushHead(heads.lengths, s.t + 1),
+      })
     },
     done: (s) => (s.episode >= episodes ? 'completed' : undefined),
     observe: (s) => ({ metrics: { return: s.episodeReturn }, frame: env.render(s.envState) as unknown as Json }),

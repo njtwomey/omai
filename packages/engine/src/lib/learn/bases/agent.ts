@@ -21,6 +21,7 @@ import {
   greedyPolicyOf,
   make,
   type Policy,
+  recentEpisodes,
   runEpisode,
   type TrainState,
   trainingAlgorithm,
@@ -239,8 +240,9 @@ export function defineAgentMethod<H extends object, G, O, A, K extends string = 
         while (s.unit === 'episode' && next.episode === st.episode && inner.done?.(next, ctx.t) === undefined)
           next = inner.step(next, ctx)
         if (next.episode > st.episode) {
-          ctx.log('episode/return', next.returns.at(-1) ?? 0)
-          ctx.log('episode/length', next.lengths.at(-1) ?? 0)
+          const last = recentEpisodes(next, 1)
+          ctx.log('episode/return', last.returns[0] ?? 0)
+          ctx.log('episode/length', last.lengths[0] ?? 0)
         }
         const evaluated = next.evaluations.at(-1)
         if (next.evaluations.length > st.evaluations.length && evaluated !== undefined)

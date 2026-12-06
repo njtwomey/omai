@@ -19,6 +19,7 @@ import {
   stateToJson,
   stepContext,
 } from '../trace/index.ts'
+import { emptyHead, type Head, headOf, pushHead, withHeads } from './_history.ts'
 import { type Agent, greedyPolicyOf } from './agent.ts'
 import { type Env, resetAfter } from './env.ts'
 import { type Episode, evaluatePolicy } from './rollout.ts'
@@ -74,6 +75,39 @@ export interface TrainOptions {
 
 const isPowerOfTwoOrZero = (n: number): boolean => n === 0 || (n & (n - 1)) === 0
 
+/** The fields of a state that are not histories. */
+type Scalars<G, S, O> = Omit<TrainState<G, S, O>, 'returns' | 'lengths' | 'episodeStarts' | 'evaluations'>
+
+/** The histories of a state, as journal heads (the episode lists are shared by every state of a run). */
+type Heads = {
+  readonly returns: Head<number>
+  readonly lengths: Head<number>
+  readonly episodeStarts: Head<number>
+  readonly evaluations: Head<TrainEvaluation>
+}
+
+const scalarsOf = <G, S, O>(s: TrainState<G, S, O>): Scalars<G, S, O> => ({
+  agent: s.agent,
+  envState: s.envState,
+  observation: s.observation,
+  episode: s.episode,
+  t: s.t,
+  totalSteps: s.totalSteps,
+  episodeReturn: s.episodeReturn,
+  checkpoints: s.checkpoints,
+})
+
+const headsOf = (s: object): Heads => ({
+  returns: headOf<number>(s, 'returns'),
+  lengths: headOf<number>(s, 'lengths'),
+  episodeStarts: headOf<number>(s, 'episodeStarts'),
+  evaluations: headOf<TrainEvaluation>(s, 'evaluations'),
+})
+
+/** A state from its plain fields and histories: the plain lists are made when they are read, not at every episode. */
+const stateOf = <G, S, O>(fields: Scalars<G, S, O>, heads: Heads): TrainState<G, S, O> =>
+  withHeads<TrainState<G, S, O>>(fields, heads)
+
 function snapshot<G, S, O>(s: TrainState<G, S, O>): TrainCheckpoint<G, S, O> {
   const { checkpoints: _c, ...rest } = s
   return { step: s.totalSteps, state: rest }
@@ -86,7 +120,13 @@ function initialState<G, S, O, A>(
   keep: boolean,
 ): TrainState<G, S, O> {
   const r = env.reset(foldIn(k, 1))
-  const s: TrainState<G, S, O> = {
+  const heads: Heads = {
+    returns: emptyHead(),
+    lengths: emptyHead(),
+    episodeStarts: pushHead(emptyHead<number>(), 0),
+    evaluations: emptyHead(),
+  }
+  const fields: Scalars<G, S, O> = {
     agent: agent.init(foldIn(k, 0)),
     envState: r.state,
     observation: r.observation,
@@ -94,13 +134,10 @@ function initialState<G, S, O, A>(
     t: 0,
     totalSteps: 0,
     episodeReturn: 0,
-    returns: [],
-    lengths: [],
-    episodeStarts: [0],
-    evaluations: [],
     checkpoints: [],
   }
-  return keep ? { ...s, checkpoints: [snapshot(s)] } : s
+  const s = stateOf(fields, heads)
+  return keep ? stateOf({ ...fields, checkpoints: [snapshot(s)] }, heads) : s
 }
 
 function trainStep<G, S, O, A>(
@@ -134,22 +171,27 @@ function trainStep<G, S, O, A>(
     }
   }
   const ret = s.episodeReturn + r.reward
+  const heads = headsOf(s)
   let next: TrainState<G, S, O>
   if (!(r.terminated || r.truncated)) {
-    next = {
-      ...s,
-      agent: g,
-      envState: r.state,
-      observation: r.observation,
-      t: s.t + 1,
-      totalSteps: step,
-      episodeReturn: ret,
-    }
+    next = stateOf(
+      {
+        agent: g,
+        envState: r.state,
+        observation: r.observation,
+        episode: s.episode,
+        t: s.t + 1,
+        totalSteps: step,
+        episodeReturn: ret,
+        checkpoints: s.checkpoints,
+      },
+      heads,
+    )
   } else {
     ctx.run.episode(s.episode, ret, s.t + 1, r.terminated)
     ctx.emit('rl/episode/end', { episode: s.episode, return: ret, length: s.t + 1, terminated: r.terminated })
     const episode = s.episode + 1
-    let evaluations = s.evaluations
+    let evaluations = heads.evaluations
     if (options.evalEvery !== undefined && episode % options.evalEvery === 0) {
       const evalEnv = (options.evalEnv ?? env) as Env<unknown, O, A>
       const ev = evaluatePolicy(evalEnv, greedyPolicyOf(agent, g), {
@@ -158,25 +200,56 @@ function trainStep<G, S, O, A>(
         parent: ctx.run,
       })
       if (ctx.run.wants('metric', 'evalReturn')) ctx.run.metric(step, 'evalReturn', ev.meanReturn)
-      evaluations = [...evaluations, { episode, step, meanReturn: ev.meanReturn, stdReturn: ev.stdReturn }]
+      evaluations = pushHead(evaluations, { episode, step, meanReturn: ev.meanReturn, stdReturn: ev.stdReturn })
     }
     const reset = resetAfter(env, r.state, foldIn(ctx.key, 3))
-    next = {
-      ...s,
-      agent: g,
-      envState: reset.state,
-      observation: reset.observation,
-      episode,
-      t: 0,
-      totalSteps: step,
-      episodeReturn: 0,
-      returns: [...s.returns, ret],
-      lengths: [...s.lengths, s.t + 1],
-      episodeStarts: [...s.episodeStarts, step],
-      evaluations,
-    }
+    next = stateOf(
+      {
+        agent: g,
+        envState: reset.state,
+        observation: reset.observation,
+        episode,
+        t: 0,
+        totalSteps: step,
+        episodeReturn: 0,
+        checkpoints: s.checkpoints,
+      },
+      {
+        returns: pushHead(heads.returns, ret),
+        lengths: pushHead(heads.lengths, s.t + 1),
+        episodeStarts: pushHead(heads.episodeStarts, step),
+        evaluations,
+      },
+    )
   }
-  return keep && isPowerOfTwoOrZero(step) ? { ...next, checkpoints: [...next.checkpoints, snapshot(next)] } : next
+  if (!(keep && isPowerOfTwoOrZero(step))) return next
+  return stateOf({ ...scalarsOf(next), checkpoints: [...next.checkpoints, snapshot(next)] }, headsOf(next))
+}
+
+/**
+ * The last few finished episodes of a training state, read without making the whole lists of returns and lengths: the
+ * cost depends on `count`, not on the number of episodes so far. Use it instead of `state.returns.slice(-count)` and
+ * `state.returns.at(-1)` where a run is read every episode.
+ *
+ * @param state - A state of {@link trainingAlgorithm}.
+ * @param count - How many of the latest episodes (fewer when fewer have finished).
+ * @returns Their returns and lengths, oldest first.
+ * @concept agents
+ * @example
+ * ```ts
+ * import { make, policyAgent, recentEpisodes, trainAgent } from 'omai-engine/rl'
+ * import { cartPole } from 'omai-engine/environments'
+ * const trained = trainAgent(make(cartPole), policyAgent(() => 1), { episodes: 5 })
+ * recentEpisodes(trained.state, 2).returns.length // => 2
+ * ```
+ */
+export function recentEpisodes<G, S, O>(
+  state: TrainState<G, S, O>,
+  count: number,
+): { readonly returns: number[]; readonly lengths: number[] } {
+  const returns = headOf<number>(state, 'returns')
+  const lengths = headOf<number>(state, 'lengths')
+  return { returns: returns.journal.tail(returns.count, count), lengths: lengths.journal.tail(lengths.count, count) }
 }
 
 /**
