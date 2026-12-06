@@ -97,7 +97,12 @@ function twoNn(distances: Value, discard: number): IntrinsicDimensionResult {
   return { dimension: sxy / sxx, fit: { logRatio, logSurvival } }
 }
 
-/** Levina-Bickel at each k, direct or (MacKay and Ghahramani, unbiased) through the average of inverse estimates. */
+/**
+ * Levina-Bickel at each k, direct (the mean over points of the estimates 1 / m, m = the mean log ratio of the k-th to the
+ * nearer neighbour distances) or, as MacKay and Ghahramani do, the inverse of the mean over points of m itself. m has
+ * k - 1 terms and its expectation is exactly 1 / d, so its average is unbiased for 1 / d; the mean of 1 / m is biased
+ * upwards by (k - 1) / (k - 2) (Levina and Bickel's own remedy is the k - 2 in the denominator of the estimate of d).
+ */
 function maximumLikelihood(distances: Value, sizes: readonly number[], corrected: boolean): IntrinsicDimensionResult {
   const n = (distances.shape[0] as number) ?? 0
   const first = toFlat(sliceAxis(distances, 1, 0, 1))
@@ -106,15 +111,12 @@ function maximumLikelihood(distances: Value, sizes: readonly number[], corrected
   if (rows.length === 0) throw new OmaiError('value', 'intrinsicDimension: every point has a duplicate')
   const logT = log(maximum(distances, 1e-300))
   const running = cumsum(logT, 1)
-  // inverse[i, k] = ((k - 1) log T_k - sum_{j < k} log T_j) / (k - 1 or k - 2): the mean log ratio to the k-th neighbour.
+  // inverse[i, k] = ((k - 1) log T_k - sum_{j < k} log T_j) / (k - 1): the mean log ratio to the k-th neighbour.
   const inverseAt = (k: number): number[] => {
     const top = toFlat(sliceAxis(logT, 1, k - 1, k))
     const below = toFlat(sliceAxis(running, 1, k - 2, k - 1))
-    const denominator = corrected ? k - 2 : k - 1
-    return top.map((t, i) => ((k - 1) * t - (below[i] ?? 0)) / denominator)
+    return top.map((t, i) => ((k - 1) * t - (below[i] ?? 0)) / (k - 1))
   }
-  for (const k of sizes)
-    if (corrected && k < 3) throw new OmaiError('value', "intrinsicDimension: 'mleCorrected' needs k of at least 3")
   const inverses = sizes.map(inverseAt)
   const curve = inverses.map((inv) => {
     const live = rows.map((i) => inv[i] ?? Number.NaN)
@@ -165,9 +167,13 @@ function correlation(
  *   distances follows a Pareto law with exponent d whatever the density, so -log(1 - F(mu)) = d log mu; the slope through
  *   the origin of that line, leaving out the largest `discard` share of the ratios, is the estimate.
  * - `'mle'` (Levina and Bickel 2004): at each point the maximum likelihood estimate from the distances to its k nearest
- *   neighbours, [1 / (k - 1) sum_j log(T_k / T_j)]^-1, averaged over points and over the listed k.
- * - `'mleCorrected'`: MacKay and Ghahramani's version, which averages the inverse estimates over points (the estimator is
- *   then unbiased with k - 2 in place of k - 1 in the denominator).
+ *   neighbours, [1 / (k - 1) sum_j log(T_k / T_j)]^-1, averaged over points and over the listed k. The mean of the
+ *   inverses is biased upwards by (k - 1) / (k - 2) (the paper's remedy, k - 2 in place of k - 1, is not applied here), so
+ *   small k read high.
+ * - `'mleCorrected'` (MacKay and Ghahramani 2005): the same per-point quantity m = 1 / d-hat, averaged over the points
+ *   before it is inverted, d = 1 / mean(m). m has k - 1 terms, so its mean is unbiased for 1 / d at any k (k of at least 2)
+ *   and the estimate is near the true dimension from k = 3 on, where `'mle'` is not. With `k - 2` in the denominator (an
+ *   earlier version of this function, mixing the two papers) a plane read 1.0 at k = 3 and 1.5 at k = 5.
  * - `'correlation'` (Grassberger and Procaccia 1983): the log ratio of the fractions of pairs closer than r2 and r1, taken at
  *   the mean distances to the k2-th and k1-th nearest neighbour.
  *

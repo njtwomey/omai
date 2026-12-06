@@ -35,7 +35,7 @@ describe('intrinsicDimension', () => {
     expect(fit.dimension).toBeCloseTo(mean.reduce((a, b) => a + b, 0) / 5, 12)
     expect(fit.curve).toEqual({ k: [2], dimension: [fit.dimension] })
     for (const [i, v] of mean.entries()) expect(fit.local?.[i]).toBeCloseTo(v, 12)
-    // MacKay and Ghahramani average the inverse estimates; with k = 3 the denominator is k - 2 = 1.
+    // MacKay and Ghahramani average the inverse estimates, each with its k - 1 = 2 terms: 2 log T3 - log T1 - log T2 over 2.
     const corrected = intrinsicDimension([[0], [1], [3], [7], [15]], { method: 'mleCorrected', k: 3 })
     const inverse = [
       // sorted distances of each point: T3 and the log sums of T1, T2
@@ -44,7 +44,7 @@ describe('intrinsicDimension', () => {
       [2, 3, 4],
       [4, 6, 7],
       [8, 12, 14],
-    ].map(([a, b, c]) => 2 * Math.log(c as number) - Math.log(a as number) - Math.log(b as number))
+    ].map(([a, b, c]) => (2 * Math.log(c as number) - Math.log(a as number) - Math.log(b as number)) / 2)
     expect(corrected.dimension).toBeCloseTo(1 / (inverse.reduce((s, v) => s + v, 0) / 5), 12)
   })
 
@@ -56,6 +56,21 @@ describe('intrinsicDimension', () => {
       expect(Math.abs(intrinsicDimension(x, { method: 'mleCorrected' }).dimension - d)).toBeLessThan(0.4)
       expect(Math.abs(intrinsicDimension(x, { method: 'correlation' }).dimension - d)).toBeLessThan(0.4)
     }
+  })
+
+  it('mleCorrected is unbiased for 1 / d at small k: a planted plane and the Swiss roll read 2 at k = 3 and k = 5', () => {
+    // A uniform square laid in six dimensions, and a noiseless Swiss roll. With k - 2 in the denominator (the other
+    // paper's correction) the same data read (k - 2) / (k - 1) of the dimension: 1.0 at k = 3 and 1.5 at k = 5.
+    const plane = cube(31, 2000, 2, 6)
+    const roll = toArray(generate(swissRoll, { key: key(3), knobs: { n: 1000, noise: 0 } }).data.x) as number[][]
+    for (const x of [plane, roll])
+      for (const k of [3, 5]) {
+        const corrected = intrinsicDimension(x, { method: 'mleCorrected', k })
+        expect(Math.abs(corrected.dimension - 2)).toBeLessThan(0.25)
+        expect(corrected.curve).toEqual({ k: [k], dimension: [corrected.dimension] })
+        // The direct estimate averages 1 / m, which reads high at small k (by (k - 1) / (k - 2) in expectation).
+        expect(intrinsicDimension(x, { method: 'mle', k }).dimension).toBeGreaterThan(corrected.dimension + 0.2)
+      }
   })
 
   it('finds the dimension the datasets record for their manifolds', () => {
@@ -99,7 +114,7 @@ describe('intrinsicDimension', () => {
     expect(() => intrinsicDimension(x, { discard: 1 })).toThrow(/discard/)
     expect(() => intrinsicDimension(x, { method: 'correlation', k: [5] })).toThrow(/two/)
     expect(() => intrinsicDimension(x, { method: 'mle', k: 1 })).toThrow(/at least 2/)
-    expect(() => intrinsicDimension(x, { method: 'mleCorrected', k: 2 })).toThrow(/at least 3/)
+    expect(() => intrinsicDimension(x, { method: 'mleCorrected', k: 1 })).toThrow(/at least 2/)
     expect(() => intrinsicDimension([[0], [1]])).toThrow()
   })
 
