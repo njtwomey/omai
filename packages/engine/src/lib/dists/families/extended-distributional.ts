@@ -9,6 +9,7 @@ import { OmaiError } from '../../base/index.ts'
 import { fromStorage } from '../../tensor/index.ts'
 import {
   type DistributionalFamily,
+  gamlssBccg,
   gamlssGamma,
   gamlssLogNormal,
   gamlssNegativeBinomial,
@@ -18,7 +19,7 @@ import {
 import { type ExtendedFamily, tensorExtendedFamily } from './extended.ts'
 
 /** The distributions `gamlssExtended` knows. */
-export type GamlssName = 'normal' | 'gamma' | 'negativeBinomial' | 'studentT' | 'logNormal'
+export type GamlssName = 'normal' | 'gamma' | 'negativeBinomial' | 'studentT' | 'logNormal' | 'bccg' | 'bccgLog'
 
 const moments = (y: Float64Array, w: Float64Array): { mean: number; variance: number } => {
   let s = 0
@@ -36,7 +37,10 @@ const moments = (y: Float64Array, w: Float64Array): { mean: number; variance: nu
 /**
  * A distributional family as an extended family: the normal `(mu, log sigma)`, the gamma `(log mu, log sigma)` with
  * `sigma` the coefficient of variation, the negative binomial `(log mu, log sigma)` with variance `mu + sigma mu^2`, the
- * Student-t `(mu, log sigma, log nu)` and the log-normal `(mu, log sigma)` of `log Y`.
+ * Student-t `(mu, log sigma, log nu)` and the log-normal `(mu, log sigma)` of `log Y`, and the Box-Cox Cole-Green
+ * `(mu, log sigma, nu)` of the LMS method (`bccg`, with `mu` on the identity link; `bccgLog` with `mu` on the log link).
+ * Parameters a trial step makes invalid (a non-positive `mu` on the identity link) give a log-likelihood of minus
+ * infinity, which the fitting algorithms answer by shortening the step.
  *
  * @param name - The distribution.
  * @returns The family, one predictor per parameter.
@@ -85,6 +89,18 @@ export function gamlssExtended(name: GamlssName): ExtendedFamily {
         const m = moments(y, w)
         return [m.mean, 0.5 * Math.log(m.variance) - 0.2, Math.log(8)]
       })
+    case 'bccg':
+    case 'bccgLog': {
+      const log = name === 'bccgLog'
+      return build(gamlssBccg({ muLink: log ? 'log' : 'identity' }), (y, w) => {
+        // The log-normal limit nu = 0: mu the geometric mean, sigma the standard deviation of log y.
+        const m = moments(
+          Float64Array.from(y, (v) => Math.log(Math.max(v, 1e-12))),
+          w,
+        )
+        return [log ? m.mean : Math.exp(m.mean), 0.5 * Math.log(m.variance), 0]
+      })
+    }
     case 'logNormal':
       return build(gamlssLogNormal(), (y, w) => {
         const logs = Float64Array.from(y, (v) => Math.log(Math.max(v, 1e-12)))

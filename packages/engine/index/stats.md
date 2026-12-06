@@ -8,6 +8,7 @@ Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesi
 - function `descriptive.ts` (file): Mean, variance, skewness, kurtosis, mode and describe, with weights. `src/lib/stats/descriptive.ts:1` `omai-engine/stats`
 
 - function `bootstrap`: Bootstrap confidence intervals for any statistic. `src/lib/stats/resampling.ts:470` `omai-engine/stats`
+- function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:62` `omai-engine/stats`
 - function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:197` `omai-engine/stats`
 - function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:46` `omai-engine/stats`
 - function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:279` `omai-engine/stats`

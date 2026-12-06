@@ -1,8 +1,8 @@
 /**
  * Distributional regression families in the GAMLSS style (Rigby and Stasinopoulos), where every parameter of a
  * distribution (location, scale, shape) has its own link and can depend on covariates: normal, Student-t, skew-normal,
- * gamma, log-normal, Weibull, beta, Poisson, negative binomial and zero-inflated Poisson, plus cumulative-link families
- * for ordinal regression.
+ * gamma, log-normal, Weibull, beta, Box-Cox Cole-Green (the LMS method), Poisson, negative binomial and zero-inflated
+ * Poisson, plus cumulative-link families for ordinal regression.
  */
 
 import { OmaiError } from '../../base/index.ts'
@@ -23,6 +23,7 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { beta } from '../continuous/bounded.ts'
+import { boxCoxColeGreen } from '../continuous/box-cox.ts'
 import { gamma, weibull } from '../continuous/gamma.ts'
 import { studentT } from '../continuous/heavy-tailed.ts'
 import { logNormal, normal, skewNormal } from '../continuous/normal.ts'
@@ -52,6 +53,11 @@ export interface DistributionalFamily {
   fromPredictors(predictors: readonly TensorLike[]): Distribution
   /** The summed log-likelihood of responses at linear predictors. */
   logLikelihood(y: TensorLike, predictors: readonly TensorLike[]): Value
+  /**
+   * Whether natural-scale parameter values lie in the family's parameter space (the right number of them, and a
+   * distribution that can be built from them); `distribution` throws where this is false.
+   */
+  valid(params: readonly number[]): boolean
 }
 
 /**
@@ -90,6 +96,16 @@ export function defineDistributionalFamily(
     distribution: (params) => make(check(params)),
     fromPredictors,
     logLikelihood: (y, predictors) => sum(fromPredictors(predictors).logProb(y)),
+    valid: (params) => {
+      if (params.length !== count || !params.every(Number.isFinite)) return false
+      try {
+        make(check(params))
+        return true
+      } catch (error) {
+        if (error instanceof OmaiError && error.code === 'value') return false
+        throw error
+      }
+    },
   }
 }
 
@@ -128,6 +144,31 @@ export function gamlssStudentT(): DistributionalFamily {
     'studentT',
     [p('mu', identity()), p('sigma', logLink()), p('nu', logLink())],
     ([m, s, n]) => studentT(n as Value, m as Value, s as Value),
+  )
+}
+
+/**
+ * The Box-Cox Cole-Green family BCCG(mu, sigma, nu) (the LMS method of growth charts): median-like location `mu`
+ * (identity link, or `'log'` to keep it positive), scale `sigma` near the coefficient of variation (log) and the
+ * Box-Cox power `nu` (identity). Its quantile function `ppf` is in closed form, which is what centile curves need.
+ *
+ * @param options - `muLink`: `'identity'` (default) or `'log'`.
+ * @returns The family.
+ * @concept distributional-regression
+ * @index function GAMLSS Box-Cox Cole-Green family: growth-chart centiles by the LMS method.
+ * @example
+ * ```ts
+ * import { families } from 'omai-engine/dists'
+ * import { item } from 'omai-engine/tensor'
+ * item(families.gamlssBccg().distribution([10, 0.1, 0]).ppf(0.5)) // => 10
+ * families.gamlssBccg().valid([10, 0.1, 0.5]) // => true
+ * families.gamlssBccg().valid([-1, 0.1, 0.5]) // => false
+ * ```
+ */
+export function gamlssBccg(options: { readonly muLink?: 'identity' | 'log' } = {}): DistributionalFamily {
+  const mu = options.muLink === 'log' ? logLink() : identity()
+  return defineDistributionalFamily('bccg', [p('mu', mu), p('sigma', logLink()), p('nu', identity())], ([m, s, n]) =>
+    boxCoxColeGreen(m as Value, s as Value, n as Value),
   )
 }
 

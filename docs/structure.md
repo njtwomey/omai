@@ -1704,6 +1704,8 @@ Reparameterisation comes in three forms:
 - `continuous/sampling-distributions.ts`: `fDistribution`, `noncentralChi2`, `noncentralT`, `noncentralF`
   (Poisson-weighted series), `kstwo` (the exact law of the one-sample Kolmogorov-Smirnov statistic, scipy's `kstwo`).
 - `continuous/studentised-range.ts`: `studentisedRange` (double integrals by a product double-exponential rule).
+- `continuous/box-cox.ts`: `boxCoxColeGreen` (BCCG of gamlss.dist, the LMS method of growth charts: closed-form density, cdf
+  and quantiles with the normal truncation exact in the tails, the log-normal at `nu = 0`).
 - `continuous/random-matrix.ts`: `marchenkoPastur` (the limiting eigenvalue law of a sample covariance of aspect ratio
   `p / n` and noise variance: density, closed-form cdf, quantiles with the atom `1 - 1 / ratio` at zero above ratio 1,
   sampling by the quantile, mean, variance, mode, entropy by quadrature) and `marchenkoPasturEdges`. oracle: scipy has no
@@ -1768,7 +1770,8 @@ Reparameterisation comes in three forms:
   distribution; `tweedieDistribution` (compound Poisson-gamma, Dunn and Smyth's series).
 - `families/distributional.ts`: `DistributionalFamily`, `defineDistributionalFamily` and GAMLSS-style families with
   per-parameter links (`gamlssNormal`, `gamlssStudentT`, `gamlssSkewNormal`, `gamlssGamma`, `gamlssLogNormal`,
-  `gamlssWeibull`, `gamlssBeta`, `gamlssPoisson`, `gamlssNegativeBinomial`, `gamlssZeroInflatedPoisson`);
+  `gamlssWeibull`, `gamlssBeta`, `gamlssPoisson`, `gamlssNegativeBinomial`, `gamlssZeroInflatedPoisson`, `gamlssBccg`;
+  every family has `valid(params)`, whether a parameter vector is in the domain);
   cumulative-link ordinal families (`ordinalFamily` with logit, probit, cloglog, loglog and cauchit links).
 - `families/extended.ts`: `ExtendedFamily`, a response given by the derivatives of its log-likelihood in one or several
   linear predictors (`derivatives`: log-likelihood, gradient, packed Hessian by `hessIndex`, optional third
@@ -1777,8 +1780,8 @@ Reparameterisation comes in three forms:
   (gradient by reverse mode, the Hessian blocks by K Hessian-vector products), `gaussianLocationScale` writes its
   derivatives out with the third ones, and `betaRegression`, `negativeBinomialTheta`, `zeroInflatedPoissonLogit`,
   `orderedCategorical`, `multinomialLogit` and `tweedieEstimated` use the tensor route.
-  `families/extended-distributional.ts`: `gamlssExtended` (normal, gamma, negative binomial, Student-t, log-normal) with
-  starting values from the moments.
+  `families/extended-distributional.ts`: `gamlssExtended` (normal, gamma, negative binomial, Student-t, log-normal, `bccg` and `bccgLog`) with
+  starting values from the moments (the log-normal limit for the Box-Cox Cole-Green).
 
 ### 4.15 `information/`: information theory and coding
 

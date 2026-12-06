@@ -6,13 +6,13 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 
 - structure `env.ts` (file): The environment contract: pure reset and step functions with keys. `src/lib/rl/env.ts:1` `omai-engine/rl`
 
-- function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:128` `omai-engine/rl`
+- function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:132` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`
-- function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:282` `omai-engine/rl`
+- function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:355` `omai-engine/rl`
 - function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:318` `omai-engine/rl`
 
-- algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:214` `omai-engine/rl`
+- algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:287` `omai-engine/rl`
 - algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:254` `omai-engine/rl`
 
 - structure `replayBuffer`: Replay buffer for off-policy learners. `src/lib/rl/buffers.ts:49` `omai-engine/rl`

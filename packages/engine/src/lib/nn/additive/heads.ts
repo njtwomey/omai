@@ -15,6 +15,7 @@ import {
   type DistributionalFamily,
   type ExtendedFamily,
   type GamlssName,
+  gamlssBccg,
   gamlssExtended,
   gamlssGamma,
   gamlssLogNormal,
@@ -72,6 +73,8 @@ const named: Readonly<Record<GamlssName, () => DistributionalFamily>> = {
   negativeBinomial: gamlssNegativeBinomial,
   studentT: gamlssStudentT,
   logNormal: gamlssLogNormal,
+  bccg: () => gamlssBccg(),
+  bccgLog: () => gamlssBccg({ muLink: 'log' }),
 }
 
 const moments = (y: Float64Array): { readonly mean: number; readonly sd: number } => {

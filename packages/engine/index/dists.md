@@ -30,6 +30,7 @@ Univariate continuous distributions, scipy.stats and torch.distributions style, 
 
 - distribution `asymmetricLaplace`: The asymmetric Laplace distribution of quantile regression. `src/lib/dists/continuous/heavy-tailed.ts:291` `omai-engine/dists`
 - distribution `beta`: Beta distribution. `src/lib/dists/continuous/bounded.ts:109` `omai-engine/dists`
+- distribution `boxCoxColeGreen`: Box-Cox Cole-Green (LMS) distribution of gamlss.dist. `src/lib/dists/continuous/box-cox.ts:66` `omai-engine/dists`
 - distribution `gamma`: Gamma distribution with shape and rate. `src/lib/dists/continuous/gamma.ts:72` `omai-engine/dists`
 - distribution `kstwo`: The exact law of the one-sample Kolmogorov-Smirnov statistic (kstwo). `src/lib/dists/continuous/sampling-distributions.ts:497` `omai-engine/dists`
 - distribution `marchenkoPastur`: Marchenko-Pastur law of sample covariance eigenvalues, by aspect ratio. `src/lib/dists/continuous/random-matrix.ts:83` `omai-engine/dists`
@@ -50,6 +51,8 @@ Discrete distributions, scipy.stats and torch.distributions style, part of `omai
 Regression families, available as `omai-engine/dists/families`: the link functions and exponential dispersion families of generalised linear models (as statsmodels.genmod), and the distributional (GAMLSS) and ordinal families in which every parameter can depend on covariates.
 
 - function `dispersion.ts` (file): GLM exponential-dispersion families with their links. `src/lib/dists/families/dispersion.ts:1` `omai-engine/dists/families`
+
+- function `gamlssBccg`: GAMLSS Box-Cox Cole-Green family: growth-chart centiles by the LMS method. `src/lib/dists/families/distributional.ts:168` `omai-engine/dists/families`
 
 ## dists/multivariate
 
