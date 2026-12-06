@@ -512,24 +512,25 @@ export interface TrpoLineSearchResult {
  * ```
  */
 export function trpoLineSearch(
-  theta: readonly number[],
-  step: readonly number[],
+  theta: ArrayLike<number>,
+  step: ArrayLike<number>,
   options: TrpoLineSearchOptions,
 ): TrpoLineSearchResult {
   const shrink = options.shrink ?? 0.8
   const maxSteps = options.maxSteps ?? 10
-  const base = options.baseline ?? options.surrogate(theta)
+  const start = Array.from(theta)
+  const base = options.baseline ?? options.surrogate(start)
   const trials: TrpoLineSearchTrial[] = []
   for (let i = 0; i < maxSteps; i++) {
     const fraction = shrink ** i
-    const candidate = daxpy(fraction, step, theta)
+    const candidate = Array.from(daxpy(fraction, step, start))
     const kl = options.kl(candidate)
     const improvement = options.surrogate(candidate) - base
     const accepted = kl < options.maxKl && improvement > 0
     trials.push({ fraction, kl, improvement, accepted })
-    if (accepted) return { theta: Array.from(candidate), fraction, accepted, trials }
+    if (accepted) return { theta: candidate, fraction, accepted, trials }
   }
-  return { theta: Array.from(theta), fraction: 0, accepted: false, trials }
+  return { theta: start, fraction: 0, accepted: false, trials }
 }
 
 // ----------------------------------------------------------------------------------------------------------- TRPO

@@ -543,3 +543,106 @@ export function transformObservation<S, O, A, O2>(
 ): Env<S, O2, A> {
   return mapped<S, O, A, O2, A>(env, { observation: f, ...(observationSpace ? { observationSpace } : {}) })
 }
+
+/** What {@link transformTransition}'s map is told besides the transition itself. */
+export interface TransitionEnd {
+  /** The step reached a terminal state of the task. */
+  readonly terminated: boolean
+  /** The step was cut short by a time limit. */
+  readonly truncated: boolean
+}
+
+/**
+ * Transform every reward knowing the whole transition: the map sees the observation the action was taken in, the
+ * action, the observation reached and the reward, and returns the new reward (where {@link transformReward} sees the
+ * reward alone). The observation before the step is the environment's `observe` of the state, so the environment must
+ * have one. An environment with a `model` keeps it, with every outcome's reward mapped the same way (an outcome is
+ * `truncated: false`), so exact solutions of the wrapped environment see the new rewards; its `oracle` is dropped,
+ * because it describes the old rewards.
+ *
+ * @param env - An environment with `observe`.
+ * @param map - `(o, a, o', r, end) => r'`.
+ * @returns The transformed environment.
+ * @throws OmaiError with code `value` when the environment has no `observe`.
+ * @concept environments
+ * @index function Wrapper that rewrites each reward from the observation, action, next observation and reward.
+ * @example
+ * ```ts
+ * import { transformTransition } from 'omai-engine/rl'
+ * import { cartPole } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * // Pay the change of the cart position instead of 1 per step.
+ * const env = transformTransition(cartPole.create(), (o, _a, o2) => (o2[0] ?? 0) - (o[0] ?? 0))
+ * const start = env.reset(key(0))
+ * const step = env.step(start.state, 1, key(1))
+ * step.reward === (step.observation[0] ?? 0) - (start.observation[0] ?? 0) // => true
+ * ```
+ */
+export function transformTransition<S, O, A>(
+  env: Env<S, O, A>,
+  map: (observation: O, action: A, next: O, reward: number, end: TransitionEnd) => number,
+): Env<S, O, A> {
+  const observe = env.observe
+  if (observe === undefined) {
+    throw new OmaiError('value', `transformTransition: ${env.spec.id} has no observe(state)`)
+  }
+  const { model, oracle: _oracle, ...rest } = env
+  return {
+    ...rest,
+    step: (s, a, k) => {
+      const r = env.step(s, a, k)
+      const reward = map(observe(s), a, r.observation, r.reward, { terminated: r.terminated, truncated: r.truncated })
+      return { ...r, reward }
+    },
+    ...(model === undefined
+      ? {}
+      : {
+          model: {
+            ...model,
+            transitions: (s: S, a: A) =>
+              model.transitions(s, a).map((o) => ({
+                ...o,
+                reward: map(observe(s), a, observe(o.state), o.reward, { terminated: o.terminated, truncated: false }),
+              })),
+          },
+        }),
+    wrapped: env as Env<unknown, unknown, unknown>,
+  }
+}
+
+/**
+ * Potential-based reward shaping (Ng, Harada and Russell 1999): add `gamma phi(o') - phi(o)` to the reward of every
+ * step, with `phi` taken as 0 at a terminal observation (`terminalZero`, the default; a step cut short by a time limit
+ * keeps its potential). Shaping of this form changes no policy's ranking: for the discount `gamma` the optimal action
+ * values of the shaped environment are `Q*(s, a) - phi(s)`, so the optimal policies are the same, while a good
+ * potential (such as the optimal value) makes the reward dense. `gamma` must be the discount the learner uses.
+ *
+ * @param env - An environment with `observe` (see {@link transformTransition}).
+ * @param phi - The potential of an observation.
+ * @param options - The discount (default 0.99) and whether the potential of a terminal observation is 0 (default true).
+ * @returns The shaped environment.
+ * @concept environments
+ * @index function Policy-invariant potential-based reward shaping as an environment wrapper.
+ * @reference Ng, Harada and Russell (1999), Policy invariance under reward transformations.
+ * @example
+ * ```ts
+ * import { potentialShaping } from 'omai-engine/rl'
+ * import { cliffWalking } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = potentialShaping(cliffWalking.create(), (o) => -o, { gamma: 1 })
+ * // Stepping from the start cell 36 to cell 24 pays the step's -1 plus phi(24) - phi(36) = -24 + 36.
+ * env.step(36, 0, key(0)).reward // => 11
+ * ```
+ */
+export function potentialShaping<S, O, A>(
+  env: Env<S, O, A>,
+  phi: (observation: O) => number,
+  options: { readonly gamma?: number; readonly terminalZero?: boolean } = {},
+): Env<S, O, A> {
+  const gamma = options.gamma ?? 0.99
+  const terminalZero = options.terminalZero ?? true
+  return transformTransition(env, (o, _a, next, reward, end) => {
+    const after = terminalZero && end.terminated ? 0 : phi(next)
+    return reward + gamma * after - phi(o)
+  })
+}
