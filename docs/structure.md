@@ -1349,6 +1349,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   with all 24 sequences, `asEuler`, `compose`, `inv`, `apply`, `slerp`), `affine` maps, `homography` (normalised DLT),
   `applyHomography`, `fundamentalMatrix` (normalised eight-point), `normalisePoints`, `orthogonalProcrustes`,
   `procrustes`, `kabsch`.
+- `hyperbolic.ts`: the Poincare ball (`mobiusAdd`, `mobiusScale`, `poincareDistance` and its Nickel-Kiela gradient, `expMap`, `logMap` and the origin forms, `geodesic`, `projectToBall`) and the Lorentz hyperboloid (`lorentzInner`, `lorentzDistance`, `poincareToLorentz`, `lorentzToPoincare`), at any curvature -c, differentiable; the geometry of `optim/riemannian.ts`.
+- `spherical.ts`: real `sphericalHarmonics` (degree-by-degree layout l^2 + l + m, three normalisations, differentiable), `wignerD` (by exact quadrature, batched over rotations), `clebschGordan` (the real invariant coupling tensor, as a null space), `parseIrreps` ('8x0e + 8x1o') and `tensorProduct` of irrep feature vectors.
+- `steerable.ts`: `circularHarmonicBasis` (R_m(r) cos and sin of m phi on a centred pixel grid) and `steerCoefficients`.
 - `contours.ts`: `contourLines` (marching squares as skimage.find_contours, saddle connectivity, orientation,
   coordinates), `contourLevels`, `isolines`, `covarianceEllipse` (differentiable).
 
@@ -1824,7 +1827,8 @@ reedsolo (Reed-Solomon), scikit-commpy (convolutional encoding), antropy (Lempel
   clustering, I(X; Y) and H(G) as truth).
 - `mdl.ts`: minimum description length: `multinomialParametricComplexity`, `nmlRegret`, `nmlRegretAsymptotic`,
   `nmlCodeLength`, `dirichletCodeLength` (KT and Laplace), `parameterBits`, `gaussianDataBits`, `polynomialMdl` (total =
-  BIC in bits), `histogramMdl`, `bestMdl`, and `mdlSelectionAlgorithm` (one candidate per step).
+  BIC in bits), `histogramMdl`, `bestMdl`, and `mdlSelectionAlgorithm` (one candidate per step); `prequentialCodelength`
+  with `onlineCodeBlocks` (the online code of Voita and Titov: each block coded by a model fitted on the blocks before it).
 - `integer-coding.ts`: Elias gamma, delta and omega, Golomb-Rice (and the optimal parameter), run-length.
 - `dictionary-coding.ts`: LZ77 (and `lz77Algorithm`, one token per step; `lz/` paths, shared with
   `lempelZivComplexityAlgorithm` in `complexity.ts`), LZ78, LZW, BWT with move-to-front; `dictionary-coding-options.ts`:
@@ -2028,6 +2032,10 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `rprop`, `asgd` (averaged iterate), `signSgd` (signSGD and signum), `ema`, `scaleBySign`, `scaleByAdadelta`, and `advi`
   (`scaleByAdvi` with the learning rate; with `adviDecay` the whole step-size sequence of Stan's ADVI); torch.optim and
   optax trajectories.
+- `riemannian.ts`: `riemannianSgd` and `riemannianAdam` (Becigneul and Ganea) for parameters on the Poincare ball, the Lorentz
+  hyperboloid or the unit sphere (each leaf is a table of points along its last axis; they read the parameters passed to
+  `update`), retraction by projection or the exponential map, and `riemannianManifold`, the geometry they share (Riemannian
+  gradient, retraction, vector transport, squared norm, projection), over `numerics/geometry/hyperbolic.ts`.
 - `sparse-updates.ts`: optimisers for sparse gradients (embeddings and very wide linear models): `sparseAdam` and
   `lazyAdagrad` (moments updated only on the active set, element-wise or row-wise; `activeMask`), `sgdCumulativeL1`
   (Tsuruoka et al.) and `truncatedGradient` with `truncate` (Langford et al.), `ftrlProximal` and `ftrlSupport`
@@ -3452,7 +3460,7 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
 - `clustering.ts`: Rand, adjusted Rand and Fowlkes-Mallows (`randScore`, `adjustedRandScore`,
   `fowlkesMallowsScore`, `pairConfusionMatrix`); `mutualInfoScore`, NMI variants (`normalizedMutualInfoScore`:
   arithmetic, geometric, min, max), AMI (`adjustedMutualInfoScore`), V-measure, homogeneity and completeness;
-  `purityScore`; B-cubed (`bCubed`, `bCubedF1`); contingency tables (`contingencyMatrix`).
+  `purityScore`, `purity` (purity and inverse purity together); B-cubed (`bCubed`, `bCubedF1`); contingency tables (`contingencyMatrix`).
 - `cluster-validity.ts`: silhouette (`silhouetteScore`, `silhouetteSamples`, any distance or precomputed),
   Calinski-Harabasz, Davies-Bouldin and Dunn indices; the silhouette and Dunn take their distances 256 rows at a time
   through `cdist`, so memory is a block times n, not n^2.
@@ -4555,7 +4563,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   for ridge, lasso and k-NN). The tests are planted-truth: each bound holds across simulated draws and is within a
   stated factor of the observed gap.
 - `representation.ts`: measures of learned representations: alignment and uniformity (Wang and Isola), the effective
-  rank (Roy and Vetterli, RankMe) and centred kernel alignment (`cka`, linear and RBF; invariant to rotations).
+  rank (Roy and Vetterli, RankMe) and centred kernel alignment (`cka`, linear and RBF; invariant to rotations), and `anisotropy`
+  (the mean cosine between random pairs, in closed form).
+- `similarity.ts`: representation similarity beyond CKA: `canonicalCorrelations`, `meanCca`, `svcca`, `pwcca` and `procrustesSimilarity`.
 - `sequence-model.ts`: `sequenceModelTrainer`, token-sequence models on the trainer base: the layer is the `mixer` slot
   (`sequenceMixers` of `nn/blocks`), the optimiser the `optimiser` slot (`optimisers`); derived paths `mixer/spectrum`
   (eigenvalues of the state transitions), `mixer/step` (learned Delta) and `mixer/state-norm`; `tokenAccuracy`.
@@ -5084,6 +5094,7 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   polynomial) tables.
 - `equivariant.ts`: p4 lifting and group convolutions (functions and modules), orientation pooling, `rotate90`,
   equivariance and invariance errors.
+- `frames.ts`: frame averaging: `pcaFrames` (2^d or 2^(d-1) frames from the centroid and the covariance axes with every sign), `canonicalPose` (axes signed by the third moment), `toFrame` and `frameAverage` (invariant, equivariant or position outputs of any function).
 
 ### 4.35 `tune/`: parameter selection for anything (Optuna, Ray Tune ideas)
 
@@ -5372,10 +5383,14 @@ methods), alibi (anchors, CEM, counterfactuals, ALE, trust scores), lime, interp
   `plantedCopyCircuit` (a hand-built one-layer model whose head 0 copies the name tokens, with its truth). Oracle: none
   (no reference library); tested against the planted circuit and identities (lens at the last depth, self-patching,
   patching every component equals replacing the run, contributions sum to the logit difference).
+- Disentanglement (`disentanglement.ts`): `mutualInformationGap`, `modularity`, `sapScore`, `dciScores` (linear, lasso or forest
+  importances), `disentanglementMetrics` (all of them over a table of codes and factors) and the intervention scores
+  `betaVaeScore` and `factorVaeScore` over a factor sampler and an encoder (both take a key).
 - Probes and sparse autoencoders (`probing.ts`, `sae.ts`): the probe is `linear`'s multinomial (its solver slot passes
   through) trained on a split with a control task per word type (Hewitt and Liang).
   Built: `probeAccuracy` (train, test, majority baseline), `controlTask`, `probeSelectivity`, `probeLayers` (accuracy,
-  control and selectivity down a stack); `saeAlgorithm` (L1 or top-k code, unit-norm dictionary rows, Adam on batches,
+  control and selectivity down a stack), `trainProbe` (an nn linear probe by L-BFGS) and `onlineCodelength` (the prequential
+  codelength of the labels from `information/mdl.ts`); `saeAlgorithm` (L1 or top-k code, unit-norm dictionary rows, Adam on batches,
   optional resampling of dead features; paths `sae/loss`, `sae/reconstruction`, `sae/l0`, `sae/dead`, `sae/dictionary`),
   `saeEncode`, `saeDecode`, `dictionaryRecovery` (best cosine per planted direction). The plant is the dataset
   `sparseDictionary`. Oracle: none; tested by recovery of the planted dictionary (mean cosine above 0.97) and by the
@@ -5678,6 +5693,8 @@ mean distance to the 4th to 6th nearest, and the scaled squared distance that Pa
   trustworthiness on planted manifolds and by the global structure of planted two-scale clusters against UMAP.
 - `quality.ts`: `trustworthiness`, `continuity`, `neighbourhoodPreservation`, `coRankingMatrix`, `rnxCurve`,
   `embeddingStress`, `neighbourRanks`.
+- `intrinsic-dimension.ts`: `intrinsicDimension` (TwoNN, Levina-Bickel and MacKay-Ghahramani maximum likelihood over a range of k, and
+  the Grassberger-Procaccia correlation dimension), with local estimates and the fit behind the number.
 - TODO: Barnes-Hut error control by a tree built once per step in typed arrays, UMAP with a sparse
   graph (the memberships are dense `[n, n]`), the supervised and parametric variants.
 

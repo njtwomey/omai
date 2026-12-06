@@ -1,21 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { key, normal } from '../../random/index.ts'
-import {
-  add,
-  arange,
-  cos,
-  exp,
-  item,
-  mul,
-  reshape,
-  sin,
-  sub,
-  sum,
-  tensor,
-  toFlat,
-  type Value,
-} from '../../tensor/index.ts'
+import { add, arange, exp, mul, reshape, sub, sum, tensor, toFlat, type Value } from '../../tensor/index.ts'
 import { circularHarmonicBasis, steerCoefficients } from './steerable.ts'
 
 const flat = (v: unknown): number[] => toFlat(v as Value)
