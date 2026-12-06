@@ -1,48 +1,82 @@
 /**
  * Knowledge-graph embeddings: entities and relations as vectors with a scoring function for triples `(head, relation,
- * tail)`. TransE (head plus relation near tail), DistMult (a trilinear product, symmetric in head and tail), ComplEx
- * (the same in complex space, whose conjugate breaks the symmetry) and RotatE (the relation a rotation of each complex
- * coordinate), each trained on a margin loss or a logistic negative-sampling loss against corrupted triples drawn once
- * from a key. The loss is a `SmoothProblem` over the flat entity and relation matrices, so the optimiser is a slot
- * (the stochastic `gradient` mode by default); evaluation ranks every entity as the head and the tail of each test
- * triple in the filtered setting (other true triples removed from the candidates) and reports MRR, mean rank and Hits@k.
+ * tail)`. Translational models (TransE, TransH with a hyperplane per relation, TransR with a projection per relation,
+ * RotatE with the relation a rotation of each complex coordinate) and bilinear and tensor-factorisation models
+ * (DistMult, ComplEx, RESCAL with a full matrix per relation, CP and SimplE with separate head and tail tables, Tucker
+ * with a shared core), each trained on a margin loss, a logistic negative-sampling loss (optionally weighted by the
+ * self-adversarial softmax of the negatives' scores) or the 1-N cross-entropy that scores every entity as a candidate,
+ * with corrupted triples drawn once from a key or afresh at every step, uniformly split between head and tail or by
+ * the per-relation Bernoulli rule, and an optional L2 or N3 penalty. The loss is a `SmoothProblem` over the flat entity,
+ * relation and shared matrices, so the optimiser is a slot (the stochastic `gradient` mode by default); evaluation
+ * ranks every entity as the head and the tail of each test triple in the filtered setting (other true triples removed
+ * from the candidates) and reports MRR, mean rank and Hits@k.
  *
- * @index function Knowledge-graph embeddings: TransE, DistMult, ComplEx, RotatE.
+ * @index function Knowledge-graph embeddings: TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, Tucker.
  */
 
 import { OmaiError } from '../base/index.ts'
+import { crossEntropy } from '../losses/index.ts'
 import type { BatchObjective, SmoothProblem, VectorParams } from '../optim/index.ts'
 import { categorical, foldIn, type Key, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import {
   abs,
   add,
+  arange,
+  broadcastTo,
+  concat,
   cos,
+  div,
+  einsum,
+  expandDims,
   fromStorage,
+  full,
   item,
+  matmul,
   maximum,
   mul,
   neg,
+  ones,
   reshape,
   sin,
   sliceAxis,
+  softmax,
   softplus,
   sqrt,
   square,
+  stopGradient,
   sub,
   sum,
   take,
   toFlat,
+  transpose,
   type Value,
 } from '../tensor/index.ts'
 import { type ModeTable, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { solversWith } from './word2vec.ts'
 
 /** The scoring function. */
-export type KgModel = 'transe' | 'distmult' | 'complex' | 'rotate'
+export type KgModel =
+  | 'transe'
+  | 'transh'
+  | 'transr'
+  | 'rotate'
+  | 'distmult'
+  | 'complex'
+  | 'rescal'
+  | 'cp'
+  | 'simple'
+  | 'tucker'
 
-/** The loss against corrupted triples. */
-export type KgLoss = 'margin' | 'negative-sampling'
+/**
+ * The loss: `margin` (hinge against corrupted triples), `negative-sampling` (logistic against shifted scores, optionally
+ * self-adversarial) or `cross-entropy` (1-N scoring: softmax over every entity as the tail, and as the head, of each
+ * positive triple).
+ */
+export type KgLoss = 'margin' | 'negative-sampling' | 'cross-entropy'
+
+/** How the corrupted entity's side is chosen: half heads and half tails, or by Wang et al.'s per-relation Bernoulli rule. */
+export type KgCorruption = 'uniform' | 'bernoulli'
 
 /** Options of {@link kgProblem}. */
 export interface KgOptions {
@@ -50,16 +84,26 @@ export interface KgOptions {
   readonly model?: KgModel
   /** The (complex) dimension (default 16): entities have this many coordinates, twice that in the complex models. */
   readonly dimension?: number
-  /** `margin` (hinge on score differences, default) or `negative-sampling` (logistic against shifted scores). */
+  /** The relation-space dimension of TransR and Tucker (default the entity dimension). */
+  readonly relationDimension?: number
+  /** `margin` (hinge on score differences, default), `negative-sampling` or `cross-entropy` (1-N scoring, no negatives drawn). */
   readonly loss?: KgLoss
   /** The margin (default 1; for negative sampling, the shift gamma). */
   readonly margin?: number
-  /** Corrupted triples per positive, half with the head replaced and half the tail (default 4). */
+  /** Corrupted triples per positive (default 4), by default half with the head replaced and half the tail. */
   readonly negatives?: number
-  /** TransE's distance norm, 1 or 2 (default 1). */
+  /** TransE's, TransH's and TransR's distance norm, 1 or 2 (default 1). */
   readonly norm?: 1 | 2
   /** An L2 penalty on the embeddings used by each batch (default 0). */
   readonly l2?: number
+  /** The N3 regulariser weight (Lacroix et al. 2018): the sum of cubed absolute values (moduli for complex rows) of the rows a batch uses (default 0). */
+  readonly n3?: number
+  /** Self-adversarial negative sampling (Sun et al. 2019): weight each negative's term by the softmax of its score at this temperature (default 0, uniform). Only for `negative-sampling`. */
+  readonly adversarialTemperature?: number
+  /** Which side a corrupted triple replaces: `uniform` (half heads, half tails, default) or `bernoulli` (by the relation's tails-per-head and heads-per-tail). */
+  readonly corruption?: KgCorruption
+  /** Draw new corrupted entities at every training step instead of once (default false). */
+  readonly freshNegatives?: boolean
 }
 
 /** Triples as parallel index arrays. */
@@ -75,33 +119,81 @@ export interface KgProblem extends SmoothProblem {
   readonly entities: number
   readonly relations: number
   readonly dimension: number
+  /** The relation-space dimension (TransR's and Tucker's; the entity dimension otherwise). */
+  readonly relationDimension: number
   /** Coordinates per entity row and per relation row. */
   readonly entityWidth: number
   readonly relationWidth: number
-  readonly options: Required<Pick<KgOptions, 'model' | 'dimension' | 'loss' | 'margin' | 'negatives' | 'norm' | 'l2'>>
+  /** Coordinates of the parameters shared by all relations (Tucker's core), at the end of the flat vector. */
+  readonly sharedWidth: number
+  readonly options: Required<
+    Pick<
+      KgOptions,
+      | 'model'
+      | 'dimension'
+      | 'loss'
+      | 'margin'
+      | 'negatives'
+      | 'norm'
+      | 'l2'
+      | 'n3'
+      | 'adversarialTemperature'
+      | 'corruption'
+      | 'freshNegatives'
+    >
+  >
 }
 
-const widths = (model: KgModel, d: number): { entity: number; relation: number } =>
-  model === 'complex'
-    ? { entity: 2 * d, relation: 2 * d }
-    : model === 'rotate'
-      ? { entity: 2 * d, relation: d }
-      : { entity: d, relation: d }
+interface Widths {
+  readonly entity: number
+  readonly relation: number
+  readonly shared: number
+}
+
+const widths = (model: KgModel, d: number, k: number): Widths => {
+  switch (model) {
+    case 'complex':
+      return { entity: 2 * d, relation: 2 * d, shared: 0 }
+    case 'rotate':
+      return { entity: 2 * d, relation: d, shared: 0 }
+    case 'transh':
+      return { entity: d, relation: 2 * d, shared: 0 }
+    case 'transr':
+      return { entity: d, relation: k + k * d, shared: 0 }
+    case 'rescal':
+      return { entity: d, relation: d * d, shared: 0 }
+    case 'cp':
+      return { entity: 2 * d, relation: d, shared: 0 }
+    case 'simple':
+      return { entity: 2 * d, relation: 2 * d, shared: 0 }
+    case 'tucker':
+      return { entity: d, relation: k, shared: d * k * d }
+    default:
+      return { entity: d, relation: d, shared: 0 }
+  }
+}
 
 /**
- * The score of one triple (larger is more plausible) from the embedding rows, in plain numbers.
+ * The score of one triple (larger is more plausible) from the embedding rows, in plain numbers. The dimensions are read
+ * from the row lengths: TransH's relation row is the translation then the hyperplane normal, TransR's is the
+ * translation (k) then the k by d projection, RESCAL's is the d by d matrix, CP's and SimplE's entity rows are the head
+ * table then the tail table (SimplE's relation row the relation then its inverse), and Tucker takes its core
+ * (entity by relation by entity) as `shared`.
  *
  * @param model - The scoring function.
  * @param h - The head's row.
  * @param r - The relation's row.
  * @param t - The tail's row.
- * @param norm - TransE's norm (default 1).
+ * @param norm - The translational norm (default 1).
+ * @param shared - The parameters shared by all relations (Tucker's core).
  * @returns The score.
  * @concept knowledge-graph-embedding
  * @example
  * ```ts
  * import { kgScore } from 'omai-engine/embedding'
  * kgScore('transe', [1, 0], [0, 1], [1, 1]) // => 0
+ * // TransH projects head and tail onto the hyperplane with normal (0, 1) before translating.
+ * Math.round(kgScore('transh', [1, 5], [0, 0, 0, 1], [1, -3]) * 1e6) // => 0
  * ```
  */
 export function kgScore(
@@ -110,49 +202,147 @@ export function kgScore(
   r: ArrayLike<number>,
   t: ArrayLike<number>,
   norm: 1 | 2 = 1,
+  shared: ArrayLike<number> = [],
 ): number {
-  let s = 0
+  const at = (x: ArrayLike<number>, i: number): number => x[i] ?? 0
+  const distance = (x: number[]): number => {
+    let s = 0
+    for (const v of x) s += norm === 1 ? Math.abs(v) : v * v
+    return norm === 1 ? s : Math.sqrt(s + 1e-12)
+  }
   if (model === 'transe') {
-    for (let i = 0; i < h.length; i++) {
-      const x = (h[i] ?? 0) + (r[i] ?? 0) - (t[i] ?? 0)
-      s += norm === 1 ? Math.abs(x) : x * x
-    }
-    return -(norm === 1 ? s : Math.sqrt(s + 1e-12))
+    const x: number[] = []
+    for (let i = 0; i < h.length; i++) x.push(at(h, i) + at(r, i) - at(t, i))
+    return -distance(x)
   }
   if (model === 'distmult') {
-    for (let i = 0; i < h.length; i++) s += (h[i] ?? 0) * (r[i] ?? 0) * (t[i] ?? 0)
+    let s = 0
+    for (let i = 0; i < h.length; i++) s += at(h, i) * at(r, i) * at(t, i)
     return s
   }
+  if (model === 'transh') {
+    const d = h.length
+    let w2 = 1e-12
+    for (let i = 0; i < d; i++) w2 += at(r, d + i) ** 2
+    const w = Math.sqrt(w2)
+    let hw = 0
+    let tw = 0
+    for (let i = 0; i < d; i++) {
+      hw += (at(h, i) * at(r, d + i)) / w
+      tw += (at(t, i) * at(r, d + i)) / w
+    }
+    const x: number[] = []
+    for (let i = 0; i < d; i++) {
+      const wi = at(r, d + i) / w
+      x.push(at(h, i) - hw * wi + at(r, i) - (at(t, i) - tw * wi))
+    }
+    return -distance(x)
+  }
+  if (model === 'transr') {
+    const d = h.length
+    const k = r.length / (d + 1)
+    const x: number[] = []
+    for (let a = 0; a < k; a++) {
+      let m = at(r, a)
+      for (let b = 0; b < d; b++) m += at(r, k + a * d + b) * (at(h, b) - at(t, b))
+      x.push(m)
+    }
+    return -distance(x)
+  }
+  if (model === 'rescal') {
+    const d = h.length
+    let s = 0
+    for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) s += at(h, i) * at(r, i * d + j) * at(t, j)
+    return s
+  }
+  if (model === 'tucker') {
+    const de = h.length
+    const dr = r.length
+    let s = 0
+    for (let i = 0; i < de; i++)
+      for (let j = 0; j < dr; j++)
+        for (let k = 0; k < de; k++) s += at(shared, (i * dr + j) * de + k) * at(h, i) * at(r, j) * at(t, k)
+    return s
+  }
+  if (model === 'cp' || model === 'simple') {
+    const d = h.length / 2
+    let forward = 0
+    let backward = 0
+    for (let i = 0; i < d; i++) {
+      forward += at(h, i) * at(r, i) * at(t, d + i)
+      if (model === 'simple') backward += at(t, i) * at(r, d + i) * at(h, d + i)
+    }
+    return model === 'cp' ? forward : (forward + backward) / 2
+  }
   const d = h.length / 2
+  let s = 0
   for (let i = 0; i < d; i++) {
-    const hr = h[i] ?? 0
-    const hi = h[d + i] ?? 0
-    const tr = t[i] ?? 0
-    const ti = t[d + i] ?? 0
+    const hr = at(h, i)
+    const hi = at(h, d + i)
+    const tr = at(t, i)
+    const ti = at(t, d + i)
     if (model === 'complex') {
-      const rr = r[i] ?? 0
-      const ri = r[d + i] ?? 0
+      const rr = at(r, i)
+      const ri = at(r, d + i)
       s += hr * rr * tr + hi * rr * ti + hr * ri * ti - hi * ri * tr
     } else {
-      const c = Math.cos(r[i] ?? 0)
-      const n = Math.sin(r[i] ?? 0)
+      const c = Math.cos(at(r, i))
+      const n = Math.sin(at(r, i))
       s -= Math.hypot(hr * c - hi * n - tr, hr * n + hi * c - ti)
     }
   }
   return s
 }
 
+const part = (x: Value, a: number, d: number): Value => sliceAxis(x, -1, a * d, (a + 1) * d)
+
+/** The distance of a translational model's residual, as a negative score. */
+function negDistance(x: Value, norm: 1 | 2): Value {
+  return norm === 1 ? neg(sum(abs(x), -1)) : neg(sqrt(add(sum(square(x), -1), 1e-12)))
+}
+
 /** The same score on batches of rows `[n, width]`, in differentiable tensor operations. */
-function scoreTensor(model: KgModel, H: Value, R: Value, T: Value, d: number, norm: 1 | 2): Value {
-  if (model === 'transe') {
-    const x = sub(add(H, R), T)
-    return norm === 1 ? neg(sum(abs(x), -1)) : neg(sqrt(add(sum(square(x), -1), 1e-12)))
-  }
+function scoreTensor(
+  model: KgModel,
+  H: Value,
+  R: Value,
+  T: Value,
+  d: number,
+  k: number,
+  norm: 1 | 2,
+  core?: Value,
+): Value {
+  if (model === 'transe') return negDistance(sub(add(H, R), T), norm)
   if (model === 'distmult') return sum(mul(mul(H, R), T), -1)
-  const part = (x: Value, a: number): Value => sliceAxis(x, 1, a * d, (a + 1) * d)
-  const [hr, hi, tr, ti] = [part(H, 0), part(H, 1), part(T, 0), part(T, 1)] as [Value, Value, Value, Value]
+  if (model === 'transh') {
+    const w = part(R, 1, d)
+    const normal = div(w, sqrt(add(sum(square(w), -1, true), 1e-12)))
+    const project = (x: Value): Value => sub(x, mul(sum(mul(x, normal), -1, true), normal))
+    return negDistance(add(sub(project(H), project(T)), part(R, 0, d)), norm)
+  }
+  if (model === 'transr') {
+    const n = (H.shape[0] as number) ?? 0
+    const m = reshape(sliceAxis(R, -1, k, k + k * d), [n, k, d])
+    const delta = sub(H, T)
+    const moved = sum(mul(m, expandDims(delta, 1)), -1)
+    return negDistance(add(moved, sliceAxis(R, -1, 0, k)), norm)
+  }
+  if (model === 'rescal') {
+    const n = (H.shape[0] as number) ?? 0
+    const w = reshape(R, [n, d, d])
+    const left = sum(mul(expandDims(H, -1), w), 1)
+    return sum(mul(left, T), -1)
+  }
+  if (model === 'tucker') return einsum('ijk,ni,nj,nk->n', reshape(core as Value, [d, k, d]), H, R, T)
+  if (model === 'cp') return sum(mul(mul(part(H, 0, d), R), part(T, 1, d)), -1)
+  if (model === 'simple') {
+    const forward = sum(mul(mul(part(H, 0, d), part(R, 0, d)), part(T, 1, d)), -1)
+    const backward = sum(mul(mul(part(T, 0, d), part(R, 1, d)), part(H, 1, d)), -1)
+    return mul(add(forward, backward), 0.5)
+  }
+  const [hr, hi, tr, ti] = [part(H, 0, d), part(H, 1, d), part(T, 0, d), part(T, 1, d)] as [Value, Value, Value, Value]
   if (model === 'complex') {
-    const [rr, ri] = [part(R, 0), part(R, 1)] as [Value, Value]
+    const [rr, ri] = [part(R, 0, d), part(R, 1, d)] as [Value, Value]
     const terms = sub(add(add(mul(mul(hr, rr), tr), mul(mul(hi, rr), ti)), mul(mul(hr, ri), ti)), mul(mul(hi, ri), tr))
     return sum(terms, -1)
   }
@@ -164,18 +354,66 @@ function scoreTensor(model: KgModel, H: Value, R: Value, T: Value, d: number, no
 }
 
 /**
- * The knowledge-graph embedding loss as a {@link SmoothProblem} over the flat vector `[entity matrix, relation
- * matrix]`: the mean over training triples of the margin loss `max(0, margin - score(pos) + score(neg))` averaged over
- * the corrupted triples, or the logistic loss `softplus(-(margin + score(pos))) + mean softplus(margin + score(neg))`
- * written for scores that are larger when plausible (RotatE's negative-sampling loss with its distance as a negative
- * score), plus an optional L2 penalty on the rows a batch uses. Corrupted triples replace the head or the tail by a
- * uniformly drawn entity, drawn once, so the loss is a fixed function of the parameters. The start is uniform in
- * `[-1 / sqrt(d), 1 / sqrt(d)]`, with RotatE's phases uniform in `[-pi, pi]`.
+ * The probability that a corrupted triple of each relation replaces its head under Wang et al.'s Bernoulli rule
+ * (TransH): `tph / (tph + hpt)` with `tph` the average number of tails per head and `hpt` the average number of heads
+ * per tail, which is `distinct tails / (distinct heads + distinct tails)`. A relation that is one-to-many (one head, many
+ * tails) replaces heads nearly always, because a random new tail would often be a true triple. A relation with no
+ * training triple gets 1/2.
+ *
+ * @param train - The training triples.
+ * @param relations - The number of relations.
+ * @returns The probability of replacing the head, for each relation `[relations]`.
+ * @concept knowledge-graph-embedding
+ * @example
+ * ```ts
+ * import { headCorruptionProbability } from 'omai-engine/embedding'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Relation 0 is one-to-many: one head, three tails. Relation 1 is unseen.
+ * toArray(headCorruptionProbability({ heads: [0, 0, 0], relations: [0, 0, 0], tails: [1, 2, 3] }, 2)) // => [0.75, 0.5]
+ * ```
+ */
+export function headCorruptionProbability(train: Triples, relations: number): Value {
+  const heads: Set<number>[] = []
+  const tails: Set<number>[] = []
+  for (let r = 0; r < relations; r++) {
+    heads.push(new Set())
+    tails.push(new Set())
+  }
+  for (let i = 0; i < train.heads.length; i++) {
+    const r = train.relations[i] as number
+    heads[r]?.add(train.heads[i] as number)
+    tails[r]?.add(train.tails[i] as number)
+  }
+  const p = Float64Array.from(heads, (h, r) => {
+    const dh = h.size
+    const dt = tails[r]?.size ?? 0
+    return dh + dt === 0 ? 0.5 : dt / (dh + dt)
+  })
+  return fromStorage(p, [relations], 'float64')
+}
+
+/** The cube of the absolute value of each coordinate (the modulus of each complex coordinate), summed over a batch of rows. */
+function cubes(x: Value, complex: boolean): Value {
+  const width = (x.shape[(x.shape.length as number) - 1] as number) ?? 0
+  const size = complex ? sqrt(add(add(square(part(x, 0, width / 2)), square(part(x, 1, width / 2))), 1e-12)) : abs(x)
+  return sum(mul(square(size), size))
+}
+
+/**
+ * The knowledge-graph embedding loss as a {@link SmoothProblem} over the flat vector `[entity matrix, relation matrix,
+ * shared parameters]`: the mean over training triples of the margin loss `max(0, margin - score(pos) + score(neg))`
+ * averaged over the corrupted triples, or the logistic loss `softplus(-(margin + score(pos))) + sum w softplus(margin +
+ * score(neg))` (the weights `w` uniform, or the softmax of the negatives' scores at the adversarial temperature, held
+ * constant in the gradient), or the 1-N cross-entropy of the true tail among all entities (and of the true head), plus
+ * an optional L2 and N3 penalty on the rows a batch uses. Corrupted triples replace the head or the tail (half each, or by
+ * the Bernoulli rule) by a uniformly drawn entity, drawn once so the loss is a fixed function of the parameters, or
+ * afresh at every training step with `freshNegatives` (the full objective, evaluated without a batch, keeps the once-drawn
+ * ones). The start is uniform in `[-1 / sqrt(d), 1 / sqrt(d)]`, with RotatE's phases uniform in `[-pi, pi]`.
  *
  * @param train - The training triples.
  * @param entities - The number of entities.
  * @param relations - The number of relations.
- * @param options - Scoring function, dimension, loss, margin, negatives, norm and L2.
+ * @param options - Scoring function, dimensions, loss, margin, negatives, norm and penalties.
  * @param key - The key for the corruptions and the start.
  * @returns The problem.
  * @throws OmaiError with code `value` for no triples, an index out of range or a bad option.
@@ -203,11 +441,18 @@ export function kgProblem(
     negatives: options.negatives ?? 4,
     norm: options.norm ?? 1,
     l2: options.l2 ?? 0,
+    n3: options.n3 ?? 0,
+    adversarialTemperature: options.adversarialTemperature ?? 0,
+    corruption: options.corruption ?? 'uniform',
+    freshNegatives: options.freshNegatives ?? false,
   } as KgProblem['options']
+  const rd = options.relationDimension ?? o.dimension
   const n = train.heads.length
   if (n === 0) throw new OmaiError('value', 'kgProblem: needs at least one triple')
-  if (!(o.dimension >= 1) || !(o.negatives >= 1))
-    throw new OmaiError('value', 'kgProblem: dimension and negatives must be at least 1')
+  if (!(o.dimension >= 1) || !(o.negatives >= 1) || !(rd >= 1))
+    throw new OmaiError('value', 'kgProblem: dimension, relationDimension and negatives must be at least 1')
+  if (o.adversarialTemperature < 0 || (o.adversarialTemperature > 0 && o.loss !== 'negative-sampling'))
+    throw new OmaiError('value', 'kgProblem: adversarialTemperature needs the negative-sampling loss')
   for (let i = 0; i < n; i++) {
     const h = train.heads[i] as number
     const r = train.relations[i] as number
@@ -215,60 +460,130 @@ export function kgProblem(
     if (!(h >= 0 && h < entities && t >= 0 && t < entities && r >= 0 && r < relations))
       throw new OmaiError('value', `kgProblem: triple ${i} is out of range`)
   }
-  const { entity: we, relation: wr } = widths(o.model, o.dimension)
+  const { entity: we, relation: wr, shared: ws } = widths(o.model, o.dimension, rd)
+  const d = o.dimension
   const k = o.negatives
-  // Corrupted triples: the first half of each positive's negatives replace the head, the rest the tail.
-  const corrupt = Int32Array.from(categorical(foldIn(key, 0), new Array<number>(entities).fill(1), [n * k]).data)
+  const all = toFlat(arange(n))
+  const everyEntity = ones([entities])
+  const sideProbability = o.corruption === 'bernoulli' ? toFlat(headCorruptionProbability(train, relations)) : undefined
+  const replaceHead = (relation: number, j: number, coin: number): boolean =>
+    sideProbability === undefined ? j < k / 2 : coin < (sideProbability[relation] as number)
+  // Corrupted triples drawn once: the first half of each positive's negatives replace the head, the rest the tail
+  // (or each by the Bernoulli rule).
+  const once =
+    o.loss === 'cross-entropy'
+      ? undefined
+      : {
+          entity: Int32Array.from(categorical(foldIn(key, 0), everyEntity, [n * k]).data),
+          coin: sideProbability === undefined ? undefined : uniform(foldIn(key, 3), [n * k]).data,
+        }
   const H = Int32Array.from(train.heads as ArrayLike<number>)
   const Rl = Int32Array.from(train.relations as ArrayLike<number>)
   const Tl = Int32Array.from(train.tails as ArrayLike<number>)
-  const x0 = new Float64Array(entities * we + relations * wr)
-  const u = uniform(foldIn(key, 1), [x0.length]).data
-  const scale = 1 / Math.sqrt(o.dimension)
-  for (let i = 0; i < x0.length; i++) x0[i] = (2 * (u[i] ?? 0.5) - 1) * scale
-  if (o.model === 'rotate') for (let i = entities * we; i < x0.length; i++) x0[i] = (2 * (u[i] ?? 0.5) - 1) * Math.PI
+  const total = entities * we + relations * wr + ws
+  const u = uniform(foldIn(key, 1), [total])
+  const scale = 1 / Math.sqrt(d)
+  const scales = concat(
+    [full([entities * we], scale), full([relations * wr], o.model === 'rotate' ? Math.PI : scale), full([ws], scale)],
+    0,
+  )
+  const x0 = Float64Array.from(toFlat(mul(sub(mul(u, 2), 1), scales)))
+  let step = 0
+  const ints = (a: ArrayLike<number>): Value => fromStorage(Int32Array.from(a), [a.length], 'int32')
   const objective: BatchObjective = (params, batch) => {
     const x = params as Value
-    const idx = batch ?? Array.from({ length: n }, (_, i) => i)
+    const idx = batch ?? all
     const b = idx.length
     const E = reshape(sliceAxis(x, 0, 0, entities * we), [entities, we])
     const Rm = reshape(sliceAxis(x, 0, entities * we, entities * we + relations * wr), [relations, wr])
-    const ints = (a: Int32Array | number[]): Value => fromStorage(Int32Array.from(a), [a.length], 'int32')
+    const core = ws > 0 ? sliceAxis(x, 0, entities * we + relations * wr, total) : undefined
+    const score = (h: Value, r: Value, t: Value): Value => scoreTensor(o.model, h, r, t, d, rd, o.norm, core)
     const hp = ints(idx.map((e) => H[e] as number))
     const rp = ints(idx.map((e) => Rl[e] as number))
     const tp = ints(idx.map((e) => Tl[e] as number))
-    const pos = scoreTensor(o.model, take(E, hp, 0), take(Rm, rp, 0), take(E, tp, 0), o.dimension, o.norm)
-    // The negatives of each positive, flattened: [b * k].
-    const hn: number[] = []
-    const tn: number[] = []
-    const rn: number[] = []
-    for (const e of idx)
-      for (let j = 0; j < k; j++) {
-        const c = corrupt[e * k + j] as number
-        const head = j < k / 2
-        hn.push(head ? c : (H[e] as number))
-        tn.push(head ? (Tl[e] as number) : c)
-        rn.push(Rl[e] as number)
+    const positives = { h: take(E, hp, 0), r: take(Rm, rp, 0), t: take(E, tp, 0) }
+    let total0: Value
+    if (o.loss === 'cross-entropy') {
+      // Every entity as the candidate tail of (h, r) and as the candidate head of (r, t).
+      let tailScores: Value
+      let headScores: Value
+      if (o.model === 'rescal' || o.model === 'tucker') {
+        // Linear in the candidate: one query vector per positive, then a product with the entity table.
+        const core4 = o.model === 'tucker' ? reshape(core as Value, [d, rd, d]) : undefined
+        const w = o.model === 'rescal' ? reshape(positives.r, [b, d, d]) : undefined
+        const forTail =
+          w === undefined
+            ? einsum('ijk,bi,bj->bk', core4 as Value, positives.h, positives.r)
+            : sum(mul(expandDims(positives.h, -1), w), 1)
+        const forHead =
+          w === undefined
+            ? einsum('ijk,bj,bk->bi', core4 as Value, positives.r, positives.t)
+            : sum(mul(w, expandDims(positives.t, 1)), -1)
+        tailScores = matmul(forTail, transpose(E))
+        headScores = matmul(forHead, transpose(E))
+      } else {
+        const m = b * entities
+        const tiled = (x: Value, width: number): Value =>
+          reshape(broadcastTo(expandDims(x, 1), [b, entities, width]), [m, width])
+        const everyRow = reshape(broadcastTo(expandDims(E, 0), [b, entities, we]), [m, we])
+        const [hRows, rRows, tRows] = [tiled(positives.h, we), tiled(positives.r, wr), tiled(positives.t, we)]
+        tailScores = reshape(score(hRows, rRows, everyRow), [b, entities])
+        headScores = reshape(score(everyRow, rRows, tRows), [b, entities])
       }
-    const negs = scoreTensor(
-      o.model,
-      take(E, ints(hn), 0),
-      take(Rm, ints(rn), 0),
-      take(E, ints(tn), 0),
-      o.dimension,
-      o.norm,
-    )
-    const negM = reshape(negs, [b, k])
-    const posM = reshape(pos, [b, 1])
-    let loss: Value
-    if (o.loss === 'margin') loss = sum(maximum(add(sub(negM, posM), o.margin), 0))
-    else loss = add(sum(softplus(neg(add(pos, o.margin)))), mul(sum(softplus(add(negM, o.margin))), 1 / k))
-    let total = mul(loss, 1 / (b * (o.loss === 'margin' ? k : 1)))
-    if (o.l2 > 0) {
-      const used = add(add(sum(square(take(E, hp, 0))), sum(square(take(E, tp, 0)))), sum(square(take(Rm, rp, 0))))
-      total = add(total, mul(used, o.l2 / b))
+      total0 = mul(add(crossEntropy(tailScores, tp), crossEntropy(headScores, hp)), 0.5)
+    } else {
+      const pos = score(positives.h, positives.r, positives.t)
+      let entity: ArrayLike<number>
+      let coin: ArrayLike<number> | undefined
+      let at: (q: number, j: number) => number
+      if (o.freshNegatives && batch !== undefined) {
+        const fresh = foldIn(key, 4 + 2 * step++)
+        entity = categorical(fresh, everyEntity, [b * k]).data
+        coin = sideProbability === undefined ? undefined : uniform(foldIn(fresh, 1), [b * k]).data
+        at = (q, j) => q * k + j
+      } else {
+        entity = (once as NonNullable<typeof once>).entity
+        coin = (once as NonNullable<typeof once>).coin
+        at = (q, j) => (idx[q] as number) * k + j
+      }
+      // The negatives of each positive, flattened: [b * k].
+      const hn: number[] = []
+      const tn: number[] = []
+      const rn: number[] = []
+      for (const [q, e] of idx.entries())
+        for (let j = 0; j < k; j++) {
+          const c = entity[at(q, j)] as number
+          const head = replaceHead(Rl[e] as number, j, coin?.[at(q, j)] ?? 0)
+          hn.push(head ? c : (H[e] as number))
+          tn.push(head ? (Tl[e] as number) : c)
+          rn.push(Rl[e] as number)
+        }
+      const negs = score(take(E, ints(hn), 0), take(Rm, ints(rn), 0), take(E, ints(tn), 0))
+      const negM = reshape(negs, [b, k])
+      const posM = reshape(pos, [b, 1])
+      if (o.loss === 'margin') total0 = mul(sum(maximum(add(sub(negM, posM), o.margin), 0)), 1 / (b * k))
+      else {
+        const terms = softplus(add(negM, o.margin))
+        const weighted =
+          o.adversarialTemperature > 0
+            ? sum(mul(stopGradient(softmax(mul(negM, o.adversarialTemperature), -1)), terms))
+            : mul(sum(terms), 1 / k)
+        total0 = mul(add(sum(softplus(neg(add(pos, o.margin)))), weighted), 1 / b)
+      }
     }
-    return total
+    if (o.l2 > 0) {
+      const used = add(add(sum(square(positives.h)), sum(square(positives.t))), sum(square(positives.r)))
+      total0 = add(total0, mul(used, o.l2 / b))
+    }
+    if (o.n3 > 0) {
+      const entityComplex = o.model === 'complex' || o.model === 'rotate'
+      const used = add(
+        add(cubes(positives.h, entityComplex), cubes(positives.t, entityComplex)),
+        cubes(positives.r, o.model === 'complex'),
+      )
+      total0 = add(total0, mul(used, o.n3 / b))
+    }
+    return total0
   }
   return {
     objective,
@@ -278,8 +593,10 @@ export function kgProblem(
     entities,
     relations,
     dimension: o.dimension,
+    relationDimension: rd,
     entityWidth: we,
     relationWidth: wr,
+    sharedWidth: ws,
     options: o,
   }
 }
@@ -306,10 +623,11 @@ export function kgScoreBatch(
   x: ArrayLike<number>,
   triples: readonly (readonly [number, number, number])[],
 ): Float64Array {
-  const { entities, relations, entityWidth: we, relationWidth: wr } = problem
+  const { entities, relations, entityWidth: we, relationWidth: wr, sharedWidth: ws } = problem
   const flat = fromStorage(Float64Array.from(x), [x.length], 'float64')
   const E = reshape(sliceAxis(flat, 0, 0, entities * we), [entities, we])
   const Rm = reshape(sliceAxis(flat, 0, entities * we, entities * we + relations * wr), [relations, wr])
+  const core = ws > 0 ? sliceAxis(flat, 0, entities * we + relations * wr, x.length) : undefined
   const col = (c: number): Value =>
     fromStorage(
       Int32Array.from(triples, (t) => t[c] as number),
@@ -322,7 +640,9 @@ export function kgScoreBatch(
     take(Rm, col(1), 0),
     take(E, col(2), 0),
     problem.dimension,
+    problem.relationDimension,
     problem.options.norm,
+    core,
   )
   return Float64Array.from(toFlat(s))
 }
@@ -336,6 +656,8 @@ export interface KgEmbedding {
   readonly norm: 1 | 2
   readonly entities: readonly Float64Array[]
   readonly relations: readonly Float64Array[]
+  /** The parameters shared by all relations (Tucker's core); empty for the other models. */
+  readonly shared: Float64Array
   /** The objective over all training triples at the end. */
   readonly loss: number
   readonly steps: number
@@ -368,6 +690,8 @@ export function kgEmbedding(
     Array.from({ length: count }, (_, r) => Float64Array.from({ length: w }, (_, c) => x[off + r * w + c] ?? 0))
   const entities = rows(0, problem.entities, problem.entityWidth)
   const relations = rows(problem.entities * problem.entityWidth, problem.relations, problem.relationWidth)
+  const start = problem.entities * problem.entityWidth + problem.relations * problem.relationWidth
+  const shared = Float64Array.from({ length: problem.sharedWidth }, (_, c) => x[start + c] ?? 0)
   const { model } = problem
   const norm = problem.options.norm
   return {
@@ -375,10 +699,18 @@ export function kgEmbedding(
     norm,
     entities,
     relations,
+    shared,
     loss: extra.loss ?? Number.NaN,
     steps: extra.steps ?? 0,
     score: (h, r, t) =>
-      kgScore(model, entities[h] as Float64Array, relations[r] as Float64Array, entities[t] as Float64Array, norm),
+      kgScore(
+        model,
+        entities[h] as Float64Array,
+        relations[r] as Float64Array,
+        entities[t] as Float64Array,
+        norm,
+        shared,
+      ),
   }
 }
 
