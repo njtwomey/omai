@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import { expectClose } from '../../../testing/close.ts'
 import { minimise } from '../../../testing/optimise.ts'
-import { checkPrimitive } from '../../autodiff/index.ts'
+import { checkPrimitive, grad, jacobian } from '../../autodiff/index.ts'
 import { odeSolver } from '../../dynamics/ode/index.ts'
+import { solve } from '../../numerics/linalg/index.ts'
 import { key, normal, uniform } from '../../random/index.ts'
-import { cos, mean, mul, sliceAxis, square, sub, tensor, toFlat, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  cos,
+  div,
+  matmul,
+  mean,
+  mul,
+  reshape,
+  sliceAxis,
+  square,
+  stack,
+  sub,
+  sum,
+  tensor,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import { Softplus } from '../module/activations.ts'
 import { Lambda, mlp } from '../module/containers.ts'
 import { HamiltonianNet, LagrangianNet } from './mechanics.ts'
@@ -153,6 +170,99 @@ describe('Lagrangian network', () => {
         state,
       )
     expect(checkPrimitive(f, [layer['weight'] as Value], { rtol: 1e-4 }).failures).toEqual([])
+  })
+})
+
+/** The accelerations as they were computed before batching: a gradient, a Jacobian of it and a solve for each row. */
+function accelerationsRowByRow(net: LagrangianNet, params: Record<string, unknown>, state: Value): Value {
+  const n = net.freedom
+  const out: Value[] = []
+  for (let r = 0; r < (state.shape[0] ?? 1); r++) {
+    const x = reshape(sliceAxis(state, 0, r, r + 1), [2 * n])
+    const single = (z: Value): Value => sum(net.lagrangian(params, reshape(z, [1, 2 * n])))
+    const dL = (z: Value): Value => grad(single)(z) as Value
+    const H = jacobian(dL)(x)
+    const dLdq = sliceAxis(dL(x), 0, 0, n)
+    const mixed = sliceAxis(sliceAxis(H, 0, n, 2 * n), 1, 0, n)
+    const mass = sliceAxis(sliceAxis(H, 0, n, 2 * n), 1, n, 2 * n)
+    const rhs = reshape(sub(dLdq, reshape(matmul(mixed, reshape(sliceAxis(x, 0, n, 2 * n), [n, 1])), [n])), [n, 1])
+    out.push(reshape(solve(mass, rhs), [n]))
+  }
+  return stack(out, 0)
+}
+
+const col = (x: Value, i: number): Value => sliceAxis(x, -1, i, i + 1)
+
+describe('Lagrangian network, batched', () => {
+  const rows = 24
+  const state = normal(key(11), [rows, 4])
+
+  it('gives the accelerations the row-by-row computation gave, for a learned network of two degrees of freedom', () => {
+    const net = new LagrangianNet(2, { hidden: [8, 8], key: key(4) })
+    expectClose(net.accelerations(net.params, state), accelerationsRowByRow(net, net.params, state), 1e-8)
+  })
+
+  it('agrees with the closed form on a two-coordinate Lagrangian with a coupled, position-dependent mass', () => {
+    // L = (1 + q2^2) qd1^2 / 2 + qd2^2 / 2 + qd1 qd2 / 2 - (q1^2 + q2^2) / 2: M = [[1 + q2^2, 1/2], [1/2, 1]].
+    const L = new Lambda(
+      (x) =>
+        sub(
+          add(
+            add(mul(mul(add(square(col(x, 1)), 1), square(col(x, 2))), 0.5), mul(square(col(x, 3)), 0.5)),
+            mul(mul(col(x, 2), col(x, 3)), 0.5),
+          ),
+          mul(add(square(col(x, 0)), square(col(x, 1))), 0.5),
+        ),
+      (s) => [...s.slice(0, -1), 1],
+    )
+    const net = new LagrangianNet(2, { lagrangian: L })
+    const q1 = reshape(col(state, 0), [-1])
+    const q2 = reshape(col(state, 1), [-1])
+    const v1 = reshape(col(state, 2), [-1])
+    const v2 = reshape(col(state, 3), [-1])
+    // Euler-Lagrange: d/dt dL/dqd - dL/dq = 0 with dL/dqd = [(1 + q2^2) v1 + v2 / 2, v2 + v1 / 2] and
+    // dL/dq = [-q1, q2 v1^2 - q2], so M qdd = b with the right-hand side below and M = [[a, 1/2], [1/2, 1]].
+    const b1 = sub(mul(q1, -1), mul(mul(mul(q2, v2), v1), 2))
+    const b2 = sub(mul(square(v1), q2), q2)
+    const a = add(square(q2), 1)
+    const det = sub(a, 0.25)
+    const a1 = div(sub(b1, mul(b2, 0.5)), det)
+    const a2 = div(sub(mul(a, b2), mul(b1, 0.5)), det)
+    expectClose(net.accelerations({}, state), stack([a1, a2], 1), 1e-9)
+  })
+
+  it('needs a number of network evaluations that does not grow with the batch (against one set of passes per row)', () => {
+    const evaluations = (batch: number, batched: boolean): number => {
+      let calls = 0
+      const inner = mlp([2, 6, 1], { activation: () => new Softplus(), key: key(2) })
+      const counting = new Lambda(
+        (x) => {
+          calls += 1
+          return inner.apply(inner.params, x, {})
+        },
+        (s) => [...s.slice(0, -1), 1],
+      )
+      const net = new LagrangianNet(1, { lagrangian: counting })
+      const s = normal(key(3), [batch, 2])
+      if (batched) net.accelerations({}, s)
+      else accelerationsRowByRow(net, {}, s)
+      return calls
+    }
+    const batched = [1, 8, 32].map((b) => evaluations(b, true))
+    const rowByRow = [1, 8, 32].map((b) => evaluations(b, false))
+    // Batched: the same count for any batch size (one value-and-gradient pass, then one per velocity row).
+    expect(new Set(batched).size).toBe(1)
+    // Row by row: proportional to the batch.
+    expect(rowByRow[2]).toBe(32 * (rowByRow[0] as number))
+    expect(rowByRow[1]).toBe(8 * (rowByRow[0] as number))
+    // At a batch of 32 the batched computation evaluates the network a small fraction as often.
+    expect((rowByRow[2] as number) / (batched[2] as number)).toBeGreaterThan(30)
+  })
+
+  it('refuses a state of the wrong width or without a batch axis', () => {
+    const net = new LagrangianNet(2, { hidden: [4], key: key(1) })
+    expect(() => net.accelerations(net.params, normal(key(0), [3, 3]))).toThrow(/needs shape/)
+    expect(() => net.accelerations(net.params, normal(key(0), [4]))).toThrow(/needs shape/)
   })
 })
 

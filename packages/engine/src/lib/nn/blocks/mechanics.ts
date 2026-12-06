@@ -7,7 +7,7 @@
  * training them is second- and third-order differentiation of the primitives.
  */
 
-import { grad, jacobian } from '../../autodiff/index.ts'
+import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { solve } from '../../numerics/linalg/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
@@ -159,29 +159,34 @@ export class LagrangianNet extends Composite {
     return reshape(this.part('lagrangian').apply((params['lagrangian'] ?? {}) as Params, asTensor(state), ctx), [-1])
   }
 
-  /** The accelerations `qddot` of each state row `[B, n]`, by the Euler-Lagrange equation. */
+  /**
+   * The accelerations `qddot` of each state row `[B, n]`, by the Euler-Lagrange equation. The whole batch goes through
+   * the network together: one reverse pass gives `dL/d(q, qdot)` of every row, and `n` nested reverse passes give the
+   * rows of the Hessian that the equation needs (the velocity rows: `d2L/dqdot dq` and `d2L/dqdot2`), each pass for all
+   * rows at once, and one batched solve gives the accelerations. The work in network evaluations is a constant of
+   * `n`, not proportional to `B` as it was when every row had its own passes. The rows are taken to be independent
+   * (the Lagrangian network of a row does not read the other rows), as for a perceptron.
+   */
   accelerations(params: Params, state: TensorLike, ctx: ApplyContext = {}): Value {
     const n = this.freedom
     const s = asTensor(state)
-    if (s.shape[s.shape.length - 1] !== 2 * n)
-      throw new OmaiError('shape', `LagrangianNet: the state needs ${2 * n} entries`)
-    const rows = s.shape[0] ?? 1
-    const single = (x: Value): Value => sum(this.lagrangian(params, reshape(x, [1, 2 * n]), ctx))
-    const out: Value[] = []
-    for (let r = 0; r < rows; r++) {
-      const x = reshape(sliceAxis(s, 0, r, r + 1), [2 * n])
-      const dL = (z: Value): Value => grad(single)(z) as Value
-      const hessianOf = jacobian(dL)(x)
-      const H = hessianOf
-      const gradient = dL(x)
-      const dLdq = sliceAxis(gradient, 0, 0, n)
-      const mixed = sliceAxis(sliceAxis(H, 0, n, 2 * n), 1, 0, n)
-      const velocity = sliceAxis(x, 0, n, 2 * n)
-      const mass = sliceAxis(sliceAxis(H, 0, n, 2 * n), 1, n, 2 * n)
-      const rhs = reshape(sub(dLdq, reshape(matmul(mixed, reshape(velocity, [n, 1])), [n])), [n, 1])
-      out.push(reshape(solve(mass, rhs), [n]))
-    }
-    return stack(out, 0)
+    if (s.shape.length !== 2 || s.shape[1] !== 2 * n)
+      throw new OmaiError('shape', `LagrangianNet: the state needs shape [B, ${2 * n}]`)
+    const total = (x: Value): Value => sum(this.lagrangian(params, x, ctx))
+    const gradient = (x: Value): Value => grad(total)(x) as Value
+    // Row i of every row's Hessian, [B, 2 n]: the gradient of the i-th component of the gradient, summed over rows.
+    const hessianRow = (i: number): Value =>
+      grad((x: Value): Value => sum(sliceAxis(gradient(x), 1, i, i + 1)))(s) as Value
+    const velocityRows = stack(
+      Array.from({ length: n }, (_, i) => hessianRow(n + i)),
+      1,
+    )
+    const dLdq = sliceAxis(gradient(s), 1, 0, n)
+    const mixed = sliceAxis(velocityRows, 2, 0, n)
+    const mass = sliceAxis(velocityRows, 2, n, 2 * n)
+    const velocity = sliceAxis(s, 1, n, 2 * n)
+    const rhs = sub(dLdq, reshape(matmul(mixed, reshape(velocity, [-1, n, 1])), [-1, n]))
+    return reshape(solve(mass, reshape(rhs, [-1, n, 1])), [-1, n])
   }
 
   apply(params: Params, state: Value, ctx: ApplyContext = {}): Value {
