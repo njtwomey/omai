@@ -39,7 +39,7 @@ import { gridMarginals } from '../../validation/index.ts'
 import { defineAtom } from '../_define.ts'
 import { recovery, tolerance } from '../_tolerance.ts'
 import { once } from '../_util.ts'
-import type { AtomFigure, AtomParts, AtomRecoverySpec, EpAtom, FigureCurve } from '../atom-types.ts'
+import type { AtomFigure, AtomParts, EpAtom, FigureCurve } from '../atom-types.ts'
 import { simulationKnobs } from './conjugate.ts'
 
 const CUTS = [-0.6, 0.5, 1.4]
@@ -58,13 +58,6 @@ function expectedCategory(u: number): number {
   const upper = [...CUTS.map((c) => phi(c - u)), 1]
   return upper.reduce((s, p, k) => s + k * (p - (k === 0 ? 0 : (upper[k - 1] as number))), 0)
 }
-
-const recoveryOf = (reason: string, seeds = 20): AtomRecoverySpec => ({
-  seeds,
-  coverage: 0.7,
-  zrms: 1.6,
-  reason,
-})
 
 const OX = [-1.9, -1.5, -1.1, -0.8, -0.4, -0.1, 0.3, 0.6, 0.9, 1.3, 1.6, 1.9]
 const OY = [0, 0, 1, 0, 1, 1, 1, 2, 2, 3, 2, 3]

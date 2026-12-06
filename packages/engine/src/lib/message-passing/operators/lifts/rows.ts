@@ -74,7 +74,6 @@ export function glmRow(name: string, link: FactorOperator, description: string):
   const rankOne = (site: Eta, a: readonly number[]): Eta => {
     const nu = site[0] ?? 0
     const lambda = site[1] ?? 0
-    const d = a.length
     return [...a.map((x) => nu * x), ...toFlat(outer(mul(a, lambda), a))]
   }
   return defineOperator({

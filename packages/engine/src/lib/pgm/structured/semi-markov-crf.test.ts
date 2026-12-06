@@ -94,7 +94,7 @@ for (const boundary of [false, true]) {
         for (const s of m.segments)
           expect(s.probability).toBeCloseTo(truth.segments.get(`${s.start}:${s.end}:${s.label}`) ?? 0, 10)
         // the label marginals are the segment marginals summed over the segments covering an item
-        for (const [i, row] of m.labels.entries()) expect(row.reduce((a, p) => a + p, 0)).toBeCloseTo(1, 10)
+        for (const row of m.labels) expect(row.reduce((a, p) => a + p, 0)).toBeCloseTo(1, 10)
         expect(m.labels.length).toBe(x.length)
       }
     })
