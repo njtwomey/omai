@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { multinomial } from '../linear/index.ts'
 import { smoothSolverConfig } from '../optim/index.ts'
 import { key } from '../random/index.ts'
-import { controlTask, probeAccuracy, probeLayers, probeSelectivity } from './index.ts'
+import { exp, sum, toArray, toFlat } from '../tensor/index.ts'
+import { controlTask, onlineCodelength, probeAccuracy, probeLayers, probeSelectivity, trainProbe } from './index.ts'
 
 // 12 word types, each with a fixed 3-d embedding; the property is whether the type id is even.
 const types = Array.from({ length: 240 }, (_, i) => (i * 7) % 12)
@@ -50,5 +52,52 @@ describe('probes', () => {
   })
   it('rejects labels that do not match the rows', () => {
     expect(() => probeAccuracy([[1], [2]], [0], { key: key(0) })).toThrow()
+  })
+})
+
+describe('trainProbe and onlineCodelength', () => {
+  const x = Array.from({ length: 300 }, (_, i) => [i % 3, ((i * 7) % 11) / 11, ((i * 5) % 13) / 13])
+  const y = x.map((r) => r[0] as number)
+
+  it('fits a separable problem and agrees with the multinomial regression on its predictions', () => {
+    const probe = trainProbe(x, y, { classes: 3, key: key(0) })
+    expect(probe.accuracy(x, y)).toBe(1)
+    const reference = multinomial({ alpha: 0.01 }).fit({ x, y }, { explain: false })
+    const predicted = toFlat(reference.predict(x))
+    const own = (toArray(probe.logProbs(x)) as number[][]).map((r) => r.indexOf(Math.max(...r)))
+    expect(own).toEqual(predicted)
+    expect(probe.weights.shape).toEqual([3, 3])
+    expect(probe.bias.shape).toEqual([3])
+  })
+
+  it('returns probabilities over all the classes, including one it never saw', () => {
+    const rows = y.flatMap((label, i) => (label < 2 ? [i] : []))
+    const probe = trainProbe(x, y, { classes: 3, key: key(0) }, rows)
+    const p = probe.logProbs(x)
+    expect(p.shape).toEqual([300, 3])
+    for (const total of toFlat(sum(exp(p), 1))) expect(total).toBeCloseTo(1, 9)
+    expect(Math.min(...toFlat(exp(p)))).toBeGreaterThan(0)
+  })
+
+  it('refuses labels that do not match the rows', () => {
+    expect(() => trainProbe(x, [0, 1], { classes: 2, key: key(0) })).toThrow(/one label/)
+  })
+
+  it('codes a readable property in far fewer bits than the uniform code, and an unreadable one in about as many', () => {
+    const readable = onlineCodelength(x, y, { classes: 3, key: key(1) })
+    expect(readable.uniformBits).toBeCloseTo(300 * Math.log2(3), 9)
+    expect(readable.compression).toBeGreaterThan(3)
+    expect(readable.perBlock.reduce((a, b) => a + b, 0)).toBeCloseTo(readable.bits, 9)
+    const shuffled = y.map((_, i) => y[(i * 37 + 11) % y.length] as number)
+    const noise = x.map((_, i) => [Math.sin(i * 12.9898), Math.cos(i * 78.233)])
+    const unreadable = onlineCodelength(noise, shuffled, { classes: 3, key: key(1) })
+    expect(unreadable.bits).toBeGreaterThan(0.9 * unreadable.uniformBits)
+    expect(unreadable.compression).toBeLessThan(1.1)
+  })
+
+  it('is reproducible from the key and takes the block ends', () => {
+    const a = onlineCodelength(x, y, { classes: 3, key: key(4), blocks: [0.1, 0.5, 1] })
+    expect(onlineCodelength(x, y, { classes: 3, key: key(4), blocks: [0.1, 0.5, 1] }).bits).toBe(a.bits)
+    expect(a.ends).toEqual([30, 150, 300])
   })
 })

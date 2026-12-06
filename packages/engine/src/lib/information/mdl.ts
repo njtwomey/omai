@@ -217,6 +217,86 @@ export function gaussianDataBits(rss: number, n: number): number {
   return (n / 2) * Math.log2((2 * Math.PI * Math.E * rss) / n)
 }
 
+/** The block ends of the online code of Voita and Titov (2020), as shares of the examples. */
+export const onlineCodeBlocks: readonly number[] = [
+  0.001, 0.002, 0.004, 0.008, 0.016, 0.032, 0.0625, 0.125, 0.25, 0.5, 1,
+] as const
+
+/** Options of {@link prequentialCodelength}. */
+export interface PrequentialOptions {
+  /** The ends of the blocks as increasing shares of the examples, the last 1 (default {@link onlineCodeBlocks}). */
+  readonly blocks?: readonly number[]
+}
+
+/** The online codelength of a labelled sequence. */
+export interface PrequentialCodelength {
+  /** The total bits: the first block uniform, each later block by its code. */
+  readonly bits: number
+  /** The bits of each block. */
+  readonly perBlock: number[]
+  /** The index one past the last example of each block (blocks that round to nothing are dropped). */
+  readonly ends: number[]
+  /** The bits of the uniform code of every label, n log2 K. */
+  readonly uniformBits: number
+  /** The uniform bits over the total: above 1 when the code found structure. */
+  readonly compression: number
+}
+
+/**
+ * The prequential (online) codelength of n labels from K classes (Rissanen 1984; Voita and Titov 2020, who read the
+ * description length of a probing task from it): the examples are cut into blocks, the first is sent with the uniform code
+ * at log2 K bits a label, and each later block is sent with a code learned from all the examples before it. Which code is up
+ * to the caller, which gets the number of examples already sent and the end of the block to send and returns the bits for
+ * the examples between them. With blocks of one example and a Krichevsky-Trofimov or Laplace estimator it is the sequential
+ * code of {@link dirichletCodeLength}.
+ *
+ * @param n - The number of examples, in the order they are sent.
+ * @param classes - The number K of classes.
+ * @param codeBlock - Bits for the examples `past` to `end - 1` given the first `past`.
+ * @param options - The block ends.
+ * @returns The bits in total and per block, the uniform bits and the compression.
+ * @throws OmaiError with code `value` for blocks that do not increase to 1, fewer than 2 classes or no examples.
+ * @concept minimum-description-length
+ * @index function Prequential codelength of labels with a code learned from the past.
+ * @example
+ * ```ts
+ * import { prequentialCodelength } from 'omai-engine/information'
+ * // Labels 0, 0, 1, 0 sent one at a time with the Laplace estimator over the labels so far.
+ * const labels = [0, 0, 1, 0]
+ * const bits = prequentialCodelength(4, 2, (past) => {
+ *   const seen = labels.slice(0, past).filter((l) => l === labels[past]).length
+ *   return -Math.log2((seen + 1) / (past + 2))
+ * }, { blocks: [0.25, 0.5, 0.75, 1] }).bits
+ * Math.round(bits * 1e6) / 1e6 // => 4.321928
+ * ```
+ */
+export function prequentialCodelength(
+  n: number,
+  classes: number,
+  codeBlock: (past: number, end: number) => number,
+  options: PrequentialOptions = {},
+): PrequentialCodelength {
+  if (!(Number.isInteger(n) && n >= 1)) throw new OmaiError('value', 'prequentialCodelength: need at least one example')
+  if (!(Number.isInteger(classes) && classes >= 2))
+    throw new OmaiError('value', 'prequentialCodelength: need at least two classes')
+  const shares = options.blocks ?? onlineCodeBlocks
+  if (
+    shares.length === 0 ||
+    shares[shares.length - 1] !== 1 ||
+    shares.some((s, i) => !(s > 0 && s <= 1) || (i > 0 && s <= (shares[i - 1] as number)))
+  )
+    throw new OmaiError('value', 'prequentialCodelength: blocks must increase to 1')
+  const ends: number[] = []
+  for (const share of shares) {
+    const end = Math.max(1, Math.round(share * n))
+    if (end > (ends[ends.length - 1] ?? 0)) ends.push(end)
+  }
+  const perBlock = ends.map((end, b) => (b === 0 ? end * Math.log2(classes) : codeBlock(ends[b - 1] as number, end)))
+  const bits = perBlock.reduce((a, v) => a + v, 0)
+  const uniformBits = n * Math.log2(classes)
+  return { bits, perBlock, ends, uniformBits, compression: uniformBits / bits }
+}
+
 /** One candidate model's description length. */
 export interface MdlRow {
   /** The candidate's complexity: the polynomial's degree or the histogram's number of bins. */

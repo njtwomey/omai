@@ -15,8 +15,10 @@ import {
   nmlCodeLength,
   nmlRegret,
   nmlRegretAsymptotic,
+  onlineCodeBlocks,
   parameterBits,
   polynomialMdl,
+  prequentialCodelength,
 } from './index.ts'
 
 /** Every sequence of length n over k categories, as its counts. */
@@ -243,5 +245,52 @@ describe('model selection as an algorithm', () => {
     expect(resumed.state.table).toEqual(runAlgorithm(alg, { seed: 0, maxSteps: 10 }).state.table)
     expect(() => mdlSelectionAlgorithm([])).toThrow(/no candidates/)
     expect(() => bestMdl([])).toThrow(/no candidates/)
+  })
+})
+
+describe('the prequential code', () => {
+  const labels = [0, 2, 1, 0, 0, 2, 1, 1, 0, 2, 2, 0, 1, 0, 0, 2]
+  const laplace =
+    (alpha: number) =>
+    (past: number): number => {
+      const seen = labels.slice(0, past).filter((l) => l === labels[past]).length
+      return -Math.log2((seen + alpha) / (past + 3 * alpha))
+    }
+  const single = labels.map((_, i) => (i + 1) / labels.length)
+
+  it('is the Dirichlet sequential code when every block is one label', () => {
+    const counts = [0, 1, 2].map((c) => labels.filter((l) => l === c).length)
+    for (const alpha of [0.5, 1]) {
+      const r = prequentialCodelength(labels.length, 3, laplace(alpha), { blocks: single })
+      expect(r.perBlock).toHaveLength(labels.length)
+      // The first label of the sequential code costs log2 3 as well, whatever the first label is.
+      expect(r.bits).toBeCloseTo(dirichletCodeLength(counts, alpha), 9)
+    }
+  })
+
+  it('sends the first block uniformly and compresses what the code learns', () => {
+    const r = prequentialCodelength(1000, 2, () => 0, { blocks: [0.1, 1] })
+    expect(r.perBlock).toEqual([100, 0])
+    expect(r.ends).toEqual([100, 1000])
+    expect(r.uniformBits).toBe(1000)
+    expect(r.bits).toBe(100)
+    expect(r.compression).toBe(10)
+  })
+
+  it('drops blocks that round to nothing and uses the online blocks by default', () => {
+    const r = prequentialCodelength(50, 4, (past, end) => (end - past) * 2)
+    expect(r.ends[r.ends.length - 1]).toBe(50)
+    expect(new Set(r.ends).size).toBe(r.ends.length)
+    expect(r.ends.length).toBeLessThanOrEqual(onlineCodeBlocks.length)
+    // Each later block costs the uniform two bits a label here, so the whole is the uniform code.
+    expect(r.bits).toBeCloseTo(r.uniformBits, 9)
+    expect(r.perBlock.reduce((a, b) => a + b, 0)).toBeCloseTo(r.bits, 12)
+  })
+
+  it('refuses blocks that do not increase to 1, one class and no examples', () => {
+    expect(() => prequentialCodelength(10, 2, () => 0, { blocks: [0.5] })).toThrow(/increase/)
+    expect(() => prequentialCodelength(10, 2, () => 0, { blocks: [0.6, 0.5, 1] })).toThrow(/increase/)
+    expect(() => prequentialCodelength(10, 1, () => 0)).toThrow(/two classes/)
+    expect(() => prequentialCodelength(0, 2, () => 0)).toThrow(/one example/)
   })
 })
