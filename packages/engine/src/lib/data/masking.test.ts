@@ -185,6 +185,60 @@ describe('maskTokens', () => {
     expect(randomOnly).not.toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 
+  it('never replaces a token by an excluded id (the mask id by default) and is uniform over the others', () => {
+    const wide = tensor(
+      Array.from({ length: 100 }, () => Array.from({ length: 200 }, (_, i) => 1 + (i % 9))),
+      { dtype: 'int32' },
+    )
+    const randomOnly = { rate: 1, maskId: 0, vocabulary: 10, keep: 0, random: 1 }
+    const counts = (exclude?: readonly number[]): number[] => {
+      const input = toFlat(
+        maskTokens(wide, exclude === undefined ? randomOnly : { ...randomOnly, exclude }, key(5)).input,
+      )
+      return Array.from({ length: 10 }, (_, id) => input.filter((v) => v === id).length)
+    }
+    const draws = 100 * 200
+    // By default the mask id 0 is excluded; the other nine ids are about equally likely (draws / 9 each, sd about 45).
+    const byDefault = counts()
+    expect(byDefault[0]).toBe(0)
+    for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9])
+      expect(Math.abs((byDefault[id] as number) - draws / 9)).toBeLessThan(5 * 45)
+    // Several excluded ids: none appears, the rest are uniform over 7 ids (sd about 41).
+    const several = counts([0, 3, 9])
+    for (const id of [0, 3, 9]) expect(several[id]).toBe(0)
+    for (const id of [1, 2, 4, 5, 6, 7, 8]) expect(Math.abs((several[id] as number) - draws / 7)).toBeLessThan(5 * 50)
+    // An empty list keeps the old behaviour: the mask id is drawn about one time in ten.
+    expect(Math.abs((counts([])[0] as number) - draws / 10)).toBeLessThan(5 * 42)
+    // An excluded id outside the vocabulary changes nothing.
+    expect(counts([0, 40, -2])).toEqual(byDefault)
+  })
+
+  it('keeps every draw that is not an excluded id as the whole vocabulary would have drawn it', () => {
+    const small = tensor(
+      Array.from({ length: 30 }, () => Array.from({ length: 50 }, (_, i) => 1 + (i % 9))),
+      { dtype: 'int32' },
+    )
+    const options = { rate: 1, maskId: 0, vocabulary: 10, keep: 0, random: 1 }
+    const whole = toFlat(maskTokens(small, { ...options, exclude: [] }, key(6)).input)
+    const excluding = toFlat(maskTokens(small, { ...options, exclude: [0, 7] }, key(6)).input)
+    let redrawn = 0
+    for (const [i, id] of whole.entries()) {
+      if (id === 0 || id === 7) {
+        redrawn++
+        expect(excluding[i]).not.toBe(0)
+        expect(excluding[i]).not.toBe(7)
+      } else expect(excluding[i]).toBe(id)
+    }
+    expect(redrawn).toBeGreaterThan(100)
+  })
+
+  it('refuses a vocabulary that is entirely excluded and non-integer ids, unless no random token is drawn', () => {
+    const one = tensor([[1, 1]], { dtype: 'int32' })
+    expect(() => maskTokens(one, { rate: 1, maskId: 0, vocabulary: 2, exclude: [0, 1] }, key(0))).toThrow(/excluded/)
+    expect(() => maskTokens(one, { rate: 1, maskId: 0, vocabulary: 2, exclude: [0.5] }, key(0))).toThrow(/integer/)
+    expect(() => maskTokens(one, { rate: 1, maskId: 0, vocabulary: 1, keep: 0, random: 0 }, key(0))).not.toThrow()
+  })
+
   it('takes a single sequence and a custom ignoreIndex, and repeats for the same key', () => {
     const one = tensor([5, 6, 7, 8], { dtype: 'int32' })
     const a = maskTokens(one, { rate: 0.5, maskId: 0, vocabulary: 10, ignoreIndex: -100 }, key(9))

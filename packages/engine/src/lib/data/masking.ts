@@ -200,8 +200,15 @@ export interface MaskTokensOptions {
   readonly rate: number
   /** The id that replaces a selected token. */
   readonly maskId: number
-  /** The vocabulary size: random replacements are uniform on [0, vocabulary). */
+  /** The vocabulary size: random replacements are uniform on [0, vocabulary) without the ids in `exclude`. */
   readonly vocabulary: number
+  /**
+   * Ids that a random replacement never takes (default `[maskId]`, as BERT draws ordinary words: a replacement that
+   * equals the mask id would be an unmasked-looking mask). Add the other special ids (padding, separators) here; `[]`
+   * draws uniformly from the whole vocabulary. Ids outside [0, vocabulary) are ignored. A draw that lands on an excluded
+   * id is redrawn uniformly from the others, so every other draw is the one the whole vocabulary would have given.
+   */
+  readonly exclude?: readonly number[]
   /** The probability that a selected token stays as it is (default 0.1). */
   readonly keep?: number
   /** The probability that a selected token becomes a uniform random token (default 0.1). */
@@ -226,10 +233,11 @@ export interface MaskedTokens {
  * BERT's masking of a batch of token ids (Devlin et al., 2019): positions are selected with probability `rate` (and
  * every row gets at least one), and each selected token is replaced by `maskId` with probability 1 - keep - random
  * (0.8), by a uniform random token with probability `random` (0.1) or left as it is with probability `keep` (0.1).
- * The targets hold the original token at the selected positions and `ignoreIndex` elsewhere.
+ * The random token is uniform over the vocabulary without the excluded ids (the mask id unless `exclude` says
+ * otherwise). The targets hold the original token at the selected positions and `ignoreIndex` elsewhere.
  *
  * @param ids - Token ids `[L]` or `[B, L]`.
- * @param options - rate, maskId, vocabulary, keep, random, ignoreIndex and perSequence.
+ * @param options - rate, maskId, vocabulary, exclude, keep, random, ignoreIndex and perSequence.
  * @param key - Key of the draws.
  * @returns The corrupted input, the targets and the selected positions.
  * @index function BERT-style token masking with the 80/10/10 replacement rule.
@@ -255,6 +263,15 @@ export function maskTokens(ids: TensorLike, options: MaskTokensOptions, key: Key
     throw new OmaiError('value', 'maskTokens: keep and random must be non-negative and sum to at most 1')
   if (!Number.isInteger(vocabulary) || vocabulary < 1)
     throw new OmaiError('value', `maskTokens: vocabulary must be a positive integer, got ${vocabulary}`)
+  const excluded = [...new Set(options.exclude ?? [maskId])].sort((a, b) => a - b)
+  if (excluded.some((id) => !Number.isInteger(id)))
+    throw new OmaiError('value', 'maskTokens: exclude must hold integer ids')
+  const kept = excluded.filter((id) => id >= 0 && id < vocabulary)
+  if (random > 0 && kept.length >= vocabulary)
+    throw new OmaiError(
+      'value',
+      'maskTokens: every id of the vocabulary is excluded, so there is no random token to draw',
+    )
   const length = x.shape[x.shape.length - 1] ?? 0
   if (perSequence !== undefined && (!Number.isInteger(perSequence) || perSequence < 0 || perSequence > length))
     throw new OmaiError('value', `maskTokens: perSequence must be an integer in [0, ${length}], got ${perSequence}`)
@@ -266,7 +283,9 @@ export function maskTokens(ids: TensorLike, options: MaskTokensOptions, key: Key
   const split = uniform(foldIn(key, 1), shape)
   const toMask = logicalAnd(selected, less(split, 1 - keep - random))
   const toRandom = logicalAnd(selected, logicalAnd(greaterEqual(split, 1 - keep - random), less(split, 1 - keep)))
-  const replacement = randint(foldIn(key, 2), shape, 0, vocabulary)
+  const drawn = randint(foldIn(key, 2), shape, 0, vocabulary)
+  const replacement =
+    kept.length === 0 || kept.length >= vocabulary ? drawn : redrawn(key, shape, vocabulary, kept, drawn)
   const corrupted = where(toMask, maskId, where(toRandom, replacement, rowsOf))
   const targets = where(selected, rowsOf, ignoreIndex)
   const positions = toFlat(nonzero(reshape(selected, [-1]))[0] as Tensor<'int32'>)
@@ -275,6 +294,18 @@ export function maskTokens(ids: TensorLike, options: MaskTokensOptions, key: Key
     targets: primalOf(reshape(cast(targets, x.dtype), x.shape)),
     positions: Array.from(positions),
   }
+}
+
+/**
+ * Draws of the vocabulary that land on an excluded id, replaced by a uniform draw from the other ids; the rest are kept.
+ * Each other id then has probability 1 / V + (e / V) (1 / (V - e)) = 1 / (V - e).
+ */
+function redrawn(key: Key, shape: number[], vocabulary: number, excluded: readonly number[], drawn: Value): Value {
+  // An index among the V - e allowed ids, turned into the id: skip each excluded id at or below it, in increasing order.
+  let again: Value = randint(foldIn(key, 3), shape, 0, vocabulary - excluded.length)
+  for (const id of excluded) again = where(greaterEqual(again, id), add(again, 1), again)
+  const hit = excluded.map((id) => equal(drawn, id)).reduce((a, b) => logicalOr(a, b))
+  return where(hit, again, drawn)
 }
 
 /** Options of {@link spanMask}: starts that each hide a fixed span, or alternating runs of geometric length. */
