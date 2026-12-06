@@ -9,11 +9,14 @@ import { describe, expect, it } from 'vitest'
 import { families, gamma, normal as normalDist, poisson, studentT } from '../dists/index.ts'
 import { key, normal, split } from '../random/index.ts'
 import { tensor, toFlat } from '../tensor/index.ts'
+import { runAlgorithm } from '../trace/index.ts'
 import {
   extendedModel,
   fitGamlss,
   GAMLSS_DEFAULTS,
+  type GamlssHyper,
   type GamlssMode,
+  gamlssAlgorithm,
   predictExtended,
   quantileResiduals,
   s,
@@ -77,6 +80,37 @@ describe('GAMLSS algorithms', () => {
     for (let i = 0; i < n; i++) if (Math.abs(w.deviation[i] ?? 0) <= (w.band[i] ?? 0) * 1.5) inside++
     expect(inside / n).toBeGreaterThan(0.9)
   }, 120000)
+})
+
+describe('where the classical algorithms begin', () => {
+  const n = 150
+  const x = grid(n)
+  const z = flat(normal(key(3), [n]))
+  const y = x.map((r, i) => Math.sin(2 * Math.PI * (r[0] ?? 0)) + Math.exp(-1.2 + 1.5 * (r[0] ?? 0)) * (z[i] ?? 0))
+  const model = extendedModel(x, y, families.gamlssExtended('normal'), [[s(0, { k: 8 })], [s(0, { k: 5 })]])
+
+  it('cg and rs start at the starting values of the family, newton and init: fitted at the converged joint fit', () => {
+    const at = (hyper: Partial<GamlssHyper>) => gamlssAlgorithm(model, { ...GAMLSS_DEFAULTS, ...hyper }).init(key(0))
+    for (const mode of ['cg', 'rs'] as const) {
+      const start = at({ mode })
+      expect(start.beta).toEqual(Array.from(model.start))
+      expect(start.iteration).toBe(0)
+      // The converged joint fit at the same smoothing parameters is a much better start.
+      expect(at({ mode, init: 'fitted' }).logLik).toBeGreaterThan(start.logLik + 10)
+    }
+    expect(at({ mode: 'newton' }).logLik).toBeGreaterThan(at({ mode: 'cg' }).logLik + 10)
+  })
+
+  it('a cg cycle that finds no improving Newton step is damped, not declared converged where it stood', () => {
+    // From the starting values the joint Newton step of the second cycle improves nothing (the log-likelihood sat at -189.6
+    // and the run stopped as converged); the optimum is at -137.57.
+    const alg = gamlssAlgorithm(model, { ...GAMLSS_DEFAULTS, mode: 'cg' })
+    const run = runAlgorithm(alg, { maxSteps: 100 })
+    expect(run.state.converged).toBe(true)
+    expect(run.state.logLik).toBeGreaterThan(-137.7)
+    const reference = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'newton' })
+    expect(Math.abs(run.state.logLik - reference.state.logLik)).toBeLessThan(0.05)
+  })
 })
 
 describe('GAMLSS families on planted data', () => {

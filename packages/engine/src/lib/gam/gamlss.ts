@@ -39,6 +39,7 @@ import {
   extendedContract,
   invertSafely,
   predictorsAt,
+  startingLogLambda,
 } from './extended.ts'
 import { assemblePenalty, type PenaltyStructure, penaltyLogDet } from './penalised.ts'
 
@@ -60,12 +61,31 @@ export interface GamlssHyper extends ExtendedHyper {
   readonly mode: GamlssMode
   /** Convergence tolerance on the relative change of the penalised log-likelihood in `cg` and `rs` (default 1e-8). */
   readonly tol: number
+  /**
+   * Where `cg` and `rs` begin. `start` (default) is the family's starting values with the starting smoothing parameters,
+   * so cycle 0 is an ordinary cycle of the classical algorithm. `fitted` is the converged joint fit at the starting smoothing
+   * parameters (the extended iteration's own start): a better start for a family whose starting values are poor, but the
+   * classical cycles then only polish a fit that the generic iteration has already made, and on a hard draw that fit can end
+   * at a worse point (a Student-t degrees of freedom of 4e10) than the cycles from `start` reach.
+   */
+  readonly init?: 'start' | 'fitted'
 }
 
 /** The defaults of {@link GamlssHyper}. */
 export const GAMLSS_DEFAULTS: GamlssHyper = { ...EXTENDED_DEFAULTS, mode: 'newton', tol: 1e-8, maxIter: 100 }
 
 const LOG_LAMBDA = { lower: -20, upper: 25 } as const
+
+/** The damping of the information, relative to its diagonal, tried in turn when the plain Newton step of a cycle finds no improvement. */
+const NEWTON_DAMPING: readonly number[] = [0, 1e-2, 1, 1e2, 1e4]
+
+/** A copy of the information `[p, p]` with `damping` times each diagonal entry of the block `[from, to)` (and at least 1e-8 times) added to it. */
+function damped(information: Float64Array, p: number, from: number, to: number, damping: number): Float64Array {
+  const out = Float64Array.from(information)
+  for (let i = from; i < to; i++)
+    out[i * p + i] = (out[i * p + i] ?? 0) + damping * Math.max(Math.abs(out[i * p + i] ?? 0), 1e-8)
+  return out
+}
 
 /** The penalty blocks and terms of a structure restricted to coefficients `[from, to)`, reindexed from zero. */
 function restrict(structure: PenaltyStructure, from: number, to: number): { sub: PenaltyStructure; index: number[] } {
@@ -215,9 +235,69 @@ export function gamlssAlgorithm(
   const groups = rs
     ? model.predictors.map((pr) => ({ from: pr.offset, to: pr.offset + pr.width }))
     : [{ from: 0, to: p }]
+  // What a state holds besides the coefficients and the smoothing parameters, at one point.
+  const summarise = (
+    beta: Float64Array,
+    rho: readonly number[],
+  ): {
+    ev: ReturnType<typeof likelihood.evaluate>
+    after: number
+    sb: Float64Array
+    edfCoef: Float64Array
+    criterion: number
+  } => {
+    const ev = likelihood.evaluate(beta, aux)
+    const after = penalisedValue(model, beta, rho, aux)
+    const S = assemblePenalty(structure, rho)
+    const A = Float64Array.from(ev.information, (v, i) => v + (S[i] ?? 0))
+    const { inverse, logDet } = invertSafely(A, p)
+    const edfCoef = new Float64Array(p)
+    for (let i = 0; i < p; i++) {
+      let t = 0
+      for (let j = 0; j < p; j++) t += (inverse[i * p + j] ?? 0) * (ev.information[j * p + i] ?? 0)
+      edfCoef[i] = t
+    }
+    const { logDet: logS, nullDim } = penaltyLogDet(structure, rho, { exact: true })
+    const sb = dgemv(S, p, p, beta)
+    let pen = 0
+    for (let i = 0; i < p; i++) pen += (beta[i] ?? 0) * (sb[i] ?? 0)
+    const criterion = -ev.logLik + 0.5 * pen + 0.5 * logDet - 0.5 * logS - (nullDim / 2) * Math.log(2 * Math.PI)
+    return { ev, after, sb, edfCoef, criterion }
+  }
+  const stateOf = (
+    beta: Float64Array,
+    rho: readonly number[],
+    iteration: number,
+    converged: boolean,
+  ): ExtendedState => {
+    const { ev, after, sb, edfCoef, criterion } = summarise(beta, rho)
+    return {
+      iteration,
+      beta: Array.from(beta),
+      logLambda: [...rho],
+      aux: [...aux],
+      logLik: ev.logLik,
+      penalisedLogLik: after,
+      criterion,
+      gradNorm: Math.max(0, maxOf(Array.from(ev.gradient, (g, i) => Math.abs(g - (sb[i] ?? 0))))),
+      edf: edfCoef.reduce((x, y) => x + y, 0),
+      edfCoef: Array.from(edfCoef),
+      converged,
+    }
+  }
   return {
     ...base,
     name: `gamlss-${hyper.mode}`,
+    // The classical algorithms begin at the family's starting values, not at the converged joint fit of the extended iteration.
+    init:
+      hyper.init === 'fitted'
+        ? base.init
+        : () => {
+            const rho = startingLogLambda(model, hyper.sp, aux).map((x) =>
+              Math.min(Math.max(x, LOG_LAMBDA.lower), LOG_LAMBDA.upper),
+            )
+            return stateOf(Float64Array.from(model.start), rho, 0, false)
+          },
     step: (s, ctx) => {
       let beta = Float64Array.from(s.beta)
       const rho = [...s.logLambda]
@@ -234,64 +314,38 @@ export function gamlssAlgorithm(
             rho[r] = chosen[i] ?? rho[r] ?? 0
           })
         }
-        const { target } = workingModel(
-          p,
-          from,
-          to,
-          beta,
-          ev.gradient,
-          ev.information,
-          sub,
-          index.map((r) => rho[r] ?? 0),
-        )
+        const blockRho = index.map((r) => rho[r] ?? 0)
         const startValue = penalisedValue(model, beta, rho, aux)
-        let a = 1
-        let next = beta
-        for (let tries = 0; tries < 30; tries++) {
-          next = Float64Array.from(beta)
-          for (let i = 0; i < to - from; i++)
-            next[from + i] = (beta[from + i] ?? 0) + a * ((target[i] ?? 0) - (beta[from + i] ?? 0))
-          const value = penalisedValue(model, next, rho, aux)
-          if (Number.isFinite(value) && value >= startValue - 1e-12 * (Math.abs(startValue) + 1)) break
-          a /= 2
-          next = beta
+        // The plain Newton step first, with the step-halving line search. When no length of it improves the penalised
+        // log-likelihood (the information far from the optimum is a poor model of the surface: a start at the family's
+        // starting values), the information is damped on its diagonal (Levenberg-Marquardt) until a step does.
+        let accepted: Float64Array<ArrayBuffer> | undefined
+        for (const damping of NEWTON_DAMPING) {
+          const information = damping === 0 ? ev.information : damped(ev.information, p, from, to, damping)
+          const { target } = workingModel(p, from, to, beta, ev.gradient, information, sub, blockRho)
+          let a = 1
+          for (let tries = 0; tries < (damping === 0 ? 30 : 8); tries++) {
+            const next = Float64Array.from(beta)
+            for (let i = 0; i < to - from; i++)
+              next[from + i] = (beta[from + i] ?? 0) + a * ((target[i] ?? 0) - (beta[from + i] ?? 0))
+            const value = penalisedValue(model, next, rho, aux)
+            if (Number.isFinite(value) && value >= startValue - 1e-12 * (Math.abs(startValue) + 1)) {
+              accepted = next
+              break
+            }
+            a /= 2
+          }
+          if (accepted !== undefined) break
         }
-        beta = next
+        if (accepted !== undefined) beta = accepted
       }
-      const ev = likelihood.evaluate(beta, aux)
-      const after = penalisedValue(model, beta, rho, aux)
-      const S = assemblePenalty(structure, rho)
-      const A = Float64Array.from(ev.information, (v, i) => v + (S[i] ?? 0))
-      const { inverse, logDet } = invertSafely(A, p)
-      const edfCoef = new Float64Array(p)
-      for (let i = 0; i < p; i++) {
-        let t = 0
-        for (let j = 0; j < p; j++) t += (inverse[i * p + j] ?? 0) * (ev.information[j * p + i] ?? 0)
-        edfCoef[i] = t
-      }
-      const { logDet: logS, nullDim } = penaltyLogDet(structure, rho, { exact: true })
-      const sb = dgemv(S, p, p, beta)
-      let pen = 0
-      for (let i = 0; i < p; i++) pen += (beta[i] ?? 0) * (sb[i] ?? 0)
-      const criterion = -ev.logLik + 0.5 * pen + 0.5 * logDet - 0.5 * logS - (nullDim / 2) * Math.log(2 * Math.PI)
+      const { after } = summarise(beta, rho)
       const dRho = rho.reduce((acc, v, r) => Math.max(acc, Math.abs(v - (s.logLambda[r] ?? 0))), 0)
       const converged =
         s.iteration > 0 &&
         Math.abs(after - before) <= hyper.tol * (Math.abs(after) + 0.1) &&
         (!reml || dRho < 0.05 || m === 0)
-      const next: ExtendedState = {
-        iteration: s.iteration + 1,
-        beta: Array.from(beta),
-        logLambda: rho,
-        aux: [...s.aux],
-        logLik: ev.logLik,
-        penalisedLogLik: after,
-        criterion,
-        gradNorm: Math.max(0, maxOf(Array.from(ev.gradient, (g, i) => Math.abs(g - (sb[i] ?? 0))))),
-        edf: edfCoef.reduce((x, y) => x + y, 0),
-        edfCoef: Array.from(edfCoef),
-        converged,
-      }
+      const next = stateOf(beta, rho, s.iteration + 1, converged)
       ctx.log('extended/logLik', next.logLik)
       ctx.log('extended/penalisedLogLik', next.penalisedLogLik)
       ctx.log('extended/criterion', next.criterion)

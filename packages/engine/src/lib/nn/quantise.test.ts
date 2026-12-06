@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkPrimitive, grad } from '../autodiff/index.ts'
 import { foldIn, key, normal } from '../random/index.ts'
-import { fromStorage, full, mul, sum, toArray, toFlat, type Value } from '../tensor/index.ts'
+import { fromStorage, full, mul, sum, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { Sequential } from './module/containers.ts'
 import { Linear } from './module/layers.ts'
 import {
@@ -65,6 +65,31 @@ describe('quantisation', () => {
         { qp: channels },
       ).clipped,
     ).toBe(0.5)
+  })
+
+  it('parameters taken from the data clip nothing, per tensor and per channel, symmetric or affine', () => {
+    // The zero point is an integer, so the range [(qmin - z) s, (qmax - z) s] misses the data's own minimum or maximum by up to
+    // half a step; those values round onto the end of the grid and are not clipped (the readout said 0.07% per tensor and
+    // 1.9% per channel at 4 bits on 64 x 64 normals).
+    const w = normal(key(11), [64, 64])
+    for (const bits of [2, 4, 8]) {
+      for (const symmetric of [false, true]) {
+        for (const axis of [undefined, 0, 1]) {
+          const qp = quantParams(w, { bits, symmetric, ...(axis === undefined ? {} : { axis }) })
+          const xq = dequantise(quantise(w, qp), qp)
+          expect(quantisationError(w, xq, { qp }).clipped, `${bits} bits symmetric ${symmetric} axis ${axis}`).toBe(0)
+        }
+      }
+    }
+    // Values beyond the range by more than half a step still count: the share is that of the values quantise clamps.
+    const qp = quantParams([0, 15], { bits: 4, symmetric: false })
+    const x = [-0.4, -0.6, 7, 15.4, 15.6]
+    const clamped = toFlat(quantise(x, qp)).filter((q, i) => q !== Math.round(x[i] ?? 0)).length
+    expect(clamped).toBe(2)
+    expect(quantisationError(x, dequantise(quantise(x, qp), qp), { qp }).clipped).toBe(2 / 5)
+    // The straight-through gradient passes exactly where the value rounds inside the grid.
+    const g = grad((v: Value) => sum(fakeQuantise(v, qp)))(tensor(x))
+    expect(Array.from(toFlat(g as Value))).toEqual([1, 0, 1, 1, 0])
   })
 
   it('round trips within half a step, symmetric and affine, per tensor and per channel', () => {

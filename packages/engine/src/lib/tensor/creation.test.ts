@@ -3,6 +3,20 @@ import { expectRows } from '../../testing/close.ts'
 import * as T from './index.ts'
 import { type NestedArray, toArray, type Value } from './index.ts'
 
+describe('tensor refuses a shape in the place of the options', () => {
+  it('throws for an array or a typed array as the second argument, and keeps the nesting as the shape', () => {
+    expect(() => T.tensor([1, 2, 3, 4, 5, 6], [2, 3] as never)).toThrow(/options/)
+    expect(() => T.tensor([1, 2, 3], new Float64Array([3]) as never)).toThrow(/options/)
+    expect(
+      T.tensor([
+        [1, 2, 3],
+        [4, 5, 6],
+      ]).shape,
+    ).toEqual([2, 3])
+    expect(T.reshape(T.tensor([1, 2, 3, 4, 5, 6]), [2, 3]).shape).toEqual([2, 3])
+  })
+})
+
 describe('creation helpers agree with numpy', () => {
   // [name, value under test, numpy's answer] (one-off numpy 2.5 run)
   const rows: [string, () => Value, NestedArray][] = [

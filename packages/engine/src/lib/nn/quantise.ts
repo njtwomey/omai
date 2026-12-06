@@ -219,8 +219,9 @@ export function dequantise(q: TensorLike, qp: QuantParams): Tensor {
 
 /**
  * Fake quantisation for quantisation-aware training: the forward pass is dequantise(quantise(x)); the backward pass
- * is the straight-through estimator, the identity inside the representable range [(qmin - z) s, (qmax - z) s] and zero
- * outside (PyTorch's fake_quantize_per_tensor_affine).
+ * is the straight-through estimator, the identity where the rounded integer round(x / s) + z is inside [qmin, qmax] (the
+ * representable range [(qmin - z) s, (qmax - z) s] widened by half a step) and zero outside (PyTorch's
+ * fake_quantize_per_tensor_affine).
  *
  * @param x - The value (traced values are fine).
  * @param qp - The parameters (default: from x's own range, 8-bit symmetric).
@@ -236,12 +237,7 @@ export function dequantise(q: TensorLike, qp: QuantParams): Tensor {
 export function fakeQuantise(x: TensorLike, qp?: QuantParams): Value {
   const v = asTensor(x)
   const p = qp ?? quantParams(v)
-  const inRange = (u: Value): Value => {
-    const { scale, zero } = broadcastParams(u, p)
-    const lo = mul(sub(p.qmin, zero), scale)
-    const hi = mul(sub(p.qmax, zero), scale)
-    return cast(logicalAnd(greaterEqual(u, lo), lessEqual(u, hi)), 'float64')
-  }
+  const inRange = (u: Value): Value => cast(representable(u, p), 'float64')
   const f = customVjp({
     name: 'fakeQuantise',
     forward: (u) => dequantise(quantise(u, p), p),
@@ -251,13 +247,29 @@ export function fakeQuantise(x: TensorLike, qp?: QuantParams): Value {
   return f(v)
 }
 
+/**
+ * Which values the integer grid holds without clamping: those whose rounded integer round(x / scale) + zeroPoint lies in
+ * [qmin, qmax], that is the representable range [(qmin - z) s, (qmax - z) s] widened by half a step on each side (a value
+ * in that half step rounds to the end of the grid). The mask of PyTorch's fake quantisation, and the share outside it is
+ * what {@link quantise} clamps.
+ */
+function representable(x: Value, qp: QuantParams): Value {
+  const { scale, zero } = broadcastParams(x, qp)
+  const q = add(round(div(x, scale)), zero)
+  return logicalAnd(greaterEqual(q, qp.qmin), lessEqual(q, qp.qmax))
+}
+
 /** Quantisation error of a tensor against its quantised copy. */
 export interface QuantError {
   readonly mse: number
   readonly maxAbs: number
   /** Signal-to-quantisation-noise ratio, 10 log10(sum x^2 / sum (x - xq)^2), in dB. */
   readonly sqnr: number
-  /** The share of values outside the representable range [(qmin - z) s, (qmax - z) s], when the parameters are given. */
+  /**
+   * The share of values the grid clamps, when the parameters are given: those outside the representable range
+   * [(qmin - z) s, (qmax - z) s] by more than half a step (a value within half a step of an end rounds onto it and is not
+   * clipped, so the parameters of the data's own min and max clip nothing).
+   */
   readonly clipped?: number
 }
 
@@ -301,12 +313,9 @@ export function quantisationError(
   }
 }
 
-/** The share of values outside the representable range of the parameters. */
+/** The share of values the grid of the parameters clamps. */
 function clippedShare(x: Value, qp: QuantParams): number {
-  const { scale, zero } = broadcastParams(x, qp)
-  const low = mul(sub(qp.qmin, zero), scale)
-  const high = mul(sub(qp.qmax, zero), scale)
-  return toFlat(mean(cast(logicalNot(logicalAnd(greaterEqual(x, low), lessEqual(x, high))), 'float64')))[0] ?? 0
+  return toFlat(mean(cast(logicalNot(representable(x, qp)), 'float64')))[0] ?? 0
 }
 
 /**

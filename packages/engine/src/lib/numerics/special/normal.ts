@@ -27,10 +27,19 @@ import { log1mexp } from './logistic.ts'
 const phi = (x: Value): Value => exp(sub(mul(square(x), -0.5), k.LOG_SQRT_2PI))
 
 const ndtrP = special('ndtr', k.ndtr, [([x]) => phi(x as Value)])
-// d log Phi(x) / dx = phi(x) / Phi(x) = sqrt(2 / pi) / erfcx(-x / sqrt 2): the quotient of the exponentials, not the exponential
-// of a difference of two numbers near -x^2 / 2 (which cost 1.3e-6 at x = -1e5).
+// d log Phi(x) / dx = phi(x) / Phi(x). In the lower tail that is sqrt(2 / pi) / erfcx(-x / sqrt 2): the quotient of the
+// exponentials, not the exponential of a difference of two numbers near -x^2 / 2 (which cost 1.3e-6 at x = -1e5). In the upper
+// tail erfcx(-x / sqrt 2) = 2 exp(x^2 / 2) - erfcx(x / sqrt 2) overflows from x = 37.6 and its own derivative from x = 37 (the second
+// derivative of logNdtr was 0 there and NaN from 38), so the quotient phi / Phi is used, whose parts only underflow. Each branch
+// sees its argument clamped to its own side, so the one not taken stays finite under a further derivative.
 const logNdtrP = special('logNdtr', k.logNdtr, [
-  ([x]) => div(Math.sqrt(2 / Math.PI), erfcx(mul(x as Value, -Math.SQRT1_2))),
+  ([x]) => {
+    const v = x as Value
+    const up = greater(v, 0)
+    const lower = where(up, 0, v)
+    const upper = where(up, v, 0)
+    return where(up, div(phi(upper), ndtrP(upper)), div(Math.sqrt(2 / Math.PI), erfcx(mul(lower, -Math.SQRT1_2))))
+  },
 ])
 const ndtriP = special('ndtri', k.ndtri, [(_, out) => exp(add(mul(square(out), 0.5), k.LOG_SQRT_2PI))])
 const owensTP = special('owensT', misc.owensT, [

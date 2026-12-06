@@ -121,4 +121,4 @@ Special functions as differentiable elementwise operations, scipy.special style:
 - function `erf`: Error function family: erf, erfc, erfinv. `src/lib/numerics/special/erf.ts:38` `omai-engine/numerics/special`
 - function `gamma`: Gamma function, differentiable; its log, digamma and beta live beside it. `src/lib/numerics/special/gamma.ts:54` `omai-engine/numerics/special`
 - function `gammainc`: Regularised lower incomplete gamma function. `src/lib/numerics/special/incomplete.ts:96` `omai-engine/numerics/special`
-- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:60` `omai-engine/numerics/special`
+- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:69` `omai-engine/numerics/special`

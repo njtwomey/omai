@@ -30,6 +30,26 @@ describe('Fokker-Planck', () => {
     for (const s of colSums) expect(Math.abs(s)).toBeLessThan(1e-10)
   })
 
+  it('a diffusion that varies with x: a driftless geometric Brownian motion keeps its mean, and the stationary densities agree', () => {
+    // dX = X dW has D = x^2 / 2 and the mean E[X] = 1 for all time; with the flux mu p - D p_x (the drift D' missing) the
+    // mean rose to 1.52 at t = 0.5 on [0.01, 4]. The domain here is wide enough that the density does not reach the wall
+    // (a reflecting wall at 4 holds back 1% of the lognormal mass at t = 0.5 and the mean reads 0.977).
+    const gbm = { drift: () => 0, sigma: (x: number) => x }
+    const start = (x: number): number => Math.exp(-((x - 1) ** 2) / (2 * 0.05 ** 2))
+    const ev = fokkerPlanck(gbm, start, [0.01, 5], 500, { dt: 0.001, tEnd: 0.25, theta: 0.5, every: 500 })
+    expect(Math.abs((ev.mean.at(-1) ?? 0) - 1)).toBeLessThan(1e-3)
+    // The variance of X is exp(sigma^2 t) (1 + s0^2) - 1 for a start of variance s0^2 = 0.0025: 0.2872 at t = 0.25.
+    expect(Math.abs((ev.variance.at(-1) ?? 0) - (Math.exp(0.25) * 1.0025 - 1))).toBeLessThan(0.01)
+    // Drift and diffusion both varying: the discrete generator's null vector is the closed-form stationary density.
+    const process = { drift: (x: number) => 1 - x, sigma: (x: number) => 0.5 + 0.4 * x }
+    const disc = stationaryDensityDiscrete(process, [0, 4], 400)
+    const cont = stationaryDensity(process, [0, 4], 4001)
+    disc.x.forEach((x, i) => {
+      const exact = cont.p[Math.round((x / 4) * 4000)] ?? 0
+      expect(Math.abs((disc.p[i] ?? 0) - exact)).toBeLessThan(2e-3 * Math.max(1, exact))
+    })
+  })
+
   it('validates inputs', () => {
     expect(() => scharfetterGummel(ou, [0, 1], 1)).toThrow()
     expect(() => scharfetterGummel({ drift: () => 0, sigma: () => 0 }, [0, 1], 4)).toThrow()

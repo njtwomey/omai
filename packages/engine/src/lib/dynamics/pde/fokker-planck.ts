@@ -45,16 +45,20 @@ export interface FokkerPlanckGrid {
 }
 
 /**
- * The Scharfetter-Gummel discretisation of the Fokker-Planck operator: the flux between cells i and i + 1 is
- * (D/dx) [B(-P) p_i - B(P) p_{i+1}] with the cell Peclet number P = mu dx / D at the face and the Bernoulli function
- * B. Exponential fitting keeps densities positive and makes the discrete stationary state exact for constant
- * coefficients; zero flux at the walls conserves mass exactly.
+ * The Scharfetter-Gummel discretisation of the Fokker-Planck operator p_t = -(mu p)_x + (D p)_xx (the Ito form). The flux
+ * mu p - (D p)_x is that of the product q = D p with the drift mu / D, so the flux between cells i and i + 1 is
+ * (1/dx) [B(-P) D_i p_i - B(P) D_{i+1} p_{i+1}] with the cell Peclet number P = mu dx / D at the face, D_i the
+ * diffusion at the cell centres and the Bernoulli function B. Exponential fitting keeps densities positive and makes the
+ * discrete stationary state exact (that of {@link stationaryDensity}, exp(int mu / D) / D) for coefficients that vary
+ * with x as well as for constant ones; zero flux at the walls conserves mass exactly. (Taking the flux as
+ * mu p - D p_x, which differs by the drift D' and is right only for constant sigma, moved the mean of a driftless
+ * geometric Brownian motion from 1 to 1.5.)
  *
  * @param process - Drift and sigma.
  * @param domain - [a, b].
  * @param cells - Number of cells.
  * @returns Cell centres and the generator G (dp/dt = G p).
- * @throws OmaiError with code `value` for fewer than two cells or a vanishing diffusion.
+ * @throws OmaiError with code `value` for fewer than two cells or a vanishing diffusion at a face or a cell centre.
  * @concept fokker-planck
  * @example
  * ```ts
@@ -71,16 +75,20 @@ export function scharfetterGummel(
   const [a, b] = domain
   const dx = (b - a) / cells
   const centres = Float64Array.from({ length: cells }, (_, i) => a + (i + 0.5) * dx)
+  const diffusion = (x: number): number => 0.5 * process.sigma(x) ** 2
   const rows: [number, number][][] = Array.from({ length: cells }, () => [])
   for (let i = 0; i < cells - 1; i++) {
     const xf = a + (i + 1) * dx
-    const s = process.sigma(xf)
-    const D = 0.5 * s * s
+    const D = diffusion(xf)
     if (!(D > 0)) throw new OmaiError('value', `scharfetterGummel: the diffusion vanishes at x = ${xf}`)
+    const left = diffusion(centres[i] ?? 0)
+    const right = diffusion(centres[i + 1] ?? 0)
+    if (!(left > 0 && right > 0))
+      throw new OmaiError('value', `scharfetterGummel: the diffusion vanishes at x = ${centres[left > 0 ? i + 1 : i]}`)
     const P = (process.drift(xf) * dx) / D
-    // Flux J = c_left p_i - c_right p_{i+1}; cell i loses J / dx, cell i + 1 gains it.
-    const cl = (D / dx) * bernoulli(-P)
-    const cr = (D / dx) * bernoulli(P)
+    // Flux J = c_left p_i - c_right p_{i+1}, of q = D p; cell i loses J / dx, cell i + 1 gains it.
+    const cl = (left / dx) * bernoulli(-P)
+    const cr = (right / dx) * bernoulli(P)
     rows[i]?.push([i, -cl / dx], [i + 1, cr / dx])
     rows[i + 1]?.push([i, cl / dx], [i + 1, -cr / dx])
   }

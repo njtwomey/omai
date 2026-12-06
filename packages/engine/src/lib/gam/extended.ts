@@ -878,7 +878,12 @@ export const EXTENDED_DEFAULTS: ExtendedHyper = {
 
 const LOG_LAMBDA = { lower: -20, upper: 25 } as const
 
-function startingLogLambda(model: ExtendedModel, sp: readonly number[] | undefined, aux: readonly number[]): number[] {
+/** The log smoothing parameters a fit starts from: those given, or the family's and the penalties' defaults at the starting auxiliaries. */
+export function startingLogLambda(
+  model: ExtendedModel,
+  sp: readonly number[] | undefined,
+  aux: readonly number[],
+): number[] {
   const ev = model.likelihood.evaluate(model.start, aux)
   const p = model.likelihood.p
   return model.structure.blocks.map((b, r) => {
