@@ -2565,6 +2565,9 @@ frontiers reuse `graph`'s `BinaryHeap`.
   particle swarm (continuous swarms are `optim`'s).
 - `adversarial.ts`: minimax, alpha-beta with move ordering, negamax (with or without pruning), expectimax, Monte Carlo
   tree search (UCT and PUCT with priors and value estimates), traced node by node with visit, value and prune events.
+- `aec-game.ts`: `aecGame`, the adapter from a turn-based `AecEnv` (tic-tac-toe, connect four, nim, any environment with
+  `currentAgent` and legal actions) to the `Game` contract of minimax, alpha-beta and MCTS; the utilities are the
+  cumulative rewards of the player to move.
 - `csp.ts`: constraint satisfaction problems with constraints of any arity: backtracking with MRV, degree and LCV
   heuristics, forward checking, AC-3 (generalised to n-ary constraints), maintaining arc consistency, min-conflicts;
   all-solution enumeration and the incremental search formulation (`cspProblem`).
@@ -2611,6 +2614,9 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
 - `diffusions.ts`: named processes with exact transitions: Ornstein-Uhlenbeck, geometric Brownian motion, CIR, Vasicek
   (with Vasicek and CIR bond prices), Bessel, overdamped and underdamped Langevin dynamics, jump diffusions (generic, and
   Merton's with its exact simulation, log-return density and option price).
+- `sde-likelihood.ts`: `eulerMaruyamaLogLikelihood`, the Gaussian transition likelihood of observed paths under an `Sde`
+  (diagonal or general noise, Ito or Stratonovich), differentiable in the parameters the coefficients close over, with
+  the exact transition of a named diffusion as a check.
 - `diffusion-models.ts`: diffusion models as generative models (the SDE solvers are `sde.ts`): noise schedules with alpha,
   sigma, log-SNR and the forward SDE's drift and squared diffusion (`linearSchedule`, `cosineSchedule`,
   `sigmoidSchedule`, `discreteSchedule` with `linearBetas` and `cosineBetas`, `veSchedule`, `edmSchedule`,
@@ -2953,7 +2959,9 @@ by the adjoint method in `ode/adjoint.ts`. Neural ODEs and PINNs in `methods/sci
   `lagrangianEnergy`), the Legendre transform (`hamiltonianOfLagrangian`) and Hamilton's equations (`hamiltonianField`)
   for non-separable systems; the double pendulum worked through (`doublePendulumLagrangian`, the closed-form
   `doublePendulumField` the derivation must reproduce, `doublePendulumEnergy`, `doublePendulumHamiltonian`,
-  `doublePendulumFlipTime` for the flip map). Oracle: scipy.integrate (`dynamics/mechanics`).
+  `doublePendulumFlipTime` for the flip map). `lagrangianAccelerations` and `lagrangianEnergies` do the same for a batch
+  of states with a number of passes that depends on the degrees of freedom, not the batch. Oracle: scipy.integrate
+  (`dynamics/mechanics`).
 - `synchronisation.ts`: Kuramoto oscillators (`kuramotoField` all-to-all in mean-field form or on a graph,
   `orderParameter`, `kuramotoFrequencies` quantile or sampled populations, `kuramotoCriticalCoupling` and
   `kuramotoTheoreticalOrder` as the closed-form truth, `kuramotoAlgorithm` logging the order parameter and the locked
@@ -3555,7 +3563,13 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   spaces, `aecToParallel`, `parallelToAec`, `parallelTimeLimit`, `singleAgentView` (one agent against fixed policies),
   `playAec`, `playParallel`.
 - `wrappers.ts`: time limits, episode statistics, reward normalisation (`RunningMeanStd`), reward, action and
-  observation transforms, reward clipping, action clipping and rescaling, action repeat, sticky actions.
+  observation transforms, reward clipping, action clipping and rescaling, action repeat, sticky actions,
+  `transformTransition` (a reward map that sees the next observation and the end flag) and `potentialShaping` (Ng,
+  Harada and Russell's policy-invariant shaping `gamma phi(s') - phi(s)`, with the potential of a terminal state zero).
+- `pomdp.ts`: tabular POMDPs (`pomdp`, `tigerPomdp`): the belief update (`beliefUpdate`), alpha vectors and belief
+  values, exact value iteration with incremental pruning (`pomdpValueIteration`, the traced
+  `pomdpValueIterationAlgorithm`), point-based value iteration, belief-space rollouts (`simulatePomdp`) and the
+  regions of beliefs where each action is best (`beliefRegions`).
 - `observation-wrappers.ts`: observation normalisation, frame stacking, flattening, one-hot observations, time-aware
   observations, pixel observations rendered from scenes (`scene/raster.ts`).
 - `vector.ts`: vectorised environments with independent keys and auto-reset (same-step and next-step), `GymVectorEnv`.
@@ -4900,7 +4914,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     together; exact or Hutchinson trace, Rademacher or Gaussian noise; `logProb`, `sample` by backward integration) and
     `standardNormalLogProb`.
   - `mechanics.ts`: `HamiltonianNet` (a network for H(q, p), the field its symplectic gradient, energy conserved
-    along the flow) and `LagrangianNet` (a network for L(q, qdot), accelerations from the Euler-Lagrange equation).
+    along the flow) and `LagrangianNet` (a network for L(q, qdot), accelerations and energies of a whole batch from the
+    Euler-Lagrange equation by `dynamics.lagrangianAccelerations`).
 - `additive/` (inline): additive networks, the neural counterpart of `gam/` (GAMLSS): learnable splines whose knots
   train with the weights, and additive models built from them.
   - `bspline.ts`: `bsplineBasis` and `bsplineBasisDerivative` (the Cox-de Boor recurrence as a kernel with exact reverse and forward
@@ -5495,7 +5510,8 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   restarts keeping the lowest inertia, predict, transform to centre distances, score as minus the inertia). `kmeans-variants.ts`: Elkan's bounds (`elkanAlgorithm`, counting the distances computed and
   skipped), bisecting k-means (one split per step) and kernel k-means (`kernelKMeansAlgorithm` over a Gram matrix, with
   the spectral relaxation as an initial labelling), each with an estimator (`elkanKMeans`, `bisectingKMeans`,
-  `kernelKMeans`).
+  `kernelKMeans`). The cluster count of these and of the other count-taking clusterers is the `clusterCount` space of
+  `_support.ts` (an integer from 1, or 2, to 65536 on a log scale: codebooks and vocabularies use thousands).
 - `density.ts`: `dbscanAlgorithm` (one cluster grown per step), `opticsAlgorithm` (one point of the reachability
   ordering per step) with `opticsOrdering` and `opticsClustersAt`, `hdbscanAlgorithm` (one merge of the mutual
   reachability single-linkage tree per step, then one tree node condensed per step, one cluster selected per step and a
@@ -5796,7 +5812,9 @@ and returned wrong fits in this build); `linear/subset` against statsmodels OLS 
 written in Python; `linear/sur` against the stacked Kronecker GLS in numpy.
 
 `multinomial.ts` is the multinomial logit (softmax regression as a GLM): `multinomialProblemOf`, `softmaxRows`,
-`multinomialAlgorithm` (Newton steps with the exact Hessian) and the `multinomial` classifier (class 0 the reference
+`multinomialAlgorithm` (Newton steps with the exact Hessian; the logits, gradient and blocked Hessian are tensor
+products, the last evaluation is reused for the value, gradient and Hessian at one point, and the Wald covariance is
+formed only when read) and the `multinomial` classifier (class 0 the reference
 when unpenalised, every class free with a ridge penalty; `predictProba`, logits as `decisionFunction`,
 `predictDistribution`, a Wald table). oracle: `linear/multinomial` against statsmodels' `MNLogit` (coefficients,
 standard errors, log-likelihood, probabilities) and scikit-learn's multinomial `LogisticRegression` (ridge; centred
@@ -7981,7 +7999,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `value-based.ts`: Q networks and DQN with double, dueling, prioritised-replay, n-step and noisy-network variants.
 - `distributional.ts`: distributional C51 (categorical projection), QR-DQN (quantile Huber loss) and IQN (risk
   distortions); Rainbow.
-- `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO, PPO (clipped and KL-penalised).
+- `policy-gradient.ts`: REINFORCE (with baselines), A2C, TRPO (its backtracking line search is `trpoLineSearch`), PPO
+  (clipped and KL-penalised).
 - `actor-critic.ts`: DDPG, TD3, SAC (continuous and discrete).
 - `model-based.ts`: PETS (probabilistic ensembles with CEM), MBPO-style short rollouts, a small latent world model in
   the Dreamer style (an MLP in place of the GRU), MuZero-style planning with learned models. The Dreamer- and
@@ -7993,8 +8012,13 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `offline-actor-critic.ts`: IQL, TD3+BC.
 - `offline-tabular.ts`: the count model of a transition dataset as a `TabularMdp` (`empiricalMdp`, with a rule for the
   pairs never tried), tabular IQL (`tabularIqlAlgorithm`, `tabularIql`) and tabular behaviour cloning.
-- `decision-transformer.ts`: decision transformers.
-- `imitation.ts`: DAgger, GAIL, maximum-entropy inverse reinforcement learning.
+- `decision-transformer.ts`: decision transformers (the last block is computed at the state tokens only, and the
+  timestep embedding is a lookup, so a step costs about 40% less and does not grow with the longest episode).
+- `imitation.ts`: DAgger (`daggerPolicy` rebuilds the learner's policy from a state), GAIL, maximum-entropy inverse
+  reinforcement learning.
+- `preference-reward.ts`: `preferenceRewardModel` (a linear Bradley-Terry reward fitted to pairwise preferences as a
+  smooth problem in the solver slot) and `selectQuery` (the next pair to ask about by uncertainty, information or
+  volume removed).
 - `multi-agent.ts`: independent learners, minimax-Q (stage games solved exactly by `games.solveZeroSum`), self-play,
   neural fictitious self-play.
 - `cooperative.ts`: value decomposition (VDN, QMIX), MADDPG.

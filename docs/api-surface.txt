@@ -1,4 +1,4 @@
-omai-engine/agents	397	191c0473decb
+omai-engine/agents	410	84d4fcba548e
 omai-engine/anomaly	72	400acde8599f
 omai-engine/autodiff	57	2a00709b86ea
 omai-engine/base	88	f4092cd4244a
@@ -15,7 +15,7 @@ omai-engine/dists	120	e0ca2df0bc7a
 omai-engine/dists/bijectors	49	a78babd4f2e1
 omai-engine/dists/compose	30	3db8b555b322
 omai-engine/dists/families	56	68e30859b2a0
-omai-engine/dynamics	126	0a615b3a29bf
+omai-engine/dynamics	128	5121175db7b7
 omai-engine/dynamics/automata	98	4ba661e847d2
 omai-engine/dynamics/celestial	91	9aca0cac03a1
 omai-engine/dynamics/control	122	cf7c2b88ec1b
@@ -83,11 +83,11 @@ omai-engine/probprog/params	47	d5eb2a72cea8
 omai-engine/probprog/targets	13	1037603fbe6d
 omai-engine/probprog/validation	105	c885db18377e
 omai-engine/random	56	589a8df99edf
-omai-engine/rl	273	3a8a66e3a3dd
+omai-engine/rl	298	de7b22ea875f
 omai-engine/rules	78	1d0a312dc53f
 omai-engine/sampling	341	6ccda84f166f
 omai-engine/scene	101	8b415eb6e52c
-omai-engine/search	280	070c120faed9
+omai-engine/search	282	7a9ee5679935
 omai-engine/signal	376	95ddf321720e
 omai-engine/signal/audio	86	fe25e9b7c0f3
 omai-engine/signal/image	104	cf318be31d8c
@@ -96,7 +96,7 @@ omai-engine/space	52	64cd6a08e840
 omai-engine/stats	277	eba22e5d964a
 omai-engine/stats/smoothing	44	df586ec06205
 omai-engine/stats/tests	170	beb80bd7b6ff
-omai-engine/stochastic	347	2468447f061f
+omai-engine/stochastic	349	1a08d80aa229
 omai-engine/survival	59	29b83c65ab7f
 omai-engine/svm	44	b0496fde3e93
 omai-engine/symbolic	171	ea1b7caa7ab7
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	20962	efd38b6a43f9
+total	21006	5807c59b1ae1

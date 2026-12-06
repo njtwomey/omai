@@ -6,14 +6,25 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 
 - structure `env.ts` (file): The environment contract: pure reset and step functions with keys. `src/lib/rl/env.ts:1` `omai-engine/rl`
 
+- function `beliefUpdate`: The belief update of a POMDP: predict, then Bayes' rule. `src/lib/rl/pomdp.ts:216` `omai-engine/rl`
+- function `beliefValue`: The value of a belief under alpha vectors and the maximising vector. `src/lib/rl/pomdp.ts:246` `omai-engine/rl`
 - function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:132` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`
+- function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:656` `omai-engine/rl`
+- function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:535` `omai-engine/rl`
+- function `potentialShaping`: Policy-invariant potential-based reward shaping as an environment wrapper. `src/lib/rl/wrappers.ts:637` `omai-engine/rl`
+- function `simulatePomdp`: Rollout of a POMDP policy with its beliefs. `src/lib/rl/pomdp.ts:704` `omai-engine/rl`
+- function `tigerPomdp`: The tiger POMDP of Kaelbling, Littman and Cassandra. `src/lib/rl/pomdp.ts:159` `omai-engine/rl`
 - function `trainAgent`: Train an agent in an environment, with periodic evaluation. `src/lib/rl/training.ts:355` `omai-engine/rl`
+- function `transformTransition`: Wrapper that rewrites each reward from the observation, action, next observation and reward. `src/lib/rl/wrappers.ts:581` `omai-engine/rl`
 - function `valueIteration`: Exact value iteration on a tabular MDP. `src/lib/rl/mdp.ts:318` `omai-engine/rl`
 
+- algorithm `pointBasedValueIterationAlgorithm`: Point-based POMDP value iteration over a fixed set of beliefs. `src/lib/rl/pomdp.ts:602` `omai-engine/rl`
+- algorithm `pomdpValueIterationAlgorithm`: Exact POMDP value iteration over alpha vectors with incremental pruning. `src/lib/rl/pomdp.ts:484` `omai-engine/rl`
 - algorithm `trainingAlgorithm`: The RL training loop: act, step, learn, evaluate. `src/lib/rl/training.ts:287` `omai-engine/rl`
 - algorithm `valueIterationAlgorithm`: Value iteration, one sweep per step. `src/lib/rl/mdp.ts:254` `omai-engine/rl`
 
+- structure `Pomdp`: A finite POMDP: transitions, observations, rewards, discount. `src/lib/rl/pomdp.ts:25` `omai-engine/rl`
 - structure `replayBuffer`: Replay buffer for off-policy learners. `src/lib/rl/buffers.ts:49` `omai-engine/rl`
 - structure `tabularMdp`: A tabular MDP from transitions and rewards. `src/lib/rl/mdp.ts:63` `omai-engine/rl`

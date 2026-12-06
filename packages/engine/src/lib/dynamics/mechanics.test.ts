@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../autodiff/index.ts'
-import { add, cos, item, mul, sub, sum, tensor, toFlat, type Value } from '../tensor/index.ts'
+import { add, cos, item, mul, reshape, sliceAxis, sub, sum, tensor, toFlat, type Value } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { fieldDivergence } from './fields.ts'
 import {
@@ -11,6 +11,8 @@ import {
   doublePendulumLagrangian,
   hamiltonianField,
   hamiltonianOfLagrangian,
+  lagrangianAccelerations,
+  lagrangianEnergies,
   lagrangianEnergy,
   lagrangianField,
 } from './mechanics.ts'
@@ -62,6 +64,52 @@ describe('the Euler-Lagrange equations by autodiff', () => {
     }
     expect(drift(0.01)).toBeLessThan(1e-5)
     expect(drift(0.02) / drift(0.01)).toBeGreaterThan(8)
+  })
+})
+
+/** The double pendulum's Lagrangian of every row of a batch of states [B, 4], one value per row. */
+function batchedDoublePendulum(states: Value): Value {
+  const { m1, m2, l1, l2, g } = PARAMS
+  const col = (i: number): Value => reshape(sliceAxis(states, 1, i, i + 1), [-1])
+  const [t1, t2, w1, w2] = [col(0), col(1), col(2), col(3)] as [Value, Value, Value, Value]
+  const kinetic = add(
+    add(mul(mul(w1, w1), 0.5 * (m1 + m2) * l1 * l1), mul(mul(w2, w2), 0.5 * m2 * l2 * l2)),
+    mul(mul(mul(w1, w2), cos(sub(t1, t2))), m2 * l1 * l2),
+  )
+  const potential = mul(add(mul(cos(t1), (m1 + m2) * g * l1), mul(cos(t2), m2 * g * l2)), -1)
+  return sub(kinetic, potential)
+}
+
+describe('the Euler-Lagrange equations for a batch of states', () => {
+  it('gives each row the closed-form double-pendulum accelerations, from a handful of passes for the whole batch', () => {
+    const closed = doublePendulumField(PARAMS)
+    const a = toFlat(lagrangianAccelerations(batchedDoublePendulum, STATES))
+    for (const [r, s] of STATES.entries()) {
+      const want = toFlat(closed(0, tensor(s)))
+      expect(a[2 * r]).toBeCloseTo(want[2] as number, 9)
+      expect(a[2 * r + 1]).toBeCloseTo(want[3] as number, 9)
+    }
+  })
+
+  it('agrees with the one-state derivation of lagrangianField, whatever the batch it sits in', () => {
+    const derived = lagrangianField(doublePendulumLagrangian(PARAMS), 2)
+    const alone = toFlat(lagrangianAccelerations(batchedDoublePendulum, [STATES[1] as number[]]))
+    const inBatch = toFlat(lagrangianAccelerations(batchedDoublePendulum, STATES))
+    const want = toFlat(derived(0, tensor(STATES[1] as number[])))
+    expect(alone[0]).toBeCloseTo(want[2] as number, 9)
+    expect(inBatch[2]).toBeCloseTo(alone[0] as number, 12)
+    expect(inBatch[3]).toBeCloseTo(alone[1] as number, 12)
+  })
+
+  it('has the energies of every row equal to the double pendulum energy', () => {
+    const e = toFlat(lagrangianEnergies(batchedDoublePendulum, STATES))
+    for (const [r, s] of STATES.entries()) expect(e[r]).toBeCloseTo(doublePendulumEnergy(s, PARAMS), 10)
+  })
+
+  it('refuses states that are not a matrix with an even number of columns', () => {
+    expect(() => lagrangianAccelerations(batchedDoublePendulum, [1, 2, 3, 4])).toThrow(/need shape/)
+    expect(() => lagrangianAccelerations(batchedDoublePendulum, [[1, 2, 3]])).toThrow(/need shape/)
+    expect(() => lagrangianEnergies(batchedDoublePendulum, [[1, 2, 3]])).toThrow(/need shape/)
   })
 })
 

@@ -16,6 +16,7 @@ Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, 
 - function `discreteSchedule`: Noise schedule from a list of discrete DDPM betas. `src/lib/stochastic/diffusion-models.ts:260` `omai-engine/stochastic`
 - function `edmPreconditioning`: EDM preconditioning of a network: skip, output and input scalings. `src/lib/stochastic/diffusion-models.ts:377` `omai-engine/stochastic`
 - function `edmSchedule`: EDM noise schedule where the time is the noise scale. `src/lib/stochastic/diffusion-models.ts:330` `omai-engine/stochastic`
+- function `eulerMaruyamaLogLikelihood`: Euler-Maruyama transition log-likelihood of observed paths under an SDE. `src/lib/stochastic/sde-likelihood.ts:90` `omai-engine/stochastic`
 - function `forwardMarginal`: Signal and noise scales of the forward process at a time. `src/lib/stochastic/diffusion-models.ts:505` `omai-engine/stochastic`
 - function `forwardSample`: Noise clean samples to a time in one step: q(x_t | x_0). `src/lib/stochastic/diffusion-models.ts:544` `omai-engine/stochastic`
 - function `gaussianMixtureTruth`: Exact noised score of a Gaussian mixture, to verify samplers and networks. `src/lib/stochastic/diffusion-models.ts:1012` `omai-engine/stochastic`

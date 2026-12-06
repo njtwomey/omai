@@ -259,6 +259,23 @@ describe('Lagrangian network, batched', () => {
     expect((rowByRow[2] as number) / (batched[2] as number)).toBeGreaterThan(30)
   })
 
+  it('has the energy of every row equal to the kinetic plus the potential energy of the oscillator', () => {
+    const sho = new LagrangianNet(1, {
+      lagrangian: new Lambda(
+        (x) => mul(sub(square(p(x)), square(q(x))), 0.5),
+        (s) => [...s.slice(0, -1), 1],
+      ),
+    })
+    expectClose(
+      sho.energies({}, [
+        [2, 3],
+        [0, 1],
+      ]),
+      tensor([6.5, 0.5]),
+      1e-12,
+    )
+  })
+
   it('refuses a state of the wrong width or without a batch axis', () => {
     const net = new LagrangianNet(2, { hidden: [4], key: key(1) })
     expect(() => net.accelerations(net.params, normal(key(0), [3, 3]))).toThrow(/needs shape/)

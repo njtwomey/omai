@@ -9,7 +9,25 @@
 import { grad, hessian } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
-import { add, concat, cos, div, item, mul, sin, sliceAxis, sub, sum, tensor, type Value } from '../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  concat,
+  cos,
+  div,
+  item,
+  matmul,
+  mul,
+  reshape,
+  sin,
+  sliceAxis,
+  stack,
+  sub,
+  sum,
+  type TensorLike,
+  tensor,
+  type Value,
+} from '../tensor/index.ts'
 import type { OdeVectorField } from './ode/problem.ts'
 
 /** A Lagrangian L(q, qdot): the kinetic minus the potential energy, a scalar of the coordinates and their velocities. */
@@ -51,6 +69,79 @@ export function lagrangianField(L: Lagrangian, dof: number): OdeVectorField {
     const rhs = sub(dLdq, sum(mul(coupling, qdot), 1))
     return concat([qdot, solve(mass, rhs)])
   }
+}
+
+/**
+ * The Euler-Lagrange accelerations of a batch of states at once. `L` maps the states `[B, 2 d]` (coordinates then
+ * velocities) to one Lagrangian per row, `[B]` or `[B, 1]`, and the rows are taken to be independent of one another
+ * (the Lagrangian of a row reads that row only). Then the gradient of the sum over the rows is every row's gradient,
+ * and the `d` velocity rows of the Hessian are the gradients of the `d` velocity components of that gradient (each
+ * summed over the rows), so the number of passes through `L` depends on `d` and not on `B`; one batched solve of the
+ * `d x d` mass matrices gives the accelerations. {@link lagrangianField} does the same for one state with the full
+ * Hessian; this is the form for training on batches.
+ *
+ * @param L - The Lagrangian of a batch of states: `[B, 2 d] => [B]`.
+ * @param states - The states `[B, 2 d]`.
+ * @returns The accelerations `[B, d]`.
+ * @throws OmaiError with code `shape` unless `states` is a matrix with an even number of columns.
+ * @concept lagrangian-mechanics
+ * @index function Euler-Lagrange accelerations of a batch of states in a few passes.
+ * @example
+ * ```ts
+ * import { lagrangianAccelerations } from 'omai-engine/dynamics'
+ * import { mul, sliceAxis, square, sub, sum, toArray } from 'omai-engine/tensor'
+ * // L = (qdot^2 - q^2) / 2 for every row: the oscillator, qddot = -q.
+ * const L = (s: Value) => mul(sum(sub(square(sliceAxis(s, 1, 1, 2)), square(sliceAxis(s, 1, 0, 1))), 1), 0.5)
+ * toArray(lagrangianAccelerations(L, [[1, 0], [-2, 5]])) // => [[-1], [2]]
+ * ```
+ */
+export function lagrangianAccelerations(L: (states: Value) => Value, states: TensorLike): Value {
+  const s = asTensor(states)
+  if (s.shape.length !== 2 || (s.shape[1] ?? 0) % 2 !== 0 || (s.shape[1] ?? 0) === 0)
+    throw new OmaiError('shape', `lagrangianAccelerations: the states need shape [B, 2 d], got [${s.shape.join(', ')}]`)
+  const d = (s.shape[1] ?? 0) / 2
+  const gradient = (x: Value): Value => grad((z: Value): Value => sum(L(z)))(x) as Value
+  // Row i of every row's Hessian, [B, 2 d]: the gradient of the i-th component of the gradient, summed over rows.
+  const hessianRow = (i: number): Value =>
+    grad((x: Value): Value => sum(sliceAxis(gradient(x), 1, i, i + 1)))(s) as Value
+  const velocityRows = stack(
+    Array.from({ length: d }, (_, i) => hessianRow(d + i)),
+    1,
+  )
+  const mixed = sliceAxis(velocityRows, 2, 0, d)
+  const mass = sliceAxis(velocityRows, 2, d, 2 * d)
+  const velocity = sliceAxis(s, 1, d, 2 * d)
+  const rhs = sub(sliceAxis(gradient(s), 1, 0, d), reshape(matmul(mixed, reshape(velocity, [-1, d, 1])), [-1, d]))
+  return reshape(solve(mass, reshape(rhs, [-1, d, 1])), [-1, d])
+}
+
+/**
+ * The energy `E = qdot . dL/dqdot - L` of every state of a batch: one reverse pass of the sum over the rows (the rows
+ * are independent, as for {@link lagrangianAccelerations}). It is the quantity the flow conserves when `L` has no
+ * explicit time dependence.
+ *
+ * @param L - The Lagrangian of a batch of states: `[B, 2 d] => [B]`.
+ * @param states - The states `[B, 2 d]`.
+ * @returns The energies `[B]`.
+ * @throws OmaiError with code `shape` unless `states` is a matrix with an even number of columns.
+ * @concept lagrangian-mechanics
+ * @index function Energy qdot.dL/dqdot - L of every state of a batch.
+ * @example
+ * ```ts
+ * import { lagrangianEnergies } from 'omai-engine/dynamics'
+ * import { mul, sliceAxis, square, sub, sum, toArray } from 'omai-engine/tensor'
+ * const L = (s: Value) => mul(sum(sub(square(sliceAxis(s, 1, 1, 2)), square(sliceAxis(s, 1, 0, 1))), 1), 0.5)
+ * toArray(lagrangianEnergies(L, [[2, 3], [0, 1]])) // => [6.5, 0.5]
+ * ```
+ */
+export function lagrangianEnergies(L: (states: Value) => Value, states: TensorLike): Value {
+  const s = asTensor(states)
+  if (s.shape.length !== 2 || (s.shape[1] ?? 0) % 2 !== 0 || (s.shape[1] ?? 0) === 0)
+    throw new OmaiError('shape', `lagrangianEnergies: the states need shape [B, 2 d], got [${s.shape.join(', ')}]`)
+  const d = (s.shape[1] ?? 0) / 2
+  const slope = grad((z: Value): Value => sum(L(z)))(s) as Value
+  const kinetic = sum(mul(sliceAxis(slope, 1, d, 2 * d), sliceAxis(s, 1, d, 2 * d)), 1)
+  return sub(kinetic, reshape(L(s), [-1]))
 }
 
 /**

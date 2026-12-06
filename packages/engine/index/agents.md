@@ -4,9 +4,14 @@
 
 The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports.
 
+- function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:226` `omai-engine/agents`
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:145` `omai-engine/agents`
+- function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:225` `omai-engine/agents`
 - function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:327` `omai-engine/agents`
 - function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:302` `omai-engine/agents`
+- function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:514` `omai-engine/agents`
+
+- estimator `preferenceRewardModel`: Linear Bradley-Terry reward model fitted to pairwise preferences. `src/lib/agents/preference-reward.ts:151` `omai-engine/agents`
 
 - algorithm `tabularIqlAlgorithm`: Tabular implicit Q-learning: in-sample expectile backups on a transition dataset. `src/lib/agents/offline-tabular.ts:242` `omai-engine/agents`
 
@@ -15,6 +20,6 @@ The reinforcement-learning agents, constructables over the contracts of `rl`: ta
 - agent `dqn`: Deep Q-network agent. `src/lib/agents/value-based.ts:300` `omai-engine/agents`
 - agent `dreamer`: Dreamer world-model agent. `src/lib/agents/model-based.ts:488` `omai-engine/agents`
 - agent `mctsAgent`: Monte Carlo tree search planning agent. `src/lib/agents/planning.ts:297` `omai-engine/agents`
-- agent `ppo`: Proximal policy optimisation; REINFORCE, A2C and TRPO beside it. `src/lib/agents/policy-gradient.ts:638` `omai-engine/agents`
+- agent `ppo`: Proximal policy optimisation; REINFORCE, A2C and TRPO beside it. `src/lib/agents/policy-gradient.ts:725` `omai-engine/agents`
 - agent `qLearning`: Tabular Q-learning; SARSA and Dyna-Q beside it. `src/lib/agents/tabular.ts:211` `omai-engine/agents`
 - agent `ucb1`: UCB1 bandit agent; Thompson and EXP3 beside it. `src/lib/agents/bandits.ts:219` `omai-engine/agents`

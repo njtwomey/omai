@@ -9,21 +9,9 @@
 
 import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { solve } from '../../numerics/linalg/index.ts'
+import { lagrangianAccelerations, lagrangianEnergies } from '../../dynamics/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import {
-  asTensor,
-  concat,
-  matmul,
-  neg,
-  reshape,
-  sliceAxis,
-  stack,
-  sub,
-  sum,
-  type TensorLike,
-  type Value,
-} from '../../tensor/index.ts'
+import { asTensor, concat, neg, reshape, sliceAxis, sum, type TensorLike, type Value } from '../../tensor/index.ts'
 import { Softplus } from '../module/activations.ts'
 import { Composite, mlp } from '../module/containers.ts'
 import { type ApplyContext, initKey, type Module, type Params } from '../module/module.ts'
@@ -160,33 +148,21 @@ export class LagrangianNet extends Composite {
   }
 
   /**
-   * The accelerations `qddot` of each state row `[B, n]`, by the Euler-Lagrange equation. The whole batch goes through
-   * the network together: one reverse pass gives `dL/d(q, qdot)` of every row, and `n` nested reverse passes give the
-   * rows of the Hessian that the equation needs (the velocity rows: `d2L/dqdot dq` and `d2L/dqdot2`), each pass for all
-   * rows at once, and one batched solve gives the accelerations. The work in network evaluations is a constant of
-   * `n`, not proportional to `B` as it was when every row had its own passes. The rows are taken to be independent
-   * (the Lagrangian network of a row does not read the other rows), as for a perceptron.
+   * The accelerations `qddot` of each state row `[B, n]`, by the Euler-Lagrange equation, for the whole batch at once
+   * ({@link lagrangianAccelerations}: a number of passes through the network that depends on `n`, not on `B`). The rows
+   * are taken to be independent (the Lagrangian network of a row does not read the other rows), as for a perceptron.
    */
   accelerations(params: Params, state: TensorLike, ctx: ApplyContext = {}): Value {
     const n = this.freedom
     const s = asTensor(state)
     if (s.shape.length !== 2 || s.shape[1] !== 2 * n)
       throw new OmaiError('shape', `LagrangianNet: the state needs shape [B, ${2 * n}]`)
-    const total = (x: Value): Value => sum(this.lagrangian(params, x, ctx))
-    const gradient = (x: Value): Value => grad(total)(x) as Value
-    // Row i of every row's Hessian, [B, 2 n]: the gradient of the i-th component of the gradient, summed over rows.
-    const hessianRow = (i: number): Value =>
-      grad((x: Value): Value => sum(sliceAxis(gradient(x), 1, i, i + 1)))(s) as Value
-    const velocityRows = stack(
-      Array.from({ length: n }, (_, i) => hessianRow(n + i)),
-      1,
-    )
-    const dLdq = sliceAxis(gradient(s), 1, 0, n)
-    const mixed = sliceAxis(velocityRows, 2, 0, n)
-    const mass = sliceAxis(velocityRows, 2, n, 2 * n)
-    const velocity = sliceAxis(s, 1, n, 2 * n)
-    const rhs = sub(dLdq, reshape(matmul(mixed, reshape(velocity, [-1, n, 1])), [-1, n]))
-    return reshape(solve(mass, reshape(rhs, [-1, n, 1])), [-1, n])
+    return lagrangianAccelerations((x) => this.lagrangian(params, x, ctx), s)
+  }
+
+  /** The energy `qdot . dL/dqdot - L` of each state row `[B]`: what the learned flow should conserve. */
+  energies(params: Params, state: TensorLike, ctx: ApplyContext = {}): Value {
+    return lagrangianEnergies((x) => this.lagrangian(params, x, ctx), state)
   }
 
   apply(params: Params, state: Value, ctx: ApplyContext = {}): Value {

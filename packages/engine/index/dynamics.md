@@ -7,6 +7,9 @@ Differential equations, nonlinear dynamics, control and filtering: ODE and PDE s
 - function `fields.ts` (file): Vector-field analysis: equilibria, Jacobians, divergence for phase portraits. `src/lib/dynamics/fields.ts:1` `omai-engine/dynamics`
 - function `maps.ts` (file): Iterated maps and chaos: logistic, Henon, standard map. `src/lib/dynamics/maps.ts:1` `omai-engine/dynamics`
 
+- function `lagrangianAccelerations`: Euler-Lagrange accelerations of a batch of states in a few passes. `src/lib/dynamics/mechanics.ts:98` `omai-engine/dynamics`
+- function `lagrangianEnergies`: Energy qdot.dL/dqdot - L of every state of a batch. `src/lib/dynamics/mechanics.ts:137` `omai-engine/dynamics`
+
 - table `namedSystems`: Lorenz, Van der Pol, Lotka-Volterra and other systems with start and span. `src/lib/dynamics/named-systems.ts:281` `omai-engine/dynamics`
 
 ## dynamics/control
