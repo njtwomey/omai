@@ -8,7 +8,7 @@
 import { grad, jvp, valueAndGrad } from '../autodiff/index.ts'
 import { type Json, meanOf, OmaiError } from '../base/index.ts'
 import type { Params } from '../nn/index.ts'
-import { dnrm2 } from '../numerics/linalg/index.ts'
+import { daxpy, dnrm2 } from '../numerics/linalg/index.ts'
 import { cg } from '../numerics/sparse/index.ts'
 import { adam, type ParamTree, rmsprop } from '../optim/index.ts'
 import { foldIn, type Key } from '../random/index.ts'
@@ -448,6 +448,90 @@ export function a2c<A extends PolicyAction = PolicyAction>(
   )
 }
 
+/** Options of {@link trpoLineSearch}. */
+export interface TrpoLineSearchOptions {
+  /** The surrogate objective to improve, as a function of the parameters. */
+  readonly surrogate: (theta: readonly number[]) => number
+  /** The mean KL divergence from the old policy at the parameters. */
+  readonly kl: (theta: readonly number[]) => number
+  /** The trust-region radius: a trial is accepted only with KL strictly below it. */
+  readonly maxKl: number
+  /** The backtracking factor (default 0.8): trial i takes the fraction `shrink^i` of the step. */
+  readonly shrink?: number
+  /** The number of trials (default 10). */
+  readonly maxSteps?: number
+  /** The surrogate at `theta` when the caller has it already, which saves one evaluation. */
+  readonly baseline?: number
+}
+
+/** One trial of {@link trpoLineSearch}. */
+export interface TrpoLineSearchTrial {
+  /** The fraction of the full step. */
+  readonly fraction: number
+  readonly kl: number
+  /** The surrogate at the trial minus the surrogate at `theta`. */
+  readonly improvement: number
+  readonly accepted: boolean
+}
+
+/** The outcome of {@link trpoLineSearch}. */
+export interface TrpoLineSearchResult {
+  /** The accepted parameters, or `theta` itself when no trial was accepted. */
+  readonly theta: number[]
+  /** The accepted fraction of the step (0 when none was). */
+  readonly fraction: number
+  readonly accepted: boolean
+  /** Every trial made, in order, the last of them the accepted one when there is one. */
+  readonly trials: TrpoLineSearchTrial[]
+}
+
+/**
+ * TRPO's backtracking line search (Schulman et al. 2015, appendix C): try the full step `theta + step`, then
+ * fractions `shrink^i` of it, and accept the first trial whose KL from the old policy is strictly below `maxKl` and
+ * whose surrogate is higher than at `theta`. Every trial is returned, so a figure can show the rejected steps; when
+ * none is accepted the parameters are kept. This is the search the {@link trpo} agent runs.
+ *
+ * @param theta - The old parameters.
+ * @param step - The full step, usually {@link trpoStep}'s `step`.
+ * @param options - The surrogate, the KL, the radius, the backtracking factor and the number of trials.
+ * @returns The accepted parameters, their fraction of the step and the trials.
+ * @concept policy-gradient
+ * @index function TRPO's backtracking line search with every trial returned.
+ * @reference Schulman, Levine, Moritz, Jordan and Abbeel (2015), Trust region policy optimization.
+ * @example
+ * ```ts
+ * import { trpoLineSearch } from 'omai-engine/agents'
+ * // Maximise -x^2 from x = 1 with a step that overshoots to -2, under KL = x^2 / 2 from the old point.
+ * const r = trpoLineSearch([1], [-3], {
+ *   surrogate: ([x]) => -((x ?? 0) ** 2),
+ *   kl: ([x]) => (((x ?? 0) - 1) ** 2) / 2,
+ *   maxKl: 2,
+ *   shrink: 0.5,
+ * })
+ * [r.fraction, r.theta[0], r.trials.map((t) => t.accepted)] // => [0.5, -0.5, [false, true]]
+ * ```
+ */
+export function trpoLineSearch(
+  theta: readonly number[],
+  step: readonly number[],
+  options: TrpoLineSearchOptions,
+): TrpoLineSearchResult {
+  const shrink = options.shrink ?? 0.8
+  const maxSteps = options.maxSteps ?? 10
+  const base = options.baseline ?? options.surrogate(theta)
+  const trials: TrpoLineSearchTrial[] = []
+  for (let i = 0; i < maxSteps; i++) {
+    const fraction = shrink ** i
+    const candidate = daxpy(fraction, step, theta)
+    const kl = options.kl(candidate)
+    const improvement = options.surrogate(candidate) - base
+    const accepted = kl < options.maxKl && improvement > 0
+    trials.push({ fraction, kl, improvement, accepted })
+    if (accepted) return { theta: Array.from(candidate), fraction, accepted, trials }
+  }
+  return { theta: Array.from(theta), fraction: 0, accepted: false, trials }
+}
+
 // ----------------------------------------------------------------------------------------------------------- TRPO
 
 /** Options of {@link trpo}. */
@@ -527,18 +611,20 @@ export function trpo<A extends PolicyAction = PolicyAction>(
     let objective = base
     if (dnrm2(gFlat) > 0) {
       const { step } = trpoStep(fvp, Array.from(gFlat), options)
-      for (let i = 0; i < trials; i++) {
-        const alpha = shrink ** i
-        const candidate = unravel(Array.from(theta, (x, j) => x + alpha * (step[j] ?? 0)))
-        const klC = item(meanKl(candidate))
-        const objC = item(surrogate(candidate))
-        if (klC < maxKl && objC > base) {
-          next = candidate
-          accepted = 1
-          kl = klC
-          objective = objC
-          break
-        }
+      const search = trpoLineSearch(theta, step, {
+        surrogate: (x) => item(surrogate(unravel(x))),
+        kl: (x) => item(meanKl(unravel(x))),
+        maxKl,
+        shrink,
+        maxSteps: trials,
+        baseline: base,
+      })
+      const last = search.trials[search.trials.length - 1]
+      if (search.accepted && last !== undefined) {
+        next = unravel(search.theta)
+        accepted = 1
+        kl = last.kl
+        objective = base + last.improvement
       }
     }
     // Value regression on the lambda-returns, in minibatch epochs.
