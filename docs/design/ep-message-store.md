@@ -18,8 +18,8 @@ by reference.
 2. Use the same class for `candidates` and `residuals` of the residual schedule, which a step also copies (three copies a
    step, not one).
 3. Leave the checkpoint format alone. `serialise` writes the messages as the nested arrays it writes now; `deserialise`
-   builds the store from them. The JSON is byte for byte what it is, so every saved tape loads and the pinned
-   trajectories and tapes (`testing/pins.ts`) must come out unchanged; that is the test of exactness.
+   builds the store from them. The JSON is byte for byte what it is, so every saved tape loads and the
+   states and tapes of the runs, compared as JSON, must come out unchanged; that is the test of exactness.
 4. Make the engine's functions take a small reader interface (`{ length, get(edge) }`) that the store and the builder both
    satisfy, so the arithmetic of the engine is not touched: only where a message is read or written changes. Bits are
    unchanged because no number is computed differently.
@@ -62,7 +62,7 @@ Consumers read `state.messages[e]` in these places:
 | `algorithms/structured.ts:185,327-341,405` and `stochastic-vmp.ts:217,249,370,396,438,471,574`                                                           | states that extend `MpState`; the latter copies the messages row by row (`copyOf`)     |
 | `probprog/inference/ep-multistart.ts:299,309,527`, `ep-grid.ts:657,675`, `_ep-grid-warm.ts:12-52`, `variational/methods/svi-collapsed-method.ts:214,241` | read the messages of a finished state, warm-start another run                          |
 | `apps/showcase/.../how-expectation-propagation-works/compute.ts:158,256,287`, `.../how-long-until-it-fails/compute.ts:225`                               | read `stateAt(step).messages` as nested arrays (one makes a tensor of them)            |
-| 53 test files that name `MpState` or compare `.messages`, `testing/pins.ts`, `testing/mp-variants.ts`                                                    | compare states and their JSON                                                          |
+| 53 test files that name `MpState` or compare `.messages`, `testing/mp-variants.ts`                                                    | compare states and their JSON                                                          |
 
 `algorithms/regions.ts` has a state of its own (`RegionState`, `:347`) with the same pattern (`state.messages.slice()`, `:674`,
 and a `done` that scans every message for NaN, `:688`). The alpha, power, consistent, numerical and named algorithms
@@ -152,10 +152,10 @@ this changes.
 `MpState` is a type of the engine and the checkpoint is its JSON, so the JSON is the format: `serialise` is
 `stateToJson({ ...state, messages: state.messages.toArrays(), candidates: ..., residuals: ... })` and `deserialise` builds the
 stores with `MessageStore.from` after `stateFromJson`. A tape saved before the change loads, and a tape saved after it loads
-in a build from before. A resumed run starts from the same numbers and takes the same steps, so replay is exact; the pins
-that hash every state of a run (`trajectoryPin`, `tapePin` in `testing/pins.ts`) must be unchanged, with `trajectoryPin`
-hashing `alg.serialise(state)` where it hashes `stateToJson(state)` now (a store is a class instance, which `stateToJson`
-refuses, so the old call fails loudly rather than hashing the wrong thing).
+in a build from before. A resumed run starts from the same numbers and takes the same steps, so replay is exact; the
+state after every step and the tape of a run, compared as JSON, must be unchanged, with `alg.serialise(state)` taken where
+`stateToJson(state)` is taken now (a store is a class instance, which `stateToJson` refuses, so the old call fails loudly
+rather than comparing the wrong thing).
 
 Once `live-run-without-copies.md` lands, the engine declares `persistent: true`: a state is never changed after a step, and a
 store is shared, not copied, by the next one. A checkpoint is then the state itself.
@@ -188,14 +188,14 @@ mind:
 - The checkpoint holds the rows (`sums` in the state JSON; `adoptSums` checks them against the graph on reading, and a tape from
   before has none), so a run resumed in the middle of a sweep takes the steps of the original. `serialise` and `deserialise` through
   `toArrays` and `from` must carry the rows as the nested arrays they are now. A state of a graph with no such variable has no `sums` field,
-  so its JSON and the pins of its runs are what they were.
+  so its JSON and the states of its runs are what they were.
 
 ## Migration
 
 1. `message-passing/core/store.ts` (new): the class, the reader interface, the builder; unit and property tests against a
    plain array as the model (random writes, builders, structural sharing: a write copies at most one chunk).
 2. The engine internals (`engine/*`) on the reader interface, the state on the store, `serialise` and `deserialise` through
-   `toArrays` and `from`; the pins unchanged. This is one commit: the types change together.
+   `toArrays` and `from`; the states of the runs unchanged. This is one commit: the types change together.
 3. `skills.ts` and `structured.ts`, `stochastic-vmp.ts` (which already copies rows; it builds a store from its rows).
 4. `ep-multistart.ts`, `ep-grid.ts`, `_ep-grid-warm.ts`, `svi-collapsed-method.ts` and the two showcase files read
    `state.messages.toArrays()` or `.get(e)`.
@@ -215,7 +215,7 @@ digest with `--only` for the programs a change can move, never the full suite.
 - `structuredClone` and `postMessage` of a state: a store is a class instance and loses its prototype in a clone. Sessions
   post tape deltas (events with JSON payloads), never states, so no code does this; the state is not posted.
 - `stateToJson(state)` on a state is refused (a class instance). Code that serialises states generically
-  (`testing/pins.ts`) uses `alg.serialise`.
+  uses `alg.serialise`.
 - Reading is two loads, not one: 3 to 8 ns more a read. The inner loop of the belief of a variable with hundreds of edges
   (`cavity.ts:22-25`, which the comment calls "the innermost operation of a sweep") reads once for each edge; a step that
   reads a dozen messages pays about 50 ns more, 0.5% of the 9.5 µs a step costs on the chain above.
@@ -249,7 +249,7 @@ boxed numbers; not worth a second class unless a measurement asks for it.
 
 **D3. The checkpoint format stays the nested arrays.**
 Recommendation: unchanged JSON through `toArrays`.
-For: old and new tapes load in both directions; the pins are the test of exactness; no migration of saved runs.
+For: old and new tapes load in both directions; the states and tapes of the runs, compared as JSON, are the test of exactness; no migration of saved runs.
 Against: serialising still costs $O(E)$ (9.5 ms at 14,998 edges) until a checkpoint can be taken by reference
 (`live-run-without-copies.md`, D4a); a chunk-wise format would be smaller where chunks repeat and is not needed.
 

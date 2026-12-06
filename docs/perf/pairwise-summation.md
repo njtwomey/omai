@@ -102,6 +102,8 @@ other golden test in the domains that ran passed unchanged, so no other fixture 
 
 ## Pins retaken
 
+The hash pins named here have since been replaced by reference tests (`*.references.test.ts`: the definition by brute force, closed forms and invariants, with tolerances); the table is the record of what moved when the sums changed order.
+
 Each of these failed with the new order and passed again with the sums added in storage order (the kernels switched to a plain
 loop for the check, then restored), so the change is the order of the additions and nothing else. Hash pins cannot say how far a
 number moved; the others say it.

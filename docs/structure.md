@@ -9251,9 +9251,6 @@ implicit, optuna).
 - `packages/engine/fixtures/`: generated JSON fixtures, committed.
 - `packages/engine/src/testing/golden.ts` (not published): `loadFixture`, `expectClose`, the fixture schema matching
   the pydantic model.
-- `packages/engine/src/testing/pins.ts` (not published): `hashOf`, `trajectoryPin` and `tapePin`, a run pinned bit for bit (a
-  hash of every state it passes through, serialised, and of its tape under the teaching policy), for a change that must not move a
-  number (a speed fix, a refactoring): the pins are taken from the code before the change.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared
   encoded at once (`OMAI_EAGER_CHECKPOINTS=1`), captured as a copy and encoded on first read, and (for a `persistent` algorithm)
   captured by reference: the same tape and the same seeks. An algorithm declares `persistent` only where this holds.
