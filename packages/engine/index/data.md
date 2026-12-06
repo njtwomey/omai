@@ -13,9 +13,9 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - function `batches`: Minibatches of a dataset, in order or shuffled by a key. `src/lib/data/batching.ts:45` `omai-engine/data`
 - function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:67` `omai-engine/data`
 - function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:133` `omai-engine/data`
-- function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:246` `omai-engine/data`
+- function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:254` `omai-engine/data`
 - function `patchMask`: Patch masks for masked image modelling: random, block-wise, grid-wise. `src/lib/data/masking.ts:109` `omai-engine/data`
-- function `spanMask`: Span masks for sequences: fixed spans from random starts or geometric runs. `src/lib/data/masking.ts:315` `omai-engine/data`
+- function `spanMask`: Span masks for sequences: fixed spans from random starts or geometric runs. `src/lib/data/masking.ts:346` `omai-engine/data`
 - function `table`: A data frame of named mixed-type columns. `src/lib/data/tensors.ts:251` `omai-engine/data`
 - function `trainTestSplit`: Split any dataset kind into train and test rows. `src/lib/data/rows.ts:207` `omai-engine/data`
 - function `xy`: Build a regression dataset from features and targets. `src/lib/data/tensors.ts:57` `omai-engine/data`

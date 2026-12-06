@@ -36,16 +36,16 @@ Fourier transforms, numpy.fft and scipy.fft style: the FFT for every length (rea
 Computational geometry: distances and metrics (scipy.spatial.distance), convex hulls, polygons and clipping, Delaunay triangulations and Voronoi diagrams, segment collision primitives, contours and confidence ellipses, rotations, homographies and point-set alignment, hyperbolic geometry (the Poincare ball and the hyperboloid), and real spherical harmonics with the Wigner D-matrices, Clebsch-Gordan tensors and tensor products of equivariant features, and circular-harmonic steerable filters.
 
 - function `cdist`: Pairwise distances between two sets of points, scipy metrics. `src/lib/numerics/geometry/distances.ts:283` `omai-engine/numerics/geometry`
-- function `circularHarmonicBasis`: Circular-harmonic steerable filter basis on a centred pixel grid. `src/lib/numerics/geometry/steerable.ts:66` `omai-engine/numerics/geometry`
+- function `circularHarmonicBasis`: Circular-harmonic steerable filter basis on a centred pixel grid. `src/lib/numerics/geometry/steerable.ts:68` `omai-engine/numerics/geometry`
 - function `clebschGordan`: Real Clebsch-Gordan coupling tensor, the rotation-invariant array of three degrees. `src/lib/numerics/geometry/spherical.ts:218` `omai-engine/numerics/geometry`
 - function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:184` `omai-engine/numerics/geometry`
-- function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:191` `omai-engine/numerics/geometry`
-- function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:354` `omai-engine/numerics/geometry`
-- function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:78` `omai-engine/numerics/geometry`
+- function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:243` `omai-engine/numerics/geometry`
+- function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:419` `omai-engine/numerics/geometry`
+- function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:90` `omai-engine/numerics/geometry`
 - function `parseIrreps`: Parse an irrep string like '8x0e + 4x1o' into blocks and a dimension. `src/lib/numerics/geometry/spherical.ts:283` `omai-engine/numerics/geometry`
-- function `poincareDistance`: Poincare-ball distance, differentiable. `src/lib/numerics/geometry/hyperbolic.ts:135` `omai-engine/numerics/geometry`
+- function `poincareDistance`: Poincare-ball distance, differentiable. `src/lib/numerics/geometry/hyperbolic.ts:156` `omai-engine/numerics/geometry`
 - function `sphericalHarmonics`: Real spherical harmonics of directions, differentiable. `src/lib/numerics/geometry/spherical.ts:83` `omai-engine/numerics/geometry`
-- function `steerCoefficients`: Steer circular-harmonic filter coefficients to an angle. `src/lib/numerics/geometry/steerable.ts:117` `omai-engine/numerics/geometry`
+- function `steerCoefficients`: Steer circular-harmonic filter coefficients to an angle. `src/lib/numerics/geometry/steerable.ts:120` `omai-engine/numerics/geometry`
 - function `tensorProduct`: Equivariant tensor product of two irrep feature vectors via Clebsch-Gordan. `src/lib/numerics/geometry/spherical.ts:324` `omai-engine/numerics/geometry`
 - function `wignerD`: Wigner D-matrix of a rotation in the real spherical-harmonic basis. `src/lib/numerics/geometry/spherical.ts:180` `omai-engine/numerics/geometry`
 

@@ -11,11 +11,11 @@ The toolkit around models, scikit-learn style: the estimator protocol, preproces
 - structure `estimator.ts` (file): The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation. `src/lib/learn/estimator.ts:1` `omai-engine/learn`
 
 - function `activeLearning`: Pool-based active learning with query strategies. `src/lib/learn/active-learning.ts:1099` `omai-engine/learn`
-- function `anisotropy`: Anisotropy: the mean cosine similarity over all pairs of rows. `src/lib/learn/representation.ts:162` `omai-engine/learn`
+- function `anisotropy`: Anisotropy: the mean cosine similarity over all pairs of rows. `src/lib/learn/representation.ts:168` `omai-engine/learn`
 - function `bayesByBackpropViFitter`: Fit Bayes by Backprop to a suite target: marginals of the network output. `src/lib/learn/bayes-by-backprop-vi-fit.ts:57` `omai-engine/learn`
 - function `canonicalCorrelations`: All canonical correlations of two representations, in closed form. `src/lib/learn/similarity.ts:98` `omai-engine/learn`
 - function `harmonicLabels`: The exact harmonic solution of graph label propagation. `src/lib/learn/semi-supervised.ts:1363` `omai-engine/learn`
-- function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:224` `omai-engine/learn`
+- function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:229` `omai-engine/learn`
 - function `pwcca`: Projection-weighted CCA similarity. `src/lib/learn/similarity.ts:187` `omai-engine/learn`
 - function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1424` `omai-engine/learn`
 - function `svcca`: SVCCA similarity: mean CCA after keeping the top singular directions. `src/lib/learn/similarity.ts:158` `omai-engine/learn`
