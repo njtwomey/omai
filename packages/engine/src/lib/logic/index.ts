@@ -7,6 +7,7 @@
 export * from './algorithm-options.ts'
 export * from './answer-sets.ts'
 export * from './argumentation.ts'
+export * from './circuit.ts'
 export * from './datalog.ts'
 export * from './description.ts'
 export * from './diff-ilp.ts'
