@@ -8,7 +8,7 @@
 
 import { argmaxOf, type Json } from '../base/index.ts'
 import { crossEntropy } from '../losses/index.ts'
-import { gelu } from '../nn/index.ts'
+import { embedding, gelu } from '../nn/index.ts'
 import type { GradientTransformation, ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal, randint } from '../random/index.ts'
 import { type Agent, categoricalPolicy, type Env, type Transition, trainAgent } from '../rl/index.ts'
@@ -19,7 +19,6 @@ import {
   matmul,
   mean,
   mul,
-  oneHot,
   reshape,
   sliceAxis,
   softmax,
@@ -66,6 +65,13 @@ export interface DecisionTransformerOptions {
   readonly returnScale?: number
   /** The size of the timestep embedding table (default the longest episode in the dataset). */
   readonly maxTimestep?: number
+  /**
+   * Compute the last block only at the state tokens (default true), the only outputs the action head reads: the
+   * attention of the other tokens in that block, their projection and their MLP are left out, which saves the greater
+   * part of the block's work (an exact saving: the values at the state tokens are the same). `false` computes every
+   * token, for checking.
+   */
+  readonly lastBlockAtStatesOnly?: boolean
   readonly key?: Key
 }
 
@@ -124,17 +130,24 @@ const lnInit = (h: number): Layer => ({
   b: vectorTensor(new Array<number>(h).fill(0)),
 })
 
-function causalMask(L: number, valid: Tensor, K: number): Tensor {
+/**
+ * The additive attention mask `[B, 1, rows, L]`: 0 where a token may attend (an earlier or equal token of a real step), a
+ * large negative number elsewhere. With `statesOnly` the rows are the state tokens (one in three) alone.
+ */
+function causalMask(L: number, valid: Tensor, K: number, statesOnly = false): Tensor {
   const B = valid.shape[0] ?? 1
   const v = valid.data
-  const out = new Float64Array(B * L * L)
+  const rows = statesOnly ? K : L
+  const out = new Float64Array(B * rows * L)
   for (let b = 0; b < B; b++)
-    for (let i = 0; i < L; i++)
+    for (let r = 0; r < rows; r++) {
+      const i = statesOnly ? 3 * r + 1 : r
       for (let j = 0; j < L; j++) {
         const ok = j <= i && (v[b * K + Math.floor(j / 3)] ?? 0) > 0
-        out[(b * L + i) * L + j] = ok ? 0 : -1e9
+        out[(b * rows + r) * L + j] = ok ? 0 : -1e9
       }
-  return fromStorage(out, [B, 1, L, L], 'float64')
+    }
+  return fromStorage(out, [B, 1, rows, L], 'float64')
 }
 
 function buildModel(
@@ -145,6 +158,7 @@ function buildModel(
   layers: number,
   maxT: number,
   key: Key,
+  statesOnly: boolean,
 ): Model {
   const nets: Record<string, Net> = {
     returns: network([1, h], foldIn(key, 0)),
@@ -173,23 +187,35 @@ function buildModel(
     const P = p as Readonly<Record<string, ParamTree>>
     const net = (name: string, x: Value): Value => (nets[name] as Net).apply(P[name] as ParamTree, x)
     const B = w.states.shape[0] ?? 1
-    const time = matmul(oneHot(w.timesteps, maxT), P['time'] as Value)
+    const time = embedding(w.timesteps, P['time'] as Value)
     const r = add(net('returns', reshape(w.rtg, [B, K, 1])), time)
     const s = add(net('states', w.states), time)
     const a = add(net('actions', w.actions), time)
     let x = layerNorm(reshape(stack([r, s, a], 2), [B, L, h]), P['lnIn'] as Layer)
-    const mask = causalMask(L, w.valid, K)
-    const toHeads = (t: Value): Value => transpose(reshape(t, [B, L, heads, dh]), [0, 2, 1, 3])
-    for (let l = 0; l < layers; l++) {
-      const [q, k, v] = split(net(`qkv${l}`, layerNorm(x, P[`ln1_${l}`] as Layer)), 3, -1) as [Value, Value, Value]
-      const scores = add(mul(matmul(toHeads(q), swapaxes(toHeads(k), -1, -2)), 1 / Math.sqrt(dh)), mask)
-      const attended = matmul(softmax(scores, -1), toHeads(v))
-      x = add(x, net(`proj${l}`, reshape(transpose(attended, [0, 2, 1, 3]), [B, L, h])))
-      x = add(x, net(`down${l}`, gelu(net(`up${l}`, layerNorm(x, P[`ln2_${l}`] as Layer)))))
-    }
-    x = layerNorm(x, P['lnOut'] as Layer)
+    const toHeads = (t: Value, tokens: number): Value => transpose(reshape(t, [B, tokens, heads, dh]), [0, 2, 1, 3])
+    const atStates = (t: Value): Value => reshape(sliceAxis(reshape(t, [B, K, 3, h]), 2, 1, 2), [B, K, h])
+    const fullMask = causalMask(L, w.valid, K)
+    const stateMask = statesOnly ? causalMask(L, w.valid, K, true) : fullMask
     // The prediction of a_t is read from the output at the state token s_t.
-    const stateTokens = reshape(sliceAxis(reshape(x, [B, K, 3, h]), 2, 1, 2), [B, K, h])
+    let stateTokens: Value | undefined
+    for (let l = 0; l < layers; l++) {
+      const last = statesOnly && l === layers - 1
+      const [q, k, v] = split(net(`qkv${l}`, layerNorm(x, P[`ln1_${l}`] as Layer)), 3, -1) as [Value, Value, Value]
+      // In the last block only the state tokens ask (their queries, their residual stream); every token is still a key.
+      const queries = last ? toHeads(atStates(q), K) : toHeads(q, L)
+      const scores = add(
+        mul(matmul(queries, swapaxes(toHeads(k, L), -1, -2)), 1 / Math.sqrt(dh)),
+        last ? stateMask : fullMask,
+      )
+      const attended = matmul(softmax(scores, -1), toHeads(v, L))
+      const rows = last ? K : L
+      const merged = reshape(transpose(attended, [0, 2, 1, 3]), [B, rows, h])
+      let y = add(last ? atStates(x) : x, net(`proj${l}`, merged))
+      y = add(y, net(`down${l}`, gelu(net(`up${l}`, layerNorm(y, P[`ln2_${l}`] as Layer)))))
+      if (last) stateTokens = y
+      else x = y
+    }
+    stateTokens = layerNorm(stateTokens ?? atStates(x), P['lnOut'] as Layer)
     const out = net('head', stateTokens)
     return sp.discrete ? out : squashToBox(sp, out)
   }
@@ -315,7 +341,9 @@ export function decisionTransformerLearner<O, A>(
   const heads = options.heads ?? 2
   const layers = options.layers ?? 1
   const opt = optimiserOf(options, 1e-3)
-  const modelFor = (maxT: number): Model => buildModel(sp, K, h, heads, layers, maxT, options.key ?? makeKey(0))
+  const statesOnly = options.lastBlockAtStatesOnly ?? true
+  const modelFor = (maxT: number): Model =>
+    buildModel(sp, K, h, heads, layers, maxT, options.key ?? makeKey(0), statesOnly)
   let cached: { readonly maxT: number; readonly model: Model } | undefined
   const model = (maxT: number): Model => {
     if (cached === undefined || cached.maxT !== maxT) cached = { maxT, model: modelFor(maxT) }
@@ -465,6 +493,7 @@ export function decisionTransformerAgent<O, A>(
     options.layers ?? 1,
     trained.maxTimestep,
     options.key ?? makeKey(0),
+    options.lastBlockAtStatesOnly ?? true,
   )
   const target = options.targetReturn ?? trained.targetReturn
   const fresh = (): DecisionTransformerAgentState => ({ model: trained, history: [], returnToGo: target, t: 0 })
