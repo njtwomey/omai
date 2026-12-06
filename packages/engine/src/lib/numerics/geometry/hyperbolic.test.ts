@@ -1,8 +1,21 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { grad } from '../../autodiff/index.ts'
+import { grad, hessian, jvp } from '../../autodiff/index.ts'
 import { key, uniform } from '../../random/index.ts'
-import { item, mul, sub, sum, tensor, toArray, toFlat, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  arccosh,
+  div,
+  item,
+  mul,
+  reshape,
+  sub,
+  sum,
+  tensor,
+  toArray,
+  toFlat,
+  type Value,
+} from '../../tensor/index.ts'
 import {
   expMap,
   expMap0,
@@ -156,6 +169,55 @@ function exactDistance(u: readonly number[], v: readonly number[]): number {
   const ratio = ((dx * dx + dy * dy) << 464n) / ((one - square(u)) * (one - square(v)))
   return 2 * Math.asinh(Math.sqrt(Number(ratio) / 2 ** 64))
 }
+
+describe('the reverse rule of the Poincare distance', () => {
+  /** The textbook arcosh form written with operations, so that automatic differentiation gives the reference gradient. */
+  const textbook = (a: Value, b: Value, c: number): Value => {
+    const dot = (x: Value): Value => sum(mul(x, x), -1)
+    const argument = add(1, div(mul(dot(sub(a, b)), 2 * c), mul(sub(1, mul(dot(a), c)), sub(1, mul(dot(b), c)))))
+    return div(arccosh(argument), Math.sqrt(c))
+  }
+
+  it('gives the gradient of the arcosh formula for both points, a batch against a table of points and any curvature', () => {
+    for (const c of [1, 2.5]) {
+      const scale = 1 / Math.sqrt(c)
+      const rows = tensor(ball(21, 4, 3, 0.9).map((p) => p.map((x) => x * scale)))
+      const table = tensor(ball(22, 4 * 5, 3, 0.9).map((p) => p.map((x) => x * scale)))
+      // The rows against the table broadcast to [4, 5, 3] and back: the first argument [4, 1, 3], the second [4, 5, 3].
+      const first = reshape(rows, [4, 1, 3])
+      const second = reshape(table, [4, 5, 3])
+      const weights = tensor([1, -2, 0.5, 3, -1])
+      const loss =
+        (distance: (a: Value, b: Value) => Value) =>
+        ([a, b]: [Value, Value]): Value =>
+          sum(mul(distance(a, b), weights))
+      const ours = grad(loss((a, b) => poincareDistance(a, b, { curvature: c })))([first, second]) as [Value, Value]
+      const reference = grad(loss((a, b) => textbook(a, b, c)))([first, second]) as [Value, Value]
+      expect(ours[0].shape).toEqual([4, 1, 3])
+      expect(ours[1].shape).toEqual([4, 5, 3])
+      for (const k of [0, 1]) {
+        const a = flat(ours[k] as Value)
+        const b = flat(reference[k] as Value)
+        for (const [i, v] of a.entries())
+          expect(Math.abs(v - (b[i] as number))).toBeLessThan(1e-9 * Math.max(1, Math.abs(v)))
+      }
+    }
+  })
+
+  it('differentiates twice (the Hessian) and forward (jvp), through the transposed rule', () => {
+    const u = tensor([0.3, -0.2])
+    const v = tensor([-0.4, 0.5])
+    const f = (x: Value): Value => poincareDistance(x, v)
+    const h = flat(hessian(f)(u) as Value)
+    const reference = flat(hessian((x: Value) => textbook(x, v, 1))(u) as Value)
+    for (const [i, value] of h.entries()) expect(value).toBeCloseTo(reference[i] as number, 8)
+    const direction = tensor([0.7, 0.1])
+    const slope = item(jvp(f, u, direction).tangent as Value)
+    const step = 1e-6
+    const numeric = (item(f(add(u, mul(direction, step)))) - item(f(sub(u, mul(direction, step))))) / (2 * step)
+    expect(slope).toBeCloseTo(numeric, 6)
+  })
+})
 
 describe('Poincare distance near the boundary', () => {
   /** Two points a distance gap inside the circle, at angles plus and minus 0.4 from the x axis (siblings of a deep node). */

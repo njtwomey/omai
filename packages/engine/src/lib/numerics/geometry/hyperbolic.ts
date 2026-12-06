@@ -8,6 +8,7 @@
  * addition is vector addition, the exponential map is x + v and the distance is twice the Euclidean one.
  */
 
+import { customVjp } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import {
   add,
@@ -25,7 +26,6 @@ import {
   linspace,
   maximum,
   mul,
-  norm,
   promoteFloat,
   reshape,
   sliceAxis,
@@ -34,6 +34,7 @@ import {
   stack,
   sub,
   sum,
+  sumToShape,
   type TensorLike,
   tanh,
   type Value,
@@ -58,12 +59,12 @@ const fl = (x: TensorLike): Value => promoteFloat(x)[0] as Value
 const inner = (u: Value, v: Value): Value => sum(mul(u, v), -1, true)
 const sq = (u: Value): Value => inner(u, u)
 /** The norm along the last axis, kept, bounded below so its gradient is finite at 0. */
-const length = (u: Value): Value => maximum(norm(u, 2, -1, true), TINY)
+const length = (u: Value): Value => sqrt(maximum(sq(u), TINY * TINY))
 const dropLast = (x: Value): Value => reshape(x, (x.shape as readonly number[]).slice(0, -1))
 /** The argument of an artanh kept away from 1, so points at the boundary stay finite. */
 /** 1 - c|x|^2 as (1 - r)(1 + r) with r = sqrt(c)|x|, kept above 1e-150 so a product of two stays above 1e-300. */
 const ballFactor = (x: Value, root: number): Value => {
-  const r = mul(length(x), root)
+  const r = mul(sqrt(maximum(sq(x), TINY * TINY)), root)
   return maximum(mul(sub(1, r), add(1, r)), 1e-150)
 }
 const belowOne = (x: Value): Value => where(greater(x, 1 - 1e-12), 1 - 1e-12, x)
@@ -134,7 +135,9 @@ export function mobiusScale(r: TensorLike, x: TensorLike, options: BallOptions =
  * the logarithm of 1 / (1 - |u|). The accuracy is then that of the points: a coordinate is a double, so 1 - |u| is known to
  * about 1e-16 in absolute terms, and the distance to about 1e-16 / (1 - |u|) relative to the factor. A point outside the
  * ball, or on its boundary, has its factor bounded below by 1e-150, so the distance stays finite and its gradient is zero
- * there.
+ * there. The reverse rule is written by hand (the gradient of Nickel and Kiela 2017, eq. 4, for both points and any
+ * curvature, with the same factored denominators), so a training step that differentiates thousands of distances does not
+ * replay the forward operations; the second derivative and forward mode go through the transpose of that rule.
  *
  * @param u - Points `[..., d]` of the ball.
  * @param v - Points `[..., d]`.
@@ -152,12 +155,41 @@ export function mobiusScale(r: TensorLike, x: TensorLike, options: BallOptions =
  */
 export function poincareDistance(u: TensorLike, v: TensorLike, options: BallOptions = {}): Value {
   const c = curvatureOf('poincareDistance', options)
-  const a = fl(u)
-  const b = fl(v)
+  return distanceOf(c)(fl(u), fl(v))
+}
+
+const distanceCache = new Map<number, (a: Value, b: Value) => Value>()
+
+/** The distance of curvature c as a function with the hand-written reverse rule below, built once per curvature. */
+function distanceOf(c: number): (a: Value, b: Value) => Value {
+  const known = distanceCache.get(c)
+  if (known !== undefined) return known
   const root = Math.sqrt(c)
-  const denominator = mul(ballFactor(a, root), ballFactor(b, root))
-  const squared = div(mul(sq(sub(a, b)), c), denominator)
-  return dropLast(mul(arcsinh(sqrt(maximum(squared, 1e-300))), 2 / root))
+  const made = customVjp({
+    name: 'poincareDistance',
+    forward: (a, b) => {
+      const denominator = mul(ballFactor(a, root), ballFactor(b, root))
+      const squared = div(mul(sq(sub(a, b)), c), denominator)
+      return dropLast(mul(arcsinh(sqrt(maximum(squared, 1e-300))), 2 / root))
+    },
+    vjp: (g, [a, b]) => {
+      const p = a as Value
+      const q = b as Value
+      const diff = sub(p, q)
+      const gap = mul(sq(diff), c)
+      const alpha = ballFactor(p, root)
+      const beta = ballFactor(q, root)
+      const product = mul(alpha, beta)
+      const s = div(gap, product)
+      const common = div(mul(expandDims(g, -1), 2 * root), mul(product, sqrt(maximum(mul(s, add(s, 1)), 1e-300))))
+      return [
+        sumToShape(mul(common, add(diff, mul(div(gap, alpha), p))), p.shape),
+        sumToShape(mul(common, sub(mul(div(gap, beta), q), diff)), q.shape),
+      ]
+    },
+  })
+  distanceCache.set(c, made)
+  return made
 }
 
 /**

@@ -7,7 +7,7 @@
  * `optim/riemannian.ts` for the metric rescaling and retraction.
  */
 
-import { grad } from '../autodiff/index.ts'
+import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import type { RootedTree } from '../graph/index.ts'
 import { crossEntropy } from '../losses/index.ts'
@@ -337,8 +337,8 @@ export function poincareEmbedding(
         const logits = neg(distanceBetween(a, c, geometry, metricOptions))
         return mul(crossEntropy(logits, zeros([size], { dtype: 'int32' })), size)
       }
-      total += item(lossOf(z))
-      const g = grad(lossOf)(z)
+      const { value, grad: g } = valueAndGrad(lossOf)(z)
+      total += item(value)
       z = manifold === undefined ? sub(z, mul(g, rate)) : manifold.retract(z, mul(manifold.gradient(z, g), -rate))
     }
     const mean = total / Math.max(usable.length, 1)
