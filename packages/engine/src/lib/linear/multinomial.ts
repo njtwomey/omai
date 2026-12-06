@@ -24,7 +24,32 @@ import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import {
+  add,
+  concat,
+  div,
+  exp,
+  expandDims,
+  eye,
+  fromStorage,
+  item,
+  logSoftmax,
+  matmul,
+  mul,
+  neg,
+  oneHot,
+  ones,
+  reshape,
+  sliceAxis,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tile,
+  transpose,
+  type Value,
+  zeros,
+} from '../tensor/index.ts'
 import { type Algorithm, Log } from '../trace/index.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import { waldTable } from './inference.ts'
@@ -105,10 +130,65 @@ export function softmaxRows(logits: ArrayLike<number>, nClasses: number): Float6
   return out
 }
 
+/** The design matrix `Z = [x, 1]` (the intercept column when fitted) and its transpose, as tensors. */
+function designOf(problem: MultinomialProblem, fitIntercept: boolean): { readonly z: Value; readonly zT: Value } {
+  const { x } = problem
+  const features = fromStorage(x.data, [x.n, x.d], 'float64')
+  const z = fitIntercept ? concat([features, ones([x.n, 1])], 1) : features
+  return { z, zT: transpose(z) }
+}
+
+/**
+ * The Hessian of the penalised mean objective of the multinomial logit at class probabilities `probs` (`[n, C]`): with
+ * the design rows `z_i = (x_i, 1)` it is the block matrix whose block for the free classes `(c, c')` is
+ * `scale sum_i w_i p_ic (delta_cc' - p_ic') z_i z_i'`, plus `alpha W scale` on the slope entries of the diagonal (`W` the
+ * total weight: `scale = 1 / W` is the Hessian of the mean objective, `scale = 1` the information of the weighted
+ * sum). Each block is one product `Z' diag(coefficient) Z` of the tensor library (its blocked kernel), and the blocks
+ * of `(c, c')` and `(c', c)` are equal, so only the upper triangle of blocks is formed: `F (F + 1) / 2` products of
+ * `r x n` by `n x r` instead of `n F^2 r^2` scalar updates through closures.
+ */
+function multinomialHessian(
+  problem: MultinomialProblem,
+  design: { readonly z: Value; readonly zT: Value },
+  probs: Value,
+  free: readonly number[],
+  alpha: number,
+  fitIntercept: boolean,
+  scale: number,
+): Float64Array {
+  const { w, x } = problem
+  const { n, d } = x
+  const r = d + (fitIntercept ? 1 : 0)
+  const totalWeight = Array.from({ length: n }, (_, i) => w[i] ?? 0).reduce((a, b) => a + b, 0)
+  const weights = mul(fromStorage(Float64Array.from(w), [n], 'float64'), scale)
+  const columns = free.map((c) => reshape(sliceAxis(probs, 1, c, c + 1), [n]))
+  const block = (f: number, g: number): Value => {
+    // The coefficient w_i p_ic (delta - p_ic') of each row, a column that scales the design rows.
+    const coefficient = mul(weights, mul(columns[f] as Value, sub(f === g ? 1 : 0, columns[g] as Value)))
+    return matmul(design.zT, mul(design.z, expandDims(coefficient, 1)))
+  }
+  // Only the upper triangle of blocks is formed; the block (c', c) is the one of (c, c').
+  const upper = free.map((_, f) => free.map((__, g) => (g >= f ? block(f, g) : undefined)))
+  const blocks = free.map((_, f) => free.map((__, g) => (g >= f ? upper[f]?.[g] : upper[g]?.[f]) as Value))
+  const slopes = concat([ones([d]), zeros([r - d])], 0)
+  const penalty = mul(eye(free.length * r), mul(tile(slopes, [free.length]), alpha * scale * totalWeight))
+  return (
+    add(
+      concat(
+        blocks.map((row) => concat(row, 1)),
+        0,
+      ),
+      penalty,
+    ) as Tensor
+  ).data as Float64Array
+}
+
 /**
  * The multinomial objective as a smooth problem for the solver slot: the penalised mean negative log-likelihood
  * `-sum_i w_i log p_{i, y_i} / W + alpha |W|^2 / 2` with its exact gradient and Hessian, so Newton's method converges in
- * a handful of iterations and every other smooth solver minimises the same function.
+ * a handful of iterations and every other smooth solver minimises the same function. The logits, probabilities,
+ * gradient and Hessian are products of the tensor library (`Z Theta'`, `(P - Y)' Z`, `Z' diag Z`), and the last point's
+ * evaluation is kept, so a solver that asks for the value, the gradient and the Hessian at one point pays for one pass.
  *
  * @param problem - Features, class indices and weights.
  * @param options - The penalty and the intercept.
@@ -128,63 +208,42 @@ export function multinomialSmoothProblem(problem: MultinomialProblem, options: M
   const { n, d } = x
   const r = d + (fitIntercept ? 1 : 0)
   const free = freeClasses(C, alpha)
-  const m = free.length * r
+  const F = free.length
+  const m = F * r
   const total = Array.from({ length: n }, (_, i) => w[i] ?? 0).reduce((a, b) => a + b, 0)
-  const row = (i: number, k: number): number => (k < d ? (x.data[i * d + k] ?? 0) : 1)
-  const probabilities = (theta: ArrayLike<number>): Float64Array => {
-    const logits = new Float64Array(n * C)
-    free.forEach((c, f) => {
-      for (let i = 0; i < n; i++) {
-        let s = 0
-        for (let k = 0; k < r; k++) s += row(i, k) * (theta[f * r + k] ?? 0)
-        logits[i * C + c] = s
-      }
-    })
-    return softmaxRows(logits, C)
+  const design = designOf(problem, fitIntercept)
+  const share = expandDims(mul(fromStorage(Float64Array.from(w), [n], 'float64'), 1 / total), 1)
+  const weights = fromStorage(Float64Array.from(w), [n], 'float64')
+  const targets = oneHot(fromStorage(Int32Array.from(codes), [n], 'int32'), C)
+  const freeTargets = sliceAxis(targets, 1, C - F, C)
+  const slopes = concat([ones([d]), zeros([r - d])], 0)
+  const evaluate = (theta: ArrayLike<number>): { objective: number; grad: Float64Array; probs: Value } => {
+    const coefficients = reshape(fromStorage(Float64Array.from(theta), [m], 'float64'), [F, r])
+    const scores = matmul(design.z, transpose(coefficients))
+    // The reference class (all but the first free) has logit zero.
+    const logits = alpha > 0 ? scores : concat([zeros([n, 1]), scores], 1)
+    const logProbs = logSoftmax(logits, 1)
+    const probs = exp(logProbs)
+    const nll = neg(sum(mul(weights, sum(mul(targets, logProbs), 1))))
+    const penalised = mul(coefficients, slopes)
+    const objective = add(div(nll, total), mul(sum(mul(penalised, penalised)), alpha / 2))
+    const residual = sub(sliceAxis(probs, 1, C - F, C), freeTargets)
+    const gradient = add(matmul(transpose(mul(residual, share)), design.z), mul(penalised, alpha))
+    return { objective: item(objective), grad: (gradient as Tensor).data as Float64Array, probs }
   }
-  const evaluate = (theta: number[]): { objective: number; grad: Float64Array; probs: Float64Array } => {
-    const probs = probabilities(theta)
-    let nll = 0
-    for (let i = 0; i < n; i++) nll -= (w[i] ?? 0) * Math.log(Math.max(probs[i * C + (codes[i] ?? 0)] ?? 0, 1e-300))
-    const grad = new Float64Array(m)
-    free.forEach((c, f) => {
-      for (let i = 0; i < n; i++) {
-        const resid = ((w[i] ?? 0) * ((probs[i * C + c] ?? 0) - ((codes[i] ?? 0) === c ? 1 : 0))) / total
-        for (let k = 0; k < r; k++) grad[f * r + k] = (grad[f * r + k] ?? 0) + resid * row(i, k)
-      }
-      for (let k = 0; k < d; k++) grad[f * r + k] = (grad[f * r + k] ?? 0) + alpha * (theta[f * r + k] ?? 0)
-    })
-    let penalty = 0
-    free.forEach((_, f) => {
-      for (let k = 0; k < d; k++) penalty += (theta[f * r + k] ?? 0) ** 2
-    })
-    return { objective: nll / total + (alpha * penalty) / 2, grad, probs }
+  // The solvers ask for the value, the gradient and the Hessian at the same point one after another.
+  let last: { readonly theta: Float64Array; readonly result: ReturnType<typeof evaluate> } | undefined
+  const at = (theta: ArrayLike<number>): ReturnType<typeof evaluate> => {
+    if (last !== undefined && last.theta.length === m && last.theta.every((v, i) => v === theta[i])) return last.result
+    const result = evaluate(theta)
+    last = { theta: Float64Array.from(theta), result }
+    return result
   }
-  const hessian = (probs: Float64Array): Float64Array => {
-    const H = new Float64Array(m * m)
-    for (let i = 0; i < n; i++) {
-      const wi = (w[i] ?? 0) / total
-      free.forEach((c, f) => {
-        free.forEach((c2, f2) => {
-          const pc = probs[i * C + c] ?? 0
-          const coef = wi * pc * ((c === c2 ? 1 : 0) - (probs[i * C + c2] ?? 0))
-          for (let a = 0; a < r; a++)
-            for (let b = 0; b < r; b++)
-              H[(f * r + a) * m + f2 * r + b] = (H[(f * r + a) * m + f2 * r + b] ?? 0) + coef * row(i, a) * row(i, b)
-        })
-      })
-    }
-    for (let f = 0; f < free.length; f++)
-      for (let k = 0; k < d; k++) H[(f * r + k) * m + f * r + k] = (H[(f * r + k) * m + f * r + k] ?? 0) + alpha
-    return H
-  }
-  const at = (theta: ArrayLike<number>): { objective: number; grad: Float64Array; probs: Float64Array } =>
-    evaluate(Array.from(theta))
   return {
     objective: analyticObjective({
       value: (t) => at(t).objective,
       gradient: (t) => at(t).grad,
-      hessian: (t) => hessian(at(t).probs),
+      hessian: (t) => multinomialHessian(problem, design, at(t).probs, free, alpha, fitIntercept, 1 / total),
     }),
     x0: new Float64Array(m),
   }
@@ -310,8 +369,6 @@ function paramsOf(
     for (let k = 0; k < d; k++) (coef[c] as number[])[k] = s.theta[f * r + k] ?? 0
     if (h.fitIntercept) intercept[c] = s.theta[f * r + d] ?? 0
   })
-  // The information of the unscaled weighted sum: W times the Hessian of the mean objective.
-  const total = Array.from({ length: n }, (_, i) => w[i] ?? 0).reduce((a, b) => a + b, 0)
   const logits = new Float64Array(n * C)
   for (let i = 0; i < n; i++)
     for (let c = 0; c < C; c++) {
@@ -320,40 +377,42 @@ function paramsOf(
       logits[i * C + c] = t
     }
   const probs = softmaxRows(logits, C)
-  const info = new Float64Array(m * m)
-  const rowVal = (i: number, k: number): number => (k < d ? (x.data[i * d + k] ?? 0) : 1)
   let ll = 0
-  for (let i = 0; i < n; i++) {
-    ll += (w[i] ?? 0) * Math.log(Math.max(probs[i * C + (codes[i] ?? 0)] ?? 0, 1e-300))
-    free.forEach((c, f) => {
-      free.forEach((c2, f2) => {
-        const v = (w[i] ?? 0) * (probs[i * C + c] ?? 0) * ((c === c2 ? 1 : 0) - (probs[i * C + c2] ?? 0))
-        for (let a = 0; a < r; a++)
-          for (let b = 0; b < r; b++)
-            info[(f * r + a) * m + f2 * r + b] =
-              (info[(f * r + a) * m + f2 * r + b] ?? 0) + v * rowVal(i, a) * rowVal(i, b)
-      })
-    })
+  for (let i = 0; i < n; i++) ll += (w[i] ?? 0) * Math.log(Math.max(probs[i * C + (codes[i] ?? 0)] ?? 0, 1e-300))
+  // The covariance (the inverse of the information of the weighted sum) is only formed when it is read: the Wald table
+  // asks for it, a fit for prediction does not, and it costs about as much as one Newton step.
+  let covariance: number[][] | undefined
+  const covarianceOf = (): number[][] => {
+    const info = multinomialHessian(
+      problem,
+      designOf(problem, h.fitIntercept),
+      fromStorage(probs, [n, C], 'float64'),
+      free,
+      h.alpha,
+      h.fitIntercept,
+      1,
+    )
+    const chol = dpotrf(info, m)
+    const out = Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
+    if (chol.info === 0)
+      for (let c = 0; c < m; c++) {
+        const e = new Float64Array(m)
+        e[c] = 1
+        const col = dpotrs(chol.factor, e, m)
+        for (let a = 0; a < m; a++) (out[a] as number[])[c] = col[a] ?? 0
+      }
+    return out
   }
-  for (let f = 0; f < free.length; f++)
-    for (let k = 0; k < d; k++)
-      info[(f * r + k) * m + f * r + k] = (info[(f * r + k) * m + f * r + k] ?? 0) + h.alpha * total
-  const chol = dpotrf(info, m)
-  const covariance = Array.from({ length: m }, () => new Array<number>(m).fill(Number.NaN))
-  if (chol.info === 0)
-    for (let c = 0; c < m; c++) {
-      const e = new Float64Array(m)
-      e[c] = 1
-      const col = dpotrs(chol.factor, e, m)
-      for (let a = 0; a < m; a++) (covariance[a] as number[])[c] = col[a] ?? 0
-    }
   return {
     classes: [...classes],
     coef,
     intercept,
     reference: h.alpha > 0 ? null : (classes[0] ?? null),
     logLikelihood: ll,
-    covariance,
+    get covariance(): number[][] {
+      covariance ??= covarianceOf()
+      return covariance
+    },
     iterations: s.evaluations,
     converged: s.gradient <= h.tol,
   }
