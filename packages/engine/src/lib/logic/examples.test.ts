@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as random from '../random/index.ts'
+import * as tensor from '../tensor/index.ts'
 import * as trace from '../trace/index.ts'
 import * as ilp from './ilp/index.ts'
 import * as logic from './index.ts'
@@ -11,6 +12,7 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/logic': logic,
   'omai-engine/logic/ilp': ilp,
   'omai-engine/random': random,
+  'omai-engine/tensor': tensor,
   'omai-engine/trace': trace,
 }
 

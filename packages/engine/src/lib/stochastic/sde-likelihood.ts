@@ -78,13 +78,11 @@ function stepLaw(sde: Sde, t: number, y: Value, dt: number): Distribution {
  * @example
  * ```ts
  * import { eulerMaruyamaLogLikelihood } from 'omai-engine/stochastic'
- * import { add, item, zeros, type Value } from 'omai-engine/tensor'
+ * import { add, item, zeros } from 'omai-engine/tensor'
  * // Brownian motion with unit volatility: a step of 1 from 0 has density exp(-1/2) / sqrt(2 pi).
- * const bm = {
- *   drift: (_t: number, y: Value) => zeros(y.shape),
- *   diffusion: (_t: number, y: Value) => add(zeros(y.shape), 1),
- * }
- * item(eulerMaruyamaLogLikelihood(bm, [[0, 1]], [0, 1])) // => -1.4189385332046727
+ * const drift = (_t, y) => zeros(y.shape)
+ * const diffusion = (_t, y) => add(zeros(y.shape), 1)
+ * item(eulerMaruyamaLogLikelihood({ drift, diffusion }, [[0, 1]], [0, 1])) // => -1.4189385332046727
  * ```
  */
 export function eulerMaruyamaLogLikelihood(

@@ -358,9 +358,9 @@ export function weightedModelCount(formula: Formula | string, probabilities: Pro
  * @example
  * ```ts
  * import { semanticLoss } from 'omai-engine/logic'
- * import { toArray } from 'omai-engine/tensor'
+ * import { item } from 'omai-engine/tensor'
  * // Exactly one of two outputs: the count is 2 p (1 - p), so the loss at one half is -log 0.5.
- * Math.abs((toArray(semanticLoss('(a | b) & ~(a & b)', { a: 0.5, b: 0.5 })) as number) - Math.LN2) < 1e-12 // => true
+ * Math.abs(item(semanticLoss('(a | b) & ~(a & b)', { a: 0.5, b: 0.5 })) - Math.LN2) < 1e-12 // => true
  * ```
  */
 export function semanticLoss(formula: Formula | string, probabilities: Probabilities): Value {
