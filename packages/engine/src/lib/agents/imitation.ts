@@ -64,6 +64,10 @@ export interface DaggerOptions {
 /** The state of {@link daggerAlgorithm}. */
 export interface DaggerState<A> {
   readonly params: Params
+  /** The hidden widths of the learner network, so the state alone says how to rebuild the policy ({@link daggerPolicy}). */
+  readonly hidden: readonly number[]
+  /** The learner's activation. */
+  readonly activation: ActivationName
   readonly optState: unknown
   /** The aggregated dataset of visited observations labelled by the expert. */
   readonly dataset: readonly Demonstration<A>[]
@@ -125,6 +129,8 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
     }),
     init: () => ({
       params: net.params,
+      hidden: [...(options.hidden ?? [32])],
+      activation: options.activation ?? 'relu',
       optState: opt.init(net.params),
       dataset: [],
       iteration: 0,
@@ -173,6 +179,7 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
         loss = step.loss
       }
       return {
+        ...s,
         params,
         optState,
         dataset,
@@ -193,6 +200,35 @@ export function daggerAlgorithm<S, A extends PolicyAction>(
       },
     }),
   }
+}
+
+/**
+ * The learner's policy in a DAgger state (which is also behaviour cloning's, with `beta` always 1): the same network as
+ * {@link daggerAlgorithm} trains, rebuilt from the state's own hidden widths and activation and applied to one
+ * observation, the most likely class for discrete actions or the regression output for box actions. It needs only the
+ * state and the environment's spaces, so a figure can run the current learner at every iteration.
+ *
+ * @param state - A state of {@link daggerAlgorithm}.
+ * @param env - The environment (its spaces give the network's input and output sizes).
+ * @returns The deterministic policy.
+ * @concept imitation-learning
+ * @index function The learner's policy from a DAgger state.
+ * @example
+ * ```ts
+ * import { daggerAlgorithm, daggerPolicy } from 'omai-engine/agents'
+ * import { cartPole } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = cartPole.create()
+ * const state = daggerAlgorithm(env, () => 1, { hidden: [4] }).init(key(0))
+ * [0, 1].includes(daggerPolicy(state, env)([0, 0, 0, 0])) // => true
+ * ```
+ */
+export function daggerPolicy<S, A extends PolicyAction>(
+  state: Pick<DaggerState<A>, 'params' | 'hidden' | 'activation'>,
+  env: Env<S, readonly number[], A>,
+): Policy<readonly number[], A> {
+  const net = learner(env, { hidden: state.hidden, activation: state.activation })
+  return (o) => net.predict(state.params, o) as A
 }
 
 /** The result of {@link dagger}. */
@@ -240,12 +276,11 @@ export function dagger<S, A extends PolicyAction>(
     ...(maxEpisodeSteps === undefined ? {} : { maxEpisodeSteps }),
     ...(key === undefined ? {} : { key }),
   }
-  const net = learner(env, algorithmOptions)
   const result = runAlgorithm(daggerAlgorithm(env, expert, algorithmOptions), { ...run, maxSteps: iterations ?? 5 })
   const params = result.state.params
   return {
     params,
-    policy: (o) => net.predict(params, o) as A,
+    policy: daggerPolicy(result.state, env),
     dataset: result.state.dataset,
     iterations: result.state.iteration,
     agreement: result.state.agreement,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { hazardGrid, reach } from '../../testing/rl-continuous.ts'
 import { argmaxOf } from '../base/index.ts'
-import { frozenLake, makeGridWorld } from '../environments/index.ts'
+import { cartPole as cartPoleDefinition, frozenLake, makeGridWorld } from '../environments/index.ts'
 import { key } from '../random/index.ts'
 import {
   evaluatePolicy,
@@ -14,10 +14,11 @@ import {
   trainAgent,
   valueIteration,
 } from '../rl/index.ts'
-import { recorder, tracePolicy } from '../trace/index.ts'
+import { recorder, runAlgorithm, tracePolicy } from '../trace/index.ts'
 import {
   dagger,
   daggerAlgorithm,
+  daggerPolicy,
   featureExpectations,
   gail,
   maxEntIrl,
@@ -139,5 +140,54 @@ describe('maximum-entropy IRL', () => {
     const svf = stateVisitationFrequencies(mdp, policy, { horizon: 1 })
     expect(svf[0]).toBe(1)
     expect(featureExpectations([[0, 1]], [oneHot(2, 0), oneHot(2, 1)], { gamma: 0.5 })).toEqual([1, 0.5])
+  })
+})
+
+describe('daggerPolicy', () => {
+  const expert = (o: readonly number[]): number => ((o[1] ?? 0) > 0 ? 1 : 0)
+
+  it("is the policy of the state alone: the learner dagger returns, and its agreement with the expert is the state's", () => {
+    const env = timeLimit(make(cartPoleDefinition), 30)
+    const options = { hidden: [6], activation: 'tanh', epochs: 30, episodesPerIteration: 2 } as const
+    const run = runAlgorithm(daggerAlgorithm(env, expert, options), { maxSteps: 3, seed: 2 })
+    const policy = daggerPolicy(run.state, env)
+    expect(run.state.hidden).toEqual([6])
+    expect(run.state.activation).toBe('tanh')
+    // Its agreement with the expert on the aggregated dataset is what the algorithm reported.
+    const agree =
+      run.state.dataset.filter((d) => policy(d.observation, key(0)) === d.action).length / run.state.dataset.length
+    expect(agree).toBeCloseTo(run.state.agreement, 12)
+    // The same state through the function dagger builds gives the same actions.
+    const again = dagger(env, expert, { ...options, iterations: 3, seed: 2 })
+    for (const o of [
+      [0, 0, 0, 0],
+      [0.5, 1, 0.1, -1],
+      [-1, -2, 0.2, 0.3],
+    ])
+      expect(again.policy(o, key(0))).toBe(policy(o, key(0)))
+  })
+
+  it('needs the activation of the state: rebuilt as ReLU it gives a different network', () => {
+    const env = timeLimit(make(cartPoleDefinition), 30)
+    const run = runAlgorithm(daggerAlgorithm(env, expert, { hidden: [6], activation: 'tanh', epochs: 40 }), {
+      maxSteps: 2,
+      seed: 1,
+    })
+    const own = daggerPolicy(run.state, env)
+    const relu = daggerPolicy({ ...run.state, activation: 'relu' }, env)
+    const probes = run.state.dataset.map((d) => d.observation)
+    const differ = probes.filter((o) => own(o, key(0)) !== relu(o, key(0))).length
+    expect(differ).toBeGreaterThan(0)
+  })
+
+  it('returns the regression output for a box action space', () => {
+    const env = timeLimit(reach(), 10)
+    const run = runAlgorithm(
+      daggerAlgorithm(env, (o) => [-(o[0] ?? 0)], { hidden: [5], epochs: 10 }),
+      { maxSteps: 1 },
+    )
+    const action = daggerPolicy(run.state, env)([0.3, 0], key(0))
+    expect(action).toHaveLength(1)
+    expect(Number.isFinite(action[0])).toBe(true)
   })
 })
