@@ -4,6 +4,14 @@
 
 Embeddings learned from data: word vectors by prediction (word2vec's skip-gram and CBOW with negative sampling or a hierarchical softmax, fastText's subword n-grams), by weighted least squares on co-occurrence counts (GloVe) and in closed form (PPMI and SVD), knowledge-graph embeddings (TransE, DistMult, ComplEx, RotatE with margin and negative-sampling losses and filtered ranking), and the evaluation of embeddings by neighbours, analogies and similarity correlation. Every trained model exposes its loss as a smooth problem, so the optimiser is a slot.
 
-- function `knowledge-graph.ts` (file): Knowledge-graph embeddings: TransE, DistMult, ComplEx, RotatE. `src/lib/embedding/knowledge-graph.ts:1` `omai-engine/embedding`
+- function `knowledge-graph.ts` (file): Knowledge-graph embeddings: TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, Tucker. `src/lib/embedding/knowledge-graph.ts:1` `omai-engine/embedding`
 
+- function `embeddingDistortion`: Average and worst-case distortion of an embedding against graph distances. `src/lib/embedding/hyperbolic.ts:165` `omai-engine/embedding`
+- function `netmf`: NetMF closed-form node embedding by SVD of the truncated log walk matrix. `src/lib/embedding/graph-embedding.ts:165` `omai-engine/embedding`
+- function `sarkarEmbedding`: Embed a rooted tree in the Poincare disc with edges of one hyperbolic length (Sarkar). `src/lib/embedding/hyperbolic.ts:110` `omai-engine/embedding`
 - function `trainWord2vec`: Train skip-gram or CBOW word vectors with negative sampling. `src/lib/embedding/word2vec.ts:643` `omai-engine/embedding`
+- function `walkCooccurrence`: Window co-occurrence counts of random walks. `src/lib/embedding/graph-embedding.ts:208` `omai-engine/embedding`
+- function `walkMatrix`: NetMF closed-form walk matrix that DeepWalk factorises. `src/lib/embedding/graph-embedding.ts:89` `omai-engine/embedding`
+
+- estimator `node2vecEmbedding`: node2vec and DeepWalk node embeddings from biased walks and skip-gram. `src/lib/embedding/graph-embedding.ts:288` `omai-engine/embedding`
+- estimator `poincareEmbedding`: Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid. `src/lib/embedding/hyperbolic.ts:279` `omai-engine/embedding`

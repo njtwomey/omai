@@ -648,7 +648,7 @@ the import graph between them has no cycles (section 2). Each domain's own summa
 | `sketches`        | probabilistic data structures for streams: Bloom, counting Bloom and cuckoo filters, HyperLogLog, Count-Min and Count sketches, Misra-Gries and Space-Saving, MinHash and LSH, reservoir samplers, GK, t-digest and KLL quantile sketches, the skip list                                                                      |
 | `survival`        | survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen, weighted log-rank tests, Cox proportional hazards with Breslow and Efron ties, accelerated-failure-time models, concordance, censoring-weighted Brier scores and time-dependent AUC                                                                  |
 | `causal`          | causal inference from data: treatment-effect estimators (regression adjustment, propensity scores, matching, entropy balancing, AIPW, TMLE, double machine learning), quasi-experimental designs, heterogeneous effects and uplift, sensitivity analysis                                                                      |
-| `embedding`       | embeddings learned from data: word2vec (skip-gram, CBOW, negative sampling, hierarchical softmax), fastText subwords, GloVe, PPMI with SVD, knowledge-graph embeddings (TransE, DistMult, ComplEx, RotatE) with filtered ranking, and analogy and similarity evaluation, each loss a smooth problem with the optimiser a slot |
+| `embedding`       | embeddings learned from data: word2vec (skip-gram, CBOW, negative sampling, hierarchical softmax), fastText subwords, GloVe, PPMI with SVD, knowledge-graph embeddings (TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, TuckER) with filtered ranking, graph embeddings (NetMF, node2vec), hyperbolic embeddings (Poincare and Lorentz, Sarkar's tree construction), and analogy and similarity evaluation, each loss a smooth problem with the optimiser a slot |
 | `patterns`        | pattern mining: Apriori, FP-growth and Eclat (identical itemsets and counts), closed and maximal itemsets, association rules with their measures, PrefixSpan and GSP with gap constraints, subgroup discovery by quality function with beam, exhaustive, CN2-SD and Apriori-SD search                                         |
 | `rules`           | rule learning on the `learn` contract: CN2 (ordered and unordered), PRISM, RIPPER and IREP, OneR and decision tables, CORELS-style certifiably optimal and Bayesian rule lists, the rule, coverage and quality-measure representation, rules from tree paths                                                                  |
 | `fields`          | neural fields: a signal as a network of its coordinates (image, signed distance, radiance), fitted with the optimiser a slot; coordinate encodings and SIREN are in `nn`                                                                                                                                                      |
@@ -2859,7 +2859,22 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
   point, so cycles terminate), `successProbability` (exact weighted model counting by memoised Shannon expansion, with
   the proofs and their probabilities exposed), `conditionalProbability` (evidence true or false) and `probLogEmAlgorithm`
   (EM for the facts' probabilities from observed interpretations, one iteration per step). Checked against enumeration of
-  all possible worlds on random cyclic graphs.
+  all possible worlds on random cyclic graphs. Differentiable ProbLog (DeepProbLog's route): annotated disjunctions
+  (`DisjunctiveProgram`, stick-breaking encoded), `compileProblogQuery` (a query compiled once to a circuit whose
+  `probability(weights)` takes the probabilities of the facts and the choices as tensors, batched and differentiable) and
+  `problogQueryProbability`.
+- `circuit.ts`: `compileDdnnf` (a propositional formula compiled to a decision-DNNF by an ordered decision diagram;
+  `evaluate` over numbers or tensors, `negLogEvaluate` in log space, `gradient` by an upward and a downward pass),
+  `weightedModelCount` and `semanticLoss` (the negative log probability that a formula holds under independent
+  variable probabilities, the loss of Xu et al.), checked against enumeration of the models.
+- `hinge-mrf.ts`: hinge-loss MRFs of probabilistic soft logic: `HingePotential`, `hingeMrfMap` (MAP over [0, 1] with
+  optional equalities, as an LP or QP through the interior-point methods, or by `solver: 'admm'`),
+  `hingeMrfAdmmAlgorithm` (the consensus ADMM of Bach et al., one iteration per step, residuals on the tape) and
+  `hingeMrfObjective`; the two solvers are checked against each other and against closed forms.
+- `soft-logic.ts`: `groundSoftLogic` (weighted rules `a(X) & b(X) -> c(X) | ~d(X)` over constants, with evidence and closed
+  predicates, into hinge potentials under the Lukasiewicz distance to satisfaction), `softLogicWeightsAlgorithm` and
+  `learnSoftLogicWeights` (the perceptron-style approximation of the likelihood gradient, latent atoms inferred under the
+  labels).
 - `markov-logic.ts`: Markov logic networks: `groundMln` (weighted first-order formulas over a finite domain into ground
   atoms and ground formulas; free variables universally quantified, quantifiers expanded, `=` decided; a hard formula has
   infinite weight), `mlnExact` (the exact distribution by enumeration: log partition, marginals, query probabilities,
@@ -3278,7 +3293,9 @@ inlined into `omai-engine/pgm`; `learning` and `causal` are namespaces.
 - `structured/decoding.ts`: `allowedTransitions(labels, scheme)` (BIO, IOB2, IOB1, BIOES, BILOU, BMES as AllenNLP),
   `crfDecodeConstrained`, `crfNBest`, `crfPosteriorDecode` (maximum expected accuracy under constraints) and `crfSample`.
 - `models/plates.ts`: plate notation and template models, grounding against plate elements and relations, grounded
-  evidence, pooled (parameter-sharing) maximum likelihood.
+  evidence, pooled (parameter-sharing) maximum likelihood. A variable may take an aggregate of a variable in more plates
+  as a parent (`PlateAggregate`: mean, max, mode, count capped, or a noisy-OR derived from a strength and a leak): the
+  grounding adds a deterministic aggregate node per instance, and fitting pools counts through its value.
 - `models/influence.ts`: influence diagrams (decision and utility nodes, no-forgetting information sets), policy
   networks, expected utility, optimal policies by backward induction, value of information.
 - `inference/enumerate.ts`: brute-force enumeration.
@@ -6879,13 +6896,22 @@ against autodiff.
 - `glove.ts`: `gloveProblem` (weighted least squares on the log of the harmonic-weighted co-occurrences),
   `gloveAdaGradAlgorithm`, `gloveSolvers`, `trainGlove`, `gloveModel` (word vector `w + w~`).
 - `count-based.ts`: `ppmiEmbedding`, the closed-form route (windowed counts, shifted PPMI, truncated SVD).
-- `knowledge-graph.ts`: TransE, DistMult, ComplEx and RotatE scorers (`kgScore` in numbers, the same in tensor
-  operations inside the loss, checked against each other), `kgProblem` (margin or logistic negative-sampling loss against
-  corrupted heads and tails drawn once from a key, optional L2), `kgSolvers` (the generic solvers, the stochastic
+- `knowledge-graph.ts`: ten scorers (TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, TuckER;
+  `kgScore` in numbers, the same in tensor operations inside the loss, checked against each other), `kgProblem` (margin,
+  negative-sampling (with self-adversarial weights) or 1-N cross-entropy loss against corrupted heads and tails drawn once
+  from a key or fresh each step, uniform or Bernoulli corruption by `headCorruptionProbability`, optional L2 and N3), `kgSolvers` (the generic solvers, the stochastic
   `gradient` mode the default), `trainKg`, `kgEmbedding`, `rankKg` (filtered link prediction: MRR, mean rank, Hits@k,
   tied ranks averaged). The tests train all four on `plantedRelations` and check what each can express: DistMult
   scores a fact and its reverse identically, so it cannot orient the cycle and ranks held-out symmetric facts far
   better than TransE does.
+- `graph-embedding.ts`: `walkMatrix` (the NetMF matrix of the windowed random-walk co-occurrence, exact or by the top
+  eigenpairs), `netmf` (its truncated SVD), `walkCooccurrence` (windowed counts from walks, by `bincount`) and
+  `node2vecEmbedding` (node2vec walks through `trainWord2vec`, rows in node order); checked on K3 and K4 closed forms and
+  on the direct definition of the matrix.
+- `hyperbolic.ts`: `sarkarEmbedding` (the combinatorial tree construction in the Poincare disk, edge length tau, exact
+  tree distances up to the scale), `poincareEmbedding` (Nickel and Kiela's embedding by Riemannian SGD on the ball or the
+  hyperboloid, with burn-in and negatives, over `optim/riemannian.ts`), `pairwiseDistances`, `embeddingDistortion`,
+  `transitiveClosure` and `reconstructionScores` (mean rank and MAP).
 - `evaluation.ts`: `analogyAccuracy` (3CosAdd or 3CosMul, optionally over a candidate set), `similarityCorrelation`
   (Spearman against judged similarity), `neighbourPurity`.
   built from: `losses`, `optim` (`smoothSolvers`), `text` (co-occurrence, PPMI, SVD, analogies, fastText hashing), `stats`,

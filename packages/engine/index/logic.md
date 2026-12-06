@@ -8,4 +8,14 @@ Logic programming, satisfiability and inductive logic programming: terms, parsin
 
 - structure `terms.ts` (file): First-order terms and clauses, the data of logic programming. `src/lib/logic/terms.ts:1` `omai-engine/logic`
 
+- function `compileDdnnf`: Compile a formula to a decision-DNNF circuit with evaluate and gradient passes. `src/lib/logic/circuit.ts:210` `omai-engine/logic`
+- function `groundSoftLogic`: Ground weighted soft-logic rules into hinge-loss MRF potentials. `src/lib/logic/soft-logic.ts:123` `omai-engine/logic`
+- function `hingeMrfMap`: MAP inference in a hinge-loss Markov random field by LP, QP or consensus ADMM. `src/lib/logic/hinge-mrf.ts:409` `omai-engine/logic`
+- function `learnSoftLogicWeights`: Learn soft-logic rule weights from observed truth values. `src/lib/logic/soft-logic.ts:336` `omai-engine/logic`
+- function `problogQueryProbability`: Differentiable ProbLog query probability with annotated disjunctions. `src/lib/logic/problog.ts:600` `omai-engine/logic`
+- function `semanticLoss`: Semantic loss, the negative log probability that outputs satisfy a constraint. `src/lib/logic/circuit.ts:366` `omai-engine/logic`
 - function `solveSat`: Satisfiability by DPLL or CDCL. `src/lib/logic/sat.ts:845` `omai-engine/logic`
+- function `weightedModelCount`: Probability that Bernoulli variables satisfy a formula, differentiable weighted model count. `src/lib/logic/circuit.ts:340` `omai-engine/logic`
+
+- algorithm `hingeMrfAdmmAlgorithm`: Consensus ADMM for hinge-loss MRF MAP inference. `src/lib/logic/hinge-mrf.ts:242` `omai-engine/logic`
+- algorithm `softLogicWeightsAlgorithm`: Perceptron-style weight learning for soft-logic rules. `src/lib/logic/soft-logic.ts:241` `omai-engine/logic`
