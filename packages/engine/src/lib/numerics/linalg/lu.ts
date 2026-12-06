@@ -165,7 +165,7 @@ export function solve(a: TensorLike, b: TensorLike, options: SolveOptions = {}):
     const d = diagPart(av)
     const flat = toFlat(primalOf(d))
     assertFinite('solve', flat, 'a')
-    const zero = flat.findIndex((v) => v === 0)
+    const zero = flat.indexOf(0)
     if (zero >= 0)
       throw new OmaiError(
         'value',

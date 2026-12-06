@@ -12,12 +12,12 @@ is what a first grep found, to be reused or extended, not rebuilt.
 
 ## Block A: the three the site wants most (RL loop and nStepTd, the Box-Cox Cole-Green family, expectile with the tabular offline learners)
 
-| Item | Spec (gap file) | Exists / reuse |
-|---|---|---|
-| The linear-time training loop (`trainingAlgorithm`): every figure with many short episodes slows quadratically | monte-carlo-and-temporal-difference-1, line 1932; speed list in the triage | `learn/bases/agent.ts` (the agent base); find where the quadratic cost comes from first |
-| `nStepTd`, tdLambda traces on the last step, a warm start for policy evaluation | lines 1908 to 1956 | `agents/tabular.ts` has tdLambda |
-| `expectile`, `empiricalMdp` and the tabular offline learners | model-based-and-offline-1, line 1972 | expectile loss exists in `agents/offline-actor-critic.ts` and `kernel-methods`: extract, do not copy |
-| The BCCG (Box-Cox Cole-Green) family with the B-13 and B-14 fixes (done) | LT-1, in the generalised-additive-models notes | `dists/families/distributional.ts` (`gamlssExtended` families) |
+| Item                                                                                                           | Spec (gap file)                                                            | Exists / reuse                                                                                       |
+| -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| The linear-time training loop (`trainingAlgorithm`): every figure with many short episodes slows quadratically | monte-carlo-and-temporal-difference-1, line 1932; speed list in the triage | `learn/bases/agent.ts` (the agent base); find where the quadratic cost comes from first              |
+| `nStepTd`, tdLambda traces on the last step, a warm start for policy evaluation                                | lines 1908 to 1956                                                         | `agents/tabular.ts` has tdLambda                                                                     |
+| `expectile`, `empiricalMdp` and the tabular offline learners                                                   | model-based-and-offline-1, line 1972                                       | expectile loss exists in `agents/offline-actor-critic.ts` and `kernel-methods`: extract, do not copy |
+| The BCCG (Box-Cox Cole-Green) family with the B-13 and B-14 fixes (done)                                       | LT-1, in the generalised-additive-models notes                             | `dists/families/distributional.ts` (`gamlssExtended` families)                                       |
 
 ## Block B: the rest of reinforcement learning, dynamics and the speed items
 

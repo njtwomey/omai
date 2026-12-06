@@ -62,7 +62,7 @@ Consumers read `state.messages[e]` in these places:
 | `algorithms/structured.ts:185,327-341,405` and `stochastic-vmp.ts:217,249,370,396,438,471,574`                                                           | states that extend `MpState`; the latter copies the messages row by row (`copyOf`)     |
 | `probprog/inference/ep-multistart.ts:299,309,527`, `ep-grid.ts:657,675`, `_ep-grid-warm.ts:12-52`, `variational/methods/svi-collapsed-method.ts:214,241` | read the messages of a finished state, warm-start another run                          |
 | `apps/showcase/.../how-expectation-propagation-works/compute.ts:158,256,287`, `.../how-long-until-it-fails/compute.ts:225`                               | read `stateAt(step).messages` as nested arrays (one makes a tensor of them)            |
-| 53 test files that name `MpState` or compare `.messages`, `testing/mp-variants.ts`                                                    | compare states and their JSON                                                          |
+| 53 test files that name `MpState` or compare `.messages`, `testing/mp-variants.ts`                                                                       | compare states and their JSON                                                          |
 
 `algorithms/regions.ts` has a state of its own (`RegionState`, `:347`) with the same pattern (`state.messages.slice()`, `:674`,
 and a `done` that scans every message for NaN, `:688`). The alpha, power, consistent, numerical and named algorithms
