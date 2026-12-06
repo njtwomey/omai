@@ -123,7 +123,7 @@ describe('annotated disjunctions', () => {
 
   it('has probabilities of the sums that add to one when the choices are distributions', () => {
     const total = [0, 1, 2, 3, 4].reduce(
-      (acc, s) => acc + toFlat(problogQueryProbability(addition(3), `sum(${s})`, { d1: p1, d2: p2 }))[0] ?? 0,
+      (acc, s) => acc + (toFlat(problogQueryProbability(addition(3), `sum(${s})`, { d1: p1, d2: p2 }))[0] ?? 0),
       0,
     )
     expect(total).toBeCloseTo(1, 12)
