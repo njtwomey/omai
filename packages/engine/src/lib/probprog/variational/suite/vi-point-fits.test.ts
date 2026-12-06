@@ -30,7 +30,10 @@ describe('Laplace and MAP at the neck of a funnel', () => {
   it('end with no mean either on radon-counties, deep in the funnel neck: flagged diverged or failed, depending on the last bits', () => {
     const c = cell('radon-counties', 'method:laplace')
     expect(['diverged', 'failed']).toContain(c.status)
-    expect(c.meanError).toBeUndefined()
+    // either way no quantity was compared with the reference, and the cell does not call it a success: flagged diverged and
+    // declared, or failed with no quantities to compare
+    expect(['differs as declared', 'diverged']).toContain(c.verdict)
+    expect(c.quantities).toBe(0)
   })
 
   it('end the point-mass guide diverged on the centred eight schools, declared', () => {

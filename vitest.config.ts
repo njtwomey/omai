@@ -28,7 +28,12 @@ const isolate = !onCi
 const keepIsolation = { isolate: true }
 
 // The engine tests that replace a module with `vi.mock` (they count calls to a factorisation); see the project below.
-const mockingTests = ['src/lib/gp/relevance-vector.test.ts', 'src/lib/gp/regression.test.ts']
+const mockingTests = [
+  'src/lib/gp/relevance-vector.test.ts',
+  'src/lib/gp/regression.test.ts',
+  'src/lib/agents/decision-transformer.test.ts',
+  'src/lib/linear/multinomial.speed.test.ts',
+]
 
 // One Vitest run for the workspace. Packages resolve each other's source through the `source` export condition, so
 // tests never need a build.

@@ -147,11 +147,16 @@ describe('multinomial fit cost', () => {
   })
 
   it('takes Newton steps whose count does not grow with the number of rows', () => {
-    const steps = (rows: number): number => {
-      const yy = randint(key(8), [rows], 0, classes)
-      const xx = add(normal(key(9), [rows, features]), mul(reshape(yy, [rows, 1]), 0.6))
-      return multinomial({ alpha: 1e-3, maxIter: 30 }).fit({ x: xx, y: yy }).params.iterations
+    // The count of one draw is heavy-tailed (one draw in forty takes 26 evaluations where the others take 8 to 14, and which
+    // draw does depends on the last bits of the arithmetic), so the claim is about the median over several draws.
+    const median = (rows: number): number => {
+      const counts = Array.from({ length: 9 }, (_, s) => {
+        const yy = randint(key(100 + s), [rows], 0, classes)
+        const xx = add(normal(key(200 + s), [rows, features]), mul(reshape(yy, [rows, 1]), 0.6))
+        return multinomial({ alpha: 1e-3, maxIter: 30 }).fit({ x: xx, y: yy }).params.iterations
+      })
+      return counts.sort((a, b) => a - b)[4] as number
     }
-    expect(steps(2000)).toBeLessThanOrEqual(steps(200) + 3)
+    expect(median(2000)).toBeLessThanOrEqual(median(200) + 3)
   })
 })
