@@ -321,6 +321,54 @@ describe('geodesics and projection', () => {
     )
   })
 
+  it('stays finite, inside the ball and on the geodesic with its endpoints exact within 1e-14 of the boundary (Sarkar at tau 11 and more)', () => {
+    // Pairs of points a gap inside the circle at nearby angles, as the deep leaves of a tree embedded with a large tau are.
+    const polar = (gap: number, angle: number): number[] => [(1 - gap) * Math.cos(angle), (1 - gap) * Math.sin(angle)]
+    const pairs: [number[], number[]][] = [
+      [polar(1.6e-14, Math.PI + 1.9e-5), polar(1.6e-14, Math.PI + 2.0e-5)],
+      [polar(7.8e-16, Math.PI + 7.0946e-6), polar(2.5e-11, Math.PI + 7.0947e-6)],
+      [polar(1e-8, 0.4), polar(1e-8, -0.4)],
+      [polar(1e-12, 0.4), polar(1e-14, -0.4)],
+    ]
+    const steps = 9
+    for (const [u, v] of pairs) {
+      const g = toArray(geodesic(u, v, steps)) as number[][]
+      expect(g[0]).toEqual(u)
+      expect(g[steps - 1]).toEqual(v)
+      for (const p of g) {
+        expect(p.every(Number.isFinite)).toBe(true)
+        expect(Math.hypot(...p)).toBeLessThanOrEqual(1)
+      }
+      // On the geodesic: the lengths of its pieces add up to the distance, and the pieces are equal.
+      const total = item(poincareDistance(u, v))
+      const pieces = Array.from({ length: steps - 1 }, (_, i) =>
+        item(poincareDistance(g[i] as number[], g[i + 1] as number[])),
+      )
+      expect(Math.abs(pieces.reduce((s, x) => s + x, 0) - total)).toBeLessThan(1e-4)
+      for (const piece of pieces) expect(Math.abs(piece - total / (steps - 1))).toBeLessThan(2e-2)
+    }
+  })
+
+  it('has the same arc at any curvature and for a batch of pairs, and is a point for equal ends', () => {
+    const c = 4
+    const [u, v] = ball(14, 2, 3, 0.8).map((p) => p.map((x) => x / Math.sqrt(c))) as [number[], number[]]
+    const g = toArray(geodesic(u, v, 5, { curvature: c })) as number[][]
+    const total = item(poincareDistance(u, v, { curvature: c }))
+    for (let i = 0; i < 4; i++)
+      expect(item(poincareDistance(g[i] as number[], g[i + 1] as number[], { curvature: c }))).toBeCloseTo(total / 4, 9)
+    const pairs = ball(15, 3, 3)
+    const batch = geodesic(pairs, mul(pairs, 0.5), 4)
+    expect(batch.shape).toEqual([4, 3, 3])
+    const second = (toArray(batch) as number[][][]).map((step) => step[1] as number[])
+    close(
+      second[1] as number[],
+      flat(geodesic(pairs[1] as number[], mul(pairs[1] as number[], 0.5), 4)).slice(3, 6),
+      12,
+    )
+    const same = toArray(geodesic([0.3, 0.2], [0.3, 0.2], 3)) as number[][]
+    for (const p of same) close(p, [0.3, 0.2], 12)
+  })
+
   it('refuses fewer than two steps', () => {
     expect(() => geodesic([0, 0], [0.1, 0], 1)).toThrow(/steps/)
   })

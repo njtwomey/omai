@@ -14,8 +14,13 @@ import {
   arccosh,
   arcsinh,
   arctanh,
+  broadcastShapes,
+  broadcastTo,
   concat,
   div,
+  exp,
+  expandDims,
+  expm1,
   greater,
   linspace,
   maximum,
@@ -290,7 +295,13 @@ export function logMap0(y: TensorLike, options: BallOptions = {}): Value {
 /**
  * Points along the geodesic from u to v, u (+) (t (x) ((-u) (+) v)) for `steps` values of t from 0 to 1: the arc of the circle
  * through the points that meets the boundary at right angles, or the straight segment when they lie on a diameter. The points
- * are evenly spaced in hyperbolic distance.
+ * are evenly spaced in hyperbolic distance, and the first and last are u and v themselves.
+ *
+ * The arc is computed on the hyperboloid, where the point at t is (sinh((1 - t) theta) x_u + sinh(t theta) x_v) / sinh(theta)
+ * for the angle theta = sqrt(c) d(u, v), with the sines written as decaying exponentials; the Mobius form above divides a
+ * difference of two numbers within 1e-16 of each other once the points are within 1e-13 of the boundary (it gave NaN and
+ * points outside the ball there). Near the boundary the points are as exact as their doubles allow: 1 - |u| is known to about
+ * 1e-16, so the arc is that of the points to a relative error of about 1e-16 / (1 - |u|).
  *
  * @param u - The start `[..., d]`.
  * @param v - The end `[..., d]`.
@@ -311,13 +322,20 @@ export function logMap0(y: TensorLike, options: BallOptions = {}): Value {
 export function geodesic(u: TensorLike, v: TensorLike, steps: number, options: BallOptions = {}): Value {
   if (!(Number.isInteger(steps) && steps >= 2))
     throw new OmaiError('value', 'geodesic: steps must be an integer of at least 2')
-  const a = fl(u)
-  const direction = mobiusAdd(mul(a, -1), fl(v), options)
-  const times = linspace(0, 1, steps)
-  const points = Array.from({ length: steps }, (_, i) =>
-    mobiusAdd(a, mobiusScale(sliceAxis(times, 0, i, i + 1), direction, options), options),
-  )
-  return stack(points, 0)
+  const c = curvatureOf('geodesic', options)
+  const shape = broadcastShapes(fl(u).shape, fl(v).shape)
+  const a = broadcastTo(u, shape)
+  const b = broadcastTo(v, shape)
+  if (steps === 2) return stack([a, b], 0)
+  // theta, floored so two equal points give weights 1 - t and t instead of 0 / 0.
+  const theta = maximum(mul(expandDims(poincareDistance(a, b, options), -1), Math.sqrt(c)), 1e-12)
+  const t = reshape(linspace(0, 1, steps), [steps, ...shape.map(() => 1)])
+  // sinh(s theta) / sinh(theta) = exp(-(1 - s) theta) expm1(-2 s theta) / expm1(-2 theta), finite for any theta.
+  const weight = (s: Value): Value =>
+    mul(exp(mul(mul(sub(1, s), theta), -1)), div(expm1(mul(mul(s, theta), -2)), expm1(mul(theta, -2))))
+  const x = add(mul(weight(sub(1, t)), poincareToLorentz(a, options)), mul(weight(t), poincareToLorentz(b, options)))
+  const inside = sliceAxis(lorentzToPoincare(x, options), 0, 1, steps - 1)
+  return concat([expandDims(a, 0), inside, expandDims(b, 0)], 0)
 }
 
 /** Options of {@link projectToBall}. */
@@ -416,7 +434,7 @@ export function lorentzDistance(x: TensorLike, y: TensorLike, options: BallOptio
 export function poincareToLorentz(p: TensorLike, options: BallOptions = {}): Value {
   const c = curvatureOf('poincareToLorentz', options)
   const point = fl(p)
-  const shell = sub(1, mul(sq(point), c))
+  const shell = ballFactor(point, Math.sqrt(c))
   return concat([div(add(1, mul(sq(point), c)), mul(shell, Math.sqrt(c))), div(mul(point, 2), shell)], -1)
 }
 
