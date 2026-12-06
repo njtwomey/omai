@@ -1,8 +1,8 @@
 /**
  * Tabular reinforcement learning after Sutton and Barto, for environments small enough to keep a value per state or
  * state-action pair. TD control (Q-learning, SARSA, expected SARSA, n-step SARSA, SARSA(lambda) and double Q-learning),
- * Monte Carlo control, the planning learners Dyna-Q and prioritised sweeping, and TD(0) and TD(lambda) prediction of a
- * fixed policy's values; helpers read the learnt tables back as value, action-value and greedy-policy grids for
+ * Monte Carlo control, the planning learners Dyna-Q and prioritised sweeping, and TD(0), n-step TD and TD(lambda)
+ * prediction of a fixed policy's values; helpers read the learnt tables back as value, action-value and greedy-policy grids for
  * figures.
  */
 
@@ -926,6 +926,23 @@ export interface TdState {
   readonly z?: Float64Array
   /** The previous next-state value of true online TD(lambda). */
   readonly vOld?: number
+  /**
+   * The traces that weighted the latest update (TD(lambda) only). `z` is cleared when an episode ends, so on the
+   * last step of an episode this still holds the traces that weighted its TD error.
+   */
+  readonly lastTraces?: Float64Array
+  /** The steps whose n-step returns are not complete yet ({@link nStepTd} only), oldest first. */
+  readonly window?: readonly TdStep[]
+}
+
+/** A step remembered by {@link nStepTd} until its n-step return is complete. */
+export interface TdStep {
+  readonly s: number
+  readonly r: number
+  /** The state reached (the one whose value the return bootstraps from when the step is the last of the window). */
+  readonly s2: number
+  /** The step size the update of `s` uses, fixed when `s` was visited. */
+  readonly alpha: number
 }
 
 function predictionAgent<O>(
@@ -1074,7 +1091,78 @@ export function tdLambda<O>(env: TabularEnvLike<O>, options: TdLambdaOptions<O> 
       for (let j = 0; j < V.length; j++) V[j] = (V[j] ?? 0) + alpha * delta * (z[j] ?? 0)
     }
     const ended = t.terminated || t.truncated
-    return { ...s, V, z: ended ? new Float64Array(V.length) : z, vOld: ended ? 0 : v2, tdError: delta }
+    return { ...s, V, z: ended ? new Float64Array(V.length) : z, lastTraces: z, vOld: ended ? 0 : v2, tdError: delta }
+  })
+}
+
+/** Options of {@link nStepTd}. */
+export interface NStepTdOptions<O> extends TdOptions<O> {
+  /** Steps of reward before the bootstrap: a positive integer, or `Infinity` for every-visit Monte Carlo. */
+  readonly n: number
+}
+
+/**
+ * n-step TD prediction (Sutton and Barto, section 7.1): keeps the last n states and rewards and, at time t + n, moves
+ * `V(S_t)` towards the n-step return `G = R_{t+1} + gamma R_{t+2} + ... + gamma^{n-1} R_{t+n} + gamma^n V(S_{t+n})`.
+ * At the end of an episode the steps still waiting are updated with their truncated returns: a termination
+ * bootstraps from nothing, a truncation (a time limit) from `V` of the state reached. `n = 1` is {@link td0}, and
+ * `n = Infinity` is sequential every-visit Monte Carlo prediction with a constant (or scheduled) step size, applied
+ * as each episode ends. The step of `V(S_t)` is the one fixed when the state was visited.
+ *
+ * @param env - The environment.
+ * @param options - `n`, the policy to evaluate and follow, step size, discount, initial values and the observation
+ *   coding.
+ * @returns The agent; its values are `state.V` and the steps still waiting are `state.window`.
+ * @throws OmaiError with code `value` when `n` is neither a positive integer nor `Infinity`.
+ * @concept temporal-difference-learning
+ * @example
+ * ```ts
+ * import { nStepTd } from 'omai-engine/agents'
+ * import { riverSwim } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const agent = nStepTd(riverSwim.create(), { n: 2, alpha: 0.5, gamma: 0.5 })
+ * const t = { observation: 0, action: 0, reward: 1, nextObservation: 1, terminated: false, truncated: false }
+ * agent.learn(agent.init(key(0)), t, key(1)).window?.length // => 1
+ * ```
+ */
+export function nStepTd<O>(env: TabularEnvLike<O>, options: NStepTdOptions<O>): Agent<TdState, O, number> {
+  const n = options.n
+  if (!((Number.isInteger(n) && n >= 1) || n === Number.POSITIVE_INFINITY))
+    throw new OmaiError('value', 'nStepTd: n must be a positive integer or Infinity')
+  return predictionAgent('nStepTd', env, options, { n: Number.isFinite(n) ? n : 'Infinity' }, (s, t, alpha, gamma) => {
+    const V = s.V.slice()
+    // Move the value of the oldest step of `steps` towards its return, bootstrapping from `boot` after the last one.
+    const update = (steps: readonly TdStep[], boot: number): number => {
+      let g = 0
+      let discount = 1
+      for (const w of steps) {
+        g += discount * w.r
+        discount *= gamma
+      }
+      const first = steps[0] as TdStep
+      const delta = g + discount * boot - (V[first.s] ?? 0)
+      V[first.s] = (V[first.s] ?? 0) + first.alpha * delta
+      return delta
+    }
+    let delta = s.tdError
+    let window = s.window ?? []
+    const previous = window[window.length - 1]
+    if (previous !== undefined && previous.s2 !== t.s) {
+      // The experience does not continue the remembered steps: close them as if truncated.
+      for (let i = 0; i < window.length; i++) delta = update(window.slice(i), V[previous.s2] ?? 0)
+      window = []
+    }
+    window = [...window, { s: t.s, r: t.r, s2: t.s2, alpha }]
+    const boot = t.terminated ? 0 : (V[t.s2] ?? 0)
+    if (window.length === n) {
+      delta = update(window, boot)
+      window = window.slice(1)
+    }
+    if (t.terminated || t.truncated) {
+      for (let i = 0; i < window.length; i++) delta = update(window.slice(i), boot)
+      window = []
+    }
+    return { ...s, V, tdError: delta, window }
   })
 }
 

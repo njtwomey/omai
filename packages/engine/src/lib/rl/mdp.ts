@@ -418,8 +418,11 @@ export const sweepOrders: OptionTable<SweepOrder, SweepProperties> = optionTable
  *
  * @param mdp - The MDP.
  * @param policy - One action per state, or action probabilities per state.
- * @param options - `tol` (default 1e-12), `gamma` (default the MDP's) and the `sweep` order (default synchronous).
+ * @param options - `tol` (default 1e-12), `gamma` (default the MDP's), the `sweep` order (default synchronous) and
+ *   `init`, the values to start from (default zeros: a warm start from the values of the previous policy gives the
+ *   sweeps of modified policy iteration).
  * @returns The algorithm.
+ * @throws OmaiError with code `shape` when `init` does not have one value per state.
  * @concept policy-evaluation
  * @example
  * ```ts
@@ -432,17 +435,24 @@ export const sweepOrders: OptionTable<SweepOrder, SweepProperties> = optionTable
 export function policyEvaluationAlgorithm(
   mdp: TabularMdp,
   policy: TabularPolicy,
-  options: MdpSolveOptions & { readonly sweep?: SweepOrder } = {},
+  options: MdpSolveOptions & { readonly sweep?: SweepOrder; readonly init?: ArrayLike<number> } = {},
 ): Algorithm<PolicyEvaluationState, PolicyEvaluationPath> {
   const gamma = options.gamma ?? mdp.gamma
   const tol = options.tol ?? 1e-12
   const order = sweepOrders.make({ kind: options.sweep ?? 'synchronous' })
   const nS = mdp.nStates
   const { Rpi, Ppi } = policyChain(mdp, policy)
+  if (options.init !== undefined && options.init.length !== nS)
+    throw new OmaiError('shape', `policyEvaluationAlgorithm: init has ${options.init.length} values for ${nS} states`)
+  const start = options.init
   return {
     name: 'policyEvaluation',
     config: { nStates: nS, nActions: mdp.nActions, gamma, tol, sweep: order } as Json,
-    init: () => ({ V: new Float64Array(nS), delta: Number.POSITIVE_INFINITY, iteration: 0 }),
+    init: () => ({
+      V: start === undefined ? new Float64Array(nS) : Float64Array.from(start),
+      delta: Number.POSITIVE_INFINITY,
+      iteration: 0,
+    }),
     step: (s, ctx) => {
       const V = order === 'in-place' ? Float64Array.from(s.V) : new Float64Array(nS)
       const read = order === 'in-place' ? V : s.V
@@ -478,7 +488,8 @@ export function policyEvaluationAlgorithm(
  *
  * @param mdp - The MDP.
  * @param policy - One action per state, or action probabilities per state.
- * @param options - `method` (`'exact'` or `'iterative'`), tolerance, iteration cap, discount and the `sweep` order.
+ * @param options - `method` (`'exact'` or `'iterative'`), tolerance, iteration cap, discount, the `sweep` order and,
+ *   for the iterative method, the starting values `init`.
  * @returns The state values.
  * @throws OmaiError with code `value` when the exact system is singular (an improper policy with `gamma = 1`).
  * @concept policy-evaluation
@@ -492,7 +503,11 @@ export function policyEvaluationAlgorithm(
 export function policyEvaluation(
   mdp: TabularMdp,
   policy: TabularPolicy,
-  options: MdpSolveOptions & { readonly method?: 'exact' | 'iterative'; readonly sweep?: SweepOrder } = {},
+  options: MdpSolveOptions & {
+    readonly method?: 'exact' | 'iterative'
+    readonly sweep?: SweepOrder
+    readonly init?: ArrayLike<number>
+  } = {},
 ): number[] {
   const gamma = options.gamma ?? mdp.gamma
   const nS = mdp.nStates

@@ -100,6 +100,26 @@ describe('policyEvaluationAlgorithm', () => {
     expect(sweepOrders.names).toEqual(['synchronous', 'in-place'])
   })
 
+  it('starts from the values it is given: the exact values finish in one sweep, a warm start needs fewer than zeros', () => {
+    const policy = [1, 1, 0]
+    const exact = policyEvaluation(stochastic, policy)
+    const fromExact = runAlgorithm(policyEvaluationAlgorithm(stochastic, policy, { init: exact, tol: 1e-9 }), {
+      maxSteps: 1000,
+    })
+    expect(fromExact.steps).toBe(1)
+    for (const [i, v] of exact.entries()) expect(fromExact.state.V[i]).toBeCloseTo(v, 9)
+    const cold = runAlgorithm(policyEvaluationAlgorithm(stochastic, policy, { tol: 1e-9 }), { maxSteps: 1000 })
+    const nearby = exact.map((v, i) => v + (i === 0 ? 0.01 : -0.01))
+    const warm = runAlgorithm(policyEvaluationAlgorithm(stochastic, policy, { init: nearby, tol: 1e-9 }), {
+      maxSteps: 1000,
+    })
+    expect(warm.steps).toBeLessThan(cold.steps)
+    for (const [i, v] of exact.entries()) expect(warm.state.V[i]).toBeCloseTo(v, 7)
+    const viaFunction = policyEvaluation(stochastic, policy, { method: 'iterative', init: nearby, tol: 1e-12 })
+    for (const [i, v] of exact.entries()) expect(viaFunction[i]).toBeCloseTo(v, 9)
+    expect(() => policyEvaluationAlgorithm(stochastic, policy, { init: [0, 0] })).toThrow(/init has 2 values/)
+  })
+
   it('agrees with value iteration for the greedy policy and resumes from a JSON checkpoint', () => {
     const best = valueIteration(stochastic).policy
     const alg = policyEvaluationAlgorithm(stochastic, best)
