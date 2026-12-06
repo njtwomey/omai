@@ -1904,6 +1904,7 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   `ewmStd`).
 - `quantiles.ts`: `quantile` (the nine Hyndman-Fan methods), `median`, `iqr`, `percentileOfScore`, `ecdf` (with the
   Greenwood interval), `medianAbsoluteDeviation`.
+- `expectile.ts`: `expectile`, the exact tau-expectile of a weighted sample along an axis (the companion of `quantile`).
 - `histograms.ts`: `histogram`, `histogramBinEdges` (auto, Freedman-Diaconis, Scott, Sturges, Doane, Rice, sqrt,
   Knuth), `histogram2d`, `binnedStatistic`.
 - `correlation.ts`: `pearson`, `spearman`, `kendallTau` (tau-b and tau-c, O(n log n), exact null without ties), `cov`
@@ -3559,6 +3560,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   `behaviourPolicy`, `greedyPolicyOf`, `policyAgent`.
 - `rollout.ts`: rollouts as traced algorithms (episode events, optional frames), `runEpisode`, `evaluatePolicy`,
   `compareAgents` (common random numbers).
+- `_history.ts`: the append-only journals that the states of a training or rollout run share for their episode lists, so
+  a run of many short episodes costs time linear in the episodes (private).
 - `buffers.ts`: replay buffers (persistent, chunked), prioritised replay (sum trees), n-step buffers, on-policy rollout
   buffers, episode storage for sequence models.
 - `returns.ts`: discounted returns, GAE, TD targets, lambda returns, n-step returns, V-trace, Retrace.
@@ -3579,7 +3582,8 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `evaluation.ts`: aggregate metrics across runs (interquartile mean, optimality gap, probability of improvement) with
   bootstrap intervals, learning-curve aggregation.
 - `training.ts`: `trainAgent` (episodes or steps as a traced algorithm, checkpoints with doubling spacing, greedy
-  evaluation), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint).
+  evaluation), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
+  `recentEpisodes` (the last few returns and lengths of a state at a cost independent of the run length).
 
 ### 4.31 `games/`: game theory (nashpy, OpenSpiel)
 
@@ -7964,8 +7968,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `bandits.ts`: epsilon-greedy, UCB1, KL-UCB, Thompson sampling (Bernoulli and Gaussian), EXP3, LinUCB, linear Thompson
   sampling, gradient bandits, and the run of an agent on a bandit: `banditAlgorithm` (one pull per step, regret against the
   oracle, `banditContract`), `runBandit` (it run to the end), the slot `banditStrategies`.
-- `tabular.ts`: Q-learning, SARSA, expected SARSA, n-step SARSA, SARSA(lambda), Monte Carlo control, TD(0) and
-  TD(lambda), double Q-learning, Dyna-Q (and Dyna-Q+), prioritised sweeping.
+- `tabular.ts`: Q-learning, SARSA, expected SARSA, n-step SARSA, SARSA(lambda), Monte Carlo control, TD(0), n-step TD
+  (`nStepTd`, with `n = Infinity` every-visit Monte Carlo prediction) and TD(lambda), double Q-learning, Dyna-Q (and Dyna-Q+), prioritised sweeping.
 - `planning.ts`: value and policy iteration agents (solving the model at once, or a sweep at a time between
   episodes: `sweepingPlannerAgent`, which puts dynamic programming on a learning curve), MCTS agents, AlphaZero-style self-play with a small network,
   minimax agents. Its `alphaBeta` (negamax with a transposition table, bound flags and rewards on any move, untraced
@@ -7984,6 +7988,8 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `offline.ts`: offline datasets and the offline training algorithm, behaviour cloning.
 - `offline-q-learning.ts`: BCQ (discrete), CQL, naive offline DQN.
 - `offline-actor-critic.ts`: IQL, TD3+BC.
+- `offline-tabular.ts`: the count model of a transition dataset as a `TabularMdp` (`empiricalMdp`, with a rule for the
+  pairs never tried), tabular IQL (`tabularIqlAlgorithm`, `tabularIql`) and tabular behaviour cloning.
 - `decision-transformer.ts`: decision transformers.
 - `imitation.ts`: DAgger, GAIL, maximum-entropy inverse reinforcement learning.
 - `multi-agent.ts`: independent learners, minimax-Q (stage games solved exactly by `games.solveZeroSum`), self-play,

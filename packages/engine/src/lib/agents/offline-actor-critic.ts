@@ -6,7 +6,7 @@
  */
 
 import { argmaxOf, type Json, OmaiError } from '../base/index.ts'
-import { mse } from '../losses/index.ts'
+import { expectile, mse } from '../losses/index.ts'
 import { incrementalUpdate, type ParamTree } from '../optim/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
 import { categoricalPolicy, gaussianPolicy, type Transition } from '../rl/index.ts'
@@ -14,20 +14,17 @@ import {
   add,
   clip,
   concat,
-  less,
   logSoftmax,
   mean,
   minimum,
   mul,
   neg,
   reshape,
-  square,
   stack,
   sub,
   sum,
   toFlat,
   type Value,
-  where,
 } from '../tensor/index.ts'
 import type { RunOptions } from '../trace/index.ts'
 import { gradientStepWithTerms, optimiserOf, rowsTensor, type Spaces, vectorTensor } from './_common.ts'
@@ -110,7 +107,7 @@ export interface IqlState {
  * ```
  */
 export function expectileLoss(u: Value, tau: number): Value {
-  return mean(mul(where(less(u, 0), 1 - tau, tau), square(u)))
+  return expectile(0, u, { tau })
 }
 
 /**
