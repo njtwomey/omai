@@ -57,6 +57,61 @@ describe('reciprocalRankFusion', () => {
     })
   })
 
+  it('gives nothing for a document a retriever did not return (a non-finite score) and ranks the others among themselves', () => {
+    // Document 1 is not returned by the first list (-Infinity) and 3 gets NaN; the second list returns everything.
+    const first = [4, Number.NEGATIVE_INFINITY, 2, Number.NaN, 3]
+    const second = [1, 5, 2, 3, 4]
+    const fused = toArray(reciprocalRankFusion([first, second], { k: 0 })) as number[]
+    // First list returns documents 0, 4, 2 (ranks 1, 2, 3); second ranks 1, 4, 3, 2, 0 as 5, 1, 4, 2, 3.
+    expect(fused[0]).toBeCloseTo(1 + 1 / 5, 15)
+    expect(fused[1]).toBeCloseTo(1, 15)
+    expect(fused[2]).toBeCloseTo(1 / 3 + 1 / 4, 15)
+    expect(fused[3]).toBeCloseTo(1 / 3, 15)
+    expect(fused[4]).toBeCloseTo(1 / 2 + 1 / 2, 15)
+    // A document returned by no list scores 0, and a list of nothing but non-returned entries adds nothing.
+    expect(
+      toArray(
+        reciprocalRankFusion([
+          [Number.NEGATIVE_INFINITY, 1],
+          [Number.NaN, Number.NaN],
+        ]),
+      ),
+    ).toEqual([0, 1 / 61])
+  })
+
+  it('agrees with a brute-force sort of the returned documents on random matrices holding -Infinity, NaN and ties', () => {
+    let state = 987
+    const next = (): number => {
+      state = (state * 1103515245 + 12345) % 2147483648
+      return state / 2147483648
+    }
+    const entry = (): number => {
+      const u = next()
+      if (u < 0.25) return Number.NEGATIVE_INFINITY
+      if (u < 0.35) return Number.NaN
+      return Math.floor(next() * 5) - 2
+    }
+    const matrix = (q: number, p: number): number[][] =>
+      Array.from({ length: q }, () => Array.from({ length: p }, entry))
+    const lists = [matrix(6, 11), matrix(6, 11), matrix(6, 11), matrix(6, 11)]
+    const weights = [1, 0.5, 2, 1.5]
+    const k = 7
+    const expected = (lists[0] ?? []).map((_, q) => {
+      const fused = Array.from({ length: 11 }, () => 0)
+      lists.forEach((list, l) => {
+        const returned = (list[q] ?? []).map((s, j) => [s, j] as const).filter(([s]) => Number.isFinite(s))
+        returned.sort((a, b) => b[0] - a[0] || a[1] - b[1])
+        returned.forEach(([, j], rank) => {
+          fused[j] = (fused[j] ?? 0) + (weights[l] ?? 1) / (k + rank + 1)
+        })
+      })
+      return fused
+    })
+    const got = toArray(reciprocalRankFusion(lists, { k, weights })) as number[][]
+    for (const [q, row] of got.entries())
+      for (const [j, v] of row.entries()) expect(v).toBeCloseTo(expected[q]?.[j] ?? Number.NaN, 14)
+  })
+
   it('keeps the order of a single list and handles a vector as one query', () => {
     const scores = [0.2, 0.9, 0.4, 0.7]
     const fused = toArray(reciprocalRankFusion([scores])) as number[]
