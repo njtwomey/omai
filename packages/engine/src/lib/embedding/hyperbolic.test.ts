@@ -98,6 +98,25 @@ describe('sarkarEmbedding', () => {
     expect(large.average).toBeLessThan(0.1)
   })
 
+  it('stays distorted by about 1 at a large tau, where the points are within 1e-12 of the boundary (the distance keeps its logarithm)', () => {
+    const g = balancedTree(2, 3)
+    const tree = rootTree(g, 0)
+    const distances = floydWarshall(g).distance
+    // Every graph distance is tau times a number of edges, and Sarkar's points keep the ratio to it near 1 (the worst case
+    // is the siblings, 2 tau less a little): they are doubles, whose gap to the boundary is 1e-13 at tau 10 and about
+    // 1e-15 at tau 12, where the floor of 1e-15 on the denominator once gave distances under 0.01.
+    for (const [tau, bound] of [
+      [6, 1.05],
+      [10, 1.03],
+      [12, 1.05],
+    ] as const) {
+      const r = embeddingDistortion(distances, sarkarEmbedding(tree, { tau }))
+      expect(r.worst).toBeGreaterThan(1)
+      expect(r.worst).toBeLessThan(bound)
+      expect(r.average).toBeLessThan(0.05)
+    }
+  })
+
   it('rejects a non-positive tau', () => {
     expect(() => sarkarEmbedding(rootTree(pathGraph(3), 0), { tau: 0 })).toThrow(/tau/)
   })

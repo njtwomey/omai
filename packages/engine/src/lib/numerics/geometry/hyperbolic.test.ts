@@ -141,6 +141,88 @@ describe('Poincare distance', () => {
   })
 })
 
+/** 2^200 times a double, exactly (a double with 1e-14 or more of weight has no bits below 2^-100). */
+const scaled = (x: number): bigint => BigInt(x * 2 ** 200)
+
+/**
+ * The Poincare distance of two planar points (as the doubles they are) in exact integer arithmetic: 2 asinh of
+ * |u - v| / sqrt((1 - |u|^2)(1 - |v|^2)), the one rounding being the final conversion of the ratio.
+ */
+function exactDistance(u: readonly number[], v: readonly number[]): number {
+  const one = 1n << 400n
+  const square = (p: readonly number[]): bigint => scaled(p[0] as number) ** 2n + scaled(p[1] as number) ** 2n
+  const dx = scaled(u[0] as number) - scaled(v[0] as number)
+  const dy = scaled(u[1] as number) - scaled(v[1] as number)
+  const ratio = ((dx * dx + dy * dy) << 464n) / ((one - square(u)) * (one - square(v)))
+  return 2 * Math.asinh(Math.sqrt(Number(ratio) / 2 ** 64))
+}
+
+describe('Poincare distance near the boundary', () => {
+  /** Two points a distance gap inside the circle, at angles plus and minus 0.4 from the x axis (siblings of a deep node). */
+  const siblings = (gap: number): [number[], number[]] => {
+    const r = 1 - gap
+    return [
+      [r * Math.cos(0.4), r * Math.sin(0.4)],
+      [r * Math.cos(0.4), -r * Math.sin(0.4)],
+    ]
+  }
+
+  it('is the difference of the rapidities on a ray, down to a gap of 1e-14 from the boundary', () => {
+    const rapidity = (r: number): number => Math.log((1 + r) / (1 - r))
+    for (const gap of [1e-6, 1e-10, 1e-12, 1e-14]) {
+      const r = 1 - gap
+      const s = 1 - 1e-3
+      expect(item(poincareDistance([r, 0], [s, 0]))).toBeCloseTo(rapidity(r) - rapidity(s), 9)
+      expect(item(poincareDistance([r, 0], [-s, 0]))).toBeCloseTo(rapidity(r) + rapidity(s), 9)
+      expect(item(poincareDistance([0, r], [0, -r]))).toBeCloseTo(2 * rapidity(r), 9)
+    }
+  })
+
+  it('keeps the distance of two siblings at gaps of 1e-8, 1e-12 and 1e-14 (the floor of 1e-15 gave under 0.01)', () => {
+    // The points are doubles, so 1 - |u|^2 is known to about 1e-16 in absolute terms; the tolerance is that of the
+    // conditioning (the distance is a logarithm of the product of the two gaps).
+    for (const [gap, tolerance] of [
+      [1e-8, 1e-7],
+      [1e-12, 1e-3],
+      [1e-14, 3e-2],
+    ] as const) {
+      const [u, v] = siblings(gap)
+      const got = item(poincareDistance(u, v))
+      const exact = exactDistance(u, v)
+      expect(exact).toBeGreaterThan(20)
+      expect(Math.abs(got - exact)).toBeLessThan(tolerance)
+    }
+  })
+
+  it('is finite at the boundary and beyond it, and is 0 between a point and itself with a zero gradient', () => {
+    expect(Number.isFinite(item(poincareDistance([1, 0], [0, 1])))).toBe(true)
+    expect(Number.isFinite(item(poincareDistance([2, 0], [0, 0.5])))).toBe(true)
+    const same = [0.3, 0.2]
+    expect(item(poincareDistance(same, same))).toBeLessThan(1e-100)
+    const g = flat(grad((x: Value) => poincareDistance(x, same))(tensor(same)) as Value)
+    expect(g).toEqual([0, 0])
+  })
+
+  it('has a finite and correct gradient near the boundary: 2 / ((1 - r)(1 + r)) along a ray, and the closed form on siblings', () => {
+    for (const gap of [1e-8, 1e-12, 1e-14]) {
+      const r = 1 - gap
+      const g = flat(grad((x: Value) => poincareDistance(x, [0.5, 0]))(tensor([r, 0])) as Value)
+      const exact = 2 / ((1 - r) * (1 + r))
+      expect(Math.abs((g[0] as number) / exact - 1)).toBeLessThan(1e-9)
+      expect(g[1]).toBeCloseTo(0, 12)
+    }
+    for (const gap of [1e-6, 1e-8]) {
+      const [u, v] = siblings(gap)
+      const viaGrad = flat(grad((x: Value) => poincareDistance(x, v))(tensor(u)) as Value)
+      const closed = flat(poincareDistanceGradient(u, v))
+      for (const [i, value] of viaGrad.entries()) {
+        expect(Number.isFinite(value)).toBe(true)
+        expect(Math.abs(value - (closed[i] as number)) / Math.abs(closed[i] as number)).toBeLessThan(1e-5)
+      }
+    }
+  })
+})
+
 describe('exponential and logarithmic maps', () => {
   it('are inverse (property)', () => {
     fc.assert(
