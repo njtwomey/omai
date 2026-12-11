@@ -9,8 +9,9 @@ import { foldIn, type Key } from '../../random/index.ts'
 import { add, asTensor, isValue, mul, type TensorLike, type Value } from '../../tensor/index.ts'
 import { type ActivationName, activation } from '../functional/activations.ts'
 import { linear } from '../functional/linear.ts'
-import { emptyKVCache, GroupedQueryAttention, type GroupedQueryOutput, type KVCache } from '../module/attention.ts'
+import { GroupedQueryAttention, type GroupedQueryOutput, type KVCache } from '../module/attention.ts'
 import { Composite, ModuleList } from '../module/containers.ts'
+import { MultiHeadLatentAttention } from '../module/latent-attention.ts'
 import { Embedding, Linear } from '../module/layers.ts'
 import { type ApplyContext, childScope, initKey, type Module, type Params } from '../module/module.ts'
 import { LayerNorm, RMSNorm } from '../module/normalisation.ts'
@@ -152,6 +153,20 @@ export interface TransformerBlockOptions {
   readonly dropout?: number
   readonly bias?: boolean
   readonly softCap?: number
+  /**
+   * The self-attention: `'gqa'` (default; grouped-query attention, `numKvHeads` key-value heads) or `'mla'`
+   * (multi-head latent attention, which caches a latent of width `latent` and a rotary key of width `ropeWidth` per token
+   * instead of keys and values; `numKvHeads` does not apply, `rope` gives the base of the rotary key).
+   */
+  readonly attention?: 'gqa' | 'mla'
+  /** For `attention: 'mla'`: the width of the cached key-value latent. */
+  readonly latent?: number
+  /** For `attention: 'mla'`: the width of the decoupled rotary key (even). */
+  readonly ropeWidth?: number
+  /** For `attention: 'mla'`: compress the queries through a latent of this width too. */
+  readonly queryLatent?: number
+  /** For `attention: 'mla'`: decode with the up-projections absorbed. */
+  readonly absorb?: boolean
   readonly key?: Key
 }
 
@@ -213,9 +228,25 @@ export class TransformerBlock extends Composite<BlockInput | Value, BlockOutput>
         key: k(i),
       })
     const cross = options.crossAttention ?? false
+    const selfAttention = (): GroupedQueryAttention | MultiHeadLatentAttention => {
+      if (options.attention !== 'mla') return attn(1, false)
+      if (options.latent === undefined || options.ropeWidth === undefined)
+        throw new OmaiError('value', "TransformerBlock: attention 'mla' needs latent and ropeWidth")
+      return new MultiHeadLatentAttention(dim, numHeads, {
+        latent: options.latent,
+        ropeWidth: options.ropeWidth,
+        causal: options.causal ?? true,
+        ...(options.queryLatent === undefined ? {} : { queryLatent: options.queryLatent }),
+        ...(options.absorb === undefined ? {} : { absorb: options.absorb }),
+        ...(options.window === undefined ? {} : { window: options.window }),
+        ...(typeof options.rope === 'number' ? { rope: options.rope } : {}),
+        ...(options.softCap === undefined ? {} : { softCap: options.softCap }),
+        key: k(1),
+      })
+    }
     super({
       attn_norm: normOf(norm, dim, bias),
-      attn: attn(1, false),
+      attn: selfAttention(),
       ...(cross ? { cross_norm: normOf(norm, dim, bias), cross_attn: attn(3, true) } : {}),
       ffn_norm: normOf(norm, dim, bias),
       ffn: gated
@@ -326,10 +357,7 @@ export class TransformerStack extends Composite<StackInput | Value, StackOutput>
 
   /** Empty caches for a batch (one per block). */
   emptyCaches(batch: number): KVCache[] {
-    return this.blockList.map((b) => {
-      const attn = b.part<GroupedQueryAttention>('attn')
-      return emptyKVCache(batch, attn.numKvHeads, attn.headDim)
-    })
+    return this.blockList.map((b) => b.part<GroupedQueryAttention | MultiHeadLatentAttention>('attn').emptyCache(batch))
   }
 
   apply(params: Params, input: StackInput | Value, ctx: ApplyContext = {}): StackOutput {

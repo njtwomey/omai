@@ -331,6 +331,11 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     return isValue(x) || Array.isArray(x) ? { x: asTensor(x as TensorLike) } : x
   }
 
+  /** An empty cache for a batch: no positions of `numKvHeads` key and value heads. */
+  emptyCache(batch: number): KVCache {
+    return emptyKVCache(batch, this.numKvHeads, this.headDim)
+  }
+
   apply(params: Params, input: GroupedQueryInput, ctx: ApplyContext = {}): GroupedQueryOutput {
     const x = asTensor(input.x)
     const lin = (name: string, v: Value): Value => {
