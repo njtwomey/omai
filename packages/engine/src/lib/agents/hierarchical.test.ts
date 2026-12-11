@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fourRooms, makeFourRooms } from '../environments/index.ts'
 import { key } from '../random/index.ts'
-import { evaluatePolicy, greedyPolicyOf, make, trainAgent } from '../rl/index.ts'
+import { evaluatePolicy, greedyPolicyOf, make, tabularEnv, trainAgent } from '../rl/index.ts'
+import { scene } from '../scene/index.ts'
 import { discrete } from '../space/index.ts'
+import { oneHot, toFlat } from '../tensor/index.ts'
 import { FOUR_ROOMS } from '../worlds/index.ts'
 import {
+  type HierarchicalOption,
   hallwayOptions,
   intraOptionQLearning,
   optionCritic,
@@ -13,6 +16,7 @@ import {
   primitiveOptions,
   smdpQLearning,
   subgoalOption,
+  timeLimitedOption,
 } from './hierarchical.ts'
 import { qLearning } from './tabular.ts'
 
@@ -200,5 +204,74 @@ describe('option-critic (Bacon, Harb and Precup 2017)', () => {
   it('rejects an empty option set', () => {
     expect(() => smdpQLearning(makeFourRooms(), { options: [] })).toThrow(/at least one option/)
     expect(() => hallwayOptions({ ...makeFourRooms(), model: undefined } as never)).toThrow(/no model/)
+  })
+})
+
+describe('timeLimitedOption', () => {
+  // A corridor of ten cells; the option "always step right" never terminates by itself.
+  const corridor = tabularEnv({
+    id: 'Corridor-v0',
+    description: 'a corridor',
+    nStates: 10,
+    nActions: 2,
+    initial: toFlat(oneHot(0, 10)),
+    transitions: (s, a) => {
+      const next = Math.min(9, Math.max(0, s + (a === 1 ? 1 : -1)))
+      return [{ probability: 1, state: next, reward: next === 9 ? 1 : 0, terminated: next === 9 }]
+    },
+    render: () => scene(1, 1, []),
+  })
+  const right: HierarchicalOption = {
+    name: 'right',
+    initiation: () => true,
+    policy: () => [0, 1],
+    termination: () => 0,
+  }
+
+  it('stops an execution after k steps that the option would have run on', () => {
+    const lengths = (option: HierarchicalOption): number[] => {
+      const agent = smdpQLearning(corridor, { options: [option], epsilon: 0 })
+      const run = trainAgent(corridor, agent, { episodes: 1, seed: 0, checkpoints: false })
+      return [agent.stats?.(run.agent)?.['optionLength'] ?? -1, agent.stats?.(run.agent)?.['meanOptionLength'] ?? -1]
+    }
+    // Unlimited it runs until the episode ends, nine steps; limited to 3 it makes three executions of three.
+    expect(lengths(right)).toEqual([9, 9])
+    expect(lengths(timeLimitedOption(right, 3))).toEqual([3, 3])
+    expect(lengths(timeLimitedOption(right, 4))).toEqual([1, 9 / 3])
+  })
+
+  it('keeps the tighter of two limits, renames the option, and rejects a bad limit', () => {
+    const twice = timeLimitedOption(timeLimitedOption(right, 5), 8)
+    expect(twice.maxSteps).toBe(5)
+    expect(timeLimitedOption(right, 2).name).toBe('right (at most 2 steps)')
+    expect(timeLimitedOption(right, 2).policy(0)).toEqual([0, 1])
+    expect(() => timeLimitedOption(right, 0)).toThrow(/positive integer/)
+    expect(() => timeLimitedOption(right, 1.5)).toThrow(/positive integer/)
+  })
+})
+
+describe('hallwayOptions with the goal inside a room', () => {
+  it('route around the absorbing goal cell instead of stepping onto it', () => {
+    const goal: [number, number] = [3, 9]
+    const env = makeFourRooms({ goal, success: 1 })
+    const goalCell = cellIndex(goal[0], goal[1])
+    expect(goalCell).toBeGreaterThanOrEqual(0)
+    const toward = [
+      [-1, 0],
+      [0, 1],
+      [1, 0],
+      [0, -1],
+    ] as const
+    let checked = 0
+    for (const o of hallwayOptions(env)) {
+      for (const [a, [dr, dc]] of toward.entries()) {
+        // The cell next to the goal from which action a would step onto it.
+        const from = cellIndex(goal[0] - dr, goal[1] - dc)
+        if (from < 0 || !o.initiation(from)) continue
+        checked += 1
+        expect((o.policy(from) as number[]).indexOf(1)).not.toBe(a)
+      }
+    }
+    expect(checked).toBeGreaterThan(0)
   })
 })
