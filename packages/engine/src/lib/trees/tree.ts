@@ -36,6 +36,31 @@ export type FittedTree = {
   readonly missingLeft: boolean[]
   /** The category codes sent left by a categorical split (empty for numeric splits and leaves). */
   readonly categories: number[][]
+  /**
+   * CART's surrogate splits, per node, best first: when a row's value on `feature[i]` is missing, the first surrogate
+   * whose feature has a value decides the side (see {@link Surrogate}); a row none of them can place goes by
+   * `missingLeft[i]`. Absent from trees grown with `missing: 'direction'` (the default), whose missing values follow
+   * `missingLeft` alone.
+   */
+  readonly surrogates?: Surrogate[][]
+}
+
+/**
+ * A surrogate split of a node: a numeric test on another feature that mimics the node's primary split. A row with a value
+ * `v` of `feature` goes left when `v <= threshold` (or, with `flip`, when `v > threshold`).
+ */
+export type Surrogate = {
+  readonly feature: number
+  readonly threshold: number
+  /** Whether the test is reversed: rows with `v > threshold` go left. */
+  readonly flip: boolean
+  /** The share of the rows with a value on both features that it sends the way the primary split does. */
+  readonly agreement: number
+  /**
+   * Breiman's predictive measure of association: how much better than sending every row to the larger side of the primary
+   * split it does, `(agreement - majority) / (1 - majority)`, in (0, 1].
+   */
+  readonly association: number
 }
 
 /**
@@ -154,15 +179,40 @@ export function stumpTree(split: {
   }
 }
 
-function goesLeft(tree: FittedTree, node: number, v: number): boolean {
-  if (Number.isNaN(v)) return tree.missingLeft[node] === true
+/**
+ * Whether a row goes to the left child of an internal node: by its value on the node's feature, or, when that is
+ * missing, by the node's first surrogate split whose feature has a value, or else by `missingLeft`.
+ *
+ * @param tree - The tree.
+ * @param node - An internal node.
+ * @param data - The row-major feature values of the rows.
+ * @param base - The offset of the row in `data`.
+ * @returns Whether the row goes left.
+ * @example
+ * ```ts
+ * import { routesLeft, stumpTree } from 'omai-engine/trees'
+ * const tree = stumpTree({ feature: 0, threshold: 0.5, left: 0, right: 1 })
+ * routesLeft(tree, 0, [0.2], 0) // => true
+ * routesLeft(tree, 0, [0.9], 0) // => false
+ * ```
+ */
+export function routesLeft(tree: FittedTree, node: number, data: ArrayLike<number>, base: number): boolean {
+  const v = data[base + (tree.feature[node] ?? 0)] ?? 0
+  if (Number.isNaN(v)) {
+    for (const s of tree.surrogates?.[node] ?? []) {
+      const u = data[base + s.feature] ?? Number.NaN
+      if (!Number.isNaN(u)) return u <= s.threshold !== s.flip
+    }
+    return tree.missingLeft[node] === true
+  }
   const cats = tree.categories[node] ?? []
   if (cats.length > 0) return cats.includes(v)
   return v <= (tree.threshold[node] ?? 0)
 }
 
 /**
- * The leaf each row reaches (scikit-learn's `apply`). Missing values (NaN) follow the split's `missingLeft`.
+ * The leaf each row reaches (scikit-learn's `apply`). Missing values (NaN) follow the split's surrogate splits when the
+ * tree has them, else its `missingLeft`.
  *
  * @param tree - The tree.
  * @param x - Features `[m, d]`.
@@ -179,8 +229,7 @@ export function applyTree(tree: FittedTree, x: TensorLike): Int32Array {
   for (let i = 0; i < m.n; i++) {
     let node = 0
     while (!isLeaf(tree, node)) {
-      const v = m.data[i * m.d + (tree.feature[node] ?? 0)] ?? 0
-      node = goesLeft(tree, node, v) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
+      node = routesLeft(tree, node, m.data, i * m.d) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
     }
     out[i] = node
   }
@@ -205,8 +254,7 @@ export function decisionPath(tree: FittedTree, x: TensorLike): number[][] {
     const path = [0]
     let node = 0
     while (!isLeaf(tree, node)) {
-      const v = m.data[i * m.d + (tree.feature[node] ?? 0)] ?? 0
-      node = goesLeft(tree, node, v) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
+      node = routesLeft(tree, node, m.data, i * m.d) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
       path.push(node)
     }
     return path

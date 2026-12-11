@@ -28,7 +28,7 @@ import {
   type SplitSearch,
   searchSplits,
 } from './criteria.ts'
-import type { FittedTree } from './tree.ts'
+import type { FittedTree, Surrogate } from './tree.ts'
 
 /** How many features a split may look at: all, a count, a fraction, or sqrt / log2 of the number of features. */
 export type MaxFeatures = number | 'sqrt' | 'log2' | 'all'
@@ -57,6 +57,14 @@ export interface GrowOptions {
   readonly record?: number | 'all'
   /** Whether the record lists the training rows that reach each node (default false: only their number). */
   readonly recordRows?: boolean
+  /**
+   * How rows with a missing value are treated: `'direction'` (default) learns a side for them at every split;
+   * `'surrogate'` is CART's rule, scoring each feature on the rows that have it and placing the rows that lack the
+   * chosen one by surrogate splits on other features (see {@link surrogateSplits}).
+   */
+  readonly missing?: 'direction' | 'surrogate'
+  /** The most surrogate splits kept per node with `missing: 'surrogate'` (default 5). */
+  readonly maxSurrogates?: number
 }
 
 /**
@@ -73,6 +81,8 @@ export interface DecidedSplit {
   readonly decrease: number
   readonly categories?: readonly number[]
   readonly missingLeft: boolean
+  /** The surrogate splits of a tree grown with `missing: 'surrogate'`, best first. */
+  readonly surrogates?: readonly Surrogate[]
 }
 
 /** A node of a tree in growth: born with its rows and statistics, searched when popped (or at birth, best-first). */
@@ -213,6 +223,8 @@ export function growTreeAlgorithm(
         splitter: options.splitter,
         key: foldIn(key, 1),
         record: options.record ?? RECORDED,
+        ...(options.missing === undefined ? {} : { missing: options.missing }),
+        ...(options.maxSurrogates === undefined ? {} : { maxSurrogates: options.maxSurrogates }),
         ...(inherited === undefined ? {} : { orders: inherited }),
         ...(handDown
           ? {
@@ -248,6 +260,7 @@ export function growTreeAlgorithm(
         decrease: b.decrease,
         ...(b.categories === undefined ? {} : { categories: b.categories }),
         missingLeft: b.missingLeft,
+        ...(b.surrogates === undefined ? {} : { surrogates: b.surrogates }),
       },
       found: { left: b.leftRows, right: b.rightRows },
     }
@@ -406,6 +419,9 @@ export function treeOfState(state: GrowState, info: TreeInfo): FittedTree {
     weightedNSamples: range.map((n) => n.weight),
     missingLeft: range.map((n) => (internal(n) ? n.split?.missingLeft === true : false)),
     categories: range.map((n) => (internal(n) ? [...(n.split?.categories ?? [])] : [])),
+    ...(range.some((n) => internal(n) && n.split?.surrogates !== undefined)
+      ? { surrogates: range.map((n) => (internal(n) ? (n.split?.surrogates ?? []).map((s) => ({ ...s })) : [])) }
+      : {}),
   }
 }
 
@@ -453,6 +469,7 @@ export function treeRecordOf(
               left: finalOf.get(n.left) ?? -1,
               right: finalOf.get(n.right) ?? -1,
               missingLeft: split.missingLeft,
+              ...(split.surrogates === undefined ? {} : { surrogates: split.surrogates }),
               ...(split.categories === undefined ? {} : { categories: split.categories }),
             },
           }),

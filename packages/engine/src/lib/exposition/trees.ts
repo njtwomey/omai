@@ -48,6 +48,14 @@ export interface TreeNode {
     readonly categories?: readonly number[]
     /** Whether rows with a missing value go left. */
     readonly missingLeft?: boolean
+    /** The surrogate splits that place rows missing the split's feature (CART), best first. */
+    readonly surrogates?: readonly {
+      readonly feature: number
+      readonly threshold: number
+      readonly flip: boolean
+      readonly agreement: number
+      readonly association: number
+    }[]
     /** For a multiway split (ID3, C4.5, CHAID): every branch, with the category codes it takes. */
     readonly branches?: readonly { readonly child: number; readonly categories: readonly number[] }[]
   }

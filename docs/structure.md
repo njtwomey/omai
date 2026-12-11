@@ -6353,7 +6353,9 @@ importances, `treeToStructure`, `exportText`, and `TreeModel` and `treePredict` 
 extraction read; moved from `explain/shapley.ts`, which re-exports them). `criteria.ts` holds Gini, entropy (bits; the same
 as log loss), squared error, Friedman's improvement, absolute error, Poisson deviance and C4.5's gain ratio, and
 `searchSplits`: every threshold between consecutive values (or one random threshold, for extra trees), the best subset of
-the codes of a categorical feature, missing values sent to the better side, sample weights and leaf-size limits, with
+the codes of a categorical feature, missing values sent to the better side (or, with `missing: 'surrogate'`, CART's rule: a
+feature scored on the rows that have it, the rows that lack the chosen one placed by `surrogateSplits` of `surrogate.ts`,
+kept per node in `FittedTree.surrogates` and read by `routesLeft`), sample weights and leaf-size limits, with
 every candidate evaluated and the best few per feature (or every one) recorded; each feature is sorted once per feature
 matrix (the index is keyed by the matrix's storage, so members that read the matrix into views of their own share it) and a
 node orders its rows by their ranks, or keeps the order its parent had (with every feature searched and the best splitter
@@ -7546,7 +7548,9 @@ built from: `kernels`, `numerics/linalg`, `optim`, `learn`
 built from: `learn`, `metrics`, `scene` (tree structures)
 - `tree.ts`: the `FittedTree` data structure, prediction, `apply`, decision paths, node regions, `toStructure`, text export.
 - `criteria.ts`: Gini, entropy, log loss, squared error (two-pass), absolute error and Poisson criteria; exact and
-  histogram split search; surrogate splits.
+  histogram split search; the `missing: 'surrogate'` mode of the search (a feature scored on the rows that have it).
+- `surrogate.ts`: CART's surrogate splits (`surrogateSplits`: the other features' thresholds that agree most with a primary
+  split, ranked by association) that place the rows missing the split's feature.
 - `grow.ts`: depth-first, breadth-first and best-first growth (one node per step, traced), classifiers and regressors.
 - `classic.ts`: ID3, C4.5 (gain ratio, multiway splits, pruning) and CHAID, for comparison with CART.
 - `prune.ts`: cost-complexity paths and pruning, reduced-error pruning, impurity importances.

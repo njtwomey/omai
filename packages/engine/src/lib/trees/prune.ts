@@ -11,7 +11,7 @@ import { type PruningPath, pruningPath } from '../exposition/index.ts'
 import type { LearnData } from '../learn/estimator.ts'
 import { codesFor, matrixView, sampleWeightsOf, targetVector } from '../learn/validation.ts'
 import { type Algorithm, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { type FittedTree, isLeaf } from './tree.ts'
+import { type FittedTree, isLeaf, routesLeft } from './tree.ts'
 
 /** The state of {@link weakestLinkAlgorithm}: the subtree so far and the path walked. */
 export interface PruneState {
@@ -355,6 +355,9 @@ export function collapseTree(tree: FittedTree, isLeafNow: ArrayLike<number | boo
     weightedNSamples: keep.map((o) => tree.weightedNSamples[o] ?? 0),
     missingLeft: keep.map((o) => (leafNow(o) ? false : tree.missingLeft[o] === true)),
     categories: keep.map((o) => (leafNow(o) ? [] : [...(tree.categories[o] ?? [])])),
+    ...(tree.surrogates === undefined
+      ? {}
+      : { surrogates: keep.map((o) => (leafNow(o) ? [] : (tree.surrogates?.[o] ?? []).map((s) => ({ ...s })))) }),
   }
 }
 
@@ -440,14 +443,7 @@ export function reducedErrorAlgorithm(tree: FittedTree, held: LearnData): Algori
     let node = 0
     reach[0]?.push(i)
     while (!isLeaf(tree, node)) {
-      const v = m.data[i * m.d + (tree.feature[node] ?? 0)] ?? 0
-      const cats = tree.categories[node] ?? []
-      const left = Number.isNaN(v)
-        ? tree.missingLeft[node] === true
-        : cats.length > 0
-          ? cats.includes(v)
-          : v <= (tree.threshold[node] ?? 0)
-      node = left ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
+      node = routesLeft(tree, node, m.data, i * m.d) ? (tree.left[node] ?? 0) : (tree.right[node] ?? 0)
       reach[node]?.push(i)
     }
   }
