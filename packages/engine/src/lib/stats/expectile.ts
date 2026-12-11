@@ -2,32 +2,23 @@
  * The expectile of a sample, the least-squares counterpart of the quantile (Newey and Powell 1987): the value m that
  * minimises the asymmetric squared loss `sum w |tau - 1(x < m)| (x - m)^2`. The balance condition is piecewise linear
  * and decreasing in m, so the answer is exact: sort, accumulate the weights and the weighted values, find the piece
- * that holds the root and solve it. Samples are handled along an axis with tensor operations, so a whole table of
- * expectiles (one per row, for instance) costs one pass.
+ * that holds the root and solve it. Samples are handled along an axis, so a whole table of expectiles (one per row,
+ * for instance) costs one pass over plain buffers, which is what keeps a call on a small sample down to microseconds.
  */
 
 import { OmaiError } from '../base/index.ts'
 import {
-  add,
-  argsort,
   asTensor,
   cast,
-  cumsum,
-  div,
-  greater,
-  item,
-  minimum,
+  fromStorage,
   moveaxis,
   mul,
-  onesLike,
   primalOf,
   reshape,
-  squeeze,
-  sub,
   sum,
   type Tensor,
   type TensorLike,
-  takeAlongAxis,
+  toFlat,
 } from '../tensor/index.ts'
 
 /** Options of {@link expectile}. */
@@ -79,44 +70,90 @@ export function expectile(values: TensorLike, tau: number, options: ExpectileOpt
   const x = cast(asTensor(values), 'float64')
   const rank = x.shape.length
   const flat = options.axis === undefined
-  const w = options.weights === undefined ? onesLike(x) : cast(asTensor(options.weights), 'float64')
-  if (w.shape.length !== rank || w.shape.some((n, i) => n !== x.shape[i]))
+  const w = options.weights === undefined ? undefined : cast(asTensor(options.weights), 'float64')
+  if (w !== undefined && (w.shape.length !== rank || w.shape.some((n, i) => n !== x.shape[i])))
     throw new OmaiError(
       'shape',
       `expectile: weights ${JSON.stringify(w.shape)} do not match values ${JSON.stringify(x.shape)}`,
     )
-  if (options.weights !== undefined && item(sum(cast(greater(0, w), 'float64'))) > 0)
-    throw new OmaiError('value', 'expectile: weights must be non-negative')
   if (
     !flat &&
     !(Number.isInteger(options.axis) && (options.axis as number) >= -rank && (options.axis as number) < rank)
   )
     throw new OmaiError('shape', `expectile: axis ${options.axis} is not an axis of a ${rank}-dimensional input`)
   // The samples lie along the last axis from here on.
-  const xs0 = flat ? reshape(x, [-1]) : moveaxis(x, options.axis as number, -1)
-  const ws0 = flat ? reshape(w, [-1]) : moveaxis(w, options.axis as number, -1)
-  const n = xs0.shape[xs0.shape.length - 1] ?? 0
-  if (n === 0) return flat ? Number.NaN : primalOf(mul(sum(xs0, -1), Number.NaN))
-  const order = argsort(xs0, -1)
-  const xs = takeAlongAxis(xs0, order, -1)
-  const ws = takeAlongAxis(ws0, order, -1)
-  const wx = mul(ws, xs)
-  // Weight and weighted value strictly below each sorted position, and over the whole sample.
-  const below = sub(cumsum(ws, -1), ws)
-  const belowX = sub(cumsum(wx, -1), wx)
-  const total = sum(ws, -1, true)
-  const totalX = sum(wx, -1, true)
-  // The balance at m = x_i: tau * (value above - m * weight above) - (1 - tau) * (m * weight below - value below).
-  const above = sub(total, below)
-  const aboveX = sub(totalX, belowX)
-  const balance = sub(mul(sub(aboveX, mul(xs, above)), tau), mul(sub(mul(xs, below), belowX), 1 - tau))
-  // The balance falls as m rises: the root sits after the positions where it is still positive.
-  const k = minimum(sum(cast(greater(balance, 0), 'float64'), -1, true), n - 1)
-  const at = cast(k, 'int32')
-  const wl = takeAlongAxis(below, at, -1)
-  const wlx = takeAlongAxis(belowX, at, -1)
-  const num = add(mul(sub(totalX, wlx), tau), mul(wlx, 1 - tau))
-  const den = add(mul(sub(total, wl), tau), mul(wl, 1 - tau))
-  const m = squeeze(div(num, den), -1)
-  return flat ? item(m) : primalOf(m)
+  const xs = flat ? reshape(x, [-1]) : moveaxis(x, options.axis as number, -1)
+  const ws = w === undefined ? undefined : flat ? reshape(w, [-1]) : moveaxis(w, options.axis as number, -1)
+  const n = xs.shape[xs.shape.length - 1] ?? 0
+  const rows = n === 0 ? 0 : xs.shape.slice(0, -1).reduce((a, b) => a * b, 1)
+  if (n === 0) return flat ? Number.NaN : primalOf(mul(sum(xs, -1), Number.NaN))
+  const out = expectileRows(toFlat(primalOf(xs)), ws === undefined ? undefined : toFlat(primalOf(ws)), rows, n, tau)
+  return flat ? (out[0] ?? Number.NaN) : fromStorage(out, xs.shape.slice(0, -1), 'float64')
+}
+
+/**
+ * The tau-expectile of each of `rows` samples of length `n` stored one after the other: sort the sample, then run along
+ * it with the weight and the weighted value below each position until the balance
+ * `tau (value above - m weight above) - (1 - tau) (m weight below - value below)` changes sign, and solve the piece.
+ * It is a loop over plain buffers because on the small samples this is called with (a table of a few actions per state,
+ * inside an iteration) the dozens of tensor operations of the same arithmetic cost far more than the arithmetic does.
+ */
+function expectileRows(
+  x: readonly number[],
+  weights: readonly number[] | undefined,
+  rows: number,
+  n: number,
+  tau: number,
+): Float64Array {
+  const out = new Float64Array(rows)
+  const order = new Int32Array(n)
+  const cumW = new Float64Array(n)
+  const cumX = new Float64Array(n)
+  const sx = new Float64Array(n)
+  const sw = new Float64Array(n)
+  for (let r = 0; r < rows; r++) {
+    const base = r * n
+    for (let i = 0; i < n; i++) order[i] = i
+    // A stable insertion sort: the samples are short, and the order of equal values does not change the result.
+    for (let i = 1; i < n; i++) {
+      const oi = order[i] as number
+      const xi = x[base + oi] as number
+      let j = i - 1
+      while (j >= 0 && (x[base + (order[j] as number)] as number) > xi) {
+        order[j + 1] = order[j] as number
+        j--
+      }
+      order[j + 1] = oi
+    }
+    let runW = 0
+    let runX = 0
+    for (let i = 0; i < n; i++) {
+      const o = base + (order[i] as number)
+      const wi = weights === undefined ? 1 : (weights[o] as number)
+      if (wi < 0) throw new OmaiError('value', 'expectile: weights must be non-negative')
+      const xi = x[o] as number
+      sx[i] = xi
+      sw[i] = wi
+      runW += wi
+      runX += wi * xi
+      cumW[i] = runW
+      cumX[i] = runX
+    }
+    const total = cumW[n - 1] as number
+    const totalX = cumX[n - 1] as number
+    // The balance at m = x_i falls as m rises: the root sits after the positions where it is still positive.
+    let k = 0
+    for (let i = 0; i < n; i++) {
+      const below = (cumW[i] as number) - (sw[i] as number)
+      const belowX = (cumX[i] as number) - (sw[i] as number) * (sx[i] as number)
+      const m = sx[i] as number
+      const balance = tau * (totalX - belowX - m * (total - below)) - (1 - tau) * (m * below - belowX)
+      if (balance > 0) k++
+    }
+    k = Math.min(k, n - 1)
+    const wl = (cumW[k] as number) - (sw[k] as number)
+    const wlx = (cumX[k] as number) - (sw[k] as number) * (sx[k] as number)
+    out[r] = (tau * (totalX - wlx) + (1 - tau) * wlx) / (tau * (total - wl) + (1 - tau) * wl)
+  }
+  return out
 }
