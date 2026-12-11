@@ -2678,6 +2678,11 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
 - `diffusion-thresholding.ts`: keeping the clean-sample estimate in range: `thresholdX0` (a fixed interval, or Imagen's
   dynamic thresholding by a per-sample quantile of the absolute values), the samplers' `clipX0` option that takes either,
   and `dynamicThresholding`, the same rule as a model wrapper.
+- `diffusion-masked.ts`: discrete diffusion with an absorbing state: `maskingSchedule` (linear, cosine or your own: m(t),
+  m'(t) and the ELBO weight m'/m), `absorbingForward` (mask each token with probability m(t)), `uniformForward` (D3PM's
+  uniform transition), `maskedDiffusionLoss` (the weighted cross-entropy on the masked positions, the continuous-time
+  negative ELBO) and `unmaskSampler`, the parallel unmasking sampler as an `Algorithm` (random or by confidence, the rounds
+  counted by `nn`'s `maskSchedule`).
 - `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
   sampled end to end.
@@ -5163,6 +5168,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   penalty; the state keeps the best hypothesis and, with `recordTree`, the search tree of `BeamNode`s: id, parent, step,
   token, log-probabilities, kept), `speculative.ts` (speculative decoding with exact acceptance and residual resampling;
   each round recorded as a `SpeculativeRound`: drafts, acceptance probabilities, rejection, correction or bonus token).
+- `decoding/masked.ts` (inline): parallel decoding by unmasking: `maskSchedule` (the positions still masked after each
+  round of a MaskGIT-style decoder, from cosine, linear, square, cube or a function of the decoded share, falling by at least
+  one a round and ending at zero).
 - `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
   from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
   error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.
