@@ -7564,6 +7564,9 @@ built from: `trees`, `learn`, `losses`
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
   subsampling), staged predictions.
 - `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping).
+- `ngboost.ts`: natural gradient boosting of a predictive distribution (`ngboost`: normal, Laplace, log-normal and Poisson;
+  log score, or CRPS for the normal and Laplace; one tree per parameter per round; line search scalings; staged parameters;
+  `predictDistribution`) and `ngboostDerivatives` (a row's score, gradient, metric and natural gradient).
 - `newton-splits.ts`: the second-order split search laid open: `newtonSplitScan` (gain of every threshold of one feature from
   gradients and Hessians), `gradientHistogram`, `subtractHistogram` and `histogramSplits` (per-bin sums, the sibling by
   subtraction, the best split of each feature with the missing direction), and `lossDerivatives` (the per-row gradient and
