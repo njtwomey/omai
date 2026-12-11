@@ -42,6 +42,7 @@ import {
   where,
   zeros,
 } from '../tensor/index.ts'
+import { poincareSgd } from './_poincare-sgd.ts'
 
 /** The geometry a distance is measured in. */
 export type HyperbolicMetric = 'poincare' | 'lorentz' | 'euclidean'
@@ -308,6 +309,8 @@ export function poincareEmbedding(
   const metricOptions: MetricOptions = { curvature }
   const spatial = uniform(foldIn(key, 0), [n, d], { low: -0.001, high: 0.001 })
   let z: Value = geometry === 'lorentz' ? (manifold?.project(concat([zeros([n, 1]), spatial], 1)) as Value) : spatial
+  // The ball runs on plain buffers (the closed form of the same step); the other geometries go through autodiff.
+  const ball = geometry === 'poincare' ? poincareSgd(toFlat(spatial), n, d, curvature, 1e-5) : undefined
   onEpoch?.(0, z, Number.NaN)
   const losses: number[] = []
   const batches = Math.ceil(usable.length / batchSize)
@@ -329,6 +332,10 @@ export function poincareEmbedding(
         for (let j = 0; j < k; j++)
           candidates.push(pool[Math.floor((draws[(b * batchSize + q) * k + j] as number) * pool.length)] as number)
       }
+      if (ball !== undefined) {
+        total += ball.step(first, candidates, k, rate)
+        continue
+      }
       const firstIndex = fromStorage(Int32Array.from(first), [size], 'int32')
       const candidateIndex = fromStorage(Int32Array.from(candidates), [size, 1 + k], 'int32')
       const lossOf = (table: Value): Value => {
@@ -341,6 +348,7 @@ export function poincareEmbedding(
       total += item(value)
       z = manifold === undefined ? sub(z, mul(g, rate)) : manifold.retract(z, mul(manifold.gradient(z, g), -rate))
     }
+    if (ball !== undefined) z = fromStorage(Float64Array.from(ball.table), [n, d], 'float64')
     const mean = total / Math.max(usable.length, 1)
     losses.push(mean)
     onEpoch?.(epoch, z, mean)
