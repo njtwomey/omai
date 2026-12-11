@@ -86,8 +86,12 @@ export interface GradientBoostingVerbs extends Verbs, FittedFacts {
   readonly predictDistribution?: (x: TensorLike) => Distribution
   /** The raw predictions (log odds or scores for classifiers). */
   readonly decisionFunction: (x: TensorLike) => Tensor
-  /** The raw predictions after each stage, `[stages][m * K]`. */
+  /** The raw predictions after each stage, `[stages][m * K]`, in time linear in the stages. */
   readonly stagedDecisionFunction: (x: TensorLike) => Float64Array[]
+  /** The prediction after each stage (scikit-learn's `staged_predict`): one tensor per stage, as `predict` gives. */
+  readonly stagedPredict: (x: TensorLike) => Tensor[]
+  /** Classifiers: the class probabilities after each stage (scikit-learn's `staged_predict_proba`), `[m, classes]` each. */
+  readonly stagedPredictProba?: (x: TensorLike) => Tensor[]
   readonly nFeaturesIn: number
   readonly featureImportances: readonly number[]
 }
@@ -130,31 +134,76 @@ function probabilities(f: ArrayLike<number>, m: number, k: number, classes: numb
   return out
 }
 
+/**
+ * The raw predictions of the first `stages` stages on rows of x, and with `visit` also after each of them: the stages
+ * are added one by one to a running sum, so the predictions after every stage cost one pass over the stages, not one
+ * pass per stage. `visit` is given the running sum after each stage (a buffer reused by the next).
+ */
+function accumulateRaw(
+  p: GradientBoostingParams,
+  x: TensorLike,
+  stages: number,
+  visit?: (f: Float64Array, m: number) => void,
+): { readonly m: number; readonly f: Float64Array } {
+  const m = matrixView(x, 'gradientBoosting', { nFeatures: p.nFeatures, allowNaN: true }).n
+  const k = p.init.length
+  const f = new Float64Array(m * k)
+  for (let i = 0; i < m; i++) for (let c = 0; c < k; c++) f[i * k + c] = p.init[c] ?? 0
+  for (const stage of p.stages.slice(0, stages)) {
+    for (const [c, tree] of stage.entries()) {
+      const leaves = applyTree(tree, x)
+      for (let i = 0; i < m; i++)
+        f[i * k + c] = (f[i * k + c] ?? 0) + p.learningRate * (tree.value[leaves[i] ?? 0]?.[0] ?? 0)
+    }
+    visit?.(f, m)
+  }
+  return { m, f }
+}
+
 /** The raw predictions of the first `stages` stages on rows of x. */
 export function rawOf(
   p: GradientBoostingParams,
   x: TensorLike,
   stages: number = p.stages.length,
 ): { readonly m: number; readonly f: Float64Array } {
-  const m = matrixView(x, 'gradientBoosting', { nFeatures: p.nFeatures, allowNaN: true }).n
-  const k = p.init.length
-  const f = new Float64Array(m * k)
-  for (let i = 0; i < m; i++) for (let c = 0; c < k; c++) f[i * k + c] = p.init[c] ?? 0
-  for (const stage of p.stages.slice(0, stages))
-    for (const [c, tree] of stage.entries()) {
-      const leaves = applyTree(tree, x)
-      for (let i = 0; i < m; i++)
-        f[i * k + c] = (f[i * k + c] ?? 0) + p.learningRate * (tree.value[leaves[i] ?? 0]?.[0] ?? 0)
-    }
-  return { m, f }
+  return accumulateRaw(p, x, stages)
+}
+
+/**
+ * The raw predictions after each stage, `[stages][m * k]`, in time linear in the number of stages: the stages are added
+ * to one running sum and a copy is kept after each (the same sums, in the same order, as `rawOf` at each stage).
+ */
+export function stagedRawOf(p: GradientBoostingParams, x: TensorLike): Float64Array[] {
+  return stagedMap(p, x, (f) => f)
+}
+
+/** Something made from the raw predictions after each stage (`make` gets a copy of the running sum and the row count). */
+function stagedMap<T>(p: GradientBoostingParams, x: TensorLike, make: (f: Float64Array, m: number) => T): T[] {
+  const out: T[] = []
+  accumulateRaw(p, x, p.stages.length, (f, m) => out.push(make(Float64Array.from(f), m)))
+  return out
 }
 
 export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs {
   const classifier = p.classes.length > 0
   const k = p.init.length
+  const kc = p.classes.length
+  // What a prediction is, from the raw predictions of m rows: the same for the final model and for each stage.
+  const probaOf = (f: Float64Array, m: number): Tensor =>
+    fromStorage(probabilities(f, m, k, kc, p.loss), [m, kc], 'float64')
+  const labelsOf = (f: Float64Array, m: number): Tensor => {
+    const pr = probabilities(f, m, k, kc, p.loss)
+    return fromStorage(
+      Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.subarray(i * kc, (i + 1) * kc))] ?? 0),
+      [m],
+      'float64',
+    )
+  }
+  const valuesOf = (f: Float64Array, m: number): Tensor =>
+    fromStorage(p.loss === 'poisson' ? f.map(Math.exp) : f, [m], 'float64')
   const proba = (x: TensorLike): Tensor => {
     const { m, f } = rawOf(p, x)
-    return fromStorage(probabilities(f, m, k, p.classes.length, p.loss), [m, p.classes.length], 'float64')
+    return probaOf(f, m)
   }
   const importances = new Array<number>(p.nFeatures).fill(0)
   const trees = p.stages.flat()
@@ -165,7 +214,7 @@ export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs 
       const { m, f } = rawOf(p, x)
       return k === 1 ? fromStorage(f, [m], 'float64') : fromStorage(f, [m, k], 'float64')
     },
-    stagedDecisionFunction: (x: TensorLike) => p.stages.map((_, s) => rawOf(p, x, s + 1).f),
+    stagedDecisionFunction: (x: TensorLike) => stagedRawOf(p, x),
     nFeaturesIn: p.nFeatures,
     featureImportances: importances,
   }
@@ -174,22 +223,19 @@ export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs 
       ...common,
       predict: (x: TensorLike) => {
         const { m, f } = rawOf(p, x)
-        return fromStorage(p.loss === 'poisson' ? f.map(Math.exp) : f, [m], 'float64')
+        return valuesOf(f, m)
       },
+      stagedPredict: (x: TensorLike) => stagedMap(p, x, valuesOf),
     })
   return withDefaultScore('classifier', {
     ...common,
     predict: (x: TensorLike) => {
       const { m, f } = rawOf(p, x)
-      const pr = probabilities(f, m, k, p.classes.length, p.loss)
-      const kc = p.classes.length
-      return fromStorage(
-        Float64Array.from({ length: m }, (_, i) => p.classes[argmaxOf(pr.subarray(i * kc, (i + 1) * kc))] ?? 0),
-        [m],
-        'float64',
-      )
+      return labelsOf(f, m)
     },
+    stagedPredict: (x: TensorLike) => stagedMap(p, x, labelsOf),
     predictProba: proba,
+    stagedPredictProba: (x: TensorLike) => stagedMap(p, x, probaOf),
     predictDistribution: (x: TensorLike) => categorical({ probs: proba(x) }),
     classes: p.classes,
   })
