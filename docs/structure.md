@@ -4977,6 +4977,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `module/transformer.ts`: `TransformerEncoderLayer`, `TransformerDecoderLayer` (post- or pre-norm), the stacks
   `TransformerEncoder` and `TransformerDecoder`, `Transformer`, `squareSubsequentMask`.
 - `module/positional.ts`: `SinusoidalPositionalEncoding`, `LearnedPositionalEmbedding`, `RotaryEmbedding`.
+- `module/qk-norm.ts`: QK-norm (Dehghani et al. 2023; Gemma 3, Qwen 3): `qkNormParams` and `qkNormalise` (each head's queries or
+  keys normalised over the head dimension with a learned gain, RMS or layer form). `GroupedQueryAttention`, `TransformerBlock`,
+  `TransformerStack` and `TransformerLM` take it as the option `qkNorm: 'rms' | 'layer'`; it is applied after the projection and
+  before the rotary rotation, and keys are cached normalised.
 - `module/coordinate-encodings.ts`: `IdentityEncoding`, `FrequencyEncoding`, `FourierFeatureEncoding` (the frequency
   matrix fixed by a key) and `HashGridEncoding` (the table is the parameter), each with an `outputDim`.
 - `module/siren.ts`: `SineLayer` (sin(omega0 (W x + b)) with the paper's initialisation: first layer U(-1/n, 1/n), later

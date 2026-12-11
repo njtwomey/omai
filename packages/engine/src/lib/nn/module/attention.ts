@@ -30,6 +30,7 @@ import { linear } from '../functional/linear.ts'
 import { applyRotary, rotaryAngles } from '../functional/positional.ts'
 import { torchDefaultUniform, xavierNormal, xavierUniform } from '../init.ts'
 import { type ApplyContext, initKey, isTraining, Module, type Params, tap } from './module.ts'
+import { type QkNorm, qkNormalise, qkNormParams } from './qk-norm.ts'
 
 /** The input of {@link MultiheadAttention}: a query (self-attention) or a record with key, value and masks. */
 export interface AttentionInput {
@@ -252,6 +253,11 @@ export interface GroupedQueryOptions {
   /** Head width (default embedDim / numHeads). */
   readonly headDim?: number
   readonly bias?: boolean
+  /**
+   * Normalise each head's queries and keys over the head dimension with a learned gain (QK-norm, Gemma 3 and Qwen 3), after
+   * the projections and before the rotation: `'rms'` or `'layer'`. Adds the parameters `q_norm` and `k_norm`.
+   */
+  readonly qkNorm?: QkNorm
   /** Causal self-attention (default true). */
   readonly causal?: boolean
   /** Sliding-window size. */
@@ -288,6 +294,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
   readonly numKvHeads: number
   readonly headDim: number
   readonly bias: boolean
+  readonly qkNorm: QkNorm | undefined
   readonly causal: boolean
   readonly window: number | undefined
   readonly rope: number | false
@@ -303,6 +310,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
       throw new OmaiError('value', `GroupedQueryAttention: ${numHeads} heads do not divide into ${this.numKvHeads}`)
     this.headDim = options.headDim ?? embedDim / numHeads
     this.bias = options.bias ?? false
+    this.qkNorm = options.qkNorm
     this.causal = options.causal ?? true
     this.window = options.window
     this.rope = options.rope === undefined ? 10000 : options.rope
@@ -323,6 +331,9 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
       q_proj: lin(foldIn(key, 0), q, e),
       k_proj: lin(foldIn(key, 1), kv, e),
       v_proj: lin(foldIn(key, 2), kv, e),
+      ...(this.qkNorm === undefined
+        ? {}
+        : { q_norm: qkNormParams(this.qkNorm, this.headDim), k_norm: qkNormParams(this.qkNorm, this.headDim) }),
       o_proj: lin(foldIn(key, 3), e, q),
     }
   }
@@ -341,6 +352,10 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     let q = splitHeads(lin('q_proj', x), this.numHeads)
     let k = splitHeads(lin('k_proj', source), this.numKvHeads)
     const v = splitHeads(lin('v_proj', source), this.numKvHeads)
+    if (this.qkNorm !== undefined) {
+      q = qkNormalise(q, params['q_norm'] as Params, this.qkNorm)
+      k = qkNormalise(k, params['k_norm'] as Params, this.qkNorm)
+    }
     const past = input.context === undefined ? (input.cache?.keys.shape[2] ?? 0) : 0
     if (this.rope !== false && input.context === undefined) {
       const l = x.shape[1] ?? 0
