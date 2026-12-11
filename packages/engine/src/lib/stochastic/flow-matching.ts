@@ -48,6 +48,7 @@ import {
   stateFromJson,
   stateToJson,
 } from '../trace/index.ts'
+import { sampleColumn } from './_columns.ts'
 import type { ScoreNetwork } from './diffusion-training.ts'
 import { type FlowPath, flowPathCoefficients } from './flow-paths.ts'
 
@@ -142,10 +143,6 @@ export function minibatchCoupling(x0: TensorLike, x1: TensorLike): Value {
   return take(a, argsort(tensor(colInd)), 0)
 }
 
-/** A column of one value per sample, shaped to broadcast against samples of the given shape. */
-const perSample = (values: readonly number[], shape: readonly number[]): Value =>
-  reshape(tensor(values), [values.length, ...shape.slice(1).map(() => 1)])
-
 /**
  * A conditional flow-matching batch: noise paired with the data (independently or by minibatch optimal transport), a time
  * per sample, the point x_t = a(t) x_0 + b(t) x_1 on the path and the target velocity a'(t) x_0 + b'(t) x_1, whose
@@ -176,7 +173,7 @@ export function flowMatchingBatch(x1: TensorLike, k: Key, options: FlowMatchingO
     options.path ?? 'linear',
     options.sigmaMin === undefined ? {} : { sigmaMin: options.sigmaMin },
   )
-  const at = (fn: (t: number) => number): Value => perSample(times.map(fn), data.shape)
+  const at = (fn: (t: number) => number): Value => sampleColumn(times, data.shape, fn)
   return {
     x0,
     x1: data,

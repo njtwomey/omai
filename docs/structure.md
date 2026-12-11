@@ -2695,6 +2695,16 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   independent or minibatch-optimal-transport coupling, uniform or logit-normal times), `flowMatchingLoss` of a velocity
   model, `flowMatchingTrainer` (the `Algorithm`) and `trainFlowMatching`, `networkFlow`, and `reflowPairs`, the
   coupling of a reflow round (noise paired with the end points of the current flow).
+- `few-step.ts`: few-step generation in EDM's noise-level parameterisation: `ddimStep` and `heunStep` with a noise level
+  per sample (and `ddimSample` through a grid), the consistency-model scalings (`consistencyParameterisation`,
+  `preconditionedDenoiser`), `consistencyDistillationLoss` and `consistencyTrainingLoss` (l2 or pseudo-Huber),
+  `consistencySample` (single or multistep with re-noising) and `progressiveDistillationTarget`.
+- `few-step-training.ts`: `denoiserNetwork` and `networkDenoiser` (an MLP with EDM or consistency preconditioning),
+  `consistencyTrainer` (distillation with a teacher or training without, an EMA target by `incrementalUpdate`) and
+  `progressiveDistillation` (an `Algorithm` over rounds that halve the sampler's steps) with `distilProgressive`, which
+  keeps each round's student.
+- `mean-flow.ts`: average-velocity models: `meanFlowTarget` (v + (t - r)(v . grad u + d_r u) by one `jvp`),
+  `meanFlowLoss`, `meanFlowNetwork`, and `shortcutTarget` (one step equals two half steps).
 - `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`; also the velocity
   network of flow matching), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
