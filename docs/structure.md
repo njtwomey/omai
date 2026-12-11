@@ -5165,7 +5165,22 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   round per step; per-player loss and gradient norm on the tape; buffers carried; frozen players skipped),
   `ganAlgorithm` (generator and discriminator or critic with `nCritic`, the objectives of `losses/generative`, the WGAN-GP
   penalty, spectrally normalised layers through `SpectralNorm`, and the tracks `gan/discriminatorAccuracy`,
-  `gan/wasserstein`, `gan/penalty`, `gan/samples`) and `modeCoverage` (modes of a known mixture reached by samples).
+  `gan/wasserstein`, `gan/penalty`, `gan/samples`) and `modeCoverage` (modes of a known mixture reached by samples);
+  `ganAlgorithm` also takes the zero-centred R1 and R2 penalties (`r1`, `r2`, lazily every `regulariseEvery` updates
+  with the weight times that, tracks `gan/r1`, `gan/r2`) and conditional GANs (`classes`, `sampleReal` returning
+  `{ x, y }`, `sampleLabels`, the label shown to the discriminator by `conditioning`: concatenation, projection or an
+  auxiliary classifier head; the samples track cycles through the classes).
+- `training/cycle-gan.ts`: `cycleGanAlgorithm` (CycleGAN: two generators and two discriminators as four players of an
+  alternating run, least-squares objective by default, the cycle-consistency and optional identity L1 terms, the
+  replay pool of past generated samples held in the state, tracks `cycle/errorA`, `cycle/errorB`, the identity errors
+  and the translations of a fixed batch) and `updateReplayPool` (the pool's fill and random replacement).
+- `training/critic.ts`: `criticAlgorithm` (a critic fitted alone against fixed generated samples, the generator frozen;
+  the estimate E f(real) - E f(fake) and the slope at the generated samples on the tape) and `fitCritic` (runs it and
+  returns the fitted critic with the estimate trace; with `optim.emd` on the same samples it is the WGAN comparison of
+  estimate and exact distance).
+- `training/dirac-gan.ts`: the Dirac GAN of Mescheder et al. (data at 0, generator output theta, linear discriminator
+  psi x): `diracGradients`, `diracField` (the vector field over a grid, by `vmap`) and `diracGan` (the trajectory under
+  simultaneous or alternating steps, any `GanObjective`, an R1 weight).
 - `training/serialise.ts`: `saveState`/`loadState` and `stateToText`/`stateFromText` (parameters and buffers as JSON
   with dtype and shape), `loadTorchStateDict` (weights exported by the oracle, with renaming).
 - `adversarial.ts`: attacks and adversarial training on any logits function: `fgsm`, `pgd` (random start inside an

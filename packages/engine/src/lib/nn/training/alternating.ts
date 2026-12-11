@@ -3,30 +3,44 @@
  * optimiser and its loss, which may read every player's parameters) through a schedule of rounds, with each player's
  * loss and gradient norm on the tape; `ganAlgorithm` is the generator and discriminator (or critic) pair on top of it,
  * with the discriminator stepped `nCritic` times per generator step, the objectives of `losses/generative` (minimax,
- * non-saturating, Wasserstein, hinge, least squares), the gradient penalty of WGAN-GP, and the discriminator's accuracy,
- * the Wasserstein estimate and generated samples as tracks; `modeCoverage` measures how many modes of a known mixture
+ * non-saturating, Wasserstein, hinge, least squares), the gradient penalty of WGAN-GP, the zero-centred R1 and R2
+ * penalties (lazily if asked), conditional GANs (concatenated label, projection or auxiliary classifier) and the
+ * discriminator's accuracy, the Wasserstein estimate and generated samples as tracks; `modeCoverage` measures how many modes of a known mixture
  * the samples reach. One round is one session step. The single-module trainer of the learn base is
  * `training/fit.ts`; this is its counterpart for alternating objectives.
  */
 
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
-import { discriminatorLoss, type GanObjective, generatorLoss, gradientPenalty } from '../../losses/index.ts'
+import {
+  crossEntropy,
+  discriminatorLoss,
+  type GanObjective,
+  generatorLoss,
+  gradientPenalty,
+  r1Penalty,
+} from '../../losses/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm } from '../../optim/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
   add,
+  arange,
   asTensor,
   cast,
+  concat,
   greater,
   item,
   less,
   mean,
+  mod,
   mul,
+  oneHot,
   primalOf,
   reshape,
   retain,
+  sliceAxis,
   sub,
+  sum,
   type Tensor,
   treeLeaves,
   treeMap,
@@ -50,6 +64,8 @@ export interface PlayerScope {
   apply(name: string, params: Params, x: Value): Value
   /** A key for this player's step (interpolation points, noise). */
   readonly key: Key
+  /** The updates this player has taken before this one (0 at its first), for a term applied every k-th update. */
+  readonly updates: number
 }
 
 /** One participant: a module, the optimiser that trains it, and the loss it minimises. */
@@ -148,6 +164,7 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
     const captured: Record<string, Params> = {}
     const scope: PlayerScope = {
       key: foldIn(key, 1),
+      updates: s.updates[player.name] ?? 0,
       apply: (name, params, x) => {
         const m = modules.get(name)
         if (m === undefined) throw new OmaiError('value', `no player ${name}`)
@@ -227,7 +244,13 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
 export type GanPlayer = 'generator' | 'discriminator'
 
 /** The paths a GAN run logs besides the per-player ones. */
-export type GanPath = 'gan/discriminatorAccuracy' | 'gan/wasserstein' | 'gan/penalty' | 'gan/samples'
+export type GanPath =
+  | 'gan/discriminatorAccuracy'
+  | 'gan/wasserstein'
+  | 'gan/penalty'
+  | 'gan/r1'
+  | 'gan/r2'
+  | 'gan/samples'
 
 /** The paths of {@link ganAlgorithm}. */
 export type GanRunPath = AlternatingPath<GanPlayer> | GanPath
@@ -248,19 +271,43 @@ export const ganContract: Contract<AlternatingState, GanRunPath> = defineContrac
     description: 'the critic’s estimate of the Wasserstein distance, E D(real) - E D(fake)',
   }),
   'gan/penalty': scalar({ description: 'the gradient penalty (weight included) on a fresh batch' }),
-  'gan/samples': tensorSource({ role: 'state', description: 'generated samples from a fixed noise batch' }),
+  'gan/r1': scalar({ description: 'the R1 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of real samples' }),
+  'gan/r2': scalar({ description: 'the R2 penalty (gamma / 2) E |grad D(x)|^2 on a fresh batch of generated samples' }),
+  'gan/samples': tensorSource({
+    role: 'state',
+    description: 'generated samples from a fixed noise batch (a conditional GAN: row i has class i mod classes)',
+  }),
 })
+
+/** Real samples with their class labels, what a conditional GAN's `sampleReal` returns. */
+export interface LabelledSamples {
+  /** The samples `[n, d]`. */
+  readonly x: Value
+  /** The class of each sample `[n]`, integers in `0..classes - 1`. */
+  readonly y: Value
+}
+
+/** How a conditional GAN's discriminator sees the label. */
+export type GanConditioning = 'concatenate' | 'projection' | 'auxiliary'
 
 /** Options of {@link ganAlgorithm}. */
 export interface GanOptions {
+  /** The generator; a conditional GAN's takes `noiseDim + classes` inputs: the noise and the one-hot label. */
   readonly generator: Module<Value, Value>
+  /**
+   * The discriminator. Unconditional: `d` inputs, one output. Conditional, by `conditioning`: 'concatenate' takes `d +
+   * classes` inputs (the sample and the one-hot label) and gives one output; 'projection' takes `d` inputs and gives
+   * `1 + classes` outputs, the logit being output 0 plus output `1 + y` (the projection e_y . phi(x) of Miyato and
+   * Koyama, 2018, with the label embedding the last layer's weights); 'auxiliary' takes `d` inputs and gives `1 +
+   * classes` outputs, output 0 the logit and the rest the class logits of AC-GAN (Odena et al., 2017).
+   */
   readonly discriminator: Module<Value, Value>
   readonly generatorOptimizer: GradientTransformation
   readonly discriminatorOptimizer: GradientTransformation
   /** The noise dimension. */
   readonly noiseDim: number
-  /** Real samples `[n, ...]` from a key. */
-  readonly sampleReal: (n: number, key: Key) => Value
+  /** Real samples `[n, ...]` from a key; for a conditional GAN, `{ x, y }` with the class of each sample. */
+  readonly sampleReal: (n: number, key: Key) => Value | LabelledSamples
   readonly batchSize: number
   readonly rounds: number
   /** Default Wasserstein. */
@@ -269,6 +316,25 @@ export interface GanOptions {
   readonly nCritic?: number
   /** Weight of the WGAN-GP gradient penalty (default 10 for Wasserstein, else 0). */
   readonly gradientPenalty?: number
+  /** Weight gamma of the R1 penalty (gamma / 2) E |grad D|^2 on real samples (Mescheder et al., 2018; default 0). */
+  readonly r1?: number
+  /** Weight gamma of the R2 penalty, the same on generated samples (default 0). */
+  readonly r2?: number
+  /**
+   * Lazy regularisation (StyleGAN2): apply R1 and R2 only on every k-th discriminator update, with their weights times k,
+   * so the penalty costs a k-th as much and acts as strongly on average (default 1). On those updates the penalty is
+   * added to the adversarial loss.
+   */
+  readonly regulariseEvery?: number
+  /** The number of classes of a conditional GAN (default: unconditional). */
+  readonly classes?: number
+  /** How the discriminator sees the label of a conditional GAN (default 'concatenate'). */
+  readonly conditioning?: GanConditioning
+  /**
+   * The labels of the generated samples of a step, `[n]` integers (default: the labels of the real batch, so every class
+   * is generated as often as the data holds it). The gradient penalty is taken at interpolates carrying the real labels.
+   */
+  readonly sampleLabels?: (n: number, key: Key) => Value
   /** Samples used for the tracks (default 256). */
   readonly evalBatch?: number
   /** Generated samples kept per tracked round (default 256). */
@@ -279,19 +345,38 @@ export interface GanOptions {
 
 interface GanBatch {
   readonly real: Value
+  /** The classes of the real samples (a conditional GAN). */
+  readonly realY: Value | undefined
   readonly z: Value
+  /** The classes of the generated samples (a conditional GAN). */
+  readonly fakeY: Value | undefined
 }
+
+/** A sample draw with its labels, if it has any. */
+interface Drawn {
+  readonly x: Value
+  readonly y: Value | undefined
+}
+
+const isLabelled = (r: Value | LabelledSamples): r is LabelledSamples => !('shape' in r)
+
+/** The first output of each row, `[n]`. */
+const firstColumn = (out: Value): Value => reshape(sliceAxis(out, 1, 0, 1), [-1])
 
 /**
  * A GAN as an alternating run: the discriminator (a critic for the Wasserstein objective) takes `nCritic` updates on
- * fresh real and generated batches, with the gradient penalty at interpolates (WGAN-GP) when asked, then the generator
- * takes one on the discriminator's current opinion. Logs both losses and gradient norms, the discriminator's accuracy,
- * the critic's Wasserstein estimate E D(real) - E D(fake), the penalty, and generated samples from fixed noise. Wrap the
+ * fresh real and generated batches, with the gradient penalty at interpolates (WGAN-GP) and the zero-centred R1 and R2
+ * penalties (lazily if asked) when set, then the generator takes one on the discriminator's current opinion. A conditional
+ * GAN (`classes`) generates from the noise and a one-hot label and shows the discriminator the label by concatenation, by
+ * projection or by an auxiliary classifier head. Logs both losses and gradient norms, the discriminator's accuracy, the
+ * critic's Wasserstein estimate E D(real) - E D(fake), the penalties, and generated samples from fixed noise. Wrap the
  * discriminator's layers in `SpectralNorm` for the spectrally normalised alternative to the penalty.
  *
- * @param options - Modules, optimisers, data, objective and schedule knobs.
+ * @param options - Modules, optimisers, data, objective, penalties, conditioning and schedule knobs.
  * @returns The algorithm; one step is one round.
+ * @throws OmaiError with code `value` when `classes` is set and `sampleReal` returns no labels.
  * @concept generative-adversarial-networks
+ * @index algorithm A GAN as an alternating run: critics, penalties (GP, R1, R2), conditioning, tracks.
  * @example
  * ```ts
  * import { ganAlgorithm, mlp } from 'omai-engine/nn'
@@ -309,22 +394,60 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, G
   const wasserstein = objective === 'wasserstein'
   const nCritic = options.nCritic ?? (wasserstein ? 5 : 1)
   const penalty = options.gradientPenalty ?? (wasserstein ? 10 : 0)
+  const [r1, r2] = [options.r1 ?? 0, options.r2 ?? 0]
+  const every = Math.max(1, Math.round(options.regulariseEvery ?? 1))
   const evalN = options.evalBatch ?? 256
   const sampleN = options.sampleCount ?? 256
   const trackEvery = Math.max(1, options.trackEvery ?? 1)
-  const critic =
-    (scope: PlayerScope, params: Params) =>
+  const classes = options.classes
+  const conditioning = options.conditioning ?? 'concatenate'
+  const code = (y: Value | undefined): Value => oneHot(y as Value, classes as number)
+  const draw = (n: number, key: Key): Drawn => {
+    const r = options.sampleReal(n, key)
+    if (isLabelled(r)) return { x: r.x, y: classes === undefined ? undefined : r.y }
+    if (classes !== undefined)
+      throw new OmaiError('value', 'ganAlgorithm: classes is set, so sampleReal must return { x, y }')
+    return { x: r, y: undefined }
+  }
+  const labelsFor = (n: number, key: Key, real: Value | undefined): Value | undefined =>
+    classes === undefined ? undefined : options.sampleLabels === undefined ? real : options.sampleLabels(n, key)
+  /** The generator's input: the noise, with the one-hot label of a conditional GAN. */
+  const noiseOf = (z: Value, y: Value | undefined): Value => (classes === undefined ? z : concat([z, code(y)], 1))
+  /** The discriminator's output at samples with labels, through an `apply` of its module. */
+  const outputs = (apply: (x: Value) => Value, x: Value, y: Value | undefined): Value =>
+    apply(classes !== undefined && conditioning === 'concatenate' ? concat([x, code(y)], 1) : x)
+  /** The logit of the outputs of samples with labels. */
+  const logit = (out: Value, y: Value | undefined): Value => {
+    if (classes === undefined) return reshape(out, [-1])
+    if (conditioning === 'projection')
+      return add(firstColumn(out), sum(mul(sliceAxis(out, 1, 1, 1 + classes), code(y)), 1))
+    return firstColumn(out)
+  }
+  const criticOf =
+    (apply: (x: Value) => Value, y: Value | undefined) =>
     (x: Value): Value =>
-      reshape(scope.apply('discriminator', params, x), [-1])
+      logit(outputs(apply, x, y), y)
+  const classLoss = (out: Value, y: Value | undefined): Value =>
+    crossEntropy(sliceAxis(out, 1, 1, 1 + (classes as number)), y as Value)
+  const auxiliary = classes !== undefined && conditioning === 'auxiliary'
+
   const discriminator: Player<GanBatch> & { name: 'discriminator' } = {
     name: 'discriminator',
     module: options.discriminator,
     optimizer: options.discriminatorOptimizer,
     loss: (own, all, batch, scope) => {
-      const fake = scope.apply('generator', all['generator'] as Params, batch.z)
-      const d = critic(scope, own)
-      let l = discriminatorLoss(d(batch.real), d(fake), { objective })
-      if (penalty > 0) l = add(l, gradientPenalty(d, batch.real, fake, { weight: penalty, key: scope.key }))
+      const apply = (x: Value): Value => scope.apply('discriminator', own, x)
+      const fake = scope.apply('generator', all['generator'] as Params, noiseOf(batch.z, batch.fakeY))
+      const outReal = outputs(apply, batch.real, batch.realY)
+      const outFake = outputs(apply, fake, batch.fakeY)
+      let l = discriminatorLoss(logit(outReal, batch.realY), logit(outFake, batch.fakeY), { objective })
+      if (penalty > 0)
+        l = add(l, gradientPenalty(criticOf(apply, batch.realY), batch.real, fake, { weight: penalty, key: scope.key }))
+      if ((r1 > 0 || r2 > 0) && (scope.updates + 1) % every === 0) {
+        if (r1 > 0) l = add(l, r1Penalty(criticOf(apply, batch.realY), batch.real, { gamma: r1 * every }))
+        if (r2 > 0) l = add(l, r1Penalty(criticOf(apply, batch.fakeY), fake, { gamma: r2 * every }))
+      }
+      if (auxiliary) l = add(l, add(classLoss(outReal, batch.realY), classLoss(outFake, batch.fakeY)))
       return l
     },
   }
@@ -333,36 +456,43 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, G
     module: options.generator,
     optimizer: options.generatorOptimizer,
     loss: (own, all, batch, scope) => {
-      const fake = scope.apply('generator', own, batch.z)
-      return generatorLoss(critic(scope, all['discriminator'] as Params)(fake), { objective })
+      const fake = scope.apply('generator', own, noiseOf(batch.z, batch.fakeY))
+      const out = outputs((x) => scope.apply('discriminator', all['discriminator'] as Params, x), fake, batch.fakeY)
+      const l = generatorLoss(logit(out, batch.fakeY), { objective })
+      return auxiliary ? add(l, classLoss(out, batch.fakeY)) : l
     },
   }
   return alternatingAlgorithm<GanBatch, GanPlayer, GanPath>({
     name: 'gan',
     players: [discriminator, generator],
     schedule: [{ player: 'discriminator', times: nCritic }, { player: 'generator' }],
-    batch: (key) => ({
-      real: options.sampleReal(options.batchSize, foldIn(key, 0)),
-      z: normal(foldIn(key, 1), [options.batchSize, options.noiseDim]),
-    }),
+    batch: (key) => {
+      const real = draw(options.batchSize, foldIn(key, 0))
+      return {
+        real: real.x,
+        realY: real.y,
+        z: normal(foldIn(key, 1), [options.batchSize, options.noiseDim]),
+        fakeY: labelsFor(options.batchSize, foldIn(key, 2), real.y),
+      }
+    },
     rounds: options.rounds,
     extra: (s, ctx) => {
       if (s.round % trackEvery !== 0) return
       const evalKey = foldIn(ctx.key, 1 << 20)
-      const real = options.sampleReal(evalN, foldIn(evalKey, 0))
+      const real = draw(evalN, foldIn(evalKey, 0))
+      const fakeY = labelsFor(evalN, foldIn(evalKey, 3), real.y)
       const g = options.generator
       const d = options.discriminator
-      const fake = g.apply(s.params['generator'] as Params, normal(foldIn(evalKey, 1), [evalN, options.noiseDim]), {
-        train: false,
-        buffers: s.buffers['generator'] ?? {},
-      })
-      const score = (x: Value): Value =>
-        reshape(
-          d.apply(s.params['discriminator'] as Params, x, { train: false, buffers: s.buffers['discriminator'] ?? {} }),
-          [-1],
-        )
-      const dr = score(real)
-      const df = score(fake)
+      const generate = (z: Value, y: Value | undefined): Value =>
+        g.apply(s.params['generator'] as Params, noiseOf(z, y), {
+          train: false,
+          buffers: s.buffers['generator'] ?? {},
+        })
+      const apply = (x: Value): Value =>
+        d.apply(s.params['discriminator'] as Params, x, { train: false, buffers: s.buffers['discriminator'] ?? {} })
+      const fake = generate(normal(foldIn(evalKey, 1), [evalN, options.noiseDim]), fakeY)
+      const dr = logit(outputs(apply, real.x, real.y), real.y)
+      const df = logit(outputs(apply, fake, fakeY), fakeY)
       const midpoint = wasserstein ? (item(mean(dr)) + item(mean(df))) / 2 : 0
       ctx.log(
         'gan/discriminatorAccuracy',
@@ -370,16 +500,17 @@ export function ganAlgorithm(options: GanOptions): Algorithm<AlternatingState, G
       )
       ctx.log('gan/wasserstein', item(sub(mean(dr), mean(df))))
       if (penalty > 0 && ctx.wants('gan/penalty')) {
-        ctx.log('gan/penalty', item(gradientPenalty(score, real, fake, { weight: penalty, key: foldIn(evalKey, 2) })))
-      }
-      if (ctx.wants('gan/samples')) {
         ctx.log(
-          'gan/samples',
-          g.apply(s.params['generator'] as Params, normal(foldIn(ctx.key, 0xfeed), [sampleN, options.noiseDim]), {
-            train: false,
-            buffers: s.buffers['generator'] ?? {},
-          }) as Tensor,
+          'gan/penalty',
+          item(gradientPenalty(criticOf(apply, real.y), real.x, fake, { weight: penalty, key: foldIn(evalKey, 2) })),
         )
+      }
+      if (r1 > 0 && ctx.wants('gan/r1'))
+        ctx.log('gan/r1', item(r1Penalty(criticOf(apply, real.y), real.x, { gamma: r1 })))
+      if (r2 > 0 && ctx.wants('gan/r2')) ctx.log('gan/r2', item(r1Penalty(criticOf(apply, fakeY), fake, { gamma: r2 })))
+      if (ctx.wants('gan/samples')) {
+        const labels = classes === undefined ? undefined : mod(arange(0, sampleN, 1, { dtype: 'int32' }), classes)
+        ctx.log('gan/samples', generate(normal(foldIn(ctx.key, 0xfeed), [sampleN, options.noiseDim]), labels) as Tensor)
       }
     },
   })
