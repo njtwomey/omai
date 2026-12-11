@@ -7,6 +7,7 @@
 
 import { OmaiError } from '../../base/index.ts'
 import { fromStorage } from '../../tensor/index.ts'
+import { bccgDerivatives } from './_bccg-derivatives.ts'
 import {
   type DistributionalFamily,
   gamlssBccg,
@@ -92,7 +93,7 @@ export function gamlssExtended(name: GamlssName): ExtendedFamily {
     case 'bccg':
     case 'bccgLog': {
       const log = name === 'bccgLog'
-      return build(gamlssBccg({ muLink: log ? 'log' : 'identity' }), (y, w) => {
+      const tensorFamily = build(gamlssBccg({ muLink: log ? 'log' : 'identity' }), (y, w) => {
         // The log-normal limit nu = 0: mu the geometric mean, sigma the standard deviation of log y.
         const m = moments(
           Float64Array.from(y, (v) => Math.log(Math.max(v, 1e-12))),
@@ -100,6 +101,8 @@ export function gamlssExtended(name: GamlssName): ExtendedFamily {
         )
         return [log ? m.mean : Math.exp(m.mean), 0.5 * Math.log(m.variance), 0]
       })
+      // The derivatives are written out (the tensor route gives the same numbers, several dozen times slower).
+      return { ...tensorFamily, derivatives: bccgDerivatives(log) }
     }
     case 'logNormal':
       return build(gamlssLogNormal(), (y, w) => {
