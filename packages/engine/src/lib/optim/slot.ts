@@ -22,6 +22,7 @@ import {
   stateToJson,
   type TraceSchema,
 } from '../trace/index.ts'
+import { analyticObjective } from './analytic.ts'
 import { infNorm } from './minimize/objective.ts'
 import {
   type SmoothProblem,
@@ -169,5 +170,125 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
     },
     serialise: (s) => stateToJson(s) as Json,
     deserialise: (j) => stateFromJson(j) as S,
+  }
+}
+
+/**
+ * A solver of `smoothSolvers`, or a mode of the model's own: `'closed-form'` (one step to the solution of the normal
+ * equations) or `'irls'` (iteratively reweighted least squares, one direct step per iteration).
+ */
+export type SolverChoice = SpaceValue | 'closed-form' | 'irls'
+
+/** A smooth objective with its analytic derivatives, over plain numbers. */
+export interface Smooth {
+  value(x: ArrayLike<number>): number
+  gradient(x: ArrayLike<number>): ArrayLike<number>
+  hessian?(x: ArrayLike<number>): ArrayLike<number>
+}
+
+/**
+ * The smooth problem of an analytic objective from a start.
+ *
+ * @param f - The value, gradient and (optionally) Hessian.
+ * @param x0 - The starting point.
+ * @returns The problem for the solvers of `smoothSolvers`.
+ * @example
+ * ```ts
+ * import { problemOf } from 'omai-engine/optim'
+ * problemOf({ value: (x) => (x[0] ?? 0) ** 2, gradient: (x) => [2 * (x[0] ?? 0)] }, [3]).x0 // => [3]
+ * ```
+ */
+export function problemOf(f: Smooth, x0: ArrayLike<number>): SmoothProblem {
+  return {
+    objective: analyticObjective({
+      value: (x) => f.value(x),
+      gradient: (x) => f.gradient(x),
+      ...(f.hessian === undefined ? {} : { hessian: (x: ArrayLike<number>) => f.hessian?.(x) as ArrayLike<number> }),
+    }),
+    x0: Array.from(x0),
+  }
+}
+
+/** What {@link slotted} takes: a model's problem, solver choice and views of the point reached. */
+export interface SlottedSpec<S extends { readonly solver: unknown }> {
+  readonly name: string
+  readonly config: Json
+  readonly schema: Pick<TraceSchema, 'metrics' | 'tensors'>
+  readonly problem: SmoothProblem
+  readonly smooth: Smooth
+  readonly solver: SolverChoice
+  /** The model's own step from a point: a closed form ignores the point; IRLS improves it. */
+  readonly direct?: (x: ArrayLike<number>) => ArrayLike<number>
+  readonly key?: Key
+  readonly tol: number
+  view(r: SolverReached, evaluations: number, stalled: boolean): Omit<S, 'solver'>
+  observe(s: S): Observation
+}
+
+/**
+ * A model's algorithm over the slot: a solver of `smoothSolvers`, or one closed-form step.
+ *
+ * @param spec - The problem, the solver choice and the model's views.
+ * @returns The algorithm.
+ * @example
+ * ```ts
+ * import { problemOf, type SlotState, slotted } from 'omai-engine/optim'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const smooth = { value: (x: ArrayLike<number>) => ((x[0] ?? 0) - 1) ** 2, gradient: (x: ArrayLike<number>) => [2 * ((x[0] ?? 0) - 1)] }
+ * const algorithm = slotted<SlotState>({
+ *   name: 'bowl',
+ *   config: {},
+ *   schema: { metrics: {}, tensors: {} },
+ *   problem: problemOf(smooth, [5]),
+ *   smooth,
+ *   solver: 'closed-form',
+ *   direct: () => [1],
+ *   tol: 1e-9,
+ *   view: () => ({}),
+ *   observe: () => ({ metrics: {} }),
+ * })
+ * runAlgorithm(algorithm, { seed: 0, maxSteps: 5 }).status // => 'converged'
+ * ```
+ */
+export function slotted<S extends { readonly solver: unknown }>(spec: SlottedSpec<S>): Algorithm<S> {
+  const common = {
+    name: spec.name,
+    config: spec.config,
+    schema: spec.schema,
+    problem: spec.problem,
+    tol: spec.tol,
+    ...(spec.key === undefined ? {} : { key: spec.key }),
+    view: spec.view,
+    observe: spec.observe,
+  }
+  if (spec.solver !== 'closed-form' && spec.solver !== 'irls') {
+    return slotAlgorithm({ ...common, solver: spec.solver } as never) as unknown as Algorithm<S>
+  }
+  const mode = spec.solver
+  if (spec.direct === undefined) throw new Error(`${spec.name}: no ${mode} mode for this configuration`)
+  const direct = spec.direct
+  const base = slotAlgorithm({ ...common, solver: { kind: 'newton' } } as never) as unknown as Algorithm<S>
+  const reachedAt = (x: ArrayLike<number>, step: number): SolverReached => ({
+    x: Float64Array.from(x),
+    value: spec.smooth.value(x),
+    grad: Float64Array.from(spec.smooth.gradient(x)),
+    step,
+  })
+  const wrap = (r: SolverReached): S => ({ ...spec.view(r, 1, false), solver: r }) as S
+  return {
+    ...base,
+    config: { ...(spec.config as object), solver: mode } as Json,
+    init: () => wrap(reachedAt(spec.problem.x0 as ArrayLike<number>, 0)),
+    step: (s) => {
+      const r = s.solver as SolverReached
+      const next = direct(r.x)
+      let moved = 0
+      for (let i = 0; i < next.length; i++) moved += ((next[i] ?? 0) - (r.x[i] ?? 0)) ** 2
+      return wrap(reachedAt(next, Math.sqrt(moved)))
+    },
+    done: (s, t) =>
+      (mode === 'closed-form' ? t >= 1 : infNorm((s.solver as SolverReached).grad) <= spec.tol)
+        ? 'converged'
+        : undefined,
   }
 }

@@ -2104,7 +2104,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `slot.ts`: `familySolvers` (a model's own modes beside every generic solver, over the model's `SmoothProblem`),
   `slotAlgorithm` (a mode of such a table as the model's `Algorithm`, state serialisable, `solver/gradNorm` and
   `solver/step` beside the model's channels) and `newtonAt`; used by `timeseries` and `pgm` models (the `linear` and
-  `kernel-methods` folders keep private copies of the wrapper).
+  `kernel-methods` folders keep private copies of the wrapper). `slotted` (with `problemOf`, `Smooth` and
+  `SolverChoice`) is the same wrapper with the model's own mode (`'closed-form'`, `'irls'`) beside the solvers, shared
+  by `kernel-methods` and `linear/multi-task-ridge.ts`.
 - `solvers.ts`: `smoothSolvers`, the smooth solvers as one slot of modes (gradient descent with its step rules,
   conjugate gradient, Newton, BFGS, L-BFGS, coordinate descent and `gradient`, whose knobs are `optimiser`
   (`optimisers`), `learningRate`, `schedule` (`schedules`), `batch` (0: the whole set) and `gradTol`), over a
@@ -6039,6 +6041,14 @@ library's `proxGroupLasso`; the KKT violation is the stopping measure and a logg
 the multi-task elastic net; `y` is `[n, k]`, `coef` is a row per task as in scikit-learn). Singleton groups are the
 lasso, which a test checks against the GLM core. oracle: `linear/group_lasso` against `MultiTaskLasso` and
 `MultiTaskElasticNet`; the group lasso itself has no scikit-learn reference and is tested by its optimality conditions.
+
+`multi-task-ridge.ts` is soft parameter sharing across tasks (Evgeniou and Pontil): `multiTaskRidge` fits `w_t = w_0 + v_t`
+with a penalty on the deviations (`lambdaTask`) and on the shared part (`lambdaShared`), on `taskData(x, y, task)`, with an
+unpenalised intercept per task; `solver` is the slot (the closed form eliminates the deviations task by task, one d x d solve
+each, or any solver of `smoothSolvers`), `multiTaskRidgeProblem` is the objective as a `SmoothProblem`, and
+`multiTaskRidgePath` solves a list of `lambdaTask` values from one pass over the data. `predict(x, task)` uses a task's
+coefficients, `predict(x)` the shared ones. Tested against the ridge on the augmented design, the pooled and independent
+limits, and the BLUPs of `mixedModel`.
 
 `ordinal.ts` is ordinal regression: `ordinalLogLikelihood` (the likelihood and its gradient for the cumulative-link
 model `P(Y <= k) = F(theta_k - x beta)` with the logit, probit, cloglog and loglog links, and for the sequential
