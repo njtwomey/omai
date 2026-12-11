@@ -11,11 +11,13 @@ import {
   logSoftmax,
   reshape,
   sliceAxis,
-  type Tensor,
+  sum,
   take,
+  takeAlongAxis,
   tensor,
   toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 import type { Module } from './module/module.ts'
 
@@ -213,12 +215,41 @@ export function nextTokenLogits(lm: LanguageModel, prefix: readonly number[]): n
 }
 
 /**
+ * The log-probability of each token of a sequence given the ones before it, from one call of `logits` (teacher-forced
+ * scoring): entry t - 1 is log p(token_t | tokens_<t) for t >= 1 (the first token is the context and has no entry).
+ *
+ * @param lm - The model.
+ * @param tokens - Token ids (at least one).
+ * @returns `logprobs`: one natural-log probability per predicted token, `[length - 1]`.
+ * @throws OmaiError with code `value` for a token outside the vocabulary.
+ * @concept language-models
+ * @index function Per-position log-probability of each next token of a sequence, from one logits call.
+ * @example
+ * ```ts
+ * import { bigramLanguageModel, sequenceLogProbs } from 'omai-engine/nn'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // A uniform model over two tokens: every token costs log 2.
+ * toFlat(sequenceLogProbs(bigramLanguageModel([[0, 0], [0, 0]]), [0, 1, 1]).logprobs) // => [-0.6931471805599453, -0.6931471805599453]
+ * ```
+ */
+export function sequenceLogProbs(lm: LanguageModel, tokens: readonly number[]): { readonly logprobs: Value } {
+  if (tokens.length < 2) return { logprobs: zeros([0]) }
+  for (const t of tokens)
+    if (!Number.isInteger(t) || t < 0 || t >= lm.vocabSize)
+      throw new OmaiError('value', `sequenceLogProbs: token ${t} is not in the vocabulary of ${lm.vocabSize}`)
+  const lp = logSoftmax(lm.logits([tokens.slice(0, -1)]), -1)
+  const next = reshape(tensor(tokens.slice(1), { dtype: 'int32' }), [1, tokens.length - 1, 1])
+  return { logprobs: reshape(takeAlongAxis(lp, next, 2), [tokens.length - 1]) }
+}
+
+/**
  * The log-probability of a sequence under a model: the sum over t >= 1 of log p(token_t | tokens_<t) (the first
  * token is the context).
  *
  * @param lm - The model.
  * @param tokens - Token ids (at least one).
  * @returns The total log-probability (natural log).
+ * @throws OmaiError with code `value` for a token outside the vocabulary.
  * @example
  * ```ts
  * import { bigramLanguageModel, sequenceLogProb } from 'omai-engine/nn'
@@ -226,12 +257,7 @@ export function nextTokenLogits(lm: LanguageModel, prefix: readonly number[]): n
  * ```
  */
 export function sequenceLogProb(lm: LanguageModel, tokens: readonly number[]): number {
-  if (tokens.length < 2) return 0
-  const lp = logSoftmax(lm.logits([tokens.slice(0, -1)]), -1) as Tensor
-  const v = lm.vocabSize
-  let total = 0
-  for (let t = 1; t < tokens.length; t++) total += lp.data[(t - 1) * v + (tokens[t] ?? 0)] ?? Number.NaN
-  return total
+  return toFlat(sum(sequenceLogProbs(lm, tokens).logprobs))[0] ?? 0
 }
 
 /**
