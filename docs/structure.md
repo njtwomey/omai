@@ -3478,6 +3478,9 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   retrieved denominators), `meanReciprocalRank`, `dcgScore` and `ndcgScore` (linear and exponential gains,
   tie-averaged), `expectedReciprocalRank`, `rankBiasedPrecision`; beyond-accuracy measures (`catalogCoverage`,
   `intraListDiversity`, `novelty`, `serendipity`, `exposureGini`).
+- `propensity.ts`: for extreme multilabel ranking, `jainPropensities` (the propensity model of Jain, Prabhu and Varma from
+  label counts) and `propensityScoredPrecisionAtK` (a hit counts `1 / p_l`; normalised by the best ranking of each row
+  by default, raw with `normalise: false`).
 - `sequence-labelling.ts`: entity-level scores as seqeval reports them (conlleval's chunk rules): `entitySpans` (BIO,
   IOB1, BIOES, BILOU), `bioViolations` (an inside tag that continues nothing), `entityScores` (micro, macro and weighted
   precision, recall and F1 with the per-type scores), `entityF1`, `sequenceAccuracyScore` (the share of sequences labelled
