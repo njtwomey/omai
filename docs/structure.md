@@ -1443,6 +1443,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   threshold) with `maskToPixels` and `visibleIndices`, `maskTokens` (BERT's 80/10/10 rule, targets with an ignore index,
   at least one position per row or exactly `perSequence`) and `spanMask` (wav2vec 2.0 spans from random starts, or
   geometric runs with a rate and mean length).
+- `mixup.ts`: `mixupBatch`, mixup of a feature matrix or any batch (rows blended with permuted partners by Beta weights,
+  soft targets, the weights and partners returned); `withMixup` of the modifiers is the image form.
 - `batching.ts`: `batches` (batch size, shuffle by key or sampler, drop last), `epochBatches`, `epochs`, `dataLoader`,
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
@@ -2065,6 +2067,10 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `naturalGradientDirection`), K-FAC for dense layers (`kfac`, `kfacFactors`, `kfacPrecondition` with factored
   Tikhonov damping and joint bias blocks), `shampoo` (tensors of any order), gradient preconditioning helpers
   (`matrixInversePthRoot`, `preconditionBy`, `diagonalPrecondition`).
+- `orthogonalised.ts`: `newtonSchulzOrthogonalise` (the Newton-Schulz iteration towards the nearest semi-orthogonal
+  matrix, Jordan's quintic or the classical cubic as the polynomial), `scaleByMuon` and `muon` (orthogonalised momentum for
+  matrix parameters with a shape factor, 'jordan' or 'moonlight', and decoupled weight decay; vectors go to Adam through
+  `multiTransform`).
 - `variance-reduced.ts`: `sag`, `saga`, `svrg` (proximal) over a `FiniteSum`, each a traced algorithm (one epoch per
   step) with a convenience function; stochastic average gradient for finite sums (used by linear models).
 - `schedules.ts`: constant (`constantSchedule`, `constantFactor`), step (`stepDecay`, `multiStepDecay`), exponential,
@@ -2314,7 +2320,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `landscape.ts`: loss landscapes after Li et al.: `filterNormalise` and `randomDirection` (per-filter, per-layer or no
   normalisation; biases zeroed or normalised; any filter axis), `slice1d`, `slice2d` and `randomSlice` (losses along one
   or two directions, with the directions returned), `interpolationSlice` and `bezierSlice` (the line and a quadratic
-  Bezier path between two minima) with `barrier`, and `sharpness` (the largest Hessian eigenvalue by Lanczos through
+  Bezier path between two minima) with `barrier`, `fitBezierCurve` (training the control point of that path), and `sharpness` (the largest Hessian eigenvalue by Lanczos through
   `eigsh` or by power iteration, on Hessian-vector products from `flatObjective`) with `stabilityThreshold` (2 / eta).
 - `implicit.ts`: differentiation through solutions by the implicit function theorem, with any solver: `implicitRoot`
   (F(x, ...thetas) = 0, reverse and forward rules, dense solves that differentiate again or matrix-free GMRES/CG),

@@ -6,10 +6,11 @@
  * iteration on Hessian-vector products. The loss is any scalar function of a parameter tree.
  */
 
+import { valueAndGrad } from '../autodiff/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { dnrm2 } from '../numerics/linalg/blas.ts'
 import { eigsh } from '../numerics/sparse/index.ts'
-import { foldIn, type Key, normal } from '../random/index.ts'
+import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
   asTensor,
@@ -32,8 +33,9 @@ import {
 } from '../tensor/index.ts'
 import type { RunStatus } from '../trace/index.ts'
 import { flatOf, vectorOf } from './_vector.ts'
+import { adam } from './adaptive.ts'
 import { flatObjective, type Objective } from './minimize/objective.ts'
-import type { ParamTree } from './transform.ts'
+import { applyUpdates, type GradientTransformation, type ParamTree } from './transform.ts'
 
 /** A loss as a function of a parameter tree: a scalar. */
 export type LossFunction = Objective
@@ -309,6 +311,10 @@ export function barrier(slice: { readonly alphas: TensorLike; readonly losses: T
   return worst
 }
 
+/** The point at t of the quadratic Bezier curve from `a` to `b` with control point `c`: (1 - t)^2 a + 2 (1 - t) t c + t^2 b. */
+const bezierPoint = (a: ParamTree, c: ParamTree, b: ParamTree, t: number): ParamTree =>
+  treeMap((x, y, z) => add(add(mul(x, (1 - t) ** 2), mul(y, 2 * (1 - t) * t)), mul(z, t * t)), a, c, b)
+
 /**
  * The loss along a quadratic Bezier curve (Garipov et al. 2018): from `a` to `b` through a control point `c`,
  * (1 - t)^2 a + 2 (1 - t) t c + t^2 b. With the control point chosen to lower the loss the curve connects two minima
@@ -332,14 +338,66 @@ export function barrier(slice: { readonly alphas: TensorLike; readonly losses: T
  */
 export function bezierSlice(loss: LossFunction, a: ParamTree, c: ParamTree, b: ParamTree, ts: TensorLike): Slice1d {
   const grid = toVector(ts, 'bezierSlice')
-  const point = (t: number): ParamTree =>
-    treeMap(
-      (x, y, z) => add(add(mul(x, (1 - t) ** 2), mul(y, 2 * (1 - t) * t)), mul(z, t * t)),
-      asTree(a),
-      asTree(c),
-      asTree(b),
-    )
-  return { alphas: vectorOf(grid), losses: vectorOf(grid.map((t) => lossAt(loss, point(t)))) }
+  const [start, control, end] = [asTree(a), asTree(c), asTree(b)]
+  return {
+    alphas: vectorOf(grid),
+    losses: vectorOf(grid.map((t) => lossAt(loss, bezierPoint(start, control, end, t)))),
+  }
+}
+
+/** Options of {@link fitBezierCurve}. */
+export interface FitBezierCurveOptions {
+  /** Optimiser steps on the control point, each at one random position along the curve. */
+  readonly steps: number
+  /** The optimiser (default Adam with learning rate 0.01). */
+  readonly optimizer?: GradientTransformation
+  /** Randomness for the positions: step s draws t from `uniform(foldIn(key, s), [1])`. */
+  readonly key: Key
+  /** The starting control point (default the midpoint of the two ends, the straight line). */
+  readonly init?: ParamTree
+}
+
+/**
+ * Fit the control point of the quadratic Bezier curve that joins two minima (Garipov et al., 2018): the point c of
+ * phi(t) = (1 - t)^2 a + 2 (1 - t) t c + t^2 b is trained to lower the expected loss along the curve, by an optimiser
+ * on the loss at one t ~ U(0, 1) per step, the ends fixed. Started at the midpoint the curve is the straight line; where
+ * a barrier separates the minima it bends round it. {@link bezierSlice} evaluates the result.
+ *
+ * @param loss - The loss, differentiable in a parameter tree.
+ * @param a - One minimum.
+ * @param b - The other.
+ * @param options - Steps, optimiser (default Adam, learning rate 0.01), key and starting control point.
+ * @returns The control point, shaped like `a`.
+ * @throws OmaiError with code `value` for a negative or fractional number of steps.
+ * @concept mode-connectivity
+ * @index function Fit the control point of a Bezier curve that connects two minima.
+ * @example
+ * ```ts
+ * import { fitBezierCurve } from 'omai-engine/optim'
+ * import { key } from 'omai-engine/random'
+ * import { square, sub, sum, tensor, toArray, type Value } from 'omai-engine/tensor'
+ * // Both ends sit at the minimum of a bowl, so the best control point is that minimum too.
+ * const minimum = tensor([1, 2])
+ * const loss = (x: Value) => sum(square(sub(x, minimum)))
+ * const c = fitBezierCurve(loss, minimum, minimum, { steps: 400, key: key(0), init: tensor([3, 3]) })
+ * toArray(c as never).map((v) => Math.round(v)) // => [1, 2]
+ * ```
+ */
+export function fitBezierCurve<P extends ParamTree>(loss: LossFunction, a: P, b: P, options: FitBezierCurveOptions): P {
+  if (!Number.isInteger(options.steps) || options.steps < 0)
+    throw new OmaiError('value', `fitBezierCurve: steps must be a non-negative integer, got ${options.steps}`)
+  const [start, end] = [asTree(a), asTree(b)]
+  const optimizer = options.optimizer ?? adam({ learningRate: 0.01 })
+  let control = options.init === undefined ? treeMap((x, y) => mul(add(x, y), 0.5), start, end) : asTree(options.init)
+  let state = optimizer.init(control)
+  for (let s = 0; s < options.steps; s++) {
+    const t = item(uniform(foldIn(options.key, s), [1]))
+    const { grad } = valueAndGrad((c: ParamTree) => loss(bezierPoint(start, c, end, t)))(control)
+    const step = optimizer.update(grad, state, control)
+    state = step.state
+    control = applyUpdates(control, step.updates)
+  }
+  return control as P
 }
 
 /** The top Hessian eigenvalue and its eigenvector. */
