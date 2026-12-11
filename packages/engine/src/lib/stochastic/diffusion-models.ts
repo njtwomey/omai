@@ -12,6 +12,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { odeint, rk4 } from '../dynamics/ode/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
@@ -19,23 +20,31 @@ import {
   asTensor,
   cast,
   div,
+  full,
+  linspace,
   log,
   logsumexp,
+  matmul,
   mean,
   mul,
   neg,
   promoteFloat,
   reshape,
+  sliceAxis,
   softmax,
   square,
+  squeeze,
   sub,
   sum,
   type Tensor,
   type TensorLike,
   tensor,
+  toArray,
   toFlat,
   type Value,
+  zerosLike,
 } from '../tensor/index.ts'
+import { type FlowPath, flowPathCoefficients } from './flow-paths.ts'
 import type { Sde } from './sde.ts'
 
 // --- Schedules -------------------------------------------------------------------------------------------------------
@@ -1031,6 +1040,25 @@ export interface GaussianMixtureTruth {
    * proportional to weight times the density of the known values under the component. The planted truth of inpainting.
    */
   conditional(known: { readonly mask: TensorLike; readonly values: TensorLike }): GaussianMixtureTruth
+  /**
+   * The exact marginal velocity E[x_1 - x_0 | x_t = x] (more generally E[a' x_0 + b' x_1 | x_t]) of a flow-matching
+   * path from x_0 ~ N(0, I) at t = 0 to this mixture at t = 1, per row, at one time or a time per row. The default path
+   * is the straight one.
+   */
+  velocity(x: TensorLike, t: number | readonly number[], path?: FlowPath): Value
+  /**
+   * The exact displacement x_t - x_r of the flow of {@link GaussianMixtureTruth.velocity} over [r, t], for points x at time r
+   * (RK4, `steps` steps, default 32); `t < r` runs it backwards.
+   */
+  flowMap(x: TensorLike, r: number, t: number, options?: FlowMapOptions): Value
+  /** The mean-flow average velocity u(x, r, t) = (x_t - x_r) / (t - r), the velocity itself when t = r. */
+  averageVelocity(x: TensorLike, r: number, t: number, options?: FlowMapOptions): Value
+}
+
+/** Options of the exact flow map of a mixture: the path (default straight) and the RK4 steps (default 32). */
+export interface FlowMapOptions {
+  readonly path?: FlowPath
+  readonly steps?: number
 }
 
 /**
@@ -1123,6 +1151,42 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
       }
     }
 
+  /** A column `[n, 1]` of a function of the time, at one time or a time per row. */
+  const columnOf = (fn: (u: number) => number, t: number | readonly number[], n: number): Value =>
+    typeof t === 'number' ? full([n, 1], fn(t)) : reshape(tensor(t.map(fn)), [n, 1])
+
+  const squares = tensor([stds.map((s) => s * s)])
+
+  /**
+   * E[a' x_0 + b' x_1 | x_t = x] for x_t = a x_0 + b x_1, x_0 ~ N(0, I), x_1 from the mixture. Given component c,
+   * (x_0, x_1, x_t) are jointly Gaussian with x_t of variance v = b^2 s_c^2 + a^2 about b mu_c, so the conditional mean
+   * of a' x_0 + b' x_1 is b' mu_c + (a a' + b b' s_c^2) (x - b mu_c) / v: finite wherever v is, at a = 0 and at b = 0.
+   */
+  const velocityOf = (x: TensorLike, t: number | readonly number[], path: FlowPath = 'linear'): Value => {
+    const c = flowPathCoefficients(path)
+    const [xs] = promoteFloat(x) as [Value]
+    const n = xs.shape[0] ?? 1
+    const schedule = defineSchedule({ name: c.name, kind: 'vp', tMin: 0, tMax: 1, alpha: c.data, sigma: c.noise })
+    const { logp, v, diff } = parts(xs, schedule, t)
+    const r = softmax(logp, -1)
+    const [a, b] = [columnOf(c.noise, t, n), columnOf(c.data, t, n)]
+    const [da, db] = [columnOf(c.dNoise, t, n), columnOf(c.dData, t, n)]
+    const gain = div(add(mul(a, da), mul(mul(b, db), squares)), v)
+    const along = sum(mul(reshape(mul(r, gain), [n, k, 1]), diff), 1)
+    return add(along, mul(db, matmul(r, means)))
+  }
+
+  const flowMapOf = (x: TensorLike, r: number, t: number, options: FlowMapOptions = {}): Value => {
+    const [xs] = promoteFloat(x) as [Value]
+    if (r === t) return zerosLike(xs)
+    const steps = options.steps ?? 32
+    const times = toArray(linspace(r, t, steps + 1)) as number[]
+    const states = odeint((tau, y) => velocityOf(y, tau, options.path), xs, times, {
+      method: rk4({ dt: Math.abs(t - r) / steps }),
+    })
+    return sub(squeeze(sliceAxis(states, 0, steps, steps + 1), 0), xs)
+  }
+
   return {
     dim,
     components: k,
@@ -1152,6 +1216,10 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     model: (schedule, prediction) => asModel((x, t) => scoreOf(x, schedule, t), schedule, prediction),
     conditionalModel: (c, schedule, prediction) =>
       asModel((x, t) => componentScore(c, x, schedule, t), schedule, prediction),
+    velocity: velocityOf,
+    flowMap: flowMapOf,
+    averageVelocity: (x, r, t, options = {}) =>
+      r === t ? velocityOf(x, r, options.path) : div(flowMapOf(x, r, t, options), t - r),
     conditional: (known) => {
       const hidden = toFlat(cast(asTensor(known.mask), 'float64'))
       const given = toFlat(asFloat(asTensor(known.values)))

@@ -2669,7 +2669,8 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   `weightedDiffusionLoss`: simple, SNR-plus-one, truncated and min-SNR, ELBO, EDM; `diffusionBatch`,
   `edmPreconditioning`), guidance (`classifierFreeGuidance`, `guidedScore`, `guidedNoise`, `guidedModel`), and
   `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture (and its exact conditional given some coordinates,
-  `conditional`), a planted truth for samplers and networks.
+  `conditional`, and its exact flow-matching velocity, flow map and mean-flow average velocity, `velocity`, `flowMap`,
+  `averageVelocity`), a planted truth for samplers and networks.
 - `kernel-conditional.ts`: `kernelConditionalMixture`, the Nadaraya-Watson law of y given x from pairs as a
   `gaussianMixtureTruth` (a Gaussian kernel of the pairs' distances in x, optionally the nearest few), so the score of a
   conditional can be drawn, sampled and plotted like any other planted mixture.
@@ -2688,7 +2689,14 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
 - `diffusion-emphasis.ts`: `lossWeightDensity`, the weight a training recipe (a weighting and how noise levels are drawn:
   uniform in time, or log-normal as in EDM) puts on the noise-prediction error per unit of log-SNR, one axis for comparing
   recipes (the ELBO is flat in it).
-- `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`), `networkModel`,
+- `flow-paths.ts`: the interpolant paths of flow matching as coefficient functions, `flowPathCoefficients` (straight,
+  trigonometric, or a diffusion schedule read backwards: a(t), b(t) and their derivatives for x_t = a x_0 + b x_1).
+- `flow-matching.ts`: flow matching and rectified flow on low-dimensional data: `flowMatchingBatch` (a path, an
+  independent or minibatch-optimal-transport coupling, uniform or logit-normal times), `flowMatchingLoss` of a velocity
+  model, `flowMatchingTrainer` (the `Algorithm`) and `trainFlowMatching`, `networkFlow`, and `reflowPairs`, the
+  coupling of a reflow round (noise paired with the end points of the current flow).
+- `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`; also the velocity
+  network of flow matching), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
   sampled end to end.
 - `markov-chains.ts`: discrete-time Markov chains: stationary distributions, classification, absorption, hitting
