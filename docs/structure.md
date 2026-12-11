@@ -4713,6 +4713,9 @@ modAL for active learning, diffprivlib and opacus for privacy
   classifier, on a 0/1 label matrix. `multioutput.ts`: `multiOutputRegressor`, `multiOutputClassifier`,
   `regressorChain` and the engines (`outputsEstimator`, `independentOutputs`, `outputChain`) the multilabel wrappers
   share. oracle: `learn/multilabel` and `learn/multioutput` against `sklearn.multioutput` and `sklearn.multiclass`.
+- `ml-knn.ts`: `mlKnn` (ML-kNN: per label, the count of the k nearest training rows that carry it read as a Bayes
+  posterior from the prior and two count likelihoods counted leave-one-out on the training rows; `neighbourCounts` and
+  `predictProba` verbs, any metric of `kNearest`). Iterative base, one row per step.
 - `_staged.ts` (private): the algorithm that fits one base-estimator problem per step, and readers of a fitted base.
 - `metric-learning.ts`: neighbourhood components analysis (`ncaValueAndGradient`, the objective and exact gradient;
   `ncaAlgorithm`, L-BFGS on it logging `objective`, `gradNorm` and the map as `transform`;
