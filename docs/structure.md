@@ -5261,6 +5261,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   loss, gradient norm and window on the tape), `recurrentStepper` (the RNN, LSTM and GRU modules under the scheme), `gradientByLag`
   (`||dL_t/dh_k||` for every loss step and earlier state of a cell, from its pullbacks) and `lagProfile` (mean signal per lag, full
   against truncated, and the share kept).
+- `training/meta-learning.ts`: learning to adapt: `adapt` (gradient steps on a task's support set, differentiable in the
+  starting point, optionally moving only some parameters), `lastLayer`, `metaLearnAlgorithm` and `metaLearn` (MAML through
+  the inner steps, first-order MAML, ANIL with the head adapted alone, Reptile with an epsilon schedule; the outer optimiser
+  a slot; query loss, support loss, gradient norm and epsilon on the tape).
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
@@ -8791,6 +8795,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   tokens (`inContextRegression`, with the least-squares and Bayes predictions), and the tasks of the Mamba and H3
   papers with per-position supervision masks: selective copying (`selectiveCopying`, vanilla copying with `fixed`)
   and induction heads (`inductionHeads`).
+- `task-distributions.ts`: distributions over tasks for meta-learning: `sineTasks` (the few-shot sine regression
+  benchmark of Finn et al., with its truth function) and `fewShotTasks` (a distribution as a support-and-query sampler).
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
   (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
