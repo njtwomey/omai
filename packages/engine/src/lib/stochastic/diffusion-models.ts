@@ -15,6 +15,9 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
+  asFloat,
+  asTensor,
+  cast,
   div,
   log,
   logsumexp,
@@ -30,6 +33,7 @@ import {
   type Tensor,
   type TensorLike,
   tensor,
+  toFlat,
   type Value,
 } from '../tensor/index.ts'
 import type { Sde } from './sde.ts'
@@ -1021,6 +1025,12 @@ export interface GaussianMixtureTruth {
   model(schedule: NoiseSchedule, prediction: DiffusionPrediction): DiffusionModel
   /** The exact model conditioned on one component (for guidance). */
   conditionalModel(k: number, schedule: NoiseSchedule, prediction: DiffusionPrediction): DiffusionModel
+  /**
+   * The law of the unknown coordinates given the known ones, p(x_unknown | x_known = values) at no noise, as a mixture
+   * over the unknown coordinates: the components keep their means there and spreads, and their weights become
+   * proportional to weight times the density of the known values under the component. The planted truth of inpainting.
+   */
+  conditional(known: { readonly mask: TensorLike; readonly values: TensorLike }): GaussianMixtureTruth
 }
 
 /**
@@ -1142,5 +1152,33 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     model: (schedule, prediction) => asModel((x, t) => scoreOf(x, schedule, t), schedule, prediction),
     conditionalModel: (c, schedule, prediction) =>
       asModel((x, t) => componentScore(c, x, schedule, t), schedule, prediction),
+    conditional: (known) => {
+      const hidden = toFlat(cast(asTensor(known.mask), 'float64'))
+      const given = toFlat(asFloat(asTensor(known.values)))
+      if (hidden.length !== dim || given.length !== dim)
+        throw new OmaiError(
+          'shape',
+          `conditional: mask and values need ${dim} entries, got ${hidden.length} and ${given.length}`,
+        )
+      const [fixed, free] = [
+        hidden.map((v, d) => (v !== 0 ? d : -1)).filter((d) => d >= 0),
+        hidden.map((v, d) => (v === 0 ? d : -1)).filter((d) => d >= 0),
+      ]
+      if (free.length === 0) throw new OmaiError('value', 'conditional: every coordinate is known')
+      // log w_k + log N(c; mu_k, s_k^2 I) over the known coordinates, up to a constant shared by the components.
+      const logw = spec.means.map(
+        (m, c) =>
+          (logWeights[c] ?? 0) -
+          fixed.length * Math.log(stds[c] ?? 1) -
+          fixed.reduce((acc, d) => acc + 0.5 * (((given[d] ?? 0) - (m[d] ?? 0)) / (stds[c] ?? 1)) ** 2, 0),
+      )
+      const top = Math.max(...logw)
+      return gaussianMixtureTruth({
+        means: spec.means.map((m) => free.map((d) => m[d] ?? 0)),
+        stds,
+        // A component the known values rule out keeps a vanishing weight: the constructor needs positive ones.
+        weights: logw.map((v) => Math.max(Math.exp(v - top), 1e-300)),
+      })
+    },
   }
 }

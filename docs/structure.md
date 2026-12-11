@@ -2668,13 +2668,15 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   conversions (`toX0AndNoise` and its inverse `fromX0AndNoise`: epsilon, x0, v, score), training losses with weightings (`x0ErrorWeight`,
   `weightedDiffusionLoss`: simple, SNR-plus-one, truncated and min-SNR, ELBO, EDM; `diffusionBatch`,
   `edmPreconditioning`), guidance (`classifierFreeGuidance`, `guidedScore`, `guidedNoise`, `guidedModel`), and
-  `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture, a planted truth for samplers and networks.
+  `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture (and its exact conditional given some coordinates,
+  `conditional`), a planted truth for samplers and networks.
 - `kernel-conditional.ts`: `kernelConditionalMixture`, the Nadaraya-Watson law of y given x from pairs as a
   `gaussianMixtureTruth` (a Gaussian kernel of the pairs' distances in x, optionally the nearest few), so the score of a
   conditional can be drawn, sampled and plotted like any other planted mixture.
 - `diffusion-samplers.ts`: reverse samplers as stepped `Algorithm`s with typed paths (`sampler/xt`, `x0Hat`,
   `noiseLevel`, `time`, `step`, `cloud`): `diffusionSampler` (DDPM ancestral, DDIM with eta, probability-flow Euler and
-  Heun, DPM-Solver-2), `ddpmSampler`, `ddimSampler`, `sampleDiffusion`, `samplerProperties`.
+  Heun, DPM-Solver-2; the option `known` fixes some coordinates and generates the rest by replacement with RePaint's
+  resampling), `ddpmSampler`, `ddimSampler`, `sampleDiffusion`, `samplerProperties`.
 - `diffusion-thresholding.ts`: keeping the clean-sample estimate in range: `thresholdX0` (a fixed interval, or Imagen's
   dynamic thresholding by a per-sample quantile of the absolute values), the samplers' `clipX0` option that takes either,
   and `dynamicThresholding`, the same rule as a model wrapper.
