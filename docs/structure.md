@@ -2328,6 +2328,12 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `multiobjective.ts`: `dominates`, `paretoFront`, `nonDominatedSort` (Deb's fast sort), `crowdingDistance`,
   `hypervolume` (exact: a sweep in 2-D, WFG above), `hypervolumeContributions`, scalarisations (`weightedSum`,
   `chebyshev`, `augmentedChebyshev`, `epsilonConstraint`), `VectorObjective`.
+- `multitask.ts`: combining the gradients of several tasks into one direction: `pcGrad` (Yu et al., projection of conflicting
+  gradients, random order from a key), `mgdaDirection` (the min-norm point of their hull, by `quadprog`), `cagrad` (Liu et al.,
+  the dual over the simplex by majorising and solving a QP, with `c` and the paper's rescale), `combineGradients` (these and the
+  sum or weighted mean by name), `multiTaskGradient` (a transformation over a list of task gradient trees, for a `chain`), and the
+  loss weightings `uncertaintyWeights` (Kendall et al., learned log-variances) and `gradNormWeights` (Chen et al., one GradNorm
+  update of the weights).
 - `nsga2.ts`: `nsga2` (binary tournaments by rank and crowding, elitist survival, constrained domination, hypervolume
   traced against a reference point), the operators `sbxCrossover` and `polynomialMutation` (bounded, as Deb's code).
 - `landscape.ts`: loss landscapes after Li et al.: `filterNormalise` and `randomDirection` (per-filter, per-layer or no
