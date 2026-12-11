@@ -17,33 +17,26 @@ import type { SpaceValue } from '../space/index.ts'
 import {
   add,
   asTensor,
-  concat,
-  cumsum,
-  exp,
   fromStorage,
-  log,
   matmul,
-  max,
   mul,
   neg,
   square,
-  stopGradient,
-  sub,
   sum,
   type Tensor,
   type TensorLike,
-  take,
   tensor,
   toFlat,
   type Value,
 } from '../tensor/index.ts'
 import { type RunOptions, runAlgorithm } from '../trace/index.ts'
+import { type BaselineHazard, type CoxTies, coxLogLikelihoodKernel, planOf } from './_cox-plan.ts'
 import { chi2Sf, inverseSpd, normPpf, normSf, rowsOfMatrix } from './_util.ts'
 import { concordanceIndex } from './concordance.ts'
+import { breslowBaseline } from './cox-loss.ts'
 import { type SurvivalSample, survivalSample } from './data.ts'
 
-/** How tied event times are handled: Efron's approximation (default) or Breslow's. */
-export type CoxTies = 'efron' | 'breslow'
+export type { BaselineHazard, CoxTies } from './_cox-plan.ts'
 
 /** Covariates with survival times: what the Cox model is fitted to. */
 export interface CoxData {
@@ -90,96 +83,6 @@ export function coxData(
   return { sample, x: Float64Array.from(toFlat(t)), p, strata, names }
 }
 
-/** The subjects in (stratum, time) order and the index tables the partial likelihood is computed from. */
-interface CoxPlan {
-  readonly n: number
-  readonly p: number
-  /** Subject at each sorted position. */
-  readonly order: Int32Array
-  readonly x: Float64Array
-  readonly event: Float64Array
-  /** Per tied event-time group: first sorted position, one past the last, and one past the last of its stratum. */
-  readonly groupStart: Int32Array
-  readonly groupEnd: Int32Array
-  readonly stratumEnd: Int32Array
-  readonly groupEvents: Float64Array
-  readonly groupTime: Float64Array
-  readonly groupStratum: Float64Array
-  /** Per event slot (a group's k-th event): its group and Efron's fraction `k / d`. */
-  readonly slotGroup: Int32Array
-  readonly slotFraction: Float64Array
-}
-
-function planOf(data: CoxData, ties: CoxTies): CoxPlan {
-  const { sample, strata, p } = data
-  const n = sample.n
-  const order = Int32Array.from(
-    Array.from({ length: n }, (_, i) => i).sort(
-      (a, b) => (strata[a] ?? 0) - (strata[b] ?? 0) || (sample.time[a] ?? 0) - (sample.time[b] ?? 0),
-    ),
-  )
-  const x = new Float64Array(n * p)
-  const event = new Float64Array(n)
-  for (let k = 0; k < n; k++) {
-    const i = order[k] ?? 0
-    event[k] = sample.event[i] ?? 0
-    for (let j = 0; j < p; j++) x[k * p + j] = data.x[i * p + j] ?? 0
-  }
-  const stratumEndAt = new Int32Array(n)
-  for (let k = n - 1; k >= 0; k--) {
-    const next = k + 1 < n && (strata[order[k + 1] ?? 0] ?? 0) === (strata[order[k] ?? 0] ?? 0)
-    stratumEndAt[k] = next ? (stratumEndAt[k + 1] ?? n) : k + 1
-  }
-  const gs: number[] = []
-  const ge: number[] = []
-  const se: number[] = []
-  const gd: number[] = []
-  const gt: number[] = []
-  const gst: number[] = []
-  const slotGroup: number[] = []
-  const slotFraction: number[] = []
-  let k = 0
-  while (k < n) {
-    let end = k
-    let d = 0
-    const t = sample.time[order[k] ?? 0] ?? 0
-    const st = strata[order[k] ?? 0] ?? 0
-    while (end < n && (sample.time[order[end] ?? 0] ?? 0) === t && (strata[order[end] ?? 0] ?? 0) === st) {
-      d += event[end] ?? 0
-      end++
-    }
-    if (d > 0) {
-      const g = gs.length
-      gs.push(k)
-      ge.push(end)
-      se.push(stratumEndAt[k] ?? n)
-      gd.push(d)
-      gt.push(t)
-      gst.push(st)
-      for (let s = 0; s < d; s++) {
-        slotGroup.push(g)
-        slotFraction.push(ties === 'efron' ? s / d : 0)
-      }
-    }
-    k = end
-  }
-  return {
-    n,
-    p,
-    order,
-    x,
-    event,
-    groupStart: Int32Array.from(gs),
-    groupEnd: Int32Array.from(ge),
-    stratumEnd: Int32Array.from(se),
-    groupEvents: Float64Array.from(gd),
-    groupTime: Float64Array.from(gt),
-    groupStratum: Float64Array.from(gst),
-    slotGroup: Int32Array.from(slotGroup),
-    slotFraction: Float64Array.from(slotFraction),
-  }
-}
-
 /** The Cox partial likelihood as a smooth problem, with the views the fit and its inference need. */
 export interface CoxProblem extends SmoothProblem {
   /** The number of coefficients. */
@@ -222,29 +125,12 @@ export function coxProblem(data: CoxData, options: CoxProblemOptions = {}): CoxP
   const ties = options.ties ?? 'efron'
   const ridge = options.ridge ?? 0
   if (!(ridge >= 0)) throw new OmaiError('value', `coxProblem: ridge must be >= 0, got ${ridge}`)
-  const plan = planOf(data, ties)
+  const plan = planOf(data)
   const { n, p } = plan
   if (plan.slotGroup.length === 0) throw new OmaiError('value', 'coxProblem: needs at least one event')
   const X = fromStorage(plan.x, [n, p], 'float64')
-  const delta = tensor(Array.from(plan.event))
-  const zero = tensor([0])
-  const riskStart = Array.from(plan.groupStart)
-  const stratumEnd = Array.from(plan.stratumEnd)
-  const groupStart = Array.from(plan.groupStart)
-  const groupEnd = Array.from(plan.groupEnd)
-  const slotGroup = Array.from(plan.slotGroup)
-  const fraction = tensor(Array.from(plan.slotFraction))
-  const logLik = (b: Value): Value => {
-    const eta = matmul(X, b)
-    const shift = stopGradient(max(eta))
-    const e = exp(sub(eta, shift))
-    const reverse = concat([cumsum(e, 0, true), zero], 0)
-    const risk = sub(take(reverse, riskStart), take(reverse, stratumEnd))
-    const forward = concat([zero, cumsum(mul(e, delta), 0)], 0)
-    const tied = sub(take(forward, groupEnd), take(forward, groupStart))
-    const denominator = sub(take(risk, slotGroup), mul(take(tied, slotGroup), fraction))
-    return sub(sum(mul(delta, sub(eta, shift))), sum(log(denominator)))
-  }
+  const kernel = coxLogLikelihoodKernel(plan, ties)
+  const logLik = (b: Value): Value => kernel(matmul(X, b))
   const objective = (b: Value): Value => {
     const nll = mul(neg(logLik(b)), 1 / n)
     return ridge === 0 ? nll : add(nll, mul(sum(square(b)), ridge / 2))
@@ -333,13 +219,6 @@ export interface CoxCoefficient {
   readonly hazardRatioUpper: number
 }
 
-/** The baseline cumulative hazard of one stratum (Breslow's estimator at covariates zero). */
-export interface BaselineHazard {
-  readonly stratum: number
-  readonly time: readonly number[]
-  readonly cumulativeHazard: readonly number[]
-}
-
 /** A fitted Cox model. */
 export interface CoxFit {
   readonly coefficients: readonly CoxCoefficient[]
@@ -371,38 +250,6 @@ function quadraticForm(a: ArrayLike<number>, inv: ArrayLike<number>, p: number):
 
 function chiSquareTest(name: string, statistic: number, df: number, method: string): TestResult {
   return { test: name, statistic, pValue: chi2Sf(df, statistic), alternative: 'greater', df, method }
-}
-
-/** Breslow's estimator of the baseline cumulative hazard `sum_{t_j <= t} d_j / sum_{R(t_j)} exp(x beta)` per stratum. */
-function breslowBaseline(data: CoxData, beta: readonly number[], ties: CoxTies): BaselineHazard[] {
-  const plan = planOf(data, ties)
-  const { n, p } = plan
-  const e = new Float64Array(n)
-  for (let k = 0; k < n; k++) {
-    let eta = 0
-    for (let j = 0; j < p; j++) eta += (plan.x[k * p + j] ?? 0) * (beta[j] ?? 0)
-    e[k] = Math.exp(eta)
-  }
-  const reverse = new Float64Array(n + 1)
-  for (let k = n - 1; k >= 0; k--) reverse[k] = (reverse[k + 1] ?? 0) + (e[k] ?? 0)
-  const out: BaselineHazard[] = []
-  let current: { stratum: number; time: number[]; cum: number[] } | undefined
-  let cumulative = 0
-  for (let g = 0; g < plan.groupStart.length; g++) {
-    const stratum = plan.groupStratum[g] ?? 0
-    if (current === undefined || current.stratum !== stratum) {
-      if (current !== undefined)
-        out.push({ stratum: current.stratum, time: current.time, cumulativeHazard: current.cum })
-      current = { stratum, time: [], cum: [] }
-      cumulative = 0
-    }
-    const risk = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[plan.stratumEnd[g] ?? 0] ?? 0)
-    cumulative += (plan.groupEvents[g] ?? 0) / risk
-    current.time.push(plan.groupTime[g] ?? 0)
-    current.cum.push(cumulative)
-  }
-  if (current !== undefined) out.push({ stratum: current.stratum, time: current.time, cumulativeHazard: current.cum })
-  return out
 }
 
 /**
@@ -498,7 +345,7 @@ export function coxPh(
       'score at zero',
     ),
     concordance,
-    baseline: breslowBaseline(data, beta, h.ties),
+    baseline: breslowBaseline(eta, data.sample.time, data.sample.event, { strata: data.strata }),
     ties: h.ties,
     n,
     nEvents,
@@ -576,7 +423,7 @@ export function coxPredictSurvival(
  * ```
  */
 export function schoenfeldResiduals(data: CoxData, beta: readonly number[]): Tensor {
-  const plan = planOf(data, 'breslow')
+  const plan = planOf(data)
   const { n, p } = plan
   const e = new Float64Array(n)
   for (let k = 0; k < n; k++) {
