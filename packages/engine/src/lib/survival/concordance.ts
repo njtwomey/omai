@@ -6,6 +6,7 @@
 
 import { argsortOf, fenwick, OmaiError } from '../base/index.ts'
 import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { denseRanks } from './_util.ts'
 import { type SurvivalSample, survivalSample } from './data.ts'
 
 /** The result of {@link concordanceIndex}. */
@@ -46,20 +47,7 @@ function countPairs(
 ): { concordant: number; discordant: number; tied: number } {
   const n = sample.n
   const signed = Float64Array.from(score, (v) => sign * v)
-  // Dense ranks from 1 of the distinct scores (equal scores share one, -0 and +0 alike); NaN has rank 0.
-  const rank = new Int32Array(n)
-  const byScore = argsortOf(signed)
-  let distinct = 0
-  let last = Number.NaN
-  for (const id of byScore) {
-    const v = signed[id] as number
-    if (Number.isNaN(v)) continue
-    if (distinct === 0 || v !== last) {
-      distinct++
-      last = v
-    }
-    rank[id] = distinct
-  }
+  const { rank, distinct } = denseRanks(signed)
   const tree = fenwick(distinct)
   let inserted = 0
   let nanInserted = 0

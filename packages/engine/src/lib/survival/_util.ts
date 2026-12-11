@@ -1,6 +1,6 @@
 // Private helpers of the survival domain: scalar views of the special functions that p-values and intervals need, and
 // the symmetric positive-definite inverse the covariances come from.
-import { OmaiError } from '../base/index.ts'
+import { argsortOf, OmaiError } from '../base/index.ts'
 import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { chdtrc, ndtr, ndtri } from '../numerics/special/index.ts'
 import { item } from '../tensor/index.ts'
@@ -32,4 +32,24 @@ export function rowsOfMatrix(a: ArrayLike<number>, n: number): number[][] {
 /** Throw unless `ok`, with a `value` error. */
 export function require(ok: boolean, message: string): void {
   if (!ok) throw new OmaiError('value', message)
+}
+
+/**
+ * Dense ranks from 1 of the distinct values (equal values share one, -0 and +0 alike); NaN has rank 0. `distinct` is
+ * the number of distinct non-NaN values.
+ */
+export function denseRanks(values: Float64Array): { rank: Int32Array; distinct: number } {
+  const rank = new Int32Array(values.length)
+  let distinct = 0
+  let last = Number.NaN
+  for (const id of argsortOf(values)) {
+    const v = values[id] as number
+    if (Number.isNaN(v)) continue
+    if (distinct === 0 || v !== last) {
+      distinct++
+      last = v
+    }
+    rank[id] = distinct
+  }
+  return { rank, distinct }
 }
