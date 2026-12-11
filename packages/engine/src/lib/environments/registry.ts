@@ -23,7 +23,7 @@ import { acrobot, cartPole, mountainCar, mountainCarContinuous, pendulum } from 
 import { cartDoublePendulum, doubleIntegrator, planarQuadrotor, pointMass, reacher2d } from './continuous-control.ts'
 import { connectFour, type GameDefinition, kuhnPoker, leducPoker, nim, ticTacToe } from './games.ts'
 import { go } from './go.ts'
-import { reachGoal } from './goal-reaching.ts'
+import { bitFlipping, reachGoal } from './goal-reaching.ts'
 import {
   cliffWalking,
   cliffWalkingSlippery,
@@ -312,7 +312,7 @@ const model = (id: string, make: () => ControlModel): SingleAgentDefinition => (
  * ```ts
  * import { lookup } from 'omai-engine/base'
  * import { environmentRegistry } from 'omai-engine/environments'
- * environmentRegistry.entries.length // => 59
+ * environmentRegistry.entries.length // => 60
  * lookup(environmentRegistry, 'frozenLake').observations // => 'discrete'
  * ```
  */
@@ -332,6 +332,7 @@ export const environmentRegistry: EnvironmentRegistry = registry<EnvironmentEntr
     ['randomWalk', randomWalk, 'Random walk', true],
     ['bairdCounterexample', bairdCounterexample, "Baird's counterexample", false],
     ['infiniteVariance', infiniteVariance, 'Infinite-variance process', true],
+    ['bitFlipping', bitFlipping, 'Bit flipping (goal-conditioned)', true],
   ]),
   ...family('gridWorld', [
     ['frozenLake', frozenLake, 'Frozen lake (4 by 4)', true],
