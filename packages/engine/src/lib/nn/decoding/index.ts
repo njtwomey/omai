@@ -9,5 +9,6 @@
 export * from './beam.ts'
 export * from './constraints.ts'
 export * from './generate.ts'
+export * from './json-schema.ts'
 export * from './processors.ts'
 export * from './speculative.ts'
