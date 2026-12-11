@@ -17,6 +17,7 @@ describe('discrete sampling', () => {
     ['discreteUniform', D.discreteUniform(-3, 4)],
     ['zeroInflatedPoisson', D.zeroInflatedPoisson(4, 0.3)],
     ['zeroInflatedNegativeBinomial', D.zeroInflatedNegativeBinomial(3, 0.4, 0.25)],
+    ['hurdle(poisson)', D.hurdle(D.poisson(2.5), { probs: 0.3 })],
     ['orderedLogistic', D.orderedLogistic(0.4, [-1, 0.3, 1.5])],
   ]
   for (const [name, d] of families) {
@@ -68,6 +69,35 @@ describe('discrete quantiles and moments', () => {
     const total = toFlat(d.prob(tensor(Array.from({ length: 40 }, (_, i) => i)))).reduce((a, b) => a + b, 0)
     expect(total).toBeCloseTo(1, 12)
     expect(item(d.mode())).toBe(0)
+  })
+
+  it('a hurdle puts every zero in the gate and renormalises the positive counts', () => {
+    const lambda = 2.5
+    const base = D.poisson(lambda)
+    const d = D.hurdle(base, { probs: 0.3 })
+    const f0 = Math.exp(-lambda)
+    expect(item(d.prob(0))).toBeCloseTo(0.3, 14)
+    expect(item(d.prob(3))).toBeCloseTo((0.7 * item(base.prob(3))) / (1 - f0), 14)
+    const ks = tensor(Array.from({ length: 60 }, (_, i) => i))
+    const p = toFlat(d.prob(ks))
+    expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
+    // The mean and variance equal the sums over the pmf; cdf and sf add to one.
+    const mu = p.reduce((a, v, k) => a + k * v, 0)
+    const v2 = p.reduce((a, v, k) => a + (k - mu) ** 2 * v, 0)
+    expect(item(d.mean())).toBeCloseTo(mu, 12)
+    expect(item(d.variance())).toBeCloseTo(v2, 12)
+    expect(item(d.mean())).toBeCloseTo((0.7 * lambda) / (1 - f0), 14)
+    expect(item(d.cdf(4))).toBeCloseTo(
+      p.slice(0, 5).reduce((a, b) => a + b, 0),
+      12,
+    )
+    expect(item(d.cdf(4)) + item(d.sf(4))).toBeCloseTo(1, 14)
+    // With a gate equal to the base's own P(0) the hurdle is the base.
+    const same = D.hurdle(base, { probs: f0 })
+    expect(item(same.prob(4))).toBeCloseTo(item(base.prob(4)), 14)
+    expect(item(same.mean())).toBeCloseTo(lambda, 12)
+    // A zero-inflated law with the same gate has the zeros of the gate and of the base.
+    expect(item(D.zeroInflated(base, { probs: 0.3 }).prob(0))).toBeGreaterThan(item(d.prob(0)))
   })
 
   it('ordinal probabilities sum to one and move with the predictor', () => {

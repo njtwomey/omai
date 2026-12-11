@@ -1724,7 +1724,9 @@ Reparameterisation comes in three forms:
   `orderedCategorical` (any cumulative link).
 - `relaxed.ts`: `relaxedBernoulli`, `relaxedOneHotCategorical` (Concrete / Gumbel-softmax) and `straightThrough`.
 - `discrete/counts.ts`: `poisson`, `negativeBinomial`, `geometric`, `hypergeometric`, `zeroInflated` (any count
-  base), `zeroInflatedPoisson`, `zeroInflatedNegativeBinomial`.
+  base), `zeroInflatedPoisson`, `zeroInflatedNegativeBinomial` and `hurdle` (any count base: every zero from the
+  gate, the base conditioned to be positive above it). `truncated` on a count base rounds a bound between integers
+  inward (low up, high down).
 - `multivariate/normal.ts`: `multivariateNormal` (covariance, precision or Cholesky, batched), `condition`,
   `marginal`, `lowRankMultivariateNormal`, `matrixNormal`.
 - `multivariate/simplex.ts`: `dirichlet`, `multinomial`, `dirichletMultinomial`, `logisticNormal`.
@@ -5851,8 +5853,12 @@ one-standard-error penalties). Tests use statsmodels numbers written out.
 design, whose features are `'constant'`, `'all'` or a list), `countModelObjective` (the negative log-likelihood and its
 analytic gradient for the zero-inflated and the hurdle models over Poisson or negative-binomial counts),
 `countModelAlgorithm` (damped Newton steps, Hessian by central differences of the gradient) and the `zeroInflated` and
-`hurdle` estimators (`predict` the mean, `predictInflation`, `predictCount`, `predictZero`; Wald tables of the count and
-zero parts). oracle: `linear/zero_inflated` against statsmodels' `ZeroInflatedPoisson`, `ZeroInflatedNegativeBinomialP`
+`hurdle` estimators (`predict` the mean, `predictInflation`, `predictCount`, `predictZero`, `predictDistribution` the
+fitted law of each count as the `dists` `zeroInflated` or `hurdle` over a Poisson or negative binomial; Wald tables of
+the count and zero parts). The solver is a slot, `countSolvers`: the generic smooth solvers beside `em`, Lambert's EM for
+the zero-inflated model (`countStructuralProbability` the E-step, the M-step a fractional logistic fit and a weighted
+Poisson or negative binomial fit by `fitLinear`; the negative binomial dispersion is updated after the coefficients,
+an ECM step), and every run logs the posterior probability of a structural zero as `solver/structuralProbability`. oracle: `linear/zero_inflated` against statsmodels' `ZeroInflatedPoisson`, `ZeroInflatedNegativeBinomialP`
 and, for the hurdle model's two independent parts, `Logit` with `TruncatedLFPoisson` and
 `TruncatedLFNegativeBinomialP`.
 

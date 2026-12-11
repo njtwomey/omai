@@ -4,11 +4,20 @@
  * either part; a hurdle model has `pi` as the probability of any zero and a zero-truncated count distribution for the
  * positive counts, so the two parts do not share zeros (statsmodels' `ZeroInflatedPoisson`, `ZeroInflatedNegativeBinomialP`
  * and `HurdleCountModel`, R's `pscl`). `countModelAlgorithm` maximises the likelihood with any solver of the slot (Newton by
- * default; analytic gradient, Hessian by central differences); `zeroInflated` and `hurdle` are the estimators on the iterative base, with
- * the counts part, the inflation part and Wald tables of both.
+ * default; analytic gradient, Hessian by central differences) or, for the zero-inflated model, by EM (`countSolvers`);
+ * `zeroInflated` and `hurdle` are the estimators on the iterative base, with the counts part, the inflation part, the
+ * fitted law of each count (`predictDistribution`) and Wald tables of both.
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
+import {
+  type Distribution,
+  families,
+  hurdle as hurdleLaw,
+  negativeBinomial,
+  poisson,
+  zeroInflated as zeroInflatedLaw,
+} from '../dists/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
   type IterativeEstimator,
@@ -19,15 +28,41 @@ import {
   targetVector,
   withDefaultScore,
 } from '../learn/index.ts'
-import { dgemv, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
-import { digamma, lgamma } from '../numerics/special/index.ts'
-import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
+import { ddot, dgemv, dnrm2, dpotrf, dpotrs } from '../numerics/linalg/index.ts'
+import { digamma, expit, lgamma } from '../numerics/special/index.ts'
+import {
+  analyticObjective,
+  familySolvers,
+  minimizeScalar,
+  type SmoothProblem,
+  type SolverReached,
+  type VectorParams,
+} from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, Log } from '../trace/index.ts'
+import {
+  add,
+  arange,
+  div,
+  equal,
+  exp,
+  fromStorage,
+  item,
+  log,
+  matmul,
+  mul,
+  neg,
+  sub,
+  type Tensor,
+  type TensorLike,
+  take,
+  toFlat,
+  where,
+} from '../tensor/index.ts'
+import { type Algorithm, Log, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
 import { waldTable } from './inference.ts'
+import { fitLinear, linearModelDefaults } from './model.ts'
 
 /** The count distribution of the non-degenerate part. */
 export type CountFamily = 'poisson' | 'negative-binomial'
@@ -186,7 +221,7 @@ export interface CountModelOptions {
   readonly family?: CountFamily
   /** Stop when the largest gradient entry (per unit weight) falls below this (default 1e-8). */
   readonly tol?: number
-  /** The solver, a value of `smoothSolvers.space` (default Newton at `tol`). */
+  /** The solver, a value of `countSolvers.space` (default Newton at `tol`; `{ kind: 'em' }` for the zero-inflated EM). */
   readonly solver?: SpaceValue
   /** The run's key (for the stochastic solver's batches). */
   readonly key?: Key
@@ -201,6 +236,8 @@ export type CountModelState = SlotState & {
   readonly gradient: number
   readonly evaluations: number
   readonly stalled: boolean
+  /** The posterior probability that each observation is a structural zero at the iterate (1 at every zero of a hurdle). */
+  readonly structuralProbability: number[]
 }
 
 /**
@@ -247,6 +284,181 @@ export function countModelSmoothProblem(problem: CountProblem, options: CountMod
   }
 }
 
+/** What the solvers of {@link countSolvers} are built over: the data, and which model and count family it is. */
+export interface CountModelProblem {
+  readonly data: CountProblem
+  readonly kind: CountModelKind
+  readonly family: CountFamily
+}
+
+/**
+ * The E-step of the zero-inflated model: the posterior probability that each observation is a structural zero, given
+ * the parameters. A positive count cannot be one (0); a zero is one with probability
+ * `pi / (pi + (1 - pi) f(0))`, where `pi` is the zero part's probability and `f(0)` the count part's chance of a zero.
+ *
+ * @param problem - The data.
+ * @param family - Poisson or negative binomial count part.
+ * @param theta - The parameters `[beta (p), gamma (q), ln alpha?]`, intercepts last, as the solvers hold them.
+ * @returns The posterior probability for each observation.
+ * @example
+ * ```ts
+ * import { countProblemOf, countStructuralProbability } from 'omai-engine/linear'
+ * const problem = countProblemOf({ x: [[0], [1]], y: [0, 3] }, 'constant', 'demo')
+ * // Mean 1 and a structural zero with probability 1/2: 1 / (1 + exp(-1)).
+ * const z = countStructuralProbability(problem, 'poisson', [0, 0, 0])
+ * Math.round(1000 * (z[0] ?? 0)) / 1000 // => 0.731
+ * z[1] // => 0
+ * ```
+ */
+export function countStructuralProbability(
+  problem: CountProblem,
+  family: CountFamily,
+  theta: ArrayLike<number>,
+): number[] {
+  const { n, p, q } = problem
+  const t = Float64Array.from(theta)
+  const mu = exp(fromStorage(dgemv(problem.x, n, p, t.slice(0, p)), [n], 'float64'))
+  const pi = expit(fromStorage(dgemv(problem.z, n, q, t.slice(p, p + q)), [n], 'float64'))
+  // The chance of a zero from the count part: exp(-mu), or (1 + alpha mu)^(-1/alpha) with r = 1 / alpha.
+  const r = Math.exp(-(t[p + q] ?? 0))
+  const f0 = family === 'poisson' ? exp(neg(mu)) : exp(mul(r, log(div(r, add(mu, r)))))
+  const posterior = div(pi, add(pi, mul(sub(1, pi), f0)))
+  return Array.from(toFlat(where(equal(fromStorage(problem.y, [n], 'float64'), 0), posterior, 0)))
+}
+
+/** The state of the EM mode: the iterate with its objective and gradient, and the E-step at it. */
+type EmState = SolverReached & {
+  readonly structuralProbability: number[]
+  /** The E-M iterations done (read by the slot as the evaluation count). */
+  readonly nfev: number
+}
+
+const WHO_EM = 'zeroInflated (em)'
+
+/**
+ * The M-step of the zero-inflated model given the structural probabilities `z`: the zero part is the logistic regression
+ * of `z` on its features (a fractional response, weights `w`; a closed form for a constant), the count part the
+ * Poisson or negative binomial regression of `y` with weights `w (1 - z)`. For the negative binomial the coefficients
+ * are fitted at the current dispersion and then the dispersion at the new means (an expectation conditional
+ * maximisation step: the likelihood still never decreases).
+ */
+function emUpdate(data: CountProblem, family: CountFamily, theta: Float64Array, z: readonly number[]): Float64Array {
+  const { n, p, q } = data
+  const d = p - 1
+  const next = Float64Array.from(theta)
+  const zT = fromStorage(Float64Array.from(z), [n], 'float64')
+  const wT = fromStorage(data.w, [n], 'float64')
+  const yT = fromStorage(data.y, [n], 'float64')
+  if (q === 1) {
+    const share = ddot(data.w, z) / data.w.reduce((a, b) => a + b, 0)
+    const clipped = Math.min(1 - 1e-12, Math.max(1e-12, share))
+    next[p] = Math.log(clipped / (1 - clipped))
+  } else {
+    const features = take(fromStorage(data.z, [n, q], 'float64'), arange(q - 1), 1)
+    const start = { coef: Array.from(theta.slice(p, p + q - 1)), intercept: theta[p + q - 1] ?? 0 }
+    const zero = fitLinear(
+      { x: features, y: zT, weights: wT },
+      linearModelDefaults({ family: 'binomial' }),
+      { start },
+      WHO_EM,
+    )
+    next.set(zero.params.coef, p)
+    next[p + q - 1] = zero.params.intercept
+  }
+  const counts = take(fromStorage(data.x, [n, p], 'float64'), arange(d), 1)
+  const v = mul(wT, sub(1, zT))
+  const lnAlpha = theta[p + q] ?? 0
+  const count = fitLinear(
+    { x: counts, y: yT, weights: v },
+    linearModelDefaults({ family: family === 'poisson' ? 'poisson' : 'negative-binomial', nbAlpha: Math.exp(lnAlpha) }),
+    { start: { coef: Array.from(theta.slice(0, d)), intercept: theta[d] ?? 0 } },
+    WHO_EM,
+  )
+  next.set(count.params.coef, 0)
+  next[d] = count.params.intercept
+  if (family === 'negative-binomial') {
+    const mu = exp(
+      add(matmul(counts, fromStorage(Float64Array.from(count.params.coef), [d], 'float64')), count.params.intercept),
+    )
+    const best = minimizeScalar(
+      (la: number) => -item(families.negativeBinomial(Math.exp(la)).logLikelihood(yT, mu, 1, v)),
+      {
+        bounds: [Math.log(1e-8), Math.log(100)],
+      },
+    )
+    next[p + q] = best.x
+  }
+  return next
+}
+
+const emMode: ModeSpec<CountModelProblem, EmState, VectorParams> = {
+  description:
+    'expectation-maximisation: the E-step gives the posterior probability that each zero is structural, the M-step a logistic regression of those probabilities and a weighted Poisson or negative binomial regression; the likelihood never decreases (zero-inflated models only)',
+  space: dict({}),
+  make: (problem): Algorithm<EmState> => {
+    if (problem.kind !== 'zero-inflated')
+      throw new OmaiError(
+        'value',
+        "countSolvers: 'em' is for the zero-inflated model; a hurdle model has no latent zeros",
+      )
+    const { data, family } = problem
+    if (data.p < 2) throw new OmaiError('shape', "countSolvers: 'em' needs at least one feature in the count part")
+    const smooth = countModelSmoothProblem(data, { kind: 'zero-inflated', family })
+    const total = data.w.reduce((a, b) => a + b, 0)
+    const at = (x: Float64Array, step: number, nfev: number): EmState => {
+      const e = countModelObjective(data, 'zero-inflated', family, x)
+      return {
+        x,
+        value: e.objective / total,
+        grad: Float64Array.from(e.gradient, (g) => g / total),
+        step,
+        structuralProbability: countStructuralProbability(data, family, x),
+        nfev,
+      }
+    }
+    return {
+      name: 'zero-inflated-em',
+      config: { family } as Json,
+      init: () => at(Float64Array.from(smooth.x0 as number[]), 0, 0),
+      step: (s) => {
+        const next = emUpdate(data, family, s.x, s.structuralProbability)
+        return at(next, dnrm2(next.map((v, i) => v - (s.x[i] ?? 0))), s.nfev + 1)
+      },
+      serialise: (s) => stateToJson(s),
+      deserialise: (j) => stateFromJson(j) as EmState,
+    }
+  },
+  params: (s) => ({ x: Array.from(s.x) }),
+}
+
+/**
+ * The ways to fit a zero-inflated or hurdle count model: `{ kind: 'em' }` (the zero-inflated model only: Lambert's
+ * expectation-maximisation, one E-step and one M-step per iteration, with the posterior probability that each zero
+ * is structural logged as `structuralProbability`) beside every generic solver of `smoothSolvers` on the likelihood.
+ *
+ * @index table Solvers of the count models: zero-inflated EM beside Newton and the smooth solvers.
+ * @example
+ * ```ts
+ * import { countSolvers } from 'omai-engine/linear'
+ * countSolvers.names.includes('em') // => true
+ * countSolvers.modeOf({ kind: 'newton' }).name // => 'newton'
+ * ```
+ */
+export const countSolvers: ModeTable<CountModelProblem, VectorParams> = familySolvers(
+  { em: emMode },
+  (problem: CountModelProblem) => countModelSmoothProblem(problem.data, { kind: problem.kind, family: problem.family }),
+  { label: 'solver', description: 'how the likelihood of the count model is maximised', default: 'newton' },
+)
+
+/** A solver given by name becomes the configuration `{ kind }`; a name that is not in {@link countSolvers} is refused. */
+function solverOf(solver: SpaceValue | undefined, tol: number): SpaceValue {
+  if (solver === undefined) return newtonAt(tol)
+  if (typeof solver !== 'string') return solver
+  if (!countSolvers.names.includes(solver))
+    throw new OmaiError('value', `countModelAlgorithm: no solver '${solver}' (${countSolvers.names.join(', ')})`)
+  return { kind: solver }
+}
+
 /**
  * Zero-inflated or hurdle count regression as a traced algorithm: damped Newton steps on the negative log-likelihood
  * (analytic gradient, Hessian by central differences of it). It logs `objective`, `gradient` and the tensor
@@ -273,8 +485,8 @@ export function countModelAlgorithm(
   const family = options.family ?? 'poisson'
   const tol = options.tol ?? 1e-8
   const m = problem.p + problem.q + (family === 'negative-binomial' ? 1 : 0)
-  const solver = options.solver ?? newtonAt(tol)
-  return slotAlgorithm<CountModelState>({
+  const solver = solverOf(options.solver, tol)
+  return slotAlgorithm<CountModelState, CountModelProblem>({
     name: `${kind}-${family}`,
     config: { kind, family, tol, solver } as Json,
     schema: {
@@ -282,9 +494,18 @@ export function countModelAlgorithm(
         objective: { description: 'the negative log-likelihood per unit weight', direction: 'lower' },
         gradient: { description: 'the largest gradient entry', direction: 'lower' },
       },
-      tensors: { parameters: { role: 'param', description: 'count, zero-part and dispersion parameters', shape: [m] } },
+      tensors: {
+        parameters: { role: 'param', description: 'count, zero-part and dispersion parameters', shape: [m] },
+        structuralProbability: {
+          role: 'state',
+          description:
+            'the posterior probability that each observation is a structural zero (1 at every zero of a hurdle)',
+          shape: [problem.n],
+        },
+      },
     },
-    problem: countModelSmoothProblem(problem, options),
+    table: countSolvers,
+    problem: { data: problem, kind, family },
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
     tol,
@@ -294,10 +515,19 @@ export function countModelAlgorithm(
       gradient: infNorm(r.grad),
       evaluations,
       stalled,
+      structuralProbability:
+        'structuralProbability' in r
+          ? [...(r as EmState).structuralProbability]
+          : kind === 'hurdle'
+            ? Array.from(toFlat(where(equal(fromStorage(problem.y, [problem.n], 'float64'), 0), 1, 0)))
+            : countStructuralProbability(problem, family, r.x),
     }),
     observe: (s) => ({
       metrics: { objective: s.objective, gradient: s.gradient },
-      tensors: { parameters: { role: 'param', value: s.theta, shape: [m] } },
+      tensors: {
+        parameters: { role: 'param', value: s.theta, shape: [m] },
+        structuralProbability: { role: 'state', value: s.structuralProbability, shape: [problem.n] },
+      },
     }),
   })
 }
@@ -309,7 +539,7 @@ export interface CountModelHyper {
   readonly inflation: Inflation
   readonly tol: number
   readonly maxIter: number
-  /** How the likelihood is minimised: a value of `smoothSolvers.space` (default Newton). */
+  /** How the likelihood is maximised: a value of `countSolvers.space` (default Newton; `{ kind: 'em' }` is EM). */
   readonly solver: SpaceValue
 }
 
@@ -344,6 +574,11 @@ export interface CountModelVerbs {
   readonly predictCount: (x: TensorLike) => Tensor
   /** The probability of observing a zero. */
   readonly predictZero: (x: TensorLike) => Tensor
+  /**
+   * The fitted law of the count for each row: the zero-inflated mixture or the hurdle law over a Poisson or negative
+   * binomial with mean `mu` and the row's zero probability, so `prob`, `cdf`, `mean`, `variance` and `sample` follow.
+   */
+  readonly predictDistribution: (x: TensorLike) => Distribution
   readonly featureImportances: number[]
   readonly score: (data: LearnData) => number
 }
@@ -442,7 +677,7 @@ function countEstimator(
       name: kind,
       kind: 'regressor',
       defaults: COUNT_DEFAULTS,
-      hyperSpace: (h) => dict({ tol: real(1e-12, 1e-3, { log: true, default: h.tol }), solver: smoothSolvers.space }),
+      hyperSpace: (h) => dict({ tol: real(1e-12, 1e-3, { log: true, default: h.tol }), solver: countSolvers.space }),
       algorithm: (data, h, key) =>
         countModelAlgorithm(countProblemOf(data, h.inflation, who), {
           kind,
@@ -494,13 +729,31 @@ function countEstimator(
               ),
             )
           },
+          predictDistribution: (x: TensorLike): Distribution => {
+            const { mu, pi } = parts(x)
+            const muT = vec(mu)
+            const piT = vec(pi)
+            // Negative binomial with variance mu + alpha mu^2: n = 1 / alpha successes, success probability n / (n + mu).
+            const count =
+              par.family === 'poisson'
+                ? poisson(muT)
+                : negativeBinomial(1 / par.alpha, div(1 / par.alpha, add(muT, 1 / par.alpha)))
+            return par.kind === 'zero-inflated'
+              ? zeroInflatedLaw(count, { probs: piT })
+              : hurdleLaw(count, { probs: piT })
+          },
           featureImportances: par.coef.map(Math.abs),
         }
         return { ...base, score: withDefaultScore('regressor', base).score ?? ((): number => Number.NaN) }
       },
       records: (s, data, h): readonly Exposition[] =>
         tablesOf(paramsOf(countProblemOf(data, h.inflation, who), h, kind, s)),
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log(), 'solver/parameters': Log({ detail: 'full' }) },
+      logs: {
+        'solver/objective': Log(),
+        'solver/gradient': Log(),
+        'solver/parameters': Log({ detail: 'full' }),
+        'solver/structuralProbability': Log(),
+      },
     },
     { ...COUNT_DEFAULTS, ...hyper },
   )

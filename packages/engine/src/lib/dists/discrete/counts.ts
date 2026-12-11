@@ -1,7 +1,7 @@
 /**
  * Count distributions on the non-negative integers: Poisson, geometric, negative binomial and hypergeometric (as
  * scipy.stats), and zero-inflated versions of a count distribution, which add structural zeros, with the zero-inflated
- * Poisson and negative binomial ready-made.
+ * Poisson and negative binomial ready-made, and the hurdle version, in which every zero comes from the gate.
  */
 
 import {
@@ -332,6 +332,56 @@ export function zeroInflated(base: Distribution, gate: GateParams): Distribution
     variance: () => {
       const mu = base.mean()
       return mul(sub(1, pi), add(base.variance(), mul(pi, square(mu))))
+    },
+    mode: () => modeBySearch(logPmf, kmax(), batchShape.length),
+    entropy: () => entropyBySum(logPmf, kmax(), batchShape.length),
+  })
+  return self
+}
+
+/**
+ * A hurdle count distribution: zero with probability `gate`, otherwise a draw from `base` conditioned to be positive
+ * (the zero-truncated base), so P(0) = gate and P(k) = (1 - gate) p(k) / (1 - p(0)) for k > 0. Unlike the zero-inflated
+ * law the zeros all come from the gate.
+ *
+ * @param base - The count distribution (its support must contain 0 and it must give 0 a probability below 1).
+ * @param gate - `{ probs }` or `{ logits }` of a zero.
+ * @returns The distribution (no reparameterisation); quantiles, mode and entropy from the pmf.
+ * @example
+ * ```ts
+ * import { hurdle, poisson } from 'omai-engine/dists'
+ * import { item } from 'omai-engine/tensor'
+ * item(hurdle(poisson(2), { probs: 0.3 }).prob(0)) // => 0.3
+ * Math.abs(item(hurdle(poisson(2), { probs: 0.3 }).prob(1)) - (0.7 * 2 * Math.exp(-2)) / (1 - Math.exp(-2))) < 1e-15 // => true
+ * ```
+ */
+export function hurdle(base: Distribution, gate: GateParams): Distribution {
+  const g = binaryLogits(gate, 'hurdle')
+  const pi = expit(g)
+  const logPi = logSigmoid(g)
+  const logKeep = logSigmoid(neg(g))
+  const batchShape = batchShapeOf(g, promoteFloat(base.mean())[0] as Value)
+  const f0 = exp(base.logProb(0))
+  const logPositive = log1p(neg(f0))
+  const logPmf = (x: Value): Value => where(equal(x, 0), logPi, add(sub(logKeep, logPositive), base.logProb(x)))
+  const kmax = (): number => largest(base.ppf(1 - 1e-15)) + 10
+  const keep = div(sub(1, pi), sub(1, f0))
+  const mean = (): Value => mul(keep, base.mean())
+  const self: Distribution = defineDistribution({
+    name: 'hurdle',
+    params: { ...base.params, gate: pi },
+    support: base.support,
+    batchShape,
+    logProb: logPmf,
+    cdf: (x) => where(less(x, 0), 0, add(pi, mul(keep, sub(base.cdf(x), f0)))),
+    sf: (x) => where(less(x, 0), 1, mul(keep, base.sf(x))),
+    ppf: (q) => discretePpf(self, q, 0, Number.POSITIVE_INFINITY),
+    sample: (key: Key, shape) =>
+      discretePpf(self, uniformNoise(key, [...shape, ...batchShape]), 0, Number.POSITIVE_INFINITY),
+    mean,
+    variance: () => {
+      const mu = base.mean()
+      return sub(mul(keep, add(base.variance(), square(mu))), square(mean()))
     },
     mode: () => modeBySearch(logPmf, kmax(), batchShape.length),
     entropy: () => entropyBySum(logPmf, kmax(), batchShape.length),

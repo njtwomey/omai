@@ -60,6 +60,7 @@ const families: readonly (readonly [string, () => D.Distribution])[] = [
   ['erlang', () => D.erlang(3, 2)],
   ['bernoulli', () => D.bernoulli({ probs: 0.3 })],
   ['zeroInflatedPoisson', () => D.zeroInflatedPoisson(3, 0.2)],
+  ['hurdle(poisson)', () => D.hurdle(D.poisson(3), { probs: 0.2 })],
 ]
 
 const methods: readonly (readonly [string, (d: D.Distribution, x: number) => number])[] = [
