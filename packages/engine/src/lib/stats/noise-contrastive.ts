@@ -1,0 +1,189 @@
+/**
+ * Noise-contrastive estimation (Gutmann and Hyvarinen 2010, 2012) of an unnormalised density model: the model's log
+ * density, plus a free log normaliser c, is fitted by logistic regression of the observations against draws from a known
+ * noise distribution, the classifier's logit being log p(x; theta) + c - log(nu q(x)), so no integral of the model is
+ * taken. The ranking variant (Jozefowicz et al. 2016; Ma and Collins 2018) scores each observation against K noise
+ * draws in a softmax, for conditional models, where the normaliser of each context cancels. The objectives are smooth
+ * problems fitted by `newtonMle`, so any solver of `smoothSolvers` can be put in the `solver` slot.
+ */
+
+import { OmaiError } from '../base/index.ts'
+import type { Distribution } from '../dists/index.ts'
+import { foldIn, type Key } from '../random/index.ts'
+import {
+  add,
+  asTensor,
+  logsumexp,
+  neg,
+  sliceAxis,
+  softplus,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
+import { vec } from './_util.ts'
+import { type NewtonMleOptions, newtonMle } from './fit.ts'
+
+/** Options of {@link noiseContrastiveEstimation}. */
+export interface NceOptions {
+  /** The observations: `[N]` or `[N, D]`. */
+  readonly data: TensorLike
+  /** The log of the unnormalised model at each row of `x` for parameters `theta`, as a differentiable vector `[M]`. */
+  readonly logModel: (theta: Value, x: TensorLike) => Value
+  /** The starting parameters. */
+  readonly theta0: TensorLike
+  /** The noise distribution, with the observations' event shape. */
+  readonly noise: Distribution
+  /** Noise draws per observation, nu (default 10). */
+  readonly nu?: number
+  /** The key of the noise draws. */
+  readonly key: Key
+  /** `'free'` (default) adds the log normaliser c as a parameter; `'none'` leaves it out for a model that is normalised itself (c is 0). */
+  readonly normaliser?: 'free' | 'none'
+  /** The starting log normaliser (default 0). */
+  readonly c0?: number
+  /** The solver slot and the iteration limits of `newtonMle`. */
+  readonly solver?: NewtonMleOptions['solver']
+  readonly maxIterations?: number
+}
+
+/** The result of {@link noiseContrastiveEstimation} and {@link rankingNce}. */
+export interface NceFit {
+  /** The fitted parameters `[P]`. */
+  readonly theta: Tensor
+  /** The fitted log normaliser: the model's estimate of minus the log of its integral (0 for `normaliser: 'none'` and for the ranking variant). */
+  readonly c: number
+  /** The value of the objective at the fit. */
+  readonly logLikelihood: number
+  readonly converged: boolean
+  readonly iterations: number
+}
+
+/**
+ * Noise-contrastive estimation: maximise the log-likelihood of the classifier that separates the observations from nu N
+ * draws of `noise`, sum log sigma(G(x_i)) + sum log (1 - sigma(G(y_j))), with the logit G(x) = log p(x; theta) + c - log(nu
+ * q(x)). The maximiser is consistent for theta and for the normaliser: c approaches -log of the integral of the model.
+ *
+ * @param options - `data`, `logModel`, `theta0`, `noise`, `nu`, `key`, `normaliser`, `solver`.
+ * @returns The parameters, the log normaliser, the objective's value and whether the solver converged.
+ * @throws OmaiError with code `value` when `nu` is not positive.
+ * @index estimator Noise-contrastive estimation of an unnormalised density by logistic regression against noise.
+ * @example
+ * ```ts
+ * import { noiseContrastiveEstimation } from 'omai-engine/stats'
+ * import { normal } from 'omai-engine/dists'
+ * import { key } from 'omai-engine/random'
+ * import { mul, neg, sum, square } from 'omai-engine/tensor'
+ * // A zero-mean Gaussian with unknown precision t: log p = -t x^2 / 2 plus the free normaliser.
+ * const logModel = (theta, x) => mul(neg(square(x)), mul(theta, 0.5))
+ * const fit = noiseContrastiveEstimation({ data: [0.1, -0.2, 0.3, -0.1], logModel, theta0: [1], noise: normal(0, 2), key: key(0) })
+ * fit.theta.shape // => [1]
+ * ```
+ */
+export function noiseContrastiveEstimation(options: NceOptions): NceFit {
+  const { data, logModel, noise, key } = options
+  const nu = options.nu ?? 10
+  if (!(nu > 0)) throw new OmaiError('value', 'noiseContrastiveEstimation: nu must be positive')
+  const x = asTensor(data)
+  const n = x.shape[0] ?? 0
+  const draws = noise.sample(key, [Math.max(1, Math.round(nu * n))])
+  const theta0 = Array.from(toFlat(asTensor(options.theta0)))
+  const p = theta0.length
+  const free = (options.normaliser ?? 'free') === 'free'
+  const offsetData = add(noise.logProb(x), Math.log(nu))
+  const offsetNoise = add(noise.logProb(draws), Math.log(nu))
+  const split = (eta: Value): { theta: Value; c: Value | number } =>
+    free ? { theta: sliceAxis(eta, 0, 0, p), c: sliceAxis(eta, 0, p, p + 1) } : { theta: eta, c: 0 }
+  const objective = (eta: Value): Value => {
+    const { theta, c } = split(eta)
+    const gData = sub(add(logModel(theta, x), c), offsetData)
+    const gNoise = sub(add(logModel(theta, draws), c), offsetNoise)
+    // log sigma(g) = -softplus(-g) for the observations and log (1 - sigma(g)) = -softplus(g) for the noise.
+    return neg(add(sum(softplus(neg(gData))), sum(softplus(gNoise))))
+  }
+  const start = free ? [...theta0, options.c0 ?? 0] : theta0
+  const fit = newtonMle(objective, start, {
+    ...(options.solver === undefined ? {} : { solver: options.solver }),
+    ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
+  })
+  const eta = Array.from(toFlat(fit.eta))
+  return {
+    theta: vec(Float64Array.from(eta.slice(0, p))),
+    c: free ? (eta[p] ?? 0) : 0,
+    logLikelihood: fit.logLikelihood,
+    converged: fit.converged,
+    iterations: fit.iterations,
+  }
+}
+
+/** Options of {@link rankingNce}. */
+export interface RankingNceOptions {
+  /** The observations `[N]` or `[N, D]`. */
+  readonly data: TensorLike
+  /** The conditioning of each observation `[N, ...]`, passed to `logModel` (the same context scores the observation and its noise). */
+  readonly context?: TensorLike
+  /** The unnormalised log model at the rows of `x` given the matching rows of `context`, a differentiable vector `[N]`. */
+  readonly logModel: (theta: Value, x: TensorLike, context?: TensorLike) => Value
+  readonly theta0: TensorLike
+  /** The noise distribution (it does not depend on the context). */
+  readonly noise: Distribution
+  /** Noise draws competing with each observation, K (default 5). */
+  readonly k?: number
+  readonly key: Key
+  readonly solver?: NewtonMleOptions['solver']
+  readonly maxIterations?: number
+}
+
+/**
+ * Ranking noise-contrastive estimation for a conditional model: each observation x_i with context c_i competes against K
+ * noise draws in a softmax over the scores s(x) = log p(x | c_i; theta) - log q(x), and the objective is the sum over
+ * observations of the log probability that the observation wins. The model's normaliser for each context cancels in the
+ * softmax, so none is fitted.
+ *
+ * @param options - `data`, `context`, `logModel`, `theta0`, `noise`, `k`, `key`, `solver`.
+ * @returns The parameters and the value of the objective.
+ * @throws OmaiError with code `value` when k is not a positive integer, and `shape` when the context has a different number of rows.
+ * @index estimator Ranking noise-contrastive estimation of a conditional model against K noise draws.
+ * @example
+ * ```ts
+ * import { rankingNce } from 'omai-engine/stats'
+ * import { normal } from 'omai-engine/dists'
+ * import { key } from 'omai-engine/random'
+ * import { mul, neg, square } from 'omai-engine/tensor'
+ * const logModel = (theta, x) => mul(neg(square(x)), mul(theta, 0.5))
+ * rankingNce({ data: [0.1, -0.2, 0.3], logModel, theta0: [1], noise: normal(0, 2), key: key(0) }).theta.shape // => [1]
+ * ```
+ */
+export function rankingNce(options: RankingNceOptions): NceFit {
+  const { data, context, logModel, noise, key } = options
+  const k = options.k ?? 5
+  if (!(Number.isInteger(k) && k >= 1)) throw new OmaiError('value', 'rankingNce: k must be a positive integer')
+  const x = asTensor(data)
+  const n = x.shape[0] ?? 0
+  if (context !== undefined && (asTensor(context).shape[0] ?? 0) !== n)
+    throw new OmaiError('shape', 'rankingNce: the context needs one row per observation')
+  const draws = Array.from({ length: k }, (_, j) => noise.sample(foldIn(key, j), [n]))
+  const noiseData = noise.logProb(x)
+  const noiseDraws = draws.map((y) => noise.logProb(y))
+  const objective = (theta: Value): Value => {
+    const winner = sub(logModel(theta, x, context), noiseData)
+    const rivals = draws.map((y, j) => sub(logModel(theta, y, context), noiseDraws[j] as Value))
+    const scores = stack([winner, ...rivals], 1)
+    return sum(sub(winner, logsumexp(scores, 1)))
+  }
+  const fit = newtonMle(objective, options.theta0, {
+    ...(options.solver === undefined ? {} : { solver: options.solver }),
+    ...(options.maxIterations === undefined ? {} : { maxIterations: options.maxIterations }),
+  })
+  return {
+    theta: fit.eta,
+    c: 0,
+    logLikelihood: fit.logLikelihood,
+    converged: fit.converged,
+    iterations: fit.iterations,
+  }
+}

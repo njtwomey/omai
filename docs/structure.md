@@ -1918,14 +1918,23 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   Greenwood interval), `medianAbsoluteDeviation`.
 - `expectile.ts`: `expectile`, the exact tau-expectile of a weighted sample along an axis (the companion of `quantile`).
 - `histograms.ts`: `histogram`, `histogramBinEdges` (auto, Freedman-Diaconis, Scott, Sturges, Doane, Rice, sqrt,
-  Knuth), `histogram2d`, `binnedStatistic`.
+  Knuth, `'cv'` by least-squares cross-validation, `{ quantiles: m }` for equal-count bins), `histogram2d`,
+  `binnedStatistic`.
 - `correlation.ts`: `pearson`, `spearman`, `kendallTau` (tau-b and tau-c, O(n log n), exact null without ties), `cov`
   (frequency and analytic weights), `corrcoef`, `partialCorrelation`, `pointBiserial`, `distanceCorrelation`, each with
   intervals. metrics' `pearsonCorrelation`, `spearmanCorrelation` and `kendallTau` delegate here. dists'
   `kendallTauMatrix` (copula fitting, in `dists`) keeps a private tau-b because dists cannot import stats.
 - `covariance.ts`: `empiricalCovariance`, `ledoitWolf`, `oas`, `shrunkCovariance`.
 - `density.ts`: `gaussianKde` (univariate and multivariate, weights, boundary reflection, resampling), `scottFactor`,
-  `silvermanFactor`, `bandwidthScott`, `bandwidthSilverman`, `bandwidthCriterion`, `bandwidthCrossValidation`.
+  `silvermanFactor`, `bandwidthScott`, `bandwidthSilverman`, `bandwidthCriterion`, `bandwidthCrossValidation`; the
+  `bandwidth` slot also takes `'sheather-jones'` and `'isj'`, and `bandwidthMatrix` gives the kernel covariance itself.
+- `bandwidth-plugin.ts`: `bandwidthSheatherJones` (R's `bw.SJ`: solve-the-equation and direct plug-in, exact pair sums or
+  binned), `densityFunctional` (psi_4 and psi_6), `bandwidthImprovedSheatherJones` (Botev's diffusion rule on the cosine
+  transform). `bandwidth-matrix.ts`: `bandwidthMatrix` (scalar, diagonal and full classes by Scott, Silverman or
+  least-squares cross-validation). `kernel-density.ts`: `kde` (Gaussian, Epanechnikov and top-hat kernels, scalar or full
+  bandwidth), `knnDensity` (k over n times the ball volume, leave-one-out without queries), `variableKde` (Abramson
+  sample-point bandwidths from a pilot). `noise-contrastive.ts`: `noiseContrastiveEstimation` and `rankingNce`
+  (`newtonMle` with the solver slot).
 - `ranks.ts`: `rankdata`, `ranksOf`, `tieCounts`, `tieCorrection`, `tieTerm`.
 - `transforms.ts`: `boxcox`, `yeojohnson` (maximum-likelihood lambda: `boxcoxNormmax`, `yeojohnsonNormmax`, log
   likelihoods), inverses, `standardise`.

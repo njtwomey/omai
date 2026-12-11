@@ -14,12 +14,14 @@ import { median, quantile } from './quantiles.ts'
  * A rule for the number of equal-width bins (numpy.histogram_bin_edges, plus Knuth's): `'auto'` (the smaller width of
  * Freedman-Diaconis and Sturges), `'fd'` (Freedman-Diaconis, 2 IQR n^(-1/3)), `'scott'` ((24 sqrt(pi) / n)^(1/3) sd),
  * `'sturges'` (range / (log2 n + 1)), `'doane'` (Sturges corrected for skewness), `'rice'`, `'sqrt'` and `'knuth'` (the
- * number of bins maximising Knuth's Bayesian posterior).
+ * number of bins maximising Knuth's Bayesian posterior) and `'cv'` (the number of equal-width bins minimising the
+ * least-squares cross-validation score 2 / ((n - 1) h) - (n + 1) / ((n - 1) h) sum p_k^2, p_k the share of the sample in
+ * bin k; Rudemo 1982, Stone 1984).
  */
-export type BinRule = 'auto' | 'fd' | 'scott' | 'sturges' | 'doane' | 'rice' | 'sqrt' | 'knuth'
+export type BinRule = 'auto' | 'fd' | 'scott' | 'sturges' | 'doane' | 'rice' | 'sqrt' | 'knuth' | 'cv'
 
-/** Bins: a count of equal-width bins, a rule, or explicit monotone edges. */
-export type Bins = number | BinRule | TensorLike
+/** Bins: a count of equal-width bins, a rule, `{ quantiles: m }` for m bins of about equal count, or explicit monotone edges. */
+export type Bins = number | BinRule | { readonly quantiles: number } | TensorLike
 
 /** Options of {@link histogramBinEdges} and {@link histogram}. */
 export interface HistogramOptions {
@@ -90,6 +92,43 @@ function knuthBins(a: Float64Array, lo: number, hi: number): number {
   return best
 }
 
+// The number of equal-width bins on [lo, hi] with the smallest least-squares cross-validation score of the histogram
+// density estimate (ties to the fewer bins).
+function cvBins(a: Float64Array, lo: number, hi: number): number {
+  const n = a.length
+  if (n < 2) return 1
+  const maxBins = Math.max(1, Math.min(n, 1000))
+  let best = 0
+  let bestScore = 0
+  for (let m = 1; m <= maxBins; m++) {
+    const h = (hi - lo) / m
+    let squares = 0
+    for (const c of countUniform(a, lo, hi, m)) squares += (c / n) ** 2
+    const score = (2 - (n + 1) * squares) / ((n - 1) * h)
+    if (best === 0 || score < bestScore - 1e-12 * Math.abs(bestScore)) {
+      bestScore = score
+      best = m
+    }
+  }
+  return best
+}
+
+// Edges at the sample quantiles k / m, repeated ones dropped: bins of about equal count (fewer when the data has ties).
+function quantileEdges(a: Float64Array, bins: number, range?: readonly [number, number]): number[] {
+  if (!(Number.isInteger(bins) && bins >= 1))
+    throw new OmaiError('value', 'histogram: quantile bins must be a positive integer')
+  const [lo, hi] = outerEdges(a, range)
+  const kept = range === undefined ? a : a.filter((v) => v >= lo && v <= hi)
+  if (kept.length === 0 || lo === hi) return linspace(lo, hi, 1)
+  const s = sortedCopy(kept)
+  const edges: number[] = []
+  for (let k = 0; k <= bins; k++) {
+    const e = k === 0 ? (s[0] ?? lo) : k === bins ? (s[s.length - 1] ?? hi) : quantile(s, k / bins)
+    if (edges.length === 0 || e > (edges[edges.length - 1] ?? Number.NEGATIVE_INFINITY)) edges.push(e)
+  }
+  return edges.length >= 2 ? edges : linspace(lo, hi, 1)
+}
+
 function binWidth(rule: BinRule, a: Float64Array): number {
   const n = a.length
   const sturges = ptp(a) / (Math.log2(n) + 1)
@@ -135,12 +174,17 @@ function edgesOf(a: Float64Array, options: HistogramOptions): { edges: number[];
     let count = 1
     if (kept.length > 0) {
       if (bins === 'knuth') count = knuthBins(kept, lo, hi)
+      else if (bins === 'cv') count = cvBins(kept, lo, hi)
       else {
         const width = binWidth(bins, kept)
         count = width ? Math.ceil((hi - lo) / width) : 1
       }
     }
     return { edges: linspace(lo, hi, count), uniform: true }
+  }
+  if (typeof bins === 'object' && 'quantiles' in bins && !Array.isArray(bins)) {
+    if (options.weights !== undefined) throw new OmaiError('value', 'histogram: quantile bins do not support weights')
+    return { edges: quantileEdges(a, bins.quantiles, options.range), uniform: false }
   }
   if (typeof bins === 'number') {
     if (!(Number.isInteger(bins) && bins >= 1))
@@ -160,13 +204,15 @@ function edgesOf(a: Float64Array, options: HistogramOptions): { edges: number[];
  * The bin edges a histogram would use (numpy.histogram_bin_edges), including the automatic rules and Knuth's rule.
  *
  * @param x - The data (flattened).
- * @param options - bins (count, rule or edges, default 10) and range.
+ * @param options - bins (count, rule, `{ quantiles: m }` or edges, default 10) and range.
  * @returns The edges, one more than the number of bins.
  * @example
  * ```ts
  * import { histogramBinEdges } from 'omai-engine/stats'
  * histogramBinEdges([0, 1, 2, 3, 4], { bins: 4 }) // => [0, 1, 2, 3, 4]
  * histogramBinEdges([1, 2, 3, 4, 5, 6, 7, 8], { bins: 'sturges' }) // => [1, 2.75, 4.5, 6.25, 8]
+ * histogramBinEdges([1, 2, 3, 4, 5, 6, 7, 8], { bins: { quantiles: 2 } }) // => [1, 4.5, 8]
+ * histogramBinEdges([0, 0.1, 0.2, 0.3, 5, 5.1, 5.2, 5.3], { bins: 'cv' }).shape // => [9]
  * ```
  */
 export function histogramBinEdges(x: TensorLike, options: HistogramOptions = {}): Tensor {
