@@ -6352,6 +6352,9 @@ methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stump
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
 `boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`.
+`gradientBoostingSurvival` is the same loop on targets `[time, event]` with the Cox partial likelihood or an AFT
+likelihood as the loss (`_survival-loss.ts`, from `survival`'s `coxScoreDerivatives` and `aftLocationDerivatives`), the
+fitted model keeping Breslow's baseline for `predictSurvival`.
 `histogram-boosting.ts` plugs a histogram grower into the same loop: features binned as scikit-learn (`binFeatures`),
 leaf-wise growth, the subtraction trick, missing values to the better side (`boost/bins`). `cyclic.ts` is the cyclic
 booster of explainable boosting machines (moved from `explain/glassbox.ts`, which re-exports it): `cyclicBoosting` is an
@@ -6779,7 +6782,20 @@ log-normal, log-logistic, exponential) on the same slot, with `aftPredictSurviva
 `cox.ts` also has the Schoenfeld and martingale residuals. `concordance.ts` is Harrell's C (`concordanceIndex`, with pair
 counts, taken in O(n log n) by a Fenwick tree over the ranks of the scores). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
 censoring distribution (`censoringSurvival`), the Brier score and its integral (`brierScore`, `integratedBrierScore`)
-and Uno's cumulative/dynamic AUC (`cumulativeDynamicAuc`). The planted generator is `survivalData` of
+and Uno's cumulative/dynamic AUC (`cumulativeDynamicAuc`). `cox-loss.ts` is the Cox partial likelihood as a loss of risk
+scores (`coxLoss` with a `coxLossPlan`, Breslow or Efron ties, strata, differentiable in the scores; `coxLossObjective`
+for `nn.fit`; `breslowBaseline`, which `coxPh` shares; `coxScoreDerivatives`, the closed-form gradient and Hessian
+diagonal), and `aft-loss.ts` the AFT log-likelihood as a function of each subject's location (`aftLocationDerivatives`);
+both feed `gradientBoostingSurvival` of `ensembles`. `uno-concordance.ts` is Uno's censoring-weighted C (`unoConcordance`,
+O(n log n)). `person-period.ts` expands subjects into interval rows (`personPeriod`, censored interval kept, dropped or
+half-weighted) and fits the discrete hazard on them (`discreteHazard`, logit or cloglog, a smooth problem with the solver
+as a slot). `cumulative-incidence.ts` is the Aalen-Johansen estimate under competing risks (`cumulativeIncidence`).
+`cox-path.ts` is the elastic-net Cox path (`coxPath`: proximal Newton rounds with closed-form working weights, active-set
+coordinate descent, a penalty factor per covariate) with its cross-validation (`cvCoxPath`: Verweij's partial likelihood or
+concordance, best and one-standard-error penalties). `random-survival-forest.ts` is the random survival forest
+(`randomSurvivalForest`, `survivalForestAlgorithm`: one bootstrap tree per step, log-rank or log-rank-score splits over
+random thresholds, Nelson-Aalen leaves, mortality, out-of-bag mortality and concordance, permutation importance). The
+planted generator is `survivalData` of
 `datasets` (Weibull or exponential proportional hazards and log-normal AFT with known coefficients), which the tests
 use.
 
