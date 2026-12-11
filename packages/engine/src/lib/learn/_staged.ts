@@ -20,6 +20,8 @@ export interface StagedSpec<Plan extends Json> {
   stage(plan: Plan, index: number): LearnData
   /** A problem with nothing to learn (a constant label) answered directly, as the parameters standing in for a fit. */
   fixed?(plan: Plan, index: number): Json | undefined
+  /** The estimator that solves problem `index`, when it is not the wrapper's own (an ensemble whose members differ). */
+  estimator?(plan: Plan, index: number): Estimator
 }
 
 /**
@@ -31,7 +33,8 @@ export function stagedAlgorithm<Plan extends Json>(
   spec: StagedSpec<Plan>,
 ): Algorithm<StagedState<Plan>> {
   const solve = (plan: Plan, index: number, key: Key): Json =>
-    spec.fixed?.(plan, index) ?? estimator.fit(spec.stage(plan, index), { key, explain: false }).params
+    spec.fixed?.(plan, index) ??
+    (spec.estimator?.(plan, index) ?? estimator).fit(spec.stage(plan, index), { key, explain: false }).params
   return {
     name: spec.name,
     config: { base: estimator.name },

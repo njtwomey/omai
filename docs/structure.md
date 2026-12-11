@@ -4710,13 +4710,18 @@ modAL for active learning, diffprivlib and opacus for privacy
   problem per step (`solver/problems`), so `fittedAt(t)` is the classifier of the problems solved so far.
   oracle: `learn/multiclass` against `sklearn.multiclass` (the codes and hierarchies from its fitted binary models).
 - `multilabel.ts`: `binaryRelevance`, `classifierChain` (order and chain method as knobs) and `labelPowerset` over a base
-  classifier, on a 0/1 label matrix. `multioutput.ts`: `multiOutputRegressor`, `multiOutputClassifier`,
+  classifier, on a 0/1 label matrix (`minCount` prunes the rare combinations, `reintroduce` adds their rows back as the
+  largest kept subsets of their labels: the pruned sets of Read et al.). `multilabel-ensembles.ts`: `ensembleOfChains`
+  (one chain per given or random order, the label probabilities averaged), `rakel` (a label powerset on each of many
+  random k-labelsets, the subsets voting per label) and `labelsets` (the subsets, cut from a stream of permutations so every
+  label is covered); each fits one member per step. `multioutput.ts`: `multiOutputRegressor`, `multiOutputClassifier`,
   `regressorChain` and the engines (`outputsEstimator`, `independentOutputs`, `outputChain`) the multilabel wrappers
   share. oracle: `learn/multilabel` and `learn/multioutput` against `sklearn.multioutput` and `sklearn.multiclass`.
 - `ml-knn.ts`: `mlKnn` (ML-kNN: per label, the count of the k nearest training rows that carry it read as a Bayes
   posterior from the prior and two count likelihoods counted leave-one-out on the training rows; `neighbourCounts` and
   `predictProba` verbs, any metric of `kNearest`). Iterative base, one row per step.
-- `_staged.ts` (private): the algorithm that fits one base-estimator problem per step, and readers of a fitted base.
+- `_staged.ts` (private): the algorithm that fits one base-estimator problem per step (each problem may have its own base
+  estimator, as the members of an ensemble of chains have), and readers of a fitted base.
 - `metric-learning.ts`: neighbourhood components analysis (`ncaValueAndGradient`, the objective and exact gradient;
   `ncaAlgorithm`, L-BFGS on it logging `objective`, `gradNorm` and the map as `transform`;
   `neighbourhoodComponentsAnalysis` with the LDA, PCA, identity, random or given start) and large margin nearest
