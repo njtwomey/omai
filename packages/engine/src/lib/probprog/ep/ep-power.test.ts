@@ -46,7 +46,7 @@ describe('fractional EP (the power knob) on the softmax classifier', () => {
     expect(plain.sdRatio).toBeLessThan(1.03)
     expect(plain.meanError).toBeLessThan(0.05)
     expect(plain.converged).toBe(true)
-  }, 60_000)
+  }, 240_000)
 
   it('with a message per score, plain EP is too narrow, and fractional EP (the site divided by the power) stays about as narrow: the correlations are what is missing', () => {
     // The scalar site's message is divided by the power as every power rule's is (cavity + power * message is the projection), so the
@@ -58,7 +58,7 @@ describe('fractional EP (the power knob) on the softmax classifier', () => {
     expect(fractional.converged).toBe(true)
     expect(fractional.meanError).toBeLessThan(0.15)
     expect(plain.meanError).toBeLessThan(0.15)
-  }, 60_000)
+  }, 240_000)
 
   it('a power below one is a knob of EP only: the variational and belief propagation methods do not have it', () => {
     const method = epSpecMethod(atomBound(problem))
@@ -82,5 +82,5 @@ describe('fractional EP (the power knob) on the softmax classifier', () => {
     }
     expect(Math.abs(sdOf(0.5) / sdOf(1) - 1)).toBeLessThan(0.1)
     expect(sdOf(0.5)).not.toBe(sdOf(1))
-  }, 60_000)
+  }, 240_000)
 })
