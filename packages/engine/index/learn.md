@@ -27,13 +27,16 @@ The toolkit around models, scikit-learn style: the estimator protocol, preproces
 - estimator `discriminantAnalysis`: Linear and quadratic discriminant analysis. `src/lib/learn/discriminant.ts:381` `omai-engine/learn`
 - estimator `dummyClassifier`: Baseline classifier: prior, most frequent, stratified, uniform or constant. `src/lib/learn/dummy.ts:129` `omai-engine/learn`
 - estimator `dummyRegressor`: Baseline regressor: mean, median, quantile or constant. `src/lib/learn/dummy.ts:255` `omai-engine/learn`
+- estimator `ensembleOfChains`: Ensemble of classifier chains over label orders, probabilities averaged. `src/lib/learn/multilabel-ensembles.ts:141` `omai-engine/learn`
 - estimator `kNeighboursClassifier`: k-nearest-neighbour classifier under any distance. `src/lib/learn/neighbours.ts:522` `omai-engine/learn`
 - estimator `labelPropagation`: Semi-supervised labelling by propagation over a neighbour graph. `src/lib/learn/semi-supervised.ts:1262` `omai-engine/learn`
+- estimator `mlKnn`: ML-kNN: multilabel k-nearest neighbours with Bayesian count posteriors. `src/lib/learn/ml-knn.ts:209` `omai-engine/learn`
 - estimator `mlpClassifier`: Multilayer perceptron classifier (scikit-learn's MLPClassifier) on the trainer base. `src/lib/learn/mlp.ts:136` `omai-engine/learn`
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/learn/mlp.ts:162` `omai-engine/learn`
 - estimator `naiveBayes`: Naive Bayes classifier with Gaussian, categorical or other likelihoods. `src/lib/learn/naive-bayes.ts:430` `omai-engine/learn`
 - estimator `oneVsRest`: Turn a binary classifier into a multiclass one. `src/lib/learn/multiclass.ts:136` `omai-engine/learn`
 - estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:263` `omai-engine/learn`
+- estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:333` `omai-engine/learn`
 - estimator `selectKBest`: Keep the k features with the best univariate scores. `src/lib/learn/feature-selection.ts:367` `omai-engine/learn`
 
 ## learn/bases
@@ -63,9 +66,11 @@ Model selection, the `learn.modelSelection` namespace: cross-validation splitter
 
 Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbalanced-learn style: scalers and power transforms, categorical encoders, feature expansions and binning, missing-value imputation and resampling for imbalanced classes (over-sampling, under-sampling by editing and condensing, and combinations), all following the estimator protocol so they compose in pipelines.
 
+- function `orderedTargetStatistics`: CatBoost's ordered target statistics: encode a category from the earlier rows only. `src/lib/learn/preprocessing/ordered-target.ts:80` `omai-engine/learn/preprocessing`
+
 - estimator `editedNearestNeighbours`: Edited nearest neighbours under-sampling; repeated and all-k variants beside it. `src/lib/learn/preprocessing/undersampling.ts:124` `omai-engine/learn/preprocessing`
 - estimator `kMeansSmote`: SMOTE within k-means clusters of the class. `src/lib/learn/preprocessing/oversampling.ts:447` `omai-engine/learn/preprocessing`
-- estimator `oneHotEncoder`: One-hot encode categorical columns. `src/lib/learn/preprocessing/encoders.ts:174` `omai-engine/learn/preprocessing`
+- estimator `oneHotEncoder`: One-hot encode categorical columns. `src/lib/learn/preprocessing/encoders.ts:176` `omai-engine/learn/preprocessing`
 - estimator `simpleImputer`: Fill missing values by mean, median or most frequent. `src/lib/learn/preprocessing/imputation.ts:185` `omai-engine/learn/preprocessing`
 - estimator `smoteEnn`: SMOTE then edited nearest neighbours. `src/lib/learn/preprocessing/combined.ts:83` `omai-engine/learn/preprocessing`
 - estimator `smoteTomek`: SMOTE then Tomek link removal. `src/lib/learn/preprocessing/combined.ts:114` `omai-engine/learn/preprocessing`

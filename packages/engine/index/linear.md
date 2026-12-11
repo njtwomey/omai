@@ -9,15 +9,25 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - function `paths.ts` (file): Regularisation paths over an alpha grid by warm-started coordinate descent. `src/lib/linear/paths.ts:1` `omai-engine/linear`
 - function `solvers.ts` (file): Solvers of the penalised GLM core: Cholesky, QR, SVD, coordinate descent. `src/lib/linear/solvers.ts:1` `omai-engine/linear`
 
-- function `ridgeLoo`: Ridge leave-one-out and GCV over a penalty grid from one SVD. `src/lib/linear/paths.ts:240` `omai-engine/linear`
+- function `cvGlmPath`: Cross-validated deviance along a GLM elastic-net path; best and one-standard-error penalties. `src/lib/linear/glm-path.ts:283` `omai-engine/linear`
+- function `glmPath`: Elastic-net path for GLM families with warm starts, standardisation, offset and penalty factors. `src/lib/linear/glm-path.ts:133` `omai-engine/linear`
+- function `ridgeLoo`: Ridge leave-one-out and GCV over a penalty grid from one SVD. `src/lib/linear/paths.ts:279` `omai-engine/linear`
 
+- estimator `adaptiveLasso`: Adaptive lasso: lasso penalised by reciprocals of a first estimate. `src/lib/linear/adaptive-lasso.ts:124` `omai-engine/linear`
 - estimator `ardRegression`: Linear regression with a learnt precision per weight; irrelevant features are pruned. `src/lib/linear/ard.ts:361` `omai-engine/linear`
 - estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:501` `omai-engine/linear`
-- estimator `lars`: Least angle regression: the lasso path one knot per step. `src/lib/linear/lars.ts:450` `omai-engine/linear`
-- estimator `lassoLarsIC`: The lasso with its penalty chosen by AIC or BIC along the LARS path. `src/lib/linear/lars.ts:535` `omai-engine/linear`
-- estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:292` `omai-engine/linear`
+- estimator `lars`: Least angle regression: the lasso path one knot per step. `src/lib/linear/lars.ts:506` `omai-engine/linear`
+- estimator `lassoLarsIC`: The lasso with its penalty chosen by AIC or BIC along the LARS path. `src/lib/linear/lars.ts:591` `omai-engine/linear`
+- estimator `leastTrimmedSquares`: Least trimmed squares regression, high-breakdown, by FAST-LTS. `src/lib/linear/lts.ts:250` `omai-engine/linear`
+- estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:339` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:625` `omai-engine/linear`
 - estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:464` `omai-engine/linear`
+- estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:82` `omai-engine/linear`
 - estimator `ordinal`: Ordinal regression with cumulative-link families. `src/lib/linear/ordinal.ts:520` `omai-engine/linear`
+- estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:248` `omai-engine/linear`
+- estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:330` `omai-engine/linear`
+- estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:305` `omai-engine/linear`
 
 - algorithm `ardAlgorithm`: Automatic relevance determination by evidence maximisation, one iteration per step. `src/lib/linear/ard.ts:170` `omai-engine/linear`
+
+- table `countSolvers`: Solvers of the count models: zero-inflated EM beside Newton and the smooth solvers. `src/lib/linear/zero-inflated.ts:447` `omai-engine/linear`

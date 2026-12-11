@@ -4,7 +4,9 @@
 
 Decision trees: the fitted tree as arrays (prediction, decision paths, node regions, importances, drawing and text), the split criteria and split search, the grower as a stepped algorithm that records the best candidate splits, pruning (cost-complexity and reduced-error), the CART estimators on the iterative base, and the streaming Hoeffding tree.
 
-- estimator `decisionTreeClassifier`: CART classification tree with split criteria and pruning. `src/lib/trees/decision-tree.ts:284` `omai-engine/trees`
+- function `surrogateSplits`: CART surrogate splits: other features that mimic a split, to place missing values. `src/lib/trees/surrogate.ts:70` `omai-engine/trees`
+
+- estimator `decisionTreeClassifier`: CART classification tree with split criteria and pruning. `src/lib/trees/decision-tree.ts:286` `omai-engine/trees`
 - estimator `hoeffdingTreeClassifier`: Streaming decision tree with the Hoeffding bound. `src/lib/trees/hoeffding.ts:432` `omai-engine/trees`
 
 ## trees/bayesian

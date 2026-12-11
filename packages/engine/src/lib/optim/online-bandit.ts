@@ -86,7 +86,7 @@ const pointOf = (x: Float64Array): Value => fromStorage(Float64Array.from(x), [x
  *   descent without a gradient, SODA (2005); O. Shamir, An optimal algorithm for bandit and zero-order convex
  *   optimization with two-point feedback, JMLR (2017).
  * @concept online-learning
- * @index algorithm Bandit gradient descent: online learning from loss values only (one or two points).
+ * @index algorithm Bandit gradient descent: online learning from loss values alone.
  * @example
  * ```ts
  * import { banditGradientDescent } from 'omai-engine/optim'
