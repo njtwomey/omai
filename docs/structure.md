@@ -5044,6 +5044,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   in-context regression theory, heads, trailing query tokens that are not attended to), `linearSelfAttentionStack`,
   `queryReadout` and `lsaGradientDescent` (the parameters under which L layers are exactly L steps of gradient descent on the
   prompt, von Oswald et al.).
+- `module/neural-process.ts`: `neuralProcess` (the conditional neural process: an encoder of context pairs, mean or attention
+  aggregation, an optional Gaussian latent variable, a decoder to a mean and standard deviation; one task or a batch),
+  `latentKl`.
 - `module/vision.ts`: `Upsample`, `UpsamplingNearest2d`, `UpsamplingBilinear2d`, `PixelShuffle`, `PixelUnshuffle`,
   the padding modules (`ZeroPad`, `ConstantPad`, `ReflectionPad`, `ReplicationPad`, `CircularPad`, 1-D to 3-D),
   `PatchEmbedding`, `SpatialTransformer`.
@@ -5287,6 +5290,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   starting point, optionally moving only some parameters), `lastLayer`, `metaLearnAlgorithm` and `metaLearn` (MAML through
   the inner steps, first-order MAML, ANIL with the head adapted alone, Reptile with an epsilon schedule; the outer optimiser
   a slot; query loss, support loss, gradient norm and epsilon on the tape).
+- `training/neural-process.ts`: `neuralProcessLoss` (the Gaussian negative log-likelihood of all the points given a context
+  prefix, or the negative ELBO of a latent model), `neuralProcessAlgorithm` and `trainNeuralProcess` (batches of tasks from a
+  sampler, a random context size; loss, context size and gradient norm on the tape).
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
@@ -8833,6 +8839,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `episodes.ts`: few-shot episodes from a labelled dataset: `fewShotEpisode` (ways, shots and queries drawn without
   overlap, rows ordered by class and labelled 0 to ways - 1, the original labels in `classes`), `fewShotEpisodes` and
   `episodeSampler` (a key-to-episode function, the sampler `metaLearn` takes).
+- `gp-function-tasks.ts`: `gpFunctionTasks`, functions drawn from a Gaussian-process prior at random inputs with noise
+  (kernel, noise, range, points, input dimension; the noiseless function beside the observations), the neural-process benchmark.
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
   (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
