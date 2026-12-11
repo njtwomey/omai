@@ -250,3 +250,129 @@ describe('eulerMaruyamaLogLikelihood', () => {
     expect(both).toBeCloseTo(separately, 12)
   })
 })
+
+describe('eulerMaruyamaLogLikelihood with autonomous coefficients', () => {
+  // Uneven steps, so the step size is a column of its own in the batch.
+  const times = [0, 0.1, 0.25, 0.3, 0.55, 0.7, 1]
+  const ou = (theta: Value, sigma: Value): Sde => ({
+    drift: (_t, y) => mul(y, mul(theta, -1)),
+    diffusion: (_t, y) => add(zeros(y.shape), sigma),
+  })
+  const paths = simulateDiffusion(key(3), ornsteinUhlenbeck({ theta: 1.5, sigma: 0.4 }), 1, times, { paths: 5 }).values
+
+  it('is the same likelihood as one evaluation per observation time, in one evaluation of the coefficients', () => {
+    let calls = 0
+    const counted: Sde = {
+      drift: (t, y) => {
+        calls++
+        return mul(y, -1.5 + 0 * t)
+      },
+      diffusion: (_t, y) => add(zeros(y.shape), 0.4),
+    }
+    const stepwise = item(eulerMaruyamaLogLikelihood(counted, paths, times))
+    expect(calls).toBe(times.length - 1)
+    calls = 0
+    // The batched call passes t = NaN, which this drift reads, so it needs a drift that does not.
+    const free: Sde = {
+      drift: (_t, y) => {
+        calls++
+        return mul(y, -1.5)
+      },
+      diffusion: counted.diffusion,
+    }
+    const batched = item(eulerMaruyamaLogLikelihood(free, paths, times, { autonomous: true }))
+    expect(calls).toBe(1)
+    expect(batched).toBeCloseTo(stepwise, 10)
+  })
+
+  it('has the same gradient in the parameters the coefficients close over', () => {
+    const loglik =
+      (autonomous: boolean) =>
+      (p: Value): Value =>
+        eulerMaruyamaLogLikelihood(ou(sum(mul(p, tensor([1, 0]))), sum(mul(p, tensor([0, 1])))), paths, times, {
+          autonomous,
+        })
+    const p0 = tensor([1.7, 0.55])
+    const a = toFlat(grad(loglik(false))(p0))
+    const b = toFlat(grad(loglik(true))(p0))
+    for (const i of [0, 1]) expect(b[i]).toBeCloseTo(a[i] ?? Number.NaN, 8)
+  })
+
+  it('agrees for a vector state with a state-dependent drift and diffusion', () => {
+    const two = [
+      [
+        [0.2, -0.1],
+        [0.5, 0.3],
+        [0.4, 0.1],
+        [0.9, -0.2],
+      ],
+      [
+        [-0.3, 0.6],
+        [-0.1, 0.5],
+        [0.2, 0.8],
+        [0.1, 0.4],
+      ],
+    ]
+    const grid = [0, 0.2, 0.3, 0.9]
+    const sde: Sde = {
+      drift: (_t, y) => mul(y, -0.7),
+      diffusion: (_t, y) => add(mul(y, y), 0.3),
+    }
+    expect(item(eulerMaruyamaLogLikelihood(sde, two, grid, { autonomous: true }))).toBeCloseTo(
+      item(eulerMaruyamaLogLikelihood(sde, two, grid)),
+      10,
+    )
+  })
+
+  it('agrees for general noise and for a Stratonovich equation', () => {
+    const two = [
+      [
+        [0.2, -0.1],
+        [0.5, 0.3],
+        [0.4, 0.1],
+      ],
+      [
+        [-0.3, 0.6],
+        [-0.1, 0.5],
+        [0.2, 0.8],
+      ],
+    ]
+    const grid = [0, 0.2, 0.7]
+    const general: Sde = {
+      noise: 'general',
+      noiseDim: 2,
+      drift: (_t, y) => mul(y, -0.5),
+      diffusion: (_t, y) =>
+        add(
+          zeros([y.shape[0] ?? 1, 2, 2]),
+          tensor([
+            [0.8, 0.3],
+            [0, 0.6],
+          ]),
+        ),
+    }
+    expect(item(eulerMaruyamaLogLikelihood(general, two, grid, { autonomous: true }))).toBeCloseTo(
+      item(eulerMaruyamaLogLikelihood(general, two, grid)),
+      10,
+    )
+    const stratonovich: Sde = { ...ou(tensor(1.2), tensor(0.5)), calculus: 'stratonovich' }
+    expect(item(eulerMaruyamaLogLikelihood(stratonovich, paths, times, { autonomous: true }))).toBeCloseTo(
+      item(eulerMaruyamaLogLikelihood(stratonovich, paths, times)),
+      10,
+    )
+  })
+
+  it('fails, and does not give a wrong number, for a drift that reads the time', () => {
+    const timed: Sde = { drift: (t, y) => mul(y, t), diffusion: (_t, y) => add(zeros(y.shape), 0.4) }
+    expect(() => eulerMaruyamaLogLikelihood(timed, paths, times, { autonomous: true })).toThrow(/NaN/)
+    expect(Number.isFinite(item(eulerMaruyamaLogLikelihood(timed, paths, times)))).toBe(true)
+  })
+
+  it('is ignored with the exact transition law', () => {
+    const law = ornsteinUhlenbeck({ theta: 1.5, sigma: 0.4 })
+    expect(item(eulerMaruyamaLogLikelihood(law, paths, times, { exact: true, autonomous: true }))).toBeCloseTo(
+      item(eulerMaruyamaLogLikelihood(law, paths, times, { exact: true })),
+      12,
+    )
+  })
+})
