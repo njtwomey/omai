@@ -5205,6 +5205,12 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `training/dirac-gan.ts`: the Dirac GAN of Mescheder et al. (data at 0, generator output theta, linear discriminator
   psi x): `diracGradients`, `diracField` (the vector field over a grid, by `vmap`) and `diracGan` (the trajectory under
   simultaneous or alternating steps, any `GanObjective`, an R1 weight).
+- `training/truncated-bptt.ts`: truncated backpropagation through time, BPTT(k1, k2): `truncationStart` (the earliest state a loss
+  reaches), `truncatedBpttGradients` (the gradient of every update along a sequence for fixed parameters, state carried across
+  windows), `truncatedBpttAlgorithm` and `truncatedBptt` (an update every k1 steps through the last k2 states, the optimiser a slot,
+  loss, gradient norm and window on the tape), `recurrentStepper` (the RNN, LSTM and GRU modules under the scheme), `gradientByLag`
+  (`||dL_t/dh_k||` for every loss step and earlier state of a cell, from its pullbacks) and `lagProfile` (mean signal per lag, full
+  against truncated, and the share kept).
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
