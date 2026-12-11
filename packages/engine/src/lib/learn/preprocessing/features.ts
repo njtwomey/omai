@@ -380,8 +380,20 @@ export interface KBinsHyper {
   readonly encode: 'ordinal' | 'onehot'
   /** Equal widths, equal counts, or 1-D k-means centres (default `'quantile'`). */
   readonly strategy: 'uniform' | 'quantile' | 'kmeans'
-  /** The quantile definition for `'quantile'` (default `'averaged_inverted_cdf'`, sklearn's). */
+  /** The quantile definition for `'quantile'` and for `range` quantiles (default `'averaged_inverted_cdf'`, sklearn's). */
   readonly quantileMethod: 'linear' | 'inverted_cdf' | 'averaged_inverted_cdf'
+  /**
+   * The bounds of the `'uniform'` bins in place of each feature's minimum and maximum: a pair `[lo, hi]` for every
+   * feature, or `{ quantiles: [qLo, qHi] }` for each feature's own quantiles of the fitted data (OpenVLA bins robot
+   * actions between the 1st and 99th percentiles, RT-2 between the minimum and maximum). Values outside fall in the edge
+   * bins.
+   */
+  readonly range?: readonly [number, number] | { readonly quantiles: readonly [number, number] }
+  /**
+   * Put values outside the outermost edges in the edge bins (default true, as sklearn does); false makes `transform`
+   * throw for them, to catch data a range was meant to cover.
+   */
+  readonly clip: boolean
 }
 
 /** Parameters of a fitted discretiser: bin edges per feature. */
@@ -401,6 +413,9 @@ export type KBinsParams = { readonly edges: number[][] }
  * const b = kBinsDiscretizer({ nBins: 2, strategy: 'uniform' }).fit({ x: [[0], [1], [4]] })
  * toArray(b.transform([[1], [3]])) // => [[0], [1]]
  * toArray(b.inverseTransform([[1]])) // => [[3]]
+ * // Bins between given bounds, as for robot action tokens; values outside land in the edge bins.
+ * const c = kBinsDiscretizer({ nBins: 4, strategy: 'uniform', range: [0, 8] }).fit({ x: [[1], [2], [100]] })
+ * toArray(c.transform([[-5], [1], [3], [5], [100]])) // => [[0], [0], [1], [2], [3]]
  * ```
  */
 export function kBinsDiscretizer(
@@ -422,8 +437,25 @@ export function kBinsDiscretizer(
           const nb = typeof h.nBins === 'number' ? h.nBins : (h.nBins[j] ?? 5)
           if (!(Number.isInteger(nb) && nb >= 2))
             throw new OmaiError('value', 'kBinsDiscretizer: nBins must be integers >= 2')
-          const lo = col.reduce((a, b) => Math.min(a, b))
-          const hi = col.reduce((a, b) => Math.max(a, b))
+          let lo = col.reduce((a, b) => Math.min(a, b))
+          let hi = col.reduce((a, b) => Math.max(a, b))
+          if (h.range !== undefined) {
+            if (h.strategy !== 'uniform')
+              throw new OmaiError('value', "kBinsDiscretizer: range sets the bounds of the 'uniform' strategy")
+            if ('quantiles' in h.range) {
+              const [qLo, qHi] = h.range.quantiles
+              if (!(qLo >= 0 && qHi <= 1 && qLo < qHi))
+                throw new OmaiError(
+                  'value',
+                  `kBinsDiscretizer: range quantiles must satisfy 0 <= low < high <= 1, got ${qLo} and ${qHi}`,
+                )
+              ;[lo, hi] = toFlat(quantile(col, [qLo, qHi], { method: h.quantileMethod })) as [number, number]
+            } else {
+              ;[lo, hi] = h.range
+              if (!(lo < hi))
+                throw new OmaiError('value', `kBinsDiscretizer: range needs low < high, got ${lo} and ${hi}`)
+            }
+          }
           if (lo === hi) {
             edges.push([Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY])
             continue
@@ -454,6 +486,11 @@ export function kBinsDiscretizer(
         const width = h.encode === 'onehot' ? nBins.reduce((a, b) => a + b, 0) : d
         const code = (j: number, v: number): number => {
           const e = p.edges[j] as number[]
+          if (!h.clip && (v < (e[0] ?? 0) || v > (e[e.length - 1] ?? 0)))
+            throw new OmaiError(
+              'value',
+              `kBinsDiscretizer: ${v} is outside the bins [${e[0]}, ${e[e.length - 1]}] of feature ${j}`,
+            )
           let c = 0
           for (let i = 1; i < e.length - 1; i++) if ((e[i] ?? 0) <= v) c = i
           return c
@@ -506,6 +543,8 @@ export function kBinsDiscretizer(
       encode: hyper.encode ?? 'ordinal',
       strategy: hyper.strategy ?? 'quantile',
       quantileMethod: hyper.quantileMethod ?? 'averaged_inverted_cdf',
+      clip: hyper.clip ?? true,
+      ...(hyper.range === undefined ? {} : { range: hyper.range }),
     },
   )
 }

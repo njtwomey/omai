@@ -27,7 +27,7 @@ import {
   splitHeads,
 } from '../functional/attention.ts'
 import { linear } from '../functional/linear.ts'
-import { applyRotary, rotaryAngles } from '../functional/positional.ts'
+import { alibiBias, applyRotary, type RopeScaling, rotaryAngles, yarnAttentionScale } from '../functional/positional.ts'
 import { torchDefaultUniform, xavierNormal, xavierUniform } from '../init.ts'
 import { type ApplyContext, initKey, isTraining, Module, type Params, tap } from './module.ts'
 
@@ -245,6 +245,18 @@ export interface GroupedQueryOutput {
   readonly cache: KVCache
 }
 
+/** The attention of {@link GroupedQueryAttention} before its output projection (see `attend`). */
+export interface GroupedQueryAttended {
+  /** The heads' outputs `[B, H, L, d_h]`. */
+  readonly heads: Value
+  /** The attention weights `[B, H, L, S]` (over the keys only: less the sink's share). */
+  readonly weights: Value
+  /** The values of the new positions `[B, H_kv, L, d_h]`. */
+  readonly values: Value
+  /** The cache including the new positions. */
+  readonly cache: KVCache
+}
+
 /** Options of {@link GroupedQueryAttention}. */
 export interface GroupedQueryOptions {
   /** Key and value heads (default numHeads: multi-head; 1: multi-query attention). */
@@ -258,8 +270,20 @@ export interface GroupedQueryOptions {
   readonly window?: number
   /** Rotary position embeddings with this base (default 10000; `false` for none). */
   readonly rope?: number | false
+  /**
+   * Change the rotary frequencies for a longer context (see {@link RopeScaling}); with `'yarn'` the logits are also
+   * multiplied by {@link yarnAttentionScale}.
+   */
+  readonly ropeScaling?: RopeScaling
+  /** ALiBi (Press et al. 2022): add a linear distance penalty with a slope per head to the scores of self-attention. */
+  readonly alibi?: boolean
   /** Soft-cap the scores. */
   readonly softCap?: number
+  /**
+   * An attention sink (a zero-valued extra key, see {@link attention}): `'learned'` gives each query head a logit in the
+   * parameter `sink` (starting at 0, softmax-one), a number fixes it for every head.
+   */
+  readonly sink?: 'learned' | number
   readonly dropout?: number
   readonly key?: Key
 }
@@ -291,7 +315,10 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
   readonly causal: boolean
   readonly window: number | undefined
   readonly rope: number | false
+  readonly ropeScaling: RopeScaling | undefined
+  readonly alibi: boolean
   readonly softCap: number | undefined
+  readonly sink: 'learned' | number | undefined
   readonly dropout: number
 
   constructor(embedDim: number, numHeads: number, options: GroupedQueryOptions = {}) {
@@ -306,7 +333,12 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     this.causal = options.causal ?? true
     this.window = options.window
     this.rope = options.rope === undefined ? 10000 : options.rope
+    if (options.ropeScaling !== undefined && this.rope === false)
+      throw new OmaiError('value', 'GroupedQueryAttention: ropeScaling needs rotary positions (rope is false)')
+    this.ropeScaling = options.ropeScaling
+    this.alibi = options.alibi ?? false
     this.softCap = options.softCap
+    this.sink = options.sink
     this.dropout = options.dropout ?? 0
     this.params = this.initParams(initKey('GroupedQueryAttention', options.key))
   }
@@ -324,6 +356,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
       k_proj: lin(foldIn(key, 1), kv, e),
       v_proj: lin(foldIn(key, 2), kv, e),
       o_proj: lin(foldIn(key, 3), e, q),
+      ...(this.sink === 'learned' ? { sink: zeros([this.numHeads]) } : {}),
     }
   }
 
@@ -331,7 +364,23 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     return isValue(x) || Array.isArray(x) ? { x: asTensor(x as TensorLike) } : x
   }
 
-  apply(params: Params, input: GroupedQueryInput, ctx: ApplyContext = {}): GroupedQueryOutput {
+  /** An empty cache for a batch: no positions of `numKvHeads` key and value heads. */
+  emptyCache(batch: number): KVCache {
+    return emptyKVCache(batch, this.numKvHeads, this.headDim)
+  }
+
+  /**
+   * The attention before the output projection: the heads, their weights and the new values, with the cache extended by
+   * the new positions. {@link apply} is this followed by the output projection; analyses of the heads (`explain`) call
+   * it so that they follow every option of the layer.
+   *
+   * @param params - The layer's parameters.
+   * @param input - The input, as for {@link apply}.
+   * @param ctx - The apply context.
+   * @returns `heads` `[B, H, L, d_h]`, `weights` `[B, H, L, S]` (less the sink's share), `values` `[B, H_kv, L, d_h]` of the new
+   *   positions and the `cache`.
+   */
+  attend(params: Params, input: GroupedQueryInput, ctx: ApplyContext = {}): GroupedQueryAttended {
     const x = asTensor(input.x)
     const lin = (name: string, v: Value): Value => {
       const p = params[name] as Params
@@ -344,7 +393,11 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     const past = input.context === undefined ? (input.cache?.keys.shape[2] ?? 0) : 0
     if (this.rope !== false && input.context === undefined) {
       const l = x.shape[1] ?? 0
-      const angles = rotaryAngles(l, this.headDim, { base: this.rope, offset: past })
+      const angles = rotaryAngles(l, this.headDim, {
+        base: this.rope,
+        offset: past,
+        ...(this.ropeScaling === undefined ? {} : { scaling: this.ropeScaling }),
+      })
       q = applyRotary(q, angles)
       k = applyRotary(k, angles)
     }
@@ -368,16 +421,29 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
       mask = mask === undefined ? given : logicalAnd(mask, given)
     }
     const training = isTraining(ctx)
+    const yarn = this.ropeScaling?.kind === 'yarn' ? yarnAttentionScale(this.ropeScaling.factor) : 1
     const r = attention(q, cache.keys, cache.values, {
       enableGqa: true,
       ...(mask === undefined ? {} : { mask }),
+      ...(this.alibi && input.context === undefined ? { bias: alibiBias(this.numHeads, l, s, this.causal) } : {}),
+      ...(yarn === 1 ? {} : { scale: yarn / Math.sqrt(this.headDim) }),
       ...(this.softCap === undefined ? {} : { softCap: this.softCap }),
+      ...(this.sink === undefined ? {} : { sink: this.sink === 'learned' ? (params['sink'] as Value) : this.sink }),
       ...(this.dropout > 0 && training
         ? { dropout: this.dropout, training, ...(ctx.key === undefined ? {} : { key: ctx.key }) }
         : {}),
     })
     tap(ctx, 'weights', r.weights)
-    return { output: lin('o_proj', mergeHeads(r.output)), cache }
+    return { heads: r.output, weights: r.weights, values: v, cache }
+  }
+
+  apply(params: Params, input: GroupedQueryInput, ctx: ApplyContext = {}): GroupedQueryOutput {
+    const a = this.attend(params, input, ctx)
+    const out = params['o_proj'] as Params
+    return {
+      output: linear(mergeHeads(a.heads), out['weight'] as Value, out['bias'] as Value | undefined),
+      cache: a.cache,
+    }
   }
 
   outputShape(inputShape: readonly number[]): number[] {

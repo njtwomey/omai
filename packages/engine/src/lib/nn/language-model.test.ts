@@ -8,6 +8,7 @@ import {
   nextTokenLogits,
   perplexity,
   sequenceLogProb,
+  sequenceLogProbs,
 } from './language-model.ts'
 import { Embedding } from './module/layers.ts'
 
@@ -48,6 +49,35 @@ describe('language models', () => {
     expect(sequenceLogProb(lm, [0])).toBe(0)
     expect(perplexity(lm, [0, 1, 0])).toBeCloseTo(Math.exp(-(Math.log(0.75) + Math.log(0.5)) / 2), 12)
     expect(() => perplexity(lm, [0])).toThrow()
+  })
+
+  it('gives the log-probability of every next token from one logits call', () => {
+    let calls = 0
+    const base = bigramLanguageModel([
+      [0, Math.log(3)],
+      [0, 0],
+    ])
+    const counted = {
+      ...base,
+      logits: (tokens: Parameters<typeof base.logits>[0]) => {
+        calls++
+        return base.logits(tokens)
+      },
+    }
+    const { logprobs } = sequenceLogProbs(counted, [0, 1, 0, 1])
+    expect(calls).toBe(1)
+    const got = toFlat(logprobs)
+    // p(1 | 0) = 3/4, p(0 | 1) = 1/2, p(1 | 0) = 3/4.
+    expect(got.length).toBe(3)
+    expect(got[0]).toBeCloseTo(Math.log(0.75), 12)
+    expect(got[1]).toBeCloseTo(Math.log(0.5), 12)
+    expect(got[2]).toBeCloseTo(Math.log(0.75), 12)
+    expect(sequenceLogProb(base, [0, 1, 0, 1])).toBeCloseTo(
+      got.reduce((a, b) => a + b, 0),
+      12,
+    )
+    expect(sequenceLogProbs(base, [1]).logprobs.shape).toEqual([0])
+    expect(() => sequenceLogProbs(base, [0, 2])).toThrow(/not in the vocabulary/)
   })
 
   it('wraps a module mapping ids to logits', () => {

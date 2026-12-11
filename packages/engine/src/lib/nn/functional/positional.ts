@@ -7,14 +7,22 @@
 import { OmaiError } from '../../base/index.ts'
 import {
   add,
+  arange,
+  clip,
   concat,
+  cos,
+  div,
   fromStorage,
   mul,
   neg,
+  outer,
+  pow,
   promoteFloat,
   reshape,
+  sin,
   sliceAxis,
   stack,
+  sub,
   type Tensor,
   type TensorLike,
   type Value,
@@ -80,10 +88,41 @@ export function learnedPositions(table: TensorLike, length: number, offset = 0):
 /** The angles of rotary position embeddings. */
 export interface RotaryAngles {
   /** cos of each angle `[length, dim / 2]`. */
-  readonly cos: Tensor
+  readonly cos: Value
   /** sin of each angle `[length, dim / 2]`. */
-  readonly sin: Tensor
+  readonly sin: Value
 }
+
+/**
+ * How the rotary frequencies are changed to reach contexts longer than the model was trained on (the `rope_scaling`
+ * types of Hugging Face configurations). `factor` is the extension s = L' / L (above 1 to extend).
+ *
+ * - `linear`: position interpolation (Chen et al. 2023), every frequency divided by s.
+ * - `ntk`: NTK-aware scaling, the base `b` becomes `b s^(d / (d - 2))`: the fast pairs are nearly untouched and the
+ *   slowest is divided by s.
+ * - `yarn`: NTK-by-parts (Peng et al. 2024). A pair that turns `r = originalLength theta / (2 pi)` times within the
+ *   original context keeps its frequency when `r >= beta` (default 32), is divided by s when `r <= alpha` (default 1)
+ *   and is mixed linearly in `r` between. The paper's attention temperature is {@link yarnAttentionScale}.
+ * - `llama3`: Llama 3.1's rule, the same mix with the cut-offs `lowFreqFactor` (default 1) and `highFreqFactor`
+ *   (default 4) in place of alpha and beta.
+ */
+export type RopeScaling =
+  | { readonly kind: 'linear'; readonly factor: number }
+  | { readonly kind: 'ntk'; readonly factor: number }
+  | {
+      readonly kind: 'yarn'
+      readonly factor: number
+      readonly originalLength: number
+      readonly alpha?: number
+      readonly beta?: number
+    }
+  | {
+      readonly kind: 'llama3'
+      readonly factor: number
+      readonly originalLength: number
+      readonly lowFreqFactor?: number
+      readonly highFreqFactor?: number
+    }
 
 /** Options of {@link rotaryAngles}. */
 export interface RotaryOptions {
@@ -93,18 +132,102 @@ export interface RotaryOptions {
   readonly offset?: number
   /** Divide positions by this factor (linear position interpolation for longer contexts; default 1). */
   readonly scale?: number
-  /** Explicit positions instead of offset .. offset + length. */
-  readonly positions?: readonly number[]
+  /** Explicit positions (a vector) instead of offset .. offset + length. */
+  readonly positions?: TensorLike
+  /** Change the frequencies for a longer context (not together with `scale`). */
+  readonly scaling?: RopeScaling
+}
+
+/**
+ * The frequencies theta_i = base^(-2i / d), i < d / 2, of rotary position embeddings, after an optional context
+ * extension (see {@link RopeScaling}).
+ *
+ * @param dim - The rotated width (even).
+ * @param options - Frequency base (default 10000) and the scaling.
+ * @returns The d / 2 frequencies, in radians per position.
+ * @throws OmaiError (`value`) for an odd width, a factor that is not positive and finite, a YaRN or Llama 3 scaling without
+ *   a positive original length, or cut-offs that are not increasing.
+ * @reference Peng, Quesnelle, Fan and Shippole (2024), YaRN: efficient context window extension of large language
+ *   models. YaRN's ramp here is linear in the rotations r, as in the paper; the authors' code and Hugging Face ramp
+ *   linearly in the pair index between the pairs with beta and alpha rotations, which differs between the cut-offs.
+ * @example
+ * ```ts
+ * import { rotaryFrequencies } from 'omai-engine/nn'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(rotaryFrequencies(4, { base: 100 })) // => [1, 0.1]
+ * toArray(rotaryFrequencies(4, { base: 100, scaling: { kind: 'linear', factor: 4 } })) // => [0.25, 0.025]
+ * ```
+ */
+export function rotaryFrequencies(
+  dim: number,
+  options: { readonly base?: number; readonly scaling?: RopeScaling } = {},
+): Value {
+  if (dim % 2 !== 0 || dim < 2) throw new OmaiError('value', 'rotaryFrequencies: the width must be even and positive')
+  const base = options.base ?? 10000
+  const scaling = options.scaling
+  if (scaling !== undefined) checkScaling(scaling)
+  const grown = scaling?.kind === 'ntk' && dim > 2 ? base * scaling.factor ** (dim / (dim - 2)) : base
+  const theta = pow(grown, mul(arange(dim / 2), -2 / dim))
+  if (scaling === undefined || scaling.kind === 'ntk') return theta
+  if (scaling.kind === 'linear') return div(theta, scaling.factor)
+  const [low, high] =
+    scaling.kind === 'yarn'
+      ? [scaling.alpha ?? 1, scaling.beta ?? 32]
+      : [scaling.lowFreqFactor ?? 1, scaling.highFreqFactor ?? 4]
+  // The share of the original frequency a pair keeps: 0 below `low` rotations in the original context, 1 above `high`.
+  const rotations = div(mul(theta, scaling.originalLength), 2 * Math.PI)
+  const keep = clip(div(sub(rotations, low), high - low), 0, 1)
+  return mul(theta, add(keep, div(sub(1, keep), scaling.factor)))
+}
+
+function checkScaling(scaling: RopeScaling): void {
+  if (!(scaling.factor > 0) || !Number.isFinite(scaling.factor))
+    throw new OmaiError(
+      'value',
+      `rotaryFrequencies: the ${scaling.kind} factor must be positive and finite, got ${scaling.factor}`,
+    )
+  if (scaling.kind !== 'yarn' && scaling.kind !== 'llama3') return
+  if (!(scaling.originalLength > 0))
+    throw new OmaiError('value', `rotaryFrequencies: ${scaling.kind} needs a positive originalLength`)
+  const [low, high] =
+    scaling.kind === 'yarn'
+      ? [scaling.alpha ?? 1, scaling.beta ?? 32]
+      : [scaling.lowFreqFactor ?? 1, scaling.highFreqFactor ?? 4]
+  if (!(low < high))
+    throw new OmaiError(
+      'value',
+      `rotaryFrequencies: ${scaling.kind} needs its lower cut-off below the upper, got ${low} and ${high}`,
+    )
+}
+
+/**
+ * The factor YaRN multiplies the attention logits by to offset the entropy change of a longer context,
+ * `(0.1 ln s + 1)^2` for an extension s (its 1 / t^2 with the temperature t; implementations multiply both the rotated
+ * queries and keys by its square root, or scale the logits by this).
+ *
+ * @param factor - The context extension s.
+ * @returns The multiplier of the logits (1 for s = 1).
+ * @example
+ * ```ts
+ * import { yarnAttentionScale } from 'omai-engine/nn'
+ * yarnAttentionScale(1) // => 1
+ * yarnAttentionScale(8).toFixed(4) // => '1.4591'
+ * ```
+ */
+export function yarnAttentionScale(factor: number): number {
+  return (0.1 * Math.log(factor) + 1) ** 2
 }
 
 /**
  * The angles theta_{p, i} = p base^(-2i / d) of rotary position embeddings (Su et al. 2021) for positions p and
- * frequency pairs i.
+ * frequency pairs i, with the frequencies changed by a context extension when `scaling` is given.
  *
  * @param length - Number of positions.
  * @param dim - The rotated width (even; often the head size).
- * @param options - Base, offset, interpolation scale or explicit positions.
+ * @param options - Base, offset, interpolation scale or explicit positions, and the scaling.
  * @returns cos and sin tables `[length, dim / 2]`.
+ * @throws OmaiError (`value`) for an odd width, for `scale` together with `scaling`, and for the reasons of
+ *   {@link rotaryFrequencies}.
  * @reference Su, Lu, Pan, Murtadha, Wen and Liu (2021), RoFormer: enhanced transformer with rotary position embedding.
  * @example
  * ```ts
@@ -114,23 +237,16 @@ export interface RotaryOptions {
  */
 export function rotaryAngles(length: number, dim: number, options: RotaryOptions = {}): RotaryAngles {
   if (dim % 2 !== 0) throw new OmaiError('value', 'rotaryAngles: the width must be even')
-  const base = options.base ?? 10000
-  const scale = options.scale ?? 1
-  const positions = options.positions ?? Array.from({ length }, (_, p) => p + (options.offset ?? 0))
-  const half = dim / 2
-  const cos = new Float64Array(positions.length * half)
-  const sin = new Float64Array(positions.length * half)
-  for (const [r, p] of positions.entries()) {
-    for (let i = 0; i < half; i++) {
-      const angle = (p / scale) * base ** ((-2 * i) / dim)
-      cos[r * half + i] = Math.cos(angle)
-      sin[r * half + i] = Math.sin(angle)
-    }
-  }
-  return {
-    cos: fromStorage(cos, [positions.length, half], 'float64'),
-    sin: fromStorage(sin, [positions.length, half], 'float64'),
-  }
+  if (options.scaling !== undefined && options.scale !== undefined && options.scale !== 1)
+    throw new OmaiError('value', 'rotaryAngles: give scale or scaling, not both')
+  const frequencies = rotaryFrequencies(dim, {
+    ...(options.base === undefined ? {} : { base: options.base }),
+    ...(options.scaling === undefined ? {} : { scaling: options.scaling }),
+  })
+  const [given] = options.positions === undefined ? [] : (promoteFloat(options.positions) as [Value])
+  const positions = given === undefined ? add(arange(length), options.offset ?? 0) : reshape(given, [-1])
+  const angles = outer(div(positions, options.scale ?? 1), frequencies)
+  return { cos: cos(angles), sin: sin(angles) }
 }
 
 /**

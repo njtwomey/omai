@@ -12,9 +12,11 @@ Search, AIMA style: state-space search (uninformed and informed), local, evoluti
 - function `backtrackingSearch`: Backtracking search for constraint satisfaction problems. `src/lib/search/csp.ts:793` `omai-engine/search`
 - function `mcts`: Monte Carlo tree search for games. `src/lib/search/adversarial.ts:776` `omai-engine/search`
 - function `simulatedAnnealing`: Simulated annealing local search. `src/lib/search/local.ts:547` `omai-engine/search`
+- function `stepBeamSearch`: Step-level beam search: write, score and keep the best prefixes. `src/lib/search/step-beam.ts:219` `omai-engine/search`
 - function `uniformCostSearch`: Uniform-cost search; BFS, DFS and iterative deepening beside it. `src/lib/search/uninformed.ts:481` `omai-engine/search`
 
 - algorithm `aStarSearchAlgorithm`: A* recording its frontier and explored set each step. `src/lib/search/informed.ts:135` `omai-engine/search`
+- algorithm `stepBeamSearchAlgorithm`: Step-level beam search over abstract states with a scorer and a writer. `src/lib/search/step-beam.ts:110` `omai-engine/search`
 
 ## search/evolutionary
 

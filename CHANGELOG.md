@@ -34,6 +34,14 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **Off-policy and model-based:** `perDecisionIs`, `weightedPerDecisionIs`, `sequentialDoublyRobust`, `fitDynamicsEnsemble`, `controlModelFromNetworks`; `ensembleSample` runs each member on its own rows only (PETS planning of 30 steps 3.0 s, was 9.2 s).
 - **Others:** `psroAlgorithm`, `psro`, `matrixGame` with `observation: 'none'`, `isotonicRegression2d`, the `maximisationBias` environment, random ties and a `legal` set in `epsilonGreedy`, `legalActions` on the tabular agents, `quantileTd`, `categoricalTd`, `exactReturnDistribution`, `shortCorridor`, `tabularAdversarialImitation`, `mirrorDescentPolicyStep`, `kernelConditionalMixture`, `modifiedPolicyIterationAlgorithm`.
 
+### Added since 0.1.14 (transformers, reasoning, decoding, scaling)
+
+- **Interpreting transformers:** `headReadouts`, `plantedInductionCircuit`, `steeringVector`, `steer`, `ablateDirection`, `composeHooks`, transcoders and cross-layer transcoders (`transcoderAlgorithm`, `crossLayerTranscoderAlgorithm`), `attributionGraph` and `pruneAttributionGraph`, the superposition toy (`superpositionAlgorithm`, `featureDimensionality`); the SAE top-k path is faster, and `residualModel` goes through `GroupedQueryAttention` so it follows its options.
+- **Reasoning and test-time compute:** majority vote and verifier accuracy, `bestOfNCurve`, `rolloutValues`, `groupAdvantages`, `grpoAlgorithm`, `stepBeamSearch`, `passAtK`, `passAtKExact`, `partialMean`, `limitedMean`.
+- **Decoding and serving:** `ngramLanguageModel`, `sequenceLogProbs`, `chunkSpans`, `chunkTokens`, `jsonSchemaAutomaton`, `validateJsonSchema`, `pagedKvCache`, `contiguousKvCache`, `kvCacheBytes`, `decodeAttentionIntensity`, online softmax and ring attention.
+- **Attention and positions:** `MultiHeadLatentAttention` (`attention: 'mla'` on `TransformerBlock` and `TransformerLM`), attention sinks, `rotaryFrequencies` with linear, NTK, YaRN and Llama 3 scaling, ALiBi and `ropeScaling` in `GroupedQueryAttention`, and `TransformerLM` `positions: 'rope' | 'learned' | 'sinusoidal' | 'alibi' | 'none'`. Fixed: `maskedSoftmax` gave NaN gradients for fully masked rows.
+- **Sequence-to-sequence, scaling, multimodal:** `attentionScore`, `attentionWeights` (Luong's local window), `pointerGeneratorMixture`, `extendedVocabulary`, `scalingLawLoss`, `fitScalingLaw`, `computeOptimal`, `tokensForLoss`, `inferenceOptimal`, `effectiveTokens`, `dataConstrainedLoss`, `packSequences`, `packingCosts`, `documentAttentionMask`, `attentionMask`, `anyResolutionGrid`; `kBinsDiscretizer` takes `range` and `clip`.
+
 ## 0.1.14
 
 The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and

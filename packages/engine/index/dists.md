@@ -8,6 +8,9 @@ Probability distributions, scipy.stats and torch.distributions style: families t
 
 - structure `distribution.ts` (file): The Distribution contract: density, CDF, quantile, moments and sampling. `src/lib/dists/distribution.ts:1` `omai-engine/dists`
 
+- function `limitedMean`: Limited expectation E[min(X, b)] of a distribution: the mean under a cap. `src/lib/dists/partial-moments.ts:165` `omai-engine/dists`
+- function `partialMean`: Partial expectation E[X 1(X <= b)] of a distribution, closed form where the family has one. `src/lib/dists/partial-moments.ts:136` `omai-engine/dists`
+
 - distribution `defineDistribution`: Define a new family from its log density, sampler and moments. `src/lib/dists/distribution.ts:180` `omai-engine/dists`
 
 ## dists/bijectors

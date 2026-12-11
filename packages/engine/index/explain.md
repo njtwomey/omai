@@ -4,10 +4,12 @@
 
 Explaining models and data: Shapley values (exact, kernel, sampling, tree), LIME, anchors and surrogates, gradient attributions, counterfactuals and recourse, model inspection (permutation importance, PDP, ICE, ALE, interactions), data valuation, and the mechanistic view of a transformer (logit and tuned lens, activation, causal and path patching, attribution patching, direct logit attribution) with probes, sparse autoencoders and feature visualisation, and disentanglement metrics of a learned code. Each explainer works on any predict function and returns plain data that can be drawn.
 
+- function `attributionGraph`: Attribution graph of a prompt through a transcoder replacement model. `src/lib/explain/attribution-graph.ts:139` `omai-engine/explain`
 - function `betaVaeScore`: Beta-VAE disentanglement score by factor classification. `src/lib/explain/disentanglement.ts:474` `omai-engine/explain`
 - function `dciScores`: DCI disentanglement, completeness and informativeness of a code. `src/lib/explain/disentanglement.ts:269` `omai-engine/explain`
 - function `disentanglementMetrics`: MIG, DCI, SAP and modularity of a code against known factors. `src/lib/explain/disentanglement.ts:369` `omai-engine/explain`
 - function `factorVaeScore`: FactorVAE disentanglement score by majority vote. `src/lib/explain/disentanglement.ts:522` `omai-engine/explain`
+- function `headReadouts`: Per-head attention weights and value norms, read inside the forward pass. `src/lib/explain/head-readouts.ts:47` `omai-engine/explain`
 - function `integratedGradients`: Integrated-gradients attribution for differentiable models. `src/lib/explain/gradients.ts:204` `omai-engine/explain`
 - function `kernelShap`: KernelSHAP feature attributions for any model. `src/lib/explain/shapley.ts:178` `omai-engine/explain`
 - function `lime`: LIME local linear surrogate explanation. `src/lib/explain/surrogates.ts:206` `omai-engine/explain`
@@ -15,6 +17,12 @@ Explaining models and data: Shapley values (exact, kernel, sampling, tree), LIME
 - function `onlineCodelength`: Online codelength of labels with probes trained on the past (MDL probing). `src/lib/explain/probing.ts:332` `omai-engine/explain`
 - function `partialDependence`: Partial dependence of a model on chosen features. `src/lib/explain/inspection.ts:294` `omai-engine/explain`
 - function `permutationImportance`: Permutation feature importance; PDP, ICE and ALE sit beside it. `src/lib/explain/inspection.ts:183` `omai-engine/explain`
+- function `plantedInductionCircuit`: Hand-built two-layer transformer with a previous-token head and an induction head. `src/lib/explain/planted-induction.ts:93` `omai-engine/explain`
 - function `shapleyValues`: Exact Shapley values of any coalition game. `src/lib/explain/shapley.ts:69` `omai-engine/explain`
+- function `steeringVector`: Steering vector: difference of mean activations at a site. `src/lib/explain/steering.ts:74` `omai-engine/explain`
+- function `superpositionToy`: Toy model of superposition: sparse features packed into fewer dimensions, best of restarts. `src/lib/explain/superposition.ts:263` `omai-engine/explain`
 - function `trainProbe`: Softmax probe fitted by L-BFGS, with its log probabilities. `src/lib/explain/probing.ts:273` `omai-engine/explain`
 - function `treeShap`: Exact Shapley values for tree models. `src/lib/explain/shapley.ts:431` `omai-engine/explain`
+
+- algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:502` `omai-engine/explain`
+- algorithm `transcoderAlgorithm`: Transcoder: sparse code from a block's input to its output (L1, top-k, JumpReLU). `src/lib/explain/transcoder.ts:247` `omai-engine/explain`

@@ -8,6 +8,7 @@ Text processing: normalisation, tokenisation, stemming, vocabularies, subword mo
 - function `tokenizer.ts` (file): Tokenizer pipelines with encode and decode. `src/lib/text/tokenizer.ts:1` `omai-engine/text`
 
 - function `bm25`: BM25 ranking index. `src/lib/text/features.ts:460` `omai-engine/text`
+- function `chunkSpans`: Fixed-length chunk windows with overlap over a document of given length. `src/lib/text/chunking.ts:37` `omai-engine/text`
 - function `dictVectorize`: Vectorise records of numbers and categories: numbers as columns, strings one-hot. `src/lib/text/feature-dicts.ts:91` `omai-engine/text`
 - function `featureHash`: Hash records of features into a fixed-width sparse matrix. `src/lib/text/feature-dicts.ts:234` `omai-engine/text`
 - function `reciprocalRankFusion`: Reciprocal rank fusion of several retrievers' score matrices. `src/lib/text/rank-fusion.ts:54` `omai-engine/text`

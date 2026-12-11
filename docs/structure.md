@@ -1774,6 +1774,9 @@ Reparameterisation comes in three forms:
 - `divergences.ts`: `klDivergence` (closed forms for 26 family pairs, independent sums, shared-bijector invariance,
   the exponential-family identity, then a Monte Carlo fallback), `klMonteCarlo`, `bhattacharyyaCoefficient`,
   `bhattacharyyaDistance`, `hellinger`, `wasserstein2Gaussian` (normal and multivariate normal).
+- `partial-moments.ts`: `partialMean` (E[X 1(X <= b)]) and `limitedMean` (E[min(X, b)]): closed forms for the normal,
+  log-normal, gamma, exponential and Weibull, and the integral of the survival function by Gauss-Legendre for any other
+  distribution with a finite lower end of its support.
 - `families/links.ts`: `Link`, GLM link functions with inverses and first and second derivatives (`identity`, `log`,
   `logit`, `probit`, `cauchit`, `cloglog`, `loglog`, `inverse`, `inverseSquared`, `sqrt`, `power`,
   `negativeBinomialLink`, `linkByName`), numerically guarded as statsmodels guards them.
@@ -2019,6 +2022,16 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `concentration.ts`: `markovBound`, `chebyshevBound`, `chernoffBound`/`chernoffGaussianBound`, `chernoffKlBound`,
   `hoeffdingBound` with `hoeffdingSampleSize`, `bernsteinBound`, `bennettBound`, `empiricalBernsteinInterval`,
   `mcDiarmidBound` and the `dkwBand`.
+- `answer-selection.ts`: the accuracy of choosing one answer from several sampled ones, in closed form or by quadrature:
+  `majorityVoteAccuracy` and `majorityVoteLimit` (plurality of k samples against m equally likely wrong answers),
+  `verifierSelectionAccuracy` and `verifierCeiling` (resampling against an imperfect verifier), `bestOfNCurve` (best of n
+  under a `ScoreModel` of normal scores, wider for wrong answers) and `rolloutValues` (the Monte Carlo value of a prefix).
+  Oracle: none; tested against the enumeration of every outcome, closed forms for two samples and the binomial error of the rollouts.
+- `scaling-laws.ts`: the parametric loss `L(N, D) = E + A / N^alpha + B / D^beta` (`scalingLawLoss`), `fitScalingLaw`
+  (least squares on the log loss by `curveFit`, several starts, covariance of E, A, B, alpha, beta by the delta method),
+  `computeOptimal` (the compute-optimal N and D for a budget), `tokensForLoss`, `inferenceOptimal` (the size that minimises
+  training plus inference compute for a target loss) and the data-constrained law of Muennighoff et al. (`effectiveTokens`,
+  `dataConstrainedLoss`). Oracle: none; tested by recovering planted laws (with and without noise), a zero derivative at the optimum and grid searches.
 
 TODO (deferred, esoteric):
 - `tests/bayesian.ts`: the Gauss hypergeometric series behind `bayesFactorPearson` is private; move it to
@@ -2568,6 +2581,8 @@ jellyfish, Biopython, pyphen
   absolute-discount smoothing), each query term's contribution to a score, `search` (top k), phrase and proximity
   queries from the positions, boolean queries. BM25 over the postings equals `features.ts`'s rank_bm25 scores in the
   tests; the other models are checked against their hand formulas and the smoothed models against normalisation.
+- `chunking.ts`: `chunkSpans` (half-open windows of a document, by `size` and `overlap`) and `chunkTokens` (the tokens in
+  them), the first step of a retrieval pipeline.
 - `rank-fusion.ts`: `reciprocalRankFusion` (Cormack et al.: the sum over retrievers of weight / (k + rank) from score
   matrices, ties in index order), the fusion of lexical and dense rankings.
 
@@ -2591,6 +2606,9 @@ frontiers reuse `graph`'s `BinaryHeap`.
 - `informed.ts`: best-first on any `f`, greedy best-first, A*, weighted A*, IDA*, RBFS, beam search; heuristic
   admissibility and consistency checks (`isAdmissible`, `isConsistent`, via `graph`'s `dijkstra` on the reversed
   reachable space).
+- `step-beam.ts`: `stepBeamSearch` and `stepBeamSearchAlgorithm`: beam search over abstract states with a writer (children of a
+  state from a key) and a scorer, the search reasoning models run over solution steps; with `recordTree` the whole tree and
+  what was kept. Paths `stepBeam/score` and `stepBeam/candidates` of `stepBeamContract`.
 - `local.ts`: hill climbing (steepest, first choice, stochastic, sideways moves; random restarts as child runs),
   simulated annealing (exponential, geometric and logarithmic schedules), tabu search, local beam search, late
   acceptance; `spaceProblem` over a `Space`, permutation and bit-flip neighbourhoods.
@@ -3502,6 +3520,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
 - `propensity.ts`: for extreme multilabel ranking, `jainPropensities` (the propensity model of Jain, Prabhu and Varma from
   label counts) and `propensityScoredPrecisionAtK` (a hit counts `1 / p_l`; normalised by the best ranking of each row
   by default, raw with `normalise: false`).
+- `pass-at-k.ts`: `passAtK` (the unbiased estimate 1 - C(n - c, k) / C(n, k) of Chen et al., over a vector of budgets) and
+  `passAtKExact` (1 - (1 - p)^k for a problem whose samples pass with probability p).
 - `sequence-labelling.ts`: entity-level scores as seqeval reports them (conlleval's chunk rules): `entitySpans` (BIO,
   IOB1, BIOES, BILOU), `bioViolations` (an inside tag that continues nothing), `entityScores` (micro, macro and weighted
   precision, recall and F1 with the per-type scores), `entityF1`, `sequenceAccuracyScore` (the share of sequences labelled
@@ -4563,7 +4583,8 @@ modAL for active learning, diffprivlib and opacus for privacy
   rows), label and multi-label binarisers.
 - `preprocessing/ordered-target.ts`: `orderedTargetStatistics`, CatBoost's ordered target statistic (a category encoded from
   the earlier rows of a random order only), which the target encoder's `ordered` scheme uses.
-- `preprocessing/features.ts`: polynomial features, spline features, binning, binariser, `addDummyFeature` (the constant
+- `preprocessing/features.ts`: polynomial features, spline features, binning (`kBinsDiscretizer` with a `range` of fixed
+  bounds or quantiles for uniform bins and a `clip` option), binariser, `addDummyFeature` (the constant
   column), function transformers,
   interaction features.
 - `preprocessing/imputation.ts`: simple, k-NN and iterative imputers, missing indicators.
@@ -4863,9 +4884,21 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `add_zero_attn`, per-head or averaged weights), linear attention (causal by prefix sums, with `returnStates` the
   states S_i and normalisers z_i); the masks of sparse attention, `sparseAttentionMask` (`full`, `sliding`, `dilated`,
   `strided`, `global`, `bigbird` with random keys from a key, each optionally causal), `attentionReach` (the boolean
-  power of mask OR I over layers, by repeated squaring) and `maskDensity`; weights are tapped by the modules.
+  power of mask OR I over layers, by repeated squaring) and `maskDensity`; weights are tapped by the modules. The `sink`
+  option adds an always-open zero-valued logit per head (an attention sink) whose share is returned.
 - `functional/positional.ts`: sinusoidal and learned positions, rotary angles and `applyRotary` (half or interleaved
-  pairs, partial rotary, position interpolation), ALiBi slopes and bias.
+  pairs, partial rotary, position interpolation), `rotaryFrequencies` with context-extension scaling (`RopeScaling`:
+  linear, NTK-aware, YaRN and Llama 3) and `yarnAttentionScale`, ALiBi slopes and bias.
+- `functional/attention-masks.ts`: `attentionMask`: the boolean mask of a sequence, causal or full, with full attention
+  inside given spans (the patches of one image, a prefix) and the restriction to the same document of a packed row.
+- `functional/attention-scores.ts`: the classical score functions of sequence-to-sequence attention (`attentionScore`: dot,
+  scaled dot, Luong's general, Bahdanau's additive) and `attentionWeights` (masks and Luong's local window with the
+  Gaussian over the distance from a centre).
+- `functional/pointer-generator.ts`: `extendedVocabulary` (the source words outside the vocabulary get temporary ids) and
+  `pointerGeneratorMixture` (generation probability times the vocabulary distribution plus copy probability times the
+  attention scattered onto the source ids, See, Liu and Manning).
+- `functional/online-softmax.ts`: `onlineSoftmaxInit`, `onlineSoftmaxMerge` and `onlineSoftmaxOutput`: FlashAttention's merge
+  step (running maximum, normaliser and output over blocks of keys), exact attention after the last block.
 - `functional/coordinate-encodings.ts`: the encodings of neural fields: `positionalEncoding` (the NeRF gamma(p), octaves of
   sines and cosines, optionally with the input), `gaussianFrequencies` and `fourierFeatures` (Gaussian random Fourier
   features, Tancik et al.) and the multiresolution hash grid of Instant-NGP (`hashGridEncode`: geometric resolutions,
@@ -4925,8 +4958,12 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `module/recurrent.ts`: `RNN`, `GRU`, `LSTM` (stacked, bidirectional, batch-first, initial states, packed or padded
   inputs with lengths, LSTM `projSize`; PyTorch's weight names) and `RNNCell`, `LSTMCell`, `GRUCell`.
 - `module/attention.ts`: `MultiheadAttention` (PyTorch's layout, sequence- or batch-first), `GroupedQueryAttention`
-  (grouped- and multi-query heads, rotary positions, sliding windows, soft-capping, cross-attention, `KVCache`),
-  `emptyKVCache`.
+  (grouped- and multi-query heads, rotary positions with context scaling, ALiBi, sliding windows, soft-capping, an attention
+  sink (`sink: 'learned'` or a constant), cross-attention, `KVCache`; `attend` returns the heads, weights and values before
+  the output projection), `emptyKVCache`.
+- `module/latent-attention.ts`: `MultiHeadLatentAttention` (DeepSeek-V2's multi-head latent attention: keys and values
+  rebuilt from a low-rank latent, a decoupled rotary key, an optional query latent; the cache holds the latent and the
+  rotary key; `absorb` folds the up-projections into the query and the output).
 - `module/transformer.ts`: `TransformerEncoderLayer`, `TransformerDecoderLayer` (post- or pre-norm), the stacks
   `TransformerEncoder` and `TransformerDecoder`, `Transformer`, `squareSubsequentMask`.
 - `module/positional.ts`: `SinusoidalPositionalEncoding`, `LearnedPositionalEmbedding`, `RotaryEmbedding`.
@@ -4943,7 +4980,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   - `transformer.ts`: `FeedForward`, `GatedFeedForward` (SwiGLU, GeGLU), `TransformerBlock` (pre- or post-norm, RMS
     or layer norm, grouped-query self-attention with rotary positions, sliding windows, cross-attention, KV caches),
     `TransformerStack` (encoder, decoder or decoder-only, one cache per block), `EncoderDecoder` and
-    `encoderDecoder`, `TransformerLM` (decoder-only language model, tied embeddings).
+    `encoderDecoder`, `TransformerLM` (decoder-only language model, tied embeddings; `attention: 'mla'` for latent attention,
+    `ropeScaling`, `alibi` and `sink` passed to the blocks, and `positions`: `'rope'`, `'learned'`, `'sinusoidal'`, `'alibi'`
+    or `'none'`).
   - `vision.ts`: `BasicBlock` and `Bottleneck` (torchvision's names), `SqueezeExcitation`, `ConvNeXtBlock`, `MBConv`,
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
@@ -5150,16 +5189,33 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `language-model.ts`: the `LanguageModel` contract (a structural `Tokenizer`, `logits(tokens)`, optional embeddings
   and a cached `step`), implemented by local models and by adapters in `methods/llm`; `languageModelFromModule`,
   `bigramLanguageModel` and `characterTokenizer` (reference models), `nextTokenLogits`, `sequenceLogProb`,
-  `perplexity`.
+  `perplexity`, `sequenceLogProbs` (the log-probability of every token of a sequence).
+- `ngram-language-model.ts`: `ngramLanguageModel`, an n-gram model of `text/language-models.ts` (Kneser-Ney or another
+  smoother) as a `LanguageModel`, so decoding, beam search, constraints and the scoring helpers run on it.
 - `decoding/` (inline): `processors.ts` (temperature, top-k, top-p, min-p, repetition, frequency and presence
   penalties, composition), `constraints.ts` (allowed-token masks from automata and tries, so regular grammars; a
-  pushdown automaton fits the same interface. TODO: compiling context-free grammars and JSON schemas to automata),
+  pushdown automaton fits the same interface. TODO: compiling context-free grammars to automata), `json-schema.ts`
+  (`jsonSchemaAutomaton`: an object, string, enum, number, array and boolean subset of JSON Schema as a token automaton, so
+  `automatonConstraint` keeps a model to text that parses and satisfies the schema; `validateJsonSchema`, the host-side check;
+  keywords outside the subset are refused),
   `generate.ts`
   (`decodingAlgorithm` and `generate`: greedy or sampled, traced one token per step; with `recordDistributions` each
   step's model and processed distributions and kept tokens, `DecodeStep`), `beam.ts` (beam search with GNMT's length
   penalty; the state keeps the best hypothesis and, with `recordTree`, the search tree of `BeamNode`s: id, parent, step,
   token, log-probabilities, kept), `speculative.ts` (speculative decoding with exact acceptance and residual resampling;
   each round recorded as a `SpeculativeRound`: drafts, acceptance probabilities, rejection, correction or bonus token).
+- `kv-cache.ts`: the memory arithmetic of the key-value cache with no model built: `kvCacheValuesPerToken` and `kvCacheBytes`
+  (multi-head, grouped-query, multi-query and latent attention), `decodeAttentionIntensity` (operations per byte of cache read
+  when decoding a token).
+- `paged-kv-cache.ts`: `pagedKvCache` (fixed-size blocks through per-sequence block tables, shared prefixes by reference count,
+  copy-on-write, all-or-nothing admission and preemption) and `contiguousKvCache` (the first-fit baseline that reserves prompt
+  plus maximum output per sequence); allocators of addresses, not tensors.
+- `ring-attention.ts`: `ringAttentionAlgorithm` and `ringAttention`: one head's attention over P devices with the key and value
+  blocks travelling a ring, one hop per step, each query folded by `onlineSoftmaxMerge`; layouts from `ringOwners`
+  (contiguous, striped, zigzag); the run records what each device did at each step.
+- `packing.ts`: `packSequences` (documents into fixed-length training sequences: `concatenate` and cut, `best-fit` decreasing,
+  or one piece per sequence with `pad`), `packingCosts` (padding and cut-off tokens) and `documentAttentionMask` (the mask of a
+  packed row: causal inside each document, closed to the others and to padding).
 - `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
   from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
   error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.
@@ -5462,6 +5518,18 @@ methods), alibi (anchors, CEM, counterfactuals, ALE, trust scores), lime, interp
   `plantedCopyCircuit` (a hand-built one-layer model whose head 0 copies the name tokens, with its truth). Oracle: none
   (no reference library); tested against the planted circuit and identities (lens at the last depth, self-patching,
   patching every component equals replacing the run, contributions sum to the logit difference).
+- Circuits and sparse features of transformers (`head-readouts.ts`, `planted-induction.ts`, `steering.ts`, `transcoder.ts`,
+  `attribution-graph.ts`, `superposition.ts`, with the code shared by the autoencoders and transcoders in `_sparse-code.ts`).
+  Built: `headReadouts` (the attention pattern of every head and the size of what each key's value writes, read inside the
+  forward pass of `residualModel` so an upstream edit changes the later patterns), `plantedInductionCircuit` (a two-layer
+  model with a previous-token head and an induction head built by hand, with its truth and `InductionScores`),
+  `steeringVector` (difference of means of the stream), `steer`, `ablateDirection` (Arditi et al.) and `composeHooks`,
+  `transcoderAlgorithm` (a sparse code that reads a feed-forward input and rebuilds its output: L1, top-k or JumpReLU codes;
+  `crossLayerTranscoderAlgorithm` writes to every later layer), `collectMlpActivations`, `attributionGraph` (the local
+  replacement model of a prompt: transcoder features and error nodes as nodes, attention and norms frozen, edges exact, the
+  edges into a node summing to its pre-activation or logit) with `pruneAttributionGraph`, and the toy model of
+  superposition (`superpositionAlgorithm`, `superpositionToy` from restarts, `featureDimensionality`). Oracle: none;
+  tested against the planted circuits, sums of edges and recovery of planted features.
 - Disentanglement (`disentanglement.ts`): `mutualInformationGap`, `modularity`, `sapScore`, `dciScores` (linear, lasso or forest
   importances), `disentanglementMetrics` (all of them over a table of codes and factors) and the intervention scores
   `betaVaeScore` and `factorVaeScore` over a factor sampler and an encoder (both take a key).
@@ -6068,6 +6136,9 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
   size, where scikit-learn's divisor miscounts when a patch is more than half the image), the transformer `patchExtractor`
   and `imgToGraph` (the pixel-grid graph weighted by absolute differences, with the node values and an optional mask).
   oracle: `vision/patches`.
+- `tiling.ts`: `anyResolutionGrid`, the tile grid of a vision-language model for an image of any resolution (the InternVL
+  rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
+  thumbnail view). Geometry only; no pixels are resampled.
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect
@@ -7143,6 +7214,9 @@ gradient transformation of `optim` as the update rule), `semiGradientSarsa`, `gr
 `non-stationary-bandits.ts` has `slidingWindowUcb` and `discountedUcb`. `off-policy-monte-carlo.ts` has
 `offPolicyMonteCarloPrediction` (ordinary and weighted importance sampling) and `offPolicyMonteCarloControl`.
 `goal-conditioned.ts` has `relabelEpisode` (hindsight strategies `final`, `future` and `episode`) and `goalConditionedQ`.
+`group-relative.ts` has `groupAdvantages` (rewards standardised inside each group of responses to one prompt) and
+`grpoAlgorithm` (group relative policy optimisation of a softmax policy against a verifier: clipped policy-gradient steps,
+no value function, an optional KL penalty to the starting policy; `grpoContract` paths).
 
 Added for the reinforcement-learning requests of December 2026. `environments/`: `maximisationBias` (Sutton and Barto's
 Example 6.7, in `prediction.ts`; `legalActions` on the environment, and `legalActions` on the tabular agents' options keeps

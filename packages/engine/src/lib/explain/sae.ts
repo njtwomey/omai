@@ -39,6 +39,7 @@ import {
   stateToJson,
   tensor as tensorSource,
 } from '../trace/index.ts'
+import { topkMask } from './_sparse-code.ts'
 
 /** The parameters of a sparse autoencoder: an encoder `[d, h]` with bias `[h]`, a decoder (the dictionary) `[h, d]` and `[d]`. */
 export interface SaeParams {
@@ -114,20 +115,6 @@ const rowsNormalised = (m: Float64Array, rows: number, cols: number): Float64Arr
     for (let j = 0; j < cols; j++) out[i * cols + j] = (m[i * cols + j] as number) / norm
   }
   return out
-}
-
-/** The mask keeping each row's `k` largest entries. */
-function topkMask(pre: Value, k: number): Tensor {
-  const flat = toFlat(primalOf(pre))
-  const [n = 1, h = 1] = pre.shape
-  const mask = new Float64Array(n * h)
-  for (let i = 0; i < n; i++) {
-    const idx = Array.from({ length: h }, (_, j) => j).sort(
-      (a, b) => (flat[i * h + b] as number) - (flat[i * h + a] as number) || a - b,
-    )
-    for (const j of idx.slice(0, k)) mask[i * h + j] = 1
-  }
-  return fromStorage(mask, [n, h], 'float64')
 }
 
 function code(p: SaeParams, x: Value, mode: 'l1' | 'topk', k: number): Value {

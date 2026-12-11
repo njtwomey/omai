@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkPrimitive } from '../../autodiff/index.ts'
+import { checkPrimitive, grad } from '../../autodiff/index.ts'
 import { key, normal, uniform } from '../../random/index.ts'
 import {
   cast,
@@ -8,6 +8,7 @@ import {
   less,
   logicalOr,
   matmul,
+  mul,
   softmax,
   sum,
   swapaxes,
@@ -42,6 +43,27 @@ const close = (a: Value, b: Value, digits = 12): void => {
 const ok = (f: (...xs: Value[]) => Value, xs: Value[]): void => {
   expect(checkPrimitive(f, xs, { rtol: 1e-5, atol: 1e-7 }).failures).toEqual([])
 }
+
+describe('maskedSoftmax gradients', () => {
+  it('stay finite when a masked score is far above the allowed ones (exp would overflow)', () => {
+    // The masked entry 5000 exceeds the largest allowed score by far more than 709, where exp overflows to infinity.
+    const mask = tensor([[true, true, false]], { dtype: 'bool' })
+    const c = tensor([[1, 2, 3]])
+    const f = (z: Value): Value => sum(mul(maskedSoftmax(z, mask), c))
+    const z = tensor([[0, 1, 5000]])
+    const w = toFlat(maskedSoftmax(z, mask))
+    expect(w[0]).toBeCloseTo(1 / (1 + Math.E), 14)
+    expect(w[1]).toBeCloseTo(Math.E / (1 + Math.E), 14)
+    expect(w[2]).toBe(0)
+    const g = toFlat(grad(f)(z))
+    expect(g.every(Number.isFinite)).toBe(true)
+    // The masked score has no influence; the two allowed ones have the softmax Jacobian applied to (1, 2).
+    expect(g[2]).toBe(0)
+    const p = Math.E / (1 + Math.E)
+    expect(g[0]).toBeCloseTo(-(1 - p) * p * (2 - 1), 12)
+    expect(g[1]).toBeCloseTo((1 - p) * p * (2 - 1), 12)
+  })
+})
 
 describe('attention', () => {
   it('soft-capping is cap tanh(scores / cap) before the softmax', () => {

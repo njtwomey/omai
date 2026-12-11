@@ -9,11 +9,14 @@ import { foldIn, type Key } from '../../random/index.ts'
 import { add, asTensor, isValue, mul, type TensorLike, type Value } from '../../tensor/index.ts'
 import { type ActivationName, activation } from '../functional/activations.ts'
 import { linear } from '../functional/linear.ts'
-import { emptyKVCache, GroupedQueryAttention, type GroupedQueryOutput, type KVCache } from '../module/attention.ts'
+import { learnedPositions, type RopeScaling, sinusoidalPositions } from '../functional/positional.ts'
+import { GroupedQueryAttention, type GroupedQueryOutput, type KVCache } from '../module/attention.ts'
 import { Composite, ModuleList } from '../module/containers.ts'
+import { MultiHeadLatentAttention } from '../module/latent-attention.ts'
 import { Embedding, Linear } from '../module/layers.ts'
 import { type ApplyContext, childScope, initKey, type Module, type Params } from '../module/module.ts'
 import { LayerNorm, RMSNorm } from '../module/normalisation.ts'
+import { LearnedPositionalEmbedding } from '../module/positional.ts'
 import { Dropout } from '../module/regularisation.ts'
 
 const keyAt =
@@ -147,11 +150,31 @@ export interface TransformerBlockOptions {
   readonly window?: number
   /** Rotary position base (default 10000; false for none). */
   readonly rope?: number | false
+  /** Change the rotary frequencies for a longer context (linear, NTK, YaRN or Llama 3; see {@link RopeScaling}). */
+  readonly ropeScaling?: RopeScaling
+  /** ALiBi distance biases in the self-attention (usually with `rope: false`). */
+  readonly alibi?: boolean
   /** A cross-attention sub-block to a context (an encoder-decoder's decoder). */
   readonly crossAttention?: boolean
   readonly dropout?: number
   readonly bias?: boolean
   readonly softCap?: number
+  /**
+   * The self-attention: `'gqa'` (default; grouped-query attention, `numKvHeads` key-value heads) or `'mla'`
+   * (multi-head latent attention, which caches a latent of width `latent` and a rotary key of width `ropeWidth` per token
+   * instead of keys and values; `numKvHeads` does not apply, `rope` gives the base of the rotary key).
+   */
+  readonly attention?: 'gqa' | 'mla'
+  /** For `attention: 'mla'`: the width of the cached key-value latent. */
+  readonly latent?: number
+  /** For `attention: 'mla'`: the width of the decoupled rotary key (even). */
+  readonly ropeWidth?: number
+  /** For `attention: 'mla'`: compress the queries through a latent of this width too. */
+  readonly queryLatent?: number
+  /** For `attention: 'mla'`: decode with the up-projections absorbed. */
+  readonly absorb?: boolean
+  /** An attention sink in the self-attention of `attention: 'gqa'`: `'learned'` (a logit per head, starting at softmax-one) or a fixed logit. */
+  readonly sink?: 'learned' | number
   readonly key?: Key
 }
 
@@ -207,15 +230,34 @@ export class TransformerBlock extends Composite<BlockInput | Value, BlockOutput>
         numKvHeads: options.numKvHeads ?? numHeads,
         causal: cross ? false : (options.causal ?? true),
         rope: cross ? false : options.rope === undefined ? 10000 : options.rope,
+        ...(cross || options.ropeScaling === undefined ? {} : { ropeScaling: options.ropeScaling }),
+        ...(cross || options.alibi === undefined ? {} : { alibi: options.alibi }),
         bias,
         ...(cross || options.window === undefined ? {} : { window: options.window }),
         ...(options.softCap === undefined ? {} : { softCap: options.softCap }),
+        ...(cross || options.sink === undefined ? {} : { sink: options.sink }),
         key: k(i),
       })
     const cross = options.crossAttention ?? false
+    const selfAttention = (): GroupedQueryAttention | MultiHeadLatentAttention => {
+      if (options.attention !== 'mla') return attn(1, false)
+      if (options.latent === undefined || options.ropeWidth === undefined)
+        throw new OmaiError('value', "TransformerBlock: attention 'mla' needs latent and ropeWidth")
+      return new MultiHeadLatentAttention(dim, numHeads, {
+        latent: options.latent,
+        ropeWidth: options.ropeWidth,
+        causal: options.causal ?? true,
+        ...(options.queryLatent === undefined ? {} : { queryLatent: options.queryLatent }),
+        ...(options.absorb === undefined ? {} : { absorb: options.absorb }),
+        ...(options.window === undefined ? {} : { window: options.window }),
+        ...(typeof options.rope === 'number' ? { rope: options.rope } : {}),
+        ...(options.softCap === undefined ? {} : { softCap: options.softCap }),
+        key: k(1),
+      })
+    }
     super({
       attn_norm: normOf(norm, dim, bias),
-      attn: attn(1, false),
+      attn: selfAttention(),
       ...(cross ? { cross_norm: normOf(norm, dim, bias), cross_attn: attn(3, true) } : {}),
       ffn_norm: normOf(norm, dim, bias),
       ffn: gated
@@ -326,10 +368,7 @@ export class TransformerStack extends Composite<StackInput | Value, StackOutput>
 
   /** Empty caches for a batch (one per block). */
   emptyCaches(batch: number): KVCache[] {
-    return this.blockList.map((b) => {
-      const attn = b.part<GroupedQueryAttention>('attn')
-      return emptyKVCache(batch, attn.numKvHeads, attn.headDim)
-    })
+    return this.blockList.map((b) => b.part<GroupedQueryAttention | MultiHeadLatentAttention>('attn').emptyCache(batch))
   }
 
   apply(params: Params, input: StackInput | Value, ctx: ApplyContext = {}): StackOutput {
@@ -453,10 +492,24 @@ export function encoderDecoder(
   return new EncoderDecoder(encoder, decoder)
 }
 
+/** How a language model tells its attention where each token sits. */
+export type PositionScheme = 'rope' | 'learned' | 'sinusoidal' | 'alibi' | 'none'
+
 /** Options of {@link TransformerLM}. */
 export interface TransformerLMOptions extends TransformerBlockOptions {
   /** Share the embedding with the output projection (default true). */
   readonly tieEmbeddings?: boolean
+  /**
+   * The position scheme: `'rope'` (default; rotary positions in every block, with the block options `rope` and
+   * `ropeScaling`), `'learned'` (a trainable table `params.pos.weight` `[maxLength, dim]` added to the embeddings, as
+   * GPT-2), `'sinusoidal'` (the fixed encodings of the original Transformer added to the embeddings), `'alibi'`
+   * (distance biases on the scores of every head, Press et al. 2022) or `'none'` (no position signal, which a causal
+   * model can still infer from the mask). The others turn rotary positions off. Not for `attention: 'mla'`, which
+   * carries its own rotary key.
+   */
+  readonly positions?: PositionScheme
+  /** The length of the learned position table (default 512; `positions: 'learned'` only). */
+  readonly maxLength?: number
 }
 
 /** The input of {@link TransformerLM}: token ids `[B, T]`, or with caches from earlier steps. */
@@ -479,15 +532,27 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
   readonly vocabSize: number
   readonly dim: number
   readonly tieEmbeddings: boolean
+  readonly positions: PositionScheme
 
   constructor(vocabSize: number, dim: number, numLayers: number, numHeads: number, options: TransformerLMOptions = {}) {
     const k = initKey('TransformerLM', options.key)
     const tie = options.tieEmbeddings ?? true
+    const positions = options.positions ?? 'rope'
+    if (positions !== 'rope' && options.attention === 'mla')
+      throw new OmaiError('value', `TransformerLM: positions '${positions}' does not apply to attention 'mla'`)
+    const block: TransformerBlockOptions = {
+      ...options,
+      ...(positions === 'rope' ? {} : { rope: false as const }),
+      ...(positions === 'alibi' ? { alibi: true } : {}),
+    }
     super({
       embed: new Embedding(vocabSize, dim, { key: foldIn(k, 0) }),
+      ...(positions === 'learned'
+        ? { pos: new LearnedPositionalEmbedding(options.maxLength ?? 512, dim, { key: foldIn(k, 3) }) }
+        : {}),
       stack: new TransformerStack(
         numLayers,
-        (i) => new TransformerBlock(dim, numHeads, { ...options, key: foldIn(foldIn(k, 1), i) }),
+        (i) => new TransformerBlock(dim, numHeads, { ...block, key: foldIn(foldIn(k, 1), i) }),
         { finalNorm: options.norm === 'layer' ? new LayerNorm(dim) : new RMSNorm(dim, { eps: 1e-6 }) },
       ),
       ...(tie ? {} : { lm_head: new Linear(dim, vocabSize, { bias: false, key: foldIn(k, 2) }) }),
@@ -495,6 +560,7 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
     this.vocabSize = vocabSize
     this.dim = dim
     this.tieEmbeddings = tie
+    this.positions = positions
   }
 
   protected override prepare(x: unknown): unknown {
@@ -512,7 +578,13 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
         ? (input as { readonly tokens: TensorLike; readonly caches?: readonly KVCache[] })
         : { tokens: input as TensorLike }
     const p = this.parts(params, ctx)
-    const h = p.run<Value, Value>('embed', asTensor(record.tokens, 'int32'))
+    let h = p.run<Value, Value>('embed', asTensor(record.tokens, 'int32'))
+    // Positions count from the length of the caches, so a decoding step is placed after what it follows.
+    const length = h.shape[1] ?? 0
+    const past = record.caches?.[0]?.keys.shape[2] ?? 0
+    if (this.positions === 'learned')
+      h = add(h, learnedPositions((params['pos'] as Params)['weight'] as Value, length, past))
+    else if (this.positions === 'sinusoidal') h = add(h, sinusoidalPositions(length, this.dim, { offset: past }))
     const r = p.run<StackInput, StackOutput>('stack', {
       x: h,
       ...(record.caches === undefined ? {} : { caches: record.caches }),

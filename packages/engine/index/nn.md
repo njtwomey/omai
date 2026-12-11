@@ -7,11 +7,20 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 - function `init.ts` (file): Weight initialisers: Xavier, Kaiming, LeCun, orthogonal. `src/lib/nn/init.ts:1` `omai-engine/nn`
 
 - function `canonicalPose`: Canonical pose of a point cloud: principal axes signed by the third moment. `src/lib/nn/frames.ts:178` `omai-engine/nn`
+- function `contiguousKvCache`: Contiguous KV-cache allocator, the baseline that reserves prompt plus maximum output. `src/lib/nn/paged-kv-cache.ts:339` `omai-engine/nn`
+- function `decodeAttentionIntensity`: Attention FLOPs per byte of KV cache read when decoding one token. `src/lib/nn/kv-cache.ts:143` `omai-engine/nn`
 - function `describe`: A module as a drawable Structure: layers, shapes, parameters. `src/lib/nn/describe.ts:347` `omai-engine/nn`
 - function `frameAverage`: Average a function over PCA frames: exactly invariant or equivariant output. `src/lib/nn/frames.ts:252` `omai-engine/nn`
+- function `kvCacheBytes`: Bytes of KV cache for a decoder, with grouped-query and latent attention. `src/lib/nn/kv-cache.ts:100` `omai-engine/nn`
+- function `ngramLanguageModel`: Wrap a fitted n-gram model as a language model for decoding and scoring. `src/lib/nn/ngram-language-model.ts:53` `omai-engine/nn`
+- function `packSequences`: Pack documents into fixed-length sequences: concatenate, best-fit or pad. `src/lib/nn/packing.ts:62` `omai-engine/nn`
+- function `pagedKvCache`: Paged KV-cache block allocator with block tables, sharing and copy-on-write. `src/lib/nn/paged-kv-cache.ts:173` `omai-engine/nn`
 - function `pcaFrames`: PCA frames of a point cloud: the principal axes with every sign choice, for frame averaging. `src/lib/nn/frames.ts:144` `omai-engine/nn`
+- function `sequenceLogProbs`: Per-position log-probability of each next token of a sequence, from one logits call. `src/lib/nn/language-model.ts:235` `omai-engine/nn`
 - function `summary`: A torchinfo-style text summary of a module. `src/lib/nn/describe.ts:475` `omai-engine/nn`
 - function `toFrame`: Coordinates of a point cloud in a frame: R^T (x - t). `src/lib/nn/frames.ts:213` `omai-engine/nn`
+
+- algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:159` `omai-engine/nn`
 
 ## nn/blocks
 
@@ -24,6 +33,8 @@ Ready-made blocks assembled from the layers, the `nn.blocks` namespace: transfor
 Decoding for language models, part of `omai-engine/nn`: autoregressive generation with sampling and penalties, beam search, speculative decoding with a draft model, the logit processors they share and constraints that restrict which tokens may come next.
 
 - function `generate`: Autoregressive text generation with temperature, top-k and top-p. `src/lib/nn/decoding/generate.ts:220` `omai-engine/nn`
+- function `jsonSchemaAutomaton`: Compile a JSON Schema into a token automaton for constrained decoding. `src/lib/nn/decoding/json-schema.ts:398` `omai-engine/nn`
+- function `validateJsonSchema`: Validate a parsed value against a JSON Schema subset, listing each violation. `src/lib/nn/decoding/json-schema.ts:524` `omai-engine/nn`
 
 ## nn/functional
 
@@ -31,6 +42,12 @@ The functional layer library, torch.nn.functional style and part of `omai-engine
 
 - function `activations.ts` (file): Activation functions as plain tensor functions, torch.nn.functional style. `src/lib/nn/functional/activations.ts:1` `omai-engine/nn`
 - function `attention.ts` (file): Scaled dot-product attention with masks, causal and sliding-window forms. `src/lib/nn/functional/attention.ts:1` `omai-engine/nn`
+
+- function `attentionMask`: Causal attention mask with document boundaries and bidirectional spans. `src/lib/nn/functional/attention-masks.ts:62` `omai-engine/nn`
+- function `attentionScore`: Dot, scaled dot, general and additive attention scores on tensors. `src/lib/nn/functional/attention-scores.ts:78` `omai-engine/nn`
+- function `attentionWeights`: Attention weights from scores: softmax, masked, or Luong's local window. `src/lib/nn/functional/attention-scores.ts:148` `omai-engine/nn`
+- function `onlineSoftmaxMerge`: Fold a block of keys into an online softmax state (FlashAttention's merge). `src/lib/nn/functional/online-softmax.ts:93` `omai-engine/nn`
+- function `pointerGeneratorMixture`: Pointer-generator copy and generate mixture over an extended vocabulary. `src/lib/nn/functional/pointer-generator.ts:92` `omai-engine/nn`
 
 ## nn/kan
 
@@ -56,6 +73,7 @@ PyTorch-shaped modules, part of `omai-engine/nn`: the `Module` base class over a
 - module `LayerNorm`: Layer normalisation. `src/lib/nn/module/normalisation.ts:260` `omai-engine/nn`
 - module `Linear`: Fully connected layer with PyTorch's initialisation. `src/lib/nn/module/layers.ts:41` `omai-engine/nn`
 - module `LoRA`: Low-rank adapter wrapped around chosen weights, with merge and unmerge. `src/lib/nn/module/adapters.ts:130` `omai-engine/nn`
+- module `MultiHeadLatentAttention`: Multi-head latent attention with a small key-value latent and absorbed decoding. `src/lib/nn/module/latent-attention.ts:96` `omai-engine/nn`
 - module `MultiheadAttention`: Multi-head attention with torch.nn's parameter layout. `src/lib/nn/module/attention.ts:92` `omai-engine/nn`
 - module `Sequential`: Modules applied in order. `src/lib/nn/module/containers.ts:36` `omai-engine/nn`
 - module `TransformerEncoderLayer`: Transformer encoder layer: self-attention and feed-forward with residuals. `src/lib/nn/module/transformer.ts:152` `omai-engine/nn`
