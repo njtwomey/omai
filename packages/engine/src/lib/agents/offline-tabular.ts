@@ -17,9 +17,9 @@ import {
   cast,
   div,
   floorDiv,
+  fromStorage,
   greater,
   log,
-  matmul,
   maximum,
   mul,
   oneHot,
@@ -68,6 +68,10 @@ interface Counts {
   readonly next: Value
   /** The ones that terminated, by pair. */
   readonly ended: Value
+  /** The pair of each transition, the next state of each and whether it continued (1) or terminated (0). */
+  readonly pairOf: readonly number[]
+  readonly nextOf: readonly number[]
+  readonly liveOf: readonly number[]
 }
 
 function indexOf(x: number, size: number, what: string): number {
@@ -91,9 +95,13 @@ function countsOf(dataset: TransitionDataset<number, number>, shape: TabularShap
   const pairs = dataset.map(
     (t) => indexOf(t.observation, S, `${who}: state`) * A + indexOf(t.action, A, `${who}: action`),
   )
-  const successor = dataset.map((t, i) => (pairs[i] ?? 0) * S + indexOf(t.nextObservation, S, `${who}: next state`))
+  const nexts = dataset.map((t) => indexOf(t.nextObservation, S, `${who}: next state`))
+  const successor = nexts.map((next, i) => (pairs[i] ?? 0) * S + next)
   const P = S * A
   return {
+    pairOf: pairs,
+    nextOf: nexts,
+    liveOf: dataset.map((t) => (t.terminated ? 0 : 1)),
     n: cast(bincount(pairs, P), 'float64'),
     reward: bincount(
       pairs,
@@ -243,17 +251,24 @@ export function tabularIqlAlgorithm(
   dataset: TransitionDataset<number, number>,
   options: TabularIqlOptions,
 ): Algorithm<TabularIqlState> {
+  return iqlOn(countsOf(dataset, options, 'tabularIql'), options)
+}
+
+/** The algorithm of {@link tabularIqlAlgorithm} on counted data. */
+function iqlOn(c: Counts, options: TabularIqlOptions): Algorithm<TabularIqlState> {
   const { nStates: S, nActions: A, gamma, tau } = options
   if (!(tau > 0 && tau < 1))
     throw new OmaiError('value', `tabularIql: tau must lie strictly between 0 and 1, got ${tau}`)
   const tol = options.tol ?? 1e-12
-  const c = countsOf(dataset, options, 'tabularIql')
   const P = S * A
-  const seen = greater(c.n, 0)
-  const denominator = maximum(c.n, 1)
   // The weight of each pair's transitions in a state's value, and which states have any data at all.
   const weights = reshape(c.n, [S, A])
-  const hasData = reshape(greater(sum(weights, 1), 0), [S])
+  const hasData = toFlat(greater(sum(weights, 1), 0))
+  // The backup is a sparse sum over the dataset's transitions, so it runs on the plain buffers (the table is small
+  // and the step is repeated, which is where the dozens of tensor operations of the same arithmetic cost the most).
+  const count = flat(c.n)
+  const reward = flat(c.reward)
+  const { pairOf, nextOf, liveOf } = c
   return {
     name: 'tabularIql',
     config: { nStates: S, nActions: A, gamma, tau, beta: options.beta, tol } as Json,
@@ -263,13 +278,25 @@ export function tabularIqlAlgorithm(
     }),
     init: () => ({ Q: new Float64Array(P), V: new Float64Array(S), delta: Number.POSITIVE_INFINITY, iteration: 0 }),
     step: (s) => {
-      const bootstrap = reshape(matmul(c.next, reshape(s.V, [S, 1])), [P])
-      const Q = where(seen, div(add(c.reward, mul(bootstrap, gamma)), denominator), 0)
-      const values = where(hasData, expectile(reshape(Q, [S, A]), tau, { weights, axis: 1 }), 0)
-      const next = flat(values)
+      // The mean of r + gamma V(s') over the transitions of a pair, with no bootstrap after a termination.
+      const bootstrap = new Float64Array(P)
+      for (let i = 0; i < pairOf.length; i++) {
+        const p = pairOf[i] as number
+        bootstrap[p] = (bootstrap[p] as number) + (liveOf[i] as number) * (s.V[nextOf[i] as number] as number)
+      }
+      const Q = new Float64Array(P)
+      for (let p = 0; p < P; p++) {
+        const n = count[p] as number
+        if (n > 0) Q[p] = ((reward[p] as number) + (bootstrap[p] as number) * gamma) / n
+      }
+      // A state with no data has no expectile (NaN): its value is 0.
+      const values = flat(expectile(fromStorage(Q, [S, A], 'float64'), tau, { weights, axis: 1 }))
       let delta = 0
-      for (const [i, v] of next.entries()) delta = Math.max(delta, Math.abs(v - (s.V[i] ?? 0)))
-      return { Q: flat(Q), V: next, delta, iteration: s.iteration + 1 }
+      for (const [i, v] of values.entries()) {
+        values[i] = hasData[i] === 1 ? v : 0
+        delta = Math.max(delta, Math.abs((values[i] as number) - (s.V[i] ?? 0)))
+      }
+      return { Q, V: values, delta, iteration: s.iteration + 1 }
     },
     done: (s) => (s.iteration >= (options.iterations ?? 100) ? 'completed' : s.delta < tol ? 'converged' : undefined),
     observe: (s) => ({
@@ -300,9 +327,9 @@ export function tabularIqlAlgorithm(
  * ```
  */
 export function tabularIql(dataset: TransitionDataset<number, number>, options: TabularIqlOptions): TabularIqlResult {
-  const algorithm = tabularIqlAlgorithm(dataset, options)
-  const { state } = runAlgorithm(algorithm, { maxSteps: options.iterations ?? 100 })
-  const { n } = countsOf(dataset, options, 'tabularIql')
+  const counts = countsOf(dataset, options, 'tabularIql')
+  const { n } = counts
+  const { state } = runAlgorithm(iqlOn(counts, options), { maxSteps: options.iterations ?? 100 })
   const policy = extractPolicy(n, state.Q, state.V, options.nStates, options.nActions, options.beta)
   return { Q: state.Q, V: state.V, policy, iterations: state.iteration }
 }
