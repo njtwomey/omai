@@ -56,7 +56,8 @@ export interface ScoreNetwork {
 
 /**
  * A score network for `dim`-dimensional data: an MLP of SiLU layers over the sample concatenated with a Fourier
- * encoding of the time, with outputs the size of the sample (whatever the prediction is).
+ * encoding of the time, with outputs the size of the sample (whatever the prediction is: noise, the clean sample, the
+ * score, or the velocity of a flow, see `trainFlowMatching`).
  *
  * @param options - dim, hidden widths (default [64, 64]), the number of time frequencies (default 6), the encoding of
  *   a time (default Fourier of t) and the initialisation key.

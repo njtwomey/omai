@@ -12,26 +12,40 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { odeint, rk4 } from '../dynamics/ode/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import {
   add,
+  asFloat,
+  asTensor,
+  cast,
   div,
+  eye,
+  full,
+  linspace,
   log,
   logsumexp,
+  matmul,
   mean,
   mul,
   neg,
   promoteFloat,
   reshape,
+  sliceAxis,
   softmax,
   square,
+  squeeze,
   sub,
   sum,
   type Tensor,
   type TensorLike,
   tensor,
+  toArray,
+  toFlat,
   type Value,
+  zerosLike,
 } from '../tensor/index.ts'
+import { type FlowPath, flowPathCoefficients } from './flow-paths.ts'
 import type { Sde } from './sde.ts'
 
 // --- Schedules -------------------------------------------------------------------------------------------------------
@@ -668,6 +682,37 @@ export function toX0AndNoise(
   }
 }
 
+/**
+ * The model output in a prediction's parameterisation for given clean-sample and noise values at x_t = alpha x0 +
+ * sigma epsilon: the inverse of {@link toX0AndNoise}. Epsilon returns the noise, x0 the clean sample, the velocity
+ * alpha epsilon - sigma x0 and the score -epsilon / sigma.
+ *
+ * @param prediction - The parameterisation wanted.
+ * @param x0 - The clean-sample value.
+ * @param noise - The noise value.
+ * @param alpha - The signal scale.
+ * @param sigma - The noise scale.
+ * @returns The output a model of that parameterisation would give.
+ * @concept diffusion-models
+ * @example
+ * ```ts
+ * import { fromX0AndNoise } from 'omai-engine/stochastic'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Velocity alpha eps - sigma x0 = 0.6 * 1 - 0.8 * 2.
+ * toArray(fromX0AndNoise('v', [2], [1], 0.6, 0.8)) // => [-1]
+ * ```
+ */
+export function fromX0AndNoise(
+  prediction: DiffusionPrediction,
+  x0: TensorLike,
+  noise: TensorLike,
+  alpha: number,
+  sigma: number,
+): Value {
+  const [x, e] = promoteFloat(x0, noise) as [Value, Value]
+  return targetOf(prediction, x, e, tensor(alpha), tensor(sigma))
+}
+
 /** How training errors are weighted across noise levels (the weight of the x0 error at time t). */
 export type DiffusionWeighting = 'simple' | 'uniform' | 'snr-plus-one' | 'truncated-snr' | 'min-snr' | 'elbo' | 'edm'
 
@@ -986,10 +1031,46 @@ export interface GaussianMixtureTruth {
   responsibilities(x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
   /** grad_x log p_t(x | component k): the score of one component alone. */
   componentScore(k: number, x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
+  /**
+   * The Bayes-optimal denoiser E[x_0 | x_t = x] `[N, d]` (Tweedie's formula, (x + sigma^2 score) / alpha): the best
+   * squared-error prediction of the clean sample, at one time or a time per row. With alpha = 1 it is the optimal
+   * denoising autoencoder under noise sigma; it is the optimal x_0 prediction of a diffusion model.
+   */
+  posteriorMean(x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
+  /**
+   * The posterior covariance Cov[x_0 | x_t = x] `[N, d, d]`: the error of {@link GaussianMixtureTruth.posteriorMean}
+   * and, divided by sigma^2 / alpha, its Jacobian in x (the sensitivity of the optimal denoiser).
+   */
+  posteriorCovariance(x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
   /** The exact model in a parameterisation, for a sampler. */
   model(schedule: NoiseSchedule, prediction: DiffusionPrediction): DiffusionModel
   /** The exact model conditioned on one component (for guidance). */
   conditionalModel(k: number, schedule: NoiseSchedule, prediction: DiffusionPrediction): DiffusionModel
+  /**
+   * The law of the unknown coordinates given the known ones, p(x_unknown | x_known = values) at no noise, as a mixture
+   * over the unknown coordinates: the components keep their means there and spreads, and their weights become
+   * proportional to weight times the density of the known values under the component. The planted truth of inpainting.
+   */
+  conditional(known: { readonly mask: TensorLike; readonly values: TensorLike }): GaussianMixtureTruth
+  /**
+   * The exact marginal velocity E[x_1 - x_0 | x_t = x] (more generally E[a' x_0 + b' x_1 | x_t]) of a flow-matching
+   * path from x_0 ~ N(0, I) at t = 0 to this mixture at t = 1, per row, at one time or a time per row. The default path
+   * is the straight one.
+   */
+  velocity(x: TensorLike, t: number | readonly number[], path?: FlowPath): Value
+  /**
+   * The exact displacement x_t - x_r of the flow of {@link GaussianMixtureTruth.velocity} over [r, t], for points x at time r
+   * (RK4, `steps` steps, default 32); `t < r` runs it backwards.
+   */
+  flowMap(x: TensorLike, r: number, t: number, options?: FlowMapOptions): Value
+  /** The mean-flow average velocity u(x, r, t) = (x_t - x_r) / (t - r), the velocity itself when t = r. */
+  averageVelocity(x: TensorLike, r: number, t: number, options?: FlowMapOptions): Value
+}
+
+/** Options of the exact flow map of a mixture: the path (default straight) and the RK4 steps (default 32). */
+export interface FlowMapOptions {
+  readonly path?: FlowPath
+  readonly steps?: number
 }
 
 /**
@@ -1007,6 +1088,18 @@ export interface GaussianMixtureTruth {
  * // One standard normal: the score at x is -x at every noise level.
  * const t = gaussianMixtureTruth({ means: [[0]], stds: 1 })
  * Math.abs(item(sum(t.score([[2]], linearSchedule(), 0.5))) + 2) < 1e-12 // => true
+ * ```
+ *
+ * The exact denoiser of a standard normal at x_t = 2, alpha = 0.6, sigma = 0.8: the mean is alpha x / (alpha^2 + sigma^2)
+ * = 1.2 and the variance sigma^2 / (alpha^2 + sigma^2) = 0.64.
+ *
+ * ```ts
+ * import { defineSchedule, gaussianMixtureTruth } from 'omai-engine/stochastic'
+ * import { item, sum } from 'omai-engine/tensor'
+ * const fixed = defineSchedule({ name: 'fixed', kind: 'vp', tMin: 0.5, tMax: 0.5, alpha: () => 0.6, sigma: () => 0.8 })
+ * const t = gaussianMixtureTruth({ means: [[0]], stds: 1 })
+ * Math.abs(item(sum(t.posteriorMean([[2]], fixed, 0.5))) - 1.2) < 1e-12 // => true
+ * Math.abs(item(sum(t.posteriorCovariance([[2]], fixed, 0.5))) - 0.64) < 1e-12 // => true
  * ```
  */
 export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixtureTruth {
@@ -1082,6 +1175,83 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
       }
     }
 
+  /** A column `[n, 1]` of a function of the time, at one time or a time per row. */
+  const columnOf = (fn: (u: number) => number, t: number | readonly number[], n: number): Value =>
+    typeof t === 'number' ? full([n, 1], fn(t)) : reshape(tensor(t.map(fn)), [n, 1])
+
+  const squares = tensor([stds.map((s) => s * s)])
+
+  /**
+   * E[a' x_0 + b' x_1 | x_t = x] for x_t = a x_0 + b x_1, x_0 ~ N(0, I), x_1 from the mixture. Given component c,
+   * (x_0, x_1, x_t) are jointly Gaussian with x_t of variance v = b^2 s_c^2 + a^2 about b mu_c, so the conditional mean
+   * of a' x_0 + b' x_1 is b' mu_c + (a a' + b b' s_c^2) (x - b mu_c) / v: finite wherever v is, at a = 0 and at b = 0.
+   */
+  const velocityOf = (x: TensorLike, t: number | readonly number[], path: FlowPath = 'linear'): Value => {
+    const c = flowPathCoefficients(path)
+    const [xs] = promoteFloat(x) as [Value]
+    const n = xs.shape[0] ?? 1
+    const schedule = defineSchedule({ name: c.name, kind: 'vp', tMin: 0, tMax: 1, alpha: c.data, sigma: c.noise })
+    const { logp, v, diff } = parts(xs, schedule, t)
+    const r = softmax(logp, -1)
+    const [a, b] = [columnOf(c.noise, t, n), columnOf(c.data, t, n)]
+    const [da, db] = [columnOf(c.dNoise, t, n), columnOf(c.dData, t, n)]
+    const gain = div(add(mul(a, da), mul(mul(b, db), squares)), v)
+    const along = sum(mul(reshape(mul(r, gain), [n, k, 1]), diff), 1)
+    return add(along, mul(db, matmul(r, means)))
+  }
+
+  /**
+   * The law of x_0 given x_t = x and each component c: Gaussian with mean mu_c + alpha s_c^2 (x - alpha mu_c) / v_c and
+   * covariance s_c^2 sigma^2 / v_c I, where v_c = alpha^2 s_c^2 + sigma^2; and the posterior weights of the components.
+   */
+  const posteriorOf = (
+    x: TensorLike,
+    schedule: NoiseSchedule,
+    t: number | readonly number[],
+  ): { r: Value; means: Value; variance: Value; n: number } => {
+    const [xs] = promoteFloat(x) as [Value]
+    const n = xs.shape[0] ?? 1
+    const { logp, v, diff } = parts(xs, schedule, t)
+    const alpha = columnOf(schedule.alpha, t, n)
+    const sigma2 = columnOf((u) => schedule.sigma(u) ** 2, t, n)
+    const gain = div(mul(alpha, squares), v)
+    return {
+      r: softmax(logp, -1),
+      means: add(reshape(means, [1, k, dim]), mul(reshape(gain, [n, k, 1]), diff)),
+      variance: div(mul(squares, sigma2), v),
+      n,
+    }
+  }
+
+  const posteriorMeanOf = (x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value => {
+    const p = posteriorOf(x, schedule, t)
+    return sum(mul(reshape(p.r, [p.n, k, 1]), p.means), 1)
+  }
+
+  const posteriorCovarianceOf = (x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value => {
+    const p = posteriorOf(x, schedule, t)
+    const weight = reshape(p.r, [p.n, k, 1])
+    const mean = sum(mul(weight, p.means), 1)
+    // E[x_0 x_0^T | x_t] = sum_c r_c (m_c m_c^T + variance_c I), then subtract the mean's outer product.
+    const second = sum(
+      mul(reshape(p.r, [p.n, k, 1, 1]), mul(reshape(p.means, [p.n, k, dim, 1]), reshape(p.means, [p.n, k, 1, dim]))),
+      1,
+    )
+    const within = reshape(sum(mul(p.r, p.variance), 1), [p.n, 1, 1])
+    return add(sub(second, mul(reshape(mean, [p.n, dim, 1]), reshape(mean, [p.n, 1, dim]))), mul(within, eye(dim)))
+  }
+
+  const flowMapOf = (x: TensorLike, r: number, t: number, options: FlowMapOptions = {}): Value => {
+    const [xs] = promoteFloat(x) as [Value]
+    if (r === t) return zerosLike(xs)
+    const steps = options.steps ?? 32
+    const times = toArray(linspace(r, t, steps + 1)) as number[]
+    const states = odeint((tau, y) => velocityOf(y, tau, options.path), xs, times, {
+      method: rk4({ dt: Math.abs(t - r) / steps }),
+    })
+    return sub(squeeze(sliceAxis(states, 0, steps, steps + 1), 0), xs)
+  }
+
   return {
     dim,
     components: k,
@@ -1108,8 +1278,42 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     score: scoreOf,
     responsibilities,
     componentScore,
+    posteriorMean: posteriorMeanOf,
+    posteriorCovariance: posteriorCovarianceOf,
     model: (schedule, prediction) => asModel((x, t) => scoreOf(x, schedule, t), schedule, prediction),
     conditionalModel: (c, schedule, prediction) =>
       asModel((x, t) => componentScore(c, x, schedule, t), schedule, prediction),
+    velocity: velocityOf,
+    flowMap: flowMapOf,
+    averageVelocity: (x, r, t, options = {}) =>
+      r === t ? velocityOf(x, r, options.path) : div(flowMapOf(x, r, t, options), t - r),
+    conditional: (known) => {
+      const hidden = toFlat(cast(asTensor(known.mask), 'float64'))
+      const given = toFlat(asFloat(asTensor(known.values)))
+      if (hidden.length !== dim || given.length !== dim)
+        throw new OmaiError(
+          'shape',
+          `conditional: mask and values need ${dim} entries, got ${hidden.length} and ${given.length}`,
+        )
+      const [fixed, free] = [
+        hidden.map((v, d) => (v !== 0 ? d : -1)).filter((d) => d >= 0),
+        hidden.map((v, d) => (v === 0 ? d : -1)).filter((d) => d >= 0),
+      ]
+      if (free.length === 0) throw new OmaiError('value', 'conditional: every coordinate is known')
+      // log w_k + log N(c; mu_k, s_k^2 I) over the known coordinates, up to a constant shared by the components.
+      const logw = spec.means.map(
+        (m, c) =>
+          (logWeights[c] ?? 0) -
+          fixed.length * Math.log(stds[c] ?? 1) -
+          fixed.reduce((acc, d) => acc + 0.5 * (((given[d] ?? 0) - (m[d] ?? 0)) / (stds[c] ?? 1)) ** 2, 0),
+      )
+      const top = Math.max(...logw)
+      return gaussianMixtureTruth({
+        means: spec.means.map((m) => free.map((d) => m[d] ?? 0)),
+        stds,
+        // A component the known values rule out keeps a vanishing weight: the constructor needs positive ones.
+        weights: logw.map((v) => Math.max(Math.exp(v - top), 1e-300)),
+      })
+    },
   }
 }

@@ -2,7 +2,7 @@
  * Preference objectives for aligning a model to human (or model) judgements: the Bradley-Terry pairwise loss of a
  * reward model, and the direct objectives that skip the reward model, working on sequence log-probabilities of the
  * policy and of a frozen reference policy: DPO (and its conservative variant), IPO, KTO for unpaired good and bad
- * answers, ORPO and SimPO, which need no reference. All take log-probabilities of whole responses (sum the token
+ * answers, ORPO and SimPO, which need no reference, and the hinge member of the same margin family, SLiC. All take log-probabilities of whole responses (sum the token
  * log-probabilities with `sequenceLogProb`) and are differentiable in the policy's.
  */
 
@@ -279,4 +279,36 @@ export function simpo(
   const [c, r] = promoteFloat(logProbChosen, logProbRejected) as [Value, Value]
   const z = sub(mul(sub(c, r), options.beta ?? 2), options.gamma ?? 0.5)
   return reduce(neg(logSigmoid(z)), { reduction: options.reduction ?? 'mean' })
+}
+
+/**
+ * The hinge preference loss of sequence likelihood calibration (SLiC-HF, Zhao et al., 2023), the hinge member of the
+ * family whose margin is z = beta h with h = (log pi(y_w) - log pi_ref(y_w)) - (log pi(y_l) - log pi_ref(y_l)): the loss
+ * max(0, margin - z) is linear while the policy has not yet ranked the chosen answer ahead by the margin and exactly zero
+ * past it, so unlike DPO's logistic it stops pushing a pair it has already won. Without reference log-probabilities it is
+ * the reference-free form.
+ *
+ * @param batch - Policy and reference log-probabilities of the chosen and rejected responses `[B]`.
+ * @param options - beta (default 0.1), margin (default 1) and reduction.
+ * @returns The loss, differentiable in the policy's log-probabilities (the gradient is beta on a pair inside the margin and
+ * zero outside).
+ * @throws OmaiError with code `value` when beta is not positive or margin is negative.
+ * @example
+ * ```ts
+ * import { slic } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * // A policy equal to the reference has not separated the answers: the whole margin is lost.
+ * item(slic({ policyChosen: [-5], policyRejected: [-7], referenceChosen: [-5], referenceRejected: [-7] })) // => 1
+ * // Ahead by 20 nats at beta 0.1 is past the margin 1, so the pair costs nothing.
+ * item(slic({ policyChosen: [-5], policyRejected: [-25] })) // => 0
+ * ```
+ */
+export function slic(
+  batch: PreferenceBatch,
+  options: { readonly beta?: number; readonly margin?: number; readonly reduction?: Reduction } = {},
+): Value {
+  checkScalar('slic', 'beta', options.beta, 'positive')
+  checkScalar('slic', 'margin', options.margin, 'nonNegative')
+  const z = mul(logitsOf(batch), options.beta ?? 0.1)
+  return reduce(maximum(sub(options.margin ?? 1, z), 0), { reduction: options.reduction ?? 'mean' })
 }

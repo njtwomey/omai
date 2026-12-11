@@ -8,11 +8,13 @@ Differentiable training objectives, torch.nn style: regression, classification, 
 
 - function `crossEntropy`: Categorical cross-entropy from logits. `src/lib/losses/classification.ts:244` `omai-engine/losses`
 - function `dgiLoss`: Deep Graph Infomax loss: real against shuffled-feature node embeddings. `src/lib/losses/self-supervised.ts:164` `omai-engine/losses`
+- function `freeBitsKl`: Free-bits KL: sum over latent groups of max(tau, batch-mean KL). `src/lib/losses/generative.ts:267` `omai-engine/losses`
 - function `matryoshkaLoss`: Matryoshka loss: InfoNCE averaged over nested embedding prefixes. `src/lib/losses/contrastive.ts:447` `omai-engine/losses`
 - function `mse`: Mean squared error, torch.nn.functional style. `src/lib/losses/regression.ts:47` `omai-engine/losses`
 - function `selfDistillationLoss`: DINO self-distillation loss from a centred, sharpened teacher. `src/lib/losses/self-supervised.ts:74` `omai-engine/losses`
 - function `sigmoidContrastive`: SigLIP sigmoid loss over all image-text pairs. `src/lib/losses/contrastive.ts:389` `omai-engine/losses`
 - function `slicedWasserstein`: Sliced Wasserstein distance by random projections; returns the power, root with a flag. `src/lib/losses/divergence.ts:372` `omai-engine/losses`
+- function `zLoss`: Z-loss: mean squared log-partition of the logits, a stabiliser for the softmax. `src/lib/losses/large-output.ts:324` `omai-engine/losses`
 
 - table `classificationLosses`: The binary classification losses as one slot. `src/lib/losses/tables.ts:121` `omai-engine/losses`
 - table `multiclassLosses`: The multi-class losses as one slot. `src/lib/losses/tables.ts:291` `omai-engine/losses`

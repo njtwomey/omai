@@ -120,6 +120,60 @@ export function scaleByLearningRate(learningRate: LearningRate): GradientTransfo
   }
 }
 
+/** The numbers of a tree of numbers (or scalar values), in the order `treeFlatten` visits leaves: records by sorted key. */
+function numberLeaves(tree: unknown): number[] {
+  const out: number[] = []
+  const visit = (node: unknown): void => {
+    if (typeof node === 'number') out.push(node)
+    else if (isValue(node)) out.push(item(node))
+    else if (Array.isArray(node)) for (const child of node) visit(child)
+    else if (typeof node === 'object' && node !== null)
+      for (const key of Object.keys(node).sort()) visit((node as Record<string, unknown>)[key])
+    else throw new OmaiError('value', `scaleByTree: multipliers must be numbers, got ${typeof node}`)
+  }
+  visit(tree)
+  return out
+}
+
+/**
+ * Scale each leaf of the updates by its own number: a tree of per-parameter multipliers, as in layer-wise learning
+ * rates and the learning-rate multipliers of the maximal update parameterisation (`mupScales`). Chain it before
+ * `scaleByLearningRate`.
+ *
+ * @param multipliers - A tree with the structure of the parameters whose leaves are numbers (or scalar values).
+ * @returns The transformation.
+ * @throws OmaiError with code `shape` (when updating) when the number of leaves differs from the gradients'.
+ * @concept optimisers
+ * @example
+ * ```ts
+ * import { scaleByTree } from 'omai-engine/optim'
+ * import { tensor, toArray } from 'omai-engine/tensor'
+ * const t = scaleByTree({ w: 0.5, b: 2 })
+ * const g = { w: tensor([2, 4]), b: tensor([1]) }
+ * const u = t.update(g, t.init(g)).updates as { w: never; b: never }
+ * [toArray(u.w), toArray(u.b)] // => [[1, 2], [2]]
+ * ```
+ */
+export function scaleByTree(multipliers: ParamTree): GradientTransformation<undefined> {
+  const factors = numberLeaves(multipliers)
+  return {
+    name: 'scaleByTree',
+    init: () => undefined,
+    update: (grads, state) => {
+      const { leaves, def } = treeFlatten(grads)
+      if (leaves.length !== factors.length)
+        throw new OmaiError('shape', `scaleByTree: ${factors.length} multipliers for ${leaves.length} gradient leaves`)
+      return {
+        updates: treeUnflatten(
+          def,
+          leaves.map((g, i) => mul(g, factors[i] as number)),
+        ),
+        state,
+      }
+    },
+  }
+}
+
 /**
  * The global L2 norm of a tree: sqrt of the sum of squares of every leaf.
  *

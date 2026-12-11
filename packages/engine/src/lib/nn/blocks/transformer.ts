@@ -158,6 +158,8 @@ export interface TransformerBlockOptions {
   readonly crossAttention?: boolean
   readonly dropout?: number
   readonly bias?: boolean
+  /** Normalise each head's queries and keys with a learned gain before the rotation (QK-norm; see `GroupedQueryAttention`). */
+  readonly qkNorm?: 'rms' | 'layer'
   readonly softCap?: number
   /**
    * The self-attention: `'gqa'` (default; grouped-query attention, `numKvHeads` key-value heads) or `'mla'`
@@ -233,6 +235,7 @@ export class TransformerBlock extends Composite<BlockInput | Value, BlockOutput>
         ...(cross || options.ropeScaling === undefined ? {} : { ropeScaling: options.ropeScaling }),
         ...(cross || options.alibi === undefined ? {} : { alibi: options.alibi }),
         bias,
+        ...(options.qkNorm === undefined ? {} : { qkNorm: options.qkNorm }),
         ...(cross || options.window === undefined ? {} : { window: options.window }),
         ...(options.softCap === undefined ? {} : { softCap: options.softCap }),
         ...(cross || options.sink === undefined ? {} : { sink: options.sink }),

@@ -1443,6 +1443,8 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
   threshold) with `maskToPixels` and `visibleIndices`, `maskTokens` (BERT's 80/10/10 rule, targets with an ignore index,
   at least one position per row or exactly `perSequence`) and `spanMask` (wav2vec 2.0 spans from random starts, or
   geometric runs with a rate and mean length).
+- `mixup.ts`: `mixupBatch`, mixup of a feature matrix or any batch (rows blended with permuted partners by Beta weights,
+  soft targets, the weights and partners returned); `withMixup` of the modifiers is the image form.
 - `batching.ts`: `batches` (batch size, shuffle by key or sampler, drop last), `epochBatches`, `epochs`, `dataLoader`,
   `collate`, `padSequences`, `sequenceLengths`, `bucketBy`.
 - `recipes.ts`: `Recipe` (a generator plus modifiers with their keys, as data), `Modifier`, `builtinModifiers`,
@@ -1757,7 +1759,9 @@ Reparameterisation comes in three forms:
 - `bijectors/elementwise.ts`: `identity`, `exp`, `softplus`, `sigmoid`, `tanh`, `affine`, `power`, `normalCdf`,
   `sinhArcsinh` (Jones-Pewsey skew and tail weight), `kumaraswamyCdf`.
 - `bijectors/structured.ts`: `ordered`, `stickBreaking`, `correlationCholesky`, `lowerCholesky`,
-  `choleskyOuterProduct`, `affineCoupling`, `permute`, `autoregressive` (MAF-style), `madeMasks`.
+  `choleskyOuterProduct`, `affineCoupling`, `permute`, `autoregressive` (MAF-style), `madeMasks` (the masks of a MADE
+  network; with options, natural, reversed, random or given input orderings and cyclic or random hidden degrees, and the
+  degrees returned beside the masks).
 - `bijectors/flows.ts`: the layers of normalising flows beyond coupling: `planar` and `radial` (inverted by bisection with a
   Newton step for the gradients), `actNorm` and `actNormInitialise`, Glow's `invertibleLinear` and `luLinear` (with
   `luParameters`: O(d) log-determinant), `inverseAutoregressive` (IAF), `madeParameters` and `madeConditioner` (the MADE
@@ -2052,7 +2056,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `transform.ts`: `GradientTransformation`, `applyUpdates`, `chain`, `scaleByLearningRate`, `clipByGlobalNorm`,
   `clipByValue`, `addDecayedWeights`, `masked`, `multiTransform` (different optimisers per parameter group),
   `globalNorm`, `identity`, `setToZero`, `scale`, `scaleByTrustRatio`, and the scalings `traceMomentum` (dampening),
-  `scaleByAdam`, `scaleByRms` (centred), `scaleByAdagrad`, `scaleByAdvi` (ADVI's scaling, Kucukelbir et al. 2017: RMSprop's
+  `scaleByTree` (a number per parameter, for layer-wise and muP learning rates), `scaleByAdam`, `scaleByRms` (centred), `scaleByAdagrad`, `scaleByAdvi` (ADVI's scaling, Kucukelbir et al. 2017: RMSprop's
   scaling started at the first squared gradient, with tau in the denominator). The element-wise scalings and the decay of
   weights run each parameter array in one pass of a fused kernel of `tensor` (`_fused.ts`: `mapFused`, the kernel for
   concrete float64 leaves and the composition of tensor operations inside a transformation or for another dtype; the bits
@@ -2076,11 +2080,15 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `naturalGradientDirection`), K-FAC for dense layers (`kfac`, `kfacFactors`, `kfacPrecondition` with factored
   Tikhonov damping and joint bias blocks), `shampoo` (tensors of any order), gradient preconditioning helpers
   (`matrixInversePthRoot`, `preconditionBy`, `diagonalPrecondition`).
+- `orthogonalised.ts`: `newtonSchulzOrthogonalise` (the Newton-Schulz iteration towards the nearest semi-orthogonal
+  matrix, Jordan's quintic or the classical cubic as the polynomial), `scaleByMuon` and `muon` (orthogonalised momentum for
+  matrix parameters with a shape factor, 'jordan' or 'moonlight', and decoupled weight decay; vectors go to Adam through
+  `multiTransform`).
 - `variance-reduced.ts`: `sag`, `saga`, `svrg` (proximal) over a `FiniteSum`, each a traced algorithm (one epoch per
   step) with a convenience function; stochastic average gradient for finite sums (used by linear models).
 - `schedules.ts`: constant (`constantSchedule`, `constantFactor`), step (`stepDecay`, `multiStepDecay`), exponential,
   inverse-time, cosine (`cosineDecay`, `cosineWarmRestarts`, `sgdr`), warmup (`warmupCosineDecay`,
-  `warmupExponentialDecay`, `warmupConstant`, `linearSchedule`), one-cycle, piecewise (`piecewiseConstant`,
+  `warmupExponentialDecay`, `warmupConstant`, `warmupStableDecay` (warm-up, a plateau, then a linear, square-root or cosine cooldown over the last steps), `linearSchedule`), one-cycle, piecewise (`piecewiseConstant`,
   `piecewiseInterpolate`, `joinSchedules`), polynomial, cyclical, `adviDecay` (ADVI's k^(-1/2 + epsilon)),
   `reduceOnPlateau`; torch.optim.lr_scheduler and optax.
 - `schedule-table.ts`: `schedules`, the schedules as an option table (constant, step, exponential, inverse-time,
@@ -2325,7 +2333,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `landscape.ts`: loss landscapes after Li et al.: `filterNormalise` and `randomDirection` (per-filter, per-layer or no
   normalisation; biases zeroed or normalised; any filter axis), `slice1d`, `slice2d` and `randomSlice` (losses along one
   or two directions, with the directions returned), `interpolationSlice` and `bezierSlice` (the line and a quadratic
-  Bezier path between two minima) with `barrier`, and `sharpness` (the largest Hessian eigenvalue by Lanczos through
+  Bezier path between two minima) with `barrier`, `fitBezierCurve` (training the control point of that path), and `sharpness` (the largest Hessian eigenvalue by Lanczos through
   `eigsh` or by power iteration, on Hessian-vector products from `flatObjective`) with `stabilityThreshold` (2 / eta).
 - `implicit.ts`: differentiation through solutions by the implicit function theorem, with any solver: `implicitRoot`
   (F(x, ...thetas) = 0, reverse and forward rules, dense solves that differentiate again or matrix-free GMRES/CG),
@@ -2683,17 +2691,52 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   `sigmoidSchedule`, `discreteSchedule` with `linearBetas` and `cosineBetas`, `veSchedule`, `edmSchedule`,
   `defineSchedule`), `vpSde` and `veSde` (closed-form marginals, as `Sde`s for `reverseSde` and `probabilityFlow`),
   `samplerTimes` (uniform, quadratic, log-SNR, Karras spacing), `forwardSample` (q(x_t | x_0)), predictions and their
-  conversions (`toX0AndNoise`: epsilon, x0, v, score), training losses with weightings (`x0ErrorWeight`,
+  conversions (`toX0AndNoise` and its inverse `fromX0AndNoise`: epsilon, x0, v, score), training losses with weightings (`x0ErrorWeight`,
   `weightedDiffusionLoss`: simple, SNR-plus-one, truncated and min-SNR, ELBO, EDM; `diffusionBatch`,
   `edmPreconditioning`), guidance (`classifierFreeGuidance`, `guidedScore`, `guidedNoise`, `guidedModel`), and
-  `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture, a planted truth for samplers and networks.
+  `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture (and its exact conditional given some coordinates,
+  `conditional`, and its exact flow-matching velocity, flow map and mean-flow average velocity, `velocity`, `flowMap`,
+  `averageVelocity`), and the exact Bayes-optimal denoiser of the data (`posteriorMean`, Tweedie's E[x_0 | x_t], and
+  `posteriorCovariance`, whose scaled form is the denoiser's Jacobian), a planted truth for samplers and networks.
 - `kernel-conditional.ts`: `kernelConditionalMixture`, the Nadaraya-Watson law of y given x from pairs as a
   `gaussianMixtureTruth` (a Gaussian kernel of the pairs' distances in x, optionally the nearest few), so the score of a
   conditional can be drawn, sampled and plotted like any other planted mixture.
 - `diffusion-samplers.ts`: reverse samplers as stepped `Algorithm`s with typed paths (`sampler/xt`, `x0Hat`,
   `noiseLevel`, `time`, `step`, `cloud`): `diffusionSampler` (DDPM ancestral, DDIM with eta, probability-flow Euler and
-  Heun, DPM-Solver-2), `ddpmSampler`, `ddimSampler`, `sampleDiffusion`, `samplerProperties`.
-- `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`), `networkModel`,
+  Heun, DPM-Solver-2; the option `known` fixes some coordinates and generates the rest by replacement with RePaint's
+  resampling), `ddpmSampler`, `ddimSampler`, `sampleDiffusion`, `samplerProperties`.
+- `diffusion-thresholding.ts`: keeping the clean-sample estimate in range: `thresholdX0` (a fixed interval, or Imagen's
+  dynamic thresholding by a per-sample quantile of the absolute values), the samplers' `clipX0` option that takes either,
+  and `dynamicThresholding`, the same rule as a model wrapper.
+- `diffusion-masked.ts`: discrete diffusion with an absorbing state: `maskingSchedule` (linear, cosine or your own: m(t),
+  m'(t) and the ELBO weight m'/m), `absorbingForward` (mask each token with probability m(t)), `uniformForward` (D3PM's
+  uniform transition), `maskedDiffusionLoss` (the weighted cross-entropy on the masked positions, the continuous-time
+  negative ELBO) and `unmaskSampler`, the parallel unmasking sampler as an `Algorithm` (random or by confidence, the rounds
+  counted by `nn`'s `maskSchedule`).
+- `diffusion-elbo.ts`: `diffusionElbo`, the variational bound of a discrete-time diffusion model on the negative
+  log-likelihood (Ho et al., eq. 5) in nats per point: the prior term, the KL of every reverse step (variance beta_t or
+  the posterior variance) and the Gaussian decoder term, over any parameterisation and several noise draws.
+- `diffusion-emphasis.ts`: `lossWeightDensity`, the weight a training recipe (a weighting and how noise levels are drawn:
+  uniform in time, or log-normal as in EDM) puts on the noise-prediction error per unit of log-SNR, one axis for comparing
+  recipes (the ELBO is flat in it).
+- `flow-paths.ts`: the interpolant paths of flow matching as coefficient functions, `flowPathCoefficients` (straight,
+  trigonometric, or a diffusion schedule read backwards: a(t), b(t) and their derivatives for x_t = a x_0 + b x_1).
+- `flow-matching.ts`: flow matching and rectified flow on low-dimensional data: `flowMatchingBatch` (a path, an
+  independent or minibatch-optimal-transport coupling, uniform or logit-normal times), `flowMatchingLoss` of a velocity
+  model, `flowMatchingTrainer` (the `Algorithm`) and `trainFlowMatching`, `networkFlow`, and `reflowPairs`, the
+  coupling of a reflow round (noise paired with the end points of the current flow).
+- `few-step.ts`: few-step generation in EDM's noise-level parameterisation: `ddimStep` and `heunStep` with a noise level
+  per sample (and `ddimSample` through a grid), the consistency-model scalings (`consistencyParameterisation`,
+  `preconditionedDenoiser`), `consistencyDistillationLoss` and `consistencyTrainingLoss` (l2 or pseudo-Huber),
+  `consistencySample` (single or multistep with re-noising) and `progressiveDistillationTarget`.
+- `few-step-training.ts`: `denoiserNetwork` and `networkDenoiser` (an MLP with EDM or consistency preconditioning),
+  `consistencyTrainer` (distillation with a teacher or training without, an EMA target by `incrementalUpdate`) and
+  `progressiveDistillation` (an `Algorithm` over rounds that halve the sampler's steps) with `distilProgressive`, which
+  keeps each round's student.
+- `mean-flow.ts`: average-velocity models: `meanFlowTarget` (v + (t - r)(v . grad u + d_r u) by one `jvp`),
+  `meanFlowLoss`, `meanFlowNetwork`, and `shortcutTarget` (one step equals two half steps).
+- `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`; also the velocity
+  network of flow matching), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
   sampled end to end.
 - `markov-chains.ts`: discrete-time Markov chains: stationary distributions, classification, absorption, hitting
@@ -3547,7 +3590,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   filters, ndimage correlation) and `numerics/convolution` (valid correlation).
 - `generative.ts`: Inception score (from class probabilities), FID (`frechetDistance`) and KID
   (`kernelInceptionDistance`) from features, precision, recall, density and coverage
-  (`precisionRecallDensityCoverage`), CLIPScore from embeddings (`clipScore`), Vendi score (any order).
+  (`precisionRecallDensityCoverage`), CLIPScore from embeddings (`clipScore`), Vendi score (any order), and
+  `modeCoverage`, the high-quality share and the modes hit by samples against a dataset's exact density (its truth).
 - `text.ts`: WER, CER, MER, WIL and WIP (jiwer's alignment); BLEU (corpus and sentence, smoothing, the 13a tokeniser
   `tokenize13a`); chrF and chrF++ (`chrfScore`, `wordOrder: 2`); TER (Tercom shifts and normalisation flags); ROUGE-N,
   ROUGE-L and ROUGE-Lsum (rouge-score; `stem: true` is rouge-score's `use_stemmer`, nltk's Porter from `text/stem.ts`,
@@ -3590,7 +3634,9 @@ share a concept they share a definition but not a name.
   and `expTemperature`.
 - `large-output.ts`: losses for very many classes: hierarchical softmax (`huffmanCoding`, `hierarchicalSoftmax`,
   `hierarchicalSoftmaxLogProbs`), sampled softmax (`sampledSoftmax`, `sampleClasses` with uniform and log-uniform
-  proposals). The Huffman tree comes from `information/source-coding.ts` (`huffmanTree`).
+  proposals). The Huffman tree comes from `information/source-coding.ts` (`huffmanTree`). `zLoss`: the PaLM auxiliary
+  loss, coefficient times the mean squared log-normaliser of the logits (keeps the logits from drifting; the MoE router's
+  z-loss is the same function).
 - `margin.ts`: `hinge`, `squaredHinge`, `logistic`, `exponential`, `modifiedHuber`, `perceptron`, `crammerSinger`,
   `westonWatkins`.
 - `density.ts`: negative log-likelihood of any `Distribution` (`negativeLogLikelihood`) or conditional distribution
@@ -3609,7 +3655,7 @@ share a concept they share a definition but not a name.
   (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
   margin), `dpo` (with conservative label smoothing and the reference-free form), `implicitRewards`, `ipo`, `kto`,
-  `orpo`, `simpo`, `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
+  `orpo`, `simpo`, `slic` (the hinge member of the margin family, with a margin), `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
   reward model, paired, bounded margin).
 - `ranking.ts`: `marginRanking`, `rankNet`, `pairwiseHinge`, `bpr`, `lambdaRank` (NDCG@k deltas), `listNet`,
   `softmaxRanking`, `listMle`, `approxNdcg`; padded lists through a mask.
@@ -3623,7 +3669,8 @@ share a concept they share a definition but not a name.
 - `segmentation.ts`: `dice` (soft and squared), `tversky`, `focalTversky`, `lovaszHinge`, `lovaszSoftmax`; classes last,
   index or one-hot targets, activations, background, batch pooling, ignore index and class weights as MONAI.
 - `generative.ts`: GAN losses (`discriminatorLoss`, `generatorLoss`: minimax, non-saturating, Wasserstein, hinge, least
-  squares; `gradientPenalty` (WGAN-GP) and `r1Penalty`), ELBO terms (`gaussianKl`, `sampledKl`, `negativeElbo`,
+  squares; `gradientPenalty` (WGAN-GP) and `r1Penalty`), ELBO terms (`gaussianKl`, also the KL of each latent dimension with `perDimension`; `freeBitsKl`, the free-bits
+  penalty; `sampledKl`, `negativeElbo`,
   `bernoulliLogLikelihood`, `gaussianLogLikelihood`, `importanceWeightedBound`), `denoisingScoreMatching`, diffusion
   objectives (`diffusionTarget`, `diffusionLoss`: epsilon, x0 and v), flow matching (`flowMatchingPath`,
   `flowMatching`); `noiseContrastive` (NCE with a learned log-normaliser), `scoreMatching` (exact trace) and
@@ -4967,6 +5014,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `module/transformer.ts`: `TransformerEncoderLayer`, `TransformerDecoderLayer` (post- or pre-norm), the stacks
   `TransformerEncoder` and `TransformerDecoder`, `Transformer`, `squareSubsequentMask`.
 - `module/positional.ts`: `SinusoidalPositionalEncoding`, `LearnedPositionalEmbedding`, `RotaryEmbedding`.
+- `module/qk-norm.ts`: QK-norm (Dehghani et al. 2023; Gemma 3, Qwen 3): `qkNormParams` and `qkNormalise` (each head's queries or
+  keys normalised over the head dimension with a learned gain, RMS or layer form). `GroupedQueryAttention`, `TransformerBlock`,
+  `TransformerStack` and `TransformerLM` take it as the option `qkNorm: 'rms' | 'layer'`; it is applied after the projection and
+  before the rotary rotation, and keys are cached normalised.
 - `module/coordinate-encodings.ts`: `IdentityEncoding`, `FrequencyEncoding`, `FourierFeatureEncoding` (the frequency
   matrix fixed by a key) and `HashGridEncoding` (the table is the parameter), each with an `outputDim`.
 - `module/siren.ts`: `SineLayer` (sin(omega0 (W x + b)) with the paper's initialisation: first layer U(-1/n, 1/n), later
@@ -4996,6 +5047,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   - `generative.ts`: `timestepEmbedding`, `noiseLevelEmbedding` and `fourierFrequencies`, `TimeEmbedding`,
     `DiffusionResBlock`, `SpatialSelfAttention`, `DiffusionDownStage` and `DiffusionUpStage`, `AffineCoupling`
     (RealNVP) and `AdditiveCoupling` (NICE).
+  - `memory.ts`: neural Turing machine memory (Graves et al. 2014): the addressing stages `ntmContentWeights` (softmax of beta times the
+    cosine similarity, from `distances`), `ntmInterpolate`, `ntmShift` (circular, by convolution with a distribution over offsets),
+    `ntmSharpen`, their composition `ntmAddress` (head parameters `NtmHead`), and `ntmRead` and `ntmWrite` (erase then add); all
+    differentiable, so a controller can be trained with `fit`.
   - `hopfield.ts`: associative memories: `hopfieldWeights` (Hebb or pseudo-inverse rule), `hopfieldEnergy`,
     `classicalMemory` and `denseAssociativeMemory` (Krotov-Hopfield polynomial or exponential interaction) as one
     `AssociativeMemory` contract, `hopfieldRecallAlgorithm` (asynchronous updates, sequential or random, the energy,
@@ -5008,7 +5063,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     machines, and `contrastiveDivergenceAlgorithm` (CD-k or persistent CD with momentum and weight decay; the
     reconstruction error, free energy, free-energy gap and exact log partition on the tape).
   - `masked.ts`: `CausalConv1d` (left-padded, dilated, grouped), `pixelCnnMask` (masks A and B, optional colour-channel
-    ordering), `MaskedConv2d` (PixelCNN) and `GatedMaskedConv` (Gated PixelCNN vertical and horizontal stacks, no blind spot).
+    ordering), `MaskedConv2d` (PixelCNN), `GatedMaskedConv` (Gated PixelCNN vertical and horizontal stacks, no blind spot)
+    and `gatedPixelCnnKernels` (the 0/1 kernels of the two stacks and the shift down, for drawing receptive fields).
   - `graph.ts`: `rgcnConv` and `RGCNConv` (relational GCN: one weight per edge type, basis decomposition, mean or sum per
     relation), `EGNNLayer` and `EGNN` (E(n)-equivariant graph layers: features from distances, coordinates from relative
     vectors), `GraphTransformerLayer` and `GraphTransformer` (edge-softmax attention, dense when no edges are given,
@@ -5112,11 +5168,24 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   (convolution with groups and dilation, pooling, adaptive pooling, dense, normalisation, activation, dropout, flatten,
   sequence), `layerCost` (parameters, multiply-adds, output shape of one example) and `networkCost` (totals and a row per
   layer with its shapes and the receptive field while positions are kept, from `receptiveField`).
+- `cost-transformer.ts`: the cost of attention and of a block's linear layers from numbers alone: `attentionCost` (pairs,
+  multiply-adds and score memory of full, flash, window, block, factorised space-time, linformer, linear and LSH attention)
+  and `layerLinearCost` ((4 + 2 rho) n d^2); `transformerCost` (the parameter count of a whole decoder from its shape: width,
+  layers, heads, key-value heads, gated or plain feed-forward, vocabulary, tied or untied head), `transformerFlops`
+  (multiply-adds times two per token: linear layers, the attention scores over `keys` cached positions, the head) and
+  `roofline` (compute time against memory time on a device, the bound and the ridge point).
+- `reservoir.ts`: echo state networks (reservoir computing): `reservoir` (Gaussian recurrent weights, a chosen density, rescaled to a
+  chosen spectral radius by `eigvals`; uniform input weights on a bias and the inputs), `reservoirStates` (the leaky tanh update over
+  `scan`), `esnFit` (ridge readout on the features [1, u, x] after a washout, normal equations with `solve`), `esnPredict` and
+  `esnGenerate` (teacher forced or free running past the data).
 - `swag.ts`: SWAG (stochastic weight averaging Gaussian): `swagState`, `swagCollect` (running mean, mean square and the
   last deviations), `swagVariance`, `swagCovariance` (dense, small models), `swagSample` (diagonal plus low-rank, or
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
   deviation matrix on the tape), `swagUnravel`, `swagPredictive`. Lives here, not in `training/callbacks.ts`, so it
   works with any trajectory.
+- `merging.ts`: merging fine-tuned models by arithmetic on their weights: `mergeModels` (average, task arithmetic, TIES with its trace,
+  DARE with a key, slerp per weight tensor, diagonal Fisher-weighted; on tensors or parameter trees of one shape), `taskVector`
+  and `slerp` (mergekit's formula, linear when the vectors are nearly parallel).
 - `variational/`: variational Bayesian neural networks (Blundell et al. 2015, Kingma et al. 2015, Wen et al. 2018, Daxberger
   et al. 2021). `bayes-linear.ts`: `BayesLinear`, a linear layer with a mean-field Gaussian posterior over its weights and
   biases (parameters `weight_mu`, `weight_rho`, `bias_mu`, `bias_rho`; the scale is `softplus(rho)` or `exp(rho)`; a
@@ -5170,7 +5239,32 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   round per step; per-player loss and gradient norm on the tape; buffers carried; frozen players skipped),
   `ganAlgorithm` (generator and discriminator or critic with `nCritic`, the objectives of `losses/generative`, the WGAN-GP
   penalty, spectrally normalised layers through `SpectralNorm`, and the tracks `gan/discriminatorAccuracy`,
-  `gan/wasserstein`, `gan/penalty`, `gan/samples`) and `modeCoverage` (modes of a known mixture reached by samples).
+  `gan/wasserstein`, `gan/penalty`, `gan/samples`) and `modeCoverage` (modes of a known mixture reached by samples);
+  `ganAlgorithm` also takes the zero-centred R1 and R2 penalties (`r1`, `r2`, lazily every `regulariseEvery` updates
+  with the weight times that, tracks `gan/r1`, `gan/r2`) and conditional GANs (`classes`, `sampleReal` returning
+  `{ x, y }`, `sampleLabels`, the label shown to the discriminator by `conditioning`: concatenation, projection or an
+  auxiliary classifier head; the samples track cycles through the classes).
+- `training/cycle-gan.ts`: `cycleGanAlgorithm` (CycleGAN: two generators and two discriminators as four players of an
+  alternating run, least-squares objective by default, the cycle-consistency and optional identity L1 terms, the
+  replay pool of past generated samples held in the state, tracks `cycle/errorA`, `cycle/errorB`, the identity errors
+  and the translations of a fixed batch) and `updateReplayPool` (the pool's fill and random replacement).
+- `training/critic.ts`: `criticAlgorithm` (a critic fitted alone against fixed generated samples, the generator frozen;
+  the estimate E f(real) - E f(fake) and the slope at the generated samples on the tape) and `fitCritic` (runs it and
+  returns the fitted critic with the estimate trace; with `optim.emd` on the same samples it is the WGAN comparison of
+  estimate and exact distance).
+- `training/dirac-gan.ts`: the Dirac GAN of Mescheder et al. (data at 0, generator output theta, linear discriminator
+  psi x): `diracGradients`, `diracField` (the vector field over a grid, by `vmap`) and `diracGan` (the trajectory under
+  simultaneous or alternating steps, any `GanObjective`, an R1 weight).
+- `training/truncated-bptt.ts`: truncated backpropagation through time, BPTT(k1, k2): `truncationStart` (the earliest state a loss
+  reaches), `truncatedBpttGradients` (the gradient of every update along a sequence for fixed parameters, state carried across
+  windows), `truncatedBpttAlgorithm` and `truncatedBptt` (an update every k1 steps through the last k2 states, the optimiser a slot,
+  loss, gradient norm and window on the tape), `recurrentStepper` (the RNN, LSTM and GRU modules under the scheme), `gradientByLag`
+  (`||dL_t/dh_k||` for every loss step and earlier state of a cell, from its pullbacks) and `lagProfile` (mean signal per lag, full
+  against truncated, and the share kept).
+- `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
+  deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
+  standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
+  report the change of each named activation per width: flat under muP, growing under the standard parameterisation).
 - `training/serialise.ts`: `saveState`/`loadState` and `stateToText`/`stateFromText` (parameters and buffers as JSON
   with dtype and shape), `loadTorchStateDict` (weights exported by the oracle, with renaming).
 - `adversarial.ts`: attacks and adversarial training on any logits function: `fgsm`, `pgd` (random start inside an
@@ -5216,6 +5310,11 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `packing.ts`: `packSequences` (documents into fixed-length training sequences: `concatenate` and cut, `best-fit` decreasing,
   or one piece per sequence with `pad`), `packingCosts` (padding and cut-off tokens) and `documentAttentionMask` (the mask of a
   packed row: causal inside each document, closed to the others and to padding).
+||||||| 4580734ba
+- `decoding/masked.ts` (inline): parallel decoding by unmasking: `maskSchedule` (the positions still masked after each
+  round of a MaskGIT-style decoder, from cosine, linear, square, cube or a function of the decoded share, falling by at least
+  one a round and ending at zero) and `maskedDecode` (the decoding loop around a model that predicts every position: draws,
+  confidence or random selection with annealed Gumbel noise, each round's tokens, positions fixed and confidences).
 - `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
   from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
   error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.
@@ -8294,6 +8393,10 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `preference-reward.ts`: `preferenceRewardModel` (a linear Bradley-Terry reward fitted to pairwise preferences as a
   smooth problem in the solver slot) and `selectQuery` (the next pair to ask about by uncertainty, information or
   volume removed).
+- `best-of-n.ts`: selection by a score over a finite pool of equally likely candidates: `bestOfN` (the exact law of the best of n
+  draws with or without replacement, ties sharing their mass), `bestOfNRankWeights`, `bestOfNKlBound` (log n - (n - 1) / n) and
+  `tilted` (the KL-regularised optimum, base times exp(score / beta), optionally on a non-uniform base), each returning a
+  `PoolDistribution` with its weights, its KL from the base and `expect` of other per-candidate values.
 - `multi-agent.ts`: independent learners, minimax-Q (stage games solved exactly by `games.solveZeroSum`), self-play,
   neural fictitious self-play.
 - `cooperative.ts`: value decomposition (VDN, QMIX), MADDPG.

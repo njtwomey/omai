@@ -2,6 +2,7 @@
  * Losses for classifiers with very many classes, such as word vocabularies, where a full softmax is too costly: the
  * hierarchical softmax over a Huffman code of the classes (word2vec's), which costs O(log C) per example, and the
  * sampled softmax, which scores the true class against a few sampled candidates with a correction for the sampling.
+ * Also the z-loss that keeps a large softmax's normaliser near 1.
  */
 
 import { OmaiError, type Reduction } from '../base/index.ts'
@@ -15,12 +16,15 @@ import {
   equal,
   expandDims,
   logSoftmax,
+  logsumexp,
   matmul,
+  mean,
   mul,
   neg,
   promoteFloat,
   reshape,
   sliceAxis,
+  square,
   squeeze,
   sub,
   sum,
@@ -295,4 +299,29 @@ export function sampledSoftmax(
   const logits = concat([expandDims(trueLogits, 1), sampledLogits], 1)
   const terms = neg(squeeze(sliceAxis(logSoftmax(logits, -1), 1, 0, 1), 1))
   return reduce(terms, { reduction: options.reduction ?? 'mean' })
+}
+
+/**
+ * The z-loss of large-vocabulary language models (PaLM, Chowdhery et al. 2022): the mean over positions of the squared
+ * log-partition, `coefficient * mean(logsumexp(logits)^2)`. Added to the cross-entropy it pulls the softmax normaliser
+ * towards 1, which keeps the logits from drifting up and the loss stable in low precision (PaLM used 1e-4); the router
+ * z-loss of ST-MoE (Zoph et al., 2022) is the same quantity on router logits.
+ *
+ * @param logits - Logits `[..., classes]`; every leading position counts equally.
+ * @param coefficient - The weight of the penalty (default 1).
+ * @returns The scalar loss, differentiable.
+ * @concept training-stability
+ * @index function Z-loss: mean squared log-partition of the logits, a stabiliser for the softmax.
+ * @example
+ * ```ts
+ * import { zLoss } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * // Two equal logits have log-partition log 2, so the loss is log(2)^2.
+ * item(zLoss([[0, 0]])) // => 0.4804530139182014
+ * item(zLoss([[0, 0]], 1e-4)) // => 0.00004804530139182014
+ * ```
+ */
+export function zLoss(logits: TensorLike, coefficient = 1): Value {
+  const [z] = promoteFloat(logits) as [Value]
+  return mul(mean(square(logsumexp(z, -1))), coefficient)
 }

@@ -14,6 +14,7 @@ import { softplus } from '../numerics/special/index.ts'
 import { type Key, normal, split, uniform } from '../random/index.ts'
 import {
   add,
+  arange,
   argmin,
   broadcastTo,
   cast,
@@ -24,6 +25,7 @@ import {
   log,
   logsumexp,
   matmul,
+  maximum,
   mean,
   mul,
   neg,
@@ -33,11 +35,14 @@ import {
   reshape,
   sqrt,
   square,
+  stack,
   stopGradient,
   sub,
   sum,
   type TensorLike,
   take,
+  tensor,
+  toFlat,
   transpose,
   type Value,
   where,
@@ -192,28 +197,105 @@ const perSample = (v: Value): Value => (v.shape.length <= 1 ? v : sum(reshape(v,
 /**
  * KL(N(mu, exp(s)) || N(0, I)) of a diagonal Gaussian posterior against the standard normal prior, the VAE's
  * regulariser (Kingma and Welling, 2014): 0.5 sum_d (mu_d^2 + exp(s_d) - 1 - s_d), summed over the latent axes of each
- * sample.
+ * sample. With `perDimension` the sum over the latent axes is not taken: the result is the KL of each latent dimension
+ * averaged (or summed) over the samples, the diagnostic of collapsed units (a dimension whose KL is near zero carries no
+ * information), and its sum is the KL of the default call.
  *
  * @param mean - Posterior means `[N, ...]`.
  * @param logVariance - Posterior log-variances, the shape of `mean`.
- * @param options - Reduction over samples (default 'mean').
- * @returns The KL term, differentiable.
+ * @param options - Reduction over samples (default 'mean'; with `perDimension`, 'none' keeps every sample's row) and
+ *   `perDimension` (default false).
+ * @returns The KL term, differentiable: a scalar, or with `perDimension` the KL per latent dimension `[...]`.
  * @concept variational-autoencoders
  * @example
  * ```ts
  * import { gaussianKl } from 'omai-engine/losses'
- * import { item } from 'omai-engine/tensor'
+ * import { item, toFlat } from 'omai-engine/tensor'
  * item(gaussianKl([[0, 0]], [[0, 0]])) // => 0
+ * // One unit carries the signal, the other has collapsed onto the prior.
+ * toFlat(gaussianKl([[2, 0], [-2, 0]], [[0, 0], [0, 0]], { perDimension: true })) // => [2, 0]
  * ```
  */
 export function gaussianKl(
   mean: TensorLike,
   logVariance: TensorLike,
-  options: { readonly reduction?: Reduction } = {},
+  options: { readonly reduction?: Reduction; readonly perDimension?: boolean } = {},
 ): Value {
   const [mu, s] = promoteFloat(mean, logVariance) as [Value, Value]
   const terms = mul(sub(sub(add(square(mu), exp(s)), 1), s), 0.5)
+  if (options.perDimension) return reduceSamples('gaussianKl', terms, options.reduction ?? 'mean')
   return reduce(perSample(terms), { reduction: options.reduction ?? 'mean' })
+}
+
+/** Reduce the sample axis (the first) of per-dimension terms: the mean, the sum or nothing. */
+function reduceSamples(name: string, terms: Value, reduction: Reduction): Value {
+  switch (reduction) {
+    case 'none':
+      return terms
+    case 'sum':
+      return sum(terms, 0)
+    case 'mean':
+      return mean(terms, 0)
+    default:
+      throw new OmaiError('value', `${name}: unknown reduction ${String(reduction)}`)
+  }
+}
+
+/**
+ * The free-bits KL of a diagonal Gaussian posterior (Kingma et al., 2016): sum_j max(tau, KL_j), where KL_j is the
+ * batch-mean KL to N(0, I) of latent dimension j (or of a group of dimensions summed together). A group below tau nats
+ * costs the constant tau and has no gradient, so the encoder may use up to tau nats per group for free, which keeps
+ * units from collapsing onto the prior early in training. With tau = 0 it is the plain batch-mean KL.
+ *
+ * @param mean - Posterior means `[N, k]`.
+ * @param logVariance - Posterior log-variances `[N, k]`.
+ * @param options - `tau`, the free nats per group (default 0.5), and `groups`, lists of dimensions that share one
+ *   floor (default one group per dimension; dimensions in no list are each their own group).
+ * @returns The scalar penalty, differentiable.
+ * @throws OmaiError with code `shape` when the inputs are not `[N, k]` of one shape, and `value` for a negative or
+ *   non-finite tau and a group with an index outside [0, k) or one listed twice.
+ * @concept variational-autoencoders
+ * @index function Free-bits KL: sum over latent groups of max(tau, batch-mean KL).
+ * @example
+ * ```ts
+ * import { freeBitsKl } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * // Per-dimension KLs are [2, 0]: the first is above tau = 0.5, the second is lifted to it.
+ * item(freeBitsKl([[2, 0], [-2, 0]], [[0, 0], [0, 0]], { tau: 0.5 })) // => 2.5
+ * ```
+ */
+export function freeBitsKl(
+  mean: TensorLike,
+  logVariance: TensorLike,
+  options: { readonly tau?: number; readonly groups?: readonly (readonly number[])[] } = {},
+): Value {
+  const tau = options.tau ?? 0.5
+  if (!(tau >= 0 && Number.isFinite(tau)))
+    throw new OmaiError('value', `freeBitsKl: tau must be a non-negative number, got ${tau}`)
+  const [mu, s] = promoteFloat(mean, logVariance) as [Value, Value]
+  if (mu.shape.length !== 2 || mu.shape.some((n, i) => n !== s.shape[i]) || mu.shape.length !== s.shape.length)
+    throw new OmaiError('shape', 'freeBitsKl: mean and logVariance must be [N, k] of one shape')
+  const k = mu.shape[1] ?? 0
+  const perDim = gaussianKl(mu, s, { perDimension: true })
+  const groups = options.groups ?? []
+  const seen = new Set<number>()
+  for (const group of groups) {
+    if (group.length === 0) throw new OmaiError('value', 'freeBitsKl: a group has no dimensions')
+    for (const j of group) {
+      if (!Number.isInteger(j) || j < 0 || j >= k || seen.has(j))
+        throw new OmaiError('value', `freeBitsKl: group index ${j} is outside [0, ${k}) or listed twice`)
+      seen.add(j)
+    }
+  }
+  if (groups.length === 0) return sum(maximum(perDim, tau))
+  // A group's KL is the sum of its dimensions' (a 0/1 membership matrix [k, groups]); the rest stand alone.
+  const alone = toFlat(arange(0, k, 1, { dtype: 'int32' })).filter((j) => !seen.has(j))
+  const members = [...groups, ...alone.map((j) => [j])]
+  const membership = stack(
+    members.map((group) => sum(oneHot(cast(tensor([...group]), 'int32'), k), 0)),
+    1,
+  )
+  return sum(maximum(matmul(perDim, membership), tau))
 }
 
 /**

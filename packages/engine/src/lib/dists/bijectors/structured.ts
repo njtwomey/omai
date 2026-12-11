@@ -8,20 +8,27 @@
 import { OmaiError } from '../../base/index.ts'
 import { cholesky } from '../../numerics/linalg/index.ts'
 import { logSigmoid } from '../../numerics/special/index.ts'
+import { foldIn, type Key, permutation, randint } from '../../random/index.ts'
 import {
   abs,
   add,
   arange,
   broadcastTo,
+  cast,
   concat,
   cumsum,
   diagonal,
   div,
   exp,
   fromStorage,
+  greater,
+  greaterEqual,
+  item,
   log,
   log1p,
   matmul,
+  min,
+  mod,
   mul,
   neg,
   pad,
@@ -29,6 +36,7 @@ import {
   sign,
   sliceAxis,
   softplus,
+  sort,
   sqrt,
   square,
   stack,
@@ -38,6 +46,8 @@ import {
   type Tensor,
   take,
   tanh,
+  tensor,
+  toFlat,
   type Value,
 } from '../../tensor/index.ts'
 import { type Bijector, defineBijector } from './bijector.ts'
@@ -428,35 +438,100 @@ export function autoregressive(conditioner: (y: Value) => ShiftLogScale): Biject
   })
 }
 
+/** How the inputs of a MADE network are ordered: the degree of each input, or 'natural', 'reversed' or 'random'. */
+export type MadeOrdering = 'natural' | 'reversed' | 'random' | readonly number[]
+
+/** Options of {@link madeMasks}. */
+export interface MadeOptions {
+  /**
+   * The autoregressive order. 'natural' gives input i the degree i + 1 (output i sees inputs before i), 'reversed' gives
+   * it d - i, 'random' a random permutation (needs `key`), and an array gives the degree of each input directly (a
+   * permutation of 1 .. d). An output has the degree of its input and sees the inputs of smaller degree.
+   */
+  readonly ordering?: MadeOrdering
+  /**
+   * The degrees of the hidden units: 'cyclic' (default) repeats 1 .. d - 1, 'random' draws each uniformly from the
+   * integers between the smallest degree of the layer below and d - 1 (Germain et al., 2015; needs `key`).
+   */
+  readonly degrees?: 'cyclic' | 'random'
+  /** Randomness for a random ordering and random degrees. */
+  readonly key?: Key
+}
+
+/** The masks of a MADE network and the degrees that define them. */
+export interface MadeConnectivity {
+  /** One mask per layer: `[d, h1]`, `[h1, h2]`, ..., `[h_last, d]`. */
+  readonly masks: Tensor[]
+  /** The degree of each input (and of the output of the same index), 1 .. d. */
+  readonly inputDegrees: number[]
+  /** The degree of each hidden unit, one array per hidden layer, between 1 and d - 1. */
+  readonly hiddenDegrees: number[][]
+}
+
 /**
  * The connectivity masks of a MADE network (Germain et al., 2015) for an autoregressive conditioner: input degrees
- * 1 .. d, hidden degrees assigned cyclically in 1 .. d - 1, a hidden unit seeing inputs of degree at most its own and
- * an output of degree k seeing hidden units of degree below k. Multiply each layer's weight matrix (`[in, out]`, for
- * y = x W) by its mask.
+ * 1 .. d (in the order asked for), hidden degrees in 1 .. d - 1 (cyclic or random), a hidden unit seeing inputs of
+ * degree at most its own and an output of degree k seeing hidden units of degree below k. Multiply each layer's weight
+ * matrix (`[in, out]`, for y = x W) by its mask. Without `options` it returns the masks alone, for the natural order
+ * with cyclic degrees; with `options` it returns the masks with the degrees, so a figure can show the connectivity.
+ * Connectivity-agnostic training draws a new random set for every minibatch.
  *
  * @param inputDim - The dimension d.
  * @param hiddenSizes - Widths of the hidden layers.
- * @returns One mask per layer: `[d, h1]`, `[h1, h2]`, ..., `[h_last, d]`.
+ * @param options - Ordering, degrees and key.
+ * @returns One mask per layer (no `options`), or the masks with the input and hidden degrees.
+ * @throws OmaiError with code `value` when d is below 2, when an ordering is not a permutation of 1 .. d, or when a
+ *   random ordering or degrees come without a key.
  * @example
  * ```ts
  * import { bijectors } from 'omai-engine/dists'
  * import { toArray } from 'omai-engine/tensor'
  * toArray(bijectors.madeMasks(2, [1])[1]) // => [[0, 1]]
+ * bijectors.madeMasks(3, [4], { ordering: 'reversed' }).inputDegrees // => [3, 2, 1]
+ * bijectors.madeMasks(3, [4]).length // => 2
  * ```
  */
-export function madeMasks(inputDim: number, hiddenSizes: readonly number[]): Tensor[] {
+export function madeMasks(inputDim: number, hiddenSizes: readonly number[]): Tensor[]
+export function madeMasks(inputDim: number, hiddenSizes: readonly number[], options: MadeOptions): MadeConnectivity
+export function madeMasks(
+  inputDim: number,
+  hiddenSizes: readonly number[],
+  options?: MadeOptions,
+): Tensor[] | MadeConnectivity {
   if (inputDim < 2) throw new OmaiError('value', 'madeMasks: needs at least two inputs')
-  const degrees: number[][] = [Array.from({ length: inputDim }, (_, i) => i + 1)]
-  for (const h of hiddenSizes) degrees.push(Array.from({ length: h }, (_, k) => (k % (inputDim - 1)) + 1))
-  const masks: Tensor[] = []
-  const layers = [...degrees.slice(1), Array.from({ length: inputDim }, (_, i) => i + 1)]
-  for (const [l, outDeg] of layers.entries()) {
-    const inDeg = degrees[l] as number[]
-    const output = l === layers.length - 1
-    const data = new Float64Array(inDeg.length * outDeg.length)
-    for (const [i, a] of inDeg.entries())
-      for (const [j, b] of outDeg.entries()) data[i * outDeg.length + j] = (output ? b > a : b >= a) ? 1 : 0
-    masks.push(fromStorage(data, [inDeg.length, outDeg.length], 'float64'))
+  const ordering = options?.ordering ?? 'natural'
+  const randomDegrees = (options?.degrees ?? 'cyclic') === 'random'
+  const needKey = (what: string): Key => {
+    if (options?.key === undefined) throw new OmaiError('value', `madeMasks: ${what} needs a key`)
+    return options.key
   }
-  return masks
+  let input: Value
+  if (ordering === 'natural') input = arange(1, inputDim + 1)
+  else if (ordering === 'reversed') input = arange(inputDim, 0, -1)
+  else if (ordering === 'random') input = add(permutation(foldIn(needKey('a random ordering'), 0), inputDim), 1)
+  else {
+    input = tensor(ordering)
+    const sorted = Array.from(toFlat(sort(input))).join(',')
+    if (sorted !== Array.from(toFlat(arange(1, inputDim + 1))).join(','))
+      throw new OmaiError('value', `madeMasks: an ordering must be a permutation of 1 .. ${inputDim}`)
+  }
+  const hidden: Value[] = []
+  let below = input
+  for (const [l, h] of hiddenSizes.entries()) {
+    below = randomDegrees
+      ? randint(foldIn(needKey('random degrees'), l + 1), [h], item(min(below)), inputDim)
+      : add(mod(arange(h), inputDim - 1), 1)
+    hidden.push(below)
+  }
+  // A hidden unit sees inputs of degree at most its own; the output of degree k sees hidden units of degree below k.
+  const connect = (from: Value, to: Value, strict: boolean): Tensor =>
+    cast((strict ? greater : greaterEqual)(reshape(to, [1, -1]), reshape(from, [-1, 1])), 'float64') as Tensor
+  const layers = [input, ...hidden, input]
+  const masks = layers.slice(1).map((to, l) => connect(layers[l] as Value, to, l === layers.length - 2))
+  if (options === undefined) return masks
+  return {
+    masks,
+    inputDegrees: Array.from(toFlat(input)),
+    hiddenDegrees: hidden.map((h) => Array.from(toFlat(h))),
+  }
 }

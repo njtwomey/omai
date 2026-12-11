@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { expectClose } from '../../../testing/close.ts'
 import { checkPrimitive, grad } from '../../autodiff/index.ts'
 import { key, normal } from '../../random/index.ts'
-import { asTensor, reshape, sum, toArray, toFlat, type Value } from '../../tensor/index.ts'
+import { add, asTensor, reshape, sum, toArray, toFlat, type Value, zeros } from '../../tensor/index.ts'
+import { conv2d } from '../functional/conv.ts'
 import { Conv1d } from '../module/conv.ts'
-import { CausalConv1d, GatedMaskedConv, MaskedConv2d, pixelCnnMask } from './masked.ts'
+import { CausalConv1d, GatedMaskedConv, gatedPixelCnnKernels, MaskedConv2d, pixelCnnMask } from './masked.ts'
 
 const n = (seed: number, shape: number[]): Value => normal(key(seed), shape)
 
@@ -175,5 +176,72 @@ describe('CausalConv1d', () => {
       [0, 1, 2].some((c) => Math.abs((before[c * 12 + t] as number) - (after[c * 12 + t] as number)) > 1e-12)
     for (let t = 0; t < 12; t++) expect(changed(t), `output ${t}`).toBe(t === 8 || t === 10)
     expect(checkPrimitive((v) => m.apply(m.params, v), [n(22, [1, 2, 6])], { rtol: 1e-5 }).failures).toEqual([])
+  })
+})
+
+describe('gatedPixelCnnKernels', () => {
+  it('lays the vertical stack over the rows above and the centre row, and the horizontal one to the left', () => {
+    const a = gatedPixelCnnKernels(5, 'A')
+    expect(toArray(a.vertical)).toEqual([
+      [
+        [
+          [1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1],
+          [1, 1, 1, 1, 1],
+          [0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0],
+        ],
+      ],
+    ])
+    expect(toArray(a.horizontal)).toEqual([[[[1, 1, 0, 0, 0]]]])
+    expect(toArray(gatedPixelCnnKernels(5, 'B').horizontal)).toEqual([[[[1, 1, 1, 0, 0]]]])
+    expect(a.shiftDown.shape).toEqual([1, 1, 3, 1])
+  })
+
+  it('the shift moves a feature map down one row, with a zero row on top', () => {
+    const rows = reshape(asTensor([1, 2, 3, 4]), [1, 1, 4, 1])
+    const out = conv2d(rows, gatedPixelCnnKernels(3, 'A').shiftDown, { padding: 'same' })
+    expect(Array.from(toFlat(out))).toEqual([0, 1, 2, 3])
+  })
+
+  // Two layers of 3 x 3 on an 8 x 8 image, unit weights: whether output (3, 3) depends on pixel (r, c) is whether
+  // a path of taps from the pixel to the output exists.
+  const size = 8
+  const target: readonly [number, number] = [3, 3]
+  const image = zeros([1, 1, size, size])
+  const plain = (x: Value): Value => {
+    const first = conv2d(x, pixelCnnMask(1, 1, 3, 'A'), { padding: 'same' })
+    return conv2d(first, pixelCnnMask(1, 1, 3, 'B'), { padding: 'same' })
+  }
+  const gated = (x: Value): Value => {
+    const a = gatedPixelCnnKernels(3, 'A')
+    const b = gatedPixelCnnKernels(3, 'B')
+    const down = (t: Value): Value => conv2d(t, a.shiftDown, { padding: 'same' })
+    const v1 = conv2d(x, a.vertical, { padding: 'same' })
+    const h1 = add(conv2d(x, a.horizontal, { padding: 'same' }), down(v1))
+    const v2 = conv2d(v1, a.vertical, { padding: 'same' })
+    return add(conv2d(h1, b.horizontal, { padding: 'same' }), down(v2))
+  }
+  const reached = (f: (x: Value) => Value): boolean[][] =>
+    [...Array(size).keys()].map((r) => [...Array(size).keys()].map((c) => dependsOn(f, image, target, [r, c])))
+
+  it('neither stack reads the pixel it predicts or any later one', () => {
+    for (const f of [plain, gated])
+      for (const [r, row] of reached(f).entries())
+        for (const [c, v] of row.entries()) if (!earlier(r, c, target[0], target[1])) expect(v).toBe(false)
+  })
+
+  it('a stack of masked convolutions has a blind spot to the upper right that the gated stacks do not', () => {
+    // Pixel (2, 5) is up one row and right two columns: no mask-A tap followed by a mask-B tap reaches it.
+    expect(reached(plain)[2]?.[5]).toBe(false)
+    expect(reached(gated)[2]?.[5]).toBe(true)
+    // Every earlier pixel within two rows above and two columns either side is read by the gated stack.
+    const g = reached(gated)
+    for (let r = 1; r <= 3; r++)
+      for (let c = 1; c <= 5; c++) if (earlier(r, c, target[0], target[1])) expect(g[r]?.[c], `(${r}, ${c})`).toBe(true)
+  })
+
+  it('refuses an even kernel', () => {
+    expect(() => gatedPixelCnnKernels(4, 'A')).toThrow(/odd/)
   })
 })

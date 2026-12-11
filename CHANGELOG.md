@@ -42,6 +42,17 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **Attention and positions:** `MultiHeadLatentAttention` (`attention: 'mla'` on `TransformerBlock` and `TransformerLM`), attention sinks, `rotaryFrequencies` with linear, NTK, YaRN and Llama 3 scaling, ALiBi and `ropeScaling` in `GroupedQueryAttention`, and `TransformerLM` `positions: 'rope' | 'learned' | 'sinusoidal' | 'alibi' | 'none'`. Fixed: `maskedSoftmax` gave NaN gradients for fully masked rows.
 - **Sequence-to-sequence, scaling, multimodal:** `attentionScore`, `attentionWeights` (Luong's local window), `pointerGeneratorMixture`, `extendedVocabulary`, `scalingLawLoss`, `fitScalingLaw`, `computeOptimal`, `tokensForLoss`, `inferenceOptimal`, `effectiveTokens`, `dataConstrainedLoss`, `packSequences`, `packingCosts`, `documentAttentionMask`, `attentionMask`, `anyResolutionGrid`; `kBinsDiscretizer` takes `range` and `clip`.
 
+### Added since 0.1.14 (generative models, training, alignment)
+
+- **Diffusion:** dynamic thresholding, masked and absorbing-state discrete diffusion, RePaint inpainting with the exact conditional of a mixture, `lossWeightDensity`, `diffusionElbo`, the Tweedie posterior mean and covariance, `attentionCost` and `layerLinearCost`.
+- **Flow matching and few-step sampling:** flow paths, a flow-matching trainer with minibatch optimal transport and reflow, the exact mixture flow, per-sample DDIM and Heun, consistency models, progressive distillation, mean-flow and shortcut targets.
+- **GANs:** R1 and R2 penalties, conditional GANs, CycleGAN, critic fits, the Dirac GAN.
+- **Autoregressive:** MADE masks with orderings and degrees, gated PixelCNN kernels, parallel decoding by unmasking (`maskSchedule`, `maskedDecode`).
+- **Autoencoders and generative metrics:** free-bits and per-dimension KL, `modeCoverage`.
+- **Training:** `muon` and Newton-Schulz orthogonalisation, `mixupBatch`, `fitBezierCurve`, `transformerCost`, `transformerFlops`, `roofline`, `warmupStableDecay`, `zLoss`, `scaleByTree`, `mupScales` and `coordinateCheck`, QK-norm.
+- **Recurrent:** truncated BPTT with `gradientByLag` and `lagProfile`, `echoStateNetwork`, the memory blocks (`ntm*`).
+- **Alignment:** the `slic` preference loss (also in the `preferenceLosses` table), `bestOfN`, `tilted`, `bestOfNRankWeights`, `bestOfNKlBound`, and `mergeModels` (average, task arithmetic, TIES, DARE, slerp, Fisher) with `taskVector` and `slerp`.
+
 ## 0.1.14
 
 The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and

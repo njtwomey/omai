@@ -13,6 +13,7 @@ Evaluation metrics, scikit-learn and torchmetrics style: classification, regress
 - function `f1Score`: F1 score, with precision, recall and F-beta beside it. `src/lib/metrics/classification.ts:335` `omai-engine/metrics`
 - function `jainPropensities`: Propensities of labels from their frequencies (Jain, Prabhu and Varma). `src/lib/metrics/propensity.ts:67` `omai-engine/metrics`
 - function `meanSquaredError`: Mean squared error; R2, MAE and the rest sit beside it. `src/lib/metrics/regression.ts:35` `omai-engine/metrics`
+- function `modeCoverage`: Mode coverage and high-quality share of samples against a dataset's exact density. `src/lib/metrics/generative.ts:368` `omai-engine/metrics`
 - function `passAtK`: Unbiased pass@k estimate from n samples of which c passed, over a vector of k. `src/lib/metrics/pass-at-k.ts:45` `omai-engine/metrics`
 - function `passAtKExact`: True pass@k of a problem with pass probability p: 1 - (1 - p)^k. `src/lib/metrics/pass-at-k.ts:80` `omai-engine/metrics`
 - function `propensityScoredPrecisionAtK`: Propensity-scored precision at k for extreme multilabel ranking. `src/lib/metrics/propensity.ts:116` `omai-engine/metrics`
