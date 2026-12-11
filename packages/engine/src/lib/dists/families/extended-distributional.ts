@@ -8,6 +8,7 @@
 import { OmaiError } from '../../base/index.ts'
 import { fromStorage } from '../../tensor/index.ts'
 import { bccgDerivatives } from './_bccg-derivatives.ts'
+import { studentTDerivatives } from './_student-t-derivatives.ts'
 import {
   type DistributionalFamily,
   gamlssBccg,
@@ -86,10 +87,14 @@ export function gamlssExtended(name: GamlssName): ExtendedFamily {
         return [Math.log(Math.max(m.mean, 0.1)), Math.log(sigma)]
       })
     case 'studentT':
-      return build(gamlssStudentT(), (y, w) => {
-        const m = moments(y, w)
-        return [m.mean, 0.5 * Math.log(m.variance) - 0.2, Math.log(8)]
-      })
+      return {
+        ...build(gamlssStudentT(), (y, w) => {
+          const m = moments(y, w)
+          return [m.mean, 0.5 * Math.log(m.variance) - 0.2, Math.log(8)]
+        }),
+        // Written out (the tensor route gives the same numbers, several times slower).
+        derivatives: studentTDerivatives(),
+      }
     case 'bccg':
     case 'bccgLog': {
       const log = name === 'bccgLog'
