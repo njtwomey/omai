@@ -6,12 +6,12 @@ Embeddings learned from data: word vectors by prediction (word2vec's skip-gram a
 
 - function `knowledge-graph.ts` (file): Knowledge-graph embeddings: TransE, TransH, TransR, RotatE, DistMult, ComplEx, RESCAL, CP, SimplE, Tucker. `src/lib/embedding/knowledge-graph.ts:1` `omai-engine/embedding`
 
-- function `embeddingDistortion`: Average and worst-case distortion of an embedding against graph distances. `src/lib/embedding/hyperbolic.ts:165` `omai-engine/embedding`
+- function `embeddingDistortion`: Average and worst-case distortion of an embedding against graph distances. `src/lib/embedding/hyperbolic.ts:166` `omai-engine/embedding`
 - function `netmf`: NetMF closed-form node embedding by SVD of the truncated log walk matrix. `src/lib/embedding/graph-embedding.ts:165` `omai-engine/embedding`
-- function `sarkarEmbedding`: Embed a rooted tree in the Poincare disc with edges of one hyperbolic length (Sarkar). `src/lib/embedding/hyperbolic.ts:110` `omai-engine/embedding`
+- function `sarkarEmbedding`: Embed a rooted tree in the Poincare disc with edges of one hyperbolic length (Sarkar). `src/lib/embedding/hyperbolic.ts:111` `omai-engine/embedding`
 - function `trainWord2vec`: Train skip-gram or CBOW word vectors with negative sampling. `src/lib/embedding/word2vec.ts:643` `omai-engine/embedding`
 - function `walkCooccurrence`: Window co-occurrence counts of random walks. `src/lib/embedding/graph-embedding.ts:208` `omai-engine/embedding`
 - function `walkMatrix`: NetMF closed-form walk matrix that DeepWalk factorises. `src/lib/embedding/graph-embedding.ts:89` `omai-engine/embedding`
 
 - estimator `node2vecEmbedding`: node2vec and DeepWalk node embeddings from biased walks and skip-gram. `src/lib/embedding/graph-embedding.ts:288` `omai-engine/embedding`
-- estimator `poincareEmbedding`: Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid. `src/lib/embedding/hyperbolic.ts:279` `omai-engine/embedding`
+- estimator `poincareEmbedding`: Poincare embeddings of a hierarchy by Riemannian SGD in the ball or on the hyperboloid. `src/lib/embedding/hyperbolic.ts:280` `omai-engine/embedding`

@@ -96,7 +96,7 @@ omai-engine/space	52	64cd6a08e840
 omai-engine/stats	277	eba22e5d964a
 omai-engine/stats/smoothing	44	df586ec06205
 omai-engine/stats/tests	170	beb80bd7b6ff
-omai-engine/stochastic	349	1a08d80aa229
+omai-engine/stochastic	349	3662308e1837
 omai-engine/survival	59	29b83c65ab7f
 omai-engine/svm	44	b0496fde3e93
 omai-engine/symbolic	171	ea1b7caa7ab7
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	21168	3213b51d9c38
+total	21168	4cad226e9e5e
