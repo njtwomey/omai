@@ -5599,7 +5599,11 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   `getSubmatrix`; `bicluster/labels` and `bicluster/order` paths). `datasets#makeBiclusters` and `makeCheckerboard`
   are the truth. Not offered: the mini-batch k-means option.
 - `validity.ts`: the choice of k: `kmeansElbow`, `gapStatistic` (Tibshirani's rule over uniform references) and
-  `stabilityIndex` (adjusted Rand agreement of clusterings of subsamples). `_support.ts` is private to the folder (it holds
+  `stabilityIndex` (adjusted Rand agreement of clusterings of subsamples); the last two take a `cluster` callback
+  (`Clusterer`, `(rows, k, key) => labels`) to score any clusterer, with the pooled within-cluster sum of squares of its
+  labels as the dispersion. `tendency.ts` is `hopkinsStatistic` (uniform reference points over the data's box or over its
+  principal-axis box, `kNearest` distances). `stability.ts` is `clusterwiseStability` (Hennig's cluster-wise Jaccard
+  stability and dissolution counts under bootstrap or subsampling, any clusterer closed over its k). `_support.ts` is private to the folder (it holds
   `matrixMemo`, the small memo keyed by a matrix's values, and `concreteRows`).
 
 oracle: scikit-learn KMeans with fixed initial centres (`methods/cluster/kmeans` fixture, kept at its old path, also
