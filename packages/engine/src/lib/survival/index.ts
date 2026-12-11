@@ -8,6 +8,7 @@
 export * from './aft.ts'
 export * from './concordance.ts'
 export * from './cox-loss.ts'
+export * from './cox-path.ts'
 export * from './cox.ts'
 export * from './cumulative-incidence.ts'
 export * from './data.ts'

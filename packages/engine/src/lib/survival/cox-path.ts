@@ -1,0 +1,445 @@
+/**
+ * Elastic-net Cox regression along a path of penalties (Simon, Friedman, Hastie and Tibshirani 2011, glmnet's coxnet):
+ * the objective is the negative partial log-likelihood per subject (Breslow ties, strata as in `coxProblem`) plus
+ * `lambda sum_j f_j (alpha |beta_j| + (1 - alpha) beta_j^2 / 2)` with a penalty factor `f_j` per covariate. Each
+ * penalty is solved by proximal Newton rounds: the partial likelihood is replaced by its quadratic approximation in the
+ * risk scores with a diagonal Hessian (working weights and responses in closed form), and the penalised weighted least
+ * squares problem is solved by coordinate descent over an active set, warm-started from the previous penalty.
+ * `cvCoxPath` chooses the penalty by cross-validation, scoring either by the cross-validated partial likelihood of
+ * Verweij and van Houwelingen (1993) or by Harrell's concordance of the held-out folds.
+ */
+
+import { OmaiError } from '../base/index.ts'
+import { kFold, splitIndices } from '../learn/model-selection/index.ts'
+import { daxpy, ddot } from '../numerics/linalg/index.ts'
+import type { Key } from '../random/index.ts'
+import { key as makeKey } from '../random/index.ts'
+import { exp, fromStorage, linspace, take, toFlat } from '../tensor/index.ts'
+import { type CoxPlan, planOf } from './_cox-plan.ts'
+import { concordanceIndex } from './concordance.ts'
+import { type CoxData, coxData } from './cox.ts'
+
+/** Options of {@link coxPath}. */
+export interface CoxPathOptions {
+  /** The elastic-net mixing: 1 is the lasso (default), 0 the ridge. */
+  readonly alpha?: number
+  /** The penalties, decreasing (default a log-spaced grid from the smallest penalty with all coefficients zero). */
+  readonly lambdas?: readonly number[]
+  /** The size of the default grid (default 50). */
+  readonly nLambda?: number
+  /** The end of the default grid relative to its start (default 0.01). */
+  readonly ratio?: number
+  /** Scale every covariate to unit variance before fitting (default true); the coefficients are returned unscaled. */
+  readonly standardise?: boolean
+  /** A penalty factor for each covariate (default 1; 0 leaves a covariate unpenalised). */
+  readonly penaltyFactor?: readonly number[]
+  /** The most proximal Newton rounds per penalty (default 25). */
+  readonly maxRounds?: number
+  /** Stop a penalty when no coefficient changes by more than this, relative to the largest (default 1e-7). */
+  readonly tol?: number
+}
+
+/** The coefficients along a penalty path. */
+export interface CoxPath {
+  readonly lambdas: readonly number[]
+  /** `coefs[k][j]`: covariate `j` at `lambdas[k]`, on the scale of the covariates as given. */
+  readonly coefs: readonly (readonly number[])[]
+  /** The number of non-zero coefficients at each penalty. */
+  readonly df: readonly number[]
+  /** The partial log-likelihood (Breslow ties) at each penalty. */
+  readonly logLikelihood: readonly number[]
+  /** The smallest penalty at which every penalised coefficient is zero. */
+  readonly lambdaMax: number
+}
+
+/** The score, the diagonal of minus the Hessian and the log-likelihood of the partial likelihood in the risk scores. */
+interface Working {
+  readonly logLikelihood: number
+  readonly gradient: Float64Array
+  readonly weight: Float64Array
+}
+
+/**
+ * The partial log-likelihood with Breslow's ties and its derivatives in the scores, for scores in the plan's sorted
+ * order: with `R_g` the risk-set total of event group `g` of `d_g` events, the score of subject `k` is
+ * `delta_k - e_k A_k` and the diagonal of minus the Hessian `e_k A_k - e_k^2 B_k`, where `A_k` and `B_k` sum
+ * `d_g / R_g` and `d_g / R_g^2` over the groups of its stratum with time up to its own.
+ */
+function working(plan: CoxPlan, time: Float64Array, stratum: Float64Array, eta: Float64Array): Working {
+  const n = plan.n
+  let shift = Number.NEGATIVE_INFINITY
+  for (let k = 0; k < n; k++) shift = Math.max(shift, eta[k] ?? 0)
+  const e = new Float64Array(n)
+  for (let k = 0; k < n; k++) e[k] = Math.exp((eta[k] ?? 0) - shift)
+  const reverse = new Float64Array(n + 1)
+  for (let k = n - 1; k >= 0; k--) reverse[k] = (reverse[k + 1] ?? 0) + (e[k] ?? 0)
+  const groups = plan.groupStart.length
+  const risk = new Float64Array(groups)
+  let logLikelihood = 0
+  for (let k = 0; k < n; k++) logLikelihood += (plan.event[k] ?? 0) * (eta[k] ?? 0)
+  for (let g = 0; g < groups; g++) {
+    risk[g] = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[plan.stratumEnd[g] ?? 0] ?? 0)
+    logLikelihood -= (plan.groupEvents[g] ?? 0) * (Math.log(risk[g] ?? 1) + shift)
+  }
+  const gradient = new Float64Array(n)
+  const weight = new Float64Array(n)
+  let a = 0
+  let b = 0
+  let g = 0
+  let current = Number.NaN
+  for (let k = 0; k < n; k++) {
+    if (stratum[k] !== current) {
+      current = stratum[k] ?? 0
+      a = 0
+      b = 0
+    }
+    while (g < groups && plan.groupStratum[g] === current && (plan.groupTime[g] ?? 0) <= (time[k] ?? 0)) {
+      const r = risk[g] ?? 1
+      a += (plan.groupEvents[g] ?? 0) / r
+      b += (plan.groupEvents[g] ?? 0) / (r * r)
+      g++
+    }
+    const ek = e[k] ?? 0
+    gradient[k] = (plan.event[k] ?? 0) - ek * a
+    weight[k] = ek * a - ek * ek * b
+  }
+  return { logLikelihood, gradient, weight }
+}
+
+/** The data of a path fit in the order the plan sorts it: scaled columns, times and strata. */
+interface Sorted {
+  readonly plan: CoxPlan
+  readonly columns: readonly Float64Array[]
+  readonly time: Float64Array
+  readonly stratum: Float64Array
+  readonly scale: Float64Array
+}
+
+function sortedData(data: CoxData, standardise: boolean): Sorted {
+  const { sample, p } = data
+  const n = sample.n
+  const scale = new Float64Array(p).fill(1)
+  const x = Float64Array.from(data.x)
+  if (standardise)
+    for (let j = 0; j < p; j++) {
+      let mean = 0
+      for (let i = 0; i < n; i++) mean += (x[i * p + j] ?? 0) / n
+      let variance = 0
+      for (let i = 0; i < n; i++) variance += ((x[i * p + j] ?? 0) - mean) ** 2 / n
+      const sd = Math.sqrt(variance)
+      scale[j] = sd > 0 ? sd : 1
+      for (let i = 0; i < n; i++) x[i * p + j] = ((x[i * p + j] ?? 0) - mean) / (scale[j] ?? 1)
+    }
+  const plan = planOf({ sample, x, p, strata: data.strata })
+  const time = new Float64Array(n)
+  const stratum = new Float64Array(n)
+  for (let k = 0; k < n; k++) {
+    time[k] = sample.time[plan.order[k] ?? 0] ?? 0
+    stratum[k] = data.strata[plan.order[k] ?? 0] ?? 0
+  }
+  const columns = Array.from({ length: p }, (_, j) =>
+    Float64Array.from({ length: n }, (_, k) => plan.x[k * p + j] ?? 0),
+  )
+  return { plan, columns, time, stratum, scale }
+}
+
+const soft = (z: number, t: number): number => (z > t ? z - t : z < -t ? z + t : 0)
+
+/** The scores `X beta` of the sorted columns. */
+function scores(columns: readonly Float64Array[], beta: Float64Array, n: number): Float64Array {
+  const eta = new Float64Array(n)
+  for (let j = 0; j < columns.length; j++) if (beta[j] !== 0) daxpy(beta[j] ?? 0, columns[j] ?? [], eta, eta)
+  return eta
+}
+
+/**
+ * Coordinate descent on `(1 / 2n) sum_k w_k (z_k - x_k beta)^2 + lambda sum_j f_j (alpha |beta_j| + (1 - alpha)
+ * beta_j^2 / 2)`, a full sweep first and then sweeps over the non-zero coordinates until they settle, repeating the
+ * full sweep to confirm; `beta` is updated in place.
+ */
+function weightedElasticNet(
+  columns: readonly Float64Array[],
+  w: Float64Array,
+  z: Float64Array,
+  beta: Float64Array,
+  lambda: number,
+  alpha: number,
+  factor: readonly number[],
+  tol: number,
+): void {
+  const n = z.length
+  const p = columns.length
+  const weighted = columns.map((c) => Float64Array.from(c, (v, k) => v * (w[k] ?? 0)))
+  const curvature = weighted.map((wc, j) => ddot(wc, columns[j] ?? []) / n)
+  const residual = Float64Array.from(z)
+  for (let j = 0; j < p; j++) if (beta[j] !== 0) daxpy(-(beta[j] ?? 0), columns[j] ?? [], residual, residual)
+  const sweep = (only: (j: number) => boolean): number => {
+    let largest = 0
+    for (let j = 0; j < p; j++) {
+      if (!only(j)) continue
+      const f = factor[j] ?? 1
+      const old = beta[j] ?? 0
+      const rho = ddot(weighted[j] ?? [], residual) / n + (curvature[j] ?? 0) * old
+      const denominator = (curvature[j] ?? 0) + lambda * (1 - alpha) * f
+      const next = denominator > 0 ? soft(rho, lambda * alpha * f) / denominator : 0
+      if (next !== old) {
+        daxpy(old - next, columns[j] ?? [], residual, residual)
+        beta[j] = next
+        largest = Math.max(largest, Math.abs(next - old) * Math.sqrt(curvature[j] ?? 0))
+      }
+    }
+    return largest
+  }
+  const threshold = tol * 1e-2
+  for (let outer = 0; outer < 100; outer++) {
+    const change = sweep(() => true)
+    for (let inner = 0; inner < 200 && sweep((j) => beta[j] !== 0) > threshold; inner++);
+    if (change <= threshold) break
+  }
+}
+
+/** The penalty term of the objective at `beta`. */
+function penalty(beta: Float64Array, lambda: number, alpha: number, factor: readonly number[]): number {
+  let total = 0
+  for (let j = 0; j < beta.length; j++) {
+    const b = beta[j] ?? 0
+    total += (factor[j] ?? 1) * (alpha * Math.abs(b) + ((1 - alpha) * b * b) / 2)
+  }
+  return lambda * total
+}
+
+/** Solve one penalty by proximal Newton rounds from `start` (updated in place); returns the log-likelihood. */
+function solvePenalty(
+  s: Sorted,
+  beta: Float64Array,
+  lambda: number,
+  alpha: number,
+  factor: readonly number[],
+  maxRounds: number,
+  tol: number,
+): number {
+  const n = s.plan.n
+  let eta = scores(s.columns, beta, n)
+  let state = working(s.plan, s.time, s.stratum, eta)
+  let objective = -state.logLikelihood / n + penalty(beta, lambda, alpha, factor)
+  for (let round = 0; round < maxRounds; round++) {
+    const w = Float64Array.from(state.weight, (v) => Math.max(v, 1e-10))
+    const z = Float64Array.from(eta, (v, k) => v + (state.gradient[k] ?? 0) / (w[k] ?? 1))
+    const old = Float64Array.from(beta)
+    const target = Float64Array.from(beta)
+    weightedElasticNet(s.columns, w, z, target, lambda, alpha, factor, tol)
+    // Halve the step until the penalised objective does not rise (the diagonal Hessian can overshoot).
+    let step = 1
+    let next = target
+    let nextEta = eta
+    let nextState = state
+    let nextObjective = Number.POSITIVE_INFINITY
+    for (let half = 0; half < 12; half++) {
+      next = Float64Array.from(old, (v, j) => v + step * ((target[j] ?? 0) - v))
+      nextEta = scores(s.columns, next, n)
+      nextState = working(s.plan, s.time, s.stratum, nextEta)
+      nextObjective = -nextState.logLikelihood / n + penalty(next, lambda, alpha, factor)
+      if (nextObjective <= objective + 1e-12) break
+      step /= 2
+    }
+    let change = 0
+    let size = 0
+    for (let j = 0; j < beta.length; j++) {
+      change = Math.max(change, Math.abs((next[j] ?? 0) - (old[j] ?? 0)))
+      size = Math.max(size, Math.abs(next[j] ?? 0))
+      beta[j] = next[j] ?? 0
+    }
+    eta = nextEta
+    state = nextState
+    objective = nextObjective
+    if (change <= tol * Math.max(size, 1e-3)) break
+  }
+  return state.logLikelihood
+}
+
+/**
+ * The elastic-net Cox path: coefficients at a decreasing grid of penalties, each solved by proximal Newton rounds with
+ * coordinate descent warm-started from the one before. The objective at `lambda` is the negative partial log-likelihood
+ * per subject (Breslow ties, with the strata of the data) plus `lambda sum_j f_j (alpha |beta_j| + (1 - alpha) beta_j^2
+ * / 2)` on the standardised covariates, so with `alpha = 0` and the covariates left as given it is `coxProblem`'s ridge
+ * objective with `ridge = lambda`. The first penalty of the default grid is the smallest one with all penalised
+ * coefficients zero.
+ *
+ * @param data - The data from `coxData`.
+ * @param options - `alpha`, `lambdas` or `nLambda` and `ratio`, `standardise`, `penaltyFactor`, `maxRounds` and `tol`.
+ * @returns The penalties, the coefficients, the number of non-zero ones and the partial log-likelihood at each.
+ * @throws OmaiError with code `value` for an `alpha` outside [0, 1], a penalty factor of the wrong length or negative, or no event.
+ * @index function Elastic-net Cox regression path over a decreasing grid of penalties.
+ * @example
+ * ```ts
+ * import { coxData, coxPath } from 'omai-engine/survival'
+ * const data = coxData([1, 2, 3, 4, 5, 6, 7, 8], [1, 1, 0, 1, 1, 0, 1, 1], [[0.1, 1], [0.9, 0], [0.3, 1], [1.5, 0], [1.1, 1], [2.0, 0], [0.2, 1], [1.7, 0]])
+ * const path = coxPath(data, { nLambda: 5 })
+ * path.df[0] // => 0
+ * path.lambdas.length // => 5
+ * ```
+ */
+export function coxPath(data: CoxData, options: CoxPathOptions = {}): CoxPath {
+  const alpha = options.alpha ?? 1
+  if (!(alpha >= 0 && alpha <= 1)) throw new OmaiError('value', `coxPath: alpha must be in [0, 1], got ${alpha}`)
+  const p = data.p
+  const factor = options.penaltyFactor ?? Array.from({ length: p }, () => 1)
+  if (factor.length !== p || factor.some((f) => !(f >= 0)))
+    throw new OmaiError('value', `coxPath: penaltyFactor needs ${p} non-negative entries`)
+  const s = sortedData(data, options.standardise ?? true)
+  const n = s.plan.n
+  if (s.plan.groupStart.length === 0) throw new OmaiError('value', 'coxPath: needs at least one event')
+  const zero = new Float64Array(n)
+  const start = working(s.plan, s.time, s.stratum, zero)
+  let lambdaMax = 0
+  for (let j = 0; j < p; j++) {
+    if ((factor[j] ?? 1) === 0) continue
+    lambdaMax = Math.max(
+      lambdaMax,
+      Math.abs(ddot(s.columns[j] ?? [], start.gradient)) / (n * Math.max(alpha, 1e-3) * (factor[j] ?? 1)),
+    )
+  }
+  const nLambda = options.nLambda ?? 50
+  const lambdas =
+    options.lambdas ??
+    (lambdaMax > 0
+      ? toFlat(exp(linspace(Math.log(lambdaMax), Math.log(lambdaMax * (options.ratio ?? 0.01)), nLambda)))
+      : toFlat(exp(linspace(0, 0, 1))))
+  const beta = new Float64Array(p)
+  const coefs: number[][] = []
+  const df: number[] = []
+  const logLikelihood: number[] = []
+  for (const lambda of lambdas) {
+    logLikelihood.push(solvePenalty(s, beta, lambda, alpha, factor, options.maxRounds ?? 25, options.tol ?? 1e-7))
+    coefs.push(Array.from(beta, (b, j) => b / (s.scale[j] ?? 1)))
+    df.push(beta.reduce((c, b) => c + (b !== 0 ? 1 : 0), 0))
+  }
+  return { lambdas, coefs, df, logLikelihood, lambdaMax }
+}
+
+/** Options of {@link cvCoxPath}. */
+export interface CvCoxPathOptions extends CoxPathOptions {
+  /** The number of folds (default 5). */
+  readonly folds?: number
+  /**
+   * How a penalty is scored on the held-out folds: `'verweij'` (default), the cross-validated partial likelihood
+   * per held-out event, or `'concordance'`, Harrell's C of the held-out scores. Higher is better in both.
+   */
+  readonly criterion?: 'verweij' | 'concordance'
+  /** The key of the shuffle that makes the folds. */
+  readonly key?: Key
+}
+
+/** The cross-validated path. */
+export interface CvCoxPath {
+  readonly lambdas: readonly number[]
+  /** The mean score of each penalty over the folds (higher is better). */
+  readonly mean: readonly number[]
+  /** The standard error of the mean over the folds. */
+  readonly se: readonly number[]
+  /** The penalty with the best mean score, and its index. */
+  readonly best: number
+  readonly bestIndex: number
+  /** The largest penalty whose mean is within one standard error of the best, and its index. */
+  readonly oneSe: number
+  readonly oneSeIndex: number
+  /** The path on the whole sample over the same penalties. */
+  readonly path: CoxPath
+}
+
+function partialLogLikelihood(data: CoxData, beta: readonly number[]): number {
+  const s = sortedData(data, false)
+  const eta = scores(s.columns, Float64Array.from(beta), s.plan.n)
+  return working(s.plan, s.time, s.stratum, eta).logLikelihood
+}
+
+function subset(data: CoxData, rows: Int32Array): CoxData {
+  const n = data.sample.n
+  const indices = Array.from(rows)
+  const column = (values: ArrayLike<number>, width: number) =>
+    take(fromStorage(Float64Array.from(values), width === 1 ? [n] : [n, width], 'float64'), indices, 0)
+  return coxData(column(data.sample.time, 1), column(data.sample.event, 1), column(data.x, data.p), {
+    strata: column(data.strata, 1),
+    names: data.names,
+  })
+}
+
+/**
+ * Choose the penalty of {@link coxPath} by K-fold cross-validation: the path is fitted on the whole sample to fix the
+ * grid, then refitted on each training fold, and every penalty is scored on the held-out fold. With `'verweij'` the score
+ * is `(l(beta_-f) - l_-f(beta_-f)) / d_f`, the partial log-likelihood of the whole sample minus that of the training
+ * fold at the fold's coefficients, per event `d_f` of the fold, which gives every fold's risk sets their full size; with
+ * `'concordance'` it is Harrell's C of the held-out scores. The best penalty maximises the mean, and `oneSe` is the
+ * largest penalty within one standard error of it.
+ *
+ * @param data - The data from `coxData`.
+ * @param options - The path options, `folds`, `criterion` and `key`.
+ * @returns The penalties, the mean and standard error of the scores, the best and one-standard-error penalties and the whole-sample path.
+ * @throws OmaiError with code `value` when there are fewer events than folds.
+ * @example
+ * ```ts
+ * import { coxData, cvCoxPath } from 'omai-engine/survival'
+ * const time = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+ * const x = [[0.1], [0.9], [0.3], [1.5], [1.1], [2.0], [0.2], [1.7], [0.6], [1.3]]
+ * const cv = cvCoxPath(coxData(time, undefined, x), { nLambda: 4, folds: 2 })
+ * cv.mean.length // => 4
+ * ```
+ */
+export function cvCoxPath(data: CoxData, options: CvCoxPathOptions = {}): CvCoxPath {
+  const folds = options.folds ?? 5
+  const criterion = options.criterion ?? 'verweij'
+  const path = coxPath(data, options)
+  const lambdas = path.lambdas
+  const n = data.sample.n
+  let events = 0
+  for (let i = 0; i < n; i++) events += data.sample.event[i] ?? 0
+  if (events < folds) throw new OmaiError('value', `cvCoxPath: ${events} events for ${folds} folds`)
+  const splits = splitIndices(kFold(folds, { shuffle: true }), { n }, options.key ?? makeKey(0))
+  const scoresByFold = splits.map((split) => {
+    const train = subset(data, split.train)
+    const test = subset(data, split.test)
+    let testEvents = 0
+    for (let i = 0; i < test.sample.n; i++) testEvents += test.sample.event[i] ?? 0
+    const fold = coxPath(train, { ...options, lambdas })
+    return fold.coefs.map((beta) => {
+      if (criterion === 'verweij') {
+        if (testEvents === 0) return Number.NaN
+        return (partialLogLikelihood(data, beta) - partialLogLikelihood(train, beta)) / testEvents
+      }
+      const risk = Array.from({ length: test.sample.n }, (_, i) =>
+        beta.reduce((sum, b, j) => sum + b * (test.x[i * test.p + j] ?? 0), 0),
+      )
+      try {
+        return concordanceIndex(test.sample.time, test.sample.event, risk).concordance
+      } catch {
+        return Number.NaN
+      }
+    })
+  })
+  const mean: number[] = []
+  const se: number[] = []
+  for (let k = 0; k < lambdas.length; k++) {
+    const v = scoresByFold.map((row) => row[k] ?? Number.NaN).filter((x) => !Number.isNaN(x))
+    const m = v.reduce((a, b) => a + b, 0) / Math.max(1, v.length)
+    mean.push(m)
+    se.push(v.length > 1 ? Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1) / v.length) : Number.NaN)
+  }
+  let bestIndex = 0
+  for (let k = 1; k < mean.length; k++)
+    if ((mean[k] ?? Number.NEGATIVE_INFINITY) > (mean[bestIndex] ?? 0)) bestIndex = k
+  const floor = (mean[bestIndex] ?? 0) - (se[bestIndex] ?? 0)
+  const oneSeIndex = Math.max(
+    0,
+    mean.findIndex((m) => m >= floor),
+  )
+  return {
+    lambdas,
+    mean,
+    se,
+    best: lambdas[bestIndex] ?? Number.NaN,
+    bestIndex,
+    oneSe: lambdas[oneSeIndex] ?? Number.NaN,
+    oneSeIndex,
+    path,
+  }
+}
