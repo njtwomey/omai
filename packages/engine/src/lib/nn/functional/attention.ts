@@ -77,7 +77,10 @@ export function maskedSoftmax(logits: TensorLike, mask: TensorLike): Value {
   const masked = where(m, z, Number.NEGATIVE_INFINITY)
   const top = max(masked, -1, true)
   const shift = where(isfinite(top), top, 0)
-  const e = where(m, exp(sub(z, shift)), 0)
+  // A masked score can sit far above the row's largest allowed one, where exp overflows: the forward value is dropped by
+  // the outer where, but the backward pass would multiply a zero gradient by infinity and fill the gradients with NaN. So
+  // masked scores are replaced by the shift (exp 1, no gradient) before the exp.
+  const e = where(m, exp(sub(where(m, z, shift), shift)), 0)
   const total = sum(e, -1, true)
   return div(e, where(equal(total, 0), 1, total))
 }
