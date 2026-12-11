@@ -108,7 +108,8 @@ describe('the semi-implicit guide on a bimodal density', () => {
   })
 
   it('places mass on both modes, with weights within 0.1 of the grid, where a mean-field normal takes one', {
-    timeout: 120_000,
+    // 29 s on a laptop; the CI runners have taken 123 s on a busy shard.
+    timeout: 300_000,
   }, () => {
     const guide = autoSemiImplicit(bimodal, { inner: 50, hiddenDim: 32, noiseDim: 1 })
     const r = fitted(guide, 16)

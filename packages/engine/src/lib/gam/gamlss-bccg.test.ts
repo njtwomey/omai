@@ -101,6 +101,25 @@ describe.each([
   })
 })
 
+describe('the classical cg algorithm on another draw', () => {
+  // On this draw the smoothing parameters that cycles two to eight chose from a poor working model sent the fit off a cliff
+  // (a deviance of 4123 against 3498), and it did not come back in a hundred cycles: a cycle that raises the Laplace
+  // criterion now keeps its smoothing parameters.
+  const { x, y } = simulate({ mu, sigma, nu }, 600, 9)
+  const model = extendedModel(x, y, families.gamlssExtended('bccg'), [
+    [s(0, { k: 10 })],
+    [s(0, { k: 6 })],
+    [s(0, { k: 4 })],
+  ])
+
+  it('converges to the deviance of the Newton fit', { timeout: 120_000 }, () => {
+    const newton = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'newton' })
+    const cg = fitGamlss(model, { ...GAMLSS_DEFAULTS, mode: 'cg' })
+    expect(cg.converged).toBe(true)
+    expect((cg.globalDeviance - newton.globalDeviance) / newton.globalDeviance).toBeLessThan(0.005)
+  })
+})
+
 describe('the start and the guard of the Box-Cox family', () => {
   it('starts at the log-normal limit: the geometric mean and a power of zero', () => {
     const family = families.gamlssExtended('bccg')

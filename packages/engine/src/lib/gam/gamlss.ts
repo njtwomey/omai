@@ -299,45 +299,61 @@ export function gamlssAlgorithm(
             return stateOf(Float64Array.from(model.start), rho, 0, false)
           },
     step: (s, ctx) => {
-      let beta = Float64Array.from(s.beta)
-      const rho = [...s.logLambda]
-      const before = penalisedValue(model, beta, rho, aux)
-      for (const { from, to } of groups) {
-        const ev = likelihood.evaluate(beta, aux)
-        const { sub, index } = restrict(structure, from, to)
-        if (reml && index.length > 0) {
-          const chosen = chooseRho(
-            (r) => workingModel(p, from, to, beta, ev.gradient, ev.information, sub, r).value,
-            index.map((r) => rho[r] ?? 0),
-          )
-          index.forEach((r, i) => {
-            rho[r] = chosen[i] ?? rho[r] ?? 0
-          })
-        }
-        const blockRho = index.map((r) => rho[r] ?? 0)
-        const startValue = penalisedValue(model, beta, rho, aux)
-        // The plain Newton step first, with the step-halving line search. When no length of it improves the penalised
-        // log-likelihood (the information far from the optimum is a poor model of the surface: a start at the family's
-        // starting values), the information is damped on its diagonal (Levenberg-Marquardt) until a step does.
-        let accepted: Float64Array<ArrayBuffer> | undefined
-        for (const damping of NEWTON_DAMPING) {
-          const information = damping === 0 ? ev.information : damped(ev.information, p, from, to, damping)
-          const { target } = workingModel(p, from, to, beta, ev.gradient, information, sub, blockRho)
-          let a = 1
-          for (let tries = 0; tries < (damping === 0 ? 30 : 8); tries++) {
-            const next = Float64Array.from(beta)
-            for (let i = 0; i < to - from; i++)
-              next[from + i] = (beta[from + i] ?? 0) + a * ((target[i] ?? 0) - (beta[from + i] ?? 0))
-            const value = penalisedValue(model, next, rho, aux)
-            if (Number.isFinite(value) && value >= startValue - 1e-12 * (Math.abs(startValue) + 1)) {
-              accepted = next
-              break
-            }
-            a /= 2
+      const before = penalisedValue(model, Float64Array.from(s.beta), s.logLambda, aux)
+      // One cycle of the algorithm, choosing the smoothing parameters of each block or keeping them where they are.
+      const cycle = (choose: boolean): { beta: Float64Array<ArrayBuffer>; rho: number[] } => {
+        let beta = Float64Array.from(s.beta)
+        const rho = [...s.logLambda]
+        for (const { from, to } of groups) {
+          const ev = likelihood.evaluate(beta, aux)
+          const { sub, index } = restrict(structure, from, to)
+          if (choose && reml && index.length > 0) {
+            const chosen = chooseRho(
+              (r) => workingModel(p, from, to, beta, ev.gradient, ev.information, sub, r).value,
+              index.map((r) => rho[r] ?? 0),
+            )
+            index.forEach((r, i) => {
+              rho[r] = chosen[i] ?? rho[r] ?? 0
+            })
           }
-          if (accepted !== undefined) break
+          const blockRho = index.map((r) => rho[r] ?? 0)
+          const startValue = penalisedValue(model, beta, rho, aux)
+          // The plain Newton step first, with the step-halving line search. When no length of it improves the penalised
+          // log-likelihood (the information far from the optimum is a poor model of the surface: a start at the family's
+          // starting values), the information is damped on its diagonal (Levenberg-Marquardt) until a step does.
+          let accepted: Float64Array<ArrayBuffer> | undefined
+          for (const damping of NEWTON_DAMPING) {
+            const information = damping === 0 ? ev.information : damped(ev.information, p, from, to, damping)
+            const { target } = workingModel(p, from, to, beta, ev.gradient, information, sub, blockRho)
+            let a = 1
+            for (let tries = 0; tries < (damping === 0 ? 30 : 8); tries++) {
+              const next = Float64Array.from(beta)
+              for (let i = 0; i < to - from; i++)
+                next[from + i] = (beta[from + i] ?? 0) + a * ((target[i] ?? 0) - (beta[from + i] ?? 0))
+              const value = penalisedValue(model, next, rho, aux)
+              if (Number.isFinite(value) && value >= startValue - 1e-12 * (Math.abs(startValue) + 1)) {
+                accepted = next
+                break
+              }
+              a /= 2
+            }
+            if (accepted !== undefined) break
+          }
+          if (accepted !== undefined) beta = accepted
         }
-        if (accepted !== undefined) beta = accepted
+        return { beta, rho }
+      }
+      let { beta, rho } = cycle(true)
+      // The smoothing parameters a cycle chooses from a working model far from the optimum can be wild (a power that the
+      // data barely inform asks for almost no penalty), and the line search only compares fits at the new parameters, so
+      // the fit can fall off a cliff and not come back. A cycle that raises the Laplace criterion of the whole model
+      // above where it started therefore keeps the smoothing parameters it had, and moves only the coefficients.
+      if (reml && m > 0 && s.iteration > 0) {
+        const worse = (c: number): boolean => !(c <= s.criterion + 1e-8 * (Math.abs(s.criterion) + 1))
+        if (worse(summarise(beta, rho).criterion)) {
+          const kept = cycle(false)
+          if (summarise(kept.beta, kept.rho).criterion < summarise(beta, rho).criterion) ({ beta, rho } = kept)
+        }
       }
       const { after } = summarise(beta, rho)
       const dRho = rho.reduce((acc, v, r) => Math.max(acc, Math.abs(v - (s.logLambda[r] ?? 0))), 0)
