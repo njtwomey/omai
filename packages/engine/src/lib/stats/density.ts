@@ -11,6 +11,7 @@ import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { bandwidthCriterionFunctions } from './_bandwidth.ts'
 import { maximiseSmooth } from './_optimise.ts'
 import { mat, normCdf, rowsOf, sample, vec } from './_util.ts'
+import { bandwidthImprovedSheatherJones, bandwidthSheatherJones } from './bandwidth-plugin.ts'
 import { iqr } from './quantiles.ts'
 
 /**
@@ -151,9 +152,16 @@ export interface KdeBoundary {
 export interface KdeOptions {
   /**
    * `'scott'` (default) or `'silverman'` factors, a numeric factor, or (univariate only) a cross-validated bandwidth
-   * `'cv-likelihood'` or `'cv-least-squares'`.
+   * `'cv-likelihood'` or `'cv-least-squares'`, or a plug-in bandwidth, `'sheather-jones'` (R's `bw.SJ`, solve the
+   * equation) or `'isj'` (the improved Sheather-Jones of Botev et al.).
    */
-  readonly bandwidth?: 'scott' | 'silverman' | 'cv-likelihood' | 'cv-least-squares' | number
+  readonly bandwidth?: 'scott' | 'silverman' | 'cv-likelihood' | 'cv-least-squares' | 'sheather-jones' | 'isj' | number
+  /**
+   * The kernel covariance `[D, D]` itself (a bandwidth matrix H, so the estimate is the mixture of N(x_i, H)), instead of
+   * a factor times the data covariance; not with `bandwidth`. `factor` then reports (det H / det S)^(1 / 2D) for the
+   * data covariance S.
+   */
+  readonly bandwidthMatrix?: TensorLike
   /** Observation weights (normalised to sum to one). */
   readonly weights?: TensorLike
   /** Boundary correction (univariate only). */
@@ -166,7 +174,7 @@ export interface GaussianKde {
   readonly n: number
   /** Effective sample size (sum w)^2 / sum w^2. */
   readonly neff: number
-  /** The bandwidth factor multiplying the data covariance's square root. */
+  /** The bandwidth factor multiplying the data covariance's square root (for a given bandwidth matrix, its equivalent). */
   readonly factor: number
   /** The kernel covariance: the (weighted) data covariance times factor^2. */
   readonly covariance: Tensor
@@ -219,19 +227,44 @@ export function gaussianKde(data: TensorLike, options: KdeOptions = {}): Gaussia
           (w[i] ?? 0) * ((m.data[i * d + a] ?? 0) - (mu[a] ?? 0)) * ((m.data[i * d + b] ?? 0) - (mu[b] ?? 0))
   for (let k = 0; k < d * d; k++) C[k] = (C[k] ?? 0) / (1 - w2)
   const bw = options.bandwidth ?? 'scott'
-  let factor: number
-  if (typeof bw === 'number') factor = bw
-  else if (bw === 'scott') factor = scottFactor(neff, d)
-  else if (bw === 'silverman') factor = silvermanFactor(neff, d)
-  else {
-    if (d !== 1) throw new OmaiError('value', 'gaussianKde: cross-validated bandwidths are univariate')
-    const h = bandwidthCrossValidation(m.data, { method: bw === 'cv-likelihood' ? 'likelihood' : 'least-squares' })
-    factor = h / Math.sqrt(C[0] ?? 1)
+  const given = options.bandwidthMatrix === undefined ? undefined : rowsOf('gaussianKde', options.bandwidthMatrix)
+  if (given !== undefined) {
+    if (options.bandwidth !== undefined)
+      throw new OmaiError('value', 'gaussianKde: give a bandwidth or a bandwidthMatrix, not both')
+    if (given.rows !== d || given.cols !== d)
+      throw new OmaiError('shape', `gaussianKde: the bandwidth matrix must be ${d} by ${d}`)
   }
+  const bandwidthFactor = (rule: NonNullable<KdeOptions['bandwidth']>): number => {
+    if (typeof rule === 'number') return rule
+    if (rule === 'scott') return scottFactor(neff, d)
+    if (rule === 'silverman') return silvermanFactor(neff, d)
+    if (d !== 1) throw new OmaiError('value', `gaussianKde: the ${rule} bandwidth is univariate`)
+    let h: number
+    if (rule === 'sheather-jones') h = bandwidthSheatherJones(m.data)
+    else if (rule === 'isj') h = bandwidthImprovedSheatherJones(m.data)
+    else h = bandwidthCrossValidation(m.data, { method: rule === 'cv-likelihood' ? 'likelihood' : 'least-squares' })
+    return h / Math.sqrt(C[0] ?? 1)
+  }
+  let factor = 1
+  if (given === undefined) factor = bandwidthFactor(bw)
   if (!(factor > 0)) throw new OmaiError('value', 'gaussianKde: the bandwidth factor must be positive')
-  const cov = Float64Array.from(C, (v) => v * factor * factor)
+  const cov = given === undefined ? Float64Array.from(C, (v) => v * factor * factor) : Float64Array.from(given.data)
   const { factor: U, info } = dpotrf(cov, d)
-  if (info !== 0) throw new OmaiError('singular', 'gaussianKde: the data covariance is singular')
+  if (info !== 0)
+    throw new OmaiError(
+      'singular',
+      given === undefined
+        ? 'gaussianKde: the data covariance is singular'
+        : 'gaussianKde: the bandwidth matrix is not positive definite',
+    )
+  if (given !== undefined) {
+    // The factor equivalent to the matrix: (det H / det S)^(1 / 2d), from the diagonals of the two Cholesky factors.
+    const data = dpotrf(Float64Array.from(C), d)
+    if (data.info !== 0) throw new OmaiError('singular', 'gaussianKde: the data covariance is singular')
+    let logRatio = 0
+    for (let i = 0; i < d; i++) logRatio += Math.log((U[i * d + i] ?? 1) / (data.factor[i * d + i] ?? 1))
+    factor = Math.exp(logRatio / d)
+  }
   // Lower Cholesky factor L = U^T; log normaliser log((2 pi)^(d/2) det L).
   let logNorm = (d / 2) * Math.log(2 * Math.PI)
   for (let i = 0; i < d; i++) logNorm += Math.log(U[i * d + i] ?? 1)

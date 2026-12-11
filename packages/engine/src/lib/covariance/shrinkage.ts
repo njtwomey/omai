@@ -17,6 +17,7 @@ import {
   matrixView,
 } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
+import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { bool, choice, dict, real } from '../space/index.ts'
 import {
   type CovarianceOptions,
@@ -26,7 +27,7 @@ import {
   type ShrunkCovariance,
   shrunkCovariance,
 } from '../stats/index.ts'
-import { fromStorage, item, type Tensor, type TensorLike, toArray } from '../tensor/index.ts'
+import { eye, fromStorage, item, type Tensor, type TensorLike, toArray, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 
 export { type CovarianceOptions, empiricalCovariance, ledoitWolf, oas, type ShrunkCovariance, shrunkCovariance }
@@ -85,11 +86,17 @@ export function squaredMahalanobis(
 ): number[] {
   const d = location.length
   const m = matrixView(x, 'mahalanobis', { nFeatures: d })
+  // The precision flattened once and each row centred once: the same products in the same order, without the double
+  // indexing of the nested arrays in the innermost loop (n x d^2 of them: 16 million for a 400 x 200 sample).
+  const flat = new Float64Array(d * d)
+  for (let a = 0; a < d; a++) for (let b = 0; b < d; b++) flat[a * d + b] = precision[a]?.[b] ?? 0
+  const centred = new Float64Array(d)
   return Array.from({ length: m.n }, (_, i) => {
+    for (let a = 0; a < d; a++) centred[a] = (m.data[i * d + a] ?? 0) - (location[a] ?? 0)
     let s = 0
     for (let a = 0; a < d; a++) {
-      const da = (m.data[i * d + a] ?? 0) - (location[a] ?? 0)
-      for (let b = 0; b < d; b++) s += da * (precision[a]?.[b] ?? 0) * ((m.data[i * d + b] ?? 0) - (location[b] ?? 0))
+      const da = centred[a] ?? 0
+      for (let b = 0; b < d; b++) s += da * (flat[a * d + b] ?? 0) * (centred[b] ?? 0)
     }
     return Math.max(0, s)
   })
@@ -186,6 +193,31 @@ export interface CovarianceHyper {
   readonly assumeCentered?: boolean
 }
 
+/**
+ * The inverse of a covariance matrix by its Cholesky factor when the matrix is positive definite and well conditioned
+ * (the smallest pivot at least a ten-thousandth of the largest), else the pseudo-inverse by the SVD. The factor costs a
+ * third of d^3 operations where the SVD costs several times that: 200 by 200, 5 ms against 200 ms. The two agree where
+ * the matrix is well conditioned.
+ */
+function precisionOf(covariance: readonly (readonly number[])[]): number[][] {
+  const d = covariance.length
+  const { factor, info } = dpotrf(covariance.flat(), d)
+  if (info === 0) {
+    let lo = Number.POSITIVE_INFINITY
+    let hi = 0
+    for (let i = 0; i < d; i++) {
+      const pivot = factor[i * d + i] ?? 0
+      lo = Math.min(lo, pivot)
+      hi = Math.max(hi, pivot)
+    }
+    if (lo >= 1e-4 * hi) {
+      const inverse = dpotrs(factor, toFlat(eye(d)), d, d)
+      return Array.from({ length: d }, (_, i) => Array.from(inverse.subarray(i * d, (i + 1) * d)))
+    }
+  }
+  return toArray(linalg.pinv(covariance)) as number[][]
+}
+
 function computeCovarianceState(x: TensorLike, h: Required<CovarianceHyper>, done: boolean): CovarianceState {
   const m = matrixView(x, 'covariance', { minSamples: 2 })
   const options = { assumeCentered: h.assumeCentered }
@@ -210,7 +242,7 @@ function computeCovarianceState(x: TensorLike, h: Required<CovarianceHyper>, don
         for (let i = 0; i < m.n; i++) s += m.data[i * m.d + j] ?? 0
         return s / m.n
       })
-  const precision = toArray(linalg.pinv(covariance)) as number[][]
+  const precision = precisionOf(covariance)
   const logdet = item(linalg.slogdet(covariance).logabsdet)
   return { location, covariance, precision, shrinkage, logdet, done }
 }

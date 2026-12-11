@@ -30,6 +30,32 @@ function bestKMeans(
 }
 
 /**
+ * A clustering of rows into k groups for the validity indices: the labels of the rows (any integers; a negative label is
+ * noise), given the key for its randomness. The default is k-means with k-means++ starts.
+ */
+export type Clusterer = (x: number[][], k: number, key: Key) => readonly number[]
+
+/** The pooled within-cluster sum of squared distances to the cluster means, for rows with labels (noise labels are ignored). */
+function pooledDispersion(rows: readonly number[][], labels: readonly number[]): number {
+  const sums = new Map<number, { n: number; total: number[] }>()
+  for (const [i, l] of labels.entries()) {
+    if (l < 0) continue
+    const row = rows[i] as number[]
+    const entry = sums.get(l) ?? { n: 0, total: row.map(() => 0) }
+    entry.n += 1
+    for (const [q, v] of row.entries()) entry.total[q] = (entry.total[q] ?? 0) + v
+    sums.set(l, entry)
+  }
+  let dispersion = 0
+  for (const [i, l] of labels.entries()) {
+    const entry = sums.get(l)
+    if (l < 0 || entry === undefined) continue
+    for (const [q, v] of (rows[i] as number[]).entries()) dispersion += (v - (entry.total[q] ?? 0) / entry.n) ** 2
+  }
+  return dispersion
+}
+
+/**
  * The elbow curve: k-means inertia for each number of clusters, for choosing k by eye.
  *
  * @param x - Points `[n, d]`.
@@ -72,12 +98,14 @@ export interface GapStatistic {
 /**
  * The gap statistic (Tibshirani, Walther and Hastie 2001): for each k, how much further the log within-cluster
  * dispersion of k-means on the data falls below its expectation on uniform reference data over the bounding box of
- * the data. The chosen k is the smallest with gap(k) >= gap(k + 1) - se(k + 1).
+ * the data. The chosen k is the smallest with gap(k) >= gap(k + 1) - se(k + 1). Any clusterer can be scored through
+ * `options.cluster` (hierarchical, spectral, a mixture): the dispersion is then the pooled within-cluster sum of squares of
+ * the labels it returns.
  *
  * @param x - Points `[n, d]`.
  * @param ks - The numbers of clusters to try, ascending.
  * @param key - Randomness for the reference data and the starts.
- * @param options - Reference datasets (default 10) and starts per fit (default 3).
+ * @param options - Reference datasets (default 10), starts per fit (default 3, k-means only) and `cluster`, a {@link Clusterer} (default k-means).
  * @returns The dispersions, gaps and the chosen k.
  * @index function Gap statistic for choosing the number of clusters.
  * @example
@@ -94,7 +122,7 @@ export function gapStatistic(
   x: TensorLike,
   ks: readonly number[],
   key: Key,
-  options: { readonly references?: number; readonly nInit?: number } = {},
+  options: { readonly references?: number; readonly nInit?: number; readonly cluster?: Clusterer } = {},
 ): GapStatistic {
   const m = matrixView(x, 'gapStatistic', { minSamples: 2 })
   const b = options.references ?? 10
@@ -107,8 +135,12 @@ export function gapStatistic(
   const highs = Array.from({ length: m.d }, (_, q) =>
     maxOf(Array.from({ length: m.n }, (_, i) => m.data[i * m.d + q] ?? 0)),
   )
-  const logW = (data: TensorLike, k: number, kk: Key): number =>
-    Math.log(Math.max(bestKMeans(data, k, kk, nInit).inertia, Number.MIN_VALUE))
+  const dispersionOf = (data: number[][], k: number, kk: Key): number =>
+    options.cluster === undefined
+      ? bestKMeans(data, k, kk, nInit).inertia
+      : pooledDispersion(data, options.cluster(data, k, kk))
+  const logW = (data: number[][], k: number, kk: Key): number =>
+    Math.log(Math.max(dispersionOf(data, k, kk), Number.MIN_VALUE))
   const rows = toRows(m.data, m.n, m.d)
   const logDispersion = ks.map((k, i) => logW(rows, k, foldIn(key, i)))
   const refs = Array.from({ length: b }, (_, r) => {
@@ -150,7 +182,8 @@ export interface StabilityIndex {
  * @param x - Points `[n, d]`.
  * @param ks - The numbers of clusters to try.
  * @param key - Randomness for the subsamples and starts.
- * @param options - Pairs of subsamples (default 10), the fraction of rows in each (default 0.8) and starts per fit (default 2).
+ * @param options - Pairs of subsamples (default 10), the fraction of rows in each (default 0.8), starts per fit (default 2,
+ *   k-means only) and `cluster`, a {@link Clusterer} to score instead of k-means.
  * @returns The stability per k and the best k.
  * @example
  * ```ts
@@ -164,7 +197,12 @@ export function stabilityIndex(
   x: TensorLike,
   ks: readonly number[],
   key: Key,
-  options: { readonly pairs?: number; readonly fraction?: number; readonly nInit?: number } = {},
+  options: {
+    readonly pairs?: number
+    readonly fraction?: number
+    readonly nInit?: number
+    readonly cluster?: Clusterer
+  } = {},
 ): StabilityIndex {
   const m = matrixView(x, 'stabilityIndex', { minSamples: 4 })
   const pairs = options.pairs ?? 10
@@ -175,18 +213,14 @@ export function stabilityIndex(
       const kp = foldIn(key, ki * pairs + p)
       const a = Array.from(subsample(foldIn(kp, 0), m.n, size).data)
       const b = Array.from(subsample(foldIn(kp, 1), m.n, size).data)
-      const la = bestKMeans(
-        a.map((i) => rows[i] as number[]),
-        k,
-        foldIn(kp, 2),
-        options.nInit ?? 2,
-      ).labels
-      const lb = bestKMeans(
-        b.map((i) => rows[i] as number[]),
-        k,
-        foldIn(kp, 3),
-        options.nInit ?? 2,
-      ).labels
+      const rowsA = a.map((i) => rows[i] as number[])
+      const rowsB = b.map((i) => rows[i] as number[])
+      const labelsOf = (subset: number[][], kk: Key): readonly number[] =>
+        options.cluster === undefined
+          ? bestKMeans(subset, k, kk, options.nInit ?? 2).labels
+          : options.cluster(subset, k, kk)
+      const la = labelsOf(rowsA, foldIn(kp, 2))
+      const lb = labelsOf(rowsB, foldIn(kp, 3))
       const posA = new Map(a.map((i, r) => [i, r]))
       const shared = b.flatMap((i, r) =>
         posA.has(i) ? [[la[posA.get(i) as number] as number, lb[r] as number] as const] : [],

@@ -1918,14 +1918,23 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   Greenwood interval), `medianAbsoluteDeviation`.
 - `expectile.ts`: `expectile`, the exact tau-expectile of a weighted sample along an axis (the companion of `quantile`).
 - `histograms.ts`: `histogram`, `histogramBinEdges` (auto, Freedman-Diaconis, Scott, Sturges, Doane, Rice, sqrt,
-  Knuth), `histogram2d`, `binnedStatistic`.
+  Knuth, `'cv'` by least-squares cross-validation, `{ quantiles: m }` for equal-count bins), `histogram2d`,
+  `binnedStatistic`.
 - `correlation.ts`: `pearson`, `spearman`, `kendallTau` (tau-b and tau-c, O(n log n), exact null without ties), `cov`
   (frequency and analytic weights), `corrcoef`, `partialCorrelation`, `pointBiserial`, `distanceCorrelation`, each with
   intervals. metrics' `pearsonCorrelation`, `spearmanCorrelation` and `kendallTau` delegate here. dists'
   `kendallTauMatrix` (copula fitting, in `dists`) keeps a private tau-b because dists cannot import stats.
 - `covariance.ts`: `empiricalCovariance`, `ledoitWolf`, `oas`, `shrunkCovariance`.
 - `density.ts`: `gaussianKde` (univariate and multivariate, weights, boundary reflection, resampling), `scottFactor`,
-  `silvermanFactor`, `bandwidthScott`, `bandwidthSilverman`, `bandwidthCriterion`, `bandwidthCrossValidation`.
+  `silvermanFactor`, `bandwidthScott`, `bandwidthSilverman`, `bandwidthCriterion`, `bandwidthCrossValidation`; the
+  `bandwidth` slot also takes `'sheather-jones'` and `'isj'`, and `bandwidthMatrix` gives the kernel covariance itself.
+- `bandwidth-plugin.ts`: `bandwidthSheatherJones` (R's `bw.SJ`: solve-the-equation and direct plug-in, exact pair sums or
+  binned), `densityFunctional` (psi_4 and psi_6), `bandwidthImprovedSheatherJones` (Botev's diffusion rule on the cosine
+  transform). `bandwidth-matrix.ts`: `bandwidthMatrix` (scalar, diagonal and full classes by Scott, Silverman or
+  least-squares cross-validation). `kernel-density.ts`: `kde` (Gaussian, Epanechnikov and top-hat kernels, scalar or full
+  bandwidth), `knnDensity` (k over n times the ball volume, leave-one-out without queries), `variableKde` (Abramson
+  sample-point bandwidths from a pilot). `noise-contrastive.ts`: `noiseContrastiveEstimation` and `rankingNce`
+  (`newtonMle` with the solver slot).
 - `ranks.ts`: `rankdata`, `ranksOf`, `tieCounts`, `tieCorrection`, `tieTerm`.
 - `transforms.ts`: `boxcox`, `yeojohnson` (maximum-likelihood lambda: `boxcoxNormmax`, `yeojohnsonNormmax`, log
   likelihoods), inverses, `standardise`.
@@ -5590,7 +5599,11 @@ the distance-based ones take a `metric` from `distances` (or `'precomputed'`, th
   `getSubmatrix`; `bicluster/labels` and `bicluster/order` paths). `datasets#makeBiclusters` and `makeCheckerboard`
   are the truth. Not offered: the mini-batch k-means option.
 - `validity.ts`: the choice of k: `kmeansElbow`, `gapStatistic` (Tibshirani's rule over uniform references) and
-  `stabilityIndex` (adjusted Rand agreement of clusterings of subsamples). `_support.ts` is private to the folder (it holds
+  `stabilityIndex` (adjusted Rand agreement of clusterings of subsamples); the last two take a `cluster` callback
+  (`Clusterer`, `(rows, k, key) => labels`) to score any clusterer, with the pooled within-cluster sum of squares of its
+  labels as the dispersion. `tendency.ts` is `hopkinsStatistic` (uniform reference points over the data's box or over its
+  principal-axis box, `kNearest` distances). `stability.ts` is `clusterwiseStability` (Hennig's cluster-wise Jaccard
+  stability and dissolution counts under bootstrap or subsampling, any clusterer closed over its k). `_support.ts` is private to the folder (it holds
   `matrixMemo`, the small memo keyed by a matrix's values, and `concreteRows`).
 
 oracle: scikit-learn KMeans with fixed initial centres (`methods/cluster/kmeans` fixture, kept at its old path, also
@@ -6352,6 +6365,9 @@ methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stump
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
 `boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`.
+`gradientBoostingSurvival` is the same loop on targets `[time, event]` with the Cox partial likelihood or an AFT
+likelihood as the loss (`_survival-loss.ts`, from `survival`'s `coxScoreDerivatives` and `aftLocationDerivatives`), the
+fitted model keeping Breslow's baseline for `predictSurvival`.
 `histogram-boosting.ts` plugs a histogram grower into the same loop: features binned as scikit-learn (`binFeatures`),
 leaf-wise growth, the subtraction trick, missing values to the better side (`boost/bins`). `cyclic.ts` is the cyclic
 booster of explainable boosting machines (moved from `explain/glassbox.ts`, which re-exports it): `cyclicBoosting` is an
@@ -6609,8 +6625,9 @@ built from: `stats/smoothing`, `dists` (families, links), `learn`, `numerics`, `
 ### 4.52 `covariance/`: covariance and precision matrices (scikit-learn covariance)
 
 `shrinkage.ts` wraps `stats/covariance.ts` (`empiricalCovariance`, `shrunkCovariance`, `ledoitWolf`, `oas`: not
-duplicated here) as `covarianceEstimator` on the iterative base, with the location, covariance, precision (by
-pseudo-inverse), shrinkage intensity, `mahalanobis` (squared distances) and `score` (the mean Gaussian log likelihood)
+duplicated here) as `covarianceEstimator` on the iterative base, with the location, covariance, precision (by Cholesky
+factor when the covariance is positive definite and well conditioned, else by pseudo-inverse: 200 by 200 took 200 ms
+by SVD), shrinkage intensity, `mahalanobis` (squared distances) and `score` (the mean Gaussian log likelihood)
 verbs; `squaredMahalanobis`, `mahalanobisDistances` and `mahalanobisRecord` (an `anomalyScores` record against the 97.5%
 chi-squared quantile) are the helpers. `robust.ts` is FastMCD (Rousseeuw and Van Driessen): `cStepAlgorithm` (one
 concentration step per step, the determinant falling), `fastMcdAlgorithm` (random `h`-subsets screened by two C-steps in
@@ -6618,6 +6635,13 @@ concentration step per step, the determinant falling), `fastMcdAlgorithm` (rando
 the 97.5% quantile with the Croux-Haesbroeck factor), `minCovDet` and `ellipticEnvelope` (the Mahalanobis detector over
 `'mcd'`, `'empirical'`, `'shrunk'`, `'ledoit-wolf'` or `'oas'`, thresholded at the contamination quantile; it uses the
 outlier verbs of `anomaly`, so `covariance` imports `anomaly` and `anomaly` never imports `covariance`).
+`regularise.ts` thresholds, bands and tapers a covariance (`regulariseCovariance`: hard, soft, adaptive and SCAD, on
+the covariance or the correlation scale; band and taper by lag) and chooses the level by Bickel and Levina's random
+splitting (`selectThreshold`). `poet.ts` is POET (`poetCovariance`: K principal components plus a thresholded residual,
+K given or by eigenvalue ratio or the Bai-Ng criterion; `poetAlgorithm`, `poetEstimator` on the iterative base).
+`scatter.ts` is Tyler's M-estimator (`tylerScatter`) and Maronna's general one (`mEstimatorScatter`, with
+`studentTWeight` and `huberWeight`), about a median, the mean, a point or a jointly estimated location. `portfolio.ts`
+has `minimumVarianceWeights` and `portfolioRisk`, the downstream check of a covariance estimate.
 `graphical-lasso.ts` is the graphical lasso by block coordinate descent as scikit-learn does it (each column's lasso
 through `optim`'s `lassoCoordinateDescent` in the Gram form, factored by Cholesky; the duality gap as the stopping rule),
 `graphicalLassoAlgorithm`, `graphicalLasso` and `graphicalLassoEstimator`, whose exposition is a `regularisationPath`
@@ -6779,7 +6803,20 @@ log-normal, log-logistic, exponential) on the same slot, with `aftPredictSurviva
 `cox.ts` also has the Schoenfeld and martingale residuals. `concordance.ts` is Harrell's C (`concordanceIndex`, with pair
 counts, taken in O(n log n) by a Fenwick tree over the ranks of the scores). `prediction.ts` scores predictions under censoring with inverse-probability-of-censoring weights: the
 censoring distribution (`censoringSurvival`), the Brier score and its integral (`brierScore`, `integratedBrierScore`)
-and Uno's cumulative/dynamic AUC (`cumulativeDynamicAuc`). The planted generator is `survivalData` of
+and Uno's cumulative/dynamic AUC (`cumulativeDynamicAuc`). `cox-loss.ts` is the Cox partial likelihood as a loss of risk
+scores (`coxLoss` with a `coxLossPlan`, Breslow or Efron ties, strata, differentiable in the scores; `coxLossObjective`
+for `nn.fit`; `breslowBaseline`, which `coxPh` shares; `coxScoreDerivatives`, the closed-form gradient and Hessian
+diagonal), and `aft-loss.ts` the AFT log-likelihood as a function of each subject's location (`aftLocationDerivatives`);
+both feed `gradientBoostingSurvival` of `ensembles`. `uno-concordance.ts` is Uno's censoring-weighted C (`unoConcordance`,
+O(n log n)). `person-period.ts` expands subjects into interval rows (`personPeriod`, censored interval kept, dropped or
+half-weighted) and fits the discrete hazard on them (`discreteHazard`, logit or cloglog, a smooth problem with the solver
+as a slot). `cumulative-incidence.ts` is the Aalen-Johansen estimate under competing risks (`cumulativeIncidence`).
+`cox-path.ts` is the elastic-net Cox path (`coxPath`: proximal Newton rounds with closed-form working weights, active-set
+coordinate descent, a penalty factor per covariate) with its cross-validation (`cvCoxPath`: Verweij's partial likelihood or
+concordance, best and one-standard-error penalties). `random-survival-forest.ts` is the random survival forest
+(`randomSurvivalForest`, `survivalForestAlgorithm`: one bootstrap tree per step, log-rank or log-rank-score splits over
+random thresholds, Nelson-Aalen leaves, mortality, out-of-bag mortality and concordance, permutation importance). The
+planted generator is `survivalData` of
 `datasets` (Weibull or exponential proportional hazards and log-normal AFT with known coefficients), which the tests
 use.
 

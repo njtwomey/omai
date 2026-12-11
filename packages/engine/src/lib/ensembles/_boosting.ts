@@ -17,7 +17,8 @@ import {
 import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, permutation } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { aftPredictSurvival, baselineHazardAt, concordanceIndex } from '../survival/index.ts'
+import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -33,6 +34,16 @@ import {
 import { type GrowOptions, growTree, type MaxFeatures, type TreeData } from '../trees/grow.ts'
 import { applyTree, type FittedTree, treeFeatureImportances } from '../trees/tree.ts'
 import { stagesFromRun } from './_stages.ts'
+import {
+  aftErrorOf,
+  isSurvivalLoss,
+  type SurvivalFit,
+  type SurvivalLoss,
+  type SurvivalTargets,
+  survivalFit,
+  survivalLossSpec,
+  survivalTargets,
+} from './_survival-loss.ts'
 
 /** Losses for regression. */
 export type RegressionLoss = 'squared_error' | 'absolute_error' | 'huber' | 'quantile' | 'poisson'
@@ -51,7 +62,9 @@ export interface GradientBoostingHyper {
   readonly subsample: number
   readonly maxFeatures: MaxFeatures
   readonly maxLeafNodes?: number
-  readonly loss: RegressionLoss | ClassificationLoss
+  readonly loss: RegressionLoss | ClassificationLoss | SurvivalLoss
+  /** The scale `sigma` of the error of an `aft_*` survival loss (default 1). */
+  readonly sigma?: number
   /** The quantile of the quantile loss and the Huber cutoff quantile (default 0.9). */
   readonly alpha: number
   /** `friedman`: leaf values by the loss's own line search; `newton`: second-order leaves with penalty `l2`. */
@@ -77,6 +90,8 @@ export type GradientBoostingParams = {
   readonly loss: string
   readonly classes: number[]
   readonly nFeatures: number
+  /** A survival loss: the baseline hazard of the Cox model or the scale of the AFT error. */
+  readonly survival?: SurvivalFit
 }
 
 /** Verbs and facts of a fitted gradient-boosting model. */
@@ -90,6 +105,8 @@ export interface GradientBoostingVerbs extends Verbs, FittedFacts {
   readonly stagedDecisionFunction: (x: TensorLike) => Float64Array[]
   readonly nFeaturesIn: number
   readonly featureImportances: readonly number[]
+  /** Survival loss only: the survival function at each of the given times for each row, `[m, times]`. */
+  readonly predictSurvival?: (x: TensorLike, times: ArrayLike<number>) => Tensor
 }
 
 /** The state of the boosting algorithm. */
@@ -149,9 +166,58 @@ export function rawOf(
   return { m, f }
 }
 
+/** The verbs of a model fitted with a survival loss: the risk score or the median time, and survival curves. */
+function survivalVerbs(p: GradientBoostingParams, survival: SurvivalFit): GradientBoostingVerbs {
+  const cox = p.loss === 'cox'
+  const error = aftErrorOf(p.loss as SurvivalLoss)
+  const scores = (x: TensorLike): Float64Array => rawOf(p, x).f
+  const importances = new Array<number>(p.nFeatures).fill(0)
+  const trees = p.stages.flat()
+  for (const t of trees)
+    for (const [j, v] of treeFeatureImportances(t).entries()) importances[j] = (importances[j] ?? 0) + v / trees.length
+  const distribution = error === 'normal' ? 'lognormal' : error === 'logistic' ? 'loglogistic' : 'weibull'
+  const median = error === 'extreme' ? Math.log(Math.log(2)) : 0
+  const predict = (x: TensorLike): Tensor => {
+    const f = scores(x)
+    return fromStorage(cox ? f : f.map((v) => Math.exp(v + survival.sigma * median)), [f.length], 'float64')
+  }
+  return {
+    predict,
+    decisionFunction: (x: TensorLike) => fromStorage(scores(x), [scores(x).length], 'float64'),
+    stagedDecisionFunction: (x: TensorLike) => p.stages.map((_, s) => rawOf(p, x, s + 1).f),
+    nFeaturesIn: p.nFeatures,
+    featureImportances: importances,
+    predictSurvival: (x: TensorLike, times: ArrayLike<number>): Tensor => {
+      const f = scores(x)
+      const out = new Float64Array(f.length * times.length)
+      for (let i = 0; i < f.length; i++)
+        for (let j = 0; j < times.length; j++) {
+          const t = times[j] ?? 0
+          out[i * times.length + j] = cox
+            ? Math.exp(-baselineHazardAt({ baseline: [survival.baseline] }, t) * Math.exp(f[i] ?? 0))
+            : (aftPredictSurvival(
+                { distribution, intercept: f[i] ?? 0, beta: [], scale: survival.sigma },
+                [],
+                [t],
+              )[0] ?? 0)
+        }
+      return fromStorage(out, [f.length, times.length], 'float64')
+    },
+    score: (data: LearnData) => {
+      const t = toFlat(asTensor(data.y ?? []))
+      const m = t.length / 2
+      const time = t.filter((_, i) => i % 2 === 0)
+      const event = t.filter((_, i) => i % 2 === 1)
+      const risk = toFlat(predict(data.x))
+      return concordanceIndex(time, event, risk.slice(0, m), { score: cox ? 'risk' : 'time' }).concordance
+    },
+  }
+}
+
 export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs {
   const classifier = p.classes.length > 0
   const k = p.init.length
+  if (p.survival !== undefined) return survivalVerbs(p, p.survival)
   const proba = (x: TensorLike): Tensor => {
     const { m, f } = rawOf(p, x)
     return fromStorage(probabilities(f, m, k, p.classes.length, p.loss), [m, p.classes.length], 'float64')
@@ -215,7 +281,12 @@ export function lossSpec(
   y: ArrayLike<number>,
   w: ArrayLike<number>,
   classes: number,
+  survival?: SurvivalTargets,
 ): LossSpec {
+  if (isSurvivalLoss(h.loss)) {
+    if (survival === undefined) throw new OmaiError('value', 'gradientBoosting: a survival loss needs targets [n, 2]')
+    return survivalLossSpec(h, survival)
+  }
   const n = y.length
   const kind = h.loss
   const ws = (rows: readonly number[]): number[] => rows.map((r) => w[r] ?? 0)
@@ -483,11 +554,17 @@ export function boostingAlgorithm(
   const n = m.n
   if (data.y === undefined) throw new OmaiError('value', `${name}: needs targets y`)
   const labels = classifier ? encodeLabels(data.y, name, n) : undefined
-  const y = labels === undefined ? targetVector(data.y, name, n) : Float64Array.from(labels.codes)
+  const survival = isSurvivalLoss(h.loss) ? survivalTargets(data.y, name, n) : undefined
+  const y =
+    survival !== undefined
+      ? survival.time
+      : labels === undefined
+        ? targetVector(data.y, name, n)
+        : Float64Array.from(labels.codes)
   const w = sampleWeightsOf(data.weights, n, name)
   const classes = labels?.classes.length ?? 0
   if (classifier && classes < 2) throw new OmaiError('value', `${name}: needs two classes`)
-  const loss = lossSpec(h, y, w, classes)
+  const loss = lossSpec(h, y, w, classes, survival)
   if (h.leaves === 'newton' && loss.hessian === undefined)
     throw new OmaiError('value', `${name}: Newton leaves need a smooth loss, not ${h.loss}`)
   const k = loss.k
@@ -623,8 +700,23 @@ export function boostingEstimator(
   classifier: boolean,
   defaults: GradientBoostingHyper,
   makeGrower: GrowerFactory = exactGrower,
+  survivalTarget = false,
 ): GradientBoostingEstimator {
   const classesOf = (data: LearnData): readonly number[] => (classifier ? encodeLabels(data.y ?? [], name).classes : [])
+  // The targets of a fit: the vector the losses read, and the times and events of a survival loss.
+  const targetsOf = (
+    data: LearnData,
+    h: GradientBoostingHyper,
+  ): { readonly y: Float64Array; readonly survival?: SurvivalTargets } => {
+    const n = rowsOf(data.x)
+    if (survivalTarget || isSurvivalLoss(h.loss)) {
+      const survival = survivalTargets(data.y ?? [], name, n)
+      return { y: survival.time, survival }
+    }
+    return {
+      y: classifier ? Float64Array.from(encodeLabels(data.y ?? [], name).codes) : targetVector(data.y ?? [], name),
+    }
+  }
   return iterative<GradientBoostingHyper, BoostingState, GradientBoostingParams, GradientBoostingVerbs, BoostingPath>(
     {
       name,
@@ -647,22 +739,26 @@ export function boostingEstimator(
           leaves: choice(['friedman', 'newton'] as const, { default: h.leaves, label: 'leaf values' }),
           loss: classifier
             ? choice(['log_loss', 'exponential'] as const, { default: h.loss as ClassificationLoss })
-            : choice(['squared_error', 'absolute_error', 'huber', 'quantile', 'poisson'] as const, {
-                default: h.loss as RegressionLoss,
-              }),
+            : survivalTarget
+              ? choice(['cox', 'aft_normal', 'aft_logistic', 'aft_extreme'] as const, {
+                  default: h.loss as SurvivalLoss,
+                })
+              : choice(['squared_error', 'absolute_error', 'huber', 'quantile', 'poisson'] as const, {
+                  default: h.loss as RegressionLoss,
+                }),
         }),
       algorithm: (data, h) => boostingAlgorithm(data, h, classifier, name, makeGrower),
       params: (state, data, h) => {
         const w = sampleWeightsOf(data.weights, rowsOf(data.x), name)
-        const labels = classifier ? encodeLabels(data.y ?? [], name) : undefined
-        const y = labels === undefined ? targetVector(data.y ?? [], name) : Float64Array.from(labels.codes)
+        const { y, survival } = targetsOf(data, h)
         return {
-          init: lossSpec(h, y, w, classesOf(data).length).init(),
+          init: lossSpec(h, y, w, classesOf(data).length, survival).init(),
           stages: state.stages.map((s) => [...s]),
           learningRate: h.learningRate,
           loss: h.loss,
           classes: [...classesOf(data)],
           nFeatures: matrixView(data.x, name, { allowNaN: true }).d,
+          ...(survival === undefined ? {} : { survival: survivalFit(h, survival, state.f) }),
         }
       },
       verbs: (p) => boostingVerbs(p),
@@ -700,11 +796,15 @@ export function boostingEstimator(
               'the model’s raw prediction at this stage on given points (args: x, default the training rows)',
             compute: (state, args) => {
               const a = (args ?? {}) as { readonly x?: number[][] }
-              const y = classifier
-                ? Float64Array.from(encodeLabels(data.y ?? [], name).codes)
-                : targetVector(data.y ?? [], name)
+              const { y, survival } = targetsOf(data, h)
               const p: GradientBoostingParams = {
-                init: lossSpec(h, y, sampleWeightsOf(data.weights, y.length, name), classesOf(data).length).init(),
+                init: lossSpec(
+                  h,
+                  y,
+                  sampleWeightsOf(data.weights, y.length, name),
+                  classesOf(data).length,
+                  survival,
+                ).init(),
                 stages: state.stages.map((s) => [...s]),
                 learningRate: h.learningRate,
                 loss: h.loss,
