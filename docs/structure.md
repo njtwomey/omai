@@ -5028,6 +5028,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   matrix fixed by a key) and `HashGridEncoding` (the table is the parameter), each with an `outputDim`.
 - `module/siren.ts`: `SineLayer` (sin(omega0 (W x + b)) with the paper's initialisation: first layer U(-1/n, 1/n), later
   U(+-sqrt(6/n)/omega0)) and `siren(widths)`.
+- `module/linear-self-attention.ts`: `LinearSelfAttention` (the softmax-free layer z_j <- z_j + (1/n) P Z^T Z Q z_j of the
+  in-context regression theory, heads, trailing query tokens that are not attended to), `linearSelfAttentionStack`,
+  `queryReadout` and `lsaGradientDescent` (the parameters under which L layers are exactly L steps of gradient descent on the
+  prompt, von Oswald et al.).
 - `module/vision.ts`: `Upsample`, `UpsamplingNearest2d`, `UpsamplingBilinear2d`, `PixelShuffle`, `PixelUnshuffle`,
   the padding modules (`ZeroPad`, `ConstantPad`, `ReflectionPad`, `ReplicationPad`, `CircularPad`, 1-D to 3-D),
   `PatchEmbedding`, `SpatialTransformer`.
@@ -8803,6 +8807,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   and induction heads (`inductionHeads`).
 - `task-distributions.ts`: distributions over tasks for meta-learning: `sineTasks` (the few-shot sine regression
   benchmark of Finn et al., with its truth function) and `fewShotTasks` (a distribution as a support-and-query sampler).
+- `in-context-regression.ts`: real-valued prompts of in-context linear regression: `linearRegressionPrompts` (tokens
+  (x_i, y_i) and a query (x_q, 0), targets, the tasks), and the learners it is compared to, `promptRidge` (least squares or the
+  Bayes penalty) and `promptGradientDescent`.
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
   (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
