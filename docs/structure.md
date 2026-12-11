@@ -5836,6 +5836,16 @@ estimates to a power), the `adaptiveLasso` estimator, `adaptiveLassoPath` (least
 and `relaxedLasso` (lasso support, refit with phi times the penalty). `sgd.ts` is `sgdRegressor` (`SGDRegressor`: squared,
 Huber and epsilon-insensitive losses, L2, L1 by the cumulative penalty and elastic-net penalties, three schedules, one epoch
 per step; `sgdAlgorithm`, `sgdLearningRate`).
+`offset` is a field of `LearnData` beside `weights`: a known term added to the linear predictor of a GLM (log exposure for counts).
+`linearModel` and `negativeBinomialRegression` read it (`designOf(data, who, { offset: true })`; every other linear estimator refuses
+it), `takeData` and `makeScorer` carry it through resampling and scoring, and the prediction verbs take their own
+`{ offset }`. `negative-binomial.ts` is `negativeBinomialRegression` (NB2 with the dispersion fixed or estimated by the profile
+likelihood over log alpha, its standard error from the profile's curvature, a Poisson likelihood-ratio test with the
+boundary correction) and `overdispersionTest` (Cameron and Trivedi's regression, nb2 or nb1). `glm-diagnostics.ts` is
+`glmResiduals` (response, Pearson, deviance and randomised quantile residuals) and `glmInfluence` (leverage, standardised
+residual and Cook's distance from the IRLS weights). `glm-path.ts` is `glmPath` (the glmnet path for any GLM family:
+standardised columns, warm starts, penalty factors, offset) and `cvGlmPath` (held-out deviance, best and
+one-standard-error penalties). Tests use statsmodels numbers written out.
 
 `zero-inflated.ts` is count regression for excess zeros: `countProblemOf` (counts, the count design and the zero-part
 design, whose features are `'constant'`, `'all'` or a list), `countModelObjective` (the negative log-likelihood and its

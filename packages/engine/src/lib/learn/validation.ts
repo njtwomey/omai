@@ -493,5 +493,6 @@ export function takeData<D extends LearnData>(data: D, rows: ArrayLike<number>):
     x: take(data.x),
     ...(data.y === undefined ? {} : { y: take(data.y) }),
     ...(data.weights === undefined ? {} : { weights: take(data.weights) }),
+    ...(data.offset === undefined ? {} : { offset: take(data.offset) }),
   }
 }

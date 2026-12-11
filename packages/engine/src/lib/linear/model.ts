@@ -23,7 +23,7 @@ import {
 } from '../learn/index.ts'
 import { glmSolvers } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
-import { primalOf, stack, sub, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
+import { primalOf, stack, sub, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import { type Design, designOf, designPredictor, linearPredictor, vectorTensor } from './design.ts'
 import { glmCovariance, waldTable } from './inference.ts'
 import { penaltyFactorsOf } from './penalty-factor.ts'
@@ -84,18 +84,28 @@ export type LinearModelParams = {
 
 /** Verbs of a fitted linear model. */
 export interface LinearModelVerbs {
-  /** The mean response g^{-1}(x beta + b). */
-  readonly predict: (x: TensorLike) => Tensor
-  /** The linear predictor x beta + b. */
-  readonly decisionFunction: (x: TensorLike) => Tensor
+  /** The mean response g^{-1}(x beta + b + offset); the offset is zero unless given. */
+  readonly predict: (x: TensorLike, options?: PredictOptions) => Tensor
+  /** The linear predictor x beta + b + offset. */
+  readonly decisionFunction: (x: TensorLike, options?: PredictOptions) => Tensor
   /** The family's distribution of the response at each row. */
-  readonly predictDistribution: (x: TensorLike) => Distribution
+  readonly predictDistribution: (x: TensorLike, options?: PredictOptions) => Distribution
+  /** The response family of the model (its variance function, deviance and laws). */
+  readonly family: DispersionFamily
+  /** The link of the model. */
+  readonly link: Link
   /** Binomial family only: the probabilities of classes 0 and 1 at each row, `[n, 2]` (scikit-learn's `predict_proba`). */
   readonly predictProba?: (x: TensorLike) => Tensor
   /** Binomial family only: the classes `[0, 1]`, the column order of `predictProba`. */
   readonly classes?: readonly number[]
   readonly nFeaturesIn: number
   readonly featureImportances: number[]
+}
+
+/** What the prediction verbs of a generalised linear model take beside the features. */
+export interface PredictOptions {
+  /** A known offset `[m]` added to the linear predictor of each new row (log exposure for counts); default none. */
+  readonly offset?: TensorLike
 }
 
 /** A fitted linear model. */
@@ -155,7 +165,7 @@ export function fitLinear(
   options: FitOptions & { readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number } },
   who: string,
 ): LinearFit {
-  const full = designOf(data, who)
+  const full = designOf(data, who, { offset: true })
   const { family, link } = familyOf(h)
   if (!(h.alpha >= 0) || !(h.l1Ratio >= 0 && h.l1Ratio <= 1))
     throw new OmaiError('value', `${who}: alpha must be >= 0 and l1Ratio in [0, 1]`)
@@ -243,12 +253,22 @@ function expand(coef: number[], kept: readonly number[] | undefined, d: number):
 /** The verbs of a fitted linear model, from its parameters. */
 export function linearVerbs(p: LinearModelParams, h: LinearModelHyper, who: string): LinearModelVerbs {
   const { family, link } = familyOf(h)
-  const eta = (x: TensorLike): Tensor => vectorTensor(linearPredictor(x, p.coef, p.intercept, who))
-  const predict = (x: TensorLike): Tensor => vectorTensor(toFlat(primalOf(link.inverse(eta(x)))))
+  const eta = (x: TensorLike, options: PredictOptions = {}): Tensor => {
+    const linear = linearPredictor(x, p.coef, p.intercept, who)
+    if (options.offset === undefined) return vectorTensor(linear)
+    const offset = toVector(options.offset, `${who}: offset`)
+    if (offset.length !== linear.length)
+      throw new OmaiError('shape', `${who}: ${offset.length} offsets for ${linear.length} rows`)
+    return vectorTensor(linear.map((v, i) => v + (offset[i] ?? 0)))
+  }
+  const predict = (x: TensorLike, options: PredictOptions = {}): Tensor =>
+    vectorTensor(toFlat(primalOf(link.inverse(eta(x, options)))))
   return {
     predict,
     decisionFunction: eta,
-    predictDistribution: (x) => family.distribution(link.inverse(eta(x)), p.scale),
+    predictDistribution: (x, options) => family.distribution(link.inverse(eta(x, options)), p.scale),
+    family,
+    link,
     ...(h.family === 'binomial'
       ? {
           predictProba: (x: TensorLike): Tensor => {

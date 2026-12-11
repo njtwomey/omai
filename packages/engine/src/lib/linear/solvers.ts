@@ -135,9 +135,10 @@ export function chooseSolver(problem: GlmDesignProblem): {
 
 /** The penalised objective of a problem at given coefficients. */
 export function glmObjective(problem: GlmDesignProblem, coef: ArrayLike<number>, intercept: number): number {
-  const { x, y, w } = problem.design
+  const { x, y, w, offset } = problem.design
   const eta = new Float64Array(x.n)
-  for (let i = 0; i < x.n; i++) eta[i] = intercept + ddot(x.data.subarray(i * x.d, (i + 1) * x.d), coef)
+  for (let i = 0; i < x.n; i++)
+    eta[i] = intercept + (offset?.[i] ?? 0) + ddot(x.data.subarray(i * x.d, (i + 1) * x.d), coef)
   const mu = problem.link.inverse(vectorTensor(eta))
   const deviance = toFlat(primalOf(problem.family.deviance(vectorTensor(y), mu, vectorTensor(w))))[0] ?? 0
   let l1 = 0
@@ -172,6 +173,7 @@ export function factoryProblem(problem: GlmDesignProblem, start?: SolveOptions['
     x: fromStorage(x.data, [x.n, x.d], 'float64'),
     y,
     weights: w,
+    ...(problem.design.offset === undefined ? {} : { offset: problem.design.offset }),
     family: problem.family,
     link: problem.link,
     fitIntercept: problem.fitIntercept,
@@ -466,14 +468,14 @@ export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions =
 
 /** The elastic-net IRLS: Fisher scoring with coordinate descent inside for the L1 part (glmnet's proximal Newton step). */
 function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions = {}): Algorithm<IrlsState> {
-  const { x, y, w } = problem.design
+  const { x, y, w, offset } = problem.design
   const s = sumOf(w)
   const tol = options.tol ?? 1e-10
   const l1 = problem.alpha * problem.l1Ratio
   const yT = vectorTensor(y)
   const etaOf = (coef: ArrayLike<number>, b: number): Float64Array => {
     const eta = new Float64Array(x.n)
-    for (let i = 0; i < x.n; i++) eta[i] = b + ddot(x.data.subarray(i * x.d, (i + 1) * x.d), coef)
+    for (let i = 0; i < x.n; i++) eta[i] = b + (offset?.[i] ?? 0) + ddot(x.data.subarray(i * x.d, (i + 1) * x.d), coef)
     return eta
   }
   return {
@@ -515,7 +517,11 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
       const muFlat = toFlat(primalOf(mu))
       const ww = Float64Array.from(toFlat(primalOf(problem.family.irlsWeights(mu, problem.link, vectorTensor(w)))))
       const gp = toFlat(primalOf(problem.link.derivative(mu)))
-      const z = Float64Array.from(eta, (e, i) => e + ((y[i] ?? 0) - (muFlat[i] ?? 0)) * (gp[i] ?? 0))
+      // The working response without the offset: the weighted regression on x then estimates the slopes and intercept.
+      const z = Float64Array.from(
+        eta,
+        (e, i) => e - (offset?.[i] ?? 0) + ((y[i] ?? 0) - (muFlat[i] ?? 0)) * (gp[i] ?? 0),
+      )
       const working: Design = { x, y: z, w: ww }
       const solved =
         l1 > 0
@@ -571,7 +577,7 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
  * @returns The solution.
  */
 export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOptions = {}): GlmSolution {
-  const { x, y, w } = problem.design
+  const { x, y, w, offset } = problem.design
   const s = sumOf(w)
   const d = x.d
   const cols = d + (problem.fitIntercept ? 1 : 0)
@@ -588,8 +594,10 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
   const wT = vectorTensor(w)
   const l2 = problem.alpha * (1 - problem.l1Ratio)
   const l1 = problem.alpha * problem.l1Ratio
+  const offsetT = offset === undefined ? undefined : vectorTensor(offset)
   const f = (p: Value): Value => {
-    const mu = problem.link.inverse(matmul(a, p))
+    const linear = matmul(a, p)
+    const mu = problem.link.inverse(offsetT === undefined ? linear : add(linear, offsetT))
     const dev = mul(problem.family.deviance(yT, mu, wT), 1 / (2 * s))
     return l2 > 0 ? add(dev, mul(sum(square(mul(p, mask))), l2 / 2)) : dev
   }

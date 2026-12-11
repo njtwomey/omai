@@ -104,7 +104,12 @@ export function makeScorer(
     response,
     score: (fitted, data) => {
       const y = requireTargets(data, name)
-      let out = requireVerb(fitted, response, name)(data.x)
+      const verb = requireVerb(fitted, response, name)
+      // A model with an offset needs it to predict: its verbs take it as a second argument, the others ignore it.
+      let out =
+        data.offset === undefined
+          ? verb(data.x)
+          : (verb as (x: TensorLike, o: { readonly offset: TensorLike }) => Tensor)(data.x, { offset: data.offset })
       if (response !== 'predict' && options.positiveColumn === true) out = positive(out)
       const extra: Record<string, unknown> = { ...(options.metricOptions ?? {}) }
       if (data.weights !== undefined) extra['sampleWeight'] = data.weights
