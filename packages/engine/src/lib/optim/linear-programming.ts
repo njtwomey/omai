@@ -170,12 +170,15 @@ function ranging(
   const xb = Float64Array.from({ length: m }, (_, i) => tableau[i * width + N] ?? 0)
   const position = new Map<number, number>()
   for (const [i, r] of rowIds.entries()) position.set(r, i)
+  // The basis matrix is factored once for every right-hand side: column `at` of its inverse is the response to a unit move.
+  const identity = new Float64Array(m * m)
+  for (let i = 0; i < m; i++) identity[i * m + i] = 1
+  const inverse = solveDense(bmat, identity, m, m)
   const rhsRange = (r: number, value: number, sign: number): [number, number] => {
     const at = position.get(r)
     if (at === undefined) return [Number.NaN, Number.NaN]
-    const e = new Float64Array(m)
-    e[at] = sign
-    const beta = solveDense(bmat, e, m)
+    const beta = new Float64Array(m)
+    for (let i = 0; i < m; i++) beta[i] = sign * (inverse[i * m + at] ?? 0)
     let lo = -Infinity
     let hi = Infinity
     for (let i = 0; i < m; i++) {
