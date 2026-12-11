@@ -7,6 +7,7 @@
 export * from './agent.ts'
 export * from './bandits.ts'
 export * from './buffers.ts'
+export * from './constrained.ts'
 export * from './env.ts'
 export * from './evaluation.ts'
 export * from './exploration.ts'

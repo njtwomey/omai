@@ -9,7 +9,7 @@
 import { argminOf, type Json, meanOf, minOf, OmaiError } from '../base/index.ts'
 import { adam, chain, clipByGlobalNorm } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
-import type { Agent, Env, EnvModel, Step, Transition } from '../rl/index.ts'
+import { type Agent, type Env, type EnvModel, lagrangeStep, type Step, type Transition } from '../rl/index.ts'
 import type { MetricChannel } from '../trace/index.ts'
 import type { Spaces } from './_common.ts'
 import {
@@ -154,16 +154,8 @@ export function lagrangianPpo<A extends PolicyAction = PolicyAction>(
     objective: (i: ObjectiveInputs) => ppoClipObjective(i.logProb, i.oldLogProb, i.advantages, clipRange),
   }
 
-  const multiplier = (s: LagrangianPpoState, jc: number) => {
-    const error = jc - limit
-    if (pid === undefined) return { lagrange: Math.max(0, s.lagrange + lr * error), integral: s.integral }
-    const integral = Math.max(0, s.integral + error)
-    const derivative = Math.max(0, jc - s.previousCost)
-    return {
-      lagrange: Math.max(0, (pid.kp ?? 0.1) * error + (pid.ki ?? 0.01) * integral + (pid.kd ?? 0) * derivative),
-      integral,
-    }
-  }
+  const multiplier = (s: LagrangianPpoState, jc: number) =>
+    lagrangeStep(s, jc, limit, { rate: lr, ...(pid === undefined ? {} : { pid }) })
 
   const update = (s: LagrangianPpoState, k: Key): LagrangianPpoState => {
     const batch = prepareRollout(net, s.params, s.pending, gamma, lambda, costOf)
