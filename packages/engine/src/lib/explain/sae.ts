@@ -20,6 +20,7 @@ import {
   matmul,
   mean,
   mul,
+  oneHot,
   primalOf,
   relu,
   square,
@@ -28,6 +29,7 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
+  topk,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -116,18 +118,13 @@ const rowsNormalised = (m: Float64Array, rows: number, cols: number): Float64Arr
   return out
 }
 
-/** The mask keeping each row's `k` largest entries. */
-function topkMask(pre: Value, k: number): Tensor {
-  const flat = toFlat(primalOf(pre))
-  const [n = 1, h = 1] = pre.shape
-  const mask = new Float64Array(n * h)
-  for (let i = 0; i < n; i++) {
-    const idx = Array.from({ length: h }, (_, j) => j).sort(
-      (a, b) => (flat[i * h + b] as number) - (flat[i * h + a] as number) || a - b,
-    )
-    for (const j of idx.slice(0, k)) mask[i * h + j] = 1
-  }
-  return fromStorage(mask, [n, h], 'float64')
+/**
+ * The mask keeping each row's `k` largest entries (ties to the lower index). The indices come from `topk`, a bounded
+ * heap selection (O(h log k) per row, no sort of the row), and the mask is the sum of their one-hot rows.
+ */
+function topkMask(pre: Value, k: number): Value {
+  const h = pre.shape[1] ?? 1
+  return sum(oneHot(topk(primalOf(pre), k, -1).indices, h), 1)
 }
 
 function code(p: SaeParams, x: Value, mode: 'l1' | 'topk', k: number): Value {

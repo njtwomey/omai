@@ -2,12 +2,30 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { sparseDictionary } from '../datasets/index.ts'
 import { key } from '../random/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { eye, fromStorage, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { dictionaryRecovery, saeAlgorithm, saeDecode, saeEncode } from './index.ts'
 
 const plant = generate(sparseDictionary, { key: key(4), knobs: { n: 800, features: 6, dim: 8, sparsity: 0.8 } })
 const truth = plant.truth.extra?.['dictionary'] as number[][]
+
+describe('top-k code', () => {
+  it('keeps the k largest pre-activations of each row, ties to the lower index', () => {
+    const p = { encoder: eye(5), encoderBias: zeros([5]), decoder: eye(5), decoderBias: zeros([5]) }
+    const x = tensor([
+      [3, 1, 4, 1, 5],
+      [2, 2, 2, 2, 2],
+      [-1, -2, 0.5, -3, 0],
+    ])
+    expect(toArray(saeEncode(p, x, { sparsity: 'topk', k: 2 }))).toEqual([
+      [0, 0, 4, 0, 5],
+      [2, 2, 0, 0, 0],
+      [0, 0, 0.5, 0, 0],
+    ])
+    // More than the width keeps every positive entry.
+    expect((toArray(saeEncode(p, x, { sparsity: 'topk', k: 9 })) as number[][])[0]).toEqual([3, 1, 4, 1, 5])
+  })
+})
 
 describe('sparse autoencoder', () => {
   it('recovers a planted dictionary with the L1 penalty', { timeout: 30000 }, () => {
