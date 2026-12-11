@@ -300,20 +300,22 @@ export function gamlssAlgorithm(
           },
     step: (s, ctx) => {
       const before = penalisedValue(model, Float64Array.from(s.beta), s.logLambda, aux)
-      // One cycle of the algorithm, choosing the smoothing parameters of each block or keeping them where they are.
-      const cycle = (choose: boolean): { beta: Float64Array<ArrayBuffer>; rho: number[] } => {
+      // One cycle of the algorithm, with the smoothing parameters of each block moved the fraction `move` of the way from where
+      // they were to the ones its working model chooses (0 keeps them).
+      const cycle = (move: number): { beta: Float64Array<ArrayBuffer>; rho: number[] } => {
         let beta = Float64Array.from(s.beta)
         const rho = [...s.logLambda]
         for (const { from, to } of groups) {
           const ev = likelihood.evaluate(beta, aux)
           const { sub, index } = restrict(structure, from, to)
-          if (choose && reml && index.length > 0) {
+          if (move > 0 && reml && index.length > 0) {
             const chosen = chooseRho(
               (r) => workingModel(p, from, to, beta, ev.gradient, ev.information, sub, r).value,
               index.map((r) => rho[r] ?? 0),
             )
             index.forEach((r, i) => {
-              rho[r] = chosen[i] ?? rho[r] ?? 0
+              const from0 = s.logLambda[r] ?? 0
+              rho[r] = from0 + move * ((chosen[i] ?? from0) - from0)
             })
           }
           const blockRho = index.map((r) => rho[r] ?? 0)
@@ -343,16 +345,24 @@ export function gamlssAlgorithm(
         }
         return { beta, rho }
       }
-      let { beta, rho } = cycle(true)
+      let { beta, rho } = cycle(1)
       // The smoothing parameters a cycle chooses from a working model far from the optimum can be wild (a power that the
       // data barely inform asks for almost no penalty), and the line search only compares fits at the new parameters, so
-      // the fit can fall off a cliff and not come back. A cycle that raises the Laplace criterion of the whole model
-      // above where it started therefore keeps the smoothing parameters it had, and moves only the coefficients.
-      if (reml && m > 0 && s.iteration > 0) {
-        const worse = (c: number): boolean => !(c <= s.criterion + 1e-8 * (Math.abs(s.criterion) + 1))
-        if (worse(summarise(beta, rho).criterion)) {
-          const kept = cycle(false)
-          if (summarise(kept.beta, kept.rho).criterion < summarise(beta, rho).criterion) ({ beta, rho } = kept)
+      // the fit can fall off a cliff and not come back. The cycle is therefore held to the Laplace criterion of the whole
+      // model, the objective of the Newton iteration: if it ends above where it started, the smoothing parameters move
+      // half, a quarter and none of the way to the chosen ones, and the first cycle that does not raise it is taken (the
+      // lowest of them when none does).
+      if (reml && m > 0 && Number.isFinite(s.criterion)) {
+        const limit = s.criterion + 1e-8 * (Math.abs(s.criterion) + 1)
+        let best = summarise(beta, rho).criterion
+        for (const move of [0.5, 0.25, 0]) {
+          if (best <= limit) break
+          const tried = cycle(move)
+          const criterion = summarise(tried.beta, tried.rho).criterion
+          if (criterion < best || Number.isNaN(best)) {
+            ;({ beta, rho } = tried)
+            best = criterion
+          }
         }
       }
       const { after } = summarise(beta, rho)

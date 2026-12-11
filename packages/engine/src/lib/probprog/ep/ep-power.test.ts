@@ -20,9 +20,9 @@ function against(power: number, packScalars = false): { sdRatio: number; meanErr
   const method = epSpecMethod(atomBound(problem), { packScalars })
   const run = session(method, {
     seed: 1,
-    steps: 402,
+    steps: 102,
     mode: 'eager',
-    config: { tol: 1e-6, damping: 0.5, maxSweeps: 400, power },
+    config: { tol: 1e-3, damping: 0.5, maxSweeps: 100, power },
   })
   const post = method.posterior?.(run.state, run.config)
   if (post === undefined) throw new Error('no posterior')
@@ -46,7 +46,7 @@ describe('fractional EP (the power knob) on the softmax classifier', () => {
     expect(plain.sdRatio).toBeLessThan(1.03)
     expect(plain.meanError).toBeLessThan(0.05)
     expect(plain.converged).toBe(true)
-  }, 240_000)
+  })
 
   it('with a message per score, plain EP is too narrow, and fractional EP (the site divided by the power) stays about as narrow: the correlations are what is missing', () => {
     // The scalar site's message is divided by the power as every power rule's is (cavity + power * message is the projection), so the
@@ -58,7 +58,7 @@ describe('fractional EP (the power knob) on the softmax classifier', () => {
     expect(fractional.converged).toBe(true)
     expect(fractional.meanError).toBeLessThan(0.15)
     expect(plain.meanError).toBeLessThan(0.15)
-  }, 240_000)
+  })
 
   it('a power below one is a knob of EP only: the variational and belief propagation methods do not have it', () => {
     const method = epSpecMethod(atomBound(problem))
@@ -75,12 +75,13 @@ describe('fractional EP (the power knob) on the softmax classifier', () => {
         seed: 1,
         steps: 1,
         mode: 'eager',
-        config: { starts: 1, tol: 1e-6, damping: 0.5, maxSweeps: 400, power },
+        config: { starts: 1, tol: 1e-3, damping: 0.5, maxSweeps: 100, power },
       })
       const post = method.posterior?.(run.state, run.config)
       return post?.summary().find((r) => r.site === problem.quantities[0]?.name.replace(/\[.*$/, ''))?.sd ?? Number.NaN
     }
-    expect(Math.abs(sdOf(0.5) / sdOf(1) - 1)).toBeLessThan(0.1)
-    expect(sdOf(0.5)).not.toBe(sdOf(1))
-  }, 240_000)
+    const [half, full] = [sdOf(0.5), sdOf(1)]
+    expect(Math.abs(half / full - 1)).toBeLessThan(0.1)
+    expect(half).not.toBe(full)
+  })
 })

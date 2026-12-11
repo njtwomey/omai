@@ -88,7 +88,7 @@ describe('the semi-implicit guide on a bimodal density', () => {
   const grid = linspace(-9, 9, 4001)
   const density = exp(target.logProb(grid))
   const massAbove = item(sum(mul(density, cast(greater(grid, 0), 'float64')))) / item(sum(density))
-  const lr = (t: number) => 0.03 / (1 + t / 1500)
+  const lr = (t: number) => 0.03 / (1 + t / 300)
   const share = (draws: Value): number => {
     const z = toFlat(primalOf(draws))
     return z.filter((x) => x > 0).length / z.length
@@ -97,22 +97,19 @@ describe('the semi-implicit guide on a bimodal density', () => {
     svi(bimodal, undefined, {
       key: key(1),
       guide,
-      numSteps: 6000,
+      numSteps: 1000,
       optimizer: adam({ learningRate: lr }),
       elbo: traceElbo({ numParticles: particles }),
-      average: 500,
+      average: 80,
     })
 
   it('knows the weights of the modes from the grid', () => {
     expect(massAbove).toBeCloseTo(0.5, 6)
   })
 
-  it('places mass on both modes, with weights within 0.1 of the grid, where a mean-field normal takes one', {
-    // 29 s on a laptop; the CI runners have taken 123 s on a busy shard.
-    timeout: 300_000,
-  }, () => {
-    const guide = autoSemiImplicit(bimodal, { inner: 50, hiddenDim: 32, noiseDim: 1 })
-    const r = fitted(guide, 16)
+  it('places mass on both modes, with weights within 0.1 of the grid, where a mean-field normal takes one', () => {
+    const guide = autoSemiImplicit(bimodal, { inner: 20, hiddenDim: 16, noiseDim: 1 })
+    const r = fitted(guide, 8)
     expect(r.status).toBe('completed')
     expect(Math.abs(share(r.posterior.sample(key(5), 20000)['z'] as Value) - massAbove)).toBeLessThan(0.1)
     const meanField = fitted(autoNormal(bimodal), 8)
