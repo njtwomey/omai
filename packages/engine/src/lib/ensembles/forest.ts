@@ -68,6 +68,8 @@ export type ForestParams = {
   readonly nFeatures: number
   /** The out-of-bag score (accuracy or R^2) when trees were sampled. */
   readonly oobScore: number | null
+  /** Per tree: how many times each training row is in its sample (0: out of bag). Read by `forestWeights`. */
+  readonly bags: number[][]
 }
 
 /** Verbs and facts of a fitted forest. */
@@ -305,6 +307,7 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           classes: [...data.classes],
           nFeatures: data.x.d,
           oobScore: Number.isFinite(state.oobScores.at(-1)) ? (state.oobScores.at(-1) as number) : null,
+          bags: state.bags.map((b) => Array.from(b)),
         }
       },
       verbs: (p) => forestVerbs(p),

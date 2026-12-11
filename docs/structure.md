@@ -5820,6 +5820,12 @@ a jointly estimated scale, the objective of scikit-learn's `HuberRegressor`, `pa
 treated rows) and `quantileRegression` and the `quantileRegressor` estimator (the pinball loss with an optional L1
 penalty, solved exactly by `optim`'s `linprog`). RANSAC stays `stats/robust.ts`'s generic `ransac`. oracle:
 `linear/robust` against scikit-learn's `TheilSenRegressor` (all subsets), `HuberRegressor` and `QuantileRegressor`.
+`robust-m.ts` is M-estimation (statsmodels' `RLM`): `robustWeight` of the Huber, Tukey, Hampel, Andrews and Cauchy norms,
+`robustLinearAlgorithm` (one IRLS step per step, scale by the median absolute residual, Huber's proposal 2 or a fixed value,
+start from least squares, the LAD line or given slopes; logs the weights) and the `robustLinearModel` estimator. `lts.ts` is
+least trimmed squares by FAST-LTS: `ltsAlgorithm` (elemental starts, concentration steps, the best few iterated),
+`ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. Tests use statsmodels numbers
+written out and, for LTS, the exact optimum over every subset of rows.
 
 `zero-inflated.ts` is count regression for excess zeros: `countProblemOf` (counts, the count design and the zero-part
 design, whose features are `'constant'`, `'all'` or a list), `countModelObjective` (the negative log-likelihood and its
@@ -6343,7 +6349,10 @@ bagging and forests: members on bootstrap samples (or samples without replacemen
 out-of-bag sum and the training and out-of-bag scores after each member; logs `ensemble/member`, `ensemble/oobError`,
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
 estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
-trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding.
+trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding; the fitted
+params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
+at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
+after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest).
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression; the classifier's members read one feature
 matrix, so tree members share one split index) with the weighted stump search
 `bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
@@ -7498,6 +7507,7 @@ built from: `learn`, `metrics`, `scene` (tree structures)
 built from: `trees`, `learn`, `losses`
 - `bagging.ts`: bagging classifiers and regressors, out-of-bag estimates.
 - `forest.ts`: random forests, extra trees, random trees embedding, importances.
+- `forest-weights.ts`: forest weights and proximities, out-of-bag curve, quantile regression forest.
 - `adaboost.ts`: AdaBoost (SAMME, R2), staged predictions.
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
   subsampling), staged predictions.
