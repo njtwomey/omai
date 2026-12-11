@@ -8,15 +8,13 @@
  */
 import { OmaiError } from '../base/index.ts'
 import {
-  applyRotary,
-  attention,
   type blocks,
   type GroupedQueryAttention,
+  learnedPositions,
   linear,
   type Module,
   type Params,
-  rotaryAngles,
-  splitHeads,
+  sinusoidalPositions,
 } from '../nn/index.ts'
 import {
   add,
@@ -46,7 +44,7 @@ export type TokenRows = readonly (readonly number[])[]
 
 /**
  * A place where a component writes into the residual stream (or where the stream itself can be read):
- * `embed` (token embeddings), `layer<i>.head<h>` (head h's contribution to the stream, after the output projection),
+ * `embed` (token embeddings, plus the positions of a model with learned or sinusoidal ones), `layer<i>.head<h>` (head h's contribution to the stream, after the output projection),
  * `layer<i>.attn` (the attention sub-block's output, the sum of its heads and the output bias), `layer<i>.mid` (the
  * stream after attention), `layer<i>.mlpin` (the normalised stream the feed-forward block reads), `layer<i>.mlp` (the
  * feed-forward output) and `layer<i>.out` (the stream after the block).
@@ -264,7 +262,12 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
       }
       const ids = tokensTensor(tokens)
       const length = ids.shape[1] ?? 0
-      let h = visit('embed', gather(embedWeight, ids))
+      // The stream starts as the token embeddings plus, for a model with additive positions, the positions.
+      let start = gather(embedWeight, ids)
+      if (lm.positions === 'learned')
+        start = add(start, learnedPositions(((params['pos'] as Params)['weight'] ?? zeros([0])) as Value, length))
+      else if (lm.positions === 'sinusoidal') start = add(start, sinusoidalPositions(length, lm.dim))
+      let h = visit('embed', start)
       const residual: Value[] = [h]
       layers.forEach((block, i) => {
         const bp = blockParams(i)
@@ -319,33 +322,11 @@ function headAttention(block: blocks.TransformerBlock): HeadAttention {
   const attn = block.part<GroupedQueryAttention>('attn')
   return {
     headDim: attn.headDim,
-    heads: (p, x, length, readouts) => {
-      const lin = (name: string, v: Value): Value => {
-        const q = p[name] as Params
-        return linear(v, q['weight'] as Value, q['bias'] as Value | undefined)
-      }
-      let q = splitHeads(lin('q_proj', x), attn.numHeads)
-      let k = splitHeads(lin('k_proj', x), attn.numKvHeads)
-      const v = splitHeads(lin('v_proj', x), attn.numKvHeads)
-      if (attn.rope !== false) {
-        const angles = rotaryAngles(length, attn.headDim, { base: attn.rope })
-        q = applyRotary(q, angles)
-        k = applyRotary(k, angles)
-      }
-      let mask: Value | undefined
-      if (attn.causal) {
-        const data = new Uint8Array(length * length)
-        for (let i = 0; i < length; i++)
-          for (let j = 0; j < length; j++)
-            data[i * length + j] = j <= i && (attn.window === undefined || i - j < attn.window) ? 1 : 0
-        mask = fromStorage(data, [length, length], 'bool')
-      }
-      const result = attention(q, k, v, {
-        enableGqa: true,
-        ...(mask === undefined ? {} : { mask }),
-        ...(attn.softCap === undefined ? {} : { softCap: attn.softCap }),
-      })
-      const z = result.output
+    heads: (p, x, _length, readouts) => {
+      // The layer's own attention, so every option of it (rotary scaling, ALiBi, a sink, a soft cap) is followed.
+      const result = attn.attend(p, { x })
+      const v = result.values
+      const z = result.heads
       const o = p['o_proj'] as Params
       const wo = o['weight'] as Value
       const [b = 1, , l = 1] = z.shape

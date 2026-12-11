@@ -6,7 +6,13 @@
 
 import { foldIn, type Key } from '../../random/index.ts'
 import { add, type Value } from '../../tensor/index.ts'
-import { applyRotary, learnedPositions, rotaryAngles, sinusoidalPositions } from '../functional/positional.ts'
+import {
+  applyRotary,
+  learnedPositions,
+  type RopeScaling,
+  rotaryAngles,
+  sinusoidalPositions,
+} from '../functional/positional.ts'
 import { normalInit } from '../init.ts'
 import { type ApplyContext, initKey, Module, type Params } from './module.ts'
 import { Dropout } from './regularisation.ts'
@@ -123,22 +129,34 @@ export class RotaryEmbedding extends Module {
   readonly base: number
   readonly interleaved: boolean
   readonly scale: number
+  readonly scaling: RopeScaling | undefined
 
   constructor(
     rotaryDim: number,
-    options: { readonly base?: number; readonly interleaved?: boolean; readonly scale?: number } = {},
+    options: {
+      readonly base?: number
+      readonly interleaved?: boolean
+      readonly scale?: number
+      /** A context extension of the frequencies (see {@link RopeScaling}); not together with `scale`. */
+      readonly scaling?: RopeScaling
+    } = {},
   ) {
     super()
     this.rotaryDim = rotaryDim
     this.base = options.base ?? 10000
     this.interleaved = options.interleaved ?? false
     this.scale = options.scale ?? 1
+    this.scaling = options.scaling
   }
 
   /** Rotate with positions starting at `offset`. */
   rotate(x: Value, offset = 0): Value {
     const l = x.shape[x.shape.length - 2] ?? 0
-    const angles = rotaryAngles(l, this.rotaryDim, { base: this.base, offset, scale: this.scale })
+    const angles = rotaryAngles(l, this.rotaryDim, {
+      base: this.base,
+      offset,
+      ...(this.scaling === undefined ? { scale: this.scale } : { scaling: this.scaling }),
+    })
     return applyRotary(x, angles, this.interleaved)
   }
 
