@@ -6,7 +6,7 @@
  */
 
 import { argmaxOf, OmaiError } from '../base/index.ts'
-import { add, minimum, reshape, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
+import { add, minimum, reshape, type TensorLike, tensor, toArray, toFlat, zeros } from '../tensor/index.ts'
 import { qFromV, type TabularMdp } from './mdp.ts'
 
 /** Options of {@link finiteHorizonValueIteration}. */
@@ -22,7 +22,7 @@ export interface FiniteHorizonOptions {
    * An addition to every action value at step `h`, computed from the values `V_{h+1}` (a bonus that depends on the
    * values, as the Bernstein bonus of UCB-VI does): it returns one number per state-action pair, `[s * nActions + a]`.
    */
-  readonly bonus?: (next: readonly number[], h: number) => ArrayLike<number>
+  readonly bonus?: (next: readonly number[], h: number) => TensorLike
 }
 
 /** The plan of {@link finiteHorizonValueIteration}. */
@@ -76,8 +76,7 @@ export function finiteHorizonValueIteration(
   values[horizon] = V
   for (let h = horizon - 1; h >= 0; h--) {
     let Q: number[][] = qFromV(mdp, V, gamma)
-    if (options.bonus !== undefined)
-      Q = toArray(add(tensor(Q), reshape(tensor(Array.from(options.bonus(V, h))), [nS, nA]))) as number[][]
+    if (options.bonus !== undefined) Q = toArray(add(tensor(Q), reshape(options.bonus(V, h), [nS, nA]))) as number[][]
     policy[h] = Q.map((row) => argmaxOf(row))
     V = Q.map((row) => Math.max(...row))
     if (options.cap !== undefined) V = toArray(minimum(tensor(V), options.cap * (horizon - h))) as number[]
