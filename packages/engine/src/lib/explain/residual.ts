@@ -28,7 +28,9 @@ import {
   sliceAxis,
   sqrt,
   square,
+  stack,
   sub,
+  sum,
   type TensorLike,
   take,
   toFlat,
@@ -50,6 +52,14 @@ export type Site = 'embed' | `layer${number}.${'head' | 'attn' | 'mid' | 'mlp' |
 /** A hook sees a site and its activation and returns a replacement (or nothing, to leave it). */
 export type SiteHook = (site: string, value: Value) => Value | undefined
 
+/** What one block's heads did on one forward pass: the attention weights and the size of each value's write. */
+export interface LayerReadout {
+  /** Attention weights `[B, H, T, T]` (query, then key): each row sums to one over the keys the head may see. */
+  readonly weights: Value
+  /** The length of what each head writes to the stream from each key, `|v_j W_O^h|`, `[B, H, T]`. */
+  readonly valueNorms: Value
+}
+
 /** One forward pass of a {@link ResidualModel}. */
 export interface ResidualRun {
   /** The logits `[B, T, V]`. */
@@ -58,6 +68,14 @@ export interface ResidualRun {
   readonly residual: readonly Value[]
   /** The activation at every site, as it was after the hook. */
   readonly sites: ReadonlyMap<string, Value>
+  /** One readout per block, when the run was asked for them (`{ readouts: true }`). */
+  readonly heads?: readonly LayerReadout[]
+}
+
+/** Options of {@link ResidualModel.run}. */
+export interface ResidualRunOptions {
+  /** Record each block's attention weights and value norms in `heads` (default false). */
+  readonly readouts?: boolean
 }
 
 /** A transformer opened along its residual stream. */
@@ -70,7 +88,7 @@ export interface ResidualModel {
   /** Every site name, in the order a forward pass visits them. */
   readonly sites: readonly string[]
   /** A forward pass over token rows, with an optional hook at every site. */
-  run(tokens: TokenRows, hook?: SiteHook): ResidualRun
+  run(tokens: TokenRows, hook?: SiteHook, options?: ResidualRunOptions): ResidualRun
   /** The final normalisation and the unembedding: a residual stream `[..., D]` to logits `[..., V]`. */
   unembed(residual: Value): Value
   /** The unembedding matrix `[V, D]` (the token embedding when tied). */
@@ -176,8 +194,9 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
     sites,
     unembedding,
     unembed,
-    run: (tokens, hook) => {
+    run: (tokens, hook, options) => {
       const record = new Map<string, Value>()
+      const readouts: LayerReadout[] = []
       const visit = (site: string, v: Value): Value => {
         const replaced = hook?.(site, v) ?? v
         record.set(site, replaced)
@@ -191,7 +210,8 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
         const bp = blockParams(i)
         const a = headAttention(block)
         const normed = block.part('attn_norm').apply((bp['attn_norm'] ?? {}) as Params, h) as Value
-        const heads = a.heads((bp['attn'] ?? {}) as Params, normed, length)
+        const heads = a.heads((bp['attn'] ?? {}) as Params, normed, length, options?.readouts === true)
+        if (heads.readout !== undefined) readouts.push(heads.readout)
         let out: Value = heads.bias ?? (zeros(h.shape) as Value)
         heads.contributions.forEach((c, k) => {
           out = add(out, visit(headSite(i, k), c))
@@ -203,7 +223,7 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
         h = visit(`layer${i}.out`, add(mid, mlp))
         residual.push(h)
       })
-      return { logits: unembed(h), residual, sites: record }
+      return { logits: unembed(h), residual, sites: record, ...(options?.readouts === true ? { heads: readouts } : {}) }
     },
   }
 }
@@ -223,7 +243,12 @@ interface HeadAttention {
     params: Params,
     x: Value,
     length: number,
-  ): { readonly contributions: readonly Value[]; readonly bias: Value | undefined }
+    readouts: boolean,
+  ): {
+    readonly contributions: readonly Value[]
+    readonly bias: Value | undefined
+    readonly readout: LayerReadout | undefined
+  }
 }
 
 /** The block's attention, computed head by head: each head's `z_h W_o[:, h]` is its contribution to the stream. */
@@ -231,7 +256,7 @@ function headAttention(block: blocks.TransformerBlock): HeadAttention {
   const attn = block.part<GroupedQueryAttention>('attn')
   return {
     headDim: attn.headDim,
-    heads: (p, x, length) => {
+    heads: (p, x, length, readouts) => {
       const lin = (name: string, v: Value): Value => {
         const q = p[name] as Params
         return linear(v, q['weight'] as Value, q['bias'] as Value | undefined)
@@ -252,11 +277,12 @@ function headAttention(block: blocks.TransformerBlock): HeadAttention {
             data[i * length + j] = j <= i && (attn.window === undefined || i - j < attn.window) ? 1 : 0
         mask = fromStorage(data, [length, length], 'bool')
       }
-      const z = attention(q, k, v, {
+      const result = attention(q, k, v, {
         enableGqa: true,
         ...(mask === undefined ? {} : { mask }),
         ...(attn.softCap === undefined ? {} : { softCap: attn.softCap }),
-      }).output
+      })
+      const z = result.output
       const o = p['o_proj'] as Params
       const wo = o['weight'] as Value
       const [b = 1, , l = 1] = z.shape
@@ -264,7 +290,19 @@ function headAttention(block: blocks.TransformerBlock): HeadAttention {
         const zh = reshape(sliceAxis(z, 1, h, h + 1), [b, l, attn.headDim])
         return linear(zh, sliceAxis(wo, 1, h * attn.headDim, (h + 1) * attn.headDim))
       })
-      return { contributions, bias: o['bias'] as Value | undefined }
+      let readout: LayerReadout | undefined
+      if (readouts) {
+        const group = attn.numHeads / attn.numKvHeads
+        // Head h reads key-value head floor(h / group); its value passes through its own columns of the output projection.
+        const norms = Array.from({ length: attn.numHeads }, (_, h) => {
+          const g = Math.floor(h / group)
+          const vh = reshape(sliceAxis(v, 1, g, g + 1), [b, l, attn.headDim])
+          const written = linear(vh, sliceAxis(wo, 1, h * attn.headDim, (h + 1) * attn.headDim))
+          return sqrt(sum(square(written), -1))
+        })
+        readout = { weights: result.weights, valueNorms: stack(norms, 1) }
+      }
+      return { contributions, bias: o['bias'] as Value | undefined, readout }
     },
   }
 }
