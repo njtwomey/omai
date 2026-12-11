@@ -9,7 +9,7 @@ import { OmaiError } from '../base/index.ts'
 import { foldIn, type Key, normal, uniform } from '../random/index.ts'
 import { scene } from '../scene/index.ts'
 import type { Space } from '../space/index.ts'
-import { exp, fromStorage, toFlat, type Value } from '../tensor/index.ts'
+import { exp, fromStorage, take, toFlat, type Value } from '../tensor/index.ts'
 import type { Transition } from './agent.ts'
 import type { Env } from './env.ts'
 
@@ -137,25 +137,30 @@ export function ensembleSample<P>(
   const a = rows(actions, model.actionSize)
   const choice = uniform(foldIn(key, 0), [n]).data
   const noise = normal(foldIn(key, 1), [n, width]).data
-  const cache = new Map<number, { mean: number[]; std?: number[] }>()
-  const predictionOf = (j: number): { mean: number[]; std?: number[] } => {
-    let p = cache.get(j)
-    if (p === undefined) {
-      const r = model.predict(members[j] as P, o, a)
-      p =
-        r.logVar === undefined || options.deterministic === true
-          ? { mean: toFlat(r.mean) }
-          : { mean: toFlat(r.mean), std: toFlat(exp(r.logVar)).map(Math.sqrt) }
-      cache.set(j, p)
-    }
-    return p
+  // The member of each row, and each member's rows: a member predicts only for the rows it was drawn for, so the work
+  // of a batch is that of one member however many there are.
+  const memberOf = (i: number): number => options.member ?? Math.min(m - 1, Math.floor((choice[i] ?? 0) * m))
+  const groups: number[][] = members.map(() => [])
+  const slot: number[] = []
+  for (let i = 0; i < n; i++) {
+    const group = groups[memberOf(i)] as number[]
+    slot.push(group.length)
+    group.push(i)
   }
+  const predictions = groups.map((group, j): { mean: number[]; std?: number[] } | undefined => {
+    if (group.length === 0) return undefined
+    const whole = group.length === n
+    const r = model.predict(members[j] as P, whole ? o : take(o, group, 0), whole ? a : take(a, group, 0))
+    return r.logVar === undefined || options.deterministic === true
+      ? { mean: toFlat(r.mean) }
+      : { mean: toFlat(r.mean), std: toFlat(exp(r.logVar)).map(Math.sqrt) }
+  })
   return Array.from({ length: n }, (_, i) => {
-    const j = options.member ?? Math.min(m - 1, Math.floor((choice[i] ?? 0) * m))
-    const p = predictionOf(j)
+    const p = predictions[memberOf(i)] as { mean: number[]; std?: number[] }
+    const at = (slot[i] ?? 0) * width
     const out = Array.from({ length: width }, (_, c) => {
-      const mu = p.mean[i * width + c] ?? 0
-      return p.std === undefined ? mu : mu + (p.std[i * width + c] ?? 0) * (noise[i * width + c] ?? 0)
+      const mu = p.mean[at + c] ?? 0
+      return p.std === undefined ? mu : mu + (p.std[at + c] ?? 0) * (noise[i * width + c] ?? 0)
     })
     const obs = observations[i] ?? []
     return {

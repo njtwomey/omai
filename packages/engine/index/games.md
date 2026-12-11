@@ -4,6 +4,8 @@
 
 Game theory: normal-form games and their equilibria (Nash, correlated, evolutionary), learning in games, extensive-form games solved by counterfactual regret minimisation, cooperative games (Shapley value, core), auctions and voting. The normal-form and extensive-form folders are part of this entry point.
 
+- algorithm `psroAlgorithm`: Policy-space response oracles with a meta-solver and an oracle, on normal-form games. `src/lib/games/psro.ts:106` `omai-engine/games`
+
 ## games/extensive-form
 
 Extensive-form games: sequential games with chance and hidden information, represented as trees with information sets in OpenSpiel's style. Here are the tree and policy contracts, backward induction, best responses and exploitability, counterfactual regret minimisation (full and Monte Carlo), the sequence form, and Kuhn and Leduc poker. Part of `omai-engine/games`.

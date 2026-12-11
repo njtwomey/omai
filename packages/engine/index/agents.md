@@ -4,22 +4,33 @@
 
 The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports.
 
+- function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:98` `omai-engine/agents`
 - function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:226` `omai-engine/agents`
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:153` `omai-engine/agents`
+- function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:488` `omai-engine/agents`
+- function `mirrorDescentPolicyStep`: One mirror-descent policy step on the advantages of a reward. `src/lib/agents/adversarial-imitation.ts:61` `omai-engine/agents`
 - function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:225` `omai-engine/agents`
 - function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:354` `omai-engine/agents`
 - function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:329` `omai-engine/agents`
 - function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:514` `omai-engine/agents`
 
+- estimator `fitDynamicsEnsemble`: Fit an ensemble of dynamics networks to transitions and return a control model. `src/lib/agents/learned-dynamics.ts:215` `omai-engine/agents`
 - estimator `preferenceRewardModel`: Linear Bradley-Terry reward model fitted to pairwise preferences. `src/lib/agents/preference-reward.ts:151` `omai-engine/agents`
 
+- algorithm `tabularAdversarialImitation`: Exact GAIL or AIRL on a tabular MDP: discriminator, reward, mirror descent. `src/lib/agents/adversarial-imitation.ts:145` `omai-engine/agents`
 - algorithm `tabularIqlAlgorithm`: Tabular implicit Q-learning: in-sample expectile backups on a transition dataset. `src/lib/agents/offline-tabular.ts:250` `omai-engine/agents`
 
 - table `banditStrategies`: Bandit strategies as one slot. `src/lib/agents/bandits.ts:938` `omai-engine/agents`
 
+- agent `categoricalTd`: Tabular categorical TD: return distributions on fixed atoms. `src/lib/agents/distributional-td.ts:411` `omai-engine/agents`
 - agent `dqn`: Deep Q-network agent. `src/lib/agents/value-based.ts:300` `omai-engine/agents`
 - agent `dreamer`: Dreamer world-model agent. `src/lib/agents/model-based.ts:488` `omai-engine/agents`
 - agent `mctsAgent`: Monte Carlo tree search planning agent. `src/lib/agents/planning.ts:297` `omai-engine/agents`
 - agent `ppo`: Proximal policy optimisation; REINFORCE, A2C and TRPO beside it. `src/lib/agents/policy-gradient.ts:725` `omai-engine/agents`
-- agent `qLearning`: Tabular Q-learning; SARSA and Dyna-Q beside it. `src/lib/agents/tabular.ts:211` `omai-engine/agents`
+- agent `psrlAgent`: PSRL: one posterior MDP per episode, solved by finite-horizon backward induction. `src/lib/agents/episodic-exploration.ts:286` `omai-engine/agents`
+- agent `qLearning`: Tabular Q-learning; SARSA and Dyna-Q beside it. `src/lib/agents/tabular.ts:253` `omai-engine/agents`
+- agent `quantileTd`: Tabular quantile TD: the return distribution of every state-action pair. `src/lib/agents/distributional-td.ts:348` `omai-engine/agents`
+- agent `rmaxAgent`: R-max: optimistic absorbing model for unknown pairs, finite-horizon plan per episode. `src/lib/agents/episodic-exploration.ts:164` `omai-engine/agents`
+- agent `twoLevelAgent`: Two-level subgoal agent: SMDP Q-learning above, model skills or a learnt table below. `src/lib/agents/two-level.ts:138` `omai-engine/agents`
 - agent `ucb1`: UCB1 bandit agent; Thompson and EXP3 beside it. `src/lib/agents/bandits.ts:219` `omai-engine/agents`
+- agent `ucbviAgent`: UCB-VI: empirical model plus count bonus, finite-horizon plan per episode. `src/lib/agents/episodic-exploration.ts:214` `omai-engine/agents`

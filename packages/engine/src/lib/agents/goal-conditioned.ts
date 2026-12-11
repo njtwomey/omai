@@ -252,3 +252,25 @@ export function goalConditionedQ(
     stats: (s) => ({ success: s.successRate, relabelled: s.relabelled, tdError: s.tdError }),
   }
 }
+
+/**
+ * Features of an observation and an action for goal-conditioned Q-learning on the bit-flipping task: one indicator out of
+ * four for each action `a`, chosen by the pair (bit `a`, goal bit `a`). The value of flipping bit `a` can then depend on
+ * whether that bit already matches the goal, for every goal at once, which is what lets one table serve all goals.
+ *
+ * @param n - The number of bits.
+ * @returns The feature map, `4 n` features.
+ * @concept hindsight-experience-replay
+ * @example
+ * ```ts
+ * import { bitFlippingFeatures } from 'omai-engine/agents'
+ * // Four bits, bit 1 is 0 and its goal bit is 1: action 1 uses feature 1 * 4 + 0 * 2 + 1.
+ * bitFlippingFeatures(4).features([1, 0, 1, 0, 1, 1, 1, 1], 1).indices // => [5]
+ * ```
+ */
+export function bitFlippingFeatures(n: number): ActionFeatureMap<readonly number[]> {
+  return {
+    size: 4 * n,
+    features: (o, a) => ({ indices: [a * 4 + (o[a] ?? 0) * 2 + (o[n + a] ?? 0)] }),
+  }
+}

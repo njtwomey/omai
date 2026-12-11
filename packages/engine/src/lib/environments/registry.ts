@@ -23,7 +23,7 @@ import { acrobot, cartPole, mountainCar, mountainCarContinuous, pendulum } from 
 import { cartDoublePendulum, doubleIntegrator, planarQuadrotor, pointMass, reacher2d } from './continuous-control.ts'
 import { connectFour, type GameDefinition, kuhnPoker, leducPoker, nim, ticTacToe } from './games.ts'
 import { go } from './go.ts'
-import { reachGoal } from './goal-reaching.ts'
+import { bitFlipping, reachGoal } from './goal-reaching.ts'
 import {
   cliffWalking,
   cliffWalkingSlippery,
@@ -49,8 +49,9 @@ import {
   reacher2dModel,
 } from './models.ts'
 import { cooperativeNavigation, matrixGame, type ParallelDefinition, pursuitEvasion } from './multi-agent.ts'
-import { bairdCounterexample, infiniteVariance, randomWalk } from './prediction.ts'
+import { bairdCounterexample, infiniteVariance, maximisationBias, randomWalk } from './prediction.ts'
 import { keyDoor, proceduralMaze } from './procedural.ts'
+import { shortCorridorEnv } from './short-corridor.ts'
 import { blackjack, nChain, riverSwim, taxi } from './toy-text.ts'
 
 /** The families environments are grouped by (a hand-written tag). */
@@ -312,7 +313,7 @@ const model = (id: string, make: () => ControlModel): SingleAgentDefinition => (
  * ```ts
  * import { lookup } from 'omai-engine/base'
  * import { environmentRegistry } from 'omai-engine/environments'
- * environmentRegistry.entries.length // => 59
+ * environmentRegistry.entries.length // => 62
  * lookup(environmentRegistry, 'frozenLake').observations // => 'discrete'
  * ```
  */
@@ -332,6 +333,9 @@ export const environmentRegistry: EnvironmentRegistry = registry<EnvironmentEntr
     ['randomWalk', randomWalk, 'Random walk', true],
     ['bairdCounterexample', bairdCounterexample, "Baird's counterexample", false],
     ['infiniteVariance', infiniteVariance, 'Infinite-variance process', true],
+    ['maximisationBias', maximisationBias, 'Maximisation bias', true],
+    ['shortCorridorEnv', shortCorridorEnv, 'Short corridor', true],
+    ['bitFlipping', bitFlipping, 'Bit flipping (goal-conditioned)', true],
   ]),
   ...family('gridWorld', [
     ['frozenLake', frozenLake, 'Frozen lake (4 by 4)', true],

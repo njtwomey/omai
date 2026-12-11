@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { key } from '../random/index.ts'
 import { box } from '../space/index.ts'
-import { add, concat, mul, type Value } from '../tensor/index.ts'
+import { add, arange, concat, mod, mul, reshape, toArray, type Value } from '../tensor/index.ts'
 import {
   countBonus,
   countTable,
@@ -62,6 +62,38 @@ describe('learned dynamics models', () => {
       truncated: false,
     }
     expect(modelTargets([t])).toEqual({ observations: [[1, 2]], actions: [[3]], targets: [[1, -2, 4]] })
+  })
+
+  it("run each member only on the rows it was drawn for, and give every row that member's prediction", () => {
+    const sizes: number[] = []
+    const counting: DynamicsModel<number> = {
+      ...linear,
+      predict: (w, o, a) => {
+        sizes.push(o.shape[0] ?? 0)
+        return linear.predict(w, o, a)
+      },
+    }
+    const n = 40
+    const observations = toArray(reshape(arange(n), [n, 1])) as number[][]
+    const actions = toArray(reshape(add(mod(arange(n), 3), 1), [n, 1])) as number[][]
+    const members = [1, 2, 3]
+    const samples = ensembleSample({ model: counting, members }, observations, actions, key(2))
+    // The whole batch went through the three members' calls once, split between them.
+    expect(sizes.reduce((a, b) => a + b, 0)).toBe(n)
+    expect(sizes.length).toBeLessThanOrEqual(3)
+    expect(Math.max(...sizes)).toBeLessThan(n)
+    // Row i equals the result of running every row through the member it was drawn for.
+    const everyRow = members.map((_, j) =>
+      ensembleSample({ model: linear, members }, observations, actions, key(2), { member: j }),
+    )
+    const used = new Set<number>()
+    for (const [i, s] of samples.entries()) {
+      const w = (s.observation[0] ?? 0) - (observations[i]?.[0] ?? 0)
+      const j = Math.round(w / (actions[i]?.[0] ?? 1)) - 1
+      used.add(j)
+      expect(s).toEqual(everyRow[j]?.[i])
+    }
+    expect(used.size).toBe(3)
   })
 
   it('wrap an ensemble as an environment with known reward and termination', () => {

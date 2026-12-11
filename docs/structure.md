@@ -2669,6 +2669,9 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   `weightedDiffusionLoss`: simple, SNR-plus-one, truncated and min-SNR, ELBO, EDM; `diffusionBatch`,
   `edmPreconditioning`), guidance (`classifierFreeGuidance`, `guidedScore`, `guidedNoise`, `guidedModel`), and
   `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture, a planted truth for samplers and networks.
+- `kernel-conditional.ts`: `kernelConditionalMixture`, the Nadaraya-Watson law of y given x from pairs as a
+  `gaussianMixtureTruth` (a Gaussian kernel of the pairs' distances in x, optionally the nearest few), so the score of a
+  conditional can be drawn, sampled and plotted like any other planted mixture.
 - `diffusion-samplers.ts`: reverse samplers as stepped `Algorithm`s with typed paths (`sampler/xt`, `x0Hat`,
   `noiseLevel`, `time`, `step`, `cloud`): `diffusionSampler` (DDPM ancestral, DDIM with eta, probability-flow Euler and
   Heun, DPM-Solver-2), `ddpmSampler`, `ddimSampler`, `sampleDiffusion`, `samplerProperties`.
@@ -3648,25 +3651,38 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
 - `buffers.ts`: replay buffers (persistent, chunked), prioritised replay (sum trees), n-step buffers, on-policy rollout
   buffers, episode storage for sequence models.
 - `returns.ts`: discounted returns, GAE, TD targets, lambda returns, n-step returns, V-trace, Retrace.
-- `policies.ts`: epsilon-greedy, Boltzmann, Gaussian (with tanh squashing), categorical and deterministic policies,
+- `policies.ts`: epsilon-greedy (with `ties: 'random'` and a per-state `legal` set of actions), Boltzmann, Gaussian (with tanh squashing), categorical and deterministic policies,
   Gaussian and Ornstein-Uhlenbeck exploration noise.
 - `mdp.ts`: tabular MDPs (from arrays or environment models), value iteration, policy iteration, policy evaluation (exact
-  and iterative: `policyEvaluationAlgorithm`, one sweep per step, `policyEvaluationContract`, the slot `sweepOrders`), Q from V, greedy policies, occupancy measures, `tabularEnv` (environments from `P` tables). TODO:
+  and iterative: `policyEvaluationAlgorithm`, one sweep per step, `policyEvaluationContract`, the slot `sweepOrders`), Q from V, greedy policies, occupancy measures, `tabularEnv` (environments from `P` tables). modified policy iteration (`modifiedPolicyIterationAlgorithm`: a greedy improvement, keeping the current action on ties, then `m` warm-started expectation sweeps, so `m = 1` is value iteration and a large `m` is policy iteration). TODO:
   linear-programming solutions, once `optim/linear-programming.ts` provides `linprog`.
 - `planning.ts`: planning with models (MCTS over environment models, UCT and PUCT with priors and values, and two-player
   game search with negamax backups; rollout planners (`rolloutPlannerAlgorithm`, one batch per step, `rolloutContract`), CEM over action sequences, MPPI). `gameMcts` stays separate from
   `search.mcts`: it searches environments with rewards on any move, and its PUCT counts a node's visits as AlphaZero
   does (the sum of its children's), where `search.mcts` also counts the expansion visit, which changes AlphaZero's
   training; `search.mcts` also labels every path for its trace.
-- `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents.
+- `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents; `ensembleSample` runs each member only on the rows it was drawn for.
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
 - `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust, fitted Q evaluation.
 - `bandits.ts`: bandit problem interface, regret, Lai-Robbins bounds, KL helpers.
 - `evaluation.ts`: aggregate metrics across runs (interquartile mean, optimality gap, probability of improvement) with
-  bootstrap intervals, learning-curve aggregation.
+  bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid
+  shared by runs; an empty bin repeats the one before it or is `NaN`).
 - `training.ts`: `trainAgent` (episodes or steps as a traced algorithm, checkpoints with doubling spacing, greedy
   evaluation), `replayEpisode` (rebuild any episode, including its rendered frames, from the nearest checkpoint),
   `recentEpisodes` (the last few returns and lengths of a state at a cost independent of the run length).
+- `constrained.ts`: constrained MDPs with expected-cost budgets: `solveConstrainedMdp` (the exact optimum by linear programming over discounted state-action
+  occupancy measures, with the optimal multiplier of every cost limit), `lagrangeStep` (a multiplier update with proportional, integral and derivative
+  gains) and `primalDualPolicyGradientAlgorithm`.
+- `successor.ts`: the successor representation and successor features of a policy (`successorMatrix`, `successorFeatures`,
+  `actionSuccessorFeatures`), generalised policy improvement (`gpi`), and their TD learners (`successorTd`,
+  `actionSuccessorTd`).
+- `finite-horizon.ts`: `finiteHorizonValueIteration` (backward induction: a step-dependent policy and values, with a reward `cap`
+  and a value-dependent `bonus` for optimistic models) and `evaluateNonStationaryPolicy`.
+- `counts.ts`: `TransitionCounts` and the MDPs they define: `mdpFromCounts` (maximum likelihood, with a rule for unvisited
+  pairs), `rmaxMdp` (unvisited pairs are optimistic) and `samplePosteriorMdp` (a Dirichlet draw, for posterior sampling).
+- `off-policy-sequential.ts`: off-policy evaluation over logged trajectories: `perDecisionIs`, `weightedPerDecisionIs` and
+  `sequentialDoublyRobust`.
 
 ### 4.31 `games/`: game theory (nashpy, OpenSpiel)
 
@@ -3704,6 +3720,8 @@ Learning in normal-form games (every routine is a traced algorithm with an itera
 - `evolutionary.ts`: the replicator(-mutator) field and dynamics, two-population replicator dynamics (Runge-Kutta to
   given time points) as `replicatorDynamicsAlgorithm`/`asymmetricReplicatorDynamicsAlgorithm` (`replicatorContract`,
   the slot `replicatorIntegrators`), projected replicator dynamics (OpenSpiel's, n players).
+- `psro.ts`: policy-space response oracles on a normal-form game as `psroAlgorithm` (one best response added to the
+  population per step; the meta-game is solved by `'nash'`, `'uniform'`, `'latest'` or a function) and its runner `psro`.
 
 `extensive-form/` (inlined into `games`):
 - `tree.ts`: `ExtensiveGame` (OpenSpiel-style states: current player, `CHANCE` or `TERMINAL`, legal actions, chance
@@ -4706,6 +4724,8 @@ modAL for active learning, diffprivlib and opacus for privacy
 - `pava.ts`, `pava-options.ts`: pool adjacent violators as `pavaAlgorithm` (a stack of blocks, one pool or push per step;
   logs `pava/blocks`, `means`, `merge`, `violations`, `error`; the state serialises) with the direction of the fit as the
   `isotonicDirections` table; `poolAdjacentViolators` and the isotonic calibrator are that run.
+- `isotonic-2d.ts`: `isotonicRegression2d`, the weighted least-squares table that is non-decreasing along given or searched
+  orders of its rows and columns (one quadratic programme, `optim`'s `quadprog`); the one-row case is `poolAdjacentViolators`.
 - `neighbours.ts`: `neighbourIndex` (exact k-nearest and radius search under any metric of `distances`, brute force or a KD
   or ball tree; `auto` takes a KD tree once the index holds more than `leafSize * 2^d` points times a measured factor per
   metric, brute force before; brute force answers its queries in blocks of 2^21 distances), the k-nearest classifier and regressor and their radius twins (uniform or distance weights, an outlier
@@ -7108,7 +7128,7 @@ ordinary importance-sampling estimate). `changing-maze.ts` is the blocking and s
 `goal-reaching.ts` is `reachGoal`, the sparse-reward point-reaching task of hindsight replay (observation position then
 goal, `achievedGoal`, `desiredGoal`, `goalReward`, `reachGoalOptimalSteps`, a `minDistance` knob that makes the reward
 rare). `bandits.ts` gains `changePointBandit`, a Bernoulli bandit whose probabilities change at a planted pull. All are
-registered in `registry.ts` with tags (59 entries now).
+registered in `registry.ts` with tags (62 entries now).
 
 In `agents/`, `approximation.ts` is linear function approximation: sparse feature maps (`oneHotFeatures`,
 `matrixFeatures`, `tileFeatures`, `actionTileFeatures`), `tileCoder` (Sutton's tiles with asymmetric, symmetric or no
@@ -7123,6 +7143,19 @@ gradient transformation of `optim` as the update rule), `semiGradientSarsa`, `gr
 `non-stationary-bandits.ts` has `slidingWindowUcb` and `discountedUcb`. `off-policy-monte-carlo.ts` has
 `offPolicyMonteCarloPrediction` (ordinary and weighted importance sampling) and `offPolicyMonteCarloControl`.
 `goal-conditioned.ts` has `relabelEpisode` (hindsight strategies `final`, `future` and `episode`) and `goalConditionedQ`.
+
+Added for the reinforcement-learning requests of December 2026. `environments/`: `maximisationBias` (Sutton and Barto's
+Example 6.7, in `prediction.ts`; `legalActions` on the environment, and `legalActions` on the tabular agents' options keeps
+every act, greedy choice and bootstrap inside the legal set), `shortCorridor` (`short-corridor.ts`: Example 13.1 as a
+`TabularMdp`, `shortCorridorReturn` in closed form and an environment whose three cells look alike), `bitFlipping`
+(`goal-reaching.ts`: the hindsight-replay benchmark, with `bitFlippingFeatures` in `agents/goal-conditioned.ts`) and the
+`observation: 'none'` option of `matrixGame` (one constant observation). `agents/`: `twoLevelAgent` and `timeLimitedOption`
+(`two-level.ts`, `hierarchical.ts`), `rmaxAgent`, `ucbviAgent` and `psrlAgent` (`episodic-exploration.ts`: optimism and
+posterior sampling on the counts of `rl/counts.ts`), `fitDynamicsEnsemble` and `controlModelFromNetworks`
+(`learned-dynamics.ts`, so `mpcAgent` plans in fitted networks), `quantileTd`, `categoricalTd` and
+`exactReturnDistribution` (`distributional-td.ts`: tabular return distributions with the exact distribution to test them
+against) and `tabularAdversarialImitation` with `mirrorDescentPolicyStep` (`adversarial-imitation.ts`: exact GAIL and AIRL
+on a tabular MDP).
 
 In `problems/`, `classic-puzzles.ts` has the sliding-tile puzzles (`slidingPuzzle`, `isSolvable` by permutation parity,
 `scrambledBoard`, `optimalMoves`) and `towersOfHanoi`; `tours.ts` has travelling-salesman instances with known optimal

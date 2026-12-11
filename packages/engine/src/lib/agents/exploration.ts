@@ -88,6 +88,12 @@ export interface IntrinsicState<G, B> {
  * evaluation are the inner agent's; the original and intrinsic rewards are kept in the transition's `info`.
  * Reports the inner agent's statistics plus `intrinsic` (the last bonus) and `intrinsicScale`, and the module's.
  *
+ * A count bonus on a tabular agent needs an optimistic start. With the default zero-initialised table the first
+ * bonus makes the tried action's value positive while untried actions stay at zero, so the greedy choice repeats what
+ * was tried (on a 12 by 8 open grid such an agent sees 78% of the cells and never finds the goal in 150 episodes). Start
+ * the inner table at `scale * beta / (1 - gamma)`, the most the bonuses can add up to, through the inner agent's own
+ * `initialValue`; the wrapper cannot do it, since it takes an agent that is already built.
+ *
  * @param agent - The agent to wrap.
  * @param module - The bonus module.
  * @param options - The bonus scale (or schedule), its decay and the extrinsic weight.
@@ -99,6 +105,20 @@ export interface IntrinsicState<G, B> {
  * import { riverSwim } from 'omai-engine/environments'
  * const env = riverSwim.create()
  * intrinsicReward(dqn(env), countBonusModule(env), { scale: 0.1 }).name // => 'dqn+count'
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { countBonusModule, intrinsicReward, qLearning } from 'omai-engine/agents'
+ * import { riverSwim } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = riverSwim.create()
+ * const scale = 0.5
+ * const beta = 1
+ * const gamma = 0.5
+ * const inner = qLearning(env, { gamma, initialValue: (scale * beta) / (1 - gamma) })
+ * const agent = intrinsicReward(inner, countBonusModule(env, { beta }), { scale })
+ * agent.init(key(0)).agent.Q[0] // => 1
  * ```
  */
 export function intrinsicReward<G, B, O, A>(
@@ -195,7 +215,8 @@ export interface CountBonusOptions {
 /**
  * Count-based exploration: visit counts `n` of states, state-action pairs or next states, and the bonus
  * `beta / sqrt(n)` (MBIE-EB, Strehl and Littman 2008; with SimHash codes of vector observations, #Exploration, Tang et
- * al. 2017). The count includes the transition being scored, so a first visit earns `beta`.
+ * al. 2017). The count includes the transition being scored, so a first visit earns `beta`. Paired with a tabular agent
+ * through {@link intrinsicReward} it needs that agent's values to start at `scale * beta / (1 - gamma)`; see there.
  *
  * @param env - The environment's spaces.
  * @param options - `beta`, what to count and how to code observations.

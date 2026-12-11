@@ -18,7 +18,25 @@ import {
 } from '../base/index.ts'
 import { interp } from '../numerics/interpolate/index.ts'
 import { foldIn, type Key, key as makeKey, randint } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import {
+  add,
+  arange,
+  bincount,
+  cast,
+  clip,
+  cumsum,
+  div,
+  greater,
+  maximum,
+  mul,
+  reshape,
+  scatter,
+  sub,
+  take,
+  toFlat,
+  where,
+  zeros,
+} from '../tensor/index.ts'
 
 /** Scores of several runs on several tasks: `scores[run][task]` (rliable's `[num_runs, num_tasks]` matrices). */
 export type ScoreMatrix = readonly (readonly number[])[]
@@ -532,6 +550,64 @@ export function alignCurves(
   }
   const g = [...grid]
   return { steps: g, values: parts.map((p) => toFlat(interp(g, [...p.steps], [...p.values]))) }
+}
+
+/**
+ * A learning curve from episodes, on a grid that every run shares: the environment steps `[0, steps]` are cut into
+ * `bins` equal bins and each bin's value is the mean return of the episodes that ended in it (an episode that ended at
+ * step `steps` belongs to the last bin; ones outside `[0, steps]` are ignored). A bin with no episode repeats the value
+ * before it (`fill: 'previous'`, the default) or is `NaN` (`fill: 'nan'`); bins before the first episode are `NaN`.
+ * Runs whose episodes end at different steps then have the same `x` and aggregate with {@link aggregateCurves}, where
+ * {@link alignCurves} would interpolate between episode ends and draw a straight line across a gap.
+ *
+ * @param endSteps - The environment step at which each episode ended.
+ * @param returns - The return of each episode.
+ * @param options - The step range `steps`, the number of `bins` and the `fill` rule.
+ * @returns The bin centres `x` and the mean return `values` of each bin.
+ * @throws OmaiError with code `value` when the lists differ in length, `steps` is not positive or `bins` is not a
+ *   positive integer.
+ * @concept rl-evaluation
+ * @index function Mean episode return per bin of environment steps, a shared grid.
+ * @example
+ * ```ts
+ * import { episodeCurve } from 'omai-engine/rl'
+ * // Episodes end at steps 5, 15 and 25 of 40; the last bin is empty and repeats the one before it.
+ * const c = episodeCurve([5, 15, 25], [1, 3, 5], { steps: 40, bins: 4 })
+ * c.x // => [5, 15, 25, 35]
+ * c.values // => [1, 3, 5, 5]
+ * ```
+ */
+export function episodeCurve(
+  endSteps: readonly number[],
+  returns: readonly number[],
+  options: { readonly steps: number; readonly bins: number; readonly fill?: 'previous' | 'nan' },
+): { readonly x: number[]; readonly values: number[] } {
+  const { steps, bins } = options
+  if (endSteps.length !== returns.length)
+    throw new OmaiError('value', `episodeCurve: ${endSteps.length} episode ends but ${returns.length} returns`)
+  if (!(steps > 0)) throw new OmaiError('value', `episodeCurve: steps must be positive, got ${steps}`)
+  if (!(Number.isInteger(bins) && bins >= 1))
+    throw new OmaiError('value', `episodeCurve: bins must be a positive integer, got ${bins}`)
+  const x = toFlat(mul(add(arange(bins), 0.5), steps / bins))
+  const kept = endSteps.flatMap((end, i) => (end >= 0 && end <= steps ? [i] : []))
+  if (kept.length === 0) return { x, values: x.map(() => Number.NaN) }
+  const binOf = kept.map((i) => Math.min(bins - 1, Math.floor(((endSteps[i] ?? 0) / steps) * bins)))
+  const sums = bincount(
+    binOf,
+    bins,
+    kept.map((i) => returns[i] ?? 0),
+  )
+  const counts = bincount(binOf, bins)
+  const seen = greater(counts, 0)
+  const means = div(sums, maximum(cast(counts, 'float64'), 1))
+  if (options.fill === 'nan') return { x, values: toFlat(where(seen, means, Number.NaN)) }
+  // Forward fill: the k-th bin that has episodes is the k-th entry of a compact list of means, and every bin takes the
+  // entry of the last such bin before it (none yet: NaN).
+  const group = cumsum(cast(seen, 'float64'))
+  const slot = reshape(cast(where(seen, sub(group, 1), bins), 'int32'), [bins, 1])
+  const compact = scatter(zeros([bins + 1]), slot, means, 'set')
+  const last = cast(clip(sub(group, 1), 0, bins), 'int32')
+  return { x, values: toFlat(where(greater(group, 0), take(compact, last), Number.NaN)) }
 }
 
 /**

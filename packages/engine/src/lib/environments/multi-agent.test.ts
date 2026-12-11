@@ -64,6 +64,34 @@ describe('matrix games', () => {
   })
 })
 
+describe('matrixGame observation', () => {
+  it('gives every agent one constant observation with observation: none, and the previous joint action otherwise', () => {
+    const blind = matrixGame.create({ game: 'prisonersDilemma', observation: 'none', rounds: 3 })
+    expect(blind.observationSpaces['player_0']).toMatchObject({ kind: 'discrete', n: 1 })
+    expect(blind.observationSpaces['player_1']).toMatchObject({ kind: 'discrete', n: 1 })
+    let state = blind.reset(key(0)).state
+    for (const joint of [
+      [0, 1],
+      [1, 1],
+      [1, 0],
+    ] as const) {
+      const out = blind.step(state, { player_0: joint[0], player_1: joint[1] }, key(1))
+      expect(out.observations).toEqual({ player_0: 0, player_1: 0 })
+      state = out.state
+    }
+    // The payoffs and the truncation are the same as with observations.
+    expect(blind.agents(state)).toEqual([])
+    const seeing = matrixGame.create({ game: 'prisonersDilemma' })
+    expect(seeing.observationSpaces['player_0']).toMatchObject({ kind: 'discrete', n: 5 })
+    expect(seeing.step(seeing.reset(key(0)).state, { player_0: 1, player_1: 0 }, key(1)).observations).toEqual({
+      player_0: 3,
+      player_1: 3,
+    })
+    const view = singleAgentView(blind, 'player_0', { player_1: () => 0 })
+    expect(view.observationSpace).toMatchObject({ kind: 'discrete', n: 1 })
+  })
+})
+
 describe('pursuit-evasion', () => {
   it('moves everyone at once, rewards tags and catches, and ends when every evader is caught', () => {
     const env = pursuitEvasion.create({ size: 5, pursuers: 2, evaderControl: 'agent' })

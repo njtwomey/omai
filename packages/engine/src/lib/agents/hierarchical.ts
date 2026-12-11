@@ -46,6 +46,40 @@ export interface HierarchicalOption {
   initiation(state: number): boolean
   policy(state: number): readonly number[]
   termination(state: number): number
+  /**
+   * The most steps one execution may last (see {@link timeLimitedOption}); default unlimited. The agents that run an
+   * option as a unit ({@link smdpQLearning}) stop it after this many steps; intra-option learning updates options from
+   * single steps and does not see the limit.
+   */
+  readonly maxSteps?: number
+}
+
+/**
+ * An option that stops after at most `k` steps, whatever its termination function says: the same initiation set,
+ * policy and termination, plus a limit on how long one execution may last. A subgoal option with a limit is the
+ * bottom level of a hierarchy whose top level re-plans every `k` steps.
+ *
+ * @param option - The option.
+ * @param k - The most steps of one execution (a positive integer; a tighter limit already on the option is kept).
+ * @returns The option with the limit.
+ * @throws OmaiError with code `value` when `k` is not a positive integer.
+ * @concept options-framework
+ * @example
+ * ```ts
+ * import { primitiveOptions, timeLimitedOption } from 'omai-engine/agents'
+ * const [up] = primitiveOptions(4)
+ * const limited = up === undefined ? undefined : timeLimitedOption(up, 3)
+ * [limited?.name, limited?.maxSteps] // => ['action 0 (at most 3 steps)', 3]
+ * ```
+ */
+export function timeLimitedOption(option: HierarchicalOption, k: number): HierarchicalOption {
+  if (!(Number.isInteger(k) && k >= 1))
+    throw new OmaiError('value', `timeLimitedOption: k must be a positive integer, got ${k}`)
+  return {
+    ...option,
+    name: `${option.name} (at most ${k} steps)`,
+    maxSteps: Math.min(k, option.maxSteps ?? Number.POSITIVE_INFINITY),
+  }
 }
 
 /**
@@ -175,6 +209,12 @@ function roomsOf(layout: readonly string[]): {
  * with its policy solved from the environment's model ({@link subgoalOption}). Rooms and hallways are read from the
  * layout (hallways are free cells between two walls); state indices are the layout's free cells in row-major order,
  * as in `makeFourRooms`.
+ *
+ * Each option is solved on the environment's model as it is, in which the goal cell absorbs: entering it ends the
+ * episode and the sub-task with nothing earned. So with the goal inside a room, the two options of that room route
+ * around the goal cell and never choose a move onto it, which is right for "reach the hallway" but not what a reader who
+ * expects the option to pass through the cell sees. (The model has no movement out of the goal cell, so there is no
+ * pass-through variant to offer.)
  *
  * @param env - A four-rooms environment with its model (default goal and success probability, or any).
  * @param options - The layout (default `FOUR_ROOMS`) and the sub-MDP discount (default 0.9).
@@ -385,7 +425,10 @@ function optionAgent<O>(
         length: run.length + 1,
       }
       const ended = t.terminated || t.truncated
-      const stop = ended || unit(foldIn(k, 0)) < (opts[oi]?.termination(s2) ?? 1)
+      const stop =
+        ended ||
+        acc.length >= (opts[oi]?.maxSteps ?? Number.POSITIVE_INFINITY) ||
+        unit(foldIn(k, 0)) < (opts[oi]?.termination(s2) ?? 1)
       const Q = st.Q.slice()
       const visits = st.visits.slice()
       let delta = st.tdError

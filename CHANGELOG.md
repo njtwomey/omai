@@ -26,6 +26,14 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **Trees and ensembles:** staged boosting verbs in time linear in the stages (400 stumps on 100 rows 1.15 ms, was 173 ms); second-order split search (`newtonSplitScan`, `gradientHistogram`, `histogramSplits`, `lossDerivatives`); surrogate splits (`missing: 'surrogate'`); `ngboost` (normal, Laplace, log-normal, Poisson); ordered target statistics and the `scheme` option of `targetEncoder`.
 - **Online optimisation:** `coinBetting` (it throws when a gradient exceeds `gradientBound`, default 1), `coinBettingRegretBound`, `banditGradientDescent`, `runBandit`; a `start` option on `onlineGradientDescent`, `OnlineLoss` with optional `coefficients`, a `ball` option on `hindsightComparator`.
 
+### Added since 0.1.14 (reinforcement learning, games, isotonic regression)
+
+- **Constrained and successor methods:** `solveConstrainedMdp`, `lagrangeStep`, `primalDualPolicyGradientAlgorithm`, `episodeCurve`, `successorMatrix`, `successorFeatures`, `actionSuccessorFeatures`, `gpi`, `successorTd`, `actionSuccessorTd`.
+- **Hierarchical and goal-conditioned:** `bitFlipping` (environment, registered) with `bitFlippingFeatures`, `twoLevelAgent`, `timeLimitedOption`.
+- **Exploration:** `finiteHorizonValueIteration`, `evaluateNonStationaryPolicy`, `mdpFromCounts`, `rmaxMdp`, `samplePosteriorMdp`, `rmaxAgent`, `ucbviAgent`, `psrlAgent`.
+- **Off-policy and model-based:** `perDecisionIs`, `weightedPerDecisionIs`, `sequentialDoublyRobust`, `fitDynamicsEnsemble`, `controlModelFromNetworks`; `ensembleSample` runs each member on its own rows only (PETS planning of 30 steps 3.0 s, was 9.2 s).
+- **Others:** `psroAlgorithm`, `psro`, `matrixGame` with `observation: 'none'`, `isotonicRegression2d`, the `maximisationBias` environment, random ties and a `legal` set in `epsilonGreedy`, `legalActions` on the tabular agents, `quantileTd`, `categoricalTd`, `exactReturnDistribution`, `shortCorridor`, `tabularAdversarialImitation`, `mirrorDescentPolicyStep`, `kernelConditionalMixture`, `modifiedPolicyIterationAlgorithm`.
+
 ## 0.1.14
 
 The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and

@@ -131,14 +131,58 @@ export function row(table: Float64Array, s: number, nA: number): Float64Array {
  * The value of row `s` under an epsilon-greedy policy: `(1 - epsilon) max_a Q(s, a) + epsilon mean_a Q(s, a)` (the
  * expectation does not depend on how ties are broken).
  */
-export function epsilonGreedyValue(Q: Float64Array, s: number, nA: number, epsilon: number): number {
+export function epsilonGreedyValue(
+  Q: Float64Array,
+  s: number,
+  nA: number,
+  epsilon: number,
+  legal?: readonly number[],
+): number {
+  if (legal !== undefined) {
+    if (legal.length === 0) return 0
+    let sum = 0
+    for (const a of legal) sum += Q[s * nA + a] ?? 0
+    return (1 - epsilon) * maxAmong(Q, s, nA, legal) + (epsilon * sum) / legal.length
+  }
   let total = 0
   for (let a = 0; a < nA; a++) total += Q[s * nA + a] ?? 0
   return (1 - epsilon) * maxOf(row(Q, s, nA)) + (epsilon * total) / nA
 }
 
-/** Epsilon-greedy action of row `s`: uniform with probability epsilon, else a greedy action (random ties). */
-export function epsilonGreedyRow(Q: ArrayLike<number>, s: number, nA: number, epsilon: number, k: Key): number {
+/** The largest `Q(s, a)` over the legal actions `a` of a row (0 when none is legal: nothing to bootstrap from). */
+export function maxAmong(Q: ArrayLike<number>, s: number, nA: number, legal: readonly number[]): number {
+  let best = -Infinity
+  for (const a of legal) best = Math.max(best, Q[s * nA + a] ?? -Infinity)
+  return legal.length === 0 ? 0 : best
+}
+
+/** The maximising legal action of a row, ties broken uniformly at random by the key. */
+export function argmaxAmong(Q: ArrayLike<number>, s: number, nA: number, legal: readonly number[], k: Key): number {
+  if (legal.length === 0) throw new OmaiError('value', `no legal action in state ${s}`)
+  const top = maxAmong(Q, s, nA, legal)
+  const tied = legal.filter((a) => (Q[s * nA + a] ?? -Infinity) === top)
+  return tied[randomIndex(k, tied.length)] ?? 0
+}
+
+/**
+ * Epsilon-greedy action of row `s`: uniform with probability epsilon, else a greedy action (random ties). With `legal`
+ * the exploration and the greedy choice stay among those actions.
+ */
+export function epsilonGreedyRow(
+  Q: ArrayLike<number>,
+  s: number,
+  nA: number,
+  epsilon: number,
+  k: Key,
+  legal?: readonly number[],
+): number {
+  if (legal !== undefined) {
+    if (epsilon > 0 && unit(foldIn(k, 0)) < epsilon) {
+      if (legal.length === 0) throw new OmaiError('value', `no legal action in state ${s}`)
+      return legal[randomIndex(foldIn(k, 1), legal.length)] ?? 0
+    }
+    return argmaxAmong(Q, s, nA, legal, foldIn(k, 2))
+  }
   if (epsilon > 0 && unit(foldIn(k, 0)) < epsilon) return randomIndex(foldIn(k, 1), nA)
   return argmaxRandom(Q, s * nA, nA, foldIn(k, 2))
 }

@@ -9,6 +9,7 @@ import {
   INFINITE_VARIANCE_VALUE,
   makeBairdCounterexample,
   makeInfiniteVariance,
+  makeMaximisationBias,
   makeRandomWalk,
   randomWalkValues,
 } from './prediction.ts'
@@ -66,5 +67,42 @@ describe('the infinite-variance process', () => {
     let total = 0
     for (let e = 0; e < 500; e++) total += runEpisode(env, () => 0, key(e)).return
     expect(total / 500).toBe(INFINITE_VARIANCE_VALUE)
+  })
+})
+
+describe('the maximisation-bias example', () => {
+  it('has A with right (ends, 0) and left (to B), and B with the branches that end with N(mean, sd)', () => {
+    const env = makeMaximisationBias({ branches: 4, sd: 0, mean: -0.25 })
+    expect(env.legalActions(0)).toEqual([0, 1])
+    expect(env.legalActions(1)).toEqual([0, 1, 2, 3])
+    expect(env.actionSpace).toMatchObject({ kind: 'discrete', n: 4 })
+    expect(env.observationSpace).toMatchObject({ kind: 'discrete', n: 2 })
+    const start = env.reset(key(0))
+    expect(start.state).toBe(0)
+    const right = env.step(0, 0, key(1))
+    expect([right.reward, right.terminated]).toEqual([0, true])
+    const left = env.step(0, 1, key(1))
+    expect([left.state, left.reward, left.terminated]).toEqual([1, 0, false])
+    const atB = env.step(1, 2, key(2))
+    expect([atB.reward, atB.terminated]).toEqual([-0.25, true])
+    expect(() => env.step(0, 2, key(3))).toThrow(/not allowed in state 0/)
+    expect(() => env.step(1, 4, key(3))).toThrow(/not allowed in state 1/)
+    expect(() => makeMaximisationBias({ branches: 1 })).toThrow(/at least 2/)
+    expect(() => makeMaximisationBias({ sd: -1 })).toThrow(/sd/)
+  })
+
+  it('pays N(-0.1, 1) at B by default: mean and spread of a few thousand draws, the same for every branch', () => {
+    const env = makeMaximisationBias()
+    const draws = Array.from({ length: 2000 }, (_, i) => env.step(1, i % 8, key(i)).reward)
+    const m = draws.reduce((a, b) => a + b, 0) / draws.length
+    const v = draws.reduce((a, b) => a + (b - m) ** 2, 0) / draws.length
+    expect(Math.abs(m + 0.1)).toBeLessThan(0.1)
+    expect(Math.abs(Math.sqrt(v) - 1)).toBeLessThan(0.1)
+    const sums = [0, 0]
+    for (let i = 0; i < 1000; i++) {
+      sums[0] = (sums[0] ?? 0) + env.step(1, 0, key(5000 + i)).reward
+      sums[1] = (sums[1] ?? 0) + env.step(1, 7, key(9000 + i)).reward
+    }
+    expect(Math.abs((sums[0] ?? 0) / 1000 - (sums[1] ?? 0) / 1000)).toBeLessThan(0.2)
   })
 })

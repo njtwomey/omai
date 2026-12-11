@@ -38,6 +38,45 @@ describe('exploration policies', () => {
   })
 })
 
+describe('epsilon-greedy ties and legal actions', () => {
+  it('breaks ties at random when asked: tied maximisers are each chosen about equally often, the first rule picks action 0', () => {
+    const q = [1, 1, 0, 1]
+    const counts = [0, 0, 0, 0]
+    for (let i = 0; i < 3000; i++) {
+      const a = epsilonGreedy(q, 0, key(i), { ties: 'random' })
+      counts[a] = (counts[a] ?? 0) + 1
+    }
+    expect(counts[2]).toBe(0)
+    for (const a of [0, 1, 3]) expect(Math.abs((counts[a] ?? 0) / 3000 - 1 / 3)).toBeLessThan(0.03)
+    for (let i = 0; i < 50; i++) expect(epsilonGreedy(q, 0, key(i))).toBe(0)
+    expect(epsilonGreedyProbabilities(q, 0, { ties: 'random' })).toEqual([1 / 3, 1 / 3, 0, 1 / 3])
+    const p = epsilonGreedyProbabilities(q, 0.4, { ties: 'random' })
+    expect(p[0]).toBeCloseTo(0.4 / 4 + 0.6 / 3, 12)
+    expect(p[2]).toBeCloseTo(0.4 / 4, 12)
+    expect(p.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 12)
+  })
+
+  it('stays among the legal actions: greedy among them, exploration among them, probability 0 elsewhere', () => {
+    const q = [0, 5, 1, 2]
+    for (let i = 0; i < 200; i++) {
+      expect([0, 2, 3]).toContain(epsilonGreedy(q, 0.5, key(i), { legal: [0, 2, 3] }))
+      expect(epsilonGreedy(q, 0, key(i), { legal: [0, 2, 3] })).toBe(3)
+    }
+    const pl = epsilonGreedyProbabilities(q, 0.3, { legal: [0, 2, 3] })
+    for (const [a, x] of [0.1, 0, 0.1, 0.8].entries()) expect(pl[a]).toBeCloseTo(x, 12)
+    const counts = [0, 0, 0, 0]
+    for (let i = 0; i < 3000; i++) {
+      const a = epsilonGreedy(q, 1, key(i), { legal: [1, 3] })
+      counts[a] = (counts[a] ?? 0) + 1
+    }
+    expect(counts[0]).toBe(0)
+    expect(counts[2]).toBe(0)
+    expect(Math.abs((counts[1] ?? 0) / 3000 - 0.5)).toBeLessThan(0.03)
+    expect(() => epsilonGreedy(q, 0.1, key(0), { legal: [] })).toThrow(/no legal action/)
+    expect(() => epsilonGreedy(q, 0.1, key(0), { legal: [4] })).toThrow(/outside/)
+  })
+})
+
 describe('policy heads', () => {
   it('sample categorical actions and expose log-probabilities and entropy', () => {
     const head = categoricalPolicy([Math.log(0.2), Math.log(0.8)])

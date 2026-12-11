@@ -21,6 +21,7 @@ Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, 
 - function `forwardSample`: Noise clean samples to a time in one step: q(x_t | x_0). `src/lib/stochastic/diffusion-models.ts:544` `omai-engine/stochastic`
 - function `gaussianMixtureTruth`: Exact noised score of a Gaussian mixture, to verify samplers and networks. `src/lib/stochastic/diffusion-models.ts:1012` `omai-engine/stochastic`
 - function `guidedModel`: Classifier-free guided model from a conditional and an unconditional one. `src/lib/stochastic/diffusion-models.ts:954` `omai-engine/stochastic`
+- function `kernelConditionalMixture`: Kernel-weighted Gaussian mixture of y given x from pairs: an exact conditional denoiser. `src/lib/stochastic/kernel-conditional.ts:56` `omai-engine/stochastic`
 - function `linearSchedule`: Linear-beta variance-preserving noise schedule of the VP-SDE. `src/lib/stochastic/diffusion-models.ts:128` `omai-engine/stochastic`
 - function `networkModel`: A trained score network as a DiffusionModel for a sampler. `src/lib/stochastic/diffusion-training.ts:120` `omai-engine/stochastic`
 - function `sampleDiffusion`: Run a diffusion sampler to the end and return the samples. `src/lib/stochastic/diffusion-samplers.ts:322` `omai-engine/stochastic`

@@ -12,6 +12,7 @@ import {
 } from '../rl/index.ts'
 import { box, discrete } from '../space/index.ts'
 import { type BonusModule, countBonusModule, icmModule, intrinsicReward, rndModule } from './exploration.ts'
+import { qLearning } from './tabular.ts'
 import { dqn } from './value-based.ts'
 
 // RiverSwim with one-hot observations and little epsilon-greedy exploration: resting on the near bank pays 0.005 a
@@ -137,5 +138,50 @@ describe('intrinsic rewards', () => {
       ['epsilon', 'intrinsic', 'intrinsicScale', 'loss', 'qValue', 'rndError', 'rndLoss', 'tdError'].sort(),
     )
     expect(agent.metrics?.['intrinsic']).toBeDefined()
+  })
+})
+
+describe('a count bonus on a tabular agent', () => {
+  const env = riverSwim.create()
+  const scale = 0.5
+  const beta = 1
+  const gamma = 0.5
+  const t: Transition<number, number> = {
+    observation: 0,
+    action: 1,
+    reward: 0,
+    nextObservation: 1,
+    terminated: false,
+    truncated: false,
+  }
+  const wrapped = (initialValue: number) =>
+    intrinsicReward(qLearning(env, { alpha: 0.5, gamma, epsilon: 0, initialValue }), countBonusModule(env, { beta }), {
+      scale,
+    })
+
+  it('repeats the tried action from a zero start but moves on to the untried one from scale beta / (1 - gamma)', () => {
+    const twice = (agent: ReturnType<typeof wrapped>) => {
+      let s = agent.init(key(0))
+      s = agent.learn(s, t, key(1))
+      return agent.learn(s, t, key(2))
+    }
+    const zero = wrapped(0)
+    const afterZero = twice(zero)
+    // Q(0, 1) is positive from the bonuses, Q(0, 0) is still 0: the greedy action stays 1.
+    expect(afterZero.agent.Q[1]).toBeGreaterThan(0)
+    expect(zero.greedy(afterZero, 0)).toBe(1)
+    // From the optimistic start the second visit's smaller bonus pulls Q(0, 1) below the untried 1: the greedy action is 0.
+    const optimistic = wrapped((scale * beta) / (1 - gamma))
+    const afterOptimistic = twice(optimistic)
+    expect(afterOptimistic.agent.Q[0]).toBe(1)
+    expect(afterOptimistic.agent.Q[1]).toBeLessThan(1)
+    expect(optimistic.greedy(afterOptimistic, 0)).toBe(0)
+  })
+
+  it('has the bonus of a first visit equal to the start value of the table, so one visit changes nothing', () => {
+    const optimistic = wrapped((scale * beta) / (1 - gamma))
+    const s = optimistic.learn(optimistic.init(key(0)), t, key(1))
+    // Target 0.5 * 1 + 0.5 * max Q(1, .) = 0.5 + 0.5 = 1 = the start value.
+    expect(s.agent.Q[1]).toBeCloseTo(1, 12)
   })
 })

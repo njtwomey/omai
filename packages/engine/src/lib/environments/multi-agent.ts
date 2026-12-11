@@ -79,12 +79,19 @@ export interface MatrixGameOptions {
   readonly payoffs?: Bimatrix
   /** Truncate after this many rounds (default never). */
   readonly rounds?: number
+  /**
+   * What each agent observes: the previous joint action (`'previous'`, the default) or nothing (`'none'`), a single
+   * constant observation, so a tabular learner keeps one row of action values and plays the repeated game as a bandit
+   * against the other agent.
+   */
+  readonly observation?: 'previous' | 'none'
 }
 
 /**
  * A repeated two-player matrix game (the iterated prisoner's dilemma and friends): both agents choose an action at
  * once and receive the bimatrix payoffs. Each agent observes the previous joint action encoded as
- * `1 + a0 * n1 + a1` (0 before the first round), so tabular learners can condition on it. The game never terminates
+ * `1 + a0 * n1 + a1` (0 before the first round), so tabular learners can condition on it; with
+ * `observation: 'none'` they observe the constant 0 instead (`discrete(1)`). The game never terminates
  * by itself; `rounds` truncates it (or wrap it in `parallelTimeLimit`).
  *
  * @concept multi-agent
@@ -94,6 +101,14 @@ export interface MatrixGameOptions {
  * import { key } from 'omai-engine/random'
  * const env = matrixGame.create({ game: 'stagHunt' })
  * env.step(env.reset(key(0)).state, { player_0: 0, player_1: 0 }, key(1)).rewards // => { player_0: 4, player_1: 4 }
+ * ```
+ *
+ * @example
+ * ```ts
+ * import { matrixGame } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = matrixGame.create({ game: 'stagHunt', observation: 'none' })
+ * [env.observationSpaces['player_0']?.kind, env.step(env.reset(key(0)).state, { player_0: 1, player_1: 0 }, key(1)).observations] // => ['discrete', { player_0: 0, player_1: 0 }]
  * ```
  */
 export const matrixGame: ParallelDefinition<MatrixGameState, number, number> = {
@@ -105,6 +120,7 @@ export const matrixGame: ParallelDefinition<MatrixGameState, number, number> = {
       default: 'prisonersDilemma',
     }),
     rounds: int(1, 100_000, { description: 'rounds before truncation (absent: never)' }),
+    observation: choice(['previous', 'none'], { default: 'previous' }),
   }),
   create: (options) => {
     const opts = (options ?? {}) as MatrixGameOptions
@@ -117,8 +133,11 @@ export const matrixGame: ParallelDefinition<MatrixGameState, number, number> = {
       throw new OmaiError('value', 'matrixGame: payoffs must be a non-empty n0 x n1 bimatrix')
     const agents = ['player_0', 'player_1']
     const rounds = opts.rounds
-    const code = (s: MatrixGameState): number => (s.last === undefined ? 0 : 1 + s.last[0] * n1 + s.last[1])
-    const obs = discrete(1 + n0 * n1, { label: 'previous joint action (0 at the start)' })
+    const blind = opts.observation === 'none'
+    const code = (s: MatrixGameState): number => (blind || s.last === undefined ? 0 : 1 + s.last[0] * n1 + s.last[1])
+    const obs = blind
+      ? discrete(1, { label: 'nothing (constant 0)' })
+      : discrete(1 + n0 * n1, { label: 'previous joint action (0 at the start)' })
     const live = (s: MatrixGameState): readonly string[] => (rounds !== undefined && s.t >= rounds ? [] : agents)
     const id = 'MatrixGame-v0'
     const title = opts.payoffs === undefined ? name : 'custom bimatrix'

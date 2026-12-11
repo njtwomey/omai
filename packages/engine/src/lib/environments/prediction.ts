@@ -6,9 +6,20 @@
  * variance and weighted importance sampling does not.
  */
 
-import { type Env, type EnvDefinition, mdpFromEnv, type Outcome, policyEvaluation, tabularEnv } from '../rl/index.ts'
+import { OmaiError } from '../base/index.ts'
+import { normal as normalNoise } from '../random/index.ts'
+import {
+  type Env,
+  type EnvDefinition,
+  mdpFromEnv,
+  type Outcome,
+  policyEvaluation,
+  type Step,
+  tabularEnv,
+} from '../rl/index.ts'
 import { circle, line, type Scene, type SceneNode, scene, text } from '../scene/index.ts'
-import { dict, int, real } from '../space/index.ts'
+import { dict, discrete, int, real } from '../space/index.ts'
+import { arange, toFlat } from '../tensor/index.ts'
 
 // -------------------------------------------------------------------------------------------------- random walk
 
@@ -129,6 +140,128 @@ export const randomWalk: EnvDefinition<number, number, number> = {
     rightReward: real(-10, 10, { default: 1 }),
   }),
   create: (options) => makeRandomWalk((options ?? {}) as RandomWalkOptions),
+}
+
+// ------------------------------------------------------------------------------------------------ maximisation bias
+
+/** Options of {@link makeMaximisationBias}. */
+export interface MaximisationBiasOptions {
+  /** The number of actions in state B (default 8; at least 2). */
+  readonly branches?: number
+  /** The mean reward of every action at B (default -0.1). */
+  readonly mean?: number
+  /** The standard deviation of that reward (default 1). */
+  readonly sd?: number
+}
+
+/** The environment of {@link makeMaximisationBias}: an environment that also lists the actions each state allows. */
+export type MaximisationBiasEnv = Env<number, number, number> & {
+  /** The actions allowed in a state: right (0) and left (1) at A, the `branches` actions at B. */
+  legalActions(state: number): number[]
+}
+
+/** State A, where the episode starts. */
+export const MAXIMISATION_BIAS_A = 0
+/** State B, where left from A leads. */
+export const MAXIMISATION_BIAS_B = 1
+
+/**
+ * The maximisation-bias example of Sutton and Barto (Example 6.7, Figure 6.5). State A (0) has two actions: right (0)
+ * ends the episode with reward 0 and left (1) moves to state B (1) with reward 0. State B has `branches` actions, each
+ * of which ends the episode with a reward drawn from N(`mean`, `sd`) (default N(-0.1, 1)). Every route through B is worth
+ * `mean` in expectation, so with a negative mean right is the better action at A, but a learner that takes the maximum
+ * over noisy estimates at B overestimates B and goes left too often. The action space has `max(2, branches)` actions;
+ * `legalActions` says which of them a state allows, and an action it does not allow throws.
+ *
+ * @param options - The number of branches and the reward distribution at B.
+ * @returns The environment; observations are the state (0 for A, 1 for B, and A again once the episode has ended).
+ * @throws OmaiError with code `value` for fewer than 2 branches or a negative standard deviation, and when stepping an action the state does not allow.
+ * @example
+ * ```ts
+ * import { makeMaximisationBias } from 'omai-engine/environments'
+ * import { key } from 'omai-engine/random'
+ * const env = makeMaximisationBias({ branches: 5, sd: 0 })
+ * const atB = env.step(0, 1, key(0))
+ * [env.legalActions(0), env.legalActions(1), atB.state, atB.reward, env.step(1, 3, key(1)).reward] // => [[0, 1], [0, 1, 2, 3, 4], 1, 0, -0.1]
+ * ```
+ */
+export function makeMaximisationBias(options: MaximisationBiasOptions = {}): MaximisationBiasEnv {
+  const branches = options.branches ?? 8
+  const mean = options.mean ?? -0.1
+  const sd = options.sd ?? 1
+  if (!(Number.isInteger(branches) && branches >= 2))
+    throw new OmaiError('value', `makeMaximisationBias: branches must be an integer of at least 2, got ${branches}`)
+  if (!(sd >= 0)) throw new OmaiError('value', `makeMaximisationBias: sd must not be negative, got ${sd}`)
+  const legalActions = (state: number): number[] => toFlat(arange(state === MAXIMISATION_BIAS_A ? 2 : branches))
+  const ended = (reward: number): Step<number, number> => ({
+    state: MAXIMISATION_BIAS_A,
+    observation: MAXIMISATION_BIAS_A,
+    reward,
+    terminated: true,
+    truncated: false,
+    info: {},
+  })
+  return {
+    spec: {
+      id: 'MaximisationBias-v0',
+      description: 'Sutton and Barto, Example 6.7: where the maximum of noisy values misleads.',
+    },
+    observationSpace: discrete(2, { label: 'state A (0) or B (1)' }),
+    actionSpace: discrete(Math.max(2, branches), { label: 'at A: right (0), left (1); at B: one of the branches' }),
+    reset: () => ({ state: MAXIMISATION_BIAS_A, observation: MAXIMISATION_BIAS_A, info: {} }),
+    step: (state, action, k) => {
+      if (!legalActions(state).includes(action))
+        throw new OmaiError('value', `MaximisationBias: action ${action} is not allowed in state ${state}`)
+      if (state === MAXIMISATION_BIAS_A) {
+        if (action === 1)
+          return {
+            state: MAXIMISATION_BIAS_B,
+            observation: MAXIMISATION_BIAS_B,
+            reward: 0,
+            terminated: false,
+            truncated: false,
+            info: {},
+          }
+        return ended(0)
+      }
+      return ended(mean + sd * (normalNoise(k, []).data[0] ?? 0))
+    },
+    render: (state) =>
+      scene(
+        160,
+        60,
+        [
+          circle(30, 30, 18, { fill: state === MAXIMISATION_BIAS_A ? 'tab1' : 'surface', stroke: 'fg' }),
+          text(30, 30, 'A', { anchor: 'middle', baseline: 'middle', size: 14 }),
+          circle(110, 30, 18, { fill: state === MAXIMISATION_BIAS_B ? 'tab1' : 'surface', stroke: 'fg' }),
+          text(110, 30, 'B', { anchor: 'middle', baseline: 'middle', size: 14 }),
+          line(48, 30, 92, 30, { stroke: 'muted' }),
+        ],
+        { title: 'MaximisationBias' },
+      ),
+    legalActions,
+  }
+}
+
+/**
+ * MaximisationBias-v0 (Sutton and Barto, Example 6.7).
+ *
+ * @concept environments
+ * @example
+ * ```ts
+ * import { maximisationBias } from 'omai-engine/environments'
+ * maximisationBias.create({ branches: 3 }).actionSpace // => { kind: 'discrete', n: 3, label: 'at A: right (0), left (1); at B: one of the branches' }
+ * ```
+ */
+export const maximisationBias: EnvDefinition<number, number, number> = {
+  id: 'MaximisationBias-v0',
+  description: 'Sutton and Barto, Example 6.7: where the maximum of noisy values misleads.',
+  options: dict({
+    branches: int(2, 1000, { default: 8 }),
+    mean: real(-10, 10, { default: -0.1 }),
+    sd: real(0, 10, { default: 1 }),
+  }),
+  create: (options) => makeMaximisationBias((options ?? {}) as MaximisationBiasOptions),
 }
 
 // ------------------------------------------------------------------------------------------------------- Baird
