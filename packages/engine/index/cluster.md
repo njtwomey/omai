@@ -4,7 +4,9 @@
 
 Clustering as traced `Algorithm`s with estimators on the iterative base: k-means (Lloyd, mini-batch, Elkan's bounds, bisecting, kernel), density clustering (DBSCAN, OPTICS, HDBSCAN with its condensed tree, mean shift), hierarchical (agglomerative with the linkage matrix and cophenetic correlation, BIRCH), medoids (PAM, CLARA), fuzzy c-means, spectral clustering, spectral co-clustering and biclustering of a matrix with the consensus score, affinity propagation, constrained k-means, and the choice of k (elbow, gap statistic, stability). States keep no history; the tape records the labels, centres and objectives of every step.
 
-- function `gapStatistic`: Gap statistic for choosing the number of clusters. `src/lib/cluster/validity.ts:93` `omai-engine/cluster`
+- function `clusterwiseStability`: Cluster-wise Jaccard stability of a clustering under bootstrap or subsampling. `src/lib/cluster/stability.ts:68` `omai-engine/cluster`
+- function `gapStatistic`: Gap statistic for choosing the number of clusters. `src/lib/cluster/validity.ts:121` `omai-engine/cluster`
+- function `hopkinsStatistic`: Hopkins statistic of clustering tendency against uniform reference points. `src/lib/cluster/tendency.ts:74` `omai-engine/cluster`
 - function `kmeansPlusPlus`: k-means++ seeding as a standalone function: centres and the rows they came from. `src/lib/cluster/kmeans.ts:340` `omai-engine/cluster`
 
 - estimator `agglomerativeClustering`: Agglomerative clustering with the linkage matrix. `src/lib/cluster/hierarchical.ts:491` `omai-engine/cluster`

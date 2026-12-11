@@ -7,14 +7,23 @@ Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesi
 - function `correlation.ts` (file): Pearson, Spearman and Kendall correlations with tests. `src/lib/stats/correlation.ts:1` `omai-engine/stats`
 - function `descriptive.ts` (file): Mean, variance, skewness, kurtosis, mode and describe, with weights. `src/lib/stats/descriptive.ts:1` `omai-engine/stats`
 
+- function `bandwidthImprovedSheatherJones`: Improved Sheather-Jones (diffusion) bandwidth by the cosine transform. `src/lib/stats/bandwidth-plugin.ts:173` `omai-engine/stats`
+- function `bandwidthMatrix`: Bandwidth matrix of a Gaussian kernel density estimate: scalar, diagonal or full. `src/lib/stats/bandwidth-matrix.ts:134` `omai-engine/stats`
+- function `bandwidthSheatherJones`: Sheather-Jones plug-in bandwidth of a Gaussian kernel density estimate. `src/lib/stats/bandwidth-plugin.ts:130` `omai-engine/stats`
 - function `bootstrap`: Bootstrap confidence intervals for any statistic. `src/lib/stats/resampling.ts:470` `omai-engine/stats`
 - function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:53` `omai-engine/stats`
-- function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:197` `omai-engine/stats`
+- function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:205` `omai-engine/stats`
+- function `kde`: Kernel density estimate with Gaussian, Epanechnikov or flat kernels and bandwidth matrices. `src/lib/stats/kernel-density.ts:77` `omai-engine/stats`
+- function `knnDensity`: k-nearest-neighbour density estimate: k over n times the ball volume. `src/lib/stats/kernel-density.ts:173` `omai-engine/stats`
 - function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:46` `omai-engine/stats`
 - function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:279` `omai-engine/stats`
 - function `quantile`: Sample quantiles by any of the nine Hyndman-Fan definitions. `src/lib/stats/quantiles.ts:150` `omai-engine/stats`
 - function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
+- function `variableKde`: Abramson variable-bandwidth kernel density estimate from a pilot density. `src/lib/stats/kernel-density.ts:240` `omai-engine/stats`
 - function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:95` `omai-engine/stats`
+
+- estimator `noiseContrastiveEstimation`: Noise-contrastive estimation of an unnormalised density by logistic regression against noise. `src/lib/stats/noise-contrastive.ts:87` `omai-engine/stats`
+- estimator `rankingNce`: Ranking noise-contrastive estimation of a conditional model against K noise draws. `src/lib/stats/noise-contrastive.ts:161` `omai-engine/stats`
 
 - table `mleSolvers`: Solvers of the maximum-likelihood slot. `src/lib/stats/fit.ts:237` `omai-engine/stats`
 
