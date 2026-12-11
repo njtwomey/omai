@@ -5008,6 +5008,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   - `generative.ts`: `timestepEmbedding`, `noiseLevelEmbedding` and `fourierFrequencies`, `TimeEmbedding`,
     `DiffusionResBlock`, `SpatialSelfAttention`, `DiffusionDownStage` and `DiffusionUpStage`, `AffineCoupling`
     (RealNVP) and `AdditiveCoupling` (NICE).
+  - `memory.ts`: neural Turing machine memory (Graves et al. 2014): the addressing stages `ntmContentWeights` (softmax of beta times the
+    cosine similarity, from `distances`), `ntmInterpolate`, `ntmShift` (circular, by convolution with a distribution over offsets),
+    `ntmSharpen`, their composition `ntmAddress` (head parameters `NtmHead`), and `ntmRead` and `ntmWrite` (erase then add); all
+    differentiable, so a controller can be trained with `fit`.
   - `hopfield.ts`: associative memories: `hopfieldWeights` (Hebb or pseudo-inverse rule), `hopfieldEnergy`,
     `classicalMemory` and `denseAssociativeMemory` (Krotov-Hopfield polynomial or exponential interaction) as one
     `AssociativeMemory` contract, `hopfieldRecallAlgorithm` (asynchronous updates, sequential or random, the energy,
