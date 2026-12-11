@@ -5081,6 +5081,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   (convolution with groups and dilation, pooling, adaptive pooling, dense, normalisation, activation, dropout, flatten,
   sequence), `layerCost` (parameters, multiply-adds, output shape of one example) and `networkCost` (totals and a row per
   layer with its shapes and the receptive field while positions are kept, from `receptiveField`).
+- `cost-transformer.ts`: the cost of attention and of a block's linear layers from numbers alone: `attentionCost` (pairs,
+  multiply-adds and score memory of full, flash, window, block, factorised space-time, linformer, linear and LSH attention)
+  and `layerLinearCost` ((4 + 2 rho) n d^2).
 - `swag.ts`: SWAG (stochastic weight averaging Gaussian): `swagState`, `swagCollect` (running mean, mean square and the
   last deviations), `swagVariance`, `swagCovariance` (dense, small models), `swagSample` (diagonal plus low-rank, or
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
