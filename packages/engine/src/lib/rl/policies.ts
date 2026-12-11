@@ -10,6 +10,7 @@ import { categorical, normal } from '../dists/index.ts'
 import { foldIn, type Key, normal as normalNoise, uniform } from '../random/index.ts'
 import {
   add,
+  arange,
   arctanh,
   asTensor,
   clip,
@@ -21,38 +22,96 @@ import {
   sum,
   type TensorLike,
   tanh,
+  toFlat,
   type Value,
+  zeros,
 } from '../tensor/index.ts'
 
 const u1 = (k: Key): number => uniform(k, []).data[0] ?? 0
 
+/** How {@link epsilonGreedy} and {@link epsilonGreedyProbabilities} treat tied values and states that allow only some actions. */
+export interface EpsilonGreedyOptions {
+  /**
+   * Which of several equal maximisers is greedy: `'first'` (the default, the lowest index) or `'random'` (one of them
+   * uniformly). The first-maximiser rule sends every tied row to action 0, which biases a tabular learner while its
+   * values are still at their initial value.
+   */
+  readonly ties?: 'first' | 'random'
+  /** The actions allowed in the state (default all of them): both the greedy choice and the exploration stay among them. */
+  readonly legal?: readonly number[]
+}
+
+function legalOf(n: number, legal: readonly number[] | undefined, who: string): readonly number[] {
+  if (legal === undefined) return toFlat(arange(n))
+  if (legal.length === 0) throw new OmaiError('value', `${who}: no legal action`)
+  for (const a of legal)
+    if (!(Number.isInteger(a) && a >= 0 && a < n))
+      throw new OmaiError('value', `${who}: action ${a} is outside [0, ${n})`)
+  return legal
+}
+
+/** The maximisers of `q` among the legal actions, in the order of `legal`. */
+function maximisers(q: ArrayLike<number>, legal: readonly number[]): number[] {
+  let top = -Infinity
+  let out: number[] = []
+  for (const a of legal) {
+    const v = q[a] ?? -Infinity
+    if (v > top) {
+      top = v
+      out = [a]
+    } else if (v === top) out.push(a)
+  }
+  return out
+}
+
 /**
  * The action probabilities of an epsilon-greedy policy: `1 - epsilon + epsilon / n` on the first maximising action and
- * `epsilon / n` on the others.
+ * `epsilon / n` on the others. With `ties: 'random'` the greedy share is split equally among the maximisers, and with
+ * `legal` the actions outside it get probability 0 and `n` is the number of legal actions.
  *
  * @param q - Action values.
  * @param epsilon - The exploration rate.
+ * @param options - Tie-breaking and the legal actions.
  * @returns The probabilities.
+ * @throws OmaiError with code `value` when `legal` is empty or names an action outside `q`.
  * @concept exploration
  * @example
  * ```ts
  * import { epsilonGreedyProbabilities } from 'omai-engine/rl'
  * epsilonGreedyProbabilities([1, 3, 2], 0.75) // => [0.25, 0.5, 0.25]
  * ```
+ *
+ * @example
+ * ```ts
+ * import { epsilonGreedyProbabilities } from 'omai-engine/rl'
+ * epsilonGreedyProbabilities([2, 2, 0], 0, { ties: 'random' }) // => [0.5, 0.5, 0]
+ * ```
  */
-export function epsilonGreedyProbabilities(q: ArrayLike<number>, epsilon: number): number[] {
+export function epsilonGreedyProbabilities(
+  q: ArrayLike<number>,
+  epsilon: number,
+  options: EpsilonGreedyOptions = {},
+): number[] {
   const n = q.length
-  const best = argmaxOf(q)
-  return Array.from({ length: n }, (_, a) => (a === best ? 1 - epsilon + epsilon / n : epsilon / n))
+  const legal = legalOf(n, options.legal, 'epsilonGreedyProbabilities')
+  const top = options.ties === 'random' ? maximisers(q, legal) : [legal[argmaxOf(legal.map((a) => q[a] ?? 0))] ?? 0]
+  const out = toFlat(zeros([n]))
+  for (const a of legal) out[a] = epsilon / legal.length
+  for (const a of top) out[a] = (out[a] ?? 0) + (1 - epsilon) / top.length
+  return out
 }
 
 /**
- * Sample an epsilon-greedy action: uniformly at random with probability `epsilon`, else the first greedy action.
+ * Sample an epsilon-greedy action: uniformly at random with probability `epsilon`, else a greedy action (the first
+ * maximiser, or with `ties: 'random'` one of them uniformly). With `legal` both the exploration and the greedy choice
+ * stay among the allowed actions.
  *
  * @param q - Action values.
  * @param epsilon - The exploration rate.
  * @param key - The key.
+ * @param options - Tie-breaking and the legal actions.
  * @returns The action.
+ * @throws OmaiError with code `value` when there are no actions or `legal` is empty or names an action outside `q`.
  * @concept exploration
  * @example
  * ```ts
@@ -60,11 +119,34 @@ export function epsilonGreedyProbabilities(q: ArrayLike<number>, epsilon: number
  * import { key } from 'omai-engine/random'
  * epsilonGreedy([0, 5, 1], 0, key(0)) // => 1
  * ```
+ *
+ * @example
+ * ```ts
+ * import { epsilonGreedy } from 'omai-engine/rl'
+ * import { key } from 'omai-engine/random'
+ * epsilonGreedy([0, 5, 1], 0, key(0), { legal: [0, 2] }) // => 2
+ * ```
  */
-export function epsilonGreedy(q: ArrayLike<number>, epsilon: number, key: Key): number {
+export function epsilonGreedy(
+  q: ArrayLike<number>,
+  epsilon: number,
+  key: Key,
+  options: EpsilonGreedyOptions = {},
+): number {
   if (q.length === 0) throw new OmaiError('value', 'epsilonGreedy: no actions')
-  if (u1(foldIn(key, 0)) < epsilon) return Math.min(q.length - 1, Math.floor(u1(foldIn(key, 1)) * q.length))
-  return argmaxOf(q)
+  // The common call, with neither option, keeps the plain path.
+  if (options.legal === undefined && options.ties !== 'random') {
+    if (u1(foldIn(key, 0)) < epsilon) return Math.min(q.length - 1, Math.floor(u1(foldIn(key, 1)) * q.length))
+    return argmaxOf(q)
+  }
+  const legal = legalOf(q.length, options.legal, 'epsilonGreedy')
+  if (u1(foldIn(key, 0)) < epsilon)
+    return legal[Math.min(legal.length - 1, Math.floor(u1(foldIn(key, 1)) * legal.length))] ?? 0
+  if (options.ties === 'random') {
+    const top = maximisers(q, legal)
+    return top[Math.min(top.length - 1, Math.floor(u1(foldIn(key, 2)) * top.length))] ?? 0
+  }
+  return legal[argmaxOf(legal.map((a) => q[a] ?? 0))] ?? 0
 }
 
 /**

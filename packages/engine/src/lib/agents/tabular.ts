@@ -13,6 +13,7 @@ import {
   epsilonGreedyRow,
   epsilonGreedyValue,
   filled,
+  maxAmong,
   nested,
   type Rate,
   randomIndex,
@@ -45,6 +46,13 @@ export interface TabularOptions<O> extends TabularCodingOptions<O> {
   readonly epsilonUnit?: 'steps' | 'episodes'
   /** Initial action values (default 0; large values give optimistic exploration). */
   readonly initialValue?: number
+  /**
+   * The actions allowed in a state, by its state index (default all of them). The behaviour policy, the greedy action
+   * and every maximum or expectation over next actions that the update bootstraps from stay among them; a state with an
+   * empty list has nothing to bootstrap from (a terminal state). The table still has a column for every action of the
+   * environment.
+   */
+  readonly legalActions?: (state: number) => readonly number[]
 }
 
 /** The state of a tabular control agent: the action-value table `Q[s * nActions + a]`, visit counts and counters. */
@@ -79,6 +87,8 @@ interface Context {
   readonly alpha: StepSize
   /** The behaviour epsilon at the state's current count. */
   readonly epsilon: number
+  /** The actions allowed in a state, when the agent restricts them. */
+  readonly legal?: (state: number) => readonly number[]
 }
 
 const GREEDY_KEY: Key = makeKey(0x67726565)
@@ -103,6 +113,22 @@ function towards(w: WorkingTables, i: number, target: number, alpha: StepSize, r
 /** The greedy value `max_a Q(s, a)` of a row. */
 const best = (Q: Float64Array, s: number, nA: number): number => maxOf(row(Q, s, nA))
 
+/** The greedy value of a row among the actions the context allows there. */
+const bestAt = (Q: Float64Array, s: number, c: Context): number =>
+  c.legal === undefined ? best(Q, s, c.nA) : maxAmong(Q, s, c.nA, c.legal(s))
+
+/** The value of a row under the epsilon-greedy policy (the context's epsilon unless given) among the allowed actions. */
+const policyValueAt = (Q: Float64Array, s: number, c: Context, epsilon: number = c.epsilon): number =>
+  epsilonGreedyValue(Q, s, c.nA, epsilon, c.legal?.(s))
+
+/** The maximising action of a row among the allowed ones (the first maximiser). */
+const argmaxAt = (Q: Float64Array, s: number, c: Context): number => {
+  if (c.legal === undefined) return argmaxOf(row(Q, s, c.nA))
+  const legal = c.legal(s)
+  const top = maxAmong(Q, s, c.nA, legal)
+  return legal.find((a) => (Q[s * c.nA + a] ?? -Infinity) === top) ?? 0
+}
+
 interface ControlSpec<O, G extends TabularState> {
   readonly name: string
   readonly env: TabularEnvLike<O>
@@ -126,11 +152,25 @@ function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent
   const alpha = o.alpha ?? spec.defaults?.alpha ?? 0.1
   const epsilon = o.epsilon ?? spec.defaults?.epsilon ?? 0.1
   const byEpisodes = o.epsilonUnit === 'episodes'
+  const legalFor = o.legalActions
+  const legal =
+    legalFor === undefined
+      ? undefined
+      : (code: number): readonly number[] => {
+          const actions = legalFor(code)
+          for (const a of actions) {
+            if (!(Number.isInteger(a) && a >= 0 && a < nA)) {
+              throw new OmaiError('value', `${spec.name}: legal action ${a} of state ${code} is outside [0, ${nA})`)
+            }
+          }
+          return actions
+        }
   const ctx = (s: TabularState): Context => ({
     nA,
     gamma,
     alpha,
     epsilon: rateAt(epsilon, byEpisodes ? s.episodes : s.steps),
+    ...(legal === undefined ? {} : { legal }),
   })
   const check = (code: number): number => {
     if (!(Number.isInteger(code) && code >= 0 && code < nS)) {
@@ -167,9 +207,11 @@ function controlAgent<O, G extends TabularState>(spec: ControlSpec<O, G>): Agent
     act: (s, obs, k) => {
       const code = check(coding.encode(obs))
       const c = ctx(s)
-      return spec.act === undefined ? epsilonGreedyRow(s.Q, code, nA, c.epsilon, k) : spec.act(s, code, k, c)
+      return spec.act === undefined
+        ? epsilonGreedyRow(s.Q, code, nA, c.epsilon, k, legal?.(code))
+        : spec.act(s, code, k, c)
     },
-    greedy: (s, obs) => argmaxOf(row(s.Q, check(coding.encode(obs)), nA)),
+    greedy: (s, obs) => argmaxAt(s.Q, check(coding.encode(obs)), ctx(s)),
     learn: (s, t: Transition<O, number>, k) => {
       const coded: Coded = {
         s: check(coding.encode(t.observation)),
@@ -215,7 +257,7 @@ export function qLearning<O>(env: TabularEnvLike<O>, options: TabularOptions<O> 
     options,
     extend: (b) => b,
     update: (s, t, _k, c) => {
-      const target = t.r + (t.terminated ? 0 : c.gamma * best(s.Q, t.s2, c.nA))
+      const target = t.r + (t.terminated ? 0 : c.gamma * bestAt(s.Q, t.s2, c))
       const w = workingTables(s)
       const delta = towards(w, t.s * c.nA + t.a, target, c.alpha)
       return { ...s, Q: w.Q, visits: w.visits, tdError: delta }
@@ -260,13 +302,13 @@ export function sarsa<O>(env: TabularEnvLike<O>, options: TabularOptions<O> = {}
       let delta = s.tdError
       const p = s.previous
       if (p !== undefined) {
-        const boot = p.s2 === t.s ? (w.Q[t.s * c.nA + t.a] ?? 0) : epsilonGreedyValue(w.Q, p.s2, c.nA, c.epsilon)
+        const boot = p.s2 === t.s ? (w.Q[t.s * c.nA + t.a] ?? 0) : policyValueAt(w.Q, p.s2, c)
         delta = towards(w, p.s * c.nA + p.a, p.r + c.gamma * boot, c.alpha)
       }
       if (!(t.terminated || t.truncated)) {
         return { ...s, Q: w.Q, visits: w.visits, tdError: delta, previous: { s: t.s, a: t.a, r: t.r, s2: t.s2 } }
       }
-      const boot = t.terminated ? 0 : c.gamma * epsilonGreedyValue(w.Q, t.s2, c.nA, c.epsilon)
+      const boot = t.terminated ? 0 : c.gamma * policyValueAt(w.Q, t.s2, c)
       delta = towards(w, t.s * c.nA + t.a, t.r + boot, c.alpha)
       const { previous: _p, ...rest } = s
       return { ...rest, Q: w.Q, visits: w.visits, tdError: delta }
@@ -311,7 +353,7 @@ export function expectedSarsa<O>(
     extend: (b) => b,
     update: (s, t, _k, c) => {
       const eps = options.targetEpsilon ?? c.epsilon
-      const target = t.r + (t.terminated ? 0 : c.gamma * epsilonGreedyValue(s.Q, t.s2, c.nA, eps))
+      const target = t.r + (t.terminated ? 0 : c.gamma * policyValueAt(s.Q, t.s2, c, eps))
       const w = workingTables(s)
       const delta = towards(w, t.s * c.nA + t.a, target, c.alpha)
       return { ...s, Q: w.Q, visits: w.visits, tdError: delta }
@@ -392,7 +434,7 @@ export function nStepSarsa<O>(
   ): number => {
     let last = delta
     for (let i = 0; i < window.length; i++) {
-      const boot = bootstrapAt === undefined ? 0 : epsilonGreedyValue(tables.Q, bootstrapAt, c.nA, c.epsilon)
+      const boot = bootstrapAt === undefined ? 0 : policyValueAt(tables.Q, bootstrapAt, c)
       last = updateFirst(tables, window.slice(i), boot, c)
     }
     return last
@@ -414,13 +456,13 @@ export function nStepSarsa<O>(
         window = []
       }
       if (window.length === n) {
-        const boot = expected ? epsilonGreedyValue(w.Q, t.s, c.nA, c.epsilon) : (w.Q[t.s * c.nA + t.a] ?? 0)
+        const boot = expected ? policyValueAt(w.Q, t.s, c) : (w.Q[t.s * c.nA + t.a] ?? 0)
         delta = updateFirst(w, window, boot, c)
         window = window.slice(1)
       }
       window = [...window, { s: t.s, a: t.a, r: t.r, s2: t.s2 }]
       if (expected && window.length === n && !(t.terminated || t.truncated)) {
-        delta = updateFirst(w, window, epsilonGreedyValue(w.Q, t.s2, c.nA, c.epsilon), c)
+        delta = updateFirst(w, window, policyValueAt(w.Q, t.s2, c), c)
         window = window.slice(1)
       }
       if (t.terminated || t.truncated) {
@@ -483,7 +525,9 @@ export function monteCarloControl<O>(
     config: { everyVisit, exploringStarts: es },
     extend: (b) => ({ ...b, episode: [] }),
     act: (s, code, k, c) =>
-      es && s.episode.length === 0 ? randomIndex(foldIn(k, 3), c.nA) : epsilonGreedyRow(s.Q, code, c.nA, c.epsilon, k),
+      es && s.episode.length === 0
+        ? randomIndex(foldIn(k, 3), c.nA)
+        : epsilonGreedyRow(s.Q, code, c.nA, c.epsilon, k, c.legal?.(code)),
     update: (s, t, _k, c) => {
       const episode = [...s.episode, { s: t.s, a: t.a, r: t.r, s2: t.s2 }]
       if (!(t.terminated || t.truncated)) return { ...s, episode }
@@ -494,7 +538,7 @@ export function monteCarloControl<O>(
       }
       const Q = s.Q.slice()
       const visits = s.visits.slice()
-      let g = t.terminated ? 0 : epsilonGreedyValue(s.Q, t.s2, c.nA, c.epsilon)
+      let g = t.terminated ? 0 : policyValueAt(s.Q, t.s2, c)
       let delta = 0
       for (let j = episode.length - 1; j >= 0; j--) {
         const e = episode[j] as TabularStep
@@ -588,7 +632,7 @@ export function sarsaLambda<O>(
       let delta = s.tdError
       const p = s.previous
       if (p !== undefined) {
-        const boot = p.s2 === t.s ? (Q[t.s * c.nA + t.a] ?? 0) : epsilonGreedyValue(Q, p.s2, c.nA, c.epsilon)
+        const boot = p.s2 === t.s ? (Q[t.s * c.nA + t.a] ?? 0) : policyValueAt(Q, p.s2, c)
         delta = process(Q, z, visits, p.s * c.nA + p.a, p.r + c.gamma * boot, c)
         if (p.s2 !== t.s) z = new Float64Array(Q.length)
       }
@@ -596,7 +640,7 @@ export function sarsaLambda<O>(
       if (!(t.terminated || t.truncated)) {
         return { ...rest, Q, z, visits, tdError: delta, previous: { s: t.s, a: t.a, r: t.r, s2: t.s2 } }
       }
-      const boot = t.terminated ? 0 : c.gamma * epsilonGreedyValue(Q, t.s2, c.nA, c.epsilon)
+      const boot = t.terminated ? 0 : c.gamma * policyValueAt(Q, t.s2, c)
       delta = process(Q, z, visits, t.s * c.nA + t.a, t.r + boot, c)
       return { ...rest, Q, z: new Float64Array(Q.length), visits, tdError: delta }
     },
@@ -643,7 +687,7 @@ export function doubleQLearning<O>(
       const own = useA ? s.QA : s.QB
       const other = useA ? s.QB : s.QA
       const i = t.s * c.nA + t.a
-      const target = t.r + (t.terminated ? 0 : c.gamma * (other[t.s2 * c.nA + argmaxOf(row(own, t.s2, c.nA))] ?? 0))
+      const target = t.r + (t.terminated ? 0 : c.gamma * (other[t.s2 * c.nA + argmaxAt(own, t.s2, c)] ?? 0))
       const w = workingTables({ Q: own, visits: s.visits })
       const delta = towards(w, i, target, c.alpha)
       const QA = useA ? w.Q : s.QA
@@ -748,7 +792,7 @@ export function dynaQ<O>(env: TabularEnvLike<O>, options: DynaQOptions<O> = {}):
     metrics: { modelSize: { description: 'state-action pairs in the learned model' } },
     extend: (b) => ({ ...b, model: emptyModel(b.Q.length) }),
     update: (s, t, k, c) => {
-      const real = t.r + (t.terminated ? 0 : c.gamma * best(s.Q, t.s2, c.nA))
+      const real = t.r + (t.terminated ? 0 : c.gamma * bestAt(s.Q, t.s2, c))
       // One copy of the tables for the real update and every planning update after it.
       const w = workingTables(s)
       const delta = towards(w, t.s * c.nA + t.a, real, c.alpha)
@@ -758,7 +802,10 @@ export function dynaQ<O>(env: TabularEnvLike<O>, options: DynaQOptions<O> = {}):
         let i: number
         if (kappa > 0) {
           const st = model.states[Math.min(model.states.length - 1, Math.floor((u[2 * p] ?? 0) * model.states.length))]
-          i = (st ?? 0) * c.nA + Math.min(c.nA - 1, Math.floor((u[2 * p + 1] ?? 0) * c.nA))
+          const here = c.legal?.(st ?? 0)
+          const pick = Math.floor((u[2 * p + 1] ?? 0) * (here === undefined ? c.nA : here.length))
+          const action = here === undefined ? Math.min(c.nA - 1, pick) : (here[Math.min(here.length - 1, pick)] ?? 0)
+          i = (st ?? 0) * c.nA + action
         } else
           i =
             model.observed[Math.min(model.observed.length - 1, Math.floor((u[2 * p] ?? 0) * model.observed.length))] ??
@@ -769,7 +816,7 @@ export function dynaQ<O>(env: TabularEnvLike<O>, options: DynaQOptions<O> = {}):
         const reward = nextState === UNSEEN ? 0 : (model.reward[i] ?? 0)
         const bonus = kappa > 0 ? kappa * Math.sqrt(s.steps + 1 - (model.lastTried[i] ?? 0)) : 0
         const to = nextState === UNSEEN ? sa : nextState
-        const target = reward + bonus + (to < 0 ? 0 : c.gamma * best(w.Q, to, c.nA))
+        const target = reward + bonus + (to < 0 ? 0 : c.gamma * bestAt(w.Q, to, c))
         towards(w, i, target, c.alpha, false)
       }
       return { ...s, Q: w.Q, visits: w.visits, tdError: delta, model }
@@ -864,7 +911,7 @@ export function prioritizedSweeping<O>(
       const q = heap(sweepOrder, s.queue, { ordered: true })
       const targetOf = (i: number): number => {
         const nx = model.next[i] ?? -1
-        return (model.reward[i] ?? 0) + (nx < 0 ? 0 : c.gamma * maxOf(row(Q, nx, c.nA)))
+        return (model.reward[i] ?? 0) + (nx < 0 ? 0 : c.gamma * bestAt(Q, nx, c))
       }
       const push = (i: number): void => {
         const p = Math.abs(targetOf(i) - (Q[i] ?? 0))

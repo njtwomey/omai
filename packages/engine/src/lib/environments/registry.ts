@@ -49,7 +49,7 @@ import {
   reacher2dModel,
 } from './models.ts'
 import { cooperativeNavigation, matrixGame, type ParallelDefinition, pursuitEvasion } from './multi-agent.ts'
-import { bairdCounterexample, infiniteVariance, randomWalk } from './prediction.ts'
+import { bairdCounterexample, infiniteVariance, maximisationBias, randomWalk } from './prediction.ts'
 import { keyDoor, proceduralMaze } from './procedural.ts'
 import { blackjack, nChain, riverSwim, taxi } from './toy-text.ts'
 
@@ -312,7 +312,7 @@ const model = (id: string, make: () => ControlModel): SingleAgentDefinition => (
  * ```ts
  * import { lookup } from 'omai-engine/base'
  * import { environmentRegistry } from 'omai-engine/environments'
- * environmentRegistry.entries.length // => 60
+ * environmentRegistry.entries.length // => 61
  * lookup(environmentRegistry, 'frozenLake').observations // => 'discrete'
  * ```
  */
@@ -332,6 +332,7 @@ export const environmentRegistry: EnvironmentRegistry = registry<EnvironmentEntr
     ['randomWalk', randomWalk, 'Random walk', true],
     ['bairdCounterexample', bairdCounterexample, "Baird's counterexample", false],
     ['infiniteVariance', infiniteVariance, 'Infinite-variance process', true],
+    ['maximisationBias', maximisationBias, 'Maximisation bias', true],
     ['bitFlipping', bitFlipping, 'Bit flipping (goal-conditioned)', true],
   ]),
   ...family('gridWorld', [
