@@ -7560,6 +7560,10 @@ built from: `trees`, `learn`, `losses`
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
   subsampling), staged predictions.
 - `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping).
+- `newton-splits.ts`: the second-order split search laid open: `newtonSplitScan` (gain of every threshold of one feature from
+  gradients and Hessians), `gradientHistogram`, `subtractHistogram` and `histogramSplits` (per-bin sums, the sibling by
+  subtraction, the best split of each feature with the missing direction), and `lossDerivatives` (the per-row gradient and
+  Hessian of the boosting losses).
 - `stacking.ts`: voting and stacking ensembles.
 
 `neighbours/` (sklearn.neighbors)

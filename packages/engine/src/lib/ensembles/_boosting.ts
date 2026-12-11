@@ -257,7 +257,7 @@ export interface LossSpec {
 }
 
 export function lossSpec(
-  h: GradientBoostingHyper,
+  h: Pick<GradientBoostingHyper, 'loss' | 'alpha'>,
   y: ArrayLike<number>,
   w: ArrayLike<number>,
   classes: number,
