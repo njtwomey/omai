@@ -2232,7 +2232,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   against the best k-switching sequence by `bestSwitchingLoss`): weighted majority (deterministic and randomised, with the
   mistake bounds), follow the leader, follow the perturbed leader, Hedge, fixed share, variable share; `exp4Algorithm`
   (bandit feedback, Exp3 as identity advice, `exp4RegretBound`); the p-norm mirror descent and AdaGrad (box constraints,
-  `adagradRegretBound`) as `OnlineLearner`s of `online.ts`; `hindsightComparator`.
+  `adagradRegretBound`) as `OnlineLearner`s of `online.ts`; `hindsightComparator` (over a box or a ball).
 - `smo-nu.ts`: libsvm's Solver_NU (`nuSmoAlgorithm`: two equalities, pairs within a class), the feasible starts
   (`nuSvcStart`, `nuSvrStart`), `nuRho`, and the `nuSvcDual` and `nuSvrDual` duals.
 - `sparse.ts`: sparse approximation, each a traced algorithm: `matchingPursuit`, `orthogonalMatchingPursuit`
@@ -2279,8 +2279,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `assignment.ts`: `linearSumAssignment` (rectangular, maximise) by `hungarianAlgorithm` (shortest augmenting paths
   with potentials), `auction` and `auctionAlgorithm` (Bertsekas, epsilon scaling), `stableMatching` and
   `galeShapleyAlgorithm` (incomplete lists, unequal sides), `blockingPairs`.
-- `online.ts`: online gradient descent, FTRL, hedge, exponentiated gradient, online Newton step (`OnlineLearner`s),
-  regret records (`onlineAlgorithm`, `runOnline`, `linearLosses`).
+- `online.ts`: online gradient descent (with a `start` point or `'project'` for the projection of 0), FTRL, hedge,
+  exponentiated gradient, online Newton step (`OnlineLearner`s), regret records (`onlineAlgorithm`, `runOnline`,
+  `linearLosses`, whose rounds carry their `coefficients` so that the experts' losses are read off, not evaluated one by one).
 - `transport.ts`: `emd` (exact transport by the transportation simplex with dual potentials, traced pivots),
   `sinkhorn` (log domain or scaling, traced marginal error), `entropicTransportLoss` (differentiable, envelope
   derivatives: the plan and the potentials), `sinkhornUnbalanced` (KL-relaxed marginals, product or uniform reference).

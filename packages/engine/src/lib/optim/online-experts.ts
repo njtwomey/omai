@@ -16,6 +16,8 @@ import { type Algorithm, channels, runAlgorithm } from '../trace/index.ts'
 import { rowsOf, vectorOf } from './_vector.ts'
 import { lbfgsb } from './minimize/lbfgsb.ts'
 import type { OnlineLearner, OnlineLoss } from './online.ts'
+import { projectL2Ball } from './proximal.ts'
+import { fista } from './splitting.ts'
 
 /**
  * The rounds of a prediction-with-expert-advice problem. The fields take tensor-likes (migration, D-009: they were
@@ -840,6 +842,8 @@ export function adagradRegretBound(gradientsLike: TensorLike, width: number): nu
 export interface HindsightOptions {
   /** Constrain the point to the box [-box, box]^d (default unconstrained). */
   readonly box?: number
+  /** Constrain the point to the Euclidean ball of this radius about 0, the set of `onlineGradientDescent`'s `radius`. */
+  readonly ball?: number
 }
 
 /**
@@ -850,8 +854,9 @@ export interface HindsightOptions {
  *
  * @param losses - The T losses, each a function of the point.
  * @param dim - The dimension.
- * @param options - An optional box.
+ * @param options - An optional box or ball (not both; the ball by accelerated projected gradient, the box by L-BFGS-B).
  * @returns The minimiser, a `[dim]` tensor, and the total loss there.
+ * @throws OmaiError with code `value` when both a box and a ball are given, or the ball radius is not positive.
  * @concept online-learning
  * @example
  * ```ts
@@ -868,6 +873,13 @@ export function hindsightComparator(
 ): { readonly point: Tensor<'float64', [number]>; readonly loss: number } {
   const total = (x: Value): Value => losses.map((f) => f(x)).reduce((a, b) => add(a, b))
   const x0 = new Float64Array(dim)
+  if (options.ball !== undefined) {
+    const radius = options.ball
+    if (options.box !== undefined) throw new OmaiError('value', 'hindsightComparator: give a box or a ball, not both')
+    if (!(radius > 0)) throw new OmaiError('value', `hindsightComparator: ball radius must be positive, got ${radius}`)
+    const r = fista(total, (v) => projectL2Ball(v, radius), x0, { restart: 'function', tol: 1e-14 })
+    return { point: vectorOf(toFlat(r.x as Value)), loss: r.fun }
+  }
   const bounds = options.box === undefined ? {} : { bounds: { lower: -options.box, upper: options.box } }
   const r = lbfgsb(total, x0, { ...bounds, gradTol: 1e-10, ftol: 1e-15 })
   return { point: vectorOf(toFlat(r.x as Value)), loss: r.fun }

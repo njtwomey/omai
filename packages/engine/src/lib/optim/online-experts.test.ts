@@ -315,6 +315,46 @@ describe('online mirror descent, AdaGrad and the comparator in hindsight', () =>
     expect(hindsightComparator([f(1), f(3), f(8)], 1).point.data[0]).toBeCloseTo(4, 5)
     expect(hindsightComparator([f(1), f(3), f(8)], 1, { box: 2 }).point.data[0]).toBeCloseTo(2, 5)
   })
+
+  it('finds it over a ball: the mean projected onto the ball for quadratics, the normalised sum for linear losses', () => {
+    const centre = (c: number[]) => (x: Value) => sum(square(sub(x, tensor(c))))
+    const targets = [
+      [3, 0],
+      [5, 4],
+      [1, 2],
+    ]
+    const losses = targets.map(centre)
+    // The mean is (3, 2); inside a ball of radius 10 it is the minimiser, in a ball of radius 2 its projection.
+    const inside = hindsightComparator(losses, 2, { ball: 10 })
+    expect(toFlat(inside.point)[0]).toBeCloseTo(3, 6)
+    expect(toFlat(inside.point)[1]).toBeCloseTo(2, 6)
+    const outside = hindsightComparator(losses, 2, { ball: 2 })
+    const scale = 2 / Math.hypot(3, 2)
+    expect(toFlat(outside.point)[0]).toBeCloseTo(3 * scale, 6)
+    expect(toFlat(outside.point)[1]).toBeCloseTo(2 * scale, 6)
+    // The loss reported is the sum of the losses at the point.
+    const at = (p: number[]) =>
+      targets.reduce((s, c) => s + ((p[0] ?? 0) - (c[0] ?? 0)) ** 2 + ((p[1] ?? 0) - (c[1] ?? 0)) ** 2, 0)
+    expect(outside.loss).toBeCloseTo(at(Array.from(toFlat(outside.point))), 8)
+    // Linear losses: the minimiser over the ball of radius r is -r sum / |sum| and the loss -r |sum|.
+    const lin = [
+      [1, 2],
+      [-0.5, 0.5],
+      [2, 0],
+    ]
+    const sums = [2.5, 2.5]
+    const norm = Math.hypot(sums[0] ?? 0, sums[1] ?? 0)
+    const linear = hindsightComparator(linearLosses(lin), 2, { ball: 3 })
+    expect(toFlat(linear.point)[0]).toBeCloseTo((-3 * 2.5) / norm, 6)
+    expect(toFlat(linear.point)[1]).toBeCloseTo((-3 * 2.5) / norm, 6)
+    expect(linear.loss).toBeCloseTo(-3 * norm, 6)
+  })
+
+  it('refuses a box and a ball together, and a ball that is not positive', () => {
+    const f = (x: Value) => sum(square(x))
+    expect(() => hindsightComparator([f], 1, { box: 1, ball: 1 })).toThrow(/not both/)
+    expect(() => hindsightComparator([f], 1, { ball: 0 })).toThrow(/radius/)
+  })
 })
 
 describe('tensor-like inputs (migration, D-009)', () => {
