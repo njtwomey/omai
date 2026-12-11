@@ -2685,6 +2685,9 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   uniform transition), `maskedDiffusionLoss` (the weighted cross-entropy on the masked positions, the continuous-time
   negative ELBO) and `unmaskSampler`, the parallel unmasking sampler as an `Algorithm` (random or by confidence, the rounds
   counted by `nn`'s `maskSchedule`).
+- `diffusion-emphasis.ts`: `lossWeightDensity`, the weight a training recipe (a weighting and how noise levels are drawn:
+  uniform in time, or log-normal as in EDM) puts on the noise-prediction error per unit of log-SNR, one axis for comparing
+  recipes (the ELBO is flat in it).
 - `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
   sampled end to end.
