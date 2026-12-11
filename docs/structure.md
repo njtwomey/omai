@@ -5609,6 +5609,9 @@ methods), alibi (anchors, CEM, counterfactuals, ALE, trust scores), lime, interp
   coverage), RuleFit-style rule ensembles, rule lists and Boolean rules (BRCG-style), linearity measure.
   Built: `treeRules`, `ruleMask`, `ruleFit` and `ruleFitPredict` (lasso from `optim`), `linearityMeasure` in
   `rules.ts`; `anchors`, `surrogateTree` (the grower of `trees`), `fidelity`, `globalSurrogate`, `lime`, `limeMasked` in `surrogates.ts`.
+  `trepan.ts` has `trepan` and `trepanAlgorithm` (Craven and Shavlik's query-based tree extraction: best-first binary
+  splits, each node topped up to `sMin` examples with queries drawn from per-feature or joint kernel densities under the
+  node's constraints, an (epsilon, delta) purity test; one split per step, `trepan/*`); m-of-n splits are not built.
   TODO: rule lists and Boolean rules (BRCG).
 - Example-based (`examples.ts`): prototypes and criticisms (MMD-critic, ProtoSelect), k-nearest explanations, gradient
   similarity explanations, trust scores.
@@ -7324,6 +7327,14 @@ or IREP), `corelsClassifier`, `bayesianRuleListClassifier`, `oneRClassifier`, `d
 `chain/accepted`) and answering the probe `model/rules`. The planted generator is `plantedRuleList` of `datasets`
 (categorical rows labelled by a planted decision list with label noise; the list, the noise and the exact accuracy are
 the truth). The contracts of the estimators go through the iterative base, whose paths are not yet typed.
+`ensemble.ts` is rule extraction from tree ensembles after inTrees: `harvestConditions` (the condition of every node down
+to a depth, from `nodeRegions`) and `ensembleRuleList` (measure, prune each condition by leave-one-out with a relative
+decay, drop duplicates and rare conditions, summarise into an ordered list: smallest error on the rows left, ties to the
+larger cover, stopping when the default is as good), against the labels or the ensemble's own vote. `boxes.ts` has
+`leafBoxes` (a tree's leaves as boxes with class and cover) and the conversions `boxLiterals` and `literalsBox`.
+`threshold-units.ts` has `subsetRules` (the minimal literal sets that make a threshold unit fire, Fu's SUBSET) and
+`substituteRules` (composing the rules of two layers). Their checks are the definitions written out: the hand-made tree
+whose redundant literal prunes away, the tiling of the boxes, and brute force over every partial assignment of a small unit.
 
 oracle: none for the learners (no installed reference implements these exactly: Orange and imodels are not in the oracle
 group); the checks are exhaustive enumeration (CORELS equals the best list found by trying every list up to length 3),
