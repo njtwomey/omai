@@ -1,13 +1,32 @@
 /**
  * Metrics for generative models computed from features or embeddings: the Inception score, the Frechet (FID) and kernel
  * (KID) Inception distances, precision, recall, density and coverage of generated samples, CLIPScore for image-text
- * agreement and the Vendi diversity score.
+ * agreement and the Vendi diversity score, and the mode coverage of samples against a dataset's exact density.
  */
 
 import { type MetricResult, OmaiError } from '../base/index.ts'
 import { eigvalsh, funmSymmetric } from '../numerics/linalg/index.ts'
 import { type Key, key as makeKey, permutation, split } from '../random/index.ts'
-import { matmul, relu, sqrt, type TensorLike, tensor, toFlat } from '../tensor/index.ts'
+import { quantile } from '../stats/index.ts'
+import {
+  argmax,
+  asTensor,
+  cast,
+  greaterEqual,
+  matmul,
+  mean,
+  mul,
+  oneHot,
+  relu,
+  reshape,
+  sqrt,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
 import { specOf } from './_spec.ts'
 import { defineMetric, type MetricFunction, metricResult, shapedArray } from './metric.ts'
 
@@ -283,6 +302,107 @@ export function precisionRecallDensityCoverage(
     if (nearest < (rr[i] ?? 0)) coverage++
   }
   return { precision: precision / f.n, recall: recall / r.n, density: density / (k * f.n), coverage: coverage / r.n }
+}
+
+/** What {@link modeCoverage} needs of a dataset's exact density: the log density and the posterior of its modes. */
+export interface ModeCoverageTruth {
+  /** log p(x) of rows `[n, d]`, a vector `[n]` (minus infinity outside the support). */
+  readonly logProb?: (x: Value) => Value
+  /** The posterior probability of each mode given x, `[n, K]`. */
+  readonly posterior?: (x: Value) => Value
+}
+
+/** Options of {@link modeCoverage}. */
+export interface ModeCoverageOptions {
+  /** The quantile of the reference points' log density below which a sample is low quality (default 0.01). */
+  readonly quantile?: number
+  /** The share of its expected count a mode needs to be hit (default 0.2). */
+  readonly share?: number
+  /** The prior of each mode `[K]`; default the shares of the reference points assigned to each mode. */
+  readonly priors?: TensorLike
+}
+
+/** The mode coverage of a set of samples. */
+export interface ModeCoverageResult {
+  /** The share of the samples that are high quality. */
+  readonly precision: number
+  /** The number of modes that are hit. */
+  readonly hit: number
+  /** The number of modes. */
+  readonly total: number
+  /** The high-quality samples assigned to each mode `[K]`. */
+  readonly counts: number[]
+}
+
+/**
+ * Mode coverage and high-quality share of generated samples against the exact density of a dataset (the measures of
+ * Srivastava et al., 2017, and Metz et al., 2017, with the truth in place of a classifier): a sample is high quality when
+ * its true log density is at least the `quantile` of the reference points' log densities (so real data scores about
+ * 1 - quantile), a high-quality sample belongs to the mode of largest posterior probability, and a mode is hit when it
+ * holds at least `share` of its expected count, prior times the number of samples. The prior is the reference's own mode
+ * frequencies unless `priors` is given. For known Gaussian modes at a fixed radius see `modeCoverage` of
+ * `omai-engine/nn`; this one needs only the density, so it also scores moons, spirals and any other dataset with a truth.
+ *
+ * @param samples - Generated points `[n, d]`.
+ * @param truth - The exact `logProb` and mode `posterior` of the data (a generated dataset's `truth`).
+ * @param reference - Real points `[m, d]` that set the quality threshold and the default priors.
+ * @param options - `quantile` (default 0.01), `share` (default 0.2) and `priors`.
+ * @returns The high-quality share `precision`, the number of modes `hit` out of `total`, and the `counts` per mode.
+ * @throws OmaiError with code `shape` for samples or reference that are not non-empty `[n, d]` or a posterior that
+ *   does not have one column per mode, and `value` for a quantile or share outside [0, 1] or a truth without
+ *   `logProb` or `posterior`.
+ * @concept generative-evaluation
+ * @index function Mode coverage and high-quality share of samples against a dataset's exact density.
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { gaussianRing } from 'omai-engine/datasets'
+ * import { modeCoverage } from 'omai-engine/metrics'
+ * import { key } from 'omai-engine/random'
+ * const ring = generate(gaussianRing, { knobs: { n: 240, modes: 4, radius: 3, sd: 0.2 }, key: key(0) })
+ * const x = ring.data.x
+ * // The data scored against itself reaches every mode, and nearly all of it is high quality.
+ * modeCoverage(x, ring.truth, x).hit // => 4
+ * ```
+ */
+export function modeCoverage(
+  samples: TensorLike,
+  truth: ModeCoverageTruth,
+  reference: TensorLike,
+  options: ModeCoverageOptions = {},
+): ModeCoverageResult {
+  const q = options.quantile ?? 0.01
+  const share = options.share ?? 0.2
+  if (!(q >= 0 && q <= 1)) throw new OmaiError('value', `modeCoverage: quantile must be in [0, 1], got ${q}`)
+  if (!(share >= 0 && share <= 1)) throw new OmaiError('value', `modeCoverage: share must be in [0, 1], got ${share}`)
+  const [s, r] = [asTensor(samples) as Tensor, asTensor(reference) as Tensor]
+  for (const [name, x] of [
+    ['samples', s],
+    ['reference', r],
+  ] as const)
+    if (x.shape.length !== 2 || (x.shape[0] ?? 0) === 0)
+      throw new OmaiError('shape', `modeCoverage: ${name} must be a non-empty [n, d] matrix`)
+  const n = s.shape[0] ?? 0
+  const { logProb, posterior: modePosterior } = truth
+  if (!logProb || !modePosterior) throw new OmaiError('value', 'modeCoverage: the truth needs logProb and posterior')
+  const threshold = quantile(logProb(r), q)
+  const posterior = modePosterior(s)
+  const modes = posterior.shape[1] ?? 0
+  if (posterior.shape.length !== 2 || posterior.shape[0] !== n || modes === 0)
+    throw new OmaiError('shape', 'modeCoverage: posterior must give one row of mode probabilities per sample')
+  const assign = (p: Value): Value => oneHot(cast(argmax(p, 1), 'int32'), modes)
+  const priors = options.priors === undefined ? mean(assign(modePosterior(r)), 0) : (asTensor(options.priors) as Tensor)
+  if (priors.shape.length !== 1 || priors.shape[0] !== modes)
+    throw new OmaiError('shape', `modeCoverage: priors must have one entry per mode (${modes})`)
+  const good = cast(greaterEqual(logProb(s), threshold), 'float64')
+  const counts = toFlat(sum(mul(assign(posterior), reshape(good, [n, 1])), 0))
+  const prior = toFlat(priors)
+  return {
+    precision: (toFlat(good) as number[]).reduce((a, b) => a + b, 0) / n,
+    hit: counts.filter((c, j) => c >= share * (prior[j] ?? 0) * n).length,
+    total: modes,
+    counts: [...counts],
+  }
 }
 
 /**

@@ -2672,7 +2672,8 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   `edmPreconditioning`), guidance (`classifierFreeGuidance`, `guidedScore`, `guidedNoise`, `guidedModel`), and
   `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture (and its exact conditional given some coordinates,
   `conditional`, and its exact flow-matching velocity, flow map and mean-flow average velocity, `velocity`, `flowMap`,
-  `averageVelocity`), a planted truth for samplers and networks.
+  `averageVelocity`), and the exact Bayes-optimal denoiser of the data (`posteriorMean`, Tweedie's E[x_0 | x_t], and
+  `posteriorCovariance`, whose scaled form is the denoiser's Jacobian), a planted truth for samplers and networks.
 - `kernel-conditional.ts`: `kernelConditionalMixture`, the Nadaraya-Watson law of y given x from pairs as a
   `gaussianMixtureTruth` (a Gaussian kernel of the pairs' distances in x, optionally the nearest few), so the score of a
   conditional can be drawn, sampled and plotted like any other planted mixture.
@@ -2688,6 +2689,9 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   uniform transition), `maskedDiffusionLoss` (the weighted cross-entropy on the masked positions, the continuous-time
   negative ELBO) and `unmaskSampler`, the parallel unmasking sampler as an `Algorithm` (random or by confidence, the rounds
   counted by `nn`'s `maskSchedule`).
+- `diffusion-elbo.ts`: `diffusionElbo`, the variational bound of a discrete-time diffusion model on the negative
+  log-likelihood (Ho et al., eq. 5) in nats per point: the prior term, the KL of every reverse step (variance beta_t or
+  the posterior variance) and the Gaussian decoder term, over any parameterisation and several noise draws.
 - `diffusion-emphasis.ts`: `lossWeightDensity`, the weight a training recipe (a weighting and how noise levels are drawn:
   uniform in time, or log-normal as in EDM) puts on the noise-prediction error per unit of log-SNR, one axis for comparing
   recipes (the ELBO is flat in it).
@@ -3560,7 +3564,8 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   filters, ndimage correlation) and `numerics/convolution` (valid correlation).
 - `generative.ts`: Inception score (from class probabilities), FID (`frechetDistance`) and KID
   (`kernelInceptionDistance`) from features, precision, recall, density and coverage
-  (`precisionRecallDensityCoverage`), CLIPScore from embeddings (`clipScore`), Vendi score (any order).
+  (`precisionRecallDensityCoverage`), CLIPScore from embeddings (`clipScore`), Vendi score (any order), and
+  `modeCoverage`, the high-quality share and the modes hit by samples against a dataset's exact density (its truth).
 - `text.ts`: WER, CER, MER, WIL and WIP (jiwer's alignment); BLEU (corpus and sentence, smoothing, the 13a tokeniser
   `tokenize13a`); chrF and chrF++ (`chrfScore`, `wordOrder: 2`); TER (Tercom shifts and normalisation flags); ROUGE-N,
   ROUGE-L and ROUGE-Lsum (rouge-score; `stem: true` is rouge-score's `use_stemmer`, nltk's Porter from `text/stem.ts`,
@@ -3636,7 +3641,8 @@ share a concept they share a definition but not a name.
 - `segmentation.ts`: `dice` (soft and squared), `tversky`, `focalTversky`, `lovaszHinge`, `lovaszSoftmax`; classes last,
   index or one-hot targets, activations, background, batch pooling, ignore index and class weights as MONAI.
 - `generative.ts`: GAN losses (`discriminatorLoss`, `generatorLoss`: minimax, non-saturating, Wasserstein, hinge, least
-  squares; `gradientPenalty` (WGAN-GP) and `r1Penalty`), ELBO terms (`gaussianKl`, `sampledKl`, `negativeElbo`,
+  squares; `gradientPenalty` (WGAN-GP) and `r1Penalty`), ELBO terms (`gaussianKl`, also the KL of each latent dimension with `perDimension`; `freeBitsKl`, the free-bits
+  penalty; `sampledKl`, `negativeElbo`,
   `bernoulliLogLikelihood`, `gaussianLogLikelihood`, `importanceWeightedBound`), `denoisingScoreMatching`, diffusion
   objectives (`diffusionTarget`, `diffusionLoss`: epsilon, x0 and v), flow matching (`flowMatchingPath`,
   `flowMatching`); `noiseContrastive` (NCE with a learned log-normaliser), `scoreMatching` (exact trace) and

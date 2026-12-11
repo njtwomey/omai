@@ -20,6 +20,7 @@ import {
   asTensor,
   cast,
   div,
+  eye,
   full,
   linspace,
   log,
@@ -1030,6 +1031,17 @@ export interface GaussianMixtureTruth {
   responsibilities(x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
   /** grad_x log p_t(x | component k): the score of one component alone. */
   componentScore(k: number, x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
+  /**
+   * The Bayes-optimal denoiser E[x_0 | x_t = x] `[N, d]` (Tweedie's formula, (x + sigma^2 score) / alpha): the best
+   * squared-error prediction of the clean sample, at one time or a time per row. With alpha = 1 it is the optimal
+   * denoising autoencoder under noise sigma; it is the optimal x_0 prediction of a diffusion model.
+   */
+  posteriorMean(x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
+  /**
+   * The posterior covariance Cov[x_0 | x_t = x] `[N, d, d]`: the error of {@link GaussianMixtureTruth.posteriorMean}
+   * and, divided by sigma^2 / alpha, its Jacobian in x (the sensitivity of the optimal denoiser).
+   */
+  posteriorCovariance(x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value
   /** The exact model in a parameterisation, for a sampler. */
   model(schedule: NoiseSchedule, prediction: DiffusionPrediction): DiffusionModel
   /** The exact model conditioned on one component (for guidance). */
@@ -1076,6 +1088,18 @@ export interface FlowMapOptions {
  * // One standard normal: the score at x is -x at every noise level.
  * const t = gaussianMixtureTruth({ means: [[0]], stds: 1 })
  * Math.abs(item(sum(t.score([[2]], linearSchedule(), 0.5))) + 2) < 1e-12 // => true
+ * ```
+ *
+ * The exact denoiser of a standard normal at x_t = 2, alpha = 0.6, sigma = 0.8: the mean is alpha x / (alpha^2 + sigma^2)
+ * = 1.2 and the variance sigma^2 / (alpha^2 + sigma^2) = 0.64.
+ *
+ * ```ts
+ * import { defineSchedule, gaussianMixtureTruth } from 'omai-engine/stochastic'
+ * import { item, sum } from 'omai-engine/tensor'
+ * const fixed = defineSchedule({ name: 'fixed', kind: 'vp', tMin: 0.5, tMax: 0.5, alpha: () => 0.6, sigma: () => 0.8 })
+ * const t = gaussianMixtureTruth({ means: [[0]], stds: 1 })
+ * Math.abs(item(sum(t.posteriorMean([[2]], fixed, 0.5))) - 1.2) < 1e-12 // => true
+ * Math.abs(item(sum(t.posteriorCovariance([[2]], fixed, 0.5))) - 0.64) < 1e-12 // => true
  * ```
  */
 export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixtureTruth {
@@ -1176,6 +1200,47 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     return add(along, mul(db, matmul(r, means)))
   }
 
+  /**
+   * The law of x_0 given x_t = x and each component c: Gaussian with mean mu_c + alpha s_c^2 (x - alpha mu_c) / v_c and
+   * covariance s_c^2 sigma^2 / v_c I, where v_c = alpha^2 s_c^2 + sigma^2; and the posterior weights of the components.
+   */
+  const posteriorOf = (
+    x: TensorLike,
+    schedule: NoiseSchedule,
+    t: number | readonly number[],
+  ): { r: Value; means: Value; variance: Value; n: number } => {
+    const [xs] = promoteFloat(x) as [Value]
+    const n = xs.shape[0] ?? 1
+    const { logp, v, diff } = parts(xs, schedule, t)
+    const alpha = columnOf(schedule.alpha, t, n)
+    const sigma2 = columnOf((u) => schedule.sigma(u) ** 2, t, n)
+    const gain = div(mul(alpha, squares), v)
+    return {
+      r: softmax(logp, -1),
+      means: add(reshape(means, [1, k, dim]), mul(reshape(gain, [n, k, 1]), diff)),
+      variance: div(mul(squares, sigma2), v),
+      n,
+    }
+  }
+
+  const posteriorMeanOf = (x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value => {
+    const p = posteriorOf(x, schedule, t)
+    return sum(mul(reshape(p.r, [p.n, k, 1]), p.means), 1)
+  }
+
+  const posteriorCovarianceOf = (x: TensorLike, schedule: NoiseSchedule, t: number | readonly number[]): Value => {
+    const p = posteriorOf(x, schedule, t)
+    const weight = reshape(p.r, [p.n, k, 1])
+    const mean = sum(mul(weight, p.means), 1)
+    // E[x_0 x_0^T | x_t] = sum_c r_c (m_c m_c^T + variance_c I), then subtract the mean's outer product.
+    const second = sum(
+      mul(reshape(p.r, [p.n, k, 1, 1]), mul(reshape(p.means, [p.n, k, dim, 1]), reshape(p.means, [p.n, k, 1, dim]))),
+      1,
+    )
+    const within = reshape(sum(mul(p.r, p.variance), 1), [p.n, 1, 1])
+    return add(sub(second, mul(reshape(mean, [p.n, dim, 1]), reshape(mean, [p.n, 1, dim]))), mul(within, eye(dim)))
+  }
+
   const flowMapOf = (x: TensorLike, r: number, t: number, options: FlowMapOptions = {}): Value => {
     const [xs] = promoteFloat(x) as [Value]
     if (r === t) return zerosLike(xs)
@@ -1213,6 +1278,8 @@ export function gaussianMixtureTruth(spec: GaussianMixtureSpec): GaussianMixture
     score: scoreOf,
     responsibilities,
     componentScore,
+    posteriorMean: posteriorMeanOf,
+    posteriorCovariance: posteriorCovarianceOf,
     model: (schedule, prediction) => asModel((x, t) => scoreOf(x, schedule, t), schedule, prediction),
     conditionalModel: (c, schedule, prediction) =>
       asModel((x, t) => componentScore(c, x, schedule, t), schedule, prediction),
