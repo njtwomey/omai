@@ -10,16 +10,24 @@ Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesi
 - function `bandwidthImprovedSheatherJones`: Improved Sheather-Jones (diffusion) bandwidth by the cosine transform. `src/lib/stats/bandwidth-plugin.ts:173` `omai-engine/stats`
 - function `bandwidthMatrix`: Bandwidth matrix of a Gaussian kernel density estimate: scalar, diagonal or full. `src/lib/stats/bandwidth-matrix.ts:134` `omai-engine/stats`
 - function `bandwidthSheatherJones`: Sheather-Jones plug-in bandwidth of a Gaussian kernel density estimate. `src/lib/stats/bandwidth-plugin.ts:130` `omai-engine/stats`
+- function `bestOfNCurve`: Accuracy and mean score of the best of n samples under a reward model. `src/lib/stats/answer-selection.ts:247` `omai-engine/stats`
 - function `bootstrap`: Bootstrap confidence intervals for any statistic. `src/lib/stats/resampling.ts:470` `omai-engine/stats`
+- function `computeOptimal`: Compute-optimal parameters and tokens for a FLOP budget under a loss law. `src/lib/stats/scaling-laws.ts:197` `omai-engine/stats`
+- function `dataConstrainedLoss`: Loss under repeated data: Muennighoff's effective tokens and parameters. `src/lib/stats/scaling-laws.ts:336` `omai-engine/stats`
 - function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:53` `omai-engine/stats`
+- function `fitScalingLaw`: Fit the Chinchilla loss law E + A/N^a + B/D^b to training runs. `src/lib/stats/scaling-laws.ts:122` `omai-engine/stats`
 - function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:205` `omai-engine/stats`
+- function `inferenceOptimal`: The model size and tokens minimising training plus inference FLOPs at a loss. `src/lib/stats/scaling-laws.ts:251` `omai-engine/stats`
 - function `kde`: Kernel density estimate with Gaussian, Epanechnikov or flat kernels and bandwidth matrices. `src/lib/stats/kernel-density.ts:77` `omai-engine/stats`
 - function `knnDensity`: k-nearest-neighbour density estimate: k over n times the ball volume. `src/lib/stats/kernel-density.ts:173` `omai-engine/stats`
+- function `majorityVoteAccuracy`: Accuracy of a plurality vote of k samples against m wrong answers. `src/lib/stats/answer-selection.ts:69` `omai-engine/stats`
 - function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:46` `omai-engine/stats`
 - function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:279` `omai-engine/stats`
 - function `quantile`: Sample quantiles by any of the nine Hyndman-Fan definitions. `src/lib/stats/quantiles.ts:150` `omai-engine/stats`
+- function `rolloutValues`: Monte Carlo value of prefixes from rollouts: estimate, standard error, any-success label. `src/lib/stats/answer-selection.ts:305` `omai-engine/stats`
 - function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
 - function `variableKde`: Abramson variable-bandwidth kernel density estimate from a pilot density. `src/lib/stats/kernel-density.ts:240` `omai-engine/stats`
+- function `verifierSelectionAccuracy`: Accuracy of returning a random accepted sample among n, given a verifier. `src/lib/stats/answer-selection.ts:162` `omai-engine/stats`
 - function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:95` `omai-engine/stats`
 
 - estimator `noiseContrastiveEstimation`: Noise-contrastive estimation of an unnormalised density by logistic regression against noise. `src/lib/stats/noise-contrastive.ts:87` `omai-engine/stats`
