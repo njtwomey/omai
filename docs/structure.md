@@ -1757,7 +1757,9 @@ Reparameterisation comes in three forms:
 - `bijectors/elementwise.ts`: `identity`, `exp`, `softplus`, `sigmoid`, `tanh`, `affine`, `power`, `normalCdf`,
   `sinhArcsinh` (Jones-Pewsey skew and tail weight), `kumaraswamyCdf`.
 - `bijectors/structured.ts`: `ordered`, `stickBreaking`, `correlationCholesky`, `lowerCholesky`,
-  `choleskyOuterProduct`, `affineCoupling`, `permute`, `autoregressive` (MAF-style), `madeMasks`.
+  `choleskyOuterProduct`, `affineCoupling`, `permute`, `autoregressive` (MAF-style), `madeMasks` (the masks of a MADE
+  network; with options, natural, reversed, random or given input orderings and cyclic or random hidden degrees, and the
+  degrees returned beside the masks).
 - `bijectors/flows.ts`: the layers of normalising flows beyond coupling: `planar` and `radial` (inverted by bisection with a
   Newton step for the gradients), `actNorm` and `actNormInitialise`, Glow's `invertibleLinear` and `luLinear` (with
   `luParameters`: O(d) log-determinant), `inverseAutoregressive` (IAF), `madeParameters` and `madeConditioner` (the MADE
@@ -5000,7 +5002,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     machines, and `contrastiveDivergenceAlgorithm` (CD-k or persistent CD with momentum and weight decay; the
     reconstruction error, free energy, free-energy gap and exact log partition on the tape).
   - `masked.ts`: `CausalConv1d` (left-padded, dilated, grouped), `pixelCnnMask` (masks A and B, optional colour-channel
-    ordering), `MaskedConv2d` (PixelCNN) and `GatedMaskedConv` (Gated PixelCNN vertical and horizontal stacks, no blind spot).
+    ordering), `MaskedConv2d` (PixelCNN), `GatedMaskedConv` (Gated PixelCNN vertical and horizontal stacks, no blind spot)
+    and `gatedPixelCnnKernels` (the 0/1 kernels of the two stacks and the shift down, for drawing receptive fields).
   - `graph.ts`: `rgcnConv` and `RGCNConv` (relational GCN: one weight per edge type, basis decomposition, mean or sum per
     relation), `EGNNLayer` and `EGNN` (E(n)-equivariant graph layers: features from distances, coordinates from relative
     vectors), `GraphTransformerLayer` and `GraphTransformer` (edge-softmax attention, dense when no edges are given,
@@ -5211,7 +5214,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   each round recorded as a `SpeculativeRound`: drafts, acceptance probabilities, rejection, correction or bonus token).
 - `decoding/masked.ts` (inline): parallel decoding by unmasking: `maskSchedule` (the positions still masked after each
   round of a MaskGIT-style decoder, from cosine, linear, square, cube or a function of the decoded share, falling by at least
-  one a round and ending at zero).
+  one a round and ending at zero) and `maskedDecode` (the decoding loop around a model that predicts every position: draws,
+  confidence or random selection with annealed Gumbel noise, each round's tokens, positions fixed and confidences).
 - `quantise.ts`: quantisation (symmetric, affine, per-tensor and per-channel; round to nearest or stochastic rounding
   from a key), dequantisation, fake quantisation with a straight-through gradient, GPTQ, AWQ, error reports (MSE, max
   error, SQNR, the clipped share given the parameters, output error), `quantiseModule`.

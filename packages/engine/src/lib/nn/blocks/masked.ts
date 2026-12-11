@@ -10,8 +10,14 @@ import { OmaiError } from '../../base/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
 import {
   add,
+  arange,
   asTensor,
+  broadcastTo,
+  cast,
+  less,
+  lessEqual,
   mul,
+  reshape,
   sigmoid,
   sliceAxis,
   type Tensor,
@@ -233,6 +239,53 @@ export class MaskedConv2d extends Module {
 
   override extraRepr(): string {
     return `${this.inChannels}, ${this.outChannels}, kernel_size=(${this.kernelSize.join(', ')}), mask=${this.type}`
+  }
+}
+
+/** The kernels of Gated PixelCNN's two stacks and the shift between them, each `[1, 1, kh, kw]` for `conv`. */
+export interface GatedPixelCnnKernels {
+  /** The vertical stack: every row above the centre and the centre row, all `k` columns; the rows below are zero. */
+  readonly vertical: Tensor
+  /** The horizontal stack, one row: the taps left of the centre, and the centre for mask B. */
+  readonly horizontal: Tensor
+  /** A `3 x 1` kernel that moves a feature map down one row (output row r reads input row r - 1), with "same" padding. */
+  readonly shiftDown: Tensor
+}
+
+/**
+ * The 0/1 kernels of Gated PixelCNN's two stacks. The vertical stack sees the centre row and every row above, so its
+ * features at a pixel cover rows up to the current one; they reach the horizontal stack only after a shift down by one
+ * row, so the horizontal stack sees rows strictly above and, in its own row, the pixels to the left (and the pixel itself
+ * for mask B). Composing them as `vertical -> shiftDown -> add to horizontal` leaves no blind spot, unlike a stack of
+ * {@link pixelCnnMask} layers. {@link GatedMaskedConv} realises the same receptive field with the empty rows and columns
+ * cropped.
+ *
+ * @param kernelSize - The odd kernel side `k`.
+ * @param type - Mask A for the first layer (the horizontal stack excludes the pixel itself) or B.
+ * @returns The vertical `[1, 1, k, k]`, horizontal `[1, 1, 1, k]` and shift-down `[1, 1, 3, 1]` kernels.
+ * @throws OmaiError with code `value` when `kernelSize` is not odd.
+ * @reference van den Oord et al. (2016), Conditional image generation with PixelCNN decoders.
+ * @example
+ * ```ts
+ * import { gatedPixelCnnKernels } from 'omai-engine/nn/blocks'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(gatedPixelCnnKernels(3, 'A').horizontal) // => [[[[1, 0, 0]]]]
+ * toArray(gatedPixelCnnKernels(3, 'B').horizontal) // => [[[[1, 1, 0]]]]
+ * toArray(gatedPixelCnnKernels(3, 'A').vertical) // => [[[[1, 1, 1], [1, 1, 1], [0, 0, 0]]]]
+ * ```
+ */
+export function gatedPixelCnnKernels(kernelSize: number, type: PixelCnnMaskType): GatedPixelCnnKernels {
+  if (!Number.isInteger(kernelSize) || kernelSize < 1 || kernelSize % 2 === 0)
+    throw new OmaiError('value', `gatedPixelCnnKernels: the kernel size must be odd, got ${kernelSize}`)
+  const k = kernelSize
+  const centre = (k - 1) / 2
+  const index = arange(k)
+  const rows = cast(lessEqual(reshape(index, [k, 1]), centre), 'float64')
+  const left = cast((type === 'B' ? lessEqual : less)(index, centre), 'float64')
+  return {
+    vertical: reshape(broadcastTo(rows, [k, k]), [1, 1, k, k]) as Tensor,
+    horizontal: reshape(left, [1, 1, 1, k]) as Tensor,
+    shiftDown: tensor([[[[1], [0], [0]]]]),
   }
 }
 
