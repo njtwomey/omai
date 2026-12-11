@@ -10,7 +10,7 @@ import { solve } from '../numerics/linalg/index.ts'
 import { uniform } from '../random/index.ts'
 import type { Scene } from '../scene/index.ts'
 import { dict, discrete, type OptionTable, optionTable } from '../space/index.ts'
-import { fromStorage, toFlat } from '../tensor/index.ts'
+import { fromStorage, toFlat, zeros } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -622,6 +622,118 @@ export function policyIteration(
     policy: [...result.state.policy],
     iterations: result.state.iteration,
     converged: result.status === 'converged',
+  }
+}
+
+/** Options of {@link modifiedPolicyIterationAlgorithm}. */
+export interface ModifiedPolicyIterationOptions {
+  /** Expectation sweeps after each greedy improvement: 1 is value iteration, large is policy iteration. */
+  readonly m: number
+  /** The starting policy (default action 0 everywhere; it must terminate when `gamma = 1`). */
+  readonly policy?: readonly number[]
+  /** The starting values (default 0), a warm start. */
+  readonly init?: ArrayLike<number>
+  /** The sweep size below which an unchanged policy counts as converged (default 1e-12). */
+  readonly tol?: number
+  /** The discount (default the MDP's). */
+  readonly gamma?: number
+}
+
+/** The state of {@link modifiedPolicyIterationAlgorithm}. */
+export interface ModifiedPolicyIterationState {
+  readonly V: readonly number[]
+  readonly policy: readonly number[]
+  /** What the last step did: a greedy improvement, or one expectation sweep (the start counts as a sweep). */
+  readonly phase: 'improve' | 'evaluate'
+  /** Expectation sweeps since the last improvement. */
+  readonly sweeps: number
+  /** Actions the last improvement changed (the number of states at the start). */
+  readonly changed: number
+  /** The largest change of a value in the last sweep (infinite at the start). */
+  readonly delta: number
+  /** Steps taken. */
+  readonly iteration: number
+}
+
+/**
+ * Modified policy iteration (Puterman and Shin 1978) as an {@link Algorithm}: a greedy improvement of the policy
+ * (keeping the current action on ties), then `m` expectation sweeps of its values, each warm-started from the last. With
+ * `m = 1` every cycle is one value-iteration backup, and as `m` grows the sweeps approach the exact evaluation of
+ * policy iteration, so it spans the two. A step is an improvement or one sweep, so a trace shows both phases. It
+ * converges when an improvement changes nothing and a sweep moves no value by more than `tol`.
+ *
+ * @param mdp - The MDP.
+ * @param options - Sweeps per improvement `m`, starting policy and values, tolerance and discount.
+ * @returns The algorithm.
+ * @throws OmaiError with code `value` unless `m` is a positive integer, and `shape` for a starting policy or values of the wrong size.
+ * @concept policy-iteration
+ * @index algorithm Modified policy iteration: greedy improvement then m warm-started sweeps.
+ * @example
+ * ```ts
+ * import { modifiedPolicyIterationAlgorithm, tabularMdp } from 'omai-engine/rl'
+ * import { runAlgorithm } from 'omai-engine/trace'
+ * const mdp = tabularMdp({ transitions: [[[1, 0], [0, 1]], [[0, 1], [0, 1]]], rewards: [[0, 1], [0, 0]], terminalStates: [1], gamma: 0.9 })
+ * const run = runAlgorithm(modifiedPolicyIterationAlgorithm(mdp, { m: 3 }), { maxSteps: 100 })
+ * [run.status, run.state.policy] // => ['converged', [1, 0]]
+ * ```
+ */
+export function modifiedPolicyIterationAlgorithm(
+  mdp: TabularMdp,
+  options: ModifiedPolicyIterationOptions,
+): Algorithm<ModifiedPolicyIterationState> {
+  const { m } = options
+  if (!(Number.isInteger(m) && m >= 1))
+    throw new OmaiError('value', `modifiedPolicyIterationAlgorithm: m must be a positive integer, got ${m}`)
+  const gamma = options.gamma ?? mdp.gamma
+  const tol = options.tol ?? 1e-12
+  const { nStates: nS, nActions: nA } = mdp
+  const start = options.policy ?? toFlat(zeros([nS]))
+  const V0 = options.init === undefined ? toFlat(zeros([nS])) : Array.from(options.init)
+  if (start.length !== nS || V0.length !== nS)
+    throw new OmaiError('shape', `modifiedPolicyIterationAlgorithm: the policy and the values need ${nS} entries`)
+  return {
+    name: 'modifiedPolicyIteration',
+    config: { nStates: nS, nActions: nA, gamma, m, tol } as Json,
+    schema: channels({
+      metrics: {
+        changed: { description: 'actions changed by the last improvement', direction: 'lower' },
+        delta: { description: 'largest change of a value in the last sweep', direction: 'lower' },
+        startValue: { description: 'expected value of the current values from the start', direction: 'higher' },
+      },
+      tensors: { V: { role: 'state', description: 'the current values' } },
+    }),
+    init: () => ({ V: V0, policy: start, phase: 'evaluate', sweeps: 0, changed: nS, delta: Infinity, iteration: 0 }),
+    step: (s) => {
+      const Q = backup(mdp, s.V, gamma)
+      if (s.iteration === 0 || (s.phase === 'evaluate' && s.sweeps >= m)) {
+        let changed = 0
+        const policy = s.policy.map((current, i) => {
+          const q = Q.subarray(i * nA, (i + 1) * nA)
+          const best = maxOf(q)
+          // Keep the current action unless another is strictly (beyond rounding) better.
+          if ((q[current] ?? -Infinity) >= best - 1e-12 * Math.max(1, Math.abs(best))) return current
+          changed += 1
+          return argmaxOf(q)
+        })
+        return { ...s, policy, phase: 'improve', sweeps: 0, changed, iteration: s.iteration + 1 }
+      }
+      let delta = 0
+      const V = s.V.map((v, i) => {
+        const next = Q[i * nA + (s.policy[i] ?? 0)] ?? 0
+        delta = Math.max(delta, Math.abs(next - v))
+        return next
+      })
+      return { ...s, V, phase: 'evaluate', sweeps: s.sweeps + 1, delta, iteration: s.iteration + 1 }
+    },
+    done: (s) => (s.phase === 'improve' && s.changed === 0 && s.delta < tol ? 'converged' : undefined),
+    observe: (s) => {
+      let v = 0
+      for (let i = 0; i < nS; i++) v += (mdp.initial[i] ?? 0) * (s.V[i] ?? 0)
+      return {
+        metrics: { changed: s.changed, delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE, startValue: v },
+        tensors: { V: { role: 'state', value: s.V } },
+      }
+    },
   }
 }
 
