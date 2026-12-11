@@ -2665,7 +2665,7 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
   `sigmoidSchedule`, `discreteSchedule` with `linearBetas` and `cosineBetas`, `veSchedule`, `edmSchedule`,
   `defineSchedule`), `vpSde` and `veSde` (closed-form marginals, as `Sde`s for `reverseSde` and `probabilityFlow`),
   `samplerTimes` (uniform, quadratic, log-SNR, Karras spacing), `forwardSample` (q(x_t | x_0)), predictions and their
-  conversions (`toX0AndNoise`: epsilon, x0, v, score), training losses with weightings (`x0ErrorWeight`,
+  conversions (`toX0AndNoise` and its inverse `fromX0AndNoise`: epsilon, x0, v, score), training losses with weightings (`x0ErrorWeight`,
   `weightedDiffusionLoss`: simple, SNR-plus-one, truncated and min-SNR, ELBO, EDM; `diffusionBatch`,
   `edmPreconditioning`), guidance (`classifierFreeGuidance`, `guidedScore`, `guidedNoise`, `guidedModel`), and
   `gaussianMixtureTruth`, the exact noised score of a Gaussian mixture, a planted truth for samplers and networks.
@@ -2675,6 +2675,9 @@ reparameterisations, which finite differences cannot see, by the unbiasedness of
 - `diffusion-samplers.ts`: reverse samplers as stepped `Algorithm`s with typed paths (`sampler/xt`, `x0Hat`,
   `noiseLevel`, `time`, `step`, `cloud`): `diffusionSampler` (DDPM ancestral, DDIM with eta, probability-flow Euler and
   Heun, DPM-Solver-2), `ddpmSampler`, `ddimSampler`, `sampleDiffusion`, `samplerProperties`.
+- `diffusion-thresholding.ts`: keeping the clean-sample estimate in range: `thresholdX0` (a fixed interval, or Imagen's
+  dynamic thresholding by a per-sample quantile of the absolute values), the samplers' `clipX0` option that takes either,
+  and `dynamicThresholding`, the same rule as a model wrapper.
 - `diffusion-training.ts`: `scoreNetwork` (an MLP over x_t and Fourier time features, from `nn`), `networkModel`,
   `diffusionTrainer` (the training loop as an `Algorithm` over `nn`'s `TrainState`), so a toy mixture is trained and
   sampled end to end.

@@ -668,6 +668,37 @@ export function toX0AndNoise(
   }
 }
 
+/**
+ * The model output in a prediction's parameterisation for given clean-sample and noise values at x_t = alpha x0 +
+ * sigma epsilon: the inverse of {@link toX0AndNoise}. Epsilon returns the noise, x0 the clean sample, the velocity
+ * alpha epsilon - sigma x0 and the score -epsilon / sigma.
+ *
+ * @param prediction - The parameterisation wanted.
+ * @param x0 - The clean-sample value.
+ * @param noise - The noise value.
+ * @param alpha - The signal scale.
+ * @param sigma - The noise scale.
+ * @returns The output a model of that parameterisation would give.
+ * @concept diffusion-models
+ * @example
+ * ```ts
+ * import { fromX0AndNoise } from 'omai-engine/stochastic'
+ * import { toArray } from 'omai-engine/tensor'
+ * // Velocity alpha eps - sigma x0 = 0.6 * 1 - 0.8 * 2.
+ * toArray(fromX0AndNoise('v', [2], [1], 0.6, 0.8)) // => [-1]
+ * ```
+ */
+export function fromX0AndNoise(
+  prediction: DiffusionPrediction,
+  x0: TensorLike,
+  noise: TensorLike,
+  alpha: number,
+  sigma: number,
+): Value {
+  const [x, e] = promoteFloat(x0, noise) as [Value, Value]
+  return targetOf(prediction, x, e, tensor(alpha), tensor(sigma))
+}
+
 /** How training errors are weighted across noise levels (the weight of the x0 error at time t). */
 export type DiffusionWeighting = 'simple' | 'uniform' | 'snr-plus-one' | 'truncated-snr' | 'min-snr' | 'elbo' | 'edm'
 

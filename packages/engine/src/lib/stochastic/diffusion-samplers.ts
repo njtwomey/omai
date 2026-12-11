@@ -12,7 +12,7 @@ import type { Json } from '../base/index.ts'
 import { OmaiError } from '../base/index.ts'
 import { pointsSteps } from '../exposition/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
-import { add, clip as clamp, div, mul, sub, type Tensor, toArray, type Value } from '../tensor/index.ts'
+import { add, div, mul, sub, type Tensor, toArray, type Value } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -35,6 +35,7 @@ import {
   timeAtLogSnr,
   toX0AndNoise,
 } from './diffusion-models.ts'
+import { type ClipX0, thresholdX0 } from './diffusion-thresholding.ts'
 
 /** The reverse samplers. */
 export type SamplerMethod = 'ddpm' | 'ddim' | 'euler' | 'heun' | 'dpm2'
@@ -111,8 +112,11 @@ export interface DiffusionSamplerOptions {
   /** The times (default `n + 1` points spaced uniformly, ending at zero noise); see `samplerTimes`. */
   readonly times?: readonly number[]
   readonly spacing?: TimeSpacing
-  /** Clip the clean-sample estimate to this range at every step (as DDPM implementations do for images). */
-  readonly clipX0?: readonly [number, number]
+  /**
+   * Keep the clean-sample estimate in range at every step: a fixed `[lo, hi]` (as DDPM implementations do for images), or
+   * `{ kind: 'dynamic', percentile, floor? }`, Imagen's dynamic thresholding (see `thresholdX0`).
+   */
+  readonly clipX0?: ClipX0
   readonly name?: string
 }
 
@@ -164,7 +168,7 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
     const [a, s] = [schedule.alpha(t), schedule.sigma(t)]
     const e = toX0AndNoise(prediction, model(x, t), x, a, s)
     if (clip === undefined) return e
-    const x0 = clipTo(e.x0, clip)
+    const x0 = thresholdX0(e.x0, clip)
     return { x0, noise: div(sub(x, mul(x0, a)), s) }
   }
 
@@ -258,11 +262,6 @@ export function diffusionSampler(options: DiffusionSamplerOptions): Algorithm<Sa
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SamplerState,
   }
-}
-
-/** Clip a value to a range (a smooth-free clamp, with zero gradient outside). */
-function clipTo(x: Value, range: readonly [number, number]): Value {
-  return clamp(x, range[0], range[1])
 }
 
 /**
