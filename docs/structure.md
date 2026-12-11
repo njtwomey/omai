@@ -5065,10 +5065,19 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `blocks/` (namespace `blocks`, on `Composite` from `module/containers.ts`):
   - `transformer.ts`: `FeedForward`, `GatedFeedForward` (SwiGLU, GeGLU), `TransformerBlock` (pre- or post-norm, RMS
     or layer norm, grouped-query self-attention with rotary positions, sliding windows, cross-attention, KV caches),
-    `TransformerStack` (encoder, decoder or decoder-only, one cache per block), `EncoderDecoder` and
-    `encoderDecoder`, `TransformerLM` (decoder-only language model, tied embeddings; `attention: 'mla'` for latent attention,
-    `ropeScaling`, `alibi` and `sink` passed to the blocks, and `positions`: `'rope'`, `'learned'`, `'sinusoidal'`, `'alibi'`
-    or `'none'`).
+    `TransformerStack` (encoder, decoder or decoder-only, one cache per application of a block; `loops` applies the group
+    of blocks several times with the same weights, `stepEmbedding` adds the sinusoidal embedding of the pass), `EncoderDecoder`
+    and `encoderDecoder`, `TransformerLM` (decoder-only language model, tied embeddings; `attention: 'mla'` for latent attention,
+    `ropeScaling`, `alibi` and `sink` passed to the blocks, `positions`: `'rope'`, `'learned'`, `'sinusoidal'`, `'alibi'`
+    or `'none'`, and `tied`, `loops` and `stepEmbedding` for a weight-tied or looped model: the Universal Transformer,
+    ALBERT; a call can ask for another number of loops).
+  - `adaptive-depth.ts`: `AdaptiveDepth` (a block applied until a halting unit stops each position, the output the
+    halting-weighted average of the states, the ponder cost as a loss; halted positions keep their state). Its bookkeeping,
+    `adaptiveHalting` (steps, remainders, step weights and ponder of a table of halting probabilities, differentiable), is
+    `adaptive-halting.ts` of `nn/`.
+  - `perceiver.ts`: `PerceiverEncoder` (learned latents cross-attend to an input of any length, then self-attend, repeated,
+    weights shared if asked), `PerceiverDecoder` (Perceiver IO: output queries read the latents) and
+    `PerceiverCrossAttention`, the block both are made of; with `MultiheadAttention` for the key and value widths.
   - `vision.ts`: `BasicBlock` and `Bottleneck` (torchvision's names), `SqueezeExcitation`, `ConvNeXtBlock`, `MBConv`,
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
@@ -5208,7 +5217,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   and `layerLinearCost` ((4 + 2 rho) n d^2); `transformerCost` (the parameter count of a whole decoder from its shape: width,
   layers, heads, key-value heads, gated or plain feed-forward, vocabulary, tied or untied head), `transformerFlops`
   (multiply-adds times two per token: linear layers, the attention scores over `keys` cached positions, the head) and
-  `roofline` (compute time against memory time on a device, the bound and the ridge point).
+  `roofline` (compute time against memory time on a device, the bound and the ridge point), and `attentionScores` (query-key
+  scores of self-attention, latent cross-attention and Perceiver stacks, which meet at n = M); `transformerCost` takes
+  `distinctBlocks` for a weight-tied model (parameters of the distinct blocks, FLOPs of every application).
 - `reservoir.ts`: echo state networks (reservoir computing): `reservoir` (Gaussian recurrent weights, a chosen density, rescaled to a
   chosen spectral radius by `eigvals`; uniform input weights on a bias and the inputs), `reservoirStates` (the leaky tanh update over
   `scan`), `esnFit` (ridge readout on the features [1, u, x] after a washout, normal equations with `solve`), `esnPredict` and
@@ -5303,6 +5314,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `training/neural-process.ts`: `neuralProcessLoss` (the Gaussian negative log-likelihood of all the points given a context
   prefix, or the negative ELBO of a latent model), `neuralProcessAlgorithm` and `trainNeuralProcess` (batches of tasks from a
   sampler, a random context size; loss, context size and gradient norm on the tape).
+- `training/masked-lm.ts`: `maskedLanguageModelling` (the BERT objective for `fit`: a fresh mask from `maskTokens` at every
+  step, cross-entropy at the selected positions) and `fillMask` (hide positions of a sequence and list the most probable
+  tokens with their probabilities).
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
@@ -8851,7 +8865,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   tables for the CRF template languages) and `hyphenationPatternsEnUs` (TeX's American English patterns, `hyph-en-us.tex`,
   as the Liang baseline). The demonstrator trains a chain CRF on letter-window templates against the patterns.
 - `sequence-tasks.ts`: copy, reverse, sort, Dyck languages, addition, associative recall, parity, modular arithmetic
-  (`copyTask`, `reverseTask`, `sortTask`, `dyckTask`, `additionTask`, `associativeRecall`, `parityTask`,
+  (`copyTask`, `reverseTask`, `sortTask`, `dyckTask`, `additionTask`, `associativeRecall`, `parityTask` (also with a written
+  scratchpad of running parities, `answerIndex` in the truth), `majorityTask`, `permutationComposition` (the product or every
+  prefix product of permutations of 2 to 6 elements, with the group and its table in the truth),
   `modularArithmetic`), each with an exact solver in its truth, and in-context linear regression written as quantised
   tokens (`inContextRegression`, with the least-squares and Bayes predictions), and the tasks of the Mamba and H3
   papers with per-position supervision masks: selective copying (`selectiveCopying`, vanilla copying with `fixed`)

@@ -124,6 +124,82 @@ export function attentionCost(pattern: AttentionPattern, n: number, options: Att
   }
 }
 
+/** The shape of the attention whose scores {@link attentionScores} counts. */
+export interface AttentionScoresShape {
+  /** 'self': every position attends to every other; 'cross': latents attend to an input; 'perceiver': a Perceiver encoder. */
+  readonly kind: 'self' | 'cross' | 'perceiver'
+  /** The length of the input array, n. */
+  readonly n: number
+  /** Latent vectors, M ('cross' and 'perceiver'). */
+  readonly latents?: number
+  /** Cross-attends from the latents to the input, C ('cross' multiplies by it, default 1; 'perceiver' default 1). */
+  readonly crossAttends?: number
+  /** Latent self-attention layers after each cross-attend, S ('perceiver', default 0). */
+  readonly latentLayers?: number
+  /** 'self': the number of attention layers (default the depth of the Perceiver with the same C and S, C (1 + S), or 1). */
+  readonly layers?: number
+}
+
+/** The query-key scores of an attention stack, by kind of layer. */
+export interface AttentionScores {
+  /** Scores of the layers that attend across the whole input: layers times n squared. */
+  readonly self: number
+  /** Scores of the cross-attends from the latents to the input: C M n. */
+  readonly cross: number
+  /** Scores of the latent self-attention layers: C S M squared. */
+  readonly latent: number
+  readonly total: number
+}
+
+/**
+ * The query-key scores of a stack of attention layers on an input of n positions, counted by layer kind: a transformer
+ * that self-attends over the input scores n squared per layer; a Perceiver cross-attends from M latents (M n scores per
+ * read) and then self-attends among the latents (M squared per layer), so it scores C M n + C S M squared whatever the
+ * depth and grows linearly in n. Each score costs 2 d_k multiply-adds per head (see {@link attentionCost}); the
+ * projections, which are linear in n in both, are left out.
+ *
+ * @param shape - The kind of attention and its sizes.
+ * @returns The scores by kind of layer and in total.
+ * @throws OmaiError with code `value` for a size that is not a positive integer, or a missing `latents` for a cross or
+ *   Perceiver count.
+ * @concept transformer-cost
+ * @index function Query-key scores of self-attention, latent cross-attention and Perceiver stacks.
+ * @example
+ * ```ts
+ * import { attentionScores } from 'omai-engine/nn'
+ * // A transformer of the Perceiver's depth, 2 (1 + 6) = 14 layers, on 50000 inputs, against the Perceiver with 512 latents.
+ * attentionScores({ kind: 'self', n: 50000, layers: 14 }).total // => 35000000000
+ * attentionScores({ kind: 'perceiver', n: 50000, latents: 512, crossAttends: 2, latentLayers: 6 }).total // => 54345728
+ * ```
+ */
+export function attentionScores(shape: AttentionScoresShape): AttentionScores {
+  const n = integer('n', shape.n)
+  const crossAttends = integer('crossAttends', shape.crossAttends ?? 1)
+  const latentLayers = integer('latentLayers', shape.latentLayers ?? 0, 0)
+  const latents = (): number => {
+    if (shape.latents === undefined) throw new OmaiError('value', `attentionScores: kind '${shape.kind}' needs latents`)
+    return integer('latents', shape.latents)
+  }
+  const done = (self: number, cross: number, latent: number): AttentionScores => ({
+    self,
+    cross,
+    latent,
+    total: self + cross + latent,
+  })
+  switch (shape.kind) {
+    case 'self':
+      return done(integer('layers', shape.layers ?? crossAttends * (1 + latentLayers)) * n * n, 0, 0)
+    case 'cross':
+      return done(0, crossAttends * latents() * n, 0)
+    case 'perceiver': {
+      const m = latents()
+      return done(0, crossAttends * m * n, crossAttends * latentLayers * m * m)
+    }
+    default:
+      throw new OmaiError('value', `attentionScores: unknown kind ${String(shape.kind)}`)
+  }
+}
+
 /**
  * The multiply-adds of a transformer block's token-wise linear layers for n tokens at width d: four d by d projections
  * (queries, keys, values, output) and a feed-forward layer of hidden width rho d with two matrices, (4 + 2 rho) n d^2.
@@ -148,8 +224,14 @@ export function layerLinearCost(n: number, width: number, ffnRatio = 4): number 
 export interface TransformerShape {
   /** Width of the residual stream, d. */
   readonly width: number
-  /** Blocks, L. */
+  /** Blocks applied, L (the depth: what the FLOPs follow). */
   readonly layers: number
+  /**
+   * Blocks that have parameters of their own (default `layers`). A weight-tied or looped transformer (Universal
+   * Transformer, ALBERT, a looped language model) applies `layers` blocks but holds the parameters of this many, so its
+   * parameter count follows this and its FLOPs follow `layers`.
+   */
+  readonly distinctBlocks?: number
   /** Query heads, h; each has width `headDim` (default d / h). */
   readonly heads: number
   /** Key-value heads, g (default `heads`; grouped-query attention when g < h, multi-query when 1). */
@@ -198,7 +280,7 @@ const positive = (what: string, v: number | undefined): number => {
 }
 
 /** The validated sizes of a shape: head width, key-value heads. */
-function dimensions(shape: TransformerShape): { dh: number; kv: number } {
+function dimensions(shape: TransformerShape): { dh: number; kv: number; blocks: number } {
   for (const [what, v] of [
     ['width', shape.width],
     ['layers', shape.layers],
@@ -209,9 +291,12 @@ function dimensions(shape: TransformerShape): { dh: number; kv: number } {
     positive(what, v)
   const dh = positive('headDim', shape.headDim ?? shape.width / shape.heads)
   const kv = positive('kvHeads', shape.kvHeads ?? shape.heads)
+  const blocks = positive('distinctBlocks', shape.distinctBlocks ?? shape.layers)
+  if (blocks > shape.layers)
+    throw new OmaiError('value', `transformerCost: ${blocks} distinct blocks cannot exceed the ${shape.layers} layers`)
   if (shape.heads % kv !== 0)
     throw new OmaiError('value', `transformerCost: ${shape.heads} query heads do not divide into ${kv} key-value heads`)
-  return { dh, kv }
+  return { dh, kv, blocks }
 }
 
 const dense = (fanIn: number, fanOut: number) => layerCost({ kind: 'dense', outFeatures: fanOut, bias: false }, [fanIn])
@@ -220,7 +305,9 @@ const dense = (fanIn: number, fanOut: number) => layerCost({ kind: 'dense', outF
  * The parameters of a decoder-only transformer by component: the embedding, the attention projections (queries over all
  * heads, keys and values over the key-value heads, the output), the feed-forward layers (two matrices, or three when
  * gated), the normalisation gains (RMSNorm: one per channel, two per block and one before the head), and the output head
- * unless it is tied to the embedding. Biases and positional tables are not counted.
+ * unless it is tied to the embedding. Biases and positional tables are not counted. A weight-tied or looped model
+ * (`distinctBlocks` below `layers`) counts the parameters of its distinct blocks only; `transformerFlops` still counts
+ * every application.
  *
  * @param shape - The sizes of the model.
  * @returns The counts.
@@ -237,15 +324,15 @@ const dense = (fanIn: number, fanOut: number) => layerCost({ kind: 'dense', outF
  * ```
  */
 export function transformerCost(shape: TransformerShape): TransformerParameters {
-  const { dh, kv } = dimensions(shape)
+  const { dh, kv, blocks } = dimensions(shape)
   const q = dense(shape.width, shape.heads * dh).params
   const kvProjection = dense(shape.width, kv * dh).params
   const o = dense(shape.heads * dh, shape.width).params
-  const attention = shape.layers * (q + 2 * kvProjection + o)
+  const attention = blocks * (q + 2 * kvProjection + o)
   const up = dense(shape.width, shape.ffnWidth).params
   const down = dense(shape.ffnWidth, shape.width).params
-  const feedForward = shape.layers * ((shape.gated ? 2 : 1) * up + down)
-  const norms = (2 * shape.layers + 1) * shape.width
+  const feedForward = blocks * ((shape.gated ? 2 : 1) * up + down)
+  const norms = (2 * blocks + 1) * shape.width
   const embedding = shape.vocabulary * shape.width
   const head = shape.tied ? 0 : dense(shape.width, shape.vocabulary).params
   const nonEmbedding = attention + feedForward + norms
