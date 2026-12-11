@@ -2279,6 +2279,8 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `assignment.ts`: `linearSumAssignment` (rectangular, maximise) by `hungarianAlgorithm` (shortest augmenting paths
   with potentials), `auction` and `auctionAlgorithm` (Bertsekas, epsilon scaling), `stableMatching` and
   `galeShapleyAlgorithm` (incomplete lists, unequal sides), `blockingPairs`.
+- `coin-betting.ts`: parameter-free online learning: `coinBetting` (the KT bettor of Orabona and Pál, or its shifted variant,
+  as an `OnlineLearner` with no step size, a gradient bound) and `coinBettingRegretBound` (their Corollary 5).
 - `online.ts`: online gradient descent (with a `start` point or `'project'` for the projection of 0), FTRL, hedge,
   exponentiated gradient, online Newton step (`OnlineLearner`s), regret records (`onlineAlgorithm`, `runOnline`,
   `linearLosses`, whose rounds carry their `coefficients` so that the experts' losses are read off, not evaluated one by one).
