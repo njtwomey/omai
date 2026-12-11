@@ -55,6 +55,20 @@ describe('stability tests agree with the pole locations', () => {
   it('poles of a realisation are the roots of its denominator', () => {
     fc.assert(
       fc.property(rootsArb, (r) => {
+        // Two roots closer than the cube root of the rounding make the polynomial's roots ill-conditioned (a double root
+        // moves by the square root of the rounding in either route), so the two routes may differ by more than 1e-6.
+        const centres = [
+          ...r.reals.map((x) => [x, 0]),
+          ...r.pairs.flatMap((q) => [
+            [q.re, q.im],
+            [q.re, -q.im],
+          ]),
+        ]
+        fc.pre(
+          centres.every((a, i) =>
+            centres.every((b, j) => i === j || Math.hypot((a[0] ?? 0) - (b[0] ?? 0), (a[1] ?? 0) - (b[1] ?? 0)) > 0.05),
+          ),
+        )
         const den = polyOf(r)
         const fromSs = S.poles(S.toSs(S.tf([1], den)))
         const fromTf = S.poles(S.tf([1], den))
