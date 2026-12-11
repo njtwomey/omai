@@ -1,4 +1,4 @@
-omai-engine/agents	410	84d4fcba548e
+omai-engine/agents	450	3d032f00c126
 omai-engine/anomaly	72	400acde8599f
 omai-engine/autodiff	57	2a00709b86ea
 omai-engine/base	88	f4092cd4244a
@@ -25,21 +25,21 @@ omai-engine/dynamics/ode	193	e5b047171936
 omai-engine/dynamics/pde	142	b420e2fd302d
 omai-engine/embedding	74	d037776f33d6
 omai-engine/ensembles	104	88b3271df5c3
-omai-engine/environments	260	1b523e160b79
+omai-engine/environments	277	587078ebd86f
 omai-engine/explain	355	faa3d101e6d5
 omai-engine/exposition	317	bfcc7ae8d09f
 omai-engine/fairness	201	a880db9b6b90
 omai-engine/fields	117	c5cfdddb8334
 omai-engine/foundations	360	ba6e6ecf1cfd
 omai-engine/gam	172	00711648b179
-omai-engine/games	197	c5e09e191cad
+omai-engine/games	204	f23ad448530f
 omai-engine/gp	77	609c73fd1452
 omai-engine/graph	447	f0ba40c9dbc4
 omai-engine/graphics	188	b447cf8b60eb
 omai-engine/information	252	c561507fa0f0
 omai-engine/kernel-methods	134	f0f33635bdb1
 omai-engine/kernels	120	fd6ab2d3f7fc
-omai-engine/learn	858	71b5028a7d42
+omai-engine/learn	861	859ebf50783a
 omai-engine/learn/model-selection	164	437cf9b61454
 omai-engine/learn/preprocessing	136	518722bea943
 omai-engine/linear	314	0362b8b9f8ae
@@ -83,7 +83,7 @@ omai-engine/probprog/params	47	d5eb2a72cea8
 omai-engine/probprog/targets	13	1037603fbe6d
 omai-engine/probprog/validation	105	c885db18377e
 omai-engine/random	56	589a8df99edf
-omai-engine/rl	298	de7b22ea875f
+omai-engine/rl	345	9b73d75998b8
 omai-engine/rules	78	1d0a312dc53f
 omai-engine/sampling	341	6ccda84f166f
 omai-engine/scene	101	8b415eb6e52c
@@ -96,7 +96,7 @@ omai-engine/space	52	64cd6a08e840
 omai-engine/stats	301	e0236ee8fa2b
 omai-engine/stats/smoothing	44	df586ec06205
 omai-engine/stats/tests	170	beb80bd7b6ff
-omai-engine/stochastic	349	3662308e1837
+omai-engine/stochastic	352	c2a25b5d8749
 omai-engine/survival	103	9efd99cef0f0
 omai-engine/svm	44	b0496fde3e93
 omai-engine/symbolic	171	ea1b7caa7ab7
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	21273	d4b6fafe7413
+total	21390	c72a041cb047

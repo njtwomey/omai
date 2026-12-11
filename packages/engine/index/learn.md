@@ -15,6 +15,7 @@ The toolkit around models, scikit-learn style: the estimator protocol, preproces
 - function `bayesByBackpropViFitter`: Fit Bayes by Backprop to a suite target: marginals of the network output. `src/lib/learn/bayes-by-backprop-vi-fit.ts:57` `omai-engine/learn`
 - function `canonicalCorrelations`: All canonical correlations of two representations, in closed form. `src/lib/learn/similarity.ts:98` `omai-engine/learn`
 - function `harmonicLabels`: The exact harmonic solution of graph label propagation. `src/lib/learn/semi-supervised.ts:1363` `omai-engine/learn`
+- function `isotonicRegression2d`: Isotonic regression of a table along orders of its rows and columns. `src/lib/learn/isotonic-2d.ts:91` `omai-engine/learn`
 - function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:229` `omai-engine/learn`
 - function `pwcca`: Projection-weighted CCA similarity. `src/lib/learn/similarity.ts:187` `omai-engine/learn`
 - function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1424` `omai-engine/learn`
