@@ -6905,8 +6905,12 @@ in one of three modes: `newton` (the generic extended iteration), `cg` (Cole and
 iteration with the cross derivatives, the smoothing parameters re-chosen on each working model) and `rs` (Rigby and
 Stasinopoulos: the parameters updated in turn, each by a penalised Newton step on its own block, cross derivatives
 ignored); all three reach the same penalised maximum at fixed smoothing parameters. `fitGamlss` reports the global deviance,
-effective degrees of freedom and smoothing parameters per parameter and term; `quantileResiduals` (randomised for discrete
-responses) and `wormPlot` give the diagnostics.
+effective degrees of freedom and smoothing parameters per parameter and term; `gaic(fit, k)` is the deviance plus `k` times the
+effective degrees of freedom (AIC, BIC), `centiles(model, fit, x, levels)` the fitted centile curves (the LMS curves of a
+growth chart for the Box-Cox Cole-Green family, whose data `datasets.growthCurves` draws from the CDC charts with their
+true quantiles); the `rs` cycles choose each parameter's smoothing parameters by the local maximum likelihood of the block's
+working model and record them per cycle; `quantileResiduals` (randomised for discrete responses) and `wormPlot` give the
+diagnostics.
 
 `neural.ts` is the neural counterpart of `gamlss.ts`, on the trainer base of `learn/bases` (it lives here because `nn` cannot
 import `learn`; the layers, terms and heads are `nn/additive`): `additiveRegressor` (Gaussian GAM), `additiveClassifier` (a
