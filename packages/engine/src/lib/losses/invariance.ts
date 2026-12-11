@@ -12,9 +12,11 @@ import { OmaiError } from '../base/index.ts'
 import {
   add,
   div,
+  item,
   matmul,
   mean,
   mul,
+  primalOf,
   promoteFloat,
   sliceAxis,
   sqrt,
@@ -177,6 +179,66 @@ export function vrexObjective(
   const meanRisk = mean(stack(risks, 0))
   const penalty = vrexPenalty(risks)
   return { risk: meanRisk, penalty, total: add(meanRisk, mul(penalty, options.penaltyWeight ?? 1)) }
+}
+
+/** The weights of the groups in {@link groupDro}, summing to one. */
+export interface GroupDroState {
+  readonly q: readonly number[]
+}
+
+/** What one call of a {@link groupDro} objective returns. */
+export interface GroupDroObjective {
+  /** The q-weighted sum of the groups' risks, differentiable in the scores (the weights are constants). */
+  readonly total: Value
+  /** The risk of each group. */
+  readonly risks: readonly Value[]
+  /** The weights after this update. */
+  readonly q: readonly number[]
+  /** The state to pass to the next call. */
+  readonly state: GroupDroState
+}
+
+/**
+ * Group distributionally robust optimisation (Sagawa et al., 2020), online form: a weight q_e on each group (environment)
+ * is raised in proportion to `exp(stepSize * risk_e)` at every call and the objective is the q-weighted sum of the risks,
+ * so training concentrates on the worst group. The weights are the state of the objective: pass the `state` of one call
+ * to the next. A step size of zero is the uniform mean (ERM); a large one follows the worst group.
+ *
+ * @param options - `stepSize` of the exponentiated-gradient update of q, and the `risk` (default binary cross-entropy on logits).
+ * @returns A function from the environments (and the previous state, uniform weights at the first call) to the objective.
+ * @throws OmaiError with code `value` for a negative step size, or a state of the wrong size, when called.
+ * @concept invariant-risk-minimisation
+ * @index function Group DRO objective: exponentiated-gradient weights on the groups' risks.
+ * @example
+ * ```ts
+ * import { groupDro, mse } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * const objective = groupDro({ stepSize: 0.5, risk: mse })
+ * // Risks 1 and 9: q is proportional to exp(0.5) and exp(4.5), and the total is the q-weighted risk.
+ * const r = objective([{ scores: [0], target: [1] }, { scores: [0], target: [3] }])
+ * item(r.total).toFixed(4) // => '8.8561'
+ * ```
+ */
+export function groupDro(options: {
+  readonly stepSize: number
+  readonly risk?: Risk
+}): (environments: readonly EnvironmentBatch[], state?: GroupDroState) => GroupDroObjective {
+  if (!(options.stepSize >= 0)) throw new OmaiError('value', 'groupDro: the step size must be non-negative')
+  const risk = options.risk ?? bce
+  return (environments, state) => {
+    const k = environments.length
+    if (state !== undefined && state.q.length !== k) {
+      throw new OmaiError('value', `groupDro: the state has ${state.q.length} weights for ${k} environments`)
+    }
+    const risks = environments.map((e) => risk(...(promoteFloat(e.scores, e.target) as [Value, Value])))
+    const logs = risks.map((r, i) => Math.log(state?.q[i] ?? 1 / k) + options.stepSize * item(primalOf(r)))
+    const top = Math.max(...logs)
+    const raised = logs.map((l) => Math.exp(l - top))
+    const norm = raised.reduce((s, v) => s + v, 0)
+    const q = raised.map((v) => v / norm)
+    const total = risks.map((r, i) => mul(r, q[i] ?? 0)).reduce((s, v) => add(s, v))
+    return { total, risks, q, state: { q } }
+  }
 }
 
 /** The covariance matrix of features `[N, D]` (rows are samples, divisor N - 1). */

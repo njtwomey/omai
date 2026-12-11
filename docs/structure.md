@@ -976,7 +976,8 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `custom.ts`: `customVjp`, `customJvp` (reverse mode transposes the forward rule by reverse mode over it, so no
   transpose rules are needed), `stopGradient`, `checkpoint` (rematerialisation: the backward pass recomputes the
   function; policies `nothing`, `matmuls`, `everything` or a predicate on primitives choose which intermediate
-  results are saved and replayed instead), `straightThrough` (identity-gradient estimator).
+  results are saved and replayed instead), `straightThrough` (identity-gradient estimator), `gradientReversal` (the identity
+  forward and minus lambda times the gradient backward: the layer of domain-adversarial training).
 - `vmap.ts`: the batching trace and `vmap` (in-axes per argument, out-axes per output; composes with every other
   transform in any order). Primitives with a `batch` rule run once on the whole batch; others loop over the examples
   (slice, apply, stack); a function that needs concrete values of a batched argument (data-dependent control flow)
@@ -3660,7 +3661,9 @@ share a concept they share a definition but not a name.
 - `invariance.ts`: penalties for behaving the same across environments: the IRMv1 gradient penalty (`irmPenalty`, biased and
   unbiased; `irmObjective`), V-REx (`vrexPenalty`, `vrexObjective`), `coral` (Deep CORAL, optional mean matching),
   `mmdPenalty` (pairwise MMD between environments), and gradient criteria: `environmentGradient`, `gradientAlignment`
-  (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances).
+  (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances), and
+  `groupDro` (Sagawa et al.: a stateful objective that raises each group's weight by `exp(stepSize * risk)` and returns the
+  weighted risk, over the same `EnvironmentBatch`es).
 - `few-shot.ts`: the loss of prototypical networks (Snell et al.): `classPrototypes` (the class means of an embedded support
   set), `prototypeDistances` (squared Euclidean or cosine), `prototypeLogits` (minus the scaled distances) and
   `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings).
@@ -4877,6 +4880,13 @@ modAL for active learning, diffprivlib and opacus for privacy
   (relative uLSIF with `alpha`) as problems whose solver is a slot (`kliepProblem`/`kliepSolvers`,
   `ulsifProblem`/`ulsifSolvers`: the closed form, or any smooth solver of `optim`), and the closed-form leave-pair-out
   score `ulsifLoo`.
+- `feature-alignment.ts`: `coralTransform`, the closed-form correlation alignment of source rows to a target (whiten with the
+  source covariance, re-colour with the target's; optional mean matching), with a function aligning more source rows.
+- `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,
+  `adaptDomains`): source-only, importance weighting (the weights of `classifierDensityRatio` unless given), Deep CORAL, MMD
+  and DANN (through `gradientReversal`, with `dannSchedule` for the reversal factor), minibatched alignment terms, and the
+  class weights of partial domain adaptation (PADA). Logs `adapt/loss`, `adapt/sourceLoss`, `adapt/alignment`, `adapt/lambda`.
+  It sits in `learn` because the trainer bases there already depend on `nn`; the planned `transfer/` folder below is not made.
 - `privacy.ts`: Laplace, Gaussian (classic and analytic) and exponential mechanisms, randomised response, composition,
   RDP accounting for the subsampled Gaussian.
 - `dp-sgd.ts`: differentially private training: `perExampleGradients` (`vmap` of `valueAndGrad`), `clipPerExample`
@@ -7853,6 +7863,9 @@ built from: `trees`, `learn`, `losses`
 - `forest.ts`: random forests, extra trees, random trees embedding, importances.
 - `forest-weights.ts`: forest weights and proximities, out-of-bag curve, quantile regression forest.
 - `adaboost.ts`: AdaBoost (SAMME, R2), staged predictions.
+- `tradaboost.ts`: `trAdaBoostClassifier` (TrAdaBoost over source and target rows marked by `domain`, with `dynamic` for the
+  Al-Stouhi and Reddy correction; the per-round weights, target errors and source shares are in the fitted parameters,
+  `stagedPredict` gives the vote of every shorter run) and `transferData`.
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
   subsampling), staged predictions.
 - `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping).
@@ -8024,8 +8037,9 @@ built from: `learn/active-learning.ts`, `learn`, `neural` (for Bayesian query st
 
 `transfer/`
 built from: `learn`, `nn`, `losses`, `kernels`
-- `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training.
-- `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting.
+- `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training (built as
+  `learn/domain-adaptation.ts`, with `learn/feature-alignment.ts` and `ensembles/tradaboost.ts`).
+- `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting (built as `learn/shift.ts`).
 - `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics.
 - `meta-learning.ts`: MAML (second order through autodiff), Reptile, prototypical networks, few-shot episodes.
 
