@@ -26,7 +26,7 @@ import {
   truncatedCrossEntropy,
 } from './classification.ts'
 import { exponential, hinge, logistic, modifiedHuber, perceptron, squaredHinge } from './margin.ts'
-import { bradleyTerry, dpo, ipo, kto, orpo, type PreferenceBatch, simpo } from './preference.ts'
+import { bradleyTerry, dpo, ipo, kto, orpo, type PreferenceBatch, simpo, slic } from './preference.ts'
 import { expectile, huber, logCosh, mae, mse, pinball, smoothL1 } from './regression.ts'
 import { elasticNet as elasticNetPenalty, l1Penalty, l2Penalty, type Penalised } from './regularisers.ts'
 
@@ -489,7 +489,7 @@ const preference = (
 
 /**
  * The preference objectives as one slot, on the log-probabilities of chosen and rejected responses: DPO (default),
- * IPO, KTO (a pair read as one good and one bad answer), ORPO and SimPO (on per-token mean log-probabilities, no
+ * IPO, SLiC (the hinge), KTO (a pair read as one good and one bad answer), ORPO and SimPO (on per-token mean log-probabilities, no
  * reference) and the Bradley-Terry loss of a reward model (the "log-probabilities" are then rewards).
  */
 export const preferenceLosses: OptionTable<PreferenceLoss, PreferenceProperties> = optionTable(
@@ -508,6 +508,15 @@ export const preferenceLosses: OptionTable<PreferenceLoss, PreferenceProperties>
       'identity preference optimisation: a squared loss to the margin 1 / (2τ)',
       dict({ tau: real(0.01, 2, { log: true, default: 0.1, label: 'τ' }) }),
       (k) => (b, o) => ipo(b, { ...o, tau: num(k['tau']) }),
+    ),
+    slic: preference(
+      { needsReference: true, lengthNormalised: false, rewardModel: false, paired: true, boundedMargin: true },
+      'sequence likelihood calibration: the hinge max(0, margin - beta h) of the policy-to-reference log-ratio margin',
+      dict({
+        beta: real(0.01, 1, { log: true, default: 0.1, label: 'β' }),
+        margin: real(0, 3, { default: 1, label: 'margin' }),
+      }),
+      (k) => (b, o) => slic(b, { ...o, beta: num(k['beta']), margin: num(k['margin']) }),
     ),
     kto: preference(
       { needsReference: true, lengthNormalised: false, rewardModel: false, paired: false, boundedMargin: true },

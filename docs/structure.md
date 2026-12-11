@@ -3635,7 +3635,7 @@ share a concept they share a definition but not a name.
   (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
   margin), `dpo` (with conservative label smoothing and the reference-free form), `implicitRewards`, `ipo`, `kto`,
-  `orpo`, `simpo`, `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
+  `orpo`, `simpo`, `slic` (the hinge member of the margin family, with a margin), `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
   reward model, paired, bounded margin).
 - `ranking.ts`: `marginRanking`, `rankNet`, `pairwiseHinge`, `bpr`, `lambdaRank` (NDCG@k deltas), `listNet`,
   `softmaxRanking`, `listMle`, `approxNdcg`; padded lists through a mask.
@@ -8315,6 +8315,10 @@ built from: `lib/rl`, `nn`, `optim`, `losses`, `search`, `games`, `dynamics`, `s
 - `preference-reward.ts`: `preferenceRewardModel` (a linear Bradley-Terry reward fitted to pairwise preferences as a
   smooth problem in the solver slot) and `selectQuery` (the next pair to ask about by uncertainty, information or
   volume removed).
+- `best-of-n.ts`: selection by a score over a finite pool of equally likely candidates: `bestOfN` (the exact law of the best of n
+  draws with or without replacement, ties sharing their mass), `bestOfNRankWeights`, `bestOfNKlBound` (log n - (n - 1) / n) and
+  `tilted` (the KL-regularised optimum, base times exp(score / beta), optionally on a non-uniform base), each returning a
+  `PoolDistribution` with its weights, its KL from the base and `expect` of other per-candidate values.
 - `multi-agent.ts`: independent learners, minimax-Q (stage games solved exactly by `games.solveZeroSum`), self-play,
   neural fictitious self-play.
 - `cooperative.ts`: value decomposition (VDN, QMIX), MADDPG.
