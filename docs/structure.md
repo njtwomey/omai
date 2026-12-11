@@ -5144,6 +5144,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
   deviation matrix on the tape), `swagUnravel`, `swagPredictive`. Lives here, not in `training/callbacks.ts`, so it
   works with any trajectory.
+- `merging.ts`: merging fine-tuned models by arithmetic on their weights: `mergeModels` (average, task arithmetic, TIES with its trace,
+  DARE with a key, slerp per weight tensor, diagonal Fisher-weighted; on tensors or parameter trees of one shape), `taskVector`
+  and `slerp` (mergekit's formula, linear when the vectors are nearly parallel).
 - `variational/`: variational Bayesian neural networks (Blundell et al. 2015, Kingma et al. 2015, Wen et al. 2018, Daxberger
   et al. 2021). `bayes-linear.ts`: `BayesLinear`, a linear layer with a mean-field Gaussian posterior over its weights and
   biases (parameters `weight_mu`, `weight_rho`, `bias_mu`, `bias_rho`; the scale is `softplus(rho)` or `exp(rho)`; a
