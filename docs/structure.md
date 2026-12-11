@@ -1367,6 +1367,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `quantisation.ts`: `kmeansCodebook` (k-means++ and Lloyd; the vector-quantisation trainer that
   `methods/clustering/kmeans.ts` builds on), `productQuantiser` (encode, decode, asymmetric and symmetric distances),
   `ivfIndex` (IVF and IVF-PQ).
+- `label-tree.ts`: `labelTree` (Parabel's partition: labels as vectors, balanced recursive 2-means cut at the median of the
+  gap between the two centre distances, unit-mean centres) and `beamSearch` (the top labels from a beam of nodes per level,
+  with the count of scores computed; a custom `score` of nodes and labels replaces the inner product).
 
 `inverse/` (ill-posed problems)
 - `tikhonov.ts`: `spectralData`, `tikhonov` (standard form by the SVD), `tsvd`, `tikhonovGeneral` (general form with a
