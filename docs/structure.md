@@ -5082,9 +5082,12 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
     `WaveNet` (gated, residual and skip, conditioning), `StackedRecurrent` (residual LSTM or GRU layers).
-  - `experts.ts`: routing (`softmaxRouting`, `topKRouting`, `noisyTopKRouting`, `switchRouting`,
-    `expertChoiceRouting`), `MixtureOfExperts` (sparse dispatch), `loadBalancingLoss`, `routerZLoss`,
-    `importanceLoss`.
+  - `experts.ts`: routing (`softmaxRouting`, `topKRouting` with an optional `capacity` and `priority` (token order or router
+    score) and a `requested` matrix beside the kept `dispatch`, `noisyTopKRouting`, `switchRouting`, `expertChoiceRouting`,
+    `softMixtureRouting` (dispatch over tokens, combine over slots), `hashRouting` with `hashTable` (random or frequency
+    balanced)), `MixtureOfExperts` (sparse dispatch; `routing: 'soft'` with `slotsPerExpert`, `routing: 'hash'` with the ids
+    given beside the input, `capacity`, and `sharedExperts` that every token goes through), `loadBalancingLoss`,
+    `routerZLoss`, `importanceLoss`.
   - `continuous.ts`: `OdeSolver` and `SdeSolver` contracts (filled by `dynamics/ode` and `stochastic` solvers),
     `ODEBlock` (gradients by backpropagation through the solver or by the adjoint), `AugmentedODEBlock`,
     `SecondOrderODEBlock`, `CDEBlock`, `SDEBlock`.
