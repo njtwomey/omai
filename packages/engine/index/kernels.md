@@ -10,6 +10,8 @@ Kernel functions with differentiable hyperparameters under the `Kernel` contract
 
 - function `gram`: Gram matrix of a kernel over a set of points. `src/lib/kernels/kernel.ts:631` `omai-engine/kernels`
 - function `kernelMatrix`: Gram matrix of a kernel chosen by name. `src/lib/kernels/named.ts:84` `omai-engine/kernels`
+- function `recursiveRidgeLeverageScores`: Estimate ridge leverage scores without the Gram matrix by recursive sampling. `src/lib/kernels/landmarks.ts:153` `omai-engine/kernels`
+- function `ridgeLeverageScores`: Ridge leverage scores of points under a kernel, the diagonal of K (K + lambda I)^-1. `src/lib/kernels/landmarks.ts:67` `omai-engine/kernels`
 
 - kernel `linearKernel`: Linear kernel. `src/lib/kernels/dot-product.ts:85` `omai-engine/kernels`
 - kernel `maternKernel`: Matern kernel with smoothness parameter. `src/lib/kernels/stationary.ts:126` `omai-engine/kernels`

@@ -13,6 +13,7 @@
 export * from './dot-product.ts'
 export * from './expansion.ts'
 export * from './kernel.ts'
+export * from './landmarks.ts'
 export * from './matrices.ts'
 export * from './named.ts'
 export * from './stationary.ts'

@@ -16,6 +16,16 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **Covariance:** `regulariseCovariance` (hard, soft, adaptive, SCAD, band, taper), `selectThreshold`, `poetCovariance`, `poetAlgorithm`, `poetEstimator`, `tylerScatter`, `mEstimatorScatter`, `studentTWeight`, `huberWeight`, `minimumVarianceWeights`, `portfolioRisk`; `covarianceEstimator({ method: 'empirical' })` on 400 by 200 takes 55 ms, was 250 ms.
 - **Clustering:** `hopkinsStatistic`, `clusterwiseStability`, and a `cluster` option (type `Clusterer`) on `gapStatistic` and `stabilityIndex`.
 
+### Added since 0.1.14 (robust and linear models, GLMs, kernels, multilabel, trees, online optimisation)
+
+- **Robust and quantile regression:** `robustLinearModel` (Huber, Tukey, Hampel, Andrews and Cauchy norms), `leastTrimmedSquares` (FAST-LTS), `forestWeights`, `forestProximity`, `oobCurve` and the quantile regression forest.
+- **Linear models:** per-feature penalty factors, adaptive and relaxed lasso, `sgdRegressor`, the normal-means posterior.
+- **GLMs:** `offset` on `LearnData`; negative binomial regression with estimated dispersion and an overdispersion test; GLM residuals and influence; the glmnet path and its cross-validation for any GLM family; zero-inflated and hurdle models (EM solver) and a `hurdle` law. Fixed: `truncatedDiscrete` with non-integer bounds.
+- **Kernel methods:** Nystroem landmarks by exact or recursive ridge-leverage scores or k-means centroids; SMO with a lowest-index tie-break option and the threshold recorded after every step.
+- **Multilabel:** propensity-scored precision at k, `labelTree` (Parabel tree and beam search), `mlKnn`, `ensembleOfChains`, `rakel`, the pruned label powerset.
+- **Trees and ensembles:** staged boosting verbs in time linear in the stages (400 stumps on 100 rows 1.15 ms, was 173 ms); second-order split search (`newtonSplitScan`, `gradientHistogram`, `histogramSplits`, `lossDerivatives`); surrogate splits (`missing: 'surrogate'`); `ngboost` (normal, Laplace, log-normal, Poisson); ordered target statistics and the `scheme` option of `targetEncoder`.
+- **Online optimisation:** `coinBetting` (it throws when a gradient exceeds `gradientBound`, default 1), `coinBettingRegretBound`, `banditGradientDescent`, `runBandit`; a `start` option on `onlineGradientDescent`, `OnlineLoss` with optional `coefficients`, a `ball` option on `hindsightComparator`.
+
 ## 0.1.14
 
 The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and

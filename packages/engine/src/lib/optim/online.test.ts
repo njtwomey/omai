@@ -99,3 +99,73 @@ describe('online convex optimisation', () => {
     expect(Number.isNaN(toFlat(r.regret)[0])).toBe(true)
   })
 })
+
+describe('starting point and linear losses', () => {
+  it('starts online gradient descent at 0 by default, at a given point, or at the projection of 0', () => {
+    const plain = O.onlineGradientDescent({ learningRate: 0.5 })
+    expect(Array.from(plain.init(3).x)).toEqual([0, 0, 0])
+    const simplex = (x: Float64Array): Float64Array => Float64Array.from(toFlat(O.projectSimplex(x)))
+    // Without a start the first play is 0, which the simplex does not contain (the old behaviour is kept).
+    expect(Array.from(O.onlineGradientDescent({ project: simplex }).init(3).x)).toEqual([0, 0, 0])
+    const projected = O.onlineGradientDescent({ project: simplex, start: 'project' })
+    for (const v of projected.init(4).x) expect(v).toBeCloseTo(0.25, 12)
+    // A given start is projected too: onto the ball, and onto the simplex.
+    expect(Array.from(O.onlineGradientDescent({ radius: 1, start: [3, 4] }).init(2).x)).toEqual([
+      0.6000000000000001, 0.8,
+    ])
+    expect(Array.from(O.onlineGradientDescent({ project: simplex, start: [0.5, 0.2, 0.3] }).init(3).x)).toEqual([
+      0.5, 0.2, 0.3,
+    ])
+    // The step from the projected start stays feasible.
+    const next = projected.update(projected.init(3), Float64Array.from([1, 0, -1]), 1)
+    expect(next.x.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
+    expect(() => O.onlineGradientDescent({ start: [1, 2] }).init(3)).toThrow(/start has 2 entries/)
+  })
+
+  it('gives every expert loss from the coefficients of a linear loss, without calling the loss once per expert', () => {
+    const rows = [
+      [0.2, 0.9, 0.4],
+      [0.7, 0.1, 0.5],
+      [0.3, 0.3, 0.8],
+      [0.6, 0.2, 0.1],
+    ]
+    const losses = O.linearLosses(rows)
+    expect(toArray(losses[1]?.coefficients as Tensor)).toEqual(rows[1])
+    // The same rounds as plain functions (no coefficients) and as counted functions that keep them.
+    let withCoefficients = 0
+    let without = 0
+    const counted = losses.map((f) =>
+      Object.assign(
+        (x: Value): Value => {
+          withCoefficients++
+          return f(x)
+        },
+        { coefficients: f.coefficients as Tensor },
+      ),
+    )
+    const plain = losses.map((f) => (x: Value): Value => {
+      without++
+      return f(x)
+    })
+    const a = O.runOnline(O.hedge({ learningRate: 0.5 }), counted, { dim: 3, experts: true })
+    const b = O.runOnline(O.hedge({ learningRate: 0.5 }), plain, { dim: 3, experts: true })
+    expect(toFlat(a.regret)).toEqual(toFlat(b.regret))
+    expect(toFlat(a.plays)).toEqual(toFlat(b.plays))
+    expect(a.comparatorLoss).toBe(b.comparatorLoss)
+    // The best expert in hindsight is expert 2 (column sums 1.8, 1.5, 1.8: expert 1).
+    expect(a.comparatorLoss).toBeCloseTo(1.5, 12)
+    // The plain functions are called once per expert more, per round.
+    expect(without - withCoefficients).toBe(rows.length * 3)
+  })
+
+  it('runs 256 experts for 100 rounds on the coefficients', () => {
+    const experts = 256
+    const matrix = uniform(key(5), [100, experts]) as Tensor
+    const result = O.runOnline(O.hedge({ learningRate: 0.2 }), O.linearLosses(matrix), { dim: experts, experts: true })
+    const columns = toRows(toFlat(matrix), 100, experts)
+    const best = Math.min(
+      ...Array.from({ length: experts }, (_, i) => columns.reduce((s, row) => s + (row[i] ?? 0), 0)),
+    )
+    expect(result.comparatorLoss).toBeCloseTo(best, 9)
+  })
+})

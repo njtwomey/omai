@@ -80,6 +80,36 @@ describe('random forests and extra trees', () => {
   })
 })
 
+describe('surrogate splits in a forest', () => {
+  it('places rows that lack the split feature by a feature that tracks it, where the learnt direction cannot', () => {
+    // x1 is x0 plus a little noise (from the feature itself, shifted by a fixed pattern); the class is x0 > 0.5.
+    const rows = Array.from({ length: 160 }, (_, i) => {
+      const x0 = ((i * 37) % 160) / 160
+      return [i % 8 === 0 ? Number.NaN : x0, x0 + (((i * 11) % 7) - 3) / 100, ((i * 13) % 17) / 17]
+    })
+    const y = rows.map((_, i) => (((i * 37) % 160) / 160 > 0.5 ? 1 : 0))
+    const forest = randomForestClassifier({
+      nEstimators: 5,
+      maxFeatures: 'all',
+      missing: 'surrogate',
+      maxSurrogates: 2,
+    }).fit({ x: rows, y }, { key: key(3) })
+    for (const tree of forest.params.trees) {
+      expect(tree.surrogates?.length).toBe(tree.feature.length)
+      expect(tree.surrogates?.every((list) => list.length <= 2)).toBe(true)
+    }
+    // A query with x0 missing and x1 high is on the right of the split: the forest says class 1.
+    const answer = forest.predict([
+      [Number.NaN, 0.9, 0.5],
+      [Number.NaN, 0.1, 0.5],
+    ])
+    expect(Array.from(toFlat(answer))).toEqual([1, 0])
+    expect(
+      randomForestClassifier({ nEstimators: 2 }).fit({ x: rows, y }, { key: key(3) }).params.trees[0]?.surrogates,
+    ).toBeUndefined()
+  })
+})
+
 describe('random trees embedding', () => {
   it('maps a row to the leaves it falls in, one hot per tree, without looking at labels', () => {
     const x = Array.from({ length: 60 }, (_, i) => [(i * 17) % 60, (i * 7) % 11])

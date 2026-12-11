@@ -31,6 +31,12 @@ export interface LearnData {
   readonly y?: TensorLike
   /** Sample weights `[n]`. */
   readonly weights?: TensorLike
+  /**
+   * A known offset `[n]` added to the linear predictor of a generalised linear model (log exposure for counts): the GLM
+   * estimators (`linearModel`, `negativeBinomialRegression`) read it, and an estimator without a linear predictor
+   * refuses it. Resampling (`takeData`) takes the rows of it with the rest.
+   */
+  readonly offset?: TensorLike
 }
 
 /** The options every `fit` accepts: randomness (section 3.2) and tracing, or a parent run to nest under. */

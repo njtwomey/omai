@@ -1367,6 +1367,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `quantisation.ts`: `kmeansCodebook` (k-means++ and Lloyd; the vector-quantisation trainer that
   `methods/clustering/kmeans.ts` builds on), `productQuantiser` (encode, decode, asymmetric and symmetric distances),
   `ivfIndex` (IVF and IVF-PQ).
+- `label-tree.ts`: `labelTree` (Parabel's partition: labels as vectors, balanced recursive 2-means cut at the median of the
+  gap between the two centre distances, unit-mean centres) and `beamSearch` (the top labels from a beam of nodes per level,
+  with the count of scores computed; a custom `score` of nodes and labels replaces the inner product).
 
 `inverse/` (ill-posed problems)
 - `tikhonov.ts`: `spectralData`, `tikhonov` (standard form by the SVD), `tsvd`, `tikhonovGeneral` (general form with a
@@ -1724,7 +1727,9 @@ Reparameterisation comes in three forms:
   `orderedCategorical` (any cumulative link).
 - `relaxed.ts`: `relaxedBernoulli`, `relaxedOneHotCategorical` (Concrete / Gumbel-softmax) and `straightThrough`.
 - `discrete/counts.ts`: `poisson`, `negativeBinomial`, `geometric`, `hypergeometric`, `zeroInflated` (any count
-  base), `zeroInflatedPoisson`, `zeroInflatedNegativeBinomial`.
+  base), `zeroInflatedPoisson`, `zeroInflatedNegativeBinomial` and `hurdle` (any count base: every zero from the
+  gate, the base conditioned to be positive above it). `truncated` on a count base rounds a bound between integers
+  inward (low up, high down).
 - `multivariate/normal.ts`: `multivariateNormal` (covariance, precision or Cholesky, batched), `condition`,
   `marginal`, `lowRankMultivariateNormal`, `matrixNormal`.
 - `multivariate/simplex.ts`: `dirichlet`, `multinomial`, `dirichletMultinomial`, `logisticNormal`.
@@ -2006,6 +2011,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `shrinkage.ts`: `jamesStein`, `positivePartJamesStein` (targets zero, a vector or the grand mean; SURE) and
   `empiricalBayesNormalMeans` (homoscedastic Efron-Morris, heteroscedastic DerSimonian-Laird moments; the
   heteroscedastic fit is golden-tested against statsmodels `combine_effects`).
+- `normal-means.ts`: `normalMeansPosterior` (posterior mean, variance and inclusion probability of normal means under a
+  Gaussian, Laplace, horseshoe or spike-and-slab prior; the shrinkage profiles of a sparse-signal chapter).
 - `missing.ts`: `missingnessProfile` (columns, rows, patterns) and `littleMcarTest` (Gaussian EM moments, chi-square
   over the pattern means; tested against the closed-form monotone-pattern maximum likelihood, no reference library
   implements it).
@@ -2212,8 +2219,11 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `consensusAdmm` (global consensus with a shared regulariser).
 - `smo.ts`: sequential minimal optimisation (`smo`, `smoAlgorithm`) for quadratic programs with box constraints and
   one linear equality (the SVM dual family, libsvm's solver): working-set selection (maximal violating pair, second
-  order WSS3), shrinking with gradient reconstruction, libsvm's rho, traced working pairs and active sets; `svcDual`
-  (C-SVC with per-sample C) and `svrDual` (epsilon-SVR over 2n variables), `oneClassDual` and `svddDual`; `smoRho`. The
+  order WSS3), shrinking with gradient reconstruction, libsvm's rho, traced working pairs and active sets; ties among
+  equal violators go to the highest index (libsvm) or, by `tieBreak`, the lowest (Platt), and `recordBias` puts libsvm's
+  rho and Platt's b after each step in the state and on the tape; `svcDual`
+  (C-SVC with per-sample C) and `svrDual` (epsilon-SVR over 2n variables), `oneClassDual` and `svddDual`. `smo-rho.ts` is
+  `smoRho`, libsvm's threshold of a state, which the solver and its callers share. The
   solvers themselves are `_smo-core.ts` (`smoCore`, `nuSmoCore`), which read the matrix of a dual through
   `_smo-matrix.ts` (a dense matrix, or a signed, indexed view of the Gram matrix, so the signed n x n or 2n x 2n copy
   is never made); `_smo-problems.ts` states the six duals over a Gram matrix, and `svm/_dual.ts` steps them.
@@ -2231,7 +2241,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   against the best k-switching sequence by `bestSwitchingLoss`): weighted majority (deterministic and randomised, with the
   mistake bounds), follow the leader, follow the perturbed leader, Hedge, fixed share, variable share; `exp4Algorithm`
   (bandit feedback, Exp3 as identity advice, `exp4RegretBound`); the p-norm mirror descent and AdaGrad (box constraints,
-  `adagradRegretBound`) as `OnlineLearner`s of `online.ts`; `hindsightComparator`.
+  `adagradRegretBound`) as `OnlineLearner`s of `online.ts`; `hindsightComparator` (over a box or a ball).
 - `smo-nu.ts`: libsvm's Solver_NU (`nuSmoAlgorithm`: two equalities, pairs within a class), the feasible starts
   (`nuSvcStart`, `nuSvrStart`), `nuRho`, and the `nuSvcDual` and `nuSvrDual` duals.
 - `sparse.ts`: sparse approximation, each a traced algorithm: `matchingPursuit`, `orthogonalMatchingPursuit`
@@ -2278,8 +2288,14 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `assignment.ts`: `linearSumAssignment` (rectangular, maximise) by `hungarianAlgorithm` (shortest augmenting paths
   with potentials), `auction` and `auctionAlgorithm` (Bertsekas, epsilon scaling), `stableMatching` and
   `galeShapleyAlgorithm` (incomplete lists, unequal sides), `blockingPairs`.
-- `online.ts`: online gradient descent, FTRL, hedge, exponentiated gradient, online Newton step (`OnlineLearner`s),
-  regret records (`onlineAlgorithm`, `runOnline`, `linearLosses`).
+- `online-bandit.ts`: bandit (zeroth-order) online learning: `banditGradientDescent` (Flaxman, Kalai and McMahan; one-point or
+  two-point estimates from loss values only, the centre stepping by `onlineGradientDescent` inside the ball shrunk by
+  `delta`) as a traced algorithm with the regret on the tape, and `runBandit` (centres, plays, estimates, paid, regret).
+- `coin-betting.ts`: parameter-free online learning: `coinBetting` (the KT bettor of Orabona and Pál, or its shifted variant,
+  as an `OnlineLearner` with no step size, a gradient bound) and `coinBettingRegretBound` (their Corollary 5).
+- `online.ts`: online gradient descent (with a `start` point or `'project'` for the projection of 0), FTRL, hedge,
+  exponentiated gradient, online Newton step (`OnlineLearner`s), regret records (`onlineAlgorithm`, `runOnline`,
+  `linearLosses`, whose rounds carry their `coefficients` so that the experts' losses are read off, not evaluated one by one).
 - `transport.ts`: `emd` (exact transport by the transportation simplex with dual potentials, traced pivots),
   `sinkhorn` (log domain or scaling, traced marginal error), `entropicTransportLoss` (differentiable, envelope
   derivatives: the plan and the potentials), `sinkhornUnbalanced` (KL-relaxed marginals, product or uniform reference).
@@ -2321,9 +2337,12 @@ import with the installed jax)
   `wlSubtreeFeatures`, `wlSubtreeKernel`), chi-square (`chi2Distance`, `chi2Kernel`, `additiveChi2Kernel`,
   `skewedChi2Kernel`), `histogramIntersectionKernel`.
 - `expansion.ts`: `FeatureMap`; `randomFourierFeatures` (spectral samplers for RBF, Matérn, exponential, Laplacian,
-  rational quadratic, scaled kernels, or given draws), `orthogonalRandomFeatures`, `nystroem`, `additiveChi2Sampler`,
+  rational quadratic, scaled kernels, or given draws), `orthogonalRandomFeatures`, `nystroem` (landmarks `uniform`, by
+  `ridge-leverage` or `recursive-leverage` score, or the `kmeans` centroids), `additiveChi2Sampler`,
   `skewedChi2Sampler`, `polynomialCountSketch`, `tensorSketch`, approximation error helpers (`approximateGram`,
   `approximationError`).
+- `landmarks.ts`: `ridgeLeverageScores` (the diagonal of K (K + lambda I)^-1) and `recursiveRidgeLeverageScores` (estimated
+  without the Gram matrix by the recursive sampling of Musco and Musco), which `nystroem` draws its landmarks by.
 - `named.ts`: kernels chosen by scikit-learn's names (`KernelChoice`: a metric name or a `Kernel`, `gamma` of `'scale'`
   or `'auto'` or a number, `degree`, `coef0`), `resolveKernel` against the training rows into plain JSON,
   `kernelMatrix`, and `kernelSpace` (the choice as knobs).
@@ -3477,6 +3496,9 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   retrieved denominators), `meanReciprocalRank`, `dcgScore` and `ndcgScore` (linear and exponential gains,
   tie-averaged), `expectedReciprocalRank`, `rankBiasedPrecision`; beyond-accuracy measures (`catalogCoverage`,
   `intraListDiversity`, `novelty`, `serendipity`, `exposureGini`).
+- `propensity.ts`: for extreme multilabel ranking, `jainPropensities` (the propensity model of Jain, Prabhu and Varma from
+  label counts) and `propensityScoredPrecisionAtK` (a hit counts `1 / p_l`; normalised by the best ranking of each row
+  by default, raw with `normalise: false`).
 - `sequence-labelling.ts`: entity-level scores as seqeval reports them (conlleval's chunk rules): `entitySpans` (BIO,
   IOB1, BIOES, BILOU), `bioViolations` (an inside tag that continues nothing), `entityScores` (micro, macro and weighted
   precision, recall and F1 with the per-type scores), `entityF1`, `sequenceAccuracyScore` (the share of sequences labelled
@@ -4519,7 +4541,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   the shared `scoring` option of model selection, inspection and feature selection.
 - `preprocessing/scalers.ts`: standard, min-max, max-abs and robust scalers, normaliser, quantile and power
   transformers.
-- `preprocessing/encoders.ts`: one-hot, ordinal, label, target (cross-fitted), label and multi-label binarisers.
+- `preprocessing/encoders.ts`: one-hot, ordinal, label, target (cross-fitted; `scheme: 'greedy' | 'ordered'` for the training
+  rows), label and multi-label binarisers.
+- `preprocessing/ordered-target.ts`: `orderedTargetStatistics`, CatBoost's ordered target statistic (a category encoded from
+  the earlier rows of a random order only), which the target encoder's `ordered` scheme uses.
 - `preprocessing/features.ts`: polynomial features, spline features, binning, binariser, `addDummyFeature` (the constant
   column), function transformers,
   interaction features.
@@ -4703,10 +4728,18 @@ modAL for active learning, diffprivlib and opacus for privacy
   problem per step (`solver/problems`), so `fittedAt(t)` is the classifier of the problems solved so far.
   oracle: `learn/multiclass` against `sklearn.multiclass` (the codes and hierarchies from its fitted binary models).
 - `multilabel.ts`: `binaryRelevance`, `classifierChain` (order and chain method as knobs) and `labelPowerset` over a base
-  classifier, on a 0/1 label matrix. `multioutput.ts`: `multiOutputRegressor`, `multiOutputClassifier`,
+  classifier, on a 0/1 label matrix (`minCount` prunes the rare combinations, `reintroduce` adds their rows back as the
+  largest kept subsets of their labels: the pruned sets of Read et al.). `multilabel-ensembles.ts`: `ensembleOfChains`
+  (one chain per given or random order, the label probabilities averaged), `rakel` (a label powerset on each of many
+  random k-labelsets, the subsets voting per label) and `labelsets` (the subsets, cut from a stream of permutations so every
+  label is covered); each fits one member per step. `multioutput.ts`: `multiOutputRegressor`, `multiOutputClassifier`,
   `regressorChain` and the engines (`outputsEstimator`, `independentOutputs`, `outputChain`) the multilabel wrappers
   share. oracle: `learn/multilabel` and `learn/multioutput` against `sklearn.multioutput` and `sklearn.multiclass`.
-- `_staged.ts` (private): the algorithm that fits one base-estimator problem per step, and readers of a fitted base.
+- `ml-knn.ts`: `mlKnn` (ML-kNN: per label, the count of the k nearest training rows that carry it read as a Bayes
+  posterior from the prior and two count likelihoods counted leave-one-out on the training rows; `neighbourCounts` and
+  `predictProba` verbs, any metric of `kNearest`). Iterative base, one row per step.
+- `_staged.ts` (private): the algorithm that fits one base-estimator problem per step (each problem may have its own base
+  estimator, as the members of an ensemble of chains have), and readers of a fitted base.
 - `metric-learning.ts`: neighbourhood components analysis (`ncaValueAndGradient`, the objective and exact gradient;
   `ncaAlgorithm`, L-BFGS on it logging `objective`, `gradNorm` and the map as `transform`;
   `neighbourhoodComponentsAnalysis` with the LDA, PCA, identity, random or given start) and large margin nearest
@@ -5833,13 +5866,41 @@ a jointly estimated scale, the objective of scikit-learn's `HuberRegressor`, `pa
 treated rows) and `quantileRegression` and the `quantileRegressor` estimator (the pinball loss with an optional L1
 penalty, solved exactly by `optim`'s `linprog`). RANSAC stays `stats/robust.ts`'s generic `ransac`. oracle:
 `linear/robust` against scikit-learn's `TheilSenRegressor` (all subsets), `HuberRegressor` and `QuantileRegressor`.
+`robust-m.ts` is M-estimation (statsmodels' `RLM`): `robustWeight` of the Huber, Tukey, Hampel, Andrews and Cauchy norms,
+`robustLinearAlgorithm` (one IRLS step per step, scale by the median absolute residual, Huber's proposal 2 or a fixed value,
+start from least squares, the LAD line or given slopes; logs the weights) and the `robustLinearModel` estimator. `lts.ts` is
+least trimmed squares by FAST-LTS: `ltsAlgorithm` (elemental starts, concentration steps, the best few iterated),
+`ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. Tests use statsmodels numbers
+written out and, for LTS, the exact optimum over every subset of rows.
+`penalty-factor.ts` is the plumbing of per-feature penalty factors (glmnet's `penalty.factor`): `penaltyFactorsOf` validates them
+and `projectOutUnpenalised` removes the unpenalised columns by Frisch-Waugh. `penaltyFactor` is an option of `linearModel`,
+`enetPath`, `lassoPath`, `larsPath` and of the coordinate descent in `optim/sparse.ts`: it weights the L1 and the L2 part per
+coordinate, 0 leaves a feature unpenalised and Infinity leaves it out. `adaptive-lasso.ts` is `adaptiveWeights` (reciprocal first
+estimates to a power), the `adaptiveLasso` estimator, `adaptiveLassoPath` (least angle with the weights, evaluated on a log grid)
+and `relaxedLasso` (lasso support, refit with phi times the penalty). `sgd.ts` is `sgdRegressor` (`SGDRegressor`: squared,
+Huber and epsilon-insensitive losses, L2, L1 by the cumulative penalty and elastic-net penalties, three schedules, one epoch
+per step; `sgdAlgorithm`, `sgdLearningRate`).
+`offset` is a field of `LearnData` beside `weights`: a known term added to the linear predictor of a GLM (log exposure for counts).
+`linearModel` and `negativeBinomialRegression` read it (`designOf(data, who, { offset: true })`; every other linear estimator refuses
+it), `takeData` and `makeScorer` carry it through resampling and scoring, and the prediction verbs take their own
+`{ offset }`. `negative-binomial.ts` is `negativeBinomialRegression` (NB2 with the dispersion fixed or estimated by the profile
+likelihood over log alpha, its standard error from the profile's curvature, a Poisson likelihood-ratio test with the
+boundary correction) and `overdispersionTest` (Cameron and Trivedi's regression, nb2 or nb1). `glm-diagnostics.ts` is
+`glmResiduals` (response, Pearson, deviance and randomised quantile residuals) and `glmInfluence` (leverage, standardised
+residual and Cook's distance from the IRLS weights). `glm-path.ts` is `glmPath` (the glmnet path for any GLM family:
+standardised columns, warm starts, penalty factors, offset) and `cvGlmPath` (held-out deviance, best and
+one-standard-error penalties). Tests use statsmodels numbers written out.
 
 `zero-inflated.ts` is count regression for excess zeros: `countProblemOf` (counts, the count design and the zero-part
 design, whose features are `'constant'`, `'all'` or a list), `countModelObjective` (the negative log-likelihood and its
 analytic gradient for the zero-inflated and the hurdle models over Poisson or negative-binomial counts),
 `countModelAlgorithm` (damped Newton steps, Hessian by central differences of the gradient) and the `zeroInflated` and
-`hurdle` estimators (`predict` the mean, `predictInflation`, `predictCount`, `predictZero`; Wald tables of the count and
-zero parts). oracle: `linear/zero_inflated` against statsmodels' `ZeroInflatedPoisson`, `ZeroInflatedNegativeBinomialP`
+`hurdle` estimators (`predict` the mean, `predictInflation`, `predictCount`, `predictZero`, `predictDistribution` the
+fitted law of each count as the `dists` `zeroInflated` or `hurdle` over a Poisson or negative binomial; Wald tables of
+the count and zero parts). The solver is a slot, `countSolvers`: the generic smooth solvers beside `em`, Lambert's EM for
+the zero-inflated model (`countStructuralProbability` the E-step, the M-step a fractional logistic fit and a weighted
+Poisson or negative binomial fit by `fitLinear`; the negative binomial dispersion is updated after the coefficients,
+an ECM step), and every run logs the posterior probability of a structural zero as `solver/structuralProbability`. oracle: `linear/zero_inflated` against statsmodels' `ZeroInflatedPoisson`, `ZeroInflatedNegativeBinomialP`
 and, for the hurdle model's two independent parts, `Logit` with `TruncatedLFPoisson` and
 `TruncatedLFNegativeBinomialP`.
 
@@ -6254,7 +6315,7 @@ resolved kernel), so `revive` rebuilds the verbs and `fittedAt(t)` gives the mod
 - `one-class.ts`: `oneClassSvm` (nu) and `svdd` (C, at least 1/n), the signed score positive inside the learnt region;
   with a kernel of constant diagonal they are one machine (C = 1 / (nu n)).
 - `probability.ts`: `pairwiseCoupling` (libsvm's second method of Wu, Lin and Weng).
-  The duals themselves are in `optim/smo.ts` (`oneClassDual`, `svddDual`, `smoRho`) and `optim/smo-nu.ts` (`nuSmoAlgorithm`,
+  The duals themselves are in `optim/smo.ts` (`oneClassDual`, `svddDual`) and `optim/smo-rho.ts` (`smoRho`) and `optim/smo-nu.ts` (`nuSmoAlgorithm`,
   libsvm's Solver_NU: both equalities kept by moving pairs within a class; `nuSvcDual`, `nuSvrDual`, `nuRho`). Kernel
   choice by scikit-learn's names is `kernels/named.ts` (`resolveKernel`, `kernelMatrix`, `kernelSpace`).
   tests: goldens against scikit-learn on small data (support vectors, dual coefficients, intercepts, ovo and ovr decision
@@ -6314,7 +6375,9 @@ importances, `treeToStructure`, `exportText`, and `TreeModel` and `treePredict` 
 extraction read; moved from `explain/shapley.ts`, which re-exports them). `criteria.ts` holds Gini, entropy (bits; the same
 as log loss), squared error, Friedman's improvement, absolute error, Poisson deviance and C4.5's gain ratio, and
 `searchSplits`: every threshold between consecutive values (or one random threshold, for extra trees), the best subset of
-the codes of a categorical feature, missing values sent to the better side, sample weights and leaf-size limits, with
+the codes of a categorical feature, missing values sent to the better side (or, with `missing: 'surrogate'`, CART's rule: a
+feature scored on the rows that have it, the rows that lack the chosen one placed by `surrogateSplits` of `surrogate.ts`,
+kept per node in `FittedTree.surrogates` and read by `routesLeft`), sample weights and leaf-size limits, with
 every candidate evaluated and the best few per feature (or every one) recorded; each feature is sorted once per feature
 matrix (the index is keyed by the matrix's storage, so members that read the matrix into views of their own share it) and a
 node orders its rows by their ranks, or keeps the order its parent had (with every feature searched and the best splitter
@@ -6356,7 +6419,10 @@ bagging and forests: members on bootstrap samples (or samples without replacemen
 out-of-bag sum and the training and out-of-bag scores after each member; logs `ensemble/member`, `ensemble/oobError`,
 `ensemble/memberError`, `ensemble/bootstrap`, `ensemble/trainScore`, `ensemble/oobScore`. `bagging.ts` takes any
 estimator of the library as the member (random subspaces and pasting as modes). `forest.ts` has random forests and extra
-trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding.
+trees (`ensemble/importances`, probes `model/proximity` and `model/importances`) and the random trees embedding; the fitted
+params keep the bootstrap counts (`bags`). `forest-weights.ts` reads them: `forestWeights` (the weight of each training row
+at a query: leaf co-membership by bootstrap count), `forestProximity` (also out-of-bag only), `oobCurve` (out-of-bag error
+after each of the first B trees) and the `quantileForest` estimator (Meinshausen's quantile regression forest).
 `adaboost.ts` is AdaBoost over any base estimator (SAMME, SAMME.R, and R2 for regression; the classifier's members read one feature
 matrix, so tree members share one split index) with the weighted stump search
 `bestStump` that `vision/haar.ts` shares, and `stagedDecisionFunction` and `stagedPredict` (scikit-learn's staged
@@ -6364,7 +6430,9 @@ methods); logs `boost/error`, `boost/alpha`, `boost/trainingError`, `boost/stump
 `boost/weights`, `boost/stump`, `model/margins`. `gradient-boosting.ts` (machinery in `_boosting.ts`) has the squared,
 absolute, Huber, quantile and Poisson losses, the logistic and exponential losses, Friedman's leaf line search or Newton
 leaves with an L2 penalty, subsampling and early stopping on a held-out loss (event `boost/stopped`); logs `boost/round`,
-`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`.
+`boost/trainLoss`, `boost/residuals`, `boost/leafValues`, `eval/loss`, probe `model/stagedPrediction`; the staged verbs
+(`stagedDecisionFunction`, `stagedPredict`, `stagedPredictProba`) add the stages to one running sum, so they cost one pass
+over the stages (not one per stage).
 `gradientBoostingSurvival` is the same loop on targets `[time, event]` with the Cox partial likelihood or an AFT
 likelihood as the loss (`_survival-loss.ts`, from `survival`'s `coxScoreDerivatives` and `aftLocationDerivatives`), the
 fitted model keeping Breslow's baseline for `predictSurvival`.
@@ -7526,7 +7594,9 @@ built from: `kernels`, `numerics/linalg`, `optim`, `learn`
 built from: `learn`, `metrics`, `scene` (tree structures)
 - `tree.ts`: the `FittedTree` data structure, prediction, `apply`, decision paths, node regions, `toStructure`, text export.
 - `criteria.ts`: Gini, entropy, log loss, squared error (two-pass), absolute error and Poisson criteria; exact and
-  histogram split search; surrogate splits.
+  histogram split search; the `missing: 'surrogate'` mode of the search (a feature scored on the rows that have it).
+- `surrogate.ts`: CART's surrogate splits (`surrogateSplits`: the other features' thresholds that agree most with a primary
+  split, ranked by association) that place the rows missing the split's feature.
 - `grow.ts`: depth-first, breadth-first and best-first growth (one node per step, traced), classifiers and regressors.
 - `classic.ts`: ID3, C4.5 (gain ratio, multiway splits, pruning) and CHAID, for comparison with CART.
 - `prune.ts`: cost-complexity paths and pruning, reduced-error pruning, impurity importances.
@@ -7535,10 +7605,18 @@ built from: `learn`, `metrics`, `scene` (tree structures)
 built from: `trees`, `learn`, `losses`
 - `bagging.ts`: bagging classifiers and regressors, out-of-bag estimates.
 - `forest.ts`: random forests, extra trees, random trees embedding, importances.
+- `forest-weights.ts`: forest weights and proximities, out-of-bag curve, quantile regression forest.
 - `adaboost.ts`: AdaBoost (SAMME, R2), staged predictions.
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
   subsampling), staged predictions.
 - `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping).
+- `ngboost.ts`: natural gradient boosting of a predictive distribution (`ngboost`: normal, Laplace, log-normal and Poisson;
+  log score, or CRPS for the normal and Laplace; one tree per parameter per round; line search scalings; staged parameters;
+  `predictDistribution`) and `ngboostDerivatives` (a row's score, gradient, metric and natural gradient).
+- `newton-splits.ts`: the second-order split search laid open: `newtonSplitScan` (gain of every threshold of one feature from
+  gradients and Hessians), `gradientHistogram`, `subtractHistogram` and `histogramSplits` (per-bin sums, the sibling by
+  subtraction, the best split of each feature with the missing direction), and `lossDerivatives` (the per-row gradient and
+  Hessian of the boosting losses).
 - `stacking.ts`: voting and stacking ensembles.
 
 `neighbours/` (sklearn.neighbors)

@@ -21,7 +21,7 @@ import {
   type OutputsVerbs,
   outputChain,
 } from './multioutput.ts'
-import { matrixView } from './validation.ts'
+import { matrixView, takeData } from './validation.ts'
 
 /**
  * Binary relevance (`sklearn.multiclass.OneVsRestClassifier` on a label matrix, `skmultilearn`'s BinaryRelevance): one
@@ -76,10 +76,21 @@ export function classifierChain(
 /** The hyperparameters of {@link labelPowerset}. */
 export interface LabelPowersetHyper {
   readonly estimator: Estimator
+  /** A combination with fewer training rows than this is pruned (default 1: none is). */
+  readonly minCount: number
+  /** How many kept subsets of a pruned row's labels are added back as rows of their own (default 0: none). */
+  readonly reintroduce: number
 }
 
-/** The plan of the label powerset: the distinct label combinations, in lexicographic order. */
-export type LabelPowersetPlan = { readonly combinations: number[][] }
+/**
+ * The plan of the label powerset: the combinations kept, in lexicographic order, and how many training rows were
+ * pruned and how many were added back as subsets.
+ */
+export type LabelPowersetPlan = {
+  readonly combinations: number[][]
+  readonly prunedRows: number
+  readonly reintroducedRows: number
+}
 
 /** The fitted parameters of the label powerset. */
 export type LabelPowersetParams = {
@@ -107,12 +118,86 @@ function labelMatrix(data: LearnData): ReturnType<typeof matrixView> {
 }
 
 /**
+ * The rows the base classifier is trained on, and the combination (an index into `combinations`) of each. A combination
+ * with fewer than `minCount` rows is pruned; its rows are dropped, or with `reintroduce` above 0 each is replaced by
+ * copies carrying a kept combination that is a subset of its labels: the largest such subsets first, then the most
+ * frequent, up to `reintroduce` of them (strategy A of Read, Pfahringer and Holmes 2008).
+ */
+function prunedRows(
+  rows: readonly (readonly number[])[],
+  minCount: number,
+  reintroduce: number,
+): {
+  readonly combinations: number[][]
+  readonly rows: number[]
+  readonly classes: number[]
+  readonly pruned: number
+  readonly added: number
+} {
+  const counts = new Map<string, { readonly combination: number[]; count: number }>()
+  for (const row of rows) {
+    const entry = counts.get(row.join(','))
+    if (entry === undefined) counts.set(row.join(','), { combination: [...row], count: 1 })
+    else entry.count++
+  }
+  const lexicographic = (a: readonly number[], b: readonly number[]): number => {
+    for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) return (a[j] ?? 0) - (b[j] ?? 0)
+    return 0
+  }
+  const kept = [...counts.values()]
+    .filter((e) => e.count >= minCount)
+    .sort((a, b) => lexicographic(a.combination, b.combination))
+  if (kept.length === 0)
+    throw new OmaiError(
+      'value',
+      `labelPowerset: every combination of labels has fewer than minCount = ${minCount} rows`,
+    )
+  const combinations = kept.map((e) => e.combination)
+  const index = new Map(combinations.map((c, i) => [c.join(','), i]))
+  const size = (c: readonly number[]): number => c.reduce((a, b) => a + b, 0)
+  const outRows: number[] = []
+  const classes: number[] = []
+  let pruned = 0
+  let added = 0
+  rows.forEach((row, r) => {
+    const own = index.get(row.join(','))
+    if (own !== undefined) {
+      outRows.push(r)
+      classes.push(own)
+      return
+    }
+    pruned++
+    const subsets = kept
+      .map((e, i) => ({
+        i,
+        size: size(e.combination),
+        count: e.count,
+        ok: e.combination.every((v, j) => v <= (row[j] ?? 0)),
+      }))
+      .filter((s) => s.ok)
+      .sort((a, b) => b.size - a.size || b.count - a.count || a.i - b.i)
+      .slice(0, reintroduce)
+    for (const s of subsets) {
+      outRows.push(r)
+      classes.push(s.i)
+      added++
+    }
+  })
+  return { combinations, rows: outRows, classes, pruned, added }
+}
+
+/**
  * The label powerset (Tsoumakas and Katakis): each distinct combination of labels in the training data is a class of
  * one multiclass problem for the base classifier, so label dependences are captured exactly, at the price of only ever
  * predicting combinations seen in training. `predictProba` marginalises the combinations' probabilities to labels.
+ * With `minCount` the rare combinations are pruned (the pruned sets of Read, Pfahringer and Holmes), which keeps the
+ * number of classes small when there are many label combinations, each seen once or twice; `reintroduce` then gives the
+ * rows of a pruned combination back as rows of the kept combinations inside it, so their labels still count.
  *
  * @param estimator - The multiclass base classifier (with `predictProba` for the marginals).
+ * @param options - `minCount` (default 1, nothing pruned) and `reintroduce` (default 0).
  * @returns The estimator.
+ * @throws OmaiError with code `value` when `minCount` is above the count of every combination, or `reintroduce` is negative.
  * @reference G. Tsoumakas and I. Katakis, Multi-label classification: an overview, International Journal of Data
  * Warehousing and Mining 3 (2007).
  * @example
@@ -122,35 +207,45 @@ function labelMatrix(data: LearnData): ReturnType<typeof matrixView> {
  * const x = [[0], [1], [10], [11]]
  * const f = labelPowerset(kNeighboursClassifier({ nNeighbors: 1 })).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
  * toArray(f.predict([[0.4], [11.6]])) // => [[1, 0], [1, 1]]
+ * const rare = labelPowerset(kNeighboursClassifier({ nNeighbors: 1 }), { minCount: 2 }).fit({ x, y: [[1, 0], [1, 0], [0, 1], [1, 1]] })
+ * rare.params.plan.combinations // => [[1, 0]]
+ * rare.params.plan.prunedRows // => 2
  * ```
  */
 export function labelPowerset(
   estimator: Estimator,
+  options: { readonly minCount?: number; readonly reintroduce?: number } = {},
 ): IterativeEstimator<LabelPowersetHyper, StagedState<LabelPowersetPlan>, LabelPowersetParams, LabelPowersetVerbs> {
-  const hyper: LabelPowersetHyper = { estimator }
+  const hyper: LabelPowersetHyper = {
+    estimator,
+    minCount: options.minCount ?? 1,
+    reintroduce: options.reintroduce ?? 0,
+  }
   return iterative<LabelPowersetHyper, StagedState<LabelPowersetPlan>, LabelPowersetParams, LabelPowersetVerbs>(
     {
       name: 'label-powerset',
       kind: 'other',
       defaults: hyper,
       algorithm: (data, h) => {
+        if (!Number.isInteger(h.minCount) || h.minCount < 1)
+          throw new OmaiError('value', `labelPowerset: minCount must be a positive integer, got ${h.minCount}`)
+        if (!Number.isInteger(h.reintroduce) || h.reintroduce < 0)
+          throw new OmaiError(
+            'value',
+            `labelPowerset: reintroduce must be a non-negative integer, got ${h.reintroduce}`,
+          )
         const y = labelMatrix(data)
         const rows = Array.from({ length: y.n }, (_, i) => Array.from(y.data.subarray(i * y.d, (i + 1) * y.d)))
-        const combinations = [...new Map(rows.map((r) => [r.join(','), r])).values()].sort((a, b) => {
-          for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) return (a[j] ?? 0) - (b[j] ?? 0)
-          return 0
-        })
-        const index = new Map(combinations.map((c, i) => [c.join(','), i]))
+        const plan = prunedRows(rows, h.minCount, h.reintroduce)
+        // The rows the base trains on: all of them as they are, unless some were pruned or reintroduced.
+        const whole = plan.pruned === 0
         return stagedAlgorithm<LabelPowersetPlan>(h.estimator, {
           name: 'label-powerset',
-          plan: () => ({ combinations }),
+          plan: () => ({ combinations: plan.combinations, prunedRows: plan.pruned, reintroducedRows: plan.added }),
           total: () => 1,
           stage: () => ({
-            ...data,
-            y: matrix(
-              rows.map((r) => index.get(r.join(',')) ?? 0),
-              [y.n],
-            ),
+            ...(whole ? data : takeData(data, plan.rows)),
+            y: matrix(plan.classes, [plan.classes.length]),
           }),
         })
       },

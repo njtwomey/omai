@@ -3,22 +3,46 @@
  * that goes with centred coefficients, linear prediction, and the log grid of penalties.
  */
 
+import { OmaiError } from '../base/index.ts'
 import { type LearnData, type MatrixView, matrixView, sampleWeightsOf, targetVector } from '../learn/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toVector } from '../tensor/index.ts'
 
-/** Features, targets and sample weights of a fit. */
+/** Features, targets, sample weights and, for a generalised linear model, the offset of a fit. */
 export interface Design {
   readonly x: MatrixView
   readonly y: Float64Array
   readonly w: Float64Array
+  /** A known offset added to the linear predictor (absent: none). */
+  readonly offset?: Float64Array
 }
 
-/** Read the design of a supervised linear fit. */
-export function designOf(data: LearnData, who: string): Design {
+/** Options of {@link designOf}. */
+export interface DesignOptions {
+  /** Read `data.offset` (default false: an estimator that has no linear predictor to add it to refuses one). */
+  readonly offset?: boolean
+}
+
+/**
+ * Read the design of a supervised linear fit.
+ *
+ * @param data - Features, targets, weights and an optional offset.
+ * @param who - The caller, for errors.
+ * @param options - `offset: true` for an estimator that adds an offset to its linear predictor.
+ * @returns The design.
+ * @throws OmaiError `value` when the data has an offset the caller does not take, `shape` when its length is not the
+ * number of rows, `value` when an entry is not finite.
+ */
+export function designOf(data: LearnData, who: string, options: DesignOptions = {}): Design {
   const x = matrixView(data.x, who)
   const y = targetVector(data.y ?? [], who, x.n)
-  return { x, y, w: sampleWeightsOf(data.weights, x.n, who) }
+  const w = sampleWeightsOf(data.weights, x.n, who)
+  if (data.offset === undefined) return { x, y, w }
+  if (options.offset !== true) throw new OmaiError('value', `${who}: takes no offset (only the GLM estimators do)`)
+  const offset = Float64Array.from(toVector(data.offset, `${who}: offset`))
+  if (offset.length !== x.n) throw new OmaiError('shape', `${who}: ${offset.length} offsets for ${x.n} rows`)
+  if (offset.some((v) => !Number.isFinite(v))) throw new OmaiError('value', `${who}: the offset must be finite`)
+  return { x, y, w, offset }
 }
 
 /** Weighted means of the columns and of the targets (zeros when there is no intercept). */
@@ -31,9 +55,15 @@ export interface Centred {
   readonly yMean: number
 }
 
-/** Centre (when fitting an intercept) and scale rows by sqrt(w), so weighted least squares becomes ordinary. */
-export function centre(design: Design, fitIntercept: boolean, y: ArrayLike<number> = design.y): Centred {
+/**
+ * Centre (when fitting an intercept) and scale rows by sqrt(w), so weighted least squares becomes ordinary. The target
+ * is the design's own less its offset (an offset on an identity link just moves the target), or the given one.
+ */
+export function centre(design: Design, fitIntercept: boolean, target?: ArrayLike<number>): Centred {
   const { x, w } = design
+  const y: ArrayLike<number> =
+    target ??
+    (design.offset === undefined ? design.y : Float64Array.from(design.y, (v, i) => v - (design.offset?.[i] ?? 0)))
   const sw = w.reduce((a, b) => a + b, 0)
   const xMean = new Float64Array(x.d)
   let yMean = 0
@@ -67,11 +97,12 @@ export function linearPredictor(x: TensorLike, coef: readonly number[], intercep
   return out
 }
 
-/** Linear predictor of the design's own rows. */
+/** Linear predictor of the design's own rows, with the offset when it has one. */
 export function designPredictor(design: Design, coef: ArrayLike<number>, intercept: number): Float64Array {
   const { n, d, data } = design.x
   const out = new Float64Array(n)
-  for (let i = 0; i < n; i++) out[i] = intercept + ddot(data.subarray(i * d, (i + 1) * d), coef)
+  for (let i = 0; i < n; i++)
+    out[i] = intercept + (design.offset?.[i] ?? 0) + ddot(data.subarray(i * d, (i + 1) * d), coef)
   return out
 }
 

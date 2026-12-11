@@ -3,7 +3,8 @@
  * as log loss) and regression (squared error, Friedman's improvement, absolute error, Poisson deviance), node values,
  * and `searchSplits`, which scores every threshold between consecutive sorted values (scikit-learn's best splitter) or
  * one random threshold per feature (the extra-trees splitter), splits categorical features by the best subset of codes
- * and sends missing values (NaN) to whichever side does better. The candidates evaluated are kept for explanation
+ * and sends missing values (NaN) to whichever side does better, or, as CART does, scores each feature on the rows that have
+ * it and places the rows that lack it by surrogate splits. The candidates evaluated are kept for explanation
  * (every one, the best few per feature, or none).
  */
 
@@ -13,6 +14,8 @@ import type { MatrixView } from '../learn/validation.ts'
 import { weightedPercentile } from '../metrics/index.ts'
 import { foldIn, type Key, uniform } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
+import { surrogateSplits } from './surrogate.ts'
+import type { Surrogate } from './tree.ts'
 
 /** Impurity criteria for classification (entropy and log loss are the same, in bits as scikit-learn). */
 export type ClassificationCriterion = 'gini' | 'entropy' | 'log_loss'
@@ -65,6 +68,8 @@ export interface ChosenSplit extends SplitCandidate {
   readonly rightRows: Int32Array
   /** Where missing values go at this split. */
   readonly missingLeft: boolean
+  /** With `missing: 'surrogate'`: the surrogate splits that place the rows missing the feature (see {@link surrogateSplits}). */
+  readonly surrogates?: readonly Surrogate[]
   /** The sorted rows of each side, for the sides `SearchOptions.inherit` asked for. */
   readonly leftOrders?: NodeOrders
   readonly rightOrders?: NodeOrders
@@ -265,6 +270,16 @@ export interface SearchOptions {
    * one pass over it, instead of sorting its own rows.
    */
   readonly inherit?: (rows: number) => boolean
+  /**
+   * What happens to rows with a missing value on a feature: `'direction'` (the default) tries them on each side of every
+   * split and keeps the side that scores better, so each split learns a direction for them; `'surrogate'` is CART's rule:
+   * a feature is scored on the rows that have it (the node's impurity and weight are theirs), and the rows that lack
+   * the chosen feature are placed by its surrogate splits (see {@link surrogateSplits}), or by the larger side when no
+   * surrogate has a value for them.
+   */
+  readonly missing?: 'direction' | 'surrogate'
+  /** The most surrogate splits kept per node with `missing: 'surrogate'` (default 5). */
+  readonly maxSurrogates?: number
 }
 
 /**
@@ -440,8 +455,11 @@ type MissingSide = 'none' | 'left' | 'right'
  */
 class NodeSearch {
   readonly problem: SplitProblem
-  readonly parent: number
-  readonly wNode: number
+  /** The node's impurity and weight: of all its rows, or, for a feature scored on the rows that have it, of those. */
+  parent: number
+  wNode: number
+  readonly fullParent: number
+  readonly fullWeight: number
   /** Only the absolute error reads the rows of each side. */
   readonly needRows: boolean
   /** Candidates kept per feature: -1 every one, otherwise at most this many (the best by decrease). */
@@ -471,6 +489,8 @@ class NodeSearch {
     this.problem = problem
     this.parent = parent
     this.wNode = all.weight
+    this.fullParent = parent
+    this.fullWeight = all.weight
     this.needRows = problem.criterion === 'absolute_error'
     const poisson = problem.criterion === 'poisson'
     this.miss = new Stats(problem.k, poisson)
@@ -489,10 +509,25 @@ class NodeSearch {
 
   /** Start a feature: its rows with a missing value. */
   startFeature(missing: ArrayLike<number>): void {
+    this.parent = this.fullParent
+    this.wNode = this.fullWeight
     this.missingRows = missing
     this.hasMissing = missing.length > 0
     this.miss = this.hasMissing ? statsOf(this.problem, missing) : this.miss
     this.kept = []
+  }
+
+  /**
+   * Start a feature scored on the rows that have it alone (CART's rule for missing values): the rows' impurity and weight
+   * are the node's for this feature, so a split's decrease is that of the present rows, scaled by their share of the node.
+   */
+  startPresent(present: ArrayLike<number>): void {
+    this.missingRows = []
+    this.hasMissing = false
+    this.kept = []
+    const stats = statsOf(this.problem, present)
+    this.parent = stats.impurity(this.problem, () => present)
+    this.wNode = stats.weight
   }
 
   /** End a feature: its kept candidates go to the record. */
@@ -657,8 +692,8 @@ function candidateOf(
  * @param problem - The data, criterion and limits.
  * @param rows - The node's rows.
  * @param features - The features to search, in order (ties go to the first).
- * @param options - Splitter, key, how many candidates per feature to record, and the sorted rows handed down from the node's
- *   parent (`orders`) or to its children (`inherit`).
+ * @param options - Splitter, key, how many candidates per feature to record, the sorted rows handed down from the node's
+ *   parent (`orders`) or to its children (`inherit`), and how missing values are treated (`missing`, `maxSurrogates`).
  * @returns The best split and the candidates evaluated.
  * @example
  * ```ts
@@ -675,6 +710,7 @@ export function searchSplits(
   options: SearchOptions,
 ): SplitSearch {
   const { x } = problem
+  const surrogateMode = options.missing === 'surrogate'
   const index = indexOf(problem)
   const all = statsOf(problem, rows)
   const search = new NodeSearch(
@@ -696,7 +732,8 @@ export function searchSplits(
       for (const r of rows) (Number.isNaN(x.data[r * x.d + j] ?? 0) ? missing : p).push(r)
       present = p
     }
-    search.startFeature(missing)
+    if (surrogateMode && missing.length > 0) search.startPresent(present)
+    else search.startFeature(missing)
     const value = (r: number): number => x.data[r * x.d + j] ?? 0
     if (present.length >= 2 && problem.categorical?.[j] === true) {
       searchCategorical(search, j, present, options, fi)
@@ -782,16 +819,25 @@ export function searchSplits(
   const { candidates } = search
   const chosen = search.best()
   if (chosen === undefined) return { candidates }
-  const { leftRows, rightRows } = partitionRows(problem, rows, chosen, chosen.missingLeft === true)
-  let noMissing = true
-  if (index.missing[chosen.feature] === 1)
-    for (let i = 0; i < rows.length; i++)
-      if (Number.isNaN(x.data[(rows[i] ?? 0) * x.d + chosen.feature] ?? 0)) {
-        noMissing = false
-        break
-      }
-  // With no missing values seen, future ones follow the child with more samples (scikit-learn's rule).
-  const missingLeft = noMissing ? leftRows.length > rightRows.length : chosen.missingLeft === true
+  let leftRows: Int32Array
+  let rightRows: Int32Array
+  let missingLeft: boolean
+  let surrogates: readonly Surrogate[] | undefined
+  if (surrogateMode) {
+    const routed = routeBySurrogates(problem, rows, chosen, options.maxSurrogates ?? 5)
+    ;({ leftRows, rightRows, missingLeft, surrogates } = routed)
+  } else {
+    ;({ leftRows, rightRows } = partitionRows(problem, rows, chosen, chosen.missingLeft === true))
+    let noMissing = true
+    if (index.missing[chosen.feature] === 1)
+      for (let i = 0; i < rows.length; i++)
+        if (Number.isNaN(x.data[(rows[i] ?? 0) * x.d + chosen.feature] ?? 0)) {
+          noMissing = false
+          break
+        }
+    // With no missing values seen, future ones follow the child with more samples (scikit-learn's rule).
+    missingLeft = noMissing ? leftRows.length > rightRows.length : chosen.missingLeft === true
+  }
   const kept =
     handDown === undefined || options.inherit === undefined || handDown.size === 0
       ? {}
@@ -802,11 +848,63 @@ export function searchSplits(
       leftRows,
       rightRows,
       missingLeft,
+      ...(surrogates === undefined ? {} : { surrogates }),
       ...(kept.left === undefined ? {} : { leftOrders: kept.left }),
       ...(kept.right === undefined ? {} : { rightOrders: kept.right }),
     },
     candidates,
   }
+}
+
+/**
+ * Send a node's rows left or right by its chosen split, CART's way: a row with a value on the split's feature goes by
+ * the split, a row missing it goes by the first surrogate split whose feature it has, or else to the side that holds more
+ * of the rows with the feature. The side with more of them (by weight, ties to the right) is the node's `missingLeft`.
+ */
+function routeBySurrogates(
+  problem: SplitProblem,
+  rows: Int32Array,
+  split: { readonly feature: number; readonly threshold: number; readonly categories?: readonly number[] },
+  maxSurrogates: number,
+): {
+  readonly leftRows: Int32Array
+  readonly rightRows: Int32Array
+  readonly missingLeft: boolean
+  readonly surrogates: readonly Surrogate[]
+} {
+  const { x } = problem
+  const surrogates = surrogateSplits(problem, rows, split, { maxSurrogates })
+  const cats = split.categories ?? []
+  const primary = (row: number): number => x.data[row * x.d + split.feature] ?? Number.NaN
+  let [wl, wr] = [0, 0]
+  for (const row of rows) {
+    const v = primary(row)
+    if (Number.isNaN(v)) continue
+    const left = cats.length > 0 ? cats.includes(v) : v <= split.threshold
+    if (left) wl += problem.w[row] ?? 0
+    else wr += problem.w[row] ?? 0
+  }
+  const missingLeft = wl > wr
+  const l = new Int32Array(rows.length)
+  const r = new Int32Array(rows.length)
+  let [nl, nr] = [0, 0]
+  for (const row of rows) {
+    const v = primary(row)
+    let left: boolean
+    if (!Number.isNaN(v)) left = cats.length > 0 ? cats.includes(v) : v <= split.threshold
+    else {
+      left = missingLeft
+      for (const s of surrogates) {
+        const u = x.data[row * x.d + s.feature] ?? Number.NaN
+        if (Number.isNaN(u)) continue
+        left = u <= s.threshold !== s.flip
+        break
+      }
+    }
+    if (left) l[nl++] = row
+    else r[nr++] = row
+  }
+  return { leftRows: l.slice(0, nl), rightRows: r.slice(0, nr), missingLeft, surrogates }
 }
 
 /**

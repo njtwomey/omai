@@ -5,12 +5,14 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { foldIn } from '../../random/index.ts'
 import { choice, dict, real, type Space } from '../../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat } from '../../tensor/index.ts'
 import { inputNames, keyFor } from '../_shared.ts'
 import { defineEstimator, type Estimator, type Fitted } from '../estimator.ts'
 import { kFold, type Splitter, splitIndices, stratifiedKFold } from '../model-selection/splitters.ts'
 import { columnOf, encodeLabels, fromView, matrixView, targetVector } from '../validation.ts'
+import { orderedTargetStatistics } from './ordered-target.ts'
 
 /** How an encoder treats a category it did not see in `fit`. */
 export type HandleUnknown = 'error' | 'ignore' | 'infrequent_if_exist'
@@ -561,6 +563,15 @@ export interface TargetEncoderHyper {
   readonly cv?: Splitter
   /** The number of folds of the default splitter. */
   readonly nSplits: number
+  /**
+   * How the training rows themselves are encoded by `fitTransform` (new rows are always encoded by the full-data
+   * statistics): `'out-of-fold'` (default) from the other folds; `'greedy'` from all the rows, the row's own target
+   * included, which leaks it; `'ordered'` CatBoost's ordered statistic, from the rows before it in a random order, with
+   * the prior (the target mean) weighted by `smooth` (1 when `smooth` is `'auto'`).
+   */
+  readonly scheme?: 'out-of-fold' | 'greedy' | 'ordered'
+  /** With the ordered scheme: how many random orders are averaged (default 1). */
+  readonly permutations?: number
 }
 
 /** Parameters of a fitted target encoder. */
@@ -571,8 +582,10 @@ export type TargetEncoderParams = {
   readonly targetMean: number[]
   /** encodings[feature][class][category] (one class for continuous and binary targets). */
   readonly encodings: number[][][]
-  /** The cross-fitted encoding of the training data (what `fitTransform` returns). */
+  /** The out-of-fold encoding of the training data (what `fitTransform` returns for the default scheme). */
   readonly crossFitted: number[][]
+  /** For the `greedy` and `ordered` schemes: the encoding of the training data of that scheme (what `fitTransform` returns). */
+  readonly trainEncoded?: number[][]
 }
 
 function inferTargetType(y: Float64Array): 'continuous' | 'binary' | 'multiclass' {
@@ -623,9 +636,11 @@ function encodeColumn(
  * Micci-Barreca): continuous targets use the mean, binary the positive rate, multiclass one column per class; `auto`
  * smoothing uses the empirical-Bayes weight. `fit` also computes the cross-fitted encoding of the training rows (each
  * fold encoded by the others), which `fitTransform` returns and pipelines use, so the training encoding never sees its
- * own target.
+ * own target. With `scheme: 'ordered'` the training rows are encoded by CatBoost's ordered statistics instead (see
+ * {@link orderedTargetStatistics}), and with `scheme: 'greedy'` by the full-data means, which leak each row's own target.
  *
- * @param hyper - smooth (default `'auto'`), targetType, the splitter or its number of folds (default 5).
+ * @param hyper - smooth (default `'auto'`), targetType, the splitter or its number of folds (default 5), and the `scheme`
+ *   of the training encoding (`'out-of-fold'`, `'greedy'` or `'ordered'`) with the `permutations` the ordered one averages.
  * @returns The estimator.
  * @example
  * ```ts
@@ -690,7 +705,49 @@ export function targetEncoder(
             })
           }
         }
-        return { features, targetType, classes, targetMean: targets.map((t) => meanOf(t, all)), encodings, crossFitted }
+        const scheme = h.scheme ?? 'out-of-fold'
+        const targetMean = targets.map((t) => meanOf(t, all))
+        const trainEncoded =
+          scheme === 'out-of-fold' ? undefined : Array.from({ length: m.n }, () => new Array<number>(width).fill(0))
+        if (trainEncoded !== undefined)
+          for (let j = 0; j < m.d; j++) {
+            const f = features[j] as FeatureCategories
+            targets.forEach((t, k) => {
+              const column = j * targets.length + k
+              const codesJ = codes[j] as Int32Array
+              if (scheme === 'greedy') {
+                const enc = encodings[j]?.[k] ?? []
+                for (let i = 0; i < m.n; i++) {
+                  const c = codesJ[i] ?? -1
+                  ;(trainEncoded[i] as number[])[column] =
+                    c >= 0 ? (enc[c] ?? targetMean[k] ?? 0) : (targetMean[k] ?? 0)
+                }
+                return
+              }
+              // Ordered: a row whose category is unknown gets a category of its own, then the prior.
+              const cells = Array.from(codesJ, (c) => (c >= 0 ? c : f.categories.length))
+              const encoded = toFlat(
+                orderedTargetStatistics(cells, t, {
+                  key: foldIn(keyFor(options, 'targetEncoder'), 1000 + column),
+                  prior: targetMean[k] ?? 0,
+                  weight: typeof h.smooth === 'number' && h.smooth > 0 ? h.smooth : 1,
+                  permutations: h.permutations ?? 1,
+                }),
+              )
+              for (let i = 0; i < m.n; i++)
+                (trainEncoded[i] as number[])[column] =
+                  (codesJ[i] ?? -1) >= 0 ? (encoded[i] ?? 0) : (targetMean[k] ?? 0)
+            })
+          }
+        return {
+          features,
+          targetType,
+          classes,
+          targetMean,
+          encodings,
+          crossFitted,
+          ...(trainEncoded === undefined ? {} : { trainEncoded }),
+        }
       },
       methods: (p) => {
         const d = p.features.length
@@ -721,7 +778,7 @@ export function targetEncoder(
         }
       },
       fitTransform: (fitted) => {
-        const rows = fitted.params.crossFitted
+        const rows = fitted.params.trainEncoded ?? fitted.params.crossFitted
         return fromStorage(Float64Array.from(rows.flat()), [rows.length, rows[0]?.length ?? 0], 'float64')
       },
     },
@@ -730,6 +787,8 @@ export function targetEncoder(
       targetType: hyper.targetType ?? 'auto',
       nSplits: hyper.nSplits ?? 5,
       ...(hyper.cv === undefined ? {} : { cv: hyper.cv }),
+      ...(hyper.scheme === undefined ? {} : { scheme: hyper.scheme }),
+      ...(hyper.permutations === undefined ? {} : { permutations: hyper.permutations }),
     },
   )
 }

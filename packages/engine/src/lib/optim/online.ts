@@ -59,20 +59,29 @@ export interface OgdOptions {
   readonly radius?: number
   /** A custom projection onto the feasible set (applied after the ball, if both are given). */
   readonly project?: (x: Float64Array) => Float64Array
+  /**
+   * The first point played: a vector, or `'project'` for the projection of 0 onto the feasible set (the centre of a
+   * simplex, say, where 0 itself is not feasible). Either is passed through the ball and the projection, so the first
+   * play is feasible whatever it is. Default 0 as it was (not projected).
+   */
+  readonly start?: TensorLike | 'project'
 }
 
 /**
  * Online (projected) gradient descent (Zinkevich 2003): x_{t+1} = P(x_t - eta_t g_t), with regret O(D G sqrt(T)) for
  * eta_t = D / (G sqrt(t)).
  *
- * @param options - Step sizes, the radius of the feasible ball and a custom projection.
+ * @param options - Step sizes, the radius of the feasible ball, a custom projection and the first point.
  * @returns The learner.
+ * @throws OmaiError with code `shape` (from `init`) when `start` is not a vector of the dimension.
  * @concept online-learning
  * @example
  * ```ts
  * import { onlineGradientDescent } from 'omai-engine/optim'
  * const l = onlineGradientDescent({ learningRate: 0.5, radius: 1 })
  * Array.from(l.play(l.update(l.init(2), new Float64Array([4, 0]), 1))) // => [-1, 0]
+ * // A start outside the ball is projected onto it before the first play.
+ * Array.from(onlineGradientDescent({ radius: 1, start: [3, 4] }).play(onlineGradientDescent({ radius: 1, start: [3, 4] }).init(2))) // => [0.6, 0.8]
  * ```
  */
 export function onlineGradientDescent(options: OgdOptions = {}): OnlineLearner<{ readonly x: Float64Array }> {
@@ -83,7 +92,16 @@ export function onlineGradientDescent(options: OgdOptions = {}): OnlineLearner<{
   }
   return {
     name: 'onlineGradientDescent',
-    init: (dim) => ({ x: new Float64Array(dim) }),
+    init: (dim) => {
+      if (options.start === undefined) return { x: new Float64Array(dim) }
+      const first =
+        options.start === 'project'
+          ? new Float64Array(dim)
+          : Float64Array.from(toVector(options.start, 'onlineGradientDescent'))
+      if (first.length !== dim)
+        throw new OmaiError('shape', `onlineGradientDescent: start has ${first.length} entries, expected ${dim}`)
+      return { x: project(first) }
+    },
     play: (s) => s.x,
     update: (s, g, t) => ({ x: project(daxpy(-rateAt(lr, t), g, s.x)) }),
   }
@@ -293,14 +311,22 @@ export function onlineNewtonStep(options: OnlineNewtonOptions): OnlineLearner<On
   }
 }
 
-/** A round of online learning: the loss as a scalar function of the played point. */
-export type OnlineLoss = (x: Value) => Value
+/**
+ * A round of online learning: the loss as a scalar function of the played point. A loss that is linear in the point,
+ * `f(x) = <coefficients, x>` (the losses of prediction with expert advice), may carry its coefficient vector: the
+ * traced runner then reads the loss of every expert (a unit vector) off it instead of calling the loss once per expert.
+ */
+export interface OnlineLoss {
+  (x: Value): Value
+  /** For a linear loss, the vector l with f(x) = l . x; `linearLosses` sets it. */
+  readonly coefficients?: Tensor
+}
 
 /**
  * The linear losses p . l_t of prediction with expert advice, one per row of a loss matrix.
  *
  * @param lossVectors - T x n losses (one row per round).
- * @returns The rounds.
+ * @returns The rounds, each carrying its row as `coefficients`.
  * @example
  * ```ts
  * import { linearLosses } from 'omai-engine/optim'
@@ -314,7 +340,7 @@ export function linearLosses(lossVectors: TensorLike): OnlineLoss[] {
   const flat = toFlat(primalOf(m))
   return Array.from({ length: rows }, (_, t) => {
     const l = fromStorage(Float64Array.from(flat.slice(t * cols, (t + 1) * cols)), [cols], 'float64')
-    return (x: Value) => sum(mul(x, l))
+    return Object.assign((x: Value): Value => sum(mul(x, l)), { coefficients: l })
   })
 }
 
@@ -408,10 +434,14 @@ export function onlineAlgorithm<S>(
       const loss = item(value)
       const t = state.t + 1
       const next = learner.update(state.learner, Float64Array.from(toFlat(grad as Value)), t)
+      // A loss that carries its coefficients gives every expert's loss at once; any other is called once per expert.
+      const row = f.coefficients === undefined ? undefined : toFlat(f.coefficients)
       const expertLosses =
         state.expertLosses === undefined
           ? undefined
-          : Float64Array.from(state.expertLosses, (l, i) => l + item(f(basis(i))))
+          : row !== undefined && row.length === options.dim
+            ? Float64Array.from(state.expertLosses, (l, i) => l + (row[i] ?? 0))
+            : Float64Array.from(state.expertLosses, (l, i) => l + item(f(basis(i))))
       const comparatorLoss = u === undefined ? state.comparatorLoss : state.comparatorLoss + item(f(u))
       return {
         learner: next,

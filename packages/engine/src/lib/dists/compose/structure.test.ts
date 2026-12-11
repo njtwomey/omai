@@ -68,6 +68,29 @@ describe('truncated', () => {
     expect(Math.abs(item(mean(x)) - item(d.mean()))).toBeLessThan((5 * Math.sqrt(item(d.variance()))) / Math.sqrt(N))
     expect(item(d.mode())).toBe(3)
   })
+
+  it('discrete truncation with a bound between integers keeps the integers inside it (low rounds up, high down)', () => {
+    const lambda = 2
+    const mass = 1 - Math.exp(-lambda)
+    const rounded = C.truncated(D.poisson(lambda), { low: 0.5 })
+    // P(Y = 1 | Y >= 1) = lambda exp(-lambda) / (1 - exp(-lambda)); the normaliser is 1 - F(ceil(low) - 1).
+    expect(item(rounded.prob(1))).toBeCloseTo((lambda * Math.exp(-lambda)) / mass, 14)
+    expect(item(rounded.prob(0))).toBe(0)
+    expect(item(rounded.cdf(1))).toBeCloseTo((lambda * Math.exp(-lambda)) / mass, 14)
+    expect(item(rounded.mean())).toBeCloseTo(lambda / mass, 10)
+    const whole = C.truncated(D.poisson(lambda), { low: 1 })
+    expect(toFlat(rounded.prob(tensor([0, 1, 2, 3])))).toEqual(toFlat(whole.prob(tensor([0, 1, 2, 3]))))
+    // A bound below the support changes nothing; one that is a whole number is as before.
+    expect(item(C.truncated(D.poisson(lambda), { low: -0.5 }).prob(0))).toBeCloseTo(Math.exp(-lambda), 14)
+    const both = C.truncated(D.poisson(lambda), { low: 0.5, high: 3.5 })
+    const ints = C.truncated(D.poisson(lambda), { low: 1, high: 3 })
+    expect(toFlat(both.prob(tensor([0, 1, 2, 3, 4])))).toEqual(toFlat(ints.prob(tensor([0, 1, 2, 3, 4]))))
+    expect(item(both.cdf(2.5))).toBeCloseTo(item(ints.cdf(2)), 14)
+    expect(item(both.mean())).toBeCloseTo(item(ints.mean()), 14)
+    expect(item(both.variance())).toBeCloseTo(item(ints.variance()), 14)
+    expect(toFlat(both.prob(tensor([1, 2, 3]))).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 14)
+    expect(both.support).toEqual({ kind: 'integerInterval', low: 1, high: 3 })
+  })
 })
 
 describe('censored', () => {

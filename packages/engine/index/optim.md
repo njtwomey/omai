@@ -21,10 +21,13 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 - function `riemannianAdam`: Riemannian Adam on the Poincare ball, the hyperboloid or the sphere. `src/lib/optim/riemannian.ts:265` `omai-engine/optim`
 - function `riemannianManifold`: Geometry of the Poincare ball, hyperboloid or sphere for Riemannian optimisers. `src/lib/optim/riemannian.ts:120` `omai-engine/optim`
 - function `riemannianSgd`: Riemannian SGD on the Poincare ball, the hyperboloid or the sphere. `src/lib/optim/riemannian.ts:215` `omai-engine/optim`
+- function `runBandit`: Run bandit gradient descent: centres, plays, estimates, losses paid, regret. `src/lib/optim/online-bandit.ts:241` `omai-engine/optim`
 - function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:70` `omai-engine/optim`
 - function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:491` `omai-engine/optim`
 - function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:158` `omai-engine/optim`
 
+- algorithm `banditGradientDescent`: Bandit gradient descent: online learning from loss values alone. `src/lib/optim/online-bandit.ts:99` `omai-engine/optim`
+- algorithm `coinBetting`: Parameter-free online learner by coin betting (KT bettor, no step size). `src/lib/optim/coin-betting.ts:61` `omai-engine/optim`
 - algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:577` `omai-engine/optim`
 - algorithm `convolutionalSparseCodeAlgorithm`: Convolutional lasso over filters by proximal gradient, FISTA or ISTA. `src/lib/optim/convolutional-sparse.ts:213` `omai-engine/optim`
 

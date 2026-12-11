@@ -59,6 +59,12 @@ export interface ForestHyper {
   readonly categorical: readonly number[]
   /** Balance each tree's sample by random under-sampling (as imbalanced-learn's balanced forest), see {@link balancedBag}. */
   readonly balance?: BalancedBagOptions
+  /**
+   * How the trees treat rows with a missing value: `'direction'` (default) learns a side at each split, `'surrogate'` places
+   * them by CART's surrogate splits (see `surrogateSplits` of `omai-engine/trees`), at most `maxSurrogates` (default 5) per node.
+   */
+  readonly missing?: 'direction' | 'surrogate'
+  readonly maxSurrogates?: number
 }
 
 /** Parameters of a fitted forest. */
@@ -68,6 +74,8 @@ export type ForestParams = {
   readonly nFeatures: number
   /** The out-of-bag score (accuracy or R^2) when trees were sampled. */
   readonly oobScore: number | null
+  /** Per tree: how many times each training row is in its sample (0: out of bag). Read by `forestWeights`. */
+  readonly bags: number[][]
 }
 
 /** Verbs and facts of a fitted forest. */
@@ -221,6 +229,8 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
     maxFeatures: h.maxFeatures,
     ...(h.maxLeafNodes === undefined ? {} : { maxLeafNodes: h.maxLeafNodes }),
     minImpurityDecrease: h.minImpurityDecrease,
+    ...(h.missing === undefined ? {} : { missing: h.missing }),
+    ...(h.maxSurrogates === undefined ? {} : { maxSurrogates: h.maxSurrogates }),
     record: 0,
   })
   return iterative<ForestHyper, AveragingState<FittedTree>, ForestParams, ForestVerbs, ForestPath>(
@@ -305,6 +315,7 @@ export function forestEstimator(name: string, classifier: boolean, defaults: For
           classes: [...data.classes],
           nFeatures: data.x.d,
           oobScore: Number.isFinite(state.oobScores.at(-1)) ? (state.oobScores.at(-1) as number) : null,
+          bags: state.bags.map((b) => Array.from(b)),
         }
       },
       verbs: (p) => forestVerbs(p),

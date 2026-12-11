@@ -50,7 +50,7 @@ const pick = (values: Float64Array, rows: readonly number[]): Float64Array =>
   Float64Array.from(rows, (r) => values[r] ?? 0)
 
 /** The loss specification of a survival loss on given targets. */
-export function survivalLossSpec(h: GradientBoostingHyper, targets: SurvivalTargets): LossSpec {
+export function survivalLossSpec(h: Pick<GradientBoostingHyper, 'loss' | 'sigma'>, targets: SurvivalTargets): LossSpec {
   const loss = h.loss as SurvivalLoss
   const { time, event } = targets
   const n = time.length

@@ -11,6 +11,7 @@ import { type Algorithm, type RunOptions, type RunStatus, runAlgorithm } from '.
 import { matrixFrom, vectorFrom, vectorTensor } from './_programming.ts'
 import { type SmoSource, smoCore, smoSourceOf } from './_smo-core.ts'
 import { oneClassSource, svcSource, svddSource, svrSource } from './_smo-problems.ts'
+import { smoRho } from './smo-rho.ts'
 
 /**
  * The quadratic program SMO solves (libsvm's general form): minimise 1/2 alpha^T Q alpha + p^T alpha subject to
@@ -37,6 +38,17 @@ export interface SmoOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'start
   readonly selection?: 'second-order' | 'first-order'
   /** Temporarily remove bounded variables unlikely to change (default true). */
   readonly shrinking?: boolean
+  /**
+   * Which variable is chosen when several violate the optimality conditions equally: the one with the highest index
+   * (default, libsvm's, and what the solvers of `svm` use) or the lowest (Platt's convention, the one a table worked by
+   * hand follows).
+   */
+  readonly tieBreak?: 'highest-index' | 'lowest-index'
+  /**
+   * Put the bias in every state and on the tape: libsvm's `rho` and Platt's `plattBias` (default false, which leaves
+   * the states and the tape as they were).
+   */
+  readonly recordBias?: boolean
   readonly maxIterations?: number
 }
 
@@ -56,6 +68,17 @@ export interface SmoState {
   /** The last working pair. */
   readonly pair?: readonly [number, number]
   readonly finished: boolean
+  /**
+   * libsvm's rho at this state, over the variables not shrunk (every variable when shrinking is off, and in a finished
+   * state): the decision function is the kernel expansion minus rho. Only when `recordBias` is set.
+   */
+  readonly rho?: number
+  /**
+   * Platt's threshold b after the last step: from the updated pair, `-y_i G_i` if alpha_i is free, else `-y_j G_j` if
+   * alpha_j is free, else their mean (G the gradient after the step); the decision function is the kernel expansion plus b.
+   * It is `-rho` at the start. Only when `recordBias` is set.
+   */
+  readonly plattBias?: number
 }
 
 function squareFrom(x: TensorLike, name: string): { readonly data: Float64Array; readonly n: number } {
@@ -87,10 +110,14 @@ export interface SmoResult {
  * objective (Fan, Chen and Lin 2005, WSS3) or the maximal violating pair; solves the two-variable subproblem in closed
  * form, clipped to the box and the equality; and updates the gradient. Shrinking periodically drops bounded variables
  * whose gradients make them unlikely to move, and the gradient is reconstructed before declaring optimality. Records
- * the objective, the violation, the active-set size and the support size, and each working pair.
+ * the objective, the violation, the active-set size and the support size, and each working pair. Equal violators go to
+ * the highest index as libsvm does, or with `tieBreak: 'lowest-index'` to the lowest, as Platt's pseudo-code and a table
+ * worked by hand do; with the first-order selection, no shrinking and the lowest index the steps are those of that table.
+ * With `recordBias` every state and the tape carry the threshold: `rho` of libsvm and `plattBias`, Platt's b after the
+ * step (`-y_i G_i` of the updated pair if its first multiplier is free, else of the second, else their mean).
  *
  * @param problem - Q, p, labels, bounds and start.
- * @param options - Tolerance, selection rule and shrinking.
+ * @param options - Tolerance, selection rule, shrinking, tie-breaking and whether to record the bias.
  * @returns The algorithm.
  * @throws OmaiError with code `value` when p or Q is NaN or infinite (bounds may be infinite, not NaN).
  * @concept support-vector-machines
@@ -102,48 +129,12 @@ export interface SmoResult {
  * import { runAlgorithm } from 'omai-engine/trace'
  * const alg = smoAlgorithm({ Q: [[1, 0], [0, 1]], p: [-1, -1], y: [1, -1], C: 10 })
  * Array.from(runAlgorithm(alg, { maxSteps: 10 }).state.alpha) // => [1, 1]
+ * const traced = smoAlgorithm({ Q: [[1, 0], [0, 1]], p: [-1, -1], y: [1, -1], C: 10 }, { tieBreak: 'lowest-index', recordBias: true })
+ * runAlgorithm(traced, { maxSteps: 10 }).state.plattBias // => 0
  * ```
  */
 export function smoAlgorithm(problem: SmoProblem, options: SmoOptions = {}): Algorithm<SmoState> {
   return smoCore(smoSourceOf(problem), options)
-}
-
-/**
- * libsvm's rho of a state of the dual: the mean of y_i G_i over the free variables, else the middle of the feasible
- * interval. The decision function of a support vector machine is the kernel expansion minus rho.
- *
- * @param alpha - The dual variables.
- * @param grad - The gradient Q alpha + p (complete, as in a finished state).
- * @param y - Labels, +1 or -1.
- * @param C - Upper bounds, one per variable.
- * @returns rho.
- * @concept support-vector-machines
- * @example
- * ```ts
- * import { smoRho } from 'omai-engine/optim'
- * smoRho(Float64Array.of(0.5, 0.5), Float64Array.of(-0.5, 0.5), Float64Array.of(1, -1), Float64Array.of(1, 1)) // => -0.5
- * ```
- */
-export function smoRho(alpha: Float64Array, grad: Float64Array, y: Float64Array, C: Float64Array): number {
-  let ub = Infinity
-  let lb = -Infinity
-  let free = 0
-  let sum = 0
-  for (let i = 0; i < alpha.length; i++) {
-    const yg = (y[i] ?? 1) * (grad[i] ?? 0)
-    const a = alpha[i] ?? 0
-    if (a >= (C[i] ?? 0)) {
-      if ((y[i] ?? 1) === -1) ub = Math.min(ub, yg)
-      else lb = Math.max(lb, yg)
-    } else if (a <= 0) {
-      if ((y[i] ?? 1) === 1) ub = Math.min(ub, yg)
-      else lb = Math.max(lb, yg)
-    } else {
-      free += 1
-      sum += yg
-    }
-  }
-  return free > 0 ? sum / free : (ub + lb) / 2
 }
 
 /**
@@ -167,7 +158,7 @@ export function smo(problem: SmoProblem, options: SmoOptions = {}): SmoResult {
 
 /** A source run to its end: the dual variables, the gradient rebuilt from them, rho and the objective. */
 function solve(source: SmoSource, options: SmoOptions): SmoResult {
-  const { tol: _t, selection: _s, shrinking: _k, maxIterations, ...run } = options
+  const { tol: _t, selection: _s, shrinking: _k, tieBreak: _b, recordBias: _r, maxIterations, ...run } = options
   const { Q, p, y, C } = source
   const n = p.length
   const r = runAlgorithm(smoCore(source, options), {

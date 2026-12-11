@@ -14,12 +14,14 @@ import {
   asTensor,
   broadcastTo,
   cast,
+  ceil,
   clip,
   cumsum,
   div,
   equal,
   exp,
   expandDims,
+  floor,
   fromStorage,
   greater,
   greaterEqual,
@@ -268,7 +270,10 @@ function truncatedContinuous(base: Distribution, bounds: TruncationBounds): Dist
 function truncatedDiscrete(base: Distribution, bounds: TruncationBounds): Distribution {
   const baseLow = base.support.kind === 'integerInterval' ? base.support.low : 0
   const baseHigh = base.support.kind === 'integerInterval' ? base.support.high : 1
-  const [lo, hi] = promoteFloat(bounds.low ?? baseLow, bounds.high ?? baseHigh) as [Value, Value]
+  // The integers the interval contains: a bound between two integers is rounded inward (low up, high down).
+  const [loRaw, hiRaw] = promoteFloat(bounds.low ?? baseLow, bounds.high ?? baseHigh) as [Value, Value]
+  const lo = ceil(loRaw)
+  const hi = floor(hiRaw)
   const hiFinite = isfinite(hi)
   const below = sub(lo, 1)
   const fa = base.cdf(below)

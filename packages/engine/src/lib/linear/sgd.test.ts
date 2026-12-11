@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { key } from '../random/index.ts'
+import { metricSeries } from '../trace/index.ts'
+import { linearModel, sgdLearningRate, sgdRegressor } from './index.ts'
+
+const n = 60
+const x = Array.from({ length: n }, (_, i) => [Math.sin(0.7 * i), Math.cos(1.3 * i), Math.sin(2.1 * i + 1)])
+const y = x.map((r, i) => 1 + 2 * (r[0] ?? 0) - 1 * (r[1] ?? 0) + 0.01 * Math.sin(9 * i))
+
+describe('sgdLearningRate', () => {
+  it('follows the three schedules', () => {
+    const o = { eta0: 0.1, powerT: 0.5, alpha: 0.01, t0: 4 }
+    expect(sgdLearningRate('constant', 7, o)).toBe(0.1)
+    expect(sgdLearningRate('invscaling', 4, o)).toBeCloseTo(0.05, 12)
+    expect(sgdLearningRate('optimal', 6, o)).toBeCloseTo(1 / (0.01 * 10), 12)
+  })
+})
+
+describe('sgdRegressor', () => {
+  it('without a penalty reaches the least-squares fit on a nearly exact linear problem', () => {
+    const f = sgdRegressor({ penalty: 'none', learningRate: 'constant', eta0: 0.05, tol: 0, epochs: 400 }).fit(
+      { x, y },
+      { key: key(0) },
+    )
+    const ols = linearModel().fit({ x, y })
+    f.params.coef.forEach((b, j) => {
+      expect(b).toBeCloseTo(ols.params.coef[j] ?? Number.NaN, 1)
+    })
+    expect(f.params.intercept).toBeCloseTo(ols.params.intercept, 1)
+    expect(f.params.epochs).toBe(400)
+  })
+  it('an L2 penalty shrinks the weights and an L1 penalty gives exact zeros', () => {
+    const base = { learningRate: 'constant', eta0: 0.02, tol: 0, epochs: 150 } as const
+    const free = sgdRegressor({ ...base, penalty: 'none' }).fit({ x, y }, { key: key(1) })
+    const l2 = sgdRegressor({ ...base, penalty: 'l2', alpha: 0.5 }).fit({ x, y }, { key: key(1) })
+    const l1 = sgdRegressor({ ...base, penalty: 'l1', alpha: 0.3 }).fit({ x, y }, { key: key(1) })
+    const size = (c: readonly number[]): number => c.reduce((a, v) => a + v * v, 0)
+    expect(size(l2.params.coef)).toBeLessThan(size(free.params.coef))
+    expect(l1.params.coef[2]).toBe(0)
+    expect(l1.params.coef.some((v) => v !== 0)).toBe(true)
+    expect(Math.abs(l1.params.coef[0] ?? 0)).toBeLessThan(Math.abs(free.params.coef[0] ?? 0))
+  })
+  it('the Huber and epsilon-insensitive losses resist a wild target that the squared loss follows', () => {
+    const bad = y.map((v, i) => (i === 3 ? v + 200 : v))
+    const base = { penalty: 'none', learningRate: 'constant', eta0: 0.01, tol: 0, epochs: 200 } as const
+    const sq = sgdRegressor({ ...base, loss: 'squared' }).fit({ x, y: bad }, { key: key(2) })
+    const hu = sgdRegressor({ ...base, loss: 'huber', epsilon: 0.5 }).fit({ x, y: bad }, { key: key(2) })
+    const ep = sgdRegressor({ ...base, loss: 'epsilon', epsilon: 0.05 }).fit({ x, y: bad }, { key: key(2) })
+    const err = (f: { params: { intercept: number } }): number => Math.abs(f.params.intercept - 1)
+    expect(err(hu)).toBeLessThan(0.5 * err(sq))
+    expect(err(ep)).toBeLessThan(0.5 * err(sq))
+  })
+  it('a session is one epoch per step, stops by the tolerance rule and replays under a key', () => {
+    const est = sgdRegressor({ penalty: 'none', learningRate: 'constant', eta0: 0.05, epochs: 300 })
+    const s = est.session({ x, y }, { key: key(3), logs: 'all' })
+    s.advance()
+    const loss = metricSeries(s.run(), 'solver/loss').values
+    expect(loss.length).toBe(s.t)
+    expect(s.status).toBe('converged')
+    expect(s.t).toBeLessThan(300)
+    expect(loss.at(-1)).toBeLessThan(loss[0] ?? 0)
+    const a = est.fit({ x, y }, { key: key(3) }).params
+    const b = est.fit({ x, y }, { key: key(3) }).params
+    expect(a).toEqual(b)
+    expect(a.epochs).toBe(s.t)
+  })
+  it('refuses a non-positive learning rate', () => {
+    expect(() => sgdRegressor({ eta0: 0 }).fit({ x, y })).toThrow(/eta0/)
+  })
+})

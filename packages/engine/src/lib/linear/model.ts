@@ -19,12 +19,14 @@ import {
   type Fitted,
   featureNamesOf,
   type LearnData,
+  takeColumns,
 } from '../learn/index.ts'
 import { glmSolvers } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
-import { primalOf, stack, sub, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { primalOf, stack, sub, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
 import { type Design, designOf, designPredictor, linearPredictor, vectorTensor } from './design.ts'
 import { glmCovariance, waldTable } from './inference.ts'
+import { penaltyFactorsOf } from './penalty-factor.ts'
 import { chooseSolver, type GlmDesignProblem, type GlmSolution, type LinearSolver, solveGlm } from './solvers.ts'
 
 /** The response families of the GLM core. */
@@ -59,6 +61,12 @@ export interface LinearModelHyper {
   readonly maxIter: number
   /** Solver tolerance (default per solver). */
   readonly tol?: number
+  /**
+   * A non-negative weight per coefficient on the penalty (glmnet's `penalty.factor`): coefficient j is penalised by
+   * `alpha f_j (l1Ratio |b_j| + (1 - l1Ratio) b_j^2 / 2)`. 0 leaves it unpenalised, `Infinity` leaves the feature out
+   * (its coefficient is 0). Default all 1.
+   */
+  readonly penaltyFactor?: readonly number[]
 }
 
 /** Parameters of a fitted linear model. */
@@ -76,18 +84,28 @@ export type LinearModelParams = {
 
 /** Verbs of a fitted linear model. */
 export interface LinearModelVerbs {
-  /** The mean response g^{-1}(x beta + b). */
-  readonly predict: (x: TensorLike) => Tensor
-  /** The linear predictor x beta + b. */
-  readonly decisionFunction: (x: TensorLike) => Tensor
+  /** The mean response g^{-1}(x beta + b + offset); the offset is zero unless given. */
+  readonly predict: (x: TensorLike, options?: PredictOptions) => Tensor
+  /** The linear predictor x beta + b + offset. */
+  readonly decisionFunction: (x: TensorLike, options?: PredictOptions) => Tensor
   /** The family's distribution of the response at each row. */
-  readonly predictDistribution: (x: TensorLike) => Distribution
+  readonly predictDistribution: (x: TensorLike, options?: PredictOptions) => Distribution
+  /** The response family of the model (its variance function, deviance and laws). */
+  readonly family: DispersionFamily
+  /** The link of the model. */
+  readonly link: Link
   /** Binomial family only: the probabilities of classes 0 and 1 at each row, `[n, 2]` (scikit-learn's `predict_proba`). */
   readonly predictProba?: (x: TensorLike) => Tensor
   /** Binomial family only: the classes `[0, 1]`, the column order of `predictProba`. */
   readonly classes?: readonly number[]
   readonly nFeaturesIn: number
   readonly featureImportances: number[]
+}
+
+/** What the prediction verbs of a generalised linear model take beside the features. */
+export interface PredictOptions {
+  /** A known offset `[m]` added to the linear predictor of each new row (log exposure for counts); default none. */
+  readonly offset?: TensorLike
 }
 
 /** A fitted linear model. */
@@ -147,10 +165,16 @@ export function fitLinear(
   options: FitOptions & { readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number } },
   who: string,
 ): LinearFit {
-  const design = designOf(data, who)
+  const full = designOf(data, who, { offset: true })
   const { family, link } = familyOf(h)
   if (!(h.alpha >= 0) || !(h.l1Ratio >= 0 && h.l1Ratio <= 1))
     throw new OmaiError('value', `${who}: alpha must be >= 0 and l1Ratio in [0, 1]`)
+  // A feature with an infinite penalty factor is left out of the model: fit on the others, put a zero back.
+  const factors = penaltyFactorsOf(h.penaltyFactor, full.x.d, who, true)
+  const kept = factors === undefined ? undefined : Array.from(factors.keys()).filter((j) => Number.isFinite(factors[j]))
+  const dropped = kept !== undefined && kept.length < full.x.d
+  const design: Design = dropped ? { ...full, x: takeColumns(full.x, kept) } : full
+  const factor = factors === undefined ? undefined : Float64Array.from(kept ?? [], (j) => factors[j] ?? 1)
   const problem: GlmDesignProblem = {
     design,
     family,
@@ -158,6 +182,7 @@ export function fitLinear(
     alpha: h.alpha,
     l1Ratio: h.l1Ratio,
     fitIntercept: h.fitIntercept,
+    ...(factor === undefined ? {} : { penaltyFactor: factor }),
   }
   const chosen =
     h.solver === 'auto'
@@ -176,22 +201,22 @@ export function fitLinear(
     ...(options.policy === undefined ? {} : { policy: options.policy }),
     ...(options.parent === undefined ? {} : { parent: options.parent }),
   })
-  const coef = Array.from(solution.coef)
-  const eta = designPredictor(design, coef, solution.intercept)
+  const coef = expand(Array.from(solution.coef), kept, full.x.d)
+  const eta = designPredictor(full, coef, solution.intercept)
   const mu = link.inverse(vectorTensor(eta))
   const muFlat = toFlat(primalOf(mu))
-  const p = coef.length + (h.fitIntercept ? 1 : 0)
+  const p = (dropped ? (kept?.length ?? 0) : coef.length) + (h.fitIntercept ? 1 : 0)
   const dfResid = Math.max(design.x.n - p, 1)
   const variance = toFlat(primalOf(family.variance(mu)))
   let pearson = 0
-  for (let i = 0; i < design.x.n; i++)
+  for (let i = 0; i < full.x.n; i++)
     pearson += ((design.w[i] ?? 0) * ((design.y[i] ?? 0) - (muFlat[i] ?? 0)) ** 2) / (variance[i] ?? 1)
   const fixedScale = family.name === 'binomial' || family.name === 'poisson' || family.name.startsWith('negative')
   const scale = fixedScale ? 1 : pearson / dfResid
-  const names = [...featureNamesOf(data, design.x.d), ...(h.fitIntercept ? ['intercept'] : [])]
+  const names = [...featureNamesOf(data, full.x.d), ...(h.fitIntercept ? ['intercept'] : [])]
   const estimates = [...coef, ...(h.fitIntercept ? [solution.intercept] : [])]
   let table: CoefficientTable
-  if (h.alpha === 0 && design.x.n > p) {
+  if (h.alpha === 0 && !dropped && design.x.n > p) {
     const working = toFlat(primalOf(family.irlsWeights(mu, link, vectorTensor(design.w))))
     const cov = glmCovariance(design, working, scale, h.fitIntercept)
     table = waldTable(names, estimates, cov, family.name === 'gaussian' ? { df: dfResid } : {})
@@ -207,22 +232,43 @@ export function fitLinear(
       converged: solution.converged,
       objective: solution.objective,
     },
-    solution,
-    design,
+    solution: dropped ? { ...solution, coef: Float64Array.from(coef) } : solution,
+    design: full,
     names,
     table,
   }
 }
 
+/** Coefficients of the kept features put back among `d` features, zero for those left out. */
+function expand(coef: number[], kept: readonly number[] | undefined, d: number): number[] {
+  if (kept === undefined || kept.length === d) return coef
+  const out = zeros([d])
+  const flat = Array.from(toFlat(out))
+  kept.forEach((j, k) => {
+    flat[j] = coef[k] ?? 0
+  })
+  return flat
+}
+
 /** The verbs of a fitted linear model, from its parameters. */
 export function linearVerbs(p: LinearModelParams, h: LinearModelHyper, who: string): LinearModelVerbs {
   const { family, link } = familyOf(h)
-  const eta = (x: TensorLike): Tensor => vectorTensor(linearPredictor(x, p.coef, p.intercept, who))
-  const predict = (x: TensorLike): Tensor => vectorTensor(toFlat(primalOf(link.inverse(eta(x)))))
+  const eta = (x: TensorLike, options: PredictOptions = {}): Tensor => {
+    const linear = linearPredictor(x, p.coef, p.intercept, who)
+    if (options.offset === undefined) return vectorTensor(linear)
+    const offset = toVector(options.offset, `${who}: offset`)
+    if (offset.length !== linear.length)
+      throw new OmaiError('shape', `${who}: ${offset.length} offsets for ${linear.length} rows`)
+    return vectorTensor(linear.map((v, i) => v + (offset[i] ?? 0)))
+  }
+  const predict = (x: TensorLike, options: PredictOptions = {}): Tensor =>
+    vectorTensor(toFlat(primalOf(link.inverse(eta(x, options)))))
   return {
     predict,
     decisionFunction: eta,
-    predictDistribution: (x) => family.distribution(link.inverse(eta(x)), p.scale),
+    predictDistribution: (x, options) => family.distribution(link.inverse(eta(x, options)), p.scale),
+    family,
+    link,
     ...(h.family === 'binomial'
       ? {
           predictProba: (x: TensorLike): Tensor => {
@@ -250,6 +296,7 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
     solver: hyper.solver ?? 'auto',
     maxIter: hyper.maxIter ?? 1000,
     ...(hyper.tol === undefined ? {} : { tol: hyper.tol }),
+    ...(hyper.penaltyFactor === undefined ? {} : { penaltyFactor: hyper.penaltyFactor }),
   }
 }
 

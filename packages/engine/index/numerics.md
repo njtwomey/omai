@@ -120,7 +120,9 @@ Sparse linear algebra, scipy.sparse style: compressed sparse row matrices and li
 
 Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage-point), and approximate indexes for large or high-dimensional data, namely graph search (HNSW, NN-descent), locality-sensitive hashing and MinHash, and vector quantisation (product quantisation, IVF).
 
+- function `beamSearch`: Beam search over a label tree: top labels from few scores. `src/lib/numerics/spatial/label-tree.ts:173` `omai-engine/numerics/spatial`
 - function `kNearest`: Exact k nearest neighbours by brute force. `src/lib/numerics/spatial/brute.ts:176` `omai-engine/numerics/spatial`
+- function `labelTree`: Balanced 2-means tree over label vectors for extreme classification. `src/lib/numerics/spatial/label-tree.ts:93` `omai-engine/numerics/spatial`
 
 - structure `kdTree`: KD tree for nearest-neighbour and radius queries. `src/lib/numerics/spatial/trees.ts:407` `omai-engine/numerics/spatial`
 

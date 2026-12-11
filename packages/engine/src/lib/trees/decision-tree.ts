@@ -251,6 +251,8 @@ function growDefaults(hyper: Partial<DecisionTreeHyper>, criterion: Criterion): 
     minImpurityDecrease: hyper.minImpurityDecrease ?? 0,
     ccpAlpha: hyper.ccpAlpha ?? 0,
     categorical: hyper.categorical ?? [],
+    ...(hyper.missing === undefined ? {} : { missing: hyper.missing }),
+    ...(hyper.maxSurrogates === undefined ? {} : { maxSurrogates: hyper.maxSurrogates }),
     ...(hyper.record === undefined ? {} : { record: hyper.record }),
     ...(hyper.recordRows === undefined ? {} : { recordRows: hyper.recordRows }),
   }
