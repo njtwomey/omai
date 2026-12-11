@@ -6621,8 +6621,9 @@ built from: `stats/smoothing`, `dists` (families, links), `learn`, `numerics`, `
 ### 4.52 `covariance/`: covariance and precision matrices (scikit-learn covariance)
 
 `shrinkage.ts` wraps `stats/covariance.ts` (`empiricalCovariance`, `shrunkCovariance`, `ledoitWolf`, `oas`: not
-duplicated here) as `covarianceEstimator` on the iterative base, with the location, covariance, precision (by
-pseudo-inverse), shrinkage intensity, `mahalanobis` (squared distances) and `score` (the mean Gaussian log likelihood)
+duplicated here) as `covarianceEstimator` on the iterative base, with the location, covariance, precision (by Cholesky
+factor when the covariance is positive definite and well conditioned, else by pseudo-inverse: 200 by 200 took 200 ms
+by SVD), shrinkage intensity, `mahalanobis` (squared distances) and `score` (the mean Gaussian log likelihood)
 verbs; `squaredMahalanobis`, `mahalanobisDistances` and `mahalanobisRecord` (an `anomalyScores` record against the 97.5%
 chi-squared quantile) are the helpers. `robust.ts` is FastMCD (Rousseeuw and Van Driessen): `cStepAlgorithm` (one
 concentration step per step, the determinant falling), `fastMcdAlgorithm` (random `h`-subsets screened by two C-steps in
@@ -6630,6 +6631,13 @@ concentration step per step, the determinant falling), `fastMcdAlgorithm` (rando
 the 97.5% quantile with the Croux-Haesbroeck factor), `minCovDet` and `ellipticEnvelope` (the Mahalanobis detector over
 `'mcd'`, `'empirical'`, `'shrunk'`, `'ledoit-wolf'` or `'oas'`, thresholded at the contamination quantile; it uses the
 outlier verbs of `anomaly`, so `covariance` imports `anomaly` and `anomaly` never imports `covariance`).
+`regularise.ts` thresholds, bands and tapers a covariance (`regulariseCovariance`: hard, soft, adaptive and SCAD, on
+the covariance or the correlation scale; band and taper by lag) and chooses the level by Bickel and Levina's random
+splitting (`selectThreshold`). `poet.ts` is POET (`poetCovariance`: K principal components plus a thresholded residual,
+K given or by eigenvalue ratio or the Bai-Ng criterion; `poetAlgorithm`, `poetEstimator` on the iterative base).
+`scatter.ts` is Tyler's M-estimator (`tylerScatter`) and Maronna's general one (`mEstimatorScatter`, with
+`studentTWeight` and `huberWeight`), about a median, the mean, a point or a jointly estimated location. `portfolio.ts`
+has `minimumVarianceWeights` and `portfolioRisk`, the downstream check of a covariance estimate.
 `graphical-lasso.ts` is the graphical lasso by block coordinate descent as scikit-learn does it (each column's lasso
 through `optim`'s `lassoCoordinateDescent` in the Gram form, factored by Cholesky; the duality gap as the stopping rule),
 `graphicalLassoAlgorithm`, `graphicalLasso` and `graphicalLassoEstimator`, whose exposition is a `regularisationPath`
