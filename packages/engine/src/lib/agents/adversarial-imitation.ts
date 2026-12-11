@@ -6,19 +6,20 @@
  * reward and the Jensen-Shannon divergence between the two occupancies round by round.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { OmaiError, toRows } from '../base/index.ts'
 import { jensenShannonDivergence } from '../information/index.ts'
 import { occupancyMeasure, policyEvaluation, qFromV, type TabularMdp, type TabularPolicy } from '../rl/index.ts'
-import { item } from '../tensor/index.ts'
+import { full, item, oneHot, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, type TraceSchema } from '../trace/index.ts'
 
 /** The action probabilities of a tabular policy as a table `[state][action]`. */
 function policyTable(mdp: TabularMdp, policy: TabularPolicy): number[][] {
-  return Array.from({ length: mdp.nStates }, (_, s) => {
+  const rows: number[][] = []
+  for (let s = 0; s < mdp.nStates; s++) {
     const p = policy[s]
-    if (typeof p === 'number') return Array.from({ length: mdp.nActions }, (_a, a) => (a === p ? 1 : 0))
-    return [...(p ?? [])]
-  })
+    rows.push(typeof p === 'number' ? toFlat(oneHot(p, mdp.nActions)) : [...(p ?? [])])
+  }
+  return rows
 }
 
 /** Whether a state is absorbing and terminal: every action stays and ends the episode (it earns nothing, whatever a discriminator says there). */
@@ -207,13 +208,7 @@ export function tabularAdversarialImitation(
     config: { step: eta, rounds, reward: form, smoothing },
     schema,
     init: () =>
-      state(
-        0,
-        policyTable(
-          mdp,
-          Array.from({ length: mdp.nStates }, () => Array.from({ length: mdp.nActions }, () => 1 / mdp.nActions)),
-        ),
-      ),
+      state(0, toRows(toFlat(full([mdp.nStates, mdp.nActions], 1 / mdp.nActions)), mdp.nStates, mdp.nActions)),
     step: (s) => state(s.round + 1, mirrorDescentPolicyStep(mdp, s.policy, s.reward, eta)),
     done: (s) => (s.round >= rounds ? 'completed' : undefined),
     observe: (s) => ({

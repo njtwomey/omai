@@ -336,7 +336,7 @@ export function samplePosteriorMdp(counts: TransitionCounts, key: Key, options: 
       1,
     ),
   )
-  const rows = Array.from({ length: P }, (_, p) => dirichlet(keys[p] as Key, reshape(take(alpha, p), [K]), 1))
+  const rows = keys.slice(0, P).map((k, p) => dirichlet(k, reshape(take(alpha, p), [K]), 1))
   const draws = reshape(concat(rows, 0), [P, K])
   const precision = add(1 / sd0 ** 2, mul(fromStorage(counts.n, [P], 'float64'), 1 / noise ** 2))
   const mean = div(add(m0 / sd0 ** 2, mul(fromStorage(counts.rewardSum, [P], 'float64'), 1 / noise ** 2)), precision)

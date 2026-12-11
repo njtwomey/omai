@@ -10,15 +10,18 @@ import { OmaiError, toRows } from '../base/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import {
   add,
+  argmax,
   div,
   einsum,
   eye,
   fromStorage,
   matmul,
+  max,
   mul,
   oneHot,
   ones,
   reshape,
+  stack,
   sub,
   type Tensor,
   tensor,
@@ -203,20 +206,10 @@ export function gpi(psis: readonly (readonly (readonly (readonly number[])[])[])
   const [nS, nA] = first.shape as [number, number, number]
   const values = tables.map((t) => {
     if (t.shape.join() !== first.shape.join()) throw new OmaiError('shape', 'gpi: the tables differ in shape')
-    return toFlat(reshape(matmul(reshape(t, [nS * nA, w.length]), tensor(w)), [nS * nA]))
+    return reshape(matmul(reshape(t, [nS * nA, w.length]), tensor(w)), [nS, nA])
   })
-  return Array.from({ length: nS }, (_, s) => {
-    let best = 0
-    let bestValue = Number.NEGATIVE_INFINITY
-    for (let a = 0; a < nA; a++) {
-      const v = Math.max(...values.map((x) => x[s * nA + a] ?? Number.NEGATIVE_INFINITY))
-      if (v > bestValue) {
-        bestValue = v
-        best = a
-      }
-    }
-    return best
-  })
+  // The best value over the policies, then the first best action: the policy of generalised policy improvement.
+  return toFlat(argmax(max(stack(values, 0), 0), 1))
 }
 
 // ----------------------------------------------------------------------------------------- temporal difference

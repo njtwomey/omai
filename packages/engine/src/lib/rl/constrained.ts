@@ -5,7 +5,7 @@
  * update (projected ascent or PID control) that the Lagrangian agents share.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { type Json, OmaiError, toRows } from '../base/index.ts'
 import { ddot } from '../numerics/linalg/index.ts'
 import { linprog, projectSimplex } from '../optim/index.ts'
 import {
@@ -128,7 +128,7 @@ export function solveConstrainedMdp(
     throw new OmaiError('value', `solveConstrainedMdp: the linear program is ${program.status}`)
   // Round-off can leave an occupancy a few ulps below zero.
   const x = toFlat(program.x).map((v) => Math.max(0, v))
-  const occupancy = Array.from({ length: nS }, (_, s) => x.slice(s * nA, (s + 1) * nA))
+  const occupancy = toRows(x, nS, nA)
   const policy = occupancy.map((row) => {
     const total = row.reduce((a, b) => a + b, 0)
     return total > 1e-12 ? row.map((v) => v / total) : row.map(() => 1 / nA)
