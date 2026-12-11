@@ -6,7 +6,7 @@ import { sgd } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { tensor, toFlat, type Value } from '../tensor/index.ts'
 import { coxData, coxPh, coxProblem } from './cox.ts'
-import { breslowBaseline, coxLoss, coxLossObjective, coxLossPlan } from './cox-loss.ts'
+import { breslowBaseline, coxLoss, coxLossObjective, coxLossPlan, coxScoreDerivatives } from './cox-loss.ts'
 
 // Twelve subjects with tied times, censorings and two strata (hand-chosen, no random draw).
 const time = [2, 3, 3, 4, 5, 5, 6, 7, 7, 8, 9, 10]
@@ -125,5 +125,43 @@ describe('coxLossObjective', () => {
     expect(result.losses.at(-1)).toBeLessThan(result.losses[0] ?? 0)
     const optimum = coxPh(coxData(time, event, x)).beta[0] ?? 0
     expect(Math.abs((toFlat(model.params['weight'] as Value)[0] ?? 0) - optimum)).toBeLessThan(0.2)
+  })
+})
+
+describe('coxScoreDerivatives', () => {
+  it('is the log-likelihood and the gradient that autodiff gives for the Breslow loss, with strata and ties', () => {
+    const plan = coxLossPlan(time, event, { strata })
+    const eta = x.map((v) => 0.6 * v)
+    const d = coxScoreDerivatives(eta, plan)
+    const auto = valueAndGrad((e: Value) => coxLoss(e, plan, { ties: 'breslow' }))(tensor(eta))
+    expect(d.logLikelihood).toBeCloseTo(-value(auto.value) * events, 11)
+    for (const [i, g] of toFlat(auto.grad as Value).entries()) expect(d.gradient[i]).toBeCloseTo(-g * events, 11)
+  })
+
+  it('has the diagonal of the Hessian that central differences of the gradient give', () => {
+    const plan = coxLossPlan(time, event, { strata })
+    const eta = x.map((v) => 0.4 * v)
+    const d = coxScoreDerivatives(eta, plan)
+    for (const i of [0, 3, 7, 10]) {
+      const up =
+        coxScoreDerivatives(
+          eta.map((v, j) => (j === i ? v + 1e-5 : v)),
+          plan,
+        ).gradient[i] ?? 0
+      const down =
+        coxScoreDerivatives(
+          eta.map((v, j) => (j === i ? v - 1e-5 : v)),
+          plan,
+        ).gradient[i] ?? 0
+      expect(d.weight[i]).toBeCloseTo(-(up - down) / 2e-5, 6)
+    }
+  })
+
+  it('has martingale residuals that sum to zero within each stratum and a gradient of zero scores by hand', () => {
+    const plan = coxLossPlan([1, 2, 3], [1, 1, 1])
+    const d = coxScoreDerivatives([0, 0, 0], plan)
+    // Risk sets of 3, 2 and 1: the residuals are 1 - 1/3, 1 - 1/3 - 1/2 and 1 - 1/3 - 1/2 - 1.
+    expect(Array.from(d.gradient)).toEqual([2 / 3, 1 / 6, -5 / 6].map((v) => expect.closeTo(v, 12)))
+    expect(d.gradient.reduce((a, b) => a + b, 0)).toBeCloseTo(0, 12)
   })
 })

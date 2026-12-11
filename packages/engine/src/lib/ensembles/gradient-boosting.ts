@@ -5,7 +5,9 @@
  * regression; the logistic (multinomial for more than two classes) and exponential losses for classification. Leaf
  * values are re-estimated for the loss as Friedman does (a median for the absolute error, a Newton step for the
  * logistic loss) or, as a mode, by Newton's method on the gradient and hessian (XGBoost's second-order boosting, with
- * an L2 penalty). Stochastic boosting, early stopping on a held-out loss and staged predictions are included.
+ * an L2 penalty). Stochastic boosting, early stopping on a held-out loss and staged predictions are included. Right-censored
+ * survival times are boosted by the Cox partial likelihood or an accelerated-failure-time likelihood
+ * (`gradientBoostingSurvival`).
  */
 
 import { type FittedTree, leafCount } from '../trees/tree.ts'
@@ -17,6 +19,7 @@ import {
   type GradientBoostingParams,
   type RegressionLoss,
 } from './_boosting.ts'
+import type { SurvivalLoss } from './_survival-loss.ts'
 
 export type {
   BoostingState,
@@ -27,10 +30,11 @@ export type {
   GradientBoostingVerbs,
   RegressionLoss,
 } from './_boosting.ts'
+export type { SurvivalLoss } from './_survival-loss.ts'
 
 const boostingDefaults = (
   hyper: Partial<GradientBoostingHyper>,
-  loss: RegressionLoss | ClassificationLoss,
+  loss: RegressionLoss | ClassificationLoss | SurvivalLoss,
 ): GradientBoostingHyper => ({
   nEstimators: hyper.nEstimators ?? 100,
   learningRate: hyper.learningRate ?? 0.1,
@@ -41,6 +45,7 @@ const boostingDefaults = (
   subsample: hyper.subsample ?? 1,
   maxFeatures: hyper.maxFeatures ?? 'all',
   ...(hyper.maxLeafNodes === undefined ? {} : { maxLeafNodes: hyper.maxLeafNodes }),
+  ...(hyper.sigma === undefined ? {} : { sigma: hyper.sigma }),
   loss: hyper.loss ?? loss,
   alpha: hyper.alpha ?? 0.9,
   leaves: hyper.leaves ?? 'friedman',
@@ -100,6 +105,38 @@ export function gradientBoostingClassifier(
   hyper: Partial<GradientBoostingHyper & { readonly loss: ClassificationLoss }> = {},
 ): GradientBoostingEstimator {
   return boostingEstimator('gradient-boosting-classifier', true, boostingDefaults(hyper, 'log_loss'))
+}
+
+/**
+ * Gradient boosting for right-censored survival times, one stage per step: the loss is Cox's partial likelihood
+ * (`'cox'`, the scores are log relative hazards and the stages fit its martingale residuals, Ridgeway 1999; scikit-survival's
+ * `GradientBoostingSurvivalAnalysis`) or the accelerated-failure-time likelihood of a normal, logistic or extreme-value
+ * error with scale `sigma` (`'aft_normal'`, `'aft_logistic'`, `'aft_extreme'`, the scores are locations of the log time,
+ * as XGBoost's `survival:aft`). The target is `[n, 2]`, the observed time and the event indicator (as the library's
+ * `survivalData` makes them), leaf values are Newton steps on the gradient and the curvature of the likelihood, and the
+ * fit keeps Breslow's baseline hazard of the final scores (Cox) or the scale (AFT). The fitted model's `predict` is the
+ * risk score (Cox) or the median time (AFT), `predictSurvival(x, times)` the survival curves and `score` Harrell's C.
+ * Logging as {@link gradientBoostingRegressor}; the held-out loss is the mean negative log-likelihood.
+ *
+ * @param hyper - As {@link gradientBoostingRegressor}, with `loss` one of the survival losses (default `'cox'`) and
+ *   `sigma` the AFT scale (default 1).
+ * @returns The estimator.
+ * @concept boosting
+ * @index estimator Gradient boosting of Cox or accelerated-failure-time survival losses.
+ * @example
+ * ```ts
+ * import { gradientBoostingSurvival } from 'omai-engine/ensembles'
+ * import { toFlat } from 'omai-engine/tensor'
+ * const x = [[0], [1], [2], [3], [4], [5], [6], [7]]
+ * const y = [[8, 1], [7, 1], [6, 0], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1]]
+ * const fitted = gradientBoostingSurvival({ nEstimators: 10, maxDepth: 1 }).fit({ x, y })
+ * fitted.predictSurvival?.([[0]], [100]).shape // => [1, 1]
+ * ```
+ */
+export function gradientBoostingSurvival(
+  hyper: Partial<GradientBoostingHyper & { readonly loss: SurvivalLoss }> = {},
+): GradientBoostingEstimator {
+  return boostingEstimator('gradient-boosting-survival', false, boostingDefaults(hyper, 'cox'), undefined, true)
 }
 
 /**

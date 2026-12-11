@@ -44,6 +44,9 @@ export interface CoxPlan {
   readonly p: number
   /** Subject at each sorted position. */
   readonly order: Int32Array
+  /** The observed time and the stratum at each sorted position. */
+  readonly time: Float64Array
+  readonly stratum: Float64Array
   readonly x: Float64Array
   readonly event: Float64Array
   /** Per tied event-time group: first sorted position, one past the last, and one past the last of its stratum. */
@@ -111,10 +114,14 @@ export function planOf(data: CoxPlanInput): CoxPlan {
     }
     k = end
   }
+  const time = Float64Array.from(order, (i) => sample.time[i] ?? 0)
+  const stratum = Float64Array.from(order, (i) => strata[i] ?? 0)
   return {
     n,
     p,
     order,
+    time,
+    stratum,
     x,
     event,
     groupStart: Int32Array.from(gs),
@@ -152,4 +159,61 @@ export function coxLogLikelihoodKernel(plan: CoxPlan, ties: CoxTies): (eta: Valu
     const denominator = sub(take(risk, slotGroup), mul(take(tied, slotGroup), fraction))
     return sub(sum(mul(delta, sub(eta, shift))), sum(log(denominator)))
   }
+}
+
+/** The partial log-likelihood and its derivatives in the scores, as {@link coxWorking} returns them. */
+export interface CoxWorking {
+  readonly logLikelihood: number
+  /** The score: the derivative of the log-likelihood in each (sorted) risk score. */
+  readonly gradient: Float64Array
+  /** Minus the diagonal of the Hessian in the scores, non-negative. */
+  readonly weight: Float64Array
+}
+
+/**
+ * The partial log-likelihood with Breslow's ties and its first and diagonal second derivatives in the scores, for scores
+ * in the plan's sorted order: with `R_g` the risk-set total of event group `g` of `d_g` events, the score of subject `k`
+ * is `delta_k - e_k A_k` and the diagonal of minus the Hessian `e_k A_k - e_k^2 B_k`, where `A_k` and `B_k` sum
+ * `d_g / R_g` and `d_g / R_g^2` over the groups of its stratum with time up to its own. Written in plain loops (one
+ * pass, no autodiff) for the penalised path and the boosting losses.
+ */
+export function coxWorking(plan: CoxPlan, eta: ArrayLike<number>): CoxWorking {
+  const n = plan.n
+  let shift = Number.NEGATIVE_INFINITY
+  for (let k = 0; k < n; k++) shift = Math.max(shift, eta[k] ?? 0)
+  const e = new Float64Array(n)
+  for (let k = 0; k < n; k++) e[k] = Math.exp((eta[k] ?? 0) - shift)
+  const reverse = new Float64Array(n + 1)
+  for (let k = n - 1; k >= 0; k--) reverse[k] = (reverse[k + 1] ?? 0) + (e[k] ?? 0)
+  const groups = plan.groupStart.length
+  const risk = new Float64Array(groups)
+  let logLikelihood = 0
+  for (let k = 0; k < n; k++) logLikelihood += (plan.event[k] ?? 0) * (eta[k] ?? 0)
+  for (let g = 0; g < groups; g++) {
+    risk[g] = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[plan.stratumEnd[g] ?? 0] ?? 0)
+    logLikelihood -= (plan.groupEvents[g] ?? 0) * (Math.log(risk[g] ?? 1) + shift)
+  }
+  const gradient = new Float64Array(n)
+  const weight = new Float64Array(n)
+  let a = 0
+  let b = 0
+  let g = 0
+  let current = Number.NaN
+  for (let k = 0; k < n; k++) {
+    if (plan.stratum[k] !== current) {
+      current = plan.stratum[k] ?? 0
+      a = 0
+      b = 0
+    }
+    while (g < groups && plan.groupStratum[g] === current && (plan.groupTime[g] ?? 0) <= (plan.time[k] ?? 0)) {
+      const r = risk[g] ?? 1
+      a += (plan.groupEvents[g] ?? 0) / r
+      b += (plan.groupEvents[g] ?? 0) / (r * r)
+      g++
+    }
+    const ek = e[k] ?? 0
+    gradient[k] = (plan.event[k] ?? 0) - ek * a
+    weight[k] = ek * a - ek * ek * b
+  }
+  return { logLikelihood, gradient, weight }
 }

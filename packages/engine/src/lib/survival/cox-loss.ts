@@ -9,7 +9,14 @@
 
 import { OmaiError } from '../base/index.ts'
 import { asTensor, flatten, mul, sum, type TensorLike, take, toFlat, type Value } from '../tensor/index.ts'
-import { type BaselineHazard, type CoxPlan, type CoxTies, coxLogLikelihoodKernel, planOf } from './_cox-plan.ts'
+import {
+  type BaselineHazard,
+  type CoxPlan,
+  type CoxTies,
+  coxLogLikelihoodKernel,
+  coxWorking,
+  planOf,
+} from './_cox-plan.ts'
 import { survivalSample } from './data.ts'
 
 export type { CoxPlan } from './_cox-plan.ts'
@@ -195,4 +202,46 @@ export function breslowBaseline(
   }
   if (current !== undefined) out.push({ stratum: current.stratum, time: current.time, cumulativeHazard: current.cum })
   return out
+}
+
+/** The partial log-likelihood and its derivatives in the risk scores, in the order of the data. */
+export interface CoxScoreDerivatives {
+  /** The partial log-likelihood (Breslow ties). */
+  readonly logLikelihood: number
+  /** Its derivative in each score: `delta_i - e^{eta_i} A_i`, the martingale residual of the subject. */
+  readonly gradient: Float64Array
+  /** Minus the diagonal of its Hessian in the scores, `e^{eta_i} A_i - e^{2 eta_i} B_i`, which is not negative. */
+  readonly weight: Float64Array
+}
+
+/**
+ * The partial log-likelihood of risk scores (Breslow ties) with its gradient and the diagonal of its Hessian in the
+ * scores, in closed form and in one pass: the numbers a boosted model needs for each stage (the martingale residuals to
+ * fit a tree to, and the curvature for a Newton step in its leaves) without building a graph. With `A_i` the sum of
+ * `d_g / R_g` and `B_i` the sum of `d_g / R_g^2` over the event groups of the subject's stratum with time up to its own,
+ * `R_g` the risk-set total of `exp(eta)`.
+ *
+ * @param eta - One risk score per subject, in the order the plan was built from.
+ * @param plan - The plan from {@link coxLossPlan}.
+ * @returns The log-likelihood, the gradient and the Hessian diagonal (negated), one entry per subject.
+ * @throws OmaiError with code `shape` when the number of scores is not the number of subjects.
+ * @example
+ * ```ts
+ * import { coxLossPlan, coxScoreDerivatives } from 'omai-engine/survival'
+ * const plan = coxLossPlan([1, 2, 3], [1, 1, 1])
+ * Array.from(coxScoreDerivatives([0, 0, 0], plan).gradient).map((g) => Number(g.toFixed(4))) // => [0.6667, 0.1667, -0.8333]
+ * ```
+ */
+export function coxScoreDerivatives(eta: ArrayLike<number>, plan: CoxLossPlan): CoxScoreDerivatives {
+  if (eta.length !== plan.n)
+    throw new OmaiError('shape', `coxScoreDerivatives: ${eta.length} scores for ${plan.n} subjects`)
+  const sorted = Float64Array.from(plan.order, (i) => eta[i] ?? 0)
+  const w = coxWorking(plan.tables, sorted)
+  const gradient = new Float64Array(plan.n)
+  const weight = new Float64Array(plan.n)
+  for (const [k, i] of plan.order.entries()) {
+    gradient[i] = w.gradient[k] ?? 0
+    weight[i] = w.weight[k] ?? 0
+  }
+  return { logLikelihood: w.logLikelihood, gradient, weight }
 }

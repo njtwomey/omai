@@ -15,7 +15,7 @@ import { daxpy, ddot } from '../numerics/linalg/index.ts'
 import type { Key } from '../random/index.ts'
 import { key as makeKey } from '../random/index.ts'
 import { exp, fromStorage, linspace, take, toFlat } from '../tensor/index.ts'
-import { type CoxPlan, planOf } from './_cox-plan.ts'
+import { type CoxPlan, type CoxWorking, coxWorking, planOf } from './_cox-plan.ts'
 import { concordanceIndex } from './concordance.ts'
 import { type CoxData, coxData } from './cox.ts'
 
@@ -52,66 +52,10 @@ export interface CoxPath {
   readonly lambdaMax: number
 }
 
-/** The score, the diagonal of minus the Hessian and the log-likelihood of the partial likelihood in the risk scores. */
-interface Working {
-  readonly logLikelihood: number
-  readonly gradient: Float64Array
-  readonly weight: Float64Array
-}
-
-/**
- * The partial log-likelihood with Breslow's ties and its derivatives in the scores, for scores in the plan's sorted
- * order: with `R_g` the risk-set total of event group `g` of `d_g` events, the score of subject `k` is
- * `delta_k - e_k A_k` and the diagonal of minus the Hessian `e_k A_k - e_k^2 B_k`, where `A_k` and `B_k` sum
- * `d_g / R_g` and `d_g / R_g^2` over the groups of its stratum with time up to its own.
- */
-function working(plan: CoxPlan, time: Float64Array, stratum: Float64Array, eta: Float64Array): Working {
-  const n = plan.n
-  let shift = Number.NEGATIVE_INFINITY
-  for (let k = 0; k < n; k++) shift = Math.max(shift, eta[k] ?? 0)
-  const e = new Float64Array(n)
-  for (let k = 0; k < n; k++) e[k] = Math.exp((eta[k] ?? 0) - shift)
-  const reverse = new Float64Array(n + 1)
-  for (let k = n - 1; k >= 0; k--) reverse[k] = (reverse[k + 1] ?? 0) + (e[k] ?? 0)
-  const groups = plan.groupStart.length
-  const risk = new Float64Array(groups)
-  let logLikelihood = 0
-  for (let k = 0; k < n; k++) logLikelihood += (plan.event[k] ?? 0) * (eta[k] ?? 0)
-  for (let g = 0; g < groups; g++) {
-    risk[g] = (reverse[plan.groupStart[g] ?? 0] ?? 0) - (reverse[plan.stratumEnd[g] ?? 0] ?? 0)
-    logLikelihood -= (plan.groupEvents[g] ?? 0) * (Math.log(risk[g] ?? 1) + shift)
-  }
-  const gradient = new Float64Array(n)
-  const weight = new Float64Array(n)
-  let a = 0
-  let b = 0
-  let g = 0
-  let current = Number.NaN
-  for (let k = 0; k < n; k++) {
-    if (stratum[k] !== current) {
-      current = stratum[k] ?? 0
-      a = 0
-      b = 0
-    }
-    while (g < groups && plan.groupStratum[g] === current && (plan.groupTime[g] ?? 0) <= (time[k] ?? 0)) {
-      const r = risk[g] ?? 1
-      a += (plan.groupEvents[g] ?? 0) / r
-      b += (plan.groupEvents[g] ?? 0) / (r * r)
-      g++
-    }
-    const ek = e[k] ?? 0
-    gradient[k] = (plan.event[k] ?? 0) - ek * a
-    weight[k] = ek * a - ek * ek * b
-  }
-  return { logLikelihood, gradient, weight }
-}
-
 /** The data of a path fit in the order the plan sorts it: scaled columns, times and strata. */
 interface Sorted {
   readonly plan: CoxPlan
   readonly columns: readonly Float64Array[]
-  readonly time: Float64Array
-  readonly stratum: Float64Array
   readonly scale: Float64Array
 }
 
@@ -131,16 +75,10 @@ function sortedData(data: CoxData, standardise: boolean): Sorted {
       for (let i = 0; i < n; i++) x[i * p + j] = ((x[i * p + j] ?? 0) - mean) / (scale[j] ?? 1)
     }
   const plan = planOf({ sample, x, p, strata: data.strata })
-  const time = new Float64Array(n)
-  const stratum = new Float64Array(n)
-  for (let k = 0; k < n; k++) {
-    time[k] = sample.time[plan.order[k] ?? 0] ?? 0
-    stratum[k] = data.strata[plan.order[k] ?? 0] ?? 0
-  }
   const columns = Array.from({ length: p }, (_, j) =>
     Float64Array.from({ length: n }, (_, k) => plan.x[k * p + j] ?? 0),
   )
-  return { plan, columns, time, stratum, scale }
+  return { plan, columns, scale }
 }
 
 const soft = (z: number, t: number): number => (z > t ? z - t : z < -t ? z + t : 0)
@@ -220,7 +158,7 @@ function solvePenalty(
 ): number {
   const n = s.plan.n
   let eta = scores(s.columns, beta, n)
-  let state = working(s.plan, s.time, s.stratum, eta)
+  let state: CoxWorking = coxWorking(s.plan, eta)
   let objective = -state.logLikelihood / n + penalty(beta, lambda, alpha, factor)
   for (let round = 0; round < maxRounds; round++) {
     const w = Float64Array.from(state.weight, (v) => Math.max(v, 1e-10))
@@ -237,7 +175,7 @@ function solvePenalty(
     for (let half = 0; half < 12; half++) {
       next = Float64Array.from(old, (v, j) => v + step * ((target[j] ?? 0) - v))
       nextEta = scores(s.columns, next, n)
-      nextState = working(s.plan, s.time, s.stratum, nextEta)
+      nextState = coxWorking(s.plan, nextEta)
       nextObjective = -nextState.logLikelihood / n + penalty(next, lambda, alpha, factor)
       if (nextObjective <= objective + 1e-12) break
       step /= 2
@@ -290,7 +228,7 @@ export function coxPath(data: CoxData, options: CoxPathOptions = {}): CoxPath {
   const n = s.plan.n
   if (s.plan.groupStart.length === 0) throw new OmaiError('value', 'coxPath: needs at least one event')
   const zero = new Float64Array(n)
-  const start = working(s.plan, s.time, s.stratum, zero)
+  const start = coxWorking(s.plan, zero)
   let lambdaMax = 0
   for (let j = 0; j < p; j++) {
     if ((factor[j] ?? 1) === 0) continue
@@ -350,7 +288,7 @@ export interface CvCoxPath {
 function partialLogLikelihood(data: CoxData, beta: readonly number[]): number {
   const s = sortedData(data, false)
   const eta = scores(s.columns, Float64Array.from(beta), s.plan.n)
-  return working(s.plan, s.time, s.stratum, eta).logLikelihood
+  return coxWorking(s.plan, eta).logLikelihood
 }
 
 function subset(data: CoxData, rows: Int32Array): CoxData {
