@@ -6,13 +6,13 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
+import { zLoss } from '../../losses/index.ts'
 import { foldIn, type Key, normal } from '../../random/index.ts'
 import {
   add,
   argsort,
   div,
   fromStorage,
-  logsumexp,
   mean,
   mul,
   primalOf,
@@ -236,7 +236,7 @@ export function loadBalancingLoss(routing: Routing): Value {
  * ```
  */
 export function routerZLoss(logits: TensorLike): Value {
-  return mean(square(logsumexp(fl(logits), -1)))
+  return zLoss(fl(logits))
 }
 
 /**

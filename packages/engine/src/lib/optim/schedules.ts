@@ -344,6 +344,65 @@ export function warmupCosineDecay(options: {
   )
 }
 
+/** The shape of the final fall of {@link warmupStableDecay}: linear, 1 - sqrt(t / T) (Hagele et al., 2024) or a half cosine. */
+export type Cooldown = 'linear' | 'sqrt' | 'cosine'
+
+/** Options of {@link warmupStableDecay}. */
+export interface WarmupStableDecayOptions {
+  /** The rate held through the stable phase. */
+  readonly peak: number
+  /** Steps of linear warm-up from 0 to `peak`. */
+  readonly warmupSteps: number
+  /** The step at which the schedule ends (it stays at `end` after). */
+  readonly totalSteps: number
+  /** Steps of the cooldown at the end of the run (at least 1; at most `totalSteps - warmupSteps`, to which it is cut). */
+  readonly decaySteps: number
+  /** The rate the cooldown reaches (default 0). */
+  readonly end?: number
+  /** The shape of the cooldown (default 'linear'). */
+  readonly cooldown?: Cooldown
+}
+
+/**
+ * Warmup-stable-decay (the schedule of MiniCPM, Hu et al. 2024, and Hagele et al. 2024): a linear warm-up from 0 to the
+ * peak, the peak held, and a cooldown over the final `decaySteps` to `end`. Unlike a cosine it does not need the run
+ * length to be fixed in advance: a run can continue at the peak and take its cooldown from any checkpoint.
+ *
+ * @param options - Peak, warm-up, total and cooldown steps, the final rate and the cooldown shape.
+ * @returns The schedule.
+ * @throws OmaiError with code `value` for a non-positive total or cooldown, a negative warm-up, or a warm-up that
+ *   fills the run.
+ * @concept optimisers
+ * @index function Warmup-stable-decay learning-rate schedule with a linear, sqrt or cosine cooldown.
+ * @example
+ * ```ts
+ * import { warmupStableDecay } from 'omai-engine/optim'
+ * const s = warmupStableDecay({ peak: 1, warmupSteps: 10, totalSteps: 100, decaySteps: 20 })
+ * [s(5), s(50), s(90), s(100)] // => [0.5, 1, 0.5, 0]
+ * ```
+ */
+export function warmupStableDecay(options: WarmupStableDecayOptions): LearningRateSchedule {
+  const { peak, warmupSteps, totalSteps } = options
+  const end = options.end ?? 0
+  if (!(totalSteps > 0) || !(warmupSteps >= 0) || !(warmupSteps < totalSteps) || !(options.decaySteps > 0))
+    throw new OmaiError(
+      'value',
+      `warmupStableDecay: need 0 <= warmupSteps < totalSteps and decaySteps > 0, got ${warmupSteps}, ${totalSteps}, ${options.decaySteps}`,
+    )
+  const decay = Math.max(1, Math.min(options.decaySteps, totalSteps - warmupSteps))
+  const shape = options.cooldown ?? 'linear'
+  const cool: LearningRateSchedule =
+    shape === 'cosine'
+      ? cosineDecay(peak, decay, peak === 0 ? 0 : end / peak)
+      : shape === 'sqrt'
+        ? (t) => end + (peak - end) * (1 - Math.sqrt(Math.min(1, Math.max(0, t) / decay)))
+        : linearSchedule(peak, end, decay)
+  return joinSchedules(
+    [linearSchedule(0, peak, warmupSteps), constantSchedule(peak), cool],
+    [warmupSteps, totalSteps - decay],
+  )
+}
+
 /**
  * Linear warm-up to `peak`, then exponential decay (optax.warmup_exponential_decay_schedule).
  *

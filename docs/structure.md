@@ -2043,7 +2043,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `transform.ts`: `GradientTransformation`, `applyUpdates`, `chain`, `scaleByLearningRate`, `clipByGlobalNorm`,
   `clipByValue`, `addDecayedWeights`, `masked`, `multiTransform` (different optimisers per parameter group),
   `globalNorm`, `identity`, `setToZero`, `scale`, `scaleByTrustRatio`, and the scalings `traceMomentum` (dampening),
-  `scaleByAdam`, `scaleByRms` (centred), `scaleByAdagrad`, `scaleByAdvi` (ADVI's scaling, Kucukelbir et al. 2017: RMSprop's
+  `scaleByTree` (a number per parameter, for layer-wise and muP learning rates), `scaleByAdam`, `scaleByRms` (centred), `scaleByAdagrad`, `scaleByAdvi` (ADVI's scaling, Kucukelbir et al. 2017: RMSprop's
   scaling started at the first squared gradient, with tau in the denominator). The element-wise scalings and the decay of
   weights run each parameter array in one pass of a fused kernel of `tensor` (`_fused.ts`: `mapFused`, the kernel for
   concrete float64 leaves and the composition of tensor operations inside a transformation or for another dtype; the bits
@@ -2075,7 +2075,7 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   step) with a convenience function; stochastic average gradient for finite sums (used by linear models).
 - `schedules.ts`: constant (`constantSchedule`, `constantFactor`), step (`stepDecay`, `multiStepDecay`), exponential,
   inverse-time, cosine (`cosineDecay`, `cosineWarmRestarts`, `sgdr`), warmup (`warmupCosineDecay`,
-  `warmupExponentialDecay`, `warmupConstant`, `linearSchedule`), one-cycle, piecewise (`piecewiseConstant`,
+  `warmupExponentialDecay`, `warmupConstant`, `warmupStableDecay` (warm-up, a plateau, then a linear, square-root or cosine cooldown over the last steps), `linearSchedule`), one-cycle, piecewise (`piecewiseConstant`,
   `piecewiseInterpolate`, `joinSchedules`), polynomial, cyclical, `adviDecay` (ADVI's k^(-1/2 + epsilon)),
   `reduceOnPlateau`; torch.optim.lr_scheduler and optax.
 - `schedule-table.ts`: `schedules`, the schedules as an option table (constant, step, exponential, inverse-time,
@@ -3614,7 +3614,9 @@ share a concept they share a definition but not a name.
   and `expTemperature`.
 - `large-output.ts`: losses for very many classes: hierarchical softmax (`huffmanCoding`, `hierarchicalSoftmax`,
   `hierarchicalSoftmaxLogProbs`), sampled softmax (`sampledSoftmax`, `sampleClasses` with uniform and log-uniform
-  proposals). The Huffman tree comes from `information/source-coding.ts` (`huffmanTree`).
+  proposals). The Huffman tree comes from `information/source-coding.ts` (`huffmanTree`). `zLoss`: the PaLM auxiliary
+  loss, coefficient times the mean squared log-normaliser of the logits (keeps the logits from drifting; the MoE router's
+  z-loss is the same function).
 - `margin.ts`: `hinge`, `squaredHinge`, `logistic`, `exponential`, `modifiedHuber`, `perceptron`, `crammerSinger`,
   `westonWatkins`.
 - `density.ts`: negative log-likelihood of any `Distribution` (`negativeLogLikelihood`) or conditional distribution
@@ -5121,7 +5123,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   layer with its shapes and the receptive field while positions are kept, from `receptiveField`).
 - `cost-transformer.ts`: the cost of attention and of a block's linear layers from numbers alone: `attentionCost` (pairs,
   multiply-adds and score memory of full, flash, window, block, factorised space-time, linformer, linear and LSH attention)
-  and `layerLinearCost` ((4 + 2 rho) n d^2).
+  and `layerLinearCost` ((4 + 2 rho) n d^2); `transformerCost` (the parameter count of a whole decoder from its shape: width,
+  layers, heads, key-value heads, gated or plain feed-forward, vocabulary, tied or untied head), `transformerFlops`
+  (multiply-adds times two per token: linear layers, the attention scores over `keys` cached positions, the head) and
+  `roofline` (compute time against memory time on a device, the bound and the ridge point).
 - `swag.ts`: SWAG (stochastic weight averaging Gaussian): `swagState`, `swagCollect` (running mean, mean square and the
   last deviations), `swagVariance`, `swagCovariance` (dense, small models), `swagSample` (diagonal plus low-rank, or
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
@@ -5196,6 +5201,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `training/dirac-gan.ts`: the Dirac GAN of Mescheder et al. (data at 0, generator output theta, linear discriminator
   psi x): `diracGradients`, `diracField` (the vector field over a grid, by `vmap`) and `diracGan` (the trajectory under
   simultaneous or alternating steps, any `GanObjective`, an R1 weight).
+- `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
+  deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
+  standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
+  report the change of each named activation per width: flat under muP, growing under the standard parameterisation).
 - `training/serialise.ts`: `saveState`/`loadState` and `stateToText`/`stateFromText` (parameters and buffers as JSON
   with dtype and shape), `loadTorchStateDict` (weights exported by the oracle, with renaming).
 - `adversarial.ts`: attacks and adversarial training on any logits function: `fgsm`, `pgd` (random start inside an

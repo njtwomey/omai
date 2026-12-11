@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attentionCost, layerLinearCost } from './cost-transformer.ts'
+import { attentionCost, layerLinearCost, roofline, transformerCost, transformerFlops } from './cost-transformer.ts'
 
 /** Pairs of positions (i, j) that a pattern lets attend, counted one at a time from its rule. */
 function count(n: number, allowed: (i: number, j: number) => boolean): number {
@@ -78,5 +78,157 @@ describe('layerLinearCost', () => {
   it('splits as four projections plus two feed-forward matrices', () => {
     expect(layerLinearCost(7, 5, 2)).toBe(7 * (4 * 25 + 2 * 2 * 25))
     expect(layerLinearCost(7, 5, 0)).toBe(4 * 7 * 25)
+  })
+})
+
+describe('transformerCost', () => {
+  const llama2 = { width: 4096, layers: 32, heads: 32, ffnWidth: 11008, gated: true, vocabulary: 32000, tied: false }
+  const llama3 = {
+    width: 4096,
+    layers: 32,
+    heads: 32,
+    kvHeads: 8,
+    ffnWidth: 14336,
+    gated: true,
+    vocabulary: 128256,
+    tied: false,
+  }
+  const gpt2 = { width: 768, layers: 12, heads: 12, ffnWidth: 3072, gated: false, vocabulary: 50257, tied: true }
+  const gpt3 = { width: 12288, layers: 96, heads: 96, ffnWidth: 49152, gated: false, vocabulary: 50257, tied: true }
+
+  it('reproduces the published sizes: Llama 2 7B and Llama 3 8B exactly, GPT-2 once positions and biases are added', () => {
+    expect(transformerCost(llama2).total).toBe(6_738_415_616)
+    expect(transformerCost(llama3).total).toBe(8_030_261_248)
+    // GPT-2 small adds 1024 learned positions and the biases of attention (4 d), feed-forward (f + d) and two layer norms.
+    const positions = 1024 * 768
+    const biases = 12 * (4 * 768 + 3072 + 768) + 25 * 768
+    expect(transformerCost(gpt2).total + positions + biases).toBe(124_439_808)
+    expect(Math.abs(transformerCost(gpt3).total / 175e9 - 1)).toBeLessThan(0.005)
+  })
+
+  it('adds up: total is every component, the non-embedding count leaves out the embedding and the head, tied has no head', () => {
+    for (const shape of [llama2, llama3, gpt2]) {
+      const c = transformerCost(shape)
+      expect(c.total).toBe(c.embedding + c.attention + c.feedForward + c.norms + c.head)
+      expect(c.nonEmbedding).toBe(c.attention + c.feedForward + c.norms)
+    }
+    expect(transformerCost(gpt2).head).toBe(0)
+    expect(transformerCost(llama2).head).toBe(32000 * 4096)
+    expect(transformerCost({ ...gpt2, tied: false }).head).toBe(50257 * 768)
+  })
+
+  it('differs by one matrix per layer when gated, and by the key-value projections of the dropped heads when grouped', () => {
+    const plain = transformerCost({ ...llama2, gated: false })
+    expect(transformerCost(llama2).feedForward - plain.feedForward).toBe(32 * 4096 * 11008)
+    const grouped = transformerCost({ ...llama2, kvHeads: 8 })
+    // Each layer drops 2 (h - g) d_h d key and value parameters.
+    expect(transformerCost(llama2).attention - grouped.attention).toBe(32 * 2 * (32 - 8) * 128 * 4096)
+    expect(transformerCost({ ...llama2, kvHeads: 1 }).attention).toBe(32 * (2 * 4096 * 4096 + 2 * 4096 * 128))
+  })
+
+  it('takes the head width from headDim when it is not width / heads', () => {
+    const wide = transformerCost({ ...llama2, headDim: 256 })
+    expect(wide.attention).toBe(32 * (4096 * 32 * 256 * 2 + 2 * 4096 * 32 * 256))
+  })
+
+  it('refuses sizes that are not positive integers, heads that do not divide the width, and key-value heads that do not divide the heads', () => {
+    expect(() => transformerCost({ ...llama2, width: 0 })).toThrow(/width/)
+    expect(() => transformerCost({ ...llama2, layers: 2.5 })).toThrow(/layers/)
+    expect(() => transformerCost({ ...llama2, heads: 7 })).toThrow(/headDim/)
+    expect(() => transformerCost({ ...llama2, kvHeads: 5 })).toThrow(/key-value heads/)
+  })
+})
+
+describe('transformerFlops', () => {
+  const llama2 = { width: 4096, layers: 32, heads: 32, ffnWidth: 11008, gated: true, vocabulary: 32000, tied: false }
+  const plain = { width: 64, layers: 3, heads: 4, ffnWidth: 256, gated: false, vocabulary: 100, tied: false }
+
+  it('is two FLOPs per weight of the matrices with no keys: 2 (parameters - embedding - norms) for an untied model', () => {
+    const c = transformerCost(llama2)
+    expect(transformerFlops(llama2, { keys: 0 }).total).toBe(2 * (c.total - c.embedding - c.norms))
+    // Tied: the head still multiplies by the shared matrix.
+    const tied = { ...llama2, tied: true }
+    const t = transformerCost(tied)
+    expect(transformerFlops(tied, { keys: 0 }).total).toBe(
+      2 * (t.nonEmbedding - t.norms + tied.vocabulary * tied.width),
+    )
+  })
+
+  it('grows linearly in the keys by 4 L keys h d_h in the scores alone', () => {
+    const base = transformerFlops(plain, { keys: 0 })
+    expect(base.scores).toBe(0)
+    for (const keys of [1, 17, 100.5]) {
+      const f = transformerFlops(plain, { keys })
+      expect(f.scores).toBeCloseTo(4 * 3 * keys * 4 * 16, 9)
+      expect(f.total - base.total).toBeCloseTo(f.scores, 9)
+      expect(f.projections).toBe(base.projections)
+    }
+  })
+
+  it('agrees with attentionCost: the scores summed over a causal sequence are 2 L the multiply-adds of a window of n', () => {
+    const n = 12
+    let summed = 0
+    for (let k = 1; k <= n; k++) summed += transformerFlops(plain, { keys: k }).scores
+    const macs = attentionCost('window', n, { window: n, width: 4 * 16 }).multiplyAdds
+    expect(summed).toBe(2 * 3 * macs)
+  })
+
+  it('agrees with layerLinearCost: projections and feed-forward per layer are 2 (4 + 2 r) d^2 for a plain block of ratio r', () => {
+    const f = transformerFlops(plain, { keys: 0 })
+    expect(f.projections + f.feedForward).toBe(2 * 3 * layerLinearCost(1, 64, 4))
+  })
+
+  it('counts the grouped-query projections: dropping key-value heads only reduces the projections', () => {
+    const a = transformerFlops(plain, { keys: 5 })
+    const b = transformerFlops({ ...plain, kvHeads: 1 }, { keys: 5 })
+    expect(a.projections - b.projections).toBe(2 * 3 * 2 * (4 - 1) * 16 * 64)
+    expect(b.scores).toBe(a.scores)
+    expect(b.feedForward).toBe(a.feedForward)
+  })
+
+  it('refuses a negative or infinite number of keys', () => {
+    expect(() => transformerFlops(plain, { keys: -1 })).toThrow(/keys/)
+    expect(() => transformerFlops(plain, { keys: Number.POSITIVE_INFINITY })).toThrow(/keys/)
+  })
+})
+
+describe('roofline', () => {
+  const h100 = { peakFlops: 989e12, bandwidth: 3.35e12 }
+
+  it('takes the longer of the compute time and the memory time, and names the resource', () => {
+    const memory = roofline({ flops: 1e9, bytes: 1e9 }, h100)
+    expect(memory.bound).toBe('memory')
+    expect(memory.time).toBeCloseTo(1e9 / 3.35e12, 18)
+    expect(memory.intensity).toBe(1)
+    expect(memory.ridge).toBeCloseTo(989e12 / 3.35e12, 9)
+    const compute = roofline({ flops: 1e15, bytes: 1e9 }, h100)
+    expect(compute.bound).toBe('compute')
+    expect(compute.time).toBeCloseTo(1e15 / 989e12, 9)
+    expect(compute.computeTime).toBeGreaterThan(compute.memoryTime)
+  })
+
+  it('switches bound at the ridge point: intensity above peak / bandwidth is compute bound', () => {
+    const ridge = h100.peakFlops / h100.bandwidth
+    expect(roofline({ flops: ridge * 1.01e9, bytes: 1e9 }, h100).bound).toBe('compute')
+    expect(roofline({ flops: ridge * 0.99e9, bytes: 1e9 }, h100).bound).toBe('memory')
+    expect(roofline({ flops: ridge * 1e9, bytes: 1e9 }, h100).bound).toBe('memory')
+  })
+
+  it('finds decoding one token of a 7B model in 16 bits memory bound at an intensity of about 1', () => {
+    const llama2 = { width: 4096, layers: 32, heads: 32, ffnWidth: 11008, gated: true, vocabulary: 32000, tied: false }
+    const c = transformerCost(llama2)
+    const flops = transformerFlops(llama2, { keys: 1 }).total
+    // Every weight is read once (the embedding lookup reads one row), two bytes each.
+    const bytes = 2 * (c.nonEmbedding + c.head)
+    const r = roofline({ flops, bytes }, h100)
+    expect(r.bound).toBe('memory')
+    expect(r.intensity).toBeCloseTo(1, 1)
+    expect(r.time).toBeCloseTo(bytes / 3.35e12, 12)
+  })
+
+  it('refuses negative work and a device with a non-positive rate', () => {
+    expect(() => roofline({ flops: -1, bytes: 1 }, h100)).toThrow(/non-negative/)
+    expect(() => roofline({ flops: 1, bytes: 1 }, { peakFlops: 0, bandwidth: 1 })).toThrow(/positive/)
+    expect(() => roofline({ flops: 1, bytes: 1 }, { peakFlops: 1, bandwidth: -1 })).toThrow(/positive/)
   })
 })
