@@ -5131,6 +5131,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   layers, heads, key-value heads, gated or plain feed-forward, vocabulary, tied or untied head), `transformerFlops`
   (multiply-adds times two per token: linear layers, the attention scores over `keys` cached positions, the head) and
   `roofline` (compute time against memory time on a device, the bound and the ridge point).
+- `reservoir.ts`: echo state networks (reservoir computing): `reservoir` (Gaussian recurrent weights, a chosen density, rescaled to a
+  chosen spectral radius by `eigvals`; uniform input weights on a bias and the inputs), `reservoirStates` (the leaky tanh update over
+  `scan`), `esnFit` (ridge readout on the features [1, u, x] after a washout, normal equations with `solve`), `esnPredict` and
+  `esnGenerate` (teacher forced or free running past the data).
 - `swag.ts`: SWAG (stochastic weight averaging Gaussian): `swagState`, `swagCollect` (running mean, mean square and the
   last deviations), `swagVariance`, `swagCovariance` (dense, small models), `swagSample` (diagonal plus low-rank, or
   diagonal), `swagAlgorithm` (collection along any constant-step optimiser, as a stepped algorithm with the mean and
