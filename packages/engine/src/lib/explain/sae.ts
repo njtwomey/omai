@@ -20,7 +20,6 @@ import {
   matmul,
   mean,
   mul,
-  oneHot,
   primalOf,
   relu,
   square,
@@ -29,7 +28,6 @@ import {
   type Tensor,
   type TensorLike,
   toFlat,
-  topk,
   type Value,
 } from '../tensor/index.ts'
 import {
@@ -41,6 +39,7 @@ import {
   stateToJson,
   tensor as tensorSource,
 } from '../trace/index.ts'
+import { topkMask } from './_sparse-code.ts'
 
 /** The parameters of a sparse autoencoder: an encoder `[d, h]` with bias `[h]`, a decoder (the dictionary) `[h, d]` and `[d]`. */
 export interface SaeParams {
@@ -116,15 +115,6 @@ const rowsNormalised = (m: Float64Array, rows: number, cols: number): Float64Arr
     for (let j = 0; j < cols; j++) out[i * cols + j] = (m[i * cols + j] as number) / norm
   }
   return out
-}
-
-/**
- * The mask keeping each row's `k` largest entries (ties to the lower index). The indices come from `topk`, a bounded
- * heap selection (O(h log k) per row, no sort of the row), and the mask is the sum of their one-hot rows.
- */
-function topkMask(pre: Value, k: number): Value {
-  const h = pre.shape[1] ?? 1
-  return sum(oneHot(topk(primalOf(pre), k, -1).indices, h), 1)
 }
 
 function code(p: SaeParams, x: Value, mode: 'l1' | 'topk', k: number): Value {

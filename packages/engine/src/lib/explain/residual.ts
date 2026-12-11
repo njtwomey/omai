@@ -13,6 +13,7 @@ import {
   type blocks,
   type GroupedQueryAttention,
   linear,
+  type Module,
   type Params,
   rotaryAngles,
   splitHeads,
@@ -22,18 +23,20 @@ import {
   asTensor,
   div,
   fromStorage,
+  matmul,
   mean,
   mul,
   reshape,
   sliceAxis,
   sqrt,
   square,
-  stack,
+  stack as stackValues,
   sub,
   sum,
   type TensorLike,
   take,
   toFlat,
+  transpose,
   type Value,
   zeros,
 } from '../tensor/index.ts'
@@ -45,9 +48,10 @@ export type TokenRows = readonly (readonly number[])[]
  * A place where a component writes into the residual stream (or where the stream itself can be read):
  * `embed` (token embeddings), `layer<i>.head<h>` (head h's contribution to the stream, after the output projection),
  * `layer<i>.attn` (the attention sub-block's output, the sum of its heads and the output bias), `layer<i>.mid` (the
- * stream after attention), `layer<i>.mlp` (the feed-forward output) and `layer<i>.out` (the stream after the block).
+ * stream after attention), `layer<i>.mlpin` (the normalised stream the feed-forward block reads), `layer<i>.mlp` (the
+ * feed-forward output) and `layer<i>.out` (the stream after the block).
  */
-export type Site = 'embed' | `layer${number}.${'head' | 'attn' | 'mid' | 'mlp' | 'out'}${number | ''}`
+export type Site = 'embed' | `layer${number}.${'head' | 'attn' | 'mid' | 'mlpin' | 'mlp' | 'out'}${number | ''}`
 
 /** A hook sees a site and its activation and returns a replacement (or nothing, to leave it). */
 export type SiteHook = (site: string, value: Value) => Value | undefined
@@ -78,6 +82,29 @@ export interface ResidualRunOptions {
   readonly readouts?: boolean
 }
 
+/** What a normalisation layer does to a vector, as a linear map once its scale is frozen. */
+export interface NormParts {
+  /** The learned gain `[D]` (none for a plain normalisation). */
+  readonly weight: Value | undefined
+  readonly eps: number
+  /** Layer normalisation subtracts the mean first; RMS normalisation does not. */
+  readonly centre: boolean
+}
+
+/** One block's frozen linear pieces. */
+export interface BlockCircuit {
+  /** `W_V W_O` of every query head `[H, D, D]`: with a head's attention row `A`, the head writes `A (n(x) M_h)` (row-vector convention; biases left out). */
+  readonly ov: Value
+  readonly attnNorm: NormParts
+  readonly ffnNorm: NormParts
+}
+
+/** The frozen pieces of the forward pass that circuit tracing needs. */
+export interface CircuitParts {
+  readonly blocks: readonly BlockCircuit[]
+  readonly finalNorm: NormParts | undefined
+}
+
 /** A transformer opened along its residual stream. */
 export interface ResidualModel {
   readonly numLayers: number
@@ -100,6 +127,8 @@ export interface ResidualModel {
   finalNorm(x: Value, reference: Value): Value
   /** The final normalisation's bias `[D]`, if it has one: its own constant contribution to the logits. */
   readonly finalNormBias: Value | undefined
+  /** The gains, scales and value-output maps that make the forward pass linear in the stream once attention patterns and normalisation scales are frozen. */
+  circuit(): CircuitParts
 }
 
 /**
@@ -142,7 +171,7 @@ function tokensTensor(tokens: TokenRows): Value {
  * import { key } from 'omai-engine/random'
  * const lm = new blocks.TransformerLM(7, 8, 2, 2, { key: key(0) })
  * const m = residualModel(lm)
- * [m.numLayers, m.sites.length, m.run([[1, 2, 3]]).logits.shape] // => [2, 13, [1, 3, 7]]
+ * [m.numLayers, m.sites.length, m.run([[1, 2, 3]]).logits.shape] // => [2, 15, [1, 3, 7]]
  * ```
  */
 export function residualModel(lm: blocks.TransformerLM, params: Params = lm.params): ResidualModel {
@@ -163,7 +192,7 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
   const sites: string[] = ['embed']
   layers.forEach((_, i) => {
     for (let h = 0; h < numHeads; h++) sites.push(headSite(i, h))
-    sites.push(`layer${i}.attn`, `layer${i}.mid`, `layer${i}.mlp`, `layer${i}.out`)
+    sites.push(`layer${i}.attn`, `layer${i}.mid`, `layer${i}.mlpin`, `layer${i}.mlp`, `layer${i}.out`)
   })
 
   const unembed = (r: Value): Value => {
@@ -187,6 +216,37 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
     numLayers: layers.length,
     finalNorm,
     finalNormBias: normParams['bias'] as Value | undefined,
+    circuit: () => {
+      const parts = (m: Module, p: Params): NormParts => ({
+        weight: p['weight'] as Value | undefined,
+        eps: (m as { eps?: number }).eps ?? 1e-6,
+        centre: m.kind === 'LayerNorm',
+      })
+      return {
+        blocks: layers.map((block, i) => {
+          const bp = blockParams(i)
+          const attn = block.part<GroupedQueryAttention>('attn')
+          const ap = (bp['attn'] ?? {}) as Params
+          const wv = (ap['v_proj'] as Params)['weight'] as Value
+          const wo = (ap['o_proj'] as Params)['weight'] as Value
+          const group = attn.numHeads / attn.numKvHeads
+          const hd = attn.headDim
+          const ov = Array.from({ length: attn.numHeads }, (_, h) => {
+            const g = Math.floor(h / group)
+            return matmul(
+              transpose(sliceAxis(wv, 0, g * hd, (g + 1) * hd)),
+              transpose(sliceAxis(wo, 1, h * hd, (h + 1) * hd)),
+            )
+          })
+          return {
+            ov: stackValues(ov),
+            attnNorm: parts(block.part('attn_norm'), (bp['attn_norm'] ?? {}) as Params),
+            ffnNorm: parts(block.part('ffn_norm'), (bp['ffn_norm'] ?? {}) as Params),
+          }
+        }),
+        finalNorm: normModule === undefined ? undefined : parts(normModule, normParams),
+      }
+    },
     numHeads,
     headDim,
     dim: lm.dim,
@@ -218,7 +278,10 @@ export function residualModel(lm: blocks.TransformerLM, params: Params = lm.para
         })
         const attnOut = visit(`layer${i}.attn`, out)
         const mid = visit(`layer${i}.mid`, add(h, attnOut))
-        const ffnIn = block.part('ffn_norm').apply((bp['ffn_norm'] ?? {}) as Params, mid) as Value
+        const ffnIn = visit(
+          `layer${i}.mlpin`,
+          block.part('ffn_norm').apply((bp['ffn_norm'] ?? {}) as Params, mid) as Value,
+        )
         const mlp = visit(`layer${i}.mlp`, block.part('ffn').apply((bp['ffn'] ?? {}) as Params, ffnIn) as Value)
         h = visit(`layer${i}.out`, add(mid, mlp))
         residual.push(h)
@@ -300,7 +363,7 @@ function headAttention(block: blocks.TransformerBlock): HeadAttention {
           const written = linear(vh, sliceAxis(wo, 1, h * attn.headDim, (h + 1) * attn.headDim))
           return sqrt(sum(square(written), -1))
         })
-        readout = { weights: result.weights, valueNorms: stack(norms, 1) }
+        readout = { weights: result.weights, valueNorms: stackValues(norms, 1) }
       }
       return { contributions, bias: o['bias'] as Value | undefined, readout }
     },
