@@ -2,17 +2,31 @@
  * Explicit feature maps that approximate a kernel by an inner product of finite feature vectors, so kernel methods
  * scale to large data: random Fourier and orthogonal random features (Rahimi and Recht), the Nystrom approximation from
  * landmarks, additive and skewed chi-square samplers, tensor and polynomial count sketches (as scikit-learn's
- * kernel_approximation), and the errors of the approximate Gram matrix.
+ * kernel_approximation), and the errors of the approximate Gram matrix. The Nystrom landmarks are drawn uniformly, by
+ * ridge leverage score (`landmarks.ts`) or as k-means centroids.
  */
 
 import { assertFinite, OmaiError } from '../base/index.ts'
 import { type ContextOptions, resolveKey } from '../context/index.ts'
 import { fft, ifft } from '../numerics/fourier/index.ts'
 import { qr, svd, svdvals } from '../numerics/linalg/index.ts'
-import { cauchy, chisquare, foldIn, gamma, type Key, normal, permutation, randint, uniform } from '../random/index.ts'
+import { kmeansCodebook } from '../numerics/spatial/index.ts'
+import {
+  cauchy,
+  chisquare,
+  choice,
+  foldIn,
+  gamma,
+  type Key,
+  normal,
+  permutation,
+  randint,
+  uniform,
+} from '../random/index.ts'
 import {
   abs,
   add,
+  argmin,
   cMul,
   concat,
   cos,
@@ -49,6 +63,7 @@ import {
   where,
 } from '../tensor/index.ts'
 import { asRows, type Kernel } from './kernel.ts'
+import { recursiveRidgeLeverageScores, ridgeLeverageScores } from './landmarks.ts'
 
 /** An explicit feature map z(x), with z(x) . z(y) approximating (or equal to) a kernel k(x, y). */
 export interface FeatureMap {
@@ -242,23 +257,38 @@ export function orthogonalRandomFeatures(options: OrthogonalRandomOptions): Rand
   return fourierMap('orthogonal-random', weights, offset, 1)
 }
 
+/** How {@link nystroem} chooses its landmarks. */
+export type NystroemSampling = 'uniform' | 'ridge-leverage' | 'recursive-leverage' | 'kmeans'
+
 /** A fitted Nyström map. */
 export interface Nystroem extends FeatureMap {
   readonly kernel: Kernel
-  /** The landmark points `[c, d]`. */
+  /** The landmark points `[c, d]`: rows of the data, or the centroids for `kmeans`. */
   readonly components: Value
-  /** Their row indices in the fitting data. */
+  /** Their row indices in the fitting data (for `kmeans`, the row nearest to each centroid). */
   readonly componentIndices: readonly number[]
   /** K_cc^(-1/2) `[c, c]` (scikit-learn's normalization_). */
   readonly normalization: Value
+  /** How the landmarks were chosen (`uniform` also when the indices were given). */
+  readonly sampling: NystroemSampling
+  /** The ridge leverage scores `[n]` the landmarks were drawn by (the two leverage modes only). */
+  readonly scores?: Tensor<'float64'>
 }
 
 /** Options of {@link nystroem}. */
 export interface NystroemOptions extends ContextOptions {
   /** The number of landmarks (default 100, at most the number of points). */
   readonly nComponents?: number
-  /** Landmark row indices (default: a random subset). */
+  /** Landmark row indices (default: a random subset). Not together with `sampling`. */
   readonly indices?: readonly number[]
+  /**
+   * How the landmarks are drawn (default `'uniform'`): `'ridge-leverage'` without replacement with probability
+   * proportional to the exact ridge leverage scores (needs the whole Gram matrix), `'recursive-leverage'` the same
+   * with scores estimated without it, `'kmeans'` the centroids of a k-means clustering of the points.
+   */
+  readonly sampling?: NystroemSampling
+  /** The ridge penalty of the leverage scores (default 1, as `kernelRidge`'s `alpha`). */
+  readonly lambda?: number
 }
 
 /**
@@ -266,32 +296,48 @@ export interface NystroemOptions extends ContextOptions {
  * z(x) = K_cc^(-1/2) k(C, x), so that z(x) . z(y) = k(x, C) K_cc^+ k(C, y), the kernel projected onto the span of the
  * landmarks. K_cc^(-1/2) comes from its SVD with singular values clipped at 1e-12, as scikit-learn.
  *
- * @param kernel - Any kernel.
+ * The landmarks are a uniform draw (scikit-learn's), or by `sampling` drawn in proportion to the ridge leverage scores
+ * of the points, which favours the points in sparse regions that a uniform draw misses (`'ridge-leverage'`, exact,
+ * from the whole Gram matrix, as Alaoui and Mahoney; `'recursive-leverage'`, estimated without it, as Musco and Musco),
+ * or the centroids of a k-means clustering of the points (`'kmeans'`, Zhang, Tsang and Kwok).
+ *
+ * @param kernel - Any kernel (a positive semi-definite one for the leverage modes).
  * @param x - The data `[n, d]` to draw landmarks from.
- * @param options - Number of landmarks or their indices, and the key.
+ * @param options - Number of landmarks or their indices, `sampling`, `lambda` and the key.
  * @returns The fitted map.
- * @throws OmaiError `value` for a number of landmarks that is not a positive integer, or landmark indices outside the rows.
+ * @throws OmaiError `value` for a number of landmarks that is not a positive integer, landmark indices outside the rows,
+ *   indices together with a `sampling`, or a penalty `lambda` that is not positive and finite.
  * @concept random-features
  * @reference C. K. I. Williams and M. Seeger, Using the Nyström method to speed up kernel machines (NeurIPS 2001).
+ * @reference A. El Alaoui and M. W. Mahoney, Fast randomized kernel ridge regression with statistical guarantees (NeurIPS 2015).
+ * @reference C. Musco and C. Musco, Recursive sampling for the Nystrom method (NeurIPS 2017).
+ * @reference K. Zhang, I. W. Tsang and J. T. Kwok, Improved Nyström low-rank approximation and error analysis (ICML 2008).
  * @example
  * ```ts
- * import { linearKernel, nystroem } from 'omai-engine/kernels'
+ * import { linearKernel, nystroem, rbfKernel } from 'omai-engine/kernels'
+ * import { key } from 'omai-engine/random'
  * nystroem(linearKernel(), [[1, 0], [0, 1], [1, 1]], { indices: [0, 1] }).transform([[2, 3]]).shape // => [1, 2]
+ * // Landmarks drawn in proportion to their ridge leverage scores.
+ * const x = [[0], [0.1], [0.2], [0.3], [5]]
+ * nystroem(rbfKernel(), x, { nComponents: 2, key: key(0), sampling: 'ridge-leverage' }).componentIndices.length // => 2
  * ```
  */
 export function nystroem(kernel: Kernel, x: TensorLike, options: NystroemOptions = {}): Nystroem {
   const { rows } = asRows(x, 'nystroem')
   const n = rows.shape[0] ?? 0
+  const sampling = options.sampling ?? 'uniform'
   if (options.indices !== undefined) {
+    if (options.sampling !== undefined)
+      throw new OmaiError('value', 'nystroem: give the landmark indices or a sampling, not both')
     for (const i of options.indices) {
       if (!Number.isInteger(i) || i < 0 || i >= n)
         throw new OmaiError('value', `nystroem: landmark ${i} is not a row in [0, ${n})`)
     }
   } else positiveInteger('nystroem', 'nComponents', options.nComponents ?? 100)
-  const indices =
-    options.indices ??
-    Array.from(permutation(resolveKey(options, 'nystroem'), n).data).slice(0, Math.min(n, options.nComponents ?? 100))
-  const components = take(rows, fromStorage(Int32Array.from(indices), [indices.length], 'int32'), 0)
+  const count = Math.min(n, options.nComponents ?? 100)
+  const chosen = chooseLandmarks(kernel, rows, sampling, count, options)
+  const indices = options.indices ?? chosen.indices
+  const components = chosen.points ?? take(rows, fromStorage(Int32Array.from(indices), [indices.length], 'int32'), 0)
   const { u, s, vh } = svd(kernel.k(components))
   const clipped = toFlat(primalOf(s)).map((v) => 1 / Math.sqrt(Math.max(v, 1e-12)))
   const normalization = matmul(mul(u, fromStorage(Float64Array.from(clipped), [clipped.length], 'float64')), vh)
@@ -301,11 +347,40 @@ export function nystroem(kernel: Kernel, x: TensorLike, options: NystroemOptions
     components,
     componentIndices: indices,
     normalization,
+    sampling,
+    ...(chosen.scores === undefined ? {} : { scores: chosen.scores }),
     transform(points: TensorLike): Value {
       const r = asRows(points, 'nystroem')
       return finish(matmul(kernel.k(r.rows, components), swapaxes(normalization, 0, 1)), r.single)
     },
   }
+}
+
+/** The landmarks of {@link nystroem} by a sampling: their row indices, the points when they are not rows (centroids), the scores drawn by. */
+function chooseLandmarks(
+  kernel: Kernel,
+  rows: Value,
+  sampling: NystroemSampling,
+  count: number,
+  options: NystroemOptions,
+): { readonly indices: number[]; readonly points?: Value; readonly scores?: Tensor<'float64'> } {
+  if (options.indices !== undefined) return { indices: [] }
+  const k = resolveKey(options, 'nystroem')
+  const n = rows.shape[0] ?? 0
+  if (sampling === 'uniform') return { indices: Array.from(permutation(k, n).data).slice(0, count) }
+  if (sampling === 'kmeans') {
+    const centroids = kmeansCodebook(rows, count, { key: k }).centroids
+    // The row nearest to each centroid, as a reference to the data; the centroids themselves are the landmarks.
+    const cross = matmul(centroids, swapaxes(rows, 0, 1))
+    const away = add(sub(sum(square(centroids), 1, true), mul(cross, 2)), swapaxes(sum(square(rows), 1, true), 0, 1))
+    return { indices: Array.from(toFlat(argmin(away, 1))), points: centroids }
+  }
+  const lambda = finiteAbove('nystroem', 'lambda', options.lambda ?? 1, 0, true)
+  const scores =
+    sampling === 'ridge-leverage'
+      ? ridgeLeverageScores(kernel, rows, lambda)
+      : recursiveRidgeLeverageScores(kernel, rows, { lambda, key: foldIn(k, 0) })
+  return { indices: Array.from(choice(foldIn(k, 1), n, count, { replace: false, weights: scores }).data), scores }
 }
 
 /** Options of {@link additiveChi2Sampler}. */

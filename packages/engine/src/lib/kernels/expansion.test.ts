@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { expectConformant } from '../../testing/check.ts'
 import { createContext } from '../context/index.ts'
 import { key, normal, uniform } from '../random/index.ts'
-import { matmul, mul, swapaxes, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
+import { item, matmul, mul, square, sub, sum, swapaxes, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
 import {
   additiveChi2Kernel,
   additiveChi2Sampler,
@@ -14,6 +14,7 @@ import {
   laplacianKernel,
   linearKernel,
   maternKernel,
+  type Nystroem,
   nystroem,
   orthogonalRandomFeatures,
   periodicKernel,
@@ -22,6 +23,7 @@ import {
   randomFourierFeatures,
   rationalQuadraticKernel,
   rbfKernel,
+  ridgeLeverageScores,
   scaleKernel,
   skewedChi2Kernel,
   skewedChi2Sampler,
@@ -143,6 +145,102 @@ describe('Nyström', () => {
     const kernel = linearKernel()
     const map = nystroem(kernel, X, { nComponents: 6, key: key(1) })
     expect(approximationError(kernel.k(X), approximateGram(map, X)).relative).toBeLessThan(1e-9)
+  })
+})
+
+describe('Nyström landmark sampling', () => {
+  // 240 inputs crowd into [-5, -1] and 60 spread over the rest of [-5, 5].
+  const crowded = Array.from({ length: 300 }, (_, i) =>
+    i < 240 ? [-5 + 4 * ((i * 0.618034) % 1)] : [-1 + 6 * (((i - 240) * 0.618034) % 1)],
+  )
+  const kernel = rbfKernel({ lengthScale: 1 })
+  const lambda = 0.5
+  const scoresOf = (map: Nystroem): number[] => {
+    if (map.scores === undefined) throw new Error('the landmarks were not drawn by scores')
+    return toFlat(map.scores)
+  }
+  const modes = ['uniform', 'ridge-leverage', 'recursive-leverage', 'kmeans'] as const
+  const draws = [0, 1, 2, 3, 4, 5]
+  const exactGram = kernel.k(crowded)
+  const frobenius = (v: Value): number => Math.sqrt(item(sum(square(v))))
+  const study = (sampling: (typeof modes)[number]): { error: number; sparse: number } => {
+    const maps = draws.map((s) => nystroem(kernel, crowded, { nComponents: 12, key: key(s), sampling, lambda }))
+    return {
+      error: mean(maps.map((m) => frobenius(sub(exactGram, approximateGram(m, crowded))) / frobenius(exactGram))),
+      sparse: mean(maps.map((m) => m.componentIndices.filter((i) => i >= 240).length / 12)),
+    }
+  }
+  type Study = Record<(typeof modes)[number], ReturnType<typeof study>>
+  let memo: Study | undefined
+  // Six draws of each sampling, computed on first use.
+  const results = (): Study => {
+    memo ??= Object.fromEntries(modes.map((m) => [m, study(m)])) as Study
+    return memo
+  }
+
+  it('draws the default landmarks as before: uniform, without replacement, the same under a key', () => {
+    const a = nystroem(kernel, crowded, { nComponents: 12, key: key(3) })
+    const b = nystroem(kernel, crowded, { nComponents: 12, key: key(3), sampling: 'uniform' })
+    expect(a.sampling).toBe('uniform')
+    expect(b.componentIndices).toEqual(a.componentIndices)
+    expect(new Set(a.componentIndices).size).toBe(12)
+    expect(a.scores).toBeUndefined()
+  })
+
+  it('the leverage modes favour the sparse region and give the kernel back with less error than a uniform draw', () => {
+    // Uniform landmarks fall in the sparse region in proportion to its 20% of the points; leverage ones about twice as often.
+    expect(results().uniform.sparse).toBeLessThan(0.3)
+    expect(results()['ridge-leverage'].sparse).toBeGreaterThan(0.35)
+    expect(results()['recursive-leverage'].sparse).toBeGreaterThan(0.35)
+    expect(results()['ridge-leverage'].error).toBeLessThan(0.75 * results().uniform.error)
+    expect(results()['recursive-leverage'].error).toBeLessThan(0.75 * results().uniform.error)
+  })
+
+  it('returns the scores it drew by, equal to the ridge leverage scores for the exact mode', () => {
+    const exact = nystroem(kernel, crowded, { nComponents: 12, key: key(1), sampling: 'ridge-leverage', lambda })
+    expect(scoresOf(exact)).toEqual(toFlat(ridgeLeverageScores(kernel, crowded, lambda)))
+    expect(new Set(exact.componentIndices).size).toBe(12)
+    const estimated = nystroem(kernel, crowded, {
+      nComponents: 12,
+      key: key(1),
+      sampling: 'recursive-leverage',
+      lambda,
+    })
+    expect(estimated.scores?.shape).toEqual([300])
+    // The estimate follows the exact scores point by point, to a constant factor.
+    const reference = scoresOf(exact)
+    scoresOf(estimated).forEach((v, i) => {
+      expect(v / (reference[i] ?? 1)).toBeGreaterThan(0.5)
+      expect(v / (reference[i] ?? 1)).toBeLessThan(2)
+    })
+  })
+
+  it('k-means landmarks are centroids: a kernel of three tight clusters is reproduced from three of them', () => {
+    const clusters = Array.from(
+      { length: 30 },
+      (_, i) =>
+        [
+          [0, 0],
+          [6, 0],
+          [3, 5],
+        ][i % 3]?.map((c, j) => c + 0.01 * Math.sin(7 * i + j)) ?? [],
+    )
+    const map = nystroem(kernel, clusters, { nComponents: 3, key: key(0), sampling: 'kmeans' })
+    expect(approximationError(kernel.k(clusters), approximateGram(map, clusters)).relative).toBeLessThan(1e-3)
+    expect(map.sampling).toBe('kmeans')
+    // The landmarks are the centroids, not rows; componentIndices names the row nearest to each.
+    expect(map.components.shape).toEqual([3, 2])
+    expect(new Set(map.componentIndices.map((i) => i % 3)).size).toBe(3)
+    // And on the crowded inputs they beat every sampling of rows by a wide margin.
+    expect(results().kmeans.error).toBeLessThan(0.25 * results().uniform.error)
+  })
+
+  it('refuses indices together with a sampling, and a leverage penalty that is not positive', () => {
+    expect(() => nystroem(kernel, crowded, { indices: [0, 1], sampling: 'kmeans' })).toThrow(/not both/)
+    expect(() =>
+      nystroem(kernel, crowded, { nComponents: 4, key: key(0), sampling: 'ridge-leverage', lambda: 0 }),
+    ).toThrow(/lambda/)
+    expect(nystroem(kernel, crowded, { indices: [0, 1] }).sampling).toBe('uniform')
   })
 })
 

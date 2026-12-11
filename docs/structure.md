@@ -2316,9 +2316,12 @@ import with the installed jax)
   `wlSubtreeFeatures`, `wlSubtreeKernel`), chi-square (`chi2Distance`, `chi2Kernel`, `additiveChi2Kernel`,
   `skewedChi2Kernel`), `histogramIntersectionKernel`.
 - `expansion.ts`: `FeatureMap`; `randomFourierFeatures` (spectral samplers for RBF, Matérn, exponential, Laplacian,
-  rational quadratic, scaled kernels, or given draws), `orthogonalRandomFeatures`, `nystroem`, `additiveChi2Sampler`,
+  rational quadratic, scaled kernels, or given draws), `orthogonalRandomFeatures`, `nystroem` (landmarks `uniform`, by
+  `ridge-leverage` or `recursive-leverage` score, or the `kmeans` centroids), `additiveChi2Sampler`,
   `skewedChi2Sampler`, `polynomialCountSketch`, `tensorSketch`, approximation error helpers (`approximateGram`,
   `approximationError`).
+- `landmarks.ts`: `ridgeLeverageScores` (the diagonal of K (K + lambda I)^-1) and `recursiveRidgeLeverageScores` (estimated
+  without the Gram matrix by the recursive sampling of Musco and Musco), which `nystroem` draws its landmarks by.
 - `named.ts`: kernels chosen by scikit-learn's names (`KernelChoice`: a metric name or a `Kernel`, `gamma` of `'scale'`
   or `'auto'` or a number, `degree`, `coef0`), `resolveKernel` against the training rows into plain JSON,
   `kernelMatrix`, and `kernelSpace` (the choice as knobs).
