@@ -25,6 +25,7 @@ import {
   expandDims,
   eye,
   fromStorage,
+  full,
   greater,
   greaterEqual,
   isfinite,
@@ -326,14 +327,24 @@ export interface AttentionOptions {
   readonly training?: boolean
   /** Query heads share key and value heads (grouped-query attention): repeat the key/value heads (axis -3). */
   readonly enableGqa?: boolean
+  /**
+   * An attention sink: one extra logit joined to the softmax over the keys, with a value of zero, so the sink can take
+   * weight that then reaches no output (a head with nothing to attend to can attend to nothing). A number gives every
+   * head the same logit (0 is Miller's softmax-one, `exp(s) / (1 + sum exp(s))`), a tensor of shape `[H]` one logit per
+   * head (the heads on axis -3, as for `enableGqa`; gpt-oss learns it), and any shape broadcastable to `[..., L, 1]`
+   * gives one per query. It is not scaled, soft-capped or masked.
+   */
+  readonly sink?: number | TensorLike
 }
 
 /** Result of {@link attention}: the output and the attention weights. */
 export interface AttentionResult {
   /** `[..., L, Ev]`. */
   readonly output: Value
-  /** `[..., L, S]`, each row summing to one over the attended positions. */
+  /** `[..., L, S]`, each row summing to one over the attended positions (to one less the sink's share with a sink). */
   readonly weights: Value
+  /** With a `sink`: the weight the sink took, `[..., L, 1]`. */
+  readonly sink?: Value
 }
 
 const repeatKv = (x: Value, groups: number): Value => (groups === 1 ? x : repeat(x, groups, x.shape.length - 3))
@@ -386,14 +397,41 @@ export function attention(
     if (m.dtype === 'bool') allowed = allowed === undefined ? m : logicalAnd(allowed, m)
     else scores = add(scores, m)
   }
-  let weights = allowed === undefined ? softmaxLast(scores) : maskedSoftmax(scores, allowed)
+  let weights: Value
+  let sinkShare: Value | undefined
+  if (options.sink === undefined) {
+    weights = allowed === undefined ? softmaxLast(scores) : maskedSoftmax(scores, allowed)
+  } else {
+    // The sink is one more key, always allowed, whose value is zero: softmax over the keys and the sink, then drop it.
+    const joined = concat([scores, sinkColumn(options.sink, scores)], -1)
+    const open =
+      allowed === undefined
+        ? undefined
+        : cast(concat([cast(allowed, 'float64'), full([...allowed.shape.slice(0, -1), 1], 1)], -1), 'bool')
+    const all = open === undefined ? softmaxLast(joined) : maskedSoftmax(joined, open)
+    weights = sliceAxis(all, -1, 0, s)
+    sinkShare = sliceAxis(all, -1, s, s + 1)
+  }
   if (options.dropout !== undefined && options.dropout > 0 && options.training !== false) {
     weights = dropout(weights, options.dropout, {
       training: true,
       ...(options.key === undefined ? {} : { key: options.key }),
     })
   }
-  return { output: matmul(weights, v), weights }
+  return { output: matmul(weights, v), weights, ...(sinkShare === undefined ? {} : { sink: sinkShare }) }
+}
+
+/** The sink logits as a column `[..., L, 1]` against the scores `[..., L, S]`: one per head when given as `[H]`. */
+function sinkColumn(sink: number | TensorLike, scores: Value): Value {
+  const column = zeros([...scores.shape.slice(0, -1), 1])
+  const s = fl(sink)
+  const count = s.shape[0] ?? 1
+  if (s.shape.length === 1 && count !== 1) {
+    if (scores.shape[scores.shape.length - 3] !== count)
+      throw new OmaiError('shape', `attention: ${count} sink logits need ${count} heads on axis -3 of the scores`)
+    return add(column, reshape(s, [count, 1, 1]))
+  }
+  return add(column, s)
 }
 
 const softmaxLast = (z: Value): Value => {

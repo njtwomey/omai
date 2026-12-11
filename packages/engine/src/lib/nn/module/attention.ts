@@ -260,6 +260,11 @@ export interface GroupedQueryOptions {
   readonly rope?: number | false
   /** Soft-cap the scores. */
   readonly softCap?: number
+  /**
+   * An attention sink (a zero-valued extra key, see {@link attention}): `'learned'` gives each query head a logit in the
+   * parameter `sink` (starting at 0, softmax-one), a number fixes it for every head.
+   */
+  readonly sink?: 'learned' | number
   readonly dropout?: number
   readonly key?: Key
 }
@@ -292,6 +297,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
   readonly window: number | undefined
   readonly rope: number | false
   readonly softCap: number | undefined
+  readonly sink: 'learned' | number | undefined
   readonly dropout: number
 
   constructor(embedDim: number, numHeads: number, options: GroupedQueryOptions = {}) {
@@ -307,6 +313,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
     this.window = options.window
     this.rope = options.rope === undefined ? 10000 : options.rope
     this.softCap = options.softCap
+    this.sink = options.sink
     this.dropout = options.dropout ?? 0
     this.params = this.initParams(initKey('GroupedQueryAttention', options.key))
   }
@@ -324,6 +331,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
       k_proj: lin(foldIn(key, 1), kv, e),
       v_proj: lin(foldIn(key, 2), kv, e),
       o_proj: lin(foldIn(key, 3), e, q),
+      ...(this.sink === 'learned' ? { sink: zeros([this.numHeads]) } : {}),
     }
   }
 
@@ -377,6 +385,7 @@ export class GroupedQueryAttention extends Module<GroupedQueryInput, GroupedQuer
       enableGqa: true,
       ...(mask === undefined ? {} : { mask }),
       ...(this.softCap === undefined ? {} : { softCap: this.softCap }),
+      ...(this.sink === undefined ? {} : { sink: this.sink === 'learned' ? (params['sink'] as Value) : this.sink }),
       ...(this.dropout > 0 && training
         ? { dropout: this.dropout, training, ...(ctx.key === undefined ? {} : { key: ctx.key }) }
         : {}),

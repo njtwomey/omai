@@ -167,6 +167,8 @@ export interface TransformerBlockOptions {
   readonly queryLatent?: number
   /** For `attention: 'mla'`: decode with the up-projections absorbed. */
   readonly absorb?: boolean
+  /** An attention sink in the self-attention of `attention: 'gqa'`: `'learned'` (a logit per head, starting at softmax-one) or a fixed logit. */
+  readonly sink?: 'learned' | number
   readonly key?: Key
 }
 
@@ -225,6 +227,7 @@ export class TransformerBlock extends Composite<BlockInput | Value, BlockOutput>
         bias,
         ...(cross || options.window === undefined ? {} : { window: options.window }),
         ...(options.softCap === undefined ? {} : { softCap: options.softCap }),
+        ...(cross || options.sink === undefined ? {} : { sink: options.sink }),
         key: k(i),
       })
     const cross = options.crossAttention ?? false
