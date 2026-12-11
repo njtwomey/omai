@@ -1,4 +1,4 @@
-omai-engine/agents	450	3d032f00c126
+omai-engine/agents	455	31c470fe2bc9
 omai-engine/anomaly	72	400acde8599f
 omai-engine/autodiff	57	2a00709b86ea
 omai-engine/base	88	f4092cd4244a
@@ -6,13 +6,13 @@ omai-engine/causal	145	d7654979b881
 omai-engine/cluster	189	f368d7406058
 omai-engine/context	11	172aca3d0e69
 omai-engine/covariance	183	7032e304bb0b
-omai-engine/data	245	0649b3b0b9ff
+omai-engine/data	247	771bac308b1a
 omai-engine/datasets	357	1e4aff990801
 omai-engine/datasets/outlines	14	320562518bb3
 omai-engine/decomposition	136	0cd1eae187f0
 omai-engine/distances	50	4481fd5d3da0
 omai-engine/dists	121	ab94e6e3e771
-omai-engine/dists/bijectors	49	a78babd4f2e1
+omai-engine/dists/bijectors	52	824d659dd918
 omai-engine/dists/compose	30	3db8b555b322
 omai-engine/dists/families	56	68e30859b2a0
 omai-engine/dynamics	128	5121175db7b7
@@ -45,13 +45,13 @@ omai-engine/learn/preprocessing	137	cc54202d1bc0
 omai-engine/linear	382	771aa81ee82e
 omai-engine/logic	435	babced02c9c7
 omai-engine/logic/ilp	65	e55805f239eb
-omai-engine/losses	205	9e89e9144c6b
+omai-engine/losses	208	cf0ab9a7e61e
 omai-engine/manifold	84	0e3d331d5885
 omai-engine/message-passing	414	8b5751ee2c2b
-omai-engine/metrics	345	f21b5f3652f4
+omai-engine/metrics	349	e18d7f169398
 omai-engine/mixture	42	3ac1e9f8cb18
-omai-engine/nn	872	99d7abca8dba
-omai-engine/nn/blocks	256	40561d82618c
+omai-engine/nn	962	fbedd625d076
+omai-engine/nn/blocks	266	382cf8805aee
 omai-engine/numerics/approximation	41	9d0b57241c97
 omai-engine/numerics/convolution	22	b55fba6d51e6
 omai-engine/numerics/differentiate	12	5e874ff708eb
@@ -66,7 +66,7 @@ omai-engine/numerics/roots	55	4ca0cee48512
 omai-engine/numerics/sparse	73	29fe4690a60e
 omai-engine/numerics/spatial	54	3cfc53a98d99
 omai-engine/numerics/special	79	0fdc6858191a
-omai-engine/optim	846	9457e9cf4cc2
+omai-engine/optim	861	fcd9848d3732
 omai-engine/patterns	63	d3340c16b350
 omai-engine/pgm	618	6db249c97295
 omai-engine/pgm/causal	59	1dc2cc4bcf4f
@@ -96,7 +96,7 @@ omai-engine/space	52	64cd6a08e840
 omai-engine/stats	304	c81b62977913
 omai-engine/stats/smoothing	44	df586ec06205
 omai-engine/stats/tests	170	beb80bd7b6ff
-omai-engine/stochastic	352	c2a25b5d8749
+omai-engine/stochastic	449	e4d4b5c0591d
 omai-engine/survival	103	9efd99cef0f0
 omai-engine/svm	44	b0496fde3e93
 omai-engine/symbolic	171	ea1b7caa7ab7
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	21541	de8afe631f3d
+total	21770	1b8da36ebc91

@@ -185,7 +185,7 @@ const rootMeanSquare = (v: Value): number => item(sqrt(mean(square(v))))
  * @returns For each activation name, the change at each width, in the order of `widths`.
  * @throws OmaiError with code `value` for no widths, a negative or fractional number of steps or an unknown optimiser.
  * @concept maximal-update-parameterisation
- * @index function Coordinate check: how far each activation moves in a few steps, per width, for SP or muP.
+ * @index function Coordinate check: activation change per width after a few steps, SP or muP.
  * @example
  * ```ts
  * import { coordinateCheck } from 'omai-engine/nn'

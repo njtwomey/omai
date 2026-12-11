@@ -4,6 +4,9 @@
 
 The reinforcement-learning agents, constructables over the contracts of `rl`: tabular and deep value-based learners, policy gradients and actor-critics, distributional, model-based and planning agents, offline, imitation, hierarchical, safe and exploration methods, multi-agent learners and bandit agents. All follow the agent contract of `lib/rl`, so any of them can be trained and evaluated on any environment whose spaces it supports.
 
+- function `best-of-n.ts` (file): Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:1` `omai-engine/agents`
+
+- function `bestOfN`: Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:175` `omai-engine/agents`
 - function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:98` `omai-engine/agents`
 - function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:226` `omai-engine/agents`
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:153` `omai-engine/agents`
@@ -12,6 +15,7 @@ The reinforcement-learning agents, constructables over the contracts of `rl`: ta
 - function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:225` `omai-engine/agents`
 - function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:354` `omai-engine/agents`
 - function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:329` `omai-engine/agents`
+- function `tilted`: KL-regularised optimum over a pool: base times exp(score / beta), with its KL. `src/lib/agents/best-of-n.ts:223` `omai-engine/agents`
 - function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:514` `omai-engine/agents`
 
 - estimator `fitDynamicsEnsemble`: Fit an ensemble of dynamics networks to transitions and return a control model. `src/lib/agents/learned-dynamics.ts:215` `omai-engine/agents`

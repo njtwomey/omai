@@ -14,6 +14,7 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:67` `omai-engine/data`
 - function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:133` `omai-engine/data`
 - function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:254` `omai-engine/data`
+- function `mixupBatch`: Mixup of a feature matrix: mixed rows, soft targets, lambda and partners. `src/lib/data/mixup.ts:62` `omai-engine/data`
 - function `patchMask`: Patch masks for masked image modelling: random, block-wise, grid-wise. `src/lib/data/masking.ts:109` `omai-engine/data`
 - function `spanMask`: Span masks for sequences: fixed spans from random starts or geometric runs. `src/lib/data/masking.ts:346` `omai-engine/data`
 - function `table`: A data frame of named mixed-type columns. `src/lib/data/tensors.ts:251` `omai-engine/data`

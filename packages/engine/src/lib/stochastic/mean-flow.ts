@@ -50,7 +50,7 @@ export type MeanFlowModel = (x: Value, r: Value, t: Value) => Value
  * @param t - The end times, in the same form.
  * @returns The target `[N, ...]`, held constant.
  * @concept flow-matching
- * @index function Mean-flow regression target v + (t - r)(v . grad u + d_r u) by one JVP of the model.
+ * @index function Mean-flow regression target from one JVP of the model.
  * @example
  * ```ts
  * import { meanFlowTarget } from 'omai-engine/stochastic'
