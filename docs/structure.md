@@ -2207,8 +2207,11 @@ that records the objective, gradient norm, step size and (by policy) the iterate
   `consensusAdmm` (global consensus with a shared regulariser).
 - `smo.ts`: sequential minimal optimisation (`smo`, `smoAlgorithm`) for quadratic programs with box constraints and
   one linear equality (the SVM dual family, libsvm's solver): working-set selection (maximal violating pair, second
-  order WSS3), shrinking with gradient reconstruction, libsvm's rho, traced working pairs and active sets; `svcDual`
-  (C-SVC with per-sample C) and `svrDual` (epsilon-SVR over 2n variables), `oneClassDual` and `svddDual`; `smoRho`. The
+  order WSS3), shrinking with gradient reconstruction, libsvm's rho, traced working pairs and active sets; ties among
+  equal violators go to the highest index (libsvm) or, by `tieBreak`, the lowest (Platt), and `recordBias` puts libsvm's
+  rho and Platt's b after each step in the state and on the tape; `svcDual`
+  (C-SVC with per-sample C) and `svrDual` (epsilon-SVR over 2n variables), `oneClassDual` and `svddDual`. `smo-rho.ts` is
+  `smoRho`, libsvm's threshold of a state, which the solver and its callers share. The
   solvers themselves are `_smo-core.ts` (`smoCore`, `nuSmoCore`), which read the matrix of a dual through
   `_smo-matrix.ts` (a dense matrix, or a signed, indexed view of the Gram matrix, so the signed n x n or 2n x 2n copy
   is never made); `_smo-problems.ts` states the six duals over a Gram matrix, and `svm/_dual.ts` steps them.
@@ -6276,7 +6279,7 @@ resolved kernel), so `revive` rebuilds the verbs and `fittedAt(t)` gives the mod
 - `one-class.ts`: `oneClassSvm` (nu) and `svdd` (C, at least 1/n), the signed score positive inside the learnt region;
   with a kernel of constant diagonal they are one machine (C = 1 / (nu n)).
 - `probability.ts`: `pairwiseCoupling` (libsvm's second method of Wu, Lin and Weng).
-  The duals themselves are in `optim/smo.ts` (`oneClassDual`, `svddDual`, `smoRho`) and `optim/smo-nu.ts` (`nuSmoAlgorithm`,
+  The duals themselves are in `optim/smo.ts` (`oneClassDual`, `svddDual`) and `optim/smo-rho.ts` (`smoRho`) and `optim/smo-nu.ts` (`nuSmoAlgorithm`,
   libsvm's Solver_NU: both equalities kept by moving pairs within a class; `nuSvcDual`, `nuSvrDual`, `nuRho`). Kernel
   choice by scikit-learn's names is `kernels/named.ts` (`resolveKernel`, `kernelMatrix`, `kernelSpace`).
   tests: goldens against scikit-learn on small data (support vectors, dual coefficients, intercepts, ovo and ovr decision

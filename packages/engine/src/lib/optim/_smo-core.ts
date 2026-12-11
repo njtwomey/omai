@@ -13,6 +13,7 @@ import { denseMatrix, type SmoMatrix } from './_smo-matrix.ts'
 import { TAU, updatePair } from './_smo-update.ts'
 import type { SmoOptions, SmoProblem, SmoState } from './smo.ts'
 import type { SmoNuProblem } from './smo-nu.ts'
+import { smoRho } from './smo-rho.ts'
 
 /** What `smoCore` solves: validated vectors and the matrix, whose entries are checked by the builder. */
 export interface SmoSource {
@@ -80,6 +81,9 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
   const eps = options.tol ?? 1e-3
   const secondOrder = options.selection !== 'first-order'
   const shrinking = options.shrinking ?? true
+  // Equal violations go to the last index scanned (libsvm: `>=`) or to the first (Platt: `>`).
+  const lowestFirst = options.tieBreak === 'lowest-index'
+  const recordBias = options.recordBias ?? false
   const QD = Q.diag
   // Where a row or column of a view is made; a step reads one row and two columns at most, one after the other.
   const scratch = [new Float64Array(n), new Float64Array(n)] as const
@@ -95,6 +99,22 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
     }
     return g
   }
+  // libsvm's rho over the variables in `active`, and Platt's b from the pair just updated, as the bias of a state.
+  const biasOf = (
+    a: Float64Array,
+    g: Float64Array,
+    active: readonly number[],
+    pair?: readonly [number, number],
+  ): { rho: number; plattBias?: number } => {
+    const over = (v: Float64Array): Float64Array => Float64Array.from(active, (t) => v[t] ?? 0)
+    const rho = smoRho(over(a), over(g), over(y), over(C))
+    if (pair === undefined) return { rho }
+    const [i, j] = pair
+    const free = (t: number): boolean => (a[t] ?? 0) > 0 && (a[t] ?? 0) < (C[t] ?? 0)
+    const b1 = 0 - (y[i] ?? 1) * (g[i] ?? 0)
+    const b2 = 0 - (y[j] ?? 1) * (g[j] ?? 0)
+    return { rho, plattBias: free(i) ? b1 : free(j) ? b2 : (b1 + b2) / 2 }
+  }
   const select = (
     a: Float64Array,
     g: Float64Array,
@@ -107,11 +127,12 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
     let best = Infinity
     for (const t of active) {
       if ((y[t] ?? 1) === 1) {
-        if (!upper(a, t) && -(g[t] ?? 0) >= gmax) {
-          gmax = -(g[t] ?? 0)
+        const value = -(g[t] ?? 0)
+        if (!upper(a, t) && (lowestFirst ? value > gmax : value >= gmax)) {
+          gmax = value
           iBest = t
         }
-      } else if (!lower(a, t) && (g[t] ?? 0) >= gmax) {
+      } else if (!lower(a, t) && (lowestFirst ? (g[t] ?? 0) > gmax : (g[t] ?? 0) >= gmax)) {
         gmax = g[t] ?? 0
         iBest = t
       }
@@ -130,7 +151,7 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
         const quad = (QD[i] ?? 0) + (QD[t] ?? 0) - 2 * (y[i] ?? 1) * yt * (row?.[t] ?? 0)
         score = -(diff * diff) / (quad > 0 ? quad : TAU)
       } else score = -gt
-      if (score <= best) {
+      if (lowestFirst ? score < best : score <= best) {
         best = score
         jBest = t
       }
@@ -169,28 +190,45 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
   }
   return {
     name: 'smo',
-    config: { tol: eps, selection: secondOrder ? 'second-order' : 'first-order', shrinking },
+    config: {
+      tol: eps,
+      selection: secondOrder ? 'second-order' : 'first-order',
+      shrinking,
+      tieBreak: lowestFirst ? 'lowest-index' : 'highest-index',
+      recordBias,
+    },
     schema: channels({
       metrics: {
         objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower' },
         violation: { description: 'maximal KKT violation m(a) - M(a)' },
         activeSize: { description: 'variables not shrunk' },
         support: { description: 'variables with alpha > 0' },
+        ...(recordBias
+          ? {
+              rho: { description: "libsvm's rho: the decision function is the kernel expansion minus rho" },
+              plattBias: { description: "Platt's threshold b after the step: the kernel expansion plus b" },
+            }
+          : {}),
       },
       tensors: { alpha: { role: 'param', description: 'the dual variables' } },
       messages: { workingSet: { description: 'the working pair (i, j) of a step' } },
     }),
     init: () => {
       const alpha = source.alpha0 === undefined ? new Float64Array(n) : vectorFrom(source.alpha0)
+      const grad = fullGradient(alpha)
+      const active = Array.from({ length: n }, (_, i) => i)
+      const bias = recordBias ? biasOf(alpha, grad, active) : undefined
       return {
         alpha,
-        grad: fullGradient(alpha),
-        active: Array.from({ length: n }, (_, i) => i),
+        grad,
+        active,
         violation: Infinity,
         iterations: 0,
         counter: Math.min(n, 1000) + 1,
         unshrunk: false,
         finished: false,
+        // Platt's b starts at the threshold the start already implies (0 from alpha = 0).
+        ...(bias === undefined ? {} : { rho: bias.rho, plattBias: 0 - bias.rho }),
       }
     },
     step: (state) => {
@@ -209,7 +247,13 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
         pick = select(s.alpha, grad, all)
         if (pick.violation < eps || pick.j < 0) {
           const { pair: _last, ...rest } = s
-          return { ...rest, violation: pick.violation, counter, finished: true }
+          return {
+            ...rest,
+            violation: pick.violation,
+            counter,
+            finished: true,
+            ...(recordBias ? { rho: biasOf(s.alpha, grad, all).rho } : {}),
+          }
         }
         counter = 1
       }
@@ -233,7 +277,16 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
       const columnI = Q.symmetric && pick.row !== undefined ? pick.row : Q.columnOf(i, scratch[0], s.active)
       const columnJ = Q.columnOf(j, scratch[1], s.active)
       for (const t of s.active) grad[t] = (grad[t] ?? 0) + (columnI[t] ?? 0) * di + (columnJ[t] ?? 0) * dj
-      return { ...s, alpha: a, grad, violation: pick.violation, iterations: s.iterations + 1, counter, pair: [i, j] }
+      return {
+        ...s,
+        alpha: a,
+        grad,
+        violation: pick.violation,
+        iterations: s.iterations + 1,
+        counter,
+        pair: [i, j],
+        ...(recordBias ? biasOf(a, grad, s.active, [i, j]) : {}),
+      }
     },
     done: (s) => (s.finished ? 'converged' : undefined),
     serialise: (s) => stateToJson(s),
@@ -244,6 +297,8 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
         ...(Number.isFinite(s.violation) ? { violation: s.violation } : {}),
         activeSize: s.active.length,
         support: positiveCount(s.alpha),
+        ...(s.rho === undefined ? {} : { rho: s.rho }),
+        ...(s.plattBias === undefined ? {} : { plattBias: s.plattBias }),
       },
       tensors: { alpha: { role: 'param', value: s.alpha } },
       ...(s.pair === undefined ? {} : { messages: [{ kind: 'workingSet', payload: [s.pair[0], s.pair[1]] }] }),
