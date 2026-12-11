@@ -692,6 +692,35 @@ export interface LassoCoordinateDescentOptions extends Partial<Omit<RunOptions, 
   readonly l2?: number
   /** Constrain the coefficients to be non-negative (sklearn's `positive=True`; default false). */
   readonly positive?: boolean
+  /**
+   * A positive weight per coordinate on both penalty terms, as glmnet's `penalty.factor`: the penalty is
+   * `lambda sum_j f_j |x_j| + (l2 / 2) sum_j f_j x_j^2`. Default all 1. A coordinate that is not penalised (factor 0) is
+   * for the caller to project out first; the factors must be finite and positive here.
+   */
+  readonly penaltyFactor?: TensorLike
+}
+
+/** The positive finite per-coordinate penalty factors of a coordinate descent, or undefined when there are none. */
+function penaltyFactors(given: TensorLike | undefined, k: number, who: string): Float64Array | undefined {
+  if (given === undefined) return undefined
+  const f = Float64Array.from(toVector(given, who))
+  if (f.length !== k) throw new OmaiError('shape', `${who}: ${f.length} penalty factors for ${k} coordinates`)
+  if (f.some((v) => !(v > 0) || !Number.isFinite(v)))
+    throw new OmaiError('value', `${who}: penalty factors must be positive and finite`)
+  return f
+}
+
+/** The weighted L1 norm and weighted sum of squares `sum_j f_j |x_j|` and `sum_j f_j x_j^2` (f = 1 when absent). */
+function weightedNorms(x: Float64Array, f: Float64Array | undefined): { readonly l1: number; readonly sq: number } {
+  let l1 = 0
+  let sq = 0
+  for (let j = 0; j < x.length; j++) {
+    const v = x[j] ?? 0
+    const w = f?.[j] ?? 1
+    l1 += w * Math.abs(v)
+    sq += w * v * v
+  }
+  return { l1, sq }
 }
 
 /** State of {@link lassoCoordinateDescentAlgorithm}. */
@@ -730,6 +759,7 @@ export function lassoCoordinateDescentAlgorithm(
   const yv = vector(y)
   const l2 = options.l2 ?? 0
   const positive = options.positive ?? false
+  const factor = penaltyFactors(options.penaltyFactor, d.cols, 'lassoCoordinateDescent')
   const tol = (options.tol ?? 1e-4) * ddot(yv, yv)
   // The squared column norms in one pass over the rows, each summed in row order (as ddot of the column with itself).
   const norms = new Float64Array(d.cols)
@@ -739,25 +769,26 @@ export function lassoCoordinateDescentAlgorithm(
       norms[j] = (norms[j] ?? 0) + v * v
     }
   const objective = (x: Float64Array, r: Float64Array): number => {
-    let l1 = 0
-    for (const v of x) l1 += Math.abs(v)
-    return ddot(r, r) / 2 + lambda * l1 + (l2 / 2) * ddot(x, x)
+    const { l1, sq } = weightedNorms(x, factor)
+    return ddot(r, r) / 2 + lambda * l1 + (l2 / 2) * sq
   }
   const dualityGap = (x: Float64Array, r: Float64Array): number => {
     // sklearn's gap for the elastic net (in the scaling |r|^2 / 2 + lambda |x|_1 + l2 |x|^2 / 2).
-    const xta = daxpy(-l2, x, correlations(d, r))
+    const corr = correlations(d, r)
     let dualNorm = 0
-    for (const v of xta) dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
+    for (let j = 0; j < d.cols; j++) {
+      const w = factor?.[j] ?? 1
+      const v = ((corr[j] ?? 0) - l2 * w * (x[j] ?? 0)) / w
+      dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
+    }
     const rNorm2 = ddot(r, r)
-    const wNorm2 = ddot(x, x)
+    const { l1, sq: wNorm2 } = weightedNorms(x, factor)
     let constant = 1
     let gap: number
     if (dualNorm > lambda) {
       constant = lambda / dualNorm
       gap = 0.5 * rNorm2 * (1 + constant * constant)
     } else gap = rNorm2
-    let l1 = 0
-    for (const v of x) l1 += Math.abs(v)
     gap += lambda * l1 - constant * ddot(r, yv) + 0.5 * l2 * (1 + constant * constant) * wNorm2
     return gap
   }
@@ -789,9 +820,10 @@ export function lassoCoordinateDescentAlgorithm(
         let rho = 0
         for (let i = 0; i < d.rows; i++) rho += (d.data[i * d.cols + j] ?? 0) * (r[i] ?? 0)
         rho += nj * old
+        const fj = factor?.[j] ?? 1
         const next = positive
-          ? Math.max(rho - lambda, 0) / (nj + l2)
-          : (Math.sign(rho) * Math.max(Math.abs(rho) - lambda, 0)) / (nj + l2)
+          ? Math.max(rho - lambda * fj, 0) / (nj + l2 * fj)
+          : (Math.sign(rho) * Math.max(Math.abs(rho) - lambda * fj, 0)) / (nj + l2 * fj)
         if (next !== old) {
           for (let i = 0; i < d.rows; i++) r[i] = (r[i] ?? 0) - (d.data[i * d.cols + j] ?? 0) * (next - old)
           x[j] = next
@@ -858,21 +890,18 @@ export function lassoCoordinateDescentGramAlgorithm(
     throw new OmaiError('shape', 'lassoCoordinateDescentGram: Q must be square and q of its size')
   const l2 = options.l2 ?? 0
   const positive = options.positive ?? false
+  const factor = penaltyFactors(options.penaltyFactor, k, 'lassoCoordinateDescentGram')
   const tol = (options.tol ?? 1e-4) * yty
-  const l1Of = (x: Float64Array): number => {
-    let l1 = 0
-    for (const v of x) l1 += Math.abs(v)
-    return l1
-  }
   // |r|^2 = |y|^2 - 2 x^T q + x^T Q x, from the kept Q x.
   const residual2 = (x: Float64Array, qx: Float64Array): number => yty - 2 * ddot(x, b) + ddot(x, qx)
   const objective = (x: Float64Array, qx: Float64Array): number =>
-    residual2(x, qx) / 2 + lambda * l1Of(x) + (l2 / 2) * ddot(x, x)
+    residual2(x, qx) / 2 + lambda * weightedNorms(x, factor).l1 + (l2 / 2) * weightedNorms(x, factor).sq
   const dualityGap = (x: Float64Array, qx: Float64Array): number => {
     // As the residual form, with D^T r = q - Q x and r^T y = |y|^2 - x^T q.
     let dualNorm = 0
     for (let j = 0; j < k; j++) {
-      const v = (b[j] ?? 0) - (qx[j] ?? 0) - l2 * (x[j] ?? 0)
+      const w = factor?.[j] ?? 1
+      const v = ((b[j] ?? 0) - (qx[j] ?? 0) - l2 * w * (x[j] ?? 0)) / w
       dualNorm = Math.max(dualNorm, positive ? v : Math.abs(v))
     }
     const rNorm2 = residual2(x, qx)
@@ -882,7 +911,8 @@ export function lassoCoordinateDescentGramAlgorithm(
       constant = lambda / dualNorm
       gap = 0.5 * rNorm2 * (1 + constant * constant)
     } else gap = rNorm2
-    gap += lambda * l1Of(x) - constant * (yty - ddot(x, b)) + 0.5 * l2 * (1 + constant * constant) * ddot(x, x)
+    const { l1, sq } = weightedNorms(x, factor)
+    gap += lambda * l1 - constant * (yty - ddot(x, b)) + 0.5 * l2 * (1 + constant * constant) * sq
     return gap
   }
   return {
@@ -913,9 +943,10 @@ export function lassoCoordinateDescentGramAlgorithm(
         // Take coordinate j out of Q x, update it, put it back (scikit-learn's order of operations).
         if (old !== 0) for (let i = 0; i < k; i++) qx[i] = (qx[i] ?? 0) - old * (q.data[j * k + i] ?? 0)
         const rho = (b[j] ?? 0) - (qx[j] ?? 0)
+        const fj = factor?.[j] ?? 1
         const next = positive
-          ? Math.max(rho - lambda, 0) / (qjj + l2)
-          : (Math.sign(rho) * Math.max(Math.abs(rho) - lambda, 0)) / (qjj + l2)
+          ? Math.max(rho - lambda * fj, 0) / (qjj + l2 * fj)
+          : (Math.sign(rho) * Math.max(Math.abs(rho) - lambda * fj, 0)) / (qjj + l2 * fj)
         if (next !== 0) for (let i = 0; i < k; i++) qx[i] = (qx[i] ?? 0) + next * (q.data[j * k + i] ?? 0)
         x[j] = next
         maxUpdate = Math.max(maxUpdate, Math.abs(next - old))

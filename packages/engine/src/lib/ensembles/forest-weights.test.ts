@@ -20,7 +20,7 @@ describe('forestWeights', () => {
     const w = forestWeights(forest, x, query)
     expect(w.shape).toEqual([3, n])
     for (let i = 0; i < 3; i++) {
-      const row = w.data.subarray(i * n, (i + 1) * n)
+      const row = toFlat(w).slice(i * n, (i + 1) * n)
       expect(row.reduce((a, v) => a + v, 0)).toBeCloseTo(1, 12)
       expect(row.every((v) => v >= 0)).toBe(true)
       const mean = row.reduce((a, v, j) => a + v * (y[j] ?? 0), 0)

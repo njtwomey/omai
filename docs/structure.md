@@ -1997,6 +1997,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `shrinkage.ts`: `jamesStein`, `positivePartJamesStein` (targets zero, a vector or the grand mean; SURE) and
   `empiricalBayesNormalMeans` (homoscedastic Efron-Morris, heteroscedastic DerSimonian-Laird moments; the
   heteroscedastic fit is golden-tested against statsmodels `combine_effects`).
+- `normal-means.ts`: `normalMeansPosterior` (posterior mean, variance and inclusion probability of normal means under a
+  Gaussian, Laplace, horseshoe or spike-and-slab prior; the shrinkage profiles of a sparse-signal chapter).
 - `missing.ts`: `missingnessProfile` (columns, rows, patterns) and `littleMcarTest` (Gaussian EM moments, chi-square
   over the pattern means; tested against the closed-form monotone-pattern maximum likelihood, no reference library
   implements it).
@@ -5826,6 +5828,14 @@ start from least squares, the LAD line or given slopes; logs the weights) and th
 least trimmed squares by FAST-LTS: `ltsAlgorithm` (elemental starts, concentration steps, the best few iterated),
 `ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. Tests use statsmodels numbers
 written out and, for LTS, the exact optimum over every subset of rows.
+`penalty-factor.ts` is the plumbing of per-feature penalty factors (glmnet's `penalty.factor`): `penaltyFactorsOf` validates them
+and `projectOutUnpenalised` removes the unpenalised columns by Frisch-Waugh. `penaltyFactor` is an option of `linearModel`,
+`enetPath`, `lassoPath`, `larsPath` and of the coordinate descent in `optim/sparse.ts`: it weights the L1 and the L2 part per
+coordinate, 0 leaves a feature unpenalised and Infinity leaves it out. `adaptive-lasso.ts` is `adaptiveWeights` (reciprocal first
+estimates to a power), the `adaptiveLasso` estimator, `adaptiveLassoPath` (least angle with the weights, evaluated on a log grid)
+and `relaxedLasso` (lasso support, refit with phi times the penalty). `sgd.ts` is `sgdRegressor` (`SGDRegressor`: squared,
+Huber and epsilon-insensitive losses, L2, L1 by the cumulative penalty and elastic-net penalties, three schedules, one epoch
+per step; `sgdAlgorithm`, `sgdLearningRate`).
 
 `zero-inflated.ts` is count regression for excess zeros: `countProblemOf` (counts, the count design and the zero-part
 design, whose features are `'constant'`, `'all'` or a list), `countModelObjective` (the negative log-likelihood and its

@@ -40,7 +40,7 @@ describe('robustLinearModel agrees with statsmodels RLM', () => {
     andrews: [0.1585539355129223, 0.9838009958533752, 0.29444037123194267],
   } as const
   for (const norm of ['huber', 'tukey', 'hampel', 'andrews'] as const) {
-    it('norm ' + norm, () => {
+    it(`norm ${norm}`, () => {
       const f = robustLinearModel({ norm, tol: 1e-13 }).fit({ x, y })
       const [b0, b1, s] = reference[norm]
       expect(f.params.intercept).toBeCloseTo(b0, 7)

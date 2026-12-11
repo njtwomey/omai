@@ -23,6 +23,7 @@ import { key as makeKey } from '../random/index.ts'
 import { fromStorage } from '../tensor/index.ts'
 import { runAlgorithm } from '../trace/index.ts'
 import { centre, type Design, designOf, interceptFor, logGrid } from './design.ts'
+import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
 import { coordinateDescentSolve, svdOf, svdRidge } from './solvers.ts'
 
 /** Options of {@link enetPath}. */
@@ -44,6 +45,11 @@ export interface EnetPathOptions {
    * default) when there are more samples than features, where it makes each coordinate update O(d) instead of O(n).
    */
   readonly precompute?: boolean | 'auto'
+  /**
+   * A non-negative weight per coefficient on the penalty (glmnet's `penalty.factor`, as the linear model's):
+   * 0 leaves a coefficient unpenalised. The grid's top then is the smallest penalty that zeroes every penalised one.
+   */
+  readonly penaltyFactor?: readonly number[]
 }
 
 /** The coefficients of an elastic net along a penalty grid. */
@@ -58,14 +64,24 @@ export interface EnetPath {
 }
 
 /** The smallest penalty at which every coefficient is zero (scikit-learn's alpha_max). */
-export function alphaMax(design: Design, l1Ratio: number, fitIntercept: boolean): number {
+export function alphaMax(
+  design: Design,
+  l1Ratio: number,
+  fitIntercept: boolean,
+  penaltyFactor?: ArrayLike<number>,
+): number {
+  const factor = penaltyFactorsOf(penaltyFactor, design.x.d, 'alphaMax')
+  if (factor?.some((f) => f === 0)) {
+    const reduction = projectOutUnpenalised(design, factor, fitIntercept)
+    return alphaMax(reduction.design, l1Ratio, false, reduction.factor)
+  }
   const c = centre(design, fitIntercept)
   const { n, d } = design.x
   let best = 0
   for (let j = 0; j < d; j++) {
     let s = 0
     for (let i = 0; i < n; i++) s += (c.x[i * d + j] ?? 0) * (c.y[i] ?? 0)
-    best = Math.max(best, Math.abs(s))
+    best = Math.max(best, Math.abs(s) / (factor?.[j] ?? 1))
   }
   const sw = design.w.reduce((a, b) => a + b, 0)
   return best / (sw * Math.max(l1Ratio, 1e-3))
@@ -73,9 +89,25 @@ export function alphaMax(design: Design, l1Ratio: number, fitIntercept: boolean)
 
 /** The elastic-net path on a design, warm-started along the penalties (on the Gram matrix when it pays). */
 export function pathOn(design: Design, alphas: readonly number[], options: EnetPathOptions): EnetPath {
+  const factor = penaltyFactorsOf(options.penaltyFactor, design.x.d, 'pathOn')
+  if (factor?.some((f) => f === 0)) {
+    // Unpenalised coefficients are projected out, the path of the penalised ones computed, and they are recovered.
+    const reduction = projectOutUnpenalised(design, factor, options.fitIntercept ?? true)
+    const inner = pathOn(reduction.design, alphas, {
+      ...options,
+      fitIntercept: false,
+      penaltyFactor: Array.from(reduction.factor),
+    })
+    const back = inner.coefs.map((coef) => reduction.recover(coef))
+    return {
+      ...inner,
+      coefs: back.map((b) => Array.from(b.coef)),
+      intercepts: back.map((b) => b.intercept),
+    }
+  }
   const precompute = options.precompute ?? 'auto'
   if (precompute === true || (precompute === 'auto' && design.x.n > design.x.d))
-    return gramPathOn(design, alphas, options)
+    return gramPathOn(design, alphas, options, factor)
   const l1Ratio = options.l1Ratio ?? 1
   const fitIntercept = options.fitIntercept ?? true
   const coefs: number[][] = []
@@ -88,6 +120,7 @@ export function pathOn(design: Design, alphas: readonly number[], options: EnetP
       tol: options.tol ?? 1e-4,
       maxIter: options.maxIter ?? 1000,
       ...(start === undefined ? {} : { start }),
+      ...(factor === undefined ? {} : { penaltyFactor: factor }),
     })
     start = { coef: s.coef, intercept: s.intercept }
     coefs.push(Array.from(s.coef))
@@ -102,7 +135,12 @@ export function pathOn(design: Design, alphas: readonly number[], options: EnetP
  * The path by coordinate descent on the Gram form: the design is centred and Q = X^T X, q = X^T y and |y|^2 formed once,
  * then each penalty warm-starts from the last (scikit-learn's `enet_path` with `precompute=True`).
  */
-function gramPathOn(design: Design, alphas: readonly number[], options: EnetPathOptions): EnetPath {
+function gramPathOn(
+  design: Design,
+  alphas: readonly number[],
+  options: EnetPathOptions,
+  factor?: Float64Array,
+): EnetPath {
   const l1Ratio = options.l1Ratio ?? 1
   const fitIntercept = options.fitIntercept ?? true
   const { n, d } = design.x
@@ -121,6 +159,7 @@ function gramPathOn(design: Design, alphas: readonly number[], options: EnetPath
       tol: options.tol ?? 1e-4,
       l2: alpha * (1 - l1Ratio) * s,
       ...(start === undefined ? {} : { x0: start }),
+      ...(factor === undefined ? {} : { penaltyFactor: factor }),
     })
     const r = runAlgorithm(algorithm, { maxSteps: options.maxIter ?? 1000 })
     start = r.state.x
@@ -135,7 +174,7 @@ function gramPathOn(design: Design, alphas: readonly number[], options: EnetPath
 /** The penalty grid of a path. */
 export function alphaGrid(design: Design, options: EnetPathOptions): number[] {
   if (options.alphas !== undefined) return [...options.alphas]
-  const max = alphaMax(design, options.l1Ratio ?? 1, options.fitIntercept ?? true)
+  const max = alphaMax(design, options.l1Ratio ?? 1, options.fitIntercept ?? true, options.penaltyFactor)
   return logGrid(max, options.eps ?? 1e-3, options.nAlphas ?? 100)
 }
 

@@ -10,7 +10,7 @@
 import { type Json, OmaiError, toRows } from '../base/index.ts'
 import type { DispersionFamily, Link } from '../dists/families/index.ts'
 import { collecting, type MatrixView } from '../learn/index.ts'
-import { cholesky, choSolve, ddot, dgemv, lstsq, svd, weightedGram } from '../numerics/linalg/index.ts'
+import { cholesky, choSolve, ddot, dgemv, lstsq, pinv, svd, weightedGram } from '../numerics/linalg/index.ts'
 import {
   type GlmProblem as FactoryProblem,
   fitGlm,
@@ -37,6 +37,7 @@ import {
 } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { centre, type Design, interceptFor, matrixTensor, vectorTensor } from './design.ts'
+import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
 
 /** The solvers of the penalised GLM core. */
 export type LinearSolver = 'auto' | 'cholesky' | 'qr' | 'svd' | 'irls' | 'coordinate-descent' | 'lbfgs' | 'owlqn'
@@ -53,6 +54,11 @@ export interface GlmDesignProblem {
   readonly alpha: number
   readonly l1Ratio: number
   readonly fitIntercept: boolean
+  /**
+   * A non-negative weight per coefficient on both penalty terms (glmnet's `penalty.factor`): the penalty is
+   * alpha sum_j f_j (l1Ratio |beta_j| + (1 - l1Ratio) beta_j^2 / 2). Default all 1; 0 leaves a coefficient unpenalised.
+   */
+  readonly penaltyFactor?: Float64Array
 }
 
 /** A solved GLM problem. */
@@ -91,6 +97,8 @@ export interface SolveOptions extends Partial<Pick<RunOptions, 'key' | 'tracer' 
   readonly tol?: number
   /** A warm start: coefficients (and intercept). */
   readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number }
+  /** Per-coefficient penalty factors of the coordinate descent (see {@link GlmDesignProblem.penaltyFactor}). */
+  readonly penaltyFactor?: Float64Array
 }
 
 const sumOf = (v: ArrayLike<number>): number => {
@@ -135,8 +143,9 @@ export function glmObjective(problem: GlmDesignProblem, coef: ArrayLike<number>,
   let l1 = 0
   let l2 = 0
   for (let j = 0; j < coef.length; j++) {
-    l1 += Math.abs(coef[j] ?? 0)
-    l2 += (coef[j] ?? 0) ** 2
+    const f = problem.penaltyFactor?.[j] ?? 1
+    l1 += f * Math.abs(coef[j] ?? 0)
+    l2 += f * (coef[j] ?? 0) ** 2
   }
   return (
     deviance / (2 * sumOf(w)) + problem.alpha * problem.l1Ratio * l1 + (problem.alpha * (1 - problem.l1Ratio) * l2) / 2
@@ -166,12 +175,21 @@ export function factoryProblem(problem: GlmDesignProblem, start?: SolveOptions['
     family: problem.family,
     link: problem.link,
     fitIntercept: problem.fitIntercept,
-    penalty: { l2: problem.alpha },
+    penalty: problem.penaltyFactor === undefined ? { l2: problem.alpha } : { matrix: ridgeMatrix(problem) },
     normalise: true,
     ...(start === undefined
       ? {}
       : { start: [...Array.from(start.coef), ...(problem.fitIntercept ? [start.intercept] : [])] }),
   }
+}
+
+/** The ridge penalty with per-coefficient factors as a diagonal matrix over every coordinate (the intercept's is 0). */
+function ridgeMatrix(problem: GlmDesignProblem): Tensor {
+  const d = problem.design.x.d
+  const p = d + (problem.fitIntercept ? 1 : 0)
+  const m = new Float64Array(p * p)
+  for (let j = 0; j < d; j++) m[j * p + j] = problem.alpha * (problem.penaltyFactor?.[j] ?? 1)
+  return matrixTensor(m, p, p)
 }
 
 /**
@@ -229,11 +247,18 @@ export function leastSquaresSolve(
   lambda: number,
   fitIntercept: boolean,
   solver: 'cholesky' | 'qr' | 'svd',
+  penaltyFactor?: Float64Array,
 ): { readonly coef: Float64Array; readonly intercept: number } {
   const c = centre(design, fitIntercept)
   const { n, d } = design.x
   let coef: Float64Array
-  if (solver === 'svd') coef = svdRidge(c.x, n, d, c.y, [lambda])[0] ?? new Float64Array(d)
+  if (penaltyFactor !== undefined) {
+    // Per-coefficient ridge weights: the normal equations with lambda f_j on the diagonal (any solver name reads this).
+    const g = weightedGram(c.x, n, d)
+    for (let a = 0; a < d; a++) g[a * d + a] = (g[a * d + a] ?? 0) + lambda * (penaltyFactor[a] ?? 1)
+    const r = dgemv(c.x, n, d, c.y, true)
+    coef = Float64Array.from(toFlat(primalOf(matmul(pinv(matrixTensor(g, d, d)), vectorTensor(r)))))
+  } else if (solver === 'svd') coef = svdRidge(c.x, n, d, c.y, [lambda])[0] ?? new Float64Array(d)
   else if (solver === 'qr') {
     const rows = lambda > 0 ? n + d : n
     const a = new Float64Array(rows * d)
@@ -327,6 +352,19 @@ export function coordinateDescentSolve(
   fitIntercept: boolean,
   options: SolveOptions = {},
 ): GlmSolution {
+  const factor = penaltyFactorsOf(options.penaltyFactor, design.x.d, 'coordinateDescentSolve')
+  if (factor?.some((f) => f === 0)) {
+    // Unpenalised coefficients are projected out, the penalised problem solved on what is left, and they are recovered.
+    const reduction = projectOutUnpenalised(design, factor, fitIntercept)
+    const start = options.start === undefined ? undefined : reduction.penalised.map((j) => options.start?.coef[j] ?? 0)
+    const inner = coordinateDescentSolve(reduction.design, alpha, l1Ratio, false, {
+      ...options,
+      penaltyFactor: reduction.factor,
+      ...(start === undefined ? {} : { start: { coef: start, intercept: 0 } }),
+    })
+    const full = reduction.recover(inner.coef)
+    return { ...inner, coef: full.coef, intercept: full.intercept }
+  }
   const c = centre(design, fitIntercept)
   const { n, d } = design.x
   const s = sumOf(design.w)
@@ -334,6 +372,7 @@ export function coordinateDescentSolve(
     tol: options.tol ?? 1e-4,
     l2: alpha * (1 - l1Ratio) * s,
     ...(options.start === undefined ? {} : { x0: Float64Array.from(options.start.coef) }),
+    ...(factor === undefined ? {} : { penaltyFactor: factor }),
   })
   const tracked = collecting(algorithm, (state) => state.objective / s)
   const r = runAlgorithm(tracked.algorithm, { ...runOf(options), maxSteps: options.maxIter ?? 1000 })
@@ -484,8 +523,15 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
               tol: 1e-10,
               maxIter: 1000,
               start: { coef: state.coef, intercept: state.intercept },
+              ...(problem.penaltyFactor === undefined ? {} : { penaltyFactor: problem.penaltyFactor }),
             })
-          : leastSquaresSolve(working, problem.alpha * (1 - problem.l1Ratio) * s, problem.fitIntercept, 'cholesky')
+          : leastSquaresSolve(
+              working,
+              problem.alpha * (1 - problem.l1Ratio) * s,
+              problem.fitIntercept,
+              'cholesky',
+              problem.penaltyFactor,
+            )
       let coef = solved.coef
       let intercept = solved.intercept
       let objective = glmObjective(problem, coef, intercept)
@@ -535,7 +581,9 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
     if (problem.fitIntercept) aug[i * cols + d] = 1
   }
   const a = matrixTensor(aug, x.n, cols)
-  const mask = vectorTensor(Array.from({ length: cols }, (_, j) => (j < d ? 1 : 0)))
+  const mask = vectorTensor(
+    Array.from({ length: cols }, (_, j) => (j < d ? Math.sqrt(problem.penaltyFactor?.[j] ?? 1) : 0)),
+  )
   const yT = vectorTensor(y)
   const wT = vectorTensor(w)
   const l2 = problem.alpha * (1 - problem.l1Ratio)
@@ -554,7 +602,11 @@ export function quasiNewtonSolve(problem: GlmDesignProblem, options: SolveOption
   const run = { ...runOf(options), maxIterations: options.maxIter ?? 1000, gradTol: options.tol ?? 1e-10 }
   const r =
     l1 > 0
-      ? owlqn(f, x0, { ...run, l1: Array.from({ length: cols }, (_, j) => (j < d ? l1 : 0)), ftol: 1e-14 })
+      ? owlqn(f, x0, {
+          ...run,
+          l1: Array.from({ length: cols }, (_, j) => (j < d ? l1 * (problem.penaltyFactor?.[j] ?? 1) : 0)),
+          ftol: 1e-14,
+        })
       : lbfgs(f, x0, { ...run, ftol: 1e-15 })
   const p = toFlat(r.x as Tensor)
   const coef = Float64Array.from(p.slice(0, d))
@@ -589,13 +641,16 @@ export function solveGlm(problem: GlmDesignProblem, options: SolveOptions = {}):
   if (solver === 'cholesky' || solver === 'qr' || solver === 'svd') {
     if (!isLeastSquares(problem) || l1)
       throw new OmaiError('value', `solveGlm: ${solver} solves least squares without an L1 penalty only`)
-    const r = leastSquaresSolve(problem.design, problem.alpha * s, problem.fitIntercept, solver)
+    const r = leastSquaresSolve(problem.design, problem.alpha * s, problem.fitIntercept, solver, problem.penaltyFactor)
     const objective = glmObjective(problem, r.coef, r.intercept)
     return { ...r, solver, iterations: 1, converged: true, objective, history: [objective] }
   }
   if (solver === 'coordinate-descent') {
     if (!isLeastSquares(problem)) return irls(problem, options)
-    return coordinateDescentSolve(problem.design, problem.alpha, problem.l1Ratio, problem.fitIntercept, options)
+    return coordinateDescentSolve(problem.design, problem.alpha, problem.l1Ratio, problem.fitIntercept, {
+      ...options,
+      ...(problem.penaltyFactor === undefined ? {} : { penaltyFactor: problem.penaltyFactor }),
+    })
   }
   if (solver === 'lbfgs' || solver === 'owlqn')
     return l1

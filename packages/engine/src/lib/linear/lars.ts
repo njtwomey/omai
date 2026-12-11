@@ -8,12 +8,13 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, targetVector } from '../learn/index.ts'
+import { type IterativeEstimator, iterative, type LearnData, takeColumns, targetVector } from '../learn/index.ts'
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
-import { fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
 import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { centre, type Design, designOf, interceptFor, linearPredictor, vectorTensor } from './design.ts'
+import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
 
 /** What a step of the path did to the active set. */
 export type LarsEvent = { readonly kind: 'enter' | 'leave'; readonly feature: number }
@@ -59,6 +60,12 @@ export interface LarsOptions {
    * correlation enters, and the path is that of the non-negative lasso.
    */
   readonly positive?: boolean
+  /**
+   * A non-negative weight per coefficient on the L1 penalty (glmnet's `penalty.factor`), used by {@link larsPath}: the
+   * path of `sum_j f_j |b_j|`, found by running LARS on the columns divided by their factors. 0 leaves a coefficient
+   * unpenalised (it is in the model from the first knot), `Infinity` leaves the feature out.
+   */
+  readonly penaltyFactor?: readonly number[]
 }
 
 /** A LARS path: the knots, and the order in which variables entered. */
@@ -348,8 +355,57 @@ export interface LarsPathResult extends LarsPath {
  */
 export function larsPath(data: LearnData, options: LarsOptions = {}): LarsPathResult {
   const design = designOf(data, 'larsPath')
+  if (options.penaltyFactor !== undefined) return weightedLarsPath(design, options)
   const end = runAlgorithm(larsAlgorithm(design, options), { maxSteps: 8 * Math.max(1, design.x.d) + 8 }).state
   return pathOf(end, design, options.fitIntercept ?? true)
+}
+
+/** The LARS path with per-coefficient penalty factors, by projecting out the unpenalised and rescaling the rest. */
+function weightedLarsPath(design: Design, options: LarsOptions): LarsPathResult {
+  const fitIntercept = options.fitIntercept ?? true
+  const { n, d } = design.x
+  const factors = penaltyFactorsOf(options.penaltyFactor, d, 'larsPath', true) ?? Float64Array.from(toFlat(ones([d])))
+  // Features with an infinite factor are out of the model; the others are indexed into the original columns.
+  const kept = Array.from(factors.keys()).filter((j) => Number.isFinite(factors[j]))
+  const sub: Design = { ...design, x: takeColumns(design.x, kept) }
+  const reduction = projectOutUnpenalised(
+    sub,
+    Float64Array.from(kept, (j) => factors[j] ?? 1),
+    fitIntercept,
+  )
+  const k = reduction.penalised.length
+  const scaled: Design = {
+    ...reduction.design,
+    x: {
+      n,
+      d: k,
+      data: Float64Array.from(reduction.design.x.data, (v, i) => v / (reduction.factor[i % Math.max(k, 1)] ?? 1)),
+    },
+  }
+  const { penaltyFactor: _ignored, ...rest } = options
+  const end = runAlgorithm(larsAlgorithm(scaled, { ...rest, fitIntercept: false }), {
+    maxSteps: 8 * Math.max(1, k) + 8,
+  }).state
+  const toFull = (coefScaled: readonly number[]): { readonly coef: number[]; readonly intercept: number } => {
+    const back = reduction.recover(coefScaled.map((v, i) => v / (reduction.factor[i] ?? 1)))
+    const coef = Array.from(toFlat(zeros([d])))
+    kept.forEach((j, i) => {
+      coef[j] = back.coef[i] ?? 0
+    })
+    return { coef, intercept: back.intercept }
+  }
+  const original = (feature: number): number => kept[reduction.penalised[feature] ?? 0] ?? 0
+  const knots = end.coefs.map(toFull)
+  const events = end.events.map((e) => ({ ...e, feature: original(e.feature) }))
+  const order: number[] = []
+  for (const e of events) if (e.kind === 'enter' && !order.includes(e.feature)) order.push(e.feature)
+  return {
+    alphas: end.alphas,
+    coefs: knots.map((c) => c.coef),
+    order,
+    events,
+    intercepts: knots.map((c) => c.intercept),
+  }
 }
 
 function pathOf(s: LarsState, design: Design, fitIntercept: boolean): LarsPathResult {
