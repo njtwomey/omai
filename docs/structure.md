@@ -4526,7 +4526,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   the shared `scoring` option of model selection, inspection and feature selection.
 - `preprocessing/scalers.ts`: standard, min-max, max-abs and robust scalers, normaliser, quantile and power
   transformers.
-- `preprocessing/encoders.ts`: one-hot, ordinal, label, target (cross-fitted), label and multi-label binarisers.
+- `preprocessing/encoders.ts`: one-hot, ordinal, label, target (cross-fitted; `scheme: 'greedy' | 'ordered'` for the training
+  rows), label and multi-label binarisers.
+- `preprocessing/ordered-target.ts`: `orderedTargetStatistics`, CatBoost's ordered target statistic (a category encoded from
+  the earlier rows of a random order only), which the target encoder's `ordered` scheme uses.
 - `preprocessing/features.ts`: polynomial features, spline features, binning, binariser, `addDummyFeature` (the constant
   column), function transformers,
   interaction features.
