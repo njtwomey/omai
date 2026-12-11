@@ -3659,6 +3659,9 @@ share a concept they share a definition but not a name.
   unbiased; `irmObjective`), V-REx (`vrexPenalty`, `vrexObjective`), `coral` (Deep CORAL, optional mean matching),
   `mmdPenalty` (pairwise MMD between environments), and gradient criteria: `environmentGradient`, `gradientAlignment`
   (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances).
+- `few-shot.ts`: the loss of prototypical networks (Snell et al.): `classPrototypes` (the class means of an embedded support
+  set), `prototypeDistances` (squared Euclidean or cosine), `prototypeLogits` (minus the scaled distances) and
+  `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
   margin), `dpo` (with conservative label smoothing and the reference-free form), `implicitRewards`, `ipo`, `kto`,
   `orpo`, `simpo`, `slic` (the hinge member of the margin family, with a margin), `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
@@ -4806,6 +4809,13 @@ modAL for active learning, diffprivlib and opacus for privacy
   label), and the nearest centroid with Tibshirani's shrinkage and `shrunkenCentroidPath`; estimators on the iterative
   base that absorb the training rows one per step (`solver/rows`), so `fittedAt(t)` is the model on the first `t` rows.
   oracle: `learn/neighbours` against `sklearn.neighbors`.
+- `prototype-classifier.ts`: `prototypeClassifier`, the class means with a softmax over minus the scaled distance to them
+  (squared Euclidean or cosine; `nearestCentroid` above standardises and has no softmax), and `scoreEpisode` (a few-shot
+  episode through an embedding: accuracy, predictions and probabilities).
+- `zero-shot.ts`: `attributeClassifier` (direct attribute prediction: one classifier per attribute fitted on the seen
+  classes, any class scored by the log-likelihood of its attribute vector; `predict` and `scores` take a class subset),
+  `calibratedStacking` (subtract gamma from the seen classes' scores) and `generalisedZeroShot` (per-class accuracy of
+  seen and unseen classes and their harmonic mean).
 - `discriminant.ts`: `discriminantAnalysis` (pooled or per-class Gaussian covariances, shrinkage by a fixed intensity or
   Ledoit-Wolf, Friedman's mix of the two, eigenvalue regularisation, priors, singular covariances by pseudo-inverse;
   Fisher's axes as `transform` with `explainedVarianceRatio`), its presets `linearDiscriminant` and
@@ -8810,6 +8820,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
 - `in-context-regression.ts`: real-valued prompts of in-context linear regression: `linearRegressionPrompts` (tokens
   (x_i, y_i) and a query (x_q, 0), targets, the tasks), and the learners it is compared to, `promptRidge` (least squares or the
   Bayes penalty) and `promptGradientDescent`.
+- `episodes.ts`: few-shot episodes from a labelled dataset: `fewShotEpisode` (ways, shots and queries drawn without
+  overlap, rows ordered by class and labelled 0 to ways - 1, the original labels in `classes`), `fewShotEpisodes` and
+  `episodeSampler` (a key-to-episode function, the sampler `metaLearn` takes).
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
   (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
