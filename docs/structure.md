@@ -7146,14 +7146,17 @@ of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one fea
 feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
 values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,
 right and skewness-chosen tail probabilities of the training sample, the query counted as one more observation, the
-largest of the three sums; `dimensionalScores` gives the terms), closed-form estimators on `defineEstimator`.
+largest of the three sums; `dimensionalScores` gives the terms), closed-form estimators on `defineEstimator`. `pca-detector.ts` is
+`pcaDetector`, the process-control detector on `pca`: the squared reconstruction residual Q (`contributions` gives its per-feature
+terms), Hotelling's T-squared on the kept scores, or the larger of the two over their control limits (`jacksonMudholkarLimit`,
+`hotellingLimit`), thresholded by the contamination fraction or by the control limit at a confidence.
 
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
 properties (the outlier's score, the spread of the score falling with the trees, the contamination fraction flagged,
 reproducibility under a key), as its random trees do not match scikit-learn's draw for draw; the connectivity-based
 factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. TODO:
-the remaining statistical detectors (z-scores, PCA reconstruction) and the one-class methods, which the chapter
+the remaining statistical detectors (z-scores) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
 `trace`, `exposition`
