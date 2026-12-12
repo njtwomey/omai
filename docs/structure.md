@@ -5000,7 +5000,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `blocks/state-space.ts`.
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
   `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
-  of a batch) and `dropEdge` (directed or undirected pairs), graph pooling (`globalPool` by batch, `topKPool`).
+  of a batch), `dropEdge` (directed or undirected pairs) and `maskFeatures` (whole columns, GRACE, or nodes behind a token,
+  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and
@@ -5327,6 +5328,11 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `training/masked-lm.ts`: `maskedLanguageModelling` (the BERT objective for `fit`: a fresh mask from `maskTokens` at every
   step, cross-entropy at the selected positions) and `fillMask` (hide positions of a sequence and list the most probable
   tokens with their probabilities).
+- `training/graph-self-supervised.ts`: the graph objectives beside `losses.dgiLoss`, as functions of closures over the encoder for
+  `fit`: `graceLoss` (two views by `dropEdge` and `maskFeatures`, positives across views, negatives within and across),
+  `graphMaeLoss` (nodes hidden behind a learned token, re-masked, scaled cosine error) and `bgrlLoss` (predictor on the online
+  encoder against a constant target, no negatives); `training/ema.ts`: `emaUpdate`, the moving average of a parameter tree that
+  is the BGRL (and BYOL, DINO) target.
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
