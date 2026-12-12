@@ -227,11 +227,17 @@ export interface TailTerms {
 
 /** The verbs of a fitted ECOD or COPOD detector: the outlier verbs and the per-feature terms. */
 export interface EcodVerbs extends OutlierVerbs {
+  /**
+   * The score of each row. With `inSample`, the rows are training rows, already counted in the training sample: the
+   * tail probability is `#{X <= z} / n` (the score pyod reports for the data it was fitted on). The default counts a
+   * query as one more observation, so passing the training rows without the option counts each of them twice.
+   */
+  readonly scoreSamples: (x: TensorLike, options?: { readonly inSample?: boolean }) => Tensor
   /** The per-feature terms `[m, d]` of the left, right and skewness-chosen sums; the score is the largest row sum. */
   readonly dimensionalScores: (x: TensorLike) => TailTerms
 }
 
-function tailTerms(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike): TailTerms {
+function tailTerms(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike, inSample = false): TailTerms {
   const matrix = matrixOf(x, 'ecod', p.sorted.length)
   const left: Value[] = []
   const right: Value[] = []
@@ -240,11 +246,13 @@ function tailTerms(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike
     const n = column.length
     const sorted = tensor(column)
     const z = columnOf(matrix, j)
-    // A query counts as one more observation, so a tail probability is at least 1 / (n + 1).
+    // A query counts as one more observation, so a tail probability is at least 1 / (n + 1). A training row is in the
+    // sample already; only a row outside it can have an empty tail, which keeps the floor of one.
+    const extra = inSample ? 0 : 1
     const atMost = cast(searchsorted(sorted, z, 'right'), 'float64')
     const below = cast(searchsorted(sorted, z, 'left'), 'float64')
-    const l = sub(0, log(div(add(atMost, 1), n + 1)))
-    const r = sub(0, log(div(add(sub(n, below), 1), n + 1)))
+    const l = sub(0, log(div(maximum(add(atMost, extra), 1), n + extra)))
+    const r = sub(0, log(div(maximum(add(sub(n, below), extra), 1), n + extra)))
     left.push(l)
     right.push(r)
     skewed.push(p.negativeSkew[j] === true ? l : r)
@@ -252,8 +260,8 @@ function tailTerms(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike
   return { left: stack(left, 1) as Tensor, right: stack(right, 1) as Tensor, skewed: stack(skewed, 1) as Tensor }
 }
 
-function ecodScores(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike): number[] {
-  const t = tailTerms(p, x)
+function ecodScores(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLike, inSample = false): number[] {
+  const t = tailTerms(p, x, inSample)
   return flat(maximum(maximum(sum(t.left, 1), sum(t.right, 1)), sum(t.skewed, 1)))
 }
 
@@ -264,7 +272,8 @@ function ecodScores(p: Pick<EcodParams, 'sorted' | 'negativeSkew'>, x: TensorLik
  * of three sums over features of minus the log of a tail probability: the left tails, the right tails, and for each
  * feature the tail on the side its skewness points away from (the left tail where the training skewness is negative). A
  * row is an outlier when it is extreme in some tail of many features at once. There is no parameter to tune apart from
- * the threshold, which flags the `contamination` fraction of the training rows.
+ * the threshold, which flags the `contamination` fraction of the training rows by their in-sample scores; score the
+ * training rows themselves with `scoreSamples(x, { inSample: true })`.
  *
  * @param hyper - The contamination.
  * @returns The estimator; a fitted value has `scoreSamples`, `decisionFunction`, `predict` (-1 outlier, 1 inlier) and
@@ -294,10 +303,11 @@ export function ecod(hyper: Partial<EcodHyper> = {}): Estimator<EcodHyper, Fitte
         const sorted = columns.map((c) => toArray(sort(c)) as number[])
         const negativeSkew = columns.map((c) => skewness(c) < 0)
         const shape = { sorted, negativeSkew }
-        return { ...shape, threshold: contaminationThreshold(ecodScores(shape, x), h.contamination) }
+        return { ...shape, threshold: contaminationThreshold(ecodScores(shape, x, true), h.contamination) }
       },
       methods: (p): EcodVerbs => ({
         ...outlierVerbs((x) => ecodScores(p, x), p.threshold, p.sorted.length),
+        scoreSamples: (x, options) => tensor(ecodScores(p, x, options?.inSample ?? false)),
         dimensionalScores: (x) => tailTerms(p, x),
       }),
     },

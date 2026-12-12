@@ -58,6 +58,8 @@ import {
   take,
   toFlat,
   where,
+  full,
+  sum,
 } from '../tensor/index.ts'
 import { type Algorithm, Log, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
@@ -225,6 +227,11 @@ export interface CountModelOptions {
   readonly solver?: SpaceValue
   /** The run's key (for the stochastic solver's batches). */
   readonly key?: Key
+  /**
+   * Where to start: the count coefficients (intercept last), the zero-part coefficients (intercept last), then ln alpha
+   * (negative binomial). The default is a moment estimate.
+   */
+  readonly start?: readonly number[] | null | undefined
 }
 
 /** The state of {@link countModelAlgorithm}. */
@@ -280,12 +287,20 @@ export function countModelSmoothProblem(problem: CountProblem, options: CountMod
       value: (t) => evaluate(Array.from(t)).objective,
       gradient: (t) => evaluate(Array.from(t)).grad,
     }),
-    x0: start(),
+    x0: options.start == null ? start() : startOf(options.start, m),
   }
+}
+
+const startOf = (start: readonly number[], m: number): number[] => {
+  if (start.length !== m || !start.every(Number.isFinite))
+    throw new OmaiError('value', `countModel: start needs ${m} finite parameters, got ${start.length}`)
+  return [...start]
 }
 
 /** What the solvers of {@link countSolvers} are built over: the data, and which model and count family it is. */
 export interface CountModelProblem {
+  /** Where the solver starts, laid out as {@link CountModelOptions.start} (a moment estimate when absent). */
+  readonly start?: readonly number[] | null | undefined
   readonly data: CountProblem
   readonly kind: CountModelKind
   readonly family: CountFamily
@@ -365,21 +380,29 @@ function emUpdate(data: CountProblem, family: CountFamily, theta: Float64Array, 
     next.set(zero.params.coef, p)
     next[p + q - 1] = zero.params.intercept
   }
-  const counts = take(fromStorage(data.x, [n, p], 'float64'), arange(d), 1)
   const v = mul(wT, sub(1, zT))
   const lnAlpha = theta[p + q] ?? 0
-  const count = fitLinear(
-    { x: counts, y: yT, weights: v },
-    linearModelDefaults({ family: family === 'poisson' ? 'poisson' : 'negative-binomial', nbAlpha: Math.exp(lnAlpha) }),
-    { start: { coef: Array.from(theta.slice(0, d)), intercept: theta[d] ?? 0 } },
-    WHO_EM,
-  )
-  next.set(count.params.coef, 0)
-  next[d] = count.params.intercept
+  // With no features the weighted mean is the estimate of the mean, for either family.
+  const counts = d === 0 ? undefined : take(fromStorage(data.x, [n, p], 'float64'), arange(d), 1)
+  const count =
+    counts === undefined
+      ? { coef: [] as number[], intercept: Math.log(Math.max(item(sum(mul(v, yT))) / item(sum(v)), 1e-300)) }
+      : fitLinear(
+          { x: counts, y: yT, weights: v },
+          linearModelDefaults({
+            family: family === 'poisson' ? 'poisson' : 'negative-binomial',
+            nbAlpha: Math.exp(lnAlpha),
+          }),
+          { start: { coef: Array.from(theta.slice(0, d)), intercept: theta[d] ?? 0 } },
+          WHO_EM,
+        ).params
+  next.set(count.coef, 0)
+  next[d] = count.intercept
   if (family === 'negative-binomial') {
-    const mu = exp(
-      add(matmul(counts, fromStorage(Float64Array.from(count.params.coef), [d], 'float64')), count.params.intercept),
-    )
+    const mu =
+      counts === undefined
+        ? full([n], Math.exp(count.intercept))
+        : exp(add(matmul(counts, fromStorage(Float64Array.from(count.coef), [d], 'float64')), count.intercept))
     const best = minimizeScalar(
       (la: number) => -item(families.negativeBinomial(Math.exp(la)).logLikelihood(yT, mu, 1, v)),
       {
@@ -402,8 +425,7 @@ const emMode: ModeSpec<CountModelProblem, EmState, VectorParams> = {
         "countSolvers: 'em' is for the zero-inflated model; a hurdle model has no latent zeros",
       )
     const { data, family } = problem
-    if (data.p < 2) throw new OmaiError('shape', "countSolvers: 'em' needs at least one feature in the count part")
-    const smooth = countModelSmoothProblem(data, { kind: 'zero-inflated', family })
+    const smooth = countModelSmoothProblem(data, { kind: 'zero-inflated', family, start: problem.start })
     const total = data.w.reduce((a, b) => a + b, 0)
     const at = (x: Float64Array, step: number, nfev: number): EmState => {
       const e = countModelObjective(data, 'zero-inflated', family, x)
@@ -446,7 +468,8 @@ const emMode: ModeSpec<CountModelProblem, EmState, VectorParams> = {
  */
 export const countSolvers: ModeTable<CountModelProblem, VectorParams> = familySolvers(
   { em: emMode },
-  (problem: CountModelProblem) => countModelSmoothProblem(problem.data, { kind: problem.kind, family: problem.family }),
+  (problem: CountModelProblem) =>
+    countModelSmoothProblem(problem.data, { kind: problem.kind, family: problem.family, start: problem.start }),
   { label: 'solver', description: 'how the likelihood of the count model is maximised', default: 'newton' },
 )
 
@@ -505,7 +528,7 @@ export function countModelAlgorithm(
       },
     },
     table: countSolvers,
-    problem: { data: problem, kind, family },
+    problem: { data: problem, kind, family, start: options.start ?? null },
     solver,
     ...(options.key === undefined ? {} : { key: options.key }),
     tol,
@@ -541,6 +564,8 @@ export interface CountModelHyper {
   readonly maxIter: number
   /** How the likelihood is maximised: a value of `countSolvers.space` (default Newton; `{ kind: 'em' }` is EM). */
   readonly solver: SpaceValue
+  /** Where the solver starts, laid out as {@link CountModelOptions.start} (`null`: a moment estimate). */
+  readonly start: readonly number[] | null
 }
 
 /** The fitted parameters of the count models. */
@@ -665,6 +690,7 @@ const COUNT_DEFAULTS: CountModelHyper = {
   tol: 1e-8,
   maxIter: 200,
   solver: newtonAt(1e-8),
+  start: null,
 }
 
 function countEstimator(
@@ -684,6 +710,7 @@ function countEstimator(
           family: h.family,
           tol: h.tol,
           solver: h.solver,
+          start: h.start,
           key,
         }),
       maxSteps: (h) => h.maxIter,

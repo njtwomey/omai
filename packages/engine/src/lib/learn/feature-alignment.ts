@@ -35,8 +35,8 @@ export interface CoralTransform {
   readonly apply: (x: TensorLike) => Tensor
 }
 
-const rowsOf = (x: TensorLike, who: string): Tensor => {
-  const m = matrixView(x, who, { minSamples: 2 })
+const rowsOf = (x: TensorLike, who: string, minSamples = 2): Tensor => {
+  const m = matrixView(x, who, { minSamples })
   return fromStorage(m.data, [m.n, m.d], 'float64')
 }
 
@@ -95,7 +95,9 @@ export function coralTransform(
   const sourceMean = mean(s, 0, true)
   const targetMean = mean(t, 0, true)
   const apply = (x: TensorLike): Tensor => {
-    const rows = rowsOf(x, who)
+    // Mapping rows needs no statistics of theirs, so one row is enough.
+    const rows = rowsOf(x, who, 1)
+    if (rows.shape[1] !== d) throw new OmaiError('shape', `${who}: the map takes ${d} features, got ${rows.shape[1]}`)
     return (
       options.matchMean === true ? add(matmul(sub(rows, sourceMean), matrix), targetMean) : matmul(rows, matrix)
     ) as Tensor

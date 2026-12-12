@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { generate } from '../data/index.ts'
 import { blobs } from '../datasets/index.ts'
-import { key } from '../random/index.ts'
-import { toFlat } from '../tensor/index.ts'
+import { key, keyFromPath, normal } from '../random/index.ts'
+import { add, mul, slice, tensor, toArray, toFlat } from '../tensor/index.ts'
+import { cov } from '../stats/index.ts'
 import { metricSeries, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import {
   batchRanges,
@@ -116,5 +117,24 @@ describe('PCA', () => {
       const ev = sparsePca.with({ nComponents: 3, alpha: 0.8 }).fit(data, { key: key(seed) }).params.explainedVariance
       expect(ev).toEqual([...ev].sort((a, b) => b - a))
     }
+  })
+
+  it('sparse PCA puts the component of larger own variance first where the order found swaps them', () => {
+    // Two graded factors: found first at this penalty is the component with less variance of its own.
+    const z = normal(keyFromPath(0, 'graded-factors', 0, 1), [500, 2])
+    const e = normal(keyFromPath(0, 'graded-factors', 0, 2), [500, 8])
+    const a = tensor([1, 0.85, 0.7, 0.55, 0.4, 0.25, 0.1, 0])
+    const b = tensor([0, 0, 0, 0.2, 0.4, 0.6, 0.8, 1])
+    const signal = add(mul(mul(3, a), slice(z, [undefined, 0], [undefined, 1])), mul(mul(2, b), slice(z, [undefined, 1], [undefined, 2])))
+    const x = add(signal, mul(0.5, e))
+    const s = toArray(cov(x, undefined, { rowvar: false, ddof: 0 })) as number[][]
+    const own = (w: readonly number[]): number =>
+      w.reduce((t, wi, i) => t + wi * (s[i] ?? []).reduce((u, sij, j) => u + sij * (w[j] ?? 0), 0), 0)
+    const p = sparsePca.with({ nComponents: 2, alpha: 0.81 }).fit({ x }).params
+    const [first, second] = p.components.map(own) as [number, number]
+    expect(first).toBeGreaterThan(second)
+    expect(p.explainedVariance[0]).toBeGreaterThan(p.explainedVariance[1] ?? 0)
+    // The explained variance of the first is its own variance, with divisor n - 1.
+    expect(p.explainedVariance[0]).toBeCloseTo((first * 500) / 499, 9)
   })
 })

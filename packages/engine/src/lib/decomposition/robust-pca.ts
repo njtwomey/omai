@@ -44,13 +44,17 @@ export type RobustPcaSolver = 'admm' | 'alm'
 export interface RobustPcaOptions {
   /** The weight of the sparse part (default 1 over the square root of the larger side, the value of the exact-recovery theorem). */
   readonly lambda?: number
-  /** Stop when the residual of M - L - S falls below this fraction of the norm of M (default 1e-7). */
+  /** Stop when the residual of M - L - S falls below this fraction of the norm of M (default 1e-7), */
   readonly tol?: number
+  /** and the penalty times the change of S falls below this fraction of it (default 100 times `tol`). */
+  readonly dualTol?: number
+  /** Balance the fixed penalty of `'admm'`: double it when the residual is over ten times the dual residual, halve it in the opposite case (default false). */
+  readonly adaptiveRho?: boolean
   /** The solver (default `'alm'`). */
   readonly solver?: RobustPcaSolver
   /** The first penalty (default 1.25 over the largest singular value for `'alm'`, rows times columns over four times the one-norm for `'admm'`). */
   readonly mu?: number
-  /** The growth of the penalty per step for `'alm'` (default 1.5). */
+  /** The growth of the penalty per step for `'alm'`, taken on the steps where the dual residual is within `dualTol` (default 1.5). */
   readonly rho?: number
 }
 
@@ -70,6 +74,8 @@ export interface RobustPcaState {
   readonly nuclear: number
   /** The norm of M - L - S over the norm of M. */
   readonly residual: number
+  /** The dual residual: the penalty times the norm of the change of S, over the norm of M. */
+  readonly change: number
   /** The fraction of entries of the sparse part that are not zero. */
   readonly nonzero: number
   /** The objective: nuclear norm of L plus lambda times the one-norm of S. */
@@ -80,6 +86,7 @@ export interface RobustPcaState {
 const schema = channels({
   metrics: {
     residual: { description: 'the norm of M - L - S over the norm of M' },
+    change: { description: 'the penalty times the norm of the change of S, over the norm of M' },
     rank: { description: 'the rank of the low-rank part' },
     nonzero: { description: 'the fraction of entries of the sparse part that are not zero' },
     objective: { description: 'the nuclear norm of L plus lambda times the one-norm of S' },
@@ -109,10 +116,12 @@ const frobenius = (t: Tensor): number => item(norm(t))
 /**
  * Principal component pursuit as a traced {@link Algorithm}: each step thresholds the singular values of M - S + Y / mu
  * for the low-rank part, soft-thresholds M - L + Y / mu for the sparse part, adds the residual to the multiplier Y and
- * (for `'alm'`) grows the penalty mu. The run ends when the residual of M - L - S is below `tol` of the norm of M.
+ * (for `'alm'`) grows the penalty mu once S has all but stopped moving, the rule of Lin, Chen and Ma's inexact ALM.
+ * The run ends when both the residual of M - L - S and the dual residual mu ||S - S_before|| are small against the norm
+ * of M: the residual alone can vanish at a feasible point that is not the minimiser.
  *
  * @param x - The data matrix M, `[n, d]`.
- * @param options - `lambda`, `tol`, `solver`, `mu` and `rho`.
+ * @param options - `lambda`, `tol`, `dualTol`, `solver`, `mu`, `rho` and `adaptiveRho`.
  * @returns The algorithm; the state holds both parts, the rank and the sparsity, which the tape records per step.
  * @throws OmaiError with code `value` for a non-positive `lambda`, `tol` or `mu`.
  * @example
@@ -130,6 +139,8 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
   const tol = options.tol ?? 1e-7
   const solver = options.solver ?? 'alm'
   const rho = options.rho ?? 1.5
+  const dualTol = options.dualTol ?? 100 * tol
+  const adaptive = solver === 'admm' && (options.adaptiveRho ?? false)
   if (!(lambda > 0)) throw new OmaiError('value', `robustPca: lambda must be positive, got ${lambda}`)
   if (!(tol > 0)) throw new OmaiError('value', `robustPca: tol must be positive, got ${tol}`)
   const scale = frobenius(m)
@@ -141,7 +152,7 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
   const muCap = mu0 * 1e7
   return {
     name: 'robust-pca',
-    config: { lambda, tol, solver, rho, mu: mu0 },
+    config: { lambda, tol, dualTol, solver, rho, mu: mu0, adaptiveRho: adaptive },
     schema,
     init: () => ({
       low: zeros([rows, cols]) as Tensor,
@@ -151,12 +162,13 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
       rank: 0,
       nuclear: 0,
       residual: scale > 0 ? 1 : 0,
+      change: scale > 0 ? 1 : 0,
       nonzero: 0,
       objective: 0,
       iteration: 0,
     }),
     step: (s) => {
-      if (scale === 0) return { ...s, residual: 0, iteration: s.iteration + 1 }
+      if (scale === 0) return { ...s, residual: 0, change: 0, iteration: s.iteration + 1 }
       const inverse = 1 / s.mu
       const { low, rank, nuclear } = singularValueThreshold(
         add(sub(m, s.sparse), mul(s.dual, inverse)) as Tensor,
@@ -165,22 +177,30 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
       const sparse = proxL1(add(sub(m, low), mul(s.dual, inverse)), lambda * inverse) as Tensor
       const gap = sub(sub(m, low), sparse) as Tensor
       const dual = add(s.dual, mul(gap, s.mu)) as Tensor
+      const residual = frobenius(gap) / scale
+      const change = (s.mu * frobenius(sub(sparse, s.sparse) as Tensor)) / scale
+      let mu = s.mu
+      if (solver === 'alm' && change <= dualTol) mu = Math.min(rho * s.mu, muCap)
+      else if (adaptive && residual > 10 * change) mu = 2 * s.mu
+      else if (adaptive && change > 10 * residual) mu = s.mu / 2
       return {
         low,
         sparse,
         dual,
-        mu: solver === 'alm' ? Math.min(rho * s.mu, muCap) : s.mu,
+        mu,
         rank,
         nuclear,
-        residual: frobenius(gap) / scale,
+        residual,
+        change,
         nonzero: item(sum(notEqual(sparse, 0))) / (rows * cols),
         objective: nuclear + lambda * item(sum(abs(sparse))),
         iteration: s.iteration + 1,
       }
     },
-    done: (s) => (s.residual <= tol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged'),
+    done: (s) =>
+      s.residual <= tol && s.change <= dualTol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged',
     observe: (s) => ({
-      metrics: { residual: s.residual, rank: s.rank, nonzero: s.nonzero, objective: s.objective, mu: s.mu },
+      metrics: { residual: s.residual, change: s.change, rank: s.rank, nonzero: s.nonzero, objective: s.objective, mu: s.mu },
       tensors: { low: { role: 'state', value: s.low }, sparse: { role: 'state', value: s.sparse } },
     }),
     serialise: (s) => stateToJson(s),
@@ -237,7 +257,7 @@ function paramsOf(s: RobustPcaState, h: RobustPcaHyper, rows: number, cols: numb
     rank: s.rank,
     lambda,
     iterations: s.iteration,
-    converged: s.residual <= h.tol,
+    converged: s.residual <= h.tol && s.change <= 100 * h.tol,
     residual: s.residual,
   }
 }

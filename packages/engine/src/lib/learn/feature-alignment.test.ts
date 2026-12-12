@@ -29,6 +29,31 @@ const covarianceOf = (rows: Value): number[][] => {
 }
 
 describe('coralTransform', () => {
+  it('maps a single row once fitted', () => {
+    // Scatter matrices 2 diag(4, 1) and 2 [[2, 1], [1, 2]] over four rows each.
+    const a = Math.sqrt(1.5)
+    const b = Math.sqrt(0.5)
+    const fit = coralTransform(
+      [
+        [2, 0],
+        [-2, 0],
+        [0, 1],
+        [0, -1],
+      ],
+      [
+        [a, a],
+        [-a, -a],
+        [b, -b],
+        [-b, b],
+      ],
+      { eps: 0 },
+    )
+    const [row] = toArray(fit.apply([[2, 1]])) as number[][]
+    expect(row?.[0]).toBeCloseTo(Math.sqrt(3), 12)
+    expect(row?.[1]).toBeCloseTo(Math.sqrt(3), 12)
+    expect(() => fit.apply([[1, 2, 3]])).toThrow(/features/)
+  })
+
   it('gives the aligned source the covariance of the target (eps zero)', () => {
     const { transformed } = coralTransform(source, target, { eps: 0 })
     const got = covarianceOf(transformed)

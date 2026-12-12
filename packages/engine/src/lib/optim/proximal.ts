@@ -346,8 +346,13 @@ function simplexThreshold(a: Float64Array, z: number): { readonly mask: Float64A
       total = cumulative
     }
   }
-  const tau = (total - z) / Math.max(k, 1)
-  return { mask: Float64Array.from(a, (v) => (v - tau > 0 ? 1 : 0)), k: Math.max(k, 1) }
+  // The support is exactly the k largest entries. Testing v > tau instead disagrees with k when an entry ties with the
+  // threshold up to rounding, and the result then does not sum to z.
+  const size = Math.max(k, 1)
+  const floor = sorted[size - 1] ?? 0
+  let ties = size
+  for (const v of a) if (v > floor) ties--
+  return { mask: Float64Array.from(a, (v) => (v > floor || (v === floor && ties-- > 0) ? 1 : 0)), k: size }
 }
 
 /**

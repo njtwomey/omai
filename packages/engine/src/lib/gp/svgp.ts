@@ -376,7 +376,20 @@ export function svgpAlgorithm(data: LearnData, options: Partial<SvgpHyper> = {})
           began.terms ??= terms
           return terms.elbo
         })({ m: s.m, S })
-        const step = naturalStepFullRank(s.m, S, g.grad.m as Tensor, g.grad.S as Tensor, h.naturalRate)
+        const stepAt = (rate: number) => naturalStepFullRank(s.m, S, g.grad.m as Tensor, g.grad.S as Tensor, rate)
+        let step = stepAt(h.naturalRate)
+        // A likelihood that is not Gaussian need not be log-concave, so a step can overshoot and the run diverge: halve
+        // the rate until the bound on this batch does not fall.
+        if (likelihood.name !== 'gaussian') {
+          const before = item(primalOf((began.terms as unknown as SvgpTerms).elbo))
+          const boundAt = (): number =>
+            item(primalOf(termsAt(piecesOf(s, {}), { mean: step.loc, covariance: step.scale }, xb, yb).elbo))
+          let rate = h.naturalRate
+          for (let k = 0; k < 30 && !(boundAt() >= before - 1e-9 * Math.abs(before)); k++) {
+            rate /= 2
+            step = stepAt(rate)
+          }
+        }
         next = { ...s, m: step.loc, L: primalOf(cholesky(step.scale)) as Tensor }
         gradNorm = step.naturalGradNorm
       }

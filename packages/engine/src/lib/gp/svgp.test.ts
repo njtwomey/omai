@@ -579,6 +579,38 @@ describe('fits with other likelihoods', () => {
   })
 })
 
+describe('natural-gradient steps with a likelihood that is not log-concave', () => {
+  it('reaches the same bound at any rate: a step that would lower it is halved', () => {
+    // A smooth curve with three gross outliers, under a Student-t that is close to Gaussian (30 degrees of freedom).
+    const grid = toFlat(linspace(-5, 5, 30))
+    const inputs = [...grid, -2, 1, 3.5].map((v) => [v])
+    const targets = [...grid.map((v, i) => Math.sin(v) + 0.2 * v + 0.15 * Math.sin(17 * i)), 2.5, -2.4, 2.8]
+    const bound = (naturalRate: number): number => {
+      const run = runAlgorithm(
+        svgpAlgorithm(
+          { x: inputs, y: targets },
+          {
+            kernel: scaleKernel(rbfKernel({ lengthScale: 1.2 }), 1),
+            likelihood: svgpLikelihoodConfig({ kind: 'studentT', df: 30, scale: 0.15 }),
+            inducing: inputs,
+            batch: 0,
+            optimiseKernel: false,
+            optimiseInducing: false,
+            optimiseLikelihood: false,
+            natural: true,
+            naturalRate,
+            tol: 0,
+          },
+        ),
+        { maxSteps: 60, key: key(0) },
+      )
+      return run.state.elbo
+    }
+    const careful = bound(0.2)
+    for (const rate of [0.5, 1]) expect(bound(rate)).toBeCloseTo(careful, 1)
+  })
+})
+
 describe('the algorithm and the estimator', () => {
   const data = regressionData(48, 5)
 

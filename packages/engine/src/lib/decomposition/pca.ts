@@ -611,12 +611,7 @@ export function sparsePcaAlgorithm(
     step: (s, ctx) => {
       // The data deflated by the sparse components found: R = X Π (I - v v^T).
       const r = Float64Array.from(xc)
-      for (const v of s.components)
-        for (let i = 0; i < m.n; i++) {
-          let t = 0
-          for (let j = 0; j < m.d; j++) t += (r[i * m.d + j] ?? 0) * (v[j] ?? 0)
-          for (let j = 0; j < m.d; j++) r[i * m.d + j] = (r[i * m.d + j] ?? 0) - t * (v[j] ?? 0)
-        }
+      for (const v of s.components) deflate(r, m.n, m.d, v)
       let v = Float64Array.from(normal(ctx.key, [m.d]).data)
       v = v.map((e) => e / (Math.hypot(...v) || 1))
       for (let it = 0; it < maxIter; it++) {
@@ -635,14 +630,8 @@ export function sparsePcaAlgorithm(
       const row = [Array.from(v)]
       flipSigns(undefined, row)
       const w = row[0] as number[]
-      let sq = 0
-      for (let i = 0; i < m.n; i++) {
-        let t = 0
-        for (let j = 0; j < m.d; j++) t += (r[i * m.d + j] ?? 0) * (w[j] ?? 0)
-        sq += t * t
-      }
       const found = s.components.length + 1
-      const singularValues = [...s.singularValues, Math.sqrt(sq)]
+      const singularValues = [...s.singularValues, Math.sqrt(scoreSquares(r, m.n, m.d, w))]
       const ev = singularValues.map((sv) => (sv * sv) / (m.n - 1))
       return {
         mean,
@@ -661,18 +650,62 @@ export function sparsePcaAlgorithm(
   }
 }
 
-// Deflation under a sparsity penalty need not find components by variance, so they are reported in variance order.
-const byVariance = (p: PcaParams): PcaParams => {
-  const order = p.explainedVariance
-    .map((_, i) => i)
-    .sort((a, b) => (p.explainedVariance[b] as number) - (p.explainedVariance[a] as number))
-  const take = <T>(v: readonly T[]): T[] => order.map((i) => v[i] as T)
+// Removes a direction from every row: R (I - v v^T), in place.
+function deflate(r: Float64Array, n: number, d: number, v: readonly number[]): void {
+  for (let i = 0; i < n; i++) {
+    let t = 0
+    for (let j = 0; j < d; j++) t += (r[i * d + j] ?? 0) * (v[j] ?? 0)
+    for (let j = 0; j < d; j++) r[i * d + j] = (r[i * d + j] ?? 0) - t * (v[j] ?? 0)
+  }
+}
+
+// The sum of squares of the scores of the rows on a direction, ||R w||^2.
+function scoreSquares(r: Float64Array, n: number, d: number, w: readonly number[]): number {
+  let sq = 0
+  for (let i = 0; i < n; i++) {
+    let t = 0
+    for (let j = 0; j < d; j++) t += (r[i * d + j] ?? 0) * (w[j] ?? 0)
+    sq += t * t
+  }
+  return sq
+}
+
+// Deflation under a sparsity penalty need not find components by variance, so they are reported in the order in which
+// each explains most of what the ones before it leave (the first has the largest variance of its own, v^T S v), and
+// their explained variances are measured again in that order.
+function byVariance(p: PcaParams, x: TensorLike): PcaParams {
+  if (p.components.length < 2) return p
+  const m = matrixView(x, 'sparsePca')
+  const r = centred(m, p.mean)
+  let total = 0
+  for (const v of r) total += v * v
+  const left = p.components.map((_, i) => i)
+  const order: number[] = []
+  const squares: number[] = []
+  while (left.length > 0) {
+    let best = 0
+    let most = -1
+    for (const [at, i] of left.entries()) {
+      const sq = scoreSquares(r, m.n, m.d, p.components[i] as number[])
+      if (sq > most) {
+        most = sq
+        best = at
+      }
+    }
+    const [i] = left.splice(best, 1) as [number]
+    order.push(i)
+    squares.push(most)
+    deflate(r, m.n, m.d, p.components[i] as number[])
+  }
+  const ev = squares.map((sq) => sq / (m.n - 1))
+  const variance = total / (m.n - 1)
   return {
     ...p,
-    components: take(p.components),
-    singularValues: take(p.singularValues),
-    explainedVariance: take(p.explainedVariance),
-    explainedVarianceRatio: take(p.explainedVarianceRatio),
+    components: order.map((i) => p.components[i] as number[]),
+    singularValues: squares.map(Math.sqrt),
+    explainedVariance: ev,
+    explainedVarianceRatio: ev.map((v) => v / variance),
+    noiseVariance: Math.max(0, variance - ev.reduce((a, v) => a + v, 0)) / Math.max(1, Math.min(m.n, m.d) - ev.length),
   }
 }
 
@@ -721,7 +754,7 @@ export const sparsePca: IterativeEstimator<SparsePcaHyper, PcaState, PcaParams, 
     }),
   algorithm: (data, h) => sparsePcaAlgorithm(data.x, h.nComponents, { alpha: h.alpha }),
   maxSteps: (h) => h.nComponents,
-  params: (s) => byVariance(paramsOf(s, false)),
+  params: (s, data) => byVariance(paramsOf(s, false), data.x),
   verbs: (p, h) => {
     const c = p.components
     const d = p.mean.length

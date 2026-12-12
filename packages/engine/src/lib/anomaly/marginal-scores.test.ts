@@ -194,6 +194,12 @@ describe('ecod', () => {
       ),
     ).toEqual([1, -1])
     expect(copod).toBe(ecod)
+    // A training row is in the sample already: the lowest of five has a left tail of 1/5, not (1 + 1)/6.
+    const column = ecod().fit({ x: [[0], [1], [2], [3], [4]] })
+    expect(flat(column.scoreSamples([[0]], { inSample: true }))[0]).toBeCloseTo(Math.log(5), 12)
+    expect(flat(column.scoreSamples([[0]]))[0]).toBeCloseTo(Math.log(3), 12)
+    // A row outside the sample has an empty tail, which counts as one observation.
+    expect(flat(column.scoreSamples([[-9]], { inSample: true }))[0]).toBeCloseTo(Math.log(5), 12)
     expect(flat(copod().fit({ x: mixed }).scoreSamples(queries))).toEqual(flat(fitted.scoreSamples(queries)))
   })
 

@@ -159,6 +159,21 @@ describe('the EM solver of the zero-inflated model', () => {
     expect(byName.theta).toEqual(byKind.theta)
     expect(() => countModelAlgorithm(problem, { solver: 'em-algorithm' })).toThrow(/no solver/)
     expect(() => hurdle({ solver: { kind: 'em' } }).fit({ x, y })).toThrow(/no latent zeros/)
+    // Intercept only: from pi = 0.5, mu = 1 the first iterate is (0.366, 2.049), and it ends where Newton does.
+    const counts = [0, 0, 0, 0, 0, 1, 2, 2, 3, 5]
+    const none = counts.map(() => [] as number[])
+    const em = countModelAlgorithm(countProblemOf({ x: none, y: counts }, 'constant', 'demo'), {
+      solver: { kind: 'em' },
+      start: [0, 0],
+    })
+    const [mu, pi] = runAlgorithm(em, { maxSteps: 1 }).state.theta as [number, number]
+    expect(1 / (1 + Math.exp(-pi))).toBeCloseTo(0.366, 3)
+    expect(Math.exp(mu)).toBeCloseTo(2.049, 3)
+    const fitted = zeroInflated({ solver: { kind: 'em' }, start: [0, 0] }).fit({ x: none, y: counts }).params
+    expect(1 / (1 + Math.exp(-fitted.zeroIntercept))).toBeCloseTo(0.447, 3)
+    expect(Math.exp(fitted.intercept)).toBeCloseTo(2.353, 3)
+    expect(fitted.logLikelihood).toBeCloseTo(-15.04, 2)
+    expect(() => zeroInflated({ start: [1] }).fit({ x: none, y: counts })).toThrow(/start needs 2/)
     expect(countSolvers.names).toContain('em')
   })
 

@@ -110,6 +110,31 @@ describe('principal component pursuit', () => {
     expect(toFlat(revived.transform(row))).toEqual(toFlat(fitted.transform(row)))
   })
 
+  it('does not stop at a feasible point that is not the minimiser', () => {
+    // One large entry in a matrix of ones: L all ones and S = 6 there, at objective 3 + 6 / sqrt(3).
+    const spike = [
+      [1, 1, 7],
+      [1, 1, 1],
+      [1, 1, 1],
+    ]
+    for (const solver of ['alm', 'admm'] as const) {
+      const run = runAlgorithm(robustPcaAlgorithm(spike, { solver }), { maxSteps: 2000 })
+      expect(run.status).toBe('converged')
+      expect(run.state.objective).toBeCloseTo(3 + 6 / Math.sqrt(3), 4)
+      expect((toArray(run.state.sparse) as number[][])[0]?.[2]).toBeCloseTo(6, 4)
+    }
+  })
+
+  it('balancing the residuals of the fixed penalty takes fewer steps to the same parts', () => {
+    const fixed = runAlgorithm(robustPcaAlgorithm(m, { solver: 'admm', mu: 1e-3 }), { maxSteps: 3000 })
+    const balanced = runAlgorithm(robustPcaAlgorithm(m, { solver: 'admm', mu: 1e-3, adaptiveRho: true }), {
+      maxSteps: 3000,
+    })
+    expect(balanced.status).toBe('converged')
+    expect(balanced.steps).toBeLessThan(fixed.steps)
+    expect(relative(balanced.state.low, low)).toBeLessThan(1e-4)
+  })
+
   it('handles the zero matrix, and refuses a weight or tolerance that is not positive', () => {
     const run = runAlgorithm(robustPcaAlgorithm(zeros([4, 3])), { maxSteps: 5 })
     expect(run.status).toBe('converged')

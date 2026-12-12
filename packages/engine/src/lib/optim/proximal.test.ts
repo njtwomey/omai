@@ -88,6 +88,11 @@ describe('proximal operators are differentiable', () => {
     expect(b.reduce((a, v) => a + Math.abs(v), 0)).toBeCloseTo(0.5, 12)
     expect(toFlat(O.projectL1Ball([0.1, -0.1], 1))).toEqual([0.1, -0.1])
     expect(() => O.projectSimplex([1], 0)).toThrow()
+    // An entry that ties with the threshold up to rounding stays out of both the support and its count.
+    for (const lead of [0.5416666666666666, 0.04166666666666669 + 0.5]) {
+      const tied = toFlat(O.projectSimplex([lead, 0.7916666666666666, 0.16666666666666666]))
+      expect(round(tied, 12)).toEqual([0.375, 0.625, 0])
+    }
   })
 
   it('TV-2D rejects traced images and vectors', () => {
