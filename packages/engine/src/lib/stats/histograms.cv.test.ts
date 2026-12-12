@@ -62,3 +62,20 @@ describe('histogramBinEdges bins: { quantiles }', () => {
     expect(() => S.histogram([1, 2, 3], { bins: { quantiles: 2 }, weights: [1, 1, 1] })).toThrow(/weights/)
   })
 })
+
+describe('histogramCvScore', () => {
+  it('is the score bins: cv minimises when laid from the minimum, and takes any origin', () => {
+    const x = clusters
+    const n = x.length
+    const lo = Math.min(...x)
+    const hi = Math.max(...x)
+    const chosen = toFlat(S.histogramBinEdges(x, { bins: 'cv' })).length - 1
+    const at = (m: number) => S.histogramCvScore(x, { width: (hi - lo) / m + 1e-9 })
+    for (let m = 1; m <= n; m++) expect(at(chosen)).toBeLessThanOrEqual(at(m) + 1e-6)
+    // Bins [-1, 1), [1, 3), [3, 5), [5, 7) hold 20, 0, 0 and 20 points; the point at 1 falls in the second.
+    const p = [19 / 40, 1 / 40, 0, 20 / 40]
+    const squares = p.reduce((a, v) => a + v * v, 0)
+    expect(S.histogramCvScore(x, { width: 2, origin: -1 })).toBeCloseTo((2 - (n + 1) * squares) / ((n - 1) * 2), 12)
+    expect(() => S.histogramCvScore(x, { width: 0 })).toThrow(/width/)
+  })
+})

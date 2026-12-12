@@ -92,6 +92,13 @@ function knuthBins(a: Float64Array, lo: number, hi: number): number {
   return best
 }
 
+// The least-squares cross-validation score of a histogram of n values in bins of width h.
+function cvScore(counts: Iterable<number>, n: number, h: number): number {
+  let squares = 0
+  for (const c of counts) squares += (c / n) ** 2
+  return (2 - (n + 1) * squares) / ((n - 1) * h)
+}
+
 // The number of equal-width bins on [lo, hi] with the smallest least-squares cross-validation score of the histogram
 // density estimate (ties to the fewer bins).
 function cvBins(a: Float64Array, lo: number, hi: number): number {
@@ -102,9 +109,7 @@ function cvBins(a: Float64Array, lo: number, hi: number): number {
   let bestScore = 0
   for (let m = 1; m <= maxBins; m++) {
     const h = (hi - lo) / m
-    let squares = 0
-    for (const c of countUniform(a, lo, hi, m)) squares += (c / n) ** 2
-    const score = (2 - (n + 1) * squares) / ((n - 1) * h)
+    const score = cvScore(countUniform(a, lo, hi, m), n, h)
     if (best === 0 || score < bestScore - 1e-12 * Math.abs(bestScore)) {
       bestScore = score
       best = m
@@ -251,6 +256,39 @@ function countInto(a: Float64Array, edges: readonly number[], uniform: boolean, 
     counts[k] = (counts[k] ?? 0) + (w === undefined ? 1 : (w[i] ?? 0))
   }
   return counts
+}
+
+/**
+ * The least-squares cross-validation score of the histogram with bins of one width laid from an origin, the criterion
+ * of `bins: 'cv'` (Rudemo 1982, Stone 1984): `(2 - (n + 1) sum p_k^2) / ((n - 1) h)`, p_k the share of the sample in
+ * bin k. It estimates the integrated squared error up to a constant, so the width with the smallest score is the one
+ * chosen. `bins: 'cv'` fixes the first edge at the minimum and the range at the data's; this takes any width and origin.
+ *
+ * @param x - The data (flattened), at least two values.
+ * @param options - The bin `width` (positive) and the `origin`, an edge of one bin (default the minimum of the data).
+ * @returns The score (lower is better).
+ * @throws OmaiError with code `value` for a width that is not positive, fewer than two values or an origin that is not finite.
+ * @index function Least-squares cross-validation score of a histogram's width and origin.
+ * @example
+ * ```ts
+ * import { histogramCvScore } from 'omai-engine/stats'
+ * histogramCvScore([0.1, 0.2, 0.3, 1.5], { width: 1, origin: 0 }) // => -0.375
+ * ```
+ */
+export function histogramCvScore(x: TensorLike, options: { readonly width: number; readonly origin?: number }): number {
+  const a = sample('histogramCvScore', x, 0, true)
+  const { width } = options
+  if (!(width > 0 && Number.isFinite(width)))
+    throw new OmaiError('value', `histogramCvScore: width must be positive, got ${width}`)
+  if (a.length < 2) throw new OmaiError('value', 'histogramCvScore: needs at least two values')
+  const origin = options.origin ?? a.reduce((lo, v) => Math.min(lo, v), Number.POSITIVE_INFINITY)
+  if (!Number.isFinite(origin)) throw new OmaiError('value', 'histogramCvScore: the origin and the data must be finite')
+  const counts = new Map<number, number>()
+  for (const v of a) {
+    const k = Math.floor((v - origin) / width)
+    counts.set(k, (counts.get(k) ?? 0) + 1)
+  }
+  return cvScore(counts.values(), a.length, width)
 }
 
 /** The result of {@link histogram}. */
