@@ -9,7 +9,23 @@ import { OmaiError } from '../base/index.ts'
 import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
+import {
+  add,
+  fromStorage,
+  item,
+  mean,
+  mul,
+  square,
+  stack,
+  sub,
+  sum,
+  type Tensor,
+  type TensorLike,
+  tensor,
+  toArray,
+  toFlat,
+  unstack,
+} from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
 import { centred, columnMeans, thinSvd } from './_linear.ts'
 import { type PcaState, pcaSvdAlgorithm } from './pca.ts'
@@ -168,24 +184,84 @@ export const probabilisticPca: IterativeEstimator<ProbabilisticPcaHyper, PcaStat
 // Rotations
 
 /**
- * An orthogonal rotation of loadings (sklearn's `_ortho_rotation`): varimax (Kaiser 1958) maximises the variance of
- * the squared loadings per factor, quartimax per feature.
+ * The criterion an orthogonal rotation of loadings maximises: for varimax the variance of the squared loadings within
+ * each factor, summed over factors; for quartimax the variance within each feature, summed over features.
  *
  * @param loadings - Loadings `[d, k]` (features by factors).
  * @param method - 'varimax' or 'quartimax'.
- * @param options - Tolerance (1e-6) and iteration cap (100).
+ * @returns The criterion (larger is simpler structure).
+ * @example
+ * ```ts
+ * import { rotationCriterion } from 'omai-engine/decomposition'
+ * rotationCriterion([[0.8, 0], [0.8, 0], [0, 0.8], [0, 0.8]]) // => 0.2048
+ * ```
+ */
+export function rotationCriterion(
+  loadings: readonly (readonly number[])[],
+  method: 'varimax' | 'quartimax' = 'varimax',
+): number {
+  const squares = square(tensor(loadings.map((r) => [...r])))
+  const axis = method === 'varimax' ? 0 : 1
+  return item(sum(mean(square(sub(squares, mean(squares, axis, true))), axis)))
+}
+
+// Kaiser's sweeps: each pair of factors is turned by the angle that maximises the criterion, found in closed form, so
+// the criterion never falls and a minimum is left at once.
+function pairwiseRotation(
+  loadings: readonly (readonly number[])[],
+  method: 'varimax' | 'quartimax',
+  tol: number,
+  maxIter: number,
+): number[][] {
+  const d = loadings.length
+  const columns = unstack(tensor(loadings.map((r) => [...r])), 1)
+  const centre = method === 'varimax' ? 1 / d : 0
+  for (let sweep = 0; sweep < maxIter; sweep++) {
+    let widest = 0
+    for (let j = 0; j < columns.length; j++)
+      for (let l = j + 1; l < columns.length; l++) {
+        const x = columns[j] as Tensor
+        const y = columns[l] as Tensor
+        const u = sub(square(x), square(y))
+        const v = mul(2, mul(x, y))
+        const a = item(sum(u))
+        const b = item(sum(v))
+        const top = 2 * item(sum(mul(u, v))) - 2 * a * b * centre
+        const bottom = item(sum(sub(square(u), square(v)))) - (a * a - b * b) * centre
+        const angle = Math.atan2(top, bottom) / 4
+        widest = Math.max(widest, Math.abs(angle))
+        columns[j] = add(mul(Math.cos(angle), x), mul(Math.sin(angle), y)) as Tensor
+        columns[l] = sub(mul(Math.cos(angle), y), mul(Math.sin(angle), x)) as Tensor
+      }
+    if (widest < tol) break
+  }
+  return toArray(stack(columns, 1)) as number[][]
+}
+
+/**
+ * An orthogonal rotation of loadings: varimax (Kaiser 1958) maximises the variance of the squared loadings per factor,
+ * quartimax per feature. `'svd'` (default) is sklearn's `_ortho_rotation` from the identity, which leaves loadings at
+ * a stationary point of the criterion (a two-block structure turned by exactly 45°) unchanged; `'pairwise'` is Kaiser's
+ * sweeps over pairs of factors, which does not.
+ *
+ * @param loadings - Loadings `[d, k]` (features by factors).
+ * @param method - 'varimax' or 'quartimax'.
+ * @param options - The algorithm, the tolerance (1e-6, or 1e-10 radians for `'pairwise'`) and the iteration cap (100).
  * @returns The rotated loadings `[d, k]`.
  * @example
  * ```ts
- * import { rotateLoadings } from 'omai-engine/decomposition'
- * rotateLoadings([[1, 0], [0, 1]], 'varimax').length // => 2
+ * import { rotateLoadings, rotationCriterion } from 'omai-engine/decomposition'
+ * const turned = [[0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [0.6, 0.6]]
+ * rotationCriterion(rotateLoadings(turned, 'varimax', { algorithm: 'pairwise' })) // => 0.2592
  * ```
  */
 export function rotateLoadings(
   loadings: readonly (readonly number[])[],
   method: 'varimax' | 'quartimax' = 'varimax',
-  options: { readonly tol?: number; readonly maxIter?: number } = {},
+  options: { readonly algorithm?: 'svd' | 'pairwise'; readonly tol?: number; readonly maxIter?: number } = {},
 ): number[][] {
+  if (options.algorithm === 'pairwise')
+    return pairwiseRotation(loadings, method, options.tol ?? 1e-10, options.maxIter ?? 100)
   const d = loadings.length
   const k = loadings[0]?.length ?? 0
   const a = loadings.map((r) => [...r])
