@@ -53,6 +53,14 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **Recurrent:** truncated BPTT with `gradientByLag` and `lagProfile`, `echoStateNetwork`, the memory blocks (`ntm*`).
 - **Alignment:** the `slic` preference loss (also in the `preferenceLosses` table), `bestOfN`, `tilted`, `bestOfNRankWeights`, `bestOfNKlBound`, and `mergeModels` (average, task arithmetic, TIES, DARE, slerp, Fisher) with `taskVector` and `slerp`.
 
+### Added since 0.1.14 (meta-learning, domain adaptation, rules, architectures, leftovers)
+
+- **Meta-learning and multi-task:** `metaLearn` and `adapt` (MAML, first-order MAML, ANIL, Reptile) with the sine task distribution; `pcGrad`, `mgdaDirection`, `cagrad`, `combineGradients`, `multiTaskGradient`, `uncertaintyWeights`, `gradNormWeights`; `LinearSelfAttention` with its gradient-descent construction and in-context regression prompts; episodes, `prototypeClassifier`, `scoreEpisode`, zero-shot; `multiTaskRidge`; conditional, attentive and latent neural processes with Gaussian-process function tasks.
+- **Domain adaptation:** `gradientReversal`, `groupDro`, `coralTransform`, `trAdaBoostClassifier`, `adaptDomains` (in `learn`).
+- **Rules and architectures:** inTrees rule lists, leaf boxes, SUBSET rules, TREPAN; adaptive halting and adaptive depth, the Perceiver block, masked-LM training, algorithmic sequence tasks, weight-tied and looped transformers; expert routing with capacity and priority, soft-mixture and hash routing, shared experts.
+- **Leftovers of earlier blocks:** `gaic` and `centiles` for GAMLSS, `e2KernelBasis`, `TensorFieldLayer` and `rotateIrreps`, `sigmoidContrastiveRing`, `MechanicalLagrangian` as an option of `LagrangianNet`, `graceLoss`, `graphMaeLoss`, `bgrlLoss`, `emaUpdate`, `maskFeatures`, and the `privateA`, `privateB`, `privateScale` and `mixing` knobs of `datasets.twoViews`.
+- **Others:** image augmentations (`withRandomResizedCrop`, `withColourJitter`, `withRandomGreyscale`, `withGaussianBlur`, `withSolarize`, `augmentedViews`), `binaryCodes` with Hamming rescoring, `windowPairs` and `oscillatorRegimes`, `adaptPretrained`, `latentFactors`, `theilslopes`, `siegelslopes`, `grubbsTest`, `generalisedEsd`, `hbos`, `ecod` (`copod`). `theilslopes` and `siegelslopes` take x before y; the slot helpers `slotted` and `problemOf` moved to `optim/slot.ts`.
+
 ## 0.1.14
 
 The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
