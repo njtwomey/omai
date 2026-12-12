@@ -1369,6 +1369,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `quantisation.ts`: `kmeansCodebook` (k-means++ and Lloyd; the vector-quantisation trainer that
   `methods/clustering/kmeans.ts` builds on), `productQuantiser` (encode, decode, asymmetric and symmetric distances),
   `ivfIndex` (IVF and IVF-PQ).
+- `binary-codes.ts`: `binaryCodes` (sign bits packed 32 to an int32 word), `unpackCodes` (the signs, +-1), `hammingSimilarities` (bits that
+  agree by XOR and popcount, float queries binarised) and `rescore` (the best k of the candidates by an accurate score: the
+  second pass of binary-then-float retrieval).
 - `label-tree.ts`: `labelTree` (Parabel's partition: labels as vectors, balanced recursive 2-means cut at the median of the
   gap between the two centre distances, unit-mean centres) and `beamSearch` (the top labels from a beam of nodes per level,
   with the count of scores computed; a custom `score` of nodes and labels replaces the inner product).
