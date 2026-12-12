@@ -5939,6 +5939,11 @@ thin SVD with scikit-learn's sign convention, projection and reconstruction.
   Candès' fixed one; the tape has the residual, rank, sparsity and objective, and both parts as tensors) and the estimator
   `robustPca` (the two parts and the rank in the parameters; `transform`, `lowRank` and `sparsePart` project new rows on
   the row space of the low-rank part).
+- `oja.ts`: streaming PCA by Oja's rule: `ojaPcaAlgorithm` (one batch of rows per step: the running mean and total variance,
+  then W <- W + (rate / variance) (C W - W (W C W')) on the centred batch, or Sanger's lower-triangular form that finds the axes
+  in order; QR keeps the axes orthonormal; the rate is relative to the total variance, so it does not depend on units) and the
+  estimator `ojaPca` (the parameters of a PCA: the axes rotated to the principal axes inside the learned subspace on the
+  training rows, with the verbs of `pca`; a session is the stream). The angle to an exact fit is `subspaceAngles`.
 - `ica.ts`: FastICA on whitened data: `fastIcaAlgorithm` (parallel: symmetric decorrelation, one iteration per step),
   `fastIcaDeflationAlgorithm` (one component per step), the contrasts `logcosh`, `exp` and `cube`, the estimator `fastIca`.
 - `nmf.ts`: `nmfAlgorithm` (multiplicative updates for the Frobenius or Kullback-Leibler loss, HALS sweeps for Frobenius;
