@@ -2385,6 +2385,9 @@ import with the installed jax)
 - `coregionalisation.ts`: `coregionalisationKernel` (the intrinsic coregionalisation model: B[p, q] k(x, x') on rows whose last column is
   the output index, B = W W' + diag(kappa) learnable or a fixed B), `lmcKernel` (a sum of such terms, each with its own base kernel and B),
   `multiOutputInputs` (the stacked rows of P outputs at shared inputs).
+- `state-space.ts`: `maternStateSpace` (the stochastic differential equation of the Matérn kernel for nu 1/2, 3/2 and 5/2: F, L, Qc,
+  H and the stationary covariance Pinf), `discretise` (A = exp(F dt), Q = Pinf - A Pinf A') and `stateSpaceCovariance` (the kernel back
+  from the equation); `gp/state-space.ts` runs a Kalman filter and smoother on it.
 - `landmarks.ts`: `ridgeLeverageScores` (the diagonal of K (K + lambda I)^-1) and `recursiveRidgeLeverageScores` (estimated
   without the Gram matrix by the recursive sampling of Musco and Musco), which `nystroem` draws its landmarks by.
 - `named.ts`: kernels chosen by scikit-learn's names (`KernelChoice`: a metric name or a `Kernel`, `gamma` of `'scale'`
@@ -6668,6 +6671,9 @@ gradient, so any `optim` minimiser could use it).
   values at the inputs as normal marginals with the bound on all the points.
 - `relevance-vector.ts`: `relevanceVectorMachine`, the evidence updates of `ARDRegression` on the kernel columns, pruning
   at a precision threshold; logs `solver/precisions`, `solver/relevant`, `solver/logEvidence`.
+- `state-space.ts`: `stateSpaceGp`, exact Matérn Gaussian-process regression in linear time for a one-dimensional input: a Kalman
+  filter and an RTS smoother over the sorted inputs with the exact transition and noise of each gap (`kernels/state-space.ts`),
+  giving the posterior mean and variance at any inputs and the log marginal likelihood, equal to the dense computation to rounding.
   tests: goldens against scikit-learn (fixed kernels to 1e-8 for the likelihood, gradient, mean, std and covariance; the
   optimised fit and the Laplace classifier, including gradients and latent moments), a numpy GPML reference for EP, dense
   numpy forms for the sparse approximations, ARDRegression for the RVM; properties by finite differences and exact limits (one
