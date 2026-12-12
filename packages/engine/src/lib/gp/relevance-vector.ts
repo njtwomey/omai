@@ -258,11 +258,32 @@ function verbsOf(params: RvmParams, h: RvmHyper): RvmVerbs {
 export type RvmPath = 'model/relevance-vectors'
 
 /**
+ * Tipping's (2001) setting of the {@link relevanceVectorMachine}: flat hyperpriors on the weight and noise precisions,
+ * and a basis function pruned once its precision passes 1e6. The defaults are scikit-learn's `ARDRegression` ones.
+ *
+ * @example
+ * ```ts
+ * import { relevanceVectorMachine, tippingRvm } from 'omai-engine/gp'
+ * const x = Array.from({ length: 25 }, (_, i) => [i / 4])
+ * const fitted = relevanceVectorMachine.with(tippingRvm).fit({ x, y: x.map(([v]) => Math.sin(v as number)) })
+ * fitted.params.relevant.length < 25 // => true
+ * ```
+ */
+export const tippingRvm: {
+  readonly alpha1: number
+  readonly alpha2: number
+  readonly lambda1: number
+  readonly lambda2: number
+  readonly threshold: number
+} = { alpha1: 0, alpha2: 0, lambda1: 0, lambda2: 0, threshold: 1e6 }
+
+/**
  * The relevance vector machine for regression. The model is a sum of kernels centred on the training points, with a
  * Gaussian prior on each weight of its own precision; the evidence updates (MacKay, as `ARDRegression`) raise the precisions
  * of the useless basis functions until they pass `threshold` and are pruned, leaving the relevance vectors (how many
- * depends on the noise, the kernel width and how long the updates run: with the default threshold and tolerance, which are
- * scikit-learn's, pruning is mild on nearly noise-free data). Each step is one update of the weights, the precisions and the noise precision.
+ * depends on the noise, the kernel width and how long the updates run: with the default threshold, tolerance and
+ * hyperpriors, which are scikit-learn's, pruning is mild on nearly noise-free data; {@link tippingRvm} is Tipping's
+ * setting, which keeps far fewer). Each step is one update of the weights, the precisions and the noise precision.
  *
  * @concept relevance-vector-machines
  * @reference M. E. Tipping, Sparse Bayesian learning and the relevance vector machine (2001).

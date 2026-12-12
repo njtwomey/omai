@@ -3,7 +3,7 @@ import { rbfKernel } from '../kernels/index.ts'
 import { key } from '../random/index.ts'
 import { toFlat } from '../tensor/index.ts'
 import { metricSeries } from '../trace/index.ts'
-import { relevanceVectorMachine } from './relevance-vector.ts'
+import { relevanceVectorMachine, tippingRvm } from './relevance-vector.ts'
 
 const factorisations = vi.hoisted(() => ({ count: 0 }))
 
@@ -58,6 +58,17 @@ describe('relevanceVectorMachine', () => {
 
   it('rejects a non-positive threshold', () => {
     expect(() => est.with({ threshold: 0 }).fit(data)).toThrow()
+  })
+})
+
+describe("relevanceVectorMachine with Tipping's flat hyperpriors", () => {
+  it('keeps no more basis functions than the scikit-learn defaults and still fits', () => {
+    const tipping = est.with(tippingRvm).fit(data, { key: key(1) })
+    const plain = est.fit(data, { key: key(1) })
+    expect(tipping.params.relevant.length).toBeGreaterThan(0)
+    expect(tipping.params.relevant.length).toBeLessThanOrEqual(plain.params.relevant.length)
+    const xs = Array.from({ length: 5 }, (_, i) => [i - 2])
+    for (const v of toFlat(tipping.predict(xs))) expect(Number.isFinite(v)).toBe(true)
   })
 })
 
