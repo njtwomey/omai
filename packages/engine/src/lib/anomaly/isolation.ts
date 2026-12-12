@@ -6,7 +6,7 @@
  * path lengths as per-point evidence.
  */
 
-import { EULER_GAMMA, type Json, maxOf, minOf } from '../base/index.ts'
+import { EULER_GAMMA, type Json, maxOf, minOf, OmaiError } from '../base/index.ts'
 import {
   ExplainedEstimatorClass,
   type Fitted,
@@ -90,13 +90,17 @@ export function averagePathLength(n: number): number {
 /**
  * Grow one isolation tree (Liu, Ting and Zhou 2008) on a subset of rows: random features and uniform thresholds
  * between the node's minimum and maximum (or, when `extended` is true (Hariri et al. 2019), random hyperplanes through
- * a uniform point in the bounding box), until a node has a single row, is constant, or reaches the depth limit.
+ * a uniform point in the bounding box), until a node has a single row, is constant, or reaches the depth limit. A
+ * hyperplane that misses every row is kept, as in the reference implementation: its empty side is a leaf of size 0, and
+ * a point that falls there ends its path at that depth. `extensionLevel` l keeps l + 1 randomly chosen components of
+ * each normal (0 gives axis-parallel splits with thresholds uniform in the bounding box; the default, d - 1, keeps all).
  *
  * @param x - The data (`TensorLike` `[n, d]` or `MatrixView`).
  * @param rows - The row indices the tree sees.
  * @param key - Random key.
- * @param options - Depth limit and whether the tree uses extended hyperplane splits.
+ * @param options - Depth limit, whether the tree uses extended hyperplane splits, and their extension level.
  * @returns The grown isolation tree.
+ * @throws OmaiError with code `value` for an extension level that is not an integer in `[0, d - 1]`.
  * @example
  * ```ts
  * import { isolationTree } from 'omai-engine/anomaly'
@@ -108,11 +112,17 @@ export function isolationTree(
   x: TensorLike | MatrixView,
   rows: readonly number[],
   key: Key,
-  options: { readonly maxDepth: number; readonly extended?: boolean },
+  options: { readonly maxDepth: number; readonly extended?: boolean; readonly extensionLevel?: number },
 ): IsolationTree {
   const m = toView(x, 'isolationTree')
+  const level = options.extensionLevel ?? m.d - 1
+  if (options.extended === true && !(Number.isInteger(level) && level >= 0 && level < m.d)) {
+    throw new OmaiError('value', `isolationTree: extensionLevel must be an integer in [0, ${m.d - 1}]`)
+  }
   const u = uniformStream(foldIn(key, 0))
-  const z = options.extended === true ? toFlat(normal(foldIn(key, 1), [Math.max(1, 2 * rows.length) * m.d])) : []
+  // One normal per split: a chain of splits that miss the data can make more of them than there are rows.
+  const splits = Math.max(1, rows.length * (Math.min(options.maxDepth, 64) + 1))
+  const z = options.extended === true ? toFlat(normal(foldIn(key, 1), [splits * m.d])) : []
   let zi = 0
   const nodes: IsolationTree = []
   const value = (i: number, j: number): number => m.data[i * m.d + j] ?? 0
@@ -125,12 +135,18 @@ export function isolationTree(
       const lo = Array.from({ length: m.d }, (_, j) => minOf(members.map((i) => value(i, j))))
       const hi = Array.from({ length: m.d }, (_, j) => maxOf(members.map((i) => value(i, j))))
       if (lo.every((v, j) => v === hi[j])) return id
+      // Zero d - 1 - level components, chosen without replacement.
+      const free = Array.from({ length: m.d }, (_, j) => j)
+      for (let k = 0; k < m.d - 1 - level; k++) {
+        const at = Math.min(free.length - 1, Math.floor(u() * free.length))
+        nrm[free[at] ?? 0] = 0
+        free.splice(at, 1)
+      }
       const point = lo.map((v, j) => v + u() * ((hi[j] ?? v) - v))
       const threshold = nrm.reduce((s, w, j) => s + w * (point[j] ?? 0), 0)
       const proj = (i: number): number => nrm.reduce((s, w, j) => s + w * value(i, j), 0)
       const left = members.filter((i) => proj(i) < threshold)
       const right = members.filter((i) => proj(i) >= threshold)
-      if (left.length === 0 || right.length === 0) return id
       const l = grow(left, depth + 1)
       const r = grow(right, depth + 1)
       nodes[id] = { leaf: false, feature: -1, normal: nrm, threshold, left: l, right: r }
@@ -255,6 +271,8 @@ export interface IsolationForestAlgorithmOptions {
   readonly maxSamples?: number
   /** Whether to grow extended hyperplane trees (default false). */
   readonly extended?: boolean
+  /** The extension level of the hyperplanes, in `[0, d - 1]` (default `d - 1`); ignored unless `extended`. */
+  readonly extensionLevel?: number
 }
 
 /**
@@ -280,12 +298,13 @@ export function isolationForestAlgorithm(
   const nEstimators = Math.max(1, opts.nEstimators ?? 100)
   const maxSamples = Math.min(Math.max(2, opts.maxSamples ?? 256), m.n)
   const extended = opts.extended ?? false
+  const level = extended && opts.extensionLevel !== undefined ? { extensionLevel: opts.extensionLevel } : {}
   const maxDepth = Math.ceil(Math.log2(Math.max(maxSamples, 2)))
   const c = Math.max(averagePathLength(maxSamples), 1e-12)
   const points = Array.from({ length: m.n }, (_, i) => Array.from(m.data.subarray(i * m.d, (i + 1) * m.d)))
   return {
     name: extended ? 'extended-isolation-forest' : 'isolation-forest',
-    config: { nEstimators, maxSamples, extended },
+    config: { nEstimators, maxSamples, extended, ...level },
     schema: channels({
       metrics: {
         trees: { description: 'the number of isolation trees grown so far' },
@@ -304,7 +323,7 @@ export function isolationForestAlgorithm(
     }),
     step: (s, ctx) => {
       const rows = Array.from(subsample(foldIn(ctx.key, 0), m.n, maxSamples).data)
-      const tree = isolationTree(m, rows, foldIn(ctx.key, 1), { maxDepth, extended })
+      const tree = isolationTree(m, rows, foldIn(ctx.key, 1), { maxDepth, extended, ...level })
       const k = s.trees.length + 1
       const meanPaths = points.map((pt, i) => {
         const h = pathLength(tree, pt)
@@ -364,6 +383,8 @@ export interface IsolationForestHyper {
   readonly contamination: number | 'auto'
   /** Hyperplane splits (extended isolation forest) instead of axis-parallel ones (default false). */
   readonly extended: boolean
+  /** The extension level of the hyperplanes, in `[0, d - 1]` (default `d - 1`); ignored unless `extended`. */
+  readonly extensionLevel?: number
 }
 
 /** The parameters of a fitted isolation forest. */
@@ -429,6 +450,7 @@ export function isolationForest(
     maxSamples: hyper.maxSamples ?? 256,
     contamination: hyper.contamination ?? 'auto',
     extended: hyper.extended ?? false,
+    ...(hyper.extensionLevel === undefined ? {} : { extensionLevel: hyper.extensionLevel }),
   }
   return iterative<IsolationForestHyper, ForestState, IsolationForestParams, OutlierVerbs, IsolationForestPath>({
     name: defaults.extended ? 'extended-isolation-forest' : 'isolation-forest',
@@ -452,6 +474,9 @@ export function isolationForest(
           description: 'Split on random hyperplanes (extended isolation forest) instead of single features.',
           default: h.extended,
         }),
+        ...(typeof h.extensionLevel === 'number'
+          ? { extensionLevel: int(0, 64, { default: h.extensionLevel, label: 'extension level' }) }
+          : {}),
       }),
     algorithm: (data, h) => {
       const m = matrixView(data.x, 'isolationForest', { minSamples: 2 })
@@ -459,6 +484,7 @@ export function isolationForest(
         nEstimators: h.nEstimators,
         maxSamples: Math.min(h.maxSamples, m.n),
         extended: h.extended,
+        ...(h.extensionLevel === undefined ? {} : { extensionLevel: h.extensionLevel }),
       })
     },
     maxSteps: (h) => h.nEstimators,

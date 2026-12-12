@@ -23,6 +23,35 @@ const std = (v: readonly number[]): number => {
 }
 
 describe('isolation trees', () => {
+  it('keeps a hyperplane that misses the data: the empty side is a leaf of size 0 with no adjustment', () => {
+    // Two tight groups on the diagonal of a square: most of the bounding box is empty, so many splits miss every row.
+    const x = gaussian(5, 40, 2).map(([a, b], i) => [(a ?? 0) * 0.01 + (i % 2), (b ?? 0) * 0.01 + (i % 2)])
+    const rows = x.map((_, i) => i)
+    const trees = Array.from({ length: 10 }, (_, t) => isolationTree(x, rows, key(t), { maxDepth: 6, extended: true }))
+    for (const tree of trees) expect(tree.reduce((s, n) => s + (n.leaf ? n.size : 0), 0)).toBe(40)
+    const split = trees.flat().find((n) => !n.leaf)
+    expect(split).toBeDefined()
+    const withEmpty = trees.find((tree) => tree.some((n) => n.leaf && n.size === 0))
+    expect(withEmpty).toBeDefined()
+    expect(pathLength([{ leaf: true, size: 0 }], [0, 0])).toBe(0)
+  })
+
+  it('zeroes d - 1 - extensionLevel components of each normal', () => {
+    const x = gaussian(6, 30, 4)
+    const rows = x.map((_, i) => i)
+    const nonZero = (extensionLevel?: number): number[] =>
+      isolationTree(x, rows, key(1), {
+        maxDepth: 5,
+        extended: true,
+        ...(extensionLevel === undefined ? {} : { extensionLevel }),
+      }).flatMap((n) => (n.leaf ? [] : [(n.normal ?? []).filter((w) => w !== 0).length]))
+    expect(new Set(nonZero())).toEqual(new Set([4]))
+    expect(new Set(nonZero(0))).toEqual(new Set([1]))
+    expect(new Set(nonZero(2))).toEqual(new Set([3]))
+    expect(() => nonZero(4)).toThrow(/extensionLevel/)
+    expect(() => nonZero(-1)).toThrow(/extensionLevel/)
+  })
+
   it('has the average path length of a binary search tree', () => {
     expect([averagePathLength(0), averagePathLength(1), averagePathLength(2)]).toEqual([0, 1 * 0, 1])
     expect(averagePathLength(256)).toBeCloseTo(10.2448, 4)

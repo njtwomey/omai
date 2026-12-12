@@ -10,6 +10,6 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - estimator `copod`: COPOD outlier detection (the ECOD score). `src/lib/anomaly/marginal-scores.ts:313` `omai-engine/anomaly`
 - estimator `ecod`: ECOD: outlier score from per-feature empirical tail probabilities. `src/lib/anomaly/marginal-scores.ts:283` `omai-engine/anomaly`
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:165` `omai-engine/anomaly`
-- estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:424` `omai-engine/anomaly`
+- estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:445` `omai-engine/anomaly`
 - estimator `localOutlierFactor`: Local outlier factor. `src/lib/anomaly/neighbours.ts:267` `omai-engine/anomaly`
 - estimator `pcaDetector`: PCA anomaly detector: reconstruction residual and Hotelling T-squared with control limits. `src/lib/anomaly/pca-detector.ts:190` `omai-engine/anomaly`

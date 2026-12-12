@@ -70,6 +70,7 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **omai-render, new:** `segments` (separate line segments as one layer) and `columns` (bars of precomputed heights at numeric positions) in `charts`; `fitRange` in `figure`; `useHeldRange` and `heldRange` (an axis that holds still, reset by a key), `TrainControls`, `ResponsiveChart`'s `height`, and a `colour` dot and titled `group` on readouts in `react`. `useSettled` (already exported) now defaults to 200 ms.
 - **New methods:** `fittedQIteration` and `fittedQIterationAlgorithm` in `rl`; `smootherWeights` (the weights of any linear smoother) in `stats/smoothing`; `rbfSpectralDensity`, `maternSpectralDensity` and `spectralMixtureDensity` in `kernels`; `rotationCriterion` and `rotateLoadings(..., { algorithm: 'pairwise' })`; `tippingRvm`; the `bayesErrorSamples` option of `gaussianClasses`.
 - **Fixed:** `sparsePca` reports its components in order of explained variance; `fit` and `fitAlgorithm` throw on a dataset they count no rows in (they trained nothing and reported `completed`), and a run whose loss is NaN now stops as `diverged`.
+- **Fixed (changes extended isolation forest scores):** an extended isolation tree stopped at a hyperplane that missed every row. It now keeps the split, with an empty leaf on one side, as Hariri's reference code does. New option: `extensionLevel` on `isolationTree`, `isolationForest` and their algorithm.
 - **Documented:** what `returnLevel` measures from; how fixed share's rate converts to Cesa-Bianchi and Lugosi's.
 
 ## 0.1.14
