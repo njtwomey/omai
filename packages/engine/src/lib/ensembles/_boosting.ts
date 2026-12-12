@@ -67,8 +67,11 @@ export interface GradientBoostingHyper {
   readonly sigma?: number
   /** The quantile of the quantile loss and the Huber cutoff quantile (default 0.9). */
   readonly alpha: number
-  /** `friedman`: leaf values by the loss's own line search; `newton`: second-order leaves with penalty `l2`. */
-  readonly leaves: 'friedman' | 'newton'
+  /**
+   * `friedman`: leaf values by the loss's own line search; `newton`: second-order leaves with penalty `l2`; `mean`: the
+   * weighted mean of the negative gradient in the leaf, a plain least-squares step (scikit-survival's boosting).
+   */
+  readonly leaves: 'friedman' | 'newton' | 'mean'
   /** The L2 penalty on leaf values in Newton mode (default 0). */
   readonly l2: number
   /** Fraction of rows held out to stop early (0: none), rounds without improvement allowed, and the tolerance. */
@@ -101,8 +104,11 @@ export interface GradientBoostingVerbs extends Verbs, FittedFacts {
   readonly predictDistribution?: (x: TensorLike) => Distribution
   /** The raw predictions (log odds or scores for classifiers). */
   readonly decisionFunction: (x: TensorLike) => Tensor
-  /** The raw predictions after each stage, `[stages][m * K]`, in time linear in the stages. */
-  readonly stagedDecisionFunction: (x: TensorLike) => Float64Array[]
+  /**
+   * The raw predictions after each stage, `[stages][m * K]`, in time linear in the stages; with `includeInit` a first
+   * row holds the initial constant, so that row `t` is the model of `t` stages.
+   */
+  readonly stagedDecisionFunction: (x: TensorLike, options?: { readonly includeInit?: boolean }) => Float64Array[]
   /** The prediction after each stage (scikit-learn's `staged_predict`): one tensor per stage, as `predict` gives. */
   readonly stagedPredict: (x: TensorLike) => Tensor[]
   /** Classifiers: the class probabilities after each stage (scikit-learn's `staged_predict_proba`), `[m, classes]` each. */
@@ -190,8 +196,10 @@ export function rawOf(
  * The raw predictions after each stage, `[stages][m * k]`, in time linear in the number of stages: the stages are added
  * to one running sum and a copy is kept after each (the same sums, in the same order, as `rawOf` at each stage).
  */
-export function stagedRawOf(p: GradientBoostingParams, x: TensorLike): Float64Array[] {
-  return stagedMap(p, x, (f) => f)
+export function stagedRawOf(p: GradientBoostingParams, x: TensorLike, includeInit = false): Float64Array[] {
+  const stages = stagedMap(p, x, (f) => f)
+  if (!includeInit) return stages
+  return [rawOf(p, x, 0).f, ...stages]
 }
 
 /** Something made from the raw predictions after each stage (`make` gets a copy of the running sum and the row count). */
@@ -219,7 +227,7 @@ function survivalVerbs(p: GradientBoostingParams, survival: SurvivalFit): Gradie
   return {
     predict,
     decisionFunction: (x: TensorLike) => fromStorage(scores(x), [scores(x).length], 'float64'),
-    stagedDecisionFunction: (x: TensorLike) => stagedRawOf(p, x),
+    stagedDecisionFunction: (x, options) => stagedRawOf(p, x, options?.includeInit),
     stagedPredict: (x: TensorLike) =>
       stagedMap(p, x, (f, m) =>
         fromStorage(cox ? f : f.map((v) => Math.exp(v + survival.sigma * median)), [m], 'float64'),
@@ -284,7 +292,8 @@ export function boostingVerbs(p: GradientBoostingParams): GradientBoostingVerbs 
       const { m, f } = rawOf(p, x)
       return k === 1 ? fromStorage(f, [m], 'float64') : fromStorage(f, [m, k], 'float64')
     },
-    stagedDecisionFunction: (x: TensorLike) => stagedRawOf(p, x),
+    stagedDecisionFunction: (x: TensorLike, options?: { readonly includeInit?: boolean }) =>
+      stagedRawOf(p, x, options?.includeInit),
     nFeaturesIn: p.nFeatures,
     featureImportances: importances,
   }
@@ -577,6 +586,15 @@ const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
     const value = grown.value.map((v, node) => {
       const rows = byLeaf.get(node)
       if (rows === undefined) return v
+      if (h.leaves === 'mean') {
+        let g = 0
+        let total = 0
+        for (const r of rows) {
+          g += (w[r] ?? 0) * (residual[r] ?? 0)
+          total += w[r] ?? 0
+        }
+        return [total > 0 ? g / total : 0]
+      }
       if (h.leaves === 'newton') {
         let g = 0
         let hh = 0
@@ -786,7 +804,7 @@ export function boostingEstimator(
             description: 'The fraction of rows each tree is fitted on (below 1: stochastic gradient boosting).',
             default: h.subsample,
           }),
-          leaves: choice(['friedman', 'newton'] as const, { default: h.leaves, label: 'leaf values' }),
+          leaves: choice(['friedman', 'newton', 'mean'] as const, { default: h.leaves, label: 'leaf values' }),
           loss: classifier
             ? choice(['log_loss', 'exponential'] as const, { default: h.loss as ClassificationLoss })
             : survivalTarget

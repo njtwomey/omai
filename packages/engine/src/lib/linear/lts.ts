@@ -13,6 +13,7 @@ import { type IterativeEstimator, iterative } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
+import { medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
@@ -201,8 +202,11 @@ export interface LtsHyper {
   readonly starts: number
   readonly cSteps: number
   readonly keep: number
-  /** Refit least squares on the rows within `cutoff` scales of the trimmed fit. */
-  readonly reweight?: { readonly cutoff: number }
+  /**
+   * Refit least squares on the rows within `cutoff` scales of the trimmed fit. The scale is the consistency-corrected
+   * scale of the trimmed residuals (`'consistency'`, default), or 1.4826 times the median absolute residual (`'mad'`).
+   */
+  readonly reweight?: { readonly cutoff: number; readonly scale?: 'consistency' | 'mad' }
   readonly fitIntercept: boolean
 }
 
@@ -232,7 +236,7 @@ const LTS_DEFAULTS: LtsHyper = { starts: 500, cSteps: 20, keep: 10, fitIntercept
  * finds the global minimum with near certainty. A session adds one concentration step per iteration (`solver/objective`,
  * `solver/active`, `solver/coefficients`, `solver/subset`).
  *
- * @param hyper - `h`, `starts`, `cSteps`, `keep`, `reweight` ({ cutoff }, e.g. 2.5) and `fitIntercept`.
+ * @param hyper - `h`, `starts`, `cSteps`, `keep`, `reweight` ({ cutoff, scale }, e.g. 2.5) and `fitIntercept`.
  * @returns The estimator.
  * @index estimator Least trimmed squares regression, high-breakdown, by FAST-LTS.
  * @example
@@ -287,7 +291,11 @@ export function leastTrimmedSquares(
             trimmed,
             iterations: s.iterations,
           }
-        const refit = reweightedFit(design, best, rawScale, cutoff, h.fitIntercept)
+        const scale =
+          h.reweight?.scale === 'mad'
+            ? medianAbsoluteDeviation(residualsOf(design, best.coef, best.intercept), { scale: 'normal', center: 0 })
+            : rawScale
+        const refit = reweightedFit(design, best, scale, cutoff, h.fitIntercept)
         return {
           coef: refit.coef,
           intercept: refit.intercept,

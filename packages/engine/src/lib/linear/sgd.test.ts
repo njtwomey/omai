@@ -64,6 +64,35 @@ describe('sgdRegressor', () => {
     expect(a).toEqual(b)
     expect(a.epochs).toBe(s.t)
   })
+  it('can report the mean of the iterates, and step the L1 part by its subgradient', () => {
+    const base = { penalty: 'none' as const, learningRate: 'constant' as const, eta0: 0.05, tol: 0, shuffle: false }
+    // Every iterate of two epochs written out, over one feature.
+    let w = 0
+    let b = 0
+    let meanW = 0
+    let meanB = 0
+    let t = 0
+    for (let epoch = 0; epoch < 2; epoch++)
+      for (const [i, row] of x.entries()) {
+        const g = w * (row[0] ?? 0) + b - (y[i] ?? 0)
+        w -= 0.05 * g * (row[0] ?? 0)
+        b -= 0.05 * g
+        t++
+        meanW += (w - meanW) / t
+        meanB += (b - meanB) / t
+      }
+    const first = x.map((r) => [r[0] ?? 0])
+    const f = sgdRegressor({ ...base, average: true, epochs: 2 }).fit({ x: first, y }, { key: key(0) }).params
+    expect(f.coef[0]).toBeCloseTo(meanW, 12)
+    expect(f.intercept).toBeCloseTo(meanB, 12)
+    // The subgradient never truncates, so no coefficient lands exactly on zero.
+    const options = { ...base, penalty: 'l1' as const, alpha: 0.3, epochs: 30 }
+    const truncated = sgdRegressor(options).fit({ x, y }, { key: key(1) }).params.coef
+    const plain = sgdRegressor({ ...options, l1: 'subgradient' }).fit({ x, y }, { key: key(1) }).params.coef
+    expect(truncated.some((v) => v === 0)).toBe(true)
+    expect(plain.every((v) => v !== 0)).toBe(true)
+  })
+
   it('refuses a non-positive learning rate', () => {
     expect(() => sgdRegressor({ eta0: 0 }).fit({ x, y })).toThrow(/eta0/)
   })

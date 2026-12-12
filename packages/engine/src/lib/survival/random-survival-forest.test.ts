@@ -4,7 +4,7 @@ import { toFlat } from '../tensor/index.ts'
 import { concordanceIndex } from './concordance.ts'
 import { nelsonAalen } from './kaplan-meier.ts'
 import { logRankTest } from './log-rank.ts'
-import { randomSurvivalForest } from './random-survival-forest.ts'
+import { randomSurvivalForest, survivalForestFromState } from './random-survival-forest.ts'
 
 // A cohort whose hazard rises steeply with the first covariate and not at all with the second (fixed key).
 function cohort(n: number, seed: number) {
@@ -219,5 +219,17 @@ describe('randomSurvivalForest validation', () => {
     )
     const forest = randomSurvivalForest({ trees: 2 }).fit(small, { key: key(1) })
     expect(() => forest.mortality([[1, 2, 3]])).toThrow(/2 features/)
+  })
+})
+
+describe('a forest from its plain data', () => {
+  it('gives the curves of the forest it was taken from', () => {
+    const data = { x: toFlat(uniform(key(1), [40])).map((v) => [v]), time: toFlat(uniform(key(2), [40])) }
+    const grown = randomSurvivalForest({ trees: 8 }).fit(data, { key: key(3) })
+    const sent = JSON.parse(JSON.stringify({ trees: grown.trees, inBag: grown.inBag }))
+    const revived = survivalForestFromState(data, sent)
+    expect(toFlat(revived.survival([[0.3]]))).toEqual(toFlat(grown.survival([[0.3]])))
+    expect(revived.oobConcordance()).toBe(grown.oobConcordance())
+    expect(() => survivalForestFromState(data, { trees: [], inBag: [] })).toThrow(/trees/)
   })
 })

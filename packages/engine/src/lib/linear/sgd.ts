@@ -22,6 +22,9 @@ export type SgdPenalty = 'none' | 'l2' | 'l1' | 'elasticnet'
 /** The learning-rate schedules of {@link sgdRegressor}. */
 export type SgdSchedule = 'constant' | 'invscaling' | 'optimal'
 
+/** How {@link sgdRegressor} applies the L1 part: the cumulative penalty (exact zeros) or the plain subgradient. */
+export type SgdL1 = 'cumulative' | 'subgradient'
+
 /** Options of {@link sgdAlgorithm}. */
 export interface SgdOptions {
   readonly loss?: SgdLoss
@@ -42,6 +45,10 @@ export interface SgdOptions {
   /** Stop when the epoch loss has not improved by more than this for `nIterNoChange` epochs (default 1e-3; 0 never stops). */
   readonly tol?: number
   readonly nIterNoChange?: number
+  /** Report the running mean of every example's iterate (scikit-learn's `average=True`; default false). */
+  readonly average?: boolean
+  /** The L1 step (default `'cumulative'`; `'subgradient'` adds `eta alpha l1Ratio sign(w)` and never truncates). */
+  readonly l1?: SgdL1
 }
 
 /** The state of {@link sgdAlgorithm}: the model after a number of epochs. */
@@ -58,6 +65,8 @@ export type SgdState = {
   /** The cumulative L1 penalty that could have been applied, and what each coefficient has received. */
   readonly cumulative: number
   readonly applied: number[]
+  /** With `average`, the mean of the iterates after every example so far: the model the estimator reports. */
+  readonly averaged?: { readonly coef: number[]; readonly intercept: number }
 }
 
 /**
@@ -144,6 +153,8 @@ export function sgdAlgorithm(
   const shuffle = options.shuffle ?? true
   const tol = options.tol ?? 1e-3
   const patience = options.nIterNoChange ?? 5
+  const average = options.average ?? false
+  const subgradient = options.l1 === 'subgradient'
   const { n, d } = x
   const lambda = penalty === 'none' ? 0 : alpha
   if (!(alpha >= 0) || !(eta0 > 0) || !(l1Ratio >= 0 && l1Ratio <= 1))
@@ -154,7 +165,20 @@ export function sgdAlgorithm(
   const t0 = 1 / (initialEta * Math.max(alpha, 1e-300))
   return {
     name: 'sgd-regressor',
-    config: { loss, penalty, alpha, l1Ratio, schedule, eta0, powerT, epsilon, tol, fitIntercept },
+    config: {
+      loss,
+      penalty,
+      alpha,
+      l1Ratio,
+      schedule,
+      eta0,
+      powerT,
+      epsilon,
+      tol,
+      fitIntercept,
+      average,
+      l1: subgradient ? 'subgradient' : 'cumulative',
+    },
     schema: channels({
       metrics: {
         loss: { description: 'the mean loss over the epoch', direction: 'lower' },
@@ -172,12 +196,15 @@ export function sgdAlgorithm(
       sinceBest: 0,
       cumulative: 0,
       applied: Array.from(toFlat(zeros([d]))),
+      ...(average ? { averaged: { coef: Array.from(toFlat(zeros([d]))), intercept: 0 } } : {}),
     }),
     step: (s, ctx) => {
       const w = Float64Array.from(s.coef)
       let b = s.intercept
       const applied = Float64Array.from(s.applied)
       let cumulative = s.cumulative
+      const mean = s.averaged === undefined ? undefined : Float64Array.from(s.averaged.coef)
+      let meanIntercept = s.averaged?.intercept ?? 0
       let t = s.t
       let total = 0
       const order = shuffle ? toFlat(permutation(foldIn(ctx.key, s.epoch), n)) : toFlat(arange(n))
@@ -191,9 +218,11 @@ export function sgdAlgorithm(
         const g = lossGradient(loss, r, epsilon)
         // L2: multiplicative shrinkage; the gradient step; the intercept is not penalised.
         const shrink = Math.max(0, 1 - (1 - l1Ratio) * eta * lambda)
-        for (let j = 0; j < d; j++) w[j] = (w[j] ?? 0) * shrink - eta * g * (x.data[i * d + j] ?? 0)
+        const push = subgradient ? eta * lambda * l1Ratio : 0
+        for (let j = 0; j < d; j++)
+          w[j] = (w[j] ?? 0) * shrink - eta * g * (x.data[i * d + j] ?? 0) - push * Math.sign(w[j] ?? 0)
         if (fitIntercept) b -= eta * g
-        if (l1Ratio > 0 && lambda > 0) {
+        if (!subgradient && l1Ratio > 0 && lambda > 0) {
           // The cumulative L1 penalty: move each weight toward 0 by what it is owed, never past 0.
           cumulative += l1Ratio * eta * lambda
           for (let j = 0; j < d; j++) {
@@ -202,6 +231,10 @@ export function sgdAlgorithm(
             else if (z < 0) w[j] = Math.min(0, z + (cumulative - (applied[j] ?? 0)))
             applied[j] = (applied[j] ?? 0) + ((w[j] ?? 0) - z)
           }
+        }
+        if (mean !== undefined) {
+          for (let j = 0; j < d; j++) mean[j] = (mean[j] ?? 0) + ((w[j] ?? 0) - (mean[j] ?? 0)) / t
+          meanIntercept += (b - meanIntercept) / t
         }
       }
       const loss1 = total / n
@@ -216,15 +249,16 @@ export function sgdAlgorithm(
         sinceBest: improved ? 0 : s.sinceBest + 1,
         cumulative,
         applied: Array.from(applied),
+        ...(mean === undefined ? {} : { averaged: { coef: Array.from(mean), intercept: meanIntercept } }),
       }
     },
     done: (s) => (tol > 0 && s.sinceBest >= patience ? 'converged' : undefined),
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.loss) ? { loss: s.loss } : {}),
-        nonzero: s.coef.filter((v) => v !== 0).length,
+        nonzero: (s.averaged ?? s).coef.filter((v) => v !== 0).length,
       },
-      tensors: { coefficients: { role: 'param', value: s.coef, shape: [d] } },
+      tensors: { coefficients: { role: 'param', value: (s.averaged ?? s).coef, shape: [d] } },
     }),
     serialise: (s) =>
       stateToJson({ ...s, loss: Number.isFinite(s.loss) ? s.loss : -1, best: Number.isFinite(s.best) ? s.best : -1 }),
@@ -255,6 +289,9 @@ export interface SgdHyper {
   readonly nIterNoChange: number
   readonly fitIntercept: boolean
   readonly shuffle: boolean
+  /** Report the mean of the iterates. */
+  readonly average: boolean
+  readonly l1: SgdL1
 }
 
 /** The fitted parameters of {@link sgdRegressor}. */
@@ -282,6 +319,8 @@ const SGD_DEFAULTS: SgdHyper = {
   nIterNoChange: 5,
   fitIntercept: true,
   shuffle: true,
+  average: false,
+  l1: 'cumulative',
 }
 
 /**
@@ -291,7 +330,7 @@ const SGD_DEFAULTS: SgdHyper = {
  * the schedules assume features of order one.
  *
  * @param hyper - `loss`, `penalty`, `alpha`, `l1Ratio`, `learningRate`, `eta0`, `powerT`, `epsilon`, `epochs`, `tol`,
- * `nIterNoChange`, `fitIntercept`, `shuffle`.
+ * `nIterNoChange`, `fitIntercept`, `shuffle`, `average` and `l1`.
  * @returns The estimator (`fit(data, { key })` draws the example order from the key).
  * @index estimator Linear regression by stochastic gradient descent, epoch per step.
  * @example
@@ -323,8 +362,8 @@ export function sgdRegressor(
       },
       maxSteps: (h) => h.epochs,
       params: (s, _data, h) => ({
-        coef: s.coef,
-        intercept: s.intercept,
+        coef: (s.averaged ?? s).coef,
+        intercept: (s.averaged ?? s).intercept,
         epochs: s.epoch,
         loss: s.loss,
         converged: h.tol > 0 && s.sinceBest >= h.nIterNoChange,

@@ -12,8 +12,14 @@ import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/ind
 import { applyTree, treeOutputs } from '../trees/tree.ts'
 import { type ForestParams, randomForestRegressor } from './forest.ts'
 
-/** The hyperparameters of {@link quantileForest}: those of the random forest regressor. */
-export type QuantileForestHyper = NonNullable<Parameters<typeof randomForestRegressor>[0]>
+/** How the rows of a leaf share its weight: by the times the bootstrap drew them, or all rows in the leaf alike. */
+export type ForestLeafWeights = 'bootstrap' | 'leaf'
+
+/** The hyperparameters of {@link quantileForest}: those of the random forest regressor, and `weights`. */
+export type QuantileForestHyper = NonNullable<Parameters<typeof randomForestRegressor>[0]> & {
+  /** `'bootstrap'` (default) weights as the forest predicts; `'leaf'` is Meinshausen's rule over every training row. */
+  readonly weights?: ForestLeafWeights
+}
 
 /** What the forest functions need of a fitted forest: its parameters. */
 export interface FittedForestLike {
@@ -24,6 +30,12 @@ export interface FittedForestLike {
 export interface ForestWeightsOptions {
   /** Use only these trees (default all). */
   readonly trees?: readonly number[]
+  /**
+   * `'bootstrap'` (default) counts a training row in a leaf as often as the tree's sample drew it, so that the weighted
+   * response is the forest's prediction; `'leaf'` counts every training row that falls in the leaf once (Meinshausen
+   * 2006), whether the tree saw it or not.
+   */
+  readonly weights?: ForestLeafWeights
 }
 
 /** How often training row `j` was in tree `t`'s sample (1 when the forest kept no bags). */
@@ -40,7 +52,7 @@ function bagCount(p: ForestParams, t: number, j: number): number {
  * @param forest - A fitted random forest or extra trees (its `params` hold the trees and the bootstrap counts).
  * @param xTrain - The training features the forest was fitted on, `[n, d]`.
  * @param xNew - The query features, `[m, d]`.
- * @param options - `trees` to use only some of the trees.
+ * @param options - `trees` to use only some of the trees, and `weights`.
  * @returns The weights, `[m, n]`.
  * @throws OmaiError `shape` when `xTrain` has a different number of rows than the bootstrap counts.
  * @reference N. Meinshausen, Quantile regression forests, JMLR 7 (2006); A. Lin and Y. Jeon, Random forests and
@@ -69,6 +81,7 @@ export function forestWeights(
   if (p.bags.length > 0 && (p.bags[0]?.length ?? n) !== n)
     throw new OmaiError('shape', `forestWeights: xTrain has ${n} rows, the forest was fitted on ${p.bags[0]?.length}`)
   const out = new Float64Array(m * n)
+  const all = options.weights === 'leaf'
   for (const t of used) {
     const tree = p.trees[t]
     if (tree === undefined) throw new OmaiError('value', `forestWeights: no tree ${t}`)
@@ -78,7 +91,7 @@ export function forestWeights(
     const mass = new Map<number, number>()
     const members = new Map<number, number[]>()
     for (let j = 0; j < n; j++) {
-      const c = bagCount(p, t, j)
+      const c = all ? 1 : bagCount(p, t, j)
       if (c <= 0) continue
       const leaf = train[j] ?? 0
       mass.set(leaf, (mass.get(leaf) ?? 0) + c)
@@ -90,7 +103,8 @@ export function forestWeights(
       const leaf = query[i] ?? 0
       const total = mass.get(leaf) ?? 0
       if (total <= 0) continue
-      for (const j of members.get(leaf) ?? []) out[i * n + j] = (out[i * n + j] ?? 0) + bagCount(p, t, j) / total
+      for (const j of members.get(leaf) ?? [])
+        out[i * n + j] = (out[i * n + j] ?? 0) + (all ? 1 : bagCount(p, t, j)) / total
     }
   }
   for (let k = 0; k < out.length; k++) out[k] = (out[k] ?? 0) / used.length
@@ -225,6 +239,8 @@ export type QuantileForestParams = {
   readonly d: number
   /** Training targets. */
   readonly y: number[]
+  /** How the rows of a leaf share its weight. */
+  readonly weights?: ForestLeafWeights
 }
 
 /** What a fitted quantile regression forest offers. */
@@ -242,7 +258,8 @@ export interface QuantileForestVerbs {
 function quantileForestVerbs(p: QuantileForestParams): QuantileForestVerbs {
   const trainX = fromStorage(Float64Array.from(p.x), [p.n, p.d], 'float64')
   const order = argsortOf(Float64Array.from(p.y))
-  const weightsAt = (x: TensorLike): Tensor => forestWeights({ params: p.forest }, trainX, x)
+  const weightsAt = (x: TensorLike): Tensor =>
+    forestWeights({ params: p.forest }, trainX, x, { weights: p.weights ?? 'bootstrap' })
   const predict = (x: TensorLike): Tensor => {
     const w = weightsAt(x)
     const m = w.shape[0] ?? 0
@@ -305,7 +322,7 @@ function quantileForestVerbs(p: QuantileForestParams): QuantileForestVerbs {
  * only its mean. Quantiles come from it directly, with no new fit per level and no crossing. The defaults are the
  * forest's, with leaves of at least 5 rows as in the paper.
  *
- * @param hyper - The forest's hyperparameters (`nEstimators`, `minSamplesLeaf`, `maxFeatures`, ...).
+ * @param hyper - The forest's hyperparameters (`nEstimators`, `minSamplesLeaf`, `maxFeatures`, ...) and `weights`.
  * @returns The estimator; `fit(data, { key })` gives a fitted forest with `predictQuantiles(x, levels)`.
  * @throws OmaiError `value` for a level outside [0, 1].
  * @reference N. Meinshausen, Quantile regression forests, Journal of Machine Learning Research 7 (2006).
@@ -331,8 +348,9 @@ export function quantileForest(
       fit: (data, h, options) => {
         const x = matrixView(data.x, 'quantileForest')
         const y = targetVector(data.y ?? [], 'quantileForest', x.n)
-        const forest = randomForestRegressor({ minSamplesLeaf: 5, ...h }).fit(data, options)
-        return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y) }
+        const { weights = 'bootstrap', ...grow } = h
+        const forest = randomForestRegressor({ minSamplesLeaf: 5, ...grow }).fit(data, options)
+        return { forest: forest.params, x: Array.from(x.data), n: x.n, d: x.d, y: Array.from(y), weights }
       },
       methods: (p) => quantileForestVerbs(p),
     },

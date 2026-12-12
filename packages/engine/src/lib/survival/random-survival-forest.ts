@@ -489,6 +489,32 @@ function fitted(prep: Prepared, state: SurvivalForestState): FittedSurvivalFores
   }
 }
 
+/**
+ * A fitted forest again from plain data: the sample it was grown on and its trees with their bootstrap counts (`trees`
+ * and `inBag` of a fitted forest, which survive a structured clone or JSON). Grow in a worker, send the two back and
+ * query the forest where the figure is.
+ *
+ * @param data - The sample the forest was grown on.
+ * @param state - `trees` and `inBag` of the fitted forest.
+ * @returns The fitted forest, with every verb.
+ * @throws OmaiError with code `value` for a state without trees or grown on another number of subjects.
+ * @index function Rebuild a fitted random survival forest from its trees.
+ * @example
+ * ```ts
+ * import { randomSurvivalForest, survivalForestFromState } from 'omai-engine/survival'
+ * const data = { x: [[1], [2], [3], [4], [5], [6], [7], [8]], time: [8, 7, 6, 5, 4, 3, 2, 1] }
+ * const grown = randomSurvivalForest({ trees: 5, minLeaf: 1 }).fit(data)
+ * const { trees, inBag } = grown
+ * survivalForestFromState(data, { trees, inBag }).survival([[1]], [0]).shape // => [1, 1]
+ * ```
+ */
+export function survivalForestFromState(data: SurvivalForestData, state: SurvivalForestState): FittedSurvivalForest {
+  const prep = prepare(data, 'survivalForestFromState')
+  if (state.trees.length === 0 || state.inBag.some((counts) => counts.length !== prep.n))
+    throw new OmaiError('value', `survivalForestFromState: needs trees grown on these ${prep.n} subjects`)
+  return fitted(prep, state)
+}
+
 /** The random survival forest estimator: `fit` grows the trees and returns the fitted forest. */
 export interface SurvivalForestEstimator {
   readonly name: string

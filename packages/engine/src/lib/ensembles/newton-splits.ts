@@ -98,6 +98,59 @@ export interface SideSums {
   readonly H: Tensor
 }
 
+/** The sums of gradient and Hessian on the two sides of one split, as plain numbers. */
+export interface SplitSums {
+  readonly left: { readonly G: number; readonly H: number }
+  readonly right: { readonly G: number; readonly H: number }
+}
+
+/**
+ * The second-order gain of one split from the sums on its sides,
+ * `1/2 [GL^2 / (HL + lambda) + GR^2 / (HR + lambda) - (GL + GR)^2 / (HL + HR + lambda)] - gamma`, as
+ * {@link newtonSplitScan} computes it for every threshold at once. For a threshold that is not one of the scan's, sum the
+ * rows on each side and call this.
+ *
+ * @param sums - `G` and `H` on the left and on the right.
+ * @param options - `lambda` (default 1), `gamma` (default 0) and `minChildWeight` (default 0).
+ * @returns The gain, NaN when a side's Hessian sum is below `minChildWeight`.
+ * @throws OmaiError with code `value` for a negative `lambda` or `minChildWeight`.
+ * @index function Second-order gain of one split from its side sums.
+ * @example
+ * ```ts
+ * import { newtonGain } from 'omai-engine/ensembles'
+ * newtonGain({ left: { G: -2, H: 2 }, right: { G: 2, H: 2 } }, { lambda: 0 }) // => 2
+ * ```
+ */
+export function newtonGain(sums: SplitSums, options: NewtonOptions = {}): number {
+  const o = checkNewton(options, 'newtonGain')
+  const { left, right } = sums
+  if (left.H < o.minChildWeight || right.H < o.minChildWeight) return Number.NaN
+  const G = left.G + right.G
+  const H = left.H + right.H
+  const score = (g: number, h: number): number => (g * g) / (h + o.lambda)
+  return 0.5 * (score(left.G, left.H) + score(right.G, right.H) - score(G, H)) - o.gamma
+}
+
+/**
+ * The second-order value of a leaf, `-G / (H + lambda)`: the step that minimises the quadratic model of the loss over the
+ * leaf's rows.
+ *
+ * @param G - The sum of the gradients in the leaf.
+ * @param H - The sum of the Hessians.
+ * @param lambda - The L2 penalty on leaf values (default 1).
+ * @returns The leaf value, 0 when `H + lambda` is zero.
+ * @index function Second-order leaf value from gradient and Hessian sums.
+ * @example
+ * ```ts
+ * import { newtonLeaf } from 'omai-engine/ensembles'
+ * newtonLeaf(-6, 2, 1) // => 2
+ * ```
+ */
+export function newtonLeaf(G: number, H: number, lambda = 1): number {
+  const d = H + lambda
+  return d === 0 ? 0 : -G / d
+}
+
 /** The result of {@link newtonSplitScan}: one entry per threshold. */
 export interface NewtonScan {
   /** The thresholds, midpoints between consecutive distinct values of the feature, ascending `[t]`. */

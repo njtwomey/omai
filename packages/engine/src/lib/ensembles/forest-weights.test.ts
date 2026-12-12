@@ -45,6 +45,27 @@ describe('forestWeights', () => {
       }
     })
   })
+  it('weights every training row in the leaf alike when asked, whether its tree drew it or not', () => {
+    const w = forestWeights(forest, x, query, { weights: 'leaf' })
+    const leavesTrain = toFlat(forest.apply(x))
+    const leavesNew = toFlat(forest.apply(query))
+    const trees = forest.params.trees.length
+    for (let j = 0; j < n; j++) {
+      let expected = 0
+      for (let t = 0; t < trees; t++) {
+        const leaf = leavesNew[t]
+        const inLeaf = Array.from({ length: n }, (_, k) => k).filter((k) => leavesTrain[k * trees + t] === leaf)
+        if (inLeaf.includes(j)) expected += 1 / inLeaf.length
+      }
+      expect(w.data[j]).toBeCloseTo(expected / trees, 12)
+    }
+    const fitted = quantileForest({ nEstimators: 8, weights: 'leaf' }).fit({ x, y }, { key: key(1) })
+    expect(fitted.params.weights).toBe('leaf')
+    expect(toFlat(fitted.predictWeights(query))).toEqual(
+      toFlat(forestWeights({ params: fitted.params.forest }, x, query, { weights: 'leaf' })),
+    )
+  })
+
   it('can use only some of the trees', () => {
     const one = forestWeights(forest, x, query, { trees: [4] })
     const two = forestWeights(forest, x, query, { trees: [4, 5] })

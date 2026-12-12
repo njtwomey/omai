@@ -11,6 +11,8 @@ import { gradientBoostingRegressor, gradientHistogram, histGradientBoostingRegre
 import {
   histogramSplits,
   lossDerivatives,
+  newtonGain,
+  newtonLeaf,
   newtonSplitScan,
   type SecondOrderLoss,
   subtractHistogram,
@@ -392,5 +394,25 @@ describe('the Newton leaves of gradient boosting', () => {
     expect(tree?.value[1]?.[0]).toBeCloseTo(-GL / (HL + lambda), 12)
     const [GR, HR] = [toFlat(best?.right.G ?? tensor([]))[k] ?? 0, toFlat(best?.right.H ?? tensor([]))[k] ?? 0]
     expect(tree?.value[2]?.[0]).toBeCloseTo(-GR / (HR + lambda), 12)
+  })
+})
+
+describe('one split from its side sums', () => {
+  it('is the gain the scan reports at each threshold, and the leaf value that attains it', () => {
+    const x = [1, 4, 2, 8, 5, 7]
+    const g = [-1, 0.5, -0.8, 1.2, 0.1, 0.9]
+    const h = [1, 0.5, 0.9, 0.4, 1.1, 0.7]
+    const options = { lambda: 0.7, gamma: 0.2 }
+    const scan = newtonSplitScan(x, g, h, options)
+    const gains = toFlat(scan.gain)
+    for (const [k, threshold] of toFlat(scan.thresholds).entries()) {
+      const side = (left: boolean) => {
+        const rows = x.map((v, i) => i).filter((i) => ((x[i] ?? 0) <= threshold) === left)
+        return { G: rows.reduce((a, i) => a + (g[i] ?? 0), 0), H: rows.reduce((a, i) => a + (h[i] ?? 0), 0) }
+      }
+      expect(newtonGain({ left: side(true), right: side(false) }, options)).toBeCloseTo(gains[k] ?? Number.NaN, 12)
+    }
+    expect(newtonLeaf(-6, 2)).toBe(2)
+    expect(newtonGain({ left: { G: 1, H: 0.1 }, right: { G: 1, H: 3 } }, { minChildWeight: 1 })).toBeNaN()
   })
 })

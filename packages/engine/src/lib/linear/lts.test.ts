@@ -57,6 +57,17 @@ describe('least trimmed squares', () => {
     expect(f.params.intercept).toBeCloseTo(1, 0)
     for (const bad of [0, 1, 9, 10]) expect(f.params.subset).not.toContain(bad)
   })
+  it('can reweight with the median absolute residual of the trimmed fit as the scale', () => {
+    const plain = leastTrimmedSquares({ starts: 60 }).fit({ x, y }, { key: key(0) }).params
+    const f = leastTrimmedSquares({ starts: 60, reweight: { cutoff: 2.5, scale: 'mad' } }).fit({ x, y }, { key: key(0) })
+    const residuals = y.map((v, i) => Math.abs(v - plain.intercept - (plain.coef[0] ?? 0) * (x[i]?.[0] ?? 0)))
+    const sorted = [...residuals].sort((a, b) => a - b)
+    const middle = sorted.length >> 1
+    const median = sorted.length % 2 ? (sorted[middle] ?? 0) : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
+    const cut = (2.5 * median) / 0.6744897501960817
+    expect(f.params.inliers).toEqual(residuals.map((r) => r <= cut))
+  })
+
   it('reweighting keeps the clean rows, drops the ruined ones and gives a scale near the wobble', () => {
     const f = leastTrimmedSquares({ starts: 60, reweight: { cutoff: 2.5 } }).fit({ x, y }, { key: key(0) })
     const out = f.params.inliers.flatMap((ok, i) => (ok ? [] : [i]))

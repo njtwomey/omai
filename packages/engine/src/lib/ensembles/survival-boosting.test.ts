@@ -107,3 +107,47 @@ describe('gradientBoostingSurvival validation', () => {
     expect(() => gradientBoostingSurvival({ loss: 'aft_normal', sigma: 0 }).fit({ x: d.x, y: d.y })).toThrow(/sigma/)
   })
 })
+
+describe('mean leaves and the stage before the first', () => {
+  const x = [[0], [1], [2], [3], [4], [5], [6], [7]]
+  const y = [
+    [9, 1],
+    [8, 0],
+    [7, 1],
+    [6, 1],
+    [4, 0],
+    [3, 1],
+    [2, 1],
+    [1, 1],
+  ]
+
+  it('sets each leaf to the mean martingale residual, not a Newton step', () => {
+    const one = { nEstimators: 1, maxDepth: 1, learningRate: 1 }
+    const fit = gradientBoostingSurvival({ ...one, leaves: 'mean' }).fit({ x, y })
+    // With learning rate one the score of a row is the value of its leaf.
+    const scores = toFlat(fit.decisionFunction(x))
+    // The martingale residuals at score zero: the event indicator less the Breslow cumulative hazard at the row's time.
+    const residual = y.map(([time = 0, event = 0]) => {
+      let hazard = 0
+      for (const [s = 0, d = 0] of y) if (d === 1 && s <= time) hazard += 1 / y.filter(([r = 0]) => r >= s).length
+      return event - hazard
+    })
+    for (const value of new Set(scores)) {
+      const rows = scores.flatMap((s, i) => (s === value ? [i] : []))
+      expect(value).toBeCloseTo(rows.reduce((a, i) => a + (residual[i] ?? 0), 0) / rows.length, 10)
+    }
+    const newton = toFlat(gradientBoostingSurvival(one).fit({ x, y }).decisionFunction(x))
+    expect(scores).not.toEqual(newton)
+    // The mean of the residuals over all rows is zero, so the leaf means balance.
+    expect(scores.reduce((a, v) => a + v, 0)).toBeCloseTo(0, 10)
+  })
+
+  it('gives the initial constant as row zero when asked', () => {
+    const fit = gradientBoostingSurvival({ nEstimators: 3, maxDepth: 1 }).fit({ x, y })
+    const staged = fit.stagedDecisionFunction(x, { includeInit: true })
+    expect(staged).toHaveLength(4)
+    expect(Array.from(staged[0] ?? [])).toEqual(x.map(() => 0))
+    expect(Array.from(staged[3] ?? [])).toEqual(toFlat(fit.decisionFunction(x)))
+    expect(fit.stagedDecisionFunction(x)).toEqual(staged.slice(1))
+  })
+})
