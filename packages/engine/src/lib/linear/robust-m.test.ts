@@ -132,6 +132,23 @@ describe('robustLinearModel as a session', () => {
     expect(() => robustLinearAlgorithm(design, { c: -1 })).toThrow(/positive/)
     expect(() => robustLinearAlgorithm(design, { scale: 'fixed' })).toThrow(/scaleValue/)
     expect(() => robustLinearAlgorithm(design, { start: [1, 2] })).toThrow(/slope/)
+    expect(() => robustLinearAlgorithm(design, { start: { coef: [1, 2], intercept: 0 } })).toThrow(/slope/)
     expect(robustNormDefaults.tukey).toBe(4.685)
+  })
+  it('can start from a whole fit, slopes and intercept, which is where the weights are then computed', () => {
+    const design = designOf({ x, y }, 'test')
+    const start = { coef: [0.9], intercept: 0.2 }
+    const algorithm = robustLinearAlgorithm(design, { norm: 'tukey', scale: 'fixed', scaleValue: 1.5, start })
+    const first = algorithm.init(key(0))
+    expect(first.coef).toEqual([0.9])
+    expect(first.intercept).toBe(0.2)
+    // The row nearest the start line has the largest weight, the two wild rows have weight 0.
+    expect(first.weights[8]).toBe(0)
+    expect(first.weights[11]).toBe(0)
+    expect(first.weights[1]).toBeCloseTo(robustWeight('tukey', (1.2 - 0.2 - 0.9) / 1.5), 12)
+    // Held at that scale, the iteration still finds the line through the clean rows.
+    const done = runAlgorithm(algorithm, { maxSteps: 200 }).state
+    expect(done.coef[0]).toBeCloseTo(0.9, 0)
+    expect(done.scale).toBe(1.5)
   })
 })

@@ -7,7 +7,18 @@
 
 import { type Estimate, meanOf, OmaiError, varianceOf } from '../base/index.ts'
 import { subsample } from '../random/index.ts'
-import type { Tensor, TensorLike } from '../tensor/index.ts'
+import {
+  arange,
+  asTensor,
+  cast,
+  equal,
+  expandDims,
+  sum,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  zeros,
+} from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { normPpf, sample, sortedCopy, vec } from './_util.ts'
 import { median } from './quantiles.ts'
@@ -280,12 +291,20 @@ export interface RansacState<M> {
   readonly bestScore: number
   /** The trials needed for the stop probability given the best inlier fraction so far. */
   readonly required: number
+  /** The rows drawn for the latest trial (empty before the first). */
+  readonly lastSample: readonly number[]
+  /** The model fitted to that sample (undefined before the first trial). */
+  readonly lastModel: M | undefined
+  /** The rows within the threshold of the latest trial's model. */
+  readonly lastInliers: readonly number[]
 }
 
 /**
  * RANSAC (Fischler and Bolles 1981) as a traced algorithm, generic in the points and the model: each step fits a
  * model to a keyed random minimal sample and keeps the model with the most inliers (ties to the smaller inlier
  * residual sum), stopping early once enough trials make an outlier-free sample likely (sklearn's dynamic trial count).
+ * The state also holds the latest trial itself (its sample, its model and its inliers, kept or not), and the tape records
+ * the sample and the consensus set of every trial, so a player can draw each draw as it happens.
  *
  * @param points - The data points.
  * @param model - fit and residual.
@@ -317,6 +336,15 @@ export function ransacAlgorithm<P, M>(
       metrics: {
         inliers: { description: 'inliers of the best model so far', direction: 'higher' },
         required: { description: 'trials needed for the stop probability' },
+        trialInliers: { description: 'inliers of the latest trial' },
+      },
+      tensors: {
+        sample: { role: 'output', description: '1 for each row in the latest minimal sample', shape: ['n'] },
+        consensus: {
+          role: 'output',
+          description: '1 for each row within the threshold of the latest trial',
+          shape: ['n'],
+        },
       },
     }),
     init: () => ({
@@ -325,6 +353,9 @@ export function ransacAlgorithm<P, M>(
       bestModel: undefined,
       bestScore: Number.POSITIVE_INFINITY,
       required: maxTrials,
+      lastSample: [],
+      lastModel: undefined,
+      lastInliers: [],
     }),
     step: (s, ctx) => {
       const idx = Array.from(subsample(ctx.key, n, m).data)
@@ -340,15 +371,29 @@ export function ransacAlgorithm<P, M>(
       })
       const better =
         inliers.length > s.bestInliers.length || (inliers.length === s.bestInliers.length && score < s.bestScore)
-      if (!better) return { ...s, trials: s.trials + 1 }
+      const latest = { lastSample: idx, lastModel: fitted, lastInliers: inliers }
+      if (!better) return { ...s, ...latest, trials: s.trials + 1 }
       const w = inliers.length / n
       const required =
         w >= 1 ? 1 : w <= 0 ? maxTrials : Math.min(maxTrials, Math.ceil(Math.log(1 - stopP) / Math.log(1 - w ** m)))
-      return { trials: s.trials + 1, bestInliers: inliers, bestModel: fitted, bestScore: score, required }
+      return { trials: s.trials + 1, bestInliers: inliers, bestModel: fitted, bestScore: score, required, ...latest }
     },
     done: (s) => (s.trials >= Math.min(maxTrials, s.required) ? 'converged' : undefined),
-    observe: (s) => ({ metrics: { inliers: s.bestInliers.length, required: s.required } }),
+    observe: (s) => ({
+      metrics: { inliers: s.bestInliers.length, required: s.required, trialInliers: s.lastInliers.length },
+      tensors: {
+        sample: { role: 'output', value: indicator(n, s.lastSample), shape: [n] },
+        consensus: { role: 'output', value: indicator(n, s.lastInliers), shape: [n] },
+      },
+    }),
   }
+}
+
+/** 1 at each listed row of `n`, else 0 (the form the tape keeps a subset in). */
+function indicator(n: number, rows: readonly number[]): number[] {
+  if (rows.length === 0) return Array.from(toFlat(zeros([n])))
+  const hits = equal(expandDims(arange(n), 0), expandDims(asTensor(rows), 1))
+  return Array.from(toFlat(sum(cast(hits, 'float64'), 0)))
 }
 
 /** The result of {@link ransac}. */

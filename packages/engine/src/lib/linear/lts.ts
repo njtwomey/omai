@@ -11,13 +11,13 @@
 import { argsortOf, OmaiError } from '../base/index.ts'
 import { type IterativeEstimator, iterative } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
-import { foldIn, type Key, key as makeKey, subsample } from '../random/index.ts'
+import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
-import { item, toFlat } from '../tensor/index.ts'
+import { item } from '../tensor/index.ts'
 import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
-import { type Design, designOf, designPredictor } from './design.ts'
-import { leastSquaresSolve } from './solvers.ts'
+import { type Design, designOf } from './design.ts'
 
 /** Options of {@link ltsAlgorithm}. */
 export interface LtsOptions {
@@ -73,13 +73,9 @@ function fitRows(
   fitIntercept: boolean,
   h: number,
 ): { readonly coef: number[]; readonly intercept: number; readonly subset: number[]; readonly objective: number } {
-  const w = new Float64Array(design.x.n)
-  for (const i of rows) w[i] = 1
-  const fit = leastSquaresSolve({ ...design, w }, 0, fitIntercept, 'cholesky')
-  const coef = Array.from(fit.coef)
-  const fitted = designPredictor(design, coef, fit.intercept)
-  const sq = Float64Array.from(design.y, (v, i) => (v - (fitted[i] ?? 0)) ** 2)
-  return { coef, intercept: fit.intercept, ...trim(sq, h) }
+  const { coef, intercept } = fitOnRows(design, rows, fitIntercept)
+  const sq = Float64Array.from(residualsOf(design, coef, intercept), (v) => v * v)
+  return { coef, intercept, ...trim(sq, h) }
 }
 
 /**
@@ -142,7 +138,7 @@ export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key 
     }),
     init: () => {
       const candidates = Array.from({ length: starts }, (_, s): LtsCandidate => {
-        const rows = Array.from(toFlat(subsample(foldIn(key, s), n, p)))
+        const rows = elementalRows(key, s, n, p)
         const f = fitRows(design, rows, fitIntercept, h)
         return { ...f, settled: false }
       })
@@ -290,26 +286,14 @@ export function leastTrimmedSquares(
             trimmed,
             iterations: s.iterations,
           }
-        const fitted = designPredictor(design, best.coef, best.intercept)
-        const inliers = Array.from(
-          design.y,
-          (v, i) => Math.abs(v - (fitted[i] ?? 0)) <= cutoff * Math.max(rawScale, 1e-300),
-        )
-        const rows = inliers.flatMap((ok, i) => (ok ? [i] : []))
-        const w = Float64Array.from(inliers, (ok) => (ok ? 1 : 0))
-        const fit = leastSquaresSolve({ ...design, w }, 0, h.fitIntercept, 'cholesky')
-        const coef = Array.from(fit.coef)
-        const refit = designPredictor(design, coef, fit.intercept)
-        let sum = 0
-        for (const i of rows) sum += ((design.y[i] ?? 0) - (refit[i] ?? 0)) ** 2
-        const scale = Math.sqrt(sum / Math.max(1, rows.length - p))
+        const refit = reweightedFit(design, best, rawScale, cutoff, h.fitIntercept)
         return {
-          coef,
-          intercept: fit.intercept,
-          scale,
+          coef: refit.coef,
+          intercept: refit.intercept,
+          scale: refit.scale,
           subset: best.subset,
           objective: best.objective,
-          inliers,
+          inliers: refit.inliers,
           trimmed,
           iterations: s.iterations,
         }

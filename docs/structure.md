@@ -1144,7 +1144,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `incomplete.ts`: `gammainc`, `gammaincc`, their inverses, `betainc`, `betaincinv`, log versions.
 - `normal.ts`: `ndtr`, `logNdtr`, `ndtri`, `normalPdf`, `normalLogPdf`, `owensT`, `logIntervalProbability`.
 - `logistic.ts`: `expit`, `logit`, `softplus`, `logSigmoid`, `log1mexp`, `log1pexp`, `logaddexp`, `xlogy`, `xlog1py`,
-  `entr`, `relEntr`.
+  `entr`, `relEntr`, `logisticNormalMean` (E[sigmoid(a)] for a Gaussian a: MacKay's probit approximation or Gauss-Hermite).
 - `bessel.ts`: `i0`, `i1`, `i0e`, `i1e`, `iv`, `kv`, `jv`, `yv`, `logIv`.
 - `elliptic.ts`: complete and incomplete elliptic integrals (`ellipk`, `ellipe`, `ellipkinc`), Jacobi elliptic functions
   (the exact pendulum period and motion).
@@ -1164,7 +1164,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `triangular.ts`: `solveTriangular`, `invTriangular`.
 - `cholesky.ts`: `cholesky` (optional jitter ladder that reports the jitter used), `choFactor`, `choSolve`,
   `choleskyLogdet`, `choInverse` (the inverse from the factor, LAPACK's `potri`), rank-one `choleskyUpdate` and
-  `choleskyDowndate`.
+  `choleskyDowndate`, `pivotedCholesky` (the partial pivoted factorisation of Harbrecht et al. from the diagonal and a few columns:
+  the low-rank preconditioner of kernel matrices).
 - `lu.ts`: `lu`, `luFactor`, `luSolve`, `solve`, `inv` (both with `assume`: `'spd'`, a triangle, a diagonal; the general `inv` of a
   concrete matrix is the LU and the getri-style kernel in one primitive).
 - `_factored.ts`: the routes `solve`, `slogdet`, `det` and `inv` take inside a transformation (and for an SPD matrix): primitives
@@ -1173,7 +1174,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   pass; differentiable to any order, as JAX's `custom_linear_solve`). The log-determinant and determinant rules take A^{-1} from the
   factors by a getri-style kernel (`luInverseKernel` in `_kernels.ts`: 2 n^3 / 3 multiply-adds, not a solve against the identity).
 - `qr.ts`: `qr` (Householder), `lstsq`, `householderReflector`, `givensRotation`.
-- `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`.
+- `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`,
+  `subspaceAngles` (principal angles between two column spaces, scipy's `subspace_angles`, sine form for small angles).
 - `eigh.ts`: `eigh` (tridiagonal reduction and implicit QL by default, or cyclic Jacobi), `eigvalsh` (without the eigenvectors
   unless differentiated), `jacobiEigenSteps` (sweeps and rotations for figures).
 - `svd.ts`: `svd` (one-sided Jacobi by default, reduced to the triangle of a QR factorisation first for a matrix at least twice as
@@ -1228,6 +1230,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `iterative.ts`: `cg`, `bicgstab`, `gmres` (restarted), `minres`, each also an `Algorithm` (`cgAlgorithm`, ...) with
   traced residuals (the history of a state is a list that shares its past, read out once at the end); preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
   adjoint solves).
+- `batched-cg.ts`: `batchedCgAlgorithm` and `batchedCg` (preconditioned conjugate gradients on a block of right-hand sides, one product
+  with the block per iteration, recording each column's Lanczos tridiagonal) and `slqLogdet` (stochastic Lanczos quadrature of a
+  log-determinant from those tridiagonals, with its standard error).
 - `eigen.ts`: `lanczos` (full reorthogonalisation, deflation), `arnoldi`, `eigsh` (top k, with locking for repeated
   eigenvalues), `svds`; each also an Algorithm (`arnoldiAlgorithm` one Krylov vector per step, `eigshAlgorithm` and
   `svdsAlgorithm` one restart round per step) logging the `krylov/` paths; `eigen-options.ts`: `spectrumTargets`.
@@ -2001,7 +2006,7 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `extremes.ts`: `fitGpd` and `fitGev` (`ExtremeFit`), `peaksOverThreshold` (runs declustering), `returnLevel` (delta
   method interval), `meanExcess`.
 - `robust.ts`: `trimboth`, `trimMean`, `trimmedVariance`, `winsorize`, `winsorizedMean`, `winsorizedVariance`,
-  `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models).
+  `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models; its state keeps the latest trial's sample, model and inliers beside the best).
 - `slopes.ts`: `theilslopes` (median of the pairwise slopes with Sen's interval for the slope and the sorted slopes; scipy's argument
   and intercept rules, x before y) and `siegelslopes` (repeated medians, hierarchical or separate intercept).
 - `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps` (knots on the data's range or a fixed `range`), `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
@@ -2381,6 +2386,16 @@ import with the installed jax)
   `ridge-leverage` or `recursive-leverage` score, or the `kmeans` centroids), `additiveChi2Sampler`,
   `skewedChi2Sampler`, `polynomialCountSketch`, `tensorSketch`, approximation error helpers (`approximateGram`,
   `approximationError`).
+- `coregionalisation.ts`: `coregionalisationKernel` (the intrinsic coregionalisation model: B[p, q] k(x, x') on rows whose last column is
+  the output index, B = W W' + diag(kappa) learnable or a fixed B), `lmcKernel` (a sum of such terms, each with its own base kernel and B),
+  `multiOutputInputs` (the stacked rows of P outputs at shared inputs).
+- `ski.ts`: structured kernel interpolation: `skiWeights` (sparse cubic-convolution or linear interpolation weights on a regular grid, tensor
+  product over dimensions), `skiKernel` (W K_UU W' as a kernel, dense, differentiable in the base kernel's hyperparameters) and
+  `skiOperator` (the lazy operator with a circulant-embedding FFT product for the block-Toeplitz grid matrix, a `LinearOperator` for `cg`
+  plus a `block` product for `batchedCg`).
+- `state-space.ts`: `maternStateSpace` (the stochastic differential equation of the Matérn kernel for nu 1/2, 3/2 and 5/2: F, L, Qc,
+  H and the stationary covariance Pinf), `discretise` (A = exp(F dt), Q = Pinf - A Pinf A') and `stateSpaceCovariance` (the kernel back
+  from the equation); `gp/state-space.ts` runs a Kalman filter and smoother on it.
 - `landmarks.ts`: `ridgeLeverageScores` (the diagonal of K (K + lambda I)^-1) and `recursiveRidgeLeverageScores` (estimated
   without the Gram matrix by the recursive sampling of Musco and Musco), which `nystroem` draws its landmarks by.
 - `named.ts`: kernels chosen by scikit-learn's names (`KernelChoice`: a metric name or a `Kernel`, `gamma` of `'scale'`
@@ -4677,6 +4692,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   `neighbourhoodCleaningRule`), `instanceHardnessThreshold` (out-of-fold probabilities by any classifier of the
   library, default Gaussian naive Bayes) and `clusterCentroids` (soft or hard voting, k-means by `numerics/spatial`).
   They return subsets of the input (centroids aside) in imbalanced-learn's order, with `indices` naming the rows.
+- `preprocessing/hart-condensing.ts`: Hart's condensed nearest neighbour whole and traced (`hartCondensingAlgorithm`, one row examined per step;
+  `hartCondensing` returns the consistent `store`, the `steps` of the walk and the passes), the store seeded with the first row of the scan order
+  and every row the rule on the store gets wrong added, passes repeated until one adds nothing; the one-sided `condensedNearestNeighbour`
+  above condenses chosen classes against the whole minority class and is not consistent over the whole set (both share `_sampling.ts`'s `vote`).
 - `preprocessing/oversampling.ts`: SMOTEN (`smoten`, neighbours by `valueDifferenceMetric`), SMOTE-NC (`smotenc`),
   SVM-SMOTE (`svmSmote`, the SVM is a parameter because `svm` imports `learn`) and k-means SMOTE (`kMeansSmote`).
   Categorical features are columns of category codes.
@@ -5933,6 +5952,16 @@ thin SVD with scikit-learn's sign convention, projection and reconstruction.
   decomposition, one soft-thresholded component per step), `pcaLogLikelihood`, `pcaVerbs` (transform with whitening,
   inverse transform, the probabilistic score) and the estimators `pca` (solver `full`, `randomized` or `power`),
   `incrementalPca`, `sparsePca`.
+- `robust-pca.ts`: principal component pursuit (Candès, Li, Ma and Wright): `robustPcaAlgorithm` (a singular-value threshold
+  for the low-rank part and a soft threshold for the sparse part per step, solver `alm` growing the penalty or `admm` with
+  Candès' fixed one; the tape has the residual, rank, sparsity and objective, and both parts as tensors) and the estimator
+  `robustPca` (the two parts and the rank in the parameters; `transform`, `lowRank` and `sparsePart` project new rows on
+  the row space of the low-rank part).
+- `oja.ts`: streaming PCA by Oja's rule: `ojaPcaAlgorithm` (one batch of rows per step: the running mean and total variance,
+  then W <- W + (rate / variance) (C W - W (W C W')) on the centred batch, or Sanger's lower-triangular form that finds the axes
+  in order; QR keeps the axes orthonormal; the rate is relative to the total variance, so it does not depend on units) and the
+  estimator `ojaPca` (the parameters of a PCA: the axes rotated to the principal axes inside the learned subspace on the
+  training rows, with the verbs of `pca`; a session is the stream). The angle to an exact fit is `subspaceAngles`.
 - `ica.ts`: FastICA on whitened data: `fastIcaAlgorithm` (parallel: symmetric decorrelation, one iteration per step),
   `fastIcaDeflationAlgorithm` (one component per step), the contrasts `logcosh`, `exp` and `cube`, the estimator `fastIca`.
 - `nmf.ts`: `nmfAlgorithm` (multiplicative updates for the Frobenius or Kullback-Leibler loss, HALS sweeps for Frobenius;
@@ -6054,6 +6083,10 @@ information; `observe` exposes the metrics `logEvidence` and `meanPredictiveStd`
 `covariance`), `posteriorPredictive` (mean and variance per row), `maximiseEvidence` (MacKay's fixed point for `alpha`
 and `beta`, = `maximiseEvidenceAlgorithm` run: one iteration per step, `evidence/*` paths, the update a slot in
 `bayesian-options.ts`: `evidenceUpdates`, MacKay or EM) and `polynomialBasis` (features scaled to `[-1, 1]`, then the library's `polynomialFeatures`).
+`bayesian-logistic.ts` is `bayesianLogistic`, logistic regression with a Gaussian prior by the Laplace approximation: the mode from the binomial
+`linearModel` (penalty 1 / (n v) on each weight through `penaltyFactor`, any solver of its slot) polished by Newton steps, the
+covariance as the inverse Hessian, the Laplace log evidence, and the verbs `latentMoments`, `predictProba` (probit, quadrature, Monte Carlo or
+plug-in) and `sample`.
 `bayesian-online.ts` is the same update as an estimator on the iterative base: `bayesianOnlineAlgorithm` (typed paths
 `blr/mean`, `blr/covariance`, `blr/log-evidence`, `blr/surprise`, `blr/predictive-std`, `blr/observation`; the state keeps the
 belief before the last point) and `bayesianOnlineLinear` with the derived paths `model/weights` (prior, likelihood of the
@@ -6147,14 +6180,25 @@ row subset, or `maxSubpopulation` random ones drawn from a key, then Weiszfeld s
 solutions, as scikit-learn), `huberAlgorithm`, `huberObjective` and the `huber` estimator (majorise-minimise steps with
 a jointly estimated scale, the objective of scikit-learn's `HuberRegressor`, `params.outliers` marking the linearly
 treated rows) and `quantileRegression` and the `quantileRegressor` estimator (the pinball loss with an optional L1
-penalty, solved exactly by `optim`'s `linprog`). RANSAC stays `stats/robust.ts`'s generic `ransac`. oracle:
+penalty, solved exactly by `optim`'s `linprog`). RANSAC itself is `stats/robust.ts`'s generic `ransac`; `ransac.ts` is its regression estimator `ransacRegressor` (scikit-learn's
+`RANSACRegressor`: any estimator as the base, minimal samples of d + 1 rows, the MAD of the targets as the default threshold, the base
+refitted on the best consensus; a session logs each trial's sample and consensus). oracle:
 `linear/robust` against scikit-learn's `TheilSenRegressor` (all subsets), `HuberRegressor` and `QuantileRegressor`.
 `robust-m.ts` is M-estimation (statsmodels' `RLM`): `robustWeight` of the Huber, Tukey, Hampel, Andrews and Cauchy norms,
 `robustLinearAlgorithm` (one IRLS step per step, scale by the median absolute residual, Huber's proposal 2 or a fixed value,
 start from least squares, the LAD line or given slopes; logs the weights) and the `robustLinearModel` estimator. `lts.ts` is
 least trimmed squares by FAST-LTS: `ltsAlgorithm` (elemental starts, concentration steps, the best few iterated),
-`ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. Tests use statsmodels numbers
-written out and, for LTS, the exact optimum over every subset of rows.
+`ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. `lms.ts` is least median of squares:
+`shortestHalf` (the shortest window holding h values and its midpoint, exact by one sort), `lmsAlgorithm` (random elemental fits, each
+with its intercept moved to the centre of the shortest half of its residuals, a batch per step, started from least squares so it
+is never worse), `lmsScale` and the `leastMedianOfSquares` estimator with optional reweighting; `_high-breakdown.ts` holds what LTS, LMS
+and the S and MM estimators share (elemental subsets, least squares on chosen rows, the reweighting refit). `mm.ts` is the S and MM
+estimators: `biweightRho`, `biweightConstant` and `biweightEfficiencyConstant` (the two tuning constants in closed form from the truncated
+normal moments: 1.5476 at breakdown 0.5, 4.685 at 95% efficiency), `mScale` (the biweight M-scale by a monotone fixed point), `sAlgorithm` (the
+fast-S search: elemental fits, a couple of reweighted-least-squares steps, the best few refined; one step per step, the scale never rises) and the
+`sEstimator`, and `mmAlgorithm` (the S search, then biweight IRLS from its fit at the S scale through `robustLinearAlgorithm`, whose `start`
+now takes a whole fit) and the `mmEstimator`. Tests use statsmodels numbers
+written out and, for LTS, the exact optimum over every subset of rows, for LMS the optimum over the slopes of every pair of rows.
 `penalty-factor.ts` is the plumbing of per-feature penalty factors (glmnet's `penalty.factor`): `penaltyFactorsOf` validates them
 and `projectOutUnpenalised` removes the unpenalised columns by Frisch-Waugh. `penaltyFactor` is an option of `linearModel`,
 `enetPath`, `lassoPath`, `larsPath` and of the coordinate descent in `optim/sparse.ts`: it weights the L1 and the L2 part per
@@ -6654,6 +6698,12 @@ gradient, so any `optim` minimiser could use it).
   values at the inputs as normal marginals with the bound on all the points.
 - `relevance-vector.ts`: `relevanceVectorMachine`, the evidence updates of `ARDRegression` on the kernel columns, pruning
   at a precision threshold; logs `solver/precisions`, `solver/relevant`, `solver/logEvidence`.
+- `conjugate-gradient.ts`: `gpConjugateGradient`, the log marginal likelihood and its gradient without a Cholesky factor (the BBMM scheme
+  of GPyTorch): one block conjugate-gradient solve of y and the probes, stochastic Lanczos quadrature for log|K|, a preconditioner
+  of `none`, `jacobi` or `pivotedCholesky` rank r (with its own log-determinant correction and the probes drawn with its covariance).
+- `state-space.ts`: `stateSpaceGp`, exact Matérn Gaussian-process regression in linear time for a one-dimensional input: a Kalman
+  filter and an RTS smoother over the sorted inputs with the exact transition and noise of each gap (`kernels/state-space.ts`),
+  giving the posterior mean and variance at any inputs and the log marginal likelihood, equal to the dense computation to rounding.
   tests: goldens against scikit-learn (fixed kernels to 1e-8 for the likelihood, gradient, mean, std and covariance; the
   optimised fit and the Laplace classifier, including gradients and latent moments), a numpy GPML reference for EP, dense
   numpy forms for the sparse approximations, ARDRegression for the RVM; properties by finite differences and exact limits (one
@@ -6694,6 +6744,21 @@ statistics, the Hoeffding bound, prequential accuracy). `decision-tree.ts` holds
 `.session(data)` beside `.fit`, `fittedAt(t)` the tree after t nodes, logging `tree/split`, `tree/candidates`,
 `tree/leaves`, `tree/depth`, `tree/impurity` and `eval/accuracy` (or `eval/r2`), probes `model/structure` and
 `model/importances`. `surrogateTree` in `explain` is the depth-first grower on a model's predictions.
+`oblique.ts` is the oblique tree: `ObliqueTree` holds a unit direction and a threshold per node (a row goes left when `w.x <= t`), with
+`applyOblique`, `obliquePredict`, `obliqueProbabilities`, `obliquePath` and `exportObliqueText`; `obliqueGrowAlgorithm` decides one
+node per step, breadth-first, by the `'logistic'` splitter (a linear model at the node, on two super-classes by 2-means of the class
+centres when there are more than two, least squares for a numeric target, cut at the best threshold along its direction) or by OC1
+(Murthy, Kasif and Salzberg: coefficient-by-coefficient hill climbing on the impurity, random perturbations and restarts, one sweep
+over the shifts of a hyperplane as the line search), both also trying the best axis-parallel cut; `obliqueTreeClassifier` and
+`obliqueTreeRegressor` are the estimators on the iterative base.
+`soft-tree.ts` is the soft tree: a full tree of `depth` gates, each the probability `sigma((w.x - t) / T)` of going right (unit direction `w`, the
+temperature in units of the features' mean standard deviation), over constant leaves (class logits or means), the leaf reach
+probabilities being the gates multiplied down the tree; `softTreeProblem` is its loss as a `SmoothProblem` (log loss or half squared
+error plus a ridge on the leaves, summing over rows so the stochastic solvers draw batches), `softTreeAlgorithm` runs it over the solver
+slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule whose earlier stages give the start of
+the session), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
+`softTreeRegressor` are the estimators, whose `predict`, `predictProba`, `gates` and `reach` take a temperature (0 is the hard tree) and
+whose `harden()` returns the oblique tree of the hard gates.
 `bayesian/` (flat in `omai-engine/trees`; design in `docs/probprog/bayesian-trees.md`) is the Bayesian tree: conjugate leaf models (`leaf.ts`: Normal-Gamma and
 Dirichlet, with exact evidence, summaries and each leaf's precision and step size), the structure prior (`prior.ts`), the tree as nested nodes and routing
 (`tree.ts`), the all-threshold split search by `argsort` and `cumsum` (`search.ts`), the myopic grower by posterior odds as an algorithm (`grow.ts`), the
@@ -6704,7 +6769,7 @@ oracle: scikit-learn trees (`trees/grow` fixture): the arrays of the grown tree 
 impurities, counts, values, missing-value directions), the pruning path and the pruned tree, importances, for Gini and
 entropy, squared, absolute and Poisson error, best-first growth with a minimum decrease, sample weights, and missing
 values. TODO: the Hoeffding tree has no reference (river is not an oracle group); its tests are behavioural.
-built from: `learn`, `metrics`, `stats/tests` (CHAID), `exposition`, `scene`
+built from: `learn`, `linear` (the node models of the oblique tree), `metrics`, `stats/tests` (CHAID), `exposition`, `scene`
 
 ### 4.49 `ensembles/`: ensembles of learners (scikit-learn ensemble, LightGBM)
 
@@ -7109,14 +7174,17 @@ of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one fea
 feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
 values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,
 right and skewness-chosen tail probabilities of the training sample, the query counted as one more observation, the
-largest of the three sums; `dimensionalScores` gives the terms), closed-form estimators on `defineEstimator`.
+largest of the three sums; `dimensionalScores` gives the terms), closed-form estimators on `defineEstimator`. `pca-detector.ts` is
+`pcaDetector`, the process-control detector on `pca`: the squared reconstruction residual Q (`contributions` gives its per-feature
+terms), Hotelling's T-squared on the kept scores, or the larger of the two over their control limits (`jacksonMudholkarLimit`,
+`hotellingLimit`), thresholded by the contamination fraction or by the control limit at a confidence.
 
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
 properties (the outlier's score, the spread of the score falling with the trees, the contamination fraction flagged,
 reproducibility under a key), as its random trees do not match scikit-learn's draw for draw; the connectivity-based
 factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. TODO:
-the remaining statistical detectors (z-scores, PCA reconstruction) and the one-class methods, which the chapter
+the remaining statistical detectors (z-scores) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
 `trace`, `exposition`
@@ -7180,7 +7248,11 @@ diagonal), and `aft-loss.ts` the AFT log-likelihood as a function of each subjec
 both feed `gradientBoostingSurvival` of `ensembles`. `uno-concordance.ts` is Uno's censoring-weighted C (`unoConcordance`,
 O(n log n)). `person-period.ts` expands subjects into interval rows (`personPeriod`, censored interval kept, dropped or
 half-weighted) and fits the discrete hazard on them (`discreteHazard`, logit or cloglog, a smooth problem with the solver
-as a slot). `cumulative-incidence.ts` is the Aalen-Johansen estimate under competing risks (`cumulativeIncidence`).
+as a slot). `cumulative-incidence.ts` is the Aalen-Johansen estimate under competing risks (`cumulativeIncidence`). `fine-gray.ts` is Fine and Gray's
+subdistribution hazard regression: `fineGrayData`, `fineGrayProblem` (the weighted partial likelihood as a `SmoothProblem` in tensor operations, the risk-set
+weights `G(t) / G(T_j)` of subjects that failed from another cause taken from the Kaplan-Meier curve of the censoring times), `fineGray` (Newton by
+default, any solver of the slot; the robust sandwich covariance with the censoring weights taken as known, Breslow's baseline cumulative subdistribution
+hazard, a Wald test) and `fineGrayPredictIncidence`; at no covariates the product-limit form of its baseline is the Aalen-Johansen estimate exactly.
 `cox-path.ts` is the elastic-net Cox path (`coxPath`: proximal Newton rounds with closed-form working weights, active-set
 coordinate descent, a penalty factor per covariate) with its cross-validation (`cvCoxPath`: Verweij's partial likelihood or
 concordance, best and one-standard-error penalties). `random-survival-forest.ts` is the random survival forest

@@ -10,12 +10,15 @@ Kernel functions with differentiable hyperparameters under the `Kernel` contract
 
 - function `gram`: Gram matrix of a kernel over a set of points. `src/lib/kernels/kernel.ts:631` `omai-engine/kernels`
 - function `kernelMatrix`: Gram matrix of a kernel chosen by name. `src/lib/kernels/named.ts:84` `omai-engine/kernels`
+- function `maternStateSpace`: State-space form of a Matern kernel, for linear-time Kalman Gaussian-process regression. `src/lib/kernels/state-space.ts:74` `omai-engine/kernels`
 - function `recursiveRidgeLeverageScores`: Estimate ridge leverage scores without the Gram matrix by recursive sampling. `src/lib/kernels/landmarks.ts:153` `omai-engine/kernels`
 - function `ridgeLeverageScores`: Ridge leverage scores of points under a kernel, the diagonal of K (K + lambda I)^-1. `src/lib/kernels/landmarks.ts:67` `omai-engine/kernels`
 
+- kernel `coregionalisationKernel`: Multi-output intrinsic coregionalisation: B[p, q] times a base kernel of the inputs. `src/lib/kernels/coregionalisation.ts:94` `omai-engine/kernels`
 - kernel `linearKernel`: Linear kernel. `src/lib/kernels/dot-product.ts:85` `omai-engine/kernels`
 - kernel `maternKernel`: Matern kernel with smoothness parameter. `src/lib/kernels/stationary.ts:126` `omai-engine/kernels`
 - kernel `periodicKernel`: Periodic kernel. `src/lib/kernels/stationary.ts:294` `omai-engine/kernels`
 - kernel `polynomialKernel`: Polynomial kernel. `src/lib/kernels/dot-product.ts:127` `omai-engine/kernels`
 - kernel `rationalQuadraticKernel`: Rational quadratic kernel, a mixture of RBF length scales. `src/lib/kernels/stationary.ts:183` `omai-engine/kernels`
 - kernel `rbfKernel`: Radial basis function (squared exponential) kernel. `src/lib/kernels/stationary.ts:91` `omai-engine/kernels`
+- kernel `skiKernel`: SKI approximation of a stationary kernel from grid interpolation. `src/lib/kernels/ski.ts:197` `omai-engine/kernels`

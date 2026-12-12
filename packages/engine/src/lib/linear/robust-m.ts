@@ -91,10 +91,11 @@ export interface RobustLinearOptions {
   /** The scale when `scale` is `'fixed'`. */
   readonly scaleValue?: number
   /**
-   * The starting fit: least squares (default), the least-absolute-deviation line, or the slopes (without intercept) to
-   * start from; the intercept then starts at the median of the residuals.
+   * The starting fit: least squares (default), the least-absolute-deviation line, the slopes (without intercept) to
+   * start from, the intercept then starting at the median of the residuals, or a whole fit (slopes and intercept), as
+   * an MM estimator starts from its S estimate.
    */
-  readonly start?: 'ols' | 'lad' | readonly number[]
+  readonly start?: 'ols' | 'lad' | readonly number[] | { readonly coef: readonly number[]; readonly intercept: number }
   readonly fitIntercept?: boolean
   /** Stop when no coefficient moves by more than this, relative to 1 + the largest coefficient (default 1e-8). */
   readonly tol?: number
@@ -193,10 +194,11 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
   if (!(c > 0)) throw new OmaiError('value', 'robustLinearModel: c must be positive')
   if (scaleKind === 'fixed' && !((options.scaleValue ?? 0) > 0))
     throw new OmaiError('value', "robustLinearModel: scale 'fixed' needs a positive scaleValue")
-  if (typeof start !== 'string' && start.length !== d)
+  const startSlopes = typeof start === 'string' ? undefined : 'coef' in start ? start.coef : start
+  if (startSlopes !== undefined && startSlopes.length !== d)
     throw new OmaiError(
       'value',
-      `robustLinearModel: a numeric start has one slope per feature, got ${start.length} for ${d}`,
+      `robustLinearModel: a numeric start has one slope per feature, got ${startSlopes.length} for ${d}`,
     )
   const ySize = Math.sqrt(design.y.reduce((a, v) => a + v * v, 0) / Math.max(1, n))
   const floor = 1e-12 * (1 + ySize)
@@ -221,6 +223,7 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
       const f = quantileRegression(data, { quantile: 0.5, fitIntercept })
       return { coef: f.coef, intercept: f.intercept }
     }
+    if ('coef' in start) return { coef: Array.from(start.coef), intercept: fitIntercept ? start.intercept : 0 }
     const coef = Array.from(start)
     const r = residualsAt(coef, 0)
     return { coef, intercept: fitIntercept ? median(r) : 0 }
@@ -281,7 +284,7 @@ export interface RobustLinearHyper {
   readonly c?: number
   readonly scale: RobustLinearScale
   readonly scaleValue?: number
-  readonly start: 'ols' | 'lad' | readonly number[]
+  readonly start: 'ols' | 'lad' | readonly number[] | { readonly coef: readonly number[]; readonly intercept: number }
   readonly fitIntercept: boolean
   readonly tol: number
   readonly maxIter: number

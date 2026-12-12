@@ -8,6 +8,10 @@ Decision trees: the fitted tree as arrays (prediction, decision paths, node regi
 
 - estimator `decisionTreeClassifier`: CART classification tree with split criteria and pruning. `src/lib/trees/decision-tree.ts:286` `omai-engine/trees`
 - estimator `hoeffdingTreeClassifier`: Streaming decision tree with the Hoeffding bound. `src/lib/trees/hoeffding.ts:432` `omai-engine/trees`
+- estimator `obliqueTreeClassifier`: Oblique classification tree: hyperplane splits by logistic fits or OC1 hill climbing. `src/lib/trees/oblique.ts:1007` `omai-engine/trees`
+- estimator `obliqueTreeRegressor`: Oblique regression tree: hyperplane splits by least squares or OC1. `src/lib/trees/oblique.ts:1028` `omai-engine/trees`
+- estimator `softTreeClassifier`: Soft decision tree classifier: gates and leaves fitted jointly, hardens to an oblique tree. `src/lib/trees/soft-tree.ts:692` `omai-engine/trees`
+- estimator `softTreeRegressor`: Soft decision tree regressor: smooth gates over constant leaves, fitted jointly. `src/lib/trees/soft-tree.ts:712` `omai-engine/trees`
 
 ## trees/bayesian
 

@@ -28,6 +28,7 @@ import {
   nearest,
   neighbourLists,
   tomekKeep,
+  vote,
 } from './_sampling.ts'
 import { type Resampler, type SamplingStrategy, samplingTargets } from './resampling.ts'
 
@@ -226,14 +227,6 @@ export function allKnn(options: AllKnnOptions = {}): Resampler {
       return assemble(c, rows, [], [])
     },
   }
-}
-
-/** The label a k-NN vote gives a row, from a store of rows (ties to the smaller label). */
-function vote(c: Classes, store: readonly number[], row: number, k: number): number {
-  const view = takeRows(c.m, store)
-  const d = distancesFrom(c.m, row, view)
-  const order = Array.from(d.keys()).sort((p, q) => (d[p] ?? 0) - (d[q] ?? 0) || p - q)
-  return modeOf(order.slice(0, k).map((s) => c.labels[store[s] ?? 0] ?? 0))
 }
 
 /** Options of {@link condensedNearestNeighbour} and {@link oneSidedSelection}. */
