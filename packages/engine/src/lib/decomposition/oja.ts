@@ -11,9 +11,10 @@ import { OmaiError } from '../base/index.ts'
 import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
 import { linalg } from '../numerics/index.ts'
 import { normal } from '../random/index.ts'
-import { choice, dict, int, real } from '../space/index.ts'
+import { bool, choice, dict, int, real } from '../space/index.ts'
 import {
   add,
+  asTensor,
   diagonal,
   div,
   equal,
@@ -44,12 +45,29 @@ import { batchRanges, type PcaParams, type ProjectionVerbs, pcaVerbs } from './p
 /** The two forms of the rule: the subspace rule (any basis of the principal subspace) and Sanger's rule (the axes, in order). */
 export type OjaRule = 'subspace' | 'sanger'
 
+/** How a batch moves the axes: one step on its averaged gradient, or one step for each of its rows in order. */
+export type OjaUpdate = 'batch' | 'row'
+
 /** Options of {@link ojaPcaAlgorithm}. */
 export interface OjaOptions {
   /** The number of components. */
   readonly nComponents: number
-  /** The step size over the running total variance (default 0.2). */
+  /** The step size, over the running total variance unless `normalise` is false (default 0.2). */
   readonly rate?: number
+  /**
+   * Divide the step by the running total variance (default true), so that `rate` does not depend on the units. With
+   * false, `rate` is the step itself, as in the textbook rule, and too large a rate makes the axes diverge.
+   */
+  readonly normalise?: boolean
+  /** Subtract the running mean (default true); false reads the rows as already centred. */
+  readonly centre?: boolean
+  /**
+   * `'batch'` (default) takes one step per batch on the averaged gradient; `'row'` takes one step per row, in order, and
+   * the batch is how often the axes are orthonormalised and recorded.
+   */
+  readonly update?: OjaUpdate
+  /** The starting axes as rows, `[k, d]` (default orthonormal axes drawn from the run's key). */
+  readonly start?: TensorLike
   /** The rate at step t is rate / (1 + decay t) (default 0, a constant rate). */
   readonly decay?: number
   /** Rows per step (default 10). */
@@ -96,10 +114,13 @@ function orthonormalColumns(a: Tensor): Tensor {
  * Oja's rule as a traced {@link Algorithm}: each step reads one batch of rows, updates the running mean and total
  * variance, and moves the axes by W <- W + (rate / variance) (C W - W (W C W')) on the centred batch, where C is the
  * batch covariance (for Sanger's rule the second product is lower-triangular), then optionally orthonormalises by QR.
- * The first step draws the starting axes from the run's key.
+ * The first step draws the starting axes from the run's key unless `start` gives them. With `normalise: false` and
+ * `update: 'row'` it is the textbook rule, w <- w + rate y (x - y w) for one axis; a run whose axes stop being finite
+ * ends as `'diverged'`.
  *
  * @param x - Rows `[n, d]`, read in order, `epochs` times.
- * @param options - Components, `rate`, `decay`, `batchSize`, `epochs`, `rule` and `orthonormalise`.
+ * @param options - Components, `rate`, `decay`, `batchSize`, `epochs`, `rule`, `orthonormalise`, `normalise`, `centre`,
+ *   `update` and `start`.
  * @returns The algorithm; one step per batch.
  * @throws OmaiError with code `value` for more components than features, or a rate, batch size or epoch count that is not positive.
  * @example
@@ -122,6 +143,12 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
   const retract = (options.orthonormalise ?? 'qr') === 'qr'
   const epochs = options.epochs ?? 1
   const size = options.batchSize ?? 10
+  const normalise = options.normalise ?? true
+  const centred = options.centre ?? true
+  const update = options.update ?? 'batch'
+  const given = options.start === undefined ? undefined : asTensor(options.start)
+  if (given !== undefined && (given.shape.length !== 2 || given.shape[0] !== k || given.shape[1] !== m.d))
+    throw new OmaiError('shape', `ojaPca: start must be [${k}, ${m.d}], got [${given.shape.join(', ')}]`)
   if (!(rate > 0)) throw new OmaiError('value', `ojaPca: rate must be positive, got ${rate}`)
   if (!(decay >= 0)) throw new OmaiError('value', `ojaPca: decay must not be negative, got ${decay}`)
   if (!(Number.isInteger(size) && size >= 1))
@@ -133,7 +160,18 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
   const total = batches.length * epochs
   return {
     name: 'oja-pca',
-    config: { nComponents: k, rate, decay, batchSize: size, epochs, rule, orthonormalise: retract ? 'qr' : 'none' },
+    config: {
+      nComponents: k,
+      rate,
+      decay,
+      batchSize: size,
+      epochs,
+      rule,
+      orthonormalise: retract ? 'qr' : 'none',
+      normalise,
+      centre: centred,
+      update,
+    },
     schema,
     init: () => ({
       mean: zeros([m.d]) as Tensor,
@@ -148,22 +186,37 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
       const nb = b - a
       const seen = s.seen + nb
       const batch = sliceAxis(rows, 0, a, b) as Tensor
-      const centre = add(s.mean, mul(sub(mean(batch, 0), s.mean), nb / seen)) as Tensor
+      const centre = centred ? (add(s.mean, mul(sub(mean(batch, 0), s.mean), nb / seen)) as Tensor) : s.mean
       const xc = sub(batch, centre) as Tensor
       const spread = item(sum(square(xc))) / nb
       const scale = (s.scale * s.seen + spread * nb) / seen
-      const start =
-        s.components.shape[0] === 0
-          ? orthonormalColumns(swapaxes(normal(ctx.key, [k, m.d]), 0, 1) as Tensor)
-          : swapaxes(s.components, 0, 1)
-      const axes = swapaxes(start, 0, 1) as Tensor
-      const y = matmul(xc, start) as Tensor
-      const batchCov = div(matmul(swapaxes(y, 0, 1), xc), nb) as Tensor
-      const inner = div(matmul(swapaxes(y, 0, 1), y), nb) as Tensor
-      const correction = matmul(rule === 'sanger' ? tril(inner) : inner, axes) as Tensor
-      const step = rate / (1 + decay * s.batch)
-      const moved = scale > 0 ? (add(axes, mul(sub(batchCov, correction), step / scale)) as Tensor) : axes
-      const next = retract ? (swapaxes(orthonormalColumns(swapaxes(moved, 0, 1) as Tensor), 0, 1) as Tensor) : moved
+      const axes =
+        s.components.shape[0] !== 0
+          ? s.components
+          : (given ??
+            (swapaxes(orthonormalColumns(swapaxes(normal(ctx.key, [k, m.d]), 0, 1) as Tensor), 0, 1) as Tensor))
+      const y = matmul(xc, swapaxes(axes, 0, 1)) as Tensor
+      const step = rate / (1 + decay * s.batch) / (normalise ? scale : 1)
+      // One step on a block of rows: W + step (y' x - W-inner W) / rows.
+      const move = (w: Tensor, block: Tensor): Tensor => {
+        const scores = matmul(block, swapaxes(w, 0, 1)) as Tensor
+        const rowsInBlock = block.shape[0] ?? 1
+        const cross = div(matmul(swapaxes(scores, 0, 1), block), rowsInBlock) as Tensor
+        const inner = div(matmul(swapaxes(scores, 0, 1), scores), rowsInBlock) as Tensor
+        const correction = matmul(rule === 'sanger' ? tril(inner) : inner, w) as Tensor
+        return add(w, mul(sub(cross, correction), step)) as Tensor
+      }
+      let moved = axes
+      // A normalised step needs some variance seen.
+      if (Number.isFinite(step)) {
+        if (update === 'batch') moved = move(axes, xc)
+        else for (let i = 0; i < nb; i++) moved = move(moved, sliceAxis(xc, 0, i, i + 1) as Tensor)
+      }
+      const finite = Number.isFinite(item(sum(square(moved))))
+      const next =
+        retract && finite
+          ? (swapaxes(orthonormalColumns(swapaxes(moved, 0, 1) as Tensor), 0, 1) as Tensor)
+          : moved
       return {
         mean: centre,
         scale,
@@ -173,7 +226,10 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
         captured: spread > 0 ? item(sum(square(y))) / nb / spread : 0,
       }
     },
-    done: (s) => (s.batch >= total ? 'completed' : undefined),
+    done: (s) => {
+      if (s.components.shape[0] !== 0 && !Number.isFinite(item(sum(square(s.components))))) return 'diverged'
+      return s.batch >= total ? 'completed' : undefined
+    },
     observe: (s) => ({
       metrics: { captured: s.captured, rate: rate / (1 + decay * Math.max(0, s.batch - 1)), seen: s.seen },
       tensors: { components: { role: 'state', value: s.components } },
@@ -192,6 +248,9 @@ export interface OjaPcaHyper {
   readonly epochs: number
   readonly rule: OjaRule
   readonly orthonormalise: 'qr' | 'none'
+  readonly normalise: boolean
+  readonly centre: boolean
+  readonly update: OjaUpdate
   readonly whiten: boolean
 }
 
@@ -253,6 +312,9 @@ export const ojaPca: IterativeEstimator<OjaPcaHyper, OjaState, PcaParams, Projec
     epochs: 5,
     rule: 'subspace',
     orthonormalise: 'qr',
+    normalise: true,
+    centre: true,
+    update: 'batch',
     whiten: false,
   },
   hyperSpace: (h) =>
@@ -264,6 +326,9 @@ export const ojaPca: IterativeEstimator<OjaPcaHyper, OjaState, PcaParams, Projec
       epochs: int(1, 100, { default: h.epochs, label: 'passes' }),
       rule: choice(['subspace', 'sanger'] as const, { default: h.rule, label: 'rule' }),
       orthonormalise: choice(['qr', 'none'] as const, { default: h.orthonormalise, label: 'orthonormalise' }),
+      normalise: bool({ default: h.normalise, label: 'scale the step' }),
+      centre: bool({ default: h.centre, label: 'centre' }),
+      update: choice(['batch', 'row'] as const, { default: h.update, label: 'update' }),
     }),
   algorithm: (data, h) =>
     ojaPcaAlgorithm(data.x, {
@@ -274,6 +339,9 @@ export const ojaPca: IterativeEstimator<OjaPcaHyper, OjaState, PcaParams, Projec
       epochs: h.epochs,
       rule: h.rule,
       orthonormalise: h.orthonormalise,
+      normalise: h.normalise,
+      centre: h.centre,
+      update: h.update,
     }),
   maxSteps: (h, data) => batchRanges(matrixView(data.x, 'ojaPca', { minSamples: 2 }).n, h.batchSize).length * h.epochs,
   params: (s, data, h) => paramsOf(s, data.x, h.whiten),

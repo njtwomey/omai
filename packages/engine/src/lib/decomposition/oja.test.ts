@@ -128,3 +128,39 @@ describe('ojaPca', () => {
     expect(toFlat(revived.transform(x))).toEqual(toFlat(fitted.transform(x)))
   })
 })
+
+describe('the textbook rule', () => {
+  const x = [
+    [2, 1.6],
+    [-1, -0.7],
+    [0.5, 0.6],
+    [-2, -1.9],
+    [1.2, 0.8],
+    [-0.7, -0.4],
+  ]
+  const textbook = { nComponents: 1, normalise: false, centre: false, orthonormalise: 'none', batchSize: 1 } as const
+
+  it('takes w + rate y (x - y w) for each row from the given start', () => {
+    const rate = 0.05
+    let [a, b] = [1, 0]
+    for (const [u = 0, v = 0] of x) {
+      const y = a * u + b * v
+      ;[a, b] = [a + rate * y * (u - y * a), b + rate * y * (v - y * b)]
+    }
+    const run = runAlgorithm(ojaPcaAlgorithm(x, { ...textbook, rate, start: [[1, 0]] }), { maxSteps: x.length })
+    const w = toFlat(run.state.components)
+    expect(w[0]).toBeCloseTo(a, 12)
+    expect(w[1]).toBeCloseTo(b, 12)
+    // One step per row inside a batch of all the rows is the same walk.
+    const whole = ojaPcaAlgorithm(x, { ...textbook, rate, start: [[1, 0]], batchSize: x.length, update: 'row' })
+    expect(toFlat(runAlgorithm(whole, { maxSteps: 1 }).state.components)).toEqual(w)
+  })
+
+  it('diverges when the step is too large, which the scaled step does not', () => {
+    const big = ojaPcaAlgorithm(x, { ...textbook, rate: 2, start: [[1, 0]], epochs: 20 })
+    expect(runAlgorithm(big, { maxSteps: 200 }).status).toBe('diverged')
+    const scaled = ojaPcaAlgorithm(x, { nComponents: 1, rate: 2, batchSize: 1, epochs: 20 })
+    expect(runAlgorithm(scaled, { maxSteps: 200, key: key(0) }).status).toBe('completed')
+    expect(() => ojaPcaAlgorithm(x, { nComponents: 1, start: [[1, 0, 0]] })).toThrow(/start/)
+  })
+})
