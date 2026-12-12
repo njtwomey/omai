@@ -9,9 +9,11 @@ import { OmaiError } from '../base/index.ts'
 import {
   arange,
   div,
+  equal,
   mean,
   mul,
   neg,
+  primalOf,
   promoteFloat,
   repeat,
   reshape,
@@ -21,6 +23,7 @@ import {
   sum,
   type TensorLike,
   type Value,
+  where,
 } from '../tensor/index.ts'
 import { crossEntropy } from './classification.ts'
 
@@ -76,7 +79,7 @@ export function classPrototypes(embeddedSupport: TensorLike, ways: number, shots
  *
  * @param queries - Query embeddings `[q, ...]`.
  * @param prototypes - Prototypes `[ways, ...]`.
- * @param metric - Squared Euclidean (default) or cosine distance.
+ * @param metric - Squared Euclidean (default) or cosine distance. A zero vector is at cosine distance 1 from everything.
  * @returns The distances `[q, ways]`.
  * @concept few-shot-learning
  * @index function Distances from each query to each class prototype.
@@ -99,7 +102,12 @@ export function prototypeDistances(
   const qb = reshape(q, [q.shape[0] ?? 1, 1, d])
   const cb = reshape(c, [1, c.shape[0] ?? 1, d])
   if (metric === 'sqeuclidean') return sum(square(sub(qb, cb)), -1)
-  const unit = (v: Value): Value => div(v, sqrt(sum(square(v), -1, true)))
+  // A zero vector has no direction. Its unit vector is taken as zero, so its cosine distance to anything is 1, as in
+  // `cdist` and scikit-learn.
+  const unit = (v: Value): Value => {
+    const squared = sum(square(v), -1, true)
+    return div(v, sqrt(where(equal(primalOf(squared), 0), 1, squared)))
+  }
   return sub(1, sum(mul(unit(qb), unit(cb)), -1))
 }
 

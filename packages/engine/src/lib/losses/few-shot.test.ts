@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { grad } from '../autodiff/index.ts'
-import { item, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
+import { item, sum, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { classPrototypes, prototypeDistances, prototypeLogits, prototypicalLoss } from './few-shot.ts'
 
 const flat = (v: unknown): number[] => Array.from(toFlat(v as Value))
@@ -70,6 +70,12 @@ describe('prototypeDistances', () => {
 
   it('ignores the length of a vector under the cosine distance', () => {
     close(flat(prototypeDistances([[10, 10]], [[0.1, 0.1]], 'cosine')), [0])
+  })
+
+  it('puts the zero vector at cosine distance one, with a finite gradient', () => {
+    close(flat(prototypeDistances([[0, 0]], [[1, 0], [0, 0]], 'cosine')), [1, 1])
+    const slope = grad((q: Value) => sum(prototypeDistances(q, [[3, 4]], 'cosine')))(tensor([[0, 0]]))
+    close(flat(slope), [-0.6, -0.8])
   })
 })
 
