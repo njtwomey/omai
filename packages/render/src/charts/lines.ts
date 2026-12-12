@@ -94,6 +94,41 @@ export function lines(curves: readonly Curve[], options: LineOptions = {}): Laye
   })
 }
 
+/** A straight segment between two points of the plane. */
+export interface Segment {
+  readonly from: readonly [number, number]
+  readonly to: readonly [number, number]
+}
+
+/** How {@link segments} draws its segments. */
+export interface SegmentOptions extends LineOptions, Pick<Curve, 'name' | 'colour' | 'width' | 'dash' | 'opacity'> {}
+
+/**
+ * Line segments as one layer and one legend entry: residual sticks, box edges, links between matched points. They are
+ * drawn as a single curve broken between segments, so thousands cost no more than one line.
+ *
+ * @param list - The segments.
+ * @param options - Name, colour, width, dash, opacity, colour mode and colour offset.
+ * @returns The layer.
+ * @index function A layer of separate line segments: `segments([{ from: [0, 0], to: [1, 2] }])`.
+ * @example
+ * ```ts
+ * import { segments } from 'omai-render/charts'
+ * const l = segments([{ from: [0, 0], to: [0, 2] }, { from: [1, 1], to: [1, 3] }], { name: 'residuals' })
+ * l.extent // => { x: [0, 1], y: [0, 3] }
+ * l.series.length // => 1
+ * ```
+ */
+export function segments(list: readonly Segment[], options: SegmentOptions = {}): Layer {
+  const { mode, colourOffset, ...style } = options
+  const x = list.flatMap((s) => [s.from[0], s.to[0], s.to[0]])
+  const y = list.flatMap((s) => [s.from[1], s.to[1], Number.NaN])
+  return lines([{ ...style, x, y }], {
+    ...(mode === undefined ? {} : { mode }),
+    ...(colourOffset === undefined ? {} : { colourOffset }),
+  })
+}
+
 /** A filled band between two curves over the same x values (a confidence band, a fill-between). */
 export interface Band {
   readonly x: TensorLike | readonly number[]

@@ -105,6 +105,26 @@ export function niceRange(range: Range, count = 5): Range {
 }
 
 /**
+ * The range an axis needs for some data: their finite extent (or a fallback when there are none), padded by a fraction
+ * of its span on each side and rounded out to nice ticks.
+ *
+ * @param values - Any numbers (NaN and infinities are skipped).
+ * @param fallback - The range when nothing is finite (default `[-1, 1]`).
+ * @param pad - The padding on each side as a fraction of the span (default 0.05).
+ * @returns The range.
+ * @index function The padded, nicely rounded axis range of some data.
+ * @example
+ * ```ts
+ * import { fitRange } from 'omai-render/figure'
+ * fitRange([0.13, 0.92, Number.NaN]) // => [0, 1]
+ * fitRange([]) // => [-1.2, 1.2]
+ * ```
+ */
+export function fitRange(values: Iterable<number>, fallback: Range = [-1, 1], pad = 0.05): Range {
+  return niceRange(padRange(extentOf(values) ?? fallback, pad))
+}
+
+/**
  * A range an axis can draw: one too narrow to tick (equal ends, or a span below a billionth of its magnitude or below
  * 1e-12, as an objective converged to ~1e-26 gives) widened about its centre, non-finite ends replaced by [0, 1].
  *

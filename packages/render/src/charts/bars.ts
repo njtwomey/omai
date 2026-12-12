@@ -322,6 +322,94 @@ export function histogram(values: TensorLike | readonly number[], options: Histo
   return layer([series], horizontal ? { x: height, y: span, baseline: 'x' } : { x: span, y: height, baseline: 'y' })
 }
 
+/** Bars of precomputed heights at numeric positions: one series, and one legend entry, of {@link columns}. */
+export interface ColumnSeries {
+  /** The centre of each bar. */
+  readonly x: TensorLike | readonly number[]
+  /** The height of each bar above its base; negative heights hang below it. */
+  readonly height: TensorLike | readonly number[]
+  readonly name?: string
+  readonly colour?: string
+  /** Bar width in data units (default 0.8 of the smallest gap between positions, 0.8 for a single bar). */
+  readonly width?: number
+  /** Where the bars start, one value or one per bar (default 0). */
+  readonly base?: number | readonly number[]
+  /** Fill opacity (default 0.85). */
+  readonly opacity?: number
+}
+
+/** Options of {@link columns}. */
+export interface ColumnOptions {
+  /** Positions along the y axis, bars growing to the right. */
+  readonly horizontal?: boolean
+  readonly mode?: ColourMode
+  /** The tab10 index of the first series' default colour (default 0). */
+  readonly colourOffset?: number
+}
+
+/**
+ * Bars of given heights at given positions on a value axis, as a layer: a probability mass function, a spectrum,
+ * residuals by index. {@link bars} is for categories and {@link histogram} for values still to be binned. A bar whose
+ * position or height is not finite is left out.
+ *
+ * @param series - The series.
+ * @param options - Orientation, colour mode and colour offset.
+ * @returns The layer.
+ * @throws OmaiError with code `shape` when positions, heights and bases differ in length.
+ * @index function A layer of bars of precomputed heights at numeric positions.
+ * @example
+ * ```ts
+ * import { columns } from 'omai-render/charts'
+ * columns([{ x: [0, 1, 2], height: [1, 3, 2], width: 0.5 }]).extent // => { x: [-0.25, 2.25], y: [0, 3], baseline: 'y' }
+ * ```
+ */
+export function columns(series: readonly ColumnSeries[], options: ColumnOptions = {}): Layer {
+  if (isModeless(options)) return deferMode((mode) => columns(series, { ...options, mode }))
+  const mode = options.mode ?? 'light'
+  const horizontal = options.horizontal === true
+  const across: number[] = []
+  const along: number[] = []
+  const drawn = series.map((s, i): SeriesOption => {
+    const x = numbers(s.x)
+    const height = numbers(s.height)
+    const base = typeof s.base === 'number' || s.base === undefined ? undefined : s.base
+    if (height.length !== x.length || (base !== undefined && base.length !== x.length))
+      throw new OmaiError('shape', 'columns: x, height and base must have the same length')
+    const sorted = [...x].filter(Number.isFinite).sort((a, b) => a - b)
+    const gaps = sorted.slice(1).map((v, j) => v - (sorted[j] as number))
+    const apart = gaps.filter((g) => g > 0)
+    const width = s.width ?? 0.8 * (apart.length === 0 ? 1 : apart.reduce((a, b) => Math.min(a, b)))
+    const data = x.flatMap((at, k) => {
+      const from = base?.[k] ?? (s.base as number | undefined) ?? 0
+      const to = from + (height[k] as number)
+      if (!Number.isFinite(at) || !Number.isFinite(to)) return []
+      across.push(at - width / 2, at + width / 2)
+      along.push(from, to)
+      return [[at - width / 2, at + width / 2, from, to]]
+    })
+    const colour = colourFor(s.colour, mode, (options.colourOffset ?? 0) + i)
+    return {
+      type: 'custom',
+      name: s.name ?? `__columns${i}`,
+      data,
+      encode: horizontal ? { y: [0, 1], x: [2, 3], tooltip: [0, 1, 3] } : { x: [0, 1], y: [2, 3], tooltip: [0, 1, 3] },
+      dimensions: ['left', 'right', 'base', 'top'],
+      renderItem: (_params: unknown, api: RectApi): Record<string, unknown> => {
+        const at = (p: number, v: number): number[] => api.coord(horizontal ? [v, p] : [p, v])
+        const [ax = 0, ay = 0] = at(api.value(0), api.value(2))
+        const [bx = 0, by = 0] = at(api.value(1), api.value(3))
+        const shape = { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) }
+        return { type: 'rect', shape, style: { fill: colour, opacity: s.opacity ?? 0.85 } }
+      },
+      color: colour,
+      clip: true,
+    } as unknown as SeriesOption
+  })
+  const span = extentOf(across) ?? [0, 1]
+  const reach = extentOf(along) ?? [0, 1]
+  return layer(drawn, horizontal ? { x: reach, y: span, baseline: 'x' } : { x: span, y: reach, baseline: 'y' })
+}
+
 /**
  * Pareto layers: categories sorted by value as bars, and the cumulative share as a line on the secondary axis (give
  * the plot `y2: { limits: [0, 1], format: 'percent' }`).
