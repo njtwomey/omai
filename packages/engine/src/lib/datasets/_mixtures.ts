@@ -173,15 +173,16 @@ export function mixtureTruth(model: MixtureModel): {
 
 /**
  * A Monte Carlo Bayes error from fresh draws of the features (rounded to 4 decimals); the number of draws shrinks for
- * models with many components so the cost stays bounded.
+ * models with many components so the cost stays bounded; `samples` sets the number directly.
  */
 export function monteCarloBayesError(
   posterior: (x: Value) => Value,
   draw: (k: Key, n: number) => Value,
   k: Key,
   components = 1,
+  samples?: number,
 ): number {
-  const n = Math.round(Math.min(20_000, Math.max(2_000, 4e6 / components)))
+  const n = samples ?? Math.round(Math.min(20_000, Math.max(2_000, 4e6 / components)))
   return Math.round(bayesErrorEstimate(posterior, draw(k, n)).value * 1e4) / 1e4
 }
 

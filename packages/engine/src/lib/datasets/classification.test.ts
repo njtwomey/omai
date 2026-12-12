@@ -265,6 +265,14 @@ describe('blobs at given centres, Gaussian classes and labelled shapes', () => {
     ).toEqual([expect.closeTo(6 / 7, 10), expect.closeTo(-12 / 7, 10)])
   })
 
+  it('gaussianClasses: bayesErrorSamples sets the draws of the Monte Carlo Bayes error', () => {
+    const options = { means: [[0], [2]], covariances: [[[1]], [[4]]], n: 10 }
+    const exact = gaussianClasses(key(3), options).truth.bayesError ?? 0
+    const coarse = gaussianClasses(key(3), { ...options, bayesErrorSamples: 2000 }).truth.bayesError ?? 0
+    expect(coarse).not.toBe(exact)
+    expect(Math.abs(coarse - exact)).toBeLessThan(0.02)
+  })
+
   it('gaussianClasses: priors, separation, unequal covariances and label noise', () => {
     const skew = gaussianClasses(key(4), { means: [[0], [1]], prevalence: 0.2, n: 1000, sd: 1 })
     expect(toFlat(skew.data.y).filter((v) => v === 1).length).toBe(200)

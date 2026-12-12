@@ -1089,6 +1089,11 @@ export interface GaussianClassesOptions {
   readonly classWeights?: readonly number[]
   /** Shuffle the rows (default true); otherwise they come grouped by class. */
   readonly shuffle?: boolean
+  /**
+   * Draws of the Monte Carlo Bayes error, used when there is no closed form (default up to 20,000). Fewer draws make
+   * reading `truth.bayesError` cheaper in many dimensions, with a standard error of at most `0.5 / √draws`.
+   */
+  readonly bayesErrorSamples?: number
 }
 
 /**
@@ -1243,6 +1248,8 @@ export function gaussianClasses(key: Key, options: GaussianClassesOptions): Gene
     truth,
     {},
     undefined,
-    bayesError === undefined ? () => monteCarloBayesError(exact.posterior, draw, foldIn(key, 2), k) : undefined,
+    bayesError === undefined
+      ? () => monteCarloBayesError(exact.posterior, draw, foldIn(key, 2), k, options.bayesErrorSamples)
+      : undefined,
   )
 }
