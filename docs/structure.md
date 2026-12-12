@@ -4692,6 +4692,10 @@ modAL for active learning, diffprivlib and opacus for privacy
   `neighbourhoodCleaningRule`), `instanceHardnessThreshold` (out-of-fold probabilities by any classifier of the
   library, default Gaussian naive Bayes) and `clusterCentroids` (soft or hard voting, k-means by `numerics/spatial`).
   They return subsets of the input (centroids aside) in imbalanced-learn's order, with `indices` naming the rows.
+- `preprocessing/hart-condensing.ts`: Hart's condensed nearest neighbour whole and traced (`hartCondensingAlgorithm`, one row examined per step;
+  `hartCondensing` returns the consistent `store`, the `steps` of the walk and the passes), the store seeded with the first row of the scan order
+  and every row the rule on the store gets wrong added, passes repeated until one adds nothing; the one-sided `condensedNearestNeighbour`
+  above condenses chosen classes against the whole minority class and is not consistent over the whole set (both share `_sampling.ts`'s `vote`).
 - `preprocessing/oversampling.ts`: SMOTEN (`smoten`, neighbours by `valueDifferenceMetric`), SMOTE-NC (`smotenc`),
   SVM-SMOTE (`svmSmote`, the SVM is a parameter because `svm` imports `learn`) and k-means SMOTE (`kMeansSmote`).
   Categorical features are columns of category codes.

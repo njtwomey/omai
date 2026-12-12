@@ -151,6 +151,14 @@ export function neighbourLists(a: MatrixView, b: MatrixView, k: number, self = f
   return Array.from({ length: a.n }, (_, i) => nearest(a, i, b, k, self ? i : -1))
 }
 
+/** The label a k-NN vote gives a row, from a store of rows of the data (ties to the smaller label, nearest first by index). */
+export function vote(c: Classes, store: readonly number[], row: number, k: number): number {
+  const view = takeRows(c.m, store)
+  const d = distancesFrom(c.m, row, view)
+  const order = Array.from(d.keys()).sort((p, q) => (d[p] ?? 0) - (d[q] ?? 0) || p - q)
+  return modeOf(order.slice(0, k).map((s) => c.labels[store[s] ?? 0] ?? 0))
+}
+
 /** The most frequent value, the smallest among ties (scipy's `mode`, and the vote of a k-NN classifier). */
 export function modeOf(values: readonly number[]): number {
   const counts = new Map<number, number>()
