@@ -2389,6 +2389,10 @@ import with the installed jax)
 - `coregionalisation.ts`: `coregionalisationKernel` (the intrinsic coregionalisation model: B[p, q] k(x, x') on rows whose last column is
   the output index, B = W W' + diag(kappa) learnable or a fixed B), `lmcKernel` (a sum of such terms, each with its own base kernel and B),
   `multiOutputInputs` (the stacked rows of P outputs at shared inputs).
+- `ski.ts`: structured kernel interpolation: `skiWeights` (sparse cubic-convolution or linear interpolation weights on a regular grid, tensor
+  product over dimensions), `skiKernel` (W K_UU W' as a kernel, dense, differentiable in the base kernel's hyperparameters) and
+  `skiOperator` (the lazy operator with a circulant-embedding FFT product for the block-Toeplitz grid matrix, a `LinearOperator` for `cg`
+  plus a `block` product for `batchedCg`).
 - `state-space.ts`: `maternStateSpace` (the stochastic differential equation of the Matérn kernel for nu 1/2, 3/2 and 5/2: F, L, Qc,
   H and the stationary covariance Pinf), `discretise` (A = exp(F dt), Q = Pinf - A Pinf A') and `stateSpaceCovariance` (the kernel back
   from the equation); `gp/state-space.ts` runs a Kalman filter and smoother on it.
