@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { attentionCost, layerLinearCost, roofline, transformerCost, transformerFlops } from './cost-transformer.ts'
+import {
+  attentionCost,
+  attentionScores,
+  layerLinearCost,
+  roofline,
+  transformerCost,
+  transformerFlops,
+} from './cost-transformer.ts'
 
 /** Pairs of positions (i, j) that a pattern lets attend, counted one at a time from its rule. */
 function count(n: number, allowed: (i: number, j: number) => boolean): number {
@@ -81,6 +88,36 @@ describe('layerLinearCost', () => {
   })
 })
 
+describe('attentionScores', () => {
+  it('counts n squared per layer for self-attention and M n per read plus M squared per latent layer for a Perceiver', () => {
+    expect(attentionScores({ kind: 'self', n: 1000, layers: 3 }).total).toBe(3_000_000)
+    expect(attentionScores({ kind: 'cross', n: 1000, latents: 64, crossAttends: 2 }).total).toBe(128_000)
+    const p = attentionScores({ kind: 'perceiver', n: 50_000, latents: 512, crossAttends: 2, latentLayers: 6 })
+    expect(p.cross).toBe(2 * 512 * 50_000)
+    expect(p.latent).toBe(2 * 6 * 512 * 512)
+    expect(p.total).toBe(p.cross + p.latent)
+    expect(p.self).toBe(0)
+  })
+
+  it('breaks even with a transformer of the same depth at n = M, and grows linearly beyond it', () => {
+    const [latents, crossAttends, latentLayers] = [128, 3, 4]
+    const full = (n: number): number =>
+      attentionScores({ kind: 'self', n, layers: crossAttends * (1 + latentLayers) }).total
+    const perceiver = (n: number): number =>
+      attentionScores({ kind: 'perceiver', n, latents, crossAttends, latentLayers }).total
+    expect(perceiver(latents)).toBe(full(latents))
+    expect(perceiver(latents - 1)).toBeGreaterThan(full(latents - 1))
+    expect(perceiver(latents + 1)).toBeLessThan(full(latents + 1))
+    expect(perceiver(2000) - perceiver(1000)).toBe(crossAttends * latents * 1000)
+  })
+
+  it('takes the depth of the matching Perceiver for self-attention when no layers are given, and refuses a missing size', () => {
+    expect(attentionScores({ kind: 'self', n: 10, crossAttends: 2, latentLayers: 3 }).total).toBe(8 * 100)
+    expect(() => attentionScores({ kind: 'perceiver', n: 10 })).toThrow(/latents/)
+    expect(() => attentionScores({ kind: 'self', n: 0 })).toThrow(/n must/)
+  })
+})
+
 describe('transformerCost', () => {
   const llama2 = { width: 4096, layers: 32, heads: 32, ffnWidth: 11008, gated: true, vocabulary: 32000, tied: false }
   const llama3 = {
@@ -124,6 +161,18 @@ describe('transformerCost', () => {
     // Each layer drops 2 (h - g) d_h d key and value parameters.
     expect(transformerCost(llama2).attention - grouped.attention).toBe(32 * 2 * (32 - 8) * 128 * 4096)
     expect(transformerCost({ ...llama2, kvHeads: 1 }).attention).toBe(32 * (2 * 4096 * 4096 + 2 * 4096 * 128))
+  })
+
+  it('counts the parameters of the distinct blocks of a weight-tied model and the FLOPs of every application', () => {
+    const tied = { ...gpt2, distinctBlocks: 1 }
+    const c = transformerCost(tied)
+    const one = transformerCost({ ...gpt2, layers: 1 })
+    expect(c.total).toBe(one.total)
+    expect(c.nonEmbedding).toBe(one.nonEmbedding)
+    // Groups of two blocks looped six times: two blocks' parameters, twelve blocks' arithmetic.
+    expect(transformerCost({ ...gpt2, distinctBlocks: 2 }).total).toBe(transformerCost({ ...gpt2, layers: 2 }).total)
+    expect(transformerFlops(tied, { keys: 64 }).total).toBe(transformerFlops(gpt2, { keys: 64 }).total)
+    expect(() => transformerCost({ ...gpt2, distinctBlocks: 13 })).toThrow(/distinct blocks/)
   })
 
   it('takes the head width from headDim when it is not width / heads', () => {

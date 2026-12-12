@@ -8,8 +8,12 @@
  * smoothing parameters re-chosen on each working model. `rs` is the Rigby-Stasinopoulos algorithm: the parameters are
  * updated in turn, each by one penalised Newton step on its own block with the others held fixed (cross derivatives
  * ignored), the smoothing parameters of the block chosen on the working model. At fixed smoothing parameters all three
- * reach the same penalised maximum. The global deviance is minus twice the log-likelihood; quantile residuals
- * (randomised for discrete responses) and their worm-plot data check the fitted distribution.
+ * reach the same penalised maximum. In `rs` the smoothing parameters of each parameter's block are chosen by the
+ * marginal likelihood of that block's working Gaussian model on every cycle (the local maximum likelihood of Rigby and
+ * Stasinopoulos, logged per cycle as the tensor `extended/logLambda`), in `cg` by that of the joint working model. The global
+ * deviance is minus twice the log-likelihood and `gaic` penalises it by `k` times the effective degrees of freedom;
+ * `centiles` reads the fitted centile curves off the fitted distribution; quantile residuals (randomised for discrete
+ * responses) and their worm-plot data check it.
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
@@ -17,7 +21,17 @@ import { dgemv } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { nelderMead } from '../optim/index.ts'
 import { type Key, key as makeKey, uniform } from '../random/index.ts'
-import { asTensor, fromStorage, item, toFlat, type Value } from '../tensor/index.ts'
+import {
+  asTensor,
+  fromStorage,
+  full,
+  item,
+  stack,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  type Value,
+} from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
@@ -38,6 +52,7 @@ import {
   extendedAlgorithm,
   extendedContract,
   invertSafely,
+  predictExtended,
   predictorsAt,
   startingLogLambda,
 } from './extended.ts'
@@ -561,4 +576,66 @@ export function wormPlot(residuals: ArrayLike<number>): WormPlot {
     band[i] = (1.96 * Math.sqrt((p * (1 - p)) / n)) / (Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI))
   }
   return { quantile, deviation, band }
+}
+
+/**
+ * The generalised Akaike information criterion of a fitted GAMLSS model: the global deviance plus `k` times the
+ * effective degrees of freedom of all parameters (`k = 2` is AIC, `k = log n` is BIC; Rigby and Stasinopoulos use it to
+ * choose between distributions, terms and smoothness). Smaller is better.
+ *
+ * @param fit - A fit from {@link fitGamlss}.
+ * @param k - The penalty per degree of freedom (default 2).
+ * @returns `globalDeviance + k edf`.
+ * @concept distributional-regression
+ * @index function GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom.
+ * @example
+ * ```ts
+ * import { GAMLSS_DEFAULTS, extendedModel, fitGamlss, gaic, s } from 'omai-engine/gam'
+ * import { families } from 'omai-engine/dists'
+ * const x = Array.from({ length: 60 }, (_, i) => [i / 59])
+ * const y = x.map((r, i) => Math.sin(4 * (r[0] ?? 0)) + 0.3 * Math.sin(i * 12.9898))
+ * const fit = fitGamlss(extendedModel(x, y, families.gamlssExtended('normal'), [[s(0, { k: 6 })], []]), GAMLSS_DEFAULTS)
+ * gaic(fit, 2) - fit.globalDeviance - 2 * fit.state.edf // => 0
+ * ```
+ */
+export function gaic(fit: GamlssFit, k = 2): number {
+  return fit.globalDeviance + k * fit.state.edf
+}
+
+/**
+ * The fitted centile curves of a GAMLSS model: the quantile of the fitted distribution at each of the `levels`, for every
+ * row of `x` (the parameters at `x` from the model's linear predictors, then the family's quantile function). For the
+ * Box-Cox Cole-Green family these are the LMS centile curves of a growth chart.
+ *
+ * @param model - The model (its family must carry a `distribution`).
+ * @param fit - The fit.
+ * @param x - Covariates `[m, d]`.
+ * @param levels - Probabilities in (0, 1), e.g. `[0.03, 0.5, 0.97]`.
+ * @returns The centiles `[m, L]`, one column per level.
+ * @throws OmaiError `value` if the family has no distribution.
+ * @concept distributional-regression
+ * @index function Fitted centile curves of a GAMLSS model at new covariates.
+ * @example
+ * ```ts
+ * import { GAMLSS_DEFAULTS, centiles, extendedModel, fitGamlss, s } from 'omai-engine/gam'
+ * import { families } from 'omai-engine/dists'
+ * const x = Array.from({ length: 60 }, (_, i) => [i / 59])
+ * const y = x.map((r, i) => Math.sin(4 * (r[0] ?? 0)) + 0.3 * Math.sin(i * 12.9898))
+ * const model = extendedModel(x, y, families.gamlssExtended('normal'), [[s(0, { k: 6 })], []])
+ * centiles(model, fitGamlss(model, GAMLSS_DEFAULTS), [[0.2], [0.8]], [0.1, 0.5, 0.9]).shape // => [2, 3]
+ * ```
+ */
+export function centiles(model: ExtendedModel, fit: ExtendedFitResult, x: TensorLike, levels: TensorLike): Tensor {
+  const family = model.family
+  if (family?.distribution === undefined) throw new OmaiError('value', 'centiles: the family has no distribution')
+  const grid = asTensor(x)
+  const m = grid.shape[0] ?? 0
+  const dist = family.distribution(predictExtended(model, fit, grid).eta, fit.state.aux)
+  const p = Array.from(toFlat(asTensor(levels)))
+  for (const level of p)
+    if (!(level > 0 && level < 1)) throw new OmaiError('value', `centiles: level ${level} is not in (0, 1)`)
+  return stack(
+    p.map((level) => dist.ppf(full([m], level))),
+    1,
+  ) as Tensor
 }

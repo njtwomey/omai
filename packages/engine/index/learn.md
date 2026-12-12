@@ -11,9 +11,12 @@ The toolkit around models, scikit-learn style: the estimator protocol, preproces
 - structure `estimator.ts` (file): The estimator protocol: hyperparameters, fitted values with verbs, cloning, serialisation. `src/lib/learn/estimator.ts:1` `omai-engine/learn`
 
 - function `activeLearning`: Pool-based active learning with query strategies. `src/lib/learn/active-learning.ts:1099` `omai-engine/learn`
+- function `adaptDomains`: Adapt a network to unlabelled target inputs: source-only, importance, CORAL, MMD or DANN. `src/lib/learn/domain-adaptation.ts:368` `omai-engine/learn`
 - function `anisotropy`: Anisotropy: the mean cosine similarity over all pairs of rows. `src/lib/learn/representation.ts:168` `omai-engine/learn`
 - function `bayesByBackpropViFitter`: Fit Bayes by Backprop to a suite target: marginals of the network output. `src/lib/learn/bayes-by-backprop-vi-fit.ts:57` `omai-engine/learn`
 - function `canonicalCorrelations`: All canonical correlations of two representations, in closed form. `src/lib/learn/similarity.ts:98` `omai-engine/learn`
+- function `coralTransform`: CORAL: whiten the source with its covariance and re-colour with the target's. `src/lib/learn/feature-alignment.ts:78` `omai-engine/learn`
+- function `generalisedZeroShot`: Generalised zero-shot accuracy: per-class accuracy on seen and unseen classes and its harmonic mean. `src/lib/learn/zero-shot.ts:251` `omai-engine/learn`
 - function `harmonicLabels`: The exact harmonic solution of graph label propagation. `src/lib/learn/semi-supervised.ts:1363` `omai-engine/learn`
 - function `isotonicRegression2d`: Isotonic regression of a table along orders of its rows and columns. `src/lib/learn/isotonic-2d.ts:91` `omai-engine/learn`
 - function `procrustesSimilarity`: Orthogonal Procrustes similarity between two representations. `src/lib/learn/similarity.ts:229` `omai-engine/learn`
@@ -21,6 +24,7 @@ The toolkit around models, scikit-learn style: the estimator protocol, preproces
 - function `spreadLabels`: The closed form of label spreading on a given affinity. `src/lib/learn/semi-supervised.ts:1424` `omai-engine/learn`
 - function `svcca`: SVCCA similarity: mean CCA after keeping the top singular directions. `src/lib/learn/similarity.ts:158` `omai-engine/learn`
 
+- estimator `attributeClassifier`: Direct attribute prediction: zero-shot class scores from per-attribute classifiers. `src/lib/learn/zero-shot.ts:118` `omai-engine/learn`
 - estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:483` `omai-engine/learn`
 - estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:469` `omai-engine/learn`
 - estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:730` `omai-engine/learn`
@@ -37,8 +41,11 @@ The toolkit around models, scikit-learn style: the estimator protocol, preproces
 - estimator `naiveBayes`: Naive Bayes classifier with Gaussian, categorical or other likelihoods. `src/lib/learn/naive-bayes.ts:430` `omai-engine/learn`
 - estimator `oneVsRest`: Turn a binary classifier into a multiclass one. `src/lib/learn/multiclass.ts:136` `omai-engine/learn`
 - estimator `pipeline`: Chain of steps fitted in order, like sklearn Pipeline. `src/lib/learn/compose.ts:263` `omai-engine/learn`
+- estimator `prototypeClassifier`: Class-mean prototypes with a softmax over scaled distances, squared Euclidean or cosine. `src/lib/learn/prototype-classifier.ts:88` `omai-engine/learn`
 - estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:333` `omai-engine/learn`
 - estimator `selectKBest`: Keep the k features with the best univariate scores. `src/lib/learn/feature-selection.ts:367` `omai-engine/learn`
+
+- algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/learn/domain-adaptation.ts:198` `omai-engine/learn`
 
 ## learn/bases
 

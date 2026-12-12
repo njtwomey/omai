@@ -1,7 +1,7 @@
 /**
  * Algorithmic sequence tasks for sequence models: copying, reversal, sorting, Dyck-language recognition, multi-digit
- * addition, associative recall (the induction-head benchmark), parity, and modular arithmetic (the grokking benchmark),
- * each as padded input and target token sequences.
+ * addition, associative recall (the induction-head benchmark), parity (with a scratchpad), majority, permutation
+ * composition and modular arithmetic (the grokking benchmark), each as padded input and target token sequences.
  */
 
 import {
@@ -14,7 +14,7 @@ import {
 import { solve as solveLinear } from '../numerics/linalg/index.ts'
 import { foldIn, type Key, normal, randint, uniform } from '../random/index.ts'
 import { bool, choice, dict, int, real } from '../space/index.ts'
-import { tensor, toFlat } from '../tensor/index.ts'
+import { arange, tensor, toFlat } from '../tensor/index.ts'
 import { stamp } from './_util.ts'
 
 /** The special tokens shared by every task: padding, separator and answer markers. */
@@ -328,7 +328,12 @@ export const associativeRecall: DatasetGenerator<SequenceData> = {
 
 /**
  * Parity of a bit string: the target is the parity bit, or with `running` the parity of every prefix (a sequence
- * labelling version that is easy for recurrent and hard for attention-only models).
+ * labelling version that is easy for recurrent and hard for attention-only models). With `scratchpad` the string is
+ * written as a decoder-only model reads it, each bit followed by the running parity as a token of its own (`b1 p1 b2 p2
+ * ...`, the parities being `p0` and `p1`): the target at a bit is the running parity after it (the next token), the
+ * scratchpad slots carry no target, and the answer is the target of the last bit, whose position `answerIndex` is in the
+ * truth. Each step of the scratchpad is one exclusive or, which one attention layer can do, where the parity of the whole
+ * string in one step is what attention-only transformers cannot.
  *
  * @example
  * ```ts
@@ -350,6 +355,12 @@ export const parityTask: DatasetGenerator<SequenceData> = {
       default: false,
       label: 'label every prefix',
     }),
+    scratchpad: bool({
+      description:
+        'Write the running parity after every bit as a token (bit, parity, bit, parity, ...); supervise it at the bits.',
+      default: false,
+      label: 'scratchpad',
+    }),
   }),
   generate: (k, knobs) => {
     const vocab = [...SPECIAL, '0', '1']
@@ -362,6 +373,38 @@ export const parityTask: DatasetGenerator<SequenceData> = {
       2,
     )
     const running = knobs['running'] === true
+    if (knobs['scratchpad'] === true) {
+      // Bits are tokens 2 and 3, the written running parities tokens 4 and 5.
+      const written = (bits: readonly number[]): { input: number[]; target: number[]; supervised: boolean[] } => {
+        let p = 0
+        const out = { input: [] as number[], target: [] as number[], supervised: [] as boolean[] }
+        for (const t of bits) {
+          p ^= t - 2
+          out.input.push(t, 4 + p)
+          out.target.push(4 + p, 0)
+          out.supervised.push(true, false)
+        }
+        return out
+      }
+      const rows = inputs.map(written)
+      const width = Math.max(...rows.map((r) => r.input.length))
+      const solveWritten = (s: readonly number[]): number[] => written(s.filter((_, j) => j % 2 === 0)).target
+      const made = alignedTask(
+        'parityTask',
+        parityTask.description,
+        knobs,
+        rows.map((r) => r.input),
+        // With a supervision mask the targets come padded to the longest row; the inputs are padded by `sequences`.
+        rows.map((r) => [...r.target, ...Array.from({ length: width - r.target.length }, () => 0)]),
+        rows.map((r) => [...r.supervised, ...Array.from({ length: width - r.supervised.length }, () => false)]),
+        [...vocab, 'p0', 'p1'],
+        solveWritten,
+      )
+      return {
+        ...made,
+        truth: { extra: { ...made.truth.extra, answerIndex: inputs.map((s) => 2 * s.length - 2) } },
+      }
+    }
     const solve = (s: readonly number[]) => {
       let p = 0
       const out: number[] = []
@@ -372,6 +415,153 @@ export const parityTask: DatasetGenerator<SequenceData> = {
       return running ? out : [2 + p]
     }
     return task('parityTask', parityTask.description, knobs, inputs, inputs.map(solve), vocab, solve)
+  },
+}
+
+/**
+ * Majority: a string of symbols whose target is its most frequent symbol (the smallest symbol on a tie, so the answer is
+ * always defined). With two symbols and an odd length there are no ties. Counting is easy for attention (uniform
+ * weights over the positions) and the standard small test of whether a model can aggregate over a whole string.
+ *
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { majorityTask } from 'omai-engine/datasets'
+ * (generate(majorityTask).truth.extra?.['solve'] as (s: number[]) => number[])([3, 2, 3, 3, 2]) // => [3]
+ * ```
+ */
+export const majorityTask: DatasetGenerator<SequenceData> = {
+  name: 'majorityTask',
+  kind: 'sequence',
+  description: 'Output the most frequent symbol of a string.',
+  knobs: dict({
+    ...lengthKnobs,
+    symbols: int(2, 1000, { default: 2, label: 'alphabet size', description: 'The number of distinct symbols.' }),
+  }),
+  generate: (k, knobs) => {
+    const symbols = knobs['symbols'] as number
+    const inputs = strings(
+      k,
+      knobs['n'] as number,
+      knobs['minLength'] as number,
+      Math.max(knobs['minLength'] as number, knobs['maxLength'] as number),
+      symbols,
+      SPECIAL.length,
+    )
+    const solve = (s: readonly number[]): number[] => {
+      const counts = new Map<number, number>()
+      for (const t of s) counts.set(t, (counts.get(t) ?? 0) + 1)
+      let best = SPECIAL.length
+      let most = -1
+      for (let t = SPECIAL.length; t < SPECIAL.length + symbols; t++) {
+        const c = counts.get(t) ?? 0
+        if (c > most) {
+          most = c
+          best = t
+        }
+      }
+      return [best]
+    }
+    return task(
+      'majorityTask',
+      majorityTask.description,
+      knobs,
+      inputs,
+      inputs.map(solve),
+      symbolVocabulary(symbols),
+      solve,
+    )
+  },
+}
+
+/** The permutations of 0..k-1 in lexicographic order (the first is the identity). */
+function permutationsOf(k: number): number[][] {
+  const out: number[][] = []
+  const walk = (prefix: readonly number[], rest: readonly number[]): void => {
+    if (rest.length === 0) {
+      out.push([...prefix])
+      return
+    }
+    for (const [i, v] of rest.entries()) walk([...prefix, v], [...rest.slice(0, i), ...rest.slice(i + 1)])
+  }
+  walk([], Array.from(toFlat(arange(k))))
+  return out
+}
+
+/**
+ * Permutation composition, the state-tracking test of formal-language studies of transformers: a string of
+ * permutations of `degree` elements (one token each, the permutation's rank in lexicographic order, so the first token
+ * is the identity) whose target is their product, or with `running` the product of every prefix. The product is read
+ * left to right, each permutation applied after the ones before it, so after `g1 g2` the element `x` is at
+ * `g2[g1[x]]`. For `degree` 3 the group is the symmetries of a triangle, solvable, and a shallow transformer can learn it;
+ * for `degree` 5 it is not solvable and a constant-depth transformer cannot compute the product in general. The truth
+ * carries the permutations (`group`) and the table of products (`table[a][b]` is the token of `a` then `b`).
+ *
+ * @example
+ * ```ts
+ * import { generate } from 'omai-engine/data'
+ * import { permutationComposition } from 'omai-engine/datasets'
+ * // Tokens are 2 + rank: [0, 2, 1] (rank 1) then [1, 0, 2] (rank 2) puts 0, 1, 2 at 1, 2, 0, which is rank 3.
+ * (generate(permutationComposition).truth.extra?.['solve'] as (s: number[]) => number[])([3, 4]) // => [5]
+ * ```
+ */
+export const permutationComposition: DatasetGenerator<SequenceData> = {
+  name: 'permutationComposition',
+  kind: 'sequence',
+  description: 'Compose a string of permutations: the product, or the product of every prefix.',
+  knobs: dict({
+    n: int(1, 1_000_000, { default: 1000, label: 'sequences', description: 'The number of sequences.' }),
+    minLength: int(1, 1000, {
+      default: 2,
+      label: 'shortest sequence',
+      description: 'The minimum number of permutations.',
+    }),
+    maxLength: int(1, 1000, {
+      default: 16,
+      label: 'longest sequence',
+      description: 'The maximum number of permutations.',
+    }),
+    degree: int(2, 6, { default: 3, label: 'degree', description: 'The number of elements permuted.' }),
+    running: bool({
+      default: false,
+      label: 'every prefix',
+      description: 'Label the product of every prefix, not only of the whole string.',
+    }),
+  }),
+  generate: (k, knobs) => {
+    const group = permutationsOf(knobs['degree'] as number)
+    const first = SPECIAL.length
+    const rank = new Map(group.map((p, i) => [p.join(','), i]))
+    // After a then b, the element x is at b[a[x]].
+    const table = group.map((a) => group.map((b) => first + (rank.get(a.map((x) => b[x] as number).join(',')) ?? 0)))
+    const running = knobs['running'] === true
+    const solve = (s: readonly number[]): number[] => {
+      let state: number = first
+      const products: number[] = []
+      for (const t of s) {
+        state = (table[state - first] as number[])[t - first] as number
+        products.push(state)
+      }
+      return running ? products : [state]
+    }
+    const inputs = strings(
+      k,
+      knobs['n'] as number,
+      knobs['minLength'] as number,
+      Math.max(knobs['minLength'] as number, knobs['maxLength'] as number),
+      group.length,
+      first,
+    )
+    const made = task(
+      'permutationComposition',
+      permutationComposition.description,
+      knobs,
+      inputs,
+      inputs.map(solve),
+      [...SPECIAL, ...group.map((p) => p.join(''))],
+      solve,
+    )
+    return { ...made, truth: { extra: { ...made.truth.extra, group, table } } }
   },
 }
 

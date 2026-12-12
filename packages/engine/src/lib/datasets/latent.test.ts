@@ -90,6 +90,132 @@ describe('twoViews', () => {
   })
 })
 
+describe('twoViews private factors', () => {
+  const base = { n: 4000, latent: 2, viewA: 4, viewB: 3, noise: 0.1 }
+  const rows = (t: Tensor): number[][] => {
+    const [n = 0, d = 1] = t.shape
+    return Array.from({ length: n }, (_, i) => Array.from({ length: d }, (_, j) => Number(t.data[i * d + j] ?? 0)))
+  }
+
+  it('keeps the old draw when no private factors are asked for, and adds the factors, loadings and scale to the truth otherwise', () => {
+    const plain = generate(twoViews, { key: key(5), knobs: base })
+    expect(Object.keys(plain.truth.latents ?? {})).toEqual(['shared'])
+    expect(Object.keys(plain.truth.extra ?? {})).not.toContain('privateLoadingsA')
+    const withPrivate = generate(twoViews, {
+      key: key(5),
+      knobs: { ...base, privateA: 2, privateB: 1, privateScale: 3 },
+    })
+    const latents = withPrivate.truth.latents ?? {}
+    expect((latents['privateA'] as Tensor).shape).toEqual([4000, 2])
+    expect((latents['privateB'] as Tensor).shape).toEqual([4000, 1])
+    const extra = withPrivate.truth.extra ?? {}
+    expect((extra['privateLoadingsA'] as Tensor).shape).toEqual([4, 2])
+    expect((extra['privateLoadingsB'] as Tensor).shape).toEqual([3, 1])
+    expect(extra['privateScale']).toBe(3)
+    // The shared factors, the shared loadings and the noise are the same draw with or without private factors.
+    expect(toFlat(latents['shared'] as Tensor)).toEqual(toFlat(plain.truth.latents?.['shared'] as Tensor))
+    expect(toFlat(extra['loadingsA'] as Tensor)).toEqual(toFlat(plain.truth.extra?.['loadingsA'] as Tensor))
+  })
+
+  it('writes each view as its shared part plus its private part plus noise of the stated size', () => {
+    const { data, truth } = generate(twoViews, {
+      key: key(6),
+      knobs: { ...base, privateA: 2, privateB: 1, privateScale: 3 },
+    })
+    const extra = truth.extra ?? {}
+    const z = rows(truth.latents?.['shared'] as Tensor)
+    const pa = rows(truth.latents?.['privateA'] as Tensor)
+    const a = rows(extra['loadingsA'] as Tensor)
+    const c = rows(extra['privateLoadingsA'] as Tensor)
+    const x = rows(data.x)
+    const residual = x.flatMap((row, i) =>
+      row.map(
+        (v, j) =>
+          v -
+          (z[i] as number[]).reduce((s, f, q) => s + f * ((a[j] as number[])[q] as number), 0) -
+          (pa[i] as number[]).reduce((s, f, q) => s + f * ((c[j] as number[])[q] as number), 0),
+      ),
+    )
+    expect(Math.abs(mean(residual))).toBeLessThan(0.01)
+    expect(Math.sqrt(mean(residual.map((v) => v * v)))).toBeCloseTo(0.1, 1)
+    // The private factors carry the scale: standard deviation near 3, and they are uncorrelated with the shared ones.
+    const p0 = pa.map((r) => r[0] as number)
+    expect(Math.sqrt(mean(p0.map((v) => v * v)))).toBeGreaterThan(2.8)
+    expect(Math.sqrt(mean(p0.map((v) => v * v)))).toBeLessThan(3.2)
+    expect(Math.abs(mean(p0.map((v, i) => v * ((z[i] as number[])[0] as number))))).toBeLessThan(0.2)
+  })
+
+  it('weakens the population canonical correlations as the private scale grows, and the sample ones follow', () => {
+    const rho = (privateScale: number): number[] =>
+      generate(twoViews, { key: key(7), knobs: { ...base, privateA: 2, privateB: 2, privateScale } }).truth.extra?.[
+        'canonicalCorrelations'
+      ] as number[]
+    const [weak, none] = [rho(4), rho(0)]
+    expect(none[0] as number).toBeGreaterThan(weak[0] as number)
+    expect(none[1] as number).toBeGreaterThan(weak[1] as number)
+    // With no private scale the private factors do not enter: the same correlations as a view without them.
+    const bare = generate(twoViews, { key: key(7), knobs: base }).truth.extra?.['canonicalCorrelations'] as number[]
+    expect(none[0] as number).toBeCloseTo(bare[0] as number, 10)
+    expect(none[1] as number).toBeCloseTo(bare[1] as number, 10)
+    // The sample correlations (CCA of the generated views) are near the population ones with the private factors in.
+    const big = generate(twoViews, {
+      key: key(8),
+      knobs: { ...base, n: 30000, privateA: 2, privateB: 2, privateScale: 2 },
+    })
+    const population = big.truth.extra?.['canonicalCorrelations'] as number[]
+    const cov = (u: Tensor, v: Tensor): Tensor => {
+      const [n = 0, p = 1] = u.shape
+      const q = v.shape[1] ?? 1
+      const ur = rows(u)
+      const vr = rows(v)
+      const mu = Array.from({ length: p }, (_, j) => mean(ur.map((r) => r[j] as number)))
+      const mv = Array.from({ length: q }, (_, j) => mean(vr.map((r) => r[j] as number)))
+      const out = new Float64Array(p * q)
+      for (let i = 0; i < n; i++)
+        for (let s = 0; s < p; s++)
+          for (let t = 0; t < q; t++)
+            out[s * q + t] =
+              (out[s * q + t] ?? 0) +
+              ((((ur[i] as number[])[s] as number) - (mu[s] as number)) *
+                (((vr[i] as number[])[t] as number) - (mv[t] as number))) /
+                n
+      return fromStorage(out, [p, q], 'float64')
+    }
+    const white = matmul(
+      matmul(inv(sqrtm(cov(big.data.x, big.data.x))), cov(big.data.x, big.data.y)),
+      inv(sqrtm(cov(big.data.y, big.data.y))),
+    )
+    const sample = toFlat(svdvals(white))
+    expect(Math.abs((sample[0] as number) - (population[0] as number))).toBeLessThan(0.03)
+    expect(Math.abs((sample[1] as number) - (population[1] as number))).toBeLessThan(0.03)
+  })
+
+  it('mixes through a fixed random tanh network when asked: repeatable, bounded, no linear correlations in the truth', () => {
+    const knobs = { ...base, n: 200, privateA: 1, privateB: 1, mixing: 'mlp' as const }
+    const one = generate(twoViews, { key: key(9), knobs })
+    const again = generate(twoViews, { key: key(9), knobs })
+    expect(toFlat(one.data.x)).toEqual(toFlat(again.data.x))
+    expect(Object.keys(one.truth.extra ?? {})).not.toContain('canonicalCorrelations')
+    expect(one.data.x.shape).toEqual([200, 4])
+    expect(one.data.y.shape).toEqual([200, 3])
+    const linear = generate(twoViews, { key: key(9), knobs: { ...knobs, mixing: 'linear' } })
+    expect(toFlat(one.data.x)).not.toEqual(toFlat(linear.data.x))
+    // The network output is a bounded combination of tanh units, so with little noise it cannot reach the size of a linear view.
+    const peak = Math.max(
+      ...toFlat(generate(twoViews, { key: key(9), knobs: { ...knobs, noise: 0.01, privateScale: 20 } }).data.x).map(
+        Math.abs,
+      ),
+    )
+    const linearPeak = Math.max(
+      ...toFlat(
+        generate(twoViews, { key: key(9), knobs: { ...knobs, noise: 0.01, privateScale: 20, mixing: 'linear' } }).data
+          .x,
+      ).map(Math.abs),
+    )
+    expect(peak).toBeLessThan(linearPeak)
+  })
+})
+
 describe('toySuperposition', () => {
   it('has the stated sparsity and geometric importances, and the targets equal the features', () => {
     const { data, truth } = generate(toySuperposition, {

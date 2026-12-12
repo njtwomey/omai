@@ -11,12 +11,13 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - module `densities.ts` (file): Two-dimensional target densities with exact log densities, for MCMC, flows and diffusion models. `src/lib/datasets/densities.ts:1` `omai-engine/datasets`
 - module `precision-graphs.ts` (file): Gaussian graphical models with a known sparse precision matrix, optionally nonparanormal. `src/lib/datasets/precision-graphs.ts:1` `omai-engine/datasets`
 
+- function `fewShotEpisode`: A few-shot episode: ways, shots and queries drawn from a labelled dataset. `src/lib/datasets/episodes.ts:62` `omai-engine/datasets`
 - function `loadDataset`: Make or load a registry entry's data synchronously. `src/lib/datasets/registry.ts:345` `omai-engine/datasets`
 - function `whereDatasets`: Registry entries matching kind, modality, size or free text. `src/lib/datasets/registry.ts:269` `omai-engine/datasets`
 
 - structure `Density`: A 2-D target with exact log density and sampler, for samplers and flows. `src/lib/datasets/densities.ts:51` `omai-engine/datasets`
 
-- table `datasetRegistry`: Tagged registry of every generator, vendored and remote dataset. `src/lib/datasets/catalogue.ts:371` `omai-engine/datasets`
+- table `datasetRegistry`: Tagged registry of every generator, vendored and remote dataset. `src/lib/datasets/catalogue.ts:379` `omai-engine/datasets`
 
 - dataset `airPassengers`: Vendored monthly airline passenger series. `src/lib/datasets/timeseries.ts:404` `omai-engine/datasets`
 - dataset `bananaDensity`: Haario's banana: a curved, correlated target for MCMC. `src/lib/datasets/densities.ts:313` `omai-engine/datasets`
@@ -33,7 +34,10 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - dataset `gaussianClasses`: Gaussian classes at given means and covariances, with the exact Bayes error. `src/lib/datasets/classification.ts:1117` `omai-engine/datasets`
 - dataset `gaussianMixtureDensity`: Eight Gaussians on a circle, or a 5 by 5 grid of them. `src/lib/datasets/densities.ts:167` `omai-engine/datasets`
 - dataset `gaussianRing`: Gaussian modes on a circle, labelled by mode, with their centres. `src/lib/datasets/classification.ts:340` `omai-engine/datasets`
+- dataset `gpFunctionTasks`: Functions drawn from a Gaussian-process prior, the neural-process benchmark. `src/lib/datasets/gp-function-tasks.ts:69` `omai-engine/datasets`
 - dataset `hyphenationWords`: English words with their hyphenation points, one tag per letter (Moby Hyphenator sample). `src/lib/datasets/hyphenation.ts:39` `omai-engine/datasets`
+- dataset `latentFactors`: Blobs or squares from position, scale and orientation factors with the grid of levels. `src/lib/datasets/latent-factors.ts:92` `omai-engine/datasets`
+- dataset `linearRegressionPrompts`: Real-valued in-context linear regression prompts, tokens and targets. `src/lib/datasets/in-context-regression.ts:74` `omai-engine/datasets`
 - dataset `makeBlobs`: Gaussian blobs at given centres, counts and spreads (make_blobs). `src/lib/datasets/classification.ts:220` `omai-engine/datasets`
 - dataset `makeContextualSbm`: Contextual block model by community sizes and edge probabilities. `src/lib/datasets/graphs.ts:201` `omai-engine/datasets`
 - dataset `makeRegression`: Linear regression problem, like sklearn make_regression. `src/lib/datasets/regression.ts:305` `omai-engine/datasets`
@@ -46,7 +50,8 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - dataset `shapes`: Images of circles, squares and triangles with labels. `src/lib/datasets/images.ts:30` `omai-engine/datasets`
 - dataset `signedDistance`: Exact signed distance samples of sphere, box, torus or union shapes. `src/lib/datasets/neural-fields.ts:125` `omai-engine/datasets`
 - dataset `sineCurve`: Noisy sine regression with known function. `src/lib/datasets/regression-curves.ts:202` `omai-engine/datasets`
-- dataset `sparseCodedSignal`: Signals of a few atoms each over a unit-norm dictionary, codes and dictionary as truth. `src/lib/datasets/latent.ts:307` `omai-engine/datasets`
+- dataset `sineTasks`: Sine-wave tasks with random amplitude and phase, the few-shot regression benchmark. `src/lib/datasets/task-distributions.ts:64` `omai-engine/datasets`
+- dataset `sparseCodedSignal`: Signals of a few atoms each over a unit-norm dictionary, codes and dictionary as truth. `src/lib/datasets/latent.ts:382` `omai-engine/datasets`
 - dataset `spirals`: Interleaved spiral arms. `src/lib/datasets/classification.ts:718` `omai-engine/datasets`
 - dataset `swissRoll`: The Swiss roll in 3-D (sklearn make_swiss_roll), optionally with a hole. `src/lib/datasets/manifolds.ts:123` `omai-engine/datasets`
 - dataset `xor`: The XOR problem as four Gaussian blobs. `src/lib/datasets/classification.ts:651` `omai-engine/datasets`

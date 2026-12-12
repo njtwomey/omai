@@ -21,6 +21,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `leastTrimmedSquares`: Least trimmed squares regression, high-breakdown, by FAST-LTS. `src/lib/linear/lts.ts:250` `omai-engine/linear`
 - estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:339` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:625` `omai-engine/linear`
+- estimator `multiTaskRidge`: Soft-sharing multi-task ridge: shared coefficients plus penalised per-task deviations. `src/lib/linear/multi-task-ridge.ts:329` `omai-engine/linear`
 - estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:464` `omai-engine/linear`
 - estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:82` `omai-engine/linear`
 - estimator `ordinal`: Ordinal regression with cumulative-link families. `src/lib/linear/ordinal.ts:520` `omai-engine/linear`

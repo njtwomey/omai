@@ -19,6 +19,8 @@ import {
   type MaybeZero,
   matmulPrimitive,
   moveBatchAxis,
+  mul,
+  neg,
   type Primitive,
   stopGradient as stopGradientOp,
   sub,
@@ -517,4 +519,35 @@ export function straightThrough(f: (x: Value) => Value): (x: TensorLike) => Valu
     const x = asTensor(input)
     return add(x, stopGradientOp(sub(f(x), x)))
   }
+}
+
+let reversal: ((x: Value, lambda: Value) => Value) | undefined
+
+/**
+ * The gradient reversal layer of domain-adversarial training (Ganin and Lempitsky, 2015): the identity on the forward
+ * pass and, on the backward pass, the incoming gradient times `-lambda`. Placed between a feature extractor and a domain
+ * classifier it makes the extractor climb the domain loss that the classifier descends, in one gradient step and with no
+ * second optimiser; `lambda` is a constant, and is usually ramped from 0 to 1 over training.
+ *
+ * @param x - The features.
+ * @param lambda - The factor of the reversed gradient (default 1); a constant, it receives no gradient.
+ * @returns `x`, with the reversed derivative.
+ * @concept domain-adaptation
+ * @index function Gradient reversal: identity forward, minus lambda times the gradient backward.
+ * @example
+ * ```ts
+ * import { gradientReversal, grad } from 'omai-engine/autodiff'
+ * import { square, sum, tensor, toArray, type Value } from 'omai-engine/tensor'
+ * const loss = (x: Value): Value => sum(square(gradientReversal(x, 0.5)))
+ * // The value is 1 + 4 = 5 and the gradient is -0.5 times 2 x.
+ * toArray(grad(loss)(tensor([1, 2]))) // => [-1, -2]
+ * ```
+ */
+export function gradientReversal(x: TensorLike, lambda = 1): Value {
+  reversal ??= customVjp({
+    name: 'gradientReversal',
+    forward: (z) => z,
+    vjp: (g, inputs) => [mul(g, neg(inputs[1] as Value)), null],
+  })
+  return reversal(asTensor(x) as Value, asTensor(lambda) as Value)
 }

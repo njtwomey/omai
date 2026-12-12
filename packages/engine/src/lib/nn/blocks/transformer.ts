@@ -18,6 +18,7 @@ import { type ApplyContext, childScope, initKey, type Module, type Params } from
 import { LayerNorm, RMSNorm } from '../module/normalisation.ts'
 import { LearnedPositionalEmbedding } from '../module/positional.ts'
 import { Dropout } from '../module/regularisation.ts'
+import { timestepEmbedding } from './generative.ts'
 
 const keyAt =
   (k: Key) =>
@@ -319,8 +320,10 @@ export class TransformerBlock extends Composite<BlockInput | Value, BlockOutput>
 /** The input of a {@link TransformerStack}. */
 export interface StackInput {
   readonly x: TensorLike
-  /** One cache per block, from an earlier step. */
+  /** One cache per application of a block (per block when the stack is not looped), from an earlier step. */
   readonly caches?: readonly KVCache[]
+  /** How many times the group of blocks is applied, for this call (default the stack's own `loops`). */
+  readonly loops?: number
   readonly context?: TensorLike
   readonly mask?: TensorLike
 }
@@ -334,7 +337,11 @@ export interface StackOutput {
 /**
  * A stack of transformer blocks with an optional final normalisation (`blocks.*`, `norm`): a decoder-only stack, an
  * encoder (non-causal blocks) or a decoder with cross-attention, threading one KV cache per block for incremental
- * decoding.
+ * decoding. With `loops` above 1 the group of blocks is applied that many times in a row with the same parameters (a
+ * weight-tied or looped stack: the Universal Transformer, ALBERT, looped language models), the depth being the blocks
+ * times the loops, each application with its own cache; `stepEmbedding` adds the sinusoidal embedding of the loop index
+ * to the state before each pass, so the shared blocks can tell the passes apart. The loops can be given again at each
+ * call (more passes at inference than in training).
  *
  * @concept transformer
  * @example
@@ -346,18 +353,32 @@ export interface StackOutput {
  */
 export class TransformerStack extends Composite<StackInput | Value, StackOutput> {
   readonly kind = 'TransformerStack'
+  /** The blocks that have parameters (the group that is looped). */
   readonly numLayers: number
+  /** How many times the group is applied unless a call says otherwise. */
+  readonly loops: number
+  readonly stepEmbedding: boolean
 
   constructor(
     numLayers: number,
     block: (i: number) => TransformerBlock,
-    options: { readonly finalNorm?: Module } = {},
+    options: { readonly finalNorm?: Module; readonly loops?: number; readonly stepEmbedding?: boolean } = {},
   ) {
+    const loops = options.loops ?? 1
+    if (!Number.isInteger(loops) || loops < 1)
+      throw new OmaiError('value', `TransformerStack: loops must be a positive integer, got ${loops}`)
     super({
       blocks: new ModuleList(Array.from({ length: numLayers }, (_, i) => block(i))),
       ...(options.finalNorm === undefined ? {} : { norm: options.finalNorm }),
     })
     this.numLayers = numLayers
+    this.loops = loops
+    this.stepEmbedding = options.stepEmbedding ?? false
+  }
+
+  /** Block applications in a pass of the whole stack: the blocks times the loops. */
+  get depth(): number {
+    return this.numLayers * this.loops
   }
 
   protected override prepare(x: unknown): unknown {
@@ -369,9 +390,14 @@ export class TransformerStack extends Composite<StackInput | Value, StackOutput>
     return this.part<ModuleList<TransformerBlock>>('blocks').modules
   }
 
-  /** Empty caches for a batch (one per block). */
-  emptyCaches(batch: number): KVCache[] {
-    return this.blockList.map((b) => b.part<GroupedQueryAttention | MultiHeadLatentAttention>('attn').emptyCache(batch))
+  /** Empty caches for a batch: one per application of a block (the blocks times `loops`, which defaults to the stack's). */
+  emptyCaches(batch: number, loops: number = this.loops): KVCache[] {
+    const list = this.blockList
+    return Array.from({ length: list.length * loops }, (_, a) =>
+      (list[a % list.length] as TransformerBlock)
+        .part<GroupedQueryAttention | MultiHeadLatentAttention>('attn')
+        .emptyCache(batch),
+    )
   }
 
   apply(params: Params, input: StackInput | Value, ctx: ApplyContext = {}): StackOutput {
@@ -382,9 +408,17 @@ export class TransformerStack extends Composite<StackInput | Value, StackOutput>
     const listParams = (params['blocks'] ?? {}) as Params
     let h = asTensor(inp.x)
     const caches: KVCache[] = []
-    for (const [i, block] of this.blockList.entries()) {
-      const cache = inp.caches?.[i]
-      const r = block.apply(
+    const loops = inp.loops ?? this.loops
+    if (!Number.isInteger(loops) || loops < 1)
+      throw new OmaiError('value', `TransformerStack: loops must be a positive integer, got ${loops}`)
+    const blocks = this.blockList
+    const dim = blocks[0]?.dim ?? 0
+    for (let a = 0; a < blocks.length * loops; a++) {
+      const i = a % blocks.length
+      // A pass of the group starts with its embedding; every application draws its own dropout key (index a).
+      if (this.stepEmbedding && i === 0) h = add(h, timestepEmbedding([Math.floor(a / blocks.length)], dim))
+      const cache = inp.caches?.[a]
+      const r = (blocks[i] as TransformerBlock).apply(
         (listParams[String(i)] ?? {}) as Params,
         {
           x: h,
@@ -392,7 +426,7 @@ export class TransformerStack extends Composite<StackInput | Value, StackOutput>
           ...(inp.context === undefined ? {} : { context: inp.context }),
           ...(inp.mask === undefined ? {} : { mask: inp.mask }),
         },
-        inner.child(String(i), i),
+        inner.child(String(i), a),
       )
       h = r.output
       caches.push(r.cache)
@@ -513,10 +547,28 @@ export interface TransformerLMOptions extends TransformerBlockOptions {
   readonly positions?: PositionScheme
   /** The length of the learned position table (default 512; `positions: 'learned'` only). */
   readonly maxLength?: number
+  /**
+   * Share the blocks' parameters across depth (the Universal Transformer, ALBERT, looped language models): `true` holds
+   * one block and applies it `numLayers` times; a number `g` holds a group of `g` blocks (`g` must divide
+   * `numLayers`) and applies the group `numLayers / g` times. The depth, and so the cost, stays `numLayers`; the
+   * parameters shrink to the group's. Each application has its own cache. Not with `attention: 'mla'`.
+   */
+  readonly tied?: boolean | number
+  /** With `tied`, the passes of the group instead of `numLayers / g` (a call can give another number). */
+  readonly loops?: number
+  /** With `tied`, add the sinusoidal embedding of the pass index before each pass (default false). */
+  readonly stepEmbedding?: boolean
 }
 
 /** The input of {@link TransformerLM}: token ids `[B, T]`, or with caches from earlier steps. */
-export type LMInput = TensorLike | { readonly tokens: TensorLike; readonly caches?: readonly KVCache[] }
+export type LMInput =
+  | TensorLike
+  | {
+      readonly tokens: TensorLike
+      readonly caches?: readonly KVCache[]
+      /** For a `tied` model: the passes of the group in this call (default the model's). */
+      readonly loops?: number
+    }
 
 /**
  * A decoder-only transformer language model (GPT and LLaMA shaped): token embedding, a stack of pre-norm blocks with
@@ -543,6 +595,19 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
     const positions = options.positions ?? 'rope'
     if (positions !== 'rope' && options.attention === 'mla')
       throw new OmaiError('value', `TransformerLM: positions '${positions}' does not apply to attention 'mla'`)
+    const group =
+      options.tied === undefined || options.tied === false ? numLayers : options.tied === true ? 1 : options.tied
+    if (!Number.isInteger(group) || group < 1 || numLayers % group !== 0)
+      throw new OmaiError(
+        'value',
+        `TransformerLM: tied must be true or a group size dividing the ${numLayers} layers, got ${options.tied}`,
+      )
+    if (options.tied === undefined || options.tied === false) {
+      if (options.loops !== undefined || options.stepEmbedding === true)
+        throw new OmaiError('value', 'TransformerLM: loops and stepEmbedding need tied')
+    } else if (options.attention === 'mla')
+      throw new OmaiError('value', "TransformerLM: tied does not apply to attention 'mla'")
+    const loops = options.loops ?? numLayers / group
     const block: TransformerBlockOptions = {
       ...options,
       ...(positions === 'rope' ? {} : { rope: false as const }),
@@ -554,9 +619,13 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
         ? { pos: new LearnedPositionalEmbedding(options.maxLength ?? 512, dim, { key: foldIn(k, 3) }) }
         : {}),
       stack: new TransformerStack(
-        numLayers,
+        group,
         (i) => new TransformerBlock(dim, numHeads, { ...block, key: foldIn(foldIn(k, 1), i) }),
-        { finalNorm: options.norm === 'layer' ? new LayerNorm(dim) : new RMSNorm(dim, { eps: 1e-6 }) },
+        {
+          finalNorm: options.norm === 'layer' ? new LayerNorm(dim) : new RMSNorm(dim, { eps: 1e-6 }),
+          loops,
+          ...(options.stepEmbedding === undefined ? {} : { stepEmbedding: options.stepEmbedding }),
+        },
       ),
       ...(tie ? {} : { lm_head: new Linear(dim, vocabSize, { bias: false, key: foldIn(k, 2) }) }),
     })
@@ -570,15 +639,20 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
     return x
   }
 
-  /** Empty caches for a batch. */
-  emptyCaches(batch: number): KVCache[] {
-    return this.part<TransformerStack>('stack').emptyCaches(batch)
+  /** Empty caches for a batch: one per application of a block (more than the blocks when the model is looped). */
+  emptyCaches(batch: number, loops?: number): KVCache[] {
+    return this.part<TransformerStack>('stack').emptyCaches(batch, loops)
+  }
+
+  /** The block applications in a pass (the layers the model computes, however many have their own parameters). */
+  get depth(): number {
+    return this.part<TransformerStack>('stack').depth
   }
 
   apply(params: Params, input: LMInput, ctx: ApplyContext = {}): StackOutput {
     const record =
       typeof input === 'object' && input !== null && 'tokens' in input
-        ? (input as { readonly tokens: TensorLike; readonly caches?: readonly KVCache[] })
+        ? (input as { readonly tokens: TensorLike; readonly caches?: readonly KVCache[]; readonly loops?: number })
         : { tokens: input as TensorLike }
     const p = this.parts(params, ctx)
     let h = p.run<Value, Value>('embed', asTensor(record.tokens, 'int32'))
@@ -591,6 +665,7 @@ export class TransformerLM extends Composite<LMInput, StackOutput> {
     const r = p.run<StackInput, StackOutput>('stack', {
       x: h,
       ...(record.caches === undefined ? {} : { caches: record.caches }),
+      ...(record.loops === undefined ? {} : { loops: record.loops }),
     })
     const embed = (params['embed'] ?? {}) as Params
     const logits = this.tieEmbeddings

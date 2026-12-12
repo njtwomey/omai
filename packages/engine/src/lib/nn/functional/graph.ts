@@ -6,15 +6,19 @@
  */
 
 import { OmaiError } from '../../base/index.ts'
-import { type Key, uniform } from '../../random/index.ts'
+import { type Key, permutation, uniform } from '../../random/index.ts'
 import {
   add,
+  argsort,
   asTensor,
+  cast,
   concat,
   div,
   exp,
   expandDims,
   fromStorage,
+  less,
+  logicalNot,
   matmul,
   max,
   mean,
@@ -34,6 +38,7 @@ import {
   tanh,
   toFlat,
   type Value,
+  where,
   zeros,
 } from '../../tensor/index.ts'
 import { leakyRelu } from './activations.ts'
@@ -706,6 +711,77 @@ export function dropEdge(
     ),
     ...(options.edgeWeight === undefined ? {} : { edgeWeight: take(fl(options.edgeWeight), indexTensor(kept), 0) }),
   }
+}
+
+/** Result of {@link maskFeatures}. */
+export interface MaskFeaturesResult {
+  /** The features with the masked entries replaced, `[N, F]`. */
+  readonly x: Value
+  /** `columns`: which of the `F` feature columns were masked `[F]`; `rows`: which of the `N` nodes were masked `[N]`. */
+  readonly mask: Value
+}
+
+/** Options of {@link maskFeatures}. */
+export interface MaskFeaturesOptions {
+  /**
+   * `columns` (default, GRACE): each feature column is zeroed with probability `p`, for every node. `rows` (GraphMAE): exactly
+   * `round(p N)` nodes, drawn without replacement, have their whole feature row replaced.
+   */
+  readonly mode?: 'columns' | 'rows'
+  /** In `rows` mode, the row put in place of a masked node's features `[F]` (a learned [MASK] token; default zeros). */
+  readonly token?: TensorLike
+}
+
+/**
+ * Mask node features for self-supervised graph learning: GRACE zeroes whole feature columns at random (the same columns
+ * for every node), GraphMAE hides a set of nodes and puts a learned token in their place. The draws come from the key, so a
+ * view is reproducible.
+ *
+ * @param key - The key of the draws.
+ * @param x - Node features `[N, F]`.
+ * @param p - The share masked, in [0, 1].
+ * @param options - The mode and, for rows, the replacement token.
+ * @returns The masked features and the mask.
+ * @throws OmaiError with code `value` when p is outside [0, 1], `shape` when the token is not a row of F entries.
+ * @concept graph-neural-networks
+ * @reference Zhu et al. (2020), Deep graph contrastive representation learning; Hou et al. (2022), GraphMAE.
+ * @index function Mask node features by columns (GRACE) or by nodes with a token (GraphMAE).
+ * @example
+ * ```ts
+ * import { maskFeatures } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * import { toArray } from 'omai-engine/tensor'
+ * // p = 1 masks every column; p = 0 masks none.
+ * toArray(maskFeatures(key(0), [[1, 2], [3, 4]], 1).x) // => [[0, 0], [0, 0]]
+ * toArray(maskFeatures(key(0), [[1, 2], [3, 4]], 0).x) // => [[1, 2], [3, 4]]
+ * ```
+ */
+export function maskFeatures(
+  key: Key,
+  x: TensorLike,
+  p: number,
+  options: MaskFeaturesOptions = {},
+): MaskFeaturesResult {
+  if (!(p >= 0 && p <= 1)) throw new OmaiError('value', `maskFeatures: p must be in [0, 1], got ${p}`)
+  const features = fl(x)
+  const [n = 0, f = 0] = features.shape
+  const mode = options.mode ?? 'columns'
+  if (mode === 'columns') {
+    const hidden = less(uniform(key, [f]), p)
+    return { x: mul(features, reshape(cast(logicalNot(hidden), 'float64'), [1, f])), mask: hidden }
+  }
+  const count = Math.round(p * n)
+  const order = permutation(key, n)
+  const hidden = less(scatterRank(order), count)
+  const token = options.token === undefined ? zeros([f]) : fl(options.token)
+  if (token.shape.length !== 1 || token.shape[0] !== f)
+    throw new OmaiError('shape', `maskFeatures: the token must have ${f} entries, got [${token.shape.join(', ')}]`)
+  return { x: where(reshape(hidden, [n, 1]), reshape(token, [1, f]), features), mask: hidden }
+}
+
+/** The position of each node in a permutation `order` (the inverse permutation), so the first `count` of the order are the ones below `count`. */
+function scatterRank(order: Tensor<'int32'>): Tensor<'int32'> {
+  return argsort(order, -1, false) as Tensor<'int32'>
 }
 
 /** Result of {@link topKPool}. */

@@ -976,7 +976,8 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `custom.ts`: `customVjp`, `customJvp` (reverse mode transposes the forward rule by reverse mode over it, so no
   transpose rules are needed), `stopGradient`, `checkpoint` (rematerialisation: the backward pass recomputes the
   function; policies `nothing`, `matmuls`, `everything` or a predicate on primitives choose which intermediate
-  results are saved and replayed instead), `straightThrough` (identity-gradient estimator).
+  results are saved and replayed instead), `straightThrough` (identity-gradient estimator), `gradientReversal` (the identity
+  forward and minus lambda times the gradient backward: the layer of domain-adversarial training).
 - `vmap.ts`: the batching trace and `vmap` (in-axes per argument, out-axes per output; composes with every other
   transform in any order). Primitives with a `batch` rule run once on the whole batch; others loop over the examples
   (slice, apply, stack); a function that needs concrete values of a batched argument (data-dependent control flow)
@@ -1350,8 +1351,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `applyHomography`, `fundamentalMatrix` (normalised eight-point), `normalisePoints`, `orthogonalProcrustes`,
   `procrustes`, `kabsch`.
 - `hyperbolic.ts`: the Poincare ball (`mobiusAdd`, `mobiusScale`, `poincareDistance` and its Nickel-Kiela gradient, `expMap`, `logMap` and the origin forms, `geodesic`, `projectToBall`) and the Lorentz hyperboloid (`lorentzInner`, `lorentzDistance`, `poincareToLorentz`, `lorentzToPoincare`), at any curvature -c, differentiable; the geometry of `optim/riemannian.ts`.
-- `spherical.ts`: real `sphericalHarmonics` (degree-by-degree layout l^2 + l + m, three normalisations, differentiable), `wignerD` (by exact quadrature, batched over rotations), `clebschGordan` (the real invariant coupling tensor, as a null space), `parseIrreps` ('8x0e + 8x1o') and `tensorProduct` of irrep feature vectors.
+- `spherical.ts`: real `sphericalHarmonics` (degree-by-degree layout l^2 + l + m, three normalisations, differentiable), `wignerD` (by exact quadrature, batched over rotations), `clebschGordan` (the real invariant coupling tensor, as a null space), `parseIrreps` ('8x0e + 8x1o'), `tensorProduct` of irrep feature vectors and `rotateIrreps` (the action of a rotation, or a rotation with an inversion, on features laid out by irreps).
 - `steerable.ts`: `circularHarmonicBasis` (R_m(r) cos and sin of m phi on a centred pixel grid) and `steerCoefficients`.
+- `steerable-kernels.ts`: `e2KernelBasis(group, inType, outType, size)`, the basis of kernels K(g x) = rho_out(g) K(x) rho_in(g)^-1 for cyclic, dihedral, SO(2) and O(2) groups (null space of the constraint per angular frequency, Gaussian rings), `steerableKernel` (a weighted combination, ready for a convolution), and the field types `trivialRepresentation`, `signRepresentation`, `rotationRepresentation`, `regularRepresentation` and `directSum`.
 - `contours.ts`: `contourLines` (marching squares as skimage.find_contours, saddle connectivity, orientation,
   coordinates), `contourLevels`, `isolines`, `covarianceEllipse` (differentiable).
 
@@ -1367,6 +1369,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `quantisation.ts`: `kmeansCodebook` (k-means++ and Lloyd; the vector-quantisation trainer that
   `methods/clustering/kmeans.ts` builds on), `productQuantiser` (encode, decode, asymmetric and symmetric distances),
   `ivfIndex` (IVF and IVF-PQ).
+- `binary-codes.ts`: `binaryCodes` (sign bits packed 32 to an int32 word), `unpackCodes` (the signs, +-1), `hammingSimilarities` (bits that
+  agree by XOR and popcount, float queries binarised) and `rescore` (the best k of the candidates by an accurate score: the
+  second pass of binary-then-float retrieval).
 - `label-tree.ts`: `labelTree` (Parabel's partition: labels as vectors, balanced recursive 2-means cut at the median of the
   gap between the two centre distances, unit-mean centres) and `beamSearch` (the top labels from a beam of nodes per level,
   with the count of scores computed; a custom `score` of nodes and labels replaces the inner product).
@@ -1460,7 +1465,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `modifiers/leaks.ts`: `withLeak` (a noisy copy of the target, or a target encoding fitted on all rows) and
   `withDuplicates` (exact or jittered copies shuffled in, with the source row of each as truth).
 - `modifiers/images.ts`: image augmentations with their draws kept as truth: `withRandomCrop` (padding, offsets), `withRandomFlip`,
-  `withCutout`, `withMixup` and `withCutmix` (weights, partners and soft labels), each also a recipe modifier.
+  `withCutout`, `withMixup` and `withCutmix` (weights, partners and soft labels), each also a recipe modifier; and the public
+  helpers `requireImages`, `imageDims` and `withLatents` that augmentations in other domains share. The views of self-supervised
+  learning are in `vision/augmentations.ts` because the data layer may not import `vision`.
 
 ### 4.12 `foundations/`: mathematical foundations
 
@@ -1953,6 +1960,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `tests/result.ts`: `TestResult` helpers (`testResult`, `resolveAlternative`, `pValueFromTails`, `intervalEstimate`,
   `waldInterval`), `formatTest`, `rejects`, assumption checks shared by tests (`levene`, `bartlett`, `fligner`,
   `checkNormality`, `checkEqualVariances`, `checkExpectedCounts`).
+- `tests/outliers.ts`: `grubbsTest` (one outlier, two-sided or one-sided, with the suspect's index and the critical value) and
+  `generalisedEsd` (Rosner's test for up to r outliers: statistics, criticals, removal order, outliers).
 - `tests/means.ts`: `ttest1samp`, `ttestInd` (pooled and Welch), `ttestRel`, `ztest`, `fOneway`, `welchAnova`,
   `tukeyHsd`, `rmAnova`.
 - `tests/contingency.ts`: `chi2Contingency`, `gTest`, `fisherExact` (2 x 2 exact, r x c by permutation of the
@@ -1993,6 +2002,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   method interval), `meanExcess`.
 - `robust.ts`: `trimboth`, `trimMean`, `trimmedVariance`, `winsorize`, `winsorizedMean`, `winsorizedVariance`,
   `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models).
+- `slopes.ts`: `theilslopes` (median of the pairwise slopes with Sen's interval for the slope and the sorted slopes; scipy's argument
+  and intercept rules, x before y) and `siegelslopes` (repeated medians, hierarchical or separate intercept).
 - `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps` (knots on the data's range or a fixed `range`), `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
   `ti`, with `placeKnots` (quantile and uniform rules). `SmoothBasis.derivative(x, order)` (optional) is the exact first
   and second derivative of the basis functions in the covariate for the one-covariate bases with a closed form: `bs` and
@@ -2104,7 +2115,9 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `slot.ts`: `familySolvers` (a model's own modes beside every generic solver, over the model's `SmoothProblem`),
   `slotAlgorithm` (a mode of such a table as the model's `Algorithm`, state serialisable, `solver/gradNorm` and
   `solver/step` beside the model's channels) and `newtonAt`; used by `timeseries` and `pgm` models (the `linear` and
-  `kernel-methods` folders keep private copies of the wrapper).
+  `kernel-methods` folders keep private copies of the wrapper). `slotted` (with `problemOf`, `Smooth` and
+  `SolverChoice`) is the same wrapper with the model's own mode (`'closed-form'`, `'irls'`) beside the solvers, shared
+  by `kernel-methods` and `linear/multi-task-ridge.ts`.
 - `solvers.ts`: `smoothSolvers`, the smooth solvers as one slot of modes (gradient descent with its step rules,
   conjugate gradient, Newton, BFGS, L-BFGS, coordinate descent and `gradient`, whose knobs are `optimiser`
   (`optimisers`), `learningRate`, `schedule` (`schedules`), `batch` (0: the whole set) and `gradTol`), over a
@@ -2328,6 +2341,12 @@ that records the objective, gradient norm, step size and (by policy) the iterate
 - `multiobjective.ts`: `dominates`, `paretoFront`, `nonDominatedSort` (Deb's fast sort), `crowdingDistance`,
   `hypervolume` (exact: a sweep in 2-D, WFG above), `hypervolumeContributions`, scalarisations (`weightedSum`,
   `chebyshev`, `augmentedChebyshev`, `epsilonConstraint`), `VectorObjective`.
+- `multitask.ts`: combining the gradients of several tasks into one direction: `pcGrad` (Yu et al., projection of conflicting
+  gradients, random order from a key), `mgdaDirection` (the min-norm point of their hull, by `quadprog`), `cagrad` (Liu et al.,
+  the dual over the simplex by majorising and solving a QP, with `c` and the paper's rescale), `combineGradients` (these and the
+  sum or weighted mean by name), `multiTaskGradient` (a transformation over a list of task gradient trees, for a `chain`), and the
+  loss weightings `uncertaintyWeights` (Kendall et al., learned log-variances) and `gradNormWeights` (Chen et al., one GradNorm
+  update of the weights).
 - `nsga2.ts`: `nsga2` (binary tournaments by rank and crowding, elitist survival, constrained domination, hypervolume
   traced against a reference point), the operators `sbxCrossover` and `polynomialMutation` (bounded, as Deb's code).
 - `landscape.ts`: loss landscapes after Li et al.: `filterNormalise` and `randomDirection` (per-filter, per-layer or no
@@ -3599,8 +3618,9 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   rescaling); perplexity; distinct-n. The edit alignment, LCS and n-gram counts come from `text/similarity.ts` and
   `text/shingles.ts`; private `_ter.ts`.
 - `latent.ts`: latent-factor data with the factors as truth: `mixedSources` (non-Gaussian sources and their mixing
-  matrix, for ICA), `twoViews` (shared latent signals in two views, with the population canonical correlations, for CCA
-  and PLS), `toySuperposition` (sparse features with importances), `sparseDictionary` (sparse non-negative codes through a dictionary of unit directions, the plant a sparse autoencoder must recover; truth: codes, dictionary, coherence). `sparseCodedSignal` (exactly k signed atoms per signal over a unit-norm dictionary, the plant of dictionary learning and sparse coding; truth: codes, dictionary, supports, coherence).
+  matrix, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
+  scale, `mixing: 'linear' | 'mlp'`; truth: shared and private factors, loadings, and for linear mixing the population
+  canonical correlations, for CCA, PLS, deep CCA and multi-view contrastive learning), `toySuperposition` (sparse features with importances), `sparseDictionary` (sparse non-negative codes through a dictionary of unit directions, the plant a sparse autoencoder must recover; truth: codes, dictionary, coherence). `sparseCodedSignal` (exactly k signed atoms per signal over a unit-norm dictionary, the plant of dictionary learning and sparse coding; truth: codes, dictionary, supports, coherence).
 - `known-covariance.ts`: Gaussian data with a known population covariance, the test bed of the covariance estimators:
   `factorCovarianceData` (loadings and uniquenesses), `spikedCovarianceData` (Haar-random spike directions in isotropic
   noise; truth: the spikes, the BBP threshold of `p / n`, which spikes are detectable, the limiting sample eigenvalues and
@@ -3652,7 +3672,12 @@ share a concept they share a definition but not a name.
 - `invariance.ts`: penalties for behaving the same across environments: the IRMv1 gradient penalty (`irmPenalty`, biased and
   unbiased; `irmObjective`), V-REx (`vrexPenalty`, `vrexObjective`), `coral` (Deep CORAL, optional mean matching),
   `mmdPenalty` (pairwise MMD between environments), and gradient criteria: `environmentGradient`, `gradientAlignment`
-  (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances).
+  (cosine, and Fish's inner product), `perSampleGradients` and `fishrPenalty` (per-environment gradient variances), and
+  `groupDro` (Sagawa et al.: a stateful objective that raises each group's weight by `exp(stepSize * risk)` and returns the
+  weighted risk, over the same `EnvironmentBatch`es).
+- `few-shot.ts`: the loss of prototypical networks (Snell et al.): `classPrototypes` (the class means of an embedded support
+  set), `prototypeDistances` (squared Euclidean or cosine), `prototypeLogits` (minus the scaled distances) and
+  `prototypicalLoss` (their cross-entropy against the queries' classes, differentiable in both embeddings).
 - `preference.ts`: preference objectives on response log-probabilities: `bradleyTerry` (reward-model pairwise loss with a
   margin), `dpo` (with conservative label smoothing and the reference-free form), `implicitRewards`, `ipo`, `kto`,
   `orpo`, `simpo`, `slic` (the hinge member of the margin family, with a margin), `sequenceLogProb`; `tables.ts` has them as `preferenceLosses` (needs a reference, length-normalised,
@@ -3660,7 +3685,7 @@ share a concept they share a definition but not a name.
 - `ranking.ts`: `marginRanking`, `rankNet`, `pairwiseHinge`, `bpr`, `lambdaRank` (NDCG@k deltas), `listNet`,
   `softmaxRanking`, `listMle`, `approxNdcg`; padded lists through a mask.
 - `contrastive.ts`: `infoNce` (in-batch, shared or per-query negatives, or `extraNegatives` added to the in-batch keys),
-  `matryoshkaLoss` (InfoNCE averaged over nested prefixes), `sigmoidContrastive` (SigLIP), `ntXent`, `tripletMargin`, `contrastive`,
+  `matryoshkaLoss` (InfoNCE averaged over nested prefixes), `sigmoidContrastive` (SigLIP) and `sigmoidContrastiveRing` (its chunked form over devices, with each device's share and the block terms by rotation step), `ntXent`, `tripletMargin`, `contrastive`,
   `cosineEmbedding`, `hingeEmbedding`, `supervisedContrastive`, `clipLoss`, ArcFace and CosFace margins
   (`arcFaceLogits`, `cosFaceLogits`, `arcFace`, `cosFace`); the self-supervised objectives `barlowTwins` and `vicreg`
   and the `alignment` and `uniformity` terms.
@@ -4800,6 +4825,13 @@ modAL for active learning, diffprivlib and opacus for privacy
   label), and the nearest centroid with Tibshirani's shrinkage and `shrunkenCentroidPath`; estimators on the iterative
   base that absorb the training rows one per step (`solver/rows`), so `fittedAt(t)` is the model on the first `t` rows.
   oracle: `learn/neighbours` against `sklearn.neighbors`.
+- `prototype-classifier.ts`: `prototypeClassifier`, the class means with a softmax over minus the scaled distance to them
+  (squared Euclidean or cosine; `nearestCentroid` above standardises and has no softmax), and `scoreEpisode` (a few-shot
+  episode through an embedding: accuracy, predictions and probabilities).
+- `zero-shot.ts`: `attributeClassifier` (direct attribute prediction: one classifier per attribute fitted on the seen
+  classes, any class scored by the log-likelihood of its attribute vector; `predict` and `scores` take a class subset),
+  `calibratedStacking` (subtract gamma from the seen classes' scores) and `generalisedZeroShot` (per-class accuracy of
+  seen and unseen classes and their harmonic mean).
 - `discriminant.ts`: `discriminantAnalysis` (pooled or per-class Gaussian covariances, shrinkage by a fixed intensity or
   Ledoit-Wolf, Friedman's mix of the two, eigenvalue regularisation, priors, singular covariances by pseudo-inverse;
   Fisher's axes as `transform` with `explainedVarianceRatio`), its presets `linearDiscriminant` and
@@ -4859,6 +4891,13 @@ modAL for active learning, diffprivlib and opacus for privacy
   (relative uLSIF with `alpha`) as problems whose solver is a slot (`kliepProblem`/`kliepSolvers`,
   `ulsifProblem`/`ulsifSolvers`: the closed form, or any smooth solver of `optim`), and the closed-form leave-pair-out
   score `ulsifLoo`.
+- `feature-alignment.ts`: `coralTransform`, the closed-form correlation alignment of source rows to a target (whiten with the
+  source covariance, re-colour with the target's; optional mean matching), with a function aligning more source rows.
+- `domain-adaptation.ts`: unsupervised domain adaptation of a network as an algorithm (`domainAdaptationAlgorithm`,
+  `adaptDomains`): source-only, importance weighting (the weights of `classifierDensityRatio` unless given), Deep CORAL, MMD
+  and DANN (through `gradientReversal`, with `dannSchedule` for the reversal factor), minibatched alignment terms, and the
+  class weights of partial domain adaptation (PADA). Logs `adapt/loss`, `adapt/sourceLoss`, `adapt/alignment`, `adapt/lambda`.
+  It sits in `learn` because the trainer bases there already depend on `nn`; the planned `transfer/` folder below is not made.
 - `privacy.ts`: Laplace, Gaussian (classic and analytic) and exponential mechanisms, randomised response, composition,
   RDP accounting for the subsampled Gaussian.
 - `dp-sgd.ts`: differentially private training: `perExampleGradients` (`vmap` of `valueAndGrad`), `clipPerExample`
@@ -4971,7 +5010,8 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `blocks/state-space.ts`.
 - `functional/graph.ts`: `edgeList`, `aggregate` and `messagePassing` (sum, mean, max), edge softmax, `addSelfLoops`,
   `gcnNorm`, GCN, GAT (and GATv2, `variant: 'v2'`), GraphSAGE and GIN convolutions, `pairNorm` (PN and PN-SI, per graph
-  of a batch) and `dropEdge` (directed or undirected pairs), graph pooling (`globalPool` by batch, `topKPool`).
+  of a batch), `dropEdge` (directed or undirected pairs) and `maskFeatures` (whole columns, GRACE, or nodes behind a token,
+  GraphMAE), graph pooling (`globalPool` by batch, `topKPool`).
 - `functional/vision.ts`: `interpolate` (nearest, nearest-exact, linear, bilinear, bicubic, trilinear, area; size or
   scale factor, aligned corners), pixel shuffle and unshuffle, `pad` (PyTorch's F.pad modes), patch embedding.
 - `functional/sampling.ts`: spatial transformers (`affineGrid` 2-D and 3-D, `gridSample` bilinear, nearest and
@@ -5022,6 +5062,13 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   matrix fixed by a key) and `HashGridEncoding` (the table is the parameter), each with an `outputDim`.
 - `module/siren.ts`: `SineLayer` (sin(omega0 (W x + b)) with the paper's initialisation: first layer U(-1/n, 1/n), later
   U(+-sqrt(6/n)/omega0)) and `siren(widths)`.
+- `module/linear-self-attention.ts`: `LinearSelfAttention` (the softmax-free layer z_j <- z_j + (1/n) P Z^T Z Q z_j of the
+  in-context regression theory, heads, trailing query tokens that are not attended to), `linearSelfAttentionStack`,
+  `queryReadout` and `lsaGradientDescent` (the parameters under which L layers are exactly L steps of gradient descent on the
+  prompt, von Oswald et al.).
+- `module/neural-process.ts`: `neuralProcess` (the conditional neural process: an encoder of context pairs, mean or attention
+  aggregation, an optional Gaussian latent variable, a decoder to a mean and standard deviation; one task or a batch),
+  `latentKl`.
 - `module/vision.ts`: `Upsample`, `UpsamplingNearest2d`, `UpsamplingBilinear2d`, `PixelShuffle`, `PixelUnshuffle`,
   the padding modules (`ZeroPad`, `ConstantPad`, `ReflectionPad`, `ReplicationPad`, `CircularPad`, 1-D to 3-D),
   `PatchEmbedding`, `SpatialTransformer`.
@@ -5030,17 +5077,33 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
 - `blocks/` (namespace `blocks`, on `Composite` from `module/containers.ts`):
   - `transformer.ts`: `FeedForward`, `GatedFeedForward` (SwiGLU, GeGLU), `TransformerBlock` (pre- or post-norm, RMS
     or layer norm, grouped-query self-attention with rotary positions, sliding windows, cross-attention, KV caches),
-    `TransformerStack` (encoder, decoder or decoder-only, one cache per block), `EncoderDecoder` and
-    `encoderDecoder`, `TransformerLM` (decoder-only language model, tied embeddings; `attention: 'mla'` for latent attention,
-    `ropeScaling`, `alibi` and `sink` passed to the blocks, and `positions`: `'rope'`, `'learned'`, `'sinusoidal'`, `'alibi'`
-    or `'none'`).
+    `TransformerStack` (encoder, decoder or decoder-only, one cache per application of a block; `loops` applies the group
+    of blocks several times with the same weights, `stepEmbedding` adds the sinusoidal embedding of the pass), `EncoderDecoder`
+    and `encoderDecoder`, `TransformerLM` (decoder-only language model, tied embeddings; `attention: 'mla'` for latent attention,
+    `ropeScaling`, `alibi` and `sink` passed to the blocks, `positions`: `'rope'`, `'learned'`, `'sinusoidal'`, `'alibi'`
+    or `'none'`, and `tied`, `loops` and `stepEmbedding` for a weight-tied or looped model: the Universal Transformer,
+    ALBERT; a call can ask for another number of loops).
+  - `adaptive-depth.ts`: `AdaptiveDepth` (a block applied until a halting unit stops each position, the output the
+    halting-weighted average of the states, the ponder cost as a loss; halted positions keep their state). Its bookkeeping,
+    `adaptiveHalting` (steps, remainders, step weights and ponder of a table of halting probabilities, differentiable), is
+    `adaptive-halting.ts` of `nn/`.
+  - `perceiver.ts`: `PerceiverEncoder` (learned latents cross-attend to an input of any length, then self-attend, repeated,
+    weights shared if asked), `PerceiverDecoder` (Perceiver IO: output queries read the latents) and
+    `PerceiverCrossAttention`, the block both are made of; with `MultiheadAttention` for the key and value widths.
+  - `tensor-field.ts`: `TensorFieldLayer` (NequIP-style interaction on irrep features: messages are the tensor product of the sender's
+    features with the spherical harmonics of the relative position, mixed per path by a radial network of the distance with a
+    smooth cutoff, summed at the receiver, plus an equivariant self-interaction and a norm gate; equivariant to rotations and
+    inversions of the coordinates, invariant to translations).
   - `vision.ts`: `BasicBlock` and `Bottleneck` (torchvision's names), `SqueezeExcitation`, `ConvNeXtBlock`, `MBConv`,
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and
     `WaveNet` (gated, residual and skip, conditioning), `StackedRecurrent` (residual LSTM or GRU layers).
-  - `experts.ts`: routing (`softmaxRouting`, `topKRouting`, `noisyTopKRouting`, `switchRouting`,
-    `expertChoiceRouting`), `MixtureOfExperts` (sparse dispatch), `loadBalancingLoss`, `routerZLoss`,
-    `importanceLoss`.
+  - `experts.ts`: routing (`softmaxRouting`, `topKRouting` with an optional `capacity` and `priority` (token order or router
+    score) and a `requested` matrix beside the kept `dispatch`, `noisyTopKRouting`, `switchRouting`, `expertChoiceRouting`,
+    `softMixtureRouting` (dispatch over tokens, combine over slots), `hashRouting` with `hashTable` (random or frequency
+    balanced)), `MixtureOfExperts` (sparse dispatch; `routing: 'soft'` with `slotsPerExpert`, `routing: 'hash'` with the ids
+    given beside the input, `capacity`, and `sharedExperts` that every token goes through), `loadBalancingLoss`,
+    `routerZLoss`, `importanceLoss`.
   - `continuous.ts`: `OdeSolver` and `SdeSolver` contracts (filled by `dynamics/ode` and `stochastic` solvers),
     `ODEBlock` (gradients by backpropagation through the solver or by the adjoint), `AugmentedODEBlock`,
     `SecondOrderODEBlock`, `CDEBlock`, `SDEBlock`.
@@ -5109,7 +5172,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `standardNormalLogProb`.
   - `mechanics.ts`: `HamiltonianNet` (a network for H(q, p), the field its symplectic gradient, energy conserved
     along the flow) and `LagrangianNet` (a network for L(q, qdot), accelerations and energies of a whole batch from the
-    Euler-Lagrange equation by `dynamics.lagrangianAccelerations`).
+    Euler-Lagrange equation by `dynamics.lagrangianAccelerations`; option `mechanical` swaps the free network for
+    `MechanicalLagrangian`, the structured L = qdot^T M(q) qdot / 2 - V(q) of DeLaN with M = C C^T + minMass I from a network of q,
+    so the mass matrix is positive definite and the accelerations always defined).
 - `additive/` (inline): additive networks, the neural counterpart of `gam/` (GAMLSS): learnable splines whose knots
   train with the weights, and additive models built from them.
   - `bspline.ts`: `bsplineBasis` and `bsplineBasisDerivative` (the Cox-de Boor recurrence as a kernel with exact reverse and forward
@@ -5173,7 +5238,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   and `layerLinearCost` ((4 + 2 rho) n d^2); `transformerCost` (the parameter count of a whole decoder from its shape: width,
   layers, heads, key-value heads, gated or plain feed-forward, vocabulary, tied or untied head), `transformerFlops`
   (multiply-adds times two per token: linear layers, the attention scores over `keys` cached positions, the head) and
-  `roofline` (compute time against memory time on a device, the bound and the ridge point).
+  `roofline` (compute time against memory time on a device, the bound and the ridge point), and `attentionScores` (query-key
+  scores of self-attention, latent cross-attention and Perceiver stacks, which meet at n = M); `transformerCost` takes
+  `distinctBlocks` for a weight-tied model (parameters of the distinct blocks, FLOPs of every application).
 - `reservoir.ts`: echo state networks (reservoir computing): `reservoir` (Gaussian recurrent weights, a chosen density, rescaled to a
   chosen spectral radius by `eigvals`; uniform input weights on a bias and the inputs), `reservoirStates` (the leaky tanh update over
   `scan`), `esnFit` (ridge readout on the features [1, u, x] after a washout, normal equations with `solve`), `esnPredict` and
@@ -5261,6 +5328,24 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   loss, gradient norm and window on the tape), `recurrentStepper` (the RNN, LSTM and GRU modules under the scheme), `gradientByLag`
   (`||dL_t/dh_k||` for every loss step and earlier state of a cell, from its pullbacks) and `lagProfile` (mean signal per lag, full
   against truncated, and the share kept).
+- `training/meta-learning.ts`: learning to adapt: `adapt` (gradient steps on a task's support set, differentiable in the
+  starting point, optionally moving only some parameters), `lastLayer`, `metaLearnAlgorithm` and `metaLearn` (MAML through
+  the inner steps, first-order MAML, ANIL with the head adapted alone, Reptile with an epsilon schedule; the outer optimiser
+  a slot; query loss, support loss, gradient norm and epsilon on the tape).
+- `training/neural-process.ts`: `neuralProcessLoss` (the Gaussian negative log-likelihood of all the points given a context
+  prefix, or the negative ELBO of a latent model), `neuralProcessAlgorithm` and `trainNeuralProcess` (batches of tasks from a
+  sampler, a random context size; loss, context size and gradient norm on the tape).
+- `training/masked-lm.ts`: `maskedLanguageModelling` (the BERT objective for `fit`: a fresh mask from `maskTokens` at every
+  step, cross-entropy at the selected positions) and `fillMask` (hide positions of a sequence and list the most probable
+  tokens with their probabilities).
+- `training/graph-self-supervised.ts`: the graph objectives beside `losses.dgiLoss`, as functions of closures over the encoder for
+  `fit`: `graceLoss` (two views by `dropEdge` and `maskFeatures`, positives across views, negatives within and across),
+  `graphMaeLoss` (nodes hidden behind a learned token, re-masked, scaled cosine error) and `bgrlLoss` (predictor on the online
+  encoder against a constant target, no negatives); `training/ema.ts`: `emaUpdate`, the moving average of a parameter tree that
+  is the BGRL (and BYOL, DINO) target.
+- `training/adapt-pretrained.ts`: `adaptPretrained` (a pretrained encoder and a fresh head by route: `probe` with the encoder frozen,
+  `fine-tune`, `probe-then-fine-tune` (LP-FT, with the probe head returned) or `scratch`, with layer-wise learning-rate decay through
+  `multiTransform`; the encoder starts from a `pretrained` tree so every route begins at the same weights).
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
@@ -5567,6 +5652,9 @@ methods), alibi (anchors, CEM, counterfactuals, ALE, trust scores), lime, interp
   coverage), RuleFit-style rule ensembles, rule lists and Boolean rules (BRCG-style), linearity measure.
   Built: `treeRules`, `ruleMask`, `ruleFit` and `ruleFitPredict` (lasso from `optim`), `linearityMeasure` in
   `rules.ts`; `anchors`, `surrogateTree` (the grower of `trees`), `fidelity`, `globalSurrogate`, `lime`, `limeMasked` in `surrogates.ts`.
+  `trepan.ts` has `trepan` and `trepanAlgorithm` (Craven and Shavlik's query-based tree extraction: best-first binary
+  splits, each node topped up to `sMin` examples with queries drawn from per-feature or joint kernel densities under the
+  node's constraints, an (epsilon, delta) purity test; one split per step, `trepan/*`); m-of-n splits are not built.
   TODO: rule lists and Boolean rules (BRCG).
 - Example-based (`examples.ts`): prototypes and criticisms (MMD-critic, ProtoSelect), k-nearest explanations, gradient
   similarity explanations, trust scores.
@@ -6016,6 +6104,14 @@ the multi-task elastic net; `y` is `[n, k]`, `coef` is a row per task as in scik
 lasso, which a test checks against the GLM core. oracle: `linear/group_lasso` against `MultiTaskLasso` and
 `MultiTaskElasticNet`; the group lasso itself has no scikit-learn reference and is tested by its optimality conditions.
 
+`multi-task-ridge.ts` is soft parameter sharing across tasks (Evgeniou and Pontil): `multiTaskRidge` fits `w_t = w_0 + v_t`
+with a penalty on the deviations (`lambdaTask`) and on the shared part (`lambdaShared`), on `taskData(x, y, task)`, with an
+unpenalised intercept per task; `solver` is the slot (the closed form eliminates the deviations task by task, one d x d solve
+each, or any solver of `smoothSolvers`), `multiTaskRidgeProblem` is the objective as a `SmoothProblem`, and
+`multiTaskRidgePath` solves a list of `lambdaTask` values from one pass over the data. `predict(x, task)` uses a task's
+coefficients, `predict(x)` the shared ones. Tested against the ridge on the augmented design, the pooled and independent
+limits, and the BLUPs of `mixedModel`.
+
 `ordinal.ts` is ordinal regression: `ordinalLogLikelihood` (the likelihood and its gradient for the cumulative-link
 model `P(Y <= k) = F(theta_k - x beta)` with the logit, probit, cloglog and loglog links, and for the sequential
 (continuation-ratio) model), `ordinalProbabilities`, `ordinalSmoothProblem` (the objective with its analytic gradient, thresholds as a first cutpoint plus log
@@ -6238,6 +6334,11 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `tiling.ts`: `anyResolutionGrid`, the tile grid of a vision-language model for an image of any resolution (the InternVL
   rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
   thumbnail view). Geometry only; no pixels are resampled.
+- `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
+  `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
+  (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
+  `withGaussianBlur` (sigma range, kernel a share of the image side), `withSolarize`, and `augmentedViews` (a pipeline run twice
+  with two keys: SimCLR, BYOL, DINO, VICReg).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect
@@ -6422,6 +6523,9 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `learnedShapeletSolver`; the shapelets are a tensor per step), `fitLearnedShapelets`, `predictLearnedShapelets`.
   Started from one k-means centre it can sit on the noise plateau where no window of the pattern has weight; a few
   shapelets (k-means++ seeding finds the far windows) avoid it. Truth: `datasets/shapelet-series.ts`.
+- `window-pairs.ts`: `windowPairs` (anchor windows at uniform starts, positives within a neighbourhood of steps and clamped,
+  optional far negatives at least `minDistance` away; windows of a `[T]` or `[T, d]` series as tensors with their starts and
+  offsets; the sampler of TNC and T-Loss).
 - `var.ts`: `varFit` (least squares per equation with statsmodels' covariance, likelihood, AIC/BIC/HQIC/FPE and
   standard errors), `varSelectOrder`, `varForecast` (with intervals), `varImpulseResponse` (plain, orthogonalised,
   cumulative), `varForecastErrorVarianceDecomposition`, `varStability` (companion eigenvalues) and `grangerCausality`
@@ -6835,8 +6939,12 @@ in one of three modes: `newton` (the generic extended iteration), `cg` (Cole and
 iteration with the cross derivatives, the smoothing parameters re-chosen on each working model) and `rs` (Rigby and
 Stasinopoulos: the parameters updated in turn, each by a penalised Newton step on its own block, cross derivatives
 ignored); all three reach the same penalised maximum at fixed smoothing parameters. `fitGamlss` reports the global deviance,
-effective degrees of freedom and smoothing parameters per parameter and term; `quantileResiduals` (randomised for discrete
-responses) and `wormPlot` give the diagnostics.
+effective degrees of freedom and smoothing parameters per parameter and term; `gaic(fit, k)` is the deviance plus `k` times the
+effective degrees of freedom (AIC, BIC), `centiles(model, fit, x, levels)` the fitted centile curves (the LMS curves of a
+growth chart for the Box-Cox Cole-Green family, whose data `datasets.growthCurves` draws from the CDC charts with their
+true quantiles); the `rs` cycles choose each parameter's smoothing parameters by the local maximum likelihood of the block's
+working model and record them per cycle; `quantileResiduals` (randomised for discrete responses) and `wormPlot` give the
+diagnostics.
 
 `neural.ts` is the neural counterpart of `gamlss.ts`, on the trainer base of `learn/bases` (it lives here because `nn` cannot
 import `learn`; the layers, terms and heads are `nn/additive`): `additiveRegressor` (Gaussian GAM), `additiveClassifier` (a
@@ -6997,14 +7105,18 @@ in: `outlierVerbs` (`scoreSamples` higher is more anomalous, `decisionFunction` 
 threshold with a generalised Pareto tail, `iqrThreshold`, `madThreshold`), the normalisations (`zscoreNormalise`,
 `minmaxNormalise`, `rankNormalise`, `unifyScores`) and the combinations (`averageScores`, `maximizationScores`,
 `aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `scoreSamples` is the negative
-of scikit-learn's.
+of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one feature at a time and add up: `hbos` (a histogram per
+feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
+values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,
+right and skewness-chosen tail probabilities of the training sample, the query counted as one more observation, the
+largest of the three sums; `dimensionalScores` gives the terms), closed-form estimators on `defineEstimator`.
 
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
 properties (the outlier's score, the spread of the score falling with the trees, the contamination fraction flagged,
 reproducibility under a key), as its random trees do not match scikit-learn's draw for draw; the connectivity-based
 factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. TODO:
-the statistical detectors (z-scores, Mahalanobis, PCA reconstruction, HBOS) and the one-class methods, which the chapter
+the remaining statistical detectors (z-scores, PCA reconstruction) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
 `trace`, `exposition`
@@ -7274,6 +7386,14 @@ or IREP), `corelsClassifier`, `bayesianRuleListClassifier`, `oneRClassifier`, `d
 `chain/accepted`) and answering the probe `model/rules`. The planted generator is `plantedRuleList` of `datasets`
 (categorical rows labelled by a planted decision list with label noise; the list, the noise and the exact accuracy are
 the truth). The contracts of the estimators go through the iterative base, whose paths are not yet typed.
+`ensemble.ts` is rule extraction from tree ensembles after inTrees: `harvestConditions` (the condition of every node down
+to a depth, from `nodeRegions`) and `ensembleRuleList` (measure, prune each condition by leave-one-out with a relative
+decay, drop duplicates and rare conditions, summarise into an ordered list: smallest error on the rows left, ties to the
+larger cover, stopping when the default is as good), against the labels or the ensemble's own vote. `boxes.ts` has
+`leafBoxes` (a tree's leaves as boxes with class and cover) and the conversions `boxLiterals` and `literalsBox`.
+`threshold-units.ts` has `subsetRules` (the minimal literal sets that make a threshold unit fire, Fu's SUBSET) and
+`substituteRules` (composing the rules of two layers). Their checks are the definitions written out: the hand-made tree
+whose redundant literal prunes away, the tiling of the boxes, and brute force over every partial assignment of a small unit.
 
 oracle: none for the learners (no installed reference implements these exactly: Orange and imodels are not in the oracle
 group); the checks are exhaustive enumeration (CORELS equals the best list found by trying every list up to length 3),
@@ -7813,6 +7933,9 @@ built from: `trees`, `learn`, `losses`
 - `forest.ts`: random forests, extra trees, random trees embedding, importances.
 - `forest-weights.ts`: forest weights and proximities, out-of-bag curve, quantile regression forest.
 - `adaboost.ts`: AdaBoost (SAMME, R2), staged predictions.
+- `tradaboost.ts`: `trAdaBoostClassifier` (TrAdaBoost over source and target rows marked by `domain`, with `dynamic` for the
+  Al-Stouhi and Reddy correction; the per-round weights, target errors and source shares are in the fitted parameters,
+  `stagedPredict` gives the vote of every shorter run) and `transferData`.
 - `gradient-boosting.ts`: gradient boosting (squared, absolute, Huber, quantile and log losses; Newton leaves;
   subsampling), staged predictions.
 - `histogram-boosting.ts`: histogram gradient boosting (binning, leaf-wise growth, missing values, early stopping).
@@ -7984,8 +8107,9 @@ built from: `learn/active-learning.ts`, `learn`, `neural` (for Bayesian query st
 
 `transfer/`
 built from: `learn`, `nn`, `losses`, `kernels`
-- `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training.
-- `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting.
+- `domain-adaptation.ts`: MMD alignment, CORAL, DANN (gradient reversal), importance-weighted training (built as
+  `learn/domain-adaptation.ts`, with `learn/feature-alignment.ts` and `ensembles/tradaboost.ts`).
+- `label-shift.ts`: black-box shift estimation, EM prior adjustment, posterior reweighting (built as `learn/shift.ts`).
 - `continual.ts`: fine-tuning, elastic weight consolidation, experience replay, forgetting metrics.
 - `meta-learning.ts`: MAML (second order through autodiff), Reptile, prototypical networks, few-shot episodes.
 
@@ -8780,17 +8904,31 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   (`dishonestCasino`: faces 0 to 5, a fair and a loaded die swapped in secret) and a series switching between a calm
   and an active Gaussian regime (`regimeSwitching`), each with its generating model in the truth; the `sequences`
   collection.
+- `oscillator-regimes.ts`: `oscillatorRegimes`, a sine whose period switches between regimes (geometric periods, geometric
+  durations, a fresh phase at every switch) with the same mean and variance in every regime; truth: regimes, phases, segments.
 - `hyphenation.ts`: English hyphenation as sequence labelling: `hyphenationWords`, a deterministic sample (3984 words, every
   32nd eligible entry) of the public-domain Moby Hyphenator list (Project Gutenberg 3204), one tag per letter (`B` a hyphen
   follows), vendored by `oracle/datasets/hyphenation_words.py`; `hyphenationTables` (letter and vowel/consonant token
   tables for the CRF template languages) and `hyphenationPatternsEnUs` (TeX's American English patterns, `hyph-en-us.tex`,
   as the Liang baseline). The demonstrator trains a chain CRF on letter-window templates against the patterns.
 - `sequence-tasks.ts`: copy, reverse, sort, Dyck languages, addition, associative recall, parity, modular arithmetic
-  (`copyTask`, `reverseTask`, `sortTask`, `dyckTask`, `additionTask`, `associativeRecall`, `parityTask`,
+  (`copyTask`, `reverseTask`, `sortTask`, `dyckTask`, `additionTask`, `associativeRecall`, `parityTask` (also with a written
+  scratchpad of running parities, `answerIndex` in the truth), `majorityTask`, `permutationComposition` (the product or every
+  prefix product of permutations of 2 to 6 elements, with the group and its table in the truth),
   `modularArithmetic`), each with an exact solver in its truth, and in-context linear regression written as quantised
   tokens (`inContextRegression`, with the least-squares and Bayes predictions), and the tasks of the Mamba and H3
   papers with per-position supervision masks: selective copying (`selectiveCopying`, vanilla copying with `fixed`)
   and induction heads (`inductionHeads`).
+- `task-distributions.ts`: distributions over tasks for meta-learning: `sineTasks` (the few-shot sine regression
+  benchmark of Finn et al., with its truth function) and `fewShotTasks` (a distribution as a support-and-query sampler).
+- `in-context-regression.ts`: real-valued prompts of in-context linear regression: `linearRegressionPrompts` (tokens
+  (x_i, y_i) and a query (x_q, 0), targets, the tasks), and the learners it is compared to, `promptRidge` (least squares or the
+  Bayes penalty) and `promptGradientDescent`.
+- `episodes.ts`: few-shot episodes from a labelled dataset: `fewShotEpisode` (ways, shots and queries drawn without
+  overlap, rows ordered by class and labelled 0 to ways - 1, the original labels in `classes`), `fewShotEpisodes` and
+  `episodeSampler` (a key-to-episode function, the sampler `metaLearn` takes).
+- `gp-function-tasks.ts`: `gpFunctionTasks`, functions drawn from a Gaussian-process prior at random inputs with noise
+  (kernel, noise, range, points, input dimension; the noiseless function beside the observations), the neural-process benchmark.
 - `graphs.ts`: karate club (`karateClub`), Les Miserables (`lesMiserables`), contextual stochastic block models
   (`contextualSbm`, node order and mean direction as knobs; `makeContextualSbm` by community sizes and edge
   probabilities, `blockModelProbabilities` from a degree and a homophily), graph families (`familyGraph`, `graphFamilies`: Erdos-Renyi, Barabasi-Albert, Watts-Strogatz,
@@ -8801,6 +8939,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
   `geometricScenes` and `captionedShapes` (`captions.ts`) are drawn over their bounding boxes, and a scene's polygons by scanlines
   (`_raster.ts`, equal to the even-odd test of every pixel it replaces), with the edge map written in the pass that writes the pixels.
+- `latent-factors.ts`: `latentFactors`, blobs or soft-edged rectangles rendered by tensor ops from independent position, scale and
+  orientation factors on a grid of levels (dSprites style); truth: the level matrix, the level counts, `render(levels)` and
+  `sampleWithFixed(key, n, factor, level)` for latent traversals and intervention-based disentanglement scores.
 - `causal.ts`: synthetic causal datasets with known structural models, ATEs and CATEs: `linearScm` (random DAGs,
   Gaussian or non-Gaussian noise, total effects, interventional means), `treatmentEffects` (confounded treatment,
   potential outcomes, CATE, propensities), `instrumentalVariables`, `panelEffects` (a unit-by-period panel with

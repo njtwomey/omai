@@ -25,6 +25,8 @@ Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesi
 - function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:279` `omai-engine/stats`
 - function `quantile`: Sample quantiles by any of the nine Hyndman-Fan definitions. `src/lib/stats/quantiles.ts:150` `omai-engine/stats`
 - function `rolloutValues`: Monte Carlo value of prefixes from rollouts: estimate, standard error, any-success label. `src/lib/stats/answer-selection.ts:305` `omai-engine/stats`
+- function `siegelslopes`: Siegel repeated-medians line, tolerating up to half outliers. `src/lib/stats/slopes.ts:158` `omai-engine/stats`
+- function `theilslopes`: Theil-Sen line: median of pairwise slopes with Sen's interval. `src/lib/stats/slopes.ts:106` `omai-engine/stats`
 - function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
 - function `variableKde`: Abramson variable-bandwidth kernel density estimate from a pilot density. `src/lib/stats/kernel-density.ts:240` `omai-engine/stats`
 - function `verifierSelectionAccuracy`: Accuracy of returning a random accepted sample among n, given a verifier. `src/lib/stats/answer-selection.ts:162` `omai-engine/stats`
@@ -43,6 +45,8 @@ Hypothesis tests, scipy.stats, statsmodels and pingouin style, available as `oma
 - function `result.ts` (file): testResult builder and options shared by hypothesis tests; TestResult is in base. `src/lib/stats/tests/result.ts:1` `omai-engine/stats/tests`
 
 - function `chi2Contingency`: Chi-square test of independence on a contingency table. `src/lib/stats/tests/contingency.ts:87` `omai-engine/stats/tests`
+- function `generalisedEsd`: Generalised ESD test for up to r outliers in a normal sample. `src/lib/stats/tests/outliers.ts:119` `omai-engine/stats/tests`
+- function `grubbsTest`: Grubbs' test for a single outlier in a normal sample. `src/lib/stats/tests/outliers.ts:47` `omai-engine/stats/tests`
 - function `ks2samp`: Two-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/two-sample.ts:38` `omai-engine/stats/tests`
 - function `mannWhitneyU`: Mann-Whitney U rank test. `src/lib/stats/tests/nonparametric.ts:80` `omai-engine/stats/tests`
 - function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:404` `omai-engine/stats/tests`

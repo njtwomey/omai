@@ -23,3 +23,4 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:416` `omai-engine/ensembles`
 - estimator `rusBoostClassifier`: AdaBoost whose rounds each see a random under-sample. `src/lib/ensembles/balanced.ts:136` `omai-engine/ensembles`
 - estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:579` `omai-engine/ensembles`
+- estimator `trAdaBoostClassifier`: TrAdaBoost: boosting that moves weight between source and target rows. `src/lib/ensembles/tradaboost.ts:215` `omai-engine/ensembles`

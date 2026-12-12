@@ -24,7 +24,15 @@ import {
   type Value,
 } from '../../tensor/index.ts'
 import { gaussLegendre } from '../quadrature/index.ts'
-import { clebschGordan, type Irreps, parseIrreps, sphericalHarmonics, tensorProduct, wignerD } from './spherical.ts'
+import {
+  clebschGordan,
+  type Irreps,
+  parseIrreps,
+  rotateIrreps,
+  sphericalHarmonics,
+  tensorProduct,
+  wignerD,
+} from './spherical.ts'
 import { rotationFromRotvec } from './transforms.ts'
 
 const flat = (v: unknown): number[] => toFlat(v as Value)
@@ -340,5 +348,53 @@ describe('irreps and the tensor product', () => {
     const v = parseIrreps('1x1o')
     expect(tensorProduct(normal(key(2), [4, 3]), normal(key(3), [4, 3]), v, v).features.shape).toEqual([4, 9])
     expect(() => tensorProduct(tensor([1, 2]), tensor([1, 2, 3]), v, v)).toThrow(/irreps/)
+  })
+})
+
+describe('rotateIrreps', () => {
+  const irreps = parseIrreps('2x0e + 1x0o + 2x1o + 1x2e')
+  const f = normal(key(4), [3, irreps.dim])
+  const r1 = rotationFromRotvec([0.3, -0.8, 0.5]).asMatrix()
+  const r2 = rotationFromRotvec([-1.1, 0.2, 0.9]).asMatrix()
+
+  it('is a representation: turning by R2 then R1 is turning by R1 R2, and the identity does nothing', () => {
+    const both = rotateIrreps(rotateIrreps(f, irreps, r2), irreps, r1)
+    const product = rotateIrreps(f, irreps, matmul(r1, r2))
+    flat(sub(both, product)).forEach((v) => {
+      expect(Math.abs(v)).toBeLessThan(1e-9)
+    })
+    flat(
+      sub(
+        rotateIrreps(f, irreps, [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ]),
+        f,
+      ),
+    ).forEach((v) => {
+      expect(Math.abs(v)).toBeLessThan(1e-9)
+    })
+  })
+
+  it('turns the features of a spherical harmonic vector as the vector turns, and applies parity on an inversion', () => {
+    const point = tensor([0.3, -0.5, 0.8])
+    const y = sphericalHarmonics(2, point)
+    const turned = sphericalHarmonics(2, matmul(r1, point))
+    const layout = parseIrreps('1x0e + 1x1o + 1x2e')
+    flat(sub(rotateIrreps(y, layout, r1), turned)).forEach((v) => {
+      expect(Math.abs(v)).toBeLessThan(1e-9)
+    })
+    // The inversion maps the point to its negative, whose degree-l harmonics are (-1)^l times: the parities of the layout.
+    const inverted = sphericalHarmonics(2, mul(point, -1))
+    const identity = [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ]
+    flat(sub(rotateIrreps(y, layout, identity, { improper: true }), inverted)).forEach((v) => {
+      expect(Math.abs(v)).toBeLessThan(1e-9)
+    })
+    expect(() => rotateIrreps(tensor([1, 2]), layout, r1)).toThrow(/last axis/)
   })
 })

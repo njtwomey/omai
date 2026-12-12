@@ -10,6 +10,7 @@ Time-series models and mining, statsmodels and stumpy style: differencing and sa
 - function `arimaFit`: Fit ARIMA or seasonal ARIMA by exact Gaussian likelihood. `src/lib/timeseries/arima.ts:261` `omai-engine/timeseries`
 - function `etsFit`: Fit exponential smoothing (ETS) models. `src/lib/timeseries/smoothing.ts:519` `omai-engine/timeseries`
 - function `stl`: STL seasonal-trend decomposition; mstl handles several seasons. `src/lib/timeseries/stl.ts:382` `omai-engine/timeseries`
+- function `windowPairs`: Anchor and neighbouring windows of a series for temporal contrastive learning. `src/lib/timeseries/window-pairs.ts:82` `omai-engine/timeseries`
 
 - estimator `bocpdDetector`: Bayesian online changepoint detection. `src/lib/timeseries/bocpd-detector.ts:151` `omai-engine/timeseries`
 

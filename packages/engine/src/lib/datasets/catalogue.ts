@@ -72,11 +72,13 @@ import {
   wishartCovarianceData,
 } from './known-covariance.ts'
 import { mixedSources, sparseCodedSignal, sparseDictionary, toySuperposition, twoViews } from './latent.ts'
+import { latentFactors } from './latent-factors.ts'
 import { makeClassification, makeMultilabelClassification } from './make-classification.ts'
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
+import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
 import { analogyCorpus, linkageTables, plantedRelations } from './planted-embeddings.ts'
 import { irtResponses, pottsSamples } from './planted-pgm.ts'
@@ -131,8 +133,10 @@ import {
   dyckTask,
   inContextRegression,
   inductionHeads,
+  majorityTask,
   modularArithmetic,
   parityTask,
+  permutationComposition,
   reverseTask,
   selectiveCopying,
   sortTask,
@@ -186,6 +190,8 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   arma,
   associativeRecall,
   inductionHeads,
+  majorityTask,
+  permutationComposition,
   selectiveCopying,
   barsAndStripes,
   biasedCredit,
@@ -251,6 +257,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   miscalibratedPredictions,
   blockCovarianceData,
   factorCovarianceData,
+  latentFactors,
   mixedSources,
   modularArithmetic,
   moons,
@@ -260,6 +267,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   nearDuplicateCorpus,
   networkExperiment,
   offlineMdp,
+  oscillatorRegimes,
   panelEffects,
   parityTask,
   piecewiseLinear,
@@ -457,11 +465,13 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['shapes', 'Shapes'],
     ['captionedShapes', 'Captioned shapes'],
     ['multiViewImages', 'Posed views of a small scene (novel view synthesis)'],
+    ['latentFactors', 'Blobs from position, scale and orientation factors'],
   ]),
   ...g('timeSeries', [
     ['arma', 'ARMA process'],
     ['changepointSeries', 'Changepoints'],
     ['regimeSwitching', 'Two Gaussian regimes'],
+    ['oscillatorRegimes', 'A sine wave switching period'],
     ['seasonalSeries', 'Seasonal series'],
     ['shapeletSeries', 'Series with a planted shapelet'],
     ['sinusoids', 'Sinusoids'],
@@ -489,8 +499,10 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['copyTask', 'Copy'],
     ['dishonestCasino', 'The dishonest casino'],
     ['dyckTask', 'Dyck brackets'],
+    ['majorityTask', 'Majority'],
     ['modularArithmetic', 'Modular arithmetic'],
     ['parityTask', 'Parity'],
+    ['permutationComposition', 'Permutation composition'],
     ['reverseTask', 'Reverse'],
     ['sortTask', 'Sort'],
     ['inContextRegression', 'In-context linear regression'],
