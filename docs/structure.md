@@ -1351,7 +1351,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   `applyHomography`, `fundamentalMatrix` (normalised eight-point), `normalisePoints`, `orthogonalProcrustes`,
   `procrustes`, `kabsch`.
 - `hyperbolic.ts`: the Poincare ball (`mobiusAdd`, `mobiusScale`, `poincareDistance` and its Nickel-Kiela gradient, `expMap`, `logMap` and the origin forms, `geodesic`, `projectToBall`) and the Lorentz hyperboloid (`lorentzInner`, `lorentzDistance`, `poincareToLorentz`, `lorentzToPoincare`), at any curvature -c, differentiable; the geometry of `optim/riemannian.ts`.
-- `spherical.ts`: real `sphericalHarmonics` (degree-by-degree layout l^2 + l + m, three normalisations, differentiable), `wignerD` (by exact quadrature, batched over rotations), `clebschGordan` (the real invariant coupling tensor, as a null space), `parseIrreps` ('8x0e + 8x1o') and `tensorProduct` of irrep feature vectors.
+- `spherical.ts`: real `sphericalHarmonics` (degree-by-degree layout l^2 + l + m, three normalisations, differentiable), `wignerD` (by exact quadrature, batched over rotations), `clebschGordan` (the real invariant coupling tensor, as a null space), `parseIrreps` ('8x0e + 8x1o'), `tensorProduct` of irrep feature vectors and `rotateIrreps` (the action of a rotation, or a rotation with an inversion, on features laid out by irreps).
 - `steerable.ts`: `circularHarmonicBasis` (R_m(r) cos and sin of m phi on a centred pixel grid) and `steerCoefficients`.
 - `steerable-kernels.ts`: `e2KernelBasis(group, inType, outType, size)`, the basis of kernels K(g x) = rho_out(g) K(x) rho_in(g)^-1 for cyclic, dihedral, SO(2) and O(2) groups (null space of the constraint per angular frequency, Gaussian rings), `steerableKernel` (a weighted combination, ready for a convolution), and the field types `trivialRepresentation`, `signRepresentation`, `rotationRepresentation`, `regularRepresentation` and `directSum`.
 - `contours.ts`: `contourLines` (marching squares as skimage.find_contours, saddle connectivity, orientation,
@@ -5079,6 +5079,10 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   - `perceiver.ts`: `PerceiverEncoder` (learned latents cross-attend to an input of any length, then self-attend, repeated,
     weights shared if asked), `PerceiverDecoder` (Perceiver IO: output queries read the latents) and
     `PerceiverCrossAttention`, the block both are made of; with `MultiheadAttention` for the key and value widths.
+  - `tensor-field.ts`: `TensorFieldLayer` (NequIP-style interaction on irrep features: messages are the tensor product of the sender's
+    features with the spherical harmonics of the relative position, mixed per path by a radial network of the distance with a
+    smooth cutoff, summed at the receiver, plus an equivariant self-interaction and a norm gate; equivariant to rotations and
+    inversions of the coordinates, invariant to translations).
   - `vision.ts`: `BasicBlock` and `Bottleneck` (torchvision's names), `SqueezeExcitation`, `ConvNeXtBlock`, `MBConv`,
     `DoubleConv`, U-Net stages `UNetDown` and `UNetUp`, `FeaturePyramid`, `toTokens`.
   - `sequence.ts`: `causalPad`, `TemporalBlock` and `TCN` (dilated causal, weight-normalised), `WaveNetBlock` and

@@ -349,3 +349,47 @@ export function tensorProduct(x: TensorLike, y: TensorLike, irrepsX: Irreps, irr
   const dim = blocks.reduce((total, k) => total + k.mul * (2 * k.l + 1), 0)
   return { features: concat(pieces, -1), irreps: { blocks, dim } }
 }
+
+/**
+ * Apply a rotation (or a rotation with an inversion) to feature tensors laid out by irreps: each block's `2 l + 1` components
+ * are multiplied by the Wigner matrix of its degree, and under an inversion also by its parity (`e` is unchanged, `o` changes sign).
+ * It is the action that the equivariant layers commute with.
+ *
+ * @param features - `[..., irreps.dim]`.
+ * @param irreps - The layout.
+ * @param rotation - A rotation matrix `[3, 3]`.
+ * @param options - `improper`: the transformation is the rotation followed by the inversion (so the parity of each block applies).
+ * @returns The transformed features, the same shape.
+ * @throws OmaiError with code `shape` when the last axis does not match the irreps.
+ * @concept spherical-harmonics
+ * @example
+ * ```ts
+ * import { parseIrreps, rotateIrreps } from 'omai-engine/numerics/geometry'
+ * import { toFlat } from 'omai-engine/tensor'
+ * // A vector (1o) turned a quarter turn about z, in the (y, z, x) order: x = 1 becomes y = 1; the inversion flips it.
+ * const turn = [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+ * toFlat(rotateIrreps([0, 0, 1], parseIrreps('1x1o'), turn)).map((v) => Math.round(v) + 0) // => [1, 0, 0]
+ * toFlat(rotateIrreps([0, 0, 1], parseIrreps('1x1o'), turn, { improper: true })).map((v) => Math.round(v) + 0) // => [-1, 0, 0]
+ * ```
+ */
+export function rotateIrreps(
+  features: TensorLike,
+  irreps: Irreps,
+  rotation: TensorLike,
+  options: { readonly improper?: boolean } = {},
+): Value {
+  const f = fl(features)
+  if (f.shape[f.shape.length - 1] !== irreps.dim)
+    throw new OmaiError('shape', 'rotateIrreps: the last axis must match the dimension of the irreps')
+  const lead = f.shape.slice(0, -1)
+  const pieces: Value[] = []
+  let at = 0
+  for (const b of irreps.blocks) {
+    const width = b.mul * (2 * b.l + 1)
+    const block = reshape(sliceAxis(f, -1, at, at + width), [-1, b.mul, 2 * b.l + 1])
+    at += width
+    const d = mul(wignerD(b.l, rotation), options.improper === true ? b.parity : 1)
+    pieces.push(reshape(einsum('ij,buj->bui', d, block), [...lead, width]))
+  }
+  return concat(pieces, -1)
+}
