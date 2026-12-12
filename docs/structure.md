@@ -1353,6 +1353,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `hyperbolic.ts`: the Poincare ball (`mobiusAdd`, `mobiusScale`, `poincareDistance` and its Nickel-Kiela gradient, `expMap`, `logMap` and the origin forms, `geodesic`, `projectToBall`) and the Lorentz hyperboloid (`lorentzInner`, `lorentzDistance`, `poincareToLorentz`, `lorentzToPoincare`), at any curvature -c, differentiable; the geometry of `optim/riemannian.ts`.
 - `spherical.ts`: real `sphericalHarmonics` (degree-by-degree layout l^2 + l + m, three normalisations, differentiable), `wignerD` (by exact quadrature, batched over rotations), `clebschGordan` (the real invariant coupling tensor, as a null space), `parseIrreps` ('8x0e + 8x1o') and `tensorProduct` of irrep feature vectors.
 - `steerable.ts`: `circularHarmonicBasis` (R_m(r) cos and sin of m phi on a centred pixel grid) and `steerCoefficients`.
+- `steerable-kernels.ts`: `e2KernelBasis(group, inType, outType, size)`, the basis of kernels K(g x) = rho_out(g) K(x) rho_in(g)^-1 for cyclic, dihedral, SO(2) and O(2) groups (null space of the constraint per angular frequency, Gaussian rings), `steerableKernel` (a weighted combination, ready for a convolution), and the field types `trivialRepresentation`, `signRepresentation`, `rotationRepresentation`, `regularRepresentation` and `directSum`.
 - `contours.ts`: `contourLines` (marching squares as skimage.find_contours, saddle connectivity, orientation,
   coordinates), `contourLevels`, `isolines`, `covarianceEllipse` (differentiable).
 
