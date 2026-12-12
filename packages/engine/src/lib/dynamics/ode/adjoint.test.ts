@@ -57,3 +57,27 @@ describe('adjoint and forward sensitivities', () => {
     expect(item(sum(odeintAdjoint(lotka, y0, [0, 1], p0)))).toBeGreaterThan(0)
   })
 })
+
+describe('compareGradientMethods with a method that cannot finish', () => {
+  // Van der Pol at mu = 2.5 is stiff enough backwards that integrating the state back from the end blows up.
+  const vanDerPol = (_t: number, y: Value, p: Value): Value => {
+    const [a, b] = [at(y, 0), at(y, 1)]
+    return stack([b, sub(mul(mul(p, sub(1, mul(a, a))), b), a)])
+  }
+
+  it('reports it as failed, with NaN gradients, and returns the others', () => {
+    const results = compareGradientMethods(vanDerPol, [2, 0], [0, 6], 2.5, (ys) => sum(sliceAxis(ys, 0, 1, 2)), {
+      rtol: 1e-6,
+    })
+    expect(results.map((r) => r.method)).toEqual(['direct', 'forward', 'backsolve', 'interpolated', 'checkpointed'])
+    const [failed, ...others] = [...results].sort((r) => (r.method === 'backsolve' ? -1 : 1))
+    expect(failed?.failed).toMatch(/backward solve failed/)
+    expect(toFlat(failed?.y0 ?? tensor([0])).every(Number.isNaN)).toBe(true)
+    expect(failed?.error).toBeNaN()
+    expect(failed?.nfev).toBeGreaterThan(0)
+    for (const r of others) {
+      expect(r.failed).toBeUndefined()
+      expect(r.error).toBeLessThan(1e-2)
+    }
+  })
+})

@@ -12,6 +12,7 @@ import {
   bind,
   concat,
   definePrimitive,
+  full,
   matmul,
   neg,
   type Primitive,
@@ -421,6 +422,11 @@ export interface GradientEstimate {
   readonly stored: number
   /** RMS difference from the reference gradient (the forward-sensitivity one at tight tolerance). */
   readonly error: number
+  /**
+   * Why the method gave no gradient, when a solve could not finish; the gradients and `error` are then NaN and `nfev`
+   * counts the field evaluations made before it stopped.
+   */
+  readonly failed?: string
 }
 
 /**
@@ -434,7 +440,7 @@ export interface GradientEstimate {
  * @param params - The parameters.
  * @param loss - A scalar loss of the states `[nt, ...stateShape]`.
  * @param options - Method and tolerances for all methods.
- * @returns One estimate per method.
+ * @returns One estimate per method; a method whose solve cannot finish is reported in its `failed` and the others run.
  * @concept adjoint-method
  * @example
  * ```ts
@@ -476,8 +482,19 @@ export function compareGradientMethods(
     }
     return { y0: fromNumbers(gy, y.shape), p: fromNumbers(gp, p.shape), nfev: s.nfev }
   }
-  const reference = sensitivity({ ...options, rtol: 1e-12, atol: 1e-14 })
+  const attempted = <T>(run: () => T): { readonly value: T } | { readonly failed: string } => {
+    try {
+      return { value: run() }
+    } catch (error) {
+      // A solver that cannot finish is a result of the comparison; anything else is a mistake to report.
+      if (error instanceof OmaiError && error.code === 'convergence') return { failed: error.message }
+      throw error
+    }
+  }
+  const tight = attempted(() => sensitivity({ ...options, rtol: 1e-12, atol: 1e-14 }))
+  const reference = 'value' in tight ? tight.value : undefined
   const err = (a: Tensor, b: Tensor): number => {
+    if (reference === undefined) return Number.NaN
     const x = Float64Array.from([...a.data, ...b.data])
     const r = Float64Array.from([...reference.y0.data, ...reference.p.data])
     return rms(Float64Array.from(x, (v, i) => v - (r[i] ?? 0)))
@@ -485,40 +502,62 @@ export function compareGradientMethods(
   const out: GradientEstimate[] = []
   const n = numbersOf(y).length
   const np = numbersOf(p).length
-  {
+  // One method: its gradient and cost, or why it failed, with NaN gradients and the field evaluations made until then.
+  const estimate = (
+    method: GradientEstimate['method'],
+    run: (field: ParametricField) => { y0: Tensor; params: Tensor; nfev: number; stored: number },
+  ): void => {
     let calls = 0
     const counted: ParametricField = (t, yy, pp) => {
       calls += 1
       return f(t, yy, pp)
     }
+    const got = attempted(() => run(counted))
+    if ('value' in got) out.push({ method, ...got.value, error: err(got.value.y0, got.value.params) })
+    else
+      out.push({
+        method,
+        y0: full(y.shape, Number.NaN) as Tensor,
+        params: full(p.shape, Number.NaN) as Tensor,
+        nfev: calls,
+        stored: 0,
+        error: Number.NaN,
+        failed: got.failed,
+      })
+  }
+  estimate('direct', (field) => {
+    let calls = 0
     const fwd = forwardSolve(f, y, p, times, options, false)
     const [gy, gp] = gradOf((yy, pp) => {
-      const sol = solveIvp((t, s) => counted(t, s, pp), [times[0] as number, times[times.length - 1] as number], yy, {
-        method: options.method ?? 'DOP853',
-        rtol: options.rtol ?? 1e-8,
-        atol: options.atol ?? 1e-10,
-        tEval: times,
-      })
+      const sol = solveIvp(
+        (t, s) => {
+          calls += 1
+          return field(t, s, pp)
+        },
+        [times[0] as number, times[times.length - 1] as number],
+        yy,
+        {
+          method: options.method ?? 'DOP853',
+          rtol: options.rtol ?? 1e-8,
+          atol: options.atol ?? 1e-10,
+          tEval: times,
+        },
+      )
+      if (!sol.success) throw new OmaiError('convergence', `compareGradientMethods: ${sol.message}`)
       return stack([yy, ...sol.ys.slice(1)])
     })
-    out.push({ method: 'direct', y0: gy, params: gp, nfev: calls, stored: fwd.steps * 13 * n, error: err(gy, gp) })
-  }
-  {
+    return { y0: gy, params: gp, nfev: calls, stored: fwd.steps * 13 * n }
+  })
+  estimate('forward', () => {
     const s = sensitivity(options)
-    out.push({ method: 'forward', y0: s.y0, params: s.p, nfev: s.nfev, stored: n * (n + np), error: err(s.y0, s.p) })
-  }
-  for (const adjoint of ['backsolve', 'interpolated', 'checkpointed'] as const) {
-    const ys = primalOf(odeintAdjoint(f, y, times, p, { ...options, adjoint }))
-    const dl = primalOf(grad((v: Value) => loss(v))(ys))
-    const pass = adjointPass(f, primalOf(y), primalOf(p), times, ys, dl, { ...options, adjoint })
-    out.push({
-      method: adjoint,
-      y0: pass.y0Bar,
-      params: pass.pBar,
-      nfev: pass.nfev,
-      stored: pass.stored,
-      error: err(pass.y0Bar, pass.pBar),
+    return { y0: s.y0, params: s.p, nfev: s.nfev, stored: n * (n + np) }
+  })
+  for (const adjoint of ['backsolve', 'interpolated', 'checkpointed'] as const)
+    estimate(adjoint, (field) => {
+      const ys = primalOf(odeintAdjoint(field, y, times, p, { ...options, adjoint }))
+      const dl = primalOf(grad((v: Value) => loss(v))(ys))
+      const pass = adjointPass(field, primalOf(y), primalOf(p), times, ys, dl, { ...options, adjoint })
+      return { y0: pass.y0Bar, params: pass.pBar, nfev: pass.nfev, stored: pass.stored }
     })
-  }
   return out
 }
