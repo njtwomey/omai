@@ -1,27 +1,38 @@
 /**
  * The Cholesky factorisation of a symmetric positive-definite matrix, A = L L^T, as a differentiable primitive, with
  * the solves (`choSolve`, scipy's `cho_factor` form) and log-determinants built on it, a jitter ladder for nearly
- * singular matrices, and rank-one updates and downdates.
+ * singular matrices, rank-one updates and downdates, and the partial pivoted Cholesky factorisation that gives a low-rank
+ * approximation (a preconditioner for conjugate gradients on kernel matrices) from the diagonal and a few columns.
  */
 
 import { OmaiError } from '../../base/index.ts'
 import {
   add,
+  arange,
   arg,
+  argmax,
   batchLeading,
   bind1,
+  concat,
   concreteOrThrow,
   definePrimitive,
+  diagonal,
+  div,
+  equal,
+  expandDims,
   type FloatDType,
   fromStorage,
   item,
   log,
   matmul,
+  maximum,
   mul,
   neg,
   type Primitive,
   primalOf,
   promoteFloat,
+  reshape,
+  sliceAxis,
   squeeze,
   sub,
   sum,
@@ -29,6 +40,8 @@ import {
   type TensorLike,
   tril,
   type Value,
+  where,
+  zeros,
 } from '../../tensor/index.ts'
 import { assertFinite } from '../_vector.ts'
 import { choInverseKernel, choleskyKernel, scaleExponentOf } from './_kernels.ts'
@@ -392,4 +405,88 @@ export function choleskyUpdate(l: TensorLike, x: TensorLike): Tensor {
  */
 export function choleskyDowndate(l: TensorLike, x: TensorLike): Tensor {
   return rankOne(l, x, -1, 'choleskyDowndate')
+}
+
+/** A symmetric positive semi-definite matrix given by its size, its diagonal and a way to read one column, so that it never has to be formed. */
+export interface ColumnAccess {
+  readonly n: number
+  /** The diagonal, `[n]`. */
+  readonly diagonal: TensorLike
+  /** Column `j` of the matrix, `[n]`. */
+  readonly column: (j: number) => TensorLike
+}
+
+/** Options of {@link pivotedCholesky}. */
+export interface PivotedCholeskyOptions {
+  /** The most columns of the factor (default the size of the matrix). */
+  readonly rank?: number
+  /** Stop when the largest remaining diagonal entry is at or below this (default 0: only at the rank). */
+  readonly tol?: number
+}
+
+/** The result of {@link pivotedCholesky}. */
+export interface PivotedCholesky {
+  /** The factor `L`, `[n, r]`, so that `L L'` approximates the matrix. */
+  readonly factor: Tensor
+  /** The pivot row chosen at each step, in order. */
+  readonly pivots: number[]
+  /** The diagonal of the matrix minus `L L'`, `[n]`: what the approximation misses, never negative. */
+  readonly residual: Tensor
+}
+
+/**
+ * The partial pivoted Cholesky factorisation (Harbrecht, Peters and Schneider 2012): at each step the row with the
+ * largest remaining diagonal entry becomes the pivot and one column of the factor is added, so `L L'` is the best greedy
+ * rank-`r` approximation, exact once the rank reaches the rank of the matrix. Only the diagonal and the pivot
+ * columns are read, which is why it preconditions conjugate gradients on kernel matrices that are not stored.
+ *
+ * @param a - A symmetric positive semi-definite matrix, or its size, diagonal and a column reader.
+ * @param options - The rank and a tolerance on the remaining diagonal.
+ * @returns The factor, the pivots and the residual diagonal.
+ * @throws OmaiError with code `shape` for a matrix that is not square.
+ * @example
+ * ```ts
+ * import { pivotedCholesky } from 'omai-engine/numerics/linalg'
+ * import { toArray } from 'omai-engine/tensor'
+ * const { factor, pivots } = pivotedCholesky([[4, 2], [2, 3]])
+ * pivots // => [0, 1]
+ * toArray(factor) // => [[2, 0], [1, 1.4142135623730951]]
+ * ```
+ */
+export function pivotedCholesky(a: TensorLike | ColumnAccess, options: PivotedCholeskyOptions = {}): PivotedCholesky {
+  let access: ColumnAccess
+  if (typeof a === 'object' && a !== null && 'column' in a && 'diagonal' in a) access = a as ColumnAccess
+  else {
+    const [m] = promoteFloat(a as TensorLike) as [Value]
+    if (m.shape.length !== 2 || m.shape[0] !== m.shape[1])
+      throw new OmaiError('shape', `pivotedCholesky: expected a square matrix, got [${m.shape.join(', ')}]`)
+    access = {
+      n: m.shape[0] ?? 0,
+      diagonal: diagonalOf(m),
+      column: (j) => reshape(sliceAxis(m, 1, j, j + 1), [-1]),
+    }
+  }
+  const { n } = access
+  const rank = Math.min(options.rank ?? n, n)
+  const tol = options.tol ?? 0
+  const rows = arange(n)
+  let d = reshape(promoteFloat(access.diagonal)[0] as Value, [-1]) as Value
+  let factor: Value = zeros([n, 0])
+  const pivots: number[] = []
+  for (let m = 0; m < rank; m++) {
+    const pivot = item(argmax(d)) as number
+    const top = item(sliceAxis(d, 0, pivot, pivot + 1)) as number
+    if (!(top > tol)) break
+    let col = reshape(promoteFloat(access.column(pivot))[0] as Value, [-1]) as Value
+    if (m > 0) col = sub(col, reshape(matmul(factor, reshape(sliceAxis(factor, 0, pivot, pivot + 1), [m, 1])), [-1]))
+    const next = div(col, Math.sqrt(top))
+    d = where(equal(rows, pivot), 0, maximum(sub(d, mul(next, next)), 0))
+    factor = concat([factor, expandDims(next, 1)], 1)
+    pivots.push(pivot)
+  }
+  return { factor: factor as Tensor, pivots, residual: d as Tensor }
+}
+
+function diagonalOf(m: Value): Value {
+  return diagonal(m)
 }

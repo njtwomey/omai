@@ -1164,7 +1164,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `triangular.ts`: `solveTriangular`, `invTriangular`.
 - `cholesky.ts`: `cholesky` (optional jitter ladder that reports the jitter used), `choFactor`, `choSolve`,
   `choleskyLogdet`, `choInverse` (the inverse from the factor, LAPACK's `potri`), rank-one `choleskyUpdate` and
-  `choleskyDowndate`.
+  `choleskyDowndate`, `pivotedCholesky` (the partial pivoted factorisation of Harbrecht et al. from the diagonal and a few columns:
+  the low-rank preconditioner of kernel matrices).
 - `lu.ts`: `lu`, `luFactor`, `luSolve`, `solve`, `inv` (both with `assume`: `'spd'`, a triangle, a diagonal; the general `inv` of a
   concrete matrix is the LU and the getri-style kernel in one primitive).
 - `_factored.ts`: the routes `solve`, `slogdet`, `det` and `inv` take inside a transformation (and for an SPD matrix): primitives
@@ -1229,6 +1230,9 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `iterative.ts`: `cg`, `bicgstab`, `gmres` (restarted), `minres`, each also an `Algorithm` (`cgAlgorithm`, ...) with
   traced residuals (the history of a state is a list that shares its past, read out once at the end); preconditioners (`jacobiPreconditioner`, `incompleteCholesky`); `sparseSolve` (custom rules by
   adjoint solves).
+- `batched-cg.ts`: `batchedCgAlgorithm` and `batchedCg` (preconditioned conjugate gradients on a block of right-hand sides, one product
+  with the block per iteration, recording each column's Lanczos tridiagonal) and `slqLogdet` (stochastic Lanczos quadrature of a
+  log-determinant from those tridiagonals, with its standard error).
 - `eigen.ts`: `lanczos` (full reorthogonalisation, deflation), `arnoldi`, `eigsh` (top k, with locking for repeated
   eigenvalues), `svds`; each also an Algorithm (`arnoldiAlgorithm` one Krylov vector per step, `eigshAlgorithm` and
   `svdsAlgorithm` one restart round per step) logging the `krylov/` paths; `eigen-options.ts`: `spectrumTargets`.
@@ -6671,6 +6675,9 @@ gradient, so any `optim` minimiser could use it).
   values at the inputs as normal marginals with the bound on all the points.
 - `relevance-vector.ts`: `relevanceVectorMachine`, the evidence updates of `ARDRegression` on the kernel columns, pruning
   at a precision threshold; logs `solver/precisions`, `solver/relevant`, `solver/logEvidence`.
+- `conjugate-gradient.ts`: `gpConjugateGradient`, the log marginal likelihood and its gradient without a Cholesky factor (the BBMM scheme
+  of GPyTorch): one block conjugate-gradient solve of y and the probes, stochastic Lanczos quadrature for log|K|, a preconditioner
+  of `none`, `jacobi` or `pivotedCholesky` rank r (with its own log-determinant correction and the probes drawn with its covariance).
 - `state-space.ts`: `stateSpaceGp`, exact Matérn Gaussian-process regression in linear time for a one-dimensional input: a Kalman
   filter and an RTS smoother over the sorted inputs with the exact transition and noise of each gap (`kernels/state-space.ts`),
   giving the posterior mean and variance at any inputs and the log marginal likelihood, equal to the dense computation to rounding.
