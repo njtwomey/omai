@@ -5339,6 +5339,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
   `graphMaeLoss` (nodes hidden behind a learned token, re-masked, scaled cosine error) and `bgrlLoss` (predictor on the online
   encoder against a constant target, no negatives); `training/ema.ts`: `emaUpdate`, the moving average of a parameter tree that
   is the BGRL (and BYOL, DINO) target.
+- `training/adapt-pretrained.ts`: `adaptPretrained` (a pretrained encoder and a fresh head by route: `probe` with the encoder frozen,
+  `fine-tune`, `probe-then-fine-tune` (LP-FT, with the probe head returned) or `scratch`, with layer-wise learning-rate decay through
+  `multiTransform`; the encoder starts from a `pretrained` tree so every route begins at the same weights).
 - `training/mup.ts`: the maximal update parameterisation as numbers per parameter: `mupScales` (initial standard
   deviation and learning-rate multiplier of every weight at a width relative to a base width, for Adam or SGD, equal to the
   standard parameterisation at the base width) and `coordinateCheck` (train a model at several widths for a few steps and
