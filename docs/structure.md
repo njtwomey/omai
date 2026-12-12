@@ -6188,8 +6188,12 @@ refitted on the best consensus; a session logs each trial's sample and consensus
 `robustLinearAlgorithm` (one IRLS step per step, scale by the median absolute residual, Huber's proposal 2 or a fixed value,
 start from least squares, the LAD line or given slopes; logs the weights) and the `robustLinearModel` estimator. `lts.ts` is
 least trimmed squares by FAST-LTS: `ltsAlgorithm` (elemental starts, concentration steps, the best few iterated),
-`ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. Tests use statsmodels numbers
-written out and, for LTS, the exact optimum over every subset of rows.
+`ltsConsistencyFactor` and the `leastTrimmedSquares` estimator with optional reweighting. `lms.ts` is least median of squares:
+`shortestHalf` (the shortest window holding h values and its midpoint, exact by one sort), `lmsAlgorithm` (random elemental fits, each
+with its intercept moved to the centre of the shortest half of its residuals, a batch per step, started from least squares so it
+is never worse), `lmsScale` and the `leastMedianOfSquares` estimator with optional reweighting; `_high-breakdown.ts` holds what LTS, LMS
+and the S and MM estimators share (elemental subsets, least squares on chosen rows, the reweighting refit). Tests use statsmodels numbers
+written out and, for LTS, the exact optimum over every subset of rows, for LMS the optimum over the slopes of every pair of rows.
 `penalty-factor.ts` is the plumbing of per-feature penalty factors (glmnet's `penalty.factor`): `penaltyFactorsOf` validates them
 and `projectOutUnpenalised` removes the unpenalised columns by Frisch-Waugh. `penaltyFactor` is an option of `linearModel`,
 `enetPath`, `lassoPath`, `larsPath` and of the coordinate descent in `optim/sparse.ts`: it weights the L1 and the L2 part per
