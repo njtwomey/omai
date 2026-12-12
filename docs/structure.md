@@ -1960,6 +1960,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `tests/result.ts`: `TestResult` helpers (`testResult`, `resolveAlternative`, `pValueFromTails`, `intervalEstimate`,
   `waldInterval`), `formatTest`, `rejects`, assumption checks shared by tests (`levene`, `bartlett`, `fligner`,
   `checkNormality`, `checkEqualVariances`, `checkExpectedCounts`).
+- `tests/outliers.ts`: `grubbsTest` (one outlier, two-sided or one-sided, with the suspect's index and the critical value) and
+  `generalisedEsd` (Rosner's test for up to r outliers: statistics, criticals, removal order, outliers).
 - `tests/means.ts`: `ttest1samp`, `ttestInd` (pooled and Welch), `ttestRel`, `ztest`, `fOneway`, `welchAnova`,
   `tukeyHsd`, `rmAnova`.
 - `tests/contingency.ts`: `chi2Contingency`, `gTest`, `fisherExact` (2 x 2 exact, r x c by permutation of the
@@ -2000,6 +2002,8 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
   method interval), `meanExcess`.
 - `robust.ts`: `trimboth`, `trimMean`, `trimmedVariance`, `winsorize`, `winsorizedMean`, `winsorizedVariance`,
   `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models).
+- `slopes.ts`: `theilslopes` (median of the pairwise slopes with Sen's interval for the slope and the sorted slopes; scipy's argument
+  and intercept rules, x before y) and `siegelslopes` (repeated medians, hierarchical or separate intercept).
 - `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps` (knots on the data's range or a fixed `range`), `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
   `ti`, with `placeKnots` (quantile and uniform rules). `SmoothBasis.derivative(x, order)` (optional) is the exact first
   and second derivative of the basis functions in the covariate for the one-covariate bases with a closed form: `bs` and
