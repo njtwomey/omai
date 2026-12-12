@@ -109,6 +109,7 @@ export function fewShotEpisode(data: LabelledRows, options: EpisodeOptions & { r
  * @returns The episodes.
  * @throws OmaiError as {@link fewShotEpisode}.
  * @concept few-shot-learning
+ * @index function Several few-shot episodes drawn from one dataset.
  * @example
  * ```ts
  * import { fewShotEpisodes } from 'omai-engine/datasets'
@@ -134,6 +135,7 @@ export function fewShotEpisodes(
  * @param options - Ways, shots and queries.
  * @returns The sampler.
  * @concept few-shot-learning
+ * @index function Sampler of few-shot episodes for episodic training.
  * @example
  * ```ts
  * import { episodeSampler } from 'omai-engine/datasets'

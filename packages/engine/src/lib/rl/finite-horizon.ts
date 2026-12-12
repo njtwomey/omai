@@ -96,6 +96,7 @@ export function finiteHorizonValueIteration(
  * @returns The value of every state.
  * @throws OmaiError with code `value` for an empty policy and with code `shape` when a step's row is not one action per state.
  * @concept policy-evaluation
+ * @index function Exact value of a step-dependent policy over its horizon.
  * @example
  * ```ts
  * import { evaluateNonStationaryPolicy, tabularMdp } from 'omai-engine/rl'

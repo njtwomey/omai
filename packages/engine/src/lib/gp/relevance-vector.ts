@@ -261,6 +261,7 @@ export type RvmPath = 'model/relevance-vectors'
  * Tipping's (2001) setting of the {@link relevanceVectorMachine}: flat hyperpriors on the weight and noise precisions,
  * and a basis function pruned once its precision passes 1e6. The defaults are scikit-learn's `ARDRegression` ones.
  *
+ * @index table Tipping's flat-hyperprior settings for the relevance vector machine.
  * @example
  * ```ts
  * import { relevanceVectorMachine, tippingRvm } from 'omai-engine/gp'

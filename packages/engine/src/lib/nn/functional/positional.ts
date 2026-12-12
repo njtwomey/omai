@@ -150,6 +150,7 @@ export interface RotaryOptions {
  * @reference Peng, Quesnelle, Fan and Shippole (2024), YaRN: efficient context window extension of large language
  *   models. YaRN's ramp here is linear in the rotations r, as in the paper; the authors' code and Hugging Face ramp
  *   linearly in the pair index between the pairs with beta and alpha rotations, which differs between the cut-offs.
+ * @index function Frequencies of rotary position embeddings.
  * @example
  * ```ts
  * import { rotaryFrequencies } from 'omai-engine/nn'
@@ -207,6 +208,7 @@ function checkScaling(scaling: RopeScaling): void {
  *
  * @param factor - The context extension s.
  * @returns The multiplier of the logits (1 for s = 1).
+ * @index function YaRN attention temperature for longer contexts.
  * @example
  * ```ts
  * import { yarnAttentionScale } from 'omai-engine/nn'

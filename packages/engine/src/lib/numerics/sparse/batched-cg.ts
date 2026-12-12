@@ -258,6 +258,7 @@ function tridiagonalOf(alpha: readonly number[], beta: readonly number[]): Lancz
  * @param weights - The squared norm of each probe (`startNorms` of the run).
  * @returns The estimate of the trace of the logarithm and the standard error of the mean over the probes.
  * @throws OmaiError with code `value` when no probes are given or the lengths differ.
+ * @index function Log-determinant by stochastic Lanczos quadrature.
  * @example
  * ```ts
  * import { slqLogdet } from 'omai-engine/numerics/sparse'

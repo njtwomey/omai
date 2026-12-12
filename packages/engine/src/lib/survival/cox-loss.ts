@@ -50,6 +50,7 @@ const noCovariates = new Float64Array(0)
  * @param options - `strata`: a baseline hazard for each value (default one stratum).
  * @returns The plan.
  * @throws OmaiError with code `value` when there is no event, and `shape` when the strata do not match the times.
+ * @index function Risk-set tables of a sample for the Cox loss.
  * @example
  * ```ts
  * import { coxLossPlan } from 'omai-engine/survival'
@@ -126,6 +127,7 @@ export function coxLoss(eta: Value, plan: CoxLossPlan, options: CoxLossOptions =
  * @param options - `ties` (default `'efron'`).
  * @returns A loss of (prediction `[n]` or `[n, 1]`, target `[n, 2]`).
  * @throws OmaiError with code `shape` when the target does not have two columns.
+ * @index function Cox loss as a training objective.
  * @example
  * ```ts
  * import { coxLossObjective } from 'omai-engine/survival'
@@ -157,6 +159,7 @@ export function coxLossObjective(options: CoxLossOptions = {}): (prediction: Val
  * @param options - `strata` (default one stratum).
  * @returns The baseline of each stratum, in increasing order of stratum.
  * @throws OmaiError with code `shape` when the lengths disagree.
+ * @index function Breslow estimate of the baseline cumulative hazard.
  * @example
  * ```ts
  * import { breslowBaseline } from 'omai-engine/survival'
@@ -225,6 +228,7 @@ export interface CoxScoreDerivatives {
  * @param plan - The plan from {@link coxLossPlan}.
  * @returns The log-likelihood, the gradient and the Hessian diagonal (negated), one entry per subject.
  * @throws OmaiError with code `shape` when the number of scores is not the number of subjects.
+ * @index function Cox partial log-likelihood of risk scores with derivatives.
  * @example
  * ```ts
  * import { coxLossPlan, coxScoreDerivatives } from 'omai-engine/survival'

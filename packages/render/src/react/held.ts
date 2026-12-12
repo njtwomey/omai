@@ -20,6 +20,7 @@ export type HoldMode = 'union' | 'initial'
  * @param fit - The range that fits the data now.
  * @param mode - `'union'` (default) or `'initial'`.
  * @returns The range to hold (the same array as `held` when it does not change).
+ * @index function Range an axis holds after a new fit.
  * @example
  * ```ts
  * import { heldRange } from 'omai-render/react'

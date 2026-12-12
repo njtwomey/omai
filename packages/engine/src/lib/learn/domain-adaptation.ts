@@ -154,6 +154,7 @@ export const domainAdaptationContract: Contract<DomainAdaptationState, DomainAda
  * @param steepness - How fast it rises (default 10, as in the paper).
  * @returns The factor in [0, 1).
  * @concept domain-adaptation
+ * @index function Gradient-reversal factor schedule of domain-adversarial training.
  * @example
  * ```ts
  * import { dannSchedule } from 'omai-engine/learn'

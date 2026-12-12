@@ -24,9 +24,10 @@ React 19 bindings of omai-render. Figures: `Chart` (an ECharts option), `SceneVi
 - function `ThemeProvider`: React component: set the colour mode, token overrides and host CSS variables below: `<ThemeProvider mode="light">` `src/react/theme.tsx:188` `omai-render/react`
 - function `ThresholdExplorer`: React component: drag a threshold across ROC, cost and table: `<ThresholdExplorer yTrue={y} scores={s} />` `src/react/ThresholdExplorer.tsx:98` `omai-render/react`
 - function `TrainControls`: React component: a Train button with progress bar and status line. `src/react/TrainControls.tsx:40` `omai-render/react`
+- function `heldRange`: Range an axis holds after a new fit. `src/react/held.ts:31` `omai-render/react`
 - function `useActive`: React hook: whether the figures here may compute and play: `useActive()` `src/react/active.tsx:41` `omai-render/react`
 - function `useColourMode`: React hook: the colour mode figures draw in, light or dark: `useColourMode()` `src/react/theme.tsx:236` `omai-render/react`
-- function `useHeldRange`: React hook: an axis range that holds still while the data change. `src/react/held.ts:54` `omai-render/react`
+- function `useHeldRange`: React hook: an axis range that holds still while the data change. `src/react/held.ts:55` `omai-render/react`
 - function `useJob`: React hook: a staged heavy computation with progress, started when active: `useJob({ stages, inputs, active })` `src/react/useJob.ts:258` `omai-render/react`
 - function `useLiveRun`: React hook: step an Algorithm live while it plays: `useLiveRun(algorithm, { maxSteps: 200 })` `src/react/usePlayback.ts:345` `omai-render/react`
 - function `usePixelRatio`: React hook: the ambient pixel ratio magnification, if a host set one: `usePixelRatio()` `src/react/pixel-ratio.tsx:38` `omai-render/react`

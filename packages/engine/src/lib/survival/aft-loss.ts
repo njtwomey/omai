@@ -48,6 +48,7 @@ const sigmoid = (z: number): number => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.e
  * @param options - The error distribution and the scale.
  * @returns The log-likelihood, its gradient and minus its second derivative, one entry per subject.
  * @throws OmaiError with code `value` for a non-positive time or scale, and `shape` when the lengths disagree.
+ * @index function Censored accelerated-failure-time log-likelihood with derivatives.
  * @example
  * ```ts
  * import { aftLocationDerivatives } from 'omai-engine/survival'

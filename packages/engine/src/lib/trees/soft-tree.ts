@@ -383,6 +383,7 @@ function checkOptions(h: SoftTreeHyper, who: string): void {
  * @param key - Draws the random start.
  * @returns The problem, started at the oblique tree's gates or at random ones.
  * @throws OmaiError with code `value` for a depth outside 1 to 10, a non-positive temperature or missing values.
+ * @index function Soft decision tree loss as a smooth problem.
  * @example
  * ```ts
  * import { softTreeProblem } from 'omai-engine/trees'

@@ -67,6 +67,7 @@ const dot = (a: ArrayLike<number>, x: ArrayLike<number>, offset: number): number
  * @param x - Rows.
  * @returns The node id of the leaf of each row.
  * @throws OmaiError with code `shape` for a wrong number of features.
+ * @index function Leaf each row reaches in an oblique tree.
  * @example
  * ```ts
  * import { obliqueStump, applyOblique } from 'omai-engine/trees'
@@ -127,6 +128,7 @@ export function obliqueStump(split: {
  * @param x - Rows.
  * @returns `[m, k]`, columns in the order of `tree.classes`.
  * @throws OmaiError with code `value` for a regression tree.
+ * @index function Class probabilities of an oblique tree per row.
  * @example
  * ```ts
  * import { obliqueStump, obliqueProbabilities } from 'omai-engine/trees'
@@ -152,6 +154,7 @@ export function obliqueProbabilities(tree: ObliqueTree, x: TensorLike): Tensor {
  * @param tree - The tree.
  * @param x - Rows.
  * @returns `[m]`.
+ * @index function Predictions of an oblique tree.
  * @example
  * ```ts
  * import { obliqueStump, obliquePredict } from 'omai-engine/trees'
@@ -196,6 +199,7 @@ export function obliqueDepth(tree: ObliqueTree): number {
  * @param tree - The tree.
  * @param x - Rows.
  * @returns One list of node ids per row.
+ * @index function Nodes each row passes through in an oblique tree.
  * @example
  * ```ts
  * import { obliqueStump, obliquePath } from 'omai-engine/trees'
@@ -222,6 +226,7 @@ export function obliquePath(tree: ObliqueTree, x: TensorLike): number[][] {
  * @param tree - The tree.
  * @param features - Feature names (default x0, x1, ...).
  * @returns The text.
+ * @index function Oblique tree as indented text.
  * @example
  * ```ts
  * import { obliqueStump, exportObliqueText } from 'omai-engine/trees'

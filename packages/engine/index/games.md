@@ -4,6 +4,8 @@
 
 Game theory: normal-form games and their equilibria (Nash, correlated, evolutionary), learning in games, extensive-form games solved by counterfactual regret minimisation, cooperative games (Shapley value, core), auctions and voting. The normal-form and extensive-form folders are part of this entry point.
 
+- function `psro`: Policy-space response oracles, run for a number of rounds. `src/lib/games/psro.ts:173` `omai-engine/games`
+
 - algorithm `psroAlgorithm`: Policy-space response oracles with a meta-solver and an oracle, on normal-form games. `src/lib/games/psro.ts:106` `omai-engine/games`
 
 ## games/extensive-form

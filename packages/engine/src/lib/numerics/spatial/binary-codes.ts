@@ -73,6 +73,7 @@ export function binaryCodes(x: TensorLike): BinaryCodes {
  *
  * @param codes - Packed codes.
  * @returns The signs, float64.
+ * @index function Binary codes unpacked to plus or minus one coordinates.
  * @example
  * ```ts
  * import { binaryCodes, unpackCodes } from 'omai-engine/numerics/spatial'
@@ -136,6 +137,7 @@ export function hammingSimilarities(queries: BinaryCodes | TensorLike, codes: Bi
  * @returns The best `k` ids and their scores, best first.
  * @throws OmaiError with code `shape` when the two inputs differ in shape.
  * @concept binary-quantisation
+ * @index function Rescoring pass of binary-code retrieval.
  * @example
  * ```ts
  * import { rescore } from 'omai-engine/numerics/spatial'

@@ -129,6 +129,7 @@ export interface MechanicalLagrangianOptions {
  * defined, and `qdot^T M qdot / 2 + V` is the conserved energy. The module maps a state `[B, 2 n]` to `L` `[B, 1]`.
  *
  * @reference Lutter, Ritter and Peters (2019), Deep Lagrangian networks: using physics as model prior for deep learning.
+ * @index module Lagrangian network with mechanical kinetic-minus-potential structure.
  * @example
  * ```ts
  * import { MechanicalLagrangian } from 'omai-engine/nn/blocks'

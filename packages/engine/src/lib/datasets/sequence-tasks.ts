@@ -423,6 +423,7 @@ export const parityTask: DatasetGenerator<SequenceData> = {
  * always defined). With two symbols and an odd length there are no ties. Counting is easy for attention (uniform
  * weights over the positions) and the standard small test of whether a model can aggregate over a whole string.
  *
+ * @index dataset Sequence task: predict the most frequent symbol.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -497,6 +498,7 @@ function permutationsOf(k: number): number[][] {
  * for `degree` 5 it is not solvable and a constant-depth transformer cannot compute the product in general. The truth
  * carries the permutations (`group`) and the table of products (`table[a][b]` is the token of `a` then `b`).
  *
+ * @index dataset Sequence task: compose permutations.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

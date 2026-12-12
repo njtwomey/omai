@@ -126,6 +126,7 @@ function flattenLike(who: string, tree: unknown, first: Flattened, name: string)
  * @param base - The base model: a tensor or a tree of tensors.
  * @param tuned - The fine-tuned model, of the same structure.
  * @returns The task vector, shaped like the inputs.
+ * @index function Task vector of a fine-tuned model, for model merging.
  * @example
  * ```ts
  * import { taskVector } from 'omai-engine/nn'

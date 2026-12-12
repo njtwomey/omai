@@ -37,6 +37,7 @@ import { stamp } from './_util.ts'
  * the rhythm tells them apart. `x` is the series `[n, 1]` and `y` the regime. The truth holds the regimes, the phase of every
  * step, the start and length of every segment and the periods.
  *
+ * @index dataset Series switching between oscillation periods, with the true regimes.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

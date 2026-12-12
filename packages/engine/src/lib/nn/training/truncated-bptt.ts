@@ -173,6 +173,7 @@ export interface LagProfile {
  * @returns `full`, `truncated` and `kept`, each `[T]` by lag.
  * @throws OmaiError with code `value` for k1 or k2 not positive integers and `shape` for a table that is not square.
  * @concept recurrent-networks
+ * @index function Gradient signal per lag under full and truncated backpropagation.
  * @example
  * ```ts
  * import { lagProfile } from 'omai-engine/nn'

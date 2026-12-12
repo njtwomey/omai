@@ -59,6 +59,7 @@ export interface PlaneRepresentation {
  *
  * @returns The one-dimensional type.
  * @concept steerable-filters
+ * @index function Trivial field type of a steerable CNN.
  * @example
  * ```ts
  * import { trivialRepresentation } from 'omai-engine/numerics/geometry'
@@ -74,6 +75,7 @@ export function trivialRepresentation(): PlaneRepresentation {
  *
  * @returns The one-dimensional type.
  * @concept steerable-filters
+ * @index function Sign field type of a steerable CNN.
  * @example
  * ```ts
  * import { signRepresentation } from 'omai-engine/numerics/geometry'
@@ -92,6 +94,7 @@ export function signRepresentation(): PlaneRepresentation {
  * @returns The two-dimensional type.
  * @throws OmaiError with code `value` unless the frequency is a positive integer.
  * @concept steerable-filters
+ * @index function Two-dimensional rotation irrep of a steerable CNN.
  * @example
  * ```ts
  * import { rotationRepresentation } from 'omai-engine/numerics/geometry'
@@ -129,6 +132,7 @@ export function rotationRepresentation(frequency: number): PlaneRepresentation {
  * @returns The N-dimensional type.
  * @throws OmaiError with code `value` for an order below 1, or (when it is called) an angle that is not a multiple of 2 pi / N.
  * @concept steerable-filters
+ * @index function Regular representation of a cyclic group.
  * @example
  * ```ts
  * import { regularRepresentation } from 'omai-engine/numerics/geometry'
@@ -156,6 +160,7 @@ export function regularRepresentation(order: number): PlaneRepresentation {
  * @param types - The types.
  * @returns The sum, with a reflection only if every part has one.
  * @concept steerable-filters
+ * @index function Direct sum of steerable field types.
  * @example
  * ```ts
  * import { directSum, rotationRepresentation, trivialRepresentation } from 'omai-engine/numerics/geometry'
@@ -339,6 +344,7 @@ export function e2KernelBasis(
  * @param weights - One weight per kernel `[K]`.
  * @returns The kernel.
  * @concept steerable-filters
+ * @index function Steerable convolution kernel from weights on a basis.
  * @example
  * ```ts
  * import { e2KernelBasis, steerableKernel, trivialRepresentation } from 'omai-engine/numerics/geometry'

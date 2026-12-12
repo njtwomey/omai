@@ -98,6 +98,7 @@ export function coinBetting(options: CoinBettingOptions = {}): OnlineLearner<Coi
  * @throws OmaiError with code `value` for negative rounds or norm, or a wealth or gradient bound that is not positive.
  * @reference F. Orabona and D. Pál, Coin betting and parameter-free online learning, NeurIPS (2016), Corollary 5.
  * @concept online-learning
+ * @index function Regret bound of the KT coin-betting learner.
  * @example
  * ```ts
  * import { coinBettingRegretBound } from 'omai-engine/optim'

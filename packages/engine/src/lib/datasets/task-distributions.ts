@@ -97,6 +97,7 @@ export interface FewShotTask<T> {
  * @param options - Support points per task (`shots`) and query points (default as many).
  * @returns A function from a key to the task and its two sets.
  * @concept meta-learning
+ * @index function Sampler of few-shot tasks from a task distribution.
  * @example
  * ```ts
  * import { fewShotTasks, sineTasks } from 'omai-engine/datasets'

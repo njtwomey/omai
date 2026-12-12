@@ -176,6 +176,7 @@ export const MAXIMISATION_BIAS_B = 1
  * @param options - The number of branches and the reward distribution at B.
  * @returns The environment; observations are the state (0 for A, 1 for B, and A again once the episode has ended).
  * @throws OmaiError with code `value` for fewer than 2 branches or a negative standard deviation, and when stepping an action the state does not allow.
+ * @index function Sutton and Barto's maximisation-bias MDP with a chosen number of branches.
  * @example
  * ```ts
  * import { makeMaximisationBias } from 'omai-engine/environments'
@@ -247,6 +248,7 @@ export function makeMaximisationBias(options: MaximisationBiasOptions = {}): Max
  * MaximisationBias-v0 (Sutton and Barto, Example 6.7).
  *
  * @concept environments
+ * @index structure The maximisation-bias MDP, where Q-learning overestimates.
  * @example
  * ```ts
  * import { maximisationBias } from 'omai-engine/environments'

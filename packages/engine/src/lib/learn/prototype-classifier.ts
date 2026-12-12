@@ -160,6 +160,7 @@ export interface EpisodeScore {
  * @param options - An embedding of the examples, the metric and the scale.
  * @returns The accuracy, the predictions and the probabilities.
  * @concept few-shot-learning
+ * @index function Score a few-shot episode.
  * @example
  * ```ts
  * import { scoreEpisode } from 'omai-engine/learn'

@@ -53,6 +53,7 @@ function weightsOf(w: TensorLike, slots: number, who: string): Value {
  * @returns The weighting `[N]`, positive and summing to 1.
  * @throws OmaiError with code `shape` for a memory that is not `[N, M]` or a key of another width.
  * @concept recurrent-networks
+ * @index function Neural Turing machine content addressing.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'
@@ -77,6 +78,7 @@ export function ntmContentWeights(memory: TensorLike, key: TensorLike, beta: Ten
  * @returns The gated weighting `[N]`.
  * @throws OmaiError with code `shape` when the two weightings differ in length.
  * @concept recurrent-networks
+ * @index function Neural Turing machine interpolation with the previous weighting.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'
@@ -101,6 +103,7 @@ export function ntmInterpolate(content: TensorLike, previous: TensorLike, gate: 
  * @returns The shifted weighting `[N]`.
  * @throws OmaiError with code `shape` for a weighting or shift that is not a vector.
  * @concept recurrent-networks
+ * @index function Neural Turing machine circular shift of a weighting.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'
@@ -128,6 +131,7 @@ export function ntmShift(w: TensorLike, shift: TensorLike): Value {
  * @returns The sharpened weighting `[N]`, summing to 1.
  * @throws OmaiError with code `shape` for a weighting that is not a vector.
  * @concept recurrent-networks
+ * @index function Neural Turing machine sharpening of a weighting.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'
@@ -191,6 +195,7 @@ export function ntmAddress(memory: TensorLike, previous: TensorLike, head: NtmHe
  * @returns The read vector `[M]`.
  * @throws OmaiError with code `shape` for a memory or weighting of the wrong shape.
  * @concept recurrent-networks
+ * @index function Neural Turing machine memory read.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'
@@ -213,6 +218,7 @@ export function ntmRead(memory: TensorLike, w: TensorLike): Value {
  * @returns The new memory `[N, M]`.
  * @throws OmaiError with code `shape` for a memory, weighting, erase or add vector of the wrong shape.
  * @concept recurrent-networks
+ * @index function Neural Turing machine memory write.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'

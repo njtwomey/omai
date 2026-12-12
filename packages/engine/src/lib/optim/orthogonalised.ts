@@ -120,6 +120,7 @@ export interface ScaleByMuonOptions {
  * @returns The transformation (positive updates: apply `scaleByLearningRate` after it).
  * @throws OmaiError with code `shape` (when updating) for a leaf of rank below 2: give vectors and scalars to Adam with `multiTransform`.
  * @concept optimisers
+ * @index function Muon scaling: momentum orthogonalised by Newton-Schulz.
  * @example
  * ```ts
  * import { scaleByMuon } from 'omai-engine/optim'

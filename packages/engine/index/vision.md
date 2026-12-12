@@ -11,6 +11,7 @@ Classical computer vision, OpenCV-shaped, available as `omai-engine/vision`: col
 - function `tracking.ts` (file): SORT tracking, mean shift and pyramidal point tracking over frames. `src/lib/vision/tracking.ts:1` `omai-engine/vision`
 
 - function `anyResolutionGrid`: Choose the tile grid and crops for an image of any resolution. `src/lib/vision/tiling.ts:62` `omai-engine/vision`
+- function `augmentedViews`: Two augmented views of every image for joint-embedding methods. `src/lib/vision/augmentations.ts:390` `omai-engine/vision`
 - function `cvtColor`: Convert between colour spaces, like cv2.cvtColor. `src/lib/vision/colour.ts:361` `omai-engine/vision`
 - function `extractPatches2d`: Every overlapping window of an image, or a random sample of them. `src/lib/vision/patches.ts:90` `omai-engine/vision`
 - function `fast`: FAST-9 corner detector. `src/lib/vision/fast.ts:92` `omai-engine/vision`
@@ -19,5 +20,10 @@ Classical computer vision, OpenCV-shaped, available as `omai-engine/vision`: col
 - function `orb`: ORB keypoint descriptors; matchDescriptors in matching.ts. `src/lib/vision/descriptors.ts:230` `omai-engine/vision`
 - function `reconstructFromPatches2d`: Average overlapping patches back into an image. `src/lib/vision/patches.ts:131` `omai-engine/vision`
 - function `threshold`: Global thresholding: binary, truncate, to-zero and inverse variants. `src/lib/vision/thresholds.ts:40` `omai-engine/vision`
+- function `withColourJitter`: Colour jitter augmentation. `src/lib/vision/augmentations.ts:174` `omai-engine/vision`
+- function `withGaussianBlur`: Random Gaussian blur augmentation. `src/lib/vision/augmentations.ts:301` `omai-engine/vision`
+- function `withRandomGreyscale`: Random greyscale augmentation. `src/lib/vision/augmentations.ts:258` `omai-engine/vision`
+- function `withRandomResizedCrop`: Random resized crop augmentation. `src/lib/vision/augmentations.ts:93` `omai-engine/vision`
+- function `withSolarize`: Random solarisation augmentation. `src/lib/vision/augmentations.ts:354` `omai-engine/vision`
 
 - estimator `patchExtractor`: Cut the patches of a batch of images, all windows or random ones. `src/lib/vision/patches.ts:204` `omai-engine/vision`

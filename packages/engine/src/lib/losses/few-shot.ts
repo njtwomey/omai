@@ -52,6 +52,7 @@ const flatRows = (x: TensorLike, who: string): Value => {
  * @returns The prototypes `[ways, features]`.
  * @throws OmaiError with code `shape` when the support has not `ways * shots` rows.
  * @concept few-shot-learning
+ * @index function Class prototypes of a few-shot episode.
  * @example
  * ```ts
  * import { classPrototypes } from 'omai-engine/losses'
@@ -78,6 +79,7 @@ export function classPrototypes(embeddedSupport: TensorLike, ways: number, shots
  * @param metric - Squared Euclidean (default) or cosine distance.
  * @returns The distances `[q, ways]`.
  * @concept few-shot-learning
+ * @index function Distances from each query to each class prototype.
  * @example
  * ```ts
  * import { prototypeDistances } from 'omai-engine/losses'
@@ -113,6 +115,7 @@ export function prototypeDistances(
  * @returns The logits `[q, ways]`.
  * @throws OmaiError with code `shape` for a support set of the wrong size or embeddings of different widths.
  * @concept few-shot-learning
+ * @index function Prototypical-network logits of an episode's queries.
  * @example
  * ```ts
  * import { prototypeLogits } from 'omai-engine/losses'

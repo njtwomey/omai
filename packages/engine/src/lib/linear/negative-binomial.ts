@@ -213,6 +213,7 @@ export interface OverdispersionTest {
  * @param options - `alternative`, `'nb2'` (default) or `'nb1'`.
  * @returns alpha, its standard error, the statistic and the one-sided p-value.
  * @throws OmaiError `shape` when y and mu differ in length, `value` for a non-positive mean.
+ * @index function Cameron-Trivedi test for overdispersion of a count fit.
  * @example
  * ```ts
  * import { overdispersionTest } from 'omai-engine/linear'

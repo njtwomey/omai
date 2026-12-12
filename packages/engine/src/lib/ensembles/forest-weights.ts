@@ -45,6 +45,7 @@ function bagCount(p: ForestParams, t: number, j: number): number {
  * @throws OmaiError `shape` when `xTrain` has a different number of rows than the bootstrap counts.
  * @reference N. Meinshausen, Quantile regression forests, JMLR 7 (2006); A. Lin and Y. Jeon, Random forests and
  * adaptive nearest neighbors, JASA 101 (2006).
+ * @index function Training-row weights behind each random forest prediction.
  * @example
  * ```ts
  * import { forestWeights, randomForestRegressor } from 'omai-engine/ensembles'
@@ -112,6 +113,7 @@ export interface ForestProximityOptions {
  * @param options - `oobOnly`.
  * @returns The symmetric proximity matrix, `[n, n]`, with ones on the diagonal.
  * @reference L. Breiman, Random forests, Machine Learning 45 (2001), section on proximities.
+ * @index function Random forest proximity between every pair of training rows.
  * @example
  * ```ts
  * import { forestProximity, randomForestRegressor } from 'omai-engine/ensembles'
@@ -163,6 +165,7 @@ export interface OobCurveOptions {
  * @param data - The training features and targets.
  * @param options - `scoring`.
  * @returns One value per tree; NaN while fewer than two rows have been left out by any tree.
+ * @index function Out-of-bag error of a forest as trees are added.
  * @example
  * ```ts
  * import { oobCurve, randomForestRegressor } from 'omai-engine/ensembles'

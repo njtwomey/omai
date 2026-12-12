@@ -179,6 +179,7 @@ export interface LmcTerm {
  * @param outputs - The number of outputs.
  * @returns The kernel on rows `[n, d + 1]`.
  * @throws OmaiError with code `value` for no terms, and as {@link coregionalisationKernel} for each term.
+ * @index kernel Linear model of coregionalisation for multi-output Gaussian processes.
  * @example
  * ```ts
  * import { lmcKernel, rbfKernel } from 'omai-engine/kernels'
@@ -210,6 +211,7 @@ export function lmcKernel(terms: readonly LmcTerm[], outputs: number): Kernel {
  * @param x - Inputs `[n, d]`.
  * @param outputs - The number of outputs P.
  * @returns Rows `[n P, d + 1]`.
+ * @index function Stacked input rows of a multi-output problem.
  * @example
  * ```ts
  * import { multiOutputInputs } from 'omai-engine/kernels'

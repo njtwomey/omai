@@ -42,6 +42,7 @@ function truncatedMoments(c: number, count: number): number[] {
  * @param u - A residual over a scale.
  * @param c - The cut-off (see {@link biweightConstant}).
  * @returns The loss in [0, 1].
+ * @index function Tukey biweight loss scaled from 0 to 1.
  * @example
  * ```ts
  * import { biweightRho } from 'omai-engine/linear'
@@ -63,6 +64,7 @@ export function biweightRho(u: number, c: number): number {
  * @param breakdown - The breakdown point of the S estimate, in (0, 0.5].
  * @returns The cut-off.
  * @throws OmaiError with code `value` for a breakdown outside (0, 0.5].
+ * @index function Biweight cut-off matching an M-scale breakdown point.
  * @example
  * ```ts
  * import { biweightConstant } from 'omai-engine/linear'
@@ -98,6 +100,7 @@ export function biweightConstant(breakdown = 0.5): number {
  *
  * @param c - The tuning constant.
  * @returns The efficiency in (0, 1).
+ * @index function Asymptotic efficiency of the biweight M-estimator.
  * @example
  * ```ts
  * import { biweightEfficiency } from 'omai-engine/linear'
@@ -123,6 +126,7 @@ export function biweightEfficiency(c: number): number {
  * @param efficiency - The efficiency, between 0.5 and 0.999.
  * @returns The constant.
  * @throws OmaiError with code `value` for an efficiency outside (0.5, 0.999).
+ * @index function Biweight tuning constant for a stated efficiency.
  * @example
  * ```ts
  * import { biweightEfficiencyConstant } from 'omai-engine/linear'

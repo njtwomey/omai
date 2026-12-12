@@ -109,6 +109,7 @@ export const ringAttentionContract: Contract<RingState, RingPath> = defineContra
  * @returns The owner of each token, `[n]` device indices.
  * @throws OmaiError with code `value` unless the devices divide the tokens as the layout needs.
  * @concept ring-attention
+ * @index function Which device owns each token in ring attention.
  * @example
  * ```ts
  * import { ringOwners } from 'omai-engine/nn'
@@ -239,6 +240,7 @@ export function ringAttentionAlgorithm(
  * @returns The state after the last step.
  * @throws OmaiError as {@link ringAttentionAlgorithm}.
  * @concept ring-attention
+ * @index function Simulated ring attention across devices.
  * @example
  * ```ts
  * import { ringAttention } from 'omai-engine/nn'

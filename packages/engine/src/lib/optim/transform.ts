@@ -144,6 +144,7 @@ function numberLeaves(tree: unknown): number[] {
  * @returns The transformation.
  * @throws OmaiError with code `shape` (when updating) when the number of leaves differs from the gradients'.
  * @concept optimisers
+ * @index function Scale each leaf of the updates by its own number.
  * @example
  * ```ts
  * import { scaleByTree } from 'omai-engine/optim'

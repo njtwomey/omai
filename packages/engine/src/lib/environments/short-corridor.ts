@@ -81,6 +81,7 @@ export function shortCorridor(options: ShortCorridorOptions = {}): TabularMdp {
  *
  * @param p - The probability of going right, strictly between 0 and 1.
  * @returns The return (minus the expected number of steps to the goal).
+ * @index function Expected return of a stochastic policy on the short corridor.
  * @example
  * ```ts
  * import { shortCorridorReturn } from 'omai-engine/environments'

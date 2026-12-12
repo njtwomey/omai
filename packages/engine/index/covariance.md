@@ -14,6 +14,7 @@ Covariance and precision matrix estimation: empirical and shrunk covariance esti
 - function `eigenSpectrum`: Eigenvalues and eigenvectors of a symmetric matrix, largest first. `src/lib/covariance/spectral.ts:55` `omai-engine/covariance`
 - function `glassoNonparanormal`: Graphical lasso on a nonparanormal (rank-based) correlation matrix. `src/lib/covariance/rank.ts:222` `omai-engine/covariance`
 - function `heldOutLogLikelihood`: Mean Gaussian log likelihood of held-out rows under a location and covariance. `src/lib/covariance/model-selection.ts:52` `omai-engine/covariance`
+- function `huberWeight`: Huber weight function for robust scatter estimation. `src/lib/covariance/scatter.ts:287` `omai-engine/covariance`
 - function `minimumVarianceWeights`: Weights of the global minimum-variance portfolio of a covariance. `src/lib/covariance/portfolio.ts:43` `omai-engine/covariance`
 - function `nearestCorrelation`: Nearest correlation matrix by Higham's alternating projections with Dykstra's correction. `src/lib/covariance/nearest.ts:209` `omai-engine/covariance`
 - function `nearestCovariance`: Nearest covariance matrix keeping the variances, by clipping or alternating projections. `src/lib/covariance/nearest.ts:298` `omai-engine/covariance`
@@ -22,6 +23,7 @@ Covariance and precision matrix estimation: empirical and shrunk covariance esti
 - function `nonparanormalCorrelation`: Latent correlation of a nonparanormal sample from Spearman, Kendall or normal scores. `src/lib/covariance/rank.ts:149` `omai-engine/covariance`
 - function `nonparanormalTransform`: Nonparanormal transform: normal scores of the Winsorised empirical distribution. `src/lib/covariance/rank.ts:73` `omai-engine/covariance`
 - function `poetCovariance`: POET covariance: principal components plus a thresholded residual. `src/lib/covariance/poet.ts:156` `omai-engine/covariance`
+- function `portfolioRisk`: Standard deviation of a weighted portfolio under a covariance. `src/lib/covariance/portfolio.ts:78` `omai-engine/covariance`
 - function `quadraticInverseShrinkage`: Analytical nonlinear (quadratic-inverse) shrinkage of the covariance eigenvalues. `src/lib/covariance/nonlinear-shrinkage.ts:72` `omai-engine/covariance`
 - function `regulariseCovariance`: Hard, soft, adaptive and SCAD thresholding, banding and tapering of a covariance. `src/lib/covariance/regularise.ts:106` `omai-engine/covariance`
 - function `selectCovariance`: Choose a covariance estimator by cross-validated held-out Gaussian log likelihood. `src/lib/covariance/model-selection.ts:310` `omai-engine/covariance`
@@ -31,6 +33,7 @@ Covariance and precision matrix estimation: empirical and shrunk covariance esti
 - function `shrinkageTargetMatrix`: Shrinkage target matrix: identity, diagonal, constant correlation or single factor. `src/lib/covariance/shrinkage-targets.ts:231` `omai-engine/covariance`
 - function `spikedEigenvalueLimit`: Limiting sample eigenvalue of a spiked population eigenvalue. `src/lib/covariance/spectral.ts:139` `omai-engine/covariance`
 - function `spikedEigenvectorOverlap`: Limiting overlap of a sample eigenvector with a spike direction. `src/lib/covariance/spectral.ts:162` `omai-engine/covariance`
+- function `studentTWeight`: Student t weight function for robust scatter estimation. `src/lib/covariance/scatter.ts:269` `omai-engine/covariance`
 - function `targetShrinkage`: Covariance shrunk towards a diagonal, constant-correlation, single-factor or identity target. `src/lib/covariance/shrinkage-targets.ts:281` `omai-engine/covariance`
 
 - estimator `covarianceEstimator`: Empirical, Ledoit-Wolf and OAS shrunk covariance. `src/lib/covariance/shrinkage.ts:317` `omai-engine/covariance`

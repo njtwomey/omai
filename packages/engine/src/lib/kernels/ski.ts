@@ -114,6 +114,7 @@ const keys = (s: Value): Value => {
  * @returns The sparse weight matrix, in the row-major order of the grid nodes.
  * @throws OmaiError with code `shape` for points that do not match the grid's dimensions, `value` for a point outside the
  * interpolable range of the grid or a grid that is not evenly spaced.
+ * @index function Interpolation weights of structured kernel interpolation.
  * @example
  * ```ts
  * import { skiWeights } from 'omai-engine/kernels'
@@ -235,6 +236,7 @@ export interface SkiOperator extends LinearOperator {
  * @param options - The grid, the rule, and the noise variance added to the diagonal (default 0).
  * @returns The operator.
  * @throws OmaiError with code `value` for a base kernel that is not stationary, a bad grid or an input outside it.
+ * @index function Structured kernel interpolation Gram operator for large Gaussian processes.
  * @example
  * ```ts
  * import { rbfKernel, skiOperator } from 'omai-engine/kernels'

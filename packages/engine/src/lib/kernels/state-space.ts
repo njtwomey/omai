@@ -162,6 +162,7 @@ export function discretise(
  * @param model - The process.
  * @param tau - Lags (any real numbers; the sign does not matter).
  * @returns The covariance at each lag, `[n]`.
+ * @index function Covariance function of a linear state-space process.
  * @example
  * ```ts
  * import { maternStateSpace, stateSpaceCovariance } from 'omai-engine/kernels'

@@ -53,6 +53,7 @@ export function leafBoxes(tree: FittedTree): LeafBox[] {
  * @param box - The box.
  * @returns The literals, lower ends first, by feature.
  * @concept rule-extraction
+ * @index function Threshold literals of a box.
  * @example
  * ```ts
  * import { boxLiterals } from 'omai-engine/rules'
@@ -79,6 +80,7 @@ export function boxLiterals(box: RuleBox): Literal[] {
  * @returns The box.
  * @throws OmaiError with code `value` for an equality literal or a feature outside `[0, d)`.
  * @concept rule-extraction
+ * @index function Box of a conjunction of threshold literals.
  * @example
  * ```ts
  * import { literalsBox } from 'omai-engine/rules'

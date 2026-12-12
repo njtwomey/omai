@@ -261,6 +261,7 @@ export function goalConditionedQ(
  * @param n - The number of bits.
  * @returns The feature map, `4 n` features.
  * @concept hindsight-experience-replay
+ * @index function Goal-conditioned Q-learning features for the bit-flipping task.
  * @example
  * ```ts
  * import { bitFlippingFeatures } from 'omai-engine/agents'

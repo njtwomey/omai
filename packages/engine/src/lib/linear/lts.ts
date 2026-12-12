@@ -178,6 +178,7 @@ export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key 
  * @param h - The rows kept.
  * @param n - The rows.
  * @returns The factor (1 when every row is kept).
+ * @index function Consistency factor of the least-trimmed-squares scale.
  * @example
  * ```ts
  * import { ltsConsistencyFactor } from 'omai-engine/linear'

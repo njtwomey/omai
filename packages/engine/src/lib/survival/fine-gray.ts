@@ -190,6 +190,7 @@ export interface FineGrayProblem extends SmoothProblem {
  * @param options - `ridge`, a penalty `ridge / 2 |beta|^2` added to the per-subject objective (default 0).
  * @returns The problem, starting at `beta = 0`.
  * @throws OmaiError with code `value` for a negative ridge.
+ * @index function Fine-Gray weighted partial likelihood as a smooth problem.
  * @example
  * ```ts
  * import { fineGrayData, fineGrayProblem } from 'omai-engine/survival'
@@ -407,6 +408,7 @@ export function fineGray(
  * @param x - The subject's covariates (length `p`).
  * @param times - The times.
  * @returns The cumulative incidence at each time.
+ * @index function Predicted cumulative incidence from a Fine-Gray fit.
  * @example
  * ```ts
  * import { fineGray, fineGrayData, fineGrayPredictIncidence } from 'omai-engine/survival'

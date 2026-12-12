@@ -68,6 +68,7 @@ export function minimumVarianceWeights(covariance: TensorLike): Value | null {
  * @param covariance - The covariance matrix `[p, p]`.
  * @returns The risk.
  * @throws OmaiError with code `shape` when the weights and the matrix disagree in size.
+ * @index function Standard deviation of a weighted portfolio under a covariance.
  * @example
  * ```ts
  * import { portfolioRisk } from 'omai-engine/covariance'

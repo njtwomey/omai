@@ -33,6 +33,7 @@ export interface PerceiverCrossAttentionInput {
  * It is the block the encoder reads its input with and the decoder reads the latents with.
  *
  * @concept perceiver
+ * @index module Perceiver cross-attention block.
  * @example
  * ```ts
  * import { blocks } from 'omai-engine/nn'

@@ -190,6 +190,7 @@ export const probabilisticPca: IterativeEstimator<ProbabilisticPcaHyper, PcaStat
  * @param loadings - Loadings `[d, k]` (features by factors).
  * @param method - 'varimax' or 'quartimax'.
  * @returns The criterion (larger is simpler structure).
+ * @index function Criterion an orthogonal rotation of factor loadings maximises.
  * @example
  * ```ts
  * import { rotationCriterion } from 'omai-engine/decomposition'

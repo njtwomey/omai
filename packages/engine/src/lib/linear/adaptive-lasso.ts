@@ -45,6 +45,7 @@ export interface AdaptiveWeights {
  * @returns The weights and the initial coefficients.
  * @throws OmaiError `value` for a negative `nu` or an initial vector of the wrong length.
  * @reference H. Zou, The adaptive lasso and its oracle properties, JASA 101 (2006).
+ * @index function Penalty factors of the adaptive lasso.
  * @example
  * ```ts
  * import { adaptiveWeights } from 'omai-engine/linear'
@@ -181,6 +182,7 @@ export interface AdaptiveLassoPath {
  * @param data - Features, targets and weights.
  * @param options - `nu`, the first estimate, `nAlphas` and `eps`.
  * @returns The grid, the coefficients by feature and penalty, the intercepts, the weights and the entry order.
+ * @index function Whole regularisation path of the adaptive lasso.
  * @example
  * ```ts
  * import { adaptiveLassoPath } from 'omai-engine/linear'

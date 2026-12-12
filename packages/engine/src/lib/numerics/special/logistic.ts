@@ -272,6 +272,7 @@ export type LogisticNormalMethod = 'probit' | 'quadrature'
  * @param method - `'probit'` (default) or `'quadrature'`.
  * @returns The expected probability, in (0, 1), of the broadcast shape.
  * @throws OmaiError with code `domain` for a negative variance.
+ * @index function Mean of the logistic function under a Gaussian.
  * @example
  * ```ts
  * import { logisticNormalMean } from 'omai-engine/numerics/special'

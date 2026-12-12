@@ -351,6 +351,7 @@ export interface PrunedAttributionGraph extends AttributionGraph {
  * @throws OmaiError with code `value` for a threshold outside (0, 1].
  * @concept mechanistic-interpretability
  * @reference Ameisen et al. (2025), Circuit tracing: revealing computational graphs in language models.
+ * @index function Prune an attribution graph to what matters for the outputs.
  * @example
  * ```ts
  * import { pruneAttributionGraph } from 'omai-engine/explain'

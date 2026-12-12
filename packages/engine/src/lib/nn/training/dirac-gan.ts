@@ -89,6 +89,7 @@ function discriminatorGradient(theta: Value, psi: Value, game: DiracGame): Value
  * @param psi - The discriminator's parameter.
  * @param game - The objective and the R1 weight.
  * @returns `[dL_G/dtheta, dL_D/dpsi]` as numbers.
+ * @index function Gradients of the Dirac-GAN game at a point.
  * @example
  * ```ts
  * import { diracGradients } from 'omai-engine/nn'
@@ -112,6 +113,7 @@ export function diracGradients(theta: number, psi: number, game: DiracGame = {})
  * @param game - The objective and the R1 weight.
  * @returns The velocity of theta and of psi at each point.
  * @throws OmaiError with code `shape` when `theta` and `psi` differ in shape.
+ * @index function Vector field of the Dirac-GAN game.
  * @example
  * ```ts
  * import { diracField } from 'omai-engine/nn'

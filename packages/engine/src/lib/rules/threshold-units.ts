@@ -117,6 +117,7 @@ function conjoin(a: readonly Literal[], b: readonly Literal[]): Literal[] | unde
  * @returns The rules over the inputs, fewer literals first.
  * @throws OmaiError with code `value` for a hidden literal other than `== 1` or a unit with no rules entry.
  * @concept rule-extraction
+ * @index function Compose two layers of rules.
  * @example
  * ```ts
  * import { substituteRules } from 'omai-engine/rules'

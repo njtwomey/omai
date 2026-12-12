@@ -120,6 +120,7 @@ export function majorityVoteAccuracy(k: number, p: number, m: number): number {
  * @returns The limit of the vote's accuracy.
  * @throws OmaiError with code `value` for an `m` that is not a positive integer or a `p` outside [0, 1].
  * @concept majority-voting
+ * @index function Large-k limit of majority-vote accuracy.
  * @example
  * ```ts
  * import { majorityVoteLimit } from 'omai-engine/stats'
@@ -182,6 +183,7 @@ export function verifierSelectionAccuracy(n: number, p: number, tpr: number, fpr
  * @returns The precision of the verifier (0 when it accepts nothing).
  * @throws OmaiError with code `value` for a probability outside [0, 1].
  * @concept best-of-n
+ * @index function Large-n limit of verifier-selection accuracy.
  * @example
  * ```ts
  * import { verifierCeiling } from 'omai-engine/stats'

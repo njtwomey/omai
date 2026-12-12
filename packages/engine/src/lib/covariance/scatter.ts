@@ -259,6 +259,7 @@ export function mEstimatorScatter(x: TensorLike, options: MEstimatorOptions): Sc
  * @param nu - The degrees of freedom.
  * @param p - The number of variables.
  * @returns The weight function.
+ * @index function Student t weight function for robust scatter estimation.
  * @example
  * ```ts
  * import { studentTWeight } from 'omai-engine/covariance'
@@ -276,6 +277,7 @@ export function studentTWeight(nu: number, p: number): (squaredDistance: number)
  *
  * @param c - The distance beyond which weight falls (c > 0).
  * @returns The weight function.
+ * @index function Huber weight function for robust scatter estimation.
  * @example
  * ```ts
  * import { huberWeight } from 'omai-engine/covariance'

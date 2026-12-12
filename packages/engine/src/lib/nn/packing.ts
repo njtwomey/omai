@@ -99,6 +99,7 @@ export function packSequences(lengths: readonly number[], seqLen: number, method
  *
  * @param rows - The packed sequences.
  * @returns Counts of `padding` cells, real `tokens` and `cutOff` tokens.
+ * @index function Padding and attention costs of a sequence packing.
  * @example
  * ```ts
  * import { packingCosts, packSequences } from 'omai-engine/nn'
@@ -136,6 +137,7 @@ export function packingCosts(rows: readonly (readonly PackedCell[])[]): {
  * @param row - One sequence of cells, from {@link packSequences}.
  * @param options - `causal` (default true) and `sameDocument` (default true).
  * @returns A boolean tensor `[L, L]`, true where the query may attend to the key; see {@link attentionMask}.
+ * @index function Attention mask separating documents packed into one sequence.
  * @example
  * ```ts
  * import { documentAttentionMask, packSequences } from 'omai-engine/nn'

@@ -39,15 +39,22 @@ Computational geometry: distances and metrics (scipy.spatial.distance), convex h
 - function `circularHarmonicBasis`: Circular-harmonic steerable filter basis on a centred pixel grid. `src/lib/numerics/geometry/steerable.ts:68` `omai-engine/numerics/geometry`
 - function `clebschGordan`: Real Clebsch-Gordan coupling tensor, the rotation-invariant array of three degrees. `src/lib/numerics/geometry/spherical.ts:218` `omai-engine/numerics/geometry`
 - function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:184` `omai-engine/numerics/geometry`
-- function `e2KernelBasis`: Steerable kernel basis between two field types for a plane group. `src/lib/numerics/geometry/steerable-kernels.ts:271` `omai-engine/numerics/geometry`
+- function `directSum`: Direct sum of steerable field types. `src/lib/numerics/geometry/steerable-kernels.ts:170` `omai-engine/numerics/geometry`
+- function `e2KernelBasis`: Steerable kernel basis between two field types for a plane group. `src/lib/numerics/geometry/steerable-kernels.ts:276` `omai-engine/numerics/geometry`
 - function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:243` `omai-engine/numerics/geometry`
 - function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:419` `omai-engine/numerics/geometry`
 - function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:90` `omai-engine/numerics/geometry`
 - function `parseIrreps`: Parse an irrep string like '8x0e + 4x1o' into blocks and a dimension. `src/lib/numerics/geometry/spherical.ts:283` `omai-engine/numerics/geometry`
 - function `poincareDistance`: Poincare-ball distance, differentiable. `src/lib/numerics/geometry/hyperbolic.ts:156` `omai-engine/numerics/geometry`
+- function `regularRepresentation`: Regular representation of a cyclic group. `src/lib/numerics/geometry/steerable-kernels.ts:142` `omai-engine/numerics/geometry`
+- function `rotateIrreps`: Rotate features laid out by irreducible representations. `src/lib/numerics/geometry/spherical.ts:376` `omai-engine/numerics/geometry`
+- function `rotationRepresentation`: Two-dimensional rotation irrep of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:105` `omai-engine/numerics/geometry`
+- function `signRepresentation`: Sign field type of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:85` `omai-engine/numerics/geometry`
 - function `sphericalHarmonics`: Real spherical harmonics of directions, differentiable. `src/lib/numerics/geometry/spherical.ts:83` `omai-engine/numerics/geometry`
 - function `steerCoefficients`: Steer circular-harmonic filter coefficients to an angle. `src/lib/numerics/geometry/steerable.ts:120` `omai-engine/numerics/geometry`
+- function `steerableKernel`: Steerable convolution kernel from weights on a basis. `src/lib/numerics/geometry/steerable-kernels.ts:355` `omai-engine/numerics/geometry`
 - function `tensorProduct`: Equivariant tensor product of two irrep feature vectors via Clebsch-Gordan. `src/lib/numerics/geometry/spherical.ts:324` `omai-engine/numerics/geometry`
+- function `trivialRepresentation`: Trivial field type of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:69` `omai-engine/numerics/geometry`
 - function `wignerD`: Wigner D-matrix of a rotation in the real spherical-harmonic basis. `src/lib/numerics/geometry/spherical.ts:180` `omai-engine/numerics/geometry`
 
 ## numerics/interpolate
@@ -80,6 +87,7 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:216` `omai-engine/numerics/linalg`
 - function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:181` `omai-engine/numerics/linalg`
 - function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:289` `omai-engine/numerics/linalg`
+- function `pivotedCholesky`: Partial pivoted Cholesky factorisation, a low-rank preconditioner. `src/lib/numerics/linalg/cholesky.ts:457` `omai-engine/numerics/linalg`
 - function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:134` `omai-engine/numerics/linalg`
 - function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:151` `omai-engine/numerics/linalg`
 - function `subspaceAngles`: Principal angles between two column spaces, accurate for small angles. `src/lib/numerics/linalg/orthogonalisation.ts:160` `omai-engine/numerics/linalg`
@@ -116,6 +124,7 @@ Sparse linear algebra, scipy.sparse style: compressed sparse row matrices and li
 - function `batchedCg`: Block conjugate gradients returning each column's Lanczos tridiagonal. `src/lib/numerics/sparse/batched-cg.ts:215` `omai-engine/numerics/sparse`
 - function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:244` `omai-engine/numerics/sparse`
 - function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:526` `omai-engine/numerics/sparse`
+- function `slqLogdet`: Log-determinant by stochastic Lanczos quadrature. `src/lib/numerics/sparse/batched-cg.ts:269` `omai-engine/numerics/sparse`
 
 - structure `csr`: Compressed sparse row matrix from a dense matrix or its arrays. `src/lib/numerics/sparse/csr.ts:72` `omai-engine/numerics/sparse`
 
@@ -125,9 +134,11 @@ Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage
 
 - function `beamSearch`: Beam search over a label tree: top labels from few scores. `src/lib/numerics/spatial/label-tree.ts:173` `omai-engine/numerics/spatial`
 - function `binaryCodes`: Binary embedding codes: sign bits packed 32 to a word. `src/lib/numerics/spatial/binary-codes.ts:55` `omai-engine/numerics/spatial`
-- function `hammingSimilarities`: Hamming similarity of binary codes: bits that agree, by XOR and popcount. `src/lib/numerics/spatial/binary-codes.ts:112` `omai-engine/numerics/spatial`
+- function `hammingSimilarities`: Hamming similarity of binary codes: bits that agree, by XOR and popcount. `src/lib/numerics/spatial/binary-codes.ts:113` `omai-engine/numerics/spatial`
 - function `kNearest`: Exact k nearest neighbours by brute force. `src/lib/numerics/spatial/brute.ts:176` `omai-engine/numerics/spatial`
 - function `labelTree`: Balanced 2-means tree over label vectors for extreme classification. `src/lib/numerics/spatial/label-tree.ts:93` `omai-engine/numerics/spatial`
+- function `rescore`: Rescoring pass of binary-code retrieval. `src/lib/numerics/spatial/binary-codes.ts:148` `omai-engine/numerics/spatial`
+- function `unpackCodes`: Binary codes unpacked to plus or minus one coordinates. `src/lib/numerics/spatial/binary-codes.ts:84` `omai-engine/numerics/spatial`
 
 - structure `kdTree`: KD tree for nearest-neighbour and radius queries. `src/lib/numerics/spatial/trees.ts:407` `omai-engine/numerics/spatial`
 
@@ -139,4 +150,5 @@ Special functions as differentiable elementwise operations, scipy.special style:
 - function `erf`: Error function family: erf, erfc, erfinv. `src/lib/numerics/special/erf.ts:38` `omai-engine/numerics/special`
 - function `gamma`: Gamma function, differentiable; its log, digamma and beta live beside it. `src/lib/numerics/special/gamma.ts:54` `omai-engine/numerics/special`
 - function `gammainc`: Regularised lower incomplete gamma function. `src/lib/numerics/special/incomplete.ts:96` `omai-engine/numerics/special`
+- function `logisticNormalMean`: Mean of the logistic function under a Gaussian. `src/lib/numerics/special/logistic.ts:284` `omai-engine/numerics/special`
 - function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:69` `omai-engine/numerics/special`

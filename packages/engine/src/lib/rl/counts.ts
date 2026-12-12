@@ -64,6 +64,7 @@ export interface TransitionCounts {
  * @returns The table with every count zero.
  * @throws OmaiError with code `value` unless both sizes are positive integers.
  * @concept model-based-rl
+ * @index function Empty transition count table.
  * @example
  * ```ts
  * import { transitionCounts } from 'omai-engine/rl'
@@ -241,6 +242,7 @@ export interface RmaxOptions {
  * @throws OmaiError with code `value` when `visitThreshold` is below 1.
  * @concept model-based-rl
  * @reference Brafman and Tennenholtz (2002), R-max, a general polynomial time algorithm for near-optimal reinforcement learning.
+ * @index function R-max optimistic model built from transition counts.
  * @example
  * ```ts
  * import { addTransition, rmaxMdp, transitionCounts } from 'omai-engine/rl'

@@ -38,6 +38,7 @@ export interface ShortestHalf {
  * @param h - How many the window must hold (default floor(n / 2) + 1, so that it holds more than half).
  * @returns The window.
  * @throws OmaiError with code `value` for no values or an `h` that is not an integer between 1 and n.
+ * @index function Shortest window holding h of the values, and its midpoint.
  * @example
  * ```ts
  * import { shortestHalf } from 'omai-engine/linear'
@@ -214,6 +215,7 @@ export function lmsAlgorithm(design: Design, options: LmsOptions = {}, key: Key 
  * @param n - The rows.
  * @param p - The coefficients, intercept included.
  * @returns The scale.
+ * @index function Error scale implied by a least-median-of-squares fit.
  * @example
  * ```ts
  * import { lmsScale } from 'omai-engine/linear'

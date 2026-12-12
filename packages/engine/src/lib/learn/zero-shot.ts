@@ -203,6 +203,7 @@ const add2 = (a: Value, b: Value): Value => sub(a, mul(b, -1))
  * @param gamma - The amount to subtract.
  * @returns The calibrated scores.
  * @concept zero-shot-learning
+ * @index function Calibrated stacking for generalised zero-shot classification.
  * @example
  * ```ts
  * import { calibratedStacking } from 'omai-engine/learn'

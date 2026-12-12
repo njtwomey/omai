@@ -444,6 +444,7 @@ export interface PivotedCholesky {
  * @param options - The rank and a tolerance on the remaining diagonal.
  * @returns The factor, the pivots and the residual diagonal.
  * @throws OmaiError with code `shape` for a matrix that is not square.
+ * @index function Partial pivoted Cholesky factorisation, a low-rank preconditioner.
  * @example
  * ```ts
  * import { pivotedCholesky } from 'omai-engine/numerics/linalg'

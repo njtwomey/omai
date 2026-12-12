@@ -64,6 +64,7 @@ export interface HierarchicalOption {
  * @returns The option with the limit.
  * @throws OmaiError with code `value` when `k` is not a positive integer.
  * @concept options-framework
+ * @index function Option that stops after at most k steps.
  * @example
  * ```ts
  * import { primitiveOptions, timeLimitedOption } from 'omai-engine/agents'

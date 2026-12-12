@@ -305,5 +305,9 @@ export function ecod(hyper: Partial<EcodHyper> = {}): Estimator<EcodHyper, Fitte
   )
 }
 
-/** COPOD: the same score as {@link ecod}, under the name of the earlier paper (Li et al. 2020). */
+/**
+ * COPOD: the same score as {@link ecod}, under the name of the earlier paper (Li et al. 2020).
+ *
+ * @index estimator COPOD outlier detection (the ECOD score).
+ */
 export const copod: typeof ecod = ecod

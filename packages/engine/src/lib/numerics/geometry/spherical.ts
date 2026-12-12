@@ -362,6 +362,7 @@ export function tensorProduct(x: TensorLike, y: TensorLike, irrepsX: Irreps, irr
  * @returns The transformed features, the same shape.
  * @throws OmaiError with code `shape` when the last axis does not match the irreps.
  * @concept spherical-harmonics
+ * @index function Rotate features laid out by irreducible representations.
  * @example
  * ```ts
  * import { parseIrreps, rotateIrreps } from 'omai-engine/numerics/geometry'

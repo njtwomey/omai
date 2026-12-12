@@ -17,3 +17,4 @@ Gaussian processes: regression over any kernel with the exact log marginal likel
 - algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:285` `omai-engine/gp`
 
 - table `svgpLikelihoods`: Likelihoods of the variational GP: Gaussian, Bernoulli, Poisson, Student-t, ordinal. `src/lib/gp/svgp-likelihood.ts:317` `omai-engine/gp`
+- table `tippingRvm`: Tipping's flat-hyperprior settings for the relevance vector machine. `src/lib/gp/relevance-vector.ts:273` `omai-engine/gp`

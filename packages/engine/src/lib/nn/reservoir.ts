@@ -256,6 +256,7 @@ export function esnFit(res: Reservoir, inputs: TensorLike, targets: TensorLike, 
  * @returns The predictions `[T, k]`.
  * @throws OmaiError with code `shape` for inputs that do not match the reservoir.
  * @concept recurrent-networks
+ * @index function Teacher-forced readout of an echo state network.
  * @example
  * ```ts
  * import { esnFit, esnPredict, reservoir } from 'omai-engine/nn'

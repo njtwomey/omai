@@ -250,6 +250,7 @@ export interface MultiTaskOptions extends CagradOptions, PcGradOptions {
  * @returns The direction, and the task weights where the rule has them (the given or equal ones for the sum and the mean).
  * @throws OmaiError with code `value` for no gradients or a wrong number of weights, `shape` for gradients of different sizes.
  * @concept multi-task-learning
+ * @index function Combine several task gradients by a named rule.
  * @example
  * ```ts
  * import { combineGradients } from 'omai-engine/optim'
@@ -281,6 +282,7 @@ export function combineGradients(grads: readonly TaskGradient[], options: MultiT
  * @returns The transformation.
  * @throws OmaiError with code `value` when the gradient it is given is not an array of task gradients.
  * @concept multi-task-learning
+ * @index function Gradient transformation combining per-task gradients.
  * @example
  * ```ts
  * import { multiTaskGradient } from 'omai-engine/optim'

@@ -47,6 +47,7 @@ export interface OnlineSoftmaxState {
  * @param batch - Leading batch dimensions (default none).
  * @returns The empty state: maximum minus infinity, normaliser and accumulator zero.
  * @concept flash-attention
+ * @index function Initial state of online softmax attention.
  * @example
  * ```ts
  * import { onlineSoftmaxInit } from 'omai-engine/nn'
@@ -122,6 +123,7 @@ export function onlineSoftmaxMerge(
  * @param state - The state.
  * @returns The output `[..., n, dv]`.
  * @concept flash-attention
+ * @index function Attention output of an online softmax state.
  * @example
  * ```ts
  * import { onlineSoftmaxInit, onlineSoftmaxOutput } from 'omai-engine/nn'

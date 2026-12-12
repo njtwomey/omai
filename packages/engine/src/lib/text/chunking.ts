@@ -63,6 +63,7 @@ export function chunkSpans(length: number, options: ChunkOptions): [number, numb
  * @returns One array of tokens per chunk, in order.
  * @throws OmaiError with code `value` as {@link chunkSpans}.
  * @concept retrieval
+ * @index function Tokens of each text chunk.
  * @example
  * ```ts
  * import { chunkTokens } from 'omai-engine/text'

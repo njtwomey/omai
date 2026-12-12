@@ -84,6 +84,15 @@ const promote = (v: Value): { readonly value: Value; readonly batched: boolean }
 /**
  * A neural process: an encoder, an aggregator, an optional latent variable and a decoder. The parameters live outside
  * the object, in `params`, and `apply` takes them, so `grad` and optimisers work on them directly.
+ *
+ * @example
+ * ```ts
+ * import { NeuralProcess } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * const model = new NeuralProcess({ xDim: 1, yDim: 1, hidden: 8, key: key(0) })
+ * const context = { x: [[0], [1]], y: [[0], [1]] }
+ * model.apply(model.params, context, [[0.5], [2], [3]]).mean.shape // => [3, 1]
+ * ```
  */
 export class NeuralProcess {
   readonly xDim: number
@@ -244,6 +253,7 @@ export function neuralProcess(options: NeuralProcessOptions): NeuralProcess {
  * @param prior - The Gaussian given the context.
  * @returns `KL(posterior || prior)` per task, `[b]` (a scalar for one task).
  * @concept meta-learning
+ * @index function KL divergence between two diagonal Gaussian latents.
  * @example
  * ```ts
  * import { latentKl } from 'omai-engine/nn'

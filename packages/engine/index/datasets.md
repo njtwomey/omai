@@ -11,8 +11,13 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - module `densities.ts` (file): Two-dimensional target densities with exact log densities, for MCMC, flows and diffusion models. `src/lib/datasets/densities.ts:1` `omai-engine/datasets`
 - module `precision-graphs.ts` (file): Gaussian graphical models with a known sparse precision matrix, optionally nonparanormal. `src/lib/datasets/precision-graphs.ts:1` `omai-engine/datasets`
 
+- function `episodeSampler`: Sampler of few-shot episodes for episodic training. `src/lib/datasets/episodes.ts:147` `omai-engine/datasets`
 - function `fewShotEpisode`: A few-shot episode: ways, shots and queries drawn from a labelled dataset. `src/lib/datasets/episodes.ts:62` `omai-engine/datasets`
+- function `fewShotEpisodes`: Several few-shot episodes drawn from one dataset. `src/lib/datasets/episodes.ts:121` `omai-engine/datasets`
+- function `fewShotTasks`: Sampler of few-shot tasks from a task distribution. `src/lib/datasets/task-distributions.ts:109` `omai-engine/datasets`
 - function `loadDataset`: Make or load a registry entry's data synchronously. `src/lib/datasets/registry.ts:345` `omai-engine/datasets`
+- function `promptGradientDescent`: Gradient descent on each prompt's context, evaluated at its query. `src/lib/datasets/in-context-regression.ts:153` `omai-engine/datasets`
+- function `promptRidge`: Ridge regression on each prompt's context, evaluated at its query. `src/lib/datasets/in-context-regression.ts:127` `omai-engine/datasets`
 - function `whereDatasets`: Registry entries matching kind, modality, size or free text. `src/lib/datasets/registry.ts:269` `omai-engine/datasets`
 
 - structure `Density`: A 2-D target with exact log density and sampler, for samplers and flows. `src/lib/datasets/densities.ts:51` `omai-engine/datasets`
@@ -38,12 +43,15 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - dataset `hyphenationWords`: English words with their hyphenation points, one tag per letter (Moby Hyphenator sample). `src/lib/datasets/hyphenation.ts:39` `omai-engine/datasets`
 - dataset `latentFactors`: Blobs or squares from position, scale and orientation factors with the grid of levels. `src/lib/datasets/latent-factors.ts:92` `omai-engine/datasets`
 - dataset `linearRegressionPrompts`: Real-valued in-context linear regression prompts, tokens and targets. `src/lib/datasets/in-context-regression.ts:74` `omai-engine/datasets`
+- dataset `majorityTask`: Sequence task: predict the most frequent symbol. `src/lib/datasets/sequence-tasks.ts:434` `omai-engine/datasets`
 - dataset `makeBlobs`: Gaussian blobs at given centres, counts and spreads (make_blobs). `src/lib/datasets/classification.ts:220` `omai-engine/datasets`
 - dataset `makeContextualSbm`: Contextual block model by community sizes and edge probabilities. `src/lib/datasets/graphs.ts:201` `omai-engine/datasets`
 - dataset `makeRegression`: Linear regression problem, like sklearn make_regression. `src/lib/datasets/regression.ts:305` `omai-engine/datasets`
 - dataset `moons`: Two interleaving half circles. `src/lib/datasets/classification.ts:517` `omai-engine/datasets`
 - dataset `multiViewImages`: Posed multi-view images of a small scene, with held-out views. `src/lib/datasets/multiview.ts:240` `omai-engine/datasets`
 - dataset `ordinalRatings`: Ratings from 1 to 5 of items by raters, with ordered probit truth. `src/lib/datasets/ranking.ts:178` `omai-engine/datasets`
+- dataset `oscillatorRegimes`: Series switching between oscillation periods, with the true regimes. `src/lib/datasets/oscillator-regimes.ts:48` `omai-engine/datasets`
+- dataset `permutationComposition`: Sequence task: compose permutations. `src/lib/datasets/sequence-tasks.ts:510` `omai-engine/datasets`
 - dataset `pinwheel`: Pinwheel arms labelled by arm, with the exact posterior. `src/lib/datasets/classification.ts:819` `omai-engine/datasets`
 - dataset `pinwheelDensity`: Pinwheel of swirled elongated Gaussians. `src/lib/datasets/densities.ts:243` `omai-engine/datasets`
 - dataset `ringDensity`: Concentric rings with exact log density and sampler. `src/lib/datasets/densities.ts:89` `omai-engine/datasets`

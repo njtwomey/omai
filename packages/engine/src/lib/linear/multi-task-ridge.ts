@@ -67,6 +67,7 @@ export interface TaskData extends LearnData {
  * @param task - The task of each row `[n]`.
  * @returns The data, as `multiTaskRidge` takes it.
  * @concept multi-task-learning
+ * @index function Data of several tasks in one table.
  * @example
  * ```ts
  * import { taskData } from 'omai-engine/linear'
@@ -272,6 +273,7 @@ const MULTI_TASK_RIDGE_DEFAULTS: MultiTaskRidgeHyper = {
  * @returns The problem; its minimiser is the solution of {@link multiTaskRidge}.
  * @throws OmaiError with code `value` for non-positive penalties or data without targets or tasks.
  * @concept multi-task-learning
+ * @index function Soft-sharing multi-task ridge as a smooth problem.
  * @example
  * ```ts
  * import { multiTaskRidgeProblem, taskData } from 'omai-engine/linear'
@@ -453,6 +455,7 @@ export interface MultiTaskRidgePath {
  * @returns The solution at each penalty.
  * @throws OmaiError with code `value` for non-positive penalties or data without targets or tasks.
  * @concept multi-task-learning
+ * @index function Multi-task ridge coefficients along a path of task penalties.
  * @example
  * ```ts
  * import { multiTaskRidgePath, taskData } from 'omai-engine/linear'

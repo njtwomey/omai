@@ -314,6 +314,7 @@ function subset(data: CoxData, rows: Int32Array): CoxData {
  * @param options - The path options, `folds`, `criterion` and `key`.
  * @returns The penalties, the mean and standard error of the scores, the best and one-standard-error penalties and the whole-sample path.
  * @throws OmaiError with code `value` when there are fewer events than folds.
+ * @index function Cross-validated penalty choice for the Cox path.
  * @example
  * ```ts
  * import { coxData, cvCoxPath } from 'omai-engine/survival'

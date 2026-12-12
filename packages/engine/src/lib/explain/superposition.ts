@@ -185,6 +185,7 @@ export function superpositionAlgorithm(
  *
  * @param weights - The projection `[hidden, features]`, column i the direction of feature i.
  * @returns One value per feature.
+ * @index function Share of a dimension each feature has in superposition.
  * @example
  * ```ts
  * import { featureDimensionality } from 'omai-engine/explain'

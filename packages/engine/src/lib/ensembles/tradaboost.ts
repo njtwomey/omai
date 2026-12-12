@@ -42,6 +42,7 @@ export interface TransferData extends LearnData {
  * @param domain - 0 for each source row and 1 for each target row `[n]`.
  * @returns The data, as `trAdaBoostClassifier` takes it.
  * @concept transfer-learning
+ * @index function Source and target domain data in one table for TrAdaBoost.
  * @example
  * ```ts
  * import { transferData } from 'omai-engine/ensembles'

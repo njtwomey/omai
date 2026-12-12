@@ -6,17 +6,25 @@ The reinforcement-learning agents, constructables over the contracts of `rl`: ta
 
 - function `best-of-n.ts` (file): Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:1` `omai-engine/agents`
 
-- function `bestOfN`: Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:175` `omai-engine/agents`
+- function `bestOfN`: Best-of-n selection law over a finite pool, with its KL from the pool. `src/lib/agents/best-of-n.ts:177` `omai-engine/agents`
+- function `bestOfNKlBound`: KL divergence of best-of-n sampling from the base distribution. `src/lib/agents/best-of-n.ts:148` `omai-engine/agents`
+- function `bestOfNRankWeights`: Probability that the best of n candidates has each rank. `src/lib/agents/best-of-n.ts:112` `omai-engine/agents`
+- function `bitFlippingFeatures`: Goal-conditioned Q-learning features for the bit-flipping task. `src/lib/agents/goal-conditioned.ts:272` `omai-engine/agents`
 - function `controlModelFromNetworks`: A control model whose dynamics are an ensemble of fitted networks. `src/lib/agents/learned-dynamics.ts:98` `omai-engine/agents`
 - function `daggerPolicy`: The learner's policy from a DAgger state. `src/lib/agents/imitation.ts:226` `omai-engine/agents`
 - function `empiricalMdp`: The count model of a transition dataset as a tabular MDP. `src/lib/agents/offline-tabular.ts:153` `omai-engine/agents`
-- function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:488` `omai-engine/agents`
+- function `exactReturnDistribution`: Exact return distributions of a small acyclic process under a policy. `src/lib/agents/distributional-td.ts:491` `omai-engine/agents`
 - function `groupAdvantages`: Group-relative advantages of GRPO: rewards standardised within each prompt's group. `src/lib/agents/group-relative.ts:78` `omai-engine/agents`
 - function `mirrorDescentPolicyStep`: One mirror-descent policy step on the advantages of a reward. `src/lib/agents/adversarial-imitation.ts:61` `omai-engine/agents`
+- function `returnDistribution`: Learned return distribution of a state-action pair. `src/lib/agents/distributional-td.ts:212` `omai-engine/agents`
+- function `returnDistributionDistance`: 1-Wasserstein distance between two return distributions. `src/lib/agents/distributional-td.ts:110` `omai-engine/agents`
+- function `returnDistributionFrom`: Return distribution built from values and their masses. `src/lib/agents/distributional-td.ts:59` `omai-engine/agents`
 - function `selectQuery`: Next pair to ask a rater about: least sure, most informative or most volume removed. `src/lib/agents/preference-reward.ts:225` `omai-engine/agents`
+- function `subgoalValues`: Top-level subgoal values of a two-level agent. `src/lib/agents/two-level.ts:318` `omai-engine/agents`
 - function `tabularBehaviourCloning`: Behaviour cloning of a tabular dataset: the most frequent action in each state. `src/lib/agents/offline-tabular.ts:354` `omai-engine/agents`
 - function `tabularIql`: Tabular implicit Q-learning on a transition dataset, with its policy. `src/lib/agents/offline-tabular.ts:329` `omai-engine/agents`
-- function `tilted`: KL-regularised optimum over a pool: base times exp(score / beta), with its KL. `src/lib/agents/best-of-n.ts:223` `omai-engine/agents`
+- function `tilted`: KL-regularised optimum over a pool: base times exp(score / beta), with its KL. `src/lib/agents/best-of-n.ts:225` `omai-engine/agents`
+- function `timeLimitedOption`: Option that stops after at most k steps. `src/lib/agents/hierarchical.ts:76` `omai-engine/agents`
 - function `trpoLineSearch`: TRPO's backtracking line search with every trial returned. `src/lib/agents/policy-gradient.ts:514` `omai-engine/agents`
 
 - estimator `fitDynamicsEnsemble`: Fit an ensemble of dynamics networks to transitions and return a control model. `src/lib/agents/learned-dynamics.ts:215` `omai-engine/agents`
@@ -28,14 +36,14 @@ The reinforcement-learning agents, constructables over the contracts of `rl`: ta
 
 - table `banditStrategies`: Bandit strategies as one slot. `src/lib/agents/bandits.ts:938` `omai-engine/agents`
 
-- agent `categoricalTd`: Tabular categorical TD: return distributions on fixed atoms. `src/lib/agents/distributional-td.ts:411` `omai-engine/agents`
+- agent `categoricalTd`: Tabular categorical TD: return distributions on fixed atoms. `src/lib/agents/distributional-td.ts:414` `omai-engine/agents`
 - agent `dqn`: Deep Q-network agent. `src/lib/agents/value-based.ts:300` `omai-engine/agents`
 - agent `dreamer`: Dreamer world-model agent. `src/lib/agents/model-based.ts:488` `omai-engine/agents`
 - agent `mctsAgent`: Monte Carlo tree search planning agent. `src/lib/agents/planning.ts:297` `omai-engine/agents`
 - agent `ppo`: Proximal policy optimisation; REINFORCE, A2C and TRPO beside it. `src/lib/agents/policy-gradient.ts:725` `omai-engine/agents`
 - agent `psrlAgent`: PSRL: one posterior MDP per episode, solved by finite-horizon backward induction. `src/lib/agents/episodic-exploration.ts:286` `omai-engine/agents`
 - agent `qLearning`: Tabular Q-learning; SARSA and Dyna-Q beside it. `src/lib/agents/tabular.ts:253` `omai-engine/agents`
-- agent `quantileTd`: Tabular quantile TD: the return distribution of every state-action pair. `src/lib/agents/distributional-td.ts:348` `omai-engine/agents`
+- agent `quantileTd`: Tabular quantile TD: the return distribution of every state-action pair. `src/lib/agents/distributional-td.ts:351` `omai-engine/agents`
 - agent `rmaxAgent`: R-max: optimistic absorbing model for unknown pairs, finite-horizon plan per episode. `src/lib/agents/episodic-exploration.ts:164` `omai-engine/agents`
 - agent `twoLevelAgent`: Two-level subgoal agent: SMDP Q-learning above, model skills or a learnt table below. `src/lib/agents/two-level.ts:138` `omai-engine/agents`
 - agent `ucb1`: UCB1 bandit agent; Thompson and EXP3 beside it. `src/lib/agents/bandits.ts:219` `omai-engine/agents`

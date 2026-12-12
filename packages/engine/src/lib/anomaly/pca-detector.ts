@@ -86,6 +86,7 @@ const WHO = 'pcaDetector'
  * @param confidence - The confidence level (default 0.99).
  * @returns The limit, 0 when nothing is discarded.
  * @throws OmaiError with code `value` for a confidence outside (0, 1).
+ * @index function Jackson-Mudholkar control limit for PCA squared prediction error.
  * @example
  * ```ts
  * import { jacksonMudholkarLimit } from 'omai-engine/anomaly'
@@ -113,6 +114,7 @@ export function jacksonMudholkarLimit(residualVariances: readonly number[], conf
  * @param confidence - The confidence level (default 0.99).
  * @returns The limit.
  * @throws OmaiError with code `value` unless 1 <= k < n, or for a confidence outside (0, 1).
+ * @index function Hotelling T-squared control limit for a new observation.
  * @example
  * ```ts
  * import { hotellingLimit } from 'omai-engine/anomaly'

@@ -424,6 +424,7 @@ export function spectralMixtureKernel(options: SpectralMixtureOptions): Kernel {
  * @param s - Frequencies.
  * @param lengthScale - The length scale (default 1).
  * @returns The density at each frequency.
+ * @index function Spectral density of the squared-exponential kernel.
  * @example
  * ```ts
  * import { rbfSpectralDensity } from 'omai-engine/kernels'
@@ -442,6 +443,7 @@ export function rbfSpectralDensity(s: TensorLike, lengthScale = 1): Tensor {
  * @param s - Frequencies.
  * @param options - The smoothness nu (default 1.5) and the length scale (default 1).
  * @returns The density at each frequency.
+ * @index function Spectral density of the Matérn kernel.
  * @example
  * ```ts
  * import { maternSpectralDensity } from 'omai-engine/kernels'
@@ -469,6 +471,7 @@ export function maternSpectralDensity(
  * @param s - Frequencies.
  * @param options - The weights, mean frequencies and spectral scales of the components, `[Q]` each.
  * @returns The density at each frequency.
+ * @index function Spectral density of a spectral mixture kernel.
  * @example
  * ```ts
  * import { spectralMixtureDensity } from 'omai-engine/kernels'

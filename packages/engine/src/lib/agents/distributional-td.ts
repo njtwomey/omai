@@ -48,6 +48,7 @@ export interface ReturnDistribution {
  * @returns The distribution with its mean, CDF and quantile function.
  * @throws OmaiError with code `shape` for lists of different lengths or none, and `value` for a negative or non-finite mass or value.
  * @concept distributional-rl
+ * @index function Return distribution built from values and their masses.
  * @example
  * ```ts
  * import { returnDistributionFrom } from 'omai-engine/agents'
@@ -99,6 +100,7 @@ export function returnDistributionFrom(
  * @param b - Another.
  * @returns The distance.
  * @concept distributional-rl
+ * @index function 1-Wasserstein distance between two return distributions.
  * @example
  * ```ts
  * import { returnDistributionDistance, returnDistributionFrom } from 'omai-engine/agents'
@@ -196,6 +198,7 @@ function readPair(state: DistributionalTdState, i: number): ReturnDistribution {
  * @returns The distribution, with its mean, CDF and quantile function.
  * @throws OmaiError with code `value` for a pair outside the table.
  * @concept distributional-rl
+ * @index function Learned return distribution of a state-action pair.
  * @example
  * ```ts
  * import { quantileTd, returnDistribution } from 'omai-engine/agents'

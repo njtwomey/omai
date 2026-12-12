@@ -39,6 +39,7 @@ export interface ExtendedVocabulary {
  * @param vocab - The fixed vocabulary; a word's id is the position of its first occurrence.
  * @param source - The source tokens.
  * @returns The extended words, the id of every source token and the number of added words.
+ * @index function Vocabulary extended with a source's out-of-vocabulary words.
  * @example
  * ```ts
  * import { extendedVocabulary } from 'omai-engine/nn'

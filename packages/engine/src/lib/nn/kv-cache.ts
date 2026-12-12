@@ -64,6 +64,7 @@ function perTokenLayer(shape: CacheShape, attention: CacheAttention | undefined)
  * @returns The count of numbers per token.
  * @throws OmaiError with code `value` for non-positive sizes or key-value heads that do not divide the query heads.
  * @concept kv-cache
+ * @index function Numbers a key-value cache stores per token.
  * @example
  * ```ts
  * import { kvCacheValuesPerToken } from 'omai-engine/nn'

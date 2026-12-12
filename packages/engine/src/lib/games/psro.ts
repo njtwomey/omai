@@ -162,6 +162,7 @@ export function psroAlgorithm(game: NormalFormGame, options: PsroAlgorithmOption
  * @param options - Rounds, meta-solver, starting population, oracle and tracing.
  * @returns The final state and the NashConv of its strategy against itself.
  * @concept policy-space-response-oracles
+ * @index function Policy-space response oracles, run for a number of rounds.
  * @example
  * ```ts
  * import { psro, rockPaperScissors } from 'omai-engine/games'

@@ -96,6 +96,7 @@ export class LinearSelfAttention extends Module<Value, Value> {
  * @param options - Heads, queries and scale as {@link LinearSelfAttention}; the key is folded by the layer.
  * @returns The stack.
  * @concept modules
+ * @index module Stack of linear self-attention layers for in-context regression.
  * @example
  * ```ts
  * import { linearSelfAttentionStack } from 'omai-engine/nn'
@@ -126,6 +127,7 @@ export function linearSelfAttentionStack(
  * @param tokens - Tokens after the layers `[batch, tokens, dim]`.
  * @returns The last coordinate of the last token, `[batch]`.
  * @concept modules
+ * @index function Prediction read from a prompt's query token.
  * @example
  * ```ts
  * import { queryReadout } from 'omai-engine/nn'
@@ -150,6 +152,7 @@ export function queryReadout(tokens: Value): Value {
  * @param options - The number of layers (default 1) and the step size of each (default 0.1).
  * @returns The parameter tree for the stack.
  * @concept modules
+ * @index function Linear self-attention weights that perform gradient descent.
  * @example
  * ```ts
  * import { linearSelfAttentionStack, lsaGradientDescent, queryReadout } from 'omai-engine/nn'

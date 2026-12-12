@@ -153,6 +153,7 @@ const flagShape = (x: Value): number[] => [x.shape[0] ?? 1, ...x.shape.slice(1).
  * @param size - The most rows the pool holds.
  * @param key - Randomness for which samples enter and where.
  * @returns The new pool, at most `size` rows.
+ * @index function CycleGAN replay pool of past generated samples.
  * @example
  * ```ts
  * import { updateReplayPool } from 'omai-engine/nn'

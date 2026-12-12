@@ -84,6 +84,7 @@ function pairSum(x: Float64Array, pairs: PairCounts | undefined, g: number, orde
  * @param options - `binned`: count pairs on this many bins instead of summing every pair (as R's `bw.SJ`, which uses 1000).
  * @returns The estimate.
  * @throws OmaiError with code `value` for fewer than two observations or a pilot bandwidth that is not positive.
+ * @index function Kernel estimate of a density functional for plug-in bandwidths.
  * @example
  * ```ts
  * import { densityFunctional } from 'omai-engine/stats'

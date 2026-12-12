@@ -169,6 +169,7 @@ function encodeValue(
  * @param x - Block inputs `[n, d_in]`.
  * @param code - The sparsity mode (and `k`) it was trained with.
  * @returns The codes `[n, features]`.
+ * @index function Sparse code of a block's inputs under a transcoder.
  * @example
  * ```ts
  * import { transcoderEncode } from 'omai-engine/explain'
@@ -187,6 +188,7 @@ export function transcoderEncode(params: TranscoderParams, x: TensorLike, code: 
  * @param params - The parameters.
  * @param codes - Codes `[n, features]`.
  * @returns The predicted outputs `[n, d_out]`.
+ * @index function Block output a transcoder predicts from its code.
  * @example
  * ```ts
  * import { transcoderDecode } from 'omai-engine/explain'
@@ -341,6 +343,7 @@ export function transcoderAlgorithm(
  * @returns `inputs` `[n, D]` and `outputs` `[n, D]`, `n` the total number of tokens.
  * @throws OmaiError with code `value` for a block the model does not have or an empty corpus.
  * @concept sparse-autoencoders
+ * @index function Feed-forward layer inputs and outputs over a corpus.
  * @example
  * ```ts
  * import { collectMlpActivations, residualModel } from 'omai-engine/explain'
@@ -464,6 +467,16 @@ function jointUnitRows(decoders: readonly (readonly Value[])[]): Value[][] {
  * @param params - The parameters.
  * @param codes - One code per layer `[n, features]`.
  * @returns The predicted output of each layer `[n, d_l]`.
+ * @index function Every layer's outputs predicted by a cross-layer transcoder.
+ * @example
+ * ```ts
+ * import { crossLayerTranscoderDecode } from 'omai-engine/explain'
+ * import { tensor, toArray } from 'omai-engine/tensor'
+ * // One layer with one feature, whose decoder writes (1, 2), and no bias.
+ * const params = { encoders: [], encoderBiases: [], decoders: [[tensor([[1, 2]])]], decoderBiases: [tensor([0, 0])] }
+ * const [out] = crossLayerTranscoderDecode(params, [[[3]]])
+ * toArray(out) // => [[3, 6]]
+ * ```
  */
 export function crossLayerTranscoderDecode(params: CrossLayerTranscoderParams, codes: readonly TensorLike[]): Tensor[] {
   return crossOutputs(

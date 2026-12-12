@@ -101,6 +101,7 @@ export interface FlowBatch {
  * @returns The times in (0, 1).
  * @throws OmaiError with code `value` for a non-positive sd.
  * @concept flow-matching
+ * @index function Batch of times for flow-matching training.
  * @example
  * ```ts
  * import { flowTimes } from 'omai-engine/stochastic'
@@ -125,6 +126,7 @@ export function flowTimes(k: Key, n: number, density: FlowTimeDensity = 'uniform
  * @returns The noise rows in the order of their partners.
  * @throws OmaiError with code `shape` when the batches differ in size.
  * @concept flow-matching
+ * @index function Optimal-transport pairing of noise and data within a minibatch.
  * @example
  * ```ts
  * import { minibatchCoupling } from 'omai-engine/stochastic'

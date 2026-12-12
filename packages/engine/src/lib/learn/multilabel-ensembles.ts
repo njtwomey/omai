@@ -268,6 +268,7 @@ export interface RakelVerbs {
  * @returns The subsets, as lists of label indices.
  * @throws OmaiError with code `value` when an argument is not a positive integer, or `nSets * k` is below the number of
  *   labels (a label would be left out).
+ * @index function Label subsets of a RAkEL multilabel ensemble.
  * @example
  * ```ts
  * import { labelsets } from 'omai-engine/learn'

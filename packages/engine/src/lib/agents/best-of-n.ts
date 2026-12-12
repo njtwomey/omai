@@ -100,6 +100,7 @@ function checkCount(who: string, name: string, value: number): void {
  * @param options - `replacement` (default true).
  * @returns The probabilities by ascending rank `[M]`, summing to 1.
  * @throws OmaiError with code `value` when M or n is not a positive integer or n exceeds M without replacement.
+ * @index function Probability that the best of n candidates has each rank.
  * @example
  * ```ts
  * import { bestOfNRankWeights } from 'omai-engine/agents'
@@ -136,6 +137,7 @@ export function bestOfNRankWeights(
  * @param n - The number of draws (at least 1).
  * @returns The divergence in nats.
  * @throws OmaiError with code `value` when n is below 1.
+ * @index function KL divergence of best-of-n sampling from the base distribution.
  * @example
  * ```ts
  * import { bestOfNKlBound } from 'omai-engine/agents'

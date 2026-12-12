@@ -108,6 +108,7 @@ function horseshoePosterior(y: number, tau: number, sigma: number, grid: number)
  * @throws OmaiError `value` for a non-positive scale, noise or grid below 3, or an inclusion outside (0, 1).
  * @reference C. Carvalho, N. Polson and J. Scott, The horseshoe estimator for sparse signals, Biometrika 97 (2010);
  * T. Park and G. Casella, The Bayesian lasso, JASA 103 (2008).
+ * @index function Posterior of a vector of normal means under a prior.
  * @example
  * ```ts
  * import { normalMeansPosterior } from 'omai-engine/stats'

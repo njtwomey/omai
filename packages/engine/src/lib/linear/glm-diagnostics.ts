@@ -61,6 +61,7 @@ function fittedMeans(fit: GlmFitLike, data: LearnData): Tensor {
  * @param options - `kind`, `key` for the quantile draws, `scaled`.
  * @returns The residuals, a vector with one entry per row.
  * @throws OmaiError `value` for an unknown kind.
+ * @index function Residuals of a fitted generalised linear model.
  * @example
  * ```ts
  * import { glmResiduals, linearModel } from 'omai-engine/linear'
@@ -125,6 +126,7 @@ export interface GlmInfluence {
  * @param data - The data the model was fitted on (features, targets, weights, offset).
  * @param options - `fitIntercept`: whether the model has an intercept (default true).
  * @returns The leverages, standardised residuals and Cook's distances.
+ * @index function Leverage, standardised residuals and Cook's distance of a GLM.
  * @example
  * ```ts
  * import { glmInfluence, linearModel } from 'omai-engine/linear'

@@ -158,6 +158,7 @@ export function successorFeatures(
  * @throws OmaiError with code `shape` when `phi` has not one row per state.
  * @concept successor-representation
  * @reference Barreto et al. (2017), Successor features for transfer in reinforcement learning.
+ * @index function Action-conditioned successor features of a policy.
  * @example
  * ```ts
  * import { actionSuccessorFeatures, tabularMdp } from 'omai-engine/rl'
@@ -334,6 +335,7 @@ export interface ActionSuccessorTdOptions extends Omit<SuccessorTdOptions, 'init
  * @returns The table `[s][a][d]` (`d = nStates` without features).
  * @throws OmaiError with code `value` for a state or action out of range and with code `shape` for mismatched features or policy.
  * @concept successor-representation
+ * @index function TD learning of action-conditioned successor features.
  * @example
  * ```ts
  * import { actionSuccessorTd } from 'omai-engine/rl'

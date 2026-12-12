@@ -86,6 +86,7 @@ const checkLaw = (law: ScalingLaw, who: string): void => {
  * @param n - Parameters.
  * @param d - Training tokens.
  * @returns `E + A / N^alpha + B / D^beta`.
+ * @index function Loss a scaling law predicts for a model and data size.
  * @example
  * ```ts
  * import { scalingLawLoss } from 'omai-engine/stats'
@@ -211,6 +212,7 @@ export function computeOptimal(law: ScalingLaw, flops: number): { n: number; d: 
  * @param loss - The target loss.
  * @returns D, or Infinity when the loss is out of reach at that size (at or below `E + A / N^alpha`).
  * @concept scaling-laws
+ * @index function Training tokens a model needs to reach a loss.
  * @example
  * ```ts
  * import { scalingLawLoss, tokensForLoss } from 'omai-engine/stats'
@@ -298,6 +300,7 @@ const discounted = (unique: number, total: number, rStar: number): number =>
  * @throws OmaiError (`value`) for non-positive U or R*.
  * @reference Muennighoff et al. (2023), Scaling data-constrained language models.
  * @concept scaling-laws
+ * @index function Effective number of tokens when data repeats.
  * @example
  * ```ts
  * import { effectiveTokens } from 'omai-engine/stats'

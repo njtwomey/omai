@@ -474,6 +474,7 @@ function ngboostAlgorithm(data: LearnData, h: NgboostHyper, name: string): Algor
  * @returns `score` `[n]`, and `gradient`, `metric` and `natural`, each `[n, k]`.
  * @throws OmaiError with code `value` for `crps` of a family without it, and `shape` for parameters or targets of the wrong
  *   shape.
+ * @index function NGBoost score, gradient and natural gradient per row.
  * @example
  * ```ts
  * import { ngboostDerivatives } from 'omai-engine/ensembles'

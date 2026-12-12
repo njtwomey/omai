@@ -102,6 +102,7 @@ export interface SteerOptions {
  * @param options - The site, the scale and the positions.
  * @returns A hook for `residualModel.run`.
  * @concept mechanistic-interpretability
+ * @index function Hook adding a steering vector to activations at a site.
  * @example
  * ```ts
  * import { plantedCopyCircuit, residualModel, steer } from 'omai-engine/explain'
@@ -151,6 +152,7 @@ const writesToStream = (site: string): boolean => site === 'embed' || /\.(attn|m
  * @throws OmaiError with code `value` for a zero direction.
  * @concept mechanistic-interpretability
  * @reference Arditi et al. (2024), Refusal in language models is mediated by a single direction.
+ * @index function Hook removing a direction from activations (directional ablation).
  * @example
  * ```ts
  * import { ablateDirection, plantedCopyCircuit, residualModel } from 'omai-engine/explain'
@@ -178,6 +180,7 @@ export function ablateDirection(direction: TensorLike, options: AblateDirectionO
  *
  * @param hooks - Hooks, applied in order.
  * @returns One hook.
+ * @index function Several activation hooks combined into one.
  * @example
  * ```ts
  * import { ablateDirection, composeHooks, plantedCopyCircuit, residualModel, steer } from 'omai-engine/explain'

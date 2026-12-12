@@ -174,6 +174,7 @@ export interface LagrangeState {
  * @param options - The step `rate` of gradient ascent (ignored with `pid`) and the optional PID gains.
  * @returns The new multiplier and integral term.
  * @concept safe-reinforcement-learning
+ * @index function One Lagrange multiplier update from a measured cost.
  * @example
  * ```ts
  * import { lagrangeStep } from 'omai-engine/rl'

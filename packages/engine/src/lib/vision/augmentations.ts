@@ -80,6 +80,7 @@ export interface RandomResizedCropOptions {
  * @throws OmaiError with code `value` for an empty size or ranges that are not ordered inside (0, 1] and (0, infinity).
  * @concept data-augmentation
  * @reference Chen et al. (2020), A simple framework for contrastive learning of visual representations.
+ * @index function Random resized crop augmentation.
  * @example
  * ```ts
  * import { asGenerated, images } from 'omai-engine/data'
@@ -160,6 +161,7 @@ export interface ColourJitterOptions {
  *   a chance outside [0, 1].
  * @concept data-augmentation
  * @reference Chen et al. (2020), A simple framework for contrastive learning of visual representations.
+ * @index function Colour jitter augmentation.
  * @example
  * ```ts
  * import { asGenerated, images } from 'omai-engine/data'
@@ -243,6 +245,7 @@ export interface RandomGreyscaleOptions {
  * @returns The images; `truth.latents.greyscaled` is the `[n]` mask of the images that were turned grey.
  * @throws OmaiError with code `shape` for other channel counts, `value` for a chance outside [0, 1].
  * @concept data-augmentation
+ * @index function Random greyscale augmentation.
  * @example
  * ```ts
  * import { asGenerated, images } from 'omai-engine/data'
@@ -285,6 +288,7 @@ export interface GaussianBlurOptions {
  * @throws OmaiError with code `value` for a bad sigma range, kernel share or chance.
  * @concept data-augmentation
  * @reference Chen et al. (2020), A simple framework for contrastive learning of visual representations.
+ * @index function Random Gaussian blur augmentation.
  * @example
  * ```ts
  * import { asGenerated, images } from 'omai-engine/data'
@@ -337,6 +341,7 @@ export interface SolarizeOptions {
  * @returns The images; `truth.latents.solarized` is the `[n]` mask of the images that were solarised.
  * @throws OmaiError with code `value` for a chance outside [0, 1].
  * @concept data-augmentation
+ * @index function Random solarisation augmentation.
  * @example
  * ```ts
  * import { asGenerated, images } from 'omai-engine/data'
@@ -371,6 +376,7 @@ export type ImagePipeline = (input: Generated<ImageData>, key: Key) => Generated
  * @param key - The key; the views use `foldIn(key, 0)` and `foldIn(key, 1)`.
  * @returns `first` and `second`, each the pipeline's output with its own drawn parameters in `truth.latents`.
  * @concept data-augmentation
+ * @index function Two augmented views of every image for joint-embedding methods.
  * @example
  * ```ts
  * import { asGenerated, images } from 'omai-engine/data'

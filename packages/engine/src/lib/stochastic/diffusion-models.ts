@@ -694,6 +694,7 @@ export function toX0AndNoise(
  * @param sigma - The noise scale.
  * @returns The output a model of that parameterisation would give.
  * @concept diffusion-models
+ * @index function Diffusion model output in a parameterisation from x0 and noise.
  * @example
  * ```ts
  * import { fromX0AndNoise } from 'omai-engine/stochastic'

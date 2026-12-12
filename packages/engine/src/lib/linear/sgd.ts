@@ -69,6 +69,7 @@ export type SgdState = {
  * @param t - The example count, from 1.
  * @param o - `eta0`, `powerT`, `alpha` and `t0` (for the optimal schedule).
  * @returns The learning rate.
+ * @index function Learning rate of an SGD schedule after t examples.
  * @example
  * ```ts
  * import { sgdLearningRate } from 'omai-engine/linear'

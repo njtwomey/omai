@@ -305,6 +305,7 @@ export function twoLevelAgent<O>(env: TabularEnvLike<O>, options: TwoLevelAgentO
  * @param state - The agent state.
  * @returns `Q[s][g]`, the value of pursuing subgoal `g` in state `s`.
  * @concept options-framework
+ * @index function Top-level subgoal values of a two-level agent.
  * @example
  * ```ts
  * import { subgoalValues, twoLevelAgent } from 'omai-engine/agents'

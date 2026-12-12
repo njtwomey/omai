@@ -265,6 +265,7 @@ export interface GatedPixelCnnKernels {
  * @returns The vertical `[1, 1, k, k]`, horizontal `[1, 1, 1, k]` and shift-down `[1, 1, 3, 1]` kernels.
  * @throws OmaiError with code `value` when `kernelSize` is not odd.
  * @reference van den Oord et al. (2016), Conditional image generation with PixelCNN decoders.
+ * @index function Masks of Gated PixelCNN's vertical and horizontal stacks.
  * @example
  * ```ts
  * import { gatedPixelCnnKernels } from 'omai-engine/nn/blocks'

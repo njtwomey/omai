@@ -115,6 +115,7 @@ function parts(tokens: TensorLike): { xs: Value; ys: Value; xq: Value } {
  * @returns The predictions `[batch]`.
  * @throws OmaiError with code `shape` for tokens that are not three-dimensional with a query row.
  * @concept in-context-learning
+ * @index function Ridge regression on each prompt's context, evaluated at its query.
  * @example
  * ```ts
  * import { promptRidge } from 'omai-engine/datasets'
@@ -140,6 +141,7 @@ export function promptRidge(tokens: TensorLike, lambda = 1e-8): Tensor {
  * @returns The predictions `[batch]`.
  * @throws OmaiError with code `shape` for tokens that are not three-dimensional with a query row.
  * @concept in-context-learning
+ * @index function Gradient descent on each prompt's context, evaluated at its query.
  * @example
  * ```ts
  * import { promptGradientDescent } from 'omai-engine/datasets'

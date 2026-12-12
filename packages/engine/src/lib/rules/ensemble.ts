@@ -74,6 +74,7 @@ export type EnsembleRuleListOptions = {
  * @returns The conditions, tree by tree in node order.
  * @throws OmaiError with code `value` for a tree with a categorical split.
  * @concept rule-extraction
+ * @index function Node conditions of an ensemble's trees as literal lists.
  * @example
  * ```ts
  * import { harvestConditions } from 'omai-engine/rules'

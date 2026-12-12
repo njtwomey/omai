@@ -7,8 +7,11 @@ The reinforcement-learning environments, constructables over the contracts of `r
 - structure `models.ts` (file): Differentiable models of control environments for planners. `src/lib/environments/models.ts:1` `omai-engine/environments`
 
 - function `makeBitFlipping`: The bit-flipping goal-conditioned environment, the benchmark of hindsight replay. `src/lib/environments/goal-reaching.ts:305` `omai-engine/environments`
+- function `makeMaximisationBias`: Sutton and Barto's maximisation-bias MDP with a chosen number of branches. `src/lib/environments/prediction.ts:189` `omai-engine/environments`
+- function `shortCorridorReturn`: Expected return of a stochastic policy on the short corridor. `src/lib/environments/short-corridor.ts:91` `omai-engine/environments`
 
 - structure `cartPole`: CartPole-v1 environment definition. `src/lib/environments/classic-control.ts:141` `omai-engine/environments`
+- structure `maximisationBias`: The maximisation-bias MDP, where Q-learning overestimates. `src/lib/environments/prediction.ts:258` `omai-engine/environments`
 - structure `shortCorridor`: The short corridor MDP: the best policy is stochastic. `src/lib/environments/short-corridor.ts:46` `omai-engine/environments`
 
 - table `environmentRegistry`: Tagged registry of every environment, with action and observation kinds. `src/lib/environments/registry.ts:320` `omai-engine/environments`

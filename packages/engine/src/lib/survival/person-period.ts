@@ -68,6 +68,7 @@ export type CensoredRow = 'keep' | 'drop' | 'half'
  * @param options - `censoredRow` (default `'keep'`).
  * @returns The rows, subject by subject.
  * @throws OmaiError with code `value` for edges that are not increasing, and `shape` when `x` does not have a row per subject.
+ * @index function Person-period rows from right-censored survival data.
  * @example
  * ```ts
  * import { personPeriod } from 'omai-engine/survival'
@@ -147,6 +148,7 @@ export interface DiscreteHazardProblemOptions {
  * @param options - `link`, `intervals`, `ridge` and `intervalRidge`.
  * @returns The problem, starting at zero.
  * @throws OmaiError with code `value` when there are no rows or a penalty is negative.
+ * @index function Discrete-time hazard likelihood as a smooth problem.
  * @example
  * ```ts
  * import { discreteHazardProblem, personPeriod } from 'omai-engine/survival'
@@ -266,6 +268,7 @@ export function discreteHazard(
  * @param fit - The fit.
  * @param x - The covariates (empty when the model has none).
  * @returns The hazards and the survival, one entry per interval.
+ * @index function Interval hazards and survival of a discrete-time fit.
  * @example
  * ```ts
  * import { hazardAndSurvival } from 'omai-engine/survival'

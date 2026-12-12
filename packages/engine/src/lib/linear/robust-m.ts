@@ -42,6 +42,7 @@ export const robustNormDefaults: Readonly<Record<RobustLinearNorm, number>> = {
  * @param u - The residual divided by the scale.
  * @param c - The tuning constant (default {@link robustNormDefaults}).
  * @returns The weight in [0, 1].
+ * @index function IRLS weight of a robust norm at a scaled residual.
  * @example
  * ```ts
  * import { robustWeight } from 'omai-engine/linear'
