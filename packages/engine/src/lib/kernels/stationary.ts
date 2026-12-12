@@ -9,6 +9,7 @@ import { cdist } from '../numerics/geometry/index.ts'
 import { kv, lgamma } from '../numerics/special/index.ts'
 import {
   add,
+  asTensor,
   cos,
   div,
   equal,
@@ -16,6 +17,7 @@ import {
   expandDims,
   item,
   less,
+  log,
   mul,
   neg,
   ones,
@@ -27,7 +29,9 @@ import {
   square,
   sub,
   sum,
+  type Tensor,
   type TensorLike,
+  tensor,
   type Value,
   where,
 } from '../tensor/index.ts'
@@ -411,6 +415,83 @@ export function spectralMixtureKernel(options: SpectralMixtureOptions): Kernel {
     },
     diag: (p, x) => constantDiag(x, sum(p.weights as Value)),
   })
+}
+
+/**
+ * The spectral density S(s) of the squared-exponential kernel of unit variance in one dimension, with
+ * k(tau) = integral of S(s) exp(2 pi i s tau) ds.
+ *
+ * @param s - Frequencies.
+ * @param lengthScale - The length scale (default 1).
+ * @returns The density at each frequency.
+ * @example
+ * ```ts
+ * import { rbfSpectralDensity } from 'omai-engine/kernels'
+ * rbfSpectralDensity([0], 1) // => [2.5066282746310002]
+ * ```
+ */
+export function rbfSpectralDensity(s: TensorLike, lengthScale = 1): Tensor {
+  const scaled = square(mul(asTensor(s), 2 * Math.PI * lengthScale))
+  return mul(exp(mul(scaled, -0.5)), Math.sqrt(2 * Math.PI) * lengthScale) as Tensor
+}
+
+/**
+ * The spectral density of the Matérn kernel of unit variance in one dimension (Rasmussen and Williams, 4.15); an
+ * infinite `nu` gives the squared exponential's.
+ *
+ * @param s - Frequencies.
+ * @param options - The smoothness nu (default 1.5) and the length scale (default 1).
+ * @returns The density at each frequency.
+ * @example
+ * ```ts
+ * import { maternSpectralDensity } from 'omai-engine/kernels'
+ * maternSpectralDensity([0], { nu: 0.5, lengthScale: 3 }) // => [6]
+ * ```
+ */
+export function maternSpectralDensity(
+  s: TensorLike,
+  options: { readonly nu?: number; readonly lengthScale?: number } = {},
+): Tensor {
+  const { nu = 1.5, lengthScale = 1 } = options
+  if (nu === Number.POSITIVE_INFINITY) return rbfSpectralDensity(s, lengthScale)
+  const rate = (2 * nu) / lengthScale ** 2
+  const constant = Math.exp(
+    Math.log(2 * Math.sqrt(Math.PI)) + item(lgamma(nu + 0.5)) - item(lgamma(nu)) + nu * Math.log(rate),
+  )
+  const base = add(square(mul(asTensor(s), 2 * Math.PI)), rate)
+  return mul(exp(mul(log(base), -(nu + 0.5))), constant) as Tensor
+}
+
+/**
+ * The spectral density of a one-dimensional spectral mixture kernel: each component is a Gaussian at its mean
+ * frequency and at the negative of it, half its weight on each.
+ *
+ * @param s - Frequencies.
+ * @param options - The weights, mean frequencies and spectral scales of the components, `[Q]` each.
+ * @returns The density at each frequency.
+ * @example
+ * ```ts
+ * import { spectralMixtureDensity } from 'omai-engine/kernels'
+ * const at = spectralMixtureDensity([-0.5, 0.5], { weights: [1], means: [0.5], scales: [0.1] })
+ * at // => [1.994711, 1.994711]
+ * ```
+ */
+export function spectralMixtureDensity(
+  s: TensorLike,
+  options: {
+    readonly weights: readonly number[]
+    readonly means: readonly number[]
+    readonly scales: readonly number[]
+  },
+): Tensor {
+  const { weights, means, scales } = options
+  if (means.length !== weights.length || scales.length !== weights.length)
+    throw new OmaiError('shape', 'spectralMixtureDensity: weights, means and scales must have the same length')
+  const at = expandDims(asTensor(s), -1)
+  const bump = (centre: Value): Value => exp(mul(square(div(sub(at, centre), tensor([...scales]))), -0.5))
+  const both = add(bump(tensor([...means])), bump(tensor(means.map((m) => -m))))
+  const height = tensor(weights.map((w, q) => (0.5 * w) / (Math.sqrt(2 * Math.PI) * (scales[q] as number))))
+  return sum(mul(both, height), -1) as Tensor
 }
 
 /** Options of {@link cosineKernel}. */

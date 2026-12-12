@@ -506,6 +506,122 @@ export function fittedQEvaluationAlgorithm<O>(
   }
 }
 
+/** Options of {@link fittedQIterationAlgorithm}. */
+export type FqiOptions<O> = Omit<FqeOptions<O>, 'initialObservations'>
+
+/**
+ * Fitted Q iteration (Ernst, Geurts and Wehenkel 2005) as an {@link Algorithm}: offline control from logged
+ * transitions. Each step regresses the targets `r + gamma (1 - terminated) max_a' Q_k(s', a')` on the features of the
+ * logged pairs with the given learner, giving `Q_{k+1}`. Records the largest change of the predictions on the data.
+ *
+ * @param transitions - Logged transitions (any behaviour policy).
+ * @param options - Actions, features, the regression callback, discount and tolerance.
+ * @returns The algorithm.
+ * @concept offline-reinforcement-learning
+ * @example
+ * ```ts
+ * import { fittedQIterationAlgorithm } from 'omai-engine/rl'
+ * const fit = () => () => [0]
+ * fittedQIterationAlgorithm([], { nActions: 1, features: () => [1], fit }).name // => 'fittedQIteration'
+ * ```
+ */
+export function fittedQIterationAlgorithm<O>(
+  transitions: readonly Transition<O, number>[],
+  options: FqiOptions<O>,
+): Algorithm<FqeState> {
+  const nA = options.nActions
+  const gamma = options.gamma ?? 0.99
+  const tol = options.tol ?? 1e-8
+  const inputs = transitions.map((t) => options.features(t.observation, t.action))
+  // Features of every action at every next observation, computed once.
+  const nextInputs = transitions.flatMap((t) =>
+    Array.from({ length: nA }, (_, a) => options.features(t.nextObservation, a)),
+  )
+  return {
+    name: 'fittedQIteration',
+    config: { nActions: nA, gamma, tol, transitions: transitions.length } as Json,
+    schema: channels({
+      metrics: { delta: { description: 'largest change of the predicted values on the data', direction: 'lower' } },
+    }),
+    init: () => ({ current: transitions.map(() => 0), delta: Infinity, iteration: 0 }),
+    step: (s) => {
+      const next = s.predict === undefined || nextInputs.length === 0 ? [] : s.predict(nextInputs)
+      const targets = transitions.map((t, i) => {
+        if (t.terminated) return t.reward
+        let best = next[i * nA] ?? 0
+        for (let a = 1; a < nA; a++) best = Math.max(best, next[i * nA + a] ?? 0)
+        return t.reward + gamma * best
+      })
+      const predict = options.fit(inputs, targets)
+      const current = inputs.length === 0 ? [] : predict(inputs)
+      let delta = 0
+      for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
+      return { predict, current, delta, iteration: s.iteration + 1 }
+    },
+    done: (s) => (s.delta < tol ? 'converged' : undefined),
+    observe: (s) => ({ metrics: { delta: Number.isFinite(s.delta) ? s.delta : Number.MAX_VALUE } }),
+  }
+}
+
+/** The result of {@link fittedQIteration}. */
+export interface FqiResult<O> {
+  /** The fitted action value of a pair. */
+  q(observation: O, action: number): number
+  /** The greedy action (the first of the largest). */
+  policy(observation: O): number
+  readonly iterations: number
+  readonly converged: boolean
+}
+
+/**
+ * Learn a policy from logged transitions by fitted Q iteration with any regressor, iterating to convergence or
+ * `maxIter`.
+ *
+ * @param transitions - Logged transitions.
+ * @param options - Actions, features, the regression callback, discount, tolerance, the iteration cap (default 50)
+ *   and the run options.
+ * @returns The Q function, its greedy policy and convergence.
+ * @concept offline-reinforcement-learning
+ * @index function Fitted Q iteration: a greedy policy from logged transitions, any regressor.
+ * @example
+ * ```ts
+ * import { fittedQIteration } from 'omai-engine/rl'
+ * const step = { observation: 0, nextObservation: 0, terminated: false, truncated: false }
+ * const transitions = [{ ...step, action: 0, reward: 0 }, { ...step, action: 1, reward: 1 }]
+ * // A table: the mean target of each input.
+ * const fit = (x: readonly (readonly number[])[], y: readonly number[]) => (xs: readonly (readonly number[])[]) =>
+ *   xs.map(([a]) => y[x.findIndex((row) => row[0] === a)] ?? 0)
+ * const result = fittedQIteration(transitions, { nActions: 2, features: (_, a) => [a], fit, gamma: 0.5 })
+ * result.policy(0) // => 1
+ * ```
+ */
+export function fittedQIteration<O>(
+  transitions: readonly Transition<O, number>[],
+  options: FqiOptions<O> & { readonly maxIter?: number } & Partial<Omit<RunOptions, 'maxSteps'>>,
+): FqiResult<O> {
+  const { maxIter, nActions, features, fit, gamma, tol, ...run } = options
+  const fqi: FqiOptions<O> = {
+    nActions,
+    features,
+    fit,
+    ...(gamma === undefined ? {} : { gamma }),
+    ...(tol === undefined ? {} : { tol }),
+  }
+  const result = runAlgorithm(fittedQIterationAlgorithm(transitions, fqi), { ...run, maxSteps: maxIter ?? 50 })
+  const predict = result.state.predict
+  const q = (o: O, a: number): number => (predict === undefined ? 0 : (predict([features(o, a)])[0] ?? 0))
+  return {
+    q,
+    policy: (o) => {
+      let best = 0
+      for (let a = 1; a < nActions; a++) if (q(o, a) > q(o, best)) best = a
+      return best
+    },
+    iterations: result.state.iteration,
+    converged: result.status === 'converged',
+  }
+}
+
 /** The result of {@link fittedQEvaluation}. */
 export interface FqeResult<O> {
   /** The fitted action value of a pair. */

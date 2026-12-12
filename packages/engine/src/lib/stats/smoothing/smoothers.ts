@@ -8,7 +8,18 @@
 import { OmaiError } from '../../base/index.ts'
 import { makeSmoothingSpline, type SmoothingSpline } from '../../numerics/interpolate/index.ts'
 import { brentq } from '../../numerics/roots/index.ts'
-import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat, toVector } from '../../tensor/index.ts'
+import {
+  asTensor,
+  eye,
+  fromStorage,
+  reshape,
+  sliceAxis,
+  stack,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+} from '../../tensor/index.ts'
 import { ols } from '../_linear.ts'
 import { paired, sample, vec } from '../_util.ts'
 import { median } from '../quantiles.ts'
@@ -244,6 +255,31 @@ function bandwidthOf(xs: Float64Array, h: number | undefined): number {
   let s = 0
   for (const v of xs) s += (v - m) ** 2
   return 1.06 * Math.sqrt(s / (xs.length - 1)) * xs.length ** -0.2
+}
+
+/**
+ * The weights of a linear smoother: the matrix L with `estimate = L y`, found by smoothing each unit response. Its rows
+ * are the equivalent kernels and, at the data points, its trace is the effective degrees of freedom. The smoother must
+ * be linear in y (kernel regression, local polynomials without robustness iterations, penalised splines).
+ *
+ * @param smooth - The smoother as a function of the response alone, its covariate and settings held fixed.
+ * @param n - The number of responses.
+ * @returns The weights `[m, n]`, m the number of points the smoother estimates at.
+ * @index function The weight matrix of any linear smoother (equivalent kernels).
+ * @example
+ * ```ts
+ * import { nadarayaWatson, smootherWeights } from 'omai-engine/stats/smoothing'
+ * const x = [0, 1, 2]
+ * const L = smootherWeights((y) => nadarayaWatson(x, y, [1], { bandwidth: 1, kernel: 'gaussian' }), 3)
+ * L.shape // => [1, 3]
+ * ```
+ */
+export function smootherWeights(smooth: (y: Tensor) => TensorLike, n: number): Tensor {
+  const unit = eye(n)
+  const columns = Array.from({ length: n }, (_, j) =>
+    asTensor(smooth(reshape(sliceAxis(unit, 0, j, j + 1), [n]) as Tensor)),
+  )
+  return stack(columns, 1) as Tensor
 }
 
 /**

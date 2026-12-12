@@ -2,21 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { grad, numericalGradient } from '../autodiff/index.ts'
 import { gpRegression } from '../gp/regression.ts'
 import { eigvalsh } from '../numerics/linalg/index.ts'
-import {
-  add,
-  item,
-  kron,
-  linspace,
-  mul,
-  norm,
-  sin,
-  sub,
-  sum,
-  tensor,
-  toArray,
-  toFlat,
-  type Value,
-} from '../tensor/index.ts'
+import { add, item, kron, linspace, mul, norm, sub, sum, tensor, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { coregionalisationKernel, lmcKernel, multiOutputInputs } from './coregionalisation.ts'
 import { hyperparameters, type KernelParams, theta } from './kernel.ts'
 import { rbfKernel } from './stationary.ts'
