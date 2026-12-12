@@ -34,6 +34,7 @@ import {
   mul,
   neg,
   oneHot,
+  onesLike,
   pow,
   promoteFloat,
   relu,
@@ -41,6 +42,7 @@ import {
   softplus,
   sqrt,
   square,
+  stack,
   sub,
   sum,
   type TensorLike,
@@ -410,6 +412,86 @@ export function sigmoidContrastive(
     default:
       throw new OmaiError('value', `sigmoidContrastive: unknown reduction ${String(options.reduction)}`)
   }
+}
+
+/** Options of {@link sigmoidContrastiveRing}. */
+export interface SigmoidRingOptions extends Omit<SigmoidContrastiveOptions, 'reduction'> {
+  /** The number of devices the batch is spread over (a divisor of N). */
+  readonly devices: number
+  /** `mean` divides by N (default, as {@link sigmoidContrastive}); `sum` does not. */
+  readonly reduction?: 'mean' | 'sum'
+}
+
+/** The result of {@link sigmoidContrastiveRing}. */
+export interface SigmoidRing {
+  /** The loss: the same value as {@link sigmoidContrastive} on the whole batch. */
+  readonly loss: Value
+  /** The share of each device `[devices]`: its own images against every text chunk it sees in turn. */
+  readonly perDevice: Value
+  /** The terms by rotation step and device `[devices, devices]`: row s holds the block each device scores at step s, the diagonal chunk at step 0. */
+  readonly byStep: Value
+}
+
+/**
+ * The chunked, ring form of the SigLIP loss (Zhai et al., 2023, section 3.3). The batch of N pairs is split over D devices, each
+ * holding N / D images and the matching texts. At step s device k scores its images against the texts of device (k + s) mod D
+ * (the texts travel one place round the ring each step): the pairs of step 0 include the positives, all others are
+ * negatives. Only a block of N / D by N / D logits exists at a time, and because the terms are independent the sum of the
+ * blocks is exactly the full loss, which this function returns with each device's share.
+ *
+ * @param imageEmbeddings - Image embeddings `[N, D]`.
+ * @param textEmbeddings - Text embeddings `[N, D]`.
+ * @param options - `devices`, logitScale, bias, normalise and reduction (`mean` or `sum`).
+ * @returns The loss, each device's share and the block terms by step.
+ * @throws OmaiError with code `value` unless `devices` is a positive divisor of N, or for an unknown reduction.
+ * @index function Chunked ring form of the SigLIP loss over devices.
+ * @concept contrastive-learning
+ * @example
+ * ```ts
+ * import { sigmoidContrastive, sigmoidContrastiveRing } from 'omai-engine/losses'
+ * import { item } from 'omai-engine/tensor'
+ * const x = [[1, 0], [0, 1], [1, 1], [-1, 1]]
+ * const y = [[1, 0.2], [0.1, 1], [0.8, 1], [-1, 0.7]]
+ * const ring = sigmoidContrastiveRing(x, y, { devices: 2 })
+ * Math.abs(item(ring.loss) - item(sigmoidContrastive(x, y))) < 1e-12 // => true
+ * ```
+ */
+export function sigmoidContrastiveRing(
+  imageEmbeddings: TensorLike,
+  textEmbeddings: TensorLike,
+  options: SigmoidRingOptions,
+): SigmoidRing {
+  let [img, txt] = promoteFloat(imageEmbeddings, textEmbeddings) as [Value, Value]
+  if (options.normalise ?? true) {
+    img = l2Normalise(img)
+    txt = l2Normalise(txt)
+  }
+  const n = img.shape[0] ?? 0
+  const devices = options.devices
+  if (!(Number.isInteger(devices) && devices >= 1 && n % devices === 0))
+    throw new OmaiError('value', `sigmoidContrastiveRing: ${devices} devices do not divide a batch of ${n}`)
+  const reduction = options.reduction ?? 'mean'
+  if (reduction !== 'mean' && reduction !== 'sum')
+    throw new OmaiError('value', `sigmoidContrastiveRing: unknown reduction ${String(reduction)}`)
+  const size = n / devices
+  const scale = reduction === 'mean' ? 1 / n : 1
+  const sign = sub(mul(eye(size), 2), 1)
+  const negatives = mul(onesLike(sign), -1)
+  const chunk = (x: Value, k: number): Value => sliceAxis(x, 0, k * size, (k + 1) * size)
+  const steps: Value[] = []
+  for (let s = 0; s < devices; s++) {
+    const row: Value[] = []
+    for (let k = 0; k < devices; k++) {
+      const logits = add(
+        mul(matmul(chunk(img, k), transpose(chunk(txt, (k + s) % devices))), options.logitScale ?? 10),
+        options.bias ?? -10,
+      )
+      row.push(mul(sum(softplus(neg(mul(s === 0 ? sign : negatives, logits)))), scale))
+    }
+    steps.push(stack(row, 0))
+  }
+  const byStep = stack(steps, 0)
+  return { loss: sum(byStep), perDevice: sum(byStep, 0), byStep }
 }
 
 /** Options of {@link matryoshkaLoss}. */

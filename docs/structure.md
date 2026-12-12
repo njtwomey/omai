@@ -3675,7 +3675,7 @@ share a concept they share a definition but not a name.
 - `ranking.ts`: `marginRanking`, `rankNet`, `pairwiseHinge`, `bpr`, `lambdaRank` (NDCG@k deltas), `listNet`,
   `softmaxRanking`, `listMle`, `approxNdcg`; padded lists through a mask.
 - `contrastive.ts`: `infoNce` (in-batch, shared or per-query negatives, or `extraNegatives` added to the in-batch keys),
-  `matryoshkaLoss` (InfoNCE averaged over nested prefixes), `sigmoidContrastive` (SigLIP), `ntXent`, `tripletMargin`, `contrastive`,
+  `matryoshkaLoss` (InfoNCE averaged over nested prefixes), `sigmoidContrastive` (SigLIP) and `sigmoidContrastiveRing` (its chunked form over devices, with each device's share and the block terms by rotation step), `ntXent`, `tripletMargin`, `contrastive`,
   `cosineEmbedding`, `hingeEmbedding`, `supervisedContrastive`, `clipLoss`, ArcFace and CosFace margins
   (`arcFaceLogits`, `cosFaceLogits`, `arcFace`, `cosFace`); the self-supervised objectives `barlowTwins` and `vicreg`
   and the `alignment` and `uniformity` terms.
