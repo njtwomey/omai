@@ -7239,7 +7239,11 @@ diagonal), and `aft-loss.ts` the AFT log-likelihood as a function of each subjec
 both feed `gradientBoostingSurvival` of `ensembles`. `uno-concordance.ts` is Uno's censoring-weighted C (`unoConcordance`,
 O(n log n)). `person-period.ts` expands subjects into interval rows (`personPeriod`, censored interval kept, dropped or
 half-weighted) and fits the discrete hazard on them (`discreteHazard`, logit or cloglog, a smooth problem with the solver
-as a slot). `cumulative-incidence.ts` is the Aalen-Johansen estimate under competing risks (`cumulativeIncidence`).
+as a slot). `cumulative-incidence.ts` is the Aalen-Johansen estimate under competing risks (`cumulativeIncidence`). `fine-gray.ts` is Fine and Gray's
+subdistribution hazard regression: `fineGrayData`, `fineGrayProblem` (the weighted partial likelihood as a `SmoothProblem` in tensor operations, the risk-set
+weights `G(t) / G(T_j)` of subjects that failed from another cause taken from the Kaplan-Meier curve of the censoring times), `fineGray` (Newton by
+default, any solver of the slot; the robust sandwich covariance with the censoring weights taken as known, Breslow's baseline cumulative subdistribution
+hazard, a Wald test) and `fineGrayPredictIncidence`; at no covariates the product-limit form of its baseline is the Aalen-Johansen estimate exactly.
 `cox-path.ts` is the elastic-net Cox path (`coxPath`: proximal Newton rounds with closed-form working weights, active-set
 coordinate descent, a penalty factor per covariate) with its cross-validation (`cvCoxPath`: Verweij's partial likelihood or
 concordance, best and one-standard-error penalties). `random-survival-forest.ts` is the random survival forest

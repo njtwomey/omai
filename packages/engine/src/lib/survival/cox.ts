@@ -31,7 +31,7 @@ import {
 } from '../tensor/index.ts'
 import { type RunOptions, runAlgorithm } from '../trace/index.ts'
 import { type BaselineHazard, type CoxTies, coxLogLikelihoodKernel, planOf } from './_cox-plan.ts'
-import { chi2Sf, inverseSpd, normPpf, normSf, rowsOfMatrix } from './_util.ts'
+import { chiSquareTest, inverseSpd, normPpf, normSf, quadraticForm, rowsOfMatrix } from './_util.ts'
 import { concordanceIndex } from './concordance.ts'
 import { breslowBaseline } from './cox-loss.ts'
 import { type SurvivalSample, survivalSample } from './data.ts'
@@ -240,16 +240,6 @@ export interface CoxFit {
   readonly iterations: number
   readonly converged: boolean
   readonly names: readonly string[]
-}
-
-function quadraticForm(a: ArrayLike<number>, inv: ArrayLike<number>, p: number): number {
-  let s = 0
-  for (let i = 0; i < p; i++) for (let j = 0; j < p; j++) s += (a[i] ?? 0) * (inv[i * p + j] ?? 0) * (a[j] ?? 0)
-  return s
-}
-
-function chiSquareTest(name: string, statistic: number, df: number, method: string): TestResult {
-  return { test: name, statistic, pValue: chi2Sf(df, statistic), alternative: 'greater', df, method }
 }
 
 /**
