@@ -4,6 +4,8 @@
 
 Gaussian processes: regression over any kernel with the exact log marginal likelihood and its gradient, fitted by L-BFGS-B with restarts as a stepped algorithm, predictive means, variances and posterior samples; classification by the Laplace and expectation-propagation approximations; sparse approximations with inducing points; the stochastic variational GP (whitened, minibatched, with Gaussian, Bernoulli, Poisson, Student-t and ordinal likelihoods and natural-gradient steps); and the relevance vector machine.
 
+- function `gpConjugateGradient`: GP log marginal likelihood and gradient by conjugate gradients and Lanczos quadrature. `src/lib/gp/conjugate-gradient.ts:161` `omai-engine/gp`
+- function `stateSpaceGp`: Exact Matern Gaussian-process regression in linear time by Kalman filter and smoother. `src/lib/gp/state-space.ts:70` `omai-engine/gp`
 - function `svgpElbo`: The evidence lower bound of a variational Gaussian process at given parameters. `src/lib/gp/svgp-bound.ts:334` `omai-engine/gp`
 - function `svgpViFitter`: Fit the variational GP to a suite target: marginals of the function values. `src/lib/gp/svgp-vi-fit.ts:38` `omai-engine/gp`
 

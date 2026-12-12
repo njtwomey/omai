@@ -6,9 +6,10 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 
 - function `coxLoss`: Cox partial-likelihood loss of risk scores, differentiable in them. `src/lib/survival/cox-loss.ts:113` `omai-engine/survival`
 - function `coxPath`: Elastic-net Cox regression path over a decreasing grid of penalties. `src/lib/survival/cox-path.ts:220` `omai-engine/survival`
-- function `coxPh`: Cox proportional hazards fit with Breslow or Efron ties. `src/lib/survival/cox.ts:274` `omai-engine/survival`
+- function `coxPh`: Cox proportional hazards fit with Breslow or Efron ties. `src/lib/survival/cox.ts:264` `omai-engine/survival`
 - function `cumulativeIncidence`: Aalen-Johansen cumulative incidence of each cause under competing risks. `src/lib/survival/cumulative-incidence.ts:46` `omai-engine/survival`
 - function `discreteHazard`: Discrete-time hazard regression on person-period rows, logit or cloglog. `src/lib/survival/person-period.ts:241` `omai-engine/survival`
+- function `fineGray`: Fine-Gray regression for the subdistribution hazard of a competing risk. `src/lib/survival/fine-gray.ts:329` `omai-engine/survival`
 - function `kaplanMeier`: Kaplan-Meier survival curve for right-censored data. `src/lib/survival/kaplan-meier.ts:88` `omai-engine/survival`
 - function `logRankTest`: Log-rank test between survival curves. `src/lib/survival/log-rank.ts:101` `omai-engine/survival`
 - function `unoConcordance`: Uno's censoring-weighted concordance index of a risk score. `src/lib/survival/uno-concordance.ts:60` `omai-engine/survival`

@@ -11,22 +11,28 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 
 - function `cvGlmPath`: Cross-validated deviance along a GLM elastic-net path; best and one-standard-error penalties. `src/lib/linear/glm-path.ts:283` `omai-engine/linear`
 - function `glmPath`: Elastic-net path for GLM families with warm starts, standardisation, offset and penalty factors. `src/lib/linear/glm-path.ts:133` `omai-engine/linear`
+- function `mScale`: M-scale of residuals with Tukey's biweight, breakdown up to 0.5. `src/lib/linear/mm.ts:200` `omai-engine/linear`
 - function `ridgeLoo`: Ridge leave-one-out and GCV over a penalty grid from one SVD. `src/lib/linear/paths.ts:279` `omai-engine/linear`
 
 - estimator `adaptiveLasso`: Adaptive lasso: lasso penalised by reciprocals of a first estimate. `src/lib/linear/adaptive-lasso.ts:124` `omai-engine/linear`
 - estimator `ardRegression`: Linear regression with a learnt precision per weight; irrelevant features are pruned. `src/lib/linear/ard.ts:361` `omai-engine/linear`
+- estimator `bayesianLogistic`: Logistic regression with a Gaussian prior, Laplace posterior and moderated predictive. `src/lib/linear/bayesian-logistic.ts:155` `omai-engine/linear`
 - estimator `huber`: Huber regression, robust to outliers. `src/lib/linear/robust.ts:501` `omai-engine/linear`
 - estimator `lars`: Least angle regression: the lasso path one knot per step. `src/lib/linear/lars.ts:506` `omai-engine/linear`
 - estimator `lassoLarsIC`: The lasso with its penalty chosen by AIC or BIC along the LARS path. `src/lib/linear/lars.ts:591` `omai-engine/linear`
-- estimator `leastTrimmedSquares`: Least trimmed squares regression, high-breakdown, by FAST-LTS. `src/lib/linear/lts.ts:250` `omai-engine/linear`
+- estimator `leastMedianOfSquares`: Least median of squares regression, high-breakdown, by elemental search. `src/lib/linear/lms.ts:279` `omai-engine/linear`
+- estimator `leastTrimmedSquares`: Least trimmed squares regression, high-breakdown, by FAST-LTS. `src/lib/linear/lts.ts:246` `omai-engine/linear`
 - estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:339` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:625` `omai-engine/linear`
+- estimator `mmEstimator`: MM estimator of regression: S start, 95% efficient biweight M-step, breakdown 0.5. `src/lib/linear/mm.ts:623` `omai-engine/linear`
 - estimator `multiTaskRidge`: Soft-sharing multi-task ridge: shared coefficients plus penalised per-task deviations. `src/lib/linear/multi-task-ridge.ts:329` `omai-engine/linear`
 - estimator `multinomial`: Multinomial logistic (softmax) regression. `src/lib/linear/multinomial.ts:464` `omai-engine/linear`
 - estimator `negativeBinomialRegression`: Negative binomial regression with estimated dispersion, offset and a Poisson likelihood-ratio test. `src/lib/linear/negative-binomial.ts:82` `omai-engine/linear`
 - estimator `ordinal`: Ordinal regression with cumulative-link families. `src/lib/linear/ordinal.ts:520` `omai-engine/linear`
+- estimator `ransacRegressor`: RANSAC regression of a base estimator on random minimal samples. `src/lib/linear/ransac.ts:94` `omai-engine/linear`
 - estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:248` `omai-engine/linear`
-- estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:330` `omai-engine/linear`
+- estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:333` `omai-engine/linear`
+- estimator `sEstimator`: S estimator of regression: minimum M-scale, breakdown up to 0.5, fast-S search. `src/lib/linear/mm.ts:405` `omai-engine/linear`
 - estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:305` `omai-engine/linear`
 
 - algorithm `ardAlgorithm`: Automatic relevance determination by evidence maximisation, one iteration per step. `src/lib/linear/ard.ts:170` `omai-engine/linear`

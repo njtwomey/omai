@@ -71,8 +71,8 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `blas.ts` (file): BLAS-style vector kernels on plain arrays: ddot, dnrm2, daxpy, dgemv. `src/lib/numerics/linalg/blas.ts:1` `omai-engine/numerics/linalg`
 - function `randomized.ts` (file): Randomised SVD, range finder and random projections. `src/lib/numerics/linalg/randomized.ts:1` `omai-engine/numerics/linalg`
 
-- function `choInverse`: Inverse of an SPD matrix from its Cholesky factor (LAPACK potri). `src/lib/numerics/linalg/cholesky.ts:209` `omai-engine/numerics/linalg`
-- function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:133` `omai-engine/numerics/linalg`
+- function `choInverse`: Inverse of an SPD matrix from its Cholesky factor (LAPACK potri). `src/lib/numerics/linalg/cholesky.ts:222` `omai-engine/numerics/linalg`
+- function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:146` `omai-engine/numerics/linalg`
 - function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:124` `omai-engine/numerics/linalg`
 - function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:161` `omai-engine/numerics/linalg`
 - function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:77` `omai-engine/numerics/linalg`
@@ -82,6 +82,7 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:289` `omai-engine/numerics/linalg`
 - function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:134` `omai-engine/numerics/linalg`
 - function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:151` `omai-engine/numerics/linalg`
+- function `subspaceAngles`: Principal angles between two column spaces, accurate for small angles. `src/lib/numerics/linalg/orthogonalisation.ts:160` `omai-engine/numerics/linalg`
 - function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:195` `omai-engine/numerics/linalg`
 
 ## numerics/polynomial
@@ -112,6 +113,7 @@ Sparse linear algebra, scipy.sparse style: compressed sparse row matrices and li
 
 - function `iterative.ts` (file): Krylov solvers: CG, BiCGSTAB, GMRES and MINRES with preconditioners. `src/lib/numerics/sparse/iterative.ts:1` `omai-engine/numerics/sparse`
 
+- function `batchedCg`: Block conjugate gradients returning each column's Lanczos tridiagonal. `src/lib/numerics/sparse/batched-cg.ts:215` `omai-engine/numerics/sparse`
 - function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:244` `omai-engine/numerics/sparse`
 - function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:526` `omai-engine/numerics/sparse`
 

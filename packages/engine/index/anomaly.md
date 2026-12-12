@@ -8,3 +8,4 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:165` `omai-engine/anomaly`
 - estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:424` `omai-engine/anomaly`
 - estimator `localOutlierFactor`: Local outlier factor. `src/lib/anomaly/neighbours.ts:267` `omai-engine/anomaly`
+- estimator `pcaDetector`: PCA anomaly detector: reconstruction residual and Hotelling T-squared with control limits. `src/lib/anomaly/pca-detector.ts:188` `omai-engine/anomaly`

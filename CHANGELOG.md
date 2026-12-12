@@ -61,6 +61,10 @@ Fixes and speed for the ml-concepts site, after 0.1.14 (the requests and the rep
 - **Leftovers of earlier blocks:** `gaic` and `centiles` for GAMLSS, `e2KernelBasis`, `TensorFieldLayer` and `rotateIrreps`, `sigmoidContrastiveRing`, `MechanicalLagrangian` as an option of `LagrangianNet`, `graceLoss`, `graphMaeLoss`, `bgrlLoss`, `emaUpdate`, `maskFeatures`, and the `privateA`, `privateB`, `privateScale` and `mixing` knobs of `datasets.twoViews`.
 - **Others:** image augmentations (`withRandomResizedCrop`, `withColourJitter`, `withRandomGreyscale`, `withGaussianBlur`, `withSolarize`, `augmentedViews`), `binaryCodes` with Hamming rescoring, `windowPairs` and `oscillatorRegimes`, `adaptPretrained`, `latentFactors`, `theilslopes`, `siegelslopes`, `grubbsTest`, `generalisedEsd`, `hbos`, `ecod` (`copod`). `theilslopes` and `siegelslopes` take x before y; the slot helpers `slotted` and `problemOf` moved to `optim/slot.ts`.
 
+### Added since 0.1.14 (sweep: decomposition, Gaussian processes, trees, robust and survival regression)
+
+- `subspaceAngles`, `robustPca`, `ojaPca`; `coregionalisationKernel`, `lmcKernel`, `multiOutputInputs`, `maternStateSpace`, `stateSpaceGp`, `gpConjugateGradient` (with `batchedCg`, `slqLogdet`) and structured kernel interpolation (`skiWeights`, `skiKernel`, `skiOperator`); the per-trial state of `ransacAlgorithm` and `ransacRegressor`; `bayesianLogistic`; `pcaDetector`; oblique and soft decision trees; `hartCondensing`; `fineGray`; `leastMedianOfSquares`, `sEstimator`, `mmEstimator`, `mScale`.
+
 ## 0.1.14
 
 The variational inference build-up: the programme is `docs/probprog/svi.md`, the survey `docs/probprog/svi-survey.md` and
