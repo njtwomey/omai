@@ -24,6 +24,7 @@ import {
   sub,
   sum,
   type Tensor,
+  tensor,
   toFlat,
   transpose,
   type Value,
@@ -125,6 +126,18 @@ describe('fit with an objective over the parameters and a batch', () => {
         epochs: 1,
       }),
     ).toThrow(/one of them/)
+  })
+})
+
+describe('fit guards', () => {
+  it('refuses rows it cannot count, and stops a run whose loss is not a number', () => {
+    const bare = { x: tensor([[0], [1]]), y: tensor([[1], [2]]) } as unknown as ReturnType<typeof xy>
+    const run = (data: ReturnType<typeof xy>, loss = mse) =>
+      NN.fit(NN.mlp([1, 1]), data, { loss, optimizer: sgd({ learningRate: 0.1 }), epochs: 3 })
+    expect(() => run(bare)).toThrow(/no rows/)
+    const r = run(xy([[0], [1]], [[1], [2]]), (p) => mse(p, tensor([[Number.NaN], [1]])))
+    expect(r.status).toBe('diverged')
+    expect(r.steps).toBe(1)
   })
 })
 

@@ -429,6 +429,8 @@ function objectiveAndGrads(
  */
 export function fitAlgorithm(model: Module, data: TabularData, options: FitOptions): Algorithm<TrainState> {
   const n = rowCount(data)
+  // A plain object without the dataset's meta counts no rows, and the run would train nothing and report completed.
+  if (n === 0) throw new OmaiError('value', 'fitAlgorithm: the dataset has no rows; build one with xy(x, y)')
   const batchSize = options.batchSize ?? n
   const plan = planOf(options, n)
   const last = plan.length - 1
@@ -529,7 +531,7 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
   const doneOf = (s: TrainState): RunStatus | undefined =>
     s.stopped !== undefined
       ? 'stopped'
-      : (finished(s) ?? (!Number.isNaN(s.loss) && !Number.isFinite(s.loss) ? 'diverged' : undefined))
+      : (finished(s) ?? (s.step > 0 && !Number.isFinite(s.loss) ? 'diverged' : undefined))
   const readAt = (
     s: TrainState,
     step: number,
