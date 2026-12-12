@@ -42,13 +42,21 @@ export function ToolButton(props: {
 }
 
 /**
- * A value that follows `value` after it has stood still for `ms` milliseconds.
+ * A value that follows `value` after it has stood still for `ms` milliseconds, so a heavy computation that depends on
+ * a slider runs when the slider is let go rather than at every step of the drag.
  *
  * @param value - The value.
- * @param ms - The pause.
+ * @param ms - The pause (default 200).
  * @returns The settled value.
+ * @index function React hook: a value once it has stopped changing, for heavy work.
+ * @example
+ * ```ts
+ * import { useSettled } from 'omai-render/react'
+ * // In a component: const n = useSettled(values.n)
+ * typeof useSettled // => 'function'
+ * ```
  */
-export function useSettled<T>(value: T, ms: number): T {
+export function useSettled<T>(value: T, ms = 200): T {
   const [settled, setSettled] = useState(value)
   useEffect(() => {
     const handle = setTimeout(() => setSettled(value), ms)

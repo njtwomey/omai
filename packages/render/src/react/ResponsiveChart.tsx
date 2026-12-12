@@ -43,6 +43,8 @@ export interface ResponsiveChartProps
   readonly build: (fig: Figure) => EChartsCoreOption
   /** Width over height (default the page figure's 1.6), or a ratio such as `'16:9'`. */
   readonly aspect?: number | `${number}:${number}`
+  /** A fixed height in pixels, so the height does not follow the width; it overrides `aspect` and `narrowAspect`. */
+  readonly height?: number
   /** The aspect used below `narrowBelow` pixels of width (default: the same as `aspect`, so the shape does not change). */
   readonly narrowAspect?: number | `${number}:${number}`
   /** The width in pixels under which `narrowAspect` applies (default 520). */
@@ -110,6 +112,7 @@ export function ResponsiveChart(props: ResponsiveChartProps): ReactElement {
   const {
     build,
     aspect,
+    height,
     narrowAspect,
     narrowBelow = 520,
     fontSize,
@@ -149,16 +152,18 @@ export function ResponsiveChart(props: ResponsiveChartProps): ReactElement {
   const frameAspect = frame === undefined ? undefined : frame.width / frame.height
   const shape =
     width !== undefined && width < narrowBelow && narrowAspect !== undefined ? narrowAspect : (aspect ?? frameAspect)
+  // The expanded view fills the modal; otherwise a stated height holds.
+  const fixed = modalHeight ?? height
   const fig = useMemo((): Figure | undefined => {
     if (width === undefined) return undefined
     const made = figure({
       width,
       mode,
-      ...(modalHeight === undefined ? (shape === undefined ? {} : { aspect: shape }) : { height: modalHeight }),
+      ...(fixed === undefined ? (shape === undefined ? {} : { aspect: shape }) : { height: fixed }),
       ...(fontSize === undefined ? {} : { fontSize }),
     })
-    return square && modalHeight === undefined ? squarePlot(made) : made
-  }, [width, shape, fontSize, mode, square, modalHeight])
+    return square && fixed === undefined ? squarePlot(made) : made
+  }, [width, shape, fontSize, mode, square, fixed])
   const option = useMemo(() => (fig === undefined ? undefined : build(fig)), [build, fig])
 
   // The box is `preparing` until the chart in it has drawn its first frame (and before there is a width to build for).

@@ -13,6 +13,10 @@ import { useTokens } from './theme.tsx'
 export interface ReadoutItem {
   readonly label: ReactNode
   readonly value: ReactNode
+  /** A colour dot before the label, to tie the readout to a series of the figure (a CSS colour). */
+  readonly colour?: string
+  /** A title under which this readout is shown, beside the others that share it. */
+  readonly group?: string
 }
 
 /** Props of {@link Readouts}. */
@@ -40,23 +44,39 @@ export interface ReadoutsProps {
 export function Readouts(props: ReadoutsProps): ReactElement | null {
   const t = useTokens()
   if (props.items.length === 0) return null
-  return (
+  const muted = `var(--wb-muted, ${t.muted})`
+  const list = (items: readonly ReadoutItem[], className?: string, style?: CSSProperties): ReactElement => (
     <dl
-      className={props.className}
+      className={className}
       style={{
         display: 'flex',
         flexWrap: 'wrap',
         gap: '6px 24px',
         margin: 0,
         fontVariantNumeric: 'tabular-nums',
-        ...props.style,
+        ...style,
       }}
     >
-      {props.items.map((item, i) => (
+      {items.map((item, i) => (
         // The pairs are positional and carry no identity of their own.
         // biome-ignore lint/suspicious/noArrayIndexKey: a fixed ordered list of pairs
         <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <dt style={{ font: `11px ${t.font}`, color: `var(--wb-muted, ${t.muted})` }}>{item.label}</dt>
+          <dt style={{ font: `11px ${t.font}`, color: muted }}>
+            {item.colour === undefined ? null : (
+              <span
+                aria-hidden="true"
+                style={{
+                  display: 'inline-block',
+                  width: 8,
+                  height: 8,
+                  marginRight: 5,
+                  borderRadius: '50%',
+                  background: item.colour,
+                }}
+              />
+            )}
+            {item.label}
+          </dt>
           <dd
             style={{
               margin: 0,
@@ -70,6 +90,20 @@ export function Readouts(props: ReadoutsProps): ReactElement | null {
         </div>
       ))}
     </dl>
+  )
+  if (props.items.every((item) => item.group === undefined)) return list(props.items, props.className, props.style)
+  const groups = [...new Set(props.items.map((item) => item.group))]
+  return (
+    <div className={props.className} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 36px', ...props.style }}>
+      {groups.map((group) => (
+        <div key={group ?? ''}>
+          {group === undefined ? null : (
+            <div style={{ font: `600 11px ${t.font}`, color: muted, marginBottom: 3 }}>{group}</div>
+          )}
+          {list(props.items.filter((item) => item.group === group))}
+        </div>
+      ))}
+    </div>
   )
 }
 
