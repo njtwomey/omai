@@ -1144,7 +1144,7 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
 - `incomplete.ts`: `gammainc`, `gammaincc`, their inverses, `betainc`, `betaincinv`, log versions.
 - `normal.ts`: `ndtr`, `logNdtr`, `ndtri`, `normalPdf`, `normalLogPdf`, `owensT`, `logIntervalProbability`.
 - `logistic.ts`: `expit`, `logit`, `softplus`, `logSigmoid`, `log1mexp`, `log1pexp`, `logaddexp`, `xlogy`, `xlog1py`,
-  `entr`, `relEntr`.
+  `entr`, `relEntr`, `logisticNormalMean` (E[sigmoid(a)] for a Gaussian a: MacKay's probit approximation or Gauss-Hermite).
 - `bessel.ts`: `i0`, `i1`, `i0e`, `i1e`, `iv`, `kv`, `jv`, `yv`, `logIv`.
 - `elliptic.ts`: complete and incomplete elliptic integrals (`ellipk`, `ellipe`, `ellipkinc`), Jacobi elliptic functions
   (the exact pendulum period and motion).
@@ -6079,6 +6079,10 @@ information; `observe` exposes the metrics `logEvidence` and `meanPredictiveStd`
 `covariance`), `posteriorPredictive` (mean and variance per row), `maximiseEvidence` (MacKay's fixed point for `alpha`
 and `beta`, = `maximiseEvidenceAlgorithm` run: one iteration per step, `evidence/*` paths, the update a slot in
 `bayesian-options.ts`: `evidenceUpdates`, MacKay or EM) and `polynomialBasis` (features scaled to `[-1, 1]`, then the library's `polynomialFeatures`).
+`bayesian-logistic.ts` is `bayesianLogistic`, logistic regression with a Gaussian prior by the Laplace approximation: the mode from the binomial
+`linearModel` (penalty 1 / (n v) on each weight through `penaltyFactor`, any solver of its slot) polished by Newton steps, the
+covariance as the inverse Hessian, the Laplace log evidence, and the verbs `latentMoments`, `predictProba` (probit, quadrature, Monte Carlo or
+plug-in) and `sample`.
 `bayesian-online.ts` is the same update as an estimator on the iterative base: `bayesianOnlineAlgorithm` (typed paths
 `blr/mean`, `blr/covariance`, `blr/log-evidence`, `blr/surprise`, `blr/predictive-std`, `blr/observation`; the state keeps the
 belief before the last point) and `bayesianOnlineLinear` with the derived paths `model/weights` (prior, likelihood of the
