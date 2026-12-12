@@ -475,3 +475,35 @@ describe('the hyperboloid model', () => {
     expect(toArray(u)).toEqual(before)
   })
 })
+
+describe('geodesic at even Euclidean arc length', () => {
+  const rows = (v: Value): number[][] => toArray(v) as number[][]
+  const distance = (p: number[], q: number[]) => Math.hypot(...p.map((x, i) => x - (q[i] ?? 0)))
+
+  it('lies on the same arc, evenly spaced on the page', () => {
+    const u = [0.963, 0.02]
+    const v = [0.05, 0.9]
+    const even = rows(geodesic(u, v, 9, { spacing: 'euclidean' }))
+    expect(even[0]).toEqual(u)
+    expect(even[8]).toEqual(v)
+    const gaps = even.slice(1).map((p, i) => distance(p, even[i] ?? []))
+    for (const gap of gaps) expect(gap).toBeCloseTo(gaps[0] ?? 0, 12)
+    // The circle orthogonal to the unit circle through u and v: 2 o.p = |p|^2 + 1 for both.
+    const [a = 0, b = 0] = u
+    const [d = 0, e = 0] = v
+    const rhs = [(a * a + b * b + 1) / 2, (d * d + e * e + 1) / 2]
+    const det = a * e - b * d
+    const o = [((rhs[0] ?? 0) * e - b * (rhs[1] ?? 0)) / det, (a * (rhs[1] ?? 0) - (rhs[0] ?? 0) * d) / det]
+    const radius = distance(u, o)
+    for (const p of even) expect(distance(p, o)).toBeCloseTo(radius, 12)
+  })
+
+  it('is the straight segment on a diameter and stays put between equal points', () => {
+    const line = rows(geodesic([-0.5, 0.25], [0.5, -0.25], 5, { spacing: 'euclidean' }))
+    line.forEach((p, i) => {
+      expect(p[0]).toBeCloseTo(-0.5 + i / 4, 12)
+      expect(p[1]).toBeCloseTo(0.25 - i / 8, 12)
+    })
+    for (const p of rows(geodesic([0.3, 0.1], [0.3, 0.1], 4, { spacing: 'euclidean' }))) expect(p).toEqual([0.3, 0.1])
+  })
+})

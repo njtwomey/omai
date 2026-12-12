@@ -14,11 +14,13 @@ import {
   add,
   arccosh,
   arcsinh,
+  arctan2,
   arctanh,
   broadcastShapes,
   broadcastTo,
   concat,
   div,
+  equal,
   exp,
   expandDims,
   expm1,
@@ -26,8 +28,10 @@ import {
   linspace,
   maximum,
   mul,
+  primalOf,
   promoteFloat,
   reshape,
+  sin,
   sliceAxis,
   sqrt,
   square,
@@ -324,10 +328,59 @@ export function logMap0(y: TensorLike, options: BallOptions = {}): Value {
   return mul(div(arctanh(belowOne(mul(n, root))), mul(n, root)), p)
 }
 
+/** How the points of a {@link geodesic} are spaced along its arc. */
+export type GeodesicSpacing = 'hyperbolic' | 'euclidean'
+
+/** Options of {@link geodesic}. */
+export interface GeodesicOptions extends BallOptions {
+  /**
+   * `'hyperbolic'` (default) spaces the points evenly in the ball's distance, so they crowd towards the boundary on the
+   * page; `'euclidean'` spaces them evenly in the arc length one sees, which draws a smooth curve with few points.
+   */
+  readonly spacing?: GeodesicSpacing
+}
+
+// sin(z) / z, one at zero.
+const sinc = (z: Value): Value => {
+  const zero = equal(primalOf(z), 0)
+  return where(zero, 1, div(sin(z), where(zero, 1, z)))
+}
+
+/**
+ * The points of the geodesic arc from a to b at even Euclidean arc length. The arc lies on the circle through the two
+ * points that meets the boundary at right angles; with w the part of the chord's midpoint perpendicular to the chord,
+ * its half-angle is atan2(|b - a| |w|, 1/c - a.b), and every term below stays finite as the circle straightens (w = 0)
+ * or the points meet.
+ */
+function evenArc(a: Value, b: Value, t: Value, c: number): Value {
+  const norm = (v: Value): Value => {
+    const squared = sq(v)
+    const zero = equal(primalOf(squared), 0)
+    return where(zero, 0, sqrt(where(zero, 1, squared)))
+  }
+  const middle = mul(add(a, b), 0.5)
+  const chord = sub(b, a)
+  const length = norm(chord)
+  const along = div(chord, where(equal(primalOf(length), 0), 1, length))
+  const w = sub(middle, mul(inner(middle, along), along))
+  const wn = norm(w)
+  const x = sub(1 / c, inner(a, b))
+  const half = arctan2(mul(length, wn), x)
+  const flat = equal(primalOf(wn), 0)
+  const perW = where(flat, div(length, x), div(half, where(flat, 1, wn)))
+  const bulge = sqrt(add(square(x), square(mul(length, wn))))
+  const s = sub(1, t)
+  const centred = sub(mul(t, 2), 1)
+  const along2 = div(mul(centred, sinc(mul(centred, half))), mul(sinc(half), 2))
+  const across = mul(mul(bulge, square(perW)), mul(mul(t, sinc(mul(t, half))), mul(s, sinc(mul(s, half)))))
+  return sub(add(middle, mul(along2, chord)), mul(across, w))
+}
+
 /**
  * Points along the geodesic from u to v, u (+) (t (x) ((-u) (+) v)) for `steps` values of t from 0 to 1: the arc of the circle
  * through the points that meets the boundary at right angles, or the straight segment when they lie on a diameter. The points
- * are evenly spaced in hyperbolic distance, and the first and last are u and v themselves.
+ * are evenly spaced in hyperbolic distance, or in Euclidean arc length with `spacing: 'euclidean'`, and the first and last
+ * are u and v themselves.
  *
  * The arc is computed on the hyperboloid, where the point at t is (sinh((1 - t) theta) x_u + sinh(t theta) x_v) / sinh(theta)
  * for the angle theta = sqrt(c) d(u, v), with the sines written as decaying exponentials; the Mobius form above divides a
@@ -338,7 +391,7 @@ export function logMap0(y: TensorLike, options: BallOptions = {}): Value {
  * @param u - The start `[..., d]`.
  * @param v - The end `[..., d]`.
  * @param steps - The number of points, at least 2.
- * @param options - The curvature.
+ * @param options - The curvature and the `spacing`.
  * @returns The points `[steps, ..., d]`.
  * @throws OmaiError with code `value` unless steps is an integer of at least 2.
  * @concept hyperbolic-geometry
@@ -351,7 +404,7 @@ export function logMap0(y: TensorLike, options: BallOptions = {}): Value {
  * mid.every((v) => Math.abs(v) < 1e-12) // => true
  * ```
  */
-export function geodesic(u: TensorLike, v: TensorLike, steps: number, options: BallOptions = {}): Value {
+export function geodesic(u: TensorLike, v: TensorLike, steps: number, options: GeodesicOptions = {}): Value {
   if (!(Number.isInteger(steps) && steps >= 2))
     throw new OmaiError('value', 'geodesic: steps must be an integer of at least 2')
   const c = curvatureOf('geodesic', options)
@@ -359,9 +412,13 @@ export function geodesic(u: TensorLike, v: TensorLike, steps: number, options: B
   const a = broadcastTo(u, shape)
   const b = broadcastTo(v, shape)
   if (steps === 2) return stack([a, b], 0)
+  const t = reshape(linspace(0, 1, steps), [steps, ...shape.map(() => 1)])
+  if (options.spacing === 'euclidean') {
+    const points = sliceAxis(evenArc(a, b, t, c), 0, 1, steps - 1)
+    return concat([expandDims(a, 0), points, expandDims(b, 0)], 0)
+  }
   // theta, floored so two equal points give weights 1 - t and t instead of 0 / 0.
   const theta = maximum(mul(expandDims(poincareDistance(a, b, options), -1), Math.sqrt(c)), 1e-12)
-  const t = reshape(linspace(0, 1, steps), [steps, ...shape.map(() => 1)])
   // sinh(s theta) / sinh(theta) = exp(-(1 - s) theta) expm1(-2 s theta) / expm1(-2 theta), finite for any theta.
   const weight = (s: Value): Value =>
     mul(exp(mul(mul(sub(1, s), theta), -1)), div(expm1(mul(mul(s, theta), -2)), expm1(mul(theta, -2))))
