@@ -2382,6 +2382,9 @@ import with the installed jax)
   `ridge-leverage` or `recursive-leverage` score, or the `kmeans` centroids), `additiveChi2Sampler`,
   `skewedChi2Sampler`, `polynomialCountSketch`, `tensorSketch`, approximation error helpers (`approximateGram`,
   `approximationError`).
+- `coregionalisation.ts`: `coregionalisationKernel` (the intrinsic coregionalisation model: B[p, q] k(x, x') on rows whose last column is
+  the output index, B = W W' + diag(kappa) learnable or a fixed B), `lmcKernel` (a sum of such terms, each with its own base kernel and B),
+  `multiOutputInputs` (the stacked rows of P outputs at shared inputs).
 - `landmarks.ts`: `ridgeLeverageScores` (the diagonal of K (K + lambda I)^-1) and `recursiveRidgeLeverageScores` (estimated
   without the Gram matrix by the recursive sampling of Musco and Musco), which `nystroem` draws its landmarks by.
 - `named.ts`: kernels chosen by scikit-learn's names (`KernelChoice`: a metric name or a `Kernel`, `gamma` of `'scale'`
