@@ -6516,6 +6516,9 @@ throughout (as `signal/parametric.ts` and `datasets/timeseries.ts`).
   `learnedShapeletSolver`; the shapelets are a tensor per step), `fitLearnedShapelets`, `predictLearnedShapelets`.
   Started from one k-means centre it can sit on the noise plateau where no window of the pattern has weight; a few
   shapelets (k-means++ seeding finds the far windows) avoid it. Truth: `datasets/shapelet-series.ts`.
+- `window-pairs.ts`: `windowPairs` (anchor windows at uniform starts, positives within a neighbourhood of steps and clamped,
+  optional far negatives at least `minDistance` away; windows of a `[T]` or `[T, d]` series as tensors with their starts and
+  offsets; the sampler of TNC and T-Loss).
 - `var.ts`: `varFit` (least squares per equation with statsmodels' covariance, likelihood, AIC/BIC/HQIC/FPE and
   standard errors), `varSelectOrder`, `varForecast` (with intervals), `varImpulseResponse` (plain, orthogonalised,
   cumulative), `varForecastErrorVarianceDecomposition`, `varStability` (companion eigenvalues) and `grangerCausality`
@@ -8890,6 +8893,8 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   (`dishonestCasino`: faces 0 to 5, a fair and a loaded die swapped in secret) and a series switching between a calm
   and an active Gaussian regime (`regimeSwitching`), each with its generating model in the truth; the `sequences`
   collection.
+- `oscillator-regimes.ts`: `oscillatorRegimes`, a sine whose period switches between regimes (geometric periods, geometric
+  durations, a fresh phase at every switch) with the same mean and variance in every regime; truth: regimes, phases, segments.
 - `hyphenation.ts`: English hyphenation as sequence labelling: `hyphenationWords`, a deterministic sample (3984 words, every
   32nd eligible entry) of the public-domain Moby Hyphenator list (Project Gutenberg 3204), one tag per letter (`B` a hyphen
   follows), vendored by `oracle/datasets/hyphenation_words.py`; `hyphenationTables` (letter and vowel/consonant token

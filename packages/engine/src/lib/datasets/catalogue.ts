@@ -77,6 +77,7 @@ import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
 import { fieldImage, signedDistance } from './neural-fields.ts'
 import { antiderivativeOperator, burgersOperator, heatOperator } from './operators.ts'
+import { oscillatorRegimes } from './oscillator-regimes.ts'
 import { blobsWithOutliers, linearOutliers, moonsWithOutliers } from './outliers.ts'
 import { analogyCorpus, linkageTables, plantedRelations } from './planted-embeddings.ts'
 import { irtResponses, pottsSamples } from './planted-pgm.ts'
@@ -264,6 +265,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   nearDuplicateCorpus,
   networkExperiment,
   offlineMdp,
+  oscillatorRegimes,
   panelEffects,
   parityTask,
   piecewiseLinear,
@@ -466,6 +468,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['arma', 'ARMA process'],
     ['changepointSeries', 'Changepoints'],
     ['regimeSwitching', 'Two Gaussian regimes'],
+    ['oscillatorRegimes', 'A sine wave switching period'],
     ['seasonalSeries', 'Seasonal series'],
     ['shapeletSeries', 'Series with a planted shapelet'],
     ['sinusoids', 'Sinusoids'],
