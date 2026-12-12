@@ -5161,7 +5161,9 @@ the functional form. `ctx` carries the train flag, the dropout key, taps and buf
     `standardNormalLogProb`.
   - `mechanics.ts`: `HamiltonianNet` (a network for H(q, p), the field its symplectic gradient, energy conserved
     along the flow) and `LagrangianNet` (a network for L(q, qdot), accelerations and energies of a whole batch from the
-    Euler-Lagrange equation by `dynamics.lagrangianAccelerations`).
+    Euler-Lagrange equation by `dynamics.lagrangianAccelerations`; option `mechanical` swaps the free network for
+    `MechanicalLagrangian`, the structured L = qdot^T M(q) qdot / 2 - V(q) of DeLaN with M = C C^T + minMass I from a network of q,
+    so the mass matrix is positive definite and the accelerations always defined).
 - `additive/` (inline): additive networks, the neural counterpart of `gam/` (GAMLSS): learnable splines whose knots
   train with the weights, and additive models built from them.
   - `bspline.ts`: `bsplineBasis` and `bsplineBasisDerivative` (the Cox-de Boor recurrence as a kernel with exact reverse and forward

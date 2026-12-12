@@ -12,6 +12,7 @@ import {
   matmul,
   mean,
   mul,
+  oneHot,
   reshape,
   sliceAxis,
   square,
@@ -24,7 +25,7 @@ import {
 } from '../../tensor/index.ts'
 import { Softplus } from '../module/activations.ts'
 import { Lambda, mlp } from '../module/containers.ts'
-import { HamiltonianNet, LagrangianNet } from './mechanics.ts'
+import { HamiltonianNet, LagrangianNet, MechanicalLagrangian } from './mechanics.ts'
 
 const q = (x: Value): Value => sliceAxis(x, -1, 0, 1)
 const p = (x: Value): Value => sliceAxis(x, -1, 1, 2)
@@ -284,3 +285,87 @@ describe('Lagrangian network, batched', () => {
 })
 
 const add1 = (x: Value): Value => sub(x, -1)
+
+describe('the structured mechanical Lagrangian', () => {
+  const net = new MechanicalLagrangian(2, { hidden: [8], key: key(3) })
+  const states = mul(normal(key(4), [5, 4]), 0.7)
+
+  it('has a symmetric positive definite mass matrix for any input, and the Lagrangian of its definition', () => {
+    const q = sliceAxis(states, -1, 0, 2)
+    const v = sliceAxis(states, -1, 2, 4)
+    const mass = net.massMatrix(net.params, q)
+    expect(mass.shape).toEqual([5, 2, 2])
+    const m = toFlat(mass)
+    for (let b = 0; b < 5; b++) {
+      const [a, c, d, e] = [m[b * 4], m[b * 4 + 1], m[b * 4 + 2], m[b * 4 + 3]] as number[]
+      expect(Math.abs((c as number) - (d as number))).toBeLessThan(1e-14)
+      // A 2 x 2 symmetric matrix is positive definite when its trace and determinant are, and its eigenvalues exceed minMass.
+      const trace = (a as number) + (e as number)
+      const det = (a as number) * (e as number) - (c as number) * (d as number)
+      expect(det).toBeGreaterThan(net.minMass * net.minMass)
+      expect(trace).toBeGreaterThan(2 * net.minMass)
+    }
+    const kinetic = mul(sum(mul(v, reshape(matmul(mass, reshape(v, [5, 2, 1])), [5, 2])), -1), 0.5)
+    const want = sub(kinetic, net.potential(net.params, q))
+    expectClose(reshape(net.forward(states), [-1]), want, 1e-12)
+  })
+
+  it('has the accelerations of the one-dimensional closed form: -(m q-derivative v^2 / 2 + dV/dq) / m', () => {
+    const one = new MechanicalLagrangian(1, { hidden: [6], key: key(5) })
+    const lag = new LagrangianNet(1, { lagrangian: one })
+    const s = tensor([
+      [0.4, 0.9],
+      [-0.3, -0.5],
+      [1.1, 0.2],
+    ])
+    const got = toFlat(lag.accelerations({ lagrangian: one.params }, s))
+    const mass = (qq: Value): Value => reshape(one.massMatrix(one.params, qq), [-1])
+    const potential = (qq: Value): Value => one.potential(one.params, qq)
+    for (let b = 0; b < 3; b++) {
+      const q0 = tensor([[toFlat(s)[2 * b] as number]])
+      const v0 = toFlat(s)[2 * b + 1] as number
+      const m = toFlat(mass(q0))[0] as number
+      const dm = toFlat(grad((x: Value) => sum(mass(x)))(q0))[0] as number
+      const dv = toFlat(grad((x: Value) => sum(potential(x)))(q0))[0] as number
+      expect(got[b]).toBeCloseTo(-(0.5 * dm * v0 * v0 + dv) / m, 9)
+    }
+  })
+
+  it('is selected by the mechanical option of LagrangianNet, whose energy is kinetic plus potential and is conserved along the flow', () => {
+    const lag = new LagrangianNet(2, { mechanical: { hidden: [8], minMass: 0.05 }, key: key(6) })
+    const inner = lag.part<MechanicalLagrangian>('lagrangian')
+    expect(inner).toBeInstanceOf(MechanicalLagrangian)
+    expect(inner.minMass).toBe(0.05)
+    const start = tensor([[0.3, -0.2, 0.4, 0.1]])
+    const energy = (s: Value): number => toFlat(lag.energies(lag.params, s))[0] as number
+    const q = sliceAxis(start, -1, 0, 2)
+    const v = sliceAxis(start, -1, 2, 4)
+    const kinetic = sum(mul(v, reshape(matmul(inner.massMatrix(inner.params, q), reshape(v, [1, 2, 1])), [1, 2])))
+    expect(energy(start)).toBeCloseTo(
+      0.5 * (toFlat(kinetic)[0] as number) + (toFlat(inner.potential(inner.params, q))[0] as number),
+      10,
+    )
+    const path = lag.flow(lag.params, start, [0, 0.25, 0.5, 0.75, 1], odeSolver('RK4', { dt: 0.01 }))
+    for (const s of path) expect(Math.abs(energy(s) - energy(start))).toBeLessThan(1e-5)
+    // The state moved: the check is not satisfied by a field that is zero.
+    expect(Math.abs((toFlat(path[4] as Value)[0] as number) - 0.3)).toBeGreaterThan(1e-3)
+  })
+
+  it('has gradients in its parameters through the second derivatives, equal to finite differences', () => {
+    const lag = new LagrangianNet(2, { mechanical: { hidden: [4] }, key: key(7) })
+    type Top = { potential: { '0': { weight: Value } } }
+    const top = lag.params['lagrangian'] as unknown as Top
+    const w0 = top.potential['0'].weight
+    const loss = (w: Value): Value => {
+      const potential = { ...top.potential, '0': { ...top.potential['0'], weight: w } }
+      return sum(square(lag.accelerations({ lagrangian: { ...top, potential } }, states)))
+    }
+    const g = toFlat(grad(loss)(w0))
+    const step = 1e-6
+    const e0 = reshape(oneHot(tensor([0]), toFlat(w0).length), w0.shape)
+    const bumped = (sign: number): Value => add(w0, mul(e0, sign * step))
+    const fd = (toFlat(loss(bumped(1)))[0] as number) - (toFlat(loss(bumped(-1)))[0] as number)
+    expect(g[0]).toBeCloseTo(fd / (2 * step), 4)
+    expect(g.some((v) => Math.abs(v) > 1e-8)).toBe(true)
+  })
+})

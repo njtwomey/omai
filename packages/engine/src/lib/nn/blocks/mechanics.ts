@@ -11,7 +11,24 @@ import { grad } from '../../autodiff/index.ts'
 import { OmaiError } from '../../base/index.ts'
 import { lagrangianAccelerations, lagrangianEnergies } from '../../dynamics/index.ts'
 import { foldIn, type Key } from '../../random/index.ts'
-import { asTensor, concat, neg, reshape, sliceAxis, sum, type TensorLike, type Value } from '../../tensor/index.ts'
+import {
+  add,
+  asTensor,
+  concat,
+  eye,
+  matmul,
+  mul,
+  neg,
+  reshape,
+  sliceAxis,
+  softplus,
+  sub,
+  sum,
+  swapaxes,
+  type TensorLike,
+  tril,
+  type Value,
+} from '../../tensor/index.ts'
 import { Softplus } from '../module/activations.ts'
 import { Composite, mlp } from '../module/containers.ts'
 import { type ApplyContext, initKey, type Module, type Params } from '../module/module.ts'
@@ -95,10 +112,80 @@ export class HamiltonianNet extends Composite {
   }
 }
 
+/** Options of {@link MechanicalLagrangian}. */
+export interface MechanicalLagrangianOptions {
+  /** Hidden widths of the mass and potential networks (default `[64, 64]`). */
+  readonly hidden?: readonly number[]
+  /** Added to the diagonal of the mass matrix so it is positive definite whatever the network says (default 1e-3). */
+  readonly minMass?: number
+  readonly key?: Key
+}
+
+/**
+ * The structured Lagrangian of a mechanical system, `L(q, qdot) = qdot^T M(q) qdot / 2 - V(q)` (Lutter, Ritter and Peters 2019,
+ * DeLaN): a network of `q` gives a square matrix whose lower triangle is the factor `C` (the diagonal through a softplus), the mass
+ * matrix is `M = C C^T + minMass I`, positive definite by construction, and a second network of `q` gives the potential
+ * `V`. The Hessian of `L` in the velocities is `M`, so the Euler-Lagrange accelerations of {@link LagrangianNet} are always
+ * defined, and `qdot^T M qdot / 2 + V` is the conserved energy. The module maps a state `[B, 2 n]` to `L` `[B, 1]`.
+ *
+ * @reference Lutter, Ritter and Peters (2019), Deep Lagrangian networks: using physics as model prior for deep learning.
+ * @example
+ * ```ts
+ * import { MechanicalLagrangian } from 'omai-engine/nn/blocks'
+ * import { key } from 'omai-engine/random'
+ * const net = new MechanicalLagrangian(2, { hidden: [8], key: key(0) })
+ * net.forward([[0.1, 0.2, 1, 0]]).shape // => [1, 1]
+ * net.massMatrix(net.params, [[0.1, 0.2]]).shape // => [1, 2, 2]
+ * ```
+ */
+export class MechanicalLagrangian extends Composite {
+  readonly kind = 'MechanicalLagrangian'
+  readonly freedom: number
+  readonly minMass: number
+  constructor(freedom: number, options: MechanicalLagrangianOptions = {}) {
+    const key = initKey('MechanicalLagrangian', options.key)
+    const hidden = options.hidden ?? [64, 64]
+    super({
+      mass: mlp([freedom, ...hidden, freedom * freedom], { activation: () => new Softplus(), key: foldIn(key, 0) }),
+      potential: mlp([freedom, ...hidden, 1], { activation: () => new Softplus(), key: foldIn(key, 1) }),
+    })
+    this.freedom = freedom
+    this.minMass = options.minMass ?? 1e-3
+  }
+
+  /** The mass matrices `M(q)` of the rows of `q` `[B, n]`, `[B, n, n]`: symmetric and positive definite. */
+  massMatrix(params: Params, q: TensorLike, ctx: ApplyContext = {}): Value {
+    const n = this.freedom
+    const raw = reshape(this.part('mass').apply((params['mass'] ?? {}) as Params, asTensor(q), ctx), [-1, n, n])
+    // The factor is the lower triangle of the network's output with the diagonal made positive.
+    const factor = add(mul(tril(raw), sub(1, eye(n))), mul(softplus(raw), eye(n)))
+    return add(matmul(factor, swapaxes(factor, -1, -2)), mul(eye(n), this.minMass))
+  }
+
+  /** The potential energy `V(q)` of each row `[B]`. */
+  potential(params: Params, q: TensorLike, ctx: ApplyContext = {}): Value {
+    return reshape(this.part('potential').apply((params['potential'] ?? {}) as Params, asTensor(q), ctx), [-1])
+  }
+
+  apply(params: Params, state: Value, ctx: ApplyContext = {}): Value {
+    const n = this.freedom
+    const q = sliceAxis(state, -1, 0, n)
+    const v = sliceAxis(state, -1, n, 2 * n)
+    const mv = reshape(matmul(this.massMatrix(params, q, ctx), reshape(v, [-1, n, 1])), [-1, n])
+    return reshape(sub(mul(sum(mul(v, mv), -1), 0.5), this.potential(params, q, ctx)), [-1, 1])
+  }
+
+  outputShape(s: readonly number[]): number[] {
+    return [...s.slice(0, -1), 1]
+  }
+}
+
 /** Options of {@link LagrangianNet}. */
 export interface LagrangianOptions {
   /** The Lagrangian network `[2 n] -> [1]` on `(q, qdot)` (default: a perceptron with softplus activations). */
   readonly lagrangian?: Module
+  /** Use the structured Lagrangian of a mechanical system, `qdot^T M(q) qdot / 2 - V(q)`, instead (see {@link MechanicalLagrangian}); with the options it takes. */
+  readonly mechanical?: boolean | Omit<MechanicalLagrangianOptions, 'key'>
   /** Hidden widths of the default network (default `[64, 64]`). */
   readonly hidden?: readonly number[]
   readonly key?: Key
@@ -131,13 +218,22 @@ export class LagrangianNet extends Composite {
    */
   constructor(freedom: number, options: LagrangianOptions = {}) {
     const key = initKey('LagrangianNet', options.key)
+    const structured = options.mechanical === undefined || options.mechanical === false ? undefined : options.mechanical
     super({
       lagrangian:
         options.lagrangian ??
-        mlp([2 * freedom, ...(options.hidden ?? [64, 64]), 1], {
-          activation: () => new Softplus(),
-          key: foldIn(key, 0),
-        }),
+        (structured === undefined
+          ? mlp([2 * freedom, ...(options.hidden ?? [64, 64]), 1], {
+              activation: () => new Softplus(),
+              key: foldIn(key, 0),
+            })
+          : new MechanicalLagrangian(freedom, {
+              ...(structured === true ? {} : structured),
+              ...(options.hidden === undefined || (structured !== true && structured.hidden !== undefined)
+                ? {}
+                : { hidden: options.hidden }),
+              key: foldIn(key, 0),
+            })),
     })
     this.freedom = freedom
   }
