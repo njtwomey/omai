@@ -6738,6 +6738,14 @@ centres when there are more than two, least squares for a numeric target, cut at
 (Murthy, Kasif and Salzberg: coefficient-by-coefficient hill climbing on the impurity, random perturbations and restarts, one sweep
 over the shifts of a hyperplane as the line search), both also trying the best axis-parallel cut; `obliqueTreeClassifier` and
 `obliqueTreeRegressor` are the estimators on the iterative base.
+`soft-tree.ts` is the soft tree: a full tree of `depth` gates, each the probability `sigma((w.x - t) / T)` of going right (unit direction `w`, the
+temperature in units of the features' mean standard deviation), over constant leaves (class logits or means), the leaf reach
+probabilities being the gates multiplied down the tree; `softTreeProblem` is its loss as a `SmoothProblem` (log loss or half squared
+error plus a ridge on the leaves, summing over rows so the stochastic solvers draw batches), `softTreeAlgorithm` runs it over the solver
+slot (L-BFGS by default, any solver of `smoothSolvers`; a list of temperatures is a cooling schedule whose earlier stages give the start of
+the session), started from the greedy oblique tree or from random gates through the data's centre; `softTreeClassifier` and
+`softTreeRegressor` are the estimators, whose `predict`, `predictProba`, `gates` and `reach` take a temperature (0 is the hard tree) and
+whose `harden()` returns the oblique tree of the hard gates.
 `bayesian/` (flat in `omai-engine/trees`; design in `docs/probprog/bayesian-trees.md`) is the Bayesian tree: conjugate leaf models (`leaf.ts`: Normal-Gamma and
 Dirichlet, with exact evidence, summaries and each leaf's precision and step size), the structure prior (`prior.ts`), the tree as nested nodes and routing
 (`tree.ts`), the all-threshold split search by `argsort` and `cumsum` (`search.ts`), the myopic grower by posterior odds as an algorithm (`grow.ts`), the
