@@ -6,6 +6,7 @@
  */
 
 import { type Estimate, estimate, type Json, meanOf, OmaiError, varianceOf } from '../base/index.ts'
+import { asTensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../trace/index.ts'
 import type { Transition } from './agent.ts'
 import type { TabularPolicy } from './mdp.ts'
@@ -402,13 +403,35 @@ export function tabularFqe(
 /** A fitted regressor: predictions for rows of features. */
 export type Predictor = (inputs: readonly (readonly number[])[]) => number[]
 
+/**
+ * A fitted estimator's `predict` as a {@link Predictor}, the form the `fit` callback of fitted Q evaluation and
+ * iteration returns.
+ *
+ * @param fitted - A fitted model whose `predict` takes rows `[m, d]` and returns `[m]` values.
+ * @returns The predictor.
+ * @index function Wrap a fitted estimator as a predictor for fitted Q methods.
+ * @example
+ * ```ts
+ * import { linearModel } from 'omai-engine/linear'
+ * import { predictorOf } from 'omai-engine/rl'
+ * const fitted = linearModel().fit({ x: [[0], [1], [2]], y: [1, 3, 5] })
+ * predictorOf(fitted)([[3], [4]]).map((v) => Math.round(v * 1e6) / 1e6) // => [7, 9]
+ * ```
+ */
+export function predictorOf(fitted: { predict(x: TensorLike): TensorLike }): Predictor {
+  return (inputs) => Array.from(toFlat(asTensor(fitted.predict(inputs as number[][]))))
+}
+
 /** Options of {@link fittedQEvaluationAlgorithm}. */
 export interface FqeOptions<O> {
   readonly nActions: number
   /** Features of a state-action pair, the regression inputs. */
   features(observation: O, action: number): readonly number[]
-  /** Fit a regressor to inputs and targets (any learner: least squares, trees, networks). */
-  fit(inputs: readonly (readonly number[])[], targets: readonly number[]): Predictor
+  /**
+   * Fit a regressor to inputs and targets (any learner: least squares, trees, networks). `iteration` counts the fits
+   * from 1, so that a learner can key its randomness or keep its models by it.
+   */
+  fit(inputs: readonly (readonly number[])[], targets: readonly number[], iteration: number): Predictor
   /** Discount (default 0.99). */
   readonly gamma?: number
   /** Stop when predictions on the data change by less than this (default 1e-8). */
@@ -487,7 +510,7 @@ export function fittedQEvaluationAlgorithm<O>(
     step: (s) => {
       const next = policyValues(s.predict, nextInputs, nextProbs)
       const targets = transitions.map((t, i) => t.reward + (t.terminated ? 0 : gamma * (next[i] ?? 0)))
-      const predict = options.fit(inputs, targets)
+      const predict = options.fit(inputs, targets, s.iteration + 1)
       const current = inputs.length === 0 ? [] : predict(inputs)
       let delta = 0
       for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
@@ -552,7 +575,7 @@ export function fittedQIterationAlgorithm<O>(
         for (let a = 1; a < nA; a++) best = Math.max(best, next[i * nA + a] ?? 0)
         return t.reward + gamma * best
       })
-      const predict = options.fit(inputs, targets)
+      const predict = options.fit(inputs, targets, s.iteration + 1)
       const current = inputs.length === 0 ? [] : predict(inputs)
       let delta = 0
       for (const [i, q] of current.entries()) delta = Math.max(delta, Math.abs(q - (s.current[i] ?? 0)))
@@ -569,6 +592,8 @@ export interface FqiResult<O> {
   q(observation: O, action: number): number
   /** The greedy action (the first of the largest). */
   policy(observation: O): number
+  /** The greedy action of each of several observations, from one call of the regressor. */
+  policies(observations: readonly O[]): number[]
   readonly iterations: number
   readonly converged: boolean
 }
@@ -610,13 +635,20 @@ export function fittedQIteration<O>(
   const result = runAlgorithm(fittedQIterationAlgorithm(transitions, fqi), { ...run, maxSteps: maxIter ?? 50 })
   const predict = result.state.predict
   const q = (o: O, a: number): number => (predict === undefined ? 0 : (predict([features(o, a)])[0] ?? 0))
+  const policies = (observations: readonly O[]): number[] => {
+    if (predict === undefined || observations.length === 0) return observations.map(() => 0)
+    const values = predict(observations.flatMap((o) => Array.from({ length: nActions }, (_, a) => features(o, a))))
+    return observations.map((_, i) => {
+      let best = 0
+      for (let a = 1; a < nActions; a++)
+        if ((values[i * nActions + a] ?? 0) > (values[i * nActions + best] ?? 0)) best = a
+      return best
+    })
+  }
   return {
     q,
-    policy: (o) => {
-      let best = 0
-      for (let a = 1; a < nActions; a++) if (q(o, a) > q(o, best)) best = a
-      return best
-    },
+    policy: (o) => policies([o])[0] ?? 0,
+    policies,
     iterations: result.state.iteration,
     converged: result.status === 'converged',
   }
