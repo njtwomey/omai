@@ -123,3 +123,13 @@ describe('pcaDetector as a detector', () => {
     expect(() => pcaDetector({ nComponents: 3, threshold: 'control-limit' }).fit({ x })).toThrow(/nothing is discarded/)
   })
 })
+
+describe('the signs of the axes', () => {
+  it('are those of pca: the largest loading of each axis is positive', () => {
+    const detector = pcaDetector({ nComponents: 3 }).fit({ x: train }).params.components
+    const exact = pca.with({ nComponents: 3 }).fit({ x: train }).params.components
+    detector.forEach((axis, c) => {
+      axis.forEach((v, j) => expect(v).toBeCloseTo(exact[c]?.[j] ?? Number.NaN, 8))
+    })
+  })
+})

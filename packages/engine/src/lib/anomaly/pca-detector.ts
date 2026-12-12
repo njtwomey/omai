@@ -14,12 +14,16 @@ import { svd } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { dict, real } from '../space/index.ts'
 import {
+  abs,
   add,
+  argmax,
   asTensor,
   cumsum,
   div,
+  expandDims,
   fromStorage,
   item,
+  less,
   matmul,
   maximum,
   mean,
@@ -29,8 +33,10 @@ import {
   swapaxes,
   type Tensor,
   type TensorLike,
+  takeAlongAxis,
   toArray,
   toFlat,
+  where,
 } from '../tensor/index.ts'
 import { contaminationThreshold, type OutlierVerbs, outlierVerbs } from './combine.ts'
 
@@ -223,7 +229,10 @@ export function pcaDetector(
         const centre = mean(rows, 0)
         const { s, vh } = svd(sub(rows, centre))
         const variances = Array.from(toFlat(div(mul(s, s), n - 1)))
-        const decomposition = { mean: Array.from(toFlat(centre)), components: toArray(vh) as number[][] }
+        // Each axis is signed so that its largest loading is positive, as `pca` signs its components.
+        const lead = takeAlongAxis(vh, expandDims(argmax(abs(vh), 1), 1), 1)
+        const axes = mul(vh, where(less(lead, 0), -1, 1))
+        const decomposition = { mean: Array.from(toFlat(centre)), components: toArray(axes) as number[][] }
         const k = componentsFor(variances, h.nComponents)
         if (!(Number.isInteger(k) && k >= 1 && k <= Math.min(n - 1, d)))
           throw new OmaiError(
