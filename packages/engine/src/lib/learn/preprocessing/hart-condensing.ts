@@ -25,6 +25,11 @@ export interface HartOptions {
   readonly order?: readonly number[]
   /** A key that draws a random order when `order` is not given. */
   readonly key?: Key
+  /**
+   * Whether a later pass takes a step on each row already in the store (default true). With false the scan passes over
+   * them, so there is one step per row examined outside the store.
+   */
+  readonly recordRevisits?: boolean
 }
 
 /** One step of the scan: the row examined, whether it joined the store, and the pass it was in. */
@@ -103,6 +108,13 @@ export function hartCondensingAlgorithm(data: LearnData, options: HartOptions = 
   const n = c.m.n
   if (n === 0) throw new OmaiError('value', 'hartCondensing: no rows')
   const order = orderOf(n, options)
+  const revisits = options.recordRevisits ?? true
+  // The next position with something to examine: the given one, or past the stored rows when revisits are not recorded.
+  const ahead = (from: number, store: readonly number[]): number => {
+    let position = from
+    while (!revisits && position < n && store.includes(order[position] as number)) position++
+    return position
+  }
   return {
     name: 'hart-condensing',
     config: { nNeighbors: k, maxPasses, order },
@@ -115,11 +127,15 @@ export function hartCondensingAlgorithm(data: LearnData, options: HartOptions = 
       const store = added ? [...s.store, row] : s.store
       const steps = [...s.steps, { row, added, pass: s.pass }]
       const addedInPass = s.addedInPass + (added ? 1 : 0)
-      if (s.position + 1 < n) return { ...s, store, steps, position: s.position + 1, addedInPass }
+      const position = ahead(s.position + 1, store)
+      if (position < n) return { ...s, store, steps, position, addedInPass }
       // The end of a pass: stop when it added nothing or the passes are used up, else start the next.
       if (addedInPass === 0) return { store, steps, pass: s.pass, position: 0, addedInPass, ended: 'consistent' }
       if (s.pass >= maxPasses) return { store, steps, pass: s.pass, position: 0, addedInPass, ended: 'capped' }
-      return { store, steps, pass: s.pass + 1, position: 0, addedInPass: 0, ended: null }
+      const start = ahead(0, store)
+      // Every row is in the store, so the next pass has nothing to examine.
+      if (start === n) return { store, steps, pass: s.pass + 1, position: 0, addedInPass: 0, ended: 'consistent' }
+      return { store, steps, pass: s.pass + 1, position: start, addedInPass: 0, ended: null }
     },
     done: (s) => (s.ended === 'consistent' ? 'converged' : s.ended === 'capped' ? 'stopped' : undefined),
     observe: (s) => {

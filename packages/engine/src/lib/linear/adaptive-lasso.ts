@@ -156,9 +156,14 @@ export function adaptiveLasso(
 
 /** Options of {@link adaptiveLassoPath}. */
 export interface AdaptiveLassoPathOptions extends AdaptiveWeightOptions {
-  /** The grid size (default 100). */
+  /**
+   * The penalties the path is read at: `'log'` (default) a log grid of `nAlphas` values, `'knots'` the exact knots of
+   * the path, where a variable enters or leaves, between which every coefficient is linear.
+   */
+  readonly grid?: 'log' | 'knots'
+  /** The size of the log grid (default 100). */
   readonly nAlphas?: number
-  /** The grid's lower end relative to its top (default 1e-3). */
+  /** The log grid's lower end relative to its top (default 1e-3). */
   readonly eps?: number
 }
 
@@ -177,10 +182,10 @@ export interface AdaptiveLassoPath {
 
 /**
  * The whole path of the adaptive lasso: the least angle algorithm on the columns scaled by the weights, so every knot
- * is exact, read off a log grid of penalties.
+ * is exact, read off a log grid of penalties or at the knots themselves.
  *
  * @param data - Features, targets and weights.
- * @param options - `nu`, the first estimate, `nAlphas` and `eps`.
+ * @param options - `nu`, the first estimate, `grid`, `nAlphas` and `eps`.
  * @returns The grid, the coefficients by feature and penalty, the intercepts, the weights and the entry order.
  * @index function Whole regularisation path of the adaptive lasso.
  * @example
@@ -196,9 +201,10 @@ export function adaptiveLassoPath(data: LearnData, options: AdaptiveLassoPathOpt
   const fitIntercept = options.fitIntercept ?? true
   const { weights, initial } = adaptiveWeightsOf(design, options)
   const path = larsPath(data, { method: 'lasso', fitIntercept, penaltyFactor: Array.from(weights) })
-  const alphas = logGrid(path.alphas[0] ?? 0, options.eps ?? 1e-3, options.nAlphas ?? 100)
+  const knots = options.grid === 'knots'
+  const alphas = knots ? [...path.alphas] : logGrid(path.alphas[0] ?? 0, options.eps ?? 1e-3, options.nAlphas ?? 100)
   const c = centre(design, fitIntercept)
-  const perAlpha = alphas.map((a) => coefficientsAt(path, a))
+  const perAlpha = knots ? path.coefs : alphas.map((a) => coefficientsAt(path, a))
   return {
     alphas,
     coefs: Array.from({ length: design.x.d }, (_, j) => perAlpha.map((coef) => coef[j] ?? 0)),

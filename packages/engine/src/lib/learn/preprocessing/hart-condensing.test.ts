@@ -129,3 +129,22 @@ describe('hartCondensingAlgorithm', () => {
     expect(() => hartCondensing({ x: line.x })).toThrow()
   })
 })
+
+describe('the walk without revisits', () => {
+  it('is the full walk with the steps on stored rows left out', () => {
+    const data = { x: toArray(normal(key(4), [60, 2])) as number[][], y: Array.from({ length: 60 }, (_, i) => i % 2) }
+    const full = hartCondensing(data)
+    const short = hartCondensing(data, { recordRevisits: false })
+    expect(short.store).toEqual(full.store)
+    expect(short.passes).toBe(full.passes)
+    expect(short.consistent).toBe(full.consistent)
+    const stored = new Set<number>()
+    const outside = full.steps.filter(({ row, added }) => {
+      const skip = stored.has(row)
+      if (added) stored.add(row)
+      return !skip
+    })
+    expect(short.steps).toEqual(outside)
+    expect(short.steps.length).toBeLessThan(full.steps.length)
+  })
+})

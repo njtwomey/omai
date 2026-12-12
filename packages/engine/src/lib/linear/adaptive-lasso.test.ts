@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adaptiveLasso, adaptiveLassoPath, adaptiveWeights, linearModel, relaxedLasso } from './index.ts'
+import { adaptiveLasso, adaptiveLassoPath, adaptiveWeights, larsPath, linearModel, relaxedLasso } from './index.ts'
 
 // Orthogonal centred columns with (1 / n) x_j' x_j = 1 (columns of an 8 by 8 Hadamard matrix), so that every lasso has a
 // closed form: the soft-thresholded least-squares coefficient.
@@ -90,5 +90,17 @@ describe('relaxedLasso', () => {
     expect(lasso.params.coef[0]).toBeCloseTo(soft(3, 0.6), 7)
     expect(ols.params.intercept).toBeCloseTo(2, 9)
     expect(() => relaxedLasso({ phi: 2 }).fit({ x: xo, y: yo })).toThrow(/phi/)
+  })
+})
+
+describe('adaptiveLassoPath at the knots', () => {
+  it('is the weighted LARS path itself', () => {
+    const data = { x: xo, y: yo }
+    const p = adaptiveLassoPath(data, { grid: 'knots' })
+    const lars = larsPath(data, { method: 'lasso', penaltyFactor: Array.from(adaptiveWeights(data).weights) })
+    expect(p.alphas).toEqual(lars.alphas)
+    expect(p.alphas.length).toBeGreaterThan(1)
+    p.coefs.forEach((byAlpha, j) => expect(byAlpha).toEqual(lars.coefs.map((coef) => coef[j])))
+    lars.intercepts.forEach((b, i) => expect(p.intercepts[i]).toBeCloseTo(b, 10))
   })
 })
