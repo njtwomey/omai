@@ -51,7 +51,7 @@ describe('diffusionElbo', () => {
   const T = betas.length
   const bars = alphaBars(betas)
   // The model that is told the noise: it returns the epsilon of the draw whose step it is asked about.
-  const oracle = (xt: Value, tau: number): Value => tensor(noiseAt(0, Math.round(tau * T))) as Value
+  const oracle = (_xt: Value, tau: number): Value => tensor(noiseAt(0, Math.round(tau * T))) as Value
 
   it('an oracle that knows the noise leaves only the variance mismatch: zero reverse terms for the posterior variance', () => {
     // mu_theta is then exact, so L_0 is the Gaussian normaliser and every KL of the reverse steps vanishes.

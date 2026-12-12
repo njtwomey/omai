@@ -66,7 +66,7 @@ omai-engine/numerics/roots	55	4ca0cee48512
 omai-engine/numerics/sparse	81	11de7867cef2
 omai-engine/numerics/spatial	59	436ba082df4e
 omai-engine/numerics/special	81	07a615ede25e
-omai-engine/optim	885	30e4bcd737e6
+omai-engine/optim	885	6c2ab3369236
 omai-engine/patterns	63	d3340c16b350
 omai-engine/pgm	618	6db249c97295
 omai-engine/pgm/causal	59	1dc2cc4bcf4f
@@ -84,7 +84,7 @@ omai-engine/probprog/targets	13	1037603fbe6d
 omai-engine/probprog/validation	105	c885db18377e
 omai-engine/random	56	589a8df99edf
 omai-engine/rl	349	647f16454c5b
-omai-engine/rules	92	c6fec780d05b
+omai-engine/rules	92	a89d6da32bf0
 omai-engine/sampling	341	6ccda84f166f
 omai-engine/scene	101	8b415eb6e52c
 omai-engine/search	290	7e73a8de1318
@@ -129,4 +129,4 @@ omai-render/svg	19	20401a88229e
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	21	4dae0ac972d4
 omai-render/views	304	2e6c4409f9d2
-total	22378	1bbecf56887a
+total	22378	264f7def0f9d

@@ -35,7 +35,7 @@ import {
 } from './transform.ts'
 
 /** The coefficients (a, b, c) of the odd polynomial p(s) = a s + b s^3 + c s^5 applied to every singular value per step. */
-export type NewtonSchulzCoefficients = readonly [number, number, number]
+export type NewtonSchulzCoefficients = readonly [a: number, b: number, c: number]
 
 /** Jordan's tuned quintic: it lifts small singular values fast and leaves them within about [0.7, 1.2] after five steps. */
 export const newtonSchulzQuintic: NewtonSchulzCoefficients = [3.4445, -4.775, 2.0315]

@@ -1,5 +1,6 @@
 // Runs every TSDoc @example of the stochastic domain and checks each `// => value` line.
 import { readdirSync, readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import * as autodiff from '../autodiff/index.ts'
@@ -71,7 +72,8 @@ function compileExample(code: readonly string[]): string {
     }
     body.push(line)
   }
-  return body.join('\n')
+  // Examples are TypeScript (annotations, casts); the function constructor reads JavaScript.
+  return stripTypeScriptTypes(body.join('\n'))
 }
 
 const files = readdirSync(import.meta.dirname).filter(

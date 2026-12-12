@@ -10,10 +10,10 @@ import { type FittedTree, isLeaf, nodeRegions } from '../trees/index.ts'
 import { argmaxOf, type Literal } from './rule.ts'
 
 /** An axis-aligned box: `lower[j] < x[j] <= upper[j]` for every feature `j` (either end may be infinite). */
-export type Box = { readonly lower: number[]; readonly upper: number[] }
+export type RuleBox = { readonly lower: number[]; readonly upper: number[] }
 
 /** A leaf of a tree as a box, with the class it predicts (the class value) and the share of the training rows in it. */
-export type LeafBox = Box & { readonly label: number; readonly cover: number }
+export type LeafBox = RuleBox & { readonly label: number; readonly cover: number }
 
 /**
  * The leaves of a fitted classification tree as boxes (`nodeRegions` of the leaves), each with its majority class and the
@@ -59,7 +59,7 @@ export function leafBoxes(tree: FittedTree): LeafBox[] {
  * boxLiterals({ lower: [0.5, -Infinity], upper: [Infinity, 2] }).map((l) => [l.feature, l.op, l.value]) // => [[0, '>', 0.5], [1, '<=', 2]]
  * ```
  */
-export function boxLiterals(box: Box): Literal[] {
+export function boxLiterals(box: RuleBox): Literal[] {
   const out: Literal[] = []
   box.lower.forEach((value, feature) => {
     if (Number.isFinite(value)) out.push({ feature, op: '>', value })
@@ -86,7 +86,7 @@ export function boxLiterals(box: Box): Literal[] {
  * [box.lower, box.upper] // => [[2, -Infinity], [Infinity, Infinity]]
  * ```
  */
-export function literalsBox(literals: readonly Literal[], d: number): Box {
+export function literalsBox(literals: readonly Literal[], d: number): RuleBox {
   const lower = Array.from(toFlat(full([d], Number.NEGATIVE_INFINITY)))
   const upper = Array.from(toFlat(full([d], Number.POSITIVE_INFINITY)))
   for (const l of literals) {

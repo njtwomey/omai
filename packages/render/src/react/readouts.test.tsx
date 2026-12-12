@@ -29,7 +29,7 @@ describe('TrainControls', () => {
       const m = await mountElement(el)
       const [button] = m.elements().filter((e) => e.tag === 'button')
       expect(button).toBeDefined()
-      ;(button as { props: { onClick: () => void } }).props.onClick()
+      ;(button?.props as unknown as { onClick: () => void } | undefined)?.onClick()
       return m.text()
     }
     expect(await press(<TrainControls onTrain={train} />)).toContain('Train')

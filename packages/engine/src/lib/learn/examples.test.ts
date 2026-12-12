@@ -9,6 +9,7 @@ import * as base from '../base/index.ts'
 import * as data from '../data/index.ts'
 import * as dists from '../dists/index.ts'
 import * as exposition from '../exposition/index.ts'
+import * as linear from '../linear/index.ts'
 import * as losses from '../losses/index.ts'
 import * as metrics from '../metrics/index.ts'
 import * as nn from '../nn/index.ts'
@@ -29,6 +30,7 @@ const MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'omai-engine/data': data,
   'omai-engine/dists': dists,
   'omai-engine/exposition': exposition,
+  'omai-engine/linear': linear,
   'omai-engine/losses': losses,
   'omai-engine/metrics': metrics,
   'omai-engine/nn': nn,
