@@ -35,6 +35,15 @@ function bestKMeans(
  */
 export type Clusterer = (x: number[][], k: number, key: Key) => readonly number[]
 
+/**
+ * A clustering that is built once for a set of rows and then cut at any number of clusters, as a hierarchy is: `fit`
+ * returns the labels of the rows for a given k. {@link gapStatistic} then clusters each reference set once, not once for
+ * every k.
+ */
+export interface NestedClusterer {
+  readonly fit: (x: number[][], key: Key) => (k: number) => readonly number[]
+}
+
 /** The pooled within-cluster sum of squared distances to the cluster means, for rows with labels (noise labels are ignored). */
 function pooledDispersion(rows: readonly number[][], labels: readonly number[]): number {
   const sums = new Map<number, { n: number; total: number[] }>()
@@ -105,7 +114,8 @@ export interface GapStatistic {
  * @param x - Points `[n, d]`.
  * @param ks - The numbers of clusters to try, ascending.
  * @param key - Randomness for the reference data and the starts.
- * @param options - Reference datasets (default 10), starts per fit (default 3, k-means only) and `cluster`, a {@link Clusterer} (default k-means).
+ * @param options - Reference datasets (default 10), starts per fit (default 3, k-means only) and `cluster`, a
+ *   {@link Clusterer} or a {@link NestedClusterer} (default k-means).
  * @returns The dispersions, gaps and the chosen k.
  * @index function Gap statistic for choosing the number of clusters.
  * @example
@@ -122,7 +132,11 @@ export function gapStatistic(
   x: TensorLike,
   ks: readonly number[],
   key: Key,
-  options: { readonly references?: number; readonly nInit?: number; readonly cluster?: Clusterer } = {},
+  options: {
+    readonly references?: number
+    readonly nInit?: number
+    readonly cluster?: Clusterer | NestedClusterer
+  } = {},
 ): GapStatistic {
   const m = matrixView(x, 'gapStatistic', { minSamples: 2 })
   const b = options.references ?? 10
@@ -135,19 +149,30 @@ export function gapStatistic(
   const highs = Array.from({ length: m.d }, (_, q) =>
     maxOf(Array.from({ length: m.n }, (_, i) => m.data[i * m.d + q] ?? 0)),
   )
-  const dispersionOf = (data: number[][], k: number, kk: Key): number =>
-    options.cluster === undefined
-      ? bestKMeans(data, k, kk, nInit).inertia
-      : pooledDispersion(data, options.cluster(data, k, kk))
-  const logW = (data: number[][], k: number, kk: Key): number =>
-    Math.log(Math.max(dispersionOf(data, k, kk), Number.MIN_VALUE))
+  const logOf = (w: number): number => Math.log(Math.max(w, Number.MIN_VALUE))
+  const { cluster } = options
   const rows = toRows(m.data, m.n, m.d)
-  const logDispersion = ks.map((k, i) => logW(rows, k, foldIn(key, i)))
   const refs = Array.from({ length: b }, (_, r) => {
     const u = uniform(foldIn(key, 1000 + r), [m.n, m.d]).data
     return toRows(u, m.n, m.d).map((row) => row.map((v, q) => (lows[q] ?? 0) + v * ((highs[q] ?? 0) - (lows[q] ?? 0))))
   })
-  const refLogs = ks.map((k, i) => refs.map((ref, r) => logW(ref, k, foldIn(key, 2000 + i * b + r))))
+  // The log dispersion of one set of rows at every k: a nested clustering is built once, the others once for each k.
+  const logsOf = (data: number[][], setKey: Key, keyAt: (i: number) => Key): number[] => {
+    if (cluster !== undefined && typeof cluster !== 'function') {
+      const at = cluster.fit(data, setKey)
+      return ks.map((k) => logOf(pooledDispersion(data, at(k))))
+    }
+    return ks.map((k, i) =>
+      logOf(
+        cluster === undefined
+          ? bestKMeans(data, k, keyAt(i), nInit).inertia
+          : pooledDispersion(data, cluster(data, k, keyAt(i))),
+      ),
+    )
+  }
+  const logDispersion = logsOf(rows, foldIn(key, 3000), (i) => foldIn(key, i))
+  const bySet = refs.map((ref, r) => logsOf(ref, foldIn(key, 3001 + r), (i) => foldIn(key, 2000 + i * b + r)))
+  const refLogs = ks.map((_, i) => bySet.map((logs) => logs[i] ?? 0))
   const expectedLogDispersion = refLogs.map((v) => v.reduce((a, c) => a + c, 0) / b)
   const gap = expectedLogDispersion.map((e, i) => e - (logDispersion[i] ?? 0))
   const se = refLogs.map((v, i) => {

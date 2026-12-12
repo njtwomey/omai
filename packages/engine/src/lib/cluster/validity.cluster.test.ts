@@ -32,3 +32,22 @@ describe('the validity indices with another clusterer', () => {
     expect(s.stability[1]).toBeGreaterThan(0.95)
   })
 })
+
+describe('a clustering built once per set', () => {
+  it('gives the same gaps as cutting a new hierarchy for every k', () => {
+    const { data } = generate(blobs, { key: key(3), knobs: { n: 45, centers: 3, clusterStd: 0.5 } })
+    const ks = [1, 2, 3, 4]
+    let built = 0
+    const nested = {
+      fit: (x: number[][]) => {
+        built++
+        const merges = linkageMatrix(x, 'average')
+        return (k: number) => cutTree(merges, x.length, { nClusters: k })
+      },
+    }
+    const each = (x: number[][], k: number) => cutTree(linkageMatrix(x, 'average'), x.length, { nClusters: k })
+    const once = gapStatistic(data.x, ks, key(0), { references: 3, cluster: nested })
+    expect(once).toEqual(gapStatistic(data.x, ks, key(0), { references: 3, cluster: each }))
+    expect(built).toBe(4)
+  })
+})
