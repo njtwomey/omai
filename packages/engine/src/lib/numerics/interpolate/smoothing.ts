@@ -4,17 +4,20 @@
  * residual is largest until the residual sum of squares meets a smoothing factor.
  */
 
+import { grad } from '../../autodiff/index.ts'
 import { type Json, OmaiError } from '../../base/index.ts'
 import {
   concreteOrThrow,
   ones,
   primalOf,
   promoteFloat,
+  sum,
   type Tensor,
   type TensorLike,
   toFlat,
   toVector,
   type Value,
+  zeros,
 } from '../../tensor/index.ts'
 import {
   type Algorithm,
@@ -41,6 +44,11 @@ export interface SmoothingSpline {
   readonly gcv: number
   /** The effective degrees of freedom, trace of the smoother matrix. */
   readonly degreesOfFreedom: number
+  /**
+   * The weight every observation carries in the fitted value at `at`: the spline is linear in `y`, so its value there is
+   * the sum of these times `y` (the equivalent kernel), at the same `lam`. One solve, not one refit per observation.
+   */
+  readonly influence: (at: number) => number[]
 }
 
 /**
@@ -121,8 +129,21 @@ export function makeSmoothingSpline(
     }
     lam = 10 ** ((a + b) / 2)
   }
-  const { gcv, df } = score(lam)
-  return { spline: cubicSpline(xs, reinschFitted(system, lam, yv), 'natural'), lam, gcv, degreesOfFreedom: df }
+  const chosen = lam
+  const { gcv, df } = score(chosen)
+  const influence = (at: number): number[] =>
+    toFlat(
+      grad((values: Value) => sum(cubicSpline(xs, reinschFitted(system, chosen, values), 'natural').evaluate(at)))(
+        zeros([n]),
+      ) as Tensor,
+    )
+  return {
+    spline: cubicSpline(xs, reinschFitted(system, chosen, yv), 'natural'),
+    lam: chosen,
+    gcv,
+    degreesOfFreedom: df,
+    influence,
+  }
 }
 
 /** Result of {@link univariateSpline}. */

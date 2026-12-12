@@ -7,6 +7,7 @@ import { grad } from '../../autodiff/index.ts'
 import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   add,
+  item,
   matmul,
   mul,
   sum,
@@ -242,5 +243,23 @@ describe('the Reinsch smoothing spline against the dense route', () => {
     expect(code(() => I.makeSmoothingSpline(p.x.slice(0, 4), p.y.slice(0, 4)))).toBe('value')
     expect(code(() => I.makeSmoothingSpline([...p.x.slice(0, 5), 0], p.y.slice(0, 6)))).toBe('value')
     expect(code(() => I.makeSmoothingSpline(p.x, p.y.slice(1)))).toBe('shape')
+  })
+})
+
+describe('the weights of the observations at a point', () => {
+  it('are the responses of the spline to each unit observation', () => {
+    const x = [0, 0.4, 1, 1.7, 2, 2.9, 3.5, 4]
+    const w = [1, 2, 1, 1, 0.5, 1, 1, 3]
+    const y = x.map((v) => Math.sin(2 * v))
+    const fit = I.makeSmoothingSpline(x, y, { lam: 0.05, w })
+    for (const at of [0.2, 2, 3.7]) {
+      const weights = fit.influence(at)
+      for (let j = 0; j < x.length; j++) {
+        const unit = x.map((_, i) => (i === j ? 1 : 0))
+        const alone = item(I.makeSmoothingSpline(x, unit, { lam: 0.05, w }).spline.evaluate(at))
+        expect(weights[j]).toBeCloseTo(alone, 12)
+      }
+      expect(weights.reduce((t, v, j) => t + v * (y[j] ?? 0), 0)).toBeCloseTo(item(fit.spline.evaluate(at)), 12)
+    }
   })
 })

@@ -62,6 +62,8 @@ export interface GpConjugateGradient {
   readonly solution: Tensor
   /** The conjugate-gradient iterations (the most any column needed). */
   readonly iterations: number
+  /** The iterations each column needed: the solve for `y` first, then each probe. */
+  readonly columnIterations: number[]
   /** Whether every column reached the tolerance. */
   readonly converged: boolean
   /** The estimate of log|K|, and its standard error over the probes. */
@@ -207,6 +209,7 @@ export function gpConjugateGradient(
   return {
     solution,
     iterations: run.iterations,
+    columnIterations: run.lanczos.map((t) => t.diagonal.length),
     converged: run.converged,
     logdet,
     logdetStandardError: slq.standardError,
