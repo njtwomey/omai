@@ -1462,7 +1462,9 @@ are inlined into `omai-engine/data`. Each modifier also comes as a recipe `Modif
 - `modifiers/leaks.ts`: `withLeak` (a noisy copy of the target, or a target encoding fitted on all rows) and
   `withDuplicates` (exact or jittered copies shuffled in, with the source row of each as truth).
 - `modifiers/images.ts`: image augmentations with their draws kept as truth: `withRandomCrop` (padding, offsets), `withRandomFlip`,
-  `withCutout`, `withMixup` and `withCutmix` (weights, partners and soft labels), each also a recipe modifier.
+  `withCutout`, `withMixup` and `withCutmix` (weights, partners and soft labels), each also a recipe modifier; and the public
+  helpers `requireImages`, `imageDims` and `withLatents` that augmentations in other domains share. The views of self-supervised
+  learning are in `vision/augmentations.ts` because the data layer may not import `vision`.
 
 ### 4.12 `foundations/`: mathematical foundations
 
@@ -6322,6 +6324,11 @@ built from: `signal/image`, `numerics/linalg` (blas `dgemm`, lapack), `numerics/
 - `tiling.ts`: `anyResolutionGrid`, the tile grid of a vision-language model for an image of any resolution (the InternVL
   rule: the grid of at most `maxTiles` whose aspect ratio is closest, the resized size, the crops and boxes, and an optional
   thumbnail view). Geometry only; no pixels are resampled.
+- `augmentations.ts`: the augmentations of self-supervised views as data modifiers (draws kept in `truth.latents`):
+  `withRandomResizedCrop` (area and ratio ranges, ten tries then the centred window, bilinear resize), `withColourJitter`
+  (brightness, contrast, saturation and an HSV hue turn, each by a factor drawn per image), `withRandomGreyscale`,
+  `withGaussianBlur` (sigma range, kernel a share of the image side), `withSolarize`, and `augmentedViews` (a pipeline run twice
+  with two keys: SimCLR, BYOL, DINO, VICReg).
 - `segmentation.ts`: SLIC superpixels, seeded region growing (`regionGrowingAlgorithm`, a pixel per step), mean-shift segmentation, k-means colour quantisation
   (over `cluster`). `snakes.ts`: active contours. `grabcut.ts`: GrabCut with mixture colour models and min cuts.
   `seams.ts`: seam energy, minimum seams, removal, content-aware resizing (`seamCarveAlgorithm`, a seam per step, `seam/` paths, protect

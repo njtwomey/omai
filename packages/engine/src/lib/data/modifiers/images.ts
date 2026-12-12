@@ -13,12 +13,36 @@ import type { Generated } from '../generator.ts'
 import type { Modifier } from '../recipes.ts'
 import type { ImageData } from '../schema/image.ts'
 
-function requireImages(input: Generated, name: string): Generated<ImageData> {
+/**
+ * The input as image data, for the modifiers (and augmentations in other domains) that act on pixels.
+ *
+ * @param input - A generated dataset.
+ * @param name - The caller's name, for the message.
+ * @returns The same dataset typed as images.
+ * @throws OmaiError with code `value` when the data are not images.
+ * @example
+ * ```ts
+ * import { asGenerated, images, requireImages } from 'omai-engine/data'
+ * requireImages(asGenerated(images([[[0, 1]]])), 'demo').data.images.shape // => [1, 1, 2, 1]
+ * ```
+ */
+export function requireImages(input: Generated, name: string): Generated<ImageData> {
   if (input.data.kind !== 'image') throw new OmaiError('value', `${name} needs image data, got ${input.data.kind}`)
   return input as Generated<ImageData>
 }
 
-function dims(data: ImageData): { n: number; h: number; w: number; c: number } {
+/**
+ * The number of images and their height, width and channels.
+ *
+ * @param data - Image data.
+ * @returns `{ n, h, w, c }`.
+ * @example
+ * ```ts
+ * import { imageDims, images } from 'omai-engine/data'
+ * imageDims(images([[[0, 1]]])) // => { n: 1, h: 1, w: 2, c: 1 }
+ * ```
+ */
+export function imageDims(data: ImageData): { n: number; h: number; w: number; c: number } {
   const [n = 0, h = 0, w = 0, c = 1] = data.images.shape
   return { n, h, w, c }
 }
@@ -72,7 +96,7 @@ function rebuild(
     dropAnnotations?: boolean
   } = {},
 ): ImageData {
-  const { n, c } = dims(data)
+  const { n, c } = imageDims(data)
   const { boxes: _b, boxLabels: _bl, masks: _m, labels: _l, ...rest } = data
   const labels = extra.labels ?? data.labels
   const out: ImageData = {
@@ -92,7 +116,19 @@ function rebuild(
   }
 }
 
-function withLatents(generated: Generated, latents: Readonly<Record<string, unknown>>): Generated['truth'] {
+/**
+ * A truth with more latents, the draws a modifier made.
+ *
+ * @param generated - The dataset whose truth is extended.
+ * @param latents - The named draws to add.
+ * @returns The truth with `latents` merged into its own.
+ * @example
+ * ```ts
+ * import { asGenerated, images, withLatents } from 'omai-engine/data'
+ * Object.keys(withLatents(asGenerated(images([[[0, 1]]])), { shift: 1 }).latents ?? {}) // => ['shift']
+ * ```
+ */
+export function withLatents(generated: Generated, latents: Readonly<Record<string, unknown>>): Generated['truth'] {
   return { ...generated.truth, latents: { ...(generated.truth.latents ?? {}), ...latents } }
 }
 
@@ -124,7 +160,7 @@ export interface RandomCropOptions {
  */
 export function withRandomCrop(input: Generated, options: RandomCropOptions): Generated<ImageData> {
   const { data } = requireImages(input, 'withRandomCrop')
-  const { n, h, w, c } = dims(data)
+  const { n, h, w, c } = imageDims(data)
   const pad = options.padding ?? 0
   const [oh, ow] = typeof options.size === 'number' ? [options.size, options.size] : (options.size ?? [h, w])
   if (pad < 0 || oh < 1 || ow < 1 || oh > h + 2 * pad || ow > w + 2 * pad)
@@ -185,7 +221,7 @@ export interface RandomFlipOptions {
  */
 export function withRandomFlip(input: Generated, options: RandomFlipOptions): Generated<ImageData> {
   const { data } = requireImages(input, 'withRandomFlip')
-  const { n, h, w, c } = dims(data)
+  const { n, h, w, c } = imageDims(data)
   const ph = options.horizontal ?? 0.5
   const pv = options.vertical ?? 0
   const u = uniform(options.key, [n, 2]).data
@@ -252,7 +288,7 @@ export interface CutoutOptions {
  */
 export function withCutout(input: Generated, options: CutoutOptions): Generated<ImageData> {
   const { data } = requireImages(input, 'withCutout')
-  const { n, h, w, c } = dims(data)
+  const { n, h, w, c } = imageDims(data)
   if (options.size < 1) throw new OmaiError('value', 'withCutout: the hole needs a positive size')
   const fill = options.fill ?? 0
   const u = uniform(options.key, [n, 2]).data
@@ -287,7 +323,7 @@ function mixingDraws(
   options: MixOptions,
   name: string,
 ): { lambda: Float64Array; partner: Int32Array; labels: Int32Array | undefined; k: number } {
-  const { n } = dims(data)
+  const { n } = imageDims(data)
   const alpha = options.alpha ?? 1
   if (!(alpha > 0)) throw new OmaiError('value', `${name}: alpha must be positive`)
   const lambda = Float64Array.from(beta(foldIn(options.key, 0), [n], alpha, alpha).data)
@@ -337,7 +373,7 @@ function softLabels(
  */
 export function withMixup(input: Generated, options: MixOptions): Generated<ImageData> {
   const { data } = requireImages(input, 'withMixup')
-  const { n, h, w, c } = dims(data)
+  const { n, h, w, c } = imageDims(data)
   const { lambda, partner, labels, k } = mixingDraws(data, options, 'withMixup')
   const per = h * w * c
   const pixels = new Float64Array(n * per)
@@ -385,7 +421,7 @@ export function withMixup(input: Generated, options: MixOptions): Generated<Imag
  */
 export function withCutmix(input: Generated, options: MixOptions): Generated<ImageData> {
   const { data } = requireImages(input, 'withCutmix')
-  const { n, h, w, c } = dims(data)
+  const { n, h, w, c } = imageDims(data)
   const { lambda: drawn, partner, labels, k } = mixingDraws(data, options, 'withCutmix')
   const centres = uniform(foldIn(options.key, 2), [n, 2]).data
   const per = h * w * c
