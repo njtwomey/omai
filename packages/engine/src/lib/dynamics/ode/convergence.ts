@@ -402,6 +402,165 @@ export function boundaryLocus(
   return { re, im }
 }
 
+/** A linear multistep method `sum alpha_j y_{n+j} = h sum beta_j f_{n+j}`, coefficients lowest power first. */
+export interface MultistepCoefficients {
+  readonly alpha: readonly number[]
+  readonly beta: readonly number[]
+}
+
+// The weights of f at the newest point first: of Adams-Bashforth over f_n, f_{n-1}, ...; of Adams-Moulton over
+// f_{n+1}, f_n, ...; each over a common denominator.
+const ADAMS_BASHFORTH: readonly (readonly [readonly number[], number])[] = [
+  [[1], 1],
+  [[3, -1], 2],
+  [[23, -16, 5], 12],
+  [[55, -59, 37, -9], 24],
+  [[1901, -2774, 2616, -1274, 251], 720],
+  [[4277, -7923, 9982, -7298, 2877, -475], 1440],
+]
+const ADAMS_MOULTON: readonly (readonly [readonly number[], number])[] = [
+  [[1], 1],
+  [[1, 1], 2],
+  [[5, 8, -1], 12],
+  [[9, 19, -5, 1], 24],
+  [[251, 646, -264, 106, -19], 720],
+  [[475, 1427, -798, 482, -173, 27], 1440],
+]
+// BDF: alpha lowest first over a common denominator, and the single weight of the newest f.
+const BDF: readonly (readonly [readonly number[], number, number])[] = [
+  [[-1, 1], 1, 1],
+  [[1, -4, 3], 3, 2],
+  [[-2, 9, -18, 11], 11, 6],
+  [[3, -16, 36, -48, 25], 25, 12],
+  [[-12, 75, -200, 300, -300, 137], 137, 60],
+  [[10, -72, 225, -400, 450, -360, 147], 147, 60],
+]
+
+/**
+ * The coefficients of the classical linear multistep families, for {@link boundaryLocus} and
+ * {@link multistepStabilityRegion}. The order of accuracy is `order`; Adams-Bashforth takes `order` past points, the
+ * backward differentiation formulas too, and Adams-Moulton one fewer (orders 1 and 2 are backward Euler and the
+ * trapezoidal rule).
+ *
+ * @param family - `'adams-bashforth'` (explicit), `'adams-moulton'` or `'bdf'` (implicit).
+ * @param order - 1 to 6.
+ * @returns `alpha` and `beta`, lowest power first, with the newest `alpha` equal to one.
+ * @throws OmaiError with code `value` for an order outside 1 to 6.
+ * @concept linear-multistep
+ * @index function Coefficients of the Adams-Bashforth, Adams-Moulton and BDF methods.
+ * @example
+ * ```ts
+ * import { multistepCoefficients } from 'omai-engine/dynamics/ode'
+ * multistepCoefficients('adams-bashforth', 2) // => { alpha: [0, -1, 1], beta: [-0.5, 1.5, 0] }
+ * ```
+ */
+export function multistepCoefficients(
+  family: 'adams-bashforth' | 'adams-moulton' | 'bdf',
+  order: number,
+): MultistepCoefficients {
+  if (!Number.isInteger(order) || order < 1 || order > 6)
+    throw new OmaiError('value', `multistepCoefficients: order is 1 to 6, got ${order}`)
+  if (family === 'bdf') {
+    const [a, denominator, weight] = BDF[order - 1] as (typeof BDF)[number]
+    return { alpha: a.map((v) => v / denominator), beta: a.map((_, j) => (j === order ? weight / denominator : 0)) }
+  }
+  const table = family === 'adams-bashforth' ? ADAMS_BASHFORTH : ADAMS_MOULTON
+  const [weights, denominator] = table[order - 1] as (typeof table)[number]
+  const steps = family === 'adams-bashforth' ? order : Math.max(1, order - 1)
+  // Newest first in the table; the newest point of an explicit method carries no weight.
+  const newestFirst = [...(family === 'adams-bashforth' ? [0] : []), ...weights.map((v) => v / denominator)]
+  while (newestFirst.length < steps + 1) newestFirst.push(0)
+  const alpha = newestFirst.map((_, j) => (j === steps ? 1 : j === steps - 1 ? -1 : 0))
+  return { alpha, beta: newestFirst.reverse() }
+}
+
+// The largest modulus among the roots of a polynomial with complex coefficients (lowest first), by the simultaneous
+// iteration of Durand and Kerner; infinite when the leading coefficient vanishes.
+function largestRootModulus(re: readonly number[], im: readonly number[]): number {
+  let degree = re.length - 1
+  const size = Math.max(...re.map((v, j) => Math.hypot(v, im[j] ?? 0)))
+  if (Math.hypot(re[degree] ?? 0, im[degree] ?? 0) <= 1e-14 * size) return Number.POSITIVE_INFINITY
+  // Roots at the origin are exact zero low coefficients.
+  let low = 0
+  while (low < degree && re[low] === 0 && im[low] === 0) low++
+  const c = re.slice(low).map((v, j) => C.of(v, im[low + j] ?? 0))
+  degree -= low
+  if (degree === 0) return 0
+  const lead = c[degree] as ComplexNumber
+  const monic = c.map((v) => C.div(v, lead))
+  const radius = 1 + Math.max(...monic.slice(0, degree).map((v) => Math.hypot(v.re, v.im)))
+  const roots = monic.slice(0, degree).map((_, k) => {
+    const angle = (2 * Math.PI * k) / degree + 0.4
+    return C.of((radius / 2) * Math.cos(angle), (radius / 2) * Math.sin(angle))
+  })
+  for (let it = 0; it < 500; it++) {
+    let moved = 0
+    for (let i = 0; i < degree; i++) {
+      const z = roots[i] as ComplexNumber
+      let value = C.of(1)
+      for (let j = degree - 1; j >= 0; j--) value = C.add(C.mul(value, z), monic[j] as ComplexNumber)
+      let others = C.of(1)
+      for (let j = 0; j < degree; j++) {
+        if (j === i) continue
+        const other = roots[j] as ComplexNumber
+        others = C.mul(others, C.of(z.re - other.re, z.im - other.im))
+      }
+      if (others.re === 0 && others.im === 0) continue
+      const step = C.div(value, others)
+      roots[i] = C.of(z.re - step.re, z.im - step.im)
+      moved = Math.max(moved, Math.hypot(step.re, step.im))
+    }
+    if (moved < 1e-14 * radius) break
+  }
+  return Math.max(...roots.map((z) => Math.hypot(z.re, z.im)))
+}
+
+/**
+ * The region of absolute stability of a linear multistep method on a grid: at each `z = h lambda` the largest modulus of
+ * the roots of `rho(zeta) - z sigma(zeta)`, stable where it is at most one. {@link boundaryLocus} traces the curve
+ * where a root has modulus one; this says which side of it is stable.
+ *
+ * @param method - `alpha` and `beta`, lowest power first ({@link multistepCoefficients} builds the classical ones).
+ * @param options - Real and imaginary ranges and the grid size (default [-5, 2] x [-4, 4], 81 x 81).
+ * @returns The grid, the largest root modulus (`modulus`) and the stable mask.
+ * @throws OmaiError with code `shape` when `alpha` and `beta` differ in length or hold one entry.
+ * @concept linear-multistep
+ * @index function Stability region of a linear multistep method by its root condition.
+ * @example
+ * ```ts
+ * import { multistepCoefficients, multistepStabilityRegion } from 'omai-engine/dynamics/ode'
+ * const ab2 = multistepCoefficients('adams-bashforth', 2)
+ * // Adams-Bashforth 2 is stable on the real interval (-1, 0).
+ * multistepStabilityRegion(ab2, { re: [-1.1, -0.9], im: [0, 0], n: 2 }).stable[0] // => [false, true]
+ * ```
+ */
+export function multistepStabilityRegion(
+  method: MultistepCoefficients,
+  options: {
+    readonly re?: readonly [number, number]
+    readonly im?: readonly [number, number]
+    readonly n?: number
+  } = {},
+): SampledStabilityRegion {
+  const { alpha, beta } = method
+  if (alpha.length !== beta.length || alpha.length < 2)
+    throw new OmaiError('shape', 'multistepStabilityRegion: alpha and beta need the same length of at least 2')
+  const n = options.n ?? 81
+  const [r0, r1] = options.re ?? [-5, 2]
+  const [i0, i1] = options.im ?? [-4, 4]
+  const re = Array.from({ length: n }, (_, k) => r0 + ((r1 - r0) * k) / Math.max(1, n - 1))
+  const im = Array.from({ length: n }, (_, k) => i0 + ((i1 - i0) * k) / Math.max(1, n - 1))
+  const modulus = im.map((y) =>
+    re.map((x) =>
+      largestRootModulus(
+        alpha.map((a, j) => a - x * (beta[j] ?? 0)),
+        beta.map((b) => -y * b),
+      ),
+    ),
+  )
+  return { re, im, modulus, stable: modulus.map((row) => row.map((v) => v <= 1 + 1e-9)) }
+}
+
 /** One point of a work-precision diagram. */
 export interface WorkPrecisionPoint {
   readonly method: string

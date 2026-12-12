@@ -14,6 +14,7 @@ import {
   rnxCurve,
   trustworthiness,
 } from './quality.ts'
+import { coRankingCurves } from './quality.ts'
 import { selfOrganisingMap, somAlgorithm, uMatrix } from './som.ts'
 import { barnesHutKl, jointProbabilities, sparseJointProbabilities, tsne, tsneAlgorithm, tsneGradient } from './tsne.ts'
 import { findAbParams, fuzzySimplicialSet, umap, umapAlgorithm } from './umap.ts'
@@ -130,5 +131,20 @@ describe('self-organising map', () => {
       key: key(0),
     }).state
     expect(stateFromJson(stateToJson(state))).toEqual(state)
+  })
+})
+
+describe('curves of the co-ranking matrix', () => {
+  it('give trustworthiness, continuity and R_NX at every K as the one-at-a-time measures do', () => {
+    const x = generate(blobs, { key: key(3), knobs: { n: 40, centers: 3, clusterStd: 2, nFeatures: 5 } }).data.x
+    const y = generate(blobs, { key: key(4), knobs: { n: 40, centers: 2, clusterStd: 1, nFeatures: 2 } }).data.x
+    const q = coRankingMatrix(x, y)
+    const curves = coRankingCurves(q)
+    expect(curves.trustworthiness).toHaveLength(19)
+    expect(curves.rnx).toEqual(rnxCurve(q).curve)
+    for (const k of [1, 5, 11, 19]) {
+      expect(curves.trustworthiness[k - 1]).toBeCloseTo(trustworthiness(x, y, k), 14)
+      expect(curves.continuity[k - 1]).toBeCloseTo(continuity(x, y, k), 14)
+    }
   })
 })

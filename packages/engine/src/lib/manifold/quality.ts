@@ -158,14 +158,13 @@ export function coRankingMatrix(x: TensorLike, embedded: TensorLike): number[][]
  * ```
  */
 export function rnxCurve(q: readonly (readonly number[])[]): { readonly curve: number[]; readonly auc: number } {
-  const m = q.length
-  const n = m + 1
+  const n = q.length + 1
   const curve: number[] = []
+  // The count of pairs within rank K in both spaces is the K x K corner of Q, which grows by a row and a column at a time.
   let kept = 0
   for (let k = 1; k <= n - 2; k++) {
-    // The count of pairs within rank K in both spaces: the K x K corner of Q.
-    kept = 0
-    for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) kept += q[a]?.[b] ?? 0
+    for (let j = 0; j < k; j++) kept += q[k - 1]?.[j] ?? 0
+    for (let i = 0; i < k - 1; i++) kept += q[i]?.[k - 1] ?? 0
     const qnx = kept / (k * n)
     curve.push(((n - 1) * qnx - k) / (n - 1 - k))
   }
@@ -176,6 +175,58 @@ export function rnxCurve(q: readonly (readonly number[])[]): { readonly curve: n
     den += 1 / (i + 1)
   }
   return { curve, auc: num / (den || 1) }
+}
+
+/** The curves of {@link coRankingCurves}: entry `K - 1` is the value at neighbourhood size `K`. */
+export interface CoRankingCurves {
+  /** Trustworthiness for K below n / 2, as {@link trustworthiness}. */
+  readonly trustworthiness: number[]
+  /** Continuity for K below n / 2, as {@link continuity}. */
+  readonly continuity: number[]
+  /** R_NX for K up to n - 2, as {@link rnxCurve}. */
+  readonly rnx: number[]
+  /** The area under R_NX on a logarithmic scale of K. */
+  readonly auc: number
+}
+
+/**
+ * Trustworthiness, continuity and R_NX at every neighbourhood size from one co-ranking matrix, in time quadratic in the
+ * number of points: calling {@link trustworthiness} once per K ranks the neighbours again each time.
+ *
+ * @param q - The co-ranking matrix `[n - 1, n - 1]` of {@link coRankingMatrix}.
+ * @returns The three curves and the area under R_NX.
+ * @index function Trustworthiness, continuity and R_NX at every K from one co-ranking matrix.
+ * @example
+ * ```ts
+ * import { coRankingCurves, coRankingMatrix } from 'omai-engine/manifold'
+ * const x = [[0], [1], [3], [4], [8], [9]]
+ * coRankingCurves(coRankingMatrix(x, x)).trustworthiness // => [1, 1]
+ * ```
+ */
+export function coRankingCurves(q: readonly (readonly number[])[]): CoRankingCurves {
+  const n = q.length + 1
+  // Per rank r, the pairs of row r among the first K columns (and of column r among the first K rows).
+  const row = q.map(() => 0)
+  const column = q.map(() => 0)
+  const trust: number[] = []
+  const cont: number[] = []
+  for (let k = 1; k < n / 2; k++) {
+    let t = 0
+    let c = 0
+    for (let r = 0; r < n - 1; r++) {
+      row[r] = (row[r] ?? 0) + (q[r]?.[k - 1] ?? 0)
+      column[r] = (column[r] ?? 0) + (q[k - 1]?.[r] ?? 0)
+      if (r >= k) {
+        t += (r + 1 - k) * (row[r] ?? 0)
+        c += (r + 1 - k) * (column[r] ?? 0)
+      }
+    }
+    const scale = n * k * (2 * n - 3 * k - 1)
+    trust.push(1 - (t * 2) / scale)
+    cont.push(1 - (c * 2) / scale)
+  }
+  const { curve, auc } = rnxCurve(q)
+  return { trustworthiness: trust, continuity: cont, rnx: curve, auc }
 }
 
 /**

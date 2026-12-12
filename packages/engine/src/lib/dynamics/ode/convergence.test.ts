@@ -4,6 +4,8 @@ import { DORMAND_PRINCE, TSITOURAS } from './adaptive.ts'
 import {
   aStability,
   boundaryLocus,
+  multistepCoefficients,
+  multistepStabilityRegion,
   convergenceOrder,
   orderConditions,
   rootedTrees,
@@ -70,5 +72,53 @@ describe('convergence and stability analysis', () => {
     locus.re.forEach((x, i) => {
       expect(Math.hypot(x - 1, locus.im[i] ?? 0)).toBeCloseTo(1, 12)
     })
+  })
+})
+
+describe('stability of linear multistep methods', () => {
+  // Whether z on the real axis is stable.
+  const stableAt = (family: 'adams-bashforth' | 'adams-moulton' | 'bdf', order: number, z: number): boolean =>
+    multistepStabilityRegion(multistepCoefficients(family, order), { re: [z, z], im: [0, 0], n: 1 }).stable[0]?.[0] ??
+    false
+
+  it('has the known real intervals of the Adams methods', () => {
+    for (const [family, order, edge] of [
+      ['adams-bashforth', 1, -2],
+      ['adams-bashforth', 2, -1],
+      ['adams-bashforth', 3, -6 / 11],
+      ['adams-bashforth', 4, -3 / 10],
+      ['adams-moulton', 3, -6],
+      ['adams-moulton', 4, -3],
+    ] as const) {
+      expect(stableAt(family, order, 0.999 * edge)).toBe(true)
+      expect(stableAt(family, order, 1.001 * edge)).toBe(false)
+    }
+  })
+
+  it('finds BDF1 and BDF2 A-stable and BDF3 not', () => {
+    const left = (order: number): boolean =>
+      multistepStabilityRegion(multistepCoefficients('bdf', order), { re: [-4, -0.01], im: [-6, 6], n: 41 })
+        .stable.flat()
+        .every(Boolean)
+    expect([left(1), left(2), left(3)]).toEqual([true, true, false])
+  })
+
+  it('is consistent with the order conditions and the boundary locus', () => {
+    for (const family of ['adams-bashforth', 'adams-moulton', 'bdf'] as const)
+      for (let order = 1; order <= 6; order++) {
+        const { alpha, beta } = multistepCoefficients(family, order)
+        // sum alpha_j j^q = q sum beta_j j^(q-1) for q = 0 .. order.
+        for (let q = 0; q <= order; q++) {
+          const left = alpha.reduce((t, a, j) => t + a * j ** q, 0)
+          const right = q === 0 ? 0 : beta.reduce((t, b, j) => t + q * b * j ** (q - 1), 0)
+          expect(left).toBeCloseTo(right, 8)
+        }
+      }
+    // A point of the boundary locus has a root of modulus one.
+    const ab3 = multistepCoefficients('adams-bashforth', 3)
+    const locus = boundaryLocus(ab3.alpha, ab3.beta, 12)
+    const [x, y] = [locus.re[1] ?? 0, locus.im[1] ?? 0]
+    const at = multistepStabilityRegion(ab3, { re: [x, x], im: [y, y], n: 1 })
+    expect(at.modulus[0]?.[0]).toBeGreaterThanOrEqual(1 - 1e-9)
   })
 })
