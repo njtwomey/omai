@@ -661,6 +661,21 @@ export function sparsePcaAlgorithm(
   }
 }
 
+// Deflation under a sparsity penalty need not find components by variance, so they are reported in variance order.
+const byVariance = (p: PcaParams): PcaParams => {
+  const order = p.explainedVariance
+    .map((_, i) => i)
+    .sort((a, b) => (p.explainedVariance[b] as number) - (p.explainedVariance[a] as number))
+  const take = <T>(v: readonly T[]): T[] => order.map((i) => v[i] as T)
+  return {
+    ...p,
+    components: take(p.components),
+    singularValues: take(p.singularValues),
+    explainedVariance: take(p.explainedVariance),
+    explainedVarianceRatio: take(p.explainedVarianceRatio),
+  }
+}
+
 /** Hyperparameters of {@link sparsePca}. */
 export interface SparsePcaHyper {
   readonly nComponents: number
@@ -679,7 +694,8 @@ export interface SparsePcaVerbs {
 }
 
 /**
- * Sparse PCA on the iterative base: one sparse component per step. Scores are the ridge least-squares coefficients
+ * Sparse PCA on the iterative base: one sparse component per step, reported in the params in order of explained
+ * variance. Scores are the ridge least-squares coefficients
  * of the centred rows on the (non-orthogonal) components, as scikit-learn's `SparsePCA.transform`.
  *
  * @example
@@ -705,7 +721,7 @@ export const sparsePca: IterativeEstimator<SparsePcaHyper, PcaState, PcaParams, 
     }),
   algorithm: (data, h) => sparsePcaAlgorithm(data.x, h.nComponents, { alpha: h.alpha }),
   maxSteps: (h) => h.nComponents,
-  params: (s) => paramsOf(s, false),
+  params: (s) => byVariance(paramsOf(s, false)),
   verbs: (p, h) => {
     const c = p.components
     const d = p.mean.length

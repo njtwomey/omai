@@ -110,4 +110,11 @@ describe('PCA', () => {
     const state = runAlgorithm(sparsePcaAlgorithm(data.x, 1, { alpha: 0.5 }), { maxSteps: 1, key: key(0) }).state
     expect(stateFromJson(stateToJson(state))).toEqual(state)
   })
+
+  it('sparse PCA reports its components in order of explained variance', () => {
+    for (const seed of [0, 1, 2, 3]) {
+      const ev = sparsePca.with({ nComponents: 3, alpha: 0.8 }).fit(data, { key: key(seed) }).params.explainedVariance
+      expect(ev).toEqual([...ev].sort((a, b) => b - a))
+    }
+  })
 })
