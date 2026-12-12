@@ -279,7 +279,8 @@ export interface ShareOptions {
  * Fixed share (Herbster and Warmuth 1998), for tracking a best expert that changes over time: after the exponential
  * update the weights are mixed, w_i <- (1 - alpha) w_i + alpha (1 - w_i) / (N - 1), so no expert's weight falls so low that it
  * cannot recover when it becomes the best. Its regret against the best sequence with k switches is
- * O((k + 1) ln N + k ln T) / eta, where plain Hedge's grows linearly in T.
+ * O((k + 1) ln N + k ln T) / eta, where plain Hedge's grows linearly in T. Cesa-Bianchi and Lugosi write the same rule
+ * as p = a / N + (1 - a) v; their rate a is alpha N / (N - 1), so pass alpha = a (N - 1) / N for theirs.
  *
  * @param options - eta and alpha.
  * @returns The rule.

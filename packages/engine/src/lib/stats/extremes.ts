@@ -179,7 +179,9 @@ export function peaksOverThreshold(
 /**
  * The return level of a fitted extreme-value model with its delta-method standard error (Coles 2001): for a GEV fit to
  * block maxima, the level exceeded on average once every `period` blocks; for a GPD fit, the level exceeded once every
- * `period` observations given the exceedance rate.
+ * `period` observations given the exceedance rate. A GPD level is measured from the fit's location: a fit to the
+ * excesses over a threshold (location 0) gives the excess, so add the threshold; a fit to the values with the threshold
+ * as its location gives the level itself.
  *
  * @param fit - A GEV or GPD fit.
  * @param period - The return period (blocks for a GEV, observations for a GPD).
