@@ -146,7 +146,7 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
   const normalise = options.normalise ?? true
   const centred = options.centre ?? true
   const update = options.update ?? 'batch'
-  const given = options.start === undefined ? undefined : asTensor(options.start)
+  const given = options.start === undefined ? undefined : (asTensor(options.start) as Tensor)
   if (given !== undefined && (given.shape.length !== 2 || given.shape[0] !== k || given.shape[1] !== m.d))
     throw new OmaiError('shape', `ojaPca: start must be [${k}, ${m.d}], got [${given.shape.join(', ')}]`)
   if (!(rate > 0)) throw new OmaiError('value', `ojaPca: rate must be positive, got ${rate}`)
