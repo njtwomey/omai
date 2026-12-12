@@ -7105,14 +7105,18 @@ in: `outlierVerbs` (`scoreSamples` higher is more anomalous, `decisionFunction` 
 threshold with a generalised Pareto tail, `iqrThreshold`, `madThreshold`), the normalisations (`zscoreNormalise`,
 `minmaxNormalise`, `rankNormalise`, `unifyScores`) and the combinations (`averageScores`, `maximizationScores`,
 `aomScores`, `moaScores`, `combineScores`). Scores here are the positive anomaly scores, so `scoreSamples` is the negative
-of scikit-learn's.
+of scikit-learn's. `marginal-scores.ts` holds the detectors that look at one feature at a time and add up: `hbos` (a histogram per
+feature, equal-width or equal-count bins, heights over the tallest bin, a floor of half an observation for empty bins and
+values outside the range; `featureScores` gives the terms of the score) and `ecod` with its alias `copod` (the left,
+right and skewness-chosen tail probabilities of the training sample, the query counted as one more observation, the
+largest of the three sums; `dimensionalScores` gives the terms), closed-form estimators on `defineEstimator`.
 
 oracle: scikit-learn `LocalOutlierFactor` (training factors and novelty scores at two `k` and two metrics, the decision
 function, labels and threshold at a contamination and at `'auto'`). The isolation forest is tested through statistical
 properties (the outlier's score, the spread of the score falling with the trees, the contamination fraction flagged,
 reproducibility under a key), as its random trees do not match scikit-learn's draw for draw; the connectivity-based
 factor and the neighbour-distance score have no scikit-learn reference and are tested on hand-computed values. TODO:
-the statistical detectors (z-scores, Mahalanobis, PCA reconstruction, HBOS) and the one-class methods, which the chapter
+the remaining statistical detectors (z-scores, PCA reconstruction) and the one-class methods, which the chapter
 README lists.
 built from: `learn` (neighbours, iterative base), `distances`, `stats` (quantiles, ranks, extreme values), `random`,
 `trace`, `exposition`
