@@ -10,7 +10,7 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 
 - estimator `convolutionalDictionaryMethod`: Learn filters from a planted pulse train as a session, with the recovery. `src/lib/decomposition/convolutional-method.ts:164` `omai-engine/decomposition`
 - estimator `dictionaryLearning`: Dictionary learning by alternating sparse coding and a cd, MOD or K-SVD atom update. `src/lib/decomposition/dictionary-learning.ts:347` `omai-engine/decomposition`
-- estimator `factorAnalysis`: Factor analysis by EM. `src/lib/decomposition/probabilistic.ts:329` `omai-engine/decomposition`
+- estimator `factorAnalysis`: Factor analysis by EM. `src/lib/decomposition/probabilistic.ts:405` `omai-engine/decomposition`
 - estimator `fastIca`: FastICA independent component analysis. `src/lib/decomposition/ica.ts:264` `omai-engine/decomposition`
 - estimator `latentDirichletAllocation`: Latent Dirichlet allocation topic model by batch or online variational Bayes. `src/lib/decomposition/lda.ts:508` `omai-engine/decomposition`
 - estimator `miniBatchDictionaryLearning`: Online dictionary learning from minibatches with running statistics. `src/lib/decomposition/dictionary-learning-online.ts:312` `omai-engine/decomposition`

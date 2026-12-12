@@ -3770,7 +3770,7 @@ oracle: gymnasium step-for-step dynamics, stable-baselines3 for returns and adva
   training; `search.mcts` also labels every path for its trace.
 - `models.ts`: learned-dynamics interfaces (deterministic and probabilistic ensembles) for model-based agents; `ensembleSample` runs each member only on the rows it was drawn for.
 - `exploration.ts`: count-based bonuses, pseudo-counts, random network distillation and curiosity interfaces.
-- `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust, fitted Q evaluation.
+- `off-policy.ts`: IPS, SNIPS, clipped IPS, direct method, doubly robust, fitted Q evaluation and fitted Q iteration.
 - `bandits.ts`: bandit problem interface, regret, Lai-Robbins bounds, KL helpers.
 - `evaluation.ts`: aggregate metrics across runs (interquartile mean, optimality gap, probability of improvement) with
   bootstrap intervals, learning-curve aggregation, `episodeCurve` (the mean return per bin of environment steps on a grid

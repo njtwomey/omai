@@ -12,6 +12,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `episodeCurve`: Mean episode return per bin of environment steps, a shared grid. `src/lib/rl/evaluation.ts:580` `omai-engine/rl`
 - function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:132` `omai-engine/rl`
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
+- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:598` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
 - function `gpi`: Generalised policy improvement over successor features of several policies. `src/lib/rl/successor.ts:200` `omai-engine/rl`
 - function `make`: Make an environment by name with wrappers, like gymnasium.make. `src/lib/rl/gym.ts:74` `omai-engine/rl`

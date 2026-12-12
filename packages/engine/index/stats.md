@@ -37,6 +37,12 @@ Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesi
 
 - table `mleSolvers`: Solvers of the maximum-likelihood slot. `src/lib/stats/fit.ts:237` `omai-engine/stats`
 
+## stats/smoothing
+
+Smoothing for regression, available as `omai-engine/stats/smoothing`: the penalised spline and radial bases of generalised additive models (as mgcv and patsy) with their penalties and constraints, and the classical scatterplot smoothers (LOWESS, LOESS, kernel regression, running statistics and smoothing splines).
+
+- function `smootherWeights`: The weight matrix of any linear smoother (equivalent kernels). `src/lib/stats/smoothing/smoothers.ts:277` `omai-engine/stats/smoothing`
+
 ## stats/tests
 
 Hypothesis tests, scipy.stats, statsmodels and pingouin style, available as `omai-engine/stats/tests`: tests of means, proportions, contingency tables, distributions and goodness of fit, ranks, variances, independence, multivariate data and time series, plus kernel, Bayesian, equivalence and sequential tests and multiple-testing corrections, all returning a common `TestResult` with effect sizes and assumption checks.

@@ -31,7 +31,7 @@ Ready-made datasets: generators with exact truths, vendored real datasets (iris,
 - dataset `fieldImage`: Procedural colour image as coordinate-to-colour data, with its continuous truth. `src/lib/datasets/neural-fields.ts:228` `omai-engine/datasets`
 - dataset `friedman1`: Friedman's first nonlinear regression problem. `src/lib/datasets/regression.ts:140` `omai-engine/datasets`
 - dataset `funnelDensity`: Neal's funnel in two dimensions, whose neck defeats fixed step sizes. `src/lib/datasets/densities.ts:355` `omai-engine/datasets`
-- dataset `gaussianClasses`: Gaussian classes at given means and covariances, with the exact Bayes error. `src/lib/datasets/classification.ts:1117` `omai-engine/datasets`
+- dataset `gaussianClasses`: Gaussian classes at given means and covariances, with the exact Bayes error. `src/lib/datasets/classification.ts:1122` `omai-engine/datasets`
 - dataset `gaussianMixtureDensity`: Eight Gaussians on a circle, or a 5 by 5 grid of them. `src/lib/datasets/densities.ts:167` `omai-engine/datasets`
 - dataset `gaussianRing`: Gaussian modes on a circle, labelled by mode, with their centres. `src/lib/datasets/classification.ts:340` `omai-engine/datasets`
 - dataset `gpFunctionTasks`: Functions drawn from a Gaussian-process prior, the neural-process benchmark. `src/lib/datasets/gp-function-tasks.ts:69` `omai-engine/datasets`

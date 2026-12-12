@@ -16,9 +16,9 @@ Kernel functions with differentiable hyperparameters under the `Kernel` contract
 
 - kernel `coregionalisationKernel`: Multi-output intrinsic coregionalisation: B[p, q] times a base kernel of the inputs. `src/lib/kernels/coregionalisation.ts:94` `omai-engine/kernels`
 - kernel `linearKernel`: Linear kernel. `src/lib/kernels/dot-product.ts:85` `omai-engine/kernels`
-- kernel `maternKernel`: Matern kernel with smoothness parameter. `src/lib/kernels/stationary.ts:126` `omai-engine/kernels`
-- kernel `periodicKernel`: Periodic kernel. `src/lib/kernels/stationary.ts:294` `omai-engine/kernels`
+- kernel `maternKernel`: Matern kernel with smoothness parameter. `src/lib/kernels/stationary.ts:130` `omai-engine/kernels`
+- kernel `periodicKernel`: Periodic kernel. `src/lib/kernels/stationary.ts:298` `omai-engine/kernels`
 - kernel `polynomialKernel`: Polynomial kernel. `src/lib/kernels/dot-product.ts:127` `omai-engine/kernels`
-- kernel `rationalQuadraticKernel`: Rational quadratic kernel, a mixture of RBF length scales. `src/lib/kernels/stationary.ts:183` `omai-engine/kernels`
-- kernel `rbfKernel`: Radial basis function (squared exponential) kernel. `src/lib/kernels/stationary.ts:91` `omai-engine/kernels`
+- kernel `rationalQuadraticKernel`: Rational quadratic kernel, a mixture of RBF length scales. `src/lib/kernels/stationary.ts:187` `omai-engine/kernels`
+- kernel `rbfKernel`: Radial basis function (squared exponential) kernel. `src/lib/kernels/stationary.ts:95` `omai-engine/kernels`
 - kernel `skiKernel`: SKI approximation of a stationary kernel from grid interpolation. `src/lib/kernels/ski.ts:197` `omai-engine/kernels`

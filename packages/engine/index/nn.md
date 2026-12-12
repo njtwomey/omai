@@ -121,7 +121,7 @@ Training loops for modules, part of `omai-engine/nn`: the functional train step 
 - function `diracGan`: The Dirac GAN, a two-parameter test game; trajectories under R1 and update order. `src/lib/nn/training/dirac-gan.ts:153` `omai-engine/nn`
 - function `emaUpdate`: Exponential moving average step for a parameter tree, the target of BYOL-style methods. `src/lib/nn/training/ema.ts:27` `omai-engine/nn`
 - function `fillMask`: Fill-in: the most probable tokens at hidden positions of a masked language model. `src/lib/nn/training/masked-lm.ts:121` `omai-engine/nn`
-- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:835` `omai-engine/nn`
+- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:837` `omai-engine/nn`
 - function `fitCritic`: Fit a critic alone to real and generated samples; returns critic and estimate trace. `src/lib/nn/training/critic.ts:191` `omai-engine/nn`
 - function `graceLoss`: GRACE loss: two corrupted views, positives across views, negatives within and across. `src/lib/nn/training/graph-self-supervised.ts:106` `omai-engine/nn`
 - function `gradientByLag`: Norm of the gradient from each loss to each earlier state of a recurrent cell. `src/lib/nn/training/truncated-bptt.ts:122` `omai-engine/nn`
