@@ -6192,7 +6192,12 @@ least trimmed squares by FAST-LTS: `ltsAlgorithm` (elemental starts, concentrati
 `shortestHalf` (the shortest window holding h values and its midpoint, exact by one sort), `lmsAlgorithm` (random elemental fits, each
 with its intercept moved to the centre of the shortest half of its residuals, a batch per step, started from least squares so it
 is never worse), `lmsScale` and the `leastMedianOfSquares` estimator with optional reweighting; `_high-breakdown.ts` holds what LTS, LMS
-and the S and MM estimators share (elemental subsets, least squares on chosen rows, the reweighting refit). Tests use statsmodels numbers
+and the S and MM estimators share (elemental subsets, least squares on chosen rows, the reweighting refit). `mm.ts` is the S and MM
+estimators: `biweightRho`, `biweightConstant` and `biweightEfficiencyConstant` (the two tuning constants in closed form from the truncated
+normal moments: 1.5476 at breakdown 0.5, 4.685 at 95% efficiency), `mScale` (the biweight M-scale by a monotone fixed point), `sAlgorithm` (the
+fast-S search: elemental fits, a couple of reweighted-least-squares steps, the best few refined; one step per step, the scale never rises) and the
+`sEstimator`, and `mmAlgorithm` (the S search, then biweight IRLS from its fit at the S scale through `robustLinearAlgorithm`, whose `start`
+now takes a whole fit) and the `mmEstimator`. Tests use statsmodels numbers
 written out and, for LTS, the exact optimum over every subset of rows, for LMS the optimum over the slopes of every pair of rows.
 `penalty-factor.ts` is the plumbing of per-feature penalty factors (glmnet's `penalty.factor`): `penaltyFactorsOf` validates them
 and `projectOutUnpenalised` removes the unpenalised columns by Frisch-Waugh. `penaltyFactor` is an option of `linearModel`,
