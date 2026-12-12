@@ -159,11 +159,37 @@ export const consistencyTrainDefaults: Readonly<Record<ConsistencyTrainPath, Log
   'consistency/gradNorm': Log(),
 }
 
+/** A source of clean data: `n` fresh rows `[n, dim]` drawn with the given key. */
+export type DataSampler = (key: Key, n: number) => TensorLike
+
+/** A minibatch from a fixed set (rows with replacement) or from a sampler. */
+function minibatches(
+  options: { readonly data?: TensorLike; readonly sample?: DataSampler },
+  batchSize: number,
+  who: string,
+): (key: Key) => Value {
+  const { data, sample } = options
+  if ((data === undefined) === (sample === undefined))
+    throw new OmaiError('value', `${who}: give either data or sample`)
+  if (sample !== undefined)
+    return (key) => {
+      const [x] = promoteFloat(sample(key, batchSize)) as [Value]
+      if (x.shape.length !== 2 || x.shape[0] !== batchSize)
+        throw new OmaiError('shape', `${who}: sample must give [${batchSize}, dim], got [${x.shape.join(', ')}]`)
+      return x
+    }
+  const [set] = promoteFloat(data as TensorLike) as [Value]
+  const rows = set.shape[0] ?? 1
+  return (key) => take(set, randint(key, [batchSize], 0, rows), 0)
+}
+
 /** Options of {@link consistencyTrainer}. */
 export interface ConsistencyTrainerOptions {
   readonly network: DenoiserNetwork
-  /** The training data `[M, dim]`. */
-  readonly data: TensorLike
+  /** The training data `[M, dim]`, sampled with replacement. Give this or `sample`. */
+  readonly data?: TensorLike
+  /** Fresh clean data for each minibatch, in place of a fixed set. */
+  readonly sample?: DataSampler
   readonly optimizer: GradientTransformation
   /** The number of steps. */
   readonly steps: number
@@ -202,9 +228,8 @@ export interface ConsistencyTrainerOptions {
 export function consistencyTrainer(
   options: ConsistencyTrainerOptions,
 ): Algorithm<ConsistencyState, ConsistencyTrainPath> {
-  const [data] = promoteFloat(options.data) as [Value]
-  const rows = data.shape[0] ?? 1
   const batchSize = options.batchSize ?? 128
+  const draw = minibatches(options, batchSize, 'consistencyTrainer')
   const ema = options.ema ?? 0.95
   const { network, optimizer, teacher } = options
   return {
@@ -218,7 +243,7 @@ export function consistencyTrainer(
     },
     init: (key) => ({ ...trainState(network.module, optimizer, key), target: network.module.params }),
     step: (state, ctx) => {
-      const x0 = take(data, randint(foldIn(ctx.key, 0), [batchSize], 0, rows), 0)
+      const x0 = draw(foldIn(ctx.key, 0))
       const target = networkDenoiser(network, state.target)
       const lossOf = (params: Params): Value => {
         const student = networkDenoiser(network, params)
@@ -288,8 +313,10 @@ export interface ProgressiveOptions {
   readonly teacher: LevelDenoiser
   /** The student's network (each round's student starts from the previous round's). */
   readonly network: DenoiserNetwork
-  /** The training data `[M, dim]`. */
-  readonly data: TensorLike
+  /** The training data `[M, dim]`, sampled with replacement. Give this or `sample`. */
+  readonly data?: TensorLike
+  /** Fresh clean data for each minibatch, in place of a fixed set. */
+  readonly sample?: DataSampler
   /**
    * The teacher's noise levels, decreasing and ending at 0, with 2^rounds m + 1 entries: round r's teacher steps through
    * every 2^r-th level and its student through every 2^(r+1)-th.
@@ -344,9 +371,8 @@ export function progressiveDistillation(
       'value',
       `progressiveDistillation: the grid must decrease to 0 and have 2^rounds m + 1 levels, got ${grid.length} levels for ${rounds} rounds`,
     )
-  const [data] = promoteFloat(options.data) as [Value]
-  const rows = data.shape[0] ?? 1
   const batchSize = options.batchSize ?? 128
+  const draw = minibatches(options, batchSize, 'progressiveDistillation')
   return {
     name: 'progressive-distillation',
     config: { rounds, steps: options.steps, batchSize, grid: [...grid] },
@@ -359,7 +385,7 @@ export function progressiveDistillation(
     step: (state, ctx) => {
       const [teacherGrid, studentGrid] = [gridAt(grid, state.round), gridAt(grid, state.round + 1)]
       const frozen = state.round === 0 ? options.teacher : networkDenoiser(network, state.teacher)
-      const x0 = take(data, randint(foldIn(ctx.key, 0), [batchSize], 0, rows), 0)
+      const x0 = draw(foldIn(ctx.key, 0))
       const j = toArray(randint(foldIn(ctx.key, 1), [batchSize], 0, studentGrid.length - 1)) as number[]
       const from = j.map((i) => studentGrid[i] ?? 0)
       const mid = j.map((i) => teacherGrid[2 * i + 1] ?? 0)
@@ -393,7 +419,10 @@ export function progressiveDistillation(
 
 /** Options of {@link distilProgressive}. */
 export interface DistilProgressiveOptions {
-  readonly data: TensorLike
+  /** The training data `[M, dim]`, sampled with replacement. Give this or `sample`. */
+  readonly data?: TensorLike
+  /** Fresh clean data for each minibatch, in place of a fixed set. */
+  readonly sample?: DataSampler
   /** The teacher's levels, decreasing to 0, with 2^rounds m + 1 entries. */
   readonly grid: readonly number[]
   readonly rounds: number
@@ -440,7 +469,8 @@ export function distilProgressive(
   const algorithm = progressiveDistillation({
     teacher,
     network: student,
-    data: options.data,
+    ...(options.data === undefined ? {} : { data: options.data }),
+    ...(options.sample === undefined ? {} : { sample: options.sample }),
     grid: options.grid,
     rounds: options.rounds,
     steps: options.steps,

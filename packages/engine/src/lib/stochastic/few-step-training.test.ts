@@ -206,3 +206,36 @@ describe('progressive distillation', () => {
     expect(() => D.progressiveDistillation(make({ rounds: 0 }))).toThrow(/grid must decrease/)
   })
 })
+
+describe('fresh draws', () => {
+  const sample = (k: ReturnType<typeof key>, n: number) => normal(k, [n, 1])
+  const optimizer = adam({ learningRate: 0.01 })
+
+  it('trains the consistency and progressive students from a sampler', () => {
+    const consistency = D.consistencyTrainer({
+      network: D.denoiserNetwork({ dim: 1, hidden: [4], parameterisation: 'consistency' }),
+      sample,
+      optimizer,
+      steps: 3,
+      batchSize: 8,
+      levels: [0.1, 1, 10],
+    })
+    expect(runAlgorithm(consistency, { maxSteps: 3, key: key(1) }).state.step).toBe(3)
+    const distilled = D.distilProgressive((x) => mul(x, 0), D.denoiserNetwork({ dim: 1, hidden: [4] }), {
+      sample,
+      grid: [2, 1, 0],
+      rounds: 1,
+      steps: 2,
+      batch: 8,
+    })
+    expect(distilled.losses).toHaveLength(2)
+  })
+
+  it('asks for exactly one source of data, of the right shape', () => {
+    const base = { network: D.denoiserNetwork({ dim: 1, hidden: [4] }), optimizer, steps: 1, levels: [0.1, 1] }
+    expect(() => D.consistencyTrainer(base)).toThrow(/either data or sample/)
+    expect(() => D.consistencyTrainer({ ...base, data: [[0]], sample })).toThrow(/either data or sample/)
+    const short = D.consistencyTrainer({ ...base, batchSize: 8, sample: (k) => normal(k, [2, 1]) })
+    expect(() => runAlgorithm(short, { maxSteps: 1, key: key(1) })).toThrow(/sample must give/)
+  })
+})
