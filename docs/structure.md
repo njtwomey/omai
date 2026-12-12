@@ -6731,6 +6731,13 @@ statistics, the Hoeffding bound, prequential accuracy). `decision-tree.ts` holds
 `.session(data)` beside `.fit`, `fittedAt(t)` the tree after t nodes, logging `tree/split`, `tree/candidates`,
 `tree/leaves`, `tree/depth`, `tree/impurity` and `eval/accuracy` (or `eval/r2`), probes `model/structure` and
 `model/importances`. `surrogateTree` in `explain` is the depth-first grower on a model's predictions.
+`oblique.ts` is the oblique tree: `ObliqueTree` holds a unit direction and a threshold per node (a row goes left when `w.x <= t`), with
+`applyOblique`, `obliquePredict`, `obliqueProbabilities`, `obliquePath` and `exportObliqueText`; `obliqueGrowAlgorithm` decides one
+node per step, breadth-first, by the `'logistic'` splitter (a linear model at the node, on two super-classes by 2-means of the class
+centres when there are more than two, least squares for a numeric target, cut at the best threshold along its direction) or by OC1
+(Murthy, Kasif and Salzberg: coefficient-by-coefficient hill climbing on the impurity, random perturbations and restarts, one sweep
+over the shifts of a hyperplane as the line search), both also trying the best axis-parallel cut; `obliqueTreeClassifier` and
+`obliqueTreeRegressor` are the estimators on the iterative base.
 `bayesian/` (flat in `omai-engine/trees`; design in `docs/probprog/bayesian-trees.md`) is the Bayesian tree: conjugate leaf models (`leaf.ts`: Normal-Gamma and
 Dirichlet, with exact evidence, summaries and each leaf's precision and step size), the structure prior (`prior.ts`), the tree as nested nodes and routing
 (`tree.ts`), the all-threshold split search by `argsort` and `cumsum` (`search.ts`), the myopic grower by posterior odds as an algorithm (`grow.ts`), the
@@ -6741,7 +6748,7 @@ oracle: scikit-learn trees (`trees/grow` fixture): the arrays of the grown tree 
 impurities, counts, values, missing-value directions), the pruning path and the pruned tree, importances, for Gini and
 entropy, squared, absolute and Poisson error, best-first growth with a minimum decrease, sample weights, and missing
 values. TODO: the Hoeffding tree has no reference (river is not an oracle group); its tests are behavioural.
-built from: `learn`, `metrics`, `stats/tests` (CHAID), `exposition`, `scene`
+built from: `learn`, `linear` (the node models of the oblique tree), `metrics`, `stats/tests` (CHAID), `exposition`, `scene`
 
 ### 4.49 `ensembles/`: ensembles of learners (scikit-learn ensemble, LightGBM)
 
