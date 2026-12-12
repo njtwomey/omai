@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { arange, cast, div, greater, mod, mul, sliceAxis, stack, toArray, toFlat } from '../tensor/index.ts'
 import { decisionTreeClassifier, type FittedTree, predictTree } from '../trees/index.ts'
-import { ensembleRuleList, harvestConditions } from './ensemble.ts'
+import { ensembleRuleList, ensembleRuleLists, harvestConditions } from './ensemble.ts'
 import { argmaxOf, predictCounts } from './rule.ts'
 
 const index = arange(40)
@@ -155,5 +155,17 @@ describe('ensembleRuleList', () => {
     expect(() => ensembleRuleList([], { x, y })).toThrow(/at least one tree/)
     expect(() => ensembleRuleList([redundant], { x, y: y.slice(0, 5) })).toThrow()
     expect(() => ensembleRuleList([redundant], { x })).toThrow()
+  })
+})
+
+describe('several coverages from one harvest', () => {
+  it('gives the list of a single call at each coverage', () => {
+    const trees = forest()
+    const coverages = [0, 0.1, 0.3, 0.6]
+    const lists = ensembleRuleLists(trees, { x, y }, coverages, { decay: 0.1 })
+    lists.forEach((list, i) => {
+      expect(list).toEqual(ensembleRuleList(trees, { x, y }, { decay: 0.1, minCoverage: coverages[i] ?? 0 }))
+      expect(list.pool).toBe(lists[0]?.pool)
+    })
   })
 })

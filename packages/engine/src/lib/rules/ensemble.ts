@@ -306,7 +306,51 @@ export function ensembleRuleList(
   data: LearnData,
   options: EnsembleRuleListOptions = {},
 ): EnsembleRuleList {
-  const who = 'ensembleRuleList'
+  const { table, pool } = poolOf(trees, data, options, 'ensembleRuleList')
+  const list = summarise(pool, table, { minCoverage: options.minCoverage ?? 0, maxRules: options.maxRules ?? 100 })
+  return { ...list, pool }
+}
+
+/**
+ * {@link ensembleRuleList} at several minimum coverages from one harvest: the conditions are read, measured and pruned
+ * once, and only the list is summarised again for each coverage.
+ *
+ * @param trees - Fitted classification trees with numeric splits.
+ * @param data - The rows (`x`) and, for the default target, the labels (`y`).
+ * @param minCoverages - The values of `minCoverage`, one list for each.
+ * @param options - The other options of {@link ensembleRuleList}.
+ * @returns The lists, in the order of `minCoverages`, sharing one pool.
+ * @throws OmaiError with code `value` as {@link ensembleRuleList} does.
+ * @concept rule-extraction
+ * @index function inTrees rule lists at several minimum coverages from one harvest.
+ * @example
+ * ```ts
+ * import { ensembleRuleLists } from 'omai-engine/rules'
+ * import { decisionTreeClassifier } from 'omai-engine/trees'
+ * const x = [[0, 5], [1, 2], [2, 7], [3, 1], [4, 6], [5, 3]]
+ * const y = [0, 0, 0, 1, 1, 1]
+ * const tree = decisionTreeClassifier({ maxDepth: 2 }).fit({ x, y }).params
+ * ensembleRuleLists([tree], { x, y }, [0, 0.9]).map((list) => list.rules.length) // => [1, 0]
+ * ```
+ */
+export function ensembleRuleLists(
+  trees: readonly FittedTree[],
+  data: LearnData,
+  minCoverages: readonly number[],
+  options: Omit<EnsembleRuleListOptions, 'minCoverage'> = {},
+): EnsembleRuleList[] {
+  const { table, pool } = poolOf(trees, data, options, 'ensembleRuleLists')
+  const maxRules = options.maxRules ?? 100
+  return minCoverages.map((minCoverage) => ({ ...summarise(pool, table, { minCoverage, maxRules }), pool }))
+}
+
+/** The rows and target, and the distinct pruned conditions of the trees measured on them. */
+function poolOf(
+  trees: readonly FittedTree[],
+  data: LearnData,
+  options: EnsembleRuleListOptions,
+  who: string,
+): { readonly table: Table; readonly pool: MeasuredCondition[] } {
   if (trees.length === 0) throw new OmaiError('value', `${who}: needs at least one tree`)
   const view = matrixView(data.x, who)
   const choice = options.target ?? 'labels'
@@ -330,6 +374,5 @@ export function ensembleRuleList(
     const measured = measure(pruned, table)
     if (measured.covered > 0 && measured.frequency >= minFrequency) pool.push(measured)
   }
-  const list = summarise(pool, table, { minCoverage: options.minCoverage ?? 0, maxRules: options.maxRules ?? 100 })
-  return { ...list, pool }
+  return { table, pool }
 }
