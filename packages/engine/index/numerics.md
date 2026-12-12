@@ -39,6 +39,7 @@ Computational geometry: distances and metrics (scipy.spatial.distance), convex h
 - function `circularHarmonicBasis`: Circular-harmonic steerable filter basis on a centred pixel grid. `src/lib/numerics/geometry/steerable.ts:68` `omai-engine/numerics/geometry`
 - function `clebschGordan`: Real Clebsch-Gordan coupling tensor, the rotation-invariant array of three degrees. `src/lib/numerics/geometry/spherical.ts:218` `omai-engine/numerics/geometry`
 - function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:184` `omai-engine/numerics/geometry`
+- function `e2KernelBasis`: Steerable kernel basis between two field types for a plane group. `src/lib/numerics/geometry/steerable-kernels.ts:271` `omai-engine/numerics/geometry`
 - function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:243` `omai-engine/numerics/geometry`
 - function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:419` `omai-engine/numerics/geometry`
 - function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:90` `omai-engine/numerics/geometry`
@@ -121,6 +122,8 @@ Sparse linear algebra, scipy.sparse style: compressed sparse row matrices and li
 Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage-point), and approximate indexes for large or high-dimensional data, namely graph search (HNSW, NN-descent), locality-sensitive hashing and MinHash, and vector quantisation (product quantisation, IVF).
 
 - function `beamSearch`: Beam search over a label tree: top labels from few scores. `src/lib/numerics/spatial/label-tree.ts:173` `omai-engine/numerics/spatial`
+- function `binaryCodes`: Binary embedding codes: sign bits packed 32 to a word. `src/lib/numerics/spatial/binary-codes.ts:55` `omai-engine/numerics/spatial`
+- function `hammingSimilarities`: Hamming similarity of binary codes: bits that agree, by XOR and popcount. `src/lib/numerics/spatial/binary-codes.ts:112` `omai-engine/numerics/spatial`
 - function `kNearest`: Exact k nearest neighbours by brute force. `src/lib/numerics/spatial/brute.ts:176` `omai-engine/numerics/spatial`
 - function `labelTree`: Balanced 2-means tree over label vectors for extreme classification. `src/lib/numerics/spatial/label-tree.ts:93` `omai-engine/numerics/spatial`
 

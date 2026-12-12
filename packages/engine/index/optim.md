@@ -10,16 +10,20 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 - function `adam`: Adam as a gradient transformation, like torch.optim.Adam. `src/lib/optim/adaptive.ts:70` `omai-engine/optim`
 - function `admm`: Alternating direction method of multipliers. `src/lib/optim/admm.ts:290` `omai-engine/optim`
 - function `adviDecay`: ADVI's step-size decay k^(-1/2 + epsilon). `src/lib/optim/schedules.ts:175` `omai-engine/optim`
+- function `cagrad`: CAGrad: the direction maximising the worst task's improvement near the average gradient. `src/lib/optim/multitask.ts:204` `omai-engine/optim`
 - function `convolutionalDictionaryLearning`: Learn filters and sparse activation maps from a signal. `src/lib/optim/convolutional-sparse.ts:741` `omai-engine/optim`
 - function `convolutionalSparseCode`: Sparse activations of known filters in a signal: where does each occur? `src/lib/optim/convolutional-sparse.ts:298` `omai-engine/optim`
 - function `convolutionalSynthesis`: Sum of filters convolved with sparse activation maps: the signal they make. `src/lib/optim/convolutional-sparse.ts:144` `omai-engine/optim`
 - function `fista`: Accelerated proximal gradient for composite objectives. `src/lib/optim/splitting.ts:246` `omai-engine/optim`
 - function `fitBezierCurve`: Fit the control point of a Bezier curve that connects two minima. `src/lib/optim/landscape.ts:386` `omai-engine/optim`
+- function `gradNormWeights`: GradNorm: steer the task weights so the gradient norms follow their targets. `src/lib/optim/multitask.ts:416` `omai-engine/optim`
 - function `inverseSqrtDecay`: Inverse-square-root decay of a learning rate. `src/lib/optim/schedules.ts:156` `omai-engine/optim`
 - function `linprog`: Linear programming by simplex or interior point, scipy form. `src/lib/optim/linear-programming.ts:396` `omai-engine/optim`
+- function `mgdaDirection`: MGDA: the minimum-norm point of the task gradients' convex hull. `src/lib/optim/multitask.ts:159` `omai-engine/optim`
 - function `milp`: Mixed-integer linear programming by branch and bound. `src/lib/optim/integer.ts:464` `omai-engine/optim`
 - function `muon`: Muon: orthogonalised momentum for matrix parameters, with weight decay. `src/lib/optim/orthogonalised.ts:192` `omai-engine/optim`
 - function `newtonSchulzOrthogonalise`: Newton-Schulz orthogonalisation of a matrix, the core of Muon. `src/lib/optim/orthogonalised.ts:70` `omai-engine/optim`
+- function `pcGrad`: PCGrad: project each task gradient off the others it conflicts with, then sum. `src/lib/optim/multitask.ts:100` `omai-engine/optim`
 - function `quadprog`: Convex quadratic programming by active set or interior point. `src/lib/optim/quadratic.ts:307` `omai-engine/optim`
 - function `riemannianAdam`: Riemannian Adam on the Poincare ball, the hyperboloid or the sphere. `src/lib/optim/riemannian.ts:265` `omai-engine/optim`
 - function `riemannianManifold`: Geometry of the Poincare ball, hyperboloid or sphere for Riemannian optimisers. `src/lib/optim/riemannian.ts:120` `omai-engine/optim`
@@ -28,6 +32,7 @@ Optimisation: optax-style gradient transformations and optimisers with schedules
 - function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:70` `omai-engine/optim`
 - function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:491` `omai-engine/optim`
 - function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:158` `omai-engine/optim`
+- function `uncertaintyWeights`: Uncertainty weighting of task losses with learned log-variances. `src/lib/optim/multitask.ts:343` `omai-engine/optim`
 - function `warmupStableDecay`: Warmup-stable-decay learning-rate schedule with a linear, sqrt or cosine cooldown. `src/lib/optim/schedules.ts:384` `omai-engine/optim`
 
 - algorithm `banditGradientDescent`: Bandit gradient descent: online learning from loss values alone. `src/lib/optim/online-bandit.ts:99` `omai-engine/optim`

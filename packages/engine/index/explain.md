@@ -23,6 +23,7 @@ Explaining models and data: Shapley values (exact, kernel, sampling, tree), LIME
 - function `superpositionToy`: Toy model of superposition: sparse features packed into fewer dimensions, best of restarts. `src/lib/explain/superposition.ts:263` `omai-engine/explain`
 - function `trainProbe`: Softmax probe fitted by L-BFGS, with its log probabilities. `src/lib/explain/probing.ts:273` `omai-engine/explain`
 - function `treeShap`: Exact Shapley values for tree models. `src/lib/explain/shapley.ts:431` `omai-engine/explain`
+- function `trepan`: TREPAN: a tree that explains a black box by querying it. `src/lib/explain/trepan.ts:441` `omai-engine/explain`
 
 - algorithm `crossLayerTranscoderAlgorithm`: Cross-layer transcoder: features at one layer write to the outputs of all later layers. `src/lib/explain/transcoder.ts:502` `omai-engine/explain`
 - algorithm `transcoderAlgorithm`: Transcoder: sparse code from a block's input to its output (L1, top-k, JumpReLU). `src/lib/explain/transcoder.ts:247` `omai-engine/explain`

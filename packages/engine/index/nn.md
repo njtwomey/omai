@@ -7,7 +7,9 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 - function `init.ts` (file): Weight initialisers: Xavier, Kaiming, LeCun, orthogonal. `src/lib/nn/init.ts:1` `omai-engine/nn`
 - function `merging.ts` (file): Merge fine-tuned models: average, task arithmetic, TIES, DARE, slerp, Fisher. `src/lib/nn/merging.ts:1` `omai-engine/nn`
 
+- function `adaptiveHalting`: Adaptive computation time: steps, remainders, weights and ponder cost from halting probabilities. `src/lib/nn/adaptive-halting.ts:72` `omai-engine/nn`
 - function `attentionCost`: Attention pairs, multiply-adds and score memory by pattern: full, flash, window, factorised. `src/lib/nn/cost-transformer.ts:83` `omai-engine/nn`
+- function `attentionScores`: Query-key scores of self-attention, latent cross-attention and Perceiver stacks. `src/lib/nn/cost-transformer.ts:175` `omai-engine/nn`
 - function `canonicalPose`: Canonical pose of a point cloud: principal axes signed by the third moment. `src/lib/nn/frames.ts:178` `omai-engine/nn`
 - function `contiguousKvCache`: Contiguous KV-cache allocator, the baseline that reserves prompt plus maximum output. `src/lib/nn/paged-kv-cache.ts:339` `omai-engine/nn`
 - function `decodeAttentionIntensity`: Attention FLOPs per byte of KV cache read when decoding one token. `src/lib/nn/kv-cache.ts:143` `omai-engine/nn`
@@ -15,7 +17,7 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 - function `esnGenerate`: Run a fitted echo state network on past the data, teacher forced or free running. `src/lib/nn/reservoir.ts:303` `omai-engine/nn`
 - function `frameAverage`: Average a function over PCA frames: exactly invariant or equivariant output. `src/lib/nn/frames.ts:252` `omai-engine/nn`
 - function `kvCacheBytes`: Bytes of KV cache for a decoder, with grouped-query and latent attention. `src/lib/nn/kv-cache.ts:100` `omai-engine/nn`
-- function `layerLinearCost`: Multiply-adds of a transformer block's projections and feed-forward layer. `src/lib/nn/cost-transformer.ts:143` `omai-engine/nn`
+- function `layerLinearCost`: Multiply-adds of a transformer block's projections and feed-forward layer. `src/lib/nn/cost-transformer.ts:219` `omai-engine/nn`
 - function `mergeModels`: Merge fine-tuned models: average, task arithmetic, TIES, DARE, slerp, Fisher. `src/lib/nn/merging.ts:249` `omai-engine/nn`
 - function `ngramLanguageModel`: Wrap a fitted n-gram model as a language model for decoding and scoring. `src/lib/nn/ngram-language-model.ts:53` `omai-engine/nn`
 - function `packSequences`: Pack documents into fixed-length sequences: concatenate, best-fit or pad. `src/lib/nn/packing.ts:62` `omai-engine/nn`
@@ -23,12 +25,12 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 - function `pcaFrames`: PCA frames of a point cloud: the principal axes with every sign choice, for frame averaging. `src/lib/nn/frames.ts:144` `omai-engine/nn`
 - function `reservoir`: A random recurrent reservoir at a chosen spectral radius, for an echo state network. `src/lib/nn/reservoir.ts:93` `omai-engine/nn`
 - function `reservoirStates`: The leaky tanh state trajectory of a reservoir driven by an input sequence. `src/lib/nn/reservoir.ts:162` `omai-engine/nn`
-- function `roofline`: Roofline time and bound of work from its FLOPs and bytes and a device's peak rates. `src/lib/nn/cost-transformer.ts:337` `omai-engine/nn`
+- function `roofline`: Roofline time and bound of work from its FLOPs and bytes and a device's peak rates. `src/lib/nn/cost-transformer.ts:424` `omai-engine/nn`
 - function `sequenceLogProbs`: Per-position log-probability of each next token of a sequence, from one logits call. `src/lib/nn/language-model.ts:235` `omai-engine/nn`
 - function `summary`: A torchinfo-style text summary of a module. `src/lib/nn/describe.ts:475` `omai-engine/nn`
 - function `toFrame`: Coordinates of a point cloud in a frame: R^T (x - t). `src/lib/nn/frames.ts:213` `omai-engine/nn`
-- function `transformerCost`: Parameter counts of a decoder-only transformer by component, from its sizes alone. `src/lib/nn/cost-transformer.ts:239` `omai-engine/nn`
-- function `transformerFlops`: Forward FLOPs per token of a decoder-only transformer by component. `src/lib/nn/cost-transformer.ts:279` `omai-engine/nn`
+- function `transformerCost`: Parameter counts of a decoder-only transformer by component, from its sizes alone. `src/lib/nn/cost-transformer.ts:326` `omai-engine/nn`
+- function `transformerFlops`: Forward FLOPs per token of a decoder-only transformer by component. `src/lib/nn/cost-transformer.ts:366` `omai-engine/nn`
 
 - estimator `esnFit`: Echo state network: a fixed random reservoir with a ridge-regression readout. `src/lib/nn/reservoir.ts:224` `omai-engine/nn`
 
@@ -38,9 +40,17 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 
 Ready-made blocks assembled from the layers, the `nn.blocks` namespace: transformer blocks and language models, vision blocks (ResNet, ConvNeXt, MobileNet, U-Net, feature pyramids), sequence blocks (temporal convolutions, WaveNet, stacked recurrent layers), diffusion and normalising-flow blocks, mixtures of experts, continuous-depth neural ODE blocks, and the energy-based blocks (Hopfield networks and dense associative memories, restricted Boltzmann machines), graph blocks (relational, E(n)-equivariant, transformer), operator-learning blocks (DeepONet, Fourier neural operator), N-BEATS forecasting blocks and recommender blocks (factorisation machines, neural collaborative filtering, two-tower, DLRM), the FFJORD continuous normalising flow and Hamiltonian and Lagrangian networks.
 
+- function `hashRouting`: Hash routing: a fixed table sends each token id to one expert, no router. `src/lib/nn/blocks/experts.ts:335` `omai-engine/nn/blocks`
+- function `hashTable`: Hash table for hash routing: random, or balanced by token frequency. `src/lib/nn/blocks/experts.ts:383` `omai-engine/nn/blocks`
 - function `ntmAddress`: Neural Turing machine addressing: content, gate, shift and sharpen into a weighting. `src/lib/nn/blocks/memory.ts:179` `omai-engine/nn/blocks`
+- function `softMixtureRouting`: Soft mixture-of-experts routing: dispatch and combine weights over tokens and slots. `src/lib/nn/blocks/experts.ts:298` `omai-engine/nn/blocks`
 
 - table `sequenceMixers`: Every sequence mixer (Mamba, RetNet, RWKV, attention) as one slot. `src/lib/nn/blocks/mixers.ts:117` `omai-engine/nn/blocks`
+
+- module `AdaptiveDepth`: Adaptive depth: apply a block until a halting unit stops each position, with ponder cost. `src/lib/nn/blocks/adaptive-depth.ts:88` `omai-engine/nn/blocks`
+- module `PerceiverDecoder`: Perceiver IO decoder: output queries cross-attend to the latents. `src/lib/nn/blocks/perceiver.ts:300` `omai-engine/nn/blocks`
+- module `PerceiverEncoder`: Perceiver encoder: learned latents cross-attend to an input of any length. `src/lib/nn/blocks/perceiver.ts:140` `omai-engine/nn/blocks`
+- module `TensorFieldLayer`: Tensor-field interaction layer: irrep features, spherical-harmonic messages, radial weights. `src/lib/nn/blocks/tensor-field.ts:113` `omai-engine/nn/blocks`
 
 ## nn/decoding
 
@@ -62,6 +72,7 @@ The functional layer library, torch.nn.functional style and part of `omai-engine
 - function `attentionMask`: Causal attention mask with document boundaries and bidirectional spans. `src/lib/nn/functional/attention-masks.ts:62` `omai-engine/nn`
 - function `attentionScore`: Dot, scaled dot, general and additive attention scores on tensors. `src/lib/nn/functional/attention-scores.ts:78` `omai-engine/nn`
 - function `attentionWeights`: Attention weights from scores: softmax, masked, or Luong's local window. `src/lib/nn/functional/attention-scores.ts:148` `omai-engine/nn`
+- function `maskFeatures`: Mask node features by columns (GRACE) or by nodes with a token (GraphMAE). `src/lib/nn/functional/graph.ts:759` `omai-engine/nn`
 - function `onlineSoftmaxMerge`: Fold a block of keys into an online softmax state (FlashAttention's merge). `src/lib/nn/functional/online-softmax.ts:93` `omai-engine/nn`
 - function `pointerGeneratorMixture`: Pointer-generator copy and generate mixture over an extended vocabulary. `src/lib/nn/functional/pointer-generator.ts:92` `omai-engine/nn`
 
@@ -81,6 +92,8 @@ PyTorch-shaped modules, part of `omai-engine/nn`: the `Module` base class over a
 - function `mlp`: A multilayer perceptron from layer widths and an activation. `src/lib/nn/module/containers.ts:366` `omai-engine/nn`
 - function `qkNormalise`: Normalise each head's queries or keys over the head dimension with a learned gain. `src/lib/nn/module/qk-norm.ts:55` `omai-engine/nn`
 
+- structure `neuralProcess`: Neural process: encoder, mean or attention aggregation, optional latent, Gaussian decoder. `src/lib/nn/module/neural-process.ts:235` `omai-engine/nn`
+
 - module `BatchNorm1d`: Batch normalisation with running statistics. `src/lib/nn/module/normalisation.ts:144` `omai-engine/nn`
 - module `Conv2d`: 2-D convolution layer with PyTorch's weight layout. `src/lib/nn/module/conv.ts:170` `omai-engine/nn`
 - module `Dropout`: Dropout, active only in training mode. `src/lib/nn/module/regularisation.ts:62` `omai-engine/nn`
@@ -89,6 +102,7 @@ PyTorch-shaped modules, part of `omai-engine/nn`: the `Module` base class over a
 - module `LSTM`: Stacked, optionally bidirectional LSTM. `src/lib/nn/module/recurrent.ts:260` `omai-engine/nn`
 - module `LayerNorm`: Layer normalisation. `src/lib/nn/module/normalisation.ts:260` `omai-engine/nn`
 - module `Linear`: Fully connected layer with PyTorch's initialisation. `src/lib/nn/module/layers.ts:41` `omai-engine/nn`
+- module `LinearSelfAttention`: Linear self-attention layer without softmax, for in-context regression. `src/lib/nn/module/linear-self-attention.ts:41` `omai-engine/nn`
 - module `LoRA`: Low-rank adapter wrapped around chosen weights, with merge and unmerge. `src/lib/nn/module/adapters.ts:130` `omai-engine/nn`
 - module `MultiHeadLatentAttention`: Multi-head latent attention with a small key-value latent and absorbed decoding. `src/lib/nn/module/latent-attention.ts:96` `omai-engine/nn`
 - module `MultiheadAttention`: Multi-head attention with torch.nn's parameter layout. `src/lib/nn/module/attention.ts:93` `omai-engine/nn`
@@ -100,18 +114,31 @@ PyTorch-shaped modules, part of `omai-engine/nn`: the `Module` base class over a
 
 Training loops for modules, part of `omai-engine/nn`: the functional train step and its state, the traced `fit` loop over a dataset, Lightning-style callbacks for logging, early stopping and checkpoints, several modules trained against one another (`alternatingAlgorithm`, GANs with their penalties and conditioning, CycleGAN, a critic fitted alone, the Dirac GAN), and saving and loading module state (including PyTorch state dicts). `fit` takes a loss of predictions and targets or any objective of the parameters and a minibatch (a VAE's ELBO, a contrastive, preference or physics-informed loss), readouts of the parameters kept at chosen steps (a field on a grid, samples, a metric) for a figure to play back, and phases (Adam, then L-BFGS over the whole dataset), so a training run of one model is composed from these calls rather than written as a loop.
 
+- function `adapt`: Adapt a model to a task by gradient steps on its support set; differentiable. `src/lib/nn/training/meta-learning.ts:115` `omai-engine/nn`
+- function `adaptPretrained`: Adapt a pretrained encoder by probe, fine-tune, LP-FT or scratch, with layer decay. `src/lib/nn/training/adapt-pretrained.ts:105` `omai-engine/nn`
+- function `bgrlLoss`: BGRL loss: predictor of the online encoder against an EMA target, no negatives. `src/lib/nn/training/graph-self-supervised.ts:226` `omai-engine/nn`
 - function `coordinateCheck`: Coordinate check: activation change per width after a few steps, SP or muP. `src/lib/nn/training/mup.ts:203` `omai-engine/nn`
 - function `diracGan`: The Dirac GAN, a two-parameter test game; trajectories under R1 and update order. `src/lib/nn/training/dirac-gan.ts:153` `omai-engine/nn`
+- function `emaUpdate`: Exponential moving average step for a parameter tree, the target of BYOL-style methods. `src/lib/nn/training/ema.ts:27` `omai-engine/nn`
+- function `fillMask`: Fill-in: the most probable tokens at hidden positions of a masked language model. `src/lib/nn/training/masked-lm.ts:121` `omai-engine/nn`
 - function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:835` `omai-engine/nn`
 - function `fitCritic`: Fit a critic alone to real and generated samples; returns critic and estimate trace. `src/lib/nn/training/critic.ts:191` `omai-engine/nn`
+- function `graceLoss`: GRACE loss: two corrupted views, positives across views, negatives within and across. `src/lib/nn/training/graph-self-supervised.ts:106` `omai-engine/nn`
 - function `gradientByLag`: Norm of the gradient from each loss to each earlier state of a recurrent cell. `src/lib/nn/training/truncated-bptt.ts:122` `omai-engine/nn`
+- function `graphMaeLoss`: GraphMAE loss: scaled cosine error of masked node features. `src/lib/nn/training/graph-self-supervised.ts:172` `omai-engine/nn`
+- function `maskedLanguageModelling`: Masked language modelling objective for fit: a fresh BERT mask each batch. `src/lib/nn/training/masked-lm.ts:59` `omai-engine/nn`
+- function `metaLearn`: Meta-learn a model's starting point: MAML, first-order MAML, ANIL or Reptile. `src/lib/nn/training/meta-learning.ts:392` `omai-engine/nn`
 - function `mupScales`: Per-parameter init std and learning-rate multipliers for SP or muP, relative to a base width. `src/lib/nn/training/mup.ts:117` `omai-engine/nn`
+- function `neuralProcessLoss`: Neural-process loss: Gaussian negative log-likelihood given a context prefix, or the negative ELBO. `src/lib/nn/training/neural-process.ts:74` `omai-engine/nn`
+- function `trainNeuralProcess`: Train a neural process over functions from a task sampler. `src/lib/nn/training/neural-process.ts:266` `omai-engine/nn`
 - function `truncatedBptt`: Train a recurrent model on a sequence by truncated backpropagation through time. `src/lib/nn/training/truncated-bptt.ts:500` `omai-engine/nn`
 - function `truncatedBpttGradients`: The parameter gradients of every update of truncated BPTT along a sequence. `src/lib/nn/training/truncated-bptt.ts:336` `omai-engine/nn`
 
 - algorithm `criticAlgorithm`: A critic fitted alone against fixed generated samples, with its estimate. `src/lib/nn/training/critic.ts:100` `omai-engine/nn`
 - algorithm `cycleGanAlgorithm`: CycleGAN: four-player alternating run with cycle and identity errors, replay pool. `src/lib/nn/training/cycle-gan.ts:213` `omai-engine/nn`
 - algorithm `ganAlgorithm`: A GAN as an alternating run: critics, penalties (GP, R1, R2), conditioning, tracks. `src/lib/nn/training/alternating.ts:392` `omai-engine/nn`
+- algorithm `metaLearnAlgorithm`: Meta-learning loop: MAML, first-order MAML, ANIL and Reptile over a task sampler. `src/lib/nn/training/meta-learning.ts:267` `omai-engine/nn`
+- algorithm `neuralProcessAlgorithm`: Neural-process training over tasks from a sampler, with a random context size. `src/lib/nn/training/neural-process.ts:175` `omai-engine/nn`
 - algorithm `truncatedBpttAlgorithm`: Truncated backpropagation through time, an update every k1 steps through k2 states. `src/lib/nn/training/truncated-bptt.ts:422` `omai-engine/nn`
 
 ## nn/variational
