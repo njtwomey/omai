@@ -72,6 +72,7 @@ import {
   wishartCovarianceData,
 } from './known-covariance.ts'
 import { mixedSources, sparseCodedSignal, sparseDictionary, toySuperposition, twoViews } from './latent.ts'
+import { latentFactors } from './latent-factors.ts'
 import { makeClassification, makeMultilabelClassification } from './make-classification.ts'
 import { sCurve, severedSphere, swissRoll, torus } from './manifolds.ts'
 import { multiViewImages } from './multiview.ts'
@@ -256,6 +257,7 @@ export const datasetGenerators: Readonly<Record<string, DatasetGenerator>> = {
   miscalibratedPredictions,
   blockCovarianceData,
   factorCovarianceData,
+  latentFactors,
   mixedSources,
   modularArithmetic,
   moons,
@@ -463,6 +465,7 @@ export const datasetRegistry: DatasetRegistry = registry<DatasetEntry>([
     ['shapes', 'Shapes'],
     ['captionedShapes', 'Captioned shapes'],
     ['multiViewImages', 'Posed views of a small scene (novel view synthesis)'],
+    ['latentFactors', 'Blobs from position, scale and orientation factors'],
   ]),
   ...g('timeSeries', [
     ['arma', 'ARMA process'],

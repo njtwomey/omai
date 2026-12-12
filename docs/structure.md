@@ -8931,6 +8931,9 @@ built from: `data`, `random`, `dists`, `probprog`, `stochastic`, `graph`, `text`
   corners (`geometricScenes`), a small Fashion-MNIST (`fashionMnistTest`, remote, parsed by `parseIdxImages`). The shapes of `shapes`,
   `geometricScenes` and `captionedShapes` (`captions.ts`) are drawn over their bounding boxes, and a scene's polygons by scanlines
   (`_raster.ts`, equal to the even-odd test of every pixel it replaces), with the edge map written in the pass that writes the pixels.
+- `latent-factors.ts`: `latentFactors`, blobs or soft-edged rectangles rendered by tensor ops from independent position, scale and
+  orientation factors on a grid of levels (dSprites style); truth: the level matrix, the level counts, `render(levels)` and
+  `sampleWithFixed(key, n, factor, level)` for latent traversals and intervention-based disentanglement scores.
 - `causal.ts`: synthetic causal datasets with known structural models, ATEs and CATEs: `linearScm` (random DAGs,
   Gaussian or non-Gaussian noise, total effects, interventional means), `treatmentEffects` (confounded treatment,
   potential outcomes, CATE, propensities), `instrumentalVariables`, `panelEffects` (a unit-by-period panel with
