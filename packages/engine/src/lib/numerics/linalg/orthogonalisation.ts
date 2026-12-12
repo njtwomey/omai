@@ -1,14 +1,19 @@
 /**
  * Orthogonalisation: classical and modified Gram-Schmidt (optionally repeated) as a differentiable thin QR
  * factorisation, with per-projection step records for figures, and `orth`, an orthonormal basis of a matrix's range
- * from its SVD (scipy.linalg).
+ * from its SVD (scipy.linalg), and the principal angles between two column spaces (`subspaceAngles`).
  */
 
 import { maxOf, OmaiError } from '../../base/index.ts'
 import {
   add,
+  arccos,
+  arcsin,
+  clip,
   concat,
   div,
+  flip,
+  greaterEqual,
   item,
   matmul,
   mul,
@@ -16,6 +21,7 @@ import {
   primalOf,
   promoteFloat,
   sliceAxis,
+  square,
   stack,
   sub,
   sum,
@@ -23,8 +29,9 @@ import {
   type TensorLike,
   toFlat,
   type Value,
+  where,
 } from '../../tensor/index.ts'
-import { svd } from './svd.ts'
+import { svd, svdvals } from './svd.ts'
 
 /** Options of {@link gramSchmidt}. */
 export interface GramSchmidtOptions {
@@ -130,4 +137,37 @@ export function orth(a: TensorLike, rcond?: number): Value {
   const tol = (rcond ?? maxOf(m.shape) * 2.220446049250313e-16) * (values[0] ?? 0)
   const rank = values.filter((v) => v > tol).length
   return sliceAxis(u, 1, 0, rank)
+}
+
+/**
+ * The principal angles between the column spaces of two matrices (scipy.linalg.subspace_angles, Knyazev and Argentati
+ * 2002): with orthonormal bases `Qa` (the one with more columns) and `Qb`, the cosines are the singular values of
+ * `Qa' Qb` and the sines those of `Qb - Qa Qa' Qb`. An angle below pi / 4 is read from its sine and the others from
+ * its cosine, so a small angle keeps its relative accuracy (the arccosine of a cosine near 1 loses half the digits).
+ *
+ * @param a - Matrix `[m, p]` whose columns span the first subspace.
+ * @param b - Matrix `[m, q]` whose columns span the second subspace.
+ * @returns The `min(rank a, rank b)` angles in radians, largest first.
+ * @throws OmaiError with code `shape` when the matrices have different numbers of rows.
+ * @index function Principal angles between two column spaces, accurate for small angles.
+ * @example
+ * ```ts
+ * import { subspaceAngles } from 'omai-engine/numerics/linalg'
+ * import { toArray } from 'omai-engine/tensor'
+ * toArray(subspaceAngles([[1, 0], [0, 1], [0, 0]], [[1, 0], [0, 0], [0, 1]])) // => [1.5707963267948966, 0]
+ * ```
+ */
+export function subspaceAngles(a: TensorLike, b: TensorLike): Value {
+  const qa = orth(a)
+  const qb = orth(b)
+  if ((qa.shape[0] ?? 0) !== (qb.shape[0] ?? 0))
+    throw new OmaiError('shape', `subspaceAngles: the matrices have ${qa.shape[0]} and ${qb.shape[0]} rows`)
+  const [big, small] = (qa.shape[1] ?? 0) >= (qb.shape[1] ?? 0) ? [qa, qb] : [qb, qa]
+  const cross = matmul(swapaxes(big, 0, 1), small)
+  // Both lists are sorted from the largest value down: the cosines from the smallest angle, the sines from the largest.
+  const cosines = clip(svdvals(cross), -1, 1)
+  const sines = clip(svdvals(sub(small, matmul(big, cross))), 0, 1)
+  const smallAngle = greaterEqual(square(cosines), 0.5)
+  const ascending = where(smallAngle, arcsin(flip(sines, 0)), arccos(cosines))
+  return flip(ascending, 0)
 }

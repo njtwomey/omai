@@ -1173,7 +1173,8 @@ there) rejects a traced value with `not-differentiable`; its TSDoc says so.
   pass; differentiable to any order, as JAX's `custom_linear_solve`). The log-determinant and determinant rules take A^{-1} from the
   factors by a getri-style kernel (`luInverseKernel` in `_kernels.ts`: 2 n^3 / 3 multiply-adds, not a solve against the identity).
 - `qr.ts`: `qr` (Householder), `lstsq`, `householderReflector`, `givensRotation`.
-- `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`.
+- `orthogonalisation.ts`: `gramSchmidt` (classical and modified, with projection step records, reorthogonalisation), `orth`,
+  `subspaceAngles` (principal angles between two column spaces, scipy's `subspace_angles`, sine form for small angles).
 - `eigh.ts`: `eigh` (tridiagonal reduction and implicit QL by default, or cyclic Jacobi), `eigvalsh` (without the eigenvectors
   unless differentiated), `jacobiEigenSteps` (sweeps and rotations for figures).
 - `svd.ts`: `svd` (one-sided Jacobi by default, reduced to the triangle of a QR factorisation first for a matrix at least twice as
