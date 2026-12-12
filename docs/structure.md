@@ -3609,8 +3609,9 @@ none of those weights. Each file builds its specs with `specOf(category, inputs,
   rescaling); perplexity; distinct-n. The edit alignment, LCS and n-gram counts come from `text/similarity.ts` and
   `text/shingles.ts`; private `_ter.ts`.
 - `latent.ts`: latent-factor data with the factors as truth: `mixedSources` (non-Gaussian sources and their mixing
-  matrix, for ICA), `twoViews` (shared latent signals in two views, with the population canonical correlations, for CCA
-  and PLS), `toySuperposition` (sparse features with importances), `sparseDictionary` (sparse non-negative codes through a dictionary of unit directions, the plant a sparse autoencoder must recover; truth: codes, dictionary, coherence). `sparseCodedSignal` (exactly k signed atoms per signal over a unit-norm dictionary, the plant of dictionary learning and sparse coding; truth: codes, dictionary, supports, coherence).
+  matrix, for ICA), `twoViews` (shared latent signals in two views, plus private factors with loading directions of their own and a
+  scale, `mixing: 'linear' | 'mlp'`; truth: shared and private factors, loadings, and for linear mixing the population
+  canonical correlations, for CCA, PLS, deep CCA and multi-view contrastive learning), `toySuperposition` (sparse features with importances), `sparseDictionary` (sparse non-negative codes through a dictionary of unit directions, the plant a sparse autoencoder must recover; truth: codes, dictionary, coherence). `sparseCodedSignal` (exactly k signed atoms per signal over a unit-norm dictionary, the plant of dictionary learning and sparse coding; truth: codes, dictionary, supports, coherence).
 - `known-covariance.ts`: Gaussian data with a known population covariance, the test bed of the covariance estimators:
   `factorCovarianceData` (loadings and uniquenesses), `spikedCovarianceData` (Haar-random spike directions in isotropic
   noise; truth: the spikes, the BBP threshold of `p / n`, which spikes are detectable, the limiting sample eigenvalues and

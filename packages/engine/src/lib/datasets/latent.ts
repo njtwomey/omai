@@ -11,7 +11,7 @@ import { type DatasetGenerator, type RegressionData, xy } from '../data/index.ts
 import { inv, sqrtm, svdvals } from '../numerics/linalg/index.ts'
 import { foldIn, laplace, normal, uniform } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
-import { add, eye, matmul, mul, toFlat, transpose } from '../tensor/index.ts'
+import { add, concat, eye, matmul, mul, tanh, toFlat, transpose, type Value } from '../tensor/index.ts'
 import { matrix, stamp } from './_util.ts'
 
 /** The source signals of {@link mixedSources}. */
@@ -96,23 +96,30 @@ export const mixedSources: DatasetGenerator<RegressionData> = {
 }
 
 /**
- * Two views of shared latent signals: `z ~ N(0, I)` with `latent` dimensions, a view of `viewA` features
- * `A z + private + noise` and a view of `viewB` features `B z + private + noise`, the private parts independent between
- * the views. Features are the first view and targets the second. The truth has the loadings and the population
- * canonical correlations (the singular values of the whitened cross-covariance), against which CCA's estimates and PLS's
- * covariance directions can be compared.
+ * Two views of shared latent signals: `z ~ N(0, I)` with `latent` dimensions, a view of `viewA` features and a view of
+ * `viewB` features, each the shared signal mixed in plus its own private signal, the private parts independent between the
+ * views. A view's private signal is isotropic noise of standard deviation `noise` and, when `privateA` or `privateB` is
+ * positive, that many private factors `N(0, I)` of scale `privateScale` with loading directions of their own: the nuisance
+ * directions that a method looking for what the views share must ignore. `mixing: 'linear'` is `A z + C p + noise`;
+ * `'mlp'` passes `(z, p)` through a fixed random one-hidden-layer tanh network, so the views are nonlinear in the factors
+ * (the canonical correlations of the truth are then those of the linear part alone and are not given). Features are the first view
+ * and targets the second. The truth has the factors (`shared`, `privateA`, `privateB`), the loadings of the shared and private
+ * factors, and for linear mixing the population canonical correlations (the singular values of the whitened
+ * cross-covariance), against which CCA's estimates and PLS's covariance directions can be compared.
  *
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
  * import { twoViews } from 'omai-engine/datasets'
  * generate(twoViews, { knobs: { n: 10, latent: 1, viewA: 3, viewB: 2 } }).data.y.shape // => [10, 2]
+ * generate(twoViews, { knobs: { n: 10, privateA: 2, privateB: 1 } }).truth.latents?.['privateA']?.shape // => [10, 2]
  * ```
  */
 export const twoViews: DatasetGenerator<RegressionData> = {
   name: 'twoViews',
   kind: 'regression',
-  description: 'Two views driven by shared latent signals plus private noise, with the canonical correlations known.',
+  description:
+    'Two views driven by shared latent signals plus private factors and noise, with the canonical correlations known.',
   knobs: dict({
     n: int(2, 10_000_000, { label: 'samples', description: 'The number of observations.', default: 1000 }),
     latent: int(1, 20, { label: 'shared factors', description: 'The number of shared latent signals.', default: 2 }),
@@ -131,6 +138,26 @@ export const twoViews: DatasetGenerator<RegressionData> = {
       description: 'The standard deviation of each view’s private noise.',
       default: 1,
     }),
+    privateA: int(0, 20, {
+      label: 'private factors of the first view',
+      description: 'Latent factors that only the first view sees, each with a loading direction of its own.',
+      default: 0,
+    }),
+    privateB: int(0, 20, {
+      label: 'private factors of the second view',
+      description: 'Latent factors that only the second view sees, each with a loading direction of its own.',
+      default: 0,
+    }),
+    privateScale: real(0, 20, {
+      label: 'private factor scale',
+      description: 'The standard deviation of the private factors, relative to the shared ones.',
+      default: 1,
+    }),
+    mixing: choice(['linear', 'mlp'], {
+      label: 'mixing',
+      description: 'A linear map of the factors, or a fixed random one-hidden-layer tanh network.',
+      default: 'linear',
+    }),
   }),
   generate: (k, knobs) => {
     const n = knobs['n'] as number
@@ -138,27 +165,75 @@ export const twoViews: DatasetGenerator<RegressionData> = {
     const da = knobs['viewA'] as number
     const db = knobs['viewB'] as number
     const sd = knobs['noise'] as number
+    const qa = knobs['privateA'] as number
+    const qb = knobs['privateB'] as number
+    const scale = knobs['privateScale'] as number
+    const nonlinear = knobs['mixing'] === 'mlp'
     const z = normal(foldIn(k, 0), [n, r])
     const a = normal(foldIn(k, 1), [da, r])
     const b = normal(foldIn(k, 2), [db, r])
-    const na = normal(foldIn(k, 3), [n, da]).data
-    const nb = normal(foldIn(k, 4), [n, db]).data
-    const xa = Float64Array.from(toFlat(matmul(z, transpose(a))), (v, i) => v + sd * (na[i] ?? 0))
-    const xb = Float64Array.from(toFlat(matmul(z, transpose(b))), (v, i) => v + sd * (nb[i] ?? 0))
-    // Population covariances: Saa = A A^T + sd^2 I, Sbb = B B^T + sd^2 I, Sab = A B^T.
-    const covA = add(matmul(a, transpose(a)), mul(eye(da), sd * sd))
-    const covB = add(matmul(b, transpose(b)), mul(eye(db), sd * sd))
-    const white = matmul(matmul(inv(sqrtm(covA)), matmul(a, transpose(b))), inv(sqrtm(covB)))
+    const na = normal(foldIn(k, 3), [n, da])
+    const nb = normal(foldIn(k, 4), [n, db])
+    const pa = qa > 0 ? mul(normal(foldIn(k, 5), [n, qa]), scale) : undefined
+    const pb = qb > 0 ? mul(normal(foldIn(k, 6), [n, qb]), scale) : undefined
+    // The loading directions of the private factors; the factors above already carry their scale.
+    const ca = qa > 0 ? normal(foldIn(k, 7), [da, qa]) : undefined
+    const cb = qb > 0 ? normal(foldIn(k, 8), [db, qb]) : undefined
+    const view = (
+      shared: Value,
+      loadings: Value,
+      own: Value | undefined,
+      directions: Value | undefined,
+      dim: number,
+      stream: number,
+    ): Value => {
+      if (nonlinear) {
+        const inputs = own === undefined ? shared : concat([shared, own], 1)
+        const width = inputs.shape[1] ?? 1
+        const hidden = 2 * dim
+        const w1 = mul(normal(foldIn(k, stream), [hidden, width]), 1 / Math.sqrt(width))
+        const w2 = mul(normal(foldIn(k, stream + 1), [dim, hidden]), 1 / Math.sqrt(hidden))
+        return matmul(tanh(matmul(inputs, transpose(w1))), transpose(w2))
+      }
+      const signal = matmul(shared, transpose(loadings))
+      return own === undefined || directions === undefined ? signal : add(signal, matmul(own, transpose(directions)))
+    }
+    const xa = add(view(z, a, pa, ca, da, 9), mul(na, sd))
+    const xb = add(view(z, b, pb, cb, db, 11), mul(nb, sd))
+    // Population covariances: Saa = A A^T + C C^T scale^2 + sd^2 I (likewise Sbb), Sab = A B^T; the private factors are
+    // independent between the views, so only the shared loadings enter the cross-covariance.
+    const covariance = (loadings: Value, directions: Value | undefined, dim: number): Value => {
+      const shared = matmul(loadings, transpose(loadings))
+      const own =
+        directions === undefined ? shared : add(shared, mul(matmul(directions, transpose(directions)), scale * scale))
+      return add(own, mul(eye(dim), sd * sd))
+    }
+    const white = matmul(
+      matmul(inv(sqrtm(covariance(a, ca, da))), matmul(a, transpose(b))),
+      inv(sqrtm(covariance(b, cb, db))),
+    )
     const correlations = toFlat(svdvals(white)).slice(0, Math.min(r, da, db))
     return {
-      data: xy(matrix(xa, n, da), matrix(xb, n, db), {
+      data: xy(xa, xb, {
         ...stamp('twoViews', twoViews.description, knobs),
         featureNames: Array.from({ length: da }, (_, i) => `a${i}`),
         targetNames: Array.from({ length: db }, (_, i) => `b${i}`),
       }),
       truth: {
-        latents: { shared: z },
-        extra: { loadingsA: a, loadingsB: b, canonicalCorrelations: correlations, noise: sd },
+        latents: {
+          shared: z,
+          ...(pa === undefined ? {} : { privateA: pa }),
+          ...(pb === undefined ? {} : { privateB: pb }),
+        },
+        extra: {
+          loadingsA: a,
+          loadingsB: b,
+          ...(ca === undefined ? {} : { privateLoadingsA: ca }),
+          ...(cb === undefined ? {} : { privateLoadingsB: cb }),
+          ...(nonlinear ? {} : { canonicalCorrelations: correlations }),
+          noise: sd,
+          privateScale: scale,
+        },
       },
     }
   },
