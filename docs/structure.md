@@ -5934,6 +5934,11 @@ thin SVD with scikit-learn's sign convention, projection and reconstruction.
   decomposition, one soft-thresholded component per step), `pcaLogLikelihood`, `pcaVerbs` (transform with whitening,
   inverse transform, the probabilistic score) and the estimators `pca` (solver `full`, `randomized` or `power`),
   `incrementalPca`, `sparsePca`.
+- `robust-pca.ts`: principal component pursuit (Candès, Li, Ma and Wright): `robustPcaAlgorithm` (a singular-value threshold
+  for the low-rank part and a soft threshold for the sparse part per step, solver `alm` growing the penalty or `admm` with
+  Candès' fixed one; the tape has the residual, rank, sparsity and objective, and both parts as tensors) and the estimator
+  `robustPca` (the two parts and the rank in the parameters; `transform`, `lowRank` and `sparsePart` project new rows on
+  the row space of the low-rank part).
 - `ica.ts`: FastICA on whitened data: `fastIcaAlgorithm` (parallel: symmetric decorrelation, one iteration per step),
   `fastIcaDeflationAlgorithm` (one component per step), the contrasts `logcosh`, `exp` and `cube`, the estimator `fastIca`.
 - `nmf.ts`: `nmfAlgorithm` (multiplicative updates for the Frobenius or Kullback-Leibler loss, HALS sweeps for Frobenius;
