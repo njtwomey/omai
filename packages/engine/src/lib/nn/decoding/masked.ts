@@ -19,6 +19,7 @@ import {
   cos,
   div,
   exp,
+  floor,
   full,
   item,
   less,
@@ -53,6 +54,9 @@ import {
  */
 export type MaskFraction = 'cosine' | 'linear' | 'square' | 'cube' | ((r: number) => number)
 
+/** How {@link maskSchedule} turns a share still masked into a count: rounded up, or to the nearest (halves up). */
+export type MaskRounding = 'ceil' | 'nearest'
+
 /**
  * The number of positions still masked after each round of a parallel decoder: ceil(gamma(t / T) n) after round t of T,
  * made to fall by at least one every round (when T is at most n) and to end at zero, so every round reveals something
@@ -61,6 +65,7 @@ export type MaskFraction = 'cosine' | 'linear' | 'square' | 'cube' | ((r: number
  * @param schedule - gamma, by name or as a function of the decoded share.
  * @param n - The number of positions.
  * @param rounds - The number of rounds T.
+ * @param options - `rounding` of gamma(t / T) n: `'ceil'` (default, MaskGIT's) or `'nearest'`.
  * @returns The masked count after each round, an int32 tensor `[T]` ending in 0.
  * @throws OmaiError with code `value` unless `n` and `rounds` are positive integers.
  * @concept parallel-decoding
@@ -71,9 +76,15 @@ export type MaskFraction = 'cosine' | 'linear' | 'square' | 'cube' | ((r: number
  * import { toArray } from 'omai-engine/tensor'
  * toArray(maskSchedule('linear', 10, 5)) // => [8, 6, 4, 2, 0]
  * toArray(maskSchedule('cosine', 16, 4)) // => [15, 12, 7, 0]
+ * toArray(maskSchedule('cosine', 12, 6, { rounding: 'nearest' })) // => [11, 10, 8, 6, 3, 0]
  * ```
  */
-export function maskSchedule(schedule: MaskFraction, n: number, rounds: number): Value {
+export function maskSchedule(
+  schedule: MaskFraction,
+  n: number,
+  rounds: number,
+  options: { readonly rounding?: MaskRounding } = {},
+): Value {
   if (!Number.isInteger(n) || n < 1 || !Number.isInteger(rounds) || rounds < 1)
     throw new OmaiError('value', `maskSchedule: need positive integers, got n = ${n} and rounds = ${rounds}`)
   const k = arange(1, rounds + 1)
@@ -92,8 +103,9 @@ export function maskSchedule(schedule: MaskFraction, n: number, rounds: number):
               : (() => {
                   throw new OmaiError('value', `maskSchedule: unknown schedule ${String(schedule)}`)
                 })()
-  // Targets as counts (the epsilon keeps cos(pi / 2) = 6e-17 from rounding up to one).
-  const target = clip(ceil(sub(mul(gamma, n), 1e-9)), 0, n)
+  // Targets as counts (the epsilon keeps cos(pi / 2) = 6e-17 from rounding up to one; the other keeps a half going up).
+  const share = mul(gamma, n)
+  const target = clip(options.rounding === 'nearest' ? floor(add(share, 0.5 + 1e-9)) : ceil(sub(share, 1e-9)), 0, n)
   // m_t = max(d (T - t), min(m_{t-1} - d, target_t)) with d = 1 when every round can reveal one. With u_t = m_t + d t
   // this is u_t = max(d T, min(u_{t-1}, target_t + d t)), a running minimum: the minimum over the rounds up to t.
   const d = rounds <= n ? 1 : 0

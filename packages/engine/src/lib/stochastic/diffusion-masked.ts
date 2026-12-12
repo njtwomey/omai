@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { maskSchedule } from '../nn/index.ts'
+import { type MaskRounding, maskSchedule } from '../nn/index.ts'
 import { foldIn, gumbel, type Key, randint, uniform } from '../random/index.ts'
 import {
   add,
@@ -344,6 +344,13 @@ export interface UnmaskSamplerOptions {
   readonly predict: (tokens: Tensor) => TensorLike
   /** Which masked positions to reveal: at 'random' (default), or the 'confidence' of the sampled tokens, highest first. */
   readonly order?: 'random' | 'confidence'
+  /**
+   * The score of a masked position in the `'confidence'` order, in place of the model's probability of the token it
+   * sampled there (giving it selects that order). It is read before the step reveals anything.
+   */
+  readonly confidence?: (state: UnmaskState, position: number) => number
+  /** How the schedule's share is turned into a count, as in {@link maskSchedule} (default `'ceil'`). */
+  readonly rounding?: MaskRounding
   /** The id of masked positions as the model sees them (default -1). */
   readonly maskId?: number
   readonly name?: string
@@ -373,14 +380,18 @@ export interface UnmaskSamplerOptions {
 export function unmaskSampler(options: UnmaskSamplerOptions): Algorithm<UnmaskState, UnmaskPath> {
   const { length, steps } = options
   const schedule = resolve(options.schedule)
-  const order = options.order ?? 'random'
+  const scored = options.confidence
+  const order = options.order ?? (scored === undefined ? 'random' : 'confidence')
+  if (scored !== undefined && order === 'random')
+    throw new OmaiError('value', "unmaskSampler: confidence needs the 'confidence' order, not 'random'")
+  const rounding = options.rounding ?? 'ceil'
   const maskId = options.maskId ?? -1
   // The positions still masked after each round, as the decoder of MaskGIT counts them, with the share revealed r = 1 - t.
-  const left = maskSchedule((r) => schedule.rate(1 - r), length, steps)
+  const left = maskSchedule((r) => schedule.rate(1 - r), length, steps, { rounding })
   const counts = toFlat(left).map((m, i, all) => (i === 0 ? length : (all[i - 1] as number)) - m)
   return {
     name: options.name ?? 'unmask',
-    config: { length, steps, schedule: schedule.name, order, maskId },
+    config: { length, steps, schedule: schedule.name, order, maskId, rounding },
     init: () => ({
       tokens: cast(full([length], maskId), 'int32') as Tensor,
       masked: cast(ones([length]), 'bool') as Tensor,
@@ -394,7 +405,10 @@ export function unmaskSampler(options: UnmaskSamplerOptions): Algorithm<UnmaskSt
         throw new OmaiError('shape', `unmaskSampler: predict must give [${length}, V], got [${probs.shape}]`)
       // Sample every position's token (Gumbel-max), then pick which masked ones to keep.
       const sampled = argmax(add(log(probs), gumbel(foldIn(ctx.key, 0), [...probs.shape])), -1)
-      const confidence = reshape(takeAlongAxis(probs, reshape(sampled, [length, 1]), 1), [length])
+      const confidence =
+        scored === undefined
+          ? reshape(takeAlongAxis(probs, reshape(sampled, [length, 1]), 1), [length])
+          : tensor(Array.from({ length }, (_, i) => scored(s, i)))
       const jitter = uniform(foldIn(ctx.key, 1), [length])
       const score = order === 'random' ? jitter : add(confidence, mul(jitter, 1e-9))
       const rank = argsort(argsort(where(s.masked, score, Number.NEGATIVE_INFINITY), -1, true), -1)

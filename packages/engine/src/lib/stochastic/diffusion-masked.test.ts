@@ -253,3 +253,27 @@ describe('unmaskSampler', () => {
     expect(() => runAlgorithm(sampler, { maxSteps: 1, seed: 0 })).toThrow(/predict must give/)
   })
 })
+
+describe('unmaskSampler with its own confidence and rounding', () => {
+  const predict = () => tensor(Array.from({ length: 12 }, () => [0.5, 0.5]))
+
+  it('reveals the positions scored highest, as many as the rounded schedule says', () => {
+    const sampler = D.unmaskSampler({
+      length: 12,
+      steps: 6,
+      schedule: 'cosine',
+      predict,
+      rounding: 'nearest',
+      confidence: (_, position) => position,
+    })
+    const run = runAlgorithm(sampler, { maxSteps: 6, key: key(0) })
+    // 1 1 2 2 3 3 positions a step, from the highest score down.
+    expect(toFlat(run.state.revealedAt)).toEqual([6, 6, 6, 5, 5, 5, 4, 4, 3, 3, 2, 1])
+    expect(sampler.config).toMatchObject({ order: 'confidence', rounding: 'nearest' })
+  })
+
+  it('refuses a confidence with the random order', () => {
+    const bad = { length: 12, steps: 2, schedule: 'linear', predict, order: 'random', confidence: () => 0 } as const
+    expect(() => D.unmaskSampler(bad)).toThrow(/confidence/)
+  })
+})
