@@ -19,10 +19,22 @@ export interface ReadoutItem {
   readonly group?: string
 }
 
+/** A titled group of readouts with an optional note under it. */
+export interface ReadoutGroup {
+  readonly title: string
+  readonly items: readonly ReadoutItem[]
+  /** A sentence or element below the group's values, or in place of them when it has none. */
+  readonly note?: ReactNode
+}
+
 /** Props of {@link Readouts}. */
 export interface ReadoutsProps {
   /** The label and value pairs, in order. */
-  readonly items: readonly ReadoutItem[]
+  readonly items?: readonly ReadoutItem[]
+  /** Titled groups, shown in this order, in place of `items`. */
+  readonly groups?: readonly ReadoutGroup[]
+  /** Lay the groups out in at most this many equal columns, fewer in a narrow container (default: wrap). */
+  readonly columns?: number
   readonly className?: string
   readonly style?: CSSProperties
 }
@@ -33,17 +45,19 @@ export interface ReadoutsProps {
  * further rows when the container is narrow. Nothing is drawn for an empty list.
  *
  * @param props - The pairs.
- * @returns The list, or `null` when there are no items.
+ * @returns The list, or `null` when there are no items or groups.
  * @index function React component: label and value pairs as a dl: `<Readouts items={...} />`
  * @example
  * ```tsx
  * import { Readouts } from 'omai-render/react'
  * const r = <Readouts items={[{ label: 'epoch', value: 12 }, { label: 'loss', value: '0.314' }]} />
+ * const g = <Readouts columns={2} groups={[{ title: 'test', items: [{ label: 'AUROC', value: 0.91 }], note: 'n = 200' }]} />
  * ```
  */
 export function Readouts(props: ReadoutsProps): ReactElement | null {
   const t = useTokens()
-  if (props.items.length === 0) return null
+  const items = props.items ?? []
+  if (items.length === 0 && (props.groups?.length ?? 0) === 0) return null
   const muted = `var(--wb-muted, ${t.muted})`
   const list = (items: readonly ReadoutItem[], className?: string, style?: CSSProperties): ReactElement => (
     <dl
@@ -91,16 +105,36 @@ export function Readouts(props: ReadoutsProps): ReactElement | null {
       ))}
     </dl>
   )
-  if (props.items.every((item) => item.group === undefined)) return list(props.items, props.className, props.style)
-  const groups = [...new Set(props.items.map((item) => item.group))]
+  if (props.groups === undefined && items.every((item) => item.group === undefined))
+    return list(items, props.className, props.style)
+  const groups: readonly { readonly title?: string; readonly items: readonly ReadoutItem[]; readonly note?: ReactNode }[] =
+    props.groups ??
+    [...new Set(items.map((item) => item.group))].map((title) => ({
+      ...(title === undefined ? {} : { title }),
+      items: items.filter((item) => item.group === title),
+    }))
+  const columns = props.columns
+  // At most `columns` across: a column is never narrower than its share of the row, nor than 10rem.
+  const layout: CSSProperties =
+    columns === undefined
+      ? { display: 'flex', flexWrap: 'wrap', gap: '10px 36px' }
+      : {
+          display: 'grid',
+          gridTemplateColumns: `repeat(auto-fill, minmax(max(10rem, calc((100% - ${(columns - 1) * 36}px) / ${columns})), 1fr))`,
+          gap: '10px 36px',
+          alignItems: 'start',
+        }
   return (
-    <div className={props.className} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 36px', ...props.style }}>
+    <div className={props.className} style={{ ...layout, ...props.style }}>
       {groups.map((group) => (
-        <div key={group ?? ''}>
-          {group === undefined ? null : (
-            <div style={{ font: `600 11px ${t.font}`, color: muted, marginBottom: 3 }}>{group}</div>
+        <div key={group.title ?? ''}>
+          {group.title === undefined ? null : (
+            <div style={{ font: `600 11px ${t.font}`, color: muted, marginBottom: 3 }}>{group.title}</div>
           )}
-          {list(props.items.filter((item) => item.group === group))}
+          {group.items.length === 0 ? null : list(group.items)}
+          {group.note === undefined ? null : (
+            <div style={{ font: `11px ${t.font}`, color: muted, marginTop: 3 }}>{group.note}</div>
+          )}
         </div>
       ))}
     </div>

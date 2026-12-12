@@ -104,6 +104,17 @@ export function niceRange(range: Range, count = 5): Range {
   return niceTicks(range[0], range[1], count).range
 }
 
+/** What {@link fitRange} does beyond padding the extent. */
+export interface FitRangeOptions {
+  /** Include zero, and keep an end that is zero at zero: a baseline for bars and densities (default false). */
+  readonly includeZero?: boolean
+  /**
+   * Round the padded range out to nice ticks (default true). With false the padded extent itself is returned, and
+   * values that are all equal get one unit on each side.
+   */
+  readonly nice?: boolean
+}
+
 /**
  * The range an axis needs for some data: their finite extent (or a fallback when there are none), padded by a fraction
  * of its span on each side and rounded out to nice ticks.
@@ -111,6 +122,7 @@ export function niceRange(range: Range, count = 5): Range {
  * @param values - Any numbers (NaN and infinities are skipped).
  * @param fallback - The range when nothing is finite (default `[-1, 1]`).
  * @param pad - The padding on each side as a fraction of the span (default 0.05).
+ * @param options - `includeZero` and `nice`.
  * @returns The range.
  * @index function The padded, nicely rounded axis range of some data.
  * @example
@@ -118,10 +130,22 @@ export function niceRange(range: Range, count = 5): Range {
  * import { fitRange } from 'omai-render/figure'
  * fitRange([0.13, 0.92, Number.NaN]) // => [0, 1]
  * fitRange([]) // => [-1.2, 1.2]
+ * fitRange([3, 7], [0, 1], 0.05, { includeZero: true }) // => [0, 8]
+ * fitRange([2, 2], [0, 1], 0.05, { nice: false }) // => [1, 3]
  * ```
  */
-export function fitRange(values: Iterable<number>, fallback: Range = [-1, 1], pad = 0.05): Range {
-  return niceRange(padRange(extentOf(values) ?? fallback, pad))
+export function fitRange(
+  values: Iterable<number>,
+  fallback: Range = [-1, 1],
+  pad = 0.05,
+  options: FitRangeOptions = {},
+): Range {
+  const extent = extentOf(values) ?? fallback
+  const nice = options.nice ?? true
+  const flat = !nice && extent[0] === extent[1]
+  const base: Range = flat ? [extent[0] - 1, extent[1] + 1] : extent
+  const includeZero = options.includeZero === true
+  return resolveLimits({ kind: 'auto', includeZero, nice, pad: flat ? 0 : pad }, base)
 }
 
 /**

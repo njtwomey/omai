@@ -43,26 +43,39 @@ export function ToolButton(props: {
 
 /**
  * A value that follows `value` after it has stood still for `ms` milliseconds, so a heavy computation that depends on
- * a slider runs when the slider is let go rather than at every step of the drag.
+ * a slider runs when the slider is let go rather than at every step of the drag. Some changes should not wait (a point
+ * added to the set being dragged): `immediateWhen` says which pass at once.
  *
  * @param value - The value.
  * @param ms - The pause (default 200).
+ * @param options - `immediateWhen(settled, next)`: true for a change that is taken straight away.
  * @returns The settled value.
  * @index function React hook: a value once it has stopped changing, for heavy work.
  * @example
  * ```ts
  * import { useSettled } from 'omai-render/react'
  * // In a component: const n = useSettled(values.n)
+ * // Points that are dragged settle; a point added or removed shows at once:
+ * // const at = useSettled(points, 150, { immediateWhen: (held, next) => held.length !== next.length })
  * typeof useSettled // => 'function'
  * ```
  */
-export function useSettled<T>(value: T, ms = 200): T {
+export function useSettled<T>(
+  value: T,
+  ms = 200,
+  options: { readonly immediateWhen?: (settled: T, next: T) => boolean } = {},
+): T {
   const [settled, setSettled] = useState(value)
+  const now = value !== settled && options.immediateWhen?.(settled, value) === true
   useEffect(() => {
-    const handle = setTimeout(() => setSettled(value), ms)
+    if (now) {
+      setSettled(() => value)
+      return
+    }
+    const handle = setTimeout(() => setSettled(() => value), ms)
     return () => clearTimeout(handle)
-  }, [value, ms])
-  return settled
+  }, [value, ms, now])
+  return now ? value : settled
 }
 
 /**

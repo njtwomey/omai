@@ -10,8 +10,17 @@ import { useTokens } from './theme.tsx'
 /** Props of {@link TrainControls}. */
 export interface TrainControlsProps {
   readonly onTrain: () => void
-  /** The button's text (default `'Train'`). */
+  /** The button's text (default `'Train'`, or `'Retrain'` once `trained`). */
   readonly label?: ReactNode
+  /**
+   * Whether a run has finished. With it the button reads Retrain after a run and is drawn filled with the accent while
+   * there is none, or while the run shown is `stale`. Without it the button keeps its outline.
+   */
+  readonly trained?: boolean
+  /** The settings have changed since the run shown: the button is drawn filled with the accent. */
+  readonly stale?: boolean
+  /** Buttons or controls between the button and the bar (presets). */
+  readonly actions?: ReactNode
   /** Whether the fit is under way; the button is then disabled unless `onStop` is given. */
   readonly running?: boolean
   /** Stop the fit: with it the button reads Stop while running. */
@@ -41,6 +50,7 @@ export function TrainControls(props: TrainControlsProps): ReactElement {
   const t = useTokens()
   const stoppable = props.running === true && props.onStop !== undefined
   const done = props.progress === undefined ? undefined : Math.min(1, Math.max(0, props.progress || 0))
+  const wanted = !stoppable && (props.trained === false || props.stale === true)
   return (
     <div
       className={props.className}
@@ -48,12 +58,18 @@ export function TrainControls(props: TrainControlsProps): ReactElement {
     >
       <button
         type="button"
-        className={cx(iconButtonClass, 'w-auto min-w-16 rounded-md px-3 text-xs font-semibold')}
+        className={cx(
+          iconButtonClass,
+          'w-auto min-w-16 rounded-md px-3 text-xs font-semibold',
+          wanted && 'border-(--wb-accent) bg-(--wb-accent) text-(--wb-bg) hover:bg-(--wb-accent) hover:opacity-90',
+        )}
+        data-primary={wanted || undefined}
         disabled={props.disabled === true || (props.running === true && !stoppable)}
         onClick={stoppable ? props.onStop : props.onTrain}
       >
-        {stoppable ? 'Stop' : (props.label ?? 'Train')}
+        {stoppable ? 'Stop' : (props.label ?? (props.trained === true ? 'Retrain' : 'Train'))}
       </button>
+      {props.actions}
       {done === undefined ? null : <progress value={done} max={1} style={{ width: 140, accentColor: t.accent }} />}
       {props.status === undefined ? null : (
         <span role="status" style={{ font: `11px ${t.font}`, color: `var(--wb-muted, ${t.muted})` }}>

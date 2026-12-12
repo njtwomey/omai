@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { boxForAspect, fitDataAspect } from './aspect.ts'
 import { figure, MEDIA, parseAspect, plotArea, scaleFigure, squarePlot } from './figure.ts'
 import { bento, gridSpec, layoutGrid, linkedGroups, sharedGroups, withMarginals } from './grid.ts'
-import { extentOf, niceRange, padRange, resolveLimits, unionRange } from './limits.ts'
+import { extentOf, fitRange, niceRange, padRange, resolveLimits, unionRange } from './limits.ts'
 import { brushSelection, linkStore, toggleSelection } from './linking.ts'
 
 describe('figure', () => {
@@ -142,5 +142,20 @@ describe('linking', () => {
         { y: [1, 6] },
       ),
     ).toEqual([1])
+  })
+})
+
+describe('fitRange options', () => {
+  const values = [3, 4.2, 7, Number.NaN]
+
+  it('includes zero as the zero-based limit policy does', () => {
+    const policy = { kind: 'auto', includeZero: true, nice: true, pad: 0.04 } as const
+    expect(fitRange(values, [0, 1], 0.04, { includeZero: true })).toEqual(resolveLimits(policy, extentOf(values)))
+  })
+
+  it('returns the padded extent without rounding, one unit either side of a constant', () => {
+    expect(fitRange(values, [0, 1], 0.05, { nice: false })).toEqual([2.8, 7.2])
+    expect(fitRange([5, 5], [0, 1], 0.05, { nice: false })).toEqual([4, 6])
+    expect(fitRange([3, 7])).toEqual(niceRange(padRange([3, 7])))
   })
 })
