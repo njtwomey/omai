@@ -2006,7 +2006,7 @@ of the rank tests); `_bandwidth.ts` (the fused cross-validation criteria of a Ga
 - `extremes.ts`: `fitGpd` and `fitGev` (`ExtremeFit`), `peaksOverThreshold` (runs declustering), `returnLevel` (delta
   method interval), `meanExcess`.
 - `robust.ts`: `trimboth`, `trimMean`, `trimmedVariance`, `winsorize`, `winsorizedMean`, `winsorizedVariance`,
-  `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models).
+  `mEstimateLocation`, `huber`, `tukeyBiweight`, `ransac` (traced `ransacAlgorithm`, generic in points and models; its state keeps the latest trial's sample, model and inliers beside the best).
 - `slopes.ts`: `theilslopes` (median of the pairwise slopes with Sen's interval for the slope and the sorted slopes; scipy's argument
   and intercept rules, x before y) and `siegelslopes` (repeated medians, hierarchical or separate intercept).
 - `smoothing/bases.ts`: `SmoothBasis`; `bs`, `ns`, `ps` (knots on the data's range or a fixed `range`), `cr`, `cc`, `tp`, `ts`, `duchon`, `gp`, `re`, `fs`, `te`,
@@ -6172,7 +6172,9 @@ row subset, or `maxSubpopulation` random ones drawn from a key, then Weiszfeld s
 solutions, as scikit-learn), `huberAlgorithm`, `huberObjective` and the `huber` estimator (majorise-minimise steps with
 a jointly estimated scale, the objective of scikit-learn's `HuberRegressor`, `params.outliers` marking the linearly
 treated rows) and `quantileRegression` and the `quantileRegressor` estimator (the pinball loss with an optional L1
-penalty, solved exactly by `optim`'s `linprog`). RANSAC stays `stats/robust.ts`'s generic `ransac`. oracle:
+penalty, solved exactly by `optim`'s `linprog`). RANSAC itself is `stats/robust.ts`'s generic `ransac`; `ransac.ts` is its regression estimator `ransacRegressor` (scikit-learn's
+`RANSACRegressor`: any estimator as the base, minimal samples of d + 1 rows, the MAD of the targets as the default threshold, the base
+refitted on the best consensus; a session logs each trial's sample and consensus). oracle:
 `linear/robust` against scikit-learn's `TheilSenRegressor` (all subsets), `HuberRegressor` and `QuantileRegressor`.
 `robust-m.ts` is M-estimation (statsmodels' `RLM`): `robustWeight` of the Huber, Tukey, Hampel, Andrews and Cauchy norms,
 `robustLinearAlgorithm` (one IRLS step per step, scale by the median absolute residual, Huber's proposal 2 or a fixed value,
