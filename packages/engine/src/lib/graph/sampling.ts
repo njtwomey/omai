@@ -73,6 +73,7 @@ export interface NeighbourSampleOptions {
  * @returns The layers, the sampled edges per hop, the receptive field and the sampled subgraph.
  * @throws OmaiError with code `value` for a non-integer fan-out.
  * @concept neighbour-sampling
+ * @index function GraphSAGE's neighbour sampling.
  * @example
  * ```ts
  * import { neighbourSample, starGraph } from 'omai-engine/graph'
@@ -208,6 +209,7 @@ function steps(g: Graph, v: number, weighted: boolean): { nodes: number[]; weigh
  * @returns The walks, each `[start, ...]` with at most `length + 1` nodes.
  * @throws OmaiError with code `value` for a negative length.
  * @concept neighbour-sampling
+ * @index function Uniform random walks.
  * @example
  * ```ts
  * import { pathGraph, randomWalks } from 'omai-engine/graph'
@@ -283,6 +285,7 @@ function node2vecBias(g: Graph, p: number, q: number): (previous: number, x: num
  * @returns The walks.
  * @throws OmaiError with code `value` for a non-positive p or q or a negative length.
  * @concept neighbour-sampling
+ * @index function node2vec's biased second-order random walks.
  * @example
  * ```ts
  * import { node2vecWalks, pathGraph } from 'omai-engine/graph'

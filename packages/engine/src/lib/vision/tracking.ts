@@ -98,6 +98,7 @@ const rowsOfValue = (v: Value, r: number, c: number): number[][] => {
  * @param options - IoU threshold, maximum age and minimum hits.
  * @returns The algorithm (one step per frame).
  * @concept multi-object-tracking
+ * @index algorithm SORT multi-object tracking.
  * @example
  * ```ts
  * import { sortAlgorithm } from 'omai-engine/vision'
@@ -194,6 +195,7 @@ export function sortAlgorithm(frames: readonly BoxesLike[], options: SortOptions
  * @param options - SORT's options and tracing.
  * @returns Per frame, the reported boxes with their track ids.
  * @concept multi-object-tracking
+ * @index function Track boxes through frames with SORT (sortAlgorithm, run over every frame).
  * @example
  * ```ts
  * import { sortTrack } from 'omai-engine/vision'
@@ -297,6 +299,7 @@ export interface MeanShiftState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a window with non-positive sizes.
  * @concept mean-shift
+ * @index algorithm Mean shift tracking on a probability image.
  * @example
  * ```ts
  * import { meanShiftAlgorithm } from 'omai-engine/vision'
@@ -356,6 +359,7 @@ export function meanShiftAlgorithm(
  * @param options - maxIter (default 100) and eps (default 1).
  * @returns The final window and the iterations taken.
  * @concept mean-shift
+ * @index function Mean shift on a probability image.
  * @example
  * ```ts
  * import { meanShift } from 'omai-engine/vision'
@@ -384,6 +388,7 @@ export function meanShift(
  * @param options - Mean shift's maxIter and eps.
  * @returns The algorithm.
  * @concept mean-shift
+ * @index algorithm CamShift tracking.
  * @example
  * ```ts
  * import { camShiftAlgorithm } from 'omai-engine/vision'
@@ -473,6 +478,7 @@ export function camShiftAlgorithm(
  * @param options - Mean shift's maxIter and eps.
  * @returns The rotated box (centre, size [width, height], angle in degrees in [0, 180)) and the next window.
  * @concept mean-shift
+ * @index function Continuously adaptive mean shift.
  * @example
  * ```ts
  * import { camShift } from 'omai-engine/vision'
@@ -540,6 +546,7 @@ function pyramid(x: TensorLike, levels: number): Level[] {
  * @param options - Window, levels, iterations and tolerance.
  * @returns The tracked points and per point a status (1 tracked, 0 lost).
  * @concept optical-flow
+ * @index function Sparse optical flow by pyramidal Lucas-Kanade.
  * @example
  * ```ts
  * import { calcOpticalFlowPyrLK } from 'omai-engine/vision'
@@ -651,6 +658,7 @@ export interface KltState {
  * @param options - Pyramidal Lucas-Kanade options.
  * @returns The algorithm (one step per frame pair).
  * @concept optical-flow
+ * @index algorithm KLT point tracking.
  * @example
  * ```ts
  * import { kltAlgorithm } from 'omai-engine/vision'

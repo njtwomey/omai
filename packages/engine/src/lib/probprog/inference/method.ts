@@ -129,6 +129,7 @@ export function withAnytime(own: DictSpace): DictSpace {
  * @returns The method, with the anytime knobs added to its `config`.
  * @throws OmaiError with code `value` for an unnamed method or a knob that clashes with the budget's.
  * @concept inference-engines
+ * @index function Declare an inference method with its knobs.
  * @example
  * ```ts
  * import { defineInferenceMethod } from 'omai-engine/probprog/inference'

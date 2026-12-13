@@ -495,6 +495,7 @@ function softTreeAlgorithmOf(p: Prepared, h: SoftTreeHyper, classifier: boolean,
  * @param key - Draws the random start.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a depth outside 1 to 10, a non-positive temperature or missing values.
+ * @index algorithm Fit a soft decision tree.
  * @example
  * ```ts
  * import { softTreeAlgorithm } from 'omai-engine/trees'

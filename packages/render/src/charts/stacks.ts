@@ -20,6 +20,7 @@ export type StackOffset = 'zero' | 'expand' | 'wiggle'
  * @param series - The series, bottom first: names and values (non-negative).
  * @param options - The offset (default `zero`), colour mode and opacity.
  * @returns The layer of bands.
+ * @index function Series stacked into bands over a shared x.
  * @example
  * ```ts
  * import { stackedAreas } from 'omai-render/charts'

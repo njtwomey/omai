@@ -479,6 +479,7 @@ export function chainsFromTape(
  *
  * @param record - The diagnostics.
  * @returns The table.
+ * @index function Summary table of Markov chains.
  * @example
  * ```ts
  * import { chainDiagnostics, chainTable } from 'omai-engine/exposition'

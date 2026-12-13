@@ -71,6 +71,7 @@ function finish(
  * @param x - Block maxima.
  * @param options - Newton options.
  * @returns The fit.
+ * @index function Fit the generalised extreme value distribution to block maxima by maximum likelihood.
  * @example
  * ```ts
  * import { fitGev } from 'omai-engine/stats'
@@ -96,6 +97,7 @@ export function fitGev(x: TensorLike, options: NewtonMleOptions = {}): ExtremeFi
  * @param x - Observations above the threshold (or exceedances, with threshold 0).
  * @param options - threshold (default 0) and Newton options.
  * @returns The fit (loc is the threshold, with no standard error).
+ * @index function Fit the generalised Pareto distribution to exceedances by maximum likelihood.
  * @example
  * ```ts
  * import { fitGpd } from 'omai-engine/stats'

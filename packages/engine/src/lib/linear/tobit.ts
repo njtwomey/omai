@@ -402,6 +402,7 @@ function tableOf(par: TobitParams, fitIntercept: boolean): CoefficientTable {
  * @returns The estimator.
  * @reference J. Tobin, Estimation of relationships for limited dependent variables, Econometrica 26 (1958);
  * R. Olsen, Note on the uniqueness of the maximum likelihood estimator for the Tobit model, Econometrica 46 (1978).
+ * @index estimator Censored (Tobit) regression.
  * @example
  * ```ts
  * import { tobit } from 'omai-engine/linear'

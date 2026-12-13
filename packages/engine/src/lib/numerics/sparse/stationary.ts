@@ -60,6 +60,7 @@ function checkOmega(method: StationaryMethod, omega: number): void {
  * @param b - The right-hand side.
  * @param options - Method, relaxation, start and tolerances.
  * @returns The algorithm, named for the method.
+ * @index algorithm Jacobi, Gauss-Seidel and SOR iteration.
  * @example
  * ```ts
  * import { stationaryAlgorithm } from 'omai-engine/numerics/sparse'

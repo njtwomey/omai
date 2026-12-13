@@ -131,6 +131,7 @@ function nextUnseen(s: ComponentSearchState, from: number, n: number): number {
  * @returns The algorithm.
  * @concept connected-components
  * @reference R. Tarjan, Depth-first search and linear graph algorithms, SIAM J. Computing 1 (1972).
+ * @index algorithm Strongly connected components (Tarjan).
  * @example
  * ```ts
  * import { digraph, tarjanAlgorithm } from 'omai-engine/graph'
@@ -206,6 +207,7 @@ export function tarjanAlgorithm(g: Graph): Algorithm<ComponentSearchState, DfsPa
  * @param g - A graph.
  * @returns The algorithm.
  * @concept connected-components
+ * @index algorithm Strongly connected components (Kosaraju).
  * @example
  * ```ts
  * import { digraph, kosarajuAlgorithm } from 'omai-engine/graph'
@@ -367,6 +369,7 @@ export interface BiconnectivityState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept biconnectivity
+ * @index algorithm Bridges and articulation points (Hopcroft-Tarjan).
  * @example
  * ```ts
  * import { barbellGraph, biconnectivityAlgorithm } from 'omai-engine/graph'

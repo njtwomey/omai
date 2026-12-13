@@ -499,6 +499,7 @@ export function bayesNetCards(bn: BayesNet, options: BayesNetCardOptions = {}): 
  * @param s - The structure.
  * @param counts - The size of each plate by name, shown in the plate's corner (default the plate's name in capitals).
  * @returns The structure with nested plates.
+ * @index function Nest the plates of a graphical-model structure.
  * @example
  * ```ts
  * import { structure } from 'omai-engine/scene'

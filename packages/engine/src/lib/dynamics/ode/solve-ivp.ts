@@ -697,6 +697,7 @@ export interface OdeintOptions extends Omit<SolveIvpOptions, 'tEval' | 'events' 
  * @param options - As {@link solveIvp}.
  * @returns The states at the times.
  * @throws OmaiError with code `convergence` when the solver fails.
+ * @index function The solution at the given times.
  * @example
  * ```ts
  * import { odeint } from 'omai-engine/dynamics/ode'
@@ -816,6 +817,7 @@ export interface DiffeqSolution {
  * @param options - Solver, interval, initial step, saving policy, controller, step budget and events.
  * @returns The solution with statistics and a result code.
  * @throws OmaiError with code `value` when a constant step is requested without dt0.
+ * @index function Solve an ODE in the style of diffrax's diffeqsolve.
  * @example
  * ```ts
  * import { diffeqsolve } from 'omai-engine/dynamics/ode'

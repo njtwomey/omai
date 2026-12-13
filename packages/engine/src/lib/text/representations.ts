@@ -79,6 +79,7 @@ export function cooccurrence(sentences: readonly (readonly string[])[], options:
  * @param options - Positive part, shift and context smoothing.
  * @returns The PMI matrix.
  * @concept distributional-semantics
+ * @index function Pointwise mutual information of a co-occurrence matrix.
  * @example
  * ```ts
  * import { pmi } from 'omai-engine/text'
@@ -134,6 +135,7 @@ function rowsOf(x: TensorLike | readonly Float64Array[]): Float64Array[] {
  * @returns The singular values, document vectors and term vectors.
  * @throws OmaiError with code `value` for k outside [1, min(m, n)].
  * @concept latent-semantic-analysis
+ * @index function Latent semantic analysis.
  * @example
  * ```ts
  * import { lsa } from 'omai-engine/text'
@@ -170,6 +172,7 @@ export function lsa(
  * @returns The word vectors.
  * @throws OmaiError with code `value` for k outside [1, min(rows, cols)].
  * @concept distributional-semantics
+ * @index function Word vectors from an SVD of the PPMI matrix.
  * @example
  * ```ts
  * import { svdWordVectors } from 'omai-engine/text'
@@ -197,6 +200,7 @@ export function svdWordVectors(m: WordMatrix, k: number, options: { readonly pow
  * @returns The context vectors (vocabulary in code point order).
  * @throws OmaiError with code `value` for nonzeros above the dimension.
  * @concept random-indexing
+ * @index function Random indexing.
  * @example
  * ```ts
  * import { randomIndexing } from 'omai-engine/text'
@@ -307,6 +311,7 @@ function rank(
  * @returns The answers with their scores.
  * @throws OmaiError with code `value` for an unknown word.
  * @concept distributional-semantics
+ * @index function Word analogies by vector arithmetic.
  * @example
  * ```ts
  * import { analogy } from 'omai-engine/text'

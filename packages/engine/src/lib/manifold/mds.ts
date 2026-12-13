@@ -129,6 +129,7 @@ function disparitiesOf(d: ArrayLike<number>, dist: ArrayLike<number>, n: number,
  * @param init - The initial configuration `[n, k]`.
  * @param options - The tolerance and whether the scaling is metric.
  * @returns The algorithm.
+ * @index algorithm Metric MDS by SMACOF.
  * @example
  * ```ts
  * import { smacofAlgorithm } from 'omai-engine/manifold'
@@ -212,6 +213,7 @@ export function smacofAlgorithm(
  * @param n - The number of rows.
  * @param k - The embedding dimension.
  * @returns The algorithm.
+ * @index algorithm Classical multidimensional scaling.
  * @example
  * ```ts
  * import { classicalMdsAlgorithm } from 'omai-engine/manifold'

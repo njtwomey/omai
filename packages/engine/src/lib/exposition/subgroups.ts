@@ -65,6 +65,7 @@ export interface SubgroupReport {
  * @returns The record.
  * @throws OmaiError `shape` when a per-subgroup field does not have one entry per subgroup, a subgroup does not have
  *   one value per attribute, or a table is not 2 by 2; `value` when a worst subgroup is not a subgroup.
+ * @index function Record of subgroup performance.
  * @example
  * ```ts
  * import { subgroupReport, tableRates } from 'omai-engine/exposition'

@@ -144,6 +144,7 @@ export interface GraphicalLassoAlgorithmOptions {
  * @param alpha - The L1 penalty: a number, or a symmetric matrix of penalties per entry.
  * @param options - Tolerance on the duality gap (`1e-4`), the inner lasso tolerance (`1e-4`) and a warm start.
  * @returns The algorithm.
+ * @index algorithm Graphical lasso sparse precision matrix.
  * @example
  * ```ts
  * import { graphicalLassoAlgorithm } from 'omai-engine/covariance'

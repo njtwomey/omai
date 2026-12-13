@@ -216,6 +216,7 @@ export function growthSteps(tree: TreeRecord): number {
  * @param nodeId - The node.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Impurity decrease of every candidate tree split.
  */
 export function splitCandidatesView(tree: TreeRecord, nodeId: number, options: ViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 2.4 })

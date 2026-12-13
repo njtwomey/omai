@@ -150,6 +150,7 @@ export interface ProbabilisticPcaHyper {
  * sqrt(ev - sigma^2) along the principal axes and isotropic noise sigma^2, the mean of the discarded variances;
  * transform gives the posterior factor means.
  *
+ * @index estimator Probabilistic PCA with a noise variance.
  * @example
  * ```ts
  * import { probabilisticPca } from 'omai-engine/decomposition'

@@ -64,6 +64,7 @@ export interface VonNeumannReport {
  * @param samples - Number of angles (default 721).
  * @returns Whether it is stable, and the worst growth.
  * @concept von-neumann-stability
+ * @index function Von Neumann stability of a finite-difference scheme.
  * @example
  * ```ts
  * import { ftcs, vonNeumann } from 'omai-engine/dynamics/pde'

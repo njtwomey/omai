@@ -37,6 +37,7 @@ function finish<S extends DType, D extends DType>(
  * @param value - The fill value.
  * @param options - The dtype (default float64) and backend.
  * @returns The filled tensor.
+ * @index function Tensor filled with one value.
  * @example
  * ```ts
  * import { full, toArray } from 'omai-engine/tensor'
@@ -60,6 +61,7 @@ export function full<D extends DType = 'float64'>(
  * @param shape - The shape.
  * @param options - The dtype and backend.
  * @returns The zero tensor.
+ * @index function Tensor of zeros.
  * @example
  * ```ts
  * import { zeros } from 'omai-engine/tensor'
@@ -76,6 +78,7 @@ export function zeros<D extends DType = 'float64'>(shape: Shape, options: Create
  * @param shape - The shape.
  * @param options - The dtype and backend.
  * @returns The tensor of ones.
+ * @index function Tensor of ones.
  * @example
  * ```ts
  * import { ones, toArray } from 'omai-engine/tensor'
@@ -143,6 +146,7 @@ export function fullLike(x: TensorLike, value: number): Tensor {
  * @param step - Spacing (default 1, may be negative).
  * @param options - The dtype (default float64, computed in float64 and converted) and backend.
  * @returns A 1-D tensor.
+ * @index function Evenly spaced values with a step.
  * @example
  * ```ts
  * import { arange, toArray } from 'omai-engine/tensor'
@@ -175,6 +179,7 @@ export function arange<D extends DType = 'float64'>(
  * @param num - Number of values (at least 1).
  * @param options - The dtype (default float64; an integer dtype floors the values, as numpy does) and backend.
  * @returns A 1-D tensor.
+ * @index function Evenly spaced values with a count.
  * @example
  * ```ts
  * import { linspace, toArray } from 'omai-engine/tensor'
@@ -266,6 +271,7 @@ export function geomspace<D extends DType = 'float64'>(
  * @param k - Diagonal offset.
  * @param options - The dtype (default float64) and backend.
  * @returns A matrix.
+ * @index function Identity matrix.
  * @example
  * ```ts
  * import { eye, toArray } from 'omai-engine/tensor'
@@ -339,6 +345,7 @@ export function tri<D extends DType = 'float64'>(
  * @param indexing - `xy` (Cartesian: the first two output axes are swapped) or `ij` (matrix) indexing.
  * @param options - The dtype (default float64) and backend.
  * @returns One coordinate tensor per input.
+ * @index function Coordinate grids from vectors.
  * @example
  * ```ts
  * import { meshgrid } from 'omai-engine/tensor'

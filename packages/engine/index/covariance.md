@@ -27,7 +27,7 @@ Covariance and precision matrix estimation: empirical and shrunk covariance esti
 - function `quadraticInverseShrinkage`: Analytical nonlinear (quadratic-inverse) shrinkage of the covariance eigenvalues. `src/lib/covariance/nonlinear-shrinkage.ts:72` `omai-engine/covariance`
 - function `regulariseCovariance`: Hard, soft, adaptive and SCAD thresholding, banding and tapering of a covariance. `src/lib/covariance/regularise.ts:106` `omai-engine/covariance`
 - function `selectCovariance`: Choose a covariance estimator by cross-validated held-out Gaussian log likelihood. `src/lib/covariance/model-selection.ts:310` `omai-engine/covariance`
-- function `selectGraphicalLassoPenalty`: Choose the graphical-lasso penalty by CV, EBIC or StARS; returns the path and the graph. `src/lib/covariance/graph-selection.ts:650` `omai-engine/covariance`
+- function `selectGraphicalLassoPenalty`: Choose the graphical-lasso penalty by CV, EBIC or StARS; returns the path and the graph. `src/lib/covariance/graph-selection.ts:651` `omai-engine/covariance`
 - function `selectThreshold`: Bickel-Levina choice of a covariance threshold or bandwidth by random splitting. `src/lib/covariance/regularise.ts:182` `omai-engine/covariance`
 - function `shrinkagePath`: Shrinkage path: condition number, eigenvalue spread and held-out likelihood against intensity. `src/lib/covariance/shrinkage-targets.ts:470` `omai-engine/covariance`
 - function `shrinkageTargetMatrix`: Shrinkage target matrix: identity, diagonal, constant correlation or single factor. `src/lib/covariance/shrinkage-targets.ts:231` `omai-engine/covariance`
@@ -36,16 +36,26 @@ Covariance and precision matrix estimation: empirical and shrunk covariance esti
 - function `studentTWeight`: Student t weight function for robust scatter estimation. `src/lib/covariance/scatter.ts:269` `omai-engine/covariance`
 - function `targetShrinkage`: Covariance shrunk towards a diagonal, constant-correlation, single-factor or identity target. `src/lib/covariance/shrinkage-targets.ts:281` `omai-engine/covariance`
 
-- estimator `covarianceEstimator`: Empirical, Ledoit-Wolf and OAS shrunk covariance. `src/lib/covariance/shrinkage.ts:317` `omai-engine/covariance`
+- estimator `covarianceEstimator`: Empirical, Ledoit-Wolf and OAS shrunk covariance. `src/lib/covariance/shrinkage.ts:318` `omai-engine/covariance`
 - estimator `covarianceSelectionEstimator`: Covariance estimator chosen by cross-validated held-out likelihood. `src/lib/covariance/model-selection.ts:370` `omai-engine/covariance`
-- estimator `graphicalLassoEstimator`: Sparse precision matrix by graphical lasso. `src/lib/covariance/graphical-lasso.ts:353` `omai-engine/covariance`
-- estimator `graphicalLassoSelectionEstimator`: Graphical lasso with the penalty chosen by cross-validation, EBIC or StARS. `src/lib/covariance/graph-selection.ts:728` `omai-engine/covariance`
+- estimator `ellipticEnvelope`: Outlier detection by a robust Gaussian ellipse. `src/lib/covariance/robust.ts:435` `omai-engine/covariance`
+- estimator `graphicalLassoEstimator`: Sparse precision matrix by graphical lasso. `src/lib/covariance/graphical-lasso.ts:354` `omai-engine/covariance`
+- estimator `graphicalLassoSelectionEstimator`: Graphical lasso with the penalty chosen by cross-validation, EBIC or StARS. `src/lib/covariance/graph-selection.ts:729` `omai-engine/covariance`
 - estimator `mEstimatorScatter`: Maronna's M-estimator of scatter for any weight function of the distance. `src/lib/covariance/scatter.ts:242` `omai-engine/covariance`
-- estimator `minCovDet`: Robust minimum covariance determinant by FastMCD. `src/lib/covariance/robust.ts:318` `omai-engine/covariance`
-- estimator `nonlinearShrinkageEstimator`: Covariance by analytical nonlinear (quadratic-inverse) eigenvalue shrinkage. `src/lib/covariance/nonlinear-shrinkage.ts:261` `omai-engine/covariance`
-- estimator `poetEstimator`: POET covariance estimator for approximate factor models. `src/lib/covariance/poet.ts:291` `omai-engine/covariance`
-- estimator `spectralCleaningEstimator`: Covariance by denoising and detoning the correlation spectrum. `src/lib/covariance/spectral.ts:533` `omai-engine/covariance`
+- estimator `minCovDet`: Robust minimum covariance determinant by FastMCD. `src/lib/covariance/robust.ts:320` `omai-engine/covariance`
+- estimator `nonlinearShrinkageEstimator`: Covariance by analytical nonlinear (quadratic-inverse) eigenvalue shrinkage. `src/lib/covariance/nonlinear-shrinkage.ts:262` `omai-engine/covariance`
+- estimator `poetEstimator`: POET covariance estimator for approximate factor models. `src/lib/covariance/poet.ts:292` `omai-engine/covariance`
+- estimator `spectralCleaningEstimator`: Covariance by denoising and detoning the correlation spectrum. `src/lib/covariance/spectral.ts:534` `omai-engine/covariance`
 - estimator `targetShrinkageEstimator`: Covariance shrunk to a diagonal, constant-correlation, factor or identity target. `src/lib/covariance/shrinkage-targets.ts:614` `omai-engine/covariance`
 - estimator `tylerScatter`: Tyler's distribution-free M-estimator of scatter, robust to heavy tails. `src/lib/covariance/scatter.ts:193` `omai-engine/covariance`
+
+- algorithm `cStepAlgorithm`: FastMCD concentration steps. `src/lib/covariance/robust.ts:103` `omai-engine/covariance`
+- algorithm `fastMcdAlgorithm`: FastMCD robust covariance. `src/lib/covariance/robust.ts:216` `omai-engine/covariance`
+- algorithm `graphicalLassoAlgorithm`: Graphical lasso sparse precision matrix. `src/lib/covariance/graphical-lasso.ts:156` `omai-engine/covariance`
+- algorithm `graphicalLassoSelectionAlgorithm`: Choose the graphical lasso penalty. `src/lib/covariance/graph-selection.ts:278` `omai-engine/covariance`
+- algorithm `nonlinearShrinkageAlgorithm`: Nonlinear (quadratic-inverse) covariance shrinkage. `src/lib/covariance/nonlinear-shrinkage.ts:183` `omai-engine/covariance`
+- algorithm `poetAlgorithm`: POET factor-plus-sparse covariance. `src/lib/covariance/poet.ts:249` `omai-engine/covariance`
+- algorithm `shrinkageAlgorithm`: Empirical and shrinkage covariance estimators. `src/lib/covariance/shrinkage.ts:266` `omai-engine/covariance`
+- algorithm `spectralCleaningAlgorithm`: Clean a covariance spectrum using random matrix theory. `src/lib/covariance/spectral.ts:438` `omai-engine/covariance`
 
 - table `defaultCovarianceCandidates`: Default covariance candidates compared by held-out likelihood. `src/lib/covariance/model-selection.ts:87` `omai-engine/covariance`

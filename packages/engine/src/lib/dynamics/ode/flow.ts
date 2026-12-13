@@ -55,6 +55,7 @@ export interface FlowOptions<K extends string> {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive step.
  * @concept runge-kutta
+ * @index algorithm Integrate a vector field step by step.
  * @example
  * ```ts
  * import { flowAlgorithm } from 'omai-engine/dynamics/ode'

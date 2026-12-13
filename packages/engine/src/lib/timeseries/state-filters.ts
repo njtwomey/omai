@@ -140,6 +140,7 @@ const filterContract = (): Contract<NonlinearFilterState, AnyNonlinearFilterPath
  * value has the filtered means and covariances, the log-likelihood and the error against true states when given.
  *
  * @concept unscented-kalman-filter
+ * @index estimator Extended or unscented Kalman filter over a state-space model.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -245,6 +246,7 @@ const particleExtras: Contract<PfState, PfPath> = pfContract
  * the weighted means, the ESS per step, the resampling steps and the evidence.
  *
  * @concept particle-filter
+ * @index estimator Particle filter over a state-space model.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'

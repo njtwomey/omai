@@ -308,6 +308,7 @@ export interface AbcSmcOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for discrete latent sites.
  * @concept approximate-bayesian-computation
+ * @index algorithm ABC sequential Monte Carlo.
  * @example
  * ```ts
  * import { abcSmcAlgorithm, observe, sample } from 'omai-engine/probprog'

@@ -168,6 +168,7 @@ export function triangles(g: Graph): Int32Array {
  * @returns The coefficient of each node (0 for degree below 2).
  * @concept clustering
  * @reference G. Fagiolo, Clustering in complex directed networks, Phys. Rev. E 76 (2007).
+ * @index function Local clustering coefficients.
  * @example
  * ```ts
  * import { clustering, graph } from 'omai-engine/graph'
@@ -274,6 +275,7 @@ export function averageClustering(
  * @param g - The graph (edge directions followed when directed).
  * @returns The mean path length in hops (0 when no two nodes are joined).
  * @concept graph-measures
+ * @index function The average shortest path length.
  * @example
  * ```ts
  * import { averageShortestPathLength, pathGraph } from 'omai-engine/graph'

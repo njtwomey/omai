@@ -970,6 +970,7 @@ function finalise(s: Machine, ops: Operators, directives: readonly Term[]): Mach
  *   record events and how many nodes of a goal they write.
  * @returns The algorithm.
  * @concept sld-resolution
+ * @index algorithm SLD resolution (Prolog-style proof search).
  * @example
  * ```ts
  * import { consult, sldAlgorithm } from 'omai-engine/logic'

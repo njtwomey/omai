@@ -121,6 +121,7 @@ function tabularPlanner<S, O, A>(
  * @returns The agent.
  * @throws OmaiError with code `value` when the environment has no model.
  * @concept value-iteration
+ * @index agent Agent that solves the model by value iteration.
  * @example
  * ```ts
  * import { valueIterationAgent } from 'omai-engine/agents'
@@ -146,6 +147,7 @@ export function valueIterationAgent<S, O, A>(
  * @returns The agent.
  * @throws OmaiError with code `value` when the environment has no model.
  * @concept policy-iteration
+ * @index agent Agent that solves the model by policy iteration.
  * @example
  * ```ts
  * import { policyIterationAgent } from 'omai-engine/agents'
@@ -199,6 +201,7 @@ export interface SweepingPlanState {
  * @returns The agent.
  * @throws OmaiError with code `value` when the environment has no model.
  * @concept value-iteration
+ * @index agent Agent that plans a few sweeps between steps.
  * @example
  * ```ts
  * import { sweepingPlannerAgent } from 'omai-engine/agents'
@@ -327,6 +330,7 @@ export interface GameMctsAgentOptions<S, O> {
  * @param options - Simulations, exploration constant, prior and value, and `toState`.
  * @returns The agent (stateless).
  * @concept monte-carlo-tree-search
+ * @index agent MCTS game player.
  * @example
  * ```ts
  * import { gameMctsAgent } from 'omai-engine/agents'
@@ -480,6 +484,7 @@ export interface MinimaxAgentOptions<S, O> extends AlphaBetaOptions<S> {
  * @param options - Search options and `toState`.
  * @returns The agent.
  * @concept game-tree-search
+ * @index agent Minimax game player.
  * @example
  * ```ts
  * import { minimaxAgent } from 'omai-engine/agents'
@@ -734,6 +739,7 @@ function selfPlayGame<S, O>(
  * @param options - Network, search, self-play and training options.
  * @returns The algorithm.
  * @concept alphazero
+ * @index algorithm AlphaZero self-play training.
  * @example
  * ```ts
  * import { alphaZeroAlgorithm } from 'omai-engine/agents'
@@ -892,6 +898,7 @@ export function alphaZero<S, O>(
  * @param options - The training options (network shape, encoding) plus `simulations`, `c` and `toState`.
  * @returns The agent (its state is the parameters).
  * @concept alphazero
+ * @index agent Game agent from trained AlphaZero networks.
  * @example
  * ```ts
  * import { alphaZero, alphaZeroAgent } from 'omai-engine/agents'

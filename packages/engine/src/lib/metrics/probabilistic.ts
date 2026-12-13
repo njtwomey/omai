@@ -246,6 +246,7 @@ export interface CalibrationCurve {
  * @param options - nBins (default 5), strategy ('uniform' or 'quantile') and posLabel.
  * @returns The curve, with the sample count of each bin, as `[bins]` tensors (was `number[]`).
  * @concept calibration
+ * @index function The calibration curve.
  * @example
  * ```ts
  * import { calibrationCurve } from 'omai-engine/metrics'

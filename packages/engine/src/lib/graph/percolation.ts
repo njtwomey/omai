@@ -112,6 +112,7 @@ export const percolationContract: Contract<PercolationState, PercolationPath> = 
  * @returns The algorithm; it completes when everything is on.
  * @throws OmaiError with code `value` for an unknown mode, `shape` for a fixed order of the wrong length.
  * @concept percolation
+ * @index algorithm Site percolation on any graph.
  * @example
  * ```ts
  * import { gridGraph, percolationAlgorithm } from 'omai-engine/graph'
@@ -285,6 +286,7 @@ export function latticeSides(width: number, height: number): Lattice {
  * @param stopAtSpanning - Stop at the first spanning cluster (default false).
  * @returns The algorithm.
  * @concept percolation
+ * @index algorithm Site percolation on a square lattice.
  * @example
  * ```ts
  * import { sitePercolationAlgorithm } from 'omai-engine/graph'
@@ -309,6 +311,7 @@ export function sitePercolationAlgorithm(
  * @param stopAtSpanning - Stop at the first spanning cluster (default false).
  * @returns The algorithm.
  * @concept percolation
+ * @index algorithm Bond percolation on a square lattice.
  * @example
  * ```ts
  * import { bondPercolationAlgorithm } from 'omai-engine/graph'
@@ -435,6 +438,7 @@ export interface PercolationSweep {
  * @param options - As for {@link percolationAlgorithm}.
  * @returns The curves.
  * @concept percolation
+ * @index function One whole percolation run as curves.
  * @example
  * ```ts
  * import { gridGraph, percolationSweep } from 'omai-engine/graph'

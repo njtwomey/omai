@@ -253,6 +253,7 @@ function mclmcSchedule(numWarmup: number, preconditioning: boolean): readonly [n
  * @returns The algorithm.
  * @throws OmaiError with code `value` for fewer than 10 warm-up steps.
  * @concept microcanonical-langevin-monte-carlo
+ * @index algorithm MCLMC tuning.
  * @example
  * ```ts
  * import { mclmcAdaptationAlgorithm, mclmcAdaptationResult, numericTarget } from 'omai-engine/sampling'

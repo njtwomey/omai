@@ -229,6 +229,7 @@ export function encodeRecipe(recipe: Recipe): string {
  * @param text - An {@link encodeRecipe} string or recipe JSON.
  * @returns The recipe.
  * @throws OmaiError with code `schema` when the text is not a valid recipe.
+ * @index function Parse a recipe from its encoded form or from JSON, validating it.
  * @example
  * ```ts
  * import { encodeRecipe, parseRecipe } from 'omai-engine/data'

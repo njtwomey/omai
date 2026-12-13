@@ -122,6 +122,7 @@ export function studentT(df: TensorLike, loc: TensorLike = 0, scale: TensorLike 
  * @param loc - Location (the median).
  * @param scale - Scale (positive).
  * @returns The distribution; `rsample` is the quantile of uniform noise. Its mean and variance are undefined (NaN).
+ * @index distribution Cauchy distribution.
  * @example
  * ```ts
  * import { cauchy } from 'omai-engine/dists'
@@ -176,6 +177,7 @@ export function cauchy(loc: TensorLike = 0, scale: TensorLike = 1): Distribution
  *
  * @param scale - Scale (positive).
  * @returns The distribution; its mean and variance are infinite.
+ * @index distribution Half-Cauchy distribution.
  * @example
  * ```ts
  * import { halfCauchy } from 'omai-engine/dists'
@@ -219,6 +221,7 @@ export function halfCauchy(scale: TensorLike = 1): Distribution {
  * @param loc - Location.
  * @param scale - Scale b (positive).
  * @returns The distribution; `rsample` is the quantile of uniform noise.
+ * @index distribution Laplace distribution.
  * @example
  * ```ts
  * import { laplace } from 'omai-engine/dists'
@@ -342,6 +345,7 @@ export function asymmetricLaplace(loc: TensorLike = 0, scale: TensorLike = 1, ta
  * @param loc - Location.
  * @param scale - Scale s (positive).
  * @returns The distribution; `rsample` is loc + s logit(U).
+ * @index distribution Logistic distribution.
  * @example
  * ```ts
  * import { logistic } from 'omai-engine/dists'
@@ -386,6 +390,7 @@ export function logistic(loc: TensorLike = 0, scale: TensorLike = 1): Distributi
  * @param b - Shape (positive).
  * @param scale - Scale x_m (positive), the minimum value.
  * @returns The distribution; `rsample` is the quantile of uniform noise.
+ * @index distribution Pareto distribution.
  * @example
  * ```ts
  * import { pareto } from 'omai-engine/dists'
@@ -443,6 +448,7 @@ export function pareto(b: TensorLike, scale: TensorLike = 1): Distribution {
  * @param scale - Scale (positive).
  * @returns The distribution with closed-form density, CDF, quantiles and moments; `rsample` is
  *   loc + scale sinh((eps - a) / b); the mode and entropy are numerical (as in scipy).
+ * @index distribution Johnson SU distribution.
  * @example
  * ```ts
  * import { johnsonSU } from 'omai-engine/dists'
@@ -499,6 +505,7 @@ export function johnsonSU(a: TensorLike, b: TensorLike, loc: TensorLike = 0, sca
  * @returns The distribution with closed-form density, CDF and quantiles, `rsample` through the transform, and moments
  *   through Bessel functions K (Jones and Pewsey's P_q); the mode and entropy are numerical.
  * @reference Jones, M. C. and Pewsey, A. (2009). Sinh-arcsinh distributions. Biometrika 96(4).
+ * @index distribution Sinh-arcsinh distribution with adjustable skew and tails.
  * @example
  * ```ts
  * import { sinhArcsinh } from 'omai-engine/dists'

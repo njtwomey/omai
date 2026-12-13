@@ -150,6 +150,7 @@ export type CrfTrainState = {
  * @param options - The solver and tolerance.
  * @returns The algorithm.
  * @concept conditional-random-fields
+ * @index algorithm Linear-chain CRF training.
  * @example
  * ```ts
  * import { crfTrainAlgorithm, linearChainCrf } from 'omai-engine/pgm'

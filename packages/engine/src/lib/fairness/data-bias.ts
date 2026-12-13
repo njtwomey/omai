@@ -304,6 +304,7 @@ export interface BiasAmplification {
  * @param yPred - Predicted labels `[N]`.
  * @param groups - Sensitive feature `[N]`.
  * @returns The amplification, with each group's base and selection rates.
+ * @index function Bias amplification.
  * @example
  * ```ts
  * import { biasAmplification } from 'omai-engine/fairness'

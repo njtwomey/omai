@@ -300,6 +300,7 @@ export interface SmoothingState {
  * @param options - sigma, `nSelect`, `alpha`, `perStep` (default 100) and `steps` (default 10); the run's key seeds the noise.
  * @returns The algorithm.
  * @concept randomised-smoothing
+ * @index algorithm Randomised smoothing certification.
  * @example
  * ```ts
  * import { smoothingAlgorithm } from 'omai-engine/nn'

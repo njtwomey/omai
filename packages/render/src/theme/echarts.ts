@@ -87,6 +87,7 @@ export function axisStyle(
  * @param mode - The colour mode.
  * @param t - The tokens to draw from (default the mode's own; `ThemeProvider`'s overridden ones in a themed host).
  * @returns A theme object for `echarts.registerTheme`.
+ * @index function ECharts theme of a light or dark mode.
  * @example
  * ```ts
  * import { echartsTheme } from 'omai-render/theme'

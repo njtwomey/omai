@@ -474,6 +474,7 @@ export type MmState = {
  * @throws OmaiError `value` for an efficiency outside (0.5, 0.999) and for those of {@link sAlgorithm}.
  * @reference V. Yohai, High breakdown-point and high efficiency robust estimates for regression, Annals of Statistics 15
  * (1987); M. Salibian-Barrera and V. Yohai (2006).
+ * @index algorithm MM robust regression.
  * @example
  * ```ts
  * import { designOf, mmAlgorithm } from 'omai-engine/linear'

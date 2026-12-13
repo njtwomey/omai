@@ -136,6 +136,7 @@ function calipers(points: readonly Point2[]): [number, number, number, number, n
  * @param points - Points `[n, 2]`.
  * @returns The rectangle.
  * @concept minimum-bounding-box
+ * @index function The minimum-area rotated rectangle enclosing points.
  * @example
  * ```ts
  * import { minAreaRect } from 'omai-engine/vision'
@@ -230,6 +231,7 @@ export interface EnclosingCircleState {
  * @param points - Points `[n, 2]`.
  * @returns The algorithm.
  * @concept minimum-enclosing-circle
+ * @index algorithm Smallest enclosing circle.
  * @example
  * ```ts
  * import { enclosingCircleOf, minEnclosingCircleAlgorithm } from 'omai-engine/vision'
@@ -313,6 +315,7 @@ export function enclosingCircleOf(state: EnclosingCircleState): {
  * @param points - Points `[n, 2]`.
  * @returns The centre and radius.
  * @concept minimum-enclosing-circle
+ * @index function The smallest circle enclosing points.
  * @example
  * ```ts
  * import { minEnclosingCircle } from 'omai-engine/vision'
@@ -353,6 +356,7 @@ function svdSolve(a: Float64Array, b: Float64Array, m: number, n: number): Float
  * @returns The ellipse as a rotated rectangle.
  * @throws OmaiError with code `value` for fewer than five points.
  * @concept ellipse-fitting
+ * @index function The ellipse best fitting points in the algebraic least-squares sense.
  * @example
  * ```ts
  * import { fitEllipse } from 'omai-engine/vision'

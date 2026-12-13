@@ -64,6 +64,7 @@ export interface VoterOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a share outside [0, 1] or opinions of the wrong length.
  * @concept voter-model
+ * @index algorithm Voter model opinion dynamics.
  * @example
  * ```ts
  * import { completeGraph, voterModelAlgorithm } from 'omai-engine/graph'
@@ -260,6 +261,7 @@ function averagingWeights(g: Graph, weighted: boolean, selfWeight: number): (v: 
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for the wrong number of opinions or stubbornness values, `value` outside [0, 1].
  * @concept opinion-dynamics
+ * @index algorithm DeGroot and Friedkin-Johnsen opinion dynamics.
  * @example
  * ```ts
  * import { degrootAlgorithm, pathGraph } from 'omai-engine/graph'
@@ -404,6 +406,7 @@ export function friedkinJohnsenEquilibrium(
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for the wrong number of opinions, `value` for a negative confidence.
  * @concept opinion-dynamics
+ * @index algorithm Bounded-confidence opinion dynamics.
  * @example
  * ```ts
  * import { boundedConfidenceAlgorithm, completeGraph } from 'omai-engine/graph'

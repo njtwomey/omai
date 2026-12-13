@@ -73,6 +73,7 @@ const TALL_RATIO = 500 / 320
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: token strip at the viewed step.
  */
 export function StripPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -104,6 +105,7 @@ export function StripPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: marked table at the viewed step.
  */
 export function TablePanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -130,6 +132,7 @@ export function TablePanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: image grid at the viewed step.
  */
 export function ImagesPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -169,6 +172,7 @@ export function ImagesPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: graph at the viewed step.
  */
 export function GraphPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -203,6 +207,7 @@ export function GraphPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: point set at the viewed step.
  */
 export function PointsPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -239,6 +244,7 @@ export function PointsPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: scene at the viewed step.
  */
 export function ScenePanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -265,6 +271,7 @@ export function ScenePanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: loss-landscape slice with iterates.
  */
 export function LandscapePanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -298,6 +305,7 @@ export function LandscapePanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: stability region at the viewed step.
  */
 export function StabilityPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -324,6 +332,7 @@ export function StabilityPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: fitted equation against the truth.
  */
 export function EquationPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -352,6 +361,7 @@ export function EquationPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: audio clip with a playhead on the step cursor.
  */
 export function AudioPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -384,6 +394,7 @@ export function AudioPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: transcript tokens at the viewed step.
  */
 export function TranscriptPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -410,6 +421,7 @@ export function TranscriptPanel(props: {
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: generated samples over training.
  */
 export function SamplesPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods

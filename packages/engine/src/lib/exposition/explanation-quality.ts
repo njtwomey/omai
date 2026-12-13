@@ -35,6 +35,7 @@ export interface ExplanationQuality {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a metric or the agreement matrix does not have one entry per explainer.
+ * @index function Record of explanation quality measures.
  * @example
  * ```ts
  * import { explanationQuality } from 'omai-engine/exposition'

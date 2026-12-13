@@ -185,6 +185,7 @@ export const nullContract: Contract<KernelTestState, NullPath> = defineContract(
  * @param statistic - The statistic under a permutation (a rearrangement of `0..N-1`).
  * @param options - The observed statistic (for the running p-value) and the permutations per step (default 100).
  * @returns The algorithm; its state is a {@link KernelTestState}.
+ * @index algorithm Permutation null distribution.
  * @example
  * ```ts
  * import { permutationNullAlgorithm } from 'omai-engine/stats/tests'
@@ -240,6 +241,7 @@ const gammaSf = (x: number, shape: number, scale: number): number => item(gammai
  * @returns MMD^2 and its p-value.
  * @reference A. Gretton, K. Borgwardt, M. Rasch, B. Scholkopf and A. Smola, A kernel two-sample test, Journal of
  * Machine Learning Research 13 (2012).
+ * @index function The kernel two-sample test by the maximum mean discrepancy.
  * @example
  * ```ts
  * import { mmdTest } from 'omai-engine/stats/tests'
@@ -375,6 +377,7 @@ export function hsic(x: TensorLike, y: TensorLike, options: HsicOptions = {}): n
  * @param y - Second variable(s).
  * @param options - kernel, kernelY, null, nResamples, key or seed.
  * @returns HSIC and its p-value.
+ * @index function The HSIC test of independence.
  * @example
  * ```ts
  * import { hsicTest } from 'omai-engine/stats/tests'

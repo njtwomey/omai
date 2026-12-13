@@ -515,6 +515,7 @@ const stackingDefaults = (
  * @param hyper - The named bases, `voting` (hard) and `weights`.
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Vote over several fitted classifiers.
  * @example
  * ```ts
  * import { votingClassifier, baggingClassifier } from 'omai-engine/ensembles'
@@ -539,6 +540,7 @@ export function votingClassifier(hyper: Partial<StackingHyper> & Pick<StackingHy
  * @param hyper - The named bases and `weights`.
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Weighted mean of several regressors.
  * @example
  * ```ts
  * import { votingRegressor } from 'omai-engine/ensembles'
@@ -593,6 +595,7 @@ export function stackingClassifier(
  * @param hyper - As {@link stackingClassifier}.
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Stacked regressors with a fitted final estimator.
  * @example
  * ```ts
  * import { stackingRegressor } from 'omai-engine/ensembles'

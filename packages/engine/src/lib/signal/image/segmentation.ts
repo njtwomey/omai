@@ -61,6 +61,7 @@ function histogram(data: Float64Array, nbins: number): { counts: Float64Array; c
  * @param nbins - Histogram bins (default 256).
  * @returns The threshold (pixels above it are foreground).
  * @concept thresholding
+ * @index function Otsu's threshold.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -237,6 +238,7 @@ class Heap {
  * @param options - Connectivity (1: 4-neighbours, default; 2: 8-neighbours) and a mask of pixels to label.
  * @returns The labels.
  * @concept watershed
+ * @index function Marker-based watershed.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -333,6 +335,7 @@ export const watershedContract: Contract<WatershedState, WatershedPath> = define
  * @param options - Connectivity (1 or 2), a mask, and the number of levels (default 16).
  * @returns The algorithm.
  * @concept watershed
+ * @index algorithm Marker-based watershed.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -486,6 +489,7 @@ export interface FelzenszwalbState {
  * @returns The algorithm.
  * @throws OmaiError with code `shape` unless the image is `[H, W]` or `[H, W, C]`.
  * @concept graph-segmentation
+ * @index algorithm Felzenszwalb graph-based image segmentation.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -640,6 +644,7 @@ export function felzenszwalbLabels(state: FelzenszwalbState): Tensor {
  * @param options - Scale (default 1), smoothing sigma (0.8) and minimum size (20).
  * @returns Labels 0 .. k - 1, numbered by first pixel.
  * @concept graph-segmentation
+ * @index function Felzenszwalb and Huttenlocher's graph-based segmentation.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

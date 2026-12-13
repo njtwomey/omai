@@ -137,6 +137,7 @@ function holding(base: GradientTransformation, masks: Readonly<Record<string, Va
  *   three, or a weight outside (0, 1).
  * @concept variational-inference
  * @reference F. Locatello, R. Khanna, J. Ghosh and G. Ratsch, Boosting black box variational inference (NeurIPS 2018), arXiv:1806.02185.
+ * @index algorithm Boosted variational inference.
  * @example
  * ```ts
  * import { boostedAlgorithm, sample } from 'omai-engine/probprog'

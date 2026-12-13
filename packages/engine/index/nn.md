@@ -42,7 +42,16 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 
 - estimator `esnFit`: Echo state network: a fixed random reservoir with a ridge-regression readout. `src/lib/nn/reservoir.ts:224` `omai-engine/nn`
 
+- algorithm `awqAlgorithm`: AWQ activation-aware weight quantisation. `src/lib/nn/quantise.ts:679` `omai-engine/nn`
+- algorithm `carliniWagnerAlgorithm`: Carlini-Wagner adversarial attack. `src/lib/nn/adversarial.ts:458` `omai-engine/nn`
+- algorithm `deepFoolAlgorithm`: DeepFool adversarial attack. `src/lib/nn/adversarial.ts:657` `omai-engine/nn`
+- algorithm `gptqAlgorithm`: GPTQ quantisation. `src/lib/nn/quantise.ts:529` `omai-engine/nn`
+- algorithm `iterativeMagnitudePruningAlgorithm`: Iterative magnitude pruning (lottery ticket). `src/lib/nn/pruning-iterative.ts:110` `omai-engine/nn`
+- algorithm `pgdAlgorithm`: Projected gradient descent adversarial attack. `src/lib/nn/adversarial.ts:311` `omai-engine/nn`
 - algorithm `ringAttentionAlgorithm`: Ring attention schedule over devices with the online-softmax merge, one hop per step. `src/lib/nn/ring-attention.ts:160` `omai-engine/nn`
+- algorithm `smoothingAlgorithm`: Randomised smoothing certification. `src/lib/nn/certify.ts:313` `omai-engine/nn`
+- algorithm `squareAlgorithm`: Square black-box adversarial attack. `src/lib/nn/adversarial.ts:916` `omai-engine/nn`
+- algorithm `swagAlgorithm`: Collect SWAG weight moments along training. `src/lib/nn/swag.ts:219` `omai-engine/nn`
 
 ## nn/blocks
 
@@ -60,6 +69,11 @@ Ready-made blocks assembled from the layers, the `nn.blocks` namespace: transfor
 - function `ntmWrite`: Neural Turing machine memory write. `src/lib/nn/blocks/memory.ts:229` `omai-engine/nn/blocks`
 - function `softMixtureRouting`: Soft mixture-of-experts routing: dispatch and combine weights over tokens and slots. `src/lib/nn/blocks/experts.ts:298` `omai-engine/nn/blocks`
 
+- algorithm `contrastiveDivergenceAlgorithm`: Train an RBM by contrastive divergence. `src/lib/nn/blocks/rbm.ts:433` `omai-engine/nn/blocks`
+- algorithm `generationAlgorithm`: Text generation, one token per step. `src/lib/nn/blocks/sequence-generation.ts:82` `omai-engine/nn/blocks`
+- algorithm `hopfieldRecallAlgorithm`: Hopfield network recall. `src/lib/nn/blocks/hopfield.ts:250` `omai-engine/nn/blocks`
+- algorithm `modernHopfieldAlgorithm`: Modern Hopfield retrieval. `src/lib/nn/blocks/hopfield.ts:380` `omai-engine/nn/blocks`
+
 - table `sequenceMixers`: Every sequence mixer (Mamba, RetNet, RWKV, attention) as one slot. `src/lib/nn/blocks/mixers.ts:117` `omai-engine/nn/blocks`
 
 - module `AdaptiveDepth`: Adaptive depth: apply a block until a halting unit stops each position, with ponder cost. `src/lib/nn/blocks/adaptive-depth.ts:88` `omai-engine/nn/blocks`
@@ -73,11 +87,14 @@ Ready-made blocks assembled from the layers, the `nn.blocks` namespace: transfor
 
 Decoding for language models, part of `omai-engine/nn`: autoregressive generation with sampling and penalties, beam search, speculative decoding with a draft model, the logit processors they share and constraints that restrict which tokens may come next.
 
-- function `generate`: Autoregressive text generation with temperature, top-k and top-p. `src/lib/nn/decoding/generate.ts:220` `omai-engine/nn`
+- function `generate`: Autoregressive text generation with temperature, top-k and top-p. `src/lib/nn/decoding/generate.ts:221` `omai-engine/nn`
 - function `jsonSchemaAutomaton`: Compile a JSON Schema into a token automaton for constrained decoding. `src/lib/nn/decoding/json-schema.ts:398` `omai-engine/nn`
 - function `maskSchedule`: Masked positions left after each round of a MaskGIT-style parallel decoder. `src/lib/nn/decoding/masked.ts:82` `omai-engine/nn`
 - function `maskedDecode`: MaskGIT-style parallel decoding by unmasking: schedule, confidence or random selection. `src/lib/nn/decoding/masked.ts:188` `omai-engine/nn`
 - function `validateJsonSchema`: Validate a parsed value against a JSON Schema subset, listing each violation. `src/lib/nn/decoding/json-schema.ts:524` `omai-engine/nn`
+
+- algorithm `decodingAlgorithm`: Autoregressive decoding (greedy, sampling or beam). `src/lib/nn/decoding/generate.ts:109` `omai-engine/nn`
+- algorithm `speculativeAlgorithm`: Speculative decoding. `src/lib/nn/decoding/speculative.ts:105` `omai-engine/nn`
 
 ## nn/functional
 
@@ -164,9 +181,10 @@ Training loops for modules, part of `omai-engine/nn`: the functional train step 
 - function `truncatedBpttGradients`: The parameter gradients of every update of truncated BPTT along a sequence. `src/lib/nn/training/truncated-bptt.ts:337` `omai-engine/nn`
 - function `updateReplayPool`: CycleGAN replay pool of past generated samples. `src/lib/nn/training/cycle-gan.ts:165` `omai-engine/nn`
 
+- algorithm `alternatingAlgorithm`: Train modules in an alternating schedule. `src/lib/nn/training/alternating.ts:147` `omai-engine/nn`
 - algorithm `criticAlgorithm`: A critic fitted alone against fixed generated samples, with its estimate. `src/lib/nn/training/critic.ts:100` `omai-engine/nn`
 - algorithm `cycleGanAlgorithm`: CycleGAN: four-player alternating run with cycle and identity errors, replay pool. `src/lib/nn/training/cycle-gan.ts:214` `omai-engine/nn`
-- algorithm `ganAlgorithm`: A GAN as an alternating run: critics, penalties (GP, R1, R2), conditioning, tracks. `src/lib/nn/training/alternating.ts:392` `omai-engine/nn`
+- algorithm `ganAlgorithm`: A GAN as an alternating run: critics, penalties (GP, R1, R2), conditioning, tracks. `src/lib/nn/training/alternating.ts:393` `omai-engine/nn`
 - algorithm `metaLearnAlgorithm`: Meta-learning loop: MAML, first-order MAML, ANIL and Reptile over a task sampler. `src/lib/nn/training/meta-learning.ts:267` `omai-engine/nn`
 - algorithm `neuralProcessAlgorithm`: Neural-process training over tasks from a sampler, with a random context size. `src/lib/nn/training/neural-process.ts:175` `omai-engine/nn`
 - algorithm `truncatedBpttAlgorithm`: Truncated backpropagation through time, an update every k1 steps through k2 states. `src/lib/nn/training/truncated-bptt.ts:423` `omai-engine/nn`

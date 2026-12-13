@@ -4,8 +4,18 @@
 
 Generalised additive models: the terms of an additive predictor on the penalised bases of `stats/smoothing` (smooths `s`, tensor products `te` and `ti`, parametric `linear` and `factor` terms) and the design they make, penalised iteratively reweighted least squares as a stepped algorithm with smoothing parameters chosen by REML, GCV or UBRE and effective degrees of freedom per term, backfitting, and the estimators `gam` and `gamClassifier`.
 
-- function `centiles`: Fitted centile curves of a GAMLSS model at new covariates. `src/lib/gam/gamlss.ts:628` `omai-engine/gam`
-- function `gaic`: GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom. `src/lib/gam/gamlss.ts:601` `omai-engine/gam`
+- function `centiles`: Fitted centile curves of a GAMLSS model at new covariates. `src/lib/gam/gamlss.ts:629` `omai-engine/gam`
+- function `gaic`: GAIC of a fitted GAMLSS: global deviance plus k times the effective degrees of freedom. `src/lib/gam/gamlss.ts:602` `omai-engine/gam`
 - function `s`: A smooth term of a GAM; te and ti sit beside it. `src/lib/gam/terms.ts:121` `omai-engine/gam`
 
+- estimator `additiveClassifier`: Additive network classifier: one shape function per feature. `src/lib/gam/neural.ts:580` `omai-engine/gam`
+- estimator `additiveDistribution`: Additive network for every parameter of a distribution (GAMLSS). `src/lib/gam/neural.ts:615` `omai-engine/gam`
+- estimator `additiveRegressor`: Additive network regression trained by gradient descent. `src/lib/gam/neural.ts:546` `omai-engine/gam`
 - estimator `gam`: Generalised additive model with penalised smooth terms. `src/lib/gam/estimators.ts:341` `omai-engine/gam`
+- estimator `gamClassifier`: Generalised additive model for two classes. `src/lib/gam/estimators.ts:362` `omai-engine/gam`
+
+- algorithm `backfittingAlgorithm`: GAM backfitting over the terms. `src/lib/gam/backfitting.ts:51` `omai-engine/gam`
+- algorithm `extendedAlgorithm`: Outer iteration for extended GAM families. `src/lib/gam/extended.ts:926` `omai-engine/gam`
+- algorithm `gamOuterAlgorithm`: Smoothing-parameter selection for a GAM. `src/lib/gam/outer.ts:538` `omai-engine/gam`
+- algorithm `gamlssAlgorithm`: GAMLSS fit, stepped. `src/lib/gam/gamlss.ts:225` `omai-engine/gam`
+- algorithm `posteriorSampler`: Posterior sampling of GAM coefficients. `src/lib/gam/posterior.ts:230` `omai-engine/gam`

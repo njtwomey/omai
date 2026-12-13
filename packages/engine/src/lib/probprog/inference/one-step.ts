@@ -51,6 +51,7 @@ export interface OneShotDefinition<P extends string> {
  *
  * @param def - The definition.
  * @returns The method.
+ * @index function An inference method that finishes in one step.
  */
 export function oneShotMethod<P extends string>(
   def: OneShotDefinition<P>,

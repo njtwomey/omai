@@ -246,6 +246,7 @@ const unavailable = (what: string): never => {
  * probes are the stored ones (the nearest stored step when the asked one was not stored). Nothing is computed.
  *
  * @concept log-contract
+ * @index function A session replayed from a tape file.
  */
 export class ReplaySession<S, C extends Config = Config, K extends string = string> implements Session<S, C, K> {
   readonly method: Method<S, C, K>

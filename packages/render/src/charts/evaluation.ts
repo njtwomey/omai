@@ -71,6 +71,7 @@ export function rocChart(
  * @param curves - One curve, or named curves.
  * @param options - Plot options and the positive-class prevalence.
  * @returns The ECharts option.
+ * @index function Precision-recall curve chart.
  * @example
  * ```ts
  * import { precisionRecallChart } from 'omai-render/charts'
@@ -111,6 +112,7 @@ export function precisionRecallChart(
  * @param curves - One curve, or named curves.
  * @param options - Plot options.
  * @returns The ECharts option.
+ * @index function Precision-recall-gain curves.
  * @example
  * ```ts
  * import { prGainChart } from 'omai-render/charts'
@@ -149,6 +151,7 @@ export function prGainChart(
  * @param curves - One curve, or named curves.
  * @param options - Plot options.
  * @returns The ECharts option.
+ * @index function Calibration (reliability) chart.
  * @example
  * ```ts
  * import { calibrationChart } from 'omai-render/charts'
@@ -249,6 +252,7 @@ export function learningCurveChart(
  * @param residuals - Residuals (observed minus fitted).
  * @param options - Plot options.
  * @returns The ECharts option.
+ * @index function A residual plot: residuals against fitted values with the zero line.
  * @example
  * ```ts
  * import { residualChart } from 'omai-render/charts'
@@ -281,6 +285,7 @@ interface IntervalApi {
  * @param items - Named estimates or metric results (`estimate.interval` draws the bar when present).
  * @param options - Plot options and a reference value (a vertical line, e.g. zero effect).
  * @returns The ECharts option.
+ * @index function Forest plot of estimates with intervals.
  * @example
  * ```ts
  * import { intervalChart } from 'omai-render/charts'
@@ -367,6 +372,7 @@ export function intervalChart(
  * @param results - Named metric results.
  * @param options - Plot options.
  * @returns The ECharts option.
+ * @index function Metric results as bars with their interval as error bars.
  * @example
  * ```ts
  * import { metricBarChart } from 'omai-render/charts'

@@ -146,6 +146,7 @@ export function bayesPredict(truth: Truth, x: Value): Value {
  * @param posterior - The true class posterior.
  * @param x - Features `[n, d]` sampled from the generator.
  * @returns The estimate.
+ * @index function A Monte Carlo estimate of the Bayes error rate.
  * @example
  * ```ts
  * import { bayesErrorEstimate } from 'omai-engine/data'
@@ -255,6 +256,7 @@ export function clusterAgreement(truth: Truth, labels: Value | readonly number[]
  * @param x - Feature rows `[n, d]`.
  * @returns `mean((predict(x) - f(x))^2)`.
  * @throws OmaiError with code `value` when the truth has no regression function.
+ * @index function Excess risk of a function against the true regression.
  * @example
  * ```ts
  * import { excessRisk } from 'omai-engine/data'

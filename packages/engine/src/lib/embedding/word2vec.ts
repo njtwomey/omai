@@ -350,6 +350,7 @@ export interface Word2vecSgdOptions {
  * @param options - Learning rate and its floor, epochs, batch and shuffling.
  * @returns The algorithm; its state's arrays are updated in place.
  * @concept word-embeddings
+ * @index algorithm Word2vec training by SGD.
  * @example
  * ```ts
  * import { word2vecProblem, word2vecSgdAlgorithm } from 'omai-engine/embedding'
@@ -528,6 +529,7 @@ const word2vecSgd: ModeSpec<Word2vecProblem, Word2vecSgdState, VectorParams> = {
  * @param defaultMode - The default solver (default: the first named mode, else gradient descent).
  * @returns The table.
  * @concept word-embeddings
+ * @index function Add a model's own training modes to the smooth solvers.
  * @example
  * ```ts
  * import { solversWith } from 'omai-engine/embedding'
@@ -552,7 +554,11 @@ export function solversWith<P extends SmoothProblem>(
   )
 }
 
-/** The solvers of the word2vec loss: its own SGD (`word2vecSgd`, the default) and the generic smooth solvers. */
+/**
+ * The solvers of the word2vec loss: its own SGD (`word2vecSgd`, the default) and the generic smooth solvers.
+ *
+ * @index table Solvers for the word2vec loss.
+ */
 export const word2vecSolvers: ModeTable<Word2vecProblem, VectorParams> = solversWith({ word2vecSgd })
 
 /** A trained word-embedding model. */

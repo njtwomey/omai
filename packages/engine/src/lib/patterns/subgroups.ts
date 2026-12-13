@@ -466,6 +466,7 @@ function observeCovering(
  * @param options - Rule count, depth, beam width, weight scheme.
  * @returns The algorithm.
  * @throws OmaiError with code `shape` when a selector's length differs from the target's.
+ * @index algorithm CN2-SD subgroup discovery.
  * @example
  * ```ts
  * import { cn2SdAlgorithm } from 'omai-engine/patterns'
@@ -522,6 +523,7 @@ export function cn2SdAlgorithm(
  * @param options - Rule count, depth, minimum support and confidence.
  * @returns The algorithm.
  * @throws OmaiError with code `shape` when a selector's length differs from the target's.
+ * @index algorithm Apriori-SD subgroup discovery.
  * @example
  * ```ts
  * import { aprioriSdAlgorithm } from 'omai-engine/patterns'

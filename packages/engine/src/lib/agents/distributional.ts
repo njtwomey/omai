@@ -357,6 +357,7 @@ function categoricalHead(env: Spaces, options: C51Options): { head: Head; net: Q
  * @param options - DQN's options plus the support.
  * @returns The agent.
  * @concept distributional-rl
+ * @index agent C51 distributional deep Q-learning.
  * @example
  * ```ts
  * import { c51 } from 'omai-engine/agents'
@@ -385,6 +386,7 @@ export type RainbowOptions = C51Options
  * @param options - C51's options; the Rainbow components default on.
  * @returns The agent.
  * @concept distributional-rl
+ * @index agent Rainbow DQN.
  * @example
  * ```ts
  * import { rainbow } from 'omai-engine/agents'
@@ -472,6 +474,7 @@ function quantileNet(env: Spaces, options: QrDqnOptions): QNetwork {
  * @param options - DQN's options plus the number of quantiles and `kappa`.
  * @returns The agent.
  * @concept distributional-rl
+ * @index agent Quantile-regression DQN.
  * @example
  * ```ts
  * import { qrDqn } from 'omai-engine/agents'
@@ -572,6 +575,7 @@ export interface IqnOptions extends Omit<DqnOptions, 'dueling' | 'noisy' | 'sigm
  * @param options - DQN's replay and target options, the sample sizes, the embedding and the distortion.
  * @returns The agent.
  * @concept distributional-rl
+ * @index agent Implicit quantile networks.
  * @example
  * ```ts
  * import { iqn } from 'omai-engine/agents'

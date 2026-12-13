@@ -26,6 +26,7 @@ export interface NeighbourRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when indices and distances disagree.
+ * @index function Record of nearest neighbours.
  * @example
  * ```ts
  * import { neighbourRecord } from 'omai-engine/exposition'
@@ -59,6 +60,7 @@ export interface LikelihoodTable {
  * @param table - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the table does not match classes and features.
+ * @index function Record of a likelihood table.
  * @example
  * ```ts
  * import { likelihoodTable } from 'omai-engine/exposition'

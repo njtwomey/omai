@@ -31,6 +31,7 @@ import { matrixView, takeData } from './validation.ts'
  *
  * @param estimator - The binary base classifier.
  * @returns The estimator.
+ * @index estimator Multilabel: one classifier per label.
  * @example
  * ```ts
  * import { binaryRelevance, kNeighboursClassifier } from 'omai-engine/learn'
@@ -57,6 +58,7 @@ export function binaryRelevance(
  * @returns The estimator.
  * @reference J. Read, B. Pfahringer, G. Holmes and E. Frank, Classifier chains for multi-label classification,
  * Machine Learning 85 (2011).
+ * @index estimator Multilabel: a chain of classifiers over the labels.
  * @example
  * ```ts
  * import { classifierChain, kNeighboursClassifier } from 'omai-engine/learn'
@@ -200,6 +202,7 @@ function prunedRows(
  * @throws OmaiError with code `value` when `minCount` is above the count of every combination, or `reintroduce` is negative.
  * @reference G. Tsoumakas and I. Katakis, Multi-label classification: an overview, International Journal of Data
  * Warehousing and Mining 3 (2007).
+ * @index estimator Multilabel: each label combination as one class.
  * @example
  * ```ts
  * import { labelPowerset, kNeighboursClassifier } from 'omai-engine/learn'

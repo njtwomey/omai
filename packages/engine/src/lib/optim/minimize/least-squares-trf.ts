@@ -313,6 +313,7 @@ function selectStep(
  * @concept least-squares
  * @reference M. A. Branch, T. F. Coleman and Y. Li, A subspace, interior, and conjugate gradient method for large-scale
  * bound-constrained minimization problems, SIAM J. Sci. Comput. 21 (1999).
+ * @index algorithm Trust region reflective least squares.
  * @example
  * ```ts
  * import { trfAlgorithm } from 'omai-engine/optim'

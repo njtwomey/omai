@@ -44,6 +44,7 @@ export interface AudioClip {
  * @returns The record.
  * @throws OmaiError `value` for a rate that is not positive or frames out of order; `shape` when the spectrogram's
  *   rows or columns do not match its axes.
+ * @index function Record of an audio clip with its spectrogram.
  * @example
  * ```ts
  * import { audioClip } from 'omai-engine/exposition'

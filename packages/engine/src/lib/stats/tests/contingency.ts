@@ -118,6 +118,7 @@ export function chi2Contingency(x: TensorLike, options: ContingencyOptions = {})
  * @param x - An r x c table of counts.
  * @param options - correction (default false).
  * @returns The G statistic and its p-value.
+ * @index function The G test of independence.
  * @example
  * ```ts
  * import { gTest } from 'omai-engine/stats/tests'
@@ -169,6 +170,7 @@ export interface FisherOptions extends ResamplingRunOptions {
  * @param x - A table of counts.
  * @param options - alternative (2 x 2 only), nResamples, key or seed.
  * @returns The odds ratio (2 x 2) or the table probability, and the p-value.
+ * @index function Fisher's exact test (scipy.stats.fisher_exact).
  * @example
  * ```ts
  * import { fisherExact } from 'omai-engine/stats/tests'
@@ -261,6 +263,7 @@ export function fisherExact(x: TensorLike, options: FisherOptions = {}): TestRes
  * @param x - The 2 x 2 table of paired outcomes.
  * @param options - exact (default true) and correction (default true).
  * @returns The statistic and p-value.
+ * @index function McNemar's test of marginal homogeneity for a paired 2 x 2 table.
  * @example
  * ```ts
  * import { mcnemar } from 'omai-engine/stats/tests'
@@ -329,6 +332,7 @@ export function cochranQ(x: TensorLike): TestResult {
  * @param x - The 2 x 2 table.
  * @param options - kind (`'conditional'` or `'sample'`), level and alternative.
  * @returns The odds ratio with its interval.
+ * @index function The odds ratio of a 2 x 2 table.
  * @example
  * ```ts
  * import { oddsRatio } from 'omai-engine/stats/tests'
@@ -400,6 +404,7 @@ export function oddsRatio(
  * @param controlTotal - Size of the control group.
  * @param options - level.
  * @returns The relative risk with its interval.
+ * @index function The relative risk of an exposed and a control group.
  * @example
  * ```ts
  * import { relativeRisk } from 'omai-engine/stats/tests'

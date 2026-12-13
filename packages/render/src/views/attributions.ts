@@ -275,6 +275,7 @@ function waterfallSpan(
  * @param record - The record.
  * @param options - row, maxFeatures, mode and figure.
  * @returns The ECharts option.
+ * @index function Waterfall figure of one prediction's attributions (SHAP).
  */
 export function waterfallView(record: FeatureAttributions, options: WaterfallViewOptions = {}): EChartsOption {
   const row = options.row ?? 0
@@ -291,6 +292,7 @@ export function waterfallView(record: FeatureAttributions, options: WaterfallVie
  * @param record - The record.
  * @param options - row, maxFeatures, mode and figure.
  * @returns The frames.
+ * @index function Playable waterfall of a converging attribution estimate.
  * @example
  * ```ts
  * import { featureAttributions } from 'omai-engine/exposition'
@@ -365,6 +367,7 @@ function relabelBar(option: EChartsOption, text: readonly [string, string]): ECh
  * @param record - The record.
  * @param options - maxFeatures (default 12), mode and figure.
  * @returns The ECharts option.
+ * @index function SHAP beeswarm summary of attributions over many rows.
  */
 export function beeswarmView(record: FeatureAttributions, options: AttributionViewOptions = {}): EChartsOption {
   const shown = attributionOrder(record).slice(0, options.maxFeatures ?? 12)
@@ -435,6 +438,7 @@ export function beeswarmView(record: FeatureAttributions, options: AttributionVi
  * @param record - The record.
  * @param options - maxFeatures (default 12), mode and figure.
  * @returns The ECharts option.
+ * @index function Global importance bars: mean absolute attribution per feature.
  */
 export function attributionBarView(record: FeatureAttributions, options: AttributionViewOptions = {}): EChartsOption {
   const shown = attributionOrder(record).slice(0, options.maxFeatures ?? 12)
@@ -469,6 +473,7 @@ export interface DependenceScatterOptions extends ViewOptions {
  * @param record - The record.
  * @param options - feature, colourBy, mode and figure.
  * @returns The ECharts option.
+ * @index function SHAP dependence scatter for one feature.
  */
 export function dependenceScatterView(
   record: FeatureAttributions,
@@ -526,6 +531,7 @@ export function dependenceScatterView(
  * @param record - The record.
  * @param options - maxFeatures (default 15), mode and figure.
  * @returns The ECharts option.
+ * @index function Feature-importance bars with their spread.
  * @example
  * ```ts
  * import { importances } from 'omai-engine/exposition'
@@ -652,6 +658,7 @@ export function forceSegments(
  * @param record - The record.
  * @param options - row, mode and figure.
  * @returns The ECharts option.
+ * @index function SHAP force plot of one prediction.
  */
 export function forceView(record: FeatureAttributions, options: WaterfallViewOptions = {}): EChartsOption {
   const row = options.row ?? 0

@@ -85,6 +85,7 @@ import { uciClassification } from './_uci.ts'
  *
  * @returns The dataset: features `x`, class indices `y`, the class names and the feature names.
  * @concept datasets
+ * @index dataset Banknote authentication data.
  * @example
  * ```ts
  * import { banknoteAuthentication } from 'omai-engine/datasets'
@@ -109,6 +110,7 @@ export function banknoteAuthentication(): ClassificationData {
  *
  * @returns The dataset: features `x`, class indices `y`, the class names and the feature names.
  * @concept datasets
+ * @index dataset Ionosphere radar data.
  * @example
  * ```ts
  * import { ionosphere } from 'omai-engine/datasets'
@@ -132,6 +134,7 @@ export function ionosphere(): ClassificationData {
  *
  * @returns The dataset: features `x`, class indices `y`, the class names and the feature names.
  * @concept datasets
+ * @index dataset Sonar returns data.
  * @example
  * ```ts
  * import { sonar } from 'omai-engine/datasets'
@@ -156,6 +159,7 @@ export function sonar(): ClassificationData {
  *
  * @returns The dataset: features `x`, class indices `y`, the class names and the feature names.
  * @concept datasets
+ * @index dataset Glass identification data.
  * @example
  * ```ts
  * import { glassIdentification } from 'omai-engine/datasets'
@@ -179,6 +183,7 @@ export function glassIdentification(): ClassificationData {
  *
  * @returns The dataset: features `x`, class indices `y`, the class names and the feature names.
  * @concept datasets
+ * @index dataset Wheat seed measurements.
  * @example
  * ```ts
  * import { seeds } from 'omai-engine/datasets'
@@ -375,6 +380,7 @@ export function lenses(): ClassificationData {
  *
  * @returns The dataset: features `x`, class indices `y`, the class names and the feature names.
  * @concept datasets
+ * @index dataset Spambase email data.
  * @example
  * ```ts
  * import { spambase } from 'omai-engine/datasets'

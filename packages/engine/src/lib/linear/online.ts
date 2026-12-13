@@ -309,6 +309,7 @@ const PERCEPTRON_DEFAULTS: PerceptronHyper = { variant: 'plain', maxEpochs: 20, 
  *
  * @param hyper - `variant` (`plain`, `averaged`, `voted`, `pocket`), `maxEpochs`, `shuffle`, `fitIntercept`.
  * @returns The estimator.
+ * @index estimator Perceptron family of online linear classifiers.
  * @example
  * ```ts
  * import { perceptron } from 'omai-engine/linear'
@@ -486,6 +487,7 @@ const KERNEL_PERCEPTRON_DEFAULTS: KernelPerceptronHyper = {
  *
  * @param hyper - `kernel`, `kernelOptions`, `maxEpochs`, `shuffle`.
  * @returns The estimator.
+ * @index estimator Perceptron with a kernel boundary, over a smooth solver.
  * @example
  * ```ts
  * import { kernelPerceptron } from 'omai-engine/linear'
@@ -731,6 +733,7 @@ const PA_DEFAULTS: PassiveAggressiveHyper = {
  *
  * @param hyper - `variant` (`pa`, `pa1`, `pa2`), `c`, `maxEpochs`, `shuffle`, `fitIntercept`.
  * @returns The estimator.
+ * @index estimator Online passive-aggressive linear classifier.
  * @example
  * ```ts
  * import { passiveAggressive } from 'omai-engine/linear'
@@ -789,6 +792,7 @@ export interface PassiveRegressorVerbs {
  *
  * @param hyper - `variant`, `c`, `epsilon`, `maxEpochs`, `shuffle`, `fitIntercept`.
  * @returns The estimator.
+ * @index estimator Online passive-aggressive regression.
  * @example
  * ```ts
  * import { passiveAggressiveRegressor } from 'omai-engine/linear'

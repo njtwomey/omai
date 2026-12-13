@@ -132,6 +132,7 @@ export interface FairRanking {
  * @param options - The minimum protected share p (default 0.5) and alpha (default 0.1).
  * @returns The ranking, the minimums and counts, and whether the score ranking passed.
  * @concept algorithmic-fairness
+ * @index function FA*IR fair top-k re-ranking.
  * @example
  * ```ts
  * import { fairTopK } from 'omai-engine/fairness'
@@ -190,6 +191,7 @@ export function fairTopK(
  * @param k - How many to rank (default all).
  * @returns The re-ranked candidates' indices, best first.
  * @concept algorithmic-fairness
+ * @index function Deterministic re-ranking to minimum shares.
  * @example
  * ```ts
  * import { detGreedyRerank } from 'omai-engine/fairness'

@@ -69,6 +69,7 @@ export interface HookeJeevesState extends VectorState {
  * @param options - Initial step, step tolerance, shrink factor, budget and bounds.
  * @returns The algorithm.
  * @concept derivative-free-optimisation
+ * @index algorithm Hooke-Jeeves direct search.
  * @example
  * ```ts
  * import { hookeJeevesAlgorithm } from 'omai-engine/optim'
@@ -242,6 +243,7 @@ export interface CompassSearchState extends VectorState {
  * @param options - Mesh size, tolerance, expansion and contraction, poll set, opportunism, budget and bounds.
  * @returns The algorithm.
  * @concept derivative-free-optimisation
+ * @index algorithm Compass (pattern) search.
  * @example
  * ```ts
  * import { compassSearchAlgorithm } from 'omai-engine/optim'

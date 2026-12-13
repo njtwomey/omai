@@ -56,6 +56,7 @@ export function mse(input: TensorLike, target: TensorLike, options: LossOptions 
  * @param target - Targets.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable away from zero residuals.
+ * @index function Mean absolute error (torch.nn.functional.l1_loss).
  * @example
  * ```ts
  * import { mae } from 'omai-engine/losses'
@@ -75,6 +76,7 @@ export function mae(input: TensorLike, target: TensorLike, options: LossOptions 
  * @param target - Targets.
  * @param options - Delta (default 1), reduction and weights.
  * @returns The loss, differentiable.
+ * @index function Huber loss.
  * @example
  * ```ts
  * import { huber } from 'omai-engine/losses'
@@ -124,6 +126,7 @@ export function logCosh(input: TensorLike, target: TensorLike, options: LossOpti
  * @param target - Targets.
  * @param options - The level tau (default 0.5), reduction and weights.
  * @returns The loss, differentiable away from zero residuals.
+ * @index function Pinball loss for quantile level tau.
  * @example
  * ```ts
  * import { pinball } from 'omai-engine/losses'
@@ -152,6 +155,7 @@ export function pinball(
  * @param target - Counts.
  * @param options - logInput (default true), full (default false), eps, reduction and weights.
  * @returns The loss, differentiable.
+ * @index function Poisson negative log-likelihood.
  * @example
  * ```ts
  * import { poissonNll } from 'omai-engine/losses'
@@ -183,6 +187,7 @@ export function poissonNll(
  * @param variance - Predicted variances (positive).
  * @param options - full, eps (default 1e-6), reduction and weights.
  * @returns The loss, differentiable in means and variances.
+ * @index function Gaussian negative log-likelihood with predicted variances.
  * @example
  * ```ts
  * import { gaussianNll } from 'omai-engine/losses'
@@ -240,6 +245,7 @@ export function smoothL1(
  * @param target - Targets.
  * @param options - The level tau (default 0.5), reduction and weights.
  * @returns The loss, differentiable.
+ * @index function Expectile loss for level tau.
  * @example
  * ```ts
  * import { expectile } from 'omai-engine/losses'
@@ -270,6 +276,7 @@ export function expectile(
  * @param options - power (default 1.5), logInput (default false), reduction and weights.
  * @returns The loss, differentiable in the input.
  * @throws OmaiError with code `value` for a power in (0, 1).
+ * @index function Tweedie unit deviance for power p.
  * @example
  * ```ts
  * import { tweedieDeviance } from 'omai-engine/losses'

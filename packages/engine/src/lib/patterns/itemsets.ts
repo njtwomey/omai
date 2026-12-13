@@ -448,6 +448,7 @@ const FP_SCHEMA: TraceSchema = channels({
  * @param options - The support threshold and the largest itemset.
  * @returns The algorithm; the state holds the tree, the mining tasks and the itemsets found.
  * @throws OmaiError with code `value` for a support outside (0, 1].
+ * @index algorithm FP-growth frequent itemsets.
  * @example
  * ```ts
  * import { fpGrowthAlgorithm } from 'omai-engine/patterns'
@@ -624,6 +625,7 @@ const ECLAT_SCHEMA: TraceSchema = channels({
  * @param options - The support threshold and the largest itemset.
  * @returns The algorithm; the state holds the stack of classes and the itemsets found.
  * @throws OmaiError with code `value` for a support outside (0, 1].
+ * @index algorithm Eclat frequent itemsets.
  * @example
  * ```ts
  * import { eclatAlgorithm } from 'omai-engine/patterns'

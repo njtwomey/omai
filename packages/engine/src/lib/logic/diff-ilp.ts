@@ -500,6 +500,7 @@ export const dilpContract: Contract<unknown, DilpPath> = defineContract({
  * @param ilp - The problem.
  * @param options - The solver, the ridge penalty, the key, and a start.
  * @returns The algorithm.
+ * @index algorithm Differentiable inductive logic programming.
  * @example
  * ```ts
  * import { diffIlp, diffIlpAlgorithm } from 'omai-engine/logic'

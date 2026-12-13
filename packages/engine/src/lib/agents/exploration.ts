@@ -99,6 +99,7 @@ export interface IntrinsicState<G, B> {
  * @param options - The bonus scale (or schedule), its decay and the extrinsic weight.
  * @returns The wrapped agent.
  * @concept exploration
+ * @index agent Add an intrinsic-reward bonus to any agent.
  * @example
  * ```ts
  * import { countBonusModule, dqn, intrinsicReward } from 'omai-engine/agents'

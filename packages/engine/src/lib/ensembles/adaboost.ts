@@ -798,6 +798,7 @@ export function adaBoostClassifier(hyper: Partial<AdaBoostHyper> = {}): AdaBoost
  * @param hyper - Base estimator (default a depth-3 regression tree), rounds, learning rate and loss.
  * @returns The estimator.
  * @concept boosting
+ * @index estimator AdaBoost.R2 regression.
  * @example
  * ```ts
  * import { adaBoostRegressor } from 'omai-engine/ensembles'

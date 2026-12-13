@@ -139,6 +139,7 @@ function queueSearch<S, A>(
  * @param options - Graph or tree search, the expansion budget and tree recording.
  * @returns The algorithm; run it with `runAlgorithm` or use {@link breadthFirstSearch}.
  * @concept uninformed-search
+ * @index algorithm Breadth-first search.
  * @example
  * ```ts
  * import { breadthFirstSearchAlgorithm } from 'omai-engine/search'
@@ -184,6 +185,7 @@ export function breadthFirstSearch<S, A>(
  * @param options - Graph or tree search, the expansion budget and tree recording.
  * @returns The algorithm.
  * @concept uninformed-search
+ * @index algorithm Depth-first search.
  * @example
  * ```ts
  * import { depthFirstSearchAlgorithm } from 'omai-engine/search'
@@ -351,6 +353,7 @@ function checkLimit(limit: number, name: string): void {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the limit is not a non-negative integer.
  * @concept uninformed-search
+ * @index algorithm Depth-limited search.
  * @example
  * ```ts
  * import { depthLimitedSearchAlgorithm } from 'omai-engine/search'
@@ -402,6 +405,7 @@ export function depthLimitedSearch<S, A>(
  * @param options - The largest limit (default 1000), cycle checking, the expansion budget and tree recording.
  * @returns The algorithm.
  * @concept uninformed-search
+ * @index algorithm Iterative deepening search.
  * @example
  * ```ts
  * import { iterativeDeepeningSearchAlgorithm } from 'omai-engine/search'
@@ -628,6 +632,7 @@ function bidirectional<S, A>(
  * @param options - The expansion budget and tree recording (the tree holds the forward nodes).
  * @returns The algorithm.
  * @concept uninformed-search
+ * @index algorithm Bidirectional search.
  * @example
  * ```ts
  * import { bidirectionalSearchAlgorithm } from 'omai-engine/search'

@@ -23,6 +23,7 @@ import type { LiveSession } from './useSession.ts'
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: vector field with trajectories at the viewed step.
  */
 export function FieldPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods

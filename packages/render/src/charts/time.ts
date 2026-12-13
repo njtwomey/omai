@@ -16,6 +16,7 @@ import { chartFrame } from './plot.ts'
  * @param days - Each day as `YYYY-MM-DD` and its value.
  * @param options - The year (default the first day's), mode, figure, title and the value's name.
  * @returns The ECharts option.
+ * @index function Calendar heatmap of daily values.
  * @example
  * ```ts
  * import { calendarHeatmap } from 'omai-render/charts'
@@ -86,6 +87,7 @@ export interface Candle {
  * @param candles - The periods in order.
  * @param options - Mode, figure, title and a moving-average window.
  * @returns The ECharts option.
+ * @index function Candlestick chart.
  * @example
  * ```ts
  * import { candlestickChart } from 'omai-render/charts'

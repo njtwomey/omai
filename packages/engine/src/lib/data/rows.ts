@@ -242,6 +242,7 @@ export interface ThreeWaySplitOptions {
  * @param options - Validation and test sizes, key and stratification.
  * @returns `{ train, val, test }`.
  * @throws OmaiError with code `value` when a part would be empty.
+ * @index function Split a dataset into training.
  * @example
  * ```ts
  * import { trainValTestSplit, xy } from 'omai-engine/data'
@@ -275,6 +276,7 @@ export function trainValTestSplit<D extends Dataset>(
  * @param options - Test size, key, and labels for datasets without class labels.
  * @returns `{ train, test }`.
  * @throws OmaiError with code `value` when there are no labels.
+ * @index function A stratified train-test split: each class keeps its proportion in both parts.
  * @example
  * ```ts
  * import { stratifiedSplit, xyClasses } from 'omai-engine/data'
@@ -303,6 +305,7 @@ export function stratifiedSplit<D extends Dataset>(
  * @param size - The resample size (default the number of rows).
  * @returns The resample, the out-of-bag rows and the drawn indices.
  * @throws OmaiError with code `value` for a dataset without rows, or a size that is not a positive whole number.
+ * @index function A bootstrap resample.
  * @example
  * ```ts
  * import { bootstrap, xy } from 'omai-engine/data'

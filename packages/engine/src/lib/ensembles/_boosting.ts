@@ -610,7 +610,10 @@ const exactGrower: GrowerFactory = ({ m, w, loss, h }) => {
   }
 }
 
-/** Boosting as an algorithm, one stage per step. */
+/**
+ * Boosting as an algorithm, one stage per step.
+ *
+ */
 export function boostingAlgorithm(
   data: LearnData,
   h: GradientBoostingHyper,

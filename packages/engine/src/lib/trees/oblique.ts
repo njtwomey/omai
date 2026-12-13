@@ -750,6 +750,7 @@ function chooseHyperplane(
  * @param options - Splitter, depth and leaf limits, criterion and OC1's knobs.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a criterion that does not suit the task, or a depth below 1.
+ * @index algorithm Grow an oblique tree.
  * @example
  * ```ts
  * import { obliqueGrowAlgorithm, obliqueTreeOfState, obliqueTreeDefaults, treeData } from 'omai-engine/trees'

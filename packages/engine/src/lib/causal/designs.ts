@@ -207,6 +207,7 @@ export function differenceInDifferences(
  * @param panel - The long panel.
  * @param options - `level`.
  * @returns The coefficient of the treatment.
+ * @index function The two-way fixed-effects regression.
  * @example
  * ```ts
  * import { twoWayFixedEffects } from 'omai-engine/causal'
@@ -335,6 +336,7 @@ function groupTimeEffects(
  * @param panel - The long panel (units never treated serve as controls).
  * @param options - Window, reference period, method and bootstrap size.
  * @returns The coefficients by relative time, their errors, the pre-trend test and the mean post effect.
+ * @index function An event study.
  * @example
  * ```ts
  * import { eventStudy } from 'omai-engine/causal'
@@ -548,6 +550,7 @@ function fitSynthetic(
  * @param data - The treated unit's outcomes, the donors' outcomes and the first treated period.
  * @param options - `ridge`, a penalty on the weights (default 0).
  * @returns The weights, the synthetic path, the gap and the pre- and post-treatment fit.
+ * @index function Synthetic control.
  * @example
  * ```ts
  * import { syntheticControl } from 'omai-engine/causal'
@@ -598,6 +601,7 @@ export type PlaceboState = {
  *
  * @param data - As {@link syntheticControl}.
  * @returns The algorithm; it observes `donor`, `ratio` and `rank`.
+ * @index algorithm Placebo-in-space test for synthetic control.
  * @example
  * ```ts
  * import { placeboInSpaceAlgorithm } from 'omai-engine/causal'
@@ -649,6 +653,7 @@ export function placeboInSpaceAlgorithm(data: SyntheticControlData): Algorithm<P
  *
  * @param data - As {@link syntheticControl}.
  * @returns The ratios (the treated unit's first), its rank, the p-value and the placebo gaps.
+ * @index function The placebo-in-space test of a synthetic control.
  * @example
  * ```ts
  * import { placeboInSpace } from 'omai-engine/causal'

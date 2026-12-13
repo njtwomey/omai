@@ -246,6 +246,7 @@ function valueDecomposition(
  * @param options - Network, replay, exploration and target-update options.
  * @returns The joint agent.
  * @concept value-decomposition
+ * @index agent Value-decomposition networks.
  * @example
  * ```ts
  * import { vdn } from 'omai-engine/agents'
@@ -271,6 +272,7 @@ export function vdn(
  * @param options - Network, mixer (`embed`, `state`), replay, exploration and target-update options.
  * @returns The joint agent.
  * @concept value-decomposition
+ * @index agent QMIX cooperative multi-agent Q-learning.
  * @example
  * ```ts
  * import { qmix } from 'omai-engine/agents'
@@ -343,6 +345,7 @@ export interface MaddpgState {
  * @param options - Networks, learning rates, discount, Polyak rate, replay and noise.
  * @returns The joint agent.
  * @concept actor-critic
+ * @index agent Multi-agent DDPG.
  * @example
  * ```ts
  * import { maddpg } from 'omai-engine/agents'

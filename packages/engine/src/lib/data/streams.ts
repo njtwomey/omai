@@ -492,6 +492,7 @@ export const streamContract: Contract<StreamState, StreamPath> = defineContract(
  * @param options - As for {@link stream}.
  * @returns The algorithm; it ends after `length` steps.
  * @concept datasets
+ * @index algorithm A stream as an Algorithm.
  * @example
  * ```ts
  * import { streamAlgorithm } from 'omai-engine/data'

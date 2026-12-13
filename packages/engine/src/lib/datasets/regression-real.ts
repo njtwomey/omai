@@ -45,6 +45,7 @@ export interface DiabetesOptions {
  * @param options - Whether to scale the features as sklearn does by default.
  * @returns The dataset.
  * @concept datasets
+ * @index dataset Diabetes regression data.
  * @example
  * ```ts
  * import { diabetes } from 'omai-engine/datasets'
@@ -85,6 +86,7 @@ export function diabetes(options: DiabetesOptions = {}): RegressionData {
  * @param set - Which data set, 1 to 4.
  * @returns The dataset.
  * @throws OmaiError with code `value` for a set outside 1 to 4.
+ * @index dataset Anscombe's quartet.
  * @example
  * ```ts
  * import { anscombe } from 'omai-engine/datasets'
@@ -149,6 +151,7 @@ const MTCARS_META = {
  * model name. The target is `mpg`.
  *
  * @returns The table.
+ * @index dataset Motor Trend car data.
  * @example
  * ```ts
  * import { mtcars } from 'omai-engine/datasets'
@@ -256,6 +259,7 @@ export async function parseCaliforniaHousing(bytes: Uint8Array): Promise<Regress
  * The California housing data, a licence-clean replacement for the Boston housing set, as a remote asset (442 kB,
  * pinned by the checksum scikit-learn uses): load it with `load(californiaHousing, { cache })`.
  *
+ * @index dataset California housing data.
  * @example
  * ```ts
  * import { californiaHousing } from 'omai-engine/datasets'
@@ -296,6 +300,7 @@ export interface GrowthChart {
  * @param measure - `weight` or `stature`.
  * @param sex - `male` or `female`.
  * @returns The chart.
+ * @index dataset CDC growth chart table.
  * @example
  * ```ts
  * import { growthChart } from 'omai-engine/datasets'
@@ -355,6 +360,7 @@ export function growthValue(chart: GrowthChart, ageMonths: number, z: number): n
  * chart's LMS distribution at that age, so the conditional quantiles are known exactly (`truth.quantile`) and the
  * conditional mean is computed by Gauss-Hermite quadrature.
  *
+ * @index dataset Children's growth measurements.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

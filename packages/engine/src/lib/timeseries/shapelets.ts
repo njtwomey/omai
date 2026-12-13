@@ -279,6 +279,7 @@ export function shapeletDiscoveryAlgorithm(
  * @param labels - Class indices.
  * @param options - Lengths, strides, how many to keep, normalisation.
  * @returns The best shapelets, best first.
+ * @index function Find the shapelets that best separate the classes.
  * @example
  * ```ts
  * import { findShapelets } from 'omai-engine/timeseries'
@@ -305,6 +306,7 @@ export function findShapelets(
  * @param shapelets - The shapelets (as returned by {@link findShapelets}, or plain value arrays).
  * @param zNormalise - Z-normalise windows and shapelets (default false; use the setting of the discovery).
  * @returns One row per series, one column per shapelet.
+ * @index function The shapelet transform.
  * @example
  * ```ts
  * import { shapeletTransform } from 'omai-engine/timeseries'

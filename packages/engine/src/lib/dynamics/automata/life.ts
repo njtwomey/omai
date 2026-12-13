@@ -220,6 +220,7 @@ export const lifeContract: Contract<LifeState, LifePath> = defineContract({
  * @param wrap - Whether the board is a torus (default) or bounded by dead cells.
  * @returns The next board and the births and deaths it took.
  * @concept cellular-automata
+ * @index function One generation of a life-like rule.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'
@@ -308,6 +309,7 @@ function population(cells: Uint8Array): number {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad size, density or unknown pattern name, `shape` if a pattern or cells do not fit.
  * @concept cellular-automata
+ * @index algorithm Life-like cellular automaton (Conway and variants).
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

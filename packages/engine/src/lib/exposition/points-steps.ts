@@ -60,6 +60,7 @@ export interface PointsAt {
  * @returns The record.
  * @throws OmaiError `shape` when a point does not have `dims` coordinates, groups or values do not match the points or `range`
  *   does not have one entry per coordinate; `value` when the steps are not in order.
+ * @index function Record of points moving over steps.
  * @example
  * ```ts
  * import { pointsSteps } from 'omai-engine/exposition'

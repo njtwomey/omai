@@ -89,6 +89,7 @@ export interface FeatureAttributions {
  * @throws OmaiError `shape` when a row's values or data do not have one entry per feature, or the predictions,
  *   rows, errors, interactions or convergence do not match the rows; `value` when the convergence names a row that was
  *   not explained.
+ * @index function Record of feature attributions.
  * @example
  * ```ts
  * import { featureAttributions } from 'omai-engine/exposition'
@@ -175,6 +176,7 @@ export interface Importances {
  * @returns The record.
  * @throws OmaiError `shape` when the means, spreads or repeats do not have one entry per feature, or the repeats
  *   differ in count.
+ * @index function Record of feature importances.
  * @example
  * ```ts
  * import { importances } from 'omai-engine/exposition'

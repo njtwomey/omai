@@ -129,6 +129,7 @@ export function fastIcaAlgorithm(
  * @param init - The initial unmixing matrix `[k, k]` (row j starts component j).
  * @param options - The contrast (logcosh), tolerance (1e-4) and iteration cap per component (200).
  * @returns The algorithm; k steps.
+ * @index algorithm FastICA, one component at a time.
  * @example
  * ```ts
  * import { fastIcaDeflationAlgorithm } from 'omai-engine/decomposition'

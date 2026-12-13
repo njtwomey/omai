@@ -229,6 +229,7 @@ function plsSetup(
  * @concept kernel-multivariate
  * @reference R. Rosipal and L. J. Trejo, Kernel partial least squares regression in reproducing kernel Hilbert space
  *   (JMLR 2, 2001).
+ * @index algorithm Kernel partial least squares, stepped.
  * @example
  * ```ts
  * import { kernelPlsAlgorithm, kernelPlsDefaults } from 'omai-engine/kernel-methods'
@@ -323,6 +324,7 @@ export const kernelPlsDefaults: KernelPlsHyper = PLS_DEFAULTS
  * @param hyper - The kernel options and `nComponents`.
  * @returns The estimator.
  * @concept kernel-multivariate
+ * @index estimator Kernel partial least squares regression.
  * @example
  * ```ts
  * import { kernelPlsRegression } from 'omai-engine/kernel-methods'

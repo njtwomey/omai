@@ -28,6 +28,7 @@ const SEARCH_FIGURE = { aspect: 2 } as const
  *
  * @param props - The record, whether to show the table (default true), and the figure and frame settings.
  * @returns The figure and the table.
+ * @index function React component: coefficient forest plot and table.
  */
 export function CoefficientTableView(
   props: RecordViewProps<CoefficientTable> & { readonly table?: boolean },
@@ -57,6 +58,7 @@ export function CoefficientTableView(
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: per-feature likelihood contributions.
  */
 export function LikelihoodView(props: RecordViewProps<LikelihoodTable>): ReactElement {
   const figure = useViewFigure(props.figure, LIKELIHOOD_FIGURE)
@@ -70,6 +72,7 @@ export function LikelihoodView(props: RecordViewProps<LikelihoodTable>): ReactEl
  *
  * @param props - The record, rows, queries, the query shown and labels, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: a query's nearest neighbours.
  */
 export function NeighbourView(
   props: RecordViewProps<NeighbourRecord> & Omit<NeighbourViewOptions, 'mode' | 'figure'>,
@@ -96,6 +99,7 @@ export function NeighbourView(
  *
  * @param props - The record, the parameters drawn and the objective's name, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: hyperparameter search trials.
  */
 export function SearchTrialsView(
   props: RecordViewProps<SearchTrials> & Omit<SearchViewOptions, 'mode' | 'figure'>,

@@ -14,6 +14,7 @@ import { FramesPlayer, type PlayerViewProps, RecordFigure, type RecordViewProps,
  *
  * @param props - The record, the images per group, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: play rows of images during training.
  */
 export function ImagePlayer(
   props: RecordViewProps<ImageSteps> & PlayerViewProps & { readonly columns?: number },
@@ -41,6 +42,7 @@ export interface ImageGridViewProps extends RecordViewProps<ImageSteps> {
  *
  * @param props - The record, the step, the images per group, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: image grid at a step.
  */
 export function ImageGridView(props: ImageGridViewProps): ReactElement {
   const { record, columns, step } = props

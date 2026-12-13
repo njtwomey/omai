@@ -313,6 +313,7 @@ export interface BasinHoppingState extends VectorState {
  * @param options - Temperature, step size and its adaptation, stopping rule, local method and bounds.
  * @returns The algorithm.
  * @concept basin-hopping
+ * @index algorithm Basin hopping global optimisation.
  * @example
  * ```ts
  * import { basinHoppingAlgorithm } from 'omai-engine/optim'

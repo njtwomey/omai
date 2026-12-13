@@ -6,12 +6,73 @@ The reinforcement-learning environments, constructables over the contracts of `r
 
 - structure `models.ts` (file): Differentiable models of control environments for planners. `src/lib/environments/models.ts:1` `omai-engine/environments`
 
-- function `makeBitFlipping`: The bit-flipping goal-conditioned environment, the benchmark of hindsight replay. `src/lib/environments/goal-reaching.ts:305` `omai-engine/environments`
-- function `makeMaximisationBias`: Sutton and Barto's maximisation-bias MDP with a chosen number of branches. `src/lib/environments/prediction.ts:189` `omai-engine/environments`
+- function `controlModelEnv`: A differentiable control model as an environment. `src/lib/environments/models.ts:722` `omai-engine/environments`
+- function `findEnvironment`: Look up an environment registry entry by name. `src/lib/environments/registry.ts:519` `omai-engine/environments`
+- function `generateMaze`: Generate a maze from a key. `src/lib/environments/procedural.ts:140` `omai-engine/environments`
+- function `linearize`: Linearise a control model at a state. `src/lib/environments/models.ts:530` `omai-engine/environments`
+- function `makeBitFlipping`: The bit-flipping goal-conditioned environment, the benchmark of hindsight replay. `src/lib/environments/goal-reaching.ts:306` `omai-engine/environments`
+- function `makeCliffWalking`: Cliff walking with chosen settings. `src/lib/environments/gridworlds.ts:213` `omai-engine/environments`
+- function `makeFrozenLake`: FrozenLake on a chosen map. `src/lib/environments/gridworlds.ts:136` `omai-engine/environments`
+- function `makeGridWorld`: Grid world drawn in ASCII. `src/lib/environments/gridworlds.ts:294` `omai-engine/environments`
+- function `makeMaximisationBias`: Sutton and Barto's maximisation-bias MDP with a chosen number of branches. `src/lib/environments/prediction.ts:190` `omai-engine/environments`
+- function `makeProcedural`: Procedural maze family as an environment. `src/lib/environments/procedural.ts:418` `omai-engine/environments`
+- function `rolloutModel`: Roll a control model out under actions. `src/lib/environments/models.ts:649` `omai-engine/environments`
 - function `shortCorridorReturn`: Expected return of a stochastic policy on the short corridor. `src/lib/environments/short-corridor.ts:91` `omai-engine/environments`
+- function `whereEnvironments`: Registry entries matching a query. `src/lib/environments/registry.ts:474` `omai-engine/environments`
 
+- structure `acrobot`: Acrobot environment. `src/lib/environments/classic-control.ts:678` `omai-engine/environments`
+- structure `adversarialBandit`: Adversarial bandit environment. `src/lib/environments/bandits.ts:253` `omai-engine/environments`
+- structure `asterixMinAtar`: MinAtar Asterix. `src/lib/environments/minatar.ts:555` `omai-engine/environments`
+- structure `bairdCounterexample`: Baird's off-policy divergence counterexample. `src/lib/environments/prediction.ts:365` `omai-engine/environments`
+- structure `bernoulliBandit`: Bernoulli multi-armed bandit environment. `src/lib/environments/bandits.ts:104` `omai-engine/environments`
+- structure `bitFlipping`: Bit-flipping goal task. `src/lib/environments/goal-reaching.ts:378` `omai-engine/environments`
+- structure `blackjack`: Blackjack. `src/lib/environments/toy-text.ts:155` `omai-engine/environments`
+- structure `blockingMaze`: Maze that becomes blocked mid-training. `src/lib/environments/changing-maze.ts:182` `omai-engine/environments`
+- structure `breakoutMinAtar`: MinAtar Breakout. `src/lib/environments/minatar.ts:329` `omai-engine/environments`
+- structure `cartDoublePendulum`: Cart with a double pendulum. `src/lib/environments/continuous-control.ts:1111` `omai-engine/environments`
 - structure `cartPole`: CartPole-v1 environment definition. `src/lib/environments/classic-control.ts:141` `omai-engine/environments`
-- structure `maximisationBias`: The maximisation-bias MDP, where Q-learning overestimates. `src/lib/environments/prediction.ts:258` `omai-engine/environments`
+- structure `changePointBandit`: Bandit with changepoints. `src/lib/environments/bandits.ts:392` `omai-engine/environments`
+- structure `cliffWalking`: Cliff walking grid. `src/lib/environments/gridworlds.ts:238` `omai-engine/environments`
+- structure `cliffWalkingSlippery`: Slippery cliff walking grid. `src/lib/environments/gridworlds.ts:256` `omai-engine/environments`
+- structure `connectFour`: Connect four game. `src/lib/environments/games.ts:200` `omai-engine/environments`
+- structure `contextualLinearBandit`: Contextual linear bandit environment. `src/lib/environments/bandits.ts:178` `omai-engine/environments`
+- structure `cooperativeNavigation`: Cooperative multi-agent navigation. `src/lib/environments/multi-agent.ts:578` `omai-engine/environments`
+- structure `doubleIntegrator`: Double-integrator control environment. `src/lib/environments/continuous-control.ts:662` `omai-engine/environments`
+- structure `fourRooms`: Four-rooms grid world. `src/lib/environments/gridworlds.ts:534` `omai-engine/environments`
+- structure `freewayMinAtar`: MinAtar Freeway. `src/lib/environments/minatar.ts:430` `omai-engine/environments`
+- structure `frozenLake`: FrozenLake 4 by 4. `src/lib/environments/gridworlds.ts:168` `omai-engine/environments`
+- structure `frozenLake8x8`: FrozenLake 8 by 8. `src/lib/environments/gridworlds.ts:186` `omai-engine/environments`
+- structure `gaussianBandit`: Gaussian multi-armed bandit environment. `src/lib/environments/bandits.ts:133` `omai-engine/environments`
+- structure `go`: Go on small boards. `src/lib/environments/go.ts:227` `omai-engine/environments`
+- structure `gridWorld`: The 4 by 3 grid world of Russell and Norvig. `src/lib/environments/gridworlds.ts:317` `omai-engine/environments`
+- structure `infiniteVariance`: Infinite-variance importance sampling example. `src/lib/environments/prediction.ts:422` `omai-engine/environments`
+- structure `keyDoor`: Procedural key-and-door maze. `src/lib/environments/procedural.ts:673` `omai-engine/environments`
+- structure `keyMaze`: Maze with a key, doors and traps. `src/lib/environments/gridworlds.ts:487` `omai-engine/environments`
+- structure `kuhnPoker`: Kuhn poker. `src/lib/environments/games.ts:447` `omai-engine/environments`
+- structure `leducPoker`: Leduc hold'em poker. `src/lib/environments/games.ts:584` `omai-engine/environments`
+- structure `matrixGame`: Repeated two-player matrix game. `src/lib/environments/multi-agent.ts:115` `omai-engine/environments`
+- structure `maximisationBias`: The maximisation-bias MDP, where Q-learning overestimates. `src/lib/environments/prediction.ts:259` `omai-engine/environments`
+- structure `mountainCar`: MountainCar environment. `src/lib/environments/classic-control.ts:286` `omai-engine/environments`
+- structure `mountainCarContinuous`: Continuous-action MountainCar environment. `src/lib/environments/classic-control.ts:371` `omai-engine/environments`
+- structure `nChain`: n-chain exploration task. `src/lib/environments/toy-text.ts:542` `omai-engine/environments`
+- structure `nim`: Nim game. `src/lib/environments/games.ts:304` `omai-engine/environments`
+- structure `nonStationaryBandit`: Drifting bandit environment. `src/lib/environments/bandits.ts:333` `omai-engine/environments`
+- structure `pendulum`: Pendulum swing-up environment. `src/lib/environments/classic-control.ts:510` `omai-engine/environments`
+- structure `planarQuadrotor`: Planar quadrotor control environment. `src/lib/environments/continuous-control.ts:879` `omai-engine/environments`
+- structure `pointMass`: Point-mass control environment. `src/lib/environments/continuous-control.ts:234` `omai-engine/environments`
+- structure `proceduralMaze`: A new maze per episode. `src/lib/environments/procedural.ts:654` `omai-engine/environments`
+- structure `pursuitEvasion`: Pursuit-evasion on a grid. `src/lib/environments/multi-agent.ts:271` `omai-engine/environments`
+- structure `randomWalk`: Random walk chain for prediction. `src/lib/environments/prediction.ts:134` `omai-engine/environments`
+- structure `reachGoal`: Goal-reaching task with sparse reward. `src/lib/environments/goal-reaching.ts:232` `omai-engine/environments`
+- structure `reacher2d`: Two-link reaching environment. `src/lib/environments/continuous-control.ts:466` `omai-engine/environments`
+- structure `riverSwim`: RiverSwim exploration task. `src/lib/environments/toy-text.ts:616` `omai-engine/environments`
+- structure `seaquestMinAtar`: MinAtar Seaquest. `src/lib/environments/minatar.ts:996` `omai-engine/environments`
 - structure `shortCorridor`: The short corridor MDP: the best policy is stochastic. `src/lib/environments/short-corridor.ts:46` `omai-engine/environments`
+- structure `shortCorridorEnv`: Short corridor with switched actions. `src/lib/environments/short-corridor.ts:153` `omai-engine/environments`
+- structure `shortcutMaze`: Maze where a shortcut opens mid-training. `src/lib/environments/changing-maze.ts:205` `omai-engine/environments`
+- structure `spaceInvadersMinAtar`: MinAtar Space Invaders. `src/lib/environments/minatar.ts:707` `omai-engine/environments`
+- structure `taxi`: Taxi grid task. `src/lib/environments/toy-text.ts:460` `omai-engine/environments`
+- structure `ticTacToe`: Tic-tac-toe game. `src/lib/environments/games.ts:93` `omai-engine/environments`
+- structure `windyGridWorld`: Windy grid world. `src/lib/environments/gridworlds.ts:379` `omai-engine/environments`
 
 - table `environmentRegistry`: Tagged registry of every environment, with action and observation kinds. `src/lib/environments/registry.ts:320` `omai-engine/environments`

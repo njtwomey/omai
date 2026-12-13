@@ -95,6 +95,7 @@ const worstGaps = {
 /**
  * A small valid record of each exposition kind, made by a function so that every call returns fresh arrays.
  *
+ * @index function A small valid record of each exposition kind.
  * @example
  * ```ts
  * import { expositionSamples, isExposition } from 'omai-engine/exposition'

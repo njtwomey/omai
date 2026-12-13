@@ -363,6 +363,7 @@ const ncaHyper = (hyper: Partial<NcaHyper>): NcaHyper => {
  * @param hyper - `nComponents`, `init`, `maxIter`, `gradTol`.
  * @returns The estimator.
  * @reference J. Goldberger, S. Roweis, G. Hinton and R. Salakhutdinov, Neighbourhood components analysis, NIPS (2004).
+ * @index estimator Metric learning by neighbourhood components analysis.
  * @example
  * ```ts
  * import { neighbourhoodComponentsAnalysis } from 'omai-engine/learn'
@@ -604,6 +605,7 @@ const adaptiveDescent: ModeSpec<LmnnProblem, AdaptiveState, VectorParams> = {
 /**
  * The solvers of the LMNN loss: `adaptive` (default; the adaptive gradient descent of the published method) beside every
  * generic solver of `smoothSolvers` applied to the loss.
+ * @index table Solvers for the LMNN loss.
  */
 export const lmnnSolvers: ModeTable<LmnnProblem, VectorParams> = familySolvers<LmnnProblem>(
   { adaptive: adaptiveDescent },
@@ -702,6 +704,7 @@ const lmnnHyper = (hyper: Partial<LmnnHyper>): LmnnHyper => {
  *
  * @param hyper - `nNeighbors`, `mu`, `nComponents`, `init`, `maxIter`, `learningRate`, `tol`.
  * @returns The estimator.
+ * @index estimator Metric learning for k-nearest neighbours (LMNN).
  * @example
  * ```ts
  * import { largeMarginNearestNeighbour } from 'omai-engine/learn'

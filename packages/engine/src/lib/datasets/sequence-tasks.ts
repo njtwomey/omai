@@ -89,6 +89,7 @@ function stringTask(
 /**
  * The copy task: the target repeats the input string.
  *
+ * @index dataset Sequence copy task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -102,6 +103,7 @@ export const copyTask: DatasetGenerator<SequenceData> = stringTask('copyTask', '
 /**
  * The reversal task: the target is the input reversed.
  *
+ * @index dataset Sequence reversal task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -116,6 +118,7 @@ export const reverseTask: DatasetGenerator<SequenceData> = stringTask('reverseTa
 /**
  * The sorting task: the target is the input symbols in increasing order.
  *
+ * @index dataset Sequence sorting task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -143,6 +146,7 @@ function balanced(s: readonly number[], first: number): boolean {
  * strings of the given length, half are balanced strings with one bracket replaced (so almost always unbalanced);
  * the target is `yes` or `no`, decided exactly by the truth's stack recogniser.
  *
+ * @index dataset Balanced-bracket recognition task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -210,6 +214,7 @@ export const dyckTask: DatasetGenerator<SequenceData> = {
  * Multi-digit addition: input `a + b` as digit tokens, target the digits of `a + b`, optionally with every number
  * written least significant digit first (which makes the carries local, a common trick for sequence models).
  *
+ * @index dataset Multi-digit addition task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -273,6 +278,7 @@ export const additionTask: DatasetGenerator<SequenceData> = {
  * Associative recall: a sequence of key-value pairs followed by a separator and a query key; the target is the value
  * stored with that key (keys are distinct within a sequence), the induction-head benchmark.
  *
+ * @index dataset Associative recall task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -335,6 +341,7 @@ export const associativeRecall: DatasetGenerator<SequenceData> = {
  * truth. Each step of the scratchpad is one exclusive or, which one attention layer can do, where the parity of the whole
  * string in one step is what attention-only transformers cannot.
  *
+ * @index dataset Bit-string parity task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -575,6 +582,7 @@ export type ModularOperation = '+' | '-' | '*' | '/'
  * `[c]`; division uses the modular inverse of `b` (so `b` is never 0 for division). With `all`, the dataset is the
  * whole operation table (shuffled), otherwise `n` random equations.
  *
+ * @index dataset Modular arithmetic task (grokking).
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -666,6 +674,7 @@ export const modularArithmetic: DatasetGenerator<SequenceData> = {
  * least-squares and the Bayes (ridge) prediction from the (unquantised) context, and `solve`, which decodes a token
  * sequence and returns the least-squares prediction as a token.
  *
+ * @index dataset In-context linear regression as tokens.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -905,6 +914,7 @@ export const selectiveCopying: DatasetGenerator<SequenceData> = {
  * position) is the token that followed the marker the first time. Solving it needs a mechanism that finds the earlier
  * marker and copies what came after it.
  *
+ * @index dataset Induction-head task.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

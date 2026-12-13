@@ -43,6 +43,7 @@ export interface MpdistOptions {
  * @param options - Percentage or rank.
  * @returns The distance.
  * @concept matrix-profile
+ * @index function The matrix-profile distance between two series.
  * @example
  * ```ts
  * import { mpdist } from 'omai-engine/timeseries'

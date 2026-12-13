@@ -620,6 +620,7 @@ export interface UnifyState {
  * @param options - Whether to perform the occurs check (default false, as in Prolog).
  * @returns The algorithm.
  * @concept unification
+ * @index algorithm Robinson unification, one equation per step.
  * @example
  * ```ts
  * import { parseTerm, unifierOf, unifyAlgorithm } from 'omai-engine/logic'
@@ -1046,6 +1047,7 @@ function mmStep(state: MMState, occursCheck: boolean, emit: (event: UnificationE
  * @param options - The occurs check (default true).
  * @returns The algorithm.
  * @concept unification
+ * @index algorithm Martelli-Montanari unification.
  * @example
  * ```ts
  * import { parseTerm, unificationAlgorithm } from 'omai-engine/logic'

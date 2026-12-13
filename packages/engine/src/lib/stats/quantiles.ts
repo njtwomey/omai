@@ -181,6 +181,7 @@ export function quantile(x: TensorLike, q: number | TensorLike, options: Quantil
  *
  * @param x - The sample.
  * @returns The median.
+ * @index function The median (numpy.median).
  * @example
  * ```ts
  * import { median } from 'omai-engine/stats'
@@ -288,6 +289,7 @@ export interface Ecdf {
  *
  * @param x - The sample.
  * @returns The ECDF.
+ * @index function The empirical cumulative distribution function, with Greenwood pointwise intervals.
  * @example
  * ```ts
  * import { ecdf } from 'omai-engine/stats'

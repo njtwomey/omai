@@ -70,6 +70,7 @@ export interface FineGrayData {
  * @param options - `cause`, the cause of interest (default 1), and the covariate `names`.
  * @returns The data.
  * @throws OmaiError with code `shape` when the lengths disagree and `value` for a cause that is not a non-negative integer or a cause of interest never seen.
+ * @index function Read the data of a Fine-Gray model.
  * @example
  * ```ts
  * import { fineGrayData } from 'omai-engine/survival'

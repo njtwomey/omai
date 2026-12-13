@@ -90,6 +90,7 @@ export interface DdmState {
  * @param options - `minInstances` (default 30), `warningLevel` (default 2), `driftLevel` (default 3) and `resetOnDrift`.
  * @returns Stepped {@link Algorithm} over {@link DdmState}.
  * @concept drift-detection
+ * @index algorithm Drift detection method (DDM).
  * @example
  * ```ts
  * import { ddmAlgorithm } from 'omai-engine/learn'
@@ -264,6 +265,7 @@ export interface EddmState {
  * @param options - `minErrors` (default 30), `warningLevel` (default 0.95), `driftLevel` (default 0.90), `resetOnDrift`.
  * @returns Stepped {@link Algorithm} over {@link EddmState}.
  * @concept drift-detection
+ * @index algorithm Early drift detection method (EDDM).
  * @example
  * ```ts
  * import { eddmAlgorithm } from 'omai-engine/learn'
@@ -501,6 +503,7 @@ function summarizeBuckets(buckets: readonly AdwinBucket[]): {
  * @param options - `delta` (default 0.002), `minSubwindow` (default 5), `maxBuckets` (default 5) and trace options.
  * @returns Stepped {@link Algorithm} over {@link AdwinState}.
  * @concept drift-detection
+ * @index algorithm ADWIN drift detection.
  * @example
  * ```ts
  * import { adwinAlgorithm } from 'omai-engine/learn'
@@ -684,6 +687,7 @@ export interface KswinState {
  * @param options - `alpha` (default 0.005), `windowSize` (default 100), `statSize` (default 30), `subsample` and `key`.
  * @returns Stepped {@link Algorithm} over {@link KswinState}.
  * @concept drift-detection
+ * @index algorithm KSWIN drift detection.
  * @example
  * ```ts
  * import { kswinAlgorithm } from 'omai-engine/learn'

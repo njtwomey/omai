@@ -46,6 +46,7 @@ export interface SampleGrid {
  * @returns The record.
  * @throws OmaiError `value` for an image size that is not whole positive pixels or steps out of order; `shape` when an
  *   image has the wrong number of values, a text sample is not a string, or the labels do not match the samples.
+ * @index function Record of samples over steps.
  * @example
  * ```ts
  * import { sampleGrid } from 'omai-engine/exposition'
@@ -115,6 +116,7 @@ export function sampleStepAt(record: SampleGrid, step: number): SampleStep | und
  * @param step - The viewed tape step.
  * @param count - How many earlier steps (default 4).
  * @returns The earlier steps, earliest first, without the viewed one.
+ * @index function Recorded steps chosen for a filmstrip.
  * @example
  * ```ts
  * import { filmstripSteps, sampleGrid } from 'omai-engine/exposition'

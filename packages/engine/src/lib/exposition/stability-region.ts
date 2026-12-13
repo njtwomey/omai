@@ -54,6 +54,7 @@ export interface StabilityRegion {
  * @returns The record.
  * @throws OmaiError `shape` when the grid is smaller than two by two or the modulus does not match it; `value` when a
  *   mark is not finite or a grid is not increasing.
+ * @index function Record of a stability region.
  * @example
  * ```ts
  * import { stabilityRegion } from 'omai-engine/exposition'
@@ -151,6 +152,7 @@ export function stabilityModulus(r: StabilityFunction, z: Complex): number {
  * @param window - The real and imaginary extents.
  * @param options - Points across (default 161), and the rest of the record (order, marks, step size, caption).
  * @returns The record.
+ * @index function Sample a stability function over the complex plane.
  * @example
  * ```ts
  * import { sampleStabilityRegion, stableArea } from 'omai-engine/exposition'

@@ -268,6 +268,7 @@ export function cg(
  * @param options - Start, tolerances and (right) preconditioner.
  * @returns The algorithm.
  * @throws OmaiError with code `value` when `b`, `x0` or the matrix has a NaN or infinite entry (an operator is not scanned).
+ * @index algorithm BiCGSTAB linear solver.
  * @example
  * ```ts
  * import { bicgstabAlgorithm } from 'omai-engine/numerics/sparse'
@@ -376,6 +377,7 @@ export function bicgstab(
  * @param options - Start, tolerances, preconditioner and restart length.
  * @returns The algorithm.
  * @throws OmaiError with code `value` when `b`, `x0` or the matrix has a NaN or infinite entry (an operator is not scanned).
+ * @index algorithm Restarted GMRES linear solver.
  * @example
  * ```ts
  * import { gmresAlgorithm } from 'omai-engine/numerics/sparse'
@@ -540,6 +542,7 @@ export function gmres(
  * @returns The algorithm.
  * @throws OmaiError with code `value` when `b`, `x0` or the matrix has a NaN or infinite entry, or when the
  *   preconditioner is not positive definite.
+ * @index algorithm MINRES linear solver.
  * @example
  * ```ts
  * import { minresAlgorithm } from 'omai-engine/numerics/sparse'

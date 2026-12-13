@@ -51,6 +51,7 @@ export interface RuleSet {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `value` when a clause or linear term names a feature that is not in `features`.
+ * @index function Record of a set of rules.
  * @example
  * ```ts
  * import { ruleSet } from 'omai-engine/exposition'

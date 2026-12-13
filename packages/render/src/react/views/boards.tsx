@@ -18,6 +18,7 @@ const BOARD_FIGURE = { aspect: 1.75 } as const
  * @param props - The record, whether to play (default true; `false` draws the last step as a still), the playback
  *   rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: play a search, solver or simulation on a grid.
  */
 export function BoardPlayer(
   props: RecordViewProps<BoardSteps> & PlayerViewProps & { readonly play?: boolean },
@@ -51,6 +52,7 @@ export function BoardPlayer(
  *
  * @param props - The record, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: play an evolving population.
  */
 export function PopulationPlayer(props: RecordViewProps<PopulationSteps> & PlayerViewProps): ReactElement {
   const figure = useViewFigure(props.figure, BOARD_FIGURE)

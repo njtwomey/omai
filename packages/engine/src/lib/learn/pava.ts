@@ -125,6 +125,7 @@ export function pavaFitted(state: PavaState, n: number, sign: 1 | -1 = 1): numbe
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for weights of the wrong length and `value` for a negative or non-finite weight.
  * @concept isotonic-regression
+ * @index algorithm Pool adjacent violators (isotonic regression).
  * @example
  * ```ts
  * import { pavaAlgorithm, pavaFitted } from 'omai-engine/learn'

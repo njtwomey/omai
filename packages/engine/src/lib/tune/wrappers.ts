@@ -349,6 +349,7 @@ export function gridSearchCv(
  * @param options - The number of configurations (default 10), the metric or scoring, folds, groups and refit.
  * @returns The search, an estimator.
  * @concept random-search
+ * @index estimator Random search with cross-validation.
  * @example
  * ```ts
  * import { randomizedSearchCv } from 'omai-engine/tune'
@@ -517,6 +518,7 @@ function halving(
  *   folds, groups and refit.
  * @returns The search, an estimator.
  * @concept successive-halving
+ * @index estimator Successive-halving grid search.
  * @example
  * ```ts
  * import { halvingGridSearchCv } from 'omai-engine/tune'
@@ -554,6 +556,7 @@ export function halvingGridSearchCv(
  * @returns The search, an estimator.
  * @throws OmaiError with code `value` when both the candidates and the minimum resource are `'exhaust'`.
  * @concept successive-halving
+ * @index estimator Successive-halving random search.
  * @example
  * ```ts
  * import { halvingRandomSearchCv } from 'omai-engine/tune'

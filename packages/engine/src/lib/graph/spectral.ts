@@ -97,6 +97,7 @@ export interface GraphFourier {
  * @concept graph-signal-processing
  * @reference D. I. Shuman et al., The emerging field of signal processing on graphs, IEEE Signal Processing Magazine
  *   30 (2013).
+ * @index function The graph Fourier transform.
  * @example
  * ```ts
  * import { cycleGraph, graphFourierTransform } from 'omai-engine/graph'
@@ -146,6 +147,7 @@ export function inverseGraphFourierTransform(basis: TensorLike, coefficients: Te
  * @param options - Which Laplacian of a graph.
  * @returns The filtered signal.
  * @concept graph-signal-processing
+ * @index function Filter a signal in the graph spectral domain.
  * @example
  * ```ts
  * import { pathGraph, spectralFilter } from 'omai-engine/graph'
@@ -197,6 +199,7 @@ export function heatKernel(l: ShiftOperator, t: TensorLike, options: LaplacianCh
  * @param options - Which Laplacian of a graph.
  * @returns The diffused signal (its total is conserved for a combinatorial Laplacian).
  * @concept graph-signal-processing
+ * @index function Diffuse a signal by the heat kernel: exp(-t L) x.
  * @example
  * ```ts
  * import { heatDiffusion, pathGraph } from 'omai-engine/graph'
@@ -223,6 +226,7 @@ export function heatDiffusion(l: ShiftOperator, x: TensorLike, t: TensorLike, op
  * @concept graph-signal-processing
  * @reference M. Defferrard, X. Bresson and P. Vandergheynst, Convolutional neural networks on graphs with fast
  *   localized spectral filtering (NeurIPS 2016).
+ * @index function A Chebyshev polynomial filter.
  * @example
  * ```ts
  * import { chebyshevFilter, normalisedLaplacian, pathGraph } from 'omai-engine/graph'
@@ -350,6 +354,7 @@ export function graphWavelets(
  * @concept message-passing
  * @reference F. Wu et al., Simplifying graph convolutional networks (ICML 2019); J. Gasteiger, A. Bojchevski and
  *   S. Günnemann, Predict then propagate (ICLR 2019).
+ * @index function Message passing with a normalised adjacency.
  * @example
  * ```ts
  * import { pathGraph, propagate } from 'omai-engine/graph'
@@ -504,6 +509,7 @@ function edgeSum(h: Value, from: readonly number[], to: readonly number[], weigh
  * @returns The vector.
  * @throws OmaiError with code `value` for fewer than two nodes.
  * @concept spectral-clustering
+ * @index function The Fiedler vector.
  * @example
  * ```ts
  * import { fiedlerVector, pathGraph } from 'omai-engine/graph'
@@ -584,6 +590,7 @@ export interface SubspaceState {
  * @param options - `tol` on the residual (default 1e-8) and `weighted`.
  * @returns The algorithm.
  * @concept spectral-clustering
+ * @index algorithm Spectral graph embedding by subspace iteration.
  * @example
  * ```ts
  * import { barbellGraph, spectralEmbeddingAlgorithm } from 'omai-engine/graph'

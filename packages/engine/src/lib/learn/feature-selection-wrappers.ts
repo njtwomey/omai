@@ -281,6 +281,7 @@ const rfeVerbs = (p: RfeParams, h: { readonly estimator: Estimator }, who: strin
  *
  * @param options - estimator, nFeaturesToSelect and step (default 1) or schedule.
  * @returns The estimator.
+ * @index estimator Recursive feature elimination.
  * @example
  * ```ts
  * import { defineEstimator, rfe } from 'omai-engine/learn'
@@ -490,6 +491,7 @@ export function rfecvAlgorithm(
  *
  * @param options - estimator, step or schedule, minFeaturesToSelect (default 1), cv, scoring and groups.
  * @returns The estimator.
+ * @index estimator Recursive feature elimination with the size chosen by cross-validation.
  * @example
  * ```ts
  * import { rfecv } from 'omai-engine/learn'
@@ -572,6 +574,7 @@ export type SequentialParams = { readonly support: boolean[]; readonly order: nu
  *
  * @param options - estimator, nFeaturesToSelect, tol, direction, cv and scoring.
  * @returns The estimator.
+ * @index estimator Greedy forward or backward feature selection.
  * @example
  * ```ts
  * import { sequentialFeatureSelector } from 'omai-engine/learn'
@@ -683,6 +686,7 @@ export type StabilityParams = { readonly support: boolean[]; readonly frequencie
  *
  * @param options - selector, nSubsamples, threshold and eps.
  * @returns The estimator.
+ * @index estimator Feature selection stable across subsamples.
  * @example
  * ```ts
  * import { selectKBest, fRegression, stabilitySelection } from 'omai-engine/learn'

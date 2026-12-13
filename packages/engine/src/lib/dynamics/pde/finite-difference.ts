@@ -313,6 +313,7 @@ export type Heat1dOptions = HeatOptions & {
  * @param options - Diffusivity, boundary conditions and the options of {@link heat}.
  * @returns The algorithm; it is done after the last step.
  * @concept heat-equation
+ * @index algorithm One-dimensional heat equation.
  * @example
  * ```ts
  * import { dirichlet, grid1d, heat1dAlgorithm } from 'omai-engine/dynamics/pde'
@@ -342,6 +343,7 @@ export function heat1dAlgorithm(
  * @param options - Diffusivity, boundary conditions and the options of {@link heat}.
  * @returns Snapshots of the solution.
  * @concept heat-equation
+ * @index function Solve the one-dimensional heat equation.
  * @example
  * ```ts
  * import { dirichlet, grid1d, heat1d } from 'omai-engine/dynamics/pde'
@@ -373,6 +375,7 @@ export interface WaveOptions extends PdeTraceOptions {
  * @param options - Speed, step, final time, boundary conditions and thinning.
  * @returns The algorithm; it is done after the last step.
  * @concept wave-equation
+ * @index algorithm One-dimensional wave equation.
  * @example
  * ```ts
  * import { dirichlet, grid1d, wave1dAlgorithm } from 'omai-engine/dynamics/pde'
@@ -419,6 +422,7 @@ export function wave1dAlgorithm(
  * @param options - Speed, step, final time, boundary conditions and thinning.
  * @returns Snapshots of the displacement.
  * @concept wave-equation
+ * @index function Solve the one-dimensional wave equation.
  * @example
  * ```ts
  * import { dirichlet, grid1d, wave1d } from 'omai-engine/dynamics/pde'
@@ -461,6 +465,7 @@ export interface AdvectionOptions extends PdeTraceOptions {
  * @param options - Velocity, step, final time, scheme and boundary.
  * @returns The algorithm; it is done after the last step.
  * @concept advection-equation
+ * @index algorithm Linear advection equation in one dimension.
  * @example
  * ```ts
  * import { advection1dAlgorithm, grid1d } from 'omai-engine/dynamics/pde'
@@ -516,6 +521,7 @@ export function advection1dAlgorithm(
  * @param options - Velocity, step, final time, scheme and boundary.
  * @returns Snapshots of the solution.
  * @concept advection-equation
+ * @index function Linear advection u_t + a u_x = 0 by first-order upwind.
  * @example
  * ```ts
  * import { advection1d, grid1d } from 'omai-engine/dynamics/pde'
@@ -729,6 +735,7 @@ function advancePoisson(
  * @returns The solution, iterations and residual history.
  * @throws OmaiError with code `value` when multigrid does not fit the grid.
  * @concept poisson-equation
+ * @index function Solve a Poisson problem on a grid.
  * @example
  * ```ts
  * import { dirichlet, grid1d, poisson } from 'omai-engine/dynamics/pde'

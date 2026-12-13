@@ -97,6 +97,7 @@ export interface IndependentLearnersOptions<O, A> extends TabularQOptions {
  * @param options - The learner factory, or the tabular Q-learning options.
  * @returns The joint agent; its state holds every agent's learner state.
  * @concept multi-agent-learning
+ * @index agent Independent multi-agent learners.
  * @example
  * ```ts
  * import { independentLearners } from 'omai-engine/agents'
@@ -193,6 +194,7 @@ export interface MinimaxQOptions {
  * @returns The joint agent (both players learn by minimax-Q).
  * @throws OmaiError with code `value` unless there are exactly two agents with discrete actions.
  * @concept multi-agent-learning
+ * @index agent Minimax-Q for zero-sum Markov games.
  * @example
  * ```ts
  * import { minimaxQ } from 'omai-engine/agents'
@@ -336,6 +338,7 @@ const isAec = <S, O, A>(env: AecEnv<S, O, A> | ParallelEnv<S, O, A>): env is Aec
  * @param options - Seats, steps per generation and the snapshot pool.
  * @returns The algorithm.
  * @concept self-play
+ * @index algorithm Self-play against a pool of past selves.
  * @example
  * ```ts
  * import { dqn, selfPlayAlgorithm } from 'omai-engine/agents'
@@ -542,6 +545,7 @@ function averageProbabilities(
  * @param options - DQN options for the best responses, `eta`, and the average network and reservoir.
  * @returns The algorithm.
  * @concept fictitious-play
+ * @index algorithm Neural fictitious self-play.
  * @example
  * ```ts
  * import { fictitiousSelfPlayAlgorithm } from 'omai-engine/agents'

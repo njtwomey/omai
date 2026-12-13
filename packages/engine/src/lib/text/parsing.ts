@@ -46,6 +46,7 @@ export interface ParseTree {
  * @returns The grammar.
  * @throws OmaiError with code `value` (with the line) for malformed rules or probabilities not summing to one.
  * @concept context-free-grammars
+ * @index function Parse a grammar in nltk's notation.
  * @example
  * ```ts
  * import { grammar } from 'omai-engine/text'
@@ -207,6 +208,7 @@ export interface CykState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a grammar not in CNF.
  * @concept parsing
+ * @index algorithm CYK parsing.
  * @example
  * ```ts
  * import { cykAlgorithm, grammar } from 'omai-engine/text'
@@ -327,6 +329,7 @@ export function cykResult(
  * @returns Whether the sentence is in the language, the number of parses and the trees.
  * @throws OmaiError with code `value` for a grammar not in CNF.
  * @concept parsing
+ * @index function CYK parsing of a grammar in Chomsky normal form.
  * @example
  * ```ts
  * import { grammar, cyk } from 'omai-engine/text'
@@ -374,6 +377,7 @@ export interface EarleyState {
  * @param tokens - The words.
  * @returns The algorithm.
  * @concept parsing
+ * @index algorithm Earley parsing.
  * @example
  * ```ts
  * import { earleyAlgorithm, grammar } from 'omai-engine/text'
@@ -546,6 +550,7 @@ export function earleyResult(
  * @param options - The most trees to enumerate (default 1000).
  * @returns Whether the sentence is in the language, the number of chart items and the trees.
  * @concept parsing
+ * @index function Earley parsing of any context-free grammar.
  * @example
  * ```ts
  * import { grammar, earley, treeToString } from 'omai-engine/text'

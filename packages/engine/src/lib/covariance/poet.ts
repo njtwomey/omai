@@ -239,6 +239,7 @@ function resolved(h: PoetHyper): Required<PoetHyper> {
  * @param x - Observations `[n, p]`.
  * @param options - The hyperparameters.
  * @returns The algorithm.
+ * @index algorithm POET factor-plus-sparse covariance.
  * @example
  * ```ts
  * import { poetAlgorithm } from 'omai-engine/covariance'

@@ -17,6 +17,7 @@ import { type ViewOptions, viewFigure } from './_view.ts'
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Accuracy against fairness violation with each Pareto front.
  * @example
  * ```ts
  * import { paretoFront } from 'omai-engine/exposition'

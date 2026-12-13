@@ -128,6 +128,7 @@ function subscribePage(listener: () => void): () => void {
  * detection: the page decides.
  *
  * @returns The mode, re-rendering when the page's class changes.
+ * @index function React hook: the page's light or dark mode.
  */
 export function usePageColourMode(): ColourMode {
   return useSyncExternalStore(subscribePage, pageMode, () => DEFAULT_COLOUR_MODE)
@@ -245,6 +246,7 @@ export function useColourMode(): ColourMode {
  * @param mode - A mode to take them in instead of the current one (a figure with a `mode` prop of its own); the
  *   overrides still apply.
  * @returns The tokens.
+ * @index function React hook: design tokens of the current colour mode.
  */
 export function useTokens(mode?: ColourMode): Tokens {
   const theme = useContext(ThemeContext)
@@ -259,6 +261,7 @@ export function useTokens(mode?: ColourMode): Tokens {
  * their subtree (a popup in a portal on `document.body`) to copy so it looks as it would inside. Empty with no provider.
  *
  * @returns The variables (`--wb-*`), and the mode when there is a provider.
+ * @index function React hook: CSS variables for elements outside the theme providers.
  */
 export function useThemeVariables(): { readonly vars: Readonly<Record<string, string>>; readonly mode?: ColourMode } {
   const theme = useContext(ThemeContext)
@@ -271,6 +274,7 @@ export function useThemeVariables(): { readonly vars: Readonly<Record<string, st
  *
  * @param mode - A mode to take instead of the current one.
  * @returns The mode, the tokens and the theme name.
+ * @index function React hook: ECharts theme of the current mode.
  */
 export function useChartTheme(mode?: ColourMode): {
   readonly mode: ColourMode

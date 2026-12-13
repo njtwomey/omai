@@ -71,6 +71,7 @@ export function linkStore(initial: Partial<LinkState> = {}): LinkStore {
  * @param selection - The current selection.
  * @param item - The item.
  * @returns The new selection.
+ * @index function Add or remove a clicked item from a selection.
  * @example
  * ```ts
  * import { toggleSelection } from 'omai-render/figure'
@@ -88,6 +89,7 @@ export function toggleSelection(selection: readonly (string | number)[], item: s
  * @param points - Points as `[x, y]`.
  * @param brush - The brushed x and y ranges.
  * @returns The indices of the points inside.
+ * @index function Points inside a brushed rectangle.
  * @example
  * ```ts
  * import { brushSelection } from 'omai-render/figure'

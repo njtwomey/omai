@@ -97,6 +97,7 @@ export function heaviestTokens(
  * @param record - The record.
  * @param track - The track whose heaviest token is named in the caption (default the first).
  * @returns The scene.
+ * @index function Still scene of a language-model transcript.
  * @example
  * ```ts
  * import { transcript } from 'omai-engine/exposition'

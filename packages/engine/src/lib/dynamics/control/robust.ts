@@ -175,6 +175,7 @@ export interface HinfSolution {
  * @returns The conditions, and the controller when they hold.
  * @throws OmaiError with code `value` when the plant violates the normalisation.
  * @concept h-infinity-control
+ * @index function H-infinity output-feedback synthesis at a level gamma.
  * @example
  * ```ts
  * import { hinfSynthesis } from 'omai-engine/dynamics/control'
@@ -310,6 +311,7 @@ export interface HinfSearchOptions {
  * @returns The algorithm; it converges when the bracket is tight to a relative 1e-6.
  * @throws OmaiError with code `value` when the upper level of the bracket is not achievable.
  * @concept h-infinity-control
+ * @index algorithm H-infinity control level by bisection.
  * @example
  * ```ts
  * import { hinfBisectionAlgorithm } from 'omai-engine/dynamics/control'

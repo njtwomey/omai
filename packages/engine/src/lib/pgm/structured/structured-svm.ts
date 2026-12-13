@@ -713,6 +713,7 @@ export interface StructuredSvmTrainState extends StructuredTrainView, SlotState 
  * @returns The algorithm.
  * @throws OmaiError with code `value` for no examples, or (when the solver is built) for `c2` not positive or an L1 penalty.
  * @concept structured-svm
+ * @index algorithm Structured SVM training.
  * @example
  * ```ts
  * import { chainOracle, linearChainCrf, structuredSvmAlgorithm } from 'omai-engine/pgm'

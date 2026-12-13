@@ -271,6 +271,7 @@ function prunedState(tree: FittedTree, stopAlpha: number): Working {
  * @param stopAlpha - Stop before cutting a link whose alpha exceeds this (default none: prune to the root).
  * @returns The algorithm.
  * @concept decision-trees
+ * @index algorithm Cost-complexity pruning.
  * @example
  * ```ts
  * import { weakestLinkAlgorithm } from 'omai-engine/trees'
@@ -419,6 +420,7 @@ export interface ReducedErrorState {
  * @param held - Held-out data with targets (and optional weights).
  * @returns The algorithm.
  * @concept decision-trees
+ * @index algorithm Reduced-error pruning.
  * @example
  * ```ts
  * import { reducedErrorAlgorithm, stumpTree } from 'omai-engine/trees'

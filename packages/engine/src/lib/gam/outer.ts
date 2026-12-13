@@ -522,6 +522,7 @@ export type OuterState = GamState & { readonly gradNorm: number }
  * @concept generalized-additive-models
  * @reference S. N. Wood, Fast stable restricted maximum likelihood and marginal likelihood estimation of semiparametric
  *   generalized linear models (JRSS B 73, 2011).
+ * @index algorithm Smoothing-parameter selection for a GAM.
  * @example
  * ```ts
  * import { GAM_DEFAULTS, gamOuterAlgorithm, gamProblem, s } from 'omai-engine/gam'

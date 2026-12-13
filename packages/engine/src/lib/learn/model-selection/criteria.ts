@@ -351,6 +351,7 @@ function bootstrapRun(estimator: Estimator, data: LearnData, options: Bootstrap6
  * @returns The algorithm, one step per replicate.
  * @throws OmaiError with code `value` for fewer than one replicate.
  * @concept bootstrap
+ * @index algorithm The .632 bootstrap error estimate.
  * @example
  * ```ts
  * import { bootstrap632Algorithm } from 'omai-engine/learn/model-selection'

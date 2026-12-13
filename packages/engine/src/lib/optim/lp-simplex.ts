@@ -88,6 +88,7 @@ function point(form: StandardForm, s: { tableau: Float64Array; rows: number; col
  * @param options - Pivot rule and tolerance.
  * @returns The algorithm.
  * @concept simplex-method
+ * @index algorithm Two-phase simplex method.
  * @example
  * ```ts
  * import { simplexAlgorithm, standardForm } from 'omai-engine/optim'

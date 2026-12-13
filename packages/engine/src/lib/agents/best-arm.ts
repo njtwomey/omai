@@ -228,6 +228,7 @@ export interface SuccessiveEliminationOptions extends BestArmOptions {
  * @returns The algorithm; its state's `recommendation` is the arm named once it stops.
  * @throws OmaiError with code `value` for `delta` outside (0, 1) or fewer than two arms.
  * @concept best-arm-identification
+ * @index algorithm Successive elimination best-arm identification.
  * @example
  * ```ts
  * import { successiveEliminationAlgorithm } from 'omai-engine/agents'
@@ -312,6 +313,7 @@ export interface MedianEliminationOptions extends BestArmOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `delta` outside (0, 1), a non-positive `epsilon`, or fewer than two arms.
  * @concept best-arm-identification
+ * @index algorithm Median elimination best-arm identification.
  * @example
  * ```ts
  * import { medianEliminationAlgorithm } from 'omai-engine/agents'
@@ -392,6 +394,7 @@ export interface LucbOptions extends BestArmOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `delta` outside (0, 1) or fewer than two arms.
  * @concept best-arm-identification
+ * @index algorithm LUCB best-arm identification.
  * @example
  * ```ts
  * import { lucbAlgorithm } from 'omai-engine/agents'
@@ -576,6 +579,7 @@ export interface TrackAndStopOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `delta` outside (0, 1) or fewer than two arms.
  * @concept best-arm-identification
+ * @index algorithm Track-and-stop best-arm identification.
  * @example
  * ```ts
  * import { trackAndStopAlgorithm } from 'omai-engine/agents'

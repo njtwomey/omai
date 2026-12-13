@@ -110,6 +110,7 @@ export function entropyBalancingProblem(
  * @param solver - A value of `smoothSolvers.space` (default Newton).
  * @param key - The run's key.
  * @returns The algorithm; its state holds the dual coefficients `x`.
+ * @index algorithm Entropy-balancing weights for causal effects.
  * @example
  * ```ts
  * import { entropyBalancingAlgorithm } from 'omai-engine/causal'
@@ -174,6 +175,7 @@ function momentFeatures(p: Prepared, order: 1 | 2): { z: Float64Array; q: number
  * @param data - Covariates, treatment and outcome.
  * @param options - The estimand, moments and solver.
  * @returns The effect with the weights, the balance table and the dual coefficients.
+ * @index function Entropy balancing estimate of a treatment effect.
  * @example
  * ```ts
  * import { entropyBalancing } from 'omai-engine/causal'

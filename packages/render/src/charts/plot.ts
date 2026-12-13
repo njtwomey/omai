@@ -79,6 +79,7 @@ export interface ColourBar {
  * @param extent - The data extent.
  * @param extra - Colour bar, categories and the secondary axis flag.
  * @returns The layer.
+ * @index function Make a chart layer.
  * @example
  * ```ts
  * import { layer } from 'omai-render/charts'

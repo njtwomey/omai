@@ -245,6 +245,7 @@ interface LinkageRecord {
  * label (records of one person share it); the truth has the matching `[left, right]` index pairs (right indices count
  * from the first right record) and the sizes of the two tables.
  *
+ * @index dataset Person records for record linkage.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

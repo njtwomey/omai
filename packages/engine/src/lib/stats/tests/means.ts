@@ -57,6 +57,7 @@ function tTest(
  * @param popmean - The hypothesised mean (default 0).
  * @param options - alternative and level.
  * @returns t, its p-value (df n - 1), the mean with its interval, Cohen's d and the normality check.
+ * @index function The one-sample t test of a mean.
  * @example
  * ```ts
  * import { ttest1samp } from 'omai-engine/stats/tests'
@@ -148,6 +149,7 @@ export function ttestInd(x: TensorLike, y: TensorLike, options: TtestIndOptions 
  * @param y - Second measurements (same length).
  * @param options - alternative and level.
  * @returns t, p-value (df n - 1), the mean difference with its interval and Cohen's d_av.
+ * @index function The paired t test.
  * @example
  * ```ts
  * import { ttestRel } from 'omai-engine/stats/tests'
@@ -193,6 +195,7 @@ export interface ZtestOptions extends TestOptions {
  * @param y - Second sample, or undefined for the one-sample test.
  * @param options - value, usevar, sigma, alternative and level.
  * @returns z, its p-value and the estimate with its normal interval.
+ * @index function The z test of a mean or a difference of means.
  * @example
  * ```ts
  * import { ztest } from 'omai-engine/stats/tests'
@@ -281,6 +284,7 @@ export function fOneway(groups: readonly TensorLike[]): TestResult {
  *
  * @param groups - Two or more samples (each of size at least 2).
  * @returns The F statistic, p-value and degrees of freedom [k - 1, df2].
+ * @index function Welch's one-way ANOVA for unequal variances.
  * @example
  * ```ts
  * import { welchAnova } from 'omai-engine/stats/tests'
@@ -342,6 +346,7 @@ export interface TukeyHsd {
  * @param groups - Two or more samples.
  * @param options - level (default 0.95).
  * @returns The pairwise comparisons and their matrices.
+ * @index function Tukey's honestly significant difference test.
  * @example
  * ```ts
  * import { tukeyHsd } from 'omai-engine/stats/tests'
@@ -409,6 +414,7 @@ export interface RmAnovaOptions {
  * @param data - An n x k matrix: one row per subject, one column per condition (k >= 2).
  * @param options - effsize.
  * @returns F, the uncorrected p-value, degrees of freedom and effect size.
+ * @index function One-way repeated-measures ANOVA on a subjects x conditions matrix.
  * @example
  * ```ts
  * import { rmAnova } from 'omai-engine/stats/tests'

@@ -54,6 +54,7 @@ export function isStablePole(domain: 's' | 'z', pole: Complex): boolean {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `value` when a point is not finite; `shape` when the labels do not match the poles.
+ * @index function Record of poles and zeros in the complex plane.
  * @example
  * ```ts
  * import { complexPlane } from 'omai-engine/exposition'

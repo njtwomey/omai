@@ -367,6 +367,7 @@ const project = (x: ArrayLike<number>, lb: Float64Array, ub: Float64Array): Floa
  *   `shape` unless `x0` has rank 1.
  * @concept quadratic-programming
  * @reference D. P. Bertsekas, Projected Newton methods for optimization problems with simple constraints (1982).
+ * @index algorithm Box-constrained quadratic programming.
  * @example
  * ```ts
  * import { boxQpAlgorithm } from 'omai-engine/optim'

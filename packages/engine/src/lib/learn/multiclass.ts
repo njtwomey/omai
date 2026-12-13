@@ -223,6 +223,7 @@ export type OneVsOnePlan = { readonly pairs: [number, number][] }
  *
  * @param estimator - The binary base classifier.
  * @returns The estimator.
+ * @index estimator Multiclass by one classifier per pair.
  * @example
  * ```ts
  * import { oneVsOne, linearDiscriminant } from 'omai-engine/learn'
@@ -336,6 +337,7 @@ function randomCodeBook(k: number, size: number, key: Key): number[][] {
  * @returns The estimator.
  * @reference T. G. Dietterich and G. Bakiri, Solving multiclass learning problems via error-correcting output codes,
  * JAIR 2 (1995).
+ * @index estimator Multiclass by error-correcting output codes.
  * @example
  * ```ts
  * import { outputCode, linearDiscriminant } from 'omai-engine/learn'
@@ -450,6 +452,7 @@ const foldDepth = (k: Key, depth: number, side: number): Key => foldIn(k, depth 
  * @param hyper - `trees`.
  * @returns The estimator.
  * @reference E. Frank and S. Kramer, Ensembles of nested dichotomies for multi-class problems, ICML (2004).
+ * @index estimator Multiclass by a tree of binary splits.
  * @example
  * ```ts
  * import { nestedDichotomies, naiveBayes } from 'omai-engine/learn'

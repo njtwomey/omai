@@ -374,6 +374,7 @@ export interface PrecisionRecallFscoreSupport {
  * @param yPred - Predicted labels, the same form.
  * @param options - beta, average (default 'none'), labels, posLabel, zeroDivision and sample weights.
  * @returns Per-class `[k]` tensors (were `number[]`) and the averages.
+ * @index function Precision, recall, F-beta and support for every class.
  * @example
  * ```ts
  * import { precisionRecallFscoreSupport } from 'omai-engine/metrics'
@@ -585,6 +586,7 @@ export function confusionMatrix(
  * @param yPred - Predicted labels, the same form.
  * @param options - labels, samplewise and sample weights.
  * @returns A float64 tensor of shape `[L, 2, 2]`: one matrix per class (or sample).
+ * @index function One-vs-rest 2 by 2 confusion matrices per label.
  * @example
  * ```ts
  * import { multilabelConfusionMatrix } from 'omai-engine/metrics'

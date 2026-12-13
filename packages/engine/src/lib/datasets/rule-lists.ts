@@ -24,6 +24,7 @@ export type PlantedRule = { readonly literals: readonly PlantedLiteral[]; readon
  * The truth has the list (`rules`), the `defaultClass`, the `noise`, the noise-free labels (`clean`), the exact
  * `bayesAccuracy` (1 minus the noise) and `predict`, the planted list as a function of a row.
  *
+ * @index dataset Rows labelled by a planted rule list.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

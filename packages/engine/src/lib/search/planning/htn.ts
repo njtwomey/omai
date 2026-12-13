@@ -164,6 +164,7 @@ function htnEngine(domain: HtnDomain, initial: readonly string[], tasks: readonl
  * @returns The algorithm.
  * @throws OmaiError with code `value` when a top-level task has neither an action nor a method.
  * @concept hierarchical-planning
+ * @index algorithm Hierarchical task network planning.
  * @example
  * ```ts
  * import { htnPlanAlgorithm } from 'omai-engine/search'

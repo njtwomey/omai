@@ -95,6 +95,7 @@ export interface NewtonMleOptions extends Partial<Omit<RunOptions, 'maxSteps' | 
  * @param options - tol.
  * @returns The algorithm.
  * @throws OmaiError with code `shape` unless `eta0` is a vector.
+ * @index algorithm Maximum likelihood by Newton's method.
  * @example
  * ```ts
  * import { newtonMleAlgorithm } from 'omai-engine/stats'
@@ -565,6 +566,7 @@ function sortedQuartiles(x: Float64Array): [number, number] {
  * @param family - The family.
  * @param options - Newton options (maxIterations, tol, tracer).
  * @returns The parameters, standard errors, covariance, log-likelihood, AIC, BIC and the fitted distribution.
+ * @index function Fit a distribution family by maximum likelihood.
  * @example
  * ```ts
  * import { fitDistribution } from 'omai-engine/stats'

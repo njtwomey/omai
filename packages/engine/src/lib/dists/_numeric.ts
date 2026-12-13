@@ -269,7 +269,10 @@ export function integrate(f: (x: Value) => Value, bulk: Bulk, batchRank: number)
   return mul(sum(mul(w, where(ok, fx, 0)), 0), scale)
 }
 
-/** E[g(X)] for a univariate continuous distribution by quadrature of g p over its bulk. */
+/**
+ * E[g(X)] for a univariate continuous distribution by quadrature of g p over its bulk.
+ *
+ */
 export function expectation(dist: Distribution, g: (x: Value) => Value, bulk: Bulk): Value {
   return integrate(
     (x) => {

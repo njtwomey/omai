@@ -101,6 +101,7 @@ export interface MazeState {
  * @returns The algorithm (its `init` key chooses the start cell and Kruskal's edge order; step keys the rest).
  * @throws OmaiError with code `value` for a square-only algorithm on another topology, or a bad size.
  * @concept procedural-generation
+ * @index algorithm Maze generation.
  * @example
  * ```ts
  * import { mazeAlgorithm, mazeOf, bridges } from 'omai-engine/worlds'

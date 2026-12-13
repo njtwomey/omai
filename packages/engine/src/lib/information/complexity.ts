@@ -128,6 +128,7 @@ export interface LzComplexityState {
  * @param sequence - The symbols (a string is taken character by character).
  * @returns The algorithm.
  * @concept lempel-ziv-complexity
+ * @index algorithm Lempel-Ziv complexity of a sequence.
  * @example
  * ```ts
  * import { lempelZivComplexityAlgorithm } from 'omai-engine/information'
@@ -409,6 +410,7 @@ function meanLogFraction(others: Int32Array, count: number): number {
  * @param options - Order m and tolerance r.
  * @returns ApEn in nats.
  * @concept approximate-entropy
+ * @index function Approximate entropy of a series.
  * @example
  * ```ts
  * import { approximateEntropy } from 'omai-engine/information'
@@ -433,6 +435,7 @@ export function approximateEntropy(x: TensorLike, options: TemplateEntropyOption
  * @param options - Order m and tolerance r.
  * @returns SampEn in nats.
  * @concept sample-entropy
+ * @index function Sample entropy of a series.
  * @example
  * ```ts
  * import { sampleEntropy } from 'omai-engine/information'

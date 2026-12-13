@@ -87,6 +87,7 @@ export function entropy(p: TensorLike, options: DiscreteOptions = {}): Value {
  * @param options - The logarithm base.
  * @returns h(p), differentiable on (0, 1).
  * @concept entropy
+ * @index function Binary entropy of a probability, elementwise.
  * @example
  * ```ts
  * import { binaryEntropy } from 'omai-engine/information'
@@ -106,6 +107,7 @@ export function binaryEntropy(p: TensorLike, options: TableOptions = {}): Value 
  * @param options - The logarithm base.
  * @returns The joint entropy.
  * @concept entropy
+ * @index function Joint entropy of a probability table.
  * @example
  * ```ts
  * import { jointEntropy } from 'omai-engine/information'
@@ -126,6 +128,7 @@ export function jointEntropy(joint: TensorLike, options: TableOptions = {}): Val
  * @param options - The logarithm base.
  * @returns H(rest | given).
  * @concept entropy
+ * @index function Conditional entropy from a joint table.
  * @example
  * ```ts
  * import { conditionalEntropy } from 'omai-engine/information'
@@ -154,6 +157,7 @@ export function conditionalEntropy(
  * @param options - Base, axis and whether to normalise both inputs.
  * @returns The cross-entropy.
  * @concept cross-entropy
+ * @index function Cross-entropy of two probability vectors.
  * @example
  * ```ts
  * import { crossEntropy } from 'omai-engine/information'
@@ -175,6 +179,7 @@ export function crossEntropy(p: TensorLike, q: TensorLike, options: DiscreteOpti
  * @param options - Base, axis and whether to normalise.
  * @returns KL(p || q), differentiable where both are positive.
  * @concept kl-divergence
+ * @index function Kullback-Leibler divergence of two probability vectors.
  * @example
  * ```ts
  * import { relativeEntropy } from 'omai-engine/information'
@@ -201,6 +206,7 @@ export interface JensenShannonOptions extends DiscreteOptions {
  * @param options - Base, axis, normalisation and mixture weights.
  * @returns The divergence.
  * @concept jensen-shannon
+ * @index function Jensen-Shannon divergence.
  * @example
  * ```ts
  * import { jensenShannonDivergence } from 'omai-engine/information'
@@ -245,6 +251,7 @@ export function jensenShannonDistance(p: TensorLike, q: TensorLike, options: Dis
  * @param options - Axis and normalisation (the base is ignored).
  * @returns The distance in [0, 1].
  * @concept total-variation
+ * @index function Total variation distance.
  * @example
  * ```ts
  * import { totalVariation } from 'omai-engine/information'
@@ -285,6 +292,7 @@ export function mutualInformation(joint: TensorLike, options: TableOptions = {})
  * @param options - The logarithm base.
  * @returns I(X; Y | Z) >= 0.
  * @concept mutual-information
+ * @index function Conditional mutual information from a joint table.
  * @example
  * ```ts
  * import { conditionalMutualInformation } from 'omai-engine/information'
@@ -338,6 +346,7 @@ export function interactionInformation(joint: TensorLike, options: TableOptions 
  * @param options - The logarithm base.
  * @returns The PMI table.
  * @concept mutual-information
+ * @index function Pointwise mutual information of a two-way table.
  * @example
  * ```ts
  * import { pointwiseMutualInformation } from 'omai-engine/information'
@@ -383,6 +392,7 @@ export function normalisedPointwiseMutualInformation(joint: TensorLike): Value {
  * @param options - The logarithm base.
  * @returns The gain >= 0.
  * @concept information-gain
+ * @index function The information gain of a split.
  * @example
  * ```ts
  * import { informationGain } from 'omai-engine/information'

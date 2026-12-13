@@ -17,6 +17,7 @@ const lengthKnob = int(10, 100_000, { default: 300, label: 'length', description
  * at each roll the casino may swap the dice. `x` holds the face rolled as an index 0 to 5 (the faces 1 to 6) and `y` the
  * die used (0 fair, 1 loaded). The truth holds the generating `HiddenMarkovModel` and the true states.
  *
+ * @index dataset Occasionally dishonest casino (hidden Markov).
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -84,6 +85,7 @@ export const dishonestCasino: DatasetGenerator<ClassificationData> = {
  * wanders more, with sticky switching. `x` is the series `[n, 1]` and `y` the regime (0 calm, 1 active). The truth
  * holds the generating `HiddenMarkovModel` and the true regimes.
  *
+ * @index dataset Series switching between two Gaussian regimes.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

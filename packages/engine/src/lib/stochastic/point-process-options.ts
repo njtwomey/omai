@@ -129,6 +129,7 @@ export const pointProcesses: OptionTable<PointProcessSimulator, PointProcessProp
  * @returns The algorithm; one step is one candidate event, and the seed is the run's.
  * @throws OmaiError with code `value` for a horizon that is not positive.
  * @concept poisson-process
+ * @index algorithm Point process simulator as configured.
  * @example
  * ```ts
  * import { pointProcess } from 'omai-engine/stochastic'

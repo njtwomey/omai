@@ -265,6 +265,7 @@ const DEFAULTS: SurHyper = { equations: 'all', fitIntercept: true, maxIter: 1, t
  * @returns The estimator; the targets are an `[n, k]` matrix.
  * @reference A. Zellner, An efficient method of estimating seemingly unrelated regressions and tests for aggregation
  * bias, JASA 57 (1962).
+ * @index estimator Seemingly unrelated regressions.
  * @example
  * ```ts
  * import { sur } from 'omai-engine/linear'

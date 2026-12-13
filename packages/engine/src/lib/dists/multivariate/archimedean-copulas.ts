@@ -98,6 +98,7 @@ function checkDim(dim: number, family: string): void {
  * @param theta - The parameter (positive).
  * @param dim - The dimension (default 2).
  * @returns The copula with closed-form density in any dimension and Marshall-Olkin sampling (gamma frailty).
+ * @index distribution Clayton copula.
  * @example
  * ```ts
  * import { claytonCopula } from 'omai-engine/dists'
@@ -140,6 +141,7 @@ export function claytonCopula(theta: TensorLike, dim = 2): Copula {
  * @param dim - The dimension (default 2).
  * @returns The copula with a closed-form bivariate density (higher dimensions differentiate the CDF), and
  *   Marshall-Olkin sampling with a positive stable frailty (Kanter's representation).
+ * @index distribution Gumbel copula.
  * @example
  * ```ts
  * import { gumbelCopula } from 'omai-engine/dists'
@@ -202,6 +204,7 @@ function frankTau(theta: Value): Value {
  * @param dim - The dimension (default 2).
  * @returns The copula with a closed-form bivariate density (higher dimensions differentiate the CDF); bivariate
  *   sampling by the conditional distribution, higher dimensions by a logarithmic-series frailty.
+ * @index distribution Frank copula.
  * @example
  * ```ts
  * import { frankCopula } from 'omai-engine/dists'

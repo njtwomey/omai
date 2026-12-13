@@ -35,6 +35,7 @@ export interface MarginRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the support and its coefficients differ in length.
+ * @index function Record of margins and support vectors.
  * @example
  * ```ts
  * import { marginRecord } from 'omai-engine/exposition'

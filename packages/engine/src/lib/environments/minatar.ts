@@ -316,6 +316,7 @@ const BREAKOUT: Rules<BreakoutState> = {
  * @concept environments
  * @reference Young and Tian (2019), MinAtar: an Atari-inspired testbed for thorough and reproducible reinforcement
  *   learning experiments.
+ * @index structure MinAtar Breakout.
  * @example
  * ```ts
  * import { breakoutMinAtar } from 'omai-engine/environments'
@@ -419,6 +420,7 @@ const FREEWAY: Rules<FreewayState> = {
  * after 2500 frames. Channels: chicken, car and five speed trails. Actions: no-op, up, down.
  *
  * @concept environments
+ * @index structure MinAtar Freeway.
  * @example
  * ```ts
  * import { freewayMinAtar } from 'omai-engine/environments'
@@ -542,6 +544,7 @@ const ASTERIX: Rules<AsterixState> = {
  * player, enemy, trail, gold. Actions: no-op, left, up, right, down.
  *
  * @concept environments
+ * @index structure MinAtar Asterix.
  * @example
  * ```ts
  * import { asterixMinAtar } from 'omai-engine/environments'
@@ -694,6 +697,7 @@ const SPACE_INVADERS: Rules<SpaceInvadersState> = {
  * friendly_bullet, enemy_bullet. Actions: no-op, left, right, fire.
  *
  * @concept environments
+ * @index structure MinAtar Space Invaders.
  * @example
  * ```ts
  * import { spaceInvadersMinAtar } from 'omai-engine/environments'
@@ -979,6 +983,7 @@ const SEAQUEST: Rules<SeaquestState> = {
  * oxygen_guage, diver_guage, diver (MinAtar's names). Actions: all six.
  *
  * @concept environments
+ * @index structure MinAtar Seaquest.
  * @example
  * ```ts
  * import { seaquestMinAtar } from 'omai-engine/environments'

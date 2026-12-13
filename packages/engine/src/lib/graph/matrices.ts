@@ -43,6 +43,7 @@ export type GraphOrMatrix = Graph | TensorLike
  * @param options - `weighted` (default true; false puts 1 for every edge).
  * @returns `[n, n]`.
  * @concept graph-matrices
+ * @index function The dense adjacency matrix.
  * @example
  * ```ts
  * import { adjacencyMatrix, graph } from 'omai-engine/graph'
@@ -221,6 +222,7 @@ export function degreeMatrix(a: GraphOrMatrix, options: { readonly weighted?: bo
  * @param options - `weighted` (default true) when a graph is given.
  * @returns `[..., n, n]`.
  * @concept graph-laplacian
+ * @index function The combinatorial Laplacian L = D - A.
  * @example
  * ```ts
  * import { laplacian, pathGraph } from 'omai-engine/graph'
@@ -261,6 +263,7 @@ function graphLaplacian(g: Graph, weighted: boolean): Tensor<'float64'> {
  * @param options - `weighted` (default true) when a graph is given.
  * @returns `[..., n, n]`.
  * @concept graph-laplacian
+ * @index function Symmetric normalised graph Laplacian.
  * @example
  * ```ts
  * import { completeGraph, normalisedLaplacian } from 'omai-engine/graph'

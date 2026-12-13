@@ -40,6 +40,7 @@ export interface DatasetKnobsProps {
  *
  * @param props - The entry, the selection and what to call with a new one.
  * @returns The controls, or nothing for an entry without a generator.
+ * @index function React component: seed and generator controls of a dataset selection.
  */
 export function DatasetKnobs(props: DatasetKnobsProps): ReactNode {
   const { entry, value, onChange, knobs = true, exclude = [], disabled = false } = props

@@ -12,4 +12,5 @@ Rendering mathematics as data: pinhole and orthographic cameras, grid ray castin
 - function `renderWhitted`: Whitted ray tracing with reflection, refraction and shadows. `src/lib/graphics/raytracing.ts:609` `omai-engine/graphics`
 
 - algorithm `pathTracerAlgorithm`: Path tracing accumulating one sample per pixel per step. `src/lib/graphics/pathtracing.ts:213` `omai-engine/graphics`
+- algorithm `raycastAlgorithm`: Column ray casting. `src/lib/graphics/raycasting.ts:270` `omai-engine/graphics`
 - algorithm `whittedAlgorithm`: Whitted ray tracing, a batch of rays per step. `src/lib/graphics/raytracing.ts:541` `omai-engine/graphics`

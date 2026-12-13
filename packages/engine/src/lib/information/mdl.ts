@@ -483,6 +483,7 @@ export const mdlContract: Contract<MdlSelectionState, MdlPath> = defineContract(
  * @returns The algorithm; it completes after one step per candidate.
  * @throws OmaiError with code `value` for no rows.
  * @concept minimum-description-length
+ * @index algorithm Model selection by minimum description length.
  * @example
  * ```ts
  * import { mdlSelectionAlgorithm } from 'omai-engine/information'

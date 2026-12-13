@@ -333,6 +333,7 @@ export interface DistanceToSimilarityOptions {
  * @returns The similarities, the same shape, differentiable.
  * @throws OmaiError `value` for an unknown form.
  * @concept distances
+ * @index function Turn distances into similarities, elementwise on any shape.
  * @example
  * ```ts
  * import { distanceToSimilarity } from 'omai-engine/distances'

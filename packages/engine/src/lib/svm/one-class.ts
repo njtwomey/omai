@@ -347,6 +347,7 @@ export const oneClassSvm: IterativeEstimator<OneClassHyper, NoveltyState, Novelt
  *
  * @concept support-vector-machines
  * @reference D. Tax and R. Duin, Support vector data description (2004).
+ * @index estimator Support vector data description for novelty detection.
  * @example
  * ```ts
  * import { svdd } from 'omai-engine/svm'

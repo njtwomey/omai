@@ -264,6 +264,7 @@ export interface Tv2dState {
  * @param lambda - The regularisation weight.
  * @param options - Isotropy, box constraints and tolerance.
  * @returns The algorithm.
+ * @index algorithm Two-dimensional total-variation denoising.
  * @example
  * ```ts
  * import { tv2dAlgorithm } from 'omai-engine/optim'

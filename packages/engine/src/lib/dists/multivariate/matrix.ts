@@ -117,6 +117,7 @@ function bartlett(
  * @param params - The scale Sigma as `{ covariance }`, `{ precision }` or `{ scaleTril }` (`[..., p, p]`).
  * @returns The distribution with event shape `[p, p]`; `rsample` is the Bartlett decomposition L A A^T L^T, with
  *   chi-square diagonals by implicit reparameterisation, so draws differentiate in df and the scale.
+ * @index distribution Wishart distribution.
  * @example
  * ```ts
  * import { wishart } from 'omai-engine/dists'
@@ -185,6 +186,7 @@ export function wishart(df: TensorLike, params: CovarianceParams): Distribution 
  * @param scale - The scale matrix Psi `[..., p, p]` (positive definite).
  * @returns The distribution with event shape `[p, p]`; `rsample` inverts a reparameterised Wishart draw. The entropy
  *   is the Wishart's minus (p + 1) E[log |W|].
+ * @index distribution Inverse Wishart distribution.
  * @example
  * ```ts
  * import { inverseWishart } from 'omai-engine/dists'
@@ -281,6 +283,7 @@ function onion(
  * @param concentration - eta (positive).
  * @returns The distribution with event shape `[d, d]`; `rsample` is the onion method with reparameterised beta
  *   draws, so samples differentiate in eta. Its mode is the identity (eta >= 1); other moments throw.
+ * @index distribution LKJ distribution over Cholesky factors.
  * @example
  * ```ts
  * import { lkjCholesky } from 'omai-engine/dists'
@@ -321,6 +324,7 @@ export function lkjCholesky(dim: number, concentration: TensorLike = 1): Distrib
  * @param concentration - eta (positive).
  * @returns The distribution with event shape `[d, d]`: mean and mode the identity, off-diagonal variance
  *   1 / (2 eta + d - 1); `rsample` is L L^T for an onion-method Cholesky draw.
+ * @index distribution LKJ distribution over correlation matrices.
  * @example
  * ```ts
  * import { lkj } from 'omai-engine/dists'

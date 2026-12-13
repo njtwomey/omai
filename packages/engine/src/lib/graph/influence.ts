@@ -159,6 +159,7 @@ export function liveEdgeReach(sample: LiveEdgeSample, seeds: readonly number[]):
  * @param seeds - The seed nodes.
  * @returns The mean reach.
  * @concept influence-maximisation
+ * @index function The expected spread of a seed set.
  * @example
  * ```ts
  * import { estimateSpread, liveEdgeSamples, pathGraph } from 'omai-engine/graph'
@@ -272,6 +273,7 @@ export const influenceContract: Contract<InfluenceState, InfluencePath> = define
  * @returns The algorithm.
  * @throws OmaiError with code `value` when k is not in [1, n] or the options are bad.
  * @concept influence-maximisation
+ * @index algorithm Greedy influence maximisation.
  * @example
  * ```ts
  * import { influenceMaximisationAlgorithm, starGraph } from 'omai-engine/graph'

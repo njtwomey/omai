@@ -232,6 +232,7 @@ export interface GaltonWatsonState {
  *   which a path is reported as exploded and frozen.
  * @returns The algorithm.
  * @concept branching-processes
+ * @index algorithm Galton-Watson branching process.
  * @example
  * ```ts
  * import { galtonWatsonAlgorithm } from 'omai-engine/stochastic'
@@ -467,6 +468,7 @@ export interface BirthDeathState {
  * @param horizon - The end time.
  * @returns The algorithm.
  * @concept birth-death-processes
+ * @index algorithm Birth-death process simulation.
  * @example
  * ```ts
  * import { birthDeathAlgorithm } from 'omai-engine/stochastic'

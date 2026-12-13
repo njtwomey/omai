@@ -210,6 +210,7 @@ function chooseRho(evaluate: (rho: readonly number[]) => number, start: readonly
  * @concept distributional-regression
  * @reference R. A. Rigby and D. M. Stasinopoulos, Generalized additive models for location, scale and shape (JRSS C 54,
  *   2005).
+ * @index algorithm GAMLSS fit, stepped.
  * @example
  * ```ts
  * import { GAMLSS_DEFAULTS, extendedModel, gamlssAlgorithm, s } from 'omai-engine/gam'

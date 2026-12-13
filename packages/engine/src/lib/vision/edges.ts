@@ -61,6 +61,7 @@ export const cannyContract: Contract<CannyState, CannyPath> = defineContract({
  * @param options - Smoothing, thresholds and border, as {@link CannyOptions}.
  * @returns The algorithm.
  * @concept edge-detection
+ * @index algorithm The Canny detector as an algorithm.
  * @example
  * ```ts
  * import { cannyAlgorithm } from 'omai-engine/vision'
@@ -176,6 +177,7 @@ export interface HoughGeometry {
  * @param options - The angles and how many pixels vote per step.
  * @returns The algorithm and the geometry (angles, distances) of its accumulator.
  * @concept hough-transform
+ * @index algorithm Hough line accumulator, one edge pixel per step.
  * @example
  * ```ts
  * import { houghLineAlgorithm } from 'omai-engine/vision'
@@ -275,6 +277,7 @@ export interface HoughPeaksState {
  * @returns The algorithm.
  * @throws OmaiError with code `shape` when the accumulator does not match the geometry.
  * @concept hough-transform
+ * @index algorithm Peaks of a Hough accumulator.
  * @example
  * ```ts
  * import { houghLineAlgorithm, houghPeaksAlgorithm } from 'omai-engine/vision'

@@ -97,6 +97,7 @@ function countPairs(
  * @param options - Whether the score is a risk (default) or a time.
  * @returns The index and the pair counts.
  * @throws OmaiError with code `value` when no pair is comparable.
+ * @index function Harrell's C.
  * @example
  * ```ts
  * import { concordanceIndex } from 'omai-engine/survival'

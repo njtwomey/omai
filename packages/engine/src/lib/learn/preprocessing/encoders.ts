@@ -291,6 +291,7 @@ export type OrdinalParams = { readonly features: FeatureCategories[] }
  *
  * @param hyper - handleUnknown (default `'error'`), unknownValue and encodedMissingValue (default NaN), grouping.
  * @returns The estimator.
+ * @index estimator Code categories as integers.
  * @example
  * ```ts
  * import { ordinalEncoder } from 'omai-engine/learn/preprocessing'
@@ -373,6 +374,7 @@ export interface LabelVerbs {
  *
  * @returns The estimator.
  * @throws OmaiError with code `value` in transform for an unseen label.
+ * @index estimator Code target labels as 0 to k-1.
  * @example
  * ```ts
  * import { labelEncoder } from 'omai-engine/learn/preprocessing'
@@ -436,6 +438,7 @@ export interface LabelBinarizerHyper {
  *
  * @param hyper - negLabel (default 0) and posLabel (default 1).
  * @returns The estimator.
+ * @index estimator One-vs-all indicator coding of labels.
  * @example
  * ```ts
  * import { labelBinarizer } from 'omai-engine/learn/preprocessing'
@@ -642,6 +645,7 @@ function encodeColumn(
  * @param hyper - smooth (default `'auto'`), targetType, the splitter or its number of folds (default 5), and the `scheme`
  *   of the training encoding (`'out-of-fold'`, `'greedy'` or `'ordered'`) with the `permutations` the ordered one averages.
  * @returns The estimator.
+ * @index estimator Encode categories by shrunk target means.
  * @example
  * ```ts
  * import { targetEncoder } from 'omai-engine/learn/preprocessing'

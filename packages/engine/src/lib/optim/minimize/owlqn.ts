@@ -118,6 +118,7 @@ export function pseudoGradient(
  * @throws OmaiError with code `value` for negative or mismatched weights.
  * @concept sparsity
  * @reference G. Andrew and J. Gao, Scalable training of L1-regularized log-linear models, ICML 2007.
+ * @index algorithm OWL-QN for L1-penalised objectives.
  * @example
  * ```ts
  * import { owlqnAlgorithm } from 'omai-engine/optim'

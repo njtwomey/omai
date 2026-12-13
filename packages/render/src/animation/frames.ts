@@ -18,6 +18,7 @@ import { type ColourMode, tokens } from '../theme/tokens.ts'
  *
  * @param tl - The timeline.
  * @returns One scene per frame, in order.
+ * @index function Every frame of an animation timeline as a scene.
  * @example
  * ```ts
  * import { scene, timeline } from 'omai-engine/scene'
@@ -48,6 +49,7 @@ export interface FrameOptions {
  * @param s - The scene.
  * @param options - Colour mode, output width and background.
  * @returns A promise of the pixels.
+ * @index function A scene as RGBA pixels, for GIF or video export.
  * @example
  * ```ts
  * import { rect, scene } from 'omai-engine/scene'

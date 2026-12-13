@@ -16,6 +16,7 @@ import { stamp } from './_util.ts'
  * has the patterns, their planted probabilities, and `expectedSupport`, the exact probability that a basket contains an
  * itemset (summing over which patterns fire), with `supportCount` for the realised count.
  *
+ * @index dataset Transactions with planted itemsets.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

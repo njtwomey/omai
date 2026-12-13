@@ -139,6 +139,7 @@ export function seirCounts(s: EpidemicState): [number, number, number, number] {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for bad counts, shares or periods.
  * @concept compartmental-models
+ * @index algorithm Agents moving in a room spreading a disease.
  * @example
  * ```ts
  * import { epidemicAlgorithm, seirCounts } from 'omai-engine/dynamics'

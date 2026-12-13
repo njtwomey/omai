@@ -135,6 +135,7 @@ export interface LfilterOptions {
  * @returns The filtered signal, or the signal and the final state when `zi` is given.
  * @throws OmaiError with code `value` when a[0] is zero, `shape` for a mis-shaped state.
  * @concept digital-filters
+ * @index function Filter a signal with a rational transfer function.
  * @example
  * ```ts
  * import { lfilter } from 'omai-engine/signal'
@@ -430,6 +431,7 @@ function gust(b: Value, a: Value, x: Value, irlen: number | undefined): Value {
  * @returns The filtered signal, the shape of x.
  * @throws OmaiError with code `value` when the signal is not longer than padlen.
  * @concept zero-phase-filtering
+ * @index function Zero-phase forward-backward filtering.
  * @example
  * ```ts
  * import { filtfilt } from 'omai-engine/signal'
@@ -461,6 +463,7 @@ export function filtfilt(b: TensorLike, a: TensorLike, x: TensorLike, options: F
  * @param options - Axis, padding type and length.
  * @returns The filtered signal.
  * @concept zero-phase-filtering
+ * @index function Zero-phase forward-backward filtering with second-order sections (scipy.signal.sosfiltfilt).
  * @example
  * ```ts
  * import { sosfiltfilt } from 'omai-engine/signal'
@@ -590,6 +593,7 @@ function slidingMedian(x: ArrayLike<number>, size: number): Float64Array | undef
  * @returns The filtered input.
  * @throws OmaiError with code `value` for an even kernel size.
  * @concept median-filter
+ * @index function A median filter.
  * @example
  * ```ts
  * import { medfilt } from 'omai-engine/signal'
@@ -721,6 +725,7 @@ function edgeMatrix(
  * @returns The filtered signal.
  * @throws OmaiError with code `value` when, in 'interp' mode, the window is longer than the signal.
  * @concept savitzky-golay
+ * @index function The Savitzky-Golay smoothing filter.
  * @example
  * ```ts
  * import { savgolFilter } from 'omai-engine/signal'

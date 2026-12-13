@@ -72,6 +72,7 @@ export interface DeletionCurve {
  * @param attributions - One attribution per feature and row.
  * @param options - target, baseline, steps and mode.
  * @returns The curves, their mean and their areas.
+ * @index function Deletion and insertion curves.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -147,6 +148,7 @@ function pearson(a: readonly number[], b: readonly number[]): number {
  * @param attributions - One attribution per feature and row.
  * @param options - target, baseline, subsetSize, nRuns and key.
  * @returns One correlation per row.
+ * @index function Faithfulness correlation.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

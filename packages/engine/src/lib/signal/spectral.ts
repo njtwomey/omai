@@ -227,6 +227,7 @@ function crossProduct(x: ComplexValue, y: ComplexValue): ComplexValue {
  * @param options - Sampling rate, window, segments, FFT length, detrending, sides, scaling, axis and averaging.
  * @returns The frequencies and the complex cross spectrum `[..., bins]`.
  * @concept power-spectral-density
+ * @index function The cross power spectral density of two real signals by Welch's method.
  * @example
  * ```ts
  * import { csd } from 'omai-engine/signal'
@@ -317,6 +318,7 @@ export interface PeriodogramOptions {
  * @param options - Sampling rate, window, FFT length, detrending, sides, scaling and axis.
  * @returns The frequencies and the PSD.
  * @concept power-spectral-density
+ * @index function Periodogram of a signal.
  * @example
  * ```ts
  * import { periodogram } from 'omai-engine/signal'
@@ -373,6 +375,7 @@ export function bartlettSpectrum(x: TensorLike, nperseg: number, options: WelchO
  * @param options - The Welch options.
  * @returns The frequencies and the coherence.
  * @concept coherence
+ * @index function Magnitude-squared coherence of two signals.
  * @example
  * ```ts
  * import { coherence } from 'omai-engine/signal'
@@ -466,6 +469,7 @@ export interface MultitaperOptions {
  * @param options - Sampling rate, NW, taper count, FFT length and adaptive weighting.
  * @returns The one-sided frequencies and PSD.
  * @concept multitaper
+ * @index function Thomson's multitaper PSD.
  * @example
  * ```ts
  * import { multitaper } from 'omai-engine/signal'

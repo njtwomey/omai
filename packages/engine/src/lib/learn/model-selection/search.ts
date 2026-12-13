@@ -280,6 +280,7 @@ function evaluateRun(
  * @returns The algorithm, one step per candidate.
  * @throws OmaiError with code `value` for no candidates or a refit by an unknown scorer.
  * @concept hyperparameter-search
+ * @index algorithm Evaluate candidate configurations one by one.
  * @example
  * ```ts
  * import { evaluateCandidatesAlgorithm } from 'omai-engine/learn/model-selection'
@@ -612,6 +613,7 @@ function nestedRun(
  * @param data - The data.
  * @param options - outerCv, innerCv, scoring and key.
  * @returns The algorithm, one step per outer fold.
+ * @index algorithm Nested cross-validation.
  * @example
  * ```ts
  * import { nestedCrossValidationAlgorithm } from 'omai-engine/learn/model-selection'

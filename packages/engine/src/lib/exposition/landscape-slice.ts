@@ -64,6 +64,7 @@ export interface LandscapeSlice {
  * @returns The record.
  * @throws OmaiError `shape` when the curve or the grid does not match the axes, a coordinate has the wrong number of
  *   entries or the axes do not match `dims`; `value` when a grid is not increasing or a value is not finite.
+ * @index function Record of a loss landscape slice with paths.
  * @example
  * ```ts
  * import { landscapeSlice } from 'omai-engine/exposition'
@@ -127,6 +128,7 @@ export function landscapeSlice(record: Omit<LandscapeSlice, 'kind'>): LandscapeS
  * @param y - The grid along the second direction; omit for a curve.
  * @param options - The rest of the record: axes, paths, guides, names and caption.
  * @returns The record.
+ * @index function Sample a loss over a line or plane as a record.
  * @example
  * ```ts
  * import { sampleLandscape } from 'omai-engine/exposition'

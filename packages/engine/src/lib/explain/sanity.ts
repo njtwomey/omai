@@ -78,6 +78,7 @@ function randomLike(layer: Tensor, key: Key): Tensor {
  * @param options - Order, metric and key.
  * @returns The algorithm, completing after the last layer.
  * @concept explanation-evaluation
+ * @index algorithm Model randomisation sanity check for saliency.
  * @example
  * ```ts
  * import { randomisationTestAlgorithm } from 'omai-engine/explain'

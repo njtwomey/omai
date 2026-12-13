@@ -147,6 +147,7 @@ export interface EpsilonGreedyBanditState extends BanditState {
  * @param options - Exploration rate or schedule, step size and initial values.
  * @returns The agent.
  * @concept bandits
+ * @index agent Epsilon-greedy bandit agent.
  * @example
  * ```ts
  * import { epsilonGreedyBandit } from 'omai-engine/agents'
@@ -249,6 +250,7 @@ export interface KlUcbOptions {
  * @param options - The family, `c` and the Gaussian variance.
  * @returns The agent.
  * @concept upper-confidence-bounds
+ * @index agent KL-UCB bandit.
  * @example
  * ```ts
  * import { klUcb } from 'omai-engine/agents'
@@ -294,6 +296,7 @@ export interface ThompsonBernoulliState extends BanditState {
  * @param options - The Beta prior.
  * @returns The agent.
  * @concept thompson-sampling
+ * @index agent Thompson sampling for Bernoulli arms.
  * @example
  * ```ts
  * import { thompsonBernoulli } from 'omai-engine/agents'
@@ -410,6 +413,7 @@ export function gaussianPosterior(state: BanditState, options: ThompsonGaussianO
  * @param options - The known variance or the normal-gamma prior.
  * @returns The agent.
  * @concept thompson-sampling
+ * @index agent Thompson sampling for Gaussian arms.
  * @example
  * ```ts
  * import { thompsonGaussian } from 'omai-engine/agents'
@@ -478,6 +482,7 @@ export interface Exp3State extends BanditState {
  * @param options - `gamma` and the reward range.
  * @returns The agent.
  * @concept adversarial-bandits
+ * @index agent EXP3 adversarial bandit.
  * @example
  * ```ts
  * import { exp3 } from 'omai-engine/agents'
@@ -547,6 +552,7 @@ export interface GradientBanditState extends BanditState {
  * @param options - Step size and baseline.
  * @returns The agent.
  * @concept policy-gradient
+ * @index agent Gradient bandit.
  * @example
  * ```ts
  * import { gradientBandit } from 'omai-engine/agents'
@@ -707,6 +713,7 @@ export interface LinUcbOptions extends LinearBanditOptions {
  * @param options - `alpha`, the ridge penalty, shared or disjoint models and the dimension.
  * @returns The agent.
  * @concept contextual-bandits
+ * @index agent LinUCB contextual bandit.
  * @example
  * ```ts
  * import { linUcb } from 'omai-engine/agents'
@@ -743,6 +750,7 @@ export interface LinearThompsonOptions extends LinearBanditOptions {
  * @param options - The posterior scale `v`, the ridge penalty, shared or disjoint models and the dimension.
  * @returns The agent.
  * @concept thompson-sampling
+ * @index agent Linear Thompson sampling.
  * @example
  * ```ts
  * import { linearThompson } from 'omai-engine/agents'
@@ -834,6 +842,7 @@ export interface BanditAlgorithmOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the environment has no oracle.
  * @concept regret
+ * @index algorithm A bandit agent pulling arms, one pull per step.
  * @example
  * ```ts
  * import { banditAlgorithm, ucb1 } from 'omai-engine/agents'

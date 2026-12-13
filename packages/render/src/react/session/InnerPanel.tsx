@@ -63,6 +63,7 @@ export function innerCursor(follow: InnerFollow, outerStep: number, innerHead: n
  * @param props - The spec of the inner session, the outer session and viewed step, how the cursor moves, the title and
  *   a function that draws the inner layout given the inner session, its cursor and its setter.
  * @returns The panel.
+ * @index function React component: a session nested inside an outer step.
  */
 export function InnerPanel(props: {
   readonly spec: InnerSessionSpec | undefined

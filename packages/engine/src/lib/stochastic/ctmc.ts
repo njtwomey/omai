@@ -212,6 +212,7 @@ export interface GillespieState {
  * @param horizon - The end time.
  * @returns The algorithm; its state holds the trajectory so far.
  * @concept gillespie-algorithm
+ * @index algorithm Continuous-time Markov chain (Gillespie).
  * @example
  * ```ts
  * import { ctmcAlgorithm } from 'omai-engine/stochastic'

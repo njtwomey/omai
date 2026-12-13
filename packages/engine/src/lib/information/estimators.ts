@@ -187,6 +187,7 @@ export interface TransferEntropyOptions {
  * @param options - History lengths, estimator, neighbours and base.
  * @returns The transfer entropy (>= 0 for the plug-in estimator).
  * @concept transfer-entropy
+ * @index function Transfer entropy from one series to another.
  * @example
  * ```ts
  * import { transferEntropy } from 'omai-engine/information'
@@ -295,6 +296,7 @@ export function nwjBound(scores: TensorLike): Value {
  * @param scores - Critic scores `[n, n]`, positives on the diagonal.
  * @returns The bound in nats.
  * @concept variational-mutual-information
+ * @index function The Donsker-Varadhan lower bound used by MINE from critic scores.
  * @example
  * ```ts
  * import { mineBound } from 'omai-engine/information'

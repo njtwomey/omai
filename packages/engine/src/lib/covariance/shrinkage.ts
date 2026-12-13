@@ -255,6 +255,7 @@ function computeCovarianceState(x: TensorLike, h: Required<CovarianceHyper>, don
  * @param x - Observations `[n, d]`.
  * @param options - Estimator method, fixed shrinkage intensity and centring option.
  * @returns The algorithm.
+ * @index algorithm Empirical and shrinkage covariance estimators.
  * @example
  * ```ts
  * import { shrinkageAlgorithm } from 'omai-engine/covariance'

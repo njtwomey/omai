@@ -80,6 +80,7 @@ export interface Lz77State {
  * @returns The algorithm.
  * @throws OmaiError with code `value` unless window and maxLength are at least 1.
  * @concept dictionary-coding
+ * @index algorithm LZ77 parsing.
  * @example
  * ```ts
  * import { lz77Algorithm } from 'omai-engine/information'
@@ -134,6 +135,7 @@ export function lz77Algorithm(input: SymbolInput, options: Lz77Options = {}): Al
  * @param options - Window size (default 4096) and longest match (default 255).
  * @returns The tokens.
  * @concept dictionary-coding
+ * @index function The LZ77 parse.
  * @example
  * ```ts
  * import { lz77Encode } from 'omai-engine/information'
@@ -248,6 +250,7 @@ export interface LzwOptions {
  * @param options - Alphabet size and dictionary limit.
  * @returns The codes.
  * @concept dictionary-coding
+ * @index function Lempel-Ziv-Welch coding.
  * @example
  * ```ts
  * import { lzwEncode } from 'omai-engine/information'
@@ -330,6 +333,7 @@ export interface BwtResult {
  * @param input - The symbols (a string is taken as its UTF-8 bytes).
  * @returns The last column and the index.
  * @concept burrows-wheeler
+ * @index function The Burrows-Wheeler transform.
  * @example
  * ```ts
  * import { bwt } from 'omai-engine/information'

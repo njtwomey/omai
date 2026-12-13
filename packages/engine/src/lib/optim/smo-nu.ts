@@ -153,6 +153,7 @@ export function nuRho(
  * @throws OmaiError with code `value` when p or Q is NaN or infinite (bounds may be infinite, not NaN).
  * @concept support-vector-machines
  * @reference C.-C. Chang and C.-J. Lin, Training nu-support vector classifiers: theory and algorithms (2001).
+ * @index algorithm SMO for nu-SVM problems.
  * @example
  * ```ts
  * import { nuSmoAlgorithm, nuSvcStart } from 'omai-engine/optim'

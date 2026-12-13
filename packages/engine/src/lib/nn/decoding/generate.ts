@@ -99,6 +99,7 @@ export interface DecodeState {
  * @param options - The decoding options.
  * @returns The algorithm (run it for maxNewTokens steps).
  * @concept decoding
+ * @index algorithm Autoregressive decoding (greedy, sampling or beam).
  * @example
  * ```ts
  * import { decodingAlgorithm, bigramLanguageModel } from 'omai-engine/nn'

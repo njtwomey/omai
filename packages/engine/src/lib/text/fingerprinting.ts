@@ -154,6 +154,7 @@ export function winnow(
  * @param features - Features with weights (a map) or a list (weight 1 each, repeats add up).
  * @returns The signature as a 64-bit unsigned integer.
  * @concept fingerprinting
+ * @index function SimHash signature for near-duplicate detection.
  * @example
  * ```ts
  * import { simhash, hammingDistance64 } from 'omai-engine/text'
@@ -252,6 +253,7 @@ export function minhashPermutations(key: Key, numPerm = 128): MinhashPermutation
  * @param hash - The item hash, a 32-bit unsigned integer (default MurmurHash3 of the UTF-8 bytes).
  * @returns The signature.
  * @concept minhash
+ * @index function A MinHash signature as datasketch's default scheme computes it.
  * @example
  * ```ts
  * import { minhash, minhashPermutations, minhashJaccard } from 'omai-engine/text'
@@ -361,6 +363,7 @@ export function lshParameters(
  * @returns The candidate pairs [i, j] with i < j, in order.
  * @throws OmaiError with code `value` when the bands do not fit the signatures.
  * @concept locality-sensitive-hashing
+ * @index function Candidate near-duplicate pairs by LSH banding.
  * @example
  * ```ts
  * import { lshCandidates } from 'omai-engine/text'
@@ -393,6 +396,7 @@ export function lshCandidates(signatures: readonly Uint32Array[], bands: number,
  * @param options - Threshold (default 0.5), shingle size (default 5), signature length (default 128) and key.
  * @returns The near-duplicate pairs with their estimated similarity.
  * @concept near-duplicate-detection
+ * @index function Near-duplicate detection.
  * @example
  * ```ts
  * import { nearDuplicates } from 'omai-engine/text'

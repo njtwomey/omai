@@ -135,6 +135,7 @@ export function chernoffGaussianBound(sigma: number, t: number, options: Chernof
  * @param t - Positive deviation $t > 0$.
  * @param options - `n` (sample size, default `1`) and `twoSided` (default `true`).
  * @returns Upper bound on the tail probability in $[0, 1]$.
+ * @index function Chernoff tail bound.
  * @example
  * ```ts
  * import { chernoffBound } from 'omai-engine/stats'
@@ -182,6 +183,7 @@ function resolveRangeWidth(range: readonly [number, number] | number | undefined
  * @param options - Common `range` (`[a, b]` or width, default `[0, 1]`), per-variable `ranges`, and `twoSided` (default `true`).
  * @returns Upper bound on the tail probability in $[0, 1]$.
  * @throws OmaiError with code `value` for invalid `n`, `t`, or interval widths.
+ * @index function Hoeffding's concentration bound.
  * @example
  * ```ts
  * import { hoeffdingBound } from 'omai-engine/stats'
@@ -261,6 +263,7 @@ export function hoeffdingSampleSize(
  * @param options - `twoSided` (default `true`).
  * @returns Upper bound on the tail probability in $[0, 1]$.
  * @throws OmaiError with code `value` if `n < 1`, `variance < 0`, `maxAbsBound <= 0`, or `t <= 0`.
+ * @index function Bernstein's concentration bound.
  * @example
  * ```ts
  * import { bernsteinBound } from 'omai-engine/stats'

@@ -88,6 +88,7 @@ export function lqr(a: TensorLike, b: TensorLike, q: TensorLike, r: TensorLike, 
  * @param n - The cross weight N (default 0).
  * @returns K, S and the closed-loop eigenvalues.
  * @concept linear-quadratic-regulator
+ * @index function The discrete-time linear-quadratic regulator.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -131,6 +132,7 @@ export interface EstimatorSolution {
  * @param nn - NN (default 0).
  * @returns L, P and the estimator eigenvalues.
  * @concept kalman-filter
+ * @index function The continuous-time linear-quadratic estimator.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -195,6 +197,7 @@ export function dlqe(a: TensorLike, g: TensorLike, c: TensorLike, qn: TensorLike
  * @param rn - Measurement-noise covariance.
  * @returns The controller as a state space (input y, output u), with the gains.
  * @concept lqg
+ * @index function The linear-quadratic-Gaussian controller.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'

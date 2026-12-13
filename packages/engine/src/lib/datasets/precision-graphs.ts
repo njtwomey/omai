@@ -128,6 +128,7 @@ export type GraphMarginal = 'gaussian' | 'cubic' | 'exp'
  * Gaussian ones. The truth has the `precision`, `covariance`, `partialCorrelations`, `adjacency` and `edges` of the
  * latent model, the `structure` and the `marginal`.
  *
+ * @index dataset Samples from a Gaussian graphical model.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

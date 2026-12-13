@@ -73,6 +73,7 @@ export interface ArmaOptions {
  * @param key - The random key.
  * @param options - Coefficients, length, noise, mean and burn-in.
  * @returns The series and its truth.
+ * @index dataset Simulated Gaussian ARMA process.
  * @example
  * ```ts
  * import { armaProcess } from 'omai-engine/datasets'
@@ -141,6 +142,7 @@ export function armaProcess(key: Key, options: ArmaOptions = {}): Generated<Time
  * An ARMA(2, 2) process with its coefficients as knobs (zero coefficients drop terms), a generator front end to
  * {@link armaProcess}.
  *
+ * @index dataset ARMA(2, 2) process with its coefficients.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -187,6 +189,7 @@ export const arma: DatasetGenerator<TimeSeriesData> = {
  * random, sorted) times. The truth is the clean signal as a function of time and the frequencies, amplitudes and
  * phases, for spectral estimation (periodograms, Lomb-Scargle).
  *
+ * @index dataset Sinusoids in white noise.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -256,6 +259,7 @@ export const sinusoids: DatasetGenerator<TimeSeriesData> = {
  * a linear trend, a seasonal pattern of `harmonics` sinusoids with period `period`, and AR(1) noise. The components
  * are `truth.latents.trend`, `seasonal` and `remainder`.
  *
+ * @index dataset Seasonal series with known components.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -423,6 +427,7 @@ export function airPassengers(): TimeSeriesData {
  * Yearly mean sunspot numbers, 1700 to 2008, with their roughly 11-year cycle.
  *
  * @returns The series.
+ * @index dataset Yearly sunspot numbers.
  * @example
  * ```ts
  * import { sunspots } from 'omai-engine/datasets'
@@ -460,6 +465,7 @@ const COAL_META = {
  * example (the rate drops around 1890).
  *
  * @returns The events.
+ * @index dataset Coal-mining disaster dates.
  * @example
  * ```ts
  * import { coalMiningDisasters } from 'omai-engine/datasets'
@@ -503,6 +509,7 @@ export function coalMiningCounts(): TimeSeriesData {
  *
  * @returns The series of 100 yearly flows.
  * @concept datasets
+ * @index dataset Nile river annual flow.
  * @example
  * ```ts
  * import { nile } from 'omai-engine/datasets'
@@ -566,6 +573,7 @@ export async function parseElectrocardiogram(bytes: Uint8Array): Promise<TimeSer
  * An electrocardiogram record (MIT-BIH record 208 as shipped with SciPy, 108000 samples at 360 Hz) as a remote asset
  * pinned by its SHA-256: load it with `load(electrocardiogram, { cache })`.
  *
+ * @index dataset Electrocardiogram record.
  * @example
  * ```ts
  * import { electrocardiogram } from 'omai-engine/datasets'
@@ -589,6 +597,7 @@ export const electrocardiogram: DatasetRef<TimeSeriesData> = {
  * change of the noise level and the wander at a midpoint. The truth has where each occurrence begins, the discord's
  * start, the change point and the pattern itself.
  *
+ * @index dataset Series with a planted motif and discord.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -672,6 +681,7 @@ export const plantedSeries: DatasetGenerator<TimeSeriesData> = {
  * sigma_{t-1}^2`, with Gaussian or Student-t innovations (unit variance). The truth has the conditional variance of
  * every step, the parameters and the unconditional variance `omega / (1 - alpha - beta)`.
  *
+ * @index dataset Returns with GARCH volatility.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -740,6 +750,7 @@ export const garchReturns: DatasetGenerator<TimeSeriesData> = {
  * chaotic logistic maps. Each potential link `j -> i` is present with probability `density` and has strength
  * `coupling`; the truth is the adjacency matrix (`adjacency[i][j]` is 1 when `j` drives `i`) and the lag.
  *
+ * @index dataset Coupled series with known causal direction.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

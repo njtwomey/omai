@@ -27,6 +27,7 @@ const DEFAULTS = { aspect: 1.3 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: loss-landscape slice.
  */
 export function LandscapeSliceView(props: LandscapeSliceViewProps): ReactElement {
   const { record } = props

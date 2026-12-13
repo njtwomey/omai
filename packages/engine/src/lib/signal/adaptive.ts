@@ -64,6 +64,7 @@ function regressors(x: TensorLike, n: number | undefined): { rows: Float64Array;
  * @param options - Taps, step or forgetting factor, regulariser and initial weights.
  * @returns The algorithm (one step per sample).
  * @concept adaptive-filters
+ * @index algorithm Adaptive FIR filter (LMS, NLMS, RLS).
  * @example
  * ```ts
  * import { adaptiveFilterAlgorithm } from 'omai-engine/signal'

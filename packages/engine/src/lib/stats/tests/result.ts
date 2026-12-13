@@ -236,6 +236,7 @@ export type SpreadCenter = 'median' | 'mean'
  * @param groups - Two or more samples.
  * @param options - center (default `'median'`).
  * @returns The F statistic and its p-value.
+ * @index function Levene's test of equal variances.
  * @example
  * ```ts
  * import { levene } from 'omai-engine/stats/tests'
@@ -276,6 +277,7 @@ export function levene(groups: readonly TensorLike[], options: { readonly center
  *
  * @param groups - Two or more samples (each of size at least 2).
  * @returns The chi-square statistic and its p-value (df k - 1).
+ * @index function Bartlett's test of equal variances for normal samples (scipy.stats.bartlett).
  * @example
  * ```ts
  * import { bartlett } from 'omai-engine/stats/tests'

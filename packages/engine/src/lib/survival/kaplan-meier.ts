@@ -187,6 +187,7 @@ export function survivalQuantile(curve: Pick<SurvivalCurve, 'time' | 'survival'>
  * @param curve - The curve.
  * @param tau - The horizon (default the last event time).
  * @returns The area.
+ * @index function The restricted mean survival time up to a horizon.
  * @example
  * ```ts
  * import { kaplanMeier, restrictedMeanSurvival } from 'omai-engine/survival'
@@ -235,6 +236,7 @@ export interface CumulativeHazardCurve {
  * @param event - Event indicators (omitted: all events).
  * @param options - The confidence `level`.
  * @returns The curve.
+ * @index function Nelson-Aalen cumulative hazard estimate.
  * @example
  * ```ts
  * import { nelsonAalen } from 'omai-engine/survival'
@@ -306,6 +308,7 @@ export type KaplanMeierState = {
  * @param time - Observed times.
  * @param event - Event indicators (omitted: all events).
  * @returns The algorithm.
+ * @index algorithm Kaplan-Meier as an algorithm that takes one subject per step.
  * @example
  * ```ts
  * import { kaplanMeierAlgorithm } from 'omai-engine/survival'

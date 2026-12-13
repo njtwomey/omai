@@ -69,6 +69,7 @@ function sample(probs: ArrayLike<number>, u: number): number {
  * @throws OmaiError with code `value` for an exploration outside (0, 1].
  * @concept counterfactual-regret
  * @reference Lanctot, Waugh, Zinkevich and Bowling (2009), Monte Carlo sampling for regret minimization in extensive games.
+ * @index algorithm Monte Carlo counterfactual regret minimisation.
  * @example
  * ```ts
  * import { kuhnPoker, mccfrAlgorithm } from 'omai-engine/games'

@@ -181,6 +181,7 @@ function emdCost(p: Problem, flow: Float64Array): number {
  * @param cost - The cost matrix `[n, k]`.
  * @returns The algorithm.
  * @concept optimal-transport
+ * @index algorithm Exact optimal transport between histograms.
  * @example
  * ```ts
  * import { emdAlgorithm } from 'omai-engine/optim'
@@ -587,6 +588,7 @@ export interface UnbalancedOptions extends SinkhornOptions {
  * @param options - Reference measure, tolerance on the scalings' relative change (default 1e-9), iteration cap.
  * @returns The algorithm.
  * @concept optimal-transport
+ * @index algorithm Unbalanced entropic optimal transport.
  * @example
  * ```ts
  * import { sinkhornUnbalancedAlgorithm } from 'omai-engine/optim'

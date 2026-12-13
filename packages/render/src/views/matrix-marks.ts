@@ -180,6 +180,7 @@ export function matrixMarkLayers(marks: readonly MatrixMark[], rows: number, col
  * @param values - The matrix `[rows, cols]`, row 0 at the top.
  * @param options - Row and column labels, marks, annotation, mode and figure.
  * @returns The ECharts option.
+ * @index function Labelled matrix coloured by value with marks over it.
  * @example
  * ```ts
  * import { matrixMarksView } from 'omai-render/views'

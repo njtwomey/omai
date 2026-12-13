@@ -34,6 +34,7 @@ export interface ContingencyMatrix {
  * @param options - Sample weights (counts per sample).
  * @returns The table with its row and column labels; the matrix is a `[classes, clusters]` tensor (was `number[][]`).
  * @concept clustering-evaluation
+ * @index function The contingency table of two labellings.
  * @example
  * ```ts
  * import { contingencyMatrix } from 'omai-engine/metrics'
@@ -374,6 +375,7 @@ export interface HomogeneityCompleteness {
  * @param labelsPred - Cluster labels `[N]`.
  * @param options - beta (weight of completeness, default 1) and sample weights.
  * @returns The three scores.
+ * @index function Homogeneity, completeness and their weighted harmonic mean, the V-measure.
  * @example
  * ```ts
  * import { homogeneityCompletenessVMeasure } from 'omai-engine/metrics'
@@ -543,6 +545,7 @@ export interface BCubed {
  * @param labelsPred - Cluster labels `[N]`.
  * @param options - Sample weights.
  * @returns The three scores.
+ * @index function B-cubed precision, recall and F1.
  * @example
  * ```ts
  * import { bCubed } from 'omai-engine/metrics'

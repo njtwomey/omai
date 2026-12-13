@@ -59,6 +59,7 @@ function binCodes(v: ArrayLike<number>, bins: number): number[] {
  * @param options - Criterion, estimator, bins.
  * @returns The algorithm over {@link MrmrState}.
  * @concept feature-selection
+ * @index algorithm mRMR feature selection.
  * @example
  * ```ts
  * import { mrmrAlgorithm } from 'omai-engine/learn'

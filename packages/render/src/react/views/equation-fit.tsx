@@ -31,6 +31,7 @@ const STRIP = { width: 440, height: 90 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: fitted equation against the truth.
  */
 export function EquationFitView(props: RecordViewProps<EquationFit>): ReactElement {
   const { record } = props

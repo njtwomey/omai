@@ -40,6 +40,7 @@ export interface ParetoFront {
  * @returns The record.
  * @throws OmaiError `shape` when a family's columns differ in length; `value` when a front index or the chosen
  *   candidate is not a candidate.
+ * @index function Record of a Pareto front.
  * @example
  * ```ts
  * import { paretoFront } from 'omai-engine/exposition'

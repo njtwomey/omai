@@ -374,6 +374,7 @@ export interface TrimapHyper {
  * (`optimiser`: `'dbd'` or any of the `optimisers` table). The embedding is on the tape at every step; new rows are
  * placed by their nearest training rows.
  *
+ * @index estimator TriMap embedding from triplets.
  * @example
  * ```ts
  * import { trimap } from 'omai-engine/manifold'

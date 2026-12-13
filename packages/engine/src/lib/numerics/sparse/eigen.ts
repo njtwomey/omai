@@ -212,6 +212,7 @@ export interface ArnoldiState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry; `shape` unless the start vector is a
  *   vector, and `not-differentiable` for a traced value.
+ * @index algorithm Arnoldi Krylov basis.
  * @example
  * ```ts
  * import { arnoldiAlgorithm } from 'omai-engine/numerics/sparse'
@@ -578,6 +579,7 @@ function gramOf(op: LinearOperator): {
  * @param options - Tolerance.
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the matrix has a NaN or infinite entry.
+ * @index algorithm Largest singular triplets.
  * @example
  * ```ts
  * import { svdsAlgorithm } from 'omai-engine/numerics/sparse'

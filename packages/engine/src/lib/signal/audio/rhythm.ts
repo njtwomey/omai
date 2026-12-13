@@ -144,6 +144,7 @@ export function peakPick(x: ArrayLike<number>, options: PeakPickOptions): number
  * @param options - Onset strength options.
  * @returns Onset frame indices.
  * @concept onset-detection
+ * @index function Onset detection.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -296,6 +297,7 @@ export function tempo(envelope: ArrayLike<number>, options: TempoOptions = {}): 
  * @param options - Onset and tempo options, tightness (default 100), trimming (default true) and a fixed bpm.
  * @returns The tempo and the beat frames.
  * @concept beat-tracking
+ * @index function Beat tracking by dynamic programming.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'

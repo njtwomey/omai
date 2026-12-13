@@ -19,6 +19,7 @@ import { type Layer, layer } from './plot.ts'
  * @param y - The points' y.
  * @param options - The hexagons' radius (default a 30th of the x range), log colouring and colour mode.
  * @returns The layer, with the bins' counts in its series' data.
+ * @index function Hexagonal binning layer.
  * @example
  * ```ts
  * import { hexbin } from 'omai-render/charts'

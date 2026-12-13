@@ -160,6 +160,7 @@ export const eliminationOrderContract: Contract<EliminationState, EliminationPat
  * @returns The algorithm; it is done when every variable is eliminated.
  * @throws OmaiError with code `value` for an order that is not a permutation of the variables.
  * @concept elimination-orderings
+ * @index algorithm Greedy elimination ordering.
  * @example
  * ```ts
  * import { eliminationOrderAlgorithm, undirectedGraph } from 'omai-engine/pgm'
@@ -335,6 +336,7 @@ export const cardinalitySearchContract: Contract<CardinalitySearchState, Cardina
  * @param graph - The graph.
  * @returns The algorithm; it is done when every vertex is visited.
  * @concept triangulation
+ * @index algorithm Maximum cardinality search.
  * @example
  * ```ts
  * import { maximumCardinalitySearchAlgorithm, undirectedGraph } from 'omai-engine/pgm'

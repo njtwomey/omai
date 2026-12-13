@@ -61,6 +61,7 @@ export interface EssentialRansacOptions {
  * @param options - Threshold, trials, stopping probability and key.
  * @returns The algorithm (state: `bestModel` is the essential matrix, `bestInliers` the indices).
  * @concept essential-matrix
+ * @index algorithm Essential matrix by RANSAC.
  * @example
  * ```ts
  * import { essentialRansacAlgorithm } from 'omai-engine/vision'
@@ -215,6 +216,7 @@ export type BundleState = RefinementState<BundleGeometry>
  * @returns The algorithm; read `state.decoded` for the poses and points, `state.rms` for the error in pixels.
  * @throws OmaiError with code `value` if the observations do not match the cameras and points.
  * @concept bundle-adjustment
+ * @index algorithm Bundle adjustment.
  * @example
  * ```ts
  * import { bundleAdjustmentAlgorithm, projectPoints } from 'omai-engine/vision'

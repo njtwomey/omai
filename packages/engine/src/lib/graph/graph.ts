@@ -186,6 +186,7 @@ export function graph(edges: readonly EdgeInput[], options: GraphOptions = {}): 
  * @param edges - `[u, v]`, `[u, v, weight]` or edge objects.
  * @param options - As for {@link graph}.
  * @returns The directed graph.
+ * @index function Build a directed graph (NetworkX DiGraph(edges)): graph with directed: true.
  * @example
  * ```ts
  * import { digraph, successors } from 'omai-engine/graph'

@@ -361,6 +361,7 @@ export interface RandomWalkAdaptationRunOptions extends RandomWalkAdaptationOpti
  * @throws OmaiError with code `value` unless 0 < targetAcceptance < 1.
  * @concept adaptive-metropolis
  * @reference C. Andrieu and J. Thoms, A tutorial on adaptive MCMC (Statistics and Computing 2008).
+ * @index algorithm Random-walk Metropolis warm-up.
  * @example
  * ```ts
  * import { banana, randomWalkAdaptationAlgorithm } from 'omai-engine/sampling'

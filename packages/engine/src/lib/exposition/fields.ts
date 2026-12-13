@@ -52,6 +52,7 @@ export interface VectorField {
  * @returns The record.
  * @throws OmaiError `shape` when a component grid does not match the coordinates; `value` when a fixed point or a
  *   nullcline point is not finite.
+ * @index function Record of a vector field.
  * @example
  * ```ts
  * import { vectorFieldRecord } from 'omai-engine/exposition'
@@ -87,6 +88,7 @@ export function vectorFieldRecord(record: Omit<VectorField, 'kind'>): VectorFiel
  * @param y - The grid's y coordinates.
  * @param extra - Names, nullclines and fixed points to carry.
  * @returns The record.
+ * @index function Sample a vector field on a grid as a record.
  * @example
  * ```ts
  * import { sampleVectorField } from 'omai-engine/exposition'

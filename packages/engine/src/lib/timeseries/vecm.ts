@@ -369,6 +369,7 @@ export interface VecmSolveOptions extends VecmOptions {
  * @param problem - The data from {@link vecmProblem}.
  * @param options - The solver and tolerance.
  * @returns The algorithm.
+ * @index algorithm Fit a vector error correction model.
  * @example
  * ```ts
  * import { vecmAlgorithm, vecmProblem } from 'omai-engine/timeseries'
@@ -415,6 +416,7 @@ export function vecmAlgorithm(problem: VecmProblem, options: VecmSolveOptions = 
  * @param y - The series as rows `[time][series]`.
  * @param options - Lags, rank, deterministic terms, solver.
  * @returns The fitted model.
+ * @index function Fit a vector error-correction model by maximum likelihood (statsmodels VECM(...).fit()).
  * @example
  * ```ts
  * import { vecmFit } from 'omai-engine/timeseries'
@@ -464,6 +466,7 @@ export function vecmVarRepresentation(
  * @param steps - How many steps ahead.
  * @param alpha - The significance level of the intervals (default 0.05).
  * @returns Means and bounds, `[step][series]`.
+ * @index function Forecast steps ahead.
  * @example
  * ```ts
  * import { vecmFit, vecmForecast } from 'omai-engine/timeseries'

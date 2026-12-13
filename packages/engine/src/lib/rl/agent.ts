@@ -94,6 +94,7 @@ export function greedyPolicyOf<G, O, A>(agent: Agent<G, O, A>, state: G): Policy
  * @param name - The agent's name (default `'policy'`).
  * @returns The agent; its state is `null`.
  * @concept agents
+ * @index agent Agent following a fixed policy.
  * @example
  * ```ts
  * import { policyAgent } from 'omai-engine/rl'

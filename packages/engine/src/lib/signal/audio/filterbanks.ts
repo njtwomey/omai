@@ -55,6 +55,7 @@ export interface MelFilterOptions {
  * @param options - Number of filters, band edges, formula and normalisation.
  * @returns The weights `[nMels, nfft / 2 + 1]`.
  * @concept mel-filter-bank
+ * @index function The mel filter bank.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'

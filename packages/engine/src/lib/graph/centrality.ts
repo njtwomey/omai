@@ -38,6 +38,7 @@ import { IndexedQueue } from './structures.ts'
  * @param options - `direction`: total degree (`'both'`, default), `'in'` or `'out'`.
  * @returns The centrality of each node.
  * @concept centrality
+ * @index function Degree centrality: the degree divided by n - 1.
  * @example
  * ```ts
  * import { degreeCentrality, starGraph } from 'omai-engine/graph'
@@ -182,6 +183,7 @@ class SingleSource {
  * @param options - `weighted` (default false: hop counts) and `wfImproved` (default true).
  * @returns The centrality of each node.
  * @concept centrality
+ * @index function Closeness centrality.
  * @example
  * ```ts
  * import { closenessCentrality, pathGraph } from 'omai-engine/graph'
@@ -411,6 +413,7 @@ export function betweennessAlgorithm(
  * @param options - `normalized` (default true), `weighted`, and `sources` or `samples` with a `key`.
  * @returns The algorithm; its scores are per edge, in edge order.
  * @concept centrality
+ * @index algorithm Edge betweenness centrality (Brandes).
  * @example
  * ```ts
  * import { edgeBetweennessAlgorithm, pathGraph } from 'omai-engine/graph'
@@ -436,6 +439,7 @@ export function edgeBetweennessAlgorithm(
  * @returns The centrality of each node.
  * @concept centrality
  * @reference U. Brandes, A faster algorithm for betweenness centrality, J. Math. Sociology 25 (2001).
+ * @index function Betweenness centrality by Brandes' algorithm.
  * @example
  * ```ts
  * import { betweennessCentrality, pathGraph } from 'omai-engine/graph'
@@ -528,6 +532,7 @@ export interface PowerOptions extends GraphRunOptions {
  * @param options - `tol` (default 1e-6), `weighted` (default false) and a start vector.
  * @returns The algorithm.
  * @concept centrality
+ * @index algorithm Eigenvector centrality by power iteration.
  * @example
  * ```ts
  * import { cycleGraph, eigenvectorCentralityAlgorithm } from 'omai-engine/graph'
@@ -607,6 +612,7 @@ export interface KatzOptions extends PowerOptions {
  * @param options - `alpha` (default 0.1), `beta` (default 1), `tol` (default 1e-6) and `weighted` (default false).
  * @returns The algorithm (the state's vector is not yet normalised).
  * @concept centrality
+ * @index algorithm Katz centrality.
  * @example
  * ```ts
  * import { katzCentralityAlgorithm, pathGraph } from 'omai-engine/graph'
@@ -696,6 +702,7 @@ function distribution(n: number, v: ArrayLike<number> | undefined, name: string)
  *   (default true).
  * @returns The algorithm.
  * @concept pagerank
+ * @index algorithm PageRank as a traced power iteration.
  * @example
  * ```ts
  * import { cycleGraph, pagerankAlgorithm } from 'omai-engine/graph'
@@ -793,6 +800,7 @@ export interface HitsResult {
  * @param options - `tol` (default 1e-8), `weighted` (default true) and a start vector for the hubs.
  * @returns The algorithm (the state's `x` holds the hubs, `authorities` the authorities).
  * @concept hits
+ * @index algorithm HITS hubs and authorities.
  * @example
  * ```ts
  * import { digraph, hitsAlgorithm } from 'omai-engine/graph'

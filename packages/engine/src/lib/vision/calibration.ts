@@ -110,6 +110,7 @@ function zhangPose(h: MutableRows, k: MutableRows): Pose {
  * @returns The RMS error, camera matrix, distortion and poses.
  * @throws OmaiError with code `value` for fewer than two views or a non-planar target.
  * @concept camera-calibration
+ * @index function Calibrate a camera from views of a planar target.
  * @example
  * ```ts
  * import { calibrateCamera, projectPoints } from 'omai-engine/vision'
@@ -224,6 +225,7 @@ export type CalibrationState = RefinementState<Calibration>
  * @returns The algorithm; read `state.decoded` for the camera matrix, distortion and poses, `state.rms` for the error.
  * @throws OmaiError with code `value` for fewer than two views or a non-planar target.
  * @concept camera-calibration
+ * @index algorithm Zhang camera calibration.
  * @example
  * ```ts
  * import { calibrationAlgorithm, projectPoints } from 'omai-engine/vision'
@@ -278,6 +280,7 @@ export interface StereoRectification {
  * @param T - The translation, x2 = R x1 + T.
  * @returns R1, R2, P1, P2 and Q.
  * @concept stereo-rectification
+ * @index function Rectify a calibrated stereo pair.
  * @example
  * ```ts
  * import { stereoRectify } from 'omai-engine/vision'

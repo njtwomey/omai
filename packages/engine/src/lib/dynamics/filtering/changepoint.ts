@@ -178,6 +178,7 @@ const EMPTY_HISTORY: BocpdHistory = {
  * @returns The algorithm; it is done after the last observation.
  * @throws OmaiError with code `value` for a constant hazard outside (0, 1) or a model with an invalid prior.
  * @concept bayesian-changepoint-detection
+ * @index algorithm Bayesian online changepoint detection.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -284,6 +285,7 @@ export function bocpdAlgorithm(
  * @returns Run-length posteriors, MAP run lengths, change probabilities, predictives and the evidence.
  * @throws OmaiError with code `value` for a constant hazard outside (0, 1).
  * @concept bayesian-changepoint-detection
+ * @index function Bayesian online changepoint detection over a whole series.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -326,6 +328,7 @@ export interface MapChangepoint {
  * @param threshold - The probability the most probable run length must reach (default 0.5).
  * @returns The changepoints in the order they were detected.
  * @concept bayesian-changepoint-detection
+ * @index function Changepoints from the run-length posterior, thresholded.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -405,6 +408,7 @@ export const peltContract: Contract<PeltState, PeltPath> = defineContract({
  * @returns The algorithm; it is done after the last candidate end.
  * @throws OmaiError with code `value` when the series is shorter than one minimum segment.
  * @concept changepoint-detection
+ * @index algorithm PELT optimal changepoint detection.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -512,6 +516,7 @@ export function peltSegments(state: Pick<PeltState, 'last'>, n: number): number[
  * @returns The segment end indices (sorted, the last is n), as ruptures reports them.
  * @throws OmaiError with code `value` when the series is shorter than one minimum segment.
  * @concept changepoint-detection
+ * @index function PELT, pruned exact linear time optimal partitioning.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -570,6 +575,7 @@ export const binsegContract: Contract<BinsegState, BinsegPath> = defineContract(
  * @returns The algorithm; its state's `bkps` are the segment ends.
  * @throws OmaiError with code `value` without a stopping rule.
  * @concept changepoint-detection
+ * @index algorithm Changepoint detection by binary segmentation.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -654,6 +660,7 @@ export function binarySegmentationAlgorithm(
  * @returns The segment end indices (sorted, the last is n).
  * @throws OmaiError with code `value` without a stopping rule.
  * @concept changepoint-detection
+ * @index function Binary segmentation.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'

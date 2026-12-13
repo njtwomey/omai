@@ -247,6 +247,7 @@ export interface ReinforceOptions extends PolicyGradientOptions {
  * @returns The agent.
  * @concept policy-gradient
  * @reference Williams (1992), Simple statistical gradient-following algorithms for connectionist reinforcement learning.
+ * @index agent REINFORCE policy gradient.
  * @example
  * ```ts
  * import { reinforce } from 'omai-engine/agents'
@@ -388,6 +389,7 @@ export interface A2cOptions extends PolicyGradientOptions {
  * @returns The agent.
  * @concept actor-critic
  * @reference Mnih et al. (2016), Asynchronous methods for deep reinforcement learning.
+ * @index agent Advantage actor-critic (A2C).
  * @example
  * ```ts
  * import { a2c } from 'omai-engine/agents'
@@ -564,6 +566,7 @@ export interface TrpoOptions extends PolicyGradientOptions, TrpoStepOptions {
  * @returns The agent.
  * @concept policy-gradient
  * @reference Schulman, Levine, Moritz, Jordan and Abbeel (2015), Trust region policy optimization.
+ * @index agent Trust region policy optimisation.
  * @example
  * ```ts
  * import { trpo } from 'omai-engine/agents'

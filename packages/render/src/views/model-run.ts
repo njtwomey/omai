@@ -166,6 +166,7 @@ export function modelRunOverlay(
  * @param record - The record.
  * @param options - `tex`, as for {@link modelRunOverlay}.
  * @returns One overlay per step.
+ * @index function Play a network's recorded activations on its diagram.
  * @example
  * ```ts
  * import { modelRun } from 'omai-engine/exposition'

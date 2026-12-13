@@ -30,6 +30,7 @@ export interface HogDetector {
  * @param options - HOG options.
  * @returns The descriptors.
  * @concept hog
+ * @index function HOG descriptors of windows.
  * @example
  * ```ts
  * import { hogFeatures } from 'omai-engine/vision'

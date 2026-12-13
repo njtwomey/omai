@@ -27,6 +27,7 @@ export interface StateSequence {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a posterior row, the paths or the observations do not match.
+ * @index function Record of a state sequence.
  * @example
  * ```ts
  * import { stateSequence } from 'omai-engine/exposition'

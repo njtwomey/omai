@@ -151,6 +151,7 @@ function projections(d: Design, yv: Value, floatingMean: boolean): { yc: Value; 
  * @returns The periodogram at each frequency.
  * @throws OmaiError with code `value` for invalid weights, `shape` for mismatched lengths.
  * @concept lomb-scargle
+ * @index function The Lomb-Scargle periodogram of unevenly sampled data.
  * @example
  * ```ts
  * import { lombScargle } from 'omai-engine/signal'

@@ -117,6 +117,7 @@ function finish(score: Value, options: OverlapOptions): Value {
  *   class weights and reduction.
  * @returns The loss, differentiable in the input.
  * @concept segmentation
+ * @index function Soft Dice loss.
  * @example
  * ```ts
  * import { dice } from 'omai-engine/losses'
@@ -143,6 +144,7 @@ export function dice(
  * @param target - Class indices `[N, ...]` or one-hot targets `[N, ..., C]`.
  * @param options - alpha (default 0.5, weights FP), beta (default 0.5, weights FN) and the overlap options.
  * @returns The loss, differentiable in the input.
+ * @index function Tversky loss.
  * @example
  * ```ts
  * import { tversky } from 'omai-engine/losses'
@@ -263,6 +265,7 @@ function lovaszHingeRows(x: Value, y: Value, keep: Value | undefined): Value {
  * @param labels - Class indices `[N, ...]`.
  * @param options - classes ('present', default, or 'all'), perImage (default false) and ignoreIndex.
  * @returns The loss, differentiable in the probabilities.
+ * @index function Lovasz-softmax loss.
  * @example
  * ```ts
  * import { lovaszSoftmax } from 'omai-engine/losses'

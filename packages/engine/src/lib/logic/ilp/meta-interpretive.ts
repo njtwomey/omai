@@ -407,6 +407,7 @@ function metagolMachine(task: MilTask, options: MetagolOptions): Algorithm<Metag
  * @returns The algorithm.
  * @throws OmaiError with code `value` for no positives or an unknown metarule.
  * @concept meta-interpretive-learning
+ * @index algorithm Meta-interpretive learning (Metagol).
  * @example
  * ```ts
  * import { metagolAlgorithm } from 'omai-engine/logic/ilp'
@@ -707,6 +708,7 @@ function failureMachine(task: FailureTask, options: FailureOptions): Algorithm<F
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a predicate not written `name/arity`.
  * @concept meta-interpretive-learning
+ * @index algorithm Learning from failures (Popper).
  * @example
  * ```ts
  * import { learnFromFailuresAlgorithm } from 'omai-engine/logic/ilp'

@@ -303,6 +303,7 @@ export interface AftFit {
  * @param hyper - `distribution`, `fitIntercept`, `solver`, `maxIter` and `level`.
  * @param run - Run options (`key`, `tracer`, `policy`, `parent`) to record the solver's steps.
  * @returns The fit.
+ * @index function Fit an accelerated failure time model by maximum likelihood.
  * @example
  * ```ts
  * import { aft, aftData } from 'omai-engine/survival'

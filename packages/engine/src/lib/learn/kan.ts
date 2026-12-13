@@ -389,6 +389,7 @@ function kanTrainer(kind: 'regressor' | 'classifier', changes: Partial<KanHyper>
  * (`basis`, `base`, `knots`, `optimiser`) included.
  *
  * @concept kolmogorov-arnold-networks
+ * @index estimator Kolmogorov-Arnold network regressor.
  * @example
  * ```ts
  * import { kanRegressor } from 'omai-engine/learn'
@@ -405,6 +406,7 @@ export const kanRegressor: KanEstimator = kanTrainer('regressor')
  * A Kolmogorov-Arnold classifier: a logit per class, trained by cross-entropy.
  *
  * @concept kolmogorov-arnold-networks
+ * @index estimator Kolmogorov-Arnold network classifier.
  * @example
  * ```ts
  * import { kanClassifier } from 'omai-engine/learn'

@@ -240,6 +240,7 @@ export interface SpellingOptions {
  * @returns The corrector.
  * @throws OmaiError with code `value` for an empty dictionary.
  * @concept spelling-correction
+ * @index function A noisy-channel spelling corrector over a dictionary with word counts.
  * @example
  * ```ts
  * import { spellingCorrector } from 'omai-engine/text'

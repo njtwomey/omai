@@ -257,6 +257,7 @@ export function repetitionCode(n: number): LinearCode {
  * @param options - `extended` for the [2^r, 2^r - 1 - r] code.
  * @returns The code.
  * @concept hamming-codes
+ * @index function Hamming error-correcting code.
  * @example
  * ```ts
  * import { hammingCode } from 'omai-engine/information'

@@ -5,13 +5,17 @@
 Animation: building timelines of frames from runs, sweeps and structure overlays (`sweepTimeline`, `runTimeline`, `structureTimeline`), easing and tweening between frames (`tweenTimeline`), and exporting a timeline as a self-playing SVG (`animatedSvg`), a GIF (`timelineFrames` then `encodeGif`) or a WebM video (`encodeWebm`, `canEncodeVideo`), all headless and dependency-free where possible.
 
 - function `animatedSvg`: A self-playing animated SVG from a timeline: `animatedSvg(timeline, { fps: 10 })`. `src/animation/svg.ts:44` `omai-render/animation`
-- function `canEncodeVideo`: Whether this browser can encode video: `canEncodeVideo()`. `src/animation/video.ts:152` `omai-render/animation`
+- function `canEncodeVideo`: Whether this browser can encode video: `canEncodeVideo()`. `src/animation/video.ts:153` `omai-render/animation`
 - function `encodeGif`: Pixel frames to GIF bytes, with no dependency: `encodeGif(frames, { fps: 10 })`. `src/animation/gif.ts:215` `omai-render/animation`
-- function `encodeWebm`: Pixel frames to WebM bytes in a browser: `await encodeWebm(frames, { fps: 30 })`. `src/animation/video.ts:255` `omai-render/animation`
-- function `runTimeline`: A timeline from the frame events of a run: `runTimeline(run)`. `src/animation/timeline.ts:191` `omai-render/animation`
-- function `structureTimeline`: A timeline of overlays on one structure: `structureTimeline(structure, overlays)`. `src/animation/timeline.ts:223` `omai-render/animation`
-- function `sweepTimeline`: A timeline from a parameter sweep: `sweepTimeline(values, (v) => scene)`. `src/animation/timeline.ts:159` `omai-render/animation`
-- function `timelineFrames`: Pixel frames of a timeline for GIF or video: `await timelineFrames(tl)`. `src/animation/frames.ts:81` `omai-render/animation`
-- function `tweenTimeline`: Add in-between frames to a timeline: `tweenTimeline(tl, 4)`. `src/animation/timeline.ts:127` `omai-render/animation`
+- function `encodeWebm`: Pixel frames to WebM bytes in a browser: `await encodeWebm(frames, { fps: 30 })`. `src/animation/video.ts:256` `omai-render/animation`
+- function `interpolateScene`: Tween between two scenes. `src/animation/timeline.ts:101` `omai-render/animation`
+- function `muxWebm`: Write encoded video frames into a WebM file. `src/animation/video.ts:82` `omai-render/animation`
+- function `rasteriseScene`: A scene as RGBA pixels, for GIF or video export. `src/animation/frames.ts:61` `omai-render/animation`
+- function `runTimeline`: A timeline from the frame events of a run: `runTimeline(run)`. `src/animation/timeline.ts:192` `omai-render/animation`
+- function `structureTimeline`: A timeline of overlays on one structure: `structureTimeline(structure, overlays)`. `src/animation/timeline.ts:224` `omai-render/animation`
+- function `sweepTimeline`: A timeline from a parameter sweep: `sweepTimeline(values, (v) => scene)`. `src/animation/timeline.ts:160` `omai-render/animation`
+- function `timelineFrames`: Pixel frames of a timeline for GIF or video: `await timelineFrames(tl)`. `src/animation/frames.ts:83` `omai-render/animation`
+- function `timelineScenes`: Every frame of an animation timeline as a scene. `src/animation/frames.ts:29` `omai-render/animation`
+- function `tweenTimeline`: Add in-between frames to a timeline: `tweenTimeline(tl, 4)`. `src/animation/timeline.ts:128` `omai-render/animation`
 
 - table `easings`: The easing curves of a timeline's tweens, by name: `easings.easeInOut` `src/animation/timeline.ts:28` `omai-render/animation`

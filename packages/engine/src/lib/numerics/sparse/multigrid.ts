@@ -384,6 +384,7 @@ const SCHEMA = channels({
  * @param b - The right-hand side.
  * @param options - The grids, smoother, sweeps, cycle shape, start and tolerances.
  * @returns The algorithm, named `two-grid`, `v-cycle` or `w-cycle`.
+ * @index algorithm Multigrid cycles.
  * @example
  * ```ts
  * import { multigridAlgorithm, poisson1d } from 'omai-engine/numerics/sparse'

@@ -55,6 +55,7 @@ import { uciRegression } from './_uci.ts'
  *
  * @returns The dataset: features `x`, the target or targets `y`, and their names.
  * @concept datasets
+ * @index dataset Concrete compressive strength data.
  * @example
  * ```ts
  * import { concreteStrength } from 'omai-engine/datasets'

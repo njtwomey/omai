@@ -74,6 +74,7 @@ export interface DecisionSurface {
  * @param surface - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a grid does not match x and y, or a step's rows do not match the record's rows.
+ * @index function Record of a decision surface over steps.
  * @example
  * ```ts
  * import { decisionSurface } from 'omai-engine/exposition'

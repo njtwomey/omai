@@ -113,6 +113,7 @@ const ALIASES: Readonly<Record<string, string>> = {
  * @returns The window `[n]`.
  * @throws OmaiError with code `value` for an unknown name or missing parameters.
  * @concept window-functions
+ * @index function A window by specification.
  * @example
  * ```ts
  * import { getWindow } from 'omai-engine/signal'

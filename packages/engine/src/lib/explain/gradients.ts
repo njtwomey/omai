@@ -75,6 +75,7 @@ export function targetGradient(model: DifferentiableModel, x: TensorLike, target
  * @param options - target (default 0) and abs (default true).
  * @returns Attributions `[n, d]`.
  * @concept attribution
+ * @index function Gradient saliency attribution.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -102,6 +103,7 @@ export function saliency(
  * @param x - Inputs `[n, d]`.
  * @param options - target (default 0).
  * @returns Attributions `[n, d]`.
+ * @index function Input times gradient.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -260,6 +262,7 @@ export interface SmoothGradOptions {
  * @param x - Inputs `[n, d]`.
  * @param options - target, nSamples, stdev, squared and key.
  * @returns Attributions `[n, d]`.
+ * @index function SmoothGrad: gradients averaged over noisy inputs.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -302,6 +305,7 @@ export interface ExpectedGradientsOptions {
  * @param background - Baseline rows `[m, d]`.
  * @param options - target, nSamples and key.
  * @returns Attributions `[n, d]`.
+ * @index function Expected gradients.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -357,6 +361,7 @@ export interface DeepLiftLayer {
  * @param x - Inputs `[n, d]`.
  * @param options - target (default 0) and baseline (default zeros).
  * @returns Attributions `[n, d]`.
+ * @index function DeepLIFT attribution.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -433,6 +438,7 @@ export interface GradientShapOptions {
  * @param background - Baseline rows `[m, d]`.
  * @param options - target, nSamples, stdev and key.
  * @returns Attributions `[n, d]`.
+ * @index function GradientSHAP: expected gradients with noise on the inputs.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -632,6 +638,7 @@ export function deconvolution(
  * @param x - Inputs.
  * @param options - target (default 0) and relu (default true; false keeps negative evidence).
  * @returns The maps `[n, h, w]` (or `[n, 1, l]`) as nested arrays.
+ * @index function Grad-CAM class activation map.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -741,6 +748,7 @@ export type LrpRule =
  * @param x - Inputs `[n, d]`.
  * @param options - target (default 0) and the rule of dense layers without their own (default epsilon).
  * @returns Relevances `[n, d]`.
+ * @index function Layer-wise relevance propagation for dense networks.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

@@ -259,6 +259,7 @@ const LOG_UPDATE_CLIP = 0.35
  * @concept chees-hmc
  * @reference M. D. Hoffman, A. Radul and P. Sountsov, An adaptive-MCMC scheme for setting trajectory lengths in Hamiltonian Monte
  *   Carlo (AISTATS 2021).
+ * @index algorithm ChEES-HMC warm-up adaptation.
  * @example
  * ```ts
  * import { cheesAdaptationAlgorithm, cheesAdaptationResult, numericTarget } from 'omai-engine/sampling'

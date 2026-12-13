@@ -12,6 +12,7 @@ import { type Run, RunSchema, type TraceEvent } from './events.ts'
  *
  * @param run - The run.
  * @returns JSON text.
+ * @index function Serialise a run to JSON text for files, workers or the network.
  * @example
  * ```ts
  * import { exportRun } from 'omai-engine/trace'
@@ -28,6 +29,7 @@ export function exportRun(run: Run): string {
  * @param input - JSON text or a parsed value.
  * @returns The validated run.
  * @throws OmaiError with code `schema` when the input is not a valid run.
+ * @index function Parse and validate a run from JSON text or an unknown value.
  * @example
  * ```ts
  * import { parseRun } from 'omai-engine/trace'
@@ -52,6 +54,7 @@ export type ReplayHandlers = {
  * @param run - The run.
  * @param handlers - A callback per event type.
  * @returns Nothing.
+ * @index function Feed a recorded run's events, in order, to handlers.
  * @example
  * ```ts
  * import { replay } from 'omai-engine/trace'
@@ -74,6 +77,7 @@ export function replay(run: Run, handlers: ReplayHandlers): void {
  *
  * @param runs - The runs.
  * @returns One run holding all events in order.
+ * @index function Concatenate runs (for example several seeds of one experiment) into one trace.
  * @example
  * ```ts
  * import { mergeRuns } from 'omai-engine/trace'

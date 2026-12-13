@@ -93,6 +93,7 @@ function fitRows(
  * @throws OmaiError `value` when `h` is below the number of coefficients or above the number of rows.
  * @reference P. Rousseeuw and K. Van Driessen, Computing LTS regression for large data sets, Data Mining and
  * Knowledge Discovery 12 (2006); P. Rousseeuw, Least median of squares regression, JASA 79 (1984).
+ * @index algorithm FAST-LTS least trimmed squares.
  * @example
  * ```ts
  * import { designOf, ltsAlgorithm } from 'omai-engine/linear'

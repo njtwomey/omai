@@ -91,6 +91,7 @@ const smoothBinary = (y: Value, eps: number | undefined): Value =>
  * @param target - Targets in [0, 1].
  * @param options - labelSmoothing (as {@link binaryCrossEntropyWithLogits}), reduction and weights.
  * @returns The loss, differentiable.
+ * @index function Binary cross-entropy on probabilities, with log clamped at -100 as torch does.
  * @example
  * ```ts
  * import { binaryCrossEntropy } from 'omai-engine/losses'
@@ -121,6 +122,7 @@ export function binaryCrossEntropy(
  * @param options - alpha (default 0.25; negative disables it), gamma (default 2), reduction and weights.
  * @returns The loss, differentiable.
  * @concept losses
+ * @index function Sigmoid focal loss.
  * @example
  * ```ts
  * import { focal } from 'omai-engine/losses'
@@ -283,6 +285,7 @@ export function crossEntropy(logits: TensorLike, target: TensorLike, options: Cr
  * @param target - Class indices `[...]`.
  * @param options - Class weights, ignore index and reduction (a weighted mean divides by the kept targets' weights).
  * @returns The loss, differentiable in the log-probabilities.
+ * @index function Negative log-likelihood of class targets from log-probabilities.
  * @example
  * ```ts
  * import { nllLoss } from 'omai-engine/losses'
@@ -336,6 +339,7 @@ function classProbabilities(
  * @param options - q in (0, 1] (default 0.7) and reduction.
  * @returns The loss, differentiable in the logits.
  * @concept noise-robust-losses
+ * @index function Generalised cross-entropy.
  * @example
  * ```ts
  * import { generalisedCrossEntropy } from 'omai-engine/losses'
@@ -393,6 +397,7 @@ export function truncatedCrossEntropy(
  * @param target - Class indices `[...]`.
  * @param options - alpha (default 0.1), beta (default 1), the log of the clipped zero, A (default log 1e-4) and reduction.
  * @returns The loss, differentiable in the logits.
+ * @index function Symmetric cross-entropy.
  * @example
  * ```ts
  * import { symmetricCrossEntropy } from 'omai-engine/losses'

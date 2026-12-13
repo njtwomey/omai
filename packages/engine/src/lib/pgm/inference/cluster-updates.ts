@@ -262,6 +262,7 @@ export interface PottsState {
  * @param update - The update rule.
  * @param options - Lattice side, states, coupling, start.
  * @returns The algorithm.
+ * @index algorithm Sample a Potts or Ising model.
  * @example
  * ```ts
  * import { pottsSamplerAlgorithm } from 'omai-engine/pgm'

@@ -36,6 +36,7 @@ const WORD = /[\p{L}\p{N}_+/-]+/gu
  * @param options - The stop words, the longest phrase and the shortest word.
  * @returns The distinct candidate phrases, best first (ties by first occurrence).
  * @concept keyword-extraction
+ * @index function RAKE: rapid automatic keyword extraction.
  * @example
  * ```ts
  * import { rake } from 'omai-engine/text'
@@ -139,6 +140,7 @@ export function textRankGraph(tokens: readonly string[], options: TextRankGraphO
  * @param options - The graph options, the damping `alpha` (default 0.85), `topK` (default 10) and `merge`.
  * @returns The ranked words, and the merged phrases when asked.
  * @concept keyword-extraction
+ * @index function TextRank keywords.
  * @example
  * ```ts
  * import { textRank } from 'omai-engine/text'

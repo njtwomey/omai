@@ -395,6 +395,7 @@ function candidateImbalanceForUnit(
  * @param covariates - 1-D vector or 2-D matrix of discrete covariate levels for the $n$ sequential arrivals.
  * @param options - `nArms` (default `2`), `pBiased` (default `0.8`) and covariate `weights`.
  * @returns A stepped `Algorithm<MinimizationState>` advancing one unit arrival per step; run it for `n` steps.
+ * @index algorithm Minimisation randomisation for trials.
  * @example
  * ```ts
  * import { minimizationAlgorithm } from 'omai-engine/stats'
@@ -827,6 +828,7 @@ export function fullFactorialDesign(levels: number | readonly number[], options:
  * @param levels - Number of two-level factors $k$ or array of factor level counts.
  * @param options - Coding options.
  * @returns Design matrix `Tensor` of shape `[nRuns, k]`.
+ * @index function Full factorial experimental design.
  * @example
  * ```ts
  * import { fullFactorial } from 'omai-engine/stats'
@@ -1074,6 +1076,7 @@ export function fractionalFactorialDesign(
  * @param k - Total number of factors.
  * @param generators - Array of $p$ generator specifications.
  * @returns Fractional factorial design matrix and alias structure.
+ * @index function Fractional factorial experimental design.
  * @example
  * ```ts
  * import { fractionalFactorial } from 'omai-engine/stats'
@@ -1096,6 +1099,7 @@ export function fractionalFactorial(
  * @param options - Optional PRNG `key` for randomizing rows, columns, and symbols.
  * @returns An `int32` tensor of shape `[n, n]` with entries in `0 .. n - 1`.
  * @throws OmaiError with code `value` if `n < 1`.
+ * @index function Latin square experimental design.
  * @example
  * ```ts
  * import { latinSquareDesign } from 'omai-engine/stats'
@@ -1167,6 +1171,7 @@ export interface OneWayAnovaResult extends TestResult {
  * @param options - Optional confidence `level`.
  * @returns `OneWayAnovaResult` (`TestResult` plus ANOVA table and effect sizes).
  * @throws OmaiError with code `value` if fewer than 2 groups or total degrees of freedom $N - k < 1$.
+ * @index function One-way analysis of variance.
  * @example
  * ```ts
  * import { oneWayAnova } from 'omai-engine/stats'
@@ -1340,6 +1345,7 @@ function combineDesignBlocks(
  * @param options - `ssType` (`'I'`, `'II'`, or `'III'`, default `'III'`), and `interaction` (default `true`).
  * @returns `TwoWayAnovaResult` with `factorA`, `factorB`, optional `interaction`, `residual`, `total`, and $R^2$.
  * @throws OmaiError with code `shape` or `value` if a factor has fewer than 2 levels or residual degrees of freedom $< 1$.
+ * @index function Two-way analysis of variance.
  * @example
  * ```ts
  * import { twoWayAnova } from 'omai-engine/stats'

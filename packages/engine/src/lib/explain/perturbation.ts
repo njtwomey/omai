@@ -48,6 +48,7 @@ export interface FeatureAblationOptions {
  * @param x - Inputs `[n, d]`.
  * @param options - target, baseline and featureMask.
  * @returns Attributions `[n][d]`.
+ * @index function Feature ablation.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -99,6 +100,7 @@ export interface OcclusionOptions {
  * @param x - Inputs `[n, prod(shape)]`.
  * @param options - shape, window, strides, baseline and target.
  * @returns Attributions `[n][prod(shape)]`.
+ * @index function Attribution by occluding windows of the input.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -202,6 +204,7 @@ function riseMask(key: Key, h: number, w: number, s: number, p: number): Float64
  * @param x - Images `[n, h * w]`.
  * @param options - shape, nMasks, cells, keep, baseline, target and key.
  * @returns Saliency maps `[n][h * w]`.
+ * @index function RISE (Petsiuk, Das and Saenko 2018): randomised input sampling for explanation.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -283,6 +286,7 @@ export interface MorrisResult {
  * @param bounds - The box, `[low, high]` per feature.
  * @param options - nTrajectories, levels, target and key.
  * @returns mu, mu*, sigma and every effect.
+ * @index function Morris elementary effects: a global screening of a model over a box.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

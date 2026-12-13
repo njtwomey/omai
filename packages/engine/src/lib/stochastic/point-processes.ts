@@ -167,6 +167,7 @@ function draw(key: Key, rate: number): number {
  * @returns The algorithm; its state is an {@link EventState} (the events are a linked list, `historyArray` reads them).
  * @throws OmaiError with code `value` for a rate that is not positive or a horizon that is not.
  * @concept poisson-process
+ * @index algorithm Poisson process.
  * @example
  * ```ts
  * import { key } from 'omai-engine/random'
@@ -221,6 +222,7 @@ export function poissonProcess(key: Key, rate: number, horizon: number, options:
  * @returns The algorithm; its state is an {@link EventState}.
  * @throws OmaiError with code `value` when the bound is not positive; stepping throws when the intensity exceeds it.
  * @concept poisson-process
+ * @index algorithm Lewis-Shedler thinning.
  * @example
  * ```ts
  * import { key } from 'omai-engine/random'
@@ -318,6 +320,7 @@ export function countingProcess(events: ArrayLike<number>, times: ArrayLike<numb
  * @param horizon - T.
  * @returns The algorithm; its state is an {@link EventState}.
  * @concept renewal-process
+ * @index algorithm Renewal process.
  * @example
  * ```ts
  * import { gamma } from 'omai-engine/dists'
@@ -438,6 +441,7 @@ function hawkesNumbers(p: HawkesParams): { mu: number; alpha: number; beta: numb
  * @returns The algorithm; its state is an {@link EventState}.
  * @throws OmaiError with code `value` unless mu > 0, alpha >= 0 and beta > 0.
  * @concept hawkes-process
+ * @index algorithm Hawkes process by thinning.
  * @example
  * ```ts
  * import { key } from 'omai-engine/random'
@@ -577,6 +581,7 @@ export interface HawkesEmState {
  * @concept hawkes-process
  * @reference A. Veen and F. P. Schoenberg, Estimation of space-time branching process models in seismology using an
  *   EM-type algorithm, JASA 103 (2008).
+ * @index algorithm EM for a Hawkes process.
  * @example
  * ```ts
  * import { hawkesEmAlgorithm } from 'omai-engine/stochastic'

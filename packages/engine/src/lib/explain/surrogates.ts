@@ -123,6 +123,7 @@ function forwardSelection(m: MatrixView, y: Float64Array, w: Float64Array, k: nu
  * @param options - kernelWidth, nFeatures, featureSelection and alpha.
  * @returns The explanation.
  * @concept local-surrogates
+ * @index function Fit LIME's local explanation to a given neighbourhood.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -591,6 +592,7 @@ function anchorsRun(
  * @param options - threshold, beamSize, delta, epsilon, batchSize, maxSamples, bins, maxLength and key.
  * @returns The algorithm, at most `maxLength` steps.
  * @concept rule-explanations
+ * @index algorithm Anchors rule explanations.
  * @example
  * ```ts
  * import { anchorsAlgorithm } from 'omai-engine/explain'
@@ -622,6 +624,7 @@ export function anchorsAlgorithm(
  * @param training - Training rows `[n, d]`.
  * @param options - threshold, beamSize, delta, epsilon, batchSize, maxSamples, bins, maxLength, key and tracing.
  * @returns The anchor.
+ * @index function Anchor rule explaining one prediction.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -729,6 +732,7 @@ export function fidelity(
  * @param x - Data `[n, d]` (the region the surrogate should describe).
  * @param options - The tree options.
  * @returns The tree and its fidelity on the data.
+ * @index function A global surrogate of a model in one call.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

@@ -40,6 +40,7 @@ export interface MarginViewOptions extends ViewOptions {
  * @param record - The record.
  * @param options - Mode, figure, training rows, labels, columns, the decision surface and the frame budget.
  * @returns The frames.
+ * @index function Play an SVM's margin and support vectors over solver steps.
  */
 export function marginFrames(record: MarginRecord, options: MarginViewOptions = {}): ViewFrames {
   const surface = options.surface ?? record.surface

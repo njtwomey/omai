@@ -350,6 +350,7 @@ export const gam: IterativeEstimator<GamHyper, GamState, GamParams, GamVerbs> = 
  * covariates on the log odds. The labels are the two distinct values of `y`.
  *
  * @concept generalized-additive-models
+ * @index estimator Generalised additive model for two classes.
  * @example
  * ```ts
  * import { gamClassifier, s } from 'omai-engine/gam'

@@ -521,6 +521,7 @@ function throughSmooth(name: string): ModeSpec<GlmProblem, unknown, VectorParams
  * penalties, lasso and elastic net, are particular algorithms of `linear`). `irls` (Fisher scoring with step halving),
  * `newton` (the observed information), `bfgs`, `lbfgs`, `conjugateGradient`, `gradientDescent` and the stochastic `gradient` mode (an optimiser, a schedule and a batch size) all minimise the
  * same objective of a {@link GlmProblem} and yield the same fitted vector.
+ * @index table Solvers for a smooth penalised GLM.
  */
 export const glmSolvers: ModeTable<GlmProblem, VectorParams> = modes(
   {

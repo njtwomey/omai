@@ -347,6 +347,7 @@ export const mklContract: Contract<unknown, MklPath> = defineContract({
  * @param options - The ridge, the solver (a value of `smoothSolvers.space`) and the key.
  * @returns The algorithm; its state is the solver's, and its weights are `softmax(state.x)`.
  * @concept multiple-kernel-learning
+ * @index algorithm Multiple kernel learning.
  * @example
  * ```ts
  * import { mklAlgorithm } from 'omai-engine/kernel-methods'

@@ -123,6 +123,7 @@ export interface SmoResult {
  * @concept support-vector-machines
  * @reference R.-E. Fan, P.-H. Chen and C.-J. Lin, Working set selection using second order information for training
  * support vector machines (2005).
+ * @index algorithm Sequential minimal optimisation for SVMs.
  * @example
  * ```ts
  * import { smoAlgorithm } from 'omai-engine/optim'

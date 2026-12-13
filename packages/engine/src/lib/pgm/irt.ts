@@ -377,6 +377,7 @@ export interface IrtOptions {
  * @param problem - Responses and model.
  * @param options - The solver and tolerance.
  * @returns The algorithm.
+ * @index algorithm Fit an item response theory model.
  * @example
  * ```ts
  * import { irtAlgorithm } from 'omai-engine/pgm'

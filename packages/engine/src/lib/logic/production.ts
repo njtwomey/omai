@@ -331,6 +331,7 @@ export function resolveConflict(
  * @param options - Strategy, matcher and firing limit.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a fact containing variables.
+ * @index algorithm Production rule system.
  * @example
  * ```ts
  * import { productionRule, productionSystemAlgorithm } from 'omai-engine/logic'

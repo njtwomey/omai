@@ -172,6 +172,7 @@ export function makeChangingMaze(options: ChangingMazeOptions = {}): Env<Changin
  * steps, so the shortest path grows from 10 to 16 steps and the learnt path is blocked.
  *
  * @concept environments
+ * @index structure Maze that becomes blocked mid-training.
  * @example
  * ```ts
  * import { blockingMaze } from 'omai-engine/environments'
@@ -194,6 +195,7 @@ export const blockingMaze: EnvDefinition<ChangingMazeState, number, number> = {
  * path falls from 16 to 10 steps, while the long way learnt before stays open (so only exploration finds the shortcut).
  *
  * @concept environments
+ * @index structure Maze where a shortcut opens mid-training.
  * @example
  * ```ts
  * import { shortcutMaze } from 'omai-engine/environments'

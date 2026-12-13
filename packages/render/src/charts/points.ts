@@ -86,6 +86,7 @@ function coordinates(p: PointSet): { x: number[]; y: number[] } {
  * @param sets - The point sets.
  * @param options - Colour mode and the tab10 offset of the first group.
  * @returns The layer.
+ * @index function Scatter layer with group colours and bubble sizes.
  * @example
  * ```ts
  * import { points } from 'omai-render/charts'
@@ -204,6 +205,7 @@ interface RugApi {
  * @param values - The values.
  * @param options - Axis (default x), tick length in pixels (default 8), colour, opacity and colour mode.
  * @returns The layer.
+ * @index function Rug ticks along an axis.
  * @example
  * ```ts
  * import { rug } from 'omai-render/charts'
@@ -284,6 +286,7 @@ export function scatterChart(sets: readonly PointSet[], options: PlotOptions = {
  * @param data - The points and their errors (either may be absent).
  * @param options - Colour mode, a name, a colour and the caps' size in data units (default a 60th of the range).
  * @returns The layer.
+ * @index function Error bars in x and y.
  * @example
  * ```ts
  * import { errorBars } from 'omai-render/charts'

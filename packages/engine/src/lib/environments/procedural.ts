@@ -129,6 +129,7 @@ export function deadEnds(maze: Maze): number[] {
  * @returns The maze.
  * @throws OmaiError with code `value` for sizes below one cell.
  * @concept procedural-generation
+ * @index function Generate a maze from a key.
  * @example
  * ```ts
  * import { generateMaze } from 'omai-engine/environments'
@@ -407,6 +408,7 @@ const isDoorChar = (ch: string): boolean => ch >= 'A' && ch <= 'D'
  * @returns The environment.
  * @throws OmaiError with code `value` for index observations over unlimited levels.
  * @concept procedural-generation
+ * @index function Procedural maze family as an environment.
  * @example
  * ```ts
  * import { makeProcedural } from 'omai-engine/environments'
@@ -640,6 +642,7 @@ const levelOptions = {
  * range (`levelSeed`, `startLevel`, `numLevels`), for generalisation studies on held-out levels.
  *
  * @concept procedural-generation
+ * @index structure A new maze per episode.
  * @example
  * ```ts
  * import { proceduralMaze } from 'omai-engine/environments'
@@ -660,6 +663,7 @@ export const proceduralMaze: ProceduralDefinition = {
  * with its key, which lies before it (through the earlier doors), so the agent must fetch every key in turn.
  *
  * @concept procedural-generation
+ * @index structure Procedural key-and-door maze.
  * @example
  * ```ts
  * import { keyDoor } from 'omai-engine/environments'

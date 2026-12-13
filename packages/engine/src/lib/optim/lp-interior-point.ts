@@ -88,6 +88,7 @@ function independentRows(form: StandardForm, tol: number): { keep: number[]; inc
  * @returns The algorithm.
  * @concept interior-point-methods
  * @reference E. D. Andersen and K. D. Andersen, The MOSEK interior point optimizer for linear programming (2000).
+ * @index algorithm Interior-point linear programming.
  * @example
  * ```ts
  * import { lpInteriorPointAlgorithm, standardForm } from 'omai-engine/optim'

@@ -31,6 +31,7 @@ export interface ComponentStats {
  * @param options - connectivity 4 or 8 (default 8, OpenCV's).
  * @returns The count (with the background), labels, stats and centroids.
  * @concept connected-components
+ * @index function Connected components of a binary image with their statistics.
  * @example
  * ```ts
  * import { connectedComponentsWithStats } from 'omai-engine/vision'
@@ -151,6 +152,7 @@ export interface FloodFillState {
  * @throws OmaiError with code `value` for a seed outside the image or a negative tolerance, and `shape` for a mask of
  * the wrong shape.
  * @concept flood-fill
+ * @index algorithm Flood fill.
  * @example
  * ```ts
  * import { floodFillAlgorithm, floodFillResult } from 'omai-engine/vision'
@@ -354,6 +356,7 @@ export function floodFillResult(state: FloodFillState): FloodFillResult {
  * @param options - Tolerances, connectivity, fixed range and a barrier mask.
  * @returns The filled image, the region mask, its area and bounding box.
  * @concept flood-fill
+ * @index function Flood fill from a seed.
  * @example
  * ```ts
  * import { floodFill } from 'omai-engine/vision'

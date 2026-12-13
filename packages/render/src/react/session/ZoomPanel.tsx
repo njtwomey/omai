@@ -71,6 +71,7 @@ function readout(surface: DecisionSurface | undefined, at: readonly [number, num
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: zoomable grid with minimap and pixel inspector.
  */
 export function ZoomPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods

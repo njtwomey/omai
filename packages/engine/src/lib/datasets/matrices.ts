@@ -50,6 +50,7 @@ export interface LowRankOptions {
  * @param key - The random key.
  * @param options - Shape, effective rank and tail strength.
  * @returns The matrix `[nSamples, nFeatures]` and its singular values.
+ * @index dataset Mostly low-rank matrix.
  * @example
  * ```ts
  * import { makeLowRankMatrix } from 'omai-engine/datasets'
@@ -271,6 +272,7 @@ function labelsFromSizes(sizes: readonly number[]): number[] {
  * @param nClusters - The number of biclusters.
  * @param options - Noise, value range and shuffling.
  * @returns The matrix and its planted biclusters.
+ * @index dataset Matrix with planted biclusters.
  * @example
  * ```ts
  * import { makeBiclusters } from 'omai-engine/datasets'

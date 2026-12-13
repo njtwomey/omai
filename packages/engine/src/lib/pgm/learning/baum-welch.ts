@@ -315,6 +315,7 @@ function emStep(
  * @param options - Covariance type and prior (Gaussian), and the tolerance.
  * @returns The algorithm; run it with `runAlgorithm`.
  * @concept hidden-markov-models
+ * @index algorithm Baum-Welch (HMM EM).
  * @example
  * ```ts
  * import { learning } from 'omai-engine/pgm'

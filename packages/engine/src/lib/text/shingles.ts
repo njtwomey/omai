@@ -36,6 +36,7 @@ function pad<T>(items: readonly T[], n: number, p: Padding<T>): (T | string)[] {
  * @returns The n-grams, in order.
  * @throws OmaiError with code `value` for an order below 1.
  * @concept n-grams
+ * @index function The n-grams of a sequence.
  * @example
  * ```ts
  * import { ngrams } from 'omai-engine/text'

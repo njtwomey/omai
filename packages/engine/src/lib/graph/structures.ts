@@ -11,6 +11,7 @@ import { type Heap, heap, OmaiError } from '../base/index.ts'
  * The priority queue of best-first searches and of lazy-deletion Dijkstra and Prim.
  *
  * @concept priority-queues
+ * @index function A binary heap as a class, over heap from omai-engine/base.
  * @example
  * ```ts
  * import { BinaryHeap } from 'omai-engine/graph'
@@ -108,6 +109,7 @@ export class BinaryHeap<T> {
  * the forest behind Kruskal's and Boruvka's spanning trees and incremental connectivity.
  *
  * @concept union-find
+ * @index function Disjoint-set (union-find) structure.
  * @example
  * ```ts
  * import { UnionFind } from 'omai-engine/graph'

@@ -53,6 +53,7 @@ const solverOf = (o: FlowOptions): { method: OdeMethodName; rtol: number; atol: 
  * the integrator.
  * @returns The crossing times and states `[k, ...]`.
  * @concept poincare-section
+ * @index function A Poincare section.
  * @example
  * ```ts
  * import { poincareSection } from 'omai-engine/dynamics'
@@ -102,6 +103,7 @@ export interface LimitCycle {
  * @param options - The coordinate fixed by the phase condition (default 0), Newton iterations and the integrator.
  * @returns The orbit, period, multipliers and stability.
  * @concept limit-cycle
+ * @index function Find a periodic orbit by shooting.
  * @example
  * ```ts
  * import { limitCycle } from 'omai-engine/dynamics'
@@ -204,6 +206,7 @@ export interface LyapunovSpectrumOptions extends FlowOptions {
  * @param options - Duration, interval, transient, count and the integrator.
  * @returns The exponents, largest first, and their running estimates.
  * @concept lyapunov-exponent
+ * @index function The Lyapunov spectrum of a flow by Benettin's method.
  * @example
  * ```ts
  * import { lyapunovSpectrum } from 'omai-engine/dynamics'
@@ -272,6 +275,7 @@ export function lyapunovSpectrum(
  * @returns The embedded points.
  * @throws OmaiError with code `value` when the series is shorter than (m - 1) lag + 1.
  * @concept delay-embedding
+ * @index function Delay embedding of a scalar series.
  * @example
  * ```ts
  * import { delayEmbedding } from 'omai-engine/dynamics'
@@ -323,6 +327,7 @@ function sampleStd(x: readonly number[]): number {
  * @param options - Lag (default 1) and explicit radii.
  * @returns The dimension estimate and the curve it was fitted to.
  * @concept correlation-dimension
+ * @index function The correlation dimension of a time series by Grassberger and Procaccia.
  * @example
  * ```ts
  * import { correlationDimension } from 'omai-engine/dynamics'
@@ -845,6 +850,7 @@ function sumDot(v: Value, w: Float64Array): Value {
  * @param options - Step, number of steps, parameter range, direction, tolerance and tracing.
  * @returns The branch with stability, and the bifurcations found.
  * @concept bifurcation-continuation
+ * @index function Continue equilibria in a parameter, finding folds and Hopf points.
  * @example
  * ```ts
  * import { continueEquilibria } from 'omai-engine/dynamics'

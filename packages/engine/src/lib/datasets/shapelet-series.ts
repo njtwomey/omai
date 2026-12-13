@@ -24,6 +24,7 @@ export const shapeletPatterns: readonly (readonly number[])[] = [
  * `[n, length]`, `y` the class. The truth holds the patterns and the position of the pattern in each series (-1 for
  * class 0).
  *
+ * @index dataset Series with a planted shapelet.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

@@ -175,6 +175,7 @@ export interface PatchingResult {
  * @returns The clean and corrupted metric and the map of patched metrics and recovered shares.
  * @throws OmaiError with code `shape` if the prompts differ in length.
  * @concept mechanistic-interpretability
+ * @index function Activation patching.
  * @example
  * ```ts
  * import { activationPatching, logitDifference, residualModel } from 'omai-engine/explain'
@@ -336,6 +337,7 @@ export interface AttributionPatching {
  * @param options - The metric, sites and direction.
  * @returns The estimated changes `[sites, positions]`.
  * @concept mechanistic-interpretability
+ * @index function Attribution patching.
  * @example
  * ```ts
  * import { attributionPatching, logitDifference, residualModel } from 'omai-engine/explain'
@@ -427,6 +429,7 @@ const isComponent = (site: string): boolean => site === 'embed' || /\.(head\d+|m
  * @param options - The metric and the receivers.
  * @returns One result per sender.
  * @concept mechanistic-interpretability
+ * @index function Path patching.
  * @example
  * ```ts
  * import { logitDifference, pathPatching, residualModel } from 'omai-engine/explain'
@@ -497,6 +500,7 @@ export interface LogitAttribution {
  * @param position - The position (default the last).
  * @returns The contribution of every component and the totals.
  * @concept mechanistic-interpretability
+ * @index function Direct logit attribution.
  * @example
  * ```ts
  * import { directLogitAttribution, residualModel } from 'omai-engine/explain'

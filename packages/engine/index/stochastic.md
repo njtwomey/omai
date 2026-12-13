@@ -75,13 +75,30 @@ Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, 
 - function `vpSde`: Variance-preserving SDE of a diffusion model, with reverse and flow forms. `src/lib/stochastic/diffusion-models.ts:589` `omai-engine/stochastic`
 - function `weightedDiffusionLoss`: Diffusion training loss: simple, min-SNR, ELBO or EDM weighting. `src/lib/stochastic/diffusion-models.ts:847` `omai-engine/stochastic`
 
+- algorithm `birthDeathAlgorithm`: Birth-death process simulation. `src/lib/stochastic/branching.ts:478` `omai-engine/stochastic`
+- algorithm `chineseRestaurantAlgorithm`: Chinese restaurant process. `src/lib/stochastic/random-measures.ts:167` `omai-engine/stochastic`
 - algorithm `consistencyTrainer`: Consistency distillation or training with an EMA target network. `src/lib/stochastic/few-step-training.ts:228` `omai-engine/stochastic`
+- algorithm `ctmcAlgorithm`: Continuous-time Markov chain (Gillespie). `src/lib/stochastic/ctmc.ts:222` `omai-engine/stochastic`
 - algorithm `ddimSampler`: DDIM sampler (deterministic, or noisy with eta) as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:372` `omai-engine/stochastic`
 - algorithm `ddpmSampler`: DDPM ancestral sampler as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:353` `omai-engine/stochastic`
 - algorithm `diffusionSampler`: Reverse diffusion sampler: DDPM, DDIM, Euler, Heun or DPM-Solver-2. `src/lib/stochastic/diffusion-samplers.ts:190` `omai-engine/stochastic`
 - algorithm `diffusionTrainer`: Train a diffusion network: minibatch, time, noise, weighted loss, optimiser step. `src/lib/stochastic/diffusion-training.ts:178` `omai-engine/stochastic`
+- algorithm `dppAlgorithm`: Exact determinantal point process sampling. `src/lib/stochastic/dpp.ts:323` `omai-engine/stochastic`
 - algorithm `flowMatchingTrainer`: Train a velocity network by flow matching: minibatch, pairing, time, optimiser step. `src/lib/stochastic/flow-matching.ts:282` `omai-engine/stochastic`
+- algorithm `galtonWatsonAlgorithm`: Galton-Watson branching process. `src/lib/stochastic/branching.ts:242` `omai-engine/stochastic`
+- algorithm `gamblersRuinAlgorithm`: Gambler's ruin. `src/lib/stochastic/random-walks.ts:550` `omai-engine/stochastic`
+- algorithm `hawkesEmAlgorithm`: EM for a Hawkes process. `src/lib/stochastic/point-processes.ts:591` `omai-engine/stochastic`
+- algorithm `hawkesProcessAlgorithm`: Hawkes process by thinning. `src/lib/stochastic/point-processes.ts:453` `omai-engine/stochastic`
+- algorithm `indianBuffetAlgorithm`: Indian buffet process. `src/lib/stochastic/random-measures.ts:388` `omai-engine/stochastic`
+- algorithm `pathAlgorithm`: Sample path of a stochastic process. `src/lib/stochastic/paths.ts:117` `omai-engine/stochastic`
+- algorithm `pointProcess`: Point process simulator as configured. `src/lib/stochastic/point-process-options.ts:139` `omai-engine/stochastic`
+- algorithm `poissonProcessAlgorithm`: Poisson process. `src/lib/stochastic/point-processes.ts:179` `omai-engine/stochastic`
+- algorithm `polyaUrnAlgorithm`: Pólya urn (Blackwell-MacQueen). `src/lib/stochastic/random-measures.ts:314` `omai-engine/stochastic`
 - algorithm `progressiveDistillation`: Progressive distillation: each round a student does two teacher DDIM steps in one. `src/lib/stochastic/few-step-training.ts:359` `omai-engine/stochastic`
+- algorithm `queueAlgorithm`: G/G/c queue simulation. `src/lib/stochastic/queues.ts:260` `omai-engine/stochastic`
+- algorithm `renewalProcessAlgorithm`: Renewal process. `src/lib/stochastic/point-processes.ts:333` `omai-engine/stochastic`
+- algorithm `selfAvoidingWalkAlgorithm`: Self-avoiding walks (Rosenbluth). `src/lib/stochastic/random-walks.ts:328` `omai-engine/stochastic`
+- algorithm `thinningAlgorithm`: Lewis-Shedler thinning. `src/lib/stochastic/point-processes.ts:234` `omai-engine/stochastic`
 - algorithm `unmaskSampler`: Parallel unmasking sampler of absorbing discrete diffusion, random or by confidence. `src/lib/stochastic/diffusion-masked.ts:380` `omai-engine/stochastic`
 
 - structure `DenoiserNetwork`: A denoiser network: module, preconditioning and the raw network of given parameters. `src/lib/stochastic/few-step-training.ts:64` `omai-engine/stochastic`

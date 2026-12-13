@@ -79,6 +79,7 @@ export interface MissingOptions {
  * @returns The data with NaN gaps; `truth.latents.complete`, `truth.latents.missing` (bool `[n, d]`) and
  * `truth.latents.missingProbability`.
  * @throws OmaiError with code `value` for MAR without an observed driver column.
+ * @index function Remove feature values (set them to NaN) under a known missingness mechanism.
  * @example
  * ```ts
  * import { asGenerated, withMissing, xy } from 'omai-engine/data'
@@ -172,6 +173,7 @@ export interface OutlierOptions {
  * @param options - Fraction, what to contaminate, kind, scale and key.
  * @returns The contaminated data; `truth.latents.outliers` (bool `[n]`), `truth.latents.cleanX` and `cleanY`.
  * @throws OmaiError with code `value` when targets are contaminated for non-regression data.
+ * @index function Add outliers to a dataset.
  * @example
  * ```ts
  * import { asGenerated, withOutliers, xy } from 'omai-engine/data'

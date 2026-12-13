@@ -310,6 +310,7 @@ export interface RansacState<M> {
  * @param model - fit and residual.
  * @param options - minSamples, residualThreshold, maxTrials and stopProbability.
  * @returns The algorithm.
+ * @index algorithm RANSAC robust fitting.
  * @example
  * ```ts
  * import { ransacAlgorithm } from 'omai-engine/stats'
@@ -411,6 +412,7 @@ export interface RansacResult<M> {
  * @param model - fit and residual.
  * @param options - minSamples, residualThreshold, maxTrials, stopProbability, key or seed, tracer.
  * @returns The refitted model, the inlier indices and the trials used.
+ * @index function Robust fitting by RANSAC with any model.
  * @example
  * ```ts
  * import { ransac } from 'omai-engine/stats'

@@ -416,6 +416,7 @@ function runRefinement<P>(algorithm: Algorithm<Internal<P>>, options: Refinement
  * @param options - k, depth, a quality floor, redundancy filtering and the expansion budget.
  * @returns The algorithm.
  * @concept refinement-search
+ * @index algorithm Exhaustive refinement search.
  * @example
  * ```ts
  * import { refinementExhaustiveAlgorithm } from 'omai-engine/search'
@@ -465,6 +466,7 @@ export function refinementExhaustive<P>(
  * @param options - k, depth, a quality floor, redundancy filtering and the expansion budget.
  * @returns The algorithm.
  * @concept refinement-search
+ * @index algorithm Best-first refinement search.
  * @example
  * ```ts
  * import { refinementBestFirstAlgorithm } from 'omai-engine/search'
@@ -515,6 +517,7 @@ export function refinementBestFirst<P>(
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the width is not a positive integer.
  * @concept refinement-search
+ * @index algorithm Beam search over refinements (rule spaces).
  * @example
  * ```ts
  * import { refinementBeamSearchAlgorithm } from 'omai-engine/search'

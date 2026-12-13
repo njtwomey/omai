@@ -222,6 +222,7 @@ function zerosOf(x: Value): Value {
  * @param shape - The new shape.
  * @returns The reshaped value.
  * @throws OmaiError with code `shape` when sizes differ.
+ * @index function Change the shape of a value.
  * @example
  * ```ts
  * import { reshape, arange } from 'omai-engine/tensor'
@@ -444,6 +445,7 @@ export function sumToShape(x: TensorLike, shape: Shape): Value {
  * @param axis - The axis (default 0).
  * @returns The concatenation.
  * @throws OmaiError with code `shape` when shapes disagree off the axis.
+ * @index function Join values along an axis.
  * @example
  * ```ts
  * import { concat, tensor, toArray } from 'omai-engine/tensor'
@@ -476,6 +478,7 @@ export function concat(xs: readonly TensorLike[], axis = 0): Value {
  * @param xs - Values of one shape.
  * @param axis - Position of the new axis (default 0).
  * @returns The stack.
+ * @index function Stack values along a new axis.
  * @example
  * ```ts
  * import { stack, tensor } from 'omai-engine/tensor'

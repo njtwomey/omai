@@ -24,6 +24,7 @@ export type { EditCounts, EditWeights } from './dp-tables.ts'
  * @param weights - Operation costs (default 1 each).
  * @returns The distance.
  * @concept edit-distance
+ * @index function The Levenshtein distance.
  * @example
  * ```ts
  * import { levenshtein } from 'omai-engine/text'
@@ -144,6 +145,7 @@ export function editOperations<T>(reference: Sequence<T>, hypothesis: Sequence<T
  * @param options - Whether to use the restricted (OSA) form.
  * @returns The distance.
  * @concept edit-distance
+ * @index function The Damerau-Levenshtein distance.
  * @example
  * ```ts
  * import { damerauLevenshtein } from 'omai-engine/text'
@@ -327,6 +329,7 @@ export function jaro<T>(a: Sequence<T>, b: Sequence<T>): number {
  * @returns The similarity in [0, 1].
  * @throws OmaiError with code `value` for a prefix weight outside [0, 0.25].
  * @concept string-similarity
+ * @index function The Jaro-Winkler similarity.
  * @example
  * ```ts
  * import { jaroWinkler } from 'omai-engine/text'
@@ -382,6 +385,7 @@ export function lcsTable<T>(a: Sequence<T>, b: Sequence<T>): Int32Array[] {
  * @param b - The second sequence.
  * @returns The subsequence (an array; join it for strings).
  * @concept longest-common-subsequence
+ * @index function A longest common subsequence.
  * @example
  * ```ts
  * import { longestCommonSubsequence } from 'omai-engine/text'
@@ -466,6 +470,7 @@ function counts<T>(items: Items<T>): Map<T, number> {
  * @param options - Whether to use multiplicities.
  * @returns The similarity in [0, 1].
  * @concept set-similarity
+ * @index function Jaccard similarity of two sets.
  * @example
  * ```ts
  * import { jaccard } from 'omai-engine/text'
@@ -582,6 +587,7 @@ export function ratio(a: string, b: string): number {
  * @param b - The second string.
  * @returns The ratio in [0, 100].
  * @concept string-similarity
+ * @index function The token-sort ratio.
  * @example
  * ```ts
  * import { tokenSortRatio } from 'omai-engine/text'

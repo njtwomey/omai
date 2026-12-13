@@ -64,6 +64,7 @@ function rawD(
  * @param y - Second sample, or a reference value for one sample.
  * @param options - paired and level.
  * @returns The effect size with its interval.
+ * @index function Cohen's d.
  * @example
  * ```ts
  * import { cohensD } from 'omai-engine/stats'

@@ -89,6 +89,7 @@ export interface TreebankOptions {
  * @param options - Bracket conversion.
  * @returns The tokens.
  * @concept tokenisation
+ * @index function The Penn Treebank tokeniser.
  * @example
  * ```ts
  * import { treebankTokenize } from 'omai-engine/text'

@@ -282,6 +282,7 @@ function checkAttentions(attentions: readonly (readonly (readonly number[])[])[]
  * @param attentions - One `[T, T]` matrix per layer, bottom first, row i the attention of token i over the tokens.
  * @param options - residual (default true).
  * @returns The `[T, T]` rollout.
+ * @index function Attention rollout.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

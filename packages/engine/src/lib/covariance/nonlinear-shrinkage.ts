@@ -171,6 +171,7 @@ function fitState(x: TensorLike, h: Required<NonlinearShrinkageHyper>, done: boo
  * @param x - Observations `[n, p]`.
  * @param options - Whether the data are already centred.
  * @returns The algorithm.
+ * @index algorithm Nonlinear (quadratic-inverse) covariance shrinkage.
  * @example
  * ```ts
  * import { nonlinearShrinkageAlgorithm } from 'omai-engine/covariance'

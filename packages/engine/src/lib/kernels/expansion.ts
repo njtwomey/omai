@@ -189,6 +189,7 @@ function fourierMap(name: string, weights: Tensor<'float64'>, offset: Tensor<'fl
  *   number of features that is not a positive integer.
  * @concept random-features
  * @reference A. Rahimi and B. Recht, Random features for large-scale kernel machines (NeurIPS 2007).
+ * @index function Random Fourier features.
  * @example
  * ```ts
  * import { randomFourierFeatures } from 'omai-engine/kernels'
@@ -231,6 +232,7 @@ export interface OrthogonalRandomOptions extends ContextOptions {
  *   scale that is not positive and finite.
  * @concept random-features
  * @reference F. X. Yu et al., Orthogonal random features (NeurIPS 2016).
+ * @index function Orthogonal random features for the RBF kernel.
  * @example
  * ```ts
  * import { orthogonalRandomFeatures } from 'omai-engine/kernels'
@@ -312,6 +314,7 @@ export interface NystroemOptions extends ContextOptions {
  * @reference A. El Alaoui and M. W. Mahoney, Fast randomized kernel ridge regression with statistical guarantees (NeurIPS 2015).
  * @reference C. Musco and C. Musco, Recursive sampling for the Nystrom method (NeurIPS 2017).
  * @reference K. Zhang, I. W. Tsang and J. T. Kwok, Improved Nyström low-rank approximation and error analysis (ICML 2008).
+ * @index function The Nyström approximation.
  * @example
  * ```ts
  * import { linearKernel, nystroem, rbfKernel } from 'omai-engine/kernels'
@@ -550,6 +553,7 @@ function countSketchMatrix(index: readonly number[], signs: readonly number[], n
  *   positive integer, or an index hash outside the sketch.
  * @concept random-features
  * @reference N. Pham and R. Pagh, Fast and scalable polynomial kernels via explicit feature maps (KDD 2013).
+ * @index function The tensor sketch of Pham and Pagh.
  * @example
  * ```ts
  * import { tensorSketch } from 'omai-engine/kernels'

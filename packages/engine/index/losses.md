@@ -6,21 +6,86 @@ Differentiable training objectives, torch.nn style: regression, classification, 
 
 - function `contrastive.ts` (file): Contrastive and metric-learning losses such as InfoNCE and triplet. `src/lib/losses/contrastive.ts:1` `omai-engine/losses`
 
+- function `approxNdcg`: Smooth NDCG ranking loss. `src/lib/losses/ranking.ts:326` `omai-engine/losses`
+- function `arcFace`: ArcFace loss: the softmax cross-entropy of arcFaceLogits. `src/lib/losses/contrastive.ts:661` `omai-engine/losses`
+- function `barlowTwins`: Barlow Twins. `src/lib/losses/contrastive.ts:724` `omai-engine/losses`
+- function `binaryCrossEntropy`: Binary cross-entropy on probabilities, with log clamped at -100 as torch does. `src/lib/losses/classification.ts:102` `omai-engine/losses`
+- function `bpr`: Bayesian personalised ranking. `src/lib/losses/ranking.ts:166` `omai-engine/losses`
 - function `classPrototypes`: Class prototypes of a few-shot episode. `src/lib/losses/few-shot.ts:66` `omai-engine/losses`
-- function `crossEntropy`: Categorical cross-entropy from logits. `src/lib/losses/classification.ts:244` `omai-engine/losses`
+- function `clipLoss`: The symmetric contrastive loss of CLIP. `src/lib/losses/contrastive.ts:346` `omai-engine/losses`
+- function `contrastive`: Contrastive loss. `src/lib/losses/contrastive.ts:219` `omai-engine/losses`
+- function `cosFace`: CosFace loss: the softmax cross-entropy of cosFaceLogits. `src/lib/losses/contrastive.ts:688` `omai-engine/losses`
+- function `crammerSinger`: Crammer-Singer multiclass hinge loss. `src/lib/losses/margin.ts:187` `omai-engine/losses`
+- function `crossEntropy`: Categorical cross-entropy from logits. `src/lib/losses/classification.ts:246` `omai-engine/losses`
+- function `ctc`: Connectionist temporal classification loss. `src/lib/losses/sequence.ts:125` `omai-engine/losses`
+- function `denoisingScoreMatching`: Denoising score matching. `src/lib/losses/generative.ts:438` `omai-engine/losses`
 - function `dgiLoss`: Deep Graph Infomax loss: real against shuffled-feature node embeddings. `src/lib/losses/self-supervised.ts:164` `omai-engine/losses`
-- function `freeBitsKl`: Free-bits KL: sum over latent groups of max(tau, batch-mean KL). `src/lib/losses/generative.ts:267` `omai-engine/losses`
-- function `groupDro`: Group DRO objective: exponentiated-gradient weights on the groups' risks. `src/lib/losses/invariance.ts:222` `omai-engine/losses`
-- function `matryoshkaLoss`: Matryoshka loss: InfoNCE averaged over nested embedding prefixes. `src/lib/losses/contrastive.ts:529` `omai-engine/losses`
+- function `dice`: Soft Dice loss. `src/lib/losses/segmentation.ts:128` `omai-engine/losses`
+- function `diffusionLoss`: The simple diffusion loss. `src/lib/losses/generative.ts:503` `omai-engine/losses`
+- function `discriminatorLoss`: The discriminator's loss on real and generated samples, from its raw outputs. `src/lib/losses/generative.ts:74` `omai-engine/losses`
+- function `distillation`: Knowledge distillation. `src/lib/losses/divergence.ts:165` `omai-engine/losses`
+- function `dpo`: Direct preference optimisation. `src/lib/losses/preference.ts:110` `omai-engine/losses`
+- function `evidentialNll`: Dirichlet evidential classification loss (Sensoy et al., 2018). `src/lib/losses/density.ts:275` `omai-engine/losses`
+- function `expectile`: Expectile loss for level tau. `src/lib/losses/regression.ts:256` `omai-engine/losses`
+- function `flowMatching`: The conditional flow-matching loss. `src/lib/losses/generative.ts:561` `omai-engine/losses`
+- function `focal`: Sigmoid focal loss. `src/lib/losses/classification.ts:133` `omai-engine/losses`
+- function `freeBitsKl`: Free-bits KL: sum over latent groups of max(tau, batch-mean KL). `src/lib/losses/generative.ts:271` `omai-engine/losses`
+- function `gaussianKl`: KL of a diagonal Gaussian from the standard normal (VAE). `src/lib/losses/generative.ts:223` `omai-engine/losses`
+- function `gaussianNll`: Gaussian negative log-likelihood with predicted variances. `src/lib/losses/regression.ts:198` `omai-engine/losses`
+- function `generalisedCrossEntropy`: Generalised cross-entropy. `src/lib/losses/classification.ts:350` `omai-engine/losses`
+- function `generatorLoss`: The generator's loss from the discriminator's outputs on generated samples. `src/lib/losses/generative.ts:111` `omai-engine/losses`
+- function `gradientPenalty`: WGAN-GP gradient penalty. `src/lib/losses/generative.ts:159` `omai-engine/losses`
+- function `groupDro`: Group DRO objective: exponentiated-gradient weights on the groups' risks. `src/lib/losses/invariance.ts:223` `omai-engine/losses`
+- function `hierarchicalSoftmax`: Hierarchical softmax loss. `src/lib/losses/large-output.ts:136` `omai-engine/losses`
+- function `hinge`: Hinge loss for labels in {-1, +1}. `src/lib/losses/margin.ts:56` `omai-engine/losses`
+- function `huber`: Huber loss. `src/lib/losses/regression.ts:87` `omai-engine/losses`
+- function `importanceWeightedBound`: The importance-weighted bound of the IWAE, negated. `src/lib/losses/generative.ts:411` `omai-engine/losses`
+- function `infoNce`: InfoNCE contrastive loss. `src/lib/losses/contrastive.ts:95` `omai-engine/losses`
+- function `ipo`: Identity preference optimisation. `src/lib/losses/preference.ts:181` `omai-engine/losses`
+- function `irmPenalty`: The IRMv1 penalty. `src/lib/losses/invariance.ts:68` `omai-engine/losses`
+- function `jensenShannon`: Jensen-Shannon divergence between two distributions. `src/lib/losses/divergence.ts:122` `omai-engine/losses`
+- function `klDiv`: Pointwise KL divergence terms, as torch kl_div. `src/lib/losses/divergence.ts:63` `omai-engine/losses`
+- function `kto`: Kahneman-Tversky optimisation. `src/lib/losses/preference.ts:211` `omai-engine/losses`
+- function `lambdaRank`: LambdaRank: RankNet weighted by the change in NDCG. `src/lib/losses/ranking.ts:211` `omai-engine/losses`
+- function `listMle`: ListMLE listwise ranking loss. `src/lib/losses/ranking.ts:295` `omai-engine/losses`
+- function `listNet`: ListNet, top-one form: the cross-entropy between softmax(relevance / T) and softmax(scores). `src/lib/losses/ranking.ts:246` `omai-engine/losses`
+- function `logistic`: Logistic loss for labels in {-1, +1}. `src/lib/losses/margin.ts:104` `omai-engine/losses`
+- function `lovaszSoftmax`: Lovasz-softmax loss. `src/lib/losses/segmentation.ts:276` `omai-engine/losses`
+- function `mae`: Mean absolute error (torch.nn.functional.l1_loss). `src/lib/losses/regression.ts:67` `omai-engine/losses`
+- function `marginRanking`: Margin ranking loss max(0, -y + margin). `src/lib/losses/ranking.ts:88` `omai-engine/losses`
+- function `matryoshkaLoss`: Matryoshka loss: InfoNCE averaged over nested embedding prefixes. `src/lib/losses/contrastive.ts:535` `omai-engine/losses`
+- function `mixtureDensityNll`: Mixture-density-network loss. `src/lib/losses/density.ts:113` `omai-engine/losses`
+- function `mmd`: Squared maximum mean discrepancy between samples x and y. `src/lib/losses/divergence.ts:211` `omai-engine/losses`
 - function `mse`: Mean squared error, torch.nn.functional style. `src/lib/losses/regression.ts:47` `omai-engine/losses`
+- function `negativeElbo`: The negative evidence lower bound. `src/lib/losses/generative.ts:341` `omai-engine/losses`
+- function `negativeLogLikelihood`: Negative log-likelihood of observations under any distribution: -log p(x), reduced. `src/lib/losses/density.ts:61` `omai-engine/losses`
+- function `nllLoss`: Negative log-likelihood of class targets from log-probabilities. `src/lib/losses/classification.ts:296` `omai-engine/losses`
+- function `noiseContrastive`: Noise-contrastive estimation. `src/lib/losses/generative.ts:603` `omai-engine/losses`
+- function `ntXent`: NT-Xent contrastive loss (SimCLR). `src/lib/losses/contrastive.ts:144` `omai-engine/losses`
+- function `orpo`: Odds-ratio preference optimisation. `src/lib/losses/preference.ts:251` `omai-engine/losses`
+- function `pdeResidualLoss`: The mean squared residual of a differential equation at collocation points. `src/lib/losses/physics.ts:107` `omai-engine/losses`
+- function `pinball`: Pinball loss for quantile level tau. `src/lib/losses/regression.ts:137` `omai-engine/losses`
+- function `poissonNll`: Poisson negative log-likelihood. `src/lib/losses/regression.ts:166` `omai-engine/losses`
 - function `prototypeDistances`: Distances from each query to each class prototype. `src/lib/losses/few-shot.ts:93` `omai-engine/losses`
 - function `prototypeLogits`: Prototypical-network logits of an episode's queries. `src/lib/losses/few-shot.ts:135` `omai-engine/losses`
 - function `prototypicalLoss`: Prototypical-network loss: cross-entropy of the distances to class-mean embeddings. `src/lib/losses/few-shot.ts:167` `omai-engine/losses`
+- function `rankNet`: RankNet pairwise ranking loss. `src/lib/losses/ranking.ts:115` `omai-engine/losses`
+- function `sampledSoftmax`: Sampled softmax loss. `src/lib/losses/large-output.ts:268` `omai-engine/losses`
+- function `scoreMatching`: Exact score matching. `src/lib/losses/generative.ts:648` `omai-engine/losses`
 - function `selfDistillationLoss`: DINO self-distillation loss from a centred, sharpened teacher. `src/lib/losses/self-supervised.ts:74` `omai-engine/losses`
-- function `sigmoidContrastive`: SigLIP sigmoid loss over all image-text pairs. `src/lib/losses/contrastive.ts:391` `omai-engine/losses`
-- function `sigmoidContrastiveRing`: Chunked ring form of the SigLIP loss over devices. `src/lib/losses/contrastive.ts:459` `omai-engine/losses`
-- function `slicedWasserstein`: Sliced Wasserstein distance by random projections; returns the power, root with a flag. `src/lib/losses/divergence.ts:372` `omai-engine/losses`
-- function `zLoss`: Z-loss: mean squared log-partition of the logits, a stabiliser for the softmax. `src/lib/losses/large-output.ts:324` `omai-engine/losses`
+- function `sigmoidContrastive`: SigLIP sigmoid loss over all image-text pairs. `src/lib/losses/contrastive.ts:397` `omai-engine/losses`
+- function `sigmoidContrastiveRing`: Chunked ring form of the SigLIP loss over devices. `src/lib/losses/contrastive.ts:465` `omai-engine/losses`
+- function `simpo`: Simple preference optimisation. `src/lib/losses/preference.ts:279` `omai-engine/losses`
+- function `sinkhorn`: Entropic optimal-transport loss between two weighted point clouds. `src/lib/losses/divergence.ts:334` `omai-engine/losses`
+- function `slicedWasserstein`: Sliced Wasserstein distance by random projections; returns the power, root with a flag. `src/lib/losses/divergence.ts:377` `omai-engine/losses`
+- function `supervisedContrastive`: Supervised contrastive loss. `src/lib/losses/contrastive.ts:304` `omai-engine/losses`
+- function `symmetricCrossEntropy`: Symmetric cross-entropy. `src/lib/losses/classification.ts:408` `omai-engine/losses`
+- function `tripletMargin`: Triplet margin loss. `src/lib/losses/contrastive.ts:181` `omai-engine/losses`
+- function `tversky`: Tversky loss. `src/lib/losses/segmentation.ts:155` `omai-engine/losses`
+- function `tweedieDeviance`: Tweedie unit deviance for power p. `src/lib/losses/regression.ts:287` `omai-engine/losses`
+- function `vectorQuantise`: Vector quantisation of the VQ-VAE. `src/lib/losses/generative.ts:751` `omai-engine/losses`
+- function `vicreg`: VICReg (Bardes et al., 2022): variance-invariance-covariance regularisation. `src/lib/losses/contrastive.ts:770` `omai-engine/losses`
+- function `zLoss`: Z-loss: mean squared log-partition of the logits, a stabiliser for the softmax. `src/lib/losses/large-output.ts:326` `omai-engine/losses`
 
 - table `classificationLosses`: The binary classification losses as one slot. `src/lib/losses/tables.ts:121` `omai-engine/losses`
 - table `multiclassLosses`: The multi-class losses as one slot. `src/lib/losses/tables.ts:291` `omai-engine/losses`

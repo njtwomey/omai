@@ -150,6 +150,7 @@ export type Explained<T> = T & { readonly exposition: readonly Exposition[] }
  * @param records - A method's `exposition`.
  * @param kind - The kind wanted.
  * @returns The records of that kind.
+ * @index function Records of one kind among a method's exposition.
  * @example
  * ```ts
  * import { recordsOf, regularisationPath } from 'omai-engine/exposition'
@@ -169,6 +170,7 @@ export function recordsOf<K extends ExpositionKind>(
  *
  * @param x - Any value.
  * @returns `true` for exposition records.
+ * @index function Whether a value is an exposition record.
  * @example
  * ```ts
  * import { isExposition } from 'omai-engine/exposition'

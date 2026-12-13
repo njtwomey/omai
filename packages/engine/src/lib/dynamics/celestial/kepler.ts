@@ -402,6 +402,7 @@ function iteration(problem: KeplerProblem, options: KeplerOptions): Iteration & 
  * @param options - Method, start and tolerance.
  * @returns The algorithm; it stops (converged) when the residual is within the tolerance.
  * @throws OmaiError with code `value` for e = 1, a negative e or a non-finite M.
+ * @index algorithm Solve Kepler's equation iteratively.
  * @example
  * ```ts
  * import { keplerAlgorithm } from 'omai-engine/dynamics/celestial'
@@ -463,6 +464,7 @@ function mode(
 /**
  * The solvers of Kepler's equation as one slot: Newton (quadratic), Halley (cubic), bisection (a bit per step), the
  * secant method (the golden-ratio order) and fixed-point iteration (linear, at rate e cos E), each with its own knobs.
+ * @index table Solvers of Kepler's equation as one slot.
  */
 export const keplerSolvers: ModeTable<KeplerProblem, KeplerParams> = modes(
   {
@@ -502,6 +504,7 @@ export interface KeplerSolution {
  * @returns The anomaly, the true anomaly and the work done.
  * @throws OmaiError with code `convergence` when the iteration does not converge in the cap.
  * @concept keplers-equation
+ * @index function Solve Kepler's equation on any conic.
  * @example
  * ```ts
  * import { solveKepler } from 'omai-engine/dynamics/celestial'

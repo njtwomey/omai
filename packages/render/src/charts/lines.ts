@@ -238,6 +238,7 @@ export interface Polygon {
  * @param shapes - The polygons.
  * @param options - Colour mode and colour offset.
  * @returns The layer.
+ * @index function Filled polygon layer.
  * @example
  * ```ts
  * import { polygons } from 'omai-render/charts'

@@ -594,6 +594,7 @@ const DEFAULT_QUANTILES: readonly number[] = [0.25, 0.5, 0.75]
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `epsilon` outside `(0, 1)`.
  * @concept quantile-sketch
+ * @index algorithm Greenwald-Khanna quantile summary.
  * @example
  * ```ts
  * import { gkSummaryAlgorithm } from 'omai-engine/sketches'
@@ -656,6 +657,7 @@ export function gkSummaryAlgorithm(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `k < 8`.
  * @concept quantile-sketch
+ * @index algorithm KLL quantile sketch.
  * @example
  * ```ts
  * import { kllSketchAlgorithm } from 'omai-engine/sketches'
@@ -731,6 +733,7 @@ export function kllSketchAlgorithm(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `p` outside `(0, 1)`.
  * @concept quantile-sketch
+ * @index algorithm P-squared streaming quantile estimate.
  * @example
  * ```ts
  * import { p2Algorithm } from 'omai-engine/sketches'

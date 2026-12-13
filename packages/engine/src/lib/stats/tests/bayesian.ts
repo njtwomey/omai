@@ -203,6 +203,7 @@ export interface BayesianAbOptions {
  * @param nB - Trials in B.
  * @param options - prior, level, nDraws, key or seed.
  * @returns The probability that B is better, with the losses in `assumptions` and the difference in `estimate`.
+ * @index function A Bayesian A/B comparison of two proportions with conjugate Beta posteriors.
  * @example
  * ```ts
  * import { bayesianAbTest } from 'omai-engine/stats/tests'
@@ -261,6 +262,7 @@ export function bayesianAbTest(
  * @param draws - Posterior draws.
  * @param level - The probability mass (default 0.95).
  * @returns The interval.
+ * @index function The highest-density interval of posterior draws.
  * @example
  * ```ts
  * import { highestDensityInterval } from 'omai-engine/stats/tests'
@@ -291,6 +293,7 @@ export function highestDensityInterval(draws: TensorLike, level = 0.95): [number
  * @param draws - Posterior draws of the parameter.
  * @param options - low and high bounds of the ROPE and the HDI level (default 0.95).
  * @returns The share inside, with the decision in `assumptions` and the HDI in `estimate`.
+ * @index function The region of practical equivalence.
  * @example
  * ```ts
  * import { rope } from 'omai-engine/stats/tests'

@@ -95,6 +95,7 @@ function poissonTerms(m: Value, rank: number): { readonly j: Value; readonly log
  * @param d2 - Denominator degrees of freedom (positive).
  * @returns The distribution; `rsample` is (V1 / d1) / (V2 / d2) for implicitly reparameterised chi-squares, so samples
  *   differentiate in both degrees of freedom.
+ * @index distribution F distribution.
  * @example
  * ```ts
  * import { fDistribution } from 'omai-engine/dists'
@@ -173,6 +174,7 @@ export function fDistribution(d1: TensorLike, d2: TensorLike): Distribution {
  * @param nc - Noncentrality (non-negative).
  * @returns The distribution: density and CDF by the mixture series (differentiable in both parameters), quantiles,
  *   mode and entropy numerically, and `rsample` by implicit reparameterisation of the mixture sampler.
+ * @index distribution Noncentral chi-square distribution.
  * @example
  * ```ts
  * import { noncentralChi2 } from 'omai-engine/dists'
@@ -263,6 +265,7 @@ export function noncentralChi2(df: TensorLike, nc: TensorLike): Distribution {
  * @param nc - Noncentrality (non-negative).
  * @returns The distribution: series density, CDF and survival function (differentiable), closed-form moments, numerical
  *   quantiles, mode and entropy, and `rsample` by implicit reparameterisation of the ratio sampler.
+ * @index distribution Noncentral F distribution.
  * @example
  * ```ts
  * import { fDistribution, noncentralF } from 'omai-engine/dists'
@@ -373,6 +376,7 @@ export function noncentralF(d1: TensorLike, d2: TensorLike, nc: TensorLike): Dis
  * @returns The distribution with series density and CDF (differentiable), closed-form moments, `rsample` as
  *   (eps + nc) / sqrt(V / df) with an implicitly reparameterised chi-square, and numerical quantiles, mode and entropy.
  *   Like the reference implementations, the series loses relative accuracy in the far tail opposite to nc.
+ * @index distribution Noncentral t distribution.
  * @example
  * ```ts
  * import { noncentralT } from 'omai-engine/dists'

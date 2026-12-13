@@ -14,6 +14,7 @@ import { diagram } from '../structures/diagram.ts'
  * @param record - The record.
  * @param step - The step whose overlay to draw (default the last).
  * @returns The scene.
+ * @index function Diagram record as a scene with a fixed layout across steps.
  * @example
  * ```ts
  * import { diagramRecord } from 'omai-engine/exposition'

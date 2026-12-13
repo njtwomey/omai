@@ -135,6 +135,7 @@ const prf = (tp: number, predicted: number, support: number): PrfScores => {
  * @returns The scores.
  * @throws OmaiError with code `shape` for sequences of different counts or lengths.
  * @concept sequence-labelling-metrics
+ * @index function Entity-level precision, recall and F1.
  * @example
  * ```ts
  * import { entityScores } from 'omai-engine/metrics'

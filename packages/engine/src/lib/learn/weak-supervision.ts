@@ -662,6 +662,7 @@ const DS_DEFAULTS: DawidSkeneHyper = {
  *
  * @param hyper - `mode`, `classes`, `smoothing`, `maxIter`, `tol`, `mSteps`.
  * @returns The estimator.
+ * @index estimator Dawid-Skene aggregation of noisy annotator votes.
  * @example
  * ```ts
  * import { dawidSkene } from 'omai-engine/learn'
@@ -915,6 +916,7 @@ const LM_DEFAULTS: LabelModelHyper = { classes: null, ignore: [], classBalance: 
  *
  * @param hyper - `classes`, `ignore` (known correlated pairs), `classBalance`, `maxIter`, `tol`.
  * @returns The estimator.
+ * @index estimator Data-programming label model over labelling-function votes.
  * @example
  * ```ts
  * import { labelModel } from 'omai-engine/learn'
@@ -1403,6 +1405,7 @@ const augmented = (
  *
  * @param hyper - The prior, the surrogate loss, `nonNegative`, the L2 penalty and the iteration cap.
  * @returns The estimator; `predict` gives 1 for positive and 0 for negative.
+ * @index estimator Linear classifier from positive and unlabelled data.
  * @example
  * ```ts
  * import { puClassifier } from 'omai-engine/learn'
@@ -1525,6 +1528,7 @@ export interface ElkanNotoVerbs {
  * @param base - The base classifier (it must offer `predictProba`), e.g. logistic regression.
  * @param hyper - `holdout`: the fraction of all rows kept out of the base fit to estimate `c` on their labelled positives (default 0.2).
  * @returns The estimator; targets are 1 for a labelled positive and 0 for an unlabelled row.
+ * @index estimator Positive-unlabelled learning by the Elkan-Noto method.
  * @example
  * ```ts
  * import { elkanNoto, gaussianNaiveBayes } from 'omai-engine/learn'
@@ -1735,6 +1739,7 @@ export interface LabelProportionVerbs {
  *
  * @param hyper - `l2` and `maxIter`.
  * @returns The estimator.
+ * @index estimator Learning from label proportions of bags.
  * @example
  * ```ts
  * import { bagData, labelProportionClassifier } from 'omai-engine/learn'
@@ -1987,6 +1992,7 @@ const fromStorageView = (m: { n: number; d: number; data: Float64Array }): Tenso
  * @param base - The binary base classifier.
  * @param hyper - `mode` (default `instance`) and `maxIter`.
  * @returns The estimator; fit it on {@link bagData} with the bag labels as `y`.
+ * @index estimator Multiple-instance learning over bags.
  * @example
  * ```ts
  * import { bagData, gaussianNaiveBayes, multipleInstanceSvm } from 'omai-engine/learn'

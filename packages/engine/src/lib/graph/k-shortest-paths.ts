@@ -69,6 +69,7 @@ function byCost(x: WeightedPath, y: WeightedPath): number {
  * @returns The algorithm.
  * @concept shortest-paths
  * @reference J. Y. Yen, Finding the k shortest loopless paths in a network, Management Science 17 (1971).
+ * @index algorithm Yen's k shortest paths.
  * @example
  * ```ts
  * import { cycleGraph, yenAlgorithm } from 'omai-engine/graph'
@@ -195,6 +196,7 @@ export function yenAlgorithm(
  * @throws OmaiError with code `value` for a non-integer k.
  * @concept shortest-paths
  * @reference J. Y. Yen, Finding the k shortest loopless paths in a network, Management Science 17 (1971).
+ * @index function k shortest loopless paths.
  * @example
  * ```ts
  * import { cycleGraph, kShortestPaths } from 'omai-engine/graph'

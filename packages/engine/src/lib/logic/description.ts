@@ -212,6 +212,7 @@ const TABLEAU_SCHEMA: TraceSchema = channels({
  * @param tbox - General concept inclusions as text pairs.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for malformed concepts.
+ * @index algorithm Description-logic (ALC) satisfiability tableau.
  * @example
  * ```ts
  * import { alcTableauAlgorithm } from 'omai-engine/logic'

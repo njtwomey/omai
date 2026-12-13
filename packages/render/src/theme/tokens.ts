@@ -115,6 +115,7 @@ function kebab(name: string): string {
  * @param mode - The colour mode.
  * @param prefix - The variable prefix (default `wb`).
  * @returns Property names mapped to values.
+ * @index function Theme tokens as CSS custom properties.
  * @example
  * ```ts
  * import { cssVariables } from 'omai-render/theme'
@@ -166,6 +167,7 @@ export function resolveTokenOverride(override: TokenOverride, mode: ColourMode):
  * @param mode - The colour mode.
  * @param overrides - The overrides, outermost first; `undefined` entries are skipped.
  * @returns The tokens (the very object of `tokens(mode)` when nothing overrides it).
+ * @index function Theme tokens with a host's overrides.
  * @example
  * ```ts
  * import { tokensWith } from 'omai-render/theme'

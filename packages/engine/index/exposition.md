@@ -6,11 +6,83 @@ Typed exposition records: the plain, serialisable data that methods return besid
 
 - structure `record.ts` (file): Union of every exposition record a method returns beside its result. `src/lib/exposition/record.ts:1` `omai-engine/exposition`
 
+- function `agentSteps`: Record of agent steps. `src/lib/exposition/agents.ts:70` `omai-engine/exposition`
+- function `anomalyScores`: Record of anomaly scores. `src/lib/exposition/anomaly.ts:35` `omai-engine/exposition`
+- function `audioClip`: Record of an audio clip with its spectrogram. `src/lib/exposition/audio.ts:54` `omai-engine/exposition`
+- function `boardSteps`: Record of board-game positions over steps. `src/lib/exposition/boards.ts:85` `omai-engine/exposition`
+- function `calibrationRecord`: Record of a calibration curve. `src/lib/exposition/trust.ts:54` `omai-engine/exposition`
 - function `chainDiagnostics`: Trace, rank and R-hat/ESS data of Markov chains, from draws and a posterior summary. `src/lib/exposition/chain-diagnostics.ts:267` `omai-engine/exposition`
+- function `chainTable`: Summary table of Markov chains. `src/lib/exposition/chain-diagnostics.ts:490` `omai-engine/exposition`
+- function `clusteringSteps`: Record of clustering assignments over steps. `src/lib/exposition/clustering.ts:63` `omai-engine/exposition`
+- function `coefficientTable`: Record of a coefficient table. `src/lib/exposition/linear.ts:80` `omai-engine/exposition`
+- function `complexPlane`: Record of poles and zeros in the complex plane. `src/lib/exposition/complex-plane.ts:65` `omai-engine/exposition`
+- function `componentsRecord`: Record of decomposition components. `src/lib/exposition/embeddings.ts:47` `omai-engine/exposition`
+- function `conceptScores`: Record of concept scores. `src/lib/exposition/concepts.ts:52` `omai-engine/exposition`
+- function `conformalRecord`: Record of conformal prediction sets. `src/lib/exposition/trust.ts:119` `omai-engine/exposition`
+- function `confusionMatrix`: Record of a confusion matrix. `src/lib/exposition/evaluation.ts:45` `omai-engine/exposition`
+- function `counterfactualSet`: Record of counterfactual examples. `src/lib/exposition/examples.ts:71` `omai-engine/exposition`
+- function `crossValidationCurve`: Record of a cross-validation curve. `src/lib/exposition/linear.ts:131` `omai-engine/exposition`
+- function `curveSet`: Record of a set of curves. `src/lib/exposition/curves.ts:67` `omai-engine/exposition`
+- function `dataBias`: Record of data bias diagnostics. `src/lib/exposition/data-bias.ts:69` `omai-engine/exposition`
+- function `decisionSurface`: Record of a decision surface over steps. `src/lib/exposition/surfaces.ts:84` `omai-engine/exposition`
+- function `dependence`: Record of partial dependence curves. `src/lib/exposition/dependence.ts:78` `omai-engine/exposition`
 - function `describeMessage`: Natural parameters of a message as a readable distribution: `describeMessage('gaussian', [h, J])`. `src/lib/exposition/model-run-tape.ts:95` `omai-engine/exposition`
+- function `diagramRecord`: Record of a diagram with overlays. `src/lib/exposition/diagrams.ts:44` `omai-engine/exposition`
 - function `ecdfBand`: Simultaneous band of the ECDF of uniform values: `ecdfBand(100, [0.25, 0.5, 0.75])`. `src/lib/exposition/ecdf-band.ts:146` `omai-engine/exposition`
+- function `elboRun`: Record of a variational inference run. `src/lib/exposition/elbo-run.ts:112` `omai-engine/exposition`
 - function `elboRunFromTape`: Variational-run record (ELBO, gradient, guide parameters, beliefs) from an svi or pathfinder tape or snapshots. `src/lib/exposition/elbo-run-tape.ts:101` `omai-engine/exposition`
+- function `embeddingSteps`: Record of an embedding forming over steps. `src/lib/exposition/embeddings.ts:89` `omai-engine/exposition`
+- function `ensembleStages`: Record of an ensemble built stage by stage. `src/lib/exposition/ensembles.ts:45` `omai-engine/exposition`
+- function `epicycles`: Record of Fourier epicycles. `src/lib/exposition/epicycles.ts:71` `omai-engine/exposition`
+- function `episodeRecord`: Record of a reinforcement-learning episode. `src/lib/exposition/episodes.ts:52` `omai-engine/exposition`
+- function `equationFit`: Record of a fitted equation against truth. `src/lib/exposition/equation-fit.ts:76` `omai-engine/exposition`
+- function `explanationQuality`: Record of explanation quality measures. `src/lib/exposition/explanation-quality.ts:46` `omai-engine/exposition`
+- function `expositionSamples`: A small valid record of each exposition kind. `src/lib/exposition/samples.ts:106` `omai-engine/exposition`
+- function `featureAttributions`: Record of feature attributions. `src/lib/exposition/attributions.ts:100` `omai-engine/exposition`
+- function `filmstripSteps`: Recorded steps chosen for a filmstrip. `src/lib/exposition/sample-grid.ts:127` `omai-engine/exposition`
+- function `groupReport`: Record of per-group fairness rates. `src/lib/exposition/fairness.ts:142` `omai-engine/exposition`
+- function `hyperparameterSurface`: Record of a score surface over hyperparameters. `src/lib/exposition/posteriors.ts:101` `omai-engine/exposition`
+- function `imageSteps`: Record of images over steps. `src/lib/exposition/images.ts:69` `omai-engine/exposition`
+- function `importances`: Record of feature importances. `src/lib/exposition/attributions.ts:187` `omai-engine/exposition`
+- function `inputRows`: Record of input rows. `src/lib/exposition/rows.ts:46` `omai-engine/exposition`
+- function `isExposition`: Whether a value is an exposition record. `src/lib/exposition/record.ts:181` `omai-engine/exposition`
+- function `landscapeSlice`: Record of a loss landscape slice with paths. `src/lib/exposition/landscape-slice.ts:75` `omai-engine/exposition`
+- function `learningCurve`: Record of a learning curve. `src/lib/exposition/searches.ts:80` `omai-engine/exposition`
+- function `likelihoodTable`: Record of a likelihood table. `src/lib/exposition/neighbours.ts:70` `omai-engine/exposition`
+- function `marginRecord`: Record of margins and support vectors. `src/lib/exposition/margins.ts:45` `omai-engine/exposition`
+- function `markedTable`: Record of a table with highlighted cells. `src/lib/exposition/tables.ts:59` `omai-engine/exposition`
+- function `mixtureSteps`: Record of mixture fitting over steps. `src/lib/exposition/clustering.ts:125` `omai-engine/exposition`
+- function `modelRun`: Record of inference over a model graph. `src/lib/exposition/model-run.ts:105` `omai-engine/exposition`
 - function `modelRunFromTape`: Model-graph inference record from a tape or anytime snapshots. `src/lib/exposition/model-run-tape.ts:310` `omai-engine/exposition`
+- function `neighbourRecord`: Record of nearest neighbours. `src/lib/exposition/neighbours.ts:36` `omai-engine/exposition`
+- function `paretoFront`: Record of a Pareto front. `src/lib/exposition/frontiers.ts:51` `omai-engine/exposition`
+- function `pipelineStages`: Record of a pipeline's intermediate stages. `src/lib/exposition/pipelines.ts:169` `omai-engine/exposition`
+- function `pointsSteps`: Record of points moving over steps. `src/lib/exposition/points-steps.ts:71` `omai-engine/exposition`
+- function `populationSteps`: Record of a population over generations. `src/lib/exposition/populations.ts:70` `omai-engine/exposition`
 - function `posteriorComparison`: Posterior approximations against an oracle per quantity, with the agreement table, from `agree`'s inputs. `src/lib/exposition/posterior-comparison.ts:205` `omai-engine/exposition`
+- function `posteriorGrid`: Record of a posterior on a grid. `src/lib/exposition/posteriors.ts:55` `omai-engine/exposition`
 - function `posteriorPairs`: Methods' posterior draws for a corner plot, with densities and correlations along the run. `src/lib/exposition/posterior-pairs.ts:241` `omai-engine/exposition`
+- function `prototypeSet`: Record of prototypes and criticisms. `src/lib/exposition/examples.ts:147` `omai-engine/exposition`
+- function `pruningPath`: Record of a tree pruning path. `src/lib/exposition/trees.ts:122` `omai-engine/exposition`
+- function `reachabilityRecord`: Record of a reachability plot. `src/lib/exposition/reachability.ts:36` `omai-engine/exposition`
+- function `recordsOf`: Records of one kind among a method's exposition. `src/lib/exposition/record.ts:161` `omai-engine/exposition`
+- function `regularisationPath`: Record of coefficients along a regularisation path. `src/lib/exposition/linear.ts:38` `omai-engine/exposition`
+- function `ruleSet`: Record of a set of rules. `src/lib/exposition/rules.ts:62` `omai-engine/exposition`
+- function `sampleGrid`: Record of samples over steps. `src/lib/exposition/sample-grid.ts:57` `omai-engine/exposition`
+- function `sampleLandscape`: Sample a loss over a line or plane as a record. `src/lib/exposition/landscape-slice.ts:139` `omai-engine/exposition`
+- function `sampleStabilityRegion`: Sample a stability function over the complex plane. `src/lib/exposition/stability-region.ts:163` `omai-engine/exposition`
+- function `sampleVectorField`: Sample a vector field on a grid as a record. `src/lib/exposition/fields.ts:99` `omai-engine/exposition`
 - function `sbcRun`: Rank histogram and ECDF-difference data with exact bands from a simulation-based calibration result. `src/lib/exposition/sbc-run.ts:117` `omai-engine/exposition`
+- function `sceneSteps`: Record of drawn scenes over steps. `src/lib/exposition/scene-steps.ts:42` `omai-engine/exposition`
+- function `searchTrials`: Record of hyperparameter search trials. `src/lib/exposition/searches.ts:41` `omai-engine/exposition`
+- function `simplexRecord`: Record of points on the simplex. `src/lib/exposition/simplex.ts:67` `omai-engine/exposition`
+- function `stabilityRegion`: Record of a stability region. `src/lib/exposition/stability-region.ts:65` `omai-engine/exposition`
+- function `stateSequence`: Record of a state sequence. `src/lib/exposition/sequences.ts:37` `omai-engine/exposition`
+- function `stripRecord`: Record of a time strip. `src/lib/exposition/strips.ts:64` `omai-engine/exposition`
+- function `structureSteps`: Record of a structure changing over steps. `src/lib/exposition/structure-steps.ts:76` `omai-engine/exposition`
+- function `subgroupReport`: Record of subgroup performance. `src/lib/exposition/subgroups.ts:83` `omai-engine/exposition`
+- function `thresholdSweep`: Record of rates across decision thresholds. `src/lib/exposition/thresholds.ts:77` `omai-engine/exposition`
+- function `transcript`: Record of a generated transcript with weights. `src/lib/exposition/transcript.ts:54` `omai-engine/exposition`
+- function `treeRecord`: Record of a tree. `src/lib/exposition/trees.ts:88` `omai-engine/exposition`
+- function `valueGrids`: Record of value grids over steps. `src/lib/exposition/cells.ts:67` `omai-engine/exposition`
+- function `vectorFieldRecord`: Record of a vector field. `src/lib/exposition/fields.ts:69` `omai-engine/exposition`

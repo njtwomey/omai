@@ -70,6 +70,7 @@ export const waTorContract: Contract<WaTorState, WaTorPath> = defineContract({
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad size, shares above 1 in total, or non-positive ages and energies.
  * @concept wa-tor
+ * @index algorithm Wa-Tor predator-prey world.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

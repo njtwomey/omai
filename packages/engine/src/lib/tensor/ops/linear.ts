@@ -91,6 +91,7 @@ export const matmulPrimitive: Primitive<MatmulParams> = definePrimitive<MatmulPa
  * @param b - Right operand `[..., k, n]` or `[k]`.
  * @returns The product.
  * @throws OmaiError with code `shape` when the inner dimensions differ.
+ * @index function Matrix product.
  * @example
  * ```ts
  * import { matmul, tensor, toArray } from 'omai-engine/tensor'
@@ -271,6 +272,7 @@ function contractPair(a: Term, b: Term, keep: ReadonlySet<string>, sizes: Readon
  * @param operands - The operands.
  * @returns The result.
  * @throws OmaiError with code `value` for malformed subscripts.
+ * @index function Einstein summation.
  * @example
  * ```ts
  * import { einsum, tensor, toArray } from 'omai-engine/tensor'

@@ -426,6 +426,7 @@ function dpllMachine(f: Cnf, options: DpllOptions): Algorithm<DpllMachine> {
  * @param options - Branching rule, pure literals and a decision budget.
  * @returns The algorithm.
  * @concept satisfiability
+ * @index algorithm DPLL SAT solver.
  * @example
  * ```ts
  * import { cnf, dpllAlgorithm } from 'omai-engine/logic'
@@ -634,6 +635,7 @@ function cdclMachine(f: Cnf, options: CdclOptions): Algorithm<CdclMachine> {
  * @throws OmaiError with code `value` for an assumption that is not a literal of the formula.
  * @concept satisfiability
  * @reference N. Eén and N. Sörensson, An extensible SAT-solver, SAT 2003.
+ * @index algorithm Conflict-driven clause learning SAT solver.
  * @example
  * ```ts
  * import { cdclAlgorithm, cnf } from 'omai-engine/logic'
@@ -791,6 +793,7 @@ function walksatMachine(f: Cnf, options: WalksatOptions): Algorithm<WalksatMachi
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a noise outside [0, 1].
  * @concept satisfiability
+ * @index algorithm WalkSAT local search.
  * @example
  * ```ts
  * import { cnf, walksatAlgorithm } from 'omai-engine/logic'

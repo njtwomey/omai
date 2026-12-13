@@ -31,6 +31,7 @@ function curveColours(record: CalibrationRecord): string[] {
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Reliability diagram of calibrated probabilities.
  * @example
  * ```ts
  * import { calibrationRecord } from 'omai-engine/exposition'
@@ -213,6 +214,7 @@ function streamPanel(r: ConformalRecord, mode: ColourMode, upTo: number): Panel 
  * @param record - The record.
  * @param options - Mode, figure, and the time to show the stream up to.
  * @returns The ECharts option.
+ * @index function Conformal prediction intervals or sets.
  * @example
  * ```ts
  * import { conformalRecord } from 'omai-engine/exposition'
@@ -252,6 +254,7 @@ export function conformalView(record: ConformalRecord, options: ConformalViewOpt
  * @param record - The record (frames only when it has a stream).
  * @param options - Mode and figure.
  * @returns The frames.
+ * @index function Play conformal intervals and running coverage.
  */
 export function conformalFrames(record: ConformalRecord, options: ViewOptions = {}): ViewFrames {
   const t = record.stream?.t ?? []

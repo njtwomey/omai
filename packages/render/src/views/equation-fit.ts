@@ -127,6 +127,7 @@ export function termCounts(record: EquationFit): Record<TermStatus, number> {
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Fitted function against the true one with the observations.
  * @example
  * ```ts
  * import { equationFit } from 'omai-engine/exposition'
@@ -184,6 +185,7 @@ export function equationFitView(record: EquationFit, options: ViewOptions = {}):
  * @param record - The record.
  * @param options - Mode and figure (default a wide, short one).
  * @returns The ECharts option.
+ * @index function Residual strip under a fit.
  * @example
  * ```ts
  * import { equationFit } from 'omai-engine/exposition'

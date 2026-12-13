@@ -168,6 +168,7 @@ function EnvironmentReadout(props: { readonly entry: EnvironmentEntry }): ReactN
  * @param registry - The registry.
  * @param selection - The selection.
  * @returns The environment.
+ * @index function React hook: build the environment a selection names.
  */
 export function useEnvironment(registry: EnvironmentRegistry, selection: EnvironmentSelection): AnyEnvironment {
   // The selection is compared by content, not identity: a page may rebuild it on every render.

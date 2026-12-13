@@ -28,6 +28,7 @@ export const tab10: readonly string[] = [
  *
  * @param index - The index (0 is `tab0`).
  * @returns The colour.
+ * @index function Colour of a series or class index (tab10).
  * @example
  * ```ts
  * import { categoricalColour } from 'omai-render/theme'
@@ -89,6 +90,7 @@ export function sequentialRamp(name: SequentialName = 'viridis', mode: ColourMod
  *
  * @param name - The ramp (default `rdbu`).
  * @returns The stops as hex colours (an odd number, the middle one the midpoint).
+ * @index function Diverging blue-to-red colour ramp.
  * @example
  * ```ts
  * import { divergingRamp } from 'omai-render/theme'
@@ -230,6 +232,7 @@ export function sampleRamp(stops: readonly string[], n: number): string[] {
  * @param stops - The ramp.
  * @param domain - `[low, high]` or `[low, mid, high]`.
  * @returns The scale.
+ * @index function Map values to colours along a ramp.
  * @example
  * ```ts
  * import { colourScale } from 'omai-render/theme'
@@ -305,6 +308,7 @@ export function relativeLuminance(colour: string): number {
  * @param a - One colour.
  * @param b - The other.
  * @returns The ratio.
+ * @index function WCAG contrast ratio of two colours.
  * @example
  * ```ts
  * import { contrastRatio } from 'omai-render/theme'
@@ -334,6 +338,7 @@ const MACHADO: Readonly<Record<ColourVision, readonly number[]>> = {
  * @param colour - The colour.
  * @param kind - `protanopia`, `deuteranopia` or `tritanopia`.
  * @returns The simulated colour as hex.
+ * @index function Simulate a colour-vision deficiency.
  * @example
  * ```ts
  * import { simulateColourVision } from 'omai-render/theme'

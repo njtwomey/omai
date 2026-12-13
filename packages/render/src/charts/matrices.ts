@@ -308,6 +308,7 @@ function paintGrid(
  * @param z - Values `[rows, cols]`; `z[i][j]` is the field at `(x[j], y[i])`.
  * @param options - Coordinates, smoothing, ramp, range, centre, levels, resolution and colour bar.
  * @returns The layer: the image and a colour bar.
+ * @index function Gridded field as a smooth heatmap.
  * @example
  * ```ts
  * import { heatmap } from 'omai-render/charts'
@@ -424,6 +425,7 @@ function isPixels(source: Pixels | ImageSource): source is Pixels {
  * @param source - Pixels, or image data.
  * @param options - The x and y ranges it covers, the value range for grey images (not used for pixels), opacity.
  * @returns The layer.
+ * @index function Image from pixels or a tensor.
  * @example
  * ```ts
  * import { image } from 'omai-render/charts'
@@ -484,6 +486,7 @@ interface CellApi {
  * @param z - The matrix `[rows, cols]`.
  * @param options - Labels, label colours, ramp, range, centre, annotation, number format, cell marks and colour bar.
  * @returns The layer, with categories on both axes.
+ * @index function Labelled matrix cells (confusion, correlation, attention).
  * @example
  * ```ts
  * import { matrix } from 'omai-render/charts'
@@ -738,6 +741,7 @@ export function confusionMatrixChart(
  * @param labels - The variable names.
  * @param options - Plot options.
  * @returns The ECharts option.
+ * @index function A correlation matrix on a diverging ramp fixed to [-1, 1].
  * @example
  * ```ts
  * import { correlationChart } from 'omai-render/charts'

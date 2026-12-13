@@ -115,6 +115,7 @@ export function gaussianFilter1d(x: TensorLike, sigma: number, axis = -1, option
  * @param options - Orders, truncation, radius, border.
  * @returns The filtered input.
  * @concept gaussian-filter
+ * @index function Multidimensional Gaussian filter.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -399,6 +400,7 @@ export function rankFilter(
  * @param options - Border and origin.
  * @returns The filtered input.
  * @concept rank-filter
+ * @index function The median in a box around every element (scipy.ndimage.median_filter).
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -513,6 +515,7 @@ function edgeFilter(x: TensorLike, smooth: readonly number[], options: EdgeOptio
  * @param options - Axis or axes, border.
  * @returns The response.
  * @concept edge-detection
+ * @index function The Sobel edge filter.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

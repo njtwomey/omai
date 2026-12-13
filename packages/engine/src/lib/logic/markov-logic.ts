@@ -860,6 +860,7 @@ function sampleSatMachine(
  * @param key - The key the coins come from.
  * @param options - The annealing probability, temperature, noise, mixing flips and flip budget.
  * @returns The algorithm.
+ * @index algorithm SampleSAT near-uniform sampling of solutions.
  * @example
  * ```ts
  * import { sampleSatAlgorithm } from 'omai-engine/logic'
@@ -1167,6 +1168,7 @@ function conditional(ground: GroundMln, world: Uint8Array, a: number): number {
  * @param options - Evidence, query formulas, burn-in and the scan order.
  * @returns The algorithm, whose state is the world and the running frequencies.
  * @throws OmaiError with code `value` for an unknown evidence atom or hard formulas that cannot be satisfied.
+ * @index algorithm Gibbs sampling in a Markov logic network.
  * @example
  * ```ts
  * import { groundMln, mlnGibbsAlgorithm } from 'omai-engine/logic'
@@ -1222,6 +1224,7 @@ export function mlnGibbsAlgorithm(
  * @param options - Evidence, query formulas, burn-in, the slice sampler and its knobs.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for an unknown evidence atom or unsatisfiable hard formulas.
+ * @index algorithm MC-SAT sampling in a Markov logic network.
  * @example
  * ```ts
  * import { groundMln, mlnMcSatAlgorithm } from 'omai-engine/logic'

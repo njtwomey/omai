@@ -257,6 +257,7 @@ export function message(options: Described<MessageSource> = {}): MessageSource {
  *
  * @param options - Description.
  * @returns The source.
+ * @index function A frame source.
  * @example
  * ```ts
  * import { frame } from 'omai-engine/trace'

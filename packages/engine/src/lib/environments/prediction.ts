@@ -124,6 +124,7 @@ export function randomWalkValues(options: RandomWalkOptions = {}): number[] {
  * RandomWalk-v0 (Sutton and Barto, Examples 6.2 and 7.1 and the 1000-state walk of Chapter 9).
  *
  * @concept environments
+ * @index structure Random walk chain for prediction.
  * @example
  * ```ts
  * import { randomWalk } from 'omai-engine/environments'
@@ -354,6 +355,7 @@ export function makeBairdCounterexample(): Env<number, number, number> {
  * BairdCounterexample-v0.
  *
  * @concept environments
+ * @index structure Baird's off-policy divergence counterexample.
  * @example
  * ```ts
  * import { bairdCounterexample } from 'omai-engine/environments'
@@ -410,6 +412,7 @@ export function makeInfiniteVariance(): Env<number, number, number> {
  * InfiniteVariance-v0 (Sutton and Barto, Example 5.5).
  *
  * @concept environments
+ * @index structure Infinite-variance importance sampling example.
  * @example
  * ```ts
  * import { infiniteVariance } from 'omai-engine/environments'

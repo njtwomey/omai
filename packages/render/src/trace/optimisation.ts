@@ -23,6 +23,7 @@ import type { ColourMode } from '../theme/tokens.ts'
  * @param dims - Which two flat elements to use (default 0 and 1).
  * @returns The points in step order.
  * @throws OmaiError with code `value` when the channel recorded no values.
+ * @index function A parameter's 2-D path over a run.
  * @example
  * ```ts
  * import { parameterPath } from 'omai-render/trace'

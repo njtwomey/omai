@@ -158,6 +158,7 @@ export interface CaveState {
  * @param options - Size, fill, generations and the rule.
  * @returns The algorithm.
  * @concept procedural-generation
+ * @index algorithm Cellular-automaton cave generation.
  * @example
  * ```ts
  * import { caveAlgorithm } from 'omai-engine/worlds'

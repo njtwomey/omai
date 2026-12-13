@@ -112,6 +112,7 @@ function complete(m: Spatial): Moments {
  * @param contour - Vertices `[n, 2]`.
  * @returns The moments.
  * @concept image-moments
+ * @index function The moments of a polygon.
  * @example
  * ```ts
  * import { moments } from 'omai-engine/vision'
@@ -259,6 +260,7 @@ export function huMoments(m: Moments): number[] {
  * @param method - 1, 2 or 3 (cv2.CONTOURS_MATCH_I1 .. I3; default 1).
  * @returns The dissimilarity.
  * @concept shape-matching
+ * @index function Compare two shapes by their Hu invariants.
  * @example
  * ```ts
  * import { matchShapes } from 'omai-engine/vision'

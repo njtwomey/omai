@@ -198,6 +198,7 @@ function finish(
  * @param options - Step size (or Lipschitz constant), tolerance and run options.
  * @returns The algorithm.
  * @concept variance-reduction
+ * @index algorithm Stochastic average gradient.
  * @example
  * ```ts
  * import { sagAlgorithm } from 'omai-engine/optim'
@@ -296,6 +297,7 @@ export function sag(problem: FiniteSum, x0: Parameters, options: VarianceReduced
  * @param options - Step size (or Lipschitz constant, default step 1/(3L)), proximal step, tolerance and run options.
  * @returns The algorithm.
  * @concept variance-reduction
+ * @index algorithm SAGA variance-reduced gradient.
  * @example
  * ```ts
  * import { sagaAlgorithm } from 'omai-engine/optim'
@@ -389,6 +391,7 @@ export interface SvrgOptions extends VarianceReducedOptions {
  * @param options - Step size (or Lipschitz constant, default 1/(10L)), inner steps, proximal step, tolerance.
  * @returns The algorithm.
  * @concept variance-reduction
+ * @index algorithm SVRG variance-reduced gradient.
  * @example
  * ```ts
  * import { svrgAlgorithm } from 'omai-engine/optim'

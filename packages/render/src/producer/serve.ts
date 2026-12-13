@@ -94,6 +94,7 @@ const messageOf = (e: unknown): string => (e instanceof Error ? e.message : Stri
  * @param registry - The methods the worker can make, by name.
  * @param options - Clock, scheduling and the slice and post intervals.
  * @returns A handle that stops listening and drops every hosted producer.
+ * @index function Run sessions inside a web worker.
  */
 export function serveProducer(
   scope: ScopeLike,

@@ -27,7 +27,10 @@ function node(id: number, nodeId: number, pos: number, length: number, score: nu
   return { id, nodeId, pos, length, score, prev: undefined, backtrace: 0 }
 }
 
-/** An empty lattice with BOS ending at 0 and EOS beginning at the end. */
+/**
+ * An empty lattice with BOS ending at 0 and EOS beginning at the end.
+ *
+ */
 export function lattice(sentence: string, bosId: number, eosId: number): Lattice {
   const chars = Array.from(sentence)
   const n = chars.length

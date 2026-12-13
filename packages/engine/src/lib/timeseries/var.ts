@@ -84,6 +84,7 @@ function varLogLikelihood(sigmaMle: MutableRows, nobs: number): number {
  * @param options - The lag order, trend and offset.
  * @returns The fitted model with its covariance, likelihood, criteria and standard errors.
  * @throws OmaiError with code `value` when the sample is too short for the model.
+ * @index function Fit a vector autoregression by least squares.
  * @example
  * ```ts
  * import { varFit } from 'omai-engine/timeseries'
@@ -304,6 +305,7 @@ export interface VarForecast {
  * @param steps - How many steps ahead.
  * @param alpha - The significance level of the intervals (default 0.05).
  * @returns Means, bounds and covariances.
+ * @index function Forecast steps ahead.
  * @example
  * ```ts
  * import { varForecast } from 'omai-engine/timeseries'
@@ -395,6 +397,7 @@ export function varStability(fit: Pick<VarFit, 'coefficients' | 'nVars'>): {
  * @param causing - The indices of the lagged variables whose coefficients are tested.
  * @param kind - `f` (default) or `wald` (chi-square).
  * @returns The test result.
+ * @index function Test whether some variables do not Granger-cause others.
  * @example
  * ```ts
  * import { varFit, grangerCausality } from 'omai-engine/timeseries'

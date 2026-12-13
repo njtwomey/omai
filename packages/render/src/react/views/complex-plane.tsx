@@ -18,6 +18,7 @@ const DEFAULTS = { aspect: 1.3 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: poles and zeros on the complex plane.
  */
 export function ComplexPlaneView(props: RecordViewProps<ComplexPlane>): ReactElement {
   const { record } = props

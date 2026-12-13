@@ -60,6 +60,7 @@ export function messageTimeline(run: Run, options: { readonly kind?: string } = 
  * @param run - The trace.
  * @param options - Message kind, frames per second and caption.
  * @returns The timeline, one frame per step with messages.
+ * @index function Animate a structure from its message events.
  * @example
  * ```ts
  * import { messageFrames } from 'omai-render/trace'

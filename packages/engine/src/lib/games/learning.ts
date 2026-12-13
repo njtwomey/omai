@@ -79,6 +79,7 @@ function startCounts(game: NormalFormGame, initial: FictitiousPlayOptions['initi
  * @param options - Initial counts, alternation and tie-breaking.
  * @returns The algorithm; each step is one round.
  * @concept fictitious-play
+ * @index algorithm Fictitious play.
  * @example
  * ```ts
  * import { fictitiousPlayAlgorithm, matchingPennies } from 'omai-engine/games'
@@ -172,6 +173,7 @@ export interface StochasticFictitiousPlayOptions extends Omit<FictitiousPlayOpti
  * @param options - Rounds, temperature, noise, initial counts and tracing.
  * @returns The algorithm; each step is one round.
  * @concept fictitious-play
+ * @index algorithm Stochastic fictitious play.
  * @example
  * ```ts
  * import { matchingPennies, stochasticFictitiousPlayAlgorithm } from 'omai-engine/games'
@@ -264,6 +266,7 @@ export interface BestResponseDynamicsState {
  * @param options - The starting profile.
  * @returns The algorithm.
  * @concept best-response
+ * @index algorithm Best-response dynamics.
  * @example
  * ```ts
  * import { bestResponseDynamicsAlgorithm, prisonersDilemma } from 'omai-engine/games'

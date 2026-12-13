@@ -70,6 +70,7 @@ function rank(score: TensorLike, treatment: TensorLike, outcome: TensorLike, who
  * @param outcome - The outcome (a 0/1 response, or any quantity whose sum is the gain).
  * @param kind - `'qini'` (default) or `'uplift'`.
  * @returns The curve and its random baseline, as `[n + 1]` tensors (was typed arrays).
+ * @index function The cumulative gain curve of a targeting rule on experimental data.
  * @example
  * ```ts
  * import { upliftCurve } from 'omai-engine/metrics'
@@ -151,6 +152,7 @@ export interface AreaOptions {
  * @param outcome - The outcome.
  * @param options - `subtractRandom` (default true).
  * @returns The coefficient.
+ * @index function The Qini coefficient.
  * @example
  * ```ts
  * import { qiniCoefficient } from 'omai-engine/metrics'

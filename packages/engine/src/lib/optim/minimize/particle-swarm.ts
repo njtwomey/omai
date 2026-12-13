@@ -74,6 +74,7 @@ export interface ParticleSwarmState extends VectorState {
  * @param options - Bounds, swarm size, coefficients, topology, velocity clamp and stagnation test.
  * @returns The algorithm.
  * @concept particle-swarm
+ * @index algorithm Particle swarm optimisation.
  * @example
  * ```ts
  * import { particleSwarmAlgorithm } from 'omai-engine/optim'

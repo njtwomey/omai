@@ -148,6 +148,7 @@ export interface OfflineState<G> {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for an empty dataset.
  * @concept offline-rl
+ * @index algorithm Run an offline learner as an algorithm.
  * @example
  * ```ts
  * import { behaviourCloningLearner, offlineAlgorithm } from 'omai-engine/agents'
@@ -189,6 +190,7 @@ export function offlineAlgorithm<G, O, A>(
  * @param trained - Its trained state.
  * @returns The agent.
  * @concept offline-rl
+ * @index agent Run an offline-trained learner as an agent.
  * @example
  * ```ts
  * import { behaviourCloningLearner, offlineAgent } from 'omai-engine/agents'

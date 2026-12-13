@@ -446,6 +446,7 @@ const marksFromState = (names: readonly string[], marks: readonly (readonly [str
  * @param options - Test, significance, largest conditioning set and optionally a precomputed `skeleton`.
  * @returns The algorithm; its final state's marks are the PAG (see {@link fci}).
  * @concept causal-discovery
+ * @index algorithm Fast causal inference (FCI).
  * @example
  * ```ts
  * import { fciAlgorithm } from 'omai-engine/pgm/causal'

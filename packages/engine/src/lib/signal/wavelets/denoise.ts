@@ -126,6 +126,7 @@ function bayes(d: Value, variance: number): number {
  * @param options - Noise level, wavelet, rule, levels and method.
  * @returns The denoised data, the shape of x.
  * @concept wavelet-denoising
+ * @index function Wavelet denoising of a signal [n] or an image [h, w].
  * @example
  * ```ts
  * import { waveletDenoise } from 'omai-engine/signal'

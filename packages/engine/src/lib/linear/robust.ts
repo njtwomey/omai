@@ -253,6 +253,7 @@ const THEIL_SEN_DEFAULTS: TheilSenHyper = { fitIntercept: true, maxSubpopulation
  *
  * @param hyper - `fitIntercept`, `nSubsamples`, `maxSubpopulation`, `tol`, `maxIter`.
  * @returns The estimator.
+ * @index estimator Theil-Sen robust regression.
  * @example
  * ```ts
  * import { theilSen } from 'omai-engine/linear'
@@ -650,6 +651,7 @@ export type QuantileParams = QuantileFit
  *
  * @param hyper - `quantile`, `alpha`, `fitIntercept`.
  * @returns The estimator.
+ * @index estimator Linear quantile regression.
  * @example
  * ```ts
  * import { quantileRegressor } from 'omai-engine/linear'

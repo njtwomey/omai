@@ -6,28 +6,131 @@ Signal and image processing, scipy.signal and librosa style: windows, filter des
 
 - structure `signal.ts` (file): Signal, Spectrum and TimeFrequency records shared across the domain. `src/lib/signal/signal.ts:1` `omai-engine/signal`
 
-- function `findPeaks`: Peaks of a signal with prominence and width filters. `src/lib/signal/peaks.ts:212` `omai-engine/signal`
-- function `resample`: Fourier resampling to a given number of samples. `src/lib/signal/multirate.ts:237` `omai-engine/signal`
+- function `burg`: Burg's AR estimation. `src/lib/signal/parametric.ts:130` `omai-engine/signal`
+- function `cfar`: Constant false-alarm rate detection on square-law power samples. `src/lib/signal/detection.ts:150` `omai-engine/signal`
+- function `coherence`: Magnitude-squared coherence of two signals. `src/lib/signal/spectral.ts:387` `omai-engine/signal`
+- function `csd`: The cross power spectral density of two real signals by Welch's method. `src/lib/signal/spectral.ts:237` `omai-engine/signal`
+- function `decimate`: Downsample by an integer factor after an anti-aliasing lowpass. `src/lib/signal/multirate.ts:292` `omai-engine/signal`
+- function `dtw`: Dynamic time warping. `src/lib/signal/similarity.ts:384` `omai-engine/signal`
+- function `dtwDistance`: The DTW distance alone. `src/lib/signal/similarity.ts:407` `omai-engine/signal`
+- function `emd`: Empirical mode decomposition. `src/lib/signal/decompositions.ts:376` `omai-engine/signal`
+- function `envelope`: The amplitude envelope |x + i H[x]| of a real signal. `src/lib/signal/fourier.ts:295` `omai-engine/signal`
+- function `esprit`: The ESPRIT frequency estimator. `src/lib/signal/parametric.ts:341` `omai-engine/signal`
+- function `findPeaks`: Peaks of a signal with prominence and width filters. `src/lib/signal/peaks.ts:213` `omai-engine/signal`
+- function `hilbert`: The analytic signal x + i H[x]. `src/lib/signal/fourier.ts:246` `omai-engine/signal`
+- function `istft`: The inverse short-time Fourier transform by weighted overlap-add. `src/lib/signal/time-frequency.ts:230` `omai-engine/signal`
+- function `lombScargle`: The Lomb-Scargle periodogram of unevenly sampled data. `src/lib/signal/lomb-scargle.ts:165` `omai-engine/signal`
+- function `matchedFilter`: The matched filter. `src/lib/signal/estimation.ts:212` `omai-engine/signal`
+- function `multitaper`: Thomson's multitaper PSD. `src/lib/signal/spectral.ts:479` `omai-engine/signal`
+- function `music`: The MUSIC frequency estimator. `src/lib/signal/parametric.ts:273` `omai-engine/signal`
+- function `peakProminences`: Prominences of peaks. `src/lib/signal/peaks.ts:87` `omai-engine/signal`
+- function `periodogram`: Periodogram of a signal. `src/lib/signal/spectral.ts:329` `omai-engine/signal`
+- function `prony`: Prony's method. `src/lib/signal/parametric.ts:390` `omai-engine/signal`
+- function `resample`: Fourier resampling to a given number of samples. `src/lib/signal/multirate.ts:238` `omai-engine/signal`
+- function `resamplePoly`: Polyphase resampling by a rational factor. `src/lib/signal/multirate.ts:169` `omai-engine/signal`
+- function `sax`: Symbolic aggregate approximation. `src/lib/signal/similarity.ts:559` `omai-engine/signal`
+- function `spectrogram`: Spectrogram of consecutive segments (scipy). `src/lib/signal/time-frequency.ts:318` `omai-engine/signal`
+- function `ssa`: Singular spectrum analysis. `src/lib/signal/decompositions.ts:910` `omai-engine/signal`
 - function `stft`: Short-time Fourier transform; spectrogram sits beside it. `src/lib/signal/time-frequency.ts:164` `omai-engine/signal`
-- function `welch`: Welch power spectral density estimate. `src/lib/signal/spectral.ts:287` `omai-engine/signal`
+- function `vmd`: Variational mode decomposition. `src/lib/signal/decompositions.ts:836` `omai-engine/signal`
+- function `welch`: Welch power spectral density estimate. `src/lib/signal/spectral.ts:288` `omai-engine/signal`
+- function `yuleWalker`: Yule-Walker autoregressive estimation. `src/lib/signal/parametric.ts:99` `omai-engine/signal`
 
+- algorithm `adaptiveFilterAlgorithm`: Adaptive FIR filter (LMS, NLMS, RLS). `src/lib/signal/adaptive.ts:74` `omai-engine/signal`
+- algorithm `ceemdanAlgorithm`: Complete ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:516` `omai-engine/signal`
+- algorithm `dtwAlgorithm`: Dynamic time warping table. `src/lib/signal/similarity.ts:248` `omai-engine/signal`
+- algorithm `eemdAlgorithm`: Ensemble empirical mode decomposition. `src/lib/signal/decompositions.ts:428` `omai-engine/signal`
 - algorithm `emdAlgorithm`: Empirical mode decomposition, one sifting step at a time. `src/lib/signal/decompositions.ts:280` `omai-engine/signal`
+- algorithm `vmdAlgorithm`: Variational mode decomposition. `src/lib/signal/decompositions.ts:684` `omai-engine/signal`
+
+## signal/audio
+
+Audio analysis and processing, librosa style, available as `omai-engine/signal/audio`: perceptual frequency scales and auditory filter banks, spectrogram, MFCC and other frame features, pitch, onset, tempo and beat estimation, speech enhancement and mask-based separation, perceptual coding, and augmentation such as time stretching and pitch shifting.
+
+- function `beatTrack`: Beat tracking by dynamic programming. `src/lib/signal/audio/rhythm.ts:308` `omai-engine/signal/audio`
+- function `chromaStft`: The chromagram. `src/lib/signal/audio/features.ts:460` `omai-engine/signal/audio`
+- function `melFilterBank`: The mel filter bank. `src/lib/signal/audio/filterbanks.ts:65` `omai-engine/signal/audio`
+- function `melSpectrogram`: The mel spectrogram: the power spectrogram projected on the mel filter bank. `src/lib/signal/audio/features.ts:133` `omai-engine/signal/audio`
+- function `mfcc`: Mel-frequency cepstral coefficients. `src/lib/signal/audio/features.ts:253` `omai-engine/signal/audio`
+- function `onsetDetect`: Onset detection. `src/lib/signal/audio/rhythm.ts:155` `omai-engine/signal/audio`
+- function `pyin`: Probabilistic YIN. `src/lib/signal/audio/pitch.ts:282` `omai-engine/signal/audio`
+- function `spectralSubtraction`: Power spectral subtraction. `src/lib/signal/audio/enhancement.ts:88` `omai-engine/signal/audio`
+- function `spectrogram`: Magnitude spectrogram of a signal. `src/lib/signal/audio/features.ts:86` `omai-engine/signal/audio`
+- function `voiceActivity`: Energy-based voice activity detection. `src/lib/signal/audio/enhancement.ts:174` `omai-engine/signal/audio`
+- function `wienerDenoise`: Wiener-filter denoising with the decision-directed a priori SNR. `src/lib/signal/audio/enhancement.ts:126` `omai-engine/signal/audio`
+- function `yin`: The YIN fundamental-frequency estimator. `src/lib/signal/audio/pitch.ts:155` `omai-engine/signal/audio`
 
 ## signal/filters
 
 Digital filter design and application, scipy.signal style, part of `omai-engine/signal`: FIR design by windows, frequency sampling and Parks-McClellan, IIR design from analog prototypes (Butterworth, Chebyshev, elliptic, Bessel) with minimum-order selection, filtering with transfer functions or second-order sections including zero-phase filtering, and frequency, group-delay and specification checks.
 
-- function `butter`: Butterworth IIR filter design. `src/lib/signal/filters/iir.ts:184` `omai-engine/signal`
-- function `sosfilt`: Apply a filter in second-order sections; lfilter takes a transfer function. `src/lib/signal/filters/apply.ts:272` `omai-engine/signal`
+- function `butter`: Butterworth IIR filter design. `src/lib/signal/filters/iir.ts:185` `omai-engine/signal`
+- function `filtfilt`: Zero-phase forward-backward filtering. `src/lib/signal/filters/apply.ts:442` `omai-engine/signal`
+- function `firwin`: A linear-phase FIR filter by the window method. `src/lib/signal/filters/fir.ts:107` `omai-engine/signal`
+- function `firwin2`: A linear-phase FIR filter by frequency sampling. `src/lib/signal/filters/fir.ts:182` `omai-engine/signal`
+- function `frequencyResponse`: The frequency response of any filter. `src/lib/signal/filters/response.ts:217` `omai-engine/signal`
+- function `freqzZpk`: The frequency response of a digital filter given by zeros. `src/lib/signal/filters/response.ts:90` `omai-engine/signal`
+- function `groupDelay`: Group delay of a digital filter. `src/lib/signal/filters/response.ts:136` `omai-engine/signal`
+- function `iirdesign`: Design the minimum-order IIR filter meeting a specification. `src/lib/signal/filters/order.ts:242` `omai-engine/signal`
+- function `iirfilter`: Design an IIR filter of any family and band. `src/lib/signal/filters/iir.ts:106` `omai-engine/signal`
+- function `lfilter`: Filter a signal with a rational transfer function. `src/lib/signal/filters/apply.ts:147` `omai-engine/signal`
+- function `medfilt`: A median filter. `src/lib/signal/filters/apply.ts:604` `omai-engine/signal`
+- function `remez`: The equiripple minimax FIR filter by the Parks-McClellan algorithm. `src/lib/signal/filters/fir.ts:267` `omai-engine/signal`
+- function `savgolFilter`: The Savitzky-Golay smoothing filter. `src/lib/signal/filters/apply.ts:736` `omai-engine/signal`
+- function `sosfilt`: Apply a filter in second-order sections; lfilter takes a transfer function. `src/lib/signal/filters/apply.ts:273` `omai-engine/signal`
+- function `sosfiltfilt`: Zero-phase forward-backward filtering with second-order sections (scipy.signal.sosfiltfilt). `src/lib/signal/filters/apply.ts:474` `omai-engine/signal`
 
 ## signal/image
 
 Image processing, scipy.ndimage and scikit-image style, available as `omai-engine/signal/image`: N-dimensional correlation and filters, geometric transforms and pyramids, mathematical morphology, feature and edge detectors, motion estimation and optical flow, and thresholding, watershed and graph-based segmentation.
 
-- function `canny`: Canny edge detector. `src/lib/signal/image/features.ts:400` `omai-engine/signal/image`
+- function `affineTransform`: An affine transform. `src/lib/signal/image/geometry.ts:194` `omai-engine/signal/image`
+- function `binaryOpening`: Binary opening (scipy.ndimage.binary_opening): erosion then dilation, removing specks smaller than the element. `src/lib/signal/image/morphology.ts:228` `omai-engine/signal/image`
+- function `canny`: Canny edge detector. `src/lib/signal/image/features.ts:402` `omai-engine/signal/image`
+- function `cannyStages`: The Canny edge detector stage by stage. `src/lib/signal/image/features.ts:270` `omai-engine/signal/image`
+- function `convolve1d`: One-dimensional convolution along an axis. `src/lib/signal/image/correlate.ts:219` `omai-engine/signal/image`
+- function `convolveNd`: Multidimensional convolution. `src/lib/signal/image/correlate.ts:310` `omai-engine/signal/image`
+- function `cornerHarris`: The Harris corner response. `src/lib/signal/image/features.ts:93` `omai-engine/signal/image`
+- function `distanceTransformEdt`: The exact Euclidean distance transform. `src/lib/signal/image/morphology.ts:580` `omai-engine/signal/image`
+- function `felzenszwalb`: Felzenszwalb and Huttenlocher's graph-based segmentation. `src/lib/signal/image/segmentation.ts:656` `omai-engine/signal/image`
+- function `gaussianFilter`: Multidimensional Gaussian filter. `src/lib/signal/image/filters.ts:127` `omai-engine/signal/image`
+- function `hornSchunck`: Horn-Schunck optical flow, run to convergence (or maxIter iterations). `src/lib/signal/image/motion.ts:378` `omai-engine/signal/image`
+- function `houghLine`: The straight-line Hough transform. `src/lib/signal/image/features.ts:584` `omai-engine/signal/image`
+- function `label`: Connected-component labelling. `src/lib/signal/image/morphology.ts:470` `omai-engine/signal/image`
+- function `lucasKanade`: Dense Lucas-Kanade optical flow. `src/lib/signal/image/motion.ts:241` `omai-engine/signal/image`
+- function `mapCoordinates`: Interpolate an array at coordinates. `src/lib/signal/image/geometry.ts:154` `omai-engine/signal/image`
+- function `matchTemplate`: Template matching by normalised cross-correlation. `src/lib/signal/image/motion.ts:38` `omai-engine/signal/image`
+- function `medianFilter`: The median in a box around every element (scipy.ndimage.median_filter). `src/lib/signal/image/filters.ts:411` `omai-engine/signal/image`
+- function `phaseCrossCorrelation`: Translation between two images by phase correlation. `src/lib/signal/image/motion.ts:100` `omai-engine/signal/image`
+- function `resize`: Resize an image. `src/lib/signal/image/geometry.ts:424` `omai-engine/signal/image`
+- function `rotate`: Rotate an image by an angle. `src/lib/signal/image/geometry.ts:320` `omai-engine/signal/image`
+- function `skeletonize`: The skeleton of a binary image by Zhang and Suen's parallel thinning. `src/lib/signal/image/morphology.ts:686` `omai-engine/signal/image`
+- function `sobel`: The Sobel edge filter. `src/lib/signal/image/filters.ts:526` `omai-engine/signal/image`
+- function `thresholdOtsu`: Otsu's threshold. `src/lib/signal/image/segmentation.ts:71` `omai-engine/signal/image`
+- function `warpPerspective`: A projective warp. `src/lib/signal/image/geometry.ts:631` `omai-engine/signal/image`
+- function `watershed`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:249` `omai-engine/signal/image`
+
+- algorithm `felzenszwalbAlgorithm`: Felzenszwalb graph-based image segmentation. `src/lib/signal/image/segmentation.ts:502` `omai-engine/signal/image`
+- algorithm `hornSchunckAlgorithm`: Horn-Schunck optical flow. `src/lib/signal/image/motion.ts:305` `omai-engine/signal/image`
+- algorithm `watershedAlgorithm`: Marker-based watershed. `src/lib/signal/image/segmentation.ts:347` `omai-engine/signal/image`
 
 ## signal/wavelets
 
 Wavelet transforms, matching pywt, part of `omai-engine/signal`: the discrete wavelet families and continuous wavelets, the discrete, stationary and continuous wavelet transforms with their inverses in one and two dimensions, and wavelet-shrinkage denoising.
 
+- function `continuousWavelet`: Sample a continuous wavelet on 2^precision points of its support. `src/lib/signal/wavelets/families.ts:142` `omai-engine/signal`
 - function `cwt`: Continuous wavelet transform. `src/lib/signal/wavelets/cwt.ts:85` `omai-engine/signal`
+- function `dwt`: The single-level discrete wavelet transform. `src/lib/signal/wavelets/dwt.ts:135` `omai-engine/signal`
+- function `dwt2`: The single-level 2-D DWT. `src/lib/signal/wavelets/dwt.ts:264` `omai-engine/signal`
+- function `idwt`: The single-level inverse DWT. `src/lib/signal/wavelets/dwt.ts:160` `omai-engine/signal`
+- function `swt`: The stationary wavelet transform. `src/lib/signal/wavelets/swt.ts:62` `omai-engine/signal`
+- function `wavedec`: The multilevel DWT. `src/lib/signal/wavelets/dwt.ts:185` `omai-engine/signal`
+- function `waveletDenoise`: Wavelet denoising of a signal [n] or an image [h, w]. `src/lib/signal/wavelets/denoise.ts:136` `omai-engine/signal`
+- function `waverec`: The multilevel inverse DWT. `src/lib/signal/wavelets/dwt.ts:223` `omai-engine/signal`
+
+## signal/windows
+
+Window functions for spectral analysis, scipy.signal.windows style, part of `omai-engine/signal`: the cosine-sum family, Kaiser, Gaussian, Tukey and other tapers, Slepian (DPSS) sequences, lookup by name with `getWindow`, and the figures of merit that compare windows.
+
+- function `dpss`: Discrete prolate spheroidal sequences. `src/lib/signal/windows/dpss.ts:42` `omai-engine/signal`
+- function `getWindow`: A window by specification. `src/lib/signal/windows/get-window.ts:125` `omai-engine/signal`

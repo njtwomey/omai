@@ -78,6 +78,7 @@ export interface TreeRecord {
  * @param tree - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `value` when the nodes do not form a tree.
+ * @index function Record of a tree.
  * @example
  * ```ts
  * import { treeRecord } from 'omai-engine/exposition'
@@ -111,6 +112,7 @@ export interface PruningPath {
  * @param path - The path without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the columns differ in length.
+ * @index function Record of a tree pruning path.
  * @example
  * ```ts
  * import { pruningPath } from 'omai-engine/exposition'

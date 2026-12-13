@@ -118,6 +118,7 @@ function trace(
  * @param record - The record.
  * @param options - Style, arrow lengths, density, colour and what to draw besides the field.
  * @returns The layers, to combine in a plot with others.
+ * @index function Layers of a vector field with nullclines and fixed points.
  * @example
  * ```ts
  * import { vectorFieldRecord } from 'omai-engine/exposition'
@@ -198,6 +199,7 @@ export function vectorFieldLayers(record: VectorField, options: VectorFieldViewO
  * @param record - The record.
  * @param options - Style, arrow lengths, density, colour, mode and figure.
  * @returns The ECharts option.
+ * @index function Phase-plane figure: arrows or streamlines, nullclines, fixed points.
  * @example
  * ```ts
  * import { sampleVectorField } from 'omai-engine/exposition'

@@ -388,6 +388,7 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
  * @param options - Seed or key and a step budget.
  * @returns A generator of `{ t, state, status }`; `status` is set on the last item and is what `runAlgorithm` ends with
  *   (the algorithm's own verdict, `completed` when the budget ran out first).
+ * @index function Step an algorithm lazily, yielding every state.
  * @example
  * ```ts
  * import { iterate } from 'omai-engine/trace'
@@ -481,6 +482,7 @@ export function initialSlice<S>(
  * @returns The slice reached; `status` is set once the algorithm is done or the total budget is used up.
  * @throws OmaiError with code `value` when the budget is not positive.
  * @concept algorithm-protocol
+ * @index function Advance an algorithm by one budgeted slice.
  * @example
  * ```ts
  * import { runFor, type Algorithm } from 'omai-engine/trace'

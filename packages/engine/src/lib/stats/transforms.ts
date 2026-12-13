@@ -129,6 +129,7 @@ export interface PowerTransformResult {
  * @param x - Positive data.
  * @param options - lambda (fitted when omitted) and level for the interval.
  * @returns The transformed data and lambda.
+ * @index function The Box-Cox power transform.
  * @example
  * ```ts
  * import { boxcox } from 'omai-engine/stats'
@@ -243,6 +244,7 @@ export function yeojohnsonNormmax(x: TensorLike): number {
  * @param x - Data.
  * @param options - lambda and level.
  * @returns The transformed data and lambda.
+ * @index function The Yeo-Johnson power transform.
  * @example
  * ```ts
  * import { yeojohnson } from 'omai-engine/stats'

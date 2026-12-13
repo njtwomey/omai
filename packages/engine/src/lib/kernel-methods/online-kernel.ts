@@ -497,6 +497,7 @@ function expansionVerbs(
  * @concept online-kernel
  * @reference Y. Engel, S. Mannor and R. Meir, The kernel recursive least-squares algorithm (IEEE Trans. Signal
  *   Processing 52, 2004).
+ * @index estimator Kernel recursive least squares, online.
  * @example
  * ```ts
  * import { krls } from 'omai-engine/kernel-methods'
@@ -706,6 +707,7 @@ export const normaDefaults: NormaHyper = NORMA_DEFAULTS
  * @concept online-kernel
  * @reference J. Kivinen, A. J. Smola and R. C. Williamson, Online learning with kernels (IEEE Trans. Signal Processing
  *   52, 2004).
+ * @index estimator Online kernel regression by stochastic gradient (NORMA).
  * @example
  * ```ts
  * import { norma } from 'omai-engine/kernel-methods'

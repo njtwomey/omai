@@ -337,6 +337,7 @@ const meanOfRows = (values: readonly number[], rows: ArrayLike<number>): number 
  * @returns The algorithm, one step per fold.
  * @throws OmaiError with code `value` when the splitter does not partition the samples.
  * @concept conformal-prediction
+ * @index algorithm Jackknife+ and CV+ conformal folds.
  * @example
  * ```ts
  * import { crossConformalAlgorithm, defineEstimator, rowsOf } from 'omai-engine/learn'
@@ -795,6 +796,7 @@ const aciResult = (s: AciState): AciResult => ({
  * @returns The algorithm, one step per time.
  * @throws OmaiError with code `value` for a non-positive gamma and `shape` for mismatched lengths.
  * @concept conformal-prediction
+ * @index algorithm Adaptive conformal inference for drifting streams.
  * @example
  * ```ts
  * import { adaptiveConformalAlgorithm } from 'omai-engine/learn'

@@ -60,6 +60,7 @@ export interface DisparityInterval {
  * @param statistic - The statistic, e.g. `(t, p, g) => demographicParityDifference(t, p, g)`.
  * @param options - nResamples, level, method and the key or seed.
  * @returns The estimate with its interval and the bootstrap distribution.
+ * @index function A bootstrap confidence interval for any fairness statistic.
  * @example
  * ```ts
  * import { bootstrapDisparity, demographicParityDifference } from 'omai-engine/fairness'

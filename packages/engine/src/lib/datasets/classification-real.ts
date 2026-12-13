@@ -53,6 +53,7 @@ function numericClassification(
  *
  * @returns The dataset.
  * @concept datasets
+ * @index dataset Fisher's iris measurements.
  * @example
  * ```ts
  * import { iris } from 'omai-engine/datasets'
@@ -75,6 +76,7 @@ export function iris(): ClassificationData {
  * scikit-learn's `load_wine`.
  *
  * @returns The dataset.
+ * @index dataset UCI wine recognition data.
  * @example
  * ```ts
  * import { wine } from 'omai-engine/datasets'
@@ -97,6 +99,7 @@ export function wine(): ClassificationData {
  * benign (1). Embedded from scikit-learn's `load_breast_cancer`.
  *
  * @returns The dataset.
+ * @index dataset Wisconsin diagnostic breast cancer data.
  * @example
  * ```ts
  * import { breastCancer } from 'omai-engine/datasets'
@@ -163,6 +166,7 @@ export function digits(): ClassificationData {
  * The 8 by 8 handwritten digits as images `[1797, 8, 8, 1]`, scaled to [0, 1] (grey level / 16).
  *
  * @returns The image dataset.
+ * @index dataset 8 by 8 handwritten digits as images.
  * @example
  * ```ts
  * import { digitImages } from 'omai-engine/datasets'
@@ -192,6 +196,7 @@ export function digitImages(): ImageData {
  * licence is CC0.
  *
  * @returns The table.
+ * @index dataset Palmer penguins table.
  * @example
  * ```ts
  * import { penguins } from 'omai-engine/datasets'
@@ -219,6 +224,7 @@ export function penguins(): TableData {
  * them, with the species as class.
  *
  * @returns The dataset.
+ * @index dataset Palmer penguins as numeric classification.
  * @example
  * ```ts
  * import { penguinsClassification } from 'omai-engine/datasets'
@@ -257,6 +263,7 @@ export function penguinsClassification(): ClassificationData {
  * The target is `survived`.
  *
  * @returns The table.
+ * @index dataset Titanic survival counts.
  * @example
  * ```ts
  * import { titanic } from 'omai-engine/datasets'

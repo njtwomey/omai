@@ -65,6 +65,7 @@ export interface WlOptions {
  * @concept weisfeiler-lehman
  * @reference B. Weisfeiler and A. Leman, The reduction of a graph to canonical form (1968); N. Shervashidze et al.,
  *   Weisfeiler-Lehman graph kernels, JMLR 12 (2011).
+ * @index algorithm Weisfeiler-Lehman colour refinement.
  * @example
  * ```ts
  * import { pathGraph, weisfeilerLehmanAlgorithm } from 'omai-engine/graph'
@@ -121,6 +122,7 @@ function refiner(
  * @param options - Initial node and edge labels, and tracing.
  * @returns The final colours, their count, the per-round history and the number of rounds.
  * @concept weisfeiler-lehman
+ * @index function The stable Weisfeiler-Lehman colouring: run refinement until the colour classes stop splitting.
  * @example
  * ```ts
  * import { pathGraph, weisfeilerLehman } from 'omai-engine/graph'
@@ -353,6 +355,7 @@ export interface Vf2State {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when one graph is directed and the other is not.
  * @concept graph-isomorphism
+ * @index algorithm Subgraph matching (VF2), stepped.
  * @example
  * ```ts
  * import { cycleGraph, vf2Algorithm } from 'omai-engine/graph'
@@ -624,6 +627,7 @@ export const matchModes: OptionTable<MatchBuilder, MatchModeProperties> = option
  * @concept graph-isomorphism
  * @reference L. P. Cordella, P. Foggia, C. Sansone and M. Vento, A (sub)graph isomorphism algorithm for matching large
  *   graphs, IEEE TPAMI 26 (2004).
+ * @index function All matchings of a pattern graph into a host graph.
  * @example
  * ```ts
  * import { cycleGraph, vf2 } from 'omai-engine/graph'
@@ -670,6 +674,7 @@ export function isIsomorphic(g1: Graph, g2: Graph, options: Omit<MatchOptions, '
  * @param options - `induced` (default true), a node compatibility test and a limit.
  * @returns The mappings, `mapping[p]` the host node of pattern node p.
  * @concept graph-isomorphism
+ * @index function All embeddings of a pattern in a host graph.
  * @example
  * ```ts
  * import { completeGraph, pathGraph, subgraphIsomorphisms } from 'omai-engine/graph'

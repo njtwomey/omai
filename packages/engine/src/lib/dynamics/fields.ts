@@ -116,6 +116,7 @@ export interface FixedPointReport {
  * @param tol - The tolerance for treating a real part as zero (default 1e-9).
  * @returns The type, stability and eigenvalues.
  * @concept fixed-point-classification
+ * @index function Classify an equilibrium from the eigenvalues of its Jacobian.
  * @example
  * ```ts
  * import { classifyFixedPoint } from 'omai-engine/dynamics'
@@ -169,6 +170,7 @@ export interface FixedPointOptions {
  * @returns The distinct equilibria with their classification.
  * @throws OmaiError with code `value` when neither seeds nor a box is given.
  * @concept fixed-point-classification
+ * @index function Find and classify equilibria of a vector field.
  * @example
  * ```ts
  * import { fixedPoints } from 'omai-engine/dynamics'
@@ -219,6 +221,7 @@ export function fixedPoints(f: OdeVectorField, options: FixedPointOptions): Fixe
  * @param n - Grid points per side (default 101).
  * @returns Polylines of (x, y) points for each component.
  * @concept nullcline
+ * @index function The nullclines of a 2-D field.
  * @example
  * ```ts
  * import { nullclines } from 'omai-engine/dynamics'
@@ -278,6 +281,7 @@ export interface StreamlineOptions {
  * @param options - Duration, direction, method, tolerances and sampling.
  * @returns The points `[m, n]` in time order and their times.
  * @concept phase-portrait
+ * @index function A streamline of a vector field through a point.
  * @example
  * ```ts
  * import { streamline } from 'omai-engine/dynamics'

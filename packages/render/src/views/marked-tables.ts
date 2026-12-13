@@ -86,6 +86,7 @@ const PAD = 8
  *
  * @param record - The record.
  * @returns The scene (its width follows the longest entries of each column).
+ * @index function Table with status tints and outlines, as a scene.
  * @example
  * ```ts
  * import { markedTable } from 'omai-engine/exposition'

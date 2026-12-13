@@ -76,6 +76,7 @@ const boundaryOf = (center: boolean, mode: AudioPadMode): StftBoundary =>
  * @param options - Framing, window, padding and power.
  * @returns The spectrogram `[nFft / 2 + 1, frames]`.
  * @concept spectrogram
+ * @index function Magnitude spectrogram of a signal.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -122,6 +123,7 @@ export interface MelSpectrogramOptions extends SpectrogramOptions, MelFilterOpti
  * @param options - Spectrogram and mel filter options.
  * @returns `[nMels, frames]`.
  * @concept mel-spectrogram
+ * @index function The mel spectrogram: the power spectrogram projected on the mel filter bank.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -240,6 +242,7 @@ export interface MfccOptions extends MelSpectrogramOptions {
  * @param options - Coefficients, DCT, liftering and mel spectrogram options.
  * @returns `[nMfcc, frames]`.
  * @concept mfcc
+ * @index function Mel-frequency cepstral coefficients.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -446,6 +449,7 @@ export interface ChromaOptions extends SpectrogramOptions {
  * @param options - Spectrogram, chroma bins, tuning and normalisation.
  * @returns `[nChroma, frames]`.
  * @concept chroma
+ * @index function The chromagram.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'

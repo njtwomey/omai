@@ -15,6 +15,7 @@ const DEFAULTS = { aspect: 2.2 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: reachability plot.
  */
 export function ReachabilityPlotView(props: RecordViewProps<Reachability>): ReactElement {
   const { record } = props

@@ -130,6 +130,7 @@ export interface ViterbiOptions {
  * @param options - Decision type.
  * @returns The algorithm; it completes after len(received) / n stages.
  * @concept viterbi
+ * @index algorithm Viterbi decoding.
  * @example
  * ```ts
  * import { convolutionalCode, viterbiAlgorithm } from 'omai-engine/information'
@@ -214,6 +215,7 @@ export interface ViterbiResult {
  * @param options - Decision type, termination, and a tracer and policy.
  * @returns The decoded bits and the path metric.
  * @concept viterbi
+ * @index function Maximum-likelihood decoding of a convolutional code by the traced viterbiAlgorithm.
  * @example
  * ```ts
  * import { convolutionalCode, viterbiDecode } from 'omai-engine/information'

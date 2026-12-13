@@ -327,6 +327,7 @@ export function cauchy(k: Key, shape: Shape, loc = 0, scale = 1): Tensor<'float6
  * @param alpha - The shape parameter (positive).
  * @returns A float64 tensor.
  * @throws OmaiError with code `value` for non-positive `alpha`.
+ * @index function Gamma samples.
  * @example
  * ```ts
  * import { key, gamma } from 'omai-engine/random'
@@ -373,6 +374,7 @@ export function gammaVariates(k: Key, alphas: ArrayLike<number>): Float64Array {
  * @param b - Second shape parameter (positive).
  * @returns A float64 tensor in [0, 1].
  * @throws OmaiError with code `value` for non-positive shapes.
+ * @index function Beta samples.
  * @example
  * ```ts
  * import { key, beta } from 'omai-engine/random'
@@ -417,6 +419,7 @@ export function chisquare(k: Key, shape: Shape, df: number): Tensor<'float64'> {
  * @param df - Degrees of freedom.
  * @returns A float64 tensor.
  * @throws OmaiError with code `value` unless `df` is finite and positive.
+ * @index function Student-t samples.
  * @example
  * ```ts
  * import { key, studentT } from 'omai-engine/random'
@@ -442,6 +445,7 @@ export function studentT(k: Key, shape: Shape, df: number): Tensor<'float64'> {
  * @returns A float64 tensor of shape `[n, K]`.
  * @throws OmaiError with code `value` for a non-positive concentration, `shape` unless `alpha` is a vector and
  * `not-differentiable` for a traced `alpha` (a sample is not differentiated through its concentrations).
+ * @index function Dirichlet samples.
  * @example
  * ```ts
  * import { key, dirichlet } from 'omai-engine/random'
@@ -481,6 +485,7 @@ export function dirichlet(k: Key, alpha: TensorLike, n: number): Tensor<'float64
  * @param scaleTril - The lower-triangular factor, `[d, d]`.
  * @param n - Number of samples.
  * @returns A value of shape `[n, d]`.
+ * @index function Multivariate normal samples.
  * @example
  * ```ts
  * import { key, multivariateNormal } from 'omai-engine/random'

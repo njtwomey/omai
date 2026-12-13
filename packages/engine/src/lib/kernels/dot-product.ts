@@ -327,6 +327,7 @@ function activationSelf(activation: 'relu' | 'erf', s: Value): { value: Value; d
  * @concept neural-tangent-kernel
  * @reference A. Jacot, F. Gabriel and C. Hongler, Neural tangent kernel (NeurIPS 2018); S. Arora et al., On exact
  *   computation with an infinitely wide neural net (NeurIPS 2019); R. Novak et al., Neural Tangents (ICLR 2020).
+ * @index function Neural tangent kernel of an infinitely wide network.
  * @example
  * ```ts
  * import { neuralTangentKernel } from 'omai-engine/kernels'
@@ -391,6 +392,7 @@ export function neuralTangentKernel(options: NeuralTangentOptions = {}): Kernel 
  * @param y - Points `[n, d]` (default x).
  * @returns Theta `[m, n]`.
  * @concept neural-tangent-kernel
+ * @index function The empirical neural tangent kernel of a network at its current parameters.
  * @example
  * ```ts
  * import { empiricalNtk } from 'omai-engine/kernels'

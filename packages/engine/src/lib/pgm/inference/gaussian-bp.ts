@@ -154,6 +154,7 @@ function beliefs(p: Prepared, P: Float64Array, H: Float64Array): { means: Float6
  * @param options - Evidence, schedule, damping and stopping rule.
  * @returns The algorithm.
  * @concept gaussian-belief-propagation
+ * @index algorithm Gaussian belief propagation.
  * @example
  * ```ts
  * import { gmrf, gaussianBpAlgorithm } from 'omai-engine/pgm'

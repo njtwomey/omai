@@ -115,6 +115,7 @@ function entropyByEnumeration(logPmf: (x: Value) => Value, n: number, k: number,
  * @param n - Number of draws (a non-negative integer).
  * @param probs - Category probabilities `[..., K]` (normalised for you).
  * @returns The distribution (no reparameterisation; `entropy` enumerates outcomes and suits small n and K).
+ * @index distribution Multinomial distribution.
  * @example
  * ```ts
  * import { multinomial } from 'omai-engine/dists'
@@ -160,6 +161,7 @@ export function multinomial(n: number, probs: TensorLike): Distribution {
  * @param n - Number of draws (a non-negative integer).
  * @param concentration - Dirichlet concentrations `[..., K]` (positive).
  * @returns The distribution (no reparameterisation; `entropy` enumerates outcomes and suits small n and K).
+ * @index distribution Dirichlet-multinomial distribution.
  * @example
  * ```ts
  * import { dirichletMultinomial } from 'omai-engine/dists'
@@ -251,6 +253,7 @@ function countsSample(
  * @returns The distribution with event shape `[K]`; `rsample` maps the multivariate normal's reparameterised draw.
  *   The mean, variance and entropy (which have no closed form) use a product Gauss-Hermite rule over Y, of at most
  *   about 20000 points (exact to rounding for K up to 4, approximate above).
+ * @index distribution Logistic-normal distribution on the simplex.
  * @example
  * ```ts
  * import { logisticNormal } from 'omai-engine/dists'

@@ -155,6 +155,7 @@ export interface Chi2Options {
  * @concept histogram-kernels
  * @reference J. Zhang et al., Local features and kernels for classification of texture and object categories (IJCV
  *   2007).
+ * @index function Exponential chi-square kernel for histograms.
  * @example
  * ```ts
  * import { chi2Kernel } from 'omai-engine/kernels'
@@ -315,6 +316,7 @@ function kmers(s: string, k: number): Map<string, number> {
  * @throws OmaiError `domain` for k < 1.
  * @concept string-kernels
  * @reference C. Leslie, E. Eskin and W. S. Noble, The spectrum kernel (PSB 2002).
+ * @index function The k-spectrum string kernel.
  * @example
  * ```ts
  * import { spectrumKernel } from 'omai-engine/kernels'
@@ -519,6 +521,7 @@ function laplacianOf(g: Graph | TensorLike, options: GraphKernelOptions): Value 
  * @returns `[n, n]`, differentiable in beta and in a given Laplacian.
  * @concept graph-kernels
  * @reference R. I. Kondor and J. Lafferty, Diffusion kernels on graphs and other discrete structures (ICML 2002).
+ * @index function The diffusion kernel on the nodes of a graph.
  * @example
  * ```ts
  * import { diffusionKernel } from 'omai-engine/kernels'
@@ -616,6 +619,7 @@ export function wlSubtreeFeatures(g: Graph, options: WlSubtreeOptions = {}): Map
  * @returns `[a.length, b.length]`.
  * @concept graph-kernels
  * @reference N. Shervashidze et al., Weisfeiler-Lehman graph kernels (JMLR 12, 2011).
+ * @index function The Weisfeiler-Lehman subtree kernel between graphs.
  * @example
  * ```ts
  * import { wlSubtreeKernel } from 'omai-engine/kernels'

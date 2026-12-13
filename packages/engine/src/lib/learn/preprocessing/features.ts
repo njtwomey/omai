@@ -64,6 +64,7 @@ export const MAX_POLYNOMIAL_FEATURES = 100000
  * @returns The estimator.
  * @throws OmaiError with code `value` beyond {@link MAX_POLYNOMIAL_FEATURES} columns.
  * @concept feature-engineering
+ * @index estimator Polynomial basis expansion of the features.
  * @example
  * ```ts
  * import { polynomialFeatures } from 'omai-engine/learn/preprocessing'
@@ -141,6 +142,7 @@ export function polynomialFeatures(
  *
  * @param hyper - Explicit pairs of feature indices (default all pairs).
  * @returns The estimator.
+ * @index estimator Pairwise product features.
  * @example
  * ```ts
  * import { interactionFeatures } from 'omai-engine/learn/preprocessing'
@@ -217,6 +219,7 @@ export type SplineParams = { readonly knots: number[][]; readonly nSplines: numb
  *
  * @param hyper - nKnots, degree, knots, extrapolation and includeBias.
  * @returns The estimator.
+ * @index estimator B-spline basis expansion of each feature.
  * @example
  * ```ts
  * import { splineFeatures } from 'omai-engine/learn/preprocessing'
@@ -406,6 +409,7 @@ export type KBinsParams = { readonly edges: number[][] }
  *
  * @param hyper - nBins, encode, strategy and quantileMethod.
  * @returns The estimator.
+ * @index estimator Discretise continuous features into bins.
  * @example
  * ```ts
  * import { kBinsDiscretizer } from 'omai-engine/learn/preprocessing'
@@ -554,6 +558,7 @@ export function kBinsDiscretizer(
  *
  * @param hyper - The threshold (default 0).
  * @returns The estimator.
+ * @index estimator Threshold features to 0 or 1.
  * @example
  * ```ts
  * import { binarizer } from 'omai-engine/learn/preprocessing'
@@ -626,6 +631,7 @@ export interface FunctionTransformerHyper {
  * @param hyper - func, inverseFunc, checkInverse and featureNamesOut.
  * @returns The estimator.
  * @throws OmaiError with code `value` in fit when the inverse does not invert.
+ * @index estimator Wrap a function of the feature matrix as a transformer.
  * @example
  * ```ts
  * import { functionTransformer } from 'omai-engine/learn/preprocessing'

@@ -253,6 +253,7 @@ function friedman23(
 /**
  * Friedman's second regression problem (sklearn.datasets.make_friedman2).
  *
+ * @index dataset Friedman's second regression problem.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -269,6 +270,7 @@ export const friedman2: DatasetGenerator<RegressionData> = friedman23(
 /**
  * Friedman's third regression problem (sklearn.datasets.make_friedman3).
  *
+ * @index dataset Friedman's third regression problem.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -380,6 +382,7 @@ export const makeRegression: DatasetGenerator<RegressionData> = {
  * Sparse uncorrelated regression (sklearn.datasets.make_sparse_uncorrelated, Celeux et al.): standard normal
  * features of which four matter, `y = x0 + 2 x1 - 2 x2 - 1.5 x3 + N(0, 1)`.
  *
+ * @index dataset Sparse regression with irrelevant features.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

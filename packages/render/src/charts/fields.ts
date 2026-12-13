@@ -288,6 +288,7 @@ export interface FieldArrowOptions {
  * @param options - Ranges, grid size, length mode and scale.
  * @returns The arrows.
  * @throws OmaiError with code `value` when the grid has fewer than two points along an axis.
+ * @index function Vector field as arrows on a grid.
  * @example
  * ```ts
  * import { fieldArrows } from 'omai-render/charts'
@@ -389,6 +390,7 @@ export function vectorField(
  * @param paths - Each path as `[x, y]` points (or an `[m, 2]` tensor) in time order.
  * @param options - Colour (default `muted`), width and colour mode.
  * @returns The layer.
+ * @index function Streamlines as lines.
  * @example
  * ```ts
  * import { streamlines } from 'omai-render/charts'

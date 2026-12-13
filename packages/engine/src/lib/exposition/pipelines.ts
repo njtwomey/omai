@@ -159,6 +159,7 @@ function checkStage(i: number, s: PipelineStage): void {
  * @returns The record.
  * @throws OmaiError `shape` when consecutive stages do not chain, a stage's data does not match its shape, a
  * parameter's names do not match its entries, or a loss does not match its surface's rows.
+ * @index function Record of a pipeline's intermediate stages.
  * @example
  * ```ts
  * import { pipelineStages } from 'omai-engine/exposition'

@@ -161,6 +161,7 @@ export interface MstumpState {
  * @param options - Included dimensions, discord ordering and rows per step.
  * @returns The algorithm.
  * @concept matrix-profile
+ * @index algorithm Multidimensional matrix profile.
  * @example
  * ```ts
  * import { mstumpAlgorithm } from 'omai-engine/timeseries'
@@ -239,6 +240,7 @@ export function mstumpAlgorithm(
  * @param options - Included dimensions, discord ordering, rows per step and tracing.
  * @returns The profile.
  * @concept matrix-profile
+ * @index function The multidimensional matrix profile.
  * @example
  * ```ts
  * import { mstump } from 'omai-engine/timeseries'

@@ -202,6 +202,7 @@ function entropy(p: Float64Array, dx: number): number {
  * @param options - Step, final time, theta and thinning.
  * @returns The algorithm; it is done after the last step. It logs the paths of {@link fokkerPlanckContract}.
  * @concept fokker-planck
+ * @index algorithm Fokker-Planck evolution of a density.
  * @example
  * ```ts
  * import { fokkerPlanckAlgorithm } from 'omai-engine/dynamics/pde'
@@ -290,6 +291,7 @@ export function fokkerPlanckAlgorithm(
  * @param options - Step, final time, theta and thinning.
  * @returns Densities with their moments.
  * @concept fokker-planck
+ * @index function Evolve a density under the Fokker-Planck equation.
  * @example
  * ```ts
  * import { fokkerPlanck } from 'omai-engine/dynamics/pde'
@@ -332,6 +334,7 @@ export function fokkerPlanck(
  * @param n - Grid points (default 401).
  * @returns The grid and the normalised density.
  * @concept fokker-planck
+ * @index function The stationary density of a 1-D diffusion with reflecting walls.
  * @example
  * ```ts
  * import { stationaryDensity } from 'omai-engine/dynamics/pde'

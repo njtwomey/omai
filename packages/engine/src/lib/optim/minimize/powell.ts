@@ -149,6 +149,7 @@ export interface PowellState extends VectorState {
  * @param options - Tolerances, initial directions, budget, bounds and the iteration cap.
  * @returns The algorithm.
  * @concept derivative-free-optimisation
+ * @index algorithm Powell's conjugate direction method.
  * @example
  * ```ts
  * import { powellAlgorithm } from 'omai-engine/optim'

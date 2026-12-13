@@ -222,6 +222,7 @@ const gaussianDensity = (
  *
  * @concept bayesian-linear-regression
  * @reference C. M. Bishop, Pattern Recognition and Machine Learning (2006), section 3.3.
+ * @index estimator Online Bayesian linear regression.
  * @example
  * ```ts
  * import { bayesianOnlineLinear } from 'omai-engine/linear'

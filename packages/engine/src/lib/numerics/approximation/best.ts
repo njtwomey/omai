@@ -95,6 +95,7 @@ export interface RemezState {
  * @param options - Denominator degree, interval, tolerance and iteration cap.
  * @returns The algorithm.
  * @concept minimax-approximation
+ * @index algorithm Remez exchange for minimax approximation.
  * @example
  * ```ts
  * import { remezAlgorithm } from 'omai-engine/numerics/approximation'

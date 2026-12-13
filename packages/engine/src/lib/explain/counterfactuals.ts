@@ -180,6 +180,7 @@ export const counterfactualContract: Contract<WachterState, CounterfactualPath> 
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for an empty point or the wrong number of scales.
  * @concept counterfactual-explanations
+ * @index algorithm Wachter counterfactual explanations.
  * @example
  * ```ts
  * import { wachterAlgorithm } from 'omai-engine/explain'
@@ -312,6 +313,7 @@ export function wachterAlgorithm(
  * @param options - target, tolerance, scales, lambda and its schedule, maxRounds, maxIterations, immutable and tracing.
  * @returns The counterfactual.
  * @concept counterfactual-explanations
+ * @index function Wachter counterfactuals.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -501,6 +503,7 @@ function diceRun(model: DifferentiableModel, x: TensorLike, options: DiverseOpti
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for an empty point and `value` for a count below 1.
  * @concept counterfactual-explanations
+ * @index algorithm Diverse counterfactual explanations (DiCE).
  * @example
  * ```ts
  * import { diverseCounterfactualsAlgorithm } from 'omai-engine/explain'
@@ -529,6 +532,7 @@ export function diverseCounterfactualsAlgorithm(
  * @param x - The original point `[d]`.
  * @param options - count, desired, weights, scales, maxIterations, learningRate, spread, key and tracing.
  * @returns The counterfactuals, their predictions and validity, and the diversity.
+ * @index function Diverse counterfactuals.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -728,6 +732,7 @@ const key0: Key = keyFor({}, 'faceCounterfactual')
  * @param options - accept, kNeighbors, densityQuantile and scales.
  * @returns The algorithm; it ends `converged` when the search is over (the path is in {@link faceCounterfactual}).
  * @concept counterfactual-explanations
+ * @index algorithm FACE feasible counterfactual paths.
  * @example
  * ```ts
  * import { faceCounterfactualAlgorithm } from 'omai-engine/explain'
@@ -758,6 +763,7 @@ export function faceCounterfactualAlgorithm(
  * @param data - Candidate points `[n, d]` (the training data).
  * @param options - accept, kNeighbors, densityQuantile and scales.
  * @returns The path, or undefined when no acceptable point is reachable.
+ * @index function FACE feasible counterfactual explanation.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -809,6 +815,7 @@ export interface Recourse {
  * @param x - The point `[d]`.
  * @param options - costs, bounds, immutable and margin.
  * @returns The action, its cost and feasibility.
+ * @index function Actionable recourse for a linear classifier.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -1143,6 +1150,7 @@ function growingSpheresRun(
  * @param options - accept, radius, nSamples, maxLayers, scales, constraints and key.
  * @returns The algorithm; it ends `converged` with a counterfactual in its state and `completed` without one.
  * @concept counterfactual-explanations
+ * @index algorithm Counterfactuals by growing spheres.
  * @example
  * ```ts
  * import { growingSpheresAlgorithm } from 'omai-engine/explain'
@@ -1171,6 +1179,7 @@ export function growingSpheresAlgorithm(
  * @param x - The original point `[d]`.
  * @param options - accept, radius, nSamples, maxLayers, scales, constraints and key.
  * @returns The counterfactual, or undefined when no enemy is found.
+ * @index function Growing spheres (Laugel et al. 2018): a model-agnostic counterfactual search.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -1616,6 +1625,7 @@ export type PrototypeResult = ContrastiveResult & {
  * @returns The algorithm, `rounds * iterations` steps.
  * @throws OmaiError with code `shape` for labels of the wrong length and `value` when there is no other class.
  * @concept counterfactual-explanations
+ * @index algorithm Prototype-guided counterfactual search.
  * @example
  * ```ts
  * import { prototypeCounterfactualAlgorithm } from 'omai-engine/explain'

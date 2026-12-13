@@ -91,6 +91,7 @@ const draw = (k: Key, p: readonly number[]): number => categorical(k, p, [1]).da
  * @returns The algorithm (one round per step).
  * @concept decoding
  * @reference Leviathan, Kalman and Matias (2023), Fast inference from transformers via speculative decoding.
+ * @index algorithm Speculative decoding.
  * @example
  * ```ts
  * import { speculativeAlgorithm, bigramLanguageModel } from 'omai-engine/nn'

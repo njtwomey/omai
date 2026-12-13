@@ -311,6 +311,7 @@ function dppSteps(
  * @returns The algorithm; its state is a {@link DppState}.
  * @throws OmaiError with code `shape` for a kernel that is not square, and `value` when k is not in [1, n] or exceeds the rank of L.
  * @concept determinantal-point-processes
+ * @index algorithm Exact determinantal point process sampling.
  * @example
  * ```ts
  * import { key } from 'omai-engine/random'

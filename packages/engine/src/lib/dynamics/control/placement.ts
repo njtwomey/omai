@@ -464,6 +464,7 @@ function placementFinish(S: PlacementSetup, X: Float64Array, iterations: number,
  * @returns The algorithm.
  * @throws OmaiError with code `value` for the wrong number of poles or a pole repeated more than rank(B) times.
  * @concept pole-placement
+ * @index algorithm Pole placement.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -632,6 +633,7 @@ function primalDet(X: Float64Array, n: number): number {
  * @returns K `[1, n]`.
  * @throws OmaiError with code `value` for more than one input or the wrong number of poles.
  * @concept pole-placement
+ * @index function Ackermann's formula for single-input pole placement.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'

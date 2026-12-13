@@ -83,6 +83,7 @@ export function ruleTable(rule: number): Uint8Array {
  * @returns The next row.
  * @throws OmaiError with code `value` for a rule outside 0..255.
  * @concept elementary-cellular-automata
+ * @index function One generation of an elementary automaton.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'
@@ -302,6 +303,7 @@ export function bitEntropy(p: number): number {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a rule outside 0..255, a width below 1 or a density outside [0, 1].
  * @concept elementary-cellular-automata
+ * @index algorithm Elementary cellular automaton.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

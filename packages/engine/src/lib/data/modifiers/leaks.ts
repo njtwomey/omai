@@ -40,6 +40,7 @@ export interface LeakOptions {
  * @param input - Classification or regression data with its truth.
  * @param options - The kind, noise or bins, and the key.
  * @returns The data with a `leak` column appended.
+ * @index function Append a feature that leaks the target.
  * @example
  * ```ts
  * import { asGenerated, withLeak, xy } from 'omai-engine/data'

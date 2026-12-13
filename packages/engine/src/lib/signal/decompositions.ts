@@ -365,6 +365,7 @@ function pack(imfs: readonly Float64Array[], x: Float64Array): ModeDecomposition
  * @param options - IMF count, sifting threshold and limit.
  * @returns The IMFs and the residue.
  * @concept empirical-mode-decomposition
+ * @index function Empirical mode decomposition.
  * @example
  * ```ts
  * import { emd } from 'omai-engine/signal'
@@ -414,6 +415,7 @@ export interface EemdState {
  * @param options - Key, ensemble size, noise width and the EMD options.
  * @returns The algorithm; its state is an {@link EemdState}.
  * @concept empirical-mode-decomposition
+ * @index algorithm Ensemble empirical mode decomposition.
  * @example
  * ```ts
  * import { eemdAlgorithm } from 'omai-engine/signal'
@@ -501,6 +503,7 @@ export interface CeemdanState {
  * @param options - Key, ensemble size, noise width and the EMD options.
  * @returns The algorithm; its state is a {@link CeemdanState}.
  * @concept empirical-mode-decomposition
+ * @index algorithm Complete ensemble empirical mode decomposition.
  * @example
  * ```ts
  * import { ceemdanAlgorithm } from 'omai-engine/signal'
@@ -671,6 +674,7 @@ function vmdSetup(x: Float64Array): VmdSetup {
  * @param options - Modes, penalty, step, DC mode, initialisation, tolerance and iteration limit.
  * @returns The algorithm; its state holds the mode spectra and centre frequencies.
  * @concept variational-mode-decomposition
+ * @index algorithm Variational mode decomposition.
  * @example
  * ```ts
  * import { vmdAlgorithm } from 'omai-engine/signal'
@@ -820,6 +824,7 @@ export interface VmdResult {
  * @param options - VMD options and tracing.
  * @returns The modes `[K, n]`, final centre frequencies and iterations.
  * @concept variational-mode-decomposition
+ * @index function Variational mode decomposition.
  * @example
  * ```ts
  * import { vmd } from 'omai-engine/signal'
@@ -893,6 +898,7 @@ export interface SsaResult {
  * @param window - Window length L (2 <= L <= n - 1; default n / 2).
  * @returns The elementary components and singular values.
  * @concept singular-spectrum-analysis
+ * @index function Singular spectrum analysis.
  * @example
  * ```ts
  * import { ssa } from 'omai-engine/signal'

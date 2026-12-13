@@ -133,6 +133,7 @@ export function rewriteOnce(text: string, system: LSystem, u?: ArrayLike<number>
  * @returns The string.
  * @throws OmaiError with code `value` for negative generations.
  * @concept l-systems
+ * @index function The string after some generations of a grammar.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'
@@ -166,6 +167,7 @@ export interface Turtle {
  * @returns The segments and their bounds.
  * @throws OmaiError with code `value` for a `]` with no `[`.
  * @concept l-systems
+ * @index function Turtle drawing of an L-system string.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'
@@ -262,6 +264,7 @@ export const lSystemContract: Contract<LSystemState, LSystemPath> = defineContra
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a malformed grammar, or when a generation would exceed `maxLength`.
  * @concept l-systems
+ * @index algorithm L-system rewriting, one generation per step.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'

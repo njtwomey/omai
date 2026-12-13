@@ -161,6 +161,7 @@ export interface RegretMatchingOptions extends GameRunOptions {
  * @param options - Initial strategies and regrets, exploration, the plus variant and averaging.
  * @returns The algorithm; each step is one iteration.
  * @concept regret-matching
+ * @index algorithm Regret matching.
  * @example
  * ```ts
  * import { regretMatchingAlgorithm, rockPaperScissors } from 'omai-engine/games'
@@ -251,6 +252,7 @@ export interface MultiplicativeWeightsOptions extends GameRunOptions {
  * @param options - The learning rate and initial strategies (the default rate needs `iterations`).
  * @returns The algorithm; each step is one iteration.
  * @concept multiplicative-weights
+ * @index algorithm Multiplicative weights (Hedge) in a matrix game.
  * @example
  * ```ts
  * import { multiplicativeWeightsAlgorithm, rockPaperScissors } from 'omai-engine/games'

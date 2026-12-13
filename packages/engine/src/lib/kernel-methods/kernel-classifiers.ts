@@ -399,6 +399,7 @@ function importFit(
  * @returns The estimator.
  * @concept kernel-classifiers
  * @reference J. Zhu and T. Hastie, Kernel logistic regression and the import vector machine (J. Comp. Graph. Stat. 14, 2005).
+ * @index estimator Sparse greedy kernel logistic regression.
  * @example
  * ```ts
  * import { importVectorMachine } from 'omai-engine/kernel-methods'
@@ -732,6 +733,7 @@ function leastSquaresEstimator<
  * @concept kernel-classifiers
  * @reference J. A. K. Suykens and J. Vandewalle, Least squares support vector machine classifiers (Neural Processing
  *   Letters 9, 1999).
+ * @index estimator Least-squares support vector machine.
  * @example
  * ```ts
  * import { lssvm } from 'omai-engine/kernel-methods'
@@ -774,6 +776,7 @@ export interface KernelRidgeClassifierHyper extends KernelOptions {
  * @param hyper - The kernel options, `alpha`, `solver`, `tol`, `maxIter`.
  * @returns The estimator.
  * @concept kernel-classifiers
+ * @index estimator Kernel ridge used as a classifier.
  * @example
  * ```ts
  * import { kernelRidgeClassifier } from 'omai-engine/kernel-methods'

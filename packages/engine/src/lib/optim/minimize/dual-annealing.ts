@@ -87,6 +87,7 @@ const MIN_VISIT_BOUND = 1e-10
  * @param options - Bounds, temperatures, distribution parameters, budget, local search.
  * @returns The algorithm.
  * @concept simulated-annealing
+ * @index algorithm Dual annealing global optimisation.
  * @example
  * ```ts
  * import { dualAnnealingAlgorithm } from 'omai-engine/optim'

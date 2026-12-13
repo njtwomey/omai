@@ -345,6 +345,7 @@ export interface SmootherResult {
  * @param filtered - The output of {@link kalmanFilter}.
  * @returns Smoothed moments and gains.
  * @concept rts-smoother
+ * @index function The Rauch-Tung-Striebel smoother.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -430,6 +431,7 @@ export function rtsStep(
  * @param R - Observation noise.
  * @returns The gain and the prior and posterior steady-state covariances.
  * @concept kalman-filter
+ * @index function The steady-state Kalman filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'

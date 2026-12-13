@@ -102,6 +102,7 @@ function separable(x: TensorLike, kx: Float64Array, ky: Float64Array, border: Cv
  * @param options - sigmaY and the border (default 'reflect101').
  * @returns The smoothed image.
  * @concept gaussian-filter
+ * @index function Gaussian smoothing.
  * @example
  * ```ts
  * import { gaussianBlur } from 'omai-engine/vision'

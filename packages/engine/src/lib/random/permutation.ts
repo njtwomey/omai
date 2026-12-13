@@ -44,6 +44,7 @@ export function permutation(k: Key, n: number): Tensor<'int32'> {
  * @param x - The value: a tensor, typed array or nested array with at least one dimension.
  * @returns The rows in random order.
  * @throws OmaiError with code `value` for a scalar.
+ * @index function Shuffle rows.
  * @example
  * ```ts
  * import { key, shuffle } from 'omai-engine/random'
@@ -115,6 +116,7 @@ export function choice(
  * @param k - The random key.
  * @param n - Number of items.
  * @returns An int32 tensor of length `n`.
+ * @index function Indices of one bootstrap resample.
  * @example
  * ```ts
  * import { key, bootstrapIndices } from 'omai-engine/random'
@@ -252,6 +254,7 @@ export function reservoir<T>(
  * @returns One int32 index tensor per part.
  * @throws OmaiError with code `value` for negative fractions or fractions summing to more than 1, `shape` unless
  * `fractions` is a vector.
+ * @index function Random disjoint index splits.
  * @example
  * ```ts
  * import { key, randomSplit } from 'omai-engine/random'

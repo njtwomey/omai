@@ -65,6 +65,7 @@ export interface GradientDescentState extends VectorState {
  * @param options - Step rule, learning rate, line search and the gradient tolerance (infinity norm, default 1e-5).
  * @returns The algorithm.
  * @concept gradient-descent
+ * @index algorithm Gradient descent.
  * @example
  * ```ts
  * import { gradientDescentAlgorithm } from 'omai-engine/optim'
@@ -245,6 +246,7 @@ function betaOf(kind: ConjugateGradientBeta, g: Float64Array, gNew: Float64Array
  * @param options - The beta rule, line search constants, restart period and gradient tolerance (default 1e-5).
  * @returns The algorithm.
  * @concept conjugate-gradient
+ * @index algorithm Nonlinear conjugate gradients.
  * @example
  * ```ts
  * import { conjugateGradientAlgorithm } from 'omai-engine/optim'
@@ -411,6 +413,7 @@ export interface CoordinateDescentState extends VectorState {
  * @param options - Order, update rule, learning rate and tolerances.
  * @returns The algorithm.
  * @concept coordinate-descent
+ * @index algorithm Coordinate descent.
  * @example
  * ```ts
  * import { coordinateDescentAlgorithm } from 'omai-engine/optim'

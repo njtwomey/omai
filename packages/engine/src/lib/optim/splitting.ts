@@ -65,6 +65,7 @@ export interface ProximalGradientState extends VectorState {
  * @param options - Step, backtracking, acceleration, restart, the value of g and tolerances.
  * @returns The algorithm.
  * @concept proximal-gradient
+ * @index algorithm Proximal gradient (ISTA and FISTA).
  * @example
  * ```ts
  * import { proximalGradientAlgorithm, proxL1 } from 'omai-engine/optim'
@@ -315,6 +316,7 @@ function operatorNorm(op: LinearOperator, iterations = 50): number {
  * @param options - Steps, extrapolation, starting dual point, tolerance and the objective for the trace.
  * @returns The algorithm.
  * @concept primal-dual
+ * @index algorithm Primal-dual hybrid gradient (Chambolle-Pock).
  * @example
  * ```ts
  * import { chambollePockAlgorithm, proxL1, proxSquaredL2 } from 'omai-engine/optim'

@@ -573,6 +573,7 @@ export interface ClassificationReport {
  * @param yPred - Predicted labels, the same form.
  * @param options - labels, targetNames, digits (default 2), zeroDivision and sample weights.
  * @returns The report.
+ * @index function Per-class precision, recall, F1 and support.
  * @example
  * ```ts
  * import { classificationReport } from 'omai-engine/metrics'

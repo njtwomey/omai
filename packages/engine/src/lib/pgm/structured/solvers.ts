@@ -279,6 +279,7 @@ export function overStructuredProblem<P>(
  *
  * @param extra - More modes over a structured problem, by name.
  * @returns The table: L-BFGS the default, every smooth solver, `owlqn`, the online modes and the extras.
+ * @index function Structured solver table with a family's extra modes.
  * @example
  * ```ts
  * import { structuredSolversWith } from 'omai-engine/pgm'
@@ -396,6 +397,7 @@ export interface StructuredTrainState extends StructuredTrainView, SlotState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for no examples.
  * @concept conditional-random-fields
+ * @index algorithm Structured prediction training.
  * @example
  * ```ts
  * import { chainOracle, linearChainCrf, structuredTrainAlgorithm } from 'omai-engine/pgm'

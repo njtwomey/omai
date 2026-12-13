@@ -294,6 +294,7 @@ export function sharedGroups(spec: GridSpec, axis: 'x' | 'y'): string[][] {
  * @param spec - The grid.
  * @param axis - `x` or `y`.
  * @returns Groups of cell ids.
+ * @index function Cells whose axes are linked for hover and zoom.
  * @example
  * ```ts
  * import { gridSpec, linkedGroups } from 'omai-render/figure'

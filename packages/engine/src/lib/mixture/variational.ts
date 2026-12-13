@@ -319,6 +319,7 @@ const variationalSchema = (k: number, d: number, n: number): ReturnType<typeof c
  * @param priors - The priors (see {@link variationalPriors}).
  * @param options - The weight prior, covariance type, regularisation and tolerance.
  * @returns The algorithm.
+ * @index algorithm Variational Bayesian Gaussian mixture.
  * @example
  * ```ts
  * import { variationalMixtureAlgorithm, variationalPriors } from 'omai-engine/mixture'

@@ -106,6 +106,7 @@ export interface AveragingTarget {
  * @param member - How to fit a member and read its outputs.
  * @returns The algorithm.
  * @concept ensembles
+ * @index algorithm Grow a bagged ensemble, one member per step.
  * @example
  * ```ts
  * import { averagingAlgorithm } from 'omai-engine/ensembles'

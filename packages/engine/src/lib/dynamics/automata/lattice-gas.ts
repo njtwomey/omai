@@ -310,6 +310,7 @@ export function curl2d(ux: ArrayLike<number>, uy: ArrayLike<number>, width: numb
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad size, density, solid mask, a block that does not divide the lattice, or odd rows for `fhp`.
  * @concept lattice-gas
+ * @index algorithm Lattice gas automaton.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

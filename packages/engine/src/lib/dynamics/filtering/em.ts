@@ -120,6 +120,7 @@ function eStep(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for missing observations.
  * @concept expectation-maximisation
+ * @index algorithm EM for linear-Gaussian state-space model parameters.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -193,6 +194,7 @@ export function emAlgorithm(
  * @param options - Which parameters to learn, tolerance, iteration cap (default 200) and tracing.
  * @returns The fitted model, its log-likelihood history and the convergence flag.
  * @concept expectation-maximisation
+ * @index function Fit a linear-Gaussian state-space model by EM (see emAlgorithm).
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'

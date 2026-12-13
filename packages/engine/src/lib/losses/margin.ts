@@ -45,6 +45,7 @@ const margins = (scores: TensorLike, labels: TensorLike): Value => {
  * @param options - margin (default 1), reduction and weights.
  * @returns The loss, differentiable away from the hinge.
  * @concept losses
+ * @index function Hinge loss for labels in {-1, +1}.
  * @example
  * ```ts
  * import { hinge } from 'omai-engine/losses'
@@ -92,6 +93,7 @@ export function squaredHinge(
  * @param labels - Labels in {-1, +1}.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
+ * @index function Logistic loss for labels in {-1, +1}.
  * @example
  * ```ts
  * import { logistic } from 'omai-engine/losses'
@@ -174,6 +176,7 @@ export interface MulticlassMarginOptions {
  * @param target - Class indices `[...]`.
  * @param options - margin (default 1) and reduction.
  * @returns The loss, differentiable away from ties.
+ * @index function Crammer-Singer multiclass hinge loss.
  * @example
  * ```ts
  * import { crammerSinger } from 'omai-engine/losses'

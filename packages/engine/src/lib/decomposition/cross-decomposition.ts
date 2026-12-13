@@ -143,6 +143,7 @@ export interface PlsOptions {
  * @param k - Components to find.
  * @param options - Power-method tolerance (1e-6) and iteration cap (500).
  * @returns The algorithm; k steps.
+ * @index algorithm NIPALS for PLS and CCA.
  * @example
  * ```ts
  * import { plsAlgorithm } from 'omai-engine/decomposition'
@@ -379,6 +380,7 @@ export const plsRegression: IterativeEstimator<PlsHyper, PlsState, PlsParams, Pl
 /**
  * PLS canonical (sklearn.cross_decomposition.PLSCanonical, mode A with canonical deflation), one component per step.
  *
+ * @index estimator Canonical partial least squares between two blocks.
  * @example
  * ```ts
  * import { plsCanonical } from 'omai-engine/decomposition'
@@ -396,6 +398,7 @@ export const plsCanonical: IterativeEstimator<PlsHyper, PlsState, PlsParams, Pls
  * Canonical correlation analysis (sklearn.cross_decomposition.CCA, NIPALS mode B), one canonical pair per step; the
  * correlation of each pair's scores is in the parameters and on the tape.
  *
+ * @index estimator Canonical correlation analysis between two views.
  * @example
  * ```ts
  * import { cca } from 'omai-engine/decomposition'
@@ -417,6 +420,7 @@ export interface PlsSvdHyper {
  *
  * @param hyper - Components and scaling.
  * @returns The estimator.
+ * @index estimator PLS by the SVD of the cross-covariance.
  * @example
  * ```ts
  * import { plsSvd } from 'omai-engine/decomposition'

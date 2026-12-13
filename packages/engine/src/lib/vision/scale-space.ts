@@ -182,6 +182,7 @@ function orientations(g: ScalePlane, y: number, x: number, scale: number): numbe
  * @param options - Scale-space options, contrast and edge thresholds and the most keypoints.
  * @returns The keypoints (size twice the scale, angle in degrees), strongest first.
  * @concept sift
+ * @index function Detect SIFT keypoints.
  * @example
  * ```ts
  * import { detectSift } from 'omai-engine/vision'

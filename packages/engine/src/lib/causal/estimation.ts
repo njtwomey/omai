@@ -159,6 +159,7 @@ function ipwCore(
  * @param data - Covariates, treatment and outcome.
  * @param options - The propensity learner, estimand, Hajek or Horvitz-Thompson, trimming and stabilised weights.
  * @returns The effect with the weights, the propensity scores and the effective sample size.
+ * @index function Inverse probability weighting.
  * @example
  * ```ts
  * import { ipw } from 'omai-engine/causal'
@@ -476,6 +477,7 @@ export function nuisancesFor(
  * @param nu - Propensity and outcome predictions per unit.
  * @param estimand - The ATE, ATT or ATC.
  * @returns The value and the per-unit influence values.
+ * @index function The AIPW estimate and its influence values from given nuisance predictions.
  * @example
  * ```ts
  * import { aipwFrom } from 'omai-engine/causal'
@@ -643,6 +645,7 @@ export interface TmleResult extends EffectEstimate {
  * @param data - Covariates, treatment and outcome.
  * @param options - Learners, fluctuation, solver and folds.
  * @returns The effect with the fluctuation parameter and the untargeted estimate.
+ * @index function Targeted maximum likelihood estimation of the ATE.
  * @example
  * ```ts
  * import { tmle } from 'omai-engine/causal'
@@ -765,6 +768,7 @@ function dmlSummary(
  * @param data - Covariates, treatment and outcome.
  * @param options - The model, folds, learners and key.
  * @returns The algorithm; it observes `fold`, `estimate` and `standardError`.
+ * @index algorithm Double machine learning as an algorithm with one cross-fitting fold per step.
  * @example
  * ```ts
  * import { doubleMachineLearningAlgorithm } from 'omai-engine/causal'

@@ -67,6 +67,7 @@ export interface CounterfactualFairness {
  * @returns Each individual's factual and counterfactual output, the gaps and the share of decisions that flip.
  * @throws OmaiError `value` when the attribute's site is not in the model.
  * @concept algorithmic-fairness
+ * @index function Counterfactual fairness.
  * @example
  * ```ts
  * import { counterfactualFairness } from 'omai-engine/fairness'

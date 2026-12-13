@@ -157,6 +157,7 @@ export interface RestaurantState {
  * @param options - The discount (default 0).
  * @returns The algorithm.
  * @concept chinese-restaurant-process
+ * @index algorithm Chinese restaurant process.
  * @example
  * ```ts
  * import { chineseRestaurantAlgorithm } from 'omai-engine/stochastic'
@@ -302,6 +303,7 @@ export interface UrnState {
  * @param base - The base law (scalar).
  * @returns The algorithm.
  * @concept polya-urn
+ * @index algorithm Pólya urn (Blackwell-MacQueen).
  * @example
  * ```ts
  * import { normal } from 'omai-engine/dists'
@@ -376,6 +378,7 @@ export interface BuffetState {
  * @param alpha - The mass parameter.
  * @returns The algorithm.
  * @concept indian-buffet-process
+ * @index algorithm Indian buffet process.
  * @example
  * ```ts
  * import { indianBuffetAlgorithm } from 'omai-engine/stochastic'

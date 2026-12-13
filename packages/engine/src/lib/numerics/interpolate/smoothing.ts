@@ -203,6 +203,7 @@ export interface UnivariateSplineState {
  * @param options - Degree k (default 3), smoothing factor s (default m), weights.
  * @returns The algorithm.
  * @throws OmaiError with code `value` unless there are more than k points.
+ * @index algorithm FITPACK smoothing spline by knot insertion.
  * @example
  * ```ts
  * import { univariateSplineAlgorithm } from 'omai-engine/numerics/interpolate'

@@ -107,6 +107,7 @@ export function trafficStep(cells: Int8Array, maxSpeed: number, dawdle: number, 
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad length, speed, probability or more cars than cells.
  * @concept nagel-schreckenberg
+ * @index algorithm Nagel-Schreckenberg traffic model.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'
@@ -176,6 +177,7 @@ export interface FundamentalDiagram {
  * @param options - Ring length, top speed, dawdling probability, the densities, steps to settle and to measure, seed.
  * @returns Density, mean flow and mean speed per density.
  * @concept nagel-schreckenberg
+ * @index function Fundamental diagram of a traffic ring.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

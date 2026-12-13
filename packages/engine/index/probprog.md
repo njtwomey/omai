@@ -15,11 +15,19 @@ Probabilistic programming, NumPyro style: programs written with `sample` and `ob
 - function `posteriorChains`: MCMC posterior draws by chain and coordinate, with divergences and energy. `src/lib/probprog/posterior-chains.ts:50` `omai-engine/probprog`
 - function `regenerate`: Redraw selected sites from the program given the rest, with the MH weight (Gen's regenerate). `src/lib/probprog/trace-ops.ts:259` `omai-engine/probprog`
 
+- algorithm `initialParamsAlgorithm`: Find a starting point with finite density. `src/lib/probprog/density.ts:676` `omai-engine/probprog`
+
 ## probprog/engines
 
 The inference engines, part of `omai-engine/probprog`: exact ones (enumeration, conjugate updates, linear-Gaussian conditioning, chain forward-backward), MCMC (NUTS, Gibbs), weighting (importance sampling, SMC, ABC) and the approximation EM, each with the contract that lets the planner choose between them. The variational engines (SVI, natural-gradient SVI, Pathfinder, Laplace) are in `variational/methods`, and are exported from this entry point too.
 
-- function `mcmc`: Run MCMC on a program and return a posterior. `src/lib/probprog/engines/nuts.ts:497` `omai-engine/probprog`
+- function `mcmc`: Run MCMC on a program and return a posterior. `src/lib/probprog/engines/nuts.ts:498` `omai-engine/probprog`
+
+- algorithm `abcSmcAlgorithm`: ABC sequential Monte Carlo. `src/lib/probprog/engines/abc.ts:321` `omai-engine/probprog`
+- algorithm `emAlgorithm`: Expectation maximisation for probabilistic programs. `src/lib/probprog/engines/em.ts:608` `omai-engine/probprog`
+- algorithm `gibbsAlgorithm`: Gibbs sampling on a probabilistic program. `src/lib/probprog/engines/gibbs.ts:434` `omai-engine/probprog`
+- algorithm `inferDiscreteAlgorithm`: Recover enumerated discrete sites. `src/lib/probprog/engines/nuts.ts:129` `omai-engine/probprog`
+- algorithm `particleFilterAlgorithm`: Particle filter over a program's Markov loop. `src/lib/probprog/engines/smc.ts:119` `omai-engine/probprog`
 
 - table `mcmcKernels`: The MCMC kernels as one slot. `src/lib/probprog/engines/mcmc-options.ts:40` `omai-engine/probprog`
 
@@ -54,12 +62,15 @@ The shared convention of the inference methods of the probabilistic layer, avail
 
 - structure `method.ts` (file): InferenceMethod: knobs, typed tape, check, budget and anytime snapshots, the shared convention. `src/lib/probprog/inference/method.ts:1` `omai-engine/probprog/inference`
 
+- function `defineInferenceMethod`: Declare an inference method with its knobs. `src/lib/probprog/inference/method.ts:146` `omai-engine/probprog/inference`
 - function `defineKernel`: Define your own sampler on the handler layer in a few lines. `src/lib/probprog/inference/kernel.ts:188` `omai-engine/probprog/inference`
 - function `epRoute`: How EP runs a bound model: plain, inside a grid over hyperparameters, or refused. `src/lib/probprog/inference/ep-route.ts:43` `omai-engine/probprog/inference`
+- function `inferenceMethodFor`: One inference method bound to a registered model and data. `src/lib/probprog/inference/models.ts:210` `omai-engine/probprog/inference`
 - function `inferenceMethods`: The methods an app offers on its registered models, named kind/model, for a worker. `src/lib/probprog/inference/models.ts:180` `omai-engine/probprog/inference`
 - function `methodSpace`: Every inference method that runs on a model, as one union of knobs. `src/lib/probprog/inference/method-space.ts:68` `omai-engine/probprog/inference`
 - function `modelRegistry`: Models by name for a worker: `modelRegistry({ radon: { definition, data } })`. `src/lib/probprog/inference/models.ts:85` `omai-engine/probprog/inference`
-- function `runAnytimeAsync`: runAnytime in slices that hand the page the thread: budget, snapshots, cancellable. `src/lib/probprog/inference/method.ts:323` `omai-engine/probprog/inference`
+- function `oneShotMethod`: An inference method that finishes in one step. `src/lib/probprog/inference/one-step.ts:56` `omai-engine/probprog/inference`
+- function `runAnytimeAsync`: runAnytime in slices that hand the page the thread: budget, snapshots, cancellable. `src/lib/probprog/inference/method.ts:324` `omai-engine/probprog/inference`
 
 - estimator `abcRejectionMethod`: Rejection ABC with summary statistics, as a one-step method. `src/lib/probprog/inference/abc-methods.ts:242` `omai-engine/probprog/inference`
 - estimator `abcSmcMethod`: ABC-SMC, one generation per step, with the tolerance shrinking on the tape. `src/lib/probprog/inference/abc-methods.ts:109` `omai-engine/probprog/inference`
@@ -184,6 +195,7 @@ The benchmark models of probabilistic programming, available as `omai-engine/pro
 - structure `BenchmarkModel`: A benchmark model: a spec with a data generator, the truth, references, tags and method plans. `src/lib/probprog/models/benchmark.ts:98` `omai-engine/probprog/models`
 
 - table `additionalBenchmarkModels`: The later benchmark models: scans, Gaussian processes, LDA, a neural network, IRT, clutter. `src/lib/probprog/models/additional.ts:30` `omai-engine/probprog/models`
+- table `benchmarkMethods`: Inference methods on offer for a benchmark suite. `src/lib/probprog/models/benchmark.ts:280` `omai-engine/probprog/models`
 - table `benchmarkModels`: The benchmark models: specs with truth, generators, tags and method plans. `src/lib/probprog/models/suite.ts:36` `omai-engine/probprog/models`
 
 - dataset `ar1CoefficientFamily`: The AR(1) state-space benchmark with an unknown coefficient, as a family for particle MCMC. `src/lib/probprog/models/ar1-parameters.ts:34` `omai-engine/probprog/models`
@@ -259,6 +271,7 @@ The loops that fit a variational answer, each an `Algorithm` run by `runAlgorith
 - function `mixtureBounds`: The mean-field, weights-collapsed and fully collapsed lower bounds of label probabilities of a Dirichlet mixture. `src/lib/probprog/variational/engines/collapsed.ts:426` `omai-engine/probprog`
 - function `svi`: Stochastic variational inference for a model and a guide. `src/lib/probprog/variational/engines/svi.ts:767` `omai-engine/probprog`
 
+- algorithm `boostedAlgorithm`: Boosted variational inference. `src/lib/probprog/variational/engines/boosted.ts:150` `omai-engine/probprog`
 - algorithm `collapsedMixtureAlgorithm`: Collapsed variational inference (CVB0) for a Dirichlet mixture or topic model. `src/lib/probprog/variational/engines/collapsed.ts:659` `omai-engine/probprog`
 - algorithm `conjugateNaturalGradientAlgorithm`: Natural-gradient SVI on conjugate models: minibatch conjugate updates with a Robbins-Monro rate. `src/lib/probprog/variational/engines/svi-natural.ts:136` `omai-engine/probprog`
 - algorithm `gaussianNaturalGradientAlgorithm`: Natural-gradient SVI with a mean-field or full-rank Gaussian guide: the step in the mean parameters. `src/lib/probprog/variational/engines/svi-natural.ts:516` `omai-engine/probprog`

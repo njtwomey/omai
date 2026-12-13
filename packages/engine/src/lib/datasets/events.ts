@@ -25,6 +25,7 @@ function uniformTimes(k: Key, n: number, horizon: number): number[] {
  * dataset generator (one draw of a whole realisation with its truth); `poissonProcess` of `stochastic` is the process
  * itself, stepped event by event as a traced algorithm.
  *
+ * @index dataset Homogeneous Poisson process events.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -73,6 +74,7 @@ export type IntensityShape = 'sinusoidal' | 'piecewise' | 'ramp'
  * The dataset generator (the realisation and its exact intensity, compensator and likelihood); `inhomogeneousPoisson` of
  * `stochastic` runs the same Lewis-Shedler thinning step by step for an intensity function of your own.
  *
+ * @index dataset Inhomogeneous Poisson process events.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -236,6 +238,7 @@ function hawkesTruth(
  * `stochastic` simulates the process by Ogata's thinning as a steppable algorithm, with the jump `alpha` and the decay
  * `beta` as its own parameters (here `alpha` is the branching ratio, the jump per unit of `beta`).
  *
+ * @index dataset Self-exciting Hawkes process events.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

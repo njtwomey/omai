@@ -76,6 +76,7 @@ export interface Independent extends Distribution {
  * @param reinterpretedBatchRank - How many trailing batch axes become event axes (default 1).
  * @returns The distribution.
  * @throws OmaiError with code `shape` when the base has fewer batch axes.
+ * @index distribution Treat batch dimensions as one event.
  * @example
  * ```ts
  * import { normal } from 'omai-engine/dists'
@@ -124,6 +125,7 @@ export interface Transformed extends Distribution {
  * @param bijector - The bijector, or bijectors to chain (first applied first).
  * @returns The distribution; `rsample` is f applied to the base's `rsample`.
  * @concept normalizing-flows
+ * @index distribution Distribution of a transformed variable.
  * @example
  * ```ts
  * import { bijectors, normal } from 'omai-engine/dists'
@@ -206,6 +208,7 @@ function intervalSupport(lo: Value, hi: Value, bounds: TruncationBounds): Suppor
  * @param base - A univariate distribution with a CDF.
  * @param bounds - `{ low, high }` (either may be omitted).
  * @returns The truncated distribution. Its mode is the base's mode clipped to the interval (exact for unimodal bases).
+ * @index distribution Any distribution truncated to an interval.
  * @example
  * ```ts
  * import { exponential } from 'omai-engine/dists'
@@ -358,6 +361,7 @@ const expSafe = (lp: Value): Value => {
  * @param base - A univariate continuous distribution with a CDF and survival function.
  * @param bounds - `{ low, high }` (either may be omitted).
  * @returns The (mixed) distribution; the mean and variance by quadrature, no entropy or mode.
+ * @index distribution Censored distribution.
  * @example
  * ```ts
  * import { normal } from 'omai-engine/dists'
@@ -418,6 +422,7 @@ export function censored(base: Distribution, bounds: TruncationBounds): Distribu
  * @param weights - Optional non-negative weights `[n]` (default uniform).
  * @returns The distribution: CDF and inverted-CDF quantiles for scalar events, moments, mode and entropy over the
  *   distinct atoms.
+ * @index distribution Empirical distribution of weighted samples.
  * @example
  * ```ts
  * import { empirical } from 'omai-engine/dists/compose'
@@ -526,6 +531,7 @@ export function empirical(samples: TensorLike, weights?: TensorLike): Distributi
  * @param value - The value (with any batch and event axes).
  * @param eventRank - How many trailing axes form one event (default 0).
  * @returns The distribution.
+ * @index distribution Point mass at a value.
  * @example
  * ```ts
  * import { deterministic } from 'omai-engine/dists/compose'

@@ -367,6 +367,7 @@ function indexTensor(indices: TensorLike, op: string): Value {
  * @param stops - Exclusive stop per axis.
  * @param steps - Step per axis (default 1).
  * @returns The slice (always a copy).
+ * @index function Slice with Python semantics.
  * @example
  * ```ts
  * import { slice, tensor, toArray } from 'omai-engine/tensor'
@@ -402,6 +403,7 @@ export function slice(
  * @param axis - The axis (default 0).
  * @returns The gathered value.
  * @throws OmaiError with code `value` for an out-of-range index.
+ * @index function Select entries along an axis.
  * @example
  * ```ts
  * import { take, tensor, toArray } from 'omai-engine/tensor'

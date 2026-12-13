@@ -67,6 +67,7 @@ const boostingDefaults = (
  *   error), alpha, leaf mode, L2 penalty and early stopping.
  * @returns The estimator.
  * @concept boosting
+ * @index estimator Gradient boosted trees for regression.
  * @example
  * ```ts
  * import { gradientBoostingRegressor } from 'omai-engine/ensembles'

@@ -158,6 +158,7 @@ export interface PursuitOptions extends Partial<Omit<RunOptions, 'maxSteps' | 's
  * @param options - Stopping rule (atoms or squared residual).
  * @returns The algorithm.
  * @concept sparse-approximation
+ * @index algorithm Matching pursuit.
  * @example
  * ```ts
  * import { matchingPursuitAlgorithm } from 'omai-engine/optim'
@@ -231,6 +232,7 @@ export function matchingPursuit(dictionary: TensorLike, y: TensorLike, options: 
  * @param options - Number of atoms or squared-residual tolerance.
  * @returns The algorithm.
  * @concept sparse-approximation
+ * @index algorithm Orthogonal matching pursuit.
  * @example
  * ```ts
  * import { orthogonalMatchingPursuitAlgorithm } from 'omai-engine/optim'
@@ -367,6 +369,7 @@ export interface SparseRecoveryOptions extends Partial<Omit<RunOptions, 'maxStep
  * @param options - Tolerance.
  * @returns The algorithm.
  * @concept compressed-sensing
+ * @index algorithm CoSaMP sparse recovery.
  * @example
  * ```ts
  * import { cosampAlgorithm } from 'omai-engine/optim'
@@ -457,6 +460,7 @@ export interface IhtOptions extends SparseRecoveryOptions {
  * @param options - Normalisation, step and tolerance.
  * @returns The algorithm.
  * @concept compressed-sensing
+ * @index algorithm Iterative hard thresholding.
  * @example
  * ```ts
  * import { iterativeHardThresholdingAlgorithm } from 'omai-engine/optim'
@@ -743,6 +747,7 @@ export interface LassoCoordinateDescentState {
  * @param options - Tolerance, warm start, L2 weight and non-negativity.
  * @returns The algorithm.
  * @concept lasso
+ * @index algorithm Coordinate descent for the lasso and elastic net.
  * @example
  * ```ts
  * import { lassoCoordinateDescentAlgorithm } from 'omai-engine/optim'

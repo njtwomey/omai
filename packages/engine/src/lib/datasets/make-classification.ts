@@ -70,6 +70,7 @@ function clusterCounts(n: number, weights: readonly number[], perClass: number):
  * mixed in), its log density, a Monte Carlo Bayes error, and where each kind of feature ended up after the column
  * shuffle (`truth.extra.informative`, `redundant`, `repeated`, `noise`).
  *
+ * @index dataset Random classification problem (scikit-learn style).
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -289,6 +290,7 @@ function clusterOf(counts: readonly number[], i: number): number {
  * from a Poisson, the labels from class probabilities, a document length from a Poisson, and word counts from the
  * mixture of its labels' word distributions. The truth holds the class and word probabilities.
  *
+ * @index dataset Random multilabel problem.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

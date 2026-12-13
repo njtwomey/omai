@@ -95,6 +95,7 @@ function sklansky(
  * @param options - clockwise (default false).
  * @returns Hull vertex indices.
  * @concept convex-hull
+ * @index function The convex hull of planar points as OpenCV computes it.
  * @example
  * ```ts
  * import { convexHull } from 'omai-engine/vision'

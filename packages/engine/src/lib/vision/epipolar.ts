@@ -62,6 +62,7 @@ function fitEssential(a: readonly Point2[], b: readonly Point2[]): MutableRows {
  * @param options - Method ('ransac' or 'all'), threshold (default 1 pixel), trials, confidence and key.
  * @returns E with x2^T E x1 = 0 in normalised coordinates, and the inlier mask.
  * @concept essential-matrix
+ * @index function The essential matrix from pixel correspondences and the camera matrix.
  * @example
  * ```ts
  * import { findEssentialMat } from 'omai-engine/vision'
@@ -174,6 +175,7 @@ export function decomposeEssentialMat(e: readonly (readonly number[])[]): {
  * @param points2 - Matching points in the second image.
  * @returns The 3-D points `[n, 3]`.
  * @concept triangulation
+ * @index function Triangulate points seen by two cameras.
  * @example
  * ```ts
  * import { triangulatePoints } from 'omai-engine/vision'
@@ -215,6 +217,7 @@ export function triangulatePoints(
  * @param options - The distance limit (default 50, in units of the baseline) and an inlier mask to restrict to.
  * @returns R and the unit t of the second camera, the count of points passing the check and their mask.
  * @concept relative-pose
+ * @index function Recover the relative pose from an essential matrix.
  * @example
  * ```ts
  * import { recoverPose } from 'omai-engine/vision'

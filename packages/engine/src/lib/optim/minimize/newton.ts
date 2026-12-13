@@ -285,6 +285,7 @@ export interface NewtonCgState extends VectorState {
  * @param options - xtol, line search constants and the Hessian mode.
  * @returns The algorithm.
  * @concept newton-method
+ * @index algorithm Truncated Newton (Newton-CG).
  * @example
  * ```ts
  * import { newtonCgAlgorithm } from 'omai-engine/optim'

@@ -135,6 +135,7 @@ export interface ProjectedGradientState extends VectorState {
  * @concept constrained-optimisation
  * @reference E. G. Birgin, J. M. Martinez and M. Raydan, Nonmonotone spectral projected gradient methods on convex
  * sets, SIAM J. Optim. 10 (2000).
+ * @index algorithm Projected gradient descent.
  * @example
  * ```ts
  * import { projectedGradientAlgorithm } from 'omai-engine/optim'

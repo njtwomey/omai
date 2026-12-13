@@ -83,6 +83,7 @@ export interface WordPieceState {
  * @param word - The pre-tokenised word.
  * @returns The algorithm.
  * @concept wordpiece
+ * @index algorithm WordPiece encoding of a word.
  * @example
  * ```ts
  * import { wordPieceAlgorithm, wordPieceModel } from 'omai-engine/text/subword'
@@ -140,6 +141,7 @@ export function wordPieceAlgorithm(model: WordPieceModel, word: string): Algorit
  * @param word - The pre-tokenised word.
  * @returns The pieces with ids and offsets in the word.
  * @concept wordpiece
+ * @index function Greedy longest-match-first WordPiece encoding of one word.
  * @example
  * ```ts
  * import { wordPieceModel, wordPieceTokenize } from 'omai-engine/text/subword'
@@ -174,6 +176,7 @@ export interface WordPieceTrainingOptions extends Omit<BpeTrainingOptions, 'endO
  * @param options - Vocabulary size, frequency floor, specials, alphabet limits, prefix, scoring.
  * @returns The model.
  * @concept wordpiece
+ * @index function Train a WordPiece vocabulary on word counts.
  * @example
  * ```ts
  * import { trainWordPiece, wordPieceTokenize } from 'omai-engine/text/subword'

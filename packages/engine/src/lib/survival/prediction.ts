@@ -67,6 +67,7 @@ export function censoringSurvival(sample: SurvivalSample): (t: number) => number
  * @param t - The horizon.
  * @returns The Brier score.
  * @throws OmaiError with code `value` when the censoring distribution has no mass left at `t`.
+ * @index function The inverse-probability-of-censoring weighted Brier score at a horizon t.
  * @example
  * ```ts
  * import { brierScore } from 'omai-engine/survival'
@@ -104,6 +105,7 @@ export function brierScore(time: TensorLike, event: TensorLike | undefined, surv
  * @param survival - Predicted survival probabilities, `n x m`: every subject at every horizon.
  * @param times - The `m` horizons, increasing.
  * @returns The integrated score.
+ * @index function The integrated Brier score.
  * @example
  * ```ts
  * import { integratedBrierScore } from 'omai-engine/survival'
@@ -147,6 +149,7 @@ export function integratedBrierScore(
  * @param t - The horizon.
  * @returns The AUC.
  * @throws OmaiError with code `value` when no subject has failed by `t` or none survives past it.
+ * @index function The cumulative/dynamic AUC at a horizon t.
  * @example
  * ```ts
  * import { cumulativeDynamicAuc } from 'omai-engine/survival'

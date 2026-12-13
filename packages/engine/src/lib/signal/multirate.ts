@@ -159,6 +159,7 @@ export interface ResamplePolyOptions {
  * @param options - Axis (default -1), window or taps, padding type and constant.
  * @returns ceil(n up / down) samples.
  * @concept multirate
+ * @index function Polyphase resampling by a rational factor.
  * @example
  * ```ts
  * import { resamplePoly } from 'omai-engine/signal'
@@ -281,6 +282,7 @@ export interface DecimateOptions {
  * @param options - Order, filter type, axis and zero phase.
  * @returns The decimated signal.
  * @concept multirate
+ * @index function Downsample by an integer factor after an anti-aliasing lowpass.
  * @example
  * ```ts
  * import { decimate } from 'omai-engine/signal'

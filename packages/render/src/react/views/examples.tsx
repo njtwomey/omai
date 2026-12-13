@@ -16,6 +16,7 @@ const PROTOTYPE_FIGURE = { aspect: 1.35 } as const
  *
  * @param props - The record, whether to show every feature, and the figure settings.
  * @returns The figure.
+ * @index function React component: counterfactuals table.
  */
 export function CounterfactualView(
   props: RecordViewProps<CounterfactualSet> & { readonly all?: boolean },
@@ -38,6 +39,7 @@ export function CounterfactualView(
  *
  * @param props - The record and the figure settings.
  * @returns The figure.
+ * @index function React component: prototypes and criticisms.
  */
 export function PrototypeView(props: RecordViewProps<PrototypeSet>): ReactElement {
   const { record } = props

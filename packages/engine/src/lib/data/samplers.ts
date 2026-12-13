@@ -140,6 +140,7 @@ export function subsetRandomSampler(indices: readonly number[], key: Key): RowOr
  * @param labels - The class of each row: a vector (a tensor such as a dataset's `y`, a typed array or a nested array).
  * @returns A float64 tensor of shape `[n]`, a weight per row.
  * @throws OmaiError with code `shape` unless `labels` is a vector.
+ * @index function Inverse-frequency weights per row, n /, for class-balanced sampling or weighting.
  * @example
  * ```ts
  * import { balancedWeights } from 'omai-engine/data'

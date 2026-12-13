@@ -233,6 +233,7 @@ export function initialShapelets(data: LearnedShapeletData, config: LearnedShape
  * @param config - Number and length of the shapelets, sharpness, ridge.
  * @param start - The starting shapelets (default {@link initialShapelets} with key 0).
  * @returns The problem.
+ * @index function The learned-shapelets objective as a smooth problem for the solver slot.
  * @example
  * ```ts
  * import { learnedShapeletProblem } from 'omai-engine/timeseries'
@@ -303,6 +304,7 @@ export const learnedShapeletSolver: SpaceValue = smoothSolverConfig({
  * @param data - The training series.
  * @param options - Shape, sharpness, ridge, solver, tolerance, key and start.
  * @returns The algorithm.
+ * @index algorithm Learned shapelets.
  * @example
  * ```ts
  * import { learnedShapeletsAlgorithm } from 'omai-engine/timeseries'

@@ -52,6 +52,7 @@ export interface ImageSteps {
  * @returns The record.
  * @throws OmaiError `shape` when a step has the wrong number of groups or an image the wrong number of pixels;
  *   `value` when the size is not a positive integer.
+ * @index function Record of images over steps.
  * @example
  * ```ts
  * import { imageSteps } from 'omai-engine/exposition'

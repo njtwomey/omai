@@ -14,6 +14,7 @@ import { FramesPlayer, type PlayerViewProps, type RecordViewProps, useViewFigure
  *
  * @param props - The record, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: Fourier epicycles drawing a curve.
  */
 export function EpicyclePlayer(props: RecordViewProps<Epicycles> & PlayerViewProps): ReactElement {
   const { record } = props

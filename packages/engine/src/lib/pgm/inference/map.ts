@@ -103,6 +103,7 @@ export interface MplpState {
  * @param options - Evidence and stopping rules.
  * @returns The algorithm.
  * @concept map-inference
+ * @index algorithm MAP by LP relaxation (MPLP).
  * @example
  * ```ts
  * import { isingModel, mplpAlgorithm } from 'omai-engine/pgm'
@@ -271,6 +272,7 @@ export interface IcmState {
  * @param options - Evidence.
  * @returns The algorithm.
  * @concept map-inference
+ * @index algorithm Iterated conditional modes MAP inference.
  * @example
  * ```ts
  * import { isingModel, iteratedConditionalModes } from 'omai-engine/pgm'

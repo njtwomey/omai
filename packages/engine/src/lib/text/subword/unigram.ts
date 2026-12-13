@@ -172,6 +172,7 @@ function pathTokens(model: UnigramModel, l: Lattice, path: readonly LatticeNode[
  * @returns The tokens.
  * @throws OmaiError with code `value` when a character has no piece and there is no unknown piece.
  * @concept unigram-lm
+ * @index function The most probable segmentation of a pre-tokenised word.
  * @example
  * ```ts
  * import { unigramModel, unigramTokenize } from 'omai-engine/text/subword'
@@ -587,6 +588,7 @@ function finalize(
  * @returns The algorithm; each step is one EM iteration, one pruning or the final step.
  * @throws OmaiError with code `value` when the vocabulary cannot hold the required characters.
  * @concept unigram-lm
+ * @index algorithm Train a unigram language model.
  * @example
  * ```ts
  * import { unigramTrainingAlgorithm } from 'omai-engine/text/subword'
@@ -669,6 +671,7 @@ export function unigramTrainingAlgorithm(
  * @param options - Training options.
  * @returns The model.
  * @concept unigram-lm
+ * @index function Train a Unigram model (unigramTrainingAlgorithm).
  * @example
  * ```ts
  * import { trainUnigram, unigramTokenize } from 'omai-engine/text/subword'

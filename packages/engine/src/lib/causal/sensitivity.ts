@@ -57,6 +57,7 @@ const eOf = (rr: number): number => {
  * @param estimate - The point estimate on the given scale.
  * @param options - `scale` (default `'rr'`) and the interval limits `lower` and `upper` on the same scale.
  * @returns The E-value for the estimate and for the interval.
+ * @index function The E-value of an observed association.
  * @example
  * ```ts
  * import { eValue } from 'omai-engine/causal'
@@ -114,6 +115,7 @@ export interface RosenbaumResult {
  * @param control - The matched control's outcome in each pair.
  * @param options - The `gammas` to tabulate (default 1 to 3 by 0.25) and `alpha` (default 0.05).
  * @returns The table of bounds and the critical Gamma.
+ * @index function Rosenbaum bounds for matched pairs with measured outcomes.
  * @example
  * ```ts
  * import { rosenbaumBounds } from 'omai-engine/causal'
@@ -340,6 +342,7 @@ export interface OvbResult {
  * @param r2dz - The confounder's partial R-squared with the treatment given the covariates.
  * @param r2yz - Its partial R-squared with the outcome given the treatment and covariates.
  * @returns The bias, adjusted estimate and adjusted standard error.
+ * @index function Omitted-variable bias for a regression effect.
  * @example
  * ```ts
  * import { omittedVariableBias } from 'omai-engine/causal'
@@ -515,6 +518,7 @@ export interface Refutation {
  * @param estimator - Any estimator of one number from causal data.
  * @param options - The `test`, `trials` (default 20), `fraction` of the data for the subset test (default 0.8) and `key`.
  * @returns The estimates over the trials, their mean and spread, and whether the test passed.
+ * @index function Refute an estimator.
  * @example
  * ```ts
  * import { refute } from 'omai-engine/causal'

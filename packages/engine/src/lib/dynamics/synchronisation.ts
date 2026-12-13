@@ -276,6 +276,7 @@ const wrap = (x: number): number => x - 2 * Math.PI * Math.round(x / (2 * Math.P
  * @param run - Step, step count and the locking tolerance.
  * @returns The algorithm.
  * @concept kuramoto-model
+ * @index algorithm Kuramoto coupled oscillators.
  * @example
  * ```ts
  * import { kuramotoAlgorithm } from 'omai-engine/dynamics'

@@ -38,6 +38,7 @@ function checkAlpha(alpha: number): void {
  *
  * @param options - effectSize, nobs, alpha (default 0.05), alternative, kind (default `'one-sample'`) and ratio.
  * @returns The power.
+ * @index function The power of a t test.
  * @example
  * ```ts
  * import { powerTTest } from 'omai-engine/stats'
@@ -81,6 +82,7 @@ function solveN(power: (n: number) => number, target: number, lo: number): numbe
  *
  * @param options - effectSize, power, alpha, alternative, kind and ratio.
  * @returns The required nobs (of the first sample for two samples).
+ * @index function The sample size giving a t test a target power.
  * @example
  * ```ts
  * import { sampleSizeTTest } from 'omai-engine/stats'
@@ -109,6 +111,7 @@ export interface ProportionPowerOptions {
  *
  * @param options - effectSize (h), nobs, ratio, alpha and alternative.
  * @returns The power.
+ * @index function Power of a two-proportion test.
  * @example
  * ```ts
  * import { cohensH, powerProportions } from 'omai-engine/stats'
@@ -132,6 +135,7 @@ export function powerProportions(options: ProportionPowerOptions): number {
  *
  * @param options - effectSize (h), power, ratio, alpha and alternative.
  * @returns The required size of the first sample.
+ * @index function The sample size giving the two-sample proportion test a target power.
  * @example
  * ```ts
  * import { cohensH, sampleSizeProportions } from 'omai-engine/stats'

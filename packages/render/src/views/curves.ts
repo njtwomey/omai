@@ -67,6 +67,7 @@ function axisLimits(values: readonly number[], log: boolean): [number, number] {
  * @param record - The record.
  * @param options - Mode and figure, and how far along x to draw (default all of it).
  * @returns The ECharts option.
+ * @index function Several curves on shared axes, drawn up to a position.
  * @example
  * ```ts
  * import { curveSet } from 'omai-engine/exposition'
@@ -162,6 +163,7 @@ export function curveSetView(
  * @param record - The record.
  * @param options - Mode, figure and the most frames.
  * @returns The frames.
+ * @index function Play a set of curves being revealed along x.
  */
 export function curveSetFrames(record: CurveSet, options: CurvesViewOptions = {}): ViewFrames {
   const all = [...new Set(record.series.flatMap((s) => [...(s.x ?? record.x ?? [])]))]

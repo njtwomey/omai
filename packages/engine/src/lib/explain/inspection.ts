@@ -139,6 +139,7 @@ function permutationImportanceRun(
  * @param options - scoring, nRepeats, permutations, features (column groups) and key.
  * @returns The algorithm, one step per feature or group.
  * @concept feature-importance
+ * @index algorithm Permutation feature importance as a stepped algorithm.
  * @example
  * ```ts
  * import { permutationImportanceAlgorithm } from 'omai-engine/explain'
@@ -388,6 +389,7 @@ export interface AleResult {
  * @param feature - The column.
  * @param options - bins (default 10) and response.
  * @returns The edges, centred effects and bin counts.
+ * @index function First-order accumulated local effects.
  * @example
  * ```ts
  * import { accumulatedLocalEffects } from 'omai-engine/explain'
@@ -490,6 +492,7 @@ export interface HStatisticOptions {
  * @param k - A second feature (omit for j's total interaction).
  * @param options - maxSamples (default 200), response and key.
  * @returns H squared, in [0, 1] up to estimation noise.
+ * @index function Friedman and Popescu's H-statistic of interaction strength.
  * @example
  * ```ts
  * import { hStatistic } from 'omai-engine/explain'
@@ -556,6 +559,7 @@ export interface AnovaComponent {
  * @param x - The background `[n, d]` (cost is quadratic in rows).
  * @param options - maxOrder (1 or 2, default 2), features (default all) and response.
  * @returns The constant, the components and the share of variance left to higher orders.
+ * @index function Functional ANOVA decomposition of a model.
  * @example
  * ```ts
  * import { functionalAnova } from 'omai-engine/explain'
@@ -922,6 +926,7 @@ function pearsonOf(a: ArrayLike<number>, b: ArrayLike<number>): number {
  * @param data - Evaluation data (features and targets).
  * @param options - scoring, nRepeats, conditionOn, threshold, bins and key.
  * @returns The baseline, the importances per repeat, their mean and spread, and the conditioning features.
+ * @index function Conditional permutation importance.
  * @example
  * ```ts
  * import { conditionalPermutationImportance } from 'omai-engine/explain'

@@ -13,6 +13,7 @@ import { FramesPlayer, type PlayerViewProps, type RecordViewProps, useViewFigure
  *
  * @param props - The record, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: play agents frame by frame.
  */
 export function AgentPlayer(props: RecordViewProps<AgentSteps> & PlayerViewProps): ReactElement {
   const { record } = props

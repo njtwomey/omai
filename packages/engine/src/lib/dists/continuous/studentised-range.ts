@@ -61,6 +61,7 @@ function lift(t: Tensor, axis: number, rank: number): Value {
  * @param df - Degrees of freedom (positive, or Infinity).
  * @returns The distribution with quadrature density and CDF (differentiable in df and q), numerical quantiles, moments
  *   from E[Q^n] = E[R^n] E[S^-n], numerical mode and entropy, and non-reparameterised `sample`.
+ * @index distribution Studentised range distribution.
  * @example
  * ```ts
  * import { studentisedRange } from 'omai-engine/dists'

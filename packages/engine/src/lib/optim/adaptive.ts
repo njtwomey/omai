@@ -598,6 +598,7 @@ export function sophiaLite(options: SophiaLiteOptions): GradientTransformation<u
  * @param f - The objective of the parameter tree.
  * @param key - The key of the probe vectors.
  * @returns An estimator for {@link scaleBySophia}.
+ * @index estimator Hutchinson estimate of a Hessian diagonal.
  * @example
  * ```ts
  * import { hutchinsonDiagonal } from 'omai-engine/optim'

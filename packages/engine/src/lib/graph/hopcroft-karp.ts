@@ -66,6 +66,7 @@ const INF = Number.POSITIVE_INFINITY
  * @returns The algorithm; it is done when no augmenting path is left.
  * @throws OmaiError with code `value` when the graph is not bipartite or an edge joins two nodes of one side.
  * @concept matching
+ * @index algorithm Hopcroft-Karp bipartite matching.
  * @example
  * ```ts
  * import { graph, hopcroftKarpAlgorithm } from 'omai-engine/graph'

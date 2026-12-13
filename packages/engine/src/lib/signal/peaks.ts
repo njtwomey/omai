@@ -77,6 +77,7 @@ function within(values: readonly number[], c: PeakCondition): boolean[] {
  * @param wlen - Window length (default the whole signal).
  * @returns Prominences and the left and right bases.
  * @concept peak-finding
+ * @index function Prominences of peaks.
  * @example
  * ```ts
  * import { peakProminences } from 'omai-engine/signal'

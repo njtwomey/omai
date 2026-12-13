@@ -67,6 +67,7 @@ function pairsOf(src: PointsLike, dst: PointsLike, name: string, min: number): {
  * @returns The 3 x 3 homography.
  * @throws OmaiError when three of the points are collinear (a singular system).
  * @concept homography
+ * @index function The perspective transform taking four points exactly onto four others.
  * @example
  * ```ts
  * import { getPerspectiveTransform } from 'omai-engine/vision'
@@ -284,6 +285,7 @@ function fitAffine(a: readonly Point2[], b: readonly Point2[]): MutableRows {
  * @param options - Method, threshold, trials, confidence and key.
  * @returns The 2 x 3 affine matrix and the inlier mask.
  * @concept affine-transform
+ * @index function Estimate the affine map between two point sets.
  * @example
  * ```ts
  * import { estimateAffine2D } from 'omai-engine/vision'
@@ -332,6 +334,7 @@ function epipolarError(f: MutableRows, p: Point2, q: Point2): number {
  * @param options - Method, threshold (default 3 pixels), trials, confidence and key.
  * @returns F with x2^T F x1 = 0 and the inlier mask.
  * @concept epipolar-geometry
+ * @index function Estimate the fundamental matrix.
  * @example
  * ```ts
  * import { findFundamentalMat } from 'omai-engine/vision'

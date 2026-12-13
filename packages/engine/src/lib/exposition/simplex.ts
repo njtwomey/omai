@@ -52,6 +52,7 @@ export interface Simplex {
  * @returns The record.
  * @throws OmaiError `shape` when the labels, a state or a direction has the wrong length; `value` when a state is not
  *   a probability vector.
+ * @index function Record of points on the simplex.
  * @example
  * ```ts
  * import { simplexRecord } from 'omai-engine/exposition'

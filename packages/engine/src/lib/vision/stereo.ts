@@ -320,6 +320,7 @@ function pairOf(
  * @param options - Search range, window, cost, the consistency check and how the window costs are summed (`windowSums`).
  * @returns The disparity map `[H, W]` (-1 where invalid).
  * @concept stereo-matching
+ * @index function Disparity by block matching on a rectified pair.
  * @example
  * ```ts
  * import { blockMatching } from 'omai-engine/vision'
@@ -403,6 +404,7 @@ function aggregate(
  *   cost), paths (4 or 8, default 8), the consistency check and how the window costs are summed (`windowSums`).
  * @returns The disparity map (-1 where invalid).
  * @concept stereo-matching
+ * @index function Semi-global matching.
  * @example
  * ```ts
  * import { semiGlobalMatching } from 'omai-engine/vision'

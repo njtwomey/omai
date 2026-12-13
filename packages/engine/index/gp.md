@@ -11,9 +11,12 @@ Gaussian processes: regression over any kernel with the exact log marginal likel
 
 - estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:356` `omai-engine/gp`
 - estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:309` `omai-engine/gp`
+- estimator `relevanceVectorMachine`: Relevance vector machine: sparse Bayesian kernel regression. `src/lib/gp/relevance-vector.ts:301` `omai-engine/gp`
 - estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:400` `omai-engine/gp`
 - estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:597` `omai-engine/gp`
 
+- algorithm `epAlgorithm`: GP classification by expectation propagation. `src/lib/gp/approximations.ts:390` `omai-engine/gp`
+- algorithm `laplaceAlgorithm`: GP classification by the Laplace approximation. `src/lib/gp/approximations.ts:152` `omai-engine/gp`
 - algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:285` `omai-engine/gp`
 
 - table `svgpLikelihoods`: Likelihoods of the variational GP: Gaussian, Bernoulli, Poisson, Student-t, ordinal. `src/lib/gp/svgp-likelihood.ts:317` `omai-engine/gp`

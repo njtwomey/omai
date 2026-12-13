@@ -97,6 +97,7 @@ export interface PruningState {
  * @returns The algorithm, one step per round.
  * @throws OmaiError with code `value` for a final sparsity outside [0, 1].
  * @concept pruning
+ * @index algorithm Iterative magnitude pruning (lottery ticket).
  * @example
  * ```ts
  * import { iterativeMagnitudePruningAlgorithm } from 'omai-engine/nn'

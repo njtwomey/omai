@@ -169,6 +169,7 @@ export function GroupReportView(props: GroupReportViewProps): ReactElement {
  *
  * @param props - The record (with a `sweep`) and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: group rates over a threshold.
  */
 export function GroupSweepView(props: RecordViewProps<GroupReport>): ReactElement {
   const figure = useViewFigure(props.figure, SWEEP_FIGURE)

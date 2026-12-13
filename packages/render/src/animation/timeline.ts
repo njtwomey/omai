@@ -89,6 +89,7 @@ function lerpChildren(a: readonly SceneNode[], b: readonly SceneNode[], t: numbe
  * @param b - The scene at t = 1.
  * @param t - The progress, 0 to 1.
  * @returns The blended scene.
+ * @index function Tween between two scenes.
  * @example
  * ```ts
  * import { interpolateScene } from 'omai-render/animation'

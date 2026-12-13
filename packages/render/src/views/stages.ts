@@ -65,6 +65,7 @@ function areWeights(targets: readonly number[]): boolean {
  * @param stages - The record.
  * @param options - Mode, figure, training rows, labels and columns, the score label and a surface.
  * @returns The frames.
+ * @index function Play an ensemble being built, with its scores.
  */
 export function ensembleFrames(stages: EnsembleStages, options: EnsembleViewOptions = {}): ViewFrames {
   const surface = options.surface ?? stages.surface
@@ -227,6 +228,7 @@ function cell(v: number | string | readonly number[]): string {
  *
  * @param record - The record.
  * @returns The scene.
+ * @index function Fitted pipeline as a row of stage cards.
  * @example
  * ```ts
  * import { pipelineStages } from 'omai-engine/exposition'
@@ -394,6 +396,7 @@ function columnLabel(data: StageData, j: number, ratio?: readonly number[]): str
  * @param step - The step (with its data).
  * @param options - Mode, figure and class names.
  * @returns The ECharts option.
+ * @index function A pipeline stage's two output columns as a scatter.
  * @example
  * ```ts
  * import { pipelineScatterView } from 'omai-render/views'
@@ -421,6 +424,7 @@ export function pipelineScatterView(step: PipelineStep, options: PipelineStepVie
  * @param step - The step (with its data and explained variance).
  * @param options - Mode, figure and class names.
  * @returns The ECharts option.
+ * @index function PCA projection stage with component weights.
  * @example
  * ```ts
  * import { pipelineProjectionView } from 'omai-render/views'
@@ -493,6 +497,7 @@ export interface PipelineSurfaceOptions extends PipelineStepViewOptions {
  * @param step - The step (a stage with a surface, and a loss for the loss field).
  * @param options - Mode, figure, class names and the field.
  * @returns The ECharts option.
+ * @index function Whole pipeline's predictions over two original features.
  * @example
  * ```ts
  * import { decisionSurface } from 'omai-engine/exposition'

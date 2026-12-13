@@ -242,6 +242,7 @@ function iterationResult(s: EigenIterationState, converged: boolean, iterations:
  * @returns The algorithm; its state is an {@link EigenIterationState}.
  * @throws OmaiError with code `shape` for a matrix that is not square.
  * @concept eigenvalues
+ * @index algorithm Power iteration for the leading eigenpair.
  * @example
  * ```ts
  * import { powerIterationAlgorithm } from 'omai-engine/numerics/linalg'
@@ -285,6 +286,7 @@ export function powerIterationAlgorithm(
  * @returns The algorithm; its state is an {@link EigenIterationState}.
  * @throws OmaiError with code `shape` for a matrix that is not square.
  * @concept eigenvalues
+ * @index algorithm Inverse iteration for an eigenpair.
  * @example
  * ```ts
  * import { inverseIterationAlgorithm } from 'omai-engine/numerics/linalg'
@@ -330,6 +332,7 @@ export function inverseIterationAlgorithm(
  * @returns The algorithm; its state is an {@link EigenIterationState}.
  * @throws OmaiError with code `shape` for a matrix that is not square.
  * @concept eigenvalues
+ * @index algorithm Rayleigh quotient iteration.
  * @example
  * ```ts
  * import { rayleighQuotientIterationAlgorithm } from 'omai-engine/numerics/linalg'

@@ -6,8 +6,58 @@ Information theory and coding: entropies and divergences of distributions, estim
 
 - function `channels.ts` (file): Channel capacity by Blahut-Arimoto, for discrete channels. `src/lib/information/channels.ts:1` `omai-engine/information`
 
+- function `approximateEntropy`: Approximate entropy of a series. `src/lib/information/complexity.ts:421` `omai-engine/information`
+- function `arithmeticEncode`: Arithmetic coding with 32-bit integer arithmetic and pending bits. `src/lib/information/stream-coding.ts:223` `omai-engine/information`
+- function `binaryEntropy`: Binary entropy of a probability, elementwise. `src/lib/information/discrete.ts:98` `omai-engine/information`
+- function `bwt`: The Burrows-Wheeler transform. `src/lib/information/dictionary-coding.ts:345` `omai-engine/information`
+- function `channelCapacity`: Capacity of a discrete memoryless channel. `src/lib/information/channels.ts:287` `omai-engine/information`
+- function `conditionalEntropy`: Conditional entropy from a joint table. `src/lib/information/discrete.ts:140` `omai-engine/information`
+- function `conditionalMutualInformation`: Conditional mutual information from a joint table. `src/lib/information/discrete.ts:304` `omai-engine/information`
+- function `crc32`: The CRC-32 of the gzip and PNG formats, as zlib.crc32. `src/lib/information/deflate.ts:60` `omai-engine/information`
+- function `crossEntropy`: Cross-entropy of two probability vectors. `src/lib/information/discrete.ts:168` `omai-engine/information`
+- function `deflate`: Compress to a raw DEFLATE stream. `src/lib/information/deflate.ts:128` `omai-engine/information`
 - function `entropy`: Shannon entropy of a probability vector; relativeEntropy (KL) and crossEntropy beside it. `src/lib/information/discrete.ts:79` `omai-engine/information`
-- function `huffman`: Huffman code for a source distribution. `src/lib/information/source-coding.ts:325` `omai-engine/information`
-- function `mutualInformation`: Mutual information of a joint probability table. `src/lib/information/discrete.ts:275` `omai-engine/information`
+- function `fDivergence`: f-divergence between two distributions. `src/lib/information/divergences.ts:163` `omai-engine/information`
+- function `gzipCompress`: Compress to the gzip format. `src/lib/information/deflate.ts:416` `omai-engine/information`
+- function `hammingCode`: Hamming error-correcting code. `src/lib/information/error-correction.ts:268` `omai-engine/information`
+- function `huffman`: Huffman code for a source distribution. `src/lib/information/source-coding.ts:327` `omai-engine/information`
+- function `huffmanTree`: Huffman's tree built directly. `src/lib/information/source-coding.ts:276` `omai-engine/information`
+- function `informationGain`: The information gain of a split. `src/lib/information/discrete.ts:404` `omai-engine/information`
+- function `jensenShannonDivergence`: Jensen-Shannon divergence. `src/lib/information/discrete.ts:217` `omai-engine/information`
+- function `jointEntropy`: Joint entropy of a probability table. `src/lib/information/discrete.ts:118` `omai-engine/information`
+- function `kozachenkoLeonenkoEntropy`: The Kozachenko-Leonenko k-nearest-neighbour estimate of differential entropy. `src/lib/information/neighbour-estimators.ts:42` `omai-engine/information`
+- function `ksgMutualInformation`: The Kraskov-Stoegbauer-Grassberger k-nearest-neighbour estimate of mutual information between continuous variables. `src/lib/information/neighbour-estimators.ts:78` `omai-engine/information`
+- function `ldpcDecode`: Decode an LDPC code by belief propagation. `src/lib/information/ldpc.ts:296` `omai-engine/information`
+- function `lz77Encode`: The LZ77 parse. `src/lib/information/dictionary-coding.ts:145` `omai-engine/information`
+- function `lzwEncode`: Lempel-Ziv-Welch coding. `src/lib/information/dictionary-coding.ts:260` `omai-engine/information`
+- function `mineBound`: The Donsker-Varadhan lower bound used by MINE from critic scores. `src/lib/information/estimators.ts:307` `omai-engine/information`
+- function `mutualInformation`: Mutual information of a joint probability table. `src/lib/information/discrete.ts:282` `omai-engine/information`
 - function `plugInEntropy`: Entropy and mutual information estimated from samples. `src/lib/information/estimators.ts:65` `omai-engine/information`
+- function `pointwiseMutualInformation`: Pointwise mutual information of a two-way table. `src/lib/information/discrete.ts:357` `omai-engine/information`
 - function `prequentialCodelength`: Prequential codelength of labels with a code learned from the past. `src/lib/information/mdl.ts:273` `omai-engine/information`
+- function `rateDistortion`: A point on the rate-distortion curve. `src/lib/information/rate-distortion.ts:143` `omai-engine/information`
+- function `reedSolomon`: A Reed-Solomon code with nsym parity symbols over GF(2^m). `src/lib/information/reed-solomon.ts:139` `omai-engine/information`
+- function `relativeEntropy`: Kullback-Leibler divergence of two probability vectors. `src/lib/information/discrete.ts:190` `omai-engine/information`
+- function `renyiDivergence`: The Renyi divergence of order alpha. `src/lib/information/divergences.ts:189` `omai-engine/information`
+- function `sampleEntropy`: Sample entropy of a series. `src/lib/information/complexity.ts:445` `omai-engine/information`
+- function `totalVariation`: Total variation distance. `src/lib/information/discrete.ts:262` `omai-engine/information`
+- function `transferEntropy`: Transfer entropy from one series to another. `src/lib/information/estimators.ts:201` `omai-engine/information`
+- function `viterbiDecode`: Maximum-likelihood decoding of a convolutional code by the traced viterbiAlgorithm. `src/lib/information/convolutional.ts:227` `omai-engine/information`
+- function `waterFilling`: Water-filling power allocation. `src/lib/information/channels.ts:439` `omai-engine/information`
+
+- algorithm `agglomerativeBottleneckAlgorithm`: Agglomerative information bottleneck. `src/lib/information/bottleneck.ts:550` `omai-engine/information`
+- algorithm `arithmeticDecoderAlgorithm`: Arithmetic decoding, one symbol per step. `src/lib/information/stream-coding.ts:764` `omai-engine/information`
+- algorithm `arithmeticEncoderAlgorithm`: Arithmetic coding, one symbol per step. `src/lib/information/stream-coding.ts:594` `omai-engine/information`
+- algorithm `blahutArimotoAlgorithm`: Channel capacity by Blahut-Arimoto. `src/lib/information/channels.ts:202` `omai-engine/information`
+- algorithm `bottleneckCurveAlgorithm`: Information bottleneck curve over beta. `src/lib/information/bottleneck.ts:358` `omai-engine/information`
+- algorithm `huffmanAlgorithm`: Huffman's construction as a traced algorithm. `src/lib/information/source-coding.ts:193` `omai-engine/information`
+- algorithm `informationBottleneckAlgorithm`: Iterative information bottleneck. `src/lib/information/bottleneck.ts:240` `omai-engine/information`
+- algorithm `lempelZivComplexityAlgorithm`: Lempel-Ziv complexity of a sequence. `src/lib/information/complexity.ts:140` `omai-engine/information`
+- algorithm `lz77Algorithm`: LZ77 parsing. `src/lib/information/dictionary-coding.ts:92` `omai-engine/information`
+- algorithm `mdlSelectionAlgorithm`: Model selection by minimum description length. `src/lib/information/mdl.ts:499` `omai-engine/information`
+- algorithm `prefixEncoderAlgorithm`: Prefix-code encoding. `src/lib/information/source-coding.ts:600` `omai-engine/information`
+- algorithm `rangeDecoderAlgorithm`: Range decoding. `src/lib/information/stream-coding.ts:840` `omai-engine/information`
+- algorithm `rangeEncoderAlgorithm`: Range coding. `src/lib/information/stream-coding.ts:650` `omai-engine/information`
+- algorithm `rateDistortionAlgorithm`: Rate-distortion point by Blahut's algorithm. `src/lib/information/rate-distortion.ts:49` `omai-engine/information`
+- algorithm `rsDecodeAlgorithm`: Reed-Solomon decoding. `src/lib/information/reed-solomon.ts:296` `omai-engine/information`
+- algorithm `viterbiAlgorithm`: Viterbi decoding. `src/lib/information/convolutional.ts:142` `omai-engine/information`

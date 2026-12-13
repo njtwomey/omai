@@ -61,6 +61,7 @@ export type ExplainedFitted<P extends Json = Json, V = object> = Explained<Fitte
  * @param hyper - The hyperparameters.
  * @returns The estimator.
  * @concept estimator-protocol
+ * @index function Build an estimator whose fits carry exposition records.
  * @example
  * ```ts
  * import { defineExplainedEstimator } from 'omai-engine/learn'

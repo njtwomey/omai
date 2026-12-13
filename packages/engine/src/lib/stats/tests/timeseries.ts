@@ -45,6 +45,7 @@ export interface LjungBoxOptions {
  * @param x - The series (residuals of a fitted model, typically).
  * @param options - lags, boxPierce and modelDf.
  * @returns Q at the lag and its p-value.
+ * @index function The Ljung-Box portmanteau test of no autocorrelation up to a lag.
  * @example
  * ```ts
  * import { ljungBox } from 'omai-engine/stats/tests'
@@ -193,6 +194,7 @@ export interface AdfOptions {
  * @param x - The series.
  * @param options - maxlag, regression and autolag.
  * @returns The ADF statistic and its p-value (small p rejects a unit root).
+ * @index function The augmented Dickey-Fuller unit-root test.
  * @example
  * ```ts
  * import { adfuller } from 'omai-engine/stats/tests'
@@ -286,6 +288,7 @@ export interface KpssOptions {
  * @param x - The series.
  * @param options - regression and nlags.
  * @returns The KPSS statistic and its interpolated p-value.
+ * @index function The KPSS test of stationarity.
  * @example
  * ```ts
  * import { kpss } from 'omai-engine/stats/tests'

@@ -262,6 +262,7 @@ export function thresholdPanelOption(panel: Panel, figure: Figure): EChartsOptio
  * @param record - The sweep.
  * @param options - Mode, figure, threshold, range and bins.
  * @returns The ECharts option.
+ * @index function Score histograms, cost, ROC and PR against a threshold.
  * @example
  * ```ts
  * import { analyseThresholds } from 'omai-engine/metrics'

@@ -412,6 +412,7 @@ function shapleyEstimate(draws: readonly (readonly number[])[]): { values: numbe
  * @returns The algorithm; it is done after `samples` steps.
  * @throws OmaiError with code `value` for fewer than one sample.
  * @concept shapley-value
+ * @index algorithm Shapley values of a game by sampling.
  * @example
  * ```ts
  * import { gloveGame, sampledShapleyAlgorithm } from 'omai-engine/games'

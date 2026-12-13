@@ -175,6 +175,7 @@ export interface ChowLiuState {
  * @returns The algorithm; it is done when the tree spans the variables.
  * @throws OmaiError with code `value` for an unknown root.
  * @concept structure-learning
+ * @index algorithm Chow-Liu tree structure learning.
  * @example
  * ```ts
  * import { chowLiuAlgorithm } from 'omai-engine/pgm/learning'
@@ -593,6 +594,7 @@ function reaches(parents: ReadonlyMap<string, readonly string[]>, from: string, 
  * @param options - Score, start, parent limit, tabu length, epsilon and score options.
  * @returns The algorithm.
  * @concept score-based-learning
+ * @index algorithm Greedy hill climbing over DAGs.
  * @example
  * ```ts
  * import { hillClimbAlgorithm } from 'omai-engine/pgm/learning'

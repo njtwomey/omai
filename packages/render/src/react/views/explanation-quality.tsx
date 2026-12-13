@@ -13,6 +13,7 @@ import { RecordFigure, type RecordViewProps, useViewFigure } from './_frame.tsx'
  *
  * @param props - The record and the figure settings.
  * @returns The figure.
+ * @index function React component: explainers compared on quality metrics.
  */
 export function ExplanationQualityView(props: RecordViewProps<ExplanationQuality>): ReactElement {
   const { record } = props

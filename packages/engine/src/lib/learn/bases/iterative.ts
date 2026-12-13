@@ -204,6 +204,7 @@ const EMPTY_RUN: Run = { schema: 'omai.run/1', events: [] }
  * @param hyper - Its hyperparameters (default the particular's defaults).
  * @returns The estimator, with `method` and `session` beside `fit`.
  * @concept log-contract
+ * @index function Build an estimator over the iterative base.
  * @example
  * ```ts
  * import { iterative } from 'omai-engine/learn'

@@ -424,6 +424,7 @@ export function randomForestClassifier(hyper: Partial<ForestHyper> = {}): Forest
  * @param hyper - As {@link randomForestClassifier} (criterion default squared error).
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Random forest regression.
  * @example
  * ```ts
  * import { randomForestRegressor } from 'omai-engine/ensembles'
@@ -449,6 +450,7 @@ export function randomForestRegressor(
  * @param hyper - As {@link randomForestClassifier} (bootstrap default false).
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Extremely randomised trees for classification.
  * @example
  * ```ts
  * import { extraTreesClassifier } from 'omai-engine/ensembles'
@@ -468,6 +470,7 @@ export function extraTreesClassifier(hyper: Partial<ForestHyper> = {}): ForestEs
  * @param hyper - As {@link randomForestRegressor} (bootstrap default false).
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Extremely randomised trees for regression.
  * @example
  * ```ts
  * import { extraTreesRegressor } from 'omai-engine/ensembles'
@@ -599,6 +602,7 @@ export function randomTreesEmbeddingAlgorithm(
  * @param hyper - Trees (default 10), depth (5) and minimum samples to split (2).
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Random-tree leaf codes as a sparse feature map.
  * @example
  * ```ts
  * import { randomTreesEmbedding } from 'omai-engine/ensembles'

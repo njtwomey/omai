@@ -616,6 +616,7 @@ export interface CuckooFilterAlgorithmOptions extends CuckooFilterOptions {
  * @param options - The filter's options and the stream.
  * @returns The algorithm.
  * @concept cuckoo-filter
+ * @index algorithm Cuckoo filter insertion.
  * @example
  * ```ts
  * import { cuckooFilterAlgorithm } from 'omai-engine/sketches'

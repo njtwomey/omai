@@ -19,6 +19,7 @@ export interface ThresholdSweepViewProps
  *
  * @param props - The record, the threshold (controlled or not) and which figures to show.
  * @returns The figures and the table.
+ * @index function React component: threshold sweep with draggable lines.
  */
 export function ThresholdSweepView(props: ThresholdSweepViewProps): ReactElement {
   const { record, figure, filename, title: _title, caption: _caption, ...rest } = props

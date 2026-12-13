@@ -93,6 +93,7 @@ export interface LqrAgentState {
  * @returns The agent.
  * @throws OmaiError with code `value` when no operating point is given and the model has no equilibrium.
  * @concept optimal-control
+ * @index agent LQR controller as an agent.
  * @example
  * ```ts
  * import { lqrAgent } from 'omai-engine/agents'
@@ -168,6 +169,7 @@ export interface SwingUpState {
  * @param options - Gravity, energy gain, switching angle, LQR costs and the torque limit.
  * @returns The agent.
  * @concept optimal-control
+ * @index agent Swing-up and balance controller for the pendulum.
  * @example
  * ```ts
  * import { swingUpAgent } from 'omai-engine/agents'
@@ -300,6 +302,7 @@ export interface MpcAgentOptions {
  * @param options - Planner, horizon, iterations, sampling options and the state of an observation.
  * @returns The agent.
  * @concept model-predictive-control
+ * @index agent Model predictive control agent.
  * @example
  * ```ts
  * import { mpcAgent } from 'omai-engine/agents'
@@ -385,6 +388,7 @@ export interface CemAgentOptions<S, O> {
  * @param options - The state of an observation, and the CEM options.
  * @returns The agent.
  * @concept model-predictive-control
+ * @index agent Planning agent using the cross-entropy method.
  * @example
  * ```ts
  * import { cemAgent } from 'omai-engine/agents'

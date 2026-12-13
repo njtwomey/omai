@@ -858,6 +858,7 @@ export function tanAlgorithm(
  * @param hyper - `alpha`, `root`, `minCategories`.
  * @returns The estimator.
  * @reference N. Friedman, D. Geiger and M. Goldszmidt, Bayesian network classifiers, Machine Learning 29 (1997).
+ * @index estimator Naive Bayes with a tree of feature dependencies.
  * @example
  * ```ts
  * import { treeAugmentedNaiveBayes } from 'omai-engine/learn'
@@ -1031,6 +1032,7 @@ function aodeAlgorithm(data: LearnData, h: DiscreteBayesHyper): Algorithm<AodeSt
  * @returns The estimator.
  * @reference G. I. Webb, J. R. Boughton and Z. Wang, Not so naive Bayes: aggregating one-dependence estimators,
  * Machine Learning 58 (2005).
+ * @index estimator Averaged one-dependence Bayesian classifier.
  * @example
  * ```ts
  * import { aode } from 'omai-engine/learn'

@@ -37,6 +37,7 @@ function pValuesOf(name: string, p: TensorLike): Float64Array {
  * @param p - The p-values.
  * @param method - The correction.
  * @returns The adjusted p-values, in the original order.
+ * @index function Adjusted p-values for multiple testing.
  * @example
  * ```ts
  * import { adjustPValues } from 'omai-engine/stats/tests'
@@ -157,6 +158,7 @@ export function bonferroni(p: TensorLike): Tensor {
  *
  * @param p - The p-values.
  * @returns The adjusted p-values.
+ * @index function Holm's step-down adjusted p-values (uniformly more powerful than Bonferroni, same family-wise control).
  * @example
  * ```ts
  * import { holm } from 'omai-engine/stats/tests'
@@ -187,6 +189,7 @@ export function hochberg(p: TensorLike): Tensor {
  *
  * @param p - The p-values.
  * @returns The adjusted p-values.
+ * @index function Benjamini and Hochberg's false-discovery-rate adjusted p-values (q-values).
  * @example
  * ```ts
  * import { benjaminiHochberg } from 'omai-engine/stats/tests'

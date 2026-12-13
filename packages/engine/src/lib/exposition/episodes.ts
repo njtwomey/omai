@@ -42,6 +42,7 @@ export interface EpisodeRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when returns and lengths differ, or a recorded episode's columns do.
+ * @index function Record of a reinforcement-learning episode.
  * @example
  * ```ts
  * import { episodeRecord } from 'omai-engine/exposition'

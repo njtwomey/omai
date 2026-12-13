@@ -368,6 +368,7 @@ export interface PacmapHyper {
  * the weighted pair loss through the three phases of the schedule, one iteration per step. The embedding is on the
  * tape at every step; new rows are placed by their nearest training rows.
  *
+ * @index estimator PaCMAP two-dimensional embedding.
  * @example
  * ```ts
  * import { pacmap } from 'omai-engine/manifold'

@@ -435,6 +435,7 @@ function delegate<P extends SmoothProblem, Q extends { readonly x: number[] }>(
  * The solver slot of KLIEP: its own projected gradient (`projectedGradient`, the default, which reproduces the
  * published algorithm) and every smooth solver of `optim` (`gradientDescent`, `conjugateGradient`, `newton`, `bfgs`,
  * `lbfgs`, `coordinateDescent`, `gradient`) on the unconstrained `theta = log alpha` form.
+ * @index table Solver slot for KLIEP density-ratio estimation.
  */
 export const kliepSolvers: ModeTable<KliepProblem, KliepParams> = modes<KliepProblem, KliepParams>(
   {
@@ -667,6 +668,7 @@ const closedForm: ModeSpec<UlsifProblem, { readonly theta: Float64Array; readonl
 /**
  * The solver slot of uLSIF: the `closedForm` mode (the default, and uLSIF's published algorithm) and every smooth solver
  * of `optim` on the same quadratic objective, which reach the same coefficients.
+ * @index table Solver slot for uLSIF density-ratio estimation.
  */
 export const ulsifSolvers: ModeTable<UlsifProblem, VectorParams> = modes<UlsifProblem, VectorParams>(
   {

@@ -72,6 +72,7 @@ export interface GradientState extends VectorState {
  * @returns The algorithm; its steps are keyed, so the batches are the same on every run of a key.
  * @throws OmaiError with code `value` for a batch without `batches`, or a batch that is not a positive integer.
  * @concept optimisers
+ * @index algorithm Minimise with a chosen optimiser and schedule (stochastic).
  * @example
  * ```ts
  * import { gradientAlgorithm } from 'omai-engine/optim'

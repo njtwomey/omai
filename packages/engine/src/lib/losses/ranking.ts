@@ -77,6 +77,7 @@ const reducePairs = (terms: Value, pairs: Value, reduction: Reduction): Value =>
  * @param y - +1 or -1 per pair.
  * @param options - margin (default 0), reduction and weights.
  * @returns The loss, differentiable away from the hinge.
+ * @index function Margin ranking loss max(0, -y + margin).
  * @example
  * ```ts
  * import { marginRanking } from 'omai-engine/losses'
@@ -103,6 +104,7 @@ export function marginRanking(
  * @param options - sigma (default 1), mask and reduction ('mean' over preferred pairs).
  * @returns The loss, differentiable in the scores.
  * @concept learning-to-rank
+ * @index function RankNet pairwise ranking loss.
  * @example
  * ```ts
  * import { rankNet } from 'omai-engine/losses'
@@ -153,6 +155,7 @@ export function pairwiseHinge(
  * @param negative - Scores of sampled negatives (broadcastable).
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
+ * @index function Bayesian personalised ranking.
  * @example
  * ```ts
  * import { bpr } from 'omai-engine/losses'
@@ -197,6 +200,7 @@ const ranksOf = (s: Value, m: Value): Value => {
  * @param options - sigma (default 1), k (NDCG cutoff), gain, mask and reduction ('mean' averages each list's weighted
  *   sum over lists, 'none' returns the per-list sums).
  * @returns The loss, differentiable in the scores.
+ * @index function LambdaRank: RankNet weighted by the change in NDCG.
  * @example
  * ```ts
  * import { lambdaRank } from 'omai-engine/losses'
@@ -231,6 +235,7 @@ const maskedLogSoftmax = (x: Value, m: Value): Value =>
  * @param relevance - Relevance grades `[..., L]`.
  * @param options - temperature T of the target distribution (default 1), mask and reduction (over lists).
  * @returns The loss, differentiable in the scores.
+ * @index function ListNet, top-one form: the cross-entropy between softmax(relevance / T) and softmax(scores).
  * @example
  * ```ts
  * import { listNet } from 'omai-engine/losses'
@@ -279,6 +284,7 @@ export function softmaxRanking(scores: TensorLike, relevance: TensorLike, option
  * @param relevance - Relevance grades `[..., L]` defining the target order.
  * @param options - Mask (padding is placed last and skipped) and reduction (over lists).
  * @returns The loss, differentiable in the scores.
+ * @index function ListMLE listwise ranking loss.
  * @example
  * ```ts
  * import { listMle } from 'omai-engine/losses'
@@ -309,6 +315,7 @@ export function listMle(scores: TensorLike, relevance: TensorLike, options: Rank
  * @param relevance - Relevance grades `[..., L]`.
  * @param options - alpha (sharpness of the smooth rank, default 10), gain, mask and reduction (over lists).
  * @returns The loss (in [-1, 0]), differentiable in the scores.
+ * @index function Smooth NDCG ranking loss.
  * @example
  * ```ts
  * import { approxNdcg } from 'omai-engine/losses'

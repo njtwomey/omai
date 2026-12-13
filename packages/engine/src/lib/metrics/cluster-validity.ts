@@ -79,6 +79,7 @@ function eachDistanceRow(
  * @param options - The distance metric.
  * @returns A float64 tensor of shape `[N]`: one coefficient per sample.
  * @throws OmaiError with code `value` for fewer than 2 or more than N - 1 clusters.
+ * @index function Silhouette coefficient of each sample.
  * @example
  * ```ts
  * import { silhouetteSamples } from 'omai-engine/metrics'

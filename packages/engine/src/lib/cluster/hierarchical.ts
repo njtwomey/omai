@@ -148,6 +148,7 @@ function scanRow(dist: Float64Array, ids: readonly number[], n: number, i: numbe
  * @param x - Points `[n, d]`, or with `metric: 'precomputed'` the distances `[n, n]`.
  * @param options - Linkage and metric.
  * @returns The algorithm; n - 1 steps build the whole hierarchy.
+ * @index algorithm Agglomerative clustering, one merge per step.
  * @example
  * ```ts
  * import { agglomerativeAlgorithm } from 'omai-engine/cluster'
@@ -754,6 +755,7 @@ export type BirchParams = {
  * the leaf subclusters by Ward agglomeration into `nClusters` clusters and gives each row the cluster of its nearest
  * subcluster centre.
  *
+ * @index estimator BIRCH clustering: a tree of clustering features, one row at a time.
  * @example
  * ```ts
  * import { birch } from 'omai-engine/cluster'

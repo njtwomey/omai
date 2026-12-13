@@ -255,6 +255,7 @@ export interface InnovationsState {
  *
  * @param gamma - Autocovariances gamma(0..N); the algorithm runs up to row N.
  * @returns The algorithm; its state has the rows computed so far.
+ * @index algorithm Innovations algorithm.
  * @example
  * ```ts
  * import { innovationsAlgorithm } from 'omai-engine/timeseries'

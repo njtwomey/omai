@@ -74,6 +74,7 @@ export function activeCounts(path: RegularisationPath): number[] {
  * @param path - The record.
  * @param options - Mode and the selected penalty.
  * @returns The coefficient and active-set panels.
+ * @index function Coefficient paths against the regularisation penalty.
  */
 export function regularisationPathPanels(
   path: RegularisationPath,
@@ -285,6 +286,7 @@ export function crossValidationPanel(curve: CrossValidationCurve, options: Cross
  * @param curve - The record.
  * @param options - Mode, figure, selected value, axis direction and label.
  * @returns The ECharts option.
+ * @index function Cross-validation curve with standard-error band and best value.
  * @example
  * ```ts
  * import { crossValidationCurve } from 'omai-engine/exposition'
@@ -378,6 +380,7 @@ export function learningCurvePanel(curve: LearningCurve, options: ViewOptions = 
  * @param curve - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Learning curve of training and validation scores.
  */
 export function learningCurveView(curve: LearningCurve, options: ViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 1.6 })
@@ -398,6 +401,7 @@ export interface PruningViewOptions extends ViewOptions {
  * @param path - The record.
  * @param options - Mode, figure and the selected alpha.
  * @returns The ECharts option.
+ * @index function Decision-tree cost-complexity pruning path.
  */
 export function pruningPathView(path: PruningPath, options: PruningViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 1.6 })

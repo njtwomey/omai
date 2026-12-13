@@ -17,6 +17,7 @@ import type { PlayerViewProps, RecordViewProps } from './_frame.tsx'
  *
  * @param props - The record, the playback rate and the frame to start on, and the frame's title and file name.
  * @returns The figure, with its player when it has steps.
+ * @index function React component: network or computation-graph diagram with recorded values.
  */
 export function DiagramPlayer(props: RecordViewProps<DiagramRecord> & PlayerViewProps): ReactElement {
   const { record } = props

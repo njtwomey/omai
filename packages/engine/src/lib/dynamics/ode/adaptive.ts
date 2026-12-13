@@ -486,6 +486,7 @@ export function rk23(options: AdaptiveOptions = {}): Stepper<AdaptiveState> {
  *
  * @param options - Tolerances, step limits and controller.
  * @returns The stepper.
+ * @index function scipy's RK45 (Dormand-Prince 5/4).
  * @example
  * ```ts
  * import { rk45 } from 'omai-engine/dynamics/ode'
@@ -501,6 +502,7 @@ export function rk45(options: AdaptiveOptions = {}): Stepper<AdaptiveState> {
  *
  * @param options - Tolerances, step limits and controller.
  * @returns The stepper.
+ * @index function scipy's DOP853 (eighth order with seventh-order dense output).
  * @example
  * ```ts
  * import { dop853 } from 'omai-engine/dynamics/ode'

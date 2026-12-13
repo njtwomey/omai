@@ -48,6 +48,7 @@ function filterWeights(period: number): number[] {
  * @param options - The model, the filter side and the trend extrapolation.
  * @returns The components; the trend is NaN at the ends where the centred filter does not fit.
  * @throws OmaiError with code `value` for a series shorter than two periods or a non-positive multiplicative series.
+ * @index function Decompose a series into trend, seasonal and residual by moving averages.
  * @example
  * ```ts
  * import { seasonalDecompose } from 'omai-engine/timeseries'

@@ -109,6 +109,7 @@ export function gamma(concentration: TensorLike, rate: TensorLike = 1): Distribu
  * @param rate - Rate (positive).
  * @returns The distribution (the gamma's methods, named `erlang`).
  * @throws OmaiError with code `value` when k is not a positive integer.
+ * @index distribution Erlang distribution.
  * @example
  * ```ts
  * import { erlang } from 'omai-engine/dists'
@@ -127,6 +128,7 @@ export function erlang(k: TensorLike, rate: TensorLike = 1): Distribution {
  *
  * @param rate - Rate (positive).
  * @returns The distribution; `rsample` is E / rate for unit exponential noise E.
+ * @index distribution Exponential distribution.
  * @example
  * ```ts
  * import { exponential } from 'omai-engine/dists'
@@ -167,6 +169,7 @@ export function exponential(rate: TensorLike = 1): Distribution {
  * @param concentration - Shape alpha (positive).
  * @param scale - Scale beta (positive).
  * @returns The distribution; `rsample` is beta / G with G an implicitly reparameterised gamma sample.
+ * @index distribution Inverse gamma distribution.
  * @example
  * ```ts
  * import { inverseGamma } from 'omai-engine/dists'
@@ -219,6 +222,7 @@ export function inverseGamma(concentration: TensorLike, scale: TensorLike = 1): 
  *
  * @param df - Degrees of freedom (positive).
  * @returns The distribution (named `chi2`), with implicit reparameterisation in df.
+ * @index distribution Chi-square distribution.
  * @example
  * ```ts
  * import { chi2 } from 'omai-engine/dists'
@@ -239,6 +243,7 @@ export function chi2(df: TensorLike): Distribution {
  * @param concentration - Shape k (positive).
  * @param scale - Scale lambda (positive).
  * @returns The distribution; `rsample` is the quantile of uniform noise.
+ * @index distribution Weibull distribution.
  * @example
  * ```ts
  * import { weibull } from 'omai-engine/dists'
@@ -292,6 +297,7 @@ export function weibull(concentration: TensorLike, scale: TensorLike = 1): Distr
  * @returns The distribution. `sample` uses the transformation with multiple roots (Michael, Schucany and Haas, 1976),
  *   and `rsample` differentiates it by implicit reparameterisation through the closed-form CDF; quantiles and the
  *   entropy are numerical.
+ * @index distribution Inverse Gaussian (Wald) distribution.
  * @example
  * ```ts
  * import { inverseGaussian } from 'omai-engine/dists'

@@ -17,6 +17,7 @@ const COMPONENTS_FIGURE = { width: 720, aspect: 1.75 } as const
  *
  * @param props - The record, labels, the biplot's pair and the number of components shown, and the figure settings.
  * @returns The figure.
+ * @index function React component: biplot, scree and loadings of a decomposition.
  */
 export function ComponentsView(
   props: RecordViewProps<ComponentsRecord> & Omit<ComponentsViewOptions, 'mode' | 'figure'>,

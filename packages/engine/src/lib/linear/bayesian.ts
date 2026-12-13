@@ -249,6 +249,7 @@ const isMatrixView = (x: TensorLike | MatrixView): x is MatrixView =>
  * @param prior - The prior and noise precisions.
  * @param order - The row indices to absorb, in order.
  * @returns The algorithm.
+ * @index algorithm Bayesian linear regression, one batch at a time.
  * @example
  * ```ts
  * import { bayesianLinearAlgorithm, designOf } from 'omai-engine/linear'
@@ -353,6 +354,7 @@ export interface EvidenceSettings {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive precision.
  * @concept bayesian-linear-regression
+ * @index algorithm Evidence maximisation for Bayesian linear regression.
  * @example
  * ```ts
  * import { designOf, maximiseEvidenceAlgorithm } from 'omai-engine/linear'

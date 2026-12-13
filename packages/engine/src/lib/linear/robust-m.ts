@@ -174,6 +174,7 @@ function weightedFit(
  * @throws OmaiError `value` for a fixed scale that is not positive or a start of the wrong length.
  * @reference P. Huber, Robust Statistics (1981); P. Holland and R. Welsch, Robust regression using iteratively
  * reweighted least-squares (1977); statsmodels' `RLM`.
+ * @index algorithm M-estimation by reweighting.
  * @example
  * ```ts
  * import { designOf, robustLinearAlgorithm } from 'omai-engine/linear'

@@ -50,6 +50,7 @@ const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
  * @param crc - A running CRC to continue (default 0).
  * @returns The CRC as an unsigned 32-bit integer.
  * @concept checksums
+ * @index function The CRC-32 of the gzip and PNG formats, as zlib.crc32.
  * @example
  * ```ts
  * import { crc32 } from 'omai-engine/information'
@@ -115,6 +116,7 @@ function checkLevel(level: number): void {
  * @param options - Level and strategy.
  * @returns The compressed bytes.
  * @concept deflate
+ * @index function Compress to a raw DEFLATE stream.
  * @example
  * ```ts
  * import { deflate, inflate } from 'omai-engine/information'
@@ -404,6 +406,7 @@ export interface GzipOptions extends DeflateOptions {
  * @param options - Level, strategy, mtime, OS and file name.
  * @returns The gzip member.
  * @concept deflate
+ * @index function Compress to the gzip format.
  * @example
  * ```ts
  * import { gzipCompress } from 'omai-engine/information'

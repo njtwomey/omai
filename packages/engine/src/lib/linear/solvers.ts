@@ -420,6 +420,7 @@ export interface IrlsState {
  * @param problem - The problem.
  * @param options - Tolerance on the largest relative coefficient change (default 1e-10) and a warm start.
  * @returns The algorithm.
+ * @index algorithm Iteratively reweighted least squares for GLMs.
  */
 export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions = {}): Algorithm<IrlsState> {
   if (problem.alpha * problem.l1Ratio > 0) return elasticNetIrlsAlgorithm(problem, options)

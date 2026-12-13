@@ -236,6 +236,7 @@ export interface DtwState {
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for series of different dimension.
  * @concept dynamic-time-warping
+ * @index algorithm Dynamic time warping table.
  * @example
  * ```ts
  * import { dtwAlgorithm } from 'omai-engine/signal'
@@ -372,6 +373,7 @@ export function dtwAlignment(state: DtwState): DtwResult {
  * @returns The distance, normalised distance and path.
  * @throws OmaiError with code `value` when no alignment satisfies the window or pattern.
  * @concept dynamic-time-warping
+ * @index function Dynamic time warping.
  * @example
  * ```ts
  * import { dtw } from 'omai-engine/signal'
@@ -394,6 +396,7 @@ export function dtw(x: TensorLike, y: TensorLike, options: DtwOptions = {}): Dtw
  * @returns The cumulative distance (with the squared cost, its square root).
  * @throws OmaiError with code `shape` for series of different dimension, `value` when no alignment satisfies the window or pattern.
  * @concept dynamic-time-warping
+ * @index function The DTW distance alone.
  * @example
  * ```ts
  * import { dtwDistance } from 'omai-engine/signal'
@@ -546,6 +549,7 @@ export interface SaxResult {
  * @param a - Alphabet size (2 to 26).
  * @returns Symbols, the word (letters from 'a') and the breakpoints.
  * @concept symbolic-representation
+ * @index function Symbolic aggregate approximation.
  * @example
  * ```ts
  * import { sax } from 'omai-engine/signal'

@@ -22,6 +22,7 @@ export type Distortion = 'calibrated' | 'overconfident' | 'underconfident' | 'sh
  * it, flattening them; `shifted`: class 0's log probability raised by `log(strength)`). Features are the reported probabilities; the truth has the true probabilities, the distortion and
  * the population expected calibration error estimated on 100000 fresh draws with 15 bins.
  *
+ * @index dataset Predictions with known miscalibration.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -128,6 +129,7 @@ export type SurvivalModel = 'weibull' | 'exponential' | 'lognormal'
  * and independent exponential censoring at rate `censoring`. Targets are `[time, event]` (event 1 when observed). The
  * truth has the coefficients, the hazard and survival functions and the true event times.
  *
+ * @index dataset Survival times with known hazards.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

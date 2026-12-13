@@ -111,6 +111,7 @@ export interface PrejudiceRemover {
  * @param options - eta, the L2 penalty and the iteration cap.
  * @returns The per-group models, the prejudice index and the loss.
  * @concept algorithmic-fairness
+ * @index function The prejudice remover.
  * @example
  * ```ts
  * import { prejudiceRemover } from 'omai-engine/fairness'
@@ -230,6 +231,7 @@ export interface AdversarialDebiasing {
  * @param options - The adversary's weight, constraint, steps, step size and key.
  * @returns The predictor, the adversary and the losses over training.
  * @concept algorithmic-fairness
+ * @index function Adversarial debiasing.
  * @example
  * ```ts
  * import { adversarialDebiasing } from 'omai-engine/fairness'

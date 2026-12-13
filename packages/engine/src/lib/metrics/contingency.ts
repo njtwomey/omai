@@ -353,6 +353,7 @@ export interface AnalyseThresholdsOptions extends ThresholdConfusionOptions {
  * @throws OmaiError `shape` for lengths that differ or a cost matrix that is not 2 by 2; `value` with more than two
  *   classes or a NaN score.
  * @concept classification-metrics
+ * @index function Every threshold of a binary classifier's scores at once.
  * @example
  * ```ts
  * import { analyseThresholds } from 'omai-engine/metrics'

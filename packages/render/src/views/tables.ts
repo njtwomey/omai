@@ -96,6 +96,7 @@ export function coefficientRows(table: CoefficientTable): TableData {
  * @param table - The record.
  * @param options - Mode, figure and whether to plot the intercept.
  * @returns The ECharts option.
+ * @index function Coefficient table as a forest plot.
  */
 export function coefficientView(
   table: CoefficientTable,
@@ -156,6 +157,7 @@ export function coefficientView(
  * @param table - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Per-feature contributions to each class score.
  */
 export function likelihoodView(table: LikelihoodTable, options: ViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 1.9 })
@@ -250,6 +252,7 @@ export interface NeighbourViewOptions extends ViewOptions {
  * @param record - The record.
  * @param options - Mode, figure, rows, queries, the query shown and labels.
  * @returns The ECharts option.
+ * @index function A query joined to its nearest neighbours.
  */
 export function neighbourView(record: NeighbourRecord, options: NeighbourViewOptions = {}): EChartsOption {
   const own = options.points === undefined ? record.rows : undefined
@@ -400,6 +403,7 @@ export interface SearchViewOptions extends ViewOptions {
  * @param record - The record.
  * @param options - Mode, figure, the parameters drawn and the objective's name.
  * @returns The ECharts option.
+ * @index function Hyperparameter-search trials with the best so far.
  */
 export function searchTrialsView(record: SearchTrials, options: SearchViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 2 })

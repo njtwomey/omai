@@ -9,9 +9,14 @@ Anomaly and outlier detection: the isolation forest and extended isolation fores
 - function `hotellingLimit`: Hotelling T-squared control limit for a new observation. `src/lib/anomaly/pca-detector.ts:130` `omai-engine/anomaly`
 - function `jacksonMudholkarLimit`: Jackson-Mudholkar control limit for PCA squared prediction error. `src/lib/anomaly/pca-detector.ts:103` `omai-engine/anomaly`
 
+- estimator `connectivityOutlierFactor`: Connectivity-based outlier factor detector (Tang et al.). `src/lib/anomaly/neighbours.ts:589` `omai-engine/anomaly`
 - estimator `copod`: COPOD outlier detection (the ECOD score). `src/lib/anomaly/marginal-scores.ts:323` `omai-engine/anomaly`
 - estimator `ecod`: ECOD: outlier score from per-feature empirical tail probabilities. `src/lib/anomaly/marginal-scores.ts:292` `omai-engine/anomaly`
+- estimator `extendedIsolationForest`: Extended isolation forest with random hyperplane cuts. `src/lib/anomaly/isolation.ts:571` `omai-engine/anomaly`
 - estimator `hbos`: Histogram-based outlier score: summed log inverse heights of per-feature histograms. `src/lib/anomaly/marginal-scores.ts:165` `omai-engine/anomaly`
 - estimator `isolationForest`: Isolation forest outlier detector. `src/lib/anomaly/isolation.ts:445` `omai-engine/anomaly`
-- estimator `localOutlierFactor`: Local outlier factor. `src/lib/anomaly/neighbours.ts:267` `omai-engine/anomaly`
+- estimator `knnDetector`: Outlier score from the distance to the k nearest neighbours. `src/lib/anomaly/neighbours.ts:801` `omai-engine/anomaly`
+- estimator `localOutlierFactor`: Local outlier factor. `src/lib/anomaly/neighbours.ts:268` `omai-engine/anomaly`
 - estimator `pcaDetector`: PCA anomaly detector: reconstruction residual and Hotelling T-squared with control limits. `src/lib/anomaly/pca-detector.ts:242` `omai-engine/anomaly`
+
+- algorithm `lofAlgorithm`: Local outlier factor, stepped. `src/lib/anomaly/neighbours.ts:123` `omai-engine/anomaly`

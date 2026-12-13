@@ -73,6 +73,7 @@ export function texErrorMarker(message: string): string {
  *
  * @param options - Macros and output markup for every call.
  * @returns A function from TeX and display mode to markup.
+ * @index function Cached KaTeX typesetter.
  * @example
  * ```ts
  * import { texRenderer } from 'omai-render/maths'
@@ -264,6 +265,7 @@ function sourceExtent(tex: string): TexExtent {
  * @param size - The font size in pixels.
  * @param macros - The macros (default the shared registry).
  * @returns The width, and the height with the depth, in pixels.
+ * @index function Pixel size of typeset TeX.
  * @example
  * ```ts
  * import { texExtent } from 'omai-render/maths'

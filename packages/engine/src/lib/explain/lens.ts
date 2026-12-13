@@ -98,6 +98,7 @@ function lensLogits(model: ResidualModel, residual: readonly Value[], lens: Tune
  * @param options - Translators of a tuned lens and the targets to rank.
  * @returns Logits, probabilities, entropy and prediction by depth and position; target rank and probability if given.
  * @concept mechanistic-interpretability
+ * @index function The logit lens of one prompt.
  * @example
  * ```ts
  * import { logitLens, residualModel } from 'omai-engine/explain'
@@ -227,6 +228,7 @@ export interface TunedLensOptions {
  * @param options - Learning rate and the number of steps.
  * @returns The algorithm.
  * @concept mechanistic-interpretability
+ * @index algorithm Train a tuned lens.
  * @example
  * ```ts
  * import { lensDivergence, residualModel, tunedLensAlgorithm } from 'omai-engine/explain'

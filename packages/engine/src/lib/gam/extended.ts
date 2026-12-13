@@ -911,6 +911,7 @@ export function startingLogLambda(
  * @returns The algorithm.
  * @throws OmaiError `shape` if `sp` or `aux` has the wrong length.
  * @concept generalized-additive-models
+ * @index algorithm Outer iteration for extended GAM families.
  * @example
  * ```ts
  * import { EXTENDED_DEFAULTS, extendedAlgorithm, extendedModel, s } from 'omai-engine/gam'

@@ -34,6 +34,7 @@ export interface InvertedIndex {
  *
  * @returns The index.
  * @concept information-retrieval
+ * @index function An empty inverted index.
  * @example
  * ```ts
  * import { invertedIndex } from 'omai-engine/text'
@@ -105,6 +106,7 @@ export interface IndexingState {
  * @param corpus - Token lists, in arrival order.
  * @returns The algorithm.
  * @concept information-retrieval
+ * @index algorithm Build a search index.
  * @example
  * ```ts
  * import { indexingAlgorithm } from 'omai-engine/text'
@@ -342,6 +344,7 @@ export function scoreDocuments(
  * @param k - How many (default all).
  * @returns The ranked documents with their term contributions.
  * @concept information-retrieval
+ * @index function The top k documents for a query.
  * @example
  * ```ts
  * import { indexCorpus, search } from 'omai-engine/text'

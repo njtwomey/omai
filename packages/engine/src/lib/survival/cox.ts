@@ -352,6 +352,7 @@ export function coxPh(
  * @param t - The time.
  * @param stratum - The stratum (default 0).
  * @returns `H0(t)`.
+ * @index function The baseline cumulative hazard of a stratum at a time.
  * @example
  * ```ts
  * import { baselineHazardAt, coxData, coxPh } from 'omai-engine/survival'
@@ -376,6 +377,7 @@ export function baselineHazardAt(fit: Pick<CoxFit, 'baseline'>, t: number, strat
  * @param times - The times.
  * @param stratum - The stratum (default 0).
  * @returns `S(t | x)` for each time.
+ * @index function Survival curve of a subject under a Cox model.
  * @example
  * ```ts
  * import { coxData, coxPh, coxPredictSurvival } from 'omai-engine/survival'
@@ -404,6 +406,7 @@ export function coxPredictSurvival(
  * @param data - The data the model was fitted to.
  * @param beta - The coefficients.
  * @returns An `n x p` tensor in the order of the data, with `NaN` rows for censored subjects.
+ * @index function Schoenfeld residuals of a fitted Cox model.
  * @example
  * ```ts
  * import { coxData, coxPh, schoenfeldResiduals } from 'omai-engine/survival'

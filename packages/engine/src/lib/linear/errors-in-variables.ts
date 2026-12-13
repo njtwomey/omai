@@ -46,6 +46,7 @@ export type TotalLeastSquaresParams = {
  * @throws OmaiError `value` when the best hyperplane is vertical (no finite coefficients) or an error is not positive.
  * @reference W. E. Deming, Statistical Adjustment of Data (1943); G. H. Golub and C. F. Van Loan, An analysis of the
  * total least squares problem, SIAM J. Numer. Anal. 17 (1980).
+ * @index estimator Total least squares (errors in variables).
  * @example
  * ```ts
  * import { totalLeastSquares } from 'omai-engine/linear'
@@ -119,6 +120,7 @@ export interface DemingHyper {
  * @param hyper - `delta`, `fitIntercept`.
  * @returns The estimator.
  * @reference W. E. Deming, Statistical Adjustment of Data (1943).
+ * @index estimator Deming regression with noise in both variables.
  * @example
  * ```ts
  * import { deming } from 'omai-engine/linear'

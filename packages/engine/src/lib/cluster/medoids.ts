@@ -166,6 +166,7 @@ const observeMedoids = (s: MedoidState, n: number) => ({
  * @param x - Rows `[n, d]`, or with `metric: 'precomputed'` the dissimilarities.
  * @param options - The number of medoids and the metric.
  * @returns The algorithm.
+ * @index algorithm PAM k-medoids swaps.
  * @example
  * ```ts
  * import { pamAlgorithm } from 'omai-engine/cluster'
@@ -213,6 +214,7 @@ export function pamAlgorithm(x: TensorLike, options: MedoidOptions): Algorithm<M
  * @param x - Rows `[n, d]`, or with `metric: 'precomputed'` the dissimilarities.
  * @param options - The number of medoids, the metric, and the sample size (default 40 + 2k, at most n).
  * @returns The algorithm; a step per sample.
+ * @index algorithm CLARA k-medoids on samples.
  * @example
  * ```ts
  * import { claraAlgorithm } from 'omai-engine/cluster'

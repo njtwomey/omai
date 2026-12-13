@@ -90,6 +90,7 @@ export interface BistochasticOptions {
  * @param options - The tolerance.
  * @returns The algorithm.
  * @throws OmaiError `value` for a zero row or column, `shape` for an empty or ragged matrix.
+ * @index algorithm Bistochastic normalisation for biclustering.
  * @example
  * ```ts
  * import { bistochasticNormalizeAlgorithm } from 'omai-engine/cluster'

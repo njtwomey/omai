@@ -215,6 +215,7 @@ const pairKey = (a: number, b: number): number => a * 67108864 + b
  * @returns The algorithm.
  * @throws OmaiError with code `value` for invalid sizes.
  * @concept byte-pair-encoding
+ * @index algorithm Train a BPE tokenizer.
  * @example
  * ```ts
  * import { bpeTrainingAlgorithm } from 'omai-engine/text/subword'
@@ -575,6 +576,7 @@ function startSymbols(model: BpeModel, word: string): BpeTokenizeState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for an unknown character without an unknown token, and for dropout without a key.
  * @concept byte-pair-encoding
+ * @index algorithm BPE encoding of a word, merge by merge.
  * @example
  * ```ts
  * import { bpeModel, bpeTokenizeAlgorithm, bpeTokens } from 'omai-engine/text/subword'
@@ -739,6 +741,7 @@ function mergeAll(
  * @returns The tokens with ids and offsets in the word.
  * @throws OmaiError with code `value` for an unknown character without an unknown token.
  * @concept byte-pair-encoding
+ * @index function Encode one pre-tokenised word with a BPE model.
  * @example
  * ```ts
  * import { bpeModel, bpeTokenize } from 'omai-engine/text/subword'

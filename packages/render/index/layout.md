@@ -4,9 +4,17 @@
 
 Graph layout: positions only, with no rendering and no layout library. `layered` (Sugiyama) for directed graphs, `tidyTree`, `radialTree` and `dendrogram` for trees, `forceLayout`, `circularLayout` and `spectralLayout`, and `gridLayout`, `bipartiteLayout` and `latticeLayout`, all taking a `LayoutGraph` and returning a `GraphLayout`, and `orthogonalRoutes` for right-angled edges (also the `route: 'orthogonal'` option of `layered` and `manualLayout`).
 
-- function `dendrogram`: Lay out merges at their heights: `dendrogram(graph, heights)`. `src/layout/trees.ts:176` `omai-render/layout`
+- function `bipartiteLayout`: Two-column bipartite graph layout. `src/layout/grids.ts:55` `omai-render/layout`
+- function `circularLayout`: Graph layout with nodes on a circle. `src/layout/force.ts:156` `omai-render/layout`
+- function `dendrogram`: Lay out merges at their heights: `dendrogram(graph, heights)`. `src/layout/trees.ts:177` `omai-render/layout`
 - function `forceLayout`: A seeded force-directed layout: `forceLayout(graph, { seed: 1 })`. `src/layout/force.ts:59` `omai-render/layout`
+- function `gridLayout`: Graph layout on a grid. `src/layout/grids.ts:24` `omai-render/layout`
+- function `latticeLayout`: Lattice graph layout. `src/layout/grids.ts:101` `omai-render/layout`
 - function `layered`: Lay out a directed graph in layers: `layered({ nodes, edges })`. `src/layout/layered.ts:137` `omai-render/layout`
+- function `manualLayout`: Graph layout from hand-given positions. `src/layout/graph.ts:319` `omai-render/layout`
+- function `orthogonalRoutes`: Route edges between boxes at right angles. `src/layout/orthogonal.ts:724` `omai-render/layout`
+- function `radialTree`: Radial tree layout. `src/layout/trees.ts:135` `omai-render/layout`
+- function `spectralLayout`: Graph layout from Laplacian eigenvectors. `src/layout/force.ts:186` `omai-render/layout`
 - function `tidyTree`: Lay out a tree with parents over their children: `tidyTree(graph)`. `src/layout/trees.ts:92` `omai-render/layout`
 
 - structure `GraphLayout`: What every layout returns: node boxes, edge routes and group boxes. `src/layout/graph.ts:98` `omai-render/layout`

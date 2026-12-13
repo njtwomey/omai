@@ -17,6 +17,7 @@ const DEFAULTS = { aspect: 1.3 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: stability region with eigenvalues.
  */
 export function StabilityRegionView(props: RecordViewProps<StabilityRegion>): ReactElement {
   const { record } = props

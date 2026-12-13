@@ -31,6 +31,7 @@ export function qualityLayout(record: ExplanationQuality): { readonly rows: numb
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Explainers compared on quality metrics.
  * @example
  * ```ts
  * import { explanationQuality } from 'omai-engine/exposition'

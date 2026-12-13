@@ -260,6 +260,7 @@ export function symplecticAlgorithm(
  * @param options - Step, method, thinning and tracing.
  * @returns The trajectory with its energies.
  * @concept symplectic-integrator
+ * @index function Integrate a separable Hamiltonian system with a symplectic splitting method.
  * @example
  * ```ts
  * import { FOREST_RUTH, separableHamiltonian, symplecticIntegrate } from 'omai-engine/dynamics/ode'

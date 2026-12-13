@@ -106,6 +106,7 @@ export function poisson(rate: TensorLike): Distribution {
  *
  * @param probs - Success probability (in (0, 1]).
  * @returns The distribution (no reparameterisation).
+ * @index distribution Geometric distribution.
  * @example
  * ```ts
  * import { geometric } from 'omai-engine/dists'
@@ -160,6 +161,7 @@ export function geometric(probs: TensorLike): Distribution {
  * @param n - Number of successes (positive).
  * @param probs - Success probability.
  * @returns The distribution (no reparameterisation).
+ * @index distribution Negative binomial distribution.
  * @example
  * ```ts
  * import { negativeBinomial } from 'omai-engine/dists'
@@ -225,6 +227,7 @@ export function negativeBinomial(n: TensorLike, probs: TensorLike): Distribution
  * @param successes - Successes in the population (an integer, at most total).
  * @param draws - Number of draws (an integer, at most total).
  * @returns The distribution (no reparameterisation); the CDF and entropy sum the pmf over its finite support.
+ * @index distribution Hypergeometric distribution.
  * @example
  * ```ts
  * import { hypergeometric } from 'omai-engine/dists'
@@ -294,6 +297,7 @@ export type GateParams = { readonly probs: TensorLike } | { readonly logits: Ten
  * @param base - The count distribution (its support must contain 0).
  * @param gate - `{ probs }` or `{ logits }` of the structural zero.
  * @returns The distribution (no reparameterisation); quantiles, mode and entropy from the pmf.
+ * @index distribution Zero-inflated count distribution.
  * @example
  * ```ts
  * import { poisson, zeroInflated } from 'omai-engine/dists'
@@ -347,6 +351,7 @@ export function zeroInflated(base: Distribution, gate: GateParams): Distribution
  * @param base - The count distribution (its support must contain 0 and it must give 0 a probability below 1).
  * @param gate - `{ probs }` or `{ logits }` of a zero.
  * @returns The distribution (no reparameterisation); quantiles, mode and entropy from the pmf.
+ * @index distribution Hurdle count distribution.
  * @example
  * ```ts
  * import { hurdle, poisson } from 'omai-engine/dists'
@@ -395,6 +400,7 @@ export function hurdle(base: Distribution, gate: GateParams): Distribution {
  * @param rate - Poisson rate.
  * @param gate - Probability of a structural zero.
  * @returns The distribution.
+ * @index distribution Zero-inflated Poisson distribution.
  * @example
  * ```ts
  * import { zeroInflatedPoisson } from 'omai-engine/dists'
@@ -415,6 +421,7 @@ export function zeroInflatedPoisson(rate: TensorLike, gate: TensorLike): Distrib
  * @param probs - Its success probability.
  * @param gate - Probability of a structural zero.
  * @returns The distribution.
+ * @index distribution Zero-inflated negative binomial distribution.
  * @example
  * ```ts
  * import { zeroInflatedNegativeBinomial } from 'omai-engine/dists'

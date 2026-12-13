@@ -624,6 +624,7 @@ function scoreProjected(p: DiscriminantParams, z: MatrixView): Float64Array {
  * @returns The estimator.
  * @reference S. Mika, G. Ratsch, J. Weston, B. Scholkopf and K.-R. Muller, Fisher discriminant analysis with kernels,
  * Neural Networks for Signal Processing IX (1999).
+ * @index estimator Fisher discriminant in a kernel's feature space.
  * @example
  * ```ts
  * import { kernelFisherDiscriminant } from 'omai-engine/learn'

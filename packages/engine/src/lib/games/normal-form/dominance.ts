@@ -285,6 +285,7 @@ export const dominanceRules: OptionTable<DominanceRule, DominanceRuleProperties>
  * @param options - Strict or weak, pure or mixed, and the margin.
  * @returns The algorithm.
  * @concept dominance
+ * @index algorithm Iterated elimination of dominated strategies.
  * @example
  * ```ts
  * import { iteratedEliminationAlgorithm, prisonersDilemma } from 'omai-engine/games'

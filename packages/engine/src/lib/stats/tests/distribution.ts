@@ -129,6 +129,7 @@ export function powerDivergence(
  * @param observed - Observed counts.
  * @param options - expected (default uniform) and ddof.
  * @returns The statistic and its p-value.
+ * @index function Pearson's chi-square goodness-of-fit test (scipy.stats.chisquare).
  * @example
  * ```ts
  * import { chisquare } from 'omai-engine/stats/tests'
@@ -159,6 +160,7 @@ export interface KsResult extends TestResult {
  * @param cdf - The hypothesised CDF (a function or a distribution).
  * @param options - alternative and method (default `'auto'`, exact).
  * @returns D (D+ or D- for one-sided alternatives), its p-value, and where and with which sign it is attained.
+ * @index function The one-sample Kolmogorov-Smirnov test.
  * @example
  * ```ts
  * import { kstest } from 'omai-engine/stats/tests'
@@ -316,6 +318,7 @@ function logisticFit(x: Float64Array): { loc: number; scale: number } {
  * @param x - The sample.
  * @param options - dist (default `'norm'`).
  * @returns A^2 and its interpolated p-value; `assumptions` holds the critical values at the table's levels.
+ * @index function Anderson-Darling goodness-of-fit test.
  * @example
  * ```ts
  * import { andersonDarling } from 'omai-engine/stats/tests'
@@ -419,6 +422,7 @@ export function shapiro(x: TensorLike): TestResult {
  *
  * @param x - The sample.
  * @returns JB and its asymptotic p-value.
+ * @index function The Jarque-Bera test of normality.
  * @example
  * ```ts
  * import { jarqueBera } from 'omai-engine/stats/tests'

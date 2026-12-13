@@ -95,6 +95,7 @@ export interface MatrixGameOptions {
  * by itself; `rounds` truncates it (or wrap it in `parallelTimeLimit`).
  *
  * @concept multi-agent
+ * @index structure Repeated two-player matrix game.
  * @example
  * ```ts
  * import { matrixGame } from 'omai-engine/environments'
@@ -260,6 +261,7 @@ const manhattan = (a: readonly [number, number], b: readonly [number, number]): 
  * observer, scaled by the grid size, or a SISL-style local window with channels for walls, pursuers and evaders.
  *
  * @concept multi-agent
+ * @index structure Pursuit-evasion on a grid.
  * @example
  * ```ts
  * import { pursuitEvasion } from 'omai-engine/environments'
@@ -565,6 +567,7 @@ export const PARTICLE_MOVES: readonly (readonly [number, number])[] = [
  * after `maxCycles` steps. Each agent's info carries the shared `teamReward`.
  *
  * @concept multi-agent
+ * @index structure Cooperative multi-agent navigation.
  * @example
  * ```ts
  * import { cooperativeNavigation } from 'omai-engine/environments'

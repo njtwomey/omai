@@ -301,6 +301,7 @@ export function instrumentalVariables(data: IvData, options: IvOptions = {}): Iv
  * @param data - Outcome, endogenous regressors, instruments and controls.
  * @param options - Intercept, covariance type and weights.
  * @returns Coefficients, errors, first stages and tests.
+ * @index function Two-stage least squares, the k-class estimator with kappa 1.
  * @example
  * ```ts
  * import { twoStageLeastSquares } from 'omai-engine/causal'
@@ -323,6 +324,7 @@ export function twoStageLeastSquares(
  * @param data - Outcome, endogenous regressors, instruments and controls.
  * @param options - Intercept, covariance type, weights and Fuller's alpha (`fuller`, 0 for plain LIML).
  * @returns Coefficients, errors, first stages and tests; `kappa` is the root.
+ * @index function Limited-information maximum likelihood.
  * @example
  * ```ts
  * import { liml } from 'omai-engine/causal'

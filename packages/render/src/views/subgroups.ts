@@ -94,6 +94,7 @@ export function subgroupBarsPanel(record: SubgroupReport, mode: ColourMode, rate
  * @param record - The report.
  * @param options - Mode, figure and the rate.
  * @returns The ECharts option.
+ * @index function Subgroup audit report as heatmap and bars.
  * @example
  * ```ts
  * import { subgroupReport, tableRates } from 'omai-engine/exposition'

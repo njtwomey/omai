@@ -150,6 +150,7 @@ const NAMED: Readonly<Record<FGeneratorName, (p: Value, q: Value) => Value>> = {
  * @param options - Axis, grid (`dx` or `x`) and, for the logarithmic generators, the base.
  * @returns D_f(p || q), differentiable where the terms are smooth.
  * @concept f-divergence
+ * @index function f-divergence between two distributions.
  * @example
  * ```ts
  * import { fDivergence } from 'omai-engine/information'
@@ -177,6 +178,7 @@ export function fDivergence(p: TensorLike, q: TensorLike, f: FGenerator, options
  * @param options - Axis, grid and base.
  * @returns D_a(p || q).
  * @concept renyi-divergence
+ * @index function The Renyi divergence of order alpha.
  * @example
  * ```ts
  * import { renyiDivergence } from 'omai-engine/information'

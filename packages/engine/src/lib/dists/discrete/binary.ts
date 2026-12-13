@@ -106,6 +106,7 @@ export function bernoulli(params: BernoulliParams): Distribution {
  * @param n - Number of trials (a non-negative integer).
  * @param probs - Success probability.
  * @returns The distribution (no reparameterisation).
+ * @index distribution Binomial distribution.
  * @example
  * ```ts
  * import { binomial } from 'omai-engine/dists'
@@ -167,6 +168,7 @@ export function binomial(n: TensorLike, probs: TensorLike): Distribution {
  * @param a - First beta shape (positive).
  * @param b - Second beta shape (positive).
  * @returns The distribution (no reparameterisation); the CDF, mode and entropy sum the pmf over 0 .. n.
+ * @index distribution Beta-binomial distribution.
  * @example
  * ```ts
  * import { betaBinomial } from 'omai-engine/dists'

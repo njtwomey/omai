@@ -94,6 +94,7 @@ export function padRange(range: Range, fraction = 0.05): Range {
  * @param range - The range.
  * @param count - About how many ticks (default 5).
  * @returns The rounded range.
+ * @index function Round an axis range out to tick positions.
  * @example
  * ```ts
  * import { niceRange } from 'omai-render/figure'

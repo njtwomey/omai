@@ -215,6 +215,7 @@ function reaches(g: NeatGenome, start: number, target: number): boolean {
  * @returns The algorithm; the state holds the population, the best genome and whether it solved the task.
  * @throws OmaiError with code `value` for a population below 4.
  * @concept neuroevolution
+ * @index algorithm NEAT neuroevolution.
  * @example
  * ```ts
  * import { neatAlgorithm } from 'omai-engine/search'

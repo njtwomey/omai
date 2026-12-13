@@ -229,6 +229,7 @@ function hillConfig(options: HillClimbingOptions): {
  * @param options - The variant, sideways moves and first-choice samples.
  * @returns The algorithm; it ends `local-optimum` when no move improves, or `goal`.
  * @concept local-search
+ * @index algorithm Hill climbing.
  * @example
  * ```ts
  * import { hillClimbingAlgorithm } from 'omai-engine/search'
@@ -327,6 +328,7 @@ export interface RestartState<S> {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the problem has no `random` state.
  * @concept local-search
+ * @index algorithm Hill climbing with random restarts.
  * @example
  * ```ts
  * import { randomRestartHillClimbingAlgorithm } from 'omai-engine/search'
@@ -561,6 +563,7 @@ export function simulatedAnnealing<S>(
  * @param options - The tabu tenure (default 10) and whether aspiration is used (default true).
  * @returns The algorithm.
  * @concept local-search
+ * @index algorithm Tabu search.
  * @example
  * ```ts
  * import { tabuSearchAlgorithm } from 'omai-engine/search'
@@ -651,6 +654,7 @@ export interface BeamState<S> {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when k is not a positive integer.
  * @concept local-search
+ * @index algorithm Local beam search.
  * @example
  * ```ts
  * import { localBeamSearchAlgorithm } from 'omai-engine/search'
@@ -805,6 +809,7 @@ export function localBeamSearch<S>(
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the length is not a positive integer.
  * @concept local-search
+ * @index algorithm Late acceptance hill climbing.
  * @example
  * ```ts
  * import { lateAcceptanceAlgorithm } from 'omai-engine/search'

@@ -288,6 +288,7 @@ export function mixture(weights: MixtureWeights, components: readonly Distributi
  * @param component - A distribution with batch shape `[..., K]`.
  * @returns The mixture, with batch shape `[...]`.
  * @throws OmaiError with code `shape` when the component axis disagrees with the weights.
+ * @index distribution Mixture with components from one family.
  * @example
  * ```ts
  * import { normal } from 'omai-engine/dists'

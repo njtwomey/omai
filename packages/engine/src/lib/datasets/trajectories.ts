@@ -20,6 +20,7 @@ const logistic = (z: number): number => 1 / (1 + Math.exp(-z))
  * logging propensity of its action. The truth has the reward model, the logging policy and the value of any target
  * policy (`truth.extra.policyValue`, the expected reward over 20000 fresh contexts using the exact reward model).
  *
+ * @index dataset Logged bandit data for off-policy evaluation.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -228,6 +229,7 @@ function makeMdp(k: Key, layout: MdpLayout, states: number, actions: number, gam
  * the optimal one. Observations are state indices. The truth is the MDP itself, the optimal action values, the
  * behaviour policy and its exact value, and `truth.extra.policyValue` for any tabular policy.
  *
+ * @index dataset Offline reinforcement-learning data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

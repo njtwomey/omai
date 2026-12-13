@@ -467,6 +467,7 @@ export interface DecisionTransformerAgentState {
  *   actions (default false: the most likely action).
  * @returns The agent.
  * @concept offline-rl
+ * @index agent Agent from a trained decision transformer.
  * @example
  * ```ts
  * import { decisionTransformerAgent, decisionTransformerLearner } from 'omai-engine/agents'

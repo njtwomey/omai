@@ -419,6 +419,7 @@ export interface ExpertsRunOptions {
  * @param options - The switching comparator.
  * @returns The algorithm over {@link ExpertsRunState}.
  * @concept online-learning
+ * @index algorithm Prediction with expert advice.
  * @example
  * ```ts
  * import { expertsAlgorithm, hedgeRule } from 'omai-engine/optim'
@@ -601,6 +602,7 @@ export interface Exp4Options {
  * @throws OmaiError with code `shape` unless `advice` has rank 2 or 3 and `losses` rank 2, and `not-differentiable` for a
  *   traced one.
  * @concept online-learning
+ * @index algorithm Exp4 bandit with expert advice.
  * @example
  * ```ts
  * import { exp4Algorithm } from 'omai-engine/optim'

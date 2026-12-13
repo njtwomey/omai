@@ -50,6 +50,7 @@ export interface Epicycles {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when paired arrays differ in length; `value` for fewer than 2 frames per cycle.
+ * @index function Record of Fourier epicycles.
  * @example
  * ```ts
  * import { epicycles } from 'omai-engine/exposition'

@@ -34,6 +34,7 @@ export interface SpectralEmbeddingHyper {
  *
  * @param hyper - Dimension and the affinity.
  * @returns The estimator.
+ * @index estimator Laplacian eigenmaps.
  * @example
  * ```ts
  * import { spectralEmbedding } from 'omai-engine/manifold'
@@ -126,6 +127,7 @@ export interface DiffusionMapHyper {
  *
  * @param hyper - Dimension, kernel width, diffusion time and density normalisation.
  * @returns The estimator.
+ * @index estimator Diffusion map embedding.
  * @example
  * ```ts
  * import { diffusionMap } from 'omai-engine/manifold'

@@ -181,6 +181,7 @@ export interface PidLoopOptions {
  * @returns The algorithm; it is done after `duration / dt` periods.
  * @throws OmaiError with code `value` when a discrete plant's sample time differs from the controller's.
  * @concept pid-control
+ * @index algorithm PID control loop on a plant.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -260,6 +261,7 @@ export function pidLoopAlgorithm(
  * @param options - Duration, setpoint (constant or a function of time), output disturbance and tracing.
  * @returns The response with IAE and overshoot.
  * @concept pid-control
+ * @index function Simulate a PID loop around a single-input single-output plant.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -317,6 +319,7 @@ export interface PidGains {
  * @param type - `P`, `PI` or `PID` (default).
  * @returns The gains.
  * @concept pid-tuning
+ * @index function Ziegler-Nichols tuning from the ultimate gain Ku and period Tu.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -395,6 +398,7 @@ export interface RelayOptions {
  * @param options - Relay amplitude (default 1), hysteresis (default 0), sample time (default 0.01) and duration (default 100).
  * @returns The algorithm; it is done after `duration / dt` periods.
  * @concept relay-autotuning
+ * @index algorithm Relay auto-tuning of a PID controller.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'

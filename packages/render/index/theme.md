@@ -4,8 +4,17 @@
 
 The look of every figure: light and dark design tokens (`tokens`, `cssText`), categorical, sequential and diverging palettes with colour-blindness checks (`sequentialRamp`, `colourBlindCheck`), the registered ECharts themes (`echartsTheme`, `baseOption`), and number formatting for axes, tooltips and readouts (`formatNumber`).
 
-- function `colourBlindCheck`: Check categorical colours stay distinct under colour blindness: `colourBlindCheck(colours)`. `src/theme/palettes.ts:408` `omai-render/theme`
-- function `cssText`: The tokens as `--wb-*` CSS custom properties: `cssText('dark', '.dark')`. `src/theme/tokens.ts:273` `omai-render/theme`
+- function `categoricalColour`: Colour of a series or class index (tab10). `src/theme/palettes.ts:39` `omai-render/theme`
+- function `colourBlindCheck`: Check categorical colours stay distinct under colour blindness: `colourBlindCheck(colours)`. `src/theme/palettes.ts:413` `omai-render/theme`
+- function `colourScale`: Map values to colours along a ramp. `src/theme/palettes.ts:244` `omai-render/theme`
+- function `contrastRatio`: WCAG contrast ratio of two colours. `src/theme/palettes.ts:318` `omai-render/theme`
+- function `cssText`: The tokens as `--wb-*` CSS custom properties: `cssText('dark', '.dark')`. `src/theme/tokens.ts:275` `omai-render/theme`
+- function `cssVariables`: Theme tokens as CSS custom properties. `src/theme/tokens.ts:125` `omai-render/theme`
+- function `divergingRamp`: Diverging blue-to-red colour ramp. `src/theme/palettes.ts:100` `omai-render/theme`
+- function `echartsTheme`: ECharts theme of a light or dark mode. `src/theme/echarts.ts:97` `omai-render/theme`
 - function `formatNumber`: Format a number for axes and readouts: `formatNumber(Math.PI, { digits: 2 })`. `src/theme/format.ts:37` `omai-render/theme`
-- function `sequentialRamp`: Colours of a sequential ramp: `sequentialRamp('viridis', 'dark')`. `src/theme/palettes.ts:73` `omai-render/theme`
+- function `niceTicks`: Nice tick positions for a linear axis. `src/theme/format.ts:187` `omai-render/theme`
+- function `sequentialRamp`: Colours of a sequential ramp: `sequentialRamp('viridis', 'dark')`. `src/theme/palettes.ts:74` `omai-render/theme`
+- function `simulateColourVision`: Simulate a colour-vision deficiency. `src/theme/palettes.ts:348` `omai-render/theme`
 - function `tokens`: Light and dark design tokens: `tokens('dark').bg`. `src/theme/tokens.ts:75` `omai-render/theme`
+- function `tokensWith`: Theme tokens with a host's overrides. `src/theme/tokens.ts:178` `omai-render/theme`

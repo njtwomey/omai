@@ -81,6 +81,7 @@ const lineOf = (board: readonly number[], piece: number): readonly number[] | un
  * Observations are 27 numbers: planes of the observer's marks, the opponent's marks and the empty cells.
  *
  * @concept multi-agent
+ * @index structure Tic-tac-toe game.
  * @example
  * ```ts
  * import { ticTacToe } from 'omai-engine/environments'
@@ -187,6 +188,7 @@ export function connectFourLine(board: readonly number[], cell: number): number[
  * draws. Observations are 126 numbers: planes of own pieces, opponent pieces and empty cells.
  *
  * @concept multi-agent
+ * @index structure Connect four game.
  * @example
  * ```ts
  * import { connectFour } from 'omai-engine/environments'
@@ -290,6 +292,7 @@ export function nimMove(action: number, maxTake: number): { readonly heap: numbe
  * (one block of `start + 1` slots per heap) followed by a 1 when the observer is to move.
  *
  * @concept multi-agent
+ * @index structure Nim game.
  * @example
  * ```ts
  * import { nim } from 'omai-engine/environments'
@@ -432,6 +435,7 @@ export function kuhnPayoff(cards: readonly [number, number], history: readonly n
  * observer's seat (2), its own card (3, the opponent's card stays hidden) and the actions so far (3 x pass/bet).
  *
  * @concept multi-agent
+ * @index structure Kuhn poker.
  * @example
  * ```ts
  * import { kuhnPoker } from 'omai-engine/environments'
@@ -568,6 +572,7 @@ const LEDUC_NAMES = ['J♠', 'J♥', 'Q♠', 'Q♥', 'K♠', 'K♥']
  * zero until revealed), and each round's actions as call and raise bits (2 rounds x 4 actions x 2).
  *
  * @concept multi-agent
+ * @index structure Leduc hold'em poker.
  * @example
  * ```ts
  * import { leducPoker, leducPokerState } from 'omai-engine/environments'

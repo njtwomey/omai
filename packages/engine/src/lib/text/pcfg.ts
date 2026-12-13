@@ -124,6 +124,7 @@ function chart(
  * @param tokens - The words.
  * @returns The best tree and its probability, or undefined when the sentence has no parse.
  * @concept probabilistic-parsing
+ * @index function The most probable parse of a sentence under a PCFG.
  * @example
  * ```ts
  * import { grammar, viterbiParse, treeToString } from 'omai-engine/text'
@@ -284,6 +285,7 @@ export interface PcfgEmState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a grammar not in CNF or a sentence without a parse.
  * @concept probabilistic-parsing
+ * @index algorithm PCFG estimation by inside-outside EM.
  * @example
  * ```ts
  * import { grammar, pcfgEmAlgorithm } from 'omai-engine/text'
@@ -338,6 +340,7 @@ export function pcfgEmAlgorithm(
  * @param options - Tolerance, the most iterations (default 100), tracer and policy.
  * @returns The trained grammar and its log-likelihood.
  * @concept probabilistic-parsing
+ * @index function Train a PCFG by EM (pcfgEmAlgorithm), with an iteration cap.
  * @example
  * ```ts
  * import { grammar, trainPcfg } from 'omai-engine/text'

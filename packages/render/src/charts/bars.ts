@@ -82,6 +82,7 @@ interface ErrorApi {
  * @param options - Stacking, orientation, labels and colour mode.
  * @returns The layer, with the categories on the x (or y) axis.
  * @throws OmaiError with code `shape` when a group does not have one value per category.
+ * @index function Grouped or stacked bar layers with error bars.
  * @example
  * ```ts
  * import { bars } from 'omai-render/charts'
@@ -418,6 +419,7 @@ export function columns(series: readonly ColumnSeries[], options: ColumnOptions 
  * @param values - Their values (non-negative).
  * @param options - Colour mode.
  * @returns The bar layer and the cumulative-share layer.
+ * @index function Pareto bar and cumulative-share layers.
  * @example
  * ```ts
  * import { pareto } from 'omai-render/charts'
@@ -465,6 +467,7 @@ export function pareto(
  * @param values - Their values (non-negative).
  * @param options - Plot options.
  * @returns The ECharts option.
+ * @index function Pareto chart.
  * @example
  * ```ts
  * import { paretoChart } from 'omai-render/charts'
@@ -521,6 +524,7 @@ export function barChart(
  * @param steps - The steps in order: names and signed amounts.
  * @param options - Plot options, the start's name and value (default none) and the total's name (default 'total').
  * @returns The ECharts option.
+ * @index function Waterfall chart of a running total.
  * @example
  * ```ts
  * import { waterfallChart } from 'omai-render/charts'

@@ -211,6 +211,7 @@ const QUARTER = 2 ** 30
  * @param spec - The frequency model.
  * @returns The bits (0 or 1).
  * @concept arithmetic-coding
+ * @index function Arithmetic coding with 32-bit integer arithmetic and pending bits.
  * @example
  * ```ts
  * import { arithmeticDecode, arithmeticEncode } from 'omai-engine/information'
@@ -580,6 +581,7 @@ function encoderStep(
  * @returns The algorithm; it completes after one step per symbol plus the finishing step.
  * @throws OmaiError with code `value` for a symbol with zero probability or out of range, or a bad model.
  * @concept arithmetic-coding
+ * @index algorithm Arithmetic coding, one symbol per step.
  * @example
  * ```ts
  * import { arithmeticEncode, arithmeticEncoderAlgorithm } from 'omai-engine/information'
@@ -635,6 +637,7 @@ export function arithmeticEncoderAlgorithm(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a symbol with zero probability or out of range, or a bad model.
  * @concept arithmetic-coding
+ * @index algorithm Range coding.
  * @example
  * ```ts
  * import { rangeEncode, rangeEncoderAlgorithm } from 'omai-engine/information'
@@ -748,6 +751,7 @@ function decoderObserve(s: StreamDecoderState, range: boolean) {
  * @returns The algorithm; it completes after `length` steps.
  * @throws OmaiError with code `value` for a bad model or length.
  * @concept arithmetic-coding
+ * @index algorithm Arithmetic decoding, one symbol per step.
  * @example
  * ```ts
  * import { arithmeticDecoderAlgorithm, arithmeticEncode } from 'omai-engine/information'
@@ -823,6 +827,7 @@ export function arithmeticDecoderAlgorithm(
  * @returns The algorithm; it completes after `length` steps.
  * @throws OmaiError with code `value` for a bad model or length.
  * @concept arithmetic-coding
+ * @index algorithm Range decoding.
  * @example
  * ```ts
  * import { rangeDecoderAlgorithm, rangeEncode } from 'omai-engine/information'

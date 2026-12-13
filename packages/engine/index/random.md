@@ -8,11 +8,28 @@ Explicit randomness: immutable counter-based keys (`key`, `split`, `foldIn`) and
 
 - structure `key.ts` (file): Immutable counter-based keys: key, split and foldIn. `src/lib/random/key.ts:1` `omai-engine/random`
 
-- function `categorical`: Samples from a categorical distribution given probabilities or logits. `src/lib/random/discrete.ts:115` `omai-engine/random`
-- function `choice`: Choose indices with or without replacement, optionally weighted. `src/lib/random/permutation.ts:81` `omai-engine/random`
+- function `bernoulli`: Bernoulli samples. `src/lib/random/discrete.ts:64` `omai-engine/random`
+- function `beta`: Beta samples. `src/lib/random/continuous.ts:384` `omai-engine/random`
+- function `binomial`: Binomial samples. `src/lib/random/discrete.ts:244` `omai-engine/random`
+- function `bootstrapIndices`: Indices of one bootstrap resample. `src/lib/random/permutation.ts:126` `omai-engine/random`
+- function `categorical`: Samples from a categorical distribution given probabilities or logits. `src/lib/random/discrete.ts:117` `omai-engine/random`
+- function `choice`: Choose indices with or without replacement, optionally weighted. `src/lib/random/permutation.ts:82` `omai-engine/random`
+- function `defaultRng`: numpy-style stateful generator over a key. `src/lib/random/generator.ts:77` `omai-engine/random`
+- function `dirichlet`: Dirichlet samples. `src/lib/random/continuous.ts:455` `omai-engine/random`
 - function `foldIn`: Derive a key from a parent key and an integer (a step). `src/lib/random/key.ts:89` `omai-engine/random`
+- function `gamma`: Gamma samples. `src/lib/random/continuous.ts:337` `omai-engine/random`
 - function `key`: Create a random key from an integer seed. `src/lib/random/key.ts:44` `omai-engine/random`
+- function `latinHypercube`: Latin hypercube sample. `src/lib/random/sequences.ts:285` `omai-engine/random`
+- function `multinomial`: Multinomial counts. `src/lib/random/discrete.ts:155` `omai-engine/random`
+- function `multivariateNormal`: Multivariate normal samples. `src/lib/random/continuous.ts:495` `omai-engine/random`
 - function `normal`: Normal samples from a key and a shape, like jax.random.normal. `src/lib/random/continuous.ts:136` `omai-engine/random`
 - function `permutation`: A uniformly random permutation of 0..n-1. `src/lib/random/permutation.ts:27` `omai-engine/random`
+- function `poisson`: Poisson samples. `src/lib/random/discrete.ts:195` `omai-engine/random`
+- function `poissonDisk`: Blue-noise (Poisson disk) sample. `src/lib/random/sequences.ts:348` `omai-engine/random`
+- function `randint`: Uniform random integers. `src/lib/random/discrete.ts:43` `omai-engine/random`
+- function `randomSplit`: Random disjoint index splits. `src/lib/random/permutation.ts:264` `omai-engine/random`
+- function `shuffle`: Shuffle rows. `src/lib/random/permutation.ts:56` `omai-engine/random`
+- function `sobol`: Sobol' low-discrepancy points. `src/lib/random/sequences.ts:46` `omai-engine/random`
 - function `split`: Derive n independent keys from one key. `src/lib/random/key.ts:65` `omai-engine/random`
+- function `studentT`: Student-t samples. `src/lib/random/continuous.ts:429` `omai-engine/random`
 - function `uniform`: Uniform samples from a key and a shape. `src/lib/random/continuous.ts:50` `omai-engine/random`

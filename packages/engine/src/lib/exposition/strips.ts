@@ -48,6 +48,7 @@ export interface Strip {
  * @returns The record.
  * @throws OmaiError `shape` when a track, a row of tags or the path does not have one entry per token; `value` when a
  *   mark or a path entry is not a position or a track.
+ * @index function Record of a time strip.
  * @example
  * ```ts
  * import { stripRecord } from 'omai-engine/exposition'

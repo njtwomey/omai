@@ -65,6 +65,7 @@ export function groupColour(g: number): string {
  * @param mode - The colour mode.
  * @param shown - The rates to show, top to bottom.
  * @returns The panel.
+ * @index function Per-group rates with confidence intervals.
  */
 export function groupRatesPanel(
   record: GroupReport,
@@ -103,6 +104,7 @@ export function groupRatesPanel(
  * @param mode - The colour mode.
  * @param shown - The rates to show, top to bottom.
  * @returns The panel.
+ * @index function Each group's gap to the reference group.
  */
 export function groupGapsPanel(
   record: GroupReport,
@@ -141,6 +143,7 @@ export function groupGapsPanel(
  * @param record - The report (its `roc`, if any, is drawn).
  * @param mode - The colour mode.
  * @returns The panel.
+ * @index function Per-group ROC curves with operating points.
  */
 export function groupRocPanel(record: GroupReport, mode: ColourMode): Panel {
   const curves = (record.roc ?? []).map((c, g) => ({
@@ -188,6 +191,7 @@ export function groupRocPanel(record: GroupReport, mode: ColourMode): Panel {
  * @param record - The report.
  * @param options - Mode, figure, thresholds and rates.
  * @returns The ECharts option.
+ * @index function Fairness group report as one figure.
  * @example
  * ```ts
  * import { groupReport, groupReportFromTables } from 'omai-engine/exposition'
@@ -228,6 +232,7 @@ export function groupReportView(record: GroupReport, options: GroupReportViewOpt
  * @param record - A report with a sweep.
  * @param options - Mode and figure.
  * @returns The ECharts option, or an empty chart without a sweep.
+ * @index function Per-group rates against a shared threshold.
  */
 export function groupSweepView(record: GroupReport, options: ViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 1.6 })

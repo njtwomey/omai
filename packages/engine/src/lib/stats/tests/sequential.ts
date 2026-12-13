@@ -39,6 +39,7 @@ export interface SprtState {
  * @param observations - The data, in arrival order.
  * @param options - logLikelihoodRatio, alpha and beta.
  * @returns The algorithm.
+ * @index algorithm Sequential probability ratio test.
  * @example
  * ```ts
  * import { sprtAlgorithm, sprtNormal } from 'omai-engine/stats/tests'
@@ -119,6 +120,7 @@ export function sprt(observations: TensorLike, options: SprtOptions): SprtResult
  * @param p0 - The null success probability.
  * @param p1 - The alternative.
  * @returns x => log f1(x) / f0(x).
+ * @index function The log-likelihood ratio of one Bernoulli observation, p1 against p0.
  * @example
  * ```ts
  * import { sprtBernoulli } from 'omai-engine/stats/tests'
@@ -213,6 +215,7 @@ export interface GroupSequentialDesign {
  * @returns The looks, the spent alpha, boundaries and nominal levels, all `[K]` tensors (`times` and `spent` were
  *   `number[]`).
  * @throws OmaiError with code `value` unless the times increase within (0, 1], and `shape` unless `times` is a vector.
+ * @index function Group-sequential efficacy boundaries from an alpha-spending function.
  * @example
  * ```ts
  * import { alphaSpending } from 'omai-engine/stats/tests'
@@ -325,6 +328,7 @@ export interface AlwaysValidOptions {
  * @param x - The observations, in arrival order.
  * @param options - sigma, mu0 and tau.
  * @returns The always-valid p-value after each observation (non-increasing).
+ * @index function Always-valid p-values for a normal mean by the mixture SPRT.
  * @example
  * ```ts
  * import { alwaysValidPValues } from 'omai-engine/stats/tests'
@@ -356,6 +360,7 @@ export function alwaysValidPValues(x: TensorLike, options: AlwaysValidOptions): 
  * @param x - The observations.
  * @param options - sigma, mu0 and tau.
  * @returns The final mean as the statistic and the always-valid p-value.
+ * @index function The mixture SPRT of a normal mean as a test.
  * @example
  * ```ts
  * import { msprt } from 'omai-engine/stats/tests'
@@ -378,6 +383,7 @@ export function msprt(x: TensorLike, options: AlwaysValidOptions): TestResult {
  * @param x - The observations.
  * @param options - sigma, alpha (default 0.05) and optimiseAt (default 100).
  * @returns The lower and upper bounds after each observation.
+ * @index function A confidence sequence for a normal mean with known sigma.
  * @example
  * ```ts
  * import { confidenceSequence } from 'omai-engine/stats/tests'

@@ -242,6 +242,7 @@ export function knnMatch(
  * @param options - The distance (default 'l2') and crossCheck (default false).
  * @returns The matches, by query index.
  * @concept descriptor-matching
+ * @index function Brute-force matching.
  * @example
  * ```ts
  * import { matchDescriptors } from 'omai-engine/vision'

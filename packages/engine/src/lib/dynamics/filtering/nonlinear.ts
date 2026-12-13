@@ -237,6 +237,7 @@ function resultOf(s: NonlinearFilterState): NonlinearFilterResult {
  * @returns The algorithm; it is done after the last observation.
  * @throws OmaiError with code `value` for no observations.
  * @concept extended-kalman-filter
+ * @index algorithm Extended Kalman filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -294,6 +295,7 @@ export function extendedKalmanAlgorithm(
  * @param options - Tracing.
  * @returns Filtered moments and the log-likelihood.
  * @concept extended-kalman-filter
+ * @index function The extended Kalman filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -447,6 +449,7 @@ export interface UnscentedOptions {
  * @returns The algorithm; it is done after the last observation.
  * @throws OmaiError with code `value` for no observations.
  * @concept unscented-kalman-filter
+ * @index algorithm Unscented Kalman filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -525,6 +528,7 @@ export function unscentedKalmanAlgorithm(
  * @param options - Sigma points (default Merwe with alpha 0.1, beta 2, kappa 3 - n), redrawing and tracing.
  * @returns Filtered moments and the log-likelihood.
  * @concept unscented-kalman-filter
+ * @index function The unscented Kalman filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -577,6 +581,7 @@ export interface EnsembleOptions {
  * @returns The algorithm; it is done after the last observation.
  * @throws OmaiError with code `value` for no observations or an ensemble of fewer than two members.
  * @concept ensemble-kalman-filter
+ * @index algorithm Ensemble Kalman filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -664,6 +669,7 @@ export function ensembleKalmanAlgorithm(
  * @param options - Ensemble size (default 100), key, inflation and tracing.
  * @returns Ensemble moments and the Gaussian log-likelihood of the innovations.
  * @concept ensemble-kalman-filter
+ * @index function The ensemble Kalman filter with perturbed observations.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'

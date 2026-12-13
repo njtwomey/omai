@@ -154,6 +154,7 @@ export function beta(a: TensorLike, b: TensorLike): Distribution {
  * @param a - First shape (positive).
  * @param b - Second shape (positive).
  * @returns The distribution; `rsample` is the quantile of uniform noise, differentiable in both shapes.
+ * @index distribution Kumaraswamy distribution on (0, 1).
  * @example
  * ```ts
  * import { kumaraswamy } from 'omai-engine/dists'
@@ -214,6 +215,7 @@ export function kumaraswamy(a: TensorLike, b: TensorLike): Distribution {
  * @param high - Upper bound (above low).
  * @returns The distribution; `rsample` is the closed-form quantile of uniform noise, differentiable in all three
  *   parameters.
+ * @index distribution Triangular distribution.
  * @example
  * ```ts
  * import { triangular } from 'omai-engine/dists'
@@ -277,6 +279,7 @@ export function triangular(low: TensorLike, mode: TensorLike, high: TensorLike):
  * @param scale - Standard deviation of the logit (positive).
  * @returns The distribution: closed-form density, CDF, quantiles and `rsample` (sigmoid(loc + scale eps)); the
  *   moments and entropy by quadrature over Y (they have no closed form), and the mode by search.
+ * @index distribution Logit-normal distribution.
  * @example
  * ```ts
  * import { logitNormal } from 'omai-engine/dists'

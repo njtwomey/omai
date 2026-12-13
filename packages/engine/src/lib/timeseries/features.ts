@@ -42,6 +42,7 @@ export interface FeatureOptions {
  * @param delay - The spacing of the values in a pattern (default 1).
  * @param normalise - Divide by log(order!) (default true).
  * @returns The entropy: 0 for a monotone series, near 1 for white noise.
+ * @index function The permutation entropy.
  * @example
  * ```ts
  * import { permutationEntropy } from 'omai-engine/timeseries'
@@ -87,6 +88,7 @@ function longestStrike(flags: readonly boolean[], want: boolean): number {
  * @param y - The series (at least 16 observations).
  * @param options - The set and the window.
  * @returns The names, values and a lookup by name.
+ * @index function The features of one series as a labelled vector.
  * @example
  * ```ts
  * import { timeSeriesFeatures } from 'omai-engine/timeseries'

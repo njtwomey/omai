@@ -101,6 +101,7 @@ function checkSeries(where: string, s: RunSeries): void {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a series has different numbers of steps and values (or a belief's sd or interval differs from its mean in length); `value` when steps go backwards.
+ * @index function Record of a variational inference run.
  * @example
  * ```ts
  * import { elboRun } from 'omai-engine/exposition'

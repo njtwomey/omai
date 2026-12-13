@@ -17,6 +17,7 @@ const ANOMALY_FIGURE = { aspect: 1.75 } as const
  *
  * @param props - The record, the rows and columns, a threshold, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: anomaly scores, threshold and flagged rows.
  */
 export function AnomalyView(
   props: RecordViewProps<AnomalyScores> & Omit<AnomalyViewOptions, 'mode' | 'figure'>,

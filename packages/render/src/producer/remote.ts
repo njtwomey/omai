@@ -99,6 +99,7 @@ const unavailable = (what: string): never => {
  * A session computed in a worker, as the page sees it.
  *
  * @concept log-contract
+ * @index function A session computed in a worker, as the page sees it.
  */
 export class RemoteSession<S, C extends Config = Config, K extends string = string> implements Session<S, C, K> {
   readonly method: Method<S, C, K>

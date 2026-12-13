@@ -46,7 +46,10 @@ export interface TabularQState {
   readonly steps: number
 }
 
-/** Watkins' Q-learning on observations used as table keys, with epsilon-greedy exploration (pure updates). */
+/**
+ * Watkins' Q-learning on observations used as table keys, with epsilon-greedy exploration (pure updates).
+ *
+ */
 export function tabularQ(nActions: number, options: TabularQOptions = {}): Agent<TabularQState, unknown, number> {
   const alpha = options.alpha ?? 0.1
   const gamma = options.gamma ?? 0.95

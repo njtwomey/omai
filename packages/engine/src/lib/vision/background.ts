@@ -59,6 +59,7 @@ const fraction = (m: Float64Array): number => m.reduce((a, b) => a + b, 0) / Mat
  * @param options - Rate and threshold.
  * @returns The algorithm; its state's `foreground` is the last frame's mask.
  * @concept background-subtraction
+ * @index algorithm Running-average background subtraction.
  * @example
  * ```ts
  * import { runningAverageAlgorithm } from 'omai-engine/vision'
@@ -121,6 +122,7 @@ export interface MixtureBackgroundOptions {
  * @param options - Components, rate, background ratio and initial spread.
  * @returns The algorithm; its state's `foreground` is the last frame's mask.
  * @concept background-subtraction
+ * @index algorithm Mixture-of-Gaussians background subtraction.
  * @example
  * ```ts
  * import { mixtureBackgroundAlgorithm } from 'omai-engine/vision'

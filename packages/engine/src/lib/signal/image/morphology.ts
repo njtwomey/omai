@@ -217,6 +217,7 @@ export function binaryDilation(x: TensorLike, options: BinaryOptions = {}): Tens
  * @param options - Element, iterations, border value and origin.
  * @returns A 0/1 image.
  * @concept mathematical-morphology
+ * @index function Binary opening (scipy.ndimage.binary_opening): erosion then dilation, removing specks smaller than the element.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -457,6 +458,7 @@ export function blackTophat(x: TensorLike, options: GreyOptions = {}): Tensor {
  * @param structure - Connectivity (default the cross of connectivity 1).
  * @returns The labels and the number of components.
  * @concept connected-components
+ * @index function Connected-component labelling.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -567,6 +569,7 @@ function edt1d(f: Float64Array, spacing: number): Float64Array {
  * @param sampling - Grid spacing per axis or shared (default 1).
  * @returns The distances.
  * @concept distance-transform
+ * @index function The exact Euclidean distance transform.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -671,6 +674,7 @@ export function thin(x: TensorLike, maxIter: number = Number.POSITIVE_INFINITY):
  * @param x - Binary image `[H, W]`.
  * @returns A 0/1 image.
  * @concept skeletonization
+ * @index function The skeleton of a binary image by Zhang and Suen's parallel thinning.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

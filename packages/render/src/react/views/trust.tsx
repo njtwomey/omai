@@ -33,6 +33,7 @@ export function CalibrationView(props: RecordViewProps<CalibrationRecord>): Reac
  *
  * @param props - The record, playback settings and the figure and frame settings.
  * @returns The figure, with its player when the record has a stream.
+ * @index function React component: conformal prediction intervals or sets.
  */
 export function ConformalView(props: RecordViewProps<ConformalRecord> & PlayerViewProps): ReactElement {
   const figure = useViewFigure(props.figure, CONFORMAL_FIGURE)

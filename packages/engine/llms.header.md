@@ -1,12 +1,80 @@
 # omai-engine
 
 > A TypeScript library of numerics, probability, learning, neural networks, RL and datasets. Every iterative routine is
-> an `Algorithm` that records a trace. This index lists the main things in `src/lib`; it is short on purpose and grows
-> as things are indexed. The source is the reference.
+> an `Algorithm` that records a trace. This index lists the main things in `src/lib`: estimators,
+> algorithms, datasets, distributions, the records that explain a fit, and the functions reached for by name. It is not
+> every export. The source is the reference.
 
 Rendering of its records, traces and sessions (figures, views, players, React bindings) lives in omai-render: see the
 `llms.txt` of omai-render (`packages/render/llms.txt` in the repository, `node_modules/omai-render/llms.txt` once
 installed).
+
+## Where things are, by task
+
+Import `omai-engine/<domain>`. A few names to start from; the domain's index file lists the rest.
+- **Arrays and calculus:** `tensor` (`tensor`, `add`, `matmul`), `autodiff` (`grad`, `vmap`, `jacobian`, `hessian`),
+  `numerics/linalg` (`solve`, `cholesky`, `svd`), `numerics/special` (`lgamma`, `erf`), `random` (`key`, `split`).
+- **Data with a known answer:** `datasets` (`moons`, `blobs`), `data` (`generate`, `trainValTestSplit`, `withLabelNoise`).
+- **Probability and statistics:** `dists` (`normal`, `multivariateNormal`), `stats` (`bootstrapAlgorithm`, `ttest1samp`),
+  `information` (`jensenShannonDivergence`), `stochastic` (processes and SDEs).
+- **Supervised learning:** `linear` (`linearModel`), `trees` (`decisionTreeClassifier`), `ensembles`, `svm` (`svc`),
+  `kernel-methods` (`kernelRidge`), `kernels` (`rbfKernel`), `gp`, `gam`, `survival`, `learn` (pipelines,
+  cross-validation, searches, calibration).
+- **Unsupervised learning:** `cluster` (`kMeans`, `dbscan`), `decomposition` (`pca`), `manifold` (`tsne`), `mixture`,
+  `covariance`, `anomaly`, `patterns`.
+- **Neural networks:** `nn` (modules), `losses` (`infoNce`), `optim` (`adam`, `lbfgs`), `embedding`, `fields`.
+- **Bayesian inference:** `probprog` (`sample`, `observe`, `plate`, `mcmc`, `svi`, `laplaceApproximation`),
+  `sampling` (kernels for Monte Carlo), `message-passing` (expectation and variational message passing), `pgm`.
+- **Decisions:** `rl` and `environments` (contracts and tasks), `agents` (learners), `games`, `search`, `tune`.
+- **Time and motion:** `timeseries` (`acf`, `fitArma`), `dynamics` (`odeint`, `lorenzField`, Kalman filters, control).
+- **Explaining and judging models:** `explain` (`linearShap`, `limeFit`, `saliency`), `metrics` (`rocCurve`,
+  `classificationReport`), `fairness`, `causal`.
+- **Signals, images, text, graphs:** `signal` (`spectrogram`), `vision` (`detectSift`), `text` (`trainWordPiece`),
+  `graph` (`pagerankAlgorithm`).
+- **Symbols and logic:** `symbolic`, `logic`, `foundations` (school and undergraduate mathematics, worked step by step).
+- **What explanations are made of:** `exposition` (the typed records), `trace` (runs and sessions), `scene` (drawings and
+  structures as data).
+
+## Showing how something works
+
+Three things are there to be shown: the data's **truth** (from its generator), the **exposition records** a fit returns,
+and the **tape** of a run. omai-render turns the last two into figures. This runs in Node with no browser:
+
+```ts
+import { generate } from 'omai-engine/data'
+import { moons } from 'omai-engine/datasets'
+import { key } from 'omai-engine/random'
+import { isScene } from 'omai-engine/scene'
+import { svc } from 'omai-engine/svm'
+import { metricSeries } from 'omai-engine/trace'
+import { decisionTreeClassifier } from 'omai-engine/trees'
+import { chartToSvg, sceneToSvg } from 'omai-render/svg'
+import { metricChart } from 'omai-render/trace'
+import { stillOf } from 'omai-render/views'
+
+const size = { width: 640, height: 400 }
+
+// 1. Data from a generator that carries its truth.
+const { data, truth } = generate(moons, { knobs: { n: 120, noise: 0.25 }, key: key(0) })
+
+// 2. Fit, then draw each record that explains the fit (here the tree and its pruning path).
+const tree = decisionTreeClassifier({ maxDepth: 3 }).fit(data)
+const figures = tree.exposition.map((record) => {
+  const still = stillOf(record)
+  return isScene(still) ? sceneToSvg(still) : chartToSvg(still, size)
+})
+
+// 3. Or keep the run: step it, rewind it, read what each step logged.
+const session = svc.with({ kernel: 'rbf', C: 1 }).session(data, { key: key(1) })
+session.advance()
+const gap = metricSeries(session.run(), 'solver/gap')
+const curve = chartToSvg(metricChart(session.run(), ['solver/gap'], { log: true }), size)
+```
+
+`figures` and `curve` are SVG text; `gap` is `{ steps, values }`. `stillOf` picks the standard view for any record kind,
+so it need not be chosen by hand. To compute a figure's numbers instead, read the record itself: it is plain data. In
+React, `ExpositionView` draws any record and `SessionPlayer` plays a run (`omai-render/react`). Longer programs, each
+with its figure and tape, are in `examples/` in the repository.
 
 ## How to use this index
 
@@ -24,8 +92,9 @@ carries its truth), `distribution`, `kernel`, `agent`. A "(file)" entry is a hub
 
 - Import from an entry point, not a file: `import { solve } from 'omai-engine/numerics/linalg'`. Every folder under
   `src/lib` is an import path (`omai-engine/<domain>`, and `omai-engine/<domain>/<subfolder>` for a namespace). Inside the
-  library, relative imports carry the `.ts` extension. Resolving packages to TypeScript source needs the `source`
-  condition (`node --conditions=source`).
+  library, relative imports carry the `.ts` extension. In the repository, resolving packages to TypeScript source needs
+  the `source` condition and a TypeScript loader (`tsx --conditions=source file.ts`; Node's own type stripping does not
+  take all of the source). An installed package resolves to its built `dist` with no flags.
 - Randomness is explicit: an immutable `Key` from `omai-engine/random` (`key(seed)`, `split(k, n)`, `foldIn(k, i)`).
   There is no `Math.random`, no clock and no hidden state; the same key gives the same draw.
 - Tensors are plain arrays outside a transform. Differentiation is opt-in per call, JAX style: `grad(f)(x)`,

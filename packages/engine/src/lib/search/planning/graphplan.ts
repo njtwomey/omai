@@ -356,6 +356,7 @@ export function mutexPairs(
  * @param options - The level budget (default 100) and the extraction budget in choices (default 1000000).
  * @returns The algorithm.
  * @concept graphplan
+ * @index algorithm GraphPlan planning.
  * @example
  * ```ts
  * import { graphplanAlgorithm, strips } from 'omai-engine/search'

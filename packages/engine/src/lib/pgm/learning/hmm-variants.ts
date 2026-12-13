@@ -72,6 +72,7 @@ export interface ViterbiTrainingOptions {
  * @param start - The starting parameters.
  * @param options - Smoothing and the variance prior.
  * @returns The algorithm.
+ * @index algorithm Viterbi (hard EM) training.
  * @example
  * ```ts
  * import { learning } from 'omai-engine/pgm'

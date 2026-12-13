@@ -27,6 +27,7 @@ export interface LinearProbe {
  * @param labels - 0/1 labels.
  * @param options - l2 (default 1e-2) and iterations (default 25).
  * @returns The probe.
+ * @index function A linear probing classifier.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -85,6 +86,7 @@ export function linearProbe(
  * @param random - Random examples' activations `[m, p]`.
  * @param options - l2 of the probe (default 1e-2).
  * @returns The unit vector and the probe's accuracy.
+ * @index function A concept activation vector.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -167,6 +169,7 @@ export interface TcavResult {
  * @param randomActivations - Activations of two or more random sets, each `[r, p]`.
  * @param options - target and l2.
  * @returns The scores, random scores, mean, p-value and probe accuracies.
+ * @index function Testing with concept activation vectors.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

@@ -144,6 +144,7 @@ export function complexPlaneLayers(record: ComplexPlane, options: ViewOptions = 
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Pole-zero or root-locus figure on equal axes.
  * @example
  * ```ts
  * import { complexPlane } from 'omai-engine/exposition'

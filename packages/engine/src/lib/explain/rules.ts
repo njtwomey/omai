@@ -137,6 +137,7 @@ export interface RuleFitModel {
  * @param data - Rows and targets.
  * @param options - nTrees, subsample, maxDepth, lambda, linear and key.
  * @returns The model.
+ * @index function RuleFit for regression.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

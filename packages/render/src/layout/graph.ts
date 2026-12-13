@@ -307,6 +307,7 @@ export interface ManualLayoutOptions {
  * @param margin - Space around the drawing (default 16), or the options.
  * @returns The layout (group boxes are left to the caller, as for the other layouts' groups of a diagram).
  * @throws OmaiError `value` when a node has no position or a position is not finite.
+ * @index function Graph layout from hand-given positions.
  * @example
  * ```ts
  * import { manualLayout } from 'omai-render/layout'

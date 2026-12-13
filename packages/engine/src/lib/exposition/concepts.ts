@@ -41,6 +41,7 @@ export interface ConceptScores {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a concept has no scores.
+ * @index function Record of concept scores.
  * @example
  * ```ts
  * import { conceptScores } from 'omai-engine/exposition'

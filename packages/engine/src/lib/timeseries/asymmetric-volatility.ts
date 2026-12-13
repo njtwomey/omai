@@ -336,6 +336,7 @@ export function asymmetricFitAlgorithm(
  * @param spec - The structure.
  * @param options - The solver and tolerances.
  * @returns The fitted model.
+ * @index function Fit an EGARCH or APARCH model by maximum likelihood.
  * @example
  * ```ts
  * import { asymmetricFit, asymmetricSimulate } from 'omai-engine/timeseries'

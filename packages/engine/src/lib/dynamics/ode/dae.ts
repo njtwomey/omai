@@ -91,6 +91,7 @@ export interface DaeSolution extends OdeSolution {
  * @param options - Method, tolerances, output times, events and tracing.
  * @returns The solution with the differential and algebraic parts.
  * @concept differential-algebraic-equation
+ * @index function Solve a differential-algebraic equation.
  * @example
  * ```ts
  * import { solveDae } from 'omai-engine/dynamics/ode'

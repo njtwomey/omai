@@ -182,6 +182,7 @@ function deterministic(env: Spaces, options: Td3Options, twin: boolean, name: st
  * @returns The agent.
  * @concept actor-critic
  * @reference Lillicrap et al. (2016), Continuous control with deep reinforcement learning.
+ * @index agent Deep deterministic policy gradient.
  * @example
  * ```ts
  * import { ddpg } from 'omai-engine/agents'
@@ -207,6 +208,7 @@ export function ddpg<A extends readonly number[] = readonly number[]>(
  * @returns The agent.
  * @concept actor-critic
  * @reference Fujimoto, van Hoof and Meger (2018), Addressing function approximation error in actor-critic methods.
+ * @index agent Twin delayed DDPG (TD3).
  * @example
  * ```ts
  * import { td3 } from 'omai-engine/agents'
@@ -274,6 +276,7 @@ const LOG_STD_MAX = 2
  * @concept actor-critic
  * @reference Haarnoja, Zhou, Abbeel and Levine (2018), Soft actor-critic; Haarnoja et al. (2018), Soft actor-critic
  *   algorithms and applications.
+ * @index agent Soft actor-critic.
  * @example
  * ```ts
  * import { sac } from 'omai-engine/agents'
@@ -387,6 +390,7 @@ export function sac<A extends readonly number[] = readonly number[]>(
  * @returns The agent.
  * @concept actor-critic
  * @reference Christodoulou (2019), Soft actor-critic for discrete action settings.
+ * @index agent Soft actor-critic for discrete actions.
  * @example
  * ```ts
  * import { sacDiscrete } from 'omai-engine/agents'

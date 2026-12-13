@@ -440,6 +440,7 @@ function datalogMachine(p: DatalogProgram, options: DatalogOptions): Algorithm<D
  * @param options - The method and a fact budget.
  * @returns The algorithm.
  * @concept datalog
+ * @index algorithm Bottom-up Datalog evaluation.
  * @example
  * ```ts
  * import { datalog, datalogAlgorithm } from 'omai-engine/logic'

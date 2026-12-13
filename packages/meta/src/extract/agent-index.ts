@@ -380,6 +380,13 @@ export function renderRootIndex(
     )
   }
   for (const o of others) out.push(`- ${o.name}: ${o.description} Not indexed.`)
+  out.push(
+    '',
+    '## Examples',
+    '',
+    '- [examples](examples/README.md): runnable programs that compute with omai-engine and draw with omai-render, each',
+    '  with its figure and, for most, the tape of its run. Start from the one closest to what you want to show.',
+  )
   return `${out.join('\n')}\n`
 }
 

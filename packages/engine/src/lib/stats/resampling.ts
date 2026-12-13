@@ -215,6 +215,7 @@ const RESAMPLING_SCHEMA = channels({
  * @param statistic - The statistic of the samples.
  * @param options - permutationType, alternative, nResamples and batch.
  * @returns The algorithm; run it with `runAlgorithm`, or call {@link permutationTest}.
+ * @index algorithm A permutation test as a traced algorithm.
  * @example
  * ```ts
  * import { permutationTestAlgorithm, meanDifference } from 'omai-engine/stats'
@@ -404,6 +405,7 @@ function jackknifeSe(values: readonly number[]): number {
  * @param statistic - The statistic.
  * @param options - nResamples, paired, method and batch.
  * @returns The algorithm.
+ * @index algorithm The bootstrap as a traced algorithm.
  * @example
  * ```ts
  * import { bootstrapAlgorithm } from 'omai-engine/stats'
@@ -542,6 +544,7 @@ export interface JackknifeResult {
  * @param statistic - The statistic.
  * @param options - level of the normal interval (default 0.95).
  * @returns The corrected estimate with its standard error, the plain statistic, the bias and the values.
+ * @index function The jackknife.
  * @example
  * ```ts
  * import { jackknife, mean } from 'omai-engine/stats'
@@ -598,6 +601,7 @@ export interface MonteCarloOptions extends ResamplingRunOptions {
  * @param statistic - The statistic.
  * @param options - alternative, nResamples, key or seed, tracer.
  * @returns The statistic, its p-value and the null distribution.
+ * @index function A Monte Carlo test.
  * @example
  * ```ts
  * import { monteCarloTest, mean } from 'omai-engine/stats'

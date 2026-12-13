@@ -518,6 +518,7 @@ function gptqRun(
  * @returns The algorithm, one step per column.
  * @throws OmaiError with code `shape` when the inputs are not as wide as the weight.
  * @concept quantisation
+ * @index algorithm GPTQ quantisation.
  * @example
  * ```ts
  * import { gptqAlgorithm } from 'omai-engine/nn'
@@ -667,6 +668,7 @@ function awqRun(
  * @param options - Bits (4), symmetric (false), grid size (20).
  * @returns The algorithm, one step per grid point.
  * @concept quantisation
+ * @index algorithm AWQ activation-aware weight quantisation.
  * @example
  * ```ts
  * import { awqAlgorithm } from 'omai-engine/nn'

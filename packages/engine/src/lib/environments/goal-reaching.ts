@@ -222,6 +222,7 @@ export function makeReachGoal(options: ReachGoalOptions = {}): Env<ReachGoalStat
  * ReachGoal-v0.
  *
  * @concept environments
+ * @index structure Goal-reaching task with sparse reward.
  * @example
  * ```ts
  * import { reachGoal } from 'omai-engine/environments'
@@ -367,6 +368,7 @@ export function makeBitFlipping(options: BitFlippingOptions): Env<BitFlippingSta
  * BitFlipping-v0.
  *
  * @concept environments
+ * @index structure Bit-flipping goal task.
  * @example
  * ```ts
  * import { bitFlipping } from 'omai-engine/environments'

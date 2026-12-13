@@ -16,6 +16,7 @@ const CONCEPT_FIGURE = { aspect: 1.6 } as const
  *
  * @param props - The record, how many rules, and the figure settings.
  * @returns The figure.
+ * @index function React component: rule list with importances.
  */
 export function RuleListView(props: RecordViewProps<RuleSet> & { readonly maxRules?: number }): ReactElement {
   const { record, maxRules } = props
@@ -37,6 +38,7 @@ export function RuleListView(props: RecordViewProps<RuleSet> & { readonly maxRul
  *
  * @param props - The record and the figure settings.
  * @returns The figure.
+ * @index function React component: TCAV concept scores.
  */
 export function ConceptView(props: RecordViewProps<ConceptScores>): ReactElement {
   const { record } = props

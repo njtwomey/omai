@@ -316,6 +316,7 @@ export type FactorialHmmState = {
  * @param key - The key for the variational start's jitter (default `key(0)`).
  * @returns The algorithm.
  * @concept hidden-markov-models
+ * @index algorithm EM for a factorial HMM.
  * @example
  * ```ts
  * import { learning } from 'omai-engine/pgm'

@@ -326,6 +326,7 @@ const EM_SCHEMA: TraceSchema = channels({
  * @param observations - Observed interpretations (atoms with truth values).
  * @returns The algorithm.
  * @throws OmaiError with code `value` for an invalid program.
+ * @index algorithm Learn ProbLog fact probabilities by EM.
  * @example
  * ```ts
  * import { probLogEmAlgorithm } from 'omai-engine/logic'

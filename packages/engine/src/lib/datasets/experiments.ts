@@ -22,6 +22,7 @@ export type AbMetric = 'conversion' | 'continuous' | 'revenue'
  * (a latent Gaussian propensity thresholded), a continuous value, or zero-inflated log-normal revenue. The truth has
  * every arm's population mean, the absolute and relative effects, and the variance reduction CUPED can reach.
  *
+ * @index dataset A/B test data with known effects.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -155,6 +156,7 @@ export const abTest: DatasetGenerator<TableData> = {
  * `[treatment, exposure, degree, covariate]`. The truth has the direct effect, the spillover (the effect of all
  * neighbours treated), the total effect of treating everyone against no one, the edges and the clusters.
  *
+ * @index dataset Network experiment with interference.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

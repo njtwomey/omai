@@ -205,6 +205,7 @@ function lineSearch(
  * @param options - Tolerances, iteration cap and an optional Jacobian.
  * @returns The algorithm; its state is a {@link SystemState}.
  * @concept root-finding
+ * @index algorithm Damped Newton for systems of equations.
  * @example
  * ```ts
  * import { fsolveAlgorithm } from 'omai-engine/numerics/roots'
@@ -304,6 +305,7 @@ export function fsolve(f: VectorFunction, x0: TensorLike, options: SystemOptions
  * @param x0 - Starting point.
  * @param options - Tolerances, iteration cap and an optional initial Jacobian.
  * @returns The algorithm; its state is a {@link SystemState}.
+ * @index algorithm Broyden quasi-Newton root finding.
  * @example
  * ```ts
  * import { broydenAlgorithm } from 'omai-engine/numerics/roots'
@@ -453,6 +455,7 @@ export const fixedPointContract: Contract<FixedPointState, FixedPointPath> = def
  * @param options - Method, tolerance, iteration cap and Anderson memory.
  * @returns The algorithm; its state is a {@link FixedPointState}.
  * @concept fixed-points
+ * @index algorithm Fixed-point iteration.
  * @example
  * ```ts
  * import { fixedPointAlgorithm } from 'omai-engine/numerics/roots'

@@ -44,6 +44,7 @@ export interface VocabularyOptions {
  * @returns The vocabulary.
  * @throws OmaiError with code `value` for repeated special tokens or a size limit below the number of specials.
  * @concept vocabulary
+ * @index function Build a vocabulary from tokenised documents.
  * @example
  * ```ts
  * import { buildVocabulary } from 'omai-engine/text'

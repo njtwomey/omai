@@ -19,6 +19,7 @@ import { matrix, stamp } from './_util.ts'
  * in [0, 1], and outputs `s(x) = ∫_0^x u` by the trapezoid rule (exact for the piecewise-linear interpolant). Features
  * are `u` on the grid; targets are `s` on the same grid (`truth.extra.grid`).
  *
+ * @index dataset Operator-learning pairs for the antiderivative.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -121,6 +122,7 @@ const periodicKnobs = {
  * zero-mean Fourier series and the solution at time `T` is exact (each mode decays by `exp(-ν (2πk)² T)`). Features
  * are `u(·, 0)` and targets `u(·, T)` on the grid; the truth solves any initial Fourier series.
  *
+ * @index dataset Operator-learning pairs for the heat equation.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -194,6 +196,7 @@ function burgersSolve(a: readonly number[], b: readonly number[], nu: number, ti
  * zero-mean Fourier-series initial conditions and the solution at time `T`, computed exactly by the Cole-Hopf
  * transform with spectral heat solves on a grid 8 times finer than the output (then subsampled).
  *
+ * @index dataset Operator-learning pairs for Burgers' equation.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

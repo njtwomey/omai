@@ -54,6 +54,7 @@ export interface AgentSteps {
  * @returns The record.
  * @throws OmaiError `shape` when a frame's arrays or a series differ in length; `value` for a world that is not
  *   positive.
+ * @index function Record of agent steps.
  * @example
  * ```ts
  * import { agentSteps } from 'omai-engine/exposition'

@@ -55,6 +55,7 @@ function ValueBar(props: { readonly record: PointsSteps; readonly mode: Figure['
  *
  * @param props - The record, the step, the look and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: points at a step, latest highlighted.
  */
 export function PointsStepsView(props: PointsStepsViewProps): ReactElement {
   const { record, step } = props

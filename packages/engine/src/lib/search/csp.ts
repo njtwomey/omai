@@ -462,6 +462,7 @@ function ac3Engine<D>(problem: Csp<D>, domains?: Readonly<Record<string, readonl
  * @param options - Starting domains (default the CSP's).
  * @returns The algorithm; it ends `converged` when consistent and `stopped` on a domain wipeout.
  * @concept constraint-satisfaction
+ * @index algorithm AC-3 arc consistency.
  * @example
  * ```ts
  * import { ac3Algorithm, csp } from 'omai-engine/search'
@@ -757,6 +758,7 @@ function backtracking<D>(problem: Csp<D>, options: BacktrackingOptions): Algorit
  * @param options - Variable and value ordering, inference, whether to enumerate all solutions, and budgets.
  * @returns The algorithm.
  * @concept constraint-satisfaction
+ * @index algorithm Backtracking search for constraint problems.
  * @example
  * ```ts
  * import { allDifferent, backtrackingAlgorithm, csp } from 'omai-engine/search'
@@ -913,6 +915,7 @@ function minConflictsEngine<D>(problem: Csp<D>, options: { readonly initial?: As
  * @returns The algorithm.
  * @throws OmaiError with code `value` when a domain is empty.
  * @concept constraint-satisfaction
+ * @index algorithm Min-conflicts local search.
  * @example
  * ```ts
  * import { csp, minConflictsAlgorithm } from 'omai-engine/search'

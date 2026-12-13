@@ -33,6 +33,7 @@ export type EstimatorSource = Estimator | ((params: SpaceValue) => Estimator)
  * @param params - The configuration (a record of hyperparameters for `with`).
  * @returns The estimator.
  * @throws OmaiError with code `value` when an estimator is given a configuration that is not a record.
+ * @index function The estimator with one configuration's parameters applied.
  * @example
  * ```ts
  * import { estimatorFor } from 'omai-engine/tune'

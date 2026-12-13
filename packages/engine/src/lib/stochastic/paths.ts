@@ -106,6 +106,7 @@ export function timeGrid(t1: number, steps: number, t0 = 0): Float64Array {
  * @param spec - The name, grid, initial state and transition.
  * @returns The algorithm (run it with `runAlgorithm`, or use {@link simulatePaths}).
  * @concept stochastic-processes
+ * @index algorithm Sample path of a stochastic process.
  * @example
  * ```ts
  * import { pathAlgorithm } from 'omai-engine/stochastic'

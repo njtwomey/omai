@@ -135,6 +135,7 @@ function objectives(
  * @concept support-vector-machines
  * @reference C.-J. Hsieh, K.-W. Chang, C.-J. Lin, S. S. Keerthi and S. Sundararajan, A dual coordinate descent method for
  * large-scale linear SVM (2008).
+ * @index algorithm Dual coordinate descent for a linear SVM.
  * @example
  * ```ts
  * import { linearSvmDualCdAlgorithm } from 'omai-engine/optim'

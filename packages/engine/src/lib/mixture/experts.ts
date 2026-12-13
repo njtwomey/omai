@@ -415,6 +415,7 @@ const emSchema = channels({
  * @param key - Randomness for the start (random chords through the data).
  * @returns The algorithm.
  * @throws OmaiError with code `value` when there are more experts than rows.
+ * @index algorithm EM for a mixture of linear experts.
  * @example
  * ```ts
  * import { mixtureOfExpertsAlgorithm, moePredict } from 'omai-engine/mixture'

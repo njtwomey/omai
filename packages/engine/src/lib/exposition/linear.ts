@@ -28,6 +28,7 @@ export interface RegularisationPath {
  * @param path - The path without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the coefficients do not match the penalties and features.
+ * @index function Record of coefficients along a regularisation path.
  * @example
  * ```ts
  * import { regularisationPath } from 'omai-engine/exposition'
@@ -69,6 +70,7 @@ export interface CoefficientTable {
  * @param table - The table without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a column does not match the names.
+ * @index function Record of a coefficient table.
  * @example
  * ```ts
  * import { coefficientTable } from 'omai-engine/exposition'
@@ -119,6 +121,7 @@ export interface CrossValidationCurve {
  * @param curve - The curve without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the scores do not match the values.
+ * @index function Record of a cross-validation curve.
  * @example
  * ```ts
  * import { crossValidationCurve } from 'omai-engine/exposition'

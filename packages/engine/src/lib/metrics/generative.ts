@@ -262,6 +262,7 @@ export interface Prdc {
  * @param fakeFeatures - Features of generated samples `[M, D]`.
  * @param options - nearestK (default 5).
  * @returns The four scores.
+ * @index function Precision and recall of generative models with density and coverage.
  * @example
  * ```ts
  * import { precisionRecallDensityCoverage } from 'omai-engine/metrics'

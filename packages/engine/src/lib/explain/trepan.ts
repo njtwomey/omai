@@ -218,6 +218,7 @@ function oracleLabels(predict: PredictFunction, rows: Tensor): Tensor {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for fewer than two rows or an option out of range.
  * @concept rule-extraction
+ * @index algorithm TREPAN as an algorithm.
  * @example
  * ```ts
  * import { trepanAlgorithm } from 'omai-engine/explain'

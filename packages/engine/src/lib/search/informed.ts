@@ -51,6 +51,7 @@ const hOf =
  * @param options - Graph or tree search, tie-breaking, the expansion budget and tree recording.
  * @returns The algorithm.
  * @concept informed-search
+ * @index algorithm Best-first search.
  * @example
  * ```ts
  * import { bestFirstSearchAlgorithm } from 'omai-engine/search'
@@ -306,6 +307,7 @@ function ida<S, A>(
  * @param options - The expansion budget and tree recording.
  * @returns The algorithm.
  * @concept informed-search
+ * @index algorithm IDA* search.
  * @example
  * ```ts
  * import { idaStarSearchAlgorithm } from 'omai-engine/search'
@@ -438,6 +440,7 @@ function rbfs<S, A>(
  * @param options - The expansion budget and tree recording.
  * @returns The algorithm.
  * @concept informed-search
+ * @index algorithm Recursive best-first search.
  * @example
  * ```ts
  * import { recursiveBestFirstSearchAlgorithm } from 'omai-engine/search'

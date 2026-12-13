@@ -94,6 +94,7 @@ function stationary(
  * over a horizon of pulls (default 1000).
  *
  * @concept bandits
+ * @index structure Bernoulli multi-armed bandit environment.
  * @example
  * ```ts
  * import { bernoulliBandit } from 'omai-engine/environments'
@@ -122,6 +123,7 @@ export const bernoulliBandit: EnvDefinition<BanditState, number, number> = {
  * section 2.3).
  *
  * @concept bandits
+ * @index structure Gaussian multi-armed bandit environment.
  * @example
  * ```ts
  * import { gaussianBandit } from 'omai-engine/environments'
@@ -165,6 +167,7 @@ export interface ContextualBanditState {
  * vector `theta` drawn from the `seed` option (the setting of LinUCB and linear Thompson sampling).
  *
  * @concept bandits
+ * @index structure Contextual linear bandit environment.
  * @example
  * ```ts
  * import { contextualLinearBandit } from 'omai-engine/environments'
@@ -240,6 +243,7 @@ export const contextualLinearBandit: EnvDefinition<ContextualBanditState, readon
  * hindsight, so cumulative regret is the weak regret that EXP3 bounds.
  *
  * @concept bandits
+ * @index structure Adversarial bandit environment.
  * @example
  * ```ts
  * import { adversarialBandit } from 'omai-engine/environments'
@@ -318,6 +322,7 @@ export interface DriftingBanditState {
  * fall behind; constant step sizes track the drift.
  *
  * @concept bandits
+ * @index structure Drifting bandit environment.
  * @example
  * ```ts
  * import { nonStationaryBandit } from 'omai-engine/environments'
@@ -376,6 +381,7 @@ export const nonStationaryBandit: EnvDefinition<DriftingBanditState, number, num
  * change, so regret is measured against the best arm of the current piece.
  *
  * @concept bandits
+ * @index structure Bandit with changepoints.
  * @example
  * ```ts
  * import { changePointBandit } from 'omai-engine/environments'

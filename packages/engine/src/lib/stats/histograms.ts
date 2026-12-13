@@ -305,6 +305,7 @@ export interface Histogram {
  * @param x - The data (flattened).
  * @param options - bins, range, weights and density.
  * @returns The counts and the edges.
+ * @index function A histogram.
  * @example
  * ```ts
  * import { histogram } from 'omai-engine/stats'

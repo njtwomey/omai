@@ -52,6 +52,7 @@ export interface SwtOptions {
  * @returns [(cA_n, cD_n), ..., (cA_1, cD_1)], coarsest first, each the signal's length.
  * @throws OmaiError with code `value` when the length is not a multiple of 2^level.
  * @concept stationary-wavelet-transform
+ * @index function The stationary wavelet transform.
  * @example
  * ```ts
  * import { swt } from 'omai-engine/signal'

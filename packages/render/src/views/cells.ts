@@ -55,6 +55,7 @@ function rangesOf(record: ValueGrids): [number, number][] {
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The frames.
+ * @index function Play value grids step by step (values, images, activations).
  * @example
  * ```ts
  * import { valueGrids } from 'omai-engine/exposition'
@@ -164,6 +165,7 @@ export function accuracyOf(counts: Grid): number {
  * @param record - The record.
  * @param options - Mode, figure and row normalisation.
  * @returns The frames.
+ * @index function Play a confusion matrix as it fills.
  * @example
  * ```ts
  * import { confusionMatrix } from 'omai-engine/exposition'

@@ -182,6 +182,7 @@ function withNumber(op: 'add' | 'sub' | 'mul' | 'div', a: TensorLike, b: TensorL
  * @param b - Right operand.
  * @returns `a + b`.
  * @concept broadcasting
+ * @index function Elementwise sum with broadcasting.
  * @example
  * ```ts
  * import { add, tensor, toArray } from 'omai-engine/tensor'
@@ -214,6 +215,7 @@ export function sub(a: TensorLike, b: TensorLike): Value {
  * @param a - Left operand.
  * @param b - Right operand.
  * @returns `a * b`.
+ * @index function Elementwise product with broadcasting.
  * @example
  * ```ts
  * import { mul, tensor, toArray } from 'omai-engine/tensor'

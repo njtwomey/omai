@@ -115,6 +115,7 @@ export interface InferDiscreteState {
  * @param key - The key of the draws.
  * @returns The algorithm; the values are the final state's `fixed`.
  * @concept nuts
+ * @index algorithm Recover enumerated discrete sites.
  * @example
  * ```ts
  * import { inferDiscreteAlgorithm, observe, sample } from 'omai-engine/probprog'

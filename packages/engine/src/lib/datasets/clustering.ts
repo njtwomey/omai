@@ -70,6 +70,7 @@ const shuffleKnob = bool({
  * on the distance from the centre, `p(k | x) ∝ π_k N(|x|; k + 1, σ²)` (exact for the folded radial model), so
  * centroid-based methods fail where spectral and density methods succeed.
  *
+ * @index dataset Concentric rings.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -148,6 +149,7 @@ export const rings: DatasetGenerator<ClassificationData> = {
  * `[[0.6, -0.6], [-0.4, 0.8]]`, so clusters are elongated and tilted. The posterior is the exact Gaussian mixture with
  * covariance `σ² Aᵀ A`.
  *
+ * @index dataset Anisotropic blobs for clustering.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -235,6 +237,7 @@ export const anisotropicBlobs: DatasetGenerator<ClassificationData> = {
  * Blobs of unequal spread (scikit-learn's k-means assumptions example): isotropic Gaussian clusters with standard
  * deviations `[1, 2.5, 0.5]` (cycled for more clusters, scaled by `spread`), with the exact mixture posterior.
  *
+ * @index dataset Blobs of unequal spread.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -321,6 +324,7 @@ export const unequalVarianceBlobs: DatasetGenerator<ClassificationData> = {
  * short (under 3 minutes) and long eruptions, which `truth.clusters` repeats.
  *
  * @returns The dataset and its two clusters.
+ * @index dataset Old Faithful eruptions.
  * @example
  * ```ts
  * import { oldFaithful } from 'omai-engine/datasets'

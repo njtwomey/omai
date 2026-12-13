@@ -43,6 +43,7 @@ export interface ReliefState {
  * @param options - k, the number of iterations and the discrete mask.
  * @returns The algorithm over {@link ReliefState}.
  * @concept feature-selection
+ * @index algorithm Relief and ReliefF feature weighting.
  * @example
  * ```ts
  * import { reliefAlgorithm } from 'omai-engine/learn'

@@ -647,7 +647,11 @@ export function kgScoreBatch(
   return Float64Array.from(toFlat(s))
 }
 
-/** The solvers of the knowledge-graph loss: the library's smooth solvers, the stochastic `gradient` mode the default. */
+/**
+ * The solvers of the knowledge-graph loss: the library's smooth solvers, the stochastic `gradient` mode the default.
+ *
+ * @index table Solvers for knowledge-graph embedding losses.
+ */
 export const kgSolvers: ModeTable<KgProblem, VectorParams> = solversWith<KgProblem>({}, 'gradient')
 
 /** A trained knowledge-graph embedding. */

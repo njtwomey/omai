@@ -73,6 +73,7 @@ export interface KnockoffScaleState {
  * @param options - Sweeps (default 20), tolerance on the largest change (default 1e-6) and the safety factor.
  * @returns The algorithm over {@link KnockoffScaleState}.
  * @concept knockoffs
+ * @index algorithm Scale for model-X knockoffs.
  * @example
  * ```ts
  * import { knockoffScaleAlgorithm } from 'omai-engine/learn'

@@ -110,6 +110,7 @@ export interface LofState {
  * @param x - Points `[n, d]`.
  * @param options - The neighbourhood size and the neighbour search (metric, algorithm).
  * @returns The algorithm.
+ * @index algorithm Local outlier factor, stepped.
  * @example
  * ```ts
  * import { lofAlgorithm } from 'omai-engine/anomaly'
@@ -575,6 +576,7 @@ function cofVerbs(p: CofParams, h: CofHyper): NeighbourDetectorVerbs {
  *
  * @param hyper - `nNeighbors`, `contamination` and the neighbour search.
  * @returns The iterative outlier estimator.
+ * @index estimator Connectivity-based outlier factor detector (Tang et al.).
  * @example
  * ```ts
  * import { connectivityOutlierFactor } from 'omai-engine/anomaly'
@@ -787,6 +789,7 @@ function knnVerbs(p: KnnDetectorParams, h: KnnDetectorHyper): NeighbourDetectorV
  *
  * @param hyper - `nNeighbors`, `aggregation`, `contamination` and the neighbour search.
  * @returns The iterative outlier estimator.
+ * @index estimator Outlier score from the distance to the k nearest neighbours.
  * @example
  * ```ts
  * import { knnDetector } from 'omai-engine/anomaly'

@@ -276,6 +276,7 @@ export interface DeepEnsembleState {
  * @param options - `members`, `bootstrap`, `evaluation` and fit options.
  * @returns The algorithm.
  * @concept uncertainty-quantification
+ * @index algorithm Deep ensembles.
  * @example
  * ```ts
  * import { deepEnsembleAlgorithm } from 'omai-engine/learn'
@@ -435,6 +436,7 @@ function unpackPass(out: StochasticPassOutput): {
  * @param options - `passes` (default 20), `kind` and `key`.
  * @returns Stepped {@link Algorithm} over {@link McDropoutState}.
  * @concept uncertainty-quantification
+ * @index algorithm Monte Carlo dropout predictions.
  * @example
  * ```ts
  * import { mcDropoutAlgorithm } from 'omai-engine/learn'

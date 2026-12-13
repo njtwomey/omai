@@ -74,6 +74,7 @@ function questions(objects: readonly SceneObject[]): SceneQuestion[] {
  * images carry boxes and shape classes for each object; the truth has every scene's objects, captions and questions
  * and the vocabulary of the grammar, so a model's alignment of image and sentence can be scored exactly.
  *
+ * @index dataset Captioned images of shapes.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

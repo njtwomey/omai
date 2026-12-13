@@ -76,7 +76,10 @@ export function withClip(opt: GradientTransformation, maxGradNorm: number | unde
   return maxGradNorm === undefined ? opt : chain(clipByGlobalNorm(maxGradNorm), opt)
 }
 
-/** An agent that collects transitions and calls `update` when `ready` says so (after appending the transition). */
+/**
+ * An agent that collects transitions and calls `update` when `ready` says so (after appending the transition).
+ *
+ */
 export function onPolicyAgent<A>(
   name: string,
   config: Json,

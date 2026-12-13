@@ -148,6 +148,7 @@ function remembered(
  * @param path - The derived path (`undefined` probes nothing).
  * @param args - The probe's arguments.
  * @returns The value or the error.
+ * @index function React hook: probe a session at a step, never throwing.
  */
 export function useProbe(
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -180,6 +181,7 @@ export function useProbe(
  *
  * @param live - The session.
  * @returns The tape, a new one each time the session's version changes.
+ * @index function React hook: run state of a session.
  */
 // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
 export function useRun(live: LiveSession<any, any>): Run {
@@ -198,6 +200,7 @@ export type RowChannelSpecs = Pick<Extract<Panel, { kind: 'rows' }>, 'values' | 
  * @param t - The step.
  * @param source - The path and arguments (`undefined` reads nothing).
  * @returns The value or the error.
+ * @index function React hook: one channel of the rows panel at a step.
  */
 export function useChannel(
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods
@@ -249,6 +252,7 @@ export const Note = (props: { readonly children: ReactNode }): ReactNode => (
  * @param props - The overlay, title and file name, the session, the viewed step, the training rows and the per-row
  *   channels.
  * @returns The framed chart.
+ * @index function React component: training rows with the model overlay.
  */
 export function RowsPanel(props: {
   readonly overlay: NonNullable<Extract<Panel, { kind: 'rows' }>['overlay']> | undefined

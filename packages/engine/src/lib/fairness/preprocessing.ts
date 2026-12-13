@@ -62,6 +62,7 @@ export interface ReweighingCell {
  * @returns A weight per row, and the group-and-label cells (group-major, label 0 then 1).
  * @throws OmaiError `shape` when the two differ in length.
  * @concept algorithmic-fairness
+ * @index function Reweighing weights that remove group-label dependence.
  * @example
  * ```ts
  * import { reweighingWeights } from 'omai-engine/fairness'
@@ -127,6 +128,7 @@ function midRank(sorted: readonly number[], v: number): number {
  * @returns The repaired features, row-major.
  * @throws OmaiError `value` for a level outside [0, 1]; `shape` when the groups do not match the rows.
  * @concept algorithmic-fairness
+ * @index function Disparate-impact repair.
  * @example
  * ```ts
  * import { repairFeatures } from 'omai-engine/fairness'
@@ -322,6 +324,7 @@ export interface LabelMapping {
  * @returns The mapping, each group's new rate, the shared rate and the distortion.
  * @throws OmaiError `value` when the programme has no solution (a flip cap too tight for epsilon).
  * @concept algorithmic-fairness
+ * @index function Optimised pre-processing of the labels.
  * @example
  * ```ts
  * import { optimisedLabelMapping } from 'omai-engine/fairness'
@@ -564,6 +567,7 @@ export const fairRepresentationSolver: SpaceValue = smoothSolverConfig({ kind: '
  * @param options - Prototypes, loss weights, key and `solver` (a value of `smoothSolvers.space`).
  * @returns The algorithm.
  * @concept algorithmic-fairness
+ * @index algorithm Learn fair representations.
  * @example
  * ```ts
  * import { fairRepresentationAlgorithm } from 'omai-engine/fairness'
@@ -627,6 +631,7 @@ export function fairRepresentationAlgorithm(
  * @param options - Prototypes, loss weights, iteration cap, key and solver.
  * @returns The prototypes, their labels and the losses.
  * @concept algorithmic-fairness
+ * @index function Learning fair representations.
  * @example
  * ```ts
  * import { learnFairRepresentation } from 'omai-engine/fairness'

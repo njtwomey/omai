@@ -31,6 +31,7 @@ import { uciTable } from './_uci.ts'
  *
  * @returns The table, with `mpg` as its target.
  * @concept datasets
+ * @index dataset Auto MPG table.
  * @example
  * ```ts
  * import { rowCount } from 'omai-engine/data'
@@ -54,6 +55,7 @@ export function autoMpg(): TableData {
  *
  * @returns The table, with `rings` as its target.
  * @concept datasets
+ * @index dataset Abalone table.
  * @example
  * ```ts
  * import { rowCount } from 'omai-engine/data'
@@ -75,6 +77,7 @@ export function abalone(): TableData {
  *
  * @returns The table, with `num` as its target.
  * @concept datasets
+ * @index dataset Heart disease table.
  * @example
  * ```ts
  * import { rowCount } from 'omai-engine/data'
@@ -221,6 +224,7 @@ export function congressionalVoting(): TableData {
  *
  * @returns The table, with `class` as its target.
  * @concept datasets
+ * @index dataset Mushroom table.
  * @example
  * ```ts
  * import { rowCount } from 'omai-engine/data'
@@ -243,6 +247,7 @@ export function mushroom(): TableData {
  *
  * @returns The table, with `income` as its target.
  * @concept datasets
+ * @index dataset Adult census income table.
  * @example
  * ```ts
  * import { rowCount } from 'omai-engine/data'
@@ -366,6 +371,7 @@ export function servo(): TableData {
  *
  * @returns The table, with `cnt` as its target.
  * @concept datasets
+ * @index dataset Daily bike sharing table.
  * @example
  * ```ts
  * import { rowCount } from 'omai-engine/data'

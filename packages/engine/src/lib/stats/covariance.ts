@@ -109,6 +109,7 @@ export function shrunkCovariance(
  * @returns The covariance and the shrinkage.
  * @reference O. Ledoit and M. Wolf, A well-conditioned estimator for large-dimensional covariance matrices, Journal
  * of Multivariate Analysis 88 (2004).
+ * @index function The Ledoit-Wolf covariance.
  * @example
  * ```ts
  * import { ledoitWolf } from 'omai-engine/stats'
@@ -153,6 +154,7 @@ export function ledoitWolf(X: TensorLike, options: CovarianceOptions = {}): Shru
  * @param X - Observations `[N, P]`.
  * @param options - assumeCentered.
  * @returns The covariance and the shrinkage.
+ * @index function The oracle approximating shrinkage covariance.
  * @example
  * ```ts
  * import { oas } from 'omai-engine/stats'

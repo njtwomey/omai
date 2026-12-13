@@ -77,6 +77,7 @@ function resynthesise(s: Spectra, gain: Float64Array, nFft: number, hop: number,
  * @param options - Framing, noise estimate, over-subtraction alpha (default 2) and floor beta (default 0.01).
  * @returns The enhanced signal, the length of y.
  * @concept speech-enhancement
+ * @index function Power spectral subtraction.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -114,6 +115,7 @@ export function spectralSubtraction(
  * @param options - Framing, noise estimate, smoothing a (default 0.98) and gain floor (default 0.05).
  * @returns The enhanced signal.
  * @concept speech-enhancement
+ * @index function Wiener-filter denoising with the decision-directed a priori SNR.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -159,6 +161,7 @@ export function wienerDenoise(
  *   below the peak (default 40 dB) and hangover (default 3 frames).
  * @returns 0/1 activity per frame.
  * @concept voice-activity-detection
+ * @index function Energy-based voice activity detection.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'

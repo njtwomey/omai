@@ -90,6 +90,7 @@ const STRIDE = 8
  *
  * @param sessions - The sessions.
  * @param budget - Steps (default the rest of every run), or milliseconds with a clock.
+ * @index function Advance several sessions together within one budget.
  */
 export function advanceInStep(sessions: readonly Advancing[], budget: SliceBudget): void {
   const open = sessions.filter((s) => s.status === undefined)

@@ -213,6 +213,7 @@ export function goState(rows: readonly string[], toMove: Seat = 0): GoState {
  * plays black.
  *
  * @concept multi-agent
+ * @index structure Go on small boards.
  * @example
  * ```ts
  * import { go } from 'omai-engine/environments'

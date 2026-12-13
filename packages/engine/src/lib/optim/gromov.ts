@@ -133,6 +133,7 @@ function quadraticStep(a: number, b: number): number {
  * @param options - Loss, tolerances and starting plan.
  * @returns The algorithm.
  * @concept optimal-transport
+ * @index algorithm Gromov-Wasserstein transport.
  * @example
  * ```ts
  * import { gromovWassersteinAlgorithm } from 'omai-engine/optim'
@@ -255,6 +256,7 @@ export interface EntropicGromovOptions extends Partial<Omit<RunOptions, 'maxStep
  * @param options - Loss, tolerances and starting plan.
  * @returns The algorithm.
  * @concept optimal-transport
+ * @index algorithm Entropic Gromov-Wasserstein transport.
  * @example
  * ```ts
  * import { entropicGromovWassersteinAlgorithm } from 'omai-engine/optim'

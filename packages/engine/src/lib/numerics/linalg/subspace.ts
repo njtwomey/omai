@@ -114,6 +114,7 @@ const SCHEMA = channels({
  * @param k - The block size (the number of eigenpairs sought).
  * @param options - The starting block and the tolerance.
  * @returns The algorithm.
+ * @index algorithm Subspace iteration for leading eigenvectors.
  * @example
  * ```ts
  * import { subspaceIterationAlgorithm } from 'omai-engine/numerics/linalg'

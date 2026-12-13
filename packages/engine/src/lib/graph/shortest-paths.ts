@@ -266,6 +266,7 @@ function pathSearch(spec: PathSearchSpec): Algorithm<PathSearchState, ShortestPa
  * @returns The algorithm; it is done when the frontier is empty or the target is settled.
  * @throws OmaiError with code `domain` when a negative weight is reached while stepping.
  * @concept shortest-paths
+ * @index algorithm Dijkstra's algorithm as a steppable algorithm.
  * @example
  * ```ts
  * import { dijkstraAlgorithm, graph } from 'omai-engine/graph'
@@ -306,6 +307,7 @@ export function dijkstraAlgorithm(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a weight below 1, and `domain` for a negative edge weight while stepping.
  * @concept shortest-paths
+ * @index algorithm A* shortest-path search.
  * @example
  * ```ts
  * import { aStarAlgorithm, gridGraph } from 'omai-engine/graph'
@@ -347,6 +349,7 @@ export function aStarAlgorithm(
  * @param options - `weighted` (default true).
  * @returns The algorithm.
  * @concept shortest-paths
+ * @index algorithm Bellman-Ford shortest paths.
  * @example
  * ```ts
  * import { bellmanFordAlgorithm, digraph } from 'omai-engine/graph'
@@ -437,6 +440,7 @@ export function bellmanFordAlgorithm(
  * @returns The algorithm; it is done after the last pivot.
  * @throws OmaiError with code `value` for a negative self-loop (a negative cycle of one edge).
  * @concept shortest-paths
+ * @index algorithm Floyd-Warshall all-pairs shortest paths.
  * @example
  * ```ts
  * import { floydWarshallAlgorithm, pathGraph } from 'omai-engine/graph'

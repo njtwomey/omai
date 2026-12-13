@@ -37,6 +37,7 @@ export interface QpInteriorPointState {
  * @param options - Tolerance (default 1e-9).
  * @returns The algorithm.
  * @concept interior-point-methods
+ * @index algorithm Interior-point quadratic programming.
  * @example
  * ```ts
  * import { qpArrays, qpInteriorPointAlgorithm } from 'omai-engine/optim'

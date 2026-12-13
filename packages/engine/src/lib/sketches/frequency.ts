@@ -202,6 +202,7 @@ export interface CountMinAlgorithmOptions extends CountMinOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for invalid dimensions.
  * @concept count-min-sketch
+ * @index algorithm Count-Min sketch over a stream.
  * @example
  * ```ts
  * import { countMinAlgorithm } from 'omai-engine/sketches'
@@ -515,6 +516,7 @@ export interface SpaceSavingAlgorithmOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive or non-integer `k`.
  * @concept heavy-hitters
+ * @index algorithm Space-Saving heavy hitters.
  * @example
  * ```ts
  * import { spaceSavingAlgorithm } from 'omai-engine/sketches'

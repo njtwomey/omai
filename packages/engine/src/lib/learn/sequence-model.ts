@@ -117,6 +117,7 @@ const stateNormSquared = (state: object): number =>
  * mixer slot included) and keeps the rest.
  *
  * @concept sequence-models
+ * @index estimator Train a next-token or sequence-to-sequence model.
  * @example
  * ```ts
  * import { sequenceModelTrainer } from 'omai-engine/learn'

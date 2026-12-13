@@ -6,6 +6,15 @@ Support vector machines over the duals of `optim/smo.ts`: classification (C and 
 
 - estimator `linearSvc`: Linear support vector classifier by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:331` `omai-engine/svm`
 - estimator `linearSvr`: Linear support vector regressor by dual coordinate descent or any smooth solver. `src/lib/svm/linear.ts:460` `omai-engine/svm`
+- estimator `nuSvc`: nu-support vector classification. `src/lib/svm/classifier.ts:671` `omai-engine/svm`
+- estimator `nuSvr`: nu-support vector regression. `src/lib/svm/regressor.ts:357` `omai-engine/svm`
 - estimator `oneClassSvm`: One-class SVM for novelty detection. `src/lib/svm/one-class.ts:337` `omai-engine/svm`
 - estimator `svc`: Support vector classifier by SMO over any kernel. `src/lib/svm/classifier.ts:478` `omai-engine/svm`
+- estimator `svdd`: Support vector data description for novelty detection. `src/lib/svm/one-class.ts:359` `omai-engine/svm`
 - estimator `svr`: Support vector regression. `src/lib/svm/regressor.ts:186` `omai-engine/svm`
+
+- table `linearSvcSolvers`: Solvers for the linear SVC. `src/lib/svm/_linear.ts:250` `omai-engine/svm`
+- table `linearSvrSolvers`: Solvers for the linear SVR. `src/lib/svm/_linear.ts:277` `omai-engine/svm`
+- table `svcSolvers`: Solvers for the kernel SVC. `src/lib/svm/_squared.ts:269` `omai-engine/svm`
+- table `svddSolvers`: Solvers for support vector data description. `src/lib/svm/_squared-slack.ts:481` `omai-engine/svm`
+- table `svrSolvers`: Solvers for the kernel SVR. `src/lib/svm/_squared-slack.ts:282` `omai-engine/svm`

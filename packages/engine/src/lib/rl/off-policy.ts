@@ -282,6 +282,7 @@ function policyRows(policy: TabularPolicy, nS: number, nA: number): Float64Array
  * @param options - Table sizes, discount, tolerance and the initial distribution.
  * @returns The algorithm.
  * @concept off-policy-evaluation
+ * @index algorithm Tabular fitted Q evaluation.
  * @example
  * ```ts
  * import { tabularFqeAlgorithm } from 'omai-engine/rl'
@@ -461,6 +462,7 @@ export interface FqeState {
  * @param options - Actions, features, the regression callback, discount, tolerance and initial observations.
  * @returns The algorithm.
  * @concept off-policy-evaluation
+ * @index algorithm Fitted Q off-policy evaluation.
  * @example
  * ```ts
  * import { fittedQEvaluationAlgorithm } from 'omai-engine/rl'

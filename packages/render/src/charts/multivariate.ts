@@ -162,6 +162,7 @@ export interface ParallelLayout {
  * @param data - The table.
  * @param options - The figure and fixed ranges.
  * @returns The plotting box, each axis's x and each axis's range.
+ * @index function The placement of a parallel-coordinates chart's axes in its figure.
  * @example
  * ```ts
  * import { parallelLayout } from 'omai-render/charts'
@@ -367,6 +368,7 @@ export interface RadarOptions {
  * @param options - Indicators (and their ranges), figure, fill, shape, a highlighted series and the legend.
  * @returns The ECharts option.
  * @throws OmaiError with code `shape` when a series does not have one value per indicator.
+ * @index function Radar chart.
  * @example
  * ```ts
  * import { radarChart } from 'omai-render/charts'
@@ -526,6 +528,7 @@ export function scatterMatrixCells(data: Table, options: ScatterMatrixOptions = 
  * @param options - Figure, title, selection, diagonal, gap, marker size and bins.
  * @returns The ECharts option, one grid per panel.
  * @throws OmaiError with code `shape` when rows do not match the columns.
+ * @index function Scatter matrix (pairs plot).
  * @example
  * ```ts
  * import { scatterMatrix } from 'omai-render/charts'

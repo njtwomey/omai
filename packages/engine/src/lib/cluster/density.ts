@@ -437,6 +437,7 @@ const finiteOr = (v: number): number => (Number.isFinite(v) ? v : -1)
  * OPTICS (sklearn.cluster.OPTICS with the DBSCAN extraction) on the iterative base: one point emitted per step; the
  * fitted value extracts clusters at `eps` from the ordering so far. TODO: the xi extraction.
  *
+ * @index estimator OPTICS density ordering with DBSCAN extraction.
  * @example
  * ```ts
  * import { optics } from 'omai-engine/cluster'
@@ -1136,6 +1137,7 @@ export type HdbscanParams = {
  * is the clustering with a partial tree (no labels until the last step). New rows join the cluster of the nearest member
  * within the largest core distance of the clustered rows (else noise).
  *
+ * @index estimator HDBSCAN hierarchical density clustering with noise.
  * @example
  * ```ts
  * import { hdbscanEstimator } from 'omai-engine/cluster'
@@ -1379,6 +1381,7 @@ export type MeanShiftParams = { readonly centres: number[][]; readonly labels: n
  * Mean shift on the iterative base: every row seeds a hill climb on the kernel density, one move per step; the modes
  * reached, merged when within a bandwidth (the most populated first), are the cluster centres.
  *
+ * @index estimator Mean shift: every row climbs the kernel density.
  * @example
  * ```ts
  * import { meanShift } from 'omai-engine/cluster'

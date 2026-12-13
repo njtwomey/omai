@@ -63,6 +63,7 @@ export type GanObjective = 'minimax' | 'non-saturating' | 'wasserstein' | 'hinge
  * @param options - The objective (default 'non-saturating').
  * @returns The scalar loss, differentiable in both outputs.
  * @concept generative-adversarial-networks
+ * @index function The discriminator's loss on real and generated samples, from its raw outputs.
  * @example
  * ```ts
  * import { discriminatorLoss } from 'omai-engine/losses'
@@ -99,6 +100,7 @@ export function discriminatorLoss(
  * @param fakeLogits - Discriminator outputs on generated samples.
  * @param options - The objective (default 'non-saturating').
  * @returns The scalar loss, differentiable in the outputs.
+ * @index function The generator's loss from the discriminator's outputs on generated samples.
  * @example
  * ```ts
  * import { generatorLoss } from 'omai-engine/losses'
@@ -145,6 +147,7 @@ function squaredGradientNorms(critic: Critic, x: Value): Value {
  *   drawn uniformly with `key`.
  * @returns The scalar penalty.
  * @throws OmaiError with code `value` when neither `alpha` nor `key` is given.
+ * @index function WGAN-GP gradient penalty.
  * @example
  * ```ts
  * import { gradientPenalty } from 'omai-engine/losses'
@@ -207,6 +210,7 @@ const perSample = (v: Value): Value => (v.shape.length <= 1 ? v : sum(reshape(v,
  *   `perDimension` (default false).
  * @returns The KL term, differentiable: a scalar, or with `perDimension` the KL per latent dimension `[...]`.
  * @concept variational-autoencoders
+ * @index function KL of a diagonal Gaussian from the standard normal (VAE).
  * @example
  * ```ts
  * import { gaussianKl } from 'omai-engine/losses'
@@ -326,6 +330,7 @@ export function sampledKl(q: Distribution, p: Distribution, z: TensorLike): Valu
  * @param kl - KL per sample `[N]` (or already reduced).
  * @param options - beta (default 1) and reduction over samples.
  * @returns The loss, differentiable.
+ * @index function The negative evidence lower bound.
  * @example
  * ```ts
  * import { negativeElbo } from 'omai-engine/losses'
@@ -395,6 +400,7 @@ export function gaussianLogLikelihood(
  * @param logWeights - Log importance weights `[N, K]`.
  * @param options - Reduction over data points.
  * @returns The loss, differentiable.
+ * @index function The importance-weighted bound of the IWAE, negated.
  * @example
  * ```ts
  * import { importanceWeightedBound } from 'omai-engine/losses'
@@ -421,6 +427,7 @@ export function importanceWeightedBound(
  * @param sigma - Noise levels, per sample `[N]` or a scalar.
  * @param options - weighting ('sigma2', default, or 'none') and reduction over samples.
  * @returns The loss, differentiable in the scores.
+ * @index function Denoising score matching.
  * @example
  * ```ts
  * import { denoisingScoreMatching } from 'omai-engine/losses'
@@ -485,6 +492,7 @@ export function diffusionTarget(
  * @param sigma - Noise scales sigma_t.
  * @param options - parameterisation (default 'epsilon').
  * @returns The scalar loss, differentiable in the prediction.
+ * @index function The simple diffusion loss.
  * @example
  * ```ts
  * import { diffusionLoss } from 'omai-engine/losses'
@@ -542,6 +550,7 @@ export function flowMatchingPath(
  * @param x1 - Data samples.
  * @param options - sigmaMin (default 0).
  * @returns The scalar loss, differentiable in the predictions.
+ * @index function The conditional flow-matching loss.
  * @example
  * ```ts
  * import { flowMatching } from 'omai-engine/losses'
@@ -582,6 +591,7 @@ export interface NoiseContrastiveOptions {
  * @param options - logNormaliser and k.
  * @returns The scalar loss, differentiable in the scores and the normaliser.
  * @concept noise-contrastive-estimation
+ * @index function Noise-contrastive estimation.
  * @example
  * ```ts
  * import { noiseContrastive } from 'omai-engine/losses'
@@ -626,6 +636,7 @@ export type ProjectionKind = 'gaussian' | 'rademacher'
  * @param x - Samples `[N, D]`.
  * @returns The scalar loss, differentiable in whatever the score model closes over.
  * @concept score-matching
+ * @index function Exact score matching.
  * @example
  * ```ts
  * import { scoreMatching } from 'omai-engine/losses'
@@ -728,6 +739,7 @@ export interface VectorQuantisation {
  *   are updated by {@link vqEmaUpdate} instead.
  * @returns The quantised latents, indices, the loss terms, the code usage and its perplexity.
  * @concept vector-quantisation
+ * @index function Vector quantisation of the VQ-VAE.
  * @example
  * ```ts
  * import { vectorQuantise } from 'omai-engine/losses'

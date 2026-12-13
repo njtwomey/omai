@@ -57,6 +57,7 @@ export interface FitArOptions {
  * @param order - The order p.
  * @param options - The method and whether to demean.
  * @returns The coefficients, innovation variance and mean.
+ * @index function Fit an AR(p) by Yule-Walker, Burg's recursion or least squares.
  * @example
  * ```ts
  * import { fitAr } from 'omai-engine/timeseries'
@@ -152,6 +153,7 @@ export const arOrderContract: Contract<ArOrderState, ArOrderPath> = defineContra
  * @param maxOrder - The largest order tried.
  * @param criterion - `aic` (default), `bic` or `hqic`.
  * @returns The algorithm; it is done after order `maxOrder`.
+ * @index algorithm Choose an autoregressive order.
  * @example
  * ```ts
  * import { arOrderAlgorithm } from 'omai-engine/timeseries'
@@ -210,6 +212,7 @@ export function arOrderAlgorithm(
  * @param maxOrder - The largest order tried.
  * @param criterion - `aic` (default), `bic` or `hqic`.
  * @returns The chosen order and the criterion at every order 0..maxOrder.
+ * @index function Choose an AR order by an information criterion.
  * @example
  * ```ts
  * import { selectArOrder } from 'omai-engine/timeseries'
@@ -235,6 +238,7 @@ export function selectArOrder(
  * @param order - The order q.
  * @param options - `m` (default q, statsmodels' choice; a larger m is less biased) and `demean` (default true).
  * @returns The moving-average coefficients and innovation variance.
+ * @index function Fit an MA(q) by the innovations algorithm.
  * @example
  * ```ts
  * import { fitMa } from 'omai-engine/timeseries'
@@ -282,6 +286,7 @@ export interface HannanRissananOptions {
  * @param order - `[p, q]`.
  * @param options - Demeaning, the initial AR order and the bias correction.
  * @returns The estimate.
+ * @index function The Hannan-Rissanen estimator of an ARMA(p, q).
  * @example
  * ```ts
  * import { hannanRissanen } from 'omai-engine/timeseries'
@@ -442,6 +447,7 @@ function estimateOf(f: ReturnType<typeof arimaFit>, method: string): ArmaEstimat
  * @param order - `[p, q]`.
  * @param options - The method, mean and optimiser options.
  * @returns The estimate.
+ * @index function Fit an ARMA model by maximum likelihood.
  * @example
  * ```ts
  * import { fitArma } from 'omai-engine/timeseries'

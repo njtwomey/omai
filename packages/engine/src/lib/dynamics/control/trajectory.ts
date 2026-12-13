@@ -259,6 +259,7 @@ const DEFAULT_ALPHAS = Array.from({ length: 10 }, (_, i) => 2 ** -i)
  * @param options - Horizon, initial controls, tolerance, regularisation, step sizes, squashing and DDP.
  * @returns The algorithm.
  * @concept optimal-control
+ * @index algorithm Iterative LQR trajectory optimisation.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -401,6 +402,7 @@ export interface IlqrResult {
  * @param options - iLQR options, the iteration budget (default 100) and the run options (tracer, policy).
  * @returns The controls, states, cost and its history.
  * @concept optimal-control
+ * @index function Optimise a trajectory by iterative LQR or DDP (see ilqrAlgorithm).
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -465,6 +467,7 @@ export function ilqr(
  * @param options - iLQR options and the iteration budget.
  * @returns The controls, states, cost and its history.
  * @concept differential-dynamic-programming
+ * @index function Differential dynamic programming.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -690,6 +693,7 @@ export interface ContinuousProblem {
  * @param options - Duration T, nodes N, an optional final state, control bounds and the iteration cap.
  * @returns The node states and controls, the cost and the largest defect.
  * @concept direct-collocation
+ * @index function Direct collocation with the trapezoidal rule.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'

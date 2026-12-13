@@ -317,6 +317,7 @@ function modelOfRipper(rd: RuleData, s: RipperState): RuleModel {
  * @param options - Mode, optimisation passes, split, length and slack.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a grow fraction outside (0, 1).
+ * @index algorithm RIPPER or IREP rule learning.
  * @example
  * ```ts
  * import { ripperAlgorithm } from 'omai-engine/rules'

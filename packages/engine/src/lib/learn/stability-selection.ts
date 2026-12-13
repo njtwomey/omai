@@ -114,6 +114,7 @@ function firstQ(design: Float64Array, y: Float64Array, n: number, p: number, q: 
  * @param options - q, the number of subsamples, the threshold and the key.
  * @returns The algorithm over {@link LassoStabilityState}.
  * @concept feature-selection
+ * @index algorithm Stability selection with the lasso.
  * @example
  * ```ts
  * import { lassoStabilityAlgorithm } from 'omai-engine/learn'

@@ -48,6 +48,7 @@ function outcome(u: number, p: { win: number; draw: number }): [number, number] 
  * 10^(s_i / 400)` and draws have weight `drawWeight √(p_i p_j)`. The truth has every player's skill (and its path),
  * the outcome probabilities and the log-likelihood.
  *
+ * @index dataset Pairwise games between players of known skill.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

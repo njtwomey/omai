@@ -120,6 +120,7 @@ export function svgDataUrl(svg: string): string {
  * @param options - Pixel ratio (default 2) and background colour.
  * @returns A promise of the canvas.
  * @throws OmaiError with code `not-implemented` outside a browser, and `value` when the SVG does not load.
+ * @index function Draw SVG text on a canvas in the browser.
  */
 export function svgToCanvas(
   svg: string,

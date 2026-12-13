@@ -114,6 +114,7 @@ const kernelFor = (map: IteratedMap, d: number): MapKernel | undefined => {
  * @param r - The parameter (chaotic near 4).
  * @returns The map on a state `[1]` (or any shape, elementwise).
  * @concept logistic-map
+ * @index function The logistic map x -> r x (1 - x).
  * @example
  * ```ts
  * import { logisticMap } from 'omai-engine/dynamics'
@@ -136,6 +137,7 @@ export function logisticMap(r: number): IteratedMap {
  *
  * @param mu - The slope (2 gives the fully chaotic tent map).
  * @returns The map.
+ * @index function The tent map x -> mu min(x, 1 - x).
  * @example
  * ```ts
  * import { tentMap } from 'omai-engine/dynamics'
@@ -186,6 +188,7 @@ export function sineMap(r: number): IteratedMap {
  * @param b - Default 0.3.
  * @returns The map on states `[2]`.
  * @concept henon-map
+ * @index function Hénon map.
  * @example
  * ```ts
  * import { henonMap } from 'omai-engine/dynamics'
@@ -275,6 +278,7 @@ export function cliffordMap(a = -1.4, b = 1.6, c = 1, d = 0.7): IteratedMap {
  * @param u - The dissipation parameter (default 0.9).
  * @returns The map on states `[2]`.
  * @concept strange-attractors
+ * @index function The Ikeda map of a laser in a ring cavity.
  * @example
  * ```ts
  * import { ikedaMap } from 'omai-engine/dynamics'
@@ -320,6 +324,7 @@ export function ikedaMap(u = 0.9): IteratedMap {
  * @param k - The kick strength K.
  * @returns The map on states `[theta, p]`.
  * @concept standard-map
+ * @index function Chirikov's standard map p -> p + K sin(theta).
  * @example
  * ```ts
  * import { standardMap } from 'omai-engine/dynamics'
@@ -350,6 +355,7 @@ export function standardMap(k: number): IteratedMap {
  * @param omega - The bare winding number.
  * @param k - The nonlinearity (the map is invertible for K <= 1).
  * @returns The map.
+ * @index function Sine circle map.
  * @example
  * ```ts
  * import { circleMap } from 'omai-engine/dynamics'
@@ -421,6 +427,7 @@ export function orbitAlgorithm(
  * @param options - Count, transient and tracing.
  * @returns The orbit.
  * @concept orbit
+ * @index function The orbit of a map.
  * @example
  * ```ts
  * import { logisticMap, orbit } from 'omai-engine/dynamics'
@@ -480,6 +487,7 @@ function kernelOrbit(kernel: MapKernel, start: Value, n: number, transient: numb
  * @param n - Iterations.
  * @returns The polyline vertices.
  * @concept cobweb-plot
+ * @index function The cobweb diagram of a 1-D map.
  * @example
  * ```ts
  * import { cobweb, logisticMap } from 'omai-engine/dynamics'
@@ -518,6 +526,7 @@ export function cobweb(map: IteratedMap, x0: number, n: number): [number, number
  * kept.
  * @returns Parallel arrays of parameter and point.
  * @concept bifurcation-diagram
+ * @index function A bifurcation diagram: for each parameter, the points visited after a transient.
  * @example
  * ```ts
  * import { bifurcationDiagram, logisticMap } from 'omai-engine/dynamics'
@@ -557,6 +566,7 @@ export function bifurcationDiagram(
  * @param options - Iterations (default 10000), transient (default 100) and how many exponents (default all).
  * @returns The exponents, largest first.
  * @concept lyapunov-exponent
+ * @index function The Lyapunov exponents of a map by Benettin's QR method.
  * @example
  * ```ts
  * import { lyapunovExponents, logisticMap } from 'omai-engine/dynamics'

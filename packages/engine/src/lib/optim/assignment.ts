@@ -49,6 +49,7 @@ export interface HungarianState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when a row cannot be assigned (all its feasible columns taken).
  * @concept assignment-problem
+ * @index algorithm Hungarian assignment algorithm.
  * @example
  * ```ts
  * import { hungarianAlgorithm } from 'omai-engine/optim'
@@ -216,6 +217,7 @@ export interface AuctionState {
  * @returns The algorithm (on the padded square problem).
  * @concept assignment-problem
  * @reference D. P. Bertsekas, The auction algorithm: a distributed relaxation method for the assignment problem (1988).
+ * @index algorithm Auction algorithm for the assignment problem.
  * @example
  * ```ts
  * import { auctionAlgorithm } from 'omai-engine/optim'
@@ -383,6 +385,7 @@ export interface GaleShapleyState {
  * @param receiverPrefs - For each receiver, proposers in decreasing preference.
  * @returns The algorithm.
  * @concept stable-matching
+ * @index algorithm Gale-Shapley stable matching.
  * @example
  * ```ts
  * import { galeShapleyAlgorithm } from 'omai-engine/optim'

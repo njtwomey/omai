@@ -94,6 +94,7 @@ const box = (d: number, lo: number, hi: number): [number, number][] => Array.fro
  *
  * @param dim - The dimension (default 2).
  * @returns The test function.
+ * @index dataset Rosenbrock test function.
  * @example
  * ```ts
  * import { rosenbrock } from 'omai-engine/datasets'
@@ -116,6 +117,7 @@ export function rosenbrock(dim = 2): TestFunction {
  * Himmelblau's function `(x² + y - 11)² + (x + y² - 7)²`, with four global minima of value 0.
  *
  * @returns The test function.
+ * @index dataset Himmelblau test function.
  * @example
  * ```ts
  * import { himmelblau } from 'omai-engine/datasets'
@@ -147,6 +149,7 @@ export function himmelblau(): TestFunction {
  * Beale's function `(1.5 - x + xy)² + (2.25 - x + xy²)² + (2.625 - x + xy³)²`, minimised at `(3, 0.5)` with value 0.
  *
  * @returns The test function.
+ * @index dataset Beale test function.
  * @example
  * ```ts
  * import { beale } from 'omai-engine/datasets'
@@ -170,6 +173,7 @@ export function beale(): TestFunction {
  *
  * @param dim - The dimension (default 2).
  * @returns The test function.
+ * @index dataset Rastrigin test function.
  * @example
  * ```ts
  * import { rastrigin } from 'omai-engine/datasets'
@@ -187,6 +191,7 @@ export function rastrigin(dim = 2): TestFunction {
  *
  * @param dim - The dimension (default 2).
  * @returns The test function.
+ * @index dataset Ackley test function.
  * @example
  * ```ts
  * import { ackley } from 'omai-engine/datasets'
@@ -209,6 +214,7 @@ export function ackley(dim = 2): TestFunction {
  * hyperparameter-optimisation benchmark.
  *
  * @returns The test function.
+ * @index dataset Branin test function.
  * @example
  * ```ts
  * import { branin } from 'omai-engine/datasets'
@@ -262,6 +268,7 @@ export interface ForresterOptions {
  *
  * @param options - The fidelity and the low-fidelity constants.
  * @returns The test function, of dimension 1.
+ * @index dataset Forrester one-dimensional test function.
  * @example
  * ```ts
  * import { forrester } from 'omai-engine/datasets'
@@ -294,6 +301,7 @@ export function forrester(options: ForresterOptions = {}): TestFunction {
  * evenly spaced minima under a slowly varying trend, the global one at `x = 0.548563` with value `-0.869011`.
  *
  * @returns The test function, of dimension 1.
+ * @index dataset Gramacy-Lee one-dimensional test function.
  * @example
  * ```ts
  * import { gramacyLee } from 'omai-engine/datasets'
@@ -347,6 +355,7 @@ export interface QuadraticOptions {
  *
  * @param options - Dimension, condition number, rotation key and centre.
  * @returns The test function and its Hessian matrix.
+ * @index dataset Convex quadratic bowl.
  * @example
  * ```ts
  * import { quadraticBowl } from 'omai-engine/datasets'

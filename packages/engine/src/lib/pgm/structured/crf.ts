@@ -616,6 +616,7 @@ export interface CrfTrainingOptions extends CrfPenalty {
  * @param options - Penalties, optimiser and stopping tolerance.
  * @returns The algorithm.
  * @concept conditional-random-fields
+ * @index algorithm Linear-chain CRF training, stepped by solver.
  * @example
  * ```ts
  * import { linearChainCrf, crfTrainingAlgorithm } from 'omai-engine/pgm'

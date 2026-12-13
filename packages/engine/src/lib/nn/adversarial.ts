@@ -298,6 +298,7 @@ function fooled(logits: Value, y: Value, targeted: boolean): boolean[] {
  * @param options - As {@link pgd}; `steps` is the number of steps the run takes.
  * @returns The algorithm.
  * @concept adversarial-examples
+ * @index algorithm Projected gradient descent adversarial attack.
  * @example
  * ```ts
  * import { pgdAlgorithm } from 'omai-engine/nn'
@@ -444,6 +445,7 @@ export const carliniWagnerContract: Contract<CarliniWagnerState, CarliniWagnerPa
  * @param options - The constant c, the confidence kappa, steps, optimiser or learning rate.
  * @returns The algorithm; it is done after `steps` steps.
  * @concept adversarial-examples
+ * @index algorithm Carlini-Wagner adversarial attack.
  * @example
  * ```ts
  * import { carliniWagnerAlgorithm } from 'omai-engine/nn'
@@ -642,6 +644,7 @@ export const deepFoolContract: Contract<DeepFoolState, DeepFoolPath> = defineCon
  * @param options - Iteration cap, overshoot and the data range.
  * @returns The algorithm; it is done when every input is fooled or after `steps` steps.
  * @concept adversarial-examples
+ * @index algorithm DeepFool adversarial attack.
  * @example
  * ```ts
  * import { deepFoolAlgorithm } from 'omai-engine/nn'
@@ -899,6 +902,7 @@ export const squareContract: Contract<SquareState, SquarePath> = defineContract(
  * @param options - Radius, query budget, range and key.
  * @returns The algorithm; it is done when every input is fooled or the budget is spent.
  * @concept adversarial-examples
+ * @index algorithm Square black-box adversarial attack.
  * @example
  * ```ts
  * import { squareAlgorithm } from 'omai-engine/nn'

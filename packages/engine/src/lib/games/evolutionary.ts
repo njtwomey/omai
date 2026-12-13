@@ -236,6 +236,7 @@ function integration(
  * @returns The algorithm; it is done at the last time point.
  * @throws OmaiError with code `shape` for a non-square matrix or an initial state of the wrong length.
  * @concept replicator-dynamics
+ * @index algorithm Replicator dynamics of a symmetric game.
  * @example
  * ```ts
  * import { replicatorDynamicsAlgorithm } from 'omai-engine/games'
@@ -296,6 +297,7 @@ export function replicatorDynamics(
  * @returns The algorithm; it is done at the last time point.
  * @throws OmaiError with code `value` for a game with other than two players, `shape` for a wrong initial state.
  * @concept replicator-dynamics
+ * @index algorithm Two-population replicator dynamics.
  * @example
  * ```ts
  * import { asymmetricReplicatorDynamicsAlgorithm, prisonersDilemma } from 'omai-engine/games'
@@ -390,6 +392,7 @@ export interface ProjectedReplicatorState {
  * @param options - Step size, floor and initial strategies.
  * @returns The algorithm; each step is one Euler step.
  * @concept replicator-dynamics
+ * @index algorithm Projected replicator dynamics.
  * @example
  * ```ts
  * import { projectedReplicatorDynamicsAlgorithm, rockPaperScissors } from 'omai-engine/games'

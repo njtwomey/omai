@@ -856,6 +856,7 @@ function primeValuations(primes: readonly string[], variables: readonly string[]
  * @returns The algorithm.
  * @throws OmaiError with code `value` for more than 16 variables.
  * @concept normal-forms
+ * @index algorithm Quine-McCluskey minimisation.
  * @example
  * ```ts
  * import { parseFormula, primesOf, quineMcCluskeyAlgorithm } from 'omai-engine/logic'

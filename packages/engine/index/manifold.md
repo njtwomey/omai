@@ -7,8 +7,17 @@ Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF
 - function `coRankingCurves`: Trustworthiness, continuity and R_NX at every K from one co-ranking matrix. `src/lib/manifold/quality.ts:206` `omai-engine/manifold`
 - function `intrinsicDimension`: Intrinsic dimension by TwoNN, maximum likelihood or correlation dimension. `src/lib/manifold/intrinsic-dimension.ts:201` `omai-engine/manifold`
 
+- estimator `diffusionMap`: Diffusion map embedding. `src/lib/manifold/spectral.ts:138` `omai-engine/manifold`
 - estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:96` `omai-engine/manifold`
-- estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:277` `omai-engine/manifold`
-- estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:207` `omai-engine/manifold`
+- estimator `locallyLinearEmbedding`: Locally linear embedding. `src/lib/manifold/lle.ts:73` `omai-engine/manifold`
+- estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:279` `omai-engine/manifold`
+- estimator `pacmap`: PaCMAP two-dimensional embedding. `src/lib/manifold/pacmap.ts:379` `omai-engine/manifold`
+- estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:208` `omai-engine/manifold`
+- estimator `spectralEmbedding`: Laplacian eigenmaps. `src/lib/manifold/spectral.ts:45` `omai-engine/manifold`
+- estimator `trimap`: TriMap embedding from triplets. `src/lib/manifold/trimap.ts:385` `omai-engine/manifold`
 - estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:649` `omai-engine/manifold`
 - estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:345` `omai-engine/manifold`
+
+- algorithm `classicalMdsAlgorithm`: Classical multidimensional scaling. `src/lib/manifold/mds.ts:224` `omai-engine/manifold`
+- algorithm `smacofAlgorithm`: Metric MDS by SMACOF. `src/lib/manifold/mds.ts:142` `omai-engine/manifold`
+- algorithm `somAlgorithm`: Self-organising map. `src/lib/manifold/som.ts:61` `omai-engine/manifold`

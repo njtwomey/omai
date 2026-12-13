@@ -661,6 +661,7 @@ export const svc: IterativeEstimator<SvcHyper, SvcState, SvcParams, SvcVerbs, Sv
 /**
  * The nu form of {@link svc} (scikit-learn's `NuSVC`).
  *
+ * @index estimator nu-support vector classification.
  * @example
  * ```ts
  * import { nuSvc } from 'omai-engine/svm'

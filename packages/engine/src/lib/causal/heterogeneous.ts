@@ -73,6 +73,7 @@ const readX = (x: TensorLike, d: number, who: string): Float64Array => {
  * @param data - Covariates, treatment and outcome.
  * @param options - The base learner (`outcome`), `binaryOutcome` and key.
  * @returns The CATE model.
+ * @index function The S-learner.
  * @example
  * ```ts
  * import { sLearner } from 'omai-engine/causal'
@@ -134,6 +135,7 @@ function armModel(
  * @param data - Covariates, treatment and outcome.
  * @param options - The base learner (`outcome`), `binaryOutcome` and key.
  * @returns The CATE model.
+ * @index function The T-learner: an outcome model per arm, the effect their difference.
  * @example
  * ```ts
  * import { tLearner } from 'omai-engine/causal'
@@ -166,6 +168,7 @@ export function tLearner(data: CausalData, options: MetaOptions = {}): CateModel
  * @param data - Covariates, treatment and outcome.
  * @param options - The outcome learner, the final-stage `effect` learner, the propensity learner and key.
  * @returns The CATE model.
+ * @index function The X-learner.
  * @example
  * ```ts
  * import { xLearner } from 'omai-engine/causal'
@@ -211,6 +214,7 @@ export function xLearner(data: CausalData, options: MetaOptions = {}): CateModel
  * @param data - Covariates, treatment and outcome.
  * @param options - Nuisance learners, the `effect` learner (must accept sample weights), `folds` and key.
  * @returns The CATE model.
+ * @index function The R-learner.
  * @example
  * ```ts
  * import { rLearner } from 'omai-engine/causal'
@@ -245,6 +249,7 @@ export function rLearner(data: CausalData, options: MetaOptions = {}): CateModel
  * @param data - Covariates, treatment and outcome.
  * @param options - Nuisance learners, the `effect` learner, `folds` and key.
  * @returns The CATE model.
+ * @index function The doubly robust DR-learner.
  * @example
  * ```ts
  * import { drLearner } from 'omai-engine/causal'

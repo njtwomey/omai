@@ -239,6 +239,7 @@ const voteOf = (weak: readonly WeakClassifier[], value: (f: HaarFeature) => numb
  * @param options - The feature pool.
  * @returns The algorithm (converging when a stump separates the samples).
  * @concept boosting
+ * @index algorithm AdaBoost over Haar features (Viola-Jones).
  * @example
  * ```ts
  * import { adaBoostAlgorithm } from 'omai-engine/vision'
@@ -344,6 +345,7 @@ export interface TrainCascadeOptions extends AdaBoostOptions {
  * @param options - Stage sizes, detection rate, feature pool and tracing.
  * @returns The cascade.
  * @concept boosting
+ * @index function Train an attentional cascade.
  * @example
  * ```ts
  * import { trainCascade } from 'omai-engine/vision'
@@ -446,6 +448,7 @@ export interface DetectMultiScaleOptions {
  * @param options - Scale factor, step, scale range and merge overlap.
  * @returns Boxes `[x1, y1, x2, y2]` and their margins, best first.
  * @concept object-detection
+ * @index function Detect objects with a cascade at every position and scale.
  * @example
  * ```ts
  * import { detectMultiScale, trainCascade } from 'omai-engine/vision'

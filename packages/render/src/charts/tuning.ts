@@ -52,6 +52,7 @@ const objectiveLabel = (study: Study, options: StudyChartOptions): string =>
  * @param study - The study.
  * @param options - Objective and colour mode.
  * @returns The layers: the trials, then the running best.
+ * @index function Optimisation history of a study.
  * @example
  * ```ts
  * import { createStudy } from 'omai-engine/tune'
@@ -115,6 +116,7 @@ export function historyChart(study: Study, options: StudyChartOptions = {}): ECh
  * @param importances - Importance by parameter.
  * @param options - Figure, title, colour mode and how many parameters to show (default all).
  * @returns The ECharts option.
+ * @index function Hyperparameter-importance bars of a study.
  * @example
  * ```ts
  * import { importanceChart } from 'omai-render/charts'
@@ -181,6 +183,7 @@ function parameterAxis(study: Study, path: string): AxisSpec {
  * @param study - The study.
  * @param options - Figure, title, objective, label, log axis and which parameters (default all).
  * @returns The ECharts option, one panel per parameter.
+ * @index function Slice plots of a study's trials.
  * @example
  * ```ts
  * import { createStudy } from 'omai-engine/tune'
@@ -242,6 +245,7 @@ export function sliceChart(
  * @param options - Figure, title, objective, label, the surrogate's grid size (default 24) and contour levels (default 8).
  * @returns The ECharts option.
  * @throws OmaiError with code `value` for unknown parameters or fewer than two trials with both.
+ * @index function Contour of a study's objective over two parameters.
  * @example
  * ```ts
  * import { createStudy } from 'omai-engine/tune'
@@ -317,6 +321,7 @@ export function contourChart(
  * @param study - The study.
  * @param options - Figure, title, label, log axis and the step axis's name (default `step`).
  * @returns The ECharts option.
+ * @index function Intermediate values of every trial.
  * @example
  * ```ts
  * import { createStudy } from 'omai-engine/tune'

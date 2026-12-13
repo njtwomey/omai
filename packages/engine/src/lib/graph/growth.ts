@@ -130,6 +130,7 @@ export interface EdgeByEdgeState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for fewer than two nodes or `maxEdges` beyond the number of pairs.
  * @concept growing-networks
+ * @index algorithm Grow an Erdős-Rényi graph edge by edge.
  * @example
  * ```ts
  * import { edgeByEdgeAlgorithm, growthGraph } from 'omai-engine/graph'
@@ -204,6 +205,7 @@ export interface AttachmentState {
  * @returns The algorithm; it completes when the graph has n nodes.
  * @throws OmaiError with code `value` unless 1 <= m < n, or for an unknown rule.
  * @concept growing-networks
+ * @index algorithm Barabási-Albert preferential attachment.
  * @example
  * ```ts
  * import { growthGraph, preferentialAttachmentAlgorithm } from 'omai-engine/graph'
@@ -314,6 +316,7 @@ export interface RewiringState {
  * @returns The algorithm; it completes after all n k / 2 lattice edges are considered.
  * @throws OmaiError with code `value` unless 2 <= k < n with k even and p in [0, 1].
  * @concept small-world-networks
+ * @index algorithm Watts-Strogatz small-world rewiring.
  * @example
  * ```ts
  * import { rewiringAlgorithm } from 'omai-engine/graph'
@@ -467,6 +470,7 @@ export interface BlockGrowthState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for shares that do not sum to 1 or a matrix of the wrong shape or range.
  * @concept growing-networks
+ * @index algorithm Grow a stochastic block model node by node.
  * @example
  * ```ts
  * import { blockGrowthAlgorithm } from 'omai-engine/graph'

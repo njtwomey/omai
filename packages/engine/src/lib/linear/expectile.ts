@@ -310,6 +310,7 @@ function tableOf(par: ExpectileParams, fitIntercept: boolean): CoefficientTable 
  * @param hyper - `tau`, `alpha`, `fitIntercept`, `tol`, `maxIter`, `solver`.
  * @returns The estimator.
  * @reference W. K. Newey and J. L. Powell, Asymmetric least squares estimation and testing, Econometrica 55 (1987).
+ * @index estimator Linear expectile regression.
  * @example
  * ```ts
  * import { expectileRegressor } from 'omai-engine/linear'

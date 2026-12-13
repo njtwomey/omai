@@ -79,6 +79,7 @@ export function resume<S>(
  * @param options - The original seed or key.
  * @returns The state at `step`.
  * @throws OmaiError with code `value` when no checkpoint at or before `step` exists.
+ * @index function Reconstruct the state of a recorded run at any step.
  * @example
  * ```ts
  * import { seek, type Algorithm } from 'omai-engine/trace'

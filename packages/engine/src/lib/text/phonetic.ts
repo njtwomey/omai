@@ -31,6 +31,7 @@ const SOUNDEX_CODES: Readonly<Record<string, string>> = {
  * @param word - The word.
  * @returns The four-character code (empty for an empty word).
  * @concept phonetic-encoding
+ * @index function American Soundex as jellyfish computes it.
  * @example
  * ```ts
  * import { soundex } from 'omai-engine/text'
@@ -67,6 +68,7 @@ const isIey = (c: string | undefined): boolean => c === 'I' || c === 'E' || c ==
  * @param word - The word (or words separated by spaces).
  * @returns The code, in upper case.
  * @concept phonetic-encoding
+ * @index function Metaphone as jellyfish implements it.
  * @example
  * ```ts
  * import { metaphone } from 'omai-engine/text'

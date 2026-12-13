@@ -75,6 +75,7 @@ export function polarisation(s: BoidsState): number {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive count, world, radius or speed range.
  * @concept flocking
+ * @index algorithm Reynolds' boids flocking.
  * @example
  * ```ts
  * import { boidsAlgorithm } from 'omai-engine/dynamics'

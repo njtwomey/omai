@@ -17,6 +17,7 @@ const MARGIN_FIGURE = { aspect: 1.75 } as const
  *
  * @param props - The record, rows, labels, columns and surface, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: SVM margin and support vectors.
  */
 export function MarginView(
   props: RecordViewProps<MarginRecord> & Omit<MarginViewOptions, 'mode' | 'figure'> & PlayerViewProps,

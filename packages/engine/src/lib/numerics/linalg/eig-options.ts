@@ -119,6 +119,7 @@ export const eigenIterations: OptionTable<EigenIterationMethod, EigenIterationPr
  * @returns The algorithm; its state is an {@link EigenIterationState}.
  * @throws OmaiError with code `shape` for a matrix that is not square.
  * @concept eigenvalues
+ * @index algorithm Eigenvalue iteration as configured.
  * @example
  * ```ts
  * import { eigenIteration } from 'omai-engine/numerics/linalg'

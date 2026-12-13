@@ -65,6 +65,7 @@ export interface PlaybackController {
  * @param onFrames - Called with the frames due (the latest callback is used, so it may close over fresh state).
  * @param cap - The most frames due in one tick (default 4), so a tab back from the background does not race ahead; a
  *   caller that can skip frames cheaply passes more, so a slow frame does not slow the clock.
+ * @index function React hook: frame ticks from the animation clock while playing.
  */
 export function useTicker(playing: boolean, fps: number, onFrames: (n: number) => void, cap = 4): void {
   const callback = useRef(onFrames)

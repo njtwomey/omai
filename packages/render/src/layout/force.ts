@@ -144,6 +144,7 @@ export function forceLayout(graph: LayoutGraph, options: ForceOptions = {}): For
  * @param options - The radius (default enough for the nodes to sit apart: `gap` pixels, default 12, between neighbours of
  * the widest size) and margin.
  * @returns The layout.
+ * @index function Graph layout with nodes on a circle.
  * @example
  * ```ts
  * import { circularLayout } from 'omai-render/layout'
@@ -174,6 +175,7 @@ export function circularLayout(
  * @param graph - The graph (undirected).
  * @param options - The drawing's size (default 400) and margin.
  * @returns The layout.
+ * @index function Graph layout from Laplacian eigenvectors.
  * @example
  * ```ts
  * import { spectralLayout } from 'omai-render/layout'

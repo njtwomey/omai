@@ -304,6 +304,7 @@ function combine(name: 'sum' | 'product', kernels: readonly Kernel[]): Kernel {
  * @param kernels - The terms (at least one).
  * @returns The sum kernel.
  * @concept kernel-algebra
+ * @index function Sum of kernels.
  * @example
  * ```ts
  * import { constantKernel, linearKernel, sumKernel } from 'omai-engine/kernels'
@@ -322,6 +323,7 @@ export function sumKernel(...kernels: readonly Kernel[]): Kernel {
  * @param kernels - The factors (at least one).
  * @returns The product kernel.
  * @concept kernel-algebra
+ * @index function Product of kernels.
  * @example
  * ```ts
  * import { constantKernel, linearKernel, productKernel } from 'omai-engine/kernels'
@@ -341,6 +343,7 @@ export function productKernel(...kernels: readonly Kernel[]): Kernel {
  * @param outputScale - The variance s (default 1).
  * @returns The scaled kernel.
  * @concept kernel-algebra
+ * @index function A kernel scaled by an output variance, s k(x, y).
  * @example
  * ```ts
  * import { rbfKernel, scaleKernel } from 'omai-engine/kernels'

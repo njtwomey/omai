@@ -222,6 +222,7 @@ export function makePointMass(
  * (the suite integrates MuJoCo's). Observations are `[x, y, vx, vy, gx, gy]`; `make` truncates at 1000 steps.
  *
  * @concept environments
+ * @index structure Point-mass control environment.
  * @example
  * ```ts
  * import { pointMass } from 'omai-engine/environments'
@@ -453,6 +454,7 @@ export function makeReacher2d(
  * minus the target. No joint limits. `make` truncates at 50 steps.
  *
  * @concept environments
+ * @index structure Two-link reaching environment.
  * @example
  * ```ts
  * import { reacher2d } from 'omai-engine/environments'
@@ -649,6 +651,7 @@ export function makeDoubleIntegrator(
  * default); no terminal state; `make` truncates at 200 steps. LQR on {@link doubleIntegratorMatrices} is optimal.
  *
  * @concept environments
+ * @index structure Double-integrator control environment.
  * @example
  * ```ts
  * import { doubleIntegrator } from 'omai-engine/environments'
@@ -865,6 +868,7 @@ export function makePlanarQuadrotor(
  * truncates at 300 steps. Hovering at `u = m g / 2` per rotor is an equilibrium.
  *
  * @concept environments
+ * @index structure Planar quadrotor control environment.
  * @example
  * ```ts
  * import { planarQuadrotor } from 'omai-engine/environments'
@@ -1096,6 +1100,7 @@ export function makeCartDoublePendulum(
  * track ends them. `make` truncates at 1000 steps.
  *
  * @concept environments
+ * @index structure Cart with a double pendulum.
  * @example
  * ```ts
  * import { cartDoublePendulum } from 'omai-engine/environments'

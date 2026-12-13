@@ -66,6 +66,7 @@ export const smoothingModels: Readonly<Record<string, EtsSpec>> = {
  *
  * @param period - The seasonal period.
  * @returns The specification.
+ * @index function Holt-Winters with additive seasonality of the given period: ETS(A, A, A).
  * @example
  * ```ts
  * import { holtWintersAdditive } from 'omai-engine/timeseries'
@@ -81,6 +82,7 @@ export function holtWintersAdditive(period: number): EtsSpec {
  *
  * @param period - The seasonal period.
  * @returns The specification.
+ * @index function Holt-Winters with multiplicative seasonality of the given period: ETS(M, A, M).
  * @example
  * ```ts
  * import { holtWintersMultiplicative } from 'omai-engine/timeseries'
@@ -251,6 +253,7 @@ export interface EtsState {
  * @param spec - The structure.
  * @param params - Smoothing parameters and initial states.
  * @returns The algorithm; it is done after the last observation.
+ * @index algorithm Exponential smoothing (ETS) filtering.
  * @example
  * ```ts
  * import { etsAlgorithm } from 'omai-engine/timeseries'
@@ -545,6 +548,7 @@ export interface EtsForecast {
  * @param steps - How many steps ahead.
  * @param levels - Interval levels (default `[0.95]`).
  * @returns The forecast.
+ * @index function Forecast steps ahead.
  * @example
  * ```ts
  * import { etsForecast } from 'omai-engine/timeseries'
@@ -620,6 +624,7 @@ export function etsForecast(fit: EtsFit, steps: number, levels: readonly number[
  * @param paths - The number of paths.
  * @param key - The random key.
  * @returns The paths, `[path][step]`.
+ * @index function Sample paths of an ETS model from its final state.
  * @example
  * ```ts
  * import { etsSimulate } from 'omai-engine/timeseries'

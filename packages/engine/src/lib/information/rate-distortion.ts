@@ -37,6 +37,7 @@ export interface RateDistortionState {
  * @param options - Tolerance on the change of q (default 1e-12).
  * @returns The algorithm.
  * @concept rate-distortion
+ * @index algorithm Rate-distortion point by Blahut's algorithm.
  * @example
  * ```ts
  * import { rateDistortionAlgorithm } from 'omai-engine/information'
@@ -129,6 +130,7 @@ export interface RateDistortionPoint {
  * @returns The rate, distortion, test channel, reproduction distribution and whether the iteration settled (the point
  *   is a valid upper bound on R at its distortion either way).
  * @concept rate-distortion
+ * @index function A point on the rate-distortion curve.
  * @example
  * ```ts
  * import { binaryEntropy, rateDistortion } from 'omai-engine/information'

@@ -113,6 +113,7 @@ export function pyrUp(x: TensorLike, size?: readonly [number, number]): Tensor {
  * @param maxLevel - Levels below the image.
  * @returns The levels, finest first.
  * @concept image-pyramid
+ * @index function The Gaussian pyramid (cv2.buildPyramid): the image and maxLevel successive pyrDown reductions.
  * @example
  * ```ts
  * import { buildPyramid } from 'omai-engine/vision'
@@ -199,6 +200,7 @@ export function reconstructLaplacian(pyramid: readonly TensorLike[]): Tensor {
  * @param levels - Pyramid levels (default 4).
  * @returns The blend.
  * @concept image-blending
+ * @index function Multiresolution blending.
  * @example
  * ```ts
  * import { pyramidBlend } from 'omai-engine/vision'

@@ -232,6 +232,7 @@ export function ellipord(spec: FilterSpec): FilterOrder {
  * @returns The design.
  * @throws OmaiError with code `value` for an invalid specification.
  * @concept filter-specification
+ * @index function Design the minimum-order IIR filter meeting a specification.
  * @example
  * ```ts
  * import { iirdesign } from 'omai-engine/signal'

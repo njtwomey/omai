@@ -228,6 +228,7 @@ export function coveringModel(data: LearnData, s: CoveringState, options: Coveri
  * @param options - The learner, heuristic, beam width, rule length, significance level and limits.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a beam width, length or alpha out of range.
+ * @index algorithm Sequential covering rule learning (CN2, PRISM).
  * @example
  * ```ts
  * import { coveringAlgorithm } from 'omai-engine/rules'

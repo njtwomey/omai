@@ -30,6 +30,7 @@ const H = 300
  * @param clip - The clip.
  * @param onTime - Called with the time in seconds as the clip plays (and at its end).
  * @returns Whether it plays, whether the browser can, and the play and stop functions.
+ * @index function React hook: play an audio clip and report its time.
  */
 export function useClipPlayback(
   clip: AudioClip,
@@ -92,6 +93,7 @@ export function useClipPlayback(
  *
  * @param props - The record, the step, the callback and the frame settings.
  * @returns The figure.
+ * @index function React component: audio clip with playhead.
  */
 export function AudioView(props: AudioViewProps): ReactElement {
   const { record, step = 0, onStep } = props

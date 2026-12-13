@@ -167,6 +167,7 @@ export interface ArmaFilterResult {
  * @param ar - The autoregressive coefficients.
  * @param ma - The moving-average coefficients.
  * @returns The filter output.
+ * @index function The Kalman filter of the Harvey form of an ARMA.
  * @example
  * ```ts
  * import { armaFilter } from 'omai-engine/timeseries'
@@ -291,6 +292,7 @@ export interface StateForecast {
  * @param sigma2 - The innovation variance.
  * @param steps - The number of steps.
  * @returns Means and variances.
+ * @index function Forecast a linear Gaussian state-space form with one source of noise.
  * @example
  * ```ts
  * import { forecastStateSpace } from 'omai-engine/timeseries'

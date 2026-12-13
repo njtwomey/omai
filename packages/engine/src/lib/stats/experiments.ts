@@ -132,6 +132,7 @@ function parseBinaryTreatment(
  * @param options - Optional binary `treatment` vector, fixed `theta`, `alternative`, and confidence `level`.
  * @returns CUPED coefficient `theta`, `correlation`, `varianceReduction`, `adjustedOutcomes`, and (when `treatment` is given) `ate`, `unadjustedAte`, and `test`.
  * @throws OmaiError with code `shape` or `value` if inputs have mismatched lengths or fewer than 2 observations.
+ * @index function CUPED variance reduction for experiments.
  * @example
  * ```ts
  * import { cuped } from 'omai-engine/stats'
@@ -667,6 +668,7 @@ function singleGroupRatioMoments(
  * @param options - Optional binary `treatment` vector, `nullValue`, `alternative`, and `level`.
  * @returns Ratio estimate, delta-method variance and SE, user-level linearized scores, and hypothesis test.
  * @throws OmaiError with code `shape` or `value` if $\bar{X} = 0$ or inputs have fewer than 2 users.
+ * @index function Delta-method estimate for a ratio metric.
  * @example
  * ```ts
  * import { deltaMethodRatio } from 'omai-engine/stats'

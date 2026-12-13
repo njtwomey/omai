@@ -372,6 +372,7 @@ function applyDirection(
  * @param options - The features, policies, step size, discount, lambda and trace kind, and the update rule.
  * @returns The agent; the value of an observation is `featureValue(state.w, options.features.features(observation))`.
  * @concept temporal-difference-learning
+ * @index agent Semi-gradient TD(lambda) with linear features.
  * @example
  * ```ts
  * import { oneHotFeatures, semiGradientTd } from 'omai-engine/agents'
@@ -456,6 +457,7 @@ export interface GradientTdOptions<O> extends LinearPredictionOptions<O> {
  * @param options - The features, policies, step sizes, discount and variant.
  * @returns The agent.
  * @concept temporal-difference-learning
+ * @index agent Gradient-TD with linear features.
  * @example
  * ```ts
  * import { gradientTd, oneHotFeatures } from 'omai-engine/agents'
@@ -515,6 +517,7 @@ export interface EmphaticTdOptions<O> extends LinearPredictionOptions<O> {
  * @param options - The features, policies, step size, discount, lambda and interest.
  * @returns The agent.
  * @concept temporal-difference-learning
+ * @index agent Emphatic TD(lambda).
  * @example
  * ```ts
  * import { emphaticTd, oneHotFeatures } from 'omai-engine/agents'
@@ -684,6 +687,7 @@ export interface LinearSarsaState {
  * @param options - The features, step size, discount, exploration, lambda and trace kind.
  * @returns The agent.
  * @concept sarsa
+ * @index agent Semi-gradient SARSA with linear features.
  * @example
  * ```ts
  * import { actionTileFeatures, semiGradientSarsa, tileCoder } from 'omai-engine/agents'

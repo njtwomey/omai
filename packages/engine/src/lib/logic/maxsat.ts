@@ -401,6 +401,7 @@ function checkMaxSat(p: MaxSatProblem): void {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for an invalid literal or a non-positive weight.
  * @concept satisfiability
+ * @index algorithm Weighted partial MaxSAT.
  * @example
  * ```ts
  * import { maxsatAlgorithm } from 'omai-engine/logic'

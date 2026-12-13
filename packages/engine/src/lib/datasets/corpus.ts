@@ -95,6 +95,7 @@ function ldaLogLikelihood(
  * grid, easy to see). Each document has Dirichlet topic proportions, a Poisson length and topic-then-word draws. The
  * truth has the topics, the proportions, every token's topic and the log-likelihood; labels are dominant topics.
  *
+ * @index dataset Topic-model corpus with true topics.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -254,6 +255,7 @@ export const naiveBayesCorpus: DatasetGenerator<CorpusData> = {
  * Gaussian random walks across `slices` time slices, and each slice has its own LDA documents. Labels are the time
  * slice of each document; the truth has the topics of every slice.
  *
+ * @index dataset Corpus whose topics drift over time.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -437,6 +439,7 @@ export function parseTinyShakespeare(bytes: Uint8Array): CorpusData {
 /**
  * Tiny Shakespeare as a remote asset (1.1 MB) pinned by its SHA-256.
  *
+ * @index dataset Tiny Shakespeare text.
  * @example
  * ```ts
  * import { tinyShakespeare } from 'omai-engine/datasets'
@@ -584,6 +587,7 @@ export const nearDuplicateCorpus: DatasetGenerator<CorpusData> = {
  * Dirichlet draws that are sparse when `sparsity` is small. The truth has the initial, transition and emission
  * tables for supervised estimation or to score a tagger against the Bayes tagger (Viterbi under the true tables).
  *
+ * @index dataset Tagged sentences from a known hidden Markov model.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

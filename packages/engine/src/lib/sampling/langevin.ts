@@ -434,6 +434,7 @@ export interface SVGDOptions {
  * @throws OmaiError with code `shape` for particles that are not `[n, dim]`, and `value` for a target without a
  *   gradient or a non-positive step size.
  * @concept stein-variational-gradient-descent
+ * @index algorithm Stein variational gradient descent.
  * @example
  * ```ts
  * import { numericTarget, svgdAlgorithm } from 'omai-engine/sampling'

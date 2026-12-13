@@ -146,6 +146,7 @@ export interface ScrumpOptions extends StumpOptions {
  * @param options - AB-join series, k, normalisation, fraction, seeding and batch size.
  * @returns The algorithm.
  * @concept matrix-profile
+ * @index algorithm SCRIMP++ anytime matrix profile.
  * @example
  * ```ts
  * import { scrumpAlgorithm } from 'omai-engine/timeseries'
@@ -199,6 +200,7 @@ export function scrumpAlgorithm(tA: TensorLike, m: number, options: ScrumpOption
  * @param options - SCRIMP++ options, key and tracing.
  * @returns The matrix profile.
  * @concept matrix-profile
+ * @index function An approximate matrix profile by SCRIMP++ (exact with percentage 1).
  * @example
  * ```ts
  * import { scrump } from 'omai-engine/timeseries'

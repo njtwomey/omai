@@ -120,6 +120,7 @@ function weightedLoss(p: SuperpositionParams, x: Value, importance: Value): Valu
  * @throws OmaiError with code `value` for a non-positive number of hidden dimensions.
  * @concept superposition
  * @reference Elhage et al. (2022), Toy models of superposition.
+ * @index algorithm Train the toy model of superposition.
  * @example
  * ```ts
  * import { superpositionAlgorithm } from 'omai-engine/explain'

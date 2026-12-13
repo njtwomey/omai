@@ -435,6 +435,7 @@ export interface ProgrammingOptions extends GeneticOptions {
  * @param options - Genetic-algorithm options (mutation rate default 0.1) and depth limits.
  * @returns The algorithm.
  * @concept genetic-programming
+ * @index algorithm Genetic programming.
  * @example
  * ```ts
  * import { arithmeticPrimitives, geneticProgrammingAlgorithm } from 'omai-engine/search'

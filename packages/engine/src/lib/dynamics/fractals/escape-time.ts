@@ -123,6 +123,7 @@ function advance(set: EscapeSet, zr: number, zi: number, cr: number, ci: number,
  * @returns `n` (at least 1), or 0 if the point has not escaped within the cap.
  * @throws OmaiError with code `value` for a power below 2 or a non-positive bailout.
  * @concept escape-time-fractals
+ * @index function The escape time of one point.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'
@@ -276,6 +277,7 @@ export function escapeTimeContract(rule: EscapeRule): Contract<EscapeTimeState, 
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a power below 2, a non-positive bailout, width or pixel count.
  * @concept escape-time-fractals
+ * @index algorithm Escape-time fractal image.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'

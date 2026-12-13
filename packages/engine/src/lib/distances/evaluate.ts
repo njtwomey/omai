@@ -131,6 +131,7 @@ export function distance(
  * @returns Distances `[m, n]`, differentiable in the points where the distance is.
  * @throws OmaiError `value` for an unknown name, `shape` for points of different dimensions.
  * @concept distances
+ * @index function A named distance between every pair of rows.
  * @example
  * ```ts
  * import { pairwiseDistances } from 'omai-engine/distances'
@@ -165,6 +166,7 @@ export type MetricSlot = DistanceName | DistanceAlias | 'precomputed'
  * @returns The `n * n` distances, and `n`.
  * @throws OmaiError `shape` for a precomputed input that is not square.
  * @concept distances
+ * @index function The square matrix of distances among the rows of x.
  * @example
  * ```ts
  * import { distanceMatrix } from 'omai-engine/distances'
@@ -239,6 +241,7 @@ export function similarity(
  * @returns Similarities `[m, n]`, differentiable in the points.
  * @throws OmaiError `value` for an unknown name, `shape` for points of different dimensions.
  * @concept distances
+ * @index function A named similarity between every pair of rows.
  * @example
  * ```ts
  * import { pairwiseSimilarities } from 'omai-engine/distances'

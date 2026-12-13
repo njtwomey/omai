@@ -120,6 +120,7 @@ function forestEffect(trees: readonly CausalTreeRecord[], x: TensorLike, d: numb
  * @param data - Covariates, treatment and outcome.
  * @param options - Trees, subsample, honesty, tree size, centring learners and key.
  * @returns The algorithm; it observes the number of trees `grown`.
+ * @index algorithm Grow a causal forest, one tree per step.
  * @example
  * ```ts
  * import { causalForestAlgorithm } from 'omai-engine/causal'
@@ -276,6 +277,7 @@ export function causalForestOf(state: CausalForestState, data: CausalData): Caus
  * @param data - Covariates, treatment and outcome.
  * @param options - Trees, subsample, honesty, tree size, centring learners and key.
  * @returns The forest.
+ * @index function A causal forest, grown to the end.
  * @example
  * ```ts
  * import { causalForest } from 'omai-engine/causal'

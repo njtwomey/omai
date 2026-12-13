@@ -104,6 +104,7 @@ export function minMaxDecimate(points: readonly Point2[], buckets: number): Poin
  * @param target - About how many points to keep (default 1000).
  * @param x - The x values (default 0, 1, 2, ...).
  * @returns The kept x and y values.
+ * @index function Downsample y values against x for drawing: LTTB to about target points.
  * @example
  * ```ts
  * import { decimate } from 'omai-render/charts'

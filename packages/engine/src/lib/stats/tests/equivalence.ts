@@ -63,6 +63,7 @@ export interface TostOptions extends EquivalenceBounds {
  * @param y - Second sample, or undefined.
  * @param options - low, upp, paired, equalVar and alpha.
  * @returns The binding t statistic, the TOST p-value and the difference with its interval.
+ * @index function Two one-sided t tests of equivalence for means.
  * @example
  * ```ts
  * import { tost } from 'omai-engine/stats/tests'

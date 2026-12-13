@@ -17,6 +17,7 @@ const SEQUENCE_FIGURE = { aspect: 2.4 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: hidden-state posteriors over a sequence.
  */
 export function StateSequenceView(props: RecordViewProps<StateSequence>): ReactElement {
   const figure = useViewFigure(props.figure, SEQUENCE_FIGURE)

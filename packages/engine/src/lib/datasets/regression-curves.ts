@@ -226,6 +226,7 @@ export const sineCurve: DatasetGenerator<RegressionData> = {
  * with its coefficients in `truth.extra.coefficients` (`[intercept, slope]`), for fitting a line and watching the belief
  * about its two weights.
  *
+ * @index dataset Noisy straight line.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -260,6 +261,7 @@ export const lineData: DatasetGenerator<RegressionData> = {
  * A staircase on [0, 1]: `f(x) = floor((steps + 1) x) / steps` (clipped), a function with jumps for testing
  * smoothers and trees.
  *
+ * @index dataset Noisy staircase function.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -292,6 +294,7 @@ export const stepCurve: DatasetGenerator<RegressionData> = {
 /**
  * The sinc function `sin(pi x) / (pi x)` on [-5, 5], with Gaussian noise.
  *
+ * @index dataset Noisy sinc function.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -322,6 +325,7 @@ export const sincCurve: DatasetGenerator<RegressionData> = {
  * Donoho and Johnstone's Doppler function `sqrt(x (1 - x)) sin(2 pi (1 + e) / (x + e))`, `e = 0.05`, on [0, 1]: a
  * test of spatially adaptive smoothing.
  *
+ * @index dataset Donoho-Johnstone Doppler function.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -359,6 +363,7 @@ export const dopplerCurve: DatasetGenerator<RegressionData> = {
  * Heteroscedastic regression: `f(x) = sin(2 pi x)` with noise standard deviation `base + slope x` on [0, 1], so the
  * conditional quantiles fan out; the truth gives every quantile and `truth.extra.scale` the noise function.
  *
+ * @index dataset Regression with input-dependent noise.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -402,6 +407,7 @@ export const heteroscedastic: DatasetGenerator<RegressionData> = {
  * Laplace, Student t (3 degrees of freedom) or Gumbel, each standardised to unit variance. `truth.quantile(x, q)` is
  * exact.
  *
+ * @index dataset Curves with known conditional quantiles.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -442,6 +448,7 @@ export const quantileCurves: DatasetGenerator<RegressionData> = {
  * Piecewise-linear regression: a continuous function with `knots` breakpoints uniform on [0, 1] and slopes standard
  * normal, plus Gaussian noise; `truth.extra.knots` and `slopes` describe it.
  *
+ * @index dataset Piecewise-linear regression data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -498,6 +505,7 @@ const COMPONENTS: readonly { readonly name: string; readonly f: (t: Value) => Va
  * cosine and linear shapes, centred on [0, 1], cycling for more features) and optionally pure-noise features. The
  * truth has the regression function and each component (`truth.extra.components`), the targets of a GAM fit.
  *
+ * @index dataset Additive (GAM) data with known shape functions.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -704,6 +712,7 @@ const KAN_FUNCTIONS: Readonly<
  * represents it (`minimalWidths`) and the edges' symbolic names where they are determined (`edges`: layer, source, target
  * and function, up to the affine freedom `a f(b x + c) + d`).
  *
+ * @index dataset Regression problems from the KAN paper.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

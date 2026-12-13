@@ -142,6 +142,7 @@ export function surfaceRows(
  * @param surface - The record.
  * @param options - Mode, training rows and labels, contours, highlighted rows and row weights.
  * @returns The layers and the axes.
+ * @index function Class regions and boundaries of a classifier.
  */
 export function decisionSurfaceLayers(
   surface: DecisionSurface,
@@ -373,6 +374,7 @@ export function surfaceObjective(
  * @param surface - The record.
  * @param options - As {@link decisionSurfaceView}.
  * @returns The frames (the last is the fitted model).
+ * @index function Play a classifier's decision surface through training.
  */
 export function decisionSurfaceFrames(surface: DecisionSurface, options: SurfaceViewOptions = {}): ViewFrames {
   const steps = surface.steps ?? []
@@ -472,6 +474,7 @@ export interface PosteriorViewOptions extends ViewOptions {
  * @param grid - The record.
  * @param options - Mode, figure, axis labels, whether and in what colour to draw samples, and fixed limits.
  * @returns The ECharts option.
+ * @index function Predictive mean and bands over an input (GP, Bayesian regression).
  * @example
  * ```ts
  * import { posteriorGrid } from 'omai-engine/exposition'
@@ -674,6 +677,7 @@ export interface HyperSurfaceViewOptions extends ViewOptions {
  * @param surface - The record.
  * @param options - Mode, figure, the objective's name and a selected point.
  * @returns The ECharts option.
+ * @index function Contours of an objective over two hyperparameters.
  */
 export function hyperparameterSurfaceView(
   surface: HyperparameterSurface,

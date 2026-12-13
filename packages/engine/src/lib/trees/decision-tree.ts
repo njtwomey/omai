@@ -297,6 +297,7 @@ export function decisionTreeClassifier(
  * @param hyper - Criterion (default squared error) and the options of {@link decisionTreeClassifier}.
  * @returns The estimator.
  * @concept decision-trees
+ * @index estimator CART regression tree.
  * @example
  * ```ts
  * import { decisionTreeRegressor } from 'omai-engine/trees'
@@ -318,6 +319,7 @@ export function decisionTreeRegressor(
  * @param hyper - As {@link decisionTreeClassifier} (splitter random, maxFeatures sqrt by default).
  * @returns The estimator.
  * @concept decision-trees
+ * @index estimator One extremely randomised classification tree.
  * @example
  * ```ts
  * import { extraTreeClassifier } from 'omai-engine/trees'
@@ -340,6 +342,7 @@ export function extraTreeClassifier(hyper: Partial<DecisionTreeHyper> = {}): Tre
  * @param hyper - As {@link decisionTreeRegressor} (splitter random by default).
  * @returns The estimator.
  * @concept decision-trees
+ * @index estimator One extremely randomised regression tree.
  * @example
  * ```ts
  * import { extraTreeRegressor } from 'omai-engine/trees'

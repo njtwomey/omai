@@ -298,6 +298,7 @@ function outputsVerbs(p: OutputsParams, h: OutputsHyper): OutputsVerbs {
  * @param estimator - The base estimator.
  * @param task - Whether the outputs are class labels or numbers.
  * @returns The estimator.
+ * @index estimator One independent fit of a base estimator per output.
  * @example
  * ```ts
  * import { independentOutputs, kNeighboursRegressor } from 'omai-engine/learn'
@@ -351,6 +352,7 @@ export function outputChain(
  *
  * @param estimator - The base regressor.
  * @returns The estimator; `predict` gives `[m, T]`, `score` the mean R squared.
+ * @index estimator One regressor per target column.
  * @example
  * ```ts
  * import { multiOutputRegressor } from 'omai-engine/learn'
@@ -373,6 +375,7 @@ export function multiOutputRegressor(
  *
  * @param estimator - The base classifier.
  * @returns The estimator.
+ * @index estimator One classifier per output column.
  * @example
  * ```ts
  * import { multiOutputClassifier, kNeighboursClassifier } from 'omai-engine/learn'
@@ -396,6 +399,7 @@ export function multiOutputClassifier(
  * @param estimator - The base regressor.
  * @param options - The `order` (a permutation, or `'random'`; default the given order).
  * @returns The estimator.
+ * @index estimator A chain of regressors over several targets.
  * @example
  * ```ts
  * import { regressorChain, kNeighboursRegressor } from 'omai-engine/learn'

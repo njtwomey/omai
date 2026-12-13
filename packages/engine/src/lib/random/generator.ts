@@ -67,6 +67,7 @@ export class Generator {
  *
  * @param seed - An integer seed.
  * @returns The generator.
+ * @index function numpy-style stateful generator over a key.
  * @example
  * ```ts
  * import { defaultRng } from 'omai-engine/random'

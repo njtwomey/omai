@@ -69,6 +69,7 @@ export const mapCloudContract: Contract<MapCloudState, MapCloudPath> = defineCon
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive batch or an empty start.
  * @concept strange-attractors
+ * @index algorithm Orbit of an iterated map as an accumulating cloud.
  * @example
  * ```ts
  * import { henonMap } from 'omai-engine/dynamics'

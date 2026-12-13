@@ -185,6 +185,7 @@ function totalVariation(u: Float64Array, periodic: boolean): number {
  * @returns The algorithm; it is done when t reaches `tEnd` (or `diverged`). It logs the paths of {@link fvContract}.
  * @throws OmaiError with code `value` for a non-positive cell count or a mismatched initial condition.
  * @concept finite-volume
+ * @index algorithm Finite-volume solver for a scalar conservation law.
  * @example
  * ```ts
  * import { BURGERS, conservationLawAlgorithm } from 'omai-engine/dynamics/pde'
@@ -306,6 +307,7 @@ export function conservationLawAlgorithm(
  * @returns Snapshots with mass and total variation.
  * @throws OmaiError with code `value` for a non-positive cell count or a mismatched initial condition.
  * @concept finite-volume
+ * @index function Finite-volume solution of a scalar conservation law.
  * @example
  * ```ts
  * import { BURGERS, conservationLaw } from 'omai-engine/dynamics/pde'
@@ -351,6 +353,7 @@ export function conservationLaw(
  * @param x0 - Initial discontinuity (default 0).
  * @returns u(x, t).
  * @concept riemann-problem
+ * @index function The exact solution of the Riemann problem for Burgers' equation.
  * @example
  * ```ts
  * import { burgersRiemann } from 'omai-engine/dynamics/pde'

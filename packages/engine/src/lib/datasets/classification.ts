@@ -893,6 +893,7 @@ export const pinwheel: DatasetGenerator<ClassificationData> = {
  * probability `labelNoise`, so the Bayes error is exactly `min(labelNoise, 1 - labelNoise)`. The truth has the posterior
  * and the Bayes log-odds of class 1 (`truth.extra.score`).
  *
+ * @index dataset Checkerboard classification data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -978,6 +979,7 @@ export function gaussianQuantileLabels(
  * into equal groups by their distance from the mean. The population truth thresholds the squared distance at the
  * chi-squared quantiles `σ² χ²_d(k / K)`, so the Bayes error is 0.
  *
+ * @index dataset Nested classes by Gaussian quantiles.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -1031,6 +1033,7 @@ export const gaussianQuantiles: DatasetGenerator<ClassificationData> = {
  * Hastie, Tibshirani and Friedman's binary problem 10.2 (sklearn.datasets.make_hastie_10_2): ten standard normal
  * features, class 1 when the squared norm exceeds 9.34 (the chi-squared median), so the Bayes error is 0.
  *
+ * @index dataset Hastie's 10-feature binary problem.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

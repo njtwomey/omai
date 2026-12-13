@@ -500,6 +500,7 @@ function runningValues(j: Json): { values: number[]; total: number } {
  * @param options - Number of draws, key and the norm bound of the linear class.
  * @returns The algorithm over {@link RademacherState}.
  * @concept learning-theory
+ * @index algorithm Empirical Rademacher complexity by Monte Carlo.
  * @example
  * ```ts
  * import { rademacherAlgorithm } from 'omai-engine/learn'
@@ -1289,6 +1290,7 @@ export interface BiasVarianceState {
  * @param study - The sampler, the learner, the test points, the truth and the number of repetitions.
  * @returns The algorithm over {@link BiasVarianceState}.
  * @concept learning-theory
+ * @index algorithm Monte Carlo bias-variance study.
  * @example
  * ```ts
  * import { biasVarianceAlgorithm } from 'omai-engine/learn'
@@ -1383,6 +1385,7 @@ export interface DegreesOfFreedomState {
  * @param options - Draws and key.
  * @returns The algorithm over {@link DegreesOfFreedomState}.
  * @concept learning-theory
+ * @index algorithm Effective degrees of freedom by simulation.
  * @example
  * ```ts
  * import { degreesOfFreedomAlgorithm } from 'omai-engine/learn'

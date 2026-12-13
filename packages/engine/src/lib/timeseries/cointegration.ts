@@ -75,6 +75,7 @@ export interface EngleGrangerResult {
  * @param y1 - The other series: a flat array for one, rows `[time][series]` for several.
  * @param options - The trend terms, and the lag selection of the unit-root test.
  * @returns The statistic, p-value, critical values, the cointegrating vector and the spread.
+ * @index function The augmented Engle-Granger two-step test of no cointegration.
  * @example
  * ```ts
  * import { engleGranger } from 'omai-engine/timeseries'
@@ -215,6 +216,7 @@ export function reducedRankEigen(
  * @param detOrder - The deterministic order: -1 none, 0 constant, 1 constant and linear trend (default 0).
  * @param kArDiff - The number of lagged differences in the model (default 1).
  * @returns The eigenvalues, eigenvectors, statistics and critical values.
+ * @index function Johansen's cointegration rank tests.
  * @example
  * ```ts
  * import { johansen } from 'omai-engine/timeseries'
@@ -307,6 +309,7 @@ export const rankContract: Contract<RankState, RankPath> = defineContract({
  * @param method - `'trace'` (default) or `'maxeig'`.
  * @param signif - The significance level: 0.1, 0.05 (default) or 0.01.
  * @returns The algorithm; it is done at the accepted rank, or after the last rank.
+ * @index algorithm Johansen tests for the cointegration rank.
  * @example
  * ```ts
  * import { cointegrationRankAlgorithm } from 'omai-engine/timeseries'

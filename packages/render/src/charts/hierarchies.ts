@@ -37,6 +37,7 @@ function coloured(nodes: readonly TreeNode[]): unknown[] {
  * @param nodes - The top-level nodes.
  * @param options - Mode, figure, title and levels shown.
  * @returns The ECharts option.
+ * @index function Treemap.
  * @example
  * ```ts
  * import { treemapChart } from 'omai-render/charts'
@@ -83,6 +84,7 @@ export function treemapChart(nodes: readonly TreeNode[], options: HierarchyOptio
  * @param nodes - The top-level nodes.
  * @param options - Mode, figure, title and levels shown.
  * @returns The ECharts option.
+ * @index function Sunburst of a hierarchy.
  * @example
  * ```ts
  * import { sunburstChart } from 'omai-render/charts'

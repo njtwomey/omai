@@ -514,6 +514,7 @@ export const ntpContract: Contract<unknown, NtpPath> = defineContract({
  * @param examples - Positive and negative goals.
  * @param options - The solver, the ridge penalty and the key.
  * @returns The algorithm.
+ * @index algorithm Train a neural theorem prover.
  * @example
  * ```ts
  * import { neuralTheoremProver, ntpAlgorithm, ntpTrainingSet } from 'omai-engine/logic'

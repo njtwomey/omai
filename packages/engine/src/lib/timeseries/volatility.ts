@@ -174,6 +174,7 @@ export interface GarchFilterState {
  * @param spec - The structure.
  * @param params - The parameters.
  * @returns The algorithm; it is done after the last observation.
+ * @index algorithm GARCH variance recursion.
  * @example
  * ```ts
  * import { garchFilterAlgorithm } from 'omai-engine/timeseries'
@@ -497,6 +498,7 @@ export function garchFitSlot(
  * @param spec - The structure.
  * @param options - The iteration cap and gradient tolerance.
  * @returns The fitted model.
+ * @index function Fit a GARCH model by maximum likelihood.
  * @example
  * ```ts
  * import { garchSimulate, garchFit } from 'omai-engine/timeseries'
@@ -520,6 +522,7 @@ export function garchFit(y: ArrayLike<number>, spec: GarchSpec = {}, options: Ga
  * @param y - The series it was fitted to.
  * @param steps - How many steps ahead.
  * @returns The variances and volatilities; they tend to the unconditional variance when the model is stationary.
+ * @index function Forecast the conditional variance steps ahead.
  * @example
  * ```ts
  * import { garchForecast } from 'omai-engine/timeseries'
@@ -563,6 +566,7 @@ export function garchForecast(
  * @param params - The parameters.
  * @param burnIn - Observations simulated and discarded first (default 200).
  * @returns The series.
+ * @index function Simulate a GARCH process with a burn-in.
  * @example
  * ```ts
  * import { garchSimulate } from 'omai-engine/timeseries'

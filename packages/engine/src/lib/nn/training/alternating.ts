@@ -128,6 +128,7 @@ export interface AlternatingOptions<B, N extends string, K extends string> {
  * @param options - Players, schedule, batch source, rounds and extra tracks.
  * @returns The algorithm; one step is one round.
  * @concept alternating-optimisation
+ * @index algorithm Train modules in an alternating schedule.
  * @example
  * ```ts
  * import { alternatingAlgorithm, Linear } from 'omai-engine/nn'

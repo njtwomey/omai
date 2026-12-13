@@ -6,25 +6,115 @@ Headless views of exposition records (`omai-engine/exposition`): for each kind o
 
 - table `registry.ts` (file): Open first: the standard view of each exposition record kind. `src/views/registry.ts:1` `omai-render/views`
 
+- function `agentFrames`: Play an agent's steps: the world with its series beneath. `src/views/agents.ts:40` `omai-render/views`
+- function `anomalyView`: Figure of anomaly scores with the threshold and flagged rows. `src/views/anomaly.ts:43` `omai-render/views`
+- function `attributionBarView`: Global importance bars: mean absolute attribution per feature. `src/views/attributions.ts:443` `omai-render/views`
+- function `attributionFrames`: Playable waterfall of a converging attribution estimate. `src/views/attributions.ts:307` `omai-render/views`
+- function `attributionImageView`: Image beside its attribution map. `src/views/modalities.ts:55` `omai-render/views`
+- function `attributionSeriesView`: Time-series saliency figure. `src/views/modalities.ts:265` `omai-render/views`
+- function `audioScene`: Scene of a clip: waveform, spectrogram, markers and playhead. `src/views/audio.ts:155` `omai-render/views`
 - function `autocorrelationView`: Autocorrelation plots of MCMC chains per quantity: `autocorrelationView(chainDiagnostics(draws))`. `src/views/chain-charts.ts:136` `omai-render/views`
-- function `componentsView`: Biplot, scree and loadings of PCA-like components: `componentsView(record)`. `src/views/components.ts:225` `omai-render/views`
-- function `decisionSurfaceView`: A classifier's decision surface with its rows: `decisionSurfaceView(record)`. `src/views/surfaces.ts:338` `omai-render/views`
+- function `beeswarmView`: SHAP beeswarm summary of attributions over many rows. `src/views/attributions.ts:372` `omai-render/views`
+- function `biplotPanel`: Biplot of rows and feature loadings in two components. `src/views/components.ts:145` `omai-render/views`
+- function `boardFrames`: Play a grid or graph board's steps, cells coloured by category. `src/views/boards.ts:194` `omai-render/views`
+- function `clusteringFrames`: Play a clustering's iterations. `src/views/steps.ts:135` `omai-render/views`
+- function `coefficientView`: Coefficient table as a forest plot. `src/views/tables.ts:101` `omai-render/views`
+- function `complexPlaneView`: Pole-zero or root-locus figure on equal axes. `src/views/complex-plane.ts:155` `omai-render/views`
+- function `componentsView`: Biplot, scree and loadings of PCA-like components: `componentsView(record)`. `src/views/components.ts:228` `omai-render/views`
+- function `conceptView`: TCAV concept scores as bars. `src/views/rules.ts:121` `omai-render/views`
+- function `conformalFrames`: Play conformal intervals and running coverage. `src/views/trust.ts:259` `omai-render/views`
+- function `conformalView`: Conformal prediction intervals or sets. `src/views/trust.ts:226` `omai-render/views`
+- function `confusionFrames`: Play a confusion matrix as it fills. `src/views/cells.ts:176` `omai-render/views`
+- function `counterfactualTableView`: Table of counterfactuals against the original row. `src/views/examples.ts:98` `omai-render/views`
+- function `crossValidationView`: Cross-validation curve with standard-error band and best value. `src/views/paths.ts:298` `omai-render/views`
+- function `curveSetFrames`: Play a set of curves being revealed along x. `src/views/curves.ts:168` `omai-render/views`
+- function `curveSetView`: Several curves on shared axes, drawn up to a position. `src/views/curves.ts:79` `omai-render/views`
+- function `dataBiasView`: Figure of a data-bias record: shares, rates, proxies, label flips. `src/views/data-bias.ts:117` `omai-render/views`
+- function `decisionSurfaceFrames`: Play a classifier's decision surface through training. `src/views/surfaces.ts:379` `omai-render/views`
+- function `decisionSurfaceLayers`: Class regions and boundaries of a classifier. `src/views/surfaces.ts:147` `omai-render/views`
+- function `decisionSurfaceView`: A classifier's decision surface with its rows: `decisionSurfaceView(record)`. `src/views/surfaces.ts:339` `omai-render/views`
+- function `dendrogramView`: Dendrogram of a hierarchical clustering with its cut. `src/views/steps.ts:449` `omai-render/views`
+- function `dependenceScatterView`: SHAP dependence scatter for one feature. `src/views/attributions.ts:478` `omai-render/views`
+- function `dependenceSurfaceView`: Two-way partial-dependence heatmap. `src/views/dependence.ts:180` `omai-render/views`
+- function `dependenceView`: Partial-dependence, ICE or ALE figure for one feature. `src/views/dependence.ts:120` `omai-render/views`
+- function `diagramScene`: Diagram record as a scene with a fixed layout across steps. `src/views/diagrams.ts:27` `omai-render/views`
 - function `ecdfView`: ECDF-difference plots of MCMC chains with the simultaneous band: `ecdfView(chainDiagnostics(draws))`. `src/views/chain-charts.ts:80` `omai-render/views`
 - function `elboRunView`: ELBO, gradient, guide parameters and beliefs of a variational run: `elboRunView(record)`. `src/views/elbo-run.ts:281` `omai-render/views`
+- function `embeddingFrames`: Play a t-SNE or UMAP embedding's optimisation. `src/views/steps.ts:784` `omai-render/views`
 - function `energyView`: Energy and energy-transition distributions with E-BFMI per chain: `energyView(chainDiagnostics(draws, { energy }))`. `src/views/chain-charts.ts:262` `omai-render/views`
+- function `ensembleFrames`: Play an ensemble being built, with its scores. `src/views/stages.ts:70` `omai-render/views`
+- function `epicycleFrames`: Play Fourier epicycles tracing a curve. `src/views/epicycles.ts:89` `omai-render/views`
+- function `episodeView`: Figure of reinforcement-learning returns per episode. `src/views/episodes.ts:58` `omai-render/views`
+- function `equationFitView`: Fitted function against the true one with the observations. `src/views/equation-fit.ts:139` `omai-render/views`
 - function `essView`: Effective sample size by quantile or as the draws accumulate: `essView(chainDiagnostics(draws, { essCurves }))`. `src/views/chain-charts.ts:198` `omai-render/views`
+- function `explanationQualityView`: Explainers compared on quality metrics. `src/views/explanation-quality.ts:43` `omai-render/views`
+- function `forceView`: SHAP force plot of one prediction. `src/views/attributions.ts:663` `omai-render/views`
+- function `groupGapsPanel`: Each group's gap to the reference group. `src/views/fairness.ts:109` `omai-render/views`
+- function `groupRatesPanel`: Per-group rates with confidence intervals. `src/views/fairness.ts:70` `omai-render/views`
+- function `groupReportView`: Fairness group report as one figure. `src/views/fairness.ts:203` `omai-render/views`
+- function `groupRocPanel`: Per-group ROC curves with operating points. `src/views/fairness.ts:148` `omai-render/views`
+- function `groupSweepView`: Per-group rates against a shared threshold. `src/views/fairness.ts:237` `omai-render/views`
+- function `hyperparameterSurfaceView`: Contours of an objective over two hyperparameters. `src/views/surfaces.ts:682` `omai-render/views`
+- function `imageFrames`: Play image grids over training steps. `src/views/images.ts:139` `omai-render/views`
+- function `imageGridView`: Images of a record at a step, grouped in rows. `src/views/images.ts:308` `omai-render/views`
+- function `importanceView`: Feature-importance bars with their spread. `src/views/attributions.ts:543` `omai-render/views`
+- function `landscapeSliceView`: Loss-landscape slice figure with iterates. `src/views/landscape-slice.ts:206` `omai-render/views`
+- function `learningCurveView`: Learning curve of training and validation scores. `src/views/paths.ts:385` `omai-render/views`
+- function `likelihoodView`: Per-feature contributions to each class score. `src/views/tables.ts:162` `omai-render/views`
+- function `loadingsPanel`: Loadings of a decomposition as a matrix panel. `src/views/components.ts:106` `omai-render/views`
+- function `marginFrames`: Play an SVM's margin and support vectors over solver steps. `src/views/margins.ts:45` `omai-render/views`
+- function `markedTableScene`: Table with status tints and outlines, as a scene. `src/views/marked-tables.ts:97` `omai-render/views`
+- function `matrixMarksView`: Labelled matrix coloured by value with marks over it. `src/views/matrix-marks.ts:191` `omai-render/views`
 - function `messageTex`: A message in words (`N(μ = 2, σ² = 4)`) as TeX: `messageTex(text)`. `src/views/model-run.ts:65` `omai-render/views`
-- function `modelRunScene`: A model run at a step: beliefs in the plate diagram's nodes, messages on its edges. `src/views/model-run.ts:263` `omai-render/views`
+- function `mixtureFrames`: Play a mixture model's EM steps with component ellipses. `src/views/steps.ts:644` `omai-render/views`
+- function `modelRunFrames`: Play a network's recorded activations on its diagram. `src/views/model-run.ts:179` `omai-render/views`
+- function `modelRunScene`: A model run at a step: beliefs in the plate diagram's nodes, messages on its edges. `src/views/model-run.ts:264` `omai-render/views`
+- function `neighbourView`: A query joined to its nearest neighbours. `src/views/tables.ts:257` `omai-render/views`
 - function `pairView`: Pair plot of a few quantities with the divergent transitions marked: `pairView(chainDiagnostics(draws, { divergent }))`. `src/views/chain-charts.ts:316` `omai-render/views`
+- function `paretoFrontView`: Accuracy against fairness violation with each Pareto front. `src/views/frontiers.ts:29` `omai-render/views`
+- function `pipelineProjectionView`: PCA projection stage with component weights. `src/views/stages.ts:436` `omai-render/views`
+- function `pipelineScatterView`: A pipeline stage's two output columns as a scatter. `src/views/stages.ts:407` `omai-render/views`
+- function `pipelineScene`: Fitted pipeline as a row of stage cards. `src/views/stages.ts:239` `omai-render/views`
+- function `pipelineSurfaceView`: Whole pipeline's predictions over two original features. `src/views/stages.ts:510` `omai-render/views`
+- function `pointsStepsScene`: 3-D points at a step projected to a still scene. `src/views/points-steps.ts:330` `omai-render/views`
+- function `pointsStepsView`: 2-D points at a step, latest highlighted (samplers, optimisers). `src/views/points-steps.ts:169` `omai-render/views`
+- function `populationFrames`: Play a population optimiser's generations over the objective's contours. `src/views/boards.ts:392` `omai-render/views`
 - function `posteriorComparisonView`: Methods' posteriors over the oracle's as densities, ECDFs or ECDF differences: `posteriorComparisonView(posteriorComparison(methods, { truth }))`. `src/views/posterior-comparison.ts:99` `omai-render/views`
 - function `posteriorPairsView`: Corner plot of methods' posterior draws at a step: `posteriorPairsView(r)`. `src/views/posterior-pairs.ts:123` `omai-render/views`
+- function `posteriorView`: Predictive mean and bands over an input (GP, Bayesian regression). `src/views/surfaces.ts:486` `omai-render/views`
+- function `prototypeView`: Prototypes and criticisms (MMD-critic) figure. `src/views/examples.ts:198` `omai-render/views`
+- function `pruningPathView`: Decision-tree cost-complexity pruning path. `src/views/paths.ts:406` `omai-render/views`
 - function `rankView`: Rank plots of MCMC chains per quantity: `rankView(chainDiagnostics(draws))`. `src/views/chain-diagnostics.ts:131` `omai-render/views`
-- function `regularisationPathView`: Coefficients against the penalty, lasso style: `regularisationPathView(path)`. `src/views/paths.ts:175` `omai-render/views`
+- function `reachabilityView`: OPTICS reachability plot. `src/views/steps.ts:520` `omai-render/views`
+- function `regularisationPathPanels`: Coefficient paths against the regularisation penalty. `src/views/paths.ts:79` `omai-render/views`
+- function `regularisationPathView`: Coefficients against the penalty, lasso style: `regularisationPathView(path)`. `src/views/paths.ts:176` `omai-render/views`
+- function `reliabilityView`: Reliability diagram of calibrated probabilities. `src/views/trust.ts:43` `omai-render/views`
+- function `residualStripView`: Residual strip under a fit. `src/views/equation-fit.ts:197` `omai-render/views`
+- function `ruleListView`: Rule list with each rule's importance (RuleFit, anchors). `src/views/rules.ts:47` `omai-render/views`
+- function `sampleGridScene`: Grid of generated samples at a training step. `src/views/sample-grid.ts:79` `omai-render/views`
 - function `sbcEcdfView`: ECDF-difference plots with the simultaneous band of a simulation-based calibration run: `sbcEcdfView(sbcRun(sbc(...)))`. `src/views/sbc-run.ts:125` `omai-render/views`
 - function `sbcRankView`: Rank histograms with the binomial band of a simulation-based calibration run: `sbcRankView(sbcRun(sbc(...)))`. `src/views/sbc-run.ts:66` `omai-render/views`
+- function `sceneStepsScene`: The scene at a step with its caption. `src/views/scene-steps.ts:25` `omai-render/views`
+- function `screePanel`: Scree panel of a decomposition's explained variance. `src/views/components.ts:55` `omai-render/views`
+- function `searchTrialsView`: Hyperparameter-search trials with the best so far. `src/views/tables.ts:408` `omai-render/views`
+- function `simplexView`: Simplex figure with its field, paths and fixed points. `src/views/simplex.ts:193` `omai-render/views`
+- function `splitCandidatesView`: Impurity decrease of every candidate tree split. `src/views/trees.ts:221` `omai-render/views`
+- function `stabilityRegionView`: Numerical-method stability region figure. `src/views/stability-region.ts:146` `omai-render/views`
+- function `stateSequenceView`: Hidden-state posteriors over a sequence as a state strip. `src/views/sequences.ts:36` `omai-render/views`
 - function `stillOf`: The chart option or scene that explains a record: `stillOf(record)`. `src/views/registry.ts:725` `omai-render/views`
+- function `stripView`: Token strip with tracks, tags and the chosen path. `src/views/strips.ts:60` `omai-render/views`
+- function `structureStepsScene`: A graph or tree structure at a step. `src/views/structure-steps.ts:91` `omai-render/views`
+- function `subgroupView`: Subgroup audit report as heatmap and bars. `src/views/subgroups.ts:113` `omai-render/views`
+- function `thresholdSweepView`: Score histograms, cost, ROC and PR against a threshold. `src/views/thresholds.ts:274` `omai-render/views`
+- function `tokenStripView`: Text attributions as a coloured token strip. `src/views/modalities.ts:184` `omai-render/views`
+- function `topicsView`: Topics as small panels of their top words. `src/views/components.ts:271` `omai-render/views`
 - function `traceView`: Trace plots of MCMC chains per quantity with divergences marked: `traceView(chainDiagnostics(draws))`. `src/views/chain-diagnostics.ts:64` `omai-render/views`
+- function `transcriptScene`: Still scene of a language-model transcript. `src/views/transcript.ts:108` `omai-render/views`
 - function `treeScene`: A decision tree as a scene of cards: `treeScene(record)`. `src/views/trees.ts:85` `omai-render/views`
+- function `valueGridFrames`: Play value grids step by step (values, images, activations). `src/views/cells.ts:67` `omai-render/views`
+- function `vectorFieldLayers`: Layers of a vector field with nullclines and fixed points. `src/views/fields.ts:130` `omai-render/views`
+- function `vectorFieldView`: Phase-plane figure: arrows or streamlines, nullclines, fixed points. `src/views/fields.ts:211` `omai-render/views`
 - function `viewFor`: The standard view of a record kind: `viewFor('regularisationPath')`. `src/views/registry.ts:699` `omai-render/views`
+- function `waterfallView`: Waterfall figure of one prediction's attributions (SHAP). `src/views/attributions.ts:280` `omai-render/views`
 
 - structure `StandardView`: A record kind's view: component name, title, whether it plays, and its still. `src/views/registry.ts:77` `omai-render/views`

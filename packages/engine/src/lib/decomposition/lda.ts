@@ -285,6 +285,7 @@ export interface LdaOptions {
  * @param options - Priors, update method, schedule and stopping rule.
  * @returns The algorithm.
  * @throws OmaiError `value` for negative counts, `shape` for an empty or ragged corpus.
+ * @index algorithm Latent Dirichlet allocation topic model.
  * @example
  * ```ts
  * import { ldaAlgorithm } from 'omai-engine/decomposition'

@@ -544,6 +544,7 @@ export function kNeighboursClassifier(
  *
  * @param hyper - As {@link kNeighboursClassifier}.
  * @returns The estimator.
+ * @index estimator k-nearest-neighbour regression.
  * @example
  * ```ts
  * import { kNeighboursRegressor } from 'omai-engine/learn'
@@ -578,6 +579,7 @@ export function kNeighboursRegressor(
  *
  * @param hyper - `radius`, `outlierLabel`, `weights`, and the search settings.
  * @returns The estimator.
+ * @index estimator Classify by the neighbours within a radius.
  * @example
  * ```ts
  * import { radiusNeighboursClassifier } from 'omai-engine/learn'
@@ -611,6 +613,7 @@ export function radiusNeighboursClassifier(
  *
  * @param hyper - `radius`, `weights` and the search settings.
  * @returns The estimator.
+ * @index estimator Regress on the neighbours within a radius.
  * @example
  * ```ts
  * import { radiusNeighboursRegressor } from 'omai-engine/learn'
@@ -786,6 +789,7 @@ function centroidVerbs(p: NearestCentroidParams, h: NearestCentroidHyper): Neare
  * @returns The estimator.
  * @reference R. Tibshirani, T. Hastie, B. Narasimhan and G. Chu, Diagnosis of multiple cancer types by shrunken
  * centroids of gene expression, PNAS 99 (2002).
+ * @index estimator Nearest (shrunken) centroid classifier.
  * @example
  * ```ts
  * import { nearestCentroid } from 'omai-engine/learn'

@@ -22,6 +22,7 @@ export interface VectorFieldViewProps
  *
  * @param props - The record, how to draw the field, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: phase plane with nullclines and fixed points.
  */
 export function VectorFieldView(props: VectorFieldViewProps): ReactElement {
   const figure = useViewFigure(props.figure, FIELD_FIGURE)

@@ -376,6 +376,7 @@ const histDefaults = (
  *   penalty, bins (255), loss and early stopping.
  * @returns The estimator.
  * @concept boosting
+ * @index estimator Histogram gradient boosting for regression.
  * @example
  * ```ts
  * import { histGradientBoostingRegressor } from 'omai-engine/ensembles'

@@ -109,6 +109,7 @@ export interface DpState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a negative or fractional k.
  * @concept edit-distance
+ * @index algorithm Edit-distance table, stepped.
  * @example
  * ```ts
  * import { dpAlgorithm } from 'omai-engine/text'

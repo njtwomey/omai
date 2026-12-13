@@ -424,6 +424,7 @@ export const sweepOrders: OptionTable<SweepOrder, SweepProperties> = optionTable
  * @returns The algorithm.
  * @throws OmaiError with code `shape` when `init` does not have one value per state.
  * @concept policy-evaluation
+ * @index algorithm Iterative policy evaluation.
  * @example
  * ```ts
  * import { policyEvaluationAlgorithm, tabularMdp } from 'omai-engine/rl'
@@ -542,6 +543,7 @@ export interface PolicyIterationState {
  * @param options - The starting policy (default action 0 everywhere; it must terminate when `gamma = 1`) and discount.
  * @returns The algorithm.
  * @concept policy-iteration
+ * @index algorithm Policy iteration on an MDP.
  * @example
  * ```ts
  * import { policyIterationAlgorithm, tabularMdp } from 'omai-engine/rl'

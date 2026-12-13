@@ -147,6 +147,7 @@ const ellipticalTau = (r: Value): Value => mul(arcsin(r), 2 / Math.PI)
  * @returns The copula; `rsample` maps reparameterised normal draws through Phi. The CDF is the bivariate normal CDF
  *   (via Owen's T) for d = 2.
  * @concept copulas
+ * @index distribution Gaussian copula.
  * @example
  * ```ts
  * import { gaussianCopula } from 'omai-engine/dists'
@@ -191,6 +192,7 @@ export function gaussianCopula(correlation: TensorLike): Copula {
  * @returns The copula; `rsample` maps reparameterised multivariate-t draws (normal over the root of an implicitly
  *   reparameterised chi-square) through the t CDF. The bivariate CDF is E_S[Phi_2(h S, k S; rho)] for
  *   S = sqrt(V / df), by quadrature over S.
+ * @index distribution Student-t copula.
  * @example
  * ```ts
  * import { studentTCopula } from 'omai-engine/dists'
@@ -265,6 +267,7 @@ export function studentTCopula(correlation: TensorLike, df: TensorLike): Copula 
  * @returns The distribution with event shape `[d]`: draws are marginal quantiles of copula draws (reparameterised when
  *   the copula is), the mean and variance are the marginals'; the mode and entropy throw.
  * @throws OmaiError with code `shape` when the number of marginals differs from the copula's dimension.
+ * @index distribution Joint distribution from marginals and a copula.
  * @example
  * ```ts
  * import { copulaDistribution, exponential, gaussianCopula, normal } from 'omai-engine/dists'

@@ -36,6 +36,7 @@ export type RowColours =
  * @param rows - The rows.
  * @returns The rows.
  * @throws OmaiError `shape` when a point does not have two coordinates or the labels do not match the points.
+ * @index function Record of input rows.
  * @example
  * ```ts
  * import { inputRows } from 'omai-engine/exposition'

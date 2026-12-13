@@ -96,6 +96,7 @@ export interface DaggerState<A> {
  * @concept imitation-learning
  * @reference Ross, Gordon and Bagnell (2011), A reduction of imitation learning and structured prediction to no-regret
  *   online learning.
+ * @index algorithm DAgger imitation learning.
  * @example
  * ```ts
  * import { daggerAlgorithm } from 'omai-engine/agents'
@@ -325,6 +326,7 @@ export interface GailState {
  * @returns The agent.
  * @concept imitation-learning
  * @reference Ho and Ermon (2016), Generative adversarial imitation learning.
+ * @index agent Generative adversarial imitation learning.
  * @example
  * ```ts
  * import { gail } from 'omai-engine/agents'
@@ -664,6 +666,7 @@ export interface MaxEntIrlState {
  * @returns The algorithm.
  * @concept inverse-reinforcement-learning
  * @reference Ziebart, Maas, Bagnell and Dey (2008), Maximum entropy inverse reinforcement learning.
+ * @index algorithm Maximum-entropy inverse reinforcement learning.
  * @example
  * ```ts
  * import { maxEntIrlAlgorithm } from 'omai-engine/agents'

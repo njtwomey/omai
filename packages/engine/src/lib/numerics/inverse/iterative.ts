@@ -102,6 +102,7 @@ const observeState = (s: RegularisingState) => ({
  * @param options - Step omega, true solution and residual stopping level.
  * @returns The algorithm.
  * @concept semi-convergence
+ * @index algorithm Landweber iteration.
  * @example
  * ```ts
  * import { landweberAlgorithm } from 'omai-engine/numerics/inverse'
@@ -147,6 +148,7 @@ export function landweberAlgorithm(
  * @param b - Data.
  * @param options - True solution and residual stopping level.
  * @returns The algorithm.
+ * @index algorithm Conjugate gradients on the normal equations.
  * @example
  * ```ts
  * import { cglsAlgorithm } from 'omai-engine/numerics/inverse'
@@ -199,6 +201,7 @@ export function cglsAlgorithm(
  * @param b - Data.
  * @param options - True solution and residual stopping level.
  * @returns The algorithm.
+ * @index algorithm LSQR least squares.
  * @example
  * ```ts
  * import { lsqrAlgorithm } from 'omai-engine/numerics/inverse'

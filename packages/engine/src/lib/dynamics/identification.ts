@@ -149,6 +149,7 @@ export function predictionError(
  * @param orders - na, nb, nc and the delay nk (default 1).
  * @returns The polynomial coefficients and residuals.
  * @concept prediction-error-method
+ * @index function ARMAX identification by the prediction-error method.
  * @example
  * ```ts
  * import { armax } from 'omai-engine/dynamics'
@@ -241,6 +242,7 @@ function blockHankel(data: Float64Array, dim: number, rows: number, cols: number
  * @returns A, B, C, D and the singular values.
  * @throws OmaiError with code `value` for too few samples.
  * @concept subspace-identification
+ * @index function Subspace identification in the manner of N4SID.
  * @example
  * ```ts
  * import { n4sid } from 'omai-engine/dynamics'
@@ -333,6 +335,7 @@ export interface DmdResult {
  * @param options - The rank (default the numerical rank).
  * @returns Eigenvalues, modes, the reduced operator and amplitudes.
  * @concept dynamic-mode-decomposition
+ * @index function Exact dynamic mode decomposition.
  * @example
  * ```ts
  * import { dmd } from 'omai-engine/dynamics'
@@ -439,6 +442,7 @@ export function polynomialLibrary(
  * @param dictionary - The observables.
  * @returns The Koopman matrix `[k, k]` (acting on feature row vectors: psi(y) ~ psi(x) K) and its eigenvalues.
  * @concept koopman-operator
+ * @index function Extended DMD.
  * @example
  * ```ts
  * import { edmd, polynomialLibrary } from 'omai-engine/dynamics'
@@ -566,6 +570,7 @@ export function stlsq(theta: TensorLike, targets: TensorLike, options: SindyOpti
  * @returns The coefficients `[n, k]`, the feature names and a readable equation per state (coefficients rounded to
  * six decimals).
  * @concept sindy
+ * @index function SINDy, sparse identification of nonlinear dynamics.
  * @example
  * ```ts
  * import { sindy } from 'omai-engine/dynamics'
@@ -769,6 +774,7 @@ export interface RlsOptions {
  * @returns The algorithm, which ends (completed) after the last sample.
  * @throws OmaiError with code `value` for a forgetting factor outside (0, 1] or rows of different sizes.
  * @concept recursive-least-squares
+ * @index algorithm Recursive least squares.
  * @example
  * ```ts
  * import { rlsAlgorithm } from 'omai-engine/dynamics'

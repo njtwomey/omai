@@ -160,6 +160,7 @@ export interface StepSizeSearchState {
  * @param options - Key, starting step size, target acceptance and iteration cap.
  * @returns The algorithm; the step size is the final state's `stepSize`.
  * @concept dual-averaging
+ * @index algorithm Heuristic initial HMC step size.
  * @example
  * ```ts
  * import { findReasonableStepSizeAlgorithm, hmcKernel, numericTarget } from 'omai-engine/sampling'
@@ -472,6 +473,7 @@ export interface WindowAdaptationRunOptions extends WindowAdaptationOptions {
  *   dual-averaging and regularisation options.
  * @returns The algorithm.
  * @concept window-adaptation
+ * @index algorithm Stan-style windowed warm-up.
  * @example
  * ```ts
  * import { hmcKernel, numericTarget, windowAdaptationAlgorithm, windowAdaptationResult } from 'omai-engine/sampling'

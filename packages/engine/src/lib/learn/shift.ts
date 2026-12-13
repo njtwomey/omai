@@ -282,6 +282,7 @@ function resolveSourcePriors(sourceProbaOrPriors: TensorLike, k: number): Float6
  * @param options - `maxIterations` (default 100), `tol` (default 1e-8) and trace options.
  * @returns Stepped {@link Algorithm} over {@link EmPriorAdjustmentState}.
  * @concept label-shift
+ * @index algorithm EM adjustment for label shift.
  * @example
  * ```ts
  * import { emPriorAdjustmentAlgorithm } from 'omai-engine/learn'

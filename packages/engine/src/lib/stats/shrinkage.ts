@@ -66,6 +66,7 @@ export interface JamesSteinResult {
  * @param options - `sigma` or `variance` (default $\sigma^2 = 1$), `target` (default `'zero'`), and `positivePart` (default `true`).
  * @returns Shrunk estimates, target vector, shrinkage factor, SURE risk estimate, MLE risk, and empirical Bayes prior variance.
  * @throws OmaiError with code `value` if $p$ is too small for Stein domination or $\sigma^2 \le 0$, `shape` if the target length differs.
+ * @index function James-Stein shrinkage estimate of a normal mean.
  * @example
  * ```ts
  * import { jamesStein } from 'omai-engine/stats'

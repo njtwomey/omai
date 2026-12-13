@@ -170,6 +170,7 @@ export const swissRoll: DatasetGenerator<RegressionData> = {
 /**
  * The S-curve (sklearn.datasets.make_s_curve) with its intrinsic coordinates `t` (the target) and `height`.
  *
+ * @index dataset S-curve manifold.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -204,6 +205,7 @@ export const sCurve: DatasetGenerator<RegressionData> = {
  * slice removed, so it can be unrolled; latents are the polar angle `theta` and the azimuth `phi` (the target).
  * Rows are drawn until `n` survive the cuts.
  *
+ * @index dataset Severed sphere manifold.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -254,6 +256,7 @@ export const severedSphere: DatasetGenerator<RegressionData> = {
  * A torus with major radius `R` and minor radius `r`: angles `u` (around the hole, the target) and `v` (around the
  * tube) uniform, `((R + r cos v) cos u, (R + r cos v) sin u, r sin v)`. The angles are `truth.latents`.
  *
+ * @index dataset Torus manifold.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

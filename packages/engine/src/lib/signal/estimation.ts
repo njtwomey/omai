@@ -201,6 +201,7 @@ export function linearPredict(y: TensorLike, a: TensorLike): Value {
  *   more, which differs from the loop in the last bits), direct or fft.
  * @returns The correlation output.
  * @concept matched-filter
+ * @index function The matched filter.
  * @example
  * ```ts
  * import { matchedFilter } from 'omai-engine/signal'

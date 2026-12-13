@@ -80,6 +80,7 @@ export interface StimpState {
  * @param options - Window range, step and approximation.
  * @returns The algorithm.
  * @concept matrix-profile
+ * @index algorithm Pan matrix profile.
  * @example
  * ```ts
  * import { stimpAlgorithm } from 'omai-engine/timeseries'
@@ -218,6 +219,7 @@ export function panImage(state: StimpState, options: PanOptions = {}): Float64Ar
  * @param options - Window range, approximation and tracing.
  * @returns The final state (see {@link panImage}).
  * @concept matrix-profile
+ * @index function The pan matrix profile (stumpy.stimp, run to completion).
  * @example
  * ```ts
  * import { stimp } from 'omai-engine/timeseries'

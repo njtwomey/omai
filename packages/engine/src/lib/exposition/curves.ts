@@ -56,6 +56,7 @@ export interface CurveSet {
  * @returns The record.
  * @throws OmaiError `shape` when a series' values or band do not match its x values; `value` when a series has
  *   no x values of its own and the record has none.
+ * @index function Record of a set of curves.
  * @example
  * ```ts
  * import { curveSet } from 'omai-engine/exposition'

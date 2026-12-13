@@ -131,6 +131,7 @@ function candidateOf(
  * @throws OmaiError `value` when `h` is below the number of coefficients or above the number of rows.
  * @reference P. Rousseeuw, Least median of squares regression, JASA 79 (1984); P. Rousseeuw and A. Leroy, Robust
  * Regression and Outlier Detection (1987), the PROGRESS program.
+ * @index algorithm Least median of squares.
  * @example
  * ```ts
  * import { designOf, lmsAlgorithm } from 'omai-engine/linear'

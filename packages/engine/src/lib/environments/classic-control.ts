@@ -274,6 +274,7 @@ const MC_DESCRIPTION = 'Drive an underpowered car up a hill by building momentum
  * `goalVelocity` (default 0) also requires a minimum speed at the goal.
  *
  * @concept environments
+ * @index structure MountainCar environment.
  * @example
  * ```ts
  * import { mountainCar } from 'omai-engine/environments'
@@ -358,6 +359,7 @@ const MCC_DESCRIPTION = 'Drive an underpowered car up a hill with a continuous f
  * the flag at 0.45 minus 0.1 times the squared force each step; `make` truncates at 999 steps.
  *
  * @concept environments
+ * @index structure Continuous-action MountainCar environment.
  * @example
  * ```ts
  * import { mountainCarContinuous } from 'omai-engine/environments'
@@ -497,6 +499,7 @@ const PENDULUM_DESCRIPTION = 'Swing a pendulum up and keep it upright with a lim
  * [-pi, pi)); there is no terminal state and `make` truncates at 200 steps. Option `g` sets gravity (default 10).
  *
  * @concept environments
+ * @index structure Pendulum swing-up environment.
  * @example
  * ```ts
  * import { pendulum } from 'omai-engine/environments'
@@ -664,6 +667,7 @@ const ACROBOT_DESCRIPTION = 'Swing the tip of a two-link pendulum above a bar by
  * truncates at 500 steps.
  *
  * @concept environments
+ * @index structure Acrobot environment.
  * @example
  * ```ts
  * import { acrobot } from 'omai-engine/environments'

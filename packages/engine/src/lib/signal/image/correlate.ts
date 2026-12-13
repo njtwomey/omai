@@ -208,6 +208,7 @@ export function correlate1d(
  * @param options - Border mode, constant and origin.
  * @returns The convolution, the shape of x.
  * @concept convolution
+ * @index function One-dimensional convolution along an axis.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -298,6 +299,7 @@ export function correlateNd(
  * @param options - Border mode, constant and origin.
  * @returns The convolution, the shape of x.
  * @concept convolution
+ * @index function Multidimensional convolution.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

@@ -288,6 +288,7 @@ export const tippingRvm: {
  *
  * @concept relevance-vector-machines
  * @reference M. E. Tipping, Sparse Bayesian learning and the relevance vector machine (2001).
+ * @index estimator Relevance vector machine: sparse Bayesian kernel regression.
  * @example
  * ```ts
  * import { relevanceVectorMachine } from 'omai-engine/gp'

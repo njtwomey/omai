@@ -165,6 +165,7 @@ function signedRankStatistic(d: Float64Array, zeroMethod: ZeroMethod): { rPlus: 
  * @param y - Second measurements (optional).
  * @param options - zeroMethod (default `'wilcox'`, dropping zeros), correction, method, alternative.
  * @returns The statistic and its p-value; the effect size is the matched-pairs rank-biserial correlation.
+ * @index function The Wilcoxon signed-rank test of the differences x - y.
  * @example
  * ```ts
  * import { wilcoxon } from 'omai-engine/stats/tests'
@@ -243,6 +244,7 @@ export function wilcoxon(x: TensorLike, y?: TensorLike, options: WilcoxonOptions
  *
  * @param groups - Two or more samples.
  * @returns H and its p-value.
+ * @index function The Kruskal-Wallis H test.
  * @example
  * ```ts
  * import { kruskal } from 'omai-engine/stats/tests'
@@ -292,6 +294,7 @@ function rowRanks(name: string, data: TensorLike): { n: number; k: number; ranks
  *
  * @param data - An n x k matrix: blocks (subjects) in rows, treatments in columns.
  * @returns The chi-square statistic and its p-value.
+ * @index function The Friedman test for repeated measures.
  * @example
  * ```ts
  * import { friedman } from 'omai-engine/stats/tests'
@@ -366,6 +369,7 @@ export function nemenyiFriedman(data: TensorLike): PosthocResult {
  *
  * @param groups - Two or more samples.
  * @returns The pairwise statistics and p-values.
+ * @index function The Nemenyi post-hoc test after a Kruskal-Wallis test.
  * @example
  * ```ts
  * import { nemenyi } from 'omai-engine/stats/tests'
@@ -407,6 +411,7 @@ export function nemenyi(groups: readonly TensorLike[]): PosthocResult {
  * @param mu0 - The hypothesised median (default 0).
  * @param options - alternative (two-sided by default; one-sided use the binomial tail of the count above).
  * @returns M and its p-value.
+ * @index function The sign test of a median.
  * @example
  * ```ts
  * import { signTest } from 'omai-engine/stats/tests'
@@ -446,6 +451,7 @@ export function signTest(x: TensorLike, mu0 = 0, options: TestOptions = {}): Tes
  * @param y - Second sample.
  * @param options - distribution (`'t'`, default, or `'normal'`) and alternative.
  * @returns The W statistic and its p-value.
+ * @index function The Brunner-Munzel test of stochastic equality, robust to unequal variances.
  * @example
  * ```ts
  * import { brunnerMunzel } from 'omai-engine/stats/tests'

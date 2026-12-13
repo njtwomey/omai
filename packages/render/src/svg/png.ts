@@ -208,6 +208,7 @@ export function base64(bytes: Uint8Array): string {
  *
  * @param pixels - The image.
  * @returns The data URL.
+ * @index function Pixels as a PNG data URL.
  * @example
  * ```ts
  * import { pngDataUrl } from 'omai-render/svg'

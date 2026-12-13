@@ -227,6 +227,7 @@ const test = (name: string, statistic: number, pValue: number, extra: Partial<Te
  * @param scoresB - Scores of model B `[N]`.
  * @returns The test result, with the AUC difference and its interval as the estimate.
  * @concept model-comparison
+ * @index function DeLong's test for two correlated ROC AUCs on the same samples.
  * @example
  * ```ts
  * import { delongTest } from 'omai-engine/metrics'
@@ -262,6 +263,7 @@ export function delongTest(yTrue: MetricInput, scoresA: TensorLike, scoresB: Ten
  * @param predB - Predictions of model B.
  * @param options - exact (default true) and correction (default true, for the chi-square version).
  * @returns The test result (statistic min(b, c) for the exact test, chi-square otherwise).
+ * @index function McNemar's test for two classifiers on the same samples.
  * @example
  * ```ts
  * import { mcnemarTest } from 'omai-engine/metrics'
@@ -311,6 +313,7 @@ export function mcnemarTest(
  * @param predB - Predictions of model B.
  * @param options - key, nResamples (default 1000), level and the metric's options.
  * @returns The test result (statistic: the observed difference).
+ * @index function Paired bootstrap comparison of two models on one test set.
  * @example
  * ```ts
  * import { accuracyScore, pairedBootstrap } from 'omai-engine/metrics'
@@ -467,6 +470,7 @@ export const expectedUtility: MetricFunction<[MetricInput, MetricInput, TensorLi
  * @param probs - Class probabilities `[N, C]`.
  * @param costs - The cost matrix C[true][action] `[C, A]`.
  * @returns The chosen action index per sample.
+ * @index function Bayes decisions under a cost matrix.
  * @example
  * ```ts
  * import { bayesDecision } from 'omai-engine/metrics'

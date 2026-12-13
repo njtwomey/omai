@@ -45,6 +45,7 @@ export interface PosteriorGrid {
  * @param grid - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when means, variances or samples do not match the grid.
+ * @index function Record of a posterior on a grid.
  * @example
  * ```ts
  * import { posteriorGrid } from 'omai-engine/exposition'
@@ -90,6 +91,7 @@ export interface HyperparameterSurface {
  * @param surface - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the values do not match the grid.
+ * @index function Record of a score surface over hyperparameters.
  * @example
  * ```ts
  * import { hyperparameterSurface } from 'omai-engine/exposition'

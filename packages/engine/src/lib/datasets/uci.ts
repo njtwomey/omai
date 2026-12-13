@@ -95,6 +95,7 @@ const LOADERS: readonly (readonly [name: string, load: () => Dataset])[] = [
  *
  * @returns One vendored entry per dataset.
  * @concept datasets
+ * @index table Registry entries for the vendored UCI datasets.
  * @example
  * ```ts
  * import { uciEntries } from 'omai-engine/datasets'

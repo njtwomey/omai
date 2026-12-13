@@ -9,9 +9,20 @@ Arrays and differentiable primitives, numpy and torch.Tensor style: the `Tensor`
 - structure `complex.ts` (file): Complex tensors held as real and imaginary pairs, still differentiable. `src/lib/tensor/complex.ts:1` `omai-engine/tensor`
 - structure `tensor.ts` (file): The Tensor type, its constructors and conversions to plain arrays. `src/lib/tensor/tensor.ts:1` `omai-engine/tensor`
 
+- function `arange`: Evenly spaced values with a step. `src/lib/tensor/create.ts:157` `omai-engine/tensor`
+- function `asTensor`: Convert tensor-like input to a value. `src/lib/tensor/tensor.ts:238` `omai-engine/tensor`
 - function `definePrimitive`: Declare a new operation with its kernel and derivative rules. `src/lib/tensor/primitive.ts:92` `omai-engine/tensor`
+- function `eye`: Identity matrix. `src/lib/tensor/create.ts:281` `omai-engine/tensor`
+- function `full`: Tensor filled with one value. `src/lib/tensor/create.ts:47` `omai-engine/tensor`
+- function `item`: The number in a one-element tensor. `src/lib/tensor/tensor.ts:354` `omai-engine/tensor`
+- function `linspace`: Evenly spaced values with a count. `src/lib/tensor/create.ts:190` `omai-engine/tensor`
+- function `meshgrid`: Coordinate grids from vectors. `src/lib/tensor/create.ts:355` `omai-engine/tensor`
+- function `ones`: Tensor of ones. `src/lib/tensor/create.ts:88` `omai-engine/tensor`
 - function `tensor`: Create a tensor from numbers or nested arrays, like numpy.array. `src/lib/tensor/tensor.ts:126` `omai-engine/tensor`
+- function `toArray`: Tensor to nested arrays. `src/lib/tensor/tensor.ts:270` `omai-engine/tensor`
+- function `toFlat`: Elements of a tensor as a flat array. `src/lib/tensor/tensor.ts:308` `omai-engine/tensor`
 - function `treeMap`: Map a function over the leaves of nested arrays and records. `src/lib/tensor/pytree.ts:154` `omai-engine/tensor`
+- function `zeros`: Tensor of zeros. `src/lib/tensor/create.ts:71` `omai-engine/tensor`
 
 ## tensor/ops
 
@@ -22,3 +33,18 @@ The tensor operations: arithmetic, comparisons and logic, mathematical functions
 - function `math.ts` (file): Elementwise exp, log, trigonometric and hyperbolic functions with derivative rules. `src/lib/tensor/ops/math.ts:1` `omai-engine/tensor`
 - function `reduce.ts` (file): Sums, means, extrema, argmax, cumulative ops, softmax and logsumexp over axes. `src/lib/tensor/ops/reduce.ts:1` `omai-engine/tensor`
 - function `shape.ts` (file): Reshape, transpose, stack, concatenate and broadcasting. `src/lib/tensor/ops/shape.ts:1` `omai-engine/tensor`
+
+- function `add`: Elementwise sum with broadcasting. `src/lib/tensor/ops/arithmetic.ts:192` `omai-engine/tensor`
+- function `concat`: Join values along an axis. `src/lib/tensor/ops/shape.ts:455` `omai-engine/tensor`
+- function `einsum`: Einstein summation. `src/lib/tensor/ops/linear.ts:283` `omai-engine/tensor`
+- function `logsumexp`: Log of the sum of exponentials, computed stably. `src/lib/tensor/ops/reduce.ts:806` `omai-engine/tensor`
+- function `matmul`: Matrix product. `src/lib/tensor/ops/linear.ts:102` `omai-engine/tensor`
+- function `mean`: Mean over axes. `src/lib/tensor/ops/reduce.ts:445` `omai-engine/tensor`
+- function `mul`: Elementwise product with broadcasting. `src/lib/tensor/ops/arithmetic.ts:225` `omai-engine/tensor`
+- function `reshape`: Change the shape of a value. `src/lib/tensor/ops/shape.ts:232` `omai-engine/tensor`
+- function `slice`: Slice with Python semantics. `src/lib/tensor/ops/indexing.ts:378` `omai-engine/tensor`
+- function `softmax`: Softmax along an axis. `src/lib/tensor/ops/reduce.ts:872` `omai-engine/tensor`
+- function `stack`: Stack values along a new axis. `src/lib/tensor/ops/shape.ts:488` `omai-engine/tensor`
+- function `sum`: Sum over axes. `src/lib/tensor/ops/reduce.ts:368` `omai-engine/tensor`
+- function `take`: Select entries along an axis. `src/lib/tensor/ops/indexing.ts:413` `omai-engine/tensor`
+- function `where`: Choose elements by a condition. `src/lib/tensor/ops/compare.ts:327` `omai-engine/tensor`

@@ -318,6 +318,7 @@ export interface SelfAvoidingState {
  * @param walks - The number of walks.
  * @returns The algorithm.
  * @concept self-avoiding-walks
+ * @index algorithm Self-avoiding walks (Rosenbluth).
  * @example
  * ```ts
  * import { selfAvoidingWalkAlgorithm } from 'omai-engine/stochastic'
@@ -539,6 +540,7 @@ export interface RuinState {
  * @param gamblers - The number of independent gamblers.
  * @returns The algorithm.
  * @concept gamblers-ruin
+ * @index algorithm Gambler's ruin.
  * @example
  * ```ts
  * import { gamblersRuinAlgorithm } from 'omai-engine/stochastic'

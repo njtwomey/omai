@@ -71,6 +71,7 @@ export function distributionRange(dist: Distribution, mass = 0.998): Range {
  * @param dist - The distribution.
  * @param options - Range (default {@link distributionRange}), number of points (default 200), name, colour and fill.
  * @returns The layer.
+ * @index function Density curve of a distribution.
  * @example
  * ```ts
  * import { density } from 'omai-render/charts'
@@ -149,6 +150,7 @@ export function kde(
  * @param samples - The sample.
  * @param options - Name, colour and colour mode.
  * @returns The layer.
+ * @index function Empirical CDF step curve.
  * @example
  * ```ts
  * import { ecdfCurve } from 'omai-render/charts'
@@ -183,6 +185,7 @@ export function ecdfCurve(samples: TensorLike | readonly number[], options: Dist
  * @param dist - The distribution.
  * @param options - The integer range (default from the support or the quantiles), name and colour.
  * @returns The layer.
+ * @index function The probability mass function of a discrete distribution as stems with markers.
  * @example
  * ```ts
  * import { pmf } from 'omai-render/charts'
@@ -267,6 +270,7 @@ export interface BoxStats {
  * @param whisker - The whisker reach in IQRs (default 1.5).
  * @returns The statistics.
  * @throws OmaiError with code `value` for an empty sample.
+ * @index function Box-plot statistics.
  * @example
  * ```ts
  * import { boxStats } from 'omai-render/charts'
@@ -348,6 +352,7 @@ interface ViolinApi {
  * @param options - Bandwidth, points per density (default 80), width as a fraction of a category (default 0.8), colour
  *   mode.
  * @returns The layer, categories on the x axis.
+ * @index function Violin plot.
  * @example
  * ```ts
  * import { violinPlot } from 'omai-render/charts'
@@ -427,6 +432,7 @@ export function violinPlot(
  * @param samples - The sample.
  * @param options - Reference distribution, colour mode and colour.
  * @returns The layer.
+ * @index function Quantile-quantile plot.
  * @example
  * ```ts
  * import { qqPlot } from 'omai-render/charts'
@@ -476,6 +482,7 @@ export function qqPlot(
  * @param posterior - The posterior.
  * @param options - Range, points, colour mode and the names (default `prior` and `posterior`).
  * @returns The layer.
+ * @index function Prior and posterior densities overlaid.
  * @example
  * ```ts
  * import { priorPosterior } from 'omai-render/charts'
@@ -565,6 +572,7 @@ export function densityChart(
  * @param upper - The upper edge.
  * @param options - Name, colour and colour mode.
  * @returns The layer: the band below the curve.
+ * @index function Mean curves with uncertainty bands.
  * @example
  * ```ts
  * import { meanBand } from 'omai-render/charts'
@@ -606,6 +614,7 @@ export function meanBand(
  * @param options - The shared range (default the pooled data's, padded), grid points (default 200), the overlap (the
  *   tallest density's height in rows, default 1.6) and colour mode.
  * @returns The layer: a filled band and an outline per group.
+ * @index function Ridgeline plot of group densities.
  * @example
  * ```ts
  * import { ridgeline } from 'omai-render/charts'

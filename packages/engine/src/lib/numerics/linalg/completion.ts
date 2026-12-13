@@ -158,6 +158,7 @@ const deserialiseFactors = (j: Json): FactorState => j as unknown as FactorState
  * @param obs - The observed entries.
  * @param options - Rank, ridge penalty and start.
  * @returns The algorithm.
+ * @index algorithm Matrix completion by alternating least squares.
  * @example
  * ```ts
  * import { alsCompletionAlgorithm } from 'omai-engine/numerics/linalg'
@@ -243,6 +244,7 @@ export interface SgdCompletionOptions extends FactorOptions {
  * @param obs - The observed entries.
  * @param options - Rank, penalty, step size and decay, order and whether to fit biases.
  * @returns The algorithm.
+ * @index algorithm Matrix factorisation by SGD.
  * @example
  * ```ts
  * import { sgdCompletionAlgorithm } from 'omai-engine/numerics/linalg'
@@ -341,6 +343,7 @@ export interface ImplicitAlsOptions extends FactorOptions {
  * @param obs - The observed counts (positive values).
  * @param options - Rank, penalty, confidence scale and start.
  * @returns The algorithm.
+ * @index algorithm Implicit-feedback ALS recommender factorisation.
  * @example
  * ```ts
  * import { implicitAlsAlgorithm } from 'omai-engine/numerics/linalg'
@@ -515,6 +518,7 @@ export function softImputeLambdaMax(obs: ObservedEntries): number {
  * @param obs - The observed entries (where an entry is listed twice, the last value counts).
  * @param options - The penalty and tolerance.
  * @returns The algorithm.
+ * @index algorithm Soft-impute matrix completion.
  * @example
  * ```ts
  * import { softImputeAlgorithm } from 'omai-engine/numerics/linalg'

@@ -283,6 +283,7 @@ export interface LdpcDecodeResult {
  * @param options - Method, scale, iteration cap (default 50), and a tracer and policy.
  * @returns The codeword, message, posterior, iterations and whether it converged.
  * @concept belief-propagation
+ * @index function Decode an LDPC code by belief propagation.
  * @example
  * ```ts
  * import { bscLlr, ldpcCode, ldpcDecode, ldpcEncode } from 'omai-engine/information'

@@ -81,6 +81,7 @@ export interface Utterance {
  * utterances. The `segments` label is the digit during an utterance and -1 elsewhere. The truth lists every utterance
  * with its start, end, digit, speaker, pitch and speed, and the formant table.
  *
+ * @index dataset Stream of spoken-digit audio.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

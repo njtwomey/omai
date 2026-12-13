@@ -67,6 +67,7 @@ export interface AcfResult {
  * @param nlags - The largest lag (default min(10 log10 n, n - 1)).
  * @param options - `adjusted`, `demean` and `alpha` for the band (e.g. 0.05).
  * @returns The autocorrelations and the band.
+ * @index function The sample autocorrelation function.
  * @example
  * ```ts
  * import { acf } from 'omai-engine/timeseries'
@@ -106,6 +107,7 @@ export type PacfMethod = 'yule-walker' | 'yule-walker-mle' | 'ols'
  * @param nlags - The largest lag (default min(10 log10 n, n / 2 - 1)).
  * @param method - The estimator (default `yule-walker`, the adjusted autocovariance).
  * @returns phi_kk for k = 0..nlags (phi_00 = 1).
+ * @index function The sample partial autocorrelation function.
  * @example
  * ```ts
  * import { pacf } from 'omai-engine/timeseries'

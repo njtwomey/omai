@@ -55,6 +55,7 @@ const column = (data: NamedData, name: string): ArrayLike<number> => {
  * @param options - Latent variables, the estimator and the interval level.
  * @returns The adjustment set and the effect.
  * @throws OmaiError with code `value` when no back-door set exists among the observed variables.
+ * @index function Treatment effect adjusted for a back-door set from a graph.
  * @example
  * ```ts
  * import { backdoorEffect } from 'omai-engine/causal'
@@ -209,6 +210,7 @@ function frontdoorValue(
  * @param options - Latent variables, resamples and key.
  * @returns The front-door set and the average treatment effect.
  * @throws OmaiError with code `value` when the graph has no front-door set.
+ * @index function The effect of a binary treatment through the front-door criterion.
  * @example
  * ```ts
  * import { frontdoorEffect } from 'omai-engine/causal'

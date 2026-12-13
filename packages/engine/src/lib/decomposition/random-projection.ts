@@ -45,6 +45,7 @@ export interface RandomProjectionVerbs {
  *
  * @param hyper - Output dimension (or 'auto'), the distortion target, the kind and the density.
  * @returns The estimator.
+ * @index estimator Gaussian or sparse random projection.
  * @example
  * ```ts
  * import { randomProjection } from 'omai-engine/decomposition'

@@ -49,6 +49,7 @@ const armCount = (env: BanditSpaces, name: string): number => {
  * @returns The agent; its greedy action is the arm with the best mean in the window.
  * @throws OmaiError with code `value` for a window below one.
  * @concept upper-confidence-bounds
+ * @index agent Sliding-window UCB.
  * @example
  * ```ts
  * import { slidingWindowUcb } from 'omai-engine/agents'
@@ -140,6 +141,7 @@ export interface DiscountedUcbOptions {
  * @returns The agent.
  * @throws OmaiError with code `value` for a discount outside (0, 1).
  * @concept upper-confidence-bounds
+ * @index agent Discounted UCB for drifting bandits.
  * @example
  * ```ts
  * import { discountedUcb } from 'omai-engine/agents'

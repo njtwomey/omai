@@ -12,6 +12,7 @@ import { type GraphLayout, type LayoutBox, type LayoutGraph, normaliseLayout, st
  * @param graph - The graph.
  * @param options - Columns, cell size (default the largest node plus 24) and margin.
  * @returns The layout.
+ * @index function Graph layout on a grid.
  * @example
  * ```ts
  * import { gridLayout } from 'omai-render/layout'
@@ -42,6 +43,7 @@ export function gridLayout(
  * @param options - Orientation (`columns`, the default, or `rows`), the gap between the sides (default 200), the
  * spacing along a side (default the largest node plus 16) and margin.
  * @returns The layout.
+ * @index function Two-column bipartite graph layout.
  * @example
  * ```ts
  * import { bipartiteLayout } from 'omai-render/layout'
@@ -88,6 +90,7 @@ export function bipartiteLayout(
  * @param columns - Nodes per row.
  * @param options - Spacing (default 48) and margin.
  * @returns The layout.
+ * @index function Lattice graph layout.
  * @example
  * ```ts
  * import { latticeLayout } from 'omai-render/layout'

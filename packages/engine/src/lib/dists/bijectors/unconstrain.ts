@@ -21,6 +21,7 @@ import { choleskyOuterProduct, correlationCholesky, lowerCholesky, ordered, stic
  * @param support - The support.
  * @returns The bijector from the unconstrained space onto the support.
  * @throws OmaiError with code `not-implemented` for discrete supports and the sphere (no bijection from R^n).
+ * @index function Bijector from unconstrained space onto a support.
  * @example
  * ```ts
  * import { bijectors } from 'omai-engine/dists'
@@ -91,6 +92,7 @@ export function transformLogDensity(logDensity: (x: Value) => Value, bijector: B
  *
  * @param dist - The distribution.
  * @returns The bijector and the unconstrained log density.
+ * @index function A distribution's log density on unconstrained space.
  * @example
  * ```ts
  * import { bijectors, beta } from 'omai-engine/dists'

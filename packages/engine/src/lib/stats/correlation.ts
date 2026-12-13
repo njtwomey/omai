@@ -57,6 +57,7 @@ function fisherInterval(
  * @param y - Second variable `[N]`.
  * @param options - alternative and level.
  * @returns r as the statistic (and estimate, with its interval) and the p-value (df N - 2).
+ * @index function Pearson's correlation coefficient with its test.
  * @example
  * ```ts
  * import { pearson } from 'omai-engine/stats'
@@ -95,6 +96,7 @@ export function pearson(x: TensorLike, y: TensorLike, options: TestOptions = {})
  * @param y - Second variable `[N]`.
  * @param options - alternative and level.
  * @returns rho with its interval and p-value.
+ * @index function Spearman's rank correlation with its test.
  * @example
  * ```ts
  * import { spearman } from 'omai-engine/stats'
@@ -225,6 +227,7 @@ export interface KendallOptions extends TestOptions {
  * @param y - Second variable `[N]`.
  * @param options - variant, method, alternative and level.
  * @returns tau with its interval and p-value.
+ * @index function Kendall's tau with its test.
  * @example
  * ```ts
  * import { kendallTau } from 'omai-engine/stats'
@@ -326,6 +329,7 @@ function variables(name: string, x: TensorLike, y: TensorLike | undefined, rowva
  * @param y - More variables, stacked after x.
  * @param options - rowvar, ddof, fweights, aweights.
  * @returns The K x K covariance matrix.
+ * @index function The covariance matrix.
  * @example
  * ```ts
  * import { cov } from 'omai-engine/stats'
@@ -383,6 +387,7 @@ export function cov(x: TensorLike, y?: TensorLike, options: CovOptions = {}): Te
  * @param y - More variables.
  * @param options - rowvar and weights.
  * @returns The K x K correlation matrix, clipped to [-1, 1].
+ * @index function The correlation matrix, the covariance scaled to unit diagonal.
  * @example
  * ```ts
  * import { corrcoef } from 'omai-engine/stats'
@@ -555,6 +560,7 @@ export function distanceCorrelationOf(A: Float64Array, B: Float64Array, n: numbe
  * @param y - Second variable(s) `[N]` or `[N, Q]`.
  * @param options - key or seed for the interval, nResamples (default 1000) and level.
  * @returns The distance correlation in [0, 1].
+ * @index function The distance correlation of Szekely.
  * @example
  * ```ts
  * import { distanceCorrelation } from 'omai-engine/stats'

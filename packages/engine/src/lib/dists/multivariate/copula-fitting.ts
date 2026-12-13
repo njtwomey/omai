@@ -133,6 +133,7 @@ function repairCorrelation(r: Tensor): Value {
  * @param options - `df` for the Student-t copula (default 4).
  * @returns The fitted copula.
  * @throws OmaiError with code `value` when the sample tau is outside the family's range.
+ * @index function Fit a copula to data.
  * @example
  * ```ts
  * import { fitCopula } from 'omai-engine/dists'

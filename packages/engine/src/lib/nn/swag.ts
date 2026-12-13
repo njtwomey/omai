@@ -206,6 +206,7 @@ export interface SwagRunState {
  * @param options - Burn-in, collection interval and rank.
  * @returns The algorithm.
  * @reference Maddox, Izmailov, Garipov, Vetrov and Wilson (2019), A simple baseline for Bayesian uncertainty in deep learning.
+ * @index algorithm Collect SWAG weight moments along training.
  * @example
  * ```ts
  * import { swagAlgorithm } from 'omai-engine/nn'

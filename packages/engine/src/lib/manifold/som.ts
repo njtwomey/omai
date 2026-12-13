@@ -47,6 +47,7 @@ function bestUnits(x: TensorLike, weights: readonly (readonly number[])[]): { un
  * @param grid - Rows and columns of the lattice.
  * @param options - Epochs, the initial learning rate (0.5) and neighbourhood width (max(rows, cols) / 2).
  * @returns The algorithm.
+ * @index algorithm Self-organising map.
  * @example
  * ```ts
  * import { somAlgorithm } from 'omai-engine/manifold'

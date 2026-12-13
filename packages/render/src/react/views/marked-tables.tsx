@@ -14,6 +14,7 @@ import type { RecordViewProps } from './_frame.tsx'
  *
  * @param props - The record and the frame settings (the figure's width bounds the table's drawn width).
  * @returns The figure.
+ * @index function React component: small table with highlighted cells.
  */
 export function MarkedTableView(props: RecordViewProps<MarkedTable>): ReactElement {
   const { record } = props

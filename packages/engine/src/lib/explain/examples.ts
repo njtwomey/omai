@@ -61,6 +61,7 @@ export interface MmdCriticResult {
  * @param x - The data `[n, d]`.
  * @param options - nPrototypes, nCriticisms, gamma and regularise.
  * @returns The prototypes, criticisms, witness values and the MMD as prototypes were added.
+ * @index function MMD-critic prototypes and criticisms.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

@@ -356,6 +356,7 @@ function runGame<S, A>(algorithm: Algorithm<GameSearchState<A> & EngineState<S, 
  * @param options - Depth, evaluation, move ordering and node budget.
  * @returns The algorithm.
  * @concept adversarial-search
+ * @index algorithm Minimax game search.
  * @example
  * ```ts
  * import { minimaxAlgorithm } from 'omai-engine/search'
@@ -457,6 +458,7 @@ export function alphaBeta<S, A>(
  * @param options - Alpha-beta pruning (default true), depth, evaluation, move ordering and node budget.
  * @returns The algorithm.
  * @concept adversarial-search
+ * @index algorithm Negamax game search.
  * @example
  * ```ts
  * import { negamaxAlgorithm } from 'omai-engine/search'
@@ -509,6 +511,7 @@ export function negamax<S, A>(
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the game has no chance nodes.
  * @concept adversarial-search
+ * @index algorithm Expectimax search.
  * @example
  * ```ts
  * import { expectimaxAlgorithm } from 'omai-engine/search'

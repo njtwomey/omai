@@ -136,6 +136,7 @@ export type GmmHmmState = {
  * @param options - Covariance type and prior, variance floor and tolerance.
  * @returns The algorithm.
  * @concept hidden-markov-models
+ * @index algorithm EM for a Gaussian-mixture HMM.
  * @example
  * ```ts
  * import { learning } from 'omai-engine/pgm'

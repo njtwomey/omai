@@ -175,6 +175,7 @@ export interface SubsetOptions {
  * @param options - The method, criterion, size limit and intercept.
  * @returns The algorithm.
  * @throws OmaiError `value` for best-subset search over more than 24 features or Cp without residual degrees of freedom.
+ * @index algorithm Best-subset selection.
  * @example
  * ```ts
  * import { subsetAlgorithm } from 'omai-engine/linear'
@@ -315,6 +316,7 @@ export type SubsetParams = {
  * @returns The estimator.
  * @reference A. Miller, Subset Selection in Regression (2002); G. Furnival and R. Wilson, Regressions by leaps and
  * bounds, Technometrics 16 (1974).
+ * @index estimator Best-subset regression by an information criterion.
  * @example
  * ```ts
  * import { subsetRegression } from 'omai-engine/linear'

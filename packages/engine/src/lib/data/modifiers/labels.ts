@@ -80,6 +80,7 @@ export function noiseTransition(
  * @returns The noisy data; `truth.latents.cleanLabels`, `truth.latents.flipped` and `truth.extra.transition` (a `[k, k]`
  * float64 tensor).
  * @throws OmaiError with code `value` for non-classification data or a malformed transition matrix.
+ * @index function Corrupt class labels with known noise.
  * @example
  * ```ts
  * import { withLabelNoise, asGenerated, xyClasses } from 'omai-engine/data'
@@ -304,6 +305,7 @@ export interface ClassImbalanceOptions {
  * @param options - Imbalance ratio, profile and key.
  * @returns The imbalanced data, with `truth.extra.priors`.
  * @throws OmaiError with code `value` for a ratio below 1.
+ * @index function Make classes imbalanced by subsampling, the class order deciding which classes shrink.
  * @example
  * ```ts
  * import { asGenerated, withClassImbalance, xyClasses } from 'omai-engine/data'

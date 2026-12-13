@@ -67,6 +67,7 @@ const HYPER_FIGURE = { aspect: 1.35 } as const
  *
  * @param props - The record, axis labels, samples and their colour, fixed limits, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: predictive mean with uncertainty bands.
  */
 export function PosteriorView(
   props: RecordViewProps<PosteriorGrid> & Omit<PosteriorViewOptions, 'mode' | 'figure'>,
@@ -93,6 +94,7 @@ export function PosteriorView(
  *
  * @param props - The record, the objective's name, a selected point, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: objective over two hyperparameters with the search path.
  */
 export function HyperparameterSurfaceView(
   props: RecordViewProps<HyperparameterSurface> & Omit<HyperSurfaceViewOptions, 'mode' | 'figure'>,

@@ -10,20 +10,31 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - structure `recipes.ts` (file): Recipes: a generator, knobs, modifiers and seed as plain data. `src/lib/data/recipes.ts:1` `omai-engine/data`
 - structure `truth.ts` (file): The known truth of a generated dataset: function, boundary, Bayes rate. `src/lib/data/truth.ts:1` `omai-engine/data`
 
+- function `balancedWeights`: Inverse-frequency weights per row, n /, for class-balanced sampling or weighting. `src/lib/data/samplers.ts:150` `omai-engine/data`
 - function `batches`: Minibatches of a dataset, in order or shuffled by a key. `src/lib/data/batching.ts:45` `omai-engine/data`
-- function `epochsPerSource`: Expected epochs over each source under mixture sampling weights. `src/lib/data/samplers.ts:233` `omai-engine/data`
+- function `bayesErrorEstimate`: A Monte Carlo estimate of the Bayes error rate. `src/lib/data/truth.ts:157` `omai-engine/data`
+- function `bootstrap`: A bootstrap resample. `src/lib/data/rows.ts:317` `omai-engine/data`
+- function `dataLoader`: A reusable loader over a dataset. `src/lib/data/batching.ts:111` `omai-engine/data`
+- function `epochsPerSource`: Expected epochs over each source under mixture sampling weights. `src/lib/data/samplers.ts:234` `omai-engine/data`
+- function `excessRisk`: Excess risk of a function against the true regression. `src/lib/data/truth.ts:267` `omai-engine/data`
 - function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:67` `omai-engine/data`
 - function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:133` `omai-engine/data`
 - function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:254` `omai-engine/data`
 - function `mixupBatch`: Mixup of a feature matrix: mixed rows, soft targets, lambda and partners. `src/lib/data/mixup.ts:62` `omai-engine/data`
+- function `parseCsv`: Parse delimited text. `src/lib/data/archives.ts:141` `omai-engine/data`
+- function `parseRecipe`: Parse a recipe from its encoded form or from JSON, validating it. `src/lib/data/recipes.ts:239` `omai-engine/data`
 - function `patchMask`: Patch masks for masked image modelling: random, block-wise, grid-wise. `src/lib/data/masking.ts:109` `omai-engine/data`
 - function `spanMask`: Span masks for sequences: fixed spans from random starts or geometric runs. `src/lib/data/masking.ts:346` `omai-engine/data`
+- function `stratifiedSplit`: A stratified train-test split: each class keeps its proportion in both parts. `src/lib/data/rows.ts:288` `omai-engine/data`
 - function `table`: A data frame of named mixed-type columns. `src/lib/data/tensors.ts:251` `omai-engine/data`
-- function `temperatureWeights`: Temperature-scaled sampling weights for a mixture of data sources. `src/lib/data/samplers.ts:176` `omai-engine/data`
+- function `temperatureWeights`: Temperature-scaled sampling weights for a mixture of data sources. `src/lib/data/samplers.ts:177` `omai-engine/data`
 - function `trainTestSplit`: Split any dataset kind into train and test rows. `src/lib/data/rows.ts:207` `omai-engine/data`
-- function `unimaxWeights`: UniMax sampling weights: even shares with a cap on repeats. `src/lib/data/samplers.ts:204` `omai-engine/data`
+- function `trainValTestSplit`: Split a dataset into training. `src/lib/data/rows.ts:253` `omai-engine/data`
+- function `unimaxWeights`: UniMax sampling weights: even shares with a cap on repeats. `src/lib/data/samplers.ts:205` `omai-engine/data`
 - function `xy`: Build a regression dataset from features and targets. `src/lib/data/tensors.ts:57` `omai-engine/data`
 - function `xyClasses`: Build a classification dataset from features and class labels. `src/lib/data/tensors.ts:94` `omai-engine/data`
+
+- algorithm `streamAlgorithm`: A stream as an Algorithm. `src/lib/data/streams.ts:505` `omai-engine/data`
 
 - dataset `stream`: A data stream with planted drift, reproducible step by step. `src/lib/data/streams.ts:210` `omai-engine/data`
 
@@ -34,6 +45,17 @@ Modifiers: keyed changes applied to generated or real data with their knobs as a
 - function `features.ts` (file): Missingness, outlier and feature-noise modifiers. `src/lib/data/modifiers/features.ts:1` `omai-engine/data`
 - function `labels.ts` (file): Label noise and class-imbalance modifiers. `src/lib/data/modifiers/labels.ts:1` `omai-engine/data`
 - function `shift.ts` (file): Covariate shift, concept drift and partial labels. `src/lib/data/modifiers/shift.ts:1` `omai-engine/data`
+
+- function `semiSupervisedSplit`: Hide most labels for semi-supervised learning. `src/lib/data/modifiers/shift.ts:289` `omai-engine/data`
+- function `withClassImbalance`: Make classes imbalanced by subsampling, the class order deciding which classes shrink. `src/lib/data/modifiers/labels.ts:317` `omai-engine/data`
+- function `withConceptDrift`: Concept drift. `src/lib/data/modifiers/shift.ts:148` `omai-engine/data`
+- function `withCovariateShift`: Covariate shift by biased selection. `src/lib/data/modifiers/shift.ts:87` `omai-engine/data`
+- function `withLabelNoise`: Corrupt class labels with known noise. `src/lib/data/modifiers/labels.ts:97` `omai-engine/data`
+- function `withLeak`: Append a feature that leaks the target. `src/lib/data/modifiers/leaks.ts:52` `omai-engine/data`
+- function `withMissing`: Remove feature values (set them to NaN) under a known missingness mechanism. `src/lib/data/modifiers/features.ts:91` `omai-engine/data`
+- function `withOutliers`: Add outliers to a dataset. `src/lib/data/modifiers/features.ts:185` `omai-engine/data`
+- function `withShortcut`: Plant a shortcut. `src/lib/data/modifiers/shift.ts:430` `omai-engine/data`
+- function `withSubpopulationShift`: Subpopulation shift. `src/lib/data/modifiers/shift.ts:355` `omai-engine/data`
 
 ## data/schema
 

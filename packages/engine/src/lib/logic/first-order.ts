@@ -814,6 +814,7 @@ function proofOf(steps: readonly ProofStep[], empty: ProofStep): ProofStep[] {
  * @param options - Set of support, clause selection weight and the clause budget.
  * @returns The algorithm.
  * @concept resolution-proving
+ * @index algorithm First-order resolution theorem proving.
  * @example
  * ```ts
  * import { clausalForm, parseFol, resolutionAlgorithm } from 'omai-engine/logic'

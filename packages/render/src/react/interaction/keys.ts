@@ -46,6 +46,7 @@ export function keyName(e: { readonly key: string }): string {
  * @param keys - The bound keys, as {@link keyName} names them (`w`, `a`, `ArrowUp`, ...).
  * @param handlers - `onPress(key)` per press, `onFrame(held, dt)` per frame while keys are held.
  * @returns Props for the capturing element, and the keys held now.
+ * @index function React hook: keys held while a figure has focus.
  */
 export function useHeldKeys(
   keys: readonly string[],

@@ -154,6 +154,7 @@ export interface GoalConditionedState {
  * @param options - The features, step size, discount, exploration, relabelling and goal layout.
  * @returns The agent; its `stats` report the success rate and the relabelled transitions learnt from.
  * @concept hindsight-experience-replay
+ * @index agent Goal-conditioned Q-learning with hindsight.
  * @example
  * ```ts
  * import { actionTileFeatures, goalConditionedQ, tileCoder } from 'omai-engine/agents'

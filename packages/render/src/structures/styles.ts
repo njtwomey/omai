@@ -255,6 +255,7 @@ const STYLES: Readonly<Record<string, StructureStyle>> = {
  *
  * @param type - The structure's type.
  * @returns The style.
+ * @index function Visual style for each kind of structure.
  * @example
  * ```ts
  * import { styleFor } from 'omai-render/structures'

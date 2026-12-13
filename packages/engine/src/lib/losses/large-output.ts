@@ -125,6 +125,7 @@ export interface HierarchicalSoftmaxOptions {
  * @param options - Node biases and reduction.
  * @returns The loss, differentiable in the hidden vectors, node weights and biases.
  * @concept losses
+ * @index function Hierarchical softmax loss.
  * @example
  * ```ts
  * import { hierarchicalSoftmax, huffmanCoding } from 'omai-engine/losses'
@@ -255,6 +256,7 @@ export interface SampledSoftmaxOptions {
  * @param options - Candidates (explicit, or drawn with a key), proposal, biases, accidental-hit removal and reduction.
  * @returns The loss, differentiable in the hidden vectors, weights and biases.
  * @throws OmaiError with code `value` when neither `sampled` nor `key` with `nSampled` is given.
+ * @index function Sampled softmax loss.
  * @example
  * ```ts
  * import { sampledSoftmax } from 'omai-engine/losses'

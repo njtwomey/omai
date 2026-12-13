@@ -120,6 +120,7 @@ const at = (y: Value, i: number): Value => sum(sliceAxis(y, 0, i, i + 1))
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive gain, plant gain or model pole.
  * @concept model-reference-adaptive-control
+ * @index algorithm Model-reference adaptive control loop.
  * @example
  * ```ts
  * import { mracAlgorithm } from 'omai-engine/dynamics/control'

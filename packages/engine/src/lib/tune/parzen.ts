@@ -186,6 +186,7 @@ function categoricalKernels(leaf: Leaf, observations: readonly number[], priorWe
  * @concept tree-structured-parzen-estimator
  * @reference Bergstra et al. (2011), Algorithms for hyper-parameter optimization; Watanabe (2023), Tree-structured
  *   Parzen estimator: understanding its algorithm components.
+ * @index function Parzen (TPE) density over leaves of a parameter space.
  * @example
  * ```ts
  * import { leavesOfSpace, parzenEstimator, parzenLogPdf } from 'omai-engine/tune'

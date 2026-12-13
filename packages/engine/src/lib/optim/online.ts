@@ -385,6 +385,7 @@ const SCHEMA = channels({
  * @param options - Dimension and comparator.
  * @returns The algorithm.
  * @concept online-learning
+ * @index algorithm Online convex optimisation over a sequence of losses.
  * @example
  * ```ts
  * import { hedge, linearLosses, onlineAlgorithm } from 'omai-engine/optim'

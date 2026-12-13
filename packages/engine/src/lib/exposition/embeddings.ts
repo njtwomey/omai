@@ -37,6 +37,7 @@ export interface ComponentsRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when loadings, variances or scores do not match.
+ * @index function Record of decomposition components.
  * @example
  * ```ts
  * import { componentsRecord } from 'omai-engine/exposition'
@@ -78,6 +79,7 @@ export interface EmbeddingSteps {
  * @param steps - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when per-step columns differ in length.
+ * @index function Record of an embedding forming over steps.
  * @example
  * ```ts
  * import { embeddingSteps } from 'omai-engine/exposition'

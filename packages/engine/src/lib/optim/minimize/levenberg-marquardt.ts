@@ -129,6 +129,7 @@ const columnNorms = (J: Float64Array, m: number, n: number): Float64Array => {
  * @throws OmaiError with code `shape` when there are fewer residuals than parameters.
  * @concept least-squares
  * @reference J. J. More, The Levenberg-Marquardt algorithm: implementation and theory, Numerical Analysis (1978).
+ * @index algorithm Levenberg-Marquardt nonlinear least squares.
  * @example
  * ```ts
  * import { levenbergMarquardtAlgorithm } from 'omai-engine/optim'

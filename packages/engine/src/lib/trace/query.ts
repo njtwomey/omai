@@ -44,6 +44,7 @@ function endEventsOf(run: Run): readonly EndEvent[] {
  * @param name - The metric.
  * @param runId - Restrict to one run when the trace holds several.
  * @returns Parallel arrays of steps and values.
+ * @index function The values of one metric over steps, for plotting.
  * @example
  * ```ts
  * import { metricSeries } from 'omai-engine/trace'
@@ -75,6 +76,7 @@ export function metricSeries(run: Run, name: string, runId?: string): Series {
  * @param name - The tensor channel.
  * @param runId - Restrict to one run.
  * @returns The tensor events in order.
+ * @index function The recorded values of one tensor channel over steps.
  * @example
  * ```ts
  * import { tensorSeries } from 'omai-engine/trace'
@@ -93,6 +95,7 @@ export function tensorSeries(run: Run, name: string, runId?: string): TensorEven
  * @param run - The trace.
  * @param kind - The message kind.
  * @returns The message events in order.
+ * @index function The messages of a trace, optionally of one kind.
  * @example
  * ```ts
  * import { messages } from 'omai-engine/trace'
@@ -164,6 +167,7 @@ export function subSteps<E extends Json = Json>(
  * @param run - The trace.
  * @param runId - Restrict to one run.
  * @returns The episode events in order.
+ * @index function The episodes of a trace.
  * @example
  * ```ts
  * import { episodes } from 'omai-engine/trace'
@@ -248,6 +252,7 @@ export function summary(run: Run): Record<string, EndEvent> {
  * @param a - The first trace (its first run is compared).
  * @param b - The second trace.
  * @returns The differing fields.
+ * @index function Compare two runs: configuration differences, seeds, versions, statuses and final metrics.
  * @example
  * ```ts
  * import { diffRuns } from 'omai-engine/trace'

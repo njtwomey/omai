@@ -426,6 +426,7 @@ function cleaningState(x: TensorLike, h: Resolved, done: boolean): SpectralClean
  * @param x - Observations `[n, d]`.
  * @param options - The cleaning and its knobs.
  * @returns The algorithm.
+ * @index algorithm Clean a covariance spectrum using random matrix theory.
  * @example
  * ```ts
  * import { spectralCleaningAlgorithm } from 'omai-engine/covariance'

@@ -88,6 +88,7 @@ function orthogonalityLossOf(basis: readonly (readonly number[])[]): number {
  * @param a - A symmetric matrix or operator.
  * @param options - Reorthogonalisation and the starting vector.
  * @returns The algorithm.
+ * @index algorithm Lanczos tridiagonalisation.
  * @example
  * ```ts
  * import { lanczosAlgorithm } from 'omai-engine/numerics/sparse'

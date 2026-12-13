@@ -220,6 +220,7 @@ export type NBodyIntegrator =
  * @param h - The step.
  * @param integrator - The method (default Stormer-Verlet).
  * @returns The new positions and momenta.
+ * @index function One step of an integrator on a Hamiltonian system.
  * @example
  * ```ts
  * import { nBodyHamiltonian, nBodyStep } from 'omai-engine/dynamics/celestial'
@@ -319,6 +320,7 @@ const norm = (v: readonly number[]): number => Math.hypot(...v)
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a non-positive step or an unknown integrator.
  * @concept n-body-problem
+ * @index algorithm N-body gravity integration.
  * @example
  * ```ts
  * import { nBodyAlgorithm, nBodyHamiltonian } from 'omai-engine/dynamics/celestial'

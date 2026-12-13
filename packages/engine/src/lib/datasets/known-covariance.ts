@@ -51,6 +51,7 @@ const names = (p: number): string[] => Array.from({ length: p }, (_, i) => `x${i
  * per-variable uniquenesses (the variances of `e`), so the covariance is `Lambda Lambda^T + Psi`. The targets are the
  * factor scores; the truth has the loadings, the uniquenesses and the covariance, correlation, precision and eigenvalues.
  *
+ * @index dataset Data from a factor model.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -119,6 +120,7 @@ export const factorCovarianceData: DatasetGenerator<RegressionData> = {
  * the spike scores. The truth has the spike eigenvalues and directions, the Baik-Ben Arous-Peche threshold of the aspect
  * ratio `p / n`, which spikes lie above it, and the limiting sample eigenvalue and eigenvector overlap of each.
  *
+ * @index dataset Data from a spiked covariance.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

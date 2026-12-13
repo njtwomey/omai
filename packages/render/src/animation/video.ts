@@ -71,6 +71,7 @@ const str = (s: string): Uint8Array => new TextEncoder().encode(s)
  * @param options - Frame size, codec and duration.
  * @returns The file's bytes.
  * @throws OmaiError with code `value` for no chunks or a non-positive size.
+ * @index function Write encoded video frames into a WebM file.
  * @example
  * ```ts
  * import { muxWebm } from 'omai-render/animation'

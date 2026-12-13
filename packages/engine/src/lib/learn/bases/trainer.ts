@@ -254,6 +254,7 @@ interface Plan {
  * @param hyper - Its hyperparameters (default the particular's defaults).
  * @returns The estimator, with `method` and `session` beside `fit`.
  * @concept log-contract
+ * @index function Build an estimator over the trainer base.
  * @example
  * ```ts
  * import { defineTrainer } from 'omai-engine/learn'

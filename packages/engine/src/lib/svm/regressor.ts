@@ -347,6 +347,7 @@ export const svr: IterativeEstimator<SvrHyper, SvrState, SvrParams, SvrVerbs, Sv
  * The nu form of {@link svr} (scikit-learn's `NuSVR`): the tube width is found, nu bounding the fraction of points
  * outside it above and the fraction of support vectors below.
  *
+ * @index estimator nu-support vector regression.
  * @example
  * ```ts
  * import { nuSvr } from 'omai-engine/svm'

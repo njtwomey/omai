@@ -244,6 +244,7 @@ export interface RayOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for non-positive arguments or a start radius not far outside the ray.
  * @concept gravitational-lensing
+ * @index algorithm A light ray passing a black hole.
  * @example
  * ```ts
  * import { lightRayAlgorithm } from 'omai-engine/dynamics/celestial'

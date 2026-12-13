@@ -104,6 +104,7 @@ export function dataBiasPanels(record: DataBias, mode: ColourMode): Record<strin
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Figure of a data-bias record: shares, rates, proxies, label flips.
  * @example
  * ```ts
  * import { dataBias } from 'omai-engine/exposition'

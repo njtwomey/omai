@@ -174,6 +174,7 @@ function withoutFound(node: GrownNode): GrownNode {
  * @param info - Task, classes and feature count (for the logs that need the leaves' predictions).
  * @returns The algorithm.
  * @concept decision-trees
+ * @index algorithm Grow a decision tree node by node.
  * @example
  * ```ts
  * import { growTreeAlgorithm, treeOfState } from 'omai-engine/trees'

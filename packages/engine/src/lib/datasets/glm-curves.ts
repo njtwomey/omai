@@ -64,6 +64,7 @@ function draws(k: Key, family: string, mu: readonly number[], dispersion: number
  * Gaussian's 1 / lambda (variance dispersion mu^3) or the Tweedie phi (variance phi mu^p, a compound Poisson-gamma
  * with exact zeros); the Poisson ignores it. The regression function is the mean curve.
  *
+ * @index dataset One-dimensional response of a chosen GLM family.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

@@ -55,6 +55,7 @@ export interface LowessResult {
  * @param y - The response.
  * @param options - frac, it and delta.
  * @returns The sorted covariate and the fit at it.
+ * @index function Cleveland's LOWESS.
  * @example
  * ```ts
  * import { lowess } from 'omai-engine/stats/smoothing'
@@ -166,6 +167,7 @@ export interface LoessOptions {
  * @param options - span, degree, family and iterations.
  * @param at - Points to evaluate at (default the observations, in their original order).
  * @returns The fitted values.
+ * @index function LOESS local polynomial smoother.
  * @example
  * ```ts
  * import { loess } from 'omai-engine/stats/smoothing'
@@ -509,6 +511,7 @@ function replaceSorted(s: Float64Array, gone: number, added: number): void {
  * @param y - The response.
  * @param options - lambda or df, and `weights` (a vector, one per point).
  * @returns The fitted spline with its penalty, GCV score and degrees of freedom.
+ * @index function A cubic smoothing-spline smoother.
  * @example
  * ```ts
  * import { smoothingSpline } from 'omai-engine/stats/smoothing'

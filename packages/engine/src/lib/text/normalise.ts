@@ -176,6 +176,7 @@ export interface NormaliseOptions {
  * @param text - The text.
  * @param options - The steps.
  * @returns The normalised text.
+ * @index function A normalisation pipeline.
  * @example
  * ```ts
  * import { normaliseText } from 'omai-engine/text'

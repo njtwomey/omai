@@ -64,6 +64,7 @@ export interface StructureSteps {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `value` when a step names a node or an edge the structure lacks, or the steps are not in order.
+ * @index function Record of a structure changing over steps.
  * @example
  * ```ts
  * import { structureSteps } from 'omai-engine/exposition'

@@ -55,6 +55,7 @@ export function noteTex(note: string): string {
  *
  * @param steps - The steps.
  * @returns The TeX.
+ * @index function Derivation steps as one aligned TeX block.
  * @example
  * ```ts
  * import { derivationTex } from 'omai-render/maths'

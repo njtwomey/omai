@@ -218,6 +218,7 @@ export interface IstftOptions {
  * @returns The times and the reconstructed signal.
  * @throws OmaiError with code `value` when the window and overlap violate NOLA.
  * @concept short-time-fourier-transform
+ * @index function The inverse short-time Fourier transform by weighted overlap-add.
  * @example
  * ```ts
  * import { istft, stft } from 'omai-engine/signal'
@@ -307,6 +308,7 @@ export interface SpectrogramOptions {
  * @param mode - 'psd' (default), 'magnitude', 'angle' or 'phase' ('complex' is {@link stft} with these frames).
  * @returns Frequencies, segment-centre times and values.
  * @concept spectrogram
+ * @index function Spectrogram of consecutive segments (scipy).
  * @example
  * ```ts
  * import { spectrogram } from 'omai-engine/signal'

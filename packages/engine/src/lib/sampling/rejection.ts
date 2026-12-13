@@ -160,6 +160,7 @@ export interface RejectionState extends RejectionBaseState {
  * @returns The algorithm; its state is a {@link RejectionState}.
  * @throws OmaiError with code `shape` when dimensions differ, and `value` for a bad number of draws.
  * @concept rejection-sampling
+ * @index algorithm Rejection sampling.
  * @example
  * ```ts
  * import { numericTarget, proposalFromDistribution, rejectionAlgorithm } from 'omai-engine/sampling'
@@ -412,6 +413,7 @@ function samplePiece(d: number, x0: number, a: number, b: number, u: number): nu
  *   starting points, points outside the domain, an envelope that cannot be normalised (wrong slopes at infinite
  *   bounds), or a density found not to be log-concave.
  * @concept adaptive-rejection-sampling
+ * @index algorithm Adaptive rejection sampling.
  * @example
  * ```ts
  * import { adaptiveRejectionAlgorithm, numericTarget } from 'omai-engine/sampling'
@@ -652,6 +654,7 @@ const safeDensity =
  * @returns The algorithm; its state is a {@link RejectionBaseState}.
  * @throws OmaiError with code `value` for a density that is zero on the search range or bounds that are not finite.
  * @concept ratio-of-uniforms
+ * @index algorithm Ratio-of-uniforms sampling.
  * @example
  * ```ts
  * import { ratioOfUniformsAlgorithm } from 'omai-engine/sampling'

@@ -36,6 +36,7 @@ function checkMu(mu: number): void {
  * @returns The field.
  * @throws OmaiError with code `value` for mu outside (0, 1/2].
  * @concept restricted-three-body-problem
+ * @index function Vector field of the restricted three-body problem.
  * @example
  * ```ts
  * import { restrictedThreeBodyField } from 'omai-engine/dynamics/celestial'
@@ -156,6 +157,7 @@ export interface LagrangePoints {
  * @returns The five points.
  * @throws OmaiError with code `value` for mu outside (0, 1/2].
  * @concept lagrange-points
+ * @index function The Lagrange points of the restricted problem.
  * @example
  * ```ts
  * import { lagrangePoints } from 'omai-engine/dynamics/celestial'
@@ -288,6 +290,7 @@ export interface ThreeBodyRunOptions {
  * @param options - Step, step count, dimension and method.
  * @returns The algorithm.
  * @concept restricted-three-body-problem
+ * @index algorithm Restricted three-body orbit.
  * @example
  * ```ts
  * import { lagrangePoints, restrictedThreeBodyAlgorithm } from 'omai-engine/dynamics/celestial'

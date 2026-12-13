@@ -61,6 +61,7 @@ function featuresOf(x: TensorLike, convert: boolean): Raster {
  * @param options - Segments, compactness and the Lab conversion.
  * @returns The algorithm.
  * @concept superpixels
+ * @index algorithm SLIC superpixels.
  * @example
  * ```ts
  * import { slicAlgorithm } from 'omai-engine/vision'
@@ -222,6 +223,7 @@ function enforceConnectivity(labels: Int32Array, h: number, w: number, minSize: 
  * @param options - Segments, compactness, Lab conversion, iterations (default 10) and tracing.
  * @returns The labels `[H, W]`.
  * @concept superpixels
+ * @index function SLIC superpixels.
  * @example
  * ```ts
  * import { slic } from 'omai-engine/vision'
@@ -276,6 +278,7 @@ export interface RegionGrowingState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a seed outside the image.
  * @concept region-growing
+ * @index algorithm Seeded region growing.
  * @example
  * ```ts
  * import { regionGrowingAlgorithm, regionLabels } from 'omai-engine/vision'
@@ -386,6 +389,7 @@ export function regionLabels(state: RegionGrowingState): Tensor {
  * @param options - The largest colour distance to the region mean (default 0.1).
  * @returns Labels `[H, W]`: 1 .. seeds for the regions, 0 for unreached pixels.
  * @concept region-growing
+ * @index function Seeded region growing.
  * @example
  * ```ts
  * import { regionGrowing } from 'omai-engine/vision'
@@ -571,6 +575,7 @@ export const meanShiftSegmentationContract: Contract<MeanShiftSegmentationState,
  * @param options - Spatial radius (default 5), colour radius (default 0.1) and the most iterations (default 10).
  * @returns The algorithm; it ends when no window moves or after `maxIter` steps.
  * @concept mean-shift
+ * @index algorithm Mean-shift segmentation.
  * @example
  * ```ts
  * import { meanShiftSegmentationAlgorithm } from 'omai-engine/vision'
@@ -638,6 +643,7 @@ export function meanShiftSegmentationAlgorithm(
  * @param options - The key of the seeding (default key 0) and the most Lloyd iterations (default 50).
  * @returns The quantised image, the labels `[H, W]` and the palette `[k][C]`.
  * @concept colour-quantisation
+ * @index function Colour quantisation by k-means: every pixel replaced by its cluster's mean colour.
  * @example
  * ```ts
  * import { kmeansQuantise } from 'omai-engine/vision'

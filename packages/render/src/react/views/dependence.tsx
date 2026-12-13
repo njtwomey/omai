@@ -17,6 +17,7 @@ const SURFACE_FIGURE = { aspect: 1.25, padding: { right: 96 } } as const
  *
  * @param props - The record, the curve (or `all`), how many ICE curves, and the figure settings.
  * @returns The figure.
+ * @index function React component: partial dependence, ICE or ALE curve.
  */
 export function DependenceView(
   props: RecordViewProps<Dependence> & { readonly curve?: number; readonly all?: boolean; readonly maxIce?: number },
@@ -49,6 +50,7 @@ export function DependenceView(
  *
  * @param props - The record, which surface, and the figure settings.
  * @returns The figure.
+ * @index function React component: two-feature effect heatmap.
  */
 export function DependenceSurfaceView(
   props: RecordViewProps<Dependence> & { readonly surface?: number },

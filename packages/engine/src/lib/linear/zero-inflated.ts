@@ -490,6 +490,7 @@ function solverOf(solver: SpaceValue | undefined, tol: number): SpaceValue {
  * @param problem - The data.
  * @param options - Zero-inflated or hurdle, Poisson or negative binomial, and the tolerance.
  * @returns The algorithm.
+ * @index algorithm Zero-inflated or hurdle count regression, stepped.
  * @example
  * ```ts
  * import { countModelAlgorithm, countProblemOf } from 'omai-engine/linear'
@@ -797,6 +798,7 @@ function countEstimator(
  * @returns The estimator.
  * @reference D. Lambert, Zero-inflated Poisson regression, with an application to defects in manufacturing,
  * Technometrics 34 (1992).
+ * @index estimator Zero-inflated count regression.
  * @example
  * ```ts
  * import { zeroInflated } from 'omai-engine/linear'
@@ -819,6 +821,7 @@ export function zeroInflated(
  *
  * @param hyper - `family`, `inflation` (the features of the zero part), `tol`, `maxIter`.
  * @returns The estimator.
+ * @index estimator Hurdle regression for counts with excess zeros.
  * @example
  * ```ts
  * import { hurdle } from 'omai-engine/linear'

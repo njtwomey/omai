@@ -70,6 +70,7 @@ interface SerialisedState {
  * @throws OmaiError `value` for a non-positive `C`, a negative `epsilon` or bad weights, `shape` for mismatched inputs.
  * @concept support-vector-machines
  * @reference C.-H. Ho and C.-J. Lin, Large-scale linear support vector regression (2012).
+ * @index algorithm Dual coordinate descent for a linear SVR.
  * @example
  * ```ts
  * import { linearSvrDualCdAlgorithm } from 'omai-engine/optim'

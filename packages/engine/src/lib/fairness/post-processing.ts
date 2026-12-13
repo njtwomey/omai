@@ -196,6 +196,7 @@ export interface OptimisedThresholds {
  * @returns The rules, the chosen point and the trade-off curves.
  * @throws OmaiError `value` when a group has one class only.
  * @concept algorithmic-fairness
+ * @index function Per-group thresholds satisfying a fairness constraint.
  * @example
  * ```ts
  * import { optimiseThresholds } from 'omai-engine/fairness'
@@ -385,6 +386,7 @@ function generalisedRates(
  * @returns The base rates, costs and mixing rates.
  * @throws OmaiError `shape` when the inputs differ in length.
  * @concept algorithmic-fairness
+ * @index function Calibrated equalised odds.
  * @example
  * ```ts
  * import { calibratedEqualisedOdds } from 'omai-engine/fairness'
@@ -540,6 +542,7 @@ function linspace(a: number, b: number, n: number): number[] {
  * @returns The threshold, margin, their balanced accuracy and metric, and the grid.
  * @throws OmaiError `shape` when the inputs differ in length.
  * @concept algorithmic-fairness
+ * @index function Reject-option classification.
  * @example
  * ```ts
  * import { rejectOptionClassification } from 'omai-engine/fairness'

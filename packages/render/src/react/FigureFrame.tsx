@@ -54,6 +54,7 @@ const FrameContext = createContext<FrameSize | undefined>(undefined)
  * `undefined` outside a frame.
  *
  * @returns The frame size.
+ * @index function React hook: size of the enclosing figure frame.
  */
 export function useFrameSize(): FrameSize | undefined {
   return useContext(FrameContext)

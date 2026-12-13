@@ -35,6 +35,7 @@ export interface EnsembleStages {
  * @param stages - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the per-stage columns differ in length.
+ * @index function Record of an ensemble built stage by stage.
  * @example
  * ```ts
  * import { ensembleStages } from 'omai-engine/exposition'

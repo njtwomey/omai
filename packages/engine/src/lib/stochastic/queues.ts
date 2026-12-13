@@ -250,6 +250,7 @@ function lawOf(x: Distribution | number, where: string): Distribution {
  * @param spec - Interarrival and service laws (or rates) and the number of servers.
  * @returns The algorithm.
  * @concept queueing-theory
+ * @index algorithm G/G/c queue simulation.
  * @example
  * ```ts
  * import { queueAlgorithm } from 'omai-engine/stochastic'

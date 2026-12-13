@@ -188,6 +188,7 @@ export interface SeamCarveState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` unless the target fits the image, and `shape` for a mask of the wrong shape.
  * @concept seam-carving
+ * @index algorithm Seam carving.
  * @example
  * ```ts
  * import { seamCarveAlgorithm, seamCarveImage } from 'omai-engine/vision'
@@ -272,6 +273,7 @@ function transposeFlat(data: Float64Array, h: number, w: number): Float64Array {
  * @param state - A state of {@link seamCarveAlgorithm}.
  * @returns The image in its original orientation (a state part-way through the height is turned back).
  * @concept seam-carving
+ * @index function The carved image of a seam-carving state.
  * @example
  * ```ts
  * import { seamCarveAlgorithm, seamCarveImage } from 'omai-engine/vision'

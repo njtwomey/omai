@@ -157,6 +157,7 @@ const columnScaleInv = (J: Float64Array, m: number, n: number, old?: Float64Arra
  * @concept least-squares
  * @reference C. Voglis and I. E. Lagaris, A rectangular trust region dogleg approach for unconstrained and bound
  * constrained nonlinear optimization, WSEAS (2004).
+ * @index algorithm Dogbox bounded nonlinear least squares.
  * @example
  * ```ts
  * import { dogboxAlgorithm } from 'omai-engine/optim'

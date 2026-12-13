@@ -286,6 +286,7 @@ function searchComparisons(keys: readonly number[], heights: readonly number[], 
  * @returns The algorithm.
  * @throws OmaiError with code `value` for `p` outside `(0, 1)` or a non-positive `maxLevel`.
  * @concept skip-list
+ * @index algorithm Skip list construction.
  * @example
  * ```ts
  * import { skipListAlgorithm } from 'omai-engine/sketches'

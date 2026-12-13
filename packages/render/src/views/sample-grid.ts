@@ -67,6 +67,7 @@ function cell(
  * @param step - The tape step (default the last recorded one).
  * @param options - Columns, filmstrip rows and width.
  * @returns The scene.
+ * @index function Grid of generated samples at a training step.
  * @example
  * ```ts
  * import { sampleGrid } from 'omai-engine/exposition'

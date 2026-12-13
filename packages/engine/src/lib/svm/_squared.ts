@@ -264,6 +264,7 @@ const smo: ModeSpec<SvcPairProblem, SmoState, VectorParams> = {
  * The solvers of the support vector classifier as one slot: `smo` (default, libsvm's, for both losses) and every solver
  * of `smoothSolvers` on the squared-hinge primal over the kernel-expansion coefficients and the intercept (admissible
  * with `loss: 'squaredHinge'` only: the hinge is not smooth, so only the dual's SMO reaches it).
+ * @index table Solvers for the kernel SVC.
  */
 export const svcSolvers: ModeTable<SvcPairProblem, VectorParams> = familySolvers<SvcPairProblem>({ smo }, (p) => p, {
   default: 'smo',

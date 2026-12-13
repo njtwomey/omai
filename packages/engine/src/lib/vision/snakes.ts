@@ -46,6 +46,7 @@ export interface ActiveContourState {
  * @param options - Elasticity, rigidity, step, energy weights, smoothing, move clip and closure.
  * @returns The algorithm (stopping when no point moves more than 0.01 pixels).
  * @concept active-contours
+ * @index algorithm Active contour (snake).
  * @example
  * ```ts
  * import { activeContourAlgorithm } from 'omai-engine/vision'

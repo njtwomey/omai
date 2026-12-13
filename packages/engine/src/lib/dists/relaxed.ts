@@ -60,6 +60,7 @@ function logitsFrom(params: RelaxedParams, family: string, categorical: boolean)
  * @param params - `{ probs }` or `{ logits }`.
  * @returns The distribution with closed-form density, CDF and quantiles and a reparameterised `rsample`; the moments
  *   and entropy by quadrature over the quantile function, the mode by search (at an end for temperatures below 1).
+ * @index distribution Relaxed (concrete) Bernoulli.
  * @example
  * ```ts
  * import { relaxedBernoulli } from 'omai-engine/dists'
@@ -121,6 +122,7 @@ export function relaxedBernoulli(temperature: TensorLike, params: RelaxedParams)
  * @param params - `{ probs }` or `{ logits }`, categories along the last axis.
  * @returns The distribution with event shape `[K]` and a reparameterised `rsample`; its moments, mode and entropy have
  *   no closed form and throw (estimate them from samples).
+ * @index distribution Relaxed one-hot categorical (Gumbel-softmax).
  * @example
  * ```ts
  * import { relaxedOneHotCategorical } from 'omai-engine/dists'

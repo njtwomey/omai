@@ -123,6 +123,7 @@ export function tidyTree(graph: LayoutGraph, options: TreeOptions = {}): GraphLa
  * @param graph - The tree.
  * @param options - Root, the ring spacing (`levelSep`, default 70) and margin.
  * @returns The layout.
+ * @index function Radial tree layout.
  * @example
  * ```ts
  * import { radialTree } from 'omai-render/layout'

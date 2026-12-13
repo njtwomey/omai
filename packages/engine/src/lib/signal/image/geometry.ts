@@ -143,6 +143,7 @@ function transformInto(
  * @param options - Order, mode and constant.
  * @returns The values, shaped like one row of the coordinates.
  * @concept image-interpolation
+ * @index function Interpolate an array at coordinates.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -182,6 +183,7 @@ function reshapeTensor(t: Tensor, shape: readonly number[]): Tensor {
  * @param options - Offset, output shape, order, mode and constant.
  * @returns The transformed array.
  * @concept geometric-transform
+ * @index function An affine transform.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -307,6 +309,7 @@ function zoomTo(
  * @param options - Reshape (default true), order, mode and constant.
  * @returns The rotated image.
  * @concept geometric-transform
+ * @index function Rotate an image by an angle.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -410,6 +413,7 @@ export interface ResizeOptions {
  * @param options - Order, mode, constant, clipping and anti-aliasing.
  * @returns The resized image.
  * @concept geometric-transform
+ * @index function Resize an image.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -616,6 +620,7 @@ export function integrate(table: TensorLike, r0: number, c0: number, r1: number,
  * @param options - Output shape, order, mode (default 'constant'), constant and clipping.
  * @returns The warped image.
  * @concept geometric-transform
+ * @index function A projective warp.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

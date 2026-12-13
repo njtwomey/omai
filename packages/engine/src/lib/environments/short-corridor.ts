@@ -143,6 +143,7 @@ export function makeShortCorridor(): Env<number, number, number> {
  * ShortCorridor-v0 (Sutton and Barto, Example 13.1).
  *
  * @concept environments
+ * @index structure Short corridor with switched actions.
  * @example
  * ```ts
  * import { shortCorridorEnv } from 'omai-engine/environments'

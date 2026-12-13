@@ -95,6 +95,7 @@ function finish(s: ZerosPolesGainData, analog: boolean, fs: number | undefined, 
  * @returns The design as a transfer function, zeros-poles-gain or second-order sections.
  * @throws OmaiError with code `value` for invalid frequencies or missing ripples.
  * @concept iir-design
+ * @index function Design an IIR filter of any family and band.
  * @example
  * ```ts
  * import { iirfilter } from 'omai-engine/signal'

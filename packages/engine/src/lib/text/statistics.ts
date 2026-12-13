@@ -39,6 +39,7 @@ function lineFit(x: readonly number[], y: readonly number[]): [number, number] {
  * @returns The exponent s and, for `loglog`, the constant C.
  * @throws OmaiError with code `value` for fewer than two types.
  * @concept zipf-law
+ * @index function Fit Zipf's law to a text.
  * @example
  * ```ts
  * import { zipfFit } from 'omai-engine/text'
@@ -265,6 +266,7 @@ function slidingPresence(text: readonly string[], w: number, relevant: ReadonlyS
  * @param options - The measure (default `u_mass`) and window size for `c_npmi` (default 10).
  * @returns The coherence of each topic and their mean.
  * @concept topic-coherence
+ * @index function Topic coherence as gensim's CoherenceModel computes it.
  * @example
  * ```ts
  * import { topicCoherence } from 'omai-engine/text'

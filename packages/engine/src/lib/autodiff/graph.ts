@@ -56,6 +56,7 @@ function scalarOf(x: Value): number | undefined {
  * @param options - Input names and whether to show values and gradients.
  * @returns The structure (type `computation-graph`).
  * @concept computation-graph
+ * @index function Record the computation graph of a function.
  * @example
  * ```ts
  * import { computationGraph } from 'omai-engine/autodiff'

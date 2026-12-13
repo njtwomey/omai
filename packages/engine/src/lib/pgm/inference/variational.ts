@@ -201,6 +201,7 @@ function finish(c: Compiled, q: readonly Float64Array[]): Record<string, Factor>
  * @param options - Evidence, damping, stopping rule and a key for a random start.
  * @returns The algorithm.
  * @concept mean-field
+ * @index algorithm Naive mean-field inference.
  * @example
  * ```ts
  * import { isingModel, meanFieldAlgorithm } from 'omai-engine/pgm'
@@ -222,6 +223,7 @@ export function meanFieldAlgorithm(model: DiscreteModel, options: MeanFieldOptio
  * @param options - Evidence, damping, stopping rule and a key for a random start.
  * @returns The algorithm.
  * @concept variational-message-passing
+ * @index algorithm Variational message passing.
  * @example
  * ```ts
  * import { isingModel, variationalMessagePassingAlgorithm } from 'omai-engine/pgm'
@@ -520,6 +522,7 @@ function trwBound(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for factors of three or more variables or rho outside (0, 1].
  * @concept tree-reweighted
+ * @index algorithm Tree-reweighted belief propagation.
  * @example
  * ```ts
  * import { isingModel, treeReweightedAlgorithm } from 'omai-engine/pgm'

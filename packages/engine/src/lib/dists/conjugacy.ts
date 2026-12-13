@@ -266,6 +266,7 @@ const symmetrise = (m: Value): Value => mul(add(m, transposeLast(m)), 0.5)
  * @param likelihood - The likelihood's distribution name (as in `dist.name`).
  * @param parameter - The parameter (`probs`, `rate`, `loc`, `variance`, `covariance`, `precision`, ...).
  * @returns The conjugate pair, or undefined.
+ * @index function Conjugate prior family for a parameter.
  * @example
  * ```ts
  * import { conjugatePrior } from 'omai-engine/dists'
@@ -287,6 +288,7 @@ export function conjugatePrior(likelihood: string, parameter: string): Conjugate
  * @returns The posterior distribution.
  * @throws OmaiError with code `not-implemented` when the pair is not conjugate here, or `value` when the prior's
  *   family does not match or a known parameter is missing.
+ * @index function Closed-form posterior of a conjugate pair.
  * @example
  * ```ts
  * import { beta, conjugatePosterior } from 'omai-engine/dists'

@@ -83,6 +83,7 @@ export function partition(labels: CommunitiesLike, n?: number): Partition {
  * @throws OmaiError with code `value` when the communities do not partition the nodes.
  * @concept modularity
  * @reference M. E. J. Newman, Modularity and community structure in networks, PNAS 103 (2006).
+ * @index function Newman's modularity of a partition.
  * @example
  * ```ts
  * import { barbellGraph, modularity } from 'omai-engine/graph'
@@ -191,6 +192,7 @@ function qualityOf(
  * @param options - `resolution`, `weighted`, `threshold`.
  * @returns The algorithm.
  * @concept community-detection
+ * @index algorithm The Louvain method as a traced algorithm.
  * @example
  * ```ts
  * import { karateClubGraph, louvainAlgorithm } from 'omai-engine/graph'
@@ -295,6 +297,7 @@ export interface LeidenOptions extends Omit<MultilevelOptions, 'threshold'> {
  * @concept community-detection
  * @reference V. A. Traag, L. Waltman and N. J. van Eck, From Louvain to Leiden: guaranteeing well-connected
  *   communities, Scientific Reports 9 (2019).
+ * @index algorithm Leiden community detection.
  * @example
  * ```ts
  * import { karateClubGraph, leidenAlgorithm } from 'omai-engine/graph'
@@ -373,6 +376,7 @@ export function leidenAlgorithm(
  *   (default true), `maxLevel`, and the seed, key and tracing.
  * @returns The partition.
  * @concept community-detection
+ * @index function Communities by the Leiden algorithm.
  * @example
  * ```ts
  * import { karateClubGraph, leiden, modularity } from 'omai-engine/graph'
@@ -467,6 +471,7 @@ export function labelPropagationAlgorithm(
  * @param options - `weighted` (default false), `maxIter` (default 100 sweeps), and the seed, key and tracing.
  * @returns The partition.
  * @concept community-detection
+ * @index function Communities by asynchronous label propagation.
  * @example
  * ```ts
  * import { barbellGraph, labelPropagation } from 'omai-engine/graph'
@@ -502,6 +507,7 @@ export interface GirvanNewmanState {
  * @returns The algorithm.
  * @concept community-detection
  * @reference M. Girvan and M. E. J. Newman, Community structure in social and biological networks, PNAS 99 (2002).
+ * @index algorithm Girvan-Newman community detection.
  * @example
  * ```ts
  * import { girvanNewmanAlgorithm, karateClubGraph } from 'omai-engine/graph'
@@ -594,6 +600,7 @@ export function girvanNewman(
  * @param options - `normalised` (default false: the combinatorial Laplacian) and `weighted` (default true).
  * @returns The two sides: nodes with a negative entry, then the rest.
  * @concept spectral-clustering
+ * @index function Spectral bisection.
  * @example
  * ```ts
  * import { barbellGraph, spectralBisection } from 'omai-engine/graph'

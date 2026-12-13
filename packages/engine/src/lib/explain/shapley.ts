@@ -355,6 +355,7 @@ function samplingShapleyRun(
  * @returns The algorithm, `nPermutations` steps; read the estimates with `shapleyEstimates`.
  * @throws OmaiError with code `value` for fewer than one permutation.
  * @concept shapley-values
+ * @index algorithm Shapley values by permutation sampling.
  * @example
  * ```ts
  * import { samplingShapleyAlgorithm, shapleyEstimates } from 'omai-engine/explain'
@@ -567,6 +568,7 @@ export function treeConditionalValue(tree: TreeModel, x: TensorLike): CoalitionV
  * @param tree - The tree.
  * @param x - Rows `[n, d]`.
  * @returns interactions[row][i][j].
+ * @index function SHAP interaction values of a tree.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -589,6 +591,7 @@ export function treeShapInteractions(tree: TreeModel, x: TensorLike): number[][]
  * @param x - Rows `[n, d]`.
  * @param options - `'mean'` (default) or `'sum'` and a scale (default 1) applied to the sum.
  * @returns The values and base value of the ensemble.
+ * @index function Tree SHAP for an ensemble that averages or sums its trees.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -800,6 +803,7 @@ export function correlationHierarchy(x: TensorLike): FeatureHierarchy {
  * @param background - Background rows `[m, d]`.
  * @param hierarchy - The feature hierarchy (default {@link correlationHierarchy} of the background).
  * @returns The values and the base value.
+ * @index function Partition SHAP.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -849,6 +853,7 @@ export interface LinearShapOptions {
  * @param background - Background rows `[m, d]` (their mean, and covariance for `correlation`).
  * @param options - perturbation.
  * @returns The values and the base value w E x + b.
+ * @index function Linear SHAP.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'
@@ -1137,6 +1142,7 @@ function sageRun(
  * @returns The algorithm, `nPermutations` steps; read the estimates with `shapleyEstimates`.
  * @throws OmaiError with code `value` when `exact` is asked for.
  * @concept shapley-values
+ * @index algorithm SAGE global feature importance.
  * @example
  * ```ts
  * import { sageAlgorithm, shapleyEstimates } from 'omai-engine/explain'
@@ -1172,6 +1178,7 @@ export function sageAlgorithm(
  * @param background - Background rows `[m, d]` for imputation.
  * @param options - loss, nPermutations, exact, key and tracing.
  * @returns The values, their errors and the two end losses.
+ * @index function SAGE global feature importance.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

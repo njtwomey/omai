@@ -82,6 +82,7 @@ export interface MinCut {
  * @param options - Capacities (default the weights).
  * @returns The cut value, the two sides and the cut edges.
  * @concept network-flows
+ * @index function A minimum s-t cut.
  * @example
  * ```ts
  * import { digraph, minCut } from 'omai-engine/graph'
@@ -195,6 +196,7 @@ export interface Matching {
  * @concept matching
  * @reference J. Hopcroft and R. Karp, An n^{5/2} algorithm for maximum matchings in bipartite graphs, SIAM J. Computing
  *   2 (1973).
+ * @index function A maximum matching of a bipartite graph by the Hopcroft-Karp algorithm.
  * @example
  * ```ts
  * import { bipartiteMatching, graph } from 'omai-engine/graph'

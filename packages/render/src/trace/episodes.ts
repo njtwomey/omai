@@ -43,6 +43,7 @@ export function rolling(values: readonly number[], window = 20): { readonly mean
  * @param runs - Named runs (or one run).
  * @param options - Which quantity (`return` or `length`), the window and colour mode.
  * @returns The layers.
+ * @index function Episode returns of runs with rolling mean.
  * @example
  * ```ts
  * import { episodeCurves } from 'omai-render/trace'
@@ -113,6 +114,7 @@ export function episodeChart(
  * @param rewards - Rewards received per round.
  * @param best - The best expected reward per round (a constant or one per round).
  * @returns The cumulative regret per round.
+ * @index function Cumulative regret of a bandit or online learner.
  * @example
  * ```ts
  * import { cumulativeRegret } from 'omai-render/trace'

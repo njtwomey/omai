@@ -83,6 +83,7 @@ function* subsets(items: readonly string[]): Generator<string[]> {
  * @param options - Score, parent limit and score options.
  * @returns The algorithm.
  * @concept causal-discovery
+ * @index algorithm Greedy equivalence search structure learning.
  * @example
  * ```ts
  * import { gesAlgorithm } from 'omai-engine/pgm/causal'
@@ -447,6 +448,7 @@ export interface LingamState {
  * @param options - The exogeneity `measure` (default `'pwling'`, see {@link exogeneityMeasures}).
  * @returns The algorithm; it is done when every variable is placed.
  * @concept causal-discovery
+ * @index algorithm DirectLiNGAM causal ordering.
  * @example
  * ```ts
  * import { directLingamAlgorithm } from 'omai-engine/pgm/causal'
@@ -606,6 +608,7 @@ export interface NotearsState {
  * @param options - Penalty, tolerances and the inner optimiser.
  * @returns The algorithm.
  * @concept causal-discovery
+ * @index algorithm NOTEARS continuous structure learning.
  * @example
  * ```ts
  * import { notearsAlgorithm } from 'omai-engine/pgm/causal'

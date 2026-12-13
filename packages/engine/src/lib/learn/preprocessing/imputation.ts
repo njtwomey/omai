@@ -78,6 +78,7 @@ function indicatorView(m: MatrixView, features: readonly number[], marker: numbe
  * @param hyper - features, missingValues and errorOnNew.
  * @returns The estimator.
  * @throws OmaiError with code `value` in transform for missing values in a new feature when `errorOnNew`.
+ * @index estimator Binary indicators of missing entries.
  * @example
  * ```ts
  * import { missingIndicator } from 'omai-engine/learn/preprocessing'
@@ -289,6 +290,7 @@ function nanEuclidean(a: ArrayLike<number>, b: ArrayLike<number>, d: number): nu
  *
  * @param hyper - nNeighbors (default 5), weights, missingValues, addIndicator and keepEmptyFeatures.
  * @returns The estimator.
+ * @index estimator Impute missing values from the nearest rows.
  * @example
  * ```ts
  * import { knnImputer } from 'omai-engine/learn/preprocessing'
@@ -476,6 +478,7 @@ export type IterativeImputerParams = {
  *
  * @param hyper - estimator, maxIter (default 10), tol (default 1e-3), initialStrategy, imputationOrder and limits.
  * @returns The estimator.
+ * @index estimator Impute missing values by chained equations.
  * @example
  * ```ts
  * import { iterativeImputer } from 'omai-engine/learn/preprocessing'

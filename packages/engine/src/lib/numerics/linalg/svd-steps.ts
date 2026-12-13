@@ -97,6 +97,7 @@ export function jacobiSingularValues(state: JacobiSvdState, m: number, n: number
  * @param a - The matrix `[m, n]` with `m >= n` (transpose a wide matrix).
  * @param options - Granularity and tolerance.
  * @returns The algorithm.
+ * @index algorithm One-sided Jacobi SVD.
  * @example
  * ```ts
  * import { jacobiSvdAlgorithm } from 'omai-engine/numerics/linalg'

@@ -167,6 +167,7 @@ function shape(d: Float64Array, w: Float64Array, n: number): { veta: number[]; v
  * @param options - Constraints, bounds, rhobeg, rhoend, the evaluation budget and the feasibility tolerance.
  * @returns The algorithm.
  * @concept derivative-free-optimisation
+ * @index algorithm COBYLA derivative-free constrained optimisation.
  * @example
  * ```ts
  * import { cobylaAlgorithm } from 'omai-engine/optim'

@@ -109,6 +109,7 @@ function pbmLogLikelihood(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for no sessions.
  * @concept click-models
+ * @index algorithm Position-based click model by EM.
  * @example
  * ```ts
  * import { positionBasedAlgorithm } from 'omai-engine/learn'
@@ -426,6 +427,7 @@ function dbnLogLikelihood(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for no sessions.
  * @concept click-models
+ * @index algorithm DBN click model by EM.
  * @example
  * ```ts
  * import { dbnAlgorithm } from 'omai-engine/learn'

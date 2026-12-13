@@ -33,6 +33,7 @@ function ints(name: string, shape: Shape, draw: (i: number) => number): Tensor<'
  * @param high - Exclusive upper bound.
  * @returns An int32 tensor.
  * @throws OmaiError with code `value` unless `high > low`.
+ * @index function Uniform random integers.
  * @example
  * ```ts
  * import { key, randint } from 'omai-engine/random'
@@ -53,6 +54,7 @@ export function randint(k: Key, shape: Shape, low: number, high: number): Tensor
  * @param shape - Output shape.
  * @returns A bool tensor.
  * @throws OmaiError with code `value` unless `p` is in [0, 1].
+ * @index function Bernoulli samples.
  * @example
  * ```ts
  * import { key, bernoulli } from 'omai-engine/random'
@@ -143,6 +145,7 @@ export function categorical(
  * @returns An int32 tensor of shape `[samples, K]`, each row summing to `n`.
  * @throws OmaiError with code `value` for a bad `n` or weights without a positive finite sum, `shape` unless `probs`
  * is a vector and `not-differentiable` for traced `probs`.
+ * @index function Multinomial counts.
  * @example
  * ```ts
  * import { key, multinomial } from 'omai-engine/random'
@@ -182,6 +185,7 @@ export function multinomial(k: Key, n: number, probs: TensorLike, samples: numbe
  * @returns An int32 tensor.
  * @throws OmaiError with code `value` for a negative or non-finite rate, or a draw beyond the int32 range.
  * @reference Hormann (1993), The transformed rejection method for generating Poisson random variables.
+ * @index function Poisson samples.
  * @example
  * ```ts
  * import { key, poisson } from 'omai-engine/random'
@@ -229,6 +233,7 @@ export function poissonEach(rates: TensorLike, keyOf: (i: number) => Key): Tenso
  * @returns An int32 tensor.
  * @throws OmaiError with code `value` unless `n` is a non-negative integer and `p` is in [0, 1].
  * @reference Kachitvichyanukul and Schmeiser (1988), Binomial random variate generation, CACM 31(2).
+ * @index function Binomial samples.
  * @example
  * ```ts
  * import { key, binomial } from 'omai-engine/random'

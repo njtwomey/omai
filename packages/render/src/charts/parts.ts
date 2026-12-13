@@ -23,6 +23,7 @@ export interface PartsOptions {
  * @param parts - The parts: names and values.
  * @param options - Mode, figure, title and the inner radius as a share of the outer (default 0: a pie).
  * @returns The ECharts option.
+ * @index function Pie or donut chart.
  * @example
  * ```ts
  * import { pieChart } from 'omai-render/charts'
@@ -64,6 +65,7 @@ export function pieChart(
  * @param stages - The stages in order: names and values.
  * @param options - Mode, figure and title.
  * @returns The ECharts option.
+ * @index function Funnel chart.
  * @example
  * ```ts
  * import { funnelChart } from 'omai-render/charts'
@@ -110,6 +112,7 @@ export function funnelChart(
  * @param value - The reading.
  * @param options - Mode, figure, title, the range (default [0, 100]), the reading's name and unit.
  * @returns The ECharts option.
+ * @index function Gauge chart.
  * @example
  * ```ts
  * import { gaugeChart } from 'omai-render/charts'

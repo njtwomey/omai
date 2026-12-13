@@ -191,6 +191,7 @@ export interface BlahutArimotoState {
  *   (default uniform).
  * @returns The algorithm.
  * @concept channel-capacity
+ * @index algorithm Channel capacity by Blahut-Arimoto.
  * @example
  * ```ts
  * import { blahutArimotoAlgorithm } from 'omai-engine/information'
@@ -275,6 +276,7 @@ export type BlahutOptions = { readonly tol?: number; readonly maxIter?: number; 
  * @returns The capacity (the midpoint of the bounds), the optimal input and output distributions, the bounds and
  *   whether they met within the tolerance.
  * @concept channel-capacity
+ * @index function Capacity of a discrete memoryless channel.
  * @example
  * ```ts
  * import { channelCapacity } from 'omai-engine/information'
@@ -427,6 +429,7 @@ export interface WaterFillingResult {
  * @param options - The base of the capacity (default e).
  * @returns The powers, the water level and the capacity.
  * @concept water-filling
+ * @index function Water-filling power allocation.
  * @example
  * ```ts
  * import { waterFilling } from 'omai-engine/information'

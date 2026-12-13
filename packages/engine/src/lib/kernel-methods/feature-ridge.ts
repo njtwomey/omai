@@ -463,6 +463,7 @@ function drawMap(
  * @concept kernel-ridge
  * @reference A. Rahimi and B. Recht, Random features for large-scale kernel machines (NeurIPS 2007); C. K. I. Williams
  *   and M. Seeger, Using the Nystrom method to speed up kernel machines (NeurIPS 2001).
+ * @index estimator Kernel ridge through a Nyström or random feature map.
  * @example
  * ```ts
  * import { approximateKernelRidge } from 'omai-engine/kernel-methods'

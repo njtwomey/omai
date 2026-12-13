@@ -193,6 +193,7 @@ export function meanMotion(mu: number, el: OrbitalElements): number {
  * @param dt - Time to advance (negative goes back).
  * @returns The elements at t + dt.
  * @concept keplers-equation
+ * @index function The elements a time dt later.
  * @example
  * ```ts
  * import { propagateKepler } from 'omai-engine/dynamics/celestial'

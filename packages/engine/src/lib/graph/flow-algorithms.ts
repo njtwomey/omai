@@ -187,6 +187,7 @@ function blockingPath(r: ResidualNetwork, s: number, t: number, st: Mutable<MaxF
  * @throws OmaiError with code `value` for a negative capacity or source equal to sink, and when stepping meets an
  *   unbounded flow.
  * @concept network-flows
+ * @index algorithm Maximum flow as a steppable algorithm.
  * @example
  * ```ts
  * import { digraph, maxFlowAlgorithm } from 'omai-engine/graph'
@@ -366,6 +367,7 @@ export interface MinCostFlowState {
  * @throws OmaiError with code `value` for an undirected graph, unbalanced demands, an unbounded negative-cost edge
  *   or, while stepping, infeasible demands.
  * @concept network-flows
+ * @index algorithm Minimum-cost flow.
  * @example
  * ```ts
  * import { digraph, minCostFlowAlgorithm } from 'omai-engine/graph'

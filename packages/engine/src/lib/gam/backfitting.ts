@@ -36,6 +36,7 @@ export type BackfitState = {
  * @throws OmaiError `shape` for an `sp` of the wrong length.
  * @concept generalized-additive-models
  * @reference T. Hastie and R. Tibshirani, Generalized Additive Models (1990), chapter 5.
+ * @index algorithm GAM backfitting over the terms.
  * @example
  * ```ts
  * import { GAM_DEFAULTS, backfittingAlgorithm, gamProblem, s } from 'omai-engine/gam'

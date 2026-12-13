@@ -600,6 +600,7 @@ export interface KnapsackState {
  * @param capacity - The capacity.
  * @returns The algorithm.
  * @concept integer-programming
+ * @index algorithm Branch and bound for the knapsack.
  * @example
  * ```ts
  * import { knapsackAlgorithm } from 'omai-engine/optim'

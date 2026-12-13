@@ -68,6 +68,7 @@ function cellCount(layout: BoardLayout): number {
  * @returns The record.
  * @throws OmaiError `shape` when a step has the wrong number of cells or labels, or a metric the wrong number of
  *   values; `value` when a category index or an edge is out of range.
+ * @index function Record of board-game positions over steps.
  * @example
  * ```ts
  * import { boardSteps } from 'omai-engine/exposition'

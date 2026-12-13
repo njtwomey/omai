@@ -220,6 +220,7 @@ export interface Ad3State {
  * @throws OmaiError with code `value` for a non-finite log value or a penalty that is not positive.
  * @concept map-inference
  * @concept dual-decomposition
+ * @index algorithm AD3 MAP inference by dual decomposition.
  * @example
  * ```ts
  * import { ad3Algorithm, isingModel } from 'omai-engine/pgm'

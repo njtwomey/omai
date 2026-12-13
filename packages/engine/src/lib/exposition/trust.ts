@@ -43,6 +43,7 @@ export interface CalibrationRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a curve's columns (or its map's) differ in length.
+ * @index function Record of a calibration curve.
  * @example
  * ```ts
  * import { calibrationRecord } from 'omai-engine/exposition'
@@ -108,6 +109,7 @@ export interface ConformalRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the per-row columns differ in length; `value` for a level outside (0, 1).
+ * @index function Record of conformal prediction sets.
  * @example
  * ```ts
  * import { conformalRecord } from 'omai-engine/exposition'

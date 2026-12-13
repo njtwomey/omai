@@ -277,6 +277,7 @@ const svrSmo: ModeSpec<SvrSquaredProblem, SmoState, VectorParams> = {
  * of `smoothSolvers` on the squared epsilon-insensitive primal over the kernel-expansion coefficients and the intercept
  * (admissible with `loss: 'squaredEpsilonInsensitive'` only: the epsilon-insensitive loss is not smooth, so only the
  * dual's SMO reaches it).
+ * @index table Solvers for the kernel SVR.
  */
 export const svrSolvers: ModeTable<SvrSquaredProblem, VectorParams> = familySolvers<SvrSquaredProblem>(
   { smo: svrSmo },
@@ -475,6 +476,7 @@ const svddSmo: ModeSpec<SvddSquaredProblem, SmoState, VectorParams> = {
  * The solvers of the support vector data description as one slot: `smo` (default, for both losses) and every solver of
  * `smoothSolvers` on the squared-slack primal over the centre's kernel-expansion coefficients and the squared radius
  * (admissible with `loss: 'squaredSlack'` only: the linear slack is not smooth, so only the dual's SMO reaches it).
+ * @index table Solvers for support vector data description.
  */
 export const svddSolvers: ModeTable<SvddSquaredProblem, VectorParams> = familySolvers<SvddSquaredProblem>(
   { smo: svddSmo },

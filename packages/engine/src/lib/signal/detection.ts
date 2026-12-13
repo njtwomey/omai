@@ -139,6 +139,7 @@ function osPfa(n: number, k: number, alpha: number): number {
  * @param options - Training and guard cells, false-alarm probability, variant and rank.
  * @returns Thresholds per cell (NaN where the window does not fit) and the decisions.
  * @concept cfar
+ * @index function Constant false-alarm rate detection on square-law power samples.
  * @example
  * ```ts
  * import { cfar } from 'omai-engine/signal'

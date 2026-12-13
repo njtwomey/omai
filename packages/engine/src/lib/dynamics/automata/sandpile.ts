@@ -194,6 +194,7 @@ export const sandpileContract: Contract<SandpileState, SandpilePath> = defineCon
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad size or drop site outside the grid.
  * @concept sandpile
+ * @index algorithm Abelian sandpile.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

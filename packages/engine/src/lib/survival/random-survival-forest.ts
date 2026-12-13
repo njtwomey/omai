@@ -317,6 +317,7 @@ function stepAt(times: readonly number[], values: readonly number[], t: number):
  * @param hyper - The hyperparameters (defaults filled in).
  * @returns The algorithm.
  * @throws OmaiError with code `value` when there is no event, and `shape` when the lengths disagree.
+ * @index algorithm Random survival forest, one tree per step.
  * @example
  * ```ts
  * import { survivalForestAlgorithm } from 'omai-engine/survival'

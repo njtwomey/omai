@@ -143,6 +143,7 @@ export function audioLayout(
  * @param clip - The clip.
  * @param options - The playhead, size, mode and a spectrogram.
  * @returns The scene.
+ * @index function Scene of a clip: waveform, spectrogram, markers and playhead.
  * @example
  * ```ts
  * import { audioClip } from 'omai-engine/exposition'

@@ -130,6 +130,7 @@ function progressPanel(
  * @param steps - The record.
  * @param options - Mode, figure, input rows and columns.
  * @returns The frames.
+ * @index function Play a clustering's iterations.
  */
 export function clusteringFrames(steps: ClusteringSteps, options: StepsViewOptions = {}): ViewFrames {
   const mode = viewMode(options)
@@ -443,6 +444,7 @@ export interface DendrogramViewOptions extends StepsViewOptions {
  * @param steps - A record with `merges`.
  * @param options - Mode, figure, the number of clusters, input rows and columns.
  * @returns The ECharts option.
+ * @index function Dendrogram of a hierarchical clustering with its cut.
  */
 export function dendrogramView(steps: ClusteringSteps, options: DendrogramViewOptions = {}): EChartsOption {
   const { rows: drawn, columns, names } = rowsOf(steps, options)
@@ -513,6 +515,7 @@ export interface ReachabilityViewOptions extends ViewOptions {
  * @param steps - A record with `reachability` and `ordering`.
  * @param options - Mode, figure and a threshold.
  * @returns The ECharts option.
+ * @index function OPTICS reachability plot.
  */
 export function reachabilityView(steps: ClusteringSteps, options: ReachabilityViewOptions = {}): EChartsOption {
   const fig = viewFigure(options, { aspect: 2.2 })
@@ -636,6 +639,7 @@ export function mixtureAssignment(steps: MixtureSteps, t: number, rows: Rows): n
  * @param steps - The record.
  * @param options - Mode, figure, input rows and columns.
  * @returns The frames.
+ * @index function Play a mixture model's EM steps with component ellipses.
  */
 export function mixtureFrames(steps: MixtureSteps, options: StepsViewOptions = {}): ViewFrames {
   const fig = viewFigure(options, { aspect: 1.75 })
@@ -775,6 +779,7 @@ export interface EmbeddingViewOptions extends ViewOptions {
  * @param steps - The record.
  * @param options - Mode, figure, labels and the graph.
  * @returns The frames.
+ * @index function Play a t-SNE or UMAP embedding's optimisation.
  */
 export function embeddingFrames(steps: EmbeddingSteps, options: EmbeddingViewOptions = {}): ViewFrames {
   const count = steps.positions.length

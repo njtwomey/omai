@@ -166,6 +166,7 @@ function columnRange(col: Float64Array): [number, number] {
  *
  * @param hyper - `featureRange` (default [0, 1]) and `clip` (default false).
  * @returns The estimator.
+ * @index estimator Scale features to a range.
  * @example
  * ```ts
  * import { minMaxScaler } from 'omai-engine/learn/preprocessing'
@@ -223,6 +224,7 @@ export type MaxAbsScalerParams = { readonly maxAbs: number[]; readonly scale: nu
  * in place.
  *
  * @returns The estimator.
+ * @index estimator Scale features by their largest absolute value.
  * @example
  * ```ts
  * import { maxAbsScaler } from 'omai-engine/learn/preprocessing'
@@ -275,6 +277,7 @@ export type RobustScalerParams = { readonly center: number[]; readonly scale: nu
  *
  * @param hyper - Centring, scaling, the percentile range (default [25, 75]) and unit variance (default false).
  * @returns The estimator.
+ * @index estimator Centre by the median and scale by quantiles.
  * @example
  * ```ts
  * import { robustScaler } from 'omai-engine/learn/preprocessing'
@@ -338,6 +341,7 @@ export type RowNorm = 'l1' | 'l2' | 'max'
  *
  * @param hyper - The norm (default `'l2'`).
  * @returns The estimator.
+ * @index estimator Scale each row to unit norm.
  * @example
  * ```ts
  * import { normalizer } from 'omai-engine/learn/preprocessing'
@@ -476,6 +480,7 @@ function quantileColumn(
  * @param hyper - The number of quantiles, the output distribution and the subsample size.
  * @param options - The key for subsampling (only used beyond `subsample` rows).
  * @returns The estimator.
+ * @index estimator Map features to uniform or normal through their ranks.
  * @example
  * ```ts
  * import { quantileTransformer } from 'omai-engine/learn/preprocessing'
@@ -570,6 +575,7 @@ function powerColumn(
  * @param hyper - The method (default `'yeo-johnson'`) and whether to standardise (default true).
  * @returns The estimator.
  * @throws OmaiError with code `domain` when Box-Cox meets non-positive data.
+ * @index estimator Box-Cox or Yeo-Johnson transform towards Gaussian features.
  * @example
  * ```ts
  * import { powerTransformer } from 'omai-engine/learn/preprocessing'

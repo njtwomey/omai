@@ -82,6 +82,7 @@ function qOf(c: Compiled, sites: readonly Float64Array[], i: number): Float64Arr
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a power outside (0, 1] or damping outside [0, 1).
  * @concept expectation-propagation
+ * @index algorithm Expectation propagation on a discrete factor graph.
  * @example
  * ```ts
  * import { isingModel, expectationPropagationAlgorithm } from 'omai-engine/pgm'
@@ -380,6 +381,7 @@ function posterior(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a power outside (0, 1] or mismatched site weights.
  * @concept expectation-propagation
+ * @index algorithm Expectation propagation for latent Gaussian models.
  * @example
  * ```ts
  * import { gaussianEpAlgorithm } from 'omai-engine/pgm'

@@ -217,6 +217,7 @@ export function samplePosterior(
  * @param options - The kernel options.
  * @returns The algorithm.
  * @concept generalized-additive-models
+ * @index algorithm Posterior sampling of GAM coefficients.
  * @example
  * ```ts
  * import { posteriorSampler } from 'omai-engine/gam'

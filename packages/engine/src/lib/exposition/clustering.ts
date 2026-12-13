@@ -53,6 +53,7 @@ export interface PairConstraintsRecord {
  * @returns The record.
  * @throws OmaiError `shape` when per-iteration columns differ in length, rows differ in count, or a constraint
  *   names a row (or a broken pair) that does not exist.
+ * @index function Record of clustering assignments over steps.
  * @example
  * ```ts
  * import { clusteringSteps } from 'omai-engine/exposition'
@@ -114,6 +115,7 @@ export interface MixtureSteps {
  * @param steps - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when per-step columns differ in length.
+ * @index function Record of mixture fitting over steps.
  * @example
  * ```ts
  * import { mixtureSteps } from 'omai-engine/exposition'

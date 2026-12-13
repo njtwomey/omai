@@ -139,6 +139,7 @@ export interface LaplaceOptions {
  * @throws OmaiError `value` when a label is not 0 or 1.
  * @concept gaussian-process-classification
  * @reference C. E. Rasmussen and C. K. I. Williams, Gaussian Processes for Machine Learning (2006), section 3.4.
+ * @index algorithm GP classification by the Laplace approximation.
  * @example
  * ```ts
  * import { laplaceAlgorithm } from 'omai-engine/gp'
@@ -376,6 +377,7 @@ function epMoments(
  * @throws OmaiError `value` when a label is not 0 or 1.
  * @concept gaussian-process-classification
  * @reference T. Minka, Expectation propagation for approximate Bayesian inference (2001); Rasmussen and Williams (2006), section 3.6.
+ * @index algorithm GP classification by expectation propagation.
  * @example
  * ```ts
  * import { epAlgorithm } from 'omai-engine/gp'

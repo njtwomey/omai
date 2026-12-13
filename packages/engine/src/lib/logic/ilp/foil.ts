@@ -382,6 +382,7 @@ function foilMachine(task: FoilTask, options: FoilOptions): Algorithm<FoilMachin
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a tuple of the wrong arity.
  * @concept inductive-logic-programming
+ * @index algorithm FOIL rule learning.
  * @example
  * ```ts
  * import { foilAlgorithm } from 'omai-engine/logic/ilp'

@@ -47,6 +47,7 @@ export interface EpisodeViewOptions extends ViewOptions {
  * @param record - The record.
  * @param options - Mode, figure, the snapshot, the grid's shape, action glyphs and the rolling window.
  * @returns The ECharts option.
+ * @index function Figure of reinforcement-learning returns per episode.
  * @example
  * ```ts
  * import { episodeRecord } from 'omai-engine/exposition'

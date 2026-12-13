@@ -432,6 +432,7 @@ export interface DpSgdOptions extends DpOptions {
  * @param options - Loss, optimiser, q, clip norm, noise multiplier, steps and delta.
  * @returns The algorithm.
  * @concept differential-privacy
+ * @index algorithm Differentially private SGD.
  * @example
  * ```ts
  * import { dpSgdAlgorithm } from 'omai-engine/learn'

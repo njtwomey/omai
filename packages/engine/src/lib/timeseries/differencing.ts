@@ -17,6 +17,7 @@ import { asSeries } from './_series.ts'
  * @param lag - The lag, 12 for a monthly seasonal difference (default 1).
  * @returns The differenced series.
  * @throws OmaiError with code `value` for a non-positive order or lag.
+ * @index function Lagged differencing of a series.
  * @example
  * ```ts
  * import { difference } from 'omai-engine/timeseries'

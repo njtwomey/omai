@@ -98,6 +98,7 @@ function mapConfig(options: MapElitesOptions): { cells: number } {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the grid is malformed.
  * @concept quality-diversity
+ * @index algorithm MAP-Elites quality-diversity search.
  * @example
  * ```ts
  * import { mapElitesAlgorithm } from 'omai-engine/search'
@@ -266,6 +267,7 @@ function noveltyOf(
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the population is smaller than 2.
  * @concept quality-diversity
+ * @index algorithm Novelty search.
  * @example
  * ```ts
  * import { noveltySearchAlgorithm } from 'omai-engine/search'

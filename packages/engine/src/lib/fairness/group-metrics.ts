@@ -709,6 +709,7 @@ export interface MetricFrame {
  * @param metric - The metric of one group's rows (labels, predictions and weights).
  * @param options - direction, reference and sample weights.
  * @returns The frame.
+ * @index function Any metric disaggregated by group.
  * @example
  * ```ts
  * import { metricFrame } from 'omai-engine/fairness'

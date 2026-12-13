@@ -391,6 +391,7 @@ export type HsmmState = {
  * @param options - The duration family, covariance options and tolerance.
  * @returns The algorithm.
  * @concept hidden-markov-models
+ * @index algorithm EM for a hidden semi-Markov model.
  * @example
  * ```ts
  * import { learning } from 'omai-engine/pgm'

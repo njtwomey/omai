@@ -236,6 +236,7 @@ export type HoeffdingPath = 'tree/split' | 'tree/leaves' | 'tree/depth' | 'eval/
  * @param options - The Hoeffding bound's confidence, grace period and the rest.
  * @returns The algorithm; the tree of a state is {@link hoeffdingTreeOf}.
  * @concept decision-trees
+ * @index algorithm Hoeffding tree on a stream.
  * @example
  * ```ts
  * import { hoeffdingTreeAlgorithm, hoeffdingTreeOf } from 'omai-engine/trees'

@@ -181,6 +181,7 @@ export interface PcaAlgorithmOptions {
  * @param k - Components kept.
  * @param options - The solver.
  * @returns The algorithm.
+ * @index algorithm PCA by SVD.
  * @example
  * ```ts
  * import { pcaSvdAlgorithm } from 'omai-engine/decomposition'
@@ -255,6 +256,7 @@ function normalMatvec(xc: Float64Array, n: number, d: number, v: ArrayLike<numbe
  * @param k - Components to find.
  * @param options - Tolerance on the change of the iterate (default 1e-12) and the iteration cap per component (default 2000).
  * @returns The algorithm; k steps.
+ * @index algorithm PCA by power iteration.
  * @example
  * ```ts
  * import { powerPcaAlgorithm } from 'omai-engine/decomposition'
@@ -531,6 +533,7 @@ export interface IncrementalPcaHyper {
  * Incremental PCA (sklearn.decomposition.IncrementalPCA) on the iterative base: PCA over batches in constant memory,
  * one batch folded in per step.
  *
+ * @index estimator PCA fitted batch by batch.
  * @example
  * ```ts
  * import { incrementalPca } from 'omai-engine/decomposition'
@@ -731,6 +734,7 @@ export interface SparsePcaVerbs {
  * variance. Scores are the ridge least-squares coefficients
  * of the centred rows on the (non-orthogonal) components, as scikit-learn's `SparsePCA.transform`.
  *
+ * @index estimator PCA with sparse loadings, one component per step.
  * @example
  * ```ts
  * import { sparsePca } from 'omai-engine/decomposition'

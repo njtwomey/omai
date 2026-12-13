@@ -58,6 +58,7 @@ export const newtonAt = (gradTol: number): SpaceValue => smoothSolverConfig({ ki
  * @param toSmooth - The model's objective as a smooth problem.
  * @param options - Label, description and the default mode (the one that reproduces the reference).
  * @returns The table.
+ * @index table Solver table: a model's own modes plus the smooth solvers.
  * @example
  * ```ts
  * import { analyticObjective, familySolvers } from 'omai-engine/optim'

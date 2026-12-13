@@ -22,6 +22,7 @@ export interface TradeoffPoint {
  *
  * @param points - Classifiers' accuracies and violations.
  * @returns The indices of the points on the frontier, by increasing violation.
+ * @index function The accuracy–fairness Pareto frontier.
  * @example
  * ```ts
  * import { paretoFrontier } from 'omai-engine/fairness'
@@ -155,6 +156,7 @@ export interface ThresholdFrontier {
  * @param groups - Group indices `[n]`.
  * @param options - Constraint, moving group, base threshold and count.
  * @returns The thresholds, their points and the frontier.
+ * @index function The accuracy–fairness trade-off after training.
  * @example
  * ```ts
  * import { thresholdFrontier } from 'omai-engine/fairness'
@@ -217,6 +219,7 @@ export interface ImpossibilityPoint {
  * @param groups - Group indices `[n]`.
  * @param threshold - The threshold (default 0.5).
  * @returns The base rates and the disparities before and after.
+ * @index function Calibration and error-rate trade-off between groups.
  * @example
  * ```ts
  * import { impossibilityAt } from 'omai-engine/fairness'

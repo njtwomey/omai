@@ -207,6 +207,7 @@ export interface PetsState extends ModelBasedState {
  * @param options - Ensemble, training schedule, planner and known reward or termination.
  * @returns The agent.
  * @concept model-based-rl
+ * @index agent PETS: ensemble dynamics models with trajectory sampling.
  * @example
  * ```ts
  * import { pets } from 'omai-engine/agents'
@@ -332,6 +333,7 @@ export interface MbpoState<G> extends ModelBasedState {
  * @param options - Ensemble, warm-up, rollout length and count, and known termination, reward or projection.
  * @returns The agent.
  * @concept model-based-rl
+ * @index agent Model-based policy optimisation.
  * @example
  * ```ts
  * import { dqn, mbpo } from 'omai-engine/agents'
@@ -771,6 +773,7 @@ export interface MuZeroState {
  * @param options - Network sizes, unroll and n-step, search, sampling temperature, optimiser and schedule.
  * @returns The agent.
  * @concept model-based-rl
+ * @index agent MuZero-style planning with a learned model.
  * @example
  * ```ts
  * import { muZero } from 'omai-engine/agents'

@@ -219,6 +219,7 @@ export function stumpiUpdate(state: StumpiState, value: number): StumpiState {
  * @param options - k and egress.
  * @returns The algorithm.
  * @concept matrix-profile
+ * @index algorithm Streaming matrix profile.
  * @example
  * ```ts
  * import { stumpiAlgorithm } from 'omai-engine/timeseries'

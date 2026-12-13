@@ -197,6 +197,7 @@ export function inferenceMethods(
  * @returns The method.
  * @throws OmaiError with code `value` for an unknown kind or model, or data the spec rejects.
  * @concept inference-engines
+ * @index function One inference method bound to a registered model and data.
  * @example
  * ```ts
  * import { inferenceMethodFor, modelRegistry } from 'omai-engine/probprog/inference'

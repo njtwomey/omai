@@ -59,6 +59,7 @@ import { batchShapeOf, broadcastBatch, type Distribution, defineDistribution, va
  * @returns The distribution. `sample` uses Best and Fisher's rejection sampler and `rsample` differentiates it by
  *   implicit reparameterisation through the CDF (draws lie in [loc - pi, loc + pi]); the variance is the circular variance 1 - I_1(kappa) / I_0(kappa)
  *   (as in torch), and quantiles are numerical.
+ * @index distribution Von Mises distribution on the circle.
  * @example
  * ```ts
  * import { vonMises } from 'omai-engine/dists'
@@ -147,6 +148,7 @@ function uniformDirections(key: Key, shape: readonly number[], m: number): Value
  *   `sample` by Wood's (1994) rejection sampler. It has no reparameterised sampler; use {@link powerSpherical} for
  *   pathwise gradients.
  * @throws OmaiError with code `value` when the mean direction is not a unit vector.
+ * @index distribution Von Mises-Fisher distribution on the sphere.
  * @example
  * ```ts
  * import { vonMisesFisher } from 'omai-engine/dists'
@@ -224,6 +226,7 @@ function woodDraw(key: Key, kappa: number, d: number): number {
  *   t = 2 z - 1, z ~ Beta((d - 1) / 2 + kappa, (d - 1) / 2) (reparameterised), so draws differentiate in mu and kappa;
  *   closed-form mean, variances, mode and entropy.
  * @reference De Cao, N. and Aziz, W. (2020). The power spherical distribution. arXiv:2006.04437.
+ * @index distribution Power spherical distribution.
  * @example
  * ```ts
  * import { powerSpherical } from 'omai-engine/dists'

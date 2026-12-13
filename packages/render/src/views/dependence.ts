@@ -108,6 +108,7 @@ function curvePanel(record: Dependence, index: number, mode: ColourMode, maxIce:
  * @param record - The record.
  * @param options - curve, all, maxIce, mode and figure.
  * @returns The ECharts option.
+ * @index function Partial-dependence, ICE or ALE figure for one feature.
  * @example
  * ```ts
  * import { dependence } from 'omai-engine/exposition'
@@ -167,6 +168,7 @@ export interface DependenceSurfaceViewOptions extends ViewOptions {
  * @param record - The record (with surfaces).
  * @param options - surface, mode and figure.
  * @returns The ECharts option.
+ * @index function Two-way partial-dependence heatmap.
  * @example
  * ```ts
  * import { dependence } from 'omai-engine/exposition'

@@ -91,6 +91,7 @@ function withUniformOutliers(
  * at the origin), and a `contamination` fraction of the rows drawn uniformly on `[-6, 6]^2`, as in sklearn's anomaly
  * detection comparison.
  *
+ * @index dataset Blobs with scattered outliers.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -143,6 +144,7 @@ export const blobsWithOutliers: DatasetGenerator<ClassificationData> = {
  * Gaussian noise, scaled to `4 (x - [0.5, 0.25])` as in its anomaly detection comparison, and a `contamination`
  * fraction of the rows drawn uniformly on `[-6, 6]^2`.
  *
+ * @index dataset Two moons with scattered outliers.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -187,6 +189,7 @@ export const moonsWithOutliers: DatasetGenerator<ClassificationData> = {
  * y pulled below the line by `offset`), or `both` (half of each). The regression function is the clean line, and
  * `truth.latents.outlier` marks the outlying rows.
  *
+ * @index dataset Straight line with outliers.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

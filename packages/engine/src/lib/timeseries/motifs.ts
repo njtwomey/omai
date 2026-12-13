@@ -142,6 +142,7 @@ export interface Motifs {
  * @param options - Neighbours, thresholds and counts.
  * @returns Distances and starts of each motif's matches.
  * @concept matrix-profile
+ * @index function Top motifs from a matrix profile.
  * @example
  * ```ts
  * import { motifs, stump } from 'omai-engine/timeseries'
@@ -196,6 +197,7 @@ export function motifs(t: TensorLike, P: ArrayLike<number>, options: MotifOption
  * @param k - Discords to return (default 1).
  * @returns Discord starts and their profile values, most unusual first.
  * @concept matrix-profile
+ * @index function Top discords from a matrix profile.
  * @example
  * ```ts
  * import { discords } from 'omai-engine/timeseries'

@@ -93,6 +93,7 @@ export interface ModelRun {
  * @returns The record.
  * @throws OmaiError `value` when a step names a node or an edge the structure lacks, the steps are out of order, or a
  *   series has different numbers of steps and values.
+ * @index function Record of inference over a model graph.
  * @example
  * ```ts
  * import { modelRun } from 'omai-engine/exposition'

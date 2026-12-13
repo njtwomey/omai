@@ -185,6 +185,7 @@ function spectrumScale(c: number, h: number, w: number, decay: number): Tensor {
  * @param options - The image shape, objective, parametrisation, transformations and penalties.
  * @returns The algorithm (its key draws the initial image and the transformations).
  * @concept feature-visualisation
+ * @index algorithm Feature visualisation by activation maximisation.
  * @example
  * ```ts
  * import { featureVisualisation, unitObjective } from 'omai-engine/explain'

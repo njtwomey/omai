@@ -56,6 +56,7 @@ export interface ValueGrids {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when a grid is ragged, or a step does not give every grid at its size.
+ * @index function Record of value grids over steps.
  * @example
  * ```ts
  * import { valueGrids } from 'omai-engine/exposition'

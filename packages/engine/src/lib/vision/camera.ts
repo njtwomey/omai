@@ -423,6 +423,7 @@ export function remap(x: TensorLike, mapX: TensorLike, mapY: TensorLike): Tensor
  * @param options - The new camera matrix (default the original).
  * @returns The undistorted image, the input's shape.
  * @concept lens-distortion
+ * @index function Undistort an image: the undistortion maps of the camera, then bilinear resampling.
  * @example
  * ```ts
  * import { undistortImage } from 'omai-engine/vision'
@@ -551,6 +552,7 @@ function linearPose(X: readonly Vec3[], x: readonly [number, number][]): Pose {
  * @param options - An initial pose to refine from instead of the linear start.
  * @returns The pose.
  * @concept pose-estimation
+ * @index function The pose of an object from its image.
  * @example
  * ```ts
  * import { projectPoints, solvePnP } from 'omai-engine/vision'
@@ -598,6 +600,7 @@ export function solvePnP(
  * @param options - Threshold (default 8 pixels), trials (default 100), confidence (0.99) and key.
  * @returns The pose and the inlier mask.
  * @concept pose-estimation
+ * @index function Robust pose estimation.
  * @example
  * ```ts
  * import { projectPoints, solvePnPRansac } from 'omai-engine/vision'

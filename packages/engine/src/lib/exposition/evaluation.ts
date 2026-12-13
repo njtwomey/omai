@@ -35,6 +35,7 @@ export interface ConfusionMatrix {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the counts (or a step's) are not one row and column per class.
+ * @index function Record of a confusion matrix.
  * @example
  * ```ts
  * import { confusionMatrix } from 'omai-engine/exposition'

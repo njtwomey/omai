@@ -157,6 +157,7 @@ export interface GloveAdaGradOptions {
  * @param options - Learning rate, epochs and batch.
  * @returns The algorithm; its state's arrays are updated in place.
  * @concept word-embeddings
+ * @index algorithm GloVe training by AdaGrad.
  * @example
  * ```ts
  * import { gloveAdaGradAlgorithm, gloveProblem } from 'omai-engine/embedding'
@@ -293,7 +294,11 @@ const gloveAdaGrad: ModeSpec<GloveProblem, GloveAdaGradState, VectorParams> = {
   params: (s) => ({ x: Array.from(s.x) }),
 }
 
-/** The solvers of the GloVe loss: its own AdaGrad (`gloveAdaGrad`, the default) and the generic smooth solvers. */
+/**
+ * The solvers of the GloVe loss: its own AdaGrad (`gloveAdaGrad`, the default) and the generic smooth solvers.
+ *
+ * @index table Solvers for the GloVe loss.
+ */
 export const gloveSolvers: ModeTable<GloveProblem, VectorParams> = solversWith({ gloveAdaGrad })
 
 /** A trained GloVe model. */

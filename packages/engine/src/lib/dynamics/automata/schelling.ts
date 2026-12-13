@@ -139,6 +139,7 @@ function neighbourhood(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad size or a share outside [0, 1].
  * @concept schelling-segregation
+ * @index algorithm Schelling's segregation model.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

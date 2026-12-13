@@ -85,6 +85,7 @@ export type Analyst = (answers: readonly number[]) => HoldoutQuery | undefined
  * @returns The algorithm over {@link ThresholdoutState}.
  * @throws OmaiError with code `value` for samples without labels or of different widths.
  * @concept adaptive-data-analysis
+ * @index algorithm Thresholdout reusable holdout.
  * @example
  * ```ts
  * import { thresholdoutAlgorithm } from 'omai-engine/learn/model-selection'
@@ -241,6 +242,7 @@ export interface LadderState {
  * @param options - The step size eta and the initial score.
  * @returns The algorithm, one step per submission.
  * @concept adaptive-data-analysis
+ * @index algorithm Ladder mechanism for leaderboard reporting.
  * @example
  * ```ts
  * import { ladderAlgorithm } from 'omai-engine/learn/model-selection'

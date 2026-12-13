@@ -87,6 +87,7 @@ export interface RadauState extends StepperState {
  * @param options - Tolerances (default rtol 1e-3, atol 1e-6), step limits, Jacobian and mass matrix.
  * @returns The stepper.
  * @concept stiff-ode
+ * @index function The three-stage Radau IIA method of order 5 for stiff problems.
  * @example
  * ```ts
  * import { radau } from 'omai-engine/dynamics/ode'
@@ -153,6 +154,7 @@ export interface BdfState extends StepperState {
  * @param options - Tolerances (default rtol 1e-3, atol 1e-6), step limits, Jacobian and mass matrix.
  * @returns The stepper.
  * @concept stiff-ode
+ * @index function Variable-order BDF method for stiff problems.
  * @example
  * ```ts
  * import { bdf } from 'omai-engine/dynamics/ode'

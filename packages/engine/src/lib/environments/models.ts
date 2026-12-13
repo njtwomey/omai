@@ -519,6 +519,7 @@ export function cartDoublePendulumModel(options: CartDoublePendulumOptions = {})
  * @param action - The action `[actionSize]`.
  * @returns `A` (`[n, n]`) and `B` (`[n, m]`).
  * @concept optimal-control
+ * @index function Linearise a control model at a state.
  * @example
  * ```ts
  * import { doubleIntegratorModel, linearize } from 'omai-engine/environments'
@@ -638,6 +639,7 @@ export function trajectoryDerivatives(
  * @returns The states visited (`actions.length + 1` of them, the start first) and the total cost (with the terminal
  *   cost when the model has one).
  * @concept optimal-control
+ * @index function Roll a control model out under actions.
  * @example
  * ```ts
  * import { doubleIntegratorModel, rolloutModel } from 'omai-engine/environments'
@@ -709,6 +711,7 @@ export function sequenceCosts(
  * @param options - The start-state sampler (default the equilibrium or zeros) and the horizon.
  * @returns The environment.
  * @concept model-predictive-control
+ * @index function A differentiable control model as an environment.
  * @example
  * ```ts
  * import { controlModelEnv, doubleIntegratorModel } from 'omai-engine/environments'

@@ -201,6 +201,7 @@ function measure(
  * @param options - Dictionary size, sparsity mode and weights, optimiser, batching and resampling.
  * @returns The algorithm (its key seeds the dictionary and the batches).
  * @concept sparse-autoencoders
+ * @index algorithm Train a sparse autoencoder on activations.
  * @example
  * ```ts
  * import { saeAlgorithm } from 'omai-engine/explain'

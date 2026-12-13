@@ -282,6 +282,7 @@ export interface DareOptions {
  * @param r - `[m, m]`.
  * @param options - Tolerance and iteration cap.
  * @returns The algorithm.
+ * @index algorithm Discrete algebraic Riccati equation by doubling.
  * @example
  * ```ts
  * import { solveDareAlgorithm } from 'omai-engine/numerics/linalg'

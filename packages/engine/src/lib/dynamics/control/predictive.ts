@@ -82,6 +82,7 @@ const bound = (b: number | readonly number[] | undefined, i: number, d: number):
  * @returns The controller.
  * @throws OmaiError with code `value` for a horizon below 1.
  * @concept model-predictive-control
+ * @index function Linear model predictive control in the condensed form.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -255,6 +256,7 @@ export const mpcContract: Contract<RecedingState, MpcPath> = defineContract({
  * @returns The algorithm; it is done after `steps` periods.
  * @throws OmaiError with code `value` for a negative step count.
  * @concept model-predictive-control
+ * @index algorithm Receding-horizon (model predictive) control.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'
@@ -353,6 +355,7 @@ export function recedingHorizon(
  * @param options - Horizon, iLQR iterations per solve (default 20) and a terminal cost.
  * @returns A planner for {@link recedingHorizon}.
  * @concept model-predictive-control
+ * @index function Nonlinear MPC.
  * @example
  * ```ts
  * import { control } from 'omai-engine/dynamics'

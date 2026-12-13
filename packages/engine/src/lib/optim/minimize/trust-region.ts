@@ -118,6 +118,7 @@ export interface TrustRegionState extends VectorState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for inconsistent radii or eta.
  * @concept trust-region
+ * @index algorithm Trust-region minimisation.
  * @example
  * ```ts
  * import { exactHessian, trustRegionAlgorithm } from 'omai-engine/optim'

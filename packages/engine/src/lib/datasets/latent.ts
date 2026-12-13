@@ -23,6 +23,7 @@ export type SourceKind = 'laplace' | 'uniform' | 'sawtooth' | 'sine'
  * targets the sources, so a recovery can be scored; the truth has the sources, the mixing matrix and its inverse, and
  * the sources' kind (non-Gaussian sources are what make the mixing identifiable, up to order, sign and scale).
  *
+ * @index dataset Linearly mixed independent sources.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -107,6 +108,7 @@ export const mixedSources: DatasetGenerator<RegressionData> = {
  * factors, and for linear mixing the population canonical correlations (the singular values of the whitened
  * cross-covariance), against which CCA's estimates and PLS's covariance directions can be compared.
  *
+ * @index dataset Two views of shared latent signals.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -245,6 +247,7 @@ export const twoViews: DatasetGenerator<RegressionData> = {
  * dataset is an autoencoding problem: features are the vectors and targets the same vectors. The truth has the
  * importances, the feature probabilities, and the importance-weighted loss of a given reconstruction.
  *
+ * @index dataset Toy model of superposition data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -301,6 +304,7 @@ export const toySuperposition: DatasetGenerator<RegressionData> = {
  * vectors and targets the codes; the truth has the codes (latent `codes`), the dictionary (rows, as `dictionary`), the
  * sparsity and the largest cosine between two dictionary directions (how close to orthogonal the plant is).
  *
+ * @index dataset Sparse codes through a dictionary.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

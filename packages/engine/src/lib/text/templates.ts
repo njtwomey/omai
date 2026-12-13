@@ -146,6 +146,7 @@ export interface SequenceFeatures {
  * @returns The features of each position.
  * @throws OmaiError with code `value` for a column outside the table.
  * @concept crf-features
+ * @index function Expand a CRF++ template over a sequence, as CRF++'s buildFeatures.
  * @example
  * ```ts
  * import { parseCrfppTemplate, crfppFeatures } from 'omai-engine/text'

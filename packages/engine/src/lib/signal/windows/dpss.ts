@@ -30,6 +30,7 @@ export interface DpssOptions extends WindowOptions {
  * @returns One window `[M]`, or the tapers `[kmax, M]`.
  * @throws OmaiError with code `value` for an invalid NW or taper count.
  * @concept window-functions
+ * @index function Discrete prolate spheroidal sequences.
  * @example
  * ```ts
  * import { dpss } from 'omai-engine/signal'

@@ -734,6 +734,7 @@ export type ClassicEstimator = IterativeEstimator<ClassicHyper, ClassicState, Cl
  * @param hyper - Overrides of the options (`categorical` lists the category-coded features).
  * @returns The estimator.
  * @concept decision-trees
+ * @index estimator ID3, C4.5 or CHAID decision tree.
  * @example
  * ```ts
  * import { classicTreeClassifier } from 'omai-engine/trees'

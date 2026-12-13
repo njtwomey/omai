@@ -54,6 +54,7 @@ export type { MatrixProfile } from './_profile.ts'
  * @param options - AB-join series, k, normalisation, norm and batch size.
  * @returns The algorithm; its state holds the profile so far.
  * @concept matrix-profile
+ * @index algorithm STUMP exact matrix profile.
  * @example
  * ```ts
  * import { stumpAlgorithm } from 'omai-engine/timeseries'
@@ -90,6 +91,7 @@ export function stumpAlgorithm(tA: TensorLike, m: number, options: StumpOptions 
  * @param options - AB-join series, k, normalisation, norm, batch size and tracing.
  * @returns The matrix profile.
  * @concept matrix-profile
+ * @index function The exact matrix profile by STUMP.
  * @example
  * ```ts
  * import { stump } from 'omai-engine/timeseries'
@@ -111,6 +113,7 @@ export function stump(tA: TensorLike, m: number, options: StumpOptions & MatrixP
  * @param options - AB-join series, k and rows per step (z-normalised only).
  * @returns The algorithm; its state holds the profile so far.
  * @concept matrix-profile
+ * @index algorithm STOMP exact matrix profile.
  * @example
  * ```ts
  * import { stompAlgorithm } from 'omai-engine/timeseries'
@@ -187,6 +190,7 @@ export function stompAlgorithm(
  * @param options - AB-join series, k, rows per step and tracing.
  * @returns The matrix profile.
  * @concept matrix-profile
+ * @index function The exact matrix profile by STOMP (row order); equal to stump's.
  * @example
  * ```ts
  * import { stomp } from 'omai-engine/timeseries'
@@ -219,6 +223,7 @@ export interface StampOptions extends StumpOptions {
  * @param options - AB-join series, normalisation, fraction of rows, exclusion and rows per step (k = 1).
  * @returns The algorithm.
  * @concept matrix-profile
+ * @index algorithm STAMP anytime matrix profile.
  * @example
  * ```ts
  * import { stampAlgorithm } from 'omai-engine/timeseries'
@@ -277,6 +282,7 @@ export function stampAlgorithm(tA: TensorLike, m: number, options: StampOptions 
  * @param options - STAMP options, key and tracing.
  * @returns The matrix profile (k = 1).
  * @concept matrix-profile
+ * @index function The matrix profile by STAMP.
  * @example
  * ```ts
  * import { stamp } from 'omai-engine/timeseries'

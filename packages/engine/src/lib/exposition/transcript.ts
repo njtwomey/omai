@@ -43,6 +43,7 @@ export interface Transcript {
  * @returns The record.
  * @throws OmaiError `shape` when a track does not have one weight per token or `emitted` is not a token; `value` when
  *   a weight is negative or not finite.
+ * @index function Record of a generated transcript with weights.
  * @example
  * ```ts
  * import { transcript } from 'omai-engine/exposition'

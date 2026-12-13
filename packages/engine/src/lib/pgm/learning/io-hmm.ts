@@ -279,6 +279,7 @@ const penalty = (p: IoHmmParameters, ridge: number): number => {
  * @param options - The solver, ridge, variance floor and tolerance.
  * @returns The algorithm.
  * @concept hidden-markov-models
+ * @index algorithm EM for an input-output HMM.
  * @example
  * ```ts
  * import { learning } from 'omai-engine/pgm'

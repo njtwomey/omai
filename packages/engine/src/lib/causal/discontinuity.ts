@@ -208,6 +208,7 @@ export function imbensKalyanaraman(running: TensorLike, outcome: TensorLike, cut
  * @param data - Running variable, outcome and (fuzzy) the treatment received.
  * @param options - Cutoff, bandwidth (`'ik'` or a number), kernel, polynomial order and design.
  * @returns The effect with its interval, the bandwidth and the two local fits.
+ * @index function Regression discontinuity.
  * @example
  * ```ts
  * import { regressionDiscontinuity } from 'omai-engine/causal'

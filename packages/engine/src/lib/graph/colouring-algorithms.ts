@@ -300,6 +300,7 @@ export interface ColouringState {
  * @returns The algorithm; it is done when every node has a colour.
  * @throws OmaiError with code `value` when `'random-sequential'` has no key.
  * @concept graph-colouring
+ * @index algorithm Greedy graph colouring.
  * @example
  * ```ts
  * import { cycleGraph, greedyColouringAlgorithm } from 'omai-engine/graph'
@@ -435,6 +436,7 @@ export interface IndependentSetProperties {
  * @returns The algorithm; it is done when no node is free.
  * @throws OmaiError with code `value` when the forced nodes are not independent.
  * @concept independent-sets
+ * @index algorithm Maximal independent set.
  * @example
  * ```ts
  * import { maximalIndependentSetAlgorithm, starGraph } from 'omai-engine/graph'
@@ -686,6 +688,7 @@ export const pivotRules: OptionTable<PivotRule, PivotProperties> = optionTable(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept cliques
+ * @index algorithm Enumerate maximal cliques (Bron-Kerbosch).
  * @example
  * ```ts
  * import { bronKerboschAlgorithm, graph } from 'omai-engine/graph'

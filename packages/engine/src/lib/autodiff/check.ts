@@ -405,6 +405,7 @@ export function checkPrimitive(
  * @param options - Step and tolerances.
  * @returns A report.
  * @concept gradient-check
+ * @index function Check a gradient against finite differences.
  * @example
  * ```ts
  * import { gradCheck } from 'omai-engine/autodiff'

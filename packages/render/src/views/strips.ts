@@ -43,6 +43,7 @@ export function stripAspect(record: Strip): number {
  * @param record - The record.
  * @param options - Annotation, mode and figure.
  * @returns The ECharts option.
+ * @index function Token strip with tracks, tags and the chosen path.
  * @example
  * ```ts
  * import { stripRecord } from 'omai-engine/exposition'

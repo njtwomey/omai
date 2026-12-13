@@ -187,6 +187,7 @@ export function floydWarshall(g: Graph, options: PathOptions = {}): AllPairsShor
  * @returns The distance matrix and the predecessor matrix.
  * @throws OmaiError with code `value` when there is a negative cycle.
  * @concept shortest-paths
+ * @index function All-pairs shortest paths by Johnson's algorithm.
  * @example
  * ```ts
  * import { digraph, johnson } from 'omai-engine/graph'
@@ -295,6 +296,7 @@ export interface WeightedPath {
  * @param target - The target.
  * @param options - `weighted` (default true).
  * @returns The path and its length, or null when the target is unreachable.
+ * @index function The shortest path between two nodes.
  * @example
  * ```ts
  * import { graph, shortestPath } from 'omai-engine/graph'

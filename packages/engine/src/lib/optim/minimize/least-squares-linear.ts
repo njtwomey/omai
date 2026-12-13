@@ -144,6 +144,7 @@ const observe = (s: ActiveSetState) => ({
  * @returns The algorithm.
  * @concept least-squares
  * @reference C. L. Lawson and R. J. Hanson, Solving Least Squares Problems, Prentice-Hall (1974), chapter 23.
+ * @index algorithm Non-negative least squares (Lawson-Hanson).
  * @example
  * ```ts
  * import { nnlsAlgorithm } from 'omai-engine/optim'
@@ -313,6 +314,7 @@ export function nnls(a: TensorLike, b: TensorLike, options: LinearLeastSquaresOp
  * @concept least-squares
  * @reference P. B. Stark and R. L. Parker, Bounded-variable least-squares: an algorithm and applications, Computational
  * Statistics 10 (1995).
+ * @index algorithm Bounded-variable least squares.
  * @example
  * ```ts
  * import { bvlsAlgorithm } from 'omai-engine/optim'

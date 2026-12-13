@@ -40,6 +40,7 @@ export interface RolloutOptions {
  * @param options - The number of episodes.
  * @returns The algorithm.
  * @concept rollouts
+ * @index algorithm Run a policy in an environment.
  * @example
  * ```ts
  * import { make, rolloutAlgorithm } from 'omai-engine/rl'

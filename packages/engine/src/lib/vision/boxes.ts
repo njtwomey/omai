@@ -176,6 +176,7 @@ const byScore = (scores: readonly number[]): number[] =>
  * @param iouThreshold - The IoU above which a box is suppressed.
  * @returns Indices of the kept boxes, by decreasing score.
  * @concept non-maximum-suppression
+ * @index function Hard non-maximum suppression.
  * @example
  * ```ts
  * import { nms } from 'omai-engine/vision'
@@ -278,6 +279,7 @@ export interface SoftNmsState {
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for a number of scores other than the boxes.
  * @concept non-maximum-suppression
+ * @index algorithm Soft non-maximum suppression.
  * @example
  * ```ts
  * import { softNmsAlgorithm } from 'omai-engine/vision'
@@ -366,6 +368,7 @@ const order0 = (st: SoftNmsState): number => st.order.length
  * @param options - Method, sigma, thresholds and topK.
  * @returns Kept indices in selection order and their decayed scores.
  * @concept non-maximum-suppression
+ * @index function Soft non-maximum suppression.
  * @example
  * ```ts
  * import { softNms } from 'omai-engine/vision'
@@ -391,6 +394,7 @@ export function softNms(
  * @param aspectRatios - Height-to-width ratios.
  * @returns Anchors `[ratios x sizes, 4]` as xyxy, ratio-major.
  * @concept anchor-boxes
+ * @index function The zero-centred anchors of one feature-map cell.
  * @example
  * ```ts
  * import { generateAnchors } from 'omai-engine/vision'
@@ -461,6 +465,7 @@ export interface BoxCoderOptions {
  * @param options - The weights.
  * @returns The regression targets `[n, 4]`.
  * @concept box-encoding
+ * @index function Encode target boxes relative to reference boxes.
  * @example
  * ```ts
  * import { encodeBoxes } from 'omai-engine/vision'
@@ -536,6 +541,7 @@ export const BETWEEN_THRESHOLDS = -2
  * @param options - The thresholds (defaults 0.7 and 0.3) and allowLowQuality (default false).
  * @returns Per anchor, the matched target index or a negative code.
  * @concept anchor-matching
+ * @index function Match anchors to targets by IoU.
  * @example
  * ```ts
  * import { matchAnchors } from 'omai-engine/vision'

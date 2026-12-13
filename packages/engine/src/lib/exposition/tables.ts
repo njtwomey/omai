@@ -44,6 +44,7 @@ export interface MarkedTable {
  * @returns The record.
  * @throws OmaiError `shape` when a row or the row names do not match the columns; `value` when a mark names a row or
  *   a column the table lacks, or names neither.
+ * @index function Record of a table with highlighted cells.
  * @example
  * ```ts
  * import { markedTable } from 'omai-engine/exposition'

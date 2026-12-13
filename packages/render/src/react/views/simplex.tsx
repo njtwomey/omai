@@ -16,6 +16,7 @@ const DEFAULTS = { aspect: 1.15 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: paths on a simplex.
  */
 export function SimplexView(props: RecordViewProps<Simplex>): ReactElement {
   const { record } = props

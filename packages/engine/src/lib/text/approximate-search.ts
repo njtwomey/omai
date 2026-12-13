@@ -138,6 +138,7 @@ export interface BkTree {
  * @param distance - A metric (default Levenshtein).
  * @returns The tree.
  * @concept approximate-string-matching
+ * @index function Build a BK-tree.
  * @example
  * ```ts
  * import { bkTree } from 'omai-engine/text'
@@ -223,6 +224,7 @@ export interface TrieNode {
  * @param words - The words.
  * @returns The root.
  * @concept approximate-string-matching
+ * @index function A trie of words (by code point).
  * @example
  * ```ts
  * import { trie } from 'omai-engine/text'
@@ -371,6 +373,7 @@ function boundedLevenshtein(a: readonly string[], b: readonly string[], limit: n
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a k below 1.
  * @concept approximate-string-matching
+ * @index algorithm Top-k fuzzy string matching.
  * @example
  * ```ts
  * import { topKFuzzyAlgorithm } from 'omai-engine/text'
@@ -441,6 +444,7 @@ export function topKFuzzyAlgorithm(
  * @param options - The largest distance, tracer and policy.
  * @returns The matches, nearest first.
  * @concept approximate-string-matching
+ * @index function The k candidates nearest a query by edit distance.
  * @example
  * ```ts
  * import { topKFuzzy } from 'omai-engine/text'

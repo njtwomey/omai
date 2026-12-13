@@ -11,7 +11,10 @@ const C5 = [-1.5861, -0.31082, -0.083751, 0.0038915]
 const C6 = [-0.4803, -0.082676, 0.0030302]
 const G = [-2.273, 0.459]
 
-/** The Shapiro-Wilk statistic W and its upper-tail p-value. */
+/**
+ * The Shapiro-Wilk statistic W and its upper-tail p-value.
+ *
+ */
 export function shapiroWilk(x: ArrayLike<number>): { w: number; p: number } {
   const n = x.length
   if (n < 3) throw new OmaiError('value', 'shapiro: needs at least 3 observations')

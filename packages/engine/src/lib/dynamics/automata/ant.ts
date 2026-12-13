@@ -102,6 +102,7 @@ export function highwayDetected(track: readonly number[], repeats = 3): [number,
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a rule that is not made of `L`, `R`, `N`, `U`, or a bad size.
  * @concept langtons-ant
+ * @index algorithm Langton's ant.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

@@ -279,6 +279,7 @@ export function solveRoot(algorithm: Algorithm<RootState, RootPath>, maxIteratio
  * @returns The algorithm; its state is a {@link RootState}.
  * @throws OmaiError with code `value` when f(a) and f(b) have the same sign, or f returns NaN.
  * @concept root-finding
+ * @index algorithm Root finding by bisection.
  * @example
  * ```ts
  * import { bisectAlgorithm } from 'omai-engine/numerics/roots'
@@ -463,6 +464,7 @@ export function brentqAlgorithm(
  * @param options - Tolerances and iteration cap.
  * @returns The algorithm; its state is a {@link RootState}.
  * @throws OmaiError with code `value` when f(a) and f(b) have the same sign, or f returns NaN.
+ * @index algorithm Ridders root finding.
  * @example
  * ```ts
  * import { ridderAlgorithm } from 'omai-engine/numerics/roots'
@@ -554,6 +556,7 @@ const present = (v: number): number => (Number.isNaN(v) ? 0 : v)
  * @param options - Tolerances and iteration cap.
  * @returns The algorithm; its state is a {@link RootState}.
  * @throws OmaiError with code `value` when f(a) and f(b) have the same sign, or f returns NaN.
+ * @index algorithm TOMS 748 bracketing root finder.
  * @example
  * ```ts
  * import { toms748Algorithm } from 'omai-engine/numerics/roots'
@@ -821,6 +824,7 @@ export function newtonAlgorithm(
  * @param x1 - Second point.
  * @param options - Tolerances and iteration cap.
  * @returns The algorithm; its state is a {@link RootState}.
+ * @index algorithm Secant root finding.
  * @example
  * ```ts
  * import { secantAlgorithm } from 'omai-engine/numerics/roots'
@@ -846,6 +850,7 @@ export function secantAlgorithm(
  * @param fprime2 - Second derivative.
  * @param options - Tolerances and iteration cap.
  * @returns The algorithm; its state is a {@link RootState}.
+ * @index algorithm Halley root finding.
  * @example
  * ```ts
  * import { halleyAlgorithm } from 'omai-engine/numerics/roots'

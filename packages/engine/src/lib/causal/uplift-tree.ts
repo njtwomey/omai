@@ -188,6 +188,7 @@ function applyNodes(nodes: readonly UpliftNode[], x: Float64Array, d: number, n:
  * @param data - Covariates, treatment and outcome (0/1 for the divergence criteria).
  * @param options - Criterion, depth, the least units of each arm per leaf and the least gain.
  * @returns The tree.
+ * @index function Grow an uplift tree.
  * @example
  * ```ts
  * import { upliftTree } from 'omai-engine/causal'
@@ -253,6 +254,7 @@ export interface UpliftForest {
  * @param data - Covariates, treatment and outcome.
  * @param options - Tree options and `trees` (default 50), `key`.
  * @returns The forest.
+ * @index function A bagged forest of uplift trees.
  * @example
  * ```ts
  * import { upliftForest } from 'omai-engine/causal'

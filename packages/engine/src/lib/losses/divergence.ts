@@ -52,6 +52,7 @@ import { crossEntropy } from './classification.ts'
  * @param options - reduction (default 'mean') and logTarget.
  * @returns The loss, differentiable in the input (and target).
  * @concept kl-divergence
+ * @index function Pointwise KL divergence terms, as torch kl_div.
  * @example
  * ```ts
  * import { klDiv } from 'omai-engine/losses'
@@ -110,6 +111,7 @@ export function klDivergence(
  * @param q - Second distribution `[..., K]`.
  * @param options - logits, base of the logarithm (default e) and reduction over the leading axes.
  * @returns The divergence, differentiable.
+ * @index function Jensen-Shannon divergence between two distributions.
  * @example
  * ```ts
  * import { jensenShannon } from 'omai-engine/losses'
@@ -152,6 +154,7 @@ export interface DistillationOptions {
  * @param teacherLogits - Teacher logits `[N, C]` (treated as constants).
  * @param options - temperature, alpha and hard labels.
  * @returns The scalar loss, differentiable in the student logits.
+ * @index function Knowledge distillation.
  * @example
  * ```ts
  * import { distillation } from 'omai-engine/losses'
@@ -197,6 +200,7 @@ export interface MmdOptions {
  * @param y - Samples `[M, D]`.
  * @param options - kernel, bandwidths and estimator.
  * @returns The scalar MMD^2, differentiable in both samples.
+ * @index function Squared maximum mean discrepancy between samples x and y.
  * @example
  * ```ts
  * import { mmd } from 'omai-engine/losses'
@@ -319,6 +323,7 @@ function sinkhornCost(cost: Value, logA: Value, logB: Value, eps: number, maxIte
  * @param y - Points `[M, D]`.
  * @param options - epsilon, weights, iteration limits and debiasing.
  * @returns The scalar loss.
+ * @index function Entropic optimal-transport loss between two weighted point clouds.
  * @example
  * ```ts
  * import { sinkhorn } from 'omai-engine/losses'

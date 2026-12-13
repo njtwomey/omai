@@ -98,6 +98,7 @@ function logitsOf(batch: PreferenceBatch): Value {
  * @param batch - Policy and reference log-probabilities of the chosen and rejected responses `[B]`.
  * @param options - beta (default 0.1), labelSmoothing (default 0) and reduction.
  * @returns The loss, differentiable in the policy's log-probabilities.
+ * @index function Direct preference optimisation.
  * @example
  * ```ts
  * import { dpo } from 'omai-engine/losses'
@@ -169,6 +170,7 @@ export function implicitRewards(batch: PreferenceBatch, options: { readonly beta
  * @param batch - Policy and reference log-probabilities `[B]`.
  * @param options - tau (default 0.1) and reduction.
  * @returns The loss, differentiable in the policy's log-probabilities.
+ * @index function Identity preference optimisation.
  * @example
  * ```ts
  * import { ipo } from 'omai-engine/losses'
@@ -197,6 +199,7 @@ export function ipo(
  * @param options - beta (default 0.1), the weights lambdaD and lambdaU (default 1), the reference point z0 (default
  *   the batch mean of r, clamped at zero and held constant, a biased but standard estimate) and reduction.
  * @returns The loss, differentiable in the policy's log-probabilities.
+ * @index function Kahneman-Tversky optimisation.
  * @example
  * ```ts
  * import { kto } from 'omai-engine/losses'
@@ -236,6 +239,7 @@ export function kto(
  * @param logProbRejected - The same for the rejected responses `[B]`.
  * @param options - lambda (default 0.1) and reduction.
  * @returns The loss: negative log-likelihood of the chosen answer plus lambda times the odds-ratio term.
+ * @index function Odds-ratio preference optimisation.
  * @example
  * ```ts
  * import { orpo } from 'omai-engine/losses'
@@ -264,6 +268,7 @@ export function orpo(
  * @param logProbRejected - The same for the rejected responses `[B]`.
  * @param options - beta (default 2), gamma (default 0.5) and reduction.
  * @returns The loss, differentiable in the log-probabilities.
+ * @index function Simple preference optimisation.
  * @example
  * ```ts
  * import { simpo } from 'omai-engine/losses'

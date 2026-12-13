@@ -141,6 +141,7 @@ function creditPosterior(m: CreditModel, withGroup: boolean): (x: Value) => Valu
  * and clean labels per row, each group's clean and recorded base rates, and `extra.unawarePosterior`, the posterior
  * from the first three columns alone (the best a model without the group can do).
  *
+ * @index dataset Credit decisions with a protected group and known bias.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -231,6 +232,7 @@ export const biasedCredit: DatasetGenerator<ClassificationData> = {
  *
  * @returns The dataset.
  * @concept datasets
+ * @index dataset German credit data.
  * @example
  * ```ts
  * import { germanCredit } from 'omai-engine/datasets'

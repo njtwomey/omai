@@ -330,6 +330,7 @@ function* backtrackingProcedure(start: LineStart, options: BacktrackingOptions):
  * @param options - c1, smallest step, interpolation, contraction, evaluation cap and safeguard.
  * @returns The algorithm.
  * @concept line-search
+ * @index algorithm Backtracking (Armijo) line search.
  * @example
  * ```ts
  * import { backtrackingAlgorithm } from 'omai-engine/optim'
@@ -531,6 +532,7 @@ function* hagerZhangProcedure(start: LineStart, options: HagerZhangOptions): Lin
  * @concept line-search
  * @reference W. W. Hager and H. Zhang, A new conjugate gradient method with guaranteed descent and an efficient line
  * search, SIAM J. Optim. 16 (2005); Algorithm 851: CG_DESCENT, ACM TOMS 32 (2006).
+ * @index algorithm Hager-Zhang line search.
  * @example
  * ```ts
  * import { hagerZhangAlgorithm } from 'omai-engine/optim'

@@ -227,6 +227,7 @@ export const bottleneckContract: Contract<BottleneckState, BottleneckPath> = def
  * @returns The algorithm; it converges when the encoder stops changing.
  * @throws OmaiError with code `shape` unless the joint is a matrix, `value` for a negative beta or fewer than two clusters.
  * @concept information-bottleneck
+ * @index algorithm Iterative information bottleneck.
  * @example
  * ```ts
  * import { informationBottleneckAlgorithm } from 'omai-engine/information'
@@ -345,6 +346,7 @@ export const bottleneckCurveContract: Contract<BottleneckCurveState, BottleneckC
  * @throws OmaiError with code `shape` unless the joint is a matrix, `value` for no betas, a negative beta or fewer than
  *   two clusters.
  * @concept information-bottleneck
+ * @index algorithm Information bottleneck curve over beta.
  * @example
  * ```ts
  * import { bottleneckCurveAlgorithm } from 'omai-engine/information'
@@ -535,6 +537,7 @@ function mergeCost(m1: number, c1: readonly number[], m2: number, c2: readonly n
  * @returns The algorithm; it completes when one cluster is left.
  * @throws OmaiError with code `shape` unless the joint is a matrix.
  * @concept information-bottleneck
+ * @index algorithm Agglomerative information bottleneck.
  * @example
  * ```ts
  * import { agglomerativeBottleneckAlgorithm } from 'omai-engine/information'

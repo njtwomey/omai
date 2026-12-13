@@ -463,6 +463,7 @@ export function matchesEnvironmentQuery(entry: EnvironmentEntry, query: Environm
  * @param query - The filters.
  * @returns The matching entries.
  * @concept environments
+ * @index function Registry entries matching a query.
  * @example
  * ```ts
  * import { environmentRegistry, whereEnvironments } from 'omai-engine/environments'
@@ -508,6 +509,7 @@ export function registerEnvironments(
  * @param name - The entry's name.
  * @returns The entry, or `undefined` when nothing of that name is registered.
  * @concept environments
+ * @index function Look up an environment registry entry by name.
  * @example
  * ```ts
  * import { environmentRegistry, findEnvironment } from 'omai-engine/environments'

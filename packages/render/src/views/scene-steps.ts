@@ -12,6 +12,7 @@ import { type Scene, scene, text } from 'omai-engine/scene'
  * @param record - The record.
  * @param step - The tape step (default the last recorded one).
  * @returns The scene (an empty one of 1 by 1 when the record has none).
+ * @index function The scene at a step with its caption.
  * @example
  * ```ts
  * import { sceneSteps } from 'omai-engine/exposition'

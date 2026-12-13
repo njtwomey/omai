@@ -95,6 +95,7 @@ export function fieldDerivatives(
  * @param residual - The equation's residual from the derivatives (and points) `[N]`.
  * @param options - order of derivatives needed (default 2), reduction and weights.
  * @returns The loss, differentiable in the field's parameters.
+ * @index function The mean squared residual of a differential equation at collocation points.
  * @example
  * ```ts
  * import { pdeResidualLoss } from 'omai-engine/losses'

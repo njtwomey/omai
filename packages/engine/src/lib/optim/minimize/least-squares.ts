@@ -102,6 +102,7 @@ export interface GaussNewtonState extends LeastSquaresState {
  * @param options - Line search, robust loss and tolerances (gtol on the infinity norm of J'f, default 1e-8).
  * @returns The algorithm.
  * @concept least-squares
+ * @index algorithm Damped Gauss-Newton least squares.
  * @example
  * ```ts
  * import { gaussNewtonAlgorithm } from 'omai-engine/optim'

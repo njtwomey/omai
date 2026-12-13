@@ -43,6 +43,7 @@ function asImage(values: readonly number[], h: number, w: number): number[][] {
  * @param record - A feature-attribution record with an image layout (or a square number of features).
  * @param options - row, mode and figure.
  * @returns The ECharts option.
+ * @index function Image beside its attribution map.
  * @example
  * ```ts
  * import { featureAttributions } from 'omai-engine/exposition'
@@ -171,6 +172,7 @@ function tokenColour(v: number, max: number, mode: ColourMode): string {
  * @param record - A feature-attribution record whose features are tokens.
  * @param options - row, mode and figure.
  * @returns The ECharts option (drawn with graphic elements).
+ * @index function Text attributions as a coloured token strip.
  * @example
  * ```ts
  * import { featureAttributions } from 'omai-engine/exposition'
@@ -251,6 +253,7 @@ export function tokenStripView(record: FeatureAttributions, options: ModalityVie
  * @param record - A feature-attribution record whose features are time steps.
  * @param options - row, mode and figure.
  * @returns The ECharts option.
+ * @index function Time-series saliency figure.
  * @example
  * ```ts
  * import { featureAttributions } from 'omai-engine/exposition'

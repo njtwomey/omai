@@ -35,6 +35,7 @@ export function agentAspect(record: AgentSteps): number {
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The frames.
+ * @index function Play an agent's steps: the world with its series beneath.
  */
 export function agentFrames(record: AgentSteps, options: ViewOptions = {}): ViewFrames {
   const fig = viewFigure(options, { aspect: agentAspect(record) })

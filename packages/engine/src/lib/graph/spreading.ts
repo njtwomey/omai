@@ -104,6 +104,7 @@ const RECOVERED = 3
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a negative rate or an unknown model.
  * @concept network-epidemics
+ * @index algorithm Epidemic on a contact network.
  * @example
  * ```ts
  * import { networkEpidemicAlgorithm, completeGraph } from 'omai-engine/graph'
@@ -536,6 +537,7 @@ function cascadeObserve(s: CascadeState): {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a probability outside [0, 1].
  * @concept information-cascades
+ * @index algorithm Independent cascade diffusion.
  * @example
  * ```ts
  * import { independentCascadeAlgorithm, pathGraph } from 'omai-engine/graph'
@@ -618,6 +620,7 @@ export interface LinearThresholdOptions extends CascadeOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a threshold outside [0, 1].
  * @concept information-cascades
+ * @index algorithm Linear threshold diffusion.
  * @example
  * ```ts
  * import { linearThresholdAlgorithm, pathGraph } from 'omai-engine/graph'

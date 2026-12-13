@@ -62,6 +62,7 @@ export interface LleHyper {
  *
  * @param hyper - Neighbours, dimension and regularisation.
  * @returns The estimator.
+ * @index estimator Locally linear embedding.
  * @example
  * ```ts
  * import { locallyLinearEmbedding } from 'omai-engine/manifold'

@@ -172,6 +172,7 @@ export function histogramsOverTime(
  * @param names - The channels, top row first.
  * @param options - Log colour scale (default true), colour mode.
  * @returns The layer, rows labelled by channel.
+ * @index function Per-layer gradient or weight norms over time as a heatmap.
  * @example
  * ```ts
  * import { normHeatmap } from 'omai-render/trace'

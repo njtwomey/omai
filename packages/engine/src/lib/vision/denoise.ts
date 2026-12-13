@@ -62,6 +62,7 @@ export interface NonLocalMeansOptions {
  * @param options - Patch size, search radius, h, the noise sigma and how the patch distances are summed (`windowSums`).
  * @returns The denoised image.
  * @concept non-local-means
+ * @index function Non-local means denoising.
  * @example
  * ```ts
  * import { nonLocalMeans } from 'omai-engine/vision'
@@ -232,6 +233,7 @@ function tvChambolle(
  * @param options - weight (default 0.1), eps (default 2e-4) and maxIter (default 200).
  * @returns The denoised image.
  * @concept total-variation
+ * @index function Total-variation denoising by Chambolle's projection algorithm.
  * @example
  * ```ts
  * import { denoiseTvChambolle } from 'omai-engine/vision'
@@ -277,6 +279,7 @@ export interface DiffusionState {
  * @param options - kappa, lambda and the conduction function.
  * @returns The algorithm.
  * @concept anisotropic-diffusion
+ * @index algorithm Perona-Malik anisotropic diffusion.
  * @example
  * ```ts
  * import { anisotropicDiffusionAlgorithm } from 'omai-engine/vision'
@@ -336,6 +339,7 @@ export function anisotropicDiffusionAlgorithm(
  * @param options - Steps (default 10), kappa, lambda, conduction and tracing.
  * @returns The diffused image.
  * @concept anisotropic-diffusion
+ * @index function Perona-Malik anisotropic diffusion run for a number of steps.
  * @example
  * ```ts
  * import { anisotropicDiffusion } from 'omai-engine/vision'
@@ -368,6 +372,7 @@ export function anisotropicDiffusion(
  * @param options - The window radius (default 2) and the regularisation eps (default 0.01).
  * @returns The filtered image.
  * @concept guided-filter
+ * @index function The guided filter.
  * @example
  * ```ts
  * import { guidedFilter } from 'omai-engine/vision'
@@ -425,6 +430,7 @@ export interface InpaintState {
  * @param mask - Pixels to fill `[H, W]` (nonzero).
  * @returns The algorithm (stopping when the largest change is below 1e-6).
  * @concept inpainting
+ * @index algorithm Inpainting by harmonic diffusion.
  * @example
  * ```ts
  * import { inpaintAlgorithm } from 'omai-engine/vision'
@@ -496,6 +502,7 @@ export function inpaintAlgorithm(x: TensorLike, mask: TensorLike): Algorithm<Inp
  * @param options - maxIter (default 500) and tracing.
  * @returns The inpainted image.
  * @concept inpainting
+ * @index function Inpaint masked pixels by harmonic diffusion.
  * @example
  * ```ts
  * import { inpaint } from 'omai-engine/vision'

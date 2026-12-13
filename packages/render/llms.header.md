@@ -2,12 +2,26 @@
 
 > Figures for omai: ECharts option builders, a figure model, graph layouts, diagrams of structures, views of
 > omai-engine exposition records, SVG, PNG, GIF and WebM export, and React bindings including the session layer (the
-> hook, the player, the panels). This index lists the main things in `src`; it is short on purpose and grows as things
-> are indexed. The source is the reference.
+> hook, the player, the panels). This index lists the main things in `src`: chart builders, views
+> of records, layouts, export and the React components and hooks. It is not every export. The source is the reference.
 
 The data comes from omai-engine (a traced run, an exposition record, a structure, a live session): see the
 `llms.txt` of omai-engine (`packages/engine/llms.txt` in the repository, `node_modules/omai-engine/llms.txt` once
 installed).
+
+## What to use to show something
+
+| To show                              | Use                                                                                                   |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| Why a fitted model does what it does | its `exposition` records: `stillOf(record)` (`omai-render/views`), `ExpositionView` (React)           |
+| How a run got there, step by step    | a `session`: `metricChart(session.run(), names)` (`omai-render/trace`), `SessionPlayer` (React)       |
+| Numbers of your own                  | the builders in `omai-render/charts` (`cartesian`, `lines`, `points`, `heatmap`, `matrix`, `density`) |
+| A function or its geometry           | `fn`, `parametric`, `implicit`, `tangentLine`, `riemann`, `taylor` (`omai-render/charts`)             |
+| A network, graph or tree             | `omai-render/structures` with a layout from `omai-render/layout`                                      |
+| An equation with live values         | `tex` and `live` (`omai-render/maths`)                                                                |
+| A file for slides or a document      | `chartToSvg`, `sceneToSvg` (`omai-render/svg`), `encodeGif` (`omai-render/animation`)                 |
+
+A headless program from data to SVG is in the `llms.txt` of omai-engine, under "Showing how something works".
 
 ## How to use this index
 
@@ -25,8 +39,9 @@ below are the folders of `src`; `react` is large and its index is nested by its 
   `svgToPixels`) needs a browser canvas, and `encodeWebm` the browser's video encoder (`canEncodeVideo`).
 - Import from an entry point, not a file: `import { figure } from 'omai-render/figure'`, `import { Chart } from
   'omai-render/react'`. Every folder under `src` is an import path (`omai-render/<domain>`); `omai-render` itself
-  re-exports the headless domains. Inside the library, relative imports carry the `.ts` extension. Resolving packages to
-  TypeScript source needs the `source` condition (`node --conditions=source`).
+  re-exports the headless domains. Inside the library, relative imports carry the `.ts` extension. In the repository, resolving
+  packages to TypeScript source needs the `source` condition and a TypeScript loader (`tsx --conditions=source`; Node's own
+  type stripping does not take all of the source).
 - A figure is a model plus a builder. `figure({ medium, width, aspect })` (`omai-render/figure`) gives the size,
   padding and type of a figure per medium (`page`, `blog`, `slide`, `thumbnail`); `gridSpec`, `withMarginals` and `bento`
   lay out panels; limit policies fix axes for figures that change as controls move. The builders in `omai-render/charts`

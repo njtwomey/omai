@@ -316,6 +316,7 @@ export function kutta3(options: FixedStepOptions): Stepper<FixedStepState> {
  *
  * @param options - The step size.
  * @returns The stepper.
+ * @index function The classical fourth-order Runge-Kutta stepper.
  * @example
  * ```ts
  * import { rk4 } from 'omai-engine/dynamics/ode'

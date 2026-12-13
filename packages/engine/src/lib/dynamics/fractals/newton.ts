@@ -44,6 +44,7 @@ export function rootsOfUnity(n: number): [number, number][] {
  * @param roots - The roots of the polynomial.
  * @returns The next point (the point itself if it is a root).
  * @concept newton-fractals
+ * @index function One Newton step for the polynomial with the given roots.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'
@@ -120,6 +121,7 @@ export const newtonContract: Contract<NewtonState, NewtonPath> = defineContract(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for fewer than two roots (Newton would be trivial) or more than 127.
  * @concept newton-fractals
+ * @index algorithm Newton fractal over a window.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'

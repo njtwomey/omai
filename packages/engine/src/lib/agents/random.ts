@@ -24,6 +24,7 @@ export interface RandomAgentEnv<O, A> {
  * @param env - The environment (or anything with an action space).
  * @returns The agent; its state is `null`.
  * @concept agents
+ * @index agent Uniformly random baseline agent.
  * @example
  * ```ts
  * import { randomAgent } from 'omai-engine/agents'
@@ -51,6 +52,7 @@ export function randomAgent<O, A>(env: RandomAgentEnv<O, A>): Agent<null, O, A> 
  * @param action - The action.
  * @returns The agent; its state is `null`.
  * @concept agents
+ * @index agent Baseline that always takes the same action.
  * @example
  * ```ts
  * import { constantAgent } from 'omai-engine/agents'

@@ -250,6 +250,7 @@ export interface PunktTrainingState {
  * @param options - nltk's training constants.
  * @returns The algorithm.
  * @concept sentence-segmentation
+ * @index algorithm Train the Punkt sentence splitter.
  * @example
  * ```ts
  * import { punktParametersOf, trainPunktAlgorithm } from 'omai-engine/text'
@@ -552,6 +553,7 @@ export function sentenceSpans(
  * @param options - Trained parameters, or abbreviations (without or with their final period).
  * @returns The sentences.
  * @concept sentence-segmentation
+ * @index function Split text into sentences.
  * @example
  * ```ts
  * import { splitSentences } from 'omai-engine/text'

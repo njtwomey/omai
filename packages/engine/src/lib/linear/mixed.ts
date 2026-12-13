@@ -387,6 +387,7 @@ export function mixedSmoothProblem(problem: MixedProblem, options: MixedOptions 
  * @param problem - The summarised data.
  * @param options - REML or ML, the covariance structure and the tolerance.
  * @returns The algorithm.
+ * @index algorithm Mixed-effects model by (restricted) maximum likelihood.
  * @example
  * ```ts
  * import { mixedAlgorithm, mixedProblemOf } from 'omai-engine/linear'

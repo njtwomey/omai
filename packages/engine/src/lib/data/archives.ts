@@ -131,6 +131,7 @@ export interface CsvOptions {
  * @param source - The text.
  * @param options - Delimiter and header.
  * @returns The column names (generated `c0, c1, ...` without a header) and the rows of fields.
+ * @index function Parse delimited text.
  * @example
  * ```ts
  * import { parseCsv } from 'omai-engine/data'

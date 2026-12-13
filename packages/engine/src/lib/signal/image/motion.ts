@@ -26,6 +26,7 @@ import { gaussianFilter, uniformFilter } from './filters.ts'
  * @param padInput - Pad so the response has the image shape (default false).
  * @returns The response `[H - h + 1, W - w + 1]` (or `[H, W]`), in [-1, 1].
  * @concept template-matching
+ * @index function Template matching by normalised cross-correlation.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -87,6 +88,7 @@ export function matchTemplate(x: TensorLike, template: TensorLike, padInput = fa
  * @param moving - Moving image, the same shape.
  * @returns The shift [rows, cols] that registers moving to reference, the RMS error and the global phase difference.
  * @concept image-registration
+ * @index function Translation between two images by phase correlation.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -227,6 +229,7 @@ function derivatives(a: Plane, b: Plane): { ix: Float64Array; iy: Float64Array; 
  * @param options - Window: Gaussian sigma (default 2) or uniform size.
  * @returns The flow `[2, H, W]` (rows: v then u, as scikit-image).
  * @concept optical-flow
+ * @index function Dense Lucas-Kanade optical flow.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -292,6 +295,7 @@ export interface HornSchunckState {
  * @param options - Smoothness alpha (default 1) and stopping tolerance (default 1e-6).
  * @returns The algorithm.
  * @concept optical-flow
+ * @index algorithm Horn-Schunck optical flow.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -362,6 +366,7 @@ export function hornSchunckAlgorithm(
  * @param options - Alpha, tolerance, iterations (default 500) and tracing.
  * @returns The flow `[2, H, W]` (v then u).
  * @concept optical-flow
+ * @index function Horn-Schunck optical flow, run to convergence (or maxIter iterations).
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

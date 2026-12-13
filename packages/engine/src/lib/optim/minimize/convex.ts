@@ -94,6 +94,7 @@ export interface SubgradientState extends VectorState {
  * @param options - Step rule and constant, fStar, projection and subgradient oracle.
  * @returns The algorithm.
  * @concept subgradient-method
+ * @index algorithm Projected subgradient method.
  * @example
  * ```ts
  * import { subgradientAlgorithm } from 'omai-engine/optim'
@@ -289,6 +290,7 @@ export interface MirrorDescentState extends SubgradientState {
  * @param options - Mirror map, step rule and constant, tolerance and output.
  * @returns The algorithm.
  * @concept mirror-descent
+ * @index algorithm Mirror descent.
  * @example
  * ```ts
  * import { mirrorDescentAlgorithm } from 'omai-engine/optim'
@@ -453,6 +455,7 @@ function matrixOf(a: TensorLike): { data: Float64Array; rows: number; cols: numb
  * @param options - Dual step, augmentation, starting multipliers, tolerance and the inner solver.
  * @returns The algorithm.
  * @concept duality
+ * @index algorithm Dual ascent and method of multipliers.
  * @example
  * ```ts
  * import { dualAscentAlgorithm } from 'omai-engine/optim'

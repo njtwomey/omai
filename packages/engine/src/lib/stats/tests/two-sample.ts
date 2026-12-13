@@ -389,6 +389,7 @@ function distanceTest(
  * @param y - Second sample.
  * @param options - nResamples (default 9999), key or seed, tracer.
  * @returns The energy distance and its permutation p-value.
+ * @index function The permutation test of equal distributions by the energy distance.
  * @example
  * ```ts
  * import { energyTest } from 'omai-engine/stats/tests'
@@ -500,6 +501,7 @@ export interface ClassifierTestOptions {
  * @param classifier - The classifier.
  * @param options - testFraction and key or seed.
  * @returns The held-out accuracy and its p-value.
+ * @index function The classifier two-sample test.
  * @example
  * ```ts
  * import { classifierTwoSampleTest } from 'omai-engine/stats/tests'

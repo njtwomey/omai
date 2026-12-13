@@ -120,6 +120,7 @@ function countsOfCounts(values: Iterable<number>): Map<number, number> {
  * @param counts - The observed counts of the seen events.
  * @returns The adjusted count for each distinct observed count, and the total probability of the unseen.
  * @concept language-models
+ * @index function The Good-Turing adjustment of observed counts.
  * @example
  * ```ts
  * import { goodTuring } from 'omai-engine/text'
@@ -448,6 +449,7 @@ export function ngramFromCounts(c: NgramCounts, options: NgramOptions = {}): Ngr
  * @param options - Order, smoother and its knobs, cutoff and tokens.
  * @returns The model.
  * @concept language-models
+ * @index function Count and build in one call.
  * @example
  * ```ts
  * import { ngramModel } from 'omai-engine/text'
@@ -475,6 +477,7 @@ export interface NgramTrainingState {
  * @param heldOut - Sentences to score the model on after every step.
  * @returns The algorithm.
  * @concept language-models
+ * @index algorithm Count n-grams.
  * @example
  * ```ts
  * import { ngramTrainingAlgorithm } from 'omai-engine/text'

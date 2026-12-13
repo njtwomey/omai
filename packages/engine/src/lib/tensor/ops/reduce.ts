@@ -356,6 +356,7 @@ function reduceWith(
  * @param axis - An axis or list of axes; negative values count from the end.
  * @param keepDims - Keep reduced axes with length 1.
  * @returns The sum.
+ * @index function Sum over axes.
  * @example
  * ```ts
  * import { sum, tensor, toArray } from 'omai-engine/tensor'
@@ -434,6 +435,7 @@ export function min(x: TensorLike, axis?: number | readonly number[], keepDims =
  * @param axis - An axis or list of axes.
  * @param keepDims - Keep reduced axes with length 1.
  * @returns The mean.
+ * @index function Mean over axes.
  * @example
  * ```ts
  * import { mean, tensor, toArray } from 'omai-engine/tensor'
@@ -794,6 +796,7 @@ const logsumexpPrimitive: Primitive<LaneParams> = definePrimitive<LaneParams>({
  * @param keepDims - Keep reduced axes with length 1.
  * @returns The log-sum-exp.
  * @concept log-sum-exp
+ * @index function Log of the sum of exponentials, computed stably.
  * @example
  * ```ts
  * import { logsumexp, tensor, toArray } from 'omai-engine/tensor'
@@ -858,6 +861,7 @@ const softmaxPrimitive: Primitive<{ readonly axis: number }> = definePrimitive<{
  * @param axis - The axis (default -1).
  * @returns Probabilities that sum to one along `axis`.
  * @concept softmax
+ * @index function Softmax along an axis.
  * @example
  * ```ts
  * import { softmax, tensor, toArray } from 'omai-engine/tensor'

@@ -41,6 +41,7 @@ function pairs(flat: readonly number[]): number[][] {
  * detection example.
  *
  * @returns The graph (one graph with node labels).
+ * @index dataset Zachary's karate club graph.
  * @example
  * ```ts
  * import { karateClub } from 'omai-engine/datasets'
@@ -70,6 +71,7 @@ export function karateClub(): GraphData {
  * number of chapters in which two characters appear together.
  *
  * @returns The weighted graph with character names.
+ * @index dataset Les Misérables co-appearance graph.
  * @example
  * ```ts
  * import { lesMiserables } from 'omai-engine/datasets'
@@ -266,6 +268,7 @@ export function blockModelProbabilities(options: BlockModelDegreeOptions): { pIn
  * and feature information can be traded off exactly. {@link makeContextualSbm} takes the sizes and the edge
  * probabilities directly.
  *
+ * @index dataset Contextual stochastic block model graph.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -375,6 +378,7 @@ export const GRAPH_FAMILIES: readonly GraphFamily[] = [
  * @param options - `p`, `m` and `r` (defaults 0.2, 2 and 0.3).
  * @returns The graph.
  * @throws OmaiError with code `value` for an unknown family.
+ * @index dataset A random graph from a chosen family.
  * @example
  * ```ts
  * import { familyGraph } from 'omai-engine/datasets'
@@ -537,6 +541,7 @@ export const graphFamilies: DatasetGenerator<GraphData> = {
  * formula (with implicit hydrogens), molecular weight and ring count (the cyclomatic number of its graph).
  *
  * @returns The graphs and their exact properties.
+ * @index dataset Small molecules as graphs.
  * @example
  * ```ts
  * import { smallMolecules } from 'omai-engine/datasets'
@@ -611,6 +616,7 @@ const RELATIONS = ['parentOf', 'childOf', 'spouseOf', 'siblingOf', 'grandparentO
  * `siblingOf`, `grandparentOf` and `auntOrUncleOf` are all derived from `parentOf` and `spouseOf` by fixed rules.
  * A fraction of the true triples is observed; the truth holds every true triple, the held-out ones and the rules.
  *
+ * @index dataset Knowledge-graph triples of family relations.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

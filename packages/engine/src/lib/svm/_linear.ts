@@ -245,6 +245,7 @@ function rowsOf(d: LinearDesign): number[][] {
  * The solvers of the linear SVC as one slot: `dcd` (default, liblinear's dual coordinate descent, either loss, L2
  * penalty), `owlqn` (the L1 penalty), and every solver of `smoothSolvers` on the squared-hinge primal (`loss:
  * 'squaredHinge'` with the L2 penalty only: the hinge and the L1 norm are not smooth).
+ * @index table Solvers for the linear SVC.
  */
 export const linearSvcSolvers: ModeTable<LinearSvcProblem, VectorParams> = familySolvers<LinearSvcProblem>(
   { dcd: dcdClassifier, owlqn: owlqnClassifier },
@@ -271,6 +272,7 @@ const dcdRegressor: ModeSpec<LinearSvrProblem, { readonly w: Float64Array }, Vec
 /**
  * The solvers of the linear SVR as one slot: `dcd` (default, liblinear's dual coordinate descent, either loss) and every
  * solver of `smoothSolvers` on the squared epsilon-insensitive primal (`loss: 'squaredEpsilonInsensitive'` only).
+ * @index table Solvers for the linear SVR.
  */
 export const linearSvrSolvers: ModeTable<LinearSvrProblem, VectorParams> = familySolvers<LinearSvrProblem>(
   { dcd: dcdRegressor },

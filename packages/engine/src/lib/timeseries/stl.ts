@@ -302,6 +302,7 @@ export interface StlState {
  * @param y - The series.
  * @param options - The period and the smoothers (see {@link StlOptions}).
  * @returns The algorithm and its total number of steps (`innerIterations * (outerIterations + 1)`).
+ * @index algorithm STL as an algorithm, one inner loop per step.
  * @example
  * ```ts
  * import { stlAlgorithm } from 'omai-engine/timeseries'
@@ -516,6 +517,7 @@ export function mstlAlgorithm(
  * @param y - The series.
  * @param options - The periods and the STL settings.
  * @returns The trend, one seasonal component per period (shortest first) and the residual.
+ * @index function Multiple seasonal-trend decomposition by loess (statsmodels' MSTL).
  * @example
  * ```ts
  * import { mstl } from 'omai-engine/timeseries'

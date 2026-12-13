@@ -89,6 +89,7 @@ function tourLength(d: readonly number[], n: number, tour: readonly number[]): n
  * @returns The algorithm.
  * @throws OmaiError with code `shape` for a non-square matrix, or `value` for non-positive distances.
  * @concept ant-colony-optimisation
+ * @index algorithm Ant colony optimisation for the travelling salesman.
  * @example
  * ```ts
  * import { antColonyAlgorithm } from 'omai-engine/search'
@@ -296,6 +297,7 @@ export interface ParticleSwarmResult {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when n or the number of particles is not a positive integer.
  * @concept particle-swarm-optimisation
+ * @index algorithm Binary particle swarm optimisation.
  * @example
  * ```ts
  * import { discreteParticleSwarmAlgorithm } from 'omai-engine/search'

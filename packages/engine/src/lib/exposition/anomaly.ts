@@ -25,6 +25,7 @@ export interface AnomalyScores {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the evidence does not match the scores.
+ * @index function Record of anomaly scores.
  * @example
  * ```ts
  * import { anomalyScores } from 'omai-engine/exposition'

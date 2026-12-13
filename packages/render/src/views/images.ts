@@ -134,6 +134,7 @@ export function imageAspect(record: ImageSteps, columns?: number, objective = tr
  * @param record - The record.
  * @param options - Mode, figure and the images per group.
  * @returns The frames.
+ * @index function Play image grids over training steps.
  */
 export function imageFrames(record: ImageSteps, options: ImageViewOptions = {}): ViewFrames {
   const count = Math.max(1, record.steps.length)
@@ -295,6 +296,7 @@ export function imageGridFigure(record: ImageSteps, width = 440, columns?: numbe
  * @param step - The tape step (default the last recorded one).
  * @param options - Mode, figure and the images per group.
  * @returns The ECharts option.
+ * @index function Images of a record at a step, grouped in rows.
  * @example
  * ```ts
  * import { imageSteps } from 'omai-engine/exposition'

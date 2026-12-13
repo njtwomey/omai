@@ -6,13 +6,26 @@ Probabilistic graphical models, pgmpy style: factors, Bayesian and Markov networ
 
 - structure `factor.ts` (file): Discrete factors, the tables inference algorithms manipulate. `src/lib/pgm/factor.ts:1` `omai-engine/pgm`
 
-- function `junctionTree`: Junction tree from a model's moral graph. `src/lib/pgm/triangulation.ts:540` `omai-engine/pgm`
+- function `junctionTree`: Junction tree from a model's moral graph. `src/lib/pgm/triangulation.ts:542` `omai-engine/pgm`
+
+- algorithm `eliminationOrderAlgorithm`: Greedy elimination ordering. `src/lib/pgm/triangulation.ts:174` `omai-engine/pgm`
+- algorithm `irtAlgorithm`: Fit an item response theory model. `src/lib/pgm/irt.ts:387` `omai-engine/pgm`
+- algorithm `maximumCardinalitySearchAlgorithm`: Maximum cardinality search. `src/lib/pgm/triangulation.ts:348` `omai-engine/pgm`
+
+## pgm/causal
+
+Causal inference on graphical models, the `pgm.causal` namespace: structural causal models, interventions and the do-operator, identification of causal effects (back-door, front-door, instruments), counterfactuals, and causal discovery from data (GES, LiNGAM, NOTEARS and FCI).
+
+- algorithm `directLingamAlgorithm`: DirectLiNGAM causal ordering. `src/lib/pgm/causal/discovery.ts:462` `omai-engine/pgm/causal`
+- algorithm `fciAlgorithm`: Fast causal inference (FCI). `src/lib/pgm/causal/fci.ts:456` `omai-engine/pgm/causal`
+- algorithm `gesAlgorithm`: Greedy equivalence search structure learning. `src/lib/pgm/causal/discovery.ts:95` `omai-engine/pgm/causal`
+- algorithm `notearsAlgorithm`: NOTEARS continuous structure learning. `src/lib/pgm/causal/discovery.ts:620` `omai-engine/pgm/causal`
 
 ## pgm/inference
 
 Inference algorithms for graphical models, part of `omai-engine/pgm`: exact methods (enumeration, variable elimination, junction trees, forward-backward on chains), message passing (loopy and Gaussian belief propagation, expectation propagation), variational methods, MAP search and sampling.
 
-- function `ad3Map`: MAP by AD3, alternating-directions dual decomposition of the LP relaxation. `src/lib/pgm/inference/lp-relaxation-map.ts:452` `omai-engine/pgm`
+- function `ad3Map`: MAP by AD3, alternating-directions dual decomposition of the LP relaxation. `src/lib/pgm/inference/lp-relaxation-map.ts:453` `omai-engine/pgm`
 - function `alphaBetaSwap`: MAP of a multi-label pairwise model by alpha-beta swap graph cuts. `src/lib/pgm/inference/graph-cut-map.ts:513` `omai-engine/pgm`
 - function `alphaExpansion`: MAP of a multi-label pairwise model by alpha-expansion graph cuts. `src/lib/pgm/inference/graph-cut-map.ts:492` `omai-engine/pgm`
 - function `beliefPropagation`: Loopy and tree belief propagation. `src/lib/pgm/inference/belief-propagation.ts:457` `omai-engine/pgm`
@@ -24,13 +37,38 @@ Inference algorithms for graphical models, part of `omai-engine/pgm`: exact meth
 - function `variableElimination`: Exact inference by variable elimination. `src/lib/pgm/inference/elimination.ts:318` `omai-engine/pgm`
 - function `viterbiKBest`: List Viterbi: the k best state paths of a chain, exactly. `src/lib/pgm/inference/chain.ts:505` `omai-engine/pgm`
 
+- algorithm `ad3Algorithm`: AD3 MAP inference by dual decomposition. `src/lib/pgm/inference/lp-relaxation-map.ts:231` `omai-engine/pgm`
+- algorithm `expectationPropagationAlgorithm`: Expectation propagation on a discrete factor graph. `src/lib/pgm/inference/ep.ts:93` `omai-engine/pgm`
+- algorithm `gaussianBpAlgorithm`: Gaussian belief propagation. `src/lib/pgm/inference/gaussian-bp.ts:166` `omai-engine/pgm`
+- algorithm `gaussianEpAlgorithm`: Expectation propagation for latent Gaussian models. `src/lib/pgm/inference/ep.ts:393` `omai-engine/pgm`
+- algorithm `gibbsSamplingAlgorithm`: Gibbs sampling on a discrete factor graph. `src/lib/pgm/inference/sampling.ts:451` `omai-engine/pgm`
+- algorithm `iteratedConditionalModes`: Iterated conditional modes MAP inference. `src/lib/pgm/inference/map.ts:284` `omai-engine/pgm`
+- algorithm `likelihoodWeightingAlgorithm`: Likelihood weighting in a Bayesian network. `src/lib/pgm/inference/sampling.ts:196` `omai-engine/pgm`
+- algorithm `meanFieldAlgorithm`: Naive mean-field inference. `src/lib/pgm/inference/variational.ts:212` `omai-engine/pgm`
+- algorithm `mplpAlgorithm`: MAP by LP relaxation (MPLP). `src/lib/pgm/inference/map.ts:114` `omai-engine/pgm`
+- algorithm `pottsSamplerAlgorithm`: Sample a Potts or Ising model. `src/lib/pgm/inference/cluster-updates.ts:272` `omai-engine/pgm`
+- algorithm `rejectionSampleAlgorithm`: Rejection sampling in a Bayesian network. `src/lib/pgm/inference/sampling.ts:119` `omai-engine/pgm`
+- algorithm `treeReweightedAlgorithm`: Tree-reweighted belief propagation. `src/lib/pgm/inference/variational.ts:533` `omai-engine/pgm`
+- algorithm `variationalMessagePassingAlgorithm`: Variational message passing. `src/lib/pgm/inference/variational.ts:234` `omai-engine/pgm`
+
 ## pgm/learning
 
 Learning graphical models from data, the `pgm.learning` namespace: parameter estimation (maximum likelihood, Bayesian and EM), structure learning (Chow-Liu, PC and hill climbing), the conditional independence tests and structure scores they use, and Markov equivalence classes of DAGs.
 
-- function `pc`: PC algorithm for structure learning. `src/lib/pgm/learning/structure.ts:504` `omai-engine/pgm/learning`
+- function `pc`: PC algorithm for structure learning. `src/lib/pgm/learning/structure.ts:505` `omai-engine/pgm/learning`
 
+- algorithm `baumWelchAlgorithm`: Baum-Welch (HMM EM). `src/lib/pgm/learning/baum-welch.ts:328` `omai-engine/pgm/learning`
+- algorithm `chowLiuAlgorithm`: Chow-Liu tree structure learning. `src/lib/pgm/learning/structure.ts:187` `omai-engine/pgm/learning`
+- algorithm `cpdagAlgorithm`: Completed partially directed graph of a DAG. `src/lib/pgm/learning/equivalence.ts:451` `omai-engine/pgm/learning`
 - algorithm `emAlgorithm`: EM for Bayesian-network parameters with missing data. `src/lib/pgm/learning/parameters.ts:271` `omai-engine/pgm/learning`
+- algorithm `factorialHmmAlgorithm`: EM for a factorial HMM. `src/lib/pgm/learning/factorial-hmm.ts:328` `omai-engine/pgm/learning`
+- algorithm `gmmHmmAlgorithm`: EM for a Gaussian-mixture HMM. `src/lib/pgm/learning/gmm-hmm.ts:148` `omai-engine/pgm/learning`
+- algorithm `hillClimbAlgorithm`: Greedy hill climbing over DAGs. `src/lib/pgm/learning/structure.ts:607` `omai-engine/pgm/learning`
+- algorithm `hsmmAlgorithm`: EM for a hidden semi-Markov model. `src/lib/pgm/learning/hsmm.ts:404` `omai-engine/pgm/learning`
+- algorithm `ioHmmAlgorithm`: EM for an input-output HMM. `src/lib/pgm/learning/io-hmm.ts:292` `omai-engine/pgm/learning`
+- algorithm `meekRulesAlgorithm`: Meek orientation rules. `src/lib/pgm/learning/equivalence.ts:349` `omai-engine/pgm/learning`
+- algorithm `pdagToDagAlgorithm`: Consistent DAG extension of a PDAG. `src/lib/pgm/learning/equivalence.ts:504` `omai-engine/pgm/learning`
+- algorithm `viterbiTrainingAlgorithm`: Viterbi (hard EM) training. `src/lib/pgm/learning/hmm-variants.ts:82` `omai-engine/pgm/learning`
 
 ## pgm/models
 
@@ -61,7 +99,8 @@ Structured prediction: conditional random fields and their neighbours, in one pl
 - function `neuralCrfDecode`: Exact batched, masked Viterbi decoding of a CRF layer, optionally with allowed transitions. `src/lib/pgm/structured/neural-crf.ts:378` `omai-engine/pgm`
 - function `neuralCrfLogLikelihood`: CRF layer: log-likelihood of tag sequences from emissions, differentiable in the encoder. `src/lib/pgm/structured/neural-crf.ts:306` `omai-engine/pgm`
 - function `structuredHingeObjective`: Structured hinge loss (margin rescaling) of an oracle with its subgradient. `src/lib/pgm/structured/structured-svm.ts:140` `omai-engine/pgm`
-- function `trainStructuredSvm`: Train a structured SVM by subgradient, Frank-Wolfe or cutting planes, with duality gap. `src/lib/pgm/structured/structured-svm.ts:811` `omai-engine/pgm`
+- function `structuredSolversWith`: Structured solver table with a family's extra modes. `src/lib/pgm/structured/solvers.ts:289` `omai-engine/pgm`
+- function `trainStructuredSvm`: Train a structured SVM by subgradient, Frank-Wolfe or cutting planes, with duality gap. `src/lib/pgm/structured/structured-svm.ts:812` `omai-engine/pgm`
 - function `wapitiExtractor`: Wapiti patterns (with regular-expression tests) as a feature extractor. `src/lib/pgm/structured/features.ts:171` `omai-engine/pgm`
 
 - estimator `crf`: Linear-chain CRF estimator over feature dictionaries or templates, sklearn-crfsuite shape. `src/lib/pgm/structured/crf-estimator.ts:830` `omai-engine/pgm`
@@ -72,6 +111,10 @@ Structured prediction: conditional random fields and their neighbours, in one pl
 - estimator `partialLabelOracle`: Linear-chain CRF oracle for partial labels: per-position label sets, clamped forward-backward. `src/lib/pgm/structured/latent-crf.ts:95` `omai-engine/pgm`
 - estimator `semiMarkovOracle`: Semi-Markov CRF oracle: segment features, exact expectations, cost-augmented Viterbi over segmentations. `src/lib/pgm/structured/semi-markov-crf.ts:659` `omai-engine/pgm`
 
+- algorithm `crfTrainAlgorithm`: Linear-chain CRF training. `src/lib/pgm/structured/crf-training.ts:163` `omai-engine/pgm`
+- algorithm `crfTrainingAlgorithm`: Linear-chain CRF training, stepped by solver. `src/lib/pgm/structured/crf.ts:628` `omai-engine/pgm`
+- algorithm `structuredSvmAlgorithm`: Structured SVM training. `src/lib/pgm/structured/structured-svm.ts:727` `omai-engine/pgm`
+- algorithm `structuredTrainAlgorithm`: Structured prediction training. `src/lib/pgm/structured/solvers.ts:410` `omai-engine/pgm`
 - algorithm `taggerAlgorithm`: Train a BiLSTM-CRF tagger end to end, scoring each epoch. `src/lib/pgm/structured/sequence-tagger.ts:387` `omai-engine/pgm`
 
 - structure `FeatureExtractor`: A template language and its options as a map from an input to CRF attribute records. `src/lib/pgm/structured/features.ts:71` `omai-engine/pgm`
@@ -85,7 +128,7 @@ Structured prediction: conditional random fields and their neighbours, in one pl
 
 - table `crfEstimatorSolvers`: CRF estimator solvers: L-BFGS, OWL-QN, SGD, perceptron family and structured SVMs over free features. `src/lib/pgm/structured/crf-estimator.ts:346` `omai-engine/pgm`
 - table `crfSolvers`: CRF training solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/crf-training.ts:104` `omai-engine/pgm`
-- table `structuredSolvers`: Structured-model solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/solvers.ts:311` `omai-engine/pgm`
+- table `structuredSolvers`: Structured-model solvers: L-BFGS, OWL-QN for L1, SGD, perceptron, passive-aggressive, AROW. `src/lib/pgm/structured/solvers.ts:312` `omai-engine/pgm`
 - table `structuredSvmSolvers`: Structured-SVM solvers: subgradient, block-coordinate Frank-Wolfe, one-slack and n-slack cutting planes. `src/lib/pgm/structured/structured-svm.ts:673` `omai-engine/pgm`
 
 - module `NeuralCrf`: CRF layer over emission scores: transition, start and end parameters, log-likelihood, Viterbi. `src/lib/pgm/structured/neural-crf.ts:476` `omai-engine/pgm`

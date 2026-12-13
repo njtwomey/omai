@@ -489,6 +489,7 @@ export interface InversionState {
  * @param options - Steps, learning rate, l2 penalty, range.
  * @returns The algorithm.
  * @concept model-inversion
+ * @index algorithm Model inversion attack.
  * @example
  * ```ts
  * import { modelInversionAlgorithm } from 'omai-engine/learn'
@@ -613,6 +614,7 @@ export interface LeakageState {
  * @param options - Steps, learning rate and the optimiser.
  * @returns The algorithm.
  * @concept gradient-leakage
+ * @index algorithm Gradient leakage attack on training data.
  * @example
  * ```ts
  * import { gradientLeakageAlgorithm } from 'omai-engine/learn'

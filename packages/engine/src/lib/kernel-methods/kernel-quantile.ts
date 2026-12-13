@@ -164,6 +164,7 @@ const EXPECTILE_DEFAULTS: KernelExpectileHyper = {
  * @param hyper - The kernel options, `tau`, `alpha`, `solver`, `tol`, `maxIter`.
  * @returns The estimator.
  * @concept kernel-regression
+ * @index estimator Kernel expectile regression.
  * @example
  * ```ts
  * import { kernelExpectileRegression } from 'omai-engine/kernel-methods'

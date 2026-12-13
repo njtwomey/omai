@@ -321,6 +321,7 @@ function dirichletRows(
  * @param g - The boundary values (a constant or a function of the node coordinates; default 0).
  * @returns The nodal values.
  * @concept finite-element
+ * @index function Solve an assembled finite-element problem.
  * @example
  * ```ts
  * import { assemble1d, solveFem } from 'omai-engine/dynamics/pde'
@@ -376,6 +377,7 @@ export const heatFemContract: Contract<HeatFemState, HeatFemPath> = defineContra
  * @param options - Step, final time, theta, boundary values and thinning.
  * @returns The algorithm; it is done after the last step. It logs the paths of {@link heatFemContract}.
  * @concept finite-element
+ * @index algorithm Finite-element heat equation.
  * @example
  * ```ts
  * import { assemble1d, heatFemAlgorithm } from 'omai-engine/dynamics/pde'

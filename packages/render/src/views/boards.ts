@@ -189,6 +189,7 @@ export type BoardViewOptions = ViewOptions
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The frames.
+ * @index function Play a grid or graph board's steps, cells coloured by category.
  */
 export function boardFrames(record: BoardSteps, options: BoardViewOptions = {}): ViewFrames {
   const fig = viewFigure(options, { aspect: 1.75 })
@@ -386,6 +387,7 @@ export type PopulationViewOptions = ViewOptions
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The frames.
+ * @index function Play a population optimiser's generations over the objective's contours.
  */
 export function populationFrames(record: PopulationSteps, options: PopulationViewOptions = {}): ViewFrames {
   const fig = viewFigure(options, { aspect: 1.75 })

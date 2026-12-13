@@ -68,6 +68,7 @@ function shapeSupport(shape: Value, end: Value, zeroLow: Value | null): Support 
  * @param scale - Scale (positive).
  * @returns The distribution; `rsample` is loc - scale log(-log U).
  * @concept distributions
+ * @index distribution Gumbel distribution of maxima.
  * @example
  * ```ts
  * import { gumbel } from 'omai-engine/dists'
@@ -115,6 +116,7 @@ export function gumbel(loc: TensorLike = 0, scale: TensorLike = 1): Distribution
  * @param shape - Shape xi (real).
  * @returns The distribution with closed-form density, CDF, quantiles, moments (infinite where they diverge), mode and
  *   entropy; `rsample` is the quantile of uniform noise, differentiable in all three parameters.
+ * @index distribution Generalised extreme value distribution.
  * @example
  * ```ts
  * import { generalisedExtremeValue } from 'omai-engine/dists'
@@ -197,6 +199,7 @@ export function generalisedExtremeValue(
  * @param shape - Shape xi (real).
  * @returns The distribution with closed-form density, CDF, quantiles, moments, mode and entropy; `rsample` is the
  *   quantile of uniform noise.
+ * @index distribution Generalised Pareto distribution.
  * @example
  * ```ts
  * import { generalisedPareto } from 'omai-engine/dists'
@@ -259,6 +262,7 @@ export function generalisedPareto(loc: TensorLike = 0, scale: TensorLike = 1, sh
  * @param scale - Scale (positive).
  * @returns The distribution; `rsample` is the quantile of uniform noise. The mean is infinite for alpha <= 1 and the
  *   variance for alpha <= 2.
+ * @index distribution Fréchet distribution.
  * @example
  * ```ts
  * import { frechet } from 'omai-engine/dists'

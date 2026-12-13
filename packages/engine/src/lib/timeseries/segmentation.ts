@@ -154,6 +154,7 @@ export function regimeLocations(cac: ArrayLike<number>, regimes: number, L: numb
  * @param options - Edge exclusion and idealised curve.
  * @returns The corrected arc curve and the boundaries.
  * @concept regime-segmentation
+ * @index function Fast low-cost unipotent semantic segmentation.
  * @example
  * ```ts
  * import { fluss } from 'omai-engine/timeseries'
@@ -309,6 +310,7 @@ export function flossUpdate(state: FlossState, value: number): FlossState {
  * @param options - Edge exclusion and idealised curve.
  * @returns The algorithm.
  * @concept regime-segmentation
+ * @index algorithm FLOSS streaming segmentation.
  * @example
  * ```ts
  * import { flossAlgorithm, stump } from 'omai-engine/timeseries'

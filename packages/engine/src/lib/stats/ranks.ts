@@ -40,6 +40,7 @@ export function ranksOf(x: TensorLike, method: RankMethod = 'average'): Tensor<'
  * @param options - method (default `'average'`).
  * @returns The ranks.
  * @throws OmaiError with code `value` for NaN entries.
+ * @index function Rank data.
  * @example
  * ```ts
  * import { rankdata } from 'omai-engine/stats'

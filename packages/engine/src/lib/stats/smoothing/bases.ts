@@ -298,6 +298,7 @@ export interface PsOptions {
  * @param options - k (default 10), degree (default 3), order (default 2) and range (default the data's).
  * @returns The basis.
  * @throws OmaiError with code `value` when k does not exceed the degree or the range is empty.
+ * @index function A P-spline basis.
  * @example
  * ```ts
  * import { ps } from 'omai-engine/stats/smoothing'
@@ -746,6 +747,7 @@ export function ts(x: TensorLike, options: RadialOptions & { readonly epsilon?: 
  * @param x - The covariate(s).
  * @param options - k, m (default 2), s (default (d - 1) / 2, mgcv's default for m = 2) and centres.
  * @returns The basis.
+ * @index function A Duchon spline basis.
  * @example
  * ```ts
  * import { duchon } from 'omai-engine/stats/smoothing'
@@ -768,6 +770,7 @@ export function duchon(x: TensorLike, options: RadialOptions & { readonly s?: nu
  * @param x - The covariate(s).
  * @param options - k, centres, rho and kernel (`'matern32'`, `'matern52'`, `'exponential'`, `'squared-exponential'`).
  * @returns The basis.
+ * @index function A Gaussian-process smooth basis.
  * @example
  * ```ts
  * import { gp } from 'omai-engine/stats/smoothing'

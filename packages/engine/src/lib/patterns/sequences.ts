@@ -251,6 +251,7 @@ const PS_SCHEMA: TraceSchema = channels({
  * @param options - The support threshold and the largest pattern.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a support outside (0, 1].
+ * @index algorithm PrefixSpan sequential patterns.
  * @example
  * ```ts
  * import { prefixSpanAlgorithm } from 'omai-engine/patterns'
@@ -449,6 +450,7 @@ function gspJoin(level: readonly SequentialPattern[]): number[][][] {
  * @param constraints - Minimum and maximum gap and maximum span, in events.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a support outside (0, 1].
+ * @index algorithm GSP sequential patterns.
  * @example
  * ```ts
  * import { gspAlgorithm } from 'omai-engine/patterns'

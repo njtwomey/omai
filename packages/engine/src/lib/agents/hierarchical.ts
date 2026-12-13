@@ -484,6 +484,7 @@ function optionAgent<O>(
  * @returns The agent.
  * @throws OmaiError with code `value` when no options are given.
  * @concept options-framework
+ * @index agent SMDP Q-learning over options.
  * @example
  * ```ts
  * import { primitiveOptions, smdpQLearning } from 'omai-engine/agents'
@@ -510,6 +511,7 @@ export function smdpQLearning<O>(
  * @param options - The options, step size, discount, exploration and the observation coding.
  * @returns The agent.
  * @concept options-framework
+ * @index agent Intra-option Q-learning.
  * @example
  * ```ts
  * import { hallwayOptions, intraOptionQLearning, primitiveOptions } from 'omai-engine/agents'
@@ -606,6 +608,7 @@ export interface OptionCriticState {
  * @param options - Number of options, step sizes, discount, exploration, temperature, baseline and deliberation cost.
  * @returns The agent.
  * @concept option-critic
+ * @index agent Option-critic: learning options end to end.
  * @example
  * ```ts
  * import { optionCritic } from 'omai-engine/agents'

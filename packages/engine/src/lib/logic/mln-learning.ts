@@ -475,6 +475,7 @@ export const mlnDefaultSolver: SpaceValue = smoothSolverConfig({ kind: 'lbfgs', 
  * @param options - The ridge penalty, the starting weights, the solver and its key.
  * @returns The algorithm.
  * @throws OmaiError with code `value` as {@link mlnPseudoLikelihoodProblem}.
+ * @index algorithm Markov logic weights by pseudo-likelihood.
  * @example
  * ```ts
  * import { groundMln, mlnPseudoLikelihoodAlgorithm } from 'omai-engine/logic'
@@ -636,6 +637,7 @@ export interface MlnPerceptronOptions {
  * @param options - The query predicates, learning rate, expectation and starting weights.
  * @returns The algorithm; the voted weights are `sum / iteration` of its state ({@link votedWeights}).
  * @throws OmaiError with code `value` for hard formulas, no worlds or a query that matches no atom.
+ * @index algorithm Markov logic weights by voted perceptron.
  * @example
  * ```ts
  * import { groundMln, mlnPerceptronAlgorithm, votedWeights } from 'omai-engine/logic'

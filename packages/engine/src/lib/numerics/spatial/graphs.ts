@@ -204,6 +204,7 @@ const emptyHnsw = (): HnswState => ({ points: [], levels: [], links: [], entry: 
  * @param options - M, efConstruction, level multiplier, metric and key.
  * @returns The algorithm.
  * @concept approximate-nearest-neighbours
+ * @index algorithm HNSW index construction.
  * @example
  * ```ts
  * import { hnswAlgorithm } from 'omai-engine/numerics/spatial'
@@ -329,6 +330,7 @@ export interface NnDescentState {
  * @param k - Neighbours per point.
  * @param options - Sample rate rho (default 0.5), delta (default 0.001), metric, key and ground-truth neighbours.
  * @returns The algorithm.
+ * @index algorithm Approximate k-nearest-neighbour graph by NN-descent.
  * @example
  * ```ts
  * import { nnDescentAlgorithm } from 'omai-engine/numerics/spatial'

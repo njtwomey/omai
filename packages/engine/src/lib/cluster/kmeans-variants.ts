@@ -395,6 +395,7 @@ export interface ElkanHyper {
 /**
  * k-means by Elkan's algorithm on the iterative base.
  *
+ * @index estimator k-means with Elkan's triangle-inequality speed-up.
  * @example
  * ```ts
  * import { elkanKMeans } from 'omai-engine/cluster'
@@ -619,6 +620,7 @@ const gramOf = (a: TensorLike, b: TensorLike | undefined, kernel: PairwiseKernel
  * Kernel k-means on the iterative base: Lloyd's algorithm in a kernel's feature space, from k-means++ labels, one
  * reassignment per step. It separates what k-means cannot, such as concentric rings, with an RBF kernel.
  *
+ * @index estimator k-means in a kernel's feature space.
  * @example
  * ```ts
  * import { kernelKMeans } from 'omai-engine/cluster'

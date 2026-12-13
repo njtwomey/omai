@@ -74,6 +74,7 @@ export interface CovariateShiftOptions {
  * @param input - Data with a feature matrix and its truth.
  * @param options - Direction, strength, size and key.
  * @returns The shifted sample; `truth.extra.densityRatio` maps features to `w(x)`.
+ * @index function Covariate shift by biased selection.
  * @example
  * ```ts
  * import { asGenerated, withCovariateShift, xy } from 'omai-engine/data'
@@ -135,6 +136,7 @@ export interface ConceptDriftOptions {
  * @param input - Data with a feature matrix and its truth.
  * @param options - Drift points, kind, width and key.
  * @returns The drifting data; `truth.changepoints` and `truth.latents.concepts`.
+ * @index function Concept drift.
  * @example
  * ```ts
  * import { asGenerated, withConceptDrift, xyClasses } from 'omai-engine/data'
@@ -275,6 +277,7 @@ export interface SemiSupervisedOptions {
  * @param options - Labelled size, stratification and key.
  * @returns `{ labelled, unlabelled, hidden, labelledIndices, unlabelledIndices }`.
  * @throws OmaiError with code `value` for other kinds of data.
+ * @index function Hide most labels for semi-supervised learning.
  * @example
  * ```ts
  * import { semiSupervisedSplit, xyClasses } from 'omai-engine/data'
@@ -340,6 +343,7 @@ export interface SubpopulationShiftOptions {
  * @returns The source sample; `truth.latents.group` `[n]` marks the group's rows, and `truth.extra.densityRatio`
  *   maps features to `p_target(x) / p_source(x)` (constant on each side of the cut), with `truth.extra.subpopulation`
  *   recording the column, cut and retention.
+ * @index function Subpopulation shift.
  * @example
  * ```ts
  * import { asGenerated, withSubpopulationShift, xy } from 'omai-engine/data'
@@ -414,6 +418,7 @@ export interface ShortcutOptions {
  * @param options - Mode, agreement, noise and key.
  * @returns The data with a `shortcut` column; `truth.latents.shortcutAgrees` `[n]` marks the rows where it equals the
  *   label, and `truth.extra.shortcut` records the column, mode and agreement.
+ * @index function Plant a shortcut.
  * @example
  * ```ts
  * import { asGenerated, withShortcut, xyClasses } from 'omai-engine/data'

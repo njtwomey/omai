@@ -15,6 +15,7 @@ import { RecordFigure, type RecordViewProps, useViewFigure } from './_frame.tsx'
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: token strip with tracks.
  */
 export function StripView(props: RecordViewProps<Strip>): ReactElement {
   const { record } = props

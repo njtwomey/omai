@@ -57,6 +57,7 @@ export interface DataBias {
  * @returns The record.
  * @throws OmaiError `shape` when a per-group field does not have one entry per group, or the proxies' columns
  *   differ in length.
+ * @index function Record of data bias diagnostics.
  * @example
  * ```ts
  * import { dataBias } from 'omai-engine/exposition'

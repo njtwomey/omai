@@ -176,6 +176,7 @@ export interface Ticks {
  * @param hi - The high end.
  * @param count - About how many ticks (default 5).
  * @returns The ticks.
+ * @index function Nice tick positions for a linear axis.
  * @example
  * ```ts
  * import { niceTicks } from 'omai-render/theme'

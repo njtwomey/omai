@@ -21,6 +21,7 @@ export interface SceneStepsViewProps extends RecordViewProps<SceneSteps> {
  *
  * @param props - The record, the step and the frame settings.
  * @returns The figure.
+ * @index function React component: scene at a step.
  */
 export function SceneStepsView(props: SceneStepsViewProps): ReactElement {
   const { record, step } = props

@@ -39,6 +39,7 @@ export interface SubgroupViewProps extends RecordViewProps<SubgroupReport> {
  *
  * @param props - The record, the rate and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: subgroup audit report.
  */
 export function SubgroupView(props: SubgroupViewProps): ReactElement {
   const figure = useViewFigure(props.figure, SUBGROUP_FIGURE)
@@ -100,6 +101,7 @@ export function SubgroupView(props: SubgroupViewProps): ReactElement {
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: data-bias record.
  */
 export function DataBiasView(props: RecordViewProps<DataBias>): ReactElement {
   const figure = useViewFigure(props.figure, BIAS_FIGURE)
@@ -133,6 +135,7 @@ const FRONT_FIGURE = { aspect: 1.5 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: accuracy-fairness Pareto front.
  */
 export function ParetoFrontView(props: RecordViewProps<ParetoFront>): ReactElement {
   const figure = useViewFigure(props.figure, FRONT_FIGURE)

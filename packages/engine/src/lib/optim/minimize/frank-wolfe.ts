@@ -181,6 +181,7 @@ export interface FrankWolfeState extends VectorState {
  * @param options - Variant, Lipschitz estimate and gap tolerance.
  * @returns The algorithm.
  * @concept frank-wolfe
+ * @index algorithm Frank-Wolfe (conditional gradient) method.
  * @example
  * ```ts
  * import { frankWolfeAlgorithm, simplexLmo } from 'omai-engine/optim'

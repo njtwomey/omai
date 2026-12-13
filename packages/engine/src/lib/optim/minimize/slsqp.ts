@@ -66,6 +66,7 @@ export interface SlsqpState extends VectorState {
  * @returns The algorithm.
  * @concept constrained-optimisation
  * @reference D. Kraft, A software package for sequential quadratic programming, DFVLR-FB 88-28 (1988).
+ * @index algorithm Sequential quadratic programming (SLSQP).
  * @example
  * ```ts
  * import { slsqpAlgorithm } from 'omai-engine/optim'

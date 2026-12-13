@@ -151,6 +151,7 @@ function align<T>(a: Sequence<T>, b: Sequence<T>, scoring: AlignmentScoring<T | 
  * @returns The alignment.
  * @throws OmaiError with code `value` for non-finite scores.
  * @concept sequence-alignment
+ * @index function Global alignment: the best-scoring alignment of the whole of both sequences.
  * @example
  * ```ts
  * import { needlemanWunsch, formatAlignment } from 'omai-engine/text'
@@ -176,6 +177,7 @@ export function needlemanWunsch<T>(
  * @returns The alignment (empty, score 0, when no pair scores positively).
  * @throws OmaiError with code `value` for non-finite scores.
  * @concept sequence-alignment
+ * @index function Local alignment: the best-scoring alignment of a part of each sequence.
  * @example
  * ```ts
  * import { smithWaterman, formatAlignment } from 'omai-engine/text'

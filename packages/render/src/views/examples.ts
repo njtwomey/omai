@@ -86,6 +86,7 @@ function changeColour(delta: number, scale: number, mode: ColourMode): string {
  * @param record - The record.
  * @param options - all, mode and figure.
  * @returns The ECharts option (drawn with graphic elements).
+ * @index function Table of counterfactuals against the original row.
  * @example
  * ```ts
  * import { counterfactualSet } from 'omai-engine/exposition'
@@ -185,6 +186,7 @@ export function counterfactualTableView(
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Prototypes and criticisms (MMD-critic) figure.
  * @example
  * ```ts
  * import { prototypeSet } from 'omai-engine/exposition'

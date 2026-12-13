@@ -102,6 +102,7 @@ export interface FindSState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for examples of different lengths.
  * @concept version-spaces
+ * @index algorithm Find-S concept learning.
  * @example
  * ```ts
  * import { findSAlgorithm } from 'omai-engine/logic/ilp'
@@ -195,6 +196,7 @@ function dedupe(hs: readonly Hypothesis[]): Hypothesis[] {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when examples and domains disagree in length.
  * @concept version-spaces
+ * @index algorithm Candidate elimination concept learning.
  * @example
  * ```ts
  * import { candidateEliminationAlgorithm } from 'omai-engine/logic/ilp'

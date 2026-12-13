@@ -83,6 +83,7 @@ export function structureTensor(x: TensorLike, sigma = 1, options: BorderOptions
  * @param options - Method ('k' default or 'eps'), k (0.05), eps (1e-6), sigma (1).
  * @returns The response map.
  * @concept corner-detection
+ * @index function The Harris corner response.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -256,6 +257,7 @@ export interface CannyStages {
  * @param options - Smoothing, thresholds and border.
  * @returns The images of every stage and the thresholds.
  * @concept edge-detection
+ * @index function The Canny edge detector stage by stage.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'
@@ -571,6 +573,7 @@ export function hog(x: TensorLike, options: HogOptions = {}): Tensor {
  * @param thetas - Angles (default 180 angles from -pi/2 inclusive to pi/2 exclusive).
  * @returns The accumulator `[distances, thetas]`, the angles and the distances.
  * @concept hough-transform
+ * @index function The straight-line Hough transform.
  * @example
  * ```ts
  * import { image } from 'omai-engine/signal'

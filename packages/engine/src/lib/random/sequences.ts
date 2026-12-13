@@ -35,6 +35,7 @@ export interface SobolOptions {
  * @throws OmaiError with code `value` for an unsupported dimension or bit count, or more than `2^bits` points.
  * @concept quasi-random
  * @see https://web.maths.unsw.edu.au/~fkuo/sobol/
+ * @index function Sobol' low-discrepancy points.
  * @example
  * ```ts
  * import { sobol } from 'omai-engine/random'
@@ -272,6 +273,7 @@ export function starDiscrepancy(points: TensorLike): number {
  * @param options - `centered`: put each point at the centre of its stratum (default false).
  * @returns A float64 tensor `[n, d]` in the unit cube.
  * @concept quasi-random
+ * @index function Latin hypercube sample.
  * @example
  * ```ts
  * import { key, latinHypercube } from 'omai-engine/random'
@@ -333,6 +335,7 @@ const MAX_CELLS = 2 ** 24
  * @throws OmaiError with code `value` for invalid arguments or a grid of more than 2^24 cells.
  * @concept quasi-random
  * @reference Bridson (2007), Fast Poisson disk sampling in arbitrary dimensions, SIGGRAPH sketches.
+ * @index function Blue-noise (Poisson disk) sample.
  * @example
  * ```ts
  * import { key, poissonDisk } from 'omai-engine/random'

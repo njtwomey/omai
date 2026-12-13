@@ -134,6 +134,7 @@ export function stabilityRegionLayers(record: StabilityRegion, options: ViewOpti
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Numerical-method stability region figure.
  * @example
  * ```ts
  * import { sampleStabilityRegion } from 'omai-engine/exposition'

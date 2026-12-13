@@ -130,6 +130,7 @@ function hermite(p: number, x: number): number {
  * @returns The grid and the real and imaginary parts.
  * @throws OmaiError with code `value` for an unknown wavelet.
  * @concept continuous-wavelet-transform
+ * @index function Sample a continuous wavelet on 2^precision points of its support.
  * @example
  * ```ts
  * import { continuousWavelet } from 'omai-engine/signal'

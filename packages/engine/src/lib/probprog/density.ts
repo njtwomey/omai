@@ -662,6 +662,7 @@ export interface InitialParamsState {
  * @returns The algorithm; the point is the final state's `last`.
  * @throws OmaiError (while stepping) when the program fails on the last try.
  * @concept log-density
+ * @index algorithm Find a starting point with finite density.
  * @example
  * ```ts
  * import { initialParamsAlgorithm, potentialEnergy, sample } from 'omai-engine/probprog'

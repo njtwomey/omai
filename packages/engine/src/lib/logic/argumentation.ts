@@ -273,6 +273,7 @@ const LABELLING_SCHEMA: TraceSchema = channels({
  *
  * @param f - The framework.
  * @returns The algorithm.
+ * @index algorithm Grounded labelling of an argumentation framework.
  * @example
  * ```ts
  * import { framework, groundedAlgorithm } from 'omai-engine/logic'

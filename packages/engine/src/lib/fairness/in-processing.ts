@@ -573,6 +573,7 @@ function exponentiatedGradientRun(
  * @returns The algorithm, at most `iterations` steps.
  * @throws OmaiError `value` for an epsilon that is not positive.
  * @concept algorithmic-fairness
+ * @index algorithm Fair classification by exponentiated gradient.
  * @example
  * ```ts
  * import { exponentiatedGradientAlgorithm } from 'omai-engine/fairness'
@@ -614,6 +615,7 @@ export function exponentiatedGradientAlgorithm(
  * @returns The members, their weights, the decisions, the steps and the unconstrained baseline.
  * @throws OmaiError `value` for an epsilon that is not positive.
  * @concept algorithmic-fairness
+ * @index function Fair classification by reduction to a sequence of cost-sensitive problems.
  * @example
  * ```ts
  * import { exponentiatedGradientReduction } from 'omai-engine/fairness'
@@ -800,6 +802,7 @@ function gridReductionRun(
  * @param options - Constraint, grid size, bound, constraint weight and key.
  * @returns The algorithm, one step per grid point.
  * @concept algorithmic-fairness
+ * @index algorithm Fair classification over a grid of multipliers.
  * @example
  * ```ts
  * import { gridReductionAlgorithm } from 'omai-engine/fairness'
@@ -837,6 +840,7 @@ export function gridReductionAlgorithm(
  * @param options - Constraint, grid size, bound, constraint weight and key.
  * @returns The classifiers with their multipliers, error and violation, the best marked.
  * @concept algorithmic-fairness
+ * @index function Fair classification by a grid of multipliers, a port of fairlearn's GridSearch.
  * @example
  * ```ts
  * import { gridReduction } from 'omai-engine/fairness'

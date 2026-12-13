@@ -91,6 +91,7 @@ function oneCStep(m: MatrixView, s: CStepState, h: number): CStepState {
  * @param x - Points `[n, d]` (or a `MatrixView`).
  * @param support - The initial support (`h` row indices).
  * @returns The algorithm.
+ * @index algorithm FastMCD concentration steps.
  * @example
  * ```ts
  * import { cStepAlgorithm } from 'omai-engine/covariance'
@@ -203,6 +204,7 @@ function reweightMcd(m: MatrixView, raw: CStepState): FastMcdState {
  * @param x - Points `[n, d]`.
  * @param options - Support fraction and number of random trials.
  * @returns The algorithm.
+ * @index algorithm FastMCD robust covariance.
  * @example
  * ```ts
  * import { fastMcdAlgorithm } from 'omai-engine/covariance'
@@ -421,6 +423,7 @@ function envelopeVerbs(p: EllipticEnvelopeParams): EllipticEnvelopeVerbs {
  *
  * @param hyper - Contamination, the covariance `method` and the FastMCD support fraction and starts.
  * @returns The iterative outlier detector.
+ * @index estimator Outlier detection by a robust Gaussian ellipse.
  * @example
  * ```ts
  * import { ellipticEnvelope } from 'omai-engine/covariance'

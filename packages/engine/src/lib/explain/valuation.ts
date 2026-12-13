@@ -65,6 +65,7 @@ export interface InfluenceResult {
  * @param options - damping.
  * @returns Influences and first-order parameter changes.
  * @concept data-valuation
+ * @index function Influence functions.
  * @example
  * ```ts
  * import { influenceFunctions } from 'omai-engine/explain'
@@ -123,6 +124,7 @@ export interface Checkpoint {
  * @param train - Training rows and targets.
  * @param test - Test rows and targets.
  * @returns tracin[test][train].
+ * @index function TracIn training-point influence.
  * @example
  * ```ts
  * import { tracIn } from 'omai-engine/explain'
@@ -255,6 +257,7 @@ function dataShapleyRun(
  * @returns The algorithm, `nPermutations` steps; read the estimates with `shapleyEstimates`.
  * @throws OmaiError with code `value` for no scorer or fewer than one permutation.
  * @concept data-valuation
+ * @index algorithm Data Shapley values by truncated Monte Carlo.
  * @example
  * ```ts
  * import { dataShapleyAlgorithm, shapleyEstimates } from 'omai-engine/explain'
@@ -326,6 +329,7 @@ export function dataShapley(
  * @param testY - Their labels `[M]`.
  * @param k - The number of neighbours (default 5).
  * @returns One value per training point.
+ * @index function Exact KNN-Shapley.
  * @example
  * ```ts
  * import { knnShapley } from 'omai-engine/explain'
@@ -555,6 +559,7 @@ export function betaShapley(
  * @param n - The number of training points.
  * @param options - nSamples (default 200) and key.
  * @returns One value per point.
+ * @index function Data Banzhaf by the maximum sample reuse estimator.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

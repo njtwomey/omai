@@ -235,6 +235,7 @@ export interface Description {
  * @param x - The sample.
  * @param options - ddof of the variance (default 1) and bias of the shape statistics (default true).
  * @returns The description.
+ * @index function Summary statistics: size, range, mean, variance, skewness and excess kurtosis.
  * @example
  * ```ts
  * import { describe } from 'omai-engine/stats'
@@ -271,6 +272,7 @@ export function describe(
  * @param x - The sample.
  * @param options - ddof of the standard deviation (default 0).
  * @returns The z-scores, one per observation.
+ * @index function Standard scores (x - mean) / std (scipy.stats.zscore).
  * @example
  * ```ts
  * import { zscore } from 'omai-engine/stats'

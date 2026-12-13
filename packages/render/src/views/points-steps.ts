@@ -157,6 +157,7 @@ export function pointsStepsLimits(record: PointsSteps): [number, number][] {
  * @param step - The tape step (default the last recorded one).
  * @param options - Mode and figure, and the look: what colours the points and whether a trail fades.
  * @returns The ECharts option.
+ * @index function 2-D points at a step, latest highlighted (samplers, optimisers).
  * @example
  * ```ts
  * import { pointsSteps } from 'omai-engine/exposition'
@@ -317,6 +318,7 @@ export function pointsStepsScene3d(
  * @param step - The tape step (default the last recorded one).
  * @param size - The scene's width and height (default 480 by 360).
  * @returns The scene.
+ * @index function 3-D points at a step projected to a still scene.
  * @example
  * ```ts
  * import { pointsSteps } from 'omai-engine/exposition'

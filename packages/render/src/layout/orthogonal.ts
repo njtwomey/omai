@@ -712,6 +712,7 @@ function runsAlong(p: readonly (readonly [number, number])[], q: readonly (reado
  *   joins a node to itself, has no route.
  * @param options - Flow, clearance, spacing and port reach.
  * @returns One route per routable edge, in order, each marked `route: 'orthogonal'`.
+ * @index function Route edges between boxes at right angles.
  * @example
  * ```ts
  * import { orthogonalRoutes } from 'omai-render/layout'

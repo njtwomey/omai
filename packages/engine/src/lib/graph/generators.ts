@@ -122,6 +122,7 @@ export function wheelGraph(n: number): Graph {
  * @param n - Columns.
  * @param options - `periodic` (default false).
  * @returns The graph.
+ * @index function The m-by-n grid.
  * @example
  * ```ts
  * import { gridGraph } from 'omai-engine/graph'
@@ -349,6 +350,7 @@ const OFFICER = new Set([9, 14, 15, 18, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 
  * @returns The graph.
  * @reference W. W. Zachary, An information flow model for conflict and fission in small groups, J. Anthropological
  *   Research 33 (1977).
+ * @index function Zachary's karate club.
  * @example
  * ```ts
  * import { karateClubGraph } from 'omai-engine/graph'
@@ -374,6 +376,7 @@ export function karateClubGraph(): Graph {
  * @returns The graph.
  * @concept random-graphs
  * @reference V. Batagelj and U. Brandes, Efficient generation of large random networks, Phys. Rev. E 71 (2005).
+ * @index function Erdős-Rényi random graph.
  * @example
  * ```ts
  * import { erdosRenyiGraph } from 'omai-engine/graph'
@@ -487,6 +490,7 @@ export function gnmRandomGraph(key: Key, n: number, m: number, options: { readon
  * @param p - The rewiring probability.
  * @returns The graph.
  * @concept random-graphs
+ * @index function The Watts-Strogatz small-world graph.
  * @example
  * ```ts
  * import { wattsStrogatzGraph } from 'omai-engine/graph'
@@ -538,6 +542,7 @@ export function wattsStrogatzGraph(key: Key, n: number, k: number, p: number): G
  * @param m - Edges added per new node (1 <= m < n).
  * @returns The graph, with `(n - m - 1) m + m` edges.
  * @concept random-graphs
+ * @index function The Barabasi-Albert preferential-attachment graph.
  * @example
  * ```ts
  * import { barabasiAlbertGraph } from 'omai-engine/graph'
@@ -585,6 +590,7 @@ export function barabasiAlbertGraph(key: Key, n: number, m: number): Graph {
  * @throws OmaiError with code `value` for a matrix of the wrong shape, an asymmetric one when undirected, or a
  *   probability outside [0, 1].
  * @concept random-graphs
+ * @index function The stochastic block model.
  * @example
  * ```ts
  * import { stochasticBlockModel } from 'omai-engine/graph'
@@ -692,6 +698,7 @@ export function randomDag(key: Key, n: number, p: number, options: { readonly me
  * @param options - The dimension (default 2).
  * @returns The graph.
  * @concept random-graphs
+ * @index function The random geometric graph.
  * @example
  * ```ts
  * import { randomGeometricGraph } from 'omai-engine/graph'
@@ -729,6 +736,7 @@ export function randomGeometricGraph(
  * @param options - `mutual` (default false), `weighted` (default false) and the metric (default Euclidean).
  * @returns The undirected graph; node data records each point as `pos`.
  * @concept nearest-neighbours
+ * @index function The k-nearest-neighbour graph of points.
  * @example
  * ```ts
  * import { kNearestNeighbourGraph } from 'omai-engine/graph'

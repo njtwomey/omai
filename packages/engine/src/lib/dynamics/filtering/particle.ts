@@ -377,6 +377,7 @@ function pfAlgorithm(
  * @param options - Particle count, resampling scheme, ESS threshold and key.
  * @returns The algorithm; it is done after the last observation.
  * @concept particle-filter
+ * @index algorithm Bootstrap particle filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -411,6 +412,7 @@ export function bootstrapParticleAlgorithm(
  * @returns The algorithm; it is done after the last observation.
  * @throws OmaiError with code `value` when the model has no `predict`.
  * @concept particle-filter
+ * @index algorithm Auxiliary particle filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -486,6 +488,7 @@ function runPf(
  * @param options - Particle count, resampling scheme and threshold, key and tracing.
  * @returns Weighted means, the log-evidence, ESS and the particle history.
  * @concept particle-filter
+ * @index function The bootstrap particle filter.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'
@@ -550,6 +553,7 @@ export function auxiliaryParticleFilter(
  * @returns The smoothed means `[T, d]` and the sampled trajectories `[M, T, d]`.
  * @throws OmaiError with code `value` when the model has no transition density.
  * @concept particle-smoother
+ * @index function Particle smoothing by forward filtering, backward simulation.
  * @example
  * ```ts
  * import { filtering } from 'omai-engine/dynamics'

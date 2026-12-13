@@ -31,6 +31,7 @@ export interface PrecisionRecallCurve {
  * @param options - posLabel, dropIntermediate (default false) and sample weights.
  * @returns The curve, `[T]` tensors (was `number[]`).
  * @concept precision-recall
+ * @index function The precision-recall curve.
  * @example
  * ```ts
  * import { precisionRecallCurve } from 'omai-engine/metrics'
@@ -205,6 +206,7 @@ function prgPoints(yTrue: MetricInput, yScore: TensorLike, options: CurveOptions
  * @returns The curve, by increasing recall gain (points with recall gain below 0 come first); the vectors are
  *   tensors (was `number[]`).
  * @concept precision-recall
+ * @index function The precision-recall-gain curve.
  * @example
  * ```ts
  * import { prGainCurve } from 'omai-engine/metrics'

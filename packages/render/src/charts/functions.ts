@@ -61,6 +61,7 @@ export interface FunctionOptions extends FunctionStyle {
  * @param range - The x range.
  * @param options - Samples, jump threshold, y clipping and styling.
  * @returns The layer.
+ * @index function A function of one variable sampled on a range.
  * @example
  * ```ts
  * import { fn } from 'omai-render/charts'
@@ -102,6 +103,7 @@ export function fn(f: (x: number) => number, range: Range, options: FunctionOpti
  * @param range - The t range.
  * @param options - Samples (default 400) and styling.
  * @returns The layer.
+ * @index function A parametric curve (x(t), y(t)) sampled over a range of t.
  * @example
  * ```ts
  * import { parametric } from 'omai-render/charts'
@@ -127,6 +129,7 @@ export function parametric(
  * @param range - The angle range (default one turn).
  * @param options - Samples (default 400) and styling.
  * @returns The layer.
+ * @index function A polar curve r(θ) drawn in cartesian coordinates.
  * @example
  * ```ts
  * import { polar } from 'omai-render/charts'
@@ -155,6 +158,7 @@ export function polar(
  * @param y - The y range.
  * @param options - Grid size (default 120), level (default 0) and styling.
  * @returns The layer.
+ * @index function Implicit curve f(x, y) = level.
  * @example
  * ```ts
  * import { implicit } from 'omai-render/charts'
@@ -200,6 +204,7 @@ function slope(f: (x: number) => number, x0: number): number {
  * @param x0 - The point of tangency.
  * @param options - The derivative there (default a five-point finite difference), the span (default 2), styling.
  * @returns The layer.
+ * @index function The tangent line of a function at a point.
  * @example
  * ```ts
  * import { tangentLine } from 'omai-render/charts'
@@ -230,6 +235,7 @@ export function tangentLine(
  * @param b - The second x.
  * @param options - Extension beyond the points as a fraction of their distance (default 0.25), styling.
  * @returns The layer.
+ * @index function The secant line of a function through two points.
  * @example
  * ```ts
  * import { secantLine } from 'omai-render/charts'
@@ -283,6 +289,7 @@ interface PolyApi {
  * @param n - The number of pieces.
  * @param options - The rule (default midpoint), styling and opacity.
  * @returns The layer, and the sum of the pieces' signed areas.
+ * @index function Riemann rectangles under a function on [a, b], with their signed total.
  * @example
  * ```ts
  * import { riemann } from 'omai-render/charts'
@@ -353,6 +360,7 @@ export function riemann(
  * @param range - The x range to draw.
  * @param options - Samples (default 200) and styling.
  * @returns The layer.
+ * @index function Taylor polynomial of a function about a point.
  * @example
  * ```ts
  * import { taylor } from 'omai-render/charts'
@@ -390,6 +398,7 @@ export function taylor(
  * @param options - Colour (default `muted`), dash (default dashed), label size (default the figure's type size) and
  * colour mode.
  * @returns The layer (it does not affect the axis ranges).
+ * @index function Reference lines across the whole plot.
  * @example
  * ```ts
  * import { referenceLines } from 'omai-render/charts'

@@ -83,6 +83,7 @@ export interface InfoNceOptions {
  * @param options - temperature, negatives, extraNegatives, normalisation and reduction.
  * @returns The loss, differentiable in queries, keys and negatives.
  * @concept contrastive-learning
+ * @index function InfoNCE contrastive loss.
  * @example
  * ```ts
  * import { infoNce } from 'omai-engine/losses'
@@ -131,6 +132,7 @@ export function infoNce(query: TensorLike, positive: TensorLike, options: InfoNc
  * @param labels - Integer labels `[N]`.
  * @param options - temperature (default 0.07).
  * @returns The scalar loss, differentiable in the embeddings.
+ * @index function NT-Xent contrastive loss (SimCLR).
  * @example
  * ```ts
  * import { ntXent } from 'omai-engine/losses'
@@ -168,6 +170,7 @@ export function ntXent(
  * @param negative - Negatives `[N, D]`.
  * @param options - margin (default 1), p (default 2), eps (default 1e-6), swap, reduction and weights.
  * @returns The loss, differentiable away from the hinge.
+ * @index function Triplet margin loss.
  * @example
  * ```ts
  * import { tripletMargin } from 'omai-engine/losses'
@@ -205,6 +208,7 @@ export function tripletMargin(
  * @param similar - 1 for similar pairs, 0 for dissimilar `[N]`.
  * @param options - margin (default 1), reduction and weights.
  * @returns The loss, differentiable (away from coincident dissimilar pairs).
+ * @index function Contrastive loss.
  * @example
  * ```ts
  * import { contrastive } from 'omai-engine/losses'
@@ -288,6 +292,7 @@ export function hingeEmbedding(
  * @param labels - Integer labels `[N]`.
  * @param options - temperature (default 0.07), baseTemperature (default 0.07), normalise (default true).
  * @returns The scalar loss, differentiable in the features.
+ * @index function Supervised contrastive loss.
  * @example
  * ```ts
  * import { supervisedContrastive } from 'omai-engine/losses'
@@ -329,6 +334,7 @@ export function supervisedContrastive(
  * @param textEmbeddings - Text embeddings `[N, D]`.
  * @param options - logitScale (default 1 / 0.07) and normalise (default true).
  * @returns The scalar loss, differentiable in both embeddings (and in a traced logit scale).
+ * @index function The symmetric contrastive loss of CLIP.
  * @example
  * ```ts
  * import { clipLoss } from 'omai-engine/losses'
@@ -644,6 +650,7 @@ export function cosFaceLogits(
  * @param labels - Class indices `[N]`.
  * @param options - scale, margin, easyMargin and reduction.
  * @returns The loss, differentiable in embeddings and centres.
+ * @index function ArcFace loss: the softmax cross-entropy of arcFaceLogits.
  * @example
  * ```ts
  * import { arcFace } from 'omai-engine/losses'
@@ -670,6 +677,7 @@ export function arcFace(
  * @param labels - Class indices `[N]`.
  * @param options - scale, margin and reduction.
  * @returns The loss, differentiable in embeddings and centres.
+ * @index function CosFace loss: the softmax cross-entropy of cosFaceLogits.
  * @example
  * ```ts
  * import { cosFace } from 'omai-engine/losses'
@@ -704,6 +712,7 @@ function offDiagonalSquares(m: Value): Value {
  * @param options - lambda, the off-diagonal weight (default 0.0051), eps of the standardisation (default 1e-5).
  * @returns The scalar loss, differentiable in both views.
  * @concept self-supervised-learning
+ * @index function Barlow Twins.
  * @example
  * ```ts
  * import { barlowTwins } from 'omai-engine/losses'
@@ -750,6 +759,7 @@ export interface VicregOptions {
  * @param z2 - Embeddings of the second view `[N, D]`.
  * @param options - The three weights, gamma and eps.
  * @returns The scalar loss, differentiable in both views.
+ * @index function VICReg (Bardes et al., 2022): variance-invariance-covariance regularisation.
  * @example
  * ```ts
  * import { vicreg } from 'omai-engine/losses'

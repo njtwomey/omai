@@ -72,6 +72,7 @@ export function sequenceLanguageModel(
  * @param options - The decoding options (greedy by default; `sample`, `temperature`, `topK`, ...).
  * @returns The algorithm.
  * @concept decoding
+ * @index algorithm Text generation, one token per step.
  * @example
  * ```ts
  * import { generationAlgorithm, mambaModel } from 'omai-engine/nn/blocks'

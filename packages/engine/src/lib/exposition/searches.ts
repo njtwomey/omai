@@ -31,6 +31,7 @@ export interface SearchTrials {
  *
  * @param record - The record without its `kind`.
  * @returns The record.
+ * @index function Record of hyperparameter search trials.
  * @example
  * ```ts
  * import { searchTrials } from 'omai-engine/exposition'
@@ -69,6 +70,7 @@ export interface LearningCurve {
  * @param curve - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `shape` when the scores do not match the sizes.
+ * @index function Record of a learning curve.
  * @example
  * ```ts
  * import { learningCurve } from 'omai-engine/exposition'

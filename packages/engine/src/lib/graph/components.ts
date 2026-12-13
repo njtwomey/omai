@@ -28,6 +28,7 @@ export interface Components {
  * @param options - `connection`: `'weak'` (default) or `'strong'` (directed graphs only).
  * @returns The canonical partition.
  * @concept connected-components
+ * @index function Connected components.
  * @example
  * ```ts
  * import { connectedComponents, graph } from 'omai-engine/graph'
@@ -87,6 +88,7 @@ export function isConnected(g: Graph): boolean {
  * @returns The canonical partition.
  * @concept connected-components
  * @reference R. Tarjan, Depth-first search and linear graph algorithms, SIAM J. Computing 1 (1972).
+ * @index function Strongly connected components by Tarjan's single-pass lowlink algorithm or Kosaraju's two passes.
  * @example
  * ```ts
  * import { digraph, stronglyConnectedComponents } from 'omai-engine/graph'

@@ -195,6 +195,7 @@ export function landscapeSliceLayers(record: LandscapeSlice, options: ViewOption
  * @param record - The slice.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Loss-landscape slice figure with iterates.
  * @example
  * ```ts
  * import { sampleLandscape } from 'omai-engine/exposition'

@@ -108,6 +108,7 @@ export function boxIouAt(boxesA: Float64Array, i: number, boxesB: Float64Array, 
  * @param boxesB - Boxes `[M, 4]`.
  * @returns A float64 tensor of shape `[N, M]`: the IoU of every pair.
  * @concept object-detection
+ * @index function Pairwise intersection over union of two sets of boxes.
  * @example
  * ```ts
  * import { boxIou } from 'omai-engine/metrics'

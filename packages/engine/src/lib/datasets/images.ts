@@ -215,6 +215,7 @@ export const digitGlyphs: DatasetGenerator<ImageData> = {
  * images once each); otherwise `n` uniform draws. Labels are the orientation; the truth has the exact log density
  * (uniform over the patterns) and the on bars of each image.
  *
+ * @index dataset Bars-and-stripes binary images.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -280,6 +281,7 @@ export const barsAndStripes: DatasetGenerator<ImageData> = {
  * other on a background, with the exact edge map (pixels whose region differs from a 4-neighbour's) and the visible
  * polygon corners as truth, and the region of every pixel as masks.
  *
+ * @index dataset Geometric scenes for edge and corner detection.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

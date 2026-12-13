@@ -460,6 +460,7 @@ function progolMachine(task: ProgolTask, options: ProgolOptions): Algorithm<Prog
  * @returns The algorithm.
  * @throws OmaiError with code `value` for malformed modes or examples.
  * @concept inductive-logic-programming
+ * @index algorithm Progol inverse entailment.
  * @example
  * ```ts
  * import { progolAlgorithm } from 'omai-engine/logic/ilp'

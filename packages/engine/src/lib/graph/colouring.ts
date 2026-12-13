@@ -97,6 +97,7 @@ export function maximalIndependentSet(
  * @reference C. Bron and J. Kerbosch, Algorithm 457: finding all cliques of an undirected graph, Comm. ACM 16 (1973);
  *   E. Tomita, A. Tanaka and H. Takahashi, The worst-case time complexity for generating all maximal cliques, Theoretical
  *   Computer Science 363 (2006).
+ * @index function All maximal cliques by the Bron-Kerbosch algorithm with Tomita's pivoting.
  * @example
  * ```ts
  * import { graph, maximalCliques } from 'omai-engine/graph'

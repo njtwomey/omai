@@ -179,6 +179,7 @@ export interface LowRankMultivariateNormal extends Distribution {
  * @param covFactor - Factor W `[..., d, r]`.
  * @param covDiag - Diagonal D `[..., d]` (positive).
  * @returns The distribution; `rsample` is loc + W eps_r + sqrt(D) eps_d.
+ * @index distribution Multivariate normal with low-rank covariance.
  * @example
  * ```ts
  * import { lowRankMultivariateNormal } from 'omai-engine/dists'
@@ -244,6 +245,7 @@ export function lowRankMultivariateNormal(
  * @param rowCov - Row covariance U `[n, n]`.
  * @param colCov - Column covariance V `[p, p]`.
  * @returns The distribution with event shape `[n, p]`; `rsample` is M + L_U Z L_V^T.
+ * @index distribution Matrix normal distribution.
  * @example
  * ```ts
  * import { matrixNormal } from 'omai-engine/dists'

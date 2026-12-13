@@ -54,6 +54,7 @@ export function ClusteringPlayer(
  *
  * @param props - The record, the input rows and columns, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: play a mixture model's EM steps.
  */
 export function MixturePlayer(
   props: RecordViewProps<MixtureSteps> & Omit<StepsViewOptions, 'mode' | 'figure'> & PlayerViewProps,
@@ -77,6 +78,7 @@ export function MixturePlayer(
  *
  * @param props - The record, labels and graph, the playback rate, and the figure settings.
  * @returns The figure with its player.
+ * @index function React component: play an embedding's optimisation.
  */
 export function EmbeddingPlayer(
   props: RecordViewProps<EmbeddingSteps> & Omit<EmbeddingViewOptions, 'mode' | 'figure'> & PlayerViewProps,
@@ -101,6 +103,7 @@ export function EmbeddingPlayer(
  *
  * @param props - The record (with merges), the number of clusters, the input rows, and the figure settings.
  * @returns The figure.
+ * @index function React component: dendrogram beside the clustered rows.
  */
 export function DendrogramView(
   props: RecordViewProps<ClusteringSteps> & Omit<DendrogramViewOptions, 'mode' | 'figure'>,
@@ -125,6 +128,7 @@ export function DendrogramView(
  *
  * @param props - The record (with reachability and ordering), a threshold, and the figure settings.
  * @returns The figure.
+ * @index function React component: OPTICS reachability plot.
  */
 export function ReachabilityView(
   props: RecordViewProps<ClusteringSteps> & Omit<ReachabilityViewOptions, 'mode' | 'figure'>,

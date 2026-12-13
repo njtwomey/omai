@@ -23,6 +23,7 @@ export interface StructureStepsViewProps extends RecordViewProps<StructureSteps>
  *
  * @param props - The record, the step and the frame settings.
  * @returns The figure.
+ * @index function React component: graph at a step.
  */
 export function StructureStepsView(props: StructureStepsViewProps): ReactElement {
   const { record, step, layout } = props

@@ -383,6 +383,7 @@ function progressiveVerbs(p: ProgressiveKanParams, h: ProgressiveKanHyper): Prog
  * sequence of grid sizes.
  *
  * @concept kolmogorov-arnold-networks
+ * @index estimator KAN trained progressively: sparsify, prune, refine the grid.
  * @example
  * ```ts
  * import { progressiveKan, progressivePlan } from 'omai-engine/learn'

@@ -327,6 +327,7 @@ export interface LocallyPeriodicOptions extends PeriodicOptions {
  * @throws OmaiError `shape` for a vector length scale.
  * @concept stationary-kernels
  * @reference D. Duvenaud, Automatic Model Construction with Gaussian Processes (PhD thesis, 2014), chapter 2.
+ * @index function The locally periodic kernel, a periodic kernel under an RBF envelope.
  * @example
  * ```ts
  * import { locallyPeriodicKernel } from 'omai-engine/kernels'
@@ -375,6 +376,7 @@ export interface SpectralMixtureOptions {
  * @throws OmaiError `shape` when the shapes disagree.
  * @concept stationary-kernels
  * @reference A. G. Wilson and R. P. Adams, Gaussian process kernels for pattern discovery and extrapolation (ICML 2013).
+ * @index function The spectral mixture kernel of Wilson and Adams.
  * @example
  * ```ts
  * import { spectralMixtureKernel } from 'omai-engine/kernels'

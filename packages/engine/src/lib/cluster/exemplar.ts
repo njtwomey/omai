@@ -222,6 +222,7 @@ export interface ExemplarVerbs {
  * iterative base: one damped round of messages per step. The fitted value at a step is the current exemplars (none
  * yet at the start), refined as sklearn does.
  *
+ * @index estimator Affinity propagation clustering by message passing.
  * @example
  * ```ts
  * import { affinityPropagation } from 'omai-engine/cluster'

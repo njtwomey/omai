@@ -273,6 +273,7 @@ export function coTeachingAlgorithm(data: LearnData, hyper: CoTeachingHyper): Al
  * @param base - The base classifier (it must offer `predictProba`).
  * @param hyper - `forgetRate` (default 0.2), `rampRounds` (default 5), `maxRounds` (default 15).
  * @returns The estimator.
+ * @index estimator Noisy-label training with two models that teach each other.
  * @example
  * ```ts
  * import { coTeaching, gaussianNaiveBayes } from 'omai-engine/learn'

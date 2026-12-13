@@ -72,6 +72,7 @@ export function stopWords(name: StopWordList = 'sklearn'): string[] {
  * @param stop - A named list or an explicit set of stop words (default `sklearn`).
  * @returns The tokens that are not stop words.
  * @concept stop-words
+ * @index function Remove stop words from a token list.
  * @example
  * ```ts
  * import { removeStopWords } from 'omai-engine/text'

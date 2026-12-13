@@ -71,6 +71,7 @@ export interface EventTable {
  *
  * @param sample - The sample.
  * @returns The table.
+ * @index function The table of distinct event times.
  * @example
  * ```ts
  * import { eventTable, survivalSample } from 'omai-engine/survival'

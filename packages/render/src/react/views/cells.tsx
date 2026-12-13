@@ -15,6 +15,7 @@ import { FramesPlayer, type PlayerViewProps, type RecordViewProps, useViewFigure
  *
  * @param props - The record, the playback rate, and the figure settings.
  * @returns The figure, with its player when it has steps.
+ * @index function React component: grids of values such as feature maps.
  */
 export function ValueGridView(props: RecordViewProps<ValueGrids> & PlayerViewProps): ReactElement {
   const { record } = props
@@ -38,6 +39,7 @@ export function ValueGridView(props: RecordViewProps<ValueGrids> & PlayerViewPro
  *
  * @param props - The record, row normalisation, the playback rate, and the figure settings.
  * @returns The figure, with its player when it has steps.
+ * @index function React component: confusion matrix.
  */
 export function ConfusionMatrixView(
   props: RecordViewProps<ConfusionMatrix> & PlayerViewProps & { readonly normalise?: boolean },

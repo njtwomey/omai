@@ -721,6 +721,7 @@ export const fuzzyTheoryContract: Contract<unknown, FuzzyTheoryPath> = defineCon
  * @param theory - The theory.
  * @param options - The solver (a value of `smoothSolvers.space`) and the key for the solver.
  * @returns The algorithm.
+ * @index algorithm Train a fuzzy logic theory.
  * @example
  * ```ts
  * import { fuzzyTheory, fuzzyTheoryAlgorithm, tablePredicate } from 'omai-engine/logic'

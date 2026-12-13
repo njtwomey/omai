@@ -49,6 +49,7 @@ import { checkScalar, type LossOptions, reduce } from './_reduce.ts'
  * @param options - Reduction and weights.
  * @returns The loss, differentiable.
  * @concept maximum-likelihood
+ * @index function Negative log-likelihood of observations under any distribution: -log p(x), reduced.
  * @example
  * ```ts
  * import { negativeLogLikelihood } from 'omai-engine/losses'
@@ -101,6 +102,7 @@ export function conditionalNll(
  * @param target - Targets `[N]` or `[N, D]`.
  * @param options - Reduction and weights.
  * @returns The loss, differentiable in logits, means and scales.
+ * @index function Mixture-density-network loss.
  * @example
  * ```ts
  * import { mixtureDensityNll } from 'omai-engine/losses'
@@ -261,6 +263,7 @@ export type EvidentialLoss = 'mse' | 'log' | 'digamma'
  * @param options - kind (default 'mse'), klWeight (default 0) and reduction.
  * @returns The loss, differentiable in the evidence.
  * @concept evidential-deep-learning
+ * @index function Dirichlet evidential classification loss (Sensoy et al., 2018).
  * @example
  * ```ts
  * import { evidentialNll } from 'omai-engine/losses'

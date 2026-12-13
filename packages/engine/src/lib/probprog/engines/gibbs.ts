@@ -421,6 +421,7 @@ function draw(key: Key, logits: readonly number[]): number {
  * @param options - Collapsing, initial values and the slice width.
  * @returns The algorithm.
  * @concept gibbs-sampling
+ * @index algorithm Gibbs sampling on a probabilistic program.
  * @example
  * ```ts
  * import { gibbsAlgorithm, observe, plate, sample } from 'omai-engine/probprog'

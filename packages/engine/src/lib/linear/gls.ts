@@ -218,6 +218,7 @@ export function glsFit(data: LearnData, hyper: Partial<GlsHyper> = {}): GlsParam
  * @param hyper - `sigma`, `fitIntercept`.
  * @returns The estimator.
  * @reference A. C. Aitken, On least squares and linear combination of observations, Proc. Roy. Soc. Edinburgh 55 (1935).
+ * @index estimator Generalised least squares with a known error covariance.
  * @example
  * ```ts
  * import { ar1Covariance, gls } from 'omai-engine/linear'
@@ -418,6 +419,7 @@ const GLSAR_DEFAULTS: GlsarHyper = { order: 1, rho: null, maxIter: 3, rtol: 1e-4
  * @returns The estimator.
  * @reference D. Cochrane and G. H. Orcutt, Application of least squares regression to relationships containing
  * auto-correlated error terms, JASA 44 (1949).
+ * @index estimator Regression with autoregressive errors.
  * @example
  * ```ts
  * import { glsar } from 'omai-engine/linear'
@@ -753,6 +755,7 @@ const isMl = (s: HeteroscedasticState): s is HeteroMlState => 'solver' in s
  * @returns The estimator.
  * @reference W. H. Greene, Econometric Analysis, ch. 9 (multiplicative heteroscedasticity); A. C. Harvey, Estimating
  * regression models with multiplicative heteroscedasticity, Econometrica 44 (1976).
+ * @index estimator Regression that also models the noise variance.
  * @example
  * ```ts
  * import { heteroscedasticRegressor } from 'omai-engine/linear'

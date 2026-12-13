@@ -402,6 +402,7 @@ export interface ConsensusState {
  * @param options - The proximal operator of g, penalty and tolerances.
  * @returns The algorithm.
  * @concept admm
+ * @index algorithm Consensus ADMM.
  * @example
  * ```ts
  * import { consensusAdmmAlgorithm, proxSquaredL2 } from 'omai-engine/optim'

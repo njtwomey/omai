@@ -257,6 +257,7 @@ function settings(w: World, options: RaycastOptions) {
  * @param options - Image size, field of view, range, step cap and eye height.
  * @returns The algorithm.
  * @concept ray-casting
+ * @index algorithm Column ray casting.
  * @example
  * ```ts
  * import { raycastAlgorithm } from 'omai-engine/graphics'

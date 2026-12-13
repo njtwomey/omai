@@ -241,6 +241,7 @@ export interface DivergenceOptions {
  * @param key - The random key.
  * @param samples - The number of draws (default 1000).
  * @returns The estimate, with the batch shape.
+ * @index function KL divergence estimated by sampling.
  * @example
  * ```ts
  * import { klMonteCarlo, normal } from 'omai-engine/dists'
@@ -268,6 +269,7 @@ export function klMonteCarlo(p: Distribution, q: Distribution, key: Key, samples
  * @param options - A key (and sample count) for the Monte Carlo fallback.
  * @returns KL(p || q) with the batch shape (Infinity where p is not absolutely continuous with respect to q).
  * @throws OmaiError with code `not-implemented` when there is no closed form and no key.
+ * @index function KL divergence between two distributions.
  * @example
  * ```ts
  * import { klDivergence, normal } from 'omai-engine/dists'

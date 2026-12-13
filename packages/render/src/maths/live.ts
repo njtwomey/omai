@@ -29,6 +29,7 @@ export interface EquationTemplate {
  * @param strings - The template strings.
  * @param slots - The slot values.
  * @returns The template.
+ * @index function Template tag for TeX with live values.
  * @example
  * ```ts
  * import { tex, toTex } from 'omai-render/maths'
@@ -62,6 +63,7 @@ export function live(value: number | string, options: Omit<LiveValue, 'value'> =
  * @param value - The number.
  * @param digits - Significant digits (default the library's number format).
  * @returns The TeX.
+ * @index function A number as TeX.
  * @example
  * ```ts
  * import { numberTex } from 'omai-render/maths'
@@ -82,6 +84,7 @@ export function numberTex(value: number, digits?: number): string {
  *
  * @param t - The template, or plain TeX.
  * @returns The TeX.
+ * @index function A live equation as one TeX string.
  * @example
  * ```ts
  * import { live, tex, toTex } from 'omai-render/maths'

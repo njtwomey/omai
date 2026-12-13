@@ -341,6 +341,7 @@ export function planetElements(planet: Planet): OrbitalElements {
  * @returns The configuration, Sun first.
  * @throws OmaiError with code `value` for an unknown name.
  * @concept solar-system
+ * @index function The Sun and planets at J2000 from their mean elements.
  * @example
  * ```ts
  * import { solarSystem } from 'omai-engine/dynamics/celestial'

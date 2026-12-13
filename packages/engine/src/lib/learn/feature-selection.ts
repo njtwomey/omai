@@ -311,6 +311,7 @@ function selector(
  *
  * @param threshold - The variance threshold (default 0).
  * @returns The estimator.
+ * @index estimator Drop low-variance features.
  * @example
  * ```ts
  * import { varianceThreshold } from 'omai-engine/learn'
@@ -388,6 +389,7 @@ export function selectKBest(
  *
  * @param options - The score function (default {@link fClassif}) and the percentile (default 10).
  * @returns The estimator.
+ * @index estimator Keep the top percentile of scored features.
  * @example
  * ```ts
  * import { selectPercentile, fRegression } from 'omai-engine/learn'
@@ -430,6 +432,7 @@ export type PValueControl = 'fpr' | 'fdr' | 'fwe'
  * @param control - Which error rate to control.
  * @param options - The score function (default {@link fClassif}) and alpha (default 0.05).
  * @returns The estimator.
+ * @index estimator Feature selection by p-values.
  * @example
  * ```ts
  * import { selectByPValue, fRegression } from 'omai-engine/learn'
@@ -497,6 +500,7 @@ function resolveThreshold(threshold: number | string, importances: readonly numb
  * @param options - estimator, threshold and maxFeatures.
  * @returns The estimator.
  * @throws OmaiError with code `value` when the fitted estimator reports no importances.
+ * @index estimator Keep the features a fitted model finds important.
  * @example
  * ```ts
  * import { defineEstimator, selectFromModel } from 'omai-engine/learn'

@@ -25,6 +25,7 @@ import { matrix, stamp, vector } from './_util.ts'
  * through 0.6 to 1.8 (`2pl`), or those with a guessing floor of 0.2 (`3pl`). `x` is the 0/1 response matrix
  * `[respondents, items]` and `y` the true ability of each respondent. The truth holds the abilities and the true items.
  *
+ * @index dataset Item responses with known abilities and difficulties.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -71,6 +72,7 @@ export const irtResponses: DatasetGenerator<RegressionData> = {
  * 0 in the disordered phase, up to 1 in the ordered). The truth holds each sample's energy per site, the critical
  * coupling and, for the Ising case, Onsager's magnetisation of the infinite lattice at that coupling.
  *
+ * @index dataset Samples of a Potts model.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

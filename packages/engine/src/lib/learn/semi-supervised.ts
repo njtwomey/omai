@@ -356,6 +356,7 @@ const SELF_DEFAULTS = {
  * @param base - The base classifier (it must offer `predictProba`).
  * @param hyper - `criterion`, `threshold`, `kBest`, `maxIter`.
  * @returns The estimator.
+ * @index estimator Semi-supervised self-training around a probabilistic classifier.
  * @example
  * ```ts
  * import { gaussianNaiveBayes, selfTraining } from 'omai-engine/learn'
@@ -630,6 +631,7 @@ const CO_DEFAULTS = {
  * @param base - The base classifier (it must offer `predictProba`).
  * @param hyper - The views (`viewA`, `viewB` as column indices), `growth`, `pool`, `threshold`, `maxRounds`.
  * @returns The estimator.
+ * @index estimator Semi-supervised co-training over two feature views.
  * @example
  * ```ts
  * import { coTraining, gaussianNaiveBayes } from 'omai-engine/learn'
@@ -906,6 +908,7 @@ function triVerbs(p: TriTrainingParams, h: TriTrainingHyper): PseudoLabelVerbs {
  * @param base - The base classifier.
  * @param hyper - `maxRounds`.
  * @returns The estimator.
+ * @index estimator Semi-supervised tri-training.
  * @example
  * ```ts
  * import { gaussianNaiveBayes, triTraining } from 'omai-engine/learn'
@@ -1275,6 +1278,7 @@ export function labelPropagation(
  *
  * @param hyper - `kernel`, `gamma`, `nNeighbors`, `alpha`, `maxIter`, `tol`.
  * @returns The estimator.
+ * @index estimator Semi-supervised label spreading on a graph.
  * @example
  * ```ts
  * import { labelSpreading } from 'omai-engine/learn'
@@ -1705,6 +1709,7 @@ function laplacianRls(
  *
  * @param hyper - A kernel (`kernel`, `gamma`, `degree`, `coef0`), `gammaA`, `gammaI`, the graph (`nNeighbors`, `graphGamma`, `normalised`).
  * @returns The estimator; `decisionFunction` gives the expansion's value.
+ * @index estimator Manifold-regularised least-squares classification.
  * @example
  * ```ts
  * import { laplacianRlsClassifier } from 'omai-engine/learn'
@@ -1726,6 +1731,7 @@ export function laplacianRlsClassifier(
  *
  * @param hyper - As {@link laplacianRlsClassifier}.
  * @returns The estimator.
+ * @index estimator Manifold-regularised least-squares regression.
  * @example
  * ```ts
  * import { laplacianRlsRegressor } from 'omai-engine/learn'
@@ -1926,6 +1932,7 @@ export function s3vmAlgorithm(data: LearnData, hyper: S3vmHyper): Algorithm<S3vm
  * @param base - A binary classifier with sample weights and a decision function, e.g. `svc` of `omai-engine/svm`.
  * @param hyper - `unlabelledWeight`, `startWeight`, `positiveFraction`, `maxSteps`.
  * @returns The estimator.
+ * @index estimator Transductive support vector machine.
  * @example
  * ```ts
  * import { s3vm } from 'omai-engine/learn'

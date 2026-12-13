@@ -184,6 +184,7 @@ function propagate(
  * @returns The output and its derivatives along the curve, orders 1 to K.
  * @throws OmaiError with code `value` when the series have different lengths.
  * @concept taylor-mode-autodiff
+ * @index function Taylor-mode higher derivatives.
  * @example
  * ```ts
  * import { jet } from 'omai-engine/autodiff'

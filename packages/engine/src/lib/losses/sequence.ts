@@ -112,6 +112,7 @@ function targetRows(targets: TensorLike, lengths: readonly number[] | undefined,
  * @returns The loss, differentiable in the log-probabilities.
  * @throws OmaiError with code `shape` when the targets and the batch disagree.
  * @concept ctc
+ * @index function Connectionist temporal classification loss.
  * @example
  * ```ts
  * import { ctc } from 'omai-engine/losses'

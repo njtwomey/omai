@@ -181,6 +181,7 @@ export function simplexLayers(record: Simplex, options: ViewOptions = {}): Layer
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Simplex figure with its field, paths and fixed points.
  * @example
  * ```ts
  * import { simplexRecord } from 'omai-engine/exposition'

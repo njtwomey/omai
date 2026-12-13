@@ -117,6 +117,7 @@ export interface LagrangianPpoState extends PolicyGradientState {
  * @returns The agent.
  * @concept safe-reinforcement-learning
  * @reference Ray, Achiam and Amodei (2019), Benchmarking safe exploration in deep reinforcement learning.
+ * @index agent Lagrangian PPO for constrained MDPs.
  * @example
  * ```ts
  * import { lagrangianPpo } from 'omai-engine/agents'
@@ -369,6 +370,7 @@ export function shieldAction<C, A>(
  * @returns The shielded agent; its greedy actions are shielded too.
  * @concept safe-reinforcement-learning
  * @reference Alshiekh, Bloem, Ehlers, Koenighofer, Niekum and Topcu (2018), Safe reinforcement learning via shielding.
+ * @index agent Safety shield that blocks unsafe actions.
  * @example
  * ```ts
  * import { predicateShield, shield } from 'omai-engine/agents'

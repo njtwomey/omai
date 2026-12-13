@@ -233,6 +233,7 @@ export function matchWeight(model: FellegiSunterModel, levels: ArrayLike<number>
  * @returns The algorithm; its state serialises.
  * @throws OmaiError with code `value` for no pairs.
  * @concept record-linkage
+ * @index algorithm Fellegi-Sunter record linkage by EM.
  * @example
  * ```ts
  * import { fellegiSunterAlgorithm } from 'omai-engine/text'
@@ -320,6 +321,7 @@ export function fellegiSunterAlgorithm(
  * @param options - The starting prior, the tolerance and the iteration cap (default 500).
  * @returns The fitted parameters, the log likelihood and the iterations used.
  * @concept record-linkage
+ * @index function Fit the Fellegi-Sunter model by EM on the comparison vectors.
  * @example
  * ```ts
  * import { fellegiSunter } from 'omai-engine/text'
@@ -355,6 +357,7 @@ export interface LinkageScores {
  * @param truth - The true matching pairs.
  * @returns The scores.
  * @concept record-linkage
+ * @index function Pairwise precision.
  * @example
  * ```ts
  * import { linkageScores } from 'omai-engine/text'

@@ -223,6 +223,7 @@ export function customVjp(spec: CustomVjpSpec): (...inputs: Value[]) => Value {
  * @param x - Input.
  * @returns `x`, treated as a constant by differentiation.
  * @concept stop-gradient
+ * @index function Identity with zero derivative.
  * @example
  * ```ts
  * import { stopGradient, grad } from 'omai-engine/autodiff'
@@ -264,6 +265,7 @@ function floatIndices(xs: readonly Value[]): number[] {
  * @returns The function, usable inside and outside transformations.
  * @throws OmaiError with code `not-differentiable` when the forward function closes over a differentiated value.
  * @concept custom-derivatives
+ * @index function Function with a custom forward rule.
  * @example
  * ```ts
  * import { customJvp, grad, jvp } from 'omai-engine/autodiff'

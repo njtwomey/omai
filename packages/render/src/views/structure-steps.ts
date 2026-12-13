@@ -78,6 +78,7 @@ function positionFrame(record: StructureSteps): { x: [number, number]; y: [numbe
  * @param step - The tape step (default the last recorded one).
  * @param options - Mode, size, layout and seed.
  * @returns The scene.
+ * @index function A graph or tree structure at a step.
  * @example
  * ```ts
  * import { structureSteps } from 'omai-engine/exposition'

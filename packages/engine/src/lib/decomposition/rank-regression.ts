@@ -73,6 +73,7 @@ export interface PcrVerbs {
  * @param hyper - `nComponents` (default 1), `fitIntercept`, `scale`.
  * @returns The estimator.
  * @throws OmaiError `value` for more components than `min(n, d)` or for sample weights (not supported).
+ * @index estimator Principal-component regression.
  * @example
  * ```ts
  * import { pcr } from 'omai-engine/decomposition'
@@ -255,6 +256,7 @@ function covarianceRoots(yc: Float64Array, n: number, k: number): { root: number
  * @reference T. W. Anderson, Estimating linear restrictions on regression coefficients for multivariate normal
  * distributions, Ann. Math. Statist. 22 (1951); A. J. Izenman, Reduced-rank regression for the multivariate linear
  * model, J. Multivariate Anal. 5 (1975).
+ * @index estimator Multi-output regression with a low-rank coefficient matrix.
  * @example
  * ```ts
  * import { reducedRankRegression } from 'omai-engine/decomposition'

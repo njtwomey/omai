@@ -324,6 +324,7 @@ export interface CostCurve {
  * @param yScore - Scores `[N]`.
  * @param options - points on the PC axis (default 101), posLabel and sample weights.
  * @returns The curve, `[points]` tensors (was `number[]`).
+ * @index function The cost curve.
  * @example
  * ```ts
  * import { costCurve } from 'omai-engine/metrics'

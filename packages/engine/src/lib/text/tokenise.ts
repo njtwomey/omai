@@ -58,6 +58,7 @@ export function regexSpans(
  * @param options - Gaps and empty-piece handling, as {@link regexSpans}.
  * @returns The tokens.
  * @concept tokenisation
+ * @index function A regular-expression tokeniser: the matched tokens, or the pieces between separators.
  * @example
  * ```ts
  * import { regexTokenize } from 'omai-engine/text'
@@ -110,6 +111,7 @@ export const WORD_PUNCT_PATTERN: RegExp = new RegExp(`[${UNI_WORD}]+|[^${UNI_WOR
  * @returns The tokens.
  * @throws OmaiError with code `value` for a pattern with more than one capturing group.
  * @concept tokenisation
+ * @index function Word tokens as scikit-learn's vectorisers find them.
  * @example
  * ```ts
  * import { wordTokenize } from 'omai-engine/text'

@@ -222,6 +222,7 @@ function step(previous: number, error: number): number {
  * @param options - Key, initial atoms and tolerance.
  * @returns The algorithm.
  * @concept dictionary-learning
+ * @index algorithm K-SVD dictionary learning.
  * @example
  * ```ts
  * import { ksvdAlgorithm } from 'omai-engine/optim'
@@ -358,6 +359,7 @@ export function ksvd(
  * @param options - Key, initial atoms and tolerance.
  * @returns The algorithm.
  * @concept dictionary-learning
+ * @index algorithm Method of optimal directions for dictionary learning.
  * @example
  * ```ts
  * import { modAlgorithm } from 'omai-engine/optim'
@@ -450,6 +452,7 @@ export interface OnlineDictionaryOptions extends DictionaryLearningOptions {
  * @param options - Lasso weight, batch size, forgetting factor, key and initial atoms.
  * @returns The algorithm (the error is over all samples, coded at the current dictionary).
  * @concept dictionary-learning
+ * @index algorithm Online dictionary learning.
  * @example
  * ```ts
  * import { onlineDictionaryLearningAlgorithm } from 'omai-engine/optim'

@@ -268,6 +268,7 @@ function refinedGrid(path: readonly PenaltyEntry[], best: number, count: number)
  * @param options - The rule, the grid and the rule's settings.
  * @returns The algorithm.
  * @throws OmaiError with code `value` for fewer than 4 rows, or data with no correlation to select a penalty for.
+ * @index algorithm Choose the graphical lasso penalty.
  * @example
  * ```ts
  * import { graphicalLassoSelectionAlgorithm } from 'omai-engine/covariance'

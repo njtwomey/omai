@@ -32,6 +32,7 @@ export interface DiagramRecord {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `value` when an overlay names a node the structure does not have.
+ * @index function Record of a diagram with overlays.
  * @example
  * ```ts
  * import { diagramRecord } from 'omai-engine/exposition'

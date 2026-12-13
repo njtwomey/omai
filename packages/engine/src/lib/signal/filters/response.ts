@@ -79,6 +79,7 @@ function gridOf(worN: number | TensorLike, options: FreqzOptions): { w: number[]
  * @param options - Whole circle and sampling rate (default 2 pi).
  * @returns The frequencies and the response.
  * @concept frequency-response
+ * @index function The frequency response of a digital filter given by zeros.
  * @example
  * ```ts
  * import { freqzZpk } from 'omai-engine/signal'
@@ -124,6 +125,7 @@ export interface DelayResponse {
  * @param options - Whole circle and sampling rate (default 2 pi).
  * @returns The frequencies and the delays.
  * @concept group-delay
+ * @index function Group delay of a digital filter.
  * @example
  * ```ts
  * import { groupDelay } from 'omai-engine/signal'
@@ -204,6 +206,7 @@ export function phaseDelay(
  * @param options - Whole circle and sampling rate for digital filters given by coefficients.
  * @returns The frequencies and the response.
  * @concept frequency-response
+ * @index function The frequency response of any filter.
  * @example
  * ```ts
  * import { butter, frequencyResponse } from 'omai-engine/signal'

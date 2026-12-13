@@ -133,6 +133,7 @@ export function morphy(form: string, pos: WordNetPos, lex: Lexicon): string[] {
  * @returns The lemma.
  * @throws OmaiError with code `value` for an unknown part of speech.
  * @concept lemmatisation
+ * @index function Rule-based lemmatisation.
  * @example
  * ```ts
  * import { lemmatize } from 'omai-engine/text'

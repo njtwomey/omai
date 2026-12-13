@@ -75,6 +75,7 @@ export interface MetricCurveOptions {
  * @param names - The metrics (default all of them).
  * @param options - Smoothing, run id, name and colour mode.
  * @returns The layer.
+ * @index function A run's metrics against steps, as a chart layer.
  * @example
  * ```ts
  * import { metricCurves } from 'omai-render/trace'

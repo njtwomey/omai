@@ -42,6 +42,7 @@ function smoothed(x: TensorLike, sigma: number, name: string): Plane {
  * @param keypoints - Keypoints with size and angle (an angle of -1 is taken as 0).
  * @returns One 128-dimensional descriptor per keypoint.
  * @concept sift
+ * @index function SIFT-like descriptors.
  * @example
  * ```ts
  * import { siftDescriptors } from 'omai-engine/vision'
@@ -163,6 +164,7 @@ function binaryDescriptor(p: Plane, kp: Keypoint, pattern: readonly (readonly nu
  * @param options - bits (default 256), patchSize (default 31), smoothing sigma (default 2) and the pattern's key.
  * @returns Descriptors as bytes (bits / 8 each).
  * @concept binary-descriptors
+ * @index function BRIEF descriptors.
  * @example
  * ```ts
  * import { briefDescriptors } from 'omai-engine/vision'

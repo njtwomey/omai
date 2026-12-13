@@ -56,6 +56,7 @@ export interface EnvironmentBatch {
  * @param options - risk (default binary cross-entropy on logits; use `mse` for regression) and unbiased.
  * @returns The scalar penalty, differentiable in the scores (a gradient of a gradient).
  * @concept invariant-risk-minimisation
+ * @index function The IRMv1 penalty.
  * @example
  * ```ts
  * import { irmPenalty, mse } from 'omai-engine/losses'

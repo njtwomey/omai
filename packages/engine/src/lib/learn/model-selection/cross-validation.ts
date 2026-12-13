@@ -449,6 +449,7 @@ function crossValPredictRun(
  * @param options - cv, method, groups and key.
  * @returns The algorithm, one step per fold.
  * @throws OmaiError with code `value` when the splitter does not partition the samples.
+ * @index algorithm Out-of-fold predictions, one fold per step.
  * @example
  * ```ts
  * import { crossValPredictAlgorithm } from 'omai-engine/learn/model-selection'
@@ -626,6 +627,7 @@ function learningCurveRun(
  * @param options - trainSizes, cv, scoring, groups, shuffle and key.
  * @returns The algorithm, one step per fold and size.
  * @throws OmaiError with code `value` for sizes that are neither fractions in (0, 1] nor counts in range.
+ * @index algorithm Learning curve, one training size per step.
  * @example
  * ```ts
  * import { learningCurveAlgorithm } from 'omai-engine/learn/model-selection'

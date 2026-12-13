@@ -179,6 +179,7 @@ function generalisedLeastSquares(S: MutableRows, W: MutableRows): MutableRows {
  * @param residuals - In-sample base residuals `[T][series]`, needed by the variance and MinT methods.
  * @returns The coherent forecasts, the bottom-level ones, G and the assumed covariance.
  * @throws OmaiError with code `value` when a method needs residuals and none were given.
+ * @index function Reconcile base forecasts so that they add up along the hierarchy.
  * @example
  * ```ts
  * import { reconcile } from 'omai-engine/timeseries'

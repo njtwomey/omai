@@ -21,7 +21,10 @@ export interface RecordViewProps<R> {
   readonly filename?: string
 }
 
-/** The figure of a view: the one given, else the view's default, in the page's colour mode. */
+/**
+ * The figure of a view: the one given, else the view's default, in the page's colour mode.
+ *
+ */
 export function useViewFigure(given: Figure | undefined, defaults: Parameters<typeof makeFigure>[0]): Figure {
   const mode = useColourMode()
   return useMemo(() => ({ ...(given ?? makeFigure(defaults)), mode }), [given, defaults, mode])

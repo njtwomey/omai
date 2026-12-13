@@ -60,6 +60,7 @@ export interface CounterfactualSet {
  * @returns The record.
  * @throws OmaiError `shape` when the original, a counterfactual or the scales do not have one entry per feature;
  *   `value` when a changed or immutable feature is not named.
+ * @index function Record of counterfactual examples.
  * @example
  * ```ts
  * import { counterfactualSet } from 'omai-engine/exposition'
@@ -135,6 +136,7 @@ export interface PrototypeSet {
  * @returns The record.
  * @throws OmaiError `shape` when the data do not match the indices or the features, or the points, labels and
  *   witness differ in rows.
+ * @index function Record of prototypes and criticisms.
  * @example
  * ```ts
  * import { prototypeSet } from 'omai-engine/exposition'

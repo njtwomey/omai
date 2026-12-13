@@ -43,6 +43,7 @@ function totalEffects(b: readonly (readonly number[])[], order: readonly number[
  * LiNGAM). All variables are the features; the target repeats the last variable in causal order. The truth has the
  * DAG (as a `Structure`), the weights, the total effects and interventional means `E[X | do(X_j = v)]`.
  *
+ * @index dataset Random linear structural causal model.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -140,6 +141,7 @@ export const linearScm: DatasetGenerator<RegressionData> = {
  * (or `× tanh(2 x1)` in the nonlinear setting). Features are the covariates and then the treatment; the target is the
  * observed outcome. The truth has the ATE, ATT, CATE, every unit's individual effect and both potential outcomes.
  *
+ * @index dataset Observational data with known treatment effects.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -260,6 +262,7 @@ function matrixSlice(v: Value, d: number): Value {
  * `[Z, T]`; ordinary least squares of Y on T is biased, two-stage least squares is not. The truth gives the effect and
  * the OLS bias.
  *
+ * @index dataset Instrumental-variable data with a confounder.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -329,6 +332,7 @@ export const instrumentalVariables: DatasetGenerator<RegressionData> = {
  * adoption period (-1 for never), each row's individual effect, both potential outcomes, the effect by event time and
  * the average effect on the treated.
  *
+ * @index dataset Panel data for difference-in-differences.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -453,6 +457,7 @@ export const panelEffects: DatasetGenerator<RegressionData> = {
  * the running variable is at or above the cutoff). The truth has the effect at the cutoff, the first-stage jump and
  * the outcome's jump (the effect times the first stage), and the smooth outcome function without the effect.
  *
+ * @index dataset Regression-discontinuity data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -547,6 +552,7 @@ export const discontinuityDesign: DatasetGenerator<RegressionData> = {
  * that is constant or grows with time. Features are `[unit, period, treated]` in long format (unit 0 is the treated
  * unit); the truth has the donor weights, the effect path, the treated unit's counterfactual and its mean effect.
  *
+ * @index dataset Synthetic-control panel data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -674,6 +680,7 @@ export const syntheticControlPanel: DatasetGenerator<RegressionData> = {
  * share one uniform draw (so the effect on a unit is -1, 0 or 1). Features are the covariates then the treatment; the
  * truth has the uplift function `p1 - p0`, the potential outcomes and the sample average effect.
  *
+ * @index dataset Randomised data for uplift modelling.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

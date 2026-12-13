@@ -157,6 +157,7 @@ export interface AdaptiveThresholdOptions {
  * @param options - maxValue, method, type, block size and C.
  * @returns The binary image `[H, W]`.
  * @concept thresholding
+ * @index function Adaptive thresholding at OpenCV's 256 levels.
  * @example
  * ```ts
  * import { adaptiveThreshold } from 'omai-engine/vision'
@@ -200,6 +201,7 @@ export function adaptiveThreshold(x: TensorLike, options: AdaptiveThresholdOptio
  * @param options - classes (default 3) and bins (default 256).
  * @returns The increasing thresholds.
  * @concept thresholding
+ * @index function Multi-level Otsu thresholds.
  * @example
  * ```ts
  * import { thresholdMultiOtsu } from 'omai-engine/vision'

@@ -106,6 +106,7 @@ function logImportance(
  * @param evidence - Observed states (names or indices).
  * @returns The algorithm; it is done after `n` draws.
  * @concept sampling
+ * @index algorithm Rejection sampling in a Bayesian network.
  * @example
  * ```ts
  * import { bayesNet, rejectionSampleAlgorithm } from 'omai-engine/pgm'
@@ -182,6 +183,7 @@ export function rejectionSample(
  * @param evidence - Observed states (names or indices).
  * @returns The algorithm; it is done after `n` samples.
  * @concept sampling
+ * @index algorithm Likelihood weighting in a Bayesian network.
  * @example
  * ```ts
  * import { bayesNet, likelihoodWeightingAlgorithm } from 'omai-engine/pgm'
@@ -438,6 +440,7 @@ function logProbabilityOf(c: Compiled, x: Int32Array): number {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the starting state has zero probability.
  * @concept gibbs-sampling
+ * @index algorithm Gibbs sampling on a discrete factor graph.
  * @example
  * ```ts
  * import { isingModel, gibbsSamplingAlgorithm } from 'omai-engine/pgm'

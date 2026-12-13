@@ -198,6 +198,7 @@ const mapRows = (ifs: Ifs): number[] => ifs.maps.flatMap((m) => [m.a, m.b, m.c, 
  * @returns The algorithm.
  * @throws OmaiError with code `value` for bad probabilities, a non-contraction (for the dimension) or a non-positive batch.
  * @concept iterated-function-systems
+ * @index algorithm The chaos game for drawing fractals.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'
@@ -312,6 +313,7 @@ export const ifsDeterministicContract: Contract<IfsDeterministicState, IfsDeterm
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a resolution below 2 or an empty window.
  * @concept iterated-function-systems
+ * @index algorithm Iterated function system fractal on a pixel grid.
  * @example
  * ```ts
  * import { fractals } from 'omai-engine/dynamics'

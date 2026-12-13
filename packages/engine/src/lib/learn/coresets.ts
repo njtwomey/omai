@@ -54,6 +54,7 @@ export interface KCenterResult {
  * @param options - Optional `seedIndex`, `initialIndices` and trace options.
  * @returns Stepped {@link Algorithm} over {@link KCenterState}.
  * @concept coresets
+ * @index algorithm Farthest-first coreset selection.
  * @example
  * ```ts
  * import { kCenterGreedyAlgorithm } from 'omai-engine/learn'
@@ -236,6 +237,7 @@ export interface KernelHerdingResult {
  * @param options - RBF `gamma` (default `1 / d`), `replace` (default false) and trace options.
  * @returns Stepped {@link Algorithm} over {@link HerdingState}.
  * @concept coresets
+ * @index algorithm Kernel herding.
  * @example
  * ```ts
  * import { herdingAlgorithm } from 'omai-engine/learn'
@@ -569,6 +571,7 @@ export interface BayesianCoresetResult {
  * @param options - Optional column centring and trace options.
  * @returns Stepped {@link Algorithm} over {@link BayesianCoresetState}.
  * @concept coresets
+ * @index algorithm Bayesian coreset construction.
  * @example
  * ```ts
  * import { bayesianCoresetAlgorithm } from 'omai-engine/learn'

@@ -207,6 +207,7 @@ export interface BarycenterState {
  * @param options - Weights and tolerance.
  * @returns The algorithm.
  * @concept optimal-transport
+ * @index algorithm Entropic Wasserstein barycentre.
  * @example
  * ```ts
  * import { sinkhornBarycenterAlgorithm } from 'omai-engine/optim'
@@ -373,6 +374,7 @@ export interface FreeSupportState {
  * @param options - Barycentre weights, input weights and tolerance.
  * @returns The algorithm.
  * @concept optimal-transport
+ * @index algorithm Free-support Wasserstein barycentre.
  * @example
  * ```ts
  * import { freeSupportBarycenterAlgorithm } from 'omai-engine/optim'

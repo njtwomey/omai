@@ -30,6 +30,7 @@ export interface SceneSteps {
  * @param record - The record without its `kind`.
  * @returns The record.
  * @throws OmaiError `value` when the steps are not in order.
+ * @index function Record of drawn scenes over steps.
  * @example
  * ```ts
  * import { sceneSteps } from 'omai-engine/exposition'

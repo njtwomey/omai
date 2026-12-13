@@ -29,6 +29,7 @@ function sortedChangepoints(who: string, xs: readonly number[]): number[] {
  * @param margin - The largest distance (inclusive) at which a detection counts as the true changepoint.
  * @returns The matched pairs, in order.
  * @throws OmaiError with code `value` for a negative margin or a changepoint that is not finite.
+ * @index function A maximum one-to-one matching of detections to true changepoints within a margin.
  * @example
  * ```ts
  * import { matchChangepoints } from 'omai-engine/timeseries'

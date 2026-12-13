@@ -165,6 +165,7 @@ export interface FuzzyVerbs {
 /**
  * Fuzzy c-means on the iterative base, from k-means++ centres.
  *
+ * @index estimator Fuzzy c-means: soft memberships in each cluster.
  * @example
  * ```ts
  * import { fuzzyCMeans } from 'omai-engine/cluster'

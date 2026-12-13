@@ -92,6 +92,7 @@ export interface AlignmentOptions {
  * @concept kernel-matrices
  * @reference N. Cristianini et al., On kernel-target alignment (NeurIPS 2001); C. Cortes, M. Mohri and A. Rostamizadeh,
  *   Algorithms for learning kernels based on centered alignment (JMLR 13, 2012).
+ * @index function The alignment of two kernel matrices.
  * @example
  * ```ts
  * import { kernelAlignment } from 'omai-engine/kernels'
@@ -297,6 +298,7 @@ export interface KernelPcaOptions {
  * @concept kernel-pca
  * @reference B. Schölkopf, A. Smola and K.-R. Müller, Nonlinear component analysis as a kernel eigenvalue problem
  *   (Neural Computation 10, 1998).
+ * @index function Kernel principal component analysis on a Gram matrix.
  * @example
  * ```ts
  * import { kernelPca } from 'omai-engine/kernels'
@@ -365,6 +367,7 @@ export interface PairwiseKernelOptions {
  * @param options - gamma, degree and coef0.
  * @returns `[m, n]`.
  * @concept kernel-functions
+ * @index function Kernel matrix by a scikit-learn metric name.
  * @example
  * ```ts
  * import { pairwiseKernels } from 'omai-engine/kernels'

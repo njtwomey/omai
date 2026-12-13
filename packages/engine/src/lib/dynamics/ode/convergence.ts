@@ -283,6 +283,7 @@ export interface SampledStabilityRegion {
  * @param options - Real and imaginary ranges and the grid size (default [-5, 2] x [-4, 4], 81 x 81).
  * @returns The grid, |R| and the stable mask.
  * @concept a-stability
+ * @index function Stability region of a Runge-Kutta method.
  * @example
  * ```ts
  * import { stabilityRegion, RK4 } from 'omai-engine/dynamics/ode'
@@ -583,6 +584,7 @@ export interface WorkPrecisionPoint {
  * @param tolerances - Relative tolerances (atol is rtol / 100).
  * @returns One point per method and tolerance.
  * @concept work-precision
+ * @index function A work-precision diagram.
  * @example
  * ```ts
  * import { workPrecision } from 'omai-engine/dynamics/ode'

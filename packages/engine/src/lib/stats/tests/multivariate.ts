@@ -40,6 +40,7 @@ export interface HotellingOptions {
  * @param y - Second sample `[M, K]`, or undefined for one sample.
  * @param options - mu (one sample) and paired.
  * @returns T^2 as the statistic (F in `assumptions.F`) and the p-value.
+ * @index function Hotelling's T-squared test of a mean vector.
  * @example
  * ```ts
  * import { hotellingT2 } from 'omai-engine/stats/tests'
@@ -120,6 +121,7 @@ export interface ManovaResult {
  *
  * @param groups - Two or more samples `[N_i, P]`.
  * @returns The four statistics and Wilks' test.
+ * @index function One-way multivariate analysis of variance.
  * @example
  * ```ts
  * import { manova } from 'omai-engine/stats/tests'

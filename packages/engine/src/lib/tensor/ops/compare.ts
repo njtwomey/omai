@@ -308,6 +308,7 @@ function count(a: TensorLike, b: TensorLike): Value {
  * @param a - Values where true.
  * @param b - Values where false.
  * @returns The selection.
+ * @index function Choose elements by a condition.
  * @example
  * ```ts
  * import { where, greater, tensor, toArray } from 'omai-engine/tensor'

@@ -651,6 +651,7 @@ const effectiveSize = (logW: readonly number[]): number => {
  * @returns The algorithm; its state is an {@link AISState}.
  * @throws OmaiError with code `value` for a ladder that does not increase from 0 to 1 or a particle count below 1.
  * @concept annealed-importance-sampling
+ * @index algorithm Annealed importance sampling.
  * @example
  * ```ts
  * import { aisAlgorithm, proposalFromDistribution } from 'omai-engine/sampling'

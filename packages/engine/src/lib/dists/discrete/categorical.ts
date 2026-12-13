@@ -159,6 +159,7 @@ function categoricalFromLogProbs(logp: Value, name: string, extra: Readonly<Reco
  * @param params - `{ probs }` or `{ logits }`, categories along the last axis.
  * @returns The distribution; the mean is the probability vector and the variance p (1 - p). No reparameterisation
  *   (use `relaxedOneHotCategorical` or `straightThrough`).
+ * @index distribution One-hot categorical distribution.
  * @example
  * ```ts
  * import { oneHotCategorical } from 'omai-engine/dists'
@@ -201,6 +202,7 @@ export function oneHotCategorical(params: CategoricalParams): Distribution {
  * @param low - Lowest value (an integer).
  * @param high - Highest value (an integer, at least low).
  * @returns The distribution (no reparameterisation).
+ * @index distribution Discrete uniform distribution.
  * @example
  * ```ts
  * import { discreteUniform } from 'omai-engine/dists'
@@ -246,6 +248,7 @@ export function discreteUniform(low: TensorLike, high: TensorLike): Distribution
  * @param logCdf - log F.
  * @param name - The distribution's name.
  * @returns A categorical distribution with `predictor` and `cutpoints` among its parameters.
+ * @index distribution Ordinal cumulative-link distribution.
  * @example
  * ```ts
  * import { orderedCategorical } from 'omai-engine/dists'
@@ -279,6 +282,7 @@ export function orderedCategorical(
  * @param predictor - The linear predictor.
  * @param cutpoints - Increasing cutpoints `[..., K - 1]`.
  * @returns The distribution over {0, ..., K-1}.
+ * @index distribution Ordered logistic distribution.
  * @example
  * ```ts
  * import { orderedLogistic } from 'omai-engine/dists'
@@ -296,6 +300,7 @@ export function orderedLogistic(predictor: TensorLike, cutpoints: TensorLike): D
  * @param predictor - The linear predictor.
  * @param cutpoints - Increasing cutpoints `[..., K - 1]`.
  * @returns The distribution over {0, ..., K-1}.
+ * @index distribution Ordered probit distribution.
  * @example
  * ```ts
  * import { orderedProbit } from 'omai-engine/dists'

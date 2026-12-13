@@ -129,6 +129,7 @@ export interface ReedSolomonCode {
  * @param options - Field size m (default 8), primitive polynomial and first consecutive root (default 0).
  * @returns The code.
  * @concept reed-solomon
+ * @index function A Reed-Solomon code with nsym parity symbols over GF(2^m).
  * @example
  * ```ts
  * import { reedSolomon } from 'omai-engine/information'
@@ -280,6 +281,7 @@ const TOO_MANY = 'rsDecode: too many errors to correct'
  * @throws OmaiError with code `value` for symbols out of the field, a word of the wrong length, erasures out of range
  * or more than nsym erasures.
  * @concept reed-solomon
+ * @index algorithm Reed-Solomon decoding.
  * @example
  * ```ts
  * import { reedSolomon, rsDecodeAlgorithm, rsDecodeResult, rsEncode } from 'omai-engine/information'

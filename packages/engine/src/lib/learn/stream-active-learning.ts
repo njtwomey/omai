@@ -150,6 +150,7 @@ function streamRun(
  * @param options - labeled, stream, oracle, threshold, budget, uncertainty measure, evaluation data and key.
  * @returns The algorithm, one step per row.
  * @concept active-learning
+ * @index algorithm Stream-based active learning.
  * @example
  * ```ts
  * import { streamActiveLearningAlgorithm, defineEstimator } from 'omai-engine/learn'

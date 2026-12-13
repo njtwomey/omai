@@ -337,6 +337,7 @@ const meekSweeps: readonly MeekSweep[] = [
  * @param options - `r4` to include rule 4 (needed only with background knowledge).
  * @returns The algorithm.
  * @concept markov-equivalence
+ * @index algorithm Meek orientation rules.
  * @example
  * ```ts
  * import { meekRulesAlgorithm, pdag } from 'omai-engine/pgm/learning'
@@ -438,6 +439,7 @@ function immoralityPdag(g: DirectedModel): Pdag {
  * @param g - The DAG.
  * @returns The algorithm; its state's `directed` and `undirected` are the CPDAG once it is done.
  * @concept markov-equivalence
+ * @index algorithm Completed partially directed graph of a DAG.
  * @example
  * ```ts
  * import { dag } from 'omai-engine/pgm'
@@ -491,6 +493,7 @@ export interface DagExtensionState {
  * @param p - The PDAG.
  * @returns The algorithm; its state's `directed` is the DAG's edge list once it is done.
  * @concept markov-equivalence
+ * @index algorithm Consistent DAG extension of a PDAG.
  * @example
  * ```ts
  * import { pdag, pdagToDagAlgorithm } from 'omai-engine/pgm/learning'

@@ -144,6 +144,7 @@ function renderBlackjack(s: BlackjackState): Scene {
  * hit (1); rewards +1, 0 and -1 (options `natural` and `sab`).
  *
  * @concept environments
+ * @index structure Blackjack.
  * @example
  * ```ts
  * import { blackjack } from 'omai-engine/environments'
@@ -449,6 +450,7 @@ export function makeTaxi(options: TaxiOptions = {}): Env<number, number, number>
  * Taxi-v4 (gymnasium).
  *
  * @concept environments
+ * @index structure Taxi grid task.
  * @example
  * ```ts
  * import { taxi } from 'omai-engine/environments'
@@ -530,6 +532,7 @@ export function makeNChain(
  * NChain-v0 (gym's version of Strens 2000).
  *
  * @concept environments
+ * @index structure n-chain exploration task.
  * @example
  * ```ts
  * import { nChain } from 'omai-engine/environments'
@@ -603,6 +606,7 @@ export function makeRiverSwim(
  * RiverSwim-v0 (Strehl and Littman 2008).
  *
  * @concept environments
+ * @index structure RiverSwim exploration task.
  * @example
  * ```ts
  * import { riverSwim } from 'omai-engine/environments'

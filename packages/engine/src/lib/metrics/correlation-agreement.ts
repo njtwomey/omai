@@ -179,6 +179,7 @@ export interface BlandAltman {
  * @param y - Second method `[N]`.
  * @param options - level (default 0.95, z = 1.96 to the usual two decimals).
  * @returns The bias, the standard deviation and the limits.
+ * @index function Bland-Altman analysis of two measurement methods.
  * @example
  * ```ts
  * import { blandAltman } from 'omai-engine/metrics'

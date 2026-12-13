@@ -491,6 +491,7 @@ function ebmEstimator(name: string, classifier: boolean, options: ExplainableBoo
  * @param options - bins, rounds, learning rate, interactions and pair rounds.
  * @returns The estimator.
  * @concept boosting
+ * @index estimator Explainable boosting machine (additive, boosted) for regression.
  * @example
  * ```ts
  * import { explainableBoostingRegressor } from 'omai-engine/ensembles'

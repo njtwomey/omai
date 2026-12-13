@@ -144,6 +144,7 @@ function troughs(x: Float64Array): Uint8Array {
  * @param options - Frequency range, sampling rate, framing, threshold (default 0.1).
  * @returns The f0 of every frame in Hz.
  * @concept pitch-estimation
+ * @index function The YIN fundamental-frequency estimator.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'
@@ -269,6 +270,7 @@ function localTransition(n: number, width: number): Float64Array {
  * @param options - Frequency range, framing and the probabilistic model.
  * @returns f0 (NaN when unvoiced), voicing and voicing probabilities per frame.
  * @concept pitch-estimation
+ * @index function Probabilistic YIN.
  * @example
  * ```ts
  * import { audio } from 'omai-engine/signal'

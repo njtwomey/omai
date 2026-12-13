@@ -99,6 +99,7 @@ export function epochs<D extends Dataset>(data: D, nEpochs: number, options: Bat
  * @param options - Batch size, key or sampler, and whether to drop the last partial batch.
  * @returns `{ epoch(e), length }`: the batches of epoch `e`, and the number of batches per epoch.
  * @throws OmaiError with code `value` unless `batchSize` is a whole number of at least 1.
+ * @index function A reusable loader over a dataset.
  * @example
  * ```ts
  * import { dataLoader, xy } from 'omai-engine/data'

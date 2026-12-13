@@ -84,6 +84,7 @@ function penAt(r: Epicycles, s: number): [number, number] {
  * @param record - The record.
  * @param options - Mode, figure, and whether to draw the target and the circles.
  * @returns The frames.
+ * @index function Play Fourier epicycles tracing a curve.
  */
 export function epicycleFrames(record: Epicycles, options: EpicycleViewOptions = {}): ViewFrames {
   const fig = viewFigure(options, { aspect: epicycleAspect(record) })

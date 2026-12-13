@@ -207,6 +207,7 @@ export function requireTargets(data: LearnData, who: string): TensorLike {
  * @param hyper - The hyperparameters.
  * @returns The estimator.
  * @concept estimator-protocol
+ * @index function Build an estimator from a spec and hyperparameters.
  * @example
  * ```ts
  * import { defineEstimator } from 'omai-engine/learn'
@@ -264,6 +265,7 @@ export function defineEstimator<H extends Hyper, P extends Json, V extends Verbs
  * @param estimator - The estimator.
  * @param changes - Hyperparameters to change (composites accept `step.param` keys).
  * @returns The new estimator.
+ * @index function Copy an estimator with some hyperparameters changed.
  * @example
  * ```ts
  * import { cloneEstimator } from 'omai-engine/learn'

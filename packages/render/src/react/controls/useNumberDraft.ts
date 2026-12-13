@@ -29,6 +29,7 @@ export interface NumberDraft {
  *
  * @param options - The value, its rules, how to show it and what to call with a committed value.
  * @returns The input's props and the current error.
+ * @index function React hook: editing behaviour of a typed number input.
  */
 export function useNumberDraft(options: {
   readonly value: number

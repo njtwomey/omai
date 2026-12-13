@@ -180,6 +180,7 @@ function consider(g: Graph, s: SpanningTreeState, k: number): SpanningTreeState 
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept spanning-trees
+ * @index algorithm Kruskal minimum spanning tree.
  * @example
  * ```ts
  * import { graph, kruskalAlgorithm } from 'omai-engine/graph'
@@ -219,6 +220,7 @@ export function kruskalAlgorithm(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept spanning-trees
+ * @index algorithm Prim minimum spanning tree.
  * @example
  * ```ts
  * import { graph, primAlgorithm } from 'omai-engine/graph'
@@ -290,6 +292,7 @@ export function primAlgorithm(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a directed graph.
  * @concept spanning-trees
+ * @index algorithm Boruvka minimum spanning tree.
  * @example
  * ```ts
  * import { boruvkaAlgorithm, graph } from 'omai-engine/graph'

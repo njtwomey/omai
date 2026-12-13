@@ -558,6 +558,7 @@ export function isolationForest(
  *
  * @param hyper - Trees, rows per tree and contamination.
  * @returns The iterative outlier estimator.
+ * @index estimator Extended isolation forest with random hyperplane cuts.
  * @example
  * ```ts
  * import { extendedIsolationForest } from 'omai-engine/anomaly'

@@ -281,6 +281,7 @@ export interface SarsaState extends TabularState {
  * @param options - Step size, discount, exploration, initial values and the observation coding.
  * @returns The agent.
  * @concept sarsa
+ * @index agent SARSA.
  * @example
  * ```ts
  * import { sarsa } from 'omai-engine/agents'
@@ -331,6 +332,7 @@ export interface ExpectedSarsaOptions<O> extends TabularOptions<O> {
  * @param options - Step size, discount, exploration, the target policy's epsilon and the observation coding.
  * @returns The agent.
  * @concept sarsa
+ * @index agent Expected SARSA.
  * @example
  * ```ts
  * import { expectedSarsa } from 'omai-engine/agents'
@@ -396,6 +398,7 @@ export interface NStepSarsaState extends TabularState {
  * @returns The agent.
  * @throws OmaiError with code `value` when `n` is not a positive integer.
  * @concept sarsa
+ * @index agent n-step SARSA.
  * @example
  * ```ts
  * import { nStepSarsa } from 'omai-engine/agents'
@@ -503,6 +506,7 @@ export interface MonteCarloState extends TabularState {
  * @param options - First- or every-visit, exploring starts, step size, discount, exploration and the coding.
  * @returns The agent.
  * @concept monte-carlo-methods
+ * @index agent On-policy Monte Carlo control.
  * @example
  * ```ts
  * import { monteCarloControl } from 'omai-engine/agents'
@@ -583,6 +587,7 @@ export interface SarsaLambdaState extends SarsaState {
  * @param options - `lambda`, trace kind, step size, discount, exploration and the observation coding.
  * @returns The agent.
  * @concept eligibility-traces
+ * @index agent SARSA(lambda) with eligibility traces.
  * @example
  * ```ts
  * import { sarsaLambda } from 'omai-engine/agents'
@@ -665,6 +670,7 @@ export interface DoubleQState extends TabularState {
  * @param options - Step size, discount, exploration, initial values and the observation coding.
  * @returns The agent.
  * @concept q-learning
+ * @index agent Double Q-learning.
  * @example
  * ```ts
  * import { doubleQLearning } from 'omai-engine/agents'
@@ -771,6 +777,7 @@ export interface DynaQState extends TabularState {
  * @param options - Planning steps, the Dyna-Q+ bonus, step size, discount, exploration and the observation coding.
  * @returns The agent.
  * @concept model-based-reinforcement-learning
+ * @index agent Dyna-Q: Q-learning with a learned model.
  * @example
  * ```ts
  * import { dynaQ } from 'omai-engine/agents'
@@ -866,6 +873,7 @@ const sweepOrder = (x: SweepEntry, y: SweepEntry): number => y.priority - x.prio
  * @param options - Planning steps, the threshold, step size, discount, exploration and the observation coding.
  * @returns The agent.
  * @concept model-based-reinforcement-learning
+ * @index agent Prioritised sweeping.
  * @example
  * ```ts
  * import { prioritizedSweeping } from 'omai-engine/agents'
@@ -1067,6 +1075,7 @@ function predictionAgent<O>(
  *   values and the observation coding.
  * @returns The agent; its values are `state.V`.
  * @concept temporal-difference-learning
+ * @index agent TD(0) prediction.
  * @example
  * ```ts
  * import { td0 } from 'omai-engine/agents'
@@ -1103,6 +1112,7 @@ export interface TdLambdaOptions<O> extends TdOptions<O> {
  * @param options - `lambda`, trace kind, the policy, step size, discount and the observation coding.
  * @returns The agent; its values are `state.V`.
  * @concept eligibility-traces
+ * @index agent TD(lambda) prediction.
  * @example
  * ```ts
  * import { tdLambda } from 'omai-engine/agents'
@@ -1162,6 +1172,7 @@ export interface NStepTdOptions<O> extends TdOptions<O> {
  * @returns The agent; its values are `state.V` and the steps still waiting are `state.window`.
  * @throws OmaiError with code `value` when `n` is neither a positive integer nor `Infinity`.
  * @concept temporal-difference-learning
+ * @index agent n-step TD prediction.
  * @example
  * ```ts
  * import { nStepTd } from 'omai-engine/agents'

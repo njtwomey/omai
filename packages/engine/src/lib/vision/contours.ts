@@ -317,6 +317,7 @@ class Scanner {
  * @param options - Retrieval mode (default 'tree') and approximation (default 'simple').
  * @returns The contours (points (x, y)) and the hierarchy [next, previous, first child, parent].
  * @concept contours
+ * @index function Find the contours of a binary image.
  * @example
  * ```ts
  * import { findContours } from 'omai-engine/vision'
@@ -384,6 +385,7 @@ export interface PolyDpState {
  * @param closed - Whether the curve is closed.
  * @returns The algorithm.
  * @concept polygon-simplification
+ * @index algorithm Ramer-Douglas-Peucker polygon simplification.
  * @example
  * ```ts
  * import { approxPolyDPAlgorithm } from 'omai-engine/vision'
@@ -572,6 +574,7 @@ const closedAtStart = (src: Contour | readonly (readonly [number, number])[], cl
  * @param closed - Whether the curve is closed.
  * @returns The kept vertices.
  * @concept polygon-simplification
+ * @index function Simplify a curve by the Ramer-Douglas-Peucker algorithm as OpenCV runs it.
  * @example
  * ```ts
  * import { approxPolyDP } from 'omai-engine/vision'

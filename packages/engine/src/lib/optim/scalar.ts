@@ -84,6 +84,7 @@ function validBracket(s: BracketState): boolean {
  * @param options - Starting points, growth limit and iteration cap.
  * @returns The algorithm.
  * @concept scalar-minimisation
+ * @index algorithm Bracket a minimum.
  * @example
  * ```ts
  * import { bracketAlgorithm } from 'omai-engine/optim'
@@ -333,6 +334,7 @@ function finish(alg: Algorithm<ScalarState>, options: ScalarOptions, steps: numb
  * @param f - The function.
  * @param options - Bracket and relative tolerance.
  * @returns The algorithm.
+ * @index algorithm Brent one-dimensional minimisation.
  * @example
  * ```ts
  * import { brentAlgorithm } from 'omai-engine/optim'
@@ -442,6 +444,7 @@ export function brentAlgorithm(f: ScalarFunction, options: ScalarOptions = {}): 
  * @param f - The function.
  * @param options - Bracket and tolerance (relative to |x1| + |x2|).
  * @returns The algorithm.
+ * @index algorithm Golden-section search.
  * @example
  * ```ts
  * import { goldenAlgorithm } from 'omai-engine/optim'
@@ -503,6 +506,7 @@ export function goldenAlgorithm(f: ScalarFunction, options: ScalarOptions = {}):
  * @param options - `bounds` (required) and the absolute tolerance xatol (default 1e-5).
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the bounds are missing, infinite or reversed.
+ * @index algorithm Bounded scalar minimisation.
  * @example
  * ```ts
  * import { fminboundAlgorithm } from 'omai-engine/optim'

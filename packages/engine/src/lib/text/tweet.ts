@@ -157,6 +157,7 @@ export interface TweetOptions {
  * @param options - Case, lengthening, handles and phone numbers.
  * @returns The tokens.
  * @concept tokenisation
+ * @index function nltk's TweetTokenizer.
  * @example
  * ```ts
  * import { tweetTokenize } from 'omai-engine/text'

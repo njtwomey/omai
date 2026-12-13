@@ -35,6 +35,7 @@ function padded(fig: Figure, labels: readonly string[]): Figure {
  * @param record - The record.
  * @param options - maxRules, mode and figure.
  * @returns The ECharts option.
+ * @index function Rule list with each rule's importance (RuleFit, anchors).
  * @example
  * ```ts
  * import { ruleSet } from 'omai-engine/exposition'
@@ -108,6 +109,7 @@ export function ruleListView(record: RuleSet, options: RuleListOptions = {}): EC
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function TCAV concept scores as bars.
  * @example
  * ```ts
  * import { conceptScores } from 'omai-engine/exposition'

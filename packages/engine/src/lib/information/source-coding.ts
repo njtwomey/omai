@@ -182,6 +182,7 @@ export interface HuffmanState {
  * @param options - The code alphabet size (default 2).
  * @returns The algorithm; it converges when one root is left.
  * @concept huffman-coding
+ * @index algorithm Huffman's construction as a traced algorithm.
  * @example
  * ```ts
  * import { huffmanAlgorithm } from 'omai-engine/information'
@@ -263,6 +264,7 @@ export interface HuffmanTree {
  * @returns The tree: leaves `0..n-1` are the symbols, inner nodes follow in merge order, the root is last.
  * @throws OmaiError with code `value` for an empty or negative weight list or a bad arity.
  * @concept huffman-coding
+ * @index function Huffman's tree built directly.
  * @example
  * ```ts
  * import { huffmanTree } from 'omai-engine/information'
@@ -587,6 +589,7 @@ export const prefixEncoderContract: Contract<PrefixEncoderState, PrefixEncoderPa
  * @returns The algorithm; it completes after one step per symbol.
  * @throws OmaiError with code `value` for a symbol without a codeword.
  * @concept huffman-coding
+ * @index algorithm Prefix-code encoding.
  * @example
  * ```ts
  * import { canonicalCode, prefixEncoderAlgorithm } from 'omai-engine/information'

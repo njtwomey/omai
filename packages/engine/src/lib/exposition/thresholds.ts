@@ -61,6 +61,7 @@ const COLUMNS = ['tp', 'fp', 'tn', 'fn', 'tpr', 'fpr', 'precision', 'selectionRa
  * @throws OmaiError `shape` when a column does not have one entry per threshold, the cost matrix is not 2 by 2, or
  *   the scored rows' columns differ in length; `value` when the thresholds are not ascending or the cheapest index is
  *   not a threshold.
+ * @index function Record of rates across decision thresholds.
  * @example
  * ```ts
  * import { thresholdSweep } from 'omai-engine/exposition'

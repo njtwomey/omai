@@ -328,6 +328,7 @@ export interface ArimaForecastOptions {
  * @param steps - How many steps ahead.
  * @param options - Interval levels and the exogenous regressors (history then future).
  * @returns Means, standard errors and intervals.
+ * @index function Forecast steps ahead on the original scale with normal prediction intervals.
  * @example
  * ```ts
  * import { arimaForecast } from 'omai-engine/timeseries'

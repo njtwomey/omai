@@ -124,6 +124,7 @@ function idwtRows(ca: Value, cd: Value, w: DiscreteWavelet, mode: WaveletMode): 
  * @param options - Extension mode (default 'symmetric') and axis (default -1).
  * @returns The approximation and detail coefficients.
  * @concept discrete-wavelet-transform
+ * @index function The single-level discrete wavelet transform.
  * @example
  * ```ts
  * import { dwt } from 'omai-engine/signal'
@@ -147,6 +148,7 @@ export function dwt(x: TensorLike, w: WaveletSpec, options: DwtOptions = {}): Dw
  * @param options - Extension mode and axis.
  * @returns The reconstruction.
  * @concept discrete-wavelet-transform
+ * @index function The single-level inverse DWT.
  * @example
  * ```ts
  * import { dwt, idwt } from 'omai-engine/signal'
@@ -173,6 +175,7 @@ export function idwt(ca: TensorLike, cd: TensorLike, w: WaveletSpec, options: Dw
  * @param options - Level (default dwtMaxLevel), extension mode and axis.
  * @returns The coefficients, coarsest first.
  * @concept discrete-wavelet-transform
+ * @index function The multilevel DWT.
  * @example
  * ```ts
  * import { wavedec } from 'omai-engine/signal'
@@ -208,6 +211,7 @@ export function wavedec(
  * @param options - Extension mode and axis.
  * @returns The reconstruction.
  * @concept discrete-wavelet-transform
+ * @index function The multilevel inverse DWT.
  * @example
  * ```ts
  * import { wavedec, waverec } from 'omai-engine/signal'
@@ -250,6 +254,7 @@ export interface Dwt2Coefficients {
  * @param mode - Extension mode (default 'symmetric').
  * @returns The four subbands.
  * @concept discrete-wavelet-transform
+ * @index function The single-level 2-D DWT.
  * @example
  * ```ts
  * import { dwt2 } from 'omai-engine/signal'

@@ -98,6 +98,7 @@ export function normal(loc: TensorLike = 0, scale: TensorLike = 1): Distribution
  *
  * @param scale - Scale (positive).
  * @returns The distribution; `rsample` is |scale eps|.
+ * @index distribution Half-normal distribution.
  * @example
  * ```ts
  * import { halfNormal } from 'omai-engine/dists'
@@ -137,6 +138,7 @@ export function halfNormal(scale: TensorLike = 1): Distribution {
  * @param mu - Mean of the logarithm.
  * @param sigma - Standard deviation of the logarithm (positive).
  * @returns The distribution; `rsample` is exp(mu + sigma eps).
+ * @index distribution Log-normal distribution.
  * @example
  * ```ts
  * import { logNormal } from 'omai-engine/dists'
@@ -178,6 +180,7 @@ export function logNormal(mu: TensorLike = 0, sigma: TensorLike = 1): Distributi
  * @param low - Lower bound (may be -Infinity).
  * @param high - Upper bound (may be Infinity).
  * @returns The distribution; `rsample` is the inverse CDF of uniform noise, differentiable in every parameter.
+ * @index distribution Truncated normal distribution.
  * @example
  * ```ts
  * import { truncatedNormal } from 'omai-engine/dists'
@@ -241,6 +244,7 @@ export function truncatedNormal(loc: TensorLike, scale: TensorLike, low: TensorL
  * @returns The distribution. The CDF is Phi(z) - 2 T(z, alpha) with Owen's T; `rsample` is the pathwise
  *   loc + scale (delta |u| + sqrt(1 - delta^2) v), delta = alpha / sqrt(1 + alpha^2); quantiles, the mode and the
  *   entropy are numerical (as in scipy) and differentiable.
+ * @index distribution Skew-normal distribution.
  * @example
  * ```ts
  * import { skewNormal } from 'omai-engine/dists'

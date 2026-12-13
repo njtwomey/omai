@@ -155,6 +155,7 @@ export function chebyshevMatrix(n: number): Tensor {
  * the boundary values at a and b.
  * @returns The Chebyshev points mapped to [a, b] and the solution there.
  * @concept spectral-method
+ * @index function Solve a boundary-value problem by Chebyshev collocation.
  * @example
  * ```ts
  * import { chebyshevBvp } from 'omai-engine/dynamics/pde'
@@ -362,6 +363,7 @@ export const spectralContract: Contract<SpectralState, SpectralPath> = defineCon
  * @param options - Step, final time and thinning.
  * @returns The algorithm; it is done after the last step.
  * @concept exponential-integrator
+ * @index algorithm Spectral ETDRK4 solver for periodic PDEs.
  * @example
  * ```ts
  * import { fourierWavenumbers, spectralEtdrk4Algorithm } from 'omai-engine/dynamics/pde'
@@ -542,6 +544,7 @@ function samples(u0: ArrayLike<number> | ((x: number) => number), x: Float64Arra
  * @param options - Grid size, period, step, final time, thinning and dealiasing.
  * @returns Physical-space snapshots.
  * @concept kuramoto-sivashinsky
+ * @index function Kuramoto-Sivashinsky equation (spatiotemporal chaos).
  * @example
  * ```ts
  * import { kuramotoSivashinsky } from 'omai-engine/dynamics/pde'
@@ -580,6 +583,7 @@ export function kuramotoSivashinsky(
  * @param options - Grid size, period, step, final time, thinning and dealiasing.
  * @returns Physical-space snapshots.
  * @concept korteweg-de-vries
+ * @index function Korteweg-de Vries equation (solitons).
  * @example
  * ```ts
  * import { kdv } from 'omai-engine/dynamics/pde'
@@ -616,6 +620,7 @@ export function kdv(u0: ArrayLike<number> | ((x: number) => number), options: Sp
  * @param options - Grid size, period, step, final time, thinning and the interface parameter eps (default 0.01).
  * @returns Physical-space snapshots.
  * @concept allen-cahn
+ * @index function Allen-Cahn equation (phase separation).
  * @example
  * ```ts
  * import { allenCahn } from 'omai-engine/dynamics/pde'

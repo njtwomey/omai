@@ -8,9 +8,14 @@ Parameter selection for anything, Optuna style: studies of trials over spaces, o
 
 - structure `study.ts` (file): Studies and trials: the record of a parameter search. `src/lib/tune/study.ts:1` `omai-engine/tune`
 
+- function `estimatorFor`: The estimator with one configuration's parameters applied. `src/lib/tune/estimators.ts:44` `omai-engine/tune`
+- function `parzenEstimator`: Parzen (TPE) density over leaves of a parameter space. `src/lib/tune/parzen.ts:199` `omai-engine/tune`
 - function `tune`: Run a study of an objective over a space with a sampler. `src/lib/tune/tuning.ts:386` `omai-engine/tune`
 
 - estimator `gridSearchCv`: Grid search over hyperparameters with cross-validation. `src/lib/tune/wrappers.ts:318` `omai-engine/tune`
+- estimator `halvingGridSearchCv`: Successive-halving grid search. `src/lib/tune/wrappers.ts:537` `omai-engine/tune`
+- estimator `halvingRandomSearchCv`: Successive-halving random search. `src/lib/tune/wrappers.ts:576` `omai-engine/tune`
+- estimator `randomizedSearchCv`: Random search with cross-validation. `src/lib/tune/wrappers.ts:368` `omai-engine/tune`
 
 - algorithm `bayesianOptimisationAlgorithm`: Bayesian optimisation over a box with the posterior and acquisition in every state. `src/lib/tune/bayesian-loop.ts:242` `omai-engine/tune`
 - algorithm `simulateSchedule`: Simulate successive halving, Hyperband or ASHA over learning curves with workers. `src/lib/tune/simulation.ts:127` `omai-engine/tune`

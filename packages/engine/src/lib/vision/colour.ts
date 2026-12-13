@@ -43,6 +43,7 @@ function map3(r: Raster, f: (a: number, b: number, c: number, out: Float64Array)
  * @param options - The luma standard (default '601', OpenCV's).
  * @returns The grey image `[H, W]`.
  * @concept colour-space
+ * @index function Grey from RGB.
  * @example
  * ```ts
  * import { rgbToGrey } from 'omai-engine/vision'
@@ -86,6 +87,7 @@ export function greyToRgb(x: TensorLike): Tensor {
  * @param x - Image `[H, W, 3]` in [0, 1].
  * @returns The HSV image `[H, W, 3]` (H in degrees, S and V in [0, 1]).
  * @concept colour-space
+ * @index function HSV from RGB.
  * @example
  * ```ts
  * import { rgbToHsv } from 'omai-engine/vision'
@@ -215,6 +217,7 @@ export interface LabOptions {
  * @param options - The reference white.
  * @returns The Lab image `[H, W, 3]` (L in [0, 100]).
  * @concept colour-space
+ * @index function CIE L*a*b* from sRGB.
  * @example
  * ```ts
  * import { rgbToLab } from 'omai-engine/vision'

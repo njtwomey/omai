@@ -32,6 +32,7 @@ export interface LotkaVolterraParameters {
  *
  * @param parameters - The four rates.
  * @returns The vector field.
+ * @index function Lotka-Volterra predator-prey vector field.
  * @example
  * ```ts
  * import { lotkaVolterraField } from 'omai-engine/dynamics'
@@ -64,6 +65,7 @@ export interface LorenzParameters {
  *
  * @param parameters - sigma, rho and beta.
  * @returns The vector field.
+ * @index function Lorenz system vector field.
  * @example
  * ```ts
  * import { lorenzField } from 'omai-engine/dynamics'
@@ -85,6 +87,7 @@ export function lorenzField(parameters: LorenzParameters = {}): OdeVectorField {
  *
  * @param mu - The nonlinearity (default 2).
  * @returns The vector field.
+ * @index function Van der Pol oscillator vector field.
  * @example
  * ```ts
  * import { vanDerPolField } from 'omai-engine/dynamics'
@@ -113,6 +116,7 @@ export interface DampedPendulumParameters {
  *
  * @param parameters - g over L, and the damping.
  * @returns The vector field.
+ * @index function Damped pendulum vector field.
  * @example
  * ```ts
  * import { dampedPendulumField } from 'omai-engine/dynamics'
@@ -146,6 +150,7 @@ export interface RosslerParameters {
  * @param parameters - a, b and c.
  * @returns The vector field.
  * @concept rossler-attractor
+ * @index function Rössler system vector field.
  * @example
  * ```ts
  * import { rosslerField } from 'omai-engine/dynamics'
@@ -226,6 +231,7 @@ export interface SirParameters {
  * @param parameters - The transmission and recovery rates, per day.
  * @returns The vector field.
  * @concept compartmental-models
+ * @index function SIR epidemic vector field.
  * @example
  * ```ts
  * import { sirField } from 'omai-engine/dynamics'

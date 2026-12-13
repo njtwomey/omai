@@ -227,6 +227,7 @@ export function isValue(value: unknown): value is Value {
  * @param x - A value, typed array, number, boolean or nested array.
  * @param dtype - The dtype for new tensors (inferred by default; typed arrays keep their dtype).
  * @returns A value.
+ * @index function Convert tensor-like input to a value.
  * @example
  * ```ts
  * import { asTensor } from 'omai-engine/tensor'
@@ -259,6 +260,7 @@ export function asTensor(x: TensorLike, dtype?: DType): Value {
  *
  * @param t - A concrete tensor.
  * @returns A number for a scalar, otherwise nested arrays matching the shape.
+ * @index function Tensor to nested arrays.
  * @example
  * ```ts
  * import { tensor, toArray } from 'omai-engine/tensor'
@@ -296,6 +298,7 @@ function numbersFrom(data: ArrayLike<number>, offset: number, count: number): nu
  *
  * @param t - A concrete tensor.
  * @returns The elements.
+ * @index function Elements of a tensor as a flat array.
  * @example
  * ```ts
  * import { tensor, toFlat } from 'omai-engine/tensor'
@@ -341,6 +344,7 @@ export function toVector(x: TensorLike, name: string): readonly number[] {
  * @param t - A concrete tensor with exactly one element.
  * @returns The value.
  * @throws OmaiError with code `shape` when the tensor has more than one element.
+ * @index function The number in a one-element tensor.
  * @example
  * ```ts
  * import { item, tensor } from 'omai-engine/tensor'

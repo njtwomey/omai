@@ -270,6 +270,7 @@ export function benchmarkRegistry(models: readonly BenchmarkModel[]): ModelRegis
  * @returns The methods.
  * @throws OmaiError with code `value` for a kind that is not in the table.
  * @concept inference-engines
+ * @index table Inference methods on offer for a benchmark suite.
  * @example
  * ```ts
  * import { benchmarkMethods, betaBernoulli } from 'omai-engine/probprog/models'

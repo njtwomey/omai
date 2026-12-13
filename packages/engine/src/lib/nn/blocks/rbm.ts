@@ -420,6 +420,7 @@ const asParams = (s: CdState): Params => ({ weight: s.weight, vbias: s.vbias, hb
  * @param options - The hidden units, mode, `k`, step sizes, batch size and extra measurements.
  * @returns The algorithm; its state holds the parameters (see {@link rbmParamsOf}).
  * @reference Hinton (2002), Training products of experts by minimizing contrastive divergence.
+ * @index algorithm Train an RBM by contrastive divergence.
  * @example
  * ```ts
  * import { contrastiveDivergenceAlgorithm } from 'omai-engine/nn/blocks'

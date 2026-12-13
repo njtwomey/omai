@@ -26,6 +26,7 @@ export interface Reachability {
  * @returns The record.
  * @throws OmaiError `shape` when the order or the labels do not have one entry per position; `value` when a distance
  *   is negative or not a number.
+ * @index function Record of a reachability plot.
  * @example
  * ```ts
  * import { reachabilityRecord } from 'omai-engine/exposition'

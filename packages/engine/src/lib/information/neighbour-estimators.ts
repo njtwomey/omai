@@ -30,6 +30,7 @@ export interface NeighbourOptions {
  * @param options - Neighbours, base and the norm.
  * @returns The estimated entropy.
  * @concept entropy-estimation
+ * @index function The Kozachenko-Leonenko k-nearest-neighbour estimate of differential entropy.
  * @example
  * ```ts
  * import { kozachenkoLeonenkoEntropy } from 'omai-engine/information'
@@ -65,6 +66,7 @@ export function kozachenkoLeonenkoEntropy(
  * @param options - Neighbours, base and the algorithm (1 or 2).
  * @returns The estimate (it can be slightly negative for independent variables).
  * @concept mutual-information
+ * @index function The Kraskov-Stoegbauer-Grassberger k-nearest-neighbour estimate of mutual information between continuous variables.
  * @example
  * ```ts
  * import { ksgMutualInformation } from 'omai-engine/information'

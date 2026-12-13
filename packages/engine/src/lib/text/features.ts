@@ -163,6 +163,7 @@ function countRows(
  * @returns The fitted vectoriser and the document-term count matrix.
  * @throws OmaiError with code `value` when no feature remains.
  * @concept bag-of-words
+ * @index function Fit a bag-of-words count vectoriser.
  * @example
  * ```ts
  * import { countVectorize } from 'omai-engine/text'
@@ -356,6 +357,7 @@ export function tfidfVectorize(
  * @param docs - The documents.
  * @returns The tf-idf matrix.
  * @concept tf-idf
+ * @index function Tf-idf weights of new documents with a fitted vectoriser (TfidfVectorizer.transform).
  * @example
  * ```ts
  * import { tfidfVectorize, tfidfTransform } from 'omai-engine/text'
@@ -389,6 +391,7 @@ export interface HashingOptions extends AnalyzerOptions {
  * @returns The document-feature matrix.
  * @throws OmaiError with code `value` for a non-positive width.
  * @concept feature-hashing
+ * @index function The hashing trick.
  * @example
  * ```ts
  * import { hashingVectorize } from 'omai-engine/text'
@@ -504,6 +507,7 @@ export function bm25(corpus: readonly (readonly string[])[], options: Bm25Option
  * @param query - The query tokens.
  * @returns The score of each document.
  * @concept bm25
+ * @index function The BM25 score of every document of an index for a query.
  * @example
  * ```ts
  * import { bm25, bm25Scores } from 'omai-engine/text'

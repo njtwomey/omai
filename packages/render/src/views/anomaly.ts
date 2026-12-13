@@ -32,6 +32,7 @@ export interface AnomalyViewOptions extends ViewOptions {
  * @param record - The record.
  * @param options - Mode, figure, the rows and columns, and a threshold.
  * @returns The ECharts option.
+ * @index function Figure of anomaly scores with the threshold and flagged rows.
  * @example
  * ```ts
  * import { anomalyScores } from 'omai-engine/exposition'

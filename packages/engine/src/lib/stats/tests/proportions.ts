@@ -55,6 +55,7 @@ export function wilsonBounds(p: number, n: number, z: number): readonly [number,
  * @param n - Trials.
  * @param options - method (default `'wilson'`), level and alternative.
  * @returns The proportion with its interval.
+ * @index function A confidence interval for a binomial proportion.
  * @example
  * ```ts
  * import { proportionConfint } from 'omai-engine/stats/tests'
@@ -120,6 +121,7 @@ export function proportionConfint(
  * @param p - Hypothesised success probability (default 0.5).
  * @param options - alternative, level and the interval method.
  * @returns The proportion k / n as the statistic, the exact p-value, the interval and Cohen's h against p.
+ * @index function The exact binomial test.
  * @example
  * ```ts
  * import { binomTest } from 'omai-engine/stats/tests'
@@ -170,6 +172,7 @@ export function binomTest(
  * @returns z, its p-value and the proportion (or difference) with its Wald interval.
  * @throws OmaiError with code `shape` unless `count` and `nobs` are numbers or vectors, and `value` for counts and
  * sizes that do not match.
+ * @index function The z test of one proportion against a value.
  * @example
  * ```ts
  * import { proportionsZtest } from 'omai-engine/stats/tests'

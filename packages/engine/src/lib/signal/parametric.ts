@@ -89,6 +89,7 @@ export interface YuleWalkerOptions {
  * @param options - Autocovariance normalisation and demeaning.
  * @returns The coefficients and innovation variance (reflection coefficients by Levinson-Durbin).
  * @concept autoregressive-spectrum
+ * @index function Yule-Walker autoregressive estimation.
  * @example
  * ```ts
  * import { yuleWalker } from 'omai-engine/signal'
@@ -119,6 +120,7 @@ export function yuleWalker(x: TensorLike, order: number, options: YuleWalkerOpti
  * @param demean - Remove the mean first (default true).
  * @returns The coefficients, innovation variance and reflection coefficients.
  * @concept autoregressive-spectrum
+ * @index function Burg's AR estimation.
  * @example
  * ```ts
  * import { burg } from 'omai-engine/signal'
@@ -260,6 +262,7 @@ export interface MusicResult {
  * @param options - Correlation size, sampling rate, and the pseudospectrum grid size `nfft` (default 1024).
  * @returns The pseudospectrum and the p / 2 strongest peak frequencies, ascending.
  * @concept subspace-methods
+ * @index function The MUSIC frequency estimator.
  * @example
  * ```ts
  * import { music } from 'omai-engine/signal'
@@ -327,6 +330,7 @@ export function music(
  * @param options - Correlation size and sampling rate.
  * @returns The non-negative frequencies, ascending.
  * @concept subspace-methods
+ * @index function The ESPRIT frequency estimator.
  * @example
  * ```ts
  * import { esprit } from 'omai-engine/signal'
@@ -375,6 +379,7 @@ export interface PronyResult {
  * @param fs - Sampling rate (default 1).
  * @returns The poles, amplitudes, frequencies and damping factors.
  * @concept prony
+ * @index function Prony's method.
  * @example
  * ```ts
  * import { prony } from 'omai-engine/signal'

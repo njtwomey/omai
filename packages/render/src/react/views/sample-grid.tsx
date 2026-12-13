@@ -23,6 +23,7 @@ export interface SampleGridViewProps extends RecordViewProps<SampleGrid> {
  *
  * @param props - The record, the step, the filmstrip rows and the frame settings.
  * @returns The figure.
+ * @index function React component: sample grid at a step.
  */
 export function SampleGridView(props: SampleGridViewProps): ReactElement {
   const { record, step } = props

@@ -67,6 +67,7 @@ export interface Dependence {
  * @returns The record.
  * @throws OmaiError `value` when a curve or surface names a feature that is not in `features`; `shape` when a
  *   curve's average, ICE curves or counts do not match its grid, or a surface's values its grids.
+ * @index function Record of partial dependence curves.
  * @example
  * ```ts
  * import { dependence } from 'omai-engine/exposition'

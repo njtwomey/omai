@@ -138,6 +138,7 @@ export function calcBackProject(
  * @param x - Grey image `[H, W]` in [0, 1].
  * @returns The equalised image in [0, 1].
  * @concept histogram-equalisation
+ * @index function Histogram equalisation at OpenCV's 256 levels.
  * @example
  * ```ts
  * import { equalizeHist } from 'omai-engine/vision'
@@ -188,6 +189,7 @@ export interface ClaheOptions {
  * @param options - Clip limit and tile grid.
  * @returns The equalised image in [0, 1] (levels / 255).
  * @concept histogram-equalisation
+ * @index function Contrast-limited adaptive histogram equalisation at OpenCV's 256 levels.
  * @example
  * ```ts
  * import { clahe } from 'omai-engine/vision'
@@ -282,6 +284,7 @@ export function clahe(x: TensorLike, options: ClaheOptions = {}): Tensor {
  * @param reference - Reference image with the same number of channels.
  * @returns The matched image.
  * @concept histogram-matching
+ * @index function Histogram matching.
  * @example
  * ```ts
  * import { matchHistograms } from 'omai-engine/vision'

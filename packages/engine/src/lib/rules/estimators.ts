@@ -255,6 +255,7 @@ export function cn2Classifier(
  *
  * @param hyper - Rule length, minimum coverage, limits and the nominal features.
  * @returns The estimator.
+ * @index estimator PRISM rule learner.
  * @example
  * ```ts
  * import { prismClassifier } from 'omai-engine/rules'
@@ -383,6 +384,7 @@ export type CorelsPath = 'search/bound' | 'search/incumbent' | 'search/nodes' | 
  *
  * @param hyper - The penalty `lambda`, the node budget and the antecedent mining options.
  * @returns The estimator.
+ * @index estimator Certifiably optimal rule list classifier (CORELS).
  * @example
  * ```ts
  * import { corelsClassifier } from 'omai-engine/rules'
@@ -464,6 +466,7 @@ export type BayesianRuleListPath = 'chain/logPosterior' | 'chain/accepted' | 'ch
  *
  * @param hyper - The prior means (`listLength`, `ruleSize`), the Dirichlet `alpha`, `steps` and the mining options.
  * @returns The estimator.
+ * @index estimator Bayesian rule list classifier.
  * @example
  * ```ts
  * import { bayesianRuleListClassifier } from 'omai-engine/rules'
@@ -545,6 +548,7 @@ export type OneRPath = 'ruleset/errors' | 'ruleset/bestErrors' | 'model/rules'
  *
  * @param hyper - The bucket size and the nominal features.
  * @returns The estimator.
+ * @index estimator OneR: the best single-feature rule.
  * @example
  * ```ts
  * import { oneRClassifier } from 'omai-engine/rules'
@@ -610,6 +614,7 @@ export type DecisionTablePath = 'ruleset/accuracy' | 'features/chosen' | 'model/
  *
  * @param hyper - Bins, nominal features and the size limit.
  * @returns The estimator.
+ * @index estimator Decision table majority classifier.
  * @example
  * ```ts
  * import { decisionTableClassifier } from 'omai-engine/rules'

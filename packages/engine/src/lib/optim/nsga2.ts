@@ -269,6 +269,7 @@ function constrainedDominates(a: Individual, b: Individual): boolean {
  * @param options - Bounds, population, operators, constraints and reference point.
  * @returns The algorithm.
  * @concept nsga-ii
+ * @index algorithm NSGA-II multi-objective optimisation.
  * @example
  * ```ts
  * import { nsga2Algorithm } from 'omai-engine/optim'

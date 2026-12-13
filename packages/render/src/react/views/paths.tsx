@@ -42,6 +42,7 @@ export function PathView(props: RecordViewProps<RegularisationPath> & { readonly
  *
  * @param props - The record, a selected value, axis direction and label, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: cross-validation curve.
  */
 export function CrossValidationView(
   props: RecordViewProps<CrossValidationCurve> & Omit<CrossValidationViewOptions, 'mode' | 'figure'>,
@@ -66,6 +67,7 @@ export function CrossValidationView(
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: learning curve.
  */
 export function LearningCurveView(props: RecordViewProps<LearningCurve>): ReactElement {
   const figure = useViewFigure(props.figure, CURVE_FIGURE)
@@ -79,6 +81,7 @@ export function LearningCurveView(props: RecordViewProps<LearningCurve>): ReactE
  *
  * @param props - The record, a selected alpha, and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: tree pruning path.
  */
 export function PruningPathView(props: RecordViewProps<PruningPath> & { readonly selected?: number }): ReactElement {
   const figure = useViewFigure(props.figure, CURVE_FIGURE)

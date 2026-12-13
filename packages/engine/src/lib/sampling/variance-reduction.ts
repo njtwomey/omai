@@ -654,6 +654,7 @@ export function varianceReductionEstimates(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for an odd or too small batch.
  * @concept variance-reduction
+ * @index algorithm Antithetic, control-variate and stratified Monte Carlo.
  * @example
  * ```ts
  * import { varianceReductionAlgorithm, varianceReductionEstimates } from 'omai-engine/sampling'

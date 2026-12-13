@@ -127,6 +127,7 @@ const observeOuter = (s: OuterState) =>
  * @param options - Constraints, bounds, mu, growth, tolerance and the inner method.
  * @returns The algorithm.
  * @concept constrained-optimisation
+ * @index algorithm Quadratic penalty method.
  * @example
  * ```ts
  * import { penaltyMethodAlgorithm } from 'omai-engine/optim'
@@ -253,6 +254,7 @@ export interface BarrierOptions extends VectorMethodOptions {
  * @returns The algorithm.
  * @throws OmaiError with code `value` for equality constraints or an infeasible start.
  * @concept constrained-optimisation
+ * @index algorithm Log-barrier interior-point method.
  * @example
  * ```ts
  * import { barrierMethodAlgorithm } from 'omai-engine/optim'
@@ -363,6 +365,7 @@ export function barrierMethod(f: Objective, x0: Parameters, options: BarrierOpti
  * @returns The algorithm.
  * @concept constrained-optimisation
  * @reference J. Nocedal and S. J. Wright, Numerical Optimization (2006), chapter 17.
+ * @index algorithm Augmented Lagrangian constrained optimisation.
  * @example
  * ```ts
  * import { augmentedLagrangianAlgorithm } from 'omai-engine/optim'

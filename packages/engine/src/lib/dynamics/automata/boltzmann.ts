@@ -197,6 +197,7 @@ export function latticeBoltzmannContract(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a relaxation time of at most 1/2, a bad size or a solid mask of the wrong size.
  * @concept lattice-boltzmann
+ * @index algorithm Lattice Boltzmann fluid simulation.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

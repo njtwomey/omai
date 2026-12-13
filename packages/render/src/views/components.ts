@@ -50,6 +50,7 @@ function topFeatures(record: ComponentsRecord, components: readonly number[], ma
  * @param record - The record.
  * @param options - Mode and the number of components shown.
  * @returns The panel, or `undefined` when the record has nothing to plot.
+ * @index function Scree panel of a decomposition's explained variance.
  */
 export function screePanel(record: ComponentsRecord, options: ComponentsViewOptions = {}): Panel | undefined {
   const mode = options.mode ?? 'light'
@@ -100,6 +101,7 @@ function shortName(name: string, max = 14): string {
  * @param record - The record.
  * @param options - Mode and the number of components shown.
  * @returns The panel.
+ * @index function Loadings of a decomposition as a matrix panel.
  */
 export function loadingsPanel(record: ComponentsRecord, options: ComponentsViewOptions = {}): Panel {
   const mode = options.mode ?? 'light'
@@ -138,6 +140,7 @@ export function loadingsPanel(record: ComponentsRecord, options: ComponentsViewO
  * @param record - A record with scores.
  * @param options - Mode, labels and the pair of components.
  * @returns The panel, or `undefined` without scores.
+ * @index function Biplot of rows and feature loadings in two components.
  */
 export function biplotPanel(record: ComponentsRecord, options: ComponentsViewOptions = {}): Panel | undefined {
   const scores = record.scores
@@ -263,6 +266,7 @@ export function componentsView(record: ComponentsRecord, options: ComponentsView
  * @param record - A components record over a vocabulary.
  * @param options - Mode, figure, how many topics (`maxComponents`, default 12) and words (`maxFeatures`, default 8).
  * @returns The ECharts option.
+ * @index function Topics as small panels of their top words.
  */
 export function topicsView(record: ComponentsRecord, options: ComponentsViewOptions = {}): EChartsOption {
   const k = Math.min(record.components.length, options.maxComponents ?? 12)

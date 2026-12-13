@@ -286,6 +286,7 @@ function klmsEstimator(
  * @param hyper - The kernel options, `eta`, `budget`, `epochs`.
  * @returns The estimator.
  * @concept online-kernel
+ * @index estimator Kernel least mean squares, online.
  * @example
  * ```ts
  * import { klms } from 'omai-engine/kernel-methods'
@@ -307,6 +308,7 @@ export function klms(
  * @param hyper - The kernel options, `eta`, `quantisation`, `budget`, `epochs`.
  * @returns The estimator.
  * @concept online-kernel
+ * @index estimator Kernel LMS with a quantised dictionary.
  * @example
  * ```ts
  * import { qklms } from 'omai-engine/kernel-methods'
@@ -636,6 +638,7 @@ function onlineClassifier<H extends OnlineClassifierHyper>(
  * @param hyper - The kernel options, `budget`, `size`, `forgetting`, `eta`, `epochs`.
  * @returns The estimator.
  * @concept online-kernel
+ * @index estimator Online kernel perceptron.
  * @example
  * ```ts
  * import { kernelPerceptron } from 'omai-engine/kernel-methods'
@@ -670,6 +673,7 @@ export function kernelPerceptron(
  * @param hyper - The kernel options, `variant`, `C`, the budget rule, `epochs`.
  * @returns The estimator.
  * @concept online-kernel
+ * @index estimator Online kernel passive-aggressive classifier.
  * @example
  * ```ts
  * import { kernelPassiveAggressive } from 'omai-engine/kernel-methods'

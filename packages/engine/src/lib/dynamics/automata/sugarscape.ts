@@ -107,6 +107,7 @@ const L = 6
  * @returns The algorithm.
  * @throws OmaiError with code `value` for a bad size, more agents than sites or a range that is backwards.
  * @concept sugarscape
+ * @index algorithm Sugarscape agent economy.
  * @example
  * ```ts
  * import { automata } from 'omai-engine/dynamics'

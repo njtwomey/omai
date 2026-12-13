@@ -443,6 +443,7 @@ export interface Strategist {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when mu or lambda are invalid.
  * @concept evolution-strategies
+ * @index algorithm Self-adaptive evolution strategy.
  * @example
  * ```ts
  * import { evolutionStrategyAlgorithm } from 'omai-engine/search'

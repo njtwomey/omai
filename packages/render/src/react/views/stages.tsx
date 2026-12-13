@@ -38,6 +38,7 @@ const ENSEMBLE_FIGURE = { aspect: 1.75 } as const
  * @param props - The record, the training rows, labels and columns, the score label, the playback rate, and the
  * figure settings.
  * @returns The figure with its player.
+ * @index function React component: ensemble built stage by stage.
  */
 export function EnsembleView(
   props: RecordViewProps<EnsembleStages> & Omit<EnsembleViewOptions, 'mode' | 'figure'> & PlayerViewProps,
@@ -376,6 +377,7 @@ export interface PipelineViewProps extends RecordViewProps<PipelineStages> {
  *
  * @param props - The record, the selected step, the surface's field, and the figure and frame settings.
  * @returns The strip and the panel.
+ * @index function React component: fitted pipeline stage by stage.
  */
 export function PipelineView(props: PipelineViewProps): ReactElement {
   const { record } = props

@@ -5,6 +5,10 @@
 One entry point for distances and similarities between points: a registry of named distances (Euclidean, Manhattan, Minkowski, cosine, Mahalanobis, haversine and the rest of scipy's) and of named similarities (cosine, dot, Pearson, Gaussian, Laplacian, inverse distance), each a plain record with its parameters as a space so a page can pick a metric and draw its knobs; `distance`, `pairwiseDistances`, `similarity` and `pairwiseSimilarities` evaluate them by name between corresponding rows or all pairs; and conversions turn one kind into the other. The computations are numerics/geometry's; this domain names and arranges them.
 
 - function `distance`: Named distance between points, from a registry of scipy's metrics. `src/lib/distances/evaluate.ts:103` `omai-engine/distances`
-- function `similarity`: Named similarity between points. `src/lib/distances/evaluate.ts:216` `omai-engine/distances`
+- function `distanceMatrix`: The square matrix of distances among the rows of x. `src/lib/distances/evaluate.ts:177` `omai-engine/distances`
+- function `distanceToSimilarity`: Turn distances into similarities, elementwise on any shape. `src/lib/distances/similarities.ts:345` `omai-engine/distances`
+- function `pairwiseDistances`: A named distance between every pair of rows. `src/lib/distances/evaluate.ts:143` `omai-engine/distances`
+- function `pairwiseSimilarities`: A named similarity between every pair of rows. `src/lib/distances/evaluate.ts:253` `omai-engine/distances`
+- function `similarity`: Named similarity between points. `src/lib/distances/evaluate.ts:218` `omai-engine/distances`
 
 - table `distances`: Every registered distance by name. `src/lib/distances/distances.ts:480` `omai-engine/distances`

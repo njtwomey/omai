@@ -531,6 +531,7 @@ function padTo(length: number, p: PaddingOptions): number {
  * @returns The encoding.
  * @throws OmaiError with code `value` for impossible truncation or unknown tokens without an unknown token.
  * @concept tokenizer-pipeline
+ * @index function Encode a text with a tokenizer pipeline, as HF tokenizers' Tokenizer.encode.
  * @example
  * ```ts
  * import { tokenizer, encode } from 'omai-engine/text'
@@ -634,6 +635,7 @@ function idToToken(tok: Tokenizer, id: number): string | undefined {
  * @param options - Whether to skip special tokens (default true).
  * @returns The text.
  * @concept tokenizer-pipeline
+ * @index function Decode ids back to text: ids to tokens, then the decoder.
  * @example
  * ```ts
  * import { tokenizer, decode } from 'omai-engine/text'
@@ -669,6 +671,7 @@ export function decode(
  * @returns The tokenizer.
  * @throws OmaiError with code `value` for repeated added token ids or a non-positive truncation length.
  * @concept tokenizer-pipeline
+ * @index function A tokenizer pipeline from its parts.
  * @example
  * ```ts
  * import { tokenizer, encode } from 'omai-engine/text'

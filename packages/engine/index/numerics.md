@@ -10,6 +10,8 @@ Approximating functions and sequences: Chebyshev expansions and adaptive chebfun
 
 - function `chebfun`: Adaptive Chebyshev approximation of a smooth function. `src/lib/numerics/approximation/chebyshev.ts:341` `omai-engine/numerics/approximation`
 
+- algorithm `remezAlgorithm`: Remez exchange for minimax approximation. `src/lib/numerics/approximation/best.ts:107` `omai-engine/numerics/approximation`
+
 ## numerics/convolution
 
 Convolution and padding: 1-D convolution and correlation (direct, FFT and overlap-add, numpy and scipy.signal style), N-dimensional deep-learning convolutions with their transposes and patch extraction, and the numpy and scipy.ndimage padding modes they share.
@@ -65,11 +67,17 @@ Interpolation, scipy.interpolate style: polynomial interpolation in barycentric 
 - function `interp1d`: 1-D interpolation: linear, nearest, previous, next or spline. `src/lib/numerics/interpolate/grid.ts:444` `omai-engine/numerics/interpolate`
 - function `rbfInterpolator`: Radial-basis interpolation of scattered data. `src/lib/numerics/interpolate/scattered.ts:134` `omai-engine/numerics/interpolate`
 
+- algorithm `univariateSplineAlgorithm`: FITPACK smoothing spline by knot insertion. `src/lib/numerics/interpolate/smoothing.ts:216` `omai-engine/numerics/interpolate`
+
 ## numerics/inverse
 
 Ill-posed inverse problems, where small noise in the data makes the plain solution useless: spectral regularisation (Tikhonov, truncated SVD), regularising iterations (Landweber, CGLS, LSQR) and the rules for choosing the regularisation parameter (L-curve, GCV, discrepancy principle).
 
 - function `tikhonov`: Tikhonov-regularised solution of an ill-posed linear problem. `src/lib/numerics/inverse/tikhonov.ts:102` `omai-engine/numerics/inverse`
+
+- algorithm `cglsAlgorithm`: Conjugate gradients on the normal equations. `src/lib/numerics/inverse/iterative.ts:158` `omai-engine/numerics/inverse`
+- algorithm `landweberAlgorithm`: Landweber iteration. `src/lib/numerics/inverse/iterative.ts:112` `omai-engine/numerics/inverse`
+- algorithm `lsqrAlgorithm`: LSQR least squares. `src/lib/numerics/inverse/iterative.ts:211` `omai-engine/numerics/inverse`
 
 ## numerics/linalg
 
@@ -93,6 +101,18 @@ Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norm
 - function `subspaceAngles`: Principal angles between two column spaces, accurate for small angles. `src/lib/numerics/linalg/orthogonalisation.ts:160` `omai-engine/numerics/linalg`
 - function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:195` `omai-engine/numerics/linalg`
 
+- algorithm `alsCompletionAlgorithm`: Matrix completion by alternating least squares. `src/lib/numerics/linalg/completion.ts:168` `omai-engine/numerics/linalg`
+- algorithm `eigenIteration`: Eigenvalue iteration as configured. `src/lib/numerics/linalg/eig-options.ts:129` `omai-engine/numerics/linalg`
+- algorithm `implicitAlsAlgorithm`: Implicit-feedback ALS recommender factorisation. `src/lib/numerics/linalg/completion.ts:353` `omai-engine/numerics/linalg`
+- algorithm `inverseIterationAlgorithm`: Inverse iteration for an eigenpair. `src/lib/numerics/linalg/eig.ts:298` `omai-engine/numerics/linalg`
+- algorithm `jacobiSvdAlgorithm`: One-sided Jacobi SVD. `src/lib/numerics/linalg/svd-steps.ts:107` `omai-engine/numerics/linalg`
+- algorithm `powerIterationAlgorithm`: Power iteration for the leading eigenpair. `src/lib/numerics/linalg/eig.ts:254` `omai-engine/numerics/linalg`
+- algorithm `rayleighQuotientIterationAlgorithm`: Rayleigh quotient iteration. `src/lib/numerics/linalg/eig.ts:343` `omai-engine/numerics/linalg`
+- algorithm `sgdCompletionAlgorithm`: Matrix factorisation by SGD. `src/lib/numerics/linalg/completion.ts:254` `omai-engine/numerics/linalg`
+- algorithm `softImputeAlgorithm`: Soft-impute matrix completion. `src/lib/numerics/linalg/completion.ts:528` `omai-engine/numerics/linalg`
+- algorithm `solveDareAlgorithm`: Discrete algebraic Riccati equation by doubling. `src/lib/numerics/linalg/equations.ts:293` `omai-engine/numerics/linalg`
+- algorithm `subspaceIterationAlgorithm`: Subspace iteration for leading eigenvectors. `src/lib/numerics/linalg/subspace.ts:124` `omai-engine/numerics/linalg`
+
 ## numerics/polynomial
 
 Polynomials as coefficient arrays, numpy.polynomial style: the power basis (evaluation, fitting, arithmetic, roots), orthogonal families with their Gauss rules, and partial fractions of rational functions. Coefficients are lowest degree first (numpy.polynomial), except in `residue`, `residuez` and `invres`, which follow scipy.signal and take highest degree first.
@@ -111,7 +131,16 @@ Numerical integration, scipy.integrate style: adaptive quadrature (Gauss-Kronrod
 Root finding: scalar methods with brackets or derivatives, solvers for systems of nonlinear equations with Jacobians from autodiff, continuation methods that follow solutions along a parameter, and roots that are differentiable in their parameters through the implicit function theorem.
 
 - function `brentq`: Brent's bracketing root finder for a scalar function. `src/lib/numerics/roots/scalar.ts:58` `omai-engine/numerics/roots`
-- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:603` `omai-engine/numerics/roots`
+- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:606` `omai-engine/numerics/roots`
+
+- algorithm `bisectAlgorithm`: Root finding by bisection. `src/lib/numerics/roots/scalar-algorithms.ts:290` `omai-engine/numerics/roots`
+- algorithm `broydenAlgorithm`: Broyden quasi-Newton root finding. `src/lib/numerics/roots/systems.ts:317` `omai-engine/numerics/roots`
+- algorithm `fixedPointAlgorithm`: Fixed-point iteration. `src/lib/numerics/roots/systems.ts:467` `omai-engine/numerics/roots`
+- algorithm `fsolveAlgorithm`: Damped Newton for systems of equations. `src/lib/numerics/roots/systems.ts:217` `omai-engine/numerics/roots`
+- algorithm `halleyAlgorithm`: Halley root finding. `src/lib/numerics/roots/scalar-algorithms.ts:860` `omai-engine/numerics/roots`
+- algorithm `ridderAlgorithm`: Ridders root finding. `src/lib/numerics/roots/scalar-algorithms.ts:475` `omai-engine/numerics/roots`
+- algorithm `secantAlgorithm`: Secant root finding. `src/lib/numerics/roots/scalar-algorithms.ts:835` `omai-engine/numerics/roots`
+- algorithm `toms748Algorithm`: TOMS 748 bracketing root finder. `src/lib/numerics/roots/scalar-algorithms.ts:567` `omai-engine/numerics/roots`
 
 - table `rootFinders`: The scalar root finders as one named slot. `src/lib/numerics/roots/scalar-options.ts:116` `omai-engine/numerics/roots`
 
@@ -123,8 +152,17 @@ Sparse linear algebra, scipy.sparse style: compressed sparse row matrices and li
 
 - function `batchedCg`: Block conjugate gradients returning each column's Lanczos tridiagonal. `src/lib/numerics/sparse/batched-cg.ts:215` `omai-engine/numerics/sparse`
 - function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:244` `omai-engine/numerics/sparse`
-- function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:526` `omai-engine/numerics/sparse`
+- function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:527` `omai-engine/numerics/sparse`
 - function `slqLogdet`: Log-determinant by stochastic Lanczos quadrature. `src/lib/numerics/sparse/batched-cg.ts:269` `omai-engine/numerics/sparse`
+
+- algorithm `arnoldiAlgorithm`: Arnoldi Krylov basis. `src/lib/numerics/sparse/eigen.ts:224` `omai-engine/numerics/sparse`
+- algorithm `bicgstabAlgorithm`: BiCGSTAB linear solver. `src/lib/numerics/sparse/iterative.ts:278` `omai-engine/numerics/sparse`
+- algorithm `gmresAlgorithm`: Restarted GMRES linear solver. `src/lib/numerics/sparse/iterative.ts:387` `omai-engine/numerics/sparse`
+- algorithm `lanczosAlgorithm`: Lanczos tridiagonalisation. `src/lib/numerics/sparse/lanczos-steps.ts:98` `omai-engine/numerics/sparse`
+- algorithm `minresAlgorithm`: MINRES linear solver. `src/lib/numerics/sparse/iterative.ts:552` `omai-engine/numerics/sparse`
+- algorithm `multigridAlgorithm`: Multigrid cycles. `src/lib/numerics/sparse/multigrid.ts:394` `omai-engine/numerics/sparse`
+- algorithm `stationaryAlgorithm`: Jacobi, Gauss-Seidel and SOR iteration. `src/lib/numerics/sparse/stationary.ts:70` `omai-engine/numerics/sparse`
+- algorithm `svdsAlgorithm`: Largest singular triplets. `src/lib/numerics/sparse/eigen.ts:589` `omai-engine/numerics/sparse`
 
 - structure `csr`: Compressed sparse row matrix from a dense matrix or its arrays. `src/lib/numerics/sparse/csr.ts:72` `omai-engine/numerics/sparse`
 
@@ -139,6 +177,9 @@ Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage
 - function `labelTree`: Balanced 2-means tree over label vectors for extreme classification. `src/lib/numerics/spatial/label-tree.ts:93` `omai-engine/numerics/spatial`
 - function `rescore`: Rescoring pass of binary-code retrieval. `src/lib/numerics/spatial/binary-codes.ts:148` `omai-engine/numerics/spatial`
 - function `unpackCodes`: Binary codes unpacked to plus or minus one coordinates. `src/lib/numerics/spatial/binary-codes.ts:84` `omai-engine/numerics/spatial`
+
+- algorithm `hnswAlgorithm`: HNSW index construction. `src/lib/numerics/spatial/graphs.ts:217` `omai-engine/numerics/spatial`
+- algorithm `nnDescentAlgorithm`: Approximate k-nearest-neighbour graph by NN-descent. `src/lib/numerics/spatial/graphs.ts:341` `omai-engine/numerics/spatial`
 
 - structure `kdTree`: KD tree for nearest-neighbour and radius queries. `src/lib/numerics/spatial/trees.ts:407` `omai-engine/numerics/spatial`
 

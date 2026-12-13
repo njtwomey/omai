@@ -198,6 +198,7 @@ export interface RichSubgroupAudit {
  * @param options - The rate audited (default false positives).
  * @returns The subgroup, its defining function, and its rate, size and disparity.
  * @throws OmaiError `shape` when the inputs differ in length; `value` without rows of the audited class.
+ * @index function Rich-subgroup auditing.
  * @example
  * ```ts
  * import { richSubgroupAudit } from 'omai-engine/fairness'

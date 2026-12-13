@@ -354,6 +354,7 @@ export function baggingClassifier(hyper: Partial<BaggingHyper> = {}): BaggingEst
  * @param hyper - Member estimator (default a regression tree), members, sample fraction, features and bootstrap.
  * @returns The estimator.
  * @concept ensembles
+ * @index estimator Bagged regressors averaged over bootstrap samples.
  * @example
  * ```ts
  * import { baggingRegressor } from 'omai-engine/ensembles'

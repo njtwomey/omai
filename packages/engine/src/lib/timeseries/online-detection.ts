@@ -53,6 +53,7 @@ export interface CusumState {
  * @param x - The stream.
  * @param options - Target, spread, allowance k, limit h, warm-up and reset.
  * @returns The algorithm; it is done after the last observation.
+ * @index algorithm CUSUM change detection.
  * @example
  * ```ts
  * import { cusumAlgorithm } from 'omai-engine/timeseries'
@@ -128,6 +129,7 @@ export interface DetectionRun {
  * @param x - The series.
  * @param options - See {@link cusumAlgorithm}.
  * @returns The alarms.
+ * @index function Run the two-sided CUSUM over a series.
  * @example
  * ```ts
  * import { cusum } from 'omai-engine/timeseries'
@@ -180,6 +182,7 @@ export interface PageHinkleyState {
  * @param x - The stream.
  * @param options - Tolerance delta, threshold lambda, forgetting factor, warm-up, direction and reset.
  * @returns The algorithm; it is done after the last observation.
+ * @index algorithm Page-Hinkley change detection.
  * @example
  * ```ts
  * import { pageHinkleyAlgorithm } from 'omai-engine/timeseries'
@@ -257,6 +260,7 @@ export function pageHinkleyAlgorithm(
  * @param x - The series.
  * @param options - See {@link pageHinkleyAlgorithm}.
  * @returns The alarms.
+ * @index function Run the Page-Hinkley test over a series.
  * @example
  * ```ts
  * import { pageHinkley } from 'omai-engine/timeseries'

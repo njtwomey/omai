@@ -101,6 +101,7 @@ export interface BfsResult {
  * @param options - Which edges to follow in a directed graph, and a depth limit.
  * @returns The algorithm.
  * @concept graph-traversal
+ * @index algorithm Breadth-first search as a traced algorithm.
  * @example
  * ```ts
  * import { bfsAlgorithm, pathGraph } from 'omai-engine/graph'
@@ -261,6 +262,7 @@ export interface DfsResult {
  * @param source - The start node; omitted, every node is a root in index order (a depth-first forest).
  * @returns The algorithm.
  * @concept graph-traversal
+ * @index algorithm Depth-first search.
  * @example
  * ```ts
  * import { dfsAlgorithm, pathGraph } from 'omai-engine/graph'
@@ -477,6 +479,7 @@ export interface TopologicalState {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the graph is undirected.
  * @concept topological-sort
+ * @index algorithm Topological sort (Kahn).
  * @example
  * ```ts
  * import { digraph, topologicalSortAlgorithm } from 'omai-engine/graph'
@@ -556,6 +559,7 @@ export function topologicalSortAlgorithm(
  * @returns The nodes in topological order.
  * @throws OmaiError with code `value` when the graph is undirected or has a cycle.
  * @concept topological-sort
+ * @index function A topological order of a directed acyclic graph.
  * @example
  * ```ts
  * import { digraph, topologicalSort } from 'omai-engine/graph'

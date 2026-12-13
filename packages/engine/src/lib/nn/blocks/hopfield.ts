@@ -237,6 +237,7 @@ const isStable = (memory: AssociativeMemory, s: ArrayLike<number>): boolean => {
  * @param start - The initial state `[n]`, entries `+-1`.
  * @param options - The update order and the patterns to measure overlap against.
  * @returns The algorithm.
+ * @index algorithm Hopfield network recall.
  * @example
  * ```ts
  * import { classicalMemory, hopfieldRecallAlgorithm, hopfieldWeights } from 'omai-engine/nn/blocks'
@@ -367,6 +368,7 @@ export interface ModernHopfieldState {
  * @param beta - The inverse temperature (default 1).
  * @param tolerance - Stop when no coordinate moves more than this (default 1e-9).
  * @returns The algorithm.
+ * @index algorithm Modern Hopfield retrieval.
  * @example
  * ```ts
  * import { modernHopfieldAlgorithm } from 'omai-engine/nn/blocks'

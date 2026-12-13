@@ -508,6 +508,7 @@ const GROUP_LASSO_DEFAULTS: GroupLassoHyper = {
  *
  * @param hyper - `groups` (a label per feature), `groupWeights`, `alpha`, `ridge`, `fitIntercept`, `solver`, `tol`, `maxIter`.
  * @returns The estimator.
+ * @index estimator Group lasso over blocks of coefficients.
  * @example
  * ```ts
  * import { groupLasso } from 'omai-engine/linear'
@@ -917,6 +918,7 @@ const MULTI_TASK_DEFAULTS: MultiTaskLassoHyper = {
  *
  * @param hyper - `alpha`, `l1Ratio`, `fitIntercept`, `tol`, `maxIter`.
  * @returns The estimator.
+ * @index estimator Multi-task lasso across several responses.
  * @example
  * ```ts
  * import { multiTaskLasso } from 'omai-engine/linear'

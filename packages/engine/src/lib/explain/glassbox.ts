@@ -52,6 +52,7 @@ export interface Scorecard {
  * @param x - Data `[n, d]` for the bins.
  * @param options - bins, pdo, baseScore and baseOdds.
  * @returns The scorecard.
+ * @index function A points scorecard from a logistic model.
  * @example
  * ```ts
  * import * as explain from 'omai-engine/explain'

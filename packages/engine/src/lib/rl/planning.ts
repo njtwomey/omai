@@ -444,6 +444,7 @@ export interface RolloutPlannerState {
  * @param options - Actions, base policy, rollouts, horizon, discount and key.
  * @returns The algorithm; its state's `totals` divided by `batches` are the action values.
  * @concept planning
+ * @index algorithm Monte Carlo rollout planning.
  * @example
  * ```ts
  * import { rolloutPlannerAlgorithm } from 'omai-engine/rl'
@@ -607,6 +608,7 @@ export interface CemPlannerState {
  * @param options - Horizon, population, elites (default 10%), smoothing `alpha` (default 0) and warm start.
  * @returns The algorithm; the plan is `state.mean`.
  * @concept model-predictive-control
+ * @index algorithm Cross-entropy method planning over action sequences.
  * @example
  * ```ts
  * import { cemPlannerAlgorithm } from 'omai-engine/rl'

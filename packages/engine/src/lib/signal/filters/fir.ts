@@ -96,6 +96,7 @@ export interface FirwinOptions {
  * @returns The taps `[numtaps]`.
  * @throws OmaiError with code `value` for invalid cutoffs or an even length passing Nyquist.
  * @concept fir-design
+ * @index function A linear-phase FIR filter by the window method.
  * @example
  * ```ts
  * import { firwin } from 'omai-engine/signal'
@@ -170,6 +171,7 @@ export interface Firwin2Options {
  * @returns The taps `[numtaps]`.
  * @throws OmaiError with code `value` for invalid frequencies or gains impossible for the filter type.
  * @concept fir-design
+ * @index function A linear-phase FIR filter by frequency sampling.
  * @example
  * ```ts
  * import { firwin2 } from 'omai-engine/signal'
@@ -253,6 +255,7 @@ export interface RemezOptions {
  * @returns The taps `[numtaps]`.
  * @throws OmaiError with code `convergence` when the exchange does not converge.
  * @concept fir-design
+ * @index function The equiripple minimax FIR filter by the Parks-McClellan algorithm.
  * @example
  * ```ts
  * import { remez } from 'omai-engine/signal'

@@ -221,6 +221,7 @@ export interface CopKMeansVerbs {
  * may contradict each other) is placed where it breaks the fewest constraints rather than failing, unless `strict`;
  * the constraints the result breaks are in the parameters.
  *
+ * @index estimator k-means under must-link and cannot-link constraints.
  * @example
  * ```ts
  * import { copKMeans } from 'omai-engine/cluster'

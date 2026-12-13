@@ -43,6 +43,7 @@ export interface GrabCutState {
  * @param options - Components, smoothness weight and key.
  * @returns The algorithm (stopping when the mask stops changing).
  * @concept graph-cuts
+ * @index algorithm GrabCut segmentation.
  * @example
  * ```ts
  * import { grabCutAlgorithm } from 'omai-engine/vision'
@@ -170,6 +171,7 @@ export function grabCutAlgorithm(
  * @param options - GrabCut's options, iterations (default 5) and tracing.
  * @returns The foreground mask `[H, W]`.
  * @concept graph-cuts
+ * @index function Segment the object in a rectangle by GrabCut.
  * @example
  * ```ts
  * import { grabCut } from 'omai-engine/vision'

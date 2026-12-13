@@ -172,6 +172,7 @@ import {
  * Every dataset generator of this area by name, the catalogue that `makeFromRecipe` looks generators up in and that
  * documentation and controls are built from.
  *
+ * @index table Every dataset generator in the registry.
  * @example
  * ```ts
  * import { makeFromRecipe } from 'omai-engine/data'

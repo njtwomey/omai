@@ -532,6 +532,7 @@ const targetLike = (t: Value, shapeOf: Value): Value => reshape(t, shapeOf.shape
  * penalised least-squares fit of `gam`; with `{ kind: 'learnable' }` knots the knots move to where the curve needs them.
  *
  * @concept additive-models
+ * @index estimator Additive network regression trained by gradient descent.
  * @example
  * ```ts
  * import { additiveRegressor } from 'omai-engine/gam'
@@ -569,6 +570,7 @@ export const additiveRegressor: AdditiveNetEstimator<AdditiveNetHyper> = additiv
  * cross-entropy with the smoothness penalty on every class's splines.
  *
  * @concept additive-models
+ * @index estimator Additive network classifier: one shape function per feature.
  * @example
  * ```ts
  * import { additiveClassifier } from 'omai-engine/gam'
@@ -603,6 +605,7 @@ export const additiveClassifier: AdditiveNetEstimator<AdditiveNetHyper> = additi
  * fitted value predicts the mean, and `predictDistribution` the distribution of each row.
  *
  * @concept distributional-regression
+ * @index estimator Additive network for every parameter of a distribution (GAMLSS).
  * @example
  * ```ts
  * import { additiveDistribution } from 'omai-engine/gam'

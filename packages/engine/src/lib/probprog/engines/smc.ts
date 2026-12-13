@@ -105,6 +105,7 @@ function normalise(lw: Tensor): Tensor {
  * @returns The algorithm.
  * @throws OmaiError with code `value` when the program has no markov loop or latent sites outside it.
  * @concept sequential-monte-carlo
+ * @index algorithm Particle filter over a program's Markov loop.
  * @example
  * ```ts
  * import { markov, observe, particleFilterAlgorithm, sample } from 'omai-engine/probprog'

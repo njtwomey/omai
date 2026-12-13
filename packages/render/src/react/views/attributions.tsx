@@ -40,6 +40,7 @@ function shownRows(record: FeatureAttributions, max: number): number {
  *
  * @param props - The record, the row, how many features, the playback rate, and the figure settings.
  * @returns The figure, with its player when the record has convergence.
+ * @index function React component: one prediction's attributions as a waterfall.
  */
 export function WaterfallView(
   props: RecordViewProps<FeatureAttributions> &
@@ -65,6 +66,7 @@ export function WaterfallView(
  *
  * @param props - The record, how many features, and the figure settings.
  * @returns The figure.
+ * @index function React component: attributions over many rows as a beeswarm.
  */
 export function BeeswarmView(
   props: RecordViewProps<FeatureAttributions> & { readonly maxFeatures?: number },
@@ -87,6 +89,7 @@ export function BeeswarmView(
  *
  * @param props - The record, how many features, and the figure settings.
  * @returns The figure.
+ * @index function React component: mean absolute attribution per feature.
  */
 export function AttributionBarView(
   props: RecordViewProps<FeatureAttributions> & { readonly maxFeatures?: number },
@@ -110,6 +113,7 @@ export function AttributionBarView(
  *
  * @param props - The record, the feature and the colouring feature, and the figure settings.
  * @returns The figure.
+ * @index function React component: SHAP dependence scatter.
  */
 export function DependenceScatterView(
   props: RecordViewProps<FeatureAttributions> & Omit<DependenceScatterOptions, 'mode' | 'figure'>,
@@ -149,6 +153,7 @@ export function AttributionView(props: RecordViewProps<FeatureAttributions> & Pl
  *
  * @param props - The record, how many features, and the figure settings.
  * @returns The figure.
+ * @index function React component: feature importances with spread.
  */
 export function ImportanceView(props: RecordViewProps<Importances> & { readonly maxFeatures?: number }): ReactElement {
   const { record, maxFeatures } = props
@@ -169,6 +174,7 @@ export function ImportanceView(props: RecordViewProps<Importances> & { readonly 
  *
  * @param props - The record (with an image layout), the row, and the figure settings.
  * @returns The figure.
+ * @index function React component: image beside its attribution map.
  */
 export function AttributionImageView(
   props: RecordViewProps<FeatureAttributions> & { readonly row?: number },
@@ -187,6 +193,7 @@ export function AttributionImageView(
  *
  * @param props - The record (features are tokens), the row, and the figure settings.
  * @returns The figure.
+ * @index function React component: text attributions highlighted per token.
  */
 export function TokenStripView(props: RecordViewProps<FeatureAttributions> & { readonly row?: number }): ReactElement {
   const { record, row } = props
@@ -204,6 +211,7 @@ export function TokenStripView(props: RecordViewProps<FeatureAttributions> & { r
  *
  * @param props - The record (features are time steps), the row, and the figure settings.
  * @returns The figure.
+ * @index function React component: time-series attributions.
  */
 export function AttributionSeriesView(
   props: RecordViewProps<FeatureAttributions> & { readonly row?: number },
@@ -223,6 +231,7 @@ export function AttributionSeriesView(
  *
  * @param props - The record, the row, and the figure settings.
  * @returns The figure.
+ * @index function React component: force plot of one prediction.
  */
 export function ForcePlotView(props: RecordViewProps<FeatureAttributions> & { readonly row?: number }): ReactElement {
   const { record, row } = props

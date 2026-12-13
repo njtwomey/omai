@@ -281,6 +281,7 @@ export interface ConicOptions extends Partial<Omit<RunOptions, 'maxSteps' | 'sta
  * @returns The algorithm.
  * @concept interior-point-methods
  * @reference S. Boyd and L. Vandenberghe, Convex Optimization (2004), chapter 11.
+ * @index algorithm Barrier method for conic programs.
  * @example
  * ```ts
  * import { conicBarrierAlgorithm } from 'omai-engine/optim'

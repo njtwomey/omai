@@ -80,6 +80,7 @@ export interface OffPolicyPredictionState {
  * @returns The agent; its estimates are `state.V`.
  * @throws OmaiError with code `value` for a behaviour that gives an action probability 0 that the target takes.
  * @concept off-policy-learning
+ * @index agent Off-policy Monte Carlo evaluation by importance sampling.
  * @example
  * ```ts
  * import { offPolicyMonteCarloPrediction } from 'omai-engine/agents'
@@ -205,6 +206,7 @@ export interface OffPolicyControlState {
  * @param options - The behaviour policy, weighting, discount, initial values and observation coding.
  * @returns The agent; it acts by the behaviour policy and its `greedy` action is the target's.
  * @concept off-policy-learning
+ * @index agent Off-policy Monte Carlo control.
  * @example
  * ```ts
  * import { offPolicyMonteCarloControl } from 'omai-engine/agents'

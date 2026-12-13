@@ -55,6 +55,7 @@ function independent(rows: readonly Float64Array[], basis: Float64Array[]): bool
  * @param options - Tolerance and feasible start.
  * @returns The algorithm.
  * @concept quadratic-programming
+ * @index algorithm Active-set quadratic programming.
  * @example
  * ```ts
  * import { qpActiveSetAlgorithm, qpArrays } from 'omai-engine/optim'

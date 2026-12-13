@@ -235,6 +235,7 @@ export function parseval(x: ComplexLike): { readonly time: Value; readonly frequ
  * @param axis - Axis (default -1).
  * @returns The analytic signal; its imaginary part is the Hilbert transform.
  * @concept analytic-signal
+ * @index function The analytic signal x + i H[x].
  * @example
  * ```ts
  * import { hilbert } from 'omai-engine/signal'
@@ -283,6 +284,7 @@ export function hilbertTransform(x: TensorLike, axis = -1): Value {
  * @param axis - Axis (default -1).
  * @returns The envelope.
  * @concept analytic-signal
+ * @index function The amplitude envelope |x + i H[x]| of a real signal.
  * @example
  * ```ts
  * import { envelope } from 'omai-engine/signal'

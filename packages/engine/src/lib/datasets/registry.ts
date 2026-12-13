@@ -114,6 +114,7 @@ export interface GeneratorEntryTags extends Partial<Omit<DatasetTags, 'kind' | '
  * @param tags - The title, the modality and any other tags.
  * @returns The entry.
  * @concept datasets
+ * @index function Make a dataset registry entry from a generator.
  * @example
  * ```ts
  * import { generatorEntry, moons } from 'omai-engine/datasets'
@@ -159,6 +160,7 @@ function isGenerated(value: Dataset | Generated): value is Generated {
  * @param tags - The title, description, kind, modality and provenance.
  * @returns The entry.
  * @concept datasets
+ * @index function Make a registry entry for a bundled dataset.
  * @example
  * ```ts
  * import { iris, vendoredEntry } from 'omai-engine/datasets'
@@ -196,6 +198,7 @@ export interface RemoteEntryTags extends Omit<DatasetTags, 'real'> {
  * @param tags - The title, description, kind, modality and provenance.
  * @returns The entry.
  * @concept datasets
+ * @index function Make a registry entry for a pinned remote dataset.
  * @example
  * ```ts
  * import { californiaHousing, remoteEntry } from 'omai-engine/datasets'
@@ -279,6 +282,7 @@ export function whereDatasets(reg: DatasetRegistry, query: DatasetQuery = {}): D
  * @returns The extended registry.
  * @throws OmaiError with code `value` for a generator entry whose kind is not its generator's, or a name added twice.
  * @concept datasets
+ * @index function A dataset registry with more entries.
  * @example
  * ```ts
  * import { datasetRegistry, generatorEntry, moons, registerDatasets, whereDatasets } from 'omai-engine/datasets'
@@ -308,6 +312,7 @@ export function registerDatasets(reg: DatasetRegistry, entries: readonly Dataset
  * @param name - The entry's name.
  * @returns The entry, or `undefined` when nothing of that name is registered.
  * @concept datasets
+ * @index function Look up a dataset registry entry by name.
  * @example
  * ```ts
  * import { datasetRegistry, findDataset } from 'omai-engine/datasets'
@@ -362,6 +367,7 @@ export function loadDataset(entry: DatasetEntry, options: GenerateOptions = {}):
  * @returns The data with its truth (empty for real data).
  * @throws OmaiError with code `value` when a download fails or its checksum differs.
  * @concept datasets
+ * @index function Make, load or fetch a registry entry's data.
  * @example
  * ```ts
  * import { lookup } from 'omai-engine/base'

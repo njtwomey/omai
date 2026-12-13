@@ -525,6 +525,7 @@ export function pipeline(
  *
  * @param steps - The steps.
  * @returns The pipeline.
+ * @index estimator Pipeline from unnamed steps.
  * @example
  * ```ts
  * import { makePipeline } from 'omai-engine/learn'
@@ -570,6 +571,7 @@ function scaled(m: MatrixView, w: number | undefined): MatrixView {
  * @param transformers - Named transformers (`'drop'` to disable one).
  * @param options - Weights by name.
  * @returns The estimator.
+ * @index estimator Concatenate the outputs of several transformers.
  * @example
  * ```ts
  * import { featureUnion } from 'omai-engine/learn'
@@ -819,6 +821,7 @@ export interface TransformedTargetHyper {
  * @param hyper - The regressor and the transformer or functions.
  * @returns The estimator.
  * @throws OmaiError with code `value` when the inverse does not invert.
+ * @index estimator Regression on a transformed target.
  * @example
  * ```ts
  * import { transformedTargetRegressor, defineEstimator } from 'omai-engine/learn'

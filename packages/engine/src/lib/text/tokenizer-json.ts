@@ -321,6 +321,7 @@ function padding(x: unknown): PaddingOptions | undefined {
  * @throws OmaiError with code `schema` for malformed input and `not-implemented` for components not supported
  * (the Precompiled normaliser, UnicodeScripts).
  * @concept tokenizer-pipeline
+ * @index function Load an HF tokenizers tokenizer.json.
  * @example
  * ```ts
  * import { loadTokenizer, encode } from 'omai-engine/text'

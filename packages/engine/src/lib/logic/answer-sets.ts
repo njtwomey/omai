@@ -277,6 +277,7 @@ function stableMachine(p: NormalProgram, options: StableModelOptions): Algorithm
  * @returns The algorithm.
  * @throws OmaiError with code `value` (on init) when there are more negated atoms than `maxGuessAtoms`.
  * @concept answer-set-programming
+ * @index algorithm Stable models of a logic program.
  * @example
  * ```ts
  * import { normalProgram, stableModelsAlgorithm } from 'omai-engine/logic'

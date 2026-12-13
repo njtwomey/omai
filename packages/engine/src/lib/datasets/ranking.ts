@@ -52,6 +52,7 @@ function dotRow(a: Float64Array, i: number, b: Float64Array, j: number, rank: nu
  * random or more often for popular items and high ratings (missing not at random). The truth has the factors, the
  * biases and the full expected rating function.
  *
+ * @index dataset Ratings with low-rank truth.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -286,6 +287,7 @@ function clickKnobs(): DictSpace {
  * policy's probability of having placed that item at that position (estimated exactly for the top position, and by
  * Monte Carlo below it). The truth has every item's relevance and the examination probabilities.
  *
+ * @index dataset Click logs from a known logging policy.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -370,6 +372,7 @@ export const clickLogs: DatasetGenerator<InteractionData> = {
  * with gamma-distributed non-negative factors; zero counts are not logged, as in play counts or purchases. The truth
  * has the factors and the rate function.
  *
+ * @index dataset Implicit-feedback interaction counts.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -543,6 +546,7 @@ export async function parseMovieLens(bytes: Uint8Array): Promise<InteractionData
 /**
  * A small MovieLens (`ml-latest-small`, 978 kB) as a remote asset pinned by its SHA-256.
  *
+ * @index dataset Small MovieLens ratings.
  * @example
  * ```ts
  * import { movielensSmall } from 'omai-engine/datasets'

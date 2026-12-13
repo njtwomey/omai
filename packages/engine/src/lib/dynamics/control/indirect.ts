@@ -198,6 +198,7 @@ interface Shot {
  * @returns The algorithm; it converges when the residual is below the tolerance.
  * @throws OmaiError with code `value` when neither a target nor a terminal cost is given, or the guess has the wrong size.
  * @concept pontryagin-maximum-principle
+ * @index algorithm Optimal control by Pontryagin shooting.
  * @example
  * ```ts
  * import { doubleIntegratorEnergy, pontryaginAlgorithm } from 'omai-engine/dynamics/control'

@@ -28,6 +28,7 @@ export type SpecialisedPanelSpec = Extract<
  *
  * @param props - The session, the viewed step, the panel and the frame's title and file name.
  * @returns The figure.
+ * @index function React component: one specialised panel of a session.
  */
 export function SpecialisedPanel(props: {
   // biome-ignore lint/suspicious/noExplicitAny: the host is generic over methods

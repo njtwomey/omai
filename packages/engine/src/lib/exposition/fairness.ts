@@ -131,6 +131,7 @@ export interface GroupReport {
  * @returns The record.
  * @throws OmaiError `shape` when a per-group field does not have one entry per group, a table is not 2 by 2, or
  *   the rows' columns differ in length; `value` when the reference is not a group or `minSize` is below 1.
+ * @index function Record of per-group fairness rates.
  * @example
  * ```ts
  * import { groupReport, groupReportFromTables } from 'omai-engine/exposition'

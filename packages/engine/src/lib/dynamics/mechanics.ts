@@ -285,6 +285,7 @@ export function doublePendulumLagrangian(parameters: DoublePendulumParameters = 
  * @param parameters - Masses, lengths and gravity.
  * @returns The vector field.
  * @concept double-pendulum
+ * @index function Double pendulum equations of motion.
  * @example
  * ```ts
  * import { doublePendulumField } from 'omai-engine/dynamics'

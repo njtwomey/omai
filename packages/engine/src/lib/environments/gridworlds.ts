@@ -126,6 +126,7 @@ export function randomFrozenLakeMap(key: Key, size = 8, p = 0.8): string[] {
  * @param options - Map, slipperiness, success rate and reward schedule.
  * @param id - The environment id.
  * @returns The environment, with its `P` table as the model.
+ * @index function FrozenLake on a chosen map.
  * @example
  * ```ts
  * import { makeFrozenLake } from 'omai-engine/environments'
@@ -156,6 +157,7 @@ const frozenOptions = dict({
  * success rate and the reward schedule). `make` truncates at 100 steps.
  *
  * @concept environments
+ * @index structure FrozenLake 4 by 4.
  * @example
  * ```ts
  * import { frozenLake } from 'omai-engine/environments'
@@ -174,6 +176,7 @@ export const frozenLake: EnvDefinition<number, number, number> = {
  * FrozenLake8x8-v1 (gymnasium): the 8 x 8 slippery lake; `make` truncates at 200 steps.
  *
  * @concept environments
+ * @index structure FrozenLake 8 by 8.
  * @example
  * ```ts
  * import { frozenLake8x8 } from 'omai-engine/environments'
@@ -199,6 +202,7 @@ export const frozenLake8x8: EnvDefinition<number, number, number> = {
  * @param options - Slipperiness.
  * @param id - The environment id.
  * @returns The environment, with its `P` table as the model.
+ * @index function Cliff walking with chosen settings.
  * @example
  * ```ts
  * import { makeCliffWalking } from 'omai-engine/environments'
@@ -223,6 +227,7 @@ export function makeCliffWalking(
  * CliffWalking-v1 (gymnasium).
  *
  * @concept environments
+ * @index structure Cliff walking grid.
  * @example
  * ```ts
  * import { cliffWalking } from 'omai-engine/environments'
@@ -241,6 +246,7 @@ export const cliffWalking: EnvDefinition<number, number, number> = {
  * CliffWalkingSlippery-v1 (gymnasium): cliff walking where every move may slip sideways.
  *
  * @concept environments
+ * @index structure Slippery cliff walking grid.
  * @example
  * ```ts
  * import { cliffWalkingSlippery } from 'omai-engine/environments'
@@ -277,6 +283,7 @@ export interface GridWorldOptions {
  *
  * @param options - The map, rewards and slip probability.
  * @returns The environment, with its model.
+ * @index function Grid world drawn in ASCII.
  * @example
  * ```ts
  * import { makeGridWorld } from 'omai-engine/environments'
@@ -299,6 +306,7 @@ export function makeGridWorld(options: GridWorldOptions = {}): Env<number, numbe
  * GridWorld-v0: Russell and Norvig's 4 x 3 grid world (options set the map, rewards and slip).
  *
  * @concept environments
+ * @index structure The 4 by 3 grid world of Russell and Norvig.
  * @example
  * ```ts
  * import { gridWorld } from 'omai-engine/environments'
@@ -360,6 +368,7 @@ export function makeWindyGridWorld(options: WindyGridWorldOptions = {}): Env<num
  * WindyGridWorld-v0 (Sutton and Barto, Example 6.5; options for Exercises 6.9 and 6.10).
  *
  * @concept environments
+ * @index structure Windy grid world.
  * @example
  * ```ts
  * import { windyGridWorld } from 'omai-engine/environments'
@@ -467,6 +476,7 @@ export function makeKeyMaze(
  * KeyMaze-v0: a small maze with a key, a locked door and a trap.
  *
  * @concept environments
+ * @index structure Maze with a key, doors and traps.
  * @example
  * ```ts
  * import { keyMaze } from 'omai-engine/environments'
@@ -514,6 +524,7 @@ export function makeFourRooms(
  * FourRooms-v0 (Sutton, Precup and Singh 1999).
  *
  * @concept environments
+ * @index structure Four-rooms grid world.
  * @example
  * ```ts
  * import { fourRooms } from 'omai-engine/environments'

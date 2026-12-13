@@ -45,6 +45,7 @@ export interface ThresholdCounts {
  * @param options - posLabel and sample weights.
  * @returns The thresholds (decreasing) with true and false positives and negatives at each, as `[T]` tensors (was
  *   `number[]`).
+ * @index function The confusion counts of a binary scorer at every distinct score threshold.
  * @example
  * ```ts
  * import { confusionMatrixAtThresholds } from 'omai-engine/metrics'
@@ -85,6 +86,7 @@ export interface RocCurve {
  * @param options - posLabel, dropIntermediate (default true) and sample weights.
  * @returns The curve, `[T]` tensors (was `number[]`).
  * @concept roc-curve
+ * @index function The receiver operating characteristic curve.
  * @example
  * ```ts
  * import { rocCurve } from 'omai-engine/metrics'
@@ -108,6 +110,7 @@ export function rocCurve(
  * @param y - Ordinates: a vector.
  * @returns The area.
  * @throws OmaiError with code `value` when x is not monotonic, and `shape` unless both are vectors.
+ * @index function The area under a curve by the trapezoidal rule.
  * @example
  * ```ts
  * import { auc } from 'omai-engine/metrics'
@@ -268,6 +271,7 @@ export interface DetCurve {
  * @param options - posLabel, dropIntermediate (default false) and sample weights.
  * @returns The curve (FPR decreasing), `[T]` tensors (was `number[]`).
  * @throws OmaiError with code `value` when only one class is present.
+ * @index function The detection error tradeoff curve.
  * @example
  * ```ts
  * import { detCurve } from 'omai-engine/metrics'

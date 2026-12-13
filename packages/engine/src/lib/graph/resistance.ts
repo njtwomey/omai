@@ -56,6 +56,7 @@ function componentLaplacian(g: Graph, nodes: readonly number[], weighted: boolea
  * @returns The symmetric `n x n` matrix, zero on the diagonal.
  * @throws OmaiError with code `value` for a directed graph or a non-positive weight when weighted.
  * @concept effective-resistance
+ * @index function Effective resistance between all node pairs.
  * @example
  * ```ts
  * import { effectiveResistance, pathGraph } from 'omai-engine/graph'

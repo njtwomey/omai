@@ -95,6 +95,7 @@ export interface VjpOptions {
  * @throws OmaiError with code `value` when `f` returns something that is not a value or a pytree of values, `shape`
  *   or `dtype` when a cotangent does not match its output.
  * @concept reverse-mode-autodiff
+ * @index function Reverse-mode pullback.
  * @example
  * ```ts
  * import { vjp } from 'omai-engine/autodiff'
@@ -268,6 +269,7 @@ export function gradAndAux<P, A>(
  * @param options - `arena`: whether the call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns The output and its tangent.
  * @concept forward-mode-autodiff
+ * @index function Forward-mode derivative.
  * @example
  * ```ts
  * import { jvp } from 'omai-engine/autodiff'
@@ -336,6 +338,7 @@ function basisBatch(shape: readonly number[], dtype: Value['dtype']): Value {
  * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
  * @concept jacobian
+ * @index function Jacobian by reverse mode.
  * @example
  * ```ts
  * import { jacrev } from 'omai-engine/autodiff'
@@ -366,6 +369,7 @@ export function jacrev(f: (x: Value) => Value, options: ArenaOptions = {}): (x: 
  * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
  * @concept jacobian
+ * @index function Jacobian by forward mode.
  * @example
  * ```ts
  * import { jacfwd } from 'omai-engine/autodiff'
@@ -396,6 +400,7 @@ export function jacfwd(f: (x: Value) => Value, options: ArenaOptions = {}): (x: 
  * @param options - `arena`: whether a call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns A function returning the Jacobian with shape `[...outShape, ...inShape]`.
  * @concept jacobian
+ * @index function Jacobian of a function.
  * @example
  * ```ts
  * import { jacobian } from 'omai-engine/autodiff'
@@ -453,6 +458,7 @@ export function hessian(f: (x: Value) => Value, options: HessianOptions = {}): (
  * @param options - `arena`: whether the call may run inside an arena of small arrays (default true; see `inArena`).
  * @returns `H(x) v`.
  * @concept hessian
+ * @index function Hessian-vector product.
  * @example
  * ```ts
  * import { hvp } from 'omai-engine/autodiff'
@@ -497,6 +503,7 @@ export function vhp(f: (x: Value) => Value, x: TensorLike, v: TensorLike, option
  * @param x - The point.
  * @returns The output and `tangentAt(t)`.
  * @concept forward-mode-autodiff
+ * @index function A function's output and its linear map.
  * @example
  * ```ts
  * import { linearize } from 'omai-engine/autodiff'

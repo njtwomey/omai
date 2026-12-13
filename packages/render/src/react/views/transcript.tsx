@@ -19,6 +19,7 @@ const DEFAULTS = { width: 440, height: 320 } as const
  *
  * @param props - The record and the figure and frame settings.
  * @returns The figure.
+ * @index function React component: transcript with highlight.
  */
 export function TranscriptView(props: RecordViewProps<Transcript>): ReactElement {
   const { record } = props

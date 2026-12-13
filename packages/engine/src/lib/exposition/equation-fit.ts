@@ -65,6 +65,7 @@ export interface EquationFit {
  * @returns The record.
  * @throws OmaiError `shape` when `fit`, `truth` or the observations do not match the grid, or when the record has
  *   neither terms nor an expression; `value` when a coefficient is not finite.
+ * @index function Record of a fitted equation against truth.
  * @example
  * ```ts
  * import { equationFit } from 'omai-engine/exposition'

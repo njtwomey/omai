@@ -589,6 +589,7 @@ function unflatten<D>(
  * @throws OmaiError with code `value` when there is nothing to integrate, or `not-implemented` for discrete and
  *   Gaussian E-steps together.
  * @concept expectation-maximisation
+ * @index algorithm Expectation maximisation for probabilistic programs.
  * @example
  * ```ts
  * import { emAlgorithm, observe, param, plate, sample } from 'omai-engine/probprog'

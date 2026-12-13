@@ -40,6 +40,7 @@ function gaussianClasses(
  * coverages and accuracies and the exact posterior of the true class given a row of votes under conditionally
  * independent functions (Dawid-Skene), the target of label models.
  *
+ * @index dataset Weak-supervision votes with known accuracies.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -144,6 +145,7 @@ export const labellingFunctions: DatasetGenerator<ClassificationData> = {
  * random workers. Interactions are (worker, item, given label). The truth has every item's class, every worker's
  * confusion matrix and the exact posterior of each item's class given its labels.
  *
+ * @index dataset Crowdsourced labels with known annotator skill.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -252,6 +254,7 @@ export const crowdLabels: DatasetGenerator<InteractionData> = {
  * every negative. The target is the labelled indicator `s`; the truth has the true classes, the label frequency `c` and
  * the labelling propensity, so `p(y = 1 | x) = p(s = 1 | x) / c` can be checked under SCAR.
  *
+ * @index dataset Positive-unlabelled data.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -320,6 +323,7 @@ export const positiveUnlabelled: DatasetGenerator<ClassificationData> = {
  * feature so bags are more homogeneous), where only each bag's class proportions are observed. The labels in the
  * dataset are hidden (`-1`); the truth has the true labels, every row's bag and every bag's proportions.
  *
+ * @index dataset Bags with label proportions.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -384,6 +388,7 @@ export const labelProportionBags: DatasetGenerator<ClassificationData> = {
  * witness (a positive instance) and negative when it holds none. The dataset's target is the bag's label, repeated for
  * each of its instances; the truth has every instance's own label, the bag of every row and the bag labels.
  *
+ * @index dataset Multiple-instance bags.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'
@@ -454,6 +459,7 @@ export const multipleInstanceBags: DatasetGenerator<ClassificationData> = {
  * otherwise. At purity 1 the cluster assumption holds exactly (a classifier can propagate labels along clusters); lower
  * purity breaks it by a known amount. The truth has the clusters, the cluster-to-class map and the exact posterior.
  *
+ * @index dataset Data for semi-supervised cluster assumptions.
  * @example
  * ```ts
  * import { generate } from 'omai-engine/data'

@@ -129,6 +129,7 @@ export const bvpContract: Contract<BvpState, BvpPath> = defineContract({
  * (`failed`). Read the solution off the final state with {@link bvpSolution}.
  * @throws OmaiError with code `shape` or `value` for bad inputs.
  * @concept boundary-value-problem
+ * @index algorithm Boundary-value problem solver, stepped.
  * @example
  * ```ts
  * import { solveBvpAlgorithm } from 'omai-engine/dynamics/ode'
@@ -487,6 +488,7 @@ function shootingResult(s: SystemState, maxIterations: number, n: number, segmen
  * @param options - Integrator, tolerances and iteration cap.
  * @returns The algorithm.
  * @concept shooting-method
+ * @index algorithm Boundary-value problem by single shooting.
  * @example
  * ```ts
  * import { shootingOf, singleShootingAlgorithm } from 'omai-engine/dynamics/ode'
@@ -577,6 +579,7 @@ export function shooting(
  * @returns The algorithm.
  * @throws OmaiError with code `value` for fewer than two nodes or mismatched guesses.
  * @concept shooting-method
+ * @index algorithm Boundary-value problem by multiple shooting.
  * @example
  * ```ts
  * import { multipleShootingAlgorithm } from 'omai-engine/dynamics/ode'

@@ -56,6 +56,7 @@ export interface PopulationSteps {
  * @returns The record.
  * @throws OmaiError `shape` when the surface does not match its axes, a generation's points do not match its
  *   fitness, or a curve does not match the data's grid.
+ * @index function Record of a population over generations.
  * @example
  * ```ts
  * import { populationSteps } from 'omai-engine/exposition'

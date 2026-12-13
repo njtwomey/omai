@@ -24,6 +24,7 @@ const stateColour = (k: number): string => `tab${k % 10}`
  * @param record - The record.
  * @param options - Mode and figure.
  * @returns The ECharts option.
+ * @index function Hidden-state posteriors over a sequence as a state strip.
  * @example
  * ```ts
  * import { stateSequence } from 'omai-engine/exposition'

@@ -289,6 +289,7 @@ const EVIDENCE_SCHEMA: TraceSchema = channels({
  * @param evidence - The mass functions to combine, in order.
  * @param rule - `dempster` (default) or `yager`.
  * @returns The algorithm.
+ * @index algorithm Dempster-Shafer evidence combination.
  * @example
  * ```ts
  * import { evidenceAlgorithm, massFunction } from 'omai-engine/logic'

@@ -271,6 +271,7 @@ export function crossFitFolds(treatment: ArrayLike<number>, folds = 5, key: Key 
  * @param data - Covariates, treatment and outcome (the outcome is ignored).
  * @param options - The propensity learner, clipping and key.
  * @returns One propensity per unit.
+ * @index function The fitted propensity scores of every unit.
  * @example
  * ```ts
  * import { propensityScores } from 'omai-engine/causal'
@@ -385,6 +386,7 @@ export interface BalanceRow {
  * @param treatment - The 0/1 treatment.
  * @param weights - Unit weights (default all one).
  * @returns One row per covariate.
+ * @index function Standardised mean differences of every covariate before and after weighting.
  * @example
  * ```ts
  * import { balanceTable } from 'omai-engine/causal'

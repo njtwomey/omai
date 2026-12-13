@@ -119,6 +119,7 @@ export interface ImpactPolicy {
  * @param steps - The grid of selection rates searched (default 1001).
  * @returns Each policy's selection rates, changes and utility.
  * @concept algorithmic-fairness
+ * @index function Delayed impact of three lending policies.
  * @example
  * ```ts
  * import { delayedImpact } from 'omai-engine/fairness'
@@ -304,6 +305,7 @@ export interface LabelShiftSweep {
  * @returns The disparities at each base rate.
  * @throws OmaiError `value` when the group has only one class.
  * @concept algorithmic-fairness
+ * @index function Fairness under label shift.
  * @example
  * ```ts
  * import { labelShiftSweep } from 'omai-engine/fairness'

@@ -282,6 +282,7 @@ function checkMode(mode: PorterMode): void {
  * @returns The stem.
  * @throws OmaiError with code `value` for an unknown mode.
  * @concept stemming
+ * @index function The Porter stemmer exactly as nltk's PorterStemmer.
  * @example
  * ```ts
  * import { porterStem } from 'omai-engine/text'
@@ -449,6 +450,7 @@ const replaceSuffix = (s: string, suffix: string, by: string): string => cut(s, 
  * @param options - Stop words to leave unstemmed (default none, as nltk's default).
  * @returns The stem.
  * @concept stemming
+ * @index function The Snowball English stemmer exactly as nltk's SnowballStemmer('english').
  * @example
  * ```ts
  * import { snowballStem } from 'omai-engine/text'
