@@ -179,7 +179,6 @@ export function sparseJointProbabilities(
 /** The unnormalised Student-t kernel of the embedding, into `kern` `[n * n]` with a zero diagonal; returns its sum. */
 function studentKernel(y: Float64Array, n: number, k: number, dof: number, kern: Float64Array): number {
   const power = (dof + 1) / -2
-  const cauchy = dof === 1
   let total = 0
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
@@ -192,8 +191,7 @@ function studentKernel(y: Float64Array, n: number, k: number, dof: number, kern:
         const diff = (y[i * k + a] as number) - (y[j * k + a] as number)
         d2 += diff * diff
       }
-      // The power -1 is a division, which is much cheaper.
-      const v = cauchy ? 1 / (1 + d2) : (1 + d2 / dof) ** power
+      const v = (1 + d2 / dof) ** power
       kern[i * n + j] = v
       total += v
     }
