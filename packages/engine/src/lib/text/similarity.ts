@@ -88,6 +88,51 @@ export function editCounts<T>(reference: Sequence<T>, hypothesis: Sequence<T>): 
   return dpTable(reference, hypothesis, { kind: 'edit-counts' }).counts as EditCounts
 }
 
+/** One step of an alignment: a `hit`, a substitution, a deletion from the reference or an insertion in the hypothesis. */
+export interface EditOperation<T> {
+  readonly op: 'hit' | 'sub' | 'del' | 'ins'
+  /** The reference element (absent for an insertion). */
+  readonly ref?: T | string
+  /** The hypothesis element (absent for a deletion). */
+  readonly hyp?: T | string
+}
+
+/**
+ * The alignment behind {@link editCounts}, step by step from the start of the two sequences: rapidfuzz's
+ * tie-breaking, with the shared prefix and suffix as hits. The operations tally to the counts exactly.
+ *
+ * @param reference - The reference sequence.
+ * @param hypothesis - The hypothesis sequence.
+ * @returns The operations in order.
+ * @concept edit-distance
+ * @example
+ * ```ts
+ * import { editOperations } from 'omai-engine/text'
+ * editOperations(['the', 'cat', 'sat'], ['the', 'cat', 'sit', 'down']).map((o) => o.op) // => ['hit', 'hit', 'sub', 'ins']
+ * ```
+ */
+export function editOperations<T>(reference: Sequence<T>, hypothesis: Sequence<T>): EditOperation<T>[] {
+  const r = elements(reference)
+  const h = elements(hypothesis)
+  const { path, prefix, suffix } = dpTable(reference, hypothesis, { kind: 'edit-counts' })
+  const at = (s: readonly (T | string)[], i: number): T | string => s[i] as T | string
+  const hit = (i: number, j: number): EditOperation<T> => ({ op: 'hit', ref: at(r, i), hyp: at(h, j) })
+  const out: EditOperation<T>[] = []
+  for (let k = 0; k < prefix; k++) out.push(hit(k, k))
+  // The traceback runs from the corner of the middle table back to its origin.
+  for (let s = path.length - 1; s > 0; s--) {
+    const [i = 0, j = 0] = path[s - 1] ?? []
+    const [from = 0, to = 0] = path[s] ?? []
+    const a = at(r, prefix + from)
+    const b = at(h, prefix + to)
+    if (i > from && j > to) out.push({ op: a === b ? 'hit' : 'sub', ref: a, hyp: b })
+    else if (i > from) out.push({ op: 'del', ref: a })
+    else out.push({ op: 'ins', hyp: b })
+  }
+  for (let k = suffix; k > 0; k--) out.push(hit(r.length - k, h.length - k))
+  return out
+}
+
 /**
  * The Damerau-Levenshtein distance: edits plus transpositions of adjacent elements. `restricted: true` is the optimal
  * string alignment distance (no substring is edited twice; rapidfuzz's OSA), the default is the unrestricted distance

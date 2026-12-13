@@ -277,11 +277,17 @@ function bleuFrom(stats: readonly number[], order: number, options: BleuOptions)
   let bp = 1
   if (sysLen < refLen) bp = sysLen > 0 ? Math.exp(1 - refLen / sysLen) : 0
   const precisions = new Array<number>(order).fill(0)
+  // The clipped matches and n-gram counts of each order, before any smoothing changes them.
+  const counted = Object.fromEntries([
+    ...correct.map((c, i): [string, number] => [`matched${i + 1}`, c]),
+    ...totals.map((t, i): [string, number] => [`total${i + 1}`, t]),
+  ])
   const breakdown = (score: number): Readonly<Record<string, number>> => ({
     bp,
     sysLen,
     refLen,
     ...Object.fromEntries(precisions.map((p, i) => [`precision${i + 1}`, p])),
+    ...counted,
     score,
   })
   if (!correct.some((c) => c !== 0)) return metricResult('bleuScore', 0, sysLen, breakdown(0))
@@ -362,7 +368,8 @@ function corpusBleu(refs: (readonly string[])[], hyps: readonly string[], option
  * @param references - The references of each hypothesis (a string, or a list of strings).
  * @param hypotheses - The hypotheses.
  * @param options - Smoothing, maximum order, effective order, lowercasing and tokeniser.
- * @returns The score, with the brevity penalty, lengths and n-gram precisions in the breakdown.
+ * @returns The score, with the brevity penalty, lengths, n-gram precisions and the clipped matches and n-gram counts
+ * of each order (`matched1`, `total1`, …) in the breakdown.
  * @example
  * ```ts
  * import { bleuScore } from 'omai-engine/metrics'
@@ -485,7 +492,8 @@ function chrfF(stats: readonly number[], options: ChrfOptions): number {
  * @param references - The references of each hypothesis.
  * @param hypotheses - The hypotheses.
  * @param options - charOrder, wordOrder (2 for chrF++), beta, lowercase, whitespace, epsSmoothing.
- * @returns The score in [0, 100].
+ * @returns The score in [0, 100], with the precision and recall of each character order (`charPrecision1`,
+ * `charRecall1`, …, as fractions, 0 where there is no n-gram) and of each word order in the breakdown.
  * @example
  * ```ts
  * import { chrfScore } from 'omai-engine/metrics'
@@ -518,7 +526,17 @@ export const chrfScore: MetricFunction<[References, Texts, ChrfOptions?]> = defi
       }
       for (let k = 0; k < sums.length; k++) sums[k] = (sums[k] ?? 0) + (best[k] ?? 0)
     }
-    return metricResult('chrfScore', chrfF(sums, options), hyps.length)
+    const charOrder = options.charOrder ?? 6
+    const ratio = (a: number, b: number): number => (b > 0 ? a / b : 0)
+    const orders = Array.from({ length: order }, (_, k) => {
+      const [name, n] = k < charOrder ? ['char', k + 1] : ['word', k - charOrder + 1]
+      const [nh = 0, nr = 0, nm = 0] = sums.slice(3 * k, 3 * k + 3)
+      return [
+        [`${name}Precision${n}`, ratio(nm, nh)],
+        [`${name}Recall${n}`, ratio(nm, nr)],
+      ] as const
+    })
+    return metricResult('chrfScore', chrfF(sums, options), hyps.length, Object.fromEntries(orders.flat()))
   },
 )
 
@@ -648,6 +666,8 @@ interface Prf {
   readonly precision: number
   readonly recall: number
   readonly fmeasure: number
+  /** The counts behind them, summed over the pairs into the breakdown. */
+  readonly counts?: Readonly<Record<string, number>>
 }
 
 const fmeasure = (p: number, r: number): number => (p + r > 0 ? (2 * p * r) / (p + r) : 0)
@@ -663,6 +683,7 @@ function rougeResult(
   let p = 0
   let r = 0
   let f = 0
+  const counts: Record<string, number> = {}
   for (const [i, h] of hyps.entries()) {
     let best: Prf | undefined
     for (const ref of refs[i] ?? []) {
@@ -672,9 +693,10 @@ function rougeResult(
     p += best?.precision ?? 0
     r += best?.recall ?? 0
     f += best?.fmeasure ?? 0
+    for (const [key, value] of Object.entries(best?.counts ?? {})) counts[key] = (counts[key] ?? 0) + value
   }
   const n = hyps.length
-  return metricResult(name, f / n, n, { precision: p / n, recall: r / n, fmeasure: f / n })
+  return metricResult(name, f / n, n, { precision: p / n, recall: r / n, fmeasure: f / n, ...counts })
 }
 
 /**
@@ -684,7 +706,8 @@ function rougeResult(
  * @param references - The references of each hypothesis.
  * @param hypotheses - The hypotheses (summaries).
  * @param options - n (default 1) and an optional stemmer.
- * @returns The mean F-measure, with mean precision and recall in the breakdown.
+ * @returns The mean F-measure, with mean precision and recall in the breakdown, and `matches`, `hypothesisTotal`
+ * and `referenceTotal` summed over the pairs.
  * @example
  * ```ts
  * import { rougeN } from 'omai-engine/metrics'
@@ -701,7 +724,8 @@ export const rougeN: MetricFunction<[References, Texts, (RougeOptions & { readon
       const hits = overlap(t, h)
       const precision = hits / Math.max(total(h), 1)
       const recall = hits / Math.max(total(t), 1)
-      return { precision, recall, fmeasure: fmeasure(precision, recall) }
+      const counts = { matches: hits, hypothesisTotal: total(h), referenceTotal: total(t) }
+      return { precision, recall, fmeasure: fmeasure(precision, recall), counts }
     }),
 )
 
@@ -712,7 +736,8 @@ export const rougeN: MetricFunction<[References, Texts, (RougeOptions & { readon
  * @param references - The references of each hypothesis.
  * @param hypotheses - The hypotheses.
  * @param options - An optional stemmer.
- * @returns The mean F-measure, with mean precision and recall in the breakdown.
+ * @returns The mean F-measure, with mean precision and recall in the breakdown, and `lcs`, `hypothesisTotal` and
+ * `referenceTotal` summed over the pairs.
  * @example
  * ```ts
  * import { rougeL } from 'omai-engine/metrics'
@@ -725,11 +750,13 @@ export const rougeL: MetricFunction<[References, Texts, RougeOptions?]> = define
     rougeResult('rougeL', references, hypotheses, (ref, hyp) => {
       const t = rougeTokens(ref, options)
       const h = rougeTokens(hyp, options)
-      if (t.length === 0 || h.length === 0) return { precision: 0, recall: 0, fmeasure: 0 }
+      const lengths = { hypothesisTotal: h.length, referenceTotal: t.length }
+      if (t.length === 0 || h.length === 0)
+        return { precision: 0, recall: 0, fmeasure: 0, counts: { lcs: 0, ...lengths } }
       const lcs = lcsTable(t, h)[t.length]?.[h.length] ?? 0
       const precision = lcs / h.length
       const recall = lcs / t.length
-      return { precision, recall, fmeasure: fmeasure(precision, recall) }
+      return { precision, recall, fmeasure: fmeasure(precision, recall), counts: { lcs, ...lengths } }
     }),
 )
 
@@ -800,7 +827,8 @@ export const rougeLsum: MetricFunction<[References, Texts, RougeOptions?]> = def
       }
       const precision = hits / n
       const recall = hits / m
-      return { precision, recall, fmeasure: fmeasure(precision, recall) }
+      const counts = { matches: hits, hypothesisTotal: n, referenceTotal: m }
+      return { precision, recall, fmeasure: fmeasure(precision, recall), counts }
     }),
 )
 
