@@ -11,6 +11,7 @@ import { type Figure, figure as makeFigure, plotArea, type Rect } from '../figur
 import { type CellSpec, type GridSpec, layoutGrid, linkedGroups, sharedGroups } from '../figure/grid.ts'
 import { legibleRange, padRange, resolveLimits, unionRange } from '../figure/limits.ts'
 import { tokens } from '../theme/tokens.ts'
+import { legendWidth, textWidth } from './_header.ts'
 import { chartFrame, colourBarWidth, type Layer, logRange, type PlotOptions, panelParts } from './plot.ts'
 
 /** What one axes cell of a subplot grid draws: layers and per-panel axis options. */
@@ -200,14 +201,20 @@ export function subplots(
     xAxes.push(dropMax(parts.xAxis, touchingRight))
     yAxes.push(...parts.yAxis.map((a, i) => dropMax(a, i === 0 && touchingAbove)))
     const names = parts.legendNames
-    if (names.length > 0 && (options.legend ?? names.length > 1))
+    if (names.length > 0 && (options.legend ?? names.length > 1)) {
+      const title = po.title === undefined ? 0 : 1.06 * textWidth(po.title, fig.fontSize + 1) + 8
+      const clash = title + legendWidth(names, fig.fontSize) + 8 > rect.width
+      const room = (cell.row === 0 ? fig.padding.top : grid.hspace) >= 20
       legends.push({
         show: true,
         data: [...names],
-        // Above the panel, in its title's row, where there is room; else inside its top right corner.
-        top: (cell.row === 0 ? fig.padding.top : grid.hspace) >= 20 ? Math.max(0, rect.y - 18) : rect.y + 2,
+        // Above the panel, in its title's row, where there is room for both; else inside its top right corner, wrapped
+        // to the panel's width.
+        top: room && !clash ? Math.max(0, rect.y - 18) : rect.y + 2,
         right: fig.width - rect.x - rect.width + 4,
+        ...(clash ? { width: Math.max(40, rect.width - 8) } : {}),
       })
+    }
     series.push(...parts.series)
     visualMap.push(...parts.visualMap)
     for (const n of parts.legendNames) if (!legendNames.includes(n)) legendNames.push(n)

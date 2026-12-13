@@ -73,6 +73,38 @@ describe('DraggableLine span', () => {
   })
 })
 
+describe('DraggableLine on a log axis', () => {
+  // A vertical line at x = 5 over y from 1e-4 to 1 on a log scale: y = 0 has no pixel.
+  const linear = linearProjection({ x: [0, 10], y: [-4, 0], width: 200, height: 100 })
+  const log: typeof linear = {
+    ...linear,
+    toPixel: ([u, v]) => linear.toPixel([u, Math.log10(v)]),
+    toData: (p) => {
+      const [u, v] = linear.toData(p)
+      return [u, 10 ** v]
+    },
+  }
+
+  it('is drawn across the plotting box', () => {
+    const out = renderToString(
+      <InteractionOverlay projection={log} width={200} height={100}>
+        <DraggableLine axis="x" value={5} onChange={() => undefined} />
+      </InteractionOverlay>,
+    )
+    expect(out).toMatch(/y1="0"[^>]*y2="100"|y2="100"[^>]*y1="0"/)
+  })
+
+  it('keeps the handle of a vertical line inside the box, below its top edge', () => {
+    const out = renderToString(
+      <InteractionOverlay projection={log} width={200} height={100}>
+        <DraggableLine axis="x" value={5} onChange={() => undefined} />
+      </InteractionOverlay>,
+    )
+    // The bar is 20 tall, so its centre sits 10 below the top of the box.
+    expect(out).toContain('translate(100, 10)')
+  })
+})
+
 describe('DraggableLine label', () => {
   it('sits right of a vertical line, and flips to its left when it would run off the overlay', () => {
     const near = renderToString(

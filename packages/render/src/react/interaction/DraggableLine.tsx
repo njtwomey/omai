@@ -93,7 +93,10 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
     // The plotting box when the projection knows it (so the line stops at the axes, not through the labels), else the whole overlay.
     const box = projection.rect
     const [x0, y0, x1, y1] = box ? [box.x, box.y, box.x + box.width, box.y + box.height] : [0, 0, width, height]
-    const p = at(0)
+    // Only the line's own coordinate is projected; the other just has to be on its axis (0 has no pixel on a log axis),
+    // so it is read from the middle of the box.
+    const inside = box ? projection.toData([(x0 + x1) / 2, (y0 + y1) / 2])[vertical ? 1 : 0] : 0
+    const p = at(Number.isFinite(inside) ? inside : 0)
     a = vertical ? [p[0], y0] : [x0, p[1]]
     b = vertical ? [p[0], y1] : [x1, p[1]]
   } else {
@@ -101,7 +104,14 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
     b = at(span[1])
   }
   if (![...a, ...b].every(Number.isFinite)) return null
-  const top: readonly [number, number] = vertical ? (a[1] < b[1] ? a : b) : a[0] > b[0] ? a : b
+  const end: readonly [number, number] = vertical ? (a[1] < b[1] ? a : b) : a[0] > b[0] ? a : b
+  const shape = props.handleShape ?? props.handle?.shape ?? 'bar'
+  const size = props.handleSize ?? props.handle?.size ?? 10
+  // A vertical line's handle stays inside the plotting box: centred on the box's top edge, half of it would cover the
+  // chart's title. (A bar stands twice as tall as its size.)
+  const half = shape === 'bar' ? size : size / 2
+  const box = projection.rect
+  const top: readonly [number, number] = vertical && box ? [end[0], Math.max(end[1], box.y + half)] : end
   const move = (e: { readonly clientX: number; readonly clientY: number }): void => {
     const d = dataOf(e)
     const v = vertical ? d[0] : d[1]
@@ -177,8 +187,8 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
       />
       <g transform={`translate(${top[0]}, ${top[1]})`}>
         <Handle
-          shape={props.handleShape ?? props.handle?.shape ?? 'bar'}
-          size={props.handleSize ?? props.handle?.size ?? 10}
+          shape={shape}
+          size={size}
           vertical={vertical}
           fill={handleFillOf(props.handleFill ?? (props.handle?.fill === 'solid' ? 'solid' : 'bg'), colour)}
           stroke={colour}

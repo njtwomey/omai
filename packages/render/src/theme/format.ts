@@ -51,7 +51,8 @@ export function formatNumber(value: number, options: FormatOptions = {}): string
 }
 
 /**
- * Format a tick on a log axis: `10⁻³` rather than 0.001 at powers of ten, {@link formatNumber} between them.
+ * Format a tick on a log axis: `10⁻³` rather than 0.001 at powers of ten, {@link formatNumber} between them, with a
+ * whole number below 100000 written in full.
  *
  * @param value - A positive number.
  * @returns The label.
@@ -61,12 +62,14 @@ export function formatNumber(value: number, options: FormatOptions = {}): string
  * formatPower(0.001) // => '10⁻³'
  * formatPower(1) // => '1'
  * formatPower(30) // => '30'
+ * formatPower(65536) // => '65536'
  * ```
  */
 export function formatPower(value: number): string {
   if (!(value > 0)) return formatNumber(value)
   const e = Math.round(Math.log10(value))
-  if (!(Math.abs(value - 10 ** e) <= 1e-9 * 10 ** e)) return formatNumber(value)
+  if (!(Math.abs(value - 10 ** e) <= 1e-9 * 10 ** e))
+    return formatNumber(value, Number.isInteger(value) ? { digits: 6 } : {})
   if (e === 0) return '1'
   if (e === 1) return '10'
   const digits = [...String(Math.abs(e))].map((d) => SUPERSCRIPT[Number(d)]).join('')

@@ -336,10 +336,17 @@ export function posteriorPairsView(record: PosteriorPairs, options: PairsViewOpt
   const series = option['series'] as { name?: string }[]
   const has = (n: string): boolean => series.some((s) => s.name === n)
   const legendNames = [...shown.map(({ m }) => m.name), 'divergent', record.referenceLabel].filter(has)
-  const frameLegend = chartFrame({ ...fig, mode }, { legendNames })['legend'] as object
+  const frameLegend = chartFrame({ ...fig, mode }, { legendNames })['legend'] as { readonly top?: number }
   return {
     ...option,
-    legend: { ...frameLegend, show: true, top: 4, data: legendNames, selectedMode: false },
+    // Below a figure's title the legend keeps the row the frame gave it.
+    legend: {
+      ...frameLegend,
+      show: true,
+      top: Math.max(4, frameLegend.top ?? 0),
+      data: legendNames,
+      selectedMode: false,
+    },
     graphic: [...((option['graphic'] as unknown[] | undefined) ?? []), ...text],
     ...ariaOf(
       `Pair plot of ${labels.join(', ')} for ${shown.map(({ m }) => m.name).join(', ')} at step ${short(cursor)}${record.methods.some((m) => m.numDivergent > 0) ? ', divergent transitions marked' : ''}`,

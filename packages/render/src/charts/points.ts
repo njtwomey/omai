@@ -231,6 +231,8 @@ export function rug(
   const series = {
     type: 'custom',
     name: options.name ?? '__rug',
+    // The legend's swatch takes the series colour: without one a named rug is shown in the next palette colour.
+    color: colour,
     data: v.map((u) => [u]),
     encode: axis === 'x' ? { x: 0 } : { y: 0 },
     renderItem: (

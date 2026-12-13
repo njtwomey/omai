@@ -15,6 +15,7 @@ import { axisStyle, baseOption } from '../theme/echarts.ts'
 import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { atMode } from './_mode.ts'
+import { headerLayout } from './_header.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
@@ -197,6 +198,36 @@ function linearTicks(
   return { splitNumber, showMinLabel: onTick(r[0]), showMaxLabel: onTick(r[1]) }
 }
 
+// The end labels of a log axis: shown where the end is a decade, or far enough from the nearest decade inside the range
+// for the two labels not to collide.
+function logEnds(
+  r: Range,
+  pixels: number,
+  dim: 'x' | 'y',
+  fontSize: number,
+): { readonly showMinLabel: boolean; readonly showMaxLabel: boolean } {
+  const [lo, hi] = [Math.log10(r[0]), Math.log10(r[1])]
+  const perDecade = pixels / Math.max(1e-12, hi - lo)
+  const room = dim === 'x' ? fontSize * 4 : fontSize * 2
+  const first = Math.ceil(lo - 1e-9)
+  const last = Math.floor(hi + 1e-9)
+  const shows = (end: number, decade: number): boolean => {
+    const apart = Math.abs(end - decade)
+    return first > last || apart < 1e-9 || apart * perDecade >= room
+  }
+  return { showMinLabel: shows(lo, first), showMaxLabel: shows(hi, last) }
+}
+
+// The ticks of a value axis with a given step: the multiples of the step inside the range, not the range's low end plus
+// multiples of it (ECharts' reading of `interval`). Undefined when the step would make more ticks than can be drawn.
+function stepTicks(r: Range, step: number): number[] | undefined {
+  if (!(step > 0)) return undefined
+  const first = Math.ceil(r[0] / step - 1e-9)
+  const count = Math.floor(r[1] / step + 1e-9) - first + 1
+  if (!(count >= 1 && count <= 1000)) return undefined
+  return Array.from({ length: count }, (_, i) => Number(((first + i) * step).toPrecision(12)))
+}
+
 /**
  * The range of a log axis under a limit policy: padding and `nice` (whole decades) work on the logarithms, and a fitted
  * range (auto or expand) ends on 1, 2 or 5 times a power of ten. Non-positive values are ignored.
@@ -344,6 +375,10 @@ export function panelParts(
         ? linearTicks(r, dim === 'x' ? rect.width : rect.height, dim, fontSize)
         : undefined
     const tick = spec?.ticks
+    const pixels = dim === 'x' ? rect.width : rect.height
+    const ends = r !== undefined && scale === 'log' ? logEnds(r, pixels, dim, fontSize) : undefined
+    const step = scale === 'linear' && typeof tick?.interval === 'number' ? tick.interval : undefined
+    const at = r === undefined || step === undefined ? undefined : stepTicks(r, step)
     const colours = dim === 'x' ? labelColours.x : labelColours.y
     return {
       ...style,
@@ -355,6 +390,7 @@ export function panelParts(
       ...(r === undefined ? {} : { min: r[0], max: r[1] }),
       ...(ticks === undefined ? {} : { splitNumber: ticks.splitNumber }),
       ...(typeof tick?.interval === 'number' && scale !== 'category' ? { interval: tick.interval } : {}),
+      ...(at === undefined ? {} : { axisTick: { ...style.axisTick, customValues: at } }),
       ...(spec?.inverse === true ? { inverse: true } : {}),
       ...(scale === 'log' ? { logBase: 10 } : {}),
       nameGap: dim === 'x' ? style.nameGap : Math.round(style.nameGap * 1.5),
@@ -363,6 +399,8 @@ export function panelParts(
         ...style.axisLabel,
         show,
         ...(ticks === undefined ? {} : { showMinLabel: ticks.showMinLabel, showMaxLabel: ticks.showMaxLabel }),
+        ...(ends ?? {}),
+        ...(at === undefined ? {} : { customValues: at, showMinLabel: true, showMaxLabel: true }),
         ...(scale === 'category' || scale === 'time' ? {} : { formatter: formatter(spec, scale) }),
         ...(tick?.fontSize === undefined ? {} : { fontSize: tick.fontSize }),
         ...(tick?.fontFamily === undefined ? {} : { fontFamily: tick.fontFamily }),
@@ -520,6 +558,7 @@ export function chartFrame(
   const showLegend = options.legend ?? names.length > 1
   const tooltip = options.tooltip ?? 'item'
   const title = options.title ?? fig.title
+  const header = showLegend ? headerLayout(fig, title, names) : { top: 0 }
   return {
     ...base,
     ...(title === undefined
@@ -532,7 +571,13 @@ export function chartFrame(
             textStyle: { fontSize: fig.fontSize + 2, fontWeight: 600, color: t.fg },
           },
         }),
-    legend: { ...base.legend, show: showLegend && names.length > 0, data: [...names], right: fig.padding.right },
+    legend: {
+      ...base.legend,
+      show: showLegend && names.length > 0,
+      data: [...names],
+      right: fig.padding.right,
+      ...(header.legendTop === undefined ? {} : { top: header.legendTop }),
+    },
     tooltip:
       tooltip === false
         ? { show: false }
@@ -576,7 +621,8 @@ export function colourBarWidth(layers: readonly Layer[], fontSize: number): numb
   return width
 }
 
-// What `cartesian` and `plotRectOf` share: the figure (its top padding grown for a legend that wraps) and the parts.
+// What `cartesian` and `plotRectOf` share: the figure (its top padding grown for a legend that wraps or that goes below
+// the title) and the parts.
 function layout(
   layers: readonly Layer[],
   options: PlotOptions,
@@ -590,12 +636,18 @@ function layout(
   }
   let fig = given
   let parts = panelParts(layers, { ...options, mode, fontSize: fig.fontSize }, rectOf(fig), 0, 0, 0)
-  // A legend too long for one line wraps; the plot area gives way beneath it, a line of type for each extra row.
+  // The plot area gives way to a legend that does not fit on one line. With a title, a legend that does not fit beside
+  // it has rows of its own below; without one, a long legend wraps, a line of type for each extra row.
   if (options.legend ?? parts.legendNames.length > 1) {
-    const need = parts.legendNames.reduce((w, n) => w + n.length * fig.fontSize * 0.62 + 44, 0)
-    const rows = Math.max(1, Math.ceil(need / Math.max(1, fig.width - fig.padding.left - fig.padding.right)))
-    if (rows > 1) {
-      fig = { ...fig, padding: { ...fig.padding, top: fig.padding.top + (rows - 1) * (fig.fontSize + 9) } }
+    let top = fig.padding.top
+    const title = options.title ?? fig.title
+    if (title === undefined) {
+      const need = parts.legendNames.reduce((w, n) => w + n.length * fig.fontSize * 0.62 + 44, 0)
+      const rows = Math.max(1, Math.ceil(need / Math.max(1, fig.width - fig.padding.left - fig.padding.right)))
+      top += (rows - 1) * (fig.fontSize + 9)
+    } else top = Math.max(top, headerLayout(fig, title, parts.legendNames).top)
+    if (top > fig.padding.top) {
+      fig = { ...fig, padding: { ...fig.padding, top } }
       parts = panelParts(layers, { ...options, mode, fontSize: fig.fontSize }, rectOf(fig), 0, 0, 0)
     }
   }

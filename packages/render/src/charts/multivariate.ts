@@ -15,6 +15,7 @@ import { categoricalColour, colourScale, sequentialRamp } from '../theme/palette
 import { type ColourMode, tokens } from '../theme/tokens.ts'
 import { histogram } from './bars.ts'
 import { type Panel, subplotRects, subplots } from './compose.ts'
+import { type Header, headerLayout } from './_header.ts'
 import { chartFrame } from './plot.ts'
 import { points } from './points.ts'
 
@@ -155,12 +156,23 @@ export interface ParallelLayout {
   readonly ranges: readonly Range[]
 }
 
+// Where the title and the legend of groups put a parallel-coordinates chart's legend, and the room they take.
+function parallelHeader(
+  data: Table,
+  options: Pick<ParallelOptions, 'title' | 'legend' | 'colourBy'>,
+  fig: Figure,
+): Header {
+  const byColumn = options.colourBy !== undefined && data.columns.includes(options.colourBy)
+  const names = data.groups === undefined || byColumn ? [] : groupOrder(data).map((g) => groupName(data, g))
+  return (options.legend ?? names.length > 1) ? headerLayout(fig, options.title ?? fig.title, names) : { top: 0 }
+}
+
 /**
  * The placement of a parallel-coordinates chart's axes in its figure (as {@link parallelCoordinates} draws them), for
  * overlays and annotations.
  *
  * @param data - The table.
- * @param options - The figure and fixed ranges.
+ * @param options - The figure, fixed ranges, and the title, legend and colouring that decide the room above the axes.
  * @returns The plotting box, each axis's x and each axis's range.
  * @index function The placement of a parallel-coordinates chart's axes in its figure.
  * @example
@@ -173,12 +185,14 @@ export interface ParallelLayout {
  */
 export function parallelLayout(
   data: Table,
-  options: Pick<ParallelOptions, 'figure' | 'ranges' | 'legend'> = {},
+  options: Pick<ParallelOptions, 'figure' | 'ranges' | 'legend' | 'title' | 'colourBy'> = {},
 ): ParallelLayout {
   const fig = options.figure ?? makeFigure()
   const left = 48
   const right = 48
-  const top = 58
+  // Room for the axis names above the axes, below the title and the legend.
+  const header = parallelHeader(data, options, fig)
+  const top = header.legendTop === undefined ? 58 : header.top + 30
   const bottom = 28
   const width = Math.max(10, fig.width - left - right)
   const height = Math.max(10, fig.height - top - bottom)
@@ -227,6 +241,7 @@ export function parallelCoordinates(table: Table, options: ParallelOptions = {})
   const mode = options.mode ?? fig.mode
   const t = tokens(mode)
   const layout = parallelLayout(data, { ...options, figure: fig })
+  const header = parallelHeader(data, options, fig)
   const brush = options.brush ?? {}
   const brushed = Object.keys(brush).some((c) => data.columns.includes(c))
   const kept = new Set(brushed ? brushRows(data, brush) : data.rows.map((_, i) => i))
@@ -313,7 +328,7 @@ export function parallelCoordinates(table: Table, options: ParallelOptions = {})
   }
   const option: Record<string, unknown> = {
     ...frame,
-    legend: { ...(frame['legend'] as object), top: 4 },
+    ...(header.legendTop === undefined ? { legend: { ...(frame['legend'] as object), top: 4 } } : {}),
     parallel: {
       left: layout.left,
       top: layout.top,
@@ -400,14 +415,15 @@ export function radarChart(series: readonly RadarSeries[], options: RadarOptions
       tooltip: 'item',
     },
   )
-  const radius = Math.max(20, Math.min(fig.width, fig.height - 56) / 2 - 44)
+  const head = headerLayout(fig, options.title ?? fig.title, legendNames)
+  const radius = Math.max(20, Math.min(fig.width, fig.height - Math.max(56, head.top + 32)) / 2 - 44)
   const option: Record<string, unknown> = {
     ...frame,
-    legend: { ...(frame['legend'] as object), top: 4 },
+    ...(head.legendTop === undefined ? { legend: { ...(frame['legend'] as object), top: 4 } } : {}),
     radar: {
       indicator,
       shape: options.shape ?? 'polygon',
-      center: [fig.width / 2, (fig.height + 24) / 2],
+      center: [fig.width / 2, (fig.height + Math.max(24, head.top)) / 2],
       radius,
       axisName: { color: t.fg, fontSize: fig.fontSize, fontFamily: t.font },
       axisLine: { lineStyle: { color: t.grid } },
@@ -549,6 +565,10 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
   const selected = options.selection === undefined ? undefined : new Set(options.selection)
   const inGroup = (i: number, g: string | number): boolean => g === '__all' || data.groups?.[i] === g
   const size = options.size ?? 5
+  const groups = order.filter((g) => g !== '__all').map((g) => groupName(data, g))
+  // A legend that goes below the title needs room above the top row of panels.
+  const header = groups.length > 1 ? headerLayout(fig, options.title ?? fig.title, groups) : { top: 0 }
+  const framed = header.top > fig.padding.top ? { ...fig, padding: { ...fig.padding, top: header.top } } : fig
   const panels: Record<string, Panel> = {}
   for (const c of grid.cells) {
     const xr = ranges[c.col] as Range
@@ -627,14 +647,14 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
     panels[c.id] = { layers: [points(sets, { mode })], options: outer }
   }
   const option = subplots(grid, panels, {
-    figure: { ...fig, mode },
+    figure: { ...framed, mode },
     mode,
     tooltip: false,
     legend: false,
     ...(options.title === undefined ? {} : { title: options.title }),
   }) as Record<string, unknown>
   // Column names inside the diagonal panels, and a legend of the groups at the top.
-  const rects = subplotRects(grid, panels, fig)
+  const rects = subplotRects(grid, panels, framed)
   const names = data.columns.map((name, j) => {
     const r = rects[`r${j}c${j}`] as Rect
     return {
@@ -646,7 +666,6 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
       style: { text: name, fill: t.fg, font: `600 ${fig.fontSize}px ${t.font}` },
     }
   })
-  const groups = order.filter((g) => g !== '__all').map((g) => groupName(data, g))
   // A group with no selected rows has no series; an empty one keeps it in the legend.
   const series = option['series'] as Record<string, unknown>[]
   const missing = groups.flatMap((name) =>
@@ -672,7 +691,7 @@ export function scatterMatrix(data: Table, options: ScatterMatrixOptions = {}): 
           legend: {
             ...(chartFrame({ ...fig, mode }, { legendNames: groups })['legend'] as object),
             show: true,
-            top: 4,
+            top: Math.max(4, header.legendTop ?? 0),
             data: groups,
           },
         }

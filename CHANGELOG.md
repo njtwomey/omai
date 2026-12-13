@@ -3,6 +3,13 @@
 Versions are released in lockstep for omai-engine, omai-render and omai-meta. Up to 0.1.3 the packages were published as
 mdml-engine, mdml-render and mdml-meta.
 
+## 0.1.17
+
+Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine
+items.
+- Fixed in omai-render: a chart title is no longer drawn under its legend (a legend that does not fit beside the title goes on rows below it); `ticks.interval` on a value axis puts ticks at multiples of the step, not at the axis minimum plus multiples; a `DraggableLine` is drawn on a log axis; a named `rug` has a legend swatch in its own colour; the ends of a log axis are labelled only where they do not collide with the decades, and whole numbers there are written in full.
+- Changed layout to note: `referenceLines` labels sit inside the plot (`labelPosition: 'end'` gives the old place); a vertical `DraggableLine`'s handle sits inside the plotting box; a chart whose legend moves below its title has a shorter plot.
+
 ## 0.1.16
 
 Fixes, options, a few missing methods and some speed for the ml-concepts site (the open items after its switch to 0.1.15).

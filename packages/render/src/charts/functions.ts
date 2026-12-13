@@ -395,8 +395,10 @@ export function taylor(
  * thresholds, targets), with optional labels.
  *
  * @param lines - `x` and `y` values, each a number or `{ value, label }`.
- * @param options - Colour (default `muted`), dash (default dashed), label size (default the figure's type size) and
- * colour mode.
+ * @param options - Colour (default `muted`), dash (default dashed), label size (default the figure's type size),
+ * `labelPosition` and colour mode. A label sits inside the plot at its line's far end: above a horizontal line and,
+ * reading upwards, beside a vertical one. `'end'` puts it past the end of the line, outside the plotting box, where
+ * only a short label fits.
  * @returns The layer (it does not affect the axis ranges).
  * @index function Reference lines across the whole plot.
  * @example
@@ -416,6 +418,8 @@ export function referenceLines(
     readonly mode?: ColourMode
     /** Label size in pixels (default the figure's type size). */
     readonly fontSize?: number
+    /** Where the labels sit (default `insideEndTop`). */
+    readonly labelPosition?: 'insideEndTop' | 'insideStartTop' | 'insideEndBottom' | 'insideStartBottom' | 'end'
   } = {},
 ): Layer {
   if (isModeless(options)) return deferMode((mode) => referenceLines(lines, { ...options, mode }))
@@ -431,6 +435,7 @@ export function referenceLines(
           : {
               show: true,
               formatter: label,
+              position: options.labelPosition ?? 'insideEndTop',
               color: colour,
               ...(options.fontSize === undefined ? {} : { fontSize: options.fontSize }),
             },
