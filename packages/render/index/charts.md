@@ -86,7 +86,7 @@ ECharts option builders. Start from a finished chart (`lineChart`, `scatterChart
 - function `tangentLine`: The tangent line of a function at a point. `src/charts/functions.ts:214` `omai-render/charts`
 - function `taylor`: Taylor polynomial of a function about a point. `src/charts/functions.ts:370` `omai-render/charts`
 - function `treemapChart`: Treemap. `src/charts/hierarchies.ts:47` `omai-render/charts`
-- function `typesetOption`: Set TeX in a live chart's text: `typesetOption(option)`, done by `Chart`. `src/charts/typeset.ts:337` `omai-render/charts`
+- function `typesetOption`: Set TeX in a live chart's text: `typesetOption(option)`, done by `Chart`. `src/charts/typeset.ts:353` `omai-render/charts`
 - function `vectorField`: Arrows of a vector field: `vectorField(fieldArrows(f, { x, y }))`. `src/charts/fields.ts:341` `omai-render/charts`
 - function `violinPlot`: Violin plot. `src/charts/distributions.ts:362` `omai-render/charts`
 - function `waterfallChart`: Waterfall chart of a running total. `src/charts/bars.ts:534` `omai-render/charts`

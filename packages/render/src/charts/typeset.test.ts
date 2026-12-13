@@ -35,7 +35,9 @@ describe('typesetOption', () => {
     expect(set.xAxis[0]?.name).toBe('{mi|x}{mi_d|i}')
     expect(set.series[0]?.name).toBe(gamma)
     expect(set.legend.formatter(gamma)).toBe('weight {mi|γ}{mi_d|I}')
-    expect(set.tooltip.formatter([{ seriesName: gamma, value: [0, 1] }])).toContain('<i>γ</i><sub><i>I</i></sub>')
+    const tip = set.tooltip.formatter([{ seriesName: gamma, value: [7, 3], encode: { x: [0], y: [1] }, axisDim: 'x' }])
+    expect(tip).toContain('<i>γ</i><sub><i>I</i></sub>')
+    expect(tip).toContain('<b>3</b>')
   })
 })
 

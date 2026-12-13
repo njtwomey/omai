@@ -203,11 +203,26 @@ function series(spec: Dict, ctx: Context): Dict {
   })
 }
 
+// The numbers a tooltip row shows: as ECharts does for a point on a plane, the one along the value axis (x, or the
+// axis pointer's own, is left out).
+function valuesOf(p: Dict): readonly unknown[] {
+  const value = p['value']
+  const encode = p['encode']
+  if (Array.isArray(value) && isDict(encode)) {
+    const across = list(encode[p['axisDim'] === 'y' ? 'x' : 'y'])
+    if (across.length > 0) return across.map((i) => value[i as number])
+  }
+  return list(value)
+}
+
 // The tooltip of a chart whose names hold maths: ECharts would print their TeX, so the rows are written here.
 function tooltip(spec: Dict): Dict {
   if (spec['formatter'] !== undefined) return spec
   const value = spec['valueFormatter'] as ((v: unknown) => string) | undefined
-  const shown = (v: unknown): string => escapeHtml(value === undefined ? String(v) : value(v))
+  const shown = (v: unknown): string =>
+    v === null || (typeof v === 'number' && Number.isNaN(v))
+      ? '-'
+      : escapeHtml(value === undefined ? String(v) : value(v))
   return {
     ...spec,
     formatter: (params: unknown): string => {
@@ -215,15 +230,16 @@ function tooltip(spec: Dict): Dict {
       const grouped = Array.isArray(params)
       const head = grouped ? mathsHtml(String(items[0]?.['axisValueLabel'] ?? items[0]?.['name'] ?? '')) : ''
       const rows = items.map((p) => {
+        // ECharts names an unnamed series with a NUL in it; names beginning `__` are the builders' own.
         const names = [String(p['seriesName'] ?? ''), grouped ? '' : String(p['name'] ?? '')]
-          .filter((n) => n !== '' && !n.startsWith('__') && !n.startsWith('series'))
+          .filter((n) => n !== '' && !n.startsWith('__') && !n.includes(String.fromCharCode(0)))
           .map(mathsHtml)
           .join('<br/>')
-        const v = p['value']
-        const values = v === undefined ? '' : list(v).map(shown).join(', ')
-        return `${String(p['marker'] ?? '')}${names} <b style="float:right;margin-left:16px">${values}</b>`
+        const values = valuesOf(p).map(shown).join(', ')
+        const name = `<span>${String(p['marker'] ?? '')}${names}</span>`
+        return `<div style="display:flex;justify-content:space-between;gap:16px">${name}<b>${values}</b></div>`
       })
-      return [head, ...rows].filter((r) => r !== '').join('<br/>')
+      return (head === '' ? '' : `<div>${head}</div>`) + rows.join('')
     },
   }
 }
