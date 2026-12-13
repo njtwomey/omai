@@ -21,6 +21,10 @@ export type EmbeddingParams = {
   readonly data: number[][]
   /** The quantity the method optimises (stress, divergence, cross-entropy, error). */
   readonly objective: number
+  /** The eigenvalues of the kept coordinates, in their order (spectral and diffusion maps). */
+  readonly eigenvalues?: number[]
+  /** The eigenvectors before their scaling by the eigenvalues, [n, k] (diffusion maps: the embedding is λᵗ ψ). */
+  readonly psi?: number[][]
 }
 
 /** The verbs of a fitted embedding. */
