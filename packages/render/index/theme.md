@@ -13,7 +13,7 @@ The look of every figure: light and dark design tokens (`tokens`, `cssText`), ca
 - function `divergingRamp`: Diverging blue-to-red colour ramp. `src/theme/palettes.ts:100` `omai-render/theme`
 - function `echartsTheme`: ECharts theme of a light or dark mode. `src/theme/echarts.ts:97` `omai-render/theme`
 - function `formatNumber`: Format a number for axes and readouts: `formatNumber(Math.PI, { digits: 2 })`. `src/theme/format.ts:37` `omai-render/theme`
-- function `niceTicks`: Nice tick positions for a linear axis. `src/theme/format.ts:187` `omai-render/theme`
+- function `niceTicks`: Nice tick positions for a linear axis. `src/theme/format.ts:190` `omai-render/theme`
 - function `sequentialRamp`: Colours of a sequential ramp: `sequentialRamp('viridis', 'dark')`. `src/theme/palettes.ts:74` `omai-render/theme`
 - function `simulateColourVision`: Simulate a colour-vision deficiency. `src/theme/palettes.ts:348` `omai-render/theme`
 - function `tokens`: Light and dark design tokens: `tokens('dark').bg`. `src/theme/tokens.ts:75` `omai-render/theme`

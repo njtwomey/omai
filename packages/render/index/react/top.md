@@ -5,16 +5,17 @@
 Part of [react](../react.md).
 
 - function `ActiveProvider`: React component: switch computing and playback of everything below on or off: `<ActiveProvider active={shown}>` `src/react/active.tsx:28` `omai-render/react`
-- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:148` `omai-render/react`
+- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:152` `omai-render/react`
 - function `ContingencyTable`: React component: confusion matrix with margins and rates: `<ContingencyTable table={cm} positive={1} />` `src/react/ContingencyTable.tsx:86` `omai-render/react`
-- function `Controls`: React component: a wrapping row of controls: `<Controls><NumberField .../><Toggle .../></Controls>` `src/react/FigureParts.tsx:183` `omai-render/react`
+- function `Controls`: React component: a wrapping row of controls: `<Controls><NumberField .../><Toggle .../></Controls>` `src/react/FigureParts.tsx:186` `omai-render/react`
 - function `Derivation`: React component: aligned derivation steps with notes: `<Derivation steps={steps} />` `src/react/MathView.tsx:118` `omai-render/react`
 - function `Equation`: React component: an equation that re-typesets as values change: `<Equation>{eq}</Equation>` `src/react/MathView.tsx:90` `omai-render/react`
-- function `FigureFrame`: React component: wrap a chart with expand and export: `<FigureFrame title="Loss"><Chart option={o} /></FigureFrame>` `src/react/FigureFrame.tsx:356` `omai-render/react`
+- function `FigureFrame`: React component: wrap a chart with expand and export: `<FigureFrame title="Loss"><Chart option={o} /></FigureFrame>` `src/react/FigureFrame.tsx:357` `omai-render/react`
 - function `FigureGrid`: React component: charts and text on a grid: `<FigureGrid grid={g} panels={p} />` `src/react/FigureGrid.tsx:78` `omai-render/react`
+- function `MathText`: React component: a label with inline TeX: `<MathText>weight $\\gamma_I$</MathText>` `src/react/MathText.tsx:17` `omai-render/react`
 - function `PixelRatioProvider`: React component: set the pixel ratio magnification of the charts below: `<PixelRatioProvider ratio={1.6}>` `src/react/pixel-ratio.tsx:28` `omai-render/react`
-- function `Player`: React component: play, step and scrub a playback controller: `<Player controller={c} />` `src/react/Player.tsx:96` `omai-render/react`
-- function `Readouts`: React component: label and value pairs as a dl: `<Readouts items={...} />` `src/react/FigureParts.tsx:57` `omai-render/react`
+- function `Player`: React component: play, step and scrub a playback controller: `<Player controller={c} />` `src/react/Player.tsx:97` `omai-render/react`
+- function `Readouts`: React component: label and value pairs as a dl: `<Readouts items={...} />` `src/react/FigureParts.tsx:58` `omai-render/react`
 - function `ResponsiveChart`: React component: chart built for its container's width: `<ResponsiveChart build={(fig) => option} />` `src/react/ResponsiveChart.tsx:111` `omai-render/react`
 - function `Scene3DView`: React component: a 3-D scene you orbit by dragging: `<Scene3DView scene={scene3d} />` `src/react/Scene3DView.tsx:35` `omai-render/react`
 - function `SceneFrame`: React component: a Scene in a frame with expand and export: `<SceneFrame scene={scene} />` `src/react/SceneFrame.tsx:55` `omai-render/react`
@@ -28,7 +29,7 @@ Part of [react](../react.md).
 - function `useActive`: React hook: whether the figures here may compute and play: `useActive()` `src/react/active.tsx:41` `omai-render/react`
 - function `useChartTheme`: React hook: ECharts theme of the current mode. `src/react/theme.tsx:279` `omai-render/react`
 - function `useColourMode`: React hook: the colour mode figures draw in, light or dark: `useColourMode()` `src/react/theme.tsx:237` `omai-render/react`
-- function `useFrameSize`: React hook: size of the enclosing figure frame. `src/react/FigureFrame.tsx:59` `omai-render/react`
+- function `useFrameSize`: React hook: size of the enclosing figure frame. `src/react/FigureFrame.tsx:60` `omai-render/react`
 - function `useHeldRange`: React hook: an axis range that holds still while the data change. `src/react/held.ts:55` `omai-render/react`
 - function `useJob`: React hook: a staged heavy computation with progress, started when active: `useJob({ stages, inputs, active })` `src/react/useJob.ts:258` `omai-render/react`
 - function `useLiveRun`: React hook: step an Algorithm live while it plays: `useLiveRun(algorithm, { maxSteps: 200 })` `src/react/usePlayback.ts:346` `omai-render/react`

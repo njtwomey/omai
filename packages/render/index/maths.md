@@ -4,9 +4,13 @@
 
 Mathematics on the page: TeX typesetting through KaTeX with one shared macro registry (`texToHtml`, `macros`), live equations whose values follow the controls (`tex`, `bindTex`), and derivations set as aligned steps with notes (`derivationTex`).
 
+- function `inline.ts` (file): Open for TeX in chart and control labels: `mathRuns`, `plainText`, `hasMaths`. `src/maths/inline.ts:1` `omai-render/maths`
+
 - function `bindTex`: Fill a TeX template with live values: `bindTex('y = {{a}} x', { a: 2 })`. `src/maths/live.ts:121` `omai-render/maths`
 - function `derivationTex`: Derivation steps as one aligned TeX block. `src/maths/derivations.ts:66` `omai-render/maths`
+- function `mathRuns`: TeX in a label as styled runs: `mathRuns('$\\gamma_I$')`. `src/maths/inline.ts:300` `omai-render/maths`
 - function `numberTex`: A number as TeX. `src/maths/live.ts:74` `omai-render/maths`
+- function `plainText`: A label with TeX as plain Unicode: `plainText('$x_i^2$')`. `src/maths/inline.ts:343` `omai-render/maths`
 - function `tex`: Template tag for TeX with live values. `src/maths/live.ts:40` `omai-render/maths`
 - function `texExtent`: Pixel size of typeset TeX. `src/maths/tex.ts:277` `omai-render/maths`
 - function `texRenderer`: Cached KaTeX typesetter. `src/maths/tex.ts:84` `omai-render/maths`

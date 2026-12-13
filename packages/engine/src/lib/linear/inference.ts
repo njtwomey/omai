@@ -21,10 +21,14 @@ export type CovarianceType = 'nonrobust' | 'HC0' | 'HC1' | 'HC2' | 'HC3'
 
 const scalar = (v: Parameters<typeof toFlat>[0]): number => toFlat(primalOf(v))[0] ?? Number.NaN
 
-/** (A^T W A)^{-1}, by a pseudo-inverse when singular. */
+/**
+ * (A^T W A)^{-1}, by a pseudo-inverse when singular. All NaN when the weighted Gram matrix is not finite (the working
+ * weights of a fit that ran off to infinity overflow).
+ */
 function bread(a: Float64Array, n: number, p: number, w: ArrayLike<number>): Float64Array {
   // Every entry is its own sum (the two triangles differ in the last bit), as the covariance has always been formed.
   const g = weightedGram(a, n, p, w, { triangle: 'both' })
+  if (!g.every(Number.isFinite)) return new Float64Array(p * p).fill(Number.NaN)
   const t = matrixTensor(g, p, p)
   try {
     const out = Float64Array.from(toFlat(primalOf(inv(t))))
@@ -77,7 +81,7 @@ export function waldTable(
  * @param workingWeights - The IRLS weights at the solution (the prior weights for least squares).
  * @param scale - The dispersion phi.
  * @param fitIntercept - Whether the model has an intercept.
- * @returns The covariance, row-major.
+ * @returns The covariance, row-major; all NaN when the weights are not finite.
  */
 export function glmCovariance(
   design: Design,

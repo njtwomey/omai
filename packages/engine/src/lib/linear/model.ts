@@ -260,10 +260,16 @@ export function fitLinear(
   const names = [...featureNamesOf(data, raw.x.d), ...(h.fitIntercept ? ['intercept'] : [])]
   const estimates = [...coef, ...(h.fitIntercept ? [solution.intercept] : [])]
   let table: CoefficientTable
+  let ranOff = false
   if (h.alpha === 0 && !dropped && h.positive !== true && design.x.n > p) {
     const working = toFlat(primalOf(family.irlsWeights(mu, link, vectorTensor(design.w))))
     const cov = glmCovariance(design, working, scale, h.fitIntercept)
-    table = waldTable(names, estimates, cov, family.name === 'gaussian' ? { df: dfResid } : {})
+    // A fit that ran off to infinity (separable classes) has no covariance: it keeps its estimates alone, and is not
+    // converged whatever its deviance did, since no finite maximum exists.
+    ranOff = !cov.every(Number.isFinite)
+    table = ranOff
+      ? coefficientTable({ names, estimates })
+      : waldTable(names, estimates, cov, family.name === 'gaussian' ? { df: dfResid } : {})
   } else table = coefficientTable({ names, estimates })
   return {
     params: {
@@ -273,7 +279,7 @@ export function fitLinear(
       solver: solution.solver,
       reason: chosen.reason,
       iterations: solution.iterations,
-      converged: solution.converged,
+      converged: solution.converged && !ranOff,
       objective: solution.objective,
     },
     solution: dropped || shift !== undefined ? { ...solution, coef: Float64Array.from(coef) } : solution,

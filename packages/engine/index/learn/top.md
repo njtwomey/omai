@@ -36,7 +36,7 @@ Part of [learn](../learn.md).
 - estimator `bayesByBackpropClassifier`: Bayes by Backprop classification network: mean-field weights, categorical ELBO. `src/lib/learn/bayes-by-backprop.ts:483` `omai-engine/learn`
 - estimator `bayesByBackpropRegressor`: Bayes by Backprop regression network: mean-field weights, ELBO, local reparameterisation or flipout. `src/lib/learn/bayes-by-backprop.ts:469` `omai-engine/learn`
 - estimator `binaryRelevance`: Multilabel: one classifier per label. `src/lib/learn/multilabel.ts:44` `omai-engine/learn`
-- estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:730` `omai-engine/learn`
+- estimator `calibratedClassifierCV`: Calibrate a classifier's probabilities by cross-validation. `src/lib/learn/calibration.ts:742` `omai-engine/learn`
 - estimator `classifierChain`: Multilabel: a chain of classifiers over the labels. `src/lib/learn/multilabel.ts:71` `omai-engine/learn`
 - estimator `coTeaching`: Noisy-label training with two models that teach each other. `src/lib/learn/noisy-labels.ts:287` `omai-engine/learn`
 - estimator `coTraining`: Semi-supervised co-training over two feature views. `src/lib/learn/semi-supervised.ts:644` `omai-engine/learn`

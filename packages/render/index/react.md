@@ -4,7 +4,7 @@
 
 React 19 bindings of omai-render. Figures: `Chart` (an ECharts option), `SceneView`, `Scene3DView` and `StructureView`, in a `FigureFrame` (fixed size, expand, export) or a `FigureGrid`; typeset and live maths (`Tex`, `Equation`, `Derivation`); `ContingencyTable` and `ThresholdExplorer`; playback (`usePlayback`, `useLiveRun` and the `Player` over their controller); the colour-mode theme (`ThemeProvider`, `useColourMode`) and the pixel ratio hosts magnify figures at (`PixelRatioProvider`). Subfolders: `session` (`useSession`, `SessionPlayer`, `SessionPanels`: run a method live and draw it), `controls` (inputs and controls generated from a `Space`), `interaction` (draggable overlays on a figure) and `views` (`ExpositionView` and one view per exposition record kind).
 
-201 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+202 entries, too many for one page, so this one has the names by folder and file. For a line on each,
 with its `path:line`, open the page linked under the folder, or search that page for the name.
 
 ## react
@@ -16,6 +16,7 @@ Files in `src/react/`; import from `omai-render/react`. One line per name: [reac
 - `FigureFrame.tsx`: `FigureFrame`, `useFrameSize`
 - `FigureGrid.tsx`: `FigureGrid`
 - `FigureParts.tsx`: `Controls`, `Readouts`
+- `MathText.tsx`: `MathText`
 - `MathView.tsx`: `Derivation`, `Equation`, `Tex`
 - `Player.tsx`: `Player`
 - `ResponsiveChart.tsx`: `ResponsiveChart`

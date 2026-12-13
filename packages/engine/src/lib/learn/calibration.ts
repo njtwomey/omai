@@ -167,6 +167,17 @@ export function isotonicCalibration(
 /** Parameters of a Platt map p = 1 / (1 + exp(a s + b)). */
 export type PlattParams = { readonly a: number; readonly b: number }
 
+/** Options of {@link plattScaling}. */
+export interface PlattOptions extends CalibratorOptions {
+  /**
+   * What the map is fitted to: `'platt'` (the default), Platt's smoothed targets (n+ + 1) / (n+ + 2) and
+   * 1 / (n- + 2), with n+ and n- the summed weights; `'labels'`, the 0/1 labels themselves (the plain maximum
+   * likelihood fit of logistic calibration, which does not depend on the scale of the weights). Separable classes
+   * have no finite maximum: with `'labels'` the steep map the iteration reached is returned.
+   */
+  readonly targets?: 'platt' | 'labels'
+}
+
 /** Newton's method for a weighted logistic fit of targets t on features (with an intercept as the last column). */
 function logisticNewton(
   features: readonly Float64Array[],
@@ -208,12 +219,13 @@ function logisticNewton(
 
 /**
  * Platt scaling (Platt 1999; sklearn's sigmoid calibration): p = 1 / (1 + exp(a s + b)) fitted by maximum likelihood
- * to Platt's smoothed targets (n+ + 1) / (n+ + 2) and 1 / (n- + 2), which keep the map away from 0 and 1. Solved by
- * Newton's method (a convex problem; sklearn uses L-BFGS-B, so the two agree to its tolerance).
+ * to Platt's smoothed targets (n+ + 1) / (n+ + 2) and 1 / (n- + 2), which keep the map away from 0 and 1, or with
+ * `targets: 'labels'` to the labels themselves. Solved by Newton's method (a convex problem; sklearn uses L-BFGS-B, so
+ * the two agree to its tolerance).
  *
  * @param scores - Classifier scores `[n]`.
  * @param labels - Binary labels `[n]`.
- * @param options - Sample weights.
+ * @param options - Sample weights and the targets.
  * @returns The calibrator, with `a` and `b` in its parameters.
  * @concept probability-calibration
  * @example
@@ -226,7 +238,7 @@ function logisticNewton(
 export function plattScaling(
   scores: TensorLike,
   labels: TensorLike,
-  options: CalibratorOptions = {},
+  options: PlattOptions = {},
 ): Calibrator & { readonly params: PlattParams } {
   const s = vector(scores, 'plattScaling')
   const y = binaryTargets(labels, s.length, 'plattScaling')
@@ -237,7 +249,7 @@ export function plattScaling(
     if (v > 0) prior1 += w[i] ?? 0
     else prior0 += w[i] ?? 0
   })
-  const t = y.map((v) => (v > 0 ? (prior1 + 1) / (prior1 + 2) : 1 / (prior0 + 2)))
+  const t = options.targets === 'labels' ? y : y.map((v) => (v > 0 ? (prior1 + 1) / (prior1 + 2) : 1 / (prior0 + 2)))
   // Fit p = sigmoidOf(-(a s + b)) as a logistic model in (-s, -1).
   const [na = 0, nb = 0] = logisticNewton(
     [s.map((v) => -v), new Float64Array(s.length).fill(-1)],
