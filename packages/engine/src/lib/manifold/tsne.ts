@@ -176,10 +176,34 @@ export function sparseJointProbabilities(
   return { p: { n, indptr, indices, values }, sigmas: beta.map((b) => Math.sqrt(1 / (2 * b))) }
 }
 
+/** The unnormalised Student-t kernel of the embedding, into `kern` `[n * n]` with a zero diagonal; returns its sum. */
+function studentKernel(y: Float64Array, n: number, k: number, dof: number, kern: Float64Array): number {
+  const power = (dof + 1) / -2
+  const cauchy = dof === 1
+  let total = 0
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      if (i === j) {
+        kern[i * n + j] = 0
+        continue
+      }
+      let d2 = 0
+      for (let a = 0; a < k; a++) {
+        const diff = (y[i * k + a] as number) - (y[j * k + a] as number)
+        d2 += diff * diff
+      }
+      // The power -1 is a division, which is much cheaper.
+      const v = cauchy ? 1 / (1 + d2) : (1 + d2 / dof) ** power
+      kern[i * n + j] = v
+      total += v
+    }
+  return total
+}
+
 /**
  * The exact KL divergence and gradient on flat buffers: `p` `[n * n]` row-major, `y` `[n * k]`, the gradient written into
- * `grad` `[n * k]` (unless it is undefined: the divergence alone) and the Student-t kernel into `kern` `[n * n]` (scratch,
- * reused across iterations). The gradient uses `exaggeration` times p (early exaggeration) while the divergence is of p
+ * `grad` `[n * k]` (unless it is undefined: the divergence alone), given the Student-t kernel of `y` and its sum from
+ * {@link studentKernel}. With `divergence` false only the gradient is computed. The gradient uses `exaggeration` times p (early exaggeration) while the divergence is of p
  * itself. Sums run in the order of sklearn's `_kl_divergence`.
  */
 function klAndGradient(
@@ -190,40 +214,25 @@ function klAndGradient(
   dof: number,
   exaggeration: number,
   kern: Float64Array,
+  total: number,
   grad: Float64Array | undefined,
+  divergence = true,
 ): number {
-  const power = (dof + 1) / -2
-  let total = 0
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      if (i === j) {
-        kern[i * n + j] = 0
-        continue
-      }
-      let d2 = 0
-      for (let a = 0; a < k; a++) {
-        const diff = (y[i * k + a] ?? 0) - (y[j * k + a] ?? 0)
-        d2 += diff * diff
-      }
-      const v = (1 + d2 / dof) ** power
-      kern[i * n + j] = v
-      total += v
-    }
   let kl = 0
   grad?.fill(0)
   const c = (2 * (dof + 1)) / dof
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
       if (i === j) continue
-      const kij = kern[i * n + j] ?? 0
+      const kij = kern[i * n + j] as number
       const q = Math.max(kij / total, MACHINE_EPSILON)
-      const pij = p[i * n + j] ?? 0
-      kl += pij * Math.log(Math.max(pij, MACHINE_EPSILON) / q)
+      const pij = p[i * n + j] as number
+      if (divergence) kl += pij * Math.log(Math.max(pij, MACHINE_EPSILON) / q)
       if (grad === undefined) continue
       const coef = (exaggeration === 1 ? pij : pij * exaggeration) - q
       const ck = c * (coef * kij)
       for (let a = 0; a < k; a++)
-        grad[i * k + a] = (grad[i * k + a] ?? 0) + ck * ((y[i * k + a] ?? 0) - (y[j * k + a] ?? 0))
+        grad[i * k + a] = (grad[i * k + a] as number) + ck * ((y[i * k + a] as number) - (y[j * k + a] as number))
     }
   return kl
 }
@@ -250,16 +259,10 @@ export function tsneGradient(
   const n = y.length
   const k = y[0]?.length ?? 0
   const grad = new Float64Array(n * k)
-  const kl = klAndGradient(
-    Float64Array.from(p.flat()),
-    Float64Array.from(y.flat()),
-    n,
-    k,
-    dof,
-    1,
-    new Float64Array(n * n),
-    grad,
-  )
+  const flat = Float64Array.from(y.flat())
+  const kern = new Float64Array(n * n)
+  const total = studentKernel(flat, n, k, dof, kern)
+  const kl = klAndGradient(Float64Array.from(p.flat()), flat, n, k, dof, 1, kern, total, grad)
   return { kl, grad: Array.from({ length: n }, (_, i) => Array.from(grad.subarray(i * k, (i + 1) * k))) }
 }
 
@@ -498,12 +501,22 @@ export function tsneAlgorithm(
   const kern = new Float64Array(sparse ? 0 : n * n)
   const grad = new Float64Array(n * k)
   const y = new Float64Array(n * k)
-  const evaluate = (exaggeration: number, withGrad: boolean): number =>
-    pFlat === undefined
-      ? barnesHutKl(p as SparseRows, y, k, theta, exaggeration, withGrad ? grad : undefined)
-      : klAndGradient(pFlat, y, n, k, dof, exaggeration, kern, withGrad ? grad : undefined)
+  // The kernel is that of the rows last loaded; the divergence after a move and the next gradient share it.
+  let loaded: readonly (readonly number[])[] | undefined
+  let total = 0
+  let current = false
+  const evaluate = (exaggeration: number, withGrad: boolean, divergence = true): number => {
+    const out = withGrad ? grad : undefined
+    if (pFlat === undefined) return barnesHutKl(p as SparseRows, y, k, theta, exaggeration, out)
+    if (!current) total = studentKernel(y, n, k, dof, kern)
+    current = true
+    return klAndGradient(pFlat, y, n, k, dof, exaggeration, kern, total, out, divergence)
+  }
   const load = (rows: readonly (readonly number[])[]): void => {
+    if (rows === loaded) return
     for (const [i, r] of rows.entries()) for (const [a, v] of r.entries()) y[i * k + a] = v
+    loaded = rows
+    current = false
   }
   return {
     name: sparse ? 'tsne-barnes-hut' : 'tsne',
@@ -531,7 +544,8 @@ export function tsneAlgorithm(
       // sklearn runs the two stages as two descents, each starting with no update and unit gains.
       const fresh = ctx.t === exIter
       load(s.y)
-      const klBefore = evaluate(exploring ? ex : 1, true)
+      // While exploring only the gradient is wanted here: the divergence is computed after the move.
+      const klBefore = evaluate(exploring ? ex : 1, true, !exploring)
       let norm = 0
       const gains = s.gains.map((r, i) =>
         r.map((gv, a) => {
