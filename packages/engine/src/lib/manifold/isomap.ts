@@ -49,25 +49,30 @@ export function neighbourEdges(
  *
  * @param x - Points `[n, d]`.
  * @param k - Neighbours per row.
- * @returns The distances `[n, n]` and the graph's edges.
- * @throws OmaiError `value` when the graph is disconnected.
+ * @param options - `disconnected: 'infinity'` reports unreachable pairs as Infinity instead of throwing.
+ * @returns The distances `[n, n]`, the graph's edges and the number of connected components.
+ * @throws OmaiError `value` when the graph is disconnected, unless `disconnected: 'infinity'`.
  * @example
  * ```ts
  * import { geodesicDistances } from 'omai-engine/manifold'
  * geodesicDistances([[0], [1], [2], [3]], 1).distances[0] // => [0, 1, 2, 3]
+ * geodesicDistances([[0], [1], [10], [11]], 1, { disconnected: 'infinity' }).components // => 2
  * ```
  */
 export function geodesicDistances(
   x: TensorLike,
   k: number,
-): { readonly distances: number[][]; readonly edges: NeighbourEdges } {
+  options: { readonly disconnected?: 'error' | 'infinity' } = {},
+): { readonly distances: number[][]; readonly edges: NeighbourEdges; readonly components: number } {
   const n = matrixView(x, 'geodesicDistances').n
   const { edges } = neighbourEdges(x, k)
   const g = makeGraph(edges, { nodes: n, duplicates: 'min' })
   const distances = toArray(floydWarshall(g).distance) as number[][]
-  if (distances.some((r) => r.some((v) => !Number.isFinite(v))))
+  // A row starts a component when it is the first one it can reach.
+  const components = distances.filter((row, i) => row.findIndex(Number.isFinite) === i).length
+  if (components > 1 && options.disconnected !== 'infinity')
     throw new OmaiError('value', 'isomap: the neighbour graph is disconnected; raise nNeighbors')
-  return { distances, edges }
+  return { distances, edges, components }
 }
 
 /** Hyperparameters of {@link isomap}. */

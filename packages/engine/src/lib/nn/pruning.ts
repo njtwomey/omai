@@ -6,6 +6,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
+import { foldIn, type Key, uniform } from '../random/index.ts'
 import {
   asTensor,
   fromStorage,
@@ -113,6 +114,56 @@ export function globalMagnitudeMasks(params: Params, sparsity: number, options: 
   const leaves = entries.map(([, v], li) => {
     const size = v.shape.reduce((a, b) => a * b, 1)
     return maskOf(v.shape, zeroed.get(li) ?? [], size)
+  })
+  return treeUnflatten(def, leaves) as Masks
+}
+
+/** Options of {@link randomMasks}. */
+export interface RandomPruneOptions extends GlobalPruneOptions {
+  /** `'layer'` (default): each eligible leaf loses the fraction; `'global'`: the fraction of all of them together. */
+  readonly scope?: 'layer' | 'global'
+}
+
+/**
+ * Random pruning (torch.nn.utils.prune.random_unstructured), the control that magnitude pruning and lottery tickets
+ * are compared against: zero a uniformly random set of the eligible weights, the given fraction of each layer or of
+ * the whole tree.
+ *
+ * @param params - The parameter tree.
+ * @param sparsity - The fraction of eligible weights to prune.
+ * @param key - The random key.
+ * @param options - A leaf filter, existing masks (their pruned entries stay pruned) and the scope.
+ * @returns Masks with the tree's structure.
+ * @index function Random pruning masks, per layer or over the whole network.
+ * @example
+ * ```ts
+ * import { randomMasks } from 'omai-engine/nn'
+ * import { key } from 'omai-engine/random'
+ * import { item, sum, tensor } from 'omai-engine/tensor'
+ * const m = randomMasks({ w: tensor([[1, 2, 3, 4], [5, 6, 7, 8]]) }, 0.25, key(1))
+ * item(sum(m['w'] as never)) // => 6
+ * ```
+ */
+export function randomMasks(params: Params, sparsity: number, key: Key, options: RandomPruneOptions = {}): Masks {
+  checkSparsity(sparsity, 'randomMasks')
+  const filter = options.filter ?? ((_p: string, v: Value) => v.shape.length >= 2)
+  const values = treePaths(params)
+  const { def } = treeFlatten(params)
+  // A uniform score per entry: the smallest fraction of the scores is a uniformly random set of that size.
+  const scores = treeUnflatten(
+    def,
+    Object.values(values).map((v, i) => uniform(foldIn(key, i), [...v.shape])),
+  ) as Params
+  const eligible = (path: string): boolean => filter(path, values[path] as Value)
+  const prune = (chosen: (path: string) => boolean): Masks =>
+    globalMagnitudeMasks(scores, sparsity, {
+      filter: chosen,
+      ...(options.masks === undefined ? {} : { masks: options.masks }),
+    })
+  if (options.scope === 'global') return prune(eligible)
+  const leaves = Object.keys(values).map((path, i) => {
+    const layer = prune((p) => p === path && eligible(p))
+    return treeFlatten(layer).leaves[i] as Value
   })
   return treeUnflatten(def, leaves) as Masks
 }
