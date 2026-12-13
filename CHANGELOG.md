@@ -12,6 +12,7 @@ Fixes, options, a few missing methods and some speed for the ml-concepts site (t
 - Added: `multistepCoefficients` and `multistepStabilityRegion`; `coRankingCurves` (and a much faster `rnxCurve`); `histogramCvScore`; `newtonGain` and `newtonLeaf`; `survivalForestFromState`; `editOperations`; `maximalMarginalRelevance`; `temperatureWeights`, `unimaxWeights` and `epochsPerSource`; `hotellingChiSquareLimit` and `boxLimit`; `randomMasks`; `sineMap` and `withKernel`.
 - omai-render: `fitRange` takes `includeZero` and `nice`; `TrainControls` takes `trained`, `stale` and `actions`; `useSettled` takes `immediateWhen`; `Readouts` takes titled `groups` with notes, in `columns`.
 - Faster, with the same results: the built-in iterated maps run on plain numbers (a 30,000-point Hénon orbit 101 ms to 7 ms, a bifurcation diagram of 600 parameters 14 ms, 5,000 Lyapunov iterates of the logistic map 46 ms to 2 ms); exact t-SNE 1.6 s to 1.2 s on 240 points in 3-D.
+- For agents reading the packages (`llms.txt` and `index/`): the entry points of every area are now listed (omai-engine 3,815, omai-render 513); the engine's `llms.txt` has a map by task and a program from data to figures, the render one a table of what to use to show something; a large area's page is now a contents page, with a page per folder under `index/<area>/`.
 
 ## 0.1.15
 
