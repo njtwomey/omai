@@ -217,9 +217,9 @@ function pairwiseRotation(
 ): RotationRun {
   const d = loadings.length
   const k = loadings[0]?.length ?? 0
-  const columns = unstack(tensor(loadings.map((r) => [...r])), 1)
+  const columns = unstack(tensor(loadings.map((r) => [...r])), 1) as Tensor[]
   // The identity turned by the same angles is the rotation matrix.
-  const turns = unstack(eye(k), 1)
+  const turns = unstack(eye(k), 1) as Tensor[]
   const centre = method === 'varimax' ? 1 / d : 0
   let iterations = 0
   const turn = (set: Tensor[], j: number, l: number, angle: number): void => {
