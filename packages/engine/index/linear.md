@@ -39,7 +39,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `lassoLarsIC`: The lasso with its penalty chosen by AIC or BIC along the LARS path. `src/lib/linear/lars.ts:591` `omai-engine/linear`
 - estimator `leastMedianOfSquares`: Least median of squares regression, high-breakdown, by elemental search. `src/lib/linear/lms.ts:281` `omai-engine/linear`
 - estimator `leastTrimmedSquares`: Least trimmed squares regression, high-breakdown, by FAST-LTS. `src/lib/linear/lts.ts:251` `omai-engine/linear`
-- estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:428` `omai-engine/linear`
+- estimator `linearModel`: One penalised GLM estimator; logistic, ridge and lasso are configurations of it. `src/lib/linear/model.ts:423` `omai-engine/linear`
 - estimator `mixedModel`: Linear mixed-effects model for grouped data. `src/lib/linear/mixed.ts:625` `omai-engine/linear`
 - estimator `mmEstimator`: MM estimator of regression: S start, 95% efficient biweight M-step, breakdown 0.5. `src/lib/linear/mm.ts:627` `omai-engine/linear`
 - estimator `multiTaskRidge`: Soft-sharing multi-task ridge: shared coefficients plus penalised per-task deviations. `src/lib/linear/multi-task-ridge.ts:331` `omai-engine/linear`

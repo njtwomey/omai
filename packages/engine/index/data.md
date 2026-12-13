@@ -11,7 +11,7 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - structure `truth.ts` (file): The known truth of a generated dataset: function, boundary, Bayes rate. `src/lib/data/truth.ts:1` `omai-engine/data`
 
 - function `batches`: Minibatches of a dataset, in order or shuffled by a key. `src/lib/data/batching.ts:45` `omai-engine/data`
-- function `epochsPerSource`: Expected epochs over each source under mixture sampling weights. `src/lib/data/samplers.ts:228` `omai-engine/data`
+- function `epochsPerSource`: Expected epochs over each source under mixture sampling weights. `src/lib/data/samplers.ts:233` `omai-engine/data`
 - function `generate`: Run a generator with a key and knob values. `src/lib/data/generator.ts:67` `omai-engine/data`
 - function `makeFromRecipe`: Remake a dataset exactly from its recipe. `src/lib/data/recipes.ts:133` `omai-engine/data`
 - function `maskTokens`: BERT-style token masking with the 80/10/10 replacement rule. `src/lib/data/masking.ts:254` `omai-engine/data`
@@ -21,7 +21,7 @@ Datasets as data: schemas for columns and targets (`xy`, `xyClasses`, `table`), 
 - function `table`: A data frame of named mixed-type columns. `src/lib/data/tensors.ts:251` `omai-engine/data`
 - function `temperatureWeights`: Temperature-scaled sampling weights for a mixture of data sources. `src/lib/data/samplers.ts:176` `omai-engine/data`
 - function `trainTestSplit`: Split any dataset kind into train and test rows. `src/lib/data/rows.ts:207` `omai-engine/data`
-- function `unimaxWeights`: UniMax sampling weights: even shares with a cap on repeats. `src/lib/data/samplers.ts:199` `omai-engine/data`
+- function `unimaxWeights`: UniMax sampling weights: even shares with a cap on repeats. `src/lib/data/samplers.ts:204` `omai-engine/data`
 - function `xy`: Build a regression dataset from features and targets. `src/lib/data/tensors.ts:57` `omai-engine/data`
 - function `xyClasses`: Build a classification dataset from features and class labels. `src/lib/data/tensors.ts:94` `omai-engine/data`
 
