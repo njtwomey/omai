@@ -4,10 +4,11 @@
 
 Manifold learning and embeddings: classical and metric or non-metric MDS (SMACOF, a Guttman transform per step), Isomap, locally linear embedding, Laplacian eigenmaps and diffusion maps, t-SNE, UMAP, self-organising maps, and the measures of embedding quality (trustworthiness, continuity, the co-ranking matrix). The algorithms that produce an embedding observe it at every step as the `embedding` tensor.
 
+- function `coRankingCurves`: Trustworthiness, continuity and R_NX at every K from one co-ranking matrix. `src/lib/manifold/quality.ts:206` `omai-engine/manifold`
 - function `intrinsicDimension`: Intrinsic dimension by TwoNN, maximum likelihood or correlation dimension. `src/lib/manifold/intrinsic-dimension.ts:201` `omai-engine/manifold`
 
-- estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:91` `omai-engine/manifold`
+- estimator `isomap`: Isomap embedding from geodesic distances. `src/lib/manifold/isomap.ts:96` `omai-engine/manifold`
 - estimator `mds`: Metric and non-metric multidimensional scaling (SMACOF). `src/lib/manifold/mds.ts:277` `omai-engine/manifold`
 - estimator `selfOrganisingMap`: Self-organising map. `src/lib/manifold/som.ts:207` `omai-engine/manifold`
-- estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:637` `omai-engine/manifold`
+- estimator `tsne`: t-SNE embedding, one gradient step at a time. `src/lib/manifold/tsne.ts:651` `omai-engine/manifold`
 - estimator `umap`: UMAP embedding. `src/lib/manifold/umap.ts:345` `omai-engine/manifold`

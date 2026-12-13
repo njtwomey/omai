@@ -129,7 +129,9 @@ describe('the signs of the axes', () => {
     const detector = pcaDetector({ nComponents: 3 }).fit({ x: train }).params.components
     const exact = pca.with({ nComponents: 3 }).fit({ x: train }).params.components
     detector.forEach((axis, c) => {
-      axis.forEach((v, j) => expect(v).toBeCloseTo(exact[c]?.[j] ?? Number.NaN, 8))
+      axis.forEach((v, j) => {
+        expect(v).toBeCloseTo(exact[c]?.[j] ?? Number.NaN, 8)
+      })
     })
   })
 })

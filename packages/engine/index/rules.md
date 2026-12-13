@@ -6,6 +6,7 @@ Rule learning on the `learn` contract: the rule, literal and coverage representa
 
 - function `boxLiterals`: Threshold literals of a box. `src/lib/rules/boxes.ts:63` `omai-engine/rules`
 - function `ensembleRuleList`: inTrees: an ordered rule list from the conditions of a tree ensemble. `src/lib/rules/ensemble.ts:304` `omai-engine/rules`
+- function `ensembleRuleLists`: inTrees rule lists at several minimum coverages from one harvest. `src/lib/rules/ensemble.ts:336` `omai-engine/rules`
 - function `harvestConditions`: Node conditions of an ensemble's trees as literal lists. `src/lib/rules/ensemble.ts:86` `omai-engine/rules`
 - function `literalsBox`: Box of a conjunction of threshold literals. `src/lib/rules/boxes.ts:91` `omai-engine/rules`
 - function `subsetRules`: Minimal literal sets that guarantee a threshold unit fires (SUBSET). `src/lib/rules/threshold-units.ts:41` `omai-engine/rules`

@@ -78,7 +78,7 @@ Model selection, the `learn.modelSelection` namespace: cross-validation splitter
 
 Data preprocessing, the `learn.preprocessing` namespace, scikit-learn and imbalanced-learn style: scalers and power transforms, categorical encoders, feature expansions and binning, missing-value imputation and resampling for imbalanced classes (over-sampling, under-sampling by editing and condensing, and combinations), all following the estimator protocol so they compose in pipelines.
 
-- function `hartCondensing`: Hart's condensed nearest neighbour: a consistent store and the walk that built it. `src/lib/learn/preprocessing/hart-condensing.ts:170` `omai-engine/learn/preprocessing`
+- function `hartCondensing`: Hart's condensed nearest neighbour: a consistent store and the walk that built it. `src/lib/learn/preprocessing/hart-condensing.ts:186` `omai-engine/learn/preprocessing`
 - function `orderedTargetStatistics`: CatBoost's ordered target statistics: encode a category from the earlier rows only. `src/lib/learn/preprocessing/ordered-target.ts:80` `omai-engine/learn/preprocessing`
 
 - estimator `editedNearestNeighbours`: Edited nearest neighbours under-sampling; repeated and all-k variants beside it. `src/lib/learn/preprocessing/undersampling.ts:125` `omai-engine/learn/preprocessing`

@@ -27,7 +27,7 @@ Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, 
 - function `diffusionBatch`: A noised training batch for a diffusion model: times and x_t. `src/lib/stochastic/diffusion-models.ts:902` `omai-engine/stochastic`
 - function `diffusionElbo`: Variational bound (ELBO) of a DDPM on the negative log-likelihood, per point. `src/lib/stochastic/diffusion-elbo.ts:71` `omai-engine/stochastic`
 - function `discreteSchedule`: Noise schedule from a list of discrete DDPM betas. `src/lib/stochastic/diffusion-models.ts:274` `omai-engine/stochastic`
-- function `distilProgressive`: Run progressive distillation and keep the student of every round. `src/lib/stochastic/few-step-training.ts:435` `omai-engine/stochastic`
+- function `distilProgressive`: Run progressive distillation and keep the student of every round. `src/lib/stochastic/few-step-training.ts:464` `omai-engine/stochastic`
 - function `dynamicThresholding`: Wrap a diffusion model so its clean-sample estimate is dynamically thresholded. `src/lib/stochastic/diffusion-thresholding.ts:128` `omai-engine/stochastic`
 - function `edmPreconditioning`: EDM preconditioning of a network: skip, output and input scalings. `src/lib/stochastic/diffusion-models.ts:391` `omai-engine/stochastic`
 - function `edmSchedule`: EDM noise schedule where the time is the noise scale. `src/lib/stochastic/diffusion-models.ts:344` `omai-engine/stochastic`
@@ -47,6 +47,7 @@ Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, 
 - function `lossWeightDensity`: Weight of a diffusion training recipe per unit of log-SNR, to compare recipes. `src/lib/stochastic/diffusion-emphasis.ts:56` `omai-engine/stochastic`
 - function `maskedDiffusionLoss`: Masked-diffusion loss: ELBO weight times cross-entropy on the masked positions. `src/lib/stochastic/diffusion-masked.ts:263` `omai-engine/stochastic`
 - function `maskingSchedule`: Masking schedule of absorbing discrete diffusion: linear or cosine. `src/lib/stochastic/diffusion-masked.ts:92` `omai-engine/stochastic`
+- function `maximalMarginalRelevance`: Maximal marginal relevance: greedy re-ranking for relevance and diversity. `src/lib/stochastic/mmr.ts:43` `omai-engine/stochastic`
 - function `meanFlowLoss`: Mean-flow loss of an average-velocity model on noise-data pairs. `src/lib/stochastic/mean-flow.ts:97` `omai-engine/stochastic`
 - function `meanFlowNetwork`: A small MLP over (x, r, t) as a differentiable average-velocity model. `src/lib/stochastic/mean-flow.ts:177` `omai-engine/stochastic`
 - function `meanFlowTarget`: Mean-flow regression target from one JVP of the model. `src/lib/stochastic/mean-flow.ts:62` `omai-engine/stochastic`
@@ -74,14 +75,14 @@ Stochastic processes and stochastic calculus: Brownian motion and Ito calculus, 
 - function `vpSde`: Variance-preserving SDE of a diffusion model, with reverse and flow forms. `src/lib/stochastic/diffusion-models.ts:589` `omai-engine/stochastic`
 - function `weightedDiffusionLoss`: Diffusion training loss: simple, min-SNR, ELBO or EDM weighting. `src/lib/stochastic/diffusion-models.ts:847` `omai-engine/stochastic`
 
-- algorithm `consistencyTrainer`: Consistency distillation or training with an EMA target network. `src/lib/stochastic/few-step-training.ts:202` `omai-engine/stochastic`
+- algorithm `consistencyTrainer`: Consistency distillation or training with an EMA target network. `src/lib/stochastic/few-step-training.ts:228` `omai-engine/stochastic`
 - algorithm `ddimSampler`: DDIM sampler (deterministic, or noisy with eta) as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:372` `omai-engine/stochastic`
 - algorithm `ddpmSampler`: DDPM ancestral sampler as a steppable Algorithm. `src/lib/stochastic/diffusion-samplers.ts:353` `omai-engine/stochastic`
 - algorithm `diffusionSampler`: Reverse diffusion sampler: DDPM, DDIM, Euler, Heun or DPM-Solver-2. `src/lib/stochastic/diffusion-samplers.ts:190` `omai-engine/stochastic`
 - algorithm `diffusionTrainer`: Train a diffusion network: minibatch, time, noise, weighted loss, optimiser step. `src/lib/stochastic/diffusion-training.ts:178` `omai-engine/stochastic`
 - algorithm `flowMatchingTrainer`: Train a velocity network by flow matching: minibatch, pairing, time, optimiser step. `src/lib/stochastic/flow-matching.ts:282` `omai-engine/stochastic`
-- algorithm `progressiveDistillation`: Progressive distillation: each round a student does two teacher DDIM steps in one. `src/lib/stochastic/few-step-training.ts:332` `omai-engine/stochastic`
-- algorithm `unmaskSampler`: Parallel unmasking sampler of absorbing discrete diffusion, random or by confidence. `src/lib/stochastic/diffusion-masked.ts:373` `omai-engine/stochastic`
+- algorithm `progressiveDistillation`: Progressive distillation: each round a student does two teacher DDIM steps in one. `src/lib/stochastic/few-step-training.ts:359` `omai-engine/stochastic`
+- algorithm `unmaskSampler`: Parallel unmasking sampler of absorbing discrete diffusion, random or by confidence. `src/lib/stochastic/diffusion-masked.ts:380` `omai-engine/stochastic`
 
 - structure `DenoiserNetwork`: A denoiser network: module, preconditioning and the raw network of given parameters. `src/lib/stochastic/few-step-training.ts:64` `omai-engine/stochastic`
 - structure `DiffusionModel`: A network function (x_t, t) giving a diffusion model's prediction. `src/lib/stochastic/diffusion-models.ts:640` `omai-engine/stochastic`

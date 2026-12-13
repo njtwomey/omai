@@ -47,19 +47,19 @@ import {
   equal,
   exp,
   fromStorage,
+  full,
   item,
   log,
   matmul,
   mul,
   neg,
   sub,
+  sum,
   type Tensor,
   type TensorLike,
   take,
   toFlat,
   where,
-  full,
-  sum,
 } from '../tensor/index.ts'
 import { type Algorithm, Log, type ModeSpec, type ModeTable, stateFromJson, stateToJson } from '../trace/index.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'

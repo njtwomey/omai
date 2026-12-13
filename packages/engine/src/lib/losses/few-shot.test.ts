@@ -73,7 +73,19 @@ describe('prototypeDistances', () => {
   })
 
   it('puts the zero vector at cosine distance one, with a finite gradient', () => {
-    close(flat(prototypeDistances([[0, 0]], [[1, 0], [0, 0]], 'cosine')), [1, 1])
+    close(
+      flat(
+        prototypeDistances(
+          [[0, 0]],
+          [
+            [1, 0],
+            [0, 0],
+          ],
+          'cosine',
+        ),
+      ),
+      [1, 1],
+    )
     const slope = grad((q: Value) => sum(prototypeDistances(q, [[3, 4]], 'cosine')))(tensor([[0, 0]]))
     close(flat(slope), [-0.6, -0.8])
   })

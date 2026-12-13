@@ -200,7 +200,14 @@ export function robustPcaAlgorithm(x: TensorLike, options: RobustPcaOptions = {}
     done: (s) =>
       s.residual <= tol && s.change <= dualTol ? 'converged' : Number.isFinite(s.residual) ? undefined : 'diverged',
     observe: (s) => ({
-      metrics: { residual: s.residual, change: s.change, rank: s.rank, nonzero: s.nonzero, objective: s.objective, mu: s.mu },
+      metrics: {
+        residual: s.residual,
+        change: s.change,
+        rank: s.rank,
+        nonzero: s.nonzero,
+        objective: s.objective,
+        mu: s.mu,
+      },
       tensors: { low: { role: 'state', value: s.low }, sparse: { role: 'state', value: s.sparse } },
     }),
     serialise: (s) => stateToJson(s),

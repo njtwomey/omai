@@ -19,13 +19,19 @@ describe('rotateLoadings details', () => {
         const d = rotateLoadings(loadings, 'varimax', { algorithm, normalise, returnDetails: true })
         expect(d.loadings).toEqual(rotateLoadings(loadings, 'varimax', { algorithm, normalise }))
         times(loadings, d.rotation).forEach((row, i) => {
-          row.forEach((v, j) => expect(v).toBeCloseTo(d.loadings[i]?.[j] ?? Number.NaN, 12))
+          row.forEach((v, j) => {
+            expect(v).toBeCloseTo(d.loadings[i]?.[j] ?? Number.NaN, 12)
+          })
         })
         const gram = times(
           (d.rotation[0] ?? []).map((_, j) => d.rotation.map((row) => row[j] ?? 0)),
           d.rotation,
         )
-        gram.forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(i === j ? 1 : 0, 12)))
+        gram.forEach((row, i) => {
+          row.forEach((v, j) => {
+            expect(v).toBeCloseTo(i === j ? 1 : 0, 12)
+          })
+        })
         expect(d.criterion).toBe(rotationCriterion(d.loadings))
         expect(d.iterations).toBeGreaterThan(0)
       })

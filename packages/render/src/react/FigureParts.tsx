@@ -107,7 +107,11 @@ export function Readouts(props: ReadoutsProps): ReactElement | null {
   )
   if (props.groups === undefined && items.every((item) => item.group === undefined))
     return list(items, props.className, props.style)
-  const groups: readonly { readonly title?: string; readonly items: readonly ReadoutItem[]; readonly note?: ReactNode }[] =
+  const groups: readonly {
+    readonly title?: string
+    readonly items: readonly ReadoutItem[]
+    readonly note?: ReactNode
+  }[] =
     props.groups ??
     [...new Set(items.map((item) => item.group))].map((title) => ({
       ...(title === undefined ? {} : { title }),

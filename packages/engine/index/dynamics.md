@@ -9,6 +9,8 @@ Differential equations, nonlinear dynamics, control and filtering: ODE and PDE s
 
 - function `lagrangianAccelerations`: Euler-Lagrange accelerations of a batch of states in a few passes. `src/lib/dynamics/mechanics.ts:98` `omai-engine/dynamics`
 - function `lagrangianEnergies`: Energy qdot.dL/dqdot - L of every state of a batch. `src/lib/dynamics/mechanics.ts:137` `omai-engine/dynamics`
+- function `sineMap`: The sine map, period doubling like the logistic map's. `src/lib/dynamics/maps.ts:172` `omai-engine/dynamics`
+- function `withKernel`: Give an iterated map a plain-number form, for speed. `src/lib/dynamics/maps.ts:100` `omai-engine/dynamics`
 
 - table `namedSystems`: Lorenz, Van der Pol, Lotka-Volterra and other systems with start and span. `src/lib/dynamics/named-systems.ts:281` `omai-engine/dynamics`
 
@@ -35,7 +37,9 @@ Ordinary differential equation solvers, scipy, torchdiffeq and diffrax style: ex
 
 - function `solve-ivp.ts` (file): ODE front doors: solveIvp, odeint and diffeqsolve. `src/lib/dynamics/ode/solve-ivp.ts:1` `omai-engine/dynamics/ode`
 
-- function `odeintAdjoint`: ODE solve differentiable in initial state and parameters by the adjoint method. `src/lib/dynamics/ode/adjoint.ts:299` `omai-engine/dynamics/ode`
+- function `multistepCoefficients`: Coefficients of the Adams-Bashforth, Adams-Moulton and BDF methods. `src/lib/dynamics/ode/convergence.ts:457` `omai-engine/dynamics/ode`
+- function `multistepStabilityRegion`: Stability region of a linear multistep method by its root condition. `src/lib/dynamics/ode/convergence.ts:537` `omai-engine/dynamics/ode`
+- function `odeintAdjoint`: ODE solve differentiable in initial state and parameters by the adjoint method. `src/lib/dynamics/ode/adjoint.ts:300` `omai-engine/dynamics/ode`
 - function `solveBvp`: Boundary value problems by collocation. `src/lib/dynamics/ode/boundary.ts:377` `omai-engine/dynamics/ode`
 - function `solveIvp`: Solve an initial value problem with scipy's solve_ivp semantics. `src/lib/dynamics/ode/solve-ivp.ts:672` `omai-engine/dynamics/ode`
 

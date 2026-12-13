@@ -6,16 +6,16 @@ Differentiable training objectives, torch.nn style: regression, classification, 
 
 - function `contrastive.ts` (file): Contrastive and metric-learning losses such as InfoNCE and triplet. `src/lib/losses/contrastive.ts:1` `omai-engine/losses`
 
-- function `classPrototypes`: Class prototypes of a few-shot episode. `src/lib/losses/few-shot.ts:63` `omai-engine/losses`
+- function `classPrototypes`: Class prototypes of a few-shot episode. `src/lib/losses/few-shot.ts:66` `omai-engine/losses`
 - function `crossEntropy`: Categorical cross-entropy from logits. `src/lib/losses/classification.ts:244` `omai-engine/losses`
 - function `dgiLoss`: Deep Graph Infomax loss: real against shuffled-feature node embeddings. `src/lib/losses/self-supervised.ts:164` `omai-engine/losses`
 - function `freeBitsKl`: Free-bits KL: sum over latent groups of max(tau, batch-mean KL). `src/lib/losses/generative.ts:267` `omai-engine/losses`
 - function `groupDro`: Group DRO objective: exponentiated-gradient weights on the groups' risks. `src/lib/losses/invariance.ts:222` `omai-engine/losses`
 - function `matryoshkaLoss`: Matryoshka loss: InfoNCE averaged over nested embedding prefixes. `src/lib/losses/contrastive.ts:529` `omai-engine/losses`
 - function `mse`: Mean squared error, torch.nn.functional style. `src/lib/losses/regression.ts:47` `omai-engine/losses`
-- function `prototypeDistances`: Distances from each query to each class prototype. `src/lib/losses/few-shot.ts:90` `omai-engine/losses`
-- function `prototypeLogits`: Prototypical-network logits of an episode's queries. `src/lib/losses/few-shot.ts:127` `omai-engine/losses`
-- function `prototypicalLoss`: Prototypical-network loss: cross-entropy of the distances to class-mean embeddings. `src/lib/losses/few-shot.ts:159` `omai-engine/losses`
+- function `prototypeDistances`: Distances from each query to each class prototype. `src/lib/losses/few-shot.ts:93` `omai-engine/losses`
+- function `prototypeLogits`: Prototypical-network logits of an episode's queries. `src/lib/losses/few-shot.ts:135` `omai-engine/losses`
+- function `prototypicalLoss`: Prototypical-network loss: cross-entropy of the distances to class-mean embeddings. `src/lib/losses/few-shot.ts:167` `omai-engine/losses`
 - function `selfDistillationLoss`: DINO self-distillation loss from a centred, sharpened teacher. `src/lib/losses/self-supervised.ts:74` `omai-engine/losses`
 - function `sigmoidContrastive`: SigLIP sigmoid loss over all image-text pairs. `src/lib/losses/contrastive.ts:391` `omai-engine/losses`
 - function `sigmoidContrastiveRing`: Chunked ring form of the SigLIP loss over devices. `src/lib/losses/contrastive.ts:459` `omai-engine/losses`

@@ -27,6 +27,7 @@ Neural networks: functional layers (`nn.functional`), PyTorch-shaped modules (`n
 - function `packingCosts`: Padding and attention costs of a sequence packing. `src/lib/nn/packing.ts:109` `omai-engine/nn`
 - function `pagedKvCache`: Paged KV-cache block allocator with block tables, sharing and copy-on-write. `src/lib/nn/paged-kv-cache.ts:173` `omai-engine/nn`
 - function `pcaFrames`: PCA frames of a point cloud: the principal axes with every sign choice, for frame averaging. `src/lib/nn/frames.ts:144` `omai-engine/nn`
+- function `randomMasks`: Random pruning masks, per layer or over the whole network. `src/lib/nn/pruning.ts:147` `omai-engine/nn`
 - function `reservoir`: A random recurrent reservoir at a chosen spectral radius, for an echo state network. `src/lib/nn/reservoir.ts:93` `omai-engine/nn`
 - function `reservoirStates`: The leaky tanh state trajectory of a reservoir driven by an input sequence. `src/lib/nn/reservoir.ts:162` `omai-engine/nn`
 - function `ringAttention`: Simulated ring attention across devices. `src/lib/nn/ring-attention.ts:252` `omai-engine/nn`
@@ -74,8 +75,8 @@ Decoding for language models, part of `omai-engine/nn`: autoregressive generatio
 
 - function `generate`: Autoregressive text generation with temperature, top-k and top-p. `src/lib/nn/decoding/generate.ts:220` `omai-engine/nn`
 - function `jsonSchemaAutomaton`: Compile a JSON Schema into a token automaton for constrained decoding. `src/lib/nn/decoding/json-schema.ts:398` `omai-engine/nn`
-- function `maskSchedule`: Masked positions left after each round of a MaskGIT-style parallel decoder. `src/lib/nn/decoding/masked.ts:76` `omai-engine/nn`
-- function `maskedDecode`: MaskGIT-style parallel decoding by unmasking: schedule, confidence or random selection. `src/lib/nn/decoding/masked.ts:176` `omai-engine/nn`
+- function `maskSchedule`: Masked positions left after each round of a MaskGIT-style parallel decoder. `src/lib/nn/decoding/masked.ts:82` `omai-engine/nn`
+- function `maskedDecode`: MaskGIT-style parallel decoding by unmasking: schedule, confidence or random selection. `src/lib/nn/decoding/masked.ts:188` `omai-engine/nn`
 - function `validateJsonSchema`: Validate a parsed value against a JSON Schema subset, listing each violation. `src/lib/nn/decoding/json-schema.ts:524` `omai-engine/nn`
 
 ## nn/functional

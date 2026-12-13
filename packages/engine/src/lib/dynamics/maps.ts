@@ -85,6 +85,7 @@ const planar = (
  * @param map - The map, written with operations.
  * @param kernel - The same map on plain numbers, with its Jacobian.
  * @returns The map.
+ * @index function Give an iterated map a plain-number form, for speed.
  * @example
  * ```ts
  * import { lyapunovExponents, withKernel } from 'omai-engine/dynamics'
@@ -160,6 +161,7 @@ export function tentMap(mu: number): IteratedMap {
  * @param r - The height of the hump.
  * @returns The map.
  * @concept logistic-map
+ * @index function The sine map, period doubling like the logistic map's.
  * @example
  * ```ts
  * import { sineMap } from 'omai-engine/dynamics'

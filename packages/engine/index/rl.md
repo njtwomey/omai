@@ -15,7 +15,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `evaluateNonStationaryPolicy`: Exact value of a step-dependent policy over its horizon. `src/lib/rl/finite-horizon.ts:111` `omai-engine/rl`
 - function `evaluatePolicy`: Evaluate a policy over episodes. `src/lib/rl/rollout.ts:132` `omai-engine/rl`
 - function `finiteHorizonValueIteration`: Backward induction over a finite horizon, step-dependent policy and values. `src/lib/rl/finite-horizon.ts:64` `omai-engine/rl`
-- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:598` `omai-engine/rl`
+- function `fittedQIteration`: Fitted Q iteration: a greedy policy from logged transitions, any regressor. `src/lib/rl/off-policy.ts:623` `omai-engine/rl`
 - function `gae`: Generalised advantage estimation. `src/lib/rl/returns.ts:215` `omai-engine/rl`
 - function `gpi`: Generalised policy improvement over successor features of several policies. `src/lib/rl/successor.ts:201` `omai-engine/rl`
 - function `lagrangeStep`: One Lagrange multiplier update from a measured cost. `src/lib/rl/constrained.ts:186` `omai-engine/rl`
@@ -25,6 +25,7 @@ Reinforcement learning infrastructure, gymnasium style: environment and agent co
 - function `pointBasedValueIteration`: Point-based POMDP value iteration; returns the alpha vectors. `src/lib/rl/pomdp.ts:656` `omai-engine/rl`
 - function `pomdpValueIteration`: Exact finite-horizon POMDP value iteration; returns the alpha-vector layers. `src/lib/rl/pomdp.ts:535` `omai-engine/rl`
 - function `potentialShaping`: Policy-invariant potential-based reward shaping as an environment wrapper. `src/lib/rl/wrappers.ts:637` `omai-engine/rl`
+- function `predictorOf`: Wrap a fitted estimator as a predictor for fitted Q methods. `src/lib/rl/off-policy.ts:421` `omai-engine/rl`
 - function `rmaxMdp`: R-max optimistic model built from transition counts. `src/lib/rl/counts.ts:254` `omai-engine/rl`
 - function `samplePosteriorMdp`: One MDP drawn from the posterior of a transition count table. `src/lib/rl/counts.ts:320` `omai-engine/rl`
 - function `sequentialDoublyRobust`: Sequential doubly robust estimate of a policy's return from logged trajectories. `src/lib/rl/off-policy-sequential.ts:244` `omai-engine/rl`

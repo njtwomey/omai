@@ -59,7 +59,10 @@ describe('least trimmed squares', () => {
   })
   it('can reweight with the median absolute residual of the trimmed fit as the scale', () => {
     const plain = leastTrimmedSquares({ starts: 60 }).fit({ x, y }, { key: key(0) }).params
-    const f = leastTrimmedSquares({ starts: 60, reweight: { cutoff: 2.5, scale: 'mad' } }).fit({ x, y }, { key: key(0) })
+    const f = leastTrimmedSquares({ starts: 60, reweight: { cutoff: 2.5, scale: 'mad' } }).fit(
+      { x, y },
+      { key: key(0) },
+    )
     const residuals = y.map((v, i) => Math.abs(v - plain.intercept - (plain.coef[0] ?? 0) * (x[i]?.[0] ?? 0)))
     const sorted = [...residuals].sort((a, b) => a - b)
     const middle = sorted.length >> 1

@@ -407,7 +407,7 @@ describe('one split from its side sums', () => {
     const gains = toFlat(scan.gain)
     for (const [k, threshold] of toFlat(scan.thresholds).entries()) {
       const side = (left: boolean) => {
-        const rows = x.map((v, i) => i).filter((i) => ((x[i] ?? 0) <= threshold) === left)
+        const rows = x.map((_, i) => i).filter((i) => (x[i] ?? 0) <= threshold === left)
         return { G: rows.reduce((a, i) => a + (g[i] ?? 0), 0), H: rows.reduce((a, i) => a + (h[i] ?? 0), 0) }
       }
       expect(newtonGain({ left: side(true), right: side(false) }, options)).toBeCloseTo(gains[k] ?? Number.NaN, 12)

@@ -284,12 +284,7 @@ export function fitLinear(
 }
 
 /** The centre of the penalty as one number per feature, zero for the features left out of the model. */
-function centreOf(
-  centre: readonly number[],
-  d: number,
-  factors: ArrayLike<number> | undefined,
-  who: string,
-): number[] {
+function centreOf(centre: readonly number[], d: number, factors: ArrayLike<number> | undefined, who: string): number[] {
   if (centre.length !== d || !centre.every(Number.isFinite))
     throw new OmaiError('value', `${who}: centre needs a finite number for each of the ${d} features`)
   return centre.map((c, j) => (Number.isFinite(factors?.[j] ?? 1) ? c : 0))

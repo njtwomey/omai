@@ -4,14 +4,16 @@
 
 Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and extra trees, the random trees embedding, AdaBoost (SAMME, SAMME.R and R2) over any base estimator, gradient boosting with its losses, histogram boosting with leaf-wise growth, the cyclic booster behind explainable boosting, voting and stacking, and the balanced ensembles (bagging, forest, EasyEnsemble, RUSBoost) whose members each see a class-balanced sample. Each is a stepped algorithm, one member or stage per step, built on the iterative base, so the members' sum builds up on the tape and every stage can be read back.
 
-- function `forestProximity`: Random forest proximity between every pair of training rows. `src/lib/ensembles/forest-weights.ts:127` `omai-engine/ensembles`
-- function `forestWeights`: Training-row weights behind each random forest prediction. `src/lib/ensembles/forest-weights.ts:59` `omai-engine/ensembles`
-- function `gradientHistogram`: Per-bin gradient, Hessian and count sums that histogram boosting scans. `src/lib/ensembles/newton-splits.ts:211` `omai-engine/ensembles`
-- function `histogramSplits`: Best second-order split of each feature from its gradient histogram. `src/lib/ensembles/newton-splits.ts:313` `omai-engine/ensembles`
-- function `lossDerivatives`: Per-row gradient and Hessian of a boosting loss at raw predictions. `src/lib/ensembles/newton-splits.ts:387` `omai-engine/ensembles`
-- function `newtonSplitScan`: Second-order gain of every threshold of one feature from gradients and Hessians. `src/lib/ensembles/newton-splits.ts:138` `omai-engine/ensembles`
+- function `forestProximity`: Random forest proximity between every pair of training rows. `src/lib/ensembles/forest-weights.ts:141` `omai-engine/ensembles`
+- function `forestWeights`: Training-row weights behind each random forest prediction. `src/lib/ensembles/forest-weights.ts:71` `omai-engine/ensembles`
+- function `gradientHistogram`: Per-bin gradient, Hessian and count sums that histogram boosting scans. `src/lib/ensembles/newton-splits.ts:264` `omai-engine/ensembles`
+- function `histogramSplits`: Best second-order split of each feature from its gradient histogram. `src/lib/ensembles/newton-splits.ts:366` `omai-engine/ensembles`
+- function `lossDerivatives`: Per-row gradient and Hessian of a boosting loss at raw predictions. `src/lib/ensembles/newton-splits.ts:440` `omai-engine/ensembles`
+- function `newtonGain`: Second-order gain of one split from its side sums. `src/lib/ensembles/newton-splits.ts:124` `omai-engine/ensembles`
+- function `newtonLeaf`: Second-order leaf value from gradient and Hessian sums. `src/lib/ensembles/newton-splits.ts:149` `omai-engine/ensembles`
+- function `newtonSplitScan`: Second-order gain of every threshold of one feature from gradients and Hessians. `src/lib/ensembles/newton-splits.ts:191` `omai-engine/ensembles`
 - function `ngboostDerivatives`: NGBoost score, gradient and natural gradient per row. `src/lib/ensembles/ngboost.ts:486` `omai-engine/ensembles`
-- function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:179` `omai-engine/ensembles`
+- function `oobCurve`: Out-of-bag error of a forest as trees are added. `src/lib/ensembles/forest-weights.ts:193` `omai-engine/ensembles`
 - function `transferData`: Source and target domain data in one table for TrAdaBoost. `src/lib/ensembles/tradaboost.ts:52` `omai-engine/ensembles`
 
 - estimator `adaBoostClassifier`: AdaBoost (SAMME) over any base estimator. `src/lib/ensembles/adaboost.ts:786` `omai-engine/ensembles`
@@ -24,7 +26,7 @@ Ensembles of learners: bagging with out-of-bag bookkeeping, random forests and e
 - estimator `gradientBoostingSurvival`: Gradient boosting of Cox or accelerated-failure-time survival losses. `src/lib/ensembles/gradient-boosting.ts:136` `omai-engine/ensembles`
 - estimator `histGradientBoostingClassifier`: Histogram gradient boosting with leaf-wise growth. `src/lib/ensembles/histogram-boosting.ts:417` `omai-engine/ensembles`
 - estimator `ngboost`: Natural gradient boosting of a predictive distribution (normal, Laplace, log-normal, Poisson). `src/lib/ensembles/ngboost.ts:558` `omai-engine/ensembles`
-- estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:324` `omai-engine/ensembles`
+- estimator `quantileForest`: Quantile regression forest: conditional quantiles from forest weights. `src/lib/ensembles/forest-weights.ts:341` `omai-engine/ensembles`
 - estimator `randomForestClassifier`: Random forest; regressor and extra-trees twins beside it. `src/lib/ensembles/forest.ts:416` `omai-engine/ensembles`
 - estimator `rusBoostClassifier`: AdaBoost whose rounds each see a random under-sample. `src/lib/ensembles/balanced.ts:136` `omai-engine/ensembles`
 - estimator `stackingClassifier`: Stacked generalisation; voting ensembles sit beside it. `src/lib/ensembles/stacking.ts:579` `omai-engine/ensembles`

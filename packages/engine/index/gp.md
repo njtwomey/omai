@@ -4,7 +4,7 @@
 
 Gaussian processes: regression over any kernel with the exact log marginal likelihood and its gradient, fitted by L-BFGS-B with restarts as a stepped algorithm, predictive means, variances and posterior samples; classification by the Laplace and expectation-propagation approximations; sparse approximations with inducing points; the stochastic variational GP (whitened, minibatched, with Gaussian, Bernoulli, Poisson, Student-t and ordinal likelihoods and natural-gradient steps); and the relevance vector machine.
 
-- function `gpConjugateGradient`: GP log marginal likelihood and gradient by conjugate gradients and Lanczos quadrature. `src/lib/gp/conjugate-gradient.ts:161` `omai-engine/gp`
+- function `gpConjugateGradient`: GP log marginal likelihood and gradient by conjugate gradients and Lanczos quadrature. `src/lib/gp/conjugate-gradient.ts:163` `omai-engine/gp`
 - function `stateSpaceGp`: Exact Matern Gaussian-process regression in linear time by Kalman filter and smoother. `src/lib/gp/state-space.ts:70` `omai-engine/gp`
 - function `svgpElbo`: The evidence lower bound of a variational Gaussian process at given parameters. `src/lib/gp/svgp-bound.ts:334` `omai-engine/gp`
 - function `svgpViFitter`: Fit the variational GP to a suite target: marginals of the function values. `src/lib/gp/svgp-vi-fit.ts:38` `omai-engine/gp`
@@ -12,7 +12,7 @@ Gaussian processes: regression over any kernel with the exact log marginal likel
 - estimator `gpClassifier`: Gaussian process classification by Laplace or EP. `src/lib/gp/classification.ts:356` `omai-engine/gp`
 - estimator `gpRegression`: Gaussian process regression with exact marginal likelihood. `src/lib/gp/regression.ts:309` `omai-engine/gp`
 - estimator `sparseGp`: Sparse Gaussian process with inducing points. `src/lib/gp/sparse.ts:400` `omai-engine/gp`
-- estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:584` `omai-engine/gp`
+- estimator `svgp`: Stochastic variational GP: whitened, minibatch, any likelihood, Adam or natural gradient. `src/lib/gp/svgp.ts:597` `omai-engine/gp`
 
 - algorithm `svgpAlgorithm`: Stochastic variational Gaussian process: minibatch bound, Adam or natural-gradient steps on q. `src/lib/gp/svgp.ts:285` `omai-engine/gp`
 

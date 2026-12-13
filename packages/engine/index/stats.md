@@ -19,6 +19,7 @@ Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesi
 - function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:53` `omai-engine/stats`
 - function `fitScalingLaw`: Fit the Chinchilla loss law E + A/N^a + B/D^b to training runs. `src/lib/stats/scaling-laws.ts:123` `omai-engine/stats`
 - function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:205` `omai-engine/stats`
+- function `histogramCvScore`: Least-squares cross-validation score of a histogram's width and origin. `src/lib/stats/histograms.ts:278` `omai-engine/stats`
 - function `inferenceOptimal`: The model size and tokens minimising training plus inference FLOPs at a loss. `src/lib/stats/scaling-laws.ts:253` `omai-engine/stats`
 - function `kde`: Kernel density estimate with Gaussian, Epanechnikov or flat kernels and bandwidth matrices. `src/lib/stats/kernel-density.ts:77` `omai-engine/stats`
 - function `knnDensity`: k-nearest-neighbour density estimate: k over n times the ball volume. `src/lib/stats/kernel-density.ts:173` `omai-engine/stats`

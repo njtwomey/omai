@@ -214,9 +214,7 @@ export function ojaPcaAlgorithm(x: TensorLike, options: OjaOptions): Algorithm<O
       }
       const finite = Number.isFinite(item(sum(square(moved))))
       const next =
-        retract && finite
-          ? (swapaxes(orthonormalColumns(swapaxes(moved, 0, 1) as Tensor), 0, 1) as Tensor)
-          : moved
+        retract && finite ? (swapaxes(orthonormalColumns(swapaxes(moved, 0, 1) as Tensor), 0, 1) as Tensor) : moved
       return {
         mean: centre,
         scale,

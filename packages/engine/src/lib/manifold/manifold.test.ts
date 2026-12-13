@@ -8,13 +8,13 @@ import { isomap } from './isomap.ts'
 import { classicalMds, mds } from './mds.ts'
 import {
   continuity,
+  coRankingCurves,
   coRankingMatrix,
   embeddingStress,
   neighbourhoodPreservation,
   rnxCurve,
   trustworthiness,
 } from './quality.ts'
-import { coRankingCurves } from './quality.ts'
 import { selfOrganisingMap, somAlgorithm, uMatrix } from './som.ts'
 import { barnesHutKl, jointProbabilities, sparseJointProbabilities, tsne, tsneAlgorithm, tsneGradient } from './tsne.ts'
 import { findAbParams, fuzzySimplicialSet, umap, umapAlgorithm } from './umap.ts'

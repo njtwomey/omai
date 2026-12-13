@@ -100,7 +100,11 @@ describe('adaptiveLassoPath at the knots', () => {
     const lars = larsPath(data, { method: 'lasso', penaltyFactor: Array.from(adaptiveWeights(data).weights) })
     expect(p.alphas).toEqual(lars.alphas)
     expect(p.alphas.length).toBeGreaterThan(1)
-    p.coefs.forEach((byAlpha, j) => expect(byAlpha).toEqual(lars.coefs.map((coef) => coef[j])))
-    lars.intercepts.forEach((b, i) => expect(p.intercepts[i]).toBeCloseTo(b, 10))
+    p.coefs.forEach((byAlpha, j) => {
+      expect(byAlpha).toEqual(lars.coefs.map((coef) => coef[j]))
+    })
+    lars.intercepts.forEach((b, i) => {
+      expect(p.intercepts[i]).toBeCloseTo(b, 10)
+    })
   })
 })

@@ -174,10 +174,15 @@ export function balancedWeights(labels: TensorLike): Tensor<'float64'> {
  * ```
  */
 export function temperatureWeights(sizes: TensorLike, temperature: number): Tensor<'float64'> {
-  if (!(temperature > 0)) throw new OmaiError('value', `temperatureWeights: temperature must be > 0, got ${temperature}`)
+  if (!(temperature > 0))
+    throw new OmaiError('value', `temperatureWeights: temperature must be > 0, got ${temperature}`)
   const scaled = toVector(sizes, 'temperatureWeights').map((n) => n ** (1 / temperature))
   const total = scaled.reduce((a, b) => a + b, 0)
-  return fromStorage(Float64Array.from(scaled, (w) => w / total), [scaled.length], 'float64')
+  return fromStorage(
+    Float64Array.from(scaled, (w) => w / total),
+    [scaled.length],
+    'float64',
+  )
 }
 
 /**
@@ -229,7 +234,11 @@ export function epochsPerSource(weights: TensorLike, sizes: TensorLike, budget: 
   const w = toVector(weights, 'epochsPerSource')
   const counts = toVector(sizes, 'epochsPerSource')
   if (w.length !== counts.length) throw new OmaiError('shape', 'epochsPerSource: one weight per source')
-  return fromStorage(Float64Array.from(w, (v, i) => (v * budget) / (counts[i] ?? 1)), [w.length], 'float64')
+  return fromStorage(
+    Float64Array.from(w, (v, i) => (v * budget) / (counts[i] ?? 1)),
+    [w.length],
+    'float64',
+  )
 }
 
 /**

@@ -23,6 +23,7 @@ Survival analysis of right-censored data: Kaplan-Meier and Nelson-Aalen estimate
 - function `kaplanMeier`: Kaplan-Meier survival curve for right-censored data. `src/lib/survival/kaplan-meier.ts:88` `omai-engine/survival`
 - function `logRankTest`: Log-rank test between survival curves. `src/lib/survival/log-rank.ts:101` `omai-engine/survival`
 - function `personPeriod`: Person-period rows from right-censored survival data. `src/lib/survival/person-period.ts:79` `omai-engine/survival`
+- function `survivalForestFromState`: Rebuild a fitted random survival forest from its trees. `src/lib/survival/random-survival-forest.ts:511` `omai-engine/survival`
 - function `unoConcordance`: Uno's censoring-weighted concordance index of a risk score. `src/lib/survival/uno-concordance.ts:60` `omai-engine/survival`
 
-- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:524` `omai-engine/survival`
+- estimator `randomSurvivalForest`: Random survival forest with log-rank splits, out-of-bag scores and permutation importance. `src/lib/survival/random-survival-forest.ts:550` `omai-engine/survival`

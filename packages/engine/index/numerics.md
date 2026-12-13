@@ -41,11 +41,11 @@ Computational geometry: distances and metrics (scipy.spatial.distance), convex h
 - function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:184` `omai-engine/numerics/geometry`
 - function `directSum`: Direct sum of steerable field types. `src/lib/numerics/geometry/steerable-kernels.ts:170` `omai-engine/numerics/geometry`
 - function `e2KernelBasis`: Steerable kernel basis between two field types for a plane group. `src/lib/numerics/geometry/steerable-kernels.ts:276` `omai-engine/numerics/geometry`
-- function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:243` `omai-engine/numerics/geometry`
-- function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:419` `omai-engine/numerics/geometry`
-- function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:90` `omai-engine/numerics/geometry`
+- function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:247` `omai-engine/numerics/geometry`
+- function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:476` `omai-engine/numerics/geometry`
+- function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:94` `omai-engine/numerics/geometry`
 - function `parseIrreps`: Parse an irrep string like '8x0e + 4x1o' into blocks and a dimension. `src/lib/numerics/geometry/spherical.ts:283` `omai-engine/numerics/geometry`
-- function `poincareDistance`: Poincare-ball distance, differentiable. `src/lib/numerics/geometry/hyperbolic.ts:156` `omai-engine/numerics/geometry`
+- function `poincareDistance`: Poincare-ball distance, differentiable. `src/lib/numerics/geometry/hyperbolic.ts:160` `omai-engine/numerics/geometry`
 - function `regularRepresentation`: Regular representation of a cyclic group. `src/lib/numerics/geometry/steerable-kernels.ts:142` `omai-engine/numerics/geometry`
 - function `rotateIrreps`: Rotate features laid out by irreducible representations. `src/lib/numerics/geometry/spherical.ts:376` `omai-engine/numerics/geometry`
 - function `rotationRepresentation`: Two-dimensional rotation irrep of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:105` `omai-engine/numerics/geometry`

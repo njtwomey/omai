@@ -6,21 +6,21 @@ Linear and factor decompositions as transformers: PCA (exact, randomised or by p
 
 - function `dictLearning`: Dictionary learning by alternating sparse coding and an atom update, as a function. `src/lib/decomposition/dictionary-learning.ts:439` `omai-engine/decomposition`
 - function `dictLearningOnline`: Online dictionary learning from minibatches, with the lasso codes, as a function. `src/lib/decomposition/dictionary-learning-online.ts:419` `omai-engine/decomposition`
-- function `rotationCriterion`: Criterion an orthogonal rotation of factor loadings maximises. `src/lib/decomposition/probabilistic.ts:200` `omai-engine/decomposition`
+- function `rotationCriterion`: Criterion an orthogonal rotation of factor loadings maximises. `src/lib/decomposition/probabilistic.ts:201` `omai-engine/decomposition`
 - function `sparseCode`: Sparse codes of signals over a dictionary by OMP, LARS, lasso or thresholding. `src/lib/decomposition/sparse-coding.ts:74` `omai-engine/decomposition`
 
 - estimator `convolutionalDictionaryMethod`: Learn filters from a planted pulse train as a session, with the recovery. `src/lib/decomposition/convolutional-method.ts:164` `omai-engine/decomposition`
 - estimator `dictionaryLearning`: Dictionary learning by alternating sparse coding and a cd, MOD or K-SVD atom update. `src/lib/decomposition/dictionary-learning.ts:347` `omai-engine/decomposition`
-- estimator `factorAnalysis`: Factor analysis by EM. `src/lib/decomposition/probabilistic.ts:406` `omai-engine/decomposition`
+- estimator `factorAnalysis`: Factor analysis by EM. `src/lib/decomposition/probabilistic.ts:486` `omai-engine/decomposition`
 - estimator `fastIca`: FastICA independent component analysis. `src/lib/decomposition/ica.ts:264` `omai-engine/decomposition`
 - estimator `latentDirichletAllocation`: Latent Dirichlet allocation topic model by batch or online variational Bayes. `src/lib/decomposition/lda.ts:508` `omai-engine/decomposition`
 - estimator `miniBatchDictionaryLearning`: Online dictionary learning from minibatches with running statistics. `src/lib/decomposition/dictionary-learning-online.ts:312` `omai-engine/decomposition`
 - estimator `miniBatchNmf`: Online NMF over mini-batches with forgetting; any beta divergence. `src/lib/decomposition/minibatch-nmf.ts:549` `omai-engine/decomposition`
 - estimator `nmf`: Non-negative matrix factorisation by multiplicative or HALS updates. `src/lib/decomposition/nmf.ts:359` `omai-engine/decomposition`
-- estimator `ojaPca`: Streaming PCA by Oja's rule or Sanger's rule, one batch per step. `src/lib/decomposition/oja.ts:240` `omai-engine/decomposition`
+- estimator `ojaPca`: Streaming PCA by Oja's rule or Sanger's rule, one batch per step. `src/lib/decomposition/oja.ts:299` `omai-engine/decomposition`
 - estimator `pca`: PCA, exact or by power iteration, with whitening and inverse transform. `src/lib/decomposition/pca.ts:366` `omai-engine/decomposition`
 - estimator `plsRegression`: Partial least squares regression; CCA beside it. `src/lib/decomposition/cross-decomposition.ts:374` `omai-engine/decomposition`
-- estimator `robustPca`: Robust PCA: low-rank plus sparse split of a matrix by principal component pursuit. `src/lib/decomposition/robust-pca.ts:260` `omai-engine/decomposition`
+- estimator `robustPca`: Robust PCA: low-rank plus sparse split of a matrix by principal component pursuit. `src/lib/decomposition/robust-pca.ts:280` `omai-engine/decomposition`
 - estimator `sparseCoder`: Transformer coding signals sparsely over a fixed dictionary. `src/lib/decomposition/sparse-coding.ts:245` `omai-engine/decomposition`
 - estimator `truncatedSvd`: Truncated SVD of uncentred data (LSA); exact or randomised. `src/lib/decomposition/truncated-svd.ts:169` `omai-engine/decomposition`
 

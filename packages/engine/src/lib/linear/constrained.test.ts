@@ -8,8 +8,11 @@ const x = Array.from({ length: 50 }, (_, i) => [noise[i] ?? 0, noise[50 + i] ?? 
 const target = (beta: readonly number[]) =>
   x.map((r, i) => 1 + r.reduce((s, v, j) => s + v * (beta[j] ?? 0), 0) + 0.1 * (noise[150 + i] ?? 0))
 
-const close = (a: readonly number[], b: readonly number[], digits = 8) =>
-  a.forEach((v, j) => expect(v).toBeCloseTo(b[j] ?? Number.NaN, digits))
+const close = (a: readonly number[], b: readonly number[], digits = 8) => {
+  a.forEach((v, j) => {
+    expect(v).toBeCloseTo(b[j] ?? Number.NaN, digits)
+  })
+}
 
 describe('linearModel with non-negative coefficients', () => {
   for (const alpha of [0, 0.3])

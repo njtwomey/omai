@@ -105,6 +105,7 @@ export interface EditOperation<T> {
  * @param hypothesis - The hypothesis sequence.
  * @returns The operations in order.
  * @concept edit-distance
+ * @index function The alignment of two sequences as hits, substitutions, deletions, insertions.
  * @example
  * ```ts
  * import { editOperations } from 'omai-engine/text'

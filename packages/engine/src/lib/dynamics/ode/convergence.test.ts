@@ -4,9 +4,9 @@ import { DORMAND_PRINCE, TSITOURAS } from './adaptive.ts'
 import {
   aStability,
   boundaryLocus,
+  convergenceOrder,
   multistepCoefficients,
   multistepStabilityRegion,
-  convergenceOrder,
   orderConditions,
   rootedTrees,
   stabilityFunction,
