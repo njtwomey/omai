@@ -24,7 +24,7 @@ describe('inline maths', () => {
     expect(plainText(String.raw`$\tau_b$`)).toBe('τ_b')
     expect(plainText(String.raw`$\|A\|_F$`)).toBe('‖A‖_F')
     expect(plainText(String.raw`$\hat{y}_i = -0.5$`)).toBe('y\u{302}ᵢ = −0.5')
-    expect(plainText(String.raw`$\log p(x \mid \theta)$`)).toBe('log\u{2009}p(x ∣ θ)')
+    expect(plainText(String.raw`$\log p(x \mid \theta)$`)).toBe('log\u{2009}p(x | θ)')
     expect(plainText(String.raw`$\max_a Q$`)).toBe('maxₐ\u{2009}Q')
     expect(plainText(String.raw`$\frac{1}{2}$ and $\sqrt{n+1}$`)).toBe('1/2 and √(n + 1)')
     expect(plainText(String.raw`$\mathbb{E} \mathcal{N}$`)).toBe('𝔼𝒩')
@@ -58,6 +58,23 @@ describe('inline maths', () => {
     expect(writesPlainly('$x_i^2$')).toBe(true)
     expect(writesPlainly(String.raw`$\gamma_I$`)).toBe(false)
     expect(writesPlainly('max_iter')).toBe(true)
+  })
+
+  it('draws bars with the characters text fonts have, spaced as TeX spaces them', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      [String.raw`|h| \le 1`, '|h| ≤ 1'],
+      [String.raw`\|h\| \le 1`, '‖h‖ ≤ 1'],
+      [String.raw`\abs{x} - 1`, '|x| − 1'],
+      [String.raw`\lvert -x \rvert`, '|−x|'],
+      [String.raw`|-x| - |-y|`, '|−x| − |−y|'],
+      [String.raw`\left|\hat{g}(f)\right|`, '|g\u{302}(f)|'],
+      [String.raw`\norm{x}^2`, '‖x‖²'],
+      [String.raw`p(x \mid -y)`, 'p(x | −y)'],
+      [String.raw`a \parallel b`, 'a ‖ b'],
+      [String.raw`\lfloor x \rfloor - 1`, '⌊x⌋ − 1'],
+      [String.raw`x \not= y`, 'x ≠ y'],
+    ]
+    for (const [tex, drawn] of cases) expect(plainText(`$${tex}$`), tex).toBe(drawn)
   })
 
   it('shows TeX it cannot read as written', () => {

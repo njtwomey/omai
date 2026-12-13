@@ -77,8 +77,9 @@ const ALPHABETS: Readonly<
 }
 
 function inAlphabet(written: string, variant: string): string {
-  // The norm bars TeX writes are the 'parallel to' sign, which fewer fonts have than the double line.
-  const text = written.replaceAll('∥', '‖')
+  // TeX's bars are the signs for 'divides' and 'parallel to'. Text fonts lack them or draw a stub (Geist's U+2223 stops
+  // at the height of an x), so they are written with the keyboard's bar and the double line.
+  const text = written.replaceAll('∣', '|').replaceAll('∥', '‖')
   const alphabet = ALPHABETS[variant]
   if (alphabet === undefined) return text
   return text.replace(/[A-Z]/g, (c) => alphabet.holes[c] ?? String.fromCodePoint(alphabet.upper + c.charCodeAt(0) - 65))
@@ -106,12 +107,18 @@ const THIN = '\u{2009}'
 
 // Operators that TeX sets with space around them (not in scripts). The signs among them have none where they open
 // something: at the start, after a bracket or after another operator.
-const SPACED = new Set([...'=≤≥<>≠≈≃≡∼∝∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔+−±∓×÷∣≪≫≜'])
+const SPACED = new Set([...'=≤≥<>≠≈≃≡∼∝∈∉⊂⊆⊃⊇∪∩→←↦⇒⇔+−±∓×÷|‖≪≫≜'])
 const SIGNS = new Set([...'+−±∓'])
-const CLOSING = new Set([...')]}⟩|∥'])
+const CLOSING = new Set([...')]}⟩⌋⌉'])
+const BARS = new Set([...'|‖∣∥'])
 const LARGE = new Set([...'∑∏∫∮⋃⋂'])
 const textOf = (node: Node | string): string => (typeof node === 'string' ? node : node.children.map(textOf).join(''))
 const isNode = (n: Node | string): n is Node => typeof n !== 'string'
+
+// A bar of a pair round something (|x|, ‖x‖). A bare operator one is a relation (\mid, \parallel).
+const isDelimiterBar = (node: Node): boolean =>
+  BARS.has(textOf(node)) &&
+  (node.tag === 'mi' || node.attrs['fence'] !== undefined || node.attrs['stretchy'] !== undefined)
 
 // Whether a part of a fraction or root needs brackets to be read on one line.
 const compound = (node: Node): boolean =>
@@ -155,14 +162,16 @@ function walk(node: Node, style: Style, out: MathRun[], opening: boolean): void 
       return
     }
     case 'mo': {
-      const text = inAlphabet(textOf(node), '')
+      // Composed, so that a negation (\not=) is the one sign.
+      const text = inAlphabet(textOf(node).normalize('NFC'), '')
       // A thin space keeps 'log p' apart.
       if (text === APPLY || style.script.length > 0 || text === ',') {
         push(text === APPLY ? THIN : style.script.length > 0 ? text : ', ')
         return
       }
       if (text === TIMES) return
-      push(SPACED.has(text) && !(SIGNS.has(text) && opening) ? ` ${text} ` : text)
+      const spaced = SPACED.has(text) && !isDelimiterBar(node) && !(SIGNS.has(text) && opening)
+      push(spaced ? ` ${text} ` : text)
       return
     }
     case 'mspace': {
@@ -220,11 +229,16 @@ function walk(node: Node, style: Style, out: MathRun[], opening: boolean): void 
     default: {
       // Rows, styles and tables: the children in order, cells apart.
       let previous: Node | undefined
+      // Whether a pair of bars is open, which tells a sign inside one (|-x|) from a subtraction after it (|x| - 1).
+      let open = false
       for (const c of kids) {
         if (node.tag === 'mtr' && previous !== undefined) push(' ')
         if (node.tag === 'mtable' && previous !== undefined) push('; ')
-        const after = previous?.tag === 'mo' && !CLOSING.has(textOf(previous))
-        walk(c, style, out, previous === undefined ? opening : after)
+        const sign =
+          previous !== undefined &&
+          (isDelimiterBar(previous) ? open : previous.tag === 'mo' && !CLOSING.has(textOf(previous)))
+        walk(c, style, out, previous === undefined ? opening : sign)
+        if (isDelimiterBar(c)) open = !open
         previous = c
       }
     }
