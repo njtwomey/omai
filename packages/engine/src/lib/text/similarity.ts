@@ -109,7 +109,7 @@ export interface EditOperation<T> {
  * @example
  * ```ts
  * import { editOperations } from 'omai-engine/text'
- * editOperations(['the', 'cat', 'sat'], ['the', 'cat', 'sit', 'down']).map((o) => o.op) // => ['hit', 'hit', 'sub', 'ins']
+ * editOperations(['the', 'cat', 'sat'], ['the', 'cat', 'sit', 'down']).map((o) => o.op) // => ['hit', 'hit', 'ins', 'sub']
  * ```
  */
 export function editOperations<T>(reference: Sequence<T>, hypothesis: Sequence<T>): EditOperation<T>[] {
