@@ -4,6 +4,7 @@
  */
 
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
+import { mathSpans, plainText } from '../../maths/inline.ts'
 import { Handle, type HandleFill, type HandleShape, handleFillOf } from './Handle.tsx'
 import { useOverlay } from './InteractionOverlay.tsx'
 import { FOCUS_COLOUR, useFocusRing } from './useFocusRing.ts'
@@ -129,13 +130,14 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
     onChange(snap(value + dir * s, props.keyStep === undefined ? props.step : 0))
   }
   // A vertical line's label sits to the right of its handle, and flips to the left when it would run off the overlay.
-  const labelWidth = (props.label?.length ?? 0) * 6.6 + 8
+  const name = props.label === undefined ? undefined : plainText(props.label)
+  const labelWidth = [...(name ?? '')].length * 6.6 + 8
   const flip = vertical && top[0] + labelWidth > width
   return (
     <g
       role="slider"
       tabIndex={0}
-      aria-label={props.label ?? (vertical ? 'vertical line' : 'horizontal line')}
+      aria-label={name ?? (vertical ? 'vertical line' : 'horizontal line')}
       aria-valuenow={value}
       aria-valuemin={Number.isFinite(min) ? min : undefined}
       aria-valuemax={Number.isFinite(max) ? max : undefined}
@@ -203,7 +205,19 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
             textAnchor={vertical && !flip ? 'start' : 'end'}
             style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
-            {props.label}
+            {mathSpans(props.label, 11).map((span, i) => (
+              <tspan
+                // The spans are positional and carry no identity of their own.
+                // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list made from one string
+                key={i}
+                fontSize={span.size}
+                dy={span.dy}
+                {...(span.italic ? { fontStyle: 'italic' } : {})}
+                {...(span.bold ? { fontWeight: 'bold' } : {})}
+              >
+                {span.text}
+              </tspan>
+            ))}
           </text>
         )}
       </g>

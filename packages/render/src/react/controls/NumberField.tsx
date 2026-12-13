@@ -4,6 +4,8 @@
  */
 
 import { type PointerEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react'
+import { plainText } from '../../maths/inline.ts'
+import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
   type ControlWidth,
@@ -123,7 +125,7 @@ export function NumberField(props: NumberFieldProps): ReactNode {
     >
       <div className="flex items-baseline justify-between gap-2">
         <label htmlFor={id} className={labelClassFor(size, truncate)}>
-          {label}
+          <MathText>{label}</MathText>
         </label>
         {unit === undefined ? null : <span className={cx(textXsClass, 'text-(--wb-muted)')}>{unit}</span>}
       </div>
@@ -168,7 +170,7 @@ export function NumberField(props: NumberFieldProps): ReactNode {
             <Rail
               fraction={toFraction(spec, value)}
               disabled={disabled}
-              label={typeof label === 'string' ? label : 'value'}
+              label={typeof label === 'string' ? plainText(label) : 'value'}
               valueText={format(value)}
               onFraction={(t) => commit(fromFraction(spec, t))}
               onStep={(dir, big) => {

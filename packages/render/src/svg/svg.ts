@@ -5,6 +5,7 @@
  */
 
 import { type Paint, projectLayers, type Scene, type SceneNode, type Style } from 'omai-engine/scene'
+import { mathTspans } from '../maths/inline.ts'
 import { texToHtml } from '../maths/tex.ts'
 import { type ColourMode, resolvePaint } from '../theme/tokens.ts'
 import { arrowHeadPoints, roundedPathData, smoothPathData, straightPathData } from './paths.ts'
@@ -100,7 +101,7 @@ function nodeSvg(node: SceneNode, mode: ColourMode, font: string): string {
             : node.baseline === 'bottom'
               ? 'text-after-edge'
               : 'alphabetic'
-      return `<text${attrs({ ...id, x: node.x, y: node.y, 'font-size': node.size ?? 12, 'font-family': font, 'font-weight': node.weight, fill: paint(node.fill ?? 'fg', mode), 'text-anchor': node.anchor ?? 'start', 'dominant-baseline': baseline })}>${escapeXml(node.text)}</text>`
+      return `<text${attrs({ ...id, x: node.x, y: node.y, 'font-size': node.size ?? 12, 'font-family': font, 'font-weight': node.weight, fill: paint(node.fill ?? 'fg', mode), 'text-anchor': node.anchor ?? 'start', 'dominant-baseline': baseline })}>${mathTspans(node.text, node.size ?? 12)}</text>`
     }
     case 'tex': {
       const shift = node.anchor === 'middle' ? '-50%' : node.anchor === 'end' ? '-100%' : '0'

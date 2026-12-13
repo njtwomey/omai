@@ -7,6 +7,7 @@
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import type { ControlWidth } from './controls/classes.ts'
 import { ControlWidthContext, DEFAULT_CONTROL_WIDTH } from './controls/defaultWidth.ts'
+import { MathText } from './MathText.tsx'
 import { useTokens } from './theme.tsx'
 
 /** One readout: a label and the value it shows. */
@@ -89,7 +90,7 @@ export function Readouts(props: ReadoutsProps): ReactElement | null {
                 }}
               />
             )}
-            {item.label}
+            <MathText>{item.label}</MathText>
           </dt>
           <dd
             style={{
@@ -133,7 +134,9 @@ export function Readouts(props: ReadoutsProps): ReactElement | null {
       {groups.map((group) => (
         <div key={group.title ?? ''}>
           {group.title === undefined ? null : (
-            <div style={{ font: `600 11px ${t.font}`, color: muted, marginBottom: 3 }}>{group.title}</div>
+            <div style={{ font: `600 11px ${t.font}`, color: muted, marginBottom: 3 }}>
+              <MathText>{group.title}</MathText>
+            </div>
           )}
           {group.items.length === 0 ? null : list(group.items)}
           {group.note === undefined ? null : (

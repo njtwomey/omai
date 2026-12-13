@@ -5,6 +5,7 @@
  */
 
 import type { Json } from 'omai-engine/base'
+import { mathTspans } from '../../maths/inline.ts'
 import type { ProbeRequest } from '../../producer/tape.ts'
 import { escapeXml } from '../../svg/svg.ts'
 import { type ColourMode, tokens } from '../../theme/tokens.ts'
@@ -140,7 +141,7 @@ export function pageSvg(
   const title =
     frame.title === undefined
       ? ''
-      : `<text x="16" y="29" font-family="${escapeXml(t.font)}" font-size="18" font-weight="600" fill="${t.fg}">${escapeXml(frame.title)}</text>`
+      : `<text x="16" y="29" font-family="${escapeXml(t.font)}" font-size="18" font-weight="600" fill="${t.fg}">${mathTspans(frame.title, 18)}</text>`
   const caption = lines
     .map(
       (l, i) =>

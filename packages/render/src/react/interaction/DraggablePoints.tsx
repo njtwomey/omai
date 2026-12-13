@@ -5,6 +5,7 @@
 
 import type { Point2 } from 'omai-engine/numerics/geometry'
 import { type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent, useState } from 'react'
+import { plainText } from '../../maths/inline.ts'
 import type { Constraint } from './constraints.ts'
 import { Backdrop, useOverlay } from './InteractionOverlay.tsx'
 
@@ -144,7 +145,7 @@ export function DraggablePoints(props: DraggablePointsProps): ReactNode {
         const handle = {
           role: 'button',
           tabIndex: 0,
-          'aria-label': labels?.[i] ?? `point ${i + 1}`,
+          'aria-label': plainText(labels?.[i] ?? `point ${i + 1}`),
           fill: colourOf(i),
           stroke: 'var(--wb-bg, #fff)',
           strokeWidth: 2,

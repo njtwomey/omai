@@ -33,6 +33,7 @@ import { menuItemClass } from './controls/classes.ts'
 import { Popover } from './controls/Popover.tsx'
 import { loadEcharts } from './echarts.ts'
 import { Controls, type ReadoutItem, Readouts } from './FigureParts.tsx'
+import { MathText } from './MathText.tsx'
 import { useColourMode, useTokens } from './theme.tsx'
 
 /** The size a frame gives its content, and whether it is expanded in the modal. */
@@ -659,7 +660,7 @@ export function FigureFrame(props: FigureFrameProps): ReactElement {
                     gap: 6,
                   }}
                 >
-                  {props.title}
+                  <MathText>{props.title}</MathText>
                   <span
                     aria-hidden="true"
                     style={{
@@ -682,7 +683,7 @@ export function FigureFrame(props: FigureFrameProps): ReactElement {
                   </span>
                 </a>
               ) : (
-                props.title
+                <MathText>{props.title}</MathText>
               )}
             </div>
           )}
@@ -704,7 +705,7 @@ export function FigureFrame(props: FigureFrameProps): ReactElement {
           id={purposeId}
           style={{ margin: '0 0 8px', font: `12px/1.45 ${t.font}`, color: `var(--wb-muted, ${t.muted})` }}
         >
-          {props.purpose}
+          <MathText>{props.purpose}</MathText>
         </p>
       )}
       {props.controls !== undefined && <Controls style={{ marginBottom: 8 }}>{props.controls}</Controls>}
@@ -724,7 +725,7 @@ export function FigureFrame(props: FigureFrameProps): ReactElement {
       )}
       {props.caption !== undefined && (
         <figcaption style={{ font: `12px ${t.font}`, color: `var(--wb-muted, ${t.muted})`, marginTop: 6 }}>
-          {props.caption}
+          <MathText>{props.caption}</MathText>
         </figcaption>
       )}
       {expanded && (

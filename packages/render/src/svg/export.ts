@@ -8,6 +8,7 @@ import type { EChartsCoreOption } from 'echarts/core'
 import { OmaiError } from 'omai-engine/base'
 import type { Pixels } from 'omai-engine/scene'
 import { echartsCore } from '../charts/echarts-core.ts'
+import { typesetSvg } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
 import { themeName } from '../theme/echarts.ts'
 import type { ColourMode } from '../theme/tokens.ts'
@@ -40,8 +41,10 @@ export function chartToSvg(
     height: size.height,
   })
   try {
-    chart.setOption({ ...option, animation: false })
-    return chart.renderToSVGString()
+    return typesetSvg(option, (set) => {
+      chart.setOption({ ...set, animation: false })
+      return chart.renderToSVGString()
+    })
   } finally {
     chart.dispose()
   }

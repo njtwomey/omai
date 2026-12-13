@@ -1,8 +1,11 @@
 /**
  * A segmented control: two to five short options side by side, one press to pick and the arrow keys to move along.
+ * Labels too long to read as segments are offered as a dropdown instead.
  */
 
 import type { ReactNode } from 'react'
+import { plainText } from '../../maths/inline.ts'
+import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
   type ControlWidth,
@@ -15,7 +18,8 @@ import {
 } from './classes.ts'
 import { useControlWidth } from './defaultWidth.ts'
 import { ChevronLeftIcon, ChevronRightIcon } from './icons.tsx'
-import { cycleOption, normaliseOptions, type OptionInput, type OptionValue } from './options.ts'
+import { cycleOption, fitsSideBySide, normaliseOptions, type OptionInput, type OptionValue } from './options.ts'
+import { Select } from './Select.tsx'
 
 /** Props of {@link Choice}. */
 export interface ChoiceProps<T extends OptionValue> {
@@ -40,7 +44,9 @@ export interface ChoiceProps<T extends OptionValue> {
 
 /**
  * A choice among two to five short options shown side by side (a segmented control): one press picks, and Left and
- * Right arrow keys move along. With `cycle`, previous and next arrows sit either side, as on a {@link Select}.
+ * Right arrow keys move along. With `cycle`, previous and next arrows sit either side, as on a {@link Select}. When the
+ * labels are too long to read side by side ({@link fitsSideBySide}) it is drawn as a {@link Select} with the arrows
+ * (unless `cycle` is false). Labels may hold inline TeX.
  *
  * @param props - The value, the options and the label.
  * @returns The segmented control.
@@ -51,6 +57,7 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
   const frame = controlWidth(useControlWidth(props.width), choiceWidthClass)
   const sized = controlSizes[size]
   const options = normaliseOptions(props.options)
+  if (!fitsSideBySide(options.map((o) => o.label))) return <Select {...props} cycle={props.cycle ?? true} />
   const move = (dir: 1 | -1): void => {
     const next = cycleOption(options, value, dir)
     if (next !== undefined && next !== value) onChange(next)
@@ -60,7 +67,9 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
       className={cx('flex flex-col gap-1.5', frame.className, className)}
       {...(frame.style === undefined ? {} : { style: frame.style })}
     >
-      <span className={labelClassFor(size, truncate)}>{label}</span>
+      <span className={labelClassFor(size, truncate)}>
+        <MathText>{label}</MathText>
+      </span>
       <div className="flex w-full">
         {cycle ? (
           <button
@@ -75,7 +84,7 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
         ) : null}
         <div
           role="radiogroup"
-          aria-label={typeof label === 'string' ? label : undefined}
+          aria-label={typeof label === 'string' ? plainText(label) : undefined}
           className={cx(
             sized.height,
             'flex min-w-0 flex-1 gap-0.5 border border-(--wb-grid) bg-(--wb-surface) p-0.5',
@@ -98,7 +107,7 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
                 role="radio"
                 aria-checked={selected}
                 tabIndex={selected ? 0 : -1}
-                title={o.description ?? o.label}
+                title={plainText(o.description ?? o.label)}
                 disabled={disabled || o.disabled === true}
                 onClick={() => onChange(o.value)}
                 className={cx(
@@ -109,7 +118,7 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
                     : 'text-(--wb-muted) hover:text-(--wb-fg)',
                 )}
               >
-                {o.label}
+                <MathText>{o.label}</MathText>
               </button>
             )
           })}

@@ -6,6 +6,7 @@
  */
 
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { plainText } from '../../maths/inline.ts'
 import { Handle, type HandleFill, type HandleShape, handleFillOf } from './Handle.tsx'
 import { useOverlay } from './InteractionOverlay.tsx'
 import type { DataRect } from './selection.ts'
@@ -382,7 +383,7 @@ export function DraggableRect(props: DraggableRectProps): ReactNode {
   }
   const sizeOf = props.handleSize ?? 8
   const valueText = `x ${rect.x[0]} to ${rect.x[1]}, y ${rect.y[0]} to ${rect.y[1]}`
-  const label = props.label ?? 'rectangle'
+  const label = plainText(props.label ?? 'rectangle')
   const lowEdge = (g: Grip): number => (g.sx !== 0 ? rect.x[g.sx < 0 ? 0 : 1] : rect.y[g.sy < 0 ? 0 : 1])
   const body = (
     <rect

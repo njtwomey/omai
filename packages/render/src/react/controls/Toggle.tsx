@@ -3,6 +3,7 @@
  */
 
 import { type ReactNode, useId } from 'react'
+import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
   type ControlWidth,
@@ -73,7 +74,7 @@ export function Toggle(props: ToggleProps): ReactNode {
       </button>
       <div className="flex min-w-0 flex-col">
         <label htmlFor={id} className={cx(labelClassFor(size, truncate), 'cursor-pointer text-(--wb-fg)')}>
-          {label}
+          <MathText>{label}</MathText>
         </label>
         {description === undefined ? null : <span className={cx(textXsClass, 'text-(--wb-muted)')}>{description}</span>}
       </div>

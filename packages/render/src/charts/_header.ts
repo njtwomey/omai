@@ -4,11 +4,12 @@
  */
 
 import type { Figure } from '../figure/figure.ts'
+import { plainText } from '../maths/inline.ts'
 
 /** The width of a string in pixels at a type size, estimated from the widths of a sans-serif face. */
 export function textWidth(text: string, size: number): number {
   let em = 0
-  for (const c of text)
+  for (const c of plainText(text))
     em += /[ iIjl.,:;'`|!]/.test(c)
       ? 0.3
       : /[ftr()[\]{}\-/\\"]/.test(c)

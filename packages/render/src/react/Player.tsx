@@ -25,6 +25,7 @@ import {
   ZapIcon,
 } from './controls/icons.tsx'
 import { Popover } from './controls/Popover.tsx'
+import { MathText } from './MathText.tsx'
 import { FPS_CHOICES, timeStamp } from './playhead.ts'
 import { STATE_ATTRIBUTE } from './settled.ts'
 import type { PlaybackController } from './usePlayback.ts'
@@ -257,7 +258,9 @@ export function Player(props: PlayerProps): ReactNode {
       <div className="flex min-w-0 flex-1 basis-[calc(10rem*var(--omai-control-scale,1))] items-center gap-2">
         <Scrubber frame={c.frame} count={c.count} onSeek={c.seek} onGrab={c.pause} size={size} />
         {label === null ? null : (
-          <span className={cx('shrink-0 font-mono text-(--wb-muted) tabular-nums', sized.text)}>{label}</span>
+          <span className={cx('shrink-0 font-mono text-(--wb-muted) tabular-nums', sized.text)}>
+            <MathText>{label}</MathText>
+          </span>
         )}
       </div>
     </div>

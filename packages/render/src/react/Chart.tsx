@@ -9,7 +9,9 @@ import type { Pixels } from 'omai-engine/scene'
 import { type CSSProperties, type ReactElement, useEffect, useRef, useState } from 'react'
 import { reencodeImages } from '../charts/matrices.ts'
 import { colourSelection, type ImageEncoder } from '../charts/selection.ts'
+import { typesetOption } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
+import { plainText } from '../maths/inline.ts'
 import { pngDataUrl } from '../svg/png.ts'
 import { echartsTheme, themeName } from '../theme/echarts.ts'
 import type { ColourMode } from '../theme/tokens.ts'
@@ -50,8 +52,10 @@ function canvasImage(pixels: Pixels): unknown {
   return canvas
 }
 
-// The option as the canvas renderer draws it: image series painted from canvases (see reencodeImages).
-function forRenderer(option: EChartsCoreOption, renderer: 'canvas' | 'svg'): EChartsCoreOption {
+// The option as it is drawn: its TeX set as rich text, and for the canvas renderer its image series painted from
+// canvases (see reencodeImages).
+function forRenderer(written: EChartsCoreOption, renderer: 'canvas' | 'svg'): EChartsCoreOption {
+  const option = typesetOption(written)
   const series = (option as { series?: unknown }).series
   if (renderer !== 'canvas' || !Array.isArray(series)) return option
   return { ...option, series: reencodeImages(series as SeriesOption[], canvasImage) } as EChartsCoreOption
@@ -77,7 +81,7 @@ function labelled(option: EChartsCoreOption, label: string | undefined): ECharts
   const { aria } = option as AriaParts
   return {
     ...option,
-    aria: { enabled: true, ...aria, label: { ...aria?.label, description: label } },
+    aria: { enabled: true, ...aria, label: { ...aria?.label, description: plainText(label) } },
   } as EChartsCoreOption
 }
 
@@ -254,7 +258,7 @@ export function Chart(props: ChartProps): ReactElement {
     <div
       ref={ref}
       role="img"
-      aria-label={label ?? textOf(option) ?? 'Chart'}
+      aria-label={plainText(label ?? textOf(option) ?? 'Chart')}
       className={props.className}
       style={{ width, height, maxWidth: '100%', ...props.style }}
       data-omai-chart=""

@@ -6,7 +6,7 @@
 
 import { activeDims, asModeConfig, defaults, type Space, type SpaceValue } from 'omai-engine/space'
 import type { NumberSpec } from './number.ts'
-import type { OptionInput, OptionValue } from './options.ts'
+import { fitsSideBySide, type OptionInput, type OptionValue } from './options.ts'
 
 /** Where a control's value sits inside a space's value: dict keys and tuple or vector indices. */
 export type ControlPath = readonly (string | number)[]
@@ -38,12 +38,9 @@ export interface SpaceControlOptions {
   readonly segmentedUpTo?: number
 }
 
-// Segments share a half-width panel column: a few short options, and not too much text in all (four of six to eight
-// letters already clip).
+// Segments share a half-width panel column: a few options, with labels short enough to read side by side.
 const isShort = (options: readonly OptionValue[], upTo: number): boolean =>
-  options.length <= upTo &&
-  options.every((o) => String(o).length <= 10) &&
-  options.reduce<number>((n, o) => n + String(o).length + 4, 0) <= 36
+  options.length <= upTo && fitsSideBySide(options.map(String))
 
 function meta(space: Space, path: ControlPath, fallback: string): ControlBase {
   return {

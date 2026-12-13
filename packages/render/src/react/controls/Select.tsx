@@ -4,6 +4,8 @@
  */
 
 import { type ReactNode, useId, useRef, useState } from 'react'
+import { plainText } from '../../maths/inline.ts'
+import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
   type ControlWidth,
@@ -17,7 +19,7 @@ import {
 } from './classes.ts'
 import { useControlWidth } from './defaultWidth.ts'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from './icons.tsx'
-import { cycleOption, normaliseOptions, type OptionInput, type OptionValue } from './options.ts'
+import { cycleOption, dropdownWidth, normaliseOptions, type OptionInput, type OptionValue } from './options.ts'
 import { Popover } from './Popover.tsx'
 
 /** Props of {@link Select}. */
@@ -62,9 +64,11 @@ export interface SelectProps<T extends OptionValue> {
  */
 export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode {
   const { label, value, onChange, cycle = true, disabled = false, className, size = 'md', truncate = false } = props
-  const frame = controlWidth(useControlWidth(props.width), fieldWidthClass)
-  const sized = controlSizes[size]
   const options = normaliseOptions(props.options)
+  // Long labels widen the dropdown, past the width a row of controls gives, so the chosen one is not cut off.
+  const own = props.width ?? dropdownWidth(options.map((o) => o.label))
+  const frame = controlWidth(useControlWidth(own), fieldWidthClass)
+  const sized = controlSizes[size]
   const id = useId()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -80,7 +84,7 @@ export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode 
       {...(frame.style === undefined ? {} : { style: frame.style })}
     >
       <label htmlFor={id} className={labelClassFor(size, truncate)}>
-        {label}
+        <MathText>{label}</MathText>
       </label>
       <div className="flex w-full">
         {cycle ? (
@@ -112,7 +116,7 @@ export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode 
                   cycle ? 'rounded-none' : 'rounded-md',
                 )}
               >
-                {options[at]?.label ?? '(none)'}
+                <MathText>{options[at]?.label ?? '(none)'}</MathText>
               </button>
               <Popover
                 anchor={trigger}
@@ -133,14 +137,14 @@ export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode 
                     aria-selected={i === at}
                     data-selected={i === at}
                     disabled={o.disabled}
-                    title={o.description}
+                    title={o.description === undefined ? undefined : plainText(o.description)}
                     className={menuItemClass}
                     onClick={() => {
                       onChange(o.value)
                       setOpen(false)
                     }}
                   >
-                    {o.label}
+                    <MathText>{o.label}</MathText>
                   </button>
                 ))}
               </Popover>
@@ -164,7 +168,7 @@ export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode 
               {at < 0 ? <option value="">(none)</option> : null}
               {options.map((o, i) => (
                 <option key={String(o.value)} value={String(i)} disabled={o.disabled} title={o.description}>
-                  {o.label}
+                  {plainText(o.label)}
                 </option>
               ))}
             </select>

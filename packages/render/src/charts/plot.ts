@@ -14,8 +14,8 @@ import { type Limits, legibleRange, padRange, resolveLimits, unionRange } from '
 import { axisStyle, baseOption } from '../theme/echarts.ts'
 import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
-import { atMode } from './_mode.ts'
 import { headerLayout } from './_header.ts'
+import { atMode } from './_mode.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
 /** The data extent of a layer, used by the axes' limit policies. `tight` asks for no padding (images, fields). */
