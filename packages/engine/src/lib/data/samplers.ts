@@ -1,7 +1,8 @@
 /**
  * Samplers: the order in which rows are visited in each epoch, as in torch's `Sampler` classes, as functions of the
  * epoch so random orders are reshuffled reproducibly. Sequential, random, weighted, subset-random and batch samplers,
- * plus `balancedWeights` for inverse-frequency class weights.
+ * plus `balancedWeights` for inverse-frequency class weights and, for mixtures of sources, `temperatureWeights`,
+ * `unimaxWeights` and `epochsPerSource`.
  */
 
 import { OmaiError } from '../base/index.ts'
@@ -155,6 +156,80 @@ export function balancedWeights(labels: TensorLike): Tensor<'float64'> {
     [classes.length],
     'float64',
   )
+}
+
+/**
+ * Sampling weights for a mixture of sources by temperature (Raffel et al., 2020): each source's weight is proportional
+ * to its size to the power 1/T, so T = 1 samples by size and a large T samples the sources equally.
+ *
+ * @param sizes - The number of examples in each source.
+ * @param temperature - The temperature T > 0.
+ * @returns The weights, summing to 1.
+ * @throws OmaiError with code `value` for a temperature that is not positive.
+ * @index function Temperature-scaled sampling weights for a mixture of data sources.
+ * @example
+ * ```ts
+ * import { temperatureWeights } from 'omai-engine/data'
+ * Array.from(temperatureWeights([100, 10, 1], 2).data, (w) => Number(w.toFixed(4))) // => [0.7061, 0.2233, 0.0706]
+ * ```
+ */
+export function temperatureWeights(sizes: TensorLike, temperature: number): Tensor<'float64'> {
+  if (!(temperature > 0)) throw new OmaiError('value', `temperatureWeights: temperature must be > 0, got ${temperature}`)
+  const scaled = toVector(sizes, 'temperatureWeights').map((n) => n ** (1 / temperature))
+  const total = scaled.reduce((a, b) => a + b, 0)
+  return fromStorage(Float64Array.from(scaled, (w) => w / total), [scaled.length], 'float64')
+}
+
+/**
+ * UniMax sampling weights (Chung et al., 2023): share a budget of examples as evenly as possible over the sources
+ * while no source is repeated more than `maxEpochs` times. Sources are filled from the smallest, each taking the
+ * smaller of an equal share of what is left and its cap.
+ *
+ * @param sizes - The number of examples in each source.
+ * @param budget - The number of examples to draw in all.
+ * @param maxEpochs - The most times any source may be repeated.
+ * @returns The weights: each source's share of the budget (they sum to less than 1 when the caps leave some unused).
+ * @index function UniMax sampling weights: even shares with a cap on repeats.
+ * @example
+ * ```ts
+ * import { unimaxWeights } from 'omai-engine/data'
+ * Array.from(unimaxWeights([100, 10, 1], 60, 2).data, (w) => Number(w.toFixed(4))) // => [0.6333, 0.3333, 0.0333]
+ * ```
+ */
+export function unimaxWeights(sizes: TensorLike, budget: number, maxEpochs: number): Tensor<'float64'> {
+  if (!(budget > 0 && maxEpochs > 0)) throw new OmaiError('value', 'unimaxWeights: budget and maxEpochs must be > 0')
+  const counts = toVector(sizes, 'unimaxWeights')
+  const ascending = Array.from(counts.keys()).sort((a, b) => (counts[a] ?? 0) - (counts[b] ?? 0))
+  const share = new Float64Array(counts.length)
+  let left = budget
+  for (const [rank, i] of ascending.entries()) {
+    const taken = Math.min(left / (ascending.length - rank), maxEpochs * (counts[i] ?? 0))
+    share[i] = taken / budget
+    left -= taken
+  }
+  return fromStorage(share, [share.length], 'float64')
+}
+
+/**
+ * How many passes over each source a mixture makes: `weights[i] · budget / sizes[i]`.
+ *
+ * @param weights - The sampling weight of each source.
+ * @param sizes - The number of examples in each source.
+ * @param budget - The number of examples drawn in all.
+ * @returns The expected epochs of each source.
+ * @throws OmaiError with code `shape` unless there is one weight per source.
+ * @index function Expected epochs over each source under mixture sampling weights.
+ * @example
+ * ```ts
+ * import { epochsPerSource } from 'omai-engine/data'
+ * Array.from(epochsPerSource([0.5, 0.5], [100, 10], 200).data) // => [1, 10]
+ * ```
+ */
+export function epochsPerSource(weights: TensorLike, sizes: TensorLike, budget: number): Tensor<'float64'> {
+  const w = toVector(weights, 'epochsPerSource')
+  const counts = toVector(sizes, 'epochsPerSource')
+  if (w.length !== counts.length) throw new OmaiError('shape', 'epochsPerSource: one weight per source')
+  return fromStorage(Float64Array.from(w, (v, i) => (v * budget) / (counts[i] ?? 1)), [w.length], 'float64')
 }
 
 /**

@@ -8,7 +8,7 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { fDistribution } from '../dists/index.ts'
+import { chi2, fDistribution } from '../dists/index.ts'
 import { defineEstimator, type Estimator, type Fitted, type LearnData, matrixView } from '../learn/index.ts'
 import { svd } from '../numerics/linalg/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
@@ -133,6 +133,52 @@ export function hotellingLimit(k: number, n: number, confidence: number = 0.99):
   if (!(Number.isInteger(k) && k >= 1 && k < n))
     throw new OmaiError('value', `${WHO}: needs 1 <= components < rows, got ${k} and ${n}`)
   return ((k * (n * n - 1)) / (n * (n - k))) * (item(fDistribution(k, n - k).ppf(confidence)) as number)
+}
+
+/**
+ * The large-sample limit of Hotelling's T-squared: the chi-square quantile with k degrees of freedom, which
+ * {@link hotellingLimit} tends to as the training rows grow.
+ *
+ * @param k - The components kept.
+ * @param confidence - The confidence level (default 0.99).
+ * @returns The limit.
+ * @throws OmaiError with code `value` for a confidence outside (0, 1).
+ * @index function Chi-square limit of Hotelling's T-squared for large samples.
+ * @example
+ * ```ts
+ * import { hotellingChiSquareLimit } from 'omai-engine/anomaly'
+ * Math.round(hotellingChiSquareLimit(2, 0.95) * 1000) / 1000 // => 5.991
+ * ```
+ */
+export function hotellingChiSquareLimit(k: number, confidence: number = 0.99): number {
+  if (!(confidence > 0 && confidence < 1))
+    throw new OmaiError('value', `${WHO}: confidence must be in (0, 1), got ${confidence}`)
+  return item(chi2(k).ppf(confidence)) as number
+}
+
+/**
+ * Box's (1954) limit of the squared prediction error: Q is matched in mean and variance by g times a chi-square with
+ * h degrees of freedom, with g = theta_2 / theta_1 and h = theta_1^2 / theta_2 over the eigenvalues of the discarded
+ * directions.
+ *
+ * @param residualVariances - The variances along the discarded directions.
+ * @param confidence - The confidence level (default 0.99).
+ * @returns The limit, 0 when nothing is discarded.
+ * @throws OmaiError with code `value` for a confidence outside (0, 1).
+ * @index function Box's scaled chi-square limit of the squared prediction error.
+ * @example
+ * ```ts
+ * import { boxLimit } from 'omai-engine/anomaly'
+ * // One discarded direction of variance 1: exactly the chi-square with one degree of freedom.
+ * Math.round(boxLimit([1], 0.95) * 100) / 100 // => 3.84
+ * ```
+ */
+export function boxLimit(residualVariances: readonly number[], confidence: number = 0.99): number {
+  if (!(confidence > 0 && confidence < 1))
+    throw new OmaiError('value', `${WHO}: confidence must be in (0, 1), got ${confidence}`)
+  const [first = 0, second = 0] = [1, 2].map((i) => residualVariances.reduce((acc, v) => acc + v ** i, 0))
+  if (!(first > 0)) return 0
+  return (second / first) * (item(chi2(first ** 2 / second).ppf(confidence)) as number)
 }
 
 /** The statistics of rows under fitted parameters: tensor operations on the centred rows and the kept axes. */
