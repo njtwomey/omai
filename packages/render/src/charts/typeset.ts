@@ -368,7 +368,7 @@ const unescapeXml = (text: string): string =>
  * ```ts
  * import { typesetSvg } from 'omai-render/charts'
  * const svg = typesetSvg({ title: { text: '$x_i$' } }, (o) => `<text style="font-size:10px">${o.title.text}</text>`)
- * svg.includes('<tspan style="font-size:7.4px" dy="2.2">i</tspan>') // => true
+ * svg.includes('<tspan font-style="italic" style="font-size:7.4px" dy="2.2">i</tspan>') // => true
  * ```
  */
 export function typesetSvg<T extends object>(option: T, render: (option: T) => string): string {
