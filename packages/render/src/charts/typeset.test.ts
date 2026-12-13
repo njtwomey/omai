@@ -44,6 +44,15 @@ describe('typesetOption', () => {
 describe('TeX in an exported SVG', () => {
   const size = { width: 480, height: 300 }
 
+  it('uses the shared macros and the ones it is given', () => {
+    const option = cartesian([lines([{ name: 'a', x: [0, 1], y: [0, 1] }])], {
+      title: String.raw`$\xvec \in \myset$`,
+    })
+    const svg = chartToSvg(option, { ...size, macros: { '\\myset': String.raw`\mathcal{X}` } })
+    expect(svg).toContain('<tspan font-weight="bold">x</tspan> ∈ 𝒳')
+    expect(typesetOption({ title: { text: String.raw`$\xvec$` } }).title.text).toBe('{mb|x}')
+  })
+
   it('draws each label as one text with tspans', () => {
     const curves = [
       { name: gamma, x: [0, 1], y: [0, 1] },

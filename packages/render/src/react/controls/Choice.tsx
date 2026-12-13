@@ -5,6 +5,7 @@
 
 import type { ReactNode } from 'react'
 import { plainText } from '../../maths/inline.ts'
+import { useMathMacros } from '../_math-settings.ts'
 import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
@@ -57,7 +58,9 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
   const frame = controlWidth(useControlWidth(props.width), choiceWidthClass)
   const sized = controlSizes[size]
   const options = normaliseOptions(props.options)
-  if (!fitsSideBySide(options.map((o) => o.label))) return <Select {...props} cycle={props.cycle ?? true} />
+  const macros = useMathMacros()
+  const labels = options.map((o) => o.label)
+  if (!fitsSideBySide(labels, macros)) return <Select {...props} cycle={props.cycle ?? true} />
   const move = (dir: 1 | -1): void => {
     const next = cycleOption(options, value, dir)
     if (next !== undefined && next !== value) onChange(next)
@@ -84,7 +87,7 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
         ) : null}
         <div
           role="radiogroup"
-          aria-label={typeof label === 'string' ? plainText(label) : undefined}
+          aria-label={typeof label === 'string' ? plainText(label, macros) : undefined}
           className={cx(
             sized.height,
             'flex min-w-0 flex-1 gap-0.5 border border-(--wb-grid) bg-(--wb-surface) p-0.5',
@@ -107,7 +110,7 @@ export function Choice<T extends OptionValue>(props: ChoiceProps<T>): ReactNode 
                 role="radio"
                 aria-checked={selected}
                 tabIndex={selected ? 0 : -1}
-                title={plainText(o.description ?? o.label)}
+                title={plainText(o.description ?? o.label, macros)}
                 disabled={disabled || o.disabled === true}
                 onClick={() => onChange(o.value)}
                 className={cx(

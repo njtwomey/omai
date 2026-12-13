@@ -5,23 +5,23 @@
 Part of [react](../react.md).
 
 - function `ActiveProvider`: React component: switch computing and playback of everything below on or off: `<ActiveProvider active={shown}>` `src/react/active.tsx:28` `omai-render/react`
-- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:152` `omai-render/react`
+- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:153` `omai-render/react`
 - function `ContingencyTable`: React component: confusion matrix with margins and rates: `<ContingencyTable table={cm} positive={1} />` `src/react/ContingencyTable.tsx:86` `omai-render/react`
 - function `Controls`: React component: a wrapping row of controls: `<Controls><NumberField .../><Toggle .../></Controls>` `src/react/FigureParts.tsx:186` `omai-render/react`
-- function `Derivation`: React component: aligned derivation steps with notes: `<Derivation steps={steps} />` `src/react/MathView.tsx:118` `omai-render/react`
-- function `Equation`: React component: an equation that re-typesets as values change: `<Equation>{eq}</Equation>` `src/react/MathView.tsx:90` `omai-render/react`
+- function `Derivation`: React component: aligned derivation steps with notes: `<Derivation steps={steps} />` `src/react/MathView.tsx:112` `omai-render/react`
+- function `Equation`: React component: an equation that re-typesets as values change: `<Equation>{eq}</Equation>` `src/react/MathView.tsx:84` `omai-render/react`
 - function `FigureFrame`: React component: wrap a chart with expand and export: `<FigureFrame title="Loss"><Chart option={o} /></FigureFrame>` `src/react/FigureFrame.tsx:357` `omai-render/react`
 - function `FigureGrid`: React component: charts and text on a grid: `<FigureGrid grid={g} panels={p} />` `src/react/FigureGrid.tsx:78` `omai-render/react`
-- function `MathText`: React component: a label with inline TeX: `<MathText>weight $\\gamma_I$</MathText>` `src/react/MathText.tsx:17` `omai-render/react`
+- function `MathText`: React component: a label with inline TeX: `<MathText>weight $\\gamma_I$</MathText>` `src/react/MathText.tsx:19` `omai-render/react`
 - function `PixelRatioProvider`: React component: set the pixel ratio magnification of the charts below: `<PixelRatioProvider ratio={1.6}>` `src/react/pixel-ratio.tsx:28` `omai-render/react`
 - function `Player`: React component: play, step and scrub a playback controller: `<Player controller={c} />` `src/react/Player.tsx:97` `omai-render/react`
 - function `Readouts`: React component: label and value pairs as a dl: `<Readouts items={...} />` `src/react/FigureParts.tsx:58` `omai-render/react`
 - function `ResponsiveChart`: React component: chart built for its container's width: `<ResponsiveChart build={(fig) => option} />` `src/react/ResponsiveChart.tsx:111` `omai-render/react`
 - function `Scene3DView`: React component: a 3-D scene you orbit by dragging: `<Scene3DView scene={scene3d} />` `src/react/Scene3DView.tsx:35` `omai-render/react`
 - function `SceneFrame`: React component: a Scene in a frame with expand and export: `<SceneFrame scene={scene} />` `src/react/SceneFrame.tsx:55` `omai-render/react`
-- function `SceneView`: React component: draw a Scene as SVG with click and hover: `<SceneView scene={scene} />` `src/react/SceneView.tsx:275` `omai-render/react`
+- function `SceneView`: React component: draw a Scene as SVG with click and hover: `<SceneView scene={scene} />` `src/react/SceneView.tsx:276` `omai-render/react`
 - function `StructureView`: React component: draw an engine Structure as a diagram: `<StructureView structure={s} />` `src/react/StructureView.tsx:57` `omai-render/react`
-- function `Tex`: React component: typeset TeX with the shared macros: `<Tex display>{source}</Tex>` `src/react/MathView.tsx:53` `omai-render/react`
+- function `Tex`: React component: typeset TeX with the shared macros: `<Tex display>{source}</Tex>` `src/react/MathView.tsx:47` `omai-render/react`
 - function `ThemeProvider`: React component: set the colour mode, token overrides and host CSS variables below: `<ThemeProvider mode="light">` `src/react/theme.tsx:189` `omai-render/react`
 - function `ThresholdExplorer`: React component: drag a threshold across ROC, cost and table: `<ThresholdExplorer yTrue={y} scores={s} />` `src/react/ThresholdExplorer.tsx:98` `omai-render/react`
 - function `TrainControls`: React component: a Train button with progress bar and status line. `src/react/TrainControls.tsx:49` `omai-render/react`

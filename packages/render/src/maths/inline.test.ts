@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { hasMaths, mathRuns, mathSpans, mathTspans, plainText } from './inline.ts'
+import { hasMaths, mathRuns, mathSpans, mathTspans, plainText, writesPlainly } from './inline.ts'
+import { macros } from './macros.ts'
 
 describe('inline maths', () => {
   it('leaves text without maths as it is, dollars of money included', () => {
@@ -27,6 +28,36 @@ describe('inline maths', () => {
     expect(plainText(String.raw`$\max_a Q$`)).toBe('maxₐ\u{2009}Q')
     expect(plainText(String.raw`$\frac{1}{2}$ and $\sqrt{n+1}$`)).toBe('1/2 and √(n + 1)')
     expect(plainText(String.raw`$\mathbb{E} \mathcal{N}$`)).toBe('𝔼𝒩')
+  })
+
+  it('expands the shared macros, and extra ones over them', () => {
+    expect(mathRuns(String.raw`$\xvec$`)).toEqual([{ text: 'x', bold: true }])
+    expect(plainText(String.raw`$x \in \reals$`)).toBe('x ∈ ℝ')
+    const extra = { '\\loss': String.raw`\mathcal{L}`, '\\reals': 'R' }
+    expect(plainText(String.raw`$\loss(\reals)$`, extra)).toBe('ℒ(R)')
+    // The same TeX again without them is not read from their cache.
+    expect(plainText(String.raw`$\loss(\reals)$`)).toBe(String.raw`$\loss(\reals)$`)
+    expect(plainText(String.raw`$\reals$`)).toBe('ℝ')
+  })
+
+  it('draws every macro of the shared registry', () => {
+    // The delimiters come in pairs (\LP ... \RP) and are read together.
+    const pairs = ['P', 'B', 'C', 'A'].map((c) => [`\\L${c}`, `\\R${c}`] as const)
+    for (const [left, right] of pairs) expect(plainText(`$${left} x ${right}$`)).toContain('x')
+    const unread = Object.keys(macros).filter((name) => {
+      if (pairs.some((pair) => (pair as readonly string[]).includes(name))) return false
+      const args = macros[name]?.includes('#2') ? '{x}{y}' : macros[name]?.includes('#1') ? '{x}' : ''
+      const source = `$${name}${args}$`
+      const drawn = plainText(source)
+      return drawn === source || drawn.includes('\\') || drawn.trim() === ''
+    })
+    expect(unread).toEqual([])
+  })
+
+  it('says when Unicode cannot write a subscript', () => {
+    expect(writesPlainly('$x_i^2$')).toBe(true)
+    expect(writesPlainly(String.raw`$\gamma_I$`)).toBe(false)
+    expect(writesPlainly('max_iter')).toBe(true)
   })
 
   it('shows TeX it cannot read as written', () => {

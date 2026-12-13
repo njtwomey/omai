@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MathText } from '../MathText.tsx'
+import { MathProvider } from '../MathView.tsx'
 import { Choice } from './Choice.tsx'
 import { dropdownWidth, fitsSideBySide } from './options.ts'
 import { Select } from './Select.tsx'
@@ -49,6 +50,23 @@ describe('TeX in control labels', () => {
     expect(html).not.toContain('$')
     expect(html).toContain('<sub><i>I</i></sub>')
     expect(html).toContain('>x²</option>')
+  })
+
+  it('uses the macros of an enclosing MathProvider', () => {
+    const html = renderToStaticMarkup(
+      <MathProvider macros={{ '\\myset': String.raw`\mathcal{X}` }}>
+        <MathText>{String.raw`$\xvec \in \myset$`}</MathText>
+      </MathProvider>,
+    )
+    expect(html).toBe('<span><b>x</b> ∈ 𝒳</span>')
+  })
+
+  it("opens the library's list where a native one could not draw a subscript", () => {
+    const select = (label: string): string =>
+      renderToStaticMarkup(<Select label="s" value="a" options={[{ value: 'a', label }]} onChange={noop} />)
+    expect(select(String.raw`$\gamma_I$`)).toContain('aria-haspopup="listbox"')
+    expect(select(String.raw`$\gamma_I$`)).toContain('<sub><i>I</i></sub>')
+    expect(select('$x^2$')).toContain('<select')
   })
 
   it('leaves plain strings and nodes alone', () => {

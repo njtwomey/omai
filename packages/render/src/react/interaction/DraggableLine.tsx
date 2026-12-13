@@ -4,7 +4,9 @@
  */
 
 import { type KeyboardEvent, type ReactNode, useState } from 'react'
-import { mathSpans, plainText } from '../../maths/inline.ts'
+import { plainText } from '../../maths/inline.ts'
+import { MathTspans } from '../_MathTspans.tsx'
+import { useMathMacros } from '../_math-settings.ts'
 import { Handle, type HandleFill, type HandleShape, handleFillOf } from './Handle.tsx'
 import { useOverlay } from './InteractionOverlay.tsx'
 import { FOCUS_COLOUR, useFocusRing } from './useFocusRing.ts'
@@ -77,6 +79,7 @@ export interface DraggableLineProps {
 export function DraggableLine(props: DraggableLineProps): ReactNode {
   const { axis, value, onChange, span, min = Number.NEGATIVE_INFINITY, max = Number.POSITIVE_INFINITY } = props
   const { projection, width, height, dataOf } = useOverlay()
+  const macros = useMathMacros()
   const [dragging, setDragging] = useState(false)
   const ring = useFocusRing<'line'>()
   const colour = props.colour ?? 'var(--wb-fg)'
@@ -130,7 +133,7 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
     onChange(snap(value + dir * s, props.keyStep === undefined ? props.step : 0))
   }
   // A vertical line's label sits to the right of its handle, and flips to the left when it would run off the overlay.
-  const name = props.label === undefined ? undefined : plainText(props.label)
+  const name = props.label === undefined ? undefined : plainText(props.label, macros)
   const labelWidth = [...(name ?? '')].length * 6.6 + 8
   const flip = vertical && top[0] + labelWidth > width
   return (
@@ -205,19 +208,7 @@ export function DraggableLine(props: DraggableLineProps): ReactNode {
             textAnchor={vertical && !flip ? 'start' : 'end'}
             style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
-            {mathSpans(props.label, 11).map((span, i) => (
-              <tspan
-                // The spans are positional and carry no identity of their own.
-                // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list made from one string
-                key={i}
-                fontSize={span.size}
-                dy={span.dy}
-                {...(span.italic ? { fontStyle: 'italic' } : {})}
-                {...(span.bold ? { fontWeight: 'bold' } : {})}
-              >
-                {span.text}
-              </tspan>
-            ))}
+            <MathTspans text={props.label} size={11} />
           </text>
         )}
       </g>

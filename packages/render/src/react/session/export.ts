@@ -5,7 +5,7 @@
  */
 
 import type { Json } from 'omai-engine/base'
-import { mathTspans } from '../../maths/inline.ts'
+import { type MathMacros, mathTspans } from '../../maths/inline.ts'
 import type { ProbeRequest } from '../../producer/tape.ts'
 import { escapeXml } from '../../svg/svg.ts'
 import { type ColourMode, tokens } from '../../theme/tokens.ts'
@@ -115,6 +115,8 @@ export interface PageFrame {
   readonly title?: string
   readonly caption?: string
   readonly mode: ColourMode
+  /** Extra TeX macros for the title's `$…$`. */
+  readonly macros?: MathMacros
 }
 
 /**
@@ -141,7 +143,7 @@ export function pageSvg(
   const title =
     frame.title === undefined
       ? ''
-      : `<text x="16" y="29" font-family="${escapeXml(t.font)}" font-size="18" font-weight="600" fill="${t.fg}">${mathTspans(frame.title, 18)}</text>`
+      : `<text x="16" y="29" font-family="${escapeXml(t.font)}" font-size="18" font-weight="600" fill="${t.fg}">${mathTspans(frame.title, 18, frame.macros)}</text>`
   const caption = lines
     .map(
       (l, i) =>

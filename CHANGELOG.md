@@ -3,6 +3,13 @@
 Versions are released in lockstep for omai-engine, omai-render and omai-meta. Up to 0.1.3 the packages were published as
 mdml-engine, mdml-render and mdml-meta.
 
+## 0.1.18
+
+Inline maths after the first use of it on the ml-concepts site.
+- Fixed in omai-render: the `$…$` of labels expands TeX macros, the shared registry (`\xvec`, `\reals`, `\expect`, ...) and those of an enclosing `MathProvider`, as `Tex` does (it showed them as raw TeX). Outside React, `mathRuns`, `plainText`, `mathSpans` and `mathTspans` take extra macros, as do `typesetOption`, `typesetSvg`, `chartToSvg` and `sceneToSvg` (`macros`).
+- Fixed in omai-render: a `Select` showed a Greek or capital subscript as `γ_I`, since a native list draws plain text only; with such labels it now opens the library's own list (`appearance="native"` keeps the native one). New: `writesPlainly`.
+- Fixed in omai-render: the text of a `SceneView` typesets `$…$` as `sceneToSvg` does.
+
 ## 0.1.17
 
 Layout faults in omai-render found by a visual review of the ml-concepts site, inline maths in chart text, and two engine

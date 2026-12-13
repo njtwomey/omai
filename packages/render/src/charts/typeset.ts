@@ -5,7 +5,7 @@
  * {@link typesetSvg} as `tspan`s in an exported SVG (`chartToSvg`).
  */
 
-import { hasMaths, type MathRun, mathRuns, mathTspans, SCRIPT_SIZE } from '../maths/inline.ts'
+import { hasMaths, type MathMacros, type MathRun, mathRuns, mathTspans, SCRIPT_SIZE } from '../maths/inline.ts'
 
 type Dict = Readonly<Record<string, unknown>>
 
@@ -40,8 +40,8 @@ function richStyles(size: number): Record<string, Dict> {
 const unbraced = (text: string): string => text.replaceAll('{', '❴').replaceAll('}', '❵')
 
 /** A string with maths as ECharts rich text, over the styles of {@link richStyles}. */
-function richText(text: string): string {
-  return mathRuns(text)
+function richText(text: string, macros: MathMacros | undefined): string {
+  return mathRuns(text, macros)
     .map((run) =>
       run.italic || run.bold || run.script ? `{${styleName(run)}|${unbraced(run.text)}}` : unbraced(run.text),
     )
@@ -52,8 +52,8 @@ const ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '
 const escapeHtml = (text: string): string => text.replace(/[&<>"]/g, (c) => ESCAPES[c] as string)
 
 /** A string with maths as HTML: italics, bold, `sub` and `sup` elements, everything escaped. */
-function mathsHtml(text: string): string {
-  return mathRuns(text)
+function mathsHtml(text: string, macros: MathMacros | undefined): string {
+  return mathRuns(text, macros)
     .map((run) => {
       let html = escapeHtml(run.text)
       if (run.italic) html = `<i>${html}</i>`
@@ -85,6 +85,8 @@ const each = (v: unknown, change: (entry: Dict) => Dict): unknown =>
 interface Setter {
   /** What such a string becomes. */
   readonly set: (text: string) => string
+  /** The same string as HTML, for a tooltip. */
+  readonly html: (text: string) => string
   /** The text style that draws it, at its own size or the fallback. */
   readonly style: (style: unknown, size: number) => unknown
 }
@@ -216,7 +218,7 @@ function valuesOf(p: Dict): readonly unknown[] {
 }
 
 // The tooltip of a chart whose names hold maths: ECharts would print their TeX, so the rows are written here.
-function tooltip(spec: Dict): Dict {
+function tooltip(spec: Dict, html: (text: string) => string): Dict {
   if (spec['formatter'] !== undefined) return spec
   const value = spec['valueFormatter'] as ((v: unknown) => string) | undefined
   const shown = (v: unknown): string =>
@@ -228,12 +230,12 @@ function tooltip(spec: Dict): Dict {
     formatter: (params: unknown): string => {
       const items = list(params) as readonly Dict[]
       const grouped = Array.isArray(params)
-      const head = grouped ? mathsHtml(String(items[0]?.['axisValueLabel'] ?? items[0]?.['name'] ?? '')) : ''
+      const head = grouped ? html(String(items[0]?.['axisValueLabel'] ?? items[0]?.['name'] ?? '')) : ''
       const rows = items.map((p) => {
         // ECharts names an unnamed series with a NUL in it; names beginning `__` are the builders' own.
         const names = [String(p['seriesName'] ?? ''), grouped ? '' : String(p['name'] ?? '')]
           .filter((n) => n !== '' && !n.startsWith('__') && !n.includes(String.fromCharCode(0)))
-          .map(mathsHtml)
+          .map((n) => html(n))
           .join('<br/>')
         const values = valuesOf(p).map(shown).join(', ')
         const name = `<span>${String(p['marker'] ?? '')}${names}</span>`
@@ -285,7 +287,7 @@ function setMaths<T extends object>(option: T, setter: Setter): T {
         return { ...l, formatter: name, textStyle: style(l['textStyle'], ctx.size) }
       }),
     )
-    if (isDict(o['tooltip'])) put('tooltip', tooltip(o['tooltip']))
+    if (isDict(o['tooltip'])) put('tooltip', tooltip(o['tooltip'], setter.html))
   }
   for (const key of ['xAxis', 'yAxis', 'angleAxis', 'radiusAxis', 'parallelAxis', 'singleAxis'])
     put(
@@ -333,12 +335,19 @@ function setMaths<T extends object>(option: T, setter: Setter): T {
   return (changed ? out : option) as T
 }
 
+/** Options of {@link typesetOption} and {@link typesetSvg}. */
+export interface TypesetOptions {
+  /** Extra TeX macros, over the shared registry. */
+  readonly macros?: MathMacros
+}
+
 /**
  * A chart option with the TeX in its text set as rich text: titles, legend and series names (a tooltip shows them as
  * HTML), axis names, category and formatted tick labels, series, point and mark labels. Names themselves are left as
  * written, so legend selections and events still match them. Strings without `$` are unchanged.
  *
  * @param option - An ECharts option, as a builder returns it or written by hand.
+ * @param options - Extra TeX macros, over the shared registry.
  * @returns The option with its TeX set: the same object when it has no string with maths and no label formatter (a
  *   formatter is wrapped, since what it returns is not known until it runs).
  * @index function Set TeX in a live chart's text: `typesetOption(option)`, done by `Chart`.
@@ -350,8 +359,13 @@ function setMaths<T extends object>(option: T, setter: Setter): T {
  * typesetOption({ title: { text: 'loss' } }).title.text // => 'loss'
  * ```
  */
-export function typesetOption<T extends object>(option: T): T {
-  return setMaths(option, { set: richText, style: withRich })
+export function typesetOption<T extends object>(option: T, options: TypesetOptions = {}): T {
+  const { macros } = options
+  return setMaths(option, {
+    set: (text) => richText(text, macros),
+    html: (text) => mathsHtml(text, macros),
+    style: withRich,
+  })
 }
 
 // A plain ASCII stand-in of about the width of a line with maths, for ECharts to lay out: it measures each character it
@@ -379,6 +393,7 @@ const unescapeXml = (text: string): string =>
  *
  * @param option - An ECharts option.
  * @param render - Renders an option to SVG with ECharts.
+ * @param options - Extra TeX macros, over the shared registry.
  * @returns The SVG text.
  * @example
  * ```ts
@@ -387,21 +402,30 @@ const unescapeXml = (text: string): string =>
  * svg.includes('<tspan font-style="italic" style="font-size:7.4px" dy="2.2">i</tspan>') // => true
  * ```
  */
-export function typesetSvg<T extends object>(option: T, render: (option: T) => string): string {
+export function typesetSvg<T extends object>(
+  option: T,
+  render: (option: T) => string,
+  options: TypesetOptions = {},
+): string {
+  const { macros } = options
   const lines = new Map<string, string>()
   const marks = new Map<string, string>()
   const mark = (line: string): string => {
     const known = marks.get(line)
     if (known !== undefined) return known
     // The trailing space tells a stand-in apart from the same letters written plainly.
-    let stand = `${standIn(mathRuns(line))} `
+    let stand = `${standIn(mathRuns(line, macros))} `
     while (lines.has(stand)) stand += ' '
     lines.set(stand, line)
     marks.set(line, stand)
     return stand
   }
   const svg = render(
-    setMaths(option, { set: (text) => text.split('\n').map(mark).join('\n'), style: (style) => style ?? {} }),
+    setMaths(option, {
+      set: (text) => text.split('\n').map(mark).join('\n'),
+      html: (text) => mathsHtml(text, macros),
+      style: (style) => style ?? {},
+    }),
   )
   if (lines.size === 0) return svg
   return svg.replace(/<text\b([^>]*)>([^<]*)<\/text>/g, (all, attributes: string, content: string) => {
@@ -409,6 +433,6 @@ export function typesetSvg<T extends object>(option: T, render: (option: T) => s
     if (line === undefined) return all
     const size = Number(/font-size:\s*([\d.]+)px/.exec(attributes)?.[1] ?? 12)
     const preserve = attributes.includes('xml:space') ? '' : ' xml:space="preserve"'
-    return `<text${attributes}${preserve}>${mathTspans(line, size)}</text>`
+    return `<text${attributes}${preserve}>${mathTspans(line, size, macros)}</text>`
   })
 }

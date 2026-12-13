@@ -6,6 +6,7 @@
 import type { Point2 } from 'omai-engine/numerics/geometry'
 import { type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent, useState } from 'react'
 import { plainText } from '../../maths/inline.ts'
+import { useMathMacros } from '../_math-settings.ts'
 import type { Constraint } from './constraints.ts'
 import { Backdrop, useOverlay } from './InteractionOverlay.tsx'
 
@@ -65,6 +66,7 @@ export function DraggablePoints(props: DraggablePointsProps): ReactNode {
     onActive,
   } = props
   const { projection, dataOf } = useOverlay()
+  const macros = useMathMacros()
   const [active, setActive] = useState(-1)
   const ruleFor = (i: number): Constraint | undefined => props.constrainEach?.(i) ?? props.constrain
   const place = (i: number, p: Point2): Point2 => {
@@ -145,7 +147,7 @@ export function DraggablePoints(props: DraggablePointsProps): ReactNode {
         const handle = {
           role: 'button',
           tabIndex: 0,
-          'aria-label': plainText(labels?.[i] ?? `point ${i + 1}`),
+          'aria-label': plainText(labels?.[i] ?? `point ${i + 1}`, macros),
           fill: colourOf(i),
           stroke: 'var(--wb-bg, #fff)',
           strokeWidth: 2,

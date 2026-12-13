@@ -5,7 +5,8 @@
  */
 
 import { type Paint, projectLayers, type Scene, type SceneNode, type Style } from 'omai-engine/scene'
-import { mathTspans } from '../maths/inline.ts'
+import { type MathMacros, mathTspans } from '../maths/inline.ts'
+import { macros as sharedMacros } from '../maths/macros.ts'
 import { texToHtml } from '../maths/tex.ts'
 import { type ColourMode, resolvePaint } from '../theme/tokens.ts'
 import { arrowHeadPoints, roundedPathData, smoothPathData, straightPathData } from './paths.ts'
@@ -56,7 +57,7 @@ function title(node: SceneNode): string {
   return node.title === undefined ? '' : `<title>${escapeXml(node.title)}</title>`
 }
 
-function nodeSvg(node: SceneNode, mode: ColourMode, font: string): string {
+function nodeSvg(node: SceneNode, mode: ColourMode, font: string, macros: MathMacros | undefined): string {
   const id = node.id === undefined ? {} : { 'data-node-id': node.id }
   switch (node.kind) {
     case 'rect':
@@ -101,11 +102,14 @@ function nodeSvg(node: SceneNode, mode: ColourMode, font: string): string {
             : node.baseline === 'bottom'
               ? 'text-after-edge'
               : 'alphabetic'
-      return `<text${attrs({ ...id, x: node.x, y: node.y, 'font-size': node.size ?? 12, 'font-family': font, 'font-weight': node.weight, fill: paint(node.fill ?? 'fg', mode), 'text-anchor': node.anchor ?? 'start', 'dominant-baseline': baseline })}>${mathTspans(node.text, node.size ?? 12)}</text>`
+      return `<text${attrs({ ...id, x: node.x, y: node.y, 'font-size': node.size ?? 12, 'font-family': font, 'font-weight': node.weight, fill: paint(node.fill ?? 'fg', mode), 'text-anchor': node.anchor ?? 'start', 'dominant-baseline': baseline })}>${mathTspans(node.text, node.size ?? 12, macros)}</text>`
     }
     case 'tex': {
       const shift = node.anchor === 'middle' ? '-50%' : node.anchor === 'end' ? '-100%' : '0'
-      const html = texToHtml(node.tex, { output: 'mathml' })
+      const html = texToHtml(node.tex, {
+        output: 'mathml',
+        ...(macros === undefined ? {} : { macros: { ...sharedMacros, ...macros } }),
+      })
       const colour = paint(node.fill ?? 'fg', mode) ?? 'currentColor'
       return `<foreignObject${attrs({ ...id, x: node.x, y: node.y, width: 1, height: 1, overflow: 'visible' })}><div xmlns="http://www.w3.org/1999/xhtml" style="display:inline-block;white-space:nowrap;transform:translate(${shift},-50%);font-size:${node.size ?? 12}px;color:${colour}">${html}</div></foreignObject>`
     }
@@ -114,7 +118,7 @@ function nodeSvg(node: SceneNode, mode: ColourMode, font: string): string {
     case 'group': {
       const [tx, ty] = node.translate ?? [0, 0]
       const transform = `translate(${tx} ${ty}) rotate(${node.rotate ?? 0}) scale(${node.scale ?? 1})`
-      return `<g${attrs({ ...id, transform, opacity: node.opacity })}>${title(node)}${node.children.map((c) => nodeSvg(c, mode, font)).join('')}</g>`
+      return `<g${attrs({ ...id, transform, opacity: node.opacity })}>${title(node)}${node.children.map((c) => nodeSvg(c, mode, font, macros)).join('')}</g>`
     }
     case 'layer3d':
       return ''
@@ -130,6 +134,8 @@ export interface SceneSvgOptions {
   /** Fill the background (default the scene's background, else none). */
   readonly background?: Paint
   readonly font?: string
+  /** Extra TeX macros for the scene's text and TeX labels, over the shared registry. */
+  readonly macros?: MathMacros
 }
 
 /**
@@ -158,6 +164,6 @@ export function sceneToSvg(scene: Scene, options: SceneSvgOptions = {}): string 
     bg === undefined || bg === 'none'
       ? ''
       : `<rect width="100%" height="100%" fill="${escapeXml(resolvePaint(bg, mode))}"/>`
-  const body = s.children.map((c) => nodeSvg(c, mode, font)).join('')
+  const body = s.children.map((c) => nodeSvg(c, mode, font, options.macros)).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${s.width} ${s.height}">${s.title === undefined ? '' : `<title>${escapeXml(s.title)}</title>`}${back}${body}</svg>`
 }

@@ -8,6 +8,7 @@ import { type CSSProperties, type PointerEvent, type ReactElement, type ReactNod
 import { arrowHeadPoints, roundedPathData, smoothPathData, straightPathData } from '../svg/paths.ts'
 import { pngDataUrl } from '../svg/png.ts'
 import type { ColourMode, Tokens } from '../theme/tokens.ts'
+import { MathTspans } from './_MathTspans.tsx'
 import { Tex } from './MathView.tsx'
 import { STATE_ATTRIBUTE, useCommitted } from './settled.ts'
 import { useTokens } from './theme.tsx'
@@ -207,7 +208,7 @@ function Node(props: { readonly node: SceneNode; readonly ctx: Ctx }): ReactNode
           fontWeight={node.weight}
           style={{ fontFamily: ctx.t.font }}
         >
-          {node.text}
+          <MathTspans text={node.text} size={node.size ?? 12} />
         </text>
       )
     case 'tex': {

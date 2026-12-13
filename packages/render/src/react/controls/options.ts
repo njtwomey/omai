@@ -3,7 +3,7 @@
  * next enabled option with wrap-around, and the sizing a set of labels needs: segments or a dropdown, and how wide.
  */
 
-import { plainText } from '../../maths/inline.ts'
+import { type MathMacros, plainText } from '../../maths/inline.ts'
 
 /** A value a choice can take. */
 export type OptionValue = string | number | boolean
@@ -61,13 +61,15 @@ const MAX_SEGMENTS_TEXT = 24
 const FILL_WIDTH_LABEL = 40
 
 // The characters a label draws: TeX counts as what it typesets.
-const lengths = (labels: readonly string[]): number[] => labels.map((label) => [...plainText(label)].length)
+const lengths = (labels: readonly string[], macros: MathMacros | undefined): number[] =>
+  labels.map((label) => [...plainText(label, macros)].length)
 
 /**
  * Whether labels read well as segments side by side, which is how `Choice` draws them: none longer than 10 characters,
  * and together, counting two characters of padding each, no longer than 24. Otherwise `Choice` draws a dropdown.
  *
  * @param labels - The labels.
+ * @param macros - Extra TeX macros the labels use, over the shared registry.
  * @returns True when they fit.
  * @example
  * ```ts
@@ -76,8 +78,8 @@ const lengths = (labels: readonly string[]): number[] => labels.map((label) => [
  * fitsSideBySide(['one shared start', 'spread across the plane']) // => false
  * ```
  */
-export function fitsSideBySide(labels: readonly string[]): boolean {
-  const n = lengths(labels)
+export function fitsSideBySide(labels: readonly string[], macros?: MathMacros): boolean {
+  const n = lengths(labels, macros)
   return n.every((l) => l <= MAX_SEGMENT_LABEL) && n.reduce((sum, l) => sum + l + 2, 0) <= MAX_SEGMENTS_TEXT
 }
 
@@ -86,6 +88,7 @@ export function fitsSideBySide(labels: readonly string[]): boolean {
  * characters, the content's up to 40, the whole row beyond.
  *
  * @param labels - The labels.
+ * @param macros - Extra TeX macros the labels use, over the shared registry.
  * @returns `undefined` (the default width), `'auto'` or `'fill'`.
  * @example
  * ```ts
@@ -94,8 +97,8 @@ export function fitsSideBySide(labels: readonly string[]): boolean {
  * dropdownWidth(['spread across the plane']) // => 'auto'
  * ```
  */
-export function dropdownWidth(labels: readonly string[]): 'auto' | 'fill' | undefined {
-  const longest = Math.max(0, ...lengths(labels))
+export function dropdownWidth(labels: readonly string[], macros?: MathMacros): 'auto' | 'fill' | undefined {
+  const longest = Math.max(0, ...lengths(labels, macros))
   if (longest <= MAX_SEGMENT_LABEL) return undefined
   return longest <= FILL_WIDTH_LABEL ? 'auto' : 'fill'
 }

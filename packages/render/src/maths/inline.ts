@@ -7,6 +7,10 @@
  */
 
 import katex from 'katex'
+import { macros as sharedMacros } from './macros.ts'
+
+/** TeX macros by name (`{ '\\loss': '\\mathcal{L}' }`), taken over the shared registry ({@link macros}). */
+export type MathMacros = Readonly<Record<string, string>>
 
 /** A stretch of text drawn in one style. */
 export interface MathRun {
@@ -245,14 +249,23 @@ function merge(runs: readonly MathRun[]): MathRun[] {
 // '$5 and $10' stays money. '\\$' is a dollar sign.
 const SEGMENT = /\\\$|\$\$([^$]+)\$\$|\$(?![\s$])((?:\\.|[^$\\])*?)(?<![\s\\])\$(?!\d)/g
 
-const cache = new Map<string, readonly MathRun[]>()
+// Typeset once for each set of macros: the same TeX means different things under different ones.
+const caches = new WeakMap<MathMacros, Map<string, readonly MathRun[]>>()
 
-function texRuns(tex: string, source: string): readonly MathRun[] {
+function texRuns(tex: string, source: string, extra: MathMacros): readonly MathRun[] {
+  const cache = caches.get(extra) ?? new Map<string, readonly MathRun[]>()
+  caches.set(extra, cache)
   const known = cache.get(tex)
   if (known !== undefined) return known
   let runs: readonly MathRun[]
   try {
-    const html = katex.renderToString(tex, { output: 'mathml', throwOnError: true, strict: 'ignore' })
+    const html = katex.renderToString(tex, {
+      output: 'mathml',
+      throwOnError: true,
+      strict: 'ignore',
+      // KaTeX may add definitions to the macros object it is given, so it gets a fresh one.
+      macros: { ...sharedMacros, ...extra },
+    })
     const found: MathRun[] = []
     walk(parse(html.slice(html.indexOf('<math'), html.indexOf('</math>') + 7)), { script: [] }, found, true)
     runs = merge(found)
@@ -285,9 +298,11 @@ export function hasMaths(text: string): boolean {
 
 /**
  * A string as runs of styled text: the parts in `$…$` set as TeX on one line (italic variables, subscripts,
- * superscripts, Greek and symbols, a fraction as `a/b`), the rest as it is.
+ * superscripts, Greek and symbols, a fraction as `a/b`), the rest as it is. The TeX has the shared macros, as `Tex`
+ * does (`\\xvec`, `\\reals`), and any given here over them.
  *
  * @param text - The string.
+ * @param macros - Extra macros, over the shared registry.
  * @returns The runs, in order.
  * @index function TeX in a label as styled runs: `mathRuns('$\\gamma_I$')`.
  * @example
@@ -295,9 +310,10 @@ export function hasMaths(text: string): boolean {
  * import { mathRuns } from 'omai-render/maths'
  * mathRuns('weight $\\gamma_I$').map((r) => r.text) // => ['weight ', 'γ', 'I']
  * mathRuns('$c_k$')[1].script // => ['sub']
+ * mathRuns('$\\xvec$') // => [{ text: 'x', bold: true }]
  * ```
  */
-export function mathRuns(text: string): readonly MathRun[] {
+export function mathRuns(text: string, macros: MathMacros = sharedMacros): readonly MathRun[] {
   if (!hasMaths(text)) return [{ text }]
   const runs: MathRun[] = []
   let from = 0
@@ -306,7 +322,7 @@ export function mathRuns(text: string): readonly MathRun[] {
     runs.push({ text: text.slice(from, m.index) })
     const tex = m[1] ?? m[2]
     if (tex === undefined) runs.push({ text: '$' })
-    else runs.push(...texRuns(tex, m[0]))
+    else runs.push(...texRuns(tex, m[0], macros))
     from = m.index + m[0].length
   }
   runs.push({ text: text.slice(from) })
@@ -324,12 +340,32 @@ const SCRIPTS: Readonly<Record<'sub' | 'sup', Readonly<Record<string, string>>>>
   sup: forms('0123456789+−-=()abcdefghijklmnoprstuvwxyzT⊤∗', '⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᵀᵀ*'),
 }
 
+// A line as stretches of one script level, each in Unicode where every character has a form there.
+function plainStretches(text: string, macros: MathMacros): { readonly text: string; readonly exact: boolean }[] {
+  // Runs that differ only in slope or weight are one stretch here.
+  const stretches: { kind: 'sub' | 'sup' | undefined; text: string }[] = []
+  for (const run of mathRuns(text, macros)) {
+    const kind = run.script?.[run.script.length - 1]
+    const last = stretches[stretches.length - 1]
+    if (last !== undefined && last.kind === kind) last.text += run.text
+    else stretches.push({ kind, text: run.text })
+  }
+  return stretches.map(({ kind, text }) => {
+    if (kind === undefined) return { text, exact: true }
+    const chars = [...text].map((c) => SCRIPTS[kind][c])
+    if (chars.every((c) => c !== undefined)) return { text: chars.join(''), exact: true }
+    const mark = kind === 'sub' ? '_' : '^'
+    return { text: [...text].length > 1 ? `${mark}{${text}}` : `${mark}${text}`, exact: false }
+  })
+}
+
 /**
  * A string with its maths in Unicode, for places that take no styling (an option of a native list, an accessible name)
  * and for measuring: subscripts and superscripts in their Unicode forms where every character has one, else after `_`
  * or `^`.
  *
  * @param text - The string.
+ * @param macros - Extra macros, over the shared registry.
  * @returns The plain text.
  * @index function A label with TeX as plain Unicode: `plainText('$x_i^2$')`.
  * @example
@@ -340,24 +376,28 @@ const SCRIPTS: Readonly<Record<'sub' | 'sup', Readonly<Record<string, string>>>>
  * plainText('loss') // => 'loss'
  * ```
  */
-export function plainText(text: string): string {
-  // Runs that differ only in slope or weight are one stretch here.
-  const stretches: { kind: 'sub' | 'sup' | undefined; text: string }[] = []
-  for (const run of mathRuns(text)) {
-    const kind = run.script?.[run.script.length - 1]
-    const last = stretches[stretches.length - 1]
-    if (last !== undefined && last.kind === kind) last.text += run.text
-    else stretches.push({ kind, text: run.text })
-  }
-  return stretches
-    .map(({ kind, text }) => {
-      if (kind === undefined) return text
-      const chars = [...text].map((c) => SCRIPTS[kind][c])
-      if (chars.every((c) => c !== undefined)) return chars.join('')
-      const mark = kind === 'sub' ? '_' : '^'
-      return [...text].length > 1 ? `${mark}{${text}}` : `${mark}${text}`
-    })
+export function plainText(text: string, macros: MathMacros = sharedMacros): string {
+  return plainStretches(text, macros)
+    .map((stretch) => stretch.text)
     .join('')
+}
+
+/**
+ * Whether {@link plainText} writes a string's subscripts and superscripts in Unicode, with no `_` or `^` standing in
+ * for one (Unicode has no subscript capitals or Greek, for instance).
+ *
+ * @param text - The string.
+ * @param macros - Extra macros, over the shared registry.
+ * @returns True when it does.
+ * @example
+ * ```ts
+ * import { writesPlainly } from 'omai-render/maths'
+ * writesPlainly('$x_i^2$') // => true
+ * writesPlainly('$\\gamma_I$') // => false
+ * ```
+ */
+export function writesPlainly(text: string, macros: MathMacros = sharedMacros): boolean {
+  return plainStretches(text, macros).every((stretch) => stretch.exact)
 }
 
 /** A run placed for SVG text: its type size and its shift from the run before, both in pixels. */
@@ -374,6 +414,7 @@ const XML: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': 
  *
  * @param text - The string.
  * @param size - The element's type size in pixels.
+ * @param macros - Extra macros, over the shared registry.
  * @returns The markup to put between `<text>` and `</text>`.
  * @example
  * ```ts
@@ -382,8 +423,8 @@ const XML: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': 
  * mathTspans('$x_1$', 10) // => '<tspan font-style="italic">x</tspan><tspan style="font-size:7.4px" dy="2.2">1</tspan>'
  * ```
  */
-export function mathTspans(text: string, size: number): string {
-  return mathSpans(text, size)
+export function mathTspans(text: string, size: number, macros: MathMacros = sharedMacros): string {
+  return mathSpans(text, size, macros)
     .map((span) => {
       const attributes = [
         span.italic ? 'font-style="italic"' : '',
@@ -403,6 +444,7 @@ export function mathTspans(text: string, size: number): string {
  *
  * @param text - The string.
  * @param size - The text's type size in pixels.
+ * @param macros - Extra macros, over the shared registry.
  * @returns The spans, in order.
  * @example
  * ```ts
@@ -410,9 +452,9 @@ export function mathTspans(text: string, size: number): string {
  * mathSpans('$x_i$ now', 10).map((s) => s.dy) // => [0, 2.2, -2.2]
  * ```
  */
-export function mathSpans(text: string, size: number): readonly MathSpan[] {
+export function mathSpans(text: string, size: number, macros: MathMacros = sharedMacros): readonly MathSpan[] {
   let at = 0
-  return mathRuns(text).map((run) => {
+  return mathRuns(text, macros).map((run) => {
     let scale = 1
     let offset = 0
     for (const kind of run.script ?? []) {

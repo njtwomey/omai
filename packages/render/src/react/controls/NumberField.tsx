@@ -5,6 +5,7 @@
 
 import { type PointerEvent, type ReactNode, useCallback, useId, useRef, useState } from 'react'
 import { plainText } from '../../maths/inline.ts'
+import { useMathMacros } from '../_math-settings.ts'
 import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
@@ -89,6 +90,7 @@ export interface NumberFieldProps extends NumberSpec {
  */
 export function NumberField(props: NumberFieldProps): ReactNode {
   const { label, value, onChange, unit, disabled = false, className, size = 'md', truncate = false } = props
+  const macros = useMathMacros()
   const frame = controlWidth(useControlWidth(props.width), fieldWidthClass)
   const sized = controlSizes[size]
   const spec: NumberSpec = {
@@ -170,7 +172,7 @@ export function NumberField(props: NumberFieldProps): ReactNode {
             <Rail
               fraction={toFraction(spec, value)}
               disabled={disabled}
-              label={typeof label === 'string' ? plainText(label) : 'value'}
+              label={typeof label === 'string' ? plainText(label, macros) : 'value'}
               valueText={format(value)}
               onFraction={(t) => commit(fromFraction(spec, t))}
               onStep={(dir, big) => {

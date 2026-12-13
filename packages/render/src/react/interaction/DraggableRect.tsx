@@ -7,6 +7,7 @@
 
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { plainText } from '../../maths/inline.ts'
+import { useMathMacros } from '../_math-settings.ts'
 import { Handle, type HandleFill, type HandleShape, handleFillOf } from './Handle.tsx'
 import { useOverlay } from './InteractionOverlay.tsx'
 import type { DataRect } from './selection.ts'
@@ -193,6 +194,7 @@ const same = (a: DataRect, b: DataRect): boolean =>
 export function DraggableRect(props: DraggableRectProps): ReactNode {
   const { onChange, handles = 'all', moveable = true } = props
   const { projection, width, height, dataOf, pixelOf } = useOverlay()
+  const macros = useMathMacros()
   const colour = props.colour ?? 'var(--wb-fg)'
   const rect: DataRect = {
     x: [Math.min(props.x[0], props.x[1]), Math.max(props.x[0], props.x[1])],
@@ -383,7 +385,7 @@ export function DraggableRect(props: DraggableRectProps): ReactNode {
   }
   const sizeOf = props.handleSize ?? 8
   const valueText = `x ${rect.x[0]} to ${rect.x[1]}, y ${rect.y[0]} to ${rect.y[1]}`
-  const label = plainText(props.label ?? 'rectangle')
+  const label = plainText(props.label ?? 'rectangle', macros)
   const lowEdge = (g: Grip): number => (g.sx !== 0 ? rect.x[g.sx < 0 ? 0 : 1] : rect.y[g.sy < 0 ? 0 : 1])
   const body = (
     <rect

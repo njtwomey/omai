@@ -7,9 +7,9 @@ Interaction overlays laid over any figure through a projection between data and 
 Part of [react](../react.md).
 
 - function `Brush`: React component: drag out a data-space rectangle: `<Brush value={rect} onChange={setRect} />` `src/react/interaction/Brush.tsx:20` `omai-render/react`
-- function `DraggableLine`: React component: a threshold line dragged across a figure: `<DraggableLine axis="x" value={t} onChange={setT} />` `src/react/interaction/DraggableLine.tsx:77` `omai-render/react`
-- function `DraggablePoints`: React component: points the reader drags, adds or removes: `<DraggablePoints points={pts} onChange={setPts} add />` `src/react/interaction/DraggablePoints.tsx:55` `omai-render/react`
-- function `DraggableRect`: React component: a rectangle dragged and resized across a figure: `<DraggableRect x={x} y={y} onChange={set} />` `src/react/interaction/DraggableRect.tsx:193` `omai-render/react`
+- function `DraggableLine`: React component: a threshold line dragged across a figure: `<DraggableLine axis="x" value={t} onChange={setT} />` `src/react/interaction/DraggableLine.tsx:79` `omai-render/react`
+- function `DraggablePoints`: React component: points the reader drags, adds or removes: `<DraggablePoints points={pts} onChange={setPts} add />` `src/react/interaction/DraggablePoints.tsx:56` `omai-render/react`
+- function `DraggableRect`: React component: a rectangle dragged and resized across a figure: `<DraggableRect x={x} y={y} onChange={set} />` `src/react/interaction/DraggableRect.tsx:194` `omai-render/react`
 - function `Handle`: React component: the grip of an overlay tool: `<Handle shape="square" size={8} />` `src/react/interaction/Handle.tsx:72` `omai-render/react`
 - function `InteractionOverlay`: React component: SVG layer over a figure for tools: `<InteractionOverlay projection={p} width={w} height={h}>...` `src/react/interaction/InteractionOverlay.tsx:70` `omai-render/react`
 - function `Overlaid`: React component: stack a figure and its overlay: `<Overlaid width={w} height={h} overlay={tools}>{chart}</Overlaid>` `src/react/interaction/InteractionOverlay.tsx:151` `omai-render/react`

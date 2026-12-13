@@ -15,6 +15,7 @@ import { parseTape, type TapeFile, tapeOf } from '../../producer/tape.ts'
 import { svgDataUrl, svgToPixels, svgToPng } from '../../svg/export.ts'
 import { type ColourMode, tokens } from '../../theme/tokens.ts'
 import { nextPaint, saveBlob, saveUrl } from '../_download.ts'
+import { useMathMacros } from '../_math-settings.ts'
 import { cx, iconButtonClass, menuClass, menuItemClass } from '../controls/classes.ts'
 import { Popover } from '../controls/Popover.tsx'
 import { figureSvg } from '../FigureFrame.tsx'
@@ -83,7 +84,9 @@ export function SessionExport(props: SessionExportProps): ReactElement {
   const [to, setTo] = useState<number | null>(null)
   const last = to ?? head
   const name = props.filename ?? 'page'
+  const macros = useMathMacros()
   const frame = {
+    macros,
     ...(props.title === undefined ? {} : { title: props.title }),
     ...(props.caption === undefined ? {} : { caption: props.caption }),
   }

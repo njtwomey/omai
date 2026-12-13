@@ -5,10 +5,12 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { hasMaths, mathRuns } from '../maths/inline.ts'
+import { useMathMacros } from './_math-settings.ts'
 
 /**
- * A string with inline TeX (`$\\gamma_I$`) as styled text. Anything that is not a string, and a string without maths, is
- * returned as it is. For display equations use `Tex`.
+ * A string with inline TeX (`$\\gamma_I$`) as styled text, with the shared macros and those of an enclosing
+ * `MathProvider`. Anything that is not a string, and a string without maths, is returned as it is. For display equations
+ * use `Tex`.
  *
  * @param props - The label as children.
  * @returns The label.
@@ -16,10 +18,11 @@ import { hasMaths, mathRuns } from '../maths/inline.ts'
  */
 export function MathText(props: { readonly children?: ReactNode }): ReactNode {
   const text = props.children
+  const macros = useMathMacros()
   if (typeof text !== 'string' || !hasMaths(text)) return text
   return (
     <span>
-      {mathRuns(text).map((run, i) => {
+      {mathRuns(text, macros).map((run, i) => {
         let node: ReactNode = run.text
         if (run.italic) node = <i>{node}</i>
         if (run.bold) node = <b>{node}</b>

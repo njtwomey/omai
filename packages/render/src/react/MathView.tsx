@@ -6,24 +6,18 @@
 
 import 'katex/dist/katex.min.css'
 import './maths.css'
-import { type CSSProperties, createContext, type ReactElement, type ReactNode, useContext, useMemo } from 'react'
+import { type CSSProperties, type ReactElement, type ReactNode, useContext, useMemo } from 'react'
 import { type DerivationStep, derivationTex } from '../maths/derivations.ts'
 import { type EquationTemplate, toTex } from '../maths/live.ts'
-import { macros as sharedMacros } from '../maths/macros.ts'
 import { type TexOutput, texToHtml } from '../maths/tex.ts'
+import { MathContext } from './_math-settings.ts'
 
 /** Where a display equation sits in its box. */
 export type Align = 'left' | 'center' | 'right'
 
-interface MathSettings {
-  readonly macros: Readonly<Record<string, string>>
-  readonly output: TexOutput
-}
-
-const MathContext = createContext<MathSettings>({ macros: sharedMacros, output: 'htmlAndMathml' })
-
 /**
- * Supply macros (merged over the enclosing ones) and the output markup to the maths below.
+ * Supply macros (merged over the enclosing ones) and the output markup to the maths below: `Tex` and equations, and
+ * the inline `$…$` of chart, control and figure labels.
  *
  * @param props - Extra macros, the output (`htmlAndMathml` by default: KaTeX's HTML, styled by its stylesheet, which this module imports, with MathML for assistive technology), and
  *   the children.

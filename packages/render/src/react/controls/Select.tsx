@@ -4,7 +4,8 @@
  */
 
 import { type ReactNode, useId, useRef, useState } from 'react'
-import { plainText } from '../../maths/inline.ts'
+import { plainText, writesPlainly } from '../../maths/inline.ts'
+import { useMathMacros } from '../_math-settings.ts'
 import { MathText } from '../MathText.tsx'
 import {
   type ControlSize,
@@ -33,7 +34,8 @@ export interface SelectProps<T extends OptionValue> {
   /**
    * How the options open: `native` is the browser's select (the default; best on touch screens), `menu` a popup list drawn
    * by the library inside a `Popover`, which stays in the page it is on (a slide, a scaled island) where a native list
-   * would open outside it.
+   * would open outside it. Not given, labels with TeX a native list cannot draw (a Greek or capital subscript) open the
+   * library's list.
    */
   readonly appearance?: 'native' | 'menu'
   /** For `appearance="menu"`: draw the list into this element instead of the page (see `PopoverContainer`), as `container` on `Popover`. */
@@ -65,14 +67,18 @@ export interface SelectProps<T extends OptionValue> {
 export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode {
   const { label, value, onChange, cycle = true, disabled = false, className, size = 'md', truncate = false } = props
   const options = normaliseOptions(props.options)
+  const macros = useMathMacros()
+  const labels = options.map((o) => o.label)
   // Long labels widen the dropdown, past the width a row of controls gives, so the chosen one is not cut off.
-  const own = props.width ?? dropdownWidth(options.map((o) => o.label))
+  const own = props.width ?? dropdownWidth(labels, macros)
   const frame = controlWidth(useControlWidth(own), fieldWidthClass)
   const sized = controlSizes[size]
   const id = useId()
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const menu = props.appearance === 'menu'
+  // A native list draws plain text only, so labels whose subscripts Unicode cannot write open the library's own list.
+  const menu =
+    props.appearance === undefined ? !labels.every((l) => writesPlainly(l, macros)) : props.appearance === 'menu'
   const at = options.findIndex((o) => o.value === value)
   const move = (dir: 1 | -1): void => {
     const next = cycleOption(options, value, dir)
@@ -137,7 +143,7 @@ export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode 
                     aria-selected={i === at}
                     data-selected={i === at}
                     disabled={o.disabled}
-                    title={o.description === undefined ? undefined : plainText(o.description)}
+                    title={o.description === undefined ? undefined : plainText(o.description, macros)}
                     className={menuItemClass}
                     onClick={() => {
                       onChange(o.value)
@@ -168,7 +174,7 @@ export function Select<T extends OptionValue>(props: SelectProps<T>): ReactNode 
               {at < 0 ? <option value="">(none)</option> : null}
               {options.map((o, i) => (
                 <option key={String(o.value)} value={String(i)} disabled={o.disabled} title={o.description}>
-                  {plainText(o.label)}
+                  {plainText(o.label, macros)}
                 </option>
               ))}
             </select>

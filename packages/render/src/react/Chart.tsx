@@ -11,10 +11,11 @@ import { reencodeImages } from '../charts/matrices.ts'
 import { colourSelection, type ImageEncoder } from '../charts/selection.ts'
 import { typesetOption } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
-import { plainText } from '../maths/inline.ts'
+import { type MathMacros, plainText } from '../maths/inline.ts'
 import { pngDataUrl } from '../svg/png.ts'
 import { echartsTheme, themeName } from '../theme/echarts.ts'
 import type { ColourMode } from '../theme/tokens.ts'
+import { useMathMacros } from './_math-settings.ts'
 import { loadEcharts } from './echarts.ts'
 import { useFrameSize } from './FigureFrame.tsx'
 import { usePixelRatio } from './pixel-ratio.tsx'
@@ -54,8 +55,8 @@ function canvasImage(pixels: Pixels): unknown {
 
 // The option as it is drawn: its TeX set as rich text, and for the canvas renderer its image series painted from
 // canvases (see reencodeImages).
-function forRenderer(written: EChartsCoreOption, renderer: 'canvas' | 'svg'): EChartsCoreOption {
-  const option = typesetOption(written)
+function forRenderer(written: EChartsCoreOption, renderer: 'canvas' | 'svg', macros: MathMacros): EChartsCoreOption {
+  const option = typesetOption(written, { macros })
   const series = (option as { series?: unknown }).series
   if (renderer !== 'canvas' || !Array.isArray(series)) return option
   return { ...option, series: reencodeImages(series as SeriesOption[], canvasImage) } as EChartsCoreOption
@@ -76,12 +77,12 @@ function textOf(option: EChartsCoreOption): string | undefined {
 }
 
 // The option with the reader's own text as its description (ECharts writes the description to the chart's element).
-function labelled(option: EChartsCoreOption, label: string | undefined): EChartsCoreOption {
+function labelled(option: EChartsCoreOption, label: string | undefined, macros: MathMacros): EChartsCoreOption {
   if (label === undefined) return option
   const { aria } = option as AriaParts
   return {
     ...option,
-    aria: { enabled: true, ...aria, label: { ...aria?.label, description: plainText(label) } },
+    aria: { enabled: true, ...aria, label: { ...aria?.label, description: plainText(label, macros) } },
   } as EChartsCoreOption
 }
 
@@ -171,6 +172,10 @@ export function Chart(props: ChartProps): ReactElement {
   optionRef.current = option
   const labelRef = useRef(label)
   labelRef.current = label
+  // The TeX macros in force (a `MathProvider`'s over the shared ones) for the `$…$` of the option's text.
+  const macros = useMathMacros()
+  const macrosRef = useRef(macros)
+  macrosRef.current = macros
   const onInitRef = useRef(onInit)
   onInitRef.current = onInit
 
@@ -192,7 +197,8 @@ export function Chart(props: ChartProps): ReactElement {
       setState('ready')
     }
     instance.on('finished', finished)
-    instance.setOption(forRenderer(labelled(optionRef.current, labelRef.current), renderer), { notMerge: true })
+    const first = labelled(optionRef.current, labelRef.current, macrosRef.current)
+    instance.setOption(forRenderer(first, renderer, macrosRef.current), { notMerge: true })
     onInitRef.current?.(instance)
     setChart(instance)
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => instance.resize())
@@ -206,8 +212,9 @@ export function Chart(props: ChartProps): ReactElement {
   }, [theme, renderer, ratio])
 
   useEffect(() => {
-    chart?.setOption(forRenderer(labelled(option, label), renderer), { notMerge: !merge, lazyUpdate: true })
-  }, [chart, option, merge, renderer, label])
+    const next = labelled(option, label, macros)
+    chart?.setOption(forRenderer(next, renderer, macros), { notMerge: !merge, lazyUpdate: true })
+  }, [chart, option, merge, renderer, label, macros])
 
   // Colour bar selections: layers ECharts cannot recolour (images, baked cells) are repainted with the values outside
   // the selection dimmed, at most once per animation frame while a handle is dragged.
@@ -258,7 +265,7 @@ export function Chart(props: ChartProps): ReactElement {
     <div
       ref={ref}
       role="img"
-      aria-label={plainText(label ?? textOf(option) ?? 'Chart')}
+      aria-label={plainText(label ?? textOf(option) ?? 'Chart', macros)}
       className={props.className}
       style={{ width, height, maxWidth: '100%', ...props.style }}
       data-omai-chart=""

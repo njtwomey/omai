@@ -10,6 +10,7 @@ import type { Pixels } from 'omai-engine/scene'
 import { echartsCore } from '../charts/echarts-core.ts'
 import { typesetSvg } from '../charts/typeset.ts'
 import type { Figure } from '../figure/figure.ts'
+import type { MathMacros } from '../maths/inline.ts'
 import { themeName } from '../theme/echarts.ts'
 import type { ColourMode } from '../theme/tokens.ts'
 import { escapeXml } from './svg.ts'
@@ -19,7 +20,8 @@ import { escapeXml } from './svg.ts'
  * browser, for export, slides and blog posts.
  *
  * @param option - The option.
- * @param size - Width and height in pixels, and the colour mode (theme).
+ * @param size - Width and height in pixels, the colour mode (theme), and extra TeX macros for the option's text (over
+ *   the shared registry).
  * @returns The SVG text.
  * @index function A chart to SVG text: `chartToSvg(option, { width, height })`.
  * @example
@@ -31,7 +33,7 @@ import { escapeXml } from './svg.ts'
  */
 export function chartToSvg(
   option: EChartsCoreOption,
-  size: { readonly width: number; readonly height: number; readonly mode?: ColourMode },
+  size: { readonly width: number; readonly height: number; readonly mode?: ColourMode; readonly macros?: MathMacros },
 ): string {
   const echarts = echartsCore()
   const chart = echarts.init(null, themeName(size.mode ?? 'light'), {
@@ -41,10 +43,14 @@ export function chartToSvg(
     height: size.height,
   })
   try {
-    return typesetSvg(option, (set) => {
-      chart.setOption({ ...set, animation: false })
-      return chart.renderToSVGString()
-    })
+    return typesetSvg(
+      option,
+      (set) => {
+        chart.setOption({ ...set, animation: false })
+        return chart.renderToSVGString()
+      },
+      size.macros === undefined ? {} : { macros: size.macros },
+    )
   } finally {
     chart.dispose()
   }
