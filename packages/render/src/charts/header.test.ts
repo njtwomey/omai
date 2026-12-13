@@ -1,7 +1,7 @@
 import * as echarts from 'echarts'
 import { describe, expect, it } from 'vitest'
 import { figure } from '../figure/figure.ts'
-import { headerLayout, textWidth } from './_header.ts'
+import { headerLayout, legendRows, textWidth } from './_header.ts'
 import { lines } from './lines.ts'
 import { parallelLayout } from './multivariate.ts'
 import { cartesian, plotRectOf } from './plot.ts'
@@ -48,6 +48,36 @@ describe('a title and a legend', () => {
     const fig = figure({ width: 340 })
     expect(headerLayout(fig, undefined, names)).toEqual({ top: 0 })
     expect(headerLayout(fig, title, [])).toEqual({ top: 0 })
+  })
+
+  it('reserves no row for an untitled legend that fits on one line', () => {
+    const fig = figure({ width: 350, aspect: 1 })
+    for (const pair of [
+      ['L-curve', 'corner and discrepancy'],
+      // TeX is measured as it is drawn, not as written.
+      [String.raw`$\alpha_t$ of the forward pass`, String.raw`$\beta_t$ of the backward pass`],
+    ]) {
+      const layers = [lines(pair.map((name) => ({ name, x: [0, 1], y: [0, 1] })))]
+      expect(plotRectOf(layers, { figure: fig }).rect.y).toBe(fig.padding.top)
+    }
+  })
+
+  it('never reserves fewer rows than ECharts draws', () => {
+    const sets = [
+      ['L-curve', 'corner and discrepancy'],
+      ['gradientDescent', 'conjugateGradient', 'newton', 'bfgs', 'lbfgs', 'coordinateDescent', 'gradient'],
+      ['a rather long series name', 'another rather long name', 'and a third long one'],
+    ]
+    for (const width of [260, 350, 600]) {
+      for (const set of sets) {
+        const fig = figure({ width, height: 400 })
+        const layers = [lines(set.map((name) => ({ name, x: [0, 1], y: [0, 1] })))]
+        const svg = svgOf(cartesian(layers, { figure: fig }), width, 400)
+        const drawn = new Set(set.map((name) => at(svg, name).y)).size
+        // Widths are estimates, so a legend within a few percent of the width may be given a row it does not use.
+        expect(legendRows(fig, set), `${width} ${set[0]}`).toBeGreaterThanOrEqual(drawn)
+      }
+    }
   })
 
   it('estimates narrow letters as narrower than wide ones', () => {

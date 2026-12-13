@@ -10,6 +10,7 @@ Inline maths after the first use of it on the ml-concepts site.
 - Fixed in omai-render: a `Select` showed a Greek or capital subscript as `γ_I`, since a native list draws plain text only; with such labels it now opens the library's own list (`appearance="native"` keeps the native one). New: `writesPlainly`.
 - Fixed in omai-render: the text of a `SceneView` typesets `$…$` as `sceneToSvg` does.
 - Fixed in omai-render: `|` in `$…$` drew as a short stroke in fonts such as Geist (it was written as the 'divides' sign); `\abs{x}` and `\lvert x\rvert` were spaced like a relation; `\not=` was not spaced.
+- Fixed in omai-render: a chart reserved rows for a legend that ECharts draws on fewer (untitled legends measured TeX as written and too wide), taking height from the plot.
 
 ## 0.1.17
 

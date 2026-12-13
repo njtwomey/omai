@@ -14,7 +14,7 @@ import { type Limits, legibleRange, padRange, resolveLimits, unionRange } from '
 import { axisStyle, baseOption } from '../theme/echarts.ts'
 import { formatNumber, formatPercent, formatPower } from '../theme/format.ts'
 import { type ColourMode, tokens } from '../theme/tokens.ts'
-import { headerLayout } from './_header.ts'
+import { headerLayout, legendRows } from './_header.ts'
 import { atMode } from './_mode.ts'
 import { type ColourSelect, SELECT_KEY } from './selection.ts'
 
@@ -642,9 +642,7 @@ function layout(
     let top = fig.padding.top
     const title = options.title ?? fig.title
     if (title === undefined) {
-      const need = parts.legendNames.reduce((w, n) => w + n.length * fig.fontSize * 0.62 + 44, 0)
-      const rows = Math.max(1, Math.ceil(need / Math.max(1, fig.width - fig.padding.left - fig.padding.right)))
-      top += (rows - 1) * (fig.fontSize + 9)
+      top += (legendRows(fig, parts.legendNames) - 1) * (fig.fontSize + 9)
     } else top = Math.max(top, headerLayout(fig, title, parts.legendNames).top)
     if (top > fig.padding.top) {
       fig = { ...fig, padding: { ...fig.padding, top } }
