@@ -21,10 +21,28 @@ import {
   type LearnData,
   takeColumns,
 } from '../learn/index.ts'
-import { glmSolvers } from '../optim/index.ts'
+import { glmSolvers, nnls } from '../optim/index.ts'
 import { bool, choice, dict, real, type Space, type SpaceValue } from '../space/index.ts'
-import { primalOf, stack, sub, type Tensor, type TensorLike, toFlat, toVector, zeros } from '../tensor/index.ts'
-import { type Design, designOf, designPredictor, linearPredictor, vectorTensor } from './design.ts'
+import {
+  fromStorage,
+  primalOf,
+  stack,
+  sub,
+  type Tensor,
+  type TensorLike,
+  toFlat,
+  toVector,
+  zeros,
+} from '../tensor/index.ts'
+import {
+  centre as centreDesign,
+  type Design,
+  designOf,
+  designPredictor,
+  interceptFor,
+  linearPredictor,
+  vectorTensor,
+} from './design.ts'
 import { glmCovariance, waldTable } from './inference.ts'
 import { penaltyFactorsOf } from './penalty-factor.ts'
 import { chooseSolver, type GlmDesignProblem, type GlmSolution, type LinearSolver, solveGlm } from './solvers.ts'
@@ -67,6 +85,16 @@ export interface LinearModelHyper {
    * (its coefficient is 0). Default all 1.
    */
   readonly penaltyFactor?: readonly number[]
+  /**
+   * Keep every coefficient non-negative (scikit-learn's `positive`), by Lawson-Hanson least squares: the Gaussian
+   * family with its identity link, without an L1 part (default false).
+   */
+  readonly positive?: boolean
+  /**
+   * Shrink towards these coefficients, not zero (L2-SP): the penalty is on `beta - centre`, the intercept stays free.
+   * Any family.
+   */
+  readonly centre?: readonly number[]
 }
 
 /** Parameters of a fitted linear model. */
@@ -165,14 +193,17 @@ export function fitLinear(
   options: FitOptions & { readonly start?: { readonly coef: ArrayLike<number>; readonly intercept: number } },
   who: string,
 ): LinearFit {
-  const full = designOf(data, who, { offset: true })
+  const raw = designOf(data, who, { offset: true })
   const { family, link } = familyOf(h)
   if (!(h.alpha >= 0) || !(h.l1Ratio >= 0 && h.l1Ratio <= 1))
     throw new OmaiError('value', `${who}: alpha must be >= 0 and l1Ratio in [0, 1]`)
   // A feature with an infinite penalty factor is left out of the model: fit on the others, put a zero back.
-  const factors = penaltyFactorsOf(h.penaltyFactor, full.x.d, who, true)
+  const factors = penaltyFactorsOf(h.penaltyFactor, raw.x.d, who, true)
   const kept = factors === undefined ? undefined : Array.from(factors.keys()).filter((j) => Number.isFinite(factors[j]))
-  const dropped = kept !== undefined && kept.length < full.x.d
+  const dropped = kept !== undefined && kept.length < raw.x.d
+  // Shrinking towards a centre c is fitting beta - c with x c added to the offset.
+  const shift = h.centre === undefined ? undefined : centreOf(h.centre, raw.x.d, factors, who)
+  const full: Design = shift === undefined ? raw : { ...raw, offset: designPredictor(raw, shift, 0) }
   const design: Design = dropped ? { ...full, x: takeColumns(full.x, kept) } : full
   const factor = factors === undefined ? undefined : Float64Array.from(kept ?? [], (j) => factors[j] ?? 1)
   const problem: GlmDesignProblem = {
@@ -185,38 +216,51 @@ export function fitLinear(
     ...(factor === undefined ? {} : { penaltyFactor: factor }),
   }
   const chosen =
-    h.solver === 'auto'
-      ? chooseSolver(problem)
+    h.positive === true
+      ? { solver: 'nnls', reason: 'non-negative coefficients' }
+      : h.solver === 'auto'
+        ? chooseSolver(problem)
+        : {
+            solver: typeof h.solver === 'string' ? h.solver : glmSolvers.modeOf(h.solver).name,
+            reason: 'chosen by the caller',
+          }
+  const start =
+    options.start === undefined || shift === undefined
+      ? options.start
       : {
-          solver: typeof h.solver === 'string' ? h.solver : glmSolvers.modeOf(h.solver).name,
-          reason: 'chosen by the caller',
+          coef: Array.from(options.start.coef, (v, j) => v - (shift[kept?.[j] ?? j] ?? 0)),
+          intercept: options.start.intercept,
         }
-  const solution = solveGlm(problem, {
-    solver: typeof h.solver === 'string' ? chosen.solver : h.solver,
-    maxIter: h.maxIter,
-    ...(h.tol === undefined ? {} : { tol: h.tol }),
-    ...(options.start === undefined ? {} : { start: options.start }),
-    ...(options.key === undefined ? {} : { key: options.key }),
-    ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
-    ...(options.policy === undefined ? {} : { policy: options.policy }),
-    ...(options.parent === undefined ? {} : { parent: options.parent }),
-  })
-  const coef = expand(Array.from(solution.coef), kept, full.x.d)
-  const eta = designPredictor(full, coef, solution.intercept)
+  const solution =
+    h.positive === true
+      ? nonNegativeFit(problem, who)
+      : solveGlm(problem, {
+          solver: typeof h.solver === 'string' ? chosen.solver : h.solver,
+          maxIter: h.maxIter,
+          ...(h.tol === undefined ? {} : { tol: h.tol }),
+          ...(start === undefined ? {} : { start }),
+          ...(options.key === undefined ? {} : { key: options.key }),
+          ...(options.tracer === undefined ? {} : { tracer: options.tracer }),
+          ...(options.policy === undefined ? {} : { policy: options.policy }),
+          ...(options.parent === undefined ? {} : { parent: options.parent }),
+        })
+  const fitted = expand(Array.from(solution.coef), kept, raw.x.d)
+  const coef = shift === undefined ? fitted : fitted.map((v, j) => v + (shift[j] ?? 0))
+  const eta = designPredictor(raw, coef, solution.intercept)
   const mu = link.inverse(vectorTensor(eta))
   const muFlat = toFlat(primalOf(mu))
   const p = (dropped ? (kept?.length ?? 0) : coef.length) + (h.fitIntercept ? 1 : 0)
   const dfResid = Math.max(design.x.n - p, 1)
   const variance = toFlat(primalOf(family.variance(mu)))
   let pearson = 0
-  for (let i = 0; i < full.x.n; i++)
+  for (let i = 0; i < raw.x.n; i++)
     pearson += ((design.w[i] ?? 0) * ((design.y[i] ?? 0) - (muFlat[i] ?? 0)) ** 2) / (variance[i] ?? 1)
   const fixedScale = family.name === 'binomial' || family.name === 'poisson' || family.name.startsWith('negative')
   const scale = fixedScale ? 1 : pearson / dfResid
-  const names = [...featureNamesOf(data, full.x.d), ...(h.fitIntercept ? ['intercept'] : [])]
+  const names = [...featureNamesOf(data, raw.x.d), ...(h.fitIntercept ? ['intercept'] : [])]
   const estimates = [...coef, ...(h.fitIntercept ? [solution.intercept] : [])]
   let table: CoefficientTable
-  if (h.alpha === 0 && !dropped && design.x.n > p) {
+  if (h.alpha === 0 && !dropped && h.positive !== true && design.x.n > p) {
     const working = toFlat(primalOf(family.irlsWeights(mu, link, vectorTensor(design.w))))
     const cov = glmCovariance(design, working, scale, h.fitIntercept)
     table = waldTable(names, estimates, cov, family.name === 'gaussian' ? { df: dfResid } : {})
@@ -232,10 +276,53 @@ export function fitLinear(
       converged: solution.converged,
       objective: solution.objective,
     },
-    solution: dropped ? { ...solution, coef: Float64Array.from(coef) } : solution,
-    design: full,
+    solution: dropped || shift !== undefined ? { ...solution, coef: Float64Array.from(coef) } : solution,
+    design: raw,
     names,
     table,
+  }
+}
+
+/** The centre of the penalty as one number per feature, zero for the features left out of the model. */
+function centreOf(
+  centre: readonly number[],
+  d: number,
+  factors: ArrayLike<number> | undefined,
+  who: string,
+): number[] {
+  if (centre.length !== d || !centre.every(Number.isFinite))
+    throw new OmaiError('value', `${who}: centre needs a finite number for each of the ${d} features`)
+  return centre.map((c, j) => (Number.isFinite(factors?.[j] ?? 1) ? c : 0))
+}
+
+/**
+ * Least squares with non-negative coefficients: Lawson-Hanson on the centred design, a ridge penalty entering as the
+ * extra rows sqrt(alpha f_j sum w) e_j.
+ */
+function nonNegativeFit(problem: GlmDesignProblem, who: string): GlmSolution {
+  const { design, family, link, alpha, l1Ratio, fitIntercept, penaltyFactor } = problem
+  if (family.name !== 'gaussian' || link.name !== 'identity' || alpha * l1Ratio > 0)
+    throw new OmaiError('value', `${who}: positive needs the gaussian family, the identity link and no L1 penalty`)
+  const c = centreDesign(design, fitIntercept)
+  const { n, d } = design.x
+  const total = design.w.reduce((a, b) => a + b, 0)
+  const rows = alpha > 0 ? n + d : n
+  const a = new Float64Array(rows * d)
+  const b = new Float64Array(rows)
+  a.set(c.x)
+  b.set(c.y)
+  if (alpha > 0) for (let j = 0; j < d; j++) a[(n + j) * d + j] = Math.sqrt(alpha * (penaltyFactor?.[j] ?? 1) * total)
+  const solved = nnls(fromStorage(a, [rows, d], 'float64'), vectorTensor(b))
+  const coef = Float64Array.from(toFlat(solved.x))
+  const objective = solved.residualNorm ** 2 / (2 * total)
+  return {
+    coef,
+    intercept: fitIntercept ? interceptFor(c, coef) : 0,
+    solver: 'nnls',
+    iterations: solved.iterations,
+    converged: solved.converged,
+    objective,
+    history: [objective],
   }
 }
 
@@ -297,6 +384,8 @@ export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearMod
     maxIter: hyper.maxIter ?? 1000,
     ...(hyper.tol === undefined ? {} : { tol: hyper.tol }),
     ...(hyper.penaltyFactor === undefined ? {} : { penaltyFactor: hyper.penaltyFactor }),
+    ...(hyper.positive === undefined ? {} : { positive: hyper.positive }),
+    ...(hyper.centre === undefined ? {} : { centre: hyper.centre }),
   }
 }
 
