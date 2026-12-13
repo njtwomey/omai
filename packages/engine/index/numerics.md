@@ -4,192 +4,162 @@
 
 Numerical methods, scipy and numpy.linalg style, one subfolder per topic with an import path of its own: `numerics/linalg` (dense linear algebra: `solve`, `svd`, `eigh`, `qr`), `numerics/sparse` (`csr`, Krylov solvers), `numerics/special` (`gamma`, `erf`), `numerics/quadrature` (`quad`), `numerics/roots`, `numerics/interpolate`, `numerics/fourier` (`fft`), `numerics/polynomial`, `numerics/approximation`, `numerics/convolution`, `numerics/differentiate`, `numerics/geometry`, `numerics/spatial` (nearest-neighbour search) and `numerics/inverse`.
 
+107 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+with its `path:line`, open the page linked under the folder, or search that page for the name.
+
 ## numerics/approximation
 
-Approximating functions and sequences: Chebyshev expansions and adaptive chebfun-style approximation, minimax approximation by the Remez algorithm, Pade approximants and continued fractions, convergence acceleration of sequences and series, and floating-point arithmetic itself (ulps, error-free sums and products, conditioning).
+Approximating functions and sequences: Chebyshev expansions and adaptive chebfun-style approximation, minimax approximation by the Remez algorithm, Pade approximants and continued fractions, convergence acceleration of sequences and series ...
 
-- function `chebfun`: Adaptive Chebyshev approximation of a smooth function. `src/lib/numerics/approximation/chebyshev.ts:341` `omai-engine/numerics/approximation`
+Files in `src/lib/numerics/approximation/`; import from `omai-engine/numerics/approximation`. One line per name: [numerics/approximation.md](numerics/approximation.md).
 
-- algorithm `remezAlgorithm`: Remez exchange for minimax approximation. `src/lib/numerics/approximation/best.ts:107` `omai-engine/numerics/approximation`
+- `best.ts`: `remezAlgorithm`
+- `chebyshev.ts`: `chebfun`
 
 ## numerics/convolution
 
 Convolution and padding: 1-D convolution and correlation (direct, FFT and overlap-add, numpy and scipy.signal style), N-dimensional deep-learning convolutions with their transposes and patch extraction, and the numpy and scipy.ndimage padding modes they share.
 
-- function `convNd`: Deep-learning convolution over any number of spatial axes. `src/lib/numerics/convolution/n-d.ts:149` `omai-engine/numerics/convolution`
-- function `convolve`: Discrete 1-D linear convolution, like numpy.convolve, by loop or FFT. `src/lib/numerics/convolution/one-d.ts:219` `omai-engine/numerics/convolution`
+Files in `src/lib/numerics/convolution/`; import from `omai-engine/numerics/convolution`. One line per name: [numerics/convolution.md](numerics/convolution.md).
+
+- `n-d.ts`: `convNd`
+- `one-d.ts`: `convolve`
 
 ## numerics/differentiate
 
-Numerical differentiation by finite differences: extrapolated derivatives with error estimates, gradients of sampled data, finite-difference Jacobians and Hessians, stencil weights, complex-step derivatives and difference matrices. Exact derivatives come from `autodiff`; these are for references, sampled data and checks.
+Numerical differentiation by finite differences: extrapolated derivatives with error estimates, gradients of sampled data, finite-difference Jacobians and Hessians, stencil weights, complex-step derivatives and difference matrices.
 
-- function `derivative`: Derivative of a scalar function by Richardson-extrapolated differences. `src/lib/numerics/differentiate/finite-differences.ts:59` `omai-engine/numerics/differentiate`
+Files in `src/lib/numerics/differentiate/`; import from `omai-engine/numerics/differentiate`. One line per name: [numerics/differentiate.md](numerics/differentiate.md).
+
+- `finite-differences.ts`: `derivative`
 
 ## numerics/fourier
 
 Fourier transforms, numpy.fft and scipy.fft style: the FFT for every length (real, complex and N-dimensional), frequency helpers, DCTs and DSTs of all four types with the MDCT, non-uniform transforms, and the chirp-z and zoom FFT.
 
-- function `trig.ts` (file): Discrete cosine and sine transforms of types 1 to 4. `src/lib/numerics/fourier/trig.ts:1` `omai-engine/numerics/fourier`
+Files in `src/lib/numerics/fourier/`; import from `omai-engine/numerics/fourier`. One line per name: [numerics/fourier.md](numerics/fourier.md).
 
-- function `fft`: Discrete Fourier transform along an axis, like numpy.fft. `src/lib/numerics/fourier/fft.ts:250` `omai-engine/numerics/fourier`
+- `trig.ts`: Discrete cosine and sine transforms of types 1 to 4.
+- `fft.ts`: `fft`
 
 ## numerics/geometry
 
-Computational geometry: distances and metrics (scipy.spatial.distance), convex hulls, polygons and clipping, Delaunay triangulations and Voronoi diagrams, segment collision primitives, contours and confidence ellipses, rotations, homographies and point-set alignment, hyperbolic geometry (the Poincare ball and the hyperboloid), and real spherical harmonics with the Wigner D-matrices, Clebsch-Gordan tensors and tensor products of equivariant features, and circular-harmonic steerable filters.
+Computational geometry: distances and metrics (scipy.spatial.distance), convex hulls, polygons and clipping, Delaunay triangulations and Voronoi diagrams, segment collision primitives, contours and confidence ellipses, rotations ...
 
-- function `cdist`: Pairwise distances between two sets of points, scipy metrics. `src/lib/numerics/geometry/distances.ts:283` `omai-engine/numerics/geometry`
-- function `circularHarmonicBasis`: Circular-harmonic steerable filter basis on a centred pixel grid. `src/lib/numerics/geometry/steerable.ts:68` `omai-engine/numerics/geometry`
-- function `clebschGordan`: Real Clebsch-Gordan coupling tensor, the rotation-invariant array of three degrees. `src/lib/numerics/geometry/spherical.ts:218` `omai-engine/numerics/geometry`
-- function `delaunay`: Delaunay triangulation of planar points. `src/lib/numerics/geometry/triangulation.ts:184` `omai-engine/numerics/geometry`
-- function `directSum`: Direct sum of steerable field types. `src/lib/numerics/geometry/steerable-kernels.ts:170` `omai-engine/numerics/geometry`
-- function `e2KernelBasis`: Steerable kernel basis between two field types for a plane group. `src/lib/numerics/geometry/steerable-kernels.ts:276` `omai-engine/numerics/geometry`
-- function `expMap`: Exponential map of the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:247` `omai-engine/numerics/geometry`
-- function `lorentzInner`: Lorentz inner product of the hyperboloid model. `src/lib/numerics/geometry/hyperbolic.ts:476` `omai-engine/numerics/geometry`
-- function `mobiusAdd`: Mobius addition in the Poincare ball. `src/lib/numerics/geometry/hyperbolic.ts:94` `omai-engine/numerics/geometry`
-- function `parseIrreps`: Parse an irrep string like '8x0e + 4x1o' into blocks and a dimension. `src/lib/numerics/geometry/spherical.ts:283` `omai-engine/numerics/geometry`
-- function `poincareDistance`: Poincare-ball distance, differentiable. `src/lib/numerics/geometry/hyperbolic.ts:160` `omai-engine/numerics/geometry`
-- function `regularRepresentation`: Regular representation of a cyclic group. `src/lib/numerics/geometry/steerable-kernels.ts:142` `omai-engine/numerics/geometry`
-- function `rotateIrreps`: Rotate features laid out by irreducible representations. `src/lib/numerics/geometry/spherical.ts:376` `omai-engine/numerics/geometry`
-- function `rotationRepresentation`: Two-dimensional rotation irrep of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:105` `omai-engine/numerics/geometry`
-- function `signRepresentation`: Sign field type of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:85` `omai-engine/numerics/geometry`
-- function `sphericalHarmonics`: Real spherical harmonics of directions, differentiable. `src/lib/numerics/geometry/spherical.ts:83` `omai-engine/numerics/geometry`
-- function `steerCoefficients`: Steer circular-harmonic filter coefficients to an angle. `src/lib/numerics/geometry/steerable.ts:120` `omai-engine/numerics/geometry`
-- function `steerableKernel`: Steerable convolution kernel from weights on a basis. `src/lib/numerics/geometry/steerable-kernels.ts:355` `omai-engine/numerics/geometry`
-- function `tensorProduct`: Equivariant tensor product of two irrep feature vectors via Clebsch-Gordan. `src/lib/numerics/geometry/spherical.ts:324` `omai-engine/numerics/geometry`
-- function `trivialRepresentation`: Trivial field type of a steerable CNN. `src/lib/numerics/geometry/steerable-kernels.ts:69` `omai-engine/numerics/geometry`
-- function `wignerD`: Wigner D-matrix of a rotation in the real spherical-harmonic basis. `src/lib/numerics/geometry/spherical.ts:180` `omai-engine/numerics/geometry`
+Files in `src/lib/numerics/geometry/`; import from `omai-engine/numerics/geometry`. One line per name: [numerics/geometry.md](numerics/geometry.md).
+
+- `distances.ts`: `cdist`
+- `hyperbolic.ts`: `expMap`, `lorentzInner`, `mobiusAdd`, `poincareDistance`
+- `spherical.ts`: `clebschGordan`, `parseIrreps`, `rotateIrreps`, `sphericalHarmonics`, `tensorProduct`, `wignerD`
+- `steerable-kernels.ts`: `directSum`, `e2KernelBasis`, `regularRepresentation`, `rotationRepresentation`, `signRepresentation`, `steerableKernel`, `trivialRepresentation`
+- `steerable.ts`: `circularHarmonicBasis`, `steerCoefficients`
+- `triangulation.ts`: `delaunay`
 
 ## numerics/interpolate
 
-Interpolation, scipy.interpolate style: polynomial interpolation in barycentric form, piecewise polynomials, cubic, B- and smoothing splines, shape-preserving PCHIP and Akima interpolants, gridded interpolation in any dimension, and scattered-data methods (radial basis functions, inverse distance, natural neighbour).
+Interpolation, scipy.interpolate style: polynomial interpolation in barycentric form, piecewise polynomials, cubic, B- and smoothing splines, shape-preserving PCHIP and Akima interpolants, gridded interpolation in any dimension ...
 
-- function `cubicSpline`: Cubic spline with not-a-knot, natural, clamped or periodic ends. `src/lib/numerics/interpolate/splines.ts:129` `omai-engine/numerics/interpolate`
-- function `interp1d`: 1-D interpolation: linear, nearest, previous, next or spline. `src/lib/numerics/interpolate/grid.ts:444` `omai-engine/numerics/interpolate`
-- function `rbfInterpolator`: Radial-basis interpolation of scattered data. `src/lib/numerics/interpolate/scattered.ts:134` `omai-engine/numerics/interpolate`
+Files in `src/lib/numerics/interpolate/`; import from `omai-engine/numerics/interpolate`. One line per name: [numerics/interpolate.md](numerics/interpolate.md).
 
-- algorithm `univariateSplineAlgorithm`: FITPACK smoothing spline by knot insertion. `src/lib/numerics/interpolate/smoothing.ts:216` `omai-engine/numerics/interpolate`
+- `grid.ts`: `interp1d`
+- `scattered.ts`: `rbfInterpolator`
+- `smoothing.ts`: `univariateSplineAlgorithm`
+- `splines.ts`: `cubicSpline`
 
 ## numerics/inverse
 
-Ill-posed inverse problems, where small noise in the data makes the plain solution useless: spectral regularisation (Tikhonov, truncated SVD), regularising iterations (Landweber, CGLS, LSQR) and the rules for choosing the regularisation parameter (L-curve, GCV, discrepancy principle).
+Ill-posed inverse problems, where small noise in the data makes the plain solution useless: spectral regularisation (Tikhonov, truncated SVD) ...
 
-- function `tikhonov`: Tikhonov-regularised solution of an ill-posed linear problem. `src/lib/numerics/inverse/tikhonov.ts:102` `omai-engine/numerics/inverse`
+Files in `src/lib/numerics/inverse/`; import from `omai-engine/numerics/inverse`. One line per name: [numerics/inverse.md](numerics/inverse.md).
 
-- algorithm `cglsAlgorithm`: Conjugate gradients on the normal equations. `src/lib/numerics/inverse/iterative.ts:158` `omai-engine/numerics/inverse`
-- algorithm `landweberAlgorithm`: Landweber iteration. `src/lib/numerics/inverse/iterative.ts:112` `omai-engine/numerics/inverse`
-- algorithm `lsqrAlgorithm`: LSQR least squares. `src/lib/numerics/inverse/iterative.ts:211` `omai-engine/numerics/inverse`
+- `iterative.ts`: `cglsAlgorithm`, `landweberAlgorithm`, `lsqrAlgorithm`
+- `tikhonov.ts`: `tikhonov`
 
 ## numerics/linalg
 
-Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norms, factorisations (Cholesky, LU, QR, SVD, symmetric and general eigendecompositions) as differentiable primitives, triangular and structured solves, matrix equations and matrix functions, orthogonalisation and randomised methods, plus the BLAS and LAPACK-style kernels on plain number arrays that iterative algorithms share.
+Dense linear algebra, numpy.linalg and scipy.linalg style: determinants and norms, factorisations (Cholesky, LU, QR, SVD, symmetric and general eigendecompositions) as differentiable primitives, triangular and structured solves ...
 
-- function `blas.ts` (file): BLAS-style vector kernels on plain arrays: ddot, dnrm2, daxpy, dgemv. `src/lib/numerics/linalg/blas.ts:1` `omai-engine/numerics/linalg`
-- function `randomized.ts` (file): Randomised SVD, range finder and random projections. `src/lib/numerics/linalg/randomized.ts:1` `omai-engine/numerics/linalg`
+Files in `src/lib/numerics/linalg/`; import from `omai-engine/numerics/linalg`. One line per name: [numerics/linalg.md](numerics/linalg.md).
 
-- function `choInverse`: Inverse of an SPD matrix from its Cholesky factor (LAPACK potri). `src/lib/numerics/linalg/cholesky.ts:222` `omai-engine/numerics/linalg`
-- function `cholesky`: Cholesky factor of a symmetric positive-definite matrix. `src/lib/numerics/linalg/cholesky.ts:146` `omai-engine/numerics/linalg`
-- function `eig`: Eigenvalues and eigenvectors of a general real matrix. `src/lib/numerics/linalg/eig.ts:124` `omai-engine/numerics/linalg`
-- function `eigh`: Symmetric eigendecomposition with derivatives. `src/lib/numerics/linalg/eigh.ts:161` `omai-engine/numerics/linalg`
-- function `expm`: Matrix exponential by Pade scaling and squaring. `src/lib/numerics/linalg/functions.ts:77` `omai-engine/numerics/linalg`
-- function `haarOrthogonal`: Haar-distributed random orthogonal matrix or orthonormal frame. `src/lib/numerics/linalg/randomized.ts:165` `omai-engine/numerics/linalg`
-- function `inv`: Matrix inverse, batched and differentiable. `src/lib/numerics/linalg/lu.ts:216` `omai-engine/numerics/linalg`
-- function `lstsq`: Least-squares solution of A x = b. `src/lib/numerics/linalg/qr.ts:181` `omai-engine/numerics/linalg`
-- function `norm`: Vector and matrix norms, like numpy.linalg.norm. `src/lib/numerics/linalg/basics.ts:289` `omai-engine/numerics/linalg`
-- function `pivotedCholesky`: Partial pivoted Cholesky factorisation, a low-rank preconditioner. `src/lib/numerics/linalg/cholesky.ts:457` `omai-engine/numerics/linalg`
-- function `qr`: Reduced QR factorisation by Householder reflections. `src/lib/numerics/linalg/qr.ts:134` `omai-engine/numerics/linalg`
-- function `solve`: Solve a square linear system by LU, like numpy.linalg.solve. `src/lib/numerics/linalg/lu.ts:151` `omai-engine/numerics/linalg`
-- function `subspaceAngles`: Principal angles between two column spaces, accurate for small angles. `src/lib/numerics/linalg/orthogonalisation.ts:160` `omai-engine/numerics/linalg`
-- function `svd`: Reduced singular value decomposition, differentiable. `src/lib/numerics/linalg/svd.ts:195` `omai-engine/numerics/linalg`
-
-- algorithm `alsCompletionAlgorithm`: Matrix completion by alternating least squares. `src/lib/numerics/linalg/completion.ts:168` `omai-engine/numerics/linalg`
-- algorithm `eigenIteration`: Eigenvalue iteration as configured. `src/lib/numerics/linalg/eig-options.ts:129` `omai-engine/numerics/linalg`
-- algorithm `implicitAlsAlgorithm`: Implicit-feedback ALS recommender factorisation. `src/lib/numerics/linalg/completion.ts:353` `omai-engine/numerics/linalg`
-- algorithm `inverseIterationAlgorithm`: Inverse iteration for an eigenpair. `src/lib/numerics/linalg/eig.ts:298` `omai-engine/numerics/linalg`
-- algorithm `jacobiSvdAlgorithm`: One-sided Jacobi SVD. `src/lib/numerics/linalg/svd-steps.ts:107` `omai-engine/numerics/linalg`
-- algorithm `powerIterationAlgorithm`: Power iteration for the leading eigenpair. `src/lib/numerics/linalg/eig.ts:254` `omai-engine/numerics/linalg`
-- algorithm `rayleighQuotientIterationAlgorithm`: Rayleigh quotient iteration. `src/lib/numerics/linalg/eig.ts:343` `omai-engine/numerics/linalg`
-- algorithm `sgdCompletionAlgorithm`: Matrix factorisation by SGD. `src/lib/numerics/linalg/completion.ts:254` `omai-engine/numerics/linalg`
-- algorithm `softImputeAlgorithm`: Soft-impute matrix completion. `src/lib/numerics/linalg/completion.ts:528` `omai-engine/numerics/linalg`
-- algorithm `solveDareAlgorithm`: Discrete algebraic Riccati equation by doubling. `src/lib/numerics/linalg/equations.ts:293` `omai-engine/numerics/linalg`
-- algorithm `subspaceIterationAlgorithm`: Subspace iteration for leading eigenvectors. `src/lib/numerics/linalg/subspace.ts:124` `omai-engine/numerics/linalg`
+- `blas.ts`: BLAS-style vector kernels on plain arrays: ddot, dnrm2, daxpy, dgemv.
+- `randomized.ts`: Randomised SVD, range finder and random projections. Names: `haarOrthogonal`
+- `basics.ts`: `norm`
+- `cholesky.ts`: `choInverse`, `cholesky`, `pivotedCholesky`
+- `completion.ts`: `alsCompletionAlgorithm`, `implicitAlsAlgorithm`, `sgdCompletionAlgorithm`, `softImputeAlgorithm`
+- `eig-options.ts`: `eigenIteration`
+- `eig.ts`: `eig`, `inverseIterationAlgorithm`, `powerIterationAlgorithm`, `rayleighQuotientIterationAlgorithm`
+- `eigh.ts`: `eigh`
+- `equations.ts`: `solveDareAlgorithm`
+- `functions.ts`: `expm`
+- `lu.ts`: `inv`, `solve`
+- `orthogonalisation.ts`: `subspaceAngles`
+- `qr.ts`: `lstsq`, `qr`
+- `subspace.ts`: `subspaceIterationAlgorithm`
+- `svd-steps.ts`: `jacobiSvdAlgorithm`
+- `svd.ts`: `svd`
 
 ## numerics/polynomial
 
-Polynomials as coefficient arrays, numpy.polynomial style: the power basis (evaluation, fitting, arithmetic, roots), orthogonal families with their Gauss rules, and partial fractions of rational functions. Coefficients are lowest degree first (numpy.polynomial), except in `residue`, `residuez` and `invres`, which follow scipy.signal and take highest degree first.
+Polynomials as coefficient arrays, numpy.polynomial style: the power basis (evaluation, fitting, arithmetic, roots), orthogonal families with their Gauss rules, and partial fractions of rational functions.
 
-- function `polyfit`: Least-squares polynomial fit in the power basis. `src/lib/numerics/polynomial/power.ts:119` `omai-engine/numerics/polynomial`
+Files in `src/lib/numerics/polynomial/`; import from `omai-engine/numerics/polynomial`. One line per name: [numerics/polynomial.md](numerics/polynomial.md).
+
+- `power.ts`: `polyfit`
 
 ## numerics/quadrature
 
-Numerical integration, scipy.integrate style: adaptive quadrature (Gauss-Kronrod, Simpson, tanh-sinh), Gaussian rules for the classical weights, rules for sampled data (trapezoid, Simpson, Romberg), iterated and cubature methods in several dimensions, and Monte Carlo and quasi-Monte Carlo integration.
+Numerical integration, scipy.integrate style: adaptive quadrature (Gauss-Kronrod, Simpson, tanh-sinh), Gaussian rules for the classical weights, rules for sampled data (trapezoid, Simpson, Romberg), iterated and cubature methods in several dimensions ...
 
-- function `nquad`: Iterated adaptive integration over several variables. `src/lib/numerics/quadrature/multidim.ts:44` `omai-engine/numerics/quadrature`
-- function `quad`: Adaptive Gauss-Kronrod integration, like scipy.integrate.quad. `src/lib/numerics/quadrature/adaptive.ts:300` `omai-engine/numerics/quadrature`
+Files in `src/lib/numerics/quadrature/`; import from `omai-engine/numerics/quadrature`. One line per name: [numerics/quadrature.md](numerics/quadrature.md).
+
+- `adaptive.ts`: `quad`
+- `multidim.ts`: `nquad`
 
 ## numerics/roots
 
-Root finding: scalar methods with brackets or derivatives, solvers for systems of nonlinear equations with Jacobians from autodiff, continuation methods that follow solutions along a parameter, and roots that are differentiable in their parameters through the implicit function theorem.
+Root finding: scalar methods with brackets or derivatives, solvers for systems of nonlinear equations with Jacobians from autodiff, continuation methods that follow solutions along a parameter ...
 
-- function `brentq`: Brent's bracketing root finder for a scalar function. `src/lib/numerics/roots/scalar.ts:58` `omai-engine/numerics/roots`
-- function `root`: Solve F(x) = 0 with newton, broyden or other methods. `src/lib/numerics/roots/systems.ts:606` `omai-engine/numerics/roots`
+Files in `src/lib/numerics/roots/`; import from `omai-engine/numerics/roots`. One line per name: [numerics/roots.md](numerics/roots.md).
 
-- algorithm `bisectAlgorithm`: Root finding by bisection. `src/lib/numerics/roots/scalar-algorithms.ts:290` `omai-engine/numerics/roots`
-- algorithm `broydenAlgorithm`: Broyden quasi-Newton root finding. `src/lib/numerics/roots/systems.ts:317` `omai-engine/numerics/roots`
-- algorithm `fixedPointAlgorithm`: Fixed-point iteration. `src/lib/numerics/roots/systems.ts:467` `omai-engine/numerics/roots`
-- algorithm `fsolveAlgorithm`: Damped Newton for systems of equations. `src/lib/numerics/roots/systems.ts:217` `omai-engine/numerics/roots`
-- algorithm `halleyAlgorithm`: Halley root finding. `src/lib/numerics/roots/scalar-algorithms.ts:860` `omai-engine/numerics/roots`
-- algorithm `ridderAlgorithm`: Ridders root finding. `src/lib/numerics/roots/scalar-algorithms.ts:475` `omai-engine/numerics/roots`
-- algorithm `secantAlgorithm`: Secant root finding. `src/lib/numerics/roots/scalar-algorithms.ts:835` `omai-engine/numerics/roots`
-- algorithm `toms748Algorithm`: TOMS 748 bracketing root finder. `src/lib/numerics/roots/scalar-algorithms.ts:567` `omai-engine/numerics/roots`
-
-- table `rootFinders`: The scalar root finders as one named slot. `src/lib/numerics/roots/scalar-options.ts:116` `omai-engine/numerics/roots`
+- `scalar-algorithms.ts`: `bisectAlgorithm`, `halleyAlgorithm`, `ridderAlgorithm`, `secantAlgorithm`, `toms748Algorithm`
+- `scalar-options.ts`: `rootFinders`
+- `scalar.ts`: `brentq`
+- `systems.ts`: `root`, `broydenAlgorithm`, `fixedPointAlgorithm`, `fsolveAlgorithm`
 
 ## numerics/sparse
 
 Sparse linear algebra, scipy.sparse style: compressed sparse row matrices and linear operators, Krylov solvers with preconditioners (CG, BiCGSTAB, GMRES, MINRES) and differentiable sparse solves, and Lanczos and Arnoldi eigensolvers.
 
-- function `iterative.ts` (file): Krylov solvers: CG, BiCGSTAB, GMRES and MINRES with preconditioners. `src/lib/numerics/sparse/iterative.ts:1` `omai-engine/numerics/sparse`
+Files in `src/lib/numerics/sparse/`; import from `omai-engine/numerics/sparse`. One line per name: [numerics/sparse.md](numerics/sparse.md).
 
-- function `batchedCg`: Block conjugate gradients returning each column's Lanczos tridiagonal. `src/lib/numerics/sparse/batched-cg.ts:215` `omai-engine/numerics/sparse`
-- function `cg`: Conjugate gradients for symmetric positive-definite systems. `src/lib/numerics/sparse/iterative.ts:244` `omai-engine/numerics/sparse`
-- function `eigsh`: Extreme eigenpairs of a symmetric operator by Lanczos. `src/lib/numerics/sparse/eigen.ts:527` `omai-engine/numerics/sparse`
-- function `slqLogdet`: Log-determinant by stochastic Lanczos quadrature. `src/lib/numerics/sparse/batched-cg.ts:269` `omai-engine/numerics/sparse`
-
-- algorithm `arnoldiAlgorithm`: Arnoldi Krylov basis. `src/lib/numerics/sparse/eigen.ts:224` `omai-engine/numerics/sparse`
-- algorithm `bicgstabAlgorithm`: BiCGSTAB linear solver. `src/lib/numerics/sparse/iterative.ts:278` `omai-engine/numerics/sparse`
-- algorithm `gmresAlgorithm`: Restarted GMRES linear solver. `src/lib/numerics/sparse/iterative.ts:387` `omai-engine/numerics/sparse`
-- algorithm `lanczosAlgorithm`: Lanczos tridiagonalisation. `src/lib/numerics/sparse/lanczos-steps.ts:98` `omai-engine/numerics/sparse`
-- algorithm `minresAlgorithm`: MINRES linear solver. `src/lib/numerics/sparse/iterative.ts:552` `omai-engine/numerics/sparse`
-- algorithm `multigridAlgorithm`: Multigrid cycles. `src/lib/numerics/sparse/multigrid.ts:394` `omai-engine/numerics/sparse`
-- algorithm `stationaryAlgorithm`: Jacobi, Gauss-Seidel and SOR iteration. `src/lib/numerics/sparse/stationary.ts:70` `omai-engine/numerics/sparse`
-- algorithm `svdsAlgorithm`: Largest singular triplets. `src/lib/numerics/sparse/eigen.ts:589` `omai-engine/numerics/sparse`
-
-- structure `csr`: Compressed sparse row matrix from a dense matrix or its arrays. `src/lib/numerics/sparse/csr.ts:72` `omai-engine/numerics/sparse`
+- `iterative.ts`: Krylov solvers: CG, BiCGSTAB, GMRES and MINRES with preconditioners. Names: `cg`, `bicgstabAlgorithm`, `gmresAlgorithm`, `minresAlgorithm`
+- `batched-cg.ts`: `batchedCg`, `slqLogdet`
+- `csr.ts`: `csr`
+- `eigen.ts`: `eigsh`, `arnoldiAlgorithm`, `svdsAlgorithm`
+- `lanczos-steps.ts`: `lanczosAlgorithm`
+- `multigrid.ts`: `multigridAlgorithm`
+- `stationary.ts`: `stationaryAlgorithm`
 
 ## numerics/spatial
 
-Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage-point), and approximate indexes for large or high-dimensional data, namely graph search (HNSW, NN-descent), locality-sensitive hashing and MinHash, and vector quantisation (product quantisation, IVF).
+Nearest-neighbour search: exact brute force and spatial trees (KD, ball, vantage-point), and approximate indexes for large or high-dimensional data, namely graph search (HNSW, NN-descent), locality-sensitive hashing and MinHash ...
 
-- function `beamSearch`: Beam search over a label tree: top labels from few scores. `src/lib/numerics/spatial/label-tree.ts:173` `omai-engine/numerics/spatial`
-- function `binaryCodes`: Binary embedding codes: sign bits packed 32 to a word. `src/lib/numerics/spatial/binary-codes.ts:55` `omai-engine/numerics/spatial`
-- function `hammingSimilarities`: Hamming similarity of binary codes: bits that agree, by XOR and popcount. `src/lib/numerics/spatial/binary-codes.ts:113` `omai-engine/numerics/spatial`
-- function `kNearest`: Exact k nearest neighbours by brute force. `src/lib/numerics/spatial/brute.ts:176` `omai-engine/numerics/spatial`
-- function `labelTree`: Balanced 2-means tree over label vectors for extreme classification. `src/lib/numerics/spatial/label-tree.ts:93` `omai-engine/numerics/spatial`
-- function `rescore`: Rescoring pass of binary-code retrieval. `src/lib/numerics/spatial/binary-codes.ts:148` `omai-engine/numerics/spatial`
-- function `unpackCodes`: Binary codes unpacked to plus or minus one coordinates. `src/lib/numerics/spatial/binary-codes.ts:84` `omai-engine/numerics/spatial`
+Files in `src/lib/numerics/spatial/`; import from `omai-engine/numerics/spatial`. One line per name: [numerics/spatial.md](numerics/spatial.md).
 
-- algorithm `hnswAlgorithm`: HNSW index construction. `src/lib/numerics/spatial/graphs.ts:217` `omai-engine/numerics/spatial`
-- algorithm `nnDescentAlgorithm`: Approximate k-nearest-neighbour graph by NN-descent. `src/lib/numerics/spatial/graphs.ts:341` `omai-engine/numerics/spatial`
-
-- structure `kdTree`: KD tree for nearest-neighbour and radius queries. `src/lib/numerics/spatial/trees.ts:407` `omai-engine/numerics/spatial`
+- `binary-codes.ts`: `binaryCodes`, `hammingSimilarities`, `rescore`, `unpackCodes`
+- `brute.ts`: `kNearest`
+- `graphs.ts`: `hnswAlgorithm`, `nnDescentAlgorithm`
+- `label-tree.ts`: `beamSearch`, `labelTree`
+- `trees.ts`: `kdTree`
 
 ## numerics/special
 
-Special functions as differentiable elementwise operations, scipy.special style: gamma and beta, incomplete gamma and beta, the error function, normal and other distribution functions, logistic and log-domain helpers, Bessel functions, elliptic integrals, and zeta and exponential integrals.
+Special functions as differentiable elementwise operations, scipy.special style: gamma and beta, incomplete gamma and beta, the error function, normal and other distribution functions, logistic and log-domain helpers, Bessel functions, elliptic integrals ...
 
-- function `betainc`: Regularised incomplete beta function, the CDF of a beta distribution. `src/lib/numerics/special/incomplete.ts:205` `omai-engine/numerics/special`
-- function `erf`: Error function family: erf, erfc, erfinv. `src/lib/numerics/special/erf.ts:38` `omai-engine/numerics/special`
-- function `gamma`: Gamma function, differentiable; its log, digamma and beta live beside it. `src/lib/numerics/special/gamma.ts:54` `omai-engine/numerics/special`
-- function `gammainc`: Regularised lower incomplete gamma function. `src/lib/numerics/special/incomplete.ts:96` `omai-engine/numerics/special`
-- function `logisticNormalMean`: Mean of the logistic function under a Gaussian. `src/lib/numerics/special/logistic.ts:284` `omai-engine/numerics/special`
-- function `ndtr`: Standard normal CDF; ndtri is its quantile. `src/lib/numerics/special/normal.ts:69` `omai-engine/numerics/special`
+Files in `src/lib/numerics/special/`; import from `omai-engine/numerics/special`. One line per name: [numerics/special.md](numerics/special.md).
+
+- `erf.ts`: `erf`
+- `gamma.ts`: `gamma`
+- `incomplete.ts`: `betainc`, `gammainc`
+- `logistic.ts`: `logisticNormalMean`
+- `normal.ts`: `ndtr`

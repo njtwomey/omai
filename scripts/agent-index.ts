@@ -11,8 +11,8 @@
  * `file:line: message` and fail the run; warnings print and do not. The outputs are committed and deterministic
  * (sorted, no timestamps).
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 
 const ROOT = join(import.meta.dirname, '..')
 const check = process.argv.includes('--check')
@@ -45,7 +45,9 @@ function existing(packageDir: string): Map<string, string> {
   }
   if (existsSync(join(packageDir, AGENT_INDEX_LAYOUT.llms))) read(AGENT_INDEX_LAYOUT.llms)
   const dir = join(packageDir, AGENT_INDEX_LAYOUT.dir)
-  if (existsSync(dir)) for (const name of readdirSync(dir)) read(`${AGENT_INDEX_LAYOUT.dir}/${name}`)
+  if (existsSync(dir))
+    for (const f of readdirSync(dir, { recursive: true, withFileTypes: true }))
+      if (f.isFile()) read(relative(packageDir, join(f.parentPath, f.name)))
   return out
 }
 
@@ -61,8 +63,11 @@ function reconcile(
     for (const path of stale) {
       const full = join(packageDir, path.replace(/ \(no longer generated\)$/, ''))
       const content = files.get(path)
-      if (content === undefined) rmSync(full)
-      else {
+      if (content === undefined) {
+        rmSync(full)
+        for (let dir = dirname(full); dir !== packageDir && readdirSync(dir).length === 0; dir = dirname(dir))
+          rmdirSync(dir)
+      } else {
         mkdirSync(dirname(full), { recursive: true })
         writeFileSync(full, content)
       }

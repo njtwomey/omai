@@ -78,7 +78,9 @@ with its figure and tape, are in `examples/` in the repository.
 
 ## How to use this index
 
-Look here first, then open the file an entry points to, then follow its imports. Each entry is one line: kind, name,
+Go from the domain list below to the domain's page, then to the file, then follow its imports. A small domain's page
+has every entry. A large one's is a contents page: the names by folder and file, with import paths and a link to a page
+per folder (`index/<domain>/`) that has the entries. Each entry is one line: kind, name,
 what it is, `path:line` (relative to the package root) and the import path. Entries are not complete and carry no
 signatures: open the source for those. A name can exist in several domains (`gradient`, `solve`, `normal`, `gamma`), so
 the import path is part of an entry's identity. `index/index.json` has every entry for tools.

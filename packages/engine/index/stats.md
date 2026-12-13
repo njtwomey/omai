@@ -4,164 +4,69 @@
 
 Statistics, scipy.stats and statsmodels style: descriptive statistics, hypothesis tests (the `stats/tests` folder; each returns a `TestResult`, defined in `base`), correlation, resampling (`bootstrap`, `permutationTest`), density estimation, robust and extreme-value statistics, and smoothing bases for additive models.
 
-- function `correlation.ts` (file): Pearson, Spearman and Kendall correlations with tests. `src/lib/stats/correlation.ts:1` `omai-engine/stats`
-- function `descriptive.ts` (file): Mean, variance, skewness, kurtosis, mode and describe, with weights. `src/lib/stats/descriptive.ts:1` `omai-engine/stats`
+145 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+with its `path:line`, open the page linked under the folder, or search that page for the name.
 
-- function `bandwidthImprovedSheatherJones`: Improved Sheather-Jones (diffusion) bandwidth by the cosine transform. `src/lib/stats/bandwidth-plugin.ts:174` `omai-engine/stats`
-- function `bandwidthMatrix`: Bandwidth matrix of a Gaussian kernel density estimate: scalar, diagonal or full. `src/lib/stats/bandwidth-matrix.ts:134` `omai-engine/stats`
-- function `bandwidthSheatherJones`: Sheather-Jones plug-in bandwidth of a Gaussian kernel density estimate. `src/lib/stats/bandwidth-plugin.ts:131` `omai-engine/stats`
-- function `bernsteinBound`: Bernstein's concentration bound. `src/lib/stats/concentration.ts:273` `omai-engine/stats`
-- function `bestOfNCurve`: Accuracy and mean score of the best of n samples under a reward model. `src/lib/stats/answer-selection.ts:249` `omai-engine/stats`
-- function `bootstrap`: Bootstrap confidence intervals for any statistic. `src/lib/stats/resampling.ts:472` `omai-engine/stats`
-- function `boxcox`: The Box-Cox power transform. `src/lib/stats/transforms.ts:139` `omai-engine/stats`
-- function `chernoffBound`: Chernoff tail bound. `src/lib/stats/concentration.ts:145` `omai-engine/stats`
-- function `cohensD`: Cohen's d. `src/lib/stats/effect-size.ts:75` `omai-engine/stats`
-- function `computeOptimal`: Compute-optimal parameters and tokens for a FLOP budget under a loss law. `src/lib/stats/scaling-laws.ts:198` `omai-engine/stats`
-- function `corrcoef`: The correlation matrix, the covariance scaled to unit diagonal. `src/lib/stats/correlation.ts:397` `omai-engine/stats`
-- function `cov`: The covariance matrix. `src/lib/stats/correlation.ts:339` `omai-engine/stats`
-- function `cuped`: CUPED variance reduction for experiments. `src/lib/stats/experiments.ts:147` `omai-engine/stats`
-- function `dataConstrainedLoss`: Loss under repeated data: Muennighoff's effective tokens and parameters. `src/lib/stats/scaling-laws.ts:339` `omai-engine/stats`
-- function `deltaMethodRatio`: Delta-method estimate for a ratio metric. `src/lib/stats/experiments.ts:682` `omai-engine/stats`
-- function `densityFunctional`: Kernel estimate of a density functional for plug-in bandwidths. `src/lib/stats/bandwidth-plugin.ts:94` `omai-engine/stats`
-- function `describe`: Summary statistics: size, range, mean, variance, skewness and excess kurtosis. `src/lib/stats/descriptive.ts:246` `omai-engine/stats`
-- function `distanceCorrelation`: The distance correlation of Szekely. `src/lib/stats/correlation.ts:570` `omai-engine/stats`
-- function `ecdf`: The empirical cumulative distribution function, with Greenwood pointwise intervals. `src/lib/stats/quantiles.ts:301` `omai-engine/stats`
-- function `effectiveTokens`: Effective number of tokens when data repeats. `src/lib/stats/scaling-laws.ts:311` `omai-engine/stats`
-- function `expectile`: The tau-expectile of a weighted sample, exact, along an axis. `src/lib/stats/expectile.ts:53` `omai-engine/stats`
-- function `fitDistribution`: Fit a distribution family by maximum likelihood. `src/lib/stats/fit.ts:577` `omai-engine/stats`
-- function `fitGev`: Fit the generalised extreme value distribution to block maxima by maximum likelihood. `src/lib/stats/extremes.ts:81` `omai-engine/stats`
-- function `fitGpd`: Fit the generalised Pareto distribution to exceedances by maximum likelihood. `src/lib/stats/extremes.ts:107` `omai-engine/stats`
-- function `fitScalingLaw`: Fit the Chinchilla loss law E + A/N^a + B/D^b to training runs. `src/lib/stats/scaling-laws.ts:123` `omai-engine/stats`
-- function `fractionalFactorial`: Fractional factorial experimental design. `src/lib/stats/design.ts:1086` `omai-engine/stats`
-- function `fullFactorial`: Full factorial experimental design. `src/lib/stats/design.ts:838` `omai-engine/stats`
-- function `gaussianKde`: Gaussian kernel density estimate with bandwidth rules. `src/lib/stats/density.ts:205` `omai-engine/stats`
-- function `histogram`: A histogram. `src/lib/stats/histograms.ts:316` `omai-engine/stats`
-- function `histogramCvScore`: Least-squares cross-validation score of a histogram's width and origin. `src/lib/stats/histograms.ts:278` `omai-engine/stats`
-- function `hoeffdingBound`: Hoeffding's concentration bound. `src/lib/stats/concentration.ts:193` `omai-engine/stats`
-- function `inferenceOptimal`: The model size and tokens minimising training plus inference FLOPs at a loss. `src/lib/stats/scaling-laws.ts:253` `omai-engine/stats`
-- function `jackknife`: The jackknife. `src/lib/stats/resampling.ts:554` `omai-engine/stats`
-- function `jamesStein`: James-Stein shrinkage estimate of a normal mean. `src/lib/stats/shrinkage.ts:79` `omai-engine/stats`
-- function `kde`: Kernel density estimate with Gaussian, Epanechnikov or flat kernels and bandwidth matrices. `src/lib/stats/kernel-density.ts:77` `omai-engine/stats`
-- function `kendallTau`: Kendall's tau with its test. `src/lib/stats/correlation.ts:238` `omai-engine/stats`
-- function `knnDensity`: k-nearest-neighbour density estimate: k over n times the ball volume. `src/lib/stats/kernel-density.ts:173` `omai-engine/stats`
-- function `latinSquareDesign`: Latin square experimental design. `src/lib/stats/design.ts:1111` `omai-engine/stats`
-- function `ledoitWolf`: The Ledoit-Wolf covariance. `src/lib/stats/covariance.ts:119` `omai-engine/stats`
-- function `majorityVoteAccuracy`: Accuracy of a plurality vote of k samples against m wrong answers. `src/lib/stats/answer-selection.ts:69` `omai-engine/stats`
-- function `majorityVoteLimit`: Large-k limit of majority-vote accuracy. `src/lib/stats/answer-selection.ts:132` `omai-engine/stats`
-- function `median`: The median (numpy.median). `src/lib/stats/quantiles.ts:192` `omai-engine/stats`
-- function `monteCarloTest`: A Monte Carlo test. `src/lib/stats/resampling.ts:613` `omai-engine/stats`
-- function `normalMeansPosterior`: Posterior of a vector of normal means under a prior. `src/lib/stats/normal-means.ts:121` `omai-engine/stats`
-- function `oas`: The oracle approximating shrinkage covariance. `src/lib/stats/covariance.ts:164` `omai-engine/stats`
-- function `oneWayAnova`: One-way analysis of variance. `src/lib/stats/design.ts:1183` `omai-engine/stats`
-- function `pearson`: Pearson's correlation coefficient with its test. `src/lib/stats/correlation.ts:67` `omai-engine/stats`
-- function `periodicCopies`: The copies of a periodic value a period or more away, to score in one log-sum-exp. `src/lib/stats/periodic.ts:46` `omai-engine/stats`
-- function `permutationTest`: Permutation test of any statistic, exact when feasible. `src/lib/stats/resampling.ts:280` `omai-engine/stats`
-- function `powerProportions`: Power of a two-proportion test. `src/lib/stats/power.ts:121` `omai-engine/stats`
-- function `powerTTest`: The power of a t test. `src/lib/stats/power.ts:48` `omai-engine/stats`
-- function `quantile`: Sample quantiles by any of the nine Hyndman-Fan definitions. `src/lib/stats/quantiles.ts:150` `omai-engine/stats`
-- function `rankdata`: Rank data. `src/lib/stats/ranks.ts:52` `omai-engine/stats`
-- function `ransac`: Robust fitting by RANSAC with any model. `src/lib/stats/robust.ts:423` `omai-engine/stats`
-- function `rolloutValues`: Monte Carlo value of prefixes from rollouts: estimate, standard error, any-success label. `src/lib/stats/answer-selection.ts:307` `omai-engine/stats`
-- function `sampleSizeProportions`: The sample size giving the two-sample proportion test a target power. `src/lib/stats/power.ts:145` `omai-engine/stats`
-- function `sampleSizeTTest`: The sample size giving a t test a target power. `src/lib/stats/power.ts:92` `omai-engine/stats`
-- function `scalingLawLoss`: Loss a scaling law predicts for a model and data size. `src/lib/stats/scaling-laws.ts:96` `omai-engine/stats`
-- function `siegelslopes`: Siegel repeated-medians line, tolerating up to half outliers. `src/lib/stats/slopes.ts:158` `omai-engine/stats`
-- function `spearman`: Spearman's rank correlation with its test. `src/lib/stats/correlation.ts:106` `omai-engine/stats`
-- function `theilslopes`: Theil-Sen line: median of pairwise slopes with Sen's interval. `src/lib/stats/slopes.ts:106` `omai-engine/stats`
-- function `threeCopiesBound`: Relative error bound of the three-copy wrapped density. `src/lib/stats/periodic.ts:118` `omai-engine/stats`
-- function `tokensForLoss`: Training tokens a model needs to reach a loss. `src/lib/stats/scaling-laws.ts:224` `omai-engine/stats`
-- function `twoWayAnova`: Two-way analysis of variance. `src/lib/stats/design.ts:1361` `omai-engine/stats`
-- function `variableKde`: Abramson variable-bandwidth kernel density estimate from a pilot density. `src/lib/stats/kernel-density.ts:240` `omai-engine/stats`
-- function `verifierCeiling`: Large-n limit of verifier-selection accuracy. `src/lib/stats/answer-selection.ts:193` `omai-engine/stats`
-- function `verifierSelectionAccuracy`: Accuracy of returning a random accepted sample among n, given a verifier. `src/lib/stats/answer-selection.ts:163` `omai-engine/stats`
-- function `wrappedNormalLogPdf`: Wrapped normal log density as a log-sum-exp of ordinary normals at the copies. `src/lib/stats/periodic.ts:95` `omai-engine/stats`
-- function `yeojohnson`: The Yeo-Johnson power transform. `src/lib/stats/transforms.ts:254` `omai-engine/stats`
-- function `zscore`: Standard scores (x - mean) / std (scipy.stats.zscore). `src/lib/stats/descriptive.ts:282` `omai-engine/stats`
+## stats
 
-- estimator `noiseContrastiveEstimation`: Noise-contrastive estimation of an unnormalised density by logistic regression against noise. `src/lib/stats/noise-contrastive.ts:87` `omai-engine/stats`
-- estimator `rankingNce`: Ranking noise-contrastive estimation of a conditional model against K noise draws. `src/lib/stats/noise-contrastive.ts:161` `omai-engine/stats`
+Files in `src/lib/stats/`; import from `omai-engine/stats`. One line per name: [stats/top.md](stats/top.md).
 
-- algorithm `bootstrapAlgorithm`: The bootstrap as a traced algorithm. `src/lib/stats/resampling.ts:417` `omai-engine/stats`
-- algorithm `minimizationAlgorithm`: Minimisation randomisation for trials. `src/lib/stats/design.ts:407` `omai-engine/stats`
-- algorithm `newtonMleAlgorithm`: Maximum likelihood by Newton's method. `src/lib/stats/fit.ts:108` `omai-engine/stats`
-- algorithm `permutationTestAlgorithm`: A permutation test as a traced algorithm. `src/lib/stats/resampling.ts:227` `omai-engine/stats`
-- algorithm `ransacAlgorithm`: RANSAC robust fitting. `src/lib/stats/robust.ts:322` `omai-engine/stats`
-
-- table `mleSolvers`: Solvers of the maximum-likelihood slot. `src/lib/stats/fit.ts:238` `omai-engine/stats`
+- `correlation.ts`: Pearson, Spearman and Kendall correlations with tests. Names: `corrcoef`, `cov`, `distanceCorrelation`, `kendallTau`, `pearson`, `spearman`
+- `descriptive.ts`: Mean, variance, skewness, kurtosis, mode and describe, with weights. Names: `describe`, `zscore`
+- `answer-selection.ts`: `bestOfNCurve`, `majorityVoteAccuracy`, `majorityVoteLimit`, `rolloutValues`, `verifierCeiling`, `verifierSelectionAccuracy`
+- `bandwidth-matrix.ts`: `bandwidthMatrix`
+- `bandwidth-plugin.ts`: `bandwidthImprovedSheatherJones`, `bandwidthSheatherJones`, `densityFunctional`
+- `concentration.ts`: `bernsteinBound`, `chernoffBound`, `hoeffdingBound`
+- `covariance.ts`: `ledoitWolf`, `oas`
+- `density.ts`: `gaussianKde`
+- `design.ts`: `fractionalFactorial`, `fullFactorial`, `latinSquareDesign`, `oneWayAnova`, `twoWayAnova`, `minimizationAlgorithm`
+- `effect-size.ts`: `cohensD`
+- `expectile.ts`: `expectile`
+- `experiments.ts`: `cuped`, `deltaMethodRatio`
+- `extremes.ts`: `fitGev`, `fitGpd`
+- `fit.ts`: `fitDistribution`, `newtonMleAlgorithm`, `mleSolvers`
+- `histograms.ts`: `histogram`, `histogramCvScore`
+- `kernel-density.ts`: `kde`, `knnDensity`, `variableKde`
+- `noise-contrastive.ts`: `noiseContrastiveEstimation`, `rankingNce`
+- `normal-means.ts`: `normalMeansPosterior`
+- `periodic.ts`: `periodicCopies`, `threeCopiesBound`, `wrappedNormalLogPdf`
+- `power.ts`: `powerProportions`, `powerTTest`, `sampleSizeProportions`, `sampleSizeTTest`
+- `quantiles.ts`: `ecdf`, `median`, `quantile`
+- `ranks.ts`: `rankdata`
+- `resampling.ts`: `bootstrap`, `jackknife`, `monteCarloTest`, `permutationTest`, `bootstrapAlgorithm`, `permutationTestAlgorithm`
+- `robust.ts`: `ransac`, `ransacAlgorithm`
+- `scaling-laws.ts`: `computeOptimal`, `dataConstrainedLoss`, `effectiveTokens`, `fitScalingLaw`, `inferenceOptimal`, `scalingLawLoss`, `tokensForLoss`
+- `shrinkage.ts`: `jamesStein`
+- `slopes.ts`: `siegelslopes`, `theilslopes`
+- `transforms.ts`: `boxcox`, `yeojohnson`
 
 ## stats/smoothing
 
-Smoothing for regression, available as `omai-engine/stats/smoothing`: the penalised spline and radial bases of generalised additive models (as mgcv and patsy) with their penalties and constraints, and the classical scatterplot smoothers (LOWESS, LOESS, kernel regression, running statistics and smoothing splines).
+Smoothing for regression, available as `omai-engine/stats/smoothing`: the penalised spline and radial bases of generalised additive models (as mgcv and patsy) with their penalties and constraints ...
 
-- function `duchon`: A Duchon spline basis. `src/lib/stats/smoothing/bases.ts:757` `omai-engine/stats/smoothing`
-- function `gp`: A Gaussian-process smooth basis. `src/lib/stats/smoothing/bases.ts:780` `omai-engine/stats/smoothing`
-- function `loess`: LOESS local polynomial smoother. `src/lib/stats/smoothing/smoothers.ts:177` `omai-engine/stats/smoothing`
-- function `lowess`: Cleveland's LOWESS. `src/lib/stats/smoothing/smoothers.ts:65` `omai-engine/stats/smoothing`
-- function `ps`: A P-spline basis. `src/lib/stats/smoothing/bases.ts:311` `omai-engine/stats/smoothing`
-- function `smootherWeights`: The weight matrix of any linear smoother (equivalent kernels). `src/lib/stats/smoothing/smoothers.ts:279` `omai-engine/stats/smoothing`
-- function `smoothingSpline`: A cubic smoothing-spline smoother. `src/lib/stats/smoothing/smoothers.ts:521` `omai-engine/stats/smoothing`
+Files in `src/lib/stats/smoothing/`; import from `omai-engine/stats/smoothing`. One line per name: [stats/smoothing.md](stats/smoothing.md).
+
+- `bases.ts`: `duchon`, `gp`, `ps`
+- `smoothers.ts`: `loess`, `lowess`, `smootherWeights`, `smoothingSpline`
 
 ## stats/tests
 
-Hypothesis tests, scipy.stats, statsmodels and pingouin style, available as `omai-engine/stats/tests`: tests of means, proportions, contingency tables, distributions and goodness of fit, ranks, variances, independence, multivariate data and time series, plus kernel, Bayesian, equivalence and sequential tests and multiple-testing corrections, all returning a common `TestResult` with effect sizes and assumption checks.
+Hypothesis tests, scipy.stats, statsmodels and pingouin style, available as `omai-engine/stats/tests`: tests of means, proportions, contingency tables, distributions and goodness of fit, ranks, variances, independence, multivariate data and time series ...
 
-- function `multiple.ts` (file): p-value corrections: Bonferroni, Holm, Benjamini-Hochberg. `src/lib/stats/tests/multiple.ts:1` `omai-engine/stats/tests`
-- function `result.ts` (file): testResult builder and options shared by hypothesis tests; TestResult is in base. `src/lib/stats/tests/result.ts:1` `omai-engine/stats/tests`
+Files in `src/lib/stats/tests/`; import from `omai-engine/stats/tests`. One line per name: [stats/tests.md](stats/tests.md).
 
-- function `adfuller`: The augmented Dickey-Fuller unit-root test. `src/lib/stats/tests/timeseries.ts:205` `omai-engine/stats/tests`
-- function `adjustPValues`: Adjusted p-values for multiple testing. `src/lib/stats/tests/multiple.ts:48` `omai-engine/stats/tests`
-- function `alphaSpending`: Group-sequential efficacy boundaries from an alpha-spending function. `src/lib/stats/tests/sequential.ts:225` `omai-engine/stats/tests`
-- function `alwaysValidPValues`: Always-valid p-values for a normal mean by the mixture SPRT. `src/lib/stats/tests/sequential.ts:338` `omai-engine/stats/tests`
-- function `andersonDarling`: Anderson-Darling goodness-of-fit test. `src/lib/stats/tests/distribution.ts:328` `omai-engine/stats/tests`
-- function `bartlett`: Bartlett's test of equal variances for normal samples (scipy.stats.bartlett). `src/lib/stats/tests/result.ts:287` `omai-engine/stats/tests`
-- function `bayesianAbTest`: A Bayesian A/B comparison of two proportions with conjugate Beta posteriors. `src/lib/stats/tests/bayesian.ts:213` `omai-engine/stats/tests`
-- function `benjaminiHochberg`: Benjamini and Hochberg's false-discovery-rate adjusted p-values (q-values). `src/lib/stats/tests/multiple.ts:199` `omai-engine/stats/tests`
-- function `binomTest`: The exact binomial test. `src/lib/stats/tests/proportions.ts:132` `omai-engine/stats/tests`
-- function `brunnerMunzel`: The Brunner-Munzel test of stochastic equality, robust to unequal variances. `src/lib/stats/tests/nonparametric.ts:461` `omai-engine/stats/tests`
-- function `chi2Contingency`: Chi-square test of independence on a contingency table. `src/lib/stats/tests/contingency.ts:87` `omai-engine/stats/tests`
-- function `chisquare`: Pearson's chi-square goodness-of-fit test (scipy.stats.chisquare). `src/lib/stats/tests/distribution.ts:139` `omai-engine/stats/tests`
-- function `classifierTwoSampleTest`: The classifier two-sample test. `src/lib/stats/tests/two-sample.ts:513` `omai-engine/stats/tests`
-- function `confidenceSequence`: A confidence sequence for a normal mean with known sigma. `src/lib/stats/tests/sequential.ts:394` `omai-engine/stats/tests`
-- function `energyTest`: The permutation test of equal distributions by the energy distance. `src/lib/stats/tests/two-sample.ts:399` `omai-engine/stats/tests`
-- function `fisherExact`: Fisher's exact test (scipy.stats.fisher_exact). `src/lib/stats/tests/contingency.ts:180` `omai-engine/stats/tests`
-- function `friedman`: The Friedman test for repeated measures. `src/lib/stats/tests/nonparametric.ts:304` `omai-engine/stats/tests`
-- function `gTest`: The G test of independence. `src/lib/stats/tests/contingency.ts:128` `omai-engine/stats/tests`
-- function `generalisedEsd`: Generalised ESD test for up to r outliers in a normal sample. `src/lib/stats/tests/outliers.ts:119` `omai-engine/stats/tests`
-- function `grubbsTest`: Grubbs' test for a single outlier in a normal sample. `src/lib/stats/tests/outliers.ts:47` `omai-engine/stats/tests`
-- function `highestDensityInterval`: The highest-density interval of posterior draws. `src/lib/stats/tests/bayesian.ts:272` `omai-engine/stats/tests`
-- function `holm`: Holm's step-down adjusted p-values (uniformly more powerful than Bonferroni, same family-wise control). `src/lib/stats/tests/multiple.ts:168` `omai-engine/stats/tests`
-- function `hotellingT2`: Hotelling's T-squared test of a mean vector. `src/lib/stats/tests/multivariate.ts:51` `omai-engine/stats/tests`
-- function `hsicTest`: The HSIC test of independence. `src/lib/stats/tests/kernel.ts:388` `omai-engine/stats/tests`
-- function `jarqueBera`: The Jarque-Bera test of normality. `src/lib/stats/tests/distribution.ts:432` `omai-engine/stats/tests`
-- function `kpss`: The KPSS test of stationarity. `src/lib/stats/tests/timeseries.ts:298` `omai-engine/stats/tests`
-- function `kruskal`: The Kruskal-Wallis H test. `src/lib/stats/tests/nonparametric.ts:254` `omai-engine/stats/tests`
-- function `ks2samp`: Two-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/two-sample.ts:38` `omai-engine/stats/tests`
-- function `kstest`: The one-sample Kolmogorov-Smirnov test. `src/lib/stats/tests/distribution.ts:172` `omai-engine/stats/tests`
-- function `levene`: Levene's test of equal variances. `src/lib/stats/tests/result.ts:246` `omai-engine/stats/tests`
-- function `ljungBox`: The Ljung-Box portmanteau test of no autocorrelation up to a lag. `src/lib/stats/tests/timeseries.ts:55` `omai-engine/stats/tests`
-- function `mannWhitneyU`: Mann-Whitney U rank test. `src/lib/stats/tests/nonparametric.ts:80` `omai-engine/stats/tests`
-- function `manova`: One-way multivariate analysis of variance. `src/lib/stats/tests/multivariate.ts:133` `omai-engine/stats/tests`
-- function `mcnemar`: McNemar's test of marginal homogeneity for a paired 2 x 2 table. `src/lib/stats/tests/contingency.ts:273` `omai-engine/stats/tests`
-- function `mmdTest`: The kernel two-sample test by the maximum mean discrepancy. `src/lib/stats/tests/kernel.ts:251` `omai-engine/stats/tests`
-- function `msprt`: The mixture SPRT of a normal mean as a test. `src/lib/stats/tests/sequential.ts:370` `omai-engine/stats/tests`
-- function `nemenyi`: The Nemenyi post-hoc test after a Kruskal-Wallis test. `src/lib/stats/tests/nonparametric.ts:379` `omai-engine/stats/tests`
-- function `oddsRatio`: The odds ratio of a 2 x 2 table. `src/lib/stats/tests/contingency.ts:342` `omai-engine/stats/tests`
-- function `proportionConfint`: A confidence interval for a binomial proportion. `src/lib/stats/tests/proportions.ts:65` `omai-engine/stats/tests`
-- function `proportionsZtest`: The z test of one proportion against a value. `src/lib/stats/tests/proportions.ts:182` `omai-engine/stats/tests`
-- function `relativeRisk`: The relative risk of an exposed and a control group. `src/lib/stats/tests/contingency.ts:414` `omai-engine/stats/tests`
-- function `rmAnova`: One-way repeated-measures ANOVA on a subjects x conditions matrix. `src/lib/stats/tests/means.ts:424` `omai-engine/stats/tests`
-- function `rope`: The region of practical equivalence. `src/lib/stats/tests/bayesian.ts:303` `omai-engine/stats/tests`
-- function `shapiro`: Shapiro-Wilk normality test. `src/lib/stats/tests/distribution.ts:407` `omai-engine/stats/tests`
-- function `signTest`: The sign test of a median. `src/lib/stats/tests/nonparametric.ts:421` `omai-engine/stats/tests`
-- function `sprtBernoulli`: The log-likelihood ratio of one Bernoulli observation, p1 against p0. `src/lib/stats/tests/sequential.ts:130` `omai-engine/stats/tests`
-- function `tost`: Two one-sided t tests of equivalence for means. `src/lib/stats/tests/equivalence.ts:73` `omai-engine/stats/tests`
-- function `ttest1samp`: The one-sample t test of a mean. `src/lib/stats/tests/means.ts:67` `omai-engine/stats/tests`
-- function `ttestInd`: Independent two-sample t test. `src/lib/stats/tests/means.ts:110` `omai-engine/stats/tests`
-- function `ttestRel`: The paired t test. `src/lib/stats/tests/means.ts:159` `omai-engine/stats/tests`
-- function `tukeyHsd`: Tukey's honestly significant difference test. `src/lib/stats/tests/means.ts:356` `omai-engine/stats/tests`
-- function `welchAnova`: Welch's one-way ANOVA for unequal variances. `src/lib/stats/tests/means.ts:294` `omai-engine/stats/tests`
-- function `wilcoxon`: The Wilcoxon signed-rank test of the differences x - y. `src/lib/stats/tests/nonparametric.ts:175` `omai-engine/stats/tests`
-- function `ztest`: The z test of a mean or a difference of means. `src/lib/stats/tests/means.ts:205` `omai-engine/stats/tests`
-
-- algorithm `permutationNullAlgorithm`: Permutation null distribution. `src/lib/stats/tests/kernel.ts:195` `omai-engine/stats/tests`
-- algorithm `sprtAlgorithm`: Sequential probability ratio test. `src/lib/stats/tests/sequential.ts:51` `omai-engine/stats/tests`
+- `multiple.ts`: p-value corrections: Bonferroni, Holm, Benjamini-Hochberg. Names: `adjustPValues`, `benjaminiHochberg`, `holm`
+- `result.ts`: testResult builder and options shared by hypothesis tests; TestResult is in base. Names: `bartlett`, `levene`
+- `bayesian.ts`: `bayesianAbTest`, `highestDensityInterval`, `rope`
+- `contingency.ts`: `chi2Contingency`, `fisherExact`, `gTest`, `mcnemar`, `oddsRatio`, `relativeRisk`
+- `distribution.ts`: `andersonDarling`, `chisquare`, `jarqueBera`, `kstest`, `shapiro`
+- `equivalence.ts`: `tost`
+- `kernel.ts`: `hsicTest`, `mmdTest`, `permutationNullAlgorithm`
+- `means.ts`: `rmAnova`, `ttest1samp`, `ttestInd`, `ttestRel`, `tukeyHsd`, `welchAnova`, `ztest`
+- `multivariate.ts`: `hotellingT2`, `manova`
+- `nonparametric.ts`: `brunnerMunzel`, `friedman`, `kruskal`, `mannWhitneyU`, `nemenyi`, `signTest`, `wilcoxon`
+- `outliers.ts`: `generalisedEsd`, `grubbsTest`
+- `proportions.ts`: `binomTest`, `proportionConfint`, `proportionsZtest`
+- `sequential.ts`: `alphaSpending`, `alwaysValidPValues`, `confidenceSequence`, `msprt`, `sprtBernoulli`, `sprtAlgorithm`
+- `timeseries.ts`: `adfuller`, `kpss`, `ljungBox`
+- `two-sample.ts`: `classifierTwoSampleTest`, `energyTest`, `ks2samp`

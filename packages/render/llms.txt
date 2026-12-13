@@ -25,11 +25,13 @@ A headless program from data to SVG is in the `llms.txt` of omai-engine, under "
 
 ## How to use this index
 
-Look here first, then open the file an entry points to, then follow its imports. Each entry is one line: kind, name,
+Go from the domain list below to the domain's page, then to the file, then follow its imports. A small domain's page
+has every entry. A large one's (such as `react`) is a contents page: the names by folder and file, with a link to a page
+per folder (`index/<domain>/`) that has the entries. Each entry is one line: kind, name,
 what it is, `path:line` (relative to the package root) and the import path. Entries are not complete and carry no
 signatures: open the source for those. The kinds are the engine's (`function`, `structure`, `table`, ...); a React
 component or hook is a `function` whose description says so. `index/index.json` has every entry for tools. The domains
-below are the folders of `src`; `react` is large and its index is nested by its subfolders.
+below are the folders of `src`.
 
 ## Conventions you need
 

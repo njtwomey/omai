@@ -122,8 +122,9 @@ All routine work goes through `make` (it wraps mise, pnpm and uv).
 
 Agents that consume the libraries start from the repository `llms.txt` (a map of the packages), then the package's own
 `packages/engine/llms.txt` (omai-engine, domains = the folders of `src/lib`) or `packages/render/llms.txt`
-(omai-render, domains = the folders of `src`, `react` nested by its subfolders), then the domain file in that package's
-`index/`, then the source: the index lists the main things, not all of them. The durable place for an entry is the
+(omai-render, domains = the folders of `src`, `react` nested by its subfolders), then the domain page in that package's
+`index/` (a large domain's is a contents page, with a page per folder under `index/<domain>/`), then the source: the
+index lists the main things, not all of them. The durable place for an entry is the
 TSDoc of the thing itself: `@index <kind> <description>`, at most about 12 words, no signature. Kinds (closed, the same
 for both packages): `function` (also metrics, losses, tests, transforms; a React component or hook is a `function`
 whose description starts "React component:" or "React hook:"), `estimator`, `algorithm`, `structure` (a type, record

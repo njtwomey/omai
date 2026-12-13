@@ -4,141 +4,82 @@
 
 Probability distributions, scipy.stats and torch.distributions style: families that follow the `Distribution` contract (`normal`, `gamma`, `beta`, `studentT`, `bernoulli`, `categorical`, `multivariateNormal` and many more; `defineDistribution` makes a new one) with densities, CDFs, quantiles, moments, sampling and reparameterised sampling, plus bijectors, transformed distributions, exponential and GLM families, mixtures and copulas.
 
-- function `divergences.ts` (file): KL and other divergences between distributions. `src/lib/dists/divergences.ts:1` `omai-engine/dists`
+101 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+with its `path:line`, open the page linked under the folder, or search that page for the name.
 
-- structure `distribution.ts` (file): The Distribution contract: density, CDF, quantile, moments and sampling. `src/lib/dists/distribution.ts:1` `omai-engine/dists`
+## dists
 
-- function `conjugatePosterior`: Closed-form posterior of a conjugate pair. `src/lib/dists/conjugacy.ts:300` `omai-engine/dists`
-- function `conjugatePrior`: Conjugate prior family for a parameter. `src/lib/dists/conjugacy.ts:276` `omai-engine/dists`
-- function `klDivergence`: KL divergence between two distributions. `src/lib/dists/divergences.ts:280` `omai-engine/dists`
-- function `klMonteCarlo`: KL divergence estimated by sampling. `src/lib/dists/divergences.ts:253` `omai-engine/dists`
-- function `limitedMean`: Limited expectation E[min(X, b)] of a distribution: the mean under a cap. `src/lib/dists/partial-moments.ts:165` `omai-engine/dists`
-- function `partialMean`: Partial expectation E[X 1(X <= b)] of a distribution, closed form where the family has one. `src/lib/dists/partial-moments.ts:136` `omai-engine/dists`
+Files in `src/lib/dists/`; import from `omai-engine/dists`. One line per name: [dists/top.md](dists/top.md).
 
-- distribution `defineDistribution`: Define a new family from its log density, sampler and moments. `src/lib/dists/distribution.ts:180` `omai-engine/dists`
-- distribution `relaxedBernoulli`: Relaxed (concrete) Bernoulli. `src/lib/dists/relaxed.ts:71` `omai-engine/dists`
-- distribution `relaxedOneHotCategorical`: Relaxed one-hot categorical (Gumbel-softmax). `src/lib/dists/relaxed.ts:134` `omai-engine/dists`
+- `distribution.ts`: The Distribution contract: density, CDF, quantile, moments and sampling. Names: `defineDistribution`
+- `divergences.ts`: KL and other divergences between distributions. Names: `klDivergence`, `klMonteCarlo`
+- `conjugacy.ts`: `conjugatePosterior`, `conjugatePrior`
+- `partial-moments.ts`: `limitedMean`, `partialMean`
+- `relaxed.ts`: `relaxedBernoulli`, `relaxedOneHotCategorical`
 
 ## dists/bijectors
 
-Bijectors, the invertible differentiable maps behind transformed distributions, normalising flows and unconstrained parameterisations (TFP and torch.distributions style), available as `omai-engine/dists/bijectors`: the contract and its composition, elementwise and structured maps, coupling and autoregressive flow layers, and the maps from unconstrained reals onto each support.
+Bijectors, the invertible differentiable maps behind transformed distributions, normalising flows and unconstrained parameterisations (TFP and torch.distributions style), available as `omai-engine/dists/bijectors`: the contract and its composition ...
 
-- structure `bijector.ts` (file): The Bijector contract: invertible maps with log-Jacobian, for flows. `src/lib/dists/bijectors/bijector.ts:1` `omai-engine/dists/bijectors`
+Files in `src/lib/dists/bijectors/`; import from `omai-engine/dists/bijectors`. One line per name: [dists/bijectors.md](dists/bijectors.md).
 
-- function `bijectorForSupport`: Bijector from unconstrained space onto a support. `src/lib/dists/bijectors/unconstrain.ts:32` `omai-engine/dists/bijectors`
-- function `unconstrained`: A distribution's log density on unconstrained space. `src/lib/dists/bijectors/unconstrain.ts:105` `omai-engine/dists/bijectors`
+- `bijector.ts`: The Bijector contract: invertible maps with log-Jacobian, for flows.
+- `unconstrain.ts`: `bijectorForSupport`, `unconstrained`
 
 ## dists/compose
 
-Distributions composed from other distributions, available as `omai-engine/dists/compose`: independent, transformed, truncated, censored, empirical and point-mass distributions, finite mixtures, and conditional distributions p(y | x) such as linear-Gaussian, GLM and network-output heads.
+Distributions composed from other distributions, available as `omai-engine/dists/compose`: independent, transformed, truncated, censored, empirical and point-mass distributions, finite mixtures, and conditional distributions p(y | x) such as linear-Gaussian ...
 
-- distribution `censored`: Censored distribution. `src/lib/dists/compose/structure.ts:374` `omai-engine/dists/compose`
-- distribution `deterministic`: Point mass at a value. `src/lib/dists/compose/structure.ts:543` `omai-engine/dists/compose`
-- distribution `empirical`: Empirical distribution of weighted samples. `src/lib/dists/compose/structure.ts:436` `omai-engine/dists/compose`
-- distribution `independent`: Treat batch dimensions as one event. `src/lib/dists/compose/structure.ts:90` `omai-engine/dists/compose`
-- distribution `mixture`: Mixture of any component distributions. `src/lib/dists/compose/mixture.ts:250` `omai-engine/dists/compose`
-- distribution `mixtureSameFamily`: Mixture with components from one family. `src/lib/dists/compose/mixture.ts:301` `omai-engine/dists/compose`
-- distribution `transformed`: Distribution of a transformed variable. `src/lib/dists/compose/structure.ts:139` `omai-engine/dists/compose`
-- distribution `truncated`: Any distribution truncated to an interval. `src/lib/dists/compose/structure.ts:222` `omai-engine/dists/compose`
+Files in `src/lib/dists/compose/`; import from `omai-engine/dists/compose`. One line per name: [dists/compose.md](dists/compose.md).
+
+- `mixture.ts`: `mixture`, `mixtureSameFamily`
+- `structure.ts`: `censored`, `deterministic`, `empirical`, `independent`, `transformed`, `truncated`
 
 ## dists/continuous
 
-Univariate continuous distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: the normal family, the gamma family, bounded, heavy-tailed and extreme-value distributions, the sampling distributions of test statistics and the Marchenko-Pastur law of random-matrix theory, each with densities, CDFs, quantiles, moments and sampling.
+Univariate continuous distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: the normal family, the gamma family, bounded, heavy-tailed and extreme-value distributions ...
 
-- function `marchenkoPasturEdges`: Edges of the Marchenko-Pastur support from the aspect ratio. `src/lib/dists/continuous/random-matrix.ts:51` `omai-engine/dists`
+Files in `src/lib/dists/continuous/`; import from `omai-engine/dists`. One line per name: [dists/continuous.md](dists/continuous.md).
 
-- distribution `asymmetricLaplace`: The asymmetric Laplace distribution of quantile regression. `src/lib/dists/continuous/heavy-tailed.ts:294` `omai-engine/dists`
-- distribution `beta`: Beta distribution. `src/lib/dists/continuous/bounded.ts:109` `omai-engine/dists`
-- distribution `boxCoxColeGreen`: Box-Cox Cole-Green (LMS) distribution of gamlss.dist. `src/lib/dists/continuous/box-cox.ts:72` `omai-engine/dists`
-- distribution `cauchy`: Cauchy distribution. `src/lib/dists/continuous/heavy-tailed.ts:133` `omai-engine/dists`
-- distribution `chi2`: Chi-square distribution. `src/lib/dists/continuous/gamma.ts:233` `omai-engine/dists`
-- distribution `erlang`: Erlang distribution. `src/lib/dists/continuous/gamma.ts:120` `omai-engine/dists`
-- distribution `exponential`: Exponential distribution. `src/lib/dists/continuous/gamma.ts:139` `omai-engine/dists`
-- distribution `fDistribution`: F distribution. `src/lib/dists/continuous/sampling-distributions.ts:107` `omai-engine/dists`
-- distribution `frechet`: Fréchet distribution. `src/lib/dists/continuous/extreme.ts:273` `omai-engine/dists`
-- distribution `gamma`: Gamma distribution with shape and rate. `src/lib/dists/continuous/gamma.ts:72` `omai-engine/dists`
-- distribution `generalisedExtremeValue`: Generalised extreme value distribution. `src/lib/dists/continuous/extreme.ts:127` `omai-engine/dists`
-- distribution `generalisedPareto`: Generalised Pareto distribution. `src/lib/dists/continuous/extreme.ts:211` `omai-engine/dists`
-- distribution `gumbel`: Gumbel distribution of maxima. `src/lib/dists/continuous/extreme.ts:79` `omai-engine/dists`
-- distribution `halfCauchy`: Half-Cauchy distribution. `src/lib/dists/continuous/heavy-tailed.ts:188` `omai-engine/dists`
-- distribution `halfNormal`: Half-normal distribution. `src/lib/dists/continuous/normal.ts:109` `omai-engine/dists`
-- distribution `inverseGamma`: Inverse gamma distribution. `src/lib/dists/continuous/gamma.ts:180` `omai-engine/dists`
-- distribution `inverseGaussian`: Inverse Gaussian (Wald) distribution. `src/lib/dists/continuous/gamma.ts:308` `omai-engine/dists`
-- distribution `johnsonSU`: Johnson SU distribution. `src/lib/dists/continuous/heavy-tailed.ts:459` `omai-engine/dists`
-- distribution `kstwo`: The exact law of the one-sample Kolmogorov-Smirnov statistic (kstwo). `src/lib/dists/continuous/sampling-distributions.ts:501` `omai-engine/dists`
-- distribution `kumaraswamy`: Kumaraswamy distribution on (0, 1). `src/lib/dists/continuous/bounded.ts:165` `omai-engine/dists`
-- distribution `laplace`: Laplace distribution. `src/lib/dists/continuous/heavy-tailed.ts:232` `omai-engine/dists`
-- distribution `logNormal`: Log-normal distribution. `src/lib/dists/continuous/normal.ts:149` `omai-engine/dists`
-- distribution `logistic`: Logistic distribution. `src/lib/dists/continuous/heavy-tailed.ts:356` `omai-engine/dists`
-- distribution `logitNormal`: Logit-normal distribution. `src/lib/dists/continuous/bounded.ts:291` `omai-engine/dists`
-- distribution `marchenkoPastur`: Marchenko-Pastur law of sample covariance eigenvalues, by aspect ratio. `src/lib/dists/continuous/random-matrix.ts:83` `omai-engine/dists`
-- distribution `noncentralChi2`: Noncentral chi-square distribution. `src/lib/dists/continuous/sampling-distributions.ts:186` `omai-engine/dists`
-- distribution `noncentralF`: Noncentral F distribution. `src/lib/dists/continuous/sampling-distributions.ts:277` `omai-engine/dists`
-- distribution `noncentralT`: Noncentral t distribution. `src/lib/dists/continuous/sampling-distributions.ts:387` `omai-engine/dists`
-- distribution `normal`: Normal distribution, scipy.stats.norm and torch Normal in one. `src/lib/dists/continuous/normal.ts:69` `omai-engine/dists`
-- distribution `pareto`: Pareto distribution. `src/lib/dists/continuous/heavy-tailed.ts:401` `omai-engine/dists`
-- distribution `sinhArcsinh`: Sinh-arcsinh distribution with adjustable skew and tails. `src/lib/dists/continuous/heavy-tailed.ts:517` `omai-engine/dists`
-- distribution `skewNormal`: Skew-normal distribution. `src/lib/dists/continuous/normal.ts:256` `omai-engine/dists`
-- distribution `studentT`: Student's t distribution. `src/lib/dists/continuous/heavy-tailed.ts:77` `omai-engine/dists`
-- distribution `studentisedRange`: Studentised range distribution. `src/lib/dists/continuous/studentised-range.ts:72` `omai-engine/dists`
-- distribution `triangular`: Triangular distribution. `src/lib/dists/continuous/bounded.ts:227` `omai-engine/dists`
-- distribution `truncatedNormal`: Truncated normal distribution. `src/lib/dists/continuous/normal.ts:191` `omai-engine/dists`
-- distribution `uniform`: Continuous uniform distribution on an interval. `src/lib/dists/continuous/bounded.ts:68` `omai-engine/dists`
-- distribution `weibull`: Weibull distribution. `src/lib/dists/continuous/gamma.ts:254` `omai-engine/dists`
+- `bounded.ts`: `beta`, `kumaraswamy`, `logitNormal`, `triangular`, `uniform`
+- `box-cox.ts`: `boxCoxColeGreen`
+- `extreme.ts`: `frechet`, `generalisedExtremeValue`, `generalisedPareto`, `gumbel`
+- `gamma.ts`: `chi2`, `erlang`, `exponential`, `gamma`, `inverseGamma`, `inverseGaussian`, `weibull`
+- `heavy-tailed.ts`: `asymmetricLaplace`, `cauchy`, `halfCauchy`, `johnsonSU`, `laplace`, `logistic`, `pareto`, `sinhArcsinh`, `studentT`
+- `normal.ts`: `halfNormal`, `logNormal`, `normal`, `skewNormal`, `truncatedNormal`
+- `random-matrix.ts`: `marchenkoPasturEdges`, `marchenkoPastur`
+- `sampling-distributions.ts`: `fDistribution`, `kstwo`, `noncentralChi2`, `noncentralF`, `noncentralT`
+- `studentised-range.ts`: `studentisedRange`
 
 ## dists/discrete
 
 Discrete distributions, scipy.stats and torch.distributions style, part of `omai-engine/dists`: Bernoulli, binomial and beta-binomial successes, categorical, uniform and ordinal outcomes, and Poisson, negative binomial, hypergeometric and zero-inflated counts.
 
-- distribution `bernoulli`: Bernoulli distribution from a probability or logit. `src/lib/dists/discrete/binary.ts:59` `omai-engine/dists`
-- distribution `betaBinomial`: Beta-binomial distribution. `src/lib/dists/discrete/binary.ts:179` `omai-engine/dists`
-- distribution `binomial`: Binomial distribution. `src/lib/dists/discrete/binary.ts:117` `omai-engine/dists`
-- distribution `categorical`: Categorical distribution from probabilities or logits. `src/lib/dists/discrete/categorical.ts:99` `omai-engine/dists`
-- distribution `discreteUniform`: Discrete uniform distribution. `src/lib/dists/discrete/categorical.ts:214` `omai-engine/dists`
-- distribution `geometric`: Geometric distribution. `src/lib/dists/discrete/counts.ts:117` `omai-engine/dists`
-- distribution `hurdle`: Hurdle count distribution. `src/lib/dists/discrete/counts.ts:363` `omai-engine/dists`
-- distribution `hypergeometric`: Hypergeometric distribution. `src/lib/dists/discrete/counts.ts:238` `omai-engine/dists`
-- distribution `negativeBinomial`: Negative binomial distribution. `src/lib/dists/discrete/counts.ts:172` `omai-engine/dists`
-- distribution `oneHotCategorical`: One-hot categorical distribution. `src/lib/dists/discrete/categorical.ts:170` `omai-engine/dists`
-- distribution `orderedCategorical`: Ordinal cumulative-link distribution. `src/lib/dists/discrete/categorical.ts:260` `omai-engine/dists`
-- distribution `orderedLogistic`: Ordered logistic distribution. `src/lib/dists/discrete/categorical.ts:293` `omai-engine/dists`
-- distribution `orderedProbit`: Ordered probit distribution. `src/lib/dists/discrete/categorical.ts:311` `omai-engine/dists`
-- distribution `poisson`: Poisson distribution. `src/lib/dists/discrete/counts.ts:74` `omai-engine/dists`
-- distribution `zeroInflated`: Zero-inflated count distribution. `src/lib/dists/discrete/counts.ts:308` `omai-engine/dists`
-- distribution `zeroInflatedNegativeBinomial`: Zero-inflated negative binomial distribution. `src/lib/dists/discrete/counts.ts:432` `omai-engine/dists`
-- distribution `zeroInflatedPoisson`: Zero-inflated Poisson distribution. `src/lib/dists/discrete/counts.ts:411` `omai-engine/dists`
+Files in `src/lib/dists/discrete/`; import from `omai-engine/dists`. One line per name: [dists/discrete.md](dists/discrete.md).
+
+- `binary.ts`: `bernoulli`, `betaBinomial`, `binomial`
+- `categorical.ts`: `categorical`, `discreteUniform`, `oneHotCategorical`, `orderedCategorical`, `orderedLogistic`, `orderedProbit`
+- `counts.ts`: `geometric`, `hurdle`, `hypergeometric`, `negativeBinomial`, `poisson`, `zeroInflated`, `zeroInflatedNegativeBinomial`, `zeroInflatedPoisson`
 
 ## dists/families
 
-Regression families, available as `omai-engine/dists/families`: the link functions and exponential dispersion families of generalised linear models (as statsmodels.genmod), and the distributional (GAMLSS) and ordinal families in which every parameter can depend on covariates.
+Regression families, available as `omai-engine/dists/families`: the link functions and exponential dispersion families of generalised linear models (as statsmodels.genmod) ...
 
-- function `dispersion.ts` (file): GLM exponential-dispersion families with their links. `src/lib/dists/families/dispersion.ts:1` `omai-engine/dists/families`
+Files in `src/lib/dists/families/`; import from `omai-engine/dists/families`. One line per name: [dists/families.md](dists/families.md).
 
-- function `gamlssBccg`: GAMLSS Box-Cox Cole-Green family: growth-chart centiles by the LMS method. `src/lib/dists/families/distributional.ts:168` `omai-engine/dists/families`
+- `dispersion.ts`: GLM exponential-dispersion families with their links.
+- `distributional.ts`: `gamlssBccg`
 
 ## dists/multivariate
 
-Multivariate distributions, part of `omai-engine/dists`: the multivariate, low-rank and matrix normals, distributions on the simplex and over counts, Wishart and LKJ distributions over matrices, directional distributions on circles and spheres, and copulas with their fitting.
+Multivariate distributions, part of `omai-engine/dists`: the multivariate, low-rank and matrix normals, distributions on the simplex and over counts, Wishart and LKJ distributions over matrices, directional distributions on circles and spheres ...
 
-- function `fitCopula`: Fit a copula to data. `src/lib/dists/multivariate/copula-fitting.ts:145` `omai-engine/dists`
+Files in `src/lib/dists/multivariate/`; import from `omai-engine/dists`. One line per name: [dists/multivariate.md](dists/multivariate.md).
 
-- distribution `claytonCopula`: Clayton copula. `src/lib/dists/multivariate/archimedean-copulas.ts:109` `omai-engine/dists`
-- distribution `copulaDistribution`: Joint distribution from marginals and a copula. `src/lib/dists/multivariate/copulas.ts:279` `omai-engine/dists`
-- distribution `dirichlet`: Dirichlet distribution on the probability simplex. `src/lib/dists/multivariate/simplex.ts:60` `omai-engine/dists`
-- distribution `dirichletMultinomial`: Dirichlet-multinomial distribution. `src/lib/dists/multivariate/simplex.ts:172` `omai-engine/dists`
-- distribution `frankCopula`: Frank copula. `src/lib/dists/multivariate/archimedean-copulas.ts:215` `omai-engine/dists`
-- distribution `gaussianCopula`: Gaussian copula. `src/lib/dists/multivariate/copulas.ts:159` `omai-engine/dists`
-- distribution `gumbelCopula`: Gumbel copula. `src/lib/dists/multivariate/archimedean-copulas.ts:152` `omai-engine/dists`
-- distribution `inverseWishart`: Inverse Wishart distribution. `src/lib/dists/multivariate/matrix.ts:197` `omai-engine/dists`
-- distribution `lkj`: LKJ distribution over correlation matrices. `src/lib/dists/multivariate/matrix.ts:335` `omai-engine/dists`
-- distribution `lkjCholesky`: LKJ distribution over Cholesky factors. `src/lib/dists/multivariate/matrix.ts:295` `omai-engine/dists`
-- distribution `logisticNormal`: Logistic-normal distribution on the simplex. `src/lib/dists/multivariate/simplex.ts:264` `omai-engine/dists`
-- distribution `lowRankMultivariateNormal`: Multivariate normal with low-rank covariance. `src/lib/dists/multivariate/normal.ts:190` `omai-engine/dists`
-- distribution `matrixNormal`: Matrix normal distribution. `src/lib/dists/multivariate/normal.ts:256` `omai-engine/dists`
-- distribution `multinomial`: Multinomial distribution. `src/lib/dists/multivariate/simplex.ts:126` `omai-engine/dists`
-- distribution `multivariateNormal`: Multivariate normal by covariance, precision or Cholesky factor. `src/lib/dists/multivariate/normal.ts:97` `omai-engine/dists`
-- distribution `powerSpherical`: Power spherical distribution. `src/lib/dists/multivariate/directional.ts:238` `omai-engine/dists`
-- distribution `studentTCopula`: Student-t copula. `src/lib/dists/multivariate/copulas.ts:204` `omai-engine/dists`
-- distribution `vonMises`: Von Mises distribution on the circle. `src/lib/dists/multivariate/directional.ts:70` `omai-engine/dists`
-- distribution `vonMisesFisher`: Von Mises-Fisher distribution on the sphere. `src/lib/dists/multivariate/directional.ts:159` `omai-engine/dists`
-- distribution `wishart`: Wishart distribution. `src/lib/dists/multivariate/matrix.ts:128` `omai-engine/dists`
+- `archimedean-copulas.ts`: `claytonCopula`, `frankCopula`, `gumbelCopula`
+- `copula-fitting.ts`: `fitCopula`
+- `copulas.ts`: `copulaDistribution`, `gaussianCopula`, `studentTCopula`
+- `directional.ts`: `powerSpherical`, `vonMises`, `vonMisesFisher`
+- `matrix.ts`: `inverseWishart`, `lkj`, `lkjCholesky`, `wishart`
+- `normal.ts`: `lowRankMultivariateNormal`, `matrixNormal`, `multivariateNormal`
+- `simplex.ts`: `dirichlet`, `dirichletMultinomial`, `logisticNormal`, `multinomial`

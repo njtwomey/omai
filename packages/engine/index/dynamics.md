@@ -4,219 +4,120 @@
 
 Differential equations, nonlinear dynamics, control and filtering: ODE and PDE solvers with dense output, events and adjoint gradients; vector fields, named systems (predator and prey, Lorenz, Van der Pol, a pendulum, an epidemic), maps and chaos; LQR, MPC, PID and trajectory optimisation; Kalman, particle and changepoint filters; and system identification.
 
-- function `fields.ts` (file): Vector-field analysis: equilibria, Jacobians, divergence for phase portraits. `src/lib/dynamics/fields.ts:1` `omai-engine/dynamics`
-- function `maps.ts` (file): Iterated maps and chaos: logistic, Henon, standard map. `src/lib/dynamics/maps.ts:1` `omai-engine/dynamics`
+169 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+with its `path:line`, open the page linked under the folder, or search that page for the name.
 
-- function `armax`: ARMAX identification by the prediction-error method. `src/lib/dynamics/identification.ts:162` `omai-engine/dynamics`
-- function `bifurcationDiagram`: A bifurcation diagram: for each parameter, the points visited after a transient. `src/lib/dynamics/maps.ts:538` `omai-engine/dynamics`
-- function `circleMap`: Sine circle map. `src/lib/dynamics/maps.ts:366` `omai-engine/dynamics`
-- function `classifyFixedPoint`: Classify an equilibrium from the eigenvalues of its Jacobian. `src/lib/dynamics/fields.ts:126` `omai-engine/dynamics`
-- function `cobweb`: The cobweb diagram of a 1-D map. `src/lib/dynamics/maps.ts:497` `omai-engine/dynamics`
-- function `continueEquilibria`: Continue equilibria in a parameter, finding folds and Hopf points. `src/lib/dynamics/nonlinear.ts:863` `omai-engine/dynamics`
-- function `correlationDimension`: The correlation dimension of a time series by Grassberger and Procaccia. `src/lib/dynamics/nonlinear.ts:339` `omai-engine/dynamics`
-- function `dampedPendulumField`: Damped pendulum vector field. `src/lib/dynamics/named-systems.ts:127` `omai-engine/dynamics`
-- function `delayEmbedding`: Delay embedding of a scalar series. `src/lib/dynamics/nonlinear.ts:285` `omai-engine/dynamics`
-- function `dmd`: Exact dynamic mode decomposition. `src/lib/dynamics/identification.ts:348` `omai-engine/dynamics`
-- function `doublePendulumField`: Double pendulum equations of motion. `src/lib/dynamics/mechanics.ts:297` `omai-engine/dynamics`
-- function `edmd`: Extended DMD. `src/lib/dynamics/identification.ts:455` `omai-engine/dynamics`
-- function `fixedPoints`: Find and classify equilibria of a vector field. `src/lib/dynamics/fields.ts:183` `omai-engine/dynamics`
-- function `henonMap`: Hénon map. `src/lib/dynamics/maps.ts:199` `omai-engine/dynamics`
-- function `ikedaMap`: The Ikeda map of a laser in a ring cavity. `src/lib/dynamics/maps.ts:289` `omai-engine/dynamics`
-- function `lagrangianAccelerations`: Euler-Lagrange accelerations of a batch of states in a few passes. `src/lib/dynamics/mechanics.ts:98` `omai-engine/dynamics`
-- function `lagrangianEnergies`: Energy qdot.dL/dqdot - L of every state of a batch. `src/lib/dynamics/mechanics.ts:137` `omai-engine/dynamics`
-- function `limitCycle`: Find a periodic orbit by shooting. `src/lib/dynamics/nonlinear.ts:117` `omai-engine/dynamics`
-- function `logisticMap`: The logistic map x -> r x (1 - x). `src/lib/dynamics/maps.ts:125` `omai-engine/dynamics`
-- function `lorenzField`: Lorenz system vector field. `src/lib/dynamics/named-systems.ts:76` `omai-engine/dynamics`
-- function `lotkaVolterraField`: Lotka-Volterra predator-prey vector field. `src/lib/dynamics/named-systems.ts:43` `omai-engine/dynamics`
-- function `lyapunovExponents`: The Lyapunov exponents of a map by Benettin's QR method. `src/lib/dynamics/maps.ts:576` `omai-engine/dynamics`
-- function `lyapunovSpectrum`: The Lyapunov spectrum of a flow by Benettin's method. `src/lib/dynamics/nonlinear.ts:218` `omai-engine/dynamics`
-- function `n4sid`: Subspace identification in the manner of N4SID. `src/lib/dynamics/identification.ts:255` `omai-engine/dynamics`
-- function `nullclines`: The nullclines of a 2-D field. `src/lib/dynamics/fields.ts:234` `omai-engine/dynamics`
-- function `orbit`: The orbit of a map. `src/lib/dynamics/maps.ts:439` `omai-engine/dynamics`
-- function `poincareSection`: A Poincare section. `src/lib/dynamics/nonlinear.ts:67` `omai-engine/dynamics`
-- function `rosslerField`: Rössler system vector field. `src/lib/dynamics/named-systems.ts:161` `omai-engine/dynamics`
-- function `sindy`: SINDy, sparse identification of nonlinear dynamics. `src/lib/dynamics/identification.ts:583` `omai-engine/dynamics`
-- function `sineMap`: The sine map, period doubling like the logistic map's. `src/lib/dynamics/maps.ts:174` `omai-engine/dynamics`
-- function `sirField`: SIR epidemic vector field. `src/lib/dynamics/named-systems.ts:242` `omai-engine/dynamics`
-- function `standardMap`: Chirikov's standard map p -> p + K sin(theta). `src/lib/dynamics/maps.ts:335` `omai-engine/dynamics`
-- function `streamline`: A streamline of a vector field through a point. `src/lib/dynamics/fields.ts:292` `omai-engine/dynamics`
-- function `tentMap`: The tent map x -> mu min(x, 1 - x). `src/lib/dynamics/maps.ts:148` `omai-engine/dynamics`
-- function `vanDerPolField`: Van der Pol oscillator vector field. `src/lib/dynamics/named-systems.ts:98` `omai-engine/dynamics`
-- function `withKernel`: Give an iterated map a plain-number form, for speed. `src/lib/dynamics/maps.ts:100` `omai-engine/dynamics`
+## dynamics
 
-- algorithm `boidsAlgorithm`: Reynolds' boids flocking. `src/lib/dynamics/flocking.ts:86` `omai-engine/dynamics`
-- algorithm `epidemicAlgorithm`: Agents moving in a room spreading a disease. `src/lib/dynamics/epidemics.ts:151` `omai-engine/dynamics`
-- algorithm `kuramotoAlgorithm`: Kuramoto coupled oscillators. `src/lib/dynamics/synchronisation.ts:289` `omai-engine/dynamics`
-- algorithm `rlsAlgorithm`: Recursive least squares. `src/lib/dynamics/identification.ts:788` `omai-engine/dynamics`
+Files in `src/lib/dynamics/`; import from `omai-engine/dynamics`. One line per name: [dynamics/top.md](dynamics/top.md).
 
-- table `namedSystems`: Lorenz, Van der Pol, Lotka-Volterra and other systems with start and span. `src/lib/dynamics/named-systems.ts:287` `omai-engine/dynamics`
+- `fields.ts`: Vector-field analysis: equilibria, Jacobians, divergence for phase portraits. Names: `classifyFixedPoint`, `fixedPoints`, `nullclines`, `streamline`
+- `maps.ts`: Iterated maps and chaos: logistic, Henon, standard map. Names: `bifurcationDiagram`, `circleMap`, `cobweb`, `henonMap`, `ikedaMap`, `logisticMap`, `lyapunovExponents`, `orbit`, `sineMap`, `standardMap`, `tentMap`, `withKernel`
+- `epidemics.ts`: `epidemicAlgorithm`
+- `flocking.ts`: `boidsAlgorithm`
+- `identification.ts`: `armax`, `dmd`, `edmd`, `n4sid`, `sindy`, `rlsAlgorithm`
+- `mechanics.ts`: `doublePendulumField`, `lagrangianAccelerations`, `lagrangianEnergies`
+- `named-systems.ts`: `dampedPendulumField`, `lorenzField`, `lotkaVolterraField`, `rosslerField`, `sirField`, `vanDerPolField`, `namedSystems`
+- `nonlinear.ts`: `continueEquilibria`, `correlationDimension`, `delayEmbedding`, `limitCycle`, `lyapunovSpectrum`, `poincareSection`
+- `synchronisation.ts`: `kuramotoAlgorithm`
 
 ## dynamics/automata
 
-Emergence on lattices and among agents, simulated step by step: cellular automata (Wolfram's elementary rules, Life and the life-like rules, Langton's ant), the sandpile and forest-fire models of self-organised criticality, and agent-based models (Schelling segregation, Nagel-Schreckenberg traffic, Wa-Tor, Sugarscape), then lattice gases and lattice Boltzmann fluids. Each is an `Algorithm` whose state is a grid or a list of agents and serialises, whose step is a pure function of the state and the step's key (so a run can be scrubbed and replayed), and which logs the board and the observables an explanation needs (density, entropy, flow, order parameters). Each ships what is known to be true of it: exact densities, conserved quantities, published periods.
+Emergence on lattices and among agents, simulated step by step: cellular automata (Wolfram's elementary rules, Life and the life-like rules, Langton's ant), the sandpile and forest-fire models of self-organised criticality ...
 
-- function `elementaryStep`: One generation of an elementary automaton. `src/lib/dynamics/automata/elementary.ts:93` `omai-engine/dynamics/automata`
-- function `lifeStep`: One generation of a life-like rule. `src/lib/dynamics/automata/life.ts:232` `omai-engine/dynamics/automata`
-- function `trafficDiagram`: Fundamental diagram of a traffic ring. `src/lib/dynamics/automata/traffic.ts:188` `omai-engine/dynamics/automata`
+Files in `src/lib/dynamics/automata/`; import from `omai-engine/dynamics/automata`. One line per name: [dynamics/automata.md](dynamics/automata.md).
 
-- algorithm `elementaryAutomaton`: Elementary cellular automaton. `src/lib/dynamics/automata/elementary.ts:315` `omai-engine/dynamics/automata`
-- algorithm `forestFire`: Drossel-Schwabl forest fire model. `src/lib/dynamics/automata/forest-fire.ts:88` `omai-engine/dynamics/automata`
-- algorithm `langtonsAnt`: Langton's ant. `src/lib/dynamics/automata/ant.ts:115` `omai-engine/dynamics/automata`
-- algorithm `latticeBoltzmann`: Lattice Boltzmann fluid simulation. `src/lib/dynamics/automata/boltzmann.ts:210` `omai-engine/dynamics/automata`
-- algorithm `latticeGas`: Lattice gas automaton. `src/lib/dynamics/automata/lattice-gas.ts:323` `omai-engine/dynamics/automata`
-- algorithm `lifeAutomaton`: Life-like cellular automaton (Conway and variants). `src/lib/dynamics/automata/life.ts:321` `omai-engine/dynamics/automata`
-- algorithm `nagelSchreckenberg`: Nagel-Schreckenberg traffic model. `src/lib/dynamics/automata/traffic.ts:120` `omai-engine/dynamics/automata`
-- algorithm `sandpileAlgorithm`: Abelian sandpile. `src/lib/dynamics/automata/sandpile.ts:207` `omai-engine/dynamics/automata`
-- algorithm `schelling`: Schelling's segregation model. `src/lib/dynamics/automata/schelling.ts:151` `omai-engine/dynamics/automata`
-- algorithm `sugarscape`: Sugarscape agent economy. `src/lib/dynamics/automata/sugarscape.ts:119` `omai-engine/dynamics/automata`
-- algorithm `waTor`: Wa-Tor predator-prey world. `src/lib/dynamics/automata/wa-tor.ts:83` `omai-engine/dynamics/automata`
+- `ant.ts`: `langtonsAnt`
+- `boltzmann.ts`: `latticeBoltzmann`
+- `elementary.ts`: `elementaryStep`, `elementaryAutomaton`
+- `forest-fire.ts`: `forestFire`
+- `lattice-gas.ts`: `latticeGas`
+- `life.ts`: `lifeStep`, `lifeAutomaton`
+- `sandpile.ts`: `sandpileAlgorithm`
+- `schelling.ts`: `schelling`
+- `sugarscape.ts`: `sugarscape`
+- `traffic.ts`: `trafficDiagram`, `nagelSchreckenberg`
+- `wa-tor.ts`: `waTor`
 
 ## dynamics/celestial
 
-Celestial mechanics: Kepler's equation and the anomalies, orbits as elements and as states, the n-body problem as a Hamiltonian system with its configurations, the circular restricted three-body problem with its Lagrange points and Jacobi constant, and null geodesics around a black hole.
+Celestial mechanics: Kepler's equation and the anomalies, orbits as elements and as states, the n-body problem as a Hamiltonian system with its configurations, the circular restricted three-body problem with its Lagrange points and Jacobi constant ...
 
-- function `lagrangePoints`: The Lagrange points of the restricted problem. `src/lib/dynamics/celestial/three-body.ts:168` `omai-engine/dynamics/celestial`
-- function `nBodyStep`: One step of an integrator on a Hamiltonian system. `src/lib/dynamics/celestial/nbody.ts:231` `omai-engine/dynamics/celestial`
-- function `propagateKepler`: The elements a time dt later. `src/lib/dynamics/celestial/elements.ts:205` `omai-engine/dynamics/celestial`
-- function `restrictedThreeBodyField`: Vector field of the restricted three-body problem. `src/lib/dynamics/celestial/three-body.ts:48` `omai-engine/dynamics/celestial`
-- function `solarSystem`: The Sun and planets at J2000 from their mean elements. `src/lib/dynamics/celestial/configurations.ts:351` `omai-engine/dynamics/celestial`
-- function `solveKepler`: Solve Kepler's equation on any conic. `src/lib/dynamics/celestial/kepler.ts:515` `omai-engine/dynamics/celestial`
+Files in `src/lib/dynamics/celestial/`; import from `omai-engine/dynamics/celestial`. One line per name: [dynamics/celestial.md](dynamics/celestial.md).
 
-- algorithm `keplerAlgorithm`: Solve Kepler's equation iteratively. `src/lib/dynamics/celestial/kepler.ts:414` `omai-engine/dynamics/celestial`
-- algorithm `lightRayAlgorithm`: A light ray passing a black hole. `src/lib/dynamics/celestial/geodesics.ts:256` `omai-engine/dynamics/celestial`
-- algorithm `nBodyAlgorithm`: N-body gravity integration. `src/lib/dynamics/celestial/nbody.ts:334` `omai-engine/dynamics/celestial`
-- algorithm `restrictedThreeBodyAlgorithm`: Restricted three-body orbit. `src/lib/dynamics/celestial/three-body.ts:304` `omai-engine/dynamics/celestial`
-
-- table `keplerSolvers`: Solvers of Kepler's equation as one slot. `src/lib/dynamics/celestial/kepler.ts:469` `omai-engine/dynamics/celestial`
+- `configurations.ts`: `solarSystem`
+- `elements.ts`: `propagateKepler`
+- `geodesics.ts`: `lightRayAlgorithm`
+- `kepler.ts`: `solveKepler`, `keplerAlgorithm`, `keplerSolvers`
+- `nbody.ts`: `nBodyStep`, `nBodyAlgorithm`
+- `three-body.ts`: `lagrangePoints`, `restrictedThreeBodyField`, `restrictedThreeBodyAlgorithm`
 
 ## dynamics/control
 
-Control theory for steering dynamical systems: linear-quadratic regulators and estimators, PID controllers and their tuning, pole placement, model predictive control and trajectory optimisation (iLQR, DDP, shooting and collocation). Imported as `omai-engine/dynamics/control`.
+Control theory for steering dynamical systems: linear-quadratic regulators and estimators, PID controllers and their tuning, pole placement, model predictive control and trajectory optimisation (iLQR, DDP, shooting and collocation).
 
-- function `acker`: Ackermann's formula for single-input pole placement. `src/lib/dynamics/control/placement.ts:644` `omai-engine/dynamics/control`
-- function `ddp`: Differential dynamic programming. `src/lib/dynamics/control/trajectory.ts:479` `omai-engine/dynamics/control`
-- function `directCollocation`: Direct collocation with the trapezoidal rule. `src/lib/dynamics/control/trajectory.ts:708` `omai-engine/dynamics/control`
-- function `dlqr`: The discrete-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:99` `omai-engine/dynamics/control`
-- function `hinfSynthesis`: H-infinity output-feedback synthesis at a level gamma. `src/lib/dynamics/control/robust.ts:186` `omai-engine/dynamics/control`
-- function `ilqr`: Optimise a trajectory by iterative LQR or DDP (see ilqrAlgorithm). `src/lib/dynamics/control/trajectory.ts:415` `omai-engine/dynamics/control`
-- function `linearMpc`: Linear model predictive control in the condensed form. `src/lib/dynamics/control/predictive.ts:93` `omai-engine/dynamics/control`
-- function `lqe`: The continuous-time linear-quadratic estimator. `src/lib/dynamics/control/optimal.ts:143` `omai-engine/dynamics/control`
-- function `lqg`: The linear-quadratic-Gaussian controller. `src/lib/dynamics/control/optimal.ts:208` `omai-engine/dynamics/control`
-- function `lqr`: Continuous-time linear-quadratic regulator. `src/lib/dynamics/control/optimal.ts:68` `omai-engine/dynamics/control`
-- function `nonlinearMpc`: Nonlinear MPC. `src/lib/dynamics/control/predictive.ts:367` `omai-engine/dynamics/control`
-- function `pid`: Discrete PID controller with anti-windup. `src/lib/dynamics/control/pid.ts:77` `omai-engine/dynamics/control`
-- function `simulatePid`: Simulate a PID loop around a single-input single-output plant. `src/lib/dynamics/control/pid.ts:273` `omai-engine/dynamics/control`
-- function `zieglerNichols`: Ziegler-Nichols tuning from the ultimate gain Ku and period Tu. `src/lib/dynamics/control/pid.ts:329` `omai-engine/dynamics/control`
+Files in `src/lib/dynamics/control/`; import from `omai-engine/dynamics/control`. One line per name: [dynamics/control.md](dynamics/control.md).
 
-- algorithm `hinfBisectionAlgorithm`: H-infinity control level by bisection. `src/lib/dynamics/control/robust.ts:323` `omai-engine/dynamics/control`
-- algorithm `ilqrAlgorithm`: Iterative LQR trajectory optimisation. `src/lib/dynamics/control/trajectory.ts:271` `omai-engine/dynamics/control`
-- algorithm `mracAlgorithm`: Model-reference adaptive control loop. `src/lib/dynamics/control/adaptive.ts:135` `omai-engine/dynamics/control`
-- algorithm `pidLoopAlgorithm`: PID control loop on a plant. `src/lib/dynamics/control/pid.ts:194` `omai-engine/dynamics/control`
-- algorithm `placeAlgorithm`: Pole placement. `src/lib/dynamics/control/placement.ts:476` `omai-engine/dynamics/control`
-- algorithm `pontryaginAlgorithm`: Optimal control by Pontryagin shooting. `src/lib/dynamics/control/indirect.ts:211` `omai-engine/dynamics/control`
-- algorithm `recedingHorizonAlgorithm`: Receding-horizon (model predictive) control. `src/lib/dynamics/control/predictive.ts:269` `omai-engine/dynamics/control`
-- algorithm `relayAutotuneAlgorithm`: Relay auto-tuning of a PID controller. `src/lib/dynamics/control/pid.ts:411` `omai-engine/dynamics/control`
+- `adaptive.ts`: `mracAlgorithm`
+- `indirect.ts`: `pontryaginAlgorithm`
+- `optimal.ts`: `dlqr`, `lqe`, `lqg`, `lqr`
+- `pid.ts`: `pid`, `simulatePid`, `zieglerNichols`, `pidLoopAlgorithm`, `relayAutotuneAlgorithm`
+- `placement.ts`: `acker`, `placeAlgorithm`
+- `predictive.ts`: `linearMpc`, `nonlinearMpc`, `recedingHorizonAlgorithm`
+- `robust.ts`: `hinfSynthesis`, `hinfBisectionAlgorithm`
+- `trajectory.ts`: `ddp`, `directCollocation`, `ilqr`, `ilqrAlgorithm`
 
 ## dynamics/filtering
 
-State estimation and change detection for time series: Kalman filters and smoothers (linear, extended, unscented, ensemble), EM learning of linear-Gaussian models, particle filters and smoothers, and online and offline changepoint detection. Imported as `omai-engine/dynamics/filtering`.
+State estimation and change detection for time series: Kalman filters and smoothers (linear, extended, unscented, ensemble), EM learning of linear-Gaussian models, particle filters and smoothers, and online and offline changepoint detection.
 
-- function `binarySegmentation`: Binary segmentation. `src/lib/dynamics/filtering/changepoint.ts:670` `omai-engine/dynamics/filtering`
-- function `bocpd`: Bayesian online changepoint detection over a whole series. `src/lib/dynamics/filtering/changepoint.ts:296` `omai-engine/dynamics/filtering`
-- function `bootstrapParticleFilter`: The bootstrap particle filter. `src/lib/dynamics/filtering/particle.ts:505` `omai-engine/dynamics/filtering`
-- function `ensembleKalmanFilter`: The ensemble Kalman filter with perturbed observations. `src/lib/dynamics/filtering/nonlinear.ts:681` `omai-engine/dynamics/filtering`
-- function `extendedKalmanFilter`: The extended Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:307` `omai-engine/dynamics/filtering`
-- function `kalmanEm`: Fit a linear-Gaussian state-space model by EM (see emAlgorithm). `src/lib/dynamics/filtering/em.ts:205` `omai-engine/dynamics/filtering`
-- function `kalmanFilter`: Kalman filter over a sequence; rtsSmoother smooths it. `src/lib/dynamics/filtering/kalman.ts:310` `omai-engine/dynamics/filtering`
-- function `mapChangepoints`: Changepoints from the run-length posterior, thresholded. `src/lib/dynamics/filtering/changepoint.ts:340` `omai-engine/dynamics/filtering`
-- function `particleGibbs`: Particle Gibbs with ancestor sampling: conditional SMC path sweeps and parameter moves. `src/lib/dynamics/filtering/pmcmc.ts:381` `omai-engine/dynamics/filtering`
-- function `particleSmoother`: Particle smoothing by forward filtering, backward simulation. `src/lib/dynamics/filtering/particle.ts:572` `omai-engine/dynamics/filtering`
-- function `pelt`: PELT, pruned exact linear time optimal partitioning. `src/lib/dynamics/filtering/changepoint.ts:526` `omai-engine/dynamics/filtering`
-- function `pmmhKernel`: Particle marginal Metropolis-Hastings kernel: random walk on parameters with a particle filter's likelihood. `src/lib/dynamics/filtering/pmcmc.ts:124` `omai-engine/dynamics/filtering`
-- function `rtsSmoother`: The Rauch-Tung-Striebel smoother. `src/lib/dynamics/filtering/kalman.ts:359` `omai-engine/dynamics/filtering`
-- function `steadyStateKalman`: The steady-state Kalman filter. `src/lib/dynamics/filtering/kalman.ts:443` `omai-engine/dynamics/filtering`
-- function `unscentedKalmanFilter`: The unscented Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:540` `omai-engine/dynamics/filtering`
+Files in `src/lib/dynamics/filtering/`; import from `omai-engine/dynamics/filtering`. One line per name: [dynamics/filtering.md](dynamics/filtering.md).
 
-- algorithm `auxiliaryParticleAlgorithm`: Auxiliary particle filter. `src/lib/dynamics/filtering/particle.ts:432` `omai-engine/dynamics/filtering`
-- algorithm `binarySegmentationAlgorithm`: Changepoint detection by binary segmentation. `src/lib/dynamics/filtering/changepoint.ts:587` `omai-engine/dynamics/filtering`
-- algorithm `bocpdAlgorithm`: Bayesian online changepoint detection. `src/lib/dynamics/filtering/changepoint.ts:191` `omai-engine/dynamics/filtering`
-- algorithm `bootstrapParticleAlgorithm`: Bootstrap particle filter. `src/lib/dynamics/filtering/particle.ts:396` `omai-engine/dynamics/filtering`
-- algorithm `emAlgorithm`: EM for linear-Gaussian state-space model parameters. `src/lib/dynamics/filtering/em.ts:130` `omai-engine/dynamics/filtering`
-- algorithm `ensembleKalmanAlgorithm`: Ensemble Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:594` `omai-engine/dynamics/filtering`
-- algorithm `extendedKalmanAlgorithm`: Extended Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:249` `omai-engine/dynamics/filtering`
-- algorithm `kalmanFilterAlgorithm`: Kalman filter, one observation per step, logging the likelihood. `src/lib/dynamics/filtering/kalman.ts:215` `omai-engine/dynamics/filtering`
-- algorithm `peltAlgorithm`: PELT optimal changepoint detection. `src/lib/dynamics/filtering/changepoint.ts:421` `omai-engine/dynamics/filtering`
-- algorithm `unscentedKalmanAlgorithm`: Unscented Kalman filter. `src/lib/dynamics/filtering/nonlinear.ts:461` `omai-engine/dynamics/filtering`
+- `changepoint.ts`: `binarySegmentation`, `bocpd`, `mapChangepoints`, `pelt`, `binarySegmentationAlgorithm`, `bocpdAlgorithm`, `peltAlgorithm`
+- `em.ts`: `kalmanEm`, `emAlgorithm`
+- `kalman.ts`: `kalmanFilter`, `rtsSmoother`, `steadyStateKalman`, `kalmanFilterAlgorithm`
+- `nonlinear.ts`: `ensembleKalmanFilter`, `extendedKalmanFilter`, `unscentedKalmanFilter`, `ensembleKalmanAlgorithm`, `extendedKalmanAlgorithm`, `unscentedKalmanAlgorithm`
+- `particle.ts`: `bootstrapParticleFilter`, `particleSmoother`, `auxiliaryParticleAlgorithm`, `bootstrapParticleAlgorithm`
+- `pmcmc.ts`: `particleGibbs`, `pmmhKernel`
 
 ## dynamics/fractals
 
-Fractals as computations you can watch: escape-time sets (Mandelbrot, Julia, Burning Ship, multibrot) and Newton basins iterated over a whole grid one step at a time, iterated function systems sampled by the chaos game or mapped whole, L-systems rewritten generation by generation and drawn by a turtle, strange attractors of maps and flows, and the box-counting dimension that measures them against the dimension their construction implies.
+Fractals as computations you can watch: escape-time sets (Mandelbrot, Julia, Burning Ship, multibrot) and Newton basins iterated over a whole grid one step at a time, iterated function systems sampled by the chaos game or mapped whole ...
 
-- function `escapeCount`: The escape time of one point. `src/lib/dynamics/fractals/escape-time.ts:133` `omai-engine/dynamics/fractals`
-- function `newtonStep`: One Newton step for the polynomial with the given roots. `src/lib/dynamics/fractals/newton.ts:55` `omai-engine/dynamics/fractals`
-- function `rewrite`: The string after some generations of a grammar. `src/lib/dynamics/fractals/l-systems.ts:143` `omai-engine/dynamics/fractals`
-- function `turtle`: Turtle drawing of an L-system string. `src/lib/dynamics/fractals/l-systems.ts:177` `omai-engine/dynamics/fractals`
+Files in `src/lib/dynamics/fractals/`; import from `omai-engine/dynamics/fractals`. One line per name: [dynamics/fractals.md](dynamics/fractals.md).
 
-- algorithm `chaosGame`: The chaos game for drawing fractals. `src/lib/dynamics/fractals/ifs.ts:209` `omai-engine/dynamics/fractals`
-- algorithm `escapeTimeAlgorithm`: Escape-time fractal image. `src/lib/dynamics/fractals/escape-time.ts:290` `omai-engine/dynamics/fractals`
-- algorithm `ifsDeterministic`: Iterated function system fractal on a pixel grid. `src/lib/dynamics/fractals/ifs.ts:325` `omai-engine/dynamics/fractals`
-- algorithm `lSystemAlgorithm`: L-system rewriting, one generation per step. `src/lib/dynamics/fractals/l-systems.ts:275` `omai-engine/dynamics/fractals`
-- algorithm `mapCloud`: Orbit of an iterated map as an accumulating cloud. `src/lib/dynamics/fractals/attractors.ts:81` `omai-engine/dynamics/fractals`
-- algorithm `newtonFractal`: Newton fractal over a window. `src/lib/dynamics/fractals/newton.ts:134` `omai-engine/dynamics/fractals`
+- `attractors.ts`: `mapCloud`
+- `escape-time.ts`: `escapeCount`, `escapeTimeAlgorithm`
+- `ifs.ts`: `chaosGame`, `ifsDeterministic`
+- `l-systems.ts`: `rewrite`, `turtle`, `lSystemAlgorithm`
+- `newton.ts`: `newtonStep`, `newtonFractal`
 
 ## dynamics/ode
 
-Ordinary differential equation solvers, scipy, torchdiffeq and diffrax style: explicit, adaptive, implicit, multistep, exponential, symplectic and Taylor integrators behind one stepper contract, with dense output, events, boundary value problems, DAEs, adjoint gradients and tools for studying method order and stability.
+Ordinary differential equation solvers, scipy, torchdiffeq and diffrax style: explicit, adaptive, implicit, multistep, exponential, symplectic and Taylor integrators behind one stepper contract, with dense output, events, boundary value problems, DAEs ...
 
-- function `solve-ivp.ts` (file): ODE front doors: solveIvp, odeint and diffeqsolve. `src/lib/dynamics/ode/solve-ivp.ts:1` `omai-engine/dynamics/ode`
+Files in `src/lib/dynamics/ode/`; import from `omai-engine/dynamics/ode`. One line per name: [dynamics/ode.md](dynamics/ode.md).
 
-- function `bdf`: Variable-order BDF method for stiff problems. `src/lib/dynamics/ode/implicit.ts:164` `omai-engine/dynamics/ode`
-- function `diffeqsolve`: Solve an ODE in the style of diffrax's diffeqsolve. `src/lib/dynamics/ode/solve-ivp.ts:829` `omai-engine/dynamics/ode`
-- function `dop853`: scipy's DOP853 (eighth order with seventh-order dense output). `src/lib/dynamics/ode/adaptive.ts:512` `omai-engine/dynamics/ode`
-- function `multistepCoefficients`: Coefficients of the Adams-Bashforth, Adams-Moulton and BDF methods. `src/lib/dynamics/ode/convergence.ts:458` `omai-engine/dynamics/ode`
-- function `multistepStabilityRegion`: Stability region of a linear multistep method by its root condition. `src/lib/dynamics/ode/convergence.ts:538` `omai-engine/dynamics/ode`
-- function `odeint`: The solution at the given times. `src/lib/dynamics/ode/solve-ivp.ts:708` `omai-engine/dynamics/ode`
-- function `odeintAdjoint`: ODE solve differentiable in initial state and parameters by the adjoint method. `src/lib/dynamics/ode/adjoint.ts:300` `omai-engine/dynamics/ode`
-- function `radau`: The three-stage Radau IIA method of order 5 for stiff problems. `src/lib/dynamics/ode/implicit.ts:97` `omai-engine/dynamics/ode`
-- function `rk4`: The classical fourth-order Runge-Kutta stepper. `src/lib/dynamics/ode/explicit.ts:326` `omai-engine/dynamics/ode`
-- function `rk45`: scipy's RK45 (Dormand-Prince 5/4). `src/lib/dynamics/ode/adaptive.ts:496` `omai-engine/dynamics/ode`
-- function `solveBvp`: Boundary value problems by collocation. `src/lib/dynamics/ode/boundary.ts:378` `omai-engine/dynamics/ode`
-- function `solveDae`: Solve a differential-algebraic equation. `src/lib/dynamics/ode/dae.ts:104` `omai-engine/dynamics/ode`
-- function `solveIvp`: Solve an initial value problem with scipy's solve_ivp semantics. `src/lib/dynamics/ode/solve-ivp.ts:672` `omai-engine/dynamics/ode`
-- function `stabilityRegion`: Stability region of a Runge-Kutta method. `src/lib/dynamics/ode/convergence.ts:293` `omai-engine/dynamics/ode`
-- function `symplecticIntegrate`: Integrate a separable Hamiltonian system with a symplectic splitting method. `src/lib/dynamics/ode/symplectic.ts:273` `omai-engine/dynamics/ode`
-- function `workPrecision`: A work-precision diagram. `src/lib/dynamics/ode/convergence.ts:595` `omai-engine/dynamics/ode`
-
-- algorithm `flowAlgorithm`: Integrate a vector field step by step. `src/lib/dynamics/ode/flow.ts:68` `omai-engine/dynamics/ode`
-- algorithm `multipleShootingAlgorithm`: Boundary-value problem by multiple shooting. `src/lib/dynamics/ode/boundary.ts:592` `omai-engine/dynamics/ode`
-- algorithm `singleShootingAlgorithm`: Boundary-value problem by single shooting. `src/lib/dynamics/ode/boundary.ts:503` `omai-engine/dynamics/ode`
-- algorithm `solveBvpAlgorithm`: Boundary-value problem solver, stepped. `src/lib/dynamics/ode/boundary.ts:144` `omai-engine/dynamics/ode`
-- algorithm `solveIvpAlgorithm`: An ODE solve stepped one accepted step at a time. `src/lib/dynamics/ode/solve-ivp.ts:416` `omai-engine/dynamics/ode`
+- `solve-ivp.ts`: ODE front doors: solveIvp, odeint and diffeqsolve. Names: `diffeqsolve`, `odeint`, `solveIvp`, `solveIvpAlgorithm`
+- `adaptive.ts`: `dop853`, `rk45`
+- `adjoint.ts`: `odeintAdjoint`
+- `boundary.ts`: `solveBvp`, `multipleShootingAlgorithm`, `singleShootingAlgorithm`, `solveBvpAlgorithm`
+- `convergence.ts`: `multistepCoefficients`, `multistepStabilityRegion`, `stabilityRegion`, `workPrecision`
+- `dae.ts`: `solveDae`
+- `explicit.ts`: `rk4`
+- `flow.ts`: `flowAlgorithm`
+- `implicit.ts`: `bdf`, `radau`
+- `symplectic.ts`: `symplecticIntegrate`
 
 ## dynamics/pde
 
-Partial differential equation solvers: finite differences, finite elements, finite volumes, spectral methods and the method of lines on grids with boundary conditions, plus the Fokker-Planck equation, autodiff differential operators for physics-informed losses, and von Neumann stability analysis of schemes.
+Partial differential equation solvers: finite differences, finite elements, finite volumes, spectral methods and the method of lines on grids with boundary conditions, plus the Fokker-Planck equation ...
 
-- function `advection1d`: Linear advection u_t + a u_x = 0 by first-order upwind. `src/lib/dynamics/pde/finite-difference.ts:533` `omai-engine/dynamics/pde`
-- function `allenCahn`: Allen-Cahn equation (phase separation). `src/lib/dynamics/pde/spectral.ts:631` `omai-engine/dynamics/pde`
-- function `burgersRiemann`: The exact solution of the Riemann problem for Burgers' equation. `src/lib/dynamics/pde/finite-volume.ts:363` `omai-engine/dynamics/pde`
-- function `chebyshevBvp`: Solve a boundary-value problem by Chebyshev collocation. `src/lib/dynamics/pde/spectral.ts:168` `omai-engine/dynamics/pde`
-- function `conservationLaw`: Finite-volume solution of a scalar conservation law. `src/lib/dynamics/pde/finite-volume.ts:318` `omai-engine/dynamics/pde`
-- function `fokkerPlanck`: Evolve a density under the Fokker-Planck equation. `src/lib/dynamics/pde/fokker-planck.ts:303` `omai-engine/dynamics/pde`
-- function `heat`: Heat equation on a 1-D or 2-D grid with boundary conditions. `src/lib/dynamics/pde/finite-difference.ts:295` `omai-engine/dynamics/pde`
-- function `heat1d`: Solve the one-dimensional heat equation. `src/lib/dynamics/pde/finite-difference.ts:353` `omai-engine/dynamics/pde`
-- function `kdv`: Korteweg-de Vries equation (solitons). `src/lib/dynamics/pde/spectral.ts:596` `omai-engine/dynamics/pde`
-- function `kuramotoSivashinsky`: Kuramoto-Sivashinsky equation (spatiotemporal chaos). `src/lib/dynamics/pde/spectral.ts:555` `omai-engine/dynamics/pde`
-- function `poisson`: Solve a Poisson problem on a grid. `src/lib/dynamics/pde/finite-difference.ts:747` `omai-engine/dynamics/pde`
-- function `solveFem`: Solve an assembled finite-element problem. `src/lib/dynamics/pde/finite-element.ts:332` `omai-engine/dynamics/pde`
-- function `stationaryDensity`: The stationary density of a 1-D diffusion with reflecting walls. `src/lib/dynamics/pde/fokker-planck.ts:346` `omai-engine/dynamics/pde`
-- function `vonNeumann`: Von Neumann stability of a finite-difference scheme. `src/lib/dynamics/pde/stability.ts:74` `omai-engine/dynamics/pde`
-- function `wave1d`: Solve the one-dimensional wave equation. `src/lib/dynamics/pde/finite-difference.ts:434` `omai-engine/dynamics/pde`
+Files in `src/lib/dynamics/pde/`; import from `omai-engine/dynamics/pde`. One line per name: [dynamics/pde.md](dynamics/pde.md).
 
-- algorithm `advection1dAlgorithm`: Linear advection equation in one dimension. `src/lib/dynamics/pde/finite-difference.ts:477` `omai-engine/dynamics/pde`
-- algorithm `conservationLawAlgorithm`: Finite-volume solver for a scalar conservation law. `src/lib/dynamics/pde/finite-volume.ts:197` `omai-engine/dynamics/pde`
-- algorithm `fokkerPlanckAlgorithm`: Fokker-Planck evolution of a density. `src/lib/dynamics/pde/fokker-planck.ts:214` `omai-engine/dynamics/pde`
-- algorithm `heat1dAlgorithm`: One-dimensional heat equation. `src/lib/dynamics/pde/finite-difference.ts:325` `omai-engine/dynamics/pde`
-- algorithm `heatFemAlgorithm`: Finite-element heat equation. `src/lib/dynamics/pde/finite-element.ts:389` `omai-engine/dynamics/pde`
-- algorithm `spectralEtdrk4Algorithm`: Spectral ETDRK4 solver for periodic PDEs. `src/lib/dynamics/pde/spectral.ts:378` `omai-engine/dynamics/pde`
-- algorithm `wave1dAlgorithm`: One-dimensional wave equation. `src/lib/dynamics/pde/finite-difference.ts:387` `omai-engine/dynamics/pde`
+- `finite-difference.ts`: `advection1d`, `heat`, `heat1d`, `poisson`, `wave1d`, `advection1dAlgorithm`, `heat1dAlgorithm`, `wave1dAlgorithm`
+- `finite-element.ts`: `solveFem`, `heatFemAlgorithm`
+- `finite-volume.ts`: `burgersRiemann`, `conservationLaw`, `conservationLawAlgorithm`
+- `fokker-planck.ts`: `fokkerPlanck`, `stationaryDensity`, `fokkerPlanckAlgorithm`
+- `spectral.ts`: `allenCahn`, `chebyshevBvp`, `kdv`, `kuramotoSivashinsky`, `spectralEtdrk4Algorithm`
+- `stability.ts`: `vonNeumann`

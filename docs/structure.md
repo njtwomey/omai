@@ -231,7 +231,9 @@ an entry is the TSDoc of the thing itself, as one tag, `@index <kind> <descripti
 - `make agent-index` (`scripts/agent-index.ts`) reads the tags of each package and writes, per package,
   `packages/<package>/llms.txt` (a hand-written usage note from `packages/<package>/llms.header.md`, then one line per
   domain linking to its file; a domain with no entries yet is listed from its folder summary),
-  `packages/<package>/index/<domain>.md` (the folder summary, subfolders as nested sections, entries by file then kind)
+  `packages/<package>/index/<domain>.md` (the folder summary, subfolders as nested sections, entries by file then kind;
+  a domain too large for one page, past 12,000 characters, gets a contents page there instead, with the names by folder
+  and file and a page of entry lines per folder under `index/<domain>/`, `top.md` holding the domain folder's own)
   and `packages/<package>/index/index.json` (every entry, for tools); and at the repository root `llms.txt`, a generated
   map of the packages (two lines for each indexed package, one for each that is not, such as omai-meta) that an agent
   finding the repository starts from. The package files are published with the package (`llms.txt` and `index` in its
@@ -9698,7 +9700,7 @@ Turns the source into documentation data, runs examples and links functions to c
   file and line.
 - `agent-index.ts`: `AGENT_INDEX_PACKAGES` (the indexed packages and their source folders), `collectAgentIndex` (the
   tagged files and symbols of one package with the folder summaries and the problems), `renderAgentIndex` (`llms.txt`,
-  a Markdown file per domain, `index.json`; pure and deterministic), `staleAgentIndex` (what `--check` reports),
+  a Markdown page per domain, with a page per folder under a large one, `index.json`; pure and deterministic), `staleAgentIndex` (what `--check` reports),
   `buildAgentIndex` (one package), `renderRootIndex` (the repository-level `llms.txt`) and `buildRepositoryIndex`
   (every package and the root), which `scripts/agent-index.ts` runs.
 - `built-from.ts`: the import graph between symbols and areas, for "how is this built" views.

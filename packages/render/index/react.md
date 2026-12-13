@@ -4,228 +4,158 @@
 
 React 19 bindings of omai-render. Figures: `Chart` (an ECharts option), `SceneView`, `Scene3DView` and `StructureView`, in a `FigureFrame` (fixed size, expand, export) or a `FigureGrid`; typeset and live maths (`Tex`, `Equation`, `Derivation`); `ContingencyTable` and `ThresholdExplorer`; playback (`usePlayback`, `useLiveRun` and the `Player` over their controller); the colour-mode theme (`ThemeProvider`, `useColourMode`) and the pixel ratio hosts magnify figures at (`PixelRatioProvider`). Subfolders: `session` (`useSession`, `SessionPlayer`, `SessionPanels`: run a method live and draw it), `controls` (inputs and controls generated from a `Space`), `interaction` (draggable overlays on a figure) and `views` (`ExpositionView` and one view per exposition record kind).
 
-- function `ActiveProvider`: React component: switch computing and playback of everything below on or off: `<ActiveProvider active={shown}>` `src/react/active.tsx:28` `omai-render/react`
-- function `Chart`: React component: draw an ECharts option, themed and resized: `<Chart option={option} />` `src/react/Chart.tsx:148` `omai-render/react`
-- function `ContingencyTable`: React component: confusion matrix with margins and rates: `<ContingencyTable table={cm} positive={1} />` `src/react/ContingencyTable.tsx:86` `omai-render/react`
-- function `Controls`: React component: a wrapping row of controls: `<Controls><NumberField .../><Toggle .../></Controls>` `src/react/FigureParts.tsx:183` `omai-render/react`
-- function `Derivation`: React component: aligned derivation steps with notes: `<Derivation steps={steps} />` `src/react/MathView.tsx:118` `omai-render/react`
-- function `Equation`: React component: an equation that re-typesets as values change: `<Equation>{eq}</Equation>` `src/react/MathView.tsx:90` `omai-render/react`
-- function `FigureFrame`: React component: wrap a chart with expand and export: `<FigureFrame title="Loss"><Chart option={o} /></FigureFrame>` `src/react/FigureFrame.tsx:356` `omai-render/react`
-- function `FigureGrid`: React component: charts and text on a grid: `<FigureGrid grid={g} panels={p} />` `src/react/FigureGrid.tsx:78` `omai-render/react`
-- function `PixelRatioProvider`: React component: set the pixel ratio magnification of the charts below: `<PixelRatioProvider ratio={1.6}>` `src/react/pixel-ratio.tsx:28` `omai-render/react`
-- function `Player`: React component: play, step and scrub a playback controller: `<Player controller={c} />` `src/react/Player.tsx:96` `omai-render/react`
-- function `Readouts`: React component: label and value pairs as a dl: `<Readouts items={...} />` `src/react/FigureParts.tsx:57` `omai-render/react`
-- function `ResponsiveChart`: React component: chart built for its container's width: `<ResponsiveChart build={(fig) => option} />` `src/react/ResponsiveChart.tsx:111` `omai-render/react`
-- function `Scene3DView`: React component: a 3-D scene you orbit by dragging: `<Scene3DView scene={scene3d} />` `src/react/Scene3DView.tsx:35` `omai-render/react`
-- function `SceneFrame`: React component: a Scene in a frame with expand and export: `<SceneFrame scene={scene} />` `src/react/SceneFrame.tsx:55` `omai-render/react`
-- function `SceneView`: React component: draw a Scene as SVG with click and hover: `<SceneView scene={scene} />` `src/react/SceneView.tsx:275` `omai-render/react`
-- function `StructureView`: React component: draw an engine Structure as a diagram: `<StructureView structure={s} />` `src/react/StructureView.tsx:57` `omai-render/react`
-- function `Tex`: React component: typeset TeX with the shared macros: `<Tex display>{source}</Tex>` `src/react/MathView.tsx:53` `omai-render/react`
-- function `ThemeProvider`: React component: set the colour mode, token overrides and host CSS variables below: `<ThemeProvider mode="light">` `src/react/theme.tsx:189` `omai-render/react`
-- function `ThresholdExplorer`: React component: drag a threshold across ROC, cost and table: `<ThresholdExplorer yTrue={y} scores={s} />` `src/react/ThresholdExplorer.tsx:98` `omai-render/react`
-- function `TrainControls`: React component: a Train button with progress bar and status line. `src/react/TrainControls.tsx:49` `omai-render/react`
-- function `heldRange`: Range an axis holds after a new fit. `src/react/held.ts:31` `omai-render/react`
-- function `useActive`: React hook: whether the figures here may compute and play: `useActive()` `src/react/active.tsx:41` `omai-render/react`
-- function `useChartTheme`: React hook: ECharts theme of the current mode. `src/react/theme.tsx:279` `omai-render/react`
-- function `useColourMode`: React hook: the colour mode figures draw in, light or dark: `useColourMode()` `src/react/theme.tsx:237` `omai-render/react`
-- function `useFrameSize`: React hook: size of the enclosing figure frame. `src/react/FigureFrame.tsx:59` `omai-render/react`
-- function `useHeldRange`: React hook: an axis range that holds still while the data change. `src/react/held.ts:55` `omai-render/react`
-- function `useJob`: React hook: a staged heavy computation with progress, started when active: `useJob({ stages, inputs, active })` `src/react/useJob.ts:258` `omai-render/react`
-- function `useLiveRun`: React hook: step an Algorithm live while it plays: `useLiveRun(algorithm, { maxSteps: 200 })` `src/react/usePlayback.ts:346` `omai-render/react`
-- function `usePageColourMode`: React hook: the page's light or dark mode. `src/react/theme.tsx:133` `omai-render/react`
-- function `usePixelRatio`: React hook: the ambient pixel ratio magnification, if a host set one: `usePixelRatio()` `src/react/pixel-ratio.tsx:38` `omai-render/react`
-- function `usePlayback`: React hook: drive n precomputed frames with play, step and seek: `usePlayback(n)` `src/react/usePlayback.ts:120` `omai-render/react`
-- function `useThemeVariables`: React hook: CSS variables for elements outside the theme providers. `src/react/theme.tsx:266` `omai-render/react`
-- function `useTicker`: React hook: frame ticks from the animation clock while playing. `src/react/usePlayback.ts:70` `omai-render/react`
-- function `useTimelinePlayback`: React hook: play a Timeline, giving the frame to draw: `useTimelinePlayback(timeline)` `src/react/usePlayback.ts:186` `omai-render/react`
-- function `useTokens`: React hook: design tokens of the current colour mode. `src/react/theme.tsx:251` `omai-render/react`
-- function `waitForSettled`: Wait until every `data-omai-state` figure under an element is ready, idle or failed: `await waitForSettled(root)` `src/react/settled.ts:202` `omai-render/react`
+201 entries, too many for one page, so this one has the names by folder and file. For a line on each,
+with its `path:line`, open the page linked under the folder, or search that page for the name.
 
-- structure `OmaiState`: Where a live figure is: 'preparing', 'idle', 'ready' or 'failed' (`data-omai-state`) `src/react/settled.ts:38` `omai-render/react`
-- structure `PlayStatus`: Where a session is: 'preparing', 'ready' or 'running' (`live.status`) `src/react/start.ts:31` `omai-render/react`
-- structure `PlaybackController`: The state and verbs of a playback: `c.frame`, `c.seek(n)`, `c.toggle()` `src/react/usePlayback.ts:24` `omai-render/react`
-- structure `RingBuffer`: The latest n items, the oldest dropped: `new RingBuffer(2000)`, `ring.push(x)`, `ring.at(0)` `src/react/ring.ts:12` `omai-render/react`
-- structure `SettledResult`: What `live.settled` resolves with: `{ ok: true }` or `{ ok: false, error }` `src/react/settled.ts:47` `omai-render/react`
-- structure `StartPolicy`: When a session computes and where its cursor starts: 'play' (live), 'first' (primed), 'end' (eager) `src/react/start.ts:21` `omai-render/react`
+## react
+
+Files in `src/react/`; import from `omai-render/react`. One line per name: [react/top.md](react/top.md).
+
+- `Chart.tsx`: `Chart`
+- `ContingencyTable.tsx`: `ContingencyTable`
+- `FigureFrame.tsx`: `FigureFrame`, `useFrameSize`
+- `FigureGrid.tsx`: `FigureGrid`
+- `FigureParts.tsx`: `Controls`, `Readouts`
+- `MathView.tsx`: `Derivation`, `Equation`, `Tex`
+- `Player.tsx`: `Player`
+- `ResponsiveChart.tsx`: `ResponsiveChart`
+- `Scene3DView.tsx`: `Scene3DView`
+- `SceneFrame.tsx`: `SceneFrame`
+- `SceneView.tsx`: `SceneView`
+- `StructureView.tsx`: `StructureView`
+- `ThresholdExplorer.tsx`: `ThresholdExplorer`
+- `TrainControls.tsx`: `TrainControls`
+- `active.tsx`: `ActiveProvider`, `useActive`
+- `held.ts`: `heldRange`, `useHeldRange`
+- `pixel-ratio.tsx`: `PixelRatioProvider`, `usePixelRatio`
+- `ring.ts`: `RingBuffer`
+- `settled.ts`: `waitForSettled`, `OmaiState`, `SettledResult`
+- `start.ts`: `PlayStatus`, `StartPolicy`
+- `theme.tsx`: `ThemeProvider`, `useChartTheme`, `useColourMode`, `usePageColourMode`, `useThemeVariables`, `useTokens`
+- `useJob.ts`: `useJob`
+- `usePlayback.ts`: `useLiveRun`, `usePlayback`, `useTicker`, `useTimelinePlayback`, `PlaybackController`
 
 ## react/controls
 
-Form controls for figures and demos, in plain React and Tailwind over the `--wb-*` tokens. Inputs: `NumberField`, `Select`, `Choice`, `Toggle`, `SeedInput`, `ColumnOrder`. Generated from an engine `Space`: `SpaceControls` (options a rule rules out drawn disabled), `SpaceSettings` and `SettingsButton` (a modal applied on confirm), `ModelSelector` (a union's options with a settings popover each) and `SlotVariants` (the options of a slot compared at once). Choosing data: `DatasetPicker` and `DatasetSelector` with `useDataset`, `EnvironmentSelector`. Layout: `ControlPanel` and `ControlLayout` put controls beside a figure; `FigurePanel`, `PanelsStrip` and `usePanels` let a page fold or hide its figures. Validity rules read from the option tables' properties, and the rest of the rules behind the controls, are pure modules.
+Form controls for figures and demos, in plain React and Tailwind over the `--wb-*` tokens. Inputs: `NumberField`, `Select`, `Choice`, `Toggle`, `SeedInput`, `ColumnOrder`.
 
-- function `Choice`: React component: a segmented choice among few options: `<Choice label="mode" value={m} options={modes} onChange={setM} />` `src/react/controls/Choice.tsx:49` `omai-render/react`
-- function `ControlLayout`: React component: put controls beside or above a figure: `<ControlLayout controls={panel} placement="left">` `src/react/controls/ControlPanel.tsx:157` `omai-render/react`
-- function `ControlPanel`: React component: lay controls out in columns or bento areas: `<ControlPanel columns={2}>...</ControlPanel>` `src/react/controls/ControlPanel.tsx:62` `omai-render/react`
-- function `ControlScaleProvider`: React component: scale every control and player below by a factor: `<ControlScaleProvider scale={1.3}>` `src/react/controls/scale.tsx:43` `omai-render/react`
-- function `DatasetKnobs`: React component: seed and generator controls of a dataset selection. `src/react/controls/DatasetPicker.tsx:45` `omai-render/react`
-- function `DatasetPicker`: React component: pick a dataset and its knobs: `<DatasetPicker collection="classification2d" value={sel} onChange={setSel} />` `src/react/controls/DatasetPicker.tsx:90` `omai-render/react`
-- function `DatasetSelector`: React component: search the dataset registry: `<DatasetSelector real={false} value={sel} onChange={setSel} />` `src/react/controls/DatasetSelector.tsx:80` `omai-render/react`
-- function `EnvironmentSelector`: React component: pick an environment from the registry: `<EnvironmentSelector value={sel} onChange={setSel} />` `src/react/controls/EnvironmentSelector.tsx:82` `omai-render/react`
-- function `FigurePanel`: React component: a figure with a title bar that folds or hides it: `<FigurePanel panels={p} name="surface">` `src/react/controls/FigurePanel.tsx:102` `omai-render/react`
-- function `ModelSelector`: React component: choose a union option and its knobs: `<ModelSelector space={union} value={v} onChange={setV} />` `src/react/controls/ModelSelector.tsx:41` `omai-render/react`
-- function `NumberField`: React component: a typed, stepped, slidable number: `<NumberField label="k" value={k} onChange={setK} min={1} />` `src/react/controls/NumberField.tsx:88` `omai-render/react`
-- function `PanelsStrip`: React component: a strip of switches listing the page's panels, to hide or bring them back. `src/react/controls/FigurePanel.tsx:164` `omai-render/react`
-- function `PopoverContainer`: React component: draw popups of the controls inside a given element: `<PopoverContainer container={el}>` `src/react/controls/Popover.tsx:34` `omai-render/react`
-- function `Select`: React component: a dropdown with cycling arrows: `<Select label="loss" value={v} options={names} onChange={setV} />` `src/react/controls/Select.tsx:63` `omai-render/react`
-- function `SettingsButton`: React component: a gear opening a modal applied only on confirm: `<SettingsButton value={v} onApply={setV}>...</SettingsButton>` `src/react/controls/SettingsButton.tsx:58` `omai-render/react`
-- function `SlotVariants`: React component: choose slot options to compare: `<SlotVariants space={union} knobs={k} onChange={setK} />` `src/react/controls/SlotVariants.tsx:58` `omai-render/react`
-- function `SpaceControls`: React component: controls generated from an engine Space: `<SpaceControls space={space} value={v} onChange={setV} />` `src/react/controls/SpaceControls.tsx:51` `omai-render/react`
-- function `SpaceSettings`: React component: gear button editing a Space in a modal: `<SpaceSettings space={s} value={v} onApply={setV} />` `src/react/controls/SettingsButton.tsx:212` `omai-render/react`
-- function `useDataset`: React hook: generate the dataset a picker selected: `useDataset('classification2d', selection)` `src/react/controls/DatasetPicker.tsx:124` `omai-render/react`
-- function `useEnvironment`: React hook: build the environment a selection names. `src/react/controls/EnvironmentSelector.tsx:173` `omai-render/react`
-- function `useNumberDraft`: React hook: editing behaviour of a typed number input. `src/react/controls/useNumberDraft.ts:34` `omai-render/react`
-- function `usePanels`: React hook: which panels of a page are open, folded or hidden, remembered per page. `src/react/controls/FigurePanel.tsx:67` `omai-render/react`
-- function `useParams`: React hook: a figure's knobs as one record with set, reset, isDefault: `useParams({ noise: 0.1 })` `src/react/controls/useParams.ts:86` `omai-render/react`
+Files in `src/react/controls/`; import from `omai-render/react`. One line per name: [react/controls.md](react/controls.md).
+
+- `Choice.tsx`: `Choice`
+- `ControlPanel.tsx`: `ControlLayout`, `ControlPanel`
+- `DatasetPicker.tsx`: `DatasetKnobs`, `DatasetPicker`, `useDataset`
+- `DatasetSelector.tsx`: `DatasetSelector`
+- `EnvironmentSelector.tsx`: `EnvironmentSelector`, `useEnvironment`
+- `FigurePanel.tsx`: `FigurePanel`, `PanelsStrip`, `usePanels`
+- `ModelSelector.tsx`: `ModelSelector`
+- `NumberField.tsx`: `NumberField`
+- `Popover.tsx`: `PopoverContainer`
+- `Select.tsx`: `Select`
+- `SettingsButton.tsx`: `SettingsButton`, `SpaceSettings`
+- `SlotVariants.tsx`: `SlotVariants`
+- `SpaceControls.tsx`: `SpaceControls`
+- `scale.tsx`: `ControlScaleProvider`
+- `useNumberDraft.ts`: `useNumberDraft`
+- `useParams.ts`: `useParams`
 
 ## react/interaction
 
-Interaction overlays laid over any figure through a projection between data and pixels: get the projection of a `Chart` with `useChartProjection`, stack the figure and an `InteractionOverlay` with `Overlaid`, and put tools inside: `DraggablePoints` (kept where a `Constraint` allows), `DraggableLine`, `DraggableRect`, `Brush`, `Probe` and `NearestHover`. `useLinkState` reads state shared between linked figures, and `useHeldKeys` captures the keys a game-like figure reads.
+Interaction overlays laid over any figure through a projection between data and pixels: get the projection of a `Chart` with `useChartProjection`, stack the figure and an `InteractionOverlay` with `Overlaid`, and put tools inside ...
 
-- function `Brush`: React component: drag out a data-space rectangle: `<Brush value={rect} onChange={setRect} />` `src/react/interaction/Brush.tsx:20` `omai-render/react`
-- function `DraggableLine`: React component: a threshold line dragged across a figure: `<DraggableLine axis="x" value={t} onChange={setT} />` `src/react/interaction/DraggableLine.tsx:76` `omai-render/react`
-- function `DraggablePoints`: React component: points the reader drags, adds or removes: `<DraggablePoints points={pts} onChange={setPts} add />` `src/react/interaction/DraggablePoints.tsx:54` `omai-render/react`
-- function `DraggableRect`: React component: a rectangle dragged and resized across a figure: `<DraggableRect x={x} y={y} onChange={set} />` `src/react/interaction/DraggableRect.tsx:192` `omai-render/react`
-- function `Handle`: React component: the grip of an overlay tool: `<Handle shape="square" size={8} />` `src/react/interaction/Handle.tsx:72` `omai-render/react`
-- function `InteractionOverlay`: React component: SVG layer over a figure for tools: `<InteractionOverlay projection={p} width={w} height={h}>...` `src/react/interaction/InteractionOverlay.tsx:70` `omai-render/react`
-- function `Overlaid`: React component: stack a figure and its overlay: `<Overlaid width={w} height={h} overlay={tools}>{chart}</Overlaid>` `src/react/interaction/InteractionOverlay.tsx:151` `omai-render/react`
-- function `Probe`: React component: a crosshair reporting the data point under the pointer: `<Probe onProbe={setPoint} />` `src/react/interaction/Probe.tsx:19` `omai-render/react`
-- function `useChartProjection`: React hook: projection of a live Chart for overlays: `useChartProjection()` `src/react/interaction/useChartProjection.ts:25` `omai-render/react`
-- function `useFocusRing`: React hook: which part of an overlay tool shows its keyboard focus ring: `useFocusRing<'body'>()` `src/react/interaction/useFocusRing.ts:41` `omai-render/react`
-- function `useHeldKeys`: React hook: keys held while a figure has focus. `src/react/interaction/keys.ts:51` `omai-render/react`
-- function `useLinkState`: React hook: read hover, selection and brush shared by linked figures: `useLinkState(store)` `src/react/interaction/useLinkState.ts:17` `omai-render/react`
+Files in `src/react/interaction/`; import from `omai-render/react`. One line per name: [react/interaction.md](react/interaction.md).
 
-- structure `Constraint`: Where a dragged point may go; build with `inBox`, `onGraph`, `onCircle`, `onGrid`, `chain` `src/react/interaction/constraints.ts:13` `omai-render/react`
+- `Brush.tsx`: `Brush`
+- `DraggableLine.tsx`: `DraggableLine`
+- `DraggablePoints.tsx`: `DraggablePoints`
+- `DraggableRect.tsx`: `DraggableRect`
+- `Handle.tsx`: `Handle`
+- `InteractionOverlay.tsx`: `InteractionOverlay`, `Overlaid`
+- `Probe.tsx`: `Probe`
+- `constraints.ts`: `Constraint`
+- `keys.ts`: `useHeldKeys`
+- `useChartProjection.ts`: `useChartProjection`
+- `useFocusRing.ts`: `useFocusRing`
+- `useLinkState.ts`: `useLinkState`
 
 ## react/session
 
-Sessions in React. `useSession` runs a method live (`useSessions` runs several variants of it in step under one producer, `variantsOfSlot` makes one variant per option of a slot) and gives a live handle; `SessionPlayer` plays it; a layout (`Panel`, in `layout.ts`) declares what to draw and `SessionPanels` draws it over the tape (overlaying the variants of a comparison on curves and sweeps, and drawing the rest side by side), with `NarrativeView` for a session told in pages and `TapeView` for the generic viewer of everything a tape holds. All share one step cursor (`useStepCursor`) that charts of the tape move on click. `SessionExport` exports a page and `useTape` replays a saved tape. The rows panel's channels (values, sizes, marks, regions, a focus), the curve families (many runs, bands, truth lines, log axes, events, interval strips) and the variants of a slot are pure modules beside the panels.
+Sessions in React.
 
-- structure `layout.ts` (file): Every panel kind a layout can declare: `{ kind: 'curves', paths: ['loss'] }` `src/react/session/layout.ts:1` `omai-render/react`
+Files in `src/react/session/`; import from `omai-render/react`. One line per name: [react/session.md](react/session.md).
 
-- function `AudioPanel`: React component: audio clip with a playhead on the step cursor. `src/react/session/RecordPanels.tsx:366` `omai-render/react`
-- function `EquationPanel`: React component: fitted equation against the truth. `src/react/session/RecordPanels.tsx:337` `omai-render/react`
-- function `FieldPanel`: React component: vector field with trajectories at the viewed step. `src/react/session/FieldPanel.tsx:28` `omai-render/react`
-- function `GraphPanel`: React component: graph at the viewed step. `src/react/session/RecordPanels.tsx:177` `omai-render/react`
-- function `ImagesPanel`: React component: image grid at the viewed step. `src/react/session/RecordPanels.tsx:137` `omai-render/react`
-- function `InnerPanel`: React component: a session nested inside an outer step. `src/react/session/InnerPanel.tsx:68` `omai-render/react`
-- function `LandscapePanel`: React component: loss-landscape slice with iterates. `src/react/session/RecordPanels.tsx:276` `omai-render/react`
-- function `NarrativeView`: React component: one session told in pages: `<NarrativeView id="n" narrative={n} live={live} ... />` `src/react/session/NarrativeView.tsx:60` `omai-render/react`
-- function `PointsPanel`: React component: point set at the viewed step. `src/react/session/RecordPanels.tsx:212` `omai-render/react`
-- function `RowsPanel`: React component: training rows with the model overlay. `src/react/session/RowsPanel.tsx:257` `omai-render/react`
-- function `SamplesPanel`: React component: generated samples over training. `src/react/session/RecordPanels.tsx:426` `omai-render/react`
-- function `ScenePanel`: React component: scene at the viewed step. `src/react/session/RecordPanels.tsx:249` `omai-render/react`
-- function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:73` `omai-render/react`
-- function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:96` `omai-render/react`
-- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:48` `omai-render/react`
-- function `SessionPreferencesProvider`: React component: a store of session preferences for a subtree: `<SessionPreferencesProvider defaults={{ fps: 30 }} storage={false}>` `src/react/session/preferences.ts:183` `omai-render/react`
-- function `SpecialisedPanel`: React component: one specialised panel of a session. `src/react/session/SpecialisedPanels.tsx:33` `omai-render/react`
-- function `StabilityPanel`: React component: stability region at the viewed step. `src/react/session/RecordPanels.tsx:310` `omai-render/react`
-- function `StripPanel`: React component: token strip at the viewed step. `src/react/session/RecordPanels.tsx:78` `omai-render/react`
-- function `TablePanel`: React component: marked table at the viewed step. `src/react/session/RecordPanels.tsx:110` `omai-render/react`
-- function `TapeView`: React component: draw whatever a session logged: `<TapeView live={live} at={at} onScrub={setAt} />` `src/react/session/TapeView.tsx:68` `omai-render/react`
-- function `TranscriptPanel`: React component: transcript tokens at the viewed step. `src/react/session/RecordPanels.tsx:399` `omai-render/react`
-- function `ZoomPanel`: React component: zoomable grid with minimap and pixel inspector. `src/react/session/ZoomPanel.tsx:76` `omai-render/react`
-- function `useChannel`: React hook: one channel of the rows panel at a step. `src/react/session/RowsPanel.tsx:205` `omai-render/react`
-- function `useProbe`: React hook: probe a session at a step, never throwing. `src/react/session/RowsPanel.tsx:153` `omai-render/react`
-- function `useRun`: React hook: run state of a session. `src/react/session/RowsPanel.tsx:187` `omai-render/react`
-- function `useSession`: React hook: run a method live: `useSession(method, { config, steps }, [config])` `src/react/session/useSession.ts:601` `omai-render/react`
-- function `useSessionPreferences`: React hook: the reader's live or eager mode, hold and rate: `useSessionPreferences().mode` `src/react/session/preferences.ts:147` `omai-render/react`
-- function `useSessions`: React hook: run variants of one method in step: `useSessions(method, options, variants, deps)` `src/react/session/useSession.ts:307` `omai-render/react`
-- function `useSettled`: React hook: a value once it has stopped changing, for heavy work. `src/react/session/parts.tsx:63` `omai-render/react`
-- function `useStepCursor`: React hook: the viewed step inside a panel: `useStepCursor()` `src/react/session/cursor.tsx:33` `omai-render/react`
-- function `useTape`: React hook: replay a loaded tape file as a live handle: `useTape(file, registry)` `src/react/session/useTape.ts:74` `omai-render/react`
-- function `variantsOfSlot`: Make one comparison variant per option of a slot: `variantsOfSlot(method.config, 'solver')` `src/react/session/slots.ts:57` `omai-render/react`
-
-- structure `LiveSession`: A live session: `live.session`, `live.head`, `live.compute()`, `live.apply()` `src/react/session/useSession.ts:170` `omai-render/react`
-- structure `LiveSessions`: A comparison of variants under one producer: `live.variants`, `live.head` `src/react/session/useSession.ts:197` `omai-render/react`
-- structure `Narrative`: A session told in pages: `{ pages: [{ id, title, text, layout }] }` `src/react/session/layout.ts:407` `omai-render/react`
+- `layout.ts`: Every panel kind a layout can declare: `{ kind: 'curves', paths: ['loss'] }`. Names: `Narrative`
+- `FieldPanel.tsx`: `FieldPanel`
+- `InnerPanel.tsx`: `InnerPanel`
+- `NarrativeView.tsx`: `NarrativeView`
+- `RecordPanels.tsx`: `AudioPanel`, `EquationPanel`, `GraphPanel`, `ImagesPanel`, `LandscapePanel`, `PointsPanel`, `SamplesPanel`, `ScenePanel`, `StabilityPanel`, `StripPanel`, `TablePanel`, `TranscriptPanel`
+- `RowsPanel.tsx`: `RowsPanel`, `useChannel`, `useProbe`, `useRun`
+- `SessionExport.tsx`: `SessionExport`
+- `SessionPanels.tsx`: `SessionPanels`
+- `SessionPlayer.tsx`: `SessionPlayer`
+- `SpecialisedPanels.tsx`: `SpecialisedPanel`
+- `TapeView.tsx`: `TapeView`
+- `ZoomPanel.tsx`: `ZoomPanel`
+- `cursor.tsx`: `useStepCursor`
+- `parts.tsx`: `useSettled`
+- `preferences.ts`: `SessionPreferencesProvider`, `useSessionPreferences`
+- `slots.ts`: `variantsOfSlot`
+- `useSession.ts`: `useSession`, `useSessions`, `LiveSession`, `LiveSessions`
+- `useTape.ts`: `useTape`
 
 ## react/views
 
-React components for exposition records: `ExpositionView` picks the standard view of any record by its `kind`, and each kind has its own view to use directly (`DecisionSurfaceView`, `PathView`, `TreeView`, `CurvesView`, `ClusteringPlayer`, `AttributionView`, `GroupReportView`, `CalibrationView`, `EpisodeView` and more), each one figure in a figure frame with any player beneath it. All take the `record` and, optionally, a `figure`, a `title`, a `caption` and a `filename` for export.
+React components for exposition records: `ExpositionView` picks the standard view of any record by its `kind` ...
 
-- function `AgentPlayer`: React component: play agents frame by frame. `src/react/views/agents.tsx:18` `omai-render/react`
-- function `AnomalyView`: React component: anomaly scores, threshold and flagged rows. `src/react/views/anomaly.tsx:22` `omai-render/react`
-- function `AttributionBarView`: React component: mean absolute attribution per feature. `src/react/views/attributions.tsx:94` `omai-render/react`
-- function `AttributionImageView`: React component: image beside its attribution map. `src/react/views/attributions.tsx:179` `omai-render/react`
-- function `AttributionSeriesView`: React component: time-series attributions. `src/react/views/attributions.tsx:216` `omai-render/react`
-- function `AttributionView`: React component: feature attributions as waterfall, beeswarm or map: `<AttributionView record={attr} />` `src/react/views/attributions.tsx:143` `omai-render/react`
-- function `AudioView`: React component: audio clip with playhead. `src/react/views/audio.tsx:98` `omai-render/react`
-- function `BeeswarmView`: React component: attributions over many rows as a beeswarm. `src/react/views/attributions.tsx:71` `omai-render/react`
-- function `BoardPlayer`: React component: play a search, solver or simulation on a grid. `src/react/views/boards.tsx:23` `omai-render/react`
-- function `CalibrationView`: React component: a reliability diagram: `<CalibrationView record={calibration} />` `src/react/views/trust.tsx:23` `omai-render/react`
-- function `ChainDiagnosticsView`: React component: trace, rank, ECDF, ACF, ESS, energy, pair plots and R-hat table of MCMC chains. `src/react/views/chain-diagnostics.tsx:91` `omai-render/react`
-- function `ClusteringPlayer`: React component: replay a clustering step by step: `<ClusteringPlayer record={steps} points={X} />` `src/react/views/steps.tsx:34` `omai-render/react`
-- function `CoefficientTableView`: React component: coefficient forest plot and table. `src/react/views/tables.tsx:33` `omai-render/react`
-- function `ComplexPlaneView`: React component: poles and zeros on the complex plane. `src/react/views/complex-plane.tsx:23` `omai-render/react`
-- function `ComponentsView`: React component: biplot, scree and loadings of a decomposition. `src/react/views/components.tsx:22` `omai-render/react`
-- function `ConceptView`: React component: TCAV concept scores. `src/react/views/rules.tsx:43` `omai-render/react`
-- function `ConformalView`: React component: conformal prediction intervals or sets. `src/react/views/trust.tsx:38` `omai-render/react`
-- function `ConfusionMatrixView`: React component: confusion matrix. `src/react/views/cells.tsx:44` `omai-render/react`
-- function `CounterfactualView`: React component: counterfactuals table. `src/react/views/examples.tsx:21` `omai-render/react`
-- function `CrossValidationView`: React component: cross-validation curve. `src/react/views/paths.tsx:47` `omai-render/react`
-- function `CurvesView`: React component: several curves on shared axes, played along x: `<CurvesView record={curves} />` `src/react/views/curves.tsx:23` `omai-render/react`
-- function `DataBiasView`: React component: data-bias record. `src/react/views/subgroups.tsx:106` `omai-render/react`
-- function `DecisionSurfaceView`: React component: a classifier's decision surface over the rows: `<DecisionSurfaceView record={surface} points={X} />` `src/react/views/surfaces.tsx:35` `omai-render/react`
-- function `DendrogramView`: React component: dendrogram beside the clustered rows. `src/react/views/steps.tsx:108` `omai-render/react`
-- function `DependenceScatterView`: React component: SHAP dependence scatter. `src/react/views/attributions.tsx:118` `omai-render/react`
-- function `DependenceSurfaceView`: React component: two-feature effect heatmap. `src/react/views/dependence.tsx:55` `omai-render/react`
-- function `DependenceView`: React component: partial dependence, ICE or ALE curve. `src/react/views/dependence.tsx:22` `omai-render/react`
-- function `DiagramPlayer`: React component: network or computation-graph diagram with recorded values. `src/react/views/diagrams.tsx:22` `omai-render/react`
-- function `ElboRunView`: React component: ELBO, gradient, parameters, beliefs and final posterior of a variational run. `src/react/views/elbo-run.tsx:27` `omai-render/react`
-- function `EmbeddingPlayer`: React component: play an embedding's optimisation. `src/react/views/steps.tsx:83` `omai-render/react`
-- function `EnsembleView`: React component: ensemble built stage by stage. `src/react/views/stages.tsx:43` `omai-render/react`
-- function `EpicyclePlayer`: React component: Fourier epicycles drawing a curve. `src/react/views/epicycles.tsx:19` `omai-render/react`
-- function `EpisodeView`: React component: returns, lengths and policy of a reinforcement-learning run: `<EpisodeView record={episodes} />` `src/react/views/episodes.tsx:22` `omai-render/react`
-- function `EquationFitView`: React component: fitted equation against the truth. `src/react/views/equation-fit.tsx:36` `omai-render/react`
-- function `ExplanationQualityView`: React component: explainers compared on quality metrics. `src/react/views/explanation-quality.tsx:18` `omai-render/react`
-- function `ExpositionView`: React component: the standard view of any exposition record: `<ExpositionView record={record} />` `src/react/views/ExpositionView.tsx:82` `omai-render/react`
-- function `ForcePlotView`: React component: force plot of one prediction. `src/react/views/attributions.tsx:236` `omai-render/react`
-- function `GroupReportView`: React component: per-group rates, gaps and ROC curves: `<GroupReportView record={report} />` `src/react/views/fairness.tsx:136` `omai-render/react`
-- function `GroupSweepView`: React component: group rates over a threshold. `src/react/views/fairness.tsx:174` `omai-render/react`
-- function `HyperparameterSurfaceView`: React component: objective over two hyperparameters with the search path. `src/react/views/surfaces.tsx:99` `omai-render/react`
-- function `ImageGridView`: React component: image grid at a step. `src/react/views/images.tsx:47` `omai-render/react`
-- function `ImagePlayer`: React component: play rows of images during training. `src/react/views/images.tsx:19` `omai-render/react`
-- function `ImportanceView`: React component: feature importances with spread. `src/react/views/attributions.tsx:158` `omai-render/react`
-- function `LandscapeSliceView`: React component: loss-landscape slice. `src/react/views/landscape-slice.tsx:32` `omai-render/react`
-- function `LearningCurveView`: React component: learning curve. `src/react/views/paths.tsx:72` `omai-render/react`
-- function `LikelihoodView`: React component: per-feature likelihood contributions. `src/react/views/tables.tsx:63` `omai-render/react`
-- function `MarginView`: React component: SVM margin and support vectors. `src/react/views/margins.tsx:22` `omai-render/react`
-- function `MarkedTableView`: React component: small table with highlighted cells. `src/react/views/marked-tables.tsx:19` `omai-render/react`
-- function `MixturePlayer`: React component: play a mixture model's EM steps. `src/react/views/steps.tsx:59` `omai-render/react`
-- function `ModelRunPlayer`: React component: a model's plate diagram with live inference state: `<ModelRunPlayer record={r} />` `src/react/views/model-run.tsx:35` `omai-render/react`
-- function `ModelRunReplay`: React component: a compact replay of a model run's messages and beliefs: `<ModelRunReplay record={r} />` `src/react/views/model-run-replay.tsx:140` `omai-render/react`
-- function `NeighbourView`: React component: a query's nearest neighbours. `src/react/views/tables.tsx:77` `omai-render/react`
-- function `ParetoFrontView`: React component: accuracy-fairness Pareto front. `src/react/views/subgroups.tsx:140` `omai-render/react`
-- function `PathView`: React component: coefficients along a regularisation path: `<PathView record={path} />` `src/react/views/paths.tsx:29` `omai-render/react`
-- function `PipelineView`: React component: fitted pipeline stage by stage. `src/react/views/stages.tsx:382` `omai-render/react`
-- function `PointsStepsView`: React component: points at a step, latest highlighted. `src/react/views/points-steps.tsx:60` `omai-render/react`
-- function `PopulationPlayer`: React component: play an evolving population. `src/react/views/boards.tsx:57` `omai-render/react`
-- function `PosteriorComparisonView`: React component: methods' posteriors over the oracle's, and the agreement table. `src/react/views/posterior-comparison.tsx:27` `omai-render/react`
-- function `PosteriorPairsPlayer`: React component: the posterior corner plot with a player, optionally driven by a page's cursor. `src/react/views/posterior-pairs.tsx:248` `omai-render/react`
-- function `PosteriorPairsView`: React component: methods' posterior draws as a corner plot at a step. `src/react/views/posterior-pairs.tsx:87` `omai-render/react`
-- function `PosteriorView`: React component: predictive mean with uncertainty bands. `src/react/views/surfaces.tsx:72` `omai-render/react`
-- function `PrototypeView`: React component: prototypes and criticisms. `src/react/views/examples.tsx:44` `omai-render/react`
-- function `PruningPathView`: React component: tree pruning path. `src/react/views/paths.tsx:86` `omai-render/react`
-- function `ReachabilityPlotView`: React component: reachability plot. `src/react/views/reachability.tsx:20` `omai-render/react`
-- function `ReachabilityView`: React component: OPTICS reachability plot. `src/react/views/steps.tsx:133` `omai-render/react`
-- function `RecordBoundary`: React component: error boundary around a record view: `<RecordBoundary record={r}>` `src/react/views/RecordBoundary.tsx:26` `omai-render/react`
-- function `RuleListView`: React component: rule list with importances. `src/react/views/rules.tsx:21` `omai-render/react`
-- function `SampleGridView`: React component: sample grid at a step. `src/react/views/sample-grid.tsx:28` `omai-render/react`
-- function `SbcRunView`: React component: ECDF-difference and rank plots with exact bands, verdict table. `src/react/views/sbc-run.tsx:25` `omai-render/react`
-- function `SceneStepsView`: React component: scene at a step. `src/react/views/scene-steps.tsx:26` `omai-render/react`
-- function `SearchTrialsView`: React component: hyperparameter search trials. `src/react/views/tables.tsx:104` `omai-render/react`
-- function `SimplexView`: React component: paths on a simplex. `src/react/views/simplex.tsx:21` `omai-render/react`
-- function `StabilityRegionView`: React component: stability region with eigenvalues. `src/react/views/stability-region.tsx:22` `omai-render/react`
-- function `StateSequenceView`: React component: hidden-state posteriors over a sequence. `src/react/views/sequences.tsx:22` `omai-render/react`
-- function `StripView`: React component: token strip with tracks. `src/react/views/strips.tsx:20` `omai-render/react`
-- function `StructureStepsView`: React component: graph at a step. `src/react/views/structure-steps.tsx:28` `omai-render/react`
-- function `SubgroupView`: React component: subgroup audit report. `src/react/views/subgroups.tsx:44` `omai-render/react`
-- function `ThresholdSweepView`: React component: threshold sweep with draggable lines. `src/react/views/thresholds.tsx:24` `omai-render/react`
-- function `TokenStripView`: React component: text attributions highlighted per token. `src/react/views/attributions.tsx:198` `omai-render/react`
-- function `TranscriptView`: React component: transcript with highlight. `src/react/views/transcript.tsx:24` `omai-render/react`
-- function `TreeView`: React component: a fitted tree with candidate splits and growth player: `<TreeView record={tree} />` `src/react/views/trees.tsx:194` `omai-render/react`
-- function `ValueGridView`: React component: grids of values such as feature maps. `src/react/views/cells.tsx:20` `omai-render/react`
-- function `VectorFieldView`: React component: phase plane with nullclines and fixed points. `src/react/views/fields.tsx:27` `omai-render/react`
-- function `WaterfallView`: React component: one prediction's attributions as a waterfall. `src/react/views/attributions.tsx:45` `omai-render/react`
-- function `useClipPlayback`: React hook: play an audio clip and report its time. `src/react/views/audio.tsx:35` `omai-render/react`
-- function `usePairsCursor`: React hook: play a pair plot's cursor, in step with a page's. `src/react/views/posterior-pairs.tsx:188` `omai-render/react`
+Files in `src/react/views/`; import from `omai-render/react`. One line per name: [react/views.md](react/views.md).
+
+- `ExpositionView.tsx`: `ExpositionView`
+- `RecordBoundary.tsx`: `RecordBoundary`
+- `agents.tsx`: `AgentPlayer`
+- `anomaly.tsx`: `AnomalyView`
+- `attributions.tsx`: `AttributionBarView`, `AttributionImageView`, `AttributionSeriesView`, `AttributionView`, `BeeswarmView`, `DependenceScatterView`, `ForcePlotView`, `ImportanceView`, `TokenStripView`, `WaterfallView`
+- `audio.tsx`: `AudioView`, `useClipPlayback`
+- `boards.tsx`: `BoardPlayer`, `PopulationPlayer`
+- `cells.tsx`: `ConfusionMatrixView`, `ValueGridView`
+- `chain-diagnostics.tsx`: `ChainDiagnosticsView`
+- `complex-plane.tsx`: `ComplexPlaneView`
+- `components.tsx`: `ComponentsView`
+- `curves.tsx`: `CurvesView`
+- `dependence.tsx`: `DependenceSurfaceView`, `DependenceView`
+- `diagrams.tsx`: `DiagramPlayer`
+- `elbo-run.tsx`: `ElboRunView`
+- `epicycles.tsx`: `EpicyclePlayer`
+- `episodes.tsx`: `EpisodeView`
+- `equation-fit.tsx`: `EquationFitView`
+- `examples.tsx`: `CounterfactualView`, `PrototypeView`
+- `explanation-quality.tsx`: `ExplanationQualityView`
+- `fairness.tsx`: `GroupReportView`, `GroupSweepView`
+- `fields.tsx`: `VectorFieldView`
+- `images.tsx`: `ImageGridView`, `ImagePlayer`
+- `landscape-slice.tsx`: `LandscapeSliceView`
+- `margins.tsx`: `MarginView`
+- `marked-tables.tsx`: `MarkedTableView`
+- `model-run-replay.tsx`: `ModelRunReplay`
+- `model-run.tsx`: `ModelRunPlayer`
+- `paths.tsx`: `CrossValidationView`, `LearningCurveView`, `PathView`, `PruningPathView`
+- `points-steps.tsx`: `PointsStepsView`
+- `posterior-comparison.tsx`: `PosteriorComparisonView`
+- `posterior-pairs.tsx`: `PosteriorPairsPlayer`, `PosteriorPairsView`, `usePairsCursor`
+- `reachability.tsx`: `ReachabilityPlotView`
+- `rules.tsx`: `ConceptView`, `RuleListView`
+- `sample-grid.tsx`: `SampleGridView`
+- `sbc-run.tsx`: `SbcRunView`
+- `scene-steps.tsx`: `SceneStepsView`
+- `sequences.tsx`: `StateSequenceView`
+- `simplex.tsx`: `SimplexView`
+- `stability-region.tsx`: `StabilityRegionView`
+- `stages.tsx`: `EnsembleView`, `PipelineView`
+- `steps.tsx`: `ClusteringPlayer`, `DendrogramView`, `EmbeddingPlayer`, `MixturePlayer`, `ReachabilityView`
+- `strips.tsx`: `StripView`
+- `structure-steps.tsx`: `StructureStepsView`
+- `subgroups.tsx`: `DataBiasView`, `ParetoFrontView`, `SubgroupView`
+- `surfaces.tsx`: `DecisionSurfaceView`, `HyperparameterSurfaceView`, `PosteriorView`
+- `tables.tsx`: `CoefficientTableView`, `LikelihoodView`, `NeighbourView`, `SearchTrialsView`
+- `thresholds.tsx`: `ThresholdSweepView`
+- `transcript.tsx`: `TranscriptView`
+- `trees.tsx`: `TreeView`
+- `trust.tsx`: `CalibrationView`, `ConformalView`

@@ -400,6 +400,65 @@ describe('renderAgentIndex', () => {
   })
 })
 
+describe('renderAgentIndex on a domain too large for one page', () => {
+  // Enough long lines that the domain passes the page limit; `wide` is too large too, and has two folders.
+  const many = (folder: string, file: string, prefix: string, n: number): IndexEntry[] =>
+    Array.from({ length: n }, (_, i) =>
+      entry({
+        name: `${prefix}${i}`,
+        folder,
+        path: `src/lib/${folder}/${file}`,
+        line: i + 1,
+        description: 'Does a thing, with a description long enough that the lines fill a page.',
+      }),
+    )
+  const hub = { name: 'hub.ts', level: 'file', line: 1, path: 'src/lib/alpha/hub.ts', description: 'The hub' } as const
+  const entries = [
+    ...many('alpha', 'f.ts', 'top', 3),
+    entry(hub),
+    ...many('alpha/small', 's.ts', 'small', 2),
+    ...many('alpha/wide/one', 'a.ts', 'one', 60),
+    ...many('alpha/wide/two', 'b.ts', 'two', 60),
+  ]
+  const out = renderAgentIndex({
+    packageName: 'omai-engine',
+    source: 'packages/engine/src/lib',
+    entries,
+    summaries: { alpha: 'Alpha.', 'alpha/small': 'Small things.' },
+    header: '# omai-engine\n',
+  })
+  const contents = out.get('index/alpha.md') as string
+  const sections = [...out].filter(([path]) => path.startsWith('index/alpha/'))
+
+  it('writes a contents page and a page per folder, splitting a folder page that is still too large', () => {
+    expect([...out.keys()]).toEqual([
+      'index/alpha.md',
+      'index/alpha/small.md',
+      'index/alpha/top.md',
+      'index/alpha/wide/one.md',
+      'index/alpha/wide/two.md',
+      'index/index.json',
+      'llms.txt',
+    ])
+  })
+
+  it('lists names by folder and file on the contents page, hubs first, with links to the lines', () => {
+    expect(contents).toContain('## alpha\n\nFiles in `src/lib/alpha/`; import from `omai-engine/alpha`.')
+    expect(contents).toContain('- `hub.ts`: The hub.\n- `f.ts`: `top0`, `top1`, `top2`\n')
+    expect(contents).toContain('## alpha/small\n\nSmall things.\n')
+    expect(contents).toContain('One line per name: [alpha/small.md](alpha/small.md).\n\n- `s.ts`: `small0`, `small1`')
+    expect(contents).toContain('[alpha/wide/two.md](alpha/wide/two.md)')
+    for (const [, target] of contents.matchAll(/\]\(([^)]+)\)/g)) expect(out.has(`index/${target}`)).toBe(true)
+  })
+
+  it('puts every entry line on exactly one page, each linking back to the contents', () => {
+    const lines = sections.flatMap(([, text]) => text.split('\n').filter((l) => l.startsWith('- ')))
+    expect(lines).toHaveLength(entries.length)
+    expect(out.get('index/alpha/top.md')).toContain('Part of [alpha](../alpha.md).')
+    expect(out.get('index/alpha/wide/one.md')).toContain('Part of [alpha](../../alpha.md).')
+  })
+})
+
 describe('openingSentences', () => {
   it('keeps whole sentences while they fit on a line', () => {
     expect(openingSentences('One. Two.')).toBe('One. Two.')
