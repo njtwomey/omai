@@ -11,6 +11,7 @@ import { linalg } from '../numerics/index.ts'
 import { choice, dict, int } from '../space/index.ts'
 import {
   add,
+  eye,
   fromStorage,
   item,
   mean,
@@ -213,11 +214,22 @@ function pairwiseRotation(
   method: 'varimax' | 'quartimax',
   tol: number,
   maxIter: number,
-): number[][] {
+): RotationRun {
   const d = loadings.length
+  const k = loadings[0]?.length ?? 0
   const columns = unstack(tensor(loadings.map((r) => [...r])), 1)
+  // The identity turned by the same angles is the rotation matrix.
+  const turns = unstack(eye(k), 1)
   const centre = method === 'varimax' ? 1 / d : 0
+  let iterations = 0
+  const turn = (set: Tensor[], j: number, l: number, angle: number): void => {
+    const x = set[j] as Tensor
+    const y = set[l] as Tensor
+    set[j] = add(mul(Math.cos(angle), x), mul(Math.sin(angle), y)) as Tensor
+    set[l] = sub(mul(Math.cos(angle), y), mul(Math.sin(angle), x)) as Tensor
+  }
   for (let sweep = 0; sweep < maxIter; sweep++) {
+    iterations++
     let widest = 0
     for (let j = 0; j < columns.length; j++)
       for (let l = j + 1; l < columns.length; l++) {
@@ -231,12 +243,49 @@ function pairwiseRotation(
         const bottom = item(sum(sub(square(u), square(v)))) - (a * a - b * b) * centre
         const angle = Math.atan2(top, bottom) / 4
         widest = Math.max(widest, Math.abs(angle))
-        columns[j] = add(mul(Math.cos(angle), x), mul(Math.sin(angle), y)) as Tensor
-        columns[l] = sub(mul(Math.cos(angle), y), mul(Math.sin(angle), x)) as Tensor
+        turn(columns, j, l, angle)
+        turn(turns, j, l, angle)
       }
     if (widest < tol) break
   }
-  return toArray(stack(columns, 1)) as number[][]
+  return {
+    loadings: toArray(stack(columns, 1)) as number[][],
+    rotation: toArray(stack(turns, 1)) as number[][],
+    iterations,
+  }
+}
+
+interface RotationRun {
+  readonly loadings: number[][]
+  readonly rotation: number[][]
+  readonly iterations: number
+}
+
+/** How {@link rotateLoadings} rotates. */
+export interface RotateOptions {
+  /** `'svd'` (default, sklearn's) or `'pairwise'` (Kaiser's sweeps). */
+  readonly algorithm?: 'svd' | 'pairwise'
+  /** The stopping tolerance (1e-6, or 1e-10 radians for `'pairwise'`). */
+  readonly tol?: number
+  /** The iteration or sweep cap (default 100). */
+  readonly maxIter?: number
+  /**
+   * Kaiser normalisation: rotate the rows scaled to unit length (their communalities removed), then scale them back,
+   * as R's `varimax(normalize = TRUE)` (default false).
+   */
+  readonly normalise?: boolean
+}
+
+/** A rotation with what produced it. */
+export interface RotationDetails {
+  /** The rotated loadings `[d, k]`: the input times `rotation`. */
+  readonly loadings: number[][]
+  /** The orthogonal matrix `[k, k]`. */
+  readonly rotation: number[][]
+  /** {@link rotationCriterion} of the rotated loadings. */
+  readonly criterion: number
+  /** Iterations (`'svd'`) or sweeps (`'pairwise'`) run. */
+  readonly iterations: number
 }
 
 /**
@@ -247,22 +296,51 @@ function pairwiseRotation(
  *
  * @param loadings - Loadings `[d, k]` (features by factors).
  * @param method - 'varimax' or 'quartimax'.
- * @param options - The algorithm, the tolerance (1e-6, or 1e-10 radians for `'pairwise'`) and the iteration cap (100).
- * @returns The rotated loadings `[d, k]`.
+ * @param options - The algorithm, tolerance, iteration cap, Kaiser normalisation, and `returnDetails` for the
+ *   rotation matrix, criterion and iteration count as well.
+ * @returns The rotated loadings `[d, k]`, or {@link RotationDetails} with `returnDetails: true`.
  * @example
  * ```ts
  * import { rotateLoadings, rotationCriterion } from 'omai-engine/decomposition'
  * const turned = [[0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [0.6, 0.6]]
  * rotationCriterion(rotateLoadings(turned, 'varimax', { algorithm: 'pairwise' })) // => 0.2592
+ * rotateLoadings(turned, 'varimax', { algorithm: 'pairwise', returnDetails: true }).rotation.length // => 2
  * ```
  */
 export function rotateLoadings(
   loadings: readonly (readonly number[])[],
+  method: 'varimax' | 'quartimax' | undefined,
+  options: RotateOptions & { readonly returnDetails: true },
+): RotationDetails
+export function rotateLoadings(
+  loadings: readonly (readonly number[])[],
+  method?: 'varimax' | 'quartimax',
+  options?: RotateOptions & { readonly returnDetails?: false },
+): number[][]
+export function rotateLoadings(
+  loadings: readonly (readonly number[])[],
   method: 'varimax' | 'quartimax' = 'varimax',
-  options: { readonly algorithm?: 'svd' | 'pairwise'; readonly tol?: number; readonly maxIter?: number } = {},
-): number[][] {
-  if (options.algorithm === 'pairwise')
-    return pairwiseRotation(loadings, method, options.tol ?? 1e-10, options.maxIter ?? 100)
+  options: RotateOptions & { readonly returnDetails?: boolean } = {},
+): number[][] | RotationDetails {
+  const lengths = loadings.map((r) => (options.normalise === true ? Math.hypot(...r) || 1 : 1))
+  const scaled = loadings.map((r, i) => r.map((v) => v / (lengths[i] ?? 1)))
+  const run =
+    options.algorithm === 'pairwise'
+      ? pairwiseRotation(scaled, method, options.tol ?? 1e-10, options.maxIter ?? 100)
+      : svdRotation(scaled, method, options.tol ?? 1e-6, options.maxIter ?? 100)
+  const rotated = run.loadings.map((r, i) => r.map((v) => v * (lengths[i] ?? 1)))
+  if (options.returnDetails !== true) return rotated
+  const { rotation, iterations } = run
+  return { loadings: rotated, rotation, criterion: rotationCriterion(rotated, method), iterations }
+}
+
+// sklearn's `_ortho_rotation`: the rotation is the orthogonal factor of the criterion's gradient, from the identity.
+function svdRotation(
+  loadings: readonly (readonly number[])[],
+  method: 'varimax' | 'quartimax',
+  tol: number,
+  maxIter: number,
+): RotationRun {
   const d = loadings.length
   const k = loadings[0]?.length ?? 0
   const a = loadings.map((r) => [...r])
@@ -270,7 +348,9 @@ export function rotateLoadings(
   const mul = (x: number[][], y: number[][]): number[][] =>
     x.map((row) => (y[0] ?? []).map((_, j) => row.reduce((s, v, l) => s + v * (y[l]?.[j] ?? 0), 0)))
   let variance = 0
-  for (let it = 0; it < (options.maxIter ?? 100); it++) {
+  let iterations = 0
+  for (let it = 0; it < maxIter; it++) {
+    iterations++
     const rot = mul(a, r)
     const colSq = Array.from({ length: k }, (_, j) => rot.reduce((s, row) => s + (row[j] ?? 0) ** 2, 0) / d)
     const target = rot.map((row) => row.map((v, j) => v ** 3 - (method === 'varimax' ? v * (colSq[j] ?? 0) : 0)))
@@ -288,10 +368,10 @@ export function rotateLoadings(
       }),
     )
     const next = toFlat(svd.s).reduce((s, v) => s + v, 0)
-    if (variance !== 0 && next < variance * (1 + (options.tol ?? 1e-6))) break
+    if (variance !== 0 && next < variance * (1 + tol)) break
     variance = next
   }
-  return mul(a, r)
+  return { loadings: mul(a, r), rotation: r, iterations }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
