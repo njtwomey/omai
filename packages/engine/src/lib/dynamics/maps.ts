@@ -37,6 +37,77 @@ export type IteratedMap = (x: Value) => Value
 const at = (x: Value, i: number): Value => sum(sliceAxis(reshape(x, [-1]), 0, i, i + 1))
 
 /**
+ * A map on plain numbers: the next state and the Jacobian without tensors, which is what long orbits, bifurcation
+ * diagrams and Lyapunov exponents spend their time on.
+ */
+export interface MapKernel {
+  /** The length of the state (absent: the map acts on each element, so any length). */
+  readonly dimension?: number
+  /** Write F(x) into `out`. */
+  step(x: Float64Array, out: Float64Array): void
+  /** Write dF/dx at `x`, row-major `[d, d]`, into `out` (zeros on entry). */
+  jacobian(x: Float64Array, out: Float64Array): void
+}
+
+const kernels = new WeakMap<IteratedMap, MapKernel>()
+
+/** A kernel of a one-variable map applied to each element: the value and the derivative. */
+const elementwise = (f: (x: number) => number, derivative: (x: number) => number): MapKernel => ({
+  step: (x, out) => {
+    for (let i = 0; i < x.length; i++) out[i] = f(x[i] as number)
+  },
+  jacobian: (x, out) => {
+    for (let i = 0; i < x.length; i++) out[i * x.length + i] = derivative(x[i] as number)
+  },
+})
+
+/** A kernel of a planar map: the two coordinates of F and the four entries of dF/dx. */
+const planar = (
+  f: (x: number, y: number) => readonly [number, number],
+  jacobian: (x: number, y: number) => readonly [number, number, number, number],
+): MapKernel => ({
+  dimension: 2,
+  step: (s, out) => {
+    const [u, v] = f(s[0] as number, s[1] as number)
+    out[0] = u
+    out[1] = v
+  },
+  jacobian: (s, out) => {
+    out.set(jacobian(s[0] as number, s[1] as number))
+  },
+})
+
+/**
+ * Give a map its plain-number form. The map and the kernel must compute the same function: {@link orbit},
+ * {@link cobweb}, {@link bifurcationDiagram} and {@link lyapunovExponents} then run on the kernel, many times faster.
+ * The maps of this file have one already.
+ *
+ * @param map - The map, written with operations.
+ * @param kernel - The same map on plain numbers, with its Jacobian.
+ * @returns The map.
+ * @example
+ * ```ts
+ * import { lyapunovExponents, withKernel } from 'omai-engine/dynamics'
+ * import { mul } from 'omai-engine/tensor'
+ * const double = withKernel((x) => mul(x, 2), {
+ *   step: (x, out) => out.set([2 * (x[0] ?? 0)]),
+ *   jacobian: (_x, out) => out.set([2]),
+ * })
+ * lyapunovExponents(double, [0], { n: 5, transient: 0 })[0] // => Math.LN2
+ * ```
+ */
+export function withKernel(map: IteratedMap, kernel: MapKernel): IteratedMap {
+  kernels.set(map, kernel)
+  return map
+}
+
+/** The kernel of a map for a state of length d, when it has one that fits. */
+const kernelFor = (map: IteratedMap, d: number): MapKernel | undefined => {
+  const k = kernels.get(map)
+  return k === undefined || (k.dimension !== undefined && k.dimension !== d) ? undefined : k
+}
+
+/**
  * The logistic map x -> r x (1 - x).
  *
  * @param r - The parameter (chaotic near 4).
@@ -50,7 +121,13 @@ const at = (x: Value, i: number): Value => sum(sliceAxis(reshape(x, [-1]), 0, i,
  * ```
  */
 export function logisticMap(r: number): IteratedMap {
-  return (x) => mul(mul(x, sub(1, x)), r)
+  return withKernel(
+    (x) => mul(mul(x, sub(1, x)), r),
+    elementwise(
+      (x) => x * (1 - x) * r,
+      (x) => (1 - 2 * x) * r,
+    ),
+  )
 }
 
 /**
@@ -66,10 +143,38 @@ export function logisticMap(r: number): IteratedMap {
  * ```
  */
 export function tentMap(mu: number): IteratedMap {
-  return (x) => {
-    // min(x, 1 - x) = 1/2 - |x - 1/2|
-    return mul(sub(0.5, abs(sub(x, 0.5))), mu)
-  }
+  // min(x, 1 - x) = 1/2 - |x - 1/2|
+  return withKernel(
+    (x) => mul(sub(0.5, abs(sub(x, 0.5))), mu),
+    elementwise(
+      (x) => (0.5 - Math.abs(x - 0.5)) * mu,
+      (x) => -Math.sign(x - 0.5) * mu,
+    ),
+  )
+}
+
+/**
+ * The sine map x -> r sin(pi x), which shares the logistic map's period-doubling route to chaos (Feigenbaum's
+ * universality).
+ *
+ * @param r - The height of the hump.
+ * @returns The map.
+ * @concept logistic-map
+ * @example
+ * ```ts
+ * import { sineMap } from 'omai-engine/dynamics'
+ * import { tensor, toFlat } from 'omai-engine/tensor'
+ * toFlat(sineMap(1)(tensor([0.5]))) // => [1]
+ * ```
+ */
+export function sineMap(r: number): IteratedMap {
+  return withKernel(
+    (x) => mul(sin(mul(x, Math.PI)), r),
+    elementwise(
+      (x) => Math.sin(x * Math.PI) * r,
+      (x) => Math.cos(x * Math.PI) * Math.PI * r,
+    ),
+  )
 }
 
 /**
@@ -87,11 +192,17 @@ export function tentMap(mu: number): IteratedMap {
  * ```
  */
 export function henonMap(a = 1.4, b = 0.3): IteratedMap {
-  return (s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    return stack([add(sub(1, mul(mul(x, x), a)), y), mul(x, b)])
-  }
+  return withKernel(
+    (s) => {
+      const x = at(s, 0)
+      const y = at(s, 1)
+      return stack([add(sub(1, mul(mul(x, x), a)), y), mul(x, b)])
+    },
+    planar(
+      (x, y) => [1 - x * x * a + y, x * b],
+      (x) => [-2 * a * x, 1, b, 0],
+    ),
+  )
 }
 
 /**
@@ -111,11 +222,17 @@ export function henonMap(a = 1.4, b = 0.3): IteratedMap {
  * ```
  */
 export function deJongMap(a = 1.4, b = -2.3, c = 2.4, d = -2.1): IteratedMap {
-  return (s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    return stack([sub(sin(mul(y, a)), cos(mul(x, b))), sub(sin(mul(x, c)), cos(mul(y, d)))])
-  }
+  return withKernel(
+    (s) => {
+      const x = at(s, 0)
+      const y = at(s, 1)
+      return stack([sub(sin(mul(y, a)), cos(mul(x, b))), sub(sin(mul(x, c)), cos(mul(y, d)))])
+    },
+    planar(
+      (x, y) => [Math.sin(y * a) - Math.cos(x * b), Math.sin(x * c) - Math.cos(y * d)],
+      (x, y) => [b * Math.sin(x * b), a * Math.cos(y * a), c * Math.cos(x * c), d * Math.sin(y * d)],
+    ),
+  )
 }
 
 /**
@@ -135,11 +252,17 @@ export function deJongMap(a = 1.4, b = -2.3, c = 2.4, d = -2.1): IteratedMap {
  * ```
  */
 export function cliffordMap(a = -1.4, b = 1.6, c = 1, d = 0.7): IteratedMap {
-  return (s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    return stack([add(sin(mul(y, a)), mul(cos(mul(x, a)), c)), add(sin(mul(x, b)), mul(cos(mul(y, b)), d))])
-  }
+  return withKernel(
+    (s) => {
+      const x = at(s, 0)
+      const y = at(s, 1)
+      return stack([add(sin(mul(y, a)), mul(cos(mul(x, a)), c)), add(sin(mul(x, b)), mul(cos(mul(y, b)), d))])
+    },
+    planar(
+      (x, y) => [Math.sin(y * a) + Math.cos(x * a) * c, Math.sin(x * b) + Math.cos(y * b) * d],
+      (x, y) => [-a * c * Math.sin(x * a), a * Math.cos(y * a), b * Math.cos(x * b), -b * d * Math.sin(y * b)],
+    ),
+  )
 }
 
 /**
@@ -158,14 +281,35 @@ export function cliffordMap(a = -1.4, b = 1.6, c = 1, d = 0.7): IteratedMap {
  * ```
  */
 export function ikedaMap(u = 0.9): IteratedMap {
-  return (s) => {
-    const x = at(s, 0)
-    const y = at(s, 1)
-    const t = sub(0.4, div(6, add(1, add(mul(x, x), mul(y, y)))))
-    const c = cos(t)
-    const sn = sin(t)
-    return stack([add(1, mul(sub(mul(x, c), mul(y, sn)), u)), mul(add(mul(x, sn), mul(y, c)), u)])
-  }
+  const turn = (x: number, y: number): number => 0.4 - 6 / (1 + (x * x + y * y))
+  return withKernel(
+    (s) => {
+      const x = at(s, 0)
+      const y = at(s, 1)
+      const t = sub(0.4, div(6, add(1, add(mul(x, x), mul(y, y)))))
+      const c = cos(t)
+      const sn = sin(t)
+      return stack([add(1, mul(sub(mul(x, c), mul(y, sn)), u)), mul(add(mul(x, sn), mul(y, c)), u)])
+    },
+    planar(
+      (x, y) => {
+        const t = turn(x, y)
+        const c = Math.cos(t)
+        const sn = Math.sin(t)
+        return [1 + (x * c - y * sn) * u, (x * sn + y * c) * u]
+      },
+      (x, y) => {
+        const t = turn(x, y)
+        const c = Math.cos(t)
+        const sn = Math.sin(t)
+        const dx = (12 * x) / (1 + x * x + y * y) ** 2
+        const dy = (12 * y) / (1 + x * x + y * y) ** 2
+        const across = x * sn + y * c
+        const along = x * c - y * sn
+        return [u * (c - across * dx), u * (-sn - across * dy), u * (sn + along * dx), u * (c + along * dy)]
+      },
+    ),
+  )
 }
 
 /**
@@ -182,11 +326,20 @@ export function ikedaMap(u = 0.9): IteratedMap {
  * ```
  */
 export function standardMap(k: number): IteratedMap {
-  return (s) => {
-    const theta = at(s, 0)
-    const p = add(at(s, 1), mul(sin(theta), k))
-    return stack([add(theta, p), p])
-  }
+  return withKernel(
+    (s) => {
+      const theta = at(s, 0)
+      const p = add(at(s, 1), mul(sin(theta), k))
+      return stack([add(theta, p), p])
+    },
+    planar(
+      (theta, p) => {
+        const kicked = p + Math.sin(theta) * k
+        return [theta + kicked, kicked]
+      },
+      (theta) => [1 + k * Math.cos(theta), 1, k * Math.cos(theta), 1],
+    ),
+  )
 }
 
 /**
@@ -203,7 +356,13 @@ export function standardMap(k: number): IteratedMap {
  * ```
  */
 export function circleMap(omega: number, k: number): IteratedMap {
-  return (x) => sub(add(x, omega), mul(sin(mul(x, 2 * Math.PI)), k / (2 * Math.PI)))
+  return withKernel(
+    (x) => sub(add(x, omega), mul(sin(mul(x, 2 * Math.PI)), k / (2 * Math.PI))),
+    elementwise(
+      (x) => x + omega - Math.sin(x * (2 * Math.PI)) * (k / (2 * Math.PI)),
+      (x) => 1 - k * Math.cos(x * (2 * Math.PI)),
+    ),
+  )
 }
 
 /** The state of {@link orbitAlgorithm}. */
@@ -273,9 +432,14 @@ export function orbit(
   x0: TensorLike,
   options: { readonly n: number; readonly transient?: number } & Partial<Omit<RunOptions, 'maxSteps' | 'start'>>,
 ): Tensor {
+  const start = floatState(x0)
+  const shape = start.shape
+  const kernel = kernelFor(map, numbersOf(start).length)
+  // With nothing to trace, the kernel runs the same steps without the algorithm.
+  const plain = kernel !== undefined && Object.keys(options).every((key) => key === 'n' || key === 'transient')
+  if (plain) return kernelOrbit(kernel, start, options.n, options.transient ?? 0)
   const { algorithm, steps } = orbitAlgorithm(map, x0, options)
   const run = runAlgorithm(algorithm, { maxSteps: steps, ...options })
-  const shape = floatState(x0).shape
   const pts = run.state.points
   const size = pts[0]?.length ?? 0
   const flat = new Float64Array(pts.length * size)
@@ -283,6 +447,26 @@ export function orbit(
     flat.set(p, i * size)
   })
   return fromNumbers(flat, [pts.length, ...shape])
+}
+
+/** {@link orbit} on a kernel: the points after the transient, up to the first that is not finite. */
+function kernelOrbit(kernel: MapKernel, start: Value, n: number, transient: number): Tensor {
+  let x = Float64Array.from(numbersOf(start))
+  let next = new Float64Array(x.length)
+  const d = x.length
+  const flat = new Float64Array(Math.max(n, transient === 0 ? 1 : 0) * d)
+  let count = 0
+  if (transient === 0) {
+    flat.set(x, 0)
+    count = 1
+  }
+  for (let t = 0; t < transient + n; t++) {
+    kernel.step(x, next)
+    ;[x, next] = [next, x]
+    if (t + 1 >= transient && count < n) flat.set(x, count++ * d)
+    if (!x.every(Number.isFinite)) break
+  }
+  return fromNumbers(flat.slice(0, count * d), [count, ...start.shape])
 }
 
 /**
@@ -303,8 +487,17 @@ export function orbit(
 export function cobweb(map: IteratedMap, x0: number, n: number): [number, number][] {
   const out: [number, number][] = [[x0, x0]]
   let x = x0
+  const kernel = kernelFor(map, 1)
+  const from = new Float64Array(1)
+  const to = new Float64Array(1)
+  const next = (v: number): number => {
+    if (kernel === undefined) return numbersOf(map(tensor([v])))[0] ?? Number.NaN
+    from[0] = v
+    kernel.step(from, to)
+    return to[0] as number
+  }
   for (let k = 0; k < n; k++) {
-    const y = numbersOf(map(tensor([x])))[0] ?? Number.NaN
+    const y = next(x)
     out.push([x, y], [y, y])
     x = y
     if (!Number.isFinite(x)) break
@@ -379,6 +572,8 @@ export function lyapunovExponents(
   const shape = x.shape
   const d = numbersOf(x).length
   const k = Math.min(d, options.count ?? d)
+  const kernel = kernelFor(map, d)
+  if (kernel !== undefined) return kernelExponents(kernel, numbersOf(x), k, n, transient)
   const flat = (v: Value): Value => reshape(map(reshape(v, shape)), [d])
   for (let i = 0; i < transient; i++) x = map(x)
   let Q = fromNumbers(
@@ -403,6 +598,58 @@ export function lyapunovExponents(
     if (!numbersOf(x).every(Number.isFinite)) {
       throw new OmaiError('value', 'lyapunovExponents: the orbit diverged')
     }
+  }
+  return Array.from(sums, (s) => s / n)
+}
+
+/** Benettin's method on a kernel, the tangent vectors re-orthonormalised by modified Gram-Schmidt. */
+function kernelExponents(
+  kernel: MapKernel,
+  start: ArrayLike<number>,
+  k: number,
+  n: number,
+  transient: number,
+): number[] {
+  let x = Float64Array.from(start)
+  let next = new Float64Array(x.length)
+  const d = x.length
+  const advance = (): void => {
+    kernel.step(x, next)
+    ;[x, next] = [next, x]
+  }
+  for (let i = 0; i < transient; i++) advance()
+  const jacobian = new Float64Array(d * d)
+  // The k tangent vectors, one after another.
+  let q = new Float64Array(k * d)
+  let pushed = new Float64Array(k * d)
+  for (let c = 0; c < k; c++) q[c * d + c] = 1
+  const sums = new Float64Array(k)
+  for (let i = 0; i < n; i++) {
+    jacobian.fill(0)
+    kernel.jacobian(x, jacobian)
+    for (let c = 0; c < k; c++)
+      for (let r = 0; r < d; r++) {
+        let v = 0
+        for (let l = 0; l < d; l++) v += (jacobian[r * d + l] as number) * (q[c * d + l] as number)
+        pushed[c * d + r] = v
+      }
+    for (let c = 0; c < k; c++) {
+      let norm2 = 0
+      for (let r = 0; r < d; r++) norm2 += (pushed[c * d + r] as number) ** 2
+      const norm = Math.sqrt(norm2)
+      sums[c] = (sums[c] as number) + Math.log(norm)
+      const scale = norm > 0 ? 1 / norm : 0
+      for (let r = 0; r < d; r++) pushed[c * d + r] = (pushed[c * d + r] as number) * scale
+      for (let after = c + 1; after < k; after++) {
+        let dot = 0
+        for (let r = 0; r < d; r++) dot += (pushed[c * d + r] as number) * (pushed[after * d + r] as number)
+        for (let r = 0; r < d; r++)
+          pushed[after * d + r] = (pushed[after * d + r] as number) - dot * (pushed[c * d + r] as number)
+      }
+    }
+    ;[q, pushed] = [pushed, q]
+    advance()
+    if (!x.every(Number.isFinite)) throw new OmaiError('value', 'lyapunovExponents: the orbit diverged')
   }
   return Array.from(sums, (s) => s / n)
 }
