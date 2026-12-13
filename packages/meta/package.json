@@ -1,6 +1,6 @@
 {
   "name": "omai-meta",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "omai documentation metadata: schema, docstring extractor, example runner, worker and concepts.",
   "license": "MIT",
   "type": "module",
