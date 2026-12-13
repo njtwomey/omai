@@ -234,6 +234,11 @@ export interface MultiplicativeWeightsOptions extends GameRunOptions {
   readonly learningRate?: number
   /** Starting strategies (default uniform). */
   readonly initialStrategies?: readonly (readonly number[])[]
+  /**
+   * Optimistic multiplicative weights (Rakhlin and Sridharan 2013): play as if the last observed values came once
+   * more, `softmax(eta (U_t + u_t))`, so in zero-sum games the last strategies themselves converge (default false).
+   */
+  readonly optimistic?: boolean
 }
 
 /**
@@ -264,16 +269,15 @@ export function multiplicativeWeightsAlgorithm(
   const logs = start.map((x, p) => x.map((q) => Math.log(Math.max(q, 1e-300)) / (rates[p] ?? 1)))
   return {
     name: 'multiplicative-weights',
-    config: { learningRate: options.learningRate ?? null, horizon },
+    config: { learningRate: options.learningRate ?? null, horizon, optimistic: options.optimistic === true },
     schema: schemaFor(game),
     init: () => ({ ...initialState(game, start, 0), regrets: logs }),
     step: (s) => {
-      const regrets = s.strategies.map((_, p) => {
-        const v = actionValues(game, p, s.strategies)
-        return (s.regrets[p] ?? []).map((g, a) => g + (v[a] ?? 0))
-      })
+      const values = s.strategies.map((_, p) => actionValues(game, p, s.strategies))
+      const regrets = values.map((v, p) => (s.regrets[p] ?? []).map((g, a) => g + (v[a] ?? 0)))
       const strategies = regrets.map((g, p) => {
-        const z = g.map((v) => v * (rates[p] ?? 1))
+        const hint = options.optimistic === true ? values[p] : undefined
+        const z = g.map((v, a) => (v + (hint?.[a] ?? 0)) * (rates[p] ?? 1))
         const top = maxOf(z)
         const w = z.map((v) => Math.exp(v - top))
         let total = 0
