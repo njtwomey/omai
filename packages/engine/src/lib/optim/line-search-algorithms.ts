@@ -40,7 +40,7 @@ export type LineSearchPath =
 /** What a stepped line search logs: the trial step and what the line function said there, and the tests it passed. */
 export const lineSearchContract: Contract<unknown, LineSearchPath> = defineContract({
   'ls/alpha': scalar({ description: 'the trial step' }),
-  'ls/phi': scalar({ description: 'the line function at the trial step', direction: 'lower' }),
+  'ls/phi': scalar({ description: 'the line function at the trial step', direction: 'lower', quantity: 'objective' }),
   'ls/slope': scalar({ description: 'the slope of the line function there (absent for a value-only evaluation)' }),
   'ls/armijo': scalar({ description: '1 when the trial step gives sufficient decrease, else 0' }),
   'ls/curvature': scalar({ description: '1 when the slope there meets the curvature condition, else 0' }),

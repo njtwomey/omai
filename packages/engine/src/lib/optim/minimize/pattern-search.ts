@@ -131,7 +131,7 @@ export function hookeJeevesAlgorithm(
     name: 'hookeJeeves',
     config: configOf({ step: step0, stepTol, shrink, maxEvaluations: maxfun }),
     schema: vectorSchema({
-      metrics: { stepSize: { description: 'largest coordinate step' } },
+      metrics: { stepSize: { description: 'largest coordinate step', quantity: 'step' } },
       messages: { move: { description: 'pattern, explore or shrink' } },
     }),
     init: () => {

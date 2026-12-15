@@ -199,8 +199,8 @@ export function smoCore(source: SmoSource, options: SmoOptions): Algorithm<SmoSt
     },
     schema: channels({
       metrics: {
-        objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower' },
-        violation: { description: 'maximal KKT violation m(a) - M(a)' },
+        objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower', quantity: 'objective' },
+        violation: { description: 'maximal KKT violation m(a) - M(a)', quantity: 'stationarity' },
         activeSize: { description: 'variables not shrunk' },
         support: { description: 'variables with alpha > 0' },
         ...(recordBias
@@ -378,8 +378,8 @@ export function nuSmoCore(source: SmoNuSource, options: Pick<SmoOptions, 'tol'>)
     config: { tol: eps },
     schema: channels({
       metrics: {
-        objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower' },
-        violation: { description: 'the larger violation of the two classes' },
+        objective: { description: 'dual objective 1/2 a^T Q a + p^T a', direction: 'lower', quantity: 'objective' },
+        violation: { description: 'the larger violation of the two classes', quantity: 'stationarity' },
         activeSize: { description: 'variables considered (all)' },
         support: { description: 'variables with alpha > 0' },
       },

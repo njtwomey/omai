@@ -515,8 +515,12 @@ export function countModelAlgorithm(
     config: { kind, family, tol, solver } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the negative log-likelihood per unit weight', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: {
+          description: 'the negative log-likelihood per unit weight',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: {
         parameters: { role: 'param', description: 'count, zero-part and dispersion parameters', shape: [m] },

@@ -61,10 +61,10 @@ export function vectorSchema(
 ): TraceSchema {
   return channels({
     metrics: {
-      loss: { description: 'objective value', direction: 'lower' },
-      gradNorm: { description: 'infinity norm of the gradient' },
-      step: { description: 'length of the last accepted step' },
-      nfev: { description: 'objective evaluations so far' },
+      loss: { description: 'objective value', direction: 'lower', quantity: 'objective' },
+      gradNorm: { description: 'infinity norm of the gradient', quantity: 'stationarity' },
+      step: { description: 'length of the last accepted step', quantity: 'step' },
+      nfev: { description: 'objective evaluations so far', quantity: 'evaluations' },
       ...extra.metrics,
     },
     tensors: {

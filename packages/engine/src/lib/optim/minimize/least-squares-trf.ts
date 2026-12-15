@@ -365,10 +365,10 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
     config: configOf({ ...options, ftol, xtol, gradTol: gtol, maxEvaluations: maxfev }),
     schema: vectorSchema({
       metrics: {
-        cost: { description: 'the (robust) cost' },
+        cost: { description: 'the (robust) cost', quantity: 'objective' },
         delta: { description: 'trust radius in the scaled variables' },
         ratio: { description: 'actual over predicted reduction' },
-        projectedGradNorm: { description: 'infinity norm of the Coleman-Li scaled gradient' },
+        projectedGradNorm: { description: 'infinity norm of the Coleman-Li scaled gradient', quantity: 'stationarity' },
       },
     }),
     init: () => {

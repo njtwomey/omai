@@ -230,7 +230,11 @@ export function emdAlgorithm(a: TensorLike, b: TensorLike, cost: TensorLike): Al
     config: { n: p.n, k: p.k } as Json,
     schema: channels({
       metrics: {
-        cost: { description: 'transport cost of the current basic solution', direction: 'lower' },
+        cost: {
+          description: 'transport cost of the current basic solution',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         reducedCost: { description: 'reduced cost of the entering cell' },
       },
     }),

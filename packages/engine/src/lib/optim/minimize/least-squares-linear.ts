@@ -121,8 +121,8 @@ function subsolve(
 
 const SCHEMA = channels({
   metrics: {
-    cost: { description: 'half the sum of squared residuals', direction: 'lower' },
-    optimality: { description: 'KKT violation' },
+    cost: { description: 'half the sum of squared residuals', direction: 'lower', quantity: 'objective' },
+    optimality: { description: 'KKT violation', quantity: 'stationarity' },
     free: { description: 'free (passive) variables' },
   },
   tensors: { x: { role: 'param', description: 'current solution' } },

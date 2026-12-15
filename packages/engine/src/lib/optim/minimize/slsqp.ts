@@ -179,7 +179,7 @@ export function slsqpAlgorithm(f: Objective, x0: Parameters, options: SlsqpOptio
     schema: vectorSchema({
       metrics: {
         violation: { description: 'largest constraint violation' },
-        alpha: { description: 'step length along the QP direction' },
+        alpha: { description: 'step length along the QP direction', quantity: 'step' },
         merit: { description: 'L1 merit function' },
       },
       tensors: { multipliers: { role: 'state', description: 'Lagrange multipliers' } },

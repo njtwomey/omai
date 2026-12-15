@@ -318,7 +318,7 @@ export function tv2dAlgorithm(b: TensorLike, lambda: number, options: Tv2dOption
     name: 'tv2d',
     config: { lambda, isotropic, tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'relative change of the image' } },
+      metrics: { change: { description: 'relative change of the image', quantity: 'change' } },
       tensors: { x: { role: 'state', description: 'current image' } },
     }),
     init: () => {

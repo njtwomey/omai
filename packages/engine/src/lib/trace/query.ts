@@ -1,7 +1,7 @@
 /**
  * Reading recorded traces: metric and tensor series over steps for plotting, messages, episodes and animation frames,
- * the tree of runs by parent link, per-run summaries, and `diffRuns` to compare the configuration, seeds and results of
- * two runs.
+ * the tree of runs by parent link, per-run summaries, `diffRuns` to compare the configuration, seeds and results of
+ * two runs, and `metricsOfQuantity` to find the metric that is "the objective" of a run whatever its method calls it.
  */
 
 import type { Json } from '../base/index.ts'
@@ -16,6 +16,7 @@ import type {
   TensorEvent,
   TraceEvent,
 } from './events.ts'
+import type { MetricQuantity, TraceSchema } from './schema.ts'
 
 /** A time series of one metric. */
 export interface Series {
@@ -67,6 +68,69 @@ export function metricSeries(run: Run, name: string, runId?: string): Series {
     }
   }
   return { steps, values }
+}
+
+function isRecord(value: Json | undefined): value is { readonly [key: string]: Json } {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The names of the metrics in a run event's `channels` (the schema as JSON) that declare a quantity. */
+function quantityNamesIn(channelsJson: Json | undefined, quantity: MetricQuantity): string[] {
+  if (!isRecord(channelsJson)) return []
+  const metrics = channelsJson['metrics']
+  if (!isRecord(metrics)) return []
+  return Object.entries(metrics)
+    .filter(([, declared]) => isRecord(declared) && declared['quantity'] === quantity)
+    .map(([name]) => name)
+}
+
+/**
+ * The names of the metrics that carry a quantity, in the order they were declared: ask for the `objective` or the
+ * `stationarity` of a run without knowing what its method called it (`loss`, `cost`, `solver/objective`). More than
+ * one name is possible (a method may log a loss and a robust cost that is the same objective); none is the answer for a
+ * method that does not tag the quantity and for a tape recorded before quantities existed, so the caller falls back to
+ * the names it knows. The names are those of the declaration, and `metricSeries` reads the values under them.
+ *
+ * For a schema, its metrics are read; for a `run` event, the schema it recorded (`channels`); for a trace, the run
+ * events with no parent (the runs a caller started, not the inner runs of a penalty or global method), or the run named
+ * by `runId`.
+ *
+ * @param source - A trace schema, a `run` event, or a recorded trace.
+ * @param quantity - What the metric is.
+ * @param runId - For a trace, the run to read instead of its root runs.
+ * @returns The metric names (empty when none carries the quantity).
+ * @index function Metric names that carry a quantity, from a schema or tape.
+ * @example
+ * ```ts
+ * import { channels, metricsOfQuantity } from 'omai-engine/trace'
+ * const schema = channels({
+ *   metrics: {
+ *     loss: { description: 'the loss', direction: 'lower', quantity: 'objective' },
+ *     gradNorm: { description: 'the gradient norm', quantity: 'stationarity' },
+ *     lr: { description: 'the learning rate' },
+ *   },
+ * })
+ * metricsOfQuantity(schema, 'objective') // => ['loss']
+ * metricsOfQuantity(schema, 'evidence') // => []
+ * ```
+ */
+export function metricsOfQuantity(
+  source: TraceSchema | RunEvent | Run,
+  quantity: MetricQuantity,
+  runId?: string,
+): string[] {
+  if ('metrics' in source) {
+    return Object.entries(source.metrics)
+      .filter(([, declared]) => declared.quantity === quantity)
+      .map(([name]) => name)
+  }
+  if ('type' in source) return quantityNamesIn(source.channels, quantity)
+  const names: string[] = []
+  for (const e of runEventsOf(source)) {
+    if (runId === undefined ? e.parent !== undefined : e.runId !== runId) continue
+    for (const name of quantityNamesIn(e.channels, quantity)) if (!names.includes(name)) names.push(name)
+  }
+  return names
 }
 
 /**

@@ -210,7 +210,7 @@ export function subsetAlgorithm(data: LearnData, options: SubsetOptions = {}): A
     config: { method, criterion, maxSize, fitIntercept } as Json,
     schema: channels({
       metrics: {
-        criterion: { description: `the ${criterion} of the current subset` },
+        criterion: { description: `the ${criterion} of the current subset`, quantity: 'objective' },
         size: { description: 'the number of features in the current subset' },
       },
       tensors: { support: { role: 'state', description: 'whether each feature is in the current subset', shape: [d] } },

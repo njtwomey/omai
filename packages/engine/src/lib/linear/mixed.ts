@@ -410,8 +410,16 @@ export function mixedAlgorithm(problem: MixedProblem, options: MixedOptions = {}
     config: { reml, covariance: structure, tol, solver } as Json,
     schema: {
       metrics: {
-        deviance: { description: 'minus twice the (restricted) log-likelihood', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry of the deviance per observation', direction: 'lower' },
+        deviance: {
+          description: 'minus twice the (restricted) log-likelihood',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradient: {
+          description: 'the largest gradient entry of the deviance per observation',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         sigma2: { description: 'the residual variance at the current covariance' },
       },
       tensors: { theta: { role: 'param', description: 'the relative covariance factor parameters', shape: [m] } },

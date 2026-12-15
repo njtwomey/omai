@@ -348,11 +348,15 @@ export type GradientPath = 'solver/lr'
  * (`defineContract({ ...solverContract, 'model/loss': scalar() })`) and the method's paths include {@link SolverPath}.
  */
 export const solverContract: Contract<unknown, SolverPath> = defineContract({
-  'solver/objective': scalar({ description: 'the objective at the iterate' }),
+  'solver/objective': scalar({ description: 'the objective at the iterate', quantity: 'objective' }),
   'solver/gradNorm': scalar({
     description: 'the Euclidean norm of the gradient at the iterate (the solvers stop on its infinity norm, `gradTol`)',
+    quantity: 'stationarity',
   }),
-  'solver/step': scalar({ description: 'the length of the last step (or trust radius, as the solver calls it)' }),
+  'solver/step': scalar({
+    description: 'the length of the last step (or trust radius, as the solver calls it)',
+    quantity: 'step',
+  }),
 })
 
 /** The path only the `gradient` mode logs, for the contract of a method that can take it. */

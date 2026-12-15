@@ -314,7 +314,7 @@ export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions
     },
     schema: channels({
       metrics: {
-        incumbent: { description: 'best integer objective found', direction: 'lower' },
+        incumbent: { description: 'best integer objective found', direction: 'lower', quantity: 'objective' },
         bound: { description: 'best bound on the optimum over open nodes' },
         gap: { description: 'relative gap between incumbent and bound' },
         open: { description: 'open nodes' },
@@ -639,7 +639,7 @@ export function knapsackAlgorithm(
     config: { items: n, capacity },
     schema: channels({
       metrics: {
-        incumbent: { description: 'best value found', direction: 'higher' },
+        incumbent: { description: 'best value found', direction: 'higher', quantity: 'objective' },
         open: { description: 'open nodes' },
         bound: { description: 'fractional (Dantzig) bound at the last node' },
       },

@@ -114,6 +114,11 @@ export interface RunEvent {
   readonly version: string
   readonly config: Json
   readonly parent?: string
+  /**
+   * The channels the algorithm declared (its `TraceSchema` as JSON): each metric with its description, and where it has
+   * them its unit, direction and `quantity`. A tape recorded before quantities existed has none; `metricsOfQuantity`
+   * reads them.
+   */
   readonly channels?: Json
 }
 

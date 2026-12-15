@@ -147,9 +147,9 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
     config: { tol },
     schema: channels({
       metrics: {
-        objective: { description: 'objective value', direction: 'lower' },
+        objective: { description: 'objective value', direction: 'lower', quantity: 'objective' },
         workingSet: { description: 'size of the working set' },
-        step: { description: 'step length along the subproblem direction' },
+        step: { description: 'step length along the subproblem direction', quantity: 'step' },
       },
       tensors: { x: { role: 'param', description: 'current iterate' } },
       messages: { workingSet: { description: 'a row added to (blocking) or removed from the working set' } },

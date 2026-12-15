@@ -252,8 +252,8 @@ export function tobitAlgorithm(problem: TobitProblem, options: TobitOptions = {}
     } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the mean negative log-likelihood', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: { description: 'the mean negative log-likelihood', direction: 'lower', quantity: 'objective' },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: {
         parameters: {

@@ -70,7 +70,11 @@ export const bayesianOnlineContract: Contract<BayesianOnlineState, BayesianOnlin
     shape: ['weights', 'weights'],
     description: 'the posterior covariance of the weights, row-major',
   }),
-  'blr/log-evidence': scalar({ description: 'log p(y_1..y_t | x_1..x_t): the evidence so far', direction: 'higher' }),
+  'blr/log-evidence': scalar({
+    description: 'log p(y_1..y_t | x_1..x_t): the evidence so far',
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
   'blr/surprise': scalar({
     description: '-log p(y_t | y_1..y_{t-1}): how unlikely the new target was under the belief before it',
     direction: 'lower',

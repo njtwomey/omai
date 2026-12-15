@@ -280,8 +280,12 @@ export function multinomialAlgorithm(
     config: { alpha, fitIntercept: options.fitIntercept ?? true, tol, classes: problem.nClasses, solver } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the penalised mean negative log-likelihood', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: {
+          description: 'the penalised mean negative log-likelihood',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: { coefficients: { role: 'param', description: 'the free coefficients, class by class', shape: [m] } },
     },

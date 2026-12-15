@@ -27,7 +27,7 @@ export function basisMatrix(form: StandardForm, basis: Int32Array, rowIds: Int32
 /** The trace schema of the linear-programming algorithms. */
 export const LP_SCHEMA: TraceSchema = channels({
   metrics: {
-    objective: { description: 'objective value of the current point', direction: 'lower' },
+    objective: { description: 'objective value of the current point', direction: 'lower', quantity: 'objective' },
     phase: { description: 'simplex phase (1 finds a feasible vertex, 2 optimises)' },
     infeasibility: { description: 'phase-1 objective: total artificial infeasibility' },
     primalResidual: { description: 'relative primal residual (interior point)' },

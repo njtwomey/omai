@@ -315,7 +315,7 @@ function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<New
     config: configOf({ ...options, xtol: xtolEach }),
     schema: vectorSchema({
       metrics: {
-        update: { description: 'L1 norm of the last update' },
+        update: { description: 'L1 norm of the last update', quantity: 'change' },
         cgIterations: { description: 'conjugate gradient iterations of the last step' },
       },
       messages: LINE_SEARCH_CHANNEL,

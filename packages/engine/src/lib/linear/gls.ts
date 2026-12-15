@@ -359,7 +359,13 @@ export function glsarAlgorithm(data: LearnData, options: GlsarOptions = {}): Alg
     name: 'glsar',
     config: { order, rtol, maxIter, fitIntercept } as Json,
     schema: channels({
-      metrics: { change: { description: 'the largest relative change of the coefficients', direction: 'lower' } },
+      metrics: {
+        change: {
+          description: 'the largest relative change of the coefficients',
+          direction: 'lower',
+          quantity: 'change',
+        },
+      },
       tensors: {
         rho: { role: 'param', description: 'the AR coefficients', shape: [order] },
         parameters: { role: 'param', description: 'the slopes then the intercept', shape: [p] },
@@ -569,7 +575,9 @@ function fglsAlgorithm(problem: HeteroProblem, tol: number): Algorithm<FglsState
     name: 'fgls',
     config: { tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'the largest change of the mean coefficients', direction: 'lower' } },
+      metrics: {
+        change: { description: 'the largest change of the mean coefficients', direction: 'lower', quantity: 'change' },
+      },
       tensors: {
         parameters: { role: 'param', description: 'the slopes then the intercept', shape: [p] },
         gamma: { role: 'param', description: 'the log-variance coefficients', shape: [q] },
@@ -695,8 +703,9 @@ function heteroMlAlgorithm(
         objective: {
           description: 'the negative log-likelihood per observation, constants dropped',
           direction: 'lower',
+          quantity: 'objective',
         },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: {
         parameters: { role: 'param', description: 'the mean then the log-variance coefficients', shape: [m] },

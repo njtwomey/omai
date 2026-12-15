@@ -236,7 +236,7 @@ export function robustLinearAlgorithm(design: Design, options: RobustLinearOptio
     schema: channels({
       metrics: {
         scale: { description: 'the estimated scale of the errors' },
-        change: { description: 'the largest coefficient change', direction: 'lower' },
+        change: { description: 'the largest coefficient change', direction: 'lower', quantity: 'change' },
         rejected: { description: 'rows with weight zero' },
       },
       tensors: {

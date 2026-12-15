@@ -474,7 +474,8 @@ and every reader of the encyclopedia sees the same numbers.
 ### 3.3 Algorithms and what they record
 
 Every iterative method is an `Algorithm` (`init`, `step`, `done`, `observe`) with a `TraceSchema` declaring the
-channels it can emit: metrics (name, description, unit, direction), tensors (name, role, shape), messages (kind,
+channels it can emit: metrics (name, description, unit, direction, and a `quantity` where the metric is exactly one of a closed set:
+`docs/observability/README.md` 2.8), tensors (name, role, shape), messages (kind,
 payload schema) and episodes. `runAlgorithm` records what a `TracePolicy` asks for: which channels, how often (every
 step, every n, log-spaced, on change, first and last), at what detail (summaries such as norms and histograms, or full
 tensors), with or without gradients, within a size budget. Inner algorithms run as child runs, so traces are
@@ -998,8 +999,9 @@ oracle: jax and torch for derivative values; finite differences in property test
   `Run`; zod schemas.
   The interfaces and the zod schema are joined by a cast (`exactOptionalPropertyTypes`), so `events.test.ts` is what
   keeps them one vocabulary: it fails when a field, a kind, a status or a role is on one side only.
-- `schema.ts`: `TraceSchema` (declared channels with descriptions, units and directions; tensor roles and shapes with
-  named sizes; message payload fields), `channels` builder, `schemaToJson`, `validateAgainstSchema`.
+- `schema.ts`: `TraceSchema` (declared channels with descriptions, units, directions and an optional `quantity`, one of the
+  closed `MetricQuantity` set: `objective`, `stationarity`, `step`, `change`, `evaluations`, `evidence`; tensor roles and shapes
+  with named sizes; message payload fields), `channels` builder, `schemaToJson`, `validateAgainstSchema`.
 - `policy.ts`: `TracePolicy` (channel selection, frequency: every n, log-spaced, on change with a tolerance, first and
   last; detail: summary or full; gradients on or off through the `grad` role; event and byte budgets; tensor
   subsampling; checkpoint interval; the `inner` policy of child runs), `policies` presets (`minimal`, `standard`,
@@ -1052,7 +1054,7 @@ oracle: jax and torch for derivative values; finite differences in property test
   `derived`, `event`), subscriptions (`Log` with `every`, `detail`, `args`, `budget` and `keep`: `all`, `last` or the
   most recent n events of the path, checkpoints never among them; `On`; `off`/`defaults`/`all`), path patterns,
   `resolve` (contract and subscription to a policy, per-path schedules and hooks; it rejects a bad `keep`),
-  `contractSchema`. **Typed paths:** a path is a `string` at run time (tapes, saved panel configs, JSON and the render
+  `contractSchema` (a scalar's unit, direction and `quantity` go into the schema). **Typed paths:** a path is a `string` at run time (tapes, saved panel configs, JSON and the render
   layer name paths as data, subscriptions are patterns) and a type parameter `K` (default `string`) at compile time:
   `Contract<S, K>`, `Subscription<K>`, `Method<S, C, K>`, `Algorithm<S, K>`, `StepContext<K>`, `Session<S, C, K>`. With
   `K` a union of literals, `ctx.log`, `ctx.emit` and `ctx.wants` take only those paths (a contract key that is a
@@ -1094,7 +1096,7 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `replay.ts`: `exportRun`, `parseRun`, `replay`, `mergeRuns`, `isRun`.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
-  `diffRuns`.
+  `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
 
 oracle: numpy for `summaries.ts` (moments, norms, `np.histogram`); the rest by unit and property tests
 

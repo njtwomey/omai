@@ -136,9 +136,13 @@ const ardSchema = (d: number): ReturnType<typeof channels> =>
   channels({
     metrics: {
       alpha: { description: 'the noise precision' },
-      change: { description: 'the L1 distance the weights moved this step' },
+      change: { description: 'the L1 distance the weights moved this step', quantity: 'change' },
       active: { description: 'the weights not yet pruned' },
-      logEvidence: { description: "scikit-learn's objective: the log evidence up to a constant", direction: 'higher' },
+      logEvidence: {
+        description: "scikit-learn's objective: the log evidence up to a constant",
+        direction: 'higher',
+        quantity: 'evidence',
+      },
     },
     tensors: {
       coefficients: { role: 'param', description: 'the posterior mean of the weights', shape: [d] },

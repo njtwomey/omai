@@ -7,11 +7,34 @@
 import type { Json, MetricDirection } from '../base/index.ts'
 import type { TensorRole, TraceEvent } from './events.ts'
 
+/**
+ * What a scalar metric is, from a small closed set, so a viewer or a test can ask for "the objective of this run" or
+ * "its stop-test value" of any method without knowing what the method named it (`loss`, `cost`, `objective`, `primal`,
+ * `deviance`...). A metric declares at most one quantity; it is a tag on the declaration, and the metric's name and the
+ * values logged under it are not changed by it. A metric is tagged only where it is exactly the quantity, so a tag
+ * can be relied on; one that is close but not exact (a smooth part, the best so far, a bound, a duality gap) has none.
+ * {@link metricsOfQuantity} lists the names that carry a quantity.
+ *
+ * | quantity | what the metric is |
+ * | --- | --- |
+ * | `objective` | the value of what the method minimises or maximises at its iterate: a loss, a penalised likelihood, a deviance, a cost |
+ * | `stationarity` | how far the iterate is from a stationary point by the method's first-order stop test: the norm of the gradient (the norm is named in the description), of the projected gradient, or the largest KKT violation; not a constraint violation or a duality gap |
+ * | `step` | the size of the step the method takes: the length of the accepted step, or what the method calls its step where it has no such length (a trust radius, a simplex size; the description says which) |
+ * | `change` | how much the iterate, or the objective, changed since the previous step, as the stop test of a fixed-point or coordinate method reads it |
+ * | `evaluations` | how many evaluations of the objective (or of its gradient) the run has used so far |
+ * | `evidence` | the log evidence (the log marginal likelihood, or a bound on it) of the model given the data seen |
+ *
+ * @concept tracing
+ */
+export type MetricQuantity = 'objective' | 'stationarity' | 'step' | 'change' | 'evaluations' | 'evidence'
+
 /** A metric channel an algorithm can emit. */
 export interface MetricChannel {
   readonly description: string
   readonly unit?: string
   readonly direction?: MetricDirection
+  /** What the metric is, where it is exactly one of the {@link MetricQuantity} set; absent otherwise. */
+  readonly quantity?: MetricQuantity
 }
 
 /**

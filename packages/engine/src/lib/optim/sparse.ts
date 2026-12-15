@@ -806,9 +806,9 @@ export function lassoCoordinateDescentAlgorithm(
     config: { lambda, l2, tol, positive } as Json,
     schema: channels({
       metrics: {
-        objective: { description: 'lasso objective', direction: 'lower' },
+        objective: { description: 'lasso objective', direction: 'lower', quantity: 'objective' },
         gap: { description: 'duality gap' },
-        maxUpdate: { description: 'largest coordinate change in the sweep' },
+        maxUpdate: { description: 'largest coordinate change in the sweep', quantity: 'change' },
       },
       tensors: { x: { role: 'param', description: 'coefficients' } },
     }),
@@ -929,9 +929,9 @@ export function lassoCoordinateDescentGramAlgorithm(
     config: { lambda, l2, tol, positive } as Json,
     schema: channels({
       metrics: {
-        objective: { description: 'lasso objective', direction: 'lower' },
+        objective: { description: 'lasso objective', direction: 'lower', quantity: 'objective' },
         gap: { description: 'duality gap' },
-        maxUpdate: { description: 'largest coordinate change in the sweep' },
+        maxUpdate: { description: 'largest coordinate change in the sweep', quantity: 'change' },
       },
       tensors: { x: { role: 'param', description: 'coefficients' } },
     }),

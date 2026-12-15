@@ -449,8 +449,8 @@ export function irlsAlgorithm(problem: GlmDesignProblem, options: SolveOptions =
     config: inner.config,
     schema: channels({
       metrics: {
-        objective: { description: 'penalised deviance / (2 sum w)', direction: 'lower' },
-        change: { description: 'largest coefficient change, relative' },
+        objective: { description: 'penalised deviance / (2 sum w)', direction: 'lower', quantity: 'objective' },
+        change: { description: 'largest coefficient change, relative', quantity: 'change' },
         halvings: { description: 'step halvings' },
       },
       tensors: { coef: { role: 'param', description: 'coefficients' } },
@@ -489,8 +489,8 @@ function elasticNetIrlsAlgorithm(problem: GlmDesignProblem, options: SolveOption
     } as Json,
     schema: channels({
       metrics: {
-        objective: { description: 'penalised deviance / (2 sum w)', direction: 'lower' },
-        change: { description: 'largest coefficient change, relative' },
+        objective: { description: 'penalised deviance / (2 sum w)', direction: 'lower', quantity: 'objective' },
+        change: { description: 'largest coefficient change, relative', quantity: 'change' },
         halvings: { description: 'step halvings' },
       },
       tensors: { coef: { role: 'param', description: 'coefficients' } },

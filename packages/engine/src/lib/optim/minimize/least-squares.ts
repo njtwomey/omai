@@ -16,7 +16,7 @@ import {
   toFlat,
   type Value,
 } from '../../tensor/index.ts'
-import type { Algorithm } from '../../trace/index.ts'
+import type { Algorithm, MetricChannel } from '../../trace/index.ts'
 import { backtracking, type LineSearch, type LineSearchResult } from '../line-search.ts'
 import { jtv, lstsqSvd, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
 import type { VectorState } from './_shared.ts'
@@ -83,8 +83,8 @@ export interface LeastSquaresResult extends MinimizeResult {
   readonly activeMask: readonly number[]
 }
 
-const SCHEMA_EXTRA = {
-  metrics: { cost: { description: 'half the sum of squared residuals' } },
+const SCHEMA_EXTRA: { readonly metrics: Readonly<Record<string, MetricChannel>> } = {
+  metrics: { cost: { description: 'half the sum of squared residuals', quantity: 'objective' } },
 }
 
 /** Options of {@link gaussNewton}. */

@@ -139,10 +139,14 @@ export function linearSvrDualCdAlgorithm(
     config: { n, d, C, loss, epsilon, tol, weighted: weights !== undefined } as Json,
     schema: channels({
       metrics: {
-        primal: { description: 'primal objective at the current weights', direction: 'lower' },
+        primal: { description: 'primal objective at the current weights', direction: 'lower', quantity: 'objective' },
         dual: { description: 'dual objective', direction: 'higher' },
         gap: { description: 'primal minus dual, at least zero', direction: 'lower' },
-        violation: { description: 'largest projected gradient of the sweep', direction: 'lower' },
+        violation: {
+          description: 'largest projected gradient of the sweep',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
       },
       tensors: { w: { role: 'param', description: 'the primal weights (then the scaled intercept)' } },
     }),

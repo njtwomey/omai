@@ -143,7 +143,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
     name: 'bfgs',
     config: configOf({ ...options, gradTol: gtol, xrtol }),
     schema: vectorSchema({
-      metrics: { alpha: { description: 'accepted step length along the direction' } },
+      metrics: { alpha: { description: 'accepted step length along the direction', quantity: 'step' } },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },
     }),
     init: () => {
@@ -396,7 +396,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
     config: configOf({ ...options, gradTol: gtol, ftol }),
     schema: vectorSchema({
       metrics: {
-        alpha: { description: 'accepted step length along the direction' },
+        alpha: { description: 'accepted step length along the direction', quantity: 'step' },
         pairs: { description: 'curvature pairs held' },
       },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },

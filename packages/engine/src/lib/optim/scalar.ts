@@ -291,7 +291,7 @@ export type ScalarMethod = (f: ScalarFunction, options?: ScalarOptions) => Scala
 
 const SCHEMA = channels({
   metrics: {
-    loss: { description: 'f at the best point', direction: 'lower' },
+    loss: { description: 'f at the best point', direction: 'lower', quantity: 'objective' },
     x: { description: 'best point' },
     width: { description: 'width of the interval of uncertainty' },
   },
