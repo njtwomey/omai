@@ -11,17 +11,17 @@ export const exemptions: ObservableExemptions = {
   rules: [
     {
       rule: 'R1.never-emitted',
-      why: 'L-F04: declared and never emitted (O-F06)',
+      why: 'L-F06: declared and never emitted (O-F06)',
       cases: ['labelPowerset', 'rfe', 'streamActiveLearningAlgorithm'],
     },
     {
       rule: 'R1.schema',
-      why: 'L-F05: the method emits events and declares no schema or contract (O-F12)',
+      why: 'L-F04: the method emits events and declares no schema or contract (O-F12)',
       cases: ['positionBasedAlgorithm', 'dbnAlgorithm'],
     },
     {
       rule: 'R1.undeclared',
-      why: 'L-F05: emitted and undeclared (O-F12)',
+      why: 'L-F04: emitted and undeclared, the schema and the contract each declaring one of two name sets (O-F12)',
       cases: [
         'adaptiveConformalAlgorithm',
         'streamActiveLearningAlgorithm',
@@ -34,7 +34,7 @@ export const exemptions: ObservableExemptions = {
     },
     {
       rule: 'R2.description',
-      why: 'L-F03: a path has no description (O-F09)',
+      why: 'L-F07: a path has no description (O-F09)',
       cases: [
         'mlpClassifier',
         'mlpRegressor',
@@ -95,7 +95,7 @@ export const exemptions: ObservableExemptions = {
     },
     {
       rule: 'R3.objective',
-      why: 'L-F06: no metric carries the quantity objective (O-F02)',
+      why: 'L-F05: no metric carries the quantity objective (O-F02)',
       cases: [
         's3vm',
         'labelPropagation',
@@ -107,7 +107,7 @@ export const exemptions: ObservableExemptions = {
     },
     {
       rule: 'R3.stop',
-      why: 'L-F06: no metric carries the quantity stationarity or change (O-F02)',
+      why: 'L-F05: no metric carries the quantity stationarity or change (O-F02)',
       cases: ['s3vm', 'positionBasedAlgorithm', 'dbnAlgorithm'],
     },
     {
@@ -220,7 +220,7 @@ export const exemptions: ObservableExemptions = {
     },
     {
       rule: 'R7.failure',
-      why: 'L-F07: the failure fixture does not end diverged or failed with a reason (O-F08)',
+      why: 'L-F03: the failure fixture does not end diverged or failed with a reason (O-F08)',
       cases: ['mcDropoutAlgorithm', 'dpSgdAlgorithm'],
     },
   ],
