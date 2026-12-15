@@ -7,24 +7,33 @@
       "name": "bfgs",
       "seed": null,
       "version": "0.1.17",
-      "config": {},
+      "config": {
+        "gradTol": 0.00001,
+        "xrtol": 0,
+        "maxIterations": 400
+      },
       "channels": {
         "metrics": {
           "loss": {
             "description": "objective value",
-            "direction": "lower"
+            "direction": "lower",
+            "quantity": "objective"
           },
           "gradNorm": {
-            "description": "infinity norm of the gradient"
+            "description": "infinity norm of the gradient",
+            "quantity": "stationarity"
           },
           "step": {
-            "description": "length of the last accepted step"
+            "description": "length of the last accepted step",
+            "quantity": "step"
           },
           "nfev": {
-            "description": "objective evaluations so far"
+            "description": "objective evaluations so far",
+            "quantity": "evaluations"
           },
           "alpha": {
-            "description": "accepted step length along the direction"
+            "description": "accepted step length along the direction",
+            "quantity": "step"
           }
         },
         "tensors": {
@@ -339,8 +348,11 @@
         "gradNorm": 9.717762433654489e-8,
         "step": 0.0000024265465892735576,
         "nfev": 25,
-        "alpha": 1
-      }
+        "alpha": 1,
+        "stopValue": 9.717762433654489e-8,
+        "stopTolerance": 0.00001
+      },
+      "reason": "gradient norm below tolerance (9.72e-8 against 0.00001)"
     }
   ]
 }

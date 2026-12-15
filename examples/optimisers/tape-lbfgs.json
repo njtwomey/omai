@@ -7,24 +7,33 @@
       "name": "lbfgs",
       "seed": null,
       "version": "0.1.17",
-      "config": {},
+      "config": {
+        "gradTol": 0.00001,
+        "ftol": 2.220446049250313e-9,
+        "maxIterations": 15000
+      },
       "channels": {
         "metrics": {
           "loss": {
             "description": "objective value",
-            "direction": "lower"
+            "direction": "lower",
+            "quantity": "objective"
           },
           "gradNorm": {
-            "description": "infinity norm of the gradient"
+            "description": "infinity norm of the gradient",
+            "quantity": "stationarity"
           },
           "step": {
-            "description": "length of the last accepted step"
+            "description": "length of the last accepted step",
+            "quantity": "step"
           },
           "nfev": {
-            "description": "objective evaluations so far"
+            "description": "objective evaluations so far",
+            "quantity": "evaluations"
           },
           "alpha": {
-            "description": "accepted step length along the direction"
+            "description": "accepted step length along the direction",
+            "quantity": "step"
           },
           "pairs": {
             "description": "curvature pairs held"
@@ -408,8 +417,11 @@
         "step": 0.000004223910182891005,
         "nfev": 26,
         "alpha": 1,
-        "pairs": 10
-      }
+        "pairs": 10,
+        "stopValue": 1.0238003064209818e-7,
+        "stopTolerance": 0.00001
+      },
+      "reason": "gradient norm below tolerance (1.02e-7 against 0.00001)"
     }
   ]
 }

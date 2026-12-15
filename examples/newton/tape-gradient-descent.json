@@ -14,10 +14,12 @@
       "channels": {
         "metrics": {
           "loss": {
-            "description": "objective value"
+            "description": "objective value",
+            "quantity": "objective"
           },
           "gradNorm": {
-            "description": "global Euclidean norm of the gradient over all leaves (what `gradTol` is compared with)"
+            "description": "global Euclidean norm of the gradient over all leaves (what `gradTol` is compared with)",
+            "quantity": "stationarity"
           }
         },
         "tensors": {
@@ -1263,7 +1265,8 @@
       "summary": {
         "loss": 1.6922812300475507,
         "gradNorm": 2.236856701848336
-      }
+      },
+      "reason": "maximum number of iterations (60) reached"
     }
   ]
 }

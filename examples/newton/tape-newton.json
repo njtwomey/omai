@@ -7,21 +7,28 @@
       "name": "newton",
       "seed": null,
       "version": "0.1.17",
-      "config": {},
+      "config": {
+        "gradTol": 0.00001,
+        "maxIterations": 400
+      },
       "channels": {
         "metrics": {
           "loss": {
             "description": "objective value",
-            "direction": "lower"
+            "direction": "lower",
+            "quantity": "objective"
           },
           "gradNorm": {
-            "description": "infinity norm of the gradient"
+            "description": "infinity norm of the gradient",
+            "quantity": "stationarity"
           },
           "step": {
-            "description": "length of the last accepted step"
+            "description": "length of the last accepted step",
+            "quantity": "step"
           },
           "nfev": {
-            "description": "objective evaluations so far"
+            "description": "objective evaluations so far",
+            "quantity": "evaluations"
           },
           "tau": {
             "description": "multiple of the identity added to the Hessian"
@@ -537,8 +544,11 @@
         "gradNorm": 1.6350976394710102e-7,
         "step": 0.00014708553081187157,
         "nfev": 15,
-        "tau": 0
-      }
+        "tau": 0,
+        "stopValue": 1.6350976394710102e-7,
+        "stopTolerance": 0.00001
+      },
+      "reason": "gradient norm below tolerance (1.64e-7 against 0.00001)"
     }
   ]
 }
