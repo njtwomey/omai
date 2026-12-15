@@ -496,6 +496,7 @@ export function expertsAlgorithm<S>(
       }
     },
     done: (s) => (s.t >= rounds ? 'completed' : undefined),
+    reason: (s) => (s.t >= rounds ? `all ${rounds} rounds played` : undefined),
     observe: (s) => {
       const best = minOf(s.expertLosses)
       return {
@@ -674,6 +675,7 @@ export function exp4Algorithm(
       }
     },
     done: (s) => (s.t >= rounds ? 'completed' : undefined),
+    reason: (s) => (s.t >= rounds ? `all ${rounds} rounds played` : undefined),
     observe: (s) => {
       // The best expert's cumulative expected loss: sum_t sum_k xi_i(k) l_k(t).
       let best = Number.POSITIVE_INFINITY

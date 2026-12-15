@@ -15,6 +15,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import type { Bounds } from './objective.ts'
@@ -169,6 +170,7 @@ export function hookeJeevesAlgorithm(
       return decide({ ...s, nfev, step: 0, steps: Float64Array.from(s.steps, (v) => v * shrink), move: 'shrink' })
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => {
       let largest = 0
       for (const v of s.steps) largest = Math.max(largest, v)
@@ -340,6 +342,7 @@ export function compassSearchAlgorithm(
       return decide({ ...s, nfev, step: 0, mesh: s.mesh * contraction, success: false })
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { mesh: s.mesh } }),
   }
 }

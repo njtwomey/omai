@@ -29,6 +29,7 @@ import {
   runVectorState,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import { type Constraint, constraintSet } from './constrained.ts'
@@ -156,7 +157,7 @@ export function penaltyMethodAlgorithm(
     }
   return {
     name: 'penaltyMethod',
-    config: configOf(options),
+    config: configOf({ ...options, tol }),
     schema: OUTER_SCHEMA,
     init: () => {
       const x = Float64Array.from(obj.x0)
@@ -198,11 +199,19 @@ export function penaltyMethodAlgorithm(
         multipliers: mult,
         innerSteps: r.steps,
         ...(vio <= tol
-          ? { stop: { status: 'converged' as const, message: 'constraint violation below tolerance' } }
+          ? {
+              stop: {
+                status: 'converged' as const,
+                message: 'constraint violation below tolerance',
+                value: vio,
+                tolerance: tol,
+              },
+            }
           : {}),
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: observeOuter,
   }
 }
@@ -284,7 +293,7 @@ export function barrierMethodAlgorithm(
     }
   return {
     name: 'barrierMethod',
-    config: configOf(options),
+    config: configOf({ ...options, tol }),
     schema: OUTER_SCHEMA,
     init: () => {
       const x = Float64Array.from(obj.x0)
@@ -323,10 +332,20 @@ export function barrierMethodAlgorithm(
         violation: gap,
         multipliers: c.map((cj) => 1 / (s.mu * cj)),
         innerSteps: r.steps,
-        ...(gap <= tol ? { stop: { status: 'converged' as const, message: 'duality-gap bound below tolerance' } } : {}),
+        ...(gap <= tol
+          ? {
+              stop: {
+                status: 'converged' as const,
+                message: 'duality-gap bound below tolerance',
+                value: gap,
+                tolerance: tol,
+              },
+            }
+          : {}),
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: observeOuter,
   }
 }
@@ -398,7 +417,7 @@ export function augmentedLagrangianAlgorithm(
     }
   return {
     name: 'augmentedLagrangian',
-    config: configOf(options),
+    config: configOf({ ...options, tol }),
     schema: OUTER_SCHEMA,
     init: () => {
       const x = Float64Array.from(obj.x0)
@@ -450,11 +469,19 @@ export function augmentedLagrangianAlgorithm(
         multipliers: mult,
         innerSteps: r.steps,
         ...(vio <= tol && dnrm2(daxpy(-1, s.x, r.x)) <= Math.sqrt(tol) * (1 + dnrm2(r.x))
-          ? { stop: { status: 'converged' as const, message: 'constraint violation below tolerance' } }
+          ? {
+              stop: {
+                status: 'converged' as const,
+                message: 'constraint violation below tolerance',
+                value: vio,
+                tolerance: tol,
+              },
+            }
           : {}),
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: observeOuter,
   }
 }

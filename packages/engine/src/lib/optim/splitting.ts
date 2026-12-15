@@ -11,7 +11,15 @@ import { key, normal } from '../random/index.ts'
 import { asTensor, fromStorage, item, primalOf, type TensorLike, type Value } from '../tensor/index.ts'
 import { type Algorithm, runAlgorithm } from '../trace/index.ts'
 import { flatOf } from './_vector.ts'
-import { configOf, observeVector, runVector, type VectorState, vectorDone, vectorSchema } from './minimize/_shared.ts'
+import {
+  configOf,
+  observeVector,
+  runVector,
+  type VectorState,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './minimize/_shared.ts'
 import {
   flatObjective,
   infNorm,
@@ -195,6 +203,7 @@ export function proximalGradientAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { smooth: s.fx, momentum: s.tk, trials: s.trials } }),
   }
 }
@@ -399,7 +408,12 @@ export function chambollePockAlgorithm(
       const xBar = Float64Array.from(x, (e, i) => e + theta * (e - (s.x[i] ?? 0)))
       const stop =
         Math.max(primalResidual, dualResidual) <= tol
-          ? ({ status: 'converged', message: 'primal and dual residuals below tolerance' } as const)
+          ? ({
+              status: 'converged',
+              message: 'primal and dual residuals below tolerance',
+              value: Math.max(primalResidual, dualResidual),
+              tolerance: tol,
+            } as const)
           : undefined
       return {
         x,
@@ -417,6 +431,7 @@ export function chambollePockAlgorithm(
       }
     },
     done: (s) => (s.stop !== undefined ? s.stop.status : undefined),
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { primalResidual: s.primalResidual, dualResidual: s.dualResidual },

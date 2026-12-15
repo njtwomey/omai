@@ -23,7 +23,15 @@ import {
 } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { flatOf } from '../_vector.ts'
-import { configOf, observeVector, runVector, type VectorState, vectorDone, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  observeVector,
+  runVector,
+  type VectorState,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import { minimize } from './minimizer.ts'
 import {
   flatObjective,
@@ -121,7 +129,7 @@ export function subgradientAlgorithm(
     project === undefined ? x : flatOf(project(obj.unravel(x) as Value))
   return {
     name: 'subgradient',
-    config: configOf({ ...options, stepRule: typeof rule === 'string' ? rule : 'custom' }),
+    config: configOf({ ...options, tol, stepRule: typeof rule === 'string' ? rule : 'custom' }),
     schema: vectorSchema({ metrics: { best: { description: 'best objective so far', direction: 'lower' } } }),
     init: () => {
       const x = projected(Float64Array.from(obj.x0))
@@ -154,6 +162,7 @@ export function subgradientAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { best: s.bestValue } }),
   }
 }
@@ -310,7 +319,7 @@ export function mirrorDescentAlgorithm(
   const tol = options.tol ?? 0
   return {
     name: 'mirrorDescent',
-    config: configOf({ ...options, mirror: mirror.name, stepRule: typeof rule === 'string' ? rule : 'custom' }),
+    config: configOf({ ...options, tol, mirror: mirror.name, stepRule: typeof rule === 'string' ? rule : 'custom' }),
     schema: vectorSchema({ metrics: { best: { description: 'best objective so far', direction: 'lower' } } }),
     init: () => {
       const x = Float64Array.from(obj.x0)
@@ -355,6 +364,7 @@ export function mirrorDescentAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { best: s.bestValue } }),
   }
 }
@@ -549,6 +559,7 @@ export function dualAscentAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { violation: s.violation, dual: s.dualValue },

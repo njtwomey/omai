@@ -7,7 +7,7 @@
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { type Algorithm, runStatusOf } from '../trace/index.ts'
 import { LP_SCHEMA, lpConfig } from './_lp.ts'
-import { type Dense, matVec, solveSpd } from './_programming.ts'
+import { type Dense, matVec, programmingReason, solveSpd } from './_programming.ts'
 import {
   fromStandard,
   type LinprogOptions,
@@ -281,6 +281,7 @@ export function lpInteriorPointAlgorithm(
       return { ...next, solution: solutionOf(next, 'iteration limit'), finished: false }
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
+    reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
     observe: (s) => {
       const last = s.path[s.path.length - 1]
       return {

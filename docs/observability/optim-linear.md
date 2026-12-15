@@ -424,6 +424,13 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   once, at the end.
 - **Searched.** `rg reason packages/engine/src/lib/trace` finds only the two `stop(reason)` signatures above; no existing field to reuse.
   The `failure-convention.md` vocabulary (five statuses) is kept; this adds the reason beside it.
+- **Status (2026-12-15, branch `agent-o1a-reason`).** Done: `EndEvent.reason`; `Algorithm.reason(state, t, status)` (a string or a
+  `StopReason` with `stopValue` and `stopTolerance`, which join the end summary under those two names); the runner words a budget end
+  and a non-finite end itself; a hook's `stop(reason)` and a session's `stop()` keep their words; the vector family through
+  `vectorReason` (one adapter in `_shared.ts`) and its `config` now holds the tolerances in force and `maxIterations`; the programming
+  solvers, the online learners, the pursuits, the bracket and line-search algorithms give theirs. Left: the converged-only algorithms
+  with a plain tolerance test (dictionary learning, transport, the SMO and dual coordinate solvers, most of `lib/linear`), which
+  say nothing for a converged run; `runAnytime`'s own `run.end`; the viewers (`omai-render`) do not show the reason yet.
 
 ### O-F02. One quantity, many names; the same name for two quantities (C2, S1, S2, S3, S5)
 

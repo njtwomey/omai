@@ -16,6 +16,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import type { Bounds } from './objective.ts'
@@ -237,6 +238,7 @@ export function particleSwarmAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => {
       const centroid = new Float64Array(n)
       for (const p of s.positions) for (let i = 0; i < n; i++) centroid[i] = (centroid[i] ?? 0) + (p[i] ?? 0) / size

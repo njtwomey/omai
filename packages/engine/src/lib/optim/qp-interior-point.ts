@@ -193,6 +193,7 @@ export function qpInteriorPointAlgorithm(qp: QpArrays, options: QpOptions = {}):
       return make(step(x, next.dx), step(s, next.ds), step(z, next.dz), step(y, next.dy), st.iterations + 1)
     },
     done: (st) => (st.finished ? (st.solution.status === 'optimal' ? 'converged' : 'diverged') : undefined),
+    reason: (st) => (st.finished && st.solution.status !== 'optimal' ? 'dual residual not finite' : undefined),
     observe: (st) => ({
       metrics: {
         objective: st.solution.fun,

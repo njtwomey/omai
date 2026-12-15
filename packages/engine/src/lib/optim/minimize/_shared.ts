@@ -8,9 +8,12 @@ import {
   type MessageChannel,
   type MetricChannel,
   type Observation,
+  type RunStatus,
   runAlgorithm,
+  type StopReason,
   type TensorChannel,
   type TraceSchema,
+  toleranceStop,
 } from '../../trace/index.ts'
 import type { LineSearchResult } from '../line-search.ts'
 import { type FlatObjective, infNorm, type MinimizeResult, type VectorMethodOptions } from './objective.ts'
@@ -26,8 +29,26 @@ export interface VectorState {
   readonly nhev: number
   /** The last accepted step length (or trust radius, or simplex size: what the method calls its step). */
   readonly step: number
-  /** Set when the method has decided to stop. */
-  readonly stop?: { readonly status: 'converged' | 'failed' | 'diverged'; readonly message: string }
+  /**
+   * Set when the method has decided to stop. `message` says why (it is `MinimizeResult.message` and the `reason` of the
+   * end event); `value` and `tolerance` are the stop test's value and the tolerance it met, for a method whose test is
+   * one (the end summary's `stopValue` and `stopTolerance`).
+   */
+  readonly stop?: {
+    readonly status: 'converged' | 'failed' | 'diverged'
+    readonly message: string
+    readonly value?: number
+    readonly tolerance?: number
+  }
+}
+
+/** The stop of a method whose gradient test passed: the infinity norm of the gradient at or below its tolerance. */
+export function gradientStop(
+  grad: ArrayLike<number>,
+  tolerance: number,
+  message = 'gradient norm below tolerance',
+): NonNullable<VectorState['stop']> {
+  return { status: 'converged', message, value: infNorm(grad), tolerance }
 }
 
 /** The schema of a vector method: loss, gradient norm and step, the iterate and gradient, plus extra channels. */
@@ -124,6 +145,21 @@ export function vectorDone(s: VectorState): 'converged' | 'failed' | 'diverged' 
   return Number.isFinite(s.value) ? undefined : 'diverged'
 }
 
+/**
+ * The `reason` shared by the vector methods, asked once when a run ends: the message of the stop the method decided on
+ * (with the stop test's value and tolerance when it gave them), or the non-finite objective that diverged the run. A
+ * run that ran out of iterations has none of its own: the runner says so.
+ */
+export function vectorReason(s: VectorState, _t: number, status: RunStatus): string | StopReason | undefined {
+  const stop = s.stop
+  if (stop !== undefined) {
+    return stop.value === undefined || stop.tolerance === undefined
+      ? stop.message
+      : toleranceStop(stop.message, stop.value, stop.tolerance)
+  }
+  return status === 'diverged' ? `non-finite objective (${s.value})` : undefined
+}
+
 /** Run a vector method and shape its final state as a MinimizeResult. */
 export function runVector<S extends VectorState>(
   algorithm: Algorithm<S>,
@@ -142,7 +178,10 @@ export function runVectorState<S extends VectorState>(
   defaultIterations: number,
 ): { readonly result: MinimizeResult; readonly state: S } {
   const { maxIterations, gradTol: _g, gradTolRel: _r, ...run } = options
-  const out = runAlgorithm(algorithm, { ...run, maxSteps: maxIterations ?? defaultIterations })
+  const budget = maxIterations ?? defaultIterations
+  // The run event carries the budget in force as well as the options the method resolved itself.
+  const configured = { ...algorithm, config: { ...(algorithm.config as Record<string, Json>), maxIterations: budget } }
+  const out = runAlgorithm(configured, { ...run, maxSteps: budget })
   const s = out.state
   const hasGrad = s.grad.length > 0
   const result: MinimizeResult = {

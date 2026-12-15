@@ -8,6 +8,7 @@ import { ddot, dgesv } from '../numerics/linalg/index.ts'
 import { type Algorithm, runStatusOf } from '../trace/index.ts'
 import { rethrowUnless } from './_catch.ts'
 import { basisDuals, LP_SCHEMA, lpConfig } from './_lp.ts'
+import { programmingReason } from './_programming.ts'
 import {
   fromStandard,
   type LinprogOptions,
@@ -409,6 +410,7 @@ export function simplexAlgorithm(form: StandardForm, options: LinprogOptions = {
       return ongoing({ ...next, path: [...s.path, vertex(next)] })
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
+    reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
     observe: (s) => {
       const width = s.cols + 1
       const last = s.path[s.path.length - 1]

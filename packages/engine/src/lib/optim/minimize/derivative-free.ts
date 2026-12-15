@@ -15,6 +15,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import {
@@ -257,6 +258,7 @@ export function nelderMeadAlgorithm(
       })
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => {
       const { dx, df } = simplexSpread(s.simplex, s.fsim)
       const flat = new Float64Array((n + 1) * n)

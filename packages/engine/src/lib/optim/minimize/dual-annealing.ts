@@ -18,6 +18,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import type { LocalMethod } from './global.ts'
@@ -336,6 +337,7 @@ export function dualAnnealingAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { temperature: s.temperature, current: s.currentValue, restarts: s.restarts },

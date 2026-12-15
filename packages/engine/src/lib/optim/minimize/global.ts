@@ -17,6 +17,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import type { Bounds } from './objective.ts'
@@ -231,6 +232,7 @@ export function simulatedAnnealingAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { temperature: s.temperature, acceptance: s.acceptance, current: s.currentValue },
@@ -427,6 +429,7 @@ export function basinHoppingAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { current: s.currentValue, stepSize: s.stepSize, acceptRate: s.hops === 0 ? 0 : s.accepted / s.hops },

@@ -7,7 +7,7 @@
 import { ddot, dnrm2 } from '../numerics/linalg/index.ts'
 import { toVector } from '../tensor/index.ts'
 import { type Algorithm, channels, runStatusOf } from '../trace/index.ts'
-import { matVec, quadraticValue, solveDense } from './_programming.ts'
+import { matVec, programmingReason, quadraticValue, solveDense } from './_programming.ts'
 import { linprogSimplex } from './linear-programming.ts'
 import type { QpArrays, QpOptions, QpSolution } from './quadratic.ts'
 
@@ -263,6 +263,7 @@ export function qpActiveSetAlgorithm(qp: QpArrays, options: QpOptions = {}): Alg
       }
     },
     done: (s) => (s.finished ? runStatusOf(s.solution.status) : undefined),
+    reason: (s) => (s.finished ? programmingReason(s.solution.status) : undefined),
     observe: (s) => ({
       metrics: {
         objective: s.solution.fun,

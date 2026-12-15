@@ -17,6 +17,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import type { Bounds } from './objective.ts'
@@ -274,6 +275,7 @@ export function powellAlgorithm(f: Objective, x0: Parameters, options: PowellOpt
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => {
       const flat = new Float64Array(n * n)
       for (const [k, d] of s.directions.entries()) flat.set(d, k * n)

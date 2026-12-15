@@ -11,10 +11,12 @@ import {
   CURVATURE_CHANNEL,
   configOf,
   curvatureMessage,
+  gradientStop,
   observeVector,
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import {
@@ -152,7 +154,10 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
   const nonzeros = (x: Float64Array): number => x.reduce((k, v) => k + (v === 0 ? 0 : 1), 0)
   return {
     name: 'owlqn',
-    config: { ...(configOf(options) as Record<string, number>), l1: typeof c === 'number' ? c : -1 },
+    config: {
+      ...(configOf({ ...options, gradTol: gtol, ftol }) as Record<string, number>),
+      l1: typeof c === 'number' ? c : -1,
+    },
     schema: vectorSchema({
       metrics: {
         smoothLoss: { description: 'the smooth part f(x)' },
@@ -182,9 +187,7 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
         nonzeros: nonzeros(obj.x0),
         evaluations: 0,
         alpha: 0,
-        ...(infNorm(pg) <= gtol
-          ? { stop: { status: 'converged' as const, message: 'pseudo-gradient norm below tolerance' } }
-          : {}),
+        ...(infNorm(pg) <= gtol ? { stop: gradientStop(pg, gtol, 'pseudo-gradient norm below tolerance') } : {}),
       }
     },
     step: (st) => {
@@ -242,7 +245,7 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
         history.length > window ? (oldest - next.total) / window / Math.abs(next.total || 1) : Infinity
       const stop =
         infNorm(pgNew) <= gtol
-          ? { status: 'converged' as const, message: 'pseudo-gradient norm below tolerance' }
+          ? gradientStop(pgNew, gtol, 'pseudo-gradient norm below tolerance')
           : improvement < ftol
             ? { status: 'converged' as const, message: 'average relative improvement below ftol' }
             : undefined
@@ -267,6 +270,7 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { smoothLoss: s.smoothValue, nonzeros: s.nonzeros, alpha: s.alpha, evaluations: s.evaluations },

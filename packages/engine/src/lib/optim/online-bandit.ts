@@ -175,6 +175,7 @@ export function banditGradientDescent(losses: readonly OnlineLoss[], options: Ba
       }
     },
     done: (state) => (state.t >= losses.length ? 'completed' : undefined),
+    reason: (state) => (state.t >= losses.length ? `all ${losses.length} rounds played` : undefined),
     observe: (state) => ({
       metrics: {
         loss: state.loss,

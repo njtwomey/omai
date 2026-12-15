@@ -188,6 +188,7 @@ function mapped(inner: Algorithm<unknown>, map: BoxMap): Algorithm<MappedState> 
     init: (k) => wrap(inner.init(k)),
     step: (s, ctx) => wrap(inner.step(s.inner, ctx)),
     ...(inner.done === undefined ? {} : { done: (s, t) => inner.done?.(s.inner, t) }),
+    ...(inner.reason === undefined ? {} : { reason: (s, t, status) => inner.reason?.(s.inner, t, status) }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as MappedState,
   }

@@ -8,7 +8,7 @@ import { OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { jtv, jv, lstsqSvd, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
-import { configOf, observeVector, vectorDone, vectorSchema } from './_shared.ts'
+import { configOf, observeVector, vectorDone, vectorReason, vectorSchema } from './_shared.ts'
 import type { LeastSquaresOptions, LeastSquaresResult, LeastSquaresState, RobustLoss } from './least-squares.ts'
 import {
   type Bounds,
@@ -202,7 +202,7 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
   }
   return {
     name: 'dogbox',
-    config: configOf(options),
+    config: configOf({ ...options, ftol, xtol, gradTol: gtol, maxEvaluations: maxfev }),
     schema: vectorSchema({
       metrics: {
         cost: { description: 'the (robust) cost' },
@@ -243,7 +243,9 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
         activeMask: onBound,
         ratio: Number.NaN,
         projectedGradNorm: pg,
-        ...(pg < gtol ? { stop: { status: 'converged' as const, message: 'gradient norm below gtol' } } : {}),
+        ...(pg < gtol
+          ? { stop: { status: 'converged' as const, message: 'gradient norm below gtol', value: pg, tolerance: gtol } }
+          : {}),
       }
     },
     step: (s) => {
@@ -332,7 +334,7 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
       const pg = projected(mdNew.g, onBound)
       const final =
         pg < gtol
-          ? { status: 'converged' as const, message: 'gradient norm below gtol' }
+          ? { status: 'converged' as const, message: 'gradient norm below gtol', value: pg, tolerance: gtol }
           : (stop ??
             (nfev >= maxfev
               ? { status: 'failed' as const, message: 'maximum number of residual evaluations reached' }
@@ -358,6 +360,7 @@ function dogboxOn(res: FlatResiduals, options: DogboxOptions): Algorithm<DogboxS
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { cost: s.value, delta: s.delta, ratio: s.ratio, projectedGradNorm: s.projectedGradNorm },

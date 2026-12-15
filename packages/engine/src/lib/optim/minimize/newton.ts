@@ -12,6 +12,7 @@ import { backtracking, type LineSearch, type LineSearchResult, lineFunction } fr
 import { wolfe12 } from '../line-search-interval.ts'
 import {
   configOf,
+  gradientStop,
   gradientThreshold,
   LINE_SEARCH_CHANNEL,
   lineSearchMessage,
@@ -19,6 +20,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import {
@@ -146,7 +148,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
   const n = obj.n
   return {
     name: 'newton',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
       metrics: { tau: { description: 'multiple of the identity added to the Hessian' } },
       messages: LINE_SEARCH_CHANNEL,
@@ -162,9 +164,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
         nhev: 0,
         step: 0,
         tau: 0,
-        ...(infNorm(grad) <= gtol
-          ? { stop: { status: 'converged' as const, message: 'gradient norm below tolerance' } }
-          : {}),
+        ...(infNorm(grad) <= gtol ? { stop: gradientStop(grad, gtol) } : {}),
       }
     },
     step: (s) => {
@@ -209,7 +209,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
         tau: dir.tau,
         lineSearch: ls,
         ...(infNorm(grad) <= gtol
-          ? { stop: { status: 'converged' as const, message: 'gradient norm below tolerance' } }
+          ? { stop: gradientStop(grad, gtol) }
           : // An accepted step that leaves the objective and the gradient no better is a step made of rounding: the
             // tolerance is below the noise of the objective, and more steps would only walk to the cap.
             value >= s.value && infNorm(grad) >= infNorm(s.grad)
@@ -224,6 +224,7 @@ function newtonOn(obj: FlatObjective, options: NewtonOptions): Algorithm<NewtonS
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { tau: s.tau },
@@ -303,14 +304,15 @@ export function newtonCgAlgorithm(
 
 function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<NewtonCgState> {
   const n = obj.n
-  const xtol = n * (options.xtol ?? 1e-5)
+  const xtolEach = options.xtol ?? 1e-5
+  const xtol = n * xtolEach
   const cgMax = 20 * n
   const search = wolfe12({ c1: options.c1 ?? 1e-4, c2: options.c2 ?? 0.9 })
   const dense = options.hessian === 'dense'
   const gtol = options.gradTol
   return {
     name: 'newtonCg',
-    config: configOf(options),
+    config: configOf({ ...options, xtol: xtolEach }),
     schema: vectorSchema({
       metrics: {
         update: { description: 'L1 norm of the last update' },
@@ -411,6 +413,7 @@ function newtonCgOn(obj: FlatObjective, options: NewtonCgOptions): Algorithm<New
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { update: s.update, cgIterations: s.cgIterations },

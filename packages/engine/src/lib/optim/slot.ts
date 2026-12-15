@@ -21,6 +21,7 @@ import {
   stateFromJson,
   stateToJson,
   type TraceSchema,
+  toleranceStop,
 } from '../trace/index.ts'
 import { analyticObjective } from './analytic.ts'
 import { infNorm } from './minimize/objective.ts'
@@ -164,6 +165,14 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
       if (status !== undefined) return status
       return infNorm(reached(s).grad) <= spec.tol ? 'converged' : undefined
     },
+    reason: (s, t, status) => {
+      const own = inner.reason?.(s.solver, t, status)
+      if (own !== undefined) return own
+      const gradNorm = infNorm(reached(s).grad)
+      return status === 'converged' && gradNorm <= spec.tol
+        ? toleranceStop('gradient norm below tolerance', gradNorm, spec.tol)
+        : undefined
+    },
     observe: (s) => {
       const own = spec.observe(s)
       const r = reached(s)
@@ -291,5 +300,10 @@ export function slotted<S extends { readonly solver: unknown }>(spec: SlottedSpe
       (mode === 'closed-form' ? t >= 1 : infNorm((s.solver as SolverReached).grad) <= spec.tol)
         ? 'converged'
         : undefined,
+    reason: (s, _t, status) => {
+      if (status !== 'converged') return undefined
+      if (mode === 'closed-form') return 'closed-form solution: one step'
+      return toleranceStop('gradient norm below tolerance', infNorm((s.solver as SolverReached).grad), spec.tol)
+    },
   }
 }

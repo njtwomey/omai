@@ -8,7 +8,15 @@ import { daxpy, ddot, dgemv, dnrm2, dscal } from '../../numerics/linalg/index.ts
 import { fromStorage, type Tensor } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { qpActiveSet, qpArrays } from '../quadratic.ts'
-import { configOf, observeVector, runVectorState, type VectorState, vectorDone, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  observeVector,
+  runVectorState,
+  type VectorState,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import { type Constraint, constraintSet } from './constrained.ts'
 import {
   type Bounds,
@@ -167,7 +175,7 @@ export function slsqpAlgorithm(f: Objective, x0: Parameters, options: SlsqpOptio
   }
   return {
     name: 'slsqp',
-    config: configOf(options),
+    config: configOf({ ...options, ftol: acc }),
     schema: vectorSchema({
       metrics: {
         violation: { description: 'largest constraint violation' },
@@ -304,6 +312,7 @@ export function slsqpAlgorithm(f: Objective, x0: Parameters, options: SlsqpOptio
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { violation: s.violation, alpha: s.alpha, merit: merit(s.value, s.eq, s.ineq, s.rho) },

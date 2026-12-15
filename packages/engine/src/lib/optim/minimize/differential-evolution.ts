@@ -11,7 +11,15 @@ import { fromStorage, toFlat, type Value } from '../../tensor/index.ts'
 import type { Algorithm, StepContext } from '../../trace/index.ts'
 import { asPairs, clipInto, constraintValues, finiteBounds } from './_bounds.ts'
 import { defaultLocal } from './_local.ts'
-import { configOf, noParametersResult, observeVector, runVector, type VectorState, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  noParametersResult,
+  observeVector,
+  runVector,
+  type VectorState,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import { cobyla, type InequalityConstraint } from './cobyla.ts'
 import type { LocalMethod } from './global.ts'
 import type { Bounds } from './objective.ts'
@@ -418,6 +426,7 @@ export function differentialEvolutionAlgorithm(
     },
     // Infeasible members have infinite energy, so an infinite best value is not divergence here.
     done: (s) => s.stop?.status,
+    reason: vectorReason,
     observe: (s) => {
       const flat = new Float64Array(members * n)
       for (const [k, p] of s.population.entries()) flat.set(scale(p), k * n)
