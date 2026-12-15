@@ -29,9 +29,10 @@ import { recorder, type Tracer } from './tracer.ts'
  * The kind of a method, which decides which rules apply (see `observableRules`): a `solver` minimises or maximises a
  * function; an `estimator` is a fitted model; a `path` function returns a grid of fits (a regularisation path, a
  * cross-validation sweep); an `online` learner updates on each example it is given; a `bayesian` method keeps a posterior
- * or maximises an evidence.
+ * or maximises an evidence; a `trainer` fits the weights of a neural network by minibatches, and must report its loss and
+ * the global norm of its gradient (rule R3 reads a gradient norm, not a change, as its stop test).
  */
-export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian'
+export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian' | 'trainer'
 
 /** The rules, by the number the audit gave them (`docs/observability/optim-linear.md`, section 7). */
 export type RuleId = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9'
@@ -72,24 +73,46 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
     summary: 'the case runs: building it and running it throw nothing',
     checklist: '-',
     parts: ['case'],
-    kinds: { solver: 'required', estimator: 'required', path: 'required', online: 'required', bayesian: 'required' },
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'required',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
   },
   R1: {
     summary: 'declared equals emitted, on the root run',
     checklist: 'C9',
     parts: ['never-emitted', 'undeclared', 'schema'],
-    kinds: { solver: 'required', estimator: 'required', path: 'optional', online: 'required', bayesian: 'required' },
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'optional',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
   },
   R2: {
     summary:
       'metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet',
     checklist: 'C7',
     parts: ['description', 'direction', 'shape', 'floor'],
-    kinds: { solver: 'required', estimator: 'required', path: 'optional', online: 'required', bayesian: 'required' },
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'optional',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
   },
   R3: {
-    summary: 'the method declares a metric of quantity objective and one of stationarity or change',
-    checklist: 'S1, S2, S6',
+    summary:
+      'the method declares a metric of quantity objective and one of stationarity or change (a trainer: one of stationarity, its gradient norm)',
+    checklist: 'S1, S2, S6, T1, T3',
     parts: ['objective', 'stop'],
     kinds: {
       solver: 'required',
@@ -99,13 +122,21 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
         na: 'an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)',
       },
       bayesian: 'required',
+      trainer: 'required',
     },
   },
   R4: {
     summary: 'the root run ends with a status of the vocabulary and, unless it converged, a reason',
     checklist: 'C5, C6, S10, F1',
     parts: ['end', 'status', 'reason'],
-    kinds: { solver: 'required', estimator: 'required', path: 'required', online: 'required', bayesian: 'required' },
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'required',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
   },
   R5: {
     summary: 'with no tracer, observe is never called',
@@ -117,20 +148,35 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       path: { na: 'a path function has no observe of its own; the algorithms it runs are cases of their own' },
       online: 'required',
       bayesian: 'required',
+      trainer: 'required',
     },
   },
   R6: {
     summary: 'with one path subscribed, no dear derived path is computed',
     checklist: 'C8',
     parts: [],
-    kinds: { solver: 'optional', estimator: 'optional', path: 'optional', online: 'optional', bayesian: 'optional' },
+    kinds: {
+      solver: 'optional',
+      estimator: 'optional',
+      path: 'optional',
+      online: 'optional',
+      bayesian: 'optional',
+      trainer: 'optional',
+    },
   },
   R7: {
     summary:
       'a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason',
     checklist: 'F1, F2',
     parts: ['budget', 'failure'],
-    kinds: { solver: 'required', estimator: 'required', path: 'optional', online: 'required', bayesian: 'required' },
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'optional',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
   },
   R8: {
     summary:
@@ -143,6 +189,7 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       path: { na: 'a path function has no method or contract' },
       online: 'optional',
       bayesian: 'optional',
+      trainer: 'optional',
     },
   },
   R9: {
@@ -150,7 +197,14 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       'completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export',
     checklist: 'all',
     parts: ['index', 'export', 'case'],
-    kinds: { solver: 'required', estimator: 'required', path: 'required', online: 'required', bayesian: 'required' },
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'required',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
   },
 }
 
@@ -307,6 +361,30 @@ export function onlineCase<S, K extends string>(
 }
 
 /**
+ * A case of kind `trainer`: an algorithm that fits the weights of a neural network by minibatches (a training loop, a
+ * meta-learning or adversarial loop). Beside the rules of a solver it must carry a gradient norm: a change of the weights
+ * is not the stop test of a trainer (rule R3).
+ *
+ * @param id - The export it exercises, then `:variant` for another configuration of the same export.
+ * @param make - Builds the algorithm on a small network and a few rows (a fresh one each time).
+ * @param options - Step budget, failure fixture, rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { trainerCase } from 'omai-engine/trace'
+ * const counter = { name: 'count', config: {}, init: () => 0, step: (n: number) => n + 1 }
+ * trainerCase('count', () => counter, { steps: 3 }).kind // => 'trainer'
+ * ```
+ */
+export function trainerCase<S, K extends string>(
+  id: string,
+  make: () => Algorithm<S, K>,
+  options: CaseOptions = {},
+): ObservableCase {
+  return algorithmCase('trainer', id, make, options)
+}
+
+/**
  * A case of kind `bayesian`: an algorithm that keeps a posterior or maximises an evidence (the evidence counts as its
  * objective in rule R3).
  *
@@ -400,7 +478,7 @@ export function contractCase<S, K extends string>(
  * @param make - Builds the estimator, with its configuration.
  * @param data - The dataset it is fitted on.
  * @param options - Step budget, failure fixture, rules that do not apply; `plain`, why the estimator has only `fit`; and
- *   `kind`, the checklist its rules are those of (default `estimator`; `online` and `bayesian` for estimators of those kinds).
+ *   `kind`, the checklist its rules are those of (default `estimator`; `online`, `bayesian` and `trainer` for estimators of those kinds).
  * @returns The case.
  * @example
  * ```ts
@@ -413,7 +491,10 @@ export function estimatorCase<D>(
   id: string,
   make: () => EstimatorLike<D>,
   data: D,
-  options: CaseOptions & { readonly plain?: string; readonly kind?: 'estimator' | 'online' | 'bayesian' } = {},
+  options: CaseOptions & {
+    readonly plain?: string
+    readonly kind?: 'estimator' | 'online' | 'bayesian' | 'trainer'
+  } = {},
 ): ObservableCase {
   return caseOf(
     id,
@@ -680,7 +761,10 @@ function quantityProblems(kind: ObservableKind, schema: TraceSchema): string[] {
   const evidence = kind === 'bayesian' && has('evidence')
   if (!has('objective') && !evidence)
     problems.push(`R3.objective: no metric has the quantity objective${kind === 'bayesian' ? ' or evidence' : ''}`)
-  if (!has('stationarity') && !has('change'))
+  if (kind === 'trainer') {
+    if (!has('stationarity'))
+      problems.push('R3.stop: a trainer has no metric with the quantity stationarity (its gradient norm)')
+  } else if (!has('stationarity') && !has('change'))
     problems.push('R3.stop: no metric has the quantity stationarity or change')
   return problems
 }
