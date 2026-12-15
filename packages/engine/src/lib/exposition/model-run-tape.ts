@@ -5,7 +5,8 @@
  * `nodeStateOf` and `nodeStatesOfRows` read one marginal or the rows of a posterior summary. It reads only the
  * documented paths: the message passing paths `mp/marginals`, `mp/message`, `mp/snapshot`, `mp/change`, `mp/evidence`,
  * `mp/elbo`, `mp/improper`, `mp/skipped` and the `<method>/snapshot` posterior JSON of the sampling and variational
- * methods (per-site rows with mean, sd, interval, R-hat and ESS), under any prefix or none.
+ * methods (per-site rows with mean, sd, interval, R-hat and ESS), under any prefix or none; and the metrics that the
+ * run's schema tags with a quantity (`loss` as the objective, `gradNorm` as the stationarity), whatever they are called.
  */
 
 import type { Json } from '../base/index.ts'
@@ -17,6 +18,7 @@ import {
   type ModelRunStep,
   modelRun,
   type NodeState,
+  type SeriesQuantity,
 } from './model-run.ts'
 
 /** The part of a tape event this reads: a `Run`'s events have these fields, so a tape can be handed over as it is. */
@@ -31,6 +33,9 @@ export interface TapeEventLike {
   readonly payload?: unknown
   readonly frame?: unknown
   readonly status?: string
+  /** A `run` event's parent run, and the schema it recorded (the quantities its metrics carry are read from it). */
+  readonly parent?: string
+  readonly channels?: Json
   /** A tensor event's values (row-major), or its summary when the values were not kept. */
   readonly values?: readonly number[]
   readonly summary?: { readonly mean?: number }
@@ -59,9 +64,36 @@ export interface ModelRunOptions {
   readonly method?: string
 }
 
+/** The quantities a convergence chart reads, which make a metric a series of the record whatever its name. */
+const CONVERGENCE: readonly SeriesQuantity[] = ['objective', 'stationarity', 'change', 'evidence']
+
+/** Every quantity a metric can be tagged with (the trace's closed set; a test keeps it equal to `MetricQuantity`). */
+const QUANTITIES: readonly SeriesQuantity[] = [...CONVERGENCE, 'step', 'evaluations']
+
 const num = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
 const isObject = (x: unknown): x is Readonly<Record<string, unknown>> =>
   typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * The quantity each metric declares, by its full name, in the schema the root runs of a tape recorded (the `channels` of
+ * the `run` event: `metrics`, each with its `quantity` where the method tags it). It is what `metricsOfQuantity` of the
+ * trace reads; this reads the JSON itself because the records sit below the trace in the layers (a test compares the two).
+ * The first declaration of a name wins.
+ */
+function declaredQuantities(events: readonly TapeEventLike[]): ReadonlyMap<string, SeriesQuantity> {
+  const out = new Map<string, SeriesQuantity>()
+  for (const e of events) {
+    if (e.type !== 'run' || e.parent !== undefined || !isObject(e.channels)) continue
+    const metrics = e.channels['metrics']
+    if (!isObject(metrics)) continue
+    for (const [name, declared] of Object.entries(metrics)) {
+      const q = isObject(declared) ? declared['quantity'] : undefined
+      const known = QUANTITIES.find((k) => k === q)
+      if (known !== undefined && !out.has(name)) out.set(name, known)
+    }
+  }
+  return out
+}
 
 /** A number for a line of text: three significant digits, no trailing noise. */
 const fmt = (x: number): string => String(Number(x.toPrecision(3)))
@@ -285,8 +317,10 @@ const SERIES: Readonly<Record<string, { readonly label: string; readonly directi
  * node id, and only for ids the structure has; the messages from `mp/message` events (`from` a factor id, `to` a
  * variable: a factor of a plate diagram, which has no factor nodes, stands for its site) with their natural parameters
  * written by {@link describeMessage} for the family of the variable; the series from the metrics `change`, `evidence`,
- * `elbo`, `improper`, `skipped`, `damped`, `reset`. A tape with no `end` event, or only anytime snapshots, makes a
- * record with status `running`, so the same call serves a run in progress: call it again with more events.
+ * `elbo`, `improper`, `skipped`, `damped`, `reset`, and from any metric the run's schema tags as its objective,
+ * stationarity, change or evidence (a method's `loss`, `gradNorm`, `cost`), each series carrying its `quantity`. A tape
+ * with no `end` event, or only anytime snapshots, makes a record with status `running`, so the same call serves a run in
+ * progress: call it again with more events.
  *
  * @param structure - The model graph: `toStructure(model)` or `graphStructure(spec)`.
  * @param source - The tape and/or the anytime snapshots (`{ step, snapshot }`, as `runAnytime` hands them out).
@@ -333,9 +367,28 @@ export function modelRunFromTape(
     }
     return c
   }
+  const name = (kind: string | undefined): string | undefined =>
+    kind === undefined
+      ? undefined
+      : prefix !== '' && kind.startsWith(prefix)
+        ? kind.slice(prefix.length)
+        : prefix === ''
+          ? kind
+          : undefined
+  // The quantity each metric of the root runs declares, by its name under the prefix.
+  const quantities = new Map<string, SeriesQuantity>()
+  for (const [full, q] of declaredQuantities(events)) {
+    const short = name(full)
+    if (short !== undefined && !quantities.has(short)) quantities.set(short, q)
+  }
+  // A metric is a series of the record by its name (the documented ones) or by its quantity (whatever it is called).
+  const wanted = (n: string): boolean => {
+    const q = quantities.get(n)
+    return Object.hasOwn(SERIES, n) || (q !== undefined && CONVERGENCE.includes(q))
+  }
   const series = new Map<string, { steps: number[]; values: number[] }>()
   const push = (name: string, step: number, value: number | undefined): void => {
-    if (value === undefined || !Object.hasOwn(SERIES, name)) return
+    if (value === undefined || !wanted(name)) return
     const s = series.get(name) ?? { steps: [], values: [] }
     if (s.steps.at(-1) === step) s.values[s.values.length - 1] = value
     else {
@@ -372,14 +425,6 @@ export function modelRunFromTape(
     push('logEvidence', step, num(snap['logEvidence']))
   }
   let status: ModelRun['status'] = 'running'
-  const name = (kind: string | undefined): string | undefined =>
-    kind === undefined
-      ? undefined
-      : prefix !== '' && kind.startsWith(prefix)
-        ? kind.slice(prefix.length)
-        : prefix === ''
-          ? kind
-          : undefined
   for (const e of events) {
     const step = e.step ?? 0
     if (e.type === 'end' && e.status !== undefined) status = e.status as ModelRun['status']
@@ -437,12 +482,16 @@ export function modelRunFromTape(
             i === steps.length - 1 ||
             Math.floor((i * (cap - 1)) / (steps.length - 1)) !== Math.floor(((i - 1) * (cap - 1)) / (steps.length - 1)),
         )
-  const outSeries: ModelRunSeries[] = [...series.entries()].map(([n, s]) => ({
-    name: n,
-    label: SERIES[n]?.label ?? n,
-    steps: s.steps,
-    values: s.values,
-    ...(SERIES[n]?.direction === undefined ? {} : { direction: SERIES[n].direction }),
-  }))
+  const outSeries: ModelRunSeries[] = [...series.entries()].map(([n, s]) => {
+    const quantity = quantities.get(n)
+    return {
+      name: n,
+      label: SERIES[n]?.label ?? n,
+      steps: s.steps,
+      values: s.values,
+      ...(SERIES[n]?.direction === undefined ? {} : { direction: SERIES[n].direction }),
+      ...(quantity === undefined ? {} : { quantity }),
+    }
+  })
   return modelRun({ structure, steps: kept, series: outSeries, status, ...(method === undefined ? {} : { method }) })
 }

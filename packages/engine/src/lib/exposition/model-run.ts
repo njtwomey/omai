@@ -60,15 +60,30 @@ export interface ModelRunStep {
   readonly caption?: string
 }
 
+/**
+ * What a series of a run is, where the run's schema tags the metric it was read from: the closed set of the trace's
+ * `MetricQuantity` (`trace/schema.ts`), spelt here because the records sit below the trace in the layers (a test keeps the
+ * two equal). A view chooses its series by it, whatever the method called them.
+ */
+export type SeriesQuantity = 'objective' | 'stationarity' | 'step' | 'change' | 'evidence' | 'evaluations'
+
 /** A series beside the picture: change over sweeps, the evidence estimate or the bound, a count of improper messages. */
 export interface ModelRunSeries {
-  /** `change`, `evidence`, `elbo`, `improper`, `skipped`...: the path's last name on the tape. */
+  /**
+   * `change`, `evidence`, `elbo`, `improper`, `skipped`, or what a method called a metric it tags (`loss`): the path's
+   * last name on the tape.
+   */
   readonly name: string
   readonly label: string
   readonly steps: readonly number[]
   readonly values: readonly number[]
   /** Which way is better, where one is: `higher` for the evidence and the bound, `lower` for the change. */
   readonly direction?: 'higher' | 'lower'
+  /**
+   * What the metric is, where the run's schema tags it (`objective`, `stationarity`, `change`, `evidence`); absent for a
+   * metric the method does not tag and for a tape recorded before quantities existed.
+   */
+  readonly quantity?: SeriesQuantity
 }
 
 /**
