@@ -6,7 +6,7 @@
  */
 
 import { customVjp } from '../autodiff/index.ts'
-import { maxOf, minOf, OmaiError } from '../base/index.ts'
+import { allFinite, maxOf, minOf, OmaiError } from '../base/index.ts'
 import { cholesky, inv } from '../numerics/linalg/index.ts'
 import { type Key, uniform } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
@@ -388,6 +388,11 @@ export interface GptqState {
   readonly codes: Int32Array
 }
 
+// A NaN or an infinity in the weight or the calibration inputs would be quantised and spread as if it were a number.
+function requireFinite(who: string, what: string, t: Tensor): void {
+  if (!allFinite(toFlat(t))) throw new OmaiError('value', `${who}: the ${what} has a NaN or an infinite entry`)
+}
+
 function gptqRun(
   weight: TensorLike,
   inputs: TensorLike,
@@ -401,6 +406,8 @@ function gptqRun(
   const x = primalOf(asTensor(inputs))
   const [rows = 0, cols = 0] = w0.shape
   if (x.shape[1] !== cols) throw new OmaiError('shape', 'gptq: inputs must be [n, in] with in the weight width')
+  requireFinite('gptq', 'weight', w0)
+  requireFinite('gptq', 'calibration inputs', x)
   const n = x.shape[0] ?? 1
   const h = toFlat(mul(matmul(swapaxes(x, 0, 1), x), 2 / n))
   const w = toFlat(w0)
@@ -516,7 +523,8 @@ function gptqRun(
  * @param inputs - Calibration inputs `[n, in]`.
  * @param options - Bits (4), symmetric (false), dampening, order or act-order.
  * @returns The algorithm, one step per column.
- * @throws OmaiError with code `shape` when the inputs are not as wide as the weight.
+ * @throws OmaiError with code `shape` when the inputs are not as wide as the weight, and `value` when the weight or the
+ *   inputs hold a NaN or an infinity.
  * @concept quantisation
  * @index algorithm GPTQ quantisation.
  * @example
@@ -544,6 +552,8 @@ export function gptqAlgorithm(
  * @param inputs - Calibration inputs `[n, in]`.
  * @param options - Bits (4), symmetric (false), dampening and act-order.
  * @returns The quantised weight, codes and parameters.
+ * @throws OmaiError with code `shape` when the inputs are not as wide as the weight, and `value` when the weight or the
+ *   inputs hold a NaN or an infinity.
  * @reference Frantar, Ashkboos, Hoefler and Alistarh (2022), GPTQ: accurate post-training quantization for generative
  *   pre-trained transformers (Algorithm 1).
  * @example
@@ -616,6 +626,8 @@ function awqRun(
 } {
   const w = primalOf(asTensor(weight))
   const x = primalOf(asTensor(inputs))
+  requireFinite('awq', 'weight', w)
+  requireFinite('awq', 'calibration inputs', x)
   const cols = w.shape[1] ?? 0
   const bits = options.bits ?? 4
   const symmetric = options.symmetric ?? false
@@ -668,6 +680,7 @@ function awqRun(
  * @param inputs - Calibration inputs `[n, in]`.
  * @param options - Bits (4), symmetric (false), grid size (20).
  * @returns The algorithm, one step per grid point.
+ * @throws OmaiError with code `value` when the weight or the inputs hold a NaN or an infinity.
  * @concept quantisation
  * @index algorithm AWQ activation-aware weight quantisation.
  * @example
@@ -695,6 +708,7 @@ export function awqAlgorithm(
  * @param inputs - Calibration inputs `[n, in]`.
  * @param options - Bits (4), symmetric (false), grid size.
  * @returns The quantised weight, codes, parameters, alpha, scales and error.
+ * @throws OmaiError with code `value` when the weight or the inputs hold a NaN or an infinity.
  * @reference Lin, Tang, Tang, Yang, Dang and Han (2023), AWQ: activation-aware weight quantization for LLM compression
  *   and acceleration.
  * @example

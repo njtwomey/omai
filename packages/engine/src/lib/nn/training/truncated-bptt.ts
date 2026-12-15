@@ -46,6 +46,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   metricSeries,
   recorder,
   runAlgorithm,
@@ -374,6 +375,8 @@ export interface TruncatedBpttState<S> {
   readonly optimizerState: unknown
   /** Updates taken. */
   readonly update: number
+  /** The mean loss of the steps of the last update (NaN before the first). */
+  readonly loss: number
   /** The carried states: entry i is the state after step i of the current pass (entry 0 the initial state). */
   readonly states: readonly S[]
 }
@@ -438,8 +441,16 @@ export function truncatedBpttAlgorithm<S>(
   return {
     name: 'truncatedBptt',
     config: { k1, k2, epochs, steps: T },
-    init: () => ({ params, optimizerState: optimizer.init(params), update: 0, states: [options.state0] }),
-    done: (s) => (s.update >= epochs * perPass ? 'completed' : undefined),
+    init: () => ({
+      params,
+      optimizerState: optimizer.init(params),
+      update: 0,
+      loss: Number.NaN,
+      states: [options.state0],
+    }),
+    done: (s) =>
+      (s.update > 0 ? divergedIfNotFinite(s.loss) : undefined) ??
+      (s.update >= epochs * perPass ? 'completed' : undefined),
     step: (s, ctx) => {
       const j = s.update % perPass
       const previousEnd = j * k1
@@ -456,6 +467,7 @@ export function truncatedBpttAlgorithm<S>(
         params: applyUpdates(s.params, next.updates) as Params,
         optimizerState: next.state,
         update: s.update + 1,
+        loss: update.loss,
         states: [...carried.slice(0, update.start), ...update.states],
       }
     },

@@ -99,3 +99,24 @@ describe('awqAlgorithm', () => {
     expect(rest.bestError).toBeCloseTo(whole.bestError, 12)
   })
 })
+
+describe('a weight or calibration inputs that are not finite', () => {
+  const nan = Number.NaN
+  const bad = (rows: number[][], at: [number, number], v: number): number[][] =>
+    rows.map((r, i) => r.map((x, j) => (i === at[0] && j === at[1] ? v : x)))
+
+  it.each([nan, Number.POSITIVE_INFINITY])('is refused by gptq and awq before any run (%s)', (v) => {
+    for (const make of [gptqAlgorithm, gptq, awqAlgorithm, awq]) {
+      expect(() => make(bad(weight, [1, 2], v), inputs), `${make.name} weight`).toThrow(
+        /weight has a NaN or an infinite entry/,
+      )
+      expect(() => make(weight, bad(inputs, [3, 1], v)), `${make.name} inputs`).toThrow(
+        /calibration inputs has a NaN or an infinite entry/,
+      )
+    }
+  })
+
+  it('throws an OmaiError with the code value', () => {
+    expect(() => gptqAlgorithm(bad(weight, [0, 0], nan), inputs)).toThrow(expect.objectContaining({ code: 'value' }))
+  })
+})

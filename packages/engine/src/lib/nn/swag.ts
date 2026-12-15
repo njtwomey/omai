@@ -6,10 +6,10 @@
  * collection over a training run is an `Algorithm`, and the predictive is the average of the network over samples.
  */
 
-import { OmaiError } from '../base/index.ts'
+import { allFinite, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey, normal } from '../random/index.ts'
 import { add, mul, ravel, type Tensor, tensor, toFlat, type Value } from '../tensor/index.ts'
-import { type Algorithm, channels, type StepContext } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, type StepContext } from '../trace/index.ts'
 import type { Params } from './module/module.ts'
 
 /** The moments SWAG keeps: how many iterates, their mean and mean square, and the last deviations from the mean. */
@@ -239,9 +239,12 @@ export function swagAlgorithm(trajectory: SwagTrajectory, options: SwagAlgorithm
     },
     step: (s, ctx) => {
       const params = trajectory.step(s.params, ctx)
-      const collect = ctx.t >= options.burnIn && (ctx.t - options.burnIn) % every === 0
-      return { params, swag: collect ? swagCollect(s.swag, ravel(params).flat) : s.swag }
+      const flat = ravel(params).flat
+      // An iterate with a NaN or an infinity would stay in the moments for good: it is not collected, and `done` stops at it.
+      const collect = ctx.t >= options.burnIn && (ctx.t - options.burnIn) % every === 0 && allFinite(flat)
+      return { params, swag: collect ? swagCollect(s.swag, flat) : s.swag }
     },
+    done: (s) => divergedIfNotFinite(ravel(s.params).flat),
     observe: (s) => {
       const k = s.swag.deviations.length
       const d = s.swag.mean.length

@@ -29,6 +29,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   runAlgorithm,
   scalar,
   stateFromJson,
@@ -230,7 +231,11 @@ export function neuralProcessAlgorithm(
         history: [...s.history, entry],
       }
     },
-    done: (s) => (s.iteration >= options.iterations ? 'completed' : undefined),
+    done: (s) => {
+      const last = s.history[s.history.length - 1]
+      const lost = last === undefined ? undefined : divergedIfNotFinite(last.loss, last.gradNorm)
+      return lost ?? (s.iteration >= options.iterations ? 'completed' : undefined)
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as NeuralProcessState,
     observe: (s) => {

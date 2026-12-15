@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { expectClose } from '../../testing/close.ts'
+import { cases } from '../../testing/observables-nn-cases.ts'
+import { endOf, failureOf } from '../../testing/runs.ts'
 import { key, multivariateNormal, normal, subsample } from '../random/index.ts'
 import { add, matmul, mul, sub, sum, take, tensor, toArray, toFlat, transpose, type Value } from '../tensor/index.ts'
 import { metricSeries, policies, recorder, runAlgorithm, tensorSeries } from '../trace/index.ts'
@@ -200,3 +202,12 @@ function invert3(m: number[][]): number[][] {
     [(d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det],
   ]
 }
+
+describe('an iterate that is not finite', () => {
+  it('ends the run diverged at it, and never collects it into the moments', () => {
+    const end = endOf(failureOf(cases, 'swagAlgorithm'), 8)
+    expect(end).toMatchObject({ status: 'diverged', steps: 1, reason: 'objective or state not finite' })
+    // The burn-in is 0, so the NaN iterate was the first one due for collection: the moments are still empty.
+    expect(end.last['swag/collected']).toBe(0)
+  })
+})

@@ -10,7 +10,7 @@ import { type IterativeEstimator, iterative, type LearnData, matrixView, targetV
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { arange, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, Log, stateFromJson, stateToJson } from '../trace/index.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
 
 /** The losses of {@link sgdRegressor}. */
@@ -252,7 +252,10 @@ export function sgdAlgorithm(
         ...(mean === undefined ? {} : { averaged: { coef: Array.from(mean), intercept: meanIntercept } }),
       }
     },
-    done: (s) => (tol > 0 && s.sinceBest >= patience ? 'converged' : undefined),
+    // The loss starts at infinity (not measured yet); a loss that is NaN or infinite after an epoch is a divergence, not a plateau.
+    done: (s) =>
+      (s.epoch > 0 ? divergedIfNotFinite(s.loss) : undefined) ??
+      (tol > 0 && s.sinceBest >= patience ? 'converged' : undefined),
     observe: (s) => ({
       metrics: {
         ...(Number.isFinite(s.loss) ? { loss: s.loss } : {}),

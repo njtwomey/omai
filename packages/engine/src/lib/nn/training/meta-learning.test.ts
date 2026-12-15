@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../../testing/observables-nn-cases.ts'
+import { endOf, failureOf } from '../../../testing/runs.ts'
 import { grad, gradCheck } from '../../autodiff/index.ts'
 import { fewShotTasks, sineTasks } from '../../datasets/index.ts'
 import { adam, sgd } from '../../optim/index.ts'
@@ -222,5 +224,12 @@ describe('metaLearn on sine tasks', () => {
     expect(() => metaLearnAlgorithm({ model: net, sampleTask: (k) => sample(k), iterations: 3, metaBatch: 0 })).toThrow(
       /at least 1/,
     )
+  })
+})
+
+describe('a loss that is not finite', () => {
+  it('ends the run diverged at the iteration that made it', () => {
+    const end = endOf(failureOf(cases, 'metaLearnAlgorithm'), 5)
+    expect(end).toMatchObject({ status: 'diverged', steps: 1, reason: 'objective or state not finite' })
   })
 })

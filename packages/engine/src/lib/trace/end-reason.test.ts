@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { dict } from '../space/index.ts'
-import { type Algorithm, runAlgorithm, toleranceStop } from './algorithm.ts'
+import { type Algorithm, divergedIfNotFinite, runAlgorithm, toleranceStop } from './algorithm.ts'
 import { event, On, scalar } from './contract.ts'
 import type { EndEvent, Run } from './events.ts'
 import { TraceEventSchema } from './events.ts'
@@ -71,6 +71,25 @@ describe('the end event says why the run ended', () => {
     })
   })
 
+  it('ends a loop whose loss is not finite diverged, where it would have run its budget out', () => {
+    // The loss halves, then turns NaN at step 3: a `done` that is only a step count ends `completed` with NaN on the tape.
+    const loss = (t: number): number => (t < 3 ? 8 / 2 ** t : Number.NaN)
+    const loop = (watched: boolean): Algorithm<number> => ({
+      name: 'loop',
+      config: {},
+      init: () => 0,
+      step: (t) => t + 1,
+      done: (t) => (watched ? divergedIfNotFinite(loss(t)) : undefined) ?? (t >= 6 ? 'completed' : undefined),
+      observe: (t) => ({ metrics: { loss: loss(t) } }),
+    })
+    expect(endAfter(loop(false), 10)).toMatchObject({ status: 'completed', steps: 6 })
+    expect(endAfter(loop(true), 10)).toMatchObject({
+      status: 'diverged',
+      steps: 3,
+      reason: 'objective or state not finite',
+    })
+  })
+
   it('leaves a run that has nothing to say without a reason', () => {
     const { reason: _reason, ...silent } = halving(1)
     const end = endAfter(silent, 10)
@@ -104,6 +123,21 @@ describe('the end event says why the run ended', () => {
       ),
     ).toThrow('singular matrix')
     expect(endOf(rec.run())).toMatchObject({ status: 'failed', reason: 'singular matrix' })
+  })
+})
+
+describe('divergedIfNotFinite', () => {
+  it('lets a run go on while every number is finite', () => {
+    expect(divergedIfNotFinite()).toBeUndefined()
+    expect(divergedIfNotFinite(0, -3.5, 1e300)).toBeUndefined()
+    expect(divergedIfNotFinite([1, 2, 3], new Float64Array([4, 5]))).toBeUndefined()
+  })
+
+  it('says diverged at a NaN or an infinity, alone or in a list', () => {
+    expect(divergedIfNotFinite(Number.NaN)).toBe('diverged')
+    expect(divergedIfNotFinite(1, Number.POSITIVE_INFINITY)).toBe('diverged')
+    expect(divergedIfNotFinite(1, [2, Number.NEGATIVE_INFINITY])).toBe('diverged')
+    expect(divergedIfNotFinite(new Float64Array([0, Number.NaN]))).toBe('diverged')
   })
 })
 

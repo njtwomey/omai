@@ -50,6 +50,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   type StepContext,
   scalar,
   stateFromJson,
@@ -159,6 +160,10 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
     options.players.filter((p) => !hasTrainable(masks.get(p.name) as Params)).map((p) => p.name),
   )
 
+  // What a player has measured: its loss and gradient norm at its last update (nothing before its first one).
+  const measured = (s: AlternatingState, name: string): number[] =>
+    (s.updates[name] ?? 0) > 0 ? [s.losses[name] as number, s.gradNorms[name] as number] : []
+
   const update = (s: AlternatingState, player: Player<B>, key: Key): AlternatingState => {
     if (frozen.has(player.name)) return s
     const batch = options.batch(foldIn(key, 0))
@@ -230,7 +235,13 @@ export function alternatingAlgorithm<B, N extends string, K extends string = nev
       options.extra?.(state, ctx)
       return state
     },
-    done: (s) => (s.round >= options.rounds ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(...names.map((n) => measured(s, n))) ?? (s.round >= options.rounds ? 'completed' : undefined),
+    reason: (s, _t, status) => {
+      const lost =
+        status === 'diverged' ? names.find((n) => divergedIfNotFinite(measured(s, n)) !== undefined) : undefined
+      return lost === undefined ? undefined : `the loss or gradient norm of player ${lost} is not finite`
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as AlternatingState,
     observe: (s) => ({

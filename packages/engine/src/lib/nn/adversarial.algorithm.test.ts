@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../testing/observables-nn-cases.ts'
+import { endOf, failureOf } from '../../testing/runs.ts'
 import { optimisers } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { matmul, tensor, toFlat } from '../tensor/index.ts'
@@ -190,5 +192,18 @@ describe('squareAlgorithm', () => {
     expect(metric('attack/queries').length).toBeGreaterThan(0)
     expect(metric('attack/step')[0]).toBe(1)
     expect(Object.keys(NN.squareContract)).toContain('attack/queries')
+  })
+})
+
+describe('a model whose logits are not finite', () => {
+  // The failure fixtures of the observability table: logits that are NaN, so the loss and the margin are.
+  it.each([
+    ['pgdAlgorithm', 0],
+    ['carliniWagnerAlgorithm', 1],
+    ['deepFoolAlgorithm', 0],
+    ['squareAlgorithm', 0],
+  ])('ends %s diverged, with the steps it took before it saw it', (id, steps) => {
+    const end = endOf(failureOf(cases, id), 10)
+    expect(end).toMatchObject({ status: 'diverged', steps, reason: 'objective or state not finite' })
   })
 })
