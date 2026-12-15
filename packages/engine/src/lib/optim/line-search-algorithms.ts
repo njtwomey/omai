@@ -195,6 +195,7 @@ export function steppedLineSearch(
     },
     done: (s) =>
       s.outcome === null ? undefined : s.outcome.success === false || !isOk(s.outcome) ? 'failed' : 'converged',
+    reason: (s) => s.outcome?.message,
     serialise: (s) => ({
       trials: s.trials.map((t) => [numberToJson(t.alpha), numberToJson(t.value), numberToJson(t.slope)]),
       evaluations: s.evaluations,

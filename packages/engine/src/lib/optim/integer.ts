@@ -414,6 +414,10 @@ export function milpAlgorithm(problem: MixedIntegerProgram, options: MilpOptions
       if (s.open.length === 0) return s.incumbent === undefined ? 'failed' : 'converged'
       return s.incumbent !== undefined && gapOf(s) <= gapTol ? 'converged' : undefined
     },
+    reason: (s, _t, status) => {
+      if (status !== 'failed') return undefined
+      return s.unbounded ? 'the relaxation is unbounded' : 'the problem is infeasible'
+    },
     observe: (s) => {
       const last = s.tree[s.tree.length - 1]
       return {

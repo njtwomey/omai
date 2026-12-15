@@ -197,6 +197,7 @@ export function matchingPursuitAlgorithm(
       return { x, residual, support, residualNorm: rn, history: [...s.history, rn], ...(stop ? { stop } : {}) }
     },
     done: (s) => s.stop?.status,
+    reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
 }
@@ -322,6 +323,7 @@ export function orthogonalMatchingPursuitAlgorithm(
       return { x, residual, support, residualNorm: rn, history: [...s.history, rn], ...(stop ? { stop } : {}) }
     },
     done: (s) => s.stop?.status,
+    reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
 }
@@ -411,6 +413,7 @@ export function cosampAlgorithm(
       return { x, residual, support: keep, residualNorm: rn, history: [...s.history, rn], ...(stop ? { stop } : {}) }
     },
     done: (s) => s.stop?.status,
+    reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
 }
@@ -529,6 +532,7 @@ export function iterativeHardThresholdingAlgorithm(
       }
     },
     done: (s) => s.stop?.status,
+    reason: (s) => s.stop?.message,
     observe: observePursuit,
   }
 }

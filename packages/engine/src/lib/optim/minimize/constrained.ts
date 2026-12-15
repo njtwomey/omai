@@ -7,7 +7,15 @@
 import { daxpy, ddot, dnrm2 } from '../../numerics/linalg/index.ts'
 import { concat, reshape, type Value } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { configOf, observeVector, runVector, type VectorState, vectorDone, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  observeVector,
+  runVector,
+  type VectorState,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import {
   type Bounds,
   type BoundVectors,
@@ -163,7 +171,7 @@ function projectedGradientOn(obj: FlatObjective, options: ProjectedGradientOptio
   const pgNorm = (x: Float64Array, g: Float64Array): number => infNorm(daxpy(-1, x, project(daxpy(-1, g, x))))
   return {
     name: 'projectedGradient',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
       metrics: {
         projectedGradNorm: { description: 'infinity norm of P(x - g) - x' },
@@ -186,7 +194,14 @@ function projectedGradientOn(obj: FlatObjective, options: ProjectedGradientOptio
         recent: [value],
         projectedGradNorm: pg,
         ...(pg <= gtol
-          ? { stop: { status: 'converged' as const, message: 'projected gradient below tolerance' } }
+          ? {
+              stop: {
+                status: 'converged' as const,
+                message: 'projected gradient below tolerance',
+                value: pg,
+                tolerance: gtol,
+              },
+            }
           : {}),
       }
     },
@@ -250,11 +265,19 @@ function projectedGradientOn(obj: FlatObjective, options: ProjectedGradientOptio
         recent: [...s.recent, next.value].slice(-memory),
         projectedGradNorm: pg,
         ...(pg <= gtol
-          ? { stop: { status: 'converged' as const, message: 'projected gradient below tolerance' } }
+          ? {
+              stop: {
+                status: 'converged' as const,
+                message: 'projected gradient below tolerance',
+                value: pg,
+                tolerance: gtol,
+              },
+            }
           : {}),
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { projectedGradNorm: s.projectedGradNorm, lambda: s.lambda } }),
   }
 }

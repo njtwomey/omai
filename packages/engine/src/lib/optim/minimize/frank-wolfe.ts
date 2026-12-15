@@ -8,7 +8,15 @@ import { argmaxOf, argminOf, OmaiError } from '../../base/index.ts'
 import { daxpy, ddot, dnrm2, svd } from '../../numerics/linalg/index.ts'
 import { fromStorage, primalOf, toFlat } from '../../tensor/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { configOf, observeVector, runVector, type VectorState, vectorDone, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  observeVector,
+  runVector,
+  type VectorState,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import {
   flatObjective,
   type MinimizeResult,
@@ -244,7 +252,13 @@ export function frankWolfeAlgorithm(
       const fw = lmo(g)
       const dFw = daxpy(-1, s.x, fw.vertex)
       const gap = -ddot(g, dFw)
-      if (gap <= gapTol) return { ...s, gap, stop: { status: 'converged', message: 'Frank-Wolfe gap below tolerance' } }
+      if (gap <= gapTol) {
+        return {
+          ...s,
+          gap,
+          stop: { status: 'converged', message: 'Frank-Wolfe gap below tolerance', value: gap, tolerance: gapTol },
+        }
+      }
       let d = dFw
       let gammaMax = 1
       let kind: FrankWolfeState['kind'] = 'frankWolfe'
@@ -329,6 +343,7 @@ export function frankWolfeAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { gap: s.gap, lipschitz: s.lipschitz, activeAtoms: s.active.length },

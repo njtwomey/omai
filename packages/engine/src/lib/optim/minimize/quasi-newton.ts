@@ -14,6 +14,7 @@ import {
   CURVATURE_CHANNEL,
   configOf,
   curvatureMessage,
+  gradientStop,
   gradientThreshold,
   LINE_SEARCH_CHANNEL,
   lineSearchMessage,
@@ -22,6 +23,7 @@ import {
   runVectorState,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import {
@@ -139,7 +141,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
   }
   return {
     name: 'bfgs',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol, xrtol }),
     schema: vectorSchema({
       metrics: { alpha: { description: 'accepted step length along the direction' } },
       messages: { ...LINE_SEARCH_CHANNEL, ...CURVATURE_CHANNEL },
@@ -156,9 +158,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
         step: 0,
         hessInv: options.hessInv0 === undefined ? identity() : Float64Array.from(options.hessInv0),
         previousValue: value + dnrm2(grad) / 2,
-        ...(infNorm(grad) <= gtol
-          ? { stop: { status: 'converged' as const, message: 'gradient norm below tolerance' } }
-          : {}),
+        ...(infNorm(grad) <= gtol ? { stop: gradientStop(grad, gtol) } : {}),
       }
     },
     step: (s) => {
@@ -199,7 +199,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
         lineSearch: ls,
       }
       if (infNorm(grad) <= gtol) {
-        return { ...base, hessInv: s.hessInv, stop: { status: 'converged', message: 'gradient norm below tolerance' } }
+        return { ...base, hessInv: s.hessInv, stop: gradientStop(grad, gtol) }
       }
       if (ls.alpha * dnrm2(p) <= xrtol * (xrtol + dnrm2(x))) {
         return { ...base, hessInv: s.hessInv, stop: { status: 'converged', message: 'step below xrtol' } }
@@ -226,6 +226,7 @@ function bfgsOn(obj: FlatObjective, options: BfgsOptions): Algorithm<BfgsState> 
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { alpha: s.lineSearch?.alpha ?? 0 },
@@ -392,7 +393,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
   const search = options.lineSearch ?? moreThuente({ alphaMax: 1e10 })
   return {
     name: 'lbfgs',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol, ftol }),
     schema: vectorSchema({
       metrics: {
         alpha: { description: 'accepted step length along the direction' },
@@ -412,9 +413,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
         step: 0,
         s: [],
         y: [],
-        ...(infNorm(grad) <= gtol
-          ? { stop: { status: 'converged' as const, message: 'gradient norm below tolerance' } }
-          : {}),
+        ...(infNorm(grad) <= gtol ? { stop: gradientStop(grad, gtol) } : {}),
       }
     },
     step: (st) => {
@@ -456,7 +455,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
       const reduction = (st.value - ls.value) / Math.max(Math.abs(st.value), Math.abs(ls.value), 1)
       const stop =
         infNorm(grad) <= gtol
-          ? { status: 'converged' as const, message: 'gradient norm below tolerance' }
+          ? gradientStop(grad, gtol)
           : reduction <= ftol
             ? { status: 'converged' as const, message: 'relative reduction of f below ftol' }
             : undefined
@@ -476,6 +475,7 @@ function lbfgsOn(obj: FlatObjective, options: LbfgsOptions): Algorithm<LbfgsStat
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { alpha: s.lineSearch?.alpha ?? 0, pairs: s.s.length },

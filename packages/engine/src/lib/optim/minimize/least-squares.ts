@@ -20,7 +20,16 @@ import type { Algorithm } from '../../trace/index.ts'
 import { backtracking, type LineSearch, type LineSearchResult } from '../line-search.ts'
 import { jtv, lstsqSvd, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
 import type { VectorState } from './_shared.ts'
-import { configOf, LINE_SEARCH_CHANNEL, lineSearchMessage, observeVector, vectorDone, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  gradientStop,
+  LINE_SEARCH_CHANNEL,
+  lineSearchMessage,
+  observeVector,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import type { DogboxOptions } from './least-squares-bounded.ts'
 import { trf } from './least-squares-trf.ts'
 import { type LevenbergMarquardtOptions, levenbergMarquardt } from './levenberg-marquardt.ts'
@@ -134,7 +143,7 @@ function gaussNewtonOn(res: FlatResiduals, options: GaussNewtonOptions): Algorit
   }
   return {
     name: 'gaussNewton',
-    config: configOf(options),
+    config: configOf({ ...options, ftol, xtol, gradTol: gtol }),
     schema: vectorSchema({ ...SCHEMA_EXTRA, messages: LINE_SEARCH_CHANNEL }),
     init: () => {
       const e = evaluate(res.x0)
@@ -149,7 +158,7 @@ function gaussNewtonOn(res: FlatResiduals, options: GaussNewtonOptions): Algorit
         step: 0,
         residuals: e.f,
         jacobian: e.J,
-        ...(infNorm(e.g) < gtol ? { stop: { status: 'converged' as const, message: 'gradient norm below gtol' } } : {}),
+        ...(infNorm(e.g) < gtol ? { stop: gradientStop(e.g, gtol, 'gradient norm below gtol') } : {}),
       }
     },
     step: (s) => {
@@ -179,7 +188,7 @@ function gaussNewtonOn(res: FlatResiduals, options: GaussNewtonOptions): Algorit
       const dF = s.value - e.cost
       const stop =
         infNorm(e.g) < gtol
-          ? { status: 'converged' as const, message: 'gradient norm below gtol' }
+          ? gradientStop(e.g, gtol, 'gradient norm below gtol')
           : dF < ftol * e.cost
             ? { status: 'converged' as const, message: 'cost reduction below ftol' }
             : dnrm2(step) < xtol * (xtol + dnrm2(x))
@@ -201,6 +210,7 @@ function gaussNewtonOn(res: FlatResiduals, options: GaussNewtonOptions): Algorit
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { cost: s.value },

@@ -7,7 +7,8 @@
  * driven. `done` is asked at every step, the last included, and its verdict ends the run with that `RunStatus`
  * (`converged`, `diverged`, `stopped`, `failed`); a run that reaches its step budget with no verdict ends `completed`.
  * So `completed` means the budget ran out, and an algorithm whose `done` fires at the budget's last step ends with its
- * own status, not `completed`, in all three.
+ * own status, not `completed`, in all three. The algorithm may also say why, once, when the run has ended
+ * ({@link Algorithm.reason}); the `end` event then carries the words, and a run that ran out of budget says so itself.
  *
  * @index structure The Algorithm protocol (init and step) every iterative method implements.
  */
@@ -16,6 +17,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
+import { closeRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import type { RunStatus, TensorRole } from './events.ts'
 import { defaultLogContext, type LogContext } from './logging.ts'
@@ -75,6 +77,47 @@ export interface Observation {
 }
 
 /**
+ * Why a run ended, for the `end` event: the words (`reason`) and, when the stop test is a value against a tolerance,
+ * both numbers, which go into the end event's numeric `summary` as `stopValue` and `stopTolerance` under the same
+ * names for every method that has them.
+ */
+export interface StopReason {
+  readonly reason: string
+  /** The value the stop test measured (the gradient norm, the change between iterates, the gap). */
+  readonly stopValue?: number
+  /** The tolerance it was compared with. */
+  readonly stopTolerance?: number
+}
+
+/** A number for a sentence: three significant digits, no trailing zeros (`3.2e-9`, `0.00123`). */
+function short(x: number): string {
+  return Number(x.toPrecision(3)).toString()
+}
+
+/**
+ * The reason of a run that stopped because a test fell to its tolerance: the words with both numbers in them, and the
+ * numbers for the end event's summary, so every method says it the same way.
+ *
+ * @param text - What the test says in words, ending in "below tolerance" (`'gradient norm below tolerance'`).
+ * @param value - The value the test measured.
+ * @param tolerance - The tolerance it was compared with.
+ * @returns The reason, with `stopValue` and `stopTolerance` set when the numbers are finite.
+ * @index function The reason of a run that stopped at a tolerance, with its numbers.
+ * @example
+ * ```ts
+ * import { toleranceStop } from 'omai-engine/trace'
+ * toleranceStop('gradient norm below tolerance', 3.2e-9, 1e-8).reason // => 'gradient norm below tolerance (3.2e-9 against 1e-8)'
+ * ```
+ */
+export function toleranceStop(text: string, value: number, tolerance: number): StopReason {
+  return {
+    reason: `${text} (${short(value)} against ${short(tolerance)})`,
+    ...(Number.isFinite(value) ? { stopValue: value } : {}),
+    ...(Number.isFinite(tolerance) ? { stopTolerance: tolerance } : {}),
+  }
+}
+
+/**
  * The one protocol for iterative methods: optimisers, training loops, samplers, EM, message passing, solvers, searches,
  * agents. An algorithm is plain data plus pure functions over an explicit state; {@link runAlgorithm} drives it and
  * records what the caller's policy asks for. `observe` is only called when someone is recording, so tracing never
@@ -122,6 +165,15 @@ export interface Algorithm<S, K extends string = string> {
   step(state: S, ctx: StepContext<K>): S
   /** A status to stop with, or `undefined` to continue. */
   done?(state: S, t: number): RunStatus | undefined
+  /**
+   * Why the run ended, in words, for the `end` event's `reason`: asked once, after `done` has returned a status (never
+   * per step, and not at all with no tracer), with the state the run ended in, the step and the status. A string, or a
+   * {@link StopReason} to put the stop test's value and tolerance in the end summary too. Return `undefined` to say
+   * nothing. A run that merely ran out of its step budget is worded by the runner ("maximum number of iterations (n)
+   * reached") and `reason` is not asked; one that ends `diverged` with no reason of its own says its state left the
+   * finite numbers.
+   */
+  reason?(state: S, t: number, status: RunStatus): string | StopReason | undefined
   observe?(state: S, t: number): Observation
   /**
    * Serialise a state for checkpoints (and restore it), enabling resume and seek. A checkpoint is taken when the step is
@@ -376,7 +428,7 @@ export function runAlgorithm<S>(algorithm: Algorithm<S>, options: RunOptions): R
     t += 1
     status = steps.verdict(state, t)
   }
-  run.end(status, t, steps.close(state, t))
+  closeRun(run, algorithm, state, t, status, steps.close(state, t), t0 + options.maxSteps)
   return { state, steps: t, status, runId: run.runId }
 }
 

@@ -7,7 +7,7 @@
 import { valueAndGrad } from '../../autodiff/index.ts'
 import type { Json } from '../../base/index.ts'
 import { item, treePaths, type Value } from '../../tensor/index.ts'
-import { type Algorithm, channels, type RunOptions, runAlgorithm } from '../../trace/index.ts'
+import { type Algorithm, channels, type RunOptions, runAlgorithm, toleranceStop } from '../../trace/index.ts'
 import { applyUpdates, type GradientTransformation, globalNorm, type ParamTree } from '../transform.ts'
 import type { MinimizeMethod, MinimizeResult, Objective, Parameters } from './objective.ts'
 import { type BfgsOptions, bfgs } from './quasi-newton.ts'
@@ -81,6 +81,12 @@ export function minimizer(
       return evaluate(applyUpdates(s.params, updates), state)
     },
     done: (s) => (s.gradNorm <= tol ? 'converged' : !Number.isFinite(s.value) ? 'diverged' : undefined),
+    reason: (s, _t, status) =>
+      status === 'converged'
+        ? toleranceStop('gradient norm below tolerance', s.gradNorm, tol)
+        : status === 'diverged'
+          ? `non-finite objective (${s.value})`
+          : undefined,
     observe: (s) => {
       const tensors: Record<string, { role: 'param' | 'grad'; value: Value }> = {}
       for (const [path, v] of Object.entries(treePaths(s.params)))

@@ -16,6 +16,7 @@ import { wolfe12 } from '../line-search-interval.ts'
 import { brent } from '../scalar.ts'
 import {
   configOf,
+  gradientStop,
   gradientThreshold,
   LINE_SEARCH_CHANNEL,
   lineSearchMessage,
@@ -23,6 +24,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import {
@@ -34,8 +36,6 @@ import {
   type Parameters,
   type VectorMethodOptions,
 } from './objective.ts'
-
-const converged = { status: 'converged' as const, message: 'gradient norm below tolerance' }
 
 /** Options of {@link gradientDescent}. */
 export interface GradientDescentOptions extends VectorMethodOptions {
@@ -88,7 +88,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
   const search = options.lineSearch ?? backtracking({ safeguard: [0.1, 0.5] })
   return {
     name: 'gradientDescent',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({ metrics: { alpha: { description: 'step size' } }, messages: LINE_SEARCH_CHANNEL }),
     init: () => {
       const { value, grad } = obj.valueAndGrad(obj.x0)
@@ -101,7 +101,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
         nhev: 0,
         step: 0,
         alpha: lr,
-        ...(infNorm(grad) <= gtol ? { stop: converged } : {}),
+        ...(infNorm(grad) <= gtol ? { stop: gradientStop(grad, gtol) } : {}),
       }
     },
     step: (s) => {
@@ -131,7 +131,7 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
           step: ls.alpha * dnrm2(p),
           alpha: ls.alpha,
           lineSearch: ls,
-          ...(infNorm(ev.grad) <= gtol ? { stop: converged } : {}),
+          ...(infNorm(ev.grad) <= gtol ? { stop: gradientStop(ev.grad, gtol) } : {}),
         }
       }
       const x = daxpy(s.alpha, p, s.x)
@@ -153,10 +153,11 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
         nhev: 0,
         step: s.alpha * dnrm2(p),
         alpha,
-        ...(infNorm(ev.grad) <= gtol ? { stop: converged } : {}),
+        ...(infNorm(ev.grad) <= gtol ? { stop: gradientStop(ev.grad, gtol) } : {}),
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { alpha: s.alpha },
@@ -270,7 +271,7 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
   const sigma3 = 0.01
   return {
     name: 'conjugateGradient',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
       metrics: { beta: { description: 'conjugacy coefficient of the last direction' } },
       messages: LINE_SEARCH_CHANNEL,
@@ -289,7 +290,7 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
         previousValue: value + dnrm2(grad) / 2,
         beta: 0,
         iterations: 0,
-        ...(infNorm(grad) <= gtol ? { stop: converged } : {}),
+        ...(infNorm(grad) <= gtol ? { stop: gradientStop(grad, gtol) } : {}),
       }
     },
     step: (s) => {
@@ -344,10 +345,11 @@ function conjugateGradientOn(obj: FlatObjective, options: ConjugateGradientOptio
         beta,
         iterations: s.iterations + 1,
         lineSearch: ls,
-        ...(infNorm(ev.grad) <= gtol ? { stop: converged } : {}),
+        ...(infNorm(ev.grad) <= gtol ? { stop: gradientStop(ev.grad, gtol) } : {}),
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { beta: s.beta },
@@ -440,7 +442,7 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
     throw new OmaiError('value', 'coordinateDescent: learningRate must be positive')
   return {
     name: 'coordinateDescent',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: gtol, ftol }),
     schema: vectorSchema({ metrics: { maxChange: { description: 'largest coordinate change in the sweep' } } }),
     init: () => {
       const { value, grad } = obj.valueAndGrad(obj.x0)
@@ -454,7 +456,7 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
         step: 0,
         sweeps: 0,
         maxChange: 0,
-        ...(infNorm(grad) <= gtol ? { stop: converged } : {}),
+        ...(infNorm(grad) <= gtol ? { stop: gradientStop(grad, gtol) } : {}),
       }
     },
     step: (s, ctx) => {
@@ -509,9 +511,14 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
       }
       const stop =
         infNorm(grad) <= gtol
-          ? converged
+          ? gradientStop(grad, gtol)
           : Math.abs(s.value - value) <= ftol * (Math.abs(value) + 1)
-            ? { status: 'converged' as const, message: 'objective change below ftol' }
+            ? {
+                status: 'converged' as const,
+                message: 'objective change below ftol',
+                value: Math.abs(s.value - value),
+                tolerance: ftol * (Math.abs(value) + 1),
+              }
             : undefined
       return {
         x,
@@ -527,6 +534,7 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { maxChange: s.maxChange } }),
   }
 }

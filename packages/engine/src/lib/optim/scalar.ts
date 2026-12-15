@@ -181,6 +181,12 @@ export function bracketAlgorithm(
     },
     done: (s) =>
       exhausted(s) ? 'failed' : s.found || !(s.fc < s.fb) ? (validBracket(s) ? 'converged' : 'failed') : undefined,
+    reason: (s, _t, status) =>
+      status !== 'failed'
+        ? undefined
+        : exhausted(s)
+          ? `no bracket found in ${maxiter} iterations`
+          : 'the points found do not bracket a minimum',
     serialise: (s) => ({
       xa: numberToJson(s.xa),
       xb: numberToJson(s.xb),

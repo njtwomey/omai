@@ -6,6 +6,29 @@ import { dgemv, dpotrf, dpotrs, luFactor, luSolve } from '../numerics/linalg/ind
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike } from '../tensor/index.ts'
 import { flatOf } from './_vector.ts'
 
+/**
+ * The words of a programming solver's final status, for the end event's reason: what ended the run when it did not end
+ * at an optimum (`undefined` for `optimal`, whose end needs none).
+ */
+export function programmingReason(
+  status: 'optimal' | 'infeasible' | 'unbounded' | 'iteration limit' | 'numerical difficulties' | 'node limit',
+): string | undefined {
+  switch (status) {
+    case 'optimal':
+      return undefined
+    case 'infeasible':
+      return 'the problem is infeasible'
+    case 'unbounded':
+      return 'the problem is unbounded'
+    case 'iteration limit':
+      return 'iteration limit reached'
+    case 'node limit':
+      return 'node limit reached'
+    case 'numerical difficulties':
+      return 'numerical difficulties'
+  }
+}
+
 /** A dense row-major matrix. */
 export interface Dense {
   readonly data: Float64Array

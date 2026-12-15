@@ -7,7 +7,15 @@
 import { type Json, OmaiError } from '../../base/index.ts'
 import { daxpy, dgemv, dnrm2 } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
-import { configOf, observeVector, runVector, type VectorState, vectorDone, vectorSchema } from './_shared.ts'
+import {
+  configOf,
+  observeVector,
+  runVector,
+  type VectorState,
+  vectorDone,
+  vectorReason,
+  vectorSchema,
+} from './_shared.ts'
 import {
   type FlatObjective,
   flatObjective,
@@ -180,7 +188,11 @@ export function trustRegionOn<H>(
   const converged = (g: Float64Array): boolean => dnrm2(g) < gtol
   return {
     name: 'trustRegion',
-    config: { ...(configOf(options) as Record<string, Json>), model: model.name, subproblem: subproblem.name },
+    config: {
+      ...(configOf({ ...options, gradTol: gtol }) as Record<string, Json>),
+      model: model.name,
+      subproblem: subproblem.name,
+    },
     schema: vectorSchema({
       metrics: {
         radius: { description: 'trust radius' },
@@ -206,7 +218,14 @@ export function trustRegionOn<H>(
         accepted: true,
         subproblemIterations: 0,
         ...(converged(grad)
-          ? { stop: { status: 'converged' as const, message: 'gradient norm below tolerance' } }
+          ? {
+              stop: {
+                status: 'converged' as const,
+                message: 'gradient norm below tolerance',
+                value: dnrm2(grad),
+                tolerance: gtol,
+              },
+            }
           : {}),
       }
     },
@@ -267,7 +286,12 @@ export function trustRegionOn<H>(
       }
       const stop =
         accepted && converged(grad)
-          ? { status: 'converged' as const, message: 'gradient norm below tolerance' }
+          ? {
+              status: 'converged' as const,
+              message: 'gradient norm below tolerance',
+              value: dnrm2(grad),
+              tolerance: gtol,
+            }
           : undefined
       return {
         x,
@@ -287,6 +311,7 @@ export function trustRegionOn<H>(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { radius: s.radius, rho: s.rho, subproblemIterations: s.subproblemIterations },

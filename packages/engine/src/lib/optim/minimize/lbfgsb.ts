@@ -21,6 +21,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import {
@@ -391,10 +392,17 @@ function lbfgsbOn(obj: FlatObjective, options: LbfgsbOptions): Algorithm<LbfgsbS
     if (!(lo && hi)) boxed = false
   }
   const converged = (pg: number) =>
-    pg <= pgtol ? { status: 'converged' as const, message: 'norm of projected gradient below gtol' } : undefined
+    pg <= pgtol
+      ? {
+          status: 'converged' as const,
+          message: 'norm of projected gradient below gtol',
+          value: pg,
+          tolerance: pgtol,
+        }
+      : undefined
   return {
     name: 'lbfgsb',
-    config: configOf(options),
+    config: configOf({ ...options, gradTol: pgtol, ftol }),
     schema: vectorSchema({
       metrics: {
         projectedGradNorm: { description: 'infinity norm of the projected gradient' },
@@ -539,6 +547,7 @@ function lbfgsbOn(obj: FlatObjective, options: LbfgsbOptions): Algorithm<LbfgsbS
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { projectedGradNorm: s.projectedGradNorm, free: s.free, segments: s.segments, pairs: s.s.length },

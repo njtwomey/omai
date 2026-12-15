@@ -15,7 +15,7 @@ import { type Key, subsample } from '../random/index.ts'
 import { asTensor, primalOf, toFlat, type Value } from '../tensor/index.ts'
 import { type Algorithm, stateFromJson, stateToJson } from '../trace/index.ts'
 import { sgd } from './first-order.ts'
-import { observeVector, type VectorState, vectorDone, vectorSchema } from './minimize/_shared.ts'
+import { observeVector, type VectorState, vectorDone, vectorReason, vectorSchema } from './minimize/_shared.ts'
 import { flatObjective, infNorm, type Parameters } from './minimize/objective.ts'
 import type { OptimiserShape } from './optimiser-table.ts'
 import type { ScheduleShape } from './schedule-table.ts'
@@ -168,6 +168,7 @@ export function gradientAlgorithm(
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { lr: s.lr } }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as GradientState,

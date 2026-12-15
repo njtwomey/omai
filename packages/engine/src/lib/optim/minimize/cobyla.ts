@@ -18,6 +18,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import { trustStep } from './_trstlp.ts'
@@ -414,6 +415,7 @@ export function cobylaAlgorithm(f: Objective, x0: Parameters, options: CobylaOpt
       return { ...reduced, action }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => {
       const flat = new Float64Array((n + 1) * n)
       for (const [k, v] of s.vertices.entries()) flat.set(v.x, k * n)

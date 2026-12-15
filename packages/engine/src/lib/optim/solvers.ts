@@ -413,6 +413,7 @@ export function loggedSolverOf<Problem, K extends string = never>(
       return next
     },
     ...(inner.done === undefined ? {} : { done: inner.done }),
+    ...(inner.reason === undefined ? {} : { reason: inner.reason }),
     serialise: (s) => stateToJson(s) as Json,
     deserialise: (j) => stateFromJson(j),
   }

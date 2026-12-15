@@ -9,7 +9,7 @@ import { nextAfter } from '../../numerics/approximation/index.ts'
 import { daxpy, ddot, dgesvd, dnrm2, dscal } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { jtv, jv, robustCost, runLeastSquares, scaleForLoss } from './_least-squares.ts'
-import { configOf, observeVector, vectorDone, vectorSchema } from './_shared.ts'
+import { configOf, observeVector, vectorDone, vectorReason, vectorSchema } from './_shared.ts'
 import type { LeastSquaresResult, LeastSquaresState } from './least-squares.ts'
 import type { DogboxOptions } from './least-squares-bounded.ts'
 import {
@@ -362,7 +362,7 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
   }
   return {
     name: 'trf',
-    config: configOf(options),
+    config: configOf({ ...options, ftol, xtol, gradTol: gtol, maxEvaluations: maxfev }),
     schema: vectorSchema({
       metrics: {
         cost: { description: 'the (robust) cost' },
@@ -407,7 +407,9 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
         ratio: Number.NaN,
         projectedGradNorm: pg,
         activeMask: bounded ? activeConstraints(x, box, xtol) : new Int8Array(n),
-        ...(pg < gtol ? { stop: { status: 'converged' as const, message: 'gradient norm below gtol' } } : {}),
+        ...(pg < gtol
+          ? { stop: { status: 'converged' as const, message: 'gradient norm below gtol', value: pg, tolerance: gtol } }
+          : {}),
       }
     },
     step: (s) => {
@@ -518,7 +520,7 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
       const pg = gNorm(accepted.x, mdNew.g)
       const final =
         pg < gtol
-          ? { status: 'converged' as const, message: 'gradient norm below gtol' }
+          ? { status: 'converged' as const, message: 'gradient norm below gtol', value: pg, tolerance: gtol }
           : (stop ??
             (nfev >= maxfev
               ? { status: 'failed' as const, message: 'maximum number of residual evaluations reached' }
@@ -544,6 +546,7 @@ function trfOn(res: FlatResiduals, options: TrfOptions): Algorithm<TrfState> {
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) =>
       observeVector(s, {
         metrics: { cost: s.value, delta: s.delta, ratio: s.ratio, projectedGradNorm: s.projectedGradNorm },

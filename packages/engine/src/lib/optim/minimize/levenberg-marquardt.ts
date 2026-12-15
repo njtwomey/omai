@@ -7,7 +7,7 @@
 import { daxpy, ddot, dgesvd, dnrm2 } from '../../numerics/linalg/index.ts'
 import type { Algorithm } from '../../trace/index.ts'
 import { jtv, jv, requireOverdetermined, runLeastSquares } from './_least-squares.ts'
-import { configOf, observeVector, vectorDone, vectorSchema } from './_shared.ts'
+import { configOf, observeVector, vectorDone, vectorReason, vectorSchema } from './_shared.ts'
 import type { LeastSquaresOptions, LeastSquaresResult, LeastSquaresState } from './least-squares.ts'
 import { type FlatResiduals, flatResiduals, type Parameters, type ResidualFunction } from './objective.ts'
 
@@ -159,7 +159,7 @@ function lmOn(res: FlatResiduals, options: LevenbergMarquardtOptions): Algorithm
   const cost = (f: Float64Array): number => 0.5 * ddot(f, f)
   return {
     name: 'levenbergMarquardt',
-    config: configOf(options),
+    config: configOf({ ...options, ftol, xtol, gradTol: gtol }),
     schema: vectorSchema({
       metrics: {
         cost: { description: 'half the sum of squared residuals' },
@@ -209,7 +209,15 @@ function lmOn(res: FlatResiduals, options: LevenbergMarquardtOptions): Algorithm
         for (let j = 0; j < n; j++)
           if ((norms[j] ?? 0) !== 0) gnorm = Math.max(gnorm, Math.abs((g[j] ?? 0) / fnorm) / (norms[j] ?? 1))
       if (gnorm <= gtol)
-        return { ...s, stop: { status: 'converged', message: 'the cosine of the gradient angle is below gtol' } }
+        return {
+          ...s,
+          stop: {
+            status: 'converged',
+            message: 'the cosine of the gradient angle is below gtol',
+            value: gnorm,
+            tolerance: gtol,
+          },
+        }
       const diag = auto ? s.diag.map((d, j) => Math.max(d, norms[j] ?? 0)) : s.diag
       let { delta, par, iter, nfev } = s
       let x = s.x
@@ -285,6 +293,7 @@ function lmOn(res: FlatResiduals, options: LevenbergMarquardtOptions): Algorithm
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => observeVector(s, { metrics: { cost: s.value, delta: s.delta, par: s.par, ratio: s.ratio } }),
   }
 }

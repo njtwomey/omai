@@ -11,6 +11,7 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import { contains, type DictSpace, defaults, type SpaceValue } from '../space/index.ts'
 import { captureState } from './_capture.ts'
+import { closeRun } from './_end.ts'
 import { keyTags } from './_keys.ts'
 import { type Algorithm, initialSlice, runAlgorithm, runFor, type Slice, type SliceBudget } from './algorithm.ts'
 import { seek } from './checkpoint.ts'
@@ -300,9 +301,13 @@ export function session<S, C extends Config, K extends string = string>(
   })
   const raw = method.make(config, makeKeyOf)
   let stopped: RunStatus | undefined
+  let stoppedFor: string | undefined
+  // A hook's `stop(reason)`: the first one ends the run after the step, and its reason is the end event's.
   const control = {
-    stop: (): void => {
+    stop: (reason: string): void => {
+      if (stopped !== undefined) return
       stopped = 'stopped'
+      stoppedFor = reason
     },
   }
   // Most sessions (a fit) subscribe no derived path: they compute none and build no context per step for it.
@@ -329,6 +334,7 @@ export function session<S, C extends Config, K extends string = string>(
       return next
     },
     done: (s, t) => stopped ?? raw.done?.(s, t),
+    reason: (s, t, status) => (stopped === undefined ? raw.reason?.(s, t, status) : stoppedFor),
   }
   // An observation reaches the tape only through a subscribed path that is due (the gating tracer drops the rest), so
   // the state is observed only at a step where one is: never under `off`, every hundredth step for a path logged
@@ -354,14 +360,14 @@ export function session<S, C extends Config, K extends string = string>(
     if (from.status !== undefined) return from
     const next = runFor(algorithm, budget, { key: root, maxSteps: total, from, run, due })
     slice = next
-    if (next.status !== undefined) run.end(next.status, next.t)
+    if (next.status !== undefined) closeRun(run, algorithm, next.state, next.t, next.status, {}, total)
     return next
   }
   const stop = (): void => {
     const from = current()
     if (from.status !== undefined) return
     slice = { ...from, status: 'stopped' }
-    run.end('stopped', from.t)
+    run.end('stopped', from.t, {}, 'stopped by the caller')
   }
   const stateAt = (t: number): S => {
     const now = current()

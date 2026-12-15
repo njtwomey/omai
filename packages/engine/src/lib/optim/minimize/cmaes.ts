@@ -17,6 +17,7 @@ import {
   runVector,
   type VectorState,
   vectorDone,
+  vectorReason,
   vectorSchema,
 } from './_shared.ts'
 import type { Bounds } from './objective.ts'
@@ -165,6 +166,7 @@ export function cmaesAlgorithm(f: Objective, x0: Parameters, options: CmaesOptio
       }
     },
     done: vectorDone,
+    reason: vectorReason,
     observe: (s) => {
       let lo = Number.POSITIVE_INFINITY
       let hi = 0

@@ -14,6 +14,7 @@ import {
   finiteVectorFrom,
   matrixFrom,
   matVec,
+  programmingReason,
   solveDense,
   solveSpd,
   vectorFrom,
@@ -445,6 +446,7 @@ export function conicBarrierAlgorithm(problem: ConicProgram, options: ConicOptio
       }
     },
     done: (s) => (s.status === 'running' ? undefined : runStatusOf(s.status)),
+    reason: (s) => (s.status === 'running' ? undefined : programmingReason(s.status)),
     observe: (s) => ({
       metrics: {
         phase: s.phase,
