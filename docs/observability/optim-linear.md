@@ -423,7 +423,7 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   once, at the end.
 - **Searched.** `rg reason packages/engine/src/lib/trace` finds only the two `stop(reason)` signatures above; no existing field to reuse.
   The `failure-convention.md` vocabulary (five statuses) is kept; this adds the reason beside it.
-- **Status (2026-12-15, branch `agent-o1a-reason`).** Done: `EndEvent.reason`; `Algorithm.reason(state, t, status)` (a string or a
+- **Status (2026-12-15, branch `agent-o1a-reason`, merged as `57c958c89`).** Done: `EndEvent.reason`; `Algorithm.reason(state, t, status)` (a string or a
   `StopReason` with `stopValue` and `stopTolerance`, which join the end summary under those two names); the runner words a budget end
   and a non-finite end itself; a hook's `stop(reason)` and a session's `stop()` keep their words; the vector family through
   `vectorReason` (one adapter in `_shared.ts`) and its `config` now holds the tolerances in force and `maxIterations`; the programming
@@ -448,6 +448,38 @@ change. "Searched" says what was looked for before proposing, and what the fix r
   forgotten (the conformance rule R3 catches that). The alternative, renaming `loss` (55), `cost` and the rest to `objective`, breaks
   every page that names a path and every saved tape, and touches 100 or more algorithms.
 - **Searched.** `rg quantity packages/engine/src/lib/trace`: nothing. The metric declaration type is `TraceSchema` (`trace/schema.ts`).
+
+- **Status (2026-12-15, branch `agent-o2a-quantity`, commit `a517ceed9`).** Done by tag; nothing is renamed and no logged value changes.
+  `MetricQuantity` (`objective`, `stationarity`, `step`, `change`, `evaluations`, `evidence`; the vocabulary is in README.md, 2.8) is an optional
+  field of `MetricChannel` and of `scalar()`; `contractSchema` copies it and the run event records it with the schema (`channels` is JSON, so
+  a tape without it still validates and answers nothing); `metricsOfQuantity(schema | run event | run, quantity)` in `trace/query.ts` returns
+  the names. Tagged: 111 of the 288 metric declarations of `optim` and `linear`, in 57 files (36 and 21): the shared `vectorSchema` (the 27
+  files that use it), the slot family (`slot.ts`, so every model on `slotAlgorithm`), `solverContract` (the `loggedSolver` modes), `ls/phi`,
+  the evidence contracts, and the native metrics named `loss`, `objective`, `cost`, `primal`, `deviance`, `incumbent`, `criterion` (objective);
+  `gradNorm`, `gradient`, `projectedGradNorm`, `projectedGradient`, `kkt`, `optimality` and the `violation` of SMO and dual coordinate descent
+  (stationarity); `step`, `alpha` and `stepSize` where they are a step length; `change`, `maxUpdate`, `maxChange`, `update`; `nfev`,
+  `evaluations` (cumulative); `logEvidence`.
+  Left untagged (177), because the meaning is not exactly the quantity: components and best-so-far values of an objective (`smoothLoss`,
+  `best`, `current`, `meanEnergy`, `meanValue`, `smooth`, `merit`, `fit`, `error` of dictionary learning, `scale` of the S and MM
+  estimators, `value` of the auction); the per-round and cumulative losses and the regrets of the online learners; duality and feasibility
+  measures (`gap` 8, `dual` 4, `primalResidual`, `dualResidual`, `violation` of the penalty, convex and SLSQP methods, `maxcv`,
+  `infeasibility`, `marginalError`, `residualNorm`, `reducedCost`, `bound`); trust radii, meshes, learning rates and the other step-like
+  settings (`radius`, `delta`, `rho`, `mesh`, `lr`, `sigma`, `width`, `tau`, `temperature`, `simplexSize`, `displacement`, `largestDecrease`, `ls/alpha`,
+  `stepSize` of basin hopping); counts of other things (`trials`, `innerSteps`, `cgIterations`, `newtonSteps`, `restarts`, `tried`, `updates`, `proposals`)
+  and the per-step `evaluations` of OWL-QN. The Bayesian `meanPredictiveStd` and `blr/predictive-std` differ from each other, so they have none.
+  The `gradNorm` question: the tag says `stationarity` for both norms and the description says which. Euclidean: `slotAlgorithm` (in these
+  folders `ordinal`, `multinomial`, `mixed`, `tobit`, `zero-inflated`, `gls`, `expectile`, which also declare their own `gradient`, the
+  largest entry; 12 more files in other domains), the `loggedSolver` modes (`solver/gradNorm`) and `minimizer` (global over the leaves).
+  Infinity: `vectorSchema` and the `gradient` of the likelihood models. Other measures under the same tag: the projected gradient (`constrained`,
+  `lbfgsb`, `least-squares-bounded`, `quadratic`; the Coleman-Li scaled gradient in `least-squares-trf`), the KKT violation (`group-lasso`,
+  `least-squares-linear`, SMO, dual coordinate descent). An optional `norm: 'inf' | 'l2'` beside the quantity was not added: it would need a
+  value for every one of these measures and the scaled and KKT ones are neither.
+  Not done: `modelRunConvergence` (`omai-render`) still draws six fixed names and needs `metricsOfQuantity` on the run event for `objective`,
+  `change` and `evidence` (a later round); rule R3 of the conformance test is not written; 19 tagged `objective` and `stationarity` metrics
+  have no direction yet (R2, O-F09); the other domains' declarations (the callers of `slotAlgorithm`, the estimators of `learn`) are untagged
+  except through the shared `vectorSchema`, `slotAlgorithm` and `solverContract`. Stored tapes: the schema is in the example tapes of `optimisers`
+  and `newton`, which were regenerated (they also pick up the O-F01 reason, which they had not yet); no other stored tape or fixture holds a
+  tagged schema.
 
 ### O-F03. No fit-quality observable for any estimator, though the functions exist (E2 to E6)
 
@@ -700,7 +732,7 @@ is one agent's work, so about 9 or 10 such rounds, plus two for the shared work 
 **Decisions for the owner.**
 - O-F01: is a new optional `reason` field on the end event acceptable (an additive change to the tape format; `run.version` is the library
   version, so there is no format version to bump; suspected, not checked further)?
-- O-F02: tag (recommended) or rename?
+- O-F02: tag (recommended) or rename? Decided: tag (done, see O-F02).
 - O-F04: bring closed-form and plain estimators onto a base with a session (L), or state that their observables are the result and the
   O-F03 probes?
 - O-F14: a default budget for online learners' per-sample paths?
