@@ -9,7 +9,13 @@
  */
 
 import type { EChartsOption } from 'echarts'
-import { type ModelRun, type ModelRunSeries, modelRunAt, type NodeState } from 'omai-engine/exposition'
+import {
+  type ModelRun,
+  type ModelRunSeries,
+  modelRunAt,
+  type NodeState,
+  type SeriesQuantity,
+} from 'omai-engine/exposition'
 import {
   circle,
   line,
@@ -284,7 +290,8 @@ function valueAt(series: ModelRunSeries | undefined, step: number): number | und
 
 /**
  * The line under the picture: the step, whether the run is still going or how it ended, the improper updates counted so
- * far (and how many were skipped), and the latest change and evidence or bound.
+ * far (and how many were skipped), and the latest change and evidence or bound (a series the run's schema tags with the
+ * quantity `change` or `evidence` counts, under the name the method gave it).
  *
  * @param record - The record.
  * @param step - The tape step (default the last recorded).
@@ -308,16 +315,66 @@ export function modelRunStatus(record: ModelRun, step?: number): string {
     if (v === undefined) continue
     if (s.name === 'improper' || s.name === 'skipped') {
       if (s.name === 'improper' || v > 0) parts.push(`${s.name === 'skipped' ? 'skipped' : s.label} ${v}`)
-    } else if (s.name === 'change') parts.push(`change ${Number(v.toPrecision(3))}`)
-    else if (s.name === 'evidence' || s.name === 'elbo') parts.push(`${s.name} ${Number(v.toPrecision(5))}`)
+    } else if (s.name === 'change' || s.quantity === 'change') parts.push(`${s.name} ${Number(v.toPrecision(3))}`)
+    else if (s.name === 'evidence' || s.name === 'elbo' || s.quantity === 'evidence')
+      parts.push(`${s.name} ${Number(v.toPrecision(5))}`)
   }
   return parts.join(' · ')
 }
 
+/** The series a record is chosen by when the run's schema tags it, in the order the panels run: what is minimised, how near it is to stopping, how much moved, how likely the data. */
+const CONVERGENCE_QUANTITIES: readonly SeriesQuantity[] = ['objective', 'stationarity', 'change', 'evidence']
+
+/** The names drawn when a series carries no tag (a tape recorded before quantities, or a method that does not tag them). */
+const CONVERGENCE_NAMES: readonly string[] = ['change', 'evidence', 'elbo', 'logEvidence', 'objective', 'divergences']
+
+/** The most panels the figure stacks. */
+const MOST_PANELS = 3
+
 /**
- * The convergence series of a run as a figure, one panel each (the change over steps on a log axis when it spans
- * decades, the evidence estimate or bound) with a cursor at the viewed step. The counters (improper, skipped, damped,
- * reset) are in {@link modelRunStatus}, not drawn.
+ * The series the convergence figure draws. A series that the run's schema tags with the quantity `objective`,
+ * `stationarity`, `change` or `evidence` is drawn whatever its name (`loss`, `cost`, `deviance`, `gradNorm`): one
+ * under each quantity (a second name for the same quantity is the same curve, and is left out), in the order of
+ * {@link CONVERGENCE_QUANTITIES}. A series with no tag is drawn when its name is one of {@link CONVERGENCE_NAMES}, after
+ * the tagged ones and in the order of the record, so a record without tags draws exactly what it always did. At most
+ * {@link MOST_PANELS}, the tagged ones first.
+ */
+function convergenceSeries(record: ModelRun): ModelRunSeries[] {
+  const taken = new Set<SeriesQuantity>()
+  const chosen: { readonly series: ModelRunSeries; readonly rank: number }[] = []
+  for (const s of record.series) {
+    if (s.steps.length === 0) continue
+    const rank = s.quantity === undefined ? -1 : CONVERGENCE_QUANTITIES.indexOf(s.quantity)
+    const named = CONVERGENCE_NAMES.includes(s.name)
+    if (rank >= 0 && s.quantity !== undefined) {
+      // A name the figure draws anyway keeps its panel; any other name for a quantity already drawn is its twin.
+      if (!named && taken.has(s.quantity)) continue
+      taken.add(s.quantity)
+      chosen.push({ series: s, rank })
+    } else if (named) chosen.push({ series: s, rank: CONVERGENCE_QUANTITIES.length })
+  }
+  return chosen
+    .map((c, i) => ({ ...c, i }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .slice(0, MOST_PANELS)
+    .map((c) => c.series)
+}
+
+/** What a panel is called: the series' own label, with the quantity added when the label does not already say it (`loss (objective)`). */
+function convergenceTitle(s: ModelRunSeries): string {
+  if (s.quantity === undefined || s.label.toLowerCase().includes(s.quantity)) return s.label
+  return `${s.label} (${s.quantity})`
+}
+
+/**
+ * The convergence series of a run as a figure, one panel each with a cursor at the viewed step: what the run's schema
+ * tags as its objective (a loss, a cost, a deviance), its stationarity (a gradient norm), its change and its evidence
+ * (or bound), each titled with the name the method gave it and its quantity (`loss (objective)`); a series with no tag
+ * is drawn when it is named `change`, `evidence`, `elbo`, `logEvidence`, `objective` or `divergences`, so a tape
+ * recorded without tags draws as it did. The panels are stacked on one step axis and each has its own scale (a loss and a
+ * gradient norm differ by orders of magnitude); the change and the stationarity are on a log axis when they span
+ * decades. At most three panels, the objective first. The counters (improper, skipped, damped, reset) are in
+ * {@link modelRunStatus}, not drawn.
  *
  * @param record - The record.
  * @param step - The step the cursor marks (default the last recorded).
@@ -331,6 +388,8 @@ export function modelRunStatus(record: ModelRun, step?: number): string {
  * const s = structure('model-graph', [{ id: 'a', label: 'a', role: 'latent' }], [])
  * const r = modelRun({ structure: s, status: 'running', steps: [], series: [{ name: 'change', label: 'largest change', steps: [1, 2, 3], values: [1, 0.1, 0.01] }] })
  * modelRunConvergence(r)?.grid.length // => 1
+ * const loss = modelRun({ structure: s, status: 'running', steps: [], series: [{ name: 'loss', label: 'loss', quantity: 'objective', steps: [1, 2, 3], values: [3, 2, 1] }] })
+ * JSON.stringify(modelRunConvergence(loss)).includes('loss (objective)') // => true
  * ```
  */
 export function modelRunConvergence(
@@ -338,27 +397,24 @@ export function modelRunConvergence(
   step?: number,
   options: ViewOptions = {},
 ): EChartsOption | undefined {
-  const charted = record.series
-    .filter(
-      (s) =>
-        s.steps.length > 0 &&
-        ['change', 'evidence', 'elbo', 'logEvidence', 'objective', 'divergences'].includes(s.name),
-    )
-    .slice(0, 3)
+  const charted = convergenceSeries(record)
   if (charted.length === 0) return undefined
   const fig = viewFigure(options, { aspect: Math.max(1.4, 4.2 / (charted.length + 0.6)) })
   const mode = fig.mode
   const at = step ?? record.steps.at(-1)?.step
   const panels: Record<string, Panel> = {}
   for (const [i, s] of charted.entries()) {
-    const log = s.name === 'change' && wantsLog(s.values.filter((v) => v > 0))
+    const decades = s.name === 'change' || s.quantity === 'change' || s.quantity === 'stationarity'
+    const log = decades && wantsLog(s.values.filter((v) => v > 0))
     panels[`s${i}`] = {
       layers: [
-        lines([{ x: [...s.steps], y: [...s.values], name: s.label, colour: `tab${i}`, width: 1.8 }], { mode }),
+        lines([{ x: [...s.steps], y: [...s.values], name: convergenceTitle(s), colour: `tab${i}`, width: 1.8 }], {
+          mode,
+        }),
         ...(at === undefined ? [] : [referenceLines({ x: [at] }, { mode, colour: 'accent', dash: 'solid' })]),
       ],
       options: {
-        title: s.label,
+        title: convergenceTitle(s),
         ...(i === charted.length - 1 ? { x: { label: 'step' } } : {}),
         ...(log ? { y: { scale: 'log' as const } } : {}),
       },
