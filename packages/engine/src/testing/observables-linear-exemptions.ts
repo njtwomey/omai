@@ -86,11 +86,6 @@ export const exemptions: ObservableExemptions = {
         'larsPath',
       ],
     },
-    {
-      rule: 'R7.failure',
-      why: 'day one: the failure fixture does not end diverged or failed with a reason (O-F08)',
-      cases: ['sgdAlgorithm'],
-    },
   ],
   floors: [
     ['ardAlgorithm', 1, 0, 2, 0],

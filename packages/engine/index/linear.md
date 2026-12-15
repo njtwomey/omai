@@ -64,7 +64,7 @@ Linear and generalised linear models as library pieces: the design matrix, the s
 - estimator `relaxedLasso`: Relaxed lasso: lasso selection, refit on the support with a smaller penalty. `src/lib/linear/adaptive-lasso.ts:256` `omai-engine/linear`
 - estimator `robustLinearModel`: Robust linear model by M-estimation with Huber, Tukey and other norms. `src/lib/linear/robust-m.ts:335` `omai-engine/linear`
 - estimator `sEstimator`: S estimator of regression: minimum M-scale, breakdown up to 0.5, fast-S search. `src/lib/linear/mm.ts:409` `omai-engine/linear`
-- estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:345` `omai-engine/linear`
+- estimator `sgdRegressor`: Linear regression by stochastic gradient descent, epoch per step. `src/lib/linear/sgd.ts:348` `omai-engine/linear`
 - estimator `subsetRegression`: Best-subset regression by an information criterion. `src/lib/linear/subset.ts:328` `omai-engine/linear`
 - estimator `sur`: Seemingly unrelated regressions. `src/lib/linear/sur.ts:280` `omai-engine/linear`
 - estimator `theilSen`: Theil-Sen robust regression. `src/lib/linear/robust.ts:264` `omai-engine/linear`

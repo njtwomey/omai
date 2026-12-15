@@ -57,6 +57,15 @@ describe('decision surfaces', () => {
     expect(s.values).toHaveLength(1)
     expect(s.values?.[0]?.map((v) => Math.round(v * 1e9) / 1e9)).toEqual([0, 1, 2])
   })
+
+  it('a regression with unlabelled (NaN) targets draws its rows without target colours instead of throwing', () => {
+    const f = leastSquares().fit({ x: [[0], [1], [2]], y: [0, 1, 2] })
+    const s = decisionSurfaceOf(f, [[0], [1], [2]], { resolution: 3, y: [0, Number.NaN, 2] })
+    expect(s.rows?.points).toHaveLength(3)
+    expect(s.rows?.targets).toBeUndefined()
+    // All labelled: the targets are kept.
+    expect(decisionSurfaceOf(f, [[0], [1], [2]], { resolution: 3, y: [0, 1, 2] }).rows?.targets).toEqual([0, 1, 2])
+  })
 })
 
 describe('collecting', () => {

@@ -8,7 +8,7 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [README.md](README.md)             | this file: what an observable is, the checklist by kind of method, how an inventory is made and re-run, the id scheme                                                                                                |
 | [optim-linear.md](optim-linear.md) | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test (design and status), and what the pilot says about auditing the rest |
-| [learn.md](learn.md)               | the `learn` round: the ranked gaps (L-F01 to L-F10), the bugs (L-B1 to L-B5), the quantities tagged and the status of its conformance test                                                                           |
+| [learn.md](learn.md)               | the `learn` round: the ranked gaps (L-F01 to L-F10), the bugs (L-B1 to L-B6), the quantities tagged and the status of its conformance test                                                                           |
 | [nn.md](nn.md)                     | the `nn` round: the ranked gaps (N-F01 to N-F13), the bugs (N-B1 to N-B4), the per-layer observables of a training loop, the `trainer` kind of the helper and the status of its conformance test                     |
 
 ## 1. What an observable is here
@@ -286,6 +286,7 @@ a method. Required means every case of the kind is checked; optional means it is
 | R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2             | required | required  | optional | required | required | required |
 | R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7             | n/a (4)  | required  | n/a (5)  | optional | optional | optional |
 | R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all                | required | required  | required | required | required | required |
+| R10  | no path has two events at one step in one run, and the series recorded once per step (per-layer beside global) share their step labels. Parts: `R10.duplicate`, `R10.labels`.                   | C3                 | required | required  | optional | required | required | required |
 1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
 2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
 3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
@@ -328,6 +329,7 @@ key of one part (`R3.stop`). The keys:
 | `R7.budget`, `R7.failure`                                | a budget of two steps that ends without a status and a reason; a failure fixture that does not end diverged or failed with a reason                     |
 | `R8.method`, `R8.described`, `R8.probe`                  | an estimator with no method or session and no reason; an undescribed derived or frame path; a cheap probe that throws or answers nothing                |
 | `R9.index`, `R9.export`, `R9.case`                       | an indexed method with no case or reason; a case or reason naming no export; a reason that is empty                                                     |
+| `R10.duplicate`, `R10.labels`                            | a metric or tensor with two events at one step; a series with as many events as the objective whose steps are the objective's moved by a constant       |
 
 The findings keep their ids (`O-F01` and on, section 4); the generated reason of an exemption names the finding it belongs to.
 
@@ -406,3 +408,9 @@ and found ten gaps (L-F01 to L-F10) and five bugs (L-B1 to L-B5). The audit is [
 The `nn` round (2026-12-15, branch `agent-o5a-nn`) wrote the case table for its 25 indexed methods (29 cases, with the training loop `fitAlgorithm` and `beamSearchAlgorithm` that the index leaves out, and 2 results-only functions in `notCovered`),
 the generated exemptions (29 cases, 73 entries over 9 rules) and the test (1.1 s at one worker). It added the `trainer` kind and `trainerCase` to the helper (section 5.2, checklist 2.9), tagged 14 metrics in 10 methods, and found
 thirteen gaps (N-F01 to N-F13) and four bugs (N-B1 to N-B4), among them a per-layer series of the training loop that is one step off with a tensor on the tape twice, and a gradient penalty whose gradient is NaN. The audit is [nn.md](nn.md).
+
+**The fixes after the audits** (2026-12-15, branch `agent-o6a-fixes`, one commit each). A non-finite loss ends a run `diverged` in the loops of nn, learn and linear, with one helper, `divergedIfNotFinite` in `trace/algorithm.ts` (O-F08, L-F03, N-F03), and GPTQ and AWQ refuse non-finite input
+at construction. `fit` labels all it records with the step after the update and writes `params.<path>` once (N-F01). `gradientPenalty` has a finite gradient where a critic's input gradient is zero (N-B1), `Identity` has a public
+constructor (N-B4), and the three sessions that threw run (L-B1, L-B2, L-B3). The ratchet then dropped the R7.failure exemptions (nn 73 to 62 entries and 9 to 8 rules; learn 156 to 156 with the two new rows and the two gone,
+12 to 11 rules; linear 45 to 44 and 8 to 7; optim unchanged at 172 over 6) and rule R10, on the step labels, was added (section 5.2): it flags one case, `attributeClassifier` (L-B6), and on the commit before the fit fix it flags
+`fitAlgorithm` on both of its parts. After R10, learn has 157 entries over 12 rules and 99 cases exempt of 135. Open: L-B6; the rest of the ranked gaps of the three documents.

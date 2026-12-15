@@ -196,6 +196,68 @@ describe('the observability check', () => {
     expect(checkObservables(silent).map(ruleOf)).toEqual([])
   })
 
+  it('R10 finds a path with two events at one step', () => {
+    // Two writers of one tensor: observe and a second source that logs the same path at the same step.
+    const twice = solverCase('halving', () =>
+      halving({
+        observe: (x) => ({
+          metrics: { loss: x * x, size: x },
+          tensors: { x: { role: 'param', value: [x], shape: [1] } },
+        }),
+        step: (x, ctx) => {
+          ctx.run.tensor(ctx.t + 1, 'x', 'param', [x / 2], [1])
+          return x / 2
+        },
+      }),
+    )
+    const found = checkObservables(twice).filter((p) => ruleOf(p) === 'R10.duplicate')
+    expect(found.length).toBeGreaterThan(0)
+    expect(found[0]).toContain('tensor x has two events at step 1')
+  })
+
+  it('R10 finds series recorded once per step at labels that are not those of the objective', () => {
+    // The per-layer series is labelled with the step before the update, the global one with the step after.
+    const offset = solverCase('halving', () =>
+      halving({
+        observe: (x, t) => (t === 0 ? {} : { metrics: { loss: x * x, size: x } }),
+        step: (x, ctx) => {
+          ctx.run.metric(ctx.t, 'perLayer', x)
+          return x / 2
+        },
+      }),
+    )
+    const problems = checkObservables(offset)
+    expect(problems.map(ruleOf)).toContain('R10.labels')
+    expect(problems.find((p) => ruleOf(p) === 'R10.labels')).toContain('metric perLayer')
+  })
+
+  it('R10 passes series on the steps of the objective, and a series that is not recorded once per step', () => {
+    const r10 = (c: Parameters<typeof checkObservables>[0]): string[] =>
+      checkObservables(c).filter((p) => ruleOf(p).startsWith('R10'))
+    // The objective is recorded after each step, and so is the other series, at the same labels.
+    const aligned = solverCase('halving', () =>
+      halving({
+        observe: (x, t) => (t === 0 ? {} : { metrics: { loss: x * x, size: x } }),
+        step: (x, ctx) => {
+          ctx.run.metric(ctx.t + 1, 'aligned', x)
+          return x / 2
+        },
+      }),
+    )
+    expect(r10(aligned)).toEqual([])
+    // The objective also has the initial state (step 0): a series that starts at step 1 has fewer events, so it is not compared.
+    const later = solverCase('halving', () =>
+      halving({
+        step: (x, ctx) => {
+          ctx.run.metric(ctx.t + 1, 'later', x)
+          return x / 2
+        },
+      }),
+    )
+    expect(r10(later)).toEqual([])
+    expect(r10(solverCase('halving', () => halving()))).toEqual([])
+  })
+
   it('reports a case that throws as R0 and runs nothing else', () => {
     const c = solverCase('boom', () =>
       halving({

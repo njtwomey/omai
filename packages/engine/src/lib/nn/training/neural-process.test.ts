@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../../testing/observables-nn-cases.ts'
+import { endOf, failureOf } from '../../../testing/runs.ts'
 import { valueAndGrad } from '../../autodiff/index.ts'
 import { gpFunctionTasks } from '../../datasets/index.ts'
 import { adam } from '../../optim/index.ts'
@@ -156,5 +158,12 @@ describe('neuralProcessAlgorithm and trainNeuralProcess', () => {
       /at least 1/,
     )
     expect(normal(key(0), [1]).shape).toEqual([1])
+  })
+})
+
+describe('a loss that is not finite', () => {
+  it('ends the run diverged at the iteration that made it', () => {
+    const end = endOf(failureOf(cases, 'neuralProcessAlgorithm'), 5)
+    expect(end).toMatchObject({ status: 'diverged', steps: 1, reason: 'objective or state not finite' })
   })
 })

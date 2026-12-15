@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../testing/observables-linear-cases.ts'
+import { endOf, failureOf } from '../../testing/runs.ts'
+import { matrixView, targetVector } from '../learn/index.ts'
 import { key } from '../random/index.ts'
 import { metricSeries } from '../trace/index.ts'
-import { linearModel, sgdLearningRate, sgdRegressor } from './index.ts'
+import { linearModel, sgdAlgorithm, sgdLearningRate, sgdRegressor } from './index.ts'
 
 const n = 60
 const x = Array.from({ length: n }, (_, i) => [Math.sin(0.7 * i), Math.cos(1.3 * i), Math.sin(2.1 * i + 1)])
@@ -95,5 +98,20 @@ describe('sgdRegressor', () => {
 
   it('refuses a non-positive learning rate', () => {
     expect(() => sgdRegressor({ eta0: 0 }).fit({ x, y })).toThrow(/eta0/)
+  })
+})
+
+describe('sgdAlgorithm on a loss that is not finite', () => {
+  it('ends diverged at the epoch whose loss overflowed', () => {
+    // The failure fixture of the observability table: a step size of 1e9.
+    const end = endOf(failureOf(cases, 'sgdAlgorithm'), 100)
+    expect(end).toMatchObject({ status: 'diverged', steps: 1, reason: 'objective or state not finite' })
+  })
+
+  it('does not take a NaN loss for a plateau, whatever the patience says', () => {
+    const data = matrixView(x, 'sgd')
+    const target = targetVector(y, 'sgd', n)
+    const alg = sgdAlgorithm(data, target, { penalty: 'none', eta0: 1e9, tol: 1e-3, nIterNoChange: 2 })
+    expect(endOf(alg, 100).status).toBe('diverged')
   })
 })

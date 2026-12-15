@@ -33,6 +33,11 @@ export const exemptions: ObservableExemptions = {
       ],
     },
     {
+      rule: 'R10.duplicate',
+      why: 'day one: a path has two events at one step (N-F01)',
+      cases: ['attributeClassifier'],
+    },
+    {
       rule: 'R2.description',
       why: 'L-F07: a path has no description (O-F09)',
       cases: [
@@ -87,6 +92,7 @@ export const exemptions: ObservableExemptions = {
         'reliefAlgorithm',
         'lassoStabilityAlgorithm',
         'mcDropoutAlgorithm',
+        'biasVarianceAlgorithm',
         'knockoffScaleAlgorithm',
         'dpSgdAlgorithm',
         'modelInversionAlgorithm',
@@ -196,6 +202,7 @@ export const exemptions: ObservableExemptions = {
         'degreesOfFreedomAlgorithm',
         'rademacherAlgorithm',
         'mcDropoutAlgorithm',
+        'biasVarianceAlgorithm',
         'bootstrap632Algorithm',
         'crossValPredictAlgorithm',
         'evaluateCandidatesAlgorithm',
@@ -217,11 +224,6 @@ export const exemptions: ObservableExemptions = {
         'evaluateCandidatesAlgorithm',
         'nestedCrossValidationAlgorithm',
       ],
-    },
-    {
-      rule: 'R7.failure',
-      why: 'L-F03: the failure fixture does not end diverged or failed with a reason (O-F08)',
-      cases: ['mcDropoutAlgorithm', 'dpSgdAlgorithm'],
     },
   ],
   floors: [
@@ -265,6 +267,7 @@ export const exemptions: ObservableExemptions = {
     ['dawidSkene', 1, 0, 0, 1],
     ['labelModel', 1, 0, 0, 1],
     ['puClassifier', 1, 0, 0, 1],
+    ['elkanNoto', 0, 0, 0, 1],
     ['labelProportionClassifier', 1, 0, 0, 1],
     ['multipleInstanceSvm', 1, 0, 0, 1],
     ['coTeaching', 3, 0, 0, 1],
@@ -343,6 +346,7 @@ export const exemptions: ObservableExemptions = {
     ['degreesOfFreedomAlgorithm', 0, 0, 0, 0],
     ['rademacherAlgorithm', 0, 0, 0, 0],
     ['mcDropoutAlgorithm', 1, 0, 0, 0],
+    ['biasVarianceAlgorithm', 0, 0, 0, 0],
     ['bootstrap632Algorithm', 1, 0, 0, 0],
     ['crossValPredictAlgorithm', 0, 0, 0, 0],
     ['evaluateCandidatesAlgorithm', 2, 0, 0, 1],

@@ -57,7 +57,7 @@ Part of [learn](../learn.md).
 - estimator `labelModel`: Data-programming label model over labelling-function votes. `src/lib/learn/weak-supervision.ts:937` `omai-engine/learn`
 - estimator `labelPowerset`: Multilabel: each label combination as one class. `src/lib/learn/multilabel.ts:218` `omai-engine/learn`
 - estimator `labelPropagation`: Semi-supervised labelling by propagation over a neighbour graph. `src/lib/learn/semi-supervised.ts:1269` `omai-engine/learn`
-- estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:1760` `omai-engine/learn`
+- estimator `labelProportionClassifier`: Learning from label proportions of bags. `src/lib/learn/weak-supervision.ts:1763` `omai-engine/learn`
 - estimator `labelSpreading`: Semi-supervised label spreading on a graph. `src/lib/learn/semi-supervised.ts:1294` `omai-engine/learn`
 - estimator `laplacianRlsClassifier`: Manifold-regularised least-squares classification. `src/lib/learn/semi-supervised.ts:1726` `omai-engine/learn`
 - estimator `laplacianRlsRegressor`: Manifold-regularised least-squares regression. `src/lib/learn/semi-supervised.ts:1748` `omai-engine/learn`
@@ -68,7 +68,7 @@ Part of [learn](../learn.md).
 - estimator `mlpRegressor`: Multilayer perceptron regressor (scikit-learn's MLPRegressor) on the trainer base. `src/lib/learn/mlp.ts:162` `omai-engine/learn`
 - estimator `multiOutputClassifier`: One classifier per output column. `src/lib/learn/multioutput.ts:388` `omai-engine/learn`
 - estimator `multiOutputRegressor`: One regressor per target column. `src/lib/learn/multioutput.ts:365` `omai-engine/learn`
-- estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2013` `omai-engine/learn`
+- estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2016` `omai-engine/learn`
 - estimator `naiveBayes`: Naive Bayes classifier with Gaussian, categorical or other likelihoods. `src/lib/learn/naive-bayes.ts:430` `omai-engine/learn`
 - estimator `nearestCentroid`: Nearest (shrunken) centroid classifier. `src/lib/learn/neighbours.ts:801` `omai-engine/learn`
 - estimator `neighbourhoodComponentsAnalysis`: Metric learning by neighbourhood components analysis. `src/lib/learn/metric-learning.ts:376` `omai-engine/learn`
@@ -107,10 +107,10 @@ Part of [learn](../learn.md).
 - algorithm `crossConformalAlgorithm`: Jackknife+ and CV+ conformal folds. `src/lib/learn/conformal.ts:354` `omai-engine/learn`
 - algorithm `dbnAlgorithm`: DBN click model by EM. `src/lib/learn/click-models.ts:437` `omai-engine/learn`
 - algorithm `ddmAlgorithm`: Drift detection method (DDM). `src/lib/learn/drift.ts:102` `omai-engine/learn`
-- algorithm `deepEnsembleAlgorithm`: Deep ensembles. `src/lib/learn/uncertainty.ts:292` `omai-engine/learn`
-- algorithm `degreesOfFreedomAlgorithm`: Effective degrees of freedom by simulation. `src/lib/learn/theory.ts:1397` `omai-engine/learn`
+- algorithm `deepEnsembleAlgorithm`: Deep ensembles. `src/lib/learn/uncertainty.ts:299` `omai-engine/learn`
+- algorithm `degreesOfFreedomAlgorithm`: Effective degrees of freedom by simulation. `src/lib/learn/theory.ts:1399` `omai-engine/learn`
 - algorithm `domainAdaptationAlgorithm`: Unsupervised domain adaptation loop: source-only, importance, CORAL, MMD and DANN. `src/lib/learn/domain-adaptation.ts:200` `omai-engine/learn`
-- algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/learn/dp-sgd.ts:449` `omai-engine/learn`
+- algorithm `dpSgdAlgorithm`: Differentially private SGD. `src/lib/learn/dp-sgd.ts:450` `omai-engine/learn`
 - algorithm `eddmAlgorithm`: Early drift detection method (EDDM). `src/lib/learn/drift.ts:279` `omai-engine/learn`
 - algorithm `emPriorAdjustmentAlgorithm`: EM adjustment for label shift. `src/lib/learn/shift.ts:295` `omai-engine/learn`
 - algorithm `gradientLeakageAlgorithm`: Gradient leakage attack on training data. `src/lib/learn/privacy-attacks.ts:629` `omai-engine/learn`
@@ -119,7 +119,7 @@ Part of [learn](../learn.md).
 - algorithm `knockoffScaleAlgorithm`: Scale for model-X knockoffs. `src/lib/learn/knockoffs.ts:83` `omai-engine/learn`
 - algorithm `kswinAlgorithm`: KSWIN drift detection. `src/lib/learn/drift.ts:700` `omai-engine/learn`
 - algorithm `lassoStabilityAlgorithm`: Stability selection with the lasso. `src/lib/learn/stability-selection.ts:124` `omai-engine/learn`
-- algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:449` `omai-engine/learn`
+- algorithm `mcDropoutAlgorithm`: Monte Carlo dropout predictions. `src/lib/learn/uncertainty.ts:456` `omai-engine/learn`
 - algorithm `modelInversionAlgorithm`: Model inversion attack. `src/lib/learn/privacy-attacks.ts:502` `omai-engine/learn`
 - algorithm `mrmrAlgorithm`: mRMR feature selection. `src/lib/learn/mrmr.ts:71` `omai-engine/learn`
 - algorithm `pavaAlgorithm`: Pool adjacent violators (isotonic regression). `src/lib/learn/pava.ts:137` `omai-engine/learn`

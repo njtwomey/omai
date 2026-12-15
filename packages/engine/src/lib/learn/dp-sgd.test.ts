@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../testing/observables-learn-cases.ts'
+import { endOf, failureOf } from '../../testing/runs.ts'
 import { grad } from '../autodiff/index.ts'
 import { Linear, mlp, trainState } from '../nn/index.ts'
 import { chain, sgd } from '../optim/index.ts'
@@ -222,5 +224,34 @@ describe('DP-SGD as an algorithm', () => {
     expect(flat((a.state.params as Record<string, Value>)['weight'])).toEqual(
       flat((b.state.params as Record<string, Value>)['weight']),
     )
+  })
+})
+
+describe('dpSgdAlgorithm on a loss that is not finite', () => {
+  it('ends diverged at the step whose loss overflowed', () => {
+    // The failure fixture of the observability table: a step so long that the loss overflows.
+    const end = endOf(failureOf(cases, 'dpSgdAlgorithm'), 6)
+    expect(end).toMatchObject({ status: 'diverged', reason: 'objective or state not finite' })
+    expect(end.steps).toBeLessThan(6)
+  })
+
+  it('does not take an empty Poisson batch, which measures no loss, for a divergence', () => {
+    const alg = dpSgdAlgorithm(
+      new Linear(1, 1),
+      { x: [[1], [2], [3], [4]], y: [[1], [2], [3], [4]] },
+      {
+        loss: squared,
+        optimizer: sgd({ learningRate: 0.01 }),
+        sampleRate: 1e-9,
+        clipNorm: 1,
+        noiseMultiplier: 1,
+        steps: 4,
+        delta: 1e-5,
+      },
+    )
+    const { state, status } = runAlgorithm(alg, { maxSteps: 4, seed: 0 })
+    expect(state.batchSize).toBe(0)
+    expect(Number.isNaN(state.loss)).toBe(true)
+    expect(status).toBe('completed')
   })
 })

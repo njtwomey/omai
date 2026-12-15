@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import { expectConformant } from '../../testing/check.ts'
+import { grad } from '../autodiff/index.ts'
 import { key } from '../random/index.ts'
-import { item, matmul, tanh, tensor, toArray, type Value } from '../tensor/index.ts'
+import {
+  add,
+  item,
+  matmul,
+  mean,
+  mul,
+  relu,
+  reshape,
+  sqrt,
+  square,
+  sub,
+  sum,
+  tanh,
+  tensor,
+  toArray,
+  type Value,
+} from '../tensor/index.ts'
 import * as L from './index.ts'
 
 const real = tensor([0.3, -1.2, 2, 0.7])
@@ -38,6 +55,60 @@ describe('generative-model losses', () => {
     const a = item(L.gradientPenalty(critic(w), xr, xf, { key: key(3) }))
     expect(item(L.gradientPenalty(critic(w), xr, xf, { key: key(3) }))).toBe(a)
     expect(() => L.gradientPenalty(critic(w), xr, xf)).toThrow()
+  })
+
+  it('has a finite gradient where the input gradient of the critic is zero at every interpolate', () => {
+    // A ReLU critic whose units are all off at the interpolates: its input gradient is exactly zero, so the penalty is
+    // weight (0 - 1)^2 and the derivative of a norm at zero is the subgradient 0, not 0 times infinity.
+    const xr = tensor([
+      [0.2, 0.5],
+      [1, 0.3],
+    ])
+    const xf = tensor([
+      [0.9, 0.1],
+      [0.4, 0.6],
+    ])
+    const dead = (w: Value) => (x: Value) => sum(relu(matmul(x, w)), 1)
+    const w = tensor([
+      [-1, -0.5],
+      [-0.3, -1],
+    ])
+    expect(item(L.gradientPenalty(dead(w), xr, xf, { alpha: [0.3, 0.8] }))).toBe(10)
+    const g = grad((ww: Value) => L.gradientPenalty(dead(ww), xr, xf, { alpha: [0.3, 0.8] }))(w)
+    expect(toArray(g)).toEqual([
+      [0, 0],
+      [0, 0],
+    ])
+  })
+
+  it('is the old penalty, value and gradient, wherever the input gradient is not zero', () => {
+    const xr = tensor([
+      [0.2, -0.5],
+      [1, 0.3],
+      [-0.4, 0.8],
+    ])
+    const xf = tensor([
+      [0.9, 0.1],
+      [-1, 0.2],
+      [0.3, -0.6],
+    ])
+    const w = tensor([
+      [0.5, -1, 0.3],
+      [0.2, 0.8, -0.4],
+    ])
+    const v = tensor([1, -0.5, 0.7])
+    const critic = (ww: Value) => (x: Value) => matmul(tanh(matmul(x, ww)), v)
+    const alpha = tensor([0.2, 0.5, 0.9])
+    // The penalty as it was written: the square root of the squared input-gradient norms.
+    const before = (ww: Value): Value => {
+      const a = reshape(alpha, [3, 1])
+      const x = add(mul(a, xr), mul(sub(1, a), xf))
+      const g = reshape(grad((u: Value) => sum(critic(ww)(u)))(x), [3, -1])
+      return mul(mean(square(sub(sqrt(sum(square(g), 1)), 1))), 10)
+    }
+    const after = (ww: Value): Value => L.gradientPenalty(critic(ww), xr, xf, { alpha })
+    expect(item(after(w))).toBe(item(before(w)))
+    expect(toArray(grad(after)(w))).toEqual(toArray(grad(before)(w)))
   })
 
   it('differentiates the ELBO terms', () => {

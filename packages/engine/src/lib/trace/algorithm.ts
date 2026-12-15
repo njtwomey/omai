@@ -13,7 +13,7 @@
  * @index structure The Algorithm protocol (init and step) every iterative method implements.
  */
 
-import { type Json, OmaiError } from '../base/index.ts'
+import { allFinite, type Json, OmaiError } from '../base/index.ts'
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { Value } from '../tensor/index.ts'
 import { captureState } from './_capture.ts'
@@ -115,6 +115,28 @@ export function toleranceStop(text: string, value: number, tolerance: number): S
     ...(Number.isFinite(value) ? { stopValue: value } : {}),
     ...(Number.isFinite(tolerance) ? { stopTolerance: tolerance } : {}),
   }
+}
+
+/**
+ * The verdict of a `done` for the failure every loop shares: `'diverged'` when a number the loop watches (its loss, a
+ * gradient norm, a running mean, the entries of an iterate) is NaN or infinite, `undefined` while all are finite. A loop
+ * puts it first in its `done`, so a run whose loss has left the finite numbers ends `diverged` at that step (the runner
+ * words it "objective or state not finite" unless the algorithm's `reason` says more) instead of running its budget out
+ * and ending `completed` with NaN on the tape.
+ *
+ * @param values - What to watch: numbers, or lists of them (a flat parameter vector).
+ * @returns `'diverged'` at the first value that is not finite, else `undefined`.
+ * @index function The done verdict for a non-finite loss or iterate: diverged, else continue.
+ * @example
+ * ```ts
+ * import { divergedIfNotFinite } from 'omai-engine/trace'
+ * divergedIfNotFinite(0.5, [1, 2]) // => undefined
+ * divergedIfNotFinite(0.5, [1, Number.NaN]) // => 'diverged'
+ * ```
+ */
+export function divergedIfNotFinite(...values: readonly (number | ArrayLike<number>)[]): 'diverged' | undefined {
+  for (const v of values) if (typeof v === 'number' ? !Number.isFinite(v) : !allFinite(v)) return 'diverged'
+  return undefined
 }
 
 /**

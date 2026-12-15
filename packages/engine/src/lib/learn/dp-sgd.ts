@@ -36,6 +36,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   scalar,
   stateFromJson,
   stateToJson,
@@ -512,7 +513,10 @@ export function dpSgdAlgorithm(
         batchSize: r.batchSize,
       }
     },
-    done: (s) => (s.step >= options.steps ? 'completed' : undefined),
+    // An empty Poisson batch measures no loss (NaN), which is not a divergence: the gradient norm still is finite.
+    done: (s) =>
+      (s.step > 0 ? divergedIfNotFinite(s.gradNorm, s.batchSize > 0 ? s.loss : 0) : undefined) ??
+      (s.step >= options.steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DpSgdState,
     observe: (s) => ({ metrics: { epsilon: s.epsilon, clippedShare: s.clippedShare, noiseNorm: s.noiseNorm } }),

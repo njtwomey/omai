@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gaussianNB, leastSquares } from '../../testing/learn.ts'
+import { cases } from '../../testing/observables-learn-cases.ts'
+import { endOf, failureOf } from '../../testing/runs.ts'
 import { dropout } from '../nn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { mul, toFlat } from '../tensor/index.ts'
@@ -162,5 +164,12 @@ describe('uncertainty', () => {
     const back = alg.deserialise?.(json as NonNullable<typeof json>)
     expect(back?.t).toBe(4)
     expect(monteCarloDropout(() => [1, 2], { passes: 2, key: key(0) }).samples.length).toBe(2)
+  })
+})
+
+describe('mcDropoutAlgorithm on passes that are not finite', () => {
+  it('ends diverged at the first pass that predicts a NaN, before it spreads', () => {
+    const end = endOf(failureOf(cases, 'mcDropoutAlgorithm'), 4)
+    expect(end).toMatchObject({ status: 'diverged', steps: 1, reason: 'objective or state not finite' })
   })
 })

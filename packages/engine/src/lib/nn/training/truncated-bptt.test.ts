@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../../testing/observables-nn-cases.ts'
+import { endOf, failureOf } from '../../../testing/runs.ts'
 import { jacrev, valueAndGrad } from '../../autodiff/index.ts'
 import { sgd } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
@@ -378,5 +380,12 @@ describe('lagProfile', () => {
 
   it('refuses a table that is not square', () => {
     expect(() => lagProfile(tensor([[1, 2, 3]]), { k1: 1, k2: 1 })).toThrow(/square/)
+  })
+})
+
+describe('a loss that is not finite', () => {
+  it('ends the run diverged at the update that made it', () => {
+    const end = endOf(failureOf(cases, 'truncatedBpttAlgorithm'), 8)
+    expect(end).toMatchObject({ status: 'diverged', steps: 1, reason: 'objective or state not finite' })
   })
 })

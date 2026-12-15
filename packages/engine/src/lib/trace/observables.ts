@@ -35,7 +35,7 @@ import { recorder, type Tracer } from './tracer.ts'
 export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian' | 'trainer'
 
 /** The rules, by the number the audit gave them (`docs/observability/optim-linear.md`, section 7). */
-export type RuleId = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9'
+export type RuleId = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10'
 
 /**
  * Whether a rule applies to a kind of method: `required` (every case of the kind is checked; a case may drop a rule or
@@ -65,7 +65,7 @@ const NO_EXPORT_TO_CHECK = 'an algorithm is run directly; only an estimator has 
  * import { observableRules } from 'omai-engine/trace'
  * observableRules.R1.kinds.solver // => 'required'
  * observableRules.R6.kinds.solver // => 'optional'
- * Object.keys(observableRules).length // => 10
+ * Object.keys(observableRules).length // => 11
  * ```
  */
 export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
@@ -201,6 +201,20 @@ export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
       solver: 'required',
       estimator: 'required',
       path: 'required',
+      online: 'required',
+      bayesian: 'required',
+      trainer: 'required',
+    },
+  },
+  R10: {
+    summary:
+      'no path has two events at one step in one run, and the series recorded once per step (per-layer beside global) share their step labels',
+    checklist: 'C3',
+    parts: ['duplicate', 'labels'],
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: 'optional',
       online: 'required',
       bayesian: 'required',
       trainer: 'required',
@@ -780,6 +794,44 @@ function endProblems(rule: 'R4' | 'R7.budget', end: EndEvent | undefined): strin
   return []
 }
 
+// R10: no path has two events at one step, and a series recorded once per step has the steps of the objective: a series
+// with as many events as the objective whose steps are all those of the objective moved by the same amount (the per-layer
+// series of a loop labelled with the step before the update, beside the global ones labelled with the step after it).
+function stepLabelProblems(tape: Tape): string[] {
+  const series = new Map<string, number[]>()
+  for (const e of tape.events) {
+    if (e.type !== 'metric' && e.type !== 'tensor') continue
+    const key = `${e.type} ${e.name}`
+    const steps = series.get(key)
+    if (steps === undefined) series.set(key, [e.step])
+    else steps.push(e.step)
+  }
+  const problems: string[] = []
+  for (const [key, steps] of series) {
+    const seen = new Set<number>()
+    const again = steps.find((s) => seen.size === seen.add(s).size)
+    if (again !== undefined) problems.push(`R10.duplicate: ${key} has two events at step ${again}`)
+  }
+  const objectives = tape.declared === undefined ? [] : metricsOfQuantity(tape.declared, 'objective')
+  const count = (name: string): number => series.get(`metric ${name}`)?.length ?? 0
+  const objective = objectives.filter((name) => count(name) > 1).sort((a, b) => count(b) - count(a))[0]
+  const clock = objective === undefined ? undefined : series.get(`metric ${objective}`)
+  if (objective === undefined || clock === undefined) return problems
+  const moved: string[] = []
+  for (const [key, steps] of series) {
+    if (key === `metric ${objective}` || steps.length !== clock.length) continue
+    const by = (steps[0] ?? 0) - (clock[0] ?? 0)
+    if (by !== 0 && steps.every((s, i) => s - (clock[i] ?? 0) === by)) moved.push(`${key} (${by > 0 ? '+' : ''}${by})`)
+  }
+  if (moved.length > 0) {
+    const more = moved.length > 3 ? ` and ${moved.length - 3} more` : ''
+    problems.push(
+      `R10.labels: ${moved.slice(0, 3).join(', ')}${more} are recorded at the steps of the objective ${objective} moved by a constant`,
+    )
+  }
+  return problems
+}
+
 // The algorithm with its observe counted.
 function counting(algorithm: Algorithm<unknown>, counter: { calls: number }): Algorithm<unknown> {
   const observe = algorithm.observe
@@ -939,6 +991,7 @@ export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): O
     c.failure !== undefined && runs('R7.failure') ? failureProblems(c.failure, c.steps) : [],
   )
   guard('R8', () => (subject.type === 'estimator' && runs('R8', true) ? estimatorProblems(subject, t.session) : []))
+  guard('R10', () => (runs('R10') ? stepLabelProblems(t) : []))
   return {
     problems: problems.filter((p) => !skipped(ruleOf(p))),
     metadata: declared === undefined ? undefined : metadataOf(declared),

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { cases } from '../../../testing/observables-nn-cases.ts'
+import { endOf, failureOf } from '../../../testing/runs.ts'
 import { gaussianMixtureDensity } from '../../datasets/index.ts'
 import { adam, linearSumAssignment, sgd } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
@@ -9,7 +11,7 @@ import { mlp, Sequential } from '../module/containers.ts'
 import { Linear } from '../module/layers.ts'
 import type { Params } from '../module/module.ts'
 import { SpectralNorm } from '../module/parametrisation.ts'
-import { type AlternatingState, alternatingAlgorithm, ganAlgorithm, modeCoverage } from './alternating.ts'
+import { type AlternatingState, alternatingAlgorithm, ganAlgorithm, modeCoverage, type Player } from './alternating.ts'
 
 const flat = (v: unknown): number[] => toFlat(v as Value)
 
@@ -216,5 +218,37 @@ describe('GAN on a two-dimensional mixture', () => {
     expect(c.counts).toEqual([2, 1, 0])
     expect(c.covered).toBe(2)
     expect(c.highQuality).toBe(0.75)
+  })
+})
+
+describe('a loss that is not finite', () => {
+  // The failure fixtures of the observability table: a loss, or the samples a loss is taken on, that is NaN.
+  it.each(['alternatingAlgorithm', 'criticAlgorithm', 'ganAlgorithm', 'cycleGanAlgorithm'])(
+    'ends %s diverged at the update that made it, and names the player',
+    (id) => {
+      const end = endOf(failureOf(cases, id), 6)
+      expect(end.status).toBe('diverged')
+      expect(end.steps).toBeLessThan(6)
+      expect(end.reason).toMatch(/^the loss or gradient norm of player \w+ is not finite$/)
+    },
+  )
+
+  it('is no divergence for a frozen player, whose loss is never measured', () => {
+    // The losses start at NaN (nothing measured yet) and a frozen player never leaves it: the run completes.
+    const live = new Linear(1, 1, { bias: false, key: key(0) })
+    const frozen = new Linear(1, 1, { bias: false, key: key(1) })
+    frozen.requiresGrad(false)
+    const player = (name: string, module: Linear): Player<number> => ({
+      name,
+      module,
+      optimizer: sgd({ learningRate: 0.1 }),
+      loss: (own) => square(own['weight'] as Value),
+    })
+    const alg = alternatingAlgorithm({
+      players: [player('live', live), player('frozen', frozen)],
+      batch: () => 0,
+      rounds: 3,
+    })
+    expect(endOf(alg, 10)).toMatchObject({ status: 'completed', steps: 3 })
   })
 })

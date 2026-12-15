@@ -103,6 +103,8 @@ const noisyBinary = { x: xBin, y: flipEvery(4, yBin) }
 const multiOutput = { x: xReg, y: yMulti }
 const multiClass = { x: xCls3, y: yMultiClass }
 const semi = { x: xBin, y: ySemi }
+// A regression target with every third row labelled: NaN marks the others.
+const semiRegression = { x: xReg1, y: where(labelled, yReg, Number.NaN) }
 const discrete = { x: xDiscrete, y: yDiscrete }
 const voteData = { x: votes }
 const positiveUnlabelled = { x: xBin, y: yPositiveUnlabelled }
@@ -312,11 +314,11 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('laplacianRlsClassifier', () => Learn.laplacianRlsClassifier({ gamma: 0.5, nNeighbors: 3 }), semi, {
     skip: { R3: lazyLearner },
   }),
-  // With unlabelled (NaN) targets its session throws at step 0 when the decision-surface probe is subscribed (L-B1): the rows are labelled here.
+  // Unlabelled rows are NaN targets: the decision surface draws them without target colours (L-B1).
   estimatorCase(
     'laplacianRlsRegressor',
     () => Learn.laplacianRlsRegressor({ gamma: 0.5, nNeighbors: 3 }),
-    regressionOne,
+    semiRegression,
     {
       skip: { R3: lazyLearner },
     },
@@ -326,6 +328,10 @@ export const cases: readonly ObservableCase[] = [
   estimatorCase('labelModel', () => Learn.labelModel(), voteData, { steps: 50 }),
   estimatorCase('puClassifier', () => Learn.puClassifier({ prior: 0.4, nonNegative: true }), positiveUnlabelled, {
     steps: 50,
+  }),
+  // Three stages: the base fit, the label frequency on the held-out positives, the prior (the base is not fitted at step 0, L-B2).
+  estimatorCase('elkanNoto', () => Learn.elkanNoto(gnb, { holdout: 0.3 }), positiveUnlabelled, {
+    skip: { R3: composition },
   }),
   estimatorCase(
     'labelProportionClassifier',
@@ -675,9 +681,26 @@ export const cases: readonly ObservableCase[] = [
   solverCase('mcDropoutAlgorithm', () => Learn.mcDropoutAlgorithm((k) => normal(k, [2]), { passes: 6, key: key(0) }), {
     steps: 6,
     skip: { R3: study },
-    // A model whose output is not a number: the running mean turns NaN and the run still ends completed (L-B5).
+    // A model whose output is not a number: the running mean turns NaN and the run ends diverged (L-B5).
     failure: failureFixture(() => Learn.mcDropoutAlgorithm(() => tensor([Number.NaN, 1]), { passes: 4, key: key(0) })),
   }),
+  // The first observation is of the initial state, before any fit (L-B3).
+  solverCase(
+    'biasVarianceAlgorithm',
+    () =>
+      Learn.biasVarianceAlgorithm({
+        sample: (k) => ({ x: [Float64Array.from([0])], y: Float64Array.from(toFlat(normal(k, [4]))) }),
+        fit: (_x, y) => {
+          const m = y.reduce((a, b) => a + b, 0) / y.length
+          return () => m
+        },
+        testX: [Float64Array.from([0])],
+        truth: [0],
+        repeats: 6,
+        key: key(0),
+      }),
+    { steps: 6, skip: { R3: study } },
+  ),
   solverCase('bootstrap632Algorithm', () => Sel.bootstrap632Algorithm(ols, regression, { nBootstraps: 6 }), {
     steps: 10,
     skip: { R3: study },
@@ -746,7 +769,7 @@ export const cases: readonly ObservableCase[] = [
   contractCase('solver', 'dpSgdAlgorithm', () => dpSgd(0.01), Learn.dpSgdContract, {
     steps: 6,
     skip: noStop('a fixed number of noisy steps: the privacy budget, not convergence, bounds the run'),
-    // A step so long that the loss overflows: the run must say it diverged (it ends completed, L-B4).
+    // A step so long that the loss overflows: the run ends diverged (L-B4).
     failure: failureFixture(() => dpSgd(1e200)),
   }),
   contractCase(
@@ -784,9 +807,4 @@ export const cases: readonly ObservableCase[] = [
 ]
 
 /** The indexed algorithms and estimators with no case, each with why. */
-export const notCovered: Readonly<Record<string, string>> = {
-  elkanNoto:
-    'next round: its session throws at step 0 when a kind probe is subscribed (model/predictions revives the base estimator with no parameters yet); see L-B2 in docs/observability/learn.md',
-  biasVarianceAlgorithm:
-    'next round: its observe throws at the initial state (biasVariance of zero rows) whenever a tracer is attached, so a traced run cannot start; see L-B3 in docs/observability/learn.md',
-}
+export const notCovered: Readonly<Record<string, string>> = {}

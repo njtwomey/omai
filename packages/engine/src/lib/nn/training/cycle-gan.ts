@@ -328,7 +328,7 @@ export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanS
       if (ctx.wants('cycle/translatedBA')) ctx.log('cycle/translatedBA', ba(b) as Tensor)
     },
   })
-  const { done, observe, serialise } = inner
+  const { done, reason, observe, serialise } = inner
   return {
     name: inner.name,
     config: { ...(inner.config as object), cycleWeight, identityWeight, historySize: history, objective },
@@ -351,6 +351,7 @@ export function cycleGanAlgorithm(options: CycleGanOptions): Algorithm<CycleGanS
       }
     },
     ...(done === undefined ? {} : { done }),
+    ...(reason === undefined ? {} : { reason }),
     ...(observe === undefined ? {} : { observe }),
     ...(serialise === undefined ? {} : { serialise }),
     deserialise: (j) => stateFromJson(j) as CycleGanState,

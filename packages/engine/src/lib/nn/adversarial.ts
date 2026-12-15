@@ -45,6 +45,7 @@ import {
   type Algorithm,
   type Contract,
   defineContract,
+  divergedIfNotFinite,
   event,
   runAlgorithm,
   scalar,
@@ -357,7 +358,7 @@ export function pgdAlgorithm(
       ctx.log('attack/successRate', next.successRate)
       return next
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as PgdState,
     observe: (s) => ({ metrics: { loss: s.loss, distance: s.distance, successRate: s.successRate } }),
@@ -538,7 +539,7 @@ export function carliniWagnerAlgorithm(
       ctx.log('attack/success', next.successRate)
       return next
     },
-    done: (s) => (s.step >= steps ? 'completed' : undefined),
+    done: (s) => divergedIfNotFinite(s.loss) ?? (s.step >= steps ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as CarliniWagnerState,
     observe: (s) => ({ metrics: { loss: s.loss, margin: s.margin, norm: s.norm, successRate: s.successRate } }),
@@ -746,7 +747,8 @@ export function deepFoolAlgorithm(
       ctx.log('attack/success', next.successRate)
       return next
     },
-    done: (s) => (s.step >= steps || s.active.every((a) => !a) ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.margin, s.norm) ?? (s.step >= steps || s.active.every((a) => !a) ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as DeepFoolState,
     observe: (s) => ({ metrics: { margin: s.margin, norm: s.norm, successRate: s.successRate } }),
@@ -1013,7 +1015,8 @@ export function squareAlgorithm(
       )
       return out
     },
-    done: (s) => (s.step >= budget || s.done.every(Boolean) ? 'completed' : undefined),
+    done: (s) =>
+      divergedIfNotFinite(s.margins) ?? (s.step >= budget || s.done.every(Boolean) ? 'completed' : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SquareState,
     observe: (s) => ({ metrics: { norm: s.norm, successRate: s.successRate } }),

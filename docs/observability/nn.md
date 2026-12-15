@@ -17,8 +17,8 @@ builders, the exemption machinery and the suite runner of the pilot were reused.
 | how they run                                            | 10 natively (a schema filled by `observe`), 17 through an exported contract logged by `ctx.log` (run as a session of a method), 2 with neither (`alternatingAlgorithm`, `modernHopfieldAlgorithm`)                                                                                                                              |
 | indexed, not covered                                    | 2, with the reason in the table: `esnFit` and `lastLayerLaplace` are results-only functions with no tracer and no session                                                                                                                                                                                                       |
 | rows with a skip (a judgement, with its reason)         | 19: 14 skip R3, 5 skip R3.stop (section 3)                                                                                                                                                                                                                                                                                      |
-| rows with a failure fixture                             | 12: 1 passes (`fitAlgorithm`), 11 fail it (N-F03)                                                                                                                                                                                                                                                                               |
-| rows exempt today                                       | 29 of 29, 73 entries over 9 rules (section 9)                                                                                                                                                                                                                                                                                   |
+| rows with a failure fixture                             | 13: all end `diverged` with a reason (N-F03, fixed)                                                                                                                                                                                                                                                                             |
+| rows exempt today                                       | 29 of 29, 62 entries over 8 rules (section 9; it was 73 over 9 before the fixes of the audit)                                                                                                                                                                                                                                   |
 | metrics declared in the 29 runs                         | 125, all described; 7 with a direction, 9 with a unit (the three decoders), 16 tagged with a quantity in 11 cases (14 declarations in 10 methods; `fit` is two cases)                                                                                                                                                           |
 | tensors declared                                        | 25, 6 with a shape                                                                                                                                                                                                                                                                                                              |
 | messages declared                                       | 7                                                                                                                                                                                                                                                                                                                               |
@@ -77,11 +77,13 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### N-F01. The per-layer series of fit are one step off, and `params.<path>` is on the tape twice (no rule; checklist T8; bug N-B3)
 
+- **Status.** Fixed in "nn: fit labels every series of a step with the step after it, and writes params.<path> once"; the rule that finds it is "trace: rule R10, no path has two events at one step and the series of one loop share their step labels". The 7 learn trainers wrap `fitAlgorithm`'s step and so shared the code, but a session records only the paths its contract declares, so none of `fit`'s native series reach their tape: nothing to fix there.
+
 - **Value** high (every neural run, and the 7 learn trainers). **Cost** S. **Size** one loop.
 - **Evidence.** `recordLayers` (`fit.ts:341-356`) is called with the step before the update (`s.step`: `:647`, `:695`) and writes `gradNorm/<path>`, `paramNorm/<path>`, `grads.<path>` and `params.<path>` there, and `lr` (`:697`) the same.
   The scalar metrics `loss`, `gradNorm` and `lrScale` come from `observe` (`:756-763`), which is called on the state after the step, so they are labelled one step later. A minibatch's loss is at step 1 and its per-layer gradient norms at step 0.
   `observe` also writes `params.<path>` (`:757-759`): at step 0 the tape holds the initial parameters from `observe` and the parameters after the first update from `recordLayers`, with different values (norms 1.193 and 1.213 on a small MLP), and the same for every later step.
-- **Fix.** Label both with one step (the post-update one, as `observe` does) and write `params.<path>` in one place. A harness rule would have found it: no path has two events at one step in one run, and the per-layer and global series of one loop share their step labels. Not added here.
+- **Fix.** Label both with one step (the post-update one, as `observe` does) and write `params.<path>` in one place. A harness rule would have found it: no path has two events at one step in one run, and the per-layer and global series of one loop share their step labels. Added afterwards as R10.
 - **Same as the pilot.** Nothing: the pilot found no step-label error. It is new, and the case that found it is the first with per-layer series.
 
 ### N-F02. A run that completes by its own rule ends with no reason (O-F01; R4.reason 26 rows)
@@ -94,6 +96,8 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 - **Same as the pilot.** O-F01 and L-F02; the hook is already in the runner.
 
 ### N-F03. A non-finite loss ends `completed` (O-F08; R7.failure 11 rows; bug N-B2)
+
+- **Status.** Fixed in "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input". The helper `divergedIfNotFinite` (`trace/algorithm.ts`) is the first clause of each `done`; `neuralProcessAlgorithm`, which was not on the list, had the same defect and is fixed too. The R7.failure exemptions of the 11 rows are gone, and failure fixtures were added for `ganAlgorithm`, `cycleGanAlgorithm` and `neuralProcessAlgorithm`.
 
 - **Value** high (silent wrong results). **Cost** S each. **Size** 11 rows found by 12 fixtures.
 - **Evidence.** `fitAlgorithm` does it right: `doneOf` returns `diverged` when `s.step > 0` and the loss is not finite (`fit.ts:531-533`), and the fixture ends `diverged` with the reason "objective or state not finite". Eleven loops end `completed` with NaN on the tape, because their `done` is a step count:
@@ -204,12 +208,12 @@ the module base, and the loops (`fit` and the games) need no change to carry it.
 
 ## 7. Bugs the harness found, or found on the way
 
-Four; none is fixed here.
-- **N-B1.** `gradientPenalty` has a NaN gradient wherever the critic's input gradient is zero at every interpolate: it takes a square root of a squared norm of zero (`losses/generative.ts:173`). The penalty value is finite (10 on the check) and its gradient with respect to the critic is NaN. `criticAlgorithm` uses it by default for a Wasserstein objective (`critic.ts:115,132`);
+Four, all fixed after the audit (the status of each is on its line).
+- **N-B1.** Fixed in "losses, nn: gradientPenalty has a finite gradient where the critic's input gradient is zero". `gradientPenalty` has a NaN gradient wherever the critic's input gradient is zero at every interpolate: it takes a square root of a squared norm of zero (`losses/generative.ts:173`). The penalty value is finite (10 on the check) and its gradient with respect to the critic is NaN. `criticAlgorithm` uses it by default for a Wasserstein objective (`critic.ts:115,132`);
   a critic of four ReLU units on the case's points has a NaN gradient norm at step 2 and a NaN loss from step 3 on, and ends `completed` (N-F03). The row's healthy case uses a wider critic that does not hit it; the narrow one is its failure fixture. Fix: `sqrt(x + eps)` or a guarded norm.
-- **N-B2.** A NaN loss ends `completed` in eleven loops, and GPTQ and AWQ accept NaN weights silently (N-F03).
-- **N-B3.** `fit` labels its per-layer series one step early and writes `params.<path>` twice per step with different values (N-F01).
-- **N-B4.** `new Identity()` does not type-check: `Identity` (`module/layers.ts:382`) declares no constructor and inherits the protected one of `Module` (`module/module.ts:237`). Two TSDoc examples use it (`layers.ts:379`, `training/cycle-gan.ts:205`) and run, because the examples runner does not type-check. A case that wants an identity generator uses a one-layer `mlp`.
+- **N-B2.** Fixed in "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input". A NaN loss ends `completed` in eleven loops, and GPTQ and AWQ accept NaN weights silently (N-F03).
+- **N-B3.** Fixed in "nn: fit labels every series of a step with the step after it, and writes params.<path> once". `fit` labels its per-layer series one step early and writes `params.<path>` twice per step with different values (N-F01).
+- **N-B4.** Fixed in "nn: Identity has a public constructor, so new Identity() type-checks as its examples write it". `new Identity()` does not type-check: `Identity` (`module/layers.ts:382`) declares no constructor and inherits the protected one of `Module` (`module/module.ts:237`). Two TSDoc examples use it (`layers.ts:379`, `training/cycle-gan.ts:205`) and run, because the examples runner does not type-check. A case that wants an identity generator uses a one-layer `mlp`.
 
 Not a bug: `fitAlgorithm` with a NaN loss ends `diverged` with its reason, as it should.
 
@@ -243,7 +247,7 @@ What nn adds to the pilot: a trainer kind (R3 with a gradient norm), layers (wha
 four of the indexed algorithms are in it). The data are built with the tensor library: sixteen rows of three smooth columns and a target that is a fixed combination of them, a linear map for the attacks, a calibration matrix and a weight for the quantisers, two prototypes for the RBM, a stored pattern for the Hopfield networks, two bigram models for the decoders.
 A row that needs more than the defaults of its method says why in its options: the DeepFool map is the cube of the input (seven linearisations; a linear map takes one and the run ends before a budget of two steps), the ring has four devices, the speculative run twelve tokens and the penalty rows set the penalties.
 
-**Exemptions by rule** (29 cases, 73 entries; R0, R5, R6, R8 and R9 pass):
+**Exemptions by rule** (29 cases, 62 entries; R0, R5, R6, R8, R9 and R10 pass; R7.failure was 11 and is gone):
 
 | rule             | cases | what it is                                                  | id           |
 | ---------------- | ----- | ----------------------------------------------------------- | ------------ |
@@ -255,16 +259,15 @@ A row that needs more than the defaults of its method says why in its options: t
 | R3.objective     | 4     | no objective on the tape                                    | N-F10        |
 | R3.stop          | 3     | no stop value on the tape                                   | N-F10        |
 | R4.reason        | 26    | completed with no reason                                    | N-F02        |
-| R7.failure       | 11    | a non-finite loss ended completed                           | N-F03        |
 
 **Shared edits.** (1) The helper's `trainer` kind and `trainerCase` (section 8), with one more name in `docs/api-surface.txt`. (2) Quantity tags in eight source files (section 4), which touch no value and no name. The agent index is regenerated and checked and the 78 `@example`s of the touched files pass.
 
 **For the next domain's round.**
 - A row with several knobs (a penalty, an identity term) needs two rows, one with the knob off and one on, or the knob's paths show as never emitted.
 - Choose data on which the run lasts longer than the budget of two steps and ends by its own rule when given its full budget: R7.budget and R4.reason are about the run that ran out of budget, and an algorithm that converges in one or two steps never shows it.
-- Run the failure fixture before trusting a "healthy" row: a NaN in the healthy row (here the critic with a narrow ReLU net, N-B1) is a finding, not data.
+- Run the failure fixture before trusting a "healthy" row: a NaN in the healthy row (here the critic with a narrow ReLU net, N-B1, fixed) is a finding, not data.
 - A method with a native `observe` and an exported contract is two name sets (N-F04); the harness checks the contract, so list the native names from a native run beside it.
-- The harness checks names and metadata and not labels or counts: a step label that is one off (N-F01) or a value logged twice at one step passes every rule. A rule for it is the next addition to the helper, and the domain that logs per-layer series (vision, text, rl) should have it.
+- The harness at the time of this round checked names and metadata and not labels or counts: a step label that is one off (N-F01) or a value logged twice at one step passed every rule. R10 now checks both, over every domain; no nn case is flagged since the fix.
 
 ## 11. Reproduce
 

@@ -7,7 +7,14 @@
 import { OmaiError } from '../base/index.ts'
 import { bootstrapIndices, foldIn, type Key } from '../random/index.ts'
 import { asTensor, fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+} from '../trace/index.ts'
 import { innerFitOptions, keyFor, runOptionsFor } from './_shared.ts'
 import { baldAcquisition, predictiveEntropy } from './active-learning.ts'
 import {
@@ -509,7 +516,8 @@ export function mcDropoutAlgorithm(
         deltaMean: delta,
       }
     },
-    done: (s) => (s.t >= passes ? 'completed' : undefined),
+    // A pass that predicts NaN or an infinity stays in the running sums for good.
+    done: (s) => divergedIfNotFinite(s.sum) ?? (s.t >= passes ? 'completed' : undefined),
     observe: (s) => {
       if (s.t === 0) return { metrics: { 'pass/index': 0, 'predictive/convergence': 0 } }
       const latest = s.samples[s.samples.length - 1] as Tensor<'float64'>

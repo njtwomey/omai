@@ -237,17 +237,27 @@ export const cases: readonly ObservableCase[] = [
     Nn.criticContract,
     {
       steps: 6,
-      // Four ReLU units with the gradient penalty: the penalty's gradient is NaN where the input gradient is zero.
+      // Real samples that are NaN: the critic's first loss is NaN.
       failure: failureFixture(() =>
-        Nn.criticAlgorithm(Nn.mlp([2, 4, 1], { key: key(4) }), normal(key(5), [8, 2]), add(normal(key(6), [8, 2]), 2), {
-          steps: 6,
-          every: 2,
-          batchSize: 8,
-        }),
+        Nn.criticAlgorithm(
+          Nn.mlp([2, 16, 1], { key: key(4) }),
+          mul(normal(key(5), [8, 2]), nan),
+          add(normal(key(6), [8, 2]), 2),
+          {
+            steps: 6,
+            every: 2,
+            batchSize: 8,
+          },
+        ),
       ),
     },
   ),
-  contractCase('trainer', 'ganAlgorithm', () => gan(), Nn.ganContract, { steps: 5, skip: { R3: game } }),
+  contractCase('trainer', 'ganAlgorithm', () => gan(), Nn.ganContract, {
+    steps: 5,
+    skip: { R3: game },
+    // Real samples that are NaN: the discriminator's first loss is NaN.
+    failure: failureFixture(() => gan({ sampleReal: (n, k) => mul(normal(k, [n, 2]), nan) })),
+  }),
   // The R1 and R2 penalties on: their two tracks are on the tape.
   contractCase('trainer', 'ganAlgorithm:penalties', () => gan({ r1: 1, r2: 1 }), Nn.ganContract, {
     steps: 5,
@@ -256,6 +266,8 @@ export const cases: readonly ObservableCase[] = [
   contractCase('trainer', 'cycleGanAlgorithm', () => cycleGan(), Nn.cycleGanContract, {
     steps: 5,
     skip: { R3: game },
+    // Samples of A that are NaN: the first loss is NaN.
+    failure: failureFixture(() => cycleGan({ sampleA: (n, k) => mul(normal(k, [n, 2]), nan) })),
   }),
   // The identity terms on: their two tracks are on the tape.
   contractCase('trainer', 'cycleGanAlgorithm:identity', () => cycleGan({ identityWeight: 0.5 }), Nn.cycleGanContract, {
@@ -299,7 +311,19 @@ export const cases: readonly ObservableCase[] = [
         contextSize: 3,
       }),
     Nn.neuralProcessContract,
-    { steps: 5 },
+    {
+      steps: 5,
+      // Targets that are NaN: the loss is NaN at the first iteration.
+      failure: failureFixture(() =>
+        Nn.neuralProcessAlgorithm({
+          model: Nn.neuralProcess({ xDim: 1, yDim: 1, hidden: 4, key: key(12) }),
+          sampleTask: () => ({ x: reshape(arange(6), [6, 1]), y: reshape(mul(sin(arange(6)), nan), [6, 1]) }),
+          iterations: 3,
+          batch: 2,
+          contextSize: 3,
+        }),
+      ),
+    },
   ),
   contractCase(
     'trainer',
@@ -370,7 +394,6 @@ export const cases: readonly ObservableCase[] = [
   contractCase('solver', 'gptqAlgorithm', () => Nn.gptqAlgorithm(weight, calibration, { bits: 4 }), Nn.gptqContract, {
     steps: 6,
     skip: { 'R3.stop': 'one step for each column: the run has a fixed length and no stop test' },
-    failure: failureFixture(() => Nn.gptqAlgorithm(mul(weight, nan), calibration, { bits: 4 })),
   }),
   contractCase(
     'solver',
@@ -380,7 +403,6 @@ export const cases: readonly ObservableCase[] = [
     {
       steps: 8,
       skip: { 'R3.stop': 'a search over a fixed grid of exponents: it has no stop test' },
-      failure: failureFixture(() => Nn.awqAlgorithm(mul(weight, nan), calibration, { bits: 3, gridSize: 4 })),
     },
   ),
   contractCase(

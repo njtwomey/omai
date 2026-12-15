@@ -7,6 +7,7 @@ import { svc } from '../svm/index.ts'
 import { mul, toArray, toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
+  Log,
   metricSeries,
   type Run,
   recorder,
@@ -272,6 +273,22 @@ describe('Laplacian regularised least squares', () => {
     const got = toFlat(f.predict([[1], [2.5]]))
     expect(got[0]).toBeCloseTo(want(1), 10)
     expect(got[1]).toBeCloseTo(want(2.5), 10)
+  })
+
+  it('a session with the decision surface subscribed runs on unlabelled (NaN) targets', () => {
+    // The surface draws the training rows with their targets, and a NaN target used to make the record throw at step 0.
+    const x = [[0], [1], [2], [3]]
+    const y = [1, Number.NaN, 3, Number.NaN]
+    const s = laplacianRlsRegressor({ gamma: 0.5, gammaA: 0.1, gammaI: 0 }).session(
+      { x, y },
+      { mode: 'eager', logs: { 'model/decision-surface': Log() } },
+    )
+    s.advance()
+    const surface = s.probe(s.t, 'model/decision-surface') as {
+      readonly rows?: { readonly points: unknown[]; readonly targets?: unknown }
+    }
+    expect(surface.rows?.points).toHaveLength(4)
+    expect(surface.rows?.targets).toBeUndefined()
   })
 
   it('lowers the graph smoothness of the expansion as the intrinsic penalty grows, and classifies the chains', () => {

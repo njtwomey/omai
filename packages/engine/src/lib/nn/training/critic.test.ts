@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { endOf } from '../../../testing/runs.ts'
 import { cdist } from '../../numerics/geometry/index.ts'
 import { adam, emd, sgd } from '../../optim/index.ts'
-import { key } from '../../random/index.ts'
-import { full, item, mean, sub, tensor, toArray } from '../../tensor/index.ts'
+import { key, normal } from '../../random/index.ts'
+import { add, full, item, mean, mul, sub, tensor, toArray } from '../../tensor/index.ts'
 import { metricSeries, recorder, runAlgorithm } from '../../trace/index.ts'
+import { mlp } from '../module/index.ts'
 import { Linear } from '../module/layers.ts'
 import { SpectralNorm } from '../module/parametrisation.ts'
 import { criticAlgorithm, fitCritic } from './critic.ts'
@@ -80,6 +82,42 @@ describe('fitCritic', () => {
     expect(metricSeries(rec.run(), 'critic/estimate').values).toHaveLength(2)
     expect(metricSeries(rec.run(), 'critic/slope').values).toHaveLength(2)
     expect(metricSeries(rec.run(), 'player/critic/loss').values).toHaveLength(6)
+  })
+
+  it('trains a critic of four ReLU units under the gradient penalty with finite losses', () => {
+    // The input gradient of such a critic is zero at an interpolate where its units are all off; the norm there has the
+    // subgradient 0, so the penalty's gradient in the critic's parameters is finite and the run does not diverge.
+    const rec = recorder()
+    const result = runAlgorithm(
+      criticAlgorithm(mlp([2, 4, 1], { key: key(4) }), normal(key(5), [8, 2]), add(normal(key(6), [8, 2]), 2), {
+        steps: 6,
+        every: 2,
+        batchSize: 8,
+      }),
+      { maxSteps: 6, seed: 0, tracer: rec },
+    )
+    expect(result.status).toBe('completed')
+    const losses = metricSeries(rec.run(), 'player/critic/loss').values
+    expect(losses).toHaveLength(6)
+    expect(losses.every(Number.isFinite)).toBe(true)
+  })
+
+  it('ends a run on non-finite real samples diverged', () => {
+    const run = endOf(
+      criticAlgorithm(
+        mlp([2, 16, 1], { key: key(4) }),
+        mul(normal(key(5), [8, 2]), Number.NaN),
+        add(normal(key(6), [8, 2]), 2),
+        {
+          steps: 6,
+          every: 2,
+          batchSize: 8,
+        },
+      ),
+      6,
+    )
+    expect(run).toMatchObject({ status: 'diverged', steps: 1 })
+    expect(run.reason).toContain('not finite')
   })
 
   it('rejects a number of steps that is not a count', () => {
