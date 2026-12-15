@@ -270,6 +270,7 @@ export function iterative<
           description: m.description,
           ...(m.unit === undefined ? {} : { unit: m.unit }),
           ...(m.direction === undefined ? {} : { direction: m.direction }),
+          ...(m.quantity === undefined ? {} : { quantity: m.quantity }),
         })
       }
       for (const [name, t] of Object.entries(schema.tensors)) {
@@ -289,7 +290,10 @@ export function iterative<
       }
       if (schema.frames) out['solver/frame'] = frame({ description: 'the solver’s own picture of its state' })
     }
-    out['fit/iteration/end'] = event({ context: { t: 'the iteration just finished' } })
+    out['fit/iteration/end'] = event({
+      description: 'the fit finished an iteration of its algorithm',
+      context: { t: 'the iteration just finished' },
+    })
     out['model/params'] = derived<S>({
       description: 'the fitted parameters at this step',
       compute: (s) => p.params(s, data, h) as Json,
