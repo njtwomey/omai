@@ -1097,6 +1097,11 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
   `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
+- `observables.ts`: the conformance check of what a method declares, emits and says when it ends: `checkObservables` over a case
+  (`solverCase`, `onlineCase`, `bayesianCase`, `methodCase`, `contractCase`, `estimatorCase`, `pathCase`), the rules and the table of what
+  does not apply to a kind (`observableRules`), and `completenessProblems` against the agent index. A domain keeps a table of cases
+  (`testing/observables-<domain>-cases.ts`), runs it from its `observables.test.ts`, and lists today's gaps as generated exemptions
+  (`docs/observability/README.md`, section 5).
 
 oracle: numpy for `summaries.ts` (moments, norms, `np.histogram`); the rest by unit and property tests
 
@@ -9887,6 +9892,8 @@ implicit, optuna).
 - `packages/engine/fixtures/`: generated JSON fixtures, committed.
 - `packages/engine/src/testing/golden.ts` (not published): `loadFixture`, `expectClose`, the fixture schema matching
   the pydantic model.
+- `packages/engine/src/testing/observables.ts` (not published): `observableSuite`, the tests of a domain's observability table (a test per
+  case, the completeness check against `index/index.json`, the exemption modes `OMAI_OBSERVABLES=day-one|shrink`), and `indexedMethods`.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared
   encoded at once (`OMAI_EAGER_CHECKPOINTS=1`), captured as a copy and encoded on first read, and (for a `persistent` algorithm)
   captured by reference: the same tape and the same seeks. An algorithm declares `persistent` only where this holds.

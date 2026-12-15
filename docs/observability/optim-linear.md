@@ -618,7 +618,8 @@ change. "Searched" says what was looked for before proposing, and what the fix r
 
 ## 7. Conformance test sketch
 
-Not written into the repository. The point: the checklist's mechanical items (C7, C8, C9, S1 to S3 present, status and reason,
+Written on 2026-12-15 for `optim` and `linear` (status in section 7.4; how to run it and how to add a case are in `README.md`, section 5).
+The sketch below is the design as it stood before it was written; where the two differ, 7.4 and the code are right. The point: the checklist's mechanical items (C7, C8, C9, S1 to S3 present, status and reason,
 failure fixtures) become a test, so a new method cannot add a gap and an old gap, once fixed, stays fixed.
 
 ### 7.1 Enumerating the methods
@@ -681,10 +682,73 @@ The pilot harness ran the 127 algorithm cases in 0.47 s of run time and the 48 e
 weight per case, the 1,078 indexed methods would take under 30 s (suspected: the cost is the case count, not the cases). That is
 a normal unit test, not a gate-widening one.
 
-Day-one exemptions are generated, not written by hand: a script runs the rules, writes `observables.exempt.ts` (case id, rule,
-one-line reason or `"day one"`), and the test fails when an exempt case now passes, so the list only shrinks. From the pilot:
+Day-one exemptions are generated, not written by hand: the test itself, run with `OMAI_OBSERVABLES=day-one`, writes the exemptions file
+(`testing/observables-<domain>-exemptions.ts`: rule and part, one-line reason, case ids), and fails when an exempt case now passes, so the list only shrinks. From the pilot:
 R1 18 + 3 cases; R2 every case for units, 3 for direction; R3 12 cases; R4 all 175 until O-F01 lands; R8 the 17 plain
 estimators and 31 undescribed events; R9 the 5 unrun exports.
+
+### 7.4 Status: implemented (2026-12-15)
+
+**What exists.** The helper `checkObservables` and the case builders are in `lib/trace/observables.ts` (core, no file reads; 21 tests in
+`observables.test.ts`: a synthetic algorithm that fails each rule once and one that passes). The suite of a domain, with the completeness
+check against `packages/engine/index/index.json` and the two exemption modes, is `src/testing/observables.ts`. The case tables are
+`testing/observables-optim-cases.ts` and `testing/observables-linear-cases.ts`, the generated exemptions the `observables-<domain>-exemptions.ts` beside
+them, the tests `observables.test.ts` in both folders.
+
+**Cases.**
+
+| domain | cases | by kind                                                                | with a failure fixture | with a skip | not covered (reason in the table)                                                                                                                                                                         |
+| ------ | ----- | ---------------------------------------------------------------------- | ---------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| optim  | 100   | 95 solver, 5 online (7 of the solvers are the modes of `loggedSolver`) | 15                     | 32          | 9: the results-only wrappers `linprog`, `linprogSimplex`, `linprogInteriorPoint`, `quadprog`, `conicProgram`, `milp`, `curveFit`, `minimize`, and `hutchinsonDiagonal` (a function of a gradient, no run) |
+| linear | 79    | 28 algorithms, 48 estimators (31 iterative, 17 plain), 3 paths         | 1                      | 17          | 0 (the paths `glmPath`, `cvGlmPath` and `larsPath` are `pathCase`s)                                                                                                                                       |
+
+The index has 80 algorithm and estimator entries in `optim` and 51 in `linear`; every one has a case or a reason (R9 passes), and
+every case names a real export. The cases the pilot ran and the index does not list (`bfgsAlgorithm`, `lbfgsAlgorithm`, `newtonAlgorithm`
+and others) are in the tables as extra rows. The failure fixtures are an objective that is NaN (the thirteen vector solvers), an
+infeasible program (`simplexAlgorithm`, `lpInteriorPointAlgorithm`) and a step size of 1e9 (`sgdAlgorithm`).
+
+**Rules.** R0 to R9 are implemented, with two limits. R6 checks the session only (with one scalar path subscribed, no dear derived
+path is computed); counting unguarded `ctx.log` evaluations is left, because a call count cannot tell a dear argument from a cheap one,
+and R6 fails on nothing today. R2 holds units to a ratchet and not to a rule, since no method declares one.
+
+**Skips (permanent judgements, in the rows with their reason).** The stop test (`R3.stop`) does not apply to the derivative-free and
+global methods (`nelderMeadAlgorithm`, `powellAlgorithm`, `cobylaAlgorithm`, `hookeJeevesAlgorithm`, `compassSearchAlgorithm`,
+`cmaesAlgorithm`, `differentialEvolutionAlgorithm`, `dualAnnealingAlgorithm`, `particleSwarmAlgorithm`, `simulatedAnnealingAlgorithm`,
+`basinHoppingAlgorithm`), the scalar bracket and line searches, `hungarianAlgorithm` and the combinatorial matchers, and the resampling
+robust regressions of `linear`; the objective (`R3.objective`) does not apply to the matchers, `milpAlgorithm`, the transport solvers
+and the pursuits. Sequential Bayesian updates (`bayesianOnlineAlgorithm`, `bayesianLinearAlgorithm`, `bayesianOnlineLinear`) and the
+Theil-Sen median of slopes skip R3. The online kinds are not applicable to R3 by the table, and not skipped row by row.
+
+**Exemptions generated on day one.** Optim exempts 93 of its 100 cases and linear 61 of its 79; in cases per rule:
+
+| rule             | optim | linear | what it is                                                                                                                                                                                                                                                                                           |
+| ---------------- | ----- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1.never-emitted | 17    | 0      | a schema declares `gradNorm` and `grad` that a derivative-free method never emits; `simplexAlgorithm` and `lpInteriorPointAlgorithm` declare residuals they do not log; `bracketAlgorithm` runs under the line-search contract and never logs its `ls/slope`, `ls/armijo` and `ls/curvature` (O-F06) |
+| R1.undeclared    | 2     | 1      | `minimizer:sgd`, `convolutionalDictionaryLearningAlgorithm`, `maximiseEvidenceAlgorithm` (O-F12)                                                                                                                                                                                                     |
+| R1.schema        | 0     | 2      | `bayesianOnlineAlgorithm` and `bayesianOnlineLinear` emit the covariance tensor flat (shape [4]) where the contract declares [weights, weights]                                                                                                                                                      |
+| R2.description   | 0     | 31     | the `fit/iteration/end` event of every iterative estimator has no description (O-F09)                                                                                                                                                                                                                |
+| R2.direction     | 53    | 4      | an objective or stationarity scalar with no direction (O-F09)                                                                                                                                                                                                                                        |
+| R2.shape         | 83    | 8      | a tensor with no declared shape (O-F09)                                                                                                                                                                                                                                                              |
+| R3.objective     | 6     | 26     | no metric of quantity objective (O-F02)                                                                                                                                                                                                                                                              |
+| R3.stop          | 11    | 20     | no metric of quantity stationarity or change (O-F02)                                                                                                                                                                                                                                                 |
+| R4.end           | 0     | 13     | the plain estimators that leave no tape, and `glmPath`, `cvGlmPath`, `larsPath` (O-F04, O-F05)                                                                                                                                                                                                       |
+| R7.failure       | 0     | 1      | `sgdAlgorithm`: a step size of 1e9 ends `completed` with state NaN, because the algorithm leaves a non-finite loss off the tape and the runner's non-finite end never fires (O-F08)                                                                                                                  |
+
+Three channels are conditional on an option: the regret of `banditGradientDescent` and of `onlineAlgorithm` needs a `comparator`, the hypervolume of `nsga2Algorithm` a `reference`; the rows set them, so they are exercised (without the option the method declares a metric it never emits).
+
+R4.reason, R5, R6, R7.budget and R8 (`method`, `described`, `probe`) fail nothing: the reasons of O-F01 are on every end event of both
+domains, and no algorithm calls `observe` with no tracer. The `solver/lr` path is declared only in the case of the stochastic mode of
+`loggedSolver`, as the TSDoc of `gradientContract` says; the pilot spread both contracts over all seven modes, so six of its "never emitted" entries are not repeated here.
+
+**Runtime.** One worker, niced, the warm transform cache: `optim` 0.8 s (0.3 s of it the cases), `linear` 2.1 s (0.6 s of it the
+cases), the helper's own test 0.2 s. A cold first run of `linear` is about 6 s, nearly all transform of the sources. The slowest rows are
+`convolutionalDictionaryLearningAlgorithm` (66 ms), `differentialEvolutionAlgorithm` (29 ms) and `ransacRegressor` (42 ms). At the same cost per row the 1,078 indexed methods would take under 30 s (suspected; the pilot made the same estimate).
+
+**What a round for the next domain must do** is in `README.md`, section 5.6. **What the owner decides:** whether the case and
+exemption files, which the build compiles into `dist` because it excludes only `*.test.ts`, `*.test-d.ts` and `src/testing`, should
+move behind a pattern the build leaves out (a change to the build configuration, not made); and whether a skip should be allowed to
+name a finding id when the reason is a gap that will be fixed rather than a property of the method (today a skip is only for
+properties, and a gap goes to the exemptions).
 
 ## 8. Assessment
 

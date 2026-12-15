@@ -1,0 +1,968 @@
+/**
+ * The observability conformance check, in the style of `checkPrimitive`: a helper in the core that a test file in each domain
+ * calls over a table of cases, one per method, so that what a method declares, what it emits and how it says it ended are
+ * checked the same way for every method, and a new method cannot add a gap that an old one has fixed. A case is built
+ * with `solverCase`, `onlineCase`, `bayesianCase`, `methodCase`, `contractCase`, `estimatorCase` or `pathCase` (the kind of method, and what is
+ * run: an algorithm, a method run as a session, an estimator fitted, or a function that is handed a tracer);
+ * `checkObservables` runs it and returns the problems, each a string that begins with the rule that found it
+ * (`R2.shape: ...`). The rules, and which of them a kind of method needs, are one table, `observableRules`; the checklist they
+ * enforce is in `docs/observability/README.md`. The helper is domain-agnostic and reads no file: the case tables, the
+ * day-one exemptions and the completeness check against the agent index belong to the domains and to
+ * `src/testing/observables.ts`.
+ *
+ * @index function Check one method against the observability rules; the case tables live in the domains.
+ */
+
+import type { Json } from '../base/index.ts'
+import { type Key, key as makeKey } from '../random/index.ts'
+import { dict } from '../space/index.ts'
+import { type Algorithm, runAlgorithm } from './algorithm.ts'
+import { type Contract, contractSchema, isPattern, Log, matchesPath, type Subscription } from './contract.ts'
+import type { EndEvent, Run, RunEvent, RunStatus, TraceEvent } from './events.ts'
+import { type TracePolicy, tracePolicy } from './policy.ts'
+import { metricsOfQuantity } from './query.ts'
+import { channels, type MetricQuantity, type TraceSchema, validateAgainstSchema } from './schema.ts'
+import { type Config, defineMethod, type Method, type Mode, session } from './session.ts'
+import { recorder, type Tracer } from './tracer.ts'
+
+/**
+ * The kind of a method, which decides which rules apply (see `observableRules`): a `solver` minimises or maximises a
+ * function; an `estimator` is a fitted model; a `path` function returns a grid of fits (a regularisation path, a
+ * cross-validation sweep); an `online` learner updates on each example it is given; a `bayesian` method keeps a posterior
+ * or maximises an evidence.
+ */
+export type ObservableKind = 'solver' | 'estimator' | 'path' | 'online' | 'bayesian'
+
+/** The rules, by the number the audit gave them (`docs/observability/optim-linear.md`, section 7). */
+export type RuleId = 'R0' | 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'R6' | 'R7' | 'R8' | 'R9'
+
+/**
+ * Whether a rule applies to a kind of method: `required` (every case of the kind is checked; a case may drop a rule or
+ * a part of it only with a reason in its `skip`), `optional` (checked when the case has what the rule needs, such as a
+ * failure fixture, a contract or an estimator, and nothing is wrong when it has not), or not applicable, with the reason.
+ */
+export type Applicability = 'required' | 'optional' | { readonly na: string }
+
+/** One rule of the table: what it checks, the checklist items it enforces, its parts and where it applies. */
+export interface ObservableRule {
+  readonly summary: string
+  /** The items of the checklist (`docs/observability/README.md`, section 2) it enforces. */
+  readonly checklist: string
+  /** The parts of the rule: a problem is reported as `R2.shape`, and a case skips, or is exempt, by rule or by rule and part. */
+  readonly parts: readonly string[]
+  readonly kinds: Readonly<Record<ObservableKind, Applicability>>
+}
+
+const NO_EXPORT_TO_CHECK = 'an algorithm is run directly; only an estimator has a method and a contract of its own'
+
+/**
+ * The rules and, for each kind of method, whether it applies: the one table behind the checks (the README prints it).
+ *
+ * @index table The observability rules, by kind of method: required, optional or not applicable.
+ * @example
+ * ```ts
+ * import { observableRules } from 'omai-engine/trace'
+ * observableRules.R1.kinds.solver // => 'required'
+ * observableRules.R6.kinds.solver // => 'optional'
+ * Object.keys(observableRules).length // => 10
+ * ```
+ */
+export const observableRules: Readonly<Record<RuleId, ObservableRule>> = {
+  R0: {
+    summary: 'the case runs: building it and running it throw nothing',
+    checklist: '-',
+    parts: ['case'],
+    kinds: { solver: 'required', estimator: 'required', path: 'required', online: 'required', bayesian: 'required' },
+  },
+  R1: {
+    summary: 'declared equals emitted, on the root run',
+    checklist: 'C9',
+    parts: ['never-emitted', 'undeclared', 'schema'],
+    kinds: { solver: 'required', estimator: 'required', path: 'optional', online: 'required', bayesian: 'required' },
+  },
+  R2: {
+    summary:
+      'metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet',
+    checklist: 'C7',
+    parts: ['description', 'direction', 'shape', 'floor'],
+    kinds: { solver: 'required', estimator: 'required', path: 'optional', online: 'required', bayesian: 'required' },
+  },
+  R3: {
+    summary: 'the method declares a metric of quantity objective and one of stationarity or change',
+    checklist: 'S1, S2, S6',
+    parts: ['objective', 'stop'],
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: { na: 'a path function returns a grid of fits; the solver under each fit is a case of its own' },
+      online: {
+        na: 'an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)',
+      },
+      bayesian: 'required',
+    },
+  },
+  R4: {
+    summary: 'the root run ends with a status of the vocabulary and, unless it converged, a reason',
+    checklist: 'C5, C6, S10, F1',
+    parts: ['end', 'status', 'reason'],
+    kinds: { solver: 'required', estimator: 'required', path: 'required', online: 'required', bayesian: 'required' },
+  },
+  R5: {
+    summary: 'with no tracer, observe is never called',
+    checklist: 'C8',
+    parts: [],
+    kinds: {
+      solver: 'required',
+      estimator: 'required',
+      path: { na: 'a path function has no observe of its own; the algorithms it runs are cases of their own' },
+      online: 'required',
+      bayesian: 'required',
+    },
+  },
+  R6: {
+    summary: 'with one path subscribed, no dear derived path is computed',
+    checklist: 'C8',
+    parts: [],
+    kinds: { solver: 'optional', estimator: 'optional', path: 'optional', online: 'optional', bayesian: 'optional' },
+  },
+  R7: {
+    summary:
+      'a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason',
+    checklist: 'F1, F2',
+    parts: ['budget', 'failure'],
+    kinds: { solver: 'required', estimator: 'required', path: 'optional', online: 'required', bayesian: 'required' },
+  },
+  R8: {
+    summary:
+      'an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers',
+    checklist: 'E1, C7',
+    parts: ['method', 'described', 'probe'],
+    kinds: {
+      solver: { na: NO_EXPORT_TO_CHECK },
+      estimator: 'required',
+      path: { na: 'a path function has no method or contract' },
+      online: 'optional',
+      bayesian: 'optional',
+    },
+  },
+  R9: {
+    summary:
+      'completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export',
+    checklist: 'all',
+    parts: ['index', 'export', 'case'],
+    kinds: { solver: 'required', estimator: 'required', path: 'required', online: 'required', bayesian: 'required' },
+  },
+}
+
+/** What an estimator offers the check: `fit`, and for those on the log contract a `method` and a `session`. */
+export interface EstimatorLike<D> {
+  fit(data: D, options?: { readonly tracer?: Tracer; readonly policy?: TracePolicy; readonly key?: Key }): unknown
+  /** The estimator's method on a dataset; absent for a plain estimator that has only `fit`. */
+  method?(data: D): unknown
+  /** A session of the fit on a dataset, under the estimator's own configuration; absent for a plain estimator. */
+  session?(
+    data: D,
+    options?: {
+      readonly logs?: Subscription
+      readonly mode?: Mode
+      readonly steps?: number
+      readonly past?: boolean
+      readonly key?: Key
+    },
+  ): unknown
+}
+
+/** What is run for a case. */
+export type ObservableSubject =
+  | { readonly type: 'algorithm'; readonly make: () => Algorithm<unknown> }
+  | { readonly type: 'method'; readonly make: () => Method<unknown, Config, string>; readonly config?: Config }
+  | {
+      readonly type: 'estimator'
+      readonly make: () => EstimatorLike<unknown>
+      readonly data: unknown
+      /** Why the estimator is plain: it has only `fit`, no `method` or `session`. */
+      readonly plain?: string
+    }
+  | { readonly type: 'call'; readonly call: (tracer: Tracer, policy: TracePolicy) => unknown }
+
+/** A fixture that must end badly: an algorithm that meets a non-finite objective, an infeasible program. */
+export interface FailureFixture {
+  readonly make: () => Algorithm<unknown>
+  /** The statuses it may end with. */
+  readonly status: readonly RunStatus[]
+}
+
+/**
+ * One row of a domain's table: a method, how to run it, what to expect. Built with `solverCase` and the others, not by
+ * hand. The id is the name of the export it exercises, then `:variant` when one export has several rows
+ * (`loggedSolver:lbfgs`).
+ */
+export interface ObservableCase {
+  readonly id: string
+  readonly kind: ObservableKind
+  /** The step budget of the main run. */
+  readonly steps: number
+  readonly subject: ObservableSubject
+  readonly failure?: FailureFixture
+  /** Rules, or parts of them (`R3.stop`), that do not apply to this method, each with the reason. */
+  readonly skip: Readonly<Record<string, string>>
+}
+
+/**
+ * A fixture that must end badly: an algorithm built on a problem that cannot be solved (a non-finite objective, an
+ * infeasible program). Rule R7 runs it and wants it to end `diverged` or `failed` (or the statuses given) with a reason.
+ *
+ * @param make - Builds the algorithm on the bad problem.
+ * @param status - The statuses it may end with (default `diverged` or `failed`).
+ * @returns The fixture.
+ * @example
+ * ```ts
+ * import { failureFixture } from 'omai-engine/trace'
+ * const halving = { name: 'halving', config: {}, init: () => 8, step: (x: number) => x / 2 }
+ * failureFixture(() => halving).status // => ['diverged', 'failed']
+ * ```
+ */
+export function failureFixture<S, K extends string>(
+  make: () => Algorithm<S, K>,
+  status: readonly RunStatus[] = ['diverged', 'failed'],
+): FailureFixture {
+  return { make: make as unknown as () => Algorithm<unknown>, status }
+}
+
+/** What a case may add: a step budget, a failure fixture and the rules that do not apply to it. */
+export interface CaseOptions {
+  /** The step budget of the main run (default 30). */
+  readonly steps?: number
+  /** A run that must end badly, with a reason (see {@link failureFixture}). */
+  readonly failure?: FailureFixture
+  /** Rules, or parts of them (`R3.stop`), that do not apply to this method, each with the reason. */
+  readonly skip?: Readonly<Record<string, string>>
+}
+
+const DEFAULT_STEPS = 30
+
+function caseOf(id: string, kind: ObservableKind, subject: ObservableSubject, options: CaseOptions): ObservableCase {
+  return {
+    id,
+    kind,
+    steps: options.steps ?? DEFAULT_STEPS,
+    subject,
+    ...(options.failure === undefined ? {} : { failure: options.failure }),
+    skip: options.skip ?? {},
+  }
+}
+
+// The case holds an algorithm as an Algorithm<unknown>: its state and its paths are the algorithm's own business.
+function algorithmCase<S, K extends string>(
+  kind: ObservableKind,
+  id: string,
+  make: () => Algorithm<S, K>,
+  options: CaseOptions,
+): ObservableCase {
+  return caseOf(id, kind, { type: 'algorithm', make: make as unknown as () => Algorithm<unknown> }, options)
+}
+
+/**
+ * A case of kind `solver`: an algorithm that minimises or maximises a function, run with every channel recorded.
+ *
+ * @param id - The export it exercises, then `:variant` for another configuration of the same export.
+ * @param make - Builds the algorithm on a small problem (a fresh one each time).
+ * @param options - Step budget, failure fixture, rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { solverCase } from 'omai-engine/trace'
+ * const halving = { name: 'halving', config: {}, init: () => 8, step: (x: number) => x / 2 }
+ * solverCase('halving', () => halving, { steps: 5 }).steps // => 5
+ * ```
+ */
+export function solverCase<S, K extends string>(
+  id: string,
+  make: () => Algorithm<S, K>,
+  options: CaseOptions = {},
+): ObservableCase {
+  return algorithmCase('solver', id, make, options)
+}
+
+/**
+ * A case of kind `online`: a learner that updates on each example, a bandit, an expert-advice algorithm.
+ *
+ * @param id - The export it exercises, then `:variant`.
+ * @param make - Builds the algorithm on a small stream.
+ * @param options - Step budget, failure fixture, rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { onlineCase } from 'omai-engine/trace'
+ * const counter = { name: 'count', config: {}, init: () => 0, step: (n: number) => n + 1 }
+ * onlineCase('count', () => counter, { steps: 3 }).kind // => 'online'
+ * ```
+ */
+export function onlineCase<S, K extends string>(
+  id: string,
+  make: () => Algorithm<S, K>,
+  options: CaseOptions = {},
+): ObservableCase {
+  return algorithmCase('online', id, make, options)
+}
+
+/**
+ * A case of kind `bayesian`: an algorithm that keeps a posterior or maximises an evidence (the evidence counts as its
+ * objective in rule R3).
+ *
+ * @param id - The export it exercises, then `:variant`.
+ * @param make - Builds the algorithm on a small problem.
+ * @param options - Step budget, failure fixture, rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { bayesianCase } from 'omai-engine/trace'
+ * const counter = { name: 'count', config: {}, init: () => 0, step: (n: number) => n + 1 }
+ * bayesianCase('count', () => counter).kind // => 'bayesian'
+ * ```
+ */
+export function bayesianCase<S, K extends string>(
+  id: string,
+  make: () => Algorithm<S, K>,
+  options: CaseOptions = {},
+): ObservableCase {
+  return algorithmCase('bayesian', id, make, options)
+}
+
+/**
+ * A case of a method run as a session: an algorithm that logs by a contract and has no schema of its own. The session
+ * records every path of the contract.
+ *
+ * @param kind - The kind of method.
+ * @param id - The export it exercises, then `:variant`.
+ * @param make - Builds the method on a small problem.
+ * @param options - Step budget, failure fixture, rules that do not apply, and the configuration of the session.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { dict } from 'omai-engine/space'
+ * import { defineMethod, methodCase, scalar } from 'omai-engine/trace'
+ * const make = () => ({ name: 'count', config: {}, init: () => 0, step: (n: number) => n + 1 })
+ * const method = defineMethod({ name: 'count', config: dict({}), make, contract: { n: scalar({ description: 'the count' }) } })
+ * methodCase('solver', 'count', () => method).id // => 'count'
+ * ```
+ */
+export function methodCase<S, C extends Config, K extends string>(
+  kind: ObservableKind,
+  id: string,
+  make: () => Method<S, C, K>,
+  options: CaseOptions & { readonly config?: Partial<C> } = {},
+): ObservableCase {
+  return caseOf(
+    id,
+    kind,
+    {
+      type: 'method',
+      make: make as unknown as () => Method<unknown, Config, string>,
+      ...(options.config === undefined ? {} : { config: options.config as Config }),
+    },
+    options,
+  )
+}
+
+/**
+ * A case of an algorithm that logs by a contract and has no schema of its own (a line search, an online posterior): the
+ * algorithm is wrapped in a method of that contract and run as a session, so every path of the contract is recorded.
+ *
+ * @param kind - The kind of method.
+ * @param id - The export it exercises, then `:variant`.
+ * @param make - Builds the algorithm on a small problem.
+ * @param contract - The contract the algorithm logs by.
+ * @param options - Step budget, failure fixture, rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { contractCase, scalar } from 'omai-engine/trace'
+ * const counter = { name: 'count', config: {}, init: () => 0, step: (n: number) => n + 1 }
+ * contractCase('solver', 'count', () => counter, { n: scalar({ description: 'the count' }) }).id // => 'count'
+ * ```
+ */
+export function contractCase<S, K extends string>(
+  kind: ObservableKind,
+  id: string,
+  make: () => Algorithm<S, K>,
+  contract: Contract<S, K>,
+  options: CaseOptions = {},
+): ObservableCase {
+  return methodCase(kind, id, () => defineMethod<S, Config, K>({ name: id, config: dict({}), make, contract }), options)
+}
+
+/**
+ * A case of an estimator: a fitted model, run through its session when it has one (the iterative base) and through
+ * `fit` with a tracer when it is plain.
+ *
+ * @param id - The export it exercises, then `:variant`.
+ * @param make - Builds the estimator, with its configuration.
+ * @param data - The dataset it is fitted on.
+ * @param options - Step budget, failure fixture, rules that do not apply; `plain`, why the estimator has only `fit`; and
+ *   `kind`, the checklist its rules are those of (default `estimator`; `online` and `bayesian` for estimators of those kinds).
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { estimatorCase } from 'omai-engine/trace'
+ * const closedForm = { fit: () => ({}) }
+ * estimatorCase('closedForm', () => closedForm, null, { plain: 'a closed form: no session' }).kind // => 'estimator'
+ * ```
+ */
+export function estimatorCase<D>(
+  id: string,
+  make: () => EstimatorLike<D>,
+  data: D,
+  options: CaseOptions & { readonly plain?: string; readonly kind?: 'estimator' | 'online' | 'bayesian' } = {},
+): ObservableCase {
+  return caseOf(
+    id,
+    options.kind ?? 'estimator',
+    {
+      type: 'estimator',
+      make: make as unknown as () => EstimatorLike<unknown>,
+      data,
+      ...(options.plain === undefined ? {} : { plain: options.plain }),
+    },
+    options,
+  )
+}
+
+/**
+ * A case of kind `path`: a function that returns a grid of fits. It is handed a tracer and a policy to pass on; a function
+ * that cannot take them leaves an empty tape, which is what rule R4 reports.
+ *
+ * @param id - The export it exercises.
+ * @param call - Runs the function on a small problem, passing the tracer and the policy where it accepts them.
+ * @param options - Rules that do not apply.
+ * @returns The case.
+ * @example
+ * ```ts
+ * import { pathCase } from 'omai-engine/trace'
+ * pathCase('grid', () => [1, 2, 3]).kind // => 'path'
+ * ```
+ */
+export function pathCase(
+  id: string,
+  call: (tracer: Tracer, policy: TracePolicy) => unknown,
+  options: Pick<CaseOptions, 'skip'> = {},
+): ObservableCase {
+  return caseOf(id, 'path', { type: 'call', call }, options)
+}
+
+/**
+ * The policy a case is run under: every metric, tensor and message, frames, summaries, every step, no checkpoints.
+ *
+ * @example
+ * ```ts
+ * import { observablePolicy } from 'omai-engine/trace'
+ * observablePolicy.metrics // => true
+ * ```
+ */
+export const observablePolicy: TracePolicy = tracePolicy({
+  metrics: true,
+  tensors: true,
+  roles: ['param', 'grad', 'state', 'activation', 'output'],
+  messages: true,
+  frames: true,
+})
+
+/**
+ * The metadata a method declares, counted: scalars with a direction and with a unit, tensors with a shape, messages with
+ * a payload. The ratchet of rule R2 holds a method to what it had.
+ */
+export interface MetadataCounts {
+  readonly directions: number
+  readonly units: number
+  readonly shapes: number
+  readonly payloads: number
+}
+
+/** What `inspectObservables` returns: the problems, and the metadata the method declares (none when it declares nothing). */
+export interface ObservableInspection {
+  readonly problems: readonly string[]
+  readonly metadata: MetadataCounts | undefined
+}
+
+// The vocabulary of how a run ends, as a record, so a new status is a compile error here.
+const VOCABULARY: Readonly<Record<RunStatus, true>> = {
+  completed: true,
+  converged: true,
+  diverged: true,
+  stopped: true,
+  failed: true,
+}
+
+/**
+ * The rule and part a problem belongs to: `R2.shape: tensor x has no shape` is `R2.shape`; `R5: ...` is `R5`.
+ *
+ * @param problem - A problem returned by `checkObservables`.
+ * @returns Its rule key.
+ * @example
+ * ```ts
+ * import { ruleOf } from 'omai-engine/trace'
+ * ruleOf('R2.shape: tensor x has no shape') // => 'R2.shape'
+ * ```
+ */
+export function ruleOf(problem: string): string {
+  const at = problem.indexOf(':')
+  return at < 0 ? problem : problem.slice(0, at)
+}
+
+// The rule of a key, without its part: R2.shape is R2.
+const ruleIdOf = (key: string): RuleId => key.split('.')[0] as RuleId
+
+const describeError = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What a case produced, in one shape whichever way it was run.
+
+// The session as the check reads it: what an estimator's session and a method's session have in common.
+interface SessionLike {
+  readonly t: number
+  readonly contract: Contract<unknown>
+  readonly method: Method<unknown, Config, string>
+  readonly config: Config
+  run(): Run
+  probe(t: number, path: string): unknown
+}
+
+interface Tape {
+  /** The events of the root run. */
+  readonly events: readonly TraceEvent[]
+  readonly end: EndEvent | undefined
+  /** What the method declared: its schema, or its contract's, or what the run event recorded. */
+  readonly declared: TraceSchema | undefined
+  /** The session, for a method or an estimator that has one. */
+  readonly session: SessionLike | undefined
+}
+
+function tapeOf(all: readonly TraceEvent[], declared: TraceSchema | undefined, s?: SessionLike): Tape {
+  const root = all.find((e): e is RunEvent => e.type === 'run' && e.parent === undefined)
+  const events = root === undefined ? [] : all.filter((e) => e.runId === root.runId)
+  const recorded = root?.channels === undefined ? undefined : (root.channels as unknown as TraceSchema)
+  return {
+    events,
+    end: events.find((e): e is EndEvent => e.type === 'end'),
+    declared: declared ?? recorded,
+    session: s,
+  }
+}
+
+// A method's session, run to its budget, as the check reads it (a session is typed by its state and paths).
+function methodSession(
+  method: Method<unknown, Config, string>,
+  config: Config | undefined,
+  steps: number,
+  logs: Subscription,
+): SessionLike {
+  const options = {
+    ...(config === undefined ? {} : { config }),
+    logs,
+    mode: 'eager' as const,
+    steps,
+    seed: 0,
+    past: false,
+  }
+  return session(method, options) as unknown as SessionLike
+}
+
+// Runs the subject once with every channel on, for the given number of steps.
+function runSubject(subject: ObservableSubject, steps: number): Tape {
+  switch (subject.type) {
+    case 'algorithm': {
+      const algorithm = subject.make()
+      const rec = recorder()
+      runAlgorithm(algorithm, { maxSteps: steps, seed: 0, tracer: rec, policy: observablePolicy })
+      return tapeOf(rec.run().events, algorithm.schema)
+    }
+    case 'method': {
+      const s = methodSession(subject.make(), subject.config, steps, 'all')
+      return tapeOf(s.run().events, contractSchema(s.contract), s)
+    }
+    case 'estimator': {
+      const estimator = subject.make()
+      if (estimator.session !== undefined) {
+        const options = { logs: 'all' as const, mode: 'eager' as const, steps, past: false, key: makeKey(0) }
+        const s = estimator.session(subject.data, options) as SessionLike
+        return tapeOf(s.run().events, contractSchema(s.contract), s)
+      }
+      const rec = recorder()
+      estimator.fit(subject.data, { tracer: rec, policy: observablePolicy, key: makeKey(0) })
+      return tapeOf(rec.run().events, undefined)
+    }
+    case 'call': {
+      const rec = recorder()
+      subject.call(rec, observablePolicy)
+      return tapeOf(rec.run().events, undefined)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The rules.
+
+// R1: declared equals emitted. A pattern of the contract (taps) and a derived path are not names the tape holds inline.
+function declaredAgainstEmitted(tape: Tape): string[] {
+  const { declared, events } = tape
+  const emitted = { metric: new Set<string>(), tensor: new Set<string>(), message: new Set<string>() }
+  for (const e of events) {
+    if (e.type === 'metric') emitted.metric.add(e.name)
+    else if (e.type === 'tensor') emitted.tensor.add(e.name)
+    else if (e.type === 'message') emitted.message.add(e.kind)
+  }
+  if (declared === undefined) {
+    const any = emitted.metric.size + emitted.tensor.size + emitted.message.size > 0
+    return any ? ['R1.schema: the method emits events and declares no schema or contract'] : []
+  }
+  const contract = tape.session?.contract ?? {}
+  const derived = Object.entries(contract)
+    .filter(([, source]) => source.kind === 'derived')
+    .map(([path]) => path)
+  const patterns = Object.keys(contract).filter(isPattern)
+  const inContract = (name: string): boolean => derived.includes(name) || patterns.some((p) => matchesPath(p, name))
+  const problems: string[] = []
+  const missing = (kind: 'metric' | 'tensor' | 'message', names: readonly string[]): void => {
+    for (const name of names)
+      if (!emitted[kind].has(name) && !isPattern(name))
+        problems.push(`R1.never-emitted: ${kind} ${name} is declared and never emitted`)
+  }
+  missing('metric', Object.keys(declared.metrics))
+  missing('tensor', Object.keys(declared.tensors))
+  missing('message', Object.keys(declared.messages))
+  for (const problem of validateAgainstSchema(events, declared)) {
+    if (!problem.startsWith('undeclared ')) problems.push(`R1.schema: ${problem}`)
+    else if (!inContract(problem.split(' ')[2] ?? '')) problems.push(`R1.undeclared: ${problem}`)
+  }
+  return problems
+}
+
+// The metadata a schema carries, counted.
+function metadataOf(schema: TraceSchema): MetadataCounts {
+  const metrics = Object.values(schema.metrics)
+  return {
+    directions: metrics.filter((m) => m.direction !== undefined).length,
+    units: metrics.filter((m) => m.unit !== undefined).length,
+    shapes: Object.values(schema.tensors).filter((t) => t.shape !== undefined).length,
+    payloads: Object.values(schema.messages).filter((m) => m.payload !== undefined).length,
+  }
+}
+
+// R2: described; a direction on the quantities that need one; a shape on every tensor; no fall below the floor.
+function metadataProblems(schema: TraceSchema, floor: MetadataCounts | undefined): string[] {
+  const problems: string[] = []
+  const described = (kind: string, name: string, description: string): void => {
+    if (description.trim() === '') problems.push(`R2.description: ${kind} ${name} has no description`)
+  }
+  for (const [name, m] of Object.entries(schema.metrics)) {
+    described('metric', name, m.description)
+    if ((m.quantity === 'objective' || m.quantity === 'stationarity') && m.direction === undefined)
+      problems.push(`R2.direction: metric ${name} is the ${m.quantity} and has no direction`)
+  }
+  for (const [name, t] of Object.entries(schema.tensors)) {
+    described('tensor', name, t.description)
+    if (t.shape === undefined) problems.push(`R2.shape: tensor ${name} has no shape`)
+  }
+  for (const [name, m] of Object.entries(schema.messages)) described('message', name, m.description)
+  if (floor !== undefined) {
+    const now = metadataOf(schema)
+    for (const key of ['directions', 'units', 'shapes', 'payloads'] as const)
+      if (now[key] < floor[key])
+        problems.push(`R2.floor: the method lost metadata: ${key} fell from ${floor[key]} to ${now[key]}`)
+  }
+  return problems
+}
+
+// R3: the quantities a method declares. The evidence stands for the objective of a Bayesian method.
+function quantityProblems(kind: ObservableKind, schema: TraceSchema): string[] {
+  const has = (q: MetricQuantity): boolean => metricsOfQuantity(schema, q).length > 0
+  const problems: string[] = []
+  const evidence = kind === 'bayesian' && has('evidence')
+  if (!has('objective') && !evidence)
+    problems.push(`R3.objective: no metric has the quantity objective${kind === 'bayesian' ? ' or evidence' : ''}`)
+  if (!has('stationarity') && !has('change'))
+    problems.push('R3.stop: no metric has the quantity stationarity or change')
+  return problems
+}
+
+// R4, and the end checks of R7's budget: the end event, its status and its reason.
+function endProblems(rule: 'R4' | 'R7.budget', end: EndEvent | undefined): string[] {
+  const part = (p: string): string => (rule === 'R4' ? `R4.${p}` : rule)
+  if (end === undefined) return [`${part('end')}: the root run has no end event on the tape`]
+  if (!Object.hasOwn(VOCABULARY, end.status))
+    return [`${part('status')}: the end status ${String(end.status)} is not in the vocabulary`]
+  if (end.status !== 'converged' && (end.reason === undefined || end.reason.trim() === ''))
+    return [`${part('reason')}: the run ended ${end.status} with no reason`]
+  return []
+}
+
+// The algorithm with its observe counted.
+function counting(algorithm: Algorithm<unknown>, counter: { calls: number }): Algorithm<unknown> {
+  const observe = algorithm.observe
+  if (observe === undefined) return algorithm
+  return {
+    ...algorithm,
+    observe: (state, t) => {
+      counter.calls += 1
+      return observe(state, t)
+    },
+  }
+}
+
+// R5: with no tracer, observe is never called.
+function unwatchedProblems(subject: ObservableSubject, steps: number, tape: Tape): string[] {
+  const counter = { calls: 0 }
+  if (subject.type === 'algorithm') runAlgorithm(counting(subject.make(), counter), { maxSteps: steps, seed: 0 })
+  else {
+    const base = subject.type === 'method' ? subject.make() : tape.session?.method
+    if (base === undefined) return []
+    const counted: Method<unknown, Config, string> = {
+      ...base,
+      make: (config, key) => counting(base.make(config, key), counter),
+    }
+    methodSession(counted, subject.type === 'method' ? subject.config : tape.session?.config, steps, 'off')
+  }
+  return counter.calls === 0 ? [] : [`R5: observe was called ${counter.calls} times with no tracer`]
+}
+
+// R6: with one scalar path subscribed, no dear derived path of the contract is computed.
+function dearProblems(s: SessionLike, steps: number): string[] {
+  const entries = Object.entries(s.contract)
+  const one = entries.find(([path, source]) => source.kind === 'scalar' && !isPattern(path))
+  if (one === undefined || !entries.some(([, source]) => source.kind === 'derived' && source.cost === 'dear')) return []
+  let computed = 0
+  const counted = Object.fromEntries(
+    entries.map(([path, source]) => [
+      path,
+      source.kind === 'derived' && source.cost === 'dear'
+        ? {
+            ...source,
+            compute: (state: unknown, args?: Json) => {
+              computed += 1
+              return source.compute(state, args)
+            },
+          }
+        : source,
+    ]),
+  ) as Contract<unknown>
+  methodSession({ ...s.method, contract: counted }, s.config, steps, { [one[0]]: Log() })
+  return computed === 0 ? [] : [`R6: ${computed} dear derived paths were computed with only ${one[0]} subscribed`]
+}
+
+// R8: the contract of an estimator.
+function estimatorProblems(subject: ObservableSubject, s: SessionLike | undefined): string[] {
+  if (subject.type !== 'estimator') return []
+  const problems: string[] = []
+  const estimator = subject.make()
+  if (subject.plain === undefined && (estimator.method === undefined || estimator.session === undefined))
+    problems.push('R8.method: the estimator has no method and session, and the case does not say it is plain')
+  if (s === undefined) return problems
+  for (const [path, source] of Object.entries(s.contract)) {
+    if ((source.kind === 'derived' || source.kind === 'frame') && source.description.trim() === '')
+      problems.push(`R8.described: ${source.kind} path ${path} has no description`)
+    if (source.kind !== 'derived' || source.cost === 'dear' || isPattern(path)) continue
+    try {
+      if (s.probe(s.t, path) === undefined) problems.push(`R8.probe: the cheap probe ${path} answers undefined`)
+    } catch (e) {
+      problems.push(`R8.probe: the cheap probe ${path} threw: ${describeError(e)}`)
+    }
+  }
+  return problems
+}
+
+// R7's failure fixture: it must end with one of its statuses and a reason.
+function failureProblems(failure: FailureFixture, steps: number): string[] {
+  const rec = recorder()
+  const result = runAlgorithm(failure.make(), { maxSteps: steps, seed: 0, tracer: rec, policy: observablePolicy })
+  if (!failure.status.includes(result.status))
+    return [`R7.failure: the failure fixture ended ${result.status}, expected ${failure.status.join(' or ')}`]
+  const reason = tapeOf(rec.run().events, undefined).end?.reason
+  return reason === undefined || reason.trim() === ''
+    ? [`R7.failure: the failure fixture ended ${result.status} with no reason`]
+    : []
+}
+
+// The subject of a case is what its kind says it is.
+function subjectProblems(c: ObservableCase): string[] {
+  const type = c.subject.type
+  if (c.kind === 'estimator' && type !== 'estimator')
+    return ['R0.case: a case of kind estimator needs an estimator subject']
+  if (c.kind === 'path' && type !== 'call') return ['R0.case: a case of kind path needs a call subject']
+  if (c.kind !== 'path' && type === 'call') return ['R0.case: only a case of kind path takes a call subject']
+  return []
+}
+
+/**
+ * Run one case and report what it found: the problems, each beginning with its rule (`R2.shape: tensor x has no shape`),
+ * and the metadata the method declares. The case is run with every channel recorded (`observablePolicy`), once more with
+ * no tracer (R5), once more with a budget of two steps (R7), and, where it has them, with a failure fixture and with one
+ * path subscribed (R6). The rules and parts a case skips, and the rules that do not apply to its kind, are left out.
+ *
+ * @param c - The case.
+ * @param floor - What the method declared when the ratchet was set; rule R2 reports a fall below it.
+ * @returns The problems and the metadata counts.
+ * @example
+ * ```ts
+ * import { inspectObservables, solverCase } from 'omai-engine/trace'
+ * const halving = { name: 'halving', config: {}, init: () => 8, step: (x: number) => x / 2 }
+ * Object.keys(inspectObservables(solverCase('halving', () => halving, { steps: 5 }))) // => ['problems', 'metadata']
+ * ```
+ */
+export function inspectObservables(c: ObservableCase, floor?: MetadataCounts): ObservableInspection {
+  const wrong = subjectProblems(c)
+  if (wrong.length > 0) return { problems: wrong, metadata: undefined }
+  const subject = c.subject
+  const skipped = (key: string): boolean => Object.hasOwn(c.skip, key) || Object.hasOwn(c.skip, ruleIdOf(key))
+  // Whether a rule runs: it applies to the kind (required, or optional with what it needs at hand) and the case keeps it.
+  const runs = (key: string, available = true): boolean => {
+    const cell = observableRules[ruleIdOf(key)].kinds[c.kind]
+    return typeof cell !== 'object' && !skipped(key) && (cell === 'required' || available)
+  }
+  const problems: string[] = []
+  const guard = (what: string, f: () => string[]): void => {
+    try {
+      problems.push(...f())
+    } catch (e) {
+      problems.push(`R0.case: ${what} threw: ${describeError(e)}`)
+    }
+  }
+  let tape: Tape | undefined
+  guard('the run', () => {
+    tape = runSubject(subject, c.steps)
+    return []
+  })
+  if (tape === undefined) return { problems, metadata: undefined }
+  const t: Tape = tape
+  const declared = t.declared
+  const hasSession = t.session !== undefined
+  const runnable = subject.type === 'algorithm' || subject.type === 'method' || hasSession
+  guard('R1', () => (runs('R1', declared !== undefined) ? declaredAgainstEmitted(t) : []))
+  guard('R2', () => (declared !== undefined && runs('R2') ? metadataProblems(declared, floor) : []))
+  // A method that declares nothing declares no objective either, unless it has no tape at all (a plain estimator or a
+  // path function: rule R4 reports that).
+  const bare = subject.type === 'call' || (subject.type === 'estimator' && !hasSession)
+  guard('R3', () => {
+    if (!runs('R3') || (declared === undefined && bare)) return []
+    return quantityProblems(c.kind, declared ?? channels({}))
+  })
+  guard('R4', () => (runs('R4') ? endProblems('R4', t.end) : []))
+  guard('R5', () => (runnable && runs('R5') ? unwatchedProblems(subject, c.steps, t) : []))
+  guard('R6', () => (t.session !== undefined && runs('R6') ? dearProblems(t.session, 3) : []))
+  guard('R7 (a budget of two steps)', () =>
+    runnable && runs('R7.budget') ? endProblems('R7.budget', runSubject(subject, 2).end) : [],
+  )
+  guard('R7 (the failure fixture)', () =>
+    c.failure !== undefined && runs('R7.failure') ? failureProblems(c.failure, c.steps) : [],
+  )
+  guard('R8', () => (subject.type === 'estimator' && runs('R8', true) ? estimatorProblems(subject, t.session) : []))
+  return {
+    problems: problems.filter((p) => !skipped(ruleOf(p))),
+    metadata: declared === undefined ? undefined : metadataOf(declared),
+  }
+}
+
+/**
+ * Check one case against the observability rules: the helper behind a domain's table of methods, as `checkPrimitive` is
+ * behind its table of primitives.
+ *
+ * @param c - The case.
+ * @param floor - The metadata counts the ratchet of rule R2 holds the method to.
+ * @returns One string per problem, each beginning with the rule (and part) that found it; empty when the case conforms.
+ * @index function Check one method against the observability rules; the case tables live in the domains.
+ * @example
+ * ```ts
+ * import { checkObservables, ruleOf, solverCase } from 'omai-engine/trace'
+ * const halving = { name: 'halving', config: {}, init: () => 8, step: (x: number) => x / 2 }
+ * checkObservables(solverCase('halving', () => halving, { steps: 3 })).map(ruleOf) // => ['R3.objective', 'R3.stop']
+ * ```
+ */
+export function checkObservables(c: ObservableCase, floor?: MetadataCounts): readonly string[] {
+  return inspectObservables(c, floor).problems
+}
+
+/**
+ * A group of day-one exemptions: the cases that fail one rule (or part of one) today, and why that is allowed. A case
+ * stays in the list only while it fails the rule; when it passes, the test says to remove it, so the lists only shrink.
+ */
+export interface ObservableExemption {
+  /** The rule or the part of one (`R2.shape`, `R4`). */
+  readonly rule: string
+  readonly why: string
+  readonly cases: readonly string[]
+}
+
+/**
+ * What a domain keeps beside its case table: the exemptions, by rule, and the floors of the metadata ratchet (per case:
+ * its id, then the scalars with a direction, the scalars with a unit, the tensors with a shape, the messages with a payload).
+ * Generated by the test in a write mode (`docs/observability/README.md`), never written by hand.
+ */
+export interface ObservableExemptions {
+  readonly rules: readonly ObservableExemption[]
+  readonly floors: readonly (readonly [
+    id: string,
+    directions: number,
+    units: number,
+    shapes: number,
+    payloads: number,
+  ])[]
+}
+
+/**
+ * The export a case exercises: its id up to the first colon.
+ *
+ * @param id - The id of a case.
+ * @returns The name of the export.
+ * @example
+ * ```ts
+ * import { exportOf } from 'omai-engine/trace'
+ * exportOf('linearModel:ridge') // => 'linearModel'
+ * ```
+ */
+export function exportOf(id: string): string {
+  return id.split(':')[0] ?? id
+}
+
+/**
+ * R9, the completeness of a domain's table: every indexed method has a case or an entry of `notCovered` with a reason,
+ * every case and every entry names a real export, an id is used once, and nothing is both covered and not covered.
+ *
+ * @param indexed - The names of the domain's methods in the agent index (`@index algorithm` and `@index estimator`).
+ * @param cases - The domain's cases.
+ * @param notCovered - The exports that have no case, each with the reason.
+ * @param exports - What the domain exports (its barrel as a namespace).
+ * @returns One string per problem; empty when the table is complete.
+ * @example
+ * ```ts
+ * import { completenessProblems, solverCase } from 'omai-engine/trace'
+ * const halving = { name: 'halving', config: {}, init: () => 8, step: (x: number) => x / 2 }
+ * const cases = [solverCase('halving', () => halving)]
+ * completenessProblems(['halving', 'other'], cases, {}, { halving: () => halving, other: () => halving })
+ * // => ['R9.index: other is in the agent index and has no case and no notCovered entry']
+ * ```
+ */
+export function completenessProblems(
+  indexed: readonly string[],
+  cases: readonly ObservableCase[],
+  notCovered: Readonly<Record<string, string>>,
+  exports: Readonly<Record<string, unknown>>,
+): string[] {
+  const problems: string[] = []
+  const covered = new Set(cases.map((c) => exportOf(c.id)))
+  const seen = new Set<string>()
+  for (const c of cases) {
+    if (seen.has(c.id)) problems.push(`R9.case: the id ${c.id} is used by two cases`)
+    seen.add(c.id)
+    if (exports[exportOf(c.id)] === undefined)
+      problems.push(`R9.export: the case ${c.id} names ${exportOf(c.id)}, which the domain does not export`)
+  }
+  for (const [name, reason] of Object.entries(notCovered)) {
+    if (exports[name] === undefined)
+      problems.push(`R9.export: notCovered names ${name}, which the domain does not export`)
+    if (reason.trim() === '') problems.push(`R9.case: notCovered ${name} has no reason`)
+    if (covered.has(name)) problems.push(`R9.case: ${name} has a case and is also listed as not covered`)
+  }
+  for (const name of indexed)
+    if (!covered.has(name) && !Object.hasOwn(notCovered, name))
+      problems.push(`R9.index: ${name} is in the agent index and has no case and no notCovered entry`)
+  return problems
+}

@@ -4,10 +4,10 @@ An audit of what each main method of the engine lets a viewer, a test or a perso
 called the same name everywhere. It is not a review of correctness or structure (`docs/code-review/` did that; this audit cites
 it where a finding overlaps and does not repeat it). Started 2026-12-15 with a pilot on `optim` and `linear`.
 
-| file                               | what it holds                                                                                                                                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [README.md](README.md)             | this file: what an observable is, the checklist by kind of method, how an inventory is made and re-run, the id scheme                                                                                   |
-| [optim-linear.md](optim-linear.md) | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test sketch, and what the pilot says about auditing the rest |
+| file                               | what it holds                                                                                                                                                                                                        |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [README.md](README.md)             | this file: what an observable is, the checklist by kind of method, how an inventory is made and re-run, the id scheme                                                                                                |
+| [optim-linear.md](optim-linear.md) | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test (design and status), and what the pilot says about auditing the rest |
 
 ## 1. What an observable is here
 
@@ -211,9 +211,160 @@ a line of source, a number from a script run, or the word "suspected".
 Checklist items have their own ids (C1 to C10, S1 to S10, E1 to E9, P1 to P5, O1 to O4, B1 to B4, F1 to F5) so that a finding can
 cite the item it fails.
 
-## 5. Status
+## 5. The conformance test
+
+The mechanical items of the checklist are a test, so that a new method cannot add a gap and a gap that has been fixed stays
+fixed. The check is a helper in the core, `checkObservables`, in the style of `checkPrimitive`: it reads no file and knows no
+domain. Each domain has a table of cases, one row per method, and a test file that runs the table through the helper.
+
+| piece                                                                                       | where                                                                                   |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| the helper, the case builders, the rules table `observableRules`, the completeness function | `packages/engine/src/lib/trace/observables.ts` (tests: `observables.test.ts` beside it) |
+| the suite of a domain: a test per case, the completeness test, the exemption modes          | `packages/engine/src/testing/observables.ts` (Node only, not published)                 |
+| the case table of a domain                                                                  | `testing/observables-<domain>-cases.ts`                                                 |
+| the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
+| the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
+
+Done: `optim` (100 cases) and `linear` (79 cases). The rest of the library is the next rounds (section 5.6).
+
+### 5.1 Running it
+
+One worker, niced, one file at a time (the whole file runs in about one to two seconds):
+
+```
+cd /Users/nialltwomey/workspace/whitebox-js
+nice -n 15 env OMAI_TEST_WORKERS=1 mise exec -- pnpm exec vitest run packages/engine/src/lib/optim/observables.test.ts
+nice -n 15 env OMAI_TEST_WORKERS=1 mise exec -- pnpm exec vitest run packages/engine/src/lib/linear/observables.test.ts
+nice -n 15 env OMAI_TEST_WORKERS=1 mise exec -- pnpm exec vitest run packages/engine/src/lib/trace/observables.test.ts
+```
+
+The third is the helper's own test: a small synthetic algorithm that fails each rule once, and one that passes. A test of a case
+has four parts; its failure names which: `unexpected` (a problem that is not exempt, each a string that begins with its rule key),
+`now passes (remove the exemption)`, `metadata gained (raise the floor)` and `no floor`.
+
+### 5.2 The rules, and the table of what does not apply
+
+The table is `observableRules` in the helper (the test of the helper checks that every rule has a cell for every kind, and a
+reason for every cell that does not apply). This copy was printed from it. A kind is chosen by the builder of the case:
+`solverCase`, `onlineCase`, `bayesianCase`, `estimatorCase` (with `kind:` for an estimator of the online or Bayesian kind),
+`pathCase`; `methodCase` and `contractCase` run an algorithm that logs by a contract and has no schema of its own as a session of
+a method. Required means every case of the kind is checked; optional means it is checked when the case has what the rule needs
+(a failure fixture, a contract, an estimator) and nothing is wrong when it has not.
+
+| rule | what it checks                                                                                                                                                                                  | checklist       | solver   | estimator | path     | online   | bayesian |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------- | --------- | -------- | -------- | -------- |
+| R1   | declared equals emitted, on the root run. Parts: `R1.never-emitted`, `R1.undeclared`, `R1.schema`.                                                                                              | C9              | required | required  | optional | required | required |
+| R2   | metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`. | C7              | required | required  | optional | required | required |
+| R3   | the method declares a metric of quantity objective and one of stationarity or change. Parts: `R3.objective`, `R3.stop`.                                                                         | S1, S2, S6      | required | required  | n/a (1)  | n/a (2)  | required |
+| R4   | the root run ends with a status of the vocabulary and, unless it converged, a reason. Parts: `R4.end`, `R4.status`, `R4.reason`.                                                                | C5, C6, S10, F1 | required | required  | required | required | required |
+| R5   | with no tracer, observe is never called.                                                                                                                                                        | C8              | required | required  | n/a (3)  | required | required |
+| R6   | with one path subscribed, no dear derived path is computed.                                                                                                                                     | C8              | optional | optional  | optional | optional | optional |
+| R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2          | required | required  | optional | required | required |
+| R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7          | n/a (4)  | required  | n/a (5)  | optional | optional |
+| R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all             | required | required  | required | required | required |
+1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
+2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
+3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
+4. R8, kind solver: an algorithm is run directly; only an estimator has a method and a contract of its own
+5. R8, kind path: a path function has no method or contract
+
+R0 is not a rule of the checklist: it reports that the case itself did not run (building it or running it threw), so a broken
+table row cannot pass by saying nothing.
+
+Two judgements are kept apart. A **skip** on a case is a permanent judgement that a rule, or a part of it, does not apply to that
+method, with the reason in words (`skip: { 'R3.stop': 'derivative-free: it has no gradient' }`): the stop test of Nelder-Mead,
+the objective of a matching. An **exemption** is a gap that exists today and is to be fixed; it is generated, and the test
+fails when it is fixed (section 5.5). A skip is read by a person and stays; an exemption only shrinks.
+
+What is not done of the rules: R6 checks that with one scalar path subscribed no dear derived path is computed by the session;
+the second half of the sketch (count the `ctx.log` evaluations that nobody subscribed) is left, because a count of calls cannot
+tell a cheap argument from a dear one, and the session already computes derived paths only when they are subscribed or probed.
+R6 does not fail on anything today. R2 checks units only as part of the ratchet (no method declares any unit yet, so a rule would
+exempt every case).
+
+### 5.3 The id scheme of the test
+
+A case is named by the export it exercises: `bfgsAlgorithm`, `expectileRegressor`. A second configuration or mode of the same
+export adds `:variant` (`linearModel:ridge`, `loggedSolver:lbfgs`, `expertsAlgorithm:hedge`); `exportOf(id)` is the text before
+the first colon, and the completeness check reads it. A problem begins with the key of the rule and part that found it:
+`R1.never-emitted: metric gradNorm is declared and never emitted`. Exemptions and skips use the rule (`R3`, all its parts) or the
+key of one part (`R3.stop`). The keys:
+
+| key                                                      | a problem of                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `R0.case`                                                | the case did not run                                                                                                                                    |
+| `R1.never-emitted`, `R1.undeclared`, `R1.schema`         | declared and not emitted; emitted and not declared; a tape that differs from the schema, or none                                                        |
+| `R2.description`, `R2.direction`, `R2.shape`, `R2.floor` | a path without a description; an objective or stationarity scalar without a direction; a tensor without a shape; a fall below the metadata the case had |
+| `R3.objective`, `R3.stop`                                | no metric of quantity objective (or evidence, for a Bayesian method); none of stationarity or change                                                    |
+| `R4.end`, `R4.status`, `R4.reason`                       | no end event; a status outside the vocabulary; no reason on a run that did not converge                                                                 |
+| `R5`, `R6`                                               | observe called with no tracer; a dear derived path computed unasked                                                                                     |
+| `R7.budget`, `R7.failure`                                | a budget of two steps that ends without a status and a reason; a failure fixture that does not end diverged or failed with a reason                     |
+| `R8.method`, `R8.described`, `R8.probe`                  | an estimator with no method or session and no reason; an undescribed derived or frame path; a cheap probe that throws or answers nothing                |
+| `R9.index`, `R9.export`, `R9.case`                       | an indexed method with no case or reason; a case or reason naming no export; a reason that is empty                                                     |
+
+The findings keep their ids (`O-F01` and on, section 4); the generated reason of an exemption names the finding it belongs to.
+
+### 5.4 Adding a case
+
+1. Add a row to the domain's `testing/observables-<domain>-cases.ts` with the builder of its kind. The problem is small (a run of a few
+   milliseconds, at most about a hundred steps) and its data come from the tensor library (`arange`, `sin`, `stack`, `where`),
+   never a hand-built array; a literal start point such as `tensor([3, -3])` is fine. Give it a failure fixture
+   (`failure: failureFixture(() => ...)`) where the method has a natural one: an objective that is NaN, an infeasible program,
+   a step size that blows up. A method that logs by a contract and has no schema (a line search) goes through `contractCase`.
+2. Run the test (section 5.1). A row that fails a rule is a real gap or a wrong row: fix the method or the row. If the gap is
+   to stay for now, the owner agrees to it, and the exemptions are rewritten (section 5.5); the diff of the generated file
+   must add only that case.
+3. A case with no floor in the exemptions file is reported; `OMAI_OBSERVABLES=shrink` writes the floor of every case
+   (it never adds an exemption).
+4. A method that is indexed (`@index algorithm` or `@index estimator`) and cannot be run as a case (a function that returns a
+   result and takes no tracer) goes into `notCovered` with a reason, and the reason says which case covers its work.
+5. `make agent-index` last, as always after an edit to indexed source; the completeness test reads
+   `packages/engine/index/index.json`.
+
+### 5.5 How the exemptions work
+
+The exemptions file is generated, grouped by rule and part with the case ids as a list, plus a floor per case: the number of
+directions, units, shapes and payloads (a metric channel's description or an event field's payload) the case declares today. The
+test fails when a case that is exempt now passes (remove the exemption), when a case fails a rule it is not exempt from, and
+when the metadata of a case falls below its floor or rises above it (raise the floor, so the next fall is caught). Two modes,
+set by an environment variable, write the file; they run the cases once and then check against what they wrote.
+
+```
+# the first time in a domain, or to rebuild the list from today's gaps (refuses while a case does not run)
+nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=day-one mise exec -- pnpm exec vitest run packages/engine/src/lib/<domain>/observables.test.ts
+
+# after a fix: drop what now passes and raise the floors (it never adds an exemption)
+nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=shrink mise exec -- pnpm exec vitest run packages/engine/src/lib/<domain>/observables.test.ts
+```
+
+The file is written in the form biome prints, so the diff of a regeneration is the change and nothing else. Read the diff of
+`shrink` before committing it: the lines that went are the gaps that were fixed.
+
+### 5.6 What the next domain's round does
+
+1. List what the domain indexes: `indexedMethods('<domain>')` in `src/testing/observables.ts`, or `packages/engine/index/<domain>.md`.
+   There is no registry of methods in the library; the table is written by hand.
+2. Write `testing/observables-<domain>-cases.ts`: `cases` (one row per method, section 5.4) and `notCovered` (indexed names with no row,
+   each with its reason). Write `testing/observables-<domain>-exemptions.ts` as `{ rules: [], floors: [] }` and
+   `lib/<domain>/observables.test.ts` as the three lines that call `observableSuite({ domain, exports, cases, notCovered, exemptions,
+   exemptionsFile })` (copy the one in `lib/optim`).
+3. Run the engine's tsc (`nice -n 15 mise exec -- pnpm --dir packages/engine exec tsc -p tsconfig.json --noEmit`, about 5 s) and fix
+   the argument types of the rows; do not cast to `any`.
+4. Run the test with `OMAI_OBSERVABLES=day-one`. A row that throws is reported as `R0.case` and nothing is written until it runs.
+5. Read the exemption groups. A group that is a judgement about the method (derivative-free methods have no gradient; a matching
+   has no objective) becomes a `skip` with its reason in the row; run `shrink` to drop it from the file. The rest stays: those are
+   the gaps of the domain, and they go to the ranked list of the domain's audit document.
+6. Run the test strictly (no variable), time it at one worker (about five seconds is the budget; if it is slower, cut the steps or
+   the data of the slow rows, never the rows), then `make barrels-check layers lint`, `make api-surface` if the public surface
+   changed, the examples of the touched files (`node scripts/examples.ts --only <file>`), and `make agent-index` as the last step.
+7. Write the status of the domain in its audit document (what was run, the exemptions by rule, the runtime).
+
+The case tables and exemptions live in `src/testing`, which the build leaves out, so they are not published.
+
+## 6. Status
 
 Pilot written 2026-12-15 (read-only: no source, test, fixture or configuration changed). The decisions
 the pilot needs from the owner are listed in optim-linear.md, section 8. Since then O-F01 (the reason on the end event) and O-F02 (the
 quantity tag of section 2.8, by tag and not by rename) are implemented for `optim` and `linear`; their status is under each finding in
-optim-linear.md, section 6.
+optim-linear.md, section 6. The conformance test of section 5 is written for `optim` and `linear` (2026-12-15): its status, the exemptions by
+rule and its runtime are in optim-linear.md, section 7.4.
