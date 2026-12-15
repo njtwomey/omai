@@ -286,6 +286,7 @@ a method. Required means every case of the kind is checked; optional means it is
 | R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2             | required | required  | optional | required | required | required |
 | R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7             | n/a (4)  | required  | n/a (5)  | optional | optional | optional |
 | R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all                | required | required  | required | required | required | required |
+| R10  | no path has two events at one step in one run, and the series recorded once per step (per-layer beside global) share their step labels. Parts: `R10.duplicate`, `R10.labels`.                   | C3                 | required | required  | optional | required | required | required |
 1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
 2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
 3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
@@ -328,6 +329,7 @@ key of one part (`R3.stop`). The keys:
 | `R7.budget`, `R7.failure`                                | a budget of two steps that ends without a status and a reason; a failure fixture that does not end diverged or failed with a reason                     |
 | `R8.method`, `R8.described`, `R8.probe`                  | an estimator with no method or session and no reason; an undescribed derived or frame path; a cheap probe that throws or answers nothing                |
 | `R9.index`, `R9.export`, `R9.case`                       | an indexed method with no case or reason; a case or reason naming no export; a reason that is empty                                                     |
+| `R10.duplicate`, `R10.labels`                            | a metric or tensor with two events at one step; a series with as many events as the objective whose steps are the objective's moved by a constant       |
 
 The findings keep their ids (`O-F01` and on, section 4); the generated reason of an exemption names the finding it belongs to.
 

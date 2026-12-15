@@ -51,6 +51,9 @@ const DAY_ONE: Readonly<Record<string, string>> = {
   'R1.never-emitted': 'day one: declared and never emitted (O-F06)',
   'R1.undeclared': 'day one: emitted and undeclared (O-F12)',
   'R1.schema': 'day one: the tape differs from the declaration, or there is none',
+  'R10.duplicate': 'day one: a path has two events at one step (N-F01)',
+  'R10.labels':
+    'day one: a series recorded once per step is labelled with the steps of the objective moved by a constant (N-F01)',
   'R2.description': 'day one: a path has no description (O-F09)',
   'R2.direction': 'day one: an objective or stationarity scalar has no direction (O-F09)',
   'R2.shape': 'day one: a tensor has no declared shape (O-F09)',
@@ -198,7 +201,7 @@ export function observableSuite(suite: ObservableSuite): void {
 
     it('the exemptions name cases and rules that exist', () => {
       const ids = new Set(cases.map((c) => c.id))
-      const rules = new Set(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8'])
+      const rules = new Set(['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R10'])
       const problems = [
         ...active.rules.flatMap((g) => [
           ...(rules.has(g.rule.split('.')[0] ?? '') ? [] : [`unknown rule ${g.rule}`]),

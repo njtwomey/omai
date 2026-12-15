@@ -707,7 +707,7 @@ every case names a real export. The cases the pilot ran and the index does not l
 and others) are in the tables as extra rows. The failure fixtures are an objective that is NaN (the thirteen vector solvers), an
 infeasible program (`simplexAlgorithm`, `lpInteriorPointAlgorithm`) and a step size of 1e9 (`sgdAlgorithm`).
 
-**Rules.** R0 to R9 are implemented, with two limits. R6 checks the session only (with one scalar path subscribed, no dear derived
+**Rules.** R0 to R9 are implemented (R10, on the step labels, came after the pilot: README section 5.2), with two limits. R6 checks the session only (with one scalar path subscribed, no dear derived
 path is computed); counting unguarded `ctx.log` evaluations is left, because a call count cannot tell a dear argument from a cheap one,
 and R6 fails on nothing today. R2 holds units to a ratchet and not to a rule, since no method declares one.
 

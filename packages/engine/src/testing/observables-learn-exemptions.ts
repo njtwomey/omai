@@ -33,6 +33,11 @@ export const exemptions: ObservableExemptions = {
       ],
     },
     {
+      rule: 'R10.duplicate',
+      why: 'day one: a path has two events at one step (N-F01)',
+      cases: ['attributeClassifier'],
+    },
+    {
       rule: 'R2.description',
       why: 'L-F07: a path has no description (O-F09)',
       cases: [
