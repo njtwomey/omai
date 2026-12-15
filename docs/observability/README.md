@@ -8,6 +8,8 @@ it where a finding overlaps and does not repeat it). Started 2026-12-15 with a p
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [README.md](README.md)             | this file: what an observable is, the checklist by kind of method, how an inventory is made and re-run, the id scheme                                                                                                |
 | [optim-linear.md](optim-linear.md) | the pilot: the inventory matrix of `lib/optim` and `lib/linear`, the ranked gaps (O-F01 to O-F14), the name-variant table, the conformance test (design and status), and what the pilot says about auditing the rest |
+| [learn.md](learn.md)               | the `learn` round: the ranked gaps (L-F01 to L-F10), the bugs (L-B1 to L-B5), the quantities tagged and the status of its conformance test                                                                           |
+| [nn.md](nn.md)                     | the `nn` round: the ranked gaps (N-F01 to N-F13), the bugs (N-B1 to N-B4), the per-layer observables of a training loop, the `trainer` kind of the helper and the status of its conformance test                     |
 
 ## 1. What an observable is here
 
@@ -154,11 +156,33 @@ The rules for a tag:
 - `stationarity` is a family of measures, not one norm, and the description of the metric says which. `gradNorm` is the infinity norm in
   the vector family (`vectorSchema`) and the Euclidean norm on the solver slot (`slotAlgorithm`), in `loggedSolver` and in `minimizer`;
   the `gradient` of the likelihood models is the largest entry (infinity norm); the projected measures are infinity norms of the
-  projected gradient; `kkt` and `optimality` are the largest violation of the optimality conditions. Comparing two methods by
+  projected gradient; `kkt` and `optimality` are the largest violation of the optimality conditions; the `gradNorm` of a minibatch trainer
+  (`fitAlgorithm`, the critic, the neural process, truncated BPTT) is the Euclidean norm of the minibatch gradient before clipping, so it is
+  stochastic and noisier than a full-batch norm. Comparing two methods by
   `stationarity` compares their stop tests, not their norms.
 - The tag does not give a direction. The conformance sketch (optim-linear.md, section 7, rule R2) will require one on every
   `objective` and `stationarity` metric; 19 of the tagged ones in `optim` and `linear` have none yet (listed in optim-linear.md, under
   O-F02).
+
+### 2.9 Neural trainers (a loop that fits the weights of a network by minibatches)
+
+The kind `trainer` (section 5.2). It adds to 2.1 what a viewer of a training run wants beyond the loss; the first three are the ones the conformance test checks (R3 wants the loss and the gradient norm).
+
+| id  | item                                                                                                      | canonical name                                                                        | cost                              |
+| --- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- |
+| T1  | the loss of each minibatch step                                                                           | quantity `objective` (`loss`)                                                         | none                              |
+| T2  | the mean loss of an epoch, and the validation loss at a fixed cadence                                     | `epochLoss`, `valLoss` (no quantity: a mean, a held-out loss)                         | an evaluation pass for the second |
+| T3  | the global gradient norm before any clipping, and whether the step was clipped                            | quantity `stationarity` (`gradNorm`); `clipped`                                       | the norm is computed anyway       |
+| T4  | the gradient norm of each layer or parameter                                                              | `gradNorm/<path>`                                                                     | one norm a parameter a step       |
+| T5  | the weight norm of each layer, the update norm and their ratio                                            | `paramNorm/<path>`, `updateNorm/<path>`, `updateRatio/<path>`                         | one more norm a parameter a step  |
+| T6  | the activations at each tapped point, with their mean, spread and the dead fraction                       | tensor `activations.<path>` (the summary has mean, std, zeros); `deadFraction/<path>` | a hook in the module; one summary |
+| T7  | the learning rate in force and its scale from a schedule or a plateau rule                                | `lr`, `lrScale`                                                                       | none                              |
+| T8  | every step and every per-layer series carries the same step label, and no path has two events at one step | the step of the event                                                                 | none                              |
+| T9  | the end: a status and a reason ("epochs done", the early-stopping message, "diverged")                    | the end event                                                                         | none                              |
+
+Status in nn (nn.md): T1, T2, T4 and T7 exist in `fitAlgorithm` (T4 one step off, T7 absent without a schedule: N-F01, N-F05); T3 lacks the clipped flag (N-F07); T5 lacks the update and the ratio (N-F07);
+T6 exists in four files of attention and Mamba and in no other layer (N-F06); T8 fails (N-F01); T9 holds for divergence and fails for completion and for a stop by callback (N-F02, N-F03).
+The learn trainer base (7 estimators) inherits all of it from `fitAlgorithm`.
 
 ## 3. How an inventory is made
 
@@ -225,7 +249,7 @@ domain. Each domain has a table of cases, one row per method, and a test file th
 | the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
 | the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
 
-Done: `optim` (100 cases) and `linear` (79 cases). The rest of the library is the next rounds (section 5.6).
+Done: `optim` (100 cases), `linear` (79), `learn` (133) and `nn` (29). The rest of the library is the next rounds (section 5.6).
 
 ### 5.1 Running it
 
@@ -246,27 +270,30 @@ has four parts; its failure names which: `unexpected` (a problem that is not exe
 
 The table is `observableRules` in the helper (the test of the helper checks that every rule has a cell for every kind, and a
 reason for every cell that does not apply). This copy was printed from it. A kind is chosen by the builder of the case:
-`solverCase`, `onlineCase`, `bayesianCase`, `estimatorCase` (with `kind:` for an estimator of the online or Bayesian kind),
+`solverCase`, `onlineCase`, `bayesianCase`, `trainerCase` (a neural trainer, section 2.9), `estimatorCase` (with `kind:` for an estimator of the online, Bayesian or trainer kind),
 `pathCase`; `methodCase` and `contractCase` run an algorithm that logs by a contract and has no schema of its own as a session of
 a method. Required means every case of the kind is checked; optional means it is checked when the case has what the rule needs
 (a failure fixture, a contract, an estimator) and nothing is wrong when it has not.
 
-| rule | what it checks                                                                                                                                                                                  | checklist       | solver   | estimator | path     | online   | bayesian |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------- | --------- | -------- | -------- | -------- |
-| R1   | declared equals emitted, on the root run. Parts: `R1.never-emitted`, `R1.undeclared`, `R1.schema`.                                                                                              | C9              | required | required  | optional | required | required |
-| R2   | metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`. | C7              | required | required  | optional | required | required |
-| R3   | the method declares a metric of quantity objective and one of stationarity or change. Parts: `R3.objective`, `R3.stop`.                                                                         | S1, S2, S6      | required | required  | n/a (1)  | n/a (2)  | required |
-| R4   | the root run ends with a status of the vocabulary and, unless it converged, a reason. Parts: `R4.end`, `R4.status`, `R4.reason`.                                                                | C5, C6, S10, F1 | required | required  | required | required | required |
-| R5   | with no tracer, observe is never called.                                                                                                                                                        | C8              | required | required  | n/a (3)  | required | required |
-| R6   | with one path subscribed, no dear derived path is computed.                                                                                                                                     | C8              | optional | optional  | optional | optional | optional |
-| R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2          | required | required  | optional | required | required |
-| R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7          | n/a (4)  | required  | n/a (5)  | optional | optional |
-| R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all             | required | required  | required | required | required |
+| rule | what it checks                                                                                                                                                                                  | checklist          | solver   | estimator | path     | online   | bayesian | trainer  |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- | --------- | -------- | -------- | -------- | -------- |
+| R1   | declared equals emitted, on the root run. Parts: `R1.never-emitted`, `R1.undeclared`, `R1.schema`.                                                                                              | C9                 | required | required  | optional | required | required | required |
+| R2   | metadata: every path described, a direction on objective and stationarity scalars, a shape on tensors, and the rest a ratchet. Parts: `R2.description`, `R2.direction`, `R2.shape`, `R2.floor`. | C7                 | required | required  | optional | required | required | required |
+| R3   | the method declares a metric of quantity objective and one of stationarity or change (a trainer: its gradient norm, of stationarity). Parts: `R3.objective`, `R3.stop`.                         | S1, S2, S6, T1, T3 | required | required  | n/a (1)  | n/a (2)  | required | required |
+| R4   | the root run ends with a status of the vocabulary and, unless it converged, a reason. Parts: `R4.end`, `R4.status`, `R4.reason`.                                                                | C5, C6, S10, F1    | required | required  | required | required | required | required |
+| R5   | with no tracer, observe is never called.                                                                                                                                                        | C8                 | required | required  | n/a (3)  | required | required | required |
+| R6   | with one path subscribed, no dear derived path is computed.                                                                                                                                     | C8                 | optional | optional  | optional | optional | optional | optional |
+| R7   | a budget of two steps ends with a status of the vocabulary and a reason; a failure fixture ends diverged or failed with a reason. Parts: `R7.budget`, `R7.failure`.                             | F1, F2             | required | required  | optional | required | required | required |
+| R8   | an estimator has a method, every derived and frame path of its contract is described, every cheap probe answers. Parts: `R8.method`, `R8.described`, `R8.probe`.                                | E1, C7             | n/a (4)  | required  | n/a (5)  | optional | optional | optional |
+| R9   | completeness: every indexed algorithm and estimator of the domain has a case or a reason; every case names a real export. Parts: `R9.index`, `R9.export`, `R9.case`.                            | all                | required | required  | required | required | required | required |
 1. R3, kind path: a path function returns a grid of fits; the solver under each fit is a case of its own
 2. R3, kind online: an online learner has no iterate to be stationary at: its loss, regret and mistakes are per round (checklist O1)
 3. R5, kind path: a path function has no observe of its own; the algorithms it runs are cases of their own
 4. R8, kind solver: an algorithm is run directly; only an estimator has a method and a contract of its own
 5. R8, kind path: a path function has no method or contract
+
+The kind `trainer` (a neural network fitted by minibatches: `fitAlgorithm`, the critic, the neural process, truncated BPTT, the games; section 2.9) reads R3 differently: the stop value it needs is a metric of
+quantity `stationarity`, its global gradient norm, and a `change` does not satisfy it. R6 and R8 are optional for it.
 
 R0 is not a rule of the checklist: it reports that the case itself did not run (building it or running it threw), so a broken
 table row cannot pass by saying nothing.
@@ -309,7 +336,8 @@ The findings keep their ids (`O-F01` and on, section 4); the generated reason of
 1. Add a row to the domain's `testing/observables-<domain>-cases.ts` with the builder of its kind. The problem is small (a run of a few
    milliseconds, at most about a hundred steps) and its data come from the tensor library (`arange`, `sin`, `stack`, `where`),
    never a hand-built array; a literal start point such as `tensor([3, -3])` is fine. Choose data on which the fit takes at least one
-   step: a fit that starts at its optimum ends at step 0 and the events of its iterations are never emitted. Give it a failure fixture
+   step: a fit that starts at its optimum ends at step 0 and the events of its iterations are never emitted. A knob that adds paths (a penalty, an identity term) needs two rows,
+   one with it off and one with it on, or its paths show as never emitted. Give it a failure fixture
    (`failure: failureFixture(() => ...)`) where the method has a natural one: an objective that is NaN, an infeasible program,
    a step size that blows up. A method that logs by a contract and has no schema (a line search) goes through `contractCase`.
 2. Run the test (section 5.1). A row that fails a rule is a real gap or a wrong row: fix the method or the row. If the gap is
@@ -374,3 +402,7 @@ The `learn` round (2026-12-15, branch `agent-o4a-learn`) wrote the case table fo
 generated exemptions (98 cases, 156 entries over 12 rules) and the test (2 s at one worker). It tagged the quantities of the trainer base and of eleven algorithm files, described
 `fit/iteration/end` once in the iterative base (which fixed R2.description for linear's 31 estimators and, with the tag the base now forwards, took linear's exemptions from 106 entries to 45),
 and found ten gaps (L-F01 to L-F10) and five bugs (L-B1 to L-B5). The audit is [learn.md](learn.md).
+
+The `nn` round (2026-12-15, branch `agent-o5a-nn`) wrote the case table for its 25 indexed methods (29 cases, with the training loop `fitAlgorithm` and `beamSearchAlgorithm` that the index leaves out, and 2 results-only functions in `notCovered`),
+the generated exemptions (29 cases, 73 entries over 9 rules) and the test (1.1 s at one worker). It added the `trainer` kind and `trainerCase` to the helper (section 5.2, checklist 2.9), tagged 14 metrics in 10 methods, and found
+thirteen gaps (N-F01 to N-F13) and four bugs (N-B1 to N-B4), among them a per-layer series of the training loop that is one step off with a tensor on the tape twice, and a gradient penalty whose gradient is NaN. The audit is [nn.md](nn.md).
