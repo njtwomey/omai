@@ -7,29 +7,29 @@ vocabulary), `findings/optim-losses.md` (F1, F2, F6, F7), `findings/core-autodif
 
 ## 1. Numbers
 
-| what | count |
-| --- | --- |
-| source files in the slice (no tests) | 144 (54,954 lines) |
-| entries tagged `@index algorithm` or `@index estimator` | 131 (optim 80, linear 51) |
-| exports returning an `Algorithm` (static scan) | 126 |
-| of those run by the harness | 121 (the other five are internal cores and example helpers: `smoNuSourceOf`, `nuSmoCore`, `slotAlgorithm`, `slotted`, and `loggedSolverOf`, which runs through `loggedSolver`) |
-| algorithm cases run | 127 (optim 99, of which 7 are the modes of `loggedSolver`; linear 28) |
-| iterative estimators run (`iterative<...>`: `.method` and `.session`) | 31 |
-| plain estimator fits run (`fit` only) | 17 (9 are configurations of `linearModel`) |
-| cases run in all | 175, none errored |
-| read only, not run | the results-only wrappers (`linprog`, `quadprog`, `conicProgram`, `milp`, `minimize`, `curveFit` and kin: a few were called with failure inputs, section 3), the optimisers and schedules (`sgd`, `adam`, `muon`...), the diagnostics and inference files of `linear`, and the loss files |
-| files with a `defineContract` in the slice | 6 of 144: five declare one (`optim/solvers.ts`, `optim/line-search-algorithms.ts`, `optim/convolutional-sparse.ts`, `linear/bayesian.ts`, `linear/bayesian-online.ts`, the last twice) and `optim/index.ts` mentions it in its doc comment; the rest use a native `schema` plus `observe` |
-| algorithm cases with a native schema | 116 of 127 (the other 11: the 7 `loggedSolver` modes, 3 line searches, `bayesianOnlineAlgorithm`, all contract-based) |
-| metrics declared (116 schemas) | 470: 470 described, 145 with a direction, 0 with a unit |
-| tensors declared | 181: 181 described, 35 with a shape |
-| messages declared | 38: 38 described, 1 with a payload shape |
-| contract paths of the 31 iterative estimators | 262: 231 described (the 31 undescribed are all `fit/iteration/end`); 53 of 90 scalars with a direction; 0 with a unit; 44 of 44 tensors with a shape |
-| runs that end with a reason string on the tape | 0 of 175 |
-| algorithm runs where `observe` was called with no tracer | 0 of 127 |
-| declared but never emitted | 18 methods (O-F06) |
-| emitted but undeclared | 3 methods (O-F12; `minimizer(sgd)` is in both lists) |
-| end statuses of the 127 algorithm cases | converged 102, completed 24, failed 1 (`mixedAlgorithm` on the pilot's test data) |
-| plain estimator fits that leave no tape at all, with a tracer and every channel on | 10 of 17: 8 estimators plus `linearModel` OLS and ridge |
+| what                                                                               | count                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| source files in the slice (no tests)                                               | 144 (54,954 lines)                                                                                                                                                                                                                                                                        |
+| entries tagged `@index algorithm` or `@index estimator`                            | 131 (optim 80, linear 51)                                                                                                                                                                                                                                                                 |
+| exports returning an `Algorithm` (static scan)                                     | 126                                                                                                                                                                                                                                                                                       |
+| of those run by the harness                                                        | 121 (the other five are internal cores and example helpers: `smoNuSourceOf`, `nuSmoCore`, `slotAlgorithm`, `slotted`, and `loggedSolverOf`, which runs through `loggedSolver`)                                                                                                            |
+| algorithm cases run                                                                | 127 (optim 99, of which 7 are the modes of `loggedSolver`; linear 28)                                                                                                                                                                                                                     |
+| iterative estimators run (`iterative<...>`: `.method` and `.session`)              | 31                                                                                                                                                                                                                                                                                        |
+| plain estimator fits run (`fit` only)                                              | 17 (9 are configurations of `linearModel`)                                                                                                                                                                                                                                                |
+| cases run in all                                                                   | 175, none errored                                                                                                                                                                                                                                                                         |
+| read only, not run                                                                 | the results-only wrappers (`linprog`, `quadprog`, `conicProgram`, `milp`, `minimize`, `curveFit` and kin: a few were called with failure inputs, section 3), the optimisers and schedules (`sgd`, `adam`, `muon`...), the diagnostics and inference files of `linear`, and the loss files |
+| files with a `defineContract` in the slice                                         | 6 of 144: five declare one (`optim/solvers.ts`, `optim/line-search-algorithms.ts`, `optim/convolutional-sparse.ts`, `linear/bayesian.ts`, `linear/bayesian-online.ts`, the last twice) and `optim/index.ts` mentions it in its doc comment; the rest use a native `schema` plus `observe` |
+| algorithm cases with a native schema                                               | 116 of 127 (the other 11: the 7 `loggedSolver` modes, 3 line searches, `bayesianOnlineAlgorithm`, all contract-based)                                                                                                                                                                     |
+| metrics declared (116 schemas)                                                     | 470: 470 described, 145 with a direction, 0 with a unit                                                                                                                                                                                                                                   |
+| tensors declared                                                                   | 181: 181 described, 35 with a shape                                                                                                                                                                                                                                                       |
+| messages declared                                                                  | 38: 38 described, 1 with a payload shape                                                                                                                                                                                                                                                  |
+| contract paths of the 31 iterative estimators                                      | 262: 231 described (the 31 undescribed are all `fit/iteration/end`); 53 of 90 scalars with a direction; 0 with a unit; 44 of 44 tensors with a shape                                                                                                                                      |
+| runs that end with a reason string on the tape                                     | 0 of 175                                                                                                                                                                                                                                                                                  |
+| algorithm runs where `observe` was called with no tracer                           | 0 of 127                                                                                                                                                                                                                                                                                  |
+| declared but never emitted                                                         | 18 methods (O-F06)                                                                                                                                                                                                                                                                        |
+| emitted but undeclared                                                             | 3 methods (O-F12; `minimizer(sgd)` is in both lists)                                                                                                                                                                                                                                      |
+| end statuses of the 127 algorithm cases                                            | converged 102, completed 24, failed 1 (`mixedAlgorithm` on the pilot's test data)                                                                                                                                                                                                         |
+| plain estimator fits that leave no tape at all, with a tracer and every channel on | 10 of 17: 8 estimators plus `linearModel` OLS and ridge                                                                                                                                                                                                                                   |
 
 ## 2. Inventory
 
@@ -40,22 +40,22 @@ and resampling methods listed under the matrix, 21 of which have none; objective
 LARS path). Evaluation counts and step are not judged n/a in this pilot (see section 8: the N/A rules have to be written per kind
 before the full audit).
 
-| checklist item | present, canonical name | present, other name | absent | n/a | notes |
-| --- | --- | --- | --- | --- | --- |
-| S1 objective | 22 (`objective`) | 72 (nine other names) | 8 | 14 | absent: `consensusAdmm`, `tv2d`, `glsarAlgorithm`, `sAlgorithm`, `mmAlgorithm`, `robustLinearAlgorithm`, `theilSenAlgorithm`, `surAlgorithm` |
-| S2 / S6 stop-test value (gradient size or change) | 47 (`gradNorm`) | 44 | 4 | 21 | absent: `qpActiveSet`, `bayesianLinearAlgorithm`, `maximiseEvidenceAlgorithm`, `sgdAlgorithm` |
-| S3 step | 49 (`step`) | 9 | 58 | not judged | |
-| S5 evaluation counts | 40 (`nfev`) | 7 | 69 | not judged | 45 of 89 optim and 2 of 27 linear algorithms have any |
-| S4 / S9 messages | 34 methods declare at least one | | | | 13 kinds in all: `lineSearch` (8 methods), `curvature` (4), 11 method-specific kinds |
-| S7 iterate tensor (role `param`) | 99 | | 17 (8 with no tensor at all: `milp`, `knapsack`, `galeShapley`, `emd`, `brent`, `golden`, `fminbound`, `maximiseEvidenceAlgorithm`) | | names: section 5 |
-| C2 direction on the objective | 91 of the 94 with an objective | | 3 | | |
-| C3 iteration counter other than the step index | 3 (`epoch`) | | 113 | | |
-| C4 tolerance on the tape | 0 | | 127 | | run `config` holds only options the caller passed (O-F01) |
-| C5 / S10 stop reason | 0 | | 127 | | O-F01 |
-| C7 unit on any scalar | 0 of 470 | | | | O-F09 |
-| C8 `observe` not called with no tracer | 127 of 127 | | 0 | | the cost question for a sparse subscription is O-F13 |
-| C9 declared equals emitted | 96 of 116 | | 18 declared never emitted, 3 emitted undeclared | | O-F06, O-F12 |
-| C10 a record or view | none for solver convergence | | | | the nearest is `metricSeries` plus `modelRunConvergence` (O-F11) |
+| checklist item                                    | present, canonical name         | present, other name   | absent                                                                                                                              | n/a        | notes                                                                                                                                        |
+| ------------------------------------------------- | ------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1 objective                                      | 22 (`objective`)                | 72 (nine other names) | 8                                                                                                                                   | 14         | absent: `consensusAdmm`, `tv2d`, `glsarAlgorithm`, `sAlgorithm`, `mmAlgorithm`, `robustLinearAlgorithm`, `theilSenAlgorithm`, `surAlgorithm` |
+| S2 / S6 stop-test value (gradient size or change) | 47 (`gradNorm`)                 | 44                    | 4                                                                                                                                   | 21         | absent: `qpActiveSet`, `bayesianLinearAlgorithm`, `maximiseEvidenceAlgorithm`, `sgdAlgorithm`                                                |
+| S3 step                                           | 49 (`step`)                     | 9                     | 58                                                                                                                                  | not judged |                                                                                                                                              |
+| S5 evaluation counts                              | 40 (`nfev`)                     | 7                     | 69                                                                                                                                  | not judged | 45 of 89 optim and 2 of 27 linear algorithms have any                                                                                        |
+| S4 / S9 messages                                  | 34 methods declare at least one |                       |                                                                                                                                     |            | 13 kinds in all: `lineSearch` (8 methods), `curvature` (4), 11 method-specific kinds                                                         |
+| S7 iterate tensor (role `param`)                  | 99                              |                       | 17 (8 with no tensor at all: `milp`, `knapsack`, `galeShapley`, `emd`, `brent`, `golden`, `fminbound`, `maximiseEvidenceAlgorithm`) |            | names: section 5                                                                                                                             |
+| C2 direction on the objective                     | 91 of the 94 with an objective  |                       | 3                                                                                                                                   |            |                                                                                                                                              |
+| C3 iteration counter other than the step index    | 3 (`epoch`)                     |                       | 113                                                                                                                                 |            |                                                                                                                                              |
+| C4 tolerance on the tape                          | 0                               |                       | 127                                                                                                                                 |            | run `config` holds only options the caller passed (O-F01)                                                                                    |
+| C5 / S10 stop reason                              | 0                               |                       | 127                                                                                                                                 |            | O-F01                                                                                                                                        |
+| C7 unit on any scalar                             | 0 of 470                        |                       |                                                                                                                                     |            | O-F09                                                                                                                                        |
+| C8 `observe` not called with no tracer            | 127 of 127                      |                       | 0                                                                                                                                   |            | the cost question for a sparse subscription is O-F13                                                                                         |
+| C9 declared equals emitted                        | 96 of 116                       |                       | 18 declared never emitted, 3 emitted undeclared                                                                                     |            | O-F06, O-F12                                                                                                                                 |
+| C10 a record or view                              | none for solver convergence     |                       |                                                                                                                                     |            | the nearest is `metricSeries` plus `modelRunConvergence` (O-F11)                                                                             |
 
 ### 2.2 Matrix: algorithms (127 cases)
 
@@ -71,135 +71,135 @@ N/A set for the stop-test value: `nelderMead`, `powell`, `cobyla`, `hookeJeeves`
 `exp4`, `online` (hedge), `banditGradientDescent`, the three perceptron algorithms, `brent`, `golden`, `fminbound`, `lmsAlgorithm`,
 `ltsAlgorithm`, `theilSenAlgorithm`, `subsetAlgorithm`, the four greedy pursuits, `larsAlgorithm`, `sAlgorithm`, both barycenters.
 
-| method | folder | end status, steps | objective | stop-test value | step | evaluations | messages | tensors | flags |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| gradientDescent | optim | converged 5 | loss | gradNorm | step/alpha | nfev | lineSearch | x/grad | - |
-| conjugateGradient | optim | converged 1 | loss | gradNorm | step | nfev | lineSearch | x/grad | - |
-| coordinateDescent | optim | converged 1 | loss | gradNorm/maxChange | step | nfev | - | x/grad | - |
-| newton | optim | converged 1 | loss | gradNorm | step/tau | nfev | lineSearch | x/grad | - |
-| newtonCg | optim | converged 2 | loss | gradNorm/update | step | nfev/cgIterations | lineSearch | x/grad | - |
-| bfgs | optim | converged 3 | loss | gradNorm | step/alpha | nfev | lineSearch/curvature | x/grad | - |
-| lbfgs | optim | converged 2 | loss | gradNorm | step/alpha | nfev | lineSearch/curvature | x/grad | - |
-| lbfgsFlat | optim | converged 2 | loss | gradNorm | step/alpha | nfev | lineSearch/curvature | x/grad | - |
-| lbfgsb | optim | converged 2 | loss | gradNorm/projectedGradNorm | step | nfev | lineSearch/curvature | x/grad/cauchy | - |
-| owlqn | optim | converged 3 | loss/smoothLoss | gradNorm | step/alpha | nfev/evaluations | curvature | x/grad | - |
-| trustRegion | optim | converged 3 | loss | gradNorm | step/radius/rho | nfev/subproblemIterations | step | x/grad | - |
-| trustRegionOn | optim | converged 3 | loss | gradNorm | step/radius/rho | nfev/subproblemIterations | step | x/grad | - |
-| projectedGradient | optim | converged 2 | loss | gradNorm/projectedGradNorm | step | nfev | - | x/grad | - |
-| subgradient | optim | completed 60 | loss | gradNorm | step | nfev | - | x/grad | - |
-| mirrorDescent | optim | converged 1 | loss | gradNorm | step | nfev | - | x/grad | - |
-| dualAscent | optim | converged 2 | loss | gradNorm/violation | step | nfev | - | x/y | D |
-| frankWolfe | optim | converged 2 | loss | gradNorm/gap | step | nfev | step | x/grad | - |
-| nelderMead | optim | converged 42 | loss | gradNorm | step/simplexSize/valueSpread | nfev | move | x/simplex | D |
-| powell | optim | converged 2 | loss | gradNorm/largestDecrease | step | nfev | - | x/directions | D |
-| cobyla | optim | converged 39 | loss | gradNorm/maxcv | step/rho | nfev | action | x/simplex | D |
-| slsqp | optim | converged 2 | loss | gradNorm/violation | step/alpha | nfev | - | x/grad/multipliers | - |
-| hookeJeeves | optim | converged 22 | loss | gradNorm | step/stepSize | nfev | move | x | D |
-| compassSearch | optim | converged 28 | loss | gradNorm | step/mesh | nfev | - | x | D |
-| cmaes | optim | completed 40 | loss | gradNorm | step/sigma/spread | nfev | - | x/mean | D |
-| differentialEvolution | optim | completed 30 | loss/meanEnergy | gradNorm | step | nfev | - | x/population | D |
-| dualAnnealing | optim | completed 30 | loss | gradNorm | step/temperature | nfev/restarts | - | x/current | DC |
-| particleSwarm | optim | completed 30 | loss | gradNorm | step | nfev | - | x/positions | D |
-| simulatedAnnealing | optim | completed 60 | loss | gradNorm | step/temperature | nfev | - | x/current | D |
-| basinHopping | optim | completed 10 | loss | gradNorm | step/stepSize | nfev | hop | x/current | DC |
-| penaltyMethod | optim | converged 7 | loss | gradNorm/violation | step | nfev/innerSteps | - | x/grad | C |
-| barrierMethod | optim | converged 9 | loss | gradNorm/violation | step | nfev/innerSteps | - | x/grad | C |
-| augmentedLagrangian | optim | converged 6 | loss | gradNorm/violation | step | nfev/innerSteps | - | x/grad | C |
-| gaussNewton | optim | converged 1 | loss/cost | gradNorm | step | nfev | lineSearch | x/grad | - |
-| levenbergMarquardt | optim | converged 2 | loss/cost | gradNorm | step/delta | nfev | - | x/grad | - |
-| trf | optim | converged 5 | loss/cost | gradNorm/projectedGradNorm | step/delta | nfev | - | x/grad | - |
-| dogbox | optim | converged 1 | loss/cost | gradNorm/projectedGradNorm | step/delta | nfev | - | x/grad | - |
-| nnls | optim | converged 1 | cost | optimality | - | - | - | x | - |
-| bvls | optim | converged 0 | cost | optimality | - | - | - | x | - |
-| minimizer(sgd) | optim | completed 40 | loss | gradNorm | - | - | - | params.x/grad.x | DU |
-| gradient(stochastic) | optim | converged 19 | loss | gradNorm | step/lr | nfev | - | x/grad | - |
-| sag | optim | converged 28 | loss | change | - | evaluations | - | x | - |
-| saga | optim | converged 20 | loss | change | - | evaluations | - | x | - |
-| svrg | optim | converged 32 | loss | change | - | evaluations | - | x | - |
-| proximalGradient(ista) | optim | converged 2 | loss | gradNorm | step | nfev/trials | - | x/grad | - |
-| chambollePock | optim | converged 30 | loss | gradNorm/primalResidual/dualResidual | step | nfev | - | x/y | D |
-| admm | optim | converged 1 | objective | primalResidual/dualResidual | rho | - | - | x/z/u | - |
-| consensusAdmm | optim | converged 30 | - | primalResidual/dualResidual | - | - | - | z | - |
-| tv2d | optim | converged 2 | - | change | - | - | - | x | - |
-| matchingPursuit | optim | completed 20 | - | residualNorm | - | - | select | x | - |
-| orthogonalMatchingPursuit | optim | converged 1 | - | residualNorm | - | - | select | x | - |
-| cosamp | optim | converged 1 | - | residualNorm | - | - | select | x | - |
-| iht | optim | converged 1 | - | residualNorm | - | - | select | x | - |
-| lassoCd | optim | converged 2 | objective | gap/maxUpdate | - | - | - | x | - |
-| lassoCdGram | optim | converged 2 | objective | gap/maxUpdate | - | - | - | x | - |
-| ksvd | optim | converged 2 | error | change | - | - | - | dictionary | - |
-| mod | optim | converged 5 | error | change | - | - | - | dictionary | - |
-| onlineDictionaryLearning | optim | completed 10 | error | change | - | - | - | dictionary | - |
-| convolutionalSparseCode | optim | completed 30 | loss | gradNorm | step | nfev/trials | - | x/grad | - |
-| convolutionalDictionaryLearning | optim | completed 8 | objective/fit | change | - | - | - | filters/codes | U |
-| simplex | optim | converged 3 | objective | infeasibility/primalResidual/dualResidual/gap | - | - | pivot | x | D |
-| lpInteriorPoint | optim | converged 4 | objective | infeasibility/primalResidual/dualResidual/gap | - | - | pivot | x | D |
-| qpActiveSet | optim | converged 5 | objective | - | step | - | workingSet | x | - |
-| qpInteriorPoint | optim | converged 6 | objective | dualResidual/primalResidual | - | - | - | x | - |
-| boxQp | optim | converged 1 | loss | projectedGradient | step | - | - | x | - |
-| conicBarrier | optim | converged 11 | objective | gap | - | newtonSteps | - | x | - |
-| milp | optim | converged 9 | - | gap | - | - | node | - | C |
-| knapsack | optim | converged 12 | - | n/a | - | - | node | - | - |
-| smo | optim | converged 2 | objective | violation | - | - | workingSet | alpha | - |
-| nuSmo | optim | converged 6 | objective | violation | - | - | workingSet | alpha | - |
-| linearSvmDualCd | optim | converged 5 | primal | gap/violation | - | - | - | w | - |
-| linearSvrDualCd | optim | converged 2 | primal | gap/violation | - | - | - | w | - |
-| hungarian | optim | converged 2 | - | n/a | - | - | - | u/v | - |
-| auction | optim | converged 41 | value | n/a | epsilon | - | bid | prices | - |
-| galeShapley | optim | converged 3 | - | n/a | - | proposals | proposal | - | - |
-| emd | optim | converged 0 | cost | reducedCost | - | - | - | - | - |
-| sinkhorn | optim | converged 1 | - | marginalError | - | - | - | f/g | - |
-| sinkhornUnbalanced | optim | completed 50 | - | marginalError | - | - | - | f/g | - |
-| gromovWasserstein | optim | converged 2 | loss | change | step | - | - | plan | - |
-| entropicGromovWasserstein | optim | converged 1 | loss | change | - | - | - | plan | - |
-| sinkhornBarycenter | optim | converged 29 | - | n/a | spread | - | - | barycenter | - |
-| freeSupportBarycenter | optim | converged 2 | - | displacement | displacement | - | - | x | - |
-| nsga2 | optim | completed 5 | - | n/a | - | - | - | objectives/population | D |
-| banditGradientDescent | optim | completed 1 | loss/cumulativeLoss | n/a | - | - | - | play/centre/estimate | D |
-| experts(hedge) | optim | completed 3 | loss/cumulativeLoss | n/a | - | - | - | probabilities | - |
-| exp4 | optim | completed 2 | expectedLoss | n/a | - | - | - | armProbabilities | - |
-| online(hedge) | optim | completed 3 | loss/cumulativeLoss | n/a | - | - | - | play | - |
-| bracket | optim | converged 1 | phi | - | alpha | - | - | interval | S |
-| brent | optim | converged 4 | loss | n/a | width | - | step | - | - |
-| golden | optim | converged 39 | loss | n/a | width | - | step | - | - |
-| fminbound | optim | converged 5 | loss | n/a | width | - | step | - | - |
-| backtracking | optim | converged 2 | phi | - | alpha | - | - | interval | S |
-| hagerZhang | optim | converged 2 | phi | - | alpha | - | - | interval | S |
-| loggedSolver:gradientDescent | optim | converged 5 | objective | gradNorm | step | - | - | - | S |
-| loggedSolver:conjugateGradient | optim | converged 1 | objective | gradNorm | step | - | - | - | S |
-| loggedSolver:newton | optim | converged 1 | objective | gradNorm | step | - | - | - | S |
-| loggedSolver:bfgs | optim | converged 3 | objective | gradNorm | step | - | - | - | S |
-| loggedSolver:lbfgs | optim | converged 2 | objective | gradNorm | step | - | - | - | S |
-| loggedSolver:coordinateDescent | optim | converged 1 | objective | gradNorm | step | - | - | - | S |
-| loggedSolver:gradient | optim | completed 60 | objective | gradNorm | step/lr | - | - | - | S |
-| ardAlgorithm | linear | converged 4 | logEvidence | change | alpha | - | - | coefficients/precisions | - |
-| bayesianOnlineAlgorithm | linear | converged 40 | log-evidence | - | - | - | - | mean/covariance/observation | S |
-| bayesianLinearAlgorithm | linear | converged 40 | logEvidence | - | - | - | - | mean/covariance | - |
-| maximiseEvidenceAlgorithm | linear | converged 9 | logEvidence | - | - | - | - | - | U |
-| expectileAlgorithm | linear | converged 3 | objective | gradient/gradNorm | step | - | - | parameters | - |
-| glsarAlgorithm | linear | converged 2 | - | change | - | - | - | rho/parameters | - |
-| groupLassoAlgorithm | linear | completed 50 | objective | kkt | - | - | - | coefficients | - |
-| multiTaskLassoAlgorithm | linear | converged 1 | objective | kkt | - | - | - | coefficients | - |
-| larsAlgorithm | linear | converged 4 | - | n/a | alpha | - | event | coefficients | - |
-| lmsAlgorithm | linear | converged 1 | objective | n/a | - | tried | - | coefficients/subset | - |
-| ltsAlgorithm | linear | converged 5 | objective | n/a | - | - | - | coefficients/subset | - |
-| mixedAlgorithm | linear | failed 8 | deviance | gradient/gradNorm | step | - | - | theta | - |
-| sAlgorithm | linear | converged 17 | - | n/a | - | - | - | coefficients/weights | - |
-| mmAlgorithm | linear | converged 29 | - | change | - | - | - | coefficients/weights | - |
-| multinomialAlgorithm | linear | converged 8 | objective | gradient/gradNorm | step | - | - | coefficients | - |
-| perceptronAlgorithm | linear | completed 400 | mistakes | n/a | - | - | - | weights | - |
-| kernelPerceptronAlgorithm | linear | converged 200 | mistakes | n/a | - | - | - | alpha | - |
-| passiveAggressiveAlgorithm | linear | completed 200 | mistakes/loss | n/a | - | updates | - | weights | - |
-| ordinalAlgorithm | linear | converged 8 | objective | gradient/gradNorm | step | - | - | parameters | - |
-| robustLinearAlgorithm | linear | converged 11 | - | change | - | - | - | coefficients/weights | - |
-| theilSenAlgorithm | linear | converged 18 | - | change | - | - | - | coefficients | - |
-| huberAlgorithm | linear | converged 56 | objective | change | - | - | - | coefficients | - |
-| sgdAlgorithm | linear | completed 100 | loss | - | - | - | - | coefficients | - |
-| irlsAlgorithm | linear | converged 8 | objective | change | - | - | - | coef | - |
-| subsetAlgorithm | linear | converged 3 | criterion | n/a | - | - | - | support | - |
-| surAlgorithm | linear | completed 4 | - | change | - | - | - | parameters/sigma | - |
-| tobitAlgorithm | linear | converged 8 | objective | gradient/gradNorm | step | - | - | parameters | - |
-| countModelAlgorithm | linear | converged 15 | objective | gradient/gradNorm | step | - | - | parameters/structuralProbability | - |
+| method                          | folder | end status, steps | objective           | stop-test value                               | step                         | evaluations               | messages             | tensors                          | flags |
+| ------------------------------- | ------ | ----------------- | ------------------- | --------------------------------------------- | ---------------------------- | ------------------------- | -------------------- | -------------------------------- | ----- |
+| gradientDescent                 | optim  | converged 5       | loss                | gradNorm                                      | step/alpha                   | nfev                      | lineSearch           | x/grad                           | -     |
+| conjugateGradient               | optim  | converged 1       | loss                | gradNorm                                      | step                         | nfev                      | lineSearch           | x/grad                           | -     |
+| coordinateDescent               | optim  | converged 1       | loss                | gradNorm/maxChange                            | step                         | nfev                      | -                    | x/grad                           | -     |
+| newton                          | optim  | converged 1       | loss                | gradNorm                                      | step/tau                     | nfev                      | lineSearch           | x/grad                           | -     |
+| newtonCg                        | optim  | converged 2       | loss                | gradNorm/update                               | step                         | nfev/cgIterations         | lineSearch           | x/grad                           | -     |
+| bfgs                            | optim  | converged 3       | loss                | gradNorm                                      | step/alpha                   | nfev                      | lineSearch/curvature | x/grad                           | -     |
+| lbfgs                           | optim  | converged 2       | loss                | gradNorm                                      | step/alpha                   | nfev                      | lineSearch/curvature | x/grad                           | -     |
+| lbfgsFlat                       | optim  | converged 2       | loss                | gradNorm                                      | step/alpha                   | nfev                      | lineSearch/curvature | x/grad                           | -     |
+| lbfgsb                          | optim  | converged 2       | loss                | gradNorm/projectedGradNorm                    | step                         | nfev                      | lineSearch/curvature | x/grad/cauchy                    | -     |
+| owlqn                           | optim  | converged 3       | loss/smoothLoss     | gradNorm                                      | step/alpha                   | nfev/evaluations          | curvature            | x/grad                           | -     |
+| trustRegion                     | optim  | converged 3       | loss                | gradNorm                                      | step/radius/rho              | nfev/subproblemIterations | step                 | x/grad                           | -     |
+| trustRegionOn                   | optim  | converged 3       | loss                | gradNorm                                      | step/radius/rho              | nfev/subproblemIterations | step                 | x/grad                           | -     |
+| projectedGradient               | optim  | converged 2       | loss                | gradNorm/projectedGradNorm                    | step                         | nfev                      | -                    | x/grad                           | -     |
+| subgradient                     | optim  | completed 60      | loss                | gradNorm                                      | step                         | nfev                      | -                    | x/grad                           | -     |
+| mirrorDescent                   | optim  | converged 1       | loss                | gradNorm                                      | step                         | nfev                      | -                    | x/grad                           | -     |
+| dualAscent                      | optim  | converged 2       | loss                | gradNorm/violation                            | step                         | nfev                      | -                    | x/y                              | D     |
+| frankWolfe                      | optim  | converged 2       | loss                | gradNorm/gap                                  | step                         | nfev                      | step                 | x/grad                           | -     |
+| nelderMead                      | optim  | converged 42      | loss                | gradNorm                                      | step/simplexSize/valueSpread | nfev                      | move                 | x/simplex                        | D     |
+| powell                          | optim  | converged 2       | loss                | gradNorm/largestDecrease                      | step                         | nfev                      | -                    | x/directions                     | D     |
+| cobyla                          | optim  | converged 39      | loss                | gradNorm/maxcv                                | step/rho                     | nfev                      | action               | x/simplex                        | D     |
+| slsqp                           | optim  | converged 2       | loss                | gradNorm/violation                            | step/alpha                   | nfev                      | -                    | x/grad/multipliers               | -     |
+| hookeJeeves                     | optim  | converged 22      | loss                | gradNorm                                      | step/stepSize                | nfev                      | move                 | x                                | D     |
+| compassSearch                   | optim  | converged 28      | loss                | gradNorm                                      | step/mesh                    | nfev                      | -                    | x                                | D     |
+| cmaes                           | optim  | completed 40      | loss                | gradNorm                                      | step/sigma/spread            | nfev                      | -                    | x/mean                           | D     |
+| differentialEvolution           | optim  | completed 30      | loss/meanEnergy     | gradNorm                                      | step                         | nfev                      | -                    | x/population                     | D     |
+| dualAnnealing                   | optim  | completed 30      | loss                | gradNorm                                      | step/temperature             | nfev/restarts             | -                    | x/current                        | DC    |
+| particleSwarm                   | optim  | completed 30      | loss                | gradNorm                                      | step                         | nfev                      | -                    | x/positions                      | D     |
+| simulatedAnnealing              | optim  | completed 60      | loss                | gradNorm                                      | step/temperature             | nfev                      | -                    | x/current                        | D     |
+| basinHopping                    | optim  | completed 10      | loss                | gradNorm                                      | step/stepSize                | nfev                      | hop                  | x/current                        | DC    |
+| penaltyMethod                   | optim  | converged 7       | loss                | gradNorm/violation                            | step                         | nfev/innerSteps           | -                    | x/grad                           | C     |
+| barrierMethod                   | optim  | converged 9       | loss                | gradNorm/violation                            | step                         | nfev/innerSteps           | -                    | x/grad                           | C     |
+| augmentedLagrangian             | optim  | converged 6       | loss                | gradNorm/violation                            | step                         | nfev/innerSteps           | -                    | x/grad                           | C     |
+| gaussNewton                     | optim  | converged 1       | loss/cost           | gradNorm                                      | step                         | nfev                      | lineSearch           | x/grad                           | -     |
+| levenbergMarquardt              | optim  | converged 2       | loss/cost           | gradNorm                                      | step/delta                   | nfev                      | -                    | x/grad                           | -     |
+| trf                             | optim  | converged 5       | loss/cost           | gradNorm/projectedGradNorm                    | step/delta                   | nfev                      | -                    | x/grad                           | -     |
+| dogbox                          | optim  | converged 1       | loss/cost           | gradNorm/projectedGradNorm                    | step/delta                   | nfev                      | -                    | x/grad                           | -     |
+| nnls                            | optim  | converged 1       | cost                | optimality                                    | -                            | -                         | -                    | x                                | -     |
+| bvls                            | optim  | converged 0       | cost                | optimality                                    | -                            | -                         | -                    | x                                | -     |
+| minimizer(sgd)                  | optim  | completed 40      | loss                | gradNorm                                      | -                            | -                         | -                    | params.x/grad.x                  | DU    |
+| gradient(stochastic)            | optim  | converged 19      | loss                | gradNorm                                      | step/lr                      | nfev                      | -                    | x/grad                           | -     |
+| sag                             | optim  | converged 28      | loss                | change                                        | -                            | evaluations               | -                    | x                                | -     |
+| saga                            | optim  | converged 20      | loss                | change                                        | -                            | evaluations               | -                    | x                                | -     |
+| svrg                            | optim  | converged 32      | loss                | change                                        | -                            | evaluations               | -                    | x                                | -     |
+| proximalGradient(ista)          | optim  | converged 2       | loss                | gradNorm                                      | step                         | nfev/trials               | -                    | x/grad                           | -     |
+| chambollePock                   | optim  | converged 30      | loss                | gradNorm/primalResidual/dualResidual          | step                         | nfev                      | -                    | x/y                              | D     |
+| admm                            | optim  | converged 1       | objective           | primalResidual/dualResidual                   | rho                          | -                         | -                    | x/z/u                            | -     |
+| consensusAdmm                   | optim  | converged 30      | -                   | primalResidual/dualResidual                   | -                            | -                         | -                    | z                                | -     |
+| tv2d                            | optim  | converged 2       | -                   | change                                        | -                            | -                         | -                    | x                                | -     |
+| matchingPursuit                 | optim  | completed 20      | -                   | residualNorm                                  | -                            | -                         | select               | x                                | -     |
+| orthogonalMatchingPursuit       | optim  | converged 1       | -                   | residualNorm                                  | -                            | -                         | select               | x                                | -     |
+| cosamp                          | optim  | converged 1       | -                   | residualNorm                                  | -                            | -                         | select               | x                                | -     |
+| iht                             | optim  | converged 1       | -                   | residualNorm                                  | -                            | -                         | select               | x                                | -     |
+| lassoCd                         | optim  | converged 2       | objective           | gap/maxUpdate                                 | -                            | -                         | -                    | x                                | -     |
+| lassoCdGram                     | optim  | converged 2       | objective           | gap/maxUpdate                                 | -                            | -                         | -                    | x                                | -     |
+| ksvd                            | optim  | converged 2       | error               | change                                        | -                            | -                         | -                    | dictionary                       | -     |
+| mod                             | optim  | converged 5       | error               | change                                        | -                            | -                         | -                    | dictionary                       | -     |
+| onlineDictionaryLearning        | optim  | completed 10      | error               | change                                        | -                            | -                         | -                    | dictionary                       | -     |
+| convolutionalSparseCode         | optim  | completed 30      | loss                | gradNorm                                      | step                         | nfev/trials               | -                    | x/grad                           | -     |
+| convolutionalDictionaryLearning | optim  | completed 8       | objective/fit       | change                                        | -                            | -                         | -                    | filters/codes                    | U     |
+| simplex                         | optim  | converged 3       | objective           | infeasibility/primalResidual/dualResidual/gap | -                            | -                         | pivot                | x                                | D     |
+| lpInteriorPoint                 | optim  | converged 4       | objective           | infeasibility/primalResidual/dualResidual/gap | -                            | -                         | pivot                | x                                | D     |
+| qpActiveSet                     | optim  | converged 5       | objective           | -                                             | step                         | -                         | workingSet           | x                                | -     |
+| qpInteriorPoint                 | optim  | converged 6       | objective           | dualResidual/primalResidual                   | -                            | -                         | -                    | x                                | -     |
+| boxQp                           | optim  | converged 1       | loss                | projectedGradient                             | step                         | -                         | -                    | x                                | -     |
+| conicBarrier                    | optim  | converged 11      | objective           | gap                                           | -                            | newtonSteps               | -                    | x                                | -     |
+| milp                            | optim  | converged 9       | -                   | gap                                           | -                            | -                         | node                 | -                                | C     |
+| knapsack                        | optim  | converged 12      | -                   | n/a                                           | -                            | -                         | node                 | -                                | -     |
+| smo                             | optim  | converged 2       | objective           | violation                                     | -                            | -                         | workingSet           | alpha                            | -     |
+| nuSmo                           | optim  | converged 6       | objective           | violation                                     | -                            | -                         | workingSet           | alpha                            | -     |
+| linearSvmDualCd                 | optim  | converged 5       | primal              | gap/violation                                 | -                            | -                         | -                    | w                                | -     |
+| linearSvrDualCd                 | optim  | converged 2       | primal              | gap/violation                                 | -                            | -                         | -                    | w                                | -     |
+| hungarian                       | optim  | converged 2       | -                   | n/a                                           | -                            | -                         | -                    | u/v                              | -     |
+| auction                         | optim  | converged 41      | value               | n/a                                           | epsilon                      | -                         | bid                  | prices                           | -     |
+| galeShapley                     | optim  | converged 3       | -                   | n/a                                           | -                            | proposals                 | proposal             | -                                | -     |
+| emd                             | optim  | converged 0       | cost                | reducedCost                                   | -                            | -                         | -                    | -                                | -     |
+| sinkhorn                        | optim  | converged 1       | -                   | marginalError                                 | -                            | -                         | -                    | f/g                              | -     |
+| sinkhornUnbalanced              | optim  | completed 50      | -                   | marginalError                                 | -                            | -                         | -                    | f/g                              | -     |
+| gromovWasserstein               | optim  | converged 2       | loss                | change                                        | step                         | -                         | -                    | plan                             | -     |
+| entropicGromovWasserstein       | optim  | converged 1       | loss                | change                                        | -                            | -                         | -                    | plan                             | -     |
+| sinkhornBarycenter              | optim  | converged 29      | -                   | n/a                                           | spread                       | -                         | -                    | barycenter                       | -     |
+| freeSupportBarycenter           | optim  | converged 2       | -                   | displacement                                  | displacement                 | -                         | -                    | x                                | -     |
+| nsga2                           | optim  | completed 5       | -                   | n/a                                           | -                            | -                         | -                    | objectives/population            | D     |
+| banditGradientDescent           | optim  | completed 1       | loss/cumulativeLoss | n/a                                           | -                            | -                         | -                    | play/centre/estimate             | D     |
+| experts(hedge)                  | optim  | completed 3       | loss/cumulativeLoss | n/a                                           | -                            | -                         | -                    | probabilities                    | -     |
+| exp4                            | optim  | completed 2       | expectedLoss        | n/a                                           | -                            | -                         | -                    | armProbabilities                 | -     |
+| online(hedge)                   | optim  | completed 3       | loss/cumulativeLoss | n/a                                           | -                            | -                         | -                    | play                             | -     |
+| bracket                         | optim  | converged 1       | phi                 | -                                             | alpha                        | -                         | -                    | interval                         | S     |
+| brent                           | optim  | converged 4       | loss                | n/a                                           | width                        | -                         | step                 | -                                | -     |
+| golden                          | optim  | converged 39      | loss                | n/a                                           | width                        | -                         | step                 | -                                | -     |
+| fminbound                       | optim  | converged 5       | loss                | n/a                                           | width                        | -                         | step                 | -                                | -     |
+| backtracking                    | optim  | converged 2       | phi                 | -                                             | alpha                        | -                         | -                    | interval                         | S     |
+| hagerZhang                      | optim  | converged 2       | phi                 | -                                             | alpha                        | -                         | -                    | interval                         | S     |
+| loggedSolver:gradientDescent    | optim  | converged 5       | objective           | gradNorm                                      | step                         | -                         | -                    | -                                | S     |
+| loggedSolver:conjugateGradient  | optim  | converged 1       | objective           | gradNorm                                      | step                         | -                         | -                    | -                                | S     |
+| loggedSolver:newton             | optim  | converged 1       | objective           | gradNorm                                      | step                         | -                         | -                    | -                                | S     |
+| loggedSolver:bfgs               | optim  | converged 3       | objective           | gradNorm                                      | step                         | -                         | -                    | -                                | S     |
+| loggedSolver:lbfgs              | optim  | converged 2       | objective           | gradNorm                                      | step                         | -                         | -                    | -                                | S     |
+| loggedSolver:coordinateDescent  | optim  | converged 1       | objective           | gradNorm                                      | step                         | -                         | -                    | -                                | S     |
+| loggedSolver:gradient           | optim  | completed 60      | objective           | gradNorm                                      | step/lr                      | -                         | -                    | -                                | S     |
+| ardAlgorithm                    | linear | converged 4       | logEvidence         | change                                        | alpha                        | -                         | -                    | coefficients/precisions          | -     |
+| bayesianOnlineAlgorithm         | linear | converged 40      | log-evidence        | -                                             | -                            | -                         | -                    | mean/covariance/observation      | S     |
+| bayesianLinearAlgorithm         | linear | converged 40      | logEvidence         | -                                             | -                            | -                         | -                    | mean/covariance                  | -     |
+| maximiseEvidenceAlgorithm       | linear | converged 9       | logEvidence         | -                                             | -                            | -                         | -                    | -                                | U     |
+| expectileAlgorithm              | linear | converged 3       | objective           | gradient/gradNorm                             | step                         | -                         | -                    | parameters                       | -     |
+| glsarAlgorithm                  | linear | converged 2       | -                   | change                                        | -                            | -                         | -                    | rho/parameters                   | -     |
+| groupLassoAlgorithm             | linear | completed 50      | objective           | kkt                                           | -                            | -                         | -                    | coefficients                     | -     |
+| multiTaskLassoAlgorithm         | linear | converged 1       | objective           | kkt                                           | -                            | -                         | -                    | coefficients                     | -     |
+| larsAlgorithm                   | linear | converged 4       | -                   | n/a                                           | alpha                        | -                         | event                | coefficients                     | -     |
+| lmsAlgorithm                    | linear | converged 1       | objective           | n/a                                           | -                            | tried                     | -                    | coefficients/subset              | -     |
+| ltsAlgorithm                    | linear | converged 5       | objective           | n/a                                           | -                            | -                         | -                    | coefficients/subset              | -     |
+| mixedAlgorithm                  | linear | failed 8          | deviance            | gradient/gradNorm                             | step                         | -                         | -                    | theta                            | -     |
+| sAlgorithm                      | linear | converged 17      | -                   | n/a                                           | -                            | -                         | -                    | coefficients/weights             | -     |
+| mmAlgorithm                     | linear | converged 29      | -                   | change                                        | -                            | -                         | -                    | coefficients/weights             | -     |
+| multinomialAlgorithm            | linear | converged 8       | objective           | gradient/gradNorm                             | step                         | -                         | -                    | coefficients                     | -     |
+| perceptronAlgorithm             | linear | completed 400     | mistakes            | n/a                                           | -                            | -                         | -                    | weights                          | -     |
+| kernelPerceptronAlgorithm       | linear | converged 200     | mistakes            | n/a                                           | -                            | -                         | -                    | alpha                            | -     |
+| passiveAggressiveAlgorithm      | linear | completed 200     | mistakes/loss       | n/a                                           | -                            | updates                   | -                    | weights                          | -     |
+| ordinalAlgorithm                | linear | converged 8       | objective           | gradient/gradNorm                             | step                         | -                         | -                    | parameters                       | -     |
+| robustLinearAlgorithm           | linear | converged 11      | -                   | change                                        | -                            | -                         | -                    | coefficients/weights             | -     |
+| theilSenAlgorithm               | linear | converged 18      | -                   | change                                        | -                            | -                         | -                    | coefficients                     | -     |
+| huberAlgorithm                  | linear | converged 56      | objective           | change                                        | -                            | -                         | -                    | coefficients                     | -     |
+| sgdAlgorithm                    | linear | completed 100     | loss                | -                                             | -                            | -                         | -                    | coefficients                     | -     |
+| irlsAlgorithm                   | linear | converged 8       | objective           | change                                        | -                            | -                         | -                    | coef                             | -     |
+| subsetAlgorithm                 | linear | converged 3       | criterion           | n/a                                           | -                            | -                         | -                    | support                          | -     |
+| surAlgorithm                    | linear | completed 4       | -                   | change                                        | -                            | -                         | -                    | parameters/sigma                 | -     |
+| tobitAlgorithm                  | linear | converged 8       | objective           | gradient/gradNorm                             | step                         | -                         | -                    | parameters                       | -     |
+| countModelAlgorithm             | linear | converged 15      | objective           | gradient/gradNorm                             | step                         | -                         | -                    | parameters/structuralProbability | -     |
 
 Declared never seen (flag D), with the run's evidence: `dualAscent`, `nelderMead`, `powell`, `cobyla`, `hookeJeeves`, `compassSearch`,
 `cmaes`, `differentialEvolution`, `dualAnnealing`, `particleSwarm`, `simulatedAnnealing`, `basinHopping`, `chambollePock` declare `gradNorm`
@@ -218,39 +218,39 @@ the tape a plain `est.fit(data)` leaves (`logs` defaults of the particular, or `
 fitted `params` that report convergence or fit (`converged`, `iterations`, `objective`, `status`, `logLikelihood`, `logEvidence`, `aic`,
 `bic`, `criterionValue`, `reason`, `solver`).
 
-| estimator | default fit: status, steps | default fit events | all-paths tape: events / size | solver scalars | solver tensors | own paths | result fields | exposition |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ardRegression | converged 4 | 2 (no logs defaults) | 50 / 96 KB | alpha/change/active/logEvidence | coefficients/precisions | - | iterations/logEvidence | - |
-| expectileRegressor | converged 3 | 14 | 38 / 18 KB | objective/gradient/gradNorm/step | parameters | - | objective/iterations/converged | coefficientTable |
-| glsar | converged 4 | 17 | 40 / 23 KB | change | rho/parameters | - | logLikelihood/iterations/converged | coefficientTable |
-| heteroscedasticRegressor | converged 9 | 12 | 68 / 38 KB | change | parameters/gamma | - | logLikelihood/iterations/converged | coefficientTable |
-| groupLasso | converged 114 | 462 | 719 / 346 KB | objective/kkt/active | coefficients | - | objective/iterations/converged | - |
-| multiTaskLasso | converged 1 | 10 | 18 / 47 KB | objective/kkt/active | coefficients | - | objective/iterations/converged | - |
-| lars | converged 4 | 17 | 44 / 98 KB | alpha/active | coefficients | - | - | - |
-| lassoLarsIC | converged 4 | 17 | 44 / 99 KB | alpha/active | coefficients | - | - | - |
-| leastMedianOfSquares | converged 1 | 10 | 19 / 12 KB | objective/tried | coefficients/subset | - | objective | - |
-| leastTrimmedSquares | converged 7 | 34 | 69 / 51 KB | objective/active | coefficients/subset | - | objective/iterations | - |
-| mixedModel | failed 8 | 38 | 92 / 125 KB | deviance/gradient/sigma2/gradNorm/step | theta | - | logLikelihood/aic/bic/iterations/converged | coefficientTable |
-| mmEstimator | converged 30 | 188 | 302 / 140 KB | scale/active/change/rejected | coefficients/weights | - | iterations/converged | - |
-| sEstimator | converged 18 | 78 | 159 / 96 KB | scale/active | coefficients/weights | - | iterations | - |
-| multiTaskRidge | converged 1 | 6 | 19 / 8 KB | objective/gradient/gradNorm/step | - | - | - | - |
-| multinomial | converged 8 | 29 | 87 / 43 KB | objective/gradient/gradNorm/step | coefficients | - | logLikelihood/iterations/converged | coefficientTable |
-| kernelPerceptron | converged 200 | 605 | 1518 / 506 KB | mistakes/epoch/support | alpha | - | - | - |
-| passiveAggressive | completed 800 | 2405 | 3270 / 637 KB | mistakes/loss/updates/epoch | weights | - | - | - |
-| passiveAggressiveRegressor | completed 200 | 605 | 3420 / 777 KB | mistakes/loss/updates/epoch | weights | - | - | - |
-| perceptron | completed 800 | 1604 | 2468 / 540 KB | mistakes/epoch | weights | - | - | - |
-| ordinal | converged 8 | 29 | 87 / 41 KB | objective/gradient/gradNorm/step | parameters | - | logLikelihood/iterations/converged | coefficientTable |
-| ransacRegressor | converged 100 | 406 | 817 / 254 KB | inliers/required/trialInliers | sample/consensus | - | - | - |
-| robustLinearModel | converged 11 | 62 | 108 / 55 KB | scale/change/rejected | coefficients/weights | - | iterations/converged | - |
-| huber | converged 56 | 230 | 410 / 122 KB | objective/scale/change | coefficients | - | objective/iterations/converged | - |
-| theilSen | converged 18 | 40 | 109 / 38 KB | change | coefficients | - | iterations/converged | - |
-| sgdRegressor | completed 50 | 154 | 715 / 197 KB | loss/nonzero | coefficients | - | converged | - |
-| subsetRegression | converged 3 | 14 | 32 / 69 KB | criterion/size | support | - | criterionValue | - |
-| sur | completed 1 | 8 | 716 / 430 KB | change | parameters/sigma | - | iterations/converged | coefficientTable |
-| tobit | converged 8 | 29 | 83 / 120 KB | objective/gradient/gradNorm/step | parameters | - | logLikelihood/iterations/converged | coefficientTable |
-| hurdle | converged 4 | 22 | 53 / 24 KB | objective/gradient/gradNorm/step | parameters/structuralProbability | - | logLikelihood/iterations/converged | coefficientTable |
-| zeroInflated | converged 15 | 66 | 158 / 62 KB | objective/gradient/gradNorm/step | parameters/structuralProbability | - | logLikelihood/iterations/converged | coefficientTable |
-| bayesianOnlineLinear | converged 40 | 242 | 460 / 1603 KB | - | - | blr/mean/blr/covariance/blr/log-evidence/blr/surprise/blr/predictive-std/blr/observation | logEvidence | - |
+| estimator                  | default fit: status, steps | default fit events   | all-paths tape: events / size | solver scalars                         | solver tensors                   | own paths                                                                                | result fields                              | exposition       |
+| -------------------------- | -------------------------- | -------------------- | ----------------------------- | -------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------- |
+| ardRegression              | converged 4                | 2 (no logs defaults) | 50 / 96 KB                    | alpha/change/active/logEvidence        | coefficients/precisions          | -                                                                                        | iterations/logEvidence                     | -                |
+| expectileRegressor         | converged 3                | 14                   | 38 / 18 KB                    | objective/gradient/gradNorm/step       | parameters                       | -                                                                                        | objective/iterations/converged             | coefficientTable |
+| glsar                      | converged 4                | 17                   | 40 / 23 KB                    | change                                 | rho/parameters                   | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| heteroscedasticRegressor   | converged 9                | 12                   | 68 / 38 KB                    | change                                 | parameters/gamma                 | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| groupLasso                 | converged 114              | 462                  | 719 / 346 KB                  | objective/kkt/active                   | coefficients                     | -                                                                                        | objective/iterations/converged             | -                |
+| multiTaskLasso             | converged 1                | 10                   | 18 / 47 KB                    | objective/kkt/active                   | coefficients                     | -                                                                                        | objective/iterations/converged             | -                |
+| lars                       | converged 4                | 17                   | 44 / 98 KB                    | alpha/active                           | coefficients                     | -                                                                                        | -                                          | -                |
+| lassoLarsIC                | converged 4                | 17                   | 44 / 99 KB                    | alpha/active                           | coefficients                     | -                                                                                        | -                                          | -                |
+| leastMedianOfSquares       | converged 1                | 10                   | 19 / 12 KB                    | objective/tried                        | coefficients/subset              | -                                                                                        | objective                                  | -                |
+| leastTrimmedSquares        | converged 7                | 34                   | 69 / 51 KB                    | objective/active                       | coefficients/subset              | -                                                                                        | objective/iterations                       | -                |
+| mixedModel                 | failed 8                   | 38                   | 92 / 125 KB                   | deviance/gradient/sigma2/gradNorm/step | theta                            | -                                                                                        | logLikelihood/aic/bic/iterations/converged | coefficientTable |
+| mmEstimator                | converged 30               | 188                  | 302 / 140 KB                  | scale/active/change/rejected           | coefficients/weights             | -                                                                                        | iterations/converged                       | -                |
+| sEstimator                 | converged 18               | 78                   | 159 / 96 KB                   | scale/active                           | coefficients/weights             | -                                                                                        | iterations                                 | -                |
+| multiTaskRidge             | converged 1                | 6                    | 19 / 8 KB                     | objective/gradient/gradNorm/step       | -                                | -                                                                                        | -                                          | -                |
+| multinomial                | converged 8                | 29                   | 87 / 43 KB                    | objective/gradient/gradNorm/step       | coefficients                     | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| kernelPerceptron           | converged 200              | 605                  | 1518 / 506 KB                 | mistakes/epoch/support                 | alpha                            | -                                                                                        | -                                          | -                |
+| passiveAggressive          | completed 800              | 2405                 | 3270 / 637 KB                 | mistakes/loss/updates/epoch            | weights                          | -                                                                                        | -                                          | -                |
+| passiveAggressiveRegressor | completed 200              | 605                  | 3420 / 777 KB                 | mistakes/loss/updates/epoch            | weights                          | -                                                                                        | -                                          | -                |
+| perceptron                 | completed 800              | 1604                 | 2468 / 540 KB                 | mistakes/epoch                         | weights                          | -                                                                                        | -                                          | -                |
+| ordinal                    | converged 8                | 29                   | 87 / 41 KB                    | objective/gradient/gradNorm/step       | parameters                       | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| ransacRegressor            | converged 100              | 406                  | 817 / 254 KB                  | inliers/required/trialInliers          | sample/consensus                 | -                                                                                        | -                                          | -                |
+| robustLinearModel          | converged 11               | 62                   | 108 / 55 KB                   | scale/change/rejected                  | coefficients/weights             | -                                                                                        | iterations/converged                       | -                |
+| huber                      | converged 56               | 230                  | 410 / 122 KB                  | objective/scale/change                 | coefficients                     | -                                                                                        | objective/iterations/converged             | -                |
+| theilSen                   | converged 18               | 40                   | 109 / 38 KB                   | change                                 | coefficients                     | -                                                                                        | iterations/converged                       | -                |
+| sgdRegressor               | completed 50               | 154                  | 715 / 197 KB                  | loss/nonzero                           | coefficients                     | -                                                                                        | converged                                  | -                |
+| subsetRegression           | converged 3                | 14                   | 32 / 69 KB                    | criterion/size                         | support                          | -                                                                                        | criterionValue                             | -                |
+| sur                        | completed 1                | 8                    | 716 / 430 KB                  | change                                 | parameters/sigma                 | -                                                                                        | iterations/converged                       | coefficientTable |
+| tobit                      | converged 8                | 29                   | 83 / 120 KB                   | objective/gradient/gradNorm/step       | parameters                       | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| hurdle                     | converged 4                | 22                   | 53 / 24 KB                    | objective/gradient/gradNorm/step       | parameters/structuralProbability | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| zeroInflated               | converged 15               | 66                   | 158 / 62 KB                   | objective/gradient/gradNorm/step       | parameters/structuralProbability | -                                                                                        | logLikelihood/iterations/converged         | coefficientTable |
+| bayesianOnlineLinear       | converged 40               | 242                  | 460 / 1603 KB                 | -                                      | -                                | blr/mean/blr/covariance/blr/log-evidence/blr/surprise/blr/predictive-std/blr/observation | logEvidence                                | -                |
 
 All 31 declared non-derived paths appear on the all-paths tape (no declared-never-seen at this level); the cheap probes
 `model/params` and `model/predictions` answered for all 31 (`bayesianOnlineLinear` also `model/weights` and `model/lines`). `ardRegression`
@@ -264,25 +264,25 @@ with the stream (O-F14). Logging-on against logging-off time for the 31 estimato
 These have `fit` only: no `.method`, no `.session` (checked: `hasMethod` false for all 17). A fit was run with a tracer and the
 all-channels policy; the count is the events the tape got.
 
-| estimator | events with tracer | channels seen | result fields | exposition |
-| --- | --- | --- | --- | --- |
-| adaptiveLasso | 0 | - | - | - |
-| relaxedLasso | 0 | - | - | - |
-| bayesianLogistic | 0 | - | logLikelihood/logEvidence | - |
-| deming | 0 | - | - | - |
-| totalLeastSquares | 0 | - | - | - |
-| gls | 0 | - | logLikelihood | coefficientTable |
-| negativeBinomialRegression | 0 | - | solver/reason/iterations/converged/objective/aic | coefficientTable |
-| quantileRegressor | 0 | - | objective/status | - |
-| linearModel:ols | 0 | - | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:ridge | 0 | - | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:lasso | 22 | objective/gap/maxUpdate/x | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:elasticNet | 22 | objective/gap/maxUpdate/x | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:logistic(auto) | 38 | objective/change/halvings/coef | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:logistic(lbfgs) | 120 | loss/gradNorm/step/nfev/alpha/pairs/x/grad/lineSearch/curvature | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:logistic(newton) | 57 | loss/gradNorm/step/nfev/tau/x/grad/lineSearch | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:logistic(sgd) | 359 | loss/gradNorm/step/nfev/lr/x/grad | solver/reason/iterations/converged/objective | coefficientTable |
-| linearModel:poisson | 26 | objective/change/halvings/coef | solver/reason/iterations/converged/objective | coefficientTable |
+| estimator                    | events with tracer | channels seen                                                   | result fields                                    | exposition       |
+| ---------------------------- | ------------------ | --------------------------------------------------------------- | ------------------------------------------------ | ---------------- |
+| adaptiveLasso                | 0                  | -                                                               | -                                                | -                |
+| relaxedLasso                 | 0                  | -                                                               | -                                                | -                |
+| bayesianLogistic             | 0                  | -                                                               | logLikelihood/logEvidence                        | -                |
+| deming                       | 0                  | -                                                               | -                                                | -                |
+| totalLeastSquares            | 0                  | -                                                               | -                                                | -                |
+| gls                          | 0                  | -                                                               | logLikelihood                                    | coefficientTable |
+| negativeBinomialRegression   | 0                  | -                                                               | solver/reason/iterations/converged/objective/aic | coefficientTable |
+| quantileRegressor            | 0                  | -                                                               | objective/status                                 | -                |
+| linearModel:ols              | 0                  | -                                                               | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:ridge            | 0                  | -                                                               | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:lasso            | 22                 | objective/gap/maxUpdate/x                                       | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:elasticNet       | 22                 | objective/gap/maxUpdate/x                                       | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:logistic(auto)   | 38                 | objective/change/halvings/coef                                  | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:logistic(lbfgs)  | 120                | loss/gradNorm/step/nfev/alpha/pairs/x/grad/lineSearch/curvature | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:logistic(newton) | 57                 | loss/gradNorm/step/nfev/tau/x/grad/lineSearch                   | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:logistic(sgd)    | 359                | loss/gradNorm/step/nfev/lr/x/grad                               | solver/reason/iterations/converged/objective     | coefficientTable |
+| linearModel:poisson          | 26                 | objective/change/halvings/coef                                  | solver/reason/iterations/converged/objective     | coefficientTable |
 
 `linearModel`, the central estimator, appears here: it has no `.session`, so a session viewer cannot drive it. With an L1 penalty,
 a non-Gaussian family or a smooth solver it does write a tape through the `tracer` option (events above); in the closed-form cases
@@ -292,18 +292,18 @@ and `objective`.
 
 ### 2.5 Estimator checklist counts (48 estimator cases: 31 iterative, 17 plain; counts are of estimators, not fits)
 
-| item | present | absent | notes |
-| --- | --- | --- | --- |
-| E1 the inner solver's tape under `solver/<name>` | 31 iterative, plus 7 of 9 `linearModel` configs | closed-form and the 8 plain estimators | |
-| E2 fit quality on the tape | 0 (the likelihood or objective is the solver's `objective`) | 48 | result fields carry `logLikelihood` in 10, `aic` in 2 (`mixedModel`, `negativeBinomialRegression`) |
-| E3 residuals, leverage, influence | 0 | 48 | the functions exist (`linear/diagnostics.ts`: `olsInfluence`, `leverage`, `studentizedResiduals`, `cooksDistance`, `regressionDiagnostics` at line 603; `linear/glm-diagnostics.ts`: `glmResiduals`, `glmInfluence`) and are called by nothing else (searched) |
-| E4 effective degrees of freedom | 0 | 48 | result fields carry a residual dof in 4 (`glsar`, `heteroscedasticRegressor`, `lassoLarsIC`, `gls`); `effectiveDegreesOfFreedom` is in `learn/theory.ts:1445` |
-| E5 regularisation applied | 0 on tape | 48 | `ardRegression` has `alpha` as a solver scalar (a learned precision, not a penalty); `lars` and `lassoLarsIC` carry `alpha` in `params` |
-| E6 data shapes | 0 | 48 | `n`, `nFeatures`, `examples` in 6 result records; rank and condition number nowhere (`conditionIndices` and `varianceInflationFactors` exist in `linear/diagnostics.ts`) |
-| E7 parameter path | 29 of 31 (a `solver/<coefficients>` tensor) | 2 | |
-| E8 solver chosen, and why | 0 on tape; `solver` and `reason` in the result of the 9 `linearModel` configs and of `negativeBinomialRegression` | | |
-| E9 coefficient table | 21 of 48 results return a `coefficientTable` (10 of the 31 iterative; 9 `linearModel` configs, `gls`, `negativeBinomialRegression`) | 27 | no other exposition record kind is returned by any of the 48 |
-| C5 convergence information on the result | 27 have `converged`, 29 have `iterations`, 1 has `status` (`quantileRegressor`) | 20 have none of `converged` or `status` | the 20: `ardRegression`, `lars`, `lassoLarsIC`, `leastMedianOfSquares`, `leastTrimmedSquares`, `sEstimator`, `multiTaskRidge`, `kernelPerceptron`, `passiveAggressive`, `passiveAggressiveRegressor`, `perceptron`, `ransacRegressor`, `subsetRegression`, `bayesianOnlineLinear`, `adaptiveLasso`, `relaxedLasso`, `bayesianLogistic`, `deming`, `totalLeastSquares`, `gls` |
+| item                                             | present                                                                                                                             | absent                                  | notes                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1 the inner solver's tape under `solver/<name>` | 31 iterative, plus 7 of 9 `linearModel` configs                                                                                     | closed-form and the 8 plain estimators  |                                                                                                                                                                                                                                                                                                                                                                              |
+| E2 fit quality on the tape                       | 0 (the likelihood or objective is the solver's `objective`)                                                                         | 48                                      | result fields carry `logLikelihood` in 10, `aic` in 2 (`mixedModel`, `negativeBinomialRegression`)                                                                                                                                                                                                                                                                           |
+| E3 residuals, leverage, influence                | 0                                                                                                                                   | 48                                      | the functions exist (`linear/diagnostics.ts`: `olsInfluence`, `leverage`, `studentizedResiduals`, `cooksDistance`, `regressionDiagnostics` at line 603; `linear/glm-diagnostics.ts`: `glmResiduals`, `glmInfluence`) and are called by nothing else (searched)                                                                                                               |
+| E4 effective degrees of freedom                  | 0                                                                                                                                   | 48                                      | result fields carry a residual dof in 4 (`glsar`, `heteroscedasticRegressor`, `lassoLarsIC`, `gls`); `effectiveDegreesOfFreedom` is in `learn/theory.ts:1445`                                                                                                                                                                                                                |
+| E5 regularisation applied                        | 0 on tape                                                                                                                           | 48                                      | `ardRegression` has `alpha` as a solver scalar (a learned precision, not a penalty); `lars` and `lassoLarsIC` carry `alpha` in `params`                                                                                                                                                                                                                                      |
+| E6 data shapes                                   | 0                                                                                                                                   | 48                                      | `n`, `nFeatures`, `examples` in 6 result records; rank and condition number nowhere (`conditionIndices` and `varianceInflationFactors` exist in `linear/diagnostics.ts`)                                                                                                                                                                                                     |
+| E7 parameter path                                | 29 of 31 (a `solver/<coefficients>` tensor)                                                                                         | 2                                       |                                                                                                                                                                                                                                                                                                                                                                              |
+| E8 solver chosen, and why                        | 0 on tape; `solver` and `reason` in the result of the 9 `linearModel` configs and of `negativeBinomialRegression`                   |                                         |                                                                                                                                                                                                                                                                                                                                                                              |
+| E9 coefficient table                             | 21 of 48 results return a `coefficientTable` (10 of the 31 iterative; 9 `linearModel` configs, `gls`, `negativeBinomialRegression`) | 27                                      | no other exposition record kind is returned by any of the 48                                                                                                                                                                                                                                                                                                                 |
+| C5 convergence information on the result         | 27 have `converged`, 29 have `iterations`, 1 has `status` (`quantileRegressor`)                                                     | 20 have none of `converged` or `status` | the 20: `ardRegression`, `lars`, `lassoLarsIC`, `leastMedianOfSquares`, `leastTrimmedSquares`, `sEstimator`, `multiTaskRidge`, `kernelPerceptron`, `passiveAggressive`, `passiveAggressiveRegressor`, `perceptron`, `ransacRegressor`, `subsetRegression`, `bayesianOnlineLinear`, `adaptiveLasso`, `relaxedLasso`, `bayesianLogistic`, `deming`, `totalLeastSquares`, `gls` |
 
 ### 2.6 Path functions
 
@@ -318,30 +318,30 @@ set and the entering and leaving events exist for LARS and not for the GLM path 
 
 Run by `p5-failure.ts` (raw output `out-failure.json`). "Tape" is the harness tape with every channel on.
 
-| input | what the method returns | what the tape holds |
-| --- | --- | --- |
-| `bfgs`, objective NaN at the start | status `diverged`, 0 steps, 1 evaluation | `run`, one set of metrics, `end`; the summary values are null; no reason |
-| `bfgs` facade, same input | `status: 'diverged'`, `converged: false`, `message: 'stopped: diverged'` | as above (the message is on the result) |
-| `bfgs` with a budget of 2 steps | `completed` | metrics and `lineSearch` messages for 2 steps; no reason. The facade says "maximum number of iterations reached" |
-| `bfgs` started at the minimiser | `converged` at 0 steps (gradient norm 1.1e-16) | one set of metrics |
-| `lbfgs` facade, normal | `converged`, message "gradient norm below tolerance" | the message is on the result only |
-| `gradientDescent`, fixed step 1e300 on a linear objective | `completed` at step 20, loss -4e301 | 20 steps of metrics; no divergence status |
-| `simplex`, infeasible program | `failed`, 2 steps | `phase` 1, `infeasibility` 2 in the summary: infeasibility readable, but only by phase |
-| `simplex`, unbounded program | `failed`, 2 steps | `phase` 2: told apart from infeasible only by the phase |
-| `linprog`, same programs | `status: 'infeasible'` and `'unbounded'` with message | not on a tape |
-| `lpInteriorPoint`, infeasible | `failed`, 3 steps | residuals near 1.8e-10, `gap` 0.99999; no word |
-| `milp`, infeasible | `failed`, 1 step | `pivot` and `node` messages; `phase` 1, `infeasibility` 2 in the summary; no reason |
-| `backtracking` on an ascent direction | `failed`, 0 steps | `run` and `end` only; summary `{}` |
-| `mixedAlgorithm` on the pilot's test data | `failed` at step 8 | metrics up to the failure, `end.status = 'failed'`, no reason |
-| `linearModel` OLS, NaN in `x` | throws `OmaiError('value')`: "NaN at row 3, column 0 (impute first)" | no tape (by the failure convention) |
-| `huber`, NaN in `x` | throws, same wording | no tape |
-| `linearModel` OLS, two identical columns | returns, `converged: true`, `solver: cholesky`, coefficients 1.008 and 1.008 | nothing: no tape for closed form; no rank or condition number anywhere |
-| `linearModel` OLS, 1 row and 2 columns | returns, `solver: svd`, coefficients 0 and 0, `converged: true` | nothing |
-| `linearModel` logistic, separable data, IRLS | `converged: false`, `iterations: 1000` | an IRLS tape; no reason |
-| `linearModel` logistic, separable, L-BFGS with a budget of 3 | `converged: false`, `iterations: 3` | an L-BFGS tape |
-| `linearModel` lasso with a budget of 1 | `converged: false`, `iterations: 1` | a coordinate-descent tape |
-| `lars`, two identical columns | returns a path (coefficients 2.015 and 0) | 8 events on the default tape; the second column never enters, but nothing says it was collinear |
-| `quantileRegressor`, two identical columns | `status: 'optimal'` | no tape |
+| input                                                        | what the method returns                                                      | what the tape holds                                                                                              |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `bfgs`, objective NaN at the start                           | status `diverged`, 0 steps, 1 evaluation                                     | `run`, one set of metrics, `end`; the summary values are null; no reason                                         |
+| `bfgs` facade, same input                                    | `status: 'diverged'`, `converged: false`, `message: 'stopped: diverged'`     | as above (the message is on the result)                                                                          |
+| `bfgs` with a budget of 2 steps                              | `completed`                                                                  | metrics and `lineSearch` messages for 2 steps; no reason. The facade says "maximum number of iterations reached" |
+| `bfgs` started at the minimiser                              | `converged` at 0 steps (gradient norm 1.1e-16)                               | one set of metrics                                                                                               |
+| `lbfgs` facade, normal                                       | `converged`, message "gradient norm below tolerance"                         | the message is on the result only                                                                                |
+| `gradientDescent`, fixed step 1e300 on a linear objective    | `completed` at step 20, loss -4e301                                          | 20 steps of metrics; no divergence status                                                                        |
+| `simplex`, infeasible program                                | `failed`, 2 steps                                                            | `phase` 1, `infeasibility` 2 in the summary: infeasibility readable, but only by phase                           |
+| `simplex`, unbounded program                                 | `failed`, 2 steps                                                            | `phase` 2: told apart from infeasible only by the phase                                                          |
+| `linprog`, same programs                                     | `status: 'infeasible'` and `'unbounded'` with message                        | not on a tape                                                                                                    |
+| `lpInteriorPoint`, infeasible                                | `failed`, 3 steps                                                            | residuals near 1.8e-10, `gap` 0.99999; no word                                                                   |
+| `milp`, infeasible                                           | `failed`, 1 step                                                             | `pivot` and `node` messages; `phase` 1, `infeasibility` 2 in the summary; no reason                              |
+| `backtracking` on an ascent direction                        | `failed`, 0 steps                                                            | `run` and `end` only; summary `{}`                                                                               |
+| `mixedAlgorithm` on the pilot's test data                    | `failed` at step 8                                                           | metrics up to the failure, `end.status = 'failed'`, no reason                                                    |
+| `linearModel` OLS, NaN in `x`                                | throws `OmaiError('value')`: "NaN at row 3, column 0 (impute first)"         | no tape (by the failure convention)                                                                              |
+| `huber`, NaN in `x`                                          | throws, same wording                                                         | no tape                                                                                                          |
+| `linearModel` OLS, two identical columns                     | returns, `converged: true`, `solver: cholesky`, coefficients 1.008 and 1.008 | nothing: no tape for closed form; no rank or condition number anywhere                                           |
+| `linearModel` OLS, 1 row and 2 columns                       | returns, `solver: svd`, coefficients 0 and 0, `converged: true`              | nothing                                                                                                          |
+| `linearModel` logistic, separable data, IRLS                 | `converged: false`, `iterations: 1000`                                       | an IRLS tape; no reason                                                                                          |
+| `linearModel` logistic, separable, L-BFGS with a budget of 3 | `converged: false`, `iterations: 3`                                          | an L-BFGS tape                                                                                                   |
+| `linearModel` lasso with a budget of 1                       | `converged: false`, `iterations: 1`                                          | a coordinate-descent tape                                                                                        |
+| `lars`, two identical columns                                | returns a path (coefficients 2.015 and 0)                                    | 8 events on the default tape; the second column never enters, but nothing says it was collinear                  |
+| `quantileRegressor`, two identical columns                   | `status: 'optimal'`                                                          | no tape                                                                                                          |
 
 What holds: the status vocabulary is in force on the tape (every one of the 127 runs ended with one of the five statuses), a
 non-finite objective ends `diverged` at once, and invalid input throws before any run. What does not: no reason on the tape (O-F01);
@@ -351,7 +351,6 @@ silent (O-F03, O-F04); an infeasible and an unbounded program both end `failed` 
 ## 4. Cost of logging
 
 Two questions: is anything computed when nobody subscribes, and what does a sparse subscription cost.
-
 - **No subscriber.** `runAlgorithm` does not call `observe` without a tracer (0 calls in 127 runs, counted by wrapping `observe`). A
   session with `logs: 'off'` keeps only checkpoints. For the contract methods, `ctx.log(path, expression)` evaluates the expression before the call, so the guard
   is `ctx.wants(path)`. In the slice, `ctx.wants` guards all 6 `ctx.log` calls of `bayesian-online.ts`, the one interval of
@@ -373,19 +372,19 @@ Two questions: is anything computed when nobody subscribes, and what does a spar
 
 Counts are the methods (of the 116 with a native schema) that declare each name; a method can declare two names in one class.
 
-| quantity | names in use (methods declaring each, of the 116 schema methods) | distinct names | what differs |
-| --- | --- | --- | --- |
-| objective value | `loss` 55, `objective` 22, `cost` 7, `error` 3, `primal` 2, `smoothLoss` 1, `meanEnergy` 1, `value` 1, `deviance` 1, `criterion` 1; contract methods: `solver/objective` (7 modes), `ls/phi` (3 line searches) | 10 (12 with the contract methods) | the same role under ten names; `loss` is also the per-step loss of the online learners |
-| size of the gradient | `gradNorm` 47, `gradient` 6, `projectedGradNorm` 4, `optimality` 2, `kkt` 2, `projectedGradient` 1 | 6 | `gradNorm` is the infinity norm in 40 methods, the Euclidean norm in 6 (whose description says "the stop is on its infinity norm") and 1 more (Euclidean over all leaves); `gradient` (6 methods) is the same infinity norm that `gradNorm` is in the 40 |
-| feasibility and duality | `violation` 9, `gap` 9, `primalResidual` 6, `dualResidual` 6, `residualNorm` 4, `infeasibility` 2, `marginalError` 2, `maxcv` 1, `reducedCost` 1 | 9 | different measures, so differing names are mostly right here |
-| change between iterates | `change` 18, `maxUpdate` 2, `maxChange` 1, `update` 1, `displacement` 1, `largestDecrease` 1 | 6 | norms not compared method by method |
-| step | `step` 49, `alpha` 8, `rho` 4, `width` 3, `delta` 3, `stepSize` 2, `radius` 2, `spread` 2, `temperature` 2, `tau` 1, `simplexSize` 1, `valueSpread` 1, `mesh` 1, `sigma` 1, `lr` 1, `epsilon` 1, `displacement` 1 | 17 | `step` names the accepted step length, a trust radius or a simplex size (the comment at `optim/minimize/_shared.ts:27` says "what the method calls its step"); `alpha` is the line-search step in the same methods that report `step` |
-| evaluation counts | `nfev` 40, `evaluations` 4, `innerSteps` 3, `subproblemIterations` 2, `trials` 2, `cgIterations` 1, `newtonSteps` 1, `restarts` 1, `proposals` 1, `tried` 1, `updates` 1 | 11 | `nfev` is function evaluations; the others count other things; `ngev` and `nhev` are on `MinimizeResult` only |
-| iteration counter | none declared: the step index is the only counter; `epoch` in 3 online methods | 1 | |
-| iterate tensor | `x` 60, `coefficients` 13, `parameters` 6, `weights` 5, `coef` 1, `theta` 1, `mean` 2 | 7 | the same object (the coefficient vector) as `x` in a minimiser, `coef` in IRLS, `coefficients` in LARS and the group lasso, `parameters` in the likelihood models, `weights` in the perceptrons |
-| gradient tensor | `grad` 41 | 1 | consistent |
-| evidence | `logEvidence` 3 (ARD, Bayesian linear, evidence maximisation); `evidence/logEvidence` (extra, undeclared); `blr/log-evidence` (online, contract) | 3 | camel case against kebab case in two places |
-| predictive spread | `meanPredictiveStd` (Bayesian linear), `blr/predictive-std` (online) | 2 | |
+| quantity                | names in use (methods declaring each, of the 116 schema methods)                                                                                                                                                  | distinct names                    | what differs                                                                                                                                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| objective value         | `loss` 55, `objective` 22, `cost` 7, `error` 3, `primal` 2, `smoothLoss` 1, `meanEnergy` 1, `value` 1, `deviance` 1, `criterion` 1; contract methods: `solver/objective` (7 modes), `ls/phi` (3 line searches)    | 10 (12 with the contract methods) | the same role under ten names; `loss` is also the per-step loss of the online learners                                                                                                                                                                   |
+| size of the gradient    | `gradNorm` 47, `gradient` 6, `projectedGradNorm` 4, `optimality` 2, `kkt` 2, `projectedGradient` 1                                                                                                                | 6                                 | `gradNorm` is the infinity norm in 40 methods, the Euclidean norm in 6 (whose description says "the stop is on its infinity norm") and 1 more (Euclidean over all leaves); `gradient` (6 methods) is the same infinity norm that `gradNorm` is in the 40 |
+| feasibility and duality | `violation` 9, `gap` 9, `primalResidual` 6, `dualResidual` 6, `residualNorm` 4, `infeasibility` 2, `marginalError` 2, `maxcv` 1, `reducedCost` 1                                                                  | 9                                 | different measures, so differing names are mostly right here                                                                                                                                                                                             |
+| change between iterates | `change` 18, `maxUpdate` 2, `maxChange` 1, `update` 1, `displacement` 1, `largestDecrease` 1                                                                                                                      | 6                                 | norms not compared method by method                                                                                                                                                                                                                      |
+| step                    | `step` 49, `alpha` 8, `rho` 4, `width` 3, `delta` 3, `stepSize` 2, `radius` 2, `spread` 2, `temperature` 2, `tau` 1, `simplexSize` 1, `valueSpread` 1, `mesh` 1, `sigma` 1, `lr` 1, `epsilon` 1, `displacement` 1 | 17                                | `step` names the accepted step length, a trust radius or a simplex size (the comment at `optim/minimize/_shared.ts:27` says "what the method calls its step"); `alpha` is the line-search step in the same methods that report `step`                    |
+| evaluation counts       | `nfev` 40, `evaluations` 4, `innerSteps` 3, `subproblemIterations` 2, `trials` 2, `cgIterations` 1, `newtonSteps` 1, `restarts` 1, `proposals` 1, `tried` 1, `updates` 1                                          | 11                                | `nfev` is function evaluations; the others count other things; `ngev` and `nhev` are on `MinimizeResult` only                                                                                                                                            |
+| iteration counter       | none declared: the step index is the only counter; `epoch` in 3 online methods                                                                                                                                    | 1                                 |                                                                                                                                                                                                                                                          |
+| iterate tensor          | `x` 60, `coefficients` 13, `parameters` 6, `weights` 5, `coef` 1, `theta` 1, `mean` 2                                                                                                                             | 7                                 | the same object (the coefficient vector) as `x` in a minimiser, `coef` in IRLS, `coefficients` in LARS and the group lasso, `parameters` in the likelihood models, `weights` in the perceptrons                                                          |
+| gradient tensor         | `grad` 41                                                                                                                                                                                                         | 1                                 | consistent                                                                                                                                                                                                                                               |
+| evidence                | `logEvidence` 3 (ARD, Bayesian linear, evidence maximisation); `evidence/logEvidence` (extra, undeclared); `blr/log-evidence` (online, contract)                                                                  | 3                                 | camel case against kebab case in two places                                                                                                                                                                                                              |
+| predictive spread       | `meanPredictiveStd` (Bayesian linear), `blr/predictive-std` (online)                                                                                                                                              | 2                                 |                                                                                                                                                                                                                                                          |
 
 The same estimator takes different names by solver. `linearModel` with an L1 penalty logs `objective`, `gap`, `maxUpdate`, `x` (coordinate
 descent); with a logistic family under IRLS it logs `objective`, `change`, `halvings`, `coef`; under L-BFGS it logs `loss`, `gradNorm`, `step`,
@@ -597,17 +596,17 @@ The structure follows `checkPrimitive` (a helper in the core, called from a test
 
 For each case, with a recorder and the all-channels policy (≤ 30 steps, fixed seed), and once with no tracer; rules:
 
-| rule | check | checklist | pilot day-one failures |
-| --- | --- | --- | --- |
-| R1 | declared equals emitted on the root run id (`validateAgainstSchema` at `trace/schema.ts:117` plus the two set differences) | C9 | 18 never emitted, 3 undeclared |
-| R2 | every path described; scalars of quantity `objective` or `stationarity` have a direction; tensors a shape; ratchet on the rest | C7 | 0 units; 3 objectives without a direction; 146 tensors without a shape (see section 1) |
-| R3 | a solver declares a metric of quantity `objective` and one of `stationarity` or `change`, or the case says why not | S1, S2 | 8 and 4, after O-F02 |
-| R4 | the end status is in the vocabulary and, after O-F01, `reason` is non-empty unless converged | C5, S10 | 0 of 175 have a reason |
-| R5 | with no tracer `observe` is never called (wrap it and count) | C8 | 0 failures today |
-| R6 | with one path subscribed, no `dear` derived compute ran, and the guarded count of `ctx.log` evaluations equals the due count | C8 | the 12 unguarded calls |
-| R7 | the failure fixture of the case ends with the declared status and a reason (non-finite objective ends `diverged`; a budget of 2 ends `completed`) | F1, F2 | most cases have no fixture yet |
-| R8 | for an estimator: `.method` exists (or the case says plain), every contract path is described, every cheap probe answers, `fit/iteration/end` described | E1, C7 | 17 plain, 31 undescribed events |
-| R9 | completeness against the index | all | the 5 unrun exports and the results-only wrappers |
+| rule | check                                                                                                                                                   | checklist | pilot day-one failures                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------- |
+| R1   | declared equals emitted on the root run id (`validateAgainstSchema` at `trace/schema.ts:117` plus the two set differences)                              | C9        | 18 never emitted, 3 undeclared                                                         |
+| R2   | every path described; scalars of quantity `objective` or `stationarity` have a direction; tensors a shape; ratchet on the rest                          | C7        | 0 units; 3 objectives without a direction; 146 tensors without a shape (see section 1) |
+| R3   | a solver declares a metric of quantity `objective` and one of `stationarity` or `change`, or the case says why not                                      | S1, S2    | 8 and 4, after O-F02                                                                   |
+| R4   | the end status is in the vocabulary and, after O-F01, `reason` is non-empty unless converged                                                            | C5, S10   | 0 of 175 have a reason                                                                 |
+| R5   | with no tracer `observe` is never called (wrap it and count)                                                                                            | C8        | 0 failures today                                                                       |
+| R6   | with one path subscribed, no `dear` derived compute ran, and the guarded count of `ctx.log` evaluations equals the due count                            | C8        | the 12 unguarded calls                                                                 |
+| R7   | the failure fixture of the case ends with the declared status and a reason (non-finite objective ends `diverged`; a budget of 2 ends `completed`)       | F1, F2    | most cases have no fixture yet                                                         |
+| R8   | for an estimator: `.method` exists (or the case says plain), every contract path is described, every cheap probe answers, `fit/iteration/end` described | E1, C7    | 17 plain, 31 undescribed events                                                        |
+| R9   | completeness against the index                                                                                                                          | all       | the 5 unrun exports and the results-only wrappers                                      |
 
 Sketch (no numeric arrays by hand; the case's data comes from the tensor library in the domain's fixtures):
 
@@ -709,16 +708,16 @@ All read-only, one process at a time, niced, from the repository root. The scrip
 cd /Users/nialltwomey/workspace/whitebox-js && nice -n 15 mise exec -- pnpm exec tsx --conditions=source <script>
 ```
 
-| script | what it does | raw output |
-| --- | --- | --- |
-| `harness.ts` | the all-channels policy and `report(id, make, maxSteps)`: runs an algorithm, compares declared against emitted, counts `observe` calls with no tracer | (imported) |
-| `p2-optim.ts` | 99 optim algorithm cases, including the 7 `loggedSolver` modes | `out-optim.json` |
-| `p3-linear.ts` | 28 linear algorithm cases | `out-linear-alg.json` |
-| `p4-estimators.ts` | 31 iterative estimators (contract, default fit, session with all paths, probes, off against all timing) and 17 plain fits | `out-linear-est.json` |
-| `p5-failure.ts` | the failure inputs of section 3 | `out-failure.json` |
-| `p6-cost.ts` | the logging-cost cells of section 4 | `out-cost.json` |
-| `p7-paths.ts`, `p8-config.ts`, `p9-reason.ts`, `p10-session-end.ts` | path functions; what the run event records; the `reason` field of `linearModel`; the end event of a contract method in a session | stdout |
-| `gen-matrix.mjs` (run with `nice -n 15 node gen-matrix.mjs` in that folder) | reads the three `out-*.json` files and writes `matrix-algorithms.md`, `matrix-iterative.md`, `matrix-plain.md` (the rows of section 2) and `counts.json` (the counts of sections 1 and 2.1) | the four files |
+| script                                                                      | what it does                                                                                                                                                                                | raw output            |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `harness.ts`                                                                | the all-channels policy and `report(id, make, maxSteps)`: runs an algorithm, compares declared against emitted, counts `observe` calls with no tracer                                       | (imported)            |
+| `p2-optim.ts`                                                               | 99 optim algorithm cases, including the 7 `loggedSolver` modes                                                                                                                              | `out-optim.json`      |
+| `p3-linear.ts`                                                              | 28 linear algorithm cases                                                                                                                                                                   | `out-linear-alg.json` |
+| `p4-estimators.ts`                                                          | 31 iterative estimators (contract, default fit, session with all paths, probes, off against all timing) and 17 plain fits                                                                   | `out-linear-est.json` |
+| `p5-failure.ts`                                                             | the failure inputs of section 3                                                                                                                                                             | `out-failure.json`    |
+| `p6-cost.ts`                                                                | the logging-cost cells of section 4                                                                                                                                                         | `out-cost.json`       |
+| `p7-paths.ts`, `p8-config.ts`, `p9-reason.ts`, `p10-session-end.ts`         | path functions; what the run event records; the `reason` field of `linearModel`; the end event of a contract method in a session                                                            | stdout                |
+| `gen-matrix.mjs` (run with `nice -n 15 node gen-matrix.mjs` in that folder) | reads the three `out-*.json` files and writes `matrix-algorithms.md`, `matrix-iterative.md`, `matrix-plain.md` (the rows of section 2) and `counts.json` (the counts of sections 1 and 2.1) | the four files        |
 
 The rows of section 2 and the counts of sections 1 and 2.1 come from `gen-matrix.mjs` (it holds the canonical classes and the N/A sets named
 in section 2.2). The name table of section 5 and the failure and cost tables were composed by hand from `counts.json` (`metricNameCounts`),

@@ -66,7 +66,7 @@ describe('inline maths', () => {
       [String.raw`\|h\| \le 1`, '‖h‖ ≤ 1'],
       [String.raw`\abs{x} - 1`, '|x| − 1'],
       [String.raw`\lvert -x \rvert`, '|−x|'],
-      [String.raw`|-x| - |-y|`, '|−x| − |−y|'],
+      ['|-x| - |-y|', '|−x| − |−y|'],
       [String.raw`\left|\hat{g}(f)\right|`, '|g\u{302}(f)|'],
       [String.raw`\norm{x}^2`, '‖x‖²'],
       [String.raw`p(x \mid -y)`, 'p(x | −y)'],
