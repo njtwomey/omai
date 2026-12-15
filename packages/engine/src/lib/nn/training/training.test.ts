@@ -5,7 +5,7 @@ import { mse } from '../../losses/index.ts'
 import { sgd } from '../../optim/index.ts'
 import { key, normal } from '../../random/index.ts'
 import { item, square, sum, type Tensor, toFlat, type Value } from '../../tensor/index.ts'
-import { metricSeries, recorder, tensorSeries, tracePolicy } from '../../trace/index.ts'
+import { metricSeries, recorder, type TraceEvent, tensorSeries, tracePolicy } from '../../trace/index.ts'
 import * as NN from '../index.ts'
 
 const loss = (p: Value, t: Value): Value => mse(p, t)
@@ -110,6 +110,92 @@ describe('training state', () => {
     expect(metricSeries(run, 'paramNorm/2.bias').values.length).toBe(2)
     expect(metricSeries(run, 'activation_norm/1.hidden').values.length).toBe(2)
     expect(tensorSeries(run, 'activations.1.hidden').length).toBe(2)
+  })
+
+  describe('the step labels of a run', () => {
+    // The steps at which each path of the tape has an event, in the order written.
+    const stepsByPath = (events: readonly TraceEvent[]): Map<string, number[]> => {
+      const out = new Map<string, number[]>()
+      for (const e of events) {
+        if (e.type !== 'metric' && e.type !== 'tensor') continue
+        out.set(e.name, [...(out.get(e.name) ?? []), e.step])
+      }
+      return out
+    }
+    const probe = new NN.Lambda((v, ctx) => NN.tap(ctx, 'hidden', v))
+    const run = (phases: boolean): Map<string, number[]> => {
+      const rec = recorder()
+      const net = new NN.Sequential(new NN.Linear(2, 3, { key: key(8) }), probe, new NN.Linear(3, 1, { key: key(9) }))
+      NN.fit(net, data, {
+        loss,
+        ...(phases
+          ? {
+              phases: [
+                { name: 'a', optimizer: sgd({ learningRate: 0.1 }), steps: 3, learningRate: 0.1 },
+                { name: 'b', optimizer: sgd({ learningRate: 0.05 }), steps: 3, learningRate: 0.05 },
+              ],
+            }
+          : { optimizer: sgd({ learningRate: 0.1 }), learningRate: 0.1, epochs: 3 }),
+        batchSize: 4,
+        tracer: rec,
+        policy: tracePolicy({ tensors: true, roles: ['grad', 'param', 'activation'] }),
+      })
+      return stepsByPath(rec.run().events)
+    }
+
+    it.each([false, true])(
+      'has one step for the loss, the per-layer series and the rest of a minibatch (phases: %s)',
+      (phases) => {
+        const byPath = run(phases)
+        // Six minibatches: the run is at step 1 after the first and at step 6 after the last.
+        const labels = [1, 2, 3, 4, 5, 6]
+        expect(byPath.get('loss')).toEqual(labels)
+        for (const path of [
+          'gradNorm',
+          'lrScale',
+          'lr',
+          'gradNorm/0.weight',
+          'gradNorm/2.bias',
+          'paramNorm/0.weight',
+          'paramNorm/2.bias',
+          'grads.0.weight',
+          'activations.1.hidden',
+        ])
+          expect(byPath.get(path), path).toEqual(labels)
+        if (phases) expect(byPath.get('phase')).toEqual(labels)
+      },
+    )
+
+    it.each([false, true])(
+      'writes each path once at a step, the parameters from the start included (phases: %s)',
+      (phases) => {
+        const byPath = run(phases)
+        for (const [path, steps] of byPath)
+          expect(new Set(steps).size, `${path} has two events at one step`).toBe(steps.length)
+        // The parameters: the start (step 0), then the state after each minibatch.
+        expect(byPath.get('params.0.weight')).toEqual([0, 1, 2, 3, 4, 5, 6])
+      },
+    )
+
+    it('records the parameters after the update at the step they belong to', () => {
+      const rec = recorder()
+      const net = new NN.Linear(2, 1, { key: key(7) })
+      const before = toFlat(net.params['weight'] as Value)
+      const r = NN.fit(net, data, {
+        loss,
+        optimizer: sgd({ learningRate: 0.1 }),
+        epochs: 1,
+        tracer: rec,
+        policy: tracePolicy({ tensors: true, roles: ['param'], detail: 'full' }),
+      })
+      const after = toFlat(r.params['weight'] as Value)
+      const weights = tensorSeries(rec.run(), 'params.weight')
+      expect(weights.map((w) => w.step)).toEqual([0, 1])
+      expect(Array.from(weights[0]?.values ?? [])).toEqual(Array.from(before))
+      expect(Array.from(weights[1]?.values ?? [])).toEqual(Array.from(after))
+      expect(metricSeries(rec.run(), 'paramNorm/weight').steps).toEqual([1])
+      expect(metricSeries(rec.run(), 'paramNorm/weight').values[0]).toBeCloseTo(Math.hypot(...after), 12)
+    })
   })
 })
 

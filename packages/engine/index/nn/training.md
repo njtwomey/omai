@@ -15,7 +15,7 @@ Part of [nn](../nn.md).
 - function `diracGradients`: Gradients of the Dirac-GAN game at a point. `src/lib/nn/training/dirac-gan.ts:102` `omai-engine/nn`
 - function `emaUpdate`: Exponential moving average step for a parameter tree, the target of BYOL-style methods. `src/lib/nn/training/ema.ts:27` `omai-engine/nn`
 - function `fillMask`: Fill-in: the most probable tokens at hidden positions of a masked language model. `src/lib/nn/training/masked-lm.ts:121` `omai-engine/nn`
-- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:837` `omai-engine/nn`
+- function `fit`: Train a module on a dataset and load the trained parameters back. `src/lib/nn/training/fit.ts:843` `omai-engine/nn`
 - function `fitCritic`: Fit a critic alone to real and generated samples; returns critic and estimate trace. `src/lib/nn/training/critic.ts:194` `omai-engine/nn`
 - function `graceLoss`: GRACE loss: two corrupted views, positives across views, negatives within and across. `src/lib/nn/training/graph-self-supervised.ts:106` `omai-engine/nn`
 - function `gradientByLag`: Norm of the gradient from each loss to each earlier state of a recurrent cell. `src/lib/nn/training/truncated-bptt.ts:123` `omai-engine/nn`

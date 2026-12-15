@@ -337,7 +337,12 @@ function stepsOf(plan: readonly Planned[]): number {
 
 const FIRST: TrainPhase = { index: 0, start: 0, epoch: 0, updates: 0 }
 
-/** Per-layer norms, gradients, parameters and activations, as the run's policy asks (roles grad, param, activation). */
+/**
+ * The per-layer norms and gradients of a step, as the run's policy asks (roles grad and param). `step` is the one the run
+ * is at after the step, the label of everything the step records (the global `loss` and `gradNorm` that `observe` reports
+ * carry it too), and `params` the parameters after the update. The parameters themselves, `params.<path>`, are `observe`'s:
+ * a tape path has one writer.
+ */
 function recordLayers(run: RunHandle, step: number, params: Params, grads: Params | undefined): void {
   if (!run.due(step)) return
   const roles = run.policy.roles
@@ -348,10 +353,7 @@ function recordLayers(run: RunHandle, step: number, params: Params, grads: Param
     }
   }
   if (roles.includes('param')) {
-    for (const [path, p] of Object.entries(treePaths(params))) {
-      run.metric(step, `paramNorm/${path}`, item(norm(p)))
-      run.tensor(step, `params.${path}`, 'param', p)
-    }
+    for (const [path, p] of Object.entries(treePaths(params))) run.metric(step, `paramNorm/${path}`, item(norm(p)))
   }
 }
 
@@ -403,7 +405,10 @@ function objectiveAndGrads(
  * Records loss, gradient norm, learning rate, epoch loss and validation metrics; with the policy's tensor roles,
  * per-layer gradient and parameter norms and values (`grad`, `param`) and tapped activations (`activation`). Calls the
  * callbacks' hooks in Lightning's order: train start, epoch start, batch start, after backward, before optimiser step,
- * batch end, epoch end, validation end, train end. A non-finite loss ends the run as `diverged`.
+ * batch end, epoch end, validation end, train end. A non-finite loss ends the run as `diverged`. Everything a step
+ * records carries one step label, the number of minibatches taken after it (the first minibatch's loss, gradient norms,
+ * learning rate and per-layer series are at step 1), and the parameters `params.<path>` are on the tape once a step: at
+ * step 0 the starting ones, then the ones after each update.
  *
  * The loss is `loss(prediction, target)` or `objective(params, batch, scope)`. With `phases` the run goes through
  * them in order, each with a fresh optimiser state: a gradient phase takes minibatch steps, an L-BFGS phase takes one
@@ -596,6 +601,8 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
       const epoch = phase.epoch + Math.floor(local / perEpoch)
       const batchIndex = local % perEpoch
       const lastOfPhase = local + 1 >= planned.steps
+      // The step the run is at after this one: the label of what this step records, as `observe` labels its state.
+      const step = s.step + 1
       let stopped: string | undefined
       let lrScale = s.lrScale
       const hook = (params: Params, step: number): TrainingHookContext => ({
@@ -644,12 +651,12 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
           updates: s.updates + 1,
           lrScale,
         }
-        recordLayers(ctx.run, s.step, state.params, undefined)
+        recordLayers(ctx.run, step, state.params, undefined)
       } else {
         const optimizer = planned.optimizer as GradientTransformation
         const batch = batchAt(epoch, batchIndex)
         const taps =
-          wantsActivations || (ctx.run.policy.roles.includes('activation') && ctx.run.due(s.step))
+          wantsActivations || (ctx.run.policy.roles.includes('activation') && ctx.run.due(step))
             ? tapContext()
             : undefined
         const dropout = foldIn(foldIn(base, 1), s.step)
@@ -691,13 +698,12 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
         loss = r.loss
         gradNorm = item(globalNorm(r.grads))
         if (taps !== undefined) activations = new Map([...taps.entries].map(([k, v]) => [k, v.value]))
-        for (const [name, value] of activations) ctx.run.tensor(s.step, `activations.${name}`, 'activation', value)
-        recordLayers(ctx.run, s.step, state.params, r.grads)
+        for (const [name, value] of activations) ctx.run.tensor(step, `activations.${name}`, 'activation', value)
+        recordLayers(ctx.run, step, state.params, r.grads)
         if (planned.learningRate !== undefined)
-          ctx.run.metric(s.step, 'lr', rate(planned.learningRate, s.updates - phase.updates) * lrScale)
+          ctx.run.metric(step, 'lr', rate(planned.learningRate, s.updates - phase.updates) * lrScale)
       }
-      const step = s.step + 1
-      if (several) ctx.run.metric(s.step, 'phase', phase.index)
+      if (several) ctx.run.metric(step, 'phase', phase.index)
       call('onBatchEnd', { loss, activations }, state.params, step)
       let epochLossSum = s.epochLossSum + loss
       const phaseEnds = lastOfPhase || lbfgsEnded
