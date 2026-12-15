@@ -382,6 +382,11 @@ export class Unflatten extends Module {
 export class Identity extends Module {
   readonly kind = 'Identity'
 
+  // Public, where the base class's constructor is protected: the module takes no arguments and has no parameters.
+  constructor() {
+    super({})
+  }
+
   apply(_params: Params, x: Value): Value {
     return x
   }

@@ -179,6 +179,14 @@ describe('layer modules', () => {
     expect(() => new NN.Unflatten(1, [3, 3]).outputShape([3, 8])).toThrow()
   })
 
+  it('the identity is constructed without arguments, as its examples do, and returns its input', () => {
+    const identity = new NN.Identity()
+    const x = n(3, [2, 3])
+    expect(identity.forward(x)).toBe(x)
+    expect(identity.outputShape([2, 3])).toEqual([2, 3])
+    expect(identity.parameterCount()).toBe(0)
+  })
+
   it('activation modules', () => {
     const x = n(0, [2, 4])
     for (const m of [
