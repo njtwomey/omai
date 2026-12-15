@@ -1631,9 +1631,12 @@ export function elkanNoto(
         d: matrixView(data.x, 'elkanNoto').d,
       }),
       verbs: (p, c) => {
-        const f = c.base.revive(p.model)
-        const pos = (f.classes ?? []).indexOf(1)
+        // At step 0 the base estimator is not fitted yet (there is no model to revive): every row is unlabelled.
+        const f = p.model === null ? undefined : c.base.revive(p.model)
+        const pos = (f?.classes ?? []).indexOf(1)
         const proba = (x: TensorLike): Float64Array => {
+          if (f === undefined)
+            return Float64Array.from({ length: matrixView(x, 'elkanNoto').n * 2 }, (_, i) => 1 - (i % 2))
           const pr = Float64Array.from(toFlat((f.predictProba as NonNullable<typeof f.predictProba>)(x)))
           const k = (f.classes ?? []).length
           const out = new Float64Array((pr.length / k) * 2)

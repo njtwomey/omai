@@ -3,9 +3,10 @@ import { klDivergence, normal as normalDist } from '../dists/index.ts'
 import { hedge, linearLosses, onlineGradientDescent, runOnline } from '../optim/index.ts'
 import { foldIn, key, normal, randint, uniform } from '../random/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
-import { runAlgorithm, snapshotOf } from '../trace/index.ts'
+import { metricSeries, recorder, runAlgorithm, snapshotOf } from '../trace/index.ts'
 import {
   biasVariance,
+  biasVarianceAlgorithm,
   biasVarianceZeroOne,
   catoniBound,
   conceptClasses,
@@ -625,6 +626,31 @@ describe('bias-variance', () => {
     expect(d.variance).toBeGreaterThan(0)
     expect(() => biasVarianceZeroOne([[0, 1, 2]], [1, 1, 1])).not.toThrow()
     expect(() => biasVarianceZeroOne([[0], [1], [2]], [1])).toThrow()
+  })
+
+  it('a traced run starts and records the decomposition after each repetition, none at the initial state', () => {
+    const study = {
+      sample: (k: ReturnType<typeof key>): { x: Float64Array[]; y: Float64Array } => ({
+        x: [Float64Array.from([0])],
+        y: Float64Array.from([item(normal(k, [])) + 1]),
+      }),
+      fit: (_x: readonly Float64Array[], y: Float64Array) => () => y[0] ?? 0,
+      testX: [Float64Array.from([0])],
+      truth: [0],
+      repeats: 5,
+      key: key(2),
+    }
+    const rec = recorder()
+    runAlgorithm(biasVarianceAlgorithm(study), { maxSteps: 5, key: key(2), tracer: rec })
+    const run = rec.run()
+    const bias2 = metricSeries(run, 'bias2')
+    // Before the fix a tracer made the initial observation throw (a decomposition of zero rows).
+    expect(bias2.steps).toEqual([1, 2, 3, 4, 5])
+    expect(metricSeries(run, 'variance').steps).toEqual([1, 2, 3, 4, 5])
+    // The last point is the decomposition of the whole study.
+    const whole = monteCarloBiasVariance(study)
+    expect(bias2.values.at(-1)).toBeCloseTo(whole.bias2, 12)
+    expect(metricSeries(run, 'variance').values.at(-1)).toBeCloseTo(whole.variance, 12)
   })
 })
 

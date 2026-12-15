@@ -400,12 +400,15 @@ type SurfaceFields = Pick<DecisionSurface, 'labels' | 'probabilities' | 'decisio
  * @param x - The features `[n, d]`.
  * @param options - The two columns (default the first two; one feature is paired with zeros), names, targets, the
  * fitted classes and class names, and the row limit.
- * @returns The rows, or `undefined` when there are more than the limit.
+ * @returns The rows, or `undefined` when there are more than the limit. A record holds finite numbers only, so when
+ * any numeric target is NaN (an unlabelled row of a semi-supervised regression) the rows carry no targets at all and are
+ * drawn uncoloured by value; unlabelled rows of a classification are class -1 and are kept.
  * @example
  * ```ts
  * import { inputRowsOf } from 'omai-engine/learn'
  * inputRowsOf([[1, 2, 3], [4, 5, 6]], { y: [7, 9], classes: [7, 9] })?.labels // => [0, 1]
  * inputRowsOf([[1, 2], [3, 4]], { limit: 1 }) // => undefined
+ * inputRowsOf([[1, 2], [3, 4]], { y: [5, Number.NaN], numeric: true })?.targets // => undefined
  * ```
  */
 export function inputRowsOf(
@@ -441,7 +444,7 @@ export function inputRowsOf(
   let targets: number[] | undefined
   if (options.numeric === true && options.y !== undefined) {
     const y = toFlat(asTensor(options.y))
-    if (y.length === m.n) targets = Array.from(y)
+    if (y.length === m.n && y.every(Number.isFinite)) targets = Array.from(y)
   }
   return inputRows({
     points,

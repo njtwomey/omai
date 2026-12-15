@@ -1326,6 +1326,8 @@ export function biasVarianceAlgorithm(study: BiasVarianceStudy): Algorithm<BiasV
     },
     done: (s) => (s.predictions.length >= repeats ? 'completed' : undefined),
     observe: (s) => {
+      // No fit yet (the initial state): nothing to decompose.
+      if (s.predictions.length === 0) return {}
       const bv = biasVariance(s.predictions as number[][], study.truth, study.noiseVariance ?? 0)
       return {
         metrics: { bias2: bv.bias2, variance: bv.variance, expected: bv.expected },

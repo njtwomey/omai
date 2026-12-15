@@ -4,7 +4,7 @@ import { logisticRegression } from '../../testing/learn.ts'
 import { key, normal, uniform } from '../random/index.ts'
 import { svc } from '../svm/index.ts'
 import { item, toArray, toFlat } from '../tensor/index.ts'
-import { metricSeries, recorder, runAlgorithm } from '../trace/index.ts'
+import { Log, metricSeries, recorder, runAlgorithm, tensorSeries } from '../trace/index.ts'
 import { gaussianNaiveBayes } from './naive-bayes.ts'
 import {
   ABSTAIN,
@@ -485,6 +485,23 @@ describe('positive-unlabelled risks', () => {
     expect(Math.abs(f.labelFrequency - 0.3)).toBeLessThan(0.06)
     expect(Math.abs(f.prior - 0.4)).toBeLessThan(0.08)
     expect(accuracyOfLabels(Array.from(toFlat(f.predict(x))), pos.map(Number))).toBeGreaterThan(0.85)
+  })
+
+  it('Elkan-Noto derives the predictions from step 0, when the base estimator is not fitted yet', () => {
+    const n = 200
+    const g = gauss(63, n)
+    const u = draws(64, 2 * n)
+    const pos = Array.from({ length: n }, (_, i) => (u[i] ?? 0) < 0.4)
+    const x = pos.map((p, i) => [(p ? 3 : -3) + (g[i] ?? 0)])
+    const y = pos.map((p, i) => (p && (u[n + i] ?? 0) < 0.4 ? 1 : 0))
+    const est = elkanNoto(logisticRegression({ C: 10 }), { holdout: 0.3 })
+    // The session used to throw at step 0 (the model to revive was null) when a kind probe was subscribed.
+    const s = est.session({ x, y }, { mode: 'eager', logs: { 'model/predictions': Log() }, key: key(0) })
+    s.advance()
+    expect(tensorSeries(s.run(), 'model/predictions').map((e) => e.step)).toEqual([0, 1, 2])
+    // Before the base fit, every row is unlabelled; at the end the predictions are those of the fitted estimator.
+    expect(s.probe(0, 'model/predictions')).toEqual(Array.from({ length: n }, () => 0))
+    expect(s.probe(2, 'model/predictions')).toEqual(Array.from(toFlat(est.fit({ x, y }, { key: key(0) }).predict(x))))
   })
 })
 
