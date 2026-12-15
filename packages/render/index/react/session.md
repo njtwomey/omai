@@ -22,7 +22,7 @@ Part of [react](../react.md).
 - function `ScenePanel`: React component: scene at the viewed step. `src/react/session/RecordPanels.tsx:249` `omai-render/react`
 - function `SessionExport`: React component: page export menu: PNG, SVG, GIF, WebM, tape JSON: `<SessionExport live={live} ... />` `src/react/session/SessionExport.tsx:74` `omai-render/react`
 - function `SessionPanels`: React component: panels of a layout over a session: `<SessionPanels id="p" live={live} at={at} layout={l} />` `src/react/session/SessionPanels.tsx:96` `omai-render/react`
-- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:48` `omai-render/react`
+- function `SessionPlayer`: React component: play a session with controls: `<SessionPlayer live={live} at={at} onScrub={setAt} />` `src/react/session/SessionPlayer.tsx:51` `omai-render/react`
 - function `SessionPreferencesProvider`: React component: a store of session preferences for a subtree: `<SessionPreferencesProvider defaults={{ fps: 30 }} storage={false}>` `src/react/session/preferences.ts:183` `omai-render/react`
 - function `SpecialisedPanel`: React component: one specialised panel of a session. `src/react/session/SpecialisedPanels.tsx:33` `omai-render/react`
 - function `StabilityPanel`: React component: stability region at the viewed step. `src/react/session/RecordPanels.tsx:310` `omai-render/react`

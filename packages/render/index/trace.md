@@ -5,6 +5,7 @@
 The standard figures of traced runs (`Run` from `omai-engine/trace`): `metricChart` and `runsChart` for metric curves with smoothing and overlaid runs, `parameterTrajectories`, `histogramsOverTime` and `normHeatmap` for tensors, `messageTimeline` and `messageFrames` for message passing, `episodeChart` and `cumulativeRegret` for returns and regret, `optimisationPaths` over contours, and `runTable` for run summaries.
 
 - function `cumulativeRegret`: Cumulative regret of a bandit or online learner. `src/trace/episodes.ts:124` `omai-render/trace`
+- function `endReasonOf`: Why a run ended, in words, from its end event: `endReasonOf(run)`. `src/trace/tables.ts:86` `omai-render/trace`
 - function `episodeChart`: Episode returns with a rolling mean and band: `episodeChart(run)`. `src/trace/episodes.ts:98` `omai-render/trace`
 - function `episodeCurves`: Episode returns of runs with rolling mean. `src/trace/episodes.ts:54` `omai-render/trace`
 - function `histogramsOverTime`: A tensor's histogram over training: `histogramsOverTime(run, 'grad')`. `src/trace/tensors.ts:120` `omai-render/trace`
@@ -16,5 +17,5 @@ The standard figures of traced runs (`Run` from `omai-engine/trace`): `metricCha
 - function `optimisationPaths`: Optimiser paths over the objective's contours: `optimisationPaths(f, paths, { x, y })`. `src/trace/optimisation.ts:81` `omai-render/trace`
 - function `parameterPath`: A parameter's 2-D path over a run. `src/trace/optimisation.ts:34` `omai-render/trace`
 - function `parameterTrajectories`: Chosen parameter elements against steps: `parameterTrajectories(run, 'w')`. `src/trace/tensors.ts:64` `omai-render/trace`
-- function `runTable`: A table of a run's summary, children indented: `runTable(run)`. `src/trace/tables.ts:31` `omai-render/trace`
+- function `runTable`: A table of a run's summary, children indented: `runTable(run)`. `src/trace/tables.ts:37` `omai-render/trace`
 - function `runsChart`: One metric from several runs, overlaid: `runsChart([{ name, run }], 'loss')`. `src/trace/metrics.ts:152` `omai-render/trace`

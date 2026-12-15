@@ -65,10 +65,10 @@ Part of [views](../views.md).
 - function `marginFrames`: Play an SVM's margin and support vectors over solver steps. `src/views/margins.ts:45` `omai-render/views`
 - function `markedTableScene`: Table with status tints and outlines, as a scene. `src/views/marked-tables.ts:97` `omai-render/views`
 - function `matrixMarksView`: Labelled matrix coloured by value with marks over it. `src/views/matrix-marks.ts:191` `omai-render/views`
-- function `messageTex`: A message in words (`N(μ = 2, σ² = 4)`) as TeX: `messageTex(text)`. `src/views/model-run.ts:65` `omai-render/views`
+- function `messageTex`: A message in words (`N(μ = 2, σ² = 4)`) as TeX: `messageTex(text)`. `src/views/model-run.ts:71` `omai-render/views`
 - function `mixtureFrames`: Play a mixture model's EM steps with component ellipses. `src/views/steps.ts:644` `omai-render/views`
-- function `modelRunFrames`: Play a network's recorded activations on its diagram. `src/views/model-run.ts:179` `omai-render/views`
-- function `modelRunScene`: A model run at a step: beliefs in the plate diagram's nodes, messages on its edges. `src/views/model-run.ts:264` `omai-render/views`
+- function `modelRunFrames`: Play a network's recorded activations on its diagram. `src/views/model-run.ts:185` `omai-render/views`
+- function `modelRunScene`: A model run at a step: beliefs in the plate diagram's nodes, messages on its edges. `src/views/model-run.ts:270` `omai-render/views`
 - function `neighbourView`: A query joined to its nearest neighbours. `src/views/tables.ts:257` `omai-render/views`
 - function `pairView`: Pair plot of a few quantities with the divergent transitions marked: `pairView(chainDiagnostics(draws, { divergent }))`. `src/views/chain-charts.ts:316` `omai-render/views`
 - function `paretoFrontView`: Accuracy against fairness violation with each Pareto front. `src/views/frontiers.ts:29` `omai-render/views`
