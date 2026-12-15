@@ -24,7 +24,7 @@ export interface ObservableSuite {
   /** Indexed exports with no case, and the reason for each. */
   readonly notCovered: Readonly<Record<string, string>>
   readonly exemptions: ObservableExemptions
-  /** The exemptions file, for the write modes: `new URL('./_observable-exemptions.ts', import.meta.url)`. */
+  /** The exemptions file, for the write modes: `new URL('./observables-optim-exemptions.ts', import.meta.url)`. */
   readonly exemptionsFile: URL
 }
 
@@ -93,7 +93,7 @@ export function exemptionsSource(domain: string, exemptions: ObservableExemption
     ' * run with OMAI_OBSERVABLES=shrink, and writes the first list with OMAI_OBSERVABLES=day-one (docs/observability/README.md).',
     ' */',
     '',
-    "import type { ObservableExemptions } from '../trace/index.ts'",
+    "import type { ObservableExemptions } from '../lib/trace/index.ts'",
     '',
     '/** A case is listed under a rule while it fails it; the test says to remove it once it passes. */',
     'export const exemptions: ObservableExemptions = {',

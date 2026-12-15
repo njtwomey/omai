@@ -1,6 +1,6 @@
 import { observableSuite } from '../../testing/observables.ts'
-import { cases, notCovered } from './_observable-cases.ts'
-import { exemptions } from './_observable-exemptions.ts'
+import { cases, notCovered } from '../../testing/observables-optim-cases.ts'
+import { exemptions } from '../../testing/observables-optim-exemptions.ts'
 import * as optim from './index.ts'
 
 observableSuite({
@@ -9,5 +9,5 @@ observableSuite({
   cases,
   notCovered,
   exemptions,
-  exemptionsFile: new URL('./_observable-exemptions.ts', import.meta.url),
+  exemptionsFile: new URL('../../testing/observables-optim-exemptions.ts', import.meta.url),
 })

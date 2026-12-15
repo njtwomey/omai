@@ -221,8 +221,8 @@ domain. Each domain has a table of cases, one row per method, and a test file th
 | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | the helper, the case builders, the rules table `observableRules`, the completeness function | `packages/engine/src/lib/trace/observables.ts` (tests: `observables.test.ts` beside it) |
 | the suite of a domain: a test per case, the completeness test, the exemption modes          | `packages/engine/src/testing/observables.ts` (Node only, not published)                 |
-| the case table of a domain                                                                  | `lib/<domain>/_observable-cases.ts`                                                     |
-| the exemptions of a domain (generated)                                                      | `lib/<domain>/_observable-exemptions.ts`                                                |
+| the case table of a domain                                                                  | `testing/observables-<domain>-cases.ts`                                                 |
+| the exemptions of a domain (generated)                                                      | `testing/observables-<domain>-exemptions.ts`                                            |
 | the test of a domain                                                                        | `lib/<domain>/observables.test.ts`                                                      |
 
 Done: `optim` (100 cases) and `linear` (79 cases). The rest of the library is the next rounds (section 5.6).
@@ -306,7 +306,7 @@ The findings keep their ids (`O-F01` and on, section 4); the generated reason of
 
 ### 5.4 Adding a case
 
-1. Add a row to the domain's `_observable-cases.ts` with the builder of its kind. The problem is small (a run of a few
+1. Add a row to the domain's `testing/observables-<domain>-cases.ts` with the builder of its kind. The problem is small (a run of a few
    milliseconds, at most about a hundred steps) and its data come from the tensor library (`arange`, `sin`, `stack`, `where`),
    never a hand-built array; a literal start point such as `tensor([3, -3])` is fine. Give it a failure fixture
    (`failure: failureFixture(() => ...)`) where the method has a natural one: an objective that is NaN, an infeasible program,
@@ -344,8 +344,8 @@ The file is written in the form biome prints, so the diff of a regeneration is t
 
 1. List what the domain indexes: `indexedMethods('<domain>')` in `src/testing/observables.ts`, or `packages/engine/index/<domain>.md`.
    There is no registry of methods in the library; the table is written by hand.
-2. Write `lib/<domain>/_observable-cases.ts`: `cases` (one row per method, section 5.4) and `notCovered` (indexed names with no row,
-   each with its reason). Write `lib/<domain>/_observable-exemptions.ts` as `{ rules: [], floors: [] }` and
+2. Write `testing/observables-<domain>-cases.ts`: `cases` (one row per method, section 5.4) and `notCovered` (indexed names with no row,
+   each with its reason). Write `testing/observables-<domain>-exemptions.ts` as `{ rules: [], floors: [] }` and
    `lib/<domain>/observables.test.ts` as the three lines that call `observableSuite({ domain, exports, cases, notCovered, exemptions,
    exemptionsFile })` (copy the one in `lib/optim`).
 3. Run the engine's tsc (`nice -n 15 mise exec -- pnpm --dir packages/engine exec tsc -p tsconfig.json --noEmit`, about 5 s) and fix
@@ -359,9 +359,7 @@ The file is written in the form biome prints, so the diff of a regeneration is t
    changed, the examples of the touched files (`node scripts/examples.ts --only <file>`), and `make agent-index` as the last step.
 7. Write the status of the domain in its audit document (what was run, the exemptions by rule, the runtime).
 
-A note for the owner: the case tables and exemptions are `_`-files, which `make barrels` skips, so they are not exported; they are
-not tests either, so the build (`tsconfig.build.json` leaves out only `*.test.ts`, `*.test-d.ts` and `src/testing`) compiles them into
-`dist`. Their size is small; moving them behind a pattern the build leaves out is a configuration change and was not made.
+The case tables and exemptions live in `src/testing`, which the build leaves out, so they are not published.
 
 ## 6. Status
 

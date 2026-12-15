@@ -1100,7 +1100,7 @@ oracle: jax and torch for derivative values; finite differences in property test
 - `observables.ts`: the conformance check of what a method declares, emits and says when it ends: `checkObservables` over a case
   (`solverCase`, `onlineCase`, `bayesianCase`, `methodCase`, `contractCase`, `estimatorCase`, `pathCase`), the rules and the table of what
   does not apply to a kind (`observableRules`), and `completenessProblems` against the agent index. A domain keeps a table of cases
-  (`lib/<domain>/_observable-cases.ts`), runs it from its `observables.test.ts`, and lists today's gaps as generated exemptions
+  (`testing/observables-<domain>-cases.ts`), runs it from its `observables.test.ts`, and lists today's gaps as generated exemptions
   (`docs/observability/README.md`, section 5).
 
 oracle: numpy for `summaries.ts` (moments, norms, `np.histogram`); the rest by unit and property tests

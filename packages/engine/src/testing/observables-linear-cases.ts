@@ -2,11 +2,12 @@
  * The table of the observability test of linear: one row per algorithm and per estimator, each a small problem that runs in
  * a few milliseconds. The data are built with the tensor library: forty rows of four smooth columns and a target for each kind
  * of model (a regression, two classes, three classes, counts, two responses, outliers, a censored target, a grouped one). Not
- * part of the public API: `observables.test.ts` reads it, with the exemptions beside it.
+ * part of the public API: `lib/linear/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { matrixView, targetVector } from '../learn/validation.ts'
-import { key } from '../random/index.ts'
+import { matrixView, targetVector } from '../lib/learn/validation.ts'
+import * as Lin from '../lib/linear/index.ts'
+import { key } from '../lib/random/index.ts'
 import {
   add,
   arange,
@@ -27,7 +28,7 @@ import {
   toFlat,
   type Value,
   where,
-} from '../tensor/index.ts'
+} from '../lib/tensor/index.ts'
 import {
   bayesianCase,
   contractCase,
@@ -37,8 +38,7 @@ import {
   onlineCase,
   pathCase,
   solverCase,
-} from '../trace/index.ts'
-import * as Lin from './index.ts'
+} from '../lib/trace/index.ts'
 
 // The data. Row i of the design has the columns sin(i), cos(2i), sin(5i + 1) and (i mod 7) - 3.
 const i = arange(40)

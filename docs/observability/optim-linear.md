@@ -683,7 +683,7 @@ weight per case, the 1,078 indexed methods would take under 30 s (suspected: the
 a normal unit test, not a gate-widening one.
 
 Day-one exemptions are generated, not written by hand: the test itself, run with `OMAI_OBSERVABLES=day-one`, writes the exemptions file
-(`_observable-exemptions.ts`: rule and part, one-line reason, case ids), and fails when an exempt case now passes, so the list only shrinks. From the pilot:
+(`testing/observables-<domain>-exemptions.ts`: rule and part, one-line reason, case ids), and fails when an exempt case now passes, so the list only shrinks. From the pilot:
 R1 18 + 3 cases; R2 every case for units, 3 for direction; R3 12 cases; R4 all 175 until O-F01 lands; R8 the 17 plain
 estimators and 31 undescribed events; R9 the 5 unrun exports.
 
@@ -692,7 +692,7 @@ estimators and 31 undescribed events; R9 the 5 unrun exports.
 **What exists.** The helper `checkObservables` and the case builders are in `lib/trace/observables.ts` (core, no file reads; 21 tests in
 `observables.test.ts`: a synthetic algorithm that fails each rule once and one that passes). The suite of a domain, with the completeness
 check against `packages/engine/index/index.json` and the two exemption modes, is `src/testing/observables.ts`. The case tables are
-`lib/optim/_observable-cases.ts` and `lib/linear/_observable-cases.ts`, the generated exemptions the `_observable-exemptions.ts` beside
+`testing/observables-optim-cases.ts` and `testing/observables-linear-cases.ts`, the generated exemptions the `observables-<domain>-exemptions.ts` beside
 them, the tests `observables.test.ts` in both folders.
 
 **Cases.**

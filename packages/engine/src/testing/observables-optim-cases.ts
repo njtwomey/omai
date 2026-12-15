@@ -2,11 +2,12 @@
  * The table of the observability test of optim: one row per method, each a small problem that runs in a few
  * milliseconds, built with the tensor library. The rows are ordered as the folder is (smooth and quasi-Newton, derivative-free,
  * constrained, least squares, first-order and stochastic, sparse, programs, assignment and transport, online, scalar and line search,
- * the logged solvers). Not part of the public API: `observables.test.ts` reads it, with the exemptions beside it.
+ * the logged solvers). Not part of the public API: `lib/optim/observables.test.ts` reads it, with the exemptions beside it.
  */
 
-import { dict } from '../space/index.ts'
-import { abs, add, mul, outer, square, stack, sub, sum, tensor, toFlat, type Value } from '../tensor/index.ts'
+import * as O from '../lib/optim/index.ts'
+import { dict } from '../lib/space/index.ts'
+import { abs, add, mul, outer, square, stack, sub, sum, tensor, toFlat, type Value } from '../lib/tensor/index.ts'
 import {
   contractCase,
   defineMethod,
@@ -15,8 +16,7 @@ import {
   type ObservableCase,
   onlineCase,
   solverCase,
-} from '../trace/index.ts'
-import * as O from './index.ts'
+} from '../lib/trace/index.ts'
 
 // Problems. A bowl with its minimum at (2/3, 2/3), the same seen from afar (the absolute value, which has no gradient to
 // speak of at the minimum), a residual with its root at 3 and two residuals, and a start that is far from all of them.
