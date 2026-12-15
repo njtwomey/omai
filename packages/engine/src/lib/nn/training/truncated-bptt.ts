@@ -383,8 +383,8 @@ export type TruncatedBpttPath = 'bptt/loss' | 'bptt/gradNorm' | 'bptt/windowStar
 
 /** What a truncated BPTT run logs. */
 export const truncatedBpttContract: Contract<TruncatedBpttState<unknown>, TruncatedBpttPath> = defineContract({
-  'bptt/loss': scalar({ description: 'the mean loss of the steps of the update' }),
-  'bptt/gradNorm': scalar({ description: 'the norm of the update’s gradient' }),
+  'bptt/loss': scalar({ description: 'the mean loss of the steps of the update', quantity: 'objective' }),
+  'bptt/gradNorm': scalar({ description: 'the norm of the update’s gradient', quantity: 'stationarity' }),
   'bptt/windowStart': scalar({ description: 'the first step the update backpropagates to (1-based)' }),
   'bptt/windowEnd': scalar({ description: 'the step the update is taken after (1-based)' }),
 })

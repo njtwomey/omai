@@ -274,7 +274,7 @@ export function hopfieldRecallAlgorithm(
     config: { order, size: n },
     schema: channels({
       metrics: {
-        'recall/energy': { description: 'the energy of the network', direction: 'lower' },
+        'recall/energy': { description: 'the energy of the network', direction: 'lower', quantity: 'objective' },
         'recall/overlap': { description: 'the largest overlap with a stored pattern', direction: 'higher' },
         'recall/flips': { description: 'updates that changed a unit so far' },
       },

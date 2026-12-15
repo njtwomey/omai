@@ -262,7 +262,7 @@ export type PgdPath =
 export const pgdContract: Contract<PgdState, PgdPath> = defineContract({
   'attack/step': scalar({ description: 'the gradient step' }),
   'attack/point': tensorSource({ role: 'state', description: 'the adversarial inputs after the step' }),
-  'attack/loss': scalar({ description: 'the mean loss the attack ascends' }),
+  'attack/loss': scalar({ description: 'the mean loss the attack ascends', quantity: 'objective' }),
   'attack/distance': scalar({ description: 'the mean distance from the original inputs, in the attack norm' }),
   'attack/successRate': scalar({
     description: 'the share of inputs the model gets wrong (or, targeted, sends to the target)',
@@ -424,6 +424,7 @@ export const carliniWagnerContract: Contract<CarliniWagnerState, CarliniWagnerPa
   'attack/delta': tensorSource({ role: 'state', description: 'the perturbation after the step' }),
   'attack/loss': scalar({
     description: 'the mean of ||delta||^2 + c f(x + delta) before the step, the objective minimised',
+    quantity: 'objective',
   }),
   'attack/margin': scalar({
     description: 'the mean margin (largest wrong logit minus the label logit) after the step',
@@ -883,7 +884,10 @@ export interface SquareState {
 export const squareContract: Contract<SquareState, SquarePath> = defineContract({
   'attack/step': scalar({ description: 'the query round' }),
   'attack/point': tensorSource({ role: 'state', description: 'the adversarial inputs after the round' }),
-  'attack/margin': scalar({ description: 'the mean margin (largest wrong logit minus the label logit)' }),
+  'attack/margin': scalar({
+    description: 'the mean margin (largest wrong logit minus the label logit)',
+    quantity: 'objective',
+  }),
   'attack/norm': scalar({ description: 'the mean l-infinity distance from the original inputs' }),
   'attack/success': scalar({ description: 'the share of inputs fooled' }),
   'attack/queries': scalar({ description: 'the queries used so far, summed over inputs' }),
