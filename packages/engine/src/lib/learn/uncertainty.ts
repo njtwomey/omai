@@ -458,7 +458,11 @@ export function mcDropoutAlgorithm(
     schema: channels({
       metrics: {
         'pass/index': { description: 'stochastic forward pass index' },
-        'predictive/convergence': { description: 'max absolute change in predictive mean', direction: 'lower' },
+        'predictive/convergence': {
+          description: 'max absolute change in predictive mean',
+          direction: 'lower',
+          quantity: 'change',
+        },
       },
       tensors: {
         'pass/prediction': { role: 'state', description: 'prediction of the latest stochastic pass' },

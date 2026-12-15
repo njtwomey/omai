@@ -329,8 +329,8 @@ export function emPriorAdjustmentAlgorithm(
     schema: channels({
       metrics: {
         'em/iteration': { description: 'EM iteration count' },
-        'em/change': { description: 'max change in estimated target priors', direction: 'lower' },
-        'em/logLikelihood': { description: 'mean target log-likelihood', direction: 'higher' },
+        'em/change': { description: 'max change in estimated target priors', direction: 'lower', quantity: 'change' },
+        'em/logLikelihood': { description: 'mean target log-likelihood', direction: 'higher', quantity: 'objective' },
       },
       tensors: {
         'estimate/priors': { role: 'state', description: 'estimated target class priors', shape: ['k'] },

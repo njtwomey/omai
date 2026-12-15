@@ -255,8 +255,12 @@ function progressiveAlgorithm(
     config: { grids: [...h.grids], hidden: [...h.hidden], stepsPerStage: h.stepsPerStage } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'minibatch loss (with the penalties during a regularised stage)', direction: 'lower' },
-        gradNorm: { description: 'global gradient norm' },
+        loss: {
+          description: 'minibatch loss (with the penalties during a regularised stage)',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradNorm: { description: 'global gradient norm', quantity: 'stationarity' },
         parameters: { description: 'parameters of the current network' },
         activeEdges: { description: 'edges switched on' },
         grid: { description: 'the grid size of the current stage' },

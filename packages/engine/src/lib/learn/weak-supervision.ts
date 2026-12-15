@@ -535,8 +535,12 @@ export function dawidSkeneAlgorithm(votes: TensorLike, hyper: DawidSkeneHyper): 
     config: { mode: hyper.mode, smoothing: hyper.smoothing, items: n, sources: m, classes: k },
     schema: channels({
       metrics: {
-        logLikelihood: { description: 'marginal log-likelihood of the votes under the model', direction: 'higher' },
-        change: { description: 'gain in log-likelihood this step' },
+        logLikelihood: {
+          description: 'marginal log-likelihood of the votes under the model',
+          direction: 'higher',
+          quantity: 'objective',
+        },
+        change: { description: 'gain in log-likelihood this step', quantity: 'change' },
       },
     }),
     init: () => {
@@ -845,8 +849,12 @@ export function labelModelAlgorithm(votes: TensorLike, hyper: LabelModelHyper): 
     config: { sources: m, classes: vt.classes.length },
     schema: channels({
       metrics: {
-        objective: { description: 'weighted squared error of the pairwise agreement moments', direction: 'lower' },
-        change: { description: 'largest change of a source’s centred accuracy this step' },
+        objective: {
+          description: 'weighted squared error of the pairwise agreement moments',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        change: { description: 'largest change of a source’s centred accuracy this step', quantity: 'change' },
       },
     }),
     init: () => {

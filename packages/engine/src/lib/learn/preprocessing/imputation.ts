@@ -572,7 +572,11 @@ export function iterativeImputer(
             config: { features: d, maxIter: h.maxIter, order: h.imputationOrder },
             schema: channels({
               metrics: {
-                change: { description: 'the largest row sum of absolute changes in the round', direction: 'lower' },
+                change: {
+                  description: 'the largest row sum of absolute changes in the round',
+                  direction: 'lower',
+                  quantity: 'change',
+                },
               },
             }),
             init: () => ({ filled, round: 0, change: Number.POSITIVE_INFINITY }),

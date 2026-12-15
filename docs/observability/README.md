@@ -308,7 +308,8 @@ The findings keep their ids (`O-F01` and on, section 4); the generated reason of
 
 1. Add a row to the domain's `testing/observables-<domain>-cases.ts` with the builder of its kind. The problem is small (a run of a few
    milliseconds, at most about a hundred steps) and its data come from the tensor library (`arange`, `sin`, `stack`, `where`),
-   never a hand-built array; a literal start point such as `tensor([3, -3])` is fine. Give it a failure fixture
+   never a hand-built array; a literal start point such as `tensor([3, -3])` is fine. Choose data on which the fit takes at least one
+   step: a fit that starts at its optimum ends at step 0 and the events of its iterations are never emitted. Give it a failure fixture
    (`failure: failureFixture(() => ...)`) where the method has a natural one: an objective that is NaN, an infeasible program,
    a step size that blows up. A method that logs by a contract and has no schema (a line search) goes through `contractCase`.
 2. Run the test (section 5.1). A row that fails a rule is a real gap or a wrong row: fix the method or the row. If the gap is
@@ -337,7 +338,7 @@ nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=day-one mise exec -- pnpm ex
 nice -n 15 env OMAI_TEST_WORKERS=1 OMAI_OBSERVABLES=shrink mise exec -- pnpm exec vitest run packages/engine/src/lib/<domain>/observables.test.ts
 ```
 
-The file is written in the form biome prints, so the diff of a regeneration is the change and nothing else. Read the diff of
+A tag or a description added in a shared base (the iterative base) changes the exemptions of every domain on that base, so run `shrink` for each. The file is written in the form biome prints, so the diff of a regeneration is the change and nothing else. Read the diff of
 `shrink` before committing it: the lines that went are the gaps that were fixed.
 
 ### 5.6 What the next domain's round does
@@ -368,3 +369,8 @@ the pilot needs from the owner are listed in optim-linear.md, section 8. Since t
 quantity tag of section 2.8, by tag and not by rename) are implemented for `optim` and `linear`; their status is under each finding in
 optim-linear.md, section 6. The conformance test of section 5 is written for `optim` and `linear` (2026-12-15): its status, the exemptions by
 rule and its runtime are in optim-linear.md, section 7.4.
+
+The `learn` round (2026-12-15, branch `agent-o4a-learn`) wrote the case table for its 135 indexed methods (133 cases and 2 in `notCovered`, because their sessions throw), the
+generated exemptions (98 cases, 156 entries over 12 rules) and the test (2 s at one worker). It tagged the quantities of the trainer base and of eleven algorithm files, described
+`fit/iteration/end` once in the iterative base (which fixed R2.description for linear's 31 estimators and, with the tag the base now forwards, took linear's exemptions from 106 entries to 45),
+and found ten gaps (L-F01 to L-F10) and five bugs (L-B1 to L-B5). The audit is [learn.md](learn.md).

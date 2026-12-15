@@ -330,6 +330,7 @@ export function ncaAlgorithm(data: LearnData, hyper: NcaHyper, key: Key): Algori
         objective: {
           description: 'expected number of points classified right by the soft neighbour rule',
           direction: 'higher',
+          quantity: 'objective',
         },
       },
       tensors: { transform: { role: 'param', description: 'the linear map', shape: [...shape] } },
@@ -657,6 +658,7 @@ export function lmnnAlgorithm(data: LearnData, hyper: LmnnHyper, key: Key): Algo
         objective: {
           description: 'the LMNN loss: weighted pull of target neighbours plus hinge of impostors',
           direction: 'lower',
+          quantity: 'objective',
         },
         impostors: { description: 'impostor triplets inside the margin', direction: 'lower' },
       },
