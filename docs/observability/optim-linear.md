@@ -552,6 +552,8 @@ change. "Searched" says what was looked for before proposing, and what the fix r
 
 ### O-F08. Failure leaves different traces per method (F1 to F4)
 
+- **Status.** The non-finite loss of the learn, nn and linear loops is fixed in "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input" (`sgdAlgorithm` of linear ends `diverged` on a loss that is not finite; `divergedIfNotFinite` in `trace/algorithm.ts`). The overflow threshold for a loss that leaves the finite range without being non-finite, and the rank in the `model/shape` probe, stay open.
+
 - **Value** medium. **Cost** S to M per case.
 - **Evidence.** Section 3. A fixed step of 1e300 on a linear objective ends `completed` with loss -4e301 (no divergence status);
   infeasible and unbounded programs both end `failed` on the tape (the LP result says which); `backtracking` on an ascent direction ends
@@ -733,6 +735,8 @@ Theil-Sen median of slopes skip R3. The online kinds are not applicable to R3 by
 | R3.stop          | 11    | 20     | no metric of quantity stationarity or change (O-F02)                                                                                                                                                                                                                                                 |
 | R4.end           | 0     | 13     | the plain estimators that leave no tape, and `glmPath`, `cvGlmPath`, `larsPath` (O-F04, O-F05)                                                                                                                                                                                                       |
 | R7.failure       | 0     | 1      | `sgdAlgorithm`: a step size of 1e9 ends `completed` with state NaN, because the algorithm leaves a non-finite loss off the tape and the runner's non-finite end never fires (O-F08)                                                                                                                  |
+
+Since this section was written the R7.failure row has gone: `sgdAlgorithm` now ends `diverged` on a loss that is not finite (O-F08; "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input"), and its row is no longer exempt (linear: 45 entries became 44 over 7 rules).
 
 Three channels are conditional on an option: the regret of `banditGradientDescent` and of `onlineAlgorithm` needs a `comparator`, the hypervolume of `nsga2Algorithm` a `reference`; the rows set them, so they are exercised (without the option the method declares a metric it never emits).
 

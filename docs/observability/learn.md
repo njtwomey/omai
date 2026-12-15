@@ -3,7 +3,7 @@
 Written 2026-12-15 on branch `agent-o4a-learn` (from main at `1f468b9a0`). Audit and conformance in one pass over `packages/engine/src/lib/learn`:
 the case table, its generated exemptions, the test and a few shared edits are in the branch, and this document says what they found.
 The definitions (what an observable is, the checklist items, the quantities) are in [README.md](README.md); the pilot is
-[optim-linear.md](optim-linear.md). Gaps here are `L-F01` to `L-F10`, bugs the harness found are `L-B1` to `L-B5`, and each gap names the pilot
+[optim-linear.md](optim-linear.md). Gaps here are `L-F01` to `L-F10`, bugs the harness found are `L-B1` to `L-B5` (all fixed after the round, and a sixth, `L-B6`, found by rule R10), and each gap names the pilot
 finding it repeats. This round searched the library for what already exists before writing anything: `testing/learn.ts` and
 `testing/supervised.ts` are fixtures for the learn tests and were not needed; the case builders, the exemption machinery and the
 suite runner of the pilot were reused unchanged (the helper was not extended).
@@ -14,11 +14,11 @@ suite runner of the pilot were reused unchanged (the helper was not extended).
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | source files in the slice (no tests)                    | 98 (44,440 lines)                                                                                                                                                                                                                                                    |
 | entries tagged `@index algorithm` or `@index estimator` | 135: 35 algorithms (27 in `learn/`, 7 in `model-selection/`, `sweep` in `bases/`) and 100 estimators (68 in `learn/`, 30 in `preprocessing/`, 2 in `model-selection/`)                                                                                               |
-| cases                                                   | 133: 99 estimators (43 on the iterative base, 7 on the trainer base, 49 plain) and 34 algorithms (26 solver, 8 online; 6 of them run through a contract and `sweep` through its method)                                                                              |
-| indexed, not covered                                    | 2, with the reason in the table: `elkanNoto` (L-B2) and `biasVarianceAlgorithm` (L-B3). Their sessions throw before the first step                                                                                                                                   |
+| cases                                                   | 135 (133 at the audit, then `elkanNoto` and `biasVarianceAlgorithm` as rows): 100 estimators (44 on the iterative base, 7 on the trainer base, 49 plain) and 35 algorithms (26 solver, 8 online; 6 of them run through a contract and `sweep` through its method)    |
+| indexed, not covered                                    | 0 (it was 2: `elkanNoto` (L-B2) and `biasVarianceAlgorithm` (L-B3), whose sessions threw before the first step; both are fixed and are rows)                                                                                                                         |
 | rows with a skip (a judgement, with its reason)         | 60: 55 skip R3, 1 skips R3.objective, 4 skip R3.stop (section 3)                                                                                                                                                                                                     |
-| rows with a failure fixture                             | 2 (`dpSgdAlgorithm`, `mcDropoutAlgorithm`): both fail it (L-F03)                                                                                                                                                                                                     |
-| rows exempt today                                       | 98 of 133, 156 entries over 12 rules (section 8)                                                                                                                                                                                                                     |
+| rows with a failure fixture                             | 2 (`dpSgdAlgorithm`, `mcDropoutAlgorithm`): both end `diverged` with a reason (L-F03, fixed)                                                                                                                                                                         |
+| rows exempt today                                       | 99 of 135, 157 entries over 12 rules (section 8; it was 98 of 133, 156 entries over 12 rules at the audit)                                                                                                                                                           |
 | metrics declared in the 133 runs                        | 193, all described; 81 with a direction, 0 with a unit, 46 with a quantity tag (22 cases; the imputer's `change` is a tagged metric of a plain fit and is not in the 193)                                                                                            |
 | tensors declared                                        | 50, 5 with a shape                                                                                                                                                                                                                                                   |
 | messages declared                                       | 70 (the iterative base's `fit/iteration/end` is 43 of them)                                                                                                                                                                                                          |
@@ -103,6 +103,8 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ### L-F03. Divergence ends `completed` (O-F08; R7.failure 2 rows; bugs L-B4, L-B5)
 
+- **Status.** Fixed in "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input" (`divergedIfNotFinite` in `trace/algorithm.ts`; an empty Poisson batch in `dpSgdAlgorithm` has a NaN loss by design and is not divergence).
+
 - **Value** high (silent wrong results). **Cost** S each. **Size** 2 methods found by 2 fixtures.
 - **Evidence.** `dpSgdAlgorithm` with a learning rate of 1e3 logs a loss of 3.7, 4.5e8, 5.5e16, ... 3.5e89 over twelve steps and ends `completed` with no reason; with 1e200 the loss overflows and it still ends `completed`
   (`dp-sgd.ts:499` logs the loss; `done` is a step count). `mcDropoutAlgorithm` with a model that returns NaN logs `predictive/convergence` NaN from the third pass and ends `completed` (`uncertainty.ts:524`).
@@ -166,14 +168,15 @@ Ranked by value, then cost. Cost: S under an hour a method, M a day for a family
 
 ## 6. Bugs the harness found
 
-Two failed to start and two ended wrongly; none is fixed here.
-- **L-B1.** `laplacianRlsRegressor` on a target with unlabelled (NaN) rows: the session throws at step 0 (`decisionSurface: rows.targets[1] is NaN`) when the decision-surface probe is subscribed, because the probe plots the training rows with their targets
+Two failed to start and two ended wrongly; all five are fixed (the status of each is on its line), and R10 found a sixth.
+- **L-B1.** Fixed in "learn: three sessions that threw now run (laplacianRlsRegressor on unlabelled targets, elkanNoto at step 0, biasVarianceAlgorithm traced)". `laplacianRlsRegressor` on a target with unlabelled (NaN) rows: the session throws at step 0 (`decisionSurface: rows.targets[1] is NaN`) when the decision-surface probe is subscribed, because the probe plots the training rows with their targets
   (`bases/kinds.ts:75` calling `decisionSurfaceOf`, `explained.ts:631`). The row in the table is run on a labelled target; the semi-supervised use is the method's purpose.
-- **L-B2.** `elkanNoto`: the session throws at step 0 (`Cannot read properties of null (reading 'classes')`) when `model/predictions` is derived: the base is revived from parameters that do not exist yet
+- **L-B2.** Fixed in "learn: three sessions that threw now run (laplacianRlsRegressor on unlabelled targets, elkanNoto at step 0, biasVarianceAlgorithm traced)". `elkanNoto`: the session throws at step 0 (`Cannot read properties of null (reading 'classes')`) when `model/predictions` is derived: the base is revived from parameters that do not exist yet
   (`weak-supervision.ts:1626` into `naive-bayes.ts:277`). Not covered.
-- **L-B3.** `biasVarianceAlgorithm`: `observe` calls `biasVariance` on zero predictions at the initial state and throws `expects a matrix` (`theory.ts:1329`, `:1152`, `:479`), so no traced run can start. Not covered.
-- **L-B4.** `dpSgdAlgorithm` diverges and ends `completed` (L-F03).
-- **L-B5.** `mcDropoutAlgorithm` accumulates NaN and ends `completed` (L-F03).
+- **L-B3.** Fixed in "learn: three sessions that threw now run (laplacianRlsRegressor on unlabelled targets, elkanNoto at step 0, biasVarianceAlgorithm traced)". `biasVarianceAlgorithm`: `observe` calls `biasVariance` on zero predictions at the initial state and throws `expects a matrix` (`theory.ts:1329`, `:1152`, `:479`), so no traced run can start. Not covered.
+- **L-B4.** Fixed in "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input". `dpSgdAlgorithm` diverges and ends `completed` (L-F03).
+- **L-B5.** Fixed in "nn, learn, linear: a non-finite loss ends the run diverged, and GPTQ and AWQ refuse non-finite input". `mcDropoutAlgorithm` accumulates NaN and ends `completed` (L-F03).
+- **L-B6.** Not fixed; found by rule R10 ("trace: rule R10, no path has two events at one step and the series of one loop share their step labels"). `attributeClassifier` fits one inner estimator per attribute under the one root run, and every inner fit writes its own `objective`, `change`, `halvings` and `coef` at step 0, so a tape has several events of one path at one step (`R10.duplicate`, exempt). The intended fix is that each inner fit is a child run (as `rfecv` and the model-selection studies do), so the root tape holds only the attribute classifier's own series.
 
 Not a bug: `puClassifier` on the separable toy data ends `failed` with "line search failed: step at alphaMin", because the logistic loss of separable data has no minimiser. It is a legitimate status with its reason.
 
@@ -198,24 +201,24 @@ What learn adds to the pilot: half of its estimator rows are plain fits (49 of 9
 `{ ...learn, ...learn.preprocessing, ...learn.modelSelection }`, because `preprocessing` and `modelSelection` are namespaces of the barrel). The data are built with the tensor library: twenty-four rows of smooth columns
 where the class shifts the columns, with the variants each family needs (three classes, a multilabel target, a target with unlabelled rows, discrete features, votes, bags, tokens, a stream with a step change).
 
-**Exemptions by rule** (98 cases, 156 entries):
+**Exemptions by rule** (99 cases, 157 entries; R7.failure was 2 and is gone, `biasVarianceAlgorithm` is new under R2.shape and R4.reason, and R10.duplicate has one):
 
-| rule             | cases | what it is                                    | id    |
-| ---------------- | ----- | --------------------------------------------- | ----- |
-| R1.never-emitted | 3     | declared and never emitted                    | L-F06 |
-| R1.schema        | 2     | emits and declares nothing (the click models) | L-F04 |
-| R1.undeclared    | 7     | emitted under a second name set               | L-F04 |
-| R2.description   | 8     | the trainer's events, three kan events        | L-F07 |
-| R2.direction     | 13    | tagged scalar with no direction               | L-F09 |
-| R2.shape         | 22    | tensor with no shape                          | L-F08 |
-| R3.objective     | 6     | no objective on the tape                      | L-F05 |
-| R3.stop          | 3     | no stop value on the tape                     | L-F05 |
-| R4.end           | 43    | no end event (the plain fits)                 | L-F01 |
-| R4.reason        | 43    | completed with no reason                      | L-F02 |
-| R7.budget        | 4     | out of budget with no reason                  | L-F02 |
-| R7.failure       | 2     | diverged and ended completed                  | L-F03 |
+| rule             | cases | what it is                                     | id    |
+| ---------------- | ----- | ---------------------------------------------- | ----- |
+| R1.never-emitted | 3     | declared and never emitted                     | L-F06 |
+| R1.schema        | 2     | emits and declares nothing (the click models)  | L-F04 |
+| R1.undeclared    | 7     | emitted under a second name set                | L-F04 |
+| R2.description   | 8     | the trainer's events, three kan events         | L-F07 |
+| R2.direction     | 13    | tagged scalar with no direction                | L-F09 |
+| R2.shape         | 22    | tensor with no shape                           | L-F08 |
+| R3.objective     | 6     | no objective on the tape                       | L-F05 |
+| R3.stop          | 3     | no stop value on the tape                      | L-F05 |
+| R4.end           | 43    | no end event (the plain fits)                  | L-F01 |
+| R4.reason        | 43    | completed with no reason                       | L-F02 |
+| R7.budget        | 4     | out of budget with no reason                   | L-F02 |
+| R10.duplicate    | 1     | two events at one step (`attributeClassifier`) | L-B6  |
 
-R5, R6, R8 and R9 pass: no algorithm calls `observe` with no tracer, no dear path is computed on a one-path subscription, every estimator with a session has a method and a probe, and every indexed method has a case or a reason.
+R5, R6, R8, R9 and R10.labels pass: no algorithm calls `observe` with no tracer, no dear path is computed on a one-path subscription, every estimator with a session has a method and a probe, and every indexed method has a case or a reason.
 
 **Shared edits.** (1) The iterative base describes `fit/iteration/end` once and forwards the quantity tag of the algorithm channel it aliases. Linear's exemptions were regenerated:
 entries 106 to 45 and cases 61 to 40; R2.description 31 to 0, R3.objective 26 to 12, R3.stop 20 to 3, and one new R2.direction (`subsetRegression`: a forwarded objective that has no direction).
@@ -226,7 +229,7 @@ Optim's test passes unchanged. The helper `lib/trace/observables.ts` was not ext
 - Choose data on which the fit takes at least one step; a fit that starts at its optimum ends at step 0 and its per-iteration events are never emitted.
 - A tag or a description added in a shared base changes the exemptions of every domain on that base: run `shrink` for each of them (learn's iterative-base change shrank linear).
 - A method with a schema and an exported contract is two name sets; the case builder checks one, so the other shows as R1.undeclared. Decide per method which is the declaration.
-- Check that the session starts with every channel subscribed (`logs: 'all'`) on the data of the method's purpose (unlabelled rows, no parameters yet): two sessions of this domain fail to start.
+- Check that the session starts with every channel subscribed (`logs: 'all'`) on the data of the method's purpose (unlabelled rows, no parameters yet): two sessions of this domain failed to start (fixed since), and a third (`laplacianRlsRegressor` on unlabelled targets) was run on labelled rows to avoid it (also fixed; its row now has the unlabelled targets).
 - R3 does not apply to whole kinds of estimator (lazy and lifted learners, studies, greedy selections); the table can carry them by kind instead of 55 skips with a reason each, if the owner agrees.
 
 ## 9. Reproduce
