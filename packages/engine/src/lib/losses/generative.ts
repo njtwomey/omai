@@ -29,11 +29,11 @@ import {
   mean,
   mul,
   neg,
+  norm,
   oneHot,
   promoteFloat,
   relu,
   reshape,
-  sqrt,
   square,
   stack,
   stopGradient,
@@ -128,17 +128,22 @@ export function generatorLoss(fakeLogits: TensorLike, options: { readonly object
 /** A critic: a function from a batch of samples `[N, ...]` to one score per sample `[N]`. */
 export type Critic = (x: Value) => Value
 
-/** The per-sample squared input-gradient norms ||grad_x D(x)||^2 `[N]` of a critic (samples are independent). */
-function squaredGradientNorms(critic: Critic, x: Value): Value {
+/** The per-sample input gradients grad_x D(x) of a critic, flattened to `[N, D]` (samples are independent). */
+function inputGradients(critic: Critic, x: Value): Value {
   const g = grad((v: Value) => sum(critic(v)))(x)
-  const n = x.shape[0] ?? 1
-  return sum(square(reshape(g, [n, -1])), 1)
+  return reshape(g, [x.shape[0] ?? 1, -1])
+}
+
+/** The per-sample squared input-gradient norms ||grad_x D(x)||^2 `[N]` of a critic. */
+function squaredGradientNorms(critic: Critic, x: Value): Value {
+  return sum(square(inputGradients(critic, x)), 1)
 }
 
 /**
  * WGAN-GP gradient penalty (Gulrajani et al., 2017): weight E[(||grad D(x_hat)||_2 - target)^2] at random
  * interpolates x_hat = alpha x + (1 - alpha) x~ between real and generated samples. The penalty is differentiable
- * in the critic's parameters (a gradient of a gradient).
+ * in the critic's parameters (a gradient of a gradient); where the critic's input gradient is the zero vector the
+ * norm's derivative is taken as 0 (the subgradient), so the critic's parameters still get a finite gradient.
  *
  * @param critic - Samples to scores.
  * @param real - Real samples `[N, ...]`.
@@ -170,7 +175,9 @@ export function gradientPenalty(
   else throw new OmaiError('value', 'gradientPenalty: pass `alpha` or a `key`')
   const a = reshape(alpha, [n, ...x.shape.slice(1).map(() => 1)])
   const interpolates = add(mul(a, x), mul(sub(1, a), y))
-  const norms = sqrt(squaredGradientNorms(critic, interpolates))
+  // The tensor `norm` has the zero vector's subgradient (0) where a bare `sqrt` has 0 * Infinity: a critic whose input
+  // gradient vanishes at an interpolate (every ReLU unit off) would otherwise give the critic's parameters a NaN gradient.
+  const norms = norm(inputGradients(critic, interpolates), 2, 1)
   return mul(mean(square(sub(norms, options.target ?? 1))), options.weight ?? 10)
 }
 

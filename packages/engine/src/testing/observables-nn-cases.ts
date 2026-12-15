@@ -237,13 +237,18 @@ export const cases: readonly ObservableCase[] = [
     Nn.criticContract,
     {
       steps: 6,
-      // Four ReLU units with the gradient penalty: the penalty's gradient is NaN where the input gradient is zero.
+      // Real samples that are NaN: the critic's first loss is NaN.
       failure: failureFixture(() =>
-        Nn.criticAlgorithm(Nn.mlp([2, 4, 1], { key: key(4) }), normal(key(5), [8, 2]), add(normal(key(6), [8, 2]), 2), {
-          steps: 6,
-          every: 2,
-          batchSize: 8,
-        }),
+        Nn.criticAlgorithm(
+          Nn.mlp([2, 16, 1], { key: key(4) }),
+          mul(normal(key(5), [8, 2]), nan),
+          add(normal(key(6), [8, 2]), 2),
+          {
+            steps: 6,
+            every: 2,
+            batchSize: 8,
+          },
+        ),
       ),
     },
   ),
