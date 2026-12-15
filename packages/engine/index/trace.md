@@ -4,12 +4,15 @@
 
 Recording what algorithms do and running them as sessions: the `Algorithm` contract (init and step) and `runAlgorithm`; the log contract (`defineContract`) that declares the paths a method can log and hook; methods and sessions (`defineMethod`, `session`) that run, seek, fork and probe a run; trace schemas and policies that say which events to keep, the events themselves, recording (`recorder`) and replay.
 
+- function `observables.ts` (file): Check one method against the observability rules; the case tables live in the domains. `src/lib/trace/observables.ts:1` `omai-engine/trace`
+
 - structure `algorithm.ts` (file): The Algorithm protocol (init and step) every iterative method implements. `src/lib/trace/algorithm.ts:1` `omai-engine/trace`
 - structure `contract.ts` (file): The log contract: paths a method can log and hook. `src/lib/trace/contract.ts:1` `omai-engine/trace`
 - structure `policy.ts` (file): Trace policies: which channels to keep, and how often. `src/lib/trace/policy.ts:1` `omai-engine/trace`
 - structure `session.ts` (file): Methods and sessions: drive, seek and fork a run step by step. `src/lib/trace/session.ts:1` `omai-engine/trace`
 - structure `tape.ts` (file): The recorder's tape: a log with an index built on read. `src/lib/trace/tape.ts:1` `omai-engine/trace`
 
+- function `checkObservables`: Check one method against the observability rules; the case tables live in the domains. `src/lib/trace/observables.ts:879` `omai-engine/trace`
 - function `defineContract`: Declare a contract so its paths keep literal types. `src/lib/trace/contract.ts:180` `omai-engine/trace`
 - function `defineMethod`: Declare how to build a run from its configuration and contract. `src/lib/trace/session.ts:114` `omai-engine/trace`
 - function `diffRuns`: Compare two runs: configuration differences, seeds, versions, statuses and final metrics. `src/lib/trace/query.ts:327` `omai-engine/trace`
@@ -32,3 +35,5 @@ Recording what algorithms do and running them as sessions: the `Algorithm` contr
 - function `session`: Open a session on a method to step, seek and fork. `src/lib/trace/session.ts:264` `omai-engine/trace`
 - function `tensorSeries`: The recorded values of one tensor channel over steps. `src/lib/trace/query.ts:150` `omai-engine/trace`
 - function `toleranceStop`: The reason of a run that stopped at a tolerance, with its numbers. `src/lib/trace/algorithm.ts:112` `omai-engine/trace`
+
+- table `observableRules`: The observability rules, by kind of method: required, optional or not applicable. `src/lib/trace/observables.ts:70` `omai-engine/trace`
