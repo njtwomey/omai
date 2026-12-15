@@ -7,7 +7,7 @@ import { cumulativeRegret, episodeChart, episodeCurves, rolling } from './episod
 import { messageFrames, messageTimeline } from './messages.ts'
 import { metricChart, metricCurves, metricNames, runsChart, smoothEma } from './metrics.ts'
 import { optimisationPaths, parameterPath } from './optimisation.ts'
-import { runTable } from './tables.ts'
+import { endReasonOf, runTable } from './tables.ts'
 import { histogramsOverTime, normHeatmap, parameterTrajectories } from './tensors.ts'
 
 const summary = (norm: number) => ({
@@ -111,5 +111,68 @@ describe('trace figures', () => {
     const t = runTable(run)
     expect(t.columns).toEqual(['run', 'status', 'steps', 'seed', 'loss', 'residual'])
     expect(t.rows[1]).toEqual(['  inner', 'completed', 3, null, null, 0.01])
+  })
+})
+
+describe('why a run ended', () => {
+  const start = (runId: string, name: string, parent?: string): TraceEvent => ({
+    type: 'run',
+    runId,
+    name,
+    seed: 0,
+    version: '1',
+    config: {},
+    ...(parent === undefined ? {} : { parent }),
+  })
+  const end = (runId: string, steps: number, reason?: string): TraceEvent => ({
+    type: 'end',
+    runId,
+    status: reason === undefined ? 'completed' : 'converged',
+    steps,
+    summary: { loss: 0.5 },
+    ...(reason === undefined ? {} : { reason }),
+  })
+
+  it('adds a reason column only when some run says why it ended, null for a run that did not', () => {
+    const old: Run = {
+      schema: 'omai.run/1',
+      events: [start('r', 'outer'), start('c', 'inner', 'r'), end('c', 3), end('r', 5)],
+    }
+    expect(runTable(old).columns).toEqual(['run', 'status', 'steps', 'seed', 'loss'])
+    expect(runTable(old).rows).toEqual([
+      ['outer', 'completed', 5, 0, 0.5],
+      ['  inner', 'completed', 3, 0, 0.5],
+    ])
+    const why = 'gradient norm below tolerance (3.2e-9 against 1e-8)'
+    const run: Run = {
+      schema: 'omai.run/1',
+      events: [start('r', 'outer'), start('c', 'inner', 'r'), end('c', 3), end('r', 5, why)],
+    }
+    expect(runTable(run).columns).toEqual(['run', 'status', 'steps', 'seed', 'loss', 'reason'])
+    expect(runTable(run).rows).toEqual([
+      ['outer', 'converged', 5, 0, 0.5, why],
+      ['  inner', 'completed', 3, 0, 0.5, null],
+    ])
+    // The summary numbers of the stop test are columns like any other metric, and the reason stays last.
+    const stop: Run = {
+      schema: 'omai.run/1',
+      events: [
+        start('r', 'newton'),
+        { ...(end('r', 4, why) as TraceEvent & { type: 'end' }), summary: { stopValue: 3.2e-9, stopTolerance: 1e-8 } },
+      ],
+    }
+    expect(runTable(stop).columns).toEqual(['run', 'status', 'steps', 'seed', 'stopValue', 'stopTolerance', 'reason'])
+  })
+
+  it('reads the reason of the root run, and nothing for a run that is going, has none, or predates reasons', () => {
+    const why = 'maximum number of iterations (50) reached'
+    const parent: Run = {
+      schema: 'omai.run/1',
+      events: [start('r', 'outer'), start('c', 'inner', 'r'), end('c', 3, 'inner done'), end('r', 50, why)],
+    }
+    expect(endReasonOf(parent)).toBe(why)
+    expect(endReasonOf({ schema: 'omai.run/1', events: [start('r', 'outer')] })).toBeUndefined()
+    expect(endReasonOf({ schema: 'omai.run/1', events: [start('r', 'outer'), end('r', 2)] })).toBeUndefined()
+    expect(endReasonOf({ schema: 'omai.run/1', events: [] })).toBeUndefined()
   })
 })

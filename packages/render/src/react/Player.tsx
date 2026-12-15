@@ -59,6 +59,8 @@ export interface PlayerProps {
    * label of your own (`(f) => \`step ${f}\``), `false` or absent for none.
    */
   readonly stamp?: boolean | ((frame: number) => string)
+  /** A tooltip for the stamp: more words about what it says (why the run ended), shown on hover; none when absent. */
+  readonly stampTitle?: string
   /** The clock rate for a `true` stamp: the timeline's own frames per second (default the playback rate). */
   readonly stampFps?: number
   /** The rates the caret menu offers (default 1 to 60). */
@@ -95,7 +97,7 @@ const ICON_PX: Readonly<Record<ControlSize, number>> = { sm: 12, md: 14, lg: 16 
  * @index function React component: play, step and scrub a playback controller: `<Player controller={c} />`
  */
 export function Player(props: PlayerProps): ReactNode {
-  const { controller: c, stamp, stampFps, fpsChoices = FPS_CHOICES, className, size = 'md' } = props
+  const { controller: c, stamp, stampTitle, stampFps, fpsChoices = FPS_CHOICES, className, size = 'md' } = props
   const sized = controlSizes[size]
   const iconButtonClass = iconButtonClassFor(size)
   const px = ICON_PX[size]
@@ -258,7 +260,7 @@ export function Player(props: PlayerProps): ReactNode {
       <div className="flex min-w-0 flex-1 basis-[calc(10rem*var(--omai-control-scale,1))] items-center gap-2">
         <Scrubber frame={c.frame} count={c.count} onSeek={c.seek} onGrab={c.pause} size={size} />
         {label === null ? null : (
-          <span className={cx('shrink-0 font-mono text-(--wb-muted) tabular-nums', sized.text)}>
+          <span className={cx('shrink-0 font-mono text-(--wb-muted) tabular-nums', sized.text)} title={stampTitle}>
             <MathText>{label}</MathText>
           </span>
         )}

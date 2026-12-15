@@ -7700,7 +7700,9 @@ record kinds methods return, each a plain, serialisable value with a `kind` tag:
 - `ModelRun` (`modelRun`, `model-run.ts`: inference on a model graph; a `Structure` (the plate diagram of
   `probprog/model`'s `toStructure`, or a factor graph) with, at each recorded step, what is believed of each node (a
   posterior summary by node id, the observed value of an observed one), the messages that passed along the edges with a
-  readable badge, and beside it the convergence series (change, evidence or bound, improper messages); `modelRunAt`) and
+  readable badge, and beside it the convergence series (change, evidence or bound, improper messages, and any metric the run's
+  schema tags with a `quantity`: objective, stationarity, change, evidence, whatever its name; the series carries the
+  quantity); `modelRunAt`) and
   `model-run-tape.ts` (`modelRunFromTape`: the same record from a tape, finished or still running, and any anytime
   snapshots, without the model; it reads the `mp/` paths of message passing and the `<method>/snapshot` posterior JSON of
   the samplers and variational methods; `describeMessage`, `nodeStateOf`, `nodeStatesOfRows`);
@@ -9385,7 +9387,8 @@ Design rules:
 - `messages.ts`: message-passing timelines and convergence plots; frames for animating structures from `message` events.
 - `episodes.ts`: return, length and regret curves with intervals.
 - `optimisation.ts`: optimisation paths over contours, line-search trials.
-- `tables.ts`: run summaries as table data.
+- `tables.ts`: run summaries as table data (`runTable`, with a `reason` column when a run says why it ended) and the words
+  of an end event (`endReasonOf`, which the session player shows beside the status).
 
 `gym/`
 - `frames.ts`: filmstrips of an environment's rendered frames.
@@ -9448,7 +9451,8 @@ Design rules:
   by the interacting feature; `Importances` as bars with spread whiskers and every repeat).
 - `model-run.ts` (`ModelRun`: the plate diagram at a step with each node's belief written in it (`μ 0.56 · σ 0.83`, a small
   interval or bar glyph scaled over the whole run), the edges that carried a message at the step active and labelled with
-  the message in words, and the convergence series with a cursor: `modelRunScene`, `modelRunOverlay`, `modelRunFrames`,
+  the message in words, and the convergence series with a cursor (chosen by quantity where the run's schema tags it, by the
+  documented names otherwise): `modelRunScene`, `modelRunOverlay`, `modelRunFrames`,
   `modelRunDecorate`, `modelRunStatus`, `modelRunConvergence`) and `chain-diagnostics.ts` (`ChainDiagnostics`: trace plots
   with the divergences marked (on a thinned trace each draw is placed at its own index and the divergent points are the record's
   `atDivergences` values, so they sit on the line), rank plots with the expected count drawn, and the R-hat and ESS table:
