@@ -96,7 +96,7 @@ export function instrument<A extends readonly unknown[], R>(
       run.end('completed', 1)
       return result
     } catch (error) {
-      run.end('failed', 0)
+      run.end('failed', 0, {}, error instanceof Error ? error.message : String(error))
       throw error
     }
   }
@@ -142,7 +142,7 @@ export function traceCall<T>(
     run.end('completed', 1)
     return result
   } catch (error) {
-    run.end('failed', 0)
+    run.end('failed', 0, {}, error instanceof Error ? error.message : String(error))
     throw error
   }
 }

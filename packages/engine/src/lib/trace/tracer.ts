@@ -211,7 +211,8 @@ export interface RunHandle {
    */
   checkpoint(step: number, state: Json | (() => Json)): void
   log(step: number, level: 'debug' | 'info' | 'warn', text: string): void
-  end(status: RunStatus, steps: number, summary?: Readonly<Record<string, number>>): void
+  /** End the run: its status, the steps taken, a numeric summary and, in words, why it ended (the `reason` of the `end` event). */
+  end(status: RunStatus, steps: number, summary?: Readonly<Record<string, number>>, reason?: string): void
   /** Start a child run (an inner algorithm), linked to this one. */
   child(info: Omit<RunInfo, 'parent' | 'policy'> & { readonly policy?: TracePolicy }): RunHandle
 }
@@ -339,8 +340,8 @@ export function startRun(tracer: Tracer, info: RunInfo): RunHandle {
     log: (step, level, text) => {
       emit({ type: 'log', runId, step, level, text })
     },
-    end: (status, steps, summary = {}) => {
-      emit({ type: 'end', runId, status, steps, summary }, true)
+    end: (status, steps, summary = {}, reason) => {
+      emit({ type: 'end', runId, status, steps, summary, ...(reason === undefined ? {} : { reason }) }, true)
     },
     child: (childInfo) => {
       children += 1

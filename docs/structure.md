@@ -993,8 +993,9 @@ oracle: jax and torch for derivative values; finite differences in property test
 ### 4.7 `trace/`: recording what algorithms do
 
 - `events.ts`: event types `run`, `metric`, `tensor` (role: param, grad, state, activation, output, with full values,
-  a summary, or a summary plus an indexed subsample), `message`, `episode`, `frame`, `checkpoint`, `log`, `end`; `Run`;
-  zod schemas.
+  a summary, or a summary plus an indexed subsample), `message`, `episode`, `frame`, `checkpoint`, `log`, `end` (status,
+  steps, a numeric summary and an optional `reason`: why the run ended, in words; tapes recorded before it have none);
+  `Run`; zod schemas.
   The interfaces and the zod schema are joined by a cast (`exactOptionalPropertyTypes`), so `events.test.ts` is what
   keeps them one vocabulary: it fails when a field, a kind, a status or a role is on one side only.
 - `schema.ts`: `TraceSchema` (declared channels with descriptions, units and directions; tensor roles and shapes with
@@ -1022,7 +1023,13 @@ oracle: jax and torch for derivative values; finite differences in property test
   is a step count or milliseconds of an injected clock, since published code reads no clocks).
   The three drivers are loops over one internal stepper (keys, the rule that ends a run, observe and checkpoint order):
   `done` is asked at every step, the last included, and a run that reaches its budget with no verdict is `completed`,
-  whichever driver runs it. A state is observed only where it can be recorded: at a step that is due (the policy's
+  whichever driver runs it. `Algorithm.reason(state, t, status)` (optional) says why, once, when the run has ended (not per
+  step, and not at all with no tracer): a string, or a `StopReason` that also gives the stop test's value and tolerance, which
+  join the end summary as `stopValue` and `stopTolerance` (`toleranceStop(text, value, tolerance)` words it the one way,
+  "<text> (<value> against <tolerance>)"). A run that only ran out of budget is worded by the runner ("maximum number of
+  iterations (n) reached"), and a `diverged` run with no reason of its own says its state was not finite; a hook's
+  `stop(reason)` and a session's `stop()` keep their words. `_end.ts` is where a run is closed with its reason (the driver
+  and the session call `closeRun`), not exported. A state is observed only where it can be recorded: at a step that is due (the policy's
   schedule, or the `due` a session gives `initialSlice` and `runFor` from its subscription) under a policy that records
   something an observation reports; `runAlgorithm` observes the last state once more for the `end` summary. `_keys.ts` holds the key tags under a run's root key (init, steps, a session's make), read
   by the drivers and the session and nowhere else.

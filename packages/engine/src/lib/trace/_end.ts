@@ -1,0 +1,70 @@
+/**
+ * How a run is ended: the `end` event with its reason and its summary. Internal to `trace`: `runAlgorithm` and a session
+ * close a run with it, so the words of an `end` event come from one place. Nothing is computed for a run with no tracer.
+ */
+
+import type { Algorithm, StopReason } from './algorithm.ts'
+import type { RunStatus } from './events.ts'
+import type { RunHandle } from './tracer.ts'
+
+/**
+ * The reason of a run that ended in `state` at step `t` with `status`: the algorithm's own, else a default for the two
+ * endings every algorithm shares (the budget ran out; the state is not finite). A run that ended `completed` at its
+ * budget with no verdict from `done` (asked once more here, as it was at every step) is the runner's to word: the
+ * algorithm has no verdict to explain.
+ */
+function reasonOf<S>(
+  algorithm: Pick<Algorithm<S>, 'done' | 'reason'>,
+  state: S,
+  t: number,
+  status: RunStatus,
+  limit: number,
+): StopReason | undefined {
+  const outOfBudget = status === 'completed' && t >= limit && algorithm.done?.(state, t) === undefined
+  const own = outOfBudget ? undefined : algorithm.reason?.(state, t, status)
+  if (own !== undefined) return typeof own === 'string' ? { reason: own } : own
+  if (outOfBudget) return { reason: `maximum number of iterations (${limit}) reached` }
+  if (status === 'diverged') return { reason: 'objective or state not finite' }
+  return undefined
+}
+
+/**
+ * End a run: its status, steps, summary and why it ended. The algorithm's `reason` is asked once, here, and only for a
+ * run somebody records; the stop test's value and tolerance, when it gives them, join the summary as `stopValue` and
+ * `stopTolerance`.
+ *
+ * @param run - The run to end.
+ * @param algorithm - The algorithm that ran (only its `done` and `reason` are read).
+ * @param state - The state the run ended in.
+ * @param t - The step it ended at.
+ * @param status - How it ended.
+ * @param summary - The numeric summary (the last observed metrics).
+ * @param limit - The step budget (an absolute step), for the default reason of a run that ran out of it.
+ */
+export function closeRun<S>(
+  run: RunHandle,
+  algorithm: Pick<Algorithm<S>, 'done' | 'reason'>,
+  state: S,
+  t: number,
+  status: RunStatus,
+  summary: Readonly<Record<string, number>>,
+  limit: number,
+): void {
+  if (!run.enabled) return
+  const why = reasonOf(algorithm, state, t, status, limit)
+  if (why === undefined) {
+    run.end(status, t, summary)
+    return
+  }
+  const { reason, stopValue, stopTolerance } = why
+  run.end(
+    status,
+    t,
+    {
+      ...summary,
+      ...(stopValue === undefined ? {} : { stopValue }),
+      ...(stopTolerance === undefined ? {} : { stopTolerance }),
+    },
+    reason,
+  )
+}

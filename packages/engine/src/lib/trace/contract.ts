@@ -336,7 +336,7 @@ export interface HookContext {
   readonly context: Json
   readonly run: RunHandle
   log(path: Path, value: LogValue): void
-  /** End the run after this step, with status `stopped`. */
+  /** End the run after this step, with status `stopped`; the reason is the `reason` of the `end` event. */
   stop(reason: string): void
 }
 
