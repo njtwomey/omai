@@ -17,6 +17,7 @@ import {
   pathCase,
   ruleOf,
   solverCase,
+  trainerCase,
 } from './observables.ts'
 import { channels, type MetricChannel } from './schema.ts'
 import { defineMethod, session } from './session.ts'
@@ -135,6 +136,18 @@ describe('the observability check', () => {
         ),
       ),
     ).toEqual([])
+  })
+
+  it('R3 wants a gradient norm of a trainer: a change of the weights is the stop test of a solver, not of a trainer', () => {
+    const changing = (): Algorithm<number> =>
+      halving({
+        schema: channels({ metrics: { loss, delta: { description: 'the change', quantity: 'change' } } }),
+        observe: (x) => ({ metrics: { loss: x, delta: x } }),
+      })
+    expect(failing(solverCase('halving', changing))).toEqual([])
+    expect(failing(trainerCase('halving', changing))).toEqual(['R3.stop'])
+    expect(failing(trainerCase('halving', () => halving()))).toEqual([])
+    expect(failing(trainerCase('halving', changing, { skip: { 'R3.stop': 'it has no gradient' } }))).toEqual([])
   })
 
   it('R4 finds a run that ends without a reason, R7 the same at a budget of two steps', () => {
@@ -318,7 +331,14 @@ describe('the observability check', () => {
 describe('the table of rules', () => {
   it('has a cell for every rule and kind, and gives a reason for every one that does not apply', () => {
     for (const [id, rule] of Object.entries(observableRules)) {
-      expect(Object.keys(rule.kinds).sort(), id).toEqual(['bayesian', 'estimator', 'online', 'path', 'solver'])
+      expect(Object.keys(rule.kinds).sort(), id).toEqual([
+        'bayesian',
+        'estimator',
+        'online',
+        'path',
+        'solver',
+        'trainer',
+      ])
       for (const cell of Object.values(rule.kinds))
         if (typeof cell === 'object') expect(cell.na.length).toBeGreaterThan(10)
     }

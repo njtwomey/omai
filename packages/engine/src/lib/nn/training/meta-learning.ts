@@ -196,6 +196,7 @@ export const metaContract: Contract<MetaState, MetaPath> = defineContract({
   'meta/supportLoss': scalar({ description: 'the mean loss on the support sets before adapting' }),
   'meta/gradNorm': scalar({
     description: 'the norm of the outer gradient (Reptile: of theta minus the mean adapted weights)',
+    quantity: 'stationarity',
   }),
   'meta/epsilon': scalar({ description: 'Reptile’s outer step epsilon (NaN for the other methods)' }),
 })

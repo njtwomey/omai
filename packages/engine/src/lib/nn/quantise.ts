@@ -593,6 +593,7 @@ export const awqContract: Contract<unknown, AwqPath> = defineContract({
   'quant/error': scalar({
     description: 'the output error on the calibration inputs at this alpha',
     direction: 'lower',
+    quantity: 'objective',
   }),
   'quant/best': scalar({ description: 'the best exponent so far' }),
 })

@@ -129,9 +129,9 @@ export type NeuralProcessPath = 'np/loss' | 'np/contextSize' | 'np/gradNorm'
 
 /** What a neural-process run logs. */
 export const neuralProcessContract: Contract<NeuralProcessState, NeuralProcessPath> = defineContract({
-  'np/loss': scalar({ description: 'the loss on the batch of tasks of this iteration' }),
+  'np/loss': scalar({ description: 'the loss on the batch of tasks of this iteration', quantity: 'objective' }),
   'np/contextSize': scalar({ description: 'the number of context points of this iteration' }),
-  'np/gradNorm': scalar({ description: 'the norm of the gradient of the loss' }),
+  'np/gradNorm': scalar({ description: 'the norm of the gradient of the loss', quantity: 'stationarity' }),
 })
 
 /** Options of {@link trainNeuralProcess} and {@link neuralProcessAlgorithm}. */

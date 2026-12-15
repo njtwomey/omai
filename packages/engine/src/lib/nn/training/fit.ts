@@ -571,8 +571,8 @@ export function fitAlgorithm(model: Module, data: TabularData, options: FitOptio
     } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'minibatch loss' },
-        gradNorm: { description: 'global gradient norm' },
+        loss: { description: 'minibatch loss', quantity: 'objective' },
+        gradNorm: { description: 'global gradient norm', quantity: 'stationarity' },
         lr: { description: 'learning rate (times the plateau scale)' },
         epochLoss: { description: 'mean minibatch loss of the epoch' },
         valLoss: { description: 'validation loss' },
