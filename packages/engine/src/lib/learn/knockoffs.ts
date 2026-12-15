@@ -94,8 +94,8 @@ export function knockoffScaleAlgorithm(
     config: { p, maxSweeps: options.maxSweeps ?? 20 } as Json,
     schema: channels({
       metrics: {
-        total: { description: 'sum of the scales (to be maximised)' },
-        change: { description: 'largest change in a scale during the sweep' },
+        total: { description: 'sum of the scales (to be maximised)', quantity: 'objective' },
+        change: { description: 'largest change in a scale during the sweep', quantity: 'change' },
       },
       tensors: { s: { role: 'param', description: 'the knockoff scale' } },
     }),

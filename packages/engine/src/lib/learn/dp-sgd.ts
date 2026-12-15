@@ -390,7 +390,7 @@ export type DpSgdPath =
 
 /** What a DP-SGD run logs. */
 export const dpSgdContract: Contract<DpSgdState, DpSgdPath> = defineContract({
-  'training/loss': scalar({ description: 'mean per-example loss of the Poisson batch' }),
+  'training/loss': scalar({ description: 'mean per-example loss of the Poisson batch', quantity: 'objective' }),
   'training/clippedShare': scalar({ description: 'share of the batch whose gradient was clipped' }),
   'training/noiseNorm': scalar({ description: 'norm of the Gaussian noise added to the summed gradient' }),
   'training/batchSize': scalar({ description: 'size of the Poisson batch' }),

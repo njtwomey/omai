@@ -1072,7 +1072,11 @@ function graphAlgorithm(
     config: { kernel: h.kernel, gamma: h.gamma, nNeighbors: h.nNeighbors, alpha: h.alpha, rows: n, classes: k },
     schema: channels({
       metrics: {
-        change: { description: 'total absolute change of the label distributions this step', direction: 'lower' },
+        change: {
+          description: 'total absolute change of the label distributions this step',
+          direction: 'lower',
+          quantity: 'change',
+        },
         clampedMass: { description: 'label mass on the labelled rows' },
       },
     }),

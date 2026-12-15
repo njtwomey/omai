@@ -423,8 +423,12 @@ export function defineTrainer<H extends object, K extends string = string>(
   const contractOf = (data: LearnData, h: H, key: Key): Contract<TrainState, TrainerPath<K>> => {
     const b = builtOf(data, h, key)
     const out: Record<string, Contract<TrainState>[string]> = {
-      'train/loss': scalar({ description: 'minibatch loss (the epoch’s mean per epoch step)', direction: 'lower' }),
-      'train/gradNorm': scalar({ description: 'global gradient norm' }),
+      'train/loss': scalar({
+        description: 'minibatch loss (the epoch’s mean per epoch step)',
+        direction: 'lower',
+        quantity: 'objective',
+      }),
+      'train/gradNorm': scalar({ description: 'global gradient norm', quantity: 'stationarity' }),
       'train/lr': scalar({ description: 'learning rate (times the plateau scale)' }),
       'train/step/end': event({ context: { t: 'the step just finished', step: 'minibatches so far' } }),
       'train/epoch/end': event({ context: { t: 'the step just finished', epoch: 'epochs so far' } }),

@@ -588,7 +588,10 @@ export type LeakagePath = 'leak/step' | 'leak/match' | 'leak/input'
 /** What a gradient-leakage run logs. */
 export const leakageContract: Contract<LeakageState, LeakagePath> = defineContract({
   'leak/step': scalar({ description: 'the optimisation step' }),
-  'leak/match': scalar({ description: 'the squared distance between the dummy input’s gradient and the leaked one' }),
+  'leak/match': scalar({
+    description: 'the squared distance between the dummy input’s gradient and the leaked one',
+    quantity: 'objective',
+  }),
   'leak/input': tensorSource({ role: 'state', description: 'the reconstructed input' }),
 })
 

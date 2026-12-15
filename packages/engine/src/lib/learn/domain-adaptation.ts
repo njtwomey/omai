@@ -135,6 +135,7 @@ export const domainAdaptationContract: Contract<DomainAdaptationState, DomainAda
   'adapt/loss': scalar({
     description: 'the objective: the source cross-entropy plus the weighted alignment term',
     direction: 'lower',
+    quantity: 'objective',
   }),
   'adapt/sourceLoss': scalar({
     description: 'the (weighted) cross-entropy on the labelled source rows',
