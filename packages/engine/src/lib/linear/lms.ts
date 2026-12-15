@@ -175,7 +175,11 @@ export function lmsAlgorithm(design: Design, options: LmsOptions = {}, key: Key 
     config: { h, starts, batch, fitIntercept },
     schema: channels({
       metrics: {
-        objective: { description: 'the h-th smallest squared residual of the best fit', direction: 'lower' },
+        objective: {
+          description: 'the h-th smallest squared residual of the best fit',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         tried: { description: 'elemental starts tried' },
       },
       tensors: {

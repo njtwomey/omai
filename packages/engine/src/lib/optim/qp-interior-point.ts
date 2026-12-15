@@ -128,7 +128,7 @@ export function qpInteriorPointAlgorithm(qp: QpArrays, options: QpOptions = {}):
     config: { tol },
     schema: channels({
       metrics: {
-        objective: { description: 'objective value', direction: 'lower' },
+        objective: { description: 'objective value', direction: 'lower', quantity: 'objective' },
         dualResidual: { description: 'infinity norm of P x + q + A^T y + G^T z' },
         primalResidual: { description: 'infinity norm of the equality and inequality residuals' },
         mu: { description: 'complementarity s^T z / m' },

@@ -12,7 +12,7 @@ import { type Json, type MetricDirection, OmaiError } from '../base/index.ts'
 import type { Value } from '../tensor/index.ts'
 import type { TensorRole } from './events.ts'
 import { policies, type TracePolicy } from './policy.ts'
-import { channels, type TraceSchema } from './schema.ts'
+import { channels, type MetricChannel, type MetricQuantity, type TraceSchema } from './schema.ts'
 import type { RunHandle } from './tracer.ts'
 
 /** A path in the contract's hierarchy: segments joined by `/`. */
@@ -50,6 +50,8 @@ export interface ScalarSource extends SourceBase {
   readonly kind: 'scalar'
   readonly unit?: string
   readonly direction?: MetricDirection
+  /** What the scalar is, where it is exactly one of the {@link MetricQuantity} set (see there); absent otherwise. */
+  readonly quantity?: MetricQuantity
 }
 
 /** A tensor per step, with its role (parameters, gradients, a state, activations, an output). */
@@ -210,12 +212,13 @@ type Described<T> = Omit<T, 'kind' | 'description'> & { readonly description?: s
 /**
  * A scalar source.
  *
- * @param options - Description, unit, direction and the native name it renames.
+ * @param options - Description, unit, direction, quantity and the native name it renames.
  * @returns The source.
  * @example
  * ```ts
  * import { scalar } from 'omai-engine/trace'
  * scalar({ direction: 'lower' }).kind // => 'scalar'
+ * scalar({ quantity: 'objective' }).quantity // => 'objective'
  * ```
  */
 export function scalar(options: Described<ScalarSource> = {}): ScalarSource {
@@ -593,7 +596,8 @@ export function resolve<S, K extends string = string>(
 }
 
 /**
- * The trace schema of a contract, for the run event: its scalars, tensors and messages by path.
+ * The trace schema of a contract, for the run event: its scalars (with their unit, direction and quantity), tensors and
+ * messages by path.
  *
  * @param contract - The contract.
  * @returns The schema.
@@ -601,13 +605,11 @@ export function resolve<S, K extends string = string>(
  * ```ts
  * import { contractSchema, scalar } from 'omai-engine/trace'
  * Object.keys(contractSchema({ 'a/b': scalar() }).metrics) // => ['a/b']
+ * contractSchema({ 'a/b': scalar({ quantity: 'objective' }) }).metrics['a/b']?.quantity // => 'objective'
  * ```
  */
 export function contractSchema<S>(contract: Contract<S>): TraceSchema {
-  const metrics: Record<
-    string,
-    { readonly description: string; readonly unit?: string; readonly direction?: MetricDirection }
-  > = {}
+  const metrics: Record<string, MetricChannel> = {}
   const tensors: Record<
     string,
     { readonly role: TensorRole; readonly description: string; readonly shape?: readonly (number | string)[] }
@@ -624,6 +626,7 @@ export function contractSchema<S>(contract: Contract<S>): TraceSchema {
           description: source.description,
           ...(source.unit === undefined ? {} : { unit: source.unit }),
           ...(source.direction === undefined ? {} : { direction: source.direction }),
+          ...(source.quantity === undefined ? {} : { quantity: source.quantity }),
         }
         break
       case 'tensor':

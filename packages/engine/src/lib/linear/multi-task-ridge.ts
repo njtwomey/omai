@@ -361,8 +361,8 @@ export function multiTaskRidge(
           config: { lambdaTask: h.lambdaTask, lambdaShared: h.lambdaShared, fitIntercept: h.fitIntercept },
           schema: {
             metrics: {
-              objective: { description: 'the multi-task ridge objective', direction: 'lower' },
-              gradient: { description: 'the largest gradient entry', direction: 'lower' },
+              objective: { description: 'the multi-task ridge objective', direction: 'lower', quantity: 'objective' },
+              gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
             },
             tensors: {},
           },

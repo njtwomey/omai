@@ -192,7 +192,9 @@ export function surAlgorithm(
     name: 'sur',
     config: { equations: options.equations ?? 'all', fitIntercept: sys.fitIntercept, tol } as Json,
     schema: channels({
-      metrics: { change: { description: 'the largest change of the coefficients', direction: 'lower' } },
+      metrics: {
+        change: { description: 'the largest change of the coefficients', direction: 'lower', quantity: 'change' },
+      },
       tensors: {
         parameters: { role: 'param', description: 'the stacked coefficients', shape: [total] },
         sigma: { role: 'state', description: 'the cross-equation error covariance', shape: [k, k] },

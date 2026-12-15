@@ -13,7 +13,7 @@ Part of [optim](../optim.md).
 - function `lbfgs`: L-BFGS minimisation without bounds. `src/lib/optim/minimize/quasi-newton.ts:509` `omai-engine/optim`
 - function `lbfgsb`: L-BFGS-B minimisation under box bounds. `src/lib/optim/minimize/lbfgsb.ts:584` `omai-engine/optim`
 - function `leastSquares`: Nonlinear least squares, scipy style, with bounds and robust losses. `src/lib/optim/minimize/least-squares.ts:274` `omai-engine/optim`
-- function `minimize`: Minimise an objective scipy-style with a method chosen by value. `src/lib/optim/minimize/minimizer.ts:133` `omai-engine/optim`
+- function `minimize`: Minimise an objective scipy-style with a method chosen by value. `src/lib/optim/minimize/minimizer.ts:134` `omai-engine/optim`
 - function `nelderMead`: Derivative-free Nelder-Mead simplex minimiser. `src/lib/optim/minimize/derivative-free.ts:294` `omai-engine/optim`
 - function `newton`: Newton's method with modified Cholesky and line search. `src/lib/optim/minimize/newton.ts:254` `omai-engine/optim`
 
@@ -23,8 +23,8 @@ Part of [optim](../optim.md).
 - algorithm `bvlsAlgorithm`: Bounded-variable least squares. `src/lib/optim/minimize/least-squares-linear.ts:324` `omai-engine/optim`
 - algorithm `cobylaAlgorithm`: COBYLA derivative-free constrained optimisation. `src/lib/optim/minimize/cobyla.ts:179` `omai-engine/optim`
 - algorithm `compassSearchAlgorithm`: Compass (pattern) search. `src/lib/optim/minimize/pattern-search.ts:256` `omai-engine/optim`
-- algorithm `conjugateGradientAlgorithm`: Nonlinear conjugate gradients. `src/lib/optim/minimize/gradient.ts:258` `omai-engine/optim`
-- algorithm `coordinateDescentAlgorithm`: Coordinate descent. `src/lib/optim/minimize/gradient.ts:426` `omai-engine/optim`
+- algorithm `conjugateGradientAlgorithm`: Nonlinear conjugate gradients. `src/lib/optim/minimize/gradient.ts:261` `omai-engine/optim`
+- algorithm `coordinateDescentAlgorithm`: Coordinate descent. `src/lib/optim/minimize/gradient.ts:429` `omai-engine/optim`
 - algorithm `dogboxAlgorithm`: Dogbox bounded nonlinear least squares. `src/lib/optim/minimize/least-squares-bounded.ts:168` `omai-engine/optim`
 - algorithm `dualAnnealingAlgorithm`: Dual annealing global optimisation. `src/lib/optim/minimize/dual-annealing.ts:99` `omai-engine/optim`
 - algorithm `dualAscentAlgorithm`: Dual ascent and method of multipliers. `src/lib/optim/minimize/convex.ts:476` `omai-engine/optim`

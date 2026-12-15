@@ -153,8 +153,9 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
         gradNorm: {
           description: 'the Euclidean norm of the gradient at the iterate (the stop is on its infinity norm, `tol`)',
           direction: 'lower',
+          quantity: 'stationarity',
         },
-        step: { description: 'the length of the last step' },
+        step: { description: 'the length of the last step', quantity: 'step' },
       },
       tensors: spec.schema.tensors,
     }),

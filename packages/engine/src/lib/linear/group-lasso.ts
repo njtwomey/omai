@@ -363,8 +363,12 @@ function groupLassoWith(setup: GroupLassoSetup, options: GroupLassoOptions): Alg
     config: { alpha, ridge, solver, tol, groups: structure.labels, positions: structure.positions },
     schema: channels({
       metrics: {
-        objective: { description: 'the penalised objective', direction: 'lower' },
-        kkt: { description: 'the largest violation of the optimality conditions', direction: 'lower' },
+        objective: { description: 'the penalised objective', direction: 'lower', quantity: 'objective' },
+        kkt: {
+          description: 'the largest violation of the optimality conditions',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         active: { description: 'groups with a non-zero block' },
       },
       tensors: { coefficients: { role: 'param', description: 'the coefficients', shape: [d] } },
@@ -818,8 +822,12 @@ export function multiTaskLassoAlgorithm(
     config: { alpha, l1Ratio, tol, tasks: k },
     schema: channels({
       metrics: {
-        objective: { description: 'the penalised objective', direction: 'lower' },
-        kkt: { description: 'the largest violation of the optimality conditions', direction: 'lower' },
+        objective: { description: 'the penalised objective', direction: 'lower', quantity: 'objective' },
+        kkt: {
+          description: 'the largest violation of the optimality conditions',
+          direction: 'lower',
+          quantity: 'stationarity',
+        },
         active: { description: 'features with a non-zero row' },
       },
       tensors: { coefficients: { role: 'param', description: 'the coefficients, one row per feature', shape: [d, k] } },

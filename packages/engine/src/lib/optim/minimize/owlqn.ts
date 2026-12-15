@@ -162,7 +162,7 @@ function owlqnOn(obj: FlatObjective, options: OwlqnOptions): Algorithm<OwlqnStat
       metrics: {
         smoothLoss: { description: 'the smooth part f(x)' },
         nonzeros: { description: 'parameters away from zero' },
-        alpha: { description: 'accepted step length' },
+        alpha: { description: 'accepted step length', quantity: 'step' },
         evaluations: { description: 'line-search evaluations of the step' },
       },
       messages: CURVATURE_CHANNEL,

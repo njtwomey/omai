@@ -181,7 +181,7 @@ export function sgdAlgorithm(
     },
     schema: channels({
       metrics: {
-        loss: { description: 'the mean loss over the epoch', direction: 'lower' },
+        loss: { description: 'the mean loss over the epoch', direction: 'lower', quantity: 'objective' },
         nonzero: { description: 'coefficients that are not zero' },
       },
       tensors: { coefficients: { role: 'param', description: 'the slopes', shape: [d] } },

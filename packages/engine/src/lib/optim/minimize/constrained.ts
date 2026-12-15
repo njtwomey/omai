@@ -174,7 +174,7 @@ function projectedGradientOn(obj: FlatObjective, options: ProjectedGradientOptio
     config: configOf({ ...options, gradTol: gtol }),
     schema: vectorSchema({
       metrics: {
-        projectedGradNorm: { description: 'infinity norm of P(x - g) - x' },
+        projectedGradNorm: { description: 'infinity norm of P(x - g) - x', quantity: 'stationarity' },
         lambda: { description: 'spectral step length' },
       },
     }),

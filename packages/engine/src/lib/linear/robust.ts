@@ -191,7 +191,7 @@ export function theilSenAlgorithm(
     name: 'theil-sen',
     config: { fitIntercept, nSubsamples: subsetSize, subsets: m, tol },
     schema: channels({
-      metrics: { change: { description: 'how far the spatial median moved', direction: 'lower' } },
+      metrics: { change: { description: 'how far the spatial median moved', direction: 'lower', quantity: 'change' } },
       tensors: { coefficients: { role: 'param', description: 'the spatial median (intercept first)', shape: [p] } },
     }),
     init: () => {
@@ -394,9 +394,13 @@ export function huberAlgorithm(design: Design, options: HuberOptions = {}): Algo
     config: { epsilon, alpha, fitIntercept, tol },
     schema: channels({
       metrics: {
-        objective: { description: 'the Huber objective with concomitant scale', direction: 'lower' },
+        objective: {
+          description: 'the Huber objective with concomitant scale',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         scale: { description: 'the estimated scale sigma' },
-        change: { description: 'the largest parameter change', direction: 'lower' },
+        change: { description: 'the largest parameter change', direction: 'lower', quantity: 'change' },
       },
       tensors: { coefficients: { role: 'param', description: 'the coefficients', shape: [d] } },
     }),

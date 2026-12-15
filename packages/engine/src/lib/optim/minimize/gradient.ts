@@ -89,7 +89,10 @@ function gradientDescentOn(obj: FlatObjective, options: GradientDescentOptions):
   return {
     name: 'gradientDescent',
     config: configOf({ ...options, gradTol: gtol }),
-    schema: vectorSchema({ metrics: { alpha: { description: 'step size' } }, messages: LINE_SEARCH_CHANNEL }),
+    schema: vectorSchema({
+      metrics: { alpha: { description: 'step size', quantity: 'step' } },
+      messages: LINE_SEARCH_CHANNEL,
+    }),
     init: () => {
       const { value, grad } = obj.valueAndGrad(obj.x0)
       return {
@@ -443,7 +446,9 @@ function coordinateDescentOn(obj: FlatObjective, options: CoordinateDescentOptio
   return {
     name: 'coordinateDescent',
     config: configOf({ ...options, gradTol: gtol, ftol }),
-    schema: vectorSchema({ metrics: { maxChange: { description: 'largest coordinate change in the sweep' } } }),
+    schema: vectorSchema({
+      metrics: { maxChange: { description: 'largest coordinate change in the sweep', quantity: 'change' } },
+    }),
     init: () => {
       const { value, grad } = obj.valueAndGrad(obj.x0)
       return {

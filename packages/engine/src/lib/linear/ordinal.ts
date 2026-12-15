@@ -362,8 +362,12 @@ export function ordinalAlgorithm(problem: OrdinalProblem, options: OrdinalOption
     config: { link, mode, alpha, tol, solver } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the penalised negative log-likelihood per unit weight', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: {
+          description: 'the penalised negative log-likelihood per unit weight',
+          direction: 'lower',
+          quantity: 'objective',
+        },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: { parameters: { role: 'param', description: 'slopes then threshold parameters', shape: [m] } },
     },

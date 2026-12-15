@@ -156,9 +156,9 @@ export function gromovWassersteinAlgorithm(
     config: { loss, tolRel, tolAbs, symmetric: s0.symmetric } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'GW discrepancy of the plan', direction: 'lower' },
-        step: { description: 'line-search step' },
-        change: { description: 'absolute change of the loss' },
+        loss: { description: 'GW discrepancy of the plan', direction: 'lower', quantity: 'objective' },
+        step: { description: 'line-search step', quantity: 'step' },
+        change: { description: 'absolute change of the loss', quantity: 'change' },
       },
       tensors: { plan: { role: 'param', description: 'transport plan' } },
     }),
@@ -280,8 +280,8 @@ export function entropicGromovWassersteinAlgorithm(
     config: { loss, epsilon, tol } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'GW discrepancy of the plan', direction: 'lower' },
-        change: { description: 'Frobenius change of the plan' },
+        loss: { description: 'GW discrepancy of the plan', direction: 'lower', quantity: 'objective' },
+        change: { description: 'Frobenius change of the plan', quantity: 'change' },
       },
       tensors: { plan: { role: 'param', description: 'transport plan' } },
     }),

@@ -136,7 +136,7 @@ export interface DictionaryResult {
 const DICT_SCHEMA = channels({
   metrics: {
     error: { description: 'Frobenius norm of X - code @ dictionary', direction: 'lower' },
-    change: { description: 'relative change of the error' },
+    change: { description: 'relative change of the error', quantity: 'change' },
   },
   tensors: { dictionary: { role: 'param', description: 'atoms as rows' } },
 })

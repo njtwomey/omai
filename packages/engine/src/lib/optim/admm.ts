@@ -116,7 +116,7 @@ const apply = (m: Dense, x: Float64Array, transpose = false): Float64Array =>
 
 const SCHEMA = channels({
   metrics: {
-    objective: { description: 'f(x) + g(z)', direction: 'lower' },
+    objective: { description: 'f(x) + g(z)', direction: 'lower', quantity: 'objective' },
     primalResidual: { description: '|A x + B z - c|' },
     dualResidual: { description: '|rho A^T B (z - z_prev)|' },
     rho: { description: 'penalty parameter' },

@@ -130,7 +130,11 @@ export function ltsAlgorithm(design: Design, options: LtsOptions = {}, key: Key 
     config: { h, starts, cSteps, keep, fitIntercept },
     schema: channels({
       metrics: {
-        objective: { description: 'the sum of the h smallest squared residuals of the best fit', direction: 'lower' },
+        objective: {
+          description: 'the sum of the h smallest squared residuals of the best fit',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         active: { description: 'candidates still improving' },
       },
       tensors: {

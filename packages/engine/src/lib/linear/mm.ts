@@ -520,7 +520,11 @@ export function mmAlgorithm(design: Design, options: MmOptions = {}, key: Key = 
       metrics: {
         scale: { description: 'the S scale of the residuals, held fixed in the M-step', direction: 'lower' },
         active: { description: 'S candidates still improving' },
-        change: { description: 'the largest coefficient change of the last M-step', direction: 'lower' },
+        change: {
+          description: 'the largest coefficient change of the last M-step',
+          direction: 'lower',
+          quantity: 'change',
+        },
         rejected: { description: 'rows with weight zero in the M-step' },
       },
       tensors: {

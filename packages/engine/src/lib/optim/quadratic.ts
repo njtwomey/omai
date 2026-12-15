@@ -418,9 +418,9 @@ export function boxQpAlgorithm(
     config: { tol },
     schema: channels({
       metrics: {
-        loss: { description: 'objective value', direction: 'lower' },
-        projectedGradient: { description: 'infinity norm of x - proj(x - grad)' },
-        step: { description: 'accepted step along the projection arc' },
+        loss: { description: 'objective value', direction: 'lower', quantity: 'objective' },
+        projectedGradient: { description: 'infinity norm of x - proj(x - grad)', quantity: 'stationarity' },
+        step: { description: 'accepted step along the projection arc', quantity: 'step' },
         active: { description: 'variables held at a bound' },
       },
       tensors: { x: { role: 'param', description: 'current iterate' } },

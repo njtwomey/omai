@@ -275,7 +275,11 @@ export function bayesianLinearAlgorithm(
     config: { alpha: prior.alpha, beta: prior.beta, rows: order.length },
     schema: channels({
       metrics: {
-        logEvidence: { description: 'the log marginal likelihood of the targets seen so far', direction: 'higher' },
+        logEvidence: {
+          description: 'the log marginal likelihood of the targets seen so far',
+          direction: 'higher',
+          quantity: 'evidence',
+        },
         meanPredictiveStd: {
           description: 'the mean predictive standard deviation over the training rows',
           direction: 'lower',
@@ -318,7 +322,11 @@ export const evidenceContract: Contract<unknown, EvidencePath> = defineContract(
   'evidence/alpha': scalar({ description: 'the prior precision alpha used in the iteration' }),
   'evidence/beta': scalar({ description: 'the noise precision beta used in the iteration' }),
   'evidence/gamma': scalar({ description: 'the effective number of well-determined weights at alpha and beta' }),
-  'evidence/logEvidence': scalar({ description: 'the log marginal likelihood at alpha and beta', direction: 'higher' }),
+  'evidence/logEvidence': scalar({
+    description: 'the log marginal likelihood at alpha and beta',
+    direction: 'higher',
+    quantity: 'evidence',
+  }),
 })
 
 /**
@@ -379,7 +387,9 @@ export function maximiseEvidenceAlgorithm(
     name: 'linear/maximise-evidence',
     config: { alpha: start.alpha, beta: start.beta, tol, update: evidenceUpdates.optionOf(settings.update).name },
     schema: channels({
-      metrics: { logEvidence: { description: 'the log marginal likelihood', direction: 'higher' } },
+      metrics: {
+        logEvidence: { description: 'the log marginal likelihood', direction: 'higher', quantity: 'evidence' },
+      },
     }),
     init: () => ({
       alpha: start.alpha,

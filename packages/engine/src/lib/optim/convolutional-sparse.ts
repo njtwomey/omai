@@ -422,10 +422,14 @@ export type ConvolutionalPath =
 
 const CDL_SCHEMA = channels({
   metrics: {
-    objective: { description: 'squared error plus lambda times the l1 norm of the maps', direction: 'lower' },
+    objective: {
+      description: 'squared error plus lambda times the l1 norm of the maps',
+      direction: 'lower',
+      quantity: 'objective',
+    },
     fit: { description: 'half the squared error of the reconstruction', direction: 'lower' },
     nonzeros: { description: 'non-zero activations in all maps' },
-    change: { description: 'relative change of the objective in the round' },
+    change: { description: 'relative change of the objective in the round', quantity: 'change' },
   },
   tensors: {
     filters: { role: 'param', description: 'the filters, one per row' },
@@ -471,10 +475,13 @@ export function convolutionalDictionaryContract(
   const y = seriesOf(signal, 'convolutionalDictionaryContract')
   const { K, L, M } = learnerShape(y, options)
   return defineContract({
-    'cdl/objective': scalar({ description: 'the squared error plus lambda times the l1 norm of the maps' }),
+    'cdl/objective': scalar({
+      description: 'the squared error plus lambda times the l1 norm of the maps',
+      quantity: 'objective',
+    }),
     'cdl/fit': scalar({ description: 'half the squared error of the reconstruction' }),
     'cdl/nonzeros': scalar({ description: 'the number of non-zero activations in all maps' }),
-    'cdl/change': scalar({ description: 'the objective’s relative change in the round' }),
+    'cdl/change': scalar({ description: 'the objective’s relative change in the round', quantity: 'change' }),
     'cdl/filters': derived<ConvolutionalDictionaryState>({
       description: 'the filters against the tap, one curve each',
       compute: (s) =>

@@ -74,9 +74,9 @@ export interface VarianceReducedState {
 
 const SCHEMA = channels({
   metrics: {
-    loss: { description: 'the finite-sum objective (smooth part)', direction: 'lower' },
-    change: { description: 'relative change of the iterate over the epoch' },
-    evaluations: { description: 'term-gradient evaluations so far' },
+    loss: { description: 'the finite-sum objective (smooth part)', direction: 'lower', quantity: 'objective' },
+    change: { description: 'relative change of the iterate over the epoch', quantity: 'change' },
+    evaluations: { description: 'term-gradient evaluations so far', quantity: 'evaluations' },
   },
   tensors: { x: { role: 'param', description: 'iterate' } },
 })

@@ -65,9 +65,10 @@ export function minimizer(
     config: { transformation: transformation.name, gradTol: tol } as Json,
     schema: channels({
       metrics: {
-        loss: { description: 'objective value' },
+        loss: { description: 'objective value', quantity: 'objective' },
         gradNorm: {
           description: 'global Euclidean norm of the gradient over all leaves (what `gradTol` is compared with)',
+          quantity: 'stationarity',
         },
       },
       tensors: {

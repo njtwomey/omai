@@ -196,8 +196,8 @@ export function expectileAlgorithm(
     config: { tau: problem.tau, alpha: problem.alpha, fitIntercept: problem.fitIntercept, tol, solver } as Json,
     schema: {
       metrics: {
-        objective: { description: 'the mean asymmetric squared loss', direction: 'lower' },
-        gradient: { description: 'the largest gradient entry', direction: 'lower' },
+        objective: { description: 'the mean asymmetric squared loss', direction: 'lower', quantity: 'objective' },
+        gradient: { description: 'the largest gradient entry', direction: 'lower', quantity: 'stationarity' },
       },
       tensors: { parameters: { role: 'param', description: 'the slopes, then the intercept', shape: [problem.p] } },
     },

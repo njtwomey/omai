@@ -37,37 +37,38 @@ Four properties make an observable usable, and the audit checks each one:
 
 The checklist is what a reader would want from each kind. An item is present, absent, differently named, or not applicable. Items
 marked (D) are expensive and belong in a derived probe, not in a per-step metric. The canonical name column is a proposal that the
-pilot's name-variant table (in optim-linear.md, section 5) supports; no code uses it yet.
+pilot's name-variant table (in optim-linear.md, section 5) supports. Nothing is renamed to it: the names stay as the methods have them, and
+a metric that is one of the quantities of section 2.8 carries that as a tag (`quantity`), which a viewer or a test reads instead of the name.
 
 ### 2.1 Every method
 
-| id  | item                                                                                               | canonical name              | notes                                                          |
-| --- | -------------------------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------- |
-| C1  | run identity and the resolved configuration, including the tolerances actually in force            | run event `config`          | today only the options the caller passed                       |
-| C2  | the quantity being optimised, with a direction                                                     | `objective`                 | one name for the thing the method minimises or maximises       |
-| C3  | progress counters: step index, plus epochs or evaluations when they differ                         | step index, `epoch`, `nfev` |                                                                |
-| C4  | the stop-test value, per step, in the same units as its tolerance                                  | per kind (see 2.2)          |                                                                |
-| C5  | the end: status from the closed vocabulary, the reason in words, steps, a numeric summary          | end event                   | the reason is absent today                                     |
-| C6  | what the tape holds on failure: the steps up to it, a status of `failed` or `diverged`, the reason | end event                   | invalid input throws before any run, by the failure convention |
-| C7  | metadata: description on every path; unit and direction on scalars; role and shape on tensors      | contract / schema           |                                                                |
-| C8  | cost: nothing computed with no subscriber; only the subscribed paths computed otherwise            | `ctx.wants`, `derived`      |                                                                |
-| C9  | declared equals emitted                                                                            |                             | per run, on the root run id                                    |
-| C10 | a record or view a reader can draw, or a statement that `metricSeries` is enough                   | exposition record           |                                                                |
+| id  | item                                                                                               | canonical name              | notes                                                                             |
+| --- | -------------------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------------- |
+| C1  | run identity and the resolved configuration, including the tolerances actually in force            | run event `config`          | the vector family records the tolerances in force; others only the options passed |
+| C2  | the quantity being optimised, with a direction                                                     | `objective` (a quantity)    | the metric is tagged `objective`, whatever its name                               |
+| C3  | progress counters: step index, plus epochs or evaluations when they differ                         | step index, `epoch`, `nfev` |                                                                                   |
+| C4  | the stop-test value, per step, in the same units as its tolerance                                  | per kind (see 2.2)          |                                                                                   |
+| C5  | the end: status from the closed vocabulary, the reason in words, steps, a numeric summary          | end event                   | the `reason` is optional (O-F01); tapes recorded before it have none              |
+| C6  | what the tape holds on failure: the steps up to it, a status of `failed` or `diverged`, the reason | end event                   | invalid input throws before any run, by the failure convention                    |
+| C7  | metadata: description on every path; unit and direction on scalars; role and shape on tensors      | contract / schema           |                                                                                   |
+| C8  | cost: nothing computed with no subscriber; only the subscribed paths computed otherwise            | `ctx.wants`, `derived`      |                                                                                   |
+| C9  | declared equals emitted                                                                            |                             | per run, on the root run id                                                       |
+| C10 | a record or view a reader can draw, or a statement that `metricSeries` is enough                   | exposition record           |                                                                                   |
 
 ### 2.2 Solvers (an algorithm minimising or maximising a function)
 
-| id  | item                                                                                                                                         | canonical name                                   | cost                                    |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------- |
-| S1  | objective value                                                                                                                              | `objective`                                      | cheap                                   |
-| S2  | size of the gradient, or the nearest stationarity measure (projected gradient, KKT residual, duality gap); the norm named in the description | `gradNorm` (inf-norm), `kkt`, `gap`              | cheap if the gradient is held, else (D) |
-| S3  | accepted step length (or trust radius, mesh, temperature, named for what it is)                                                              | `step` and a second name for the other thing     | cheap                                   |
-| S4  | line-search evaluations and trial points                                                                                                     | `lineSearch` message                             | cheap                                   |
-| S5  | evaluation counts: function, gradient, Hessian                                                                                               | `nfev`, `ngev`, `nhev`                           | cheap                                   |
-| S6  | change between iterates                                                                                                                      | `change`                                         | cheap                                   |
-| S7  | the iterate and, where held, the gradient                                                                                                    | tensors `x` (role `param`), `grad` (role `grad`) | cheap, large                            |
-| S8  | constraint violation, feasibility, the working or active set                                                                                 | `violation`, `active`, `workingSet`              | cheap                                   |
-| S9  | method state a reader needs: curvature pairs, trust ratio, penalty weight, population spread                                                 | per method                                       | cheap                                   |
-| S10 | the stop test: which criterion fired, the value against its tolerance                                                                        | end reason                                       | cheap                                   |
+| id  | item                                                                                                                                         | canonical name                                         | cost                                    |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------- |
+| S1  | objective value                                                                                                                              | quantity `objective`                                   | cheap                                   |
+| S2  | size of the gradient, or the nearest stationarity measure (projected gradient, KKT residual, duality gap); the norm named in the description | `gradNorm` (inf-norm), `kkt`, `gap`                    | cheap if the gradient is held, else (D) |
+| S3  | accepted step length (or trust radius, mesh, temperature, named for what it is)                                                              | quantity `step`, and a second name for the other thing | cheap                                   |
+| S4  | line-search evaluations and trial points                                                                                                     | `lineSearch` message                                   | cheap                                   |
+| S5  | evaluation counts: function, gradient, Hessian                                                                                               | quantity `evaluations` (`nfev`), `ngev`, `nhev`        | cheap                                   |
+| S6  | change between iterates                                                                                                                      | quantity `change`                                      | cheap                                   |
+| S7  | the iterate and, where held, the gradient                                                                                                    | tensors `x` (role `param`), `grad` (role `grad`)       | cheap, large                            |
+| S8  | constraint violation, feasibility, the working or active set                                                                                 | `violation`, `active`, `workingSet`                    | cheap                                   |
+| S9  | method state a reader needs: curvature pairs, trust ratio, penalty weight, population spread                                                 | per method                                             | cheap                                   |
+| S10 | the stop test: which criterion fired, the value against its tolerance                                                                        | end reason                                             | cheap                                   |
 
 ### 2.3 Estimators (a fitted model)
 
@@ -104,12 +105,12 @@ pilot's name-variant table (in optim-linear.md, section 5) supports; no code use
 
 ### 2.6 Bayesian methods
 
-| id  | item                                                        | canonical name               |
-| --- | ----------------------------------------------------------- | ---------------------------- |
-| B1  | log evidence (or the bound), per step                       | `logEvidence`                |
-| B2  | posterior mean and covariance (or the moments kept)         | tensors `mean`, `covariance` |
-| B3  | predictive mean and spread where there is a prediction step | `predictiveStd`              |
-| B4  | hyperparameters being learned (precisions, noise)           | scalars                      |
+| id  | item                                                        | canonical name                      |
+| --- | ----------------------------------------------------------- | ----------------------------------- |
+| B1  | log evidence (or the bound), per step                       | quantity `evidence` (`logEvidence`) |
+| B2  | posterior mean and covariance (or the moments kept)         | tensors `mean`, `covariance`        |
+| B3  | predictive mean and spread where there is a prediction step | `predictiveStd`                     |
+| B4  | hyperparameters being learned (precisions, noise)           | scalars                             |
 
 ### 2.7 Failure
 
@@ -120,6 +121,44 @@ pilot's name-variant table (in optim-linear.md, section 5) supports; no code use
 | F3  | a singular or rank-deficient problem is visible (a rank, a condition number, a message), not silent                                                           |
 | F4  | an unbounded or infeasible program says which                                                                                                                 |
 | F5  | invalid input throws `OmaiError('value')` before the run (the failure convention), so there is no tape; the audit checks only that the throw is not swallowed |
+
+### 2.8 Quantities of a scalar metric
+
+A scalar metric may carry one `quantity`, from the closed set below: an optional tag on its declaration (the `quantity` field of a
+metric channel in a native schema, `scalar({ quantity })` in a contract). The metric keeps its name and its values; the tag is written
+into the `run` event with the rest of the schema, so a tape carries it, and a tape recorded before it has none.
+`metricsOfQuantity(schema | run event | run, quantity)` (`omai-engine/trace`) returns the names that carry a quantity, in declaration
+order, so a viewer or a test asks for "the objective of this run" without knowing whether the method calls it `loss`, `objective`,
+`cost` or `deviance`. An empty answer means the method does not tag it, or the tape is old: the reader falls back to the names it knows.
+
+| quantity       | what the metric is                                                                                                                       | names tagged today in `optim` and `linear`                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `objective`    | the value of what the method minimises or maximises at its iterate: a loss, a penalised likelihood, a deviance, a cost                   | `loss`, `objective`, `cost`, `primal`, `deviance`, `incumbent`, `criterion`, `solver/objective`, `ls/phi`         |
+| `stationarity` | how far the iterate is from a stationary point by the method's first-order stop test; not a constraint violation or a duality gap        | `gradNorm`, `gradient`, `projectedGradNorm`, `projectedGradient`, `kkt`, `optimality`, `violation` (SMO, dual CD) |
+| `step`         | the size of the step the method takes: the length of the accepted step, or what the method calls its step size                           | `step`, `alpha`, `stepSize`, `solver/step`                                                                        |
+| `change`       | how much the iterate, or the objective, changed since the previous step, as the stop test of a fixed-point or coordinate method reads it | `change`, `maxUpdate`, `maxChange`, `update`                                                                      |
+| `evaluations`  | how many evaluations of the objective (or of its gradient) the run has used so far                                                       | `nfev`, `evaluations`                                                                                             |
+| `evidence`     | the log evidence (the log marginal likelihood, or a bound on it) of the model given the data seen                                        | `logEvidence`, `evidence/logEvidence`, `blr/log-evidence`                                                         |
+
+The rules for a tag:
+- It is given only where the metric is exactly the quantity. Close is not enough: a smooth part of the objective (`smoothLoss`), the
+  best value so far (`best`), the mean over a population, a bound or a duality gap (`gap`, `dual`, `bound`), a constraint violation
+  (`violation` of a penalty method, `maxcv`), a residual of a splitting method (`primalResidual`), a trust radius or a mesh
+  that a method reports beside its own `step`, a learning rate (`lr`), the loss of one round of an online learner and its cumulative sum, and a count of anything but evaluations
+  (`trials`, `innerSteps`) have none. The feasibility and duality measures differ from method to method, so they have no quantity.
+- A metric has at most one. A schema may have more than one name for a quantity when each is exactly it (a least-squares `cost`
+  and the `loss` with the same value, `gradNorm` and `projectedGradNorm`, `step` and `alpha`). The names come in declaration order:
+  in the vector family the shared ones (`loss`, `gradNorm`, `step`, `nfev`) first and the method's own after; for a model on the solver
+  slot the model's own metrics first and the slot's `gradNorm` and `step` after. A reader that wants one name takes the first, and
+  one that wants the stop test of a bounded method looks at the last `stationarity` name.
+- `stationarity` is a family of measures, not one norm, and the description of the metric says which. `gradNorm` is the infinity norm in
+  the vector family (`vectorSchema`) and the Euclidean norm on the solver slot (`slotAlgorithm`), in `loggedSolver` and in `minimizer`;
+  the `gradient` of the likelihood models is the largest entry (infinity norm); the projected measures are infinity norms of the
+  projected gradient; `kkt` and `optimality` are the largest violation of the optimality conditions. Comparing two methods by
+  `stationarity` compares their stop tests, not their norms.
+- The tag does not give a direction. The conformance sketch (optim-linear.md, section 7, rule R2) will require one on every
+  `objective` and `stationarity` metric; 19 of the tagged ones in `optim` and `linear` have none yet (listed in optim-linear.md, under
+  O-F02).
 
 ## 3. How an inventory is made
 
@@ -174,5 +213,7 @@ cite the item it fails.
 
 ## 5. Status
 
-Pilot written 2026-12-15 (read-only: no source, test, fixture or configuration changed). Nothing here is committed. The decisions
-the pilot needs from the owner are listed in optim-linear.md, section 8.
+Pilot written 2026-12-15 (read-only: no source, test, fixture or configuration changed). The decisions
+the pilot needs from the owner are listed in optim-linear.md, section 8. Since then O-F01 (the reason on the end event) and O-F02 (the
+quantity tag of section 2.8, by tag and not by rename) are implemented for `optim` and `linear`; their status is under each finding in
+optim-linear.md, section 6.

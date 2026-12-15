@@ -13,7 +13,7 @@ Part of [optim](../optim.md).
 - function `cagrad`: CAGrad: the direction maximising the worst task's improvement near the average gradient. `src/lib/optim/multitask.ts:204` `omai-engine/optim`
 - function `coinBettingRegretBound`: Regret bound of the KT coin-betting learner. `src/lib/optim/coin-betting.ts:110` `omai-engine/optim`
 - function `combineGradients`: Combine several task gradients by a named rule. `src/lib/optim/multitask.ts:261` `omai-engine/optim`
-- function `convolutionalDictionaryLearning`: Learn filters and sparse activation maps from a signal. `src/lib/optim/convolutional-sparse.ts:741` `omai-engine/optim`
+- function `convolutionalDictionaryLearning`: Learn filters and sparse activation maps from a signal. `src/lib/optim/convolutional-sparse.ts:748` `omai-engine/optim`
 - function `convolutionalSparseCode`: Sparse activations of known filters in a signal: where does each occur? `src/lib/optim/convolutional-sparse.ts:298` `omai-engine/optim`
 - function `convolutionalSynthesis`: Sum of filters convolved with sparse activation maps: the signal they make. `src/lib/optim/convolutional-sparse.ts:144` `omai-engine/optim`
 - function `fista`: Accelerated proximal gradient for composite objectives. `src/lib/optim/splitting.ts:256` `omai-engine/optim`
@@ -35,7 +35,7 @@ Part of [optim](../optim.md).
 - function `scaleByMuon`: Muon scaling: momentum orthogonalised by Newton-Schulz. `src/lib/optim/orthogonalised.ts:134` `omai-engine/optim`
 - function `scaleByTree`: Scale each leaf of the updates by its own number. `src/lib/optim/transform.ts:158` `omai-engine/optim`
 - function `sgd`: SGD with momentum, Nesterov and weight decay. `src/lib/optim/first-order.ts:70` `omai-engine/optim`
-- function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:492` `omai-engine/optim`
+- function `sinkhorn`: Entropic optimal transport by Sinkhorn iterations. `src/lib/optim/transport.ts:496` `omai-engine/optim`
 - function `slicedWasserstein`: Sliced Wasserstein distance with explicit projections; always the p-th root. `src/lib/optim/wasserstein.ts:158` `omai-engine/optim`
 - function `uncertaintyWeights`: Uncertainty weighting of task losses with learned log-variances. `src/lib/optim/multitask.ts:345` `omai-engine/optim`
 - function `warmupStableDecay`: Warmup-stable-decay learning-rate schedule with a linear, sqrt or cosine cooldown. `src/lib/optim/schedules.ts:384` `omai-engine/optim`
@@ -52,7 +52,7 @@ Part of [optim](../optim.md).
 - algorithm `coinBetting`: Parameter-free online learner by coin betting (KT bettor, no step size). `src/lib/optim/coin-betting.ts:61` `omai-engine/optim`
 - algorithm `conicBarrierAlgorithm`: Barrier method for conic programs. `src/lib/optim/conic.ts:296` `omai-engine/optim`
 - algorithm `consensusAdmmAlgorithm`: Consensus ADMM. `src/lib/optim/admm.ts:412` `omai-engine/optim`
-- algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:577` `omai-engine/optim`
+- algorithm `convolutionalDictionaryLearningAlgorithm`: Learn shift-invariant filters and their sparse activations from one signal. `src/lib/optim/convolutional-sparse.ts:584` `omai-engine/optim`
 - algorithm `convolutionalSparseCodeAlgorithm`: Convolutional lasso over filters by proximal gradient, FISTA or ISTA. `src/lib/optim/convolutional-sparse.ts:213` `omai-engine/optim`
 - algorithm `cosampAlgorithm`: CoSaMP sparse recovery. `src/lib/optim/sparse.ts:381` `omai-engine/optim`
 - algorithm `emdAlgorithm`: Exact optimal transport between histograms. `src/lib/optim/transport.ts:191` `omai-engine/optim`
@@ -88,7 +88,7 @@ Part of [optim](../optim.md).
 - algorithm `sagaAlgorithm`: SAGA variance-reduced gradient. `src/lib/optim/variance-reduced.ts:308` `omai-engine/optim`
 - algorithm `simplexAlgorithm`: Two-phase simplex method. `src/lib/optim/lp-simplex.ts:101` `omai-engine/optim`
 - algorithm `sinkhornBarycenterAlgorithm`: Entropic Wasserstein barycentre. `src/lib/optim/wasserstein.ts:217` `omai-engine/optim`
-- algorithm `sinkhornUnbalancedAlgorithm`: Unbalanced entropic optimal transport. `src/lib/optim/transport.ts:598` `omai-engine/optim`
+- algorithm `sinkhornUnbalancedAlgorithm`: Unbalanced entropic optimal transport. `src/lib/optim/transport.ts:602` `omai-engine/optim`
 - algorithm `smoAlgorithm`: Sequential minimal optimisation for SVMs. `src/lib/optim/smo.ts:137` `omai-engine/optim`
 - algorithm `svrgAlgorithm`: SVRG variance-reduced gradient. `src/lib/optim/variance-reduced.ts:402` `omai-engine/optim`
 - algorithm `tv2dAlgorithm`: Two-dimensional total-variation denoising. `src/lib/optim/total-variation.ts:274` `omai-engine/optim`

@@ -162,7 +162,7 @@ function lmOn(res: FlatResiduals, options: LevenbergMarquardtOptions): Algorithm
     config: configOf({ ...options, ftol, xtol, gradTol: gtol }),
     schema: vectorSchema({
       metrics: {
-        cost: { description: 'half the sum of squared residuals' },
+        cost: { description: 'half the sum of squared residuals', quantity: 'objective' },
         delta: { description: 'trust radius on the scaled step' },
         par: { description: 'Levenberg-Marquardt parameter' },
         ratio: { description: 'actual over predicted reduction of the last trial' },
