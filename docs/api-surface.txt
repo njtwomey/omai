@@ -27,7 +27,7 @@ omai-engine/embedding	74	d037776f33d6
 omai-engine/ensembles	151	7f1327d40614
 omai-engine/environments	277	587078ebd86f
 omai-engine/explain	420	71f0642af6a9
-omai-engine/exposition	317	1394749eeb78
+omai-engine/exposition	318	b526e4d26117
 omai-engine/fairness	201	a880db9b6b90
 omai-engine/fields	117	c5cfdddb8334
 omai-engine/foundations	360	ba6e6ecf1cfd
@@ -123,10 +123,10 @@ omai-render/gym	6	32b6352a0038
 omai-render/layout	37	9aaaf0fb6fd0
 omai-render/maths	31	2b97ac8b7d26
 omai-render/producer	55	9df8c1e8c529
-omai-render/react	561	657c28423083
+omai-render/react	561	dfe76ab6ca56
 omai-render/structures	25	8a36eafae87f
 omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
-omai-render/trace	21	4dae0ac972d4
+omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22468	3b5acf909d80
+total	22470	6eab6caee507

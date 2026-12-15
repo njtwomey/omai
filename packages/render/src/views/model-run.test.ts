@@ -205,6 +205,122 @@ describe('the glyphs and the scene', () => {
   })
 })
 
+describe('the convergence series by quantity', () => {
+  const tagged = (
+    metrics: Record<string, { quantity?: string; direction?: string }>,
+  ): { type: string; runId: string; channels: never } =>
+    ({
+      type: 'run',
+      runId: 'r',
+      channels: { metrics: Object.fromEntries(Object.entries(metrics).map(([k, v]) => [k, { description: k, ...v }])) },
+    }) as never
+  const metrics = (
+    name: string,
+    f: (t: number) => number,
+  ): { type: string; step: number; name: string; value: number }[] =>
+    [0, 1, 2, 3, 4].map((t) => ({ type: 'metric', step: t, name, value: f(t) }))
+  const titles = (o: unknown): string[] => ((o as { title: { text: string }[] }).title ?? []).map((t) => t.text)
+  const axes = (o: unknown): string[] => ((o as { yAxis: { type: string }[] }).yAxis ?? []).map((a) => a.type)
+
+  it('draws what the schema tags as the objective, the stationarity and the change, whatever the method called them', () => {
+    const events = [
+      tagged({
+        loss: { quantity: 'objective', direction: 'lower' },
+        gradNorm: { quantity: 'stationarity' },
+        maxUpdate: { quantity: 'change' },
+        lr: {},
+      }),
+      ...metrics('loss', (t) => 10 / (t + 1)),
+      ...metrics('gradNorm', (t) => 10 ** -t),
+      ...metrics('maxUpdate', (t) => 1 / (t + 1)),
+      ...metrics('lr', () => 0.1),
+      { type: 'message', step: 2, kind: 'marginals', payload: { a: { family: 'gaussian', mean: 0, variance: 1 } } },
+    ]
+    const r = modelRunFromTape(pair, { run: { events } })
+    const o = modelRunConvergence(r, 2)
+    expect(titles(o)).toEqual(['loss (objective)', 'gradNorm (stationarity)', 'maxUpdate (change)'])
+    // The stationarity spans decades, so its axis is a log axis; the loss and the change are on their own linear scales.
+    expect(axes(o)).toEqual(['value', 'log', 'value'])
+    expect(modelRunStatus(r, 2)).toBe('step 2 · running · maxUpdate 0.333')
+  })
+
+  it('names the series by what the method called it: a cost, a deviance, a log evidence', () => {
+    for (const [name, quantity, title] of [
+      ['cost', 'objective', 'cost (objective)'],
+      ['deviance', 'objective', 'deviance (objective)'],
+      ['logEvidence', 'evidence', 'log evidence'],
+    ] as const) {
+      const r = modelRunFromTape(pair, {
+        run: { events: [tagged({ [name]: { quantity } }), ...metrics(name, (t) => -10 + t)] },
+      })
+      expect(titles(modelRunConvergence(r))).toEqual([title])
+    }
+  })
+
+  it('keeps one panel for two names of the same quantity, and the objective, stationarity and change before the rest', () => {
+    const events = [
+      tagged({
+        'solver/loss': { quantity: 'objective' },
+        'solver/cost': { quantity: 'objective' },
+        'solver/gradNorm': { quantity: 'stationarity' },
+        'solver/step': { quantity: 'step' },
+      }),
+      ...metrics('solver/cost', (t) => 5 - t),
+      ...metrics('solver/loss', (t) => 5 - t),
+      ...metrics('solver/gradNorm', (t) => 1 / (t + 1)),
+      ...metrics('solver/step', () => 0.5),
+    ]
+    const r = modelRunFromTape(pair, { run: { events } })
+    expect(titles(modelRunConvergence(r))).toEqual(['solver/cost (objective)', 'solver/gradNorm (stationarity)'])
+  })
+
+  it('draws a series of the documented names that is tagged under its own label, and the first three of four quantities', () => {
+    const series = (name: string, label: string, quantity?: 'objective' | 'stationarity' | 'change' | 'evidence') => ({
+      name,
+      label,
+      steps: [1, 2],
+      values: [2, 1],
+      ...(quantity === undefined ? {} : { quantity }),
+    })
+    const r = modelRun({
+      structure: pair,
+      status: 'running',
+      steps: [],
+      series: [
+        series('evidence', 'log evidence estimate', 'evidence'),
+        series('change', 'largest change of a belief', 'change'),
+        series('gradNorm', 'gradient norm', 'stationarity'),
+        series('loss', 'loss', 'objective'),
+      ],
+    })
+    expect(titles(modelRunConvergence(r))).toEqual([
+      'loss (objective)',
+      'gradient norm (stationarity)',
+      'largest change of a belief',
+    ])
+  })
+
+  it('draws a tape with no tags as it always did: the six names, in the order of the record, and not a loss', () => {
+    const events = [
+      ...metrics('mp/evidence', (t) => -5 + t),
+      ...metrics('mp/change', (t) => 10 ** -t),
+      ...metrics('mp/loss', (t) => 3 - t),
+      { type: 'message', step: 2, kind: 'mp/marginals', payload: { a: { family: 'gaussian', mean: 0, variance: 1 } } },
+    ]
+    const r = modelRunFromTape(pair, { run: { events } })
+    expect(r.series.map((s) => [s.name, s.quantity])).toEqual([
+      ['evidence', undefined],
+      ['change', undefined],
+    ])
+    const o = modelRunConvergence(r, 2)
+    expect(titles(o)).toEqual(['log evidence estimate', 'largest change of a belief'])
+    expect(axes(o)).toEqual(['value', 'log'])
+    expect(modelRunStatus(r, 2)).toBe('step 2 · running · evidence -3 · change 0.01')
+    const lossOnly = modelRunFromTape(pair, { run: { events: metrics('loss', (t) => 3 - t) } })
+    expect(modelRunConvergence(lossOnly)).toBeUndefined()
+  })
+})
+
 describe('on a real run', () => {
   const graph = compileGraph(
     {

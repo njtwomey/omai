@@ -1,6 +1,6 @@
 // Inference on a model graph: the record's checks, the readers of real tapes (message passing, a sampler, anytime
 // snapshots), the natural parameters of a message as words, and the diagnostics of chains.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { MODELS } from '../../testing/probprog.ts'
 import {
   compileGraph,
@@ -16,9 +16,9 @@ import { nutsMethod } from '../probprog/inference/nuts-method.ts'
 import * as d from '../probprog/model/dists/index.ts'
 import { defineModel, toStructure } from '../probprog/model/index.ts'
 import { structure } from '../scene/index.ts'
-import { Log, session } from '../trace/index.ts'
+import { channels, Log, type MetricQuantity, metricsOfQuantity, type RunEvent, session } from '../trace/index.ts'
 import { chainDiagnostics, chainsFromTape, chainTable, rankCounts } from './chain-diagnostics.ts'
-import { modelRun, modelRunAt, thinModelRun } from './model-run.ts'
+import { modelRun, modelRunAt, type SeriesQuantity, thinModelRun } from './model-run.ts'
 import { describeMessage, modelRunFromTape, nodeStateOf, nodeStatesOfRows } from './model-run-tape.ts'
 
 const graph = compileGraph(
@@ -304,6 +304,139 @@ describe('modelRunFromTape: message passing', () => {
     const r = modelRunFromTape(st, { run: { events } }, { maxSteps: 10 })
     expect(r.steps.length).toBeLessThanOrEqual(11)
     expect(r.steps.at(-1)?.step).toBe(99)
+  })
+})
+
+describe('modelRunFromTape: quantities', () => {
+  const st = structure('model-graph', [{ id: 'x', label: 'x', role: 'latent' }], [])
+  const runEvent = (channels: Record<string, unknown>): { type: string; runId: string; channels: never } =>
+    ({ type: 'run', runId: 'r', channels }) as never
+  const metric = (
+    name: string,
+    step: number,
+    value: number,
+  ): { type: string; step: number; name: string; value: number } => ({
+    type: 'metric',
+    step,
+    name,
+    value,
+  })
+
+  it('reads a metric tagged with a quantity as a series, whatever its name, and says which quantity it is', () => {
+    const events = [
+      runEvent({
+        metrics: {
+          cost: { description: 'the cost', direction: 'lower', quantity: 'objective' },
+          gradNorm: { description: 'the gradient', quantity: 'stationarity' },
+          lr: { description: 'the learning rate' },
+        },
+      }),
+      metric('cost', 0, 3),
+      metric('cost', 1, 2),
+      metric('gradNorm', 0, 1),
+      metric('gradNorm', 1, 0.1),
+      metric('lr', 0, 0.5),
+    ]
+    const r = modelRunFromTape(st, { run: { events } })
+    expect(r.series.map((s) => [s.name, s.quantity])).toEqual([
+      ['cost', 'objective'],
+      ['gradNorm', 'stationarity'],
+    ])
+    expect(r.series[0]).toMatchObject({ label: 'cost', steps: [0, 1], values: [3, 2] })
+  })
+
+  it('stamps the quantity on a documented series that the schema tags, and leaves an untagged tape as it was', () => {
+    const tagged = modelRunFromTape(st, {
+      run: {
+        events: [
+          runEvent({ metrics: { 'mp/change': { description: 'largest change', quantity: 'change' } } }),
+          { type: 'metric', step: 1, name: 'mp/change', value: 0.5 },
+          {
+            type: 'message',
+            step: 1,
+            kind: 'mp/marginals',
+            payload: { x: { family: 'gaussian', mean: 0, variance: 1 } },
+          },
+        ],
+      },
+    })
+    expect(tagged.series).toEqual([
+      {
+        name: 'change',
+        label: 'largest change of a belief',
+        steps: [1],
+        values: [0.5],
+        direction: 'lower',
+        quantity: 'change',
+      },
+    ])
+    const old = modelRunFromTape(st, {
+      run: {
+        events: [
+          runEvent({}),
+          { type: 'metric', step: 1, name: 'mp/change', value: 0.5 },
+          metric('loss', 1, 2),
+          {
+            type: 'message',
+            step: 1,
+            kind: 'mp/marginals',
+            payload: { x: { family: 'gaussian', mean: 0, variance: 1 } },
+          },
+        ],
+      },
+    })
+    expect(old.series).toEqual([
+      { name: 'change', label: 'largest change of a belief', steps: [1], values: [0.5], direction: 'lower' },
+    ])
+  })
+
+  it('reads the quantities as the trace does: the same names for each quantity, and the same closed set of them', () => {
+    expectTypeOf<SeriesQuantity>().toEqualTypeOf<MetricQuantity>()
+    const schema = channels({
+      metrics: {
+        loss: { description: 'the loss', quantity: 'objective' },
+        cost: { description: 'the cost', quantity: 'objective' },
+        gradNorm: { description: 'the gradient', quantity: 'stationarity' },
+        maxUpdate: { description: 'the update', quantity: 'change' },
+        logEvidence: { description: 'the evidence', quantity: 'evidence' },
+        lr: { description: 'the rate' },
+      },
+    })
+    const run = {
+      type: 'run',
+      runId: 'r',
+      name: 'm',
+      seed: 0,
+      version: '1',
+      config: {},
+      channels: schema,
+    } as unknown as RunEvent
+    const events = [
+      run,
+      ...['loss', 'cost', 'gradNorm', 'maxUpdate', 'logEvidence', 'lr'].map((name) => metric(name, 0, 1)),
+    ]
+    const r = modelRunFromTape(st, { run: { events } })
+    for (const q of ['objective', 'stationarity', 'change', 'evidence'] as const)
+      expect(r.series.filter((s) => s.quantity === q).map((s) => s.name)).toEqual(metricsOfQuantity(run, q))
+    expect(r.series.some((s) => s.name === 'lr')).toBe(false)
+  })
+
+  it('reads the tagged metrics of the root run only, under the prefix of the tape', () => {
+    const events = [
+      runEvent({ metrics: { 'mp/loss': { description: 'the loss', quantity: 'objective' } } }),
+      {
+        type: 'run',
+        runId: 'inner',
+        parent: 'r',
+        channels: { metrics: { 'mp/inner': { description: 'x', quantity: 'objective' } } },
+      },
+      { type: 'metric', step: 1, name: 'mp/loss', value: 2 },
+      { type: 'metric', step: 1, name: 'mp/inner', value: 5 },
+      { type: 'metric', step: 1, name: 'other/loss', value: 7 },
+      { type: 'message', step: 1, kind: 'mp/marginals', payload: { x: { family: 'gaussian', mean: 0, variance: 1 } } },
+    ]
+    const r = modelRunFromTape(st, { run: { events } })
+    expect(r.series.map((s) => [s.name, s.quantity])).toEqual([['loss', 'objective']])
   })
 })
 

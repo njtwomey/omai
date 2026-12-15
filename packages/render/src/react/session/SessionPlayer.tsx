@@ -10,11 +10,14 @@
  * pressed; a reset of the page's controls when the page offers one. Over a comparison every verb acts on all the
  * variants, the cursor is shared and the stamp shows the head of the slowest. Given `pageExport`, an export menu sits in
  * the status row (the page as PNG or SVG, a recording as GIF or WebM, the tape as JSON in and out); a session computed
- * in a worker is told where the cursor stands, and its failures are shown.
+ * in a worker is told where the cursor stands, and its failures are shown. Once the run has ended, the reason its end
+ * event gave (why it stopped, in words) is the stamp's tooltip and a muted line in the status row; a run that gave none
+ * shows nothing more than before.
  */
 
 import type { Config } from 'omai-engine/trace'
 import { type MutableRefObject, type ReactElement, useEffect, useMemo, useRef, useState } from 'react'
+import { endReasonOf } from '../../trace/tables.ts'
 import { useActive } from '../active.tsx'
 import { type ControlSize, controlSizes, cx } from '../controls/classes.ts'
 import { Player } from '../Player.tsx'
@@ -362,6 +365,19 @@ export function SessionPlayer<S, C extends Config>(props: {
     const distinct = [...new Set(statuses)]
     return distinct.length === 1 ? `${distinct[0]}` : variants.map((v, i) => `${v.label} ${statuses[i]}`).join(', ')
   }
+  // Why the run ended, in the words of its end event, where the status says it ended: the one reason the variants share, or
+  // each variant's by its label.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tape changes with the version
+  const reason = useMemo(() => {
+    if (!live.done || live.held || live.error !== undefined) return undefined
+    const reasons = variants.map((v) => endReasonOf(v.live.session.run()))
+    const distinct = [...new Set(reasons)]
+    const words =
+      distinct.length === 1
+        ? distinct[0]
+        : variants.flatMap((v, i) => (reasons[i] === undefined ? [] : [`${v.label}: ${reasons[i]}`])).join('; ')
+    return words === '' ? undefined : words
+  }, [first, live.version, live.done, live.held, live.error, variants.length])
   const where = live.producer?.kind === 'worker' ? ' · in a worker' : ''
   const status =
     live.error !== undefined
@@ -383,6 +399,7 @@ export function SessionPlayer<S, C extends Config>(props: {
       <Player
         controller={controller}
         stamp={(f) => `step ${f} of ${head}${status}${where}`}
+        {...(reason === undefined ? {} : { stampTitle: reason })}
         fpsChoices={RATES}
         {...(props.size === undefined ? {} : { size: props.size })}
       />
@@ -396,6 +413,7 @@ export function SessionPlayer<S, C extends Config>(props: {
               {Math.max(0, head - viewed)} steps ahead
             </span>
           ) : null}
+          {reason === undefined ? null : <span>{reason}</span>}
           {live.producer?.fallback === undefined ? null : <span>main thread: {live.producer.fallback}</span>}
           {props.pageExport === undefined ? null : (
             <SessionExport live={live} at={at} onScrub={onScrub} {...props.pageExport} />
