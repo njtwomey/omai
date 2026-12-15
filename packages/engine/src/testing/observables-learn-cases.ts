@@ -554,7 +554,18 @@ export const cases: readonly ObservableCase[] = [
   ),
   estimatorCase('simpleImputer', () => Pre.simpleImputer(), { x: xMissing }, { plain: plainFit }),
   estimatorCase('knnImputer', () => Pre.knnImputer({ nNeighbors: 3 }), { x: xMissing }, { plain: plainFit }),
-  estimatorCase('iterativeImputer', () => Pre.iterativeImputer({ maxIter: 3 }), { x: xMissing }, { plain: plainFit }),
+  estimatorCase(
+    'iterativeImputer',
+    () => Pre.iterativeImputer({ maxIter: 3 }),
+    { x: xMissing },
+    {
+      plain: plainFit,
+      skip: {
+        'R3.objective':
+          'a round of regressions, one per feature: it minimises nothing as a whole, its stop is the change',
+      },
+    },
+  ),
   estimatorCase('missingIndicator', () => Pre.missingIndicator(), { x: xMissing }, { plain: plainFit }),
   // resamplers: they change the rows, and have fitResample instead of fit
   resamplerCase('smoten', () => Pre.smoten({ kNeighbors: 2 }), { x: xDiscrete, y: yImbalanced }),

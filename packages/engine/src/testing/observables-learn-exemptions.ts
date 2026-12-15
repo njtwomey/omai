@@ -100,7 +100,6 @@ export const exemptions: ObservableExemptions = {
         's3vm',
         'labelPropagation',
         'labelSpreading',
-        'iterativeImputer',
         'positionBasedAlgorithm',
         'dbnAlgorithm',
         'modelInversionAlgorithm',
@@ -109,7 +108,7 @@ export const exemptions: ObservableExemptions = {
     {
       rule: 'R3.stop',
       why: 'L-F06: no metric carries the quantity stationarity or change (O-F02)',
-      cases: ['s3vm', 'iterativeImputer', 'positionBasedAlgorithm', 'dbnAlgorithm'],
+      cases: ['s3vm', 'positionBasedAlgorithm', 'dbnAlgorithm'],
     },
     {
       rule: 'R4.end',
