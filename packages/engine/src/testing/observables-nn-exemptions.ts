@@ -99,23 +99,6 @@ export const exemptions: ObservableExemptions = {
         'speculativeAlgorithm',
       ],
     },
-    {
-      rule: 'R7.failure',
-      why: 'day one: the failure fixture does not end diverged or failed with a reason (O-F08)',
-      cases: [
-        'alternatingAlgorithm',
-        'criticAlgorithm',
-        'metaLearnAlgorithm',
-        'truncatedBpttAlgorithm',
-        'pgdAlgorithm',
-        'carliniWagnerAlgorithm',
-        'deepFoolAlgorithm',
-        'squareAlgorithm',
-        'gptqAlgorithm',
-        'awqAlgorithm',
-        'swagAlgorithm',
-      ],
-    },
   ],
   floors: [
     ['fitAlgorithm', 0, 0, 0, 0],
