@@ -11,12 +11,13 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { categorical } from '../dists/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
+  type Chain,
+  type ClassifierAnswers,
   encodeLabels,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   type MatrixView,
   matrixView,
+  observable,
   sampleWeightsOf,
   withDefaultScore,
 } from '../learn/index.ts'
@@ -50,8 +51,16 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { type Algorithm, Log } from '../trace/index.ts'
+import type { Algorithm } from '../trace/index.ts'
+import { outputsChain } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
+import {
+  CLASS_SCORE_PREDICT,
+  type ClassScorePredictChannels,
+  type LinearClassifier,
+  MULTINOMIAL_FIT,
+  type MultinomialFitChannels,
+} from './channels.ts'
 import { waldTable } from './inference.ts'
 
 /** A multinomial problem: features, class indices, weights and the number of classes. */
@@ -445,6 +454,34 @@ function tableOf(p: MultinomialParams, h: MultinomialHyper): CoefficientTable {
   return waldTable(names, estimates, cov)
 }
 
+/** The query chain of multinomial regression: the logit of every class, the probabilities and the chosen class. */
+function multinomialChain(p: MultinomialParams): Chain<ClassifierAnswers, ClassScorePredictChannels> {
+  const C = p.classes.length
+  const linear = outputsChain(p.coef, p.intercept, 'multinomial', false, 'query/score')
+  return (x, step) => {
+    const { channels } = linear(x, step)
+    const score = channels['query/score']
+    const proba = step('proba', (): Tensor => {
+      const logits = score().data as Float64Array
+      return fromStorage(softmaxRows(logits, C), [logits.length / C, C], 'float64')
+    })
+    const predicted = step('predicted', (): Tensor => {
+      const logits = score().data as Float64Array
+      const n = logits.length / C
+      return fromStorage(
+        Float64Array.from({ length: n }, (_, i) => {
+          let best = 0
+          for (let c = 1; c < C; c++) if ((logits[i * C + c] ?? 0) > (logits[i * C + best] ?? 0)) best = c
+          return p.classes[best] ?? Number.NaN
+        }),
+        [n],
+        'float64',
+      )
+    })
+    return { answers: { predicted, proba }, channels }
+  }
+}
+
 /**
  * Multinomial logistic regression (softmax regression; statsmodels' `MNLogit`, scikit-learn's multinomial
  * `LogisticRegression`): class probabilities `softmax(x W + b)` for unordered classes. Unpenalised, the first class is
@@ -467,8 +504,24 @@ function tableOf(p: MultinomialParams, h: MultinomialHyper): CoefficientTable {
  */
 export function multinomial(
   hyper: Partial<MultinomialHyper> = {},
-): IterativeEstimator<MultinomialHyper, MultinomialState, MultinomialParams, MultinomialVerbs> {
-  return iterative<MultinomialHyper, MultinomialState, MultinomialParams, MultinomialVerbs>(
+): LinearClassifier<
+  MultinomialHyper,
+  MultinomialState,
+  MultinomialParams,
+  MultinomialVerbs,
+  MultinomialFitChannels,
+  ClassScorePredictChannels
+> {
+  return observable<
+    MultinomialHyper,
+    MultinomialState,
+    MultinomialParams,
+    MultinomialVerbs,
+    never,
+    ClassifierAnswers,
+    MultinomialFitChannels,
+    ClassScorePredictChannels
+  >(
     {
       name: 'multinomial',
       kind: 'classifier',
@@ -482,46 +535,18 @@ export function multinomial(
         const { problem, classes } = multinomialProblemOf(data, 'multinomial')
         return paramsOf(problem, classes, h, s)
       },
-      verbs: (p) => {
-        const C = p.classes.length
+      channels: { fit: MULTINOMIAL_FIT, predict: CLASS_SCORE_PREDICT },
+      chain: (p) => multinomialChain(p),
+      verbs: (p, _h, chain) => {
         const d = p.coef[0]?.length ?? 0
-        const logits = (x: TensorLike): Float64Array => {
-          const m = matrixView(x, 'multinomial', { nFeatures: d })
-          const out = new Float64Array(m.n * C)
-          for (let i = 0; i < m.n; i++)
-            for (let c = 0; c < C; c++) {
-              let t = p.intercept[c] ?? 0
-              for (let k = 0; k < d; k++) t += (m.data[i * d + k] ?? 0) * (p.coef[c]?.[k] ?? 0)
-              out[i * C + c] = t
-            }
-          return out
-        }
-        const proba = (x: TensorLike): Tensor => {
-          const l = logits(x)
-          return fromStorage(softmaxRows(l, C), [l.length / C, C], 'float64')
-        }
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
         const base = {
           classes: p.classes,
           nFeaturesIn: d,
           predictProba: proba,
-          decisionFunction: (x: TensorLike): Tensor => {
-            const l = logits(x)
-            return fromStorage(l, [l.length / C, C], 'float64')
-          },
+          decisionFunction: (x: TensorLike): Tensor => chain(x).channels['query/score'](),
           predictDistribution: (x: TensorLike): ReturnType<typeof categorical> => categorical({ probs: proba(x) }),
-          predict: (x: TensorLike): Tensor => {
-            const l = logits(x)
-            const n = l.length / C
-            return fromStorage(
-              Float64Array.from({ length: n }, (_, i) => {
-                let best = 0
-                for (let c = 1; c < C; c++) if ((l[i * C + c] ?? 0) > (l[i * C + best] ?? 0)) best = c
-                return p.classes[best] ?? Number.NaN
-              }),
-              [n],
-              'float64',
-            )
-          },
+          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
           featureImportances: Array.from({ length: d }, (_, k) =>
             p.coef.reduce((a, row) => a + Math.abs(row[k] ?? 0), 0),
           ),
@@ -532,7 +557,6 @@ export function multinomial(
         const { problem, classes } = multinomialProblemOf(data, 'multinomial')
         return [tableOf(paramsOf(problem, classes, h, s), h)]
       },
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log(), 'solver/coefficients': Log({ detail: 'full' }) },
     },
     { ...MULTINOMIAL_DEFAULTS, ...hyper },
   )

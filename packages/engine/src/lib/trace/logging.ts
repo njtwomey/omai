@@ -20,6 +20,7 @@ import {
 import type { TensorRole, TraceEvent } from './events.ts'
 import { summarise } from './summaries.ts'
 import { type TapContext, tapContext } from './taps.ts'
+import { type Span, spans, untimed } from './timing.ts'
 import type { Recorder, RunHandle, Tracer } from './tracer.ts'
 
 /** Whether a path is due at a step, by its subscription's schedule; counts events and the paths that wait on them. */
@@ -146,6 +147,11 @@ export interface LogContext<K extends string = string> {
   emit(path: Concrete<K>, context?: Json): void
   /** A tap context whose names go under `prefix` (`model/activations`), enabled only when something there is due. */
   taps(prefix: Path): TapContext
+  /**
+   * Run `compute` now, timed as `label` on the `timing` path when this run is timed and the step is due: a finer span
+   * inside a step. Otherwise it only runs.
+   */
+  readonly span: Span
 }
 
 type Kind = 'scalar' | 'tensor' | 'message' | 'frame' | 'derived' | 'event' | undefined
@@ -194,7 +200,7 @@ export function logContext<S>(
   resolved: Resolved<S>,
   sched: Scheduler<S>,
   t: number,
-  control: { stop(reason: string): void },
+  control: { stop(reason: string): void; readonly clock?: () => number },
 ): LogContext {
   const enabled = run.enabled
   // `wants` is a question, and an algorithm shared by methods may ask about a path only some of them have (CHAID's
@@ -220,11 +226,18 @@ export function logContext<S>(
     const hooks: readonly Hook[] | undefined = resolved.hooks.get(path)
     if (hooks !== undefined) for (const hook of hooks) hook({ t, path, context, run, log, stop: control.stop })
   }
+  const { clock } = control
+  const span: Span =
+    clock === undefined
+      ? untimed
+      : <T>(label: string, compute: () => T): T =>
+          wants('timing') ? spans(clock, (record) => put('timing', record))(label, compute) : compute()
   return {
     enabled,
     wants,
     log,
     emit,
+    span,
     taps: (prefix) => {
       const under = `${prefix}/`
       const live =
@@ -266,6 +279,7 @@ export function defaultLogContext(run: RunHandle, t: number): LogContext {
   return {
     enabled: run.enabled,
     wants,
+    span: untimed,
     log: (path, value) => {
       if (run.enabled) emitValue(run, t, path, undefined, 'output', value)
     },

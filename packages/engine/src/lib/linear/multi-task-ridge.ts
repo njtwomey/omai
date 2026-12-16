@@ -10,7 +10,16 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  type NoChannels,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
+  targetVector,
+} from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { solve } from '../numerics/linalg/index.ts'
 import {
@@ -52,7 +61,7 @@ import {
   type Value,
   zeros,
 } from '../tensor/index.ts'
-import { Log } from '../trace/index.ts'
+import { LINEAR_PREDICT, type LinearPredictChannels, MULTI_TASK_RIDGE_FIT, type SlotFitChannels } from './channels.ts'
 
 /** Rows of several tasks: `task[i]` is the task (any number) of row `i`. */
 export interface TaskData extends LearnData {
@@ -308,6 +317,55 @@ function paramsOf(design: TaskDesign, shared: Value, deviations: Value): MultiTa
 }
 
 /**
+ * The query chain of multi-task ridge. The options of a query are the task of each row (one label is every row's); with
+ * none, the shared coefficients answer.
+ */
+function taskChain(p: MultiTaskRidgeParams, who: string): Chain<RegressorAnswers, LinearPredictChannels, TensorLike> {
+  const d = p.nFeaturesIn
+  const coef = fromStorage(Float64Array.from(p.coef.flat()), [p.tasks.length, d], 'float64')
+  const intercepts = fromStorage(Float64Array.from(p.intercepts), [p.tasks.length], 'float64')
+  const shared = fromStorage(Float64Array.from(p.shared), [d], 'float64')
+  const position = new Map(p.tasks.map((id, i) => [id, i]))
+  return (x, step, task) => {
+    const rows = step('design', () => {
+      const m = matrixView(x, who, { nFeatures: d })
+      return fromStorage(m.data, [m.n, d], 'float64') as Tensor<'float64'>
+    })
+    /** The row of the coefficients each query reads, or nothing for the shared ones. */
+    const tasks = step('tasks', (): number[] | undefined => {
+      if (task === undefined) return undefined
+      const n = rows().shape[0] ?? 0
+      const ids = Array.from(toFlat(asTensor(task)))
+      const each = ids.length === 1 ? Array.from({ length: n }, () => ids[0] ?? 0) : ids
+      if (each.length !== n) throw new OmaiError('shape', `${who}: ${each.length} task labels for ${n} rows`)
+      return each.map((id) => {
+        const i = position.get(id)
+        if (i === undefined) throw new OmaiError('value', `${who}: task ${id} was not seen in training`)
+        return i
+      })
+    })
+    const score = step('predicted', (): Tensor<'float64'> => {
+      const at = tasks()
+      if (at === undefined) {
+        const n = rows().shape[0] ?? 0
+        return reshape(add(matmul(rows(), reshape(shared, [d, 1])), p.sharedIntercept), [n]) as Tensor<'float64'>
+      }
+      return add(sum(mul(rows(), take(coef, at, 0)), -1), take(intercepts, at, 0)) as Tensor<'float64'>
+    })
+    return {
+      answers: { predicted: score },
+      channels: {
+        'query/score': score,
+        'query/contributions': step('query/contributions', () => {
+          const at = tasks()
+          return mul(rows(), at === undefined ? shared : take(coef, at, 0)) as Tensor<'float64'>
+        }),
+      },
+    }
+  }
+}
+
+/**
  * Soft-sharing multi-task ridge regression (Evgeniou and Pontil, 2004): each task's coefficients are a shared part plus a
  * penalised deviation, `w_t = w_0 + v_t`. As `lambdaTask` grows the tasks are pooled into one regression with
  * penalty `lambdaShared`; as it falls to zero each task is fitted alone. With `lambdaTask` the ratio of the noise
@@ -330,9 +388,33 @@ function paramsOf(design: TaskDesign, shared: Value, deviations: Value): MultiTa
  */
 export function multiTaskRidge(
   hyper: Partial<MultiTaskRidgeHyper> = {},
-): IterativeEstimator<MultiTaskRidgeHyper, MultiTaskRidgeState, MultiTaskRidgeParams, MultiTaskRidgeVerbs> {
+): ObservableEstimator<
+  MultiTaskRidgeHyper,
+  MultiTaskRidgeState,
+  MultiTaskRidgeParams,
+  MultiTaskRidgeVerbs,
+  never,
+  RegressorAnswers,
+  SlotFitChannels,
+  LinearPredictChannels,
+  NoChannels,
+  NoChannels,
+  TensorLike
+> {
   const who = 'multiTaskRidge'
-  return iterative<MultiTaskRidgeHyper, MultiTaskRidgeState, MultiTaskRidgeParams, MultiTaskRidgeVerbs>(
+  return observable<
+    MultiTaskRidgeHyper,
+    MultiTaskRidgeState,
+    MultiTaskRidgeParams,
+    MultiTaskRidgeVerbs,
+    never,
+    RegressorAnswers,
+    SlotFitChannels,
+    LinearPredictChannels,
+    NoChannels,
+    NoChannels,
+    TensorLike
+  >(
     {
       name: 'multi-task-ridge',
       kind: 'regressor',
@@ -392,30 +474,12 @@ export function multiTaskRidge(
           sliceAxis(theta, 0, 1, design.tasks.length + 1),
         )
       },
-      verbs: (p) => {
-        const d = p.nFeaturesIn
-        const coef = fromStorage(Float64Array.from(p.coef.flat()), [p.tasks.length, d], 'float64')
-        const intercepts = fromStorage(Float64Array.from(p.intercepts), [p.tasks.length], 'float64')
-        const shared = fromStorage(Float64Array.from(p.shared), [d], 'float64')
-        const position = new Map(p.tasks.map((id, i) => [id, i]))
-        const predict = (x: TensorLike, task?: TensorLike): Tensor => {
-          const m = matrixView(x, who, { nFeatures: d })
-          const rows = fromStorage(m.data, [m.n, d], 'float64')
-          if (task === undefined) {
-            return reshape(add(matmul(rows, reshape(shared, [d, 1])), p.sharedIntercept), [m.n]) as Tensor
-          }
-          const ids = Array.from(toFlat(asTensor(task)))
-          const each = ids.length === 1 ? Array.from({ length: m.n }, () => ids[0] ?? 0) : ids
-          if (each.length !== m.n) throw new OmaiError('shape', `${who}: ${each.length} task labels for ${m.n} rows`)
-          const at = each.map((id) => {
-            const i = position.get(id)
-            if (i === undefined) throw new OmaiError('value', `${who}: task ${id} was not seen in training`)
-            return i
-          })
-          return add(sum(mul(rows, take(coef, at, 0)), -1), take(intercepts, at, 0)) as Tensor
-        }
+      channels: { fit: MULTI_TASK_RIDGE_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => taskChain(p, who),
+      verbs: (p, _h, chain) => {
+        const predict = (x: TensorLike, task?: TensorLike): Tensor => chain(x, task).answers.predicted()
         return {
-          nFeaturesIn: d,
+          nFeaturesIn: p.nFeaturesIn,
           tasks: p.tasks,
           predict,
           score: (data) => {
@@ -424,7 +488,6 @@ export function multiTaskRidge(
           },
         }
       },
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log() },
     },
     { ...MULTI_TASK_RIDGE_DEFAULTS, ...hyper },
   )

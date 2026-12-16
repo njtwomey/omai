@@ -140,6 +140,8 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
   const table = (spec.table ?? smoothSolvers) as unknown as ModeTable<Problem, VectorParams>
   const inner = table.make(spec.problem, spec.solver, spec.key ?? makeKey(0))
   const reached = (s: SlotState): SolverReached => s.solver as SolverReached
+  // The stochastic mode steps at a learning rate, which no other solver has: only its runs declare and report one.
+  const rate = table.modeOf(spec.solver).name === 'gradient'
   const wrap = (solver: unknown): S => {
     const r = solver as SolverReached & { readonly nfev?: number; readonly stop?: { readonly status: string } }
     return { ...spec.view(r, r.nfev ?? 0, r.stop?.status === 'failed'), solver } as S
@@ -156,6 +158,7 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
           quantity: 'stationarity',
         },
         step: { description: 'the length of the last step', quantity: 'step' },
+        ...(rate ? { lr: { description: 'the learning rate of the last step' } } : {}),
       },
       tensors: spec.schema.tensors,
     }),
@@ -177,7 +180,8 @@ export function slotAlgorithm<S extends SlotState, Problem = SmoothProblem>(spec
     observe: (s) => {
       const own = spec.observe(s)
       const r = reached(s)
-      return { ...own, metrics: { ...own.metrics, gradNorm: dnrm2(r.grad), step: r.step } }
+      const lr = rate && r.lr !== undefined ? { lr: r.lr } : {}
+      return { ...own, metrics: { ...own.metrics, gradNorm: dnrm2(r.grad), step: r.step, ...lr } }
     },
     serialise: (s) => stateToJson(s) as Json,
     deserialise: (j) => stateFromJson(j) as S,

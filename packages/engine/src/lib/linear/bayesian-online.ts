@@ -9,11 +9,13 @@
 
 import type { Json } from '../base/index.ts'
 import {
+  type Chain,
   type FittedFacts,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   matrixView,
+  type ObservableEstimator,
+  observable,
+  type RegressorAnswers,
   type Verbs,
 } from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
@@ -25,13 +27,20 @@ import {
   type Contract,
   defineContract,
   derived,
-  Log,
   scalar,
   stateFromJson,
   stateToJson,
   tensor,
 } from '../trace/index.ts'
+import { contributionsOf } from './_chains.ts'
 import { type BayesianPosterior, bayesianUpdate, priorPosterior } from './bayesian.ts'
+import {
+  BAYESIAN_ONLINE_FIT,
+  type BayesianOnlineFitChannels,
+  STD_PREDICT,
+  type StdPredictChannels,
+} from './channels.ts'
+import { vectorTensor } from './design.ts'
 
 /** The hyperparameters of {@link bayesianOnlineLinear}. */
 export interface BayesianOnlineHyper {
@@ -134,7 +143,8 @@ export function bayesianOnlineAlgorithm(
       const next = bayesianUpdate(s, x, target, hyper.beta)
       const std = Math.sqrt(1 / hyper.beta + ddot(x, dgemv(Float64Array.from(s.covariance.flat()), p, p, x)))
       if (ctx.wants('blr/mean')) ctx.log('blr/mean', Float64Array.from(next.mean))
-      if (ctx.wants('blr/covariance')) ctx.log('blr/covariance', Float64Array.from(next.covariance.flat()))
+      if (ctx.wants('blr/covariance'))
+        ctx.log('blr/covariance', fromStorage(Float64Array.from(next.covariance.flat()), [p, p], 'float64'))
       if (ctx.wants('blr/log-evidence')) ctx.log('blr/log-evidence', next.logEvidence)
       if (ctx.wants('blr/surprise')) ctx.log('blr/surprise', s.logEvidence - next.logEvidence)
       if (ctx.wants('blr/predictive-std')) ctx.log('blr/predictive-std', std)
@@ -216,6 +226,28 @@ const gaussianDensity = (
   return Math.exp(-0.5 * q) / (2 * Math.PI * Math.sqrt(det))
 }
 
+/** The query chain: the predictive mean at each row, what each feature adds to it and the spread around it. */
+function bayesianOnlineChain(p: BayesianOnlineParams): Chain<RegressorAnswers, StdPredictChannels> {
+  const coef = p.intercept ? p.mean.slice(1) : p.mean
+  return (x, step) => {
+    const rows = step('design', () => matrixView(x, 'bayesianOnlineLinear'))
+    const moments = step('moments', () =>
+      predictiveAt(p.mean, p.covariance, p.beta, withIntercept(x, p.intercept, 'bayesianOnlineLinear')),
+    )
+    const score = step('predicted', () => vectorTensor(Float64Array.from(moments().mean)) as Tensor<'float64'>)
+    return {
+      answers: { predicted: score },
+      channels: {
+        'query/score': score,
+        'query/contributions': step('query/contributions', () => contributionsOf(rows(), coef)),
+        'query/std': step('query/std', () => {
+          return vectorTensor(Float64Array.from(moments().variance, Math.sqrt)) as Tensor<'float64'>
+        }),
+      },
+    }
+  }
+}
+
 /**
  * Bayesian online linear regression: a zero-mean Gaussian prior on the weights, then the data one observation at a time,
  * each update multiplying the belief by the likelihood of the point. `fit` returns the posterior after all rows;
@@ -234,18 +266,24 @@ const gaussianDensity = (
  * fitted.weights().mean.map((w) => Math.round(w * 10) / 10) // => [1, 2]
  * ```
  */
-export const bayesianOnlineLinear: IterativeEstimator<
+export const bayesianOnlineLinear: ObservableEstimator<
   BayesianOnlineHyper,
   BayesianOnlineState,
   BayesianOnlineParams,
   BayesianOnlineVerbs,
-  BayesianOnlinePath | 'model/weights' | 'model/lines'
-> = iterative<
+  BayesianOnlinePath | 'model/weights' | 'model/lines',
+  RegressorAnswers,
+  BayesianOnlineFitChannels,
+  StdPredictChannels
+> = observable<
   BayesianOnlineHyper,
   BayesianOnlineState,
   BayesianOnlineParams,
   BayesianOnlineVerbs,
-  BayesianOnlinePath | 'model/weights' | 'model/lines'
+  BayesianOnlinePath | 'model/weights' | 'model/lines',
+  RegressorAnswers,
+  BayesianOnlineFitChannels,
+  StdPredictChannels
 >({
   name: 'linear/bayesian-online',
   kind: 'regressor',
@@ -267,13 +305,12 @@ export const bayesianOnlineLinear: IterativeEstimator<
     beta: h.beta,
     intercept: h.intercept,
   }),
-  verbs: (p) => {
+  channels: { fit: BAYESIAN_ONLINE_FIT, predict: STD_PREDICT },
+  chain: (p) => bayesianOnlineChain(p),
+  verbs: (p, _h, chain) => {
     const predictive = (x: TensorLike): { mean: number[]; variance: number[] } =>
       predictiveAt(p.mean, p.covariance, p.beta, withIntercept(x, p.intercept, 'bayesianOnlineLinear'))
-    const predict = (x: TensorLike): Tensor => {
-      const mean = predictive(x).mean
-      return fromStorage(Float64Array.from(mean), [mean.length], 'float64')
-    }
+    const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
     return {
       predictive,
       predict,
@@ -341,14 +378,6 @@ export const bayesianOnlineLinear: IterativeEstimator<
         },
       }),
     }),
-  logs: {
-    'blr/mean': Log(),
-    'blr/covariance': Log(),
-    'blr/log-evidence': Log(),
-    'blr/surprise': Log(),
-    'blr/predictive-std': Log(),
-    'blr/observation': Log(),
-  },
 })
 
 // Fixed standard normal draws `[count, p]`: the same every call, so a drawn line moves only as the belief does.

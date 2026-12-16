@@ -756,10 +756,15 @@ function declaredAgainstEmitted(tape: Tape): string[] {
     .map(([path]) => path)
   const patterns = Object.keys(contract).filter(isPattern)
   const inContract = (name: string): boolean => derived.includes(name) || patterns.some((p) => matchesPath(p, name))
+  // A typed channel that says only some configurations write it need not be on this run.
+  const sometimes = (name: string): boolean => {
+    const source = contract[name] as { readonly declared?: { readonly when?: string } } | undefined
+    return source?.declared?.when !== undefined
+  }
   const problems: string[] = []
   const missing = (kind: 'metric' | 'tensor' | 'message', names: readonly string[]): void => {
     for (const name of names)
-      if (!emitted[kind].has(name) && !isPattern(name))
+      if (!emitted[kind].has(name) && !isPattern(name) && !sometimes(name))
         problems.push(`R1.never-emitted: ${kind} ${name} is declared and never emitted`)
   }
   missing('metric', Object.keys(declared.metrics))

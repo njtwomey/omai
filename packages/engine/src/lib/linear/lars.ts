@@ -8,12 +8,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, takeColumns, targetVector } from '../learn/index.ts'
+import { type LearnData, observable, type RegressorAnswers, takeColumns, targetVector } from '../learn/index.ts'
 import { ddot, dgemm, dgemv, lstsq, solve } from '../numerics/linalg/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { fromStorage, ones, primalOf, type Tensor, type TensorLike, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { centre, type Design, designOf, interceptFor, linearPredictor, vectorTensor } from './design.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
+import {
+  LARS_FIT,
+  type LarsFitChannels,
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+} from './channels.ts'
+import { centre, type Design, designOf, interceptFor } from './design.ts'
 import { penaltyFactorsOf, projectOutUnpenalised } from './penalty-factor.ts'
 
 /** What a step of the path did to the active set. */
@@ -456,12 +464,16 @@ export interface LarsVerbs {
 }
 
 /** The verbs of a fitted LARS model (shared by {@link lars} and {@link lassoLarsIC}). */
-function larsVerbs(p: LarsParams, h: Pick<LarsHyper, 'fitIntercept'>): LarsVerbs {
+function larsVerbs(
+  p: LarsParams,
+  h: Pick<LarsHyper, 'fitIntercept'>,
+  chain: (x: TensorLike) => { readonly answers: { readonly predicted: () => Tensor } },
+): LarsVerbs {
   const centreOf = (a: number): { readonly coef: number[]; readonly intercept: number } => {
     const coef = coefficientsAt(p.path, a)
     return { coef, intercept: h.fitIntercept ? p.yMean - ddot(p.xMean, coef) : 0 }
   }
-  const predict = (x: TensorLike): Tensor => vectorTensor(linearPredictor(x, p.coef, p.intercept, 'lars'))
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     nFeaturesIn: p.coef.length,
     predict,
@@ -505,8 +517,17 @@ const LARS_DEFAULTS: LarsHyper = { method: 'lasso', alpha: 0, fitIntercept: true
  */
 export function lars(
   hyper: Partial<LarsHyper> = {},
-): IterativeEstimator<LarsHyper, LarsState, LarsParams, LarsVerbs, never> {
-  return iterative<LarsHyper, LarsState, LarsParams, LarsVerbs, never>(
+): LinearEstimator<LarsHyper, LarsState, LarsParams, LarsVerbs, LarsFitChannels> {
+  return observable<
+    LarsHyper,
+    LarsState,
+    LarsParams,
+    LarsVerbs,
+    never,
+    RegressorAnswers,
+    LarsFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'lars',
       kind: 'regressor',
@@ -540,8 +561,9 @@ export function lars(
           yMean: c.yMean,
         }
       },
-      verbs: (p, h) => larsVerbs(p, h),
-      logs: { 'solver/alpha': Log(), 'solver/active': Log(), 'solver/coefficients': Log({ detail: 'full' }) },
+      channels: { fit: LARS_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'lars'),
+      verbs: (p, h, chain) => larsVerbs(p, h, chain),
     },
     { ...LARS_DEFAULTS, ...hyper },
   )
@@ -590,9 +612,18 @@ export type LassoLarsIcParams = LarsParams & {
  */
 export function lassoLarsIC(
   hyper: Partial<LassoLarsIcHyper> = {},
-): IterativeEstimator<LassoLarsIcHyper, LarsState, LassoLarsIcParams, LarsVerbs, never> {
+): LinearEstimator<LassoLarsIcHyper, LarsState, LassoLarsIcParams, LarsVerbs, LarsFitChannels> {
   const defaults: LassoLarsIcHyper = { criterion: 'aic', fitIntercept: true }
-  return iterative<LassoLarsIcHyper, LarsState, LassoLarsIcParams, LarsVerbs, never>(
+  return observable<
+    LassoLarsIcHyper,
+    LarsState,
+    LassoLarsIcParams,
+    LarsVerbs,
+    never,
+    RegressorAnswers,
+    LarsFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'lasso-lars-ic',
       kind: 'regressor',
@@ -644,8 +675,9 @@ export function lassoLarsIC(
           bestKnot,
         }
       },
-      verbs: (p, h) => larsVerbs(p, h),
-      logs: { 'solver/alpha': Log(), 'solver/active': Log(), 'solver/coefficients': Log({ detail: 'full' }) },
+      channels: { fit: LARS_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'lars'),
+      verbs: (p, h, chain) => larsVerbs(p, h, chain),
     },
     { ...defaults, ...hyper },
   )

@@ -11,13 +11,14 @@ import { type Json, OmaiError } from '../base/index.ts'
 import { categorical } from '../dists/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
+  type Chain,
+  type ClassifierAnswers,
   encodeLabels,
   featureNamesOf,
-  type IterativeEstimator,
-  iterative,
   type LearnData,
   type MatrixView,
   matrixView,
+  observable,
   sampleWeightsOf,
   withDefaultScore,
 } from '../learn/index.ts'
@@ -27,8 +28,16 @@ import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/i
 import type { Key } from '../random/index.ts'
 import { dict, real, type SpaceValue } from '../space/index.ts'
 import { fromStorage, item, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, Log } from '../trace/index.ts'
+import type { Algorithm } from '../trace/index.ts'
+import { affineSteps } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearClassifier,
+  type LinearPredictChannels,
+  ORDINAL_FIT,
+  type ParameterFitChannels,
+} from './channels.ts'
 import { waldTable } from './inference.ts'
 
 /** The link F of an ordinal model. */
@@ -500,6 +509,38 @@ function tableOf(data: LearnData, p: OrdinalParams): CoefficientTable {
 }
 
 /**
+ * The query chain of ordinal regression: the latent score of each row (no intercept: the thresholds take its place),
+ * the probability of every ordered class between them, and the likeliest one.
+ */
+function ordinalChain(p: OrdinalParams): Chain<ClassifierAnswers, LinearPredictChannels> {
+  const K = p.classes.length
+  return (x, step) => {
+    const { score, contributions } = affineSteps(x, step, p.coef, 0, 'ordinal')
+    const probabilities = step('probabilities', () =>
+      ordinalProbabilities(score().data as Float64Array, p.thresholds, p.link, p.mode),
+    )
+    const proba = step('proba', (): Tensor => {
+      const pr = probabilities()
+      return fromStorage(pr as Float64Array<ArrayBuffer>, [pr.length / K, K], 'float64')
+    })
+    const predicted = step('predicted', (): Tensor => {
+      const pr = probabilities()
+      const n = pr.length / K
+      return fromStorage(
+        Float64Array.from({ length: n }, (_, i) => {
+          let best = 0
+          for (let k = 1; k < K; k++) if ((pr[i * K + k] ?? 0) > (pr[i * K + best] ?? 0)) best = k
+          return p.classes[best] ?? Number.NaN
+        }),
+        [n],
+        'float64',
+      )
+    })
+    return { answers: { predicted, proba }, channels: { 'query/score': score, 'query/contributions': contributions } }
+  }
+}
+
+/**
  * Ordinal regression (R's `polr` and `ordinal::clm`, statsmodels' `OrderedModel`): a classifier for categories with a
  * natural order, `P(Y <= k | x) = F(theta_k - x beta)` for the cumulative mode (proportional odds with the logit link)
  * or the continuation-ratio form for the sequential mode. There is no intercept: the thresholds play that part. The
@@ -523,8 +564,17 @@ function tableOf(data: LearnData, p: OrdinalParams): CoefficientTable {
  */
 export function ordinal(
   hyper: Partial<OrdinalHyper> = {},
-): IterativeEstimator<OrdinalHyper, OrdinalState, OrdinalParams, OrdinalVerbs> {
-  return iterative<OrdinalHyper, OrdinalState, OrdinalParams, OrdinalVerbs>(
+): LinearClassifier<OrdinalHyper, OrdinalState, OrdinalParams, OrdinalVerbs, ParameterFitChannels> {
+  return observable<
+    OrdinalHyper,
+    OrdinalState,
+    OrdinalParams,
+    OrdinalVerbs,
+    never,
+    ClassifierAnswers,
+    ParameterFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'ordinal',
       kind: 'classifier',
@@ -550,37 +600,17 @@ export function ordinal(
           converged: s.gradient <= h.tol,
         }
       },
-      verbs: (p) => {
-        const K = p.classes.length
-        const scores = (x: TensorLike): Float64Array => {
-          const m = matrixView(x, 'ordinal', { nFeatures: p.coef.length })
-          return dgemv(m.data, m.n, m.d, p.coef)
-        }
-        const proba = (x: TensorLike): Float64Array => ordinalProbabilities(scores(x), p.thresholds, p.link, p.mode)
-        const predict = (x: TensorLike): Tensor => {
-          const pr = proba(x)
-          const n = pr.length / K
-          return fromStorage(
-            Float64Array.from({ length: n }, (_, i) => {
-              let best = 0
-              for (let k = 1; k < K; k++) if ((pr[i * K + k] ?? 0) > (pr[i * K + best] ?? 0)) best = k
-              return p.classes[best] ?? Number.NaN
-            }),
-            [n],
-            'float64',
-          )
-        }
+      channels: { fit: ORDINAL_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => ordinalChain(p),
+      verbs: (p, _h, chain) => {
+        const proba = (x: TensorLike): Tensor => chain(x).answers.proba()
         const base = {
           classes: p.classes,
           nFeaturesIn: p.coef.length,
-          predict,
-          predictProba: (x: TensorLike): Tensor => fromStorage(proba(x), [proba(x).length / K, K], 'float64'),
-          decisionFunction: (x: TensorLike): Tensor => {
-            const s = scores(x)
-            return fromStorage(s, [s.length], 'float64')
-          },
-          predictDistribution: (x: TensorLike): ReturnType<typeof categorical> =>
-            categorical({ probs: fromStorage(proba(x), [proba(x).length / K, K], 'float64') }),
+          predict: (x: TensorLike): Tensor => chain(x).answers.predicted(),
+          predictProba: proba,
+          decisionFunction: (x: TensorLike): Tensor => chain(x).channels['query/score'](),
+          predictDistribution: (x: TensorLike): ReturnType<typeof categorical> => categorical({ probs: proba(x) }),
           featureImportances: p.coef.map(Math.abs),
         }
         return { ...base, score: withDefaultScore('classifier', base).score ?? ((): number => Number.NaN) }
@@ -602,7 +632,6 @@ export function ordinal(
         }
         return [tableOf(data, p)]
       },
-      logs: { 'solver/objective': Log(), 'solver/gradient': Log(), 'solver/parameters': Log({ detail: 'full' }) },
     },
     { ...ORDINAL_DEFAULTS, ...hyper },
   )

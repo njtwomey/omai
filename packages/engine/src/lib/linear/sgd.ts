@@ -6,12 +6,20 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView, targetVector } from '../learn/index.ts'
+import { type LearnData, matrixView, observable, type RegressorAnswers, targetVector } from '../learn/index.ts'
 import { foldIn, permutation } from '../random/index.ts'
 import { choice, dict, real } from '../space/index.ts'
 import { arange, toFlat, zeros } from '../tensor/index.ts'
-import { type Algorithm, channels, divergedIfNotFinite, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, divergedIfNotFinite, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  SGD_FIT,
+  type SgdFitChannels,
+} from './channels.ts'
 
 /** The losses of {@link sgdRegressor}. */
 export type SgdLoss = 'squared' | 'huber' | 'epsilon'
@@ -347,8 +355,17 @@ const SGD_DEFAULTS: SgdHyper = {
  */
 export function sgdRegressor(
   hyper: Partial<SgdHyper> = {},
-): IterativeEstimator<SgdHyper, SgdState, SgdParams, AffineVerbs> {
-  return iterative<SgdHyper, SgdState, SgdParams, AffineVerbs>(
+): LinearEstimator<SgdHyper, SgdState, SgdParams, AffineVerbs, SgdFitChannels> {
+  return observable<
+    SgdHyper,
+    SgdState,
+    SgdParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    SgdFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'sgd-regressor',
       kind: 'regressor',
@@ -371,8 +388,9 @@ export function sgdRegressor(
         loss: s.loss,
         converged: h.tol > 0 && s.sinceBest >= h.nIterNoChange,
       }),
-      verbs: (p) => affineVerbs(p.coef, p.intercept, 'sgdRegressor'),
-      logs: { 'solver/loss': Log(), 'solver/nonzero': Log(), 'solver/coefficients': Log({ detail: 'full' }) },
+      channels: { fit: SGD_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'sgdRegressor'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...SGD_DEFAULTS, ...hyper },
   )

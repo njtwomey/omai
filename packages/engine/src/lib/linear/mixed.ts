@@ -10,11 +10,12 @@
 import { type Json, LOG_2PI, OmaiError } from '../base/index.ts'
 import type { CoefficientTable, Exposition } from '../exposition/index.ts'
 import {
-  type IterativeEstimator,
-  iterative,
+  type Chain,
   type LearnData,
   type MatrixView,
   matrixView,
+  observable,
+  type RegressorAnswers,
   targetVector,
   withDefaultScore,
 } from '../learn/index.ts'
@@ -22,9 +23,18 @@ import { dpotrf, dpotrs } from '../numerics/linalg/index.ts'
 import { analyticObjective, type SmoothProblem, smoothSolvers } from '../optim/index.ts'
 import type { Key } from '../random/index.ts'
 import { bool, dict, real, type SpaceValue } from '../space/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type Algorithm, Log } from '../trace/index.ts'
+import { add, fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import type { Algorithm } from '../trace/index.ts'
+import { contributionsOf } from './_chains.ts'
 import { infNorm, newtonAt, type SlotState, slotAlgorithm } from './_slot.ts'
+import {
+  type LinearEstimator,
+  MIXED_FIT,
+  MIXED_PREDICT,
+  type MixedFitChannels,
+  type MixedPredictChannels,
+} from './channels.ts'
+import { rowScores, vectorTensor } from './design.ts'
 import { waldTable } from './inference.ts'
 
 /** The structure of the random-effects covariance. */
@@ -608,6 +618,51 @@ function fixedTable(p: MixedParams, h: MixedHyper, names: readonly string[]): Co
 }
 
 /**
+ * The query chain of a mixed model: the fixed part, what the random effects of each row's group add, and their sum.
+ */
+function mixedChain(
+  p: MixedParams,
+  h: Pick<MixedHyper, 'groupColumn' | 'randomIntercept' | 'randomSlopes'>,
+): Chain<RegressorAnswers, MixedPredictChannels> {
+  const index = new Map(p.groupLabels.map((l, i) => [l, i]))
+  const d = p.coef.length
+  return (x, step) => {
+    const input = step('design', () => {
+      const m = matrixView(x, 'mixedModel', { nFeatures: d + 1 })
+      const { labels, features } = splitGroups(m, h.groupColumn, 'mixedModel')
+      return { n: m.n, labels, features }
+    })
+    const fixed = step('query/fixed', () => {
+      const { features } = input()
+      return vectorTensor(rowScores(features, p.coef, p.intercept)) as Tensor<'float64'>
+    })
+    const random = step('query/random', () => {
+      const { n, labels, features } = input()
+      const out = new Float64Array(n)
+      for (let i = 0; i < n; i++) {
+        const g = index.get(labels[i] ?? Number.NaN)
+        const b = g === undefined ? undefined : p.randomEffects[g]
+        if (b === undefined) continue
+        let c = 0
+        if (h.randomIntercept) out[i] = b[c++] ?? 0
+        for (const j of h.randomSlopes) out[i] = (out[i] ?? 0) + (features.data[i * d + j] ?? 0) * (b[c++] ?? 0)
+      }
+      return fromStorage(out, [n], 'float64') as Tensor<'float64'>
+    })
+    const score = step('predicted', () => add(fixed(), random()) as Tensor<'float64'>)
+    return {
+      answers: { predicted: score },
+      channels: {
+        'query/score': score,
+        'query/contributions': step('query/contributions', () => contributionsOf(input().features, p.coef)),
+        'query/fixed': fixed,
+        'query/random': random,
+      },
+    }
+  }
+}
+
+/**
  * The linear mixed-effects model estimator: `y = X beta + Z b_g + e` for data in groups. The group label is a column of
  * `x` (`groupColumn`, default the first) and the other columns are the fixed-effect features; every group gets a random
  * intercept and, for the features in `randomSlopes`, random slopes, with an unstructured (or diagonal) covariance.
@@ -633,12 +688,21 @@ function fixedTable(p: MixedParams, h: MixedHyper, names: readonly string[]): Co
  */
 export function mixedModel(
   hyper: Partial<MixedHyper> = {},
-): IterativeEstimator<MixedHyper, MixedState, MixedParams, MixedVerbs> {
+): LinearEstimator<MixedHyper, MixedState, MixedParams, MixedVerbs, MixedFitChannels, MixedPredictChannels> {
   const namesOf = (data: LearnData, h: MixedHyper): string[] => {
     const x = matrixView(data.x, 'mixedModel')
     return Array.from({ length: x.d - 1 }, (_, j) => `x${j}`).map((n, j) => (j >= h.groupColumn ? `x${j + 1}` : n))
   }
-  return iterative<MixedHyper, MixedState, MixedParams, MixedVerbs>(
+  return observable<
+    MixedHyper,
+    MixedState,
+    MixedParams,
+    MixedVerbs,
+    never,
+    RegressorAnswers,
+    MixedFitChannels,
+    MixedPredictChannels
+  >(
     {
       name: 'mixed-model',
       kind: 'regressor',
@@ -659,50 +723,18 @@ export function mixedModel(
         }),
       maxSteps: (h) => h.maxIter,
       params: (s, data, h) => paramsOf(mixedProblemOf(data, layoutOf(h), 'mixedModel'), h, s, namesOf(data, h)),
-      verbs: (p, h) => {
-        const index = new Map(p.groupLabels.map((l, i) => [l, i]))
-        const d = p.coef.length
-        const fixed = (x: TensorLike): { n: number; values: Float64Array; labels: number[]; feats: Float64Array } => {
-          const m = matrixView(x, 'mixedModel', { nFeatures: d + 1 })
-          const { labels, features } = splitGroups(m, h.groupColumn, 'mixedModel')
-          const values = new Float64Array(m.n)
-          for (let i = 0; i < m.n; i++) {
-            let t = p.intercept
-            for (let j = 0; j < d; j++) t += (features.data[i * d + j] ?? 0) * (p.coef[j] ?? 0)
-            values[i] = t
-          }
-          return { n: m.n, values, labels, feats: features.data }
-        }
-        const predictFixed = (x: TensorLike): Tensor => {
-          const f = fixed(x)
-          return fromStorage(f.values, [f.n], 'float64')
-        }
-        const predict = (x: TensorLike): Tensor => {
-          const f = fixed(x)
-          const out = Float64Array.from(f.values)
-          for (let i = 0; i < f.n; i++) {
-            const g = index.get(f.labels[i] ?? Number.NaN)
-            const b = g === undefined ? undefined : p.randomEffects[g]
-            if (b === undefined) continue
-            let c = 0
-            if (h.randomIntercept) out[i] = (out[i] ?? 0) + (b[c++] ?? 0)
-            for (const j of h.randomSlopes) out[i] = (out[i] ?? 0) + (f.feats[i * d + j] ?? 0) * (b[c++] ?? 0)
-          }
-          return fromStorage(out, [f.n], 'float64')
-        }
-        const base = { nFeaturesIn: d + 1, predict, predictFixed, featureImportances: p.coef.map(Math.abs) }
+      channels: { fit: MIXED_FIT, predict: MIXED_PREDICT },
+      chain: (p, h) => mixedChain(p, h),
+      verbs: (p, _h, chain) => {
+        const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
+        const predictFixed = (x: TensorLike): Tensor => chain(x).channels['query/fixed']()
+        const base = { nFeaturesIn: p.coef.length + 1, predict, predictFixed, featureImportances: p.coef.map(Math.abs) }
         return { ...base, score: withDefaultScore('regressor', base).score ?? ((): number => Number.NaN) }
       },
       records: (s, data, h): readonly Exposition[] => {
         const names = namesOf(data, h)
         const p = paramsOf(mixedProblemOf(data, layoutOf(h), 'mixedModel'), h, s, names)
         return [fixedTable(p, h, names)]
-      },
-      logs: {
-        'solver/deviance': Log(),
-        'solver/gradient': Log(),
-        'solver/sigma2': Log(),
-        'solver/theta': Log({ detail: 'full' }),
       },
     },
     { ...MIXED_DEFAULTS, ...hyper },

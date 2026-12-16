@@ -141,7 +141,8 @@ describe('the S estimator', () => {
   })
 
   it('lowers the best scale at every step and records the active candidates', () => {
-    const s = sEstimator({ starts: 60 }).fit(dirty, { key: key(0) })
+    const model = sEstimator({ starts: 60 }).withObservables({ fit: { 'solver/scale': true, 'solver/active': true } })
+    const s = model.fit(dirty, { key: key(0) })
     const scale = metricSeries(s.run, 'solver/scale').values
     scale.slice(1).forEach((v, i) => {
       expect(v).toBeLessThanOrEqual((scale[i] as number) + 1e-12)
@@ -237,7 +238,10 @@ describe('the MM estimator', () => {
   })
 
   it('logs the M-step change falling below the tolerance and the rows it rejects', () => {
-    const m = mmEstimator({ starts: 30 }).fit(dirty, { key: key(0) })
+    const model = mmEstimator({ starts: 30 }).withObservables({
+      fit: { 'solver/change': true, 'solver/rejected': true },
+    })
+    const m = model.fit(dirty, { key: key(0) })
     const change = metricSeries(m.run, 'solver/change').values
     expect(change.at(-1)).toBeLessThan(1e-6)
     expect(metricSeries(m.run, 'solver/rejected').values.at(-1)).toBeGreaterThanOrEqual(24)

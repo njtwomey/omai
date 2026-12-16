@@ -23,8 +23,10 @@ import {
   real,
   type SpaceValue,
 } from '../space/index.ts'
+import type { Tensor } from '../tensor/index.ts'
 import {
   type Algorithm,
+  type ChannelTable,
   type Contract,
   defineContract,
   Log,
@@ -32,10 +34,14 @@ import {
   type ModeSpec,
   type ModeTable,
   modes,
+  onlyWhen,
   type StepContext,
+  type Stepped,
   scalar,
   stateFromJson,
   stateToJson,
+  stepChannel,
+  valueTypes,
 } from '../trace/index.ts'
 import { boolKnob, choiceKnob, ftolKnob, given, gradTolKnob, numberKnob } from './_knobs.ts'
 import {
@@ -335,6 +341,54 @@ export interface SolverReached {
   readonly step: number
   /** The learning rate of the last step (the `gradient` mode only). */
   readonly lr?: number
+}
+
+/**
+ * The channels of a fit that any solver of the slot writes, whatever its objective is called. Spread
+ * {@link solverStepChannels} into a model's table of fit channels.
+ */
+export interface SolverStepChannels {
+  /** The Euclidean norm of the gradient at the iterate, at each step. */
+  readonly 'solver/gradNorm': Stepped<Tensor<'float64'>>
+  /** The length of each step. */
+  readonly 'solver/step': Stepped<Tensor<'float64'>>
+  /** The learning rate of each step. The `gradient` mode has one; under every other solver the series is empty. */
+  readonly 'solver/lr': Stepped<Tensor<'float64'>>
+}
+
+/** {@link SolverStepChannels} with the objective, for a model whose solver logs it under its own name. */
+export interface SolverChannels extends SolverStepChannels {
+  /** The objective at the iterate, at each step. */
+  readonly 'solver/objective': Stepped<Tensor<'float64'>>
+}
+
+/**
+ * The declarations of {@link SolverStepChannels}.
+ *
+ * @example
+ * ```ts
+ * import { solverStepChannels } from 'omai-engine/optim'
+ * solverStepChannels['solver/lr'].written // => 'perStep'
+ * ```
+ */
+export const solverStepChannels: ChannelTable<SolverStepChannels> = {
+  'solver/gradNorm': stepChannel('the Euclidean norm of the gradient at the iterate', valueTypes.real(), 'lower'),
+  'solver/step': stepChannel('the length of the step', valueTypes.real()),
+  'solver/lr': onlyWhen('the gradient solver', stepChannel('the learning rate of the step', valueTypes.real())),
+}
+
+/**
+ * The declarations of {@link SolverChannels}.
+ *
+ * @example
+ * ```ts
+ * import { solverChannels } from 'omai-engine/optim'
+ * Object.keys(solverChannels)[0] // => 'solver/objective'
+ * ```
+ */
+export const solverChannels: ChannelTable<SolverChannels> = {
+  'solver/objective': stepChannel('the objective at the iterate', valueTypes.real(), 'lower'),
+  ...solverStepChannels,
 }
 
 /** The paths `loggedSolver` logs on every step, whichever solver. */

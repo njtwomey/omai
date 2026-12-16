@@ -10,11 +10,15 @@
 
 import { type Json, OmaiError } from '../base/index.ts'
 import {
-  defineEstimator,
-  type Estimator,
-  type Fitted,
+  type Chain,
+  type ClassifierAnswers,
+  type DirectValue,
   type FittedFacts,
   type LearnData,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  observableEstimator,
+  type PredictChain,
   type Verbs,
   withDefaultScore,
 } from '../learn/index.ts'
@@ -44,6 +48,7 @@ import {
   toArray,
   toFlat,
 } from '../tensor/index.ts'
+import { LATENT_PREDICT, type LatentPredictChannels, NO_FIT, type NoFitChannels } from './channels.ts'
 import { linearModel } from './model.ts'
 import type { LinearSolver } from './solvers.ts'
 
@@ -130,6 +135,18 @@ function hessianAt(z: Tensor, w: Tensor, precisions: Tensor): Tensor {
   ) as Tensor
 }
 
+/** Bayesian logistic regression on the direct observable surface. */
+export type BayesianLogisticEstimator = ObservableDirectEstimator<
+  BayesianLogisticHyper,
+  DirectValue<BayesianLogisticParams & Json, BayesianLogisticVerbs>,
+  ClassifierAnswers,
+  NoFitChannels,
+  LatentPredictChannels,
+  NoChannels,
+  NoChannels,
+  BayesianLogisticPredictOptions
+>
+
 /**
  * Logistic regression with a Gaussian prior on the weights, fitted by the Laplace approximation: the mode of the
  * posterior (by the binomial GLM with the penalty `1 / (n v)`, then two Newton steps on the exact objective) and the
@@ -152,26 +169,32 @@ function hessianAt(z: Tensor, w: Tensor, precisions: Tensor): Tensor {
  * far > near // => true
  * ```
  */
-export function bayesianLogistic(
-  hyper: Partial<BayesianLogisticHyper> = {},
-): Estimator<BayesianLogisticHyper, Fitted<BayesianLogisticParams & Json> & BayesianLogisticVerbs> {
-  return defineEstimator<BayesianLogisticHyper, BayesianLogisticParams & Json, BayesianLogisticVerbs>(
-    {
-      name: 'bayesian-logistic',
-      kind: 'classifier',
-      hyperSpace: (h) =>
-        dict({
-          priorVariance: real(0.01, 1000, {
-            default: typeof h.priorVariance === 'number' ? h.priorVariance : 10,
-            label: 'prior variance',
-            log: true,
-          }),
+export function bayesianLogistic(hyper: Partial<BayesianLogisticHyper> = {}): BayesianLogisticEstimator {
+  return observableEstimator<
+    BayesianLogisticHyper,
+    BayesianLogisticParams & Json,
+    BayesianLogisticVerbs,
+    ClassifierAnswers,
+    NoFitChannels,
+    LatentPredictChannels,
+    BayesianLogisticPredictOptions
+  >({
+    name: 'bayesian-logistic',
+    kind: 'classifier',
+    defaults: { ...DEFAULTS, ...hyper },
+    channels: { fit: NO_FIT, predict: LATENT_PREDICT },
+    hyperSpace: (h) =>
+      dict({
+        priorVariance: real(0.01, 1000, {
+          default: typeof h.priorVariance === 'number' ? h.priorVariance : 10,
+          label: 'prior variance',
+          log: true,
         }),
-      fit: (data, h) => fitLaplace(data, h),
-      methods: (params) => verbsOf(params),
-    },
-    { ...DEFAULTS, ...hyper },
-  )
+      }),
+    fit: (data, h) => fitLaplace(data, h),
+    chain: chainOf,
+    verbs: (params, _h, chain) => verbsOf(params, chain),
+  })
 }
 
 function fitLaplace(data: LearnData, h: BayesianLogisticHyper): BayesianLogisticParams & Json {
@@ -241,59 +264,92 @@ function fitLaplace(data: LearnData, h: BayesianLogisticHyper): BayesianLogistic
 const nested = (flat: ArrayLike<number>, p: number): number[][] =>
   toArray(reshape(asTensor(Array.from(flat)), [p, p])) as number[][]
 
-function verbsOf(params: BayesianLogisticParams): BayesianLogisticVerbs {
+/** What the model's queries compute from: the posterior mean and covariance, ready as tensors. */
+function posteriorOf(params: BayesianLogisticParams) {
   const d = params.coef.length
   const p = params.mean.length
   const hasIntercept = p === d + 1
   const mean = asTensor(params.mean) as Tensor
   const covariance = asTensor(params.covariance) as Tensor
-  const designFor = (x: TensorLike): Tensor => {
-    const t = asTensor(x) as Tensor
-    const rows = t.shape.length === 1 ? (reshape(t, [1, -1]) as Tensor) : t
-    if (rows.shape.length !== 2 || rows.shape[1] !== d)
-      throw new OmaiError('shape', `${WHO}: x must be [m, ${d}], got [${t.shape.join(', ')}]`)
-    return designOf(rows, hasIntercept)
-  }
-  const latentMoments = (x: TensorLike): { mean: Tensor; variance: Tensor } => {
-    const z = designFor(x)
-    return {
-      mean: matmul(z, mean) as Tensor,
-      variance: sum(mul(matmul(z, covariance), z), 1) as Tensor,
-    }
-  }
   const sample = (key: Key, count: number): Tensor => {
     const factor = cholesky(covariance)
     return add(mean, matmul(normal(key, [count, p]), swapaxes(factor, 0, 1))) as Tensor
   }
-  const probability = (x: TensorLike, options: BayesianLogisticPredictOptions = {}): Tensor => {
-    const method = options.method ?? 'probit'
-    const { mean: mu, variance } = latentMoments(x)
-    if (method === 'plugin') return expit(mu) as Tensor
-    if (method === 'monteCarlo') {
-      const draws = options.draws ?? 2000
-      const w = sample(options.key ?? makeKey(0), draws)
-      const logits = matmul(designFor(x), swapaxes(w, 0, 1))
-      return mul(sum(expit(logits), 1), 1 / draws) as Tensor
+  return { d, hasIntercept, mean, covariance, sample }
+}
+
+function chainOf(
+  params: BayesianLogisticParams,
+): Chain<ClassifierAnswers, LatentPredictChannels, BayesianLogisticPredictOptions> {
+  const { d, hasIntercept, mean, covariance, sample } = posteriorOf(params)
+  return (x, step, options = {}) => {
+    const input = step('input', (): Tensor => {
+      const t = asTensor(x) as Tensor
+      const rows = t.shape.length === 1 ? (reshape(t, [1, -1]) as Tensor) : t
+      if (rows.shape.length !== 2 || rows.shape[1] !== d)
+        throw new OmaiError('shape', `${WHO}: x must be [m, ${d}], got [${t.shape.join(', ')}]`)
+      return rows
+    })
+    const design = step('design', () => designOf(input(), hasIntercept))
+    const score = step('query/score', () => matmul(design(), mean) as Tensor<'float64'>)
+    const variance = step(
+      'query/variance',
+      () => sum(mul(matmul(design(), covariance), design()), 1) as Tensor<'float64'>,
+    )
+    const predicted = step('predicted', (): Tensor => {
+      const q = toFlat(expit(score()) as Tensor)
+      const [low, high] = params.classes as [number, number]
+      return fromStorage(
+        Float64Array.from(q, (v) => (v > 0.5 ? high : low)),
+        [q.length],
+        'float64',
+      ) as Tensor
+    })
+    const positive = (): Tensor => {
+      const method = options.method ?? 'probit'
+      if (method === 'plugin') return expit(score()) as Tensor
+      if (method === 'monteCarlo') {
+        const draws = options.draws ?? 2000
+        const w = sample(options.key ?? makeKey(0), draws)
+        const logits = matmul(design(), swapaxes(w, 0, 1))
+        return mul(sum(expit(logits), 1), 1 / draws) as Tensor
+      }
+      return logisticNormalMean(score(), variance(), method) as Tensor
     }
-    return logisticNormalMean(mu, variance, method) as Tensor
+    const proba = step('proba', (): Tensor => {
+      const q = positive()
+      return concat([expandDims(sub(1, q), 1), expandDims(q, 1)], 1) as Tensor
+    })
+    return {
+      answers: { predicted, proba },
+      channels: {
+        'query/score': score,
+        'query/contributions': step('query/contributions', () => {
+          return mul(input(), asTensor(params.coef)) as Tensor<'float64'>
+        }),
+        'query/variance': variance,
+      },
+    }
   }
-  const labelOf = (x: TensorLike): Tensor => {
-    const q = toFlat(probability(x, { method: 'plugin' }))
-    return fromStorage(
-      Float64Array.from(q, (v) => (v > 0.5 ? (params.classes[1] as number) : (params.classes[0] as number))),
-      [q.length],
-      'float64',
-    ) as Tensor
-  }
-  const base = { nFeaturesIn: d, predict: labelOf }
+}
+
+function verbsOf(
+  params: BayesianLogisticParams,
+  chain: (
+    x: TensorLike,
+    options?: BayesianLogisticPredictOptions,
+  ) => PredictChain<ClassifierAnswers, LatentPredictChannels>,
+): BayesianLogisticVerbs {
+  const { d, sample } = posteriorOf(params)
+  const base = { nFeaturesIn: d, predict: (x: TensorLike): Tensor => chain(x).answers.predicted() }
   return {
     ...base,
-    predictProba: (x, options) => {
-      const q = probability(x, options)
-      return concat([expandDims(sub(1, q), 1), expandDims(q, 1)], 1) as Tensor
+    predictProba: (x, options) => chain(x, options).answers.proba(),
+    decisionFunction: (x) => chain(x).channels['query/score'](),
+    latentMoments: (x) => {
+      const query = chain(x)
+      return { mean: query.channels['query/score'](), variance: query.channels['query/variance']() }
     },
-    decisionFunction: (x) => latentMoments(x).mean,
-    latentMoments,
     sample,
     classes: params.classes,
     score: withDefaultScore('classifier', base).score ?? ((): number => Number.NaN),

@@ -33,6 +33,7 @@ import {
   type Subscription,
   scalar,
   session,
+  type TimingChoice,
   tensor,
 } from '../../trace/index.ts'
 import type { Estimator, EstimatorKind, FitOptions, Fitted, FittedFacts, LearnData, Verbs } from '../estimator.ts'
@@ -105,6 +106,8 @@ export interface IterativeParticular<
   readonly projections?: Readonly<Record<string, (run: Run, data: LearnData, hyper: H) => Exposition | undefined>>
   /** What `fit` keeps by default (default nothing: the raw algorithm). */
   readonly logs?: Subscription<NoInfer<IterativePath<K>>>
+  /** Time every fit and session, as the `timing` of a session (a model switches it on with its channels). */
+  readonly timing?: TimingChoice
 }
 
 /** A fitted value of the iterative base: the fitted estimator, its records and the tape of its fit. */
@@ -143,9 +146,10 @@ export interface IterativeSession<S, P extends Json, V extends Verbs & FittedFac
 }
 
 /**
- * An estimator on the iterative base: scikit-learn's surface, plus its method and a session of its fit. The last
- * parameter is the type of the paths the particular adds (see {@link IterativeParticular}); the method and the sessions
- * carry it together with the base's, `IterativePath<K>`.
+ * An estimator on the iterative base: scikit-learn's surface, plus its method and a session of its fit. `K` is the
+ * type of the paths the particular adds (see {@link IterativeParticular}); the method and the sessions carry it
+ * together with the base's, `IterativePath<K>`. `L` is what a session's `logs` may name (those paths, unless an
+ * estimator that declares every one of its channels names fewer).
  */
 export interface IterativeEstimator<
   H extends object,
@@ -153,15 +157,13 @@ export interface IterativeEstimator<
   P extends Json,
   V extends Verbs & FittedFacts,
   K extends string = string,
+  L extends string = IterativePath<K>,
 > extends Estimator<H, IterativeFitted<P, V>> {
   /** The method of this estimator on a dataset (to drive as a session, or to read its contract). */
   method(data: LearnData): Method<S, Config, IterativePath<K>>
   /** A session of the fit on a dataset: the tape to advance, seek, probe and fork, and the fitted value at any step. */
-  session(
-    data: LearnData,
-    options?: IterativeSessionOptions<IterativePath<K>>,
-  ): IterativeSession<S, P, V, IterativePath<K>>
-  with(changes: Partial<H>): IterativeEstimator<H, S, P, V, K>
+  session(data: LearnData, options?: IterativeSessionOptions<L>): IterativeSession<S, P, V, IterativePath<K>>
+  with(changes: Partial<H>): IterativeEstimator<H, S, P, V, K, L>
 }
 
 /**
@@ -365,6 +367,7 @@ export function iterative<
         mode: options.mode ?? 'live',
         steps: options.steps ?? steps,
         ...(options.past === undefined ? {} : { past: options.past }),
+        ...(p.timing === undefined ? {} : { timing: p.timing }),
         checkpointEvery: Math.max(1, Math.floor(steps / 100)),
       }),
       data,

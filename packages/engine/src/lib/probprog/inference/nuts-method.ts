@@ -473,6 +473,7 @@ export function nutsMethod(
         wants: () => false,
         emit: () => undefined,
         taps: ctx.taps,
+        span: ctx.span,
       })
       let constrainedFor: { readonly rows: readonly Float64Array[]; readonly draws: Record<string, Tensor> } | undefined
       const constrainedDraws = (s: NutsRunState): Record<string, Tensor> => {

@@ -7,11 +7,19 @@
  */
 
 import { type Json, OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, modelSelection } from '../learn/index.ts'
+import { type LearnData, modelSelection, observable, type RegressorAnswers } from '../learn/index.ts'
 import { ddot, dgemv, dpotrf, dpotrs, weightedGram } from '../numerics/linalg/index.ts'
 import { choice, dict } from '../space/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  SUBSET_FIT,
+  type SubsetFitChannels,
+} from './channels.ts'
 import { centre, designOf } from './design.ts'
 
 /** How the subsets are searched. */
@@ -327,9 +335,18 @@ export type SubsetParams = {
  */
 export function subsetRegression(
   hyper: Partial<SubsetHyper> = {},
-): IterativeEstimator<SubsetHyper, SubsetState, SubsetParams, AffineVerbs> {
+): LinearEstimator<SubsetHyper, SubsetState, SubsetParams, AffineVerbs, SubsetFitChannels> {
   const defaults: SubsetHyper = { method: 'forward', criterion: 'bic', maxSize: null, fitIntercept: true }
-  return iterative<SubsetHyper, SubsetState, SubsetParams, AffineVerbs>(
+  return observable<
+    SubsetHyper,
+    SubsetState,
+    SubsetParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    SubsetFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'subset-regression',
       kind: 'regressor',
@@ -360,8 +377,9 @@ export function subsetRegression(
           path: s.path,
         }
       },
-      verbs: (par) => affineVerbs(par.coef, par.intercept, 'subsetRegression'),
-      logs: { 'solver/criterion': Log(), 'solver/size': Log(), 'solver/support': Log({ detail: 'full' }) },
+      channels: { fit: SUBSET_FIT, predict: LINEAR_PREDICT },
+      chain: (par) => affineChain(par.coef, par.intercept, 'subsetRegression'),
+      verbs: (par, _h, chain) => affineVerbs(par.coef, chain),
     },
     { ...defaults, ...hyper },
   )

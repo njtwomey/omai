@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { conv2d } from '../nn/index.ts'
 import { key, normal } from '../random/index.ts'
 import { relu, reshape, toFlat, type Value } from '../tensor/index.ts'
-import { runAlgorithm } from '../trace/index.ts'
+import { runAlgorithm, untimed } from '../trace/index.ts'
 import { channelObjective, featureVisualisation, totalVariation, unitObjective } from './index.ts'
 
 // A tiny CNN: one 3x3 convolution of a 1-channel image into 3 feature maps, then a ReLU.
@@ -22,6 +22,7 @@ const trace = (alg: ReturnType<typeof featureVisualisation>, steps: number): num
       wants: () => false,
       emit: () => undefined,
       taps: undefined as never,
+      span: untimed,
       run: undefined as never,
     })
     out.push(state.activation)

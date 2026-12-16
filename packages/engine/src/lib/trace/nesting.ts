@@ -71,5 +71,6 @@ export function mountContext<P extends string, K extends string>(
     wants: (path) => ctx.wants(at(path)),
     emit: (path, context) => ctx.emit(at(path), context),
     taps: (name) => ctx.taps(`${prefix}/${name}`),
+    span: (label, compute) => ctx.span(`${prefix}/${label}`, compute),
   }
 }

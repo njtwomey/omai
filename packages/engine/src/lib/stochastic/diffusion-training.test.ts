@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { adam } from '../optim/index.ts'
 import { key } from '../random/index.ts'
 import { toArray } from '../tensor/index.ts'
+import { untimed } from '../trace/index.ts'
 import * as D from './index.ts'
 
 const schedule = D.linearSchedule()
@@ -40,6 +41,7 @@ function train(
       wants: () => true,
       emit: () => undefined,
       taps: undefined as never,
+      span: untimed,
     })
   }
   return { network, params: networkParams(state), losses }

@@ -12,13 +12,17 @@ import type { Distribution } from '../dists/index.ts'
 import { families } from '../dists/index.ts'
 import { type CoefficientTable, coefficientTable, type Exposition } from '../exposition/index.ts'
 import {
-  defineExplainedEstimator,
-  type ExplainedEstimator,
+  type Chain,
   ExplainedEstimatorClass,
+  type ExplainedValue,
   type FitOptions,
   type Fitted,
   featureNamesOf,
   type LearnData,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  observableExplained,
+  type PredictChain,
   takeColumns,
 } from '../learn/index.ts'
 import { glmSolvers, nnls } from '../optim/index.ts'
@@ -34,13 +38,22 @@ import {
   toVector,
   zeros,
 } from '../tensor/index.ts'
+import { steps } from '../trace/index.ts'
+import { affineSteps } from './_chains.ts'
+import {
+  GLM_FIT,
+  type GlmAnswers,
+  type GlmFitChannels,
+  LINEAR_PREDICT,
+  type LinearPredictChannels,
+} from './channels.ts'
 import {
   centre as centreDesign,
   type Design,
   designOf,
   designPredictor,
   interceptFor,
-  linearPredictor,
+  rowScores,
   vectorTensor,
 } from './design.ts'
 import { glmCovariance, waldTable } from './inference.ts'
@@ -338,19 +351,65 @@ function expand(coef: number[], kept: readonly number[] | undefined, d: number):
   return flat
 }
 
-/** The verbs of a fitted linear model, from its parameters. */
-export function linearVerbs(p: LinearModelParams, h: LinearModelHyper, who: string): LinearModelVerbs {
-  const { family, link } = familyOf(h)
-  const eta = (x: TensorLike, options: PredictOptions = {}): Tensor => {
-    const linear = linearPredictor(x, p.coef, p.intercept, who)
-    if (options.offset === undefined) return vectorTensor(linear)
-    const offset = toVector(options.offset, `${who}: offset`)
-    if (offset.length !== linear.length)
-      throw new OmaiError('shape', `${who}: ${offset.length} offsets for ${linear.length} rows`)
-    return vectorTensor(linear.map((v, i) => v + (offset[i] ?? 0)))
+/**
+ * The query chain of a generalised linear model: the linear predictor (with the offset, when one is given), the mean
+ * response and, for the binomial family, the two class probabilities.
+ *
+ * @param p - The fitted parameters.
+ * @param h - The configuration: its family and link.
+ * @param who - The caller, for errors.
+ * @returns The chain: each step computed when first asked for.
+ * @example
+ * ```ts
+ * import { glmChain, linearModelDefaults } from 'omai-engine/linear'
+ * import { toFlat } from 'omai-engine/tensor'
+ * import { steps } from 'omai-engine/trace'
+ * const p = { coef: [2], intercept: 1, scale: 1, solver: 'qr', reason: '', iterations: 1, converged: true, objective: 0 }
+ * const chain = glmChain(p, linearModelDefaults({}), 'demo')([[3]], steps())
+ * toFlat(chain.answers.predicted()) // => [7]
+ * ```
+ */
+export function glmChain(
+  p: LinearModelParams,
+  h: LinearModelHyper,
+  who: string,
+): Chain<GlmAnswers, LinearPredictChannels, PredictOptions> {
+  const { link } = familyOf(h)
+  return (x, step, options = {}) => {
+    const { rows, contributions } = affineSteps(x, step, p.coef, p.intercept, who)
+    const score = step('query/score', (): Tensor<'float64'> => {
+      const linear = rowScores(rows(), p.coef, p.intercept)
+      if (options.offset === undefined) return vectorTensor(linear) as Tensor<'float64'>
+      const offset = toVector(options.offset, `${who}: offset`)
+      if (offset.length !== linear.length)
+        throw new OmaiError('shape', `${who}: ${offset.length} offsets for ${linear.length} rows`)
+      return vectorTensor(linear.map((v, i) => v + (offset[i] ?? 0))) as Tensor<'float64'>
+    })
+    const predicted = step('predicted', (): Tensor => vectorTensor(toFlat(primalOf(link.inverse(score())))))
+    return {
+      answers: {
+        predicted,
+        ...(h.family === 'binomial'
+          ? { proba: step('proba', (): Tensor => stack([sub(1, predicted()), predicted()], 1) as Tensor) }
+          : {}),
+      },
+      channels: { 'query/score': score, 'query/contributions': contributions },
+    }
   }
-  const predict = (x: TensorLike, options: PredictOptions = {}): Tensor =>
-    vectorTensor(toFlat(primalOf(link.inverse(eta(x, options)))))
+}
+
+/** The verbs of a fitted linear model, from its parameters; `chain` is the model's query chain. */
+export function linearVerbs(
+  p: LinearModelParams,
+  h: LinearModelHyper,
+  who: string,
+  chain?: (x: TensorLike, options?: PredictOptions) => PredictChain<GlmAnswers, LinearPredictChannels>,
+): LinearModelVerbs {
+  const { family, link } = familyOf(h)
+  const described = glmChain(p, h, who)
+  const read = chain ?? ((x: TensorLike, options?: PredictOptions) => described(x, steps(), options))
+  const eta = (x: TensorLike, options: PredictOptions = {}): Tensor => read(x, options).channels['query/score']()
+  const predict = (x: TensorLike, options: PredictOptions = {}): Tensor => read(x, options).answers.predicted()
   return {
     predict,
     decisionFunction: eta,
@@ -358,18 +417,24 @@ export function linearVerbs(p: LinearModelParams, h: LinearModelHyper, who: stri
     family,
     link,
     ...(h.family === 'binomial'
-      ? {
-          predictProba: (x: TensorLike): Tensor => {
-            const p1 = predict(x)
-            return stack([sub(1, p1), p1], 1) as Tensor
-          },
-          classes: [0, 1],
-        }
+      ? { predictProba: (x: TensorLike): Tensor => read(x).answers.proba?.() as Tensor, classes: [0, 1] }
       : {}),
     nFeaturesIn: p.coef.length,
     featureImportances: p.coef.map(Math.abs),
   }
 }
+
+/** A generalised linear model on the direct observable surface. */
+export type LinearModelEstimator = ObservableDirectEstimator<
+  LinearModelHyper,
+  ExplainedValue<LinearModelParams, LinearModelVerbs>,
+  GlmAnswers,
+  GlmFitChannels,
+  LinearPredictChannels,
+  NoChannels,
+  NoChannels,
+  PredictOptions
+>
 
 /** Defaults of {@link linearModel}. */
 export function linearModelDefaults(hyper: Partial<LinearModelHyper>): LinearModelHyper {
@@ -426,13 +491,21 @@ export function penaltySpace(defaults: { readonly alpha: number; readonly l1Rati
  * logistic.predictProba?.([[3]]).shape // => [1, 2]
  * ```
  */
-export function linearModel(
-  hyper: Partial<LinearModelHyper> = {},
-): ExplainedEstimator<LinearModelHyper, FittedLinearModel> {
-  return defineExplainedEstimator(
+export function linearModel(hyper: Partial<LinearModelHyper> = {}): LinearModelEstimator {
+  return observableExplained<
+    LinearModelHyper,
+    LinearModelParams,
+    LinearModelVerbs,
+    GlmAnswers,
+    GlmFitChannels,
+    LinearPredictChannels,
+    PredictOptions
+  >(
     {
       name: 'linear-model',
       kind: 'regressor',
+      defaults: linearModelDefaults({}),
+      channels: { fit: GLM_FIT, predict: LINEAR_PREDICT },
       hyperSpace: (h): Space =>
         dict({
           family: choice(
@@ -446,12 +519,16 @@ export function linearModel(
           fitIntercept: bool({ default: h.fitIntercept }),
           solver: glmSolvers.space,
         }),
-      fit: (data, h, options) => {
+      fit: (data, h, options, report) => {
         const f = fitLinear(data, h, options, 'linearModel')
+        f.solution.history.forEach((value, t) => {
+          report.at(t)('solver/objective', () => value)
+        })
         const exposition: Exposition[] = [f.table]
         return { params: f.params, exposition }
       },
-      methods: (p, h) => linearVerbs(p, h, 'linearModel'),
+      chain: (p, h) => glmChain(p, h, 'linearModel'),
+      verbs: (p, h, chain) => linearVerbs(p, h, 'linearModel', chain),
     },
     linearModelDefaults(hyper),
   )

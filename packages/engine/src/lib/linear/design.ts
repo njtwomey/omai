@@ -91,7 +91,24 @@ export function interceptFor(c: Centred, coef: ArrayLike<number>): number {
 
 /** Linear predictor x . coef + intercept for each row of new data. */
 export function linearPredictor(x: TensorLike, coef: readonly number[], intercept: number, who: string): Float64Array {
-  const m = matrixView(x, who, { nFeatures: coef.length })
+  return rowScores(matrixView(x, who, { nFeatures: coef.length }), coef, intercept)
+}
+
+/**
+ * The linear predictor of the rows of a matrix already read.
+ *
+ * @param m - The rows.
+ * @param coef - Coefficients.
+ * @param intercept - Intercept.
+ * @returns `X coef + intercept`.
+ * @example
+ * ```ts
+ * import { rowScores } from 'omai-engine/linear'
+ * import { matrixView } from 'omai-engine/learn'
+ * Array.from(rowScores(matrixView([[1, 2]], 'demo'), [2, 1], 1)) // => [5]
+ * ```
+ */
+export function rowScores(m: MatrixView, coef: readonly number[], intercept: number): Float64Array {
   const out = new Float64Array(m.n)
   for (let i = 0; i < m.n; i++) out[i] = intercept + ddot(m.data.subarray(i * m.d, (i + 1) * m.d), coef)
   return out

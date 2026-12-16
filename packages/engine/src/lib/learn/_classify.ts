@@ -108,7 +108,7 @@ export function rowsAlgorithm(
   name: string,
   total: number,
   config: { readonly [key: string]: number | string } = {},
-): Algorithm<RowsState> {
+): Algorithm<RowsState, never> {
   return {
     name,
     config: { rows: total, ...config },

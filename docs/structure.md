@@ -1101,9 +1101,11 @@ oracle: jax and torch for derivative values; finite differences in property test
   numbers, records, a choice by a flag, nullable, optional, and the record itself for a recursive one), `ChannelDecl`
   (`onceChannel`, `stepChannel`), `ChannelTable<V>` (the table that declares the channels of an interface `V`), and
   `valueProblem` (what is wrong with a value for its declared type).
-- `channels.ts`: a channel table as contract sources (`channelSources`), as a catalogue (`channelInfo`), as a
+- `channels.ts`: a channel table as contract sources (`channelSources`), listed by name (`channelInfo`), as a
   subscription from a choice (`channelLogs`), written (`channelWriter`, which builds a value only when it is wanted) and
   read back with its type (`readChannel`, `observedOn`). `docs/observability/channels.md`.
+- `timing.ts`: the standard `timing` channel of every model (a label, a start and a duration in milliseconds), switched
+  on with the caller's clock, and the recorder that measures spans (`ctx.span`); nothing is measured without a clock.
 - `query.ts`: `metricSeries`, `tensorSeries`, `messages`, `subSteps` (the message events of a step in order, numbered
   within it: what happened inside a step, `docs/design/sub-step-events.md`), `episodes`, `frames`, `runTree`, `summary`,
   `diffRuns`, `metricsOfQuantity` (the metric names that carry a quantity, from a schema, a `run` event or a trace).
@@ -4596,9 +4598,13 @@ variable is its name, a factor its `id` (`factor:<site>` from the spec compiler)
 ### 4.33 `learn/`: the toolkit around models (scikit-learn's non-model modules)
 
 - `bases/` (inlined; `docs/methods_port/bases.md`): the bases methods are built on. `observable.ts`: the iterative base
-  with typed, opt-in channels (`observable(particular)`: `catalogue`, `withObservables`, `observed` on a fitted model and
-  `query(x)`, prediction described once as a chain of memoised steps; `docs/observability/channels.md`). The neighbour
-  learners and the CART and extra trees are on it. `iterative.ts`: the iterative base
+  with typed, opt-in channels (`observable(particular)`: `channels` listed by name, `FitKey` and `PredictKey`,
+  `withObservables`, `observed` on a fitted model and `query(x)`, prediction described once as a chain of memoised steps;
+  `docs/observability/channels.md`). The neighbour
+  learners, the CART and extra trees and every estimator of `linear/` are on it or on the next. `observable-direct.ts`: the same surface for
+  estimators fitted in one call (`observableEstimator`, `observableExplained`); `_observed.ts` (private) is what the two
+  share. `channels.ratchet.test.ts` lets the list of estimators without channels
+  (`src/testing/untyped-estimators.ts`) only shrink. `iterative.ts`: the iterative base
   (`iterative(particular)`: a library `Algorithm` over the data run as a session behind scikit-learn's `fit`, with the
   solver's channels as `solver/...` paths, `fit/iteration/end`, `model/params`, restarts, the records' rows, and
   `method(data)` and `session(data)` to drive the same fit live: an `IterativeSession`, whose `fittedAt(t)` is the
@@ -6285,6 +6291,11 @@ and `GLSAR`, with FGLS written as statsmodels `WLS`/`OLS` rounds and the heteros
 `linear/errors_in_variables` against the orthogonal-distance objective minimised with scipy (`scipy.odr` is deprecated
 and returned wrong fits in this build); `linear/subset` against statsmodels OLS criteria over the same searches
 written in Python; `linear/sur` against the stacked Kronecker GLS in numpy.
+
+`channels.ts` declares what every estimator of the folder can report: a fit table per method and the predict tables
+(the linear predictor `query/score`, the per-feature `query/contributions` and what a family adds), with the estimator
+types. `_chains.ts` (private) is prediction as named steps for them. Nothing is logged unless switched on with
+`withObservables`.
 
 `multinomial.ts` is the multinomial logit (softmax regression as a GLM): `multinomialProblemOf`, `softmaxRows`,
 `multinomialAlgorithm` (Newton steps with the exact Hessian; the logits, gradient and blocked Hessian are tensor
@@ -9913,6 +9924,13 @@ implicit, optuna).
   the pydantic model.
 - `packages/engine/src/testing/observables.ts` (not published): `observableSuite`, the tests of a domain's observability table (a test per
   case, the completeness check against `index/index.json`, the exemption modes `OMAI_OBSERVABLES=day-one|shrink`), and `indexedMethods`.
+- `packages/engine/src/testing/channels.ts` (not published): `describeChannels`, the conformance tests of typed channels
+  (listed, written with their types live and from a saved tape, timed with a counting clock, nothing when off, answers
+  unchanged, contributions adding up to the score).
+- `packages/engine/src/testing/untyped-estimators.ts` (not published): the estimators of the index without typed
+  channels; the list only shrinks.
+- `packages/engine/src/testing/editor.ts` (not published): `completionsAt`, the names the TypeScript language server offers at
+  marked places of a snippet, for tests of what an editor lists.
 - `packages/engine/src/testing/checkpoints.ts` (not published): `expectCheckpointsEqual`, an algorithm's checkpoints compared
   encoded at once (`OMAI_EAGER_CHECKPOINTS=1`), captured as a copy and encoded on first read, and (for a `persistent` algorithm)
   captured by reference: the same tape and the same seeks. An algorithm declares `persistent` only where this holds.

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { once } from '../../base/index.ts'
 import { asTensor, mul, type Tensor, type TensorLike, toArray } from '../../tensor/index.ts'
 import { onceChannel, type Stepped, stepChannel, valueTypes } from '../../trace/index.ts'
 import { observable } from './observable.ts'
@@ -42,8 +41,8 @@ const doubler = observable<
     observe: (s) => ({ metrics: { rows: s } }),
   }),
   params: (n) => ({ n }),
-  chain: () => (x) => {
-    const doubled = once(() => {
+  chain: () => (x, step) => {
+    const doubled = step('doubled', () => {
       doublings += 1
       return mul(asTensor(x), 2) as Tensor<'float64'>
     })
@@ -89,9 +88,12 @@ describe('the observable base', () => {
   })
 
   it('lists what it can report', () => {
-    expect(doubler.catalogue.map((c) => [c.name, c.phase, c.written])).toEqual([
+    const listed = [...Object.values(doubler.channels.fit), ...Object.values(doubler.channels.predict)]
+    expect(listed.map((c) => [c.name, c.phase, c.written])).toEqual([
       ['solver/rows', 'fit', 'perStep'],
+      ['timing', 'fit', 'perStep'],
       ['query/doubled', 'predict', 'once'],
+      ['timing', 'predict', 'perStep'],
     ])
     expect(() => doubler.withObservables({ predict: { 'query/nothing': true } as never })).toThrow(/no channel/)
   })

@@ -13,6 +13,7 @@
 export * from './agent.ts'
 export * from './iterative.ts'
 export * from './kinds.ts'
+export * from './observable-direct.ts'
 export * from './observable.ts'
 export * from './sweep.ts'
 export * from './trainer.ts'

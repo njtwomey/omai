@@ -8,20 +8,37 @@
 import { OmaiError } from '../base/index.ts'
 import type { LinkName } from '../dists/families/index.ts'
 import { chi2, families } from '../dists/index.ts'
-import { defineExplainedEstimator, type ExplainedEstimator, type Fitted, type LearnData } from '../learn/index.ts'
+import {
+  type ExplainedValue,
+  type Fitted,
+  type LearnData,
+  type NoChannels,
+  type ObservableDirectEstimator,
+  observableExplained,
+} from '../learn/index.ts'
 import { minimizeScalar } from '../optim/index.ts'
 import { bool, dict, type SpaceValue } from '../space/index.ts'
 import { item, type TensorLike, toVector } from '../tensor/index.ts'
+import {
+  GLM_FIT,
+  type GlmAnswers,
+  type GlmFitChannels,
+  LINEAR_PREDICT,
+  type LinearPredictChannels,
+} from './channels.ts'
 import { designPredictor, vectorTensor } from './design.ts'
 import { olsSummary } from './inference.ts'
 import {
   familyOf,
   fitLinear,
+  glmChain,
   type LinearFit,
+  type LinearModelHyper,
   type LinearModelParams,
   type LinearModelVerbs,
   linearModelDefaults,
   linearVerbs,
+  type PredictOptions,
 } from './model.ts'
 import type { LinearSolver } from './solvers.ts'
 
@@ -57,6 +74,18 @@ export type NegativeBinomialParams = LinearModelParams & {
 /** A fitted negative binomial regression. */
 export type FittedNegativeBinomial = Fitted<NegativeBinomialParams> & LinearModelVerbs
 
+/** A negative binomial regression on the direct observable surface. */
+export type NegativeBinomialEstimator = ObservableDirectEstimator<
+  NegativeBinomialHyper,
+  ExplainedValue<NegativeBinomialParams, LinearModelVerbs>,
+  GlmAnswers,
+  GlmFitChannels,
+  LinearPredictChannels,
+  NoChannels,
+  NoChannels,
+  PredictOptions
+>
+
 /**
  * A negative binomial (NB2) regression for overdispersed counts: log mu = x beta + b + offset with Var(y) = mu + alpha mu^2.
  * The coefficients at a dispersion are the IRLS (or any `solver`) fit of the GLM core; with `alpha: 'mle'` the
@@ -79,26 +108,22 @@ export type FittedNegativeBinomial = Fitted<NegativeBinomialParams> & LinearMode
  * f.params.lrPoisson.p < 0.05 // => true
  * ```
  */
-export function negativeBinomialRegression(
-  hyper: Partial<NegativeBinomialHyper> = {},
-): ExplainedEstimator<NegativeBinomialHyper, FittedNegativeBinomial> {
-  return defineExplainedEstimator(
-    {
-      name: 'negative-binomial-regression',
-      kind: 'regressor',
-      hyperSpace: (h) => dict({ fitIntercept: bool({ default: h.fitIntercept }) }),
-      fit: (data, h) => {
-        const f = fitNegativeBinomial(data, h)
-        return { params: f.params, exposition: [f.table] }
-      },
-      methods: (p, h) =>
-        linearVerbs(
-          p,
-          linearModelDefaults({ family: 'negative-binomial', link: h.link, nbAlpha: p.alpha }),
-          'negativeBinomialRegression',
-        ),
-    },
-    {
+export function negativeBinomialRegression(hyper: Partial<NegativeBinomialHyper> = {}): NegativeBinomialEstimator {
+  const who = 'negativeBinomialRegression'
+  const glm = (h: NegativeBinomialHyper, alpha: number): LinearModelHyper =>
+    linearModelDefaults({ family: 'negative-binomial', link: h.link, nbAlpha: alpha })
+  return observableExplained<
+    NegativeBinomialHyper,
+    NegativeBinomialParams,
+    LinearModelVerbs,
+    GlmAnswers,
+    GlmFitChannels,
+    LinearPredictChannels,
+    PredictOptions
+  >({
+    name: 'negative-binomial-regression',
+    kind: 'regressor',
+    defaults: {
       alpha: hyper.alpha ?? 'mle',
       link: hyper.link ?? 'log',
       fitIntercept: hyper.fitIntercept ?? true,
@@ -107,14 +132,30 @@ export function negativeBinomialRegression(
       ...(hyper.tol === undefined ? {} : { tol: hyper.tol }),
       alphaBounds: hyper.alphaBounds ?? [1e-4, 20],
     },
-  )
+    channels: { fit: GLM_FIT, predict: LINEAR_PREDICT },
+    hyperSpace: (h) => dict({ fitIntercept: bool({ default: h.fitIntercept }) }),
+    fit: (data, h, _options, report) => {
+      const f = fitNegativeBinomial(data, h)
+      f.history.forEach((value, t) => {
+        report.at(t)('solver/objective', () => value)
+      })
+      return { params: f.params, exposition: [f.table] }
+    },
+    chain: (p, h) => glmChain(p, glm(h, p.alpha), who),
+    verbs: (p, h, chain) => linearVerbs(p, glm(h, p.alpha), who, chain),
+  })
 }
 
 /** The fit of {@link negativeBinomialRegression}: the GLM fit at the final dispersion and the parameters. */
 function fitNegativeBinomial(
   data: LearnData,
   h: NegativeBinomialHyper,
-): { readonly params: NegativeBinomialParams; readonly table: LinearFit['table'] } {
+): {
+  readonly params: NegativeBinomialParams
+  readonly table: LinearFit['table']
+  /** The objective of the fit at the final dispersion, per iteration of its solver. */
+  readonly history: readonly number[]
+} {
   const who = 'negativeBinomialRegression'
   const [lo, hi] = h.alphaBounds
   if (h.alpha !== 'mle' && !(h.alpha > 0))
@@ -184,6 +225,7 @@ function fitNegativeBinomial(
       lrPoisson: { statistic, p: statistic > 0 ? 0.5 * item(chi2(1).sf(statistic)) : 1 },
     },
     table: fit.table,
+    history: fit.solution.history,
   }
 }
 

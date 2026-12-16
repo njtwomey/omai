@@ -94,7 +94,10 @@ describe('least median of squares', () => {
   })
 
   it('records the best objective, which only falls, and the starts tried, one batch per step', () => {
-    const f = leastMedianOfSquares({ starts: 60, batch: 10 }).fit({ x, y }, { key: key(0) })
+    const model = leastMedianOfSquares({ starts: 60, batch: 10 }).withObservables({
+      fit: { 'solver/objective': true, 'solver/tried': true },
+    })
+    const f = model.fit({ x, y }, { key: key(0) })
     const objective = metricSeries(f.run, 'solver/objective').values
     const tried = metricSeries(f.run, 'solver/tried').values
     objective.slice(1).forEach((v, i) => {

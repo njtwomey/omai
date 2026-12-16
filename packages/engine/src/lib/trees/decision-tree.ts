@@ -7,7 +7,7 @@
  * text, and the impurity importances.
  */
 
-import { type Json, once } from '../base/index.ts'
+import type { Json } from '../base/index.ts'
 import { categorical, type Distribution, normal } from '../dists/index.ts'
 import type { Exposition } from '../exposition/index.ts'
 import {
@@ -23,7 +23,7 @@ import { matrixView, rowsOf } from '../learn/validation.ts'
 import type { Structure } from '../scene/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
-import { type ChannelTable, type Contract, derived } from '../trace/index.ts'
+import { type ChannelTable, type Contract, derived, type Steps, steps } from '../trace/index.ts'
 import {
   TREE_CLASSIFIER_FIT,
   TREE_PREDICT,
@@ -147,37 +147,37 @@ function testsOf(
  * toFlat(steps.channels['query/path']().node) // => [0]
  * ```
  */
-export function treeChain(tree: FittedTree): (x: TensorLike) => TreeSteps {
+export function treeChain(tree: FittedTree): (x: TensorLike, step?: Steps) => TreeSteps {
   const classifier = tree.task === 'classification'
-  return (x) => {
+  return (x, step = steps()) => {
     // The query is read once, whatever is then asked of it.
-    const input = once(() => {
+    const input = step('input', () => {
       const m = matrixView(x, 'applyTree', { nFeatures: tree.nFeatures, allowNaN: true })
       return fromStorage(m.data as Float64Array<ArrayBuffer>, [m.n, m.d], 'float64')
     })
     let walked: ReturnType<typeof walkTree> | undefined
     const walk = (): ReturnType<typeof walkTree> => {
-      walked ??= walkTree(tree, input())
+      walked ??= step.span('walk', () => walkTree(tree, input()))
       return walked
     }
     // The leaf is the end of the walk when one was made, and found without keeping the walk otherwise.
-    const leaves = once((): Int32Array => {
+    const leaves = step('apply', (): Int32Array => {
       if (walked === undefined) return applyTree(tree, input())
       const { offsets, nodes } = walked
       return Int32Array.from({ length: offsets.length - 1 }, (_, i) => nodes[(offsets[i + 1] as number) - 1] as number)
     })
-    const label = once(() => leafLabels(tree, leaves()))
-    const proba = once(() => leafOutputs(tree, leaves()))
+    const label = step('predicted', () => leafLabels(tree, leaves()))
+    const proba = step('proba', () => leafOutputs(tree, leaves()))
     return {
       answers: classifier ? { predicted: label, proba } : ({ predicted: label } as TreeSteps['answers']),
       channels: {
-        'query/path': once(() => testsOf(tree, walk(), input())),
-        'query/leaf': once(() => {
+        'query/path': step('query/path', () => testsOf(tree, walk(), input())),
+        'query/leaf': step('query/leaf', () => {
           const found = leaves()
           return fromStorage(found.slice(), [found.length], 'int32')
         }),
       },
-      paths: once(() => {
+      paths: step('paths', () => {
         const { offsets, nodes } = walk()
         return {
           offsets: fromStorage(offsets.slice(), [offsets.length], 'int32'),
@@ -307,7 +307,7 @@ function treeEstimator<A, F>(
       return growTreeAlgorithm(splitProblem(data, h, h.categorical), h, info)
     },
     params: (state, learn, h) => pruneTree(treeOfState(state, prepare(learn).info), h.ccpAlpha),
-    chain: (tree) => treeChain(tree) as unknown as (x: TensorLike) => PredictChain<A, TreePredictChannels>,
+    chain: (tree) => treeChain(tree) as unknown as (x: TensorLike, step: Steps) => PredictChain<A, TreePredictChannels>,
     verbs: (tree, _h, chain) =>
       withDefaultScore(
         classifier ? 'classifier' : 'regressor',

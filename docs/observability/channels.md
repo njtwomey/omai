@@ -3,7 +3,9 @@
 What a model can report while it fits and while it predicts, declared in one place with the type of every value, and
 recorded only when somebody asks. The support is in `lib/trace/shapes.ts`, `lib/trace/channels.ts` and
 `lib/learn/bases/observable.ts`. It sits on the log contract of the audit beside this file: a channel is a path of the
-contract, so it is logged, recorded and replayed like any other.
+contract, so it is logged, recorded and replayed like any other. `lib/learn/bases/observable.ts` wraps the iterative base,
+`lib/learn/bases/observable-direct.ts` the estimators fitted in one call, and `lib/learn/bases/_observed.ts` holds what
+they share.
 
 ## 1. Using it
 
@@ -23,12 +25,90 @@ const path = query.observed['query/path']
 const quiet = model.withObservables({ predict: {} })
 ```
 
+### 1.1 The keys
+
+An estimator lists what it can report, by phase and by name.
+
+```ts
+const knn = kNeighboursClassifier()
+const votes = knn.channels.predict['query/votes']
+// name, phase, written ('once' or 'perStep'), description, type
+const description = votes.description
+```
+
+`FitKey<typeof knn>` and `PredictKey<typeof knn>` (from `omai-engine/learn`) are the names of a phase as a union of
+literal strings, for a name held in a variable.
+
+```ts
+const key: PredictKey<typeof knn> = 'query/votes'
+const query = knn.withObservables({ predict: 'all' }).fit(data).query(x)
+// Typed as the value of query/votes
+const value = query.observed[key]
+```
+
+| where                                        | an editor lists                            | a name it does not have                                      |
+| -------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------ |
+| `withObservables` on an estimator or a model | the names of the phase, quoted or not; all | does not compile, and neither does a name of the other phase |
+| `observed['…']` on a fit and on a query      | the names switched on                      | does not compile, and neither does a name that is off        |
+| `channels.fit['…']`, `channels.predict['…']` | every name of the phase                    | does not compile                                             |
+| a `FitKey` or `PredictKey` variable          | every name of the phase                    | does not compile                                             |
+| `logs` of `fit` and `session`                | the fit channels and the paths of the base | does not compile                                             |
+
+`timing` is a name of both phases (section 1.2). `'all'` leaves it off, so under `'all'` a key variable is typed
+`Exclude<PredictKey<typeof knn>, 'timing'>`.
+
+`FitKey` and `PredictKey` are every declared name, on or off. A `const` given one name is that name to the compiler, so
+`observed[key]` compiles when that channel is on. A parameter typed `PredictKey<typeof knn>` can be any of the names, so
+`observed[name]` compiles only when all of them are on. For a partial choice type the parameter as
+`keyof typeof query.observed`. A `string` never indexes `observed` or `channels`.
+
+The lists an editor shows come from the language server, not from the type checker, and a changed signature can lose
+them while every compile test still passes. `lib/learn/bases/observable.editor.test.ts` asks the server.
+
+Three things take any string, so a wrong name is found only when the code runs or not at all: a pattern in `logs`
+(`'tree/*'`), the `logs` of `method(data).session()` for a path under `solver/`, and a tape read by name
+(`metricSeries(run, name)`). `readChannel` throws for a name its table does not have.
+
+### 1.2 Timing
+
+Every model has a `timing` channel on both phases, to see where a fit or a query spends its time. A record is a label, a
+start in milliseconds and a duration in milliseconds. It is off by default, and then nothing is measured.
+
+The library reads no clock, so the switch is the clock. `{ timing: true }` does not compile.
+
+```ts
+const clock = () => performance.timeOrigin + performance.now()
+const timed = kNeighboursClassifier().withObservables({
+  fit: { timing: { clock } },
+  predict: { timing: { clock } },
+})
+const model = timed.fit(data)
+// { kind: 'series', steps, values: [{ label: 'init', start, duration }, ...] }
+const fitTimes = model.observed.timing
+const queryTimes = model.query(x).observed.timing
+```
+
+A clock from `performance.timeOrigin + performance.now()` gives starts that two processes can compare. A test passes a
+counter.
+
+| phase   | recorded without the model doing anything                                            |
+| ------- | ------------------------------------------------------------------------------------ |
+| fit     | `init`, each `step` of the algorithm, `conclude`, and `fit` for the whole of it      |
+| predict | each step of the query chain under its label, and `query` for the whole of the query |
+- A model times a finer part with `ctx.span(label, f)` in an algorithm, `report.span(label, f)` in a one-call fit and
+  `step.span(label, f)` in a query chain. With timing off each one only runs `f`.
+- `timing: { clock, every: 10 }` thins the step records as a `Log` does. `init`, `conclude` and `fit` are always kept.
+- A timed query computes every answer at once, asked for or not, so that `query` is the time of all of it.
+- A session takes the same option: `session(method, { timing: { clock } })`.
+- Timings differ between runs. They are on the tape and survive saving it to JSON, and nothing that compares tapes,
+  golden files or example output reads them.
+
 ## 2. The rules
 
 1. Nothing is observed by default. A converted model with nothing switched on writes no channel and computes nothing
-   for one.
+   for one. `model.run` is empty, and so is a metric read from it.
 2. A channel is declared once, in the table of its model: its name, whether it is written once or at every step, a
-   description and its value type. `estimator.catalogue` lists them at run time.
+   description and its value type. `estimator.channels` lists them by name (section 1.1).
 3. Fit and predict have separate tables. A fit channel is on the fit tape (`model.run`), a predict channel on the tape
    of its query (`query.run`).
 4. `withObservables` returns a new estimator. It replaces the whole choice. `.with(hyperparameters)` keeps it. A choice
@@ -43,12 +123,23 @@ const quiet = model.withObservables({ predict: {} })
 8. A `logs` option given to `fit` or `session` still works and takes precedence over the fit choice.
 9. A saved tape gives the same values back with their types. `readChannel(run, table, name)` validates every value it
    reads.
+10. A channel that only some configurations write says which (`onlyWhen(when, channel)`, shown as `when` in
+    `estimator.channels`). Switched on under another configuration, a series is empty.
 
 What the compiler checks: the names, the phase, the type of what is read, that a model's table and its prediction steps
 cover every declared channel with the declared dtype, and that a value written or returned by a step has the right dtype
 and every field. What it does not check: the rank and dimensions of a tensor, and a record with an extra field. The
 conformance test (`lib/learn/bases/observable.conformance.test.ts`) checks the shapes, and reading a channel rejects an
 extra field.
+
+### 2.1 Paths that depend on the solver
+
+The solver is a hyperparameter chosen when the program runs, so the types cannot know which paths it writes. Three
+choices were possible: types that depend on the solver, an error when a path the solver does not write is switched on,
+and an empty series. The third is taken.
+- For: one model type serves every solver, a search over solvers keeps its choice of channels, and a viewer draws an
+  empty series as nothing.
+- Against: asking for the learning rate of Newton's method is not an error. The channel's `when` says why it is empty.
 
 ## 3. Adding a channel
 
@@ -69,10 +160,11 @@ Declare it in the table beside the interface. The table does not compile until i
 'query/depth': onceChannel('depth of the leaf of each query', valueTypes.int32(['queries']))
 ```
 
-Then give it a value. A predict channel is a step of the model's chain.
+Then give it a value. A predict channel is a step of the model's chain, made with `step(label, compute)`, which keeps the
+value and times it.
 
 ```ts
-'query/depth': once(() => depthsOf(walk()))
+'query/depth': step('query/depth', () => depthsOf(walk()))
 ```
 
 A fit channel is written by the algorithm. The function runs only when the channel is subscribed and due.
@@ -87,12 +179,14 @@ there).
 
 ## 4. Converting a model
 
-This covers models on the iterative base.
-1. Write the two interfaces (fit, predict) and their tables.
-2. Replace `iterative(...)` with `observable(...)`. Remove the default `logs`.
+1. Write the two interfaces (fit, predict) and their tables. A model with nothing to report while it fits has an empty
+   fit table.
+2. Replace the base: `iterative` with `observable`, `defineEstimator` with `observableEstimator`,
+   `defineExplainedEstimator` with `observableExplained`. Remove the default `logs`.
 3. Describe prediction as a chain, and build the verbs from it.
-4. Write the fit channels with `channelWriter`.
-5. Add a row to the conformance test. A converted estimator without a row fails it.
+4. Write the fit channels with `channelWriter`, or with `report.at(step)` in a one-call fit.
+5. Add a row to the conformance test of the domain (`testing/channels.ts` holds the checks), and take the name off
+   `testing/untyped-estimators.ts`.
 
 ```ts
 return observable<Hyper, State, Params, Verbs, Path, ClassifierAnswers, FitChannels, PredictChannels>({
@@ -100,10 +194,10 @@ return observable<Hyper, State, Params, Verbs, Path, ClassifierAnswers, FitChann
   kind: 'classifier',
   defaults,
   channels: { fit: FIT, predict: PREDICT },
-  chain: (params) => (x) => {
-    const score = once(() => scores(params, x))
-    const predicted = once(() => labels(params, score()))
-    const proba = once(() => softmax(score()))
+  chain: (params) => (x, step) => {
+    const score = step('query/score', () => scores(params, x))
+    const predicted = step('predicted', () => labels(params, score()))
+    const proba = step('proba', () => softmax(score()))
     return {
       answers: { predicted, proba },
       channels: { 'query/score': score },
@@ -118,6 +212,11 @@ return observable<Hyper, State, Params, Verbs, Path, ClassifierAnswers, FitChann
   params,
 })
 ```
+
+A verb that takes more than the rows (an offset, the task of each row) is the last type argument of the base. The chain
+receives it as its third argument, and `query(x, options)` takes it.
+
+Type arguments are written out. The compiler does not infer a model's channel interfaces from its tables.
 
 ## 5. The channels of the converted models
 
@@ -177,6 +276,48 @@ again with their stored keys, which gives the same numbers.
 The record is large. One level of the tree holds up to rows x features numbers, so a whole tree holds up to
 rows x features x depth, twice that with `rank`. Nothing is kept when the channel is off.
 
+### Linear models
+
+Every estimator of `lib/linear`. `query/contributions` is each feature times its coefficient, `[queries, features]`
+(`[queries, features, outputs]` for several outputs or classes). With the intercept, and the offset when one is given,
+the contributions of a row add up to its score. The exceptions are stated in the last rows of this list.
+- `mixedModel`: they add up to `query/fixed`, and `query/score` adds `query/random`.
+- `hurdle` and `zeroInflated`: `query/zero-contributions` adds up to `query/zero-score`.
+- `kernelPerceptron`: `query/support`, what each example kept adds, takes the place of the contributions.
+- `perceptron` (voted) and `ransacRegressor` (a base without coefficients): the contributions are `null`.
+
+| estimators                                                                     | fit channels                                                                                                                               | predict channels                                                                                                                     |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| adaptiveLasso, deming, gls, quantileRegressor, relaxedLasso, totalLeastSquares | none                                                                                                                                       | 'query/score', 'query/contributions'                                                                                                 |
+| ardRegression                                                                  | 'solver/alpha', 'solver/change', 'solver/active', 'solver/logEvidence', 'solver/coefficients', 'solver/precisions'                         | 'query/score', 'query/contributions', 'query/std'                                                                                    |
+| bayesianLogistic                                                               | none                                                                                                                                       | 'query/score', 'query/contributions', 'query/variance'                                                                               |
+| bayesianOnlineLinear                                                           | 'blr/mean', 'blr/covariance', 'blr/log-evidence', 'blr/surprise', 'blr/predictive-std', 'blr/observation'                                  | 'query/score', 'query/contributions', 'query/std'                                                                                    |
+| expectileRegressor, ordinal                                                    | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient', 'solver/parameters'                                  | 'query/score', 'query/contributions'                                                                                                 |
+| glsar                                                                          | 'solver/change', 'solver/rho', 'solver/parameters'                                                                                         | 'query/score', 'query/contributions'                                                                                                 |
+| groupLasso, multiTaskLasso                                                     | 'solver/objective', 'solver/kkt', 'solver/active', 'solver/coefficients'                                                                   | 'query/score', 'query/contributions'                                                                                                 |
+| heteroscedasticRegressor                                                       | 'solver/objective', 'solver/gradient', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/change', 'solver/parameters', 'solver/gamma' | 'query/score', 'query/contributions'                                                                                                 |
+| huber                                                                          | 'solver/objective', 'solver/scale', 'solver/change', 'solver/coefficients'                                                                 | 'query/score', 'query/contributions'                                                                                                 |
+| hurdle, zeroInflated                                                           | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient', 'solver/parameters', 'solver/structuralProbability'  | 'query/score', 'query/contributions', 'query/zero-score', 'query/zero-contributions', 'query/inflation', 'query/count', 'query/zero' |
+| kernelPerceptron                                                               | 'solver/mistakes', 'solver/epoch', 'solver/support', 'solver/alpha'                                                                        | 'query/score', 'query/support'                                                                                                       |
+| lars, lassoLarsIC                                                              | 'solver/alpha', 'solver/active', 'solver/coefficients', 'solver/event'                                                                     | 'query/score', 'query/contributions'                                                                                                 |
+| leastMedianOfSquares                                                           | 'solver/objective', 'solver/tried', 'solver/coefficients', 'solver/subset'                                                                 | 'query/score', 'query/contributions'                                                                                                 |
+| leastTrimmedSquares                                                            | 'solver/objective', 'solver/active', 'solver/coefficients', 'solver/subset'                                                                | 'query/score', 'query/contributions'                                                                                                 |
+| linearModel, negativeBinomialRegression                                        | 'solver/objective'                                                                                                                         | 'query/score', 'query/contributions'                                                                                                 |
+| mixedModel                                                                     | 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/deviance', 'solver/gradient', 'solver/sigma2', 'solver/theta'                       | 'query/score', 'query/contributions', 'query/fixed', 'query/random'                                                                  |
+| mmEstimator                                                                    | 'solver/scale', 'solver/active', 'solver/coefficients', 'solver/weights', 'solver/change', 'solver/rejected'                               | 'query/score', 'query/contributions'                                                                                                 |
+| multiTaskRidge                                                                 | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient'                                                       | 'query/score', 'query/contributions'                                                                                                 |
+| multinomial                                                                    | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient', 'solver/coefficients'                                | 'query/score', 'query/contributions'                                                                                                 |
+| passiveAggressive, passiveAggressiveRegressor                                  | 'solver/mistakes', 'solver/loss', 'solver/updates', 'solver/epoch', 'solver/weights'                                                       | 'query/score', 'query/contributions'                                                                                                 |
+| perceptron                                                                     | 'solver/mistakes', 'solver/epoch', 'solver/votes', 'solver/pocketErrors', 'solver/weights'                                                 | 'query/score', 'query/contributions'                                                                                                 |
+| ransacRegressor                                                                | 'solver/inliers', 'solver/required', 'solver/trialInliers', 'solver/sample', 'solver/consensus'                                            | 'query/score', 'query/contributions'                                                                                                 |
+| robustLinearModel                                                              | 'solver/scale', 'solver/change', 'solver/rejected', 'solver/coefficients', 'solver/weights'                                                | 'query/score', 'query/contributions'                                                                                                 |
+| sEstimator                                                                     | 'solver/scale', 'solver/active', 'solver/coefficients', 'solver/weights'                                                                   | 'query/score', 'query/contributions'                                                                                                 |
+| sgdRegressor                                                                   | 'solver/loss', 'solver/nonzero', 'solver/coefficients'                                                                                     | 'query/score', 'query/contributions'                                                                                                 |
+| subsetRegression                                                               | 'solver/criterion', 'solver/size', 'solver/support'                                                                                        | 'query/score', 'query/contributions'                                                                                                 |
+| sur                                                                            | 'solver/change', 'solver/parameters', 'solver/sigma'                                                                                       | 'query/score', 'query/contributions'                                                                                                 |
+| theilSen                                                                       | 'solver/change', 'solver/coefficients'                                                                                                     | 'query/score', 'query/contributions'                                                                                                 |
+| tobit                                                                          | 'solver/objective', 'solver/gradNorm', 'solver/step', 'solver/lr', 'solver/gradient', 'solver/parameters'                                  | 'query/score', 'query/contributions', 'query/censored'                                                                               |
+
 ## 6. What is converted
 
 The counts are of the estimators in the agent index.
@@ -186,7 +327,7 @@ The counts are of the estimators in the agent index.
 | learn          | 100        | 4         | `kNeighboursClassifier`, `kNeighboursRegressor`, `radiusNeighboursClassifier`, `radiusNeighboursRegressor` |
 | trees          | 10         | 4         | `decisionTreeClassifier`, `decisionTreeRegressor`, `extraTreeClassifier`, `extraTreeRegressor`             |
 | probprog       | 79         | 0         |                                                                                                            |
-| linear         | 40         | 0         |                                                                                                            |
+| linear         | 40         | 40        | all of them                                                                                                |
 | ensembles      | 27         | 0         |                                                                                                            |
 | decomposition  | 23         | 0         |                                                                                                            |
 | cluster        | 19         | 0         |                                                                                                            |
@@ -200,7 +341,23 @@ The counts are of the estimators in the agent index.
 | all others     | 23         | 0         | agents, embedding, fields, mixture, nn, optim, stats, survival, timeseries, tune, vision                   |
 
 Close relatives that are not converted are `nearestCentroid` and the classic, Hoeffding, oblique and soft trees. An
-unconverted estimator behaves as before: a fit records its method's default paths.
+unconverted estimator behaves as before: a fit records its method's default paths. The class form `LinearModel` has no
+surface of its own, and its `estimator` field does not show the channels in its type.
+
+### 6.1 Making channels mandatory
+
+`lib/learn/bases/channels.ratchet.test.ts` holds the ratchet. An estimator of the agent index either lists its
+channels or is named in `testing/untyped-estimators.ts`. A new estimator without channels fails, and the length of the
+list only falls.
+
+When the list is empty:
+1. Delete the list and its test.
+2. Require `channels` in the particulars of `iterative`, `defineEstimator` and every other base, and give their estimators
+   the observable surface, so that `observable` stops being a second function.
+3. Require a model to have channels wherever one is taken as an argument (`oneVsRest`, pipelines, search).
+
+The compiler then finds whatever was missed, which a test cannot: an estimator built outside the index, or a wrapper
+that drops the channels of the model inside it.
 
 ## 7. Open decisions
 
@@ -215,12 +372,12 @@ Recommendation: encode non-finite values in tensor events, as messages do.
 
 ### 7.2 Trainers and other bases
 
-`observable` wraps the iterative base. Neural estimators on the trainer base, and the sweep and agent bases, need the
-same wrapping before they can be converted.
+`observable` wraps the iterative base and `observableEstimator` the one-call fits. Neural estimators on the trainer base,
+the sweep, agent and online bases, and the estimators that wrap other estimators still need the same surface.
 
-Recommendation: convert iterative-base models first (linear, cluster, decomposition), then the trainer base with its
-first model.
-- For: most estimators are on the iterative base, and their conversion is declarations.
+Recommendation: convert the other iterative and one-call models first (cluster, decomposition, ensembles), then the
+wrappers, then the trainer base with its first model.
+- For: most estimators are on the two bases that are done, and their conversion is declarations.
 - Against: the per-layer channels of a network are the case that most needs types, and it waits.
 
 ### 7.3 A live session

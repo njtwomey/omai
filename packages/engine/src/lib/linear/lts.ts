@@ -9,15 +9,23 @@
  */
 
 import { argsortOf, OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative } from '../learn/index.ts'
+import { observable, type RegressorAnswers } from '../learn/index.ts'
 import { ndtri } from '../numerics/special/index.ts'
 import { type Key, key as makeKey } from '../random/index.ts'
 import { dict, int } from '../space/index.ts'
 import { medianAbsoluteDeviation } from '../stats/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, channels, Log, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { affineChain } from './_chains.ts'
 import { elementalRows, fitOnRows, residualsOf, reweightedFit } from './_high-breakdown.ts'
 import { type AffineVerbs, affineVerbs } from './_verbs.ts'
+import {
+  LINEAR_PREDICT,
+  type LinearEstimator,
+  type LinearPredictChannels,
+  LTS_FIT,
+  type LtsFitChannels,
+} from './channels.ts'
 import { type Design, designOf } from './design.ts'
 
 /** Options of {@link ltsAlgorithm}. */
@@ -255,8 +263,17 @@ const LTS_DEFAULTS: LtsHyper = { starts: 500, cSteps: 20, keep: 10, fitIntercept
  */
 export function leastTrimmedSquares(
   hyper: Partial<LtsHyper> = {},
-): IterativeEstimator<LtsHyper, LtsState, LtsParams, AffineVerbs> {
-  return iterative<LtsHyper, LtsState, LtsParams, AffineVerbs>(
+): LinearEstimator<LtsHyper, LtsState, LtsParams, AffineVerbs, LtsFitChannels> {
+  return observable<
+    LtsHyper,
+    LtsState,
+    LtsParams,
+    AffineVerbs,
+    never,
+    RegressorAnswers,
+    LtsFitChannels,
+    LinearPredictChannels
+  >(
     {
       name: 'least-trimmed-squares',
       kind: 'regressor',
@@ -312,13 +329,9 @@ export function leastTrimmedSquares(
           iterations: s.iterations,
         }
       },
-      verbs: (p) => affineVerbs(p.coef, p.intercept, 'leastTrimmedSquares'),
-      logs: {
-        'solver/objective': Log(),
-        'solver/active': Log(),
-        'solver/coefficients': Log({ detail: 'full' }),
-        'solver/subset': Log({ detail: 'full' }),
-      },
+      channels: { fit: LTS_FIT, predict: LINEAR_PREDICT },
+      chain: (p) => affineChain(p.coef, p.intercept, 'leastTrimmedSquares'),
+      verbs: (p, _h, chain) => affineVerbs(p.coef, chain),
     },
     { ...LTS_DEFAULTS, ...hyper },
   )

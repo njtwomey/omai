@@ -146,7 +146,7 @@ describe('typed channels', () => {
   })
 
   it('gives the catalogue and the contract sources of a table', () => {
-    expect(channelInfo('fit', table).map((c) => [c.name, c.phase, c.written, c.type.kind])).toEqual([
+    expect(Object.values(channelInfo('fit', table)).map((c) => [c.name, c.phase, c.written, c.type.kind])).toEqual([
       ['a/tree', 'fit', 'once', 'record'],
       ['a/split', 'fit', 'perStep', 'either'],
       ['a/leaves', 'fit', 'perStep', 'number'],
