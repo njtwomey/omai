@@ -7,12 +7,20 @@
 
 import { maxOf, OmaiError } from '../base/index.ts'
 import { type DistanceAlias, type DistanceName, distanceMatrix } from '../distances/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { type TensorLike, toArray } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
-import { type EmbeddingParams, type EmbeddingVerbs, embeddingVerbs, pcaStart, trainingRows } from './_support.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
+import { type EmbeddingParams, type EmbeddingVerbs, pcaStart, trainingRows } from './_support.ts'
+import {
+  EMBEDDING_PREDICT,
+  type EmbeddingPredictChannels,
+  type EmbeddingSolver,
+  TSNE_FIT,
+  type TsneFitChannels,
+} from './channels.ts'
 
 const MACHINE_EPSILON = Number.EPSILON
 
@@ -646,14 +654,19 @@ export function tsneSetup(
  * tsne.with({ perplexity: 2, maxIter: 50, exaggerationIter: 10 }).fit({ x }).params.embedding.length // => 8
  * ```
  */
-export const tsne: IterativeEstimator<TsneHyper, TsneState, EmbeddingParams, EmbeddingVerbs> = iterative<
+export const tsne: EmbeddingSolver<TsneHyper, TsneState, TsneFitChannels> = observable<
   TsneHyper,
   TsneState,
   EmbeddingParams,
-  EmbeddingVerbs
+  EmbeddingVerbs,
+  never,
+  TransformerAnswers,
+  TsneFitChannels,
+  EmbeddingPredictChannels
 >({
   name: 'manifold/tsne',
   kind: 'transformer',
+  channels: { fit: TSNE_FIT, predict: EMBEDDING_PREDICT },
   defaults: {
     nComponents: 2,
     perplexity: 30,
@@ -686,5 +699,6 @@ export const tsne: IterativeEstimator<TsneHyper, TsneState, EmbeddingParams, Emb
   },
   maxSteps: (h) => h.maxIter,
   params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'tsne'), objective: s.kl }),
-  verbs: (p) => embeddingVerbs(p, 'tsne'),
+  chain: (p) => embeddingChain(p),
+  verbs: (p, _h, query) => embeddingVerbs(p, 'tsne', query),
 })

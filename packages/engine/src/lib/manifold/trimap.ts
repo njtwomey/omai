@@ -8,22 +8,29 @@
  */
 
 import { maxOf, OmaiError } from '../base/index.ts'
-import { type IterativeEstimator, iterative, matrixView } from '../learn/index.ts'
+import { matrixView, observable, type TransformerAnswers } from '../learn/index.ts'
 import { dnrm2 } from '../numerics/linalg/index.ts'
 import { analyticObjective, type OptimiserShape, optimisers, type SmoothProblem } from '../optim/index.ts'
 import { foldIn, type Key, normal } from '../random/index.ts'
 import { choice, dict, int, real } from '../space/index.ts'
 import { asTensor, primalOf, type TensorLike, toArray, toFlat, type Value } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { embeddingChain, embeddingVerbs } from './_chains.ts'
 import {
   drawIndices,
   type EmbeddingParams,
   type EmbeddingVerbs,
-  embeddingVerbs,
   pcaStart,
   scaledNeighbours,
   trainingRows,
 } from './_support.ts'
+import {
+  EMBEDDING_PREDICT,
+  type EmbeddingPredictChannels,
+  type EmbeddingSolver,
+  TRIMAP_FIT,
+  type TrimapFitChannels,
+} from './channels.ts'
 
 /** A triplet (i, j, k): row i should be nearer to row j than to row k. */
 export type Triplet = readonly [i: number, j: number, k: number]
@@ -382,14 +389,19 @@ export interface TrimapHyper {
  * trimap.with({ nInliers: 3, nOutliers: 2, nIters: 20 }).fit({ x }).params.embedding.length // => 24
  * ```
  */
-export const trimap: IterativeEstimator<TrimapHyper, TrimapState, EmbeddingParams, EmbeddingVerbs> = iterative<
+export const trimap: EmbeddingSolver<TrimapHyper, TrimapState, TrimapFitChannels> = observable<
   TrimapHyper,
   TrimapState,
   EmbeddingParams,
-  EmbeddingVerbs
+  EmbeddingVerbs,
+  never,
+  TransformerAnswers,
+  TrimapFitChannels,
+  EmbeddingPredictChannels
 >({
   name: 'manifold/trimap',
   kind: 'transformer',
+  channels: { fit: TRIMAP_FIT, predict: EMBEDDING_PREDICT },
   defaults: {
     nComponents: 2,
     nInliers: 10,
@@ -434,5 +446,6 @@ export const trimap: IterativeEstimator<TrimapHyper, TrimapState, EmbeddingParam
   },
   maxSteps: (h) => h.nIters,
   params: (s, data) => ({ embedding: s.y, data: trainingRows(data.x, 'trimap'), objective: s.loss }),
-  verbs: (p) => embeddingVerbs(p, 'trimap'),
+  chain: (p) => embeddingChain(p),
+  verbs: (p, _h, query) => embeddingVerbs(p, 'trimap', query),
 })
