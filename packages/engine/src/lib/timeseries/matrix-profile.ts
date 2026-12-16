@@ -27,6 +27,7 @@ import {
   emptyProfile,
   mergeProfiles,
   observeProfile,
+  PROFILE_SCHEMA,
   type RowState,
   runOptions,
   type StumpOptions,
@@ -70,6 +71,8 @@ export function stumpAlgorithm(tA: TensorLike, m: number, options: StumpOptions 
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as DiagonalState,
     config: { m, k: s.k, normalize: s.normalize, p: s.p, selfJoin: s.selfJoin, batch } as Json,
+    schema: PROFILE_SCHEMA,
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${order.length} diagonals are evaluated` : undefined),
     init: () => ({ profile: emptyProfile(s.lA, s.k, m, s.exclusion), done: 0, order }),
     step: (st) => {
       const next = Math.min(order.length, st.done + batch)
@@ -140,6 +143,8 @@ export function stompAlgorithm(
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as RowState,
     config: { m, k: s.k, selfJoin: s.selfJoin, batch } as Json,
+    schema: PROFILE_SCHEMA,
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${s.lA} rows are evaluated` : undefined),
     init: () => ({ profile: emptyProfile(s.lA, s.k, m, s.exclusion), done: 0, order, qt: new Float64Array(s.lB) }),
     step: (st) => {
       const profile = cloneProfile(st.profile)
@@ -242,6 +247,8 @@ export function stampAlgorithm(tA: TensorLike, m: number, options: StampOptions 
     serialise: (st) => stateToJson(st),
     deserialise: (j) => stateFromJson(j) as RowState,
     config: { m, selfJoin: s.selfJoin, rows, exclusion, normalize: s.normalize, batch } as Json,
+    schema: PROFILE_SCHEMA,
+    reason: (_s, _t, status) => (status === 'converged' ? `${rows} of ${s.lA} rows are evaluated` : undefined),
     init: (key) => ({
       profile: emptyProfile(s.lA, 1, m, exclusion),
       done: 0,

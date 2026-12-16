@@ -13,14 +13,17 @@ import { toFlat } from '../tensor/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   defineContract,
   runAlgorithm,
   scalar,
   stateFromJson,
   stateToJson,
+  type TraceTarget,
+  withContract,
 } from '../trace/index.ts'
 import { leastSquares } from './_ml.ts'
-import { asSeries } from './_series.ts'
+import { asSeries, targetOf } from './_series.ts'
 import { autocovariance } from './acf.ts'
 import { type ArimaOptions, type ArimaProblem, arimaFit, arimaFitAlgorithm } from './arima.ts'
 import { innovations, isInvertible, isStationary } from './arma.ts'
@@ -140,7 +143,11 @@ export type ArOrderPath = 'select/order' | 'select/criterion' | 'select/sigma2' 
  */
 export const arOrderContract: Contract<ArOrderState, ArOrderPath> = defineContract({
   'select/order': scalar({ description: 'the order tried at this step' }),
-  'select/criterion': scalar({ description: 'the information criterion at that order', direction: 'lower' }),
+  'select/criterion': scalar({
+    description: 'the information criterion at that order',
+    direction: 'lower',
+    quantity: 'objective',
+  }),
   'select/sigma2': scalar({ description: 'the residual variance of the least-squares fit at that order' }),
   'select/best': scalar({ description: 'the order with the smallest criterion so far' }),
 })
@@ -169,9 +176,15 @@ export function arOrderAlgorithm(
 ): Algorithm<ArOrderState, ArOrderPath> {
   const x = asSeries(Float64Array.from(y), 'selectArOrder')
   const m = x.length - maxOrder
+  // A perfect fit scores minus infinity, which is a result: not a number and plus infinity are not.
+  const lost = (s: ArOrderState): boolean => {
+    const last = s.scores[s.scores.length - 1]
+    return last !== undefined && (Number.isNaN(last) || last === Number.POSITIVE_INFINITY)
+  }
   return {
     name: 'ar-order-selection',
     config: { maxOrder, criterion, steps: maxOrder + 1 },
+    schema: withContract(channels({}), arOrderContract),
     init: () => ({ p: 0, scores: [], best: -1 }),
     step: (s, ctx) => {
       const p = s.p
@@ -198,7 +211,11 @@ export function arOrderAlgorithm(
       if (ctx.wants('select/best')) ctx.log('select/best', best)
       return { p: p + 1, scores, best }
     },
-    done: (s) => (s.p > maxOrder ? 'converged' : undefined),
+    done: (s) => (lost(s) ? 'diverged' : s.p > maxOrder ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the criterion of an order is not finite'
+      return status === 'converged' ? `every order up to ${maxOrder} is tried` : undefined
+    },
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ArOrderState,
   }
@@ -225,8 +242,12 @@ export function selectArOrder(
   y: ArrayLike<number>,
   maxOrder: number,
   criterion: OrderCriterion = 'aic',
+  options: TraceTarget = {},
 ): { readonly order: number; readonly scores: readonly number[] } {
-  const state = runAlgorithm(arOrderAlgorithm(y, maxOrder, criterion), { maxSteps: maxOrder + 1 }).state
+  const state = runAlgorithm(arOrderAlgorithm(y, maxOrder, criterion), {
+    maxSteps: maxOrder + 1,
+    ...targetOf(options),
+  }).state
   return { order: state.best, scores: state.scores }
 }
 

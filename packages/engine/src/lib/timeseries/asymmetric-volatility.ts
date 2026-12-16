@@ -14,9 +14,9 @@ import { lgamma } from '../numerics/special/index.ts'
 import { type Key, normal, studentT } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import { item, toFlat } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
-import { type LikelihoodState, likelihoodSlot } from './_ml.ts'
-import { asSeries } from './_series.ts'
+import { type Algorithm, runAlgorithm, type TraceTarget } from '../trace/index.ts'
+import { type LikelihoodState, likelihoodSlot, NO_LIKELIHOOD } from './_ml.ts'
+import { asSeries, targetOf } from './_series.ts'
 import { backcastOf, studentConstant } from './_volatility.ts'
 import type { GarchFit, GarchParameters, GarchSpec } from './volatility.ts'
 
@@ -240,7 +240,7 @@ export interface AsymmetricFit {
 }
 
 /** Options of the asymmetric fits. */
-export interface AsymmetricFitOptions {
+export interface AsymmetricFitOptions extends TraceTarget {
   /** A value of `smoothSolvers.space` (default BFGS). */
   readonly solver?: SpaceValue
   readonly maxIterations?: number
@@ -284,7 +284,7 @@ export function asymmetricFitAlgorithm(
   const layout = layoutOf(r)
   const objective = (u: Float64Array): number => {
     const ll = asymmetricLogLikelihood(z, spec, layout.toParams(u))
-    return Number.isFinite(ll) ? -ll / n + Math.log(scale) : 1e10
+    return Number.isFinite(ll) ? -ll / n + Math.log(scale) : NO_LIKELIHOOD
   }
   const algorithm = likelihoodSlot(
     `${spec.kind}-fit`,
@@ -352,7 +352,7 @@ export function asymmetricFit(
   options: AsymmetricFitOptions = {},
 ): AsymmetricFit {
   const { algorithm, fit } = asymmetricFitAlgorithm(y, spec, options)
-  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300 })
+  const run = runAlgorithm(algorithm, { maxSteps: options.maxIterations ?? 300, ...targetOf(options) })
   return fit(run.state.u, run.steps, run.status === 'converged')
 }
 

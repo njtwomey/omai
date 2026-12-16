@@ -20,7 +20,14 @@ import {
 import { key as makeKey } from '../random/index.ts'
 import { dict, type SpaceValue } from '../space/index.ts'
 import { item } from '../tensor/index.ts'
-import { type Algorithm, type ModeSpec, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
+import {
+  type Algorithm,
+  type ModeSpec,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+} from '../trace/index.ts'
 import {
   add,
   columnsOf,
@@ -34,6 +41,7 @@ import {
   transpose,
 } from './_matrix.ts'
 import { leastSquares } from './_ml.ts'
+import { targetOf } from './_series.ts'
 import { reducedRankEigen } from './cointegration.ts'
 
 /** The deterministic terms of a VECM: none, or a constant / linear trend outside or inside the cointegration relation. */
@@ -253,6 +261,9 @@ const johansenMode: ModeSpec<VecmProblem, ClosedState, VectorParams> = {
       config: { rank: p.rank } as never,
       init: () => point(),
       step: (s) => s,
+      // The point is the solution from the start: an ill-conditioned one with a gradient above the tolerance stops too.
+      done: (_s, t) => (t >= 1 ? 'converged' : undefined),
+      reason: (_s, t, status) => (status === 'converged' && t >= 1 ? 'closed-form solution: one step' : undefined),
       serialise: (s) => stateToJson(s),
       deserialise: (j) => stateFromJson(j) as ClosedState,
     }
@@ -386,7 +397,11 @@ export function vecmAlgorithm(problem: VecmProblem, options: VecmSolveOptions = 
     config: { rank: problem.rank, kArDiff: problem.kArDiff, deterministic: problem.deterministic, solver } as never,
     schema: {
       metrics: {
-        objective: { description: 'log|beta A beta| - log|beta S11 beta|', direction: 'lower' },
+        objective: {
+          description: 'log|beta A beta| - log|beta S11 beta|',
+          direction: 'lower',
+          quantity: 'objective',
+        },
         gradient: { description: 'the largest gradient entry', direction: 'lower' },
       },
       tensors: {
@@ -424,9 +439,9 @@ export function vecmAlgorithm(problem: VecmProblem, options: VecmSolveOptions = 
  * vecmFit(y, { rank: 1 }).beta.length // => 2
  * ```
  */
-export function vecmFit(y: ArrayLike<ArrayLike<number>>, options: VecmSolveOptions = {}): VecmFit {
+export function vecmFit(y: ArrayLike<ArrayLike<number>>, options: VecmSolveOptions & TraceTarget = {}): VecmFit {
   const problem = vecmProblem(y, options)
-  const run = runAlgorithm(vecmAlgorithm(problem, options), { maxSteps: 500, key: makeKey(0) })
+  const run = runAlgorithm(vecmAlgorithm(problem, options), { maxSteps: 500, key: makeKey(0), ...targetOf(options) })
   return assemble(problem, run.state.u, vecmSolvers.modeOf(options.solver ?? { kind: 'johansen' }).name)
 }
 

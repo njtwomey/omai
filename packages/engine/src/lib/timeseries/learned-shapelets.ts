@@ -15,7 +15,8 @@ import { analyticObjective, type SmoothProblem, slotAlgorithm, smoothSolverConfi
 import { foldIn, type Key, key as makeKey } from '../random/index.ts'
 import type { SpaceValue } from '../space/index.ts'
 import type { Value } from '../tensor/index.ts'
-import { type Algorithm, runAlgorithm } from '../trace/index.ts'
+import { type Algorithm, runAlgorithm, type TraceTarget } from '../trace/index.ts'
+import { targetOf } from './_series.ts'
 
 /** Training data: series of one length, and the class index (0, 1, ...) of each. */
 export interface LearnedShapeletData {
@@ -330,6 +331,7 @@ export function learnedShapeletsAlgorithm(
         objective: {
           description: 'the mean cross-entropy plus the weight penalty at the parameters',
           direction: 'lower',
+          quantity: 'objective',
         },
         accuracy: { description: 'the accuracy on the training series', direction: 'higher' },
         gradient: {
@@ -396,13 +398,14 @@ export interface LearnedShapelets {
  */
 export function fitLearnedShapelets(
   data: LearnedShapeletData,
-  options: LearnedShapeletsOptions = {},
+  options: LearnedShapeletsOptions & TraceTarget = {},
   maxSteps = 400,
 ): LearnedShapelets {
   const s = shapeOf(data, options)
   const run = runAlgorithm(learnedShapeletsAlgorithm(data, options), {
     maxSteps,
     key: foldIn(options.key ?? makeKey(0), 2),
+    ...targetOf(options),
   })
   const p = run.state.parameters
   return {

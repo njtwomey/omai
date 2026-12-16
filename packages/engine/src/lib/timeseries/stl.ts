@@ -6,8 +6,16 @@
  */
 
 import { OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson } from '../trace/index.ts'
-import { asSeries } from './_series.ts'
+import {
+  type Algorithm,
+  channels,
+  divergedIfNotFinite,
+  runAlgorithm,
+  stateFromJson,
+  stateToJson,
+  type TraceTarget,
+} from '../trace/index.ts'
+import { asSeries, targetOf } from './_series.ts'
 import type { DecompositionResult } from './decomposition.ts'
 
 /** Options of {@link stl}; the names follow statsmodels' `STL`. */
@@ -348,7 +356,12 @@ export function stlAlgorithm(
       }
       return { t, season, trend, weights, robustPass }
     },
-    done: (s) => (s.t >= total ? 'converged' : undefined),
+    done: (s) =>
+      (s.t === 0 ? undefined : divergedIfNotFinite(s.season, s.trend)) ?? (s.t >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'the seasonal or the trend component is not finite'
+      return status === 'converged' ? `all ${total} passes are done` : undefined
+    },
     observe: (s) => ({
       metrics: { residualVariance: residualVariance(x, s) },
       tensors: { season: { role: 'state', value: s.season }, trend: { role: 'state', value: s.trend } },
@@ -380,10 +393,13 @@ function residualVariance(y: Float64Array, s: StlState): number {
  * Math.abs((d.seasonal[0] as number) - 3) < 0.5 // => true
  * ```
  */
-export function stl(y: ArrayLike<number>, options: StlOptions): DecompositionResult {
+export function stl(y: ArrayLike<number>, options: StlOptions & TraceTarget): DecompositionResult {
   const x = asSeries(Float64Array.from(y), 'stl')
   const { algorithm, steps } = stlAlgorithm(x, options)
-  const { state } = runAlgorithm(algorithm, { maxSteps: steps })
+  const { state } = runAlgorithm(algorithm, {
+    maxSteps: steps,
+    ...targetOf(options),
+  })
   return {
     observed: Array.from(x),
     trend: Array.from(state.trend),
@@ -496,7 +512,13 @@ export function mstlAlgorithm(
       const deseasonalised = input.map((v, k) => v - (fit.seasonal[k] ?? 0))
       return { t: s.t + 1, seasonal, deseasonalised, trend: fit.trend }
     },
-    done: (s) => (s.t >= total ? 'converged' : undefined),
+    done: (s) =>
+      (s.t === 0 ? undefined : divergedIfNotFinite(s.trend, s.deseasonalised)) ??
+      (s.t >= total ? 'converged' : undefined),
+    reason: (_s, _t, status) => {
+      if (status === 'diverged') return 'a component is not finite'
+      return status === 'converged' ? `all ${total} decompositions are done` : undefined
+    },
     observe: (s) => {
       const r = s.deseasonalised.map((v, k) => v - (s.trend[k] ?? 0))
       const mean = r.reduce((a, b) => a + b, 0) / n
@@ -525,9 +547,12 @@ export function mstlAlgorithm(
  * mstl(y, { periods: [6, 24] }).seasonal.length // => 2
  * ```
  */
-export function mstl(y: ArrayLike<number>, options: MstlOptions): MstlResult {
+export function mstl(y: ArrayLike<number>, options: MstlOptions & TraceTarget): MstlResult {
   const { algorithm, steps, periods } = mstlAlgorithm(y, options)
-  const { state } = runAlgorithm(algorithm, { maxSteps: steps })
+  const { state } = runAlgorithm(algorithm, {
+    maxSteps: steps,
+    ...targetOf(options),
+  })
   const observed = Array.from(asSeries(Float64Array.from(y), 'mstl'))
   return {
     observed: options.lambda === undefined ? observed : boxCox(observed, options.lambda),

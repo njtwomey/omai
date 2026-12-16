@@ -8,7 +8,8 @@
  */
 
 import { maxOf, minOf, OmaiError } from '../base/index.ts'
-import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { type Algorithm, channels, runAlgorithm, stateFromJson, stateToJson, type TraceTarget } from '../trace/index.ts'
+import { targetOf } from './_series.ts'
 
 /** The distance from a series to a shapelet, and where it is attained. */
 export interface ShapeletMatch {
@@ -259,12 +260,17 @@ export function shapeletDiscoveryAlgorithm(
       return { index: s.index + 1, best, skipped, work, lastGain: split.gain }
     },
     done: (s) => (s.index >= list.length ? 'converged' : undefined),
+    reason: (_s, _t, status) => (status === 'converged' ? `all ${list.length} candidates are scored` : undefined),
+    // Before the first candidate there is no gain and no work to share.
     observe: (s) => ({
-      metrics: {
-        candidateGain: s.lastGain,
-        bestGain: s.best[0]?.gain ?? 0,
-        skippedShare: s.work === 0 ? 0 : s.skipped / s.work,
-      },
+      metrics:
+        s.index === 0
+          ? {}
+          : {
+              candidateGain: s.lastGain,
+              bestGain: s.best[0]?.gain ?? 0,
+              skippedShare: s.work === 0 ? 0 : s.skipped / s.work,
+            },
     }),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as ShapeletDiscoveryState,
@@ -291,11 +297,10 @@ export function shapeletDiscoveryAlgorithm(
 export function findShapelets(
   series: readonly ArrayLike<number>[],
   labels: readonly number[],
-  options: ShapeletDiscoveryOptions = {},
+  options: ShapeletDiscoveryOptions & TraceTarget = {},
 ): Shapelet[] {
   const { algorithm, candidates } = shapeletDiscoveryAlgorithm(series, labels, options)
-  let state = algorithm.init(undefined as never)
-  for (let i = 0; i < candidates; i++) state = algorithm.step(state, undefined as never)
+  const { state } = runAlgorithm(algorithm, { maxSteps: candidates, ...targetOf(options) })
   return [...state.best]
 }
 

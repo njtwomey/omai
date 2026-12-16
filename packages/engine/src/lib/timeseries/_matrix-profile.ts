@@ -6,7 +6,7 @@
 import { OmaiError } from '../base/index.ts'
 import { rollingIsFinite, seriesOf } from '../signal/index.ts'
 import type { TensorLike } from '../tensor/index.ts'
-import type { RunOptions } from '../trace/index.ts'
+import { channels, type Observation, type RunOptions, type TraceSchema } from '../trace/index.ts'
 import {
   checkSelfJoin,
   correlationDiagonals,
@@ -186,7 +186,7 @@ export interface DiagonalState {
   readonly order: readonly number[]
 }
 
-export function observeProfile(profile: MatrixProfile, fraction: number): { metrics: Record<string, number> } {
+export function observeProfile(profile: MatrixProfile, fraction: number): Observation {
   let best = Number.POSITIVE_INFINITY
   let finite = 0
   for (let i = 0; i < profile.PL.length; i++) {
@@ -196,8 +196,30 @@ export function observeProfile(profile: MatrixProfile, fraction: number): { metr
       best = Math.min(best, v)
     }
   }
-  return { metrics: { fraction, motif: best, covered: finite / profile.PL.length } }
+  return {
+    // Until a neighbour is found there is no smallest distance to report.
+    metrics: { fraction, ...(finite > 0 ? { motif: best } : {}), covered: finite / profile.PL.length },
+    tensors: {
+      profile: { role: 'state', value: profile.P, shape: [profile.P.length / profile.k, profile.k] },
+    },
+  }
 }
+
+/** What the algorithms that build a profile record at every step (see {@link observeProfile}). */
+export const PROFILE_SCHEMA: TraceSchema = channels({
+  metrics: {
+    fraction: { description: 'the share of the work done' },
+    motif: { description: 'the smallest distance of a window to its nearest neighbour so far', direction: 'lower' },
+    covered: { description: 'the share of windows with a neighbour found so far', direction: 'higher' },
+  },
+  tensors: {
+    profile: {
+      role: 'state',
+      description: 'the distances of every window to its nearest neighbours so far',
+      shape: ['windows', 'neighbours'],
+    },
+  },
+})
 
 /** Options for {@link stumpAlgorithm}. */
 export interface StumpOptions extends MatrixProfileOptions {
