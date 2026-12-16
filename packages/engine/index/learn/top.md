@@ -49,8 +49,8 @@ Part of [learn](../learn.md).
 - estimator `ensembleOfChains`: Ensemble of classifier chains over label orders, probabilities averaged. `src/lib/learn/multilabel-ensembles.ts:141` `omai-engine/learn`
 - estimator `featureUnion`: Concatenate the outputs of several transformers. `src/lib/learn/compose.ts:585` `omai-engine/learn`
 - estimator `independentOutputs`: One independent fit of a base estimator per output. `src/lib/learn/multioutput.ts:310` `omai-engine/learn`
-- estimator `kNeighboursClassifier`: k-nearest-neighbour classifier under any distance. `src/lib/learn/neighbours.ts:777` `omai-engine/learn`
-- estimator `kNeighboursRegressor`: k-nearest-neighbour regression. `src/lib/learn/neighbours.ts:812` `omai-engine/learn`
+- estimator `kNeighboursClassifier`: k-nearest-neighbour classifier under any distance. `src/lib/learn/neighbours.ts:791` `omai-engine/learn`
+- estimator `kNeighboursRegressor`: k-nearest-neighbour regression. `src/lib/learn/neighbours.ts:826` `omai-engine/learn`
 - estimator `kanClassifier`: Kolmogorov-Arnold network classifier. `src/lib/learn/kan.ts:416` `omai-engine/learn`
 - estimator `kanRegressor`: Kolmogorov-Arnold network regressor. `src/lib/learn/kan.ts:403` `omai-engine/learn`
 - estimator `kernelFisherDiscriminant`: Fisher discriminant in a kernel's feature space. `src/lib/learn/discriminant.ts:638` `omai-engine/learn`
@@ -70,7 +70,7 @@ Part of [learn](../learn.md).
 - estimator `multiOutputRegressor`: One regressor per target column. `src/lib/learn/multioutput.ts:365` `omai-engine/learn`
 - estimator `multipleInstanceSvm`: Multiple-instance learning over bags. `src/lib/learn/weak-supervision.ts:2016` `omai-engine/learn`
 - estimator `naiveBayes`: Naive Bayes classifier with Gaussian, categorical or other likelihoods. `src/lib/learn/naive-bayes.ts:430` `omai-engine/learn`
-- estimator `nearestCentroid`: Nearest (shrunken) centroid classifier. `src/lib/learn/neighbours.ts:1063` `omai-engine/learn`
+- estimator `nearestCentroid`: Nearest (shrunken) centroid classifier. `src/lib/learn/neighbours.ts:1077` `omai-engine/learn`
 - estimator `neighbourhoodComponentsAnalysis`: Metric learning by neighbourhood components analysis. `src/lib/learn/metric-learning.ts:376` `omai-engine/learn`
 - estimator `nestedDichotomies`: Multiclass by a tree of binary splits. `src/lib/learn/multiclass.ts:465` `omai-engine/learn`
 - estimator `oneVsOne`: Multiclass by one classifier per pair. `src/lib/learn/multiclass.ts:236` `omai-engine/learn`
@@ -80,8 +80,8 @@ Part of [learn](../learn.md).
 - estimator `progressiveKan`: KAN trained progressively: sparsify, prune, refine the grid. `src/lib/learn/kan-progressive.ts:397` `omai-engine/learn`
 - estimator `prototypeClassifier`: Class-mean prototypes with a softmax over scaled distances, squared Euclidean or cosine. `src/lib/learn/prototype-classifier.ts:88` `omai-engine/learn`
 - estimator `puClassifier`: Linear classifier from positive and unlabelled data. `src/lib/learn/weak-supervision.ts:1427` `omai-engine/learn`
-- estimator `radiusNeighboursClassifier`: Classify by the neighbours within a radius. `src/lib/learn/neighbours.ts:849` `omai-engine/learn`
-- estimator `radiusNeighboursRegressor`: Regress on the neighbours within a radius. `src/lib/learn/neighbours.ts:885` `omai-engine/learn`
+- estimator `radiusNeighboursClassifier`: Classify by the neighbours within a radius. `src/lib/learn/neighbours.ts:863` `omai-engine/learn`
+- estimator `radiusNeighboursRegressor`: Regress on the neighbours within a radius. `src/lib/learn/neighbours.ts:899` `omai-engine/learn`
 - estimator `rakel`: RAkEL: label powersets on random k-labelsets, voting per label. `src/lib/learn/multilabel-ensembles.ts:334` `omai-engine/learn`
 - estimator `regressorChain`: A chain of regressors over several targets. `src/lib/learn/multioutput.ts:414` `omai-engine/learn`
 - estimator `rfe`: Recursive feature elimination. `src/lib/learn/feature-selection-wrappers.ts:296` `omai-engine/learn`

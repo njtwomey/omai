@@ -19,7 +19,7 @@ export type TimingSpan = {
  * logged series; the spans of `init`, `conclude` and the whole `fit` or `query` are always kept).
  */
 export interface TimingChoice {
-  /** A clock in milliseconds. In an app: `() => performance.timeOrigin + performance.now()`. */
+  /** A clock in milliseconds. In an app, return `performance.timeOrigin` plus the reading of `performance.now`. */
   readonly clock: () => number
   /** Which steps of a fit to time (default every one). */
   readonly every?: LogEvery

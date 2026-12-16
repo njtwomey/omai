@@ -55,7 +55,7 @@ import type {
   ObservableFitOptions,
   ObservableValue,
   PredictChain,
-  Selection,
+  WrittenChoices,
 } from './observable.ts'
 
 /** What a one-call fit reports through. */
@@ -126,8 +126,8 @@ export interface ObservableDirectEstimator<
     const U extends ChannelChoices<F & StandardChannels> = NoChannels,
     const W extends ChannelChoices<Q & StandardChannels> = NoChannels,
   >(choices: {
-    readonly fit?: Selection<U, F & StandardChannels>
-    readonly predict?: Selection<W, Q & StandardChannels>
+    readonly fit?: WrittenChoices<U, F & StandardChannels>
+    readonly predict?: WrittenChoices<W, Q & StandardChannels>
   }): ObservableDirectEstimator<H, B, A, F, Q, U, W, O>
   fit(data: LearnData, options?: ObservableFitOptions<F, never>): ObservableValue<B, A, F, Q, FC, C, O>
   revive(params: Json): ObservableValue<B, A, F, Q, FC, C, O>

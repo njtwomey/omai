@@ -125,7 +125,8 @@ export type NoChannels = Record<never, never>
  * choices are intersected in so that an editor lists every name as it is typed; without them it offers nothing. They are
  * left out when `S` is `'all'`, or the editor would offer the methods of a string.
  */
-export type Selection<S, V> = S & (S extends string ? unknown : Exclude<ChannelChoices<V>, string> & NoOtherNames<S, V>)
+export type WrittenChoices<S, V> = S &
+  (S extends string ? unknown : Exclude<ChannelChoices<V>, string> & NoOtherNames<S, V>)
 
 /**
  * A fitted value `B` with observables: `FC` and `C` are the fit and predict channels switched on. `F` and `Q` are the
@@ -137,7 +138,7 @@ export type ObservableValue<B, A, F, Q, FC, C, O = never> = B &
     readonly observed: Chosen<F & StandardChannels, FC>
     /** The same fitted model with other predict channels. */
     withObservables<const U extends ChannelChoices<Q & StandardChannels> = NoChannels>(choices: {
-      readonly predict?: Selection<U, Q & StandardChannels>
+      readonly predict?: WrittenChoices<U, Q & StandardChannels>
     }): ObservableValue<B, A, F, Q, FC, U, O>
   }
 
@@ -180,8 +181,8 @@ export interface ObservableEstimator<
     const U extends ChannelChoices<F & StandardChannels> = NoChannels,
     const W extends ChannelChoices<Q & StandardChannels> = NoChannels,
   >(choices: {
-    readonly fit?: Selection<U, F & StandardChannels>
-    readonly predict?: Selection<W, Q & StandardChannels>
+    readonly fit?: WrittenChoices<U, F & StandardChannels>
+    readonly predict?: WrittenChoices<W, Q & StandardChannels>
   }): ObservableEstimator<H, S, P, V, K, A, F, Q, U, W, O>
   fit(data: LearnData, options?: ObservableFitOptions<F, K>): ObservableFitted<P, V, A, F, Q, FC, C, O>
   revive(params: Json): ObservableFitted<P, V, A, F, Q, FC, C, O>
