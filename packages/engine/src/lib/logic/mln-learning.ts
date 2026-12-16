@@ -34,6 +34,7 @@ import {
   stateToJson,
   tensor,
 } from '../trace/index.ts'
+import { solverFitSchema } from './_schema.ts'
 import { type GroundMln, mlnCounts, mlnMap, type World, withWeights, worldVector } from './markov-logic.ts'
 
 const logistic = (z: number): number => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / (1 + Math.exp(z)))
@@ -489,15 +490,11 @@ export function mlnPseudoLikelihoodAlgorithm(
   options: MlnLearnOptions = {},
 ): Algorithm<unknown, MlnLearningPath> {
   const problem = mlnPseudoLikelihoodProblem(ground, worlds, options)
-  const inner = loggedSolver<'mln/weights'>(
-    problem,
-    options.solver ?? mlnDefaultSolver,
-    options.key ?? makeKey(0),
-    (x, ctx) => {
-      ctx.log('mln/weights', x)
-    },
-  )
-  return { ...inner, schema: contractSchema(mlnLearningContract) }
+  const solver = options.solver ?? mlnDefaultSolver
+  const inner = loggedSolver<'mln/weights'>(problem, solver, options.key ?? makeKey(0), (x, ctx) => {
+    ctx.log('mln/weights', x)
+  })
+  return { ...inner, schema: solverFitSchema(mlnLearningContract, solver) }
 }
 
 /** What a weight learner returns. */
@@ -598,7 +595,7 @@ export const mlnPerceptronContract: Contract<MlnPerceptronState, MlnPerceptronPa
     description: 'query atoms wrong per example at the start of the step (in the MAP world, or in expectation)',
     direction: 'lower',
   }),
-  'mln/update': scalar({ description: 'the norm of the weight update of the step' }),
+  'mln/update': scalar({ description: 'the norm of the weight update of the step', quantity: 'change' }),
 })
 
 /** The state of {@link mlnPerceptronAlgorithm}. */

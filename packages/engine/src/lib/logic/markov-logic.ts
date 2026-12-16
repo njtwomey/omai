@@ -14,6 +14,7 @@ import { categorical, type Key, uniformStream } from '../random/index.ts'
 import {
   type Algorithm,
   type Contract,
+  channels,
   contractSchema,
   defineContract,
   runAlgorithm,
@@ -22,6 +23,7 @@ import {
   stateToJson,
   type Observation as TraceObservation,
   tensor,
+  withContract,
 } from '../trace/index.ts'
 import { type FolFormula, parseFol } from './first-order.ts'
 import { maxsat } from './maxsat.ts'
@@ -891,6 +893,7 @@ export function sampleSatAlgorithm(
   }
   return {
     name: 'logic/sample-sat',
+    schema: withContract(channels({}), sampleSatContract),
     config: { clauses: clauses.length, numVars, ...options } as Json,
     init: () => {
       let drawn = 0
@@ -912,6 +915,7 @@ export function sampleSatAlgorithm(
       return s
     },
     done: (s) => (s.status === 'running' ? undefined : s.status === 'sampled' ? 'converged' : 'failed'),
+    reason: (s) => (s.status === 'failed' ? `no model found within the budget of flips (${s.flips} made)` : undefined),
     serialise: (s) => stateToJson(s),
     deserialise: (j) => stateFromJson(j) as SampleSatState,
   }

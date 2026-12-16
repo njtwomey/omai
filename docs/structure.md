@@ -3080,7 +3080,8 @@ size budgets and a clear status on unsatisfiable or infinite inputs.
   Learns the predecessor, graph reachability (recursive) and, with restarts, the even numbers with an invented auxiliary.
 - Internal: `_errors.ts` (ISO error terms), `_arith.ts` (arithmetic with SWI-Prolog's defaults), `_builtins.ts` (the
   built-in predicates), `_library.ts` (the standard library in Prolog), `_cdcl.ts` (the CDCL core shared by `sat` and
-  `maxsat`), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding). Test generators of
+  `maxsat`), `_relations.ts` (fact stores and joins shared by Datalog and answer-set grounding), `_schema.ts` (the
+  declared channels of the weight learners over the solver slot). Test generators of
   terms, formulas and CNF are in `packages/engine/src/testing/logic.ts`.
 
 ### 4.26 `dynamics/`: differential equations, nonlinear dynamics, control and filtering (scipy.integrate, diffrax, python-control, filterpy)

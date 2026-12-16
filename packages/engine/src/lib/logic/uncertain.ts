@@ -123,7 +123,7 @@ export function massFunction(
   const out: Record<string, number> = {}
   let total = 0
   for (const [items, m] of masses) {
-    if (m < 0) throw new OmaiError('value', 'masses are non-negative')
+    if (!(m >= 0)) throw new OmaiError('value', 'masses are non-negative')
     if (items.length === 0 || items.some((i) => !frame.includes(i)))
       throw new OmaiError('value', 'a focal set must be a non-empty subset of the frame')
     out[subsetKey(items)] = (out[subsetKey(items)] ?? 0) + m
