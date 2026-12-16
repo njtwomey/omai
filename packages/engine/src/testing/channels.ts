@@ -1,6 +1,7 @@
 /**
  * The checks every estimator with typed observables is held to, one row per model. With everything switched on each
- * declared channel is written and has its declared dtype, rank and dimensions; with nothing switched on nothing is; the
+ * declared channel is written and has its declared dtype, rank and dimensions; with nothing switched on nothing is,
+ * but for the training curves a network's row names; the
  * channels of a fit and of a query never share a tape; timing and the channels change no answer; every answer of a query
  * is what its verb returns, and a verb and the channel that holds its answer agree; and contributions add up, with the
  * intercept, to the score.
@@ -83,6 +84,8 @@ export interface ChannelRow {
   readonly sums?: readonly Sum[]
   /** The answers of the model's queries, each with its verb, where they are not the usual ones (an outlier score). */
   readonly answers?: Readonly<Record<string, string>>
+  /** The channels a fit records with nothing switched on: a network's training curves (default none). */
+  readonly defaults?: readonly string[]
 }
 
 const DEFAULT_SUM: Sum = {
@@ -269,7 +272,9 @@ export function describeChannels(rows: readonly ChannelRow[]): void {
         live.advance()
         tapes.push(live.run())
       }
-      for (const name of [...fitNames, ...predictNames])
+      const kept = row.defaults ?? []
+      for (const path of kept) expect(pathsOf(fitted.run)).toContain(path)
+      for (const name of [...fitNames, ...predictNames].filter((n) => !kept.includes(n)))
         for (const tape of tapes) expect(pathsOf(tape)).not.toContain(name)
     })
 

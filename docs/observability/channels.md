@@ -106,7 +106,10 @@ counter.
 ## 2. The rules
 
 1. Nothing is observed by default. A converted model with nothing switched on writes no channel and computes nothing
-   for one. `model.run` is empty, and so is a metric read from it.
+   for one. `model.run` is empty, and so is a metric read from it. The one exception is a network trainer
+   (`observableTrainer`): a fit with nothing switched on records its training curves (`train/loss`, and with validation
+   rows `eval/loss` and the `eval/` metrics once an epoch), so the `curves` record is always in its exposition.
+   `observed` is still empty, and a channel switched on is recorded beside the curves. `explain: false` records none.
 2. A channel is declared once, in the table of its model: its name, whether it is written once or at every step, a
    description and its value type. `estimator.channels` lists them by name (section 1.1).
 3. Fit and predict have separate tables. A fit channel is on the fit tape (`model.run`), a predict channel on the tape
@@ -516,8 +519,9 @@ A query places new rows in the embedding from their neighbours among the fitted 
 
 ### Additive models
 
-The additive networks are on the trainer base (`lib/learn/bases/observable-trainer.ts`): their training curves come
-from the `train/` and `eval/` channels, so the `curves` exposition record needs them switched on.
+The additive networks are on the trainer base (`lib/learn/bases/observable-trainer.ts`). Their training curves
+(`train/loss` and `eval/`) are recorded whether or not a channel is on (rule 1); `train/gradNorm` and `train/lr` only
+when switched on.
 
 | estimators           | fit channels                                                                                                                                          | predict channels                                         |
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
