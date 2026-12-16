@@ -4,20 +4,22 @@
 
 Kernel methods built on the kernels of `kernels`: closed-form kernel ridge regression (`kernelRidge`, `solveKernelRidge`) with the exact leave-one-out shortcuts (`hatDiagonal`, `looPredictions`, `looPress`); ridge regression in the Nystrom and random Fourier feature spaces with the explicit approximation error against the exact fit (`approximateKernelRidge`, `featureRidge`, `ridgeGap`); the choice of the kernel and the ridge by evidence, leave-one-out and generalised cross-validation, by gradient or by grid (`tuneKernelRidge`, `gridKernelRidge`); kernel classifiers (`kernelLogisticRegression`, `importVectorMachine`, `lssvm`, `kernelRidgeClassifier`); multiple kernel learning (`alignmentWeights`, `easyMkl`, `mklAlgorithm`, `fitMultipleKernel`); kernel mean embeddings, the conditional embedding, the kernel Bayes rule and the kernel Stein discrepancy with its test (`meanEmbedding`, `mmdWitness`, `conditionalMeanEmbedding`, `kernelBayesRule`, `steinKernelGram`, `steinGoodnessOfFit`); more online learners (`klms`, `qklms`, `kernelPerceptron`, `kernelPassiveAggressive`, with budgets); kernel CCA and kernel PLS (`kernelCca`, `kernelPlsRegression`); kernel expectile and sparse kernel quantile regression (`kernelExpectileRegression`, `kernelQuantileRegression`); and the online learners that take one observation per step, kernel recursive least squares with approximate-linear-dependence, coherence and sliding-window dictionaries (`krls`, `krlsAlgorithm`, `krlsStep`) and NORMA (`norma`).
 
-- estimator `approximateKernelRidge`: Kernel ridge through a Nyström or random feature map. `src/lib/kernel-methods/feature-ridge.ts:476` `omai-engine/kernel-methods`
-- estimator `importVectorMachine`: Sparse greedy kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:411` `omai-engine/kernel-methods`
-- estimator `kernelExpectileRegression`: Kernel expectile regression. `src/lib/kernel-methods/kernel-quantile.ts:179` `omai-engine/kernel-methods`
-- estimator `kernelLogisticRegression`: Kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:247` `omai-engine/kernel-methods`
-- estimator `kernelPassiveAggressive`: Online kernel passive-aggressive classifier. `src/lib/kernel-methods/online-learners.ts:686` `omai-engine/kernel-methods`
-- estimator `kernelPerceptron`: Online kernel perceptron. `src/lib/kernel-methods/online-learners.ts:651` `omai-engine/kernel-methods`
-- estimator `kernelPlsRegression`: Kernel partial least squares regression. `src/lib/kernel-methods/kernel-multivariate.ts:337` `omai-engine/kernel-methods`
-- estimator `kernelRidge`: Kernel ridge regression with exact leave-one-out shortcuts. `src/lib/kernel-methods/kernel-ridge.ts:338` `omai-engine/kernel-methods`
-- estimator `kernelRidgeClassifier`: Kernel ridge used as a classifier. `src/lib/kernel-methods/kernel-classifiers.ts:789` `omai-engine/kernel-methods`
-- estimator `klms`: Kernel least mean squares, online. `src/lib/kernel-methods/online-learners.ts:298` `omai-engine/kernel-methods`
-- estimator `krls`: Kernel recursive least squares, online. `src/lib/kernel-methods/online-kernel.ts:508` `omai-engine/kernel-methods`
-- estimator `lssvm`: Least-squares support vector machine. `src/lib/kernel-methods/kernel-classifiers.ts:746` `omai-engine/kernel-methods`
-- estimator `norma`: Online kernel regression by stochastic gradient (NORMA). `src/lib/kernel-methods/online-kernel.ts:718` `omai-engine/kernel-methods`
-- estimator `qklms`: Kernel LMS with a quantised dictionary. `src/lib/kernel-methods/online-learners.ts:319` `omai-engine/kernel-methods`
+- structure `channels.ts` (file): The typed channels of the kernel estimators. `src/lib/kernel-methods/channels.ts:1` `omai-engine/kernel-methods`
 
-- algorithm `kernelPlsAlgorithm`: Kernel partial least squares, stepped. `src/lib/kernel-methods/kernel-multivariate.ts:241` `omai-engine/kernel-methods`
+- estimator `approximateKernelRidge`: Kernel ridge through a Nyström or random feature map. `src/lib/kernel-methods/feature-ridge.ts:527` `omai-engine/kernel-methods`
+- estimator `importVectorMachine`: Sparse greedy kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:463` `omai-engine/kernel-methods`
+- estimator `kernelExpectileRegression`: Kernel expectile regression. `src/lib/kernel-methods/kernel-quantile.ts:185` `omai-engine/kernel-methods`
+- estimator `kernelLogisticRegression`: Kernel logistic regression. `src/lib/kernel-methods/kernel-classifiers.ts:280` `omai-engine/kernel-methods`
+- estimator `kernelPassiveAggressive`: Online kernel passive-aggressive classifier. `src/lib/kernel-methods/online-learners.ts:801` `omai-engine/kernel-methods`
+- estimator `kernelPerceptron`: Online kernel perceptron. `src/lib/kernel-methods/online-learners.ts:758` `omai-engine/kernel-methods`
+- estimator `kernelPlsRegression`: Kernel partial least squares regression. `src/lib/kernel-methods/kernel-multivariate.ts:404` `omai-engine/kernel-methods`
+- estimator `kernelRidge`: Kernel ridge regression with exact leave-one-out shortcuts. `src/lib/kernel-methods/kernel-ridge.ts:375` `omai-engine/kernel-methods`
+- estimator `kernelRidgeClassifier`: Kernel ridge used as a classifier. `src/lib/kernel-methods/kernel-classifiers.ts:897` `omai-engine/kernel-methods`
+- estimator `klms`: Kernel least mean squares, online. `src/lib/kernel-methods/online-learners.ts:386` `omai-engine/kernel-methods`
+- estimator `krls`: Kernel recursive least squares, online. `src/lib/kernel-methods/online-kernel.ts:528` `omai-engine/kernel-methods`
+- estimator `lssvm`: Least-squares support vector machine. `src/lib/kernel-methods/kernel-classifiers.ts:846` `omai-engine/kernel-methods`
+- estimator `norma`: Online kernel regression by stochastic gradient (NORMA). `src/lib/kernel-methods/online-kernel.ts:755` `omai-engine/kernel-methods`
+- estimator `qklms`: Kernel LMS with a quantised dictionary. `src/lib/kernel-methods/online-learners.ts:407` `omai-engine/kernel-methods`
+
+- algorithm `kernelPlsAlgorithm`: Kernel partial least squares, stepped. `src/lib/kernel-methods/kernel-multivariate.ts:248` `omai-engine/kernel-methods`
 - algorithm `mklAlgorithm`: Multiple kernel learning. `src/lib/kernel-methods/multiple-kernel.ts:359` `omai-engine/kernel-methods`

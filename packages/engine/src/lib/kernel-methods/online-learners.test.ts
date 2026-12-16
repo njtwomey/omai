@@ -49,7 +49,9 @@ describe('KLMS and quantised KLMS', () => {
   })
 
   it('learns a planted linear map with a falling squared error', () => {
-    const fit = klms({ kernel: 'linear', gamma: 1, eta: 0.3, epochs: 5 }).fit({ x, y })
+    const fit = klms({ kernel: 'linear', gamma: 1, eta: 0.3, epochs: 5 })
+      .withObservables({ fit: { 'solver/loss': true } })
+      .fit({ x, y })
     const loss = metricSeries(fit.run, 'solver/loss').values
     expect(loss.slice(-20).reduce((a, b) => a + b, 0) / 20).toBeLessThan(
       loss.slice(0, 20).reduce((a, b) => a + b, 0) / 20 / 50,
@@ -111,7 +113,9 @@ describe('the online classifiers on separable data', () => {
   })
 
   it('has a passive-aggressive cumulative squared loss of at most R^2 |u|^2 for the unit-margin comparator', () => {
-    const fit = kernelPassiveAggressive({ ...linear, variant: 'pa', epochs: 1 }).fit({ x, y })
+    const fit = kernelPassiveAggressive({ ...linear, variant: 'pa', epochs: 1 })
+      .withObservables({ fit: { 'solver/loss': true } })
+      .fit({ x, y })
     const loss = metricSeries(fit.run, 'solver/loss').values.slice(1)
     expect(loss.length).toBe(n)
     const squared = loss.reduce((a, b) => a + b * b, 0)
@@ -152,10 +156,9 @@ describe('the online classifiers on separable data', () => {
   for (const budget of ['random-removal', 'oldest', 'forgetron'] as const) {
     it(`keeps at most size support vectors with the ${budget} budget`, () => {
       const noisy = blobs(40, 4, 91)
-      const fit = kernelPerceptron({ kernel: 'rbf', gamma: 0.5, budget, size: 8, epochs: 3 }).fit({
-        x: noisy.x,
-        y: noisy.y,
-      })
+      const fit = kernelPerceptron({ kernel: 'rbf', gamma: 0.5, budget, size: 8, epochs: 3 })
+        .withObservables({ fit: { 'solver/supportVectors': true } })
+        .fit({ x: noisy.x, y: noisy.y })
       expect(fit.params.centres.length).toBeLessThanOrEqual(8)
       const counts = metricSeries(fit.run, 'solver/supportVectors').values
       expect(Math.max(...counts)).toBeLessThanOrEqual(8)

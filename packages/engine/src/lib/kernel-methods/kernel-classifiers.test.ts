@@ -120,7 +120,9 @@ describe('kernel logistic regression', () => {
 
 describe('the import vector machine', () => {
   it('lowers the objective at every step and keeps at most nImport vectors', () => {
-    const fit = importVectorMachine({ gamma: 0.4, lambda: 0.5, nImport: 8 }).fit({ x, y })
+    const fit = importVectorMachine({ gamma: 0.4, lambda: 0.5, nImport: 8 })
+      .withObservables({ fit: { 'solver/objective': true } })
+      .fit({ x, y })
     expect(fit.params.centres.length).toBeLessThanOrEqual(8)
     const values = metricSeries(fit.run, 'solver/objective').values
     for (let i = 1; i < values.length; i++) expect(values[i] ?? 0).toBeLessThanOrEqual((values[i - 1] ?? 0) + 1e-9)

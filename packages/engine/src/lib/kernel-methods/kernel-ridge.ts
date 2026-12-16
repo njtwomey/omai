@@ -16,12 +16,27 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { type IterativeEstimator, iterative, type LearnData, matrixView } from '../learn/index.ts'
+import {
+  type Chain,
+  type LearnData,
+  matrixView,
+  observable,
+  type PredictChain,
+  type RegressorAnswers,
+} from '../learn/index.ts'
 import { r2Score } from '../metrics/index.ts'
 import { dict, real } from '../space/index.ts'
 import { asTensor, fromStorage, primalOf, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 import { type Algorithm, channels, stateFromJson, stateToJson } from '../trace/index.ts'
+import { expansionSteps } from './_chains.ts'
 import { invRidged } from './_ridged.ts'
+import {
+  KERNEL_RIDGE_FIT,
+  type KernelEstimator,
+  type KernelRidgeFitChannels,
+  OUTPUTS_PREDICT,
+  type OutputsPredictChannels,
+} from './channels.ts'
 
 /** The hyperparameters of {@link kernelRidge}. */
 export interface KernelRidgeHyper {
@@ -271,24 +286,46 @@ function prepare(data: LearnData, h: KernelRidgeHyper): Prepared {
   return { n: m.n, d: m.d, k: t.k, multi: t.multi, kernel, gram: kernelMatrix(h, kernel, data.x), y: t.rows }
 }
 
-function verbsOf(p: KernelRidgeParams, h: KernelRidgeHyper): KernelRidgeVerbs {
+/** The query chain of kernel ridge: the kernel with the training rows, what each adds to each output and their sum. */
+function ridgeChain(p: KernelRidgeParams, h: KernelRidgeHyper): Chain<RegressorAnswers, OutputsPredictChannels> {
+  const k = p.dualCoef[0]?.length ?? 1
+  const expansion = {
+    who: WHO,
+    options: h,
+    kernel: p.kernel,
+    d: p.xFit[0]?.length ?? 0,
+    centres: p.xFit,
+    coef: Float64Array.from(p.dualCoef.flat()),
+    intercept: new Float64Array(k),
+  }
+  return (x, step) => {
+    const e = expansionSteps(x, step, expansion, true)
+    const out = (): number[] => (p.multiOutput ? [e.rows().n, k] : [e.rows().n])
+    return {
+      answers: { predicted: step('predicted', () => fromStorage(e.values(), out(), 'float64')) },
+      channels: {
+        'query/kernel': e.kernel,
+        'query/support': e.support,
+        'query/score': step(
+          'query/score',
+          () => fromStorage(e.values(), [e.rows().n, k], 'float64') as Tensor<'float64'>,
+        ),
+      },
+    }
+  }
+}
+
+function verbsOf(
+  p: KernelRidgeParams,
+  h: KernelRidgeHyper,
+  chain: (x: TensorLike) => PredictChain<RegressorAnswers, OutputsPredictChannels>,
+): KernelRidgeVerbs {
   const n = p.xFit.length
   const d = p.xFit[0]?.length ?? 0
   const k = p.dualCoef[0]?.length ?? 1
   const dual = Float64Array.from(p.dualCoef.flat())
   const asOutput = (rows: Float64Array, m: number): Tensor => fromStorage(rows, p.multiOutput ? [m, k] : [m], 'float64')
-  const predict = (x: TensorLike): Tensor => {
-    const m = matrixView(x, WHO, { nFeatures: d })
-    const cross = kernelMatrix(h, p.kernel, x, p.xFit)
-    const out = new Float64Array(m.n * k)
-    for (let i = 0; i < m.n; i++) {
-      for (let l = 0; l < n; l++) {
-        const v = cross[i * n + l] ?? 0
-        for (let j = 0; j < k; j++) out[i * k + j] = (out[i * k + j] ?? 0) + v * (dual[l * k + j] ?? 0)
-      }
-    }
-    return asOutput(out, m.n)
-  }
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   const training = (): Tensor => fromStorage(Float64Array.from(p.xFit.flat()), [n, d], 'float64')
   const gram = (): Tensor => fromStorage(kernelMatrix(h, p.kernel, training()), [n, n], 'float64')
   return {
@@ -320,8 +357,8 @@ function verbsOf(p: KernelRidgeParams, h: KernelRidgeHyper): KernelRidgeVerbs {
 /**
  * Kernel ridge regression (scikit-learn `KernelRidge`): minimises `||y - K c||^2 + alpha c' K c` in closed form by
  * `c = (K + alpha I)^(-1) y`, over a named kernel (`linear`, `rbf`, `poly`, `sigmoid`, `laplacian`, ...) or any `Kernel`
- * of the library. The fit is one step of the dual solve, logging the leave-one-out error and the effective degrees
- * of freedom; the fitted value predicts, gives a normal predictive distribution and the exact leave-one-out diagnostics
+ * of the library. The fit is one step of the dual solve, which reports the leave-one-out error and the effective degrees
+ * of freedom when `withObservables` switches them on; the fitted value predicts, gives a normal predictive distribution and the exact leave-one-out diagnostics
  * (`hatDiagonal`, `looPredictions`, `looPress`) without refitting. Targets may be a matrix (one output per column).
  *
  * @concept kernel-ridge
@@ -335,13 +372,23 @@ function verbsOf(p: KernelRidgeParams, h: KernelRidgeHyper): KernelRidgeVerbs {
  * toFlat(fitted.predict([[1, 3]])).map((v) => Math.round(v * 1000) / 1000) // => [7]
  * ```
  */
-export const kernelRidge: IterativeEstimator<
+export const kernelRidge: KernelEstimator<
   KernelRidgeHyper,
   KernelRidgeState,
   KernelRidgeParams,
   KernelRidgeVerbs,
-  never
-> = iterative<KernelRidgeHyper, KernelRidgeState, KernelRidgeParams, KernelRidgeVerbs, never>({
+  KernelRidgeFitChannels,
+  OutputsPredictChannels
+> = observable<
+  KernelRidgeHyper,
+  KernelRidgeState,
+  KernelRidgeParams,
+  KernelRidgeVerbs,
+  never,
+  RegressorAnswers,
+  KernelRidgeFitChannels,
+  OutputsPredictChannels
+>({
   name: 'kernel-methods/kernel-ridge',
   kind: 'regressor',
   defaults: { alpha: 1, kernel: 'linear', gamma: 'auto', degree: 3, coef0: 1 },
@@ -412,5 +459,7 @@ export const kernelRidge: IterativeEstimator<
       residualStd: Math.sqrt(s.rss / Math.max(p.n * p.k - edf * p.k, 1)),
     }
   },
+  channels: { fit: KERNEL_RIDGE_FIT, predict: OUTPUTS_PREDICT },
+  chain: ridgeChain,
   verbs: verbsOf,
 })

@@ -1,6 +1,6 @@
 // Private: what the kernel classifiers of this folder share: the kernel options as the estimators take them, the
-// training setup (rows, Gram matrix, encoded labels), cross-kernels against the stored rows, and the classifier verbs
-// built from per-class decision values.
+// training setup (rows, Gram matrix, encoded labels), cross-kernels against the stored rows, the labels and
+// probabilities of decision values, and the classifier verbs read from a query chain.
 import { argmaxOf, OmaiError, sigmoidOf } from '../base/index.ts'
 import {
   type Kernel,
@@ -10,9 +10,10 @@ import {
   type ResolvedKernel,
   resolveKernel,
 } from '../kernels/index.ts'
-import { encodeLabels, type LearnData, type MatrixView, matrixView } from '../learn/index.ts'
+import { encodeLabels, type LearnData, type MatrixView, matrixView, type PredictChain } from '../learn/index.ts'
+import type { LabelAnswers } from '../linear/index.ts'
 import { accuracyScore } from '../metrics/index.ts'
-import { fromStorage, type Tensor, type TensorLike } from '../tensor/index.ts'
+import { fromStorage, type Tensor, type TensorLike, toFlat } from '../tensor/index.ts'
 
 /** The kernel options every kernel estimator takes, scikit-learn's. */
 export interface KernelOptions {
@@ -90,61 +91,51 @@ export interface KernelProbabilityVerbs extends KernelClassifierVerbs {
   readonly predictProba: (x: TensorLike) => Tensor
 }
 
-type Decision = (x: TensorLike) => { readonly m: number; readonly k: number; readonly values: Float64Array }
+/** The labels of decision values `[m * k]`: by the sign when `k = 1` (the positive class's value), else the arg max. */
+export function labelsOfValues(classes: readonly number[], values: Float64Array, k: number): Tensor {
+  const m = values.length / k
+  const out = new Float64Array(m)
+  for (let i = 0; i < m; i++) {
+    out[i] =
+      k === 1
+        ? (classes[(values[i] ?? 0) > 0 ? 1 : 0] ?? Number.NaN)
+        : (classes[argmaxOf(values.subarray(i * k, (i + 1) * k))] ?? Number.NaN)
+  }
+  return fromStorage(out, [m], 'float64')
+}
+
+/** The probabilities `[m, 2]` of a binary problem whose decision value maps to the positive class by `proba`. */
+export function probaOfValues(values: Float64Array, proba: (f: number) => number): Tensor {
+  const m = values.length
+  const out = new Float64Array(m * 2)
+  for (let i = 0; i < m; i++) {
+    const p = proba(values[i] ?? 0)
+    out[2 * i] = 1 - p
+    out[2 * i + 1] = p
+  }
+  return fromStorage(out, [m, 2], 'float64')
+}
 
 /**
- * Verbs from per-class decision values `[m * k]` (`k = 1` for a binary problem, whose value is the positive class's):
- * labels by the sign or the arg max, and the decision function as scikit-learn shapes it.
+ * The verbs every kernel classifier offers, read from its query chain: the decision function as scikit-learn shapes it,
+ * `[m]` for a binary problem and `[m, classes]` otherwise.
  */
 export function classifierVerbs(
   classes: readonly number[],
   d: number,
-  _who: string,
-  decision: Decision,
+  chain: (x: TensorLike) => PredictChain<LabelAnswers, { readonly 'query/score': Tensor }>,
 ): KernelClassifierVerbs {
-  const predict = (x: TensorLike): Tensor => {
-    const { m, k, values } = decision(x)
-    const out = new Float64Array(m)
-    for (let i = 0; i < m; i++) {
-      out[i] =
-        k === 1
-          ? (classes[(values[i] ?? 0) > 0 ? 1 : 0] ?? Number.NaN)
-          : (classes[argmaxOf(values.subarray(i * k, (i + 1) * k))] ?? Number.NaN)
-    }
-    return fromStorage(out, [m], 'float64')
-  }
+  const predict = (x: TensorLike): Tensor => chain(x).answers.predicted()
   return {
     classes,
     nFeaturesIn: d,
     predict,
     decisionFunction: (x) => {
-      const { m, k, values } = decision(x)
-      return fromStorage(Float64Array.from(values), k === 1 ? [m] : [m, k], 'float64')
+      const score = chain(x).channels['query/score']()
+      const [m = 0, k = 1] = score.shape
+      return k === 1 && score.shape.length === 2 ? fromStorage(Float64Array.from(toFlat(score)), [m], 'float64') : score
     },
     score: (data) => accuracyScore(data.y ?? [], predict(data.x)).estimate.value,
-  }
-}
-
-/** {@link classifierVerbs} for a binary problem, with probabilities `proba(f)` of the positive class. */
-export function probabilityVerbs(
-  classes: readonly number[],
-  d: number,
-  who: string,
-  decision: Decision,
-  proba: (f: number) => number,
-): KernelProbabilityVerbs {
-  return {
-    ...classifierVerbs(classes, d, who, decision),
-    predictProba: (x) => {
-      const { m, values } = decision(x)
-      const out = new Float64Array(m * 2)
-      for (let i = 0; i < m; i++) {
-        const p = proba(values[i] ?? 0)
-        out[2 * i] = 1 - p
-        out[2 * i + 1] = p
-      }
-      return fromStorage(out, [m, 2], 'float64')
-    },
   }
 }
 
