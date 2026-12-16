@@ -418,7 +418,12 @@ export const cases: readonly ObservableCase[] = [
   simulationCase('chaosGame', () => fractals.chaosGame({ batch: 20 })),
   simulationCase('escapeTimeAlgorithm', () => fractals.escapeTimeAlgorithm({ viewport: window })),
   simulationCase('ifsDeterministic', () => fractals.ifsDeterministic({ resolution: 8 })),
-  simulationCase('lSystemAlgorithm', () => fractals.lSystemAlgorithm(), { steps: 4 }),
+  // With its defaults the L-system throws at generation 11 (more than 4 million characters), so the healthy row stops at 4;
+  // the guard is the failure fixture: a limit of 100 characters is passed at generation 3, and the run ends failed.
+  simulationCase('lSystemAlgorithm', () => fractals.lSystemAlgorithm(), {
+    steps: 4,
+    failure: failureFixture(() => fractals.lSystemAlgorithm({ maxLength: 100 }), ['failed']),
+  }),
   simulationCase('mapCloud', () => fractals.mapCloud(dynamics.henonMap(), { batch: 20 }), {
     failure: failureFixture(() => fractals.mapCloud(dynamics.henonMap(100, 0.3), { batch: 20 })),
   }),
