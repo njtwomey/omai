@@ -4,8 +4,11 @@
 import { describe, expect, it } from 'vitest'
 import { normal } from '../dists/index.ts'
 import {
+  type Aval,
   add,
+  bind1,
   configureArena,
+  definePrimitive,
   div,
   exp,
   item,
@@ -16,6 +19,7 @@ import {
   primalOf,
   square,
   sum,
+  type Tensor,
   tensor,
   toFlat,
   type Value,
@@ -157,6 +161,57 @@ describe('compileValueAndGrad', () => {
     const nested = grad((x: Value) => sum(square(compiled(x).grad as Value)))
     expect(toFlat(nested(tensor([1, 2])) as Value)).toEqual([8, 16])
     expect(compiled.report()).toMatchObject({ state: 'compiled', replayed: 0 })
+  })
+
+  it('runs fixed-shape loops, and hands out results that the next call does not write over', () => {
+    const compiled = compileValueAndGrad(model)
+    compiled(at(0))
+    const report = compiled.report()
+    expect(report.loops).toBeGreaterThan(0)
+    expect(report.loops).toBeLessThanOrEqual(report.operations)
+    const first = compiled(at(1))
+    const kept = numbers(first)
+    compiled(at(2))
+    expect(numbers(first)).toEqual(kept)
+  })
+
+  it('leaves a loop out where it does not give what the kernel gives', () => {
+    const wrong = definePrimitive<null>({
+      name: 'twice',
+      abstractEval: ([x]) => [x as Aval],
+      impl: ([x]) => [mul(x as Tensor, 2) as Tensor],
+      vjp: ([g]) => [g === null ? null : mul(g as Value, 2)],
+      fixed: () => (xs) => [xs[0] as Tensor],
+    })
+    const compiled = compileValueAndGrad((x: Value) => sum(bind1(wrong, [x], null)))
+    compiled(tensor([1, 2]))
+    expect(item(compiled(tensor([3, 4])).value)).toBe(14)
+    expect(compiled.report()).toMatchObject({ state: 'compiled', replayed: 1 })
+  })
+
+  it('computes a call made from inside its own replay the ordinary way', () => {
+    let inside: (() => void) | undefined
+    const calls = definePrimitive<null>({
+      name: 'calls',
+      abstractEval: ([x]) => [x as Aval],
+      impl: ([x]) => {
+        const run = inside
+        inside = undefined
+        run?.()
+        return [x as Tensor]
+      },
+      vjp: ([g]) => [g ?? null],
+    })
+    const f = (x: Value): Value => sum(mul(bind1(calls, [mul(x, x)], null), 3))
+    const compiled = compileValueAndGrad(f)
+    compiled(tensor([1, 2]))
+    let nested: number[][] = []
+    inside = () => {
+      nested = numbers(compiled(tensor([5, 6])))
+    }
+    const outer = numbers(compiled(tensor([3, 4])))
+    expect(outer).toEqual(numbers(valueAndGrad(f)(tensor([3, 4]))))
+    expect(nested).toEqual(numbers(valueAndGrad(f)(tensor([5, 6]))))
   })
 
   it('refuses a bad checkEvery', () => {

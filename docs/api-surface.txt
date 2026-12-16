@@ -1,6 +1,6 @@
 omai-engine/agents	463	3361af7bb437
 omai-engine/anomaly	91	24c755e00558
-omai-engine/autodiff	62	14c332ef33ef
+omai-engine/autodiff	62	03028cbffb14
 omai-engine/base	89	ede79f773557
 omai-engine/causal	145	d7654979b881
 omai-engine/cluster	232	e38b01a4e8c7
@@ -101,7 +101,7 @@ omai-engine/survival	114	8fdc5214ae11
 omai-engine/svm	44	b0496fde3e93
 omai-engine/symbolic	171	ea1b7caa7ab7
 omai-engine/systems	123	554bc10ec83e
-omai-engine/tensor	262	ce1e3b5157dc
+omai-engine/tensor	263	cbfc4a8636d0
 omai-engine/text	366	79c2199d3d63
 omai-engine/text/subword	32	544e2a9ad3ce
 omai-engine/timeseries	307	1985fc660de6
@@ -129,4 +129,4 @@ omai-render/svg	19	955e2dc8c790
 omai-render/theme	54	3ef6982b717d
 omai-render/trace	22	a3f38dda16b2
 omai-render/views	304	2e6c4409f9d2
-total	22798	a65cae895798
+total	22799	bb3dbae12092

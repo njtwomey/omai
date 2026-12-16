@@ -5,6 +5,7 @@ import { arg, type BatchDim, definePrimitive, type MaybeZero, type Primitive } f
 import { broadcastShapes, shapesEqual } from '../shape.ts'
 import type { Tensor } from '../tensor.ts'
 import type { Aval, Value } from '../traced.ts'
+import { fixedBinary, fixedUnary } from './_fixed.ts'
 import { broadcastTo, sumToShape } from './shape.ts'
 
 /** A tangent broadcast to the output shape (tangents of broadcast inputs have the input's shape). */
@@ -25,9 +26,11 @@ export function unaryPrimitive(
   rule?: UnaryRule | { readonly jvp: UnaryRule; readonly vjp: UnaryRule },
   options: { readonly linear?: boolean } = {},
 ): Primitive<null> {
+  const loop = fixedUnary[kernel]
   const base = {
     name: kernel,
     ...(options.linear === true ? { linear: true } : {}),
+    ...(loop === undefined ? {} : { fixed: loop }),
     abstractEval: (xs: readonly Aval[]) => [arg(xs, 0)],
     impl: (xs: readonly Tensor[]) => [arg(xs, 0).backend.unary(kernel, arg(xs, 0))],
     batch: (xs: readonly Value[], ds: readonly BatchDim[]) => batchElementwise(primitive, xs, ds, null),
@@ -67,9 +70,11 @@ export function binaryPrimitive(
   rules?: BinaryRules,
   options: { readonly linear?: boolean } = {},
 ): Primitive<null> {
+  const loop = fixedBinary[kernel]
   const base = {
     name: kernel,
     ...(options.linear === true ? { linear: true } : {}),
+    ...(loop === undefined ? {} : { fixed: loop }),
     abstractEval: (xs: readonly Aval[]) => {
       const a = arg(xs, 0)
       const b = arg(xs, 1)

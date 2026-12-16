@@ -12,13 +12,16 @@ import { type TensorLike, toFlat } from '../tensor.ts'
 import { concreteOrThrow, type Value } from '../traced.ts'
 import { asDtype, coerce2, val } from './_coerce.ts'
 import { toShape } from './_factories.ts'
+import { fixedCompare, fixedPredicate, fixedWhere } from './_fixed.ts'
 import { abs, add, cast, mul, sub } from './arithmetic.ts'
 import { sum } from './reduce.ts'
 import { sumToShape } from './shape.ts'
 
 function comparePrimitive(op: CompareKernel): Primitive<null> {
+  const loop = fixedCompare[op]
   const primitive: Primitive<null> = definePrimitive<null>({
     name: op,
+    ...(loop === undefined ? {} : { fixed: loop }),
     abstractEval: (xs) => [{ shape: broadcastShapes(arg(xs, 0).shape, arg(xs, 1).shape), dtype: 'bool' }],
     impl: (xs) => [arg(xs, 0).backend.compare(op, arg(xs, 0), arg(xs, 1))],
     batch: (xs, ds) => batchElementwise(primitive, xs, ds, null),
@@ -28,8 +31,10 @@ function comparePrimitive(op: CompareKernel): Primitive<null> {
 }
 
 function predicatePrimitive(op: PredicateKernel): Primitive<null> {
+  const loop = fixedPredicate[op]
   const primitive: Primitive<null> = definePrimitive<null>({
     name: op,
+    ...(loop === undefined ? {} : { fixed: loop }),
     abstractEval: (xs) => [{ shape: arg(xs, 0).shape, dtype: 'bool' }],
     impl: (xs) => [arg(xs, 0).backend.predicate(op, arg(xs, 0))],
     batch: (xs, ds) => batchElementwise(primitive, xs, ds, null),
@@ -53,6 +58,7 @@ const prims = {
 /** Select between two values by a bool condition, with broadcasting. @internal */
 export const wherePrimitive: Primitive<null> = definePrimitive<null>({
   name: 'where',
+  fixed: fixedWhere,
   abstractEval: (xs) => [
     {
       shape: broadcastShapes(arg(xs, 0).shape, broadcastShapes(arg(xs, 1).shape, arg(xs, 2).shape)),

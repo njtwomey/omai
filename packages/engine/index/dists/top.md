@@ -15,6 +15,6 @@ Part of [dists](../dists.md).
 - function `limitedMean`: Limited expectation E[min(X, b)] of a distribution: the mean under a cap. `src/lib/dists/partial-moments.ts:165` `omai-engine/dists`
 - function `partialMean`: Partial expectation E[X 1(X <= b)] of a distribution, closed form where the family has one. `src/lib/dists/partial-moments.ts:136` `omai-engine/dists`
 
-- distribution `defineDistribution`: Define a new family from its log density, sampler and moments. `src/lib/dists/distribution.ts:182` `omai-engine/dists`
+- distribution `defineDistribution`: Define a new family from its log density, sampler and moments. `src/lib/dists/distribution.ts:183` `omai-engine/dists`
 - distribution `relaxedBernoulli`: Relaxed (concrete) Bernoulli. `src/lib/dists/relaxed.ts:71` `omai-engine/dists`
 - distribution `relaxedOneHotCategorical`: Relaxed one-hot categorical (Gumbel-softmax). `src/lib/dists/relaxed.ts:134` `omai-engine/dists`

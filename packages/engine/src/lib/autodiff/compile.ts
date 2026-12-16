@@ -14,7 +14,9 @@ import {
   add,
   arange,
   cast,
+  clone,
   cpu,
+  type FixedKernel,
   inArena,
   isTensor,
   isTraced,
@@ -55,6 +57,8 @@ export interface CompileReport {
   readonly refusal: string | null
   /** The array operations in the recording, forward and backward. */
   readonly operations: number
+  /** The operations that run a fixed-shape loop in place of their library kernel. */
+  readonly loops: number
   /** Calls answered by the recording. */
   readonly replayed: number
   /** Calls answered by the ordinary gradient, the first among them. */
@@ -98,10 +102,17 @@ class RecordedValue implements Traced {
   }
 }
 
+// The most elements an input or output of a step may have for it to run a fixed-shape loop. Measured on one Mac: up to
+// this size every loop is faster than its kernel (by 1.1 to 20 times); from a few thousand elements the backend's loops
+// over broadcast shapes and slices are the faster ones. It also bounds the storage a recording keeps.
+const LOOP_LIMIT = 1024
+
 interface Step {
   readonly run: (inputs: readonly Tensor[]) => readonly Tensor[]
   readonly inputs: readonly number[]
   readonly outputs: readonly number[]
+  /** Where the step's inputs are gathered for `run`, kept from call to call. */
+  readonly args: Tensor[]
   /** The slots no later step reads: cleared after this one, so a replay holds no more than the call it recorded. */
   readonly release: number[]
 }
@@ -117,6 +128,10 @@ interface Recording {
   readonly structure: string
   /** The recorded argument: a later call must have its shapes and dtypes. */
   readonly at: readonly Tensor[]
+  /** The steps that run a fixed-shape loop, whose results the next call writes over. */
+  readonly loops: number
+  /** Set while the steps run: a step that called the same function again would write over the storage of this call. */
+  running: boolean
 }
 
 // Record one call of the ordinary value and gradient: a trace under the reverse-mode one, whose values are slots. Every
@@ -130,9 +145,12 @@ function record<P>(
   return withLevel((level) => {
     const held: Tensor[] = []
     const constants = new Map<Tensor, number>()
+    // The slots of `constants`: what they hold is the same on every call.
+    const fixed = new Set<number>()
     const steps: Step[] = []
     let refusal: string | null = null
     let inKernel = false
+    let loops = 0
     const refuse = (reason: string): void => {
       refusal ??= reason
     }
@@ -142,6 +160,7 @@ function record<P>(
       if (slot === undefined) {
         slot = slotFor(t)
         constants.set(t, slot)
+        fixed.add(slot)
       }
       return slot
     }
@@ -170,7 +189,17 @@ function record<P>(
           inKernel = false
         }
         const to = results.map(slotFor)
-        steps.push({ run: (xs) => primitive.impl(xs, params), inputs: from, outputs: to, release: [] })
+        const args = from.map((i) => held[i] as Tensor)
+        const loop = loopFor(
+          primitive,
+          args,
+          params,
+          results,
+          from.map((i) => fixed.has(i)),
+        )
+        if (loop !== null) loops++
+        const run = loop ?? ((xs: readonly Tensor[]) => primitive.impl(xs, params))
+        steps.push({ run, inputs: from, outputs: to, args, release: [] })
         return to.map((i) => new RecordedValue(trace, i, held[i] as Tensor))
       },
     })
@@ -190,9 +219,9 @@ function record<P>(
     if (failed) refuse('a parameter check failed while recording')
     if (refusal !== null) return { refusal }
     release(steps, constants, outputs)
-    const fixed = new Set(constants.values())
     const template = held.map((t, i) => (fixed.has(i) ? retain(t) : undefined))
-    return { template, inputs, outputs, steps, structure: structureKey(def), at: leaves.map((t) => retain(t)) }
+    const at = leaves.map((t) => retain(t))
+    return { template, inputs, outputs, steps, structure: structureKey(def), at, loops, running: false }
   })
 }
 
@@ -207,16 +236,32 @@ function release(steps: readonly Step[], constants: ReadonlyMap<Tensor, number>,
   for (const [slot, at] of last) if (!kept.has(slot)) steps[at]?.release.push(slot)
 }
 
+// The fixed-shape loop of a step, where its primitive has one, the sizes are small, and it gave here what the kernel gave.
+function loopFor<Q>(
+  primitive: Primitive<Q>,
+  inputs: readonly Tensor[],
+  params: Q,
+  results: readonly Tensor[],
+  constant: readonly boolean[],
+): FixedKernel | null {
+  if (primitive.fixed === undefined) return null
+  if ([...inputs, ...results].some((t) => sizeOf(t.shape) > LOOP_LIMIT)) return null
+  const loop = primitive.fixed(inputs, params, constant)
+  return loop !== null && identical(loop(inputs), results) ? loop : null
+}
+
 function replay(r: Recording, leaves: readonly Tensor[]): Tensor[] {
   const slots = r.template.slice()
   for (let i = 0; i < leaves.length; i++) slots[r.inputs[i] as number] = leaves[i]
   for (const step of r.steps) {
-    const { inputs, outputs, release: dead } = step
-    const out = step.run(inputs.map((i) => slots[i] as Tensor))
+    const { inputs, outputs, args, release: dead } = step
+    for (let k = 0; k < inputs.length; k++) args[k] = slots[inputs[k] as number] as Tensor
+    const out = step.run(args)
     for (let k = 0; k < outputs.length; k++) slots[outputs[k] as number] = out[k]
     for (const slot of dead) slots[slot] = undefined
   }
-  return r.outputs.map((i) => slots[i] as Tensor)
+  // A result may lie in a loop's storage: the caller gets a copy of its own.
+  return r.outputs.map((i) => (r.loops > 0 ? clone(slots[i] as Tensor) : (slots[i] as Tensor)))
 }
 
 const isFiniteResult = (out: readonly Tensor[]): boolean => out.every((t) => allFinite(t.data as ArrayLike<number>))
@@ -250,7 +295,9 @@ function secondPoint(x: Tensor): Tensor {
 
 /**
  * A function's value and gradient, compiled: the first call records the array operations of an ordinary
- * `valueAndGrad`, later calls replay them on the new values. The gradient is the ordinary one to the bit.
+ * `valueAndGrad`, later calls replay them on the new values. The gradient is the ordinary one to the bit. A recorded
+ * operation of at most 1,024 elements runs a loop written for its shapes where its primitive has one
+ * (`Primitive.fixed`), and its library kernel otherwise.
  *
  * `f` must be a function of its argument alone. A recording treats everything else as fixed: what `f` closes over,
  * random draws, and any side effect of its code, which does not run again. Code that reads a value of its argument
@@ -304,11 +351,15 @@ export function compileValueAndGrad<P>(f: (params: P) => Value, options: Compile
   }
   // The recording at these leaves, or null when it raised or a check failed in it.
   const attempt = (r: Recording, leaves: readonly Tensor[]): Tensor[] | null => {
+    if (r.running) return null
+    r.running = true
     try {
       const { value, failed } = watchRecordedChecks(() => inArena(() => replay(r, leaves), arena))
       return failed ? null : value
     } catch {
       return null
+    } finally {
+      r.running = false
     }
   }
   // Compare what the recording gave at `leaves` with the ordinary result there; a finite ordinary result it does not
@@ -375,6 +426,7 @@ export function compileValueAndGrad<P>(f: (params: P) => Value, options: Compile
       state: refusal !== null ? 'refused' : recording === null ? 'empty' : verified ? 'compiled' : 'unverified',
       refusal,
       operations: recording?.steps.length ?? 0,
+      loops: recording?.loops ?? 0,
       replayed,
       ordinary,
       compared,

@@ -9,7 +9,7 @@ Differentiation as function transforms, JAX style: reverse mode (`grad`, `vjp`, 
 
 - function `checkPrimitive`: Conformance test every primitive's jvp and vjp must pass. `src/lib/autodiff/check.ts:301` `omai-engine/autodiff`
 - function `checkpoint`: Gradient checkpointing: recompute the forward pass instead of storing it. `src/lib/autodiff/custom.ts:413` `omai-engine/autodiff`
-- function `compileValueAndGrad`: A value and gradient that records its operations once and replays them. `src/lib/autodiff/compile.ts:279` `omai-engine/autodiff`
+- function `compileValueAndGrad`: A value and gradient that records its operations once and replays them. `src/lib/autodiff/compile.ts:326` `omai-engine/autodiff`
 - function `computationGraph`: Record the computation graph of a function. `src/lib/autodiff/graph.ts:69` `omai-engine/autodiff`
 - function `customJvp`: Function with a custom forward rule. `src/lib/autodiff/custom.ts:282` `omai-engine/autodiff`
 - function `customVjp`: Define a function with a hand-written reverse rule. `src/lib/autodiff/custom.ts:169` `omai-engine/autodiff`
