@@ -12,7 +12,7 @@ import { untyped } from '../../../testing/untyped-estimators.ts'
 import { decisionTreeClassifier, decisionTreeRegressor } from '../../trees/index.ts'
 
 /** How many names the list holds: lower it when a name goes; it never rises. */
-const CEILING = 206
+const CEILING = 202
 
 interface Entry {
   readonly kind: string
@@ -27,20 +27,28 @@ const index = JSON.parse(readFileSync(new URL('../../../../index/index.json', im
 const estimators = index.entries.filter((e) => e.kind === 'estimator' && e.level === 'symbol')
 
 /** What the factories that cannot be called bare are called with, so that one with channels is seen to have them. */
-const ARGUMENTS: Readonly<Record<string, () => unknown>> = {
-  'ensembles/stackingClassifier': () => ({ estimators: [['tree', decisionTreeClassifier()]] }),
-  'ensembles/stackingRegressor': () => ({ estimators: [['tree', decisionTreeRegressor()]] }),
-  'ensembles/votingClassifier': () => ({ estimators: [['tree', decisionTreeClassifier()]] }),
-  'ensembles/votingRegressor': () => ({ estimators: [['tree', decisionTreeRegressor()]] }),
+const searched = (): readonly unknown[] => [decisionTreeClassifier(), { maxDepth: [1, 2] }]
+
+const ARGUMENTS: Readonly<Record<string, () => readonly unknown[]>> = {
+  'ensembles/stackingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
+  'ensembles/stackingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
+  'ensembles/votingClassifier': () => [{ estimators: [['tree', decisionTreeClassifier()]] }],
+  'ensembles/votingRegressor': () => [{ estimators: [['tree', decisionTreeRegressor()]] }],
+  'tune/gridSearchCv': searched,
+  'tune/halvingGridSearchCv': searched,
+  'tune/halvingRandomSearchCv': searched,
+  'tune/randomizedSearchCv': searched,
 }
 
 /** Whether what an export makes (or is) lists typed channels. A factory that needs arguments not given counts as not. */
-function typed(exported: unknown, given?: () => unknown): boolean {
+function typed(exported: unknown, given?: () => readonly unknown[]): boolean {
   let made = exported
   if (typeof exported === 'function') {
     const isClass = /^class\b/.test(Function.prototype.toString.call(exported))
     try {
-      made = isClass ? new (exported as new () => unknown)() : (exported as (hyper?: unknown) => unknown)(given?.())
+      made = isClass
+        ? new (exported as new () => unknown)()
+        : (exported as (...args: readonly unknown[]) => unknown)(...(given?.() ?? []))
     } catch {
       return false
     }

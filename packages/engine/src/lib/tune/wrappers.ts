@@ -1,16 +1,19 @@
 /**
  * scikit-learn's search estimators built on studies: `gridSearchCv`, `randomizedSearchCv` and the successive-halving
  * `halvingGridSearchCv` and `halvingRandomSearchCv`, each a `learn` estimator whose fit runs the search, records
- * `cv_results_` and refits the best model, so searches nest inside cross-validation.
+ * `cv_results_` and refits the best model, so searches nest inside cross-validation. Nothing is recorded on the fitted
+ * value unless switched on (`withObservables`); the studies are traced to the tracer a fit is given, as before.
  */
 
 import { type Decoded, type Encodable, fromJson, type Json, OmaiError, toJson } from '../base/index.ts'
 import {
-  defineEstimator,
-  type Estimator,
+  type DirectValue,
   type FitOptions,
+  type FitReport,
   type Fitted,
   type LearnData,
+  type ObservableDirectEstimator,
+  observableEstimator,
   type Verbs,
 } from '../learn/index.ts'
 import {
@@ -24,7 +27,9 @@ import {
 } from '../learn/model-selection/index.ts'
 import { foldIn, type Key, key as makeKey, permutation } from '../random/index.ts'
 import { choice, dict, grid, type Space, type SpaceValue, sample } from '../space/index.ts'
+import { asTensor, type Tensor } from '../tensor/index.ts'
 import { nullTracer, type RunHandle, startRun } from '../trace/index.ts'
+import { SEARCH_FIT, SEARCH_PREDICT, type SearchFitChannels, type SearchPredictChannels } from './channels.ts'
 import { type EstimatorSource, estimatorFor, estimatorObjective, type ScoringChoice } from './estimators.ts'
 import { randomSampler } from './samplers.ts'
 import { halvingPlan } from './schedules.ts'
@@ -80,8 +85,24 @@ export interface SearchFacts {
 /** A fitted search: a `learn` fitted value whose verbs are the refitted best model's. */
 export type FittedSearch = Fitted & SearchFacts
 
+/** The answers of a search's query: those the best model has. */
+export interface SearchAnswers {
+  /** What `predict` returns, where the best model predicts. */
+  readonly predicted?: Tensor
+  /** What `predictProba` returns, where the best model has probabilities. */
+  readonly proba?: Tensor
+  /** What `transform` returns, where the best model is a transformer. */
+  readonly transformed?: Tensor
+}
+
 /** A search as a `learn` estimator: fitting it runs the search, so searches nest inside cross-validation. */
-export type SearchEstimator = Estimator<object, FittedSearch>
+export type SearchEstimator = ObservableDirectEstimator<
+  object,
+  DirectValue<Json, Verbs & SearchFacts>,
+  SearchAnswers,
+  SearchFitChannels,
+  SearchPredictChannels
+>
 
 interface SearchOutcome {
   readonly studies: readonly { readonly study: Study; readonly iter: number; readonly resource?: number }[]
@@ -176,6 +197,25 @@ function results(outcome: SearchOutcome): {
   }
 }
 
+/** The parameters of a fitted search as they are read back. */
+type SearchParams = Omit<SearchFacts, 'studies' | 'best'> & {
+  readonly studies: readonly Json[]
+  readonly best: Json | null
+}
+
+/** Write what a finished search knows of each candidate, a step each. */
+function reportCandidates(report: FitReport<SearchFitChannels>, cv: CvResults): void {
+  for (const [i, score] of cv.meanTestScore.entries()) {
+    const at = report.at(i)
+    at('search/score', () => score)
+    at('search/std', () => cv.stdTestScore[i] as number)
+    const folds = cv.splitTestScores[i] as readonly number[]
+    if (folds.length > 0) at('search/foldScores', () => asTensor([...folds]) as Tensor<'float64'>)
+    if (cv.iter !== undefined) at('search/iter', () => cv.iter?.[i] as number)
+    if (cv.nResources !== undefined) at('search/resource', () => cv.nResources?.[i] as number)
+  }
+}
+
 /** Build a search estimator: `run` performs the search; refit, serialisation and verbs are shared. */
 function searchEstimator(
   name: string,
@@ -185,60 +225,86 @@ function searchEstimator(
   run: (data: LearnData, fit: FitOptions, runHandle: RunHandle, key: Key) => SearchOutcome,
 ): SearchEstimator {
   const kind = estimatorFor(source, probe).kind
-  const estimator = defineEstimator(
-    {
-      name,
-      kind,
-      fit: (data: LearnData, _hyper: object, fit: FitOptions): Json => {
-        const key = fit.key ?? makeKey(0)
-        const handle = openRun(name, fit, { kind })
-        const outcome = run(data, fit, handle, key)
-        const { cv, bestIndex, trials } = results(outcome)
-        const bestParams = trials[bestIndex]?.params as SpaceValue
-        const best =
-          options.refit === false
-            ? null
-            : estimatorFor(source, bestParams).fit(data, { key: foldIn(key, 1), parent: handle, explain: false }).params
-        handle.end('completed', outcome.studies.length, { bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN })
-        return toJson({
-          bestParams,
-          bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN,
-          bestIndex,
-          cvResults: cv,
-          studies: outcome.studies.map((s) => studyToJson(s.study)),
-          best,
-          ...(outcome.nCandidates === undefined ? {} : { nCandidates: outcome.nCandidates }),
-          ...(outcome.nResources === undefined ? {} : { nResources: outcome.nResources }),
-        } as unknown as Encodable)
-      },
-      methods: (params: Json): Verbs & SearchFacts => {
-        const p = fromJson(params) as Decoded as unknown as Omit<SearchFacts, 'studies' | 'best'> & {
-          readonly studies: readonly Json[]
-          readonly best: Json | null
-        }
-        const best = p.best === null ? undefined : estimatorFor(source, p.bestParams).revive(p.best)
-        return {
-          bestParams: p.bestParams,
-          bestScore: p.bestScore,
-          bestIndex: p.bestIndex,
-          cvResults: p.cvResults,
-          studies: p.studies.map(studyFromJson),
-          ...(best === undefined ? {} : { best }),
-          ...(p.nCandidates === undefined ? {} : { nCandidates: p.nCandidates }),
-          ...(p.nResources === undefined ? {} : { nResources: p.nResources }),
-          ...(best?.predict === undefined ? {} : { predict: best.predict }),
-          ...(best?.predictProba === undefined ? {} : { predictProba: best.predictProba }),
-          ...(best?.decisionFunction === undefined ? {} : { decisionFunction: best.decisionFunction }),
-          ...(best?.predictDistribution === undefined ? {} : { predictDistribution: best.predictDistribution }),
-          ...(best?.transform === undefined ? {} : { transform: best.transform }),
-          ...(best?.score === undefined ? {} : { score: best.score }),
-          ...(best?.classes === undefined ? {} : { classes: best.classes }),
-        }
-      },
+  const revived = (p: SearchParams): Fitted | undefined =>
+    p.best === null ? undefined : estimatorFor(source, p.bestParams).revive(p.best)
+  const read = (params: Json): SearchParams => fromJson(params) as Decoded as unknown as SearchParams
+  return observableEstimator<
+    object,
+    Json,
+    Verbs & SearchFacts,
+    SearchAnswers,
+    SearchFitChannels,
+    SearchPredictChannels
+  >({
+    name,
+    kind,
+    defaults: {},
+    channels: { fit: SEARCH_FIT, predict: SEARCH_PREDICT },
+    fit: (data, _hyper, fit, report): Json => {
+      const key = fit.key ?? makeKey(0)
+      const handle = openRun(name, fit, { kind })
+      const outcome = report.span('search', () => run(data, fit, handle, key))
+      const { cv, bestIndex, trials } = results(outcome)
+      reportCandidates(report, cv)
+      const bestParams = trials[bestIndex]?.params as SpaceValue
+      const best =
+        options.refit === false
+          ? null
+          : report.span(
+              'refit',
+              () =>
+                estimatorFor(source, bestParams).fit(data, { key: foldIn(key, 1), parent: handle, explain: false })
+                  .params,
+            )
+      handle.end('completed', outcome.studies.length, { bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN })
+      return toJson({
+        bestParams,
+        bestScore: cv.meanTestScore[bestIndex] ?? Number.NaN,
+        bestIndex,
+        cvResults: cv,
+        studies: outcome.studies.map((s) => studyToJson(s.study)),
+        best,
+        ...(outcome.nCandidates === undefined ? {} : { nCandidates: outcome.nCandidates }),
+        ...(outcome.nResources === undefined ? {} : { nResources: outcome.nResources }),
+      } as unknown as Encodable)
     },
-    {},
-  )
-  return estimator as unknown as SearchEstimator
+    chain: (params) => {
+      const p = read(params)
+      const best = revived(p)
+      const predict = best?.predict
+      const proba = best?.predictProba
+      const transform = best?.transform
+      return (x, step) => ({
+        answers: {
+          ...(predict === undefined ? {} : { predicted: step('predicted', () => predict(x)) }),
+          ...(proba === undefined ? {} : { proba: step('proba', () => proba(x)) }),
+          ...(transform === undefined ? {} : { transformed: step('transformed', () => transform(x)) }),
+        },
+        channels: { 'query/candidate': step('candidate', () => p.bestIndex) },
+      })
+    },
+    verbs: (params): Verbs & SearchFacts => {
+      const p = read(params)
+      const best = revived(p)
+      return {
+        bestParams: p.bestParams,
+        bestScore: p.bestScore,
+        bestIndex: p.bestIndex,
+        cvResults: p.cvResults,
+        studies: p.studies.map(studyFromJson),
+        ...(best === undefined ? {} : { best }),
+        ...(p.nCandidates === undefined ? {} : { nCandidates: p.nCandidates }),
+        ...(p.nResources === undefined ? {} : { nResources: p.nResources }),
+        ...(best?.predict === undefined ? {} : { predict: best.predict }),
+        ...(best?.predictProba === undefined ? {} : { predictProba: best.predictProba }),
+        ...(best?.decisionFunction === undefined ? {} : { decisionFunction: best.decisionFunction }),
+        ...(best?.predictDistribution === undefined ? {} : { predictDistribution: best.predictDistribution }),
+        ...(best?.transform === undefined ? {} : { transform: best.transform }),
+        ...(best?.score === undefined ? {} : { score: best.score }),
+        ...(best?.classes === undefined ? {} : { classes: best.classes }),
+      }
+    },
+  })
 }
 
 /** Evaluate configurations as a study (enqueued, one trial each) on fixed folds. */
@@ -293,7 +359,9 @@ function baseFolds(
  * every configuration of the grid (scikit-learn's order: names sorted, the last varying fastest; several grids one
  * after another; a space is gridded with `points` per continuous dimension) is a trial of the cross-validated
  * objective, on the same folds. The search is a `learn` estimator: fitting it returns the best configuration, its mean
- * score, `cvResults`, the studies, and the verbs of the best model refitted on all the data.
+ * score, `cvResults`, the studies, and the verbs of the best model refitted on all the data. As with every search here,
+ * nothing is recorded unless switched on: `SEARCH_FIT` reports each candidate's scores, and a query which candidate
+ * answers.
  *
  * @param estimator - An estimator (re-created by `with`), or a factory.
  * @param paramGrid - Values per name (or a list of such grids), or a space.

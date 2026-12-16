@@ -206,9 +206,5 @@ export const untyped: readonly string[] = [
   'timeseries/bocpdDetector',
   'timeseries/nonlinearFilter',
   'timeseries/particleFilter',
-  'tune/gridSearchCv',
-  'tune/halvingGridSearchCv',
-  'tune/halvingRandomSearchCv',
-  'tune/randomizedSearchCv',
   'vision/patchExtractor',
 ]
